@@ -21,7 +21,7 @@ import time_writers as tw  # noqa: E402
 
 def timing(run, table, work, *extra):
     return tw.main(["--input", str(run / "final"), "--manifest", str(run / "pipeline_manifest.json"), "--tokenizer", str(trs.BASE),
-                    "--any-tokenizer", "--pack-table", str(table), "--work-dir", str(work), *extra])
+                    *trs.baseline_spec_argv(trs.BASE), "--any-tokenizer", "--pack-table", str(table), "--work-dir", str(work), *extra])
 
 
 def test_it_prints_tokens_per_second_for_each_number_of_writers_and_the_shards_are_the_same(run4, table4, tmp_path, capsys, monkeypatch):
@@ -126,7 +126,7 @@ def test_the_job_count_is_what_run_shards_really_runs(run4, table4, tmp_path, ex
     """One job per (split folder, pack): the same number run_shards.py makes, checked against its own summary."""
     passthrough = ["--pack-table", str(table4), *extra]
     code = trs.rs.main(["--input", str(run4 / "final"), "--manifest", str(run4 / "pipeline_manifest.json"), "--tokenizer", str(trs.BASE),
-                        "--any-tokenizer", "--out", str(tmp_path / "o"), "--no-verify", *passthrough]) if "pk-zzz" not in extra else None
+                        *trs.baseline_spec_argv(trs.BASE), "--any-tokenizer", "--out", str(tmp_path / "o"), "--no-verify", *passthrough]) if "pk-zzz" not in extra else None
     if code is None:                                    # nothing to run: run_shards.py exits, there are no jobs
         assert tw.count_jobs(run4 / "final", passthrough) == 0
         return
@@ -199,7 +199,7 @@ def test_the_slice_the_job_readme_gives_is_one_job_for_each_pack_and_times_with_
         sorted(f"{d}/{n}" for d in ("heldout/pk-a", "train/pk-a", "train/pk-b", "train/pk-c", "train/pk-d")
                for n in ("part-00000.parquet", "part-00000.parquet.f2.json"))
     assert tw.count_jobs(sliced, ["--pack-table", str(table4), "--split", "all"]) == 5
-    args = ["--input", str(sliced), "--manifest", str(run4 / "pipeline_manifest.json"), "--tokenizer", str(trs.BASE), "--any-tokenizer",
+    args = ["--input", str(sliced), "--manifest", str(run4 / "pipeline_manifest.json"), "--tokenizer", str(trs.BASE), *trs.baseline_spec_argv(trs.BASE), "--any-tokenizer",
             "--pack-table", str(table4), "--split", "all", "--work-dir", str(tmp_path / "timing"), "--workers", "1", "5", "--strict"]
     assert tw.main(args) == 0
     rows = json.loads((tmp_path / "timing" / "timing.json").read_text(encoding="utf-8"))["rows"]

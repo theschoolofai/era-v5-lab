@@ -17,12 +17,13 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from synthetic_run import make_run, sha  # noqa: E402  (also puts shards/ and pipeline/ on the path)
+from synthetic_run import baseline_spec_argv, make_run, sha  # noqa: E402  (also puts shards/ and pipeline/ on the path)
 import run_shards as rs  # noqa: E402  (imports shard_writer, which puts G6's folder on the path)
 import verify_shards as vs  # noqa: E402
 from dataio.tokenizer import BrahmicTokenizer  # noqa: E402
 
 BASE = BrahmicTokenizer().path
+SPEC = vs.make_spec(131_072, 130_822, sha(BASE), 130_725)  # the baseline's values: the tests' input
 TEXTS = ["The water cycle moves water between the sea, the air and the land.\n",
          "package main\n\nfunc area(r float64) float64 {\n\treturn 3.14159 * r * r\n}\n",
          "पानी समुद्र, हवा और ज़मीन के बीच घूमता है।\n"]
@@ -44,12 +45,12 @@ def made(tmp_path, monkeypatch):
     table, out = tmp_path / "pack_table.json", tmp_path / "shards"
     table.write_text(json.dumps(TABLE), encoding="utf-8")
     assert rs.main(["--input", str(run / "final"), "--manifest", str(run / "pipeline_manifest.json"), "--tokenizer", str(BASE),
-                    "--any-tokenizer", "--pack-table", str(table), "--out", str(out)]) == 0
+                    *baseline_spec_argv(BASE), "--any-tokenizer", "--pack-table", str(table), "--out", str(out)]) == 0
     m = SimpleNamespace(run=run, out=out, table=table, tokenizer=BASE)
 
     def check(summary=True, tokenizer=None):
         s = json.loads((out / "shards_summary.json").read_text(encoding="utf-8")) if summary is True else summary
-        return vs.verify(out, run / "pipeline_manifest.json", tokenizer or BASE, table, s)
+        return vs.verify(out, run / "pipeline_manifest.json", tokenizer or BASE, table, s, spec=SPEC)
     m.check = check
     return m
 
@@ -313,7 +314,7 @@ def test_a_final_part_that_lost_the_row_is_caught(made):
 
 def test_the_command_line_reports_problems_and_exits_1(made, monkeypatch, capsys):
     argv = ["verify_shards.py", "--out", str(made.out), "--manifest", str(made.run / "pipeline_manifest.json"),
-            "--tokenizer", str(BASE), "--pack-table", str(made.table)]
+            "--tokenizer", str(BASE), *baseline_spec_argv(BASE), "--pack-table", str(made.table)]
     monkeypatch.setattr(sys, "argv", argv)
     assert vs.main() == 0 and "0 problem(s)" in capsys.readouterr().out
     (made.out / f"{SID}.bin").unlink()
@@ -326,5 +327,5 @@ def test_the_command_line_reports_problems_and_exits_1(made, monkeypatch, capsys
 def test_an_empty_folder_is_a_problem(tmp_path, made):
     empty = tmp_path / "empty"
     empty.mkdir()
-    problems, _ = vs.verify(empty, made.run / "pipeline_manifest.json", BASE, made.table, None)
+    problems, _ = vs.verify(empty, made.run / "pipeline_manifest.json", BASE, made.table, None, spec=SPEC)
     assert any("no shard manifest" in x for x in problems) and any("cleaning_pipeline.json is missing" in x for x in problems)

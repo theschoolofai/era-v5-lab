@@ -23,6 +23,19 @@ Windows regeneration's Parquet hash discrepancy remains unresolved. Earlier coun
 below describe their respective historical runs. Gold/harm has not been performed
 and no gold/harm work is scheduled for this deadline.
 
+**Update 3 Dec (PRD-1).** Later changes to `candidate_privacy.py` and the generated
+cleaner template gave the experimental cleaner new hashes: `c27323c5dc3c3f7b...` and, after
+the drop-reason hook for `pipeline/clean_job.py`, `0170541687cbc9f4b2988184bd90f9cfe9ce59d449e0ecb44ab0feae3980dd62`.
+The hashes and counts above record runs made at their own hashes and are kept as written.
+The `prd1_cleaner_revalidation` node (at `c27323c5...`, 52 selected parts) is kept; the
+`prd1_drop_reasons_revalidation` node in [validation.json](validation.json) re-runs the real-job
+experiment at the latest hash (26 packs, 58 selected parts, 211 parts in all, no failures), the
+124-row markup replay and the 168-row notebook/issues/web-code replay: all rows kept unchanged,
+zero second-pass changes. The six cached Kaggle/FineMath pilot parts were re-acquired from
+Hugging Face at their pinned revisions (45 MB of range reads, the byte counts of the original
+pilots) and are part of those 58. Test log: [tests-drop-reasons.txt](../privacy-cleaner-performance/tests-drop-reasons.txt)
+(532 passed). Performance and control evidence: [privacy-cleaner-performance](../privacy-cleaner-performance/README.md).
+
 `integration_proposal.py` builds a standalone experimental cleaner from a verified
 copy of production cleaner `b9e78f73` plus an explicit extension. Production
 `spec_v1_1/clean.py`, `pipeline/clean.json` and `shards/pack_table.json` are unchanged.
@@ -185,7 +198,7 @@ The scan found three more problems, now fixed:
   would have survived as preserved logins. They are now masked as `<SECRET>`.
 - Template passwords (`{DB_PASS}`, `$VAR`, `<password>`) were masked, which broke
   code. They are now kept.
-- The pinned prose rule masks file names like `Default@2x.png`. They are now
+- The pinned prose rule masks file names like `Default@2x` (a `.png` file). They are now
   kept, mirroring email-only's file-name exemption.
 
 After these fixes, every remaining difference is one of three kinds:

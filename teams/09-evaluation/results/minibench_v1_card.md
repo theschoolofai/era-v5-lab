@@ -45,7 +45,7 @@ The task pins, selection counts and arithmetic seed are in [`minibench_v1.yaml`]
 ## Clearance and labels
 
 - **Cleared:** MMLU and the four MILU languages are covered by fingerprints v2 and form the freeze set. The F2 set also protects `heldout_g5_v1`. Arithmetic items are generated locally from a fixed seed.
-- **Approved diagnostics:** TSAI's decision on #357 (12 Nov, [`benchmarks_v1.md`](../benchmarks_v1.md) Decision 7) lets ARC-Challenge and HellaSwag run on lab checkpoints as diagnostics. TSAI's decision on #929 adds ARC-Easy, HumanEval and MBPP under the same 12 Nov conditions. Decision 7 had cleared those three only as harness checks on public models. Every diagnostic number is labelled "diagnostic, not cleared for contamination". It never picks or blocks a candidate, and it is never shown as a model score outside the lab. Fingerprints v3 (#909, open) would add HumanEval and MBPP, and covers ARC-Easy only in part, because short questions have no usable n-gram.
+- **Approved diagnostics:** TSAI's decision on #357 (12 Nov, [`benchmarks_v1.md`](../benchmarks_v1.md) Decision 7) lets ARC-Challenge and HellaSwag run on lab checkpoints as diagnostics. TSAI's decision on #929 adds ARC-Easy, HumanEval and MBPP under the same 12 Nov conditions. Decision 7 had cleared those three only as harness checks on public models. Every diagnostic number is labelled "diagnostic, not cleared for contamination". It never picks or blocks a candidate, and it is never shown as a model score outside the lab. Fingerprints v3 (#909, merged 1 Dec, frozen at `set_sha256 db85c9a0…`) adds ARC-Challenge, HumanEval and MBPP. It covers ARC-Easy only in part, because short questions have no usable n-gram. These four stay diagnostic: the corpus pin is still v2 (`2826a3b8…`), so a v3 fingerprint is not yet a check of the training corpus.
 - **HellaSwag:** TSAI on #909 (28 Nov): `skip` for fingerprints after the wikiHow takedown, no item text published anywhere, internal scoring allowed, and TSAI decides what appears in public tables. The suite keeps it as an internal diagnostic.
 
 ### Which scores may pick or block a config
@@ -57,8 +57,8 @@ A config is a quantization format, a rollout policy or a checkpoint. Only the sc
 | Held-out bpb | 15 slices, the equal-language Indic mean, all bytes pooled | Yes (proposed) | Team 5's `heldout_g5_v1`, protected by the F2 set |
 | Accuracy and gold bpb | MMLU; MILU Hindi, Telugu, Tamil and Bengali | Yes (proposed) | Cleared by fingerprints v2 (the freeze set) |
 | Accuracy and gold bpb | The five arithmetic tasks | Yes (proposed) | Generated locally from a fixed seed |
-| Accuracy and gold bpb | ARC-Easy, ARC-Challenge | No, label-only | Diagnostic, not cleared for contamination |
-| Gold bpb of the reference code | HumanEval, MBPP | No, label-only | Diagnostic, not cleared for contamination |
+| Accuracy and gold bpb | ARC-Easy, ARC-Challenge | No, label-only | Diagnostic, not cleared for contamination. Fingerprinted in v3 (`db85c9a0…`; ARC-Easy in part), but the corpus pin is v2 |
+| Gold bpb of the reference code | HumanEval, MBPP | No, label-only | Diagnostic, not cleared for contamination. Fingerprinted in v3 (`db85c9a0…`), but the corpus pin is v2 |
 | Accuracy and gold bpb | HellaSwag | No, label-only | Diagnostic and internal only; TSAI decides public tables |
 
 The labels travel with every copy of a score. The `eval_mini_v1` records carry them in `notes`. The continuous sidecar lists `diagnostic_tasks` and `internal_only_tasks`. Team 12's loop writes diagnostic scores under a separate `minibench/diagnostic/` metric prefix. Sidecars in [`minibench_v1/`](minibench_v1/) were scored before TSAI's decision on #929, so they still list ARC-Easy, HumanEval and MBPP under `awaiting_approval_tasks`. Results carry task names, item IDs and scores only. Rendered benchmark text, answers and code stay in memory. [Firewall](../firewall/eval_firewall.md)

@@ -14,7 +14,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 MEGA, FINE = 'math-megamath', 'math-finemath'
 PACK = 'math-openwebmath'
-PIN = 'b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10'
+HISTORICAL_PIN = 'b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10'
+# Approved v1.2 baseline adopted upstream in #1154. Historical artifacts retain their own pins.
+PIN = 'd2fc1ee5182a92e124e340a35e6dac136f46a35211a3090a0a558c35be11e6b0'
 MANIFEST_PIN = '143a2cb376ccba43ce30ac22b19829c4941715c0a1982b18854684b7121557e1'
 
 
@@ -215,14 +217,16 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--pilot', type=Path, required=True)
     p.add_argument('--cleaner', type=Path, default=ROOT.parent / 'spec_v1_1/clean.py')
+    p.add_argument('--cleaner-sha256', choices=(PIN, HISTORICAL_PIN), default=PIN,
+                   help='explicit approved baseline; historical replay requires matching cleaner bytes')
     p.add_argument('--gold', type=Path)
     p.add_argument('--out', type=Path, required=True)
     args = p.parse_args()
     try:
         need(not args.out.exists(), 'refusing to overwrite evidence')
-        cleaner = load_cleaner(args.cleaner)
+        cleaner = load_cleaner(args.cleaner, args.cleaner_sha256)
         report = trial(cleaner, read_verified(args.pilot, MANIFEST_PIN), gold_ids(args.gold))
-        report.update(cleaner_sha256=PIN, manifest_sha256=MANIFEST_PIN,
+        report.update(cleaner_sha256=args.cleaner_sha256, manifest_sha256=MANIFEST_PIN,
                       manifest_validation='PASS', part_hash_validation='PASS',
                       gold_sha256=sha(args.gold) if args.gold else None,
                       timing_scope='first diagnostic profile pass only; excludes manifest, second pass and comparisons')

@@ -29,6 +29,7 @@ RECHECK_DROPS = "p329 p347 p213 p262 p204 p037 p248 p206 p348 p101 p018".split()
 # Dropped on 29 Nov 2026 (23:25 IST) after the reader's ruling (p102 was one of the 30 he read: reader ruled drop after the recheck).
 READER_DROPS = "p328 p290 p344 p102 p200".split()
 # Rulings on Rajiv's check of #1042 (30 Nov 2026): dropped AFTER the caps (no refill), and kept one-akshara rows.
+OLD_SPELLING_IN_FILE = [i for i in OLD_SPELLINGS if i != "p021"]       # p021 বিষয়টী is cut by a cap
 AFTER_CAPS_DROPS = "p211 p245 p324".split()
 KEPT_ONE_AKSHARA = "p016 p310 p300 p203".split()
 REFILL = "p221"                                          # would take p211's slot if the drop came before the caps
@@ -83,7 +84,8 @@ class Caps(unittest.TestCase):
         self.assertEqual(sorted(pattern.values()), [27, 34, 36, 36, 36, 36])   # after the three drops after the caps
         self.assertEqual((pattern["chandrabindu"], pattern["ja_ya"]), (27, 34))
         kinds = [r["kind"] for r in out]
-        self.assertEqual((len(out), kinds.count("misspelling"), kinds.count("real_word_confusion")), (205, 171, 34))
+        self.assertEqual((len(out), kinds.count("misspelling"), kinds.count("old_spelling"), kinds.count("real_word_confusion")),
+                         (205, 155, 16, 34))
 
     def test_constants_are_those_of_1013(self):
         self.assertEqual((m.MAX_PER_RIGHT, m.MAX_PER_PATTERN), (2, 36))
@@ -180,11 +182,51 @@ class AfterCaps(unittest.TestCase):
         self.assertEqual(len(m.build(r2)[0]), 2)
 
 
+class OldSpelling(unittest.TestCase):
+    """KE2's request of 30 Nov 2026: `kind` = `old_spelling` for the rows of group ruling 1; membership and order do not change."""
+    PREVIOUS_SHA = "b0996ee7ab52fc8fe38ce31d9b9efa204cd35112cb039e940c6d210c42538e9c"      # the file before this change
+
+    def test_the_17_ids_are_recorded_in_the_marks_file_by_category(self):
+        marks = rows(MARKS)
+        self.assertEqual(sorted(r["id"] for r in marks if r["category"] == m.OLD_CATEGORY), sorted(OLD_SPELLINGS))
+        self.assertEqual({r["ke2_kind"] for r in marks if r["category"] == m.OLD_CATEGORY}, {"misspelling"})
+
+    def test_sixteen_rows_in_the_file_carry_the_value_and_p021_is_cut(self):
+        marks = {r["id"]: r for r in rows(MARKS)}
+        out = {(r["wrong"], r["right"]): r for r in rows(OUT)}
+        got = sorted(i for i in OLD_SPELLINGS if (marks[i]["wrong"], marks[i]["right"]) in out)
+        self.assertEqual(got, sorted(OLD_SPELLING_IN_FILE))
+        for i in got:
+            self.assertEqual(out[(marks[i]["wrong"], marks[i]["right"])]["kind"], "old_spelling", i)
+        self.assertEqual(sum(r["kind"] == "old_spelling" for r in out.values()), 16)
+
+    def test_membership_and_order_are_those_of_the_previous_file_and_only_16_kind_cells_differ(self):
+        out = rows(OUT)
+        previous = [dict(r, kind="misspelling" if r["kind"] == "old_spelling" else r["kind"]) for r in out]
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "prev.csv"
+            m.write(previous, p)
+            self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(), self.PREVIOUS_SHA)   # the same 205 rows, same order, same cells
+        self.assertEqual(sum(a["kind"] != b["kind"] for a, b in zip(out, previous)), 16)
+        for a, b in zip(out, previous):
+            self.assertEqual({k: v for k, v in a.items() if k != "kind"}, {k: v for k, v in b.items() if k != "kind"})
+
+    def test_old_spelling_is_treated_as_misspelling_by_the_caps_on_made_up_rows(self):
+        r = [dict(mk(0, "a", "R", count=1), category=m.OLD_CATEGORY), mk(1, "b", "R", count=5), mk(2, "c", "R", count=9),
+             mk(3, "d", "S", kind="real_word_confusion", count=900), dict(mk(4, "e", "S", count=1), category=m.OLD_CATEGORY)]
+        kept = {x["id"] for x in m.apply_caps(r)}
+        self.assertEqual(kept, {"p001", "p002", "p003", "p004"})       # per right word: the more frequent; per S: a misspelling first
+        out, _ = m.build(r)
+        self.assertEqual({x["wrong"]: x["kind"] for x in out}, {"b": "misspelling", "c": "misspelling", "d": "real_word_confusion", "e": "old_spelling"})
+        self.assertEqual([x["wrong"] for x in out], ["c", "b", "e", "d"])     # misspelling and old_spelling sort alike: by count, then id
+        self.assertEqual(m.out_kind(dict(mk(0, "a", "A", kind="real_word_confusion"), category=m.OLD_CATEGORY)), "real_word_confusion")
+
+
 class Kinds(unittest.TestCase):
     def test_only_accepted_kinds_and_none_left_out_comes_back(self):
         marks = {r["id"]: r for r in rows(MARKS)}
         out = rows(OUT)
-        self.assertEqual({r["kind"] for r in out}, set(m.KINDS))
+        self.assertEqual({r["kind"] for r in out}, set(m.OUT_KINDS))
         left_out = {(r["wrong"], r["right"]) for r in marks.values() if r["ke2_kind"] not in m.KINDS}
         self.assertEqual(len(left_out), 53)                           # 12 needs_reader + 41 drop
         self.assertFalse(left_out & {(r["wrong"], r["right"]) for r in out})
@@ -193,7 +235,7 @@ class Kinds(unittest.TestCase):
         marks = {(r["wrong"], r["right"]): r for r in rows(MARKS)}
         for r in rows(OUT):
             k = marks[(r["wrong"], r["right"])]
-            self.assertEqual(k["ke2_kind"], r["kind"])
+            self.assertEqual(m.out_kind(k), r["kind"])
             self.assertEqual(k["pattern"], r["pattern"])
             self.assertEqual((k["count_wrong"], k["count_right"]), (r["wrong_count"], r["right_count"]))
 
@@ -246,7 +288,7 @@ class Layout(unittest.TestCase):
     def test_no_duplicate_pair_and_misspellings_come_first(self):
         out = rows(OUT)
         self.assertEqual(len({(r["wrong"], r["right"]) for r in out}), len(out))
-        kinds = [r["kind"] for r in out]
+        kinds = ["misspelling" if r["kind"] == "old_spelling" else r["kind"] for r in out]   # old spellings sort as misspellings
         self.assertEqual(kinds, sorted(kinds, key=m.KINDS.index))
 
     def test_licence_names_both_packs_in_spdx_style(self):
@@ -405,13 +447,13 @@ class Status(unittest.TestCase):
         self.assertIn("claude-opus-5-5", t[:t.index("## Files")])    # the Model-prepared bullet names the model
         self.assertIn("Generator (model-proposed marks)", t[:t.index("## Files")])
 
-    def test_pin_of_bn_word_sheets_and_merge_order(self):
+    def test_pin_of_bn_word_sheets(self):
         t = self.text
-        self.assertIn("**Merge order: after #969**", t)
+        self.assertNotIn("Merge order", t)                           # this file merged before #969
+        self.assertIn("`bn_word_sheets.py` of #969 (not merged yet)", t)
         self.assertIn("`f60fdc96`", t)
         self.assertIn("629763be1b6c987014a06ee4d9356a554ef67eda4bb227eefd760d70f35ef575", t)
-        self.assertIn("If #969 gets a new commit before merge, the file's sha256 above is what to check, and the cited commit "
-                      "will be updated when #969 lands", t)
+        self.assertIn("the file is not in main and is not copied here. The file's sha256 above is the pin", t)
 
     def test_note_documents_the_reader_column_and_its_values(self):
         self.assertIn("| `reader` |", self.text)
@@ -423,7 +465,7 @@ class Status(unittest.TestCase):
         self.assertNotIn("DRAFT", self.text)
         for line in self.text.splitlines():
             if "30 Nov" in line:
-                self.assertTrue("TSAI" in line or "Rajiv" in line, line)   # 30 Nov is TSAI's ruling or Rajiv's check, never the reader's 29 Nov rulings
+                self.assertTrue("TSAI" in line or "Rajiv" in line or "KE2" in line, line)   # 30 Nov is TSAI's ruling, Rajiv's check or KE2's request, never the reader's 29 Nov rulings
         for i in READER_DROPS:
             self.assertIn(i, self.text)
         self.assertIn("29 Nov 2026 at 23:25 IST", self.text)
@@ -488,7 +530,7 @@ class NoteNumbers(unittest.TestCase):
         return hits
 
     def test_computed_numbers_are_the_known_ones(self):
-        self.assertEqual((self.n, self.read, self.other, self.size), (205, 15, 190, 47568))
+        self.assertEqual((self.n, self.read, self.other, self.size), (205, 15, 190, 47584))
 
     def test_column_table_row_count_of_reader_rows(self):
         for k in self.found(r"`y` if the Bengali reader read this row \((\d+) rows\)"):
@@ -543,22 +585,24 @@ class NoteNumbers(unittest.TestCase):
     def test_counts_table_total_row(self):
         marked = lambda k: sum(r["ke2_kind"] == k for r in self.marks)
         for cells in self.found(r"\| \*\*all\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \| "
-                                r"\*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \|"):
+                                r"\*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \|"):
             self.assertEqual(tuple(map(int, cells)),
                              (marked("misspelling"), marked("real_word_confusion"), self.n + len(self.dropped), len(self.dropped),
-                              self.kind_in_file("misspelling"), self.kind_in_file("real_word_confusion"), self.n))
+                              self.kind_in_file("misspelling"), self.kind_in_file("old_spelling"),
+                              self.kind_in_file("real_word_confusion"), self.n))
 
     def test_counts_table_row_per_pattern(self):
         marked = lambda k, pat: sum(r["ke2_kind"] == k and r["pattern"] == pat for r in self.marks)
         infile = lambda k, pat: sum(r["kind"] == k and r["pattern"] == pat for r in self.out)
         cut = lambda pat: sum(r["pattern"] == pat for r in self.dropped)
         for pat in ("vowel_length", "na_nna", "sibilant", "ja_ya", "ra_rra", "chandrabindu"):
-            cells = self.found(r"\| " + pat + r" \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|")
+            cells = self.found(r"\| " + pat + r" \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|")
             self.assertEqual(len(cells), 1, pat)
-            a, b, c, d, e, f, g = map(int, cells[0])
-            self.assertEqual((a, b, d, e, f, g), (marked("misspelling", pat), marked("real_word_confusion", pat), cut(pat),
-                                                 infile("misspelling", pat), infile("real_word_confusion", pat),
-                                                 infile("misspelling", pat) + infile("real_word_confusion", pat)), pat)
+            a, b, c, d, e, o, f, g = map(int, cells[0])
+            self.assertEqual((a, b, d, e, o, f, g), (marked("misspelling", pat), marked("real_word_confusion", pat), cut(pat),
+                                                    infile("misspelling", pat), infile("old_spelling", pat),
+                                                    infile("real_word_confusion", pat),
+                                                    sum(infile(k, pat) for k in m.OUT_KINDS)), pat)
             self.assertEqual(c, g + d, pat)                               # after the caps = in the file + removed after them
 
     def test_rows_became(self):
@@ -570,24 +614,37 @@ class NoteNumbers(unittest.TestCase):
 
     def test_rows_with_wrong_count_one(self):
         ones = [r for r in self.out if r["wrong_count"] == "1"]
-        self.assertEqual({r["kind"] for r in ones}, {"misspelling"})                      # "(all misspellings)"
+        self.assertLessEqual({r["kind"] for r in ones}, {"misspelling", "old_spelling"})   # "(all misspellings)": no real word
         for k, n in self.found(r"(\d+) of the (\d+) rows have `wrong_count` = 1 \(all misspellings\)"):
             self.assertEqual((int(k), int(n)), (len(ones), self.n))
 
     def test_reader_checked_rows_in_the_file_by_kind(self):
-        for read, k, a, b in self.found(r"Reader-checked rows: (\d+) read, \*\*(\d+) in the file\*\* \((\d+) `misspelling`, "
-                                        r"(\d+) `real_word_confusion`\)"):
-            self.assertEqual((int(read), int(k), int(a), int(b)),
+        for read, k, a, o, b in self.found(r"Reader-checked rows: (\d+) read, \*\*(\d+) in the file\*\* \((\d+) `misspelling`, "
+                                           r"(\d+) `old_spelling`, (\d+) `real_word_confusion`\)"):
+            self.assertEqual((int(read), int(k), int(a), int(o), int(b)),
                              (len(m.READER_IDS), self.read, self.kind_in_file("misspelling", True),
-                              self.kind_in_file("real_word_confusion", True)))
+                              self.kind_in_file("old_spelling", True), self.kind_in_file("real_word_confusion", True)))
 
     def test_result_bullet_of_the_new_section(self):
-        for n, a, b, ja, cb, read, other in self.found(r"Result:\*\* \d+ rows became (\d+) \((\d+) `misspelling`, (\d+) `real_word_confusion`; "
+        for n, a, b, ja, cb, read, other in self.found(r"Result:\*\* \d+ rows became (\d+) \((\d+) `misspelling` rows, 16 of them now `old_spelling`, (\d+) `real_word_confusion`; "
                                                        r"`ja_ya` (\d+), `chandrabindu` (\d+), the other patterns as before\)\. (\d+) rows are reader-checked and (\d+) are not"):
             pat = lambda p: sum(r["pattern"] == p for r in self.out)
             self.assertEqual(tuple(map(int, (n, a, b, ja, cb, read, other))),
-                             (self.n, self.kind_in_file("misspelling"), self.kind_in_file("real_word_confusion"),
-                              pat("ja_ya"), pat("chandrabindu"), self.read, self.other))
+                             (self.n, self.kind_in_file("misspelling") + self.kind_in_file("old_spelling"),
+                              self.kind_in_file("real_word_confusion"), pat("ja_ya"), pat("chandrabindu"), self.read, self.other))
+
+    def test_kind_counts_of_the_ke2_section_and_the_column_table(self):
+        counts = (self.kind_in_file("misspelling"), self.kind_in_file("old_spelling"), self.kind_in_file("real_word_confusion"))
+        for cells in self.found(r"Counts in the file:\*\* (\d+) `misspelling`, (\d+) `old_spelling`, (\d+) `real_word_confusion`"):
+            self.assertEqual(tuple(map(int, cells)), counts)
+        for k in self.found(r"the reader's group ruling 1, (\d+) rows\)"):
+            self.assertEqual(int(k), counts[1])
+        for k, of in self.found(r"\((\d+) of the (\d+) are in the file; p021"):
+            self.assertEqual((int(k), int(of)), (counts[1], len(OLD_SPELLINGS)))
+        for k in self.found(r"Only (\d+) `kind` cells differ"):
+            self.assertEqual(int(k), counts[1])
+        self.assertNotIn("if KE2 wants careless slips only", self.text)   # the column now lets KE2 filter them out
+        self.assertIn("For careless slips only, drop the rows with `kind` = `old_spelling`", self.text)
 
     def test_marks_sha_and_rows_in_the_files_table(self):
         sha = hashlib.sha256(MARKS.read_bytes()).hexdigest()
