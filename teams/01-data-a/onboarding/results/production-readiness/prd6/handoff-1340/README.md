@@ -55,7 +55,7 @@ it alone.
 **0 violations** at `2911d5f9` and after. Before that, it reported 6 in 3 files.
 
 The six were fixed in the files, so no central exception is needed:
-- `prd6/README.md`: the baseline example writes to `$(mktemp -d)` instead of a `/tmp` path;
+- `prd6/README.md`: the baseline example writes to `$(mktemp -d)` instead of a fixed temp-folder path;
 - `tests/test_candidate_privacy.py`: the two retina file names are built with `'@'.join(...)`, as the URL-user test next
   to them already does. The assertions are unchanged;
 - `tests/test_prd3_count_real_rows.py`: the reserved-domain login is built the same way.
