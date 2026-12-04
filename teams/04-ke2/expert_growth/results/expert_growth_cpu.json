@@ -43,7 +43,7 @@
   "pass": true,
   "steps": 30,
   "unprimed_stacks": [],
-  "seconds": 0.209
+  "seconds": 0.204
  },
  "expansion": {
   "checks": {
@@ -112,7 +112,9 @@
   "independent_per_expert_momentum": true
  },
  "step0": {
-  "info": "recorded, not gated. Growth factor new/old >= top_k, so every token's top-k are copies of one parent: the grown model routes top-1 on the parent's best expert at step 0 and the loss change is structural to exact copies (no perturbation applied, per #1396). Tolerance is TSAI's",
+  "info": "recorded, not gated. growth factor 4 >= top_k 2, so every token's top-2 are copies of one parent: the grown model routes top-1 on the parent's best expert at step 0 and the loss change is structural to exact copies (no perturbation applied, per #1396). Tolerance is TSAI's",
+  "growth_factor": 4,
+  "top_k": 2,
   "parent_loss": 3.3066403525216237,
   "grown_loss": 3.0531719752720425,
   "change": -0.25346837724958116,
@@ -131,8 +133,8 @@
   "muon_buf_stacks_witnessed": 6,
   "muon_buf_values_changed": true,
   "muon_buf_sampled": "blocks.0.moe.experts.W_gate",
-  "seconds": 4.864,
-  "ms_per_update": 24.32
+  "seconds": 4.799,
+  "ms_per_update": 24.0
  },
  "parent_unchanged": {
   "pass": true,
@@ -146,7 +148,7 @@
   "n": 2304
  },
  "routing": {
-  "info": "diagnostics on the eval batches via router hooks; recorded, not gated",
+  "info": "diagnostics on the eval batches via router hooks; recorded, not gated. distinct_expert_matrices_* count distinct W_gate expert matrices per block, summed over blocks (W_up and W_down move with their W_gate)",
   "fraction_topk_within_one_parent": {
    "step0": 1.0,
    "after_training": 1.0

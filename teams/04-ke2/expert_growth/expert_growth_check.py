@@ -163,7 +163,9 @@ def topk_within_one_parent(model, layers, batches, *, old: int, top_k: int) -> f
 
 
 def distinct_expert_matrices(model, layers) -> int:
-    """Summed over blocks: how many distinct W_gate expert matrices exist (old * blocks if the copy symmetry never broke)."""
+    """Summed over blocks: how many distinct W_gate expert matrices exist (old * blocks if the copy symmetry never broke).
+
+    W_gate only: W_up and W_down of an expert get gradient exactly when its W_gate does, so one stack tells the story."""
     params = dict(model.named_parameters())
     return sum(int(torch.unique(params[lay.experts["gate"]].detach().flatten(1), dim=0).shape[0]) for lay in layers)
 
@@ -289,10 +291,22 @@ def run(cfg: CheckConfig) -> dict:
         )
     parity = load_by_path("growth_loss_parity", PARITY)
     step0 = parity.measure_step0_parity(parent, grown.model, evals, loss_sum, atol=0.0, rtol=0.0)
+    growth_factor = cfg.new // cfg.old
+    if growth_factor >= cfg.top_k:
+        structure = (
+            f"growth factor {growth_factor} >= top_k {cfg.top_k}, so every token's top-{cfg.top_k} are copies of one "
+            "parent: the grown model routes top-1 on the parent's best expert at step 0 and the loss change is "
+            "structural to exact copies"
+        )
+    else:
+        structure = (
+            f"growth factor {growth_factor} < top_k {cfg.top_k}, so a token's top-{cfg.top_k} can mix a parent's "
+            "copies with other parents; the step-0 change comes from ties between identical router rows"
+        )
     report["step0"] = {
-        "info": "recorded, not gated. Growth factor new/old >= top_k, so every token's top-k are copies of one parent: "
-        "the grown model routes top-1 on the parent's best expert at step 0 and the loss change is structural to exact "
-        "copies (no perturbation applied, per #1396). Tolerance is TSAI's",
+        "info": f"recorded, not gated. {structure} (no perturbation applied, per #1396). Tolerance is TSAI's",
+        "growth_factor": growth_factor,
+        "top_k": cfg.top_k,
         "parent_loss": step0["parent_loss"],
         "grown_loss": step0["grown_loss"],
         "change": step0["grown_loss"] - step0["parent_loss"],
@@ -342,7 +356,8 @@ def run(cfg: CheckConfig) -> dict:
     }
     report["state_after_training"] = expert_state_presence(grown.model, grown.optimizers, layers)
     report["routing"] = {
-        "info": "diagnostics on the eval batches via router hooks; recorded, not gated",
+        "info": "diagnostics on the eval batches via router hooks; recorded, not gated. distinct_expert_matrices_* count "
+        "distinct W_gate expert matrices per block, summed over blocks (W_up and W_down move with their W_gate)",
         "fraction_topk_within_one_parent": {
             "step0": within_step0,
             "after_training": topk_within_one_parent(grown.model, layers, evals, old=cfg.old, top_k=cfg.top_k),
@@ -422,7 +437,7 @@ def main(argv=None) -> int:
         s0, rc, rt = report["step0"], report["recovery"], report["routing"]
         print(
             f"INFO step0: parent {s0['parent_loss']:.6f} grown {s0['grown_loss']:.6f} "
-            f"change {s0['change']:+.6f} (recorded, not gated; structural top-k tie, see step0.info)"
+            f"change {s0['change']:+.6f} (recorded, not gated; see step0.info)"
         )
         print(
             f"INFO recovery: zero-slack return at step {rc['recovered_at_step']}; min {rc['min_loss']:.6f} at step "
@@ -432,7 +447,7 @@ def main(argv=None) -> int:
         w = rt["fraction_topk_within_one_parent"]
         print(
             f"INFO routing: top-k within one parent {w['step0']:.3f} at step 0 -> {w['after_training']:.3f} after "
-            f"training; distinct expert matrices {rt['distinct_expert_matrices_after_training']} "
+            f"training; distinct W_gate matrices {rt['distinct_expert_matrices_after_training']} "
             f"(expected {rt['expected_if_symmetry_held']} if the copy symmetry held, max {rt['max_distinct']})"
         )
         print(
