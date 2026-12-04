@@ -55,7 +55,7 @@ The Hugging Face export made by `export_hf.py ... --verify 8 --drop-router-bias 
 All seven match the values expected in the procedure. Export check: `A1` (router bias as in the checkpoint) fails as documented, because Granite cannot hold the router bias; `A1 with router_bias zeroed` passes (max logit difference 2.67e-05, same top-1 on 512/512 positions).
 
 ## Gated dataset
-The gated set is `ai4bharat/MILU` at revision `846d7016558b` (Hindi, Telugu, Tamil, Bengali test files). It was fetched with the Hugging Face read token of an account that accepted its terms.
+The gated set is `ai4bharat/MILU` at revision `846d7016558b` (Hindi, Telugu, Tamil, Bengali test files). It was fetched with the Hugging Face read token of an account that accepted its terms (token used only for the staging step, see `gated_set_log.txt`; the two runs then read the staged cache offline).
 
 ## Files in this folder
 | File | What |
@@ -63,6 +63,7 @@ The gated set is `ai4bharat/MILU` at revision `846d7016558b` (Hindi, Telugu, Tam
 | `vllm_bf16.json` | sidecar of the bf16 baseline (`quantization: none`, `dtype: bfloat16`, vLLM 0.33.0) |
 | `vllm_W8A16.json` | sidecar of the W8A16 run (`quantization: experts_int8`, `dtype: bfloat16`, vLLM 0.33.0) |
 | `compare.json` | Team 9's paired comparison (item by item, 95% intervals) of the two sidecars |
+| `gated_set_log.txt` | which gated set was used, how access was obtained, and the dataset staging output (revisions of all six datasets) |
 | `console_bf16.txt` | last 30 lines of the bf16 console |
 | `console_W8A16.txt` | last 30 lines of the W8A16 console; shows "Using TRITON Int8 MoE backend", i.e. the quantized path was taken |
 
