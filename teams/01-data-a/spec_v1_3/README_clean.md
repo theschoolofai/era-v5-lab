@@ -55,4 +55,9 @@ registered is refused.
 
 ## Evidence
 
-To be added in `../jobs/logs/` once the tests, the gold-set harm test and the real-part run are done.
+[`../jobs/logs/2026-12-04-r6-cleaner-v1-3/`](../jobs/logs/2026-12-04-r6-cleaner-v1-3/README.md):
+
+- the full test output, with tree-sitter 0.26.0 and tree-sitter-language-pack 1.22.1 (`spec_v1_3` 2025, `spec_v1_1` 2050, `pipeline` 955 and 2 skipped, `ke2` 141);
+- gold harm on the 38 sample packs: `DA-E3-005` changes 0 of 4,768 gold documents, and every other result equals v1.2's (`scripts/run_current_harm.py`);
+- all 19,000 sample documents identical to v1.2 (`scripts/compare_v1_2_v1_3.py`);
+- four real parts, 127,811 rows: 4 documents differ (a PEM header with no END line in code-python), and no key pattern is left in the cleaned text (`scripts/real_part_keys.py`).

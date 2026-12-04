@@ -1,0 +1,15 @@
+# Cleaner v1.2 against v1.3 on four real parts (counts and doc_ids, no text)
+command: python -I teams/01-data-a/spec_v1_3/scripts/real_part_keys.py --out result.json <part.parquet> ...
+
+train-math-megamath-part-00000: rows 17647, kept v1.2 15099, kept v1.3 15099, documents that differ 0, of those with more EXAMPLE_SECRET 0
+    kept text with one of the writer's 5 key patterns: v1.2 0, v1.3 0
+train-en-nemotroncc-part-00001: rows 23043, kept v1.2 22195, kept v1.3 22195, documents that differ 0, of those with more EXAMPLE_SECRET 0
+    kept text with one of the writer's 5 key patterns: v1.2 0, v1.3 0
+train-code-js-ts-part-00001: rows 31978, kept v1.2 30957, kept v1.3 30957, documents that differ 0, of those with more EXAMPLE_SECRET 0
+    kept text with one of the writer's 5 key patterns: v1.2 0, v1.3 0
+train-code-python-part-00000: rows 55143, kept v1.2 53419, kept v1.3 53419, documents that differ 4, of those with more EXAMPLE_SECRET 4
+    kept text with one of the writer's 5 key patterns: v1.2 4, v1.3 0
+    doc_ids that differ: 21c51a2b18c56a4c, 752310360a280944, 738e1ea4be67181d, 55f63585ad0a5287
+
+all: rows 127811, differ 4, writer-pattern keys left v1.2 4 -> v1.3 0
+Characters removed in the 4 differing code-python documents (header only, or header and one base64 line): 17, 17, 13 and 204.
