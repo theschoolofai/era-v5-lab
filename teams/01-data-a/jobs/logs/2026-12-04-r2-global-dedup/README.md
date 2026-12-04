@@ -32,9 +32,10 @@ Output (`r2_run.txt`, abridged):
  "dropped_by_reason": {"H2": 1163, "H1": 30},
  "qualifying_pairs_by_rule": {"H1": 46, "H2": 2332},
  "mixed_code_text_pairs_unresolved": 0,
- "invariants": {all five true},
- "stage_seconds": {"load": 2.2, "h1": 0.1, "lsh": 2.1, "verify_words": 5.8, "rules": 1.5, "dedup": 1.2},
- "wall_seconds": 12.9, "peak_rss_mb": {"main": 1397.4, "largest_worker": 453.3}
+ "invariants": {"documents_in_equals_sum_of_part_records": true, "drop_list_rows_equal_dedup_remove_list": true,
+                "kept_plus_dropped_equals_in": true, "no_heldout_dropped": true, "drop_list_unique": true},
+ "stage_seconds": {"load": 1.9, "h1": 0.1, "lsh": 1.8, "verify_words": 4.8, "rules": 1.1, "dedup": 1.1},
+ "wall_seconds": 10.9, "peak_rss_mb": {"main": 1399.3, "largest_worker": 449.5}
 ```
 
 Result (`outputs.sha256`):
@@ -54,8 +55,8 @@ drop list rows = dedup's remove list; kept + dropped = in, per pack; no duplicat
 | Stage | Today's path | R2 path |
 |---|---:|---:|
 | Signatures (213,398 documents, 2 workers) | 396.5 s in the overlap job | 489.8 s, back-fill. In production this runs inside the cleaning pass, which already reads every document |
-| Everything after signatures | 15.8 s | 12.9 s, reading no text |
-| Text read after cleaning | twice (signing, then candidates) | none |
+| Everything after signatures | 15.8 s | 10.9 s (`r2_run.txt`) |
+| Text read after cleaning | twice (signing, then candidates) | 6 documents in 1 part (text/code pairs, with `inputs`; see correction below) |
 
 ## Tests
 
@@ -63,3 +64,12 @@ drop list rows = dedup's remove list; kept + dropped = in, per pack; no duplicat
 python3 -B -m pytest teams/01-data-a/dedup/tests/test_global_dedup.py teams/01-data-a/pipeline/tests/test_clean_job_minhash.py -q
 ```
 `22 passed` (`tests.txt`). The full suites still pass: `pipeline/tests` and `dedup/tests`, 1294 passed, 8 skipped.
+
+**Correction (4 Dec, review of #1298).** This run had `inputs` set, so the global job re-read the text of 6 documents in
+one part for text/code candidate pairs; without `inputs` it drops 1,190, not 1,193. The R2 numbers in the PR body
+(12.9 s, 1,397.4 MB) were from a run before the final rerun, which was not kept; `r2_run.txt` (10.9 s, 1,399.3 MB) is the
+committed one, and the block above now shows it. The follow-up evidence is in `../2026-12-04-r2-followup/`.
+
+**Rerunning at #1339 or later.** The global job now requires the clean job's manifest. This subset has none, so add
+`"allow_no_manifest": true` to `global_dedup_subset.json` (a hand-picked subset of parts), and sign the parts again with
+the current `part_signature.py` (format 2).

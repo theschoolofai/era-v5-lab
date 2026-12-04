@@ -249,6 +249,19 @@ Rerun on the new manifest, Indic slots only (`--categories indic`), same setting
 - The other 85 slots are equal objects in all three builds (tested), so their records from the runs above stand.
   The Indic rows of the earlier tables cite `b7c85f50…` or `7eebc085…` and are kept as run.
 
+## Follow-up after TSAI's approval of #1305 (4 Dec)
+
+TSAI's re-check: "Hindi slot indic-00 needs a team2_reviewer. Marathi templates: record the reviewer from the sheet in the field."
+
+- **Marathi:** `team2_reviewer: patilvijay23` on all 37 templates (the second read on #226: 174 OK, 11 FIX, fixes applied),
+  still `eval`; the sign-off row in `rl/indic_prompts_v0.md` names both reads. The reader's native status is asked.
+- **Kannada:** `kn_f5_passage_who` carries the reader's joined forms (#1326); it has no reviewer until the reader's
+  second read, so it is still not a slot.
+- **Hindi:** `hi_f4_compare_choice` (indic-00) waits for the Hindi reader's read; it stays the slot meanwhile.
+- **Manifest:** `527dea02f9c06f31e702bd3be47079bf7c611ea4578ed7dc1e9a8e799672f4ee`. Against #1326's `88bcc768…` only
+  the reviewer fields and the main template file's sha256 change: the same 15 templates, prompt hashes and Stage C, so
+  every record above stands and no rerun is needed.
+
 ## Not done, and why
 
 - **R1 on the production checkpoint.** Done on `dryrun2-1234` (section above). The production checkpoint and its

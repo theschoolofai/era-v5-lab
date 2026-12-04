@@ -52,6 +52,13 @@ class Build(unittest.TestCase):
         rows, frows = sl.build([s], info, files)
         self.assertEqual((rows[0]["files"], rows[0]["gated"], frows), (0, "no (not on the Hub)", []))
 
+    def test_source_note_starts_the_note(self):
+        gated_info = lambda h: {"sha": "abc", "gated": "manual", "cardData": {"license": "other"}}
+        hidden = lambda h, r, p: [("m/part_0.parquet", 10, "")]
+        rows, _ = sl.build([dict(SRC, note="metadata only, text needs a fetch")], gated_info, hidden)
+        self.assertEqual(rows[0]["note"], "metadata only, text needs a fetch; 1 of 1 files without sha256 (gated: the Hub "
+                                          "hides it without a token)")
+
     def test_no_files_is_noted(self):
         rows, _ = sl.build([dict(SRC, paths="data/nothing")], info, files)
         self.assertEqual(rows[0]["files"], 0)
@@ -266,7 +273,8 @@ class SourcesFile(unittest.TestCase):
         with open(t1, encoding="utf-8") as f:
             team1 = {r["pack_id"]: r for r in csv.DictReader(f)}
         with open(HERE / "source_list_v1_sources.csv", encoding="utf-8") as f:
-            rows = [r for r in csv.DictReader(f) if r["lane"] in ("code", "english", "math", "science")]
+            rows = [r for r in csv.DictReader(f) if r["lane"] in ("code", "english", "math", "science")
+                    and not r["status"].startswith("R8")]
         self.assertEqual(len(rows), 13)
         self.assertEqual({r["pack_id"] for r in rows}, {p for p, t in team1.items() if t["part"] not in
                                                          ("Indic", "code-adjacent")})  # every other row of #959
@@ -275,6 +283,24 @@ class SourcesFile(unittest.TestCase):
                 continue  # Nemotron-CC: #959 has no pin (not on the Hub); pinned by its index here
             self.assertEqual((r["hub_id"], r["revision"]), (team1[r["pack_id"]]["hub_id"],
                                                             team1[r["pack_id"]]["revision"]), r["pack_id"])
+
+    def test_r8_rows(self):
+        """T02 R8 (Admin, G2 4 Dec): the 13 Stage 1 sources, one swallow-code-v2 variant, NVIDIA rows tsai-only."""
+        with open(HERE / "source_list_v1_sources.csv", encoding="utf-8") as f:
+            rows = [r for r in csv.DictReader(f) if r["status"].startswith("R8")]
+        self.assertEqual(len(rows), 12)  # finepdfs-edu: no row, sci-finepdfs holds it (the Admin, G2 4 Dec)
+        self.assertEqual({r["hub_id"] for r in rows}, {
+            "HuggingFaceCode/stack-v3-train", "nvidia/Nemotron-Pretraining-Code-v2", "tokyotech-llm/swallow-code-v2",
+            "nvidia/Nemotron-CC-Code-v1", "OpenCoder-LLM/opc-annealing-corpus", "inclusionAI/Ling-Coder-SyntheticQA",
+            "nvidia/Nemotron-CC-Math-v1", "tokyotech-llm/swallow-math-v2", "open-web-math/open-web-math",
+            "HuggingFaceFW/finephrase", "HuggingFaceTB/smollm-corpus", "allenai/peS2o"})
+        for r in rows:
+            self.assertEqual(bool(r["special_terms"]), r["hub_id"].startswith("nvidia/"), r["pack_id"])
+        swallow = [r for r in rows if r["hub_id"] == "tokyotech-llm/swallow-code-v2"]
+        self.assertEqual(swallow[0]["paths"].count(";"), 0)  # ONE variant
+        nv_code = [r for r in rows if r["hub_id"] == "nvidia/Nemotron-Pretraining-Code-v2"][0]
+        self.assertEqual(nv_code["paths"], "Synthetic-Code")  # Nemotron-Code-Metadata is not queued (#1362)
+        self.assertIn("metadata only, text needs a fetch", nv_code["note"])
 
     def test_main_writes_both_files(self):
         with tempfile.TemporaryDirectory() as d:

@@ -101,11 +101,62 @@ def test_a_literal_special_string_in_the_text_leaves_the_doc_out(tmp_path, monke
     assert m["doc_count"] == 2
 
 
-def test_secret_like_and_empty_docs_are_left_out(tmp_path, monkeypatch):
+def test_an_empty_doc_is_left_out(tmp_path, monkeypatch):
+    m, _, q = write(tmp_path, monkeypatch, [("empty", "", "en")] + DOCS[:1], "--any-tokenizer")
+    assert q["left_out_docs"]["empty"] == ["empty"] and m["doc_count"] == 1
+
+
+# the formats added to the backstop (Google, GitHub fine-grained, Stripe live and restricted, Slack webhook, JWT); built at run time, so no key is in this file
+HARDENED_KEYS = {
+    "google": "AIza" + "a" * 35,
+    "github_fine_grained": "github_pat_" + "a" * 40,
+    "stripe_live": "sk_live_" + "a" * 24,
+    "stripe_restricted": "rk_live_" + "a" * 24,
+    "slack_webhook": "https://hooks.slack.com/services/T" + "A" * 9 + "/B" + "A" * 9 + "/" + "a" * 24,
+    "jwt": "eyJ" + "a" * 10 + ".eyJ" + "a" * 10 + "." + "a" * 10,
+}
+
+
+def test_key_backstop_leaves_out_credentials_without_matching_email(tmp_path, monkeypatch):
     mail = "someone.name" + "@" + "gmail.com"  # built at run time: pr-guard scans the added lines for addresses
-    docs = [("mail", f"write to {mail} today\n", "en"), ("empty", "", "en")] + DOCS[:1]
-    m, _, q = write(tmp_path, monkeypatch, docs, "--any-tokenizer")
-    assert q["left_out_docs"]["secret"] == ["mail"] and q["left_out_docs"]["empty"] == ["empty"] and m["doc_count"] == 1
+    keys = [
+        "AKIA" + "A" * 16,
+        "ghp_" + "a" * 30,
+        "sk-" + "a" * 20,
+        "xoxb-" + "a" * 10,
+        "-----BEGIN " + "RSA PRIVATE KEY-----",
+        *HARDENED_KEYS.values(),
+    ]
+    key_docs = [(f"key{i}", key, "code") for i, key in enumerate(keys)]
+    docs = [("mail", f"write to {mail} today\n", "en"), *key_docs] + DOCS[:1]
+    m, out, q = write(tmp_path, monkeypatch, docs, "--any-tokenizer")
+    assert m["doc_count"] == 2 and q["left_out"]["secret"] == len(keys)
+    assert q["left_out_docs"]["secret"] == [doc_id for doc_id, _, _ in key_docs]
+    assert [r["doc_id"] for r in pq.read_table(out / m["sample_metadata_uri"]).to_pylist()] == ["mail", "en1"]
+    tokens, idx = open_shard(out / m["payload_uri"]), np.load(out / m["index_uri"])
+    assert sw.Tokenizer.from_file(str(BASE)).decode(tokens[idx[0]:idx[1] - 1].tolist(), skip_special_tokens=False) == f"write to {mail} today\n"
+
+
+@pytest.mark.parametrize("name", sorted(HARDENED_KEYS))
+def test_the_hardened_formats_match_inside_a_text_and_the_old_five_stay_case_insensitive(name):
+    key = HARDENED_KEYS[name]
+    assert sw.KEY_PATTERN.search(f"config = '{key}'\nmore text") and sw.KEY_PATTERN.search(key)
+    assert sw.KEY_PATTERN.search("AKIA" + "a" * 16) and sw.KEY_PATTERN.search("GHP_" + "a" * 30)  # the old five stay case-insensitive
+
+
+@pytest.mark.parametrize("text", [
+    "AIza" + "a" * 34,                                                  # one character short
+    "aiza" + "a" * 35,                                                  # the new formats are case-exact
+    "github_pat_" + "a" * 39,
+    "sk_live_" + "a" * 15,
+    "task_live_" + "a" * 24,                                            # not at a word boundary
+    "https://hooks.slack.com/services/T" + "A" * 9 + "/B" + "A" * 9,    # no secret part
+    "eyJ" + "a" * 10 + ".eyJ" + "a" * 10,                               # two parts only
+    "eyJ" + "a" * 10 + ".abc." + "a" * 10,                              # the payload is not a JSON object
+    "Authorization: Bearer <token>, sk_live_<your key>, see hooks.slack.com/services",
+])
+def test_text_that_only_names_a_credential_format_is_not_left_out(text):
+    assert not sw.KEY_PATTERN.search(text)
 
 
 def test_rollover_loses_repeats_and_splits_no_doc_and_leaves_out_one_longer_than_a_shard(tmp_path, monkeypatch):
@@ -131,10 +182,11 @@ def test_rollover_loses_repeats_and_splits_no_doc_and_leaves_out_one_longer_than
 
 def test_reading_the_part_in_small_batches_gives_the_same_shards(tmp_path, monkeypatch):
     """The part is read BATCH rows at a time: the row numbers, left-out docs and rollovers must not depend on where the
-    batches end. 17 docs (secret-like, special-string and empty ones among them) with a limit that forces several shards."""
+    batches end. 19 docs (address-like, special-string and empty ones among them) with a limit that forces several shards."""
     mail = "someone.name" + "@" + "gmail.com"
     docs = [(f"{d}-{k}", text, lang) for k in range(3) for d, text, lang in DOCS]
-    docs[4:4] = [("mail", f"write to {mail} today\n", "en"), ("im", "x = '<|im_start|>user'\n", "code"), ("empty", "", "en")]
+    docs[4:4] = [("mail", f"write to {mail} today\n", "en"), ("im", "x = '<|im_start|>user'\n", "code"), ("empty", "", "en"),
+                 ("mail2", f"{mail}\n", "en")]
     run, part = run_of(tmp_path / "pipeline", monkeypatch, docs)
     args = ("--domain", "web", "--any-tokenizer", "--tokens", "60")
     ms = shards(run, part, tmp_path / "whole", *args)
@@ -146,7 +198,9 @@ def test_reading_the_part_in_small_batches_gives_the_same_shards(tmp_path, monke
     for name in names:
         assert (tmp_path / "whole" / name).read_bytes() == (tmp_path / "small" / name).read_bytes(), name
     q = json.loads((tmp_path / "whole" / ms[1]["quality_report_uri"]).read_text(encoding="utf-8"))   # the shard whose rows they are in
-    assert q["left_out_docs"]["secret"] == ["mail"] and q["left_out_docs"]["empty"] == ["empty"] and q["left_out_docs"]["special"]
+    placed = [r["doc_id"] for m in ms for r in pq.read_table(tmp_path / "whole" / m["sample_metadata_uri"]).to_pylist()]
+    assert "mail" in placed and "mail2" in placed and "im" not in placed and "empty" not in placed  # addresses stay, the others go
+    assert q["left_out_docs"]["empty"] == ["empty"] and q["left_out_docs"]["special"] and q["left_out_docs"]["secret"] == []
 
 
 def test_the_round_trip_compares_with_the_normalized_text(tmp_path, monkeypatch):
@@ -285,6 +339,37 @@ def test_a_made_up_config_is_written_and_checked_with_the_given_values(tmp_path,
     spec = vs.make_spec(1000, 999, sha(tok))
     problems, _ = vs.verify(out, run / "pipeline_manifest.json", tok, tiny_table(tmp_path / "table.json"), None, spec=spec)
     assert problems == []
+
+
+def test_the_header_holds_the_tokenizer_sha256_in_slots_3_to_10(tmp_path, monkeypatch):
+    """R5: the writer puts the tokenizer file's sha256 (the manifest's tokenizer_sha256) into header slots 3-10 of the .bin G6's
+    write_shard() wrote. The header stays version 2, slots 11-255 stay zero, G6's open_shard still reads the shard, and the
+    manifest's payload_sha256 is the sha256 of the file with the sha256 in it."""
+    tok, run, out, m = tiny_shard(tmp_path, monkeypatch)
+    raw = (out / m["payload_uri"]).read_bytes()
+    header = np.frombuffer(raw[:vs.HEADER_BYTES], dtype="<i4")
+    assert header[:3].tolist() == [vs.MAGIC, vs.VERSION, m["token_count"]]
+    assert raw[12:44] == bytes.fromhex(sha(tok)) and vs.header_sha(header) == m["tokenizer_sha256"] == sha(tok)
+    assert not header[11:].any() and m["payload_sha256"] == sha(out / m["payload_uri"])
+    assert len(open_shard(out / m["payload_uri"])) == m["token_count"]
+    assert f"the tokenizer's sha256 `{sha(tok)[:12]}…` (slots 3-10)" in (out / f"{m['shard_id']}.dump.md").read_text(encoding="utf-8")
+
+
+def test_an_any_tokenizer_shard_carries_its_files_own_sha256(tmp_path, monkeypatch):
+    """--any-tokenizer with another --tokenizer-sha256 (tests only): the header has the file's real sha256, as the manifest does."""
+    tok = tiny_tokenizer(tmp_path / "tiny.json")
+    run, part = run_of(tmp_path / "pipeline", monkeypatch, TINY_DOCS)
+    m = shard(run, part, tmp_path / "out", "--domain", "web", "--any-tokenizer", tokenizer=tok, spec=spec_args(tok, 1000, 999, sha256="0" * 64))
+    header = np.fromfile(tmp_path / "out" / m["payload_uri"], dtype="<i4", count=256)
+    assert vs.header_sha(header) == m["tokenizer_sha256"] == sha(tok)
+
+
+def test_header_sha_reads_back_what_was_written_and_none_for_zeros():
+    header = np.zeros(256, dtype="<i4")
+    assert vs.header_sha(header) is None  # G6's write_shard() alone, or a shard written before R5
+    digest = hashlib.sha256(b"any tokenizer file").hexdigest()
+    header[vs.SHA_SLOTS] = np.frombuffer(bytes.fromhex(digest), dtype="<i4")
+    assert vs.header_sha(header) == digest and vs.SHA_SLOTS == slice(3, 11)
 
 
 @pytest.mark.parametrize("wrong, what", [(dict(vocab_size=1001), "vocabulary of 1000"), (dict(eos_id=998), "eos_token_id is 999"),

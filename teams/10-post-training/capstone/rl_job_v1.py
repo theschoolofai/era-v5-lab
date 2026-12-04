@@ -348,7 +348,7 @@ def pins(a, out: Path) -> dict:
 
 def prompt_lengths(tokenizer_path: Path, tasks: Path, ids: list[str]) -> dict[str, int]:
     """Lengths of the same 4k ChatML generation prefixes encoded by the trainer, without loading model weights."""
-    from jinja2 import Environment  # noqa: PLC0415
+    import importlib.util  # noqa: PLC0415
     from tokenizers import Tokenizer  # noqa: PLC0415
 
     wanted = set(ids)
@@ -362,7 +362,12 @@ def prompt_lengths(tokenizer_path: Path, tasks: Path, ids: list[str]) -> dict[st
     missing = wanted - statements.keys()
     if missing:
         raise ValueError(f"{len(missing)} pool ids missing from the task file")
-    template = Environment().from_string((TEAM10 / "chat-format" / "chat_template.jinja").read_text(encoding="utf-8"))
+    # the serving environment, as rl-loop/team5_adapter.encode_generation_prefix compiles it (T10 R3, #1365), so the
+    # budget filter measures the same prefix the sampler is given
+    spec = importlib.util.spec_from_file_location("g10_template_env_rl_job", TEAM10 / "chat-format" / "template_env.py")
+    template_env = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(template_env)
+    template = template_env.compile_template((TEAM10 / "chat-format" / "chat_template.jinja").read_text(encoding="utf-8"))
     tokenizer = Tokenizer.from_file(str(tokenizer_path))
     prefixes = [template.render(messages=[{"role": "user", "content": statements[i]}],
                                 effort="4k", add_generation_prompt=True) for i in ids]

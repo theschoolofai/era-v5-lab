@@ -167,6 +167,13 @@ the build the evidence below was recorded on, plus the version line and nothing 
 (#948). `sheets/specv1_1.md` stays frozen: the change is in `build/f1_rule.py`. Tests: `tests/test_f1_org_email.py`;
 evidence, commands, scripts, counts and hashes: `../jobs/logs/2026-12-01-f1-org-email/README.md`.
 
+## Spec v1.3 (T01 R6) is the next pin; this folder is unchanged
+
+Cleaner v1.3 is built from its own sheet in [`../spec_v1_3/`](../spec_v1_3/README_clean.md): keys masked on every pack, unknown packs
+refused, six more packs registered. Its pin is `spec_v1_3/clean.py` SHA-256
+`5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a`, in `pipeline/clean.json`. This folder's sheet, `clean.py`
+(v1.2, `d2fc1ee5…`) and every earlier pin stay as they are, for the jobs that ran them.
+
 ## Harm validation of the previous cleaner (after merged #88)
 
 The cleaner rebuild is byte-identical to merged #88:

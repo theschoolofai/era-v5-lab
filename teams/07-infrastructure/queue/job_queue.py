@@ -164,12 +164,12 @@ def start_mode(remote_root: str, run_id: str, tries: int = 3, wait_s: float = 10
 
     `latest.json` can be only a fencing claim: the first attempt writes it before its first commit. What counts
     as something to resume is decided by ckpt/candidates.py, the same rule Checkpointer.candidates() restores with,
-    so this check and the restore cannot drift apart. A claim with no candidate is claimed_only; train_week2.py
-    currently refuses both fresh and resume in that state, so mainrun.sbatch holds it (exit 78). Before it holds,
-    it asks claim_owner_ended() whether the job that made the claim has ended, so the hold says so. The routing to
-    --checkpoint-at-start waits for Team 05's trainer to claim before it reads (draft #826). A commit history
-    without a latest.json is an inconsistent store: restore would find nothing to resume, so this raises and the
-    job is held instead of guessing."""
+    so this check and the restore cannot drift apart. A claim with no candidate is claimed_only. Since #826
+    (merged 2 Dec) train_week2.py can start over such a claim with --checkpoint-at-start: it reads candidates(),
+    claims, reads candidates() again, and exits 78 ("use --resume-committed") if a commit exists. mainrun.sbatch
+    asks claim_owner_ended() first and passes that flag only when the job that made the claim has ended; any other
+    answer holds the job (78). A commit history without a latest.json is an inconsistent store: restore would find
+    nothing to resume, so this raises and the job is held instead of guessing."""
     root = remote_root.rstrip("/") or "/"
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", run_id):
         raise ValueError("run ID must begin with a letter or digit and contain only letters, digits, dots, "

@@ -159,6 +159,98 @@ def test_only_runs_those_parts_and_says_the_run_is_partial(sample):
     assert json.loads((tmp / "out/job/cleaned_manifest.json").read_text())["complete_sample"] is False
 
 
+# --- streaming (--claim): one part outside the manifest, checked against its claim; the config file is unchanged ----------
+
+def write_claim(path, entry, **change):
+    path.write_text(json.dumps(dict(dict(schema="part-claim-v1", part=entry["path"], sha256=entry["sha256"], bytes=entry["bytes"],
+                                         rows=entry["rows"]), **change)))
+    return path
+
+
+def stable_config(tmp, run):
+    """The run's config as one file, used unchanged for the manifest run and the claim run."""
+    path = tmp / "cfg-clean.json"
+    path.write_text(json.dumps(run.config))
+    return path
+
+
+def claim_run(config, claim, input_root, out="out/claimed", *extra):
+    return job.main(["--config", str(config), "--claim", str(claim), "--input-root", str(input_root), "--out", out, *extra])
+
+
+def test_a_part_outside_the_manifest_is_refused_without_a_claim_and_cleaned_with_one(sample):
+    tmp, shards, run = sample
+    outside = write_part(tmp / "stream", "train", "en-dclm", 7)  # a production part: not in the run's manifest
+    config = stable_config(tmp, run)
+    with pytest.raises(job.JobError, match="not in the manifest: train/en-dclm/part-00007.parquet"):
+        job.main(["--config", str(config), "--input-root", str(tmp / "stream"), "--out", "out/refused", "--only", outside["path"]])
+    claim = write_claim(tmp / "claim.json", outside)
+    assert claim_run(config, claim, tmp / "stream") == 0
+    summary = json.loads((tmp / "out/claimed/job_summary.json").read_text())
+    assert summary["scope"] == "streaming (claim)" and summary["completed_parts"] == 1 and summary["expected_parts"] == 1
+    assert summary["claim"] == json.loads(claim.read_text())
+    assert summary["config_sha256"] == job.digest(config)
+    part = summary["parts"][0]
+    assert (part["part"], part["input_sha256"], part["input_rows"], part["errors"]) == (outside["path"], outside["sha256"], outside["rows"], 0)
+    assert pq.read_table(tmp / "out/claimed" / outside["path"]).num_rows == part["output_rows"]
+
+
+def test_the_config_sha256_is_the_same_with_and_without_a_claim(sample):
+    tmp, shards, run = sample
+    config = stable_config(tmp, run)
+    before = job.digest(config)
+    assert job.main(["--config", str(config), "--input-root", str(tmp / "input"), "--out", "out/manifest", "--only", shards[0]["path"]]) == 0
+    outside = write_part(tmp / "stream", "train", "en-dclm", 7)
+    assert claim_run(config, write_claim(tmp / "claim.json", outside), tmp / "stream") == 0
+    shas = {json.loads((tmp / f"out/{d}/job_summary.json").read_text())["config_sha256"] for d in ("manifest", "claimed")}
+    assert shas == {before} and job.digest(config) == before
+
+
+def test_a_claimed_part_is_found_alone_in_the_download_folder(sample):
+    tmp, shards, run = sample
+    outside = write_part(tmp / "stream", "train", "en-dclm", 7)
+    download = tmp / "download"
+    download.mkdir()
+    (download / "000_00000.parquet").write_bytes((tmp / "stream" / outside["path"]).read_bytes())  # as the stream names it
+    assert claim_run(stable_config(tmp, run), write_claim(tmp / "claim.json", outside), download) == 0
+    assert (tmp / "out/claimed" / outside["path"]).is_file()
+
+
+@pytest.mark.parametrize("change,message", [
+    ({"sha256": "0" * 64}, "missing or checksum-mismatched sample part"),
+    ({"bytes": 1}, "missing or checksum-mismatched sample part"),
+    ({"rows": 99}, "input row count differs"),
+])
+def test_a_claim_that_does_not_match_the_part_is_refused(sample, change, message):
+    tmp, shards, run = sample
+    outside = write_part(tmp / "stream", "train", "en-dclm", 7)
+    with pytest.raises(job.JobError, match=message):
+        claim_run(stable_config(tmp, run), write_claim(tmp / "claim.json", outside, **change), tmp / "stream")
+    assert not (tmp / "out/claimed" / outside["path"]).exists()
+
+
+@pytest.mark.parametrize("change,message", [
+    ({"schema": "other"}, "is not a part-claim-v1 object"),
+    ({"part": "en-dclm/part-00007.parquet"}, "unexpected part path"),
+    ({"rows": "3"}, "needs whole-number rows and bytes"),
+    ({"sha256": "Z" * 64}, "lowercase hex sha256"),
+])
+def test_a_malformed_claim_is_refused_before_anything_is_written(sample, change, message):
+    tmp, shards, run = sample
+    outside = write_part(tmp / "stream", "train", "en-dclm", 7)
+    with pytest.raises(job.JobError, match=message):
+        claim_run(stable_config(tmp, run), write_claim(tmp / "claim.json", outside, **change), tmp / "stream")
+    assert not (tmp / "out/claimed").exists()
+
+
+def test_a_claim_does_not_go_with_only(sample):
+    tmp, shards, run = sample
+    outside = write_part(tmp / "stream", "train", "en-dclm", 7)
+    with pytest.raises(job.JobError, match="does not go with --only"):
+        claim_run(stable_config(tmp, run), write_claim(tmp / "claim.json", outside), tmp / "stream", "out/claimed",
+                  "--only", shards[0]["path"])
+
+
 @pytest.mark.parametrize("key", ["clean", "clean_sha256", "manifest", "manifest_sha256", "expected_parts", "batch_size", "unsupported_policy", "audit_samples"])
 def test_a_config_without_a_required_key_names_it(sample, key):
     tmp, shards, run = sample
@@ -188,6 +280,31 @@ def test_settings_the_job_does_not_accept_are_refused(sample, extra, why):
     with pytest.raises(job.JobError, match=why):
         run(**extra)
     assert not (tmp / "out").exists()
+
+
+def test_refuse_policy_stops_before_writing_when_a_pack_is_not_in_the_cleaner(tmp_path, monkeypatch):
+    """unsupported_policy "refuse": two parts of a pack the cleaner does not know stop the job, naming the pack, before ./out is made."""
+    monkeypatch.chdir(tmp_path)
+    shards = [write_part(tmp_path / "input", "train", "en-dclm", 0), write_part(tmp_path / "input", "train", "cadj-notebooks", 0),
+              write_part(tmp_path / "input", "train", "cadj-notebooks", 1)]
+    config = dict(clean=str(CLEAN), clean_sha256=PIN, manifest=str(tmp_path / "manifest.json"),
+                  manifest_sha256=write_manifest(tmp_path / "manifest.json", shards), expected_parts={"train": 3},
+                  batch_size=2, unsupported_policy="refuse", audit_samples=5, input_root="input", output_root="out/job")
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    with pytest.raises(job.JobError, match=r"1 pack\(s\) of the manifest are not in the cleaner's table.*cadj-notebooks \(2 part\(s\)\)"):
+        job.main(["--config", str(tmp_path / "config.json"), "--input-root", str(tmp_path / "input")])
+    assert not (tmp_path / "out").exists()
+
+
+def test_refuse_policy_runs_when_every_pack_is_in_the_cleaner(sample):
+    tmp, shards, run = sample
+    run(unsupported_policy="refuse")
+    assert (tmp / "out" / "job" / "job_summary.json").is_file()
+
+
+def test_the_pipeline_settings_refuse_unknown_packs():
+    settings = json.loads((PIPELINE / "clean.json").read_text(encoding="utf-8"))
+    assert settings["unsupported_policy"] == "refuse" and "refuse" in job.POLICIES
 
 
 # --- one part -----------------------------------------------------------------------------------------------------------

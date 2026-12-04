@@ -21,7 +21,7 @@ file for this, so it is a standalone module with a function interface and CPU te
 | download N+1 while processing N | One background thread downloads the next part, and checks each file's bytes and sha256, while the stages run on the current one. At most two parts are on local disk. |
 | delete raw only after verified upload | Each output is uploaded, then read back from the store: S3's own `ChecksumSHA256` (sent with the upload, read with `head_object`), or the file itself in a local store. The raw files and local outputs are deleted only when every output of the part matches. |
 | idle shutdown | When no part is left for `--idle-shutdown` seconds, the run stops, and runs `--on-idle` (for example a shutdown command) if one is given. |
-| Team 1's stages | The stages are commands from a JSON file, run in order with `{in}`, `{out}`, `{part}`, `{python}` and `{here}` filled in. `stages_team1_template.json` gives Team 1's per-part commands: `clean_job.py`, `run_f2_v3.py` and `run_shards.py`. |
+| Team 1's stages | The stages are commands from a JSON file, run in order with `{in}`, `{out}`, `{part}`, `{python}` and `{here}` filled in. `stages_team1_template.json` gives Team 1's per-part commands: `clean_job.py`, `f2_part.py` (fingerprint set v3.2, `6d579bdf`; the shards stage's provenance refuses `run_f2_v3.py`'s set v3) and `run_shards.py`. |
 | AWS | `--dry-run` prints the plan: parts, bytes, stages and store keys. It reads and writes nothing; tested. |
 
 ## Rehearsal on sample-1pct (TSAI's zip, sha256 `59fa869f…`, 80 shards)

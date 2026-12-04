@@ -5,6 +5,13 @@
       --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID] \
       --language go --script Latn --lane code --out <dir>
 
+Streaming (R7): an --input that is not under <run>/final (a streaming worker's F2 output) is a streamed part, with the same
+--manifest. provenance.load then checks its F2 report, the pinned F2 set, the clean job and <run>/cfg/clean.json, and needs
+no overlap, dedup or apply record; dedup is deferred to the global drop list. cleaning_pipeline.json is provenance.streaming_record(), the same for every part of one config, and the
+writer also writes the part manifest <out>/parts/<split>/<pack>/<part>.json (provenance.part_manifest): the raw part's sha256,
+the clean and F2 records, the tokenizer's sha256 and the empty drop-list slot. It is written for every part that passes
+provenance, with or without a shard, so the part can be traced to its raw file after that file is deleted.
+
 Input: one part of the pipeline's final folder (run_pipeline.py: clean, dedup, then F2), and the run's pipeline_manifest.json.
 provenance.py checks the part's chain back to the raw sample part (F2 report, apply, remove list, clean job) and stops
 when a link breaks; what it returns checks cleaning_pipeline.json and goes into the quality report. The split comes from the
@@ -36,17 +43,22 @@ Docs are encoded with encode_batch(add_special_tokens=False); each doc ends with
 No BOS and no language tag. The normalizer is inside tokenizer.json, so no normalizer is applied here.
 
 A doc is left out, counted, and listed by doc_id in the quality report when:
-  - secret:     its text looks like it holds an email address or a secret (pr-guard's patterns);
-  - empty:      it encodes to no tokens;
-  - special:    a special id appears inside it (tokenizers turns a literal "<|im_start|>" in the text into a special id);
+  - secret:     a credential pattern matches its text: AWS, PEM private key header, GitHub (also fine-grained), Google AIza, sk- and Stripe
+                live keys, Slack tokens and webhook URLs, JWTs. This backstop covers keys only; email policy is separate.
+  - empty:      it encodes to no tokens (a doc of its EOS alone would add nothing to training);
+  - special:    a special id appears inside it (tokenizers turns a literal "<|im_start|>" in the text into a special id; the
+                cleaner should have removed the string, so this is the backstop: the id cannot go into a shard);
   - roundtrip:  decode(ids) is not the tokenizer-normalized text;
   - oversize:   it alone (with its EOS) is more than --tokens, so it fits in no shard (listed with its n_tokens);
   - not_in_slice: a heldout doc outside the validation slice (only with --validation-fraction below 1; checked first;
                 counted, not listed).
 A left-out doc is in the report of the shard whose rows it is in. A part with no doc to write (empty, or every row
 left out) gets no shard: main() raises NoShard with its row count and left-out doc_ids.
-Checks after writing: G6's open_shard reads the .bin, sizes and index match the manifest, every id < --vocab-size, and the only
-special ids in the shard are the EOS at the end of each doc.
+Header: G6's write_shard() writes the .bin (magic, version 2, token count, then zeros); the writer then puts the tokenizer
+file's sha256 (the manifest's tokenizer_sha256) into header slots 3-10 (R5, verify_shards.SHA_SLOTS), before the payload's
+sha256 is taken. The version stays 2: G6's loader reads slots 0-2 and the size only.
+Checks after writing: G6's open_shard reads the .bin, sizes and index match the manifest, the header holds the tokenizer's sha256,
+every id < --vocab-size, and the only special ids in the shard are the EOS at the end of each doc.
 Writes, for each shard, <dir>/<shard_id>.{bin,idx.npy,docs.parquet,json}, cleaning_pipeline.json, <shard_id>.quality_report.json and <shard_id>.dump.md
 (IDs and counts only, never text). docs.parquet has per doc n_tokens (EOS included), n_chars (characters of the stored
 text), n_bytes (UTF-8 bytes of the tokenizer-normalized text: the bytes its tokens decode to) and n_raw_bytes (UTF-8
@@ -76,20 +88,28 @@ sys.path.insert(0, str(REPO / "teams" / "06-performance"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import provenance  # noqa: E402
 from validation_slice import SLICE_RULE, VALIDATION_SEED, in_slice, slice_problem  # noqa: E402,F401  (run_shards.py uses them from here)
-from verify_shards import EOS_NAME, add_spec_arguments, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
+from verify_shards import EOS_NAME, SHA_SLOTS, add_spec_arguments, header_sha, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
 from dataio.loader import HEADER_BYTES, open_shard  # noqa: E402
 from dataio.prepare_fineweb import write_shard  # noqa: E402
 
 BATCH = 256
-LEFT_OUT = ("secret", "empty", "special", "roundtrip", "oversize")  # the reasons a doc is left out
+LEFT_OUT = ("secret", "empty", "special", "roundtrip", "oversize")
 SHARD_SPLIT = {"train": "train", "heldout": "validation"}  # the pipeline's split folder -> the manifest's split
-# pr-guard's secret and email patterns (.github/workflows/pr-guard.yml)
-SECRET = re.compile("|".join([
+
+
+# The credential formats of the backstop after cleaning. The first five are the old check's and are matched without regard to case, as before.
+# The others are formats that cleaner v1.3 masks and the first five do not name (Google, GitHub fine-grained, Stripe live keys, JWTs) and Slack
+# webhook URLs; they are matched exactly, like the cleaner's own patterns.
+KEY_FORMS = (
     r"AKIA[0-9A-Z]{16}", r"-----BEGIN [A-Z ]*PRIVATE KEY-----", r"gh[pousr]_[A-Za-z0-9]{30,}", r"\bsk-[A-Za-z0-9_-]{20,}",
     r"xox[baprs]-[A-Za-z0-9-]{10,}",
-    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@(?!users\.noreply\.github\.com\b|example\.(?:com|org)\b)"
-    r"(?:[A-Za-z0-9-]+\.)+(?:com|org|net|edu|gov|mil|int|in|io|ai|co|uk|us|me|dev|app|info|biz|ac|ca|au|de|fr|jp|sg|ae)\b"]),
-    re.IGNORECASE)
+    r"(?-i:\bAIza[0-9A-Za-z_-]{35})",
+    r"(?-i:\bgithub_pat_[A-Za-z0-9_]{40,})",
+    r"(?-i:\b[rs]k_live_[0-9A-Za-z]{16,})",
+    r"(?-i:https://hooks\.slack\.com/services/T[A-Z0-9]{6,}/B[A-Z0-9]{6,}/[A-Za-z0-9]{16,})",
+    r"(?-i:\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})",
+)
+KEY_PATTERN = re.compile("|".join(KEY_FORMS), re.IGNORECASE)
 
 
 def sha(path):
@@ -154,6 +174,9 @@ def main(argv=None):
     ap.add_argument("--validation-seed", type=int, default=VALIDATION_SEED, help=f"the slice's seed (default {VALIDATION_SEED})")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
+    problem = tokenizer_file_problem(a.tokenizer, None, True)
+    if problem:
+        sys.exit(f"shard_writer: {problem}")
     problem = slice_problem(a.validation_fraction)
     if problem:
         sys.exit(f"shard_writer: {problem}")
@@ -168,6 +191,7 @@ def main(argv=None):
         info = provenance.load(a.input, a.manifest)
     except provenance.Stop as e:
         sys.exit(f"shard_writer: {e}")
+    streaming = info["pipeline"].get("mode") == "streaming"
     pack_id, part_path = info["part"]["pack_id"], f"{info['part']['split']}/{info['part']['part']}"
     split = SHARD_SPLIT[info["part"]["split"]]  # provenance.load accepts only the pipeline's two split folders
     if split == "train" and a.validation_fraction < 1:
@@ -179,16 +203,27 @@ def main(argv=None):
     tok, tok_sha, specials = load_tokenizer(a.tokenizer, spec, a.any_tokenizer)
     norm = tok.normalizer.normalize_str if tok.normalizer is not None else (lambda t: t)  # a Sequence normalizer has len 0, so it is falsy
     pipeline = a.out / "cleaning_pipeline.json"
-    run_file = a.manifest.resolve().parent / "cleaning_pipeline.json"  # written by run_pipeline.py's shard stage
-    if not run_file.is_file():
+    if streaming:  # no run folder: the record is the same bytes for every part of one cleaner config and F2 set
+        run_file = (json.dumps(info["record"], indent=2) + "\n").encode("utf-8")
+        if pipeline.is_file() and pipeline.read_bytes() != run_file:
+            sys.exit(f"shard_writer: {pipeline} describes other processing than this part (another clean.py, config or F2 set, "
+                     "or a full-chain run); use a new --out")
+    else:
+        run_file = a.manifest.resolve().parent / "cleaning_pipeline.json"  # written by run_pipeline.py's shard stage
+    if not streaming and not run_file.is_file():
         sys.exit(f"shard_writer: {run_file} not found: run_pipeline.py's shard stage writes it "
                  f"(or: python teams/01-data-a/shards/provenance.py --manifest {a.manifest} --write-record)")
-    if json.loads(run_file.read_text(encoding="utf-8")) != info["record"]:
+    if not streaming and json.loads(run_file.read_text(encoding="utf-8")) != info["record"]:
         sys.exit(f"shard_writer: {run_file} is not what {a.manifest} and its stage outputs give now; write it again "
                  "(provenance.py --write-record)")
-    if pipeline.is_file() and pipeline.read_bytes() != run_file.read_bytes():
+    if not streaming and pipeline.is_file() and pipeline.read_bytes() != run_file.read_bytes():
         sys.exit(f"shard_writer: {pipeline} describes other processing than {run_file} (another clean.py, F2 set or remove list); use a new --out")
     a.out.mkdir(parents=True, exist_ok=True)
+    if streaming:  # the record and the part manifest exist for every part, with or without a shard
+        publish_pipeline_record(run_file, pipeline)
+        minhash = keep_signatures(info, a.out)
+        write_json_atomic(provenance.part_manifest_path(a.out, info["part"]["split"], info["part"]["part"]),
+                          provenance.part_manifest(info, tok_sha, sha(pipeline), minhash))
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     ctx = {"info": info, "tok_sha": tok_sha, "spec": spec, "eos": tok.id_to_token(spec.eos_id), "specials": specials, "run_file": run_file, "pipeline": pipeline,
            "part_path": part_path, "pack_id": pack_id, "split": split, "domain": domain, "commit": commit, "slice": sliced}
@@ -212,10 +247,10 @@ def main(argv=None):
             if k not in encoded:
                 cur["not_in_slice"] += 1  # counted, not listed: reconcile_shards.py recomputes them
                 continue
-            ids = encoded[k].ids
-            if SECRET.search(text):
+            if KEY_PATTERN.search(text):
                 left_out["secret"].append(doc_id)
                 continue
+            ids = encoded[k].ids
             if not ids:
                 left_out["empty"].append(doc_id)
                 continue
@@ -268,14 +303,70 @@ def new_shard(first_row):
     return {"docs": [], "rows": [], "total": 0, "first_row": first_row, "left_out": {k: [] for k in LEFT_OUT}, "not_in_slice": 0}
 
 
+def stamp_tokenizer_sha(bin_path, tok_sha):
+    """Write the tokenizer's sha256 (32 bytes) into header slots 3-10 of the .bin G6's write_shard() wrote, which leaves them
+    zero (verify_shards.SHA_SLOTS, R5). The header stays version 2: G6's loader reads slots 0-2 and the size only. Called
+    before the payload's sha256 is taken, so the manifest's payload_sha256 covers it."""
+    with open(bin_path, "r+b") as f:
+        f.seek(4 * SHA_SLOTS.start)
+        f.write(bytes.fromhex(tok_sha))
+
+
+def tokenizer_file_problem(path, expected_sha256, any_tokenizer):
+    """Why --tokenizer cannot be used, or None: not a file, or (unless any_tokenizer) not the sha256 given. None when no
+    --tokenizer is given (dictionary mode, where the dictionary and encoder are checked by their own stage)."""
+    if path is None:
+        return None
+    if not Path(path).is_file():
+        return f"--tokenizer {path} is not a file"
+    if not any_tokenizer and expected_sha256 is not None and sha(path) != expected_sha256:
+        return f"{path} has sha256 {sha(path)[:12]}…, not the --tokenizer-sha256 {expected_sha256[:12]}… given"
+    return None
+
+
+def keep_signatures(info, out):
+    """A streamed part's MinHash signature files (R2, the global dedup's input), copied from the clean job's output into
+    <out>/minhash/<split>/<pack>/<part stem>.*, so they are uploaded with the shards before the worker deletes its folder.
+    The clean job's report names them with their sha256; each copy is checked. None when the clean job signed nothing."""
+    cleaned = info["clean"]["summary"].get("minhash") or {}
+    if not cleaned.get("files"):
+        return None
+    rel = f"{info['part']['split']}/{info['part']['part']}"[: -len(".parquet")]
+    src, dst = Path(info["local"]["clean_dir"]) / "minhash" / rel, out / "minhash" / rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    files = {}
+    for suffix in [*cleaned["files"], ".json"]:
+        from_ = src.with_name(src.name + suffix)
+        if not from_.is_file():
+            sys.exit(f"shard_writer: the clean job's signature file {from_.name} is missing for {rel}")
+        tmp = dst.with_name(f".{dst.name}{suffix}.{os.getpid()}.tmp")
+        shutil.copyfile(from_, tmp)
+        got = sha(tmp)
+        if got != (cleaned["files"][suffix] if suffix in cleaned["files"] else sha(from_)):
+            tmp.unlink()
+            sys.exit(f"shard_writer: {from_.name} is not the file the clean job recorded (sha256 {got[:12]}…)")
+        os.replace(tmp, dst.with_name(dst.name + suffix))
+        files[suffix] = got
+    return {"files": files, "path": f"minhash/{rel}"}
+
+
+def write_json_atomic(path, data):
+    """data as JSON in path, written to a .tmp and renamed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    os.replace(tmp, path)
+
+
 def publish_pipeline_record(run_file, pipeline):
     """The run's cleaning_pipeline.json in the shard folder, byte for byte. Writers of several packs run at once (run_shards.py
     --workers), each reads the file at its start and each would copy it: it is copied to a .tmp and renamed, so no reader
     ever sees a half-written file, and it is left alone when it is already there."""
-    if pipeline.is_file() and pipeline.read_bytes() == Path(run_file).read_bytes():
+    data = run_file if isinstance(run_file, bytes) else Path(run_file).read_bytes()  # streaming passes the record's bytes
+    if pipeline.is_file() and pipeline.read_bytes() == data:
         return
     tmp = pipeline.with_name(f".{pipeline.name}.{os.getpid()}.tmp")
-    shutil.copyfile(run_file, tmp)
+    tmp.write_bytes(data)
     os.replace(tmp, pipeline)
 
 
@@ -286,6 +377,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
     starts = np.cumsum([0] + [r["n_tokens"] for r in rows]).astype("<i8")  # doc_count + 1 entries; the last is token_count
     bin_path, idx_path, meta_path = (a.out / f"{shard_id}{x}" for x in (".bin", ".idx.npy", ".docs.parquet"))
     write_shard(bin_path, np.concatenate(docs))
+    stamp_tokenizer_sha(bin_path, ctx["tok_sha"])  # the file's own sha256, as in the manifest (also for --any-tokenizer)
     np.save(idx_path, starts)
     pq.write_table(pa.Table.from_pylist(rows), meta_path)
     publish_pipeline_record(ctx["run_file"], pipeline)  # the run's file, byte for byte: its sha256 is the manifest's cleaning_pipeline_sha256
@@ -339,16 +431,20 @@ def finish(a, ctx, shard_id, cur, rows_end):
         assert np.array_equal(tokens[idx[k]:idx[k + 1]], d)
     del tokens
 
-    header = np.fromfile(bin_path, dtype="<i4", count=3)
+    header = np.fromfile(bin_path, dtype="<i4", count=HEADER_BYTES // 4)
     n, tok_sha = meta.num_rows, ctx["tok_sha"]
+    assert header_sha(header) == tok_sha and not header[SHA_SLOTS.stop:].any(), "the header's tokenizer sha256 (slots 3-10)"
     lines = [f"# Shard `{shard_id}`\n\n",
-             f"Written by `shard_writer.py` from `{part_path}`, after `clean.py`, dedup ({info['counts']['removed_by_dedup']:,} of this "
-             f"part's {info['counts']['cleaned']:,} docs removed) and F2 ({info['counts']['dropped_by_f2']:,} dropped; fingerprints "
+             f"Written by `shard_writer.py` from `{part_path}`, after `clean.py`, "
+             + (f"overlap, dedup and apply deferred to the global drop list (streaming; {info['counts']['cleaned']:,} docs cleaned)"
+                if info["pipeline"].get("mode") == "streaming" else
+                f"dedup ({info['counts']['removed_by_dedup']:,} of this part's {info['counts']['cleaned']:,} docs removed)") +
+             f" and F2 ({info['counts']['dropped_by_f2']:,} dropped; fingerprints "
              f"`{info['f2']['set_sha256'][:12]}`): {n:,} docs from rows {cur['first_row']:,} to {rows_end - 1:,} of the part, "
              f"up to {a.tokens:,} tokens a shard.\n\n",
              f"Tokenizer `{tok_sha[:12]}`" + (" (**not the sha256 given: test only**)" if tok_sha != ctx["spec"].tokenizer_sha256 else " (the sha256 given)") +
              f"; EOS `{ctx['eos']}` id {ctx['spec'].eos_id} after each doc; no BOS, no language tag.\n\n",
-             f"Left out: {lo['secret']} secret-like, {lo['empty']} empty, {lo['special']} with a special id inside, "
+             f"Left out: {lo['secret']} key-like, {lo['empty']} empty, {lo['special']} with a special id inside, "
              f"{lo['roundtrip']} not round-tripping, {lo['oversize']} longer than a shard"
              + (f", {lo['not_in_slice']} outside the validation slice (fraction {ctx['slice']['fraction']}, seed "
                 f"{ctx['slice']['seed']})" if ctx["slice"] else "") +
@@ -356,7 +452,8 @@ def finish(a, ctx, shard_id, cur, rows_end):
              "| file | bytes | sha256 |\n|---|---:|---|\n",
              *(f"| `{p.name}` | {p.stat().st_size:,} | `{(payload_sha if p == bin_path else sha(p))[:16]}…` |\n" for p in (bin_path, idx_path, meta_path, pipeline, report)),
              f"\n## `{bin_path.name}`\n\n- header, {HEADER_BYTES:,} bytes = 256 little-endian int32: `{header[0]}` (magic), "
-             f"`{header[1]}` (version), `{header[2]:,}` (token count), then zeros\n"
+             f"`{header[1]}` (version), `{header[2]:,}` (token count), the tokenizer's sha256 `{tok_sha[:12]}…` "
+             f"(slots {SHA_SLOTS.start}-{SHA_SLOTS.stop - 1}), then zeros\n"
              f"- then {token_count:,} little-endian uint32 token IDs; every doc ends with {ctx['spec'].eos_id}, and no other special id occurs\n"
              f"- tokens per character: median {np.median(tpc):.3f}, max {tpc.max():.3f}\n\n",
              f"## `{idx_path.name}`\n\nint64, {n + 1:,} entries (start of each doc, then token_count): "

@@ -1,8 +1,9 @@
 # Mixture loader (G6, Lab 5 Task 2)
 
 `dataio/mixture/` reads shard-v1 shards and gives each training step a batch of full rows in Team 5's packed-row
-format (#890), with chosen data held at an exact share of every batch (8% native Indic in this run), caps per
-source, and a state that resumes the same data at any world size.
+format (#890), with chosen data held at a set share of every batch (8% native Indic in this run; worst batch
+0.07 points off on the sample, and every lane checked against a per-batch bound), caps per source, and a state that
+resumes the same data at any world size.
 
 Run every command from `teams/06-performance` with `PYTHONPATH=$PWD`.
 
@@ -44,6 +45,7 @@ python ../05-architecture/lab5/packed_rows/piece_check.py --shard <shards>/en-fi
 | `same` | two processes (other hash seeds) give the same batches; random access = reading in order; 2 and 4 ranks rebuild the same global batch; resume at batch N/2 continues the same | one PASS / FAIL line each |
 | `proofs` | Team 7's `loader_contract.py` (its CLI and world 1, 2, 4); resume in new processes at the same world and 4 -> 2, 2 -> 4; every always-on entry within 0.25 points of its share in every batch | `<work>/proofs/proofs.json`, `composition.jsonl` |
 | `pieces` + `piece_check.py` | every piece of a shard's docs matches the #890 rule built from the shard alone | `document N: matches` per doc |
+| `caps --total-batches N` | exact: every batch up to N can be laid out within the caps (replays the plan, no token reads; seconds per 1,000 batches). Run it once before a long run; without `--total-batches` it uses the config's `total_batches` (neither: exit 2) | PASS, or FAIL with the batch and cap that stop the run; exit 1 |
 
 Team 7's contract on its own: `G6_MIXTURE_CONFIG=<config.yaml> python ../07-infrastructure/ckpt/loader_contract.py
 --factory dataio.mixture:make_loader`.
@@ -98,7 +100,33 @@ for step in range(steps):
 - `state_dict()` is the same on every rank (one global ledger); a resume at another world size continues the same
   global batch. The trainer must give the Checkpointer the loader (or forward next / add_skip / state_dict /
   load_state_dict / manifest to it).
-- Composition log: `MixtureLoader(cfg, ..., log_path=...)` on one process only (the global rank 0).
+- Composition log, one process: `MixtureLoader(cfg, log_path=...)`. Several processes: pass `dp_group=` (the
+  data-parallel process group) and the same `log_path` on every rank. Each rank hashes only its own rows and sends
+  the row hashes and bytes per pack; rank 0 combines them and writes the line: `rows_sha256` (sha256 over the
+  rows' sha256 digests in global row order, the same value a single process writes) and no `batch_sha256` (no
+  rank holds the whole batch). `log_path` on some ranks only is refused at start. Without `dp_group`, give
+  `log_path` to the global rank 0 only; it then builds the whole global batch for the log every step.
+  `next_batch_id()` is unchanged: sha256 of the whole global batch, as Team 7's contract needs. Use a CPU group,
+  `dist.new_group(backend="gloo")` over the data-parallel ranks: the hashes are Python objects, which an NCCL
+  group would copy through the GPU every step (and NCCL needs `torch.cuda.set_device` before the loader is built,
+  since the start check is a collective too). The gather is a collective: an error on one rank only (a bad shard
+  in its rows) stops that rank before it, and the others wait in it until the launcher (torchrun) stops them or
+  the group times out. Errors from the layout (`CapReached`, `ShareOutOfBounds`) happen on every rank alike.
+- Prefetch: `runtime.prefetch: 1` builds the next batch in a thread while the step trains. The batches, batch ids
+  and state are the same as without it (the state counts the batches `next()` returned, not the one being built).
+  An error while building ahead (a bad shard, `CapReached`) is raised by `next()` at that batch, with the position
+  unchanged; asking again builds it again. The re-raised error keeps its type and message, with a note
+  saying it was raised while building that batch in the prefetch thread. `load_state_dict` and `add_skip` drop the batch built ahead. Call
+  `loader.close()` (or use `with MixtureLoader(...) as loader`) to stop the thread.
+
+Before a main run (part of the job request's preflight):
+
+1. Set `total_batches` in the mixture config to the trainer's planned steps. Start-up then warns early if a cap
+   may stop the run sooner (an estimate, no replay). With `total_batches: null` there is no check at start.
+2. Run the exact check and go only on PASS (exit 0); attach its output to the job request:
+   `python -m dataio.mixture --data <shards> --weights <weights> --config <mixture config> caps --total-batches N`.
+   FAIL (exit 1) names the batch and the cap that stop the run. Without it, a run that reaches a cap stops there:
+   `next()` raises `CapReached` at that batch, and a restart stops at the same batch again.
 
 ## 4. Config
 
@@ -113,9 +141,10 @@ unknown key is refused.
 | `weights` | `{file: ...}` or inline `{lanes, always_on}` | yes |
 | `byte_table` | Team 4's raw byte table (bytes per token id) | yes (byte_lengths) |
 | `packing` | `pool`, `always_on: {min_windows, max_windows, span_batches, max_wait_batches}` | yes |
-| `runtime` | `snapshot_every`, `max_open_shards`, `resume_check_batches`, `index_cache_dir` | no |
-| `caps` | `max_source_passes`, `max_dataset_epochs`, `prior_epochs` (optional) | the stop point |
+| `runtime` | `snapshot_every`, `max_open_shards`, `resume_check_batches`, `index_cache_dir`; optional `prefetch` (0 or 1, default 0) | no |
+| `caps` | `max_source_passes`, `max_dataset_epochs`, `prior_epochs` (optional), `allow_change_on_resume` (optional, default false) | the stop point; saved in the state, and a resume with other caps is refused unless `allow_change_on_resume: true` |
 | `sources_file`, `total_batches` | optional | no |
+| `bounds` | optional: `on_violation` (`warn` / `error`), `lanes {lane: points}`, `always_on {name: points}`; one bound per lane read (except a lane that is exactly an always-on entry) and per always-on entry | no |
 | `drop_list` | optional: `{file, unmatched}` (`error` / `warn`); documents left out (section 10) | yes, when it drops a document |
 
 Weights file:
@@ -128,6 +157,21 @@ always_on:                                   # held at this share of EVERY batch
     share: 0.08
     split_csv: ../../../02-data-b/mix/indic_share_v1.csv    # optional: split by language inside the entry
 ```
+
+Per-batch bounds. The always-on share is set per batch (worst 0.07 points on sample-v0 at 32 x 4096). The other
+lanes are held over the run, not per batch: a batch is whole windows, so on sample-v0 at 32 x 4096 a lane's batch
+share was up to 5.3 points off its target (40 batches, equal and skewed weights; 4.3 on synthetic data), and the
+run share within 0.03 points. `bounds` turns this into a check: `next()` computes each lane's and always-on entry's
+share of the batch's real tokens from the layout (no token reads, the same on every rank), and outside a bound it
+warns (rank 0) or, with `on_violation: error`, raises `ShareOutOfBounds` with the position unchanged. The example
+config sets 8 points per lane and 0.25 for always-on entries, measured at 32 x 4096; smaller batches swing more, so
+the CLI drops `bounds` (with a note) when `--seq-len` or `--rows` changes the shape. A lane whose packs are exactly
+an always-on entry's (the `indic` lane here) is checked once, by its `bounds.always_on` value; a `bounds.lanes`
+value for it is refused. Bounds do not change the batches and are not in `config_sha256`.
+
+`on_violation: error` is a hard stop: the batches are deterministic, so a restart (or a supervisor retry) stops at
+the same batch again. To go on, resume with `warn` or a looser bound (bounds are not in `config_sha256`, so the
+saved state still loads); `add_skip(1)` passes only that one batch.
 
 Packing values and special ids are part of `config_sha256`, so a saved run resumes only with the same values;
 `runtime` values can change at any time. `index_cache_dir` (a folder shared by the ranks of a node) makes the
@@ -143,8 +187,10 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 | Resume on code, libraries or a config that lay batches out differently | `ValueError: this loader lays out batch N differently from the saved run ...` |
 | Resume with a stage changed before the saved batch | `ValueError: stages before position N differ from the saved run's` |
 | An old-format or edited state | `ValueError: state: missing [...], unknown [...]` or the layout error |
-| `total_batches` beyond the caps | `ValueError: total_batches=... exceeds the caps (batch N: source ... at 3 passes (pack ...))` |
+| `total_batches` that may pass a cap | start-up warns from an estimate (no replay: start-up time does not grow with `total_batches`): `total_batches=... may pass a cap near batch N (source ...)`; the exact check is `caps` (or `MixtureLoader.cap_check()`), run once before a long run |
+| A batch outside its share bound | `bounds.on_violation: warn`: a warning naming the batch, lane, share, target and bound; `error`: `ShareOutOfBounds` |
 | A run reaches its caps | `next()` raises `CapReached` naming the cap |
+| A resume with other caps than the saved run's | `ValueError: the saved run's caps differ from this loader's: caps.max_source_passes: 3.0 -> 4.0 (set caps.allow_change_on_resume: true ...)`; with it, a warning names the change and the run goes on with the new caps (batches are the same; only the stop point moves). States saved before caps were stored load without the check |
 | A typo or a missing key in the config | `ValueError: config: missing [...], unknown [...]` |
 | An unset environment variable in a path | `ValueError: shards.roots: '$X/...' uses an environment variable that is not set` |
 | A pack or lane in the weights but not in the shards | `ValueError: lane ...: no pack in the shard set` (unless `missing: renormalise`) |
@@ -158,7 +204,8 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 
 - Composition log (JSONL): a header line (no `batch` key: manifest, config, weights, caps, sources), then one line
   per batch: tokens and bytes per pack, lane, language, docs, pieces, padding, always-on share vs target, passes
-  per pack and source, the batch's sha256. Reopened on a resume, it skips batches already written and cuts a
+  per pack and source, `rows_sha256` (sha256 over the rows' sha256 digests, in global row order) and, when one
+  process holds the whole batch, `batch_sha256` (the whole batch's bytes, as `next_batch_id()`). Reopened on a resume, it skips batches already written and cuts a
   half-written last line.
 - Index cache: `verified/` (one marker per checked shard; not used on Windows), `tables/` (with a drop list, also the
   kept-document tables), `epochs/` and `drops/` (the drop list's keep mask per pack) (`.npy`,
@@ -171,9 +218,9 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 
 ## 7. Tests
 
-`correctness/test_mixture_loader.py`, `test_mixture_determinism.py`, `test_mixture_cli.py`, `test_mixture_droplist.py`
-(needs pyarrow) (synthetic shards, CPU,
-about 10 s). Random access to a batch from a fresh loader replays the plan from batch 0 (about 2 ms per batch);
+`correctness/test_mixture_loader.py`, `test_mixture_determinism.py`, `test_mixture_cli.py`, `test_mixture_prefetch.py`
+(prefetch, worker errors, per-rank log hashes on 2 gloo processes), `test_mixture_droplist.py` (needs pyarrow)
+(synthetic shards, CPU, about 20 s). Random access to a batch from a fresh loader replays the plan from batch 0 (about 2 ms per batch);
 training resumes from the state and does not replay.
 
 ## 8. Token Superposition Training (TST): what it needs from the loader

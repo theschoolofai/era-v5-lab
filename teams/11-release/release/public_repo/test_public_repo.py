@@ -69,8 +69,9 @@ MODELS = ["A" "100", "H" "200", "NVIDIA " "H" "100", "GeFor" "ce R" "TX 3" "090"
           "Apple " "M" "1", "EP" "YC", "Kaggle T" "4", "p5" ".48xlarge", "Kaggle (2x T" "4)", "Kaggle (2× T" "4, float16)", "on 2\\u00d7 T" "4 for", "on an M" "1", "one L" "4", "a T" "4 (14.6 GB)", "(private, T" "4)",
           "T" "4 runtime", "M" "4 (10 cores", "GH" "200", "NVIDIA GeFor" "ce", "NVIDIA Tes" "la", "a DG" "X node",
           "Grace Hop" "per", "AMD Rade" "on", "Gau" "di 2", "TPU v" "4", "Core i" "7", "Grav" "iton3", "a Mac Stu" "dio"]
-FINE = ["", "a GPU", "the CPU of one laptop", "page A1", "tests T4 and L4", "step 100", "sha100a200", "width 300", "T4 recipe test 2", "test T4 only", "a licence goes with M4",
-        "| T4 | dies after the upload", "text check (L4), convert", "ADR 0001 M9", "an ARM CPU", "the core idea", "a TPU", "a Mac", "grace period", "core i/o"]
+FINE = ["", "a GPU", "the CPU of one laptop", "page A1", "T4x and XL4", "a/T4", "step 100", "sha100a200", "width 300", "a licence goes with M4",
+        "ADR 0001 M9", "an ARM CPU", "the core idea", "a TPU", "a Mac", "grace period", "core i/o", "the NVIDIA R" "8 rows"]
+SHORT = ["speedup on T" "4:", "tests T" "4 and L" "4", "T" "4 recipe test 2", "| T" "4 | dies after", "both T" "4s", "(P" "4, floor)", '"T' '4"']
 RULE = {"path": r"(^|[/_.-])kas([/_.-]|$)|kas_", "code": r"KASH" r"ead|^\s*def\s+\w*kas_"}
 
 
@@ -81,6 +82,20 @@ def test_hardware_names_are_found_and_types_are_not():
                 h.write("one\n" + text + "\n")
         files = sorted(os.listdir(d))
         assert pr.hardware(d, files) == [f"{f} line 2" for f in files[:len(MODELS)]]
+
+
+def test_a_short_model_name_is_found_unless_the_layout_lists_the_file():
+    with tempfile.TemporaryDirectory() as d:
+        for i, text in enumerate(SHORT + [MODELS[0]]):
+            with open(os.path.join(d, f"{i}.txt"), "w") as h:
+                h.write("one\n" + text + "\n")
+        with open(os.path.join(d, "x.bin"), "wb") as h:
+            h.write(b"\0 " + SHORT[2].encode())
+        files = sorted(os.listdir(d))
+        assert pr.hardware(d, files) == [f"{f} line 2" for f in files[:-1]]
+        assert pr.hardware(d, files, files) == [f"{files[-2]} line 2"]  # a full name is found in a listed file too
+        assert pr.hardware(d, files[-1:], ["gone.txt"]) == ["gone.txt is listed for a short word and does not go in"]
+        assert pr.hardware(d, []) == []
 
 
 def test_held_back_files_are_found_by_path_and_by_code():

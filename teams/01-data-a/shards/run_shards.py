@@ -5,6 +5,17 @@
       --dataset-version corpus-v1 --out <dir> [--pack code-go ...] [--tokens N]
       [--split train|validation|all] [--validation-fraction F] [--validation-seed N] [--any-tokenizer]
 
+Streaming provenance (R7): when --input is not the run's final folder (<run>/final, next to --manifest) but a streaming
+worker's F2 output (teams/02-data-b/pipeline/stream_v1.py; f2_part.py writes <part>.f2.json next to each part), every part is
+a streamed part. provenance.py checks it without overlap, dedup or apply (STREAMING MODE: <run>/cfg/clean.json, the clean
+job's summary found from the F2 report, the F2 report and the pinned set; dedup deferred to the global drop list), and the
+writer writes the part manifest <out>/parts/<split>/<pack>/<part>.json, which is uploaded with the shards. The mode is
+recorded in the summary's settings ("provenance"). The shards are checked as in the full mode, against the parts under
+--input and the pinned F2 set. The part must be on local disk while this runs: the
+worker runs the stages before it uploads and deletes anything. A folder with no part in it is an error (exit 1), so a part
+whose local file is gone is never recorded as done; after the upload, only reconcile_drop_list.py runs, on the uploaded
+part manifests.
+
 --input is the run's final folder: <input>/<split>/<pack>/<part>.parquet, the layout run_pipeline.py gives it. --split says
 which of its folders are sharded (SPLITS): "train" (the default) the train parts, "validation" the heldout parts, "all" both.
 Each such part is handed to shard_writer.py, which takes the split from the folder: a heldout part becomes validation
@@ -61,7 +72,9 @@ writer from inside.
 The vocabulary size, EOS id, tokenizer sha256 and (optional) special start are arguments, as for shard_writer.py (verify_shards.py's
 ShardSpec): they go to every writer, to verify_shards.verify(), and into the summary's settings, so a rerun into the same --out with
 another EOS id or special start is refused. A summary made before they were recorded is accepted as it is: its shards are checked
-against the values given when the run ends.
+against the values given when the run ends. R5: the writer puts the tokenizer's sha256 into each .bin header (slots 3-10), each
+written part's entry records tokenizer_sha256, and the settings record header_sha256_slots; a summary without it was written
+before R5, so a rerun into its --out is refused (one folder never mixes the two headers).
 
 Several packs at once: --workers N (default 1) writes N packs at the same time. The unit is a pack with its parts in order,
 because a pack's shard numbers continue from part to part; packs do not depend on each other. Each part is still written by a
@@ -87,6 +100,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import pack_table  # noqa: E402
+import provenance  # noqa: E402
 import shard_writer  # noqa: E402
 import verify_shards  # noqa: E402
 
@@ -118,13 +132,15 @@ FILE = re.compile(r"(?P<pack>.+)-(?P<split>[^-]+)-(?P<n>\d{6})\.(bin|idx\.npy|do
 def settings_of(a):
     """What every shard of one --out must share; a rerun with other settings is refused."""
     return {"tokens": a.tokens or 2 ** 26, "dataset_version": a.dataset_version or "test",
-            "tokenizer_sha256": shard_writer.sha(a.tokenizer), "split": a.split,
+            "tokenizer_sha256": shard_writer.sha(a.tokenizer), "split": a.split, "provenance": a.provenance,
             "validation_fraction": a.validation_fraction, "validation_seed": a.validation_seed,
-            "vocab_size": a.spec.vocab_size, "eos_id": a.spec.eos_id, "special_start": a.spec.special_start}
+            "vocab_size": a.spec.vocab_size, "eos_id": a.spec.eos_id, "special_start": a.spec.special_start,
+            # R5: the .bin header slots that hold the tokenizer's sha256; a summary without it was written before R5 and is refused
+            "header_sha256_slots": [verify_shards.SHA_SLOTS.start, verify_shards.SHA_SLOTS.stop - 1]}
 
 
 # What a summary written before a setting existed was made with: train parts only, and every held-out doc
-OLD_SETTINGS = {"split": "train", "validation_fraction": 1.0, "validation_seed": shard_writer.VALIDATION_SEED}
+OLD_SETTINGS = {"split": "train", "validation_fraction": 1.0, "validation_seed": shard_writer.VALIDATION_SEED, "provenance": "full"}
 SPEC_SETTINGS = ("vocab_size", "eos_id", "special_start")  # a summary from before these were recorded has none: it is not refused for it
 
 
@@ -275,7 +291,9 @@ def entry_of(manifests, out):
         for k, v in report["left_out"].items():
             left_out[k] = left_out.get(k, 0) + v
     rows_in_part = report["upstream"]["counts"]["final"]
-    return {"status": "written", "shards": shards, "docs": sum(x["docs"] for x in shards), "tokens": sum(x["tokens"] for x in shards),
+    (tok_sha,) = {m["tokenizer_sha256"] for m in manifests}  # one writer process, one tokenizer: R5's per-part record of it
+    return {"status": "written", "tokenizer_sha256": tok_sha, "shards": shards, "docs": sum(x["docs"] for x in shards),
+            "tokens": sum(x["tokens"] for x in shards),
             "rows_read": shards[-1]["rows_read"], "rows_in_part": rows_in_part, "truncated": shards[-1]["rows_read"] < rows_in_part,
             "left_out": left_out}
 
@@ -296,7 +314,11 @@ def verify_written(a, summary):
     written = {x["shard_id"]: name for name, e in summary["parts"].items() if e["status"] == "written" for x in e["shards"]}
     if not written:
         return []
-    problems, _ = verify_shards.verify(a.out, a.manifest, a.tokenizer, a.pack_table, summary, spec=a.spec)
+    if a.provenance == "streaming":  # no run manifest: the parts are under --input, and F2's set is the pinned one
+        problems, _ = verify_shards.verify(a.out, None, a.tokenizer, a.pack_table, summary, spec=a.spec,
+                                           final=a.input, f2_set=provenance.f2_pin())
+    else:
+        problems, _ = verify_shards.verify(a.out, a.manifest, a.tokenizer, a.pack_table, summary, spec=a.spec)
     by_part = {}
     for problem in problems:
         name = next((n for sid, n in written.items() if problem.startswith(sid + ": ")), None)
@@ -341,6 +363,10 @@ def main(argv=None):
                          "'verified' in the summary is then null")
     a = ap.parse_args(argv)
     a.spec = verify_shards.spec_from_args(a)
+    a.provenance = provenance.mode_of(a.input, a.manifest)  # streaming when --input is not <run>/final
+    problem = shard_writer.tokenizer_file_problem(a.tokenizer, a.spec.tokenizer_sha256, a.any_tokenizer)
+    if problem:  # before anything is hashed or written; no --tokenizer (dictionary mode) is not checked here
+        sys.exit(f"run_shards: {problem}. Nothing was written")
     if a.workers < 1:
         sys.exit("run_shards: --workers must be a whole number >= 1")
     if a.workers > 1 and a.in_process:
@@ -361,6 +387,9 @@ def main(argv=None):
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
         if summary["run_id"] != run_id:
             sys.exit(f"run_shards: {summary_path} is from another pipeline run ({summary['run_id']}) than {a.manifest} ({run_id}); use a new --out")
+        if "header_sha256_slots" not in summary.get("settings", {}):
+            sys.exit(f"run_shards: {summary_path} was written before R5: its shards have no tokenizer sha256 in the .bin header, "
+                     "and these would. Nothing was written; use a new --out")
         if {**{k: settings[k] for k in SPEC_SETTINGS}, **OLD_SETTINGS, **summary.get("settings", settings)} != settings:
             sys.exit(f"run_shards: {summary_path} was made with {summary['settings']}, this run has {settings}. Nothing was "
                      "written; use a new --out")

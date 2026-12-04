@@ -85,10 +85,11 @@ ports into the production tree.
 
 | File | What it is |
 |---|---|
-| `effort_manifest_v3_proposed.json` | v2 plus the 15 Indic slots: 100 of 100 slots resolved, `manifest_sha256` `e75f05fd…` (rebuilt 3 Dec after TSAI's reviews on #1290 and #1305; earlier builds `b7c85f50…`, `7eebc085…`). Every v2 slot is an equal object. |
+| `effort_manifest_v3_proposed.json` | v2 plus the 15 Indic slots: 100 of 100 slots resolved, `manifest_sha256` `527dea02…` (4 Dec: reviewers recorded, TSAI's follow-up on #1305; earlier builds `b7c85f50…`, `7eebc085…`, `e75f05fd…`, `88bcc768…` from #1326). Every v2 slot is an equal object. |
 | `r1_benchmark.py` | The R1 interface: `ModelConfig`, `load_config`, `load_benchmark`, `benchmark_prompts`, `label_ceilings`, `plan`, `run`. Every plan and run takes a model config (context = sequence length) and refuses a backend that serves another context. |
 | `r1_config_dryrun2.json` | The default config: `dryrun2-1234`, context 2048 (its checkpoint manifest `block_size`). Replace with the production config TSAI sets on 5 Dec. |
 | `r1_report.py` | Per category x label readout of a run (correct, censored at cap, unsupported, median tokens, tok/s). |
+| `r1_production_run.py` | One command for R1 on a delivered G5 checkpoint at its config (G10-4, after the 5 Dec briefing): checks the config's context against the run's `block_size` and the tokenizer and KE2 table against the run's hashes, then the source resolver, probe, adapter, Stage B, Stage C and the report. `--dry-run` prints the chain; `--steps` runs part of it. Tests: `test_r1_production_run.py`. |
 | `test_r1_benchmark.py`, `test_effort_suite_v3.py` | CPU tests, no model and no network. `test_r1_benchmark.py` takes the config as an input (`R1_CONFIG=FILE`). |
 
 - **Indic slots:** one item from each of 15 Team 10 templates with `eligibility: eval`, spread round-robin over every
