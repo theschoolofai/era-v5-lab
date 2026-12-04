@@ -8,7 +8,8 @@ def claim_for_start(checkpointer):
     Existing candidates are refused without changing ownership. A checkpoint
     racing with the claim is detected by the second check after ownership changes.
     In a process group, rank 0 classifies both candidate checks and broadcasts
-    decisions/errors. Every rank still calls G7's collective claim().
+    decisions/errors. Only Gloo groups are supported; other backends fail before
+    store access or collectives. Every rank still calls G7's collective claim().
     Committed restore and ordinary startup without --checkpoint-at-start do not
     use this path. No private fields or pointer schema extensions are needed.
     """
@@ -38,6 +39,12 @@ def claim_for_start(checkpointer):
 
     refuse = "Committed checkpoints exist; use --resume-committed"
     try:
+        if dist.is_available() and dist.is_initialized():
+            backend = dist.get_backend()
+            if backend != "gloo":
+                raise CheckpointError(
+                    f"D3 distributed startup supports only Gloo; backend {backend!r} is not supported"
+                )
         refuse_candidates()
         epoch = checkpointer.claim()
         refuse_candidates()

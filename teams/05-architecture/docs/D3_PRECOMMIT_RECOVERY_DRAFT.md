@@ -62,12 +62,15 @@ before adopting this path on S3. Filesystem fixtures do not validate S3 behavior
 
 ## Multi-rank startup classification
 
-With an initialized process group, only rank 0 reads `candidates()` before and
+With an initialized Gloo process group, only rank 0 reads `candidates()` before and
 again after the collective `claim()`. It broadcasts each decision or candidate-read
 error before any rank proceeds. A committed candidate or read error stops every
 rank with `CheckpointError`; the pre-claim refusal leaves ownership unchanged.
 All ranks still call G7's public `claim()`, which owns epoch/fencing coordination.
 Without a process group the original candidates/claim/candidates order is retained.
+An initialized non-Gloo backend (including NCCL) raises a clear `CheckpointError`
+before candidate reads, claim, or broadcasts. NCCL enablement needs a separate
+reviewed change and GPU validation.
 
 CPU Gloo tests use two actual processes, with nonzero-rank candidate reads forbidden.
 They cover step-zero commit, refusal and store errors at both checks, and identical
@@ -83,6 +86,13 @@ Based on main `339f629f`, PyTorch 2.14.1+cpu: focused D3 precommit, checkpoint,
 watchdog and D4 rollback regressions passed with **28 passed, 2 CUDA-only skips,
 42 subtests passed**. The final single-process D3 recheck passed **8 tests and
 2 subtests**. These results cover CPU Gloo startup coordination only.
+
+### Gloo backend guard revision (4 Dec 2026)
+
+Rebased onto main `75275282`. Non-Gloo process groups are rejected before store
+access, claim or broadcast. Focused precommit/checkpoint/watchdog/rollback tests
+passed on PyTorch 2.14.1+cpu: **29 passed, 2 CUDA-only skips, 45 subtests passed**.
+The guard test covers NCCL, MPI and UCC; the two-process Gloo cases remain active.
 
 ## Validation and remaining work
 

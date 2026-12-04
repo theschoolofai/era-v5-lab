@@ -36,6 +36,20 @@ class PrecommitTests(unittest.TestCase):
         self.assertEqual(calls, ["candidates", "claim", "candidates"])
         self.assertEqual(set(vars(attempt)), {"claim", "candidates"})
 
+    def test_non_gloo_backend_refused_before_store_access_or_collectives(self):
+        for backend in ("nccl", "mpi", "ucc"):
+            with self.subTest(backend=backend):
+                attempt = SimpleNamespace(claim=Mock(), candidates=Mock())
+                with patch("torch.distributed.is_available", return_value=True), \
+                     patch("torch.distributed.is_initialized", return_value=True), \
+                     patch("torch.distributed.get_backend", return_value=backend), \
+                     patch("torch.distributed.broadcast_object_list") as broadcast:
+                    with self.assertRaisesRegex(CheckpointError, "supports only Gloo.*" + backend):
+                        claim_for_start(attempt)
+                attempt.candidates.assert_not_called()
+                attempt.claim.assert_not_called()
+                broadcast.assert_not_called()
+
     def test_fresh_and_claim_only_use_unmodified_pointer_schema(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
