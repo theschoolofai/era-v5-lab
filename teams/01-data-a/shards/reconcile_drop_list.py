@@ -54,10 +54,17 @@ def read_part_manifests(folder):
         if not isinstance(m, dict) or m.get("schema") != provenance.PART_SCHEMA:
             continue
         key = f"{m['part']['split']}/{m['part']['part']}"
+        deferred = m.get("deferred") or {}
         if m.get("mode") != "streaming":
             problems.append(f"{key}: the part manifest is not a streamed part's (mode {m.get('mode')!r})")
+        elif any(deferred.get(s) != provenance.DEFERRED for s in ("overlap", "dedup", "apply")):
+            problems.append(f"{key}: the part manifest does not record overlap, dedup and apply as deferred to the global "
+                            f"drop list ({deferred})")
         elif key in found:
-            problems.append(f"{key}: two part manifests ({found[key][0]} and {path})")
+            problems.append(f"{key}: two part manifests ({found[key][0]} and {path}), raw sha256 "
+                            f"{found[key][1]['raw_input']['sha256'][:12]}… and {m['raw_input']['sha256'][:12]}…: two source "
+                            "files streamed under one part name; the drop list and the loader name a part by split, pack "
+                            "and part name, so the stream must give each source file its own part name")
         found[key] = (path, m)
     return found, problems
 
@@ -91,7 +98,8 @@ def reconcile(parts_dir, drop_list, global_summary, stamp=False):
             report.append({**entry, "status": "no part manifest"})
             continue
         entry.update(raw_sha256=m["raw_input"]["sha256"], cleaned_part_sha256=m["clean"]["cleaned_part_sha256"],
-                     manifest=path.relative_to(parts_dir).as_posix())
+                     manifest=path.relative_to(parts_dir).as_posix(),
+                     deferred=sorted(s for s, v in (m.get("deferred") or {}).items() if v == provenance.DEFERRED))
         have = (m.get("drop_list") or {}).get("sha256", "")
         if key not in signed:
             problems.append(f"{key}: a part manifest, but the global dedup job did not read the part: the drop list never saw it")

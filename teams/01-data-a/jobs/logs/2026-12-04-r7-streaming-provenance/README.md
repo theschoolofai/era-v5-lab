@@ -66,6 +66,23 @@ global_dedup_summary.json --out reconcile.json [--stamp]`).
   - a drop-list row names a part with no manifest.
 - A second run changes nothing.
 
+## What a streamed part's folders must hold (confirmed by TSAI on a real run)
+
+- **The F2 stage's input folder** (`f2_part.py --inputs <clean dir>`) is the clean job's output. The cleaned part and
+  the clean job's `job_summary.json` must sit together in it: `<clean dir>/<split>/<pack>/<part>.parquet` next to
+  `<clean dir>/job_summary.json`. Provenance finds the summary from the F2 report's `input`.
+- **The F2 output** must keep `<split>/<pack>/<part>.parquet` (with `<part>.parquet.f2.json` next to it), because the
+  split, pack and part come from that path.
+- **`<run>/cfg/clean.json` must sit next to the `--manifest`.** The run of record is the folder that holds both.
+- **Each source file needs its own part name within a pack and split.** The part manifest, the global drop list and the
+  loader all name a part by split, pack and part name. Two workers that stream two source files under the same name
+  (both `part-00000.parquet`) are refused by the reconcile step, which names both raw sha256 values; they are never
+  mixed. Test: `test_two_parts_of_one_pack_from_two_workers`.
+- **MinHash signatures.** The shards stage copies the part's signature files (`<clean dir>/minhash/<split>/<pack>/<part
+  stem>.*`, R2's input to `global_dedup.py`) into `<out>/minhash/...`. Each copy is checked against the sha256 the clean
+  job recorded. They are uploaded with the shards, because `stream_v1` uploads only the last stage's folder and then
+  deletes the work folder. The part manifest names them.
+
 ## The four questions
 
 1. **Where is the raw file's sha256 kept once the raw file is deleted?** In the part manifest, `raw_input.sha256` and
@@ -107,7 +124,7 @@ with `<|endoftext|>` as its EOS, `--dataset-version corpus-v1`, and no `--any-to
 
 Laptop, CPU only: Windows, Python 3.12.7, pyarrow 23.0.1, numpy 2.4.3.
 
-**R7 tests:** `shards/tests/test_streaming_provenance.py`, 26 passed in 18 s.
+**R7 tests:** `shards/tests/test_streaming_provenance.py`, 33 passed in 15 s.
 
 **One real part, end to end, in TSAI's shape** (`train/code-go/part-00000` of the local sample v0 subset). The run folder
 is `<run>` with `cfg/clean.json` (the `pipeline/clean.json` pin with MinHash on) and a `pipeline_manifest.json` that
@@ -126,7 +143,6 @@ records no stage.
 
 ## Observations for TSAI and KE2 (not changed here)
 
-- `stream_v1` uploads only the last stage's folder. The clean stage's `minhash/` signature files (R2's input to
-  `global_dedup.py`) are deleted with the work folder unless they are uploaded too.
-- `stages_team1_template.json` names `run_f2_v3.py` (set v3). The F2 stage must be `f2_part.py` (v3.2), as TSAI's shape
-  says.
+- Fixed after TSAI's review: the shards stage keeps the clean stage's `minhash/` signature files (above), and
+  `stages_team1_template.json` now runs `f2_part.py`.
+

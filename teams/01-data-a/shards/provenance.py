@@ -415,7 +415,7 @@ def load_streamed(input_part, manifest):
         raise Stop(f"{job_path}: no input_sha256 (the raw part's) for {split}/{part}")
     if cleaned.get("output_rows") != f2["rows"]:
         raise Stop(f"{split}/{part}: the clean job wrote {cleaned.get('output_rows')} rows, F2 read {f2['rows']}")
-    summary = {k: cleaned[k] for k in ("status", "input_rows", "output_rows", "actions", "drop_reasons", "quarantined")
+    summary = {k: cleaned[k] for k in ("status", "input_rows", "output_rows", "actions", "drop_reasons", "quarantined", "minhash")
                if k in cleaned}
     return {
         "part": {"split": split, "part": part, "pack_id": pack_id, "path": input_part.as_posix()},
@@ -424,6 +424,8 @@ def load_streamed(input_part, manifest):
         "clean": {"clean_py_sha256": job["clean_sha256"], "status": cleaned.get("status"),
                   "config_sha256": job["config_sha256"], "cleaned_part_sha256": cleaned["output_sha256"], "summary": summary},
         "dedup": {"status": DEFERRED, "drop_list_sha256": "", "removed_by_dedup": None, "removed": []},
+        "deferred": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED},
+        "local": {"clean_dir": clean_dir.as_posix()},  # for the shard stage only; never written to a manifest
         "f2": {"set_sha256": f2["set_sha256"], "run_f2_py_sha256": f2.get("run_f2_py_sha256"), "dropped": f2.get("dropped", []),
                "report_sha256": sha256(report_path), "input_sha256": f2["input_sha256"], "output_sha256": f2["output_sha256"],
                "rows": f2["rows"], "kept": f2["kept"], "dropped_by_f2": f2["dropped_by_f2"]},
@@ -434,14 +436,14 @@ def load_streamed(input_part, manifest):
     }
 
 
-def part_manifest(info, tokenizer_sha256, cleaning_pipeline_sha256):
+def part_manifest(info, tokenizer_sha256, cleaning_pipeline_sha256, minhash=None):
     """The part manifest the shard stage writes for a streamed part (with or without a shard): what traces the part to its
     raw file once that file is deleted, and the slot reconcile_drop_list.py fills with the drop list applied to it."""
     return {"schema": PART_SCHEMA, "mode": "streaming", "part": {k: info["part"][k] for k in ("split", "part", "pack_id")},
             "raw_input": info["raw_input"], "clean": info["clean"],
             "f2": {k: v for k, v in info["f2"].items() if k != "dropped"}, "final": info["final"],
             "tokenizer_sha256": tokenizer_sha256, "cleaning_pipeline_sha256": cleaning_pipeline_sha256,
-            "deferred": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED},
+            "deferred": dict(info["deferred"]), "minhash": minhash or {"files": {}},
             "drop_list": {"sha256": "", "status": DEFERRED}}
 
 

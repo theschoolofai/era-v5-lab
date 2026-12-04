@@ -73,8 +73,9 @@ def spec_argv(dictionary):
             "--tokenizer-sha256", sha(dictionary)]
 
 
-def stream_part(work, cfg, split, part, docs, f2_drop=()):
-    """One streamed part: the clean job's output (00-clean) and F2's (01-f2), as a stream_v1 worker leaves them."""
+def stream_part(work, cfg, split, part, docs, f2_drop=(), raw=None, minhash=False):
+    """One streamed part: the clean job's output (00-clean) and F2's (01-f2), as a stream_v1 worker leaves them. raw: the
+    source file's name for its sha256 (default: the part's); minhash: also the clean job's signature files (R2)."""
     clean, f2 = work / "00-clean", work / "01-f2"
     cleaned = clean / split / part
     cleaned.parent.mkdir(parents=True, exist_ok=True)
@@ -82,8 +83,17 @@ def stream_part(work, cfg, split, part, docs, f2_drop=()):
     name = f"{split}/{part}"
     job = {"clean_sha256": CLEAN_SHA, "config_sha256": sha(cfg), "errors": 0, "expected_parts": 1, "completed_parts": 1,
            "parts": [{"part": name, "split": split, "pack_id": part.split("/")[0], "status": "cleaned",
-                      "input_sha256": raw_sha(name), "output_sha256": sha(cleaned), "input_rows": len(docs) + 1,
+                      "input_sha256": raw_sha(raw or name), "output_sha256": sha(cleaned), "input_rows": len(docs) + 1,
                       "output_rows": len(docs), "actions": {"keep": len(docs), "fix": 0, "drop": 1}}]}
+    if minhash:  # part_signature.py's files: <clean out>/minhash/<split>/<pack>/<part stem>.{.sig.npy, ...} and .json
+        stem = clean / "minhash" / split / part[: -len(".parquet")]
+        stem.parent.mkdir(parents=True, exist_ok=True)
+        files = {}
+        for suffix in (".sig.npy", ".docs.npz"):
+            stem.with_name(stem.name + suffix).write_bytes(f"signature {name} {suffix}".encode())
+            files[suffix] = sha(stem.with_name(stem.name + suffix))
+        stem.with_name(stem.name + ".json").write_text(json.dumps({"files": files}), encoding="utf-8")
+        job["parts"][0]["minhash"] = {"documents": len(docs), "files": files}
     (clean / "job_summary.json").write_text(json.dumps(job), encoding="utf-8")
     final = f2 / split / part
     final.parent.mkdir(parents=True, exist_ok=True)
@@ -414,3 +424,100 @@ def test_reconcile_cli_exits_1_on_a_mismatch_and_writes_its_report(streamed, tmp
     dl2, gs2 = global_dedup(tmp_path / "gd2", cleaned, [("train", "pk-a/part-00000.parquet", 0, "a0")])
     assert rdl.main(["--parts", str(store), "--drop-list", str(dl2), "--global-summary", str(gs2), "--out", str(out)]) == 1
     assert not json.loads(out.read_text(encoding="utf-8"))["ok"] and not (out.with_name(out.name + ".tmp")).exists()
+
+
+# --- TSAI review of 3635fce3 ------------------------------------------------------------------------------------------------
+
+def test_a_wrong_tokenizer_sha256_stops_the_stage_cleanly(work, cfg, table, tmp_path, dictionary):
+    out = tmp_path / "02-shards"
+    argv = spec_argv(dictionary)
+    argv[argv.index("--tokenizer-sha256") + 1] = "0" * 64
+    with pytest.raises(SystemExit, match="has sha256 .*not the --tokenizer-sha256 000000000000… given. Nothing was written"):
+        rs.main(["--input", str(work / "01-f2"), "--manifest", str(cfg.parent.parent / "pipeline_manifest.json"),
+                 "--tokenizer", str(dictionary), *argv, "--dataset-version", "corpus-v1", "--pack-table", str(table),
+                 "--out", str(out), "--in-process"])
+    assert not out.exists()
+
+
+def test_a_missing_tokenizer_file_stops_cleanly_not_with_a_raw_error(work, cfg, table, tmp_path, dictionary):
+    out, gone = tmp_path / "02-shards", tmp_path / "no-dictionary" / "tokenizer.json"
+    for main, message in ((rs.main, "run_shards: --tokenizer .* is not a file. Nothing was written"),
+                          (__import__("shard_writer").main, "shard_writer: --tokenizer .* is not a file")):
+        argv = ["--input", str(work / "01-f2" if main is rs.main else work / "01-f2/train/pk-a/part-00000.parquet"),
+                "--manifest", str(cfg.parent.parent / "pipeline_manifest.json"), "--tokenizer", str(gone),
+                *spec_argv(dictionary), "--dataset-version", "corpus-v1", "--out", str(out)]
+        argv += ["--pack-table", str(table), "--in-process"] if main is rs.main else ["--language", "go", "--script", "Latn",
+                                                                                       "--lane", "code", "--domain", "code"]
+        with pytest.raises(SystemExit, match=message) as stopped:  # a SystemExit with a message, not FileNotFoundError
+            main(argv)
+        assert stopped.value.code != 0
+    assert not out.exists()
+
+
+def test_the_part_manifest_and_the_reconcile_say_overlap_is_deferred(streamed, tmp_path):
+    store, cleaned = streamed
+    dl, gs = global_dedup(tmp_path / "gd", cleaned, [])
+    r = rdl.reconcile(store, dl, gs)
+    assert r["ok"] and all(e["deferred"] == ["apply", "dedup", "overlap"] for e in r["parts"])
+    path = store / "pk-a/parts/train/pk-a/part-00000.parquet.json"
+    m = json.loads(path.read_text(encoding="utf-8"))
+    assert m["deferred"]["overlap"] == provenance.DEFERRED
+    m["deferred"]["overlap"] = "done"
+    path.write_text(json.dumps(m), encoding="utf-8")
+    r = rdl.reconcile(store, dl, gs, stamp=True)
+    assert not r["ok"] and not r["stamped"]
+    assert any("does not record overlap, dedup and apply as deferred" in p for p in r["problems"])
+
+
+def test_the_minhash_signatures_are_kept_in_the_shards_output(tmp_path, cfg, table, dictionary):
+    work = tmp_path / "work" / "pk-a-00000"
+    stream_part(work, cfg, "train", "pk-a/part-00000.parquet", rows("pk-a", "a"), minhash=True)
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    for suffix in (".sig.npy", ".docs.npz", ".json"):  # uploaded with the shards: the worker then deletes its folder
+        kept = out / f"minhash/train/pk-a/part-00000{suffix}"
+        assert kept.read_bytes() == (work / f"00-clean/minhash/train/pk-a/part-00000{suffix}").read_bytes()
+    part = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert part["minhash"]["path"] == "minhash/train/pk-a/part-00000"
+    assert part["minhash"]["files"][".sig.npy"] == sha(out / "minhash/train/pk-a/part-00000.sig.npy")
+
+
+def test_a_changed_signature_file_fails_the_part(tmp_path, cfg, table, dictionary):
+    work = tmp_path / "work" / "pk-a-00000"
+    stream_part(work, cfg, "train", "pk-a/part-00000.parquet", rows("pk-a", "a"), minhash=True)
+    (work / "00-clean/minhash/train/pk-a/part-00000.sig.npy").write_bytes(b"changed")
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 1
+    entry = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))["parts"]["train/pk-a/part-00000.parquet"]
+    assert entry["status"] == "failed" and "not the file the clean job recorded" in entry["reason"]
+
+
+def test_two_parts_of_one_pack_from_two_workers(tmp_path, cfg, table, dictionary):
+    """TSAI's question 2. With distinct part names (one per source file) the two parts reconcile; two source files
+    streamed under the same part name are refused, never mixed: the drop list and the loader key on split, pack and part."""
+    store, cleaned = tmp_path / "store", {}
+    for worker, part, raw in (("w1", "pk-a/part-00000.parquet", "src-1.parquet"), ("w2", "pk-a/part-00001.parquet", "src-2.parquet")):
+        work = tmp_path / worker
+        stream_part(work, cfg, "train", part, rows("pk-a", worker), raw=raw)
+        assert shards(work, cfg, table, store / worker, dictionary) == 0
+        cleaned[f"train/{part}"] = sha(work / f"00-clean/train/{part}")
+    dl, gs = global_dedup(tmp_path / "gd", cleaned, [("train", "pk-a/part-00001.parquet", 0, "w20")])
+    r = rdl.reconcile(store, dl, gs, stamp=True)
+    assert r["ok"] and r["counts"]["parts"] == 2
+    assert {e["part"]: e["drop_list_rows"] for e in r["parts"]} == {"train/pk-a/part-00000.parquet": 0,
+                                                                    "train/pk-a/part-00001.parquet": 1}
+    # the same part name for two source files
+    store2 = tmp_path / "store2"
+    for worker, raw in (("v1", "src-1.parquet"), ("v2", "src-2.parquet")):
+        work = tmp_path / worker
+        stream_part(work, cfg, "train", "pk-a/part-00000.parquet", rows("pk-a", worker), raw=raw)
+        assert shards(work, cfg, table, store2 / worker, dictionary) == 0
+    r = rdl.reconcile(store2, dl, gs, stamp=True)
+    assert not r["ok"] and not r["stamped"]
+    assert any("two source files streamed under one part name" in p for p in r["problems"])
+
+
+def test_the_stage_template_runs_f2_part_not_run_f2_v3():
+    template = json.loads((HERE.parents[2] / "02-data-b/pipeline/stages_team1_template.json").read_text(encoding="utf-8"))
+    f2 = next(s for s in template["stages"] if s["name"] == "f2")
+    assert "teams/01-data-a/pipeline/f2_part.py" in f2["cmd"] and not any("run_f2_v3" in a for a in f2["cmd"])

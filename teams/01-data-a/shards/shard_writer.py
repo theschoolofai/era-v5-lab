@@ -164,6 +164,8 @@ def main(argv=None):
     ap.add_argument("--validation-seed", type=int, default=VALIDATION_SEED, help=f"the slice's seed (default {VALIDATION_SEED})")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
+    if not a.tokenizer.is_file():
+        sys.exit(f"shard_writer: --tokenizer {a.tokenizer} is not a file")
     problem = slice_problem(a.validation_fraction)
     if problem:
         sys.exit(f"shard_writer: {problem}")
@@ -208,8 +210,9 @@ def main(argv=None):
     a.out.mkdir(parents=True, exist_ok=True)
     if streaming:  # the record and the part manifest exist for every part, with or without a shard
         publish_pipeline_record(run_file, pipeline)
+        minhash = keep_signatures(info, a.out)
         write_json_atomic(provenance.part_manifest_path(a.out, info["part"]["split"], info["part"]["part"]),
-                          provenance.part_manifest(info, tok_sha, sha(pipeline)))
+                          provenance.part_manifest(info, tok_sha, sha(pipeline), minhash))
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     ctx = {"info": info, "tok_sha": tok_sha, "spec": spec, "eos": tok.id_to_token(spec.eos_id), "specials": specials, "run_file": run_file, "pipeline": pipeline,
            "part_path": part_path, "pack_id": pack_id, "split": split, "domain": domain, "commit": commit, "slice": sliced}
@@ -298,6 +301,32 @@ def stamp_tokenizer_sha(bin_path, tok_sha):
         f.write(bytes.fromhex(tok_sha))
 
 
+def keep_signatures(info, out):
+    """A streamed part's MinHash signature files (R2, the global dedup's input), copied from the clean job's output into
+    <out>/minhash/<split>/<pack>/<part stem>.*, so they are uploaded with the shards before the worker deletes its folder.
+    The clean job's report names them with their sha256; each copy is checked. None when the clean job signed nothing."""
+    cleaned = info["clean"]["summary"].get("minhash") or {}
+    if not cleaned.get("files"):
+        return None
+    rel = f"{info['part']['split']}/{info['part']['part']}"[: -len(".parquet")]
+    src, dst = Path(info["local"]["clean_dir"]) / "minhash" / rel, out / "minhash" / rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    files = {}
+    for suffix in [*cleaned["files"], ".json"]:
+        from_ = src.with_name(src.name + suffix)
+        if not from_.is_file():
+            sys.exit(f"shard_writer: the clean job's signature file {from_.name} is missing for {rel}")
+        tmp = dst.with_name(f".{dst.name}{suffix}.{os.getpid()}.tmp")
+        shutil.copyfile(from_, tmp)
+        got = sha(tmp)
+        if suffix in cleaned["files"] and got != cleaned["files"][suffix]:
+            tmp.unlink()
+            sys.exit(f"shard_writer: {from_.name} is not the file the clean job recorded (sha256 {got[:12]}…)")
+        os.replace(tmp, dst.with_name(dst.name + suffix))
+        files[suffix] = got
+    return {"files": files, "path": f"minhash/{rel}"}
+
+
 def write_json_atomic(path, data):
     """data as JSON in path, written to a .tmp and renamed."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -384,7 +413,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
     assert header_sha(header) == tok_sha and not header[SHA_SLOTS.stop:].any(), "the header's tokenizer sha256 (slots 3-10)"
     lines = [f"# Shard `{shard_id}`\n\n",
              f"Written by `shard_writer.py` from `{part_path}`, after `clean.py`, "
-             + (f"dedup deferred to the global drop list (streaming; {info['counts']['cleaned']:,} docs cleaned)"
+             + (f"overlap, dedup and apply deferred to the global drop list (streaming; {info['counts']['cleaned']:,} docs cleaned)"
                 if info["pipeline"].get("mode") == "streaming" else
                 f"dedup ({info['counts']['removed_by_dedup']:,} of this part's {info['counts']['cleaned']:,} docs removed)") +
              f" and F2 ({info['counts']['dropped_by_f2']:,} dropped; fingerprints "
