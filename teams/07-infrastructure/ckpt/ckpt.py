@@ -210,6 +210,24 @@ def tensor_items(sd) -> list:
     return sorted((k, v) for k, v in flatten(sd).items() if isinstance(v, torch.Tensor))
 
 
+def load_optim_state(model, optim, osd, strict):
+    """set_optimizer_state_dict that also works when some trainable parameters have no state in `osd` (recorded as
+    never updated; under ZeRO-1, owned by another rank). torch 2.9.1 indexes the state of every trainable parameter
+    (KeyError); 2.14 skips a missing one. Those parameters are hidden (requires_grad off) for the call only, so both
+    versions load the same thing."""
+    state = osd.get("state") or {}
+    from torch.distributed.checkpoint.state_dict import _get_fqns   # DDP/compile wrappers: "module.x" -> "x", the state's keys
+    hidden = [] if strict else [p for n, p in model.named_parameters()
+                                if p.requires_grad and not (_get_fqns(model, n) & state.keys())]
+    for p in hidden:
+        p.requires_grad_(False)
+    try:
+        set_optimizer_state_dict(model, optim, osd, options=StateDictOptions(strict=strict))
+    finally:
+        for p in hidden:
+            p.requires_grad_(True)
+
+
 def own_cpu_copies(obj):
     """The same state with every plain CPU tensor cloned (anything else, e.g. a GPU tensor, is left as is).
 
@@ -943,11 +961,11 @@ class Checkpointer:
         # without state; the key check above has already matched every other name, shape and dtype exactly.
         set_model_state_dict(model, target["model"], options=StateDictOptions(strict=True))
         try:
-            set_optimizer_state_dict(model, optim, target["optim"], options=StateDictOptions(strict=not absent))
+            load_optim_state(model, optim, target["optim"], strict=not absent)
         except KeyError as e:
-            # torch before 2.14 cannot load a checkpoint with a parameter that has no optimizer state (G10 on
-            # saitej123/era-v5-lab#221; 2.7.1 and 2.8.0). Without this a trainer that catches only our errors
-            # exits 1, and the supervisor retries it as a crash.
+            # load_optim_state covers the known case (torch 2.9.1). Any other KeyError from torch (G10 on
+            # saitej123/era-v5-lab#221 hit one on 2.7.1 and 2.8.0) becomes StrictLoadError: without this a trainer
+            # that catches only our errors exits 1, and the supervisor retries it as a crash.
             raise StrictLoadError(f"strict load failed: torch {torch.__version__} cannot load optimizer state "
                                   f"with parameters never updated={sorted(absent)} (KeyError {e}); "
                                   f"restore on the lab's torch (2.14.1)") from e
