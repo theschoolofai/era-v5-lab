@@ -1,12 +1,14 @@
 """Queue of the two-part stream rehearsal: one stream_v1.py part per raw part, each with its part-claim-v1 file.
 
-    python3 -I make_queue.py --raw <raw root> --claims <folder> --out <queue.jsonl> <split>/<pack>/<file>.parquet ...
+    python3 -I make_queue.py --raw <raw root> --claims <folder> --out <queue.jsonl> --worker-class <shared|tsai-only> \
+        <split>/<pack>/<file>.parquet ...
 
 For each raw part (a path under --raw, in the run of record's layout) it writes <claims>/<part id>/claim.json, the
 {"schema": "part-claim-v1", "part", "sha256", "bytes", "rows"} object clean_job.py --claim reads, and one queue line:
-{"part": "<split>--<pack>--<file stem>", "files": [the raw part, claim.json]}, each file with its local path as url, its
-bytes and its sha256. stream_v1.py downloads both files into the part's folder, so the clean stage finds the claim at
-{in}/claim.json and the raw part alone in {in}. Validation, not pipeline code.
+{"part": "<split>--<pack>--<file stem>", "worker": <class>, "files": [the raw part, claim.json]}, each file with its
+local path as url, its bytes and its sha256. stream_v1.py downloads both files into the part's folder, so the clean stage
+finds the claim at {in}/claim.json and the raw part alone in {in}. stream_v1.py (T02 R9) checks that every line's class
+is the worker's and the store's, and the pack's in the source list. Validation, not pipeline code.
 """
 import argparse
 import hashlib
@@ -33,6 +35,7 @@ def main(argv=None):
     ap.add_argument("--raw", type=Path, required=True)
     ap.add_argument("--claims", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--worker-class", required=True, choices=("shared", "tsai-only"))
     ap.add_argument("parts", nargs="+")
     a = ap.parse_args(argv)
     if a.out.exists() or a.claims.exists():
@@ -49,7 +52,7 @@ def main(argv=None):
         claim_path = a.claims / part_id / "claim.json"
         claim_path.parent.mkdir(parents=True)
         claim_path.write_text(json.dumps(claim, sort_keys=True) + "\n", encoding="utf-8")
-        lines.append({"part": part_id, "files": [entry(name, raw), entry("claim.json", claim_path)]})
+        lines.append({"part": part_id, "worker": a.worker_class, "files": [entry(name, raw), entry("claim.json", claim_path)]})
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text("".join(json.dumps(p, sort_keys=True) + "\n" for p in lines), encoding="utf-8")
     print(f"make_queue: {len(lines)} parts -> {a.out}")

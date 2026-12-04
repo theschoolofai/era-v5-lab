@@ -2,7 +2,9 @@
 # TSAI closure item 3, end to end from a cold start, with main's code and configs unchanged (no F2 step):
 #   1. the run of record corpus-v1-stream-v13, as run_of_record.sh makes it (its steps 1, 2, 3 and 5; 4, 6 and 7 write
 #      into the job folder and are not run);
-#   2. two raw parts streamed by stream_v1.py into the local store out/corpus-v1-stream-v13-store (stages.json);
+#   2. two raw parts of one worker class (shared) streamed by stream_v1.py --worker-class shared into a local shared store
+#      (out/corpus/shared/corpus-v1-stream-v13: stream_v1.py needs /corpus/shared/ in a shared store's path), then
+#      synced down to out/corpus-v1-stream-v13-store, the folder the committed global dedup config reads (stages.json);
 #   3. global_dedup.py with the committed config, reconcile_drop_list.py (a check, then --stamp);
 #   4. verify_shards.py on every shard folder of the store, without --allow-no-header-sha.
 #
@@ -19,11 +21,12 @@ J=teams/01-data-a/jobs/2026-12-04-corpus-v1-stream-v13
 F=teams/01-data-a/jobs/2026-11-19-first-training
 L=teams/01-data-a/jobs/logs/2026-12-04-stream-rehearsal-two-parts
 B=out/corpus-v1-stream-v13-inputs
+SS=out/corpus/shared/corpus-v1-stream-v13
 S=out/corpus-v1-stream-v13-store
 G=out/pipeline/corpus-v1-stream-v13-global-dedup
 TOK=(--tokenizer teams/03-tokenizer/release/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b
      --vocab-size 131072 --eos-id 130822 --special-start 130725)
-for d in "$LOG" out/corpus-v1-stream-v13-raw "$B" out/pipeline/corpus-v1-stream-v13-clean out/corpus-v1-stream-v13-claims "$S" \
+for d in "$LOG" out/corpus-v1-stream-v13-raw "$B" out/pipeline/corpus-v1-stream-v13-clean out/corpus-v1-stream-v13-claims "$SS" "$S" \
          out/corpus-v1-stream-v13-stream out/corpus-v1-stream-v13-clean-kept "$G"; do
     if [ -e "$d" ]; then echo "run_all: $d exists; move it aside first" >&2; exit 1; fi
 done
@@ -54,9 +57,11 @@ step 05_run_pipeline python3 -I teams/01-data-a/pipeline/run_pipeline.py --confi
 shasum -a 256 out/pipeline/corpus-v1-stream-v13-clean/cfg/clean.json "$J/run_of_record/cfg/clean.json" | tee "$LOG/05_clean_json_sha.txt"
 
 step 06_make_queue python3 -I "$L/scripts/make_queue.py" --raw out/corpus-v1-stream-v13-raw --claims out/corpus-v1-stream-v13-claims \
-    --out "$S/queue.jsonl" train/code-go/part-00000.parquet train/en-fineweb-edu/part-00000.parquet
-step 07_stream python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue "$S/queue.jsonl" --stages "$L/stages.json" \
-    --store "$S" --work out/corpus-v1-stream-v13-stream/w1 --idle-shutdown 0 --poll 0
+    --out "$SS/queue.jsonl" --worker-class shared train/en-fineweb-edu/part-00000.parquet train/ind-hi-fw2/part-00000.parquet
+step 07_stream python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue "$SS/queue.jsonl" --stages "$L/stages.json" \
+    --store "$SS" --worker-class shared --work out/corpus-v1-stream-v13-stream/w1 --idle-shutdown 0 --poll 0
+echo "== 07_sync"
+{ mkdir -p "$S" && cp -R "$SS"/. "$S"/ && diff -r "$SS" "$S" && echo "$S: a byte copy of the stream's store $SS"; } | tee "$LOG/07_sync.txt"
 find "$S" -type f | sort > "$LOG/07_store_files.txt"
 
 step 08_global_dedup python3 -I teams/01-data-a/dedup/global_dedup.py \

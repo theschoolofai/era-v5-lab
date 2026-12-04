@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Known-duplicate control of the two-part stream rehearsal: the rehearsal's two raw parts plus a byte copy of
-# train/code-go/part-00000 named train/code-go/part-00001, streamed into their own store, then global_dedup.py, the
-# reconcile (check, then --stamp), verify_shards.py on every shard folder (no --allow-no-header-sha), and
-# check_control.py on the expected result. Needs run_all.sh's run of record and raw parts under out/.
+# train/en-fineweb-edu/part-00000 named train/en-fineweb-edu/part-00001, streamed (--worker-class shared) into a shared
+# store of their own and synced down, then global_dedup.py, the reconcile (check, then --stamp), verify_shards.py on every
+# shard folder (no --allow-no-header-sha), and check_control.py on the expected result. Needs run_all.sh's run of record
+# and raw parts under out/.
 #
 #   bash teams/01-data-a/jobs/logs/2026-12-04-stream-rehearsal-two-parts/scripts/run_control.sh <log dir>
 set -euo pipefail
@@ -13,6 +14,7 @@ L=teams/01-data-a/jobs/logs/2026-12-04-stream-rehearsal-two-parts
 RAW=out/corpus-v1-stream-v13-raw
 CRAW=out/corpus-v1-stream-v13-control-raw
 B=out/corpus-v1-stream-v13-inputs
+SS=out/corpus/shared/corpus-v1-stream-v13-control
 S=out/corpus-v1-stream-v13-control-store
 G=out/pipeline/corpus-v1-stream-v13-control-global-dedup
 TOK=(--tokenizer teams/03-tokenizer/release/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b
@@ -20,7 +22,7 @@ TOK=(--tokenizer teams/03-tokenizer/release/tokenizer.json --tokenizer-sha256 e6
 for d in out/pipeline/corpus-v1-stream-v13-clean "$RAW" "$B/pack_metadata.json"; do
     if [ ! -e "$d" ]; then echo "run_control: $d is missing; run run_all.sh first" >&2; exit 1; fi
 done
-for d in "$LOG" "$CRAW" out/corpus-v1-stream-v13-control-claims "$S" out/corpus-v1-stream-v13-control-stream \
+for d in "$LOG" "$CRAW" out/corpus-v1-stream-v13-control-claims "$SS" "$S" out/corpus-v1-stream-v13-control-stream \
          out/corpus-v1-stream-v13-control-clean-kept "$G"; do
     if [ -e "$d" ]; then echo "run_control: $d exists; move it aside first" >&2; exit 1; fi
 done
@@ -30,16 +32,19 @@ echo "git $(git rev-parse HEAD)" | tee "$LOG/c00_env.txt"
 step() { local name=$1; shift; echo "== $name"; /usr/bin/time -l "$@" 2>&1 | tee "$LOG/$name.log"; }
 
 echo "== c01_raw"
-{ for p in train/code-go/part-00000.parquet train/en-fineweb-edu/part-00000.parquet; do
+{ for p in train/en-fineweb-edu/part-00000.parquet train/ind-hi-fw2/part-00000.parquet; do
       mkdir -p "$CRAW/$(dirname "$p")"; cp "$RAW/$p" "$CRAW/$p"; done
-  cp "$RAW/train/code-go/part-00000.parquet" "$CRAW/train/code-go/part-00001.parquet"
+  cp "$RAW/train/en-fineweb-edu/part-00000.parquet" "$CRAW/train/en-fineweb-edu/part-00001.parquet"
   (cd "$CRAW" && find . -name '*.parquet' | sort | xargs shasum -a 256); } | tee "$LOG/c01_raw.txt"
 diff teams/01-data-a/jobs/2026-12-04-corpus-v1-stream-v13-global-dedup/global_dedup.json "$L/control/global_dedup_control.json" \
     > "$LOG/c01_config_diff.txt" || true
 step c02_make_queue python3 -I "$L/scripts/make_queue.py" --raw "$CRAW" --claims out/corpus-v1-stream-v13-control-claims \
-    --out "$S/queue.jsonl" train/code-go/part-00000.parquet train/en-fineweb-edu/part-00000.parquet train/code-go/part-00001.parquet
-step c03_stream python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue "$S/queue.jsonl" --stages "$L/control/stages_control.json" \
-    --store "$S" --work out/corpus-v1-stream-v13-control-stream/w1 --idle-shutdown 0 --poll 0
+    --out "$SS/queue.jsonl" --worker-class shared \
+    train/en-fineweb-edu/part-00000.parquet train/ind-hi-fw2/part-00000.parquet train/en-fineweb-edu/part-00001.parquet
+step c03_stream python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue "$SS/queue.jsonl" --stages "$L/control/stages_control.json" \
+    --store "$SS" --worker-class shared --work out/corpus-v1-stream-v13-control-stream/w1 --idle-shutdown 0 --poll 0
+echo "== c03_sync"
+{ mkdir -p "$S" && cp -R "$SS"/. "$S"/ && diff -r "$SS" "$S" && echo "$S: a byte copy of the stream's store $SS"; } | tee "$LOG/c03_sync.txt"
 find "$S" -type f | sort > "$LOG/c03_store_files.txt"
 step c04_global_dedup python3 -I teams/01-data-a/dedup/global_dedup.py --config "$L/control/global_dedup_control.json"
 # From here each step's exit is logged and the run goes on, so a refusal is recorded and every later check still runs.
