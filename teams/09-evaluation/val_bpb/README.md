@@ -160,7 +160,7 @@ on this PR).
 
 | Hardware | Scored tokens/s | 38 sample packs (12.5M tokens) | corpus-v1 validation (37.4M tokens) | `heldout_v1` (549,042 tokens) |
 |---|---:|---:|---:|---:|
-| RTX 4060 Ti 16 GB, bf16 autocast | 11,765–12,175 | 17.7 min (measured) | 51.2 min (measured) | 45 s (measured) |
+| 16 GB GPU, bf16 autocast | 11,765–12,175 | 17.7 min (measured) | 51.2 min (measured) | 45 s (measured) |
 | CPU, float32 (Windows PC) | 612 | about 5.7 h (from the rate) | about 17 h (from the rate) | about 15 min (from the rate) |
 
 Model: dry run 2's T2 (8 layers, width 512, 16 experts + 1 shared, top-2, KAS v2 head), `block_size` 2048.
