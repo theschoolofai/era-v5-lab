@@ -256,9 +256,32 @@ def grow(
         raise ValueError(
             "the grown optimizer orders parameters differently from the parent's; state indices would not line up"
         )
-    optimizers.load_state_dict(expanded_optim)
+    fresh = _hyperparams(optimizers)
+    optimizers.load_state_dict(
+        expanded_optim
+    )  # torch overwrites every param_group hyperparameter with the saved values
+    loaded = _hyperparams(optimizers)
+    diffs = [
+        f"{opt_name}/{g.get('name', i)}: {sorted(k for k in set(f) | set(g) if f.get(k) != g.get(k))}"
+        for opt_name in fresh
+        for i, (f, g) in enumerate(zip(fresh[opt_name], loaded[opt_name], strict=True))
+        if f != g
+    ]
+    if diffs:
+        raise ValueError(
+            "the grown optimizer must continue the parent's run: pass the parent's optimizer config "
+            f"(differences: {'; '.join(diffs)})"
+        )
     report = verify_expansion(parent_model, parent_optimizers, grown, optimizers, plan)
     return Grown(grown, optimizers, plan, names, report)
+
+
+def _hyperparams(optimizers) -> dict[str, list[dict]]:
+    """Per optimizer name: each param_group's hyperparameters (everything but "params"), in group order."""
+    return {
+        name: [{k: v for k, v in g.items() if k != "params"} for g in opt.param_groups]
+        for name, opt in optimizers.named
+    }
 
 
 def verify_expansion(parent_model, parent_optimizers, grown_model, grown_optimizers, plan: Plan) -> dict:
@@ -319,8 +342,11 @@ def verify_expansion(parent_model, parent_optimizers, grown_model, grown_optimiz
     }
 
     bad = []
+    grown_params = dict(grown_model.named_parameters())
     for lay in plan.layers:
         for k in (lay.router, *lay.extra):
+            if k not in grown_params:
+                continue  # a per-expert buffer: no optimizer state; its row copy is covered by router_copies
             a, b = pst.get(k, {}), gst.get(k, {})
             if not a or set(a) != set(b):
                 bad.append((k, "keys"))

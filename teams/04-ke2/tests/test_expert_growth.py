@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "expert_growth"))
 
 import expand_experts as eg
 import source
+import toy_moe
 from toy_moe import ToyConfig, ToyMoE, loss_sum, make_batches, optimizer_config, train_step
 
 pytestmark = pytest.mark.no_kronecker
@@ -416,3 +417,53 @@ def test_team5_gate_accepts_the_carry():
     result = closure.verify_expert_carry(src_e, dst_e, src_r, dst_r, maps, source_count=cfg.n_experts, target_count=new)
     assert result["interface_contract_verified"] and result["copied_expert_muon_states"] == new * 3 * cfg.n_blocks
     assert closure.inspect_expert_state(dst_e, target_count=new)["all_expert_states_present"]
+
+
+def test_grow_row_copies_a_per_expert_buffer_without_optimizer_state(monkeypatch):
+    class BiasRouter(toy_moe.Router):
+        def __init__(self, d: int, n_experts: int):
+            super().__init__(d, n_experts)
+            self.register_buffer("expert_bias", torch.zeros(n_experts))
+
+    monkeypatch.setattr(toy_moe, "Router", BiasRouter)
+    cfg, parent, opt, _, groups_mod, optim_mod = primed_parent()
+    key = "blocks.0.moe.router.expert_bias"
+    with torch.no_grad():
+        parent.state_dict()[key].copy_(torch.arange(cfg.n_experts, dtype=torch.float32))
+    new = 2 * cfg.n_experts
+    grown = eg.grow(
+        parent,
+        opt,
+        lambda n: ToyMoE(replace(cfg, n_experts=n)),
+        optimizer_config(),
+        new=new,
+        groups_mod=groups_mod,
+        optim_mod=optim_mod,
+    )
+    assert grown.plan.layers[0].extra == (key,)
+    assert grown.report["pass"], {k: v for k, v in grown.report["checks"].items() if not v["pass"]}
+    bias = grown.model.state_dict()[key]
+    assert bias.shape == (new,) and torch.equal(bias, parent.state_dict()[key][list(grown.plan.parent)])
+
+
+def test_grow_refuses_a_changed_optimizer_config():
+    cfg, parent, opt, _, groups_mod, optim_mod = primed_parent()
+    build = lambda n: ToyMoE(replace(cfg, n_experts=n))  # noqa: E731
+    with pytest.raises(ValueError, match="parent's optimizer config"):
+        eg.grow(
+            parent,
+            opt,
+            build,
+            {**optimizer_config(), "muon_lr": 0.5},
+            new=2 * cfg.n_experts,
+            groups_mod=groups_mod,
+            optim_mod=optim_mod,
+        )
+    grown = eg.grow(
+        parent, opt, build, optimizer_config(), new=2 * cfg.n_experts, groups_mod=groups_mod, optim_mod=optim_mod
+    )
+    old_groups = dict(opt.named)["muon"].param_groups
+    new_groups = dict(grown.optimizers.named)["muon"].param_groups
+    assert [g["name"] for g in new_groups] == [g["name"] for g in old_groups]
+    for a, b in zip(old_groups, new_groups, strict=True):
+        assert (b["lr"], b["momentum"], b["in_out"]) == (a["lr"], a["momentum"], a["in_out"])
