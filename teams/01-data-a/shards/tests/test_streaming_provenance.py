@@ -624,3 +624,12 @@ def test_the_reconcile_needs_the_parts_summary_status(streamed, tmp_path):
     path.write_text(json.dumps(data), encoding="utf-8")
     r = rdl.reconcile(store, dl, gs, stamp=True)
     assert not r["ok"] and any("its shards_summary.json says 'failed'" in p for p in r["problems"])
+
+
+def test_a_parts_copy_without_its_summary_is_a_named_problem(streamed, tmp_path):
+    store, cleaned = streamed
+    dl, gs = global_dedup(tmp_path / "gd", cleaned, [])
+    (store / "pk-a/shards_summary.json").unlink()
+    (store / "pk-b/shards_summary.json").write_text("not json", encoding="utf-8")
+    r = rdl.reconcile(store, dl, gs, stamp=True)
+    assert not r["ok"] and sum("its shards_summary.json says None" in p for p in r["problems"]) == 2

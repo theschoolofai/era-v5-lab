@@ -7,8 +7,10 @@ A streamed part is sharded before the cross-part stages run (provenance.py, STRE
 (<shard out>/parts/<split>/<pack>/<part>.json, written by shard_writer.py) records overlap, dedup and apply as deferred
 and leaves drop_list.sha256 empty. dedup/global_dedup.py then writes ONE drop_list.csv over all parts, which the loader
 applies (teams/06-performance/dataio/mixture/droplist.py names it by the file's sha256). This step, run once after that
-job, binds the two. --parts is any folder holding the part manifests (the uploaded shard outputs, or a copy of their
-parts/ folders); every *.json under it with "schema": "part-provenance-v1" is one.
+job, binds the two. --parts is any folder holding the uploaded shard outputs, or a copy of each output's parts/ folder
+TOGETHER WITH its shards_summary.json (<out>/parts/... and <out>/shards_summary.json: the part's status is read there).
+Every *.json under it with "schema": "part-provenance-v1" is one part manifest. Syncing a store down for this step:
+copy parts/** and shards_summary.json of every output; after --stamp, sync parts/** back up (nothing else changes).
 
 It refuses (exit 1, and with --stamp nothing is written) when
   - global_dedup_summary.json is not complete, or does not name this drop_list.csv (outputs sha256);
@@ -58,7 +60,10 @@ def read_part_manifests(folder):
             continue
         key = f"{m['part']['split']}/{m['part']['part']}"
         summary = path.parents[len(Path(m["part"]["part"]).parts) + 1] / "shards_summary.json"  # <out>/parts/<split>/<part>
-        status = (json.loads(summary.read_text(encoding="utf-8"))["parts"].get(key) or {}).get("status")             if summary.is_file() else None
+        try:
+            status = ((json.loads(summary.read_text(encoding="utf-8")).get("parts") or {}).get(key) or {}).get("status")
+        except (OSError, ValueError, AttributeError):
+            status = None  # missing, not valid JSON, or not a summary: named below
         if status not in ("written", "empty", "all_left_out"):
             problems.append(f"{key}: its shards_summary.json says {status!r}, not written, empty or all_left_out: the part "
                             "failed after provenance or its summary is missing")

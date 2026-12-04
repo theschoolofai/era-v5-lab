@@ -382,7 +382,7 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, required=True, help="the shard folder")
-    ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
+    ap.add_argument("--manifest", type=Path, help="the run's pipeline_manifest.json (not needed for a streamed folder)")
     ap.add_argument("--final", type=Path, help="a streamed folder (summary settings.provenance streaming): the F2 output the "
                                                "parts are under; the F2 set is then the pinned one (provenance.f2_pin)")
     ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json the shards were made with")
@@ -398,6 +398,8 @@ def main(argv=None):
     if streamed and a.final is None:
         sys.exit(f"verify_shards: {summary} is a streamed folder: give --final <the F2 output its parts are under>")
     import provenance
+    if not streamed and a.manifest is None:
+        sys.exit("verify_shards: --manifest is required (the folder is not a streamed one)")
     stream = {"final": a.final, "f2_set": provenance.f2_pin()} if streamed else {}
     problems, _ = verify(a.out, None if streamed else a.manifest, a.tokenizer, a.pack_table, data, spec=spec_from_args(a),
                          allow_no_header_sha=a.allow_no_header_sha, **stream)
