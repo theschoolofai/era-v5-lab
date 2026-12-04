@@ -70,7 +70,7 @@ MODELS = ["A" "100", "H" "200", "NVIDIA " "H" "100", "GeFor" "ce R" "TX 3" "090"
           "T" "4 runtime", "M" "4 (10 cores", "GH" "200", "NVIDIA GeFor" "ce", "NVIDIA Tes" "la", "a DG" "X node",
           "Grace Hop" "per", "AMD Rade" "on", "Gau" "di 2", "TPU v" "4", "Core i" "7", "Grav" "iton3", "a Mac Stu" "dio"]
 FINE = ["", "a GPU", "the CPU of one laptop", "page A1", "T4x and XL4", "a/T4", "step 100", "sha100a200", "width 300", "a licence goes with M4",
-        "ADR 0001 M9", "an ARM CPU", "the core idea", "a TPU", "a Mac", "grace period", "core i/o"]
+        "ADR 0001 M9", "an ARM CPU", "the core idea", "a TPU", "a Mac", "grace period", "core i/o", "the NVIDIA R" "8 rows"]
 SHORT = ["speedup on T" "4:", "tests T" "4 and L" "4", "T" "4 recipe test 2", "| T" "4 | dies after", "both T" "4s", "(P" "4, floor)", '"T' '4"']
 RULE = {"path": r"(^|[/_.-])kas([/_.-]|$)|kas_", "code": r"KASH" r"ead|^\s*def\s+\w*kas_"}
 
