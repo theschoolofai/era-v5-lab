@@ -50,21 +50,50 @@ Historical result JSON retains the original sheet hashes (`rules_file_sha256` an
 ## Candidate follow-up: F1 recognises Latin ligatures in e-mail addresses
 
 The follow-up promised on #948 changes the shared F1's e-mail patterns to accept
-U+FB00–U+FB06 in the local part and domain. The reported math-megamath document
-`24eb58a1f92356ad` has U+FB01 inside its local part; the ASCII-only pattern misses it.
+U+FB00 to U+FB06 in the local part, the domain and the top-level domain. The reported
+math-megamath document `24eb58a1f92356ad` has U+FB01 inside its local part; the
+ASCII-only pattern misses it. A top-level domain may be one ligature
+(`name@helsinki.` plus U+FB01): each ligature stands for two or three letters, so it
+satisfies the "two letters or more" rule of the old pattern.
 Only matched mailbox keys are expanded for role/domain exemptions. The output
 preserves every character outside masked spans: no NFKC or whole-text fold is added.
 Phones, addresses, pack scope, English's separate F1 and code's comment/string
 restriction retain their existing rules. This does not add fullwidth-address detection.
 
+**The fold ruling this rests on (lab rule 2).** TSAI ruled on 28 Nov (review on #912; issue #915) that
+the cleaner is Unicode NFC only, never NFKC, and deferred DA-A5-002 for that reason. The
+table `_F1_EMAIL_LIGATURES` is a compatibility fold, so it needs a ruling of its own to
+be inside that rule. One ruling bears on it, and TSAI is asked to confirm that it
+covers F1's keys:
+
+- TSAI's ruling 3 on #898 (28 Nov): the NFKC in the dedup hash key is acceptable
+  "because it is only inside the dedup key and the cleaned text is not changed". The
+  table has the same shape: it is applied only to the local part and domain of an
+  address F1 has already matched, to decide the role and example-domain exemptions, and
+  its result is thrown away. It is never applied to the text, and no output character
+  outside a masked span changes (`test_ligatures_outside_the_masked_address_are_never_folded`).
+- It is narrower than NFKC: seven characters, each mapped to what NFKC gives
+  (`test_ligature_fold_table_is_exactly_the_seven_ligatures_and_only_a_subset_of_nfkc`).
+  #912's `test_no_rule_applies_nfkc_or_a_fullwidth_fold` looks for NFKC/NFKD calls and
+  `0xFEE0` only, so it does not see this table; the two tests above pin it.
+
+If TSAI rules that F1's keys are not covered, the alternative is to drop the table and
+match role/domain exemptions on the ASCII spelling only (a ligature-spelled `office@...`
+would then be masked, not kept), which needs no fold at all. The cost was measured on the 195 sample
+documents that hold both a ligature and an `@`: without the table one more document changes, sci-finepdfs
+`d14d57d2f7ae06c9`, an `office@` role mailbox written with U+FB03 (twice), which the table keeps and the
+fallback would mask.
+
 Candidate `clean.py` SHA-256:
-`cfa71ff3962f506eb484ca230a49c2d0904fb1ebaa3ecd025b60522209b770a4`.
-The frozen sheet and production/job pins remain unchanged at `b9e78f73…`.
+`82f31e3c15f0bd96b708b1555fbaa9a3b8447c000582cf109c116128436aadd8`.
+The frozen sheet and production/job pins remain unchanged at `b9e78f73...`.
 This candidate needs review and an explicit adoption/pin decision; it is not a
 request to restart or modify the active corpus-v1 job.
 
-Regression tests: `tests/test_f1_ligature_email.py`. Reproducible sample/gold
-comparison: `../tools/validate_f1_ligatures.py`; counts, hashes and commands are in
+Regression tests: `tests/test_f1_ligature_email.py`. Reproducible comparisons:
+`../tools/validate_f1_ligatures.py` (the 500-document packs and gold),
+`../tools/f1_ligature_full_sample.py` (every document of tokenizer sample v0) and
+`../tools/time_f1_ligature_cleaners.py` (speed); counts, hashes and commands are in
 `results/cleaner/f1_ligature_followup/README.md`. The accepted limitation below
 describes the pinned 28 November cleaner, not this candidate.
 

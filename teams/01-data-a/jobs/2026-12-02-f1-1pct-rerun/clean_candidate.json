@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "_comment": "pipeline/clean.json with the candidate cleaner 82f31e3c, this branch's spec_v1_1/clean.py (#1049 after patilvijay23/era-v5-lab#96).",
+  "clean": "teams/01-data-a/spec_v1_1/clean.py",
+  "clean_sha256": "82f31e3c15f0bd96b708b1555fbaa9a3b8447c000582cf109c116128436aadd8",
+  "batch_size": 128,
+  "workers": 4,
+  "audit_samples": 5,
+  "unsupported_policy": "passthrough_with_explicit_status"
+}
