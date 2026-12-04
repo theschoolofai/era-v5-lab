@@ -7,8 +7,10 @@ KE2_V5_REVIEW_T05 points at a Team 5 review checkout; without it the pinned opti
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -21,6 +23,8 @@ import source
 from toy_moe import ToyConfig, ToyMoE, loss_sum, make_batches, optimizer_config, train_step
 
 pytestmark = pytest.mark.no_kronecker
+
+CLOSURE = Path(__file__).resolve().parents[2] / "05-architecture" / "lab5" / "readiness_r2" / "expert_closure.py"
 
 
 def test_pinned_source_matches_pin_json():
@@ -271,3 +275,144 @@ def test_optimizer_param_names_follow_the_flat_group_order():
     muon = dict(opt.named)["muon"]
     by_id = {id(p): n for n, p in model.named_parameters()}
     assert names["muon"] == [by_id[id(p)] for g in muon.param_groups for p in g["params"]]
+
+
+def primed_parent(seed=0, prime_steps=3):
+    root, _ = source.resolve_source(None)
+    groups_mod, optim_mod = source.load_optim(root)
+    torch.manual_seed(seed)
+    cfg = small_cfg()
+    model = ToyMoE(cfg)
+    opt = optim_mod.build_optimizers(groups_mod.build_groups(model), optimizer_config())
+    batches = make_batches(cfg, n=4, seed=seed + 1)
+    for i in range(prime_steps):
+        train_step(model, opt, batches[i % len(batches)])
+    return cfg, model, opt, batches, groups_mod, optim_mod
+
+
+def test_grow_copies_everything_and_verifies():
+    cfg, parent, opt, _, groups_mod, optim_mod = primed_parent()
+    new = int(os.environ.get("KE2_GROWTH_NEW", "384"))
+    before = {k: v.clone() for k, v in parent.state_dict().items()}
+    grown = eg.grow(
+        parent,
+        opt,
+        lambda n: ToyMoE(replace(cfg, n_experts=n)),
+        optimizer_config(),
+        new=new,
+        groups_mod=groups_mod,
+        optim_mod=optim_mod,
+    )
+    assert grown.report["pass"], {k: v for k, v in grown.report["checks"].items() if not v["pass"]}
+    assert grown.plan.new == new and len(grown.plan.layers) == cfg.n_blocks
+    assert all(lay.extra == () for lay in grown.plan.layers)  # the toy has no extra per-expert tensors
+    assert all(torch.equal(before[k], v) for k, v in parent.state_dict().items())  # the parent is untouched
+    gm = grown.model.state_dict()
+    muon_new = dict(grown.optimizers.named)["muon"]
+    muon_old = dict(opt.named)["muon"]
+    pold = dict(parent.named_parameters())
+    pnew = dict(grown.model.named_parameters())
+    for lay in grown.plan.layers:
+        for role in eg.ROLES:
+            key = lay.experts[role]
+            buf_old = muon_old.state[pold[key]]["buf"]
+            buf_new = muon_new.state[pnew[key]]["buf"]
+            assert gm[key].shape[0] == new and buf_new.shape == gm[key].shape
+            for child, par in enumerate(grown.plan.parent):
+                assert torch.equal(gm[key][child], before[key][par]) and torch.equal(buf_new[child], buf_old[par])
+    adam_new = dict(grown.optimizers.named)["adamw"]
+    adam_old = dict(opt.named)["adamw"]
+    for lay in grown.plan.layers:
+        s_old = adam_old.state[pold[lay.router]]
+        s_new = adam_new.state[pnew[lay.router]]
+        assert torch.equal(s_new["step"], s_old["step"])
+        assert torch.equal(s_new["exp_avg"], s_old["exp_avg"][list(grown.plan.parent)])
+
+
+def test_grow_refuses_an_unprimed_optimizer():
+    cfg, parent, opt, _, groups_mod, optim_mod = primed_parent(prime_steps=0)
+    with pytest.raises(ValueError, match="primed"):
+        eg.grow(
+            parent,
+            opt,
+            lambda n: ToyMoE(replace(cfg, n_experts=n)),
+            optimizer_config(),
+            new=2 * cfg.n_experts,
+            groups_mod=groups_mod,
+            optim_mod=optim_mod,
+        )
+
+
+def test_verify_expansion_catches_tampering():
+    cfg, parent, opt, _, groups_mod, optim_mod = primed_parent()
+    grown = eg.grow(
+        parent,
+        opt,
+        lambda n: ToyMoE(replace(cfg, n_experts=n)),
+        optimizer_config(),
+        new=2 * cfg.n_experts,
+        groups_mod=groups_mod,
+        optim_mod=optim_mod,
+    )
+    lay = grown.plan.layers[0]
+    p = dict(grown.model.named_parameters())[lay.experts["gate"]]
+    with torch.no_grad():
+        p[-1].add_(1.0)
+    report = eg.verify_expansion(parent, opt, grown.model, grown.optimizers, grown.plan)
+    assert not report["pass"] and not report["checks"]["expert_copies"]["pass"]
+    with torch.no_grad():
+        p[-1].sub_(1.0)
+    dict(grown.optimizers.named)["muon"].state[p]["buf"][-1].add_(1.0)
+    report = eg.verify_expansion(parent, opt, grown.model, grown.optimizers, grown.plan)
+    assert not report["pass"] and not report["checks"]["expert_momentum"]["pass"]
+
+
+def test_carry_records_have_the_team5_shape_and_are_views():
+    cfg, parent, opt, _, groups_mod, optim_mod = primed_parent()
+    new = 2 * cfg.n_experts
+    grown = eg.grow(
+        parent,
+        opt,
+        lambda n: ToyMoE(replace(cfg, n_experts=n)),
+        optimizer_config(),
+        new=new,
+        groups_mod=groups_mod,
+        optim_mod=optim_mod,
+    )
+    src_e, src_r = eg.carry_records(parent, opt, grown.plan.layers)
+    dst_e, dst_r = eg.carry_records(grown.model, grown.optimizers, grown.plan.layers)
+    layers = [lay.prefix for lay in grown.plan.layers]
+    assert set(src_e) == {(lay, e, r) for lay in layers for e in range(cfg.n_experts) for r in eg.ROLES}
+    assert set(dst_e) == {(lay, e, r) for lay in layers for e in range(new) for r in eg.ROLES}
+    assert set(src_r) == set(layers) and src_r[layers[0]]["weight"].shape == (cfg.n_experts, cfg.d_model)
+    rec = dst_e[layers[0], new - 1, "down"]
+    assert set(rec) == {"weight", "state"} and set(rec["state"]) == {"buf"}
+    assert rec["weight"].shape == rec["state"]["buf"].shape == (cfg.hidden, cfg.d_model)
+    stack = dict(grown.model.named_parameters())[grown.plan.layers[0].experts["down"]]
+    assert rec["weight"].data_ptr() == stack[new - 1].data_ptr()  # a view into the live stack, not a clone
+    assert set(dst_r) == set(layers) and dst_r[layers[0]]["weight"].shape == (new, cfg.d_model)
+    assert {"step", "exp_avg", "exp_avg_sq"} <= set(dst_r[layers[0]]["state"])
+
+
+@pytest.mark.skipif(not CLOSURE.exists(), reason="Team 5's expert_closure.py (#1396) is not in this checkout")
+def test_team5_gate_accepts_the_carry():
+    cfg, parent, opt, _, groups_mod, optim_mod = primed_parent()
+    new = int(os.environ.get("KE2_GROWTH_NEW", "384"))
+    grown = eg.grow(
+        parent,
+        opt,
+        lambda n: ToyMoE(replace(cfg, n_experts=n)),
+        optimizer_config(),
+        new=new,
+        groups_mod=groups_mod,
+        optim_mod=optim_mod,
+    )
+    spec = importlib.util.spec_from_file_location("expert_closure", CLOSURE)
+    closure = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(closure)
+    src_e, src_r = eg.carry_records(parent, opt, grown.plan.layers)
+    dst_e, dst_r = eg.carry_records(grown.model, grown.optimizers, grown.plan.layers)
+    maps = {lay.prefix: list(grown.plan.parent) for lay in grown.plan.layers}
+    result = closure.verify_expert_carry(src_e, dst_e, src_r, dst_r, maps, source_count=cfg.n_experts, target_count=new)
+    assert result["interface_contract_verified"] and result["copied_expert_muon_states"] == new * 3 * cfg.n_blocks
+    assert closure.inspect_expert_state(dst_e, target_count=new)["all_expert_states_present"]

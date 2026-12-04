@@ -187,3 +187,203 @@ def expand_optimizer_state(optim_state: dict, names: dict[str, list[str]], plan:
                 raise ValueError(f"{pname}: no optimizer state; the optimizer was never primed for it")
         out[opt_name] = {"state": state, "param_groups": copy.deepcopy(sd["param_groups"])}
     return out
+
+
+@dataclass
+class Grown:
+    model: torch.nn.Module
+    optimizers: object  # production Optimizers
+    plan: Plan
+    names: dict[str, list[str]]
+    report: dict
+
+
+def _param_states(model: torch.nn.Module, optimizers) -> dict[str, dict]:
+    """name -> live optimizer state dict (same tensors as the optimizer holds) for every parameter."""
+    by_id = {id(p): n for n, p in model.named_parameters()}
+    out = {}
+    for _, opt in optimizers.named:
+        for g in opt.param_groups:
+            for p in g["params"]:
+                out[by_id[id(p)]] = opt.state.get(p, {})
+    return out
+
+
+def _expert_buf(state: dict, e: int) -> torch.Tensor | None:
+    if "buf" in state:
+        return state["buf"][e]
+    if "bufs" in state and e in state["bufs"]:
+        return state["bufs"][e]
+    return None
+
+
+def infer_old(model_state: dict) -> int:
+    stacks = [v.shape[0] for k, v in model_state.items() if k.endswith(tuple(ROLE_SUFFIX.values())) and v.ndim == 3]
+    if not stacks:
+        raise ValueError("no 3-D expert stacks in the model state")
+    if len(set(stacks)) != 1:
+        raise ValueError(f"expert stacks disagree on the expert count: {sorted(set(stacks))}")
+    return stacks[0]
+
+
+def grow(
+    parent_model,
+    parent_optimizers,
+    build_grown_model: Callable[[int], torch.nn.Module],
+    opt_cfg: dict,
+    *,
+    new: int,
+    parent_of: Callable[[int], int] | None = None,
+    groups_mod,
+    optim_mod,
+) -> Grown:
+    """Grow `parent_model` (left untouched) to `new` experts per block, carrying the optimizer state.
+
+    build_grown_model(new) must return the same architecture with `new` experts (same parameter names and order). The grown
+    optimizer is optim_mod.build_optimizers(groups_mod.build_groups(grown), opt_cfg) and loads the expanded state; the parameter
+    order is checked first.
+    """
+    model_state = {k: v.detach().clone() for k, v in parent_model.state_dict().items()}
+    optim_state = copy.deepcopy(parent_optimizers.state_dict())
+    plan = make_plan(model_state, infer_old(model_state), new, parent_of)
+    names = optimizer_param_names(parent_model, parent_optimizers)
+    expanded_optim = expand_optimizer_state(optim_state, names, plan)  # fails early if the optimizer was never primed
+    grown = build_grown_model(new)
+    grown.load_state_dict(expand_model_state(model_state, plan), strict=True)
+    optimizers = optim_mod.build_optimizers(groups_mod.build_groups(grown), opt_cfg)
+    grown_names = optimizer_param_names(grown, optimizers)
+    if grown_names != names:
+        raise ValueError(
+            "the grown optimizer orders parameters differently from the parent's; state indices would not line up"
+        )
+    optimizers.load_state_dict(expanded_optim)
+    report = verify_expansion(parent_model, parent_optimizers, grown, optimizers, plan)
+    return Grown(grown, optimizers, plan, names, report)
+
+
+def verify_expansion(parent_model, parent_optimizers, grown_model, grown_optimizers, plan: Plan) -> dict:
+    """Read-only checks on the live grown model/optimizer against the parent.
+
+    Returns {"checks": {name: {"pass", ...}}, "pass", "counts"}.
+    """
+    ps, gs = parent_model.state_dict(), grown_model.state_dict()
+    pst, gst = _param_states(parent_model, parent_optimizers), _param_states(grown_model, grown_optimizers)
+    grown_keys = plan.grown_keys()
+    idx = torch.as_tensor(plan.parent, dtype=torch.long)
+    checks: dict[str, dict] = {}
+
+    def rows_equal(a: torch.Tensor, b: torch.Tensor) -> bool:  # b[c] == a[parent[c]] for every child
+        return (
+            a.dtype == b.dtype
+            and tuple(b.shape) == (plan.new, *a.shape[1:])
+            and torch.equal(b, a.index_select(0, idx.to(a.device)))
+        )
+
+    bad = [k for lay in plan.layers for k in lay.experts.values() if not rows_equal(ps[k], gs[k])]
+    checks["expert_copies"] = {"pass": not bad, "failed": bad, "n": 3 * len(plan.layers)}
+    bad = [k for lay in plan.layers for k in (lay.router, *lay.extra) if not rows_equal(ps[k], gs[k])]
+    checks["router_copies"] = {"pass": not bad, "failed": bad, "n": sum(1 + len(lay.extra) for lay in plan.layers)}
+    bad = [
+        k
+        for k in ps
+        if k not in grown_keys and not (k in gs and ps[k].dtype == gs[k].dtype and torch.equal(ps[k], gs[k]))
+    ]
+    checks["untouched_weights"] = {
+        "pass": not bad and set(ps) == set(gs),
+        "failed": bad,
+        "n": len(ps) - len(grown_keys),
+    }
+
+    bad, empty, aliased = [], [], []
+    for lay in plan.layers:
+        for role in ROLES:
+            k = lay.experts[role]
+            seen = set()
+            for c, p in enumerate(plan.parent):
+                a, b = _expert_buf(pst.get(k, {}), p), _expert_buf(gst.get(k, {}), c)
+                if a is None or b is None or b.numel() == 0 or not torch.isfinite(b).all():
+                    empty.append((k, c))
+                elif a.shape != b.shape or a.dtype != b.dtype or not torch.equal(a, b):
+                    bad.append((k, c))
+                else:
+                    ptr = (b.untyped_storage().data_ptr(), b.storage_offset())
+                    if ptr in seen:
+                        aliased.append((k, c))
+                    seen.add(ptr)
+    checks["expert_momentum"] = {
+        "pass": not bad and not empty and not aliased,
+        "wrong": bad[:8],
+        "empty": empty[:8],
+        "aliased": aliased[:8],
+        "n": plan.new * 3 * len(plan.layers),
+    }
+
+    bad = []
+    for lay in plan.layers:
+        for k in (lay.router, *lay.extra):
+            a, b = pst.get(k, {}), gst.get(k, {})
+            if not a or set(a) != set(b):
+                bad.append((k, "keys"))
+                continue
+            for key, v in a.items():
+                w = b[key]
+                if isinstance(v, torch.Tensor) and v.ndim >= 1:
+                    if not rows_equal(v, w):
+                        bad.append((k, key))
+                elif isinstance(v, torch.Tensor):
+                    if not torch.equal(v, w):
+                        bad.append((k, key))
+                elif v != w:
+                    bad.append((k, key))
+    checks["router_state"] = {"pass": not bad, "failed": bad[:8]}
+
+    bad = []
+    for k, a in pst.items():
+        if k in grown_keys:
+            continue
+        b = gst.get(k)
+        if (
+            b is None
+            or set(a) != set(b)
+            or any(
+                (isinstance(v, torch.Tensor) and not (isinstance(b[key], torch.Tensor) and torch.equal(v, b[key])))
+                or (not isinstance(v, torch.Tensor) and v != b[key])
+                for key, v in a.items()
+            )
+        ):
+            bad.append(k)
+    checks["untouched_state"] = {"pass": not bad, "failed": bad[:8], "n": len(pst) - len(grown_keys)}
+
+    return {
+        "checks": checks,
+        "pass": all(c["pass"] for c in checks.values()),
+        "counts": {
+            "layers": len(plan.layers),
+            "old": plan.old,
+            "new": plan.new,
+            "grown_tensors": len(grown_keys),
+            "expert_matrices": plan.new * 3 * len(plan.layers),
+            "router_rows": plan.new * len(plan.layers),
+        },
+    }
+
+
+def carry_records(model, optimizers, layers: tuple[MoELayer, ...]):
+    """Team 5 (#1396) record shape: experts[(layer, e, role)] = {"weight": view, "state": {"buf": view}};
+    routers[layer] = {"weight", "state"}.
+
+    Views into the live tensors (no clones), so the gate's storage-overlap checks see the real buffers. `layer` is the MoE
+    module prefix.
+    """
+    params = dict(model.named_parameters())
+    states = _param_states(model, optimizers)
+    experts, routers = {}, {}
+    for lay in layers:
+        for role in ROLES:
+            k = lay.experts[role]
+            p, st = params[k], states.get(k, {})
+            for e in range(p.shape[0]):
+                buf = _expert_buf(st, e)
+                experts[lay.prefix, e, role] = {"weight": p[e], "state": {} if buf is None else {"buf": buf}}
+        routers[lay.prefix] = {"weight": params[lay.router], "state": dict(states.get(lay.router, {}))}
+    return experts, routers
