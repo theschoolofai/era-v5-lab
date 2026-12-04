@@ -7,5 +7,6 @@
   "workers": 4,
   "_workers": "parts cleaned at once, one process each (default 1 when the key is missing); the output is the same for any number. About 250 MB of memory per worker (measured on 38 real parts).",
   "audit_samples": 5,
-  "unsupported_policy": "passthrough_with_explicit_status"
+  "unsupported_policy": "refuse",
+  "_unsupported_policy": "refuse: the job stops before it writes anything when a part's pack is not in the cleaner's table (cleaner v1.3 also raises on it); the older value passthrough_with_explicit_status is still accepted"
 }
