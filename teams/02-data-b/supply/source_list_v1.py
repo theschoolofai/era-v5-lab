@@ -4,17 +4,23 @@ per source.
 
 TSAI's production-readiness task 2 for Team 2 (3 Dec): "Source list per lane: dataset, pinned revision, files, size in
 GB, licence, gated or not. One table." TSAI's follow-up (G2, 3 Dec): add the code, math, English and science lanes, a
-`worker` column (shared, or tsai-only for anything gated or under special terms), and HPLT's pin and size. The NVIDIA
-rows (Nemotron-CC) are added by TSAI.
+`worker` column (shared, or tsai-only for anything gated or under special terms), and HPLT's pin and size. TSAI's
+review on #1310: add the two NVIDIA rows of #959 (Nemotron-CC, real and synthetic) as tsai-only; HPLT stays shared.
 
 Input: `source_list_v1_sources.csv`, one row per source: lane, pack_id, status, hub_id, revision (the pin), paths
 (';'-separated folders or files on the Hub), licence, licence_source, special_terms (empty, or the term and where it is
-written).
+written), select (empty, or a text every listed file's path must contain: how two sources share one index), sizes
+(empty: read each file's size; otherwise why the sizes of an index source are not read).
 - The corpus-v1 packs and the other lanes take their pins from Team 1's dataset list
   (`teams/01-data-a/supply/dataset_list.csv`, #959). FineWeb-2 packs and FinePDFs pin the `train` split only.
 - The new Indic languages take theirs from #1223.
-- HPLT 3.0 is not on the Hub. Its pin is the sha256 of its map file (`<hub_id>/<paths>`, one file URL per line); the
-  sizes come from an HTTP HEAD of each file. HPLT publishes no per-file checksum, so its files have no sha256.
+- Sources that are not on the Hub publish an index of their files at `https://<hub_id>/<paths>`: HPLT 3.0 a map file
+  (`.map`, one file URL per line), Nemotron-CC on Common Crawl a gzipped paths file (`.paths.gz`, one object key per
+  line, under the host's root). The pin is the sha256 of the index as published; the sizes come from an HTTP HEAD of
+  each file (HEAD_WORKERS at a time). Neither publishes a per-file checksum, so their files have no sha256.
+  Nemotron-CC's sizes are not read (`sizes` says why): data.commoncrawl.org refused bulk HEAD requests (HTTP 403), and
+  the S3 listing needs an AWS account. Its rows give the file count and the pin; bytes and the file list are empty,
+  for TSAI to fill from an S3 listing.
 
 For every Hub source, the script reads from the Hugging Face Hub API, without downloading any data file:
 - the dataset's `gated` flag, its card licence, and the sha of its main branch today (`/api/datasets/<id>`);
@@ -28,17 +34,19 @@ It writes:
   main, and the sha256 of the source's file list (`path size sha256` lines, sorted), which pins the file set itself;
 - the file lists, one row per file: lane, pack_id, hub_id, revision, path, bytes, sha256, url. These are the part lists
   for a downloader (T02 R1); a downloaded file can be checked against its bytes and sha256.
-  - `source_list_v1_files.csv`: the Hub files of the indic and code-adjacent lanes (the file R1's make-queue reads);
-  - `source_list_v1_files_<lane>.csv`: the Hub files of each other lane, in parts `_1`, `_2`, ... when one file would
-    pass MAX_FILE_BYTES (pr-guard allows 5 MB per file);
-  - `source_list_v1_files_not_hub.csv`: files that are not on the Hub (HPLT), with their own url.
+  - `source_list_v1_files.csv`: the files of the indic and code-adjacent lanes (the file R1's make-queue reads);
+  - `source_list_v1_files_<lane>.csv`: the files of each other lane, in parts `_1`, `_2`, ... when one file would
+    pass MAX_FILE_BYTES (pr-guard allows 5 MB per file).
+  R1's make-queue downloads each file from its `url`.
 
 Usage:
     python3 -I source_list_v1.py --sources source_list_v1_sources.csv --out-dir .
-Standard library only; needs network access to huggingface.co and data.hplt-project.org.
+Standard library only; needs network access to huggingface.co, data.hplt-project.org and data.commoncrawl.org.
 """
 import argparse
+import concurrent.futures
 import csv
+import gzip
 import hashlib
 import io
 import json
@@ -54,6 +62,8 @@ DATA_EXT = (".parquet", ".jsonl", ".json", ".jsonl.gz", ".json.gz", ".txt", ".tx
 UA = {"User-Agent": "era-v5-data-b-source-list"}
 MAIN_FILES_LANES = ("indic", "code-adjacent")
 MAX_FILE_BYTES = 4_500_000
+HEAD_WORKERS = 8
+INDEX_EXT = (".map", ".paths.gz")
 
 
 def get(url, tries=6):
@@ -156,22 +166,42 @@ def hub_url(hub_id, revision, path):
     return f"https://huggingface.co/datasets/{hub_id}/resolve/{revision}/{path}"
 
 
-def map_source(s, fetch_bytes, fetch_size):
-    """A source that is not on the Hub but has a map file (HPLT 3.0): the row's fields and its files
-    [(path, bytes, '', url)]. The pin is the map's sha256."""
-    map_url = f"https://{s['hub_id']}/{s['paths']}"
-    body = fetch_bytes(map_url)
-    sha = hashlib.sha256(body).hexdigest()
-    urls = [u.strip() for u in body.decode("utf-8").splitlines() if u.strip()]
+def index_source(s, fetch_bytes, fetch_size):
+    """A source that is not on the Hub but publishes an index of its files (HPLT 3.0's map, Common Crawl's paths.gz):
+    the row's fields and its files [(path, bytes, '', url)]. The pin is the sha256 of the index as published."""
+    index_url = f"https://{s['hub_id']}/{s['paths']}"
+    raw = fetch_bytes(index_url)
+    sha = hashlib.sha256(raw).hexdigest()
+    body = gzip.decompress(raw) if s["paths"].endswith(".gz") else raw
+    host = s["hub_id"].split("/", 1)[0]
+    urls = []
+    for line in body.decode("utf-8").splitlines():
+        line = line.strip()
+        if line:
+            urls.append(line if line.startswith(("http://", "https://")) else f"https://{host}/{line.lstrip('/')}")
+    select = (s.get("select") or "").strip()
+    if select:
+        urls = [u for u in urls if select in u]
     prefix = f"https://{s['hub_id']}/"
-    files = [(u[len(prefix):] if u.startswith(prefix) else u, fetch_size(u), "", u) for u in urls]
-    total = sum(f[1] for f in files)
     gated = "no (not on the Hub)"
+    picked = f", files whose path contains '{select}'" if select else ""
+    why = (s.get("sizes") or "").strip()
+    if why:  # the files are counted and pinned, but not sized: no file rows (a downloader needs the bytes)
+        return dict(files=len(urls), bytes="", size_gb="", gated=gated,
+                    worker=worker(gated, s.get("special_terms", "") or ""),
+                    pin_is_main="yes" if sha == s["revision"] else f"no (index is now {sha[:8]})",
+                    file_list_sha256="", card_licence="",
+                    note=f"not on the Hugging Face Hub: pin = sha256 of {index_url}{picked}; sizes not read: {why}"), []
+    with concurrent.futures.ThreadPoolExecutor(HEAD_WORKERS) as pool:
+        sizes = list(pool.map(fetch_size, urls))
+    files = [(u[len(prefix):] if u.startswith(prefix) else u, n, "", u) for u, n in zip(urls, sizes)]
+    total = sum(f[1] for f in files)
     row = dict(files=len(files), bytes=total, size_gb=f"{total / 1e9:.3f}", gated=gated,
-               worker=worker(gated, s.get("special_terms", "")),
-               pin_is_main="yes" if sha == s["revision"] else f"no (map is now {sha[:8]})",
+               worker=worker(gated, s.get("special_terms", "") or ""),
+               pin_is_main="yes" if sha == s["revision"] else f"no (index is now {sha[:8]})",
                file_list_sha256=file_list_sha256([f[:3] for f in files]) if files else "", card_licence="",
-               note=f"not on the Hugging Face Hub: pin = sha256 of {map_url}; sizes from HTTP HEAD; no per-file sha256")
+               note=f"not on the Hugging Face Hub: pin = sha256 of {index_url}{picked}; sizes from HTTP HEAD; "
+                    f"no per-file sha256")
     return row, files
 
 
@@ -188,8 +218,8 @@ def build(sources, fetch_info=None, fetch_files=None, fetch_bytes=None, fetch_si
         r = dict(s)
         sp = s.get("special_terms", "") or ""
         if s["hub_id"].count("/") != 1:  # a Hub dataset id is owner/name; HPLT's is a web path
-            if s["paths"].endswith(".map"):
-                fields, files = map_source(s, fetch_bytes, fetch_size)
+            if s["paths"].endswith(INDEX_EXT):
+                fields, files = index_source(s, fetch_bytes, fetch_size)
                 r.update(fields)
                 file_rows += [dict(lane=s["lane"], pack_id=s["pack_id"], hub_id=s["hub_id"], revision=s["revision"],
                                    path=p, bytes=n, sha256=h, url=u) for p, n, h, u in sorted(files)]
@@ -222,7 +252,7 @@ def build(sources, fetch_info=None, fetch_files=None, fetch_bytes=None, fetch_si
     return rows, file_rows
 
 
-FIELDS = ["lane", "pack_id", "status", "hub_id", "revision", "paths", "files", "bytes", "size_gb", "licence",
+FIELDS = ["lane", "pack_id", "status", "hub_id", "revision", "paths", "select", "files", "bytes", "size_gb", "licence",
           "licence_source", "card_licence", "gated", "special_terms", "worker", "pin_is_main", "file_list_sha256",
           "note"]
 FILE_FIELDS = ["lane", "pack_id", "hub_id", "revision", "path", "bytes", "sha256", "url"]
@@ -260,14 +290,12 @@ def split_rows(rows, fields, max_bytes=MAX_FILE_BYTES):
 
 
 def file_outputs(file_rows, max_bytes=MAX_FILE_BYTES):
-    """{file name: rows}: the indic and code-adjacent Hub files in source_list_v1_files.csv, each other lane in its
-    own file (in parts when too big), and the files that are not on the Hub in source_list_v1_files_not_hub.csv."""
+    """{file name: rows}: the indic and code-adjacent files in source_list_v1_files.csv, each other lane in its own
+    file (in parts when too big)."""
     out = {"source_list_v1_files.csv": []}
     by_lane = {}
     for r in file_rows:
-        if not r["url"].startswith("https://huggingface.co/"):
-            out.setdefault("source_list_v1_files_not_hub.csv", []).append(r)
-        elif r["lane"] in MAIN_FILES_LANES:
+        if r["lane"] in MAIN_FILES_LANES:
             out["source_list_v1_files.csv"].append(r)
         else:
             by_lane.setdefault(r["lane"], []).append(r)
@@ -300,7 +328,8 @@ def main(argv=None, fetch_info=None, fetch_files=None, fetch_bytes=None, fetch_s
     for lane in sorted({r["lane"] for r in rows}):
         lr = [r for r in rows if r["lane"] == lane]
         print(f"{lane}: {len(lr)} sources, {sum(r['files'] for r in lr)} files, "
-              f"{sum(r['bytes'] for r in lr) / 1e9:.1f} GB, tsai-only {sum(r['worker'] == 'tsai-only' for r in lr)}")
+              f"{sum(r['bytes'] or 0 for r in lr) / 1e9:.1f} GB, tsai-only {sum(r['worker'] == 'tsai-only' for r in lr)}"
+              + (f", {sum(1 for r in lr if r['bytes'] == '')} without sizes" if any(r['bytes'] == '' for r in lr) else ""))
     print(f"wrote source_list_v1.csv ({len(rows)} rows) and "
           + ", ".join(f"{n} ({len(p)} rows)" for n, p in outputs.items()))
 

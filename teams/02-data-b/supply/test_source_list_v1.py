@@ -105,7 +105,45 @@ class NotOnTheHub(unittest.TestCase):
 
     def test_changed_map_is_reported(self):
         rows, _ = sl.build([self.hplt("0" * 64)], info, files, lambda u: self.MAP, self.SIZES.__getitem__)
-        self.assertTrue(rows[0]["pin_is_main"].startswith("no (map is now "))
+        self.assertTrue(rows[0]["pin_is_main"].startswith("no (index is now "))
+
+    def test_gzipped_paths_index_with_select(self):
+        """Common Crawl's data-jsonl.paths.gz: object keys under the host's root; `select` splits one index in two."""
+        import gzip
+        import hashlib
+        body = gzip.compress(b"contrib/N/CC/data-jsonl/quality=high/kind=actual/kind2=actual/a.jsonl.zstd\n"
+                             b"contrib/N/CC/data-jsonl/quality=high/kind=synthetic/kind2=distill/b.jsonl.zstd\n"
+                             b"contrib/N/CC/data-jsonl/quality=low/kind=actual/kind2=actual/c.jsonl.zstd\n")
+        sha = hashlib.sha256(body).hexdigest()  # the pin is the index as published (compressed)
+        seen = []
+        def size(url):
+            seen.append(url)
+            return 5
+        s = dict(SRC, lane="english", pack_id="en-nemotroncc", hub_id="data.commoncrawl.org/contrib/N/CC",
+                 revision=sha, paths="data-jsonl.paths.gz", select="/kind=actual/", special_terms="TSAI")
+        rows, frows = sl.build([s], info, files, lambda u: body, size)
+        self.assertEqual((rows[0]["files"], rows[0]["bytes"], rows[0]["pin_is_main"], rows[0]["worker"]),
+                         (2, 10, "yes", "tsai-only"))
+        self.assertEqual(sorted(seen), ["https://data.commoncrawl.org/contrib/N/CC/data-jsonl/quality=high/kind=actual/"
+                                        "kind2=actual/a.jsonl.zstd",
+                                        "https://data.commoncrawl.org/contrib/N/CC/data-jsonl/quality=low/kind=actual/"
+                                        "kind2=actual/c.jsonl.zstd"])
+        self.assertEqual(frows[0]["path"], "data-jsonl/quality=high/kind=actual/kind2=actual/a.jsonl.zstd")
+        self.assertIn("'/kind=actual/'", rows[0]["note"])
+
+    def test_index_source_without_sizes_is_counted_and_pinned_only(self):
+        import gzip
+        import hashlib
+        body = gzip.compress(b"contrib/N/CC/kind=actual/a.zstd\ncontrib/N/CC/kind=actual/b.zstd\n")
+        s = dict(SRC, lane="english", pack_id="en-nemotroncc", hub_id="data.commoncrawl.org/contrib/N/CC",
+                 revision=hashlib.sha256(body).hexdigest(), paths="data-jsonl.paths.gz", select="",
+                 special_terms="TSAI", sizes="refused")
+        def no_head(url):
+            raise AssertionError("no HEAD request when sizes are not read")
+        rows, frows = sl.build([s], info, files, lambda u: body, no_head)
+        self.assertEqual((rows[0]["files"], rows[0]["bytes"], rows[0]["pin_is_main"], rows[0]["worker"], frows),
+                         (2, "", "yes", "tsai-only", []))
+        self.assertIn("sizes not read: refused", rows[0]["note"])
 
 
 class FileOutputs(unittest.TestCase):
@@ -115,11 +153,11 @@ class FileOutputs(unittest.TestCase):
 
     def test_routing(self):
         rows = [self.row("indic", 1), self.row("code-adjacent", 2), self.row("english", 3),
-                self.row("indic", 4, url="https://data.hplt-project.org/x.zst")]
-        out = sl.file_outputs(rows)
+                self.row("indic", 4, url="https://data.hplt-project.org/x.zst"),
+                self.row("english", 5, url="https://data.commoncrawl.org/x.zstd")]
+        out = sl.file_outputs(rows)  # by lane only: make-queue reads `url`, so HPLT sits with the other indic files
         self.assertEqual({k: len(v) for k, v in out.items()},
-                         {"source_list_v1_files.csv": 2, "source_list_v1_files_english.csv": 1,
-                          "source_list_v1_files_not_hub.csv": 1})
+                         {"source_list_v1_files.csv": 3, "source_list_v1_files_english.csv": 2})
 
     def test_big_lane_is_split_under_the_limit_and_keeps_every_row(self):
         rows = [self.row("english", n) for n in range(200)]
@@ -157,10 +195,11 @@ class Reruns(unittest.TestCase):
         import io
         import urllib.error
         calls = []
+        busy = urllib.error.HTTPError("u", 503, "busy", {}, io.BytesIO(b""))
         def flaky():
             calls.append(1)
             if len(calls) == 1:
-                raise urllib.error.HTTPError("u", 503, "busy", {}, io.BytesIO(b""))
+                raise busy
             return 7
         real = sl.time.sleep
         sl.time.sleep = lambda s: None
@@ -168,6 +207,7 @@ class Reruns(unittest.TestCase):
             self.assertEqual(sl.retry(flaky), 7)
         finally:
             sl.time.sleep = real
+            busy.close()
         self.assertEqual(len(calls), 2)
 
 
@@ -211,9 +251,12 @@ class SourcesFile(unittest.TestCase):
             if r["hub_id"].count("/") == 1:
                 self.assertRegex(r["revision"], r"^[0-9a-f]{40}$")  # a pin is a full commit sha
             else:
-                self.assertRegex(r["revision"], r"^[0-9a-f]{64}$")  # HPLT: sha256 of its map file
-                self.assertTrue(r["paths"].endswith(".map"))
-        self.assertNotIn("nvidia/Nemotron-CC", {r["hub_id"] for r in rows})  # TSAI adds the NVIDIA rows
+                self.assertRegex(r["revision"], r"^[0-9a-f]{64}$")  # sha256 of the source's index file
+                self.assertTrue(r["paths"].endswith(sl.INDEX_EXT))
+        nvidia = [r for r in rows if r["pack_id"].startswith("en-nemotroncc")]
+        self.assertEqual(sorted(r["select"] for r in nvidia), ["/kind=actual/", "/kind=synthetic/"])
+        self.assertTrue(all(r["special_terms"] for r in nvidia))  # TSAI review on #1310: tsai-only
+        self.assertEqual({bool(r["sizes"]) for r in rows if not r["pack_id"].startswith("en-nemotroncc")}, {False})
 
     def test_other_lanes_take_team1_pins(self):
         """Every row of the new lanes has the hub_id and revision of Team 1's dataset list (#959)."""
@@ -224,8 +267,12 @@ class SourcesFile(unittest.TestCase):
             team1 = {r["pack_id"]: r for r in csv.DictReader(f)}
         with open(HERE / "source_list_v1_sources.csv", encoding="utf-8") as f:
             rows = [r for r in csv.DictReader(f) if r["lane"] in ("code", "english", "math", "science")]
-        self.assertEqual(len(rows), 11)
+        self.assertEqual(len(rows), 13)
+        self.assertEqual({r["pack_id"] for r in rows}, {p for p, t in team1.items() if t["part"] not in
+                                                         ("Indic", "code-adjacent")})  # every other row of #959
         for r in rows:
+            if r["hub_id"].count("/") != 1:
+                continue  # Nemotron-CC: #959 has no pin (not on the Hub); pinned by its index here
             self.assertEqual((r["hub_id"], r["revision"]), (team1[r["pack_id"]]["hub_id"],
                                                             team1[r["pack_id"]]["revision"]), r["pack_id"])
 

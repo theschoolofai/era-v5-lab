@@ -215,6 +215,30 @@ class Plan(Base):
         self.assertEqual(q[0]["files"][0]["url"], "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2/resolve/abc/"
                                                   "data/pan_Guru/train/000_00000.parquet")
 
+    def test_queue_from_source_list_takes_the_url_column(self):
+        """T02 R2's file lists carry `url`; a source that is not on the Hub (HPLT) is fetched from it."""
+        p = self.tmp / "files.csv"
+        with open(p, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=["lane", "pack_id", "hub_id", "revision", "path", "bytes", "sha256", "url"])
+            w.writeheader()
+            w.writerow(dict(lane="indic", pack_id="ind-hi-hplt", hub_id="data.hplt-project.org/three/sorted",
+                            revision="0c9f", path="hin_Deva/5_1.jsonl.zst", bytes=10, sha256="",
+                            url="https://data.hplt-project.org/three/sorted/hin_Deva/5_1.jsonl.zst"))
+        q = sv.queue_from_source_list(p, ["ind-hi-hplt"])
+        self.assertEqual(q[0]["files"][0]["url"], "https://data.hplt-project.org/three/sorted/hin_Deva/5_1.jsonl.zst")
+        self.assertEqual(q[0]["files"][0]["sha256"], "")
+
+    def test_download_without_a_published_sha256_checks_bytes_only(self):
+        src = self.tmp / "nosha.bin"
+        src.write_bytes(b"0123456789")
+        part = {"part": "p", "files": [{"name": "nosha.bin", "url": str(src), "bytes": 10, "sha256": ""}]}
+        out = sv.download(part, self.tmp / "dl-nosha")
+        self.assertEqual((out / "nosha.bin").read_bytes(), b"0123456789")
+        self.assertEqual(sv.download(part, self.tmp / "dl-nosha"), out)  # complete already: kept
+        bad = {"part": "p", "files": [{"name": "nosha.bin", "url": str(src), "bytes": 11, "sha256": ""}]}
+        with self.assertRaises(ValueError):
+            sv.download(bad, self.tmp / "dl-nosha-bad")
+
 
 class ClientErr(Exception):
     """What botocore's ClientError carries: response["Error"]["Code"]."""
