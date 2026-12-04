@@ -80,7 +80,7 @@ python teams/05-architecture/lab5/packed_rows/piece_check.py --shard ... --byte-
 python teams/05-architecture/lab5/packed_rows/piece_check.py --shard ... --byte-table ... --tokenizer <p1536 tokenizer.json> --docs 0 1 2 --against-reader
 ```
 
-**Shard header.** Slots 0-2 must be magic 20261025, version 2 and the manifest's `token_count`; slots 11-255 must be zero. Slots 3-10 may be all zeros (shards written before Data A's R5: corpus-v1, sample-1pct) or the tokenizer sha256 as 32 raw bytes, equal to the manifest's `tokenizer_sha256` (R5 shards). Tests: `tests/test_piece_check_header.py`.
+**Shard header.** Slots 0-2 must be magic 20261025, version 2 and the manifest's `token_count`; slots 11-255 must be zero. Slots 3-10 may be all zeros (shards written before Data A's R5: corpus-v1, sample-1pct) or the tokenizer sha256 as 32 raw bytes, equal to the manifest's `tokenizer_sha256` (R5 shards). Tests: `tests/test_piece_check_header.py`. `tests/test_piece_check_r5_writer.py` writes the shard with Data A's own R5 code (#1349: Team 6's `write_shard()`, then Team 1's `stamp_tokenizer_sha()`) and checks that piece_check and Team 1's `verify_shards.header_sha()` read the same sha256, and that the documents and pieces come back. No R5 shard `.bin` is in the repo yet; when Data A's first R5 build is shared, `piece_check.py --shard` is run on it and the result added here.
 
 ## 3. Approach and experiments
 
