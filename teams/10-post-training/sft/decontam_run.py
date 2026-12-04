@@ -636,6 +636,8 @@ def merge_records(set_id, shard_records, extra_checks=None, out_dir=None):
     gates = {r.get("gate", "min-hits") for r in recs}
     if len(gates) != 1:
         raise RunError("the parts used different gates")
+    if len({r.get("gate_threshold") for r in recs}) != 1:
+        raise RunError("the parts used different gate thresholds")
     if gates == {"coverage"}:
         merged.update({"gate": "coverage", "gate_threshold": rec["gate_threshold"],
                        "rows_gate_flagged": sum(r["rows_gate_flagged"] for r in recs),

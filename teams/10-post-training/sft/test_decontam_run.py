@@ -740,9 +740,22 @@ def test_aya_collection_plans_one_unit_per_subset_file(monkeypatch):
 
 def test_hub_sizes_listing_file_replaces_the_hub_call(tmp_path, monkeypatch):
     import decontam_pipeline as dp
-    f = tmp_path / "sizes.json"; f.write_text(json.dumps({"org/ds": {"data/a.parquet": 5}}), encoding="utf-8")
+    f = tmp_path / "sizes.json"
+    f.write_text(json.dumps({"org/ds": {"data/a.parquet": 5}}), encoding="utf-8")
     monkeypatch.setenv("G10_HUB_SIZES_JSON", str(f))
     monkeypatch.setattr(dp.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("no Hub")))
     assert dp.hub_sizes("org/ds") == {"data/a.parquet": 5}
+    monkeypatch.setattr(dp.time, "sleep", lambda s: None)
     with pytest.raises(OSError):
-        monkeypatch.setattr(dp.time, "sleep", lambda s: None); dp.hub_sizes("other/ds")
+        dp.hub_sizes("other/ds")
+
+
+def test_parts_with_different_gates_or_thresholds_are_not_merged(tmp_path, toy_set):
+    def part(name, ident, **kw):
+        src = write_rows(tmp_path / f"{name}.jsonl", [(f"s/{ident}0", CLEAN[0]), (f"s/{ident}9", "Solve this. " + COPY + " Show work.")])
+        return run.run_set(f"toy.{name}", [src], tmp_path / name, TOOLS, fingerprints=str(toy_set), expect_sha=None, **kw)
+    a, b = part("a", 1, gate="coverage"), part("b", 2, gate="coverage")
+    with pytest.raises(run.RunError, match="different gate thresholds"):
+        run.merge_records("toy", [a, dict(b, gate_threshold=0.2)])
+    with pytest.raises(run.RunError, match="different gates"):
+        run.merge_records("toy", [a, part("c", 3)])
