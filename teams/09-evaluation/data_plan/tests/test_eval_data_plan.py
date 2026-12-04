@@ -60,6 +60,44 @@ def test_licence_that_differs_from_the_registry_fails(plan):
     assert any("mbpp" in e and "licence" in e for e in failures(bad))
 
 
+def test_licence_check_compares_the_whole_licence_not_a_prefix(plan):
+    assert edp.registry_licence_ok("CC-BY-4.0 (gated)", "CC-BY-4.0 (gated)")
+    assert not edp.registry_licence_ok("CC-BY-4.0", "CC-BY-4.0-SA")
+    bad = copy.deepcopy(plan)
+    src(bad, "indicgenbench_crosssum")["licence"] = "CC-BY-SA-4.0"
+    assert any("indicgenbench_crosssum" in e and "licence" in e for e in failures(bad))
+
+
+def test_derived_source_needs_its_parent_in_the_lane_and_a_sha256(plan):
+    bad = copy.deepcopy(plan)
+    src(bad, "heldout_v1_quick")["derived_from"] = "heldout_v2"
+    assert any("heldout_v1_quick" in e and "derived" in e for e in failures(bad))
+    bad = copy.deepcopy(plan)
+    del src(bad, "heldout_v1_quick")["text_sha256"]
+    assert any("heldout_v1_quick" in e for e in failures(bad))
+
+
+def test_lane_with_a_missing_field_is_named_not_a_crash(plan):
+    bad = copy.deepcopy(plan)
+    del bad["lanes"][1]["split"]
+    assert failures(bad) == ["lane 'mini_benchmarks' has no split"]
+
+
+def test_every_rendered_task_name_maps_to_a_plan_source(plan):
+    keys = {s["key"] for _, s in edp.sources(plan)}
+    rows = json.loads(edp.MEASURED.read_text(encoding="utf-8"))["mini_benchmarks_rows"]["tasks"]
+    names = list(rows) + ["igb_xquad_hi_gen", "indicgen_crosssum_te_gold"]  # both IndicGenBench namings
+    assert {edp.task_source(n) for n in names} <= keys
+    with pytest.raises(KeyError):
+        edp.task_source("unknown_task")
+
+
+def test_no_person_names_in_the_plan_files():
+    # Lab rule 3: no person names in the lab repo; owners are teams.
+    for path in (edp.PLAN, edp.MEASURED, edp.HERE / "README.md"):
+        assert not re.search(r"Sourav|Rahul|Sagar|Raghav|Shishir|Mahesh", path.read_text(encoding="utf-8")), path.name
+
+
 def test_item_count_that_differs_from_minibench_yaml_fails(plan):
     bad = copy.deepcopy(plan)
     src(bad, "arc")["items"]["full"] = 199
@@ -127,6 +165,8 @@ def test_measured_file_covers_every_source_and_holds_no_local_paths(plan):
             assert m["source_bytes"] > 0, s["key"]
         if s["kind"] == "github":
             assert m["sha256_checked"] is True
+        if s["kind"] == "derived":
+            assert m["text_sha256_checked"] is True and m["docs"] == s["items"]["quick"]
     assert measured["tokenizer_sha256"] == plan["tokenizer_sha256"]
     assert not re.search(r"[A-Za-z]:[\\/]|/Users/|/home/|g9lab", raw)
 
