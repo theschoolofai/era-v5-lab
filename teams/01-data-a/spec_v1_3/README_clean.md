@@ -6,7 +6,7 @@
 python -I teams/01-data-a/spec_v1_3/build/build_clean.py
 ```
 
-It starts as a copy of spec v1.1 (commit `792d15b8`, byte for byte) and differs from the v1.2 cleaner
+It starts as a copy of spec v1.1 (commit `4b1d7720`, byte for byte) and differs from the v1.2 cleaner
 (`spec_v1_1/clean.py`) in three ways. `spec_v1_1/`, its sheet, its cleaner and every earlier pin are not changed.
 
 ## Pin
@@ -57,7 +57,7 @@ registered is refused.
 
 [`../jobs/logs/2026-12-04-r6-cleaner-v1-3/`](../jobs/logs/2026-12-04-r6-cleaner-v1-3/README.md):
 
-- the full test output, with tree-sitter 0.26.0 and tree-sitter-language-pack 1.22.1 (`spec_v1_3` 2025, `spec_v1_1` 2050, `pipeline` 955 and 2 skipped, `ke2` 141);
+- the full test output, with tree-sitter 0.26.0 and tree-sitter-language-pack 1.22.1 (`spec_v1_3` 2025, `spec_v1_1` 2050, `pipeline` 1002 and 2 skipped, `ke2` 141);
 - gold harm on the 38 sample packs: `DA-E3-005` changes 0 of 4,768 gold documents, and every other result equals v1.2's (`scripts/run_current_harm.py`);
 - all 19,000 sample documents identical to v1.2 (`scripts/compare_v1_2_v1_3.py`);
 - four real parts, 127,811 rows: 4 documents differ (a PEM header with no END line in code-python), and no key pattern is left in the cleaned text (`scripts/real_part_keys.py`).

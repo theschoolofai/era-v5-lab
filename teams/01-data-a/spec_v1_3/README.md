@@ -21,6 +21,6 @@ Spec v1.3 is spec v1.1 plus one rule: **`DA-E3-005`, keys masked on every pack**
 
 ## For the next spec
 
-The commits of this folder start with a byte-for-byte copy of spec v1.1 (`792d15b8`), so `git log` shows each change on its own.
+The commits of this folder start with a byte-for-byte copy of spec v1.1 (`4b1d7720`), so `git log` shows each change on its own.
 A later spec (v1.4) can be made the same way: copy this folder to `spec_v1_4/`, commit the copy, then change the sheet and the builder.
 A new pack or a new rule changes `clean.py`, so it needs a new pin in `pipeline/clean.json`.

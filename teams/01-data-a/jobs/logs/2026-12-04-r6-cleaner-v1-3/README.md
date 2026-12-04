@@ -1,7 +1,7 @@
 # T01 R6 evidence: cleaner v1.3 (keys on every pack, unknown packs refused, six packs registered)
 
 Cleaner: `spec_v1_3/clean.py`, SHA-256 `cd901ab640669560dd9b1e92612c7bd0da9df241ae1e5207b7c7eb8cc1742768`, built from
-`spec_v1_3/sheets/specv1_3.md` (commit `23e3b699`). It is pinned in `pipeline/clean.json` and `spec_v1_3/README_clean.md`.
+`spec_v1_3/sheets/specv1_3.md` (commit `a37e9f7c`). It is pinned in `pipeline/clean.json` and `spec_v1_3/README_clean.md`.
 The v1.2 cleaner (`spec_v1_1/clean.py`, `d2fc1ee5…`) is the baseline and is not changed. IDs and counts only; no text, no key.
 
 | File | What it is |
@@ -13,13 +13,13 @@ The v1.2 cleaner (`spec_v1_1/clean.py`, `d2fc1ee5…`) is the baseline and is no
 
 ## Tests (`tests.txt`)
 
-Each suite on its own, because `spec_v1_1/tests` and `tests/spec_v1` have files with the same names.
+Run on the branch rebased onto main `640dc179` (#1340), with `spec_v1_3/clean.py` unchanged. Each suite on its own, because `spec_v1_1/tests` and `tests/spec_v1` have files with the same names.
 
 | Suite | Result |
 |---|---|
 | `spec_v1_3/tests` | 2025 passed, 17 subtests passed |
 | `spec_v1_1/tests` | 2050 passed, 26 subtests passed |
-| `pipeline/tests` | 955 passed, 2 skipped (Windows-only) |
+| `pipeline/tests` | 1002 passed, 2 skipped (Windows-only) |
 | `ke2/tests` | 141 passed |
 
 `spec_v1_1/tests` ran without `test_speed_equivalence_round4_f1.py` and `..._indic.py`: they are two untracked local files, not in the
@@ -61,7 +61,7 @@ Parts: `train/math-megamath/part-00000`, `train/en-nemotroncc/part-00001`, `trai
 - In math-megamath 00000 (49 documents) and en-nemotroncc 00001 (265), which the old writer left out as `secret`, no kept document holds a key pattern
   after cleaning with v1.2 or v1.3. Those documents were e-mail only, and e-mail handling is not changed in R6.
 - The first version of the card cut a PEM header with no END line to the end of the text and removed up to 15,887 characters of these
-  four documents. This run found it; the fix is commit `23e3b699` and test `test_a_pem_header_named_in_code_is_masked_and_the_code_after_it_is_kept`.
+  four documents. This run found it; the fix is commit `a37e9f7c` and test `test_a_pem_header_named_in_code_is_masked_and_the_code_after_it_is_kept`.
 
 ## Not covered
 
