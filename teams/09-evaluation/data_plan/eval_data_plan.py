@@ -35,11 +35,16 @@ LANES = ("pretrain_checks", "mini_benchmarks", "post_training", "rl_prompts")
 LANE_PREFIX = {"pretrain_checks": "pc", "mini_benchmarks": "mb", "post_training": "pt", "rl_prompts": "rl"}
 PACK_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
-KINDS = {"hf", "github", "repo_file", "generated", "shards", "copy"}
+KINDS = {"hf", "github", "repo_file", "generated", "shards", "copy", "derived"}
+LANE_FIELDS = ("lane", "prefix", "split", "access", "consumers", "document", "pack_rule", "sources")
 
 
 def load_plan(path=PLAN):
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def load_registry(repo=REPO):
+    return tomllib.loads((repo / "teams" / "09-evaluation" / "decontam" / "benchmarks.toml").read_text(encoding="utf-8"))
 
 
 def sources(plan):
@@ -79,9 +84,13 @@ def layout(plan):
     return out
 
 
+def licence_head(text):
+    """The licence itself, without the notes after it: "CC-BY-4.0 (gated)" -> "CC-BY-4.0"."""
+    return text.split(" (")[0].split(",")[0].strip()
+
+
 def registry_licence_ok(plan_licence, registry_licence):
-    head = plan_licence.split(" (")[0].split(",")[0].strip()
-    return registry_licence.startswith(head)
+    return licence_head(plan_licence) == licence_head(registry_licence)
 
 
 def minibench_expected(cfg):
@@ -109,7 +118,11 @@ def check(plan, repo=REPO, minibench_yaml=None):
 
     errors, notes = [], []
     team = repo / "teams" / "09-evaluation"
-    registry = tomllib.loads((team / "decontam" / "benchmarks.toml").read_text(encoding="utf-8"))
+    registry = load_registry(repo)
+    for lane in plan["lanes"]:
+        missing = [f for f in LANE_FIELDS if not lane.get(f)]
+        if missing:
+            return [f"lane {lane.get('lane')!r} has no {', '.join(missing)}"], notes
     names = [lane["lane"] for lane in plan["lanes"]]
     if tuple(names) != LANES:
         errors.append(f"lanes are {names}, expected {list(LANES)}")
@@ -119,6 +132,7 @@ def check(plan, repo=REPO, minibench_yaml=None):
     keys = [src["key"] for _, src in sources(plan)]
     for key in sorted({k for k in keys if keys.count(k) > 1}):
         errors.append(f"source {key} is in more than one lane")
+    lane_keys = {lane["lane"]: {s["key"] for s in lane["sources"]} for lane in plan["lanes"]}
 
     for lane, src in sources(plan):
         where = f"{lane}/{src['key']}"
@@ -135,6 +149,9 @@ def check(plan, repo=REPO, minibench_yaml=None):
             errors.append(f"{where}: a generated source needs its generator and seed")
         if src["kind"] == "copy" and src.get("copy_of") not in names:
             errors.append(f"{where}: copy_of {src.get('copy_of')!r} is not a lane")
+        if src["kind"] == "derived" and not (
+                src.get("derived_from") in lane_keys[lane] and re.fullmatch(r"[0-9a-f]{64}", src.get("text_sha256", ""))):
+            errors.append(f"{where}: a derived source needs a derived_from source in its lane and a text_sha256")
         if src["kind"] == "repo_file":
             for f in src["files"]:
                 p = repo / f["path"]
@@ -248,26 +265,31 @@ def measure(plan, args):
     def ntok(texts):
         return sum(len(e.ids) for e in tok.encode_batch_fast(list(texts), add_special_tokens=False)) if tok else None
 
-    api = None
+    hub = {}  # (repo, revision) -> (files with sizes, card licence tag, gated): one Hub call per pinned repo
     if args.hub:
         from huggingface_hub import HfApi
         api = HfApi()
+
+        def hub_files(repo, revision):
+            if (repo, revision) not in hub:
+                tree = [f for f in api.list_repo_tree(repo, revision=revision, repo_type="dataset", recursive=True)
+                        if hasattr(f, "size")]
+                info = api.dataset_info(repo, revision=revision)
+                card = info.card_data.to_dict() if info.card_data else {}
+                hub[repo, revision] = tree, card.get("license"), bool(info.gated)
+            return hub[repo, revision]
+    registry = load_registry()
     caches = [Path(c) for c in args.cache or []]
     for lane, src in sources(plan):
         key, rec = src["key"], {"lane": lane}
-        if src["kind"] == "hf" and api:
-            tree = [f for f in api.list_repo_tree(src["repo"], revision=src["revision"], repo_type="dataset",
-                                                   recursive=True) if hasattr(f, "size")]
+        if src["kind"] == "hf" and args.hub:
+            tree, tag, gated = hub_files(src["repo"], src["revision"])
             hits = [f for f in tree if any(fnmatch.fnmatch(f.path, p) for p in src["patterns"])
                     and not any(fnmatch.fnmatch(f.path, p) for p in src.get("exclude", []))]
-            info = api.dataset_info(src["repo"], revision=src["revision"])
-            card = info.card_data.to_dict() if info.card_data else {}
-            rec.update(files=len(hits), source_bytes=sum(f.size for f in hits), hub_licence_tag=card.get("license"),
-                       gated=bool(info.gated))
+            rec.update(files=len(hits), source_bytes=sum(f.size for f in hits), hub_licence_tag=tag, gated=gated)
         elif src["kind"] == "github":
             total, checked = 0, 0
-            reg = tomllib.loads((TEAM / "decontam" / "benchmarks.toml").read_text(encoding="utf-8"))[src["registry"]]
-            shas = {f["path"]: f["sha256"] for f in reg["files"]}
+            shas = {f["path"]: f["sha256"] for f in registry[src["registry"]]["files"]}
             for path in src["paths"]:
                 for c in caches:
                     p = c / ("github--" + src["repo"].replace("/", "--")) / src["revision"] / path
@@ -300,11 +322,38 @@ def measure(plan, args):
             rec.update(shards=sum(len(p["shards"]) for p in res["packs"]), packs=a["packs"], docs=a["docs"],
                        utf8_bytes=a["utf8_bytes"], tokens_with_eos=a["scored_tokens"] + a["docs"],
                        lanes={k: {"docs": v["docs"], "utf8_bytes": v["utf8_bytes"]} for k, v in res["lanes"].items()})
+        elif src["kind"] == "derived" and args.minibench_code and tok:
+            rec.update(heldout_quick(args.minibench_code, src, ntok))
         out["sources"][key] = rec
     if args.minibench_code and tok:
-        out["mini_benchmarks_rows"] = minibench_rows(args, ntok)
+        out["mini_benchmarks_rows"] = minibench_rows(args.minibench_code, caches, ntok)
+    unmeasured = [k for k, r in out["sources"].items() if len(r) == 1 and src_kind(plan, k) not in ("generated", "copy")]
+    for k in unmeasured:
+        print(f"not measured: {k} (needs --hub, --cache, --tokenizer or --minibench-code)", file=sys.stderr)
     Path(args.out).write_text(json.dumps(out, indent=1, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
     return out
+
+
+def src_kind(plan, key):
+    return next(s["kind"] for _, s in sources(plan) if s["key"] == key)
+
+
+def heldout_quick(code, src, ntok):
+    """The quick profile's held-out input, made by the scorer's own heldout_inputs() and checked against the plan's
+    text_sha256, so the pack holds exactly the bytes minibench_lab.py scores."""
+    import yaml
+
+    code = Path(code)
+    sys.path.insert(0, str(code))
+    import minibench_lab as ml  # the scorer itself (imports torch)
+
+    cfg = yaml.safe_load((code / "minibench_v1.yaml").read_text(encoding="utf-8"))["heldout"]
+    text, _, counts = ml.heldout_inputs(cfg, "quick", REPO / "teams" / "05-architecture" / "heldout_v1" / "data")
+    if hashlib.sha256(text).hexdigest() != src["text_sha256"]:
+        sys.exit("heldout_v1 quick input differs from the plan's text_sha256")
+    docs = [json.loads(line)["text"] for line in text.decode("utf-8").splitlines()]
+    return {"docs": len(docs), "utf8_bytes": sum(len(d.encode("utf-8")) for d in docs),
+            "tokens_with_eos": ntok(docs) + len(docs), "text_sha256_checked": True, "slices": len(counts)}
 
 
 def heldout_slices(text_path, sources_path, ntok):
@@ -324,18 +373,18 @@ def heldout_slices(text_path, sources_path, ntok):
     return dict(sorted(slices.items()))
 
 
-def minibench_rows(args, ntok):
+def minibench_rows(code, caches, ntok):
     """Rendered rows per task with the suite's own loader: one row per option (one for gold tasks).
     Tokens: prompt and continuation encoded on their own with p1536, as the code and gold-text tasks are scored;
     choice tasks are scored through the lm-eval-style split, so their stored count can differ by a token per row."""
     import yaml
 
-    code = Path(args.minibench_code)
+    code = Path(code)
     sys.path.insert(0, str(code))
     import minibench_items as mi
 
     cfg = yaml.safe_load((code / "minibench_v1.yaml").read_text(encoding="utf-8"))
-    tasks = mi.load_items(cfg, "full", [Path(c) for c in args.cache], code.parent / "harness_code_indic" / "eval_mini_v0_spec.json")
+    tasks = mi.load_items(cfg, "full", caches, code.parent / "harness_code_indic" / "eval_mini_v0_spec.json")
     out = {"suite_revision": cfg["revision"], "items_sha256": mi.item_identity(tasks), "tasks": {}}
     for name, items in sorted(tasks.items()):
         pairs = [(it.prompt, c) for it in items for c in it.choices]
@@ -354,7 +403,10 @@ def task_source(task):
     """Plan source key of a rendered mini-benchmark task."""
     for prefix, key in (("arc_", "arc"), ("hellaswag", "hellaswag"), ("mmlu_cloze", "mmlu"), ("milu_", "milu"),
                         ("humaneval", "humaneval"), ("mbpp", "mbpp"), ("arith_", "arithmetic"), ("latex_", "latex"),
-                        ("science_mmlu_pro_", "mmlu_pro_science")):
+                        ("science_mmlu_pro_", "mmlu_pro_science"),
+                        # IndicGenBench: #1413's scorer names (igb_) and the loader's names (indicgen_) until they agree
+                        ("igb_xquad_", "indicgenbench_xquad"), ("indicgen_xquad_", "indicgenbench_xquad"),
+                        ("igb_crosssum_", "indicgenbench_crosssum"), ("indicgen_crosssum_", "indicgenbench_crosssum")):
         if task.startswith(prefix):
             return key
     raise KeyError(task)
@@ -362,7 +414,7 @@ def task_source(task):
 
 def shard_size(src, r, mb_rows):
     """Documents and p1536 tokens (one EOS each) the source puts in its shard set, where measured."""
-    if src["kind"] in ("shards", "repo_file") and r.get("tokens_with_eos"):
+    if src["kind"] in ("shards", "repo_file", "derived") and r.get("tokens_with_eos"):
         return f"{r['docs']:,} docs, {r['tokens_with_eos']:,} tokens"
     if src["kind"] == "repo_file" and r.get("content_tokens"):
         return f"{r['docs']} prompts, {r['content_tokens']:,} content tokens + template"
@@ -370,7 +422,7 @@ def shard_size(src, r, mb_rows):
         rows, tokens = mb_rows[src["key"]]
         return f"{rows:,} rows, {tokens:,} tokens"
     if src["kind"] == "copy":
-        return f"the {src.get('profile')} rows of {src['copy_of']}"
+        return f"copy: the {src.get('profile')} rows of {src['copy_of']} and their held-out pack (default profile)"
     return "at build"
 
 
