@@ -33,7 +33,7 @@ These are estimates from the Hub's metadata and a small sample. No file was down
   Plus 5.46B translated, 8 times the native text.
 - **Nepali: 11.46B native**, plus 5.00B translated.
 - **Native tokens of the five small languages:** Maithili 91M, Konkani 92M, Bodo 13M, Manipuri 13M, Dogri 1.5M. Together they are under 1 GB stored.
-- **Section 2:** 29 more FineWeb-2 folders are in covered scripts. The 16 that could be measured hold 37M tokens together; the largest are Chhattisgarhi (15M), Bhojpuri (12M) and Tulu (2.9M). The viewer failed on the sample of Angika (84 MB stored) and Newari (29 MB), so these two have no estimate.
+- **Section 2:** 29 more FineWeb-2 folders are in covered scripts. The 16 that could be sampled hold 37M tokens together; the largest are Chhattisgarhi (15M), Bhojpuri (12M) and Tulu (2.9M). The viewer serves no sample of the other 13, so their estimate comes from their stored bytes (4 Dec, TSAI's review): 78M together, almost all Angika (57M, 84 MB stored) and Newari (20M, 29 MB). This estimate is rougher (see "What this cannot tell").
 - **For scale:** section 1 adds about 16.1B native and 16.1B translated tokens (110 GB stored). The staged Indic supply is 108.4B tokens, 425.0B short of the 533.3B that 8% of 20T needs at 3 reads (`supply_v1.md`, #1037).
 - **p1536's cost per word** in the samples ranges from 1.7 tokens (Punjabi FineWeb-2) to 3.5 (Bodo FineWeb-2). Bodo and Manipuri cost the most: 3.1 to 3.5 tokens per word.
 
@@ -124,25 +124,30 @@ Native = FineWeb-2, Sangraha verified and unverified, and IndicCorpV2; translate
 | `ind-mup-fw2` | `mup_Deva` | 0.6 | 290 | 0.33 | 1.964 | 78.6% | 21.1% |  |
 | `ind-sck-fw2` | `sck_Deva` | 0.0 | 15 | 0.02 | 2.156 | 99.0% | 1.0% |  |
 | `ind-kle-fw2` | `kle_Deva` | 0.0 | 2 | 0.00 | 3.48 | 98.8% | 1.2% |  |
-| `ind-anp-fw2` | `anp_Deva` | 84.2 | 57,997 |  |  |  |  | viewer error on the sample: no estimate |
-| `ind-dty-fw2` | `dty_Deva` | 0.0 | n/a |  |  |  |  | viewer has no rows: stored size only |
-| `ind-fmu-fw2` | `fmu_Deva` | 0.0 | n/a |  |  |  |  | viewer has no rows: stored size only |
-| `ind-jun-fw2` | `jun_Orya` | 0.0 | n/a |  |  |  |  | viewer has no rows: stored size only |
-| `ind-kas-fw2` | `kas_Deva` | 0.6 | 99 |  |  |  |  | viewer error on the sample: no estimate |
-| `ind-kff-fw2` | `kff_Telu` | 0.2 | n/a |  |  |  |  | viewer has no rows: stored size only |
-| `ind-kru-fw2` | `kru_Deva` | 0.1 | n/a |  |  |  |  | viewer has no rows: stored size only |
-| `ind-mag-fw2` | `mag_Deva` | 1.1 | 254 |  |  |  |  | viewer error on the sample: no estimate |
-| `ind-new-fw2` | `new_Deva` | 29.2 | 17,464 |  |  |  |  | viewer error on the sample: no estimate |
-| `ind-nwx-fw2` | `nwx_Deva` | 0.0 | n/a |  |  |  |  | viewer has no rows: stored size only |
-| `ind-rjs-fw2` | `rjs_Deva` | 0.0 | n/a |  |  |  |  | viewer has no rows: stored size only |
-| `ind-syl-fw2` | `syl_Beng` | 0.1 | n/a |  |  |  |  | viewer has no rows: stored size only |
-| `ind-wsg-fw2` | `wsg_Telu` | 0.0 | n/a |  |  |  |  | viewer has no rows: stored size only |
+| `ind-anp-fw2` | `anp_Deva` | 84.2 | 57,997 | 57.0 (stored) |  |  |  | no sample (viewer error, HTTP 500): estimate from stored bytes |
+| `ind-new-fw2` | `new_Deva` | 29.2 | 17,464 | 19.8 (stored) |  |  |  | no sample (viewer error, HTTP 500): estimate from stored bytes |
+| `ind-mag-fw2` | `mag_Deva` | 1.1 | 254 | 0.76 (stored) |  |  |  | no sample (viewer error, HTTP 500): estimate from stored bytes |
+| `ind-kas-fw2` | `kas_Deva` | 0.6 | 99 | 0.42 (stored) |  |  |  | no sample (viewer error, HTTP 500): estimate from stored bytes |
+| `ind-kff-fw2` | `kff_Telu` | 0.2 | n/a | 0.11 (stored) |  |  |  | viewer has no rows (HTTP 501): estimate from stored bytes |
+| `ind-syl-fw2` | `syl_Beng` | 0.1 | n/a | 0.09 (stored) |  |  |  | viewer has no rows (HTTP 501): estimate from stored bytes |
+| `ind-kru-fw2` | `kru_Deva` | 0.1 | n/a | 0.06 (stored) |  |  |  | viewer has no rows (HTTP 501): estimate from stored bytes |
+| `ind-rjs-fw2` | `rjs_Deva` | 0.0 | n/a | 0.03 (stored) |  |  |  | viewer has no rows (HTTP 501): estimate from stored bytes |
+| `ind-fmu-fw2` | `fmu_Deva` | 0.0 | n/a | 0.02 (stored) |  |  |  | viewer has no rows (HTTP 501): estimate from stored bytes |
+| `ind-wsg-fw2` | `wsg_Telu` | 0.0 | n/a | 0.02 (stored) |  |  |  | viewer has no rows (HTTP 501): estimate from stored bytes |
+| `ind-jun-fw2` | `jun_Orya` | 0.0 | n/a | 0.01 (stored) |  |  |  | viewer has no rows (HTTP 501): estimate from stored bytes |
+| `ind-dty-fw2` | `dty_Deva` | 0.0 | n/a | 0.01 (stored) |  |  |  | viewer has no rows (HTTP 501): estimate from stored bytes |
+| `ind-nwx-fw2` | `nwx_Deva` | 0.0 | n/a | 0.00 (stored) |  |  |  | viewer has no rows (HTTP 501): estimate from stored bytes |
+
+"(stored)" marks the 13 estimates made from stored bytes, without a sample. The CSV says the same in `sample_how`
+and `note`.
 
 ## 3. pack_table rows
 
-`new_langs_v1_pack_table.json` holds 49 rows, one for each source above that has documents in the viewer. The 9
-folders with no rows have no pack row. The format is that of `teams/01-data-a/shards/pack_table.json` (`language`,
-`script`, `domain`, `lane`, `license`, `license_source`), and every row has domain and lane `indic`.
+`new_langs_v1_pack_table.json` holds 58 rows, one for every source above. On 4 Dec, after TSAI's review, it gained
+rows for the 9 FineWeb-2 folders the viewer cannot count: `ind-dty-fw2`, `ind-fmu-fw2`, `ind-jun-fw2`, `ind-kff-fw2`,
+`ind-kru-fw2`, `ind-nwx-fw2`, `ind-rjs-fw2`, `ind-syl-fw2`, `ind-wsg-fw2`. The other 49 rows are unchanged. The
+format is that of `teams/01-data-a/shards/pack_table.json` (`language`, `script`, `domain`, `lane`, `license`,
+`license_source`), and every row has domain and lane `indic`.
 
 The licence strings are those Team 10's `licence_table.md` already uses for the same three datasets' packs:
 - FineWeb-2: ODC-By v1.0;
@@ -185,11 +190,19 @@ Language codes are ISO 639-1 where there is one (`pa`, `as`, `ne`), else ISO 639
 
   The Devanagari folders of Kashmiri and Sindhi on FineWeb-2 (`kas_Deva`, `snd_Deva`) are in section 2: the tokenizer covers them, and they are under 1 MB each.
 - **IndicCorpV2's documents** are lines (sentences or short paragraphs), not documents in the FineWeb-2 sense. Its token estimate uses the file size, not the line count.
-- **13 FineWeb-2 folders in section 2 have no estimate:**
-  - 9 because the viewer has no rows for them;
-  - 4 (Angika, Newari, Magahi, Kashmiri in Devanagari) because the viewer returned an error on the sample.
+- **13 FineWeb-2 folders in section 2 have no sample:**
+  - 9 because the viewer has no rows for them (HTTP 501);
+  - 4 (Angika, Newari, Magahi, Kashmiri in Devanagari) because the viewer returns an error on their rows (HTTP 500).
 
-  Their stored size is still given.
+  Their token estimate is their stored bytes times the median tokens per stored byte of the sampled FineWeb-2 folders
+  in the same script:
+  - Devanagari: 0.678, from 18 folders;
+  - Bengali: 0.848, from 4 folders;
+  - Odia and Telugu have no sampled folder, so all 24 are used: 0.691.
+
+  How rough this is: applied to each of the 24 sampled folders in turn (that folder left out of the median), it lands
+  within 28% of the sample's estimate at the median, and between -43% and +64% of it. Their script shares are
+  unknown, and so are the document counts of the 9.
 
 ## How the numbers are made
 
@@ -208,10 +221,13 @@ anywhere.
 - **Four large Sangraha splits** (pa verified and unverified, as verified, ne unverified): the viewer serves no rows,
   because their row groups pass the viewer's scan limit. So the text bytes are the split's bytes in memory (all three
   columns, an upper bound), and the tokens per byte are the same language's FineWeb-2 sample's.
+- **13 FineWeb-2 folders with no sample at all:** stored bytes times the median tokens per stored byte of the
+  sampled FineWeb-2 folders of the same script (`estimate_from_stored`).
 
 ```
 token estimate = text bytes x sample tokens per byte
 text bytes     = the .txt file size (IndicCorpV2) | docs x sample bytes per doc | bytes in memory (Sangraha verified)
+no sample      = stored bytes x median(tokens / stored bytes) of the sampled FineWeb-2 folders, same script
 ```
 
 ## Command
@@ -228,13 +244,26 @@ waits after the Hub's rate limit. Last line:
 wrote new_langs_v1.csv and new_langs_v1_pack_table.json: 58 sources; revisions HuggingFaceFW/fineweb-2 af9c1333, ai4bharat/sangraha 8b813c3f, ai4bharat/IndicCorpV2 2d7285e6
 ```
 
-`python3 test_new_langs_v1.py`: 10 tests with the Hub replaced by a stub (no network). All pass.
+On 4 Dec, for TSAI's review, the 13 estimates were added to that CSV without the network, so the other 45 rows keep
+the numbers of 2 Dec at the same revisions:
+
+```bash
+python3 -I teams/02-data-b/supply/new_langs_v1.py --fill-missing new_langs_v1.csv --out new_langs_v1.csv
+```
+
+```
+estimated 13 sources from stored bytes; wrote new_langs_v1.csv and new_langs_v1_pack_table.json: 58 sources, 58 pack rows
+```
+
+A full run now does the same step at its end.
+
+`python3 test_new_langs_v1.py`: 12 tests with the Hub replaced by a stub (no network). All pass.
 
 ## Files
 
 | File | What |
 |---|---|
 | `new_langs_v1.py` | the script |
-| `test_new_langs_v1.py` | 10 tests |
+| `test_new_langs_v1.py` | 12 tests |
 | `new_langs_v1.csv` | one row per source: Hub id, revision, path, licence, stored bytes, docs, sample counts, token estimate |
 | `new_langs_v1_pack_table.json` | the proposed pack_table rows (not approved) |

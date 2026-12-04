@@ -23,16 +23,22 @@ written anywhere.
     token estimate = text bytes x sample tokens per byte
     text bytes     = the .txt file's size (IndicCorpV2), or documents x sample bytes per document (parquet sources)
 
+A FineWeb-2 folder whose sample the viewer cannot serve at all gets a rougher estimate from its stored bytes (TSAI on
+#1223: every source needs one, marked as an estimate): see estimate_from_stored().
+
 Usage:
     python3 -I new_langs_v1.py --tokenizer <p1536 tokenizer.json> \
         --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --out new_langs_v1.csv
 Needs the tokenizers package and network access to huggingface.co.
+    python3 -I new_langs_v1.py --fill-missing new_langs_v1.csv --out new_langs_v1.csv
+No network: adds the stored-bytes estimates to a CSV this script wrote, and writes its pack table again.
 """
 import argparse
 import csv
 import hashlib
 import json
 import re
+import statistics
 import sys
 import time
 import unicodedata
@@ -223,6 +229,37 @@ def row_for(c, tok, revisions, fallback=None):
     return c
 
 
+def num(x):
+    """A CSV cell or a number as a float; an empty cell is 0."""
+    return float(x) if x not in ("", None) else 0.0
+
+
+def estimate_from_stored(rows):
+    """For each FineWeb-2 folder that has stored files but no token estimate (the viewer served no sample of it):
+    tokens = stored bytes x the median tokens per stored byte of the FineWeb-2 folders that were sampled in the same
+    script, or in all scripts when none of that script was. FineWeb-2 stores every folder with the same columns, so
+    the rate stays near that of other folders of the script; the text inside is not measured, so this is rougher
+    than a sample (new_langs_v1.md says how rough). Returns how many rows it filled; sample_how and note say which
+    rows these are."""
+    sampled = [r for r in rows if r["dataset"] == FW2 and num(r.get("sample_tokens")) and num(r.get("stored_bytes"))]
+    filled = 0
+    for r in rows:
+        if r["dataset"] != FW2 or num(r.get("tokens_est")) or not num(r.get("stored_bytes")) or not sampled:
+            continue
+        same = [s for s in sampled if s["script"] == r["script"]]
+        pool, where = (same, f"{r['script']} script") if same else (sampled, "all scripts: none sampled in "
+                                                                                  f"{r['script']}")
+        rate = statistics.median(num(s["tokens_est"]) / num(s["stored_bytes"]) for s in pool)
+        code = re.search(r"HTTP Error (\d+)", r.get("note") or "")
+        r.update(tokens_est=round(num(r["stored_bytes"]) * rate),
+                 sample_how=f"none; estimate = stored bytes x {rate:.3f} tokens per stored byte (median of "
+                            f"{len(pool)} sampled FineWeb-2 folders, {where})",
+                 note="token estimate from stored bytes, no sample"
+                      + (f" (the viewer answered HTTP {code.group(1)})" if code else ""))
+        filled += 1
+    return filled
+
+
 # Licence strings as Team 10's licence_table.md writes them for the same datasets' existing packs
 LICENCE = {FW2: "ODC-By v1.0 (commercial use permitted with attribution)",
            SANG: "CC-BY-4.0 (commercial use permitted with attribution)",
@@ -234,10 +271,11 @@ LICENCE_NOTE = {FW2: "card license: odc-by", SANG: "card license: cc-by-4.0",
 
 def pack_table(rows):
     """pack_table.json rows (teams/01-data-a/shards/pack_table.py: language, script, domain, lane, license,
-    license_source) for every source that has documents."""
+    license_source) for every source that has files on the Hub (TSAI on #1223: also the folders the viewer cannot
+    count)."""
     packs = {}
     for r in rows:
-        if r.get("docs"):
+        if num(r.get("files")):
             ds = r["dataset"]
             packs[r["pack_id"]] = {
                 "language": r["language"], "script": r["script"], "domain": "indic", "lane": "indic",
@@ -254,12 +292,38 @@ FIELDS = ["priority", "language", "script", "pack_id", "dataset", "revision", "c
           "text_bytes_est", "tokens_est", "note"]
 
 
+def write_outputs(rows, out):
+    """The CSV and, next to it, the proposed pack_table rows. Returns the pack table's file name."""
+    with open(out, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    table = out.replace(".csv", "_pack_table.json")
+    with open(table, "w", encoding="utf-8") as f:
+        json.dump({"_note": "proposed rows for teams/01-data-a/shards/pack_table.json; not approved by TSAI",
+                   "packs": pack_table(rows)}, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    return table
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--tokenizer", required=True)
-    ap.add_argument("--tokenizer-sha256", required=True)
+    ap.add_argument("--tokenizer")
+    ap.add_argument("--tokenizer-sha256")
+    ap.add_argument("--fill-missing", metavar="CSV", help="no network: add the stored-bytes estimates to a CSV this "
+                                                          "script wrote; write it to --out with its pack table")
     ap.add_argument("--out", default="new_langs_v1.csv")
     a = ap.parse_args(argv)
+    if a.fill_missing:
+        with open(a.fill_missing, newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        n = estimate_from_stored(rows)
+        table = write_outputs(rows, a.out)
+        print(f"estimated {n} sources from stored bytes; wrote {a.out} and {table}: {len(rows)} sources, "
+              f"{len(pack_table(rows))} pack rows")
+        return
+    if not (a.tokenizer and a.tokenizer_sha256):
+        ap.error("--tokenizer and --tokenizer-sha256 are required (or --fill-missing)")
     with open(a.tokenizer, "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
     if sha != a.tokenizer_sha256:
@@ -282,17 +346,10 @@ def main(argv=None):
             rows.append(c)
         print(f"{c['pack_id']:24} docs {c.get('docs')} stored {c.get('stored_bytes')} tokens {c.get('tokens_est')}"
               f" {c.get('note', '')}", flush=True)
-    with open(a.out, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(rows)
-    table = a.out.replace(".csv", "_pack_table.json")
-    with open(table, "w", encoding="utf-8") as f:
-        json.dump({"_note": "proposed rows for teams/01-data-a/shards/pack_table.json; not approved by TSAI",
-                   "packs": pack_table(rows)}, f, ensure_ascii=False, indent=2)
-        f.write("\n")
+    n = estimate_from_stored(rows)
+    table = write_outputs(rows, a.out)
     revs = ", ".join(f"{d} {r[:8]}" for d, r in revisions.items())
-    print(f"wrote {a.out} and {table}: {len(rows)} sources; revisions {revs}")
+    print(f"wrote {a.out} and {table}: {len(rows)} sources ({n} estimated from stored bytes); revisions {revs}")
 
 
 if __name__ == "__main__":

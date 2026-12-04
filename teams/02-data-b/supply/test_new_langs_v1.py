@@ -109,8 +109,8 @@ class Estimate(unittest.TestCase):
     def test_pack_table_rows_load_in_data_a_format(self):
         r = nl.row_for(dict(self.base("data/pa.txt"), dataset=nl.SANG, pack_id="ind-pa-sangraha-v"), ByteTok(),
                        {nl.SANG: "rev"})
-        packs = nl.pack_table([r, dict(r, pack_id="ind-xx-fw2", docs=0)])
-        self.assertEqual(list(packs), ["ind-pa-sangraha-v"])  # a source with no documents gets no row
+        packs = nl.pack_table([r, dict(r, pack_id="ind-xx-fw2", docs=0, files=0)])
+        self.assertEqual(list(packs), ["ind-pa-sangraha-v"])  # a source with no files on the Hub gets no row
         row = packs["ind-pa-sangraha-v"]
         self.assertEqual(set(row), {"language", "script", "domain", "lane", "license", "license_source"})
         self.assertEqual((row["language"], row["script"], row["lane"]), ("pa", "Guru", "indic"))
@@ -120,6 +120,48 @@ class Estimate(unittest.TestCase):
         r = nl.row_for(self.base("data/pan_Guru/train"), ByteTok(), {"d": "rev"})
         self.assertEqual(r["text_bytes_est"], round(1000 * 3 * self.bytes / 6))
         self.assertEqual(r["tokens_est"], r["text_bytes_est"])
+
+
+class StoredEstimate(unittest.TestCase):
+    """TSAI on #1223: a folder the viewer cannot sample still gets a token estimate, from its stored bytes."""
+    def rows(self):  # CSV cells are strings, as --fill-missing reads them
+        fw2 = dict(dataset=nl.FW2, revision="rev", language="xx", files="1", docs="", note="")
+        return [
+            dict(fw2, pack_id="ind-a-fw2", script="Deva", stored_bytes="1000", sample_tokens="50", tokens_est="600"),
+            dict(fw2, pack_id="ind-b-fw2", script="Deva", stored_bytes="1000", sample_tokens="50", tokens_est="900"),
+            dict(fw2, pack_id="ind-c-fw2", script="Beng", stored_bytes="1000", sample_tokens="50", tokens_est="300"),
+            dict(fw2, pack_id="ind-d-fw2", script="Deva", stored_bytes="2000", sample_tokens="", tokens_est="",
+                 note="error: HTTPError: HTTP Error 501: Not Implemented"),
+            dict(fw2, pack_id="ind-e-fw2", script="Telu", stored_bytes="100", sample_tokens="", tokens_est=""),
+            dict(fw2, pack_id="ind-f-sangraha-v", dataset=nl.SANG, script="Deva", stored_bytes="100", tokens_est=""),
+        ]
+
+    def test_same_script_median_else_all_scripts(self):
+        rows = self.rows()
+        self.assertEqual(nl.estimate_from_stored(rows), 2)
+        d, e, f = rows[3], rows[4], rows[5]
+        self.assertEqual(d["tokens_est"], 1500)  # 2,000 stored bytes x 0.75, the median of the two Deva folders
+        self.assertIn("2 sampled FineWeb-2 folders, Deva script", d["sample_how"])
+        self.assertIn("HTTP 501", d["note"])
+        self.assertEqual(e["tokens_est"], 60)  # no Telugu folder sampled: 100 x 0.6, the median of all three
+        self.assertIn("all scripts", e["sample_how"])
+        self.assertEqual(f["tokens_est"], "")  # only FineWeb-2 folders are estimated this way
+        self.assertEqual([r["tokens_est"] for r in rows[:3]], ["600", "900", "300"])  # sampled rows unchanged
+
+    def test_fill_missing_rewrites_csv_and_pack_table_without_network(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = Path(tmp, "in.csv"), Path(tmp, "out.csv")
+            with open(src, "w", newline="", encoding="utf-8") as fh:
+                w = nl.csv.DictWriter(fh, fieldnames=nl.FIELDS, extrasaction="ignore")
+                w.writeheader()
+                w.writerows(self.rows())
+            nl.main(["--fill-missing", str(src), "--out", str(out)])
+            got = {r["pack_id"]: r for r in nl.csv.DictReader(open(out, encoding="utf-8"))}
+            self.assertEqual(got["ind-d-fw2"]["tokens_est"], "1500")
+            packs = json.load(open(Path(tmp, "out_pack_table.json"), encoding="utf-8"))["packs"]
+            self.assertEqual(len(packs), 6)  # every source with files, the unsampled ones included
 
 
 if __name__ == "__main__":
