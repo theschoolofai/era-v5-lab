@@ -166,7 +166,10 @@ TSAI found two ways for data to reach the wrong place. Both are refused now, and
   "shared"` or `"tsai-only"`), from the `worker` column of `source_list_v1.csv` (next to the file list, or
   `--sources`). A pack that is not in the source list, or a worker value that is neither, is refused. A
   `--sha256sums` queue needs `--worker-class` and holds only that class's shards (a shard's class is its pack's in the
-  source list; the others are counted as left out), so sample-1pct is queued once per class. `run` needs `--worker-class shared|tsai-only`
+  source list; the others are counted as left out), so sample-1pct is queued once per class. `--sha256sums` is refused
+  (exit 2, `refused: …`) if the repository's `source_list_v1.csv` cannot be found, or if a shard's pack is not in it
+  (the first such shard and its pack are named): such a shard is never given the requested class. A source list that
+  has a pack twice with different `worker` values is refused too (the same worker twice is fine). `run` needs `--worker-class shared|tsai-only`
   and a store whose key prefix (after the bucket) contains exactly one of `/corpus/shared/` (shared) and
   `/corpus/private/` (tsai-only); an S3 prefix with an empty, `.` or `..` segment is refused, and a local folder is
   resolved first (symlinks, `..`). Before the store is opened, and before `--dry-run` prints anything, the run is
@@ -189,7 +192,7 @@ TSAI found two ways for data to reach the wrong place. Both are refused now, and
   - Team 1 template: `upload` is what `run_shards.py` writes in streaming mode: the shard files (`*.bin`,
     `*.idx.npy`, `*.docs.parquet`), the JSON files (shard manifest, quality report, part manifest,
     `cleaning_pipeline.json`, `shards_summary.json`), and the MinHash signature files that R2's global dedup reads
-    (`*.sig.npy`, `*.csig.npy`, `*.docs.npz`, `*.code.npy`, `*.wsh.npy`, `*.numd.npy`, from `part_signature.py`).
+    (`*.sig.npy`, `*.csig.npy`, `*.docs.npz`, `*.code.npy`, `*.wsh.npy`, `*.numd.npy`, `*.url.npy`, from `part_signature.py`).
     `skip`: `*.dump.md`, a readable dump of documents (Team 1 and TSAI may move it to `upload`). A test checks the
     list against Team 1's streamed part of record (`jobs/2026-12-04-corpus-v1-stream-v13`).
   - sample-1pct rehearsal: the check stage copies the shard to its output, so only the check report is uploaded
@@ -203,12 +206,16 @@ TSAI found two ways for data to reach the wrong place. Both are refused now, and
   `raw/` is kept, so the retry resumes with a Range request. A part that has a done marker (from any worker) has its
   local folder deleted when the run comes to it.
 
-What the guard does not do: it trusts the `worker` column of the repository's source list and the store prefix; if
-`stream_v1.py` runs without the repository's `supply/source_list_v1.csv` next to its folder (a warning is logged), or a
-part id is of neither form (`<pack>--<file>`, `<pack>-<split>-<6 digits>`), only the queue tag is checked; the
-bucket's own access rules (who may write `/corpus/private/`) are on TSAI's side. A stage that changes the raw bytes in
-any way (compresses or re-encodes them) is not caught by the sha256 check; the upload list is what keeps such files
-out, so it should name only the stage's real output types.
+What the guard does not do: it trusts the `worker` column of the repository's source list and the store prefix. `run`
+still goes on, with a warning in the log (`--dry-run` without one), if `stream_v1.py` runs without the repository's
+`supply/source_list_v1.csv` next to its folder (a worker that has only the script is allowed, and `make-queue` has
+already refused to tag a shard from a missing list), and when a part id is of neither form (`<pack>--<file>`,
+`<pack>-<split>-<6 digits>`); then only the queue tag is checked. The pack check reads the part id, not the file URL, so a
+hand-edited queue line with another source's URL under a shared part id is not caught. A refusal in the middle of a run
+releases the claims, but leaves the raw files of an in-progress part in the work folder, to be resumed or removed by
+the next run. The bucket's own access rules (who may write `/corpus/private/`) are on TSAI's side. A stage that changes
+the raw bytes in any way (compresses, truncates or re-encodes them) is not caught by the sha256 check; the upload list
+is what keeps such files out, so it should name only the stage's real output types.
 
 ## Pins and counts in the done marker (TSAI's condition 2 on #1297)
 
@@ -303,7 +310,7 @@ The done marker of the no-F2 run (`outputs`: the 16 files, each with key, bytes 
 
 ## Tests
 
-`cd teams/02-data-b/pipeline && python3 test_stream_v1.py`: 178 CPU tests on tiny shards in a temporary
+`cd teams/02-data-b/pipeline && python3 test_stream_v1.py`: 181 CPU tests on tiny shards in a temporary
 folder (no network except a server on 127.0.0.1, no AWS). They cover:
 - every part done, every upload verified, the raw files deleted;
 - a second run redoes nothing;
@@ -350,7 +357,8 @@ folder (no network except a server on 127.0.0.1, no AWS). They cover:
   symlink, fails the part with nothing uploaded; a copy of the input is refused by its sha256 even under an allowed
   name; a file with no published sha256 is hashed before the stages run; bad lists are refused; the two stages files
   have valid lists; a `--sha256sums` queue holds only its class's shards (real pack ids) and each class runs on its
-  own store; the Team 1 template uploads every file of Team 1's streamed part of record and the MinHash
+  own store, and is refused without the source list or for a shard whose pack is not in it; a source list with a pack
+  twice and two workers is refused; the Team 1 template uploads every file of Team 1's streamed part of record and the MinHash
   files; a failed download's raw file is kept for its retries and deleted when the part is given up, also after
   failed claims; a part done elsewhere loses its leftover raw files.
 - T02 R1 condition 2 (`DoneRecord`, 5 tests): the done marker holds the pins and counts read from the manifests of the
@@ -376,5 +384,5 @@ and a row without text stop the stage.
 | `stages_fw2_part_nof2.json` | the stages of the real `ind-sa-fw2` part run (T02 R1 condition 1): part, clean, shards with `--no-f2` |
 | `stages_fw2_part_f2.json` | the same with Team 1's per-part F2 (set v3.2) between clean and shards |
 | `hub_to_part_v1.py` | the first of those stages: a raw Hub file to one week-1-schema part and its part claim |
-| `test_stream_v1.py` | 178 tests |
+| `test_stream_v1.py` | 181 tests |
 | `test_hub_to_part_v1.py` | 2 tests |

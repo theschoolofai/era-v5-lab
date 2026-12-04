@@ -43,6 +43,7 @@ UP = ["*.check.json", "*.rev"]
 SKIP = ["*.bin", "*.idx.npy", "*.json"]  # the check stage's copies of the shard
 REV = ("[pathlib.Path(sys.argv[2], f.name + '.rev').write_bytes(f.read_bytes()[::-1]) "
        "for f in pathlib.Path(sys.argv[1]).iterdir()]")
+KNOWN = {"ind-xx-fw2": "shared"}  # the packs of the tests' own shards: not in the repository's source list
 _run = sv.run
 # T02 R1 condition 2: the done marker's pins come from the manifests that the last stage writes. The test stages above
 # (check, rev, copy) write none, so their runs record no pins (NO_PINS), and main() gets the same stub and a fixed commit
@@ -122,7 +123,7 @@ class Base(unittest.TestCase):
             write_shard(src / "shards", f"ind-xx-fw2-train-{i:06d}", [[5, 6, 7], [8] * (i + 1)])
         lines = [f"{sv.sha256_file(p)}  shards/{p.name}" for p in sorted((src / "shards").iterdir())]
         (src / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        self.parts = sv.queue_from_sha256sums(src, "shared")
+        self.parts = sv.queue_from_sha256sums(src, "shared", known=KNOWN)
         self.queue = self.tmp / "queue.jsonl"
         self.write_queue(self.parts)
         self.store = sv.LocalStore(self.tmp / "corpus" / "shared")
@@ -259,8 +260,10 @@ class Plan(Base):
 
     def test_main_dry_run_and_make_queue(self):
         q = self.tmp / "q.jsonl"
-        self.assertEqual(sv.main(["make-queue", "--sha256sums", str(self.tmp / "src"), "--worker-class", "shared",
-                                  "--out", str(q)]), 0)
+        sources = write_sources(self.tmp, KNOWN)  # the tests' own pack is not in the repository's source list
+        with unittest.mock.patch.object(sv, "DEFAULT_SOURCES", sources):
+            self.assertEqual(sv.main(["make-queue", "--sha256sums", str(self.tmp / "src"), "--worker-class", "shared",
+                                      "--out", str(q)]), 0)
         self.assertEqual(len(sv.read_queue(q)), 3)
         st = self.tmp / "stages.json"
         st.write_text(json.dumps({"stages": CHECK, "upload": UP, "skip": SKIP}), encoding="utf-8")
@@ -811,7 +814,7 @@ class ClaimsTests:
             write_shard(src / "shards", f"ind-xx-fw2-train-{i:06d}", [[5, 6, 7], [8] * (i + 1)])
         lines = [f"{sv.sha256_file(p)}  shards/{p.name}" for p in sorted((src / "shards").iterdir())]
         (src / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        parts = sv.queue_from_sha256sums(src, "shared")
+        parts = sv.queue_from_sha256sums(src, "shared", known=KNOWN)
         q = self.tmp / "queue.jsonl"
         q.write_text("".join(json.dumps(p) + "\n" for p in parts), encoding="utf-8")
         return parts, q
@@ -1722,6 +1725,70 @@ class WorkerClass(unittest.TestCase):
             self.assertEqual(rc, 0, err)
             self.assertEqual(len(list((self.tmp / "s3" / "corpus" / seg / "done").glob("*.json"))), n)
         self.assertTrue((self.tmp / "s3/corpus/private/out/code-go-train-000000/code-go-train-000000.check.json").exists())
+
+    def sums_folder(self, ids):
+        """A --sha256sums folder (the shape of sample-1pct) with one shard per id."""
+        src = self.tmp / "sums"
+        (src / "shards").mkdir(parents=True)
+        for sid in ids:
+            write_shard(src / "shards", sid, [[5, 6, 7]])
+        lines = [f"{sv.sha256_file(p)}  shards/{p.name}" for p in sorted((src / "shards").iterdir())]
+        (src / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return src
+
+    def make_queue_sums(self, src, worker_class="shared"):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = sv.main(["make-queue", "--sha256sums", str(src), "--worker-class", worker_class,
+                          "--out", str(self.tmp / "sums.jsonl")])
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_make_queue_sha256sums_refuses_when_the_source_list_is_missing(self):
+        """No source list next to the script: a tsai-only shard (code-go) must not be queued as the requested class."""
+        src = self.sums_folder(["code-go-train-000000"])
+        with unittest.mock.patch.object(sv, "DEFAULT_SOURCES", self.tmp / "no" / "source_list_v1.csv"):
+            with self.assertRaisesRegex(sv.WorkerClassError, "source list .* is not there"):
+                sv.queue_from_sha256sums(src, "shared")
+            rc, out, err = self.make_queue_sums(src)
+        self.assertEqual(rc, 2)
+        self.assertIn("refused: the repository's source list", err)
+        self.assertIn("is not there", err)
+        self.assertFalse((self.tmp / "sums.jsonl").exists())
+
+    def test_make_queue_sha256sums_refuses_a_shard_whose_pack_is_not_in_the_source_list(self):
+        """A pack the source list does not have is refused (first such shard named), not queued as the requested class."""
+        src = self.sums_folder(["ind-pa-fw2-train-000000", "nope-xx-train-000001", "zzz-yy-train-000000"])
+        with self.assertRaisesRegex(sv.WorkerClassError, "shard nope-xx-train-000001: its pack nope-xx is not in the "
+                                                         "source list"):
+            sv.queue_from_sha256sums(src, "shared")
+        for cls in ("shared", "tsai-only"):  # whatever class is asked for
+            rc, out, err = self.make_queue_sums(src, cls)
+            self.assertEqual(rc, 2)
+            self.assertIn("refused: shard nope-xx-train-000001: its pack nope-xx is not in the source list", err)
+            self.assertFalse((self.tmp / "sums.jsonl").exists())
+        parts = sv.queue_from_sha256sums(src, "shared", known={"ind-pa-fw2": "shared", "nope-xx": "shared",
+                                                               "zzz-yy": "shared"})  # known to the list: queued
+        self.assertEqual(len(parts), 3)
+
+    def test_a_source_list_with_a_pack_twice_and_two_workers_is_refused(self):
+        def listing(*rows):
+            p = self.tmp / "dup.csv"
+            p.write_text("lane,pack_id,worker\n" + "".join(f"x,{k},{w}\n" for k, w in rows), encoding="utf-8")
+            return p
+        dup = listing(("code-go", "tsai-only"), ("ind-pa-fw2", "shared"), ("code-go", "shared"))
+        with self.assertRaisesRegex(sv.WorkerClassError, "pack code-go is listed twice with different workers "
+                                                         r"\(tsai-only and shared\)"):
+            sv.source_workers(dup)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = sv.main(["make-queue", "--source-list", str(self.files), "--sources", str(dup),
+                          "--out", str(self.tmp / "q.jsonl")])
+        self.assertEqual(rc, 2)
+        self.assertIn("refused: ", err.getvalue())
+        self.assertIn("pack code-go is listed twice with different workers", err.getvalue())
+        self.assertFalse((self.tmp / "q.jsonl").exists())
+        same = listing(("code-go", "tsai-only"), ("ind-pa-fw2", "shared"), ("code-go", "tsai-only"))  # same twice: fine
+        self.assertEqual(sv.source_workers(same), {"code-go": "tsai-only", "ind-pa-fw2": "shared"})
 
     def test_part_ids_must_be_file_names_and_unique(self):
         ok = {"worker": "shared", "files": []}
