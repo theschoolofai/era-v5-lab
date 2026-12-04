@@ -154,12 +154,38 @@ def test_the_header_holds_the_manifests_tokenizer_sha256(made):
     assert made.check()[0] == [f"{SID}: {SID}.bin: header slots 3-10 hold tokenizer sha256 abababababab…, the manifest {sha(BASE)[:12]}…"]
 
 
+def summary_of(made):
+    return json.loads((made.out / "shards_summary.json").read_text(encoding="utf-8"))
+
+
+def before_r5(summary):
+    """The summary as run_shards.py wrote it before R5: no header_sha256_slots setting, no tokenizer_sha256 in a part entry."""
+    old = json.loads(json.dumps(summary))
+    old["settings"].pop("header_sha256_slots")
+    for e in old["parts"].values():
+        e.pop("tokenizer_sha256", None)
+    return old
+
+
 def test_a_shard_from_before_r5_is_named_unless_allowed(made):
-    """Zeros in slots 3-10 (what G6's write_shard() alone writes, as every shard before R5): a problem, unless allow_no_header_sha."""
+    """Zeros in slots 3-10 (what G6's write_shard() alone writes, as every shard before R5), in a folder from before R5 (its
+    summary has no header_sha256_slots, or there is none): a problem, unless allow_no_header_sha."""
     set_header(made, bytes(32))
-    assert made.check()[0] == [f"{SID}: {SID}.bin: no tokenizer sha256 in header slots 3-10 (a shard written before R5; "
-                               "--allow-no-header-sha accepts it)"]
-    assert made.check(allow_no_header_sha=True)[0] == []
+    old = before_r5(summary_of(made))
+    for summary in (old, None):
+        assert made.check(summary)[0] == [f"{SID}: {SID}.bin: no tokenizer sha256 in header slots 3-10 (a shard written "
+                                          "before R5; --allow-no-header-sha accepts it)"]
+        assert made.check(summary, allow_no_header_sha=True)[0] == []
+
+
+def test_allow_no_header_sha_does_not_cover_a_folder_written_with_r5(made):
+    """Review point 4 on #1349: run_shards.py never mixes the two headers in one folder, so zeros in a folder whose summary
+    records header_sha256_slots are a fault, named with or without allow_no_header_sha."""
+    set_header(made, bytes(32))
+    named = [f"{SID}: {SID}.bin: no tokenizer sha256 in header slots 3-10, in a folder whose summary was written with R5 "
+             "(--allow-no-header-sha does not cover it)"]
+    assert made.check()[0] == named
+    assert made.check(allow_no_header_sha=True)[0] == named
 
 
 def test_a_non_zero_header_slot_after_the_sha256_is_caught(made):
@@ -170,17 +196,33 @@ def test_a_non_zero_header_slot_after_the_sha256_is_caught(made):
 def test_each_written_part_records_its_shards_tokenizer_sha256(made):
     """R5's part record: a written part's entry in shards_summary.json has its shards' tokenizer_sha256, the summary settings'.
     A summary from before R5 (no such field) passes; a part entry naming another sha256 is named."""
-    s = json.loads((made.out / "shards_summary.json").read_text(encoding="utf-8"))
+    s = summary_of(made)
     written = [e for e in s["parts"].values() if e["status"] == "written"]
     assert len(written) == 3 and all(e["tokenizer_sha256"] == sha(BASE) == s["settings"]["tokenizer_sha256"] for e in written)
-    old = json.loads(json.dumps(s))
-    for e in old["parts"].values():
-        e.pop("tokenizer_sha256", None)
-    assert made.check(old)[0] == []
+    assert made.check(before_r5(s))[0] == []
     s["parts"]["train/pk-a/part-00000.parquet"]["tokenizer_sha256"] = "ab" * 32
     problems = made.check(s)[0]
     assert any("train/pk-a/part-00000.parquet: the summary gives the part tokenizer_sha256 abababababab…, its settings" in x for x in problems)
     assert any(x.startswith(f"{SID}: the summary gives its part train/pk-a/part-00000.parquet tokenizer_sha256") for x in problems)
+
+
+def test_a_part_without_its_tokenizer_sha256_in_a_summary_written_with_r5_is_named(made):
+    """Review point 2 on #1349: an R5 summary (header_sha256_slots in its settings) whose written part lost tokenizer_sha256 is
+    named, not skipped as an entry written before R5."""
+    s = summary_of(made)
+    del s["parts"]["train/pk-a/part-00001.parquet"]["tokenizer_sha256"]
+    assert made.check(s)[0] == ["train/pk-a/part-00001.parquet: the summary was written with R5, but this written part has "
+                                "no tokenizer_sha256"]
+
+
+@pytest.mark.parametrize("value", [None, 7])
+def test_a_part_tokenizer_sha256_that_is_not_a_string_is_named_not_a_crash(made, value):
+    """Review point 3 on #1349: a hand-edited null (or a number) in a part entry is a named problem, not a TypeError."""
+    s = summary_of(made)
+    s["parts"]["train/pk-a/part-00000.parquet"]["tokenizer_sha256"] = value
+    problems = made.check(s)[0]
+    assert f"train/pk-a/part-00000.parquet: the summary gives the part tokenizer_sha256 {value}…, its settings {sha(BASE)[:12]}…" in problems
+    assert f"{SID}: the summary gives its part train/pk-a/part-00000.parquet tokenizer_sha256 {value}…, the manifest {sha(BASE)[:12]}…" in problems
 
 
 def test_a_wrong_hash_in_the_manifest_is_caught(made):

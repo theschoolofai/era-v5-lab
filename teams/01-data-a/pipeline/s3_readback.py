@@ -3,7 +3,8 @@
   python -I teams/01-data-a/pipeline/s3_readback.py --shards <run>/shards --s3 s3://<bucket>/<prefix> --out <receipt.json>
          [--dry-run] [--layout flat|pack-split] [--workers 8] [--no-check-local]
   python -I teams/01-data-a/pipeline/s3_readback.py --gate <receipt.json> --invariants <part_invariants.json>
-         --inventory <expected_inventory.json> --shards <run>/shards                                 # before deleting raw
+         --inventory <expected_inventory.json> --shards <run>/shards --s3 s3://<bucket>/<prefix> [--layout ...]
+         [--cleared-out <cleared.json>]                                                               # before deleting raw
 
 WHAT IS READ BACK
   For every shard that shards_summary.json lists as written: its manifest (<shard_id>.json, compared with the local file's
@@ -25,12 +26,18 @@ RECEIPT (--out, JSON): every object (key, expected and read sha256, bytes, statu
   It is written to <out>.tmp, flushed to disk and renamed over <out>, so a half-written receipt never exists under its
   name: a read-back that is killed leaves the old receipt or none.
 GATE (--gate): the step that deletes raw data runs this first. It re-reads the local shard folder and refuses unless
+  - --s3 and --layout are the receipt's: a verified read-back of another prefix (a rehearsal bucket) does not clear
+    these shards;
   - the invariants report (part_invariants.py --inventory) is a PASS of every part, made from this shard folder
     (same shards_summary.json sha256, manifest-list sha256 and shard set) and this expected inventory (sha256), and
     names every inventory part: a part that failed, was skipped or is missing blocks deletion;
   - the receipt is a verified real read-back, made with the local check, that still describes these shards (same summary and manifest-list
     sha256, same shard set), and records, for every object of the plan, status ok with read sha256 and read bytes equal
     to the expected ones; an object missing from the receipt or listed twice blocks deletion.
+CLEARED PARTS (R3 follow-up): a PASS clears the shards, not every raw part. The gate lists the raw parts it clears: a part
+  whose rows are all written to the verified shards or dropped by the pipeline. A part with excluded rows (shard:not_sharded,
+  the held-out parts with --split train; shard:not_in_slice) has no verified copy of those rows, so it is listed as not
+  cleared, with why. The step that deletes raw data deletes only "raw_parts_cleared" (--cleared-out writes the lists).
 DRY RUN (--dry-run): no network and no AWS library needed. It builds the same plan (keys, expected sha256, bytes to read),
   checks the local folder (every written shard has its manifest; unless --no-check-local, every local file's sha256 is
   the manifest's), writes the receipt with "dry_run": true and "raw_deletion_allowed": false, and exits 0 if the plan is sound.
@@ -167,7 +174,9 @@ def verify(shards_dir, s3, *, client=None, dry_run=False, layout="flat", workers
     else:
         if client is None:
             import boto3  # only for a real run; the dry run and the tests need no AWS library
-            client = boto3.client("s3")
+            from botocore.config import Config  # one connection per worker, and botocore's standard retries
+            client = boto3.client("s3", config=Config(max_pool_connections=max(10, workers),
+                                                      retries={"max_attempts": 5, "mode": "standard"}))
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
             results = list(pool.map(lambda o: read_back(o, client), objects))
         problems += [f"{r['bucket']}/{r['key']}: {r['status']}" for r in results if r["status"] != "ok"]
@@ -186,12 +195,30 @@ def verify(shards_dir, s3, *, client=None, dry_run=False, layout="flat", workers
             "problems": problems, "objects": results}
 
 
-def gate(receipt_path, shards_dir, invariants_path, inventory_path):
+def raw_parts(invariants_path):
+    """(cleared, not_cleared): the raw parts a PASS lets the deletion step delete, and the others with why."""
+    report = json.loads(Path(invariants_path).read_text(encoding="utf-8"))
+    cleared, not_cleared = [], []
+    for key, p in sorted((report.get("parts") or {}).items()):
+        if p.get("status") != "PASS":
+            not_cleared.append({"part": key, "why": "did not pass the invariants"})
+        elif p.get("excluded_total"):
+            not_cleared.append({"part": key, "why": f"{p['excluded_total']} row(s) excluded from the shards "
+                                                    f"({', '.join(sorted(p.get('excluded') or {}))}): no verified copy of them"})
+        else:
+            cleared.append(key)
+    return cleared, not_cleared
+
+
+def gate(receipt_path, shards_dir, invariants_path, inventory_path, *, s3, layout="flat"):
     """Problems that forbid deleting raw data; an empty list allows it. Deletion needs both a PASS of
     part_invariants.py and a full S3 read-back, bound to the same local shard folder and expected inventory."""
     problems = []
     r = json.loads(Path(receipt_path).read_text(encoding="utf-8"))
-    objects, identity, local_problems = plan(shards_dir, r["s3"], r.get("layout", "flat"))
+    if (r.get("s3"), r.get("layout", "flat")) != (s3, layout):
+        problems.append(f"the receipt is a read-back of {r.get('s3')} (layout {r.get('layout', 'flat')}), not of {s3} "
+                        f"(layout {layout})")
+    objects, identity, local_problems = plan(shards_dir, s3, layout)
     problems += [f"local shard folder: {p}" for p in local_problems]
     # the invariants: a PASS of every part, of this shard folder and this inventory
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -285,12 +312,20 @@ def main(argv=None):
     ap.add_argument("--gate", type=Path, help="a receipt: check it allows deleting the raw data of these shards")
     ap.add_argument("--invariants", type=Path, help="with --gate: part_invariants.json of the same run")
     ap.add_argument("--inventory", type=Path, help="with --gate: the run's expected inventory")
+    ap.add_argument("--cleared-out", type=Path, help="with --gate: write the raw parts it clears and does not clear (JSON)")
     a = ap.parse_args(argv)
     if a.gate:
         if not (a.invariants and a.inventory):
             ap.error("--gate needs --invariants and --inventory: deletion needs the invariants PASS too")
-        problems = gate(a.gate, a.shards, a.invariants, a.inventory)
-        print(json.dumps({"raw_deletion_allowed": not problems, "problems": problems}, indent=1))
+        if not a.s3:
+            ap.error("--gate needs --s3: the prefix whose read-back clears these shards")
+        problems = gate(a.gate, a.shards, a.invariants, a.inventory, s3=a.s3, layout=a.layout)
+        cleared, not_cleared = raw_parts(a.invariants) if not problems else ([], [])
+        result = {"raw_deletion_allowed": not problems, "problems": problems, "raw_parts_cleared": cleared,
+                  "raw_parts_not_cleared": not_cleared}
+        if a.cleared_out:
+            write_receipt(result, a.cleared_out)
+        print(json.dumps({**result, "raw_parts_cleared": len(cleared)}, indent=1))
         return 0 if not problems else 1
     if not (a.s3 and a.out):
         ap.error("--s3 and --out are required (or --gate)")
