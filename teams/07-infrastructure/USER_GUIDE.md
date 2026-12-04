@@ -67,6 +67,11 @@ the Docker test cluster unless the text says otherwise.
 
 1. **Submit.** `sbatch slurm/mainrun.sbatch` (account `mainrun`, QOS `mainrun`: top priority, may preempt team
    jobs, no time limit of its own, `--requeue`; `--signal=B:USR1@300` warns the trainers 300 s before an outside cap).
+   The script also starts the **system sampler** (`metrics/sysmon.py`) on the node, after the checks pass and just before
+   the trainer: CPU, GPU, disk and network every 10 s for Team 08's dashboard, plus the heartbeat file the H-25 alert
+   reads (the alert itself is #1177, not merged yet). It is on by default, best effort (a failure never changes the job's
+   exit code), and it ends with the job. Turn it off with `V5_SYSMON=0` (settings in §8.3). It needs `psutil` and
+   `nvidia-ml-py` in the image the job runs in (runbook §13A). A missing one is only a line in the job log, not an alert.
 2. **Prolog.** Before the job starts on a node, a quick health check runs. A failing node is drained and the job
    goes back to the queue (not held), to start on a healthy node.
 3. **Claim.** The trainer's first act is to *claim* the run: it writes `latest.json` with a new **epoch** number,
@@ -555,6 +560,8 @@ CUDA (incl. FSDP2 and DeepSpeed fp16), the stall benchmark and the NCCL checks, 
 | `/etc/v5/cluster.env` | what `launch.sh` needs (hosts, store, run id) |
 | `/var/log/v5/events/*.jsonl` | every event, one JSON per line (shipped to the shared store) |
 | `/var/log/v5/logs/<job>-<id>.out` | job logs (appended across restarts) |
+| `/var/log/v5/sys/<run>-node<N>.jsonl` | system samples every 10 s, one file per node, appended across restarts (Team 08's `watch_jsonl.py` tails it) |
+| `/var/log/v5/sys/sysmon-<run>-job<id>.log` | the sampler's own output for one attempt (read this if the file above stays empty) |
 | `/var/lib/v5-health/` | health state (Xid lines seen, last report) |
 | `/nvme/ckpt/<run>/` | local checkpoint cache (the shared store holds the copy that counts) |
 
@@ -579,6 +586,8 @@ CUDA (incl. FSDP2 and DeepSpeed fp16), the stall benchmark and the NCCL checks, 
 | `CRASHLOOP_N`, `CRASHLOOP_WINDOW_S` | wrapper | 3, 1800 |
 | `HANGLOOP_N` | `ckpt/supervisor.py` | 3 (hang_watchdog exits in a row with no new commit, then 78) |
 | `V5_EVENTS_DIR` | everything | `/var/log/v5/events` |
+| `V5_SYSMON` | `mainrun.sbatch`: `0` does not start the system sampler | 1 (on) |
+| `V5_SYSMON_OUT_DIR`, `V5_SYSMON_INTERVAL_S`, `V5_SYSMON_DISK` | `mainrun.sbatch`: folder of the samples and the sampler log, seconds between samples, the disk to report | `/var/log/v5/sys`, 10, `/nvme` |
 | `V5_EXPECT_GPUS`, `V5_NVME`, `V5_NVME_MIN_FREE_GB`, `V5_MEM_MIN_GB`, `V5_HEALTH_STATE`, `V5_COLL_MAX_MB` | health check | thresholds.yaml |
 | `V5_SPOT_NOTICE_FILE`, `V5_IMDS_URL`, `V5_SPOT_POLL_S` | spot watcher | file, none, 5 |
 | `V5_ALERT_WEBHOOK` | alert watcher | none |

@@ -3,6 +3,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -241,8 +242,9 @@ REQUIRED_ARGS = (
 )
 
 
-def run_mainrun(tmp_path, env=None, args_lines=None):
-    """Run mainrun.sbatch with fake Slurm commands; return process and the fake srun record."""
+def run_mainrun(tmp_path, env=None, args_lines=None, sysmon=None):
+    """Run mainrun.sbatch with fake Slurm commands; return process and the fake srun record.
+    The system sampler is off (V5_SYSMON=0) unless the test turns it on; `sysmon` is the script to start instead of the real one."""
     env = dict(env or {})
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
@@ -259,6 +261,8 @@ def run_mainrun(tmp_path, env=None, args_lines=None):
 
     script_text = open(os.path.join(TEAM, "slurm", "mainrun.sbatch")).read()
     script_text = script_text.replace("/opt/venv/bin/python", sys.executable).replace("/opt/v5", os.path.abspath(TEAM))
+    if sysmon:
+        script_text = script_text.replace(os.path.join(os.path.abspath(TEAM), "metrics", "sysmon.py"), str(sysmon))
     script = tmp_path / "mainrun.sbatch"
     script.write_text(script_text)
 
@@ -294,6 +298,7 @@ def run_mainrun(tmp_path, env=None, args_lines=None):
         "V5_DEVICE": "cpu",
         "INTERVAL_S": "8",
         "WATCHDOG_S": "20",
+        "V5_SYSMON": "0",
     }
     base.update(env)
     base = {key: value for key, value in base.items() if value is not None}
@@ -600,6 +605,151 @@ def test_mainrun_simulation_keeps_legacy_flags(tmp_path):
     ]
     assert got["env"]["V5_DRILL_DIR"] == str(tmp_path / "must-not-reach-production")
     assert "V5_TRAIN_SCRIPT" not in got["env"]
+
+
+# ---- the system sampler (metrics/sysmon.py) started by mainrun.sbatch --------------------------
+def fake_sysmon(tmp_path, exit_code=None, lifetime=2):
+    """A stand-in for sysmon.py: records how it was started, says hello, then lives `lifetime` s (or exits with exit_code)."""
+    record = tmp_path / "sysmon.json"
+    script = tmp_path / "fake_sysmon.py"
+    script.write_text(
+        "import json, os, signal, sys, time\n"
+        f"json.dump({{'argv': sys.argv[1:], 'pid': os.getpid(),"
+        " 'usr1_ignored': signal.getsignal(signal.SIGUSR1) == signal.SIG_IGN},"
+        f" open({str(record)!r}, 'w'))\n"
+        "print('fake sysmon says hello', flush=True)\n"
+        + (f"sys.exit({exit_code})\n" if exit_code is not None else f"time.sleep({lifetime})\n")
+    )
+    return script, record
+
+
+def sysmon_start(tmp_path, env=None, exit_code=None, lifetime=2, **kw):
+    """Run mainrun.sbatch with the sampler on; returns the process, the fake srun record, and what the sampler recorded."""
+    script, record = fake_sysmon(tmp_path, exit_code, lifetime)
+    settings = {"V5_SYSMON": None, "V5_SYSMON_OUT_DIR": str(tmp_path / "sys")}
+    settings.update(env or {})
+    process, got = run_mainrun(tmp_path, settings, sysmon=script, **kw)
+    for _ in range(100):                                    # the sampler is a background process: give it a moment
+        if record.exists() and record.read_text().endswith("}"):
+            break
+        time.sleep(0.05)
+    return process, got, (json.loads(record.read_text()) if record.exists() else None)
+
+
+def option(argv, name):
+    return argv[argv.index(name) + 1]
+
+
+def test_mainrun_starts_the_sampler_by_default(tmp_path):
+    process, got, sampler = sysmon_start(tmp_path)
+    assert process.returncode == 0, process.stderr
+    assert sampler is not None, "the sampler was not started"
+    argv = sampler["argv"]
+    assert option(argv, "--run-id") == "r1"
+    assert option(argv, "--events") == str(tmp_path / "events")
+    assert option(argv, "--out") == str(tmp_path / "sys" / "r1-node0.jsonl")
+    assert option(argv, "--node-index") == "0"
+    assert option(argv, "--disk-path") == "/nvme"
+    assert option(argv, "--interval-s") == "10"
+    assert sampler["usr1_ignored"], "a save-and-stop signal for the job must not end the sampler"
+    assert "V5 sysmon: started" in process.stderr
+    assert trainer_args(got)[:len(REQUIRED_ARGS)] == list(REQUIRED_ARGS)      # the trainer command is unchanged
+    assert trainer_args(got)[-1] == "--checkpoint-at-start"
+
+
+def test_mainrun_sampler_settings_and_its_log(tmp_path):
+    process, _, sampler = sysmon_start(tmp_path, {"SLURM_NODEID": "2", "V5_SYSMON_INTERVAL_S": "5",
+                                                  "V5_SYSMON_DISK": "/data"})
+    assert process.returncode == 0, process.stderr
+    argv = sampler["argv"]
+    assert option(argv, "--out") == str(tmp_path / "sys" / "r1-node2.jsonl") and option(argv, "--node-index") == "2"
+    assert option(argv, "--interval-s") == "5" and option(argv, "--disk-path") == "/data"
+    log = tmp_path / "sys" / "sysmon-r1-job42.log"                            # its output goes here, not to the job log
+    for _ in range(100):
+        if log.exists() and log.read_text():
+            break
+        time.sleep(0.05)
+    assert "fake sysmon says hello" in log.read_text()
+    assert "fake sysmon says hello" not in process.stdout + process.stderr
+
+
+def test_mainrun_sampler_is_off_with_v5_sysmon_0(tmp_path):
+    process, got, sampler = sysmon_start(tmp_path, {"V5_SYSMON": "0"})
+    time.sleep(0.5)
+    assert process.returncode == 0, process.stderr
+    assert sampler is None and not (tmp_path / "sys").exists() and "sysmon" not in process.stderr
+    assert trainer_args(got)                                                  # the trainer still started
+
+
+@pytest.mark.parametrize("what", ["exits at once", "script is missing", "cannot create its folder"])
+def test_a_sampler_failure_never_changes_the_job(tmp_path, what):
+    env, kw = {}, {}
+    if what == "exits at once":
+        kw["exit_code"] = 3
+    elif what == "cannot create its folder":
+        (tmp_path / "afile").write_text("")
+        env["V5_SYSMON_OUT_DIR"] = str(tmp_path / "afile" / "sub")
+    process, got, sampler = sysmon_start(tmp_path, env, **kw)
+    if what == "script is missing":
+        process, got = run_mainrun(tmp_path, {"V5_SYSMON": None, "V5_SYSMON_OUT_DIR": str(tmp_path / "sys")},
+                                   sysmon=tmp_path / "does_not_exist.py")
+    assert process.returncode == 0, process.stderr                            # the trainer's exit code, untouched
+    assert trainer_args(got)[-1] == "--checkpoint-at-start"
+    if what == "cannot create its folder":
+        assert sampler is None and "cannot create" in process.stderr
+
+
+@pytest.mark.skipif(not shutil.which("setpriv"), reason="setpriv (util-linux) is not installed")
+def test_the_sampler_ends_with_the_job_even_where_slurm_does_not_clean_up(tmp_path):
+    """The Docker test cluster tracks processes with linuxproc: a requeued job left its sampler running next to the next
+    attempt's, and both wrote the same rows. The wrapper (this script after exec) ending must end the sampler."""
+    process, _, sampler = sysmon_start(tmp_path, lifetime=60)
+    assert process.returncode == 0, process.stderr
+    pid = sampler["pid"]
+    for _ in range(100):                                    # the kernel sends SIGTERM when the wrapper exits
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        os.kill(pid, signal.SIGKILL)
+        pytest.fail("the sampler outlived the job")
+
+
+def test_a_held_job_gets_no_sampler(tmp_path):
+    process, _, sampler = sysmon_start(tmp_path, args_lines=REQUIRED_ARGS[:-1])    # no --seed: the job holds
+    time.sleep(0.5)
+    assert process.returncode == 78
+    assert sampler is None
+
+
+def test_the_simulation_trainer_gets_the_sampler_too(tmp_path):
+    process, _, sampler = sysmon_start(tmp_path, {"V5_TRAINER": "sim", "V5_SIMULATION": "1", "V5_TRAIN_ARGS_FILE": None,
+                                                  "STEPS": "10"})
+    assert process.returncode == 0, process.stderr
+    assert sampler is not None and option(sampler["argv"], "--run-id") == "r1"
+
+
+@pytest.mark.parametrize("module,words", [("psutil", "psutil is not installed"), ("pynvml", "nvidia-ml-py is not installed")])
+def test_a_missing_package_is_said_in_the_job_log_and_the_sampler_still_starts(tmp_path, module, words):
+    """A missing package leaves rows out and H-25 does not alert on it: say both where the operator looks (the job log)."""
+    shadow = tmp_path / "shadow"
+    shadow.mkdir()
+    (shadow / f"{module}.py").write_text(f"raise ImportError('{module} is not installed here')\n")
+    process, _, sampler = sysmon_start(tmp_path, {"PYTHONPATH": str(shadow)})
+    assert process.returncode == 0, process.stderr
+    assert words in process.stderr
+    assert "H-25 does NOT alert" in process.stderr
+    assert sampler is not None
+
+
+def test_the_sampler_settings_are_in_the_user_guide():
+    guide = open(os.path.join(TEAM, "USER_GUIDE.md")).read()
+    script = open(os.path.join(TEAM, "slurm", "mainrun.sbatch")).read()
+    names = sorted(set(re.findall(r"V5_SYSMON[A-Z_]*", script)))
+    assert names == ["V5_SYSMON", "V5_SYSMON_DISK", "V5_SYSMON_INTERVAL_S", "V5_SYSMON_OUT_DIR"]
+    assert [n for n in names if f"`{n}`" not in guide and f"`{n}=" not in guide and f"`{n}," not in guide] == []
 
 
 # ---- time cap: the warning signal and its path to the trainer ------------------------------------
