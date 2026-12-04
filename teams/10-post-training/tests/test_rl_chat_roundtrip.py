@@ -29,7 +29,9 @@ def _load(name: str, path: Path):
 rr = _load("g10_rl_roundtrip_test", CF / "rl_roundtrip.py")
 TOK = TEAM.parents[1] / "teams" / "03-tokenizer" / "release" / "tokenizer.json"
 HAVE_P1536 = TOK.is_file() and hashlib.sha256(TOK.read_bytes()).hexdigest() == rr.P1536_SHA256
-needs_p1536 = pytest.mark.skipif(not HAVE_P1536, reason="frozen p1536 tokenizer not in this checkout")
+HAVE_TOKENIZERS = importlib.util.find_spec("tokenizers") is not None
+needs_p1536 = pytest.mark.skipif(not (HAVE_P1536 and HAVE_TOKENIZERS),
+                                 reason="needs the frozen p1536 tokenizer in this checkout and the tokenizers package")
 TOOL_HISTORY = rr.cases()[3][1]  # user, assistant tool call, tool result
 
 
