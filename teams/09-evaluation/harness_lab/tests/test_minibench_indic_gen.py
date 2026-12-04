@@ -99,7 +99,7 @@ def test_quick_is_a_prefix_of_full(staged):
 
 def test_xquad_keeps_file_order_and_drops_rows_that_fail_the_filter(staged):
     root, toml_path, _ = staged
-    items = gen.load_indic_gen_items(root, "quick", toml_path)["indicgen_xquad_hi_gold"]
+    items = gen.load_indic_gen_items(root, "quick", toml_path)["igb_xquad_hi_gen"]
     assert [i.identity for i in items] == [f"xhi{n}" for n in range(2, 10)]  # rows 0 and 1 are filtered out
     for item in items:
         context, rest = item.prompt.split("\nQuestion: ", 1)
@@ -109,7 +109,7 @@ def test_xquad_keeps_file_order_and_drops_rows_that_fail_the_filter(staged):
 
 def test_crosssum_prompt_cuts_at_the_last_space_before_1024_bytes(staged):
     root, toml_path, _ = staged
-    item = gen.load_indic_gen_items(root, "quick", toml_path)["indicgen_crosssum_bn_gold"][0]
+    item = gen.load_indic_gen_items(root, "quick", toml_path)["igb_crosssum_bn_gen"][0]
     assert item.prompt.endswith("\nSummary in Bengali:") and item.choices == (" summary 0",)
     article = item.prompt.removesuffix("\nSummary in Bengali:")
     assert len(article.encode()) <= 1024 and not article.endswith(" ")
@@ -143,10 +143,19 @@ def test_identity_hashes_the_bytes_and_leaks_no_item_text(staged):
     assert identity == gen.indic_gen_identity(gen.load_indic_gen_items(root, "quick", toml_path))
     assert len(identity) == 64 and "summary" not in identity
     changed = {name: list(items) for name, items in tasks.items()}
-    first = changed["indicgen_crosssum_hi_gold"][0]
-    changed["indicgen_crosssum_hi_gold"][0] = Item(first.identity, first.prompt + "x", first.choices, 0)
+    first = changed["igb_crosssum_hi_gen"][0]
+    changed["igb_crosssum_hi_gen"][0] = Item(first.identity, first.prompt + "x", first.choices, 0)
     assert gen.indic_gen_identity(changed) != identity
     assert all("summary" not in str(v) for v in gen.indic_gen_counts(tasks).values())
+
+
+def test_task_names_are_the_scorers_indic_generation_tasks(staged):
+    import minibench_lab
+
+    root, toml_path, _ = staged
+    tasks = gen.load_indic_gen_items(root, "quick", toml_path)
+    assert set(tasks) == minibench_lab.INDIC_GENERATION_TASKS == minibench_lab.GOLD_TEXT_TASKS
+    assert {name for name in tasks if name.startswith("igb_xquad_")} == minibench_lab.EXACT_MATCH_TASKS
 
 
 def test_yaml_hashes_match_benchmarks_toml():
@@ -170,7 +179,7 @@ def test_real_files_match_pins_and_build_both_profiles():
         assert len(tasks) == 8 and set(gen.indic_gen_counts(tasks).values()) == {count}
         assert all(len({i.identity for i in items}) == count for items in tasks.values())
     for lang in gen.LANGUAGES:
-        for task in (f"indicgen_xquad_{lang}_gold", f"indicgen_crosssum_{lang}_gold"):
+        for task in (f"igb_xquad_{lang}_gen", f"igb_crosssum_{lang}_gen"):
             assert tasks[task]
     assert len(gen.indic_gen_identity(tasks)) == 64
 
@@ -178,7 +187,7 @@ def test_real_files_match_pins_and_build_both_profiles():
 @real_data
 def test_real_xquad_answers_are_inside_their_capped_context():
     for lang in gen.LANGUAGES:
-        for item in gen.load_indic_gen_items(IGB_ROOT, "full")[f"indicgen_xquad_{lang}_gold"]:
+        for item in gen.load_indic_gen_items(IGB_ROOT, "full")[f"igb_xquad_{lang}_gen"]:
             context = item.prompt.split("\nQuestion: ", 1)[0]
             assert len(context.encode()) <= 1536 and item.choices[0].strip() in context
 

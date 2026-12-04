@@ -1,8 +1,9 @@
 """Indic generation items for the mini-benchmark (Team 9, Lab 5 task T09 R2, Indic generation part).
 
-Standalone: builds items in memory from IndicGenBench files staged on disk, in the same ``Item`` shape as
-``minibench_items.py`` (one gold continuation, ``choices == (continuation,)``, ``answer == 0``), so they are scored like
-the ``*_gold`` code tasks. Two tasks, four languages (hi, bn, ta, te):
+Builds items in memory from IndicGenBench files staged on disk, in the same ``Item`` shape as ``minibench_items.py``
+(one gold continuation, ``choices == (continuation,)``, ``answer == 0``). The task names are the scorer's
+``minibench_lab.INDIC_GENERATION_TASKS`` (``igb_<task>_<lang>_gen``), so the scorer treats them as gold text tasks:
+tokenizer IDs, greedy exact match for XQuAD-IN, and the diagnostic labels. Two tasks, four languages (hi, bn, ta, te):
 
 * XQuAD-IN (reading comprehension). prompt ``"{context}\\nQuestion: {question}\\nAnswer:"``, continuation
   ``" {answer}"``. Kept: the first items in file order whose context is at most 1,536 bytes and whose first answer
@@ -111,15 +112,15 @@ def crosssum_items(examples: list[dict], lang: str, count: int) -> list[Item]:
 
 
 def load_indic_gen_items(data_root, profile: str = "full", toml_path: Path = BENCHMARKS_TOML) -> dict[str, list[Item]]:
-    """{task name: items} for 4 languages x 2 tasks. Task names: ``indicgen_xquad_<lang>_gold`` and
-    ``indicgen_crosssum_<lang>_gold``."""
+    """{task name: items} for 4 languages x 2 tasks. Task names: ``igb_xquad_<lang>_gen`` and
+    ``igb_crosssum_<lang>_gen``."""
     count = COUNTS[profile]
     pins = pinned_hashes(toml_path)
     tasks = {}
     for lang in LANGUAGES:
-        tasks[f"indicgen_xquad_{lang}_gold"] = xquad_items(
+        tasks[f"igb_xquad_{lang}_gen"] = xquad_items(
             read_examples(data_root, XQUAD_PATH.format(lang=lang), pins), lang, count)
-        tasks[f"indicgen_crosssum_{lang}_gold"] = crosssum_items(
+        tasks[f"igb_crosssum_{lang}_gen"] = crosssum_items(
             read_examples(data_root, CROSSSUM_PATH.format(lang=lang), pins), lang, count)
     return tasks
 
