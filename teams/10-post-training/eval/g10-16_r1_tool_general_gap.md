@@ -1,4 +1,4 @@
-# G10-16: R1 tool and general prompts — availability gap
+# G10-16: R1 tool and general prompts - availability gap
 
 Manifest: teams/10-post-training/eval/effort_manifest.json
 suite: g10-effort-dev-v1 (frozen)
@@ -41,6 +41,6 @@ general-00 .. general-09
 
 ## Next
 
-No prompts to read — this is an availability gap, not a read backlog. To close it:
+No prompts to read - this is an availability gap, not a read backlog. To close it:
 approve a human-written tool-use set with a checker (or swe-envs with an RL hold-out),
 and pin/fetch dolly-15k plus set the blinded human rubric for general.
