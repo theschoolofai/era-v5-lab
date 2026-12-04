@@ -6,6 +6,12 @@ A part is one or more files with known bytes and sha256 (one raw Hub file, or on
   queue     the parts come from a JSON-lines file, one part per line: {"part": id, "files": [{"name", "url", "bytes",
             "sha256"}]}. The file is read again whenever the parts in hand are done, so parts can be added while it runs.
             `make_queue` builds it from T02 R2's file list (source_list_v1_files.csv) or from a folder with SHA256SUMS.
+            Every line carries its worker class ("worker": shared or tsai-only), taken from the `worker` column of
+            source_list_v1.csv (T02 R9).
+  guard     (T02 R9) `run --worker-class shared|tsai-only` refuses to start, before it reads or writes the store, unless
+            the store prefix is the class's (/corpus/shared/ or /corpus/private/), every queue line has that class,
+            and no line's pack has another class in the repository's source_list_v1.csv; the queue is checked again
+            each time the loop reads it. --dry-run checks the same.
   claim     claims/<part>.json: a worker claims a part with a conditional put (If-None-Match) before it downloads, so two
             workers do not process the same part, as long as every worker's claim stays live: it has an expiry (--claim-ttl),
             is renewed at each phase and by a heartbeat every ttl/4 s, and is released when the part fails for good. A
@@ -23,9 +29,15 @@ A part is one or more files with known bytes and sha256 (one raw Hub file, or on
             the downloaded files, or of the previous stage's output), {out} (this stage's output folder), {part},
             {python} and {here} (this folder) filled in. Team 1's stages are commands like any other
             (stages_team1_template.json).
-  upload    every file of the last stage's output to out/<part>/<name> in the store, then read back: the upload counts
-            only when the stored object's bytes and sha256 are the file's.
-  delete    the downloaded raw files and the local outputs are deleted only after every upload of the part is verified.
+  upload    the files of the last stage's output whose names match the stages file's `upload` list (T02 R9) go to
+            out/<part>/<relative path> in the store, then are read back: the upload counts only when the stored
+            object's bytes and sha256 are the file's. A file that matches the `skip` list instead is left out (listed
+            in the log and the state); any other file, a symlink, or a file to upload with the sha256 of one of the
+            part's downloaded files fails the part before anything is uploaded: no downloaded file reaches the store
+            as it was downloaded.
+  delete    the downloaded raw files and the local outputs are deleted after every upload of the part is verified, and
+            when the part is given up (failed for good, T02 R9; its stage logs stay) or found done; they are kept only
+            while the part may be retried.
   idle      when no part is left to do for --idle-shutdown seconds, the run stops, and runs --on-idle (for example a
             shutdown command) if one is given.
 
@@ -33,14 +45,16 @@ Store: a local folder, or s3://bucket/prefix (boto3; credentials come from the e
 arguments). --dry-run prints the plan (parts, downloads, stages, store keys) and reads or writes nothing in the store.
 
 Usage:
-    python3 -I stream_v1.py make-queue --sha256sums <folder with SHA256SUMS> --out queue.jsonl
+    python3 -I stream_v1.py make-queue --sha256sums <folder with SHA256SUMS> --worker-class shared --out queue.jsonl
+        (only the shards of that class; the other class's shards go in another queue, for a worker of that class)
     python3 -I stream_v1.py make-queue --source-list ../supply/source_list_v1_files.csv --pack ind-pa-fw2 --out q.jsonl
-    python3 -I stream_v1.py run --queue queue.jsonl --stages stages_sample1pct.json --store <dir or s3://b/p> \
-        --work <scratch dir> [--idle-shutdown 300] [--poll 30] [--on-idle "<command>"] [--dry-run] \
+    python3 -I stream_v1.py run --queue queue.jsonl --stages stages_sample1pct.json --worker-class shared \
+        --store <dir or s3://b/p with /corpus/shared/ in it> --work <scratch dir> [--idle-shutdown 300] [--poll 30] [--on-idle "<command>"] [--dry-run] \
         [--worker-id <id>] [--claim-ttl 240] [--download-attempts 8] [--part-retries 2]
 """
 import argparse
 import csv
+import fnmatch
 import hashlib
 import http.client
 import json
@@ -78,6 +92,7 @@ class LocalStore:
 
     def __init__(self, root):
         self.root = Path(root)
+        self.spec = str(root)
 
     def _p(self, key):
         return self.root / key
@@ -166,6 +181,7 @@ class S3Store:
     def __init__(self, url, client=None):
         bucket, _, prefix = url[len("s3://"):].partition("/")
         self.bucket, self.prefix = bucket, prefix.strip("/")
+        self.spec = url
         claims_client = None
         if client is None:
             import boto3  # only when an S3 store is used
@@ -258,15 +274,124 @@ def open_store(spec):
     return S3Store(spec) if spec.startswith("s3://") else LocalStore(spec)
 
 
+# ---- worker class (T02 R9) ----------------------------------------------------------------------------------------
+# A source's `worker` in source_list_v1.csv: `shared` may go to the shared store, `tsai-only` only to TSAI's private
+# store. The store prefix says which store it is.
+WORKER_CLASSES = {"shared": "/corpus/shared/", "tsai-only": "/corpus/private/"}
+
+
+DEFAULT_SOURCES = HERE.parent / "supply" / "source_list_v1.csv"
+
+
+class QueueRefused(ValueError):
+    """The queue, the --worker-class and the store do not agree, or the queue is malformed: nothing is read or
+    written."""
+
+
+class WorkerClassError(QueueRefused):
+    """A part, the worker and the store are not all of one worker class."""
+
+
+def store_class(spec):
+    """The worker class of a store: the one of /corpus/shared/ and /corpus/private/ that its key prefix (the part of
+    s3://bucket/prefix after the bucket, or a local folder as a resolved absolute path) contains. A prefix with neither
+    or both, or an S3 prefix with an empty, "." or ".." segment, is refused."""
+    s = str(spec)
+    if s.startswith("s3://"):
+        segs = s[len("s3://"):].partition("/")[2].rstrip("/").split("/")
+        if any(x in ("", ".", "..") for x in segs):
+            raise WorkerClassError(f"the store {spec}: an S3 prefix with an empty, \".\" or \"..\" segment is refused")
+        s = "/" + "/".join(segs) + "/"
+    else:
+        s = Path(s).resolve().as_posix().rstrip("/") + "/"
+    found = [c for c, seg in WORKER_CLASSES.items() if seg in s]
+    if len(found) != 1:
+        raise WorkerClassError(f"the store {spec} must have exactly one of {' or '.join(WORKER_CLASSES.values())} in "
+                               "its prefix (shared sources go to /corpus/shared/, tsai-only ones to /corpus/private/)")
+    return found[0]
+
+
+_SHARD_ID = re.compile(r"^(.+)-[a-z]+-\d{6}$")  # <pack>-<split>-<6 digits>, a --sha256sums part id
+
+
+def _pack_of(pid):
+    """The pack of a part id: <pack>--<file> (make-queue --source-list) or <pack>-<split>-<6 digits> (a shard)."""
+    if "--" in pid:
+        return pid.split("--", 1)[0]
+    m = _SHARD_ID.match(pid)
+    return m.group(1) if m else None
+
+
+def known_workers():
+    """{pack: worker class} from the repository's source list, or {} where the file is not there."""
+    return source_workers(DEFAULT_SOURCES) if DEFAULT_SOURCES.is_file() else {}
+
+
+def check_part_ids(queue):
+    """Every part id is a non-empty file name (no "/", not "." or "..") and appears once: the work folder is
+    <work>/<part>, and it is deleted when the part is done or given up."""
+    seen = set()
+    for p in queue:
+        pid = p.get("part")
+        if not isinstance(pid, str) or pid in ("", ".", "..") or any(ch in pid for ch in "/\\\0"):
+            raise QueueRefused(f"bad part id {pid!r}: it must be a file name (no \"/\", not \".\" or \"..\")")
+        if pid in seen:
+            raise QueueRefused(f"part {pid} is twice in the queue")
+        seen.add(pid)
+
+
+def check_worker_class(queue, worker_class, store_spec, known=None):
+    """Refuse (QueueRefused) unless the part ids are sound, the store is worker_class's, every queue part has
+    worker_class, and no part's pack has another class in `known` (the repository's source list: a queue whose tag
+    was changed, or made from another list, is refused too)."""
+    check_part_ids(queue)
+    if worker_class not in WORKER_CLASSES:
+        raise WorkerClassError(f"--worker-class must be one of {', '.join(WORKER_CLASSES)}, not {worker_class!r}")
+    have = store_class(store_spec)
+    if have != worker_class:
+        raise WorkerClassError(f"--worker-class {worker_class} needs a store under "
+                               f"{WORKER_CLASSES[worker_class]}, but {store_spec} is a {have} store")
+    bad = [p for p in queue if p.get("worker") != worker_class]
+    if bad:
+        kinds = sorted({str(p.get("worker") or "no worker class") for p in bad})
+        raise WorkerClassError(f"{len(bad)} of {len(queue)} queue parts are not {worker_class} "
+                               f"({', '.join(kinds)}; first: {bad[0].get('part')}); a {worker_class} worker writes "
+                               f"only to {WORKER_CLASSES[worker_class]}. Run these parts on a worker of their class, "
+                               "or rebuild the queue with make-queue")
+    for p in queue:
+        pack = _pack_of(p["part"])
+        if known and pack in known and known[pack] != p["worker"]:
+            raise WorkerClassError(f"part {p['part']} says {p['worker']}, but its pack {pack} is {known[pack]} in "
+                                   f"{DEFAULT_SOURCES.name}")
+
+
+def source_workers(sources_csv):
+    """{pack_id: worker class} from source_list_v1.csv's `worker` column."""
+    out = {}
+    with open(sources_csv, encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            w = (r.get("worker") or "").strip()
+            if w not in WORKER_CLASSES:
+                raise WorkerClassError(f"{sources_csv}: pack {r.get('pack_id')} has worker {w!r}, not one of "
+                                       f"{', '.join(WORKER_CLASSES)}")
+            out[r["pack_id"]] = w
+    return out
+
+
 # ---- queue --------------------------------------------------------------------------------------------------------
 def read_queue(path):
     with open(path, encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
 
 
-def queue_from_sha256sums(folder):
-    """One part per shard: the files of a folder's SHA256SUMS ('<sha256>  <relative path>'), grouped by the shard id
-    (the file name before its first '.'). Each file's url is its local path."""
+def queue_from_sha256sums(folder, worker, left_out=None, known=None):
+    """One part per shard of the worker class `worker`: the files of a folder's SHA256SUMS ('<sha256>  <relative
+    path>'), grouped by the shard id (the file name before its first '.'). Each file's url is its local path. A shard's
+    class is its pack's in `known` (default: the repository's source list; the pack is the shard id before
+    -<split>-<6 digits>); a shard of the other class is left out (its id appended to `left_out`), and a shard whose pack
+    is not in the source list takes `worker`. sample-1pct holds both classes, so it is queued once per class."""
+    if worker not in WORKER_CLASSES:
+        raise WorkerClassError(f"worker class must be one of {', '.join(WORKER_CLASSES)}, not {worker!r}")
     folder = Path(folder).resolve()
     parts = defaultdict(list)
     for line in (folder / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
@@ -278,21 +403,35 @@ def queue_from_sha256sums(folder):
         if p.parent == folder:  # README, manifest: not part of a shard
             continue
         parts[p.name.split(".")[0]].append({"name": p.name, "url": str(p), "bytes": p.stat().st_size, "sha256": sha})
-    return [{"part": k, "files": sorted(v, key=lambda f: f["name"])} for k, v in sorted(parts.items())]
+    known = known_workers() if known is None else known
+    out = []
+    for k, v in sorted(parts.items()):
+        cls = known.get(_pack_of(k), worker)
+        if cls != worker:
+            if left_out is not None:
+                left_out.append(k)
+            continue
+        out.append({"part": k, "worker": worker, "files": sorted(v, key=lambda f: f["name"])})
+    return out
 
 
-def queue_from_source_list(csv_path, packs=None):
+def queue_from_source_list(csv_path, packs=None, sources=None):
     """One part per file of a T02 R2 file list (source_list_v1_files*.csv), downloaded from the row's `url` (a Hub file
     at its pinned revision, or a file of a source that is not on the Hub, such as HPLT). A list without `url` (#1295)
-    gives the Hub URL from hub_id, revision and path."""
+    gives the Hub URL from hub_id, revision and path. Each part's worker class is its pack's `worker` in `sources`
+    (default: source_list_v1.csv next to the file list); a pack that is not there is refused."""
+    workers = source_workers(sources or Path(csv_path).with_name("source_list_v1.csv"))
     out = []
     with open(csv_path, encoding="utf-8") as f:
         for r in csv.DictReader(f):
             if packs and r["pack_id"] not in packs:
                 continue
+            if r["pack_id"] not in workers:
+                raise WorkerClassError(f"{csv_path}: pack {r['pack_id']} is not in the source list, so its worker class "
+                                       "is unknown")
             url = r.get("url") or f"https://huggingface.co/datasets/{r['hub_id']}/resolve/{r['revision']}/{r['path']}"
             name = r["path"].replace("/", "__")
-            out.append({"part": f"{r['pack_id']}--{name}", "files": [
+            out.append({"part": f"{r['pack_id']}--{name}", "worker": workers[r["pack_id"]], "files": [
                 {"name": Path(r["path"]).name, "url": url, "bytes": int(r["bytes"]), "sha256": r["sha256"]}]})
     return out
 
@@ -479,24 +618,81 @@ def run_stages(part, raw, work, stages, python=sys.executable):
     return src
 
 
-def upload_verified(part, out, store, keep_going=None):
-    """Upload every file of out, then read each back from the store; returns the outputs list. `keep_going()` is asked
-    before each upload: when it says False (the part's claim is lost), ClaimLost stops the upload."""
+class RawBytesRefused(ValueError):
+    """An output file has the sha256 of one of the part's downloaded files."""
+
+
+class UploadListError(ValueError):
+    """The stages file's `upload` or `skip` list is missing or not sound."""
+
+
+def check_upload_allow(patterns, name="upload", required=True):
+    """The stages file's `upload` list (or its `skip` list, name="skip", which may be empty): file-name patterns such
+    as "*.bin" or "*.idx.npy". Each is a fixed name, or "*" followed by a fixed ending; a pattern that matches any name
+    ("*", "*.*") would make the list no list."""
+    if patterns is None and not required:
+        return []
+    if not isinstance(patterns, list) or (required and not patterns) or not all(isinstance(x, str) for x in patterns):
+        raise UploadListError(f"the stages file needs \"{name}\": a" + (" non-empty" if required else "") +
+                              " list of output file-name patterns, such as [\"*.bin\", \"*.idx.npy\", \"*.json\"] "
+                              "(T02 R9: an output is uploaded only if it matches \"upload\", left out only if it "
+                              "matches \"skip\", and fails its part if it matches neither)")
+    for x in patterns:
+        rest = x[1:] if x.startswith("*") else x
+        if not rest or rest == "." or any(ch in rest for ch in "*?[]") or any(ch.isspace() for ch in x):
+            raise UploadListError(f"{name} pattern {x!r}: use a fixed name or \"*\" and a fixed ending such as "
+                                  "\"*.bin\"")
+    return patterns
+
+
+def input_sha256s(part, raw):
+    """The sha256 of each downloaded file of the part (from the queue, or computed when the source publishes none).
+    Taken right after the download, before any stage runs."""
+    return {f["sha256"] or sha256_file(Path(raw) / f["name"]) for f in part["files"]}
+
+
+def upload_verified(part, out, store, keep_going=None, *, allow, inputs, skip=()):
+    """Upload the files of out whose names match `allow`, then read each back from the store; returns (outputs, left
+    out). A file that matches `skip` and not `allow` is left out (listed); a file that matches neither, a symlink or
+    anything that is not a regular file, no file to upload, or a file to upload with a sha256 in `inputs` (the
+    downloaded files': raw bytes) fails the part before anything is uploaded (ValueError; RawBytesRefused for the
+    last). `keep_going()` is asked before each upload: when it says False (the part's claim is lost), ClaimLost stops
+    the upload."""
+    entries = sorted(out.rglob("*"))
+    odd = [x.relative_to(out).as_posix() for x in entries if x.is_symlink() or not (x.is_file() or x.is_dir())]
+    if odd:
+        raise ValueError(f"{part['part']}: the output holds a symlink or a file that is not a regular file: "
+                         f"{', '.join(odd[:5])}; nothing of this part was uploaded")
+    files = [x for x in entries if x.is_file()]
+    chosen = [p for p in files if any(fnmatch.fnmatchcase(p.name, pat) for pat in allow)]
+    left = [p.relative_to(out).as_posix() for p in files if p not in chosen]
+    unknown = [r for r in left if not any(fnmatch.fnmatchcase(r.rsplit("/", 1)[-1], pat) for pat in skip)]
+    if unknown:
+        raise ValueError(f"{part['part']}: output {', '.join(unknown[:5])} matches neither the upload list {list(allow)} "
+                         f"nor the skip list {list(skip)}; add it to one of them in the stages file. Nothing of this "
+                         "part was uploaded")
+    if not chosen:
+        raise ValueError(f"{part['part']}: no output file matches the upload list {list(allow)} (the last stage wrote "
+                         f"{len(files)} file(s)" + (f": {', '.join(left[:5])}" if left else "") + ")")
+    sha = {p: sha256_file(p) for p in chosen}
+    same = [p.relative_to(out).as_posix() for p in chosen if sha[p] in inputs]
+    if same:
+        raise RawBytesRefused(f"{part['part']}: refused to upload {', '.join(same)}: the same bytes (sha256) as a "
+                              "downloaded file; a downloaded file must not reach the store. Nothing of this part was "
+                              "uploaded")
     outputs = []
-    for p in sorted(x for x in out.rglob("*") if x.is_file()):
+    for p in chosen:
         rel = p.relative_to(out).as_posix()
-        size, sha = p.stat().st_size, sha256_file(p)
+        size = p.stat().st_size
         key = f"out/{part['part']}/{rel}"
         if keep_going is not None and not keep_going():
             raise ClaimLost(f"the claim on {part['part']} was lost before the upload of {key}")
-        store.put_file(key, p, sha)
+        store.put_file(key, p, sha[p])
         got = store.stat(key)
-        if got != (size, sha):
-            raise ValueError(f"{key}: stored {got[0]} bytes, sha256 {got[1][:12]}; local {size}, {sha[:12]}")
-        outputs.append({"key": key, "bytes": size, "sha256": sha})
-    if not outputs:
-        raise ValueError(f"{part['part']}: the last stage wrote no file")
-    return outputs
+        if got != (size, sha[p]):
+            raise ValueError(f"{key}: stored {got[0]} bytes, sha256 {got[1][:12]}; local {size}, {sha[p][:12]}")
+        outputs.append({"key": key, "bytes": size, "sha256": sha[p]})
+    return outputs, left
 
 
 def now():
@@ -680,9 +876,9 @@ DEFAULT_IDLE_SHUTDOWN = 300  # s
 CLAIM_ERROR_LIMIT = 3  # passes in which the claim step of one part may fail before the run stops asking for it
 
 
-def run(queue_path, store, stages, work, *, fetcher=fetch, idle_shutdown=DEFAULT_IDLE_SHUTDOWN, poll=30, on_idle=None,
-        clock=time.monotonic, sleep=time.sleep, log=print, worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2,
-        download_attempts=8, download_opts=None):
+def run(queue_path, store, stages, work, *, worker_class, upload, skip=None, fetcher=fetch, idle_shutdown=DEFAULT_IDLE_SHUTDOWN,
+        poll=30, on_idle=None, clock=time.monotonic, sleep=time.sleep, log=print, worker_id=None,
+        claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None):
     """Process every part of the queue that has no done marker, then wait for new parts; stop after idle_shutdown
     seconds with nothing to do. A part is claimed (claims/<part>.json) before its download; a part claimed by another
     worker is skipped and looked at again on the next pass. A part whose download fails is put back and tried again
@@ -690,7 +886,14 @@ def run(queue_path, store, stages, work, *, fetcher=fetch, idle_shutdown=DEFAULT
     or upload fails is counted failed at once. `worker_id` defaults to an id kept in <work>/.worker-id (one work folder
     per worker). Returns {"done", "failed", "skipped", "claimed_elsewhere"}; the last is the parts that are not done
     and not failed when the run stops and are held by other workers (also logged, with the claim's expiry). A part whose
-    claim step failed in CLAIM_ERROR_LIMIT passes is counted failed (no state is written for it)."""
+    claim step failed in CLAIM_ERROR_LIMIT passes is counted failed (no state is written for it).
+
+    T02 R9: `worker_class` (shared or tsai-only) must be the store's (store.spec has /corpus/shared/ or /corpus/private/)
+    and every queue part's, checked before the store is touched and again each time the loop reads the queue
+    (QueueRefused; on a refusal during the run, the claims it holds are released and the error is raised, without
+    --on-idle); only the last stage's files that match `upload` are uploaded, a file that matches `skip` is left out,
+    any other file fails the part, and no file with the bytes of a downloaded file is uploaded; a part given up has its
+    raw files and stage outputs deleted (the stage logs stay, for the error message)."""
     work = Path(work)
     missing = [m for m in ("get_json_etag", "put_json_if_absent", "replace_json_if") if not hasattr(store, m)]
     if missing:
@@ -698,6 +901,15 @@ def run(queue_path, store, stages, work, *, fetcher=fetch, idle_shutdown=DEFAULT
                         "get_json_etag(key) -> (obj, etag), put_json_if_absent(key, obj), replace_json_if(key, obj, etag)")
     if float(claim_ttl) <= 0:
         raise ValueError("claim_ttl must be more than 0 seconds")
+    upload, skip = check_upload_allow(upload), check_upload_allow(skip, "skip", required=False)
+    spec = getattr(store, "spec", None)
+    if spec is None:
+        raise TypeError(f"the store ({type(store).__name__}) needs a `spec` (its folder or s3:// prefix) for the "
+                        "worker-class check")
+    known = known_workers()
+    if not known:
+        log(f"warning: {DEFAULT_SOURCES} is not there: the parts' worker class is checked against the queue tag only")
+    check_worker_class(read_queue(queue_path), worker_class, spec, known)  # before the store is read or written
     claims = Claims(store, worker_id or _work_worker_id(work), claim_ttl, log=log)
     dl = dict(download_opts or {}, attempts=download_attempts)
     dl.setdefault("log", log)
@@ -708,8 +920,20 @@ def run(queue_path, store, stages, work, *, fetcher=fetch, idle_shutdown=DEFAULT
     with Heartbeat(claims, claims.ttl / 4, log), ThreadPoolExecutor(max_workers=1) as pool:
         while True:
             queue = read_queue(queue_path)
-            todo = [p for p in queue
-                    if p["part"] not in failed and not store.exists(f"done/{p['part']}.json")]
+            try:
+                check_worker_class(queue, worker_class, spec, known)  # a line added while the run goes on, too
+            except QueueRefused:
+                for held in list(claims.held):  # parts waiting for a download retry: free them for other workers
+                    _release(claims, held, log)
+                raise
+            todo = []
+            for p in queue:
+                if p["part"] in failed:
+                    continue
+                if store.exists(f"done/{p['part']}.json"):
+                    shutil.rmtree(work / p["part"], ignore_errors=True)  # done by any worker: a leftover raw goes
+                    continue
+                todo.append(p)
             worked = False  # did this pass do any part itself, or was every part left to another worker?
             if todo:
                 nxt = pool.submit(_download_state, todo[0], work, store, fetcher, claims, dl)
@@ -724,6 +948,7 @@ def run(queue_path, store, stages, work, *, fetcher=fetch, idle_shutdown=DEFAULT
                 if isinstance(raw, (ClaimedElsewhere, ClaimLost, PartDone)):
                     if isinstance(raw, PartDone):
                         counts["skipped"] += 1
+                        shutil.rmtree(pwork, ignore_errors=True)  # a raw file of an earlier run is not needed
                     else:
                         worked = worked or isinstance(raw, ClaimLost)
                     if isinstance(raw, ClaimLost):
@@ -737,6 +962,7 @@ def run(queue_path, store, stages, work, *, fetcher=fetch, idle_shutdown=DEFAULT
                     if claim_errors[pid] >= CLAIM_ERROR_LIMIT:
                         failed.add(pid)
                         counts["failed"] += 1
+                        _give_up(pwork)  # given up: a raw file of an earlier try goes too
                         log(f"FAILED to claim {pid} ({claim_errors[pid]} passes): {raw}")
                     else:
                         log(f"could not claim {pid} (try {claim_errors[pid]} of {CLAIM_ERROR_LIMIT}): {raw}")
@@ -747,11 +973,17 @@ def run(queue_path, store, stages, work, *, fetcher=fetch, idle_shutdown=DEFAULT
                     if isinstance(raw, Exception):
                         raise raw
                     _renew(claims, pid, "start")  # the part may have waited in the prefetch slot behind another
+                    inputs = input_sha256s(part, raw)  # before the stages, which could change their {in}
                     out = run_stages(part, raw, pwork, stages)
                     _renew(claims, pid, "processed, before upload")
                     store.put_json(f"state/{pid}.json", dict(state, status="processed", updated=now()))
-                    outputs = upload_verified(part, out, store, lambda: pid in claims.held)
-                    store.put_json(f"state/{pid}.json", dict(state, status="uploaded", outputs=outputs, updated=now()))
+                    outputs, left = upload_verified(part, out, store, lambda: pid in claims.held, allow=upload,
+                                                    inputs=inputs, skip=skip)
+                    if left:
+                        log(f"{pid}: not uploaded (on the skip list): {', '.join(left[:10])}"
+                            + (f" and {len(left) - 10} more" if len(left) > 10 else ""))
+                    store.put_json(f"state/{pid}.json", dict(state, status="uploaded", outputs=outputs, left_out=left,
+                                                             updated=now()))
                     shutil.rmtree(pwork)  # raw data and local outputs go only after every upload is verified
                     _renew(claims, pid, "uploaded")
                     store.put_json(f"done/{pid}.json", {"part": pid, "outputs": outputs, "at": now()})
@@ -769,8 +1001,10 @@ def run(queue_path, store, stages, work, *, fetcher=fetch, idle_shutdown=DEFAULT
                         # a failing stage or upload is not tried again in this run; a failing download is, part_retries times
                         failed.add(pid)
                         counts["failed"] += 1
+                        _give_up(pwork)  # given up: its raw files and outputs go (kept only while the part may
+                        # be retried: a download retry resumes from them); the stage logs stay
                         _release(claims, pid, log)
-                        log(f"FAILED {pid}: {e}")
+                        log(f"FAILED {pid}: {e} (its raw files and outputs are deleted)")
                     else:
                         log(f"failed {pid} (try {tries[pid]} of {part_retries + 1}), will retry after the other parts: {e}")
             if worked:
@@ -784,6 +1018,24 @@ def run(queue_path, store, stages, work, *, fetcher=fetch, idle_shutdown=DEFAULT
                     subprocess.run(shlex.split(on_idle))
                 return counts
             sleep(poll)
+
+
+def _give_up(pwork):
+    """A part given up: delete its raw files and stage outputs, keep its stage logs (<NN>-<stage>.log, named in the
+    error), and remove the folder if nothing is left."""
+    if not pwork.exists():
+        return
+    for child in pwork.iterdir():
+        if child.is_file() and not child.is_symlink() and child.suffix == ".log":
+            continue
+        try:
+            shutil.rmtree(child, ignore_errors=True) if child.is_dir() and not child.is_symlink() else child.unlink()
+        except OSError:  # a file that cannot be deleted must not end the run
+            pass
+    try:
+        pwork.rmdir()
+    except OSError:  # logs are left
+        pass
 
 
 def _held_by_others(queue_path, store, claims, failed, counts, log):
@@ -878,16 +1130,20 @@ def _download_state(part, work, store, fetcher, claims=None, dl=None):
     return raw
 
 
-def dry_run(queue_path, stages, store_spec, log=print):
-    """The plan, without reading or writing the store."""
+def dry_run(queue_path, stages, store_spec, log=print, *, worker_class, upload, skip=None):
+    """The plan, without reading or writing the store; refused (QueueRefused, UploadListError) as run() would be."""
     queue = read_queue(queue_path)
-    log(f"dry run: {len(queue)} parts, {len(stages)} stages, store {store_spec}")
+    upload, skip = check_upload_allow(upload), check_upload_allow(skip, "skip", required=False)
+    check_worker_class(queue, worker_class, store_spec, known_workers())
+    log(f"dry run: {len(queue)} parts, {len(stages)} stages, store {store_spec} ({worker_class}), "
+        f"upload only {', '.join(upload)}; leave out {', '.join(skip) or 'nothing'}; any other output fails its part")
     for p in queue:
         log(f"part {p['part']}: download {len(p['files'])} file(s), {sum(int(f['bytes']) for f in p['files'])} bytes, "
             f"each checked against its sha256 (resumed with a Range request after an error); "
             f"claim claims/{p['part']}.json first (conditional put, If-None-Match); "
             f"stages {', '.join(s['name'] for s in stages)}; "
-            f"upload to out/{p['part']}/, verify, delete local, then done/{p['part']}.json")
+            f"upload the files that match the upload list to out/{p['part']}/<path> (none with a downloaded file's "
+            f"sha256), verify, delete local, then done/{p['part']}.json")
     return len(queue)
 
 
@@ -899,11 +1155,18 @@ def main(argv=None):
     g.add_argument("--sha256sums", help="a folder with a SHA256SUMS file (sample-1pct)")
     g.add_argument("--source-list", help="T02 R2's source_list_v1_files.csv")
     q.add_argument("--pack", action="append", help="only these packs (with --source-list)")
+    q.add_argument("--sources", help="the source list whose `worker` column gives each pack's worker class (with "
+                   "--source-list; default: source_list_v1.csv next to it)")
+    q.add_argument("--worker-class", choices=sorted(WORKER_CLASSES), help="the parts' worker class (with --sha256sums, "
+                   "which has no source list)")
     q.add_argument("--out", required=True)
     r = sub.add_parser("run")
     r.add_argument("--queue", required=True)
     r.add_argument("--stages", required=True)
-    r.add_argument("--store", required=True, help="a local folder or s3://bucket/prefix")
+    r.add_argument("--store", required=True, help="a local folder or s3://bucket/prefix, with /corpus/shared/ (for "
+                   "--worker-class shared) or /corpus/private/ (tsai-only) in it")
+    r.add_argument("--worker-class", required=True, choices=sorted(WORKER_CLASSES), help="the class of this worker "
+                   "and store: every queue part must have it, or the run is refused")
     r.add_argument("--work", required=True, help="local scratch folder for downloads and stage outputs")
     r.add_argument("--idle-shutdown", type=float, default=DEFAULT_IDLE_SHUTDOWN)
     r.add_argument("--poll", type=float, default=30)
@@ -921,16 +1184,40 @@ def main(argv=None):
     r.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "make-queue":
-        parts = queue_from_sha256sums(a.sha256sums) if a.sha256sums else queue_from_source_list(a.source_list, a.pack)
+        if a.sha256sums and not a.worker_class:
+            ap.error("--sha256sums needs --worker-class")
+        if a.source_list and a.worker_class:
+            ap.error("--worker-class is for --sha256sums; with --source-list each pack's class comes from the source list")
+        try:
+            other = []
+            parts = (queue_from_sha256sums(a.sha256sums, a.worker_class, other) if a.sha256sums else
+                     queue_from_source_list(a.source_list, a.pack, a.sources))
+        except QueueRefused as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
         with open(a.out, "w", encoding="utf-8") as f:
             f.writelines(json.dumps(p, sort_keys=True) + "\n" for p in parts)
-        print(f"wrote {a.out}: {len(parts)} parts, {sum(len(p['files']) for p in parts)} files")
+        by = defaultdict(int)
+        for p in parts:
+            by[p["worker"]] += 1
+        print(f"wrote {a.out}: {len(parts)} parts, {sum(len(p['files']) for p in parts)} files; worker class: "
+              + (", ".join(f"{k} {v}" for k, v in sorted(by.items())) or "none")
+              + (f"; left out {len(other)} shards of the other class (queue them with the other --worker-class)"
+                 if other else ""))
         return 0
     if a.claim_ttl <= 0:
         ap.error("--claim-ttl must be more than 0 seconds")
-    stages = json.loads(Path(a.stages).read_text(encoding="utf-8"))["stages"]
+    spec_file = json.loads(Path(a.stages).read_text(encoding="utf-8"))
+    stages = spec_file["stages"]
+    try:
+        upload = check_upload_allow(spec_file.get("upload"))
+        skip = check_upload_allow(spec_file.get("skip"), "skip", required=False)
+        check_worker_class(read_queue(a.queue), a.worker_class, a.store, known_workers())  # before the store is opened
+    except (QueueRefused, UploadListError) as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
     if a.dry_run:
-        dry_run(a.queue, stages, a.store)
+        dry_run(a.queue, stages, a.store, worker_class=a.worker_class, upload=upload, skip=skip)
         return 0
     if a.idle_shutdown <= a.claim_ttl:
         print(f"warning: --idle-shutdown {a.idle_shutdown:g} s is not longer than --claim-ttl {a.claim_ttl:g} s: if another "
@@ -939,9 +1226,13 @@ def main(argv=None):
               "worker's idle window, its parts are listed in the summary as claimed by another worker, and a worker "
               "must be run again.)", file=sys.stderr)
     t0 = time.time()
-    c = run(a.queue, open_store(a.store), stages, a.work, idle_shutdown=a.idle_shutdown, poll=a.poll,
-            on_idle=a.on_idle, worker_id=a.worker_id, claim_ttl=a.claim_ttl, part_retries=a.part_retries,
-            download_attempts=a.download_attempts)
+    try:
+        c = run(a.queue, open_store(a.store), stages, a.work, worker_class=a.worker_class, upload=upload, skip=skip,
+                idle_shutdown=a.idle_shutdown, poll=a.poll, on_idle=a.on_idle, worker_id=a.worker_id,
+                claim_ttl=a.claim_ttl, part_retries=a.part_retries, download_attempts=a.download_attempts)
+    except QueueRefused as e:  # a queue line of another class was added while the run went on
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
     held = ""
     if c.held:
         first = min(exp for _, exp in c.held.values())

@@ -15,11 +15,11 @@ file for this, so it is a standalone module with a function interface and CPU te
 
 | TSAI's point | In `stream_v1.py` |
 |---|---|
-| queue of parts | A JSON-lines file, one part per line: `{"part", "files": [{"name", "url", "bytes", "sha256"}]}`. `make-queue` builds it from T02 R2's file list (#1295, `source_list_v1_files.csv`, one part per Hub file at its pinned revision) or from a folder's `SHA256SUMS` (sample-1pct: one part per shard). The file is read again when the parts in hand are done, so parts can be added while it runs. |
+| queue of parts | A JSON-lines file, one part per line: `{"part", "worker", "files": [{"name", "url", "bytes", "sha256"}]}` (`worker`: the part's worker class, T02 R9). `make-queue` builds it from T02 R2's file list (#1295, `source_list_v1_files.csv`, one part per Hub file at its pinned revision) or from a folder's `SHA256SUMS` (sample-1pct: one part per shard). The file is read again when the parts in hand are done, so parts can be added while it runs (each part once: a part id that appears twice stops the run). |
 | per-part state and done markers in S3 | `state/<part>.json` (status, attempt, outputs, error) and `done/<part>.json`, in the store: a local folder or `s3://bucket/prefix` (boto3, with credentials from the environment only). |
 | idempotent restart | A part with a done marker is skipped. A part without one starts again from the download, and its leftover stage outputs are cleared; its `raw/` folder is kept, so a partial download resumes. The done marker is written last, after every upload is verified. |
 | download N+1 while processing N | One background thread downloads the next part, and checks each file's bytes and sha256, while the stages run on the current one. At most two parts are on local disk. |
-| delete raw only after verified upload | Each output is uploaded, then read back from the store: S3's own `ChecksumSHA256` (sent with the upload, read with `head_object`), or the file itself in a local store. The raw files and local outputs are deleted only when every output of the part matches. |
+| delete raw only after verified upload | Each output is uploaded, then read back from the store: S3's own `ChecksumSHA256` (sent with the upload, read with `head_object`), or the file itself in a local store. The raw files and local outputs are deleted when every output of the part matches, and when the part is given up (T02 R9). Only the outputs on the stages file's `upload` list are uploaded (T02 R9). |
 | idle shutdown | When no part is left for `--idle-shutdown` seconds, the run stops, and runs `--on-idle` (for example a shutdown command) if one is given. |
 | Team 1's stages | The stages are commands from a JSON file, run in order with `{in}`, `{out}`, `{part}`, `{python}` and `{here}` filled in. `stages_team1_template.json` gives Team 1's per-part commands: `clean_job.py`, `f2_part.py` (fingerprint set v3.2, `6d579bdf`; the shards stage's provenance refuses `run_f2_v3.py`'s set v3) and `run_shards.py`. |
 | AWS | `--dry-run` prints the plan: parts, bytes, stages and store keys. It reads and writes nothing; tested. |
@@ -32,9 +32,14 @@ shard's manifest, the `.bin` header and size, the index (int64, from 0 to `token
 EOS at the end of every document and nowhere else. It writes the checked shard and a report as its output.
 
 ```bash
-python3 -I teams/02-data-b/pipeline/stream_v1.py make-queue --sha256sums <sample-1pct folder> --out queue.jsonl
-python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue queue.jsonl \
-    --stages teams/02-data-b/pipeline/stages_sample1pct.json --store store --work work --idle-shutdown 0 --poll 0
+# since T02 R9: once per worker class (sample-1pct holds tsai-only packs too: code-*, en-dclm, en-nemotroncc*)
+for c in shared:shared tsai-only:private; do
+  python3 -I teams/02-data-b/pipeline/stream_v1.py make-queue --sha256sums <sample-1pct folder> \
+      --worker-class ${c%%:*} --out queue-${c%%:*}.jsonl
+  python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue queue-${c%%:*}.jsonl --worker-class ${c%%:*} \
+      --stages teams/02-data-b/pipeline/stages_sample1pct.json --store store/corpus/${c##*:} --work work-${c%%:*} \
+      --idle-shutdown 0 --poll 0
+done
 ```
 
 | Run | Result |
@@ -46,6 +51,10 @@ python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue queue.jsonl \
 | the same command again | done 50, skipped 30; 80 done markers; the work folder is empty |
 | one real Hub file over https (a 67,566-byte `cadj-commits` file of corpus v1, at its pinned revision) | downloaded, sha256 checked, processed, uploaded and verified |
 | `--dry-run` on the queue of #1223 group 1 (Punjabi and Assamese, 19 files) to `s3://…` | the plan printed; nothing read or written |
+
+This rehearsal ran before T02 R9. Since R9, `stages_sample1pct.json` uploads only the check report (`*.check.json`):
+the check stage copies the shard to its output, and those copies have the downloaded files' sha256, which the upload
+refuses.
 
 ## Not done here (needs a decision or a run on TSAI's side)
 
@@ -149,15 +158,67 @@ is never finished twice, though the work done up to then is wasted.
   `replace_json_if` is refused at the start with a `TypeError`.
 - `--dry-run` prints, for each part, the claim it would make: `claims/<part>.json` with `If-None-Match`.
 
+## Store guard (T02 R9, TSAI's review of 4 Dec)
+
+TSAI found two ways for data to reach the wrong place. Both are refused now, and tested in both directions.
+- **A tsai-only source on a shared store.** `make-queue` tags every queue line with its worker class (`"worker":
+  "shared"` or `"tsai-only"`), from the `worker` column of `source_list_v1.csv` (next to the file list, or
+  `--sources`). A pack that is not in the source list, or a worker value that is neither, is refused. A
+  `--sha256sums` queue needs `--worker-class` and holds only that class's shards (a shard's class is its pack's in the
+  source list; the others are counted as left out), so sample-1pct is queued once per class. `run` needs `--worker-class shared|tsai-only`
+  and a store whose key prefix (after the bucket) contains exactly one of `/corpus/shared/` (shared) and
+  `/corpus/private/` (tsai-only); an S3 prefix with an empty, `.` or `..` segment is refused, and a local folder is
+  resolved first (symlinks, `..`). Before the store is opened, and before `--dry-run` prints anything, the run is
+  refused (exit 2, `refused: …` on stderr) if the store is not the class's, if any queue line has another class or
+  none (a queue made before R9), or if a line's pack has another class in the repository's `source_list_v1.csv` (a
+  queue tag edited by hand, or made with another `--sources`). Part ids must be file names and appear once. The queue
+  is checked again each time the loop reads it, so a line added later stops the run before that part is claimed; the
+  claims the run holds then are released, and the run exits 2 without running `--on-idle`. TSAI's case: `make-queue
+  --pack code-go` writes 24 parts with `worker class: tsai-only 24`, and `run --store s3://…/corpus/shared/
+  --worker-class shared`, with or without `--dry-run`, is refused.
+- **Raw bytes in the store.** The stages file has an `upload` list and a `skip` list of file-name patterns: a fixed
+  name, or `*` and a fixed ending. A stages file without `upload` is refused, and so is a pattern that matches any
+  name (`*`, `*.*`) or holds a space. Of the last stage's output, the files that match `upload` are uploaded (to
+  `out/<part>/<relative path>`); the files that match only `skip` are left out (listed in the log and in the part's
+  state, `left_out`); any other file, a symlink, or anything that is not a regular file fails the part before anything
+  is uploaded, so a list that misses an output shows up at once instead of losing the file. Before anything is
+  uploaded, every file to upload is checked against the sha256 of the part's downloaded files (from the queue, or, for
+  a source that publishes none, such as HPLT, computed right after the download, before any stage runs): if one is
+  the same, the part fails and nothing of it is uploaded.
+  - Team 1 template: `upload` is what `run_shards.py` writes in streaming mode: the shard files (`*.bin`,
+    `*.idx.npy`, `*.docs.parquet`), the JSON files (shard manifest, quality report, part manifest,
+    `cleaning_pipeline.json`, `shards_summary.json`), and the MinHash signature files that R2's global dedup reads
+    (`*.sig.npy`, `*.csig.npy`, `*.docs.npz`, `*.code.npy`, `*.wsh.npy`, `*.numd.npy`, from `part_signature.py`).
+    `skip`: `*.dump.md`, a readable dump of documents (Team 1 and TSAI may move it to `upload`). A test checks the
+    list against Team 1's streamed part of record (`jobs/2026-12-04-corpus-v1-stream-v13`).
+  - sample-1pct rehearsal: the check stage copies the shard to its output, so only the check report is uploaded
+    (`*.check.json`), and the copies are on `skip`.
+  - TSAI's case, a stage that copies its input: with `*.bin, *.json` the raw `rawfile.txt` is on neither list (the
+    part fails, nothing is uploaded); with `*.txt` it is on the list but has the download's sha256 (refused, nothing
+    is uploaded).
+- **The raw files of a part given up are deleted.** When a part counts as failed for good (a stage or upload error,
+  the last download try, or the claim step failing 3 times), its raw files and stage outputs are deleted; its stage
+  logs (`<NN>-<stage>.log`, which the error names) stay. While a failed download may still be retried in the run, its
+  `raw/` is kept, so the retry resumes with a Range request. A part that has a done marker (from any worker) has its
+  local folder deleted when the run comes to it.
+
+What the guard does not do: it trusts the `worker` column of the repository's source list and the store prefix; if
+`stream_v1.py` runs without the repository's `supply/source_list_v1.csv` next to its folder (a warning is logged), or a
+part id is of neither form (`<pack>--<file>`, `<pack>-<split>-<6 digits>`), only the queue tag is checked; the
+bucket's own access rules (who may write `/corpus/private/`) are on TSAI's side. A stage that changes the raw bytes in
+any way (compresses or re-encodes them) is not caught by the sha256 check; the upload list is what keeps such files
+out, so it should name only the stage's real output types.
+
 ## Tests
 
-`cd teams/02-data-b/pipeline && python3 test_stream_v1.py`: 140 CPU tests on tiny shards in a temporary
+`cd teams/02-data-b/pipeline && python3 test_stream_v1.py`: 173 CPU tests on tiny shards in a temporary
 folder (no network except a server on 127.0.0.1, no AWS). They cover:
 - every part done, every upload verified, the raw files deleted;
 - a second run redoes nothing;
 - a run killed during a download resumes;
 - a wrong sha256 fails only its part;
-- a failing stage keeps the raw files, writes no done marker and is not tried again;
+- a failing stage writes no done marker, is not tried again and has its raw files and outputs deleted (its log
+  stays);
 - the next download starts before the current part is done;
 - the idle shutdown runs `--on-idle`;
 - parts added to the queue while idle are picked up;
@@ -184,7 +245,22 @@ folder (no network except a server on 127.0.0.1, no AWS). They cover:
   progress; a renewal whose answer was lost, and one whose read-back failed, is not reported as lost, while a claim of
   another run with the same worker id is; the upload stops when the claim is lost; the S3 stub's 409 retry, a replace of
   a missing key, the botocore check and the separate claims client; a network read error of any kind (SSL, `ENETRESET`)
-  is retried with the right Range.
+  is retried with the right Range;
+- T02 R9: make-queue tags each part with its pack's worker class and refuses an unknown pack or class; a tsai-only
+  queue is refused on a shared store and a shared queue on a private one (run, dry run, the command line), and so is a
+  mixed queue, a queue line without a class, a store with neither or both class folders, and a worker class that is not
+  the store's; each class runs on its own store; a tsai-only line added while the run goes on stops it before that part
+  is claimed, and the claims held then are released; a queue tag that disagrees with the repository's source list is
+  refused (both id forms); part ids must be file names and unique; S3 prefixes are read after the bucket, with no
+  empty, `.` or `..` segment, and local ones resolved (symlink, `..`, relative); on the real file lists, every pack
+  has a class and `--pack code-go` gives 24 tsai-only parts, refused on a shared store; only the outputs on the
+  upload list are uploaded, those on the skip list are recorded in `left_out`, and an output on neither list, or a
+  symlink, fails the part with nothing uploaded; a copy of the input is refused by its sha256 even under an allowed
+  name; a file with no published sha256 is hashed before the stages run; bad lists are refused; the two stages files
+  have valid lists; a `--sha256sums` queue holds only its class's shards (real pack ids) and each class runs on its
+  own store; the Team 1 template uploads every file of Team 1's streamed part of record and the MinHash
+  files; a failed download's raw file is kept for its retries and deleted when the part is given up, also after
+  failed claims; a part done elsewhere loses its leftover raw files.
 
 ## Files
 
@@ -192,6 +268,6 @@ folder (no network except a server on 127.0.0.1, no AWS). They cover:
 |---|---|
 | `stream_v1.py` | the orchestrator (standard library; boto3 only for an `s3://` store) |
 | `check_shard_v1.py` | the rehearsal stage (numpy) |
-| `stages_sample1pct.json` | the rehearsal's stage list |
-| `stages_team1_template.json` | Team 1's per-part stages, to fill in and run on TSAI's side |
-| `test_stream_v1.py` | 140 tests |
+| `stages_sample1pct.json` | the rehearsal's stage list and upload list |
+| `stages_team1_template.json` | Team 1's per-part stages and upload list, to fill in and run on TSAI's side |
+| `test_stream_v1.py` | 173 tests |

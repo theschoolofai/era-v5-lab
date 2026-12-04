@@ -3,10 +3,12 @@
 no AWS). Run from this folder:
     python3 test_stream_v1.py
 """
+import ast
 import base64
 import contextlib
 import csv
 import errno
+import fnmatch
 import hashlib
 import http.server
 import io
@@ -34,6 +36,21 @@ import stream_v1 as sv  # noqa: E402
 
 EOS = 130822
 CHECK = [{"name": "check", "cmd": ["{python}", "-I", "{here}/check_shard_v1.py", "--in", "{in}", "--out", "{out}"]}]
+# T02 R9: what the test stages may upload. check_shard_v1 copies its input shard to its output (those copies are refused,
+# they are downloaded bytes), so only its report goes; REV writes each input file reversed, as <name>.rev.
+UP = ["*.check.json", "*.rev"]
+SKIP = ["*.bin", "*.idx.npy", "*.json"]  # the check stage's copies of the shard
+REV = ("[pathlib.Path(sys.argv[2], f.name + '.rev').write_bytes(f.read_bytes()[::-1]) "
+       "for f in pathlib.Path(sys.argv[1]).iterdir()]")
+_run = sv.run
+
+
+def RUN(*a, **kw):
+    """sv.run for a shared store (the tests' stores are under corpus/shared) with the test stages' upload list."""
+    kw.setdefault("worker_class", "shared")
+    kw.setdefault("upload", UP)
+    kw.setdefault("skip", SKIP)
+    return _run(*a, **kw)
 
 
 def write_shard(folder, sid, docs):
@@ -50,6 +67,32 @@ def write_shard(folder, sid, docs):
     (folder / f"{sid}.json").write_text(json.dumps(m), encoding="utf-8")
 
 
+def write_sources(folder, workers, name="source_list_v1.csv"):
+    """A source list with only the columns make-queue reads: pack_id and worker."""
+    p = Path(folder) / name
+    with open(p, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["lane", "pack_id", "worker"])
+        w.writeheader()
+        for pack, worker in workers.items():
+            w.writerow(dict(lane="x", pack_id=pack, worker=worker))
+    return p
+
+
+def write_files(folder, packs):
+    """A file list (source_list_v1_files.csv shape) with one local file per pack; returns its path."""
+    p = Path(folder) / "files.csv"
+    with open(p, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["lane", "pack_id", "hub_id", "revision", "path", "bytes", "sha256", "url"])
+        w.writeheader()
+        for pack in packs:
+            d = f"text of {pack}\n".encode()
+            src = Path(folder) / f"{pack}.txt"
+            src.write_bytes(d)
+            w.writerow(dict(lane="x", pack_id=pack, hub_id="h/x", revision="r", path=f"{pack}/rawfile.txt",
+                            bytes=len(d), sha256=hashlib.sha256(d).hexdigest(), url=str(src)))
+    return p
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -59,10 +102,10 @@ class Base(unittest.TestCase):
             write_shard(src / "shards", f"ind-xx-fw2-train-{i:06d}", [[5, 6, 7], [8] * (i + 1)])
         lines = [f"{sv.sha256_file(p)}  shards/{p.name}" for p in sorted((src / "shards").iterdir())]
         (src / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        self.parts = sv.queue_from_sha256sums(src)
+        self.parts = sv.queue_from_sha256sums(src, "shared")
         self.queue = self.tmp / "queue.jsonl"
         self.write_queue(self.parts)
-        self.store = sv.LocalStore(self.tmp / "store")
+        self.store = sv.LocalStore(self.tmp / "corpus" / "shared")
         self.work = self.tmp / "work"
         self.events = []
 
@@ -74,13 +117,13 @@ class Base(unittest.TestCase):
 
     def run_once(self, **kw):
         kw.setdefault("idle_shutdown", 0)
-        return sv.run(self.queue, self.store, kw.pop("stages", CHECK), self.work, poll=0, log=self.log, **kw)
+        return RUN(self.queue, self.store, kw.pop("stages", CHECK), self.work, poll=0, log=self.log, **kw)
 
     def log(self, msg):
         self.events.append((time.monotonic(), msg))
 
     def done(self):
-        return sorted(p.name for p in (self.tmp / "store" / "done").glob("*.json"))
+        return sorted(p.name for p in (self.tmp / "corpus" / "shared" / "done").glob("*.json"))
 
 
 class Loop(Base):
@@ -92,17 +135,18 @@ class Loop(Base):
         self.assertEqual(len(self.done()), 3)
         for p in self.parts:
             d = self.store.get_json(f"done/{p['part']}.json")
-            self.assertEqual(len(d["outputs"]), 4)  # the three shard files and the check report
+            self.assertEqual([o["key"].rsplit("/", 1)[1] for o in d["outputs"]], [f"{p['part']}.check.json"])
+            # only the check report: the shard files in the stage's output are copies of the downloaded ones (T02 R9)
             for o in d["outputs"]:
                 self.assertEqual(self.store.stat(o["key"]), (o["bytes"], o["sha256"]))
         self.assertEqual([p.name for p in self.work.iterdir() if p.name != ".worker-id"], [])  # raw and outputs deleted
 
     def test_restart_redoes_nothing(self):
         self.run_once()
-        stamps = {p: p.stat().st_mtime_ns for p in (self.tmp / "store").rglob("*") if p.is_file()}
+        stamps = {p: p.stat().st_mtime_ns for p in (self.tmp / "corpus" / "shared").rglob("*") if p.is_file()}
         c = self.run_once()
         self.assertEqual(c, {"done": 0, "failed": 0, "skipped": 3, "claimed_elsewhere": 0})
-        self.assertEqual(stamps, {p: p.stat().st_mtime_ns for p in (self.tmp / "store").rglob("*") if p.is_file()})
+        self.assertEqual(stamps, {p: p.stat().st_mtime_ns for p in (self.tmp / "corpus" / "shared").rglob("*") if p.is_file()})
 
     def test_killed_run_resumes(self):
         third = self.parts[2]["part"]
@@ -129,12 +173,13 @@ class Loop(Base):
         self.assertIn("sha256", st["error"])
         self.assertFalse(self.store.exists(f"done/{parts[1]['part']}.json"))
 
-    def test_failed_stage_keeps_raw_and_no_done_marker(self):
+    def test_failed_stage_deletes_raw_and_writes_no_done_marker(self):
         stages = [{"name": "boom", "cmd": ["{python}", "-c", "import sys; sys.exit(3)"]}]
         c = self.run_once(stages=stages)
         self.assertEqual((c["done"], c["failed"]), (0, 3))  # a failing stage is not tried again in this run
         self.assertEqual([self.store.get_json(f"state/{p['part']}.json")["attempt"] for p in self.parts], [1, 1, 1])
-        self.assertTrue((self.work / self.parts[0]["part"] / "raw").exists())  # kept to look at
+        left = sorted(p.name for p in (self.work / self.parts[0]["part"]).iterdir())
+        self.assertEqual(left, ["00-boom.log"])  # given up: raw files and outputs deleted, the log named in the error kept
         self.assertIn("exited 3", self.store.get_json(f"state/{self.parts[0]['part']}.json")["error"])
 
     def test_next_download_overlaps_processing(self):
@@ -154,15 +199,15 @@ class Loop(Base):
         braces = [{"name": "json", "cmd": ["{python}", "-c", "import json, pathlib, sys; pathlib.Path(sys.argv[1], "
                                            "'n.json').write_text(json.dumps({'part': sys.argv[2]}))",
                                            "{out}", "{part}"]}]
-        self.assertEqual(self.run_once(stages=braces)["done"], 3)
+        self.assertEqual(self.run_once(stages=braces, upload=["n.json"])["done"], 3)
         key = f"out/{self.parts[0]['part']}/n.json"
-        self.assertEqual(json.loads((self.tmp / "store" / key).read_text()), {"part": self.parts[0]["part"]})
+        self.assertEqual(json.loads((self.tmp / "corpus" / "shared" / key).read_text()), {"part": self.parts[0]["part"]})
 
     def test_idle_shutdown_runs_on_idle(self):
         self.write_queue([])
         flag = self.tmp / "idle.flag"
         clock = iter(range(0, 1000, 10))
-        c = sv.run(self.queue, self.store, CHECK, self.work, idle_shutdown=30, poll=0, log=self.log,
+        c = RUN(self.queue, self.store, CHECK, self.work, idle_shutdown=30, poll=0, log=self.log,
                    clock=lambda: next(clock), sleep=lambda s: None,
                    on_idle=f"{sys.executable} -c \"open(r'{flag}', 'w').close()\"")
         self.assertEqual(c["done"], 0)
@@ -177,7 +222,7 @@ class Loop(Base):
             if calls["n"] == 1:
                 self.write_queue(self.parts[:2])
         clock = iter(range(0, 1000, 1))
-        c = sv.run(self.queue, self.store, CHECK, self.work, idle_shutdown=5, poll=0, log=self.log,
+        c = RUN(self.queue, self.store, CHECK, self.work, idle_shutdown=5, poll=0, log=self.log,
                    clock=lambda: next(clock), sleep=sleep)
         self.assertEqual(c["done"], 2)
 
@@ -185,19 +230,21 @@ class Loop(Base):
 class Plan(Base):
     def test_dry_run_reads_and_writes_nothing(self):
         lines = []
-        n = sv.dry_run(self.queue, CHECK, "s3://bucket/prefix", log=lines.append)
+        n = sv.dry_run(self.queue, CHECK, "s3://bucket/corpus/shared/x", log=lines.append, worker_class="shared",
+                       upload=UP)
         self.assertEqual(n, 3)
         self.assertIn("3 parts", lines[0])
         self.assertIn(f"claim claims/{self.parts[0]['part']}.json first (conditional put, If-None-Match", lines[1])
-        self.assertFalse((self.tmp / "store").exists())
+        self.assertFalse((self.tmp / "corpus" / "shared").exists())
 
     def test_main_dry_run_and_make_queue(self):
         q = self.tmp / "q.jsonl"
-        self.assertEqual(sv.main(["make-queue", "--sha256sums", str(self.tmp / "src"), "--out", str(q)]), 0)
+        self.assertEqual(sv.main(["make-queue", "--sha256sums", str(self.tmp / "src"), "--worker-class", "shared",
+                                  "--out", str(q)]), 0)
         self.assertEqual(len(sv.read_queue(q)), 3)
         st = self.tmp / "stages.json"
-        st.write_text(json.dumps({"stages": CHECK}), encoding="utf-8")
-        self.assertEqual(sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", "s3://b/p",
+        st.write_text(json.dumps({"stages": CHECK, "upload": UP, "skip": SKIP}), encoding="utf-8")
+        self.assertEqual(sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", "s3://b/corpus/shared/p", "--worker-class", "shared",
                                   "--work", str(self.work), "--dry-run"]), 0)
         self.assertFalse(self.work.exists())
 
@@ -210,8 +257,10 @@ class Plan(Base):
                             path="data/pan_Guru/train/000_00000.parquet", bytes=10, sha256="ff"))
             w.writerow(dict(lane="indic", pack_id="ind-as-fw2", hub_id="HuggingFaceFW/fineweb-2", revision="abc",
                             path="data/asm_Beng/train/000_00000.parquet", bytes=5, sha256="ee"))
+        write_sources(self.tmp, {"ind-pa-fw2": "shared", "ind-as-fw2": "shared"})
         q = sv.queue_from_source_list(p, ["ind-pa-fw2"])
         self.assertEqual(len(q), 1)
+        self.assertEqual(q[0]["worker"], "shared")
         self.assertEqual(q[0]["files"][0]["url"], "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2/resolve/abc/"
                                                   "data/pan_Guru/train/000_00000.parquet")
 
@@ -224,6 +273,7 @@ class Plan(Base):
             w.writerow(dict(lane="indic", pack_id="ind-hi-hplt", hub_id="data.hplt-project.org/three/sorted",
                             revision="0c9f", path="hin_Deva/5_1.jsonl.zst", bytes=10, sha256="",
                             url="https://data.hplt-project.org/three/sorted/hin_Deva/5_1.jsonl.zst"))
+        write_sources(self.tmp, {"ind-hi-hplt": "shared"})
         q = sv.queue_from_source_list(p, ["ind-hi-hplt"])
         self.assertEqual(q[0]["files"][0]["url"], "https://data.hplt-project.org/three/sorted/hin_Deva/5_1.jsonl.zst")
         self.assertEqual(q[0]["files"][0]["sha256"], "")
@@ -293,12 +343,12 @@ class FakeS3:
 class S3(Base):
     def test_s3_store_end_to_end_with_a_stub_client(self):
         fake = FakeS3()
-        self.store = sv.S3Store("s3://bucket/run1", client=fake)
+        self.store = sv.S3Store("s3://bucket/corpus/shared/run1", client=fake)
         c = self.run_once()
         self.assertEqual(c["done"], 3)
-        self.assertTrue(all(k.startswith("run1/") for k in fake.objects))
-        key = next(k for k in fake.objects if k.endswith(".bin"))
-        self.assertEqual(self.store.stat(key[len("run1/"):])[1], hashlib.sha256(fake.objects[key][0]).hexdigest())
+        self.assertTrue(all(k.startswith("corpus/shared/run1/") for k in fake.objects))
+        key = next(k for k in fake.objects if k.endswith(".check.json"))
+        self.assertEqual(self.store.stat(key[len("corpus/shared/run1/"):])[1], hashlib.sha256(fake.objects[key][0]).hexdigest())
         self.assertFalse(self.store.exists("done/nothing.json"))
 
 
@@ -465,7 +515,7 @@ class Resume(unittest.TestCase):
         self.assertEqual(self.res.requests, [None])
 
     def part(self, data):
-        return {"part": "p", "files": [{"name": "f.bin", "url": self.url, "bytes": len(data),
+        return {"part": "p", "worker": "shared", "files": [{"name": "f.bin", "url": self.url, "bytes": len(data),
                                         "sha256": hashlib.sha256(data).hexdigest()}]}
 
     def test_sha_mismatch_after_a_resume_fetches_once_more_from_zero(self):
@@ -504,7 +554,7 @@ class Resume(unittest.TestCase):
         self.assertEqual(self.res.requests, [None])
 
     def test_a_restart_keeps_raw_and_drops_stage_output(self):
-        store = sv.LocalStore(self.tmp / "store")
+        store = sv.LocalStore(self.tmp / "corpus" / "shared")
         work = self.tmp / "work"
         (work / "p" / "raw").mkdir(parents=True)
         (work / "p" / "raw" / "f.bin").write_bytes(self.data[:5000])
@@ -564,19 +614,18 @@ class RunWithDownloads(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.hub = Hub()
-        self.store = sv.LocalStore(self.tmp / "store")
+        self.store = sv.LocalStore(self.tmp / "corpus" / "shared")
         self.work = self.tmp / "work"
         self.queue = self.tmp / "q.jsonl"
         self.parts = []
         for i in range(3):
             d = blob(5000, seed=i + 3)
             url = self.hub.add(f"/p{i}.bin", d)
-            self.parts.append({"part": f"p{i}", "files": [{"name": "d.bin", "url": url, "bytes": len(d),
+            self.parts.append({"part": f"p{i}", "worker": "shared", "files": [{"name": "d.bin", "url": url, "bytes": len(d),
                                                            "sha256": hashlib.sha256(d).hexdigest()}]})
         self.queue.write_text("".join(json.dumps(p) + "\n" for p in self.parts), encoding="utf-8")
         self.events = []
-        self.copy = [{"name": "copy", "cmd": ["{python}", "-c", "import shutil, sys; "
-                                              "shutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True)",
+        self.copy = [{"name": "copy", "cmd": ["{python}", "-c", "import pathlib, sys; " + REV,
                                               "{in}", "{out}"]}]
 
     def tearDown(self):
@@ -585,7 +634,7 @@ class RunWithDownloads(unittest.TestCase):
 
     def run_(self, **kw):
         kw.setdefault("download_opts", {"sleep": lambda s: None, "backoff": 0})
-        return sv.run(self.queue, self.store, self.copy, self.work, idle_shutdown=0, poll=0, log=self.events.append, **kw)
+        return RUN(self.queue, self.store, self.copy, self.work, idle_shutdown=0, poll=0, log=self.events.append, **kw)
 
     def test_a_download_that_keeps_failing_fails_only_its_part_after_the_retries(self):
         self.hub.res["/p1.bin"].script = [{"status": 404}] * 10
@@ -742,7 +791,7 @@ class ClaimsTests:
             write_shard(src / "shards", f"ind-xx-fw2-train-{i:06d}", [[5, 6, 7], [8] * (i + 1)])
         lines = [f"{sv.sha256_file(p)}  shards/{p.name}" for p in sorted((src / "shards").iterdir())]
         (src / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        parts = sv.queue_from_sha256sums(src)
+        parts = sv.queue_from_sha256sums(src, "shared")
         q = self.tmp / "queue.jsonl"
         q.write_text("".join(json.dumps(p) + "\n" for p in parts), encoding="utf-8")
         return parts, q
@@ -750,14 +799,14 @@ class ClaimsTests:
     def test_a_part_with_a_done_marker_is_skipped_before_any_claim(self):
         parts, q = self.shard_parts()
         self.store.put_json(f"done/{parts[0]['part']}.json", {"part": parts[0]["part"]})
-        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None)
+        c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None)
         self.assertEqual((c["done"], c["skipped"]), (2, 1))
         self.assertEqual(self.store.get_json_etag(f"claims/{parts[0]['part']}.json"), (None, None))
 
     def test_a_part_claimed_by_a_live_worker_is_left_alone(self):
         parts, q = self.shard_parts()
         self.assertTrue(sv.Claims(self.store, "other", 3600).acquire(parts[1]["part"]))
-        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
         self.assertEqual(c, {"done": 2, "failed": 0, "skipped": 0, "claimed_elsewhere": 1})
         self.assertFalse(self.store.exists(f"done/{parts[1]['part']}.json"))
         self.assertEqual(self.store.get_json_etag(f"state/{parts[1]['part']}.json"), (None, None))  # no state written
@@ -766,7 +815,7 @@ class ClaimsTests:
     def test_a_claim_that_expired_is_taken_by_run(self):
         parts, q = self.shard_parts()
         sv.Claims(self.store, "other", -5).acquire(parts[1]["part"])  # already expired
-        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
         self.assertEqual((c["done"], c["claimed_elsewhere"]), (3, 0))
 
     def test_when_the_claim_is_lost_the_part_is_dropped_without_upload_or_done_marker(self):
@@ -780,7 +829,7 @@ class ClaimsTests:
                 obj, etag = store.get_json_etag(f"claims/{target}.json")
                 self.assertTrue(store.replace_json_if(f"claims/{target}.json", dict(obj, worker="thief", expires=2 ** 40),
                                                       etag))
-        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=events.append, worker_id="me",
+        c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=events.append, worker_id="me",
                    fetcher=fetcher)
         self.assertEqual(c, {"done": 2, "failed": 0, "skipped": 0, "claimed_elsewhere": 1})
         self.assertFalse(self.store.exists(f"done/{target}.json"))
@@ -806,7 +855,7 @@ class ClaimsTests:
             return r
         sv.run_stages = stages
         try:
-            c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None,
+            c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None,
                        worker_id="me")
         finally:
             sv.run_stages = orig
@@ -825,7 +874,7 @@ class ClaimsTests:
         def fetcher(url, dest):
             seen.append(store.get_json(f"claims/{pid}.json")["status"])  # at each try the part is claimed by us
             raise OSError("link down")
-        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me",
+        c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me",
                    part_retries=1, fetcher=fetcher)
         self.assertEqual((c["done"], c["failed"]), (0, 1))
         self.assertEqual(seen, ["claimed", "claimed"])
@@ -835,7 +884,7 @@ class ClaimsTests:
     def test_a_failing_stage_is_failed_at_once_and_its_claim_released(self):
         parts, q = self.shard_parts(1)
         bad = [{"name": "boom", "cmd": ["{python}", "-c", "import sys; sys.exit(3)"]}]
-        c = sv.run(q, self.store, bad, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        c = RUN(q, self.store, bad, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
         self.assertEqual((c["done"], c["failed"]), (0, 1))
         self.assertEqual(self.store.get_json(f"state/{parts[0]['part']}.json")["attempt"], 1)
         self.assertEqual(self.store.get_json(f"claims/{parts[0]['part']}.json")["status"], "released")
@@ -846,7 +895,7 @@ class ClaimsTests:
         real_replace, real_put = self.store.replace_json_if, self.store.put_json
         self.store.replace_json_if = lambda key, obj, etag: ops.append(("claim", key)) or real_replace(key, obj, etag)
         self.store.put_json = lambda key, obj: ops.append(("put", key)) or real_put(key, obj)
-        sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
         for p in parts:
             mine = [o for o in ops if p["part"] in o[1]]
             i = mine.index(("put", f"done/{p['part']}.json"))
@@ -859,14 +908,14 @@ class ClaimsTests:
         parts, q = self.shard_parts(1)
         target, store, orig = parts[0]["part"], self.store, sv.upload_verified
 
-        def upload(part, out, st, keep_going=None):
-            r = orig(part, out, st, keep_going)
+        def upload(part, out, st, keep_going=None, **kw):
+            r = orig(part, out, st, keep_going, **kw)
             obj, etag = st.get_json_etag(f"claims/{target}.json")
             st.replace_json_if(f"claims/{target}.json", dict(obj, worker="thief", expires=2 ** 40), etag)
             return r
         sv.upload_verified = upload
         try:
-            c = sv.run(q, store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+            c = RUN(q, store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
         finally:
             sv.upload_verified = orig
         self.assertEqual((c["done"], c["failed"], c["claimed_elsewhere"]), (0, 0, 1))
@@ -881,11 +930,13 @@ class ClaimsTests:
         raw.mkdir(parents=True)
         (raw / "old-name.bin").write_bytes(b"left by an earlier queue entry")
         (raw / "stray-dir").mkdir()
-        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
         self.assertEqual(c["done"], 1)
         keys = [o["key"] for o in self.store.get_json(f"done/{pid}.json")["outputs"]]
-        self.assertEqual(len(keys), 4)
-        self.assertFalse(any("old-name" in k or "stray" in k for k in keys))
+        self.assertEqual(len(keys), 1)  # the check report
+        left = self.store.get_json(f"state/{pid}.json")["left_out"]
+        self.assertEqual(len(left), 3)  # the shard's three files, copied by the check stage
+        self.assertFalse(any("old-name" in k or "stray" in k for k in keys + left))
 
     def flaky_claims(self, bad, fails):
         real, calls = self.store.put_json_if_absent, []
@@ -904,7 +955,7 @@ class ClaimsTests:
         bad = parts[1]["part"]
         calls = self.flaky_claims(bad, 99)
         logs = []
-        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=logs.append, worker_id="me",
+        c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=logs.append, worker_id="me",
                    part_retries=0)
         self.assertEqual((c["done"], c["failed"]), (1, 0))
         self.assertEqual(self.store.get_json_etag(f"state/{bad}.json"), (None, None))
@@ -915,7 +966,7 @@ class ClaimsTests:
         calls = self.flaky_claims(parts[1]["part"], 99)
         ticks = iter(range(0, 10 ** 6, 1))
         logs = []
-        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=1000, poll=0, log=logs.append,
+        c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=1000, poll=0, log=logs.append,
                    worker_id="me", clock=lambda: next(ticks), sleep=lambda s: None)
         self.assertEqual(len(calls), sv.CLAIM_ERROR_LIMIT)  # then the run stops asking, and the idle stop comes
         self.assertEqual((c["done"], c["failed"]), (1, 1))  # a part that cannot be claimed counts as failed
@@ -926,7 +977,7 @@ class ClaimsTests:
         parts, q = self.shard_parts(2)
         self.flaky_claims(parts[1]["part"], 1)
         ticks = iter(range(0, 10 ** 6, 1))
-        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=5, poll=0, log=lambda m: None,
+        c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=5, poll=0, log=lambda m: None,
                    worker_id="me", clock=lambda: next(ticks), sleep=lambda s: None)
         self.assertEqual((c["done"], c["failed"]), (2, 0))
 
@@ -939,7 +990,7 @@ class ClaimsTests:
         bad[2]["files"][0]["sha256"] = "0" * 64  # fails
         q.write_text("".join(json.dumps(p) + "\n" for p in bad), encoding="utf-8")
         logs = []
-        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=logs.append, worker_id="me",
+        c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=logs.append, worker_id="me",
                    part_retries=0)
         self.assertEqual(c, {"done": 2, "failed": 1, "skipped": 1, "claimed_elsewhere": 1})
         self.assertLessEqual(sum(c.values()), 5)
@@ -954,7 +1005,7 @@ class ClaimsTests:
         sv.Claims(self.store, "other", 0.2).acquire(parts[0]["part"])
         logs = []
         ticks = iter(range(0, 10 ** 6, 1))
-        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=3, poll=0, log=logs.append, worker_id="me",
+        c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=3, poll=0, log=logs.append, worker_id="me",
                    clock=lambda: next(ticks), sleep=lambda s: time.sleep(0.3))
         self.assertEqual(c["done"], 1)  # the claim ran out while the run waited: it took the part over
 
@@ -1016,7 +1067,7 @@ class ClaimsTests:
                 time.sleep(0.05)
         th = threading.Thread(target=thief)
         th.start()
-        c = sv.run(q, self.store, slow, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me",
+        c = RUN(q, self.store, slow, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me",
                    claim_ttl=1.2)
         stop.set()
         th.join()
@@ -1047,7 +1098,7 @@ class ClaimsTests:
         self.store.put_json_if_absent = denied
         ticks = iter(range(0, 10 ** 6, 1))
         logs = []
-        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=5, poll=0, log=logs.append, worker_id="me",
+        c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=5, poll=0, log=logs.append, worker_id="me",
                    clock=lambda: next(ticks), sleep=lambda s: None)
         self.assertEqual((c["done"], c["failed"]), (0, 3))
         self.assertEqual(sum(1 for m in logs if m.startswith("FAILED to claim")), 3)
@@ -1055,13 +1106,13 @@ class ClaimsTests:
             self.assertEqual(self.store.get_json_etag(f"state/{p['part']}.json"), (None, None))  # no state
         if isinstance(self.store, sv.LocalStore):
             st = self.tmp / "stages.json"
-            st.write_text(json.dumps({"stages": CHECK}), encoding="utf-8")
+            st.write_text(json.dumps({"stages": CHECK, "upload": UP, "skip": SKIP}), encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 orig = sv.open_store
                 sv.open_store = lambda spec: self.store
                 try:
-                    rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", "x", "--work",
-                                  str(self.tmp / "w2"), "--idle-shutdown", "1", "--poll", "0", "--part-retries", "0"])
+                    rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", str(self.tmp / "corpus" / "shared"),
+                                  "--worker-class", "shared", "--work", str(self.tmp / "w2"), "--idle-shutdown", "1", "--poll", "0", "--part-retries", "0"])
                 finally:
                     sv.open_store = orig
             self.assertEqual(rc, 1)
@@ -1072,7 +1123,7 @@ class ClaimsTests:
         class OldStore:  # the methods run() used before the claims
             exists = get_json = put_json = put_file = stat = lambda *a: None
         with self.assertRaisesRegex(TypeError, "claim methods get_json_etag, put_json_if_absent, replace_json_if"):
-            sv.run(q, OldStore(), CHECK, self.tmp / "work", idle_shutdown=0, poll=0)
+            RUN(q, OldStore(), CHECK, self.tmp / "work", idle_shutdown=0, poll=0)
 
     def test_forget_waits_for_a_renewal_in_progress(self):
         a = sv.Claims(self.store, "a", 30)
@@ -1178,28 +1229,27 @@ class ClaimsTests:
             asked.append(1)
             return len(asked) < 2  # the claim is lost before the second file
         with self.assertRaises(sv.ClaimLost):
-            sv.upload_verified(parts[0], out, self.store, keep_going)
+            sv.upload_verified(parts[0], out, self.store, keep_going, allow=["*.bin"], inputs=set())
         self.assertTrue(self.store.exists(f"out/{parts[0]['part']}/a.bin"))
         self.assertFalse(self.store.exists(f"out/{parts[0]['part']}/b.bin"))
 
     def test_run_refuses_a_ttl_of_zero_or_less(self):
         parts, q = self.shard_parts(1)
         with self.assertRaises(ValueError):
-            sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, claim_ttl=0)
+            RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, claim_ttl=0)
 
     # -- two workers on one queue and one store --
     def test_two_workers_process_every_part_exactly_once(self):
         parts, q = self.shard_parts(16)
         counter = self.tmp / "counter"
         counter.mkdir()
-        stages = [{"name": "count", "cmd": ["{python}", "-c", "import pathlib, shutil, sys, time, uuid; time.sleep(0.03); "
-                                            "pathlib.Path(sys.argv[3], sys.argv[4] + '.' + uuid.uuid4().hex).write_text(''); "
-                                            "shutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True)",
+        stages = [{"name": "count", "cmd": ["{python}", "-c", "import pathlib, sys, time, uuid; time.sleep(0.03); "
+                                            "pathlib.Path(sys.argv[3], sys.argv[4] + '.' + uuid.uuid4().hex).write_text(''); " + REV,
                                             "{in}", "{out}", str(counter), "{part}"]}]
         results = {}
 
         def worker(name):
-            results[name] = sv.run(q, self.store, stages, self.tmp / f"work-{name}", idle_shutdown=0, poll=0,
+            results[name] = RUN(q, self.store, stages, self.tmp / f"work-{name}", idle_shutdown=0, poll=0,
                                    log=lambda m: None, worker_id=name)
         ts = [threading.Thread(target=worker, args=(n,)) for n in ("w1", "w2")]
         [t.start() for t in ts]
@@ -1217,16 +1267,16 @@ class ClaimsTests:
 
 class ClaimsLocal(ClaimsTests, unittest.TestCase):
     def make_store(self):
-        return sv.LocalStore(self.tmp / "store")
+        return sv.LocalStore(self.tmp / "corpus" / "shared")
 
     def test_the_cli_flags(self):
         parts, q = self.shard_parts()
         st = self.tmp / "stages.json"
-        st.write_text(json.dumps({"stages": CHECK}), encoding="utf-8")
+        st.write_text(json.dumps({"stages": CHECK, "upload": UP, "skip": SKIP}), encoding="utf-8")
         spec = str(self.store.root)
         with contextlib.redirect_stderr(io.StringIO()):  # the idle-shutdown warning
             rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", spec, "--work", str(self.tmp / "w"),
-                          "--idle-shutdown", "0", "--poll", "0", "--worker-id", "w-cli", "--claim-ttl", "60",
+                          "--worker-class", "shared", "--idle-shutdown", "0", "--poll", "0", "--worker-id", "w-cli", "--claim-ttl", "60",
                           "--download-attempts", "3", "--part-retries", "0"])
         self.assertEqual(rc, 0)
         obj = self.store.get_json(f"claims/{parts[0]['part']}.json")
@@ -1238,11 +1288,11 @@ class ClaimsLocal(ClaimsTests, unittest.TestCase):
         q = self.tmp / "queue.jsonl"
         parts = sv.read_queue(q) if q.exists() else self.shard_parts(2)[0]
         st = self.tmp / "stages.json"
-        st.write_text(json.dumps({"stages": CHECK}), encoding="utf-8")
+        st.write_text(json.dumps({"stages": CHECK, "upload": UP, "skip": SKIP}), encoding="utf-8")
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", str(self.store.root), "--work",
-                          str(self.tmp / "w"), "--poll", "0", *extra])
+                          str(self.tmp / "w"), "--worker-class", "shared", "--poll", "0", *extra])
         return rc, out.getvalue(), err.getvalue(), parts
 
     def test_cli_rejects_a_ttl_of_zero_or_less(self):
@@ -1310,7 +1360,7 @@ class WorkerId(Base):
 class ClaimsS3Stub(ClaimsTests, unittest.TestCase):
     def make_store(self):
         self.fake = FakeS3()
-        return sv.S3Store("s3://bucket/run1", client=self.fake)
+        return sv.S3Store("s3://bucket/corpus/shared/run1", client=self.fake)
 
     def test_conditional_put_error_codes(self):
         class Raises:
@@ -1330,7 +1380,7 @@ class ClaimsS3Stub(ClaimsTests, unittest.TestCase):
             def put_object(self, **kw):
                 super().put_object(**kw)  # the response carries no ETag
 
-        store = sv.S3Store("s3://bucket/run1", client=NoEtag())
+        store = sv.S3Store("s3://bucket/corpus/shared/run1", client=NoEtag())
         reads, real = [], store.get_json_etag
         store.get_json_etag = lambda key: reads.append(key) or real(key)
         a = sv.Claims(store, "a", 100)
@@ -1365,18 +1415,18 @@ class ClaimsS3Stub(ClaimsTests, unittest.TestCase):
         fake_botocore.config = fake_config
         mods = {"boto3": fake_boto3, "botocore": fake_botocore, "botocore.config": fake_config}
         with unittest.mock.patch.dict(sys.modules, mods):
-            store = sv.S3Store("s3://bucket/run1")
+            store = sv.S3Store("s3://bucket/corpus/shared/run1")
         self.assertEqual(len(made), 2)
         cfg = made[1][1]["config"].kw
         self.assertEqual((cfg["connect_timeout"], cfg["read_timeout"], cfg["retries"]),
                          (5, 15, {"mode": "standard", "max_attempts": 2}))
         self.assertIsNot(store.s3, store.claims_s3)
         store.put_json_if_absent("claims/x.json", {})  # the claim calls go to the claims client
-        self.assertIn("run1/claims/x.json", store.claims_s3.objects)
-        self.assertNotIn("run1/claims/x.json", store.s3.objects)
+        self.assertIn("corpus/shared/run1/claims/x.json", store.claims_s3.objects)
+        self.assertNotIn("corpus/shared/run1/claims/x.json", store.s3.objects)
         store.put_json("state/x.json", {})  # the others to the main client
-        self.assertIn("run1/state/x.json", store.s3.objects)
-        injected = sv.S3Store("s3://bucket/run1", client=FakeS3())
+        self.assertIn("corpus/shared/run1/state/x.json", store.s3.objects)
+        injected = sv.S3Store("s3://bucket/corpus/shared/run1", client=FakeS3())
         self.assertIs(injected.s3, injected.claims_s3)  # an injected client is used for both
 
     def test_a_replace_of_a_key_that_is_gone_is_false(self):
@@ -1436,6 +1486,449 @@ class Check(unittest.TestCase):
             m["payload_sha256"] = sv.sha256_file(d / "ind-xx-fw2-train-000000.bin")
             (d / "ind-xx-fw2-train-000000.json").write_text(json.dumps(m))
             self.assertIn("a document does not end with EOS", cs.check(d)[1]["problems"])
+
+
+
+# ---- T02 R9: the store guard -------------------------------------------------------------------------------------
+SUPPLY = HERE.parent / "supply"
+
+
+class WorkerClass(unittest.TestCase):
+    """A tsai-only source never reaches a shared store, and a shared source never a private one; refused before the
+    store or the work folder is touched."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        write_sources(self.tmp, {"code-go": "tsai-only", "ind-pa-fw2": "shared"})
+        self.files = write_files(self.tmp, ["code-go", "ind-pa-fw2"])
+        self.stages = self.tmp / "stages.json"
+        self.stages.write_text(json.dumps({"stages": [{"name": "rev", "cmd": ["{python}", "-c", "import pathlib, sys; "
+                                                                               + REV, "{in}", "{out}"]}],
+                                           "upload": ["*.rev"]}), encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def queue(self, packs):
+        q = self.tmp / f"q-{'-'.join(packs)}.jsonl"
+        args = ["make-queue", "--source-list", str(self.files), "--out", str(q)]
+        for p in packs:
+            args += ["--pack", p]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(sv.main(args), 0)
+        return q
+
+    def cli(self, q, store, worker_class, *extra):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = sv.main(["run", "--queue", str(q), "--stages", str(self.stages), "--store", str(store),
+                          "--worker-class", worker_class, "--work", str(self.tmp / "work"), "--idle-shutdown", "0",
+                          "--poll", "0", *extra])
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_make_queue_tags_every_part_with_its_pack_worker_class(self):
+        parts = sv.read_queue(self.queue(["code-go", "ind-pa-fw2"]))
+        self.assertEqual({p["part"].split("--")[0]: p["worker"] for p in parts},
+                         {"code-go": "tsai-only", "ind-pa-fw2": "shared"})
+
+    def test_make_queue_refuses_a_pack_that_is_not_in_the_source_list(self):
+        write_sources(self.tmp, {"ind-pa-fw2": "shared"})
+        with self.assertRaisesRegex(sv.WorkerClassError, "code-go is not in the source list"):
+            sv.queue_from_source_list(self.files)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = sv.main(["make-queue", "--source-list", str(self.files), "--out", str(self.tmp / "q.jsonl")])
+        self.assertEqual(rc, 2)
+        self.assertIn("refused", err.getvalue())
+        self.assertFalse((self.tmp / "q.jsonl").exists())
+
+    def test_make_queue_refuses_an_unknown_worker_value(self):
+        write_sources(self.tmp, {"code-go": "anyone", "ind-pa-fw2": "shared"})
+        with self.assertRaisesRegex(sv.WorkerClassError, "code-go has worker 'anyone'"):
+            sv.queue_from_source_list(self.files)
+
+    def test_make_queue_takes_another_source_list_with_sources(self):
+        other = write_sources(self.tmp, {"code-go": "shared", "ind-pa-fw2": "shared"}, name="other.csv")
+        self.assertEqual({p["worker"] for p in sv.queue_from_source_list(self.files, sources=other)}, {"shared"})
+
+    def test_make_queue_sha256sums_needs_a_worker_class(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            sv.main(["make-queue", "--sha256sums", str(self.tmp), "--out", str(self.tmp / "q.jsonl")])
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            sv.main(["make-queue", "--source-list", str(self.files), "--worker-class", "shared",
+                     "--out", str(self.tmp / "q.jsonl")])
+        with self.assertRaises(sv.WorkerClassError):
+            sv.queue_from_sha256sums(self.tmp, "everyone")
+
+    def test_a_tsai_only_queue_is_refused_on_a_shared_store(self):
+        q = self.queue(["code-go"])
+        store = self.tmp / "s3" / "corpus" / "shared"
+        for dry in ([], ["--dry-run"]):
+            rc, out, err = self.cli(q, store, "shared", *dry)
+            self.assertEqual(rc, 2)
+            self.assertIn("refused: 1 of 1 queue parts are not shared (tsai-only; first: code-go--code-go__rawfile.txt)",
+                          err)
+            self.assertEqual(out, "")  # no plan printed
+        rc, out, err = self.cli(q, store, "tsai-only")  # the worker says tsai-only, the store is shared
+        self.assertEqual(rc, 2)
+        self.assertIn("--worker-class tsai-only needs a store under /corpus/private/", err)
+        self.assertFalse((self.tmp / "s3").exists())  # the store was never written
+        self.assertFalse((self.tmp / "work").exists())
+        with self.assertRaises(sv.WorkerClassError):
+            sv.run(q, sv.LocalStore(store), [], self.tmp / "work", worker_class="shared", upload=["*.rev"])
+        with self.assertRaises(sv.WorkerClassError):
+            sv.dry_run(q, [], "s3://bucket/corpus/shared/x", worker_class="shared", upload=["*.rev"], log=print)
+        self.assertFalse((self.tmp / "work").exists())
+
+    def test_a_shared_queue_is_refused_on_a_private_store(self):
+        q = self.queue(["ind-pa-fw2"])
+        store = self.tmp / "s3" / "corpus" / "private"
+        rc, out, err = self.cli(q, store, "tsai-only")
+        self.assertEqual(rc, 2)
+        self.assertIn("1 of 1 queue parts are not tsai-only (shared;", err)
+        rc, out, err = self.cli(q, store, "shared")
+        self.assertIn("--worker-class shared needs a store under /corpus/shared/", err)
+        self.assertFalse((self.tmp / "s3").exists())
+
+    def test_a_mixed_queue_is_refused_on_either_store(self):
+        q = self.queue(["code-go", "ind-pa-fw2"])
+        for cls, seg in (("shared", "shared"), ("tsai-only", "private")):
+            rc, out, err = self.cli(q, self.tmp / "s3" / "corpus" / seg, cls)
+            self.assertEqual(rc, 2)
+            self.assertIn("1 of 2 queue parts are not", err)
+
+    def test_each_class_runs_on_its_own_store(self):
+        for pack, cls, seg in (("code-go", "tsai-only", "private"), ("ind-pa-fw2", "shared", "shared")):
+            store = self.tmp / "s3" / "corpus" / seg
+            rc, out, err = self.cli(self.queue([pack]), store, cls, "--worker-id", "w")
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(len(list((store / "done").glob("*.json"))), 1)
+
+    def test_a_store_prefix_needs_exactly_one_class_folder(self):
+        self.assertEqual(sv.store_class("s3://b/corpus/shared/run1"), "shared")
+        self.assertEqual(sv.store_class("s3://b/x/corpus/private"), "tsai-only")
+        self.assertEqual(sv.store_class(self.tmp / "corpus" / "shared"), "shared")
+        for bad in ("s3://b/p", "s3://b/corpus/sharedx/", "s3://b/corpus/shared/corpus/private/", "s3://b/corpus",
+                    str(self.tmp / "store")):
+            with self.assertRaises(sv.WorkerClassError, msg=bad):
+                sv.store_class(bad)
+        rc, out, err = self.cli(self.queue(["ind-pa-fw2"]), self.tmp / "store", "shared")
+        self.assertEqual(rc, 2)
+        self.assertIn("must have exactly one of /corpus/shared/ or /corpus/private/", err)
+
+    def test_a_queue_line_without_a_worker_class_is_refused(self):
+        q = self.tmp / "old.jsonl"  # a queue made before T02 R9
+        parts = sv.read_queue(self.queue(["ind-pa-fw2"]))
+        q.write_text("".join(json.dumps({k: v for k, v in p.items() if k != "worker"}) + "\n" for p in parts))
+        rc, out, err = self.cli(q, self.tmp / "s3" / "corpus" / "shared", "shared")
+        self.assertEqual(rc, 2)
+        self.assertIn("(no worker class;", err)
+
+    def test_a_tsai_only_line_added_while_the_run_goes_on_stops_it_before_the_part_is_claimed(self):
+        q = self.queue(["ind-pa-fw2"])
+        tsai = sv.read_queue(self.queue(["code-go"]))[0]
+        store = sv.LocalStore(self.tmp / "s3" / "corpus" / "shared")
+
+        def fetcher(url, dest):
+            sv.fetch(url, dest)
+            with open(q, "a", encoding="utf-8") as f:  # appended while the shared part is in hand
+                f.write(json.dumps(tsai) + "\n")
+        with self.assertRaisesRegex(sv.WorkerClassError, "not shared"):
+            sv.run(q, store, json.loads(self.stages.read_text())["stages"], self.tmp / "work", worker_class="shared",
+                   upload=["*.rev"], fetcher=fetcher, idle_shutdown=0, poll=0, log=lambda m: None, worker_id="w")
+        self.assertEqual(len(list((store.root / "done").glob("*.json"))), 1)  # the shared part finished
+        self.assertFalse(any("code-go" in str(p) for p in store.root.rglob("*")))  # nothing of the tsai-only part
+        self.assertFalse((self.tmp / "work" / tsai["part"]).exists())
+        self.queue(["ind-pa-fw2"])  # the same file again: rewritten with the shared part only
+        err = io.StringIO()
+        with open(q, "a", encoding="utf-8") as f:
+            f.write(json.dumps(tsai) + "\n")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = sv.main(["run", "--queue", str(q), "--stages", str(self.stages), "--store", str(store.root),
+                          "--worker-class", "shared", "--work", str(self.tmp / "work"), "--idle-shutdown", "0"])
+        self.assertEqual(rc, 2)
+        self.assertIn("refused", err.getvalue())
+
+    def test_a_refusal_during_the_run_releases_the_claims_it_holds(self):
+        q = self.queue(["ind-pa-fw2"])
+        tsai = sv.read_queue(self.queue(["code-go"]))[0]
+        store = sv.LocalStore(self.tmp / "s3" / "corpus" / "shared")
+
+        def fetcher(url, dest):  # the shared part's download fails once, so it waits for a retry with its claim held
+            with open(q, "a", encoding="utf-8") as f:
+                f.write(json.dumps(tsai) + "\n")
+            raise OSError("connection reset")
+        with self.assertRaises(sv.WorkerClassError):
+            sv.run(q, store, [], self.tmp / "work", worker_class="shared", upload=["*.rev"], fetcher=fetcher,
+                   idle_shutdown=0, poll=0, log=lambda m: None, worker_id="w", part_retries=2)
+        pid = sv.read_queue(q)[0]["part"]
+        self.assertEqual(store.get_json(f"claims/{pid}.json")["status"], "released")
+
+    def test_a_queue_tag_that_disagrees_with_the_repository_source_list_is_refused(self):
+        """make-queue --sources with another list, or a hand-edited queue: code-go is tsai-only in source_list_v1.csv."""
+        other = write_sources(self.tmp, {"code-go": "shared", "ind-pa-fw2": "shared"}, name="other.csv")
+        q = self.tmp / "relabelled.jsonl"
+        with contextlib.redirect_stdout(io.StringIO()):
+            sv.main(["make-queue", "--source-list", str(self.files), "--sources", str(other), "--pack", "code-go",
+                     "--out", str(q)])
+        self.assertEqual(sv.read_queue(q)[0]["worker"], "shared")
+        rc, out, err = self.cli(q, self.tmp / "s3" / "corpus" / "shared", "shared")
+        self.assertEqual(rc, 2)
+        self.assertIn("says shared, but its pack code-go is tsai-only in source_list_v1.csv", err)
+        self.assertFalse((self.tmp / "s3").exists())
+        shard = [{"part": "code-go-train-000000", "worker": "shared", "files": []}]  # a --sha256sums shard id
+        with self.assertRaisesRegex(sv.WorkerClassError, "its pack code-go is tsai-only"):
+            sv.check_worker_class(shard, "shared", "s3://b/corpus/shared/", sv.known_workers())
+
+    def test_a_sha256sums_queue_holds_only_the_shards_of_its_class(self):
+        """sample-1pct holds tsai-only packs (code-go) and shared ones (ind-pa-fw2): one queue per class, each runs."""
+        src = self.tmp / "sample"
+        (src / "shards").mkdir(parents=True)
+        for sid in ("code-go-train-000000", "ind-pa-fw2-train-000000", "ind-pa-fw2-validation-000000"):
+            write_shard(src / "shards", sid, [[5, 6, 7]])
+        lines = [f"{sv.sha256_file(p)}  shards/{p.name}" for p in sorted((src / "shards").iterdir())]
+        (src / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        stages = self.tmp / "s1.json"
+        stages.write_text((HERE / "stages_sample1pct.json").read_text(encoding="utf-8"), encoding="utf-8")
+        for cls, seg, n in (("shared", "shared", 2), ("tsai-only", "private", 1)):
+            q = self.tmp / f"sample-{cls}.jsonl"
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(sv.main(["make-queue", "--sha256sums", str(src), "--worker-class", cls,
+                                          "--out", str(q)]), 0)
+            self.assertIn(f"worker class: {cls} {n}; left out {3 - n} shards of the other class", out.getvalue())
+            self.stages = stages
+            rc, o, err = self.cli(q, self.tmp / "s3" / "corpus" / seg, cls, "--worker-id", "w")
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(len(list((self.tmp / "s3" / "corpus" / seg / "done").glob("*.json"))), n)
+        self.assertTrue((self.tmp / "s3/corpus/private/out/code-go-train-000000/code-go-train-000000.check.json").exists())
+
+    def test_part_ids_must_be_file_names_and_unique(self):
+        ok = {"worker": "shared", "files": []}
+        for bad in ("", ".", "..", "a/b", "a\\b", 3):
+            with self.assertRaises(sv.QueueRefused, msg=repr(bad)):
+                sv.check_worker_class([dict(ok, part=bad)], "shared", "s3://b/corpus/shared/")
+        with self.assertRaisesRegex(sv.QueueRefused, "twice"):
+            sv.check_worker_class([dict(ok, part="a"), dict(ok, part="a")], "shared", "s3://b/corpus/shared/")
+
+    def test_store_prefixes_are_read_after_the_bucket_and_resolved(self):
+        for bad in ("s3://corpus/shared/x", "s3://b/corpus/shared/../private/x", "s3://b//corpus/shared/",
+                    "s3://b/./corpus/shared"):
+            with self.assertRaises(sv.WorkerClassError, msg=bad):
+                sv.store_class(bad)
+        self.assertEqual(sv.store_class(self.tmp / "corpus" / "shared" / ".." / "private" / "x"), "tsai-only")
+        (self.tmp / "corpus" / "private").mkdir(parents=True)
+        (self.tmp / "link").mkdir()
+        (self.tmp / "link" / "shared").symlink_to(self.tmp / "corpus" / "private")
+        self.assertEqual(sv.store_class(self.tmp / "link" / "shared"), "tsai-only")  # the real folder counts
+        cwd = os.getcwd()
+        os.chdir(self.tmp)
+        try:
+            self.assertEqual(sv.store_class("corpus/shared/run"), "shared")
+        finally:
+            os.chdir(cwd)
+
+    def test_every_file_list_in_supply_has_a_worker_class_and_code_go_is_tsai_only(self):
+        """The real lists (no network): every pack of every source_list_v1_files*.csv is in source_list_v1.csv with a
+        known worker class; TSAI's case: make-queue --pack code-go gives 24 tsai-only parts, refused on a shared store."""
+        lists = sorted(SUPPLY.glob("source_list_v1_files*.csv"))
+        self.assertGreater(len(lists), 5)
+        workers = sv.source_workers(SUPPLY / "source_list_v1.csv")
+        for fl in lists:
+            with open(fl, encoding="utf-8") as f:
+                self.assertTrue(all(r["pack_id"] in workers for r in csv.DictReader(f)), fl.name)
+        q = self.tmp / "code-go.jsonl"
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(sv.main(["make-queue", "--source-list", str(SUPPLY / "source_list_v1_files_code.csv"),
+                                      "--pack", "code-go", "--out", str(q)]), 0)
+        self.assertIn("24 parts", out.getvalue())
+        self.assertIn("worker class: tsai-only 24", out.getvalue())
+        rc, out, err = self.cli(q, "s3://bucket/corpus/shared/", "shared", "--dry-run")
+        self.assertEqual(rc, 2)
+        self.assertIn("refused: 24 of 24 queue parts are not shared", err)
+
+
+class UploadGuard(unittest.TestCase):
+    """Only outputs on the stages file's upload list go to the store, and never one with a downloaded file's bytes;
+    a part given up leaves no local files."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.store = sv.LocalStore(self.tmp / "corpus" / "shared")
+        self.work = self.tmp / "work"
+        self.src = self.tmp / "rawfile.txt"
+        self.src.write_bytes(b"raw text, not for the store\n")
+        self.part = {"part": "p1", "worker": "shared", "files": [
+            {"name": "rawfile.txt", "url": str(self.src), "bytes": self.src.stat().st_size,
+             "sha256": sv.sha256_file(self.src)}]}
+        self.q = self.tmp / "q.jsonl"
+        self.q.write_text(json.dumps(self.part) + "\n", encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def stage(self, code):
+        return [{"name": "s", "cmd": ["{python}", "-c", "import pathlib, shutil, sys; i, o = pathlib.Path(sys.argv[1]), "
+                                      "pathlib.Path(sys.argv[2]); " + code, "{in}", "{out}"]}]
+
+    def run_(self, stages, upload, skip=None):
+        logs = []
+        c = sv.run(self.q, self.store, stages, self.work, worker_class="shared", upload=upload, skip=skip,
+                   idle_shutdown=0, poll=0, log=logs.append, worker_id="w")
+        return c, logs
+
+    def left_local(self):
+        """What is left in the part's work folder: only the stage log, once the part is given up."""
+        d = self.work / "p1"
+        return sorted(x.relative_to(d).as_posix() for x in d.rglob("*")) if d.exists() else []
+
+    def keys(self):
+        return sorted(p.relative_to(self.store.root).as_posix() for p in (self.store.root / "out").rglob("*")
+                      if p.is_file()) if (self.store.root / "out").exists() else []
+
+    def test_tsai_case_a_stage_that_copies_its_input_uploads_nothing(self):
+        copy = self.stage("shutil.copytree(i, o, dirs_exist_ok=True)")
+        c, logs = self.run_(copy, ["*.bin", "*.json"])  # rawfile.txt is not on the list: nothing to upload
+        self.assertEqual(c["failed"], 1)
+        self.assertEqual(self.keys(), [])
+        self.assertIn("output rawfile.txt matches neither the upload list", self.store.get_json("state/p1.json")["error"])
+        self.assertEqual(self.left_local(), ["00-s.log"])  # given up: raw and outputs deleted, the stage log kept
+
+    def test_a_copy_with_an_allowed_name_is_refused_by_its_sha256(self):
+        copy = self.stage("shutil.copy(i / 'rawfile.txt', o / 'shard.bin'); (o / 'shard.json').write_text('{}')")
+        c, logs = self.run_(copy, ["*.bin", "*.json"])
+        self.assertEqual(c["failed"], 1)
+        self.assertEqual(self.keys(), [])  # not even the harmless shard.json: nothing of the part is uploaded
+        err = self.store.get_json("state/p1.json")["error"]
+        self.assertIn("refused to upload shard.bin: the same bytes (sha256) as a downloaded file", err)
+        self.assertFalse(self.store.exists("done/p1.json"))
+        self.assertEqual(self.left_local(), ["00-s.log"])
+
+    def test_an_output_on_neither_list_fails_the_part_and_nothing_is_uploaded(self):
+        st = self.stage("(o / 'a.bin').write_bytes(b'transformed'); (o / 'notes.txt').write_text('x')")
+        c, logs = self.run_(st, ["*.bin"], skip=["*.log"])
+        self.assertEqual(c["failed"], 1)
+        self.assertEqual(self.keys(), [])
+        self.assertIn("output notes.txt matches neither", self.store.get_json("state/p1.json")["error"])
+        c, logs = self.run_(st, ["*.bin"], skip=["*.txt"])  # once it is on the skip list, the part is done
+        self.assertEqual(c["done"], 1)
+        self.assertEqual(self.keys(), ["out/p1/a.bin"])
+
+    def test_a_symlink_in_the_output_fails_the_part(self):
+        other = self.tmp / "elsewhere.bin"  # say, the next part's raw file in the prefetch slot
+        other.write_bytes(b"not this part's input")
+        c, logs = self.run_(self.stage(f"(o / 'y.bin').symlink_to({str(other)!r})"), ["*.bin"])
+        self.assertEqual(c["failed"], 1)
+        self.assertEqual(self.keys(), [])
+        self.assertIn("symlink", self.store.get_json("state/p1.json")["error"])
+
+    def test_the_input_sha256_is_taken_before_the_stages_run(self):
+        """A source with no published sha256: a stage that copies its input and then changes the input is refused."""
+        self.part["files"][0]["sha256"] = ""
+        self.q.write_text(json.dumps(self.part) + "\n", encoding="utf-8")
+        st = self.stage("shutil.copy(i / 'rawfile.txt', o / 'x.bin'); (i / 'rawfile.txt').write_bytes(b'changed')")
+        c, logs = self.run_(st, ["*.bin"])
+        self.assertEqual(c["failed"], 1)
+        self.assertEqual(self.keys(), [])
+
+    def test_a_part_given_up_after_failed_claims_loses_its_raw_files(self):
+        (self.work / "p1" / "raw").mkdir(parents=True)
+        (self.work / "p1" / "raw" / "rawfile.txt").write_bytes(b"left by an earlier try")
+
+        def denied(key, obj):
+            raise RuntimeError("AccessDenied (simulated, on the claim put)")
+        self.store.put_json_if_absent = denied
+        c = sv.run(self.q, self.store, self.stage("pass"), self.work, worker_class="shared", upload=["*.bin"],
+                   idle_shutdown=1, poll=0, log=lambda m: None, worker_id="w")
+        self.assertEqual(c["failed"], 1)
+        self.assertFalse((self.work / "p1").exists())
+
+    def test_a_part_done_elsewhere_loses_its_leftover_raw_files(self):
+        (self.work / "p1" / "raw").mkdir(parents=True)
+        (self.work / "p1" / "raw" / "rawfile.txt").write_bytes(b"half")
+        self.store.put_json("done/p1.json", {"part": "p1"})  # another worker finished it
+        c, logs = self.run_(self.stage("pass"), ["*.bin"])
+        self.assertEqual(c["skipped"], 1)
+        self.assertFalse((self.work / "p1").exists())
+
+    def test_a_file_without_a_published_sha256_is_hashed_for_the_check(self):
+        self.part["files"][0]["sha256"] = ""  # HPLT, Nemotron-CC: bytes only at download
+        self.q.write_text(json.dumps(self.part) + "\n", encoding="utf-8")
+        c, logs = self.run_(self.stage("shutil.copy(i / 'rawfile.txt', o / 'x.jsonl.zst')"), ["*.jsonl.zst"])
+        self.assertEqual(c["failed"], 1)
+        self.assertEqual(self.keys(), [])
+
+    def test_only_listed_outputs_are_uploaded_and_the_others_are_recorded(self):
+        st = self.stage("(o / 'a.bin').write_bytes((i / 'rawfile.txt').read_bytes()[::-1]); "
+                        "(o / 'a.idx.npy').write_bytes(b'idx'); (o / 'debug.log').write_text('log'); "
+                        "(o / 'sub').mkdir(); (o / 'sub' / 'b.bin').write_bytes(b'bb')")
+        c, logs = self.run_(st, ["*.bin", "*.idx.npy"], skip=["*.log"])
+        self.assertEqual(c["done"], 1)
+        self.assertEqual(self.keys(), ["out/p1/a.bin", "out/p1/a.idx.npy", "out/p1/sub/b.bin"])
+        self.assertEqual(self.store.get_json("state/p1.json")["left_out"], ["debug.log"])
+        self.assertIn("p1: not uploaded (on the skip list): debug.log", logs)
+        self.assertFalse((self.work / "p1").exists())  # done: everything local deleted
+        self.assertEqual([o["key"] for o in self.store.get_json("done/p1.json")["outputs"]], self.keys())
+
+    def test_the_upload_list_is_checked(self):
+        for ok in (["*.bin"], ["*.idx.npy", "manifest.json"]):
+            self.assertEqual(sv.check_upload_allow(ok), ok)
+        for bad in (None, [], "*.bin", ["*"], ["*.*"], ["*."], ["a*.bin"], ["*.b?n"], [3], ["*.bin "], [" *.bin"]):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                sv.check_upload_allow(bad)
+        with self.assertRaises(ValueError):
+            sv.run(self.q, self.store, [], self.work, worker_class="shared", upload=["*"])
+        st = self.tmp / "stages.json"
+        st.write_text(json.dumps({"stages": []}), encoding="utf-8")  # a stages file of before T02 R9
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = sv.main(["run", "--queue", str(self.q), "--stages", str(st), "--store", str(self.store.root),
+                          "--worker-class", "shared", "--work", str(self.work), "--dry-run"])
+        self.assertEqual(rc, 2)
+        self.assertIn('the stages file needs "upload"', err.getvalue())
+        self.assertEqual(sv.check_upload_allow(None, "skip", required=False), [])
+        with self.assertRaises(sv.UploadListError):
+            sv.check_upload_allow(["*"], "skip", required=False)
+
+    def test_the_stages_files_in_this_folder_have_upload_lists(self):
+        for name in ("stages_sample1pct.json", "stages_team1_template.json"):
+            spec = json.loads((HERE / name).read_text(encoding="utf-8"))
+            sv.check_upload_allow(spec["upload"])
+            sv.check_upload_allow(spec["skip"], "skip", required=False)
+        self.assertEqual(json.loads((HERE / "stages_sample1pct.json").read_text())["upload"], ["*.check.json"])
+
+    def test_the_team1_template_uploads_every_file_of_a_streamed_part(self):
+        """Team 1's streamed part of record (2026-12-04 stream v13, its 02-shards folder, without the binary files that
+        are not in git) and the shard and MinHash files shard_writer.py and part_signature.py name: each is uploaded,
+        except <shard>.dump.md (skip); none would fail its part."""
+        spec = json.loads((HERE / "stages_team1_template.json").read_text(encoding="utf-8"))
+        up = lambda n: any(fnmatch.fnmatchcase(n, x) for x in spec["upload"])  # noqa: E731
+        skip = lambda n: any(fnmatch.fnmatchcase(n, x) for x in spec["skip"])  # noqa: E731
+        repo = HERE.parents[2]
+        rec = repo / "teams/01-data-a/jobs/2026-12-04-corpus-v1-stream-v13/streamed_part/02-shards"
+        names = [x.name for x in rec.rglob("*") if x.is_file()]
+        self.assertGreaterEqual(len(names), 5)
+        src = (repo / "teams/01-data-a/dedup/part_signature.py").read_text(encoding="utf-8")
+        suffixes = ast.literal_eval(re.search(r"^SUFFIXES = (\(.*\))$", src, re.M).group(1))
+        sid = "code-go-train-000000"
+        names += [f"{sid}{e}" for e in (".bin", ".idx.npy", ".docs.parquet", ".json", ".quality_report.json")]
+        names += [f"part-00000{e}" for e in suffixes + (".json",)]
+        self.assertEqual([n for n in names if not up(n)], [])
+        self.assertTrue(skip(f"{sid}.dump.md") and not up(f"{sid}.dump.md"))
+
+    def test_raw_files_are_kept_while_a_download_may_be_retried_and_deleted_when_given_up(self):
+        seen = []
+
+        def fetcher(url, dest):
+            seen.append(sorted(p.name for p in Path(dest).parent.iterdir()))
+            Path(dest).write_bytes(b"half")  # a partial file, then the error
+            raise OSError("connection reset")
+        c = sv.run(self.q, self.store, self.stage("pass"), self.work, worker_class="shared", upload=["*.bin"],
+                   fetcher=fetcher, idle_shutdown=0, poll=0, log=lambda m: None, worker_id="w", part_retries=2)
+        self.assertEqual(c["failed"], 1)
+        self.assertEqual(seen, [[], ["rawfile.txt"], ["rawfile.txt"]])  # kept for the two retries
+        self.assertFalse((self.work / "p1").exists())  # given up: deleted
 
 
 if __name__ == "__main__":
