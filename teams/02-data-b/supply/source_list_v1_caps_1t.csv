@@ -1,0 +1,80 @@
+lane,pack_id,status,worker,queued,group,group_share_pct,supply_tokens_b,supply_basis,tokens_per_gb,demand_tokens_b,cap_tokens_b,reads_in_first_1t,unique_tokens_to_shard_b,share_of_source_pct,stored_gb_to_read,shortfall_tokens_b,note
+indic,ind-bn-fw2,corpus v1,shared,yes,indic:bn,0.77,10.995,(a) Team 1 dataset_list.csv tokens_p1536,0.460,4.145,4.145,0.377,4.145,37.70,9.009,0.000,
+indic,ind-gu-fw2,corpus v1,shared,yes,indic:gu,0.83,1.563,(a) Team 1 dataset_list.csv tokens_p1536,0.468,8.300,4.688,3.000,1.563,100.00,3.339,3.612,"over 3 reads: capped, the rest is the shortfall"
+indic,ind-hi-fw2,corpus v1,shared,yes,indic:hi,1.24,15.206,(a) Team 1 dataset_list.csv tokens_p1536,0.444,2.452,2.452,0.161,2.452,16.12,5.526,0.000,
+indic,ind-kn-fw2,corpus v1,shared,yes,indic:kn,0.74,1.455,(a) Team 1 dataset_list.csv tokens_p1536,0.413,1.145,1.145,0.787,1.145,78.70,2.775,0.000,
+indic,ind-ml-fw2,corpus v1,shared,yes,indic:ml,0.76,2.376,(a) Team 1 dataset_list.csv tokens_p1536,0.402,7.600,7.127,3.000,2.376,100.00,5.915,0.473,"over 3 reads: capped, the rest is the shortfall"
+indic,ind-mr-fw2,corpus v1,shared,yes,indic:mr,0.76,2.591,(a) Team 1 dataset_list.csv tokens_p1536,0.413,3.227,3.227,1.246,2.591,100.00,6.279,0.000,
+indic,ind-or-fw2,corpus v1,shared,yes,indic:or,0.76,0.597,(a) Team 1 dataset_list.csv tokens_p1536,0.435,7.600,1.790,3.000,0.597,100.00,1.373,5.810,"over 3 reads: capped, the rest is the shortfall"
+indic,ind-sa-fw2,corpus v1,shared,yes,indic:sa,0.68,0.059,(a) Team 1 dataset_list.csv tokens_p1536,0.673,6.800,0.178,3.000,0.059,100.00,0.088,6.622,"over 3 reads: capped, the rest is the shortfall"
+indic,ind-ta-fw2,corpus v1,shared,yes,indic:ta,0.73,3.835,(a) Team 1 dataset_list.csv tokens_p1536,0.406,1.923,1.923,0.501,1.923,50.15,4.733,0.000,
+indic,ind-te-fw2,corpus v1,shared,yes,indic:te,0.73,1.745,(a) Team 1 dataset_list.csv tokens_p1536,0.442,1.054,1.054,0.604,1.054,60.41,2.386,0.000,
+indic,ind-bn-sangraha-v,corpus v1,shared,yes,indic:bn,0.77,9.428,(a) Team 1 dataset_list.csv tokens_p1536,0.315,3.555,3.555,0.377,3.555,37.70,11.274,0.000,
+indic,ind-hi-sangraha-v,corpus v1,shared,yes,indic:hi,1.24,11.133,(a) Team 1 dataset_list.csv tokens_p1536,0.298,1.795,1.795,0.161,1.795,16.12,6.020,0.000,
+indic,ind-kn-sangraha-v,corpus v1,shared,yes,indic:kn,0.74,2.103,(a) Team 1 dataset_list.csv tokens_p1536,0.275,1.655,1.655,0.787,1.655,78.70,6.021,0.000,
+indic,ind-mr-sangraha-v,corpus v1,shared,yes,indic:mr,0.76,3.510,(a) Team 1 dataset_list.csv tokens_p1536,0.275,4.373,4.373,1.246,3.510,100.00,12.782,0.000,
+indic,ind-ta-sangraha-v,corpus v1,shared,yes,indic:ta,0.73,5.126,(a) Team 1 dataset_list.csv tokens_p1536,0.274,2.571,2.571,0.501,2.571,50.15,9.381,0.000,
+indic,ind-te-sangraha-v,corpus v1,shared,yes,indic:te,0.73,4.403,(a) Team 1 dataset_list.csv tokens_p1536,0.291,2.660,2.660,0.604,2.660,60.41,9.125,0.000,
+indic,ind-hi-sangraha-s,corpus v1 (translated),shared,yes,indic:hi,1.24,5.734,(a) Team 1 dataset_list.csv tokens_p1536,0.334,0.924,0.924,0.161,0.924,16.12,2.771,0.000,
+indic,ind-kn-sangraha-s,corpus v1 (translated),shared,yes,indic:kn,0.74,5.845,(a) Team 1 dataset_list.csv tokens_p1536,0.316,4.600,4.600,0.787,4.600,78.70,14.580,0.000,
+indic,ind-ta-sangraha-s,corpus v1 (translated),shared,yes,indic:ta,0.73,5.597,(a) Team 1 dataset_list.csv tokens_p1536,0.290,2.807,2.807,0.501,2.807,50.15,9.663,0.000,
+indic,ind-te-sangraha-s,corpus v1 (translated),shared,yes,indic:te,0.73,5.936,(a) Team 1 dataset_list.csv tokens_p1536,0.328,3.586,3.586,0.604,3.586,60.41,10.948,0.000,
+indic,ind-hi-indiccorp,corpus v1,shared,yes,indic:hi,1.24,9.145,(a) Team 1 dataset_list.csv tokens_p1536,0.114,1.474,1.474,0.161,1.474,16.12,12.895,0.000,
+indic,ind-hi-hplt,"in the 38, not staged for corpus v1",shared,yes,indic:hi,1.24,35.693,(a) Team 1 dataset_list.csv tokens_p1536,0.595,5.755,5.755,0.161,5.755,16.12,9.669,0.000,
+indic,ind-pa-fw2,"proposed, #1223 group 1",shared,no,indic:pa,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-pa-sangraha-v,"proposed, #1223 group 1",shared,no,indic:pa,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-pa-indiccorp,"proposed, #1223 group 1",shared,no,indic:pa,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-as-fw2,"proposed, #1223 group 1",shared,no,indic:as,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-as-sangraha-v,"proposed, #1223 group 1",shared,no,indic:as,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-as-indiccorp,"proposed, #1223 group 1",shared,no,indic:as,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-ne-fw2,"proposed, #1223 group 2",shared,no,indic:ne,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-ne-sangraha-v,"proposed, #1223 group 2",shared,no,indic:ne,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-ne-indiccorp,"proposed, #1223 group 2",shared,no,indic:ne,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-mai-fw2,"proposed, #1223 group 3",shared,no,indic:mai,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-mai-indiccorp,"proposed, #1223 group 3",shared,no,indic:mai,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-gom-fw2,"proposed, #1223 group 3",shared,no,indic:gom,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-gom-indiccorp,"proposed, #1223 group 3",shared,no,indic:gom,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-doi-fw2,"proposed, #1223 group 3",shared,no,indic:doi,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-doi-indiccorp,"proposed, #1223 group 3",shared,no,indic:doi,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-brx-fw2,"proposed, #1223 group 3",shared,no,indic:brx,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-brx-sangraha-v,"proposed, #1223 group 3",shared,no,indic:brx,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-brx-indiccorp,"proposed, #1223 group 3",shared,no,indic:brx,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-pa-sangraha-s,"proposed, #1223 group 4 (translated)",shared,no,indic:pa,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-as-sangraha-s,"proposed, #1223 group 4 (translated)",shared,no,indic:as,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-ne-sangraha-s,"proposed, #1223 group 4 (translated)",shared,no,indic:ne,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-mai-sangraha-v,"on hold, #1223 (Latin share)",shared,no,indic:mai,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-gom-sangraha-v,"on hold, #1223 (Latin share)",shared,no,indic:gom,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-doi-sangraha-v,"on hold, #1223 (Latin share)",shared,no,indic:doi,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-mni-fw2,"on hold, #1223 (Latin share)",shared,no,indic:mni,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-mni-sangraha-v,"on hold, #1223 (Latin share)",shared,no,indic:mni,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-pa-sangraha-u,"on hold, #1223 (unverified)",shared,no,indic:pa,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-as-sangraha-u,"on hold, #1223 (unverified)",shared,no,indic:as,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+indic,ind-ne-sangraha-u,"on hold, #1223 (unverified)",shared,no,indic:ne,,,,,0.000,0.000,,0.000,,0.000,0.000,"not queued: #1223, download not approved by TSAI"
+code-adjacent,cadj-commits,corpus v1,shared,yes,code,50.00,0.346,(a) Team 1 dataset_list.csv tokens_p1536,0.219,0.045,0.045,0.131,0.045,13.11,0.207,0.000,
+code-adjacent,cadj-notebooks,corpus v1,shared,yes,code,50.00,1.396,(a) Team 1 dataset_list.csv tokens_p1536,0.628,0.183,0.183,0.131,0.183,13.11,0.291,0.000,
+code-adjacent,cadj-stackexchange,corpus v1,shared,yes,code,50.00,9.220,(a) Team 1 dataset_list.csv tokens_p1536,0.542,1.209,1.209,0.131,1.209,13.11,2.230,0.000,
+code,code-go,corpus v1,tsai-only,yes,code,50.00,7.170,(a) Team 1 dataset_list.csv tokens_p1536,0.886,0.940,0.940,0.131,0.940,13.11,1.061,0.000,
+code,code-js-ts,corpus v1,tsai-only,yes,code,50.00,23.978,(a) Team 1 dataset_list.csv tokens_p1536,0.677,3.144,3.144,0.131,3.144,13.11,4.642,0.000,
+code,code-java,corpus v1,tsai-only,yes,code,50.00,20.931,(a) Team 1 dataset_list.csv tokens_p1536,0.698,2.744,2.744,0.131,2.744,13.11,3.933,0.000,
+code,code-cpp,corpus v1,tsai-only,yes,code,50.00,14.444,(a) Team 1 dataset_list.csv tokens_p1536,0.879,1.894,1.894,0.131,1.894,13.11,2.153,0.000,
+code,code-rust,corpus v1,tsai-only,yes,code,50.00,2.387,(a) Team 1 dataset_list.csv tokens_p1536,0.828,0.313,0.313,0.131,0.313,13.11,0.378,0.000,
+code,code-python,corpus v1,tsai-only,yes,code,50.00,15.392,(a) Team 1 dataset_list.csv tokens_p1536,0.665,2.018,2.018,0.131,2.018,13.11,3.036,0.000,
+english,en-fineweb-edu,corpus v1,shared,yes,english,26.65,1542.976,(a) Team 1 dataset_list.csv tokens_p1536,0.341,29.848,29.848,0.019,29.848,1.93,87.489,0.000,
+english,en-dclm,"in the 38, blocked (corpus-v1 staging)",tsai-only,yes,english,26.65,3664.032,(a) Team 1 dataset_list.csv tokens_p1536,0.494,70.878,70.878,0.019,70.878,1.93,143.528,0.000,
+english,en-nemotroncc,"in the 38, blocked (corpus-v1 staging)",tsai-only,yes,english,26.65,4400.000,"(c) card count 4.4T, not p1536 (Team 1: Nemotron-CC paper (real, deduplicated); verify); size not read",,85.115,85.115,0.019,85.115,1.93,,0.000,
+english,en-nemotroncc-synth,"in the 38, blocked (corpus-v1 staging)",tsai-only,yes,english,26.65,1900.000,"(c) card count 1.9T, not p1536 (Team 1: Nemotron-CC paper (synthetic); verify); size not read",,36.754,36.754,0.019,36.754,1.93,,0.000,
+math,math-megamath,corpus v1,shared,yes,math,11.77,209.405,(a) Team 1 dataset_list.csv tokens_p1536,0.236,53.381,53.381,0.255,53.381,25.49,225.993,0.000,
+math,math-finemath,"in the 38, blocked (corpus-v1 staging)",shared,yes,math,11.77,10.000,(a) Team 1 dataset_list.csv tokens_p1536,0.544,2.549,2.549,0.255,2.549,25.49,4.682,0.000,
+science,sci-finepdfs,corpus v1,shared,yes,science,3.58,1206.851,(a) Team 1 dataset_list.csv tokens_p1536,0.486,34.042,34.042,0.028,34.042,2.82,69.997,0.000,
+code,code-stack-v3,"R8 (Stage 1 plan, Admin in G2 4 Dec)",shared,yes,code,50.00,2203.631,(d) estimate: code rate 0.622 B/GB over (a)+(b) rows x 3545.643 GB,0.622,288.904,288.904,0.131,288.904,13.11,464.847,0.000,
+code,code-nemotron-code-v2,"R8 (Stage 1 plan, Admin in G2 4 Dec)",tsai-only,yes,code,50.00,550.780,(d) estimate: code rate 0.622 B/GB over (a)+(b) rows x 886.205 GB,0.622,72.209,72.209,0.131,72.209,13.11,116.185,0.000,
+code,code-swallow-code-v2,"R8 (Stage 1 plan, Admin in G2 4 Dec)",shared,yes,code,50.00,592.708,(d) estimate: code rate 0.622 B/GB over (a)+(b) rows x 953.667 GB,0.622,77.706,77.706,0.131,77.706,13.11,125.029,0.000,
+code,code-nemotron-cc-code,"R8 (Stage 1 plan, Admin in G2 4 Dec)",tsai-only,yes,code,50.00,350.026,(d) estimate: code rate 0.622 B/GB over (a)+(b) rows x 563.192 GB,0.622,45.890,45.890,0.131,45.890,13.11,73.837,0.000,
+code,code-opc-annealing,"R8 (Stage 1 plan, Admin in G2 4 Dec)",shared,yes,code,50.00,6.403,(b) Team 1 new_sources_preliminary.csv OpenCoder-LLM/opc-annealing-corpus: 0.239 B/GB x 26.813 GB,0.239,0.839,0.839,0.131,0.839,13.11,3.515,0.000,
+code,code-ling-coder-sqa,"R8 (Stage 1 plan, Admin in G2 4 Dec)",shared,yes,code,50.00,14.961,(d) estimate: code rate 0.622 B/GB over (a)+(b) rows x 24.073 GB,0.622,1.962,1.962,0.131,1.962,13.11,3.156,0.000,
+math,math-nemotron-cc-math,"R8 (Stage 1 plan, Admin in G2 4 Dec)",tsai-only,yes,math,11.77,190.356,(b) Team 1 new_sources_preliminary.csv nvidia/Nemotron-CC-Math-v1: 0.732 B/GB x 259.938 GB,0.732,48.525,48.525,0.255,48.525,25.49,66.263,0.000,
+math,math-swallow-math-v2,"R8 (Stage 1 plan, Admin in G2 4 Dec)",shared,yes,math,11.77,38.839,(d) estimate: math rate 0.355 B/GB over (a)+(b) rows x 109.504 GB,0.355,9.901,9.901,0.255,9.901,25.49,27.915,0.000,
+math,math-open-web-math,"R8 (Stage 1 plan, Admin in G2 4 Dec)",shared,yes,math,11.77,13.115,(b) Team 1 new_sources_preliminary.csv open-web-math/open-web-math: 0.478 B/GB x 27.431 GB,0.478,3.343,3.343,0.255,3.343,25.49,6.993,0.000,
+english,en-finephrase,"R8 (Stage 1 plan, Admin in G2 4 Dec)",shared,yes,english,26.65,2240.282,(d) estimate: english rate 0.434 B/GB over (a)+(b) rows x 5161.649 GB,0.434,43.337,43.337,0.019,43.337,1.93,99.848,0.000,
+english,en-smollm-cosmopedia-v2,"R8 (Stage 1 plan, Admin in G2 4 Dec)",shared,yes,english,26.65,29.391,(b) Team 1 new_sources_preliminary.csv HuggingFaceTB/smollm-corpus: 0.240 B/GB x 122.361 GB,0.240,0.569,0.569,0.019,0.569,1.93,2.367,0.000,
+science,sci-pes2o,"R8 (Stage 1 plan, Admin in G2 4 Dec)",shared,yes,science,3.58,62.321,(b) Team 1 new_sources_preliminary.csv allenai/peS2o: 0.715 B/GB x 87.129 GB,0.715,1.758,1.758,0.028,1.758,2.82,2.458,0.000,
