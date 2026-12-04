@@ -114,6 +114,6 @@
   "max_distinct": 768,
   "growth_factor": 4,
   "carried_updates": 200,
-  "seconds": 5.223
+  "seconds": 4.716
  }
 }

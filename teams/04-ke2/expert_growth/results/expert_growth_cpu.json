@@ -47,7 +47,7 @@
   "pass": true,
   "steps": 30,
   "unprimed_stacks": [],
-  "seconds": 0.284
+  "seconds": 0.238
  },
  "expansion": {
   "checks": {
@@ -93,7 +93,7 @@
    "expert_matrices": 2304,
    "router_rows": 768
   },
-  "seconds": 0.017,
+  "seconds": 0.019,
   "layers": [
    {
     "prefix": "blocks.0.moe",
@@ -142,8 +142,8 @@
   "muon_buf_stacks_witnessed": 6,
   "muon_buf_values_changed": true,
   "muon_buf_sampled": "blocks.0.moe.experts.W_gate",
-  "seconds": 5.505,
-  "ms_per_update": 27.53
+  "seconds": 4.858,
+  "ms_per_update": 24.29
  },
  "parent_unchanged": {
   "pass": true,
@@ -157,7 +157,7 @@
   "n": 2304
  },
  "routing": {
-  "info": "diagnostics on the eval batches via router hooks; recorded, not gated. step0 is measured on the exact copies (before any perturbation). distinct_expert_matrices_* count distinct W_gate expert matrices per block, summed over blocks (W_up and W_down move with their W_gate). groups_with_distinct_routing_among_copies counts (block, parent) groups whose eval tokens selected different subsets of the parent's copies (0 under exact copies: torch.topk breaks every tie the same way). symmetry_broken: after training, top-k left one parent or some parent's copies were routed apart",
+  "info": "diagnostics on the eval batches via router hooks; recorded, not gated. step0 is measured on the exact copies (before any perturbation). distinct_expert_matrices_* count distinct W_gate expert matrices per block, summed over blocks (W_up and W_down move with their W_gate). groups_with_distinct_routing_among_copies counts (block, parent) groups whose eval tokens selected different subsets of the parent's copies (0 under exact copies: torch.topk breaks every tie the same way). symmetry_broken: after training, some parent's copies were routed apart, or (only when growth factor >= top_k, where exact copies force every top-k inside one parent) top-k left one parent",
   "fraction_topk_within_one_parent": {
    "step0": 1.0,
    "after_training": 1.0

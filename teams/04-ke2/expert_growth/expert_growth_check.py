@@ -167,9 +167,11 @@ def routing_stats(model, layers, batches, *, old: int, top_k: int) -> dict:
     fraction_topk_within_one_parent: fraction of (token, MoE block) decisions whose top-k expert ids are all copies of one
     parent (congruent mod old). groups_with_distinct_routing_among_copies: per block and parent group, every eval token
     that selected n of the group's copies contributes the subset it selected; the group counts when, for some n, those
-    subsets are not all identical. Under exact copies torch.topk breaks the tie the same way for every token (the lowest
-    slots), so the count is 0; it rises once copies hold different router rows. groups_routed: (block, parent group)
-    pairs touched by at least one eval token.
+    subsets are not all identical. Subsets are compared per (block, parent, number of copies selected), so a group
+    reached by tokens that selected different numbers of its copies is not compared across those counts (negligible at
+    the proof size, where every token's top-k lies inside one group). Under exact copies torch.topk breaks the tie the
+    same way for every token (the lowest slots), so the count is 0; it rises once copies hold different router rows.
+    groups_routed: (block, parent group) pairs touched by at least one eval token.
     """
     counts = [0, 0]
     subsets: dict[tuple[str, int, int], set[tuple[int, ...]]] = {}
@@ -235,6 +237,7 @@ def muon_buf_witness(model, optimizers, layers) -> tuple[dict[str, int], tuple[s
 
 
 def run(cfg: CheckConfig) -> dict:
+    perturb._check_eps(cfg.perturb_eps)  # a negative or NaN eps must fail loudly, not read as "off"
     config = asdict(cfg)
     config["review"] = Path(cfg.review).name if cfg.review else None  # basenames only: no absolute path in the record
     config["closure"] = Path(cfg.closure).name if cfg.closure else None
@@ -404,6 +407,11 @@ def run(cfg: CheckConfig) -> dict:
             "info": "applied at the start of the recovery window: after the exact-copy step-0 parity above, before any "
             f"carried update, on the new experts' router rows only. {verdict}",
         }
+        if stats_after["fraction_topk_within_one_parent"] == 1.0 and growth_factor >= cfg.top_k:
+            report["perturbation"]["info"] += (
+                ". every top-k still lands on identical copies of one parent, so the step-0 loss can only move by "
+                "rounding at this eps; the tolerance is not binding here"
+            )
     else:
         report["perturbation"] = {
             "pass": None,
@@ -457,8 +465,9 @@ def run(cfg: CheckConfig) -> dict:
         "copies (before any perturbation). distinct_expert_matrices_* count distinct W_gate expert matrices per block, "
         "summed over blocks (W_up and W_down move with their W_gate). groups_with_distinct_routing_among_copies counts "
         "(block, parent) groups whose eval tokens selected different subsets of the parent's copies (0 under exact "
-        "copies: torch.topk breaks every tie the same way). symmetry_broken: after training, top-k left one parent or "
-        "some parent's copies were routed apart",
+        "copies: torch.topk breaks every tie the same way). symmetry_broken: after training, some parent's copies were "
+        "routed apart, or (only when growth factor >= top_k, where exact copies force every top-k inside one parent) "
+        "top-k left one parent",
         "fraction_topk_within_one_parent": {
             "step0": stats_step0["fraction_topk_within_one_parent"],
             "after_training": stats_end["fraction_topk_within_one_parent"],
@@ -473,8 +482,8 @@ def run(cfg: CheckConfig) -> dict:
         "distinct_expert_matrices_after_training": distinct_expert_matrices(grown.model, layers),
         "expected_if_symmetry_held": cfg.old * len(layers),
         "max_distinct": cfg.new * len(layers),
-        "symmetry_broken": stats_end["fraction_topk_within_one_parent"] < 1.0
-        or stats_end["groups_with_distinct_routing_among_copies"] > 0,
+        "symmetry_broken": stats_end["groups_with_distinct_routing_among_copies"] > 0
+        or (growth_factor >= cfg.top_k and stats_end["fraction_topk_within_one_parent"] < 1.0),
     }
 
     parent_loss = step0["parent_loss"]
@@ -553,7 +562,11 @@ def main(argv=None) -> int:
         review=a.review,
         closure=a.closure,
     )
-    report = run(cfg)
+    try:
+        report = run(cfg)
+    except ValueError as exc:
+        print(f"error: {exc}")
+        return 2
     for k in GATED:
         if k not in report:
             print(f"SKIP {k}: not run")

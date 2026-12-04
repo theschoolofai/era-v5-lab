@@ -86,6 +86,7 @@ def record_routing(model, layers, top_k: int):
 
 
 def run(cfg: CheckConfig) -> dict:
+    perturb._check_eps(cfg.perturb_eps)  # a negative or NaN eps must fail loudly, not read as "off"
     config = {f: getattr(cfg, f) for f in (*SIZE_FIELDS, "perturb_eps", "perturb_seed_offset")}
     config["review"] = Path(cfg.review).name if cfg.review else None
     report: dict = {"config": config, "torch": torch.__version__, "hardware_type": hardware_type()}
@@ -269,7 +270,11 @@ def main(argv=None) -> int:
         perturb_eps=a.perturb_eps,
         perturb_seed_offset=a.perturb_seed_offset,
     )
-    report = run(cfg)
+    try:
+        report = run(cfg)
+    except ValueError as exc:
+        print(f"error: {exc}")
+        return 2
     t = report["totals"]
     pt = report["perturbation"]
     if pt["eps"] > 0:

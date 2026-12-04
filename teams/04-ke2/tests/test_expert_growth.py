@@ -20,6 +20,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "expert_growth"))
 
 import expand_experts as eg
+import expert_growth_check
 import source
 import toy_moe
 from expert_growth_check import GATED, CheckConfig, run
@@ -673,3 +674,34 @@ def test_routing_diagnostics_with_perturbation_snapshots_after_the_noise():
     assert exact["perturbation"]["eps"] == 0.0 and "seed" not in exact["perturbation"]
     assert exact["blocks"]["blocks.0.moe"]["copies_of_a_parent_share_one_router_row"] is True
     assert "/Users/" not in str(report) and "/home/" not in str(report)
+
+
+@pytest.mark.parametrize("eps", [-0.01, float("nan")])
+def test_a_bad_perturb_eps_is_rejected_not_read_as_off(eps, capsys):
+    import routing_diagnostics
+
+    cfg = CheckConfig(old=4, new=8, d_model=8, hidden=4, n_blocks=1, steps=1, prime_steps=1, train_batches=4)
+    with pytest.raises(ValueError):
+        run(replace(cfg, perturb_eps=eps))
+    with pytest.raises(ValueError):
+        routing_diagnostics.run(replace(cfg, perturb_eps=eps))
+    args = ["--old", "4", "--new", "8", "--d-model", "8", "--hidden", "4", "--n-blocks", "1", "--steps", "1"]
+    assert (
+        expert_growth_check.main([*args, "--prime-steps", "1", "--train-batches", "4", "--perturb-eps", str(eps)]) == 2
+    )
+    assert capsys.readouterr().out.startswith("error: eps must be a finite, non-negative number")
+    assert (
+        routing_diagnostics.main([*args, "--prime-steps", "1", "--train-batches", "4", "--perturb-eps", str(eps)]) == 2
+    )
+    assert capsys.readouterr().out.startswith("error: eps must be a finite, non-negative number")
+
+
+def test_symmetry_broken_is_not_claimed_when_the_growth_factor_is_below_top_k():
+    # factor 2 < top_k 4: every token's top-4 must span at least two parents, so the fraction within one parent is 0 by
+    # geometry; with exact copies kept (eps 0) that must not read as a broken symmetry
+    cfg = CheckConfig(old=8, new=16, top_k=4, d_model=8, hidden=4, n_blocks=1, steps=2, prime_steps=1, train_batches=4)
+    report = run(cfg)
+    routing = report["routing"]
+    assert report["step0"]["growth_factor"] == 2 and routing["fraction_topk_within_one_parent"]["after_training"] == 0.0
+    assert routing["groups_with_distinct_routing_among_copies"]["after_training"] == 0
+    assert routing["symmetry_broken"] is False
