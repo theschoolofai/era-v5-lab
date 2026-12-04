@@ -1,4 +1,21 @@
-# Medicine sheet: Data A — spec v1.1, combined (spec v1 + Spec v1.1, contributors retained per rule)
+# Medicine sheet: Data A — spec v1.3 (spec v1.1 and one new rule: keys masked on every pack)
+
+## Spec v1.3: keys are masked on every pack (T01 R6, 4 Dec 2026)
+
+This sheet is `spec_v1_1/sheets/specv1_1.md` with one card added at the end, **Medicine 365, `DA-E3-005`**. Every other card, its order
+and its scope are unchanged. spec v1.1 stays as it was, because the corpus-v1 jobs pin its `clean.py`.
+
+- **Why.** The code packs mask keys (`DA-E3-003`, `DA-E3-004`), no other pack does. A real key in an English, math, Indic or
+  code-adjacent document would reach the shards. The shard writer's key check is only a backstop that drops the document.
+- **The rule.** `DA-E3-005` runs on every pack in the cleaner's table (38 at v1.3), after the family's own rules and after the shared F1. It replaces a known key
+  format with `EXAMPLE_SECRET`, as `DA-E3-003` does, and keeps the document. It has no heuristic for assigned secrets: that part
+  of `DA-E3-004` is for code.
+- **Packs.** The card names no pack: `SPEC_PACKS = EVERY_PACK`, which the builder replaces with the cleaner's table. That is the 32 packs spec v1.1 already runs, and the six it did not know:
+  `cadj-notebooks`, `cadj-stackexchange`, `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-fw2` and `ind-ta-sangraha-s` (registered in `build/build_clean.py`,
+  `NO_MEDICINE_PACKS`). A pack registered later gets this rule at the next build; a pack not registered is refused by `clean()`.
+- **E-mail handling is not changed.** TSAI's ruling for it is separate (#1154).
+- **Status.** CANDIDATE. Its harm test on the gold sets is not in this sheet yet.
+
 
 ## Scoped #86 preservation amendments (23 Nov 2026)
 
@@ -747,6 +764,7 @@ Medicine numbers follow the run order of this sheet, so a spec v1 rule's number 
 | 362 | indic | F1 | v1 | [specv1.md](../../spec_v1/sheets/specv1.md) | `DB-F1-005` | `DB-F1-005` |
 | 363 | indic | F2 | v1 | [specv1.md](../../spec_v1/sheets/specv1.md) | `DB-F2-002` | `DB-F2-002` |
 | 364 | indic | C6 | v1.1 | [medicine_indic.md](medicine_indic.md) section 1 | `DB-C6-001` | `DB-C6-001` |
+| 365 | shared | E3 | v1.3 | this sheet | `DA-E3-005` | `DA-E3-005` |
 
 ## Medicine 1 — code / A1 / `DA-A1-001`
 
@@ -27368,3 +27386,57 @@ def medicine(doc):
 6. **Spec v1.1:** status CANDIDATE, reviewer pending. Author: the first Telugu reader (Data B). Source: theschoolofai/era-v5-lab#177, listed for v1.1 in theschoolofai/era-v5-lab#216. Carried into this sheet by the Data A rules author, 13 Nov.
 
 ---
+
+---
+
+## Medicine 365 — shared / E3 / `DA-E3-005`
+
+**Consolidation:** New in spec v1.3, written for this sheet. It is not a copy of an earlier card. The key formats are those of `DA-E3-003` (code packs), with the Google and GitHub fine-grained token formats of `DA-E3-004` added.
+
+1. **Disease:** E3 secrets. A key or token in the text of a document, on any pack. The code packs already mask them; the other 32 packs (English, math, science, Indic and code-adjacent) did not, and six packs had no entry in the cleaner at all.
+2. **Medicine:** Known key formats (AWS, GitHub, Google, `sk-`, Slack, PEM) become `EXAMPLE_SECRET`. A PEM private-key block is replaced whole; a block that has a BEGIN line and no END line (a cut document) is replaced from the BEGIN line to the end of the text.
+
+```python
+RULE_ID = "DA-E3-005"
+SOURCE_RULE_ID = "DA-E3-005"
+CODE = "E3"
+ACTION = "fix"
+STAGE = "40"
+STATUS = "CANDIDATE"
+SOURCE = "new rule, written for this sheet"
+import re
+
+KEYS = [re.compile(p) for p in (r"AKIA[0-9A-Z]{16}", r"gh[pousr]_[A-Za-z0-9]{30,}", r"\bgithub_pat_[A-Za-z0-9_]{40,}", r"\bAIza[0-9A-Za-z_\-]{35}",
+        r"\bsk-[A-Za-z0-9_-]{20,}", r"xox[baprs]-[A-Za-z0-9-]{10,}",
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----", r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*")]
+
+# Each group of literals is necessary for its KEYS pattern (the patterns have no (?i) flag). The text as it is at that step is
+# tested before each substitution, so a text with none of them is kept without running a pattern.
+KEY_HINTS = (("AKIA",), ("ghp_", "gho_", "ghu_", "ghs_", "ghr_"), ("github_pat_",), ("AIza",), ("sk-",), ("xox",), ("-----BEGIN ",), ("-----BEGIN ",))
+
+def medicine_e3(doc):
+    t = doc["text"]
+    for rx, hints in zip(KEYS, KEY_HINTS):
+        if any(h in t for h in hints):
+            t = rx.sub("EXAMPLE_SECRET", t)
+    return ("fix" if t != doc["text"] else "keep", t)
+
+class _EveryPack:
+    """Stands for every pack in the cleaner's table. build_clean.py replaces `SPEC_PACKS = EVERY_PACK` with that table's SCOPE entry,
+    so a pack registered later gets this rule without a change here; run on its own (harm_test.py) it accepts any pack name."""
+    def __contains__(self, pack):
+        return isinstance(pack, str)
+
+EVERY_PACK = _EveryPack()
+SPEC_PACKS = EVERY_PACK
+
+def medicine(doc):
+    if doc.get("pack_id") not in SPEC_PACKS:
+        return ("keep", doc["text"])
+    return medicine_e3(doc)
+```
+
+3. **Action:** fix. **Runs on:** every pack in the cleaner's table (38 at v1.3), last (after the family's rules and the shared F1). **Docs it touches:** to be measured on sample v0.
+4. **Harm test:** to be run on every pack with a gold set before this card leaves CANDIDATE.
+5. **Side effects:** A key with no known format is missed. A public test key (for example AWS's documentation key) is replaced too. A text that mentions a PEM header and is cut after it loses the rest of the text.
+6. **Spec v1.3:** status CANDIDATE, reviewer pending. Idempotent: `EXAMPLE_SECRET` matches no pattern. Added by T01 R6.
