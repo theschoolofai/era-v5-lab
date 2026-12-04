@@ -1,6 +1,6 @@
 # T03 R2: p1536 encoding speed, one core, 2 MB per lane
 
-Tokenizer sha256 `e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b` (release/tokenizer.json). tokenizers 0.23.3, Python 3.13.18, Intel(R) Xeon(R) Processor @ 2.10GHz (x86_64, Linux). Tokenizer.encode per document, add_special_tokens=False, RAYON_NUM_THREADS=1, 1 warm-up, median of 5.
+Tokenizer sha256 `e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b` (release/tokenizer.json). tokenizers 0.23.3, Python 3.13.18, one core of a server CPU (x86_64, Linux). Tokenizer.encode per document, add_special_tokens=False, RAYON_NUM_THREADS=1, 1 warm-up, median of 5.
 
 Text: public text at pinned commits (public_lanes.py), NOT sample v0.
 
