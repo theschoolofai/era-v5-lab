@@ -163,3 +163,92 @@ def test_expand_model_state_copies_parents_and_leaves_the_rest():
         assert out[key].data_ptr() != st[key].data_ptr()
     for key in ("embed", "head", "blocks.0.norm"):
         assert out[key] is st[key]
+
+
+def fake_optim_state(st, old=4):
+    """A production-shaped Optimizers.state_dict() for fake_state(): Muon over embed, head and the stacks; AdamW over norms and routers."""
+    muon_names = ["embed", "head"] + [k for k in st if k.endswith((".W_gate", ".W_up", ".W_down"))]
+    adamw_names = [k for k in st if k.endswith(".norm")] + [k for k in st if k.endswith(".router.gate.weight")]
+    muon = {
+        "state": {i: {"buf": torch.randn_like(st[n])} for i, n in enumerate(muon_names)},
+        "param_groups": [{"params": list(range(len(muon_names))), "lr": 0.02}],
+    }
+    adamw = {
+        "state": {
+            i: {"step": torch.tensor(3.0), "exp_avg": torch.randn_like(st[n]), "exp_avg_sq": torch.rand_like(st[n])}
+            for i, n in enumerate(adamw_names)
+        },
+        "param_groups": [{"params": list(range(len(adamw_names))), "lr": 1e-3}],
+    }
+    return {"muon": muon, "adamw": adamw}, {"muon": muon_names, "adamw": adamw_names}
+
+
+def test_expand_optimizer_state_copies_rows_and_keeps_counters():
+    st = fake_state()
+    plan = eg.make_plan(st, old=4, new=8)
+    optim_state, names = fake_optim_state(st)
+    out = eg.expand_optimizer_state(optim_state, names, plan)
+    assert set(out) == {"muon", "adamw"} and out["muon"]["param_groups"] == optim_state["muon"]["param_groups"]
+    for opt in ("muon", "adamw"):
+        for idx, name in enumerate(names[opt]):
+            before, after = optim_state[opt]["state"][idx], out[opt]["state"][idx]
+            if name in plan.grown_keys():
+                for key, v in before.items():
+                    if v.ndim == 0:
+                        assert torch.equal(after[key], v)  # step counter kept
+                    else:
+                        assert after[key].shape == (8, *v.shape[1:])
+                        for child, parent in enumerate(plan.parent):
+                            assert torch.equal(after[key][child], v[parent])
+            else:
+                assert after is before
+
+
+def test_expand_optimizer_state_handles_zero1_bufs_layout():
+    st = fake_state()
+    plan = eg.make_plan(st, old=4, new=8)
+    optim_state, names = fake_optim_state(st)
+    key = names["muon"].index("blocks.0.moe.experts.W_gate")
+    per_expert = {e: torch.randn(3, 2) for e in range(4)}
+    optim_state["muon"]["state"][key] = {"bufs": per_expert}
+    out = eg.expand_optimizer_state(optim_state, names, plan)
+    bufs = out["muon"]["state"][key]["bufs"]
+    assert sorted(bufs) == list(range(8))
+    for child, parent in enumerate(plan.parent):
+        assert torch.equal(bufs[child], per_expert[parent]) and bufs[child].data_ptr() != per_expert[parent].data_ptr()
+    del optim_state["muon"]["state"][key]["bufs"][2]  # a rank that does not own every parent cannot expand locally
+    with pytest.raises(ValueError):
+        eg.expand_optimizer_state(optim_state, names, plan)
+
+
+def test_expand_optimizer_state_refuses_empty_or_misshapen_state():
+    st = fake_state()
+    plan = eg.make_plan(st, old=4, new=8)
+    optim_state, names = fake_optim_state(st)
+    key = names["muon"].index("blocks.1.moe.experts.W_up")
+    optim_state["muon"]["state"][key] = {}
+    with pytest.raises(ValueError, match="empty"):
+        eg.expand_optimizer_state(optim_state, names, plan)
+    optim_state["muon"]["state"][key] = {"buf": torch.zeros(5, 3, 2)}
+    with pytest.raises(ValueError, match="rows"):
+        eg.expand_optimizer_state(optim_state, names, plan)
+    del optim_state["muon"]["state"][key]  # a grown parameter with no state at all: the optimizer was never primed
+    with pytest.raises(ValueError, match="primed"):
+        eg.expand_optimizer_state(optim_state, names, plan)
+    with pytest.raises(ValueError, match="order"):
+        eg.expand_optimizer_state(optim_state, {"muon": names["muon"][:-1], "adamw": names["adamw"]}, plan)
+
+
+def test_optimizer_param_names_follow_the_flat_group_order():
+    root, _ = source.resolve_source(None)
+    groups_mod, optim_mod = source.load_optim(root)
+    torch.manual_seed(0)
+    model = ToyMoE(small_cfg())
+    opt = optim_mod.build_optimizers(groups_mod.build_groups(model), optimizer_config())
+    names = eg.optimizer_param_names(model, opt)
+    assert set(names) == {"muon", "adamw"}
+    flat = [n for n, _ in model.named_parameters()]
+    assert sorted(names["muon"] + names["adamw"]) == sorted(flat)
+    muon = dict(opt.named)["muon"]
+    by_id = {id(p): n for n, p in model.named_parameters()}
+    assert names["muon"] == [by_id[id(p)] for g in muon.param_groups for p in g["params"]]

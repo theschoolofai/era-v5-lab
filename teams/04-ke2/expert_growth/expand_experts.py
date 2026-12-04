@@ -10,6 +10,7 @@ bias buffer) is row-copied the same way and listed in the plan. Nothing is reset
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -114,4 +115,61 @@ def expand_model_state(model_state: dict, plan: Plan) -> dict:
     out = dict(model_state)
     for key in plan.grown_keys():
         out[key] = expand_rows(model_state[key], plan.parent)
+    return out
+
+
+def optimizer_param_names(model: torch.nn.Module, optimizers) -> dict[str, list[str]]:
+    """Per optimizer ("muon", "adamw"): parameter names in the flat param_groups order, i.e. the index space of its state_dict()."""
+    by_id = {id(p): n for n, p in model.named_parameters()}
+    out = {}
+    for name, opt in optimizers.named:
+        names = []
+        for g in opt.param_groups:
+            for p in g["params"]:
+                if id(p) not in by_id:
+                    raise ValueError(f"{name}: a parameter in the optimizer is not in the model")
+                names.append(by_id[id(p)])
+        out[name] = names
+    return out
+
+
+def expand_param_state(st: dict, plan: Plan, name: str) -> dict:
+    """Expanded state of one grown parameter: rows copied parent -> child; 0-dim counters kept; ZeRO-1 `bufs[e]` entries copied."""
+    if not st:
+        raise ValueError(f"{name}: empty optimizer state; prime the optimizer with a real step before growing")
+    out = {}
+    for key, v in st.items():
+        if key == "bufs" and isinstance(v, dict):
+            missing = sorted(set(plan.parent) - set(v))
+            if missing:
+                raise ValueError(
+                    f"{name}: ZeRO-1 layout is missing the buffers of parents {missing[:4]} on this rank; gather before expanding"
+                )
+            out[key] = {c: v[p].clone() for c, p in enumerate(plan.parent)}
+        elif isinstance(v, torch.Tensor) and v.ndim >= 1:
+            if v.shape[0] != plan.old:
+                raise ValueError(f"{name}: state {key!r} has {v.shape[0]} rows, expected {plan.old}")
+            out[key] = expand_rows(v, plan.parent)
+        else:
+            out[key] = v
+    return out
+
+
+def expand_optimizer_state(optim_state: dict, names: dict[str, list[str]], plan: Plan) -> dict:
+    """Expanded copy of Optimizers.state_dict(): grown parameters get row-copied state, all other entries are the same objects."""
+    grown = plan.grown_keys()
+    out = {}
+    for opt_name, sd in optim_state.items():
+        order = names[opt_name]
+        if len(order) != sum(len(g["params"]) for g in sd["param_groups"]):
+            raise ValueError(
+                f"{opt_name}: parameter name order has {len(order)} entries, the optimizer state has another count"
+            )
+        state = {}
+        for idx, pname in enumerate(order):
+            if idx in sd["state"]:
+                state[idx] = expand_param_state(sd["state"][idx], plan, pname) if pname in grown else sd["state"][idx]
+            elif pname in grown:
+                raise ValueError(f"{pname}: no optimizer state; the optimizer was never primed for it")
+        out[opt_name] = {"state": state, "param_groups": copy.deepcopy(sd["param_groups"])}
     return out
