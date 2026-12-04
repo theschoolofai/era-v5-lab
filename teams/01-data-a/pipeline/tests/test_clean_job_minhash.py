@@ -17,10 +17,10 @@ ps = job.minhash_tools()
 
 
 def same_signatures(root_a, root_b, relative):
-    """Every file of the two signature sets holds the same values. docs.npz is compared by content: NumPy's .npz is a
-    zip whose entries carry the time they were written, so its bytes (and sha256) differ from run to run."""
+    """Every file of the two signature sets holds the same values. docs.npz is compared by content: its zip entries carry
+    a fixed time, but the clean pass and the back-fill can store its strings at different widths."""
     a, b = ps.stem_of(root_a, relative), ps.stem_of(root_b, relative)
-    for sfx in (".sig.npy", ".csig.npy", ".code.npy", ".wsh.npy", ".nums.json"):
+    for sfx in (".sig.npy", ".csig.npy", ".code.npy", ".wsh.npy", ".numd.npy"):
         assert a.with_suffix(sfx).read_bytes() == b.with_suffix(sfx).read_bytes(), (relative, sfx)
     x, y = np.load(a.with_suffix(".docs.npz"), allow_pickle=True), np.load(b.with_suffix(".docs.npz"), allow_pickle=True)
     assert x.files == y.files and all(np.array_equal(x[k], y[k]) for k in x.files), relative
@@ -72,7 +72,7 @@ def test_a_resume_refuses_a_finished_part_whose_signature_files_changed(sample, 
     interrupted(monkeypatch, lambda: run(minhash=True))
     done = shards[0]["path"]
     stem = ps.stem_of(tmp / "out/job/minhash", done)
-    stem.with_suffix(".nums.json").write_text("{\"0\": {}}")
+    np.save(stem.with_suffix(".numd.npy"), np.zeros(1, "S16"))
     with pytest.raises(job.JobError, match="MinHash signature files"):
         run(resume=True, minhash=True)
 
@@ -91,3 +91,34 @@ def test_bad_minhash_settings_are_refused_before_anything_is_written(sample, bad
     with pytest.raises(job.JobError):
         run(minhash=bad)
     assert not (tmp / "out").exists()
+
+
+@pytest.mark.parametrize('failing', ['digest', 'row_count'])
+def test_a_part_that_fails_after_it_is_published_leaves_no_spool_files(tmp_path, monkeypatch, failing):
+    path, shard, _ = part(tmp_path)
+    destination = tmp_path / 'out' / shard['path']
+    real_digest, real_file = job.digest, job.pq.ParquetFile
+
+    def digest(p):
+        if failing == 'digest' and str(p) == str(destination):
+            raise OSError('disk')
+        return real_digest(p)
+
+    def parquet_file(p, *args, **kwargs):
+        if failing == 'row_count' and str(p) == str(destination):
+            raise KeyboardInterrupt
+        return real_file(p, *args, **kwargs)
+
+    monkeypatch.setattr(job, 'digest', digest)
+    monkeypatch.setattr(job.pq, 'ParquetFile', parquet_file)
+    with pytest.raises((OSError, KeyboardInterrupt)):
+        job.process_part(path, shard, tmp_path / 'out', 2, minhash=True)
+    assert list((tmp_path / 'out' / 'minhash' / '.spool').iterdir()) == []
+
+
+def test_a_resume_removes_spool_files_left_by_a_killed_worker(tmp_path):
+    spool = tmp_path / 'minhash' / '.spool'
+    spool.mkdir(parents=True)
+    (spool / 'sig-wsh-abc.u64').write_bytes(b'\0' * 8)
+    _, cleanup = job.plan_resume(tmp_path, [], 0, minhash={'hashes': 128})
+    assert spool / 'sig-wsh-abc.u64' in cleanup

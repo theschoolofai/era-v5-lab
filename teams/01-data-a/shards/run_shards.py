@@ -61,7 +61,9 @@ writer from inside.
 The vocabulary size, EOS id, tokenizer sha256 and (optional) special start are arguments, as for shard_writer.py (verify_shards.py's
 ShardSpec): they go to every writer, to verify_shards.verify(), and into the summary's settings, so a rerun into the same --out with
 another EOS id or special start is refused. A summary made before they were recorded is accepted as it is: its shards are checked
-against the values given when the run ends.
+against the values given when the run ends. R5: the writer puts the tokenizer's sha256 into each .bin header (slots 3-10), each
+written part's entry records tokenizer_sha256, and the settings record header_sha256_slots; a summary without it was written
+before R5, so a rerun into its --out is refused (one folder never mixes the two headers).
 
 Several packs at once: --workers N (default 1) writes N packs at the same time. The unit is a pack with its parts in order,
 because a pack's shard numbers continue from part to part; packs do not depend on each other. Each part is still written by a
@@ -120,7 +122,9 @@ def settings_of(a):
     return {"tokens": a.tokens or 2 ** 26, "dataset_version": a.dataset_version or "test",
             "tokenizer_sha256": shard_writer.sha(a.tokenizer), "split": a.split,
             "validation_fraction": a.validation_fraction, "validation_seed": a.validation_seed,
-            "vocab_size": a.spec.vocab_size, "eos_id": a.spec.eos_id, "special_start": a.spec.special_start}
+            "vocab_size": a.spec.vocab_size, "eos_id": a.spec.eos_id, "special_start": a.spec.special_start,
+            # R5: the .bin header slots that hold the tokenizer's sha256; a summary without it was written before R5 and is refused
+            "header_sha256_slots": [verify_shards.SHA_SLOTS.start, verify_shards.SHA_SLOTS.stop - 1]}
 
 
 # What a summary written before a setting existed was made with: train parts only, and every held-out doc
@@ -275,7 +279,9 @@ def entry_of(manifests, out):
         for k, v in report["left_out"].items():
             left_out[k] = left_out.get(k, 0) + v
     rows_in_part = report["upstream"]["counts"]["final"]
-    return {"status": "written", "shards": shards, "docs": sum(x["docs"] for x in shards), "tokens": sum(x["tokens"] for x in shards),
+    (tok_sha,) = {m["tokenizer_sha256"] for m in manifests}  # one writer process, one tokenizer: R5's per-part record of it
+    return {"status": "written", "tokenizer_sha256": tok_sha, "shards": shards, "docs": sum(x["docs"] for x in shards),
+            "tokens": sum(x["tokens"] for x in shards),
             "rows_read": shards[-1]["rows_read"], "rows_in_part": rows_in_part, "truncated": shards[-1]["rows_read"] < rows_in_part,
             "left_out": left_out}
 
@@ -361,6 +367,9 @@ def main(argv=None):
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
         if summary["run_id"] != run_id:
             sys.exit(f"run_shards: {summary_path} is from another pipeline run ({summary['run_id']}) than {a.manifest} ({run_id}); use a new --out")
+        if "header_sha256_slots" not in summary.get("settings", {}):
+            sys.exit(f"run_shards: {summary_path} was written before R5: its shards have no tokenizer sha256 in the .bin header, "
+                     "and these would. Nothing was written; use a new --out")
         if {**{k: settings[k] for k in SPEC_SETTINGS}, **OLD_SETTINGS, **summary.get("settings", settings)} != settings:
             sys.exit(f"run_shards: {summary_path} was made with {summary['settings']}, this run has {settings}. Nothing was "
                      "written; use a new --out")

@@ -4,6 +4,7 @@
 # Team 2 Kannada read: theschoolofai/era-v5-lab#1306 (keshavamurali, 3 Dec): OK on kn_f1_change, kn_f6_minutes,
 # kn_f4_compare_choice and kn_f4_add (team2_reviewer set; still eval); fix on kn_f5_passage_who (joined case forms, see
 # teams/02-data-b/post_training/kn_rl_review_v1.md), so it has no team2_reviewer until the fix is read again.
+# The reader's joined forms are now applied to kn_f5_passage_who; the reader's second read of its 5 items is open.
 
 - id: kn_f1_change
   author: RaviNaik
@@ -98,14 +99,14 @@
   difficulty: easy
   answer_in_prompt: true
   prompt: |
-    {p1} ಬೆಳಿಗ್ಗೆ ಮಾರುಕಟ್ಟೆಗೆ ಹೋಗಿ {item1} ಅನ್ನು ಖರೀದಿಸಿದಳು. {p2} ಮಧ್ಯಾಹ್ನ ಗ್ರಂಥಾಲಯಕ್ಕೆ ಹೋಗಿ {item2} ಅನ್ನು ಓದಿದನು. {p3} ಸಂಜೆ ದೇವಸ್ಥಾನಕ್ಕೆ ಹೋಗಿ ದೀಪವನ್ನು ಹಚ್ಚಿದಳು.
-    ಈ ಭಾಗದ ಪ್ರಕಾರ, {item2} ಅನ್ನು ಓದಿದವರು ಯಾರು?
+    {p1} ಬೆಳಿಗ್ಗೆ ಮಾರುಕಟ್ಟೆಗೆ ಹೋಗಿ {item1} ಖರೀದಿಸಿದಳು. {p2} ಮಧ್ಯಾಹ್ನ ಗ್ರಂಥಾಲಯಕ್ಕೆ ಹೋಗಿ {item2} ಓದಿದನು. {p3} ಸಂಜೆ ದೇವಸ್ಥಾನಕ್ಕೆ ಹೋಗಿ ದೀಪವನ್ನು ಹಚ್ಚಿದಳು.
+    ಈ ಭಾಗದ ಪ್ರಕಾರ, {item2} ಓದಿದವರು ಯಾರು?
     <answer>ಹೆಸರು</answer> ಟ್ಯಾಗ್‌ಗಳ ಒಳಗೆ ಕೇವಲ ಹೆಸರನ್ನು ಮಾತ್ರ ನೀಡಿ.
   params:
     p1: {pick: [ಕಾವ್ಯ, ಹರ್ಷಿತಾ, ತನ್ಮಯಿ, ಚಂದನಾ]}
     p2: {pick: [ಪವನ್, ದೀಪಕ್, ಮಯೂರ್, ಕೌಶಿಕ್]}
     p3: {pick: [ಸಿಂಚನಾ, ದೀಪಿಕಾ, ಶ್ರೇಯಾ, ನಿತ್ಯಾ]}
-    item1: {pick: [ಬಟ್ಟೆಗಳು, ತರಕಾರಿಗಳು, ಹಾಲು, ಹಣ್ಣುಗಳು]}
-    item2: {pick: [ಪುಸ್ತಕ, ದಿನಪತ್ರಿಕೆ, ಲೇಖನ, ಕಾದಂಬರಿ]}
+    item1: {pick: [ಬಟ್ಟೆಗಳನ್ನು, ತರಕಾರಿಗಳನ್ನು, ಹಾಲನ್ನು, ಹಣ್ಣುಗಳನ್ನು]}
+    item2: {pick: [ಪುಸ್ತಕವನ್ನು, ದಿನಪತ್ರಿಕೆಯನ್ನು, ಲೇಖನವನ್ನು, ಕಾದಂಬರಿಯನ್ನು]}
   answer: p2
   wrong: [p1, p3]

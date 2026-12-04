@@ -7,6 +7,7 @@ same documents, the same qualifying pairs and the same remove list while reading
 """
 import csv
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -41,7 +42,7 @@ def sign_all(root, parts, out="out/sig", settings=None):
 def gd_config(root, **over):
     p = root / "gd.json"
     p.write_text(json.dumps({"signatures": "out/sig", "out": "out/gd", "inputs": "inputs/cleaned", "pack_order": PACKS,
-                             "default_licence_usable": True, **over}))
+                             "default_licence_usable": True, "allow_no_manifest": True, **over}))
     return p
 
 
@@ -171,3 +172,190 @@ def test_a_partly_written_part_is_not_finished(tmp_path):
 def test_bad_signature_settings_are_refused(bad):
     with pytest.raises(ValueError):
         ps.check_settings(bad)
+
+
+# --- review follow-ups (#1298) -------------------------------------------------------------------------------------
+
+def mixed_sample():
+    """sample() plus a prose document that is a near copy of a math document with the same numbers (and one with other
+    numbers): the math rule applies whenever one side is math, so the prose side's numbers must be known too."""
+    import random
+    from test_minhash_overlap import prose
+    parts = sample()
+    rng = random.Random(11)
+    m = prose(rng, 90) + " so the total is 1250 and 36 remain"
+    parts["train/math-x/part-00000.parquet"].append(("m9", m))
+    parts["train/en-a/part-00000.parquet"].append(("a9", m + " ."))
+    parts["train/en-b/part-00000.parquet"].append(("b9", m.replace("1250", "1251")))
+    return parts
+
+
+def test_a_math_by_prose_pair_is_decided_as_today(tmp_path, monkeypatch):
+    parts = mixed_sample()
+    write(tmp_path, parts)
+    v1, _ = run_mh(monkeypatch, tmp_path, config(tmp_path, "mh", "out/mh", workers=1))
+    monkeypatch.setattr(dedup, "REPO", tmp_path)
+    dedup.run({**dedup.DEFAULTS, "results": "out/mh", "inputs": "", "out": "out/v1dedup", "pack_order": PACKS,
+               "default_licence_usable": True})
+    sign_all(tmp_path, parts)
+    run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs=""))
+    pairs = read_csv(tmp_path / "out/gd/overlap/overlap_matches.csv")
+    assert (tmp_path / "out/gd/overlap/overlap_matches.csv").read_bytes() == (v1 / "overlap_matches.csv").read_bytes()
+    assert (tmp_path / "out/gd/dedup/remove_list.csv").read_bytes() == (tmp_path / "out/v1dedup/remove_list.csv").read_bytes()
+    assert any({p["pack_a"], p["pack_b"]} == {"en-a", "math-x"} for p in pairs)            # same numbers: a match
+    assert not any({p["pack_a"], p["pack_b"]} == {"en-b", "math-x"} and p["rule"] == "H2" for p in pairs)  # other numbers
+
+
+def test_the_number_digest_is_equal_exactly_when_the_numbers_are():
+    d = ps.numbers_digest
+    assert d("x 1 y 2 z 2") == d("2 a 1 b 2") and d("1 2") != d("1 2 2") and d("no numbers") == d("still none")
+
+
+def manifest(root, parts, drop=None, change=None, complete=True):
+    """A cleaned_manifest.json as clean_job.py writes it, for the cleaned parts under inputs/cleaned."""
+    rows = []
+    for name, docs in parts.items():
+        if name == drop:
+            continue
+        p = root / "inputs/cleaned" / name
+        rows.append({"part": name, "pack_id": name.split("/")[1], "split": name.split("/")[0], "status": "cleaned",
+                     "output_rows": len(docs), "output_sha256": "0" * 64 if name == change else mh.sha256_file(p)})
+    (root / "cm.json").write_text(json.dumps({"complete_sample": complete, "parts": rows}))
+    return "cm.json"
+
+
+def test_the_manifest_catches_a_missing_or_stale_part(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    s = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, manifest=manifest(tmp_path, parts)))
+    assert s["manifest_checked"]["parts"] == len(parts) and s["invariants"]["documents_in_equal_manifest_rows"]
+    gone = "train/en-b/part-00000.parquet"
+    stem = ps.stem_of(tmp_path / "out/sig", gone)
+    stem.with_suffix(".json").rename(stem.with_suffix(".json.bak"))
+    with pytest.raises(gd.Fatal, match="no .json"):                  # its other files are still there
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, out="out/gd2", manifest=manifest(tmp_path, parts)))
+    for f in stem.parent.glob(stem.name + ".*"):
+        if not f.name.endswith(".bak"):
+            f.unlink()
+    with pytest.raises(gd.Fatal, match="missing="):                  # the part is gone altogether
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, out="out/gd3", manifest=manifest(tmp_path, parts)))
+    stem.with_suffix(".json.bak").unlink()
+    sign_all(tmp_path, {gone: parts[gone]})
+    with pytest.raises(gd.Fatal, match="other part sha256"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, out="out/gd4", manifest=manifest(tmp_path, parts, change=gone)))
+
+
+def test_without_a_manifest_the_summary_says_so(both):
+    summary = both[0]
+    assert summary["manifest_checked"].startswith("not checked")
+
+
+def test_back_fill_signs_a_part_again_when_it_changed(tmp_path):
+    parts = sample()
+    write(tmp_path, parts)
+    base = tmp_path / "inputs/cleaned"
+    assert json.loads(_backfill(base, tmp_path / "sig"))["parts_signed"] == len(parts)
+    assert json.loads(_backfill(base, tmp_path / "sig"))["parts_signed"] == 0
+    name = "train/en-a/part-00000.parquet"
+    write(tmp_path, {name: parts[name][:-1]})                       # the cleaned part changes
+    assert json.loads(_backfill(base, tmp_path / "sig"))["parts_signed"] == 1
+    assert ps.verify(tmp_path / "sig", name)["documents"] == len(parts[name]) - 1
+
+
+def _backfill(inputs, out):
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        ps.main(["--inputs", str(inputs), "--out", str(out), "--workers", "1"])
+    return buf.getvalue().strip().splitlines()[-1]
+
+
+def test_the_drop_list_names_the_kept_copy_split(both):
+    _, out, _, _ = both
+    drops = read_csv(out / "drop_list.csv")
+    assert all(d["kept_split"] in ("train", "heldout") for d in drops if d["reason"] in ("H1", "H2"))
+    assert any(d["kept_split"] == "heldout" for d in drops)          # sample(): a held-out copy survives
+
+
+def test_21x6_runs_on_128_hash_files(both, tmp_path, monkeypatch):
+    summary, _, _, _ = both
+    again = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, bands=21, rows_per_band=6, out="out/gd21"))
+    assert again["lsh"]["bands"] == 21 and again["lsh"]["rows_per_band"] == 6
+    assert again["documents_dropped"] == summary["documents_dropped"]
+    with pytest.raises(gd.Fatal, match="exceeds"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, bands=22, rows_per_band=6, out="out/gd22"))
+
+
+def test_the_signer_spools_hashes_to_disk_and_cleans_up(tmp_path):
+    signer = ps.PartSigner({}, spool_dir=tmp_path / "spool")
+    for i in range(200):
+        signer.add(i, "en-a", f"d{i}", " ".join(f"w{i}x{j}" for j in range(300)))
+    assert not hasattr(signer, "word_blobs")                         # nothing kept per document but its signature
+    for f in signer.spools.values():                                 # size through the open handle: Windows updates a
+        f.flush()                                                     # directory listing's size only when a file is closed
+    assert sum(os.fstat(f.fileno()).st_size for f in signer.spools.values()) >= 200 * 290 * 8
+    assert len(list((tmp_path / "spool").iterdir())) == 2
+    signer.write(tmp_path / "sig", "train/en-a/part-00000.parquet", "train", "en-a", "0" * 64)
+    assert not any((tmp_path / "spool").iterdir())
+    rec = ps.verify(tmp_path / "sig", "train/en-a/part-00000.parquet")
+    assert rec["format"] == "part_signature/2" and set(rec["versions"]) >= {"numpy", "pyarrow", "pygments", "python"}
+    abandoned = ps.PartSigner({}, spool_dir=tmp_path / "spool")
+    abandoned.add(0, "en-a", "x", "a b c d e f")
+    abandoned.close()
+    assert not any((tmp_path / "spool").iterdir())
+
+
+def test_the_manifest_must_exist_be_complete_and_list_each_part_once(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    with pytest.raises(gd.Fatal, match="not found"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, manifest="no-such.json"))
+    with pytest.raises(gd.Fatal, match="partial clean run"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, manifest=manifest(tmp_path, parts, complete=False)))
+    m = json.loads((tmp_path / manifest(tmp_path, parts)).read_text())
+    m["parts"].append(m["parts"][0])
+    (tmp_path / "cm.json").write_text(json.dumps(m))
+    with pytest.raises(gd.Fatal, match="more than once"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, manifest="cm.json"))
+
+
+def test_the_summary_says_when_the_result_may_differ_from_the_single_machine_path(both, tmp_path, monkeypatch):
+    summary, _, _, _ = both
+    assert summary["same_as_single_machine_path"] is True and summary["invariants"]["no_kept_copy_dropped"]
+    again = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, bands=21, rows_per_band=6, out="out/gd21"))
+    assert "126 of 128 hashes" in again["same_as_single_machine_path"]
+
+
+def test_reread_text_must_be_the_part_that_was_signed(tmp_path, monkeypatch):
+    parts = sample()
+    go = parts["train/code-go/part-00000.parquet"][0][1]
+    parts["train/en-a/part-00000.parquet"].append(("pasted", go))     # code pasted into a prose part: a text/code pair
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    s = run_gd(monkeypatch, tmp_path, gd_config(tmp_path))
+    assert s["text_reread"]["documents"] > 0 and s["same_as_single_machine_path"] is True
+    p = tmp_path / "inputs/cleaned/train/en-a/part-00000.parquet"
+    pq.write_table(pq.read_table(p), p, compression="gzip")            # the same rows, but not the signed file
+    with pytest.raises(gd.Fatal, match="not the part its signature files were made from"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, out="out/gd5"))
+
+
+def test_the_manifest_is_required_unless_explicitly_allowed(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    with pytest.raises(gd.Fatal, match="manifest is required"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, allow_no_manifest=False))
+    s = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, allow_no_manifest=False, manifest=manifest(tmp_path, parts)))
+    assert s["manifest_checked"]["parts"] == len(parts)
+
+
+def test_without_inputs_the_url_rule_is_named_as_a_possible_difference(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    s = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs=""))
+    assert "rule 2 (url)" in s["same_as_single_machine_path"]

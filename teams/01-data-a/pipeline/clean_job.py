@@ -38,6 +38,17 @@ placeholder text "not in source data", which dedup's rank_key counts as a known 
 is written by the attribution table builder into its own rows. doc_id, text, pack_id and
 lang_label are always required. The setting is part of what a resume checks when it is given.
 
+Drop reasons. A cleaner may expose an optional DROP_REASONS object (a `counts` dict of reason -> documents, a `quarantined`
+count, and `reset()`). The job resets it when a part starts and copies what it counted into that part's report as
+"drop_reasons" and "quarantined", and the job summary adds the parts up. The reasons are names, never text. The part is
+the boundary: a cleaner's own failure limits (the candidate cleaner stops a part when 20 documents and 5% of it are
+quarantined) count the documents of one part, however the parts are spread over workers. A ledger with `entries` (dicts with
+doc_id, reason, chars, quarantined) also puts the first 20 quarantined documents into the part's report as
+"quarantine_samples". Everything is in the report, which is written to disk by the job, so it does not depend on worker
+memory or on any environment variable. A cleaner without
+DROP_REASONS (the pinned spec v1.1 clean.py) gets reports exactly as before. When a cleaner error stops the part, its
+failure.json holds the reasons counted so far.
+
 Offline. Writes exclusively beneath ./out/. Train and heldout stay separate. No source text is printed or added to
 reports. The original clean.clean() and _run() execute; factories are wrapped only for counting. F2 is not part of this
 job. A pack the cleaner has no rules for is copied through with the status unsupported_passthrough.
@@ -107,6 +118,24 @@ def load_clean(path, pin):
     exec(compile(source, str(path), 'exec'), module.__dict__)
     clean = module
     return module
+
+
+def drop_ledger():
+    """The cleaner's optional DROP_REASONS object, or None (the pinned clean.py has none)."""
+    return getattr(clean, 'DROP_REASONS', None)
+
+
+QUARANTINE_SAMPLES = 20  # quarantined documents named in a part's report; the count of them is exact
+
+
+def ledger_counts(ledger):
+    """What a part's report records of the ledger: {'drop_reasons': {reason: documents}, 'quarantined': n}, and, when the
+    ledger names the documents it quarantined, the first few as 'quarantine_samples' (doc_id, reason, chars: never text)."""
+    result = {'drop_reasons': dict(sorted(ledger.counts.items())), 'quarantined': int(getattr(ledger, 'quarantined', 0))}
+    named = [{k: e.get(k) for k in ('doc_id', 'reason', 'chars')} for e in getattr(ledger, 'entries', ()) if e.get('quarantined')]
+    if named:
+        result['quarantine_samples'] = named[:QUARANTINE_SAMPLES]
+    return result
 
 
 @cache
@@ -307,6 +336,8 @@ def plan_resume(output, shards, audit_samples=0, minhash=None):
         if minhash and relative not in kept:  # signature files of a part that is redone are written again
             stem = minhash_tools().stem_of(output / 'minhash', relative)
             cleanup += [p for p in stem.parent.glob(stem.name + '.*') if p.is_file()]
+    if minhash:  # spool files of workers killed mid-part (only this job's workers write there; none run yet)
+        cleanup += sorted(p for p in (output / 'minhash' / '.spool').glob('sig-*') if p.is_file())
     if problems:
         more = f' (and {len(problems) - 5} more)' if len(problems) > 5 else ''
         raise JobError(f'cannot resume: {len(problems)} part(s) do not verify, nothing was changed. ' + '; '.join(problems[:5]) + more)
@@ -405,10 +436,15 @@ def process_part(source, shard, output, batch_size, audit_samples=0, write_failu
             schema = schema.append(field)
     counter, actions, rows, tags, seen = RuleCounter(audit_samples), Counter(), 0, set(), set()
     supported = pack in clean._FAMILY
-    signer = minhash_tools().PartSigner(minhash) if minhash else None
+    ledger = drop_ledger()
+    if ledger is not None:
+        ledger.reset()  # Counts and cleaner failure limits are per part.
+
     signature_root = output / 'minhash'
-    if signer is not None and minhash_tools().stem_of(signature_root, relative).with_suffix('.json').exists():
+    if minhash and minhash_tools().stem_of(signature_root, relative).with_suffix('.json').exists():
         raise JobError('refusing to overwrite existing MinHash signature files: ' + relative)
+    # spooled hashes go under the signature root, on the same disk as the files they become
+    signer = minhash_tools().PartSigner(minhash, spool_dir=signature_root / '.spool') if minhash else None
     written = 0
     try:
         with counter.instrument(), pq.ParquetWriter(temporary, schema, compression='zstd') as writer:
@@ -427,6 +463,8 @@ def process_part(source, shard, output, batch_size, audit_samples=0, write_failu
                     except Exception as exc:
                         failure = {'part': relative, 'doc_id': doc_id, 'error_type': type(exc).__name__, 'processed_rows': rows,
                                    'rule_counts': {rid: dict(counts) for rid, counts in counter.counts.items()}}
+                        if ledger is not None:
+                            failure.update(ledger_counts(ledger))
                         if write_failure:
                             write_json(output / 'failure.json', failure)
                         error = JobError('cleaner error: ' + relative + ' doc_id=' + doc_id + ' type=' + type(exc).__name__)
@@ -449,20 +487,30 @@ def process_part(source, shard, output, batch_size, audit_samples=0, write_failu
         if digest(source) != shard['sha256']:
             raise JobError('input changed during processing: ' + relative)
         os.replace(temporary, destination)
+    except BaseException:
+        if signer is not None:
+            signer.close()
+        raise
     finally:
         temporary.unlink(missing_ok=True)
-    kept_count = actions['keep'] + actions['fix']
-    if pq.ParquetFile(destination).metadata.num_rows != kept_count:
-        raise JobError('output row count mismatch: ' + relative)
-    per_rule = {}
-    for rid in applicable_rules(pack):
-        counts = counter.counts[rid]
-        invoked = sum(counts.values())
-        per_rule[rid] = {kind: counts[kind] for kind in ('keep', 'fix', 'drop', 'error')}
-        per_rule[rid].update(invocations=invoked, eligible_by_pack=rows, not_reached=rows-invoked)
-    signature = None
-    if signer is not None:  # after the part is published, before the report that marks it finished
-        record = signer.write(signature_root, relative, shard['split'], pack, digest(destination))
+    kept_count, signature = actions['keep'] + actions['fix'], None
+    try:  # every exit before signer.write() (which cleans up itself) removes the spool files
+        if pq.ParquetFile(destination).metadata.num_rows != kept_count:
+            raise JobError('output row count mismatch: ' + relative)
+        per_rule = {}
+        for rid in applicable_rules(pack):
+            counts = counter.counts[rid]
+            invoked = sum(counts.values())
+            per_rule[rid] = {kind: counts[kind] for kind in ('keep', 'fix', 'drop', 'error')}
+            per_rule[rid].update(invocations=invoked, eligible_by_pack=rows, not_reached=rows-invoked)
+        if signer is not None:  # after the part is published, before the report that marks it finished
+            output_sha256 = digest(destination)
+    except BaseException:
+        if signer is not None:
+            signer.close()
+        raise
+    if signer is not None:
+        record = signer.write(signature_root, relative, shard['split'], pack, output_sha256)
         signature = {'documents': record['documents'], 'code_documents': record['code_documents'],
                      'files': record['files']}
     result = {'part': relative, 'pack_id': pack, 'split': shard['split'],
@@ -471,6 +519,8 @@ def process_part(source, shard, output, batch_size, audit_samples=0, write_failu
               'input_rows': rows, 'output_rows': kept_count,
               'actions': dict(actions), 'errors': 0, 'rule_counts': per_rule,
               'language_tags': sorted(tags, key=str), 'seconds': round(time.monotonic()-started, 3)}
+    if ledger is not None:
+        result.update(ledger_counts(ledger))
     if signature is not None:
         result['minhash'] = signature
     assert sum(actions.values()) == rows and kept_count + actions['drop'] == rows
@@ -587,6 +637,9 @@ def write_aggregate(output, reports, provenance, expected_count, audit_samples=0
                    unsupported_parts=[r['part'] for r in reports if r['status']=='unsupported_passthrough'],
                    parts=reports,
                    rule_count_semantics='sequential invocations inside actual clean.clean/_run; fixes on later-dropped docs still count; not independent rule hits')
+    if any('drop_reasons' in r for r in reports):  # only a cleaner with a DROP_REASONS ledger has them
+        summary['drop_reasons'] = dict(sorted(sum((Counter(r.get('drop_reasons', {})) for r in reports), Counter()).items()))
+        summary['quarantined'] = sum(r.get('quarantined', 0) for r in reports)
     write_json(output / 'job_summary.json', summary)
     write_json(output / 'cleaned_manifest.json', {'sample':provenance['sample'], 'complete_sample':len(reports)==expected_count,
                'parts':[{k:r[k] for k in ('part','pack_id','split','status','output_rows','output_sha256')} for r in reports]})

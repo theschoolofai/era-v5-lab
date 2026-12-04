@@ -119,8 +119,8 @@ W1 is the mix D6's 16 proxy runs prefer; D6 says it is not a production mix. Lan
 
 ## Fix 1b for Indic: translation (estimate, not measured)
 
-- At 4 reads: the per-language gaps left after every new Indic source add up to 196.3B tokens. Translating that much English with IndicTrans2 en-indic 1B is about 8.6e+20 FLOPs: 809 to 2,426 H100 GPU-hours at 30% to 10% utilisation.
-- At 3 reads: the per-language gaps left after every new Indic source add up to 297.5B tokens. Translating that much English with IndicTrans2 en-indic 1B is about 1.3e+21 FLOPs: 1,225 to 3,676 H100 GPU-hours at 30% to 10% utilisation.
+- At 4 reads: the per-language gaps left after every new Indic source add up to 196.3B tokens. Translating that much English with IndicTrans2 en-indic 1B is about 8.6e+20 FLOPs: 809 to 2,426 reference GPU-hours (989 TFLOPS dense bf16) at 30% to 10% utilisation.
+- At 3 reads: the per-language gaps left after every new Indic source add up to 297.5B tokens. Translating that much English with IndicTrans2 en-indic 1B is about 1.3e+21 FLOPs: 1,225 to 3,676 reference GPU-hours (989 TFLOPS dense bf16) at 30% to 10% utilisation.
 - Method: 2 x 1.1B parameters x (source + target tokens, taken as equal). English source text is not short (English real can fill 73% of 20T at 4 reads).
 - The per-language sum is used, not the 8% total, because each language must be filled in its own language.
 - Translated text counts inside the 8% (TSAI); how much of a language's share may be translated is not decided (Data B's proposal: at most 9% of it). Under such a cap translation cannot close the gap.
