@@ -18,7 +18,10 @@ from source_profiles import Profile
 def test_unanimous_subset_real_job_and_original_controls(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     base_hash = b2.sha256(integration.CLEAN)
-    proposal = integration.prepare(tmp_path / 'out/proposal')
+    proposal = integration.prepare(tmp_path / 'out/proposal', hypothesis_packs=[
+        r['pack_id'] for r in cleaning_decisions.decisions()
+        if r['review_agreement'] == 'AGREEMENT' and r['metadata_complete']
+        and all(v['disposition'] == 'PROCEED_TO_INTEGRATION_CANDIDATE' for v in r['review_votes'])])
     assert proposal['selected_rows'] == 26 and proposal['withheld_rows'] == 141
     assert proposal['f1_paths'] == {'code_parser': 7, 'prose': 8, 'english': 11}
     rows = [r for r in cleaning_decisions.decisions() if r['pack_id'] in proposal['selected_packs']]
@@ -66,9 +69,24 @@ def test_hypothesis_cannot_override_identity_or_metadata(tmp_path, monkeypatch, 
 
 def test_internal_f1_probe_matches_selected_actual_ids(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    proposal = integration.prepare(tmp_path / 'out/proposal')
+    proposal = integration.prepare(tmp_path / 'out/proposal', hypothesis_packs=[
+        r['pack_id'] for r in cleaning_decisions.decisions()
+        if r['review_agreement'] == 'AGREEMENT' and r['metadata_complete']
+        and all(v['disposition'] == 'PROCEED_TO_INTEGRATION_CANDIDATE' for v in r['review_votes'])])
     candidate = load_cleaner(tmp_path / 'out/proposal/candidate_clean.py', proposal['candidate_sha256'])
     for row in cleaning_decisions.decisions():
         if row['pack_id'] in proposal['selected_packs']:
             result = dispatch.actual_id_f1_probe(row, candidate)
             assert result['status'] in ('MATCH', 'NOT_APPLICABLE')
+
+
+def test_v12_baseline_does_not_inherit_v11_consensus(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    pipeline = b2.read_json(ROOT.parent / 'pipeline/clean.json')
+    assert b2.sha256(integration.CLEAN) == PIN == pipeline['clean_sha256']
+    rows = cleaning_decisions.decisions()
+    assert all(not row['review_subject_matches'] for row in rows)
+    assert all(not vote['applicable'] for row in rows for vote in row['review_votes'])
+    with pytest.raises(ValueError, match='no explicitly scoped'):
+        integration.prepare(tmp_path / 'out/proposal')
+    assert not (tmp_path / 'out/proposal').exists()

@@ -54,7 +54,8 @@ def test_pinned_reviews_cover_both_independent_votes(tmp_path):
     rows = cleaning_decisions.decisions(reviews=tmp_path / 'imported/review_ledger.json')
     assert all(r['review_disposition'] == 'PENDING' and r['approval_status'] == 'PENDING'
                and r['gold_harm_status'] == 'NOT_TESTABLE' for r in rows)
-    assert sum(not r['review_subject_matches'] for r in rows) == 1
+    assert all(not r['review_subject_matches'] for r in rows)
+    assert all(not v['applicable'] for r in rows for v in r['review_votes'])
     translated = next(r for r in rows if 'translated-diverse-qa' in r['pack_id'])
     assert len(translated['review_votes']) == 2
     assert all(not v['applicable'] for v in translated['review_votes'])

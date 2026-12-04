@@ -12,10 +12,10 @@ from pathlib import Path
 
 import batch_onboarding as batch
 import cleaning_decisions
-from cleaning_trial import PIN, load_cleaner
+from cleaning_trial import PIN, HISTORICAL_PIN, load_cleaner
 import onboarding as b2
 from output_safety import protect_raw_directory
-from review_import import DEFAULT_LEDGER
+from review_import import DEFAULT_LEDGER, subject, load_ledger
 from source_profiles import Profile
 
 ROOT = Path(__file__).resolve().parent
@@ -148,6 +148,8 @@ def prepare(output, *, reviews=DEFAULT_LEDGER, hypothesis_packs=(), login_markup
         raise ValueError('experimental cleaner must stay under local out/')
     cleaner = load_cleaner(CLEAN)
     rows = deepcopy(cleaning_decisions.decisions(reviews=reviews))
+    review_ledger = load_ledger(reviews)
+    historical_reviews = {p['pack_id']: p for p in review_ledger['packs']}
     experiments = set(EXPERIMENT_PACKS) if login_markup_experiments else set()
     hypotheses = set(hypothesis_packs)
     if len(hypotheses) != len(hypothesis_packs) or not hypotheses <= {r['pack_id'] for r in rows}:
@@ -156,9 +158,14 @@ def prepare(output, *, reviews=DEFAULT_LEDGER, hypothesis_packs=(), login_markup
     for row in rows:
         experimental = row['pack_id'] in experiments
         if experimental:
-            if (row['review_agreement'] != 'AGREEMENT' or not row['review_subject_matches']
+            # Opt-in experiments may use the original change requests as context.
+            # They never inherit their applicability or become consensus selections.
+            historical_context = (review_ledger['cleaner_sha256'] == HISTORICAL_PIN
+                and subject(row, HISTORICAL_PIN) == historical_reviews[row['pack_id']]['subject_sha256'])
+            if (row['review_agreement'] != 'AGREEMENT'
+                    or not (row['review_subject_matches'] or historical_context)
                     or any(v['disposition'] != 'CHANGES_NEEDED' for v in row['review_votes'])):
-                raise ValueError('profile experiment requires applicable agreed change requests')
+                raise ValueError('profile experiment requires matching agreed change requests')
             syntax = EXPERIMENT_PACKS[row['pack_id']]
             mode = 'markup_prose' if syntax in MARKUP_SYNTAXES else 'email_login_safe'
             row['privacy_experiment'] = {'mode': mode, 'syntax': syntax,
