@@ -53,6 +53,8 @@ def main():
     if backend == "nccl":
         dev = torch.device("cuda", int(os.environ.get("LOCAL_RANK", "0")))
         torch.cuda.set_device(dev)
+        os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")   # bit-equal resume needs deterministic cuBLAS
+        torch.use_deterministic_algorithms(True, warn_only=True)
     if world > 1:
         dist.init_process_group(backend)
     r = dist.get_rank() if world > 1 else 0
