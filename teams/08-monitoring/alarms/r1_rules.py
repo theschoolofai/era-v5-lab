@@ -1,4 +1,6 @@
-"""R1 alarms (TSAI, G8 3 Dec): no new step for 10 minutes, and node lost, plus a watcher that runs all five alarms.
+"""R1 alarms (TSAI, G8 3 Dec, and the 08 closure list, 4 Dec 19:20 IST): no new step for 10 minutes, node lost (a
+Spot node taken away), a data part that fails twice, and a worker with no event, plus a watcher that runs them with
+the row rules of alarms.py (loss spike, NaN or Inf, tokens/s drop).
 
 Every rule in `alarms.py` runs when a metrics row arrives. A hung trainer writes no rows, so none of them runs. The
 two rules here check the clock instead: the watcher calls `check(now)` every `interval_s` (60 s).
@@ -23,6 +25,19 @@ node_lost (page)
     writes `node.alive` at most once per `every_s` (60 s). A node is named by its `node` field (NODE_RANK,
     GROUP_RANK or SLURM_NODEID), else by the order it was first seen: never by hostname.
 
+data_part_failed (page)
+    Data-run parts (Team 2's stream_v1.py). Its store keeps `state/<part>.json` per part: status and attempt; every
+    try of a part adds 1 to attempt, and a try that fails writes status "failed". The rule fires once per part when a
+    part is "failed" at attempt `fail_limit` (2) or later: it has failed twice, across runs too, and its data is not
+    in the run. It also counts `part.failed` / `data.part.failed` event lines that carry `part` (one per attempt).
+
+worker_no_event (page)
+    Data-run workers. Each worker writes `worker.alive` with its `worker` id (`worker_beacon(id)`, at most once a
+    minute). Fires once per worker that has written no event for `silent_s` (default 600 s), and, for each worker
+    named in `expected` (the launcher's worker ids), when it has written none since the watch started. A worker that
+    writes `worker.done` or `worker.stopped` is no longer watched (idle shutdown at the end of the run). Re-arms
+    when the worker writes again. node_lost ignores lines that carry `worker`, so the two rules never mix.
+
 Watcher
     Reads new lines from metrics.jsonl and the events directory (whole lines only; a torn last line waits for the
     next read), runs the rows through `alarms.AlarmMonitor` (loss spike, NaN or Inf, tokens/s drop, ...) and then
@@ -33,6 +48,7 @@ Usage:
     python -I r1_rules.py --metrics run/metrics.jsonl --events $V5_EVENTS_DIR --run-id <run> --dry-run
     python -I r1_rules.py --metrics run/metrics.jsonl --events $V5_EVENTS_DIR --run-id <run> > alarms.jsonl
     python -I r1_rules.py --metrics run/metrics.jsonl --once --dry-run   (one read and one check, then exit)
+    python -I r1_rules.py --parts <store>/state --events $V5_EVENTS_DIR --expect-workers w0,w1 --dry-run   (data run)
 """
 from __future__ import annotations
 
@@ -52,7 +68,11 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 from alarms import AlarmMonitor  # noqa: E402
 
-RULES = ("no_new_step", "node_lost")
+RULES = ("no_new_step", "node_lost", "data_part_failed", "worker_no_event")
+PART_FAILED_EVENTS = ("part.failed", "data.part.failed")
+WORKER_END_EVENTS = ("worker.done", "worker.stopped")
+FAIL_LIMIT = 2
+SILENT_S = 600.0
 EVENT_SCHEMA = "v5-event/1"
 STALL_S = 600.0
 LOST_S = 300.0
@@ -164,7 +184,7 @@ class NodeLostMonitor:
 
     def observe(self, rec, now=None):
         """One event line. Its own `time` counts; a line without one counts at `now`."""
-        if rec.get("schema") != EVENT_SCHEMA:
+        if rec.get("schema") != EVENT_SCHEMA or rec.get("worker") is not None:   # data workers: worker_no_event
             return
         key = self._key(rec)
         if key is None:
@@ -196,6 +216,126 @@ class NodeLostMonitor:
                 "detail": (f"node {name} wrote no event line for {age:.0f} s (limit {self.lost_s:.0f} s) "
                            f"while {len(fresh)} other node(s) did"),
             })
+        return out
+
+
+class PartFailedMonitor:
+    """Page once per data part that has failed `fail_limit` times."""
+
+    def __init__(self, fail_limit=FAIL_LIMIT):
+        if fail_limit < 1:
+            raise ValueError("fail_limit must be >= 1")
+        self.fail_limit = int(fail_limit)
+        self._fails = {}      # part -> failed attempts seen (attempt numbers, or event times)
+        self._fired = set()
+
+    def observe(self, rec):
+        part = rec.get("part")
+        if not isinstance(part, str) or not part:
+            return []
+        if rec.get("schema") == EVENT_SCHEMA:
+            if rec.get("event") not in PART_FAILED_EVENTS:
+                return []
+            attempt = _step(rec.get("attempt"))
+            self._fails.setdefault(part, set()).add(attempt if attempt is not None else ("t", rec.get("time")))
+            count = len(self._fails[part])
+        elif rec.get("status") == "failed":           # stream_v1 state/<part>.json
+            attempt = _step(rec.get("attempt"))
+            if attempt is None:
+                return []
+            self._fails.setdefault(part, set()).add(attempt)
+            count = max(attempt, len(self._fails[part]))
+        else:
+            return []
+        if count < self.fail_limit or part in self._fired:
+            return []
+        self._fired.add(part)
+        error = str(rec.get("error") or "")[:120]
+        return [{
+            "step": None, "metric": part, "rule": "data_part_failed", "severity": "page", "value": count,
+            "fail_limit": self.fail_limit,
+            "detail": (f"data part {part} failed {count} times (limit {self.fail_limit})"
+                       + (f": {error}" if error else "")),
+        }]
+
+
+class WorkerSilenceMonitor:
+    """Page once per data worker that has written no event for silent_s."""
+
+    def __init__(self, silent_s=SILENT_S, expected=()):
+        if silent_s <= 0:
+            raise ValueError("silent_s must be > 0")
+        self.silent_s = float(silent_s)
+        self.expected = [str(w) for w in expected]
+        self._last = {}       # worker -> last event time
+        self._ended = set()
+        self._fired = set()
+        self._start = None
+
+    def observe(self, rec, now=None):
+        worker = rec.get("worker")
+        if rec.get("schema") != EVENT_SCHEMA or worker is None or isinstance(worker, bool):
+            return
+        worker = str(worker)
+        t = _event_time(rec.get("time"))
+        if t is None:
+            if now is None:
+                return
+            t = now
+        if rec.get("event") in WORKER_END_EVENTS:
+            self._ended.add(worker)
+        if t > self._last.get(worker, float("-inf")):
+            self._last[worker] = t
+            self._fired.discard(worker)
+
+    def check(self, now, step=None):
+        if self._start is None:
+            self._start = now
+        out = []
+        for worker in sorted(set(self.expected) | set(self._last)):
+            if worker in self._ended or worker in self._fired:
+                continue
+            seen = worker in self._last
+            age = now - (self._last[worker] if seen else self._start)
+            if age < self.silent_s:
+                continue
+            self._fired.add(worker)
+            what = (f"wrote no event for {age:.0f} s" if seen
+                    else f"has written no event since the watch began, {age:.0f} s ago")
+            out.append({
+                "step": step, "metric": f"worker_{worker}", "rule": "worker_no_event", "severity": "page",
+                "value": round(age, 1), "silent_s": self.silent_s, "worker": worker,
+                "detail": f"worker {worker} {what} (limit {self.silent_s:.0f} s)",
+            })
+        return out
+
+
+class JsonDirReader:
+    """JSON files under a folder (a store's state/), each read again when its size or mtime changes."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self._seen = {}
+
+    def read(self):
+        out = []
+        if not self.path.is_dir():
+            return out
+        for f in sorted(self.path.rglob("*.json")):
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            sig = (st.st_size, st.st_mtime_ns)
+            if self._seen.get(f) == sig:
+                continue
+            try:
+                rec = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue                               # a file being written: read it next time
+            self._seen[f] = sig
+            if isinstance(rec, dict):
+                out.append(rec)
         return out
 
 
@@ -249,9 +389,13 @@ class Watcher:
     """Runs all R1 alarms over a run's files. `poll(now)` reads what is new, checks the clock rules, routes alarms."""
 
     def __init__(self, metrics=None, events=None, router=None, run_id="", stall_s=STALL_S, lost_s=LOST_S,
-                 final_step=None, monitor=None):
+                 final_step=None, monitor=None, parts=None, fail_limit=FAIL_LIMIT, silent_s=SILENT_S,
+                 expect_workers=()):
         self.metrics = JsonlTail(metrics) if metrics else None
         self.events = JsonlTail(events) if events else None
+        self.parts = JsonDirReader(parts) if parts else None
+        self.part_failed = PartFailedMonitor(fail_limit)
+        self.worker_silence = WorkerSilenceMonitor(silent_s, expect_workers)
         self.router = router
         self.run_id = run_id
         self.monitor = monitor if monitor is not None else AlarmMonitor()
@@ -272,8 +416,15 @@ class Watcher:
         if self.events:
             for rec in self.events.read():
                 self.node_lost.observe(rec, now)
+                self.worker_silence.observe(rec, now)
+                alarms += self.part_failed.observe(rec)
+        if self.parts:
+            for rec in self.parts.read():
+                alarms += self.part_failed.observe(rec)
         alarms += self.no_new_step.check(now)
         alarms += self.node_lost.check(now, step=self.no_new_step.last_step)
+        if self.events or self.worker_silence.expected:
+            alarms += self.worker_silence.check(now, step=self.no_new_step.last_step)
         if self.router is not None:
             for al in alarms:
                 self.router.route(al, run_id=self.run_id)
@@ -288,7 +439,7 @@ def node_index():
     return None
 
 
-_last_beacon = [None]
+_last_beacon = {}
 
 
 def node_beacon(every_s=BEACON_S, events_dir=None, clock=time.time, **fields):
@@ -297,13 +448,27 @@ def node_beacon(every_s=BEACON_S, events_dir=None, clock=time.time, **fields):
     Same line as `common/events.py` emit() writes, to the same place: `$V5_EVENTS_DIR/<host>-<pid>.jsonl`. A no-op
     when V5_EVENTS_DIR is unset. Returns the record written, or None.
     """
+    return _beacon("node.alive", {"node": node_index(), **fields}, every_s, events_dir, clock)
+
+
+def worker_beacon(worker, every_s=BEACON_S, events_dir=None, clock=time.time, end=False):
+    """Write one `worker.alive` line for a data worker, at most once per every_s; call it once per part step.
+    end=True writes `worker.done` (always), so worker_no_event stops watching this worker."""
+    if end:
+        _last_beacon.pop("worker.alive", None)
+        return _beacon("worker.done", {"worker": str(worker)}, 0, events_dir, clock)
+    return _beacon("worker.alive", {"worker": str(worker)}, every_s, events_dir, clock)
+
+
+def _beacon(event, fields, every_s, events_dir, clock):
     now = clock()
-    if _last_beacon[0] is not None and now - _last_beacon[0] < every_s:
+    last = _last_beacon.get(event)
+    if last is not None and now - last < every_s:
         return None
     out_dir = events_dir or os.environ.get("V5_EVENTS_DIR")
     if not out_dir:
         return None
-    _last_beacon[0] = now
+    _last_beacon[event] = now
     host = socket.gethostname()
     rec = {
         "schema": EVENT_SCHEMA,
@@ -311,8 +476,7 @@ def node_beacon(every_s=BEACON_S, events_dir=None, clock=time.time, **fields):
         "host": host,
         "run_id": os.environ.get("RUN_ID", ""),
         "job_id": os.environ.get("SLURM_JOB_ID", ""),
-        "event": "node.alive",
-        "node": node_index(),
+        "event": event,
         **fields,
     }
     os.makedirs(out_dir, exist_ok=True)
@@ -329,20 +493,26 @@ def main(argv=None):
     ap.add_argument("--stall-s", type=float, default=STALL_S, help="no_new_step limit, seconds (default 600)")
     ap.add_argument("--lost-s", type=float, default=LOST_S, help="node_lost limit, seconds (default 300)")
     ap.add_argument("--final-step", type=int, help="the run's last step: no_new_step stays quiet after it")
+    ap.add_argument("--parts", help="a data run's state/ folder (stream_v1 state/<part>.json files)")
+    ap.add_argument("--fail-limit", type=int, default=FAIL_LIMIT, help="data_part_failed: failures (default 2)")
+    ap.add_argument("--silent-s", type=float, default=SILENT_S, help="worker_no_event limit, seconds (default 600)")
+    ap.add_argument("--expect-workers", default="", help="comma-separated worker ids that must write events")
     ap.add_argument("--interval", type=float, default=INTERVAL_S, help="seconds between checks (default 60)")
     ap.add_argument("--once", action="store_true", help="read and check once, then exit")
     ap.add_argument("--dry-run", action="store_true", help="print what each sender would send; send nothing")
     ap.add_argument("--rota", help="markdown file with the rota table (default: EVIDENCE_W5.md)")
     ap.add_argument("--no-notify", action="store_true", help="print alarms only; do not route them")
     args = ap.parse_args(argv)
-    if not args.metrics and not args.events:
-        ap.error("give --metrics, --events or both")
+    if not (args.metrics or args.events or args.parts):
+        ap.error("give --metrics, --events, --parts or a mix")
 
     router = None
     if not args.no_notify:
         import notify
         router = notify.router_from_env(dry_run=args.dry_run, rota_path=args.rota)
-    w = Watcher(args.metrics, args.events, router, args.run_id, args.stall_s, args.lost_s, args.final_step)
+    w = Watcher(args.metrics, args.events, router, args.run_id, args.stall_s, args.lost_s, args.final_step,
+                parts=args.parts, fail_limit=args.fail_limit, silent_s=args.silent_s,
+                expect_workers=[x.strip() for x in args.expect_workers.split(",") if x.strip()])
     while True:
         for al in w.poll():
             print(json.dumps(al, sort_keys=True), flush=True)

@@ -1,4 +1,4 @@
-"""R1 alarms (TSAI, G8 3 Dec): one fake-metric test per alarm, plus a clean run.
+"""R1 alarms (TSAI, G8 3 Dec, and the 08 closure list, 4 Dec): one fake-metric test per alarm, plus a clean run.
 
 Every test writes a fake run to disk (metrics.jsonl rows, and event lines in an events directory as
 `common/events.py` writes them) and drives `r1_rules.Watcher` with a fake clock, so a 10-minute stall takes no time.
@@ -18,7 +18,8 @@ ALARMS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ALARMS))
 sys.path.insert(0, str(ALARMS.parent / "clickhouse"))
 from load_run_events import alarm_row  # noqa: E402
-from r1_rules import JsonlTail, NodeLostMonitor, NoNewStepMonitor, Watcher, main, node_beacon  # noqa: E402
+from r1_rules import (JsonlTail, NodeLostMonitor, NoNewStepMonitor, PartFailedMonitor, Watcher,  # noqa: E402
+                      WorkerSilenceMonitor, main, node_beacon, worker_beacon)
 
 T0 = 1_796_000_000.0   # fixed start, Unix seconds (Dec 2026)
 STEP_S = 2.0           # one training step every 2 s
@@ -237,7 +238,7 @@ def test_tail_reads_whole_lines_only(tmp_path):
 
 def test_beacon_writes_one_event_line_per_interval(tmp_path, monkeypatch):
     import r1_rules
-    monkeypatch.setattr(r1_rules, "_last_beacon", [None])
+    monkeypatch.setattr(r1_rules, "_last_beacon", {})
     monkeypatch.setenv("NODE_RANK", "2")
     clock = iter([T0, T0 + 30, T0 + 61])
     recs = [node_beacon(events_dir=str(tmp_path), clock=lambda: next(clock)) for _ in range(3)]
@@ -256,3 +257,137 @@ def test_cli_once_prints_alarm_lines(run, capsys):
     assert main(["--metrics", str(metrics), "--once", "--no-notify"]) == 0
     out = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
     assert [(h["rule"], h["step"]) for h in out] == [("non_finite", 1)]
+
+
+# A data part that fails twice (stream_v1 state/<part>.json) ---------------------------------------------------------
+
+def put_state(state_dir, part, **state):
+    p = state_dir / f"{part}.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"part": part, **state}))
+
+
+def test_part_failed_twice_pages_once(tmp_path):
+    state = tmp_path / "state"
+    part = "train/ind-sa-fw2/000_00001.parquet"
+    put_state(state, part, attempt=1, status="downloading")
+    w = Watcher(parts=state)
+    assert w.poll(T0) == []
+    put_state(state, part, attempt=1, status="failed", error="sha256 mismatch")
+    assert w.poll(T0 + 60) == []                    # first failure: the run retries it
+    put_state(state, part, attempt=2, status="downloading")
+    assert w.poll(T0 + 120) == []
+    put_state(state, part, attempt=2, status="failed", error="sha256 mismatch")
+    hits = w.poll(T0 + 180)
+    assert [(h["rule"], h["severity"], h["metric"], h["value"]) for h in hits] == [
+        ("data_part_failed", "page", part, 2)]
+    assert "failed 2 times" in hits[0]["detail"] and "sha256 mismatch" in hits[0]["detail"]
+    put_state(state, part, attempt=3, status="failed", error="again")
+    assert w.poll(T0 + 240) == []                   # once per part
+
+
+def test_part_failed_seen_late_and_parts_kept_apart(tmp_path):
+    state = tmp_path / "state"
+    put_state(state, "train/a/1.parquet", attempt=2, status="failed")      # watcher started after both tries
+    put_state(state, "train/a/2.parquet", attempt=1, status="failed")
+    put_state(state, "train/a/3.parquet", attempt=2, status="uploaded")    # second try worked
+    hits = Watcher(parts=state).poll(T0)
+    assert [h["metric"] for h in hits] == ["train/a/1.parquet"]
+
+
+def test_part_failed_from_event_lines(run):
+    _, events = run
+    with open(events / "host-a-1.jsonl", "a") as f:
+        for attempt in (1, 2):
+            f.write(json.dumps({"schema": "v5-event/1", "time": iso(T0 + attempt), "host": "host-a",
+                                "event": "part.failed", "part": "heldout/b/7.parquet", "attempt": attempt}) + "\n")
+    hits = Watcher(events=events).poll(T0 + 10)
+    assert [(h["rule"], h["metric"]) for h in hits] == [("data_part_failed", "heldout/b/7.parquet")]
+
+
+def test_part_failed_limit_is_config():
+    m = PartFailedMonitor(fail_limit=3)
+    assert m.observe({"part": "p", "attempt": 2, "status": "failed"}) == []
+    assert len(m.observe({"part": "p", "attempt": 3, "status": "failed"})) == 1
+
+
+# A worker with no event ---------------------------------------------------------------------------------------------
+
+def worker_line(events, worker, t, event="worker.alive"):
+    with open(events / f"data-{worker}.jsonl", "a") as f:
+        f.write(json.dumps({"schema": "v5-event/1", "time": iso(t), "host": "host-x", "event": event,
+                            "worker": worker}) + "\n")
+
+
+def test_worker_with_no_event_pages_once(run):
+    _, events = run
+    for t in range(0, 1201, 60):
+        worker_line(events, "w0", T0 + t)
+        if t <= 300:
+            worker_line(events, "w1", T0 + t)       # w1 stops after 300 s
+    w = Watcher(events=events)
+    assert w.poll(T0 + 300 + 599) == []
+    hits = w.poll(T0 + 300 + 600)
+    assert [(h["rule"], h["severity"], h["worker"]) for h in hits] == [("worker_no_event", "page", "w1")]
+    assert w.poll(T0 + 1200) == []
+    assert not any("host-x" in json.dumps(h) for h in hits)
+
+
+def test_expected_worker_that_never_writes_pages(run):
+    _, events = run
+    worker_line(events, "w0", T0)
+    w = Watcher(events=events, expect_workers=["w0", "w2"])
+    assert w.poll(T0) == []                         # the watch starts
+    worker_line(events, "w0", T0 + 540)
+    hits = w.poll(T0 + 600)
+    assert [h["worker"] for h in hits] == ["w2"]
+    assert "since the watch began" in hits[0]["detail"]
+
+
+def test_worker_done_is_not_paged_and_worker_back_rearms():
+    m = WorkerSilenceMonitor(silent_s=600)
+    rec = lambda w, t, ev="worker.alive": {"schema": "v5-event/1", "time": iso(t), "event": ev, "worker": w}  # noqa: E731
+    m.observe(rec("w0", T0))
+    m.observe(rec("w1", T0))
+    m.observe(rec("w1", T0 + 10, "worker.done"))    # idle shutdown at the end of the run
+    assert [h["worker"] for h in m.check(T0 + 600)] == ["w0"]
+    m.observe(rec("w0", T0 + 700))
+    assert m.check(T0 + 1000) == []
+    assert [h["worker"] for h in m.check(T0 + 1300)] == ["w0"]
+
+
+def test_worker_lines_do_not_count_as_nodes(run):
+    _, events = run
+    for t in range(0, 601, 60):
+        beat(events, HOSTS[0], T0 + t, node=0)
+        worker_line(events, "w0", T0 + t)
+    beat(events, HOSTS[1], T0, node=1)
+    hits = Watcher(events=events).poll(T0 + 600)
+    assert [(h["rule"], h.get("node"), h.get("worker")) for h in hits] == [("node_lost", 1, None)]
+
+
+def test_worker_beacon_alive_and_done(tmp_path, monkeypatch):
+    import r1_rules
+    monkeypatch.setattr(r1_rules, "_last_beacon", {})
+    clock = iter([T0, T0 + 30, T0 + 61, T0 + 62])
+    tick = lambda: next(clock)  # noqa: E731
+    out = [worker_beacon("w3", events_dir=str(tmp_path), clock=tick) for _ in range(3)]
+    out.append(worker_beacon("w3", events_dir=str(tmp_path), clock=tick, end=True))
+    assert [r["event"] if r else None for r in out] == ["worker.alive", None, "worker.alive", "worker.done"]
+    m = WorkerSilenceMonitor(silent_s=600)
+    for f in tmp_path.glob("*.jsonl"):
+        for line in f.read_text().splitlines():
+            m.observe(json.loads(line))
+    assert m.check(T0 + 10_000) == []
+
+
+def test_new_rule_hits_load_into_run_events(tmp_path):
+    state = tmp_path / "state"
+    put_state(state, "train/a/1.parquet", attempt=2, status="failed")
+    hits = Watcher(parts=state, expect_workers=["w9"]).poll(T0)
+    m = WorkerSilenceMonitor(silent_s=60, expected=["w9"])
+    m.check(T0)
+    hits += m.check(T0 + 60)
+    rows = [alarm_row(h, "r1-test") for h in hits]
+    assert {r["event"] for r in rows} == {"alarm.data_part_failed", "alarm.worker_no_event"}
+    assert all(r["kind"] == "alarm" and r["severity"] == "page" for r in rows)

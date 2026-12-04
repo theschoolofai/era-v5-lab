@@ -168,9 +168,10 @@ teams/08-monitoring/alarms/tests/test_eval_lag.py -rs`, with ClickHouse as in `c
 
 ## 4. Clock rules and routing (`r1_rules.py`, `notify.py`)
 
-R1 (TSAI, 3 Dec). Two rules that check the clock, because a hung trainer writes no rows for the rules above to see:
-`no_new_step` pages when the newest metrics row is 600 s old, and `node_lost` pages when one node stops writing event
-lines for 300 s while another goes on. `r1_rules.Watcher` runs them with `AlarmMonitor` over a run's files, prints
+R1 (TSAI, 3 Dec) and the 08 closure list (4 Dec). Rules that check the clock, because a hung trainer writes no rows
+for the rules above to see: `no_new_step` pages when the newest metrics row is 600 s old, and `node_lost` pages when
+one node stops writing event lines for 300 s while another goes on (a Spot loss). For the data run,
+`data_part_failed` pages when a part has failed twice, and `worker_no_event` when a worker writes no event for 600 s. `r1_rules.Watcher` runs them with `AlarmMonitor` over a run's files, prints
 each alarm in the shape above, and `notify.py` sends it: stop and page to Telegram, email and the G8 channel, warn to
 the channel only. Rules, routes, settings and test output: `r1_alarms.md`.
 
