@@ -8049,7 +8049,7 @@
       "Synthetic: the pinned prose rule masks SCP-style git remotes (git@<host>:org/repo); email-only already kept them.",
       "Real-data scan: tokens used as the URL user (https://<token>@github.com, Sentry DSN keys) would have survived as preserved logins; they are now masked as <SECRET>.",
       "Real-data scan: template passwords ({DB_PASS}, $VAR, %(pw)s, <password>) were masked as <SECRET>, breaking code; they are now kept.",
-      "Real-data scan: the pinned prose rule masks retina/file names (Default@2x.png) on OPC pages; they are now kept, mirroring the pinned email-only file-name exemption."
+      "Real-data scan: the pinned prose rule masks retina/file names (Default@2x, a .png file) on OPC pages; they are now kept, mirroring the pinned email-only file-name exemption."
     ],
     "gold_harm_status": "NOT_ESTABLISHED",
     "issue_packs": 4,
@@ -9167,6 +9167,656 @@
       "seed": 974
     },
     "scope": "Seven of the ten OPC web-code, notebook and GitHub-issues packs: b2-opc-fineweb-code-corpus, b2-starcoderdata-github-issues, b2-starcoderdata-jupyter-jupyter-structured-clean-dedup, b2-starcoder2data-extras-issues-kaggle-issues, b2-starcoder2data-extras-issues-kaggle-kaggle, b2-issues-kaggle-notebooks-issues, b2-the-stack-github-issues.",
+    "training_admission": "BLOCKED"
+  },
+  "prd1_cleaner_revalidation": {
+    "approval_status": "PENDING",
+    "candidate_sha256": "c27323c5dc3c3f7bf4407484fb13fcb879abd9a77e9cd9e8f1092e34c4ba7e35",
+    "date": "2026-12-03",
+    "default_proposal_candidate_sha256_unchanged": "2c6101bd7e071201a3382d4af7ba8dcebd995a41a37f15867ac42cee70be97df",
+    "gold_harm_status": "NOT_ESTABLISHED",
+    "implementation_sha256": {
+      "candidate_privacy.py": "0118f454a1c8957ccf81e8f884e5a36262e6e679e2e39f995a867878b81c07e4",
+      "integration_proposal.py": "73f9012bcdcb6051b52ca0cca35441dba4661fa721ba4a2e022f9737feecb8d1"
+    },
+    "markup_cache_replay": {
+      "actions": {
+        "keep": 124
+      },
+      "cache": "the existing local converted samples and evidence summaries; nothing was re-acquired",
+      "candidate_sha256": "c27323c5dc3c3f7bf4407484fb13fcb879abd9a77e9cd9e8f1092e34c4ba7e35",
+      "changed_rows": 0,
+      "diagnostic_second_pass_changes": 0,
+      "input_rows": 124,
+      "packs": {
+        "b2-starcoderdata-other-languages-html": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "b6a405b530830104375d666aba6b1c56ae9981bb0c4ca754ae2b0b047e20065f",
+            "cb18b261d5ff12f9a2bfa715c5a4526c80c68d3a13ef64fa15f790b305901d1b",
+            "7f230bd204bc61752784ac39324207973d5fa7423a5554cc26a1e2b08507bb77"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24
+        },
+        "b2-starcoderdata-other-languages-literate-agda": {
+          "actions": {
+            "keep": 4
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "01ba94a92a665a4ea529beaafc9ebb18788a99aa0be327c0c6d58d0693a04066"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 4
+        },
+        "b2-starcoderdata-other-languages-literate-coffeescript": {
+          "actions": {
+            "keep": 8
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "7489b2b04cf5b4e3aa94a882ae492c60aac4a0aebf3a664ef0897d2f5f4483a4"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 8
+        },
+        "b2-starcoderdata-other-languages-literate-haskell": {
+          "actions": {
+            "keep": 8
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "46c2500358982f4bf837852a4b64144238fa4ec142eeaa19a4327a07655ef788"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 8
+        },
+        "b2-starcoderdata-other-languages-markdown": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "a6d87fdd6c1c1f7589507b93a345d7b4c389454e75aaeaf8f16b254de5b73130",
+            "ca514e266ee41a0608753c5a4f0dccb080a3272305a4f911f8f5505dfa7b495e",
+            "420acbf8cbcc8a478ddf8e48ded1c174fe18d757539b69b2543de60d140bc808"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24
+        },
+        "b2-starcoderdata-other-languages-restructuredtext": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "68b1c2817d93cdbe8a8b37e63cff9e93d2c398d8a0a2afbf00be6dd42ed05983",
+            "d6511c1c223e04648369b08fe78812b3d33aedfe7c1f12e365a839742acf1ccf",
+            "c8d0ab78fabb541d689c0151fd18bbc11d41c73f53362633f9aea37cdd97f7a9"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24
+        },
+        "b2-starcoderdata-other-languages-rmarkdown": {
+          "actions": {
+            "keep": 8
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "b24792804083e4c3bd2334f95e0a6d973bac203e41bc8ace4c6bde23f8a7e6f4"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 8
+        },
+        "b2-starcoderdata-other-languages-tex": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "f067890440d98b8f7bc903245e43a3777524a35e0939ca24e2b2ae113c22c543",
+            "86863aeab5e037902536940d7f622ffdca549b52810271a0e5362a04968d5322",
+            "087fbae3d774a9e176993b20b8f64e3691352bb3c41760bb2230f5a88de40aa5"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24
+        }
+      },
+      "remote_bytes_read_by_this_replay": 0
+    },
+    "note": "A replay of unchanged keeps is not proof of privacy completeness; gold/harm and cleaner-owner approval remain open.",
+    "opc_notebook_issues_replay": {
+      "actions": {
+        "keep": 168
+      },
+      "candidate_sha256": "c27323c5dc3c3f7bf4407484fb13fcb879abd9a77e9cd9e8f1092e34c4ba7e35",
+      "changed_rows": 0,
+      "diagnostic_second_pass_changes": 0,
+      "input_rows": 168,
+      "packs": {
+        "b2-issues-kaggle-notebooks-issues": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "b3e88c9a5896446aae8b4f34462f09d3622b683af8ae55a55da61c19031983e7",
+            "81965a43b2e9ab5caa0c66a4d5bc0c367835175a64950464229b5df225a251fd",
+            "11ed8c851cc55b1d4a9194d8588bf170c37c715fe3fd877ce79f92383415f3d8"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        },
+        "b2-opc-fineweb-code-corpus": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "25cd8ac57c64a263d178eeeb9345f77aa1b0d056f06f3c3a691731251c46bb62",
+            "166ede0bc7023aa29c285e0a6130c891623737824c30852fb213d3ba2fd1ecc6",
+            "eb6a03f55d13c80426e93a2f77d64d35bb53294adc40cfe185a4d1717ee4ac21"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        },
+        "b2-starcoder2data-extras-issues-kaggle-issues": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "6c0bd68085df7010c1357814fbac95a76aac3b0747f1b26e37cda895fc1f34bd",
+            "ba97c1f39f771e888d743552490866610ed86a85512ce30db8bf2b9e327ee447",
+            "3bfaaf1d252a17a2011aa083f1b7962bfb8d8da963f4043179e755e6f7e3b966"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        },
+        "b2-starcoder2data-extras-issues-kaggle-kaggle": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "27601418ad9b55bb64739c6c0bccc70fb855f6b6dc77d96dcdacdba2aaf1091c",
+            "3c8f4fdcb0fc4d40bb3018c00bb4b5884799423140aedeb98810e0e781575b75",
+            "f8fbae5f35e6560d6254ed60fd993a6f41003fc0ab1563c7b9e440213027b28c"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        },
+        "b2-starcoderdata-github-issues": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "cfa004ed17079d3ba198e7f9e5a8aa2b0032b67e71a49ebda83c3cae3e8a0add",
+            "dfb8f9ea85e5a6b1b5c66eb0863d4c5feed70478fa411e43f857b0a3840389d6",
+            "46aea76eb781a98464f95e89b3aa068d73a6ad3d3e15ab7fa59b6869b2850ac2"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        },
+        "b2-starcoderdata-jupyter-jupyter-structured-clean-dedup": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "5cc85befb7bad747a1abc0e5a204ba10a68ab5eeabe646245aef04788d8e9ee9",
+            "615a45e3ca6e20fb82699a23f6863a188613feb4d16c568a1e39e7ef5f618e48",
+            "ee6967e2313d29e28551f68c44a55dede57124071de15447b6aba61a2cc6a922"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        },
+        "b2-the-stack-github-issues": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "ff428bf474efdf06de13a031c136b1d6330186b54b969e4114f9a2def1900c75",
+            "8ec66943f1c2e6bd69b735899d23512254983043d67e3a5f198f907e3cd27b24",
+            "7eda2c6a1a0e20c0344bcb592cfb1255d7aaa93f53a6d2be96a188cbc6dc1791"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        }
+      },
+      "remote_bytes_read_by_this_replay": 0
+    },
+    "performance_and_controls": {
+      "evidence": "results/privacy-cleaner-performance/README.md",
+      "original_controls": "0 of 342 per-pack output digests changed (38 production packs, 19,000 rows, 9 configurations)",
+      "real_clean_job_oversized_shards": "exit 1 (ValueError on an oversized document) at the previous cleaner; exit 0, 37 of 37 documents at this one"
+    },
+    "production_ready": false,
+    "real_job_verification": {
+      "candidate_sha256": "c27323c5dc3c3f7bf4407484fb13fcb879abd9a77e9cd9e8f1092e34c4ba7e35",
+      "command": "python teams/01-data-a/onboarding/privacy_experiments.py --out out/b2-login-markup-prd1-final --discovery <bigcode--starcoderdata--9fc30b57.json>",
+      "diagnostic_second_pass_changes": 0,
+      "existing_controls": {
+        "cleaned": 32,
+        "unsupported_passthrough": 6
+      },
+      "experiment_packs": 26,
+      "experimental_verification": "PASS",
+      "not_rerun": "The six cached broader Kaggle/FineMath pilot parts (58 -> 52 selected, 211 -> 205 total) were not re-run: their converted caches are not present on this machine. They keep their earlier-hash evidence.",
+      "selected_packs": 52,
+      "selected_part_failures": [],
+      "selected_parts_checked": 52,
+      "semantic_cases_checked": {
+        "argv_list": 26,
+        "bracket_prompt": 26,
+        "database": 26,
+        "driver_url": 26,
+        "embedded_email": 9,
+        "example_email": 26,
+        "ipython_escape": 26,
+        "markup_expression": 9,
+        "mixed_argv_contact": 26,
+        "mixed_contact": 26,
+        "mixed_jump_contact": 26,
+        "mixed_scp_contact": 26,
+        "private_email": 26,
+        "private_phone_address": 9,
+        "role_email": 26,
+        "scp": 26,
+        "scp_multiple_sources": 26,
+        "shell_prompt": 26,
+        "ssh": 26,
+        "ssh_jump": 26,
+        "ssh_proxyjump": 26,
+        "unfenced_code": 9,
+        "upstream_placeholders": 26,
+        "url_password": 26
+      },
+      "semantic_failures": [],
+      "total_parts_checked": 205,
+      "whole_inventory_dispatch_gate": "FAIL"
+    },
+    "reason": "PRD-1 changed candidate_privacy.py and the generated cleaner template (integration_proposal.EXPERIMENTAL_F1), so the generated experimental cleaner has a new hash. Nodes recorded at the earlier hashes remain the record of the runs made then; they were not edited. This node was re-run once, at c27323c5..., after code review changed the cleaner (circuit breaker, ledger write errors, drop-reason names, per-kind opener limits).",
+    "supersedes_candidate_sha256": {
+      "41c23c2303aec0d1b2fbf05ac305c88ad649349a6ce73fc380771a50878652d7": "first PRD-1 build, replaced before review by c27323c5...",
+      "7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883": "final delivery cleaner of 2 Dec (fresh_review_reconciliation, final_delivery_disposition)",
+      "e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50": "reviewed candidate (markup_replay_refresh, opc_notebook_issues_sampling)"
+    },
+    "test_command": "python -m pytest teams/01-data-a/onboarding/tests -q",
+    "test_log": "../privacy-cleaner-performance/tests.txt",
+    "test_log_sha256": "1935ba1d9e6c61fd9ea76af579a3cea0609d9aabfe4d2dbd2ac47eb925c9deaf",
+    "test_result": "487 passed, 2 subtests passed",
+    "training_admission": "BLOCKED"
+  },
+  "prd1_drop_reasons_revalidation": {
+    "approval_status": "PENDING",
+    "candidate_sha256": "0170541687cbc9f4b2988184bd90f9cfe9ce59d449e0ecb44ab0feae3980dd62",
+    "date": "2026-12-03",
+    "default_proposal_candidate_sha256_unchanged": "2c6101bd7e071201a3382d4af7ba8dcebd995a41a37f15867ac42cee70be97df",
+    "gold_harm_status": "NOT_ESTABLISHED",
+    "implementation_sha256": {
+      "candidate_privacy.py": "dcf30f20c9a3f5ae59e22b369806e3f2918253db08ef54f56837f56529cfc2bd",
+      "integration_proposal.py": "75ee4d95cf86acbfc6565b13aac3527fe650982269f28dc7407e8a306eba52e8",
+      "pipeline/clean_job.py": "47f8ffee1b6a937689a152de0fb1198e2a72ab947bc109fc9192d1b68e20adf0"
+    },
+    "integration_branch": "vijay/g1-b2-production-readiness at cdb97ef0 merged into the branch before this run",
+    "markup_cache_replay": {
+      "actions": {
+        "keep": 124
+      },
+      "cache": "the existing local converted samples and evidence summaries; nothing was re-acquired",
+      "candidate_sha256": "0170541687cbc9f4b2988184bd90f9cfe9ce59d449e0ecb44ab0feae3980dd62",
+      "changed_rows": 0,
+      "diagnostic_second_pass_changes": 0,
+      "input_rows": 124,
+      "packs": {
+        "b2-starcoderdata-other-languages-html": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "b6a405b530830104375d666aba6b1c56ae9981bb0c4ca754ae2b0b047e20065f",
+            "cb18b261d5ff12f9a2bfa715c5a4526c80c68d3a13ef64fa15f790b305901d1b",
+            "7f230bd204bc61752784ac39324207973d5fa7423a5554cc26a1e2b08507bb77"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24
+        },
+        "b2-starcoderdata-other-languages-literate-agda": {
+          "actions": {
+            "keep": 4
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "01ba94a92a665a4ea529beaafc9ebb18788a99aa0be327c0c6d58d0693a04066"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 4
+        },
+        "b2-starcoderdata-other-languages-literate-coffeescript": {
+          "actions": {
+            "keep": 8
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "7489b2b04cf5b4e3aa94a882ae492c60aac4a0aebf3a664ef0897d2f5f4483a4"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 8
+        },
+        "b2-starcoderdata-other-languages-literate-haskell": {
+          "actions": {
+            "keep": 8
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "46c2500358982f4bf837852a4b64144238fa4ec142eeaa19a4327a07655ef788"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 8
+        },
+        "b2-starcoderdata-other-languages-markdown": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "a6d87fdd6c1c1f7589507b93a345d7b4c389454e75aaeaf8f16b254de5b73130",
+            "ca514e266ee41a0608753c5a4f0dccb080a3272305a4f911f8f5505dfa7b495e",
+            "420acbf8cbcc8a478ddf8e48ded1c174fe18d757539b69b2543de60d140bc808"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24
+        },
+        "b2-starcoderdata-other-languages-restructuredtext": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "68b1c2817d93cdbe8a8b37e63cff9e93d2c398d8a0a2afbf00be6dd42ed05983",
+            "d6511c1c223e04648369b08fe78812b3d33aedfe7c1f12e365a839742acf1ccf",
+            "c8d0ab78fabb541d689c0151fd18bbc11d41c73f53362633f9aea37cdd97f7a9"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24
+        },
+        "b2-starcoderdata-other-languages-rmarkdown": {
+          "actions": {
+            "keep": 8
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "b24792804083e4c3bd2334f95e0a6d973bac203e41bc8ace4c6bde23f8a7e6f4"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 8
+        },
+        "b2-starcoderdata-other-languages-tex": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "f067890440d98b8f7bc903245e43a3777524a35e0939ca24e2b2ae113c22c543",
+            "86863aeab5e037902536940d7f622ffdca549b52810271a0e5362a04968d5322",
+            "087fbae3d774a9e176993b20b8f64e3691352bb3c41760bb2230f5a88de40aa5"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24
+        }
+      },
+      "remote_bytes_read_by_this_replay": 0
+    },
+    "note": "A replay of unchanged keeps is not proof of privacy completeness; gold/harm and cleaner-owner approval remain open.",
+    "opc_notebook_issues_replay": {
+      "actions": {
+        "keep": 168
+      },
+      "candidate_sha256": "0170541687cbc9f4b2988184bd90f9cfe9ce59d449e0ecb44ab0feae3980dd62",
+      "changed_rows": 0,
+      "diagnostic_second_pass_changes": 0,
+      "input_rows": 168,
+      "packs": {
+        "b2-issues-kaggle-notebooks-issues": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "b3e88c9a5896446aae8b4f34462f09d3622b683af8ae55a55da61c19031983e7",
+            "81965a43b2e9ab5caa0c66a4d5bc0c367835175a64950464229b5df225a251fd",
+            "11ed8c851cc55b1d4a9194d8588bf170c37c715fe3fd877ce79f92383415f3d8"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        },
+        "b2-opc-fineweb-code-corpus": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "25cd8ac57c64a263d178eeeb9345f77aa1b0d056f06f3c3a691731251c46bb62",
+            "166ede0bc7023aa29c285e0a6130c891623737824c30852fb213d3ba2fd1ecc6",
+            "eb6a03f55d13c80426e93a2f77d64d35bb53294adc40cfe185a4d1717ee4ac21"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        },
+        "b2-starcoder2data-extras-issues-kaggle-issues": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "6c0bd68085df7010c1357814fbac95a76aac3b0747f1b26e37cda895fc1f34bd",
+            "ba97c1f39f771e888d743552490866610ed86a85512ce30db8bf2b9e327ee447",
+            "3bfaaf1d252a17a2011aa083f1b7962bfb8d8da963f4043179e755e6f7e3b966"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        },
+        "b2-starcoder2data-extras-issues-kaggle-kaggle": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "27601418ad9b55bb64739c6c0bccc70fb855f6b6dc77d96dcdacdba2aaf1091c",
+            "3c8f4fdcb0fc4d40bb3018c00bb4b5884799423140aedeb98810e0e781575b75",
+            "f8fbae5f35e6560d6254ed60fd993a6f41003fc0ab1563c7b9e440213027b28c"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        },
+        "b2-starcoderdata-github-issues": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "cfa004ed17079d3ba198e7f9e5a8aa2b0032b67e71a49ebda83c3cae3e8a0add",
+            "dfb8f9ea85e5a6b1b5c66eb0863d4c5feed70478fa411e43f857b0a3840389d6",
+            "46aea76eb781a98464f95e89b3aa068d73a6ad3d3e15ab7fa59b6869b2850ac2"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        },
+        "b2-starcoderdata-jupyter-jupyter-structured-clean-dedup": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "5cc85befb7bad747a1abc0e5a204ba10a68ab5eeabe646245aef04788d8e9ee9",
+            "615a45e3ca6e20fb82699a23f6863a188613feb4d16c568a1e39e7ef5f618e48",
+            "ee6967e2313d29e28551f68c44a55dede57124071de15447b6aba61a2cc6a922"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        },
+        "b2-the-stack-github-issues": {
+          "actions": {
+            "keep": 24
+          },
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "ff428bf474efdf06de13a031c136b1d6330186b54b969e4114f9a2def1900c75",
+            "8ec66943f1c2e6bd69b735899d23512254983043d67e3a5f198f907e3cd27b24",
+            "7eda2c6a1a0e20c0344bcb592cfb1255d7aaa93f53a6d2be96a188cbc6dc1791"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "unique_doc_ids": true
+        }
+      },
+      "remote_bytes_read_by_this_replay": 0
+    },
+    "performance_and_controls": {
+      "evidence": "results/privacy-cleaner-performance/README.md",
+      "original_controls": "0 of 342 per-pack output digests changed (38 production packs, 19,000 rows, 9 configurations), re-verified at this hash",
+      "real_clean_job_reasons": "a real clean_job over oversized and policy-dropped documents reports drop_reasons per part and in job_summary.json (tests/test_privacy_stress.py)"
+    },
+    "pilot_reacquisition": {
+      "assets": [
+        {
+          "asset": "kaggle/train-00000-of-00003.parquet",
+          "cleaned_manifest_sha256_matches": true,
+          "converted_manifest_sha256_matches_without_document_provenance_key": true,
+          "pack": "kaggle",
+          "revision": "1ba0d4f31e4c3b6d8586505669841432a19b8c16",
+          "sample_sha256_matches": true
+        },
+        {
+          "asset": "kaggle/train-00001-of-00003.parquet",
+          "cleaned_manifest_sha256_matches": true,
+          "converted_manifest_sha256_matches_without_document_provenance_key": true,
+          "pack": "kaggle",
+          "revision": "1ba0d4f31e4c3b6d8586505669841432a19b8c16",
+          "sample_sha256_matches": true
+        },
+        {
+          "asset": "kaggle/train-00002-of-00003.parquet",
+          "cleaned_manifest_sha256_matches": true,
+          "converted_manifest_sha256_matches_without_document_provenance_key": true,
+          "pack": "kaggle",
+          "revision": "1ba0d4f31e4c3b6d8586505669841432a19b8c16",
+          "sample_sha256_matches": true
+        },
+        {
+          "asset": "finemath-3plus/train-00036-of-00128.parquet",
+          "cleaned_manifest_sha256_matches": true,
+          "converted_manifest_sha256_matches_without_document_provenance_key": true,
+          "pack": "finemath",
+          "revision": "e92b25a616738fe95dc186b64dfb19f9c8525594",
+          "sample_sha256_matches": true
+        },
+        {
+          "asset": "finemath-3plus/train-00047-of-00128.parquet",
+          "cleaned_manifest_sha256_matches": true,
+          "converted_manifest_sha256_matches_without_document_provenance_key": true,
+          "pack": "finemath",
+          "revision": "e92b25a616738fe95dc186b64dfb19f9c8525594",
+          "sample_sha256_matches": true
+        },
+        {
+          "asset": "finemath-3plus/train-00097-of-00128.parquet",
+          "cleaned_manifest_sha256_matches": true,
+          "converted_manifest_sha256_matches_without_document_provenance_key": true,
+          "pack": "finemath",
+          "revision": "e92b25a616738fe95dc186b64dfb19f9c8525594",
+          "sample_sha256_matches": true
+        }
+      ],
+      "converted_manifest_note": "The converter now adds a document_provenance key to converted/manifest.json. Without that key the manifest reproduces the recorded hash for all six assets, so the Parquet parts are the original ones. The cache used by --cached-pilots (out/b2-pilot-cache) holds that older manifest form and the unchanged parts.",
+      "method": "teams/01-data-a/onboarding/stratified_sampling.py with results/broader-local-v1/source_catalog.json, seed 974, --assets 3 --groups 2 --rows 4 --asset-mib 12 --total-mib 32 (the recipe in results/broader-local-v1/README.md)",
+      "remote_bytes_read": {
+        "finemath": 20993988,
+        "kaggle": 23972428
+      },
+      "remote_bytes_read_match_original_pilots": true
+    },
+    "pipeline_tests": "python -m pytest teams/01-data-a/pipeline/tests -q: 887 passed, 2 skipped (includes the drop-reason tests in test_clean_job.py)",
+    "production_ready": false,
+    "real_job_verification": {
+      "cached_pilots": "the six Kaggle/FineMath pilot parts re-acquired from Hugging Face (see pilot_reacquisition); 58 selected parts and 211 in all, as before PRD-1",
+      "candidate_sha256": "0170541687cbc9f4b2988184bd90f9cfe9ce59d449e0ecb44ab0feae3980dd62",
+      "command": "python teams/01-data-a/onboarding/privacy_experiments.py --out out/b2-login-markup-dropreasons --cached-pilots out/b2-pilot-cache --discovery <bigcode--starcoderdata--9fc30b57.json>",
+      "diagnostic_second_pass_changes": 0,
+      "existing_controls": {
+        "cleaned": 32,
+        "unsupported_passthrough": 6
+      },
+      "experiment_packs": 26,
+      "experimental_verification": "PASS",
+      "selected_packs": 52,
+      "selected_part_failures": [],
+      "selected_parts_checked": 58,
+      "semantic_cases_checked": {
+        "argv_list": 26,
+        "bracket_prompt": 26,
+        "database": 26,
+        "driver_url": 26,
+        "embedded_email": 9,
+        "example_email": 26,
+        "ipython_escape": 26,
+        "markup_expression": 9,
+        "mixed_argv_contact": 26,
+        "mixed_contact": 26,
+        "mixed_jump_contact": 26,
+        "mixed_scp_contact": 26,
+        "private_email": 26,
+        "private_phone_address": 9,
+        "role_email": 26,
+        "scp": 26,
+        "scp_multiple_sources": 26,
+        "shell_prompt": 26,
+        "ssh": 26,
+        "ssh_jump": 26,
+        "ssh_proxyjump": 26,
+        "unfenced_code": 9,
+        "upstream_placeholders": 26,
+        "url_password": 26
+      },
+      "semantic_failures": [],
+      "total_parts_checked": 211,
+      "whole_inventory_dispatch_gate": "FAIL"
+    },
+    "reason": "The generated experimental cleaner now exposes DROP_REASONS (candidate_privacy.py) and records blank-text drops (integration_proposal.py) so that pipeline/clean_job.py can report drop reasons per part and per job. The earlier node is kept as the record of its own run.",
+    "review_regressions": {
+      "breaker_scope": "per part: clean_job resets DROP_REASONS when a part starts; tests with several parts in one worker (1,000 good documents then 20 failing ones in another part trips the breaker; 19 + 19 failures in two parts do not)",
+      "durable_reasons": "drop_reasons, quarantined and up to 20 quarantine_samples are in each part report, failure.json and job_summary.json; tests with spawned workers and with an unwritable B2_DROP_LEDGER (counted as ledger-write-failed in the report)",
+      "source": "PR #100 review, two P1 findings",
+      "tests": "tests/test_privacy_stress.py from test_earlier_good_documents_do_not_hide_a_later_part_that_fails_everywhere on; removing the reset makes four of them fail"
+    },
+    "supersedes_candidate_sha256": {
+      "c27323c5dc3c3f7bf4407484fb13fcb879abd9a77e9cd9e8f1092e34c4ba7e35": "prd1_cleaner_revalidation, before the DROP_REASONS hook and the blank-text reason"
+    },
+    "test_command": "python -m pytest teams/01-data-a/onboarding/tests -q",
+    "test_log": "../privacy-cleaner-performance/tests-drop-reasons.txt",
+    "test_log_sha256": "ec02ec42020f7b0e81413a4ffd7fffa0707d54ca9926619085916685142c6da6",
+    "test_result": "532 passed, 6 subtests passed",
     "training_admission": "BLOCKED"
   },
   "review_refresh": {

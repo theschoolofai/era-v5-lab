@@ -55,7 +55,7 @@ _B2_BASE_SHARED_FACTORY = _shared_f1_rule
 @cache
 def _b2_blank_rule():
     def rule(doc):
-        return ('keep' if doc['text'].strip() else 'drop', doc['text'])
+__BLANK_REASON__        return ('keep' if doc['text'].strip() else 'drop', doc['text'])
     return rule
 
 @cache
@@ -97,10 +97,15 @@ def clean(doc):
 '''
 
 EXPERIMENTAL_F1 = '''        if route['f1_path'] == 'email_login_safe':
-            out = _b2_safe_emails(text, _f1_emails_only)
-            return ('fix' if out != text else 'keep', out)
+            def work():
+                out = _b2_safe_emails(text, _f1_emails_only)
+                return ('fix' if out != text else 'keep', out)
+            return _b2_guarded(doc, work)
         if route['f1_path'] == 'markup_prose':
-            return _b2_markup_clean(doc, _f1_prose, _f1_emails_only, original, route['syntax'])
+            return _b2_guarded(doc, lambda: _b2_markup_clean(doc, _f1_prose, _f1_emails_only, original, route['syntax']))
+'''
+BLANK_REASON = '''        if not doc['text'].strip():
+            B2_DROPS.record(doc, 'blank-text')
 '''
 EXPERIMENTAL_RULES = '''@cache
 def _b2_url_credential_rule():
@@ -214,6 +219,7 @@ def prepare(output, *, reviews=DEFAULT_LEDGER, hypothesis_packs=(), login_markup
     protect_raw_directory(output)
     helpers = (ROOT / 'candidate_privacy.py').read_text(encoding='utf-8') if experiments else ''
     extension = (EXTENSION.replace('__ROUTES__', repr(dict(sorted(routes.items()))))
+        .replace('__BLANK_REASON__', BLANK_REASON if experiments else '')
         .replace('__EXPERIMENTAL_F1__', EXPERIMENTAL_F1 if experiments else '')
         .replace('__EXPERIMENTAL_RULES__', EXPERIMENTAL_RULES if experiments else ''))
     code = CLEAN.read_text(encoding='utf-8') + ('\n' + helpers if helpers else '') + extension
