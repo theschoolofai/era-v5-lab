@@ -10,7 +10,7 @@ the team folder with a function interface, as the delivery rules ask:
 |---|---|
 | [`pipeline/part_invariants.py`](../../../pipeline/part_invariants.py) | `check(clean_dir, ledger_dir, shards_dir, inventory, run_manifest) -> report`; CLI `--run <run> --inventory <inv> --out <dir>` |
 | [`pipeline/s3_readback.py`](../../../pipeline/s3_readback.py) | `plan`, `verify(shards_dir, s3, client=, dry_run=)`, `gate(receipt, shards_dir, invariants, inventory)`; CLI `--shards --s3 --out [--dry-run]`, `--gate --invariants --inventory` |
-| [`pipeline/tests/test_part_invariants.py`](../../../pipeline/tests/test_part_invariants.py) | 37 CPU tests on a made-up run, with a fake S3 client |
+| [`pipeline/tests/test_part_invariants.py`](../../../pipeline/tests/test_part_invariants.py) | 50 CPU tests on a made-up run, with a fake S3 client |
 
 Both files read only what the stages already write:
 - `clean_job.py`'s reports and `job_summary.json`;
@@ -138,8 +138,8 @@ $ python -I teams/01-data-a/pipeline/s3_readback.py --shards <run>/shards --s3 s
  "verified": false, "raw_deletion_allowed": false}                                    exit 0
 
 $ python -I teams/01-data-a/pipeline/s3_readback.py --gate dry.json --invariants part_invariants.json \
-      --inventory expected_inventory.json --shards <run>/shards
-{"raw_deletion_allowed": false, "problems": ["the receipt is from a dry run", "the receipt does not allow deletion",
+      --inventory expected_inventory.json --shards <run>/shards --s3 s3://example-bucket/corpus-v2/shards
+{"raw_deletion_allowed": false, "problems": ["the receipt is from a dry run", "the receipt is not a verified read-back",
  "242 object(s) not read back with the expected sha256 and size, ..."]}               exit 1
 
 $ python -I teams/01-data-a/pipeline/s3_readback.py --gate dry.json --shards <run>/shards
@@ -156,6 +156,24 @@ under its S3 key: 242 objects, all ok.
 
 This shows only the gate's logic. It is not an S3 verification.
 
+## Follow-up after the merge: review comments on #1337 (4 Dec)
+
+| Comment | Change |
+|---|---|
+| `sourav-dhar` 1: held-out `not_sharded` parts were cleared too | `--gate` lists the raw parts it clears, `raw_parts_cleared`: parts whose rows are all written to the verified shards or dropped by the pipeline. A part with excluded rows (`shard:not_sharded`, `shard:not_in_slice`) is in `raw_parts_not_cleared` with why. `--cleared-out` writes both lists; the deletion step deletes only the cleared ones. |
+| `sourav-dhar` 2: the gate trusted the receipt's prefix | `--gate` requires `--s3` (and takes `--layout`) and refuses a receipt of another prefix, such as a rehearsal bucket. |
+| `sourav-dhar` 3: unknown or negative `left_out` keys | Only `shard_writer.LEFT_OUT` + `not_in_slice` are accepted, with whole numbers >= 0. The list is tested equal to the writer's. |
+| `sourav-dhar` 3: `dedup:removed` by rule | Split by the ledger's `dedup_match_rule`: `dedup:H1`, `dedup:H2`, `dedup:H3`. The real run gives `dedup:H2` 1. |
+| `sourav-dhar` 3: a truncated `.idx.npy` / `.docs.parquet` | A per-shard problem naming the shard; the report is still written. |
+| `sourav-dhar` 3: the ledger read whole | It is read in batches of 65,536 rows (`iter_batches`). |
+| `sourav-dhar` 3: botocore pool below `--workers` | The client gets `max_pool_connections` = max(10, `--workers`) and standard retries (5 attempts). |
+| `sourav-dhar` 3: the tokenizer in the record | The `run` block records `tokenizer_sha256` and `eos_token_id` from the shard manifests, and more than one fails. |
+| `sourav-dhar` 4: stale log lines | Corrected above. |
+| `kunal2016`: R2's global drop list | `--drop-list drop_list.csv` adds a second balance per part: written = served + `drop_list:H1` + `drop_list:H2` + `drop_list:licence`, the list's own reasons. Every listed copy must be a written document of its part (the loader's "unmatched"). Rows of a part with no shard are counted apart, and a row naming no part of the run fails. The `run` block records the list's sha256, the same value R7's reconcile names in each streamed part's manifest. |
+
+Tests: 50 passed (9 new). The real local run with its inventory still passes, 86 of 86 parts; it now shows `dedup:H2` 1
+and names the p1536 tokenizer (`e6b93a93…`) and EOS id 130822.
+
 ## What TSAI runs (needs AWS; not run here)
 
 ```
@@ -163,7 +181,8 @@ python -I teams/01-data-a/pipeline/part_invariants.py --run <run> --inventory <e
 python -I teams/01-data-a/pipeline/s3_readback.py --shards <run>/shards --s3 s3://<bucket>/<prefix> --out receipt.json \
        --workers 16 [--layout pack-split]
 python -I teams/01-data-a/pipeline/s3_readback.py --gate receipt.json --invariants <out>/part_invariants.json \
-       --inventory <expected_inventory.json> --shards <run>/shards && <delete raw parts>
+       --inventory <expected_inventory.json> --shards <run>/shards --s3 s3://<bucket>/<prefix> [--layout pack-split] \
+       --cleared-out cleared.json && <delete only the raw parts in cleared.json's raw_parts_cleared>
 ```
 
 It uses boto3 with its default credential chain; no keys are read or written. **The real S3 read-back has not been
