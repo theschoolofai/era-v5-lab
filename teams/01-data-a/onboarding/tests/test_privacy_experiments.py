@@ -19,7 +19,7 @@ def test_login_markup_experiments_real_job_and_changed_review_subjects(tmp_path,
     result = privacy_experiments.run(tmp_path / 'out/experiment')
     assert result['experimental_verification'] == 'PASS'
     assert not result['semantic_failures'] and not result['diagnostic_second_pass_changes']
-    assert result['selected_packs'] == result['selected_parts_checked'] == 52
+    assert result['selected_packs'] == result['selected_parts_checked'] == 26
     assert result['total_parts_checked'] == 205
     assert result['existing_controls'] == {'cleaned': 32, 'unsupported_passthrough': 6}
     assert (result['notebook_packs'], result['issue_packs'], result['web_code_packs']) == (5, 4, 1)

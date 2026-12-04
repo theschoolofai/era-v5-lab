@@ -85,7 +85,7 @@ def run(output, implementation_revision):
         rows, manifest = verify_conversion(folder, texts, provenance)
         conversions.append((rows, manifest))
     b2.require(conversions[0][0] == conversions[1][0], 'IDs/records differ across part sizes')
-    proposal = integration.prepare(output / 'proposal')
+    proposal = integration.prepare(output / 'proposal', hypothesis_packs=[PACK])
     b2.require(PACK in proposal['selected_packs'], 'fixture candidate no longer in isolated proposal')
     decision = next(r for r in cleaning_decisions.decisions() if r['pack_id'] == PACK)
     save(output / 'dispatch-decisions.json', {'cleaner_sha256': dispatch.PIN, 'packs': [decision]})

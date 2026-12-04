@@ -8,7 +8,7 @@ from output_safety import protect_raw_directory
 
 import batch_onboarding as batch
 import onboarding as b2
-from cleaning_trial import PIN, load_cleaner
+from cleaning_trial import PIN, HISTORICAL_PIN, load_cleaner
 from source_profiles import Profile, privacy_reference
 
 ROOT = Path(__file__).resolve().parent
@@ -38,7 +38,7 @@ def replay(coverage, caches, output, evidence):
             raise ValueError('coverage/evidence pack mismatch')
         old = matches[0]
         if (old['status'] != 'executed_candidate' or old['profile'] != 'preserve-v1'
-                or old['cleaner_sha256'] != PIN or old['revision'] != row['source_revision']
+                or old['cleaner_sha256'] not in {HISTORICAL_PIN, PIN} or old['revision'] != row['source_revision']
                 or old['metadata'] != {k: row[k] for k in b2.FIELDS}):
             raise ValueError('coverage/evidence identity mismatch')
         converted = caches[relative] / row['pack_id'] / 'converted'
@@ -72,7 +72,8 @@ def replay(coverage, caches, output, evidence):
         report = {'pack_id': old['pack_id'], 'metadata': old['metadata'],
                   'source_key': old['source_key'], 'revision': old['revision'],
                   'input_rows': len(docs), 'retained_rows': len(retained), 'cleaning': diagnostic,
-                  'cleaner_sha256': PIN, 'source_evidence': relative, 'source_evidence_sha256': source_hash,
+                  'cleaner_sha256': PIN, 'source_cleaner_sha256': old['cleaner_sha256'],
+                  'source_evidence': relative, 'source_evidence_sha256': source_hash,
                   'converted_manifest_sha256': old['converted_manifest_sha256'],
                   'cleaned_manifest_sha256': b2.sha256(folder / 'manifest.json'),
                   'physical_validation': 'PASS', 'remote_bytes_read': 0,

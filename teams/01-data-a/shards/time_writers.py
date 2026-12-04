@@ -1,7 +1,8 @@
 r"""Timing step for the shard stage: tokens per second for each number of writers, on the machine the job will run on.
 
   python -I teams/01-data-a/shards/time_writers.py --input <run>/final --manifest <run>/pipeline_manifest.json \
-      --tokenizer <p1536>/tokenizer.json --dataset-version corpus-v1 --pack-table <pack table> \
+      --tokenizer <tokenizer.json> --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID] \
+      --dataset-version corpus-v1 --pack-table <pack table> \
       --work-dir out/time_writers --workers 1 8 16 32 [--pack code-go --pack en-dclm ...] [--strict] [--keep]
 
 Why. stages.shards.workers (run_shards.py --workers N) writes N packs at once. A recommendation such as "workers": 32 comes
@@ -23,7 +24,7 @@ What it does. For each N in --workers it runs run_shards.py (in this process, --
 second per writer (the figure #1010 gives), the highest peak memory of one writer and the running writers times it (an upper bound for the
 run). The same shards must come out for every N: the script compares the files of each run (all but
 shards_summary.json, which holds the timings) and says "identical" or "DIFFERENT" (exit 1). Every argument it does not know
-(--split, --tokens, --validation-fraction, --any-tokenizer, ...) goes to run_shards.py unchanged. The shards of a run are
+(--vocab-size, --eos-id, --tokenizer-sha256, --split, --tokens, --validation-fraction, --any-tokenizer, ...) goes to run_shards.py unchanged. The shards of a run are
 deleted once they are compared, unless --keep. A table is also written to <work-dir>/timing.json.
 
 Threads. run_shards.py gives each writer CPUs / N tokenizer threads unless RAYON_NUM_THREADS is set, and it counts CPUs with
@@ -194,7 +195,7 @@ def main(argv=None):
                                  epilog="Other arguments are passed to run_shards.py.")
     ap.add_argument("--input", type=Path, required=True, help="the run's final folder, as for run_shards.py")
     ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
-    ap.add_argument("--tokenizer", type=Path, required=True, help="G3's frozen p1536 tokenizer.json")
+    ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json (production: G3's frozen p1536)")
     ap.add_argument("--work-dir", type=Path, required=True, help="a new folder: one subfolder w<N> per writer count")
     ap.add_argument("--workers", type=int, nargs="+", required=True, metavar="N", help="the writer counts to time, e.g. 1 8 16 32")
     ap.add_argument("--threads", type=int, help=f"{THREADS} for every count (default: not set, so run_shards.py uses CPUs / N)")
