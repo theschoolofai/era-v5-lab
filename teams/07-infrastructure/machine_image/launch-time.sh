@@ -93,6 +93,7 @@ for i in {1..30}; do
     if ssh -o StrictHostKeyChecking=accept-new \
            -o ConnectTimeout=5 \
            -o BatchMode=yes \
+           -o IdentitiesOnly=yes \
            -i "$KEY_FILE" \
            "$SSH_USER@$PUBLIC_IP" "exit" 2>/dev/null; then
         break

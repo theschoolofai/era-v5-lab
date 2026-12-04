@@ -1,18 +1,30 @@
 #!/usr/bin/env bash
 # launch-ec2.sh
-# Builds an AMI from the latest Deep Learning Base AMI with Single CUDA (Ubuntu 24.04).
+# Builds an AMI for one of two node kinds, selected by MODE:
+#   train   GPU training node. Base: latest Deep Learning Base AMI with Single CUDA
+#           (Ubuntu 24.04). Builds Dockerfile.gpu and runs the multi-GPU NCCL test.
+#   worker  CPU worker node. Base: plain Ubuntu 24.04 (Canonical). Docker is installed by
+#           prepare-ami.sh. Builds Dockerfile.cpu and prints the versions of the pinned
+#           libraries instead of running NCCL. Runs on any x86_64 instance type.
 # A one-time spot instance runs prepare-ami.sh as user data: it clones GITHUB_REPO, builds
-# the Docker image in DOCKER_DIR, runs the NCCL test, then prints PREPARE_AMI_RESULT=SUCCESS
+# the Docker image in DOCKER_DIR, runs the mode's test, then prints PREPARE_AMI_RESULT=SUCCESS
 # (or FAILED) to the console. Spot instances cannot be stopped, so this script watches the
 # console output, saves it to LOG_DIR, and terminates the instance itself. The root volume
 # is kept (DeleteOnTermination=false). It is snapshotted, an AMI is registered from the
 # snapshot, and then the volume is deleted.
 #
 # Usage:
-#   INSTANCE_TYPE=g4dn.12xlarge GITHUB_REPO=https://github.com/org/repo.git \
+#   MODE=train INSTANCE_TYPE=g4dn.12xlarge GITHUB_REPO=https://github.com/org/repo.git \
+#     DOCKER_DIR=docker ./launch-ec2.sh
+#   MODE=worker INSTANCE_TYPE=t3a.medium GITHUB_REPO=https://github.com/org/repo.git \
 #     DOCKER_DIR=docker ./launch-ec2.sh
 #
-# The AMI is named era-v5-YYYYMMDDHHMM-<instance type>.
+# The AMI is named era-v5-<mode>-YYYYMMDDHHMM-<instance type> and tagged Mode=<mode>.
+# Per-mode defaults (any of them can be overridden by its environment variable):
+#                  train                          worker
+#   INSTANCE_TYPE  required                       required
+#   DISK_GB        70                             30
+#   STATE_FILE     ./prepare-ami-train.state      ./prepare-ami-worker.state
 #
 # STATE_FILE records progress, so rerunning the script resumes where the last run stopped:
 #   no state file    launch the spot instance, wait for the result marker, terminate the
@@ -25,27 +37,30 @@
 # remove it by hand and delete STATE_FILE to start over.
 #
 # Logs go to stderr. The prepared AMI ID is printed to stdout, so it can be captured:
-#   AMI=$(./launch-ec2.sh)
+#   AMI=$(MODE=worker ./launch-ec2.sh)
 
 set -Eeuo pipefail
 
 # ---- Global settings (override with environment variables) ----
+MODE="${MODE:-train}"                                 # train: GPU training node. worker: CPU worker node
 AWS_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-}}"  # default: `aws configure get region`
-BASE_AMI_ID="${AMI_ID:-}"                             # default: latest DLAMI via SSM parameter
-INSTANCE_TYPE="${INSTANCE_TYPE:-}"                    # required. Must be the target GPU type (warm caches are per GPU)
-DISK_GB="${DISK_GB:-70}"                              # the base AMI root volume is 35 GB
+BASE_AMI_ID="${AMI_ID:-}"                             # default: latest base AMI of the mode via SSM parameter
+INSTANCE_TYPE="${INSTANCE_TYPE:-}"                    # required. train: the target GPU type (warm caches are per GPU). worker: an x86_64 CPU type
+DISK_GB="${DISK_GB:-}"                                # train: 70 (the DLAMI root volume is 35 GB). worker: 30 (Ubuntu root is 8 GB)
 GITHUB_REPO="${GITHUB_REPO:-}"
 DOCKER_DIR="${DOCKER_DIR:-}"
 WAIT="${WAIT:-1}"                                     # 1: wait for the snapshot. 0: report its status and exit
 POLL_INTERVAL="${POLL_INTERVAL:-30}"                  # seconds between status checks
 PREP_TIMEOUT="${PREP_TIMEOUT:-7200}"                  # max seconds to wait for the result marker
 SNAPSHOT_TIMEOUT="${SNAPSHOT_TIMEOUT:-3600}"          # max seconds to wait for the snapshot
-STATE_FILE="${STATE_FILE:-./prepare-ami.state}"
+STATE_FILE="${STATE_FILE:-}"                           # default: ./prepare-ami-<mode>.state
 LOG_DIR="${LOG_DIR:-./logs}"                          # console output of the build instance is saved here
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 USER_DATA_SCRIPT="${USER_DATA_SCRIPT:-$SCRIPT_DIR/prepare-ami.sh}"
 
-BASE_AMI_PARAM="/aws/service/deeplearning/ami/x86_64/base-with-single-cuda-ubuntu-24.04/latest/ami-id"
+# Set by apply_mode_defaults
+BASE_AMI_PARAM=""
+BASE_AMI_DESC=""
 
 # ---- Runtime state (saved to STATE_FILE) ----
 INSTANCE_ID=""
@@ -68,8 +83,26 @@ resolve_region() {
   log "Region: $AWS_REGION"
 }
 
+# Validates MODE and fills the settings the user left unset. Must run before STATE_FILE is used.
+apply_mode_defaults() {
+  case "$MODE" in
+    train)
+      BASE_AMI_PARAM="/aws/service/deeplearning/ami/x86_64/base-with-single-cuda-ubuntu-24.04/latest/ami-id"
+      BASE_AMI_DESC="Deep Learning Base AMI (Ubuntu 24.04)"
+      : "${DISK_GB:=70}" ;;
+    worker)
+      BASE_AMI_PARAM="/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id"
+      BASE_AMI_DESC="Ubuntu 24.04 (CPU)"
+      : "${DISK_GB:=30}" ;;
+    *) die "MODE must be 'train' or 'worker' (got '$MODE')" ;;
+  esac
+  : "${STATE_FILE:=./prepare-ami-$MODE.state}"
+  log "Mode: $MODE (state file $STATE_FILE)"
+}
+
 save_state() {
   {
+    printf 'MODE=%q\n' "$MODE"
     printf 'INSTANCE_ID=%q\n' "$INSTANCE_ID"
     printf 'VOLUME_ID=%q\n' "$VOLUME_ID"
     printf 'PREPARED=%q\n' "$PREPARED"
@@ -81,17 +114,37 @@ save_state() {
   } > "$STATE_FILE"
 }
 
-# Sets INSTANCE_ID, VOLUME_ID, PREPARED, SNAPSHOT_ID, ROOT_DEVICE, BOOT_MODE, DISK_GB and INSTANCE_TYPE from the saved run.
+# Sets MODE, INSTANCE_ID, VOLUME_ID, PREPARED, SNAPSHOT_ID, ROOT_DEVICE, BOOT_MODE, DISK_GB and INSTANCE_TYPE from the saved run.
 load_state() {
+  local requested_mode="$MODE"
   # shellcheck disable=SC1090
   source "$STATE_FILE"
+  [[ "$MODE" == "$requested_mode" ]] || die "$STATE_FILE belongs to a MODE=$MODE build but MODE=$requested_mode was requested. Use the matching MODE or another STATE_FILE."
   [[ "$INSTANCE_ID" == i-* ]] || die "no valid INSTANCE_ID in $STATE_FILE. Delete the file to start over."
   log "Resuming build from $STATE_FILE: instance $INSTANCE_ID, volume ${VOLUME_ID:-unknown}, snapshot ${SNAPSHOT_ID:-none}."
   log "To start a new build instead, delete $STATE_FILE and remove those resources by hand."
 }
 
+# worker AMIs are x86_64 and must not be built on a GPU type. A train build on a type without
+# a GPU only warns, because prepare-ami.sh fails it anyway. If the lookup fails, the checks
+# are skipped (run-instances reports an unknown type or an architecture mismatch itself).
+check_instance_type() {
+  local info archs gpu
+  info="$(aws ec2 describe-instance-types --region "$AWS_REGION" --instance-types "$INSTANCE_TYPE" \
+    --query 'InstanceTypes[0].[join(`,`, ProcessorInfo.SupportedArchitectures), GpuInfo.Gpus[0].Name || `"none"`]' \
+    --output text 2>/dev/null)" || { log "WARNING: could not look up $INSTANCE_TYPE. Skipping instance type checks."; return 0; }
+  IFS=$'\t' read -r archs gpu <<< "$info"
+  [[ ",$archs," == *,x86_64,* ]] || die "$INSTANCE_TYPE is not x86_64 (architectures: $archs). The AMI is registered as x86_64."
+  if [[ "$MODE" == worker && "$gpu" != none ]]; then
+    die "$INSTANCE_TYPE has a GPU ($gpu). Use MODE=train for GPU instance types, or pick a CPU type for MODE=worker."
+  elif [[ "$MODE" == train && "$gpu" == none ]]; then
+    log "WARNING: $INSTANCE_TYPE has no GPU. MODE=train needs a GPU instance type."
+  fi
+}
+
 launch_instance() {
-  [[ -n "$INSTANCE_TYPE" ]] || die "INSTANCE_TYPE is not set (use the target GPU instance type)"
+  [[ -n "$INSTANCE_TYPE" ]] || die "INSTANCE_TYPE is not set (MODE=train: the target GPU type. MODE=worker: an x86_64 CPU type such as t3a.medium)"
+  check_instance_type
   [[ -n "$GITHUB_REPO" ]] || die "GITHUB_REPO is not set"
   [[ -n "$DOCKER_DIR" ]] || die "DOCKER_DIR is not set"
   [[ -f "$USER_DATA_SCRIPT" ]] || die "user data script not found: $USER_DATA_SCRIPT"
@@ -109,17 +162,17 @@ launch_instance() {
 
   # Plain-text user data: env exports followed by prepare-ami.sh. The AWS CLI encodes it.
   local user_data
-  user_data="$(printf '#!/bin/bash\nexport GITHUB_REPO=%q\nexport DOCKER_DIR=%q\n' "$GITHUB_REPO" "$DOCKER_DIR"
+  user_data="$(printf '#!/bin/bash\nexport MODE=%q\nexport GITHUB_REPO=%q\nexport DOCKER_DIR=%q\n' "$MODE" "$GITHUB_REPO" "$DOCKER_DIR"
                sed '1{/^#!/d}' "$USER_DATA_SCRIPT")"
 
-  log "Launching spot $INSTANCE_TYPE with a ${DISK_GB} GB root volume"
+  log "Launching spot $INSTANCE_TYPE ($MODE build) with a ${DISK_GB} GB root volume"
   INSTANCE_ID="$(aws ec2 run-instances --region "$AWS_REGION" \
     --image-id "$BASE_AMI_ID" \
     --instance-type "$INSTANCE_TYPE" \
     --instance-market-options 'MarketType=spot,SpotOptions={SpotInstanceType=one-time,InstanceInterruptionBehavior=terminate}' \
     --block-device-mappings "DeviceName=$ROOT_DEVICE,Ebs={VolumeSize=$DISK_GB,VolumeType=gp3,DeleteOnTermination=false}" \
     --user-data "$user_data" \
-    --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=prepare-ami}]' \
+    --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=prepare-ami-$MODE},{Key=Mode,Value=$MODE}]" \
     --query 'Instances[0].InstanceId' --output text)"
   [[ "$INSTANCE_ID" == i-* ]] || die "run-instances returned no instance ID"
   save_state
@@ -202,8 +255,8 @@ release_volume() {
 
 create_snapshot() {
   SNAPSHOT_ID="$(aws ec2 create-snapshot --region "$AWS_REGION" --volume-id "$VOLUME_ID" \
-    --description "prepare-ami from $INSTANCE_ID" \
-    --tag-specifications "ResourceType=snapshot,Tags=[{Key=Name,Value=prepare-ami-$INSTANCE_ID}]" \
+    --description "prepare-ami ($MODE) from $INSTANCE_ID" \
+    --tag-specifications "ResourceType=snapshot,Tags=[{Key=Name,Value=prepare-ami-$MODE-$INSTANCE_ID},{Key=Mode,Value=$MODE}]" \
     --query SnapshotId --output text)"
   [[ "$SNAPSHOT_ID" == snap-* ]] || die "create-snapshot returned no snapshot ID"
   save_state
@@ -243,8 +296,9 @@ register_ami() {
 
   log "Registering AMI from snapshot $SNAPSHOT_ID"
   PREPARED_AMI_ID="$(aws ec2 register-image --region "$AWS_REGION" \
-    --name "era-v5-$(date -u +%Y%m%d%H%M)-$INSTANCE_TYPE" \
-    --description "ERA v5 on Deep Learning Base AMI (Ubuntu 24.04), built on $INSTANCE_TYPE, from snapshot $SNAPSHOT_ID" \
+    --name "era-v5-$MODE-$(date -u +%Y%m%d%H%M)-$INSTANCE_TYPE" \
+    --description "ERA v5 $MODE on $BASE_AMI_DESC, built on $INSTANCE_TYPE, from snapshot $SNAPSHOT_ID" \
+    --tag-specifications "ResourceType=image,Tags=[{Key=Project,Value=era-v5},{Key=Mode,Value=$MODE},{Key=InstanceType,Value=$INSTANCE_TYPE}]" \
     --architecture x86_64 \
     --virtualization-type hvm \
     --root-device-name "$ROOT_DEVICE" \
@@ -279,10 +333,11 @@ archive_state() {
 main() {
   case "${1:-}" in
     "") ;;
-    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
-    *) die "unknown argument: $1. Configuration is by environment variable." ;;
+    -h|--help) sed -n '/^#/!q; 2,$p' "$0"; exit 0 ;;
+    *) die "unknown argument: $1. Configuration is by environment variable (see --help)." ;;
   esac
   command -v aws >/dev/null || die "aws CLI not found in PATH"
+  apply_mode_defaults
   resolve_region
 
   if [[ -f "$STATE_FILE" ]]; then
