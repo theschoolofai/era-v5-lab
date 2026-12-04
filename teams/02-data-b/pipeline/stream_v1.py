@@ -418,7 +418,27 @@ def queue_from_sha256sums(folder, worker, left_out=None, known=None):
                 left_out.append(k)
             continue
         out.append({"part": k, "worker": worker, "files": sorted(v, key=lambda f: f["name"])})
-    return out
+    return assign_first_shards(out)
+
+
+SHARD_BLOCK = 16  # TSAI, 4 Dec: every queue part gets a block of 16 shard numbers, so two parts of one pack never clash
+SHARD_NUMBER_LIMIT = 10 ** 6  # the loader reads <pack>-<split>-<6 digits>.json only
+
+
+def assign_first_shards(queue, block=SHARD_BLOCK):
+    """Give every part its `first_shard`: the part's place in its pack, in queue order, times `block`. The stage command gets it
+    as {first_shard}; the writer refuses a part that needs more than `block` shards (--max-shards). A pack with more parts than
+    SHARD_NUMBER_LIMIT // block is refused."""
+    seen = {}
+    for p in queue:
+        pack = _pack_of(p["part"])
+        n = seen.get(pack, 0)
+        if (n + 1) * block > SHARD_NUMBER_LIMIT:
+            raise QueueRefused(f"pack {pack} has more than {SHARD_NUMBER_LIMIT // block} parts: its shard numbers would pass "
+                               f"{SHARD_NUMBER_LIMIT - 1} (the loader reads six digits). Make the parts bigger.")
+        p["first_shard"] = n * block
+        seen[pack] = n + 1
+    return queue
 
 
 def queue_from_source_list(csv_path, packs=None, sources=None):
@@ -439,7 +459,7 @@ def queue_from_source_list(csv_path, packs=None, sources=None):
             name = r["path"].replace("/", "__")
             out.append({"part": f"{r['pack_id']}--{name}", "worker": workers[r["pack_id"]], "files": [
                 {"name": Path(r["path"]).name, "url": url, "bytes": int(r["bytes"]), "sha256": r["sha256"]}]})
-    return out
+    return assign_first_shards(out)
 
 
 # ---- one part -----------------------------------------------------------------------------------------------------
@@ -615,7 +635,7 @@ def run_stages(part, raw, work, stages, python=sys.executable):
         out = work / f"{i:02d}-{st['name']}"
         out.mkdir(parents=True, exist_ok=True)
         cmd = [fill(a, {"{in}": str(src), "{out}": str(out), "{part}": part["part"], "{python}": python,
-                        "{here}": str(HERE)}) for a in st["cmd"]]
+                        "{first_shard}": str(part.get("first_shard", 0)), "{here}": str(HERE)}) for a in st["cmd"]]
         with open(work / f"{i:02d}-{st['name']}.log", "w", encoding="utf-8") as log:
             r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
         if r.returncode != 0:

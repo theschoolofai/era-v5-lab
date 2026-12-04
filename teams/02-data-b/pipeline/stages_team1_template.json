@@ -5,6 +5,6 @@
   "stages": [
     {"name": "clean", "cmd": ["{python}", "-I", "teams/01-data-a/pipeline/clean_job.py", "--config", "<RUN>/cfg/clean.json", "--input-root", "{in}", "--out", "{out}"]},
     {"name": "f2", "cmd": ["{python}", "-I", "teams/01-data-a/pipeline/f2_part.py", "--inputs", "{in}", "--out", "{out}"]},
-    {"name": "shards", "cmd": ["{python}", "-I", "teams/01-data-a/shards/run_shards.py", "--input", "{in}", "--manifest", "<RUN>/pipeline_manifest.json", "--tokenizer", "<p1536 tokenizer.json>", "--dataset-version", "<corpus version>", "--out", "{out}"]}
+    {"name": "shards", "cmd": ["{python}", "-I", "teams/01-data-a/shards/run_shards.py", "--input", "{in}", "--manifest", "<RUN>/pipeline_manifest.json", "--tokenizer", "<p1536 tokenizer.json>", "--dataset-version", "<corpus version>", "--first-shard", "{first_shard}", "--max-shards", "16", "--out", "{out}"]}
   ]
 }
