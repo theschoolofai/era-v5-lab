@@ -79,6 +79,9 @@ def discover(model_state: dict, old: int) -> tuple[MoELayer, ...]:
                 f"{experts_mod}: W_gate/W_up must be [E, d, h] and W_down [E, h, d]; "
                 f"got {tuple(g.shape)}, {tuple(u.shape)}, {tuple(d.shape)}"
             )
+        # Production layout: the router sits directly under the MoE module, one level above `experts`. The walk-up tolerates deeper
+        # nesting; `extra` then deliberately captures every other tensor under that module with `old` rows, so a per-expert buffer
+        # is never left at the old size (the proof asserts extra == () for the toy, so a non-empty extra is visible in the report).
         parts = experts_mod.split(".")
         for i in range(len(parts), 0, -1):
             prefix = ".".join(parts[:i])
@@ -146,21 +149,32 @@ def expand_param_state(st: dict, plan: Plan, name: str) -> dict:
                     f"{name}: ZeRO-1 layout is missing the buffers of parents {missing[:4]} on this rank; gather before expanding"
                 )
             out[key] = {c: v[p].clone() for c, p in enumerate(plan.parent)}
+        elif isinstance(v, (list, tuple, dict)):
+            raise ValueError(
+                f"{name}: state {key!r} has an unsupported layout ({type(v).__name__}); "
+                "only tensors, 0-dim counters and the ZeRO-1 bufs dict are carried"
+            )
         elif isinstance(v, torch.Tensor) and v.ndim >= 1:
             if v.shape[0] != plan.old:
                 raise ValueError(f"{name}: state {key!r} has {v.shape[0]} rows, expected {plan.old}")
             out[key] = expand_rows(v, plan.parent)
         else:
-            out[key] = v
+            out[key] = v.clone() if isinstance(v, torch.Tensor) else v
     return out
 
 
 def expand_optimizer_state(optim_state: dict, names: dict[str, list[str]], plan: Plan) -> dict:
-    """Expanded copy of Optimizers.state_dict(): grown parameters get row-copied state, all other entries are the same objects."""
+    """Expanded copy of Optimizers.state_dict(): grown parameters get row-copied state (no tensor shared with the input).
+
+    Untouched parameters' entries are the same objects as in the input, so callers that keep using the parent optimizer must
+    deepcopy its state_dict() first (grow() does).
+    """
     grown = plan.grown_keys()
     out = {}
     for opt_name, sd in optim_state.items():
-        order = names[opt_name]
+        order = names.get(opt_name)
+        if order is None:
+            raise ValueError(f"{opt_name}: no parameter name order supplied for this optimizer")
         if len(order) != sum(len(g["params"]) for g in sd["param_groups"]):
             raise ValueError(
                 f"{opt_name}: parameter name order has {len(order)} entries, the optimizer state has another count"

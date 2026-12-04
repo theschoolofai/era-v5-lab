@@ -131,7 +131,9 @@ def test_discover_finds_layers_and_extra_rows():
     assert eg.discover(fake_state(), old=4)[0].extra == ()
 
 
-@pytest.mark.parametrize("damage", ["no_router", "missing_role", "wrong_count", "no_experts"])
+@pytest.mark.parametrize(
+    "damage", ["no_router", "missing_role", "wrong_count", "down_not_transposed", "router_shape", "no_experts"]
+)
 def test_discover_rejects_inconsistent_layouts(damage):
     st = fake_state()
     if damage == "no_router":
@@ -140,6 +142,10 @@ def test_discover_rejects_inconsistent_layouts(damage):
         del st["blocks.1.moe.experts.W_up"]
     elif damage == "wrong_count":
         st["blocks.0.moe.experts.W_down"] = torch.randn(5, 2, 3)
+    elif damage == "down_not_transposed":
+        st["blocks.0.moe.experts.W_down"] = torch.randn(4, 3, 2)  # [old, d, h]; W_down must be [old, h, d]
+    elif damage == "router_shape":
+        st["blocks.1.moe.router.gate.weight"] = torch.randn(4, 4)  # [old, d + 1]
     else:
         st = {"embed": torch.randn(10, 3)}
     with pytest.raises(ValueError):
@@ -237,6 +243,19 @@ def test_expand_optimizer_state_refuses_empty_or_misshapen_state():
         eg.expand_optimizer_state(optim_state, names, plan)
     with pytest.raises(ValueError, match="order"):
         eg.expand_optimizer_state(optim_state, {"muon": names["muon"][:-1], "adamw": names["adamw"]}, plan)
+
+
+def test_expand_optimizer_state_rejects_unknown_layouts_and_missing_name_orders():
+    st = fake_state()
+    plan = eg.make_plan(st, old=4, new=8)
+    optim_state, names = fake_optim_state(st)
+    key = names["muon"].index("blocks.0.moe.experts.W_up")
+    optim_state["muon"]["state"][key] = {"bufs": [torch.randn(3, 2) for _ in range(4)]}  # a list, not the ZeRO-1 dict
+    with pytest.raises(ValueError, match="unsupported layout"):
+        eg.expand_optimizer_state(optim_state, names, plan)
+    optim_state, names = fake_optim_state(st)
+    with pytest.raises(ValueError, match="no parameter name order"):
+        eg.expand_optimizer_state(optim_state, {"muon": names["muon"]}, plan)
 
 
 def test_optimizer_param_names_follow_the_flat_group_order():
