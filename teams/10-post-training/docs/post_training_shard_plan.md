@@ -18,7 +18,7 @@ Proposed object-key prefixes within the TSAI-approved store follow the [shared a
 | RL prompt pools | `corpus/private/post_training/rl_prompts/<release>/` | Private. TSAI serves authorized workers only the eligible train prompts. Keep held-out prompts and verifier references under separately restricted keys. |
 | Mini benchmarks | `corpus/private/post_training/mini_benchmarks/<release>/` | Private to authorized evaluation jobs. Training workers have no read access. Give the scorer separate access to gold answers. |
 
-TSAI configures the store permissions. A prefix name alone does not enforce them. If a source requires private handling, exclude it from the shared SFT release and record the exclusion. Publish only approved aggregate receipts in Git.
+TSAI configures the store permissions. A prefix name alone does not enforce them. Restricted (TSAI-only) data and NVIDIA-derived data are barred from the shared SFT prefix. Exclude any source requiring private handling from the shared SFT release and record the exclusion. Publish only approved aggregate receipts in Git.
 
 ## One physical format
 
