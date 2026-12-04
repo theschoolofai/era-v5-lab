@@ -40,11 +40,13 @@ def perturb_children_state(model_state: dict, plan: Plan, *, eps: float, seed: i
     g = torch.Generator().manual_seed(int(seed))
     layers = {}
     for lay in plan.layers:
+        if (
+            model_state[lay.router].shape[0] != plan.new
+        ):  # checked before the eps == 0 shortcut: eps 0 validates the same inputs
+            raise ValueError(f"{lay.router}: expected {plan.new} rows (grown), got {model_state[lay.router].shape[0]}")
         if eps == 0:
             layers[lay.prefix] = {"rows": 0, "noise_rms": 0.0, "parent_row_rms": None}
             continue
-        if model_state[lay.router].shape[0] != plan.new:
-            raise ValueError(f"{lay.router}: expected {plan.new} rows (grown), got {model_state[lay.router].shape[0]}")
         layers[lay.prefix] = _perturb_rows(model_state[lay.router], plan, eps, g)
     return {
         "eps": eps,

@@ -15,7 +15,11 @@
   "eval_batches": 2,
   "seed": 1234,
   "review": null,
-  "closure": null
+  "closure": null,
+  "perturb_eps": 0.0,
+  "perturb_seed_offset": 3,
+  "perturb_atol": null,
+  "perturb_rtol": null
  },
  "torch": "2.14.1",
  "hardware_type": "cpu, 6 threads",
@@ -43,7 +47,7 @@
   "pass": true,
   "steps": 30,
   "unprimed_stacks": [],
-  "seconds": 0.204
+  "seconds": 0.284
  },
  "expansion": {
   "checks": {
@@ -89,7 +93,7 @@
    "expert_matrices": 2304,
    "router_rows": 768
   },
-  "seconds": 0.016,
+  "seconds": 0.017,
   "layers": [
    {
     "prefix": "blocks.0.moe",
@@ -112,7 +116,7 @@
   "independent_per_expert_momentum": true
  },
  "step0": {
-  "info": "recorded, not gated. growth factor 4 >= top_k 2, so every token's top-2 are copies of one parent: the grown model routes top-1 on the parent's best expert at step 0 and the loss change is structural to exact copies (no perturbation applied, per #1396). Tolerance is TSAI's",
+  "info": "recorded, not gated. growth factor 4 >= top_k 2, so every token's top-2 are copies of one parent: the grown model routes top-1 on the parent's best expert at step 0 and the loss change is structural to exact copies (exact copies at the grow step, per #1396; see `perturbation` for the recovery-window noise). Tolerance is TSAI's",
   "growth_factor": 4,
   "top_k": 2,
   "parent_loss": 3.3066403525216237,
@@ -120,6 +124,11 @@
   "change": -0.25346837724958116,
   "relative_change": 0.07665435312802849,
   "scored_tokens": 56
+ },
+ "perturbation": {
+  "pass": null,
+  "eps": 0.0,
+  "info": "not applied (exact copies kept, as in #1423); pass --perturb-eps to break the symmetry at the start of the recovery window"
  },
  "continuation": {
   "pass": true,
@@ -133,8 +142,8 @@
   "muon_buf_stacks_witnessed": 6,
   "muon_buf_values_changed": true,
   "muon_buf_sampled": "blocks.0.moe.experts.W_gate",
-  "seconds": 4.799,
-  "ms_per_update": 24.0
+  "seconds": 5.505,
+  "ms_per_update": 27.53
  },
  "parent_unchanged": {
   "pass": true,
@@ -148,15 +157,25 @@
   "n": 2304
  },
  "routing": {
-  "info": "diagnostics on the eval batches via router hooks; recorded, not gated. distinct_expert_matrices_* count distinct W_gate expert matrices per block, summed over blocks (W_up and W_down move with their W_gate)",
+  "info": "diagnostics on the eval batches via router hooks; recorded, not gated. step0 is measured on the exact copies (before any perturbation). distinct_expert_matrices_* count distinct W_gate expert matrices per block, summed over blocks (W_up and W_down move with their W_gate). groups_with_distinct_routing_among_copies counts (block, parent) groups whose eval tokens selected different subsets of the parent's copies (0 under exact copies: torch.topk breaks every tie the same way). symmetry_broken: after training, top-k left one parent or some parent's copies were routed apart",
   "fraction_topk_within_one_parent": {
    "step0": 1.0,
    "after_training": 1.0
   },
+  "groups_with_distinct_routing_among_copies": {
+   "step0": 0,
+   "after_training": 0
+  },
+  "groups_routed": {
+   "step0": 39,
+   "after_training": 37
+  },
+  "groups_total": 192,
   "distinct_expert_matrices_at_step0": 192,
   "distinct_expert_matrices_after_training": 254,
   "expected_if_symmetry_held": 192,
-  "max_distinct": 768
+  "max_distinct": 768,
+  "symmetry_broken": false
  },
  "recovery": {
   "info": "zero-slack reference (#1299 check_recovery). A return at step 0 follows from the step-0 change, not from training; the accepted tolerance and criterion are TSAI's",

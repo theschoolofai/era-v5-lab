@@ -620,3 +620,56 @@ def test_routing_diagnostics_runs_at_a_tiny_size_and_sees_zero_router_gradient()
     assert totals["growth_factor"] == 4 and totals["carried_updates"] == 3 and totals["max_distinct"] == 32
     assert report["hardware_type"].startswith("cpu, ")
     assert "/Users/" not in str(report) and "/home/" not in str(report)
+
+
+def test_perturbation_breaks_the_copy_symmetry_within_tolerance():
+    base = dict(
+        old=int(os.environ.get("KE2_GROWTH_OLD", "96")),
+        new=int(os.environ.get("KE2_GROWTH_NEW", "384")),
+        d_model=int(os.environ.get("KE2_GROWTH_D_MODEL", "16")),
+        hidden=int(os.environ.get("KE2_GROWTH_HIDDEN", "8")),
+        n_blocks=int(os.environ.get("KE2_GROWTH_BLOCKS", "2")),
+        steps=int(os.environ.get("KE2_GROWTH_STEPS", "20")),
+        prime_steps=10,
+    )
+    exact = run(CheckConfig(**base))
+    pert = run(CheckConfig(**base, perturb_eps=0.05, perturb_atol=0.1, perturb_rtol=0.0))
+    assert exact["perturbation"]["pass"] is None and exact["perturbation"]["eps"] == 0.0
+    assert exact["step0"] == pert["step0"]  # exact-copy parity is measured before the perturbation, unchanged
+    assert pert["perturbation"]["pass"] is True
+    assert pert["perturbation"]["rows_perturbed"] == (base["new"] - base["old"]) * base["n_blocks"]
+    assert pert["perturbation"]["seed"] == CheckConfig.seed + CheckConfig.perturb_seed_offset
+    assert abs(pert["perturbation"]["change_vs_exact_copy"]) <= 0.1
+    assert pert["perturbation"]["tolerance"] == {"atol": 0.1, "rtol": 0.0}
+    assert exact["routing"]["fraction_topk_within_one_parent"]["after_training"] == 1.0
+    assert exact["routing"]["groups_with_distinct_routing_among_copies"]["after_training"] == 0
+    assert pert["routing"]["fraction_topk_within_one_parent"]["step0"] == 1.0  # step 0 is the exact copy in both runs
+    assert pert["routing"]["fraction_topk_within_one_parent"]["after_training"] < 1.0
+    assert (
+        pert["routing"]["groups_with_distinct_routing_among_copies"]["after_training"]
+        > exact["routing"]["groups_with_distinct_routing_among_copies"]["after_training"]
+    )
+    assert pert["routing"]["symmetry_broken"] is True and exact["routing"]["symmetry_broken"] is False
+    assert pert["overall"]["pass"]
+    assert "/Users/" not in str(pert) and "/home/" not in str(pert)
+
+
+def test_routing_diagnostics_with_perturbation_snapshots_after_the_noise():
+    import routing_diagnostics
+
+    cfg = CheckConfig(
+        old=8, new=32, d_model=8, hidden=4, n_blocks=1, steps=0, prime_steps=1, train_batches=4, perturb_eps=0.05
+    )
+    report = routing_diagnostics.run(cfg)
+    pert = report["perturbation"]
+    assert pert["eps"] == 0.05 and pert["seed"] == cfg.seed + 3 and pert["rows_perturbed"] == 24
+    assert report["config"]["perturb_eps"] == 0.05 and report["config"]["perturb_seed_offset"] == 3
+    block = report["blocks"]["blocks.0.moe"]
+    assert block["router_rows_moved"] == 0  # snapshot taken after the perturbation: with no update nothing "moved"
+    assert block["groups"]["zero_copies_moved"] == 8 and block["groups_with_three_or_four_copies_moved"] == 0
+    assert block["copies_of_a_parent_share_one_router_row"] is False  # the noise did land on the children's rows
+    assert report["totals"]["carried_updates"] == 0 and report["totals"]["groups_with_three_or_four_copies_moved"] == 0
+    exact = routing_diagnostics.run(replace(cfg, perturb_eps=0.0))
+    assert exact["perturbation"]["eps"] == 0.0 and "seed" not in exact["perturbation"]
+    assert exact["blocks"]["blocks.0.moe"]["copies_of_a_parent_share_one_router_row"] is True
+    assert "/Users/" not in str(report) and "/home/" not in str(report)

@@ -18,8 +18,9 @@ pytestmark = pytest.mark.no_kronecker
 
 
 def grown_state(old=4, new=8, d=3, h=2, blocks=2, seed=0):
-    torch.manual_seed(seed)  # fake_state draws with the global RNG; a fixed seed makes repeated builds identical
-    st = fake_state(old=old, d=d, h=h, blocks=blocks)
+    with torch.random.fork_rng():  # fake_state draws with the global RNG: seed it for identical builds, leak nothing
+        torch.manual_seed(seed)
+        st = fake_state(old=old, d=d, h=h, blocks=blocks)
     plan = eg.make_plan(st, old=old, new=new)
     return eg.expand_model_state(st, plan), plan
 

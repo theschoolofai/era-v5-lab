@@ -13,6 +13,9 @@ carried updates) and then inspects the grown model against a snapshot taken righ
 
 Recorded, not gated. Sizes are inputs; the defaults are the proof's. No model code is touched (hooks only).
 
+--perturb-eps E applies perturb.perturb_children right after grow() (same seed rule as the proof: --seed + --perturb-seed-offset)
+and takes the snapshot AFTER it, so "moved" still measures the carried updates only; the perturbation record is in the report.
+
   python -B teams/04-ke2/expert_growth/routing_diagnostics.py --json teams/04-ke2/expert_growth/results/routing_diagnostics_cpu.json
 """
 
@@ -32,6 +35,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import expand_experts as eg  # noqa: E402
+import perturb  # noqa: E402
 import source  # noqa: E402
 from expert_growth_check import CheckConfig, distinct_expert_matrices, hardware_type  # noqa: E402
 from toy_moe import ToyConfig, ToyMoE, loss_sum, make_batches, optimizer_config, train_step  # noqa: E402
@@ -82,7 +86,7 @@ def record_routing(model, layers, top_k: int):
 
 
 def run(cfg: CheckConfig) -> dict:
-    config = {f: getattr(cfg, f) for f in SIZE_FIELDS}
+    config = {f: getattr(cfg, f) for f in (*SIZE_FIELDS, "perturb_eps", "perturb_seed_offset")}
     config["review"] = Path(cfg.review).name if cfg.review else None
     report: dict = {"config": config, "torch": torch.__version__, "hardware_type": hardware_type()}
     root, kind = source.resolve_source(cfg.review)
@@ -119,6 +123,18 @@ def run(cfg: CheckConfig) -> dict:
     muon = dict(optimizers.named)["muon"]
     params = dict(model.named_parameters())
     factor = cfg.new // cfg.old
+
+    if cfg.perturb_eps > 0:
+        prec = perturb.perturb_children(model, grown.plan, eps=cfg.perturb_eps, seed=cfg.seed + cfg.perturb_seed_offset)
+        report["perturbation"] = {
+            **prec,
+            "info": "applied right after grow() and before the snapshot, so 'moved' below counts the carried updates only",
+        }
+    else:
+        report["perturbation"] = {
+            "eps": 0.0,
+            "info": "not applied (exact copies kept, as in #1423); pass --perturb-eps",
+        }
 
     snap_w = {k: v.detach().clone() for k, v in model.state_dict().items()}
     snap_buf = {k: muon.state[params[k]]["buf"].detach().clone() for lay in layers for k in lay.experts.values()}
@@ -183,8 +199,10 @@ def run(cfg: CheckConfig) -> dict:
             "two_copies_moved": sum(v for k, v in patterns.items() if len(k) == 2),
             "other": sum(v for k, v in patterns.items() if len(k) not in (0, 2)),
         }
+        three_or_four = sum(v for k, v in patterns.items() if len(k) >= 3)
         blocks[lay.prefix] = {
             "groups": groups,
+            "groups_with_three_or_four_copies_moved": three_or_four,
             "moved_slot_patterns": {" ".join(map(str, k)) or "none": v for k, v in sorted(patterns.items())},
             "moved_pairs_bit_identical": lockstep_pairs,
             "moved_pairs": groups["two_copies_moved"],
@@ -203,6 +221,7 @@ def run(cfg: CheckConfig) -> dict:
                 "zero_copies_moved": groups["zero_copies_moved"],
                 "two_copies_moved": groups["two_copies_moved"],
                 "other": groups["other"],
+                "three_or_four": three_or_four,
                 "moved_pairs_bit_identical": lockstep_pairs,
                 "unmoved_identical": unmoved_identical,
                 "unmoved_total": unmoved_total,
@@ -215,6 +234,7 @@ def run(cfg: CheckConfig) -> dict:
         "zero_copies_moved": totals["zero_copies_moved"],
         "two_copies_moved": totals["two_copies_moved"],
         "other": totals["other"],
+        "groups_with_three_or_four_copies_moved": totals["three_or_four"],
         "moved_pairs_bit_identical": totals["moved_pairs_bit_identical"],
         "unmoved_copies_identical_to_snapshot": f"{totals['unmoved_identical']} of {totals['unmoved_total']}",
         "groups_never_routed_to": totals["never_routed"],
@@ -233,15 +253,35 @@ def main(argv=None) -> int:
     for f in SIZE_FIELDS:
         ap.add_argument("--" + f.replace("_", "-"), type=int, default=getattr(CheckConfig, f))
     ap.add_argument("--review", help=f"Team 5 review checkout (default: ${source.ENV_VAR} or the pinned copy)")
+    ap.add_argument(
+        "--perturb-eps",
+        type=float,
+        default=CheckConfig.perturb_eps,
+        help="perturb.py noise on the new experts' router rows right after grow(), as a fraction of the parent row's RMS "
+        "(default 0: exact copies, as in #1423)",
+    )
+    ap.add_argument("--perturb-seed-offset", type=int, default=CheckConfig.perturb_seed_offset)
     ap.add_argument("--json", type=Path, help="write the report here")
     a = ap.parse_args(argv)
-    cfg = CheckConfig(**{f: getattr(a, f) for f in SIZE_FIELDS}, review=a.review)
+    cfg = CheckConfig(
+        **{f: getattr(a, f) for f in SIZE_FIELDS},
+        review=a.review,
+        perturb_eps=a.perturb_eps,
+        perturb_seed_offset=a.perturb_seed_offset,
+    )
     report = run(cfg)
     t = report["totals"]
+    pt = report["perturbation"]
+    if pt["eps"] > 0:
+        rms = ", ".join(f"{k} {v['noise_rms']:.4g}" for k, v in pt["layers"].items())
+        print(f"perturbation: eps {pt['eps']} seed {pt['seed']}; {pt['rows_perturbed']} router rows; noise rms {rms}")
+    else:
+        print("perturbation: none (exact copies)")
     for prefix, b in report["blocks"].items():
         g = b["groups"]
         print(
-            f"{prefix}: groups with 0/2/other copies moved {g['zero_copies_moved']}/{g['two_copies_moved']}/{g['other']}; "
+            f"{prefix}: groups with 0/2/other copies moved {g['zero_copies_moved']}/{g['two_copies_moved']}/{g['other']} "
+            f"(3 or 4 copies: {b['groups_with_three_or_four_copies_moved']}); "
             f"moved slots {b['moved_slot_patterns']}; moved pairs bit-identical {b['moved_pairs_bit_identical']}/"
             f"{b['moved_pairs']}; unmoved copies identical to the snapshot (weights and buf) "
             f"{b['unmoved_copies_of_moved_groups_identical_to_snapshot']}/{b['unmoved_copies_of_moved_groups']}; "
@@ -251,9 +291,10 @@ def main(argv=None) -> int:
     rg = report["router_grad_max_first_batch"]
     print(f"router max |grad| on training batch 0: grown {rg['grown']}; parent {rg['parent']}")
     print(
-        f"totals: {t['two_copies_moved']} of {t['groups']} groups moved (two copies each, {t['moved_pairs_bit_identical']} "
+        f"totals: {t['two_copies_moved']} of {t['groups']} groups moved exactly two copies ({t['moved_pairs_bit_identical']} "
         f"pairs bit-identical), {t['zero_copies_moved']} unmoved ({t['groups_never_routed_to']} never routed to), "
-        f"{t['other']} other; unmoved copies identical to snapshot {t['unmoved_copies_identical_to_snapshot']}; "
+        f"{t['other']} other ({t['groups_with_three_or_four_copies_moved']} with 3 or 4 copies moved); unmoved copies "
+        f"identical to snapshot {t['unmoved_copies_identical_to_snapshot']}; "
         f"distinct W_gate matrices {t['distinct_w_gate_matrices']} (expected {t['expected_if_symmetry_held']} if the "
         f"symmetry held, max {t['max_distinct']}); {report['hardware_type']}, {t['seconds']} s for {t['carried_updates']} "
         "carried updates"
