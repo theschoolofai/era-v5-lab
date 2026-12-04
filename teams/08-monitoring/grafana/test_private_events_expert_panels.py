@@ -121,8 +121,9 @@ def test_panel_sql_on_clickhouse():
         assert state["moe_routing"]["state"] == "could not evaluate"
         assert state["moe_routing"]["reason"] == "test: never readable"
         old = {r["rule"]: r["state"] for r in _rows(_sql(ALARM_STATE), f"{run}-old")}
-        assert set(old.values()) == {"not recorded"} and len(old) == 9
-        assert len(state) == 9 and state["eval_lag"]["state"] == "not recorded"  # no eval_lag data loaded
+        assert set(old.values()) == {"not recorded"} and len(old) == 11
+        assert len(state) == 11 and state["eval_lag"]["state"] == "not recorded"  # no eval_lag data loaded
+        assert state["no_new_step"]["state"] == state["node_lost"]["state"] == "not recorded"  # R1, r1_rules.py
 
         ev = _rows(_sql(EVENTS), run)
         assert [(int(r["step"]), r["kind"]) for r in ev] == [(50, "alarm"), (100, "checkpoint"), (120, "alarm"), (180, "alarm")]

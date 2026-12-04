@@ -1,0 +1,151 @@
+# T08 R1: Alarms
+
+TSAI's R1 task (G8, 3 Dec): alarms for loss spike, NaN or Inf, no new step for 10 minutes, node lost and a tokens per
+second drop. For each one: the rule, where it goes, and a test with a fake metric.
+
+## The five alarms
+
+| Alarm | Rule | Code | Severity | Goes to |
+|---|---|---|---|---|
+| Loss spike | `spike_score`: `loss_ntp`, `loss_mtp` or `gradient_norm` at least 7 sigma above the trailing 1,000-step mean | `alarms.py` (unchanged) | page | Telegram, email, G8 channel |
+| NaN or Inf | `non_finite`: any metric is NaN or Inf; `MetricsWriter` flushes that row at once | `alarms.py` (unchanged) | stop | Telegram, email, G8 channel |
+| Tokens/s drop | `throughput_drop`: `tokens_per_second` more than 10% under the trailing 100-step mean for 100 steps in a row | `alarms.py` (unchanged) | warn | G8 channel |
+| No new step for 10 min | `no_new_step`: newest metrics row is `stall_s` (600 s) old | `r1_rules.py` (new) | page | Telegram, email, G8 channel |
+| Node lost | `node_lost`: one node wrote no event line for `lost_s` (300 s) while another node did | `r1_rules.py` (new) | page | Telegram, email, G8 channel |
+
+The first three rules run when a metrics row arrives. A hung trainer writes no rows, so the two new rules check the
+clock instead: `r1_rules.Watcher` reads new rows and event lines every 60 s, runs `AlarmMonitor` on the rows, then
+asks both clock rules whether time has run out.
+
+- `no_new_step` arms at the first row, so a slow model load or restore before step 1 does not page. It pages once per
+  stall, names the last step, and re-arms when a row arrives. `--final-step` keeps it quiet after the run's last step.
+  Rows reach the file every 10 steps (both writers), so `stall_s` must stay well above 10 step times.
+- `node_lost` reads the `v5-event/1` lines that `common/events.py` writes to `$V5_EVENTS_DIR`. Checkpoint lines are
+  minutes apart, so each node calls `node_beacon()` once per step; it writes a `node.alive` line at most once a
+  minute, in the same format and file. When every node goes quiet at once, `node_lost` stays quiet and
+  `no_new_step` pages. A node is named by its index (`NODE_RANK`, `GROUP_RANK` or `SLURM_NODEID`), never by hostname.
+
+Each alarm is printed as one JSON line in the shape `alarms.py` prints, so `clickhouse/load_run_events.py --alarms`
+loads it with no change. Panel 39 ("Alarm state per rule") now lists `no_new_step` and `node_lost`; on a local
+ClickHouse, a fake run with one hit of each shows both as `fired`, `page`, step 102.
+
+Known gap, from #839 finding 5: a slow slide (30% over 300 steps) does not fire `throughput_drop`, because the
+trailing mean slides down with it. A sudden 30% drop fires 100 steps later (test below).
+
+## Routing (`notify.py`)
+
+```text
+stop, page -> Telegram and email to today's rota (on watch and backup), and a post in the G8 channel
+warn       -> the G8 channel only
+```
+
+- Today's rota is read from the Rota table in `EVIDENCE_W5.md`, by the day in IST. `TBD` rows give no handles; the
+  fixed recipients below still get every page.
+- One message per alarm, not per step. `non_finite`, `spike_score` and `ema_z` can fire on every row of one incident,
+  so the same run, rule and metric within 30 minutes is sent once. The other rules fire once per episode and re-arm,
+  so each of their alarms is sent (a second stall 15 minutes after the first still pages).
+- Each sender runs on its own. A Telegram failure is logged and email and channel still send.
+- The repo holds GitHub handles only. Tokens, chat ids and addresses come from the environment:
+
+| Variable | What |
+|---|---|
+| `ALARM_CONTACTS` | path of a private JSON file `{"<handle>": {"telegram": "<chat id>", "email": "<address>"}}` |
+| `ALARM_TELEGRAM_TOKEN` | bot token |
+| `ALARM_TELEGRAM_CHAT` | optional group chat id that gets every stop and page |
+| `ALARM_GMAIL_TOKEN` | optional: path of a Google OAuth token file with the `gmail.send` scope; email then goes through the Gmail API instead of SMTP. A token from an OAuth app in Testing mode expires after 7 days |
+| `ALARM_SMTP_URL`, `ALARM_EMAIL_FROM` | `smtps://user:password@host:465` (or `smtp://...:587` with STARTTLS), sender address |
+| `ALARM_EMAIL_TO` | optional comma-separated addresses that get every stop and page |
+| `ALARM_CHANNEL_WEBHOOK` | URL that takes a POST of `{"text": ...}` and posts it in the G8 channel |
+
+A sender with its variables unset sends nothing and says so. `--dry-run` prints each message with handles only.
+
+## Run it
+
+```bash
+python -I teams/08-monitoring/alarms/r1_rules.py --metrics <run>/metrics.jsonl --events $V5_EVENTS_DIR --run-id <run> > alarms.jsonl
+python -I teams/08-monitoring/clickhouse/load_run_events.py --alarms alarms.jsonl --run-id <run>
+```
+
+Add `--dry-run` to print messages instead of sending them, and `--once` for one check. Thresholds are flags
+(`--stall-s`, `--lost-s`, `--final-step`, `--interval`), so the production values set on Sat 5 Dec go in without a
+code change. In the trainer, on every node:
+
+```python
+from r1_rules import node_beacon
+...
+node_beacon()   # after each optimizer step; writes at most one line a minute; no-op without V5_EVENTS_DIR
+```
+
+## Tests
+
+A fake run on disk (metrics rows and event lines) and a fake clock, so a 10-minute stall takes no time. No network.
+
+```bash
+PYTHONPATH=teams/08-monitoring python -m pytest teams/08-monitoring/alarms/tests/test_r1_alarms.py teams/08-monitoring/alarms/tests/test_notify.py -q
+```
+
+```text
+.....................................                                    [100%]
+37 passed in 0.17s
+```
+
+| Alarm | Fake metric | Result |
+|---|---|---|
+| No new step | rows stop after step 102 | nothing at 599 s; one page at 600 s naming step 102; nothing more at 660 s; re-arms when rows return |
+| Node lost | 4 nodes beat every 60 s; node 3 stops at 300 s | nothing at 599 s; one page for node 3 at 600 s; no hostname in the alarm. All 4 nodes stop: nothing |
+| Loss spike | `loss_ntp` jumps 10x at step 500 | `spike_score` page at step 500 |
+| NaN | `loss_ntp` is `"nan"` at step 300 | `non_finite` stop at step 300 |
+| Tokens/s drop | 50,000 to 35,000 tok/s at step 300 | `throughput_drop` warn at step 399 |
+| Clean run | 1,300 steps with noise, 4 nodes beating | nothing |
+
+`test_notify.py`: a page or stop reaches Telegram, email and channel; a warn reaches the channel only; ten NaN rows
+send one message; a second stall 15 minutes later sends again; a failing Telegram sender leaves email and channel sending; the rota follows the IST day (Friday
+21:00 UTC is Saturday); the dry run never prints a token or address.
+
+Dry run of the router on four sample alarms (Saturday 02:30 IST; `EVIDENCE_W5.md` on `main` still has `TBD` in the
+rota, so no handles yet):
+
+```bash
+python -I teams/08-monitoring/alarms/notify.py --dry-run --demo
+```
+
+```text
+--- telegram (dry run) to no rota handle (fixed recipients only)
+[PAGE] no_new_step (run r1-demo step 102): no new step for 600 s (limit 600 s); last step 102
+--- email (dry run) to no rota handle (fixed recipients only)
+[PAGE] no_new_step (run r1-demo step 102): no new step for 600 s (limit 600 s); last step 102
+--- channel (dry run) to the G8 channel
+[PAGE] no_new_step (run r1-demo step 102): no new step for 600 s (limit 600 s); last step 102
+no_new_step      page -> telegram sent 1
+no_new_step      page -> email    sent 1
+no_new_step      page -> channel  sent 1
+--- telegram (dry run) to no rota handle (fixed recipients only)
+[PAGE] node_lost (run r1-demo step 102): node 3 wrote no event line for 300 s (limit 300 s) while 3 other node(s) did
+--- email (dry run) to no rota handle (fixed recipients only)
+[PAGE] node_lost (run r1-demo step 102): node 3 wrote no event line for 300 s (limit 300 s) while 3 other node(s) did
+--- channel (dry run) to the G8 channel
+[PAGE] node_lost (run r1-demo step 102): node 3 wrote no event line for 300 s (limit 300 s) while 3 other node(s) did
+node_lost        page -> telegram sent 1
+node_lost        page -> email    sent 1
+node_lost        page -> channel  sent 1
+--- telegram (dry run) to no rota handle (fixed recipients only)
+[STOP] non_finite (run r1-demo step 300): loss_ntp is nan at step 300; stop at once
+--- email (dry run) to no rota handle (fixed recipients only)
+[STOP] non_finite (run r1-demo step 300): loss_ntp is nan at step 300; stop at once
+--- channel (dry run) to the G8 channel
+[STOP] non_finite (run r1-demo step 300): loss_ntp is nan at step 300; stop at once
+non_finite       stop -> telegram sent 1
+non_finite       stop -> email    sent 1
+non_finite       stop -> channel  sent 1
+--- channel (dry run) to the G8 channel
+[WARN] throughput_drop (run r1-demo step 399): tokens_per_second dropped 30.0% below baseline 50000.0 for 100 consecutive steps
+throughput_drop  warn -> channel  sent 1
+```
+
+## Open questions for TSAI
+
+1. Email: which SMTP (SES?), and who holds the login?
+2. Can a bot post to the G8 Axiom channel? `ChannelSender` posts `{"text": ...}` to a webhook; it changes if Axiom
+   needs another call.
+3. Telegram: one G8 group (`ALARM_TELEGRAM_CHAT`) or each person on the rota (`ALARM_CONTACTS`)? Both work now.
+4. Node lost reads `events.py` lines plus `node_beacon()`. Should it read Team 7's system rows instead?

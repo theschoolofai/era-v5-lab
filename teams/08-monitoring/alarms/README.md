@@ -165,3 +165,17 @@ unscored is not paged; the eval watcher's exit code covers that. The offline tes
 `test_live_clickhouse_end_to_end` runs the real loaders, the alarm, its table, the CLI and the panel queries on a real
 ClickHouse when `CLICKHOUSE_URL` is set (`CLICKHOUSE_URL=http://127.0.0.1:8123 python -m pytest
 teams/08-monitoring/alarms/tests/test_eval_lag.py -rs`, with ClickHouse as in `clickhouse/README.md` section 1).
+
+## 4. Clock rules and routing (`r1_rules.py`, `notify.py`)
+
+R1 (TSAI, 3 Dec). Two rules that check the clock, because a hung trainer writes no rows for the rules above to see:
+`no_new_step` pages when the newest metrics row is 600 s old, and `node_lost` pages when one node stops writing event
+lines for 300 s while another goes on. `r1_rules.Watcher` runs them with `AlarmMonitor` over a run's files, prints
+each alarm in the shape above, and `notify.py` sends it: stop and page to Telegram, email and the G8 channel, warn to
+the channel only. Rules, routes, settings and test output: `r1_alarms.md`.
+
+```bash
+python -I teams/08-monitoring/alarms/r1_rules.py --metrics <run>/metrics.jsonl --events $V5_EVENTS_DIR --run-id <run> --dry-run
+python -I teams/08-monitoring/alarms/notify.py --dry-run --demo
+python -m pytest teams/08-monitoring/alarms/tests/test_r1_alarms.py teams/08-monitoring/alarms/tests/test_notify.py -q
+```
