@@ -35,7 +35,7 @@ Backward (per chunk of chunk_n tokens)
 Main head + MTP heads: kas_head_ce_multi(head, [(h, y, w), ...]) stacks every head's tokens into one pass. The cell
 table (Q and one S^T GEMM) is built once for all heads, and each token's gradient scale is its head's w / count.
 
-Measured on one cloud GPU (Modal), N 8,192, fwd + bwd, median of 20, softcap 15, as a ratio to dense_cached in the
+Measured on one cloud GPU, N 8,192, fwd + bwd, median of 20, softcap 15, as a ratio to dense_cached in the
 same run on the same GPU; the numbers, the GPU and the logs are in results/kas_head/v10.md:
     32.9 ms (0.415x) at d 768,  39.2 ms (0.199x) at d 4096,  peak 0.95 GiB at d 4096
     main + 3 MTP heads (one table build): 128.4 ms (0.403x) at d 768, 150.0 ms (0.188x) at d 4096
