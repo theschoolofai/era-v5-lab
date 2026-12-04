@@ -17,7 +17,8 @@ For each shard:
   format     the manifest has every field of shard_manifest_v1.template.json and the fixed ones are right; the .bin header
              (magic, version, token count) and size agree with the manifest (1,024 + 4 x token_count); header slots 3-10
              hold the manifest's tokenizer_sha256 (R5; zero in a shard written before it, accepted only with
-             --allow-no-header-sha) and slots 11-255 are zero; the index is int64,
+             --allow-no-header-sha, and never in a folder whose summary was written with R5) and slots 11-255 are zero;
+             the index is int64,
              strictly increasing, from 0 to token_count, doc_count + 1 entries; every id is below the vocabulary; the only
              special ids are the EOS at the end of each document; the metadata has doc_count rows and n_tokens = the index steps
   pack       language, script, domain and capability_lane are the pack's row in pack_table.json
@@ -30,8 +31,9 @@ For each shard:
              both only in shards written since they were added). Checking every document is the writer's job; this ties the
              .bin to the final data at two points
 With a summary (shards_summary.json in --out): the shards it lists as written are the shards in --out, with its docs and
-tokens; a written part's tokenizer_sha256 (R5; not in an entry written before it) is its shards' manifests' and the
-summary settings'. Needs numpy, pyarrow and tokenizers (no torch).
+tokens; a written part's tokenizer_sha256 (R5) is its shards' manifests' and the summary settings'. An entry written
+before R5 has none; in a summary written with R5 (its settings record header_sha256_slots) a written part without one is
+named. Needs numpy, pyarrow and tokenizers (no torch).
 """
 import sys
 sys.dont_write_bytecode = True
@@ -206,7 +208,10 @@ def check_shard(out, sid, m, ctx, bad, hashes):
         if len(header) == 256:
             in_header = header_sha(header)
             if in_header is None:
-                if not ctx["allow_no_header_sha"]:
+                if ctx["r5_summary"]:  # run_shards.py never mixes the two headers in one folder, so this is a fault
+                    bad(sid, f"{path.name}: no tokenizer sha256 in header slots 3-10, in a folder whose summary was written "
+                             "with R5 (--allow-no-header-sha does not cover it)")
+                elif not ctx["allow_no_header_sha"]:
                     bad(sid, f"{path.name}: no tokenizer sha256 in header slots 3-10 (a shard written before R5; "
                              "--allow-no-header-sha accepts it)")
             elif in_header != m["tokenizer_sha256"]:
@@ -285,7 +290,8 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
     """(problems, hashes). out: the shard folder; manifest: the run's pipeline_manifest.json (its final/ folder and F2 set);
     tokenizer: tokenizer.json; table: pack_table.json; summary: shards_summary.json as a dict, or None;
     spec: the ShardSpec (vocab size, EOS id, tokenizer sha256, optional special start) the shards must have;
-    allow_no_header_sha: accept a .bin whose header slots 3-10 are zero (written before R5) instead of naming it.
+    allow_no_header_sha: accept a .bin whose header slots 3-10 are zero (written before R5) instead of naming it; not in a
+    folder whose summary was written with R5 (its settings record header_sha256_slots), where zeros are always named.
     hashes: {file name: sha256} of every .bin, .idx.npy and .docs.parquet it read."""
     from tokenizers import Tokenizer
     out, manifest = Path(out), Path(manifest)
@@ -305,7 +311,8 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
     special = np.zeros(spec.vocab_size, dtype=bool)
     special[sorted(i for i in special_ids(tok, spec) if i < spec.vocab_size)] = True
     record = out / RECORD
-    ctx = {"keys": set(json.loads(TEMPLATE.read_text(encoding="utf-8"))) - set(pack_table.LICENCE),  # the licence fields are optional
+    r5_summary = isinstance(summary, dict) and "header_sha256_slots" in (summary.get("settings") or {})
+    ctx = {"r5_summary": r5_summary, "keys": set(json.loads(TEMPLATE.read_text(encoding="utf-8"))) - set(pack_table.LICENCE),  # the licence fields are optional
            "table": pack_table.load(table), "tok": tok,
            "tok_sha": tok_sha, "spec": spec, "special": special, "final": run / "final",
            "norm": tok.normalizer.normalize_str if tok.normalizer is not None else (lambda t: t),
@@ -351,13 +358,18 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
             bad(None, f"the summary counts {summary.get('counts', {}).get('written')} written parts, and lists {parts}")
         run_sha = summary.get("settings", {}).get("tokenizer_sha256")
         for name, e in summary.get("parts", {}).items():
-            if e.get("status") != "written" or "tokenizer_sha256" not in e:  # a part entry written before R5 has none
+            if e.get("status") != "written":
                 continue
+            if "tokenizer_sha256" not in e:  # a part entry written before R5 has none; one in a summary written with R5 must
+                if r5_summary:
+                    bad(None, f"{name}: the summary was written with R5, but this written part has no tokenizer_sha256")
+                continue
+            got = str(e["tokenizer_sha256"])  # str(): a hand-edited null or number is a named problem, not a TypeError
             if run_sha and e["tokenizer_sha256"] != run_sha:
-                bad(None, f"{name}: the summary gives the part tokenizer_sha256 {e['tokenizer_sha256'][:12]}…, its settings {run_sha[:12]}…")
+                bad(None, f"{name}: the summary gives the part tokenizer_sha256 {got[:12]}…, its settings {str(run_sha)[:12]}…")
             for x in e.get("shards", []):
                 if x["shard_id"] in manifests and manifests[x["shard_id"]].get("tokenizer_sha256") != e["tokenizer_sha256"]:
-                    bad(x["shard_id"], f"the summary gives its part {name} tokenizer_sha256 {e['tokenizer_sha256'][:12]}…, "
+                    bad(x["shard_id"], f"the summary gives its part {name} tokenizer_sha256 {got[:12]}…, "
                                        f"the manifest {str(manifests[x['shard_id']].get('tokenizer_sha256'))[:12]}…")
     return problems, hashes
 
@@ -370,7 +382,8 @@ def main():
     add_spec_arguments(ap)
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
     ap.add_argument("--allow-no-header-sha", action="store_true",
-                    help="accept shards whose .bin header has no tokenizer sha256 in slots 3-10 (written before R5)")
+                    help="accept shards whose .bin header has no tokenizer sha256 in slots 3-10 (written before R5); "
+                         "not in a folder whose summary was written with R5")
     a = ap.parse_args()
     summary = a.out / SUMMARY
     problems, _ = verify(a.out, a.manifest, a.tokenizer, a.pack_table,

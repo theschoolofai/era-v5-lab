@@ -29,7 +29,10 @@ has `"dedup": null` and its `inputs_sha256` uses the older line format. It is re
   `tokenizer_sha256`, written by `shard_writer.py` after G6's `write_shard()` and before the payload's sha256 is taken
   (`verify_shards.SHA_SLOTS`, `header_sha()`). Slots 11–255 stay zero. The version stays `2`, as G6 asked: their loader
   reads slots 0–2 and the size only, and `write_shard()` is not changed. A shard written before R5 has zeros there;
-  `verify_shards.py` and `audit/check_shard.py` name it unless given `--allow-no-header-sha`.
+  `verify_shards.py` and `audit/check_shard.py` name it unless given `--allow-no-header-sha`. `verify_shards.py` names
+  zeros even with that flag in a folder whose summary was written with R5 (`header_sha256_slots` in its settings), since
+  `run_shards.py` never mixes the two headers in one folder, and there a written part without `tokenizer_sha256` is named
+  too.
 - **Zeros in slots 3–10: two readers, two rules (TSAI's decision on #1349).** G5's `lab5/packed_rows/piece_check.py`
   (#1346) accepts zeros there as well as the manifest's sha256, so shards written before R5 (corpus-v1, the samples) still
   read in it. Team 1's `verify_shards.py` and `audit/check_shard.py` do not: they name zeros unless given
