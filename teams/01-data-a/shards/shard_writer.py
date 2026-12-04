@@ -36,7 +36,8 @@ Docs are encoded with encode_batch(add_special_tokens=False); each doc ends with
 No BOS and no language tag. The normalizer is inside tokenizer.json, so no normalizer is applied here.
 
 A doc is left out, counted, and listed by doc_id in the quality report when:
-  - secret:     a credential or private-key pattern matches its text. This backstop covers keys only; email policy is separate.
+  - secret:     a credential pattern matches its text: AWS, PEM private key header, GitHub (also fine-grained), Google AIza, sk- and Stripe
+                live keys, Slack tokens and webhook URLs, JWTs. This backstop covers keys only; email policy is separate.
   - empty:      it encodes to no tokens (a doc of its EOS alone would add nothing to training);
   - special:    a special id appears inside it (tokenizers turns a literal "<|im_start|>" in the text into a special id; the
                 cleaner should have removed the string, so this is the backstop: the id cannot go into a shard);
@@ -89,12 +90,19 @@ LEFT_OUT = ("secret", "empty", "special", "roundtrip", "oversize")
 SHARD_SPLIT = {"train": "train", "heldout": "validation"}  # the pipeline's split folder -> the manifest's split
 
 
-# Keep the existing credential patterns as a narrow backstop after cleaning.
-KEY_PATTERN = re.compile(
-    r"AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}"
-    r"|\bsk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}",
-    re.IGNORECASE,
+# The credential formats of the backstop after cleaning. The first five are the old check's and are matched without regard to case, as before.
+# The others are formats that cleaner v1.3 masks and the first five do not name (Google, GitHub fine-grained, Stripe live keys, JWTs) and Slack
+# webhook URLs; they are matched exactly, like the cleaner's own patterns.
+KEY_FORMS = (
+    r"AKIA[0-9A-Z]{16}", r"-----BEGIN [A-Z ]*PRIVATE KEY-----", r"gh[pousr]_[A-Za-z0-9]{30,}", r"\bsk-[A-Za-z0-9_-]{20,}",
+    r"xox[baprs]-[A-Za-z0-9-]{10,}",
+    r"(?-i:\bAIza[0-9A-Za-z_-]{35})",
+    r"(?-i:\bgithub_pat_[A-Za-z0-9_]{40,})",
+    r"(?-i:\b[rs]k_live_[0-9A-Za-z]{16,})",
+    r"(?-i:https://hooks\.slack\.com/services/T[A-Z0-9]{6,}/B[A-Z0-9]{6,}/[A-Za-z0-9]{16,})",
+    r"(?-i:\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})",
 )
+KEY_PATTERN = re.compile("|".join(KEY_FORMS), re.IGNORECASE)
 
 
 def sha(path):

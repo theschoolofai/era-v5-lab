@@ -106,6 +106,17 @@ def test_an_empty_doc_is_left_out(tmp_path, monkeypatch):
     assert q["left_out_docs"]["empty"] == ["empty"] and m["doc_count"] == 1
 
 
+# the formats added to the backstop (Google, GitHub fine-grained, Stripe live and restricted, Slack webhook, JWT); built at run time, so no key is in this file
+HARDENED_KEYS = {
+    "google": "AIza" + "a" * 35,
+    "github_fine_grained": "github_pat_" + "a" * 40,
+    "stripe_live": "sk_live_" + "a" * 24,
+    "stripe_restricted": "rk_live_" + "a" * 24,
+    "slack_webhook": "https://hooks.slack.com/services/T" + "A" * 9 + "/B" + "A" * 9 + "/" + "a" * 24,
+    "jwt": "eyJ" + "a" * 10 + ".eyJ" + "a" * 10 + "." + "a" * 10,
+}
+
+
 def test_key_backstop_leaves_out_credentials_without_matching_email(tmp_path, monkeypatch):
     mail = "someone.name" + "@" + "gmail.com"  # built at run time: pr-guard scans the added lines for addresses
     keys = [
@@ -114,6 +125,7 @@ def test_key_backstop_leaves_out_credentials_without_matching_email(tmp_path, mo
         "sk-" + "a" * 20,
         "xoxb-" + "a" * 10,
         "-----BEGIN " + "RSA PRIVATE KEY-----",
+        *HARDENED_KEYS.values(),
     ]
     key_docs = [(f"key{i}", key, "code") for i, key in enumerate(keys)]
     docs = [("mail", f"write to {mail} today\n", "en"), *key_docs] + DOCS[:1]
@@ -123,6 +135,28 @@ def test_key_backstop_leaves_out_credentials_without_matching_email(tmp_path, mo
     assert [r["doc_id"] for r in pq.read_table(out / m["sample_metadata_uri"]).to_pylist()] == ["mail", "en1"]
     tokens, idx = open_shard(out / m["payload_uri"]), np.load(out / m["index_uri"])
     assert sw.Tokenizer.from_file(str(BASE)).decode(tokens[idx[0]:idx[1] - 1].tolist(), skip_special_tokens=False) == f"write to {mail} today\n"
+
+
+@pytest.mark.parametrize("name", sorted(HARDENED_KEYS))
+def test_the_hardened_formats_match_inside_a_text_and_the_old_five_stay_case_insensitive(name):
+    key = HARDENED_KEYS[name]
+    assert sw.KEY_PATTERN.search(f"config = '{key}'\nmore text") and sw.KEY_PATTERN.search(key)
+    assert sw.KEY_PATTERN.search("AKIA" + "a" * 16) and sw.KEY_PATTERN.search("GHP_" + "a" * 30)  # the old five stay case-insensitive
+
+
+@pytest.mark.parametrize("text", [
+    "AIza" + "a" * 34,                                                  # one character short
+    "aiza" + "a" * 35,                                                  # the new formats are case-exact
+    "github_pat_" + "a" * 39,
+    "sk_live_" + "a" * 15,
+    "task_live_" + "a" * 24,                                            # not at a word boundary
+    "https://hooks.slack.com/services/T" + "A" * 9 + "/B" + "A" * 9,    # no secret part
+    "eyJ" + "a" * 10 + ".eyJ" + "a" * 10,                               # two parts only
+    "eyJ" + "a" * 10 + ".abc." + "a" * 10,                              # the payload is not a JSON object
+    "Authorization: Bearer <token>, sk_live_<your key>, see hooks.slack.com/services",
+])
+def test_text_that_only_names_a_credential_format_is_not_left_out(text):
+    assert not sw.KEY_PATTERN.search(text)
 
 
 def test_rollover_loses_repeats_and_splits_no_doc_and_leaves_out_one_longer_than_a_shard(tmp_path, monkeypatch):
