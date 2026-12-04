@@ -5,6 +5,7 @@ No production carry policy, proxy shape or recovery tolerance is invented here.
 import argparse
 import copy
 import json
+import math
 import re
 import sys
 import tempfile
@@ -15,6 +16,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.path.insert(0,str(TEAM/"harness"))
 import torch
 import check_step0 as proof
+from week2.growth_loss_parity import check_recovery
 from week2.growth_experts import build_expert_growth,load_expert_growth
 from week2.growth_optimizer import optimizer_members,migrate_optimizer_state,tree_sha256,audit_optimizer
 
@@ -51,6 +53,81 @@ def audit_mapping(receipt,source_experts=96,target_experts=384):
                 mapping="child % source_experts; existing lab behavior, production confirmation pending")
 
 
+
+def verify_copied_state(source_state,target_state,*,row_map=None,scales=None):
+    """Verify a caller-declared transform; never write state or choose policy.
+
+    row_map can describe router rows OR batched expert buffers. Scalar counters
+    remain unchanged. Scales are explicit per buffer, not inferred or approved.
+    Empty states cannot count as carry. Views sharing source storage are refused.
+    """
+    if not source_state or set(source_state)!=set(target_state):
+        raise ValueError("Carry requires populated matching state keys")
+    scales={} if scales is None else dict(scales)
+    if set(scales)-set(source_state):
+        raise ValueError("Unknown state key in scaling policy")
+    if row_map is not None:
+        if not row_map or any(type(i) is not int or i<0 for i in row_map):
+            raise ValueError("row_map must be a nonempty list of nonnegative integers")
+    source_storage={(v.device,v.untyped_storage().data_ptr()) for v in source_state.values()
+                    if isinstance(v,torch.Tensor) and v.numel()}
+    for key,value in source_state.items():
+        actual=target_state[key];scale=scales.get(key,1.0)
+        if isinstance(scale,bool) or not isinstance(scale,(int,float)) or not math.isfinite(scale):
+            raise ValueError("Invalid buffer scale")
+        if key=="step":
+            if scale!=1:raise ValueError("Optimizer step counters must not be scaled")
+            scalar=float(value) if not isinstance(value,torch.Tensor) or value.ndim==0 else float("nan")
+            if isinstance(value,bool) or not math.isfinite(scalar) or scalar<0 or scalar!=int(scalar):
+                raise ValueError("Invalid optimizer step counter")
+        if not isinstance(value,torch.Tensor):
+            if key!="step" or type(actual) is not type(value) or actual!=value:
+                raise ValueError("Scalar optimizer counter differs")
+            continue
+        if not isinstance(actual,torch.Tensor) or not bool(torch.isfinite(value).all()) or not bool(torch.isfinite(actual).all()):
+            raise ValueError("Nonfinite or invalid optimizer tensor")
+        expected=value.detach()
+        if row_map is not None and value.ndim>0:
+            if max(row_map)>=value.shape[0]:raise ValueError("State row mapping out of range")
+            expected=expected.index_select(0,torch.tensor(row_map,device=value.device))
+        if scale!=1:expected=expected*scale
+        if actual.shape!=expected.shape or actual.dtype!=value.dtype or actual.dtype!=expected.dtype or not torch.equal(actual.detach().cpu(),expected.cpu()):
+            raise ValueError("Optimizer state does not match declared carry")
+        if actual.numel() and (actual.device,actual.untyped_storage().data_ptr()) in source_storage:
+            raise ValueError("Carried state aliases source storage")
+    return dict(verified_keys=sorted(source_state),row_mapping_supplied=row_map is not None,
+                policy="caller supplied; verification does not approve a production policy")
+
+
+def evaluate_recovery_trace(parent_loss,observations,*,atol=None,rtol=None,criterion=None):
+    """Reuse #1299; retain BOTH first-return and update-200 outcomes.
+
+    Pending tolerance or criterion yields gate_pass=None, never implicit PASS.
+    Even an explicit first-return calculation retains a full-200-trace requirement
+    for this closure record. This evaluates loss only, not optimizer carry.
+    """
+    if (atol is None)!=(rtol is None):
+        raise ValueError("Supply both tolerances or leave both pending")
+    if criterion not in (None,"first_return","at_200"):
+        raise ValueError("Unknown recovery criterion")
+    supplied=atol is not None
+    rows=[(x["step"],x["loss"]) if isinstance(x,dict) else tuple(x) for x in observations]
+    result=check_recovery(parent_loss,rows,max_steps=200,atol=atol if supplied else 0.0,rtol=rtol if supplied else 0.0)
+    endpoint=next((loss for step,loss in rows if step==200),None)
+    end_pass=None if endpoint is None else endpoint<=result["recovery_threshold"]
+    full_trace=[step for step,_ in rows if step<=200]==list(range(201))
+    gate=None
+    if supplied and criterion is not None and full_trace:
+        gate=result["recovery_pass"] if criterion=="first_return" else end_pass
+    return dict(loss_trace=result,first_return_step=result["recovered_at_step"],
+                loss_at_200=endpoint,endpoint_change=None if endpoint is None else endpoint-parent_loss,
+                end_within_threshold=end_pass,full_200_trace=full_trace,endpoint_present=endpoint is not None,
+                sampling="every update 0..200" if full_trace else "sparse/incomplete; return step is first observed only",
+                tolerance_supplied=supplied,criterion=criterion,gate_pass=gate,
+                scope="trace-only calculation; production carry/proxy acceptance is separate",
+                threshold_status="caller supplied" if supplied else "provisional zero slack; KE2 tolerance pending")
+
+
 def audit_current_state(source,target,source_optimizer,target_optimizer,receipt):
     """Inspect real migration without interpreting resets as optimizer carry."""
     mapping=audit_mapping(receipt)
@@ -66,11 +143,7 @@ def audit_current_state(source,target,source_optimizer,target_optimizer,receipt)
         if entry["action"]=="copy":
             _,source_opt,source_parameter=src[entry["source_key"]]
             source_state=source_opt.state.get(source_parameter,{})
-            if not source_state or tree_sha256(source_state)!=tree_sha256(target_state):
-                raise ValueError("Unchanged state was not carried exactly")
-            for name,value in source_state.items():
-                if value.data_ptr()==target_state[name].data_ptr():
-                    raise ValueError("Copied optimizer tensors alias the source")
+            verify_copied_state(source_state,target_state)
             copied+=1
         else:
             if target_state:
@@ -122,8 +195,19 @@ def cpu_preflight():
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out",type=Path)
+    parser.add_argument("--trace",type=Path,help="JSON with parent_loss and observations; no model training")
+    parser.add_argument("--recovery-atol",type=float)
+    parser.add_argument("--recovery-rtol",type=float)
+    parser.add_argument("--criterion",choices=["first_return","at_200"])
     args=parser.parse_args()
-    result=cpu_preflight()
+    if args.trace:
+        packet=json.loads(args.trace.read_text())
+        result=evaluate_recovery_trace(packet["parent_loss"],packet["observations"],
+                    atol=args.recovery_atol,rtol=args.recovery_rtol,criterion=args.criterion)
+    else:
+        if args.recovery_atol is not None or args.recovery_rtol is not None or args.criterion is not None:
+            parser.error("Recovery options require --trace")
+        result=cpu_preflight()
     if args.out:
         args.out.parent.mkdir(parents=True,exist_ok=True)
         args.out.write_bytes((json.dumps(result,indent=2)+"\n").encode())
