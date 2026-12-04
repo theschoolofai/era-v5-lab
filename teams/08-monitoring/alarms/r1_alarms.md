@@ -172,6 +172,60 @@ non_finite       stop -> channel  sent 1
 throughput_drop  warn -> channel  sent 1
 ```
 
+## Testing the real senders
+
+The tests above use fake senders. The real Telegram and Gmail senders were checked once, on the author's own accounts:
+an existing personal Telegram bot sending to the author's own chat, and the author's own Gmail account sending to itself
+through the Gmail API. No rota member was paged, and nobody else's chat id or address was collected (the Admin, G8 4
+Dec 22:49 IST: no live page to the rota until Rohan decides credentials and accounts).
+
+1. Put the settings in an env file that git never sees. Here it is `.env.alarms` in the repo root, listed in
+   `.git/info/exclude` (not `.gitignore`: the file name itself stays out of the public repo too), readable by the
+   owner only (`chmod 600`):
+
+   ```bash
+   ALARM_TELEGRAM_TOKEN=<bot token>
+   ALARM_TELEGRAM_CHAT=<your own chat id; message the bot once first, or Telegram refuses>
+   ALARM_GMAIL_TOKEN=<path of a Google OAuth token file with the gmail.send scope>
+   ALARM_EMAIL_FROM=<the Gmail address of that token>
+   ALARM_EMAIL_TO=<your own address>
+   ```
+
+2. Make a fake run that stopped 700 s ago and run the watcher once with those settings:
+
+   ```bash
+   set -a; . ./.env.alarms; set +a
+   RUN_DIR=$(mktemp -d)
+   python3 -c "
+   import json, sys, time
+   t = time.time() - 700
+   with open(sys.argv[1] + '/metrics.jsonl', 'w') as f:
+       for s in range(1, 103):
+           f.write(json.dumps({'step': s, 'time': t - (102 - s) * 2, 'loss_ntp': 3.0}) + '\n')
+   " "$RUN_DIR"
+   python -I teams/08-monitoring/alarms/r1_rules.py --metrics "$RUN_DIR/metrics.jsonl" --run-id r1-live-test --once
+   ```
+
+Result (Fri 4 Dec, 22:40 to 23:10 IST): one `no_new_step` page. The Telegram message and the email both arrived, with
+this text:
+
+```text
+[PAGE] no_new_step (run r1-live-test step 102): no new step for 700 s (limit 600 s); last step 102
+```
+
+The watcher printed the alarm line, and the one sender left unset said so:
+
+```text
+notify: channel did not send no_new_step: NotConfigured: ALARM_CHANNEL_WEBHOOK is unset
+{"detail": "no new step for 700 s (limit 600 s); last step 102", "metric": "step", "rule": "no_new_step", "severity": "page", "stall_s": 600.0, "step": 102, "value": 700.1}
+```
+
+Two things the check found:
+- The first Gmail try failed with `HTTP 400 invalid_grant`: the token file's refresh token had expired. The error now
+  says "Gmail token refresh failed ...; sign in again", and a new sign-in fixed it.
+- A token from a Google OAuth app in Testing mode lasts 7 days. That is fine for a check, not for the main run: the
+  lab's sending account and its credentials are open question 1.
+
 ## Open questions for TSAI
 
 1. Email: which SMTP (SES?), and who holds the login?
