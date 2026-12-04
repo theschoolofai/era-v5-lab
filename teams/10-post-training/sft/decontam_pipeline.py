@@ -39,7 +39,13 @@ STRIDE = 100_000_000  # ids of unit k start at k * STRIDE, so they cannot overla
 
 
 def hub_sizes(dataset):
-    """{path: bytes} of the data files of a Hub dataset repo."""
+    """{path: bytes} of the data files of a Hub dataset repo. `G10_HUB_SIZES_JSON` (a file {dataset: {path: bytes}}, written on a
+    machine that can reach the Hub) replaces the call for the datasets it lists, for a machine that has the files but no Hub access."""
+    listing = os.environ.get("G10_HUB_SIZES_JSON")
+    if listing:
+        known = json.loads(Path(listing).read_text(encoding="utf-8")).get(dataset)
+        if known:
+            return known
     for attempt in range(4):
         try:
             with urllib.request.urlopen(f"https://huggingface.co/api/datasets/{dataset}/tree/{convert.hub_revision(dataset)}?recursive=1",

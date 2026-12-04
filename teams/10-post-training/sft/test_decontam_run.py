@@ -736,3 +736,13 @@ def test_aya_collection_plans_one_unit_per_subset_file(monkeypatch):
     assert [u["base"] for u in units] == [i * dp.STRIDE for i in range(8)] and units[3]["bytes"] == 103
     with pytest.raises(SystemExit, match="only sets read from Hub files"):
         dp.plan_units("sft-oasst2")
+
+
+def test_hub_sizes_listing_file_replaces_the_hub_call(tmp_path, monkeypatch):
+    import decontam_pipeline as dp
+    f = tmp_path / "sizes.json"; f.write_text(json.dumps({"org/ds": {"data/a.parquet": 5}}), encoding="utf-8")
+    monkeypatch.setenv("G10_HUB_SIZES_JSON", str(f))
+    monkeypatch.setattr(dp.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("no Hub")))
+    assert dp.hub_sizes("org/ds") == {"data/a.parquet": 5}
+    with pytest.raises(OSError):
+        monkeypatch.setattr(dp.time, "sleep", lambda s: None); dp.hub_sizes("other/ds")
