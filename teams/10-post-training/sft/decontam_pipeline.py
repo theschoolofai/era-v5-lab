@@ -42,7 +42,7 @@ def hub_sizes(dataset):
     """{path: bytes} of the data files of a Hub dataset repo."""
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(f"https://huggingface.co/api/datasets/{dataset}/tree/main?recursive=1",
+            with urllib.request.urlopen(f"https://huggingface.co/api/datasets/{dataset}/tree/{convert.hub_revision(dataset)}?recursive=1",
                                         timeout=60) as r:
                 return {x["path"]: x.get("size", 0) for x in json.load(r) if x.get("size")}
         except OSError:
@@ -146,6 +146,8 @@ class Pipeline:
                "--progress", str(prog), "--out", str(prefix)]
         if self.a.limit_rows:
             cmd += ["--limit", str(self.a.limit_rows)]
+        if self.a.revisions_json:
+            cmd += ["--revisions-json", str(self.a.revisions_json)]
         logf = open(self.work / "logs" / f"{u['set']}.u{u['idx']:03d}.log", "w")
         u["proc"] = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT)
         u["status"], u["started"] = "running", time.time()
@@ -445,9 +447,14 @@ def main(argv=None):
     ap.add_argument("--fingerprint-version", choices=sorted(dr.PINNED_SETS), help="pinned fingerprint set (default: v2)")
     ap.add_argument("--gate", choices=dr.GATES, default="min-hits",
                     help="coverage: TSAI's gate (required for v32); keeps the below-gate rows before a part's input is deleted")
+    ap.add_argument("--revisions-json", type=Path,
+                    help="pin every Hub read (file list and downloads) to the commits in this file, e.g. sft/results/sft_v1_hf_pins.json")
     ap.add_argument("--limit-units", type=int, help="TEST: only the first N files of each set")
     ap.add_argument("--limit-rows", type=int, help="TEST: only this many selected rows per file")
     a = ap.parse_args(argv)
+    if a.revisions_json:
+        convert.REVISIONS.update({repo: v["sha"] for repo, v in json.loads(a.revisions_json.read_text(encoding="utf-8"))["datasets"].items()
+                                  if v.get("sha")})
     if a.fingerprint_version == "v32" and a.gate != "coverage":
         ap.error("the v3.2 rerun uses --gate coverage (TSAI ruling on #1148, 3 Dec)")
     return Pipeline(a).run()

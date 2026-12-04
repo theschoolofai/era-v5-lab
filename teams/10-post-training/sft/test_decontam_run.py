@@ -704,3 +704,25 @@ def test_merged_coverage_parts_carry_the_gate_and_the_pipeline_joins_the_below_g
     (tmp_path / "shards" / "toy.p0.below_gate_docs.jsonl").write_text("tampered\n")  # a part file that changed is refused
     with pytest.raises(run.RunError):
         pl.merge_below_gate("toy", tasks, parts, merged)
+
+
+def test_hub_file_listing_reads_the_pinned_commit_not_main(monkeypatch):
+    import io
+    import decontam_pipeline as dp
+    seen = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_open(url, timeout=0):
+        seen.append(url)
+        return Resp(b'[{"path": "data/a.jsonl", "size": 5}]')
+    monkeypatch.setattr(dp.urllib.request, "urlopen", fake_open)
+    monkeypatch.setitem(dp.convert.REVISIONS, "org/repo", "a" * 40)
+    assert dp.hub_sizes("org/repo") == {"data/a.jsonl": 5}
+    assert "/tree/" + "a" * 40 + "?recursive=1" in seen[0] and "/tree/main" not in seen[0]
+    assert dp.hub_sizes("org/other") == {"data/a.jsonl": 5} and "/tree/main?" in seen[1]  # unlisted ids still read main
