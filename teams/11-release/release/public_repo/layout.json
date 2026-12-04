@@ -170,6 +170,7 @@
    "teams/09-evaluation/harness_lab/logs/strip_bench.log",
    "teams/09-evaluation/harness_lab/logs/watcher_gpu_test.log",
    "teams/09-evaluation/harness_lab/tests/bench_strip.py",
+   "teams/09-evaluation/val_bpb/README.md",
    "teams/10-post-training/capstone/b5_tables.py",
    "teams/10-post-training/capstone/kaggle_e2e/push.py",
    "teams/10-post-training/capstone/kaggle_e2e/stage.py",
