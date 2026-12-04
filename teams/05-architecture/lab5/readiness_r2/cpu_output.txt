@@ -168,3 +168,51 @@ CUBLAS_WORKSPACE_CONFIG=:4096:8 python -B teams/05-architecture/lab5/readiness_r
 {"seed": 1235, "arm": "epsilon_0.1", "step": 200, "val_loss": 9.957120895385742}
 {"seed": 1235, "arm": "epsilon_0.1", "recovered_at": 2, "final_loss": 9.957120895385742, "recovery_pass": true}
 Matched follow-up PASS for measured configurations
+
+
+=== Controlled one-factor experiments: zero-slack provisional diagnostic ===
+CUBLAS_WORKSPACE_CONFIG=:4096:8 python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --controlled --device cuda --out controlled_final.json --sample-zip "$R2_SAMPLE_ZIP" --tokenizer "$R2_TOKENIZER" --byte-table "$R2_BYTE_TABLE"
+
+{"seed": 1234, "arm": "baseline", "step": 50, "parent_loss": 11.023406982421875, "val_loss": 34.96407127380371}
+{"seed": 1234, "arm": "baseline", "step": 100, "parent_loss": 11.023406982421875, "val_loss": 31.102725982666016}
+{"seed": 1234, "arm": "baseline", "step": 150, "parent_loss": 11.023406982421875, "val_loss": 30.85072898864746}
+{"seed": 1234, "arm": "baseline", "step": 200, "parent_loss": 11.023406982421875, "val_loss": 24.02189350128174}
+{"seed": 1234, "arm": "baseline", "parent_loss": 11.023406982421875, "step0_change": 0.0005359649658203125, "first_crossing": null, "endpoint_delta": 12.998486518859863, "end_within_zero_slack": false}
+{"seed": 1234, "arm": "parent_only", "step": 50, "parent_loss": 20.23140239715576, "val_loss": 21.20176649093628}
+{"seed": 1234, "arm": "parent_only", "step": 100, "parent_loss": 20.23140239715576, "val_loss": 25.25929355621338}
+{"seed": 1234, "arm": "parent_only", "step": 150, "parent_loss": 20.23140239715576, "val_loss": 27.389801025390625}
+{"seed": 1234, "arm": "parent_only", "step": 200, "parent_loss": 20.23140239715576, "val_loss": 48.070173263549805}
+{"seed": 1234, "arm": "parent_only", "parent_loss": 20.23140239715576, "step0_change": 0.011435508728027344, "first_crossing": 17, "endpoint_delta": 27.838770866394043, "end_within_zero_slack": false}
+{"seed": 1234, "arm": "data_only", "step": 50, "parent_loss": 11.023406982421875, "val_loss": 12.054956436157227}
+{"seed": 1234, "arm": "data_only", "step": 100, "parent_loss": 11.023406982421875, "val_loss": 13.27438735961914}
+{"seed": 1234, "arm": "data_only", "step": 150, "parent_loss": 11.023406982421875, "val_loss": 13.53885555267334}
+{"seed": 1234, "arm": "data_only", "step": 200, "parent_loss": 11.023406982421875, "val_loss": 11.809505462646484}
+{"seed": 1234, "arm": "data_only", "parent_loss": 11.023406982421875, "step0_change": 0.0005359649658203125, "first_crossing": 4, "endpoint_delta": 0.7860984802246094, "end_within_zero_slack": false}
+{"seed": 1234, "arm": "schedule_only", "step": 50, "parent_loss": 11.023406982421875, "val_loss": 23.77093505859375}
+{"seed": 1234, "arm": "schedule_only", "step": 100, "parent_loss": 11.023406982421875, "val_loss": 32.68167686462402}
+{"seed": 1234, "arm": "schedule_only", "step": 150, "parent_loss": 11.023406982421875, "val_loss": 31.819150924682617}
+{"seed": 1234, "arm": "schedule_only", "step": 200, "parent_loss": 11.023406982421875, "val_loss": 26.57563018798828}
+{"seed": 1234, "arm": "schedule_only", "parent_loss": 11.023406982421875, "step0_change": 0.0005359649658203125, "first_crossing": null, "endpoint_delta": 15.552223205566406, "end_within_zero_slack": false}
+{"seed": 1235, "arm": "baseline", "step": 50, "parent_loss": 10.97490119934082, "val_loss": 23.637409210205078}
+{"seed": 1235, "arm": "baseline", "step": 100, "parent_loss": 10.97490119934082, "val_loss": 39.86498737335205}
+{"seed": 1235, "arm": "baseline", "step": 150, "parent_loss": 10.97490119934082, "val_loss": 20.27168083190918}
+{"seed": 1235, "arm": "baseline", "step": 200, "parent_loss": 10.97490119934082, "val_loss": 19.584468841552734}
+{"seed": 1235, "arm": "baseline", "parent_loss": 10.97490119934082, "step0_change": 0.002826690673828125, "first_crossing": null, "endpoint_delta": 8.609567642211914, "end_within_zero_slack": false}
+{"seed": 1235, "arm": "parent_only", "step": 50, "parent_loss": 38.077510833740234, "val_loss": 24.112735748291016}
+{"seed": 1235, "arm": "parent_only", "step": 100, "parent_loss": 38.077510833740234, "val_loss": 28.84152603149414}
+{"seed": 1235, "arm": "parent_only", "step": 150, "parent_loss": 38.077510833740234, "val_loss": 26.246562004089355}
+{"seed": 1235, "arm": "parent_only", "step": 200, "parent_loss": 38.077510833740234, "val_loss": 30.934682846069336}
+{"seed": 1235, "arm": "parent_only", "parent_loss": 38.077510833740234, "step0_change": -0.35587310791015625, "first_crossing": 0, "endpoint_delta": -7.142827987670898, "end_within_zero_slack": true}
+{"seed": 1235, "arm": "data_only", "step": 50, "parent_loss": 10.97490119934082, "val_loss": 11.621857643127441}
+{"seed": 1235, "arm": "data_only", "step": 100, "parent_loss": 10.97490119934082, "val_loss": 10.712440967559814}
+{"seed": 1235, "arm": "data_only", "step": 150, "parent_loss": 10.97490119934082, "val_loss": 10.92707109451294}
+{"seed": 1235, "arm": "data_only", "step": 200, "parent_loss": 10.97490119934082, "val_loss": 11.267008304595947}
+{"seed": 1235, "arm": "data_only", "parent_loss": 10.97490119934082, "step0_change": 0.002826690673828125, "first_crossing": 62, "endpoint_delta": 0.29210710525512695, "end_within_zero_slack": false}
+{"seed": 1235, "arm": "schedule_only", "step": 50, "parent_loss": 10.97490119934082, "val_loss": 31.07827854156494}
+{"seed": 1235, "arm": "schedule_only", "step": 100, "parent_loss": 10.97490119934082, "val_loss": 21.7398042678833}
+{"seed": 1235, "arm": "schedule_only", "step": 150, "parent_loss": 10.97490119934082, "val_loss": 20.75702667236328}
+{"seed": 1235, "arm": "schedule_only", "step": 200, "parent_loss": 10.97490119934082, "val_loss": 18.156498908996582}
+{"seed": 1235, "arm": "schedule_only", "parent_loss": 10.97490119934082, "step0_change": 0.002826690673828125, "first_crossing": null, "endpoint_delta": 7.181597709655762, "end_within_zero_slack": false}
+Controlled rehearsal COMPLETE; thresholds are provisional, see all positive and negative outcomes
+
+Runtime control audit: {"1234": "PASS: exact historical replay; shared source/converted states; matched RNG and data order; schedule/data isolation; full 200 updates", "1235": "PASS: exact historical replay; shared source/converted states; matched RNG and data order; schedule/data isolation; full 200 updates"}

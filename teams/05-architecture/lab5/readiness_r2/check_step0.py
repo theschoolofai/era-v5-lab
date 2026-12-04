@@ -539,14 +539,143 @@ def run_matched_followup(options):
 
 
 
+
+def controlled_plan(seeds):
+    """Factors are explicit; every nonbaseline arm changes exactly one."""
+    baseline = dict(parent_updates=2, train_batches=2, schedule="constant")
+    arms = dict(baseline=baseline,
+                parent_only={**baseline,"parent_updates":256},
+                data_only={**baseline,"train_batches":128},
+                schedule_only={**baseline,"schedule":"wsd"})
+    for name, factors in arms.items():
+        differences = [key for key in baseline if factors[key] != baseline[key]]
+        if len(differences) != (0 if name == "baseline" else 1):
+            raise ValueError("Controlled arm changes more than one factor")
+    return dict(seeds=seeds, arms=arms, epsilon=0.1, continuation_updates=200,
+                parent_training_batches=2, parent_schedule="constant",
+                peak_muon_lr=0.006,peak_adamw_lr=0.001,
+                stochastic_seed_rule="capture RNG after baseline conversion; restore that same CPU/CUDA state for all arms",
+                state_policy="fresh continuation optimizer in all arms; parent_only continues the common two-update parent with its optimizer and RNG",
+                tolerance="zero slack diagnostic only; KE2 proxy tolerance and recovery interpretation pending",
+                endpoint="report both first crossing by 200 and loss at 200; no official acceptance claim")
+
+
+def run_controlled(options):
+    import yaml
+    if not options.sample_zip or options.device != "cuda" or options.autocast != "none":
+        raise ValueError("Controlled rehearsal requires published sample, CUDA, no autocast")
+    torch.set_num_threads(1)
+    torch.use_deterministic_algorithms(True)
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    plan = controlled_plan(options.seeds)
+    recipe_file = TEAM / "configs/arms/dryrun2.yaml"
+    recipe = yaml.safe_load(recipe_file.read_text())["optim"]
+    plan["wsd"] = {key:recipe[key] for key in ("schedule","warmup_frac","decay_frac","final_lr_frac")}
+    plan["recipe_sha256"] = file_sha256(recipe_file)
+    options.out.parent.mkdir(parents=True,exist_ok=True)
+    options.out.with_suffix(".plan.json").write_bytes((json.dumps(plan,indent=2)+"\n").encode())
+    records=[]
+    with tempfile.TemporaryDirectory() as temporary:
+        spec,art,inputs,provenance=real_inputs(options.sample_zip,Path(temporary),
+            options.tokenizer.resolve(),options.byte_table.resolve(),options.device,train_batch_count=128)
+        legacy=json.loads((TEAM / "lab5/readiness_r2/cpu_report.json").read_text())["recovery_gpu"]
+        old=legacy["provenance"]
+        if provenance["validation"]["batch_sha256"] != old["validation"]["batch_sha256"]:
+            raise ValueError("Validation changed; controlled test refused")
+        if provenance["train"]["batch_sha256"][:2] != old["train"]["batch_sha256"]:
+            raise ValueError("Baseline training prefix changed; controlled test refused")
+        def evaluate(model):
+            return measure_step0_parity(model,model,inputs["validation"],
+                lambda m,b:scored_ntp_loss(m,b["x"],b["y"],b.get("segments")),atol=0.0,rtol=0.0)["parent_loss"]
+        def update(model,optimizer,batch,step,total,cfg):
+            model.train(); model.clear_router_bias_load(); optimizer.zero_grad(set_to_none=True)
+            scale=lr_scale(step,total,cfg); set_lr_scale(optimizer,scale)
+            loss=scored_ntp_loss(model,batch["x"],batch["y"],batch.get("segments"))/int((batch["y"]!=-100).sum())
+            loss.backward()
+            norm=torch.nn.utils.clip_grad_norm_(model.parameters(),1.0,error_if_nonfinite=True)
+            optimizer.step(); model.update_router_bias()
+            return dict(step=step,train_loss=float(loss.detach()),preclip_grad_norm=float(norm),
+                        lr_scale=scale,muon_lr=cfg["muon_lr"]*scale,adamw_lr=cfg["lr"]*scale)
+        for seed in options.seeds:
+            common=model_for(spec,art,seed,options.device)
+            common_opt=train_parent(common,inputs["train"][:2])
+            common_state=state_sha256(common.state_dict())
+            common_rng=torch.get_rng_state(); common_cuda=torch.cuda.get_rng_state()
+            common_opt_state=copy.deepcopy(common_opt.state_dict())
+            common_loss=evaluate(common)
+            reference=next(x for x in legacy["records"] if x["seed"]==seed and x["epsilon"]==0.1)
+            if common_state != reference["step0"]["parent_state_sha256"]:
+                raise ValueError("Historical two-update parent changed; baseline replay refused")
+            continuation_rng=continuation_cuda=None
+            for arm,factors in plan["arms"].items():
+                parent=copy.deepcopy(common)
+                parent_trace=[dict(step=2,val_loss=common_loss)]
+                if factors["parent_updates"]>2:
+                    optimizer=build_optimizer(parent,optimizer_config())
+                    optimizer.load_state_dict(copy.deepcopy(common_opt_state))
+                    torch.set_rng_state(common_rng); torch.cuda.set_rng_state(common_cuda)
+                    for step in range(3,factors["parent_updates"]+1):
+                        row=update(parent,optimizer,inputs["train"][(step-1)%2],step,factors["parent_updates"],optimizer_config())
+                        if step%16==0 or step==factors["parent_updates"]:
+                            row["val_loss"]=evaluate(parent)
+                        parent_trace.append(row)
+                parent_sha=state_sha256(parent.state_dict())
+                if arm != "parent_only" and parent_sha != common_state:
+                    raise ValueError("Controlled arms did not share the same source weights")
+                baseline=evaluate(parent)
+                grown,receipt=production_upcycle(parent,art,seed,0.1,options.device)
+                grown_start=state_sha256(grown.state_dict())
+                if arm == "baseline":
+                    continuation_rng=torch.get_rng_state()
+                    continuation_cuda=torch.cuda.get_rng_state()
+                torch.set_rng_state(continuation_rng)
+                torch.cuda.set_rng_state(continuation_cuda)
+                cfg=optimizer_config()
+                if factors["schedule"]=="wsd":
+                    cfg.update(plan["wsd"])
+                optimizer=build_optimizer(grown,cfg); audit_optimizer(grown,optimizer)
+                observations=[(0,evaluate(grown))]; trace=[]
+                for step in range(1,201):
+                    row=update(grown,optimizer,inputs["train"][(step-1)%factors["train_batches"]],step,200,cfg)
+                    row["val_loss"]=evaluate(grown)
+                    observations.append((step,row["val_loss"]));trace.append(row)
+                    if step%50==0:
+                        print(json.dumps(dict(seed=seed,arm=arm,step=step,parent_loss=baseline,val_loss=row["val_loss"])),flush=True)
+                recovery=check_recovery(baseline,observations,max_steps=200)
+                result=dict(seed=seed,arm=arm,factors=factors,optimizer=cfg,parent_trace=parent_trace,
+                            parent_state_sha256=parent_sha,grown_step0_state_sha256=grown_start,
+                            parent_spec=public_spec(parent.spec),grown_spec=public_spec(grown.spec),receipt=receipt,
+                            recovery=recovery,training_trace=trace,
+                            endpoint_delta=observations[-1][1]-baseline,
+                            end_within_zero_slack=observations[-1][1]<=baseline,
+                            continuation_rng_sha256=sha(continuation_rng.numpy().tobytes()),
+                            continuation_cuda_rng_sha256=sha(continuation_cuda.cpu().numpy().tobytes()),
+                            continuation_batch_sha256=[provenance["train"]["batch_sha256"][k%factors["train_batches"]] for k in range(200)],
+                            gate_status="PROVISIONAL DIAGNOSTIC, KE2 tolerance pending")
+                if arm == "baseline":
+                    old_points=reference["recovery"]["observations"]
+                    result["historical_replay_max_abs"]=max(abs(q["loss"]-observations[q["step"]][1]) for q in old_points)
+                records.append(result)
+                report=dict(plan=plan,device=options.device,torch=str(torch.__version__),parameter_dtype="float32",
+                            provenance=provenance,records=records,
+                            scope="controlled tiny-model rehearsal; raw losses retained for KE2 threshold; not production acceptance")
+                options.out.write_bytes((json.dumps(report,indent=2,allow_nan=False)+"\n").encode())
+                print(json.dumps(dict(seed=seed,arm=arm,parent_loss=baseline,step0_change=recovery["step0_change"],
+                    first_crossing=recovery["recovered_at_step"],endpoint_delta=result["endpoint_delta"],
+                    end_within_zero_slack=result["end_within_zero_slack"])),flush=True)
+    print("Controlled rehearsal COMPLETE; thresholds are provisional, see all positive and negative outcomes")
+
+
 def plot_diagnostics(evidence, destination):
     """Optional static figure; training/parity paths do not depend on matplotlib."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     data = json.loads(Path(evidence).read_text())
-    fig, axes = plt.subplots(2,2,figsize=(12,8),constrained_layout=True)
-    a,b,c,d = axes.flat
+    controlled = data.get("controlled_ofat")
+    fig, axes = plt.subplots(3 if controlled else 2,2,figsize=(12,12 if controlled else 8),constrained_layout=True)
+    a,b,c,d = list(axes.flat)[:4]
     for row in data["recovery_gpu"]["records"]:
         if row["epsilon"] == 0.1:
             baseline = row["recovery"]["parent_loss"]
@@ -573,6 +702,18 @@ def plot_diagnostics(evidence, destination):
     d.set(title="Longer parent training: fixed validation loss",xlabel="Parent updates",ylabel="Validation mean NLL")
     for axis in (a,b):
         axis.axhline(0,color="black",linewidth=0.8)
+    if controlled:
+        colors={"baseline":"black","parent_only":"tab:blue","data_only":"tab:orange","schedule_only":"tab:green"}
+        for axis,seed in zip(list(axes.flat)[4:],[1234,1235]):
+            for row in controlled["records"]:
+                if row["seed"] != seed:
+                    continue
+                q=row["recovery"]
+                axis.plot([x["step"] for x in q["observations"]],
+                          [x["loss"]-q["parent_loss"] for x in q["observations"]],
+                          color=colors[row["arm"]],label=row["arm"])
+            axis.axhline(0,color="gray",linewidth=0.8)
+            axis.set(title=f"Controlled {seed}: per-arm parent baseline",xlabel="Updates",ylabel="NLL change; zero slack is provisional")
     for axis in axes.flat:
         axis.grid(alpha=0.2)
         axis.legend(fontsize=8)
@@ -589,6 +730,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--recovery", action="store_true")
     parser.add_argument("--followup", action="store_true")
+    parser.add_argument("--controlled", action="store_true")
     parser.add_argument("--plot-evidence", type=Path)
     parser.add_argument("--epsilon", type=float, nargs="+", default=[0.0, 0.1])
     parser.add_argument("--recovery-steps", type=int, default=200)
@@ -606,6 +748,9 @@ def main():
         parser.error("--sample-zip requires --tokenizer and --byte-table")
     if args.plot_evidence:
         plot_diagnostics(args.plot_evidence,args.out)
+        return
+    if args.controlled:
+        run_controlled(args)
         return
     if args.followup:
         run_matched_followup(args)

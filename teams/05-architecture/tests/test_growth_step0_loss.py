@@ -141,3 +141,16 @@ def test_production_upcycle_epsilon_and_inheritance(tmp_path, epsilon):
             assert torch.equal(child.gate.weight, original.gate.weight)
             assert torch.equal(child.up.weight, original.up.weight)
         assert torch.equal(a.moe.router.weight, b.moe.router.weight)
+
+
+
+def test_controlled_plan_changes_one_factor_and_fixes_gate():
+    plan=proof.controlled_plan([1234,1235])
+    base=plan["arms"]["baseline"]
+    expected={"parent_only":"parent_updates","data_only":"train_batches","schedule_only":"schedule"}
+    for arm,factor in expected.items():
+        differences=[key for key in base if plan["arms"][arm][key]!=base[key]]
+        assert differences==[factor]
+    assert plan["epsilon"]==0.1 and plan["continuation_updates"]==200
+    assert plan["parent_training_batches"]==2 and plan["parent_schedule"]=="constant"
+    assert plan["seeds"]==[1234,1235]
