@@ -25,6 +25,14 @@ _F1_EMAIL_ONLY = ("cadj-commits",)
 _F1_CADJ_SAFE = re.compile(r"(?i)(^|\.)(test\.com|domain\.com|email\.com|noreply\.github\.com)$")
 _F1_CADJ_ROLE = re.compile(r"(?i)^mail$")
 _F1_EMAIL = re.compile(r"(?<![\w.+%-])([A-Za-z0-9._%+-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})(?![\w-])")
+# The shared email rule can use this matcher on any pack. Keep the earlier F1
+# matchers for their current pack-specific masking and phone/address context.
+# A single Latin presentation ligature counts as at least two TLD letters.
+_F1_EMAIL_WITH_LIGATURES = re.compile(
+    r"(?<![\w.+%-])([A-Za-z0-9._%+\ufb00-\ufb06-]+)"
+    r"@([A-Za-z0-9\ufb00-\ufb06-]+(?:\.[A-Za-z0-9\ufb00-\ufb06-]+)*"
+    r"\.(?:[A-Za-z\ufb00-\ufb06]{2,}|[\ufb00-\ufb06]))(?![\w-]|\.[\w-])"
+)
 _F1_ROLE = re.compile(r"(?i)^(info|contact|contacts|support|help|helpdesk|admin|administrator|sales|office|press|media|hello|enquiries|inquiries|"
                       r"webmaster|postmaster|noreply|no-reply|donotreply|service|services|customerservice|billing|careers|jobs|hr|legal|security|abuse|team|git|root)$")
 _F1_SAFE_DOMAIN = re.compile(r"(?i)(^|\.)(example\.(com|org|net)|localhost|test|invalid|users\.noreply\.github\.com)$|(^|\.)(gov|mil)(\.[a-z]{2})?$")
