@@ -332,7 +332,7 @@ def keep_signatures(info, out):
         tmp = dst.with_name(f".{dst.name}{suffix}.{os.getpid()}.tmp")
         shutil.copyfile(from_, tmp)
         got = sha(tmp)
-        if suffix in cleaned["files"] and got != cleaned["files"][suffix]:
+        if got != (cleaned["files"][suffix] if suffix in cleaned["files"] else sha(from_)):
             tmp.unlink()
             sys.exit(f"shard_writer: {from_.name} is not the file the clean job recorded (sha256 {got[:12]}…)")
         os.replace(tmp, dst.with_name(dst.name + suffix))

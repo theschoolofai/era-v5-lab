@@ -53,7 +53,16 @@ def read_part_manifests(folder):
             continue
         if not isinstance(m, dict) or m.get("schema") != provenance.PART_SCHEMA:
             continue
+        if not isinstance(m.get("part"), dict) or not {"split", "part"} <= set(m["part"]):
+            problems.append(f"{path}: a part manifest without its part")
+            continue
         key = f"{m['part']['split']}/{m['part']['part']}"
+        summary = path.parents[len(Path(m["part"]["part"]).parts) + 1] / "shards_summary.json"  # <out>/parts/<split>/<part>
+        status = (json.loads(summary.read_text(encoding="utf-8"))["parts"].get(key) or {}).get("status")             if summary.is_file() else None
+        if status not in ("written", "empty", "all_left_out"):
+            problems.append(f"{key}: its shards_summary.json says {status!r}, not written, empty or all_left_out: the part "
+                            "failed after provenance or its summary is missing")
+            continue
         deferred = m.get("deferred") or {}
         if m.get("mode") != "streaming":
             problems.append(f"{key}: the part manifest is not a streamed part's (mode {m.get('mode')!r})")

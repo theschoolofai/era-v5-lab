@@ -131,7 +131,7 @@ with `<|endoftext|>` as its EOS, `--dataset-version corpus-v1`, and no `--any-to
 
 Laptop, CPU only: Windows, Python 3.12.7, pyarrow 23.0.1, numpy 2.4.3.
 
-**R7 tests:** `shards/tests/test_streaming_provenance.py`, 37 passed in 20 s.
+**R7 tests:** `shards/tests/test_streaming_provenance.py`, 42 passed in 14 s.
 
 **One real part, end to end, in TSAI's shape, on cleaner v1.3** (`train/code-go/part-00000` of the local sample v0
 subset). The run folder holds `cfg/clean.json` made from `pipeline/clean.json` at main after #1342 (v1.3 pin `5136c82d…`,

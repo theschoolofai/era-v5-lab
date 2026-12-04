@@ -379,21 +379,28 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
     return problems, hashes
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, required=True, help="the shard folder")
     ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
+    ap.add_argument("--final", type=Path, help="a streamed folder (summary settings.provenance streaming): the F2 output the "
+                                               "parts are under; the F2 set is then the pinned one (provenance.f2_pin)")
     ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json the shards were made with")
     add_spec_arguments(ap)
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
     ap.add_argument("--allow-no-header-sha", action="store_true",
                     help="accept shards whose .bin header has no tokenizer sha256 in slots 3-10 (written before R5); "
                          "not in a folder whose summary was written with R5")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     summary = a.out / SUMMARY
-    problems, _ = verify(a.out, a.manifest, a.tokenizer, a.pack_table,
-                         json.loads(summary.read_text(encoding="utf-8")) if summary.is_file() else None, spec=spec_from_args(a),
-                         allow_no_header_sha=a.allow_no_header_sha)
+    data = json.loads(summary.read_text(encoding="utf-8")) if summary.is_file() else None
+    streamed = ((data or {}).get("settings") or {}).get("provenance") == "streaming"
+    if streamed and a.final is None:
+        sys.exit(f"verify_shards: {summary} is a streamed folder: give --final <the F2 output its parts are under>")
+    import provenance
+    stream = {"final": a.final, "f2_set": provenance.f2_pin()} if streamed else {}
+    problems, _ = verify(a.out, None if streamed else a.manifest, a.tokenizer, a.pack_table, data, spec=spec_from_args(a),
+                         allow_no_header_sha=a.allow_no_header_sha, **stream)
     for p in problems:
         print(p, file=sys.stderr)
     print(f"verify_shards: {len(problems)} problem(s) in {a.out}")

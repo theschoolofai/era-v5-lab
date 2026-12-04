@@ -331,7 +331,9 @@ def load(input_part, manifest, repo=REPO):
 
 def f2_pin():
     """The fingerprint set F2 must have used: f2_part.py's pinned SET_SHA256 (G9's v3.2, also Team 9's production pin)."""
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
+    pipeline = str(Path(__file__).resolve().parents[1] / "pipeline")
+    if pipeline not in sys.path:
+        sys.path.insert(0, pipeline)
     import f2_part
     return f2_part.SET_SHA256
 
@@ -367,6 +369,10 @@ def load_streamed(input_part, manifest):
     failed = [c for c in m.get("checks", []) if not c.get("ok")]
     if failed:
         raise Stop(f"{manifest} holds a failed check: {failed[0].get('stage')}: {failed[0].get('check')}")
+    ran = sorted({s.get("stage") for s in m.get("stages", [])} & {"overlap", "dedup", "apply"})
+    if ran:  # a run that deduplicates its parts is not a streaming run: its parts are under <run>/final
+        raise Stop(f"--input {input_part} is outside <run>/final, but {manifest} records stage(s) {', '.join(ran)}: a "
+                   "streamed part's run records no overlap, dedup or apply")
     split, pack_id, part = where_streamed(input_part)
     if not input_part.is_file():
         raise Stop(f"--input {input_part} is not a file")
@@ -388,12 +394,14 @@ def load_streamed(input_part, manifest):
     if f2.get("set_sha256") != record["f2_set_sha256"]:
         raise Stop(f"{split}/{part}: F2 used fingerprint set {str(f2.get('set_sha256'))[:12]}…, the pinned set is "
                    f"{record['f2_set_sha256'][:12]}…")
-    if f2.get("kept") != rows or f2.get("rows") != rows + f2.get("dropped_by_f2", 0):
+    if not all(isinstance(f2.get(k), int) for k in ("rows", "kept", "dropped_by_f2"))             or f2["kept"] != rows or f2["rows"] != rows + f2["dropped_by_f2"]:
         raise Stop(f"{split}/{part}: F2 reports rows {f2.get('rows')}, kept {f2.get('kept')}, dropped "
                    f"{f2.get('dropped_by_f2')}; the part has {rows} rows")
 
     # clean: the cleaned part F2 read (the report's "input") is in the clean job's output, next to its job_summary.json
     read = Path(f2.get("input") or "")
+    if not read.is_absolute() and not read.is_file():  # stream_v1 with a relative --work: try where the F2 stage ran
+        read = next((c for c in (report_path.parents[k] / read for k in range(len(report_path.parents))) if c.is_file()), read)
     if read.parts[-3:] != (split, *part.split("/")):
         raise Stop(f"{split}/{part}: its F2 report read {f2.get('input')!r}, not the cleaned part {split}/{part}")
     clean_dir = read.parents[2]

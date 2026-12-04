@@ -594,3 +594,33 @@ def test_the_tokenizer_file_check_does_not_crash_without_a_tokenizer(dictionary,
     assert "is not a file" in shard_writer.tokenizer_file_problem(tmp_path / "gone.json", sha(dictionary), False)
     assert "not the --tokenizer-sha256" in shard_writer.tokenizer_file_problem(dictionary, "0" * 64, False)
     assert shard_writer.tokenizer_file_problem(dictionary, "0" * 64, True) is None  # --any-tokenizer
+
+
+# --- review by aneeshads of 86cd6f28 ----------------------------------------------------------------------------------------
+
+def test_a_run_that_records_dedup_is_not_a_streaming_run(work, run, cfg):
+    edit_json(run / "pipeline_manifest.json", stages=[{"stage": "clean"}, {"stage": "dedup"}])
+    with pytest.raises(provenance.Stop, match=r"records stage\(s\) dedup: a streamed part's run records no overlap"):
+        load(work, cfg)
+
+
+def test_verify_shards_cli_checks_a_streamed_folder_with_final(work, cfg, table, tmp_path, dictionary):
+    import verify_shards
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    base = ["--out", str(out), "--manifest", str(cfg.parent.parent / "pipeline_manifest.json"), "--tokenizer", str(dictionary),
+            *spec_argv(dictionary), "--pack-table", str(table)]
+    with pytest.raises(SystemExit, match="is a streamed folder: give --final"):
+        verify_shards.main(base)
+    assert verify_shards.main(base + ["--final", str(work / "01-f2")]) in (0, None)
+
+
+def test_the_reconcile_needs_the_parts_summary_status(streamed, tmp_path):
+    store, cleaned = streamed
+    dl, gs = global_dedup(tmp_path / "gd", cleaned, [])
+    path = store / "pk-b/shards_summary.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["parts"]["train/pk-b/part-00000.parquet"]["status"] = "failed"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    r = rdl.reconcile(store, dl, gs, stamp=True)
+    assert not r["ok"] and any("its shards_summary.json says 'failed'" in p for p in r["problems"])
