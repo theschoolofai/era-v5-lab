@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "expert_growth"))
 import expand_experts as eg
 import source
 import toy_moe
+from expert_growth_check import GATED, CheckConfig, run
 from toy_moe import ToyConfig, ToyMoE, loss_sum, make_batches, optimizer_config, train_step
 
 pytestmark = pytest.mark.no_kronecker
@@ -538,3 +539,23 @@ def test_training_the_grown_model_leaves_the_parent_and_its_optimizer_alone():
     assert not _same(grown_before, grown.model.state_dict())  # the grown model did move
     assert _same(model_before, parent.state_dict())
     assert _same(optim_before, opt.state_dict())
+
+
+def test_expert_growth_check_passes_at_small_size():
+    cfg = CheckConfig(
+        old=int(os.environ.get("KE2_GROWTH_OLD", "96")),
+        new=int(os.environ.get("KE2_GROWTH_NEW", "384")),
+        d_model=int(os.environ.get("KE2_GROWTH_D_MODEL", "16")),
+        hidden=int(os.environ.get("KE2_GROWTH_HIDDEN", "8")),
+        n_blocks=int(os.environ.get("KE2_GROWTH_BLOCKS", "2")),
+        steps=int(os.environ.get("KE2_GROWTH_STEPS", "5")),
+        prime_steps=2,
+    )
+    report = run(cfg)
+    failed = {k: report[k] for k in GATED if k in report and report[k]["pass"] is False}
+    assert not failed, failed
+    assert report["overall"]["pass"]
+    assert report["continuation"]["completed_updates"] == cfg.steps and report["continuation"]["same_optimizer_object"]
+    assert report["step0"]["parent_loss"] > 0 and "grown_loss" in report["step0"]
+    assert len(report["recovery"]["observations"]) == cfg.steps + 1
+    assert "/Users/" not in str(report) and "/home/" not in str(report)
