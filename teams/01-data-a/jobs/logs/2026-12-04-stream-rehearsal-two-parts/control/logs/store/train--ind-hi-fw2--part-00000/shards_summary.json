@@ -19,23 +19,23 @@
   },
   "cleaning_pipeline_sha256": "f6648e9448fee6286a0402c11580d221eedb11e8e51b1d3c267d8718fe077388",
   "parts": {
-    "train/code-go/part-00001.parquet": {
-      "pack_id": "code-go",
+    "train/ind-hi-fw2/part-00000.parquet": {
+      "pack_id": "ind-hi-fw2",
       "status": "written",
       "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
       "shards": [
         {
-          "shard_id": "code-go-train-000000",
-          "docs": 90,
-          "tokens": 81638,
+          "shard_id": "ind-hi-fw2-train-000000",
+          "docs": 88,
+          "tokens": 54560,
           "first_row": 0,
-          "rows_read": 90
+          "rows_read": 88
         }
       ],
-      "docs": 90,
-      "tokens": 81638,
-      "rows_read": 90,
-      "rows_in_part": 90,
+      "docs": 88,
+      "tokens": 54560,
+      "rows_read": 88,
+      "rows_in_part": 88,
       "truncated": false,
       "left_out": {
         "secret": 0,
@@ -45,7 +45,7 @@
         "oversize": 0
       },
       "seconds": 2.3,
-      "peak_rss_mb": 376.1
+      "peak_rss_mb": 381.7
     }
   },
   "counts": {

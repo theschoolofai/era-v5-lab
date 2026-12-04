@@ -44,8 +44,8 @@
         "roundtrip": 0,
         "oversize": 0
       },
-      "seconds": 2.4,
-      "peak_rss_mb": 395.8
+      "seconds": 2.2,
+      "peak_rss_mb": 390.4
     }
   },
   "counts": {

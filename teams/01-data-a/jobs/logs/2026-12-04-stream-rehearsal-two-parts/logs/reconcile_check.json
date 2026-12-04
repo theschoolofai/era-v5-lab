@@ -17,22 +17,9 @@
    "parts": 0
   }
  },
- "global_dedup_summary_sha256": "bb1725107de5019fa2d020ddd167b55ca00afb0d1d3a105fa3ddec4952ae612f",
+ "global_dedup_summary_sha256": "fde006497abc72429be17ea3290c6ad071a8db327f1d67d035fa22f18d824fd3",
  "ok": true,
  "parts": [
-  {
-   "cleaned_part_sha256": "b3c299c6264c34191ceceb84af32c46750fe5fdf3c7ea1983b5e577158697d88",
-   "deferred": [
-    "apply",
-    "dedup",
-    "overlap"
-   ],
-   "drop_list_rows": 0,
-   "manifest": "train--code-go--part-00000/parts/train/code-go/part-00000.parquet.json",
-   "part": "train/code-go/part-00000.parquet",
-   "raw_sha256": "74110f684931d309e3487736cad9923d172b00dcb727e93b27e028aa0254bea9",
-   "status": "to name"
-  },
   {
    "cleaned_part_sha256": "2896692776fa3af7522070cef6fe14f43a95a9c8b3118f9dcddb6ae463b31f97",
    "deferred": [
@@ -44,6 +31,19 @@
    "manifest": "train--en-fineweb-edu--part-00000/parts/train/en-fineweb-edu/part-00000.parquet.json",
    "part": "train/en-fineweb-edu/part-00000.parquet",
    "raw_sha256": "a47f663c8f9dd1aad878b2ea1c1199ba14084aaeb4d886710afc1af1706e3c7f",
+   "status": "to name"
+  },
+  {
+   "cleaned_part_sha256": "5d78ebaab306d0d7af1f38d77ab009de889047e17fe645951a33f986307d7c3d",
+   "deferred": [
+    "apply",
+    "dedup",
+    "overlap"
+   ],
+   "drop_list_rows": 0,
+   "manifest": "train--ind-hi-fw2--part-00000/parts/train/ind-hi-fw2/part-00000.parquet.json",
+   "part": "train/ind-hi-fw2/part-00000.parquet",
+   "raw_sha256": "7340acbdd344e8e06ddf8b81e211e77a3af8ce8f9877de2f93259a48764dbb3b",
    "status": "to name"
   }
  ],

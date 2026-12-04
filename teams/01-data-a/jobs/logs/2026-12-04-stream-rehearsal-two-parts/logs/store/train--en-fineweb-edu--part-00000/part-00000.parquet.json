@@ -42,7 +42,7 @@
     "overlap": "deferred to the global drop list"
   },
   "drop_list": {
-    "global_dedup_summary_sha256": "bb1725107de5019fa2d020ddd167b55ca00afb0d1d3a105fa3ddec4952ae612f",
+    "global_dedup_summary_sha256": "fde006497abc72429be17ea3290c6ad071a8db327f1d67d035fa22f18d824fd3",
     "rows_dropped_in_part": 0,
     "sha256": "11360cc5839008f45459e87085dcc2983b35a67c807ecaf7d0c47797ae2716b1",
     "status": "applied"
@@ -62,7 +62,7 @@
       ".code.npy": "cfaedf9c45482660c6a7b24e3bf8cc135dd48706cab446718c3a1e61c0dea999",
       ".csig.npy": "5a910bc07d427b481cb14d99a658ef75f97b6a4aa8bb5571903f9f79dbb6257d",
       ".docs.npz": "20d6e4ecddfd0878f658c233a9be283562478d419790bb86f2f6199865857ead",
-      ".json": "c04ce3b1e74338578b243a928d23067db31370b4056c24cebcbb8aecf5061b99",
+      ".json": "ca7feb493088b164e7ed4f95a4406863572a30568db0ece040626b44f991edc5",
       ".numd.npy": "cec0f484bc7f04bb475b8060588b489a80b9a99679ad93f248ed591bda86375d",
       ".sig.npy": "b86371e68be9444cbebc8d554d0f3a5bc2cb63ae3fb195daa1d5d89bd17b1350",
       ".url.npy": "f818f5174b8d45221c625bc065893f48f32f3a454db8411390a9f1a8b9c0fe99",
