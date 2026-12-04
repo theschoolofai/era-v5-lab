@@ -26,7 +26,7 @@ pytestmark = pytest.mark.skipif(not os.path.isfile(os.path.join(REVIEW, "v5", "d
 
 
 def rdzv():
-    """127.0.0.1 and a free port, not --standalone (a laptop's .local host name may not resolve)."""
+    """127.0.0.1 and a free port, not --standalone (the host name may not resolve)."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return ["--master-addr", "127.0.0.1", "--master-port", str(s.getsockname()[1])]
