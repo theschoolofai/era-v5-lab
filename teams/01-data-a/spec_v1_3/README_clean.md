@@ -7,13 +7,13 @@ python -I teams/01-data-a/spec_v1_3/build/build_clean.py
 ```
 
 It starts as a copy of spec v1.1 (commit `4b1d7720`, byte for byte) and differs from the v1.2 cleaner
-(`spec_v1_1/clean.py`) in three ways. `spec_v1_1/`, its sheet, its cleaner and every earlier pin are not changed.
+(`spec_v1_1/clean.py`) in four ways. `spec_v1_1/`, its sheet, its cleaner and every earlier pin are not changed.
 
 ## Pin
 
 `CLEANER_VERSION = "1.3"`. The pin is the SHA-256 of `spec_v1_3/clean.py`:
 
-`cd901ab640669560dd9b1e92612c7bd0da9df241ae1e5207b7c7eb8cc1742768`
+`f9cd1f19c1e7ab69bed719cd8d03e4a837a979b5df2c3f53dcbcf63325e3f434`
 
 It is in `pipeline/clean.json` (`clean` and `clean_sha256`). The v1.2 pin `d2fc1ee5182a92e124e340a35e6dac136f46a35211a3090a0a558c35be11e6b0`
 and `b9e78f73…` (#948) stay as they are in the job configs that used them.
@@ -21,13 +21,18 @@ and `b9e78f73…` (#948) stay as they are in the job configs that used them.
 ## What changed from v1.2
 
 1. **Keys on every pack.** New card `DA-E3-005` (family `shared`, code E3): AWS, GitHub (`ghp_`, `github_pat_`), Google (`AIza`), `sk-`,
-   Slack and PEM keys become `EXAMPLE_SECRET`, and the document is kept. A PEM block with a BEGIN line and no END line (a cut document, or code that only names the header) is replaced together with the
+   Slack and PEM keys become `<SECRET>`, and the document is kept. A PEM block with a BEGIN line and no END line (a cut document, or code that only names the header) is replaced together with the
    base64 lines right after it, and the text after that is kept. It runs last, after the family's rules and the shared F1, on every pack in the cleaner's table.
    The card says `SPEC_PACKS = EVERY_PACK`, which the builder replaces with that table. The code packs keep `DA-E3-003` and `DA-E3-004`.
 2. **Unknown packs are refused.** `clean()` raises `UnknownPackError` when `pack_id` is missing or not in `_FAMILY`; `check_packs(packs)`
    does the same for a list, so a run can refuse before it starts. Before, such a document passed unchanged.
 3. **Six packs registered:** `cadj-notebooks`, `cadj-stackexchange` (code-adjacent), `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-fw2`,
    `ind-ta-sangraha-s` (Indic). They have no medicine of their own: only the shared cards run on them. The table now has 38 packs.
+4. **One placeholder for every masked key: `<SECRET>`** (exactly 8 bytes, so the tokenizer sees one unit; TSAI, review of #1342).
+   Before, v1.3 wrote `EXAMPLE_SECRET` (14 bytes) from `DA-E3-003` (known formats and base32 seeds), `DA-E3-004` (known formats, assigned
+   values, Pusher key) and the new `DA-E3-005`. All four writes now give `<SECRET>`. One consequence in `DA-E3-004`: a key used as a name
+   (`<key> = "<value>"`) no longer makes the value after it a secret, because `>` ends the name. The `<KEY>` and `<PASSWORD>` markers that
+   `DA-B4-009` turns into `EXAMPLE_KEY` and `EXAMPLE_PASSWORD` are not masked keys and are not changed.
 
 E-mail handling is not changed (the v1.2 rules stay as they are).
 
@@ -57,7 +62,7 @@ registered is refused.
 
 [`../jobs/logs/2026-12-04-r6-cleaner-v1-3/`](../jobs/logs/2026-12-04-r6-cleaner-v1-3/README.md):
 
-- the full test output, with tree-sitter 0.26.0 and tree-sitter-language-pack 1.22.1 (`spec_v1_3` 2025, `spec_v1_1` 2050, `pipeline` 1002 and 2 skipped, `ke2` 141);
+- the full test output, with tree-sitter 0.26.0 and tree-sitter-language-pack 1.22.1 (`spec_v1_3` 2037, `spec_v1_1` 2050, `pipeline` 1002 and 2 skipped, `ke2` 141);
 - gold harm on the 38 sample packs: `DA-E3-005` changes 0 of 4,768 gold documents, and every other result equals v1.2's (`scripts/run_current_harm.py`);
-- all 19,000 sample documents identical to v1.2 (`scripts/compare_v1_2_v1_3.py`);
-- four real parts, 127,811 rows: 4 documents differ (a PEM header with no END line in code-python), and no key pattern is left in the cleaned text (`scripts/real_part_keys.py`).
+- the 19,000 sample documents against v1.2: 18,995 identical and 5 that differ only in the placeholder; the key rule changes none (`scripts/compare_v1_2_v1_3.py`);
+- four real parts, 127,811 rows: 87 documents differ, 83 only in the placeholder and 4 by the key rule (a PEM header with no END line in code-python); no key pattern is left in the cleaned text (`scripts/real_part_keys.py`).

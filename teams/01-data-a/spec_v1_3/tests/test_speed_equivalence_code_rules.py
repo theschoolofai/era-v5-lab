@@ -461,8 +461,8 @@ def e3_reference():
     def medicine_e3(doc):
         t = doc["text"]
         for rx in KEYS:
-            t = rx.sub("EXAMPLE_SECRET", t)
-        t = SEED.sub(r"\1EXAMPLE_SECRET\2", t)
+            t = rx.sub("<SECRET>", t)
+        t = SEED.sub(r"\1<SECRET>\2", t)
         return ("fix" if t != doc["text"] else "keep", t)
 
     return {"medicine_e3": medicine_e3, "KEYS": KEYS, "SEED": SEED}
@@ -564,7 +564,7 @@ E3_TEXTS = {
     "word after the assignment": 'name = "' + SEEDV + '" # secret',
     "seed and keys": AKIA + "\n" + seeds("secret") + "\n" + PEM,
     "key replaced then seed": "secret=\"" + SEEDV + "\" " + AKIA,
-    "cascade: replacement text next to a seed": "secret=\"" + "EXAMPLE_SECRET" + "\"",
+    "cascade: replacement text next to a seed": "secret=\"" + "<SECRET>" + "\"",
     "non-ascii around": "éé " + seeds("secret") + " 中文",
     "key a long way down": "x = 1\n" * 3000 + AKIA,
     "seed a long way down": "x = 1\n" * 3000 + seeds("secret"),
@@ -627,7 +627,7 @@ def test_e3_seed_runs_only_for_a_text_with_equals_quote_and_a_word():
 E3_PIECES = [AKIA, GH["p"], GH["o"], SK, XOX["b"], PEM, "AKIA" + "A" * 10, "ghp_short", "sk-short", "xoxb-1", "-----BEGIN X-----",
              seeds("secret"), seeds("SEED_KEY"), seeds("totp"), seeds("otp"), seeds("ſecret"), seeds("secret", value="SHORT"),
              seeds("password"), seeds("name"), 'secret = "', 'seed = x', "secret", "seed", "otp", "totp", "x = 1", "print(1)", "=", '"',
-             "A" * 16, "ghx_" + "a" * 30, "EXAMPLE_SECRET", "// secret key", "token = 'abc'", "é中"]
+             "A" * 16, "ghx_" + "a" * 30, "<SECRET>", "// secret key", "token = 'abc'", "é中"]
 
 
 def random_e3_text(rng):
@@ -645,9 +645,9 @@ def test_e3_random_texts_match_old_rule_and_cover_every_branch():
         seen["keep_plain"] += new[0] == "keep" and not any(w in t.casefold() for w in ("secret", "seed", "otp"))
         t2 = t
         for rx in E3_OLD["KEYS"]:
-            t2 = rx.sub("EXAMPLE_SECRET", t2)
+            t2 = rx.sub("<SECRET>", t2)
         seen["key_fix"] += t2 != t
-        seen["seed_fix"] += E3_OLD["SEED"].sub(r"\1EXAMPLE_SECRET\2", t2) != t2
+        seen["seed_fix"] += E3_OLD["SEED"].sub(r"\1<SECRET>\2", t2) != t2
     assert all(v > 200 for v in seen.values()), seen
 
 
@@ -676,7 +676,16 @@ def test_e3_the_rule_in_clean_py_acts_only_on_the_code_packs_and_equals_the_old_
 # e4_ / E4_. The key-shaped strings are joined at run time so that no key-shaped text is in this file.
 
 
-E4_OLD = e4_reference()
+def _old_rule_with_the_new_placeholder(reference):
+    """code_speed_reference.py is DA-E3-004 as it was in spec v1 and writes EXAMPLE_SECRET; v1.3 writes <SECRET> (TSAI, #1342).
+    The one string is mapped in the reference's output, so the comparison is between the same rule with the same placeholder."""
+    def run(doc):
+        action, text = reference(doc)
+        return action, text.replace("EXAMPLE_" + "SECRET", "<SECRET>")
+    return run
+
+
+E4_OLD = _old_rule_with_the_new_placeholder(e4_reference())
 E4_VALUE = "A7b2C9d3E5f8G1h4"            # 16 characters, mixed letters and digits: looks random
 E4_DUMMY = "your_api_key_here_1234"
 E4_KELVIN, E4_LONG_S = chr(0x212A), chr(0x17F)
@@ -841,12 +850,20 @@ E4_STRUCTURE = {
     "second one only": 'key = "short"\npassword = "' + E4_VALUE[::-1] + '"\n',
     "the word in a comment": '# key = "' + E4_VALUE + '"',
     "a keyword after a known key": "AKIA" + "A" * 16 + ' and key = "' + E4_VALUE + '"',
-    "placeholder makes the word": "AKIA" + "A" * 16 + ' = "' + E4_VALUE + '"',
     "crlf": 'key = "' + E4_VALUE + '"\r\nx = 1\r\n',
     "long file with a late match": "x = 1\n" * 3000 + 'api_key = "' + E4_VALUE + '"\n',
     "long identifier": "a" * 500 + 'key = "' + E4_VALUE + '"',
     "long identifier with no value": "a" * 500 + "key = 1",
 }
+
+
+def test_e4_a_masked_key_used_as_a_name_no_longer_makes_the_name_word():
+    """The one difference from the spec v1 rule that the new placeholder makes. v1 wrote EXAMPLE_SECRET, whose SECRET is a name word, so in
+    `<key> = "<value>"` the value was masked too. <SECRET> ends its name at the ">", so the value stays. A variable named like an AWS key
+    does not occur in real code; the key itself is masked in both."""
+    text = "AKIA" + "A" * 16 + ' = "' + E4_VALUE + '"'
+    assert E4_NEW["medicine"](e4_doc(text)) == ("fix", '<SECRET> = "' + E4_VALUE + '"')
+    assert E4_OLD(e4_doc(text)) == ("fix", '<SECRET> = "<SECRET>"')
 
 
 @pytest.mark.parametrize("name", list(E4_STRUCTURE))
@@ -1022,6 +1039,6 @@ def test_e4_the_rule_in_clean_py_acts_only_on_the_code_packs_and_equals_the_old_
     new_rule = c._RULE["DA-E3-004"]()
     text = 'key = "' + E4_VALUE + '"\n'
     for pack in CODE_PACKS:
-        assert new_rule(e4_doc(text, pack=pack)) == E4_OLD(e4_doc(text, pack=pack)) == ("fix", 'key = "EXAMPLE_SECRET"\n')
+        assert new_rule(e4_doc(text, pack=pack)) == E4_OLD(e4_doc(text, pack=pack)) == ("fix", 'key = "<SECRET>"\n')
     for pack in ("en-dclm", "math-finemath", "ind-hi-fw2", None):
         assert new_rule(e4_doc(text, pack=pack)) == E4_OLD(e4_doc(text, pack=pack)) == ("keep", text)

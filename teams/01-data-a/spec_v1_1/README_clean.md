@@ -171,7 +171,7 @@ evidence, commands, scripts, counts and hashes: `../jobs/logs/2026-12-01-f1-org-
 
 Cleaner v1.3 is built from its own sheet in [`../spec_v1_3/`](../spec_v1_3/README_clean.md): keys masked on every pack, unknown packs
 refused, six more packs registered. Its pin is `spec_v1_3/clean.py` SHA-256
-`cd901ab640669560dd9b1e92612c7bd0da9df241ae1e5207b7c7eb8cc1742768`, in `pipeline/clean.json`. This folder's sheet, `clean.py`
+`f9cd1f19c1e7ab69bed719cd8d03e4a837a979b5df2c3f53dcbcf63325e3f434`, in `pipeline/clean.json`. This folder's sheet, `clean.py`
 (v1.2, `d2fc1ee5…`) and every earlier pin stay as they are, for the jobs that ran them.
 
 ## Harm validation of the previous cleaner (after merged #88)

@@ -2,13 +2,14 @@
 
 ## Spec v1.3: keys are masked on every pack (T01 R6, 4 Dec 2026)
 
-This sheet is `spec_v1_1/sheets/specv1_1.md` with one card added at the end, **Medicine 365, `DA-E3-005`**. Every other card, its order
-and its scope are unchanged. spec v1.1 stays as it was, because the corpus-v1 jobs pin its `clean.py`.
+This sheet is `spec_v1_1/sheets/specv1_1.md` with one card added at the end, **Medicine 365, `DA-E3-005`**, and one string changed in two cards:
+`DA-E3-003` and `DA-E3-004` write `<SECRET>` where they wrote `EXAMPLE_SECRET` (TSAI, #1342: the placeholder of every masked key is exactly the
+8 bytes `<SECRET>`, so the tokenizer sees one unit). Every other card, its order and its scope are unchanged. spec v1.1 stays as it was, because the corpus-v1 jobs pin its `clean.py`.
 
 - **Why.** The code packs mask keys (`DA-E3-003`, `DA-E3-004`), no other pack does. A real key in an English, math, Indic or
   code-adjacent document would reach the shards. The shard writer's key check is only a backstop that drops the document.
 - **The rule.** `DA-E3-005` runs on every pack in the cleaner's table (38 at v1.3), after the family's own rules and after the shared F1. It replaces a known key
-  format with `EXAMPLE_SECRET`, as `DA-E3-003` does, and keeps the document. It has no heuristic for assigned secrets: that part
+  format with `<SECRET>`, as `DA-E3-003` does, and keeps the document. It has no heuristic for assigned secrets: that part
   of `DA-E3-004` is for code.
 - **Packs.** The card names no pack: `SPEC_PACKS = EVERY_PACK`, which the builder replaces with the cleaner's table. That is the 32 packs spec v1.1 already runs, and the six it did not know:
   `cadj-notebooks`, `cadj-stackexchange`, `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-fw2` and `ind-ta-sangraha-s` (registered in `build/build_clean.py`,
@@ -2639,7 +2640,7 @@ def medicine(doc):
 **Example gap:** 0/3 publishable execution excerpts; private/credential spans are withheld and fewer than three affected records may exist. Complete reviewed evidence before freeze.
 <!-- END CARD EVIDENCE -->
 
-2. **Medicine:** Known key formats (AWS, GitHub, `sk-`, Slack, PEM) and base32 seeds assigned to secret, seed or otp names become `EXAMPLE_SECRET`.
+2. **Medicine:** Known key formats (AWS, GitHub, `sk-`, Slack, PEM) and base32 seeds assigned to secret, seed or otp names become `<SECRET>`.
 
 ```python
 RULE_ID = "DA-E3-003"
@@ -2671,11 +2672,11 @@ def medicine_e3(doc):
     t = doc["text"]
     for rx, hints in zip(KEYS, KEY_HINTS):
         if any(h in t for h in hints):
-            t = rx.sub("EXAMPLE_SECRET", t)
+            t = rx.sub("<SECRET>", t)
     if "=" in t and '"' in t:
         low = t.casefold()
         if any(w in low for w in SEED_WORDS):
-            t = SEED.sub(r"\1EXAMPLE_SECRET\2", t)
+            t = SEED.sub(r"\1<SECRET>\2", t)
     return ("fix" if t != doc["text"] else "keep", t)
 
 
@@ -2723,7 +2724,7 @@ def medicine(doc):
 **Example gap:** 0/3 publishable execution excerpts; private/credential spans are withheld and fewer than three affected records may exist. Complete reviewed evidence before freeze.
 <!-- END CARD EVIDENCE -->
 
-2. **Medicine:** Replace a secret with `EXAMPLE_SECRET` and keep the file. Two kinds: known formats (Google, AWS, GitHub, Stripe, SendGrid, Slack, JWT, PEM), and a quoted value of 16 or more characters assigned to a secret-like name or passed to `new Pusher(`. The value must look random: mixed letters and digits, at least 15% digits, no dots, no dummy words such as `test` or `example`.
+2. **Medicine:** Replace a secret with `<SECRET>` and keep the file. Two kinds: known formats (Google, AWS, GitHub, Stripe, SendGrid, Slack, JWT, PEM), and a quoted value of 16 or more characters assigned to a secret-like name or passed to `new Pusher(`. The value must look random: mixed letters and digits, at least 15% digits, no dots, no dummy words such as `test` or `example`.
 
 ```python
 RULE_ID = "DA-E3-004"
@@ -2740,7 +2741,7 @@ AUTHOR = "TEJASKUMAR-REDDY-J"
 import math
 import re
 
-PLACEHOLDER = "EXAMPLE_SECRET"
+PLACEHOLDER = "<SECRET>"
 
 KNOWN = [re.compile(p) for p in (
     r"\bAIza[0-9A-Za-z_\-]{35}\b",                                   # Google API key
@@ -27394,7 +27395,7 @@ def medicine(doc):
 **Consolidation:** New in spec v1.3, written for this sheet. It is not a copy of an earlier card. The key formats are those of `DA-E3-003` (code packs), with the Google and GitHub fine-grained token formats of `DA-E3-004` added.
 
 1. **Disease:** E3 secrets. A key or token in the text of a document, on any pack. The code packs already mask them; the other 32 packs (English, math, science, Indic and code-adjacent) did not, and six packs had no entry in the cleaner at all.
-2. **Medicine:** Known key formats (AWS, GitHub, Google, `sk-`, Slack, PEM) become `EXAMPLE_SECRET`. A PEM private-key block is replaced whole; a BEGIN line with no END line (a cut document, or code that only names the header) is replaced together with the base64 lines right after it (and the `Proc-Type` and `DEK-Info` lines of an old encrypted key), and the text after that is kept.
+2. **Medicine:** Known key formats (AWS, GitHub, Google, `sk-`, Slack, PEM) become `<SECRET>`. A PEM private-key block is replaced whole; a BEGIN line with no END line (a cut document, or code that only names the header) is replaced together with the base64 lines right after it (and the `Proc-Type` and `DEK-Info` lines of an old encrypted key), and the text after that is kept.
 
 ```python
 RULE_ID = "DA-E3-005"
@@ -27418,7 +27419,7 @@ def medicine_e3(doc):
     t = doc["text"]
     for rx, hints in zip(KEYS, KEY_HINTS):
         if any(h in t for h in hints):
-            t = rx.sub("EXAMPLE_SECRET", t)
+            t = rx.sub("<SECRET>", t)
     return ("fix" if t != doc["text"] else "keep", t)
 
 class _EveryPack:
@@ -27439,4 +27440,4 @@ def medicine(doc):
 3. **Action:** fix. **Runs on:** every pack in the cleaner's table (38 at v1.3), last (after the family's rules and the shared F1). **Docs it touches:** 0 of the 19,000 documents of the 38 sample packs; 4 of 127,811 in four real parts (math-megamath 00000, en-nemotroncc 00001, code-js-ts 00001, code-python 00000), all in code-python: a PEM header with no END line, 13 to 17 characters removed in three and 204 in one. Log: `jobs/logs/2026-12-04-r6-cleaner-v1-3/`.
 4. **Harm test:** gold documents changed or dropped by this rule alone: 0 of 4,768 (33 packs with a gold set, none over the limit because of it). Five packs have no gold file (`cadj-notebooks`, `cadj-stackexchange`, `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-sangraha-s`), so they are not gold-tested.
 5. **Side effects:** A key with no known format is missed. A public test key (for example AWS's documentation key) is replaced too. A PEM header with no END line is masked even when no key follows it (code that names the header), and the lines after it are kept. A key body cut off by a blank line or by text between its lines is only masked as far as the first line that is not base64 (a cut key is therefore not always masked whole).
-6. **Spec v1.3:** status CANDIDATE, reviewer pending. Idempotent: `EXAMPLE_SECRET` matches no pattern. Added by T01 R6.
+6. **Spec v1.3:** status CANDIDATE, reviewer pending. Idempotent: `<SECRET>` matches no pattern. Added by T01 R6.

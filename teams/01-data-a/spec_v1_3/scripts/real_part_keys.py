@@ -1,5 +1,6 @@
 """Cleaner v1.2 against v1.3 on real parts: what the key rule (DA-E3-005) changes, and whether a key is left in the cleaned text.
-IDs and counts only, never text.
+IDs and counts only, never text. v1.3 writes <SECRET> where v1.2 wrote EXAMPLE_SECRET (TSAI, #1342): a difference is "placeholder only"
+when v1.2's output with that one string mapped equals v1.3's, "key rule" when v1.3 has more <SECRET> than that, and "other" otherwise.
 
 python -I teams/01-data-a/spec_v1_3/scripts/real_part_keys.py --out result.json <split>/<pack>/<part>.parquet ...
 
@@ -30,9 +31,9 @@ def work(args):
         a, b = old.clean(d), new.clean(d)
         ta = a[1] if a[0] != "drop" else None
         tb = b[1] if b[0] != "drop" else None
-        out.append((r["doc_id"], a[0], b[0], a == b,
-                    bool(ta and WRITER_KEYS.search(ta)), bool(tb and WRITER_KEYS.search(tb)),
-                    bool(tb and tb.count("EXAMPLE_SECRET") > (ta.count("EXAMPLE_SECRET") if ta else 0))))
+        am = (a[0], ta.replace("EXAMPLE_" + "SECRET", "<SECRET>")) if ta is not None else a
+        kind = "same" if a == b else "placeholder" if am == b else "key" if (tb is not None and ta is not None and tb.count("<SECRET>") > am[1].count("<SECRET>")) else "other"
+        out.append((r["doc_id"], a[0], b[0], kind, bool(ta and WRITER_KEYS.search(ta)), bool(tb and WRITER_KEYS.search(tb))))
     return out
 
 def main():
@@ -44,12 +45,11 @@ def main():
             pack = path.parent.name
             rows = pq.read_table(path, columns=["doc_id", "text", "lang_label"]).to_pylist()
             res = [x for chunk in pool.imap(work, [(pack, rows[i:i + 512]) for i in range(0, len(rows), 512)]) for x in chunk]
-            differ = [x for x in res if not x[3]]
+            differ = [x for x in res if x[3] != "same"]
             results[f"{path.parent.parent.name}-{pack}-{path.stem}"] = {
                 "rows_read": len(res), "kept_v1_2": sum(x[1] != "drop" for x in res), "kept_v1_3": sum(x[2] != "drop" for x in res),
-                "documents_that_differ": len(differ), "differ_ids": [x[0] for x in differ],
-                "differ_with_more_EXAMPLE_SECRET": sum(x[6] for x in differ),
-                "differ_other_reason": [x[0] for x in differ if not x[6]],
+                "documents_that_differ": len(differ), "differ_placeholder_only": [x[0] for x in differ if x[3] == "placeholder"],
+                "differ_key_rule": [x[0] for x in differ if x[3] == "key"], "differ_other": [x[0] for x in differ if x[3] == "other"],
                 "kept_with_a_writer_key_pattern_v1_2": [x[0] for x in res if x[4]],
                 "kept_with_a_writer_key_pattern_v1_3": [x[0] for x in res if x[5]],
             }

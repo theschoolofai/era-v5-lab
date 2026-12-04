@@ -1,6 +1,6 @@
 # Spec v1.3 (Data A)
 
-Spec v1.3 is spec v1.1 plus one rule: **`DA-E3-005`, keys masked on every pack** (T01 R6, 4 Dec 2026). Its cleaner is the next production pin.
+Spec v1.3 is spec v1.1 plus one rule, **`DA-E3-005`, keys masked on every pack**, and one placeholder, `<SECRET>`, for every masked key (T01 R6, 4 Dec 2026). Its cleaner is the next production pin.
 `spec_v1_1/`, its sheet, its cleaner (v1.2) and every earlier pin are not changed.
 
 | | |
@@ -18,6 +18,7 @@ Spec v1.3 is spec v1.1 plus one rule: **`DA-E3-005`, keys masked on every pack**
 1. A new card, `DA-E3-005`, masks AWS, GitHub, Google, `sk-`, Slack and PEM keys on every pack in the cleaner's table.
 2. The cleaner raises `UnknownPackError` on a pack that is not in its table (v1.2 passed such documents through).
 3. Six packs are registered: `cadj-notebooks`, `cadj-stackexchange`, `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-fw2`, `ind-ta-sangraha-s`.
+4. Every masked key is written as `<SECRET>` (8 bytes), by `DA-E3-003`, `DA-E3-004` and the new card; v1.2 wrote `EXAMPLE_SECRET`.
 
 ## For the next spec
 

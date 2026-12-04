@@ -1671,11 +1671,11 @@ def _code_e3_003():
         t = doc["text"]
         for rx, hints in zip(KEYS, KEY_HINTS):
             if any(h in t for h in hints):
-                t = rx.sub("EXAMPLE_SECRET", t)
+                t = rx.sub("<SECRET>", t)
         if "=" in t and '"' in t:
             low = t.casefold()
             if any(w in low for w in SEED_WORDS):
-                t = SEED.sub(r"\1EXAMPLE_SECRET\2", t)
+                t = SEED.sub(r"\1<SECRET>\2", t)
         return ("fix" if t != doc["text"] else "keep", t)
 
 
@@ -1721,7 +1721,7 @@ def _code_e3_004():
     import math
     import re
 
-    PLACEHOLDER = "EXAMPLE_SECRET"
+    PLACEHOLDER = "<SECRET>"
 
     KNOWN = [re.compile(p) for p in (
         r"\bAIza[0-9A-Za-z_\-]{35}\b",                                   # Google API key
@@ -13431,7 +13431,7 @@ def _shared_e3_005():
         t = doc["text"]
         for rx, hints in zip(KEYS, KEY_HINTS):
             if any(h in t for h in hints):
-                t = rx.sub("EXAMPLE_SECRET", t)
+                t = rx.sub("<SECRET>", t)
         return ("fix" if t != doc["text"] else "keep", t)
 
     class _EveryPack:

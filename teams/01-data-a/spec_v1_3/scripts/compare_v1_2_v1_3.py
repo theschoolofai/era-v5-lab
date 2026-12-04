@@ -1,7 +1,8 @@
 """Run cleaner v1.2 and v1.3 on every document of the sample packs and list where they differ. IDs and counts only, no text.
 
 python -I teams/01-data-a/spec_v1_3/scripts/compare_v1_2_v1_3.py --packs <folder with the 38 pack Parquets>
-Every difference should be the key rule (DA-E3-005): v1.3 has EXAMPLE_SECRET where v1.2 did not.
+v1.3 writes <SECRET> where v1.2 wrote EXAMPLE_SECRET (TSAI, #1342). A difference is "placeholder only" when v1.2's output with that one string
+mapped equals v1.3's, "key rule" when v1.3 has more <SECRET> than that (DA-E3-005), and "other" otherwise. "other" should be 0.
 """
 import argparse, importlib.util, sys
 from pathlib import Path
@@ -18,8 +19,8 @@ def load(name, path):
 old = load('clean_v12', A / 'spec_v1_1/clean.py')
 new = load('clean_v13', A / 'spec_v1_3/clean.py')
 total = same = 0
-only_key = other = 0
-print(f"{'pack':22} {'docs':>5} {'identical':>9} {'differ':>6} {'key-only':>8} {'other':>5} {'differ in gold':>14}  doc_ids that differ")
+only_key = other = ph_total = 0
+print(f"{'pack':22} {'docs':>5} {'identical':>9} {'placeholder only':>16} {'key rule':>8} {'other':>5} {'differ in gold':>14}  doc_ids that differ")
 for path in sorted(args.packs.glob('*.parquet')):
     pack = path.stem
     names = pq.read_schema(path).names
@@ -29,7 +30,7 @@ for path in sorted(args.packs.glob('*.parquet')):
     if not gold_file.exists():
         gold_file = A.parent / '02-data-b' / 'gold' / f'{pack}_gold.csv'
     gold = set(ht.read_gold(gold_file)) if gold_file.exists() else set()
-    n = d = k = o = g = 0
+    n = d = k = o = p = g = 0
     ids = []
     for row in rows:
         doc = dict(row, pack_id=pack)
@@ -40,9 +41,10 @@ for path in sorted(args.packs.glob('*.parquet')):
         d += 1
         ids.append(row['doc_id'])
         g += row['doc_id'] in gold
-        masked = b[0] != 'drop' and 'EXAMPLE_SECRET' in b[1] and 'EXAMPLE_SECRET' not in (a[1] if a[0] != 'drop' else '')
-        if masked: k += 1
+        am = (a[0], a[1].replace('EXAMPLE_' + 'SECRET', '<SECRET>')) if a[0] != 'drop' else a
+        if am == b: p += 1
+        elif b[0] != 'drop' and am[0] != 'drop' and b[1].count('<SECRET>') > am[1].count('<SECRET>'): k += 1
         else: o += 1
-    total += n; same += n - d; only_key += k; other += o
-    print(f"{pack:22} {n:5} {n - d:9} {d:6} {k:8} {o:5} {g:14}  {', '.join(ids)}")
-print(f"{'all':22} {total:5} {same:9} {total - same:6} {only_key:8} {other:5}")
+    total += n; same += n - d; only_key += k; other += o; ph_total += p
+    print(f"{pack:22} {n:5} {n - d:9} {p:16} {k:8} {o:5} {g:14}  {', '.join(ids)}")
+print(f"{'all':22} {total:5} {same:9} {ph_total:16} {only_key:8} {other:5}")
