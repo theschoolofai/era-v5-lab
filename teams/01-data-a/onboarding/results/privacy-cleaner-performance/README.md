@@ -31,7 +31,7 @@ dropped or raises counts as a failure in the benchmark, never as a fast success.
 | URL credential masking rebuilt the text per span; body slices were repeated per login span | One join; one slice |
 | Any failure in one document raised and aborted the part | Every failure drops that document with a reason (below) |
 | (new risk of the above) a defect that raises on every document would turn a pack into quiet drops | A circuit breaker fails the part after 20 quarantines at 5% of the documents seen |
-| The job summary said nothing about why documents were dropped | `clean_job` reports the reasons per part and per job (below) |
+| The job summary said nothing about why documents were dropped | The separate runner change adds per-part and job reporting (below) |
 
 ### Quarantine and drop reasons
 
@@ -55,7 +55,13 @@ sizes and reasons only, never text):
 which runs before the privacy path. A document dropped by any other rule has no reason; the job's `rule_counts`
 cover those.
 
-### Reasons in the job summary
+### Runner follow-up and historical validation
+
+The runner integration below was tested on the combined branch. The
+`clean_job.py` changes and runner tests now live in [#1340](https://github.com/theschoolofai/era-v5-lab/pull/1340). The
+candidate cleaner still exposes `DROP_REASONS`. On #1259 alone, the runner
+does not reset that ledger per part or persist those counts. The combined run
+and original integration tests remain recorded at `1a34d8cb`.
 
 `pipeline/clean_job.py` looks for an optional `DROP_REASONS` object in the cleaner (here `DROP_REASONS = B2_DROPS`
 in `candidate_privacy.py`). If it exists, the job resets it when a part starts and writes `drop_reasons`
@@ -71,7 +77,7 @@ everywhere, and failures in different parts are not added up. A part of fewer th
 calls the cleaner outside `clean_job` must call `B2_DROPS.reset()` at its own boundary. The reports are written by the job
 itself, so the reasons are on disk per part and do not depend on worker memory or on `B2_DROP_LEDGER`. That file stays an
 optional extra with one line per drop; a failure to write it is counted as `ledger-write-failed` in the part's report.
-Tests: `tests/test_privacy_stress.py`, from `test_earlier_good_documents_do_not_hide_a_later_part_that_fails_everywhere`
+Historical tests at `1a34d8cb`: `tests/test_privacy_stress.py`, from `test_earlier_good_documents_do_not_hide_a_later_part_that_fails_everywhere`
 on (real `clean_job`, patched candidate cleaner, spawned workers, unwritable ledger).
 
 The first three reasons are policy drops; the four from `protection-marker-mismatch` down are quarantines. One bad document is quarantined. If at least

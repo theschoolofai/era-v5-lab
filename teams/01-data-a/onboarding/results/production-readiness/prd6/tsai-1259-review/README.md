@@ -155,3 +155,30 @@ one anyio plugin deprecation warning. Full output: [tests-v12.txt](tests-v12.txt
 with the same environment and command as the fresh run above. Output placeholders
 remove environment paths and synthetic email/token values; no test result is
 omitted. This supersedes the failing fresh run for the current working changes.
+
+## Hygiene exceptions for TSAI ruling
+
+The current diff yields six advisory hits across three files with the central
+list and zero with the proposed list. All five proposed file entries are
+listed here for TSAI to rule on. Paths are relative to `onboarding/`.
+
+| File | Current hits | Reason |
+| --- | ---: | --- |
+| `tests/test_candidate_privacy.py` | 4 | Two synthetic retina image filenames used in inputs and assertions are detected as email addresses. |
+| `results/production-readiness/prd6/README.md` | 1 | A portable temporary-output path appears in the baseline-generation example. |
+| `tests/test_prd3_count_real_rows.py` | 1 | A reserved-domain login URL is a synthetic fixture for excluding protected login spans from prose counts. |
+| `results/integration-proposal-v1/README.md` | 0 | Historical discussion of a retina filename. The wording change in #100 removed its detector hit. |
+| `results/integration-proposal-v1/validation.json` | 0 | Historical evidence for the same retina filename. The wording change in #100 removed its detector hit. |
+
+The two zero-hit exceptions can be omitted from the central allow-list unless
+TSAI rules otherwise. #1259 uses the previously approved production v1.2 bytes
+as its diagnostic baseline. The production pin change to v1.3 belongs to R6.
+
+## Runner split validation
+
+The runner and its standalone regressions moved to
+[#1340](https://github.com/theschoolofai/era-v5-lab/pull/1340). The #1259 suite
+passed 741 tests and 6 subtests with tree-sitter installed and no skips after
+removing runner-dependent checks. The independent runner PR passed 128
+`clean_job` and MinHash tests. Candidate performance and historical combined
+validation remain in the recorded PRD-1 evidence.
