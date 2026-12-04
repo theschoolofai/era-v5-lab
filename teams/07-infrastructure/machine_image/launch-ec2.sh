@@ -15,9 +15,9 @@
 #
 # Usage:
 #   MODE=train INSTANCE_TYPE=g4dn.12xlarge GITHUB_REPO=https://github.com/org/repo.git \
-#     DOCKER_DIR=docker ./launch-ec2.sh
+#     DOCKER_DIR=07-infrastructure/machine_image/docker ./launch-ec2.sh
 #   MODE=worker INSTANCE_TYPE=t3a.medium GITHUB_REPO=https://github.com/org/repo.git \
-#     DOCKER_DIR=docker ./launch-ec2.sh
+#     DOCKER_DIR=07-infrastructure/machine_image/docker ./launch-ec2.sh
 #
 # The AMI is named era-v5-<mode>-YYYYMMDDHHMM-<instance type> and tagged Mode=<mode>.
 # Per-mode defaults (any of them can be overridden by its environment variable):
