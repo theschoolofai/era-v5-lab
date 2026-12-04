@@ -7,7 +7,7 @@
   "timing": "Tokenizer.encode per document, add_special_tokens=False, RAYON_NUM_THREADS=1, 1 warm-up, median of 5",
   "tokenizers": "0.23.3",
   "hardware": {
-    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpu": "server CPU (one core)",
     "arch": "x86_64",
     "os": "Linux",
     "python": "3.13.18"
