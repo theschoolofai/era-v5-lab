@@ -421,7 +421,7 @@ def queue_from_sha256sums(folder, worker, left_out=None, known=None):
     return assign_first_shards(out)
 
 
-SHARD_BLOCK = 16  # TSAI, 4 Dec: every queue part gets a block of 16 shard numbers, so two parts of one pack never clash
+SHARD_BLOCK = 64  # TSAI, 5 Dec (was 16; Team 1 review: 21 of 33 FineWeb-2 files need more): every queue part gets a block of 64 shard numbers, so two parts of one pack never clash
 SHARD_NUMBER_LIMIT = 10 ** 6  # the loader reads <pack>-<split>-<6 digits>.json only
 
 
@@ -635,7 +635,7 @@ def run_stages(part, raw, work, stages, python=sys.executable):
         out = work / f"{i:02d}-{st['name']}"
         out.mkdir(parents=True, exist_ok=True)
         cmd = [fill(a, {"{in}": str(src), "{out}": str(out), "{part}": part["part"], "{python}": python,
-                        "{first_shard}": str(part.get("first_shard", 0)), "{here}": str(HERE)}) for a in st["cmd"]]
+                        "{first_shard}": str(part.get("first_shard", 0)), "{max_shards}": str(SHARD_BLOCK), "{here}": str(HERE)}) for a in st["cmd"]]
         with open(work / f"{i:02d}-{st['name']}.log", "w", encoding="utf-8") as log:
             r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
         if r.returncode != 0:

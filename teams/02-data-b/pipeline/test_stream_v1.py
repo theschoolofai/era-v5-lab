@@ -2064,12 +2064,12 @@ if __name__ == "__main__":
     unittest.main()
 
 
-# ---- shard numbers: a block of 16 per queue part (TSAI, 4 Dec) ------------------------------------------------------
-def test_every_queue_part_gets_a_block_of_16_shard_numbers_in_its_pack():
+# ---- shard numbers: a block of 64 per queue part (TSAI, 5 Dec) ------------------------------------------------------
+def test_every_queue_part_gets_a_block_of_64_shard_numbers_in_its_pack():
     q = [{"part": "pk-a--x0.parquet"}, {"part": "pk-b--y0.parquet"}, {"part": "pk-a--x1.parquet"}, {"part": "pk-a--x2.parquet"}]
     out = sv.assign_first_shards(q)
     assert [(p["part"], p["first_shard"]) for p in out] == [("pk-a--x0.parquet", 0), ("pk-b--y0.parquet", 0),
-                                                            ("pk-a--x1.parquet", 16), ("pk-a--x2.parquet", 32)]
+                                                            ("pk-a--x1.parquet", 64), ("pk-a--x2.parquet", 128)]
 
 
 def test_a_pack_with_too_many_parts_for_six_digit_shard_numbers_is_refused():
@@ -2090,7 +2090,15 @@ def test_the_stage_command_gets_first_shard_filled_in(tmp_path):
     raw = tmp_path / "raw"
     raw.mkdir()
     stages = [{"name": "echo", "cmd": ["{python}", "-c", "import sys; open(sys.argv[1] + '/n.txt', 'w').write(sys.argv[2])", "{out}", "{first_shard}"]}]
-    out = sv.run_stages({"part": "pk-a--x1.parquet", "first_shard": 16}, raw, tmp_path / "work", stages)
-    assert (out / "n.txt").read_text() == "16"
+    out = sv.run_stages({"part": "pk-a--x1.parquet", "first_shard": 64}, raw, tmp_path / "work", stages)
+    assert (out / "n.txt").read_text() == "64"
     out0 = sv.run_stages({"part": "pk-a--x9.parquet"}, raw, tmp_path / "work2", stages)  # no block assigned: 0
     assert (out0 / "n.txt").read_text() == "0"
+
+
+def test_the_stage_files_pass_first_shard_and_max_shards_to_the_writer():
+    import json
+    for name in ("stages_team1_template.json", "stages_fw2_part_f2.json", "stages_fw2_part_nof2.json"):
+        stages = json.loads((Path(sv.__file__).parent / name).read_text())["stages"]
+        cmd = next(st["cmd"] for st in stages if st["name"] == "shards")
+        assert cmd[cmd.index("--first-shard") + 1] == "{first_shard}" and cmd[cmd.index("--max-shards") + 1] == "{max_shards}", name

@@ -749,7 +749,7 @@ def test_a_writer_dies_with_a_killed_run_and_writes_nothing_after(tmp_path):
 
 
 def test_first_shard_numbers_a_packs_shards_from_the_given_number(run, tmp_path, table):
-    """TSAI, 4 Dec: a streaming part gets a block of shard numbers from the queue (first_shard = part index * 16)."""
+    """TSAI, 4 Dec: a streaming part gets a block of shard numbers from the queue (first_shard = part index * 64)."""
     code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", "--first-shard", "32")
     a0, a1 = (s["parts"][f"train/pk-a/part-0000{k}.parquet"] for k in (0, 1))
     ids = [x["shard_id"] for e in (a0, a1) for x in e["shards"]]
@@ -764,5 +764,19 @@ def test_max_shards_refuses_a_part_that_needs_a_bigger_block(run, tmp_path, tabl
 
 
 def test_max_shards_equal_to_the_need_passes(run, tmp_path, table):
-    code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", "--first-shard", "16", "--max-shards", "16")
+    code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", "--first-shard", "64", "--max-shards", "64")
     assert code == 0
+
+
+def test_bad_first_shard_and_max_shards_are_refused(run, tmp_path, table):
+    for flags in (["--first-shard", "-1"], ["--max-shards", "-3"], ["--first-shard", "999990", "--max-shards", "64"]):
+        with pytest.raises(SystemExit) as e:
+            go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", *flags)
+        assert e.value.code == 2, flags
+
+
+def test_first_shard_is_one_of_the_settings_of_an_out_folder(run, tmp_path, table):
+    go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40")
+    with pytest.raises(SystemExit) as e:
+        go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", "--first-shard", "64")
+    assert "was made with" in str(e.value) and "use a new --out" in str(e.value)
