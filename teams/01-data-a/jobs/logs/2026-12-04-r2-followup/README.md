@@ -94,3 +94,11 @@ required (`allow_no_manifest: true` only for tests and hand-picked subsets); the
 the sharded job's scratch disk; the drop list's contract for its readers is written down (`README_global_dedup.md`) and
 checked against #1322's reader. Not done here, as asked: the full-sample measurement and 21x6's recall check (before
 production sizing and adopting 21x6), and R2b.
+
+## 8. TSAI review of #1339
+
+Three corrections to `dedup/r2_scale_plan.md`, all made: reading the signature files is now in the time estimate (the
+committed cold run, `fwfm_global_dedup_summary.json`, spent 16.8 s of its 17.9 s reading 729.9 MB, about 43 MB/s,
+because every file's sha256 is checked; at that rate 146 GB takes about 57 minutes and 864 GB about 5.6 hours); the
+measured-runs table quotes the committed summaries (17.9 s cold, 1.6 s for 21x6 with the files cached) in place of
+figures from earlier runs; and the disk table's pairs per document is marked as an estimate from the two small runs.

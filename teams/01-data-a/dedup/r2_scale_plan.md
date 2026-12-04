@@ -29,10 +29,10 @@ Measured (one process, 2-vCPU container):
 
 | Run | Documents | Candidates (word + code, 32x4) | Peak memory | Time |
 |---|---:|---:|---:|---:|
-| R2, en-fineweb-edu + math-finemath | 100,940 | 2,915 | 410 to 592 MB (two runs) | 1.9 to 2.1 s |
+| R2, en-fineweb-edu + math-finemath | 100,940 | 2,915 | 410 to 592 MB (runs differ) | 17.9 s cold (16.8 s reading 729.9 MB: about 43 MB/s); 1.6 to 2.1 s with the files in the page cache |
 | R2, 5-pack subset | 213,398 | 453,384 + 7,465 | 1,062 MB | 9.6 s |
 | Today's path, all 38 packs (`README_minhash_overlap.md`) | 1,432,487 | 646,651 + 27,352 | 2.0 GB main + 1.5 GB worker | |
-| R2 at 21x6, en-fineweb-edu + math-finemath | 100,940 | 309 (9.4x fewer, same 11 drops) | 474 MB | 1.8 s |
+| R2 at 21x6, en-fineweb-edu + math-finemath | 100,940 | 309 (9.4x fewer, same 11 drops) | 477 MB | 1.6 s (page cache) |
 
 What the projection uses:
 - **Memory per document: 1.5 to 5 KB.** The small R2 runs give 4 to 6 KB including the interpreter's fixed cost; today's
@@ -42,21 +42,25 @@ What the projection uses:
 - **Candidates per document: 0.47 to 2.2** at 32x4 (all 38 packs: 0.47; the code-heavy subset: 2.2). Candidates follow
   how many near copies the data holds, not the square of the documents: 6.7x the documents (subset to sample) gave 1.4x
   the candidates. 21x6 divides them by about 9 (one measurement), at a recall of 0.998 at Jaccard 0.80 (32x4: 1.0).
-- **Time: about 19 us per document** (load, H1, LSH, dedup) **and 12 us per candidate** (exact Jaccard and rules), both
-  from the R2 subset run.
+- **Compute: about 19 us per document** (load, H1, LSH, dedup) **and 12 us per candidate** (exact Jaccard and rules),
+  both from the R2 subset run, with its files in the page cache.
+- **Reading: 43 MB/s**, the cold run above. The job reads every byte of the signature files once (each file's sha256 is
+  checked against its `.json`), so the read time is the signature size over the disk's rate.
 
-| Documents per part | Documents (1,200 parts) | Bands | Candidates | Peak memory | Time, one process |
-|---:|---:|---|---:|---:|---:|
-| 16.9k | 20 M | 32x4 | 9 to 44 M | 40 to 145 GB | 0.15 to 0.25 h |
-| | | **21x6** | 1 to 5 M | **31 to 106 GB** | 0.1 h |
-| 30k | 36 M | 32x4 | 17 to 78 M | 71 to 258 GB | 0.25 to 0.45 h |
-| | | 21x6 | 2 to 8 M | 56 to 188 GB | 0.2 h |
-| 50k | 60 M | 32x4 | 28 to 130 M | 118 to 430 GB | 0.4 to 0.75 h |
-| | | 21x6 | 3 to 14 M | 93 to 314 GB | 0.35 h |
-| 100k | 120 M | 32x4 | 56 to 260 M | 236 to 860 GB | 0.8 to 1.5 h |
-| | | 21x6 | 6 to 28 M | 186 to 627 GB | 0.7 h |
+| Documents per part | Documents (1,200 parts) | Bands | Candidates | Peak memory | Compute, one process | Reading the signature files at 43 MB/s |
+|---:|---:|---|---:|---:|---:|---:|
+| 16.9k | 20 M | 32x4 | 9 to 44 M | 40 to 145 GB | 0.15 to 0.25 h | 0.7 to 0.95 h (110 to 146 GB) |
+| | | **21x6** | 1 to 5 M | **31 to 106 GB** | 0.1 h | |
+| 30k | 36 M | 32x4 | 17 to 78 M | 71 to 258 GB | 0.25 to 0.45 h | 1.25 to 1.7 h (194 to 259 GB) |
+| | | 21x6 | 2 to 8 M | 56 to 188 GB | 0.2 h | |
+| 50k | 60 M | 32x4 | 28 to 130 M | 118 to 430 GB | 0.4 to 0.75 h | 2.1 to 2.8 h (324 to 432 GB) |
+| | | 21x6 | 3 to 14 M | 93 to 314 GB | 0.35 h | |
+| 100k | 120 M | 32x4 | 56 to 260 M | 236 to 860 GB | 0.8 to 1.5 h | 4.2 to 5.6 h (648 to 864 GB) |
+| | | 21x6 | 6 to 28 M | 186 to 627 GB | 0.7 h | |
 
-So **time is not the limit, memory is.** On a 64 GiB worker with 21x6 the one-process job fits **about 13 M documents at
+So **memory is the hard limit, and reading the signature files takes longer than the compute.** At the cold rate
+measured here (43 MB/s, one process on this container's disk) one pass over the files takes about 1 h at 20 M documents
+and up to 5.6 h at 120 M; a faster disk, or the sharded stages reading parts in parallel, divides that. On a 64 GiB worker with 21x6 the one-process job fits **about 13 M documents at
 5 KB each, or up to about 44 M at 1.5 KB each**; 1,200 sample-sized parts (20 M) are inside that range, not safely below
 it. Until the per-document cost is measured at scale, the plan is: one worker up to about 10 M documents, the sharded job
 (section 3) beyond. The first step is to run R2's global job on the full sample's signature files (1.43 M documents, 7.8
@@ -103,7 +107,7 @@ are not counted):
 | 2. H1 | (sha, part, row) per document | 40 B per document | 0.8 GB | 4.8 GB |
 | 3. LSH, one band at a time | (band key, part, row) per document for that band; deleted once its pairs are out | 16 B per document | 0.3 GB | 1.9 GB |
 | 3. LSH, all bands at once (not planned) | the same for every band | 16 B x bands per document (21x6: 336 B) | 6.7 GB | 40 GB |
-| 3 to 4. Candidate pairs | (part, row) x 2 per pair, before and after dedup | 16 B per pair; measured 0.05 to 2.9 pairs per document at 32x4, about 6.7x fewer at 21x6 | up to 0.9 GB | up to 5.6 GB |
+| 3 to 4. Candidate pairs | (part, row) x 2 per pair, before and after dedup | 16 B per pair; **estimate**: 0.05 to 2.9 pairs per document at 32x4, taken from the two small runs (4,796 band pairs for 100,940 documents; 621,194 for 213,398), about 6.7x fewer at 21x6 (one run); not measured at scale | up to 0.9 GB | up to 5.6 GB |
 | 5. Qualifying pairs | pair, rule, similarity | about 40 B per pair | small | about 0.05 GB |
 
 Run band by band, the job needs **under 10 GB of scratch disk at 120 M documents**, next to the signature files (650 to
