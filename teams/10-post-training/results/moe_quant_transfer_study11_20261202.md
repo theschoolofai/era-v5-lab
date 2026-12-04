@@ -1,6 +1,6 @@
 # Study 11: Cross-Architecture MoE Quantized Rollout and R3-idx Transfer (14.3B Shared-Expert and 30.5B 128-Expert)
 
-> **Scope and benchmark notice (TSAI #1072):** Public-model architectural transfer diagnostic on `Qwen/Qwen1.5-MoE-A2.7B-Chat` (`ec052fda178e`) and `Qwen/Qwen3-30B-A3B` (`ad44e777bcd1`) using 24 pinned MBPP `train`-split prompts x 8 draws (192 rollouts per scheme, seed 1234, cohort SHA-256 `0d1cbd5c2fb4016c`, 0 MBPP test items). The measurements apply to these public models. Capstone model quality remains unmeasured. No MBPP data or public-model generations enter any capstone dataset, training mix, or model checkpoint.
+> **Scope and benchmark notice (TSAI #1072):** Public-model architectural transfer diagnostic on `Qwen/Qwen1.5-MoE-A2.7B-Chat` (`ec052fda178e`) and `Qwen/Qwen3-30B-A3B` (`ad44e777bcd1`) using MBPP revision `4bb6404f`, 24 pinned `train`-split prompts x 8 draws (192 rollouts per scheme, seed 1234, cohort SHA-256 `0d1cbd5c2fb4016c`, 0 MBPP test items). The measurements apply to these public models. Capstone model quality remains unmeasured. No MBPP data or public-model generations enter any capstone dataset, training mix, or model checkpoint.
 
 ## 1. Motivation and Capstone Relevance
 
@@ -73,3 +73,31 @@ All paired differences are prompt-paired bootstrap means and 95% CIs across the 
 - Capstone transfer requires confirming on Team 5's trained checkpoint once multi-step quantized rollout kernels are integrated with Team 12.
 
 [Selected aggregate run logs](study11_run_evidence.json)
+
+## Reproduce the aggregate analysis
+
+**Not reproducible from this repository alone.** The aggregate reports and selected logs are public. The commands below require the retained study workspace, its analysis harness and the original inputs. Paths are relative to the named study workspace. The replay checks analysis of a recorded execution. It does not repeat model training.
+
+Workspace `study11_moe_transfer`. Harness SHA-256 `552580afc18fab1f1b2d75c36132913193fdaad296141a50ada093ab10debf85`.
+
+```sh
+python3 exec/analyze_s11.py --raw runs/q15_out/q15_stage_a_20261202 --out replay_output
+```
+
+Expected `RESULTS_STUDY11.json` SHA-256: `0d0bcbaa6f5685b577c408b30c9bccc77c503602075443ad7fcdf6639f4dec7a`. Input SHA-256 values:
+
+```text
+1b7673966be093eaaa6a436071a1df637e82a5a3e53857c606c43b679cb3f250  runs/q15_out/q15_stage_a_20261202/stage_a/stage_a.json
+```
+
+Workspace `study11_moe_transfer`. Harness SHA-256 `552580afc18fab1f1b2d75c36132913193fdaad296141a50ada093ab10debf85`.
+
+```sh
+python3 exec/analyze_s11.py --raw runs/q3_30b_out/q3_30b_stage_a_20261202 --out replay_output
+```
+
+Expected `RESULTS_STUDY11.json` SHA-256: `82791732556e5eacf6905e7520e779a38c9399fd184f244307b2fdff8d7f78c9`. Input SHA-256 values:
+
+```text
+7040752580ef6a9371e112639b14db9d2090827f23576e5b450ae76db821dcb0  runs/q3_30b_out/q3_30b_stage_a_20261202/stage_a/stage_a.json
+```
