@@ -1,7 +1,7 @@
-"""Before and after for the shard writer on real parts: the writer of the base commit and the writer of this branch, on the same
-cleaned documents, with the real p1536 tokenizer.
+"""Before and after for the shard writer on real parts: the writer of the base commit (secret check: e-mail and keys) and the writer of this
+branch (key-only backstop), on the same cleaned documents, with the real p1536 tokenizer.
 
-For each sample part: clean() every document (spec_v1_1/clean.py of this checkout; a document it drops is not written), make a
+For each sample part: clean() every document (spec_v1_3/clean.py of this checkout; a document it drops is not written), make a
 finished synthetic pipeline run over the kept documents (the shard tests' make_run: dedup and F2 remove nothing), run both
 writers on it and compare. IDs and counts only, never text.
 
@@ -25,7 +25,10 @@ import pyarrow.parquet as pq
 REPO = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(REPO / "teams" / "01-data-a" / "shards" / "tests"))
 HEADER_BYTES = 1024  # 256 little-endian int32, then the uint32 token ids
-CLEAN = REPO / "teams" / "01-data-a" / "spec_v1_1" / "clean.py"
+CLEAN = REPO / "teams" / "01-data-a" / "spec_v1_3" / "clean.py"
+# the writer requires these (R1): the frozen p1536 values
+WRITER_PINS = ["--vocab-size", "131072", "--eos-id", "130822", "--special-start", "130725",
+               "--tokenizer-sha256", "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"]
 
 
 def load_clean():
@@ -54,7 +57,7 @@ def clean_batch(args):
 def run_writer(repo, run, part, tokenizer, out):
     cmd = [sys.executable, str(repo / "teams" / "01-data-a" / "shards" / "shard_writer.py"), "--input", str(run / "final" / part),
            "--manifest", str(run / "pipeline_manifest.json"), "--tokenizer", str(tokenizer), "--language", "mixed", "--script", "mixed",
-           "--lane", "test", "--domain", "web", "--dataset-version", "sample", "--out", str(out)]
+           "--lane", "test", "--domain", "web", "--dataset-version", "sample", "--out", str(out)] + WRITER_PINS
     done = subprocess.run(cmd, capture_output=True, text=True)
     if done.returncode:
         sys.exit(f"{repo} writer failed: {done.stderr[-600:]}")
@@ -106,12 +109,16 @@ def main():
             d_old, c_old, l_old = read_back(old)
             d_new, c_new, l_new = read_back(new)
             only_new = sorted(set(d_new) - set(d_old))
+            base_secret, branch_secret = sorted(l_old.get("secret", [])), sorted(l_new.get("secret", []))
             common = set(d_old) & set(d_new)
             results[name] = {
                 "rows_read": len(raw), "kept_by_cleaner": len(rows), "docs_in_shards_base": len(d_old), "docs_in_shards_branch": len(d_new),
                 "left_out_base": c_old, "left_out_branch": c_new,
-                "only_in_branch_shards": len(only_new), "doc_ids_left_out_by_base_as_secret": sorted(l_old.get("secret", [])),
-                "only_in_branch_equals_base_secret_list": only_new == sorted(l_old.get("secret", [])),
+                "only_in_branch_shards": len(only_new), "doc_ids_left_out_by_base_as_secret": base_secret,
+                "doc_ids_left_out_by_branch_as_secret": branch_secret,
+                # the branch writes what the base left out for an address, and still leaves out what holds a key
+                "only_in_branch_equals_base_secret_minus_branch_secret": only_new == sorted(set(base_secret) - set(branch_secret)),
+                "branch_secret_is_a_subset_of_base_secret": set(branch_secret) <= set(base_secret),
                 "docs_missing_from_branch": sorted(set(d_old) - set(d_new)),
                 "common_docs": len(common), "common_docs_with_different_tokens": sum(d_old[k] != d_new[k] for k in common),
                 "same_empty_special_roundtrip_oversize_lists": all(sorted(map(str, l_old.get(w, []))) == sorted(map(str, l_new.get(w, [])))
