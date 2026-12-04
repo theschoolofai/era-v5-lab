@@ -2,7 +2,8 @@
 
   python -I teams/01-data-a/pipeline/s3_readback.py --shards <run>/shards --s3 s3://<bucket>/<prefix> --out <receipt.json>
          [--dry-run] [--layout flat|pack-split] [--workers 8] [--check-local]
-  python -I teams/01-data-a/pipeline/s3_readback.py --gate <receipt.json> --shards <run>/shards      # before deleting raw
+  python -I teams/01-data-a/pipeline/s3_readback.py --gate <receipt.json> --invariants <part_invariants.json>
+         --inventory <expected_inventory.json> --shards <run>/shards                                 # before deleting raw
 
 WHAT IS READ BACK
   For every shard that shards_summary.json lists as written: its manifest (<shard_id>.json, compared with the local file's
@@ -16,8 +17,13 @@ KEYS
 RECEIPT (--out, JSON): every object (key, expected and read sha256, bytes, status), the counts, the sha256 of the local
   shards_summary.json and of the manifest list, "verified" and "raw_deletion_allowed". Deletion is allowed only when this
   was not a dry run, every written shard is covered, and every object read back with the expected sha256 and size.
-GATE (--gate): the step that deletes raw data runs this first. It re-reads the local shard folder and refuses unless the
-  receipt allows deletion and still describes these shards (same summary and manifest-list sha256, same shard set).
+GATE (--gate): the step that deletes raw data runs this first. It re-reads the local shard folder and refuses unless
+  - the invariants report (part_invariants.py --inventory) is a PASS of every part, made from this shard folder
+    (shards_summary.json sha256) and this expected inventory (sha256), and names every inventory part: a part that
+    failed, was skipped or is missing blocks deletion;
+  - the receipt is a real read-back that allows deletion, still describes these shards (same summary and manifest-list
+    sha256, same shard set), and records, for every object of the plan, status ok with read sha256 and read bytes equal
+    to the expected ones; an object missing from the receipt or listed twice blocks deletion.
 DRY RUN (--dry-run): no network and no AWS library needed. It builds the same plan (keys, expected sha256, bytes to read),
   checks the local folder (every written shard has its manifest; with --check-local, every local file's sha256 is the
   manifest's), writes the receipt with "dry_run": true and "raw_deletion_allowed": false, and exits 0 if the plan is sound.
@@ -158,23 +164,70 @@ def verify(shards_dir, s3, *, client=None, dry_run=False, layout="flat", workers
             "verified": verified, "raw_deletion_allowed": verified, "problems": problems, "objects": results}
 
 
-def gate(receipt_path, shards_dir):
-    """Problems that forbid deleting raw data; an empty list allows it."""
-    r = json.loads(Path(receipt_path).read_text(encoding="utf-8"))
+def gate(receipt_path, shards_dir, invariants_path, inventory_path):
+    """Problems that forbid deleting raw data; an empty list allows it. Deletion needs both a PASS of
+    part_invariants.py and a full S3 read-back, bound to the same local shard folder and expected inventory."""
     problems = []
-    if r.get("dry_run"):
-        problems.append("the receipt is from a dry run")
-    if not (r.get("verified") and r.get("raw_deletion_allowed")):
-        problems.append("the receipt does not allow deletion")
+    r = json.loads(Path(receipt_path).read_text(encoding="utf-8"))
     objects, identity, local_problems = plan(shards_dir, r["s3"], r.get("layout", "flat"))
     problems += [f"local shard folder: {p}" for p in local_problems]
+    # the invariants: a PASS of every part, of this shard folder and this inventory
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import inventory_check
+    try:
+        inv = inventory_check.load(inventory_path)
+    except inventory_check.Stop as e:
+        inv = None
+        problems.append(f"inventory: {e}")
+    try:
+        report = json.loads(Path(invariants_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        report = {}
+        problems.append(f"invariants report cannot be read ({type(e).__name__})")
+    run = report.get("run") or {}
+    if report and (report.get("tool") != "part_invariants.py" or report.get("ok") is not True
+                   or (report.get("totals") or {}).get("parts_failed") != 0):
+        problems.append("the invariants report is not a PASS of part_invariants.py")
+    parts = report.get("parts") or {}
+    failed = sorted(k for k, p in parts.items() if p.get("status") != "PASS")
+    if failed:
+        problems.append(f"{len(failed)} part(s) did not pass the invariants, e.g. {failed[:3]}")
+    if run.get("shards_summary_sha256") != identity["shards_summary_sha256"]:
+        problems.append("the invariants report was not made from this shard folder (shards_summary.json sha256 differs)")
+    if inv is not None:
+        if not run.get("inventory_sha256"):
+            problems.append("the invariants were checked without the expected inventory")
+        elif run["inventory_sha256"] != inv["sha256"]:
+            problems.append("the invariants report was checked against another inventory (sha256 differs)")
+        missing = sorted(set(inv["parts"]) - set(parts))
+        if missing:
+            problems.append(f"{len(missing)} inventory part(s) missing from the invariants report, e.g. {missing[:3]}")
+    # the receipt: a real, complete read-back of this shard folder
+    if r.get("dry_run"):
+        problems.append("the receipt is from a dry run")
+    if not (r.get("verified") and r.get("raw_deletion_allowed")) or r.get("problems"):
+        problems.append("the receipt does not allow deletion")
     for field in ("shards_summary_sha256", "manifest_list_sha256", "shards"):
         if r.get(field) != identity[field]:
             problems.append(f"the receipt's {field} is not the local shard folder's: the shards changed after the read-back")
-    read = {(o["bucket"], o["key"], o["sha256"]) for o in r.get("objects", []) if o.get("status") == "ok"}
-    unread = [o["key"] for o in objects if (o["bucket"], o["key"], o["sha256"]) not in read]
+    got = {}
+    for o in r.get("objects", []):
+        k = (o.get("bucket"), o.get("key"))
+        if k in got:
+            problems.append(f"the receipt lists {k[0]}/{k[1]} twice")
+        got[k] = o
+    unread, bad = [], []
+    for o in objects:
+        x = got.get((o["bucket"], o["key"]))
+        if x is None:
+            unread.append(o["key"])
+        elif not (x.get("status") == "ok" and x.get("sha256") == o["sha256"] and x.get("read_sha256") == o["sha256"]
+                  and o["bytes"] is not None and x.get("read_bytes") == o["bytes"]):
+            bad.append(o["key"])
     if unread:
-        problems.append(f"{len(unread)} object(s) not read back with the expected sha256, e.g. {unread[:3]}")
+        problems.append(f"{len(unread)} object(s) not in the receipt, e.g. {unread[:3]}")
+    if bad:
+        problems.append(f"{len(bad)} object(s) not read back with the expected sha256 and size, e.g. {bad[:3]}")
     return problems
 
 
@@ -188,9 +241,13 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--check-local", action="store_true", help="also hash every local file against its manifest")
     ap.add_argument("--gate", type=Path, help="a receipt: check it allows deleting the raw data of these shards")
+    ap.add_argument("--invariants", type=Path, help="with --gate: part_invariants.json of the same run")
+    ap.add_argument("--inventory", type=Path, help="with --gate: the run's expected inventory")
     a = ap.parse_args(argv)
     if a.gate:
-        problems = gate(a.gate, a.shards)
+        if not (a.invariants and a.inventory):
+            ap.error("--gate needs --invariants and --inventory: deletion needs the invariants PASS too")
+        problems = gate(a.gate, a.shards, a.invariants, a.inventory)
         print(json.dumps({"raw_deletion_allowed": not problems, "problems": problems}, indent=1))
         return 0 if not problems else 1
     if not (a.s3 and a.out):

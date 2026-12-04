@@ -1,36 +1,49 @@
 """R3 (TSAI, 3 Dec): per-part invariants of a pipeline run, checked before raw data may be deleted.
 
-  python -I teams/01-data-a/pipeline/part_invariants.py --run <run dir> --out <dir>
+  python -I teams/01-data-a/pipeline/part_invariants.py --run <run dir> --inventory <expected_inventory.json> --out <dir>
          [--clean <dir>] [--ledger <dir>] [--shards <dir>]
 
 For every raw part, from what the stages wrote (nothing is recomputed from text):
 
-ROWS   rows in = rows written to shards + rows dropped, per reason, with every reason named:
+ROWS   rows in = rows written to shards + rows dropped + rows excluded, with every reason named.
+       Dropped (the pipeline removed the document):
          clean:<rule id>      the cleaner's drops, from the part's cleaning report (rule_counts[rule]["drop"])
          dedup:removed        dedup removed the copy (ledger dedup_role)
          f2:dropped, f2:error F2 dropped it, or failed on it (ledger f2_action)
-         shard:<why>          the shard writer left it out (shards_summary.json "left_out": secret, empty, special,
-                              roundtrip, oversize), or did not shard its part (not_sharded, empty, all_left_out)
+         shard:<why>          the shard writer left it out: secret, empty, special, roundtrip, oversize
+       Excluded (held-out data kept out of the shards on purpose, not a cleaning drop):
+         shard:not_sharded    a part in a folder the shard stage's --split leaves out (heldout with --split train)
+         shard:not_in_slice   a held-out document outside the validation slice. Only with validation_fraction below 1,
+                              only for heldout parts, and the count must equal the slice recomputed from the ledger's
+                              doc ids (shards/validation_slice.py). An unexplained gap is a failure, never a slice.
        Two sources must agree at each step: the cleaning report and the ledger (rows in, cleaner drops), the ledger and
        the shard summary (rows that reached the final part), and the summary's docs, left-out counts and rows read.
        The cleaner charges a dropped document to exactly one rule (its _run stops at the first drop), so the drops per
        rule must add up to the report's drop count.
 TOKENS tokens in the part's shards = the sum of per-document tokens: shards_summary.json's tokens for the part = the sum
        of its shard entries = the sum of n_tokens over the part's rows in the shards' docs.parquet, and the part's doc
-       count = those rows. Per shard: the manifest's token_count = the sum of its docs' n_tokens = the .bin header's
-       count = (file size - 1,024) / 4 = the index's last offset, and doc_count = the docs rows = index entries - 1.
+       count = those rows. Per shard: the .bin header is checked by G6's own dataio.loader.open_shard (magic, version 2,
+       count > 0, size = 1,024 + 4 x count), and the manifest's token_count = the sum of its docs' n_tokens = that count
+       = the index's last offset, payload_bytes = the file size, and doc_count = the docs rows = index entries - 1.
+COVERAGE every part named anywhere must be everywhere: the ledger, the cleaning reports on disk, the clean job's
+       job_summary.json (no errors, every expected part completed), shards_summary.json, and, with --inventory, the
+       expected inventory (inventory_check.py: the same parts and packs, raw sha256 and rows, input manifest, listed
+       shard status). A part that failed, was skipped or is missing anywhere fails.
 
 INPUT (defaults under --run, as run_pipeline.py lays a run out)
-  --clean   <run>/clean: reports/<split>/<pack>/<part>.json, one per part (clean_job.py)
-  --ledger  <run>/ledger: <split>/<pack>.parquet (ledger.py, mode B: one row per raw document)
-  --shards  <run>/shards: shards_summary.json, <shard_id>.json, .bin, .idx.npy, .docs.parquet (run_shards.py)
+  --clean      <run>/clean: reports/<split>/<pack>/<part>.json and job_summary.json (clean_job.py)
+  --ledger     <run>/ledger: <split>/<pack>.parquet and ledger_summary.json (ledger.py, mode B: one row per raw document)
+  --shards     <run>/shards: shards_summary.json, <shard_id>.json, .bin, .idx.npy, .docs.parquet (run_shards.py)
+  --inventory  the run's expected inventory. With --run, its sha256 must be the one <run>/pipeline_manifest.json records.
+               Without it the report can pass, but s3_readback.py --gate refuses it: deletion needs the inventory.
 
-OUTPUT  <out>/part_invariants.json (per part: the counts by reason, tokens, PASS or the problems; totals; the sha256 of
-        this file) and <out>/part_invariants.csv (one row per part). Counts and IDs only, never text.
+OUTPUT  <out>/part_invariants.json (per part: the counts by reason, tokens, PASS or the problems; totals; "run": the
+        sha256 of the shard summary, clean job summary, ledger summary and inventory it was checked against; the sha256
+        of this file) and <out>/part_invariants.csv (one row per part). Counts and IDs only, never text.
 EXIT    0 when every part and shard passes, 1 otherwise (after writing the outputs).
 
-Columns are counted with pyarrow group_by; no Python loop over documents. Only the .bin header (1 KiB) and the index
-(memory-mapped) of each shard are read, never its payload.
+Columns are counted with pyarrow group_by; only held-out doc ids of a sliced run are looked at one by one. Only the
+.bin header and the memory-mapped index of each shard are read, never its payload.
 """
 from __future__ import annotations
 
@@ -44,8 +57,16 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-HEADER_BYTES, TOKEN_BYTES = 1024, 4  # G6's .bin: a 1,024-byte header (int32 magic, version, token count, ...) then uint32 ids
+HERE = Path(__file__).resolve().parent
+for _p in (HERE, HERE.parent / "shards", HERE.parents[1] / "06-performance"):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+import inventory_check  # noqa: E402
+from validation_slice import VALIDATION_SEED, in_slice  # noqa: E402
+
 SHARD_DONE = ("written", "empty", "all_left_out", "not_sharded")
+SPLITS = {"train": ("train",), "validation": ("heldout",), "all": ("train", "heldout")}  # as run_shards.py --split
+EXCLUDED = ("shard:not_sharded", "shard:not_in_slice")  # held out on purpose, not dropped
 
 
 def _read_json(path):
@@ -53,29 +74,40 @@ def _read_json(path):
         return json.load(f)
 
 
-def ledger_counts(ledger_dir):
-    """{raw part key "<split>/<pack>/<file>": Counter of outcomes} and {final part key: rows that reached it}.
+def _sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if Path(path).is_file() else None
+
+
+def ledger_counts(ledger_dir, sliced=None):
+    """{raw part key "<split>/<pack>/<file>": Counter of outcomes}, {final part key: rows that reached it} and, with
+    sliced = (seed, fraction), {heldout final part key: rows outside the validation slice}.
 
     The outcome is the ledger's own "final" column (kept, dropped_by_clean, removed_by_dedup, dropped_by_f2, f2_error),
     cross-checked with the stage columns and final_part: a kept row must be in a final part, any other row must not, and
     each drop must show in its stage's column."""
     import pyarrow.compute as pc
     import pyarrow.parquet as pq
-    by_part, final_rows = defaultdict(Counter), Counter()
+    by_part, final_rows, outside = defaultdict(Counter), Counter(), Counter()
     files = sorted(Path(ledger_dir).glob("*/*.parquet"))
     if not files:
         raise SystemExit(f"part_invariants: no ledger parts under {ledger_dir}")
     columns = ["split", "part", "final", "clean_action", "dedup_role", "f2_action", "final_part"]
     for path in files:
-        table = pq.read_table(path, columns=columns)
+        table = pq.read_table(path, columns=columns + (["pack_id", "doc_id"] if sliced else []))
         table = table.append_column("in_final", pc.is_valid(table["final_part"]))
         grouped = table.group_by(columns[:6] + ["in_final"]).aggregate([("split", "count")])
         for row in grouped.to_pylist():
             by_part[f"{row['split']}/{row['part']}"][_outcome(row)] += row["split_count"]
-        finals = table.filter(table["in_final"]).group_by(["split", "final_part"]).aggregate([("part", "count")])
-        for row in finals.to_pylist():
+        kept = table.filter(table["in_final"])
+        for row in kept.group_by(["split", "final_part"]).aggregate([("part", "count")]).to_pylist():
             final_rows[f"{row['split']}/{row['final_part']}"] += row["part_count"]
-    return by_part, final_rows
+        if sliced:
+            held = kept.filter(pc.equal(kept["split"], "heldout")).select(["final_part", "pack_id", "doc_id"]).to_pylist()
+            seed, fraction = sliced
+            for r in held:  # ponytail: one hash per held-out doc; held-out is ~1% of a run
+                if not in_slice(seed, r["pack_id"], r["doc_id"], fraction):
+                    outside[f"heldout/{r['final_part']}"] += 1
+    return by_part, final_rows, outside
 
 
 OUTCOMES = {  # ledger "final" -> (reason, the stage column that must show it)
@@ -103,6 +135,7 @@ def shard_checks(shards_dir, manifest_paths):
     import numpy as np
     import pyarrow.compute as pc
     import pyarrow.parquet as pq
+    from dataio.loader import open_shard  # G6's own header check: magic, version 2, count > 0, size
     tokens_by, docs_by, problems, seen = {}, {}, [], set()
     for mpath in manifest_paths:
         m = _read_json(mpath)
@@ -114,15 +147,18 @@ def shard_checks(shards_dir, manifest_paths):
         if missing:
             problems.append(f"shard {sid}: missing {', '.join(missing)}")
             continue
+        try:
+            header_count = len(open_shard(bin_path))  # a memmap: the payload is not read
+        except ValueError as e:
+            problems.append(f"shard {sid}: {bin_path.name} rejected by dataio.loader.open_shard: {str(e).rsplit(': ', 1)[-1]}")
+            header_count = None
+        if m.get("payload_bytes") != bin_path.stat().st_size:
+            problems.append(f"shard {sid}: payload_bytes {m.get('payload_bytes')} != {bin_path.name} size {bin_path.stat().st_size}")
         docs = pq.read_table(docs_path, columns=["input_part", "n_tokens"])
         doc_tokens = pc.sum(docs["n_tokens"]).as_py() or 0
-        header = np.fromfile(bin_path, dtype="<i4", count=HEADER_BYTES // 4)
-        size = bin_path.stat().st_size
         index = np.load(idx_path, mmap_mode="r")
         checks = {"manifest token_count": m.get("token_count"), "sum of docs n_tokens": doc_tokens,
-                  ".bin header count": int(header[2]) if len(header) >= 3 else None,
-                  "(.bin size - 1024) / 4": (size - HEADER_BYTES) // TOKEN_BYTES if (size - HEADER_BYTES) % TOKEN_BYTES == 0 else None,
-                  "index last offset": int(index[-1]) if len(index) else None}
+                  ".bin header count": header_count, "index last offset": int(index[-1]) if len(index) else None}
         if len(set(checks.values())) != 1:
             problems.append(f"shard {sid}: token counts disagree: " + ", ".join(f"{k} = {v}" for k, v in checks.items()))
         if not (m.get("doc_count") == docs.num_rows == len(index) - 1):
@@ -134,11 +170,55 @@ def shard_checks(shards_dir, manifest_paths):
     return tokens_by, docs_by, seen, problems
 
 
-def check(clean_dir, ledger_dir, shards_dir):
+def clean_coverage(clean_dir):
+    """({part: report path} of the reports on disk, problems with the clean job's job_summary.json)."""
+    reports = {p.relative_to(clean_dir / "reports").as_posix()[:-len(".json")]: p
+               for p in sorted((clean_dir / "reports").glob("*/*/*.json"))}
+    problems, job = [], clean_dir / "job_summary.json"
+    if not job.is_file():
+        return reports, ["clean: no job_summary.json, so the parts the clean job expected are not known"]
+    s = _read_json(job)
+    if s.get("errors"):
+        problems.append(f"clean: job_summary.json records {s.get('errors')} error(s)")
+    if s.get("completed_parts") != s.get("expected_parts"):
+        problems.append(f"clean: completed_parts {s.get('completed_parts')} != expected_parts {s.get('expected_parts')}")
+    named = {p.get("part") for p in s.get("parts") or []}
+    if named != set(reports) or len(named) != s.get("expected_parts"):
+        problems.append(f"clean: job_summary.json names {len(named)} part(s), expects {s.get('expected_parts')}, "
+                        f"{len(reports)} report(s) on disk; differ: {sorted(named ^ set(reports))[:5]}")
+    return reports, problems
+
+
+def inventory_problems(inventory, clean_dir, ledger_dir, shards_dir, run_manifest):
+    """(the inventory or None, problems): inventory_check.py's checks of this run, and the run's recorded inventory."""
+    recorded = (_read_json(run_manifest).get("inventory") or {}) if run_manifest and Path(run_manifest).is_file() else {}
+    if inventory is None:
+        return None, ([f"the run records an expected inventory ({recorded.get('file')}); give --inventory"]
+                      if recorded.get("sha256") else [])
+    try:
+        inv = inventory_check.load(inventory)
+        report = inventory_check.check(inv, ledger=ledger_dir, shards=shards_dir, cleaned=clean_dir)
+    except inventory_check.Stop as e:
+        return None, [f"inventory: {e}"]
+    problems = [f"{c['check']}: {c['detail']}" for c in report["checks"] if not c["ok"]]
+    if recorded.get("sha256") and recorded["sha256"] != inv["sha256"]:
+        problems.append(f"inventory: sha256 {inv['sha256'][:12]}… is not the run's ({recorded['sha256'][:12]}…)")
+    return inv, problems
+
+
+def check(clean_dir, ledger_dir, shards_dir, inventory=None, run_manifest=None):
     clean_dir, ledger_dir, shards_dir = Path(clean_dir), Path(ledger_dir), Path(shards_dir)
-    by_part, final_rows = ledger_counts(ledger_dir)
-    problems = []
     summary = _read_json(shards_dir / "shards_summary.json")
+    settings = summary.get("settings") or {}
+    fraction = float(settings.get("validation_fraction", 1.0))
+    sharded = SPLITS.get(settings.get("split", "train"))
+    problems = [] if sharded else [f"shards_summary.json settings: unknown split {settings.get('split')!r}"]
+    sliced = (settings.get("validation_seed", VALIDATION_SEED), fraction) if fraction < 1 else None
+    by_part, final_rows, outside = ledger_counts(ledger_dir, sliced)
+    inv, inv_problems = inventory_problems(inventory, clean_dir, ledger_dir, shards_dir, run_manifest)
+    problems += inv_problems
+    reports, clean_problems = clean_coverage(clean_dir)
+    problems += clean_problems
     entries = summary["parts"]
     manifests = sorted(p for p in shards_dir.glob("*.json") if p.name != "shards_summary.json"
                        and not p.name.endswith(".quality_report.json") and p.name != "cleaning_pipeline.json")
@@ -150,18 +230,18 @@ def check(clean_dir, ledger_dir, shards_dir):
     if listed - on_disk:
         problems.append(f"shards in shards_summary.json with no manifest on disk: {sorted(listed - on_disk)}")
     parts = {}
-    for key in sorted(set(by_part) | set(entries)):
+    for key in sorted(set(by_part) | set(entries) | set(reports) | set(inv["parts"] if inv else ())):
         outcomes, part_problems = by_part.get(key, Counter()), []
         rows_in = sum(outcomes.values())
         reasons = Counter()
+        split = key.split("/", 1)[0]
+        if inv and key not in inv["parts"]:
+            part_problems.append("not in the expected inventory")
         # cleaner: report vs ledger, and drops per rule
-        split, rest = key.split("/", 1)
-        report_path = clean_dir / "reports" / split / (rest + ".json")
-        if not report_path.is_file():
+        if key not in reports:
             part_problems.append("no cleaning report")
-            report = None
         else:
-            report = _read_json(report_path)
+            report = _read_json(reports[key])
             actions = report.get("actions", {})
             per_rule = {r: c.get("drop", 0) for r, c in report.get("rule_counts", {}).items() if c.get("drop")}
             reasons.update({f"clean:{r}": n for r, n in per_rule.items()})
@@ -175,6 +255,8 @@ def check(clean_dir, ledger_dir, shards_dir):
                 part_problems.append(f"cleaner drops: report {actions.get('drop', 0)}, ledger {outcomes.get('clean_drop', 0)}")
             if report.get("errors") or any(c.get("error") for c in report.get("rule_counts", {}).values()):
                 part_problems.append("cleaner errors recorded")
+            if inv and key in inv["parts"] and report.get("input_sha256") != inv["parts"][key]["raw_sha256"]:
+                part_problems.append("cleaning report input_sha256 is not the inventory's raw_sha256")
         for k in ("dedup:removed", "f2:dropped", "f2:error"):
             if outcomes.get(k):
                 reasons[k] = outcomes[k]
@@ -183,16 +265,20 @@ def check(clean_dir, ledger_dir, shards_dir):
         reached = final_rows.get(key, 0)
         entry = entries.get(key)
         written_docs = written_tokens = 0
-        if reached and entry is None:
-            part_problems.append(f"{reached} final row(s) but the part is not in shards_summary.json")
-        elif entry is not None:
+        if entry is None:
+            part_problems.append(f"not in shards_summary.json ({reached} final row(s))")
+        else:
             status = entry.get("status")
             if status not in SHARD_DONE:
                 part_problems.append(f"shard status {status}: {entry.get('reason', '')}".strip())
             elif status == "not_sharded":
-                reasons["shard:not_sharded"] = reached
+                if sharded and split in sharded:
+                    part_problems.append(f"not_sharded, but --split {settings.get('split', 'train')} shards the {split} parts")
+                else:
+                    reasons["shard:not_sharded"] = reached
             else:
                 left = {k: v for k, v in (entry.get("left_out") or {}).items() if v}
+                not_in_slice = left.pop("not_in_slice", 0)
                 reasons.update({f"shard:{k}": v for k, v in left.items()})
                 written_docs, written_tokens = entry.get("docs", 0), entry.get("tokens", 0)
                 if entry.get("rows_in_part") not in (None, reached) or (status == "written" and entry.get("rows_read") != reached):
@@ -200,12 +286,18 @@ def check(clean_dir, ledger_dir, shards_dir):
                                          f"rows_read {entry.get('rows_read')}")
                 if entry.get("truncated"):
                     part_problems.append("shard summary marks the part truncated")
-                gap = reached - written_docs - sum(left.values())
+                if split == "heldout" and sliced:
+                    if not_in_slice != outside.get(key, 0):
+                        part_problems.append(f"not_in_slice: shard summary {not_in_slice}, recomputed from the ledger's doc ids "
+                                             f"{outside.get(key, 0)} (fraction {fraction})")
+                    reasons["shard:not_in_slice"] = not_in_slice
+                elif not_in_slice:
+                    part_problems.append(f"not_in_slice {not_in_slice}, but the part was not sliced "
+                                         f"({split}, validation_fraction {fraction})")
+                gap = reached - written_docs - sum(left.values()) - not_in_slice
                 if gap:
-                    if split == "heldout" and (summary.get("settings") or {}).get("validation_fraction"):
-                        reasons["shard:not_in_slice"] = gap
-                    else:
-                        part_problems.append(f"shard stage: {reached} final rows != {written_docs} written + {sum(left.values())} left out")
+                    part_problems.append(f"shard stage: {reached} final rows != {written_docs} written + {sum(left.values())} "
+                                         f"left out + {not_in_slice} not in slice")
                 shard_ids = [x["shard_id"] for x in entry.get("shards", [])]
                 if sum(x.get("tokens", 0) for x in entry.get("shards", [])) != written_tokens \
                         or sum(x.get("docs", 0) for x in entry.get("shards", [])) != written_docs:
@@ -218,20 +310,30 @@ def check(clean_dir, ledger_dir, shards_dir):
                 elsewhere = sorted(s for s, parts_ in tokens_by.items() if key in parts_ and s not in shard_ids)
                 if elsewhere:
                     part_problems.append(f"documents of the part in shards the summary does not list for it: {elsewhere}")
-        dropped = sum(reasons.values())
-        if rows_in != written_docs + dropped:
-            part_problems.append(f"rows in {rows_in} != written {written_docs} + dropped {dropped}")
+        dropped = {r: n for r, n in reasons.items() if r not in EXCLUDED}
+        excluded = {r: n for r, n in reasons.items() if r in EXCLUDED}
+        if rows_in != written_docs + sum(dropped.values()) + sum(excluded.values()):
+            part_problems.append(f"rows in {rows_in} != written {written_docs} + dropped {sum(dropped.values())} "
+                                 f"+ excluded {sum(excluded.values())}")
         parts[key] = {"rows_in": rows_in, "written_docs": written_docs, "written_tokens": written_tokens,
-                      "dropped": dict(sorted(reasons.items())), "dropped_total": dropped,
+                      "dropped": dict(sorted(dropped.items())), "dropped_total": sum(dropped.values()),
+                      "excluded": dict(sorted(excluded.items())), "excluded_total": sum(excluded.values()),
                       "status": "PASS" if not part_problems else "FAIL", "problems": part_problems}
         problems += [f"{key}: {p}" for p in part_problems]
+    total = lambda field: dict(sorted(sum((Counter(p[field]) for p in parts.values()), Counter()).items()))  # noqa: E731
     totals = {"parts": len(parts), "parts_failed": sum(p["status"] == "FAIL" for p in parts.values()),
               "shards": len(tokens_by), "rows_in": sum(p["rows_in"] for p in parts.values()),
               "written_docs": sum(p["written_docs"] for p in parts.values()),
               "written_tokens": sum(p["written_tokens"] for p in parts.values()),
-              "dropped": dict(sorted(sum((Counter(p["dropped"]) for p in parts.values()), Counter()).items()))}
-    totals["rows_in_equals_written_plus_dropped"] = totals["rows_in"] == totals["written_docs"] + sum(totals["dropped"].values())
-    return {"tool": "part_invariants.py", "code_sha256": _code_sha256(), "ok": not problems, "totals": totals,
+              "dropped": total("dropped"), "excluded": total("excluded")}
+    totals["rows_in_equals_written_plus_dropped_plus_excluded"] = \
+        totals["rows_in"] == totals["written_docs"] + sum(totals["dropped"].values()) + sum(totals["excluded"].values())
+    run = {"shards_summary_sha256": _sha256(shards_dir / "shards_summary.json"),
+           "clean_job_summary_sha256": _sha256(clean_dir / "job_summary.json"),
+           "ledger_summary_sha256": _sha256(ledger_dir / "ledger_summary.json"),
+           "inventory_sha256": inv["sha256"] if inv else None, "inventory_parts": len(inv["parts"]) if inv else None,
+           "validation_fraction": fraction}
+    return {"tool": "part_invariants.py", "code_sha256": _code_sha256(), "ok": not problems, "run": run, "totals": totals,
             "problems": problems, "parts": parts}
 
 
@@ -245,13 +347,13 @@ def write(result, out):
     with open(out / "part_invariants.json", "w", encoding="utf-8", newline="\n") as f:
         json.dump(result, f, indent=1, sort_keys=True)
         f.write("\n")
-    reasons = sorted({r for p in result["parts"].values() for r in p["dropped"]})
+    reasons = sorted({r for p in result["parts"].values() for r in (*p["dropped"], *p["excluded"])})
     with open(out / "part_invariants.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
-        w.writerow(["part", "status", "rows_in", "written_docs", "written_tokens", "dropped_total"] + reasons)
+        w.writerow(["part", "status", "rows_in", "written_docs", "written_tokens", "dropped_total", "excluded_total"] + reasons)
         for key, p in result["parts"].items():
-            w.writerow([key, p["status"], p["rows_in"], p["written_docs"], p["written_tokens"], p["dropped_total"]]
-                       + [p["dropped"].get(r, 0) for r in reasons])
+            w.writerow([key, p["status"], p["rows_in"], p["written_docs"], p["written_tokens"], p["dropped_total"],
+                        p["excluded_total"]] + [p["dropped"].get(r, p["excluded"].get(r, 0)) for r in reasons])
 
 
 def main(argv=None):
@@ -260,17 +362,20 @@ def main(argv=None):
     ap.add_argument("--clean", type=Path)
     ap.add_argument("--ledger", type=Path)
     ap.add_argument("--shards", type=Path)
+    ap.add_argument("--inventory", type=Path, help="the run's expected inventory (inventory_check.py); deletion needs it")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     dirs = {k: getattr(a, k) or (a.run / k if a.run else None) for k in ("clean", "ledger", "shards")}
     if None in dirs.values():
         ap.error("give --run, or all of --clean, --ledger and --shards")
-    result = check(dirs["clean"], dirs["ledger"], dirs["shards"])
+    result = check(dirs["clean"], dirs["ledger"], dirs["shards"], a.inventory,
+                   a.run / "pipeline_manifest.json" if a.run else None)
     write(result, a.out)
     t = result["totals"]
     print(json.dumps({"ok": result["ok"], "parts": t["parts"], "parts_failed": t["parts_failed"], "shards": t["shards"],
                       "rows_in": t["rows_in"], "written_docs": t["written_docs"], "written_tokens": t["written_tokens"],
-                      "dropped": t["dropped"]}, indent=1))
+                      "dropped": t["dropped"], "excluded": t["excluded"],
+                      "inventory_sha256": result["run"]["inventory_sha256"]}, indent=1))
     for p in result["problems"][:50]:
         print("FAIL", p, file=sys.stderr)
     return 0 if result["ok"] else 1

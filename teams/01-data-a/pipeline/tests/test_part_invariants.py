@@ -5,7 +5,8 @@ clean_job.py's reports, shard_writer.py's shard files and run_shards.py's summar
 
 The run: train/code-go/part-00000 has 6 raw rows (cleaner drop by RULE-A, a dedup copy, an F2 drop, 3 final: 2 written,
 1 left out as secret); train/en-dclm/part-00000 has 3 (a drop by RULE-B, 2 written); heldout/code-go/part-00000 has 2,
-both final and not sharded.
+both final and not sharded (--split train). The run has the clean job's job_summary.json, the ledger's
+ledger_summary.json and an expected inventory next to it, in the shapes inventory_check.py reads.
 """
 import hashlib
 import json
@@ -21,6 +22,7 @@ import pytest
 from conftest import PIPELINE
 import part_invariants as pi
 import s3_readback as s3r
+from validation_slice import in_slice
 
 EOS = 130822
 # raw part -> [(doc_id, ledger final outcome, n_tokens if written, left-out reason)]
@@ -33,6 +35,9 @@ RUN = {
     ("heldout", "code-go/part-00000.parquet"): [("h0", "kept", None, None), ("h1", "kept", None, None)],
 }
 RULES = {("train", "code-go/part-00000.parquet"): "RULE-A", ("train", "en-dclm/part-00000.parquet"): "RULE-B"}
+RAW_SHA = {f"{split}/{part}": hashlib.sha256(f"{split}/{part}".encode()).hexdigest() for split, part in RUN}
+MANIFEST_SHA = "ab" * 32
+HELD = "heldout/code-go/part-00000.parquet"
 
 
 def sha(path):
@@ -45,15 +50,20 @@ def write_ledger(run):
         pack = part.split("/")[0]
         kept = [d for d in docs if d[1] != "dropped_by_clean"]
         for i, (doc_id, final, _, _) in enumerate(docs):
-            row = {"split": split, "part": part, "doc_id": doc_id, "final": final,
+            row = {"split": split, "part": part, "pack_id": pack, "doc_id": doc_id, "final": final,
                    "clean_action": "drop" if final == "dropped_by_clean" else "keep",
                    "dedup_role": "removed" if final == "removed_by_dedup" else ("none" if final != "dropped_by_clean" else None),
                    "f2_action": {"dropped_by_f2": "dropped", "kept": "kept"}.get(final),
                    "final_part": part if final == "kept" else None}
             by_pack.setdefault((split, pack), []).append(row)
+    kept = {}
     for (split, pack), rows in by_pack.items():
         (run / "ledger" / split).mkdir(parents=True, exist_ok=True)
         pq.write_table(pa.Table.from_pylist(rows), run / "ledger" / split / f"{pack}.parquet")
+        kept.setdefault(pack, {})[split] = {"kept": sum(r["final"] == "kept" for r in rows)}
+    summary = {"clean_mode": "B", "inputs": {"raw": {"files": [{"part": k, "sha256": v} for k, v in RAW_SHA.items()]}},
+               "by_pack": kept}
+    (run / "ledger" / "ledger_summary.json").write_text(json.dumps(summary), encoding="utf-8")
 
 
 def write_reports(run):
@@ -61,12 +71,23 @@ def write_reports(run):
         drops = sum(d[1] == "dropped_by_clean" for d in docs)
         rule = RULES.get((split, part), "RULE-A")
         report = {"part": f"{split}/{part}", "input_rows": len(docs), "output_rows": len(docs) - drops, "errors": 0,
+                  "input_sha256": RAW_SHA[f"{split}/{part}"],
                   "actions": {"keep": len(docs) - drops, "fix": 0, "drop": drops},
                   "rule_counts": {rule: {"keep": len(docs) - drops, "fix": 0, "drop": drops, "error": 0},
                                   "RULE-C": {"keep": len(docs) - drops, "fix": 0, "drop": 0, "error": 0}}}
         path = run / "clean" / "reports" / split / (part + ".json")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(report), encoding="utf-8")
+    job = {"errors": 0, "expected_parts": len(RUN), "completed_parts": len(RUN), "manifest_sha256": MANIFEST_SHA,
+           "parts": [{"part": f"{split}/{part}"} for split, part in RUN]}
+    (run / "clean" / "job_summary.json").write_text(json.dumps(job), encoding="utf-8")
+
+
+def write_inventory(path, held_expected="not_sharded"):
+    parts = [{"part": f"{split}/{part}", "raw_sha256": RAW_SHA[f"{split}/{part}"], "raw_rows": len(docs),
+              "expected": "written" if split == "train" else held_expected} for (split, part), docs in RUN.items()]
+    path.write_text(json.dumps({"input_manifest_sha256": MANIFEST_SHA, "packs": ["code-go", "en-dclm"], "parts": parts}),
+                    encoding="utf-8")
 
 
 def write_shard(out, sid, key, docs):
@@ -115,11 +136,16 @@ def run(tmp_path):
     write_ledger(run)
     write_reports(run)
     write_shards(run)
+    write_inventory(tmp_path / "inventory.json")
     return run
 
 
-def check(run):
-    return pi.check(run / "clean", run / "ledger", run / "shards")
+def inventory(run):
+    return run.parent / "inventory.json"
+
+
+def check(run, with_inventory=True):
+    return pi.check(run / "clean", run / "ledger", run / "shards", inventory(run) if with_inventory else None)
 
 
 def edit_json(path, change):
@@ -136,10 +162,13 @@ def test_valid_run_passes_with_every_drop_named(run):
     go = r["parts"]["train/code-go/part-00000.parquet"]
     assert (go["rows_in"], go["written_docs"], go["written_tokens"]) == (6, 2, 8)
     assert go["dropped"] == {"clean:RULE-A": 1, "dedup:removed": 1, "f2:dropped": 1, "shard:secret": 1}
-    assert r["parts"]["heldout/code-go/part-00000.parquet"]["dropped"] == {"shard:not_sharded": 2}
+    held = r["parts"][HELD]
+    assert held["dropped"] == {} and held["excluded"] == {"shard:not_sharded": 2}  # held out on purpose, not a drop
     t = r["totals"]
     assert (t["rows_in"], t["written_docs"], t["written_tokens"], t["shards"]) == (11, 4, 14, 2)
-    assert t["rows_in_equals_written_plus_dropped"]
+    assert sum(t["dropped"].values()) == 5 and t["excluded"] == {"shard:not_sharded": 2}
+    assert t["rows_in_equals_written_plus_dropped_plus_excluded"]
+    assert r["run"]["inventory_sha256"] == sha(inventory(run)) and r["run"]["shards_summary_sha256"]
 
 
 def test_cleaner_drops_per_rule_must_add_up(run):
@@ -173,8 +202,8 @@ def test_a_final_row_neither_written_nor_left_out_fails(run):
     edit_json(run / "shards/shards_summary.json",
               lambda d: d["parts"]["train/code-go/part-00000.parquet"]["left_out"].update(secret=0))
     problems = check(run)["problems"]
-    assert any("3 final rows != 2 written + 0 left out" in p for p in problems)
-    assert any("rows in 6 != written 2 + dropped 3" in p for p in problems)
+    assert any("3 final rows != 2 written + 0 left out + 0 not in slice" in p for p in problems)
+    assert any("rows in 6 != written 2 + dropped 3 + excluded 0" in p for p in problems)
 
 
 def test_inconsistent_ledger_row_fails(run):
@@ -195,7 +224,8 @@ def test_missing_shard_file_and_unlisted_shard_fail(run):
 
 
 def test_cli_writes_outputs_and_exits_1_on_failure(run, tmp_path):
-    cmd = [sys.executable, "-I", str(PIPELINE / "part_invariants.py"), "--run", str(run), "--out", str(tmp_path / "ok")]
+    cmd = [sys.executable, "-I", str(PIPELINE / "part_invariants.py"), "--run", str(run), "--inventory", str(inventory(run)),
+           "--out", str(tmp_path / "ok")]
     assert subprocess.run(cmd, capture_output=True).returncode == 0
     report = json.loads((tmp_path / "ok/part_invariants.json").read_text(encoding="utf-8"))
     assert report["ok"] and (tmp_path / "ok/part_invariants.csv").read_text(encoding="utf-8").startswith("part,status")
@@ -203,6 +233,137 @@ def test_cli_writes_outputs_and_exits_1_on_failure(run, tmp_path):
     cmd[-1] = str(tmp_path / "bad")
     assert subprocess.run(cmd, capture_output=True).returncode == 1
     assert not json.loads((tmp_path / "bad/part_invariants.json").read_text(encoding="utf-8"))["ok"]
+
+
+# --- held-out accounting: the validation slice ---------------------------------------------------------------------------
+
+def slice_heldout(run, fraction, seed, written, not_in_slice=None, split="all"):
+    """Rewrite the held-out part as sharded with --split <split> --validation-fraction <fraction>: `written` of h0, h1
+    go to a validation shard of 4 tokens each; the summary records not_in_slice (left out when None)."""
+    out = run / "shards"
+    sid = "code-go-validation-000000"
+    tokens = write_shard(out, sid, HELD, [(d, 4) for d in written]) if written else 0  # no doc written: no shard
+    left = {r: 0 for r in ("secret", "empty", "special", "roundtrip", "oversize")}
+    if not_in_slice is not None:
+        left["not_in_slice"] = not_in_slice
+
+    def change(d):
+        d["settings"] = {"split": split, "validation_fraction": fraction, "validation_seed": seed}
+        d["parts"][HELD] = {"pack_id": "code-go", "status": "written" if written else "all_left_out", "rows_in_part": 2,
+                            "rows_read": 2, "truncated": False, "docs": len(written), "tokens": tokens, "left_out": left,
+                            "shards": [{"shard_id": sid, "docs": len(written), "tokens": tokens}] if written else []}
+    edit_json(out / "shards_summary.json", change)
+    write_inventory(inventory(run), held_expected=["written", "all_left_out"])
+
+
+def a_seed_with_one_doc_in_the_half_slice():
+    return next(s for s in range(1000) if [in_slice(s, "code-go", d, 0.5) for d in ("h0", "h1")] == [True, False])
+
+
+def test_sliced_heldout_not_in_slice_is_an_exclusion_recomputed_from_doc_ids(run):
+    seed = a_seed_with_one_doc_in_the_half_slice()
+    slice_heldout(run, 0.5, seed, ["h0"], not_in_slice=1)
+    r = check(run)
+    assert r["ok"], r["problems"]
+    assert r["parts"][HELD]["excluded"] == {"shard:not_in_slice": 1} and r["parts"][HELD]["dropped"] == {}
+
+
+def test_sliced_heldout_gap_is_never_taken_as_the_slice(run):
+    seed = a_seed_with_one_doc_in_the_half_slice()
+    slice_heldout(run, 0.5, seed, ["h0"], not_in_slice=None)  # one final row unexplained
+    problems = check(run)["problems"]
+    assert any("not_in_slice: shard summary 0, recomputed from the ledger's doc ids 1" in p for p in problems)
+    assert any("2 final rows != 1 written + 0 left out + 0 not in slice" in p for p in problems)
+
+
+def test_sliced_heldout_wrong_not_in_slice_count_fails(run):
+    seed = a_seed_with_one_doc_in_the_half_slice()
+    slice_heldout(run, 0.5, seed, [], not_in_slice=2)  # h0 is in the slice: it cannot be outside it
+    assert any("not_in_slice: shard summary 2, recomputed from the ledger's doc ids 1" in p for p in check(run)["problems"])
+
+
+def test_unsliced_heldout_with_fraction_1_cannot_claim_not_in_slice(run):
+    slice_heldout(run, 1.0, 7, ["h0"], not_in_slice=1)
+    problems = check(run)["problems"]
+    assert any("not_in_slice 1, but the part was not sliced (heldout, validation_fraction 1.0)" in p for p in problems)
+
+
+def test_unsliced_heldout_with_fraction_1_and_a_gap_fails(run):
+    slice_heldout(run, 1.0, 7, ["h0"], not_in_slice=None)
+    assert any("2 final rows != 1 written + 0 left out + 0 not in slice" in p for p in check(run)["problems"])
+
+
+def test_not_sharded_is_an_exclusion_only_when_split_leaves_the_folder_out(run):
+    edit_json(run / "shards/shards_summary.json", lambda d: d.update(settings={"split": "all"}))
+    assert any("not_sharded, but --split all shards the heldout parts" in p for p in check(run)["problems"])
+
+
+# --- shard header: G6's own check -----------------------------------------------------------------------------------------
+
+def test_shard_header_is_checked_by_the_loaders_open_shard(run):
+    path = run / "shards/en-dclm-train-000000.bin"
+    data = bytearray(path.read_bytes())
+    data[4:8] = (3).to_bytes(4, "little")  # version 3
+    path.write_bytes(bytes(data))
+    problems = check(run)["problems"]
+    assert any("en-dclm-train-000000.bin rejected by dataio.loader.open_shard" in p for p in problems)
+    assert any("token counts disagree" in p and ".bin header count = None" in p for p in problems)
+
+
+def test_shard_size_must_match_header_and_payload_bytes(run):
+    path = run / "shards/en-dclm-train-000000.bin"
+    path.write_bytes(path.read_bytes() + b"\0\0\0\0")
+    problems = check(run)["problems"]
+    assert any("open_shard" in p and "truncated or oversized" in p for p in problems)
+    assert any("payload_bytes" in p for p in problems)
+
+
+# --- coverage: cleaning reports, the clean job and the expected inventory ------------------------------------------------
+
+def test_a_missing_cleaning_report_fails(run):
+    (run / "clean/reports/train/en-dclm/part-00000.parquet.json").unlink()
+    problems = check(run)["problems"]
+    assert any("train/en-dclm/part-00000.parquet: no cleaning report" in p for p in problems)
+    assert any("clean: job_summary.json names 3 part(s), expects 3, 2 report(s) on disk" in p for p in problems)
+
+
+def test_the_clean_job_must_have_completed_every_expected_part(run):
+    edit_json(run / "clean/job_summary.json", lambda d: d.update(expected_parts=4, errors=1))
+    problems = check(run)["problems"]
+    assert any("completed_parts 3 != expected_parts 4" in p for p in problems)
+    assert any("records 1 error(s)" in p for p in problems)
+
+
+def test_an_inventory_part_missing_from_the_run_fails(run):
+    def add(d):
+        d["parts"].append({"part": "train/en-dclm/part-00001.parquet", "raw_sha256": "cd" * 32, "raw_rows": 5,
+                           "expected": "written"})
+    edit_json(inventory(run), add)
+    r = check(run)
+    assert not r["ok"]
+    assert any("train/en-dclm/part-00001.parquet: no cleaning report" in p for p in r["problems"])
+    assert any("not in shards_summary.json" in p for p in r["problems"])
+    assert any("the ledger holds exactly the listed parts" in p for p in r["problems"])
+
+
+def test_a_run_part_missing_from_the_inventory_fails(run):
+    edit_json(inventory(run), lambda d: d.update(parts=[p for p in d["parts"] if p["part"] != HELD]))
+    problems = check(run)["problems"]
+    assert any(f"{HELD}: not in the expected inventory" in p for p in problems)
+
+
+def test_a_raw_part_that_is_not_the_inventorys_fails(run):
+    edit_json(run / "clean/reports/train/en-dclm/part-00000.parquet.json", lambda d: d.update(input_sha256="ee" * 32))
+    assert any("input_sha256 is not the inventory's raw_sha256" in p for p in check(run)["problems"])
+
+
+def test_the_runs_recorded_inventory_is_required_and_must_match(run):
+    (run / "pipeline_manifest.json").write_text(json.dumps({"inventory": {"file": "inv.json", "sha256": "12" * 32}}),
+                                               encoding="utf-8")
+    manifest = run / "pipeline_manifest.json"
+    assert any("give --inventory" in p for p in pi.check(run / "clean", run / "ledger", run / "shards", None, manifest)["problems"])
+    assert any("is not the run's" in p
+               for p in pi.check(run / "clean", run / "ledger", run / "shards", inventory(run), manifest)["problems"])
 
 
 # --- s3_readback --------------------------------------------------------------------------------------------------------
@@ -234,6 +395,16 @@ class FakeS3:
 S3 = "s3://made-up-bucket/corpus/shards"
 
 
+def invariants(run, tmp_path, with_inventory=True):
+    out = tmp_path / "invariants"
+    pi.write(check(run, with_inventory), out)
+    return out / "part_invariants.json"
+
+
+def gate(run, receipt, report):
+    return s3r.gate(receipt, run / "shards", report, inventory(run))
+
+
 @pytest.fixture
 def uploaded(run):
     client = FakeS3()
@@ -247,7 +418,7 @@ def test_read_back_of_every_shard_allows_deletion(run, uploaded, tmp_path):
     assert r["counts"]["shards"] == 2 and r["counts"]["objects"] == 2 * 5 + 2 and r["counts"]["ok"] == 12
     receipt = tmp_path / "receipt.json"
     receipt.write_text(json.dumps(r), encoding="utf-8")
-    assert s3r.gate(receipt, run / "shards") == []
+    assert gate(run, receipt, invariants(run, tmp_path)) == []
 
 
 def test_a_changed_byte_in_s3_blocks_deletion(run, uploaded):
@@ -277,14 +448,17 @@ def test_dry_run_plans_without_network_and_never_allows_deletion(run, tmp_path):
     r = json.loads(out.read_text(encoding="utf-8"))
     assert code == 0 and r["dry_run"] and not r["raw_deletion_allowed"]
     assert {o["status"] for o in r["objects"]} == {"planned"} and r["counts"]["objects"] == 12
-    assert "the receipt is from a dry run" in s3r.gate(out, run / "shards")
+    assert "the receipt is from a dry run" in gate(run, out, invariants(run, tmp_path))
 
 
 def test_gate_refuses_when_the_shards_changed_after_the_read_back(run, uploaded, tmp_path):
     receipt = tmp_path / "receipt.json"
     receipt.write_text(json.dumps(s3r.verify(run / "shards", S3, client=uploaded)), encoding="utf-8")
+    report = invariants(run, tmp_path)
     edit_json(run / "shards/shards_summary.json", lambda d: d.update(run_id="another"))
-    assert any("shards changed after the read-back" in p for p in s3r.gate(receipt, run / "shards"))
+    problems = gate(run, receipt, report)
+    assert any("shards changed after the read-back" in p for p in problems)
+    assert any("invariants report was not made from this shard folder" in p for p in problems)
 
 
 def test_pack_split_layout_and_local_check(run, uploaded):
@@ -299,3 +473,60 @@ def test_pack_split_layout_and_local_check(run, uploaded):
 def test_bad_s3_uri_is_refused(run):
     with pytest.raises(ValueError):
         s3r.plan(run / "shards", "https://example.org/shards")
+
+
+# --- the deletion gate: invariants PASS and S3 PASS, bound to the same run and inventory ----------------------------------
+
+@pytest.fixture
+def receipt(run, uploaded, tmp_path):
+    path = tmp_path / "receipt.json"
+    path.write_text(json.dumps(s3r.verify(run / "shards", S3, client=uploaded)), encoding="utf-8")
+    return path
+
+
+def test_gate_refuses_failed_invariants(run, receipt, tmp_path):
+    edit_json(run / "clean/reports/train/en-dclm/part-00000.parquet.json", lambda d: d.update(errors=1))
+    problems = gate(run, receipt, invariants(run, tmp_path))
+    assert "the invariants report is not a PASS of part_invariants.py" in problems
+    assert any("1 part(s) did not pass the invariants" in p for p in problems)
+
+
+def test_gate_refuses_invariants_checked_without_or_against_another_inventory(run, receipt, tmp_path):
+    assert "the invariants were checked without the expected inventory" in gate(run, receipt, invariants(run, tmp_path, False))
+    report = invariants(run, tmp_path)
+    edit_json(inventory(run), lambda d: d.update(_note="changed after the check"))
+    assert any("checked against another inventory" in p for p in gate(run, receipt, report))
+
+
+def test_gate_refuses_an_inventory_part_missing_from_the_report(run, receipt, tmp_path):
+    report = invariants(run, tmp_path)
+    edit_json(report, lambda d: d["parts"].pop(HELD))
+    assert any("inventory part(s) missing from the invariants report" in p for p in gate(run, receipt, report))
+
+
+def test_gate_refuses_a_missing_invariants_report(run, receipt, tmp_path):
+    assert any("invariants report cannot be read" in p for p in gate(run, receipt, tmp_path / "none.json"))
+
+
+def test_gate_checks_every_recorded_read_hash_and_size(run, receipt, tmp_path):
+    report = invariants(run, tmp_path)
+    edit_json(receipt, lambda d: d["objects"][0].update(read_sha256="00" * 32))
+    assert any("not read back with the expected sha256 and size" in p for p in gate(run, receipt, report))
+    edit_json(receipt, lambda d: d["objects"][0].update(read_sha256=d["objects"][0]["sha256"], read_bytes=1))
+    assert any("not read back with the expected sha256 and size" in p for p in gate(run, receipt, report))
+
+
+def test_gate_needs_complete_object_coverage(run, receipt, tmp_path):
+    report = invariants(run, tmp_path)
+    edit_json(receipt, lambda d: d.update(objects=d["objects"][1:]))
+    assert any("1 object(s) not in the receipt" in p for p in gate(run, receipt, report))
+    edit_json(receipt, lambda d: d.update(objects=d["objects"] + d["objects"][:1]))
+    assert any("twice" in p for p in gate(run, receipt, report))
+
+
+def test_gate_cli_needs_invariants_and_inventory(run, receipt, tmp_path):
+    report = invariants(run, tmp_path)
+    base = [sys.executable, "-I", str(PIPELINE / "s3_readback.py"), "--gate", str(receipt), "--shards", str(run / "shards")]
+    assert subprocess.run(base, capture_output=True).returncode == 2
+    full = base + ["--invariants", str(report), "--inventory", str(inventory(run))]
+    assert subprocess.run(full, capture_output=True).returncode == 0
