@@ -111,6 +111,17 @@ def load_config(path):
     return cfg
 
 
+def rss_now_mb():
+    """{"anon": MB, "file": MB}: resident memory now, split into anonymous memory (what the job holds) and file pages
+    (memory-mapped signature files, which the kernel can drop). Linux only (/proc/self/status); None elsewhere."""
+    try:
+        f = {k: int(v.split()[0]) for k, v in (ln.split(":", 1) for ln in open("/proc/self/status") if ":" in ln)
+             if k in ("RssAnon", "RssFile")}
+        return {"anon": round(f["RssAnon"] / 1024, 1), "file": round(f["RssFile"] / 1024, 1)}
+    except (OSError, KeyError, ValueError):
+        return None
+
+
 def find_parts(root, splits):
     """[(split, part under the split, stem, record)] in minhash_overlap.py's order: splits in config order, parts sorted."""
     out = []
@@ -135,7 +146,7 @@ def run(cfg):
     import pyarrow as pa
     import pyarrow.parquet as pq
     t0 = time.time()
-    times, rss = {}, {}
+    times, rss, now = {}, {}, {}
     root, out = REPO / cfg["signatures"], REPO / cfg["out"]
     found = find_parts(root, cfg["splits"])
 
@@ -146,12 +157,18 @@ def run(cfg):
         rec = part_signature.verify(root, rel)
         if rec is None:
             raise Fatal(f"signature files of {rel} are missing or do not match their .json")
+        if rec["part"].replace("\\", "/")[: -len(".parquet")] != rel:
+            raise Fatal(f"{rel}.json is not a part's record: it maps onto {rec['part']} (a leftover file, such as a "
+                        "format-1 .nums.json? remove it)")
         if rec["split"] != split:
             raise Fatal(f"{rel}: recorded split {rec['split']} differs from its folder")
         if settings is None:
-            settings = rec["settings"]
+            settings, lib = rec["settings"], rec["versions"]
         elif rec["settings"] != settings:
             raise Fatal(f"{rel}: settings {rec['settings']} differ from {settings}")
+        elif rec["versions"] != lib:
+            raise Fatal(f"{rel}: signed with library versions {rec['versions']}, other parts with {lib} (code tokens "
+                        "depend on pygments): sign every part with the same versions")
         records.append(rec)
     hashes = settings["hashes"]
     r = cfg["rows_per_band"] or hashes // cfg["bands"]
@@ -165,8 +182,10 @@ def run(cfg):
         if not mpath.is_file():
             raise Fatal(f"manifest {cfg['manifest']} not found (the clean job writes cleaned_manifest.json)")
         manifest = json.loads(mpath.read_text(encoding="utf-8"))
-        if manifest.get("complete_sample") is False:
-            raise Fatal(f"{cfg['manifest']} is from a partial clean run (complete_sample: false); a global drop list "
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("parts"), list):
+            raise Fatal(f"{cfg['manifest']} is not a clean job's cleaned_manifest.json (no \"parts\" list)")
+        if manifest.get("complete_sample") is not True:
+            raise Fatal(f"{cfg['manifest']} is not from a complete clean run (complete_sample is not true); a global drop list "
                         "needs every part")
         listed = [p["part"].replace("\\", "/")[: -len(".parquet")] for p in manifest["parts"] if p["split"] in cfg["splits"]]
         if len(listed) != len(set(listed)):
@@ -236,7 +255,7 @@ def run(cfg):
         lo = int(code_start[i])
         return np.asarray(code_maps[code_part[i]][lo:lo + int(code_size[i])])
 
-    times["load"] = round(time.time() - t, 1); rss["load"] = peak_rss_mb()
+    times["load"] = round(time.time() - t, 1); rss["load"] = peak_rss_mb(); now["load"] = rss_now_mb()
 
     # 2. H1 (star edges per group of the same key sha256).
     t = time.time()
@@ -264,7 +283,7 @@ def run(cfg):
     ra, rb = word_keys // N, word_keys % N
     csame = D["sha"][ca] == D["sha"][cb] if len(ca) else np.zeros(0, bool)
     ca, cb = ca[~csame], cb[~csame]
-    times["lsh"] = round(time.time() - t, 1); rss["lsh"] = peak_rss_mb()
+    times["lsh"] = round(time.time() - t, 1); rss["lsh"] = peak_rss_mb(); now["lsh"] = rss_now_mb()
 
     # 4a. Exact word Jaccard from the stored hashes; expand representative pairs to every member of both H1 groups.
     t = time.time()
@@ -282,7 +301,7 @@ def run(cfg):
     wa, wb, scores = (np.concatenate(v) for v in (xa, xb, xs))
     o = np.argsort(wa * N + wb, kind="stable")
     wa, wb, scores = wa[o], wb[o], scores[o]
-    times["verify_words"] = round(time.time() - t, 1); rss["verify_words"] = peak_rss_mb()
+    times["verify_words"] = round(time.time() - t, 1); rss["verify_words"] = peak_rss_mb(); now["verify_words"] = rss_now_mb()
 
     # 4b. The rules (minhash_overlap.py step 4b), numbers and code tokens from the signature files.
     t = time.time()
@@ -349,7 +368,7 @@ def run(cfg):
         cs = exact_jaccard(code_tokens(code_pos[a]), code_tokens(code_pos[b]))[0]
         if cs >= THRESHOLDS["code"]:
             rule_rows.append((a, b, "H2", "", cs))
-    times["rules"] = round(time.time() - t, 1); rss["rules"] = peak_rss_mb()
+    times["rules"] = round(time.time() - t, 1); rss["rules"] = peak_rss_mb(); now["rules"] = rss_now_mb()
 
     # 5. dedup.py's input files, then dedup.py itself.
     t = time.time()
@@ -372,8 +391,9 @@ def run(cfg):
     dcfg = {**dedup.DEFAULTS, **{k: cfg[k] for k in DEDUP_KEYS},
             "results": str(Path(cfg["out"]) / "overlap"), "inputs": cfg["inputs"], "out": str(Path(cfg["out"]) / "dedup")}
     dcfg.pop("h3", None)
+    now["before_dedup"] = rss_now_mb()
     dedup.run(dcfg)
-    times["dedup"] = round(time.time() - t, 1)
+    times["dedup"] = round(time.time() - t, 1); now["dedup"] = rss_now_mb()
 
     # 6. ONE drop list, with the reason and the kept copy, from dedup.py's remove list and log.
     dd = out / "dedup"
@@ -431,8 +451,8 @@ def run(cfg):
                                        or "not guaranteed: " + "; ".join(
                                            ([f"{unresolved} text/code pairs unresolved (set inputs)"] if unresolved else [])
                                            + ([] if cfg["inputs"] else ["no inputs, so rule 2 (url) decides nothing: which "
-                                               "copy survives may differ from a run with inputs; how many are dropped "
-                                               "does not"])
+                                               "copy survives may differ from a run with inputs (rule 2 alone never "
+                                               "changes how many are dropped)"])
                                            + ([f"{cfg['bands']}x{r} uses {cfg['bands'] * r} of {hashes} hashes, unlike a "
                                                f"{cfg['bands'] * r}-hash signing"] if r * cfg["bands"] != hashes else [])),
         "invariants": invariants,
@@ -440,7 +460,8 @@ def run(cfg):
         "dedup_clusters_decided_by_rule": dsum.get("clusters_decided_by_rule"),
         "signature_parts": [{"part": r_["part"], "documents": r_["documents"], "cleaned_part_sha256": r_["cleaned_part_sha256"],
                              "files": r_["files"]} for r_ in records],
-        "stage_seconds": times, "peak_rss_mb_after_stage": rss, "wall_seconds": round(time.time() - t0, 1),
+        "stage_seconds": times, "peak_rss_mb_after_stage": rss,
+        "rss_now_mb_after_stage": now, "wall_seconds": round(time.time() - t0, 1),
         "peak_rss_mb": peak_rss_mb(),
         "versions": {"python": platform.python_version(), "numpy": np.__version__, "pyarrow": pa.__version__},
         "outputs": {"drop_list.csv": {"rows": len(drops), "sha256": sha256_file(out / "drop_list.csv")}},

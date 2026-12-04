@@ -401,8 +401,8 @@ def invariants(run, tmp_path, with_inventory=True):
     return out / "part_invariants.json"
 
 
-def gate(run, receipt, report):
-    return s3r.gate(receipt, run / "shards", report, inventory(run))
+def gate(run, receipt, report, s3=None):
+    return s3r.gate(receipt, run / "shards", report, inventory(run), s3=s3 or S3)
 
 
 @pytest.fixture
@@ -530,7 +530,14 @@ def test_gate_cli_needs_invariants_and_inventory(run, receipt, tmp_path):
     base = [sys.executable, "-I", str(PIPELINE / "s3_readback.py"), "--gate", str(receipt), "--shards", str(run / "shards")]
     assert subprocess.run(base, capture_output=True).returncode == 2
     full = base + ["--invariants", str(report), "--inventory", str(inventory(run))]
-    assert subprocess.run(full, capture_output=True).returncode == 0
+    assert subprocess.run(full, capture_output=True).returncode == 2  # --s3 is required too
+    cleared = tmp_path / "cleared.json"
+    done = subprocess.run(full + ["--s3", S3, "--cleared-out", str(cleared)], capture_output=True)
+    assert done.returncode == 0, done.stderr
+    lists = json.loads(cleared.read_text(encoding="utf-8"))
+    assert lists["raw_parts_cleared"] == ["train/code-go/part-00000.parquet", "train/en-dclm/part-00000.parquet"]
+    assert [x["part"] for x in lists["raw_parts_not_cleared"]] == [HELD]
+    assert "shard:not_sharded" in lists["raw_parts_not_cleared"][0]["why"]
 
 
 def test_gate_needs_the_report_and_the_receipt_on_the_same_manifest_list(run, uploaded, tmp_path):
@@ -586,3 +593,109 @@ def test_gate_refuses_a_receipt_made_without_the_local_check(run, uploaded, tmp_
     assert json.loads(receipt.read_text(encoding="utf-8"))["verified"]
     assert gate(run, receipt, invariants(run, tmp_path)) == [
         "the read-back did not hash the local shard files against their manifests (made with --no-check-local)"]
+
+
+# --- R3 follow-up (review comments on #1337 by `sourav-dhar` and `kunal2016`) -------------------------------------------------
+
+def test_left_out_keys_are_the_writers_and_counts_whole_numbers(run):
+    sys.path.insert(0, str(PIPELINE.parent / "shards"))
+    import shard_writer
+    assert pi.LEFT_OUT == shard_writer.LEFT_OUT
+    edit_json(run / "shards/shards_summary.json",
+              lambda d: d["parts"]["train/code-go/part-00000.parquet"]["left_out"].update(dropped_by_r2=1, empty=-1))
+    problems = check(run)["problems"]
+    assert any("left_out has an unknown reason" in p and "dropped_by_r2" in p and "'empty': -1" in p for p in problems)
+
+
+def test_dedup_removals_are_split_by_the_ledgers_match_rule(run):
+    path = run / "ledger/train/code-go.parquet"
+    rows = pq.read_table(path).to_pylist()
+    for r in rows:
+        r["dedup_match_rule"] = "H2" if r["final"] == "removed_by_dedup" else None
+    pq.write_table(pa.Table.from_pylist(rows), path)
+    r = check(run)
+    assert r["ok"], r["problems"]
+    assert r["parts"]["train/code-go/part-00000.parquet"]["dropped"]["dedup:H2"] == 1
+    assert "dedup:removed" not in r["parts"]["train/code-go/part-00000.parquet"]["dropped"]
+
+
+def test_a_truncated_index_names_its_shard_and_the_report_is_written(run, tmp_path):
+    idx = run / "shards/en-dclm-train-000000.idx.npy"
+    idx.write_bytes(idx.read_bytes()[:40])
+    r = check(run)
+    assert any("shard en-dclm-train-000000: its .idx.npy or .docs.parquet cannot be read" in p for p in r["problems"])
+    pi.write(r, tmp_path / "rep")
+    assert (tmp_path / "rep/part_invariants.json").is_file()
+
+
+def test_the_run_block_names_the_tokenizer_and_eos(run, tmp_path):
+    for m in (run / "shards").glob("*-train-000000.json"):
+        edit_json(m, lambda d: d.update(tokenizer_sha256="ab" * 32, eos_token_id=EOS))
+    r = check(run)
+    assert (r["run"]["tokenizer_sha256"], r["run"]["eos_token_id"]) == ("ab" * 32, EOS)
+    edit_json(run / "shards/en-dclm-train-000000.json", lambda d: d.update(eos_token_id=1))
+    assert any("more than one tokenizer or EOS id" in p for p in check(run)["problems"])
+
+
+def write_drop_list(path, rows):
+    import csv
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["pack_id", "split", "part", "row_in_part", "doc_id", "reason"])
+        for split, part, row, doc, reason in rows:
+            w.writerow([part.split("/")[0], split, part, row, doc, reason])
+    return path
+
+
+def test_the_drop_list_is_a_second_balance_on_the_written_documents(run, tmp_path):
+    dl = write_drop_list(tmp_path / "drop_list.csv", [("train", "code-go/part-00000.parquet", 3, "g3", "H1"),
+                                                       ("train", "en-dclm/part-00000.parquet", 0, "e0", "licence"),
+                                                       ("heldout", "code-go/part-00000.parquet", 0, "h0", "H2")])
+    r = pi.check(run / "clean", run / "ledger", run / "shards", inventory(run), drop_list=dl)
+    assert r["ok"], r["problems"]
+    go = r["parts"]["train/code-go/part-00000.parquet"]
+    assert go["drop_list"] == {"drop_list:H1": 1} and go["served_docs"] == 1
+    assert r["parts"]["train/en-dclm/part-00000.parquet"]["drop_list"] == {"drop_list:licence": 1}
+    assert "drop_list" not in r["parts"][HELD]  # held-out, not sharded: counted apart
+    t = r["totals"]
+    assert t["drop_list"] == {"drop_list:H1": 1, "drop_list:licence": 1} and t["drop_list_rows_without_shard"] == 1
+    assert t["served_docs"] == t["written_docs"] - 2 and r["run"]["drop_list_sha256"] == sha(dl)
+
+
+def test_a_drop_list_row_the_shards_do_not_hold_fails(run, tmp_path):
+    dl = write_drop_list(tmp_path / "drop_list.csv", [("train", "code-go/part-00000.parquet", 0, "g0", "H1"),
+                                                       ("train", "pk-x/part-00000.parquet", 0, "x0", "H2")])
+    problems = pi.check(run / "clean", run / "ledger", run / "shards", inventory(run), drop_list=dl)["problems"]
+    assert any("doc_id g0; the part's shards hold 0" in p for p in problems)  # g0 was dropped by the cleaner
+    assert any("drop list names 1 part(s) that are not in this run" in p for p in problems)
+
+
+def test_gate_needs_the_s3_prefix_of_the_receipt(run, receipt, tmp_path):
+    report = invariants(run, tmp_path)
+    assert gate(run, receipt, report) == []
+    problems = gate(run, receipt, report, s3="s3://rehearsal-bucket/corpus/shards")
+    assert any("the receipt is a read-back of s3://made-up-bucket/corpus/shards" in p for p in problems)
+
+
+def test_held_out_parts_that_are_not_sharded_are_not_cleared(run, tmp_path):
+    cleared, not_cleared = s3r.raw_parts(invariants(run, tmp_path))
+    assert HELD not in cleared and [x["part"] for x in not_cleared] == [HELD]
+    seed = a_seed_with_one_doc_in_the_half_slice()
+    slice_heldout(run, 0.5, seed, ["h0"], not_in_slice=1)
+    cleared, not_cleared = s3r.raw_parts(invariants(run, tmp_path))
+    assert [x["part"] for x in not_cleared] == [HELD] and "shard:not_in_slice" in not_cleared[0]["why"]
+
+
+def test_a_real_read_back_uses_a_pool_as_large_as_the_workers(run, monkeypatch):
+    import types
+    seen = {}
+
+    class Client(FakeS3):
+        pass
+    fake_boto3 = types.SimpleNamespace(client=lambda name, config=None: seen.update(config=config) or Client())
+    fake_config = types.SimpleNamespace(Config=lambda **kw: kw)
+    monkeypatch.setitem(sys.modules, "boto3", fake_boto3)
+    monkeypatch.setitem(sys.modules, "botocore", types.SimpleNamespace(config=fake_config))
+    monkeypatch.setitem(sys.modules, "botocore.config", fake_config)
+    s3r.verify(run / "shards", S3, workers=16)
+    assert seen["config"] == {"max_pool_connections": 16, "retries": {"max_attempts": 5, "mode": "standard"}}

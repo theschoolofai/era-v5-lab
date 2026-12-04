@@ -10,7 +10,8 @@ review on #1310: add the two NVIDIA rows of #959 (Nemotron-CC, real and syntheti
 Input: `source_list_v1_sources.csv`, one row per source: lane, pack_id, status, hub_id, revision (the pin), paths
 (';'-separated folders or files on the Hub), licence, licence_source, special_terms (empty, or the term and where it is
 written), select (empty, or a text every listed file's path must contain: how two sources share one index), sizes
-(empty: read each file's size; otherwise why the sizes of an index source are not read).
+(empty: read each file's size; otherwise why the sizes of an index source are not read), note (empty, or what the
+source's files hold when that is not plain text, such as metadata only; it starts the row's note).
 - The corpus-v1 packs and the other lanes take their pins from Team 1's dataset list
   (`teams/01-data-a/supply/dataset_list.csv`, #959). FineWeb-2 packs and FinePDFs pin the `train` split only.
 - The new Indic languages take theirs from #1223.
@@ -242,6 +243,7 @@ def build(sources, fetch_info=None, fetch_files=None, fetch_bytes=None, fetch_si
         if files and hidden:
             note = f"{hidden} of {len(files)} files without sha256" + (" (gated: the Hub hides it without a token)"
                                                                        if gated.startswith("yes") else "")
+        note = "; ".join(x for x in ((s.get("note") or "").strip(), note) if x)
         r.update(files=len(files), bytes=total, size_gb=f"{total / 1e9:.3f}", gated=gated, worker=worker(gated, sp),
                  pin_is_main="yes" if i.get("sha") == s["revision"] else f"no (main is {str(i.get('sha'))[:8]})",
                  file_list_sha256=file_list_sha256(files) if files else "",

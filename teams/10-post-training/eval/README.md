@@ -85,7 +85,7 @@ ports into the production tree.
 
 | File | What it is |
 |---|---|
-| `effort_manifest_v3_proposed.json` | v2 plus the 15 Indic slots: 100 of 100 slots resolved, `manifest_sha256` `e75f05fd…` (rebuilt 3 Dec after TSAI's reviews on #1290 and #1305; earlier builds `b7c85f50…`, `7eebc085…`). Every v2 slot is an equal object. |
+| `effort_manifest_v3_proposed.json` | v2 plus the 15 Indic slots: 100 of 100 slots resolved, `manifest_sha256` `527dea02…` (4 Dec: reviewers recorded, TSAI's follow-up on #1305; earlier builds `b7c85f50…`, `7eebc085…`, `e75f05fd…`, `88bcc768…` from #1326). Every v2 slot is an equal object. |
 | `r1_benchmark.py` | The R1 interface: `ModelConfig`, `load_config`, `load_benchmark`, `benchmark_prompts`, `label_ceilings`, `plan`, `run`. Every plan and run takes a model config (context = sequence length) and refuses a backend that serves another context. |
 | `r1_config_dryrun2.json` | The default config: `dryrun2-1234`, context 2048 (its checkpoint manifest `block_size`). Replace with the production config TSAI sets on 5 Dec. |
 | `r1_report.py` | Per category x label readout of a run (correct, censored at cap, unsupported, median tokens, tok/s). |

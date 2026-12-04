@@ -10,6 +10,8 @@ In a matched-workload repeat at seed 1234, protected W8 Dynamic took eight optim
 
 At seed 4242, BF16 Dynamic scored 6.64% pass@1 and BF16 R3-idx scored 5.86%. The +0.78-point difference [95% interval -2.34, +4.30] fell between the preregistered decision thresholds. BF16 Dynamic and R3-idx took 10 and 6 optimizer updates, respectively. The paired intervals resample problems within a trained comparison and do not estimate variation across training seeds.
 
+Across the three repeated training arms, pass@1 fell by 2.34, 3.52 and 5.47 percentage points, enough variation to overturn the protected W8 ordering and leave the follow-up without a stable ranking.
+
 ## Evidence
 
 - [Study 15 recorded events](study15/run_events.json) and [Study 15B recorded events](study15b/run_events.json), extracted from the original logs using an allowlist of phase, arm, step, update and timing fields. Study 15 event times restart at invocation boundaries.
