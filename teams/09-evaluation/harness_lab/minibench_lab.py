@@ -47,7 +47,7 @@ INTERNAL_ONLY = {"hellaswag_cloze"}
 CLEARED_PREFIXES = ("mmlu_cloze", "milu_", "arith_v1_", "latex_v1_")
 ITEM_PINS = {
     "full": "0531d97b5314505311ed70b05d938299fbca82bc35b36ffd000bd116845927e6",
-    "quick": "756a3e791dbca23abf799fd9584fcb560e633b13ce5bbc95a70c0be89dfb0de0",
+    "quick": "c71ea2576e8763ece76030c8a1ca815ae019835d2b090e60fe205267ab036cc9",
 }
 # Suite revision 1 (#929): its 15 tasks render byte for byte the same in revision 2 (tests check this).
 REVISION_1_TASKS = ("arc_easy_cloze", "arc_challenge_cloze", "hellaswag_cloze", "mmlu_cloze", "milu_Hindi_cloze",

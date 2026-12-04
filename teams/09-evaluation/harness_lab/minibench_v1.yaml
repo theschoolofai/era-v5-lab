@@ -45,7 +45,7 @@ datasets:
       crosssum_in/crosssum_english-te_test.json: d46cc2b6e4fe781c7d7d2f43b549abbd144da681dba6328f24f34c3394f2ce27
 profiles:
   full: {arc: 100, hellaswag: 100, mmlu_per_subject: 3, milu_per_language: 50, code_per_set: 50, arithmetic_per_kind: 50, latex_per_kind: 50, science_per_category: 50, indic_gen_per_language: 25}
-  quick: {arc: 32, hellaswag: 32, mmlu_per_subject: 1, milu_per_language: 20, code_per_set: 16, arithmetic_per_kind: 20, latex_per_kind: 20, science_per_category: 16, indic_gen_per_language: 8}
+  quick: {arc: 32, hellaswag: 32, mmlu_per_subject: 1, milu_per_language: 20, code_per_set: 16, arithmetic_per_kind: 20, latex_per_kind: 20, science_per_category: 8, indic_gen_per_language: 8}
   smoke: {arc: 1, hellaswag: 1, mmlu_per_subject: 1, milu_per_language: 1, code_per_set: 1, arithmetic_per_kind: 1, latex_per_kind: 1, science_per_category: 1, indic_gen_per_language: 1}
 arithmetic:
   seed: 20261128
