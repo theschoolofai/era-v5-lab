@@ -60,6 +60,9 @@ def read_part_manifests(folder):
         elif any(deferred.get(s) != provenance.DEFERRED for s in ("overlap", "dedup", "apply")):
             problems.append(f"{key}: the part manifest does not record overlap, dedup and apply as deferred to the global "
                             f"drop list ({deferred})")
+        elif not ((m.get("minhash") or {}).get("files")):
+            problems.append(f"{key}: the part manifest names no MinHash signature files: the global dedup could not have read "
+                            "this part")
         elif key in found:
             problems.append(f"{key}: two part manifests ({found[key][0]} and {path}), raw sha256 "
                             f"{found[key][1]['raw_input']['sha256'][:12]}… and {m['raw_input']['sha256'][:12]}…: two source "
@@ -88,6 +91,18 @@ def reconcile(parts_dir, drop_list, global_summary, stamp=False):
     signed = {p["part"].replace("\\", "/"): p for p in gs.get("signature_parts") or []}
     manifests, found_problems = read_part_manifests(parts_dir)
     problems += found_problems
+    shard_ids = Counter()  # Team 6's loader refuses a shard_id found twice: catch it here, before anything loads
+    for path in Path(parts_dir).rglob("*.json"):
+        try:
+            m = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if isinstance(m, dict) and m.get("schema_version") == "shard-v1":
+            shard_ids[m.get("shard_id")] += 1
+    twice = sorted(s for s, n in shard_ids.items() if n > 1)
+    if twice:
+        problems.append(f"{len(twice)} shard_id(s) found more than once across the parts' folders, e.g. {twice[:3]}: each "
+                        "worker numbers its pack's shards from 000000, so the loader would refuse them")
     rows = drop_rows(drop_list)
     report = []
     for key in sorted(set(manifests) | set(signed)):

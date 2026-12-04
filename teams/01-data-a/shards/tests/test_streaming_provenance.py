@@ -493,17 +493,29 @@ def test_a_changed_signature_file_fails_the_part(tmp_path, cfg, table, dictionar
 
 
 def test_two_parts_of_one_pack_from_two_workers(tmp_path, cfg, table, dictionary):
-    """TSAI's question 2. With distinct part names (one per source file) the two parts reconcile; two source files
-    streamed under the same part name are refused, never mixed: the drop list and the loader key on split, pack and part."""
+    """TSAI's question 2 and smitasasindran's review: two workers, two parts of one pack. Each worker numbers its pack's
+    shards from 000000 in its own --out, so even with distinct part names both write pk-a-train-000000, which Team 6's
+    loader refuses (shard_id found more than once). The reconcile refuses it first, all or nothing. With one part name per
+    source file and unique shard numbers (not yet given by the stream) the parts would reconcile; under one part name, the
+    reconcile also names the two raw sha256 values."""
     store, cleaned = tmp_path / "store", {}
     for worker, part, raw in (("w1", "pk-a/part-00000.parquet", "src-1.parquet"), ("w2", "pk-a/part-00001.parquet", "src-2.parquet")):
         work = tmp_path / worker
         stream_part(work, cfg, "train", part, rows("pk-a", worker), raw=raw)
         assert shards(work, cfg, table, store / worker, dictionary) == 0
         cleaned[f"train/{part}"] = sha(work / f"00-clean/train/{part}")
+    assert {p.name for p in store.rglob("pk-a-train-*.json") if not p.name.endswith(".quality_report.json")} == {"pk-a-train-000000.json"}
     dl, gs = global_dedup(tmp_path / "gd", cleaned, [("train", "pk-a/part-00001.parquet", 0, "w20")])
     r = rdl.reconcile(store, dl, gs, stamp=True)
-    assert r["ok"] and r["counts"]["parts"] == 2
+    assert not r["ok"] and not r["stamped"]
+    assert any("shard_id(s) found more than once" in p and "pk-a-train-000000" in p for p in r["problems"])
+    # the second worker's shards renumbered (as a unique allocation would): now the two parts reconcile
+    for f in sorted((store / "w2").glob("pk-a-train-000000*")):
+        f.rename(f.with_name(f.name.replace("000000", "000001")))
+    m = store / "w2/pk-a-train-000001.json"
+    edit_json(m, shard_id="pk-a-train-000001")
+    r = rdl.reconcile(store, dl, gs, stamp=True)
+    assert r["ok"], r["problems"]
     assert {e["part"]: e["drop_list_rows"] for e in r["parts"]} == {"train/pk-a/part-00000.parquet": 0,
                                                                     "train/pk-a/part-00001.parquet": 1}
     # the same part name for two source files
@@ -515,6 +527,24 @@ def test_two_parts_of_one_pack_from_two_workers(tmp_path, cfg, table, dictionary
     r = rdl.reconcile(store2, dl, gs, stamp=True)
     assert not r["ok"] and not r["stamped"]
     assert any("two source files streamed under one part name" in p for p in r["problems"])
+
+
+def test_the_reconcile_refuses_a_part_manifest_without_signatures(streamed, tmp_path):
+    store, cleaned = streamed
+    dl, gs = global_dedup(tmp_path / "gd", cleaned, [])
+    path = store / "pk-a/parts/train/pk-a/part-00000.parquet.json"
+    edit_json(path, minhash={"files": {}})
+    r = rdl.reconcile(store, dl, gs, stamp=True)
+    assert not r["ok"] and any("names no MinHash signature files" in p for p in r["problems"])
+
+
+def test_dedup_counts_are_null_not_zero_in_streaming(work, cfg, table, tmp_path, dictionary):
+    p = load(work, cfg)
+    assert p["counts"]["removed_by_dedup"] is None and p["dedup"]["removed"] is None
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    report = json.loads((out / "pk-a-train-000000.quality_report.json").read_text(encoding="utf-8"))
+    assert report["upstream"]["removed_by_dedup"] is None and report["upstream"]["counts"]["removed_by_dedup"] is None
 
 
 def test_the_stage_template_runs_f2_part_not_run_f2_v3():

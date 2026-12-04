@@ -429,13 +429,13 @@ def load_streamed(input_part, manifest):
         "raw_input": {"sha256": cleaned["input_sha256"], "part": f"{split}/{part}"},
         "clean": {"clean_py_sha256": job["clean_sha256"], "status": cleaned.get("status"),
                   "config_sha256": job["config_sha256"], "cleaned_part_sha256": cleaned["output_sha256"], "summary": summary},
-        "dedup": {"status": DEFERRED, "drop_list_sha256": "", "removed_by_dedup": None, "removed": []},
+        "dedup": {"status": DEFERRED, "drop_list_sha256": "", "removed_by_dedup": None, "removed": None},  # not known yet
         "deferred": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED},
         "local": {"clean_dir": clean_dir.as_posix()},  # for the shard stage only; never written to a manifest
         "f2": {"set_sha256": f2["set_sha256"], "run_f2_py_sha256": f2.get("run_f2_py_sha256"), "dropped": f2.get("dropped", []),
                "report_sha256": sha256(report_path), "input_sha256": f2["input_sha256"], "output_sha256": f2["output_sha256"],
                "rows": f2["rows"], "kept": f2["kept"], "dropped_by_f2": f2["dropped_by_f2"]},
-        "counts": {"cleaned": f2["rows"], "removed_by_dedup": 0, "dropped_by_f2": f2["dropped_by_f2"], "final": rows},
+        "counts": {"cleaned": f2["rows"], "removed_by_dedup": None, "dropped_by_f2": f2["dropped_by_f2"], "final": rows},
         "pipeline": {"mode": "streaming", "manifest_sha256": sha256(manifest), "run_id": m.get("run_id"),
                      "git_commit": m.get("git_commit")},
         "record": record,
