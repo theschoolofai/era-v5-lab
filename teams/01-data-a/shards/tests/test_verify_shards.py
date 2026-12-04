@@ -48,9 +48,9 @@ def made(tmp_path, monkeypatch):
                     *baseline_spec_argv(BASE), "--any-tokenizer", "--pack-table", str(table), "--out", str(out)]) == 0
     m = SimpleNamespace(run=run, out=out, table=table, tokenizer=BASE)
 
-    def check(summary=True, tokenizer=None):
+    def check(summary=True, tokenizer=None, **kw):
         s = json.loads((out / "shards_summary.json").read_text(encoding="utf-8")) if summary is True else summary
-        return vs.verify(out, run / "pipeline_manifest.json", tokenizer or BASE, table, s, spec=SPEC)
+        return vs.verify(out, run / "pipeline_manifest.json", tokenizer or BASE, table, s, spec=SPEC, **kw)
     m.check = check
     return m
 
@@ -135,6 +135,52 @@ def test_a_wrong_header_count_is_caught(made):
     p.write_bytes(bytes(data))
     rehash(made)
     assert any("the header says 5 tokens" in x for x in made.check()[0])
+
+
+def set_header(made, values, start=3, sid=SID):
+    """Overwrite header slots start.. of the shard's .bin and rehash its manifest, so only the header checks can catch it."""
+    p = made.out / f"{sid}.bin"
+    data = bytearray(p.read_bytes())
+    data[4 * start:4 * start + len(values)] = values
+    p.write_bytes(bytes(data))
+    rehash(made, sid)
+
+
+def test_the_header_holds_the_manifests_tokenizer_sha256(made):
+    """R5: slots 3-10 are the tokenizer's sha256 (the manifest's), and a header holding another one is named."""
+    data = (made.out / f"{SID}.bin").read_bytes()
+    assert data[12:44] == bytes.fromhex(sha(BASE)) and not any(data[44:vs.HEADER_BYTES])
+    set_header(made, bytes.fromhex("ab" * 32))
+    assert made.check()[0] == [f"{SID}: {SID}.bin: header slots 3-10 hold tokenizer sha256 abababababab…, the manifest {sha(BASE)[:12]}…"]
+
+
+def test_a_shard_from_before_r5_is_named_unless_allowed(made):
+    """Zeros in slots 3-10 (what G6's write_shard() alone writes, as every shard before R5): a problem, unless allow_no_header_sha."""
+    set_header(made, bytes(32))
+    assert made.check()[0] == [f"{SID}: {SID}.bin: no tokenizer sha256 in header slots 3-10 (a shard written before R5; "
+                               "--allow-no-header-sha accepts it)"]
+    assert made.check(allow_no_header_sha=True)[0] == []
+
+
+def test_a_non_zero_header_slot_after_the_sha256_is_caught(made):
+    set_header(made, b"\x01", start=11)
+    assert made.check()[0] == [f"{SID}: {SID}.bin: header slots 11-255 are not all zero"]
+
+
+def test_each_written_part_records_its_shards_tokenizer_sha256(made):
+    """R5's part record: a written part's entry in shards_summary.json has its shards' tokenizer_sha256, the summary settings'.
+    A summary from before R5 (no such field) passes; a part entry naming another sha256 is named."""
+    s = json.loads((made.out / "shards_summary.json").read_text(encoding="utf-8"))
+    written = [e for e in s["parts"].values() if e["status"] == "written"]
+    assert len(written) == 3 and all(e["tokenizer_sha256"] == sha(BASE) == s["settings"]["tokenizer_sha256"] for e in written)
+    old = json.loads(json.dumps(s))
+    for e in old["parts"].values():
+        e.pop("tokenizer_sha256", None)
+    assert made.check(old)[0] == []
+    s["parts"]["train/pk-a/part-00000.parquet"]["tokenizer_sha256"] = "ab" * 32
+    problems = made.check(s)[0]
+    assert any("train/pk-a/part-00000.parquet: the summary gives the part tokenizer_sha256 abababababab…, its settings" in x for x in problems)
+    assert any(x.startswith(f"{SID}: the summary gives its part train/pk-a/part-00000.parquet tokenizer_sha256") for x in problems)
 
 
 def test_a_wrong_hash_in_the_manifest_is_caught(made):

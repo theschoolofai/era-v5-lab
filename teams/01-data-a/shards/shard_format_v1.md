@@ -17,13 +17,19 @@ has `"dedup": null` and its `inputs_sha256` uses the older line format. It is re
 
 | File | What | Format |
 |---|---|---|
-| `<shard_id>.bin` | the token IDs | a 1,024-byte header (256 little-endian int32: magic `20261025`, version `2`, token count, then zeros), then the tokens as little-endian uint32. Byte-compatible with G6's shards |
+| `<shard_id>.bin` | the token IDs | a 1,024-byte header (256 little-endian int32: magic `20261025`, version `2`, token count, the tokenizer's sha256 in slots 3–10, then zeros), then the tokens as little-endian uint32. Byte-compatible with G6's shards |
 | `<shard_id>.idx.npy` | where each document starts | `np.save` of int64, `doc_count + 1` entries: the start offset of each document, then `token_count` |
 | `<shard_id>.docs.parquet` | sample metadata, one row per document in shard order | `doc_id`, `input_part`, `input_row`, `n_tokens` (EOS included), `n_chars` (characters of the stored text), `n_bytes` (UTF-8 bytes of the tokenizer-normalized text, the bytes the doc's tokens decode to), `n_raw_bytes` (UTF-8 bytes of the stored, cleaned text, before the tokenizer's normalizer: **G9's bits-per-byte denominator**), `lang_label`. IDs and counts only, no text. Shards written before the byte columns were added have neither |
 | `<shard_id>.json` | the manifest | `shard_manifest_v1.template.json` |
 
 - **The `.bin` layout is Data's format,** byte-compatible with G6's (`teams/06-performance/dataio/loader.py` opens it), so
-  the perf loader reads our shards with no change. A header change is agreed with G6 and gets a new version.
+  the perf loader reads our shards with no change. A header change is agreed with G6; one that readers must parse gets a new
+  version. R5's sha256 in the free slots 3–10 kept version 2, as G6 asked (below).
+- **The tokenizer's sha256 in the header (R5):** slots 3–10 (bytes 12–43) hold the 32 bytes of the manifest's
+  `tokenizer_sha256`, written by `shard_writer.py` after G6's `write_shard()` and before the payload's sha256 is taken
+  (`verify_shards.SHA_SLOTS`, `header_sha()`). Slots 11–255 stay zero. The version stays `2`, as G6 asked: their loader
+  reads slots 0–2 and the size only, and `write_shard()` is not changed. A shard written before R5 has zeros there;
+  `verify_shards.py` and `audit/check_shard.py` name it unless given `--allow-no-header-sha`.
 - **uint32:** the vocab is 131,072 (max id 131,071), above the uint16 limit of 65,535.
 - **Documents, not packed sequences:** each document is its tokens followed by one EOS. A shard is not cut into
   fixed-length samples, so the sequence length is a training setting (8k now, 16k later, same shards). The `.idx.npy`
@@ -162,16 +168,19 @@ any `validation` or `val` folder, are reported as `not_sharded`, which is not an
   The same command run again into the same `--out` keeps every part already done whose shards have the sha256 their
   manifests give, removes what a stopped run left of the next one (its pack's files from that number on, and `.tmp`), and
   writes the rest. Other settings (`--tokens`, `--dataset-version`, tokenizer) are refused, as is an `--out` holding shards
-  but no summary. A part that fails is recorded and the run goes on; the exit code is 1 unless every part was written,
+  but no summary, and one whose summary was written before R5 (no `header_sha256_slots` in its settings), so one folder
+  never mixes headers with and without the tokenizer's sha256. A part that fails is recorded and the run goes on; the exit code is 1 unless every part was written,
   `empty`, `all_left_out` or `not_sharded`.
-- **`shards_summary.json`:** per part, `status` (written, empty, all_left_out, failed, skipped, not_sharded); for a written part `shards`, the
+- **`shards_summary.json`:** per part, `status` (written, empty, all_left_out, failed, skipped, not_sharded); for a written part
+  `tokenizer_sha256` (its shards' tokenizer, R5; an entry written before R5 has none), `shards`, the
   part-to-shards map (each `shard_id` with its docs, tokens and the rows `first_row`..`rows_read`-1 of the part it holds), the
   docs and tokens summed, `rows_read` of `rows_in_part`, `truncated` (rows never read: a writer fault, which reconcile fails
   as `not_reached`) and the docs left out per reason. Each shard's quality report lists the docs left out in its rows. A second run into the same `--out` (with `--pack`) adds to the
   summary; one made for another `run_id` is refused. The summary also records the `run_id` and the sha256 of `cleaning_pipeline.json`.
 - **Verification:** when the parts are done, `run_shards.py` checks the shards in `--out` against their files with
   `verify_shards.py`, not only what it just wrote: the five files and `cleaning_pipeline.json` exist with the manifest's sha256;
-  the `.bin` header and size, the index, the special ids and the metadata agree with the manifest; `language`, `script`, `domain`
+  the `.bin` header (with the tokenizer's sha256) and size, the index, the special ids and the metadata agree with the manifest,
+  and each written part's `tokenizer_sha256` is its shards'; `language`, `script`, `domain`
   and `capability_lane` are the pack's row in `pack_table.json`; the tokenizer and F2 set are the run's; and the first and last
   document of each shard, read from the final part, encode to the tokens in the `.bin` and decode to their normalized text. A shard
   that fails makes its part `failed` (with the reason); a problem that belongs to no part goes to `problems`; the summary's
@@ -217,7 +226,7 @@ lines in shard_id order), and exits 1 on a leak. The outputs are the same for an
 | `index_uri`, `index_sha256` | the `.idx.npy`: hashed separately, so a broken index is caught too |
 | `doc_count`, `token_count` | documents and tokens in the shard, EOS included |
 | `eos_token_id` | 130,822 |
-| `tokenizer_sha256` | sha256 of the `tokenizer.json` bytes that made the IDs (p1536: `e6b93a93…`) |
+| `tokenizer_sha256` | sha256 of the `tokenizer.json` bytes that made the IDs (p1536: `e6b93a93…`); the same 32 bytes are in the `.bin` header, slots 3–10 (R5) |
 | `pack_id`, `language`, `script`, `domain`, `capability_lane`, `split` | what is in the shard. `split` is `train` or `validation` only: test and benchmark data are never sharded (eval firewall, G9 #269). It is taken from the input's folder: `train/` gives `train`, `heldout/` gives `validation` |
 | `license`, `license_source` | the pack's licence and where that licence is recorded, placed after `capability_lane`. Both come from the pack table the run is given (`run_shards.py --pack-table`, a job's `pack_metadata.json`), together or not at all: a table without them gives a manifest without them, and a pack whose licence is null there is not sharded |
 | `inputs_sha256` | sha256 of the line `<raw part sha256> <split>/<pack>/<part>.parquet`: the raw sample part the shard's documents came from (from the clean job's `job_summary.json`) |

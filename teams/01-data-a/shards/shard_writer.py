@@ -45,8 +45,11 @@ A doc is left out, counted, and listed by doc_id in the quality report when:
                 counted, not listed).
 A left-out doc is in the report of the shard whose rows it is in. A part with no doc to write (empty, or every row
 left out) gets no shard: main() raises NoShard with its row count and left-out doc_ids.
-Checks after writing: G6's open_shard reads the .bin, sizes and index match the manifest, every id < --vocab-size, and the only
-special ids in the shard are the EOS at the end of each doc.
+Header: G6's write_shard() writes the .bin (magic, version 2, token count, then zeros); the writer then puts the tokenizer
+file's sha256 (the manifest's tokenizer_sha256) into header slots 3-10 (R5, verify_shards.SHA_SLOTS), before the payload's
+sha256 is taken. The version stays 2: G6's loader reads slots 0-2 and the size only.
+Checks after writing: G6's open_shard reads the .bin, sizes and index match the manifest, the header holds the tokenizer's sha256,
+every id < --vocab-size, and the only special ids in the shard are the EOS at the end of each doc.
 Writes, for each shard, <dir>/<shard_id>.{bin,idx.npy,docs.parquet,json}, cleaning_pipeline.json, <shard_id>.quality_report.json and <shard_id>.dump.md
 (IDs and counts only, never text). docs.parquet has per doc n_tokens (EOS included), n_chars (characters of the stored
 text), n_bytes (UTF-8 bytes of the tokenizer-normalized text: the bytes its tokens decode to) and n_raw_bytes (UTF-8
@@ -76,7 +79,7 @@ sys.path.insert(0, str(REPO / "teams" / "06-performance"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import provenance  # noqa: E402
 from validation_slice import SLICE_RULE, VALIDATION_SEED, in_slice, slice_problem  # noqa: E402,F401  (run_shards.py uses them from here)
-from verify_shards import EOS_NAME, add_spec_arguments, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
+from verify_shards import EOS_NAME, SHA_SLOTS, add_spec_arguments, header_sha, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
 from dataio.loader import HEADER_BYTES, open_shard  # noqa: E402
 from dataio.prepare_fineweb import write_shard  # noqa: E402
 
@@ -268,6 +271,15 @@ def new_shard(first_row):
     return {"docs": [], "rows": [], "total": 0, "first_row": first_row, "left_out": {k: [] for k in LEFT_OUT}, "not_in_slice": 0}
 
 
+def stamp_tokenizer_sha(bin_path, tok_sha):
+    """Write the tokenizer's sha256 (32 bytes) into header slots 3-10 of the .bin G6's write_shard() wrote, which leaves them
+    zero (verify_shards.SHA_SLOTS, R5). The header stays version 2: G6's loader reads slots 0-2 and the size only. Called
+    before the payload's sha256 is taken, so the manifest's payload_sha256 covers it."""
+    with open(bin_path, "r+b") as f:
+        f.seek(4 * SHA_SLOTS.start)
+        f.write(bytes.fromhex(tok_sha))
+
+
 def publish_pipeline_record(run_file, pipeline):
     """The run's cleaning_pipeline.json in the shard folder, byte for byte. Writers of several packs run at once (run_shards.py
     --workers), each reads the file at its start and each would copy it: it is copied to a .tmp and renamed, so no reader
@@ -286,6 +298,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
     starts = np.cumsum([0] + [r["n_tokens"] for r in rows]).astype("<i8")  # doc_count + 1 entries; the last is token_count
     bin_path, idx_path, meta_path = (a.out / f"{shard_id}{x}" for x in (".bin", ".idx.npy", ".docs.parquet"))
     write_shard(bin_path, np.concatenate(docs))
+    stamp_tokenizer_sha(bin_path, ctx["tok_sha"])  # the file's own sha256, as in the manifest (also for --any-tokenizer)
     np.save(idx_path, starts)
     pq.write_table(pa.Table.from_pylist(rows), meta_path)
     publish_pipeline_record(ctx["run_file"], pipeline)  # the run's file, byte for byte: its sha256 is the manifest's cleaning_pipeline_sha256
@@ -339,8 +352,9 @@ def finish(a, ctx, shard_id, cur, rows_end):
         assert np.array_equal(tokens[idx[k]:idx[k + 1]], d)
     del tokens
 
-    header = np.fromfile(bin_path, dtype="<i4", count=3)
+    header = np.fromfile(bin_path, dtype="<i4", count=HEADER_BYTES // 4)
     n, tok_sha = meta.num_rows, ctx["tok_sha"]
+    assert header_sha(header) == tok_sha and not header[SHA_SLOTS.stop:].any(), "the header's tokenizer sha256 (slots 3-10)"
     lines = [f"# Shard `{shard_id}`\n\n",
              f"Written by `shard_writer.py` from `{part_path}`, after `clean.py`, dedup ({info['counts']['removed_by_dedup']:,} of this "
              f"part's {info['counts']['cleaned']:,} docs removed) and F2 ({info['counts']['dropped_by_f2']:,} dropped; fingerprints "
@@ -356,7 +370,8 @@ def finish(a, ctx, shard_id, cur, rows_end):
              "| file | bytes | sha256 |\n|---|---:|---|\n",
              *(f"| `{p.name}` | {p.stat().st_size:,} | `{(payload_sha if p == bin_path else sha(p))[:16]}…` |\n" for p in (bin_path, idx_path, meta_path, pipeline, report)),
              f"\n## `{bin_path.name}`\n\n- header, {HEADER_BYTES:,} bytes = 256 little-endian int32: `{header[0]}` (magic), "
-             f"`{header[1]}` (version), `{header[2]:,}` (token count), then zeros\n"
+             f"`{header[1]}` (version), `{header[2]:,}` (token count), the tokenizer's sha256 `{tok_sha[:12]}…` "
+             f"(slots {SHA_SLOTS.start}-{SHA_SLOTS.stop - 1}), then zeros\n"
              f"- then {token_count:,} little-endian uint32 token IDs; every doc ends with {ctx['spec'].eos_id}, and no other special id occurs\n"
              f"- tokens per character: median {np.median(tpc):.3f}, max {tpc.max():.3f}\n\n",
              f"## `{idx_path.name}`\n\nint64, {n + 1:,} entries (start of each doc, then token_count): "
