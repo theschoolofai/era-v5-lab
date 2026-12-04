@@ -5,6 +5,7 @@
                                                                                # SOURCE_COMMIT
     ... --out <folder> --smoke                                                 # also run the smoke tests on the result
     ... --commit <sha>                                                         # another commit than HEAD
+    ... --scrub <file.md>                                                      # also write the scrub list
 
 Every file comes from one commit, so changes that are not committed never go in. The exit code is 1 when the layout has
 a problem, when a smoke test fails, or when a file that goes in names a hardware model, belongs to held-back code, is too
@@ -12,6 +13,8 @@ large, or holds a key, a signed link or an e-mail address. A large file may go i
 do not change, because code names them (teams/<NN>-<name>/...). Needs Python and git only.
 """
 import argparse
+import collections
+import datetime
 import hashlib
 import json
 import os
@@ -163,6 +166,53 @@ def scan(root, kept, kinds):
     return found
 
 
+def scrub_rows(src, layout, kept):
+    """[(team, file, what, line)] of the files that an owner team must clean. The line is 0 when Release found it by hand."""
+    rows = []
+    for why, files in layout.get("left_out", {}).items():
+        for f in files:
+            if why.startswith("a hardware name"):
+                data = read(src, f) if os.path.isfile(os.path.join(src, f)) else b""
+                rows.append((f.split("/")[1], f, "a hardware name", line_of(data, HARDWARE) or line_of(data, SHORT)))
+            elif why.startswith("a person's name"):
+                rows.append((f.split("/")[1], f, "a person's name", 0))
+    for kind, found in scan(src, kept, TO_CLEAR).items():
+        for r in found:
+            f, n = r.rsplit(" line ", 1)
+            rows.append((f.split("/")[1], f, f"a {kind} name", int(n)))
+    return sorted(rows)
+
+
+def scrub_text(rows, layout, commit, when):
+    """The scrub list as Markdown: a count per team folder, then each file with what to clean and its line."""
+    held = collections.Counter(f.split("/")[1] for why, files in layout.get("left_out", {}).items()
+                               if why.startswith("held back") for f in files)
+    kinds = ("a hardware name", "a person's name", "a home folder name")
+    count = {t: collections.Counter(w for tt, _, w, _ in rows if tt == t) for t in layout["teams"]}
+    out = ["# Scrub list of the public repository", "",
+           f"**Date:** {when}", "**Owner of this file:** Release", "",
+           f"`public_repo.py --scrub` wrote this list from main `{commit[:8]}`. Run it again for the current list.", "",
+           "A file with a hardware name or a person's name stays out of the public repository until its owner team cleans it.",
+           "Release then takes it off `layout.json`, and the checker lets it in. A home folder name does not keep a file out.",
+           "The owner team still clears it.", "",
+           "How to clean a file:", "",
+           "- **A hardware name:** write the hardware type only, such as \"a 16 GB GPU\".",
+           "- **A person's name:** write the name of the team, or leave the name out.",
+           "- **A home folder name:** write a path from the repository root, or `<home>`.", "",
+           "The line is the first one that the checker finds, so check the whole file. Release found the names of people by hand.",
+           "Held-back files wait for TSAI's decision, not for a clean-up, so they are only counted here.", "",
+           "| Team folder | Hardware names | Names of people | Home folder names | Held back, TSAI decides |",
+           "|---|---:|---:|---:|---:|"]
+    for t in sorted(layout["teams"]):
+        out.append(f"| `{t}` | " + " | ".join(str(count[t][k]) for k in kinds) + f" | {held[t]} |")
+    out.append("| **All** | " + " | ".join(str(sum(c[k] for c in count.values())) for k in kinds)
+               + f" | {sum(held.values())} |")
+    for t in sorted({r[0] for r in rows}):
+        out += ["", f"## `{t}`", "", "| File | What to clean | Line |", "|---|---|---:|"]
+        out += [f"| `{f[len('teams/' + t + '/'):]}` | {w} | {n or 'by hand'} |" for tt, f, w, n in rows if tt == t]
+    return "\n".join(out) + "\n"
+
+
 def named_paths(text):
     return sorted({f"teams/{t}/{p}".rstrip("./") for t, p in PATH.findall(text)})
 
@@ -239,6 +289,7 @@ def main(argv=None):
     ap.add_argument("--out", help="build the repository here; without it, nothing is written")
     ap.add_argument("--smoke", action="store_true", help="with --out: run the smoke tests of the layout")
     ap.add_argument("--list", action="store_true", help="print every finding")
+    ap.add_argument("--scrub", help="also write the scrub list to this Markdown file")
     a = ap.parse_args(argv)
     with open(a.layout, "rb") as h:
         raw = h.read().replace(b"\r\n", b"\n")
@@ -284,6 +335,12 @@ def main(argv=None):
             print(f"to clear, {kind}: {len(rows)} file(s)")
             for r in rows if a.list else rows[:3]:
                 print("   ", r)
+        if a.scrub:
+            when = datetime.datetime.fromtimestamp(int(git(a.root, "show", "-s", "--format=%ct", commit)), datetime.timezone.utc)
+            rows = scrub_rows(src, layout, kept)
+            with open(a.scrub, "w", encoding="utf-8", newline="\n") as h:
+                h.write(scrub_text(rows, layout, commit, f"{when.day} {when:%b %Y}"))
+            print(f"scrub list: {len(rows)} file(s) in {a.scrub}")
         failed = bool(problems or names or head or big or secret)
         if a.out and not failed:
             note = f"commit {commit}\nlayout.json sha256 {hashlib.sha256(raw).hexdigest()}\n"

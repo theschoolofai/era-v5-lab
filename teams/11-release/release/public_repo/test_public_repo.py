@@ -187,6 +187,26 @@ def test_the_exit_code_and_no_build_on_a_planted_file():
         assert code == 0 and "PASS" in text and os.path.exists(os.path.join(out, "SHA256SUMS"))
 
 
+def test_the_scrub_list_names_each_file_with_what_to_clean_and_its_line():
+    with tempfile.TemporaryDirectory() as d:
+        make_repo(d, {"hw.md": "one\nruns on " + MODELS[0] + "\n", "who.md": "x", "home.py": "p = '/home" + "/someone/x'\n",
+                      "kas_y.py": "x = 1", "ok.py": "a = 1\n"})
+        with open(os.path.join(d, "layout.json")) as h:
+            lay = json.load(h)
+        lay["left_out"] = {"a hardware name, until the owner team removes it": ["teams/01-a/code/hw.md"],
+                           "a person's name, until the owner team removes it": ["teams/01-a/code/who.md"],
+                           "held back until TSAI decides": ["teams/01-a/code/kas_y.py"]}
+        with open(os.path.join(d, "layout.json"), "w") as h:
+            json.dump(lay, h)
+        code, text = run_tool(d, "--scrub", os.path.join(d, "scrub.md"))
+        scrub = pr.read(d, "scrub.md").decode("utf-8")
+        assert code == 0 and "scrub list: 3 file(s)" in text
+        assert "| `code/hw.md` | a hardware name | 2 |" in scrub
+        assert "| `code/who.md` | a person's name | by hand |" in scrub
+        assert "| `code/home.py` | a home folder name | 1 |" in scrub
+        assert "| `01-a` | 1 | 1 | 1 | 1 |" in scrub and "ok.py" not in scrub and "kas_y.py" not in scrub
+
+
 def test_only_the_commit_goes_in_and_its_name_is_recorded():
     with tempfile.TemporaryDirectory() as d:
         root, _ = make_repo(d, {"x.py": "a = 1\n"})

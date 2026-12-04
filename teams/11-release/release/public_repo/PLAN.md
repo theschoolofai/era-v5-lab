@@ -87,6 +87,8 @@ Release found these by a search for licence words. Each team confirms that its f
 
 Run `public_repo.py --list` for the file names. The tool does not judge the text of a file.
 
+The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each file to clean, what to clean, its line and its owner team. `public_repo.py --scrub <file>` writes it. It stays in the lab repository, because some paths in it name a person.
+
 ## How it is built and tested
 
 - Every file comes from one commit, so a change that is not committed never goes in. `SOURCE_COMMIT` records the commit and the sha256 of the list.
