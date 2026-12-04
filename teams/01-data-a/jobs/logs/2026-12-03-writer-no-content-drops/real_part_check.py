@@ -119,6 +119,8 @@ def main():
                 # the branch writes what the base left out for an address, and still leaves out what holds a key
                 "only_in_branch_equals_base_secret_minus_branch_secret": only_new == sorted(set(base_secret) - set(branch_secret)),
                 "branch_secret_is_a_subset_of_base_secret": set(branch_secret) <= set(base_secret),
+                # a format the hardened backstop names and the base check does not: the base writes the document, the branch leaves it out
+                "docs_missing_from_branch_equal_branch_secret_minus_base_secret": sorted(set(d_old) - set(d_new)) == sorted(set(branch_secret) - set(base_secret)),
                 "docs_missing_from_branch": sorted(set(d_old) - set(d_new)),
                 "common_docs": len(common), "common_docs_with_different_tokens": sum(d_old[k] != d_new[k] for k in common),
                 "same_empty_special_roundtrip_oversize_lists": all(sorted(map(str, l_old.get(w, []))) == sorted(map(str, l_new.get(w, [])))
