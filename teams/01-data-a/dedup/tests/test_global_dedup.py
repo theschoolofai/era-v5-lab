@@ -176,7 +176,7 @@ def test_bad_signature_settings_are_refused(bad):
 
 # --- review follow-ups (#1298) -------------------------------------------------------------------------------------
 
-def mixed_sample():
+def mixed_sample(code=False):
     """sample() plus a prose document that is a near copy of a math document with the same numbers (and one with other
     numbers): the math rule applies whenever one side is math, so the prose side's numbers must be known too."""
     import random
@@ -187,6 +187,11 @@ def mixed_sample():
     parts["train/math-x/part-00000.parquet"].append(("m9", m))
     parts["train/en-a/part-00000.parquet"].append(("a9", m + " ."))
     parts["train/en-b/part-00000.parquet"].append(("b9", m.replace("1250", "1251")))
+    n = prose(rng, 90)                                                   # math x prose, no numbers on either side
+    parts["train/math-x/part-00000.parquet"].append(("m8", n))
+    parts["train/en-a/part-00000.parquet"].append(("a8", n + " ."))
+    if code:                                                             # math x code: code pasted into a math part
+        parts["train/math-x/part-00000.parquet"].append(("m7", parts["train/code-go/part-00000.parquet"][0][1]))
     return parts
 
 
@@ -313,7 +318,7 @@ def test_the_manifest_must_exist_be_complete_and_list_each_part_once(tmp_path, m
     sign_all(tmp_path, parts)
     with pytest.raises(gd.Fatal, match="not found"):
         run_gd(monkeypatch, tmp_path, gd_config(tmp_path, manifest="no-such.json"))
-    with pytest.raises(gd.Fatal, match="partial clean run"):
+    with pytest.raises(gd.Fatal, match="not from a complete clean run"):
         run_gd(monkeypatch, tmp_path, gd_config(tmp_path, manifest=manifest(tmp_path, parts, complete=False)))
     m = json.loads((tmp_path / manifest(tmp_path, parts)).read_text())
     m["parts"].append(m["parts"][0])
@@ -359,3 +364,69 @@ def test_without_inputs_the_url_rule_is_named_as_a_possible_difference(tmp_path,
     sign_all(tmp_path, parts)
     s = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs=""))
     assert "rule 2 (url)" in s["same_as_single_machine_path"]
+
+
+def test_a_leftover_json_that_is_not_a_parts_record_is_refused(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    stem = ps.stem_of(tmp_path / "out/sig", "train/en-a/part-00000.parquet")
+    stem.with_name(stem.name + ".nums.json").write_text("{}")         # what a format-1 signing left next to the part
+    with pytest.raises(gd.Fatal, match="not a part's record"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs=""))
+
+
+def test_parts_signed_with_other_library_versions_are_refused(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    p = ps.stem_of(tmp_path / "out/sig", "train/en-b/part-00000.parquet").with_suffix(".json")
+    rec = json.loads(p.read_text())
+    rec["versions"]["pygments"] = "0.0"
+    p.write_text(json.dumps(rec))
+    with pytest.raises(gd.Fatal, match="library versions"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path))
+
+
+def test_a_manifest_needs_its_parts_list_and_a_complete_run(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    (tmp_path / "v.json").write_text(json.dumps({"version": 1, "files": []}))
+    with pytest.raises(gd.Fatal, match="no \"parts\" list"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, manifest="v.json"))
+    m = json.loads((tmp_path / manifest(tmp_path, parts)).read_text())
+    del m["complete_sample"]
+    (tmp_path / "cm.json").write_text(json.dumps(m))
+    with pytest.raises(gd.Fatal, match="complete_sample is not true"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, manifest="cm.json"))
+
+
+def test_a_back_fill_removes_spool_files_of_a_killed_worker(tmp_path):
+    parts = sample()
+    write(tmp_path, parts)
+    spool = tmp_path / "sig" / ".spool"
+    spool.mkdir(parents=True)
+    (spool / "sig-wsh-dead.u64").write_bytes(b"\0" * 8)
+    _backfill(tmp_path / "inputs/cleaned", tmp_path / "sig")
+    assert list(spool.iterdir()) == []
+
+
+def test_a_math_by_code_pair_is_decided_as_today_with_inputs(tmp_path, monkeypatch):
+    """A text/code pair needs the math document's text under the code pack's lexer: with inputs it is read again and the
+    result is today's; without inputs it is counted as unresolved, never decided another way."""
+    parts = mixed_sample(code=True)
+    write(tmp_path, parts)
+    v1, _ = run_mh(monkeypatch, tmp_path, config(tmp_path, "mh", "out/mh", workers=1))
+    monkeypatch.setattr(dedup, "REPO", tmp_path)
+    dedup.run({**dedup.DEFAULTS, "results": "out/mh", "inputs": "inputs/cleaned", "out": "out/v1dedup", "pack_order": PACKS,
+               "default_licence_usable": True})
+    sign_all(tmp_path, parts)
+    s = run_gd(monkeypatch, tmp_path, gd_config(tmp_path))
+    assert s["text_reread"]["documents"] >= 1 and s["mixed_code_text_pairs_unresolved"] == 0
+    assert (tmp_path / "out/gd/overlap/overlap_matches.csv").read_bytes() == (v1 / "overlap_matches.csv").read_bytes()
+    assert (tmp_path / "out/gd/dedup/remove_list.csv").read_bytes() == (tmp_path / "out/v1dedup/remove_list.csv").read_bytes()
+    pairs = read_csv(tmp_path / "out/gd/overlap/overlap_matches.csv")
+    assert any({p["pack_a"], p["pack_b"]} == {"code-go", "math-x"} for p in pairs)
+    again = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs="", out="out/gd_noinputs"))
+    assert again["mixed_code_text_pairs_unresolved"] >= 1

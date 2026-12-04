@@ -242,6 +242,9 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=0)
     a = ap.parse_args(argv)
     from concurrent.futures import ProcessPoolExecutor
+    spool = Path(a.out) / ".spool"  # spool files of a back-fill worker that was killed (only this command writes here)
+    for leftover in sorted(spool.glob("sig-*.u64")) if spool.is_dir() else []:
+        leftover.unlink()
     settings = check_settings(json.loads(a.settings))
     inputs = Path(a.inputs)
     jobs = []

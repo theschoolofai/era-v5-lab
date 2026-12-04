@@ -69,3 +69,7 @@ python3 -B -m pytest teams/01-data-a/dedup/tests/test_global_dedup.py teams/01-d
 one part for text/code candidate pairs; without `inputs` it drops 1,190, not 1,193. The R2 numbers in the PR body
 (12.9 s, 1,397.4 MB) were from a run before the final rerun, which was not kept; `r2_run.txt` (10.9 s, 1,399.3 MB) is the
 committed one, and the block above now shows it. The follow-up evidence is in `../2026-12-04-r2-followup/`.
+
+**Rerunning at #1339 or later.** The global job now requires the clean job's manifest. This subset has none, so add
+`"allow_no_manifest": true` to `global_dedup_subset.json` (a hand-picked subset of parts), and sign the parts again with
+the current `part_signature.py` (format 2).
