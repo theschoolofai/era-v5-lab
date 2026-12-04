@@ -1,6 +1,6 @@
 {
  "mini_benchmarks_rows": {
-  "items_sha256": "0531d97b5314505311ed70b05d938299fbca82bc35b36ffd000bd116845927e6",
+  "items_sha256": "5d833ac99267328b4362d51b185a7ee18c8826a7837eea0b404ee99e9745f3e9",
   "suite_revision": 2,
   "tasks": {
    "arc_challenge_cloze": {
@@ -47,6 +47,46 @@
     "items": 50,
     "rows": 50,
     "tokens_with_eos": 7082
+   },
+   "igb_crosssum_bn_gen": {
+    "items": 25,
+    "rows": 25,
+    "tokens_with_eos": 6699
+   },
+   "igb_crosssum_hi_gen": {
+    "items": 25,
+    "rows": 25,
+    "tokens_with_eos": 6544
+   },
+   "igb_crosssum_ta_gen": {
+    "items": 25,
+    "rows": 25,
+    "tokens_with_eos": 6565
+   },
+   "igb_crosssum_te_gen": {
+    "items": 25,
+    "rows": 25,
+    "tokens_with_eos": 6575
+   },
+   "igb_xquad_bn_gen": {
+    "items": 25,
+    "rows": 25,
+    "tokens_with_eos": 4788
+   },
+   "igb_xquad_hi_gen": {
+    "items": 25,
+    "rows": 25,
+    "tokens_with_eos": 5059
+   },
+   "igb_xquad_ta_gen": {
+    "items": 25,
+    "rows": 25,
+    "tokens_with_eos": 4329
+   },
+   "igb_xquad_te_gen": {
+    "items": 25,
+    "rows": 25,
+    "tokens_with_eos": 5073
    },
    "latex_v1_env": {
     "items": 50,

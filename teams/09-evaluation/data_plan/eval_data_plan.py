@@ -404,9 +404,7 @@ def task_source(task):
     for prefix, key in (("arc_", "arc"), ("hellaswag", "hellaswag"), ("mmlu_cloze", "mmlu"), ("milu_", "milu"),
                         ("humaneval", "humaneval"), ("mbpp", "mbpp"), ("arith_", "arithmetic"), ("latex_", "latex"),
                         ("science_mmlu_pro_", "mmlu_pro_science"),
-                        # IndicGenBench: #1413's scorer names (igb_) and the loader's names (indicgen_) until they agree
-                        ("igb_xquad_", "indicgenbench_xquad"), ("indicgen_xquad_", "indicgenbench_xquad"),
-                        ("igb_crosssum_", "indicgenbench_crosssum"), ("indicgen_crosssum_", "indicgenbench_crosssum")):
+                        ("igb_xquad_", "indicgenbench_xquad"), ("igb_crosssum_", "indicgenbench_crosssum")):
         if task.startswith(prefix):
             return key
     raise KeyError(task)
