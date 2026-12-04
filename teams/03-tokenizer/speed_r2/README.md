@@ -8,7 +8,7 @@ Tokenizer: `teams/03-tokenizer/release/tokenizer.json`, sha256 `e6b93a93a60520d7
 
 ## Result (public text, NOT sample v0)
 
-tokenizers 0.23.3, Python 3.13, Intel Xeon @ 2.10 GHz (x86_64, Linux), one core (`RAYON_NUM_THREADS=1`),
+tokenizers 0.23.3, Python 3.13, one core of a server CPU (x86_64, Linux) (`RAYON_NUM_THREADS=1`),
 `Tokenizer.encode(doc, add_special_tokens=False)` per document, 1 warm-up pass, median of 5 passes.
 
 | lane | text | docs | bytes | tokens | bytes/token | MB/s | tokens/s |
