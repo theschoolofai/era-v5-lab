@@ -16,6 +16,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "expert_growth"))
 
+import expand_experts as eg
 import source
 from toy_moe import ToyConfig, ToyMoE, loss_sum, make_batches, optimizer_config, train_step
 
@@ -50,17 +51,20 @@ def test_toy_moe_matches_production_groups():
     root, _ = source.resolve_source(None)
     groups_mod, _ = source.load_optim(root)
     torch.manual_seed(0)
-    model = ToyMoE(small_cfg())
+    cfg = small_cfg()
+    model = ToyMoE(cfg)
     groups = groups_mod.build_groups(model)
     groups_mod.check_partition(model, groups)
     experts = sorted(n for n, _ in groups["muon_experts"].params)
     gates = sorted(n for n, _ in groups["adamw_gates"].params)
-    assert experts == sorted(f"blocks.{b}.moe.experts.{w}" for b in range(2) for w in ("W_gate", "W_up", "W_down"))
-    assert gates == [f"blocks.{b}.moe.router.gate.weight" for b in range(2)]
-    assert all(p.ndim == 3 and p.shape[0] == 96 for _, p in groups["muon_experts"].params)
-    assert all(p.shape == (96, 16) for _, p in groups["adamw_gates"].params)
+    assert experts == sorted(
+        f"blocks.{b}.moe.experts.{w}" for b in range(cfg.n_blocks) for w in ("W_gate", "W_up", "W_down")
+    )
+    assert gates == [f"blocks.{b}.moe.router.gate.weight" for b in range(cfg.n_blocks)]
+    assert all(p.ndim == 3 and p.shape[0] == cfg.n_experts for _, p in groups["muon_experts"].params)
+    assert all(p.shape == (cfg.n_experts, cfg.d_model) for _, p in groups["adamw_gates"].params)
     assert sorted(n for n, _ in groups["muon"].params) == ["embed", "head"]
-    assert sorted(n for n, _ in groups["adamw_nodecay"].params) == [f"blocks.{b}.norm" for b in range(2)]
+    assert sorted(n for n, _ in groups["adamw_nodecay"].params) == [f"blocks.{b}.norm" for b in range(cfg.n_blocks)]
 
 
 def test_toy_moe_loss_and_one_production_step():
@@ -80,3 +84,82 @@ def test_toy_moe_loss_and_one_production_step():
     for name, p in model.named_parameters():
         if p.ndim == 3:
             assert "buf" in muon.state[p] and muon.state[p]["buf"].shape == p.shape, name
+    adamw = dict(opt.named)["adamw"]
+    routers = [p for n, p in model.named_parameters() if n.endswith(".router.gate.weight")]
+    assert len(routers) == cfg.n_blocks
+    for p in routers:
+        assert {"exp_avg", "exp_avg_sq", "step"} <= set(adamw.state[p])
+
+
+def fake_state(old=4, d=3, h=2, blocks=2, extra=False):
+    st = {"embed": torch.randn(10, d), "head": torch.randn(10, d)}
+    for b in range(blocks):
+        st[f"blocks.{b}.norm"] = torch.ones(d)
+        st[f"blocks.{b}.moe.router.gate.weight"] = torch.randn(old, d)
+        st[f"blocks.{b}.moe.experts.W_gate"] = torch.randn(old, d, h)
+        st[f"blocks.{b}.moe.experts.W_up"] = torch.randn(old, d, h)
+        st[f"blocks.{b}.moe.experts.W_down"] = torch.randn(old, h, d)
+        if extra:
+            st[f"blocks.{b}.moe.router.expert_bias"] = torch.randn(old)
+    return st
+
+
+def test_parent_map_rule():
+    assert eg.parent_map(4, 8) == (0, 1, 2, 3, 0, 1, 2, 3)
+    assert eg.parent_map(96, 384)[:96] == tuple(range(96)) and eg.parent_map(96, 384)[100] == 4
+    with pytest.raises(ValueError):
+        eg.parent_map(4, 6)  # not a multiple
+    with pytest.raises(ValueError):
+        eg.parent_map(4, 4)  # no growth
+    with pytest.raises(ValueError):
+        eg.parent_map(4, 8, parent_of=lambda c: 0)  # existing experts must stay themselves
+    with pytest.raises(ValueError):
+        eg.parent_map(4, 8, parent_of=lambda c: c if c < 4 else 7)  # parent out of range
+
+
+def test_discover_finds_layers_and_extra_rows():
+    layers = eg.discover(fake_state(extra=True), old=4)
+    assert [lay.prefix for lay in layers] == ["blocks.0.moe", "blocks.1.moe"]
+    lay = layers[0]
+    assert lay.experts == {
+        "gate": "blocks.0.moe.experts.W_gate",
+        "up": "blocks.0.moe.experts.W_up",
+        "down": "blocks.0.moe.experts.W_down",
+    }
+    assert lay.router == "blocks.0.moe.router.gate.weight"
+    assert lay.extra == ("blocks.0.moe.router.expert_bias",)
+    assert eg.discover(fake_state(), old=4)[0].extra == ()
+
+
+@pytest.mark.parametrize("damage", ["no_router", "missing_role", "wrong_count", "no_experts"])
+def test_discover_rejects_inconsistent_layouts(damage):
+    st = fake_state()
+    if damage == "no_router":
+        del st["blocks.0.moe.router.gate.weight"]
+    elif damage == "missing_role":
+        del st["blocks.1.moe.experts.W_up"]
+    elif damage == "wrong_count":
+        st["blocks.0.moe.experts.W_down"] = torch.randn(5, 2, 3)
+    else:
+        st = {"embed": torch.randn(10, 3)}
+    with pytest.raises(ValueError):
+        eg.discover(st, old=4)
+
+
+def test_expand_model_state_copies_parents_and_leaves_the_rest():
+    st = fake_state(extra=True)
+    plan = eg.make_plan(st, old=4, new=8)
+    out = eg.expand_model_state(st, plan)
+    assert set(out) == set(st)
+    for key in (
+        "blocks.0.moe.experts.W_gate",
+        "blocks.1.moe.experts.W_down",
+        "blocks.0.moe.router.gate.weight",
+        "blocks.1.moe.router.expert_bias",
+    ):
+        assert out[key].shape[0] == 8 and out[key].shape[1:] == st[key].shape[1:]
+        for child, parent in enumerate(plan.parent):
+            assert torch.equal(out[key][child], st[key][parent]), (key, child)
+        assert out[key].data_ptr() != st[key].data_ptr()
+    for key in ("embed", "head", "blocks.0.norm"):
+        assert out[key] is st[key]

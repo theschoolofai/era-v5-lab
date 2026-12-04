@@ -32,7 +32,10 @@ def resolve_source(review: str | None) -> tuple[Path, str]:
 
 
 def load_optim(root: Path):
-    """Import v5.optim.groups and v5.optim.optim from `root`, replacing any v5 package imported earlier."""
+    """Import v5.optim.groups and v5.optim.optim from `root`, replacing any v5 package imported earlier.
+
+    Call it once per process and pass the modules down: each call re-imports and yields distinct module and class objects.
+    """
     for name in [n for n in sys.modules if n == "v5" or n.startswith("v5.")]:
         del sys.modules[name]
     sys.path.insert(0, str(root))
