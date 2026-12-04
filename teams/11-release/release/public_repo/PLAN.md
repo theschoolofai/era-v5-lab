@@ -87,7 +87,7 @@ Release found these by a search for licence words. Each team confirms that its f
 
 Run `public_repo.py --list` for the file names. The tool does not judge the text of a file.
 
-The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each file to clean, what to clean, its line and its owner team. `public_repo.py --scrub <file>` writes it. It stays in the lab repository, because some paths in it name a person.
+The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each file to clean, what to clean, its line and its owner team. It covers hardware names, names of people, machine names, account ids and ARNs, IST time stamps and home folder names. It gives a rule and a count for run results. `public_repo.py --scrub <file>` writes it, with the patterns in `scrub_patterns.json`. Both stay in the lab repository, because they name people and machines.
 
 ## How it is built and tested
 
