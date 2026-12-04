@@ -172,7 +172,7 @@ def test_prd2_wrappers_and_ssh_config_preserve_targets(text, cleaner):
 @pytest.mark.parametrize('text', [
     'nohup echo ' + MAIL, 'sudo -u app ssh ' + LOGIN + ' "echo ' + MAIL + '"',
     'CONTACT=' + MAIL + ' ssh ' + LOGIN, 'timeout 10 ssh ' + LOGIN + ' "mail ' + MAIL + '"',
-    'ProxyJump ' + MAIL + ':/home/x', 'ssh-keygen -C ' + MAIL, 'mysqldump ' + MAIL,
+    'ProxyJump ' + MAIL + ':/srv/x', 'ssh-keygen -C ' + MAIL, 'mysqldump ' + MAIL,
 ])
 def test_prd2_wrappers_do_not_exempt_contacts(text, cleaner):
     out = safe(text, cleaner)
