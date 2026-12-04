@@ -202,3 +202,59 @@ def test_real_prompt_plus_continuation_is_at_most_1024_tokens_with_p1536():
     for name, items in gen.load_indic_gen_items(IGB_ROOT, "full").items():
         longest[name] = max(len(tok.encode(item.prompt + item.choices[0]).ids) for item in items)
     assert max(longest.values()) <= 1024, longest
+
+
+SUITE = gen.HERE / "minibench_v1.yaml"
+
+
+def suite_with(pins):
+    cfg = yaml.safe_load(SUITE.read_text(encoding="utf-8"))
+    cfg["datasets"]["indicgenbench"]["files"] = pins
+    return cfg
+
+
+def cache_with(root: Path, data: Path, paths) -> Path:
+    """An eval cache holding ``paths`` from the fixture under the suite's github layout."""
+    snapshot = root / "github--google-research-datasets--indic-gen-bench" / gen.COMMIT
+    for path in paths:
+        (snapshot / path).parent.mkdir(parents=True, exist_ok=True)
+        (snapshot / path).write_bytes((data / path).read_bytes())
+    return root
+
+
+def test_suite_slot_and_pins_equal_the_loader():
+    import minibench_items
+
+    cfg = yaml.safe_load(SUITE.read_text(encoding="utf-8"))
+    slot, pin = cfg["indic_generation"], cfg["datasets"]["indicgenbench"]
+    assert dict(slot["languages"]) == gen.LANGUAGES and slot["tasks"] == list(gen.SECTIONS)
+    assert slot["xquad_max_context_bytes"] == gen.XQUAD_MAX_CONTEXT_BYTES
+    assert slot["crosssum_max_article_bytes"] == gen.CROSSSUM_MAX_ARTICLE_BYTES
+    assert pin["revision"] == gen.COMMIT and pin["layout"] == "github"
+    assert pin["files"] == gen.pinned_hashes()
+    assert minibench_items.snapshot_dir(pin).as_posix().endswith(gen.COMMIT)
+
+
+def test_load_items_path_uses_suite_count_and_pins(staged, tmp_path):
+    from minibench_items import indic_generation_items
+
+    data, _, pins = staged
+    cache = cache_with(tmp_path / "cache", data, pins)
+    for count in (1, 8):  # smoke and quick
+        tasks = indic_generation_items(suite_with(pins), count, [cache])
+        assert len(tasks) == 8 and set(gen.indic_gen_counts(tasks).values()) == {count}
+    assert tasks == gen.load_indic_gen_items(data, "quick", pins=pins)
+
+
+def test_load_items_path_stops_on_split_cache_or_slot_mismatch(staged, tmp_path):
+    from minibench_items import indic_generation_items
+
+    data, _, pins = staged
+    paths = sorted(pins)
+    caches = [cache_with(tmp_path / "a", data, paths[:4]), cache_with(tmp_path / "b", data, paths[4:])]
+    with pytest.raises(FileNotFoundError, match="one eval cache"):
+        indic_generation_items(suite_with(pins), 1, caches)
+    cfg = suite_with(pins)
+    cfg["indic_generation"]["crosssum_max_article_bytes"] = 2048
+    with pytest.raises(ValueError, match="disagrees"):
+        indic_generation_items(cfg, 1, [cache_with(tmp_path / "c", data, paths)])

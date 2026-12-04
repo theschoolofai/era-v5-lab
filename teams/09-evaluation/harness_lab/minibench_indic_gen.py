@@ -111,11 +111,13 @@ def crosssum_items(examples: list[dict], lang: str, count: int) -> list[Item]:
     return items
 
 
-def load_indic_gen_items(data_root, profile: str = "full", toml_path: Path = BENCHMARKS_TOML) -> dict[str, list[Item]]:
+def load_indic_gen_items(data_root, profile: str = "full", toml_path: Path = BENCHMARKS_TOML, *,
+                         count: int | None = None, pins: dict[str, str] | None = None) -> dict[str, list[Item]]:
     """{task name: items} for 4 languages x 2 tasks. Task names: ``igb_xquad_<lang>_gen`` and
-    ``igb_crosssum_<lang>_gen``."""
-    count = COUNTS[profile]
-    pins = pinned_hashes(toml_path)
+    ``igb_crosssum_<lang>_gen``. The suite (``minibench_items.load_items``) passes its own profile count and the file
+    pins of ``minibench_v1.yaml``; a test keeps those equal to ``decontam/benchmarks.toml``."""
+    count = COUNTS[profile] if count is None else count
+    pins = pinned_hashes(toml_path) if pins is None else pins
     tasks = {}
     for lang in LANGUAGES:
         tasks[f"igb_xquad_{lang}_gen"] = xquad_items(
