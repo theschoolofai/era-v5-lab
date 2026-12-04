@@ -37,6 +37,22 @@ Add it to `NO_MEDICINE_PACKS` in `build/build_clean.py` (pack name and family), 
 it has rules. Then rebuild, and pin the new SHA-256 in `pipeline/clean.json`. The key rule reaches it at the build; a pack that is not
 registered is refused.
 
+## Tests
+
+`python -m pytest teams/01-data-a/spec_v1_3/tests -q` (run each tests folder on its own: `spec_v1_1/tests` has files with the same names).
+
+- `tests/test_clean_v1_3.py`: new, for what v1.3 adds (the pin, the 38-pack table, refusing unknown packs, one key of each type on every pack,
+  a pack registered at the next build, v1.2 and v1.3 giving the same output on text with no key).
+- The cleaner tests of `spec_v1_1/tests` are ported and run on `spec_v1_3/clean.py`: `test_clean`, `test_clean_regressions`,
+  `test_binary_phone_guard`, `test_da_b4_001_latex`, `test_f1_org_email`, `test_narrow_collation_guards`, `test_medicine_english`,
+  `test_medicine_indic`, `test_medicine_math`, `test_medicine_sci` and the five `test_speed_equivalence_*` files. Only the paths changed,
+  and the tests whose subject changed on purpose: the version (1.3), the rule count (247), unknown packs raise, the six packs are registered
+  (not in F1), the key card is in the scope table, and `cadj-commits` is also in the key rule's scope. The `test_medicine_*` files now read
+  the rules from `specv1_3.md`, and test only the rule IDs they always tested.
+- Not ported, because they test tools that stay in `spec_v1_1/` and are not copied: `test_combine_spec` (the one-time sheet merge),
+  `test_collect_reading_prs`, `test_reading_check`, `test_reading_recall`, `test_show_examples`, the `use_clean.py` tests of `test_clean`, and
+  `test_code_lang_label` (a check of the spec v1 sheet).
+
 ## Evidence
 
 To be added in `../jobs/logs/` once the tests, the gold-set harm test and the real-part run are done.
