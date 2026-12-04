@@ -168,11 +168,56 @@ class PrecommitTests(unittest.TestCase):
                         process.kill()
                         process.communicate()
             results = [json.loads((root / f"rank-{rank}.json").read_text()) for rank in range(2)]
-            self.assertEqual(results, [{"epoch": 2, "step": 0, "world": 2}] * 2)
+            self.assertEqual(results, [
+                {"epoch": 2, "step": 0, "world": 2, "reads": 2},
+                {"epoch": 2, "step": 0, "world": 2, "reads": 0},
+            ])
             pointer = json.loads((root / "store" / "run" / "latest.json").read_text())
             self.assertEqual((pointer["epoch"], pointer["step"]), (2, 0))
             manifest = json.loads((root / "store" / "run" / pointer["path"] / "MANIFEST.json").read_text())
             self.assertEqual(manifest["world_size"], 2)
+
+    def test_two_rank_candidate_refusals_and_errors_are_coordinated(self):
+        for mode in ("pre_candidate", "post_candidate", "pre_error", "post_error",
+                     "pre_checkpoint_error", "post_checkpoint_error"):
+            with self.subTest(mode=mode), TemporaryDirectory() as temp:
+                root = Path(temp)
+                old = Checkpointer("run", str(root / "old"), str(root / "store"))
+                old.claim()
+                before = (root / "store/run/latest.json").read_bytes()
+                env = {**os.environ, "OMP_NUM_THREADS": "1", "V5_ASYNC_SAVE": "0"}
+                worker = TEAM / "tests/precommit_distributed_worker.py"
+                processes = [subprocess.Popen(
+                    [sys.executable, "-B", str(worker), str(root), str(rank), mode],
+                    env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                ) for rank in range(2)]
+                try:
+                    for process in processes:
+                        stdout, stderr = process.communicate(timeout=90)
+                        self.assertEqual(process.returncode, 0, stdout + stderr)
+                finally:
+                    for process in processes:
+                        if process.poll() is None:
+                            process.kill()
+                            process.communicate()
+                results = [json.loads((root / f"rank-{rank}.json").read_text()) for rank in range(2)]
+                post = mode.startswith("post_")
+                stage = "post" if post else "pre"
+                if mode.endswith("_candidate"):
+                    expected = "Committed checkpoints exist; use --resume-committed"
+                elif mode.endswith("_checkpoint_error"):
+                    expected = stage + " metadata invalid"
+                else:
+                    expected = "Cannot claim or classify initialization state: " + stage + " store unavailable"
+                self.assertEqual([r["error"] for r in results], [expected] * 2)
+                self.assertEqual([r["epoch"] for r in results], [2 if post else None] * 2)
+                self.assertEqual([r["reads"] for r in results], [2 if post else 1, 0])
+                pointer = json.loads((root / "store/run/latest.json").read_text())
+                self.assertEqual(pointer["epoch"], 2 if post else 1)
+                self.assertIsNone(pointer["path"])
+                self.assertFalse((root / "store/run/commits.jsonl").exists())
+                if not post:
+                    self.assertEqual((root / "store/run/latest.json").read_bytes(), before)
 
 
 if __name__ == "__main__":
