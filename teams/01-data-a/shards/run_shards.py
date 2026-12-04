@@ -133,6 +133,7 @@ def settings_of(a):
     """What every shard of one --out must share; a rerun with other settings is refused."""
     return {"tokens": a.tokens or 2 ** 26, "dataset_version": a.dataset_version or "test",
             "tokenizer_sha256": shard_writer.sha(a.tokenizer), "split": a.split, "provenance": a.provenance,
+            "f2": provenance.F2_NOT_RUN if a.no_f2 else "run",
             "validation_fraction": a.validation_fraction, "validation_seed": a.validation_seed,
             "vocab_size": a.spec.vocab_size, "eos_id": a.spec.eos_id, "special_start": a.spec.special_start,
             # R5: the .bin header slots that hold the tokenizer's sha256; a summary without it was written before R5 and is refused
@@ -140,7 +141,7 @@ def settings_of(a):
 
 
 # What a summary written before a setting existed was made with: train parts only, and every held-out doc
-OLD_SETTINGS = {"split": "train", "validation_fraction": 1.0, "validation_seed": shard_writer.VALIDATION_SEED, "provenance": "full"}
+OLD_SETTINGS = {"split": "train", "validation_fraction": 1.0, "validation_seed": shard_writer.VALIDATION_SEED, "provenance": "full", "f2": "run"}
 SPEC_SETTINGS = ("vocab_size", "eos_id", "special_start")  # a summary from before these were recorded has none: it is not refused for it
 
 
@@ -253,7 +254,8 @@ def child_context():
 def write_one(path, a, row, index):
     """Run shard_writer on one part, its first shard numbered index, in a process of its own (in this one with
     a.in_process). Returns ([manifest, ...], None, peak MiB), (NoShard, None, peak MiB) or (None, why it stopped, peak MiB)."""
-    argv = ["--input", str(path), "--manifest", str(a.manifest), "--tokenizer", str(a.tokenizer), "--out", str(a.out),
+    argv = ["--input", str(path), "--manifest", str(a.manifest), *(["--no-f2"] if a.no_f2 else []),
+            "--tokenizer", str(a.tokenizer), "--out", str(a.out),
             "--language", row["language"], "--script", row["script"], "--domain", row["domain"], "--lane", row["lane"],
             "--index", str(index), *verify_shards.spec_argv(a.spec)]
     if "license" in row:  # a table with licences (pack_table.LICENCE): both go into the manifest
@@ -316,7 +318,7 @@ def verify_written(a, summary):
         return []
     if a.provenance == "streaming":  # no run manifest: the parts are under --input, and F2's set is the pinned one
         problems, _ = verify_shards.verify(a.out, None, a.tokenizer, a.pack_table, summary, spec=a.spec,
-                                           final=a.input, f2_set=provenance.f2_pin())
+                                           final=a.input, f2_set="" if a.no_f2 else provenance.f2_pin())
     else:
         problems, _ = verify_shards.verify(a.out, a.manifest, a.tokenizer, a.pack_table, summary, spec=a.spec)
     by_part = {}
@@ -339,6 +341,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", type=Path, required=True, help="the run's final folder: <input>/<split>/<pack>/<part>.parquet")
     ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
+    ap.add_argument("--no-f2", action="store_true",
+                    help="streaming only: --input is the clean job's output (F2 not run by decision); the folder records it")
     ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json (production: G3's frozen p1536)")
     verify_shards.add_spec_arguments(ap)
     ap.add_argument("--out", type=Path, required=True)
@@ -364,6 +368,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     a.spec = verify_shards.spec_from_args(a)
     a.provenance = provenance.mode_of(a.input, a.manifest)  # streaming when --input is not <run>/final
+    if a.no_f2 and a.provenance != "streaming":
+        sys.exit(f"run_shards: --no-f2 works only in streaming mode; {a.input} is the run's final folder. Nothing was written")
     problem = shard_writer.tokenizer_file_problem(a.tokenizer, a.spec.tokenizer_sha256, a.any_tokenizer)
     if problem:  # before anything is hashed or written; no --tokenizer (dictionary mode) is not checked here
         sys.exit(f"run_shards: {problem}. Nothing was written")

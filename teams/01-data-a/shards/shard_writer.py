@@ -157,6 +157,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", type=Path, required=True, help="a part of the pipeline's final folder: <run>/final/<split>/<pack>/<part>.parquet")
     ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
+    ap.add_argument("--no-f2", action="store_true",
+                    help="streaming only: --input is the clean job's output; F2 not run by decision, empty decontam set")
     ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json (production: G3's frozen p1536)")
     add_spec_arguments(ap)
     ap.add_argument("--language", required=True)
@@ -188,7 +190,7 @@ def main(argv=None):
     a.dataset_version = a.dataset_version or "test"
 
     try:
-        info = provenance.load(a.input, a.manifest)
+        info = provenance.load(a.input, a.manifest, no_f2=a.no_f2)
     except provenance.Stop as e:
         sys.exit(f"shard_writer: {e}")
     streaming = info["pipeline"].get("mode") == "streaming"
@@ -439,8 +441,9 @@ def finish(a, ctx, shard_id, cur, rows_end):
              + (f"overlap, dedup and apply deferred to the global drop list (streaming; {info['counts']['cleaned']:,} docs cleaned)"
                 if info["pipeline"].get("mode") == "streaming" else
                 f"dedup ({info['counts']['removed_by_dedup']:,} of this part's {info['counts']['cleaned']:,} docs removed)") +
-             f" and F2 ({info['counts']['dropped_by_f2']:,} dropped; fingerprints "
-             f"`{info['f2']['set_sha256'][:12]}`): {n:,} docs from rows {cur['first_row']:,} to {rows_end - 1:,} of the part, "
+             (f" and no F2 ({provenance.F2_NOT_RUN}; empty decontam set)" if info["f2"].get("status") == provenance.F2_NOT_RUN else
+                f" and F2 ({info['counts']['dropped_by_f2']:,} dropped; fingerprints `{info['f2']['set_sha256'][:12]}`)") +
+             f": {n:,} docs from rows {cur['first_row']:,} to {rows_end - 1:,} of the part, "
              f"up to {a.tokens:,} tokens a shard.\n\n",
              f"Tokenizer `{tok_sha[:12]}`" + (" (**not the sha256 given: test only**)" if tok_sha != ctx["spec"].tokenizer_sha256 else " (the sha256 given)") +
              f"; EOS `{ctx['eos']}` id {ctx['spec'].eos_id} after each doc; no BOS, no language tag.\n\n",

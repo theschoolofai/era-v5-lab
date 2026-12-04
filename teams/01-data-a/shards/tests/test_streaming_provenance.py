@@ -687,3 +687,95 @@ def test_a_claim_scope_without_its_claim_stops_the_part(work, cfg):
     edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)")
     with pytest.raises(provenance.Stop, match="without the claim"):
         load(work, cfg)
+
+
+# --- NO-F2 MODE (TSAI's decision of 4 Dec: the production data run is clean, tokenize, shard, upload) ----------------------
+
+def shards_no_f2(work, cfg, table, out, dictionary, *extra, input_dir=None):
+    return rs.main(["--input", str(input_dir or work / "00-clean"), "--manifest", str(cfg.parent.parent / "pipeline_manifest.json"),
+                    "--no-f2", "--tokenizer", str(dictionary), *spec_argv(dictionary), "--dataset-version", "corpus-v1",
+                    "--pack-table", str(table), "--out", str(out), "--in-process", *extra])
+
+
+def test_no_f2_shards_the_clean_output_and_records_f2_as_not_run(work, cfg, table, tmp_path, dictionary):
+    out = tmp_path / "02-shards"
+    assert shards_no_f2(work, cfg, table, out, dictionary) == 0
+    summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
+    assert summary["settings"]["f2"] == provenance.F2_NOT_RUN and summary["verified"] is True
+    assert summary["parts"]["train/pk-a/part-00000.parquet"]["docs"] == 3  # the clean output: F2 dropped nothing
+    part = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert part["f2"] == {"status": provenance.F2_NOT_RUN, "set_sha256": "", "report_sha256": None, "dropped_by_f2": None}
+    assert part["final"]["sha256"] == part["clean"]["cleaned_part_sha256"]  # the part is the clean job's output
+    assert json.loads((out / "pk-a-train-000000.json").read_text(encoding="utf-8"))["decontam_set_sha256"] == ""
+    record = json.loads((out / "cleaning_pipeline.json").read_text(encoding="utf-8"))
+    assert record["f2_set_sha256"] == "" and record["f2"] == provenance.F2_NOT_RUN
+    assert (out / "minhash/train/pk-a/part-00000.sig.npy").is_file()
+
+
+def test_the_old_path_with_f2_still_passes_and_records_f2_run(work, cfg, table, tmp_path, dictionary):
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
+    assert summary["settings"]["f2"] == "run" and summary["verified"] is True
+    assert json.loads((out / "pk-a-train-000000.json").read_text(encoding="utf-8"))["decontam_set_sha256"] == provenance.f2_pin()
+
+
+def test_no_f2_needs_the_part_to_be_the_clean_jobs_output(work, cfg):
+    edit_json(work / "00-clean/job_summary.json",
+              parts=[dict(json.loads((work / "00-clean/job_summary.json").read_text(encoding="utf-8"))["parts"][0],
+                          output_sha256="9" * 64)])
+    with pytest.raises(provenance.Stop, match="the part is not the clean job's output"):
+        provenance.load(work / "00-clean/train/pk-a/part-00000.parquet", cfg.parent.parent / "pipeline_manifest.json", no_f2=True)
+
+
+def test_no_f2_refuses_an_f2_report_next_to_the_part(work, cfg):
+    shutil.copy(work / "01-f2/train/pk-a/part-00000.parquet.f2.json", work / "00-clean/train/pk-a/part-00000.parquet.f2.json")
+    with pytest.raises(provenance.Stop, match="an F2 report sits next to the part"):
+        provenance.load(work / "00-clean/train/pk-a/part-00000.parquet", cfg.parent.parent / "pipeline_manifest.json", no_f2=True)
+
+
+def test_no_f2_outside_streaming_is_refused(work, run, cfg, table, tmp_path, dictionary):
+    shutil.copytree(work / "00-clean/train", run / "final/train")
+    with pytest.raises(provenance.Stop, match="--no-f2 works only in streaming mode"):
+        provenance.load(run / "final/train/pk-a/part-00000.parquet", run / "pipeline_manifest.json", no_f2=True)
+    out = tmp_path / "02-shards"
+    with pytest.raises(SystemExit, match="--no-f2 works only in streaming mode"):
+        shards_no_f2(work, cfg, table, out, dictionary, input_dir=run / "final")
+    assert not out.exists()
+
+
+def test_a_folder_never_mixes_the_two_modes(tmp_path, cfg, table, dictionary):
+    for first, second in ((shards, shards_no_f2), (shards_no_f2, shards)):
+        work = tmp_path / first.__name__ / "w"
+        stream_part(work, cfg, "train", "pk-a/part-00000.parquet", rows("pk-a", "a"))
+        out = tmp_path / first.__name__ / "02-shards"
+        assert first(work, cfg, table, out, dictionary) == 0
+        with pytest.raises(SystemExit, match="'f2'"):
+            second(work, cfg, table, out, dictionary)
+
+
+def test_verify_needs_an_empty_decontam_set_and_reads_the_mode_from_the_settings(work, cfg, table, tmp_path, dictionary):
+    import verify_shards
+    out = tmp_path / "02-shards"
+    assert shards_no_f2(work, cfg, table, out, dictionary) == 0
+    argv = ["--out", str(out), "--final", str(work / "00-clean"), "--tokenizer", str(dictionary), *spec_argv(dictionary),
+            "--pack-table", str(table)]
+    assert verify_shards.main(argv) in (0, None)  # no flag: the mode comes from the settings
+    edit_json(out / "pk-a-train-000000.json", decontam_set_sha256=provenance.f2_pin())
+    problems, _ = verify_shards.verify(out, None, dictionary, table, json.loads((out / "shards_summary.json").read_text(encoding="utf-8")),
+                                       spec=verify_shards.make_spec(int(spec_argv(dictionary)[1]), int(spec_argv(dictionary)[3]),
+                                                                    sha(dictionary)),
+                                       final=work / "00-clean", f2_set="")
+    assert any("but the folder's run has no F2 (not run by decision): it must be empty" in p for p in problems)
+
+
+def test_an_f2_folder_refuses_a_shard_with_an_empty_decontam_set(work, cfg, table, tmp_path, dictionary):
+    import verify_shards
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    edit_json(out / "pk-a-train-000000.json", decontam_set_sha256="")
+    problems, _ = verify_shards.verify(out, None, dictionary, table, None,
+                                       spec=verify_shards.make_spec(int(spec_argv(dictionary)[1]), int(spec_argv(dictionary)[3]),
+                                                                    sha(dictionary)),
+                                       final=work / "01-f2", f2_set=provenance.f2_pin())
+    assert any("decontam_set_sha256 empty" in p for p in problems)

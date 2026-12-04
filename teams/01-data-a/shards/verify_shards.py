@@ -172,8 +172,11 @@ def check_shard(out, sid, m, ctx, bad, hashes):
     eos_name = ctx["tok"].id_to_token(ctx["spec"].eos_id)
     if m["dataset_version"] != "test" and eos_name != EOS_NAME:  # --any-tokenizer shards are always "test": the writer let them through
         bad(sid, f"the token at the EOS id {ctx['spec'].eos_id} is {eos_name!r}, not {EOS_NAME!r}")
-    if ctx["f2_set"] and m["decontam_set_sha256"] != ctx["f2_set"]:
-        bad(sid, f"decontam_set_sha256 {m['decontam_set_sha256'][:12]}…, the pipeline manifest's F2 set is {ctx['f2_set'][:12]}…")
+    if ctx["f2_set"] == "" and m["decontam_set_sha256"] != "":  # a no-F2 run (settings "f2"): no set may be named
+        bad(sid, f"decontam_set_sha256 {m['decontam_set_sha256'][:12]}…, but the folder's run has no F2 (not run by decision): "
+                 "it must be empty")
+    elif ctx["f2_set"] and m["decontam_set_sha256"] != ctx["f2_set"]:
+        bad(sid, f"decontam_set_sha256 {str(m['decontam_set_sha256'])[:12] or 'empty'}…, the pipeline manifest's F2 set is {ctx['f2_set'][:12]}…")
     if ctx["record_sha"] and m["cleaning_pipeline_sha256"] != ctx["record_sha"]:
         bad(sid, f"cleaning_pipeline_sha256 {m['cleaning_pipeline_sha256'][:12]}…, {RECORD} in the folder has {ctx['record_sha'][:12]}…")
 
@@ -400,7 +403,8 @@ def main(argv=None):
     import provenance
     if not streamed and a.manifest is None:
         sys.exit("verify_shards: --manifest is required (the folder is not a streamed one)")
-    stream = {"final": a.final, "f2_set": provenance.f2_pin()} if streamed else {}
+    no_f2 = ((data or {}).get("settings") or {}).get("f2") == provenance.F2_NOT_RUN  # the mode is read from the settings
+    stream = {"final": a.final, "f2_set": "" if no_f2 else provenance.f2_pin()} if streamed else {}
     problems, _ = verify(a.out, None if streamed else a.manifest, a.tokenizer, a.pack_table, data, spec=spec_from_args(a),
                          allow_no_header_sha=a.allow_no_header_sha, **stream)
     for p in problems:

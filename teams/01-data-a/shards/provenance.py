@@ -72,6 +72,7 @@ REPO = Path(__file__).resolve().parents[3]  # teams/01-data-a/shards/provenance.
 SPLITS = ("train", "heldout")
 NEEDED_STAGES = ("clean", "overlap", "dedup", "apply", "f2")
 DEFERRED = "deferred to the global drop list"
+F2_NOT_RUN = "not run by decision"  # NO-F2 MODE: the production data run has no benchmark check (TSAI, 4 Dec)
 PART_SCHEMA = "part-provenance-v1"
 CLAIM_SCOPE = "streaming (claim)"  # clean_job.py --claim: the part was checked against its claim, not the run's manifest
 
@@ -239,10 +240,13 @@ def mode_of(input_path, manifest):
     return "full" if where == final or final in where.parents else "streaming"
 
 
-def load(input_part, manifest, repo=REPO):
+def load(input_part, manifest, repo=REPO, no_f2=False):
     input_part, manifest, repo = Path(input_part), Path(manifest), Path(repo)
     if mode_of(input_part, manifest) == "streaming":
-        return load_streamed(input_part, manifest)
+        return load_streamed(input_part, manifest, no_f2)
+    if no_f2:
+        raise Stop(f"--no-f2 works only in streaming mode: {input_part} is under <run>/final, where the full chain (with F2) "
+                   "is required")
     m, stages = read_manifest(manifest)
     run = manifest.resolve().parent
     split, pack_id, part = where_in_run(input_part, run)
@@ -351,7 +355,7 @@ def where_streamed(input_part):
     return bits[0], bits[1], f"{bits[1]}/{bits[2]}"
 
 
-def streaming_record(clean_config):
+def streaming_record(clean_config, no_f2=False):
     """cleaning_pipeline.json in streaming mode: the same for every part made with one cleaner config and F2 set, so every
     shard of a streamed run names one processing record. Dedup is deferred: the drop list is named later, per part."""
     cfg = read_json(clean_config, "the clean job's config (cfg/clean.json)")
@@ -361,12 +365,18 @@ def streaming_record(clean_config):
         raise Stop(f"{clean_config}: no \"minhash\": true (R2). A streamed part must keep its MinHash signature files, the "
                    "global dedup's only input; set it in the config of record")
     return {"mode": "streaming", "clean_py_sha256": cfg["clean_sha256"], "clean_config_sha256": sha256(clean_config),
-            "f2_set_sha256": f2_pin(),
+            "f2_set_sha256": "" if no_f2 else f2_pin(), **({"f2": F2_NOT_RUN} if no_f2 else {}),
             "dedup": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED, "drop_list_sha256": ""}}
 
 
-def load_streamed(input_part, manifest):
-    """load() for a streamed part: see STREAMING MODE. Returns the same keys as load(), with dedup deferred."""
+def load_streamed(input_part, manifest, no_f2=False):
+    """load() for a streamed part: see STREAMING MODE. Returns the same keys as load(), with dedup deferred.
+
+    NO-F2 MODE (no_f2, run_shards.py / shard_writer.py --no-f2; TSAI's decision of 4 Dec: the production data run is clean,
+    tokenize, shard, upload, with no benchmark check): --input is the clean job's output, <clean out>/<split>/<pack>/<part>,
+    with job_summary.json in <clean out>. The part must be the clean job's output (its sha256 and rows), and no F2 report
+    may sit next to it. F2 is recorded as "not run by decision", with an empty set sha256 and no report, in the part
+    manifest, in cleaning_pipeline.json and (decontam_set_sha256 "") in every shard manifest. Streaming only."""
     input_part, manifest = Path(input_part), Path(manifest)
     m = read_json(manifest, "the pipeline manifest")
     if m.get("tool") != "run_pipeline.py":
@@ -382,7 +392,7 @@ def load_streamed(input_part, manifest):
     if not input_part.is_file():
         raise Stop(f"--input {input_part} is not a file")
     clean_config = manifest.resolve().parent / "cfg" / "clean.json"
-    record = streaming_record(clean_config)
+    record = streaming_record(clean_config, no_f2)
 
     # the final part and its F2 report: F2 read the cleaned part directly (no dedup or apply between them)
     packs, rows = pack_ids_and_rows(input_part)
@@ -390,6 +400,8 @@ def load_streamed(input_part, manifest):
         raise Stop(f"{split}/{part}: its pack_id column holds {sorted(packs)}, the part sits in pack {pack_id}")
     final_sha = sha256(input_part)
     report_path = input_part.with_name(input_part.name + ".f2.json")
+    if no_f2:
+        return _no_f2(input_part, manifest, m, split, pack_id, part, rows, final_sha, report_path, clean_config, record)
     f2 = read_json(report_path, f"the F2 report of {split}/{part}")
     if f2.get("output_sha256") != final_sha:
         raise Stop(f"{split}/{part}: the part is not what F2 wrote (sha256 {final_sha[:12]}…, its F2 report says "
@@ -410,6 +422,61 @@ def load_streamed(input_part, manifest):
     if read.parts[-3:] != (split, *part.split("/")):
         raise Stop(f"{split}/{part}: its F2 report read {f2.get('input')!r}, not the cleaned part {split}/{part}")
     clean_dir = read.parents[2]
+    job_path, job, cleaned = _clean_job(clean_dir, clean_config, record, split, part)
+    if cleaned.get("output_sha256") != f2.get("input_sha256"):
+        raise Stop(f"{split}/{part}: F2 read a part with sha256 {str(f2.get('input_sha256'))[:12]}…, the clean job wrote "
+                   f"{str(cleaned.get('output_sha256'))[:12]}…")
+    if cleaned.get("output_rows") != f2["rows"]:
+        raise Stop(f"{split}/{part}: the clean job wrote {cleaned.get('output_rows')} rows, F2 read {f2['rows']}")
+    clean_record = _clean_record(job, job_path, cleaned, clean_config, split, part)
+    return {
+        "part": {"split": split, "part": part, "pack_id": pack_id, "path": input_part.as_posix()},
+        "final": {"sha256": final_sha, "rows": rows},
+        "raw_input": {"sha256": cleaned["input_sha256"], "part": f"{split}/{part}"},
+        "clean": clean_record,
+        "dedup": {"status": DEFERRED, "drop_list_sha256": "", "removed_by_dedup": None, "removed": None},  # not known yet
+        "deferred": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED},
+        "local": {"clean_dir": clean_dir.as_posix()},  # for the shard stage only; never written to a manifest
+        "f2": {"set_sha256": f2["set_sha256"], "run_f2_py_sha256": f2.get("run_f2_py_sha256"), "dropped": f2.get("dropped", []),
+               "report_sha256": sha256(report_path), "input_sha256": f2["input_sha256"], "output_sha256": f2["output_sha256"],
+               "rows": f2["rows"], "kept": f2["kept"], "dropped_by_f2": f2["dropped_by_f2"]},
+        "counts": {"cleaned": f2["rows"], "removed_by_dedup": None, "dropped_by_f2": f2["dropped_by_f2"], "final": rows},
+        "pipeline": {"mode": "streaming", "manifest_sha256": sha256(manifest), "run_id": m.get("run_id"),
+                     "git_commit": m.get("git_commit")},
+        "record": record,
+    }
+
+
+def _no_f2(input_part, manifest, m, split, pack_id, part, rows, final_sha, report_path, clean_config, record):
+    """load_streamed's NO-F2 MODE: the part is the clean job's output itself."""
+    if report_path.exists():
+        raise Stop(f"{split}/{part}: an F2 report sits next to the part, but --no-f2 shards the clean job's output: run with "
+                   "F2, or shard the clean output")
+    clean_dir = input_part.resolve().parents[len(part.split("/"))]
+    job_path, job, cleaned = _clean_job(clean_dir, clean_config, record, split, part)
+    if cleaned.get("output_sha256") != final_sha:
+        raise Stop(f"{split}/{part}: the part is not the clean job's output (sha256 {final_sha[:12]}…, the clean job wrote "
+                   f"{str(cleaned.get('output_sha256'))[:12]}…)")
+    if cleaned.get("output_rows") != rows:
+        raise Stop(f"{split}/{part}: the clean job wrote {cleaned.get('output_rows')} rows, the part has {rows}")
+    return {
+        "part": {"split": split, "part": part, "pack_id": pack_id, "path": input_part.as_posix()},
+        "final": {"sha256": final_sha, "rows": rows},
+        "raw_input": {"sha256": cleaned["input_sha256"], "part": f"{split}/{part}"},
+        "clean": _clean_record(job, job_path, cleaned, clean_config, split, part),
+        "dedup": {"status": DEFERRED, "drop_list_sha256": "", "removed_by_dedup": None, "removed": None},
+        "deferred": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED},
+        "local": {"clean_dir": clean_dir.as_posix()},
+        "f2": {"status": F2_NOT_RUN, "set_sha256": "", "report_sha256": None, "dropped": None, "dropped_by_f2": None},
+        "counts": {"cleaned": rows, "removed_by_dedup": None, "dropped_by_f2": None, "final": rows},
+        "pipeline": {"mode": "streaming", "f2": F2_NOT_RUN, "manifest_sha256": sha256(manifest), "run_id": m.get("run_id"),
+                     "git_commit": m.get("git_commit")},
+        "record": record,
+    }
+
+
+def _clean_job(clean_dir, clean_config, record, split, part):
+    """(job_summary path, the job summary, the part's entry), checked against the cleaner pin and config."""
     job_path = clean_dir / "job_summary.json"
     if not job_path.is_file():
         raise Stop(f"{clean_dir} has no job_summary.json: the part needs the clean job's summary (the raw part's sha256 "
@@ -424,16 +491,16 @@ def load_streamed(input_part, manifest):
     if job.get("errors"):
         raise Stop(f"{job_path}: the clean job recorded {job['errors']} error(s)")
     cleaned = one([p for p in job.get("parts", []) if p.get("part") == f"{split}/{part}"], f"{job_path} for {split}/{part}")
-    if cleaned.get("output_sha256") != f2.get("input_sha256"):
-        raise Stop(f"{split}/{part}: F2 read a part with sha256 {str(f2.get('input_sha256'))[:12]}…, the clean job wrote "
-                   f"{str(cleaned.get('output_sha256'))[:12]}…")
     if not cleaned.get("input_sha256"):
         raise Stop(f"{job_path}: no input_sha256 (the raw part's) for {split}/{part}")
     if not (cleaned.get("minhash") or {}).get("files"):
         raise Stop(f"{job_path}: the clean job recorded no MinHash signature files for {split}/{part}, though "
                    f"{clean_config.name} has minhash on")
-    if cleaned.get("output_rows") != f2["rows"]:
-        raise Stop(f"{split}/{part}: the clean job wrote {cleaned.get('output_rows')} rows, F2 read {f2['rows']}")
+    return job_path, job, cleaned
+
+
+def _clean_record(job, job_path, cleaned, clean_config, split, part):
+    """The part manifest's "clean" block, with the --claim check (#1385)."""
     scope = job.get("scope")
     claim = job.get("claim") if scope == CLAIM_SCOPE else None
     if scope == CLAIM_SCOPE:  # clean_job.py --claim: the part was checked against its claim, not the run's manifest
@@ -451,22 +518,7 @@ def load_streamed(input_part, manifest):
                     "scope": scope}
     if claim is not None:  # the part manifest records the clean mode and the claim the raw part was checked against
         clean_record["claim"] = {k: claim.get(k) for k in ("schema", "part", "sha256", "bytes", "rows")}
-    return {
-        "part": {"split": split, "part": part, "pack_id": pack_id, "path": input_part.as_posix()},
-        "final": {"sha256": final_sha, "rows": rows},
-        "raw_input": {"sha256": cleaned["input_sha256"], "part": f"{split}/{part}"},
-        "clean": clean_record,
-        "dedup": {"status": DEFERRED, "drop_list_sha256": "", "removed_by_dedup": None, "removed": None},  # not known yet
-        "deferred": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED},
-        "local": {"clean_dir": clean_dir.as_posix()},  # for the shard stage only; never written to a manifest
-        "f2": {"set_sha256": f2["set_sha256"], "run_f2_py_sha256": f2.get("run_f2_py_sha256"), "dropped": f2.get("dropped", []),
-               "report_sha256": sha256(report_path), "input_sha256": f2["input_sha256"], "output_sha256": f2["output_sha256"],
-               "rows": f2["rows"], "kept": f2["kept"], "dropped_by_f2": f2["dropped_by_f2"]},
-        "counts": {"cleaned": f2["rows"], "removed_by_dedup": None, "dropped_by_f2": f2["dropped_by_f2"], "final": rows},
-        "pipeline": {"mode": "streaming", "manifest_sha256": sha256(manifest), "run_id": m.get("run_id"),
-                     "git_commit": m.get("git_commit")},
-        "record": record,
-    }
+    return clean_record
 
 
 def part_manifest(info, tokenizer_sha256, cleaning_pipeline_sha256, minhash=None):
