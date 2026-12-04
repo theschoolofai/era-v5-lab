@@ -5,10 +5,9 @@
       --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID] \
       --language go --script Latn --lane code --out <dir>
 
-Streaming (R7): with --provenance streaming, --input is a part under any --final-root (a streaming worker's F2 output), and
---clean (the part's clean job output, with job_summary.json) and --clean-config (cfg/clean.json, the cleaner pin) replace
---manifest. provenance.load_streamed checks the part's F2 report, the pinned F2 set and the clean job; dedup is deferred to
-the global drop list. cleaning_pipeline.json is provenance.streaming_record(), the same for every part of one config, and the
+Streaming (R7): an --input that is not under <run>/final (a streaming worker's F2 output) is a streamed part, with the same
+--manifest. provenance.load then checks its F2 report, the pinned F2 set, the clean job and <run>/cfg/clean.json, and needs
+no overlap, dedup or apply record; dedup is deferred to the global drop list. cleaning_pipeline.json is provenance.streaming_record(), the same for every part of one config, and the
 writer also writes the part manifest <out>/parts/<split>/<pack>/<part>.json (provenance.part_manifest): the raw part's sha256,
 the clean and F2 records, the tokenizer's sha256 and the empty drop-list slot. It is written for every part that passes
 provenance, with or without a shard, so the part can be traced to its raw file after that file is deleted.
@@ -147,12 +146,7 @@ def pack_family(pack_id):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", type=Path, required=True, help="a part of the pipeline's final folder: <run>/final/<split>/<pack>/<part>.parquet")
-    ap.add_argument("--manifest", type=Path, help="the run's pipeline_manifest.json (full provenance; required there)")
-    ap.add_argument("--provenance", choices=provenance.MODES, default="full",
-                    help="full (default): the whole chain in the run's manifest; streaming: clean and F2 of this part, dedup deferred")
-    ap.add_argument("--final-root", type=Path, help="streaming: the folder --input is under, as <final-root>/<split>/<pack>/<part>")
-    ap.add_argument("--clean", type=Path, help="streaming: the part's clean job output folder (its job_summary.json)")
-    ap.add_argument("--clean-config", type=Path, help="streaming: the clean job's config, cfg/clean.json (the cleaner pin)")
+    ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
     ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json (production: G3's frozen p1536)")
     add_spec_arguments(ap)
     ap.add_argument("--language", required=True)
@@ -180,16 +174,11 @@ def main(argv=None):
         sys.exit(f"shard_writer: {problem}")
     a.dataset_version = a.dataset_version or "test"
 
-    streaming = a.provenance == "streaming"
-    need = ("final_root", "clean", "clean_config") if streaming else ("manifest",)
-    missing = [f"--{k.replace('_', '-')}" for k in need if getattr(a, k) is None]
-    if missing:
-        sys.exit(f"shard_writer: --provenance {a.provenance} needs {', '.join(missing)}")
     try:
-        info = provenance.load_streamed(a.input, a.final_root, a.clean, a.clean_config) if streaming \
-            else provenance.load(a.input, a.manifest)
+        info = provenance.load(a.input, a.manifest)
     except provenance.Stop as e:
         sys.exit(f"shard_writer: {e}")
+    streaming = info["pipeline"].get("mode") == "streaming"
     pack_id, part_path = info["part"]["pack_id"], f"{info['part']['split']}/{info['part']['part']}"
     split = SHARD_SPLIT[info["part"]["split"]]  # provenance.load accepts only the pipeline's two split folders
     if split == "train" and a.validation_fraction < 1:

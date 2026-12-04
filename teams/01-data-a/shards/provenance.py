@@ -32,7 +32,9 @@ Returns a dict of IDs, counts and hashes (never text):
   pipeline    {manifest_sha256, run_id, git_commit}
   record      {clean_py_sha256, f2_set_sha256, dedup: {...}}   = processing_record(): see there
 
-STREAMING MODE (R7, TSAI's decision of 4 Dec): load_streamed(input_part, final_root, clean_dir, clean_config). The streaming
+STREAMING MODE (R7, TSAI's decision of 4 Dec). The same call, load(input_part, manifest), with a part that is NOT under
+<run>/final: a streaming worker's F2 output (<F2 out>/<split>/<pack>/<part>.parquet), sharded with the run's manifest as
+--manifest. Then load_streamed(input_part, manifest) runs, and needs no overlap, dedup or apply record. The streaming
 pipeline (teams/02-data-b/pipeline/stream_v1.py) runs clean, F2 and shards on one raw part in a worker's own folder; the
 cross-part stages (overlap, dedup) run once over all parts afterwards and write ONE drop list (dedup/global_dedup.py) that
 the loader applies. Shards are not rewritten, and no pipeline_manifest.json records overlap, dedup or apply for the part.
@@ -43,8 +45,10 @@ So in this mode the chain is
   clean job   --(clean_sha256, config_sha256)--------------->  the cleaner pin in cfg/clean.json, and that file's sha256
   clean job   --(input_sha256)------------------------------>  the raw part (kept in the part manifest: the raw file is
                                                                 deleted after upload)
-and overlap, dedup and apply are recorded as DEFERRED with an empty drop_list_sha256. --input is <final_root>/<split>/
-<pack>/<part>.parquet, under any folder (the worker's F2 output), not <run>/final. The tokenizer's sha256 is the shard
+and overlap, dedup and apply are recorded as DEFERRED with an empty drop_list_sha256. The cleaner pin is <run>/cfg/clean.json
+(next to the manifest, as clean_job.py --config <run>/cfg/clean.json reads it); the clean job's output is found from the F2
+report's own "input" (the cleaned part F2 read, <clean out>/<split>/<pack>/<part>.parquet), and its job_summary.json is
+next to it. The manifest is read for run_id, git_commit and failed checks only. The tokenizer's sha256 is the shard
 stage's (shard_writer.py checks the tokenizer file against it). part_manifest() is what the shard stage writes for the
 part; reconcile_drop_list.py names the applied drop list in it once global dedup has run. The full-chain mode above is
 unchanged and stays the default.
@@ -63,7 +67,6 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]  # teams/01-data-a/shards/provenance.py -> the repository root
 SPLITS = ("train", "heldout")
 NEEDED_STAGES = ("clean", "overlap", "dedup", "apply", "f2")
-MODES = ("full", "streaming")
 DEFERRED = "deferred to the global drop list"
 PART_SCHEMA = "part-provenance-v1"
 
@@ -224,8 +227,17 @@ def write_record(manifest, repo=REPO):
     return path, record
 
 
+def mode_of(input_path, manifest):
+    """'full' for a part (or a folder) under <run>/final, the run the manifest belongs to; 'streaming' otherwise."""
+    final = (Path(manifest).resolve().parent / "final").resolve()
+    where = Path(input_path).resolve()
+    return "full" if where == final or final in where.parents else "streaming"
+
+
 def load(input_part, manifest, repo=REPO):
     input_part, manifest, repo = Path(input_part), Path(manifest), Path(repo)
+    if mode_of(input_part, manifest) == "streaming":
+        return load_streamed(input_part, manifest)
     m, stages = read_manifest(manifest)
     run = manifest.resolve().parent
     split, pack_id, part = where_in_run(input_part, run)
@@ -324,6 +336,14 @@ def f2_pin():
     return f2_part.SET_SHA256
 
 
+def where_streamed(input_part):
+    """(split, pack_id, part) of <F2 out>/<split>/<pack>/<part>.parquet, else Stop."""
+    bits = Path(input_part).resolve().parts[-3:]
+    if len(bits) < 3 or bits[0] not in SPLITS or not bits[2].endswith(".parquet"):
+        raise Stop(f"--input {input_part}: expected <F2 out>/<train or heldout>/<pack>/<part>.parquet")
+    return bits[0], bits[1], f"{bits[1]}/{bits[2]}"
+
+
 def streaming_record(clean_config):
     """cleaning_pipeline.json in streaming mode: the same for every part made with one cleaner config and F2 set, so every
     shard of a streamed run names one processing record. Dedup is deferred: the drop list is named later, per part."""
@@ -335,12 +355,19 @@ def streaming_record(clean_config):
             "dedup": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED, "drop_list_sha256": ""}}
 
 
-def load_streamed(input_part, final_root, clean_dir, clean_config):
+def load_streamed(input_part, manifest):
     """load() for a streamed part: see STREAMING MODE. Returns the same keys as load(), with dedup deferred."""
-    input_part, final_root, clean_dir, clean_config = Path(input_part), Path(final_root), Path(clean_dir), Path(clean_config)
-    split, pack_id, part = where_under(input_part, final_root, "the --input folder (the part's F2 output)")
+    input_part, manifest = Path(input_part), Path(manifest)
+    m = read_json(manifest, "the pipeline manifest")
+    if m.get("tool") != "run_pipeline.py":
+        raise Stop(f"{manifest} is not a run_pipeline.py manifest")
+    failed = [c for c in m.get("checks", []) if not c.get("ok")]
+    if failed:
+        raise Stop(f"{manifest} holds a failed check: {failed[0].get('stage')}: {failed[0].get('check')}")
+    split, pack_id, part = where_streamed(input_part)
     if not input_part.is_file():
         raise Stop(f"--input {input_part} is not a file")
+    clean_config = manifest.resolve().parent / "cfg" / "clean.json"
     record = streaming_record(clean_config)
 
     # the final part and its F2 report: F2 read the cleaned part directly (no dedup or apply between them)
@@ -362,7 +389,11 @@ def load_streamed(input_part, final_root, clean_dir, clean_config):
         raise Stop(f"{split}/{part}: F2 reports rows {f2.get('rows')}, kept {f2.get('kept')}, dropped "
                    f"{f2.get('dropped_by_f2')}; the part has {rows} rows")
 
-    # clean: the cleaner pin, and the cleaned part F2 read is the one clean wrote
+    # clean: the cleaned part F2 read (the report's "input") is in the clean job's output, next to its job_summary.json
+    read = Path(f2.get("input") or "")
+    if read.parts[-3:] != (split, *part.split("/")):
+        raise Stop(f"{split}/{part}: its F2 report read {f2.get('input')!r}, not the cleaned part {split}/{part}")
+    clean_dir = read.parents[2]
     job_path = clean_dir / "job_summary.json"
     if not job_path.is_file():
         raise Stop(f"{clean_dir} has no job_summary.json: the part needs the clean job's summary (the raw part's sha256 "
@@ -397,7 +428,8 @@ def load_streamed(input_part, final_root, clean_dir, clean_config):
                "report_sha256": sha256(report_path), "input_sha256": f2["input_sha256"], "output_sha256": f2["output_sha256"],
                "rows": f2["rows"], "kept": f2["kept"], "dropped_by_f2": f2["dropped_by_f2"]},
         "counts": {"cleaned": f2["rows"], "removed_by_dedup": 0, "dropped_by_f2": f2["dropped_by_f2"], "final": rows},
-        "pipeline": {"mode": "streaming", "manifest_sha256": None, "run_id": None, "git_commit": None},
+        "pipeline": {"mode": "streaming", "manifest_sha256": sha256(manifest), "run_id": m.get("run_id"),
+                     "git_commit": m.get("git_commit")},
         "record": record,
     }
 

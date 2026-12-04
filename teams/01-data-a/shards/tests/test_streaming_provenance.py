@@ -1,10 +1,15 @@
-"""R7 tests: streaming provenance (provenance.load_streamed), the shards stage in streaming mode (run_shards.py
---provenance streaming), the full-chain mode left as it is, and the drop-list reconcile (reconcile_drop_list.py).
+"""R7 tests: streaming provenance (provenance.load on a part outside <run>/final), the shards stage on a streamed part
+(run_shards.py --input <F2 output dir> --manifest <run>/pipeline_manifest.json), the full-chain mode left as it is, and the
+drop-list reconcile (reconcile_drop_list.py).
 
-A streamed part is laid out as a stream_v1.py worker lays it out: <work>/00-clean (the clean job's output, with
-job_summary.json), <work>/01-f2 (f2_part.py's output: the final part and <part>.f2.json) and cfg/clean.json (the cleaner
-pin). The clean job and F2 are stand-ins in their real file formats; the shard writer, verify_shards.py and G6's baseline
-tokenizer are real. No real data: every document is made up here.
+A streamed part is laid out as a stream_v1.py worker lays it out: <work>/00-clean (clean_job.py --config <run>/cfg/clean.json
+--input-root <raw> --out <dir>: the cleaned part and job_summary.json) and <work>/01-f2 (f2_part.py --inputs <clean dir>
+--out <dir>: the final part and <part>.f2.json, whose "input" is the cleaned part). The run folder holds cfg/clean.json (the
+cleaner pin) and a pipeline_manifest.json with no overlap, dedup or apply record. The shards stage is run in the shape TSAI
+gave: --input <F2 output dir> --manifest <run>/pipeline_manifest.json, the tokenizer values, --dataset-version corpus-v1.
+The tokenizer is our own small dictionary: a byte-level BPE trained here on the test texts, with <|endoftext|> as its EOS.
+The clean job and F2 are stand-ins in their real file formats; the shard writer and verify_shards.py are real. No real
+data: every document is made up here.
 
   python -m pytest teams/01-data-a/shards/tests/test_streaming_provenance.py
 """
@@ -22,13 +27,11 @@ import pyarrow.parquet as pq
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from synthetic_run import baseline_spec_argv  # noqa: E402  (also puts shards/ and pipeline/ on the path)
+import synthetic_run  # noqa: E402,F401  (puts shards/ and pipeline/ on the path)
 import provenance  # noqa: E402
 import reconcile_drop_list as rdl  # noqa: E402
 import run_shards as rs  # noqa: E402
-from dataio.tokenizer import BrahmicTokenizer  # noqa: E402
 
-BASE = BrahmicTokenizer().path
 CLEAN_SHA = "c" * 64
 TEXTS = ["The water cycle moves water between the sea, the air and the land.\n",
          "package main\n\nfunc area(r float64) float64 {\n\treturn 3.14159 * r * r\n}\n",
@@ -47,6 +50,27 @@ def raw_sha(name):
 
 def rows(pack, tag):
     return [{"doc_id": f"{tag}{k}", "text": t, "url": "", "lang_label": "en", "pack_id": pack} for k, t in enumerate(TEXTS)]
+
+
+@pytest.fixture(scope="module")
+def dictionary(tmp_path_factory):
+    """Our own small dictionary: a byte-level BPE (exact round trip) trained on the test texts, EOS <|endoftext|>."""
+    from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
+    tok = Tokenizer(models.BPE())
+    tok.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    tok.decoder = decoders.ByteLevel()
+    tok.train_from_iterator(TEXTS * 4, trainers.BpeTrainer(vocab_size=400, special_tokens=["<|endoftext|>"],
+                                                           initial_alphabet=pre_tokenizers.ByteLevel.alphabet()))
+    path = tmp_path_factory.mktemp("dictionary") / "tokenizer.json"
+    tok.save(str(path))
+    return path
+
+
+def spec_argv(dictionary):
+    from tokenizers import Tokenizer
+    tok = Tokenizer.from_file(str(dictionary))
+    return ["--vocab-size", str(tok.get_vocab_size(with_added_tokens=True)), "--eos-id", str(tok.token_to_id("<|endoftext|>")),
+            "--tokenizer-sha256", sha(dictionary)]
 
 
 def stream_part(work, cfg, split, part, docs, f2_drop=()):
@@ -74,11 +98,21 @@ def stream_part(work, cfg, split, part, docs, f2_drop=()):
 
 
 @pytest.fixture
-def cfg(tmp_path):
-    path = tmp_path / "run" / "cfg" / "clean.json"
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"clean": "teams/01-data-a/spec_v1_3/clean.py", "clean_sha256": CLEAN_SHA}), encoding="utf-8")
-    return path
+def run(tmp_path):
+    """The run folder: cfg/clean.json and a pipeline_manifest.json that records the clean stage only."""
+    run = tmp_path / "run"
+    (run / "cfg").mkdir(parents=True)
+    (run / "cfg/clean.json").write_text(json.dumps({"clean": "teams/01-data-a/spec_v1_3/clean.py", "clean_sha256": CLEAN_SHA}),
+                                        encoding="utf-8")
+    (run / "pipeline_manifest.json").write_text(json.dumps({"tool": "run_pipeline.py", "run_id": "stream-run",
+                                                            "git_commit": None, "stages": [{"stage": "clean"}], "checks": []}),
+                                                encoding="utf-8")
+    return run
+
+
+@pytest.fixture
+def cfg(run):
+    return run / "cfg/clean.json"
 
 
 @pytest.fixture
@@ -97,7 +131,7 @@ def work(tmp_path, cfg):
 
 
 def load(work, cfg, part="train/pk-a/part-00000.parquet"):
-    return provenance.load_streamed(work / "01-f2" / part, work / "01-f2", work / "00-clean", cfg)
+    return provenance.load(work / "01-f2" / part, cfg.parent.parent / "pipeline_manifest.json")
 
 
 def edit_json(path, **changes):
@@ -106,9 +140,10 @@ def edit_json(path, **changes):
     path.write_text(json.dumps(data), encoding="utf-8")
 
 
-def shards(work, cfg, table, out, *extra):
-    return rs.main(["--input", str(work / "01-f2"), "--provenance", "streaming", "--clean", str(work / "00-clean"),
-                    "--clean-config", str(cfg), "--tokenizer", str(BASE), *baseline_spec_argv(BASE), "--any-tokenizer",
+def shards(work, cfg, table, out, dictionary, *extra):
+    """The shards stage in TSAI's shape: --input <F2 output dir> --manifest <run>/pipeline_manifest.json."""
+    return rs.main(["--input", str(work / "01-f2"), "--manifest", str(cfg.parent.parent / "pipeline_manifest.json"),
+                    "--tokenizer", str(dictionary), *spec_argv(dictionary), "--dataset-version", "corpus-v1",
                     "--pack-table", str(table), "--out", str(out), "--in-process", *extra])
 
 
@@ -127,6 +162,7 @@ def test_a_streamed_part_passes_with_dedup_deferred(work, cfg):
     assert p["f2"]["dropped"] == [{"doc_id": "a1", "items": ["item-1"], "offset": 0}]
     # Q3: no drop list is needed at part time: dedup is deferred and the drop-list slot is empty
     assert p["dedup"]["status"] == provenance.DEFERRED and p["dedup"]["drop_list_sha256"] == ""
+    assert p["pipeline"]["mode"] == "streaming" and p["pipeline"]["run_id"] == "stream-run"
     assert p["record"] == {"mode": "streaming", "clean_py_sha256": CLEAN_SHA, "clean_config_sha256": sha(cfg),
                            "f2_set_sha256": provenance.f2_pin(),
                            "dedup": {"overlap": provenance.DEFERRED, "dedup": provenance.DEFERRED,
@@ -192,81 +228,91 @@ def test_the_full_chain_mode_still_refuses_a_part_without_overlap_dedup_and_appl
         provenance.load(run / "final/train/pk-a/part-00000.parquet", manifest)
 
 
-# --- run_shards.py --provenance streaming ----------------------------------------------------------------------------------
+# --- run_shards.py on a streamed part, in TSAI's shape ----------------------------------------------------------------------
 
-def test_the_shards_stage_writes_a_streamed_part_with_its_part_manifest(work, cfg, table, tmp_path):
+def test_the_shards_stage_writes_a_streamed_part_with_its_part_manifest(work, cfg, table, tmp_path, dictionary):
     out = tmp_path / "02-shards"
-    assert shards(work, cfg, table, out) == 0
+    assert shards(work, cfg, table, out, dictionary) == 0
     summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
     entry = summary["parts"]["train/pk-a/part-00000.parquet"]
     assert entry["status"] == "written" and entry["docs"] == 2 and summary["verified"] is True
-    assert summary["settings"]["provenance"] == "streaming" and summary["run_id"] == f"streaming-{sha(cfg)[:12]}"
+    assert summary["settings"]["provenance"] == "streaming" and summary["run_id"] == "stream-run"
     record = json.loads((out / "cleaning_pipeline.json").read_text(encoding="utf-8"))
     assert record == load(work, cfg)["record"]
     manifest = json.loads((out / "pk-a-train-000000.json").read_text(encoding="utf-8"))
-    assert manifest["decontam_set_sha256"] == provenance.f2_pin()
+    assert manifest["decontam_set_sha256"] == provenance.f2_pin() and manifest["dataset_version"] == "corpus-v1"
     assert manifest["cleaning_pipeline_sha256"] == sha(out / "cleaning_pipeline.json")
+    assert manifest["tokenizer_sha256"] == sha(dictionary)
     assert manifest["inputs_sha256"] == hashlib.sha256(
         f"{raw_sha('train/pk-a/part-00000.parquet')} train/pk-a/part-00000.parquet\n".encode()).hexdigest()
     part = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
     assert part["schema"] == provenance.PART_SCHEMA and part["mode"] == "streaming"
     assert part["raw_input"]["sha256"] == raw_sha("train/pk-a/part-00000.parquet")  # Q1: kept after the raw file is gone
     assert part["f2"]["report_sha256"] == sha(work / "01-f2/train/pk-a/part-00000.parquet.f2.json")  # Q2
-    assert part["tokenizer_sha256"] == sha(BASE) and part["cleaning_pipeline_sha256"] == manifest["cleaning_pipeline_sha256"]
+    assert part["tokenizer_sha256"] == sha(dictionary) and part["cleaning_pipeline_sha256"] == manifest["cleaning_pipeline_sha256"]
     assert part["drop_list"] == {"sha256": "", "status": provenance.DEFERRED}  # Q3: named only by the reconcile step
     assert part["deferred"] == {"overlap": provenance.DEFERRED, "dedup": provenance.DEFERRED, "apply": provenance.DEFERRED}
     assert "water" not in json.dumps(part)  # ids, counts and hashes only, never text
 
 
-def test_a_part_that_f2_emptied_still_gets_its_part_manifest(tmp_path, cfg, table):
+def test_a_part_that_f2_emptied_still_gets_its_part_manifest(tmp_path, cfg, table, dictionary):
     work = tmp_path / "work" / "pk-b-00000"
     stream_part(work, cfg, "train", "pk-b/part-00000.parquet", rows("pk-b", "b"), f2_drop=("b0", "b1", "b2"))
     out = tmp_path / "02-shards"
-    assert shards(work, cfg, table, out) == 0
+    assert shards(work, cfg, table, out, dictionary) == 0
     summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
     assert summary["parts"]["train/pk-b/part-00000.parquet"]["status"] == "empty"
     part = json.loads((out / "parts/train/pk-b/part-00000.parquet.json").read_text(encoding="utf-8"))
     assert part["final"]["rows"] == 0 and part["raw_input"]["sha256"] == raw_sha("train/pk-b/part-00000.parquet")
 
 
-def test_no_local_final_part_is_an_error_and_writes_nothing(work, cfg, table, tmp_path):
+def test_no_local_final_part_is_an_error_and_writes_nothing(work, cfg, table, tmp_path, dictionary):
     """Q4: the worker deletes raw data and local outputs after the upload. run_shards needs the part on local disk (it
     reads it to write and to verify); a folder without it is an error, never an empty success."""
     for f in (work / "01-f2").rglob("*.parquet*"):
         f.unlink()
     out = tmp_path / "02-shards"
     with pytest.raises(SystemExit, match="no <split>/<pack>/<part>.parquet in"):
-        shards(work, cfg, table, out)
+        shards(work, cfg, table, out, dictionary)
     assert not out.exists()
 
 
-def test_a_broken_streamed_part_fails_and_the_stage_exits_1(work, cfg, table, tmp_path):
+def test_a_broken_streamed_part_fails_and_the_stage_exits_1(work, cfg, table, tmp_path, dictionary):
     edit_json(work / "01-f2/train/pk-a/part-00000.parquet.f2.json", set_sha256="0" * 64)
     out = tmp_path / "02-shards"
-    assert shards(work, cfg, table, out) == 1
+    assert shards(work, cfg, table, out, dictionary) == 1
     entry = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))["parts"]["train/pk-a/part-00000.parquet"]
     assert entry["status"] == "failed" and "fingerprint set" in entry["reason"]
     assert not (out / "parts").exists()
 
 
-def test_each_mode_needs_its_inputs(work, cfg, table, tmp_path):
-    with pytest.raises(SystemExit, match="--provenance streaming needs --clean-config"):
-        rs.main(["--input", str(work / "01-f2"), "--provenance", "streaming", "--clean", str(work / "00-clean"),
-                 "--tokenizer", str(BASE), *baseline_spec_argv(BASE), "--any-tokenizer", "--pack-table", str(table),
-                 "--out", str(tmp_path / "o")])
-    with pytest.raises(SystemExit, match="--provenance full needs --manifest"):
-        rs.main(["--input", str(work / "01-f2"), "--tokenizer", str(BASE), *baseline_spec_argv(BASE), "--any-tokenizer",
-                 "--pack-table", str(table), "--out", str(tmp_path / "o")])
+def test_the_mode_follows_where_the_input_is(work, run):
+    manifest = run / "pipeline_manifest.json"
+    assert provenance.mode_of(run / "final", manifest) == "full"
+    assert provenance.mode_of(run / "final/train/pk-a/part-00000.parquet", manifest) == "full"
+    assert provenance.mode_of(work / "01-f2", manifest) == "streaming"
 
 
-def test_a_streaming_folder_refuses_a_rerun_in_another_mode(work, cfg, table, tmp_path):
+def test_a_streamed_part_needs_the_runs_cleaner_config(work, cfg):
+    cfg.unlink()
+    with pytest.raises(provenance.Stop, match=r"the clean job's config \(cfg/clean.json\) not found"):
+        load(work, cfg)
+
+
+def test_a_failed_check_in_the_runs_manifest_stops_a_streamed_part(work, run, cfg):
+    edit_json(run / "pipeline_manifest.json", checks=[{"stage": "clean", "check": "made up", "ok": False}])
+    with pytest.raises(provenance.Stop, match="holds a failed check: clean: made up"):
+        load(work, cfg)
+
+
+def test_a_streaming_folder_refuses_a_rerun_in_the_other_mode(work, run, cfg, table, tmp_path, dictionary):
     out = tmp_path / "02-shards"
-    assert shards(work, cfg, table, out) == 0
-    manifest = tmp_path / "pipeline_manifest.json"  # a full-chain run with the same run_id, so only the settings differ
-    manifest.write_text(json.dumps({"tool": "run_pipeline.py", "run_id": f"streaming-{sha(cfg)[:12]}"}), encoding="utf-8")
+    assert shards(work, cfg, table, out, dictionary) == 0
+    shutil.copytree(work / "01-f2", run / "final")  # the same part, now under the run's final folder: full mode
     with pytest.raises(SystemExit, match="'provenance': 'streaming'.*'provenance': 'full'"):
-        rs.main(["--input", str(work / "01-f2"), "--manifest", str(manifest), "--tokenizer", str(BASE), *baseline_spec_argv(BASE),
-                 "--any-tokenizer", "--pack-table", str(table), "--out", str(out), "--in-process"])
+        rs.main(["--input", str(run / "final"), "--manifest", str(run / "pipeline_manifest.json"), "--tokenizer", str(dictionary),
+                 *spec_argv(dictionary), "--dataset-version", "corpus-v1", "--pack-table", str(table), "--out", str(out),
+                 "--in-process"])
 
 
 # --- reconcile_drop_list.py ------------------------------------------------------------------------------------------------
@@ -276,13 +322,13 @@ DROP_HEADER = ["pack_id", "split", "part", "row_in_part", "doc_id", "reason", "p
 
 
 @pytest.fixture
-def streamed(tmp_path, cfg, table):
+def streamed(tmp_path, cfg, table, dictionary):
     """Two streamed parts sharded into their own folders, as two workers upload them; returns (store, {part: cleaned sha})."""
     store, cleaned = tmp_path / "store", {}
     for pack, tag in (("pk-a", "a"), ("pk-b", "b")):
         work = tmp_path / "work" / pack
         stream_part(work, cfg, "train", f"{pack}/part-00000.parquet", rows(pack, tag))
-        assert shards(work, cfg, table, store / pack) == 0
+        assert shards(work, cfg, table, store / pack, dictionary) == 0
         cleaned[f"train/{pack}/part-00000.parquet"] = sha(work / f"00-clean/train/{pack}/part-00000.parquet")
     return store, cleaned
 

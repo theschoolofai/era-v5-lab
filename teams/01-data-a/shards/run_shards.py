@@ -5,13 +5,13 @@
       --dataset-version corpus-v1 --out <dir> [--pack code-go ...] [--tokens N]
       [--split train|validation|all] [--validation-fraction F] [--validation-seed N] [--any-tokenizer]
 
-Streaming provenance (R7): --provenance streaming --clean <clean job output> --clean-config <cfg/clean.json> replaces
---manifest. It is the shards stage of a streaming worker (teams/02-data-b/pipeline/stream_v1.py): --input is the part's F2
-output (f2_part.py, which writes <part>.f2.json next to the part), --clean the clean stage's output of the same part.
-Each part is checked by provenance.load_streamed (clean pin, clean summary, F2 report and pinned set; dedup deferred to the
-global drop list), and the writer writes the part manifest <out>/parts/<split>/<pack>/<part>.json, which is uploaded with
-the shards. The run_id is --run-id, or streaming-<first 12 of the clean config's sha256>. The shards are checked as in the
-full mode, against the parts under --input and the pinned F2 set. The part must be on local disk while this runs: the
+Streaming provenance (R7): when --input is not the run's final folder (<run>/final, next to --manifest) but a streaming
+worker's F2 output (teams/02-data-b/pipeline/stream_v1.py; f2_part.py writes <part>.f2.json next to each part), every part is
+a streamed part. provenance.py checks it without overlap, dedup or apply (STREAMING MODE: <run>/cfg/clean.json, the clean
+job's summary found from the F2 report, the F2 report and the pinned set; dedup deferred to the global drop list), and the
+writer writes the part manifest <out>/parts/<split>/<pack>/<part>.json, which is uploaded with the shards. The mode is
+recorded in the summary's settings ("provenance"). The shards are checked as in the full mode, against the parts under
+--input and the pinned F2 set. The part must be on local disk while this runs: the
 worker runs the stages before it uploads and deletes anything. A folder with no part in it is an error (exit 1), so a part
 whose local file is gone is never recorded as done; after the upload, only reconcile_drop_list.py runs, on the uploaded
 part manifests.
@@ -253,11 +253,7 @@ def child_context():
 def write_one(path, a, row, index):
     """Run shard_writer on one part, its first shard numbered index, in a process of its own (in this one with
     a.in_process). Returns ([manifest, ...], None, peak MiB), (NoShard, None, peak MiB) or (None, why it stopped, peak MiB)."""
-    if a.provenance == "streaming":
-        chain = ["--provenance", "streaming", "--final-root", str(a.input), "--clean", str(a.clean), "--clean-config", str(a.clean_config)]
-    else:
-        chain = ["--manifest", str(a.manifest)]
-    argv = ["--input", str(path), *chain, "--tokenizer", str(a.tokenizer), "--out", str(a.out),
+    argv = ["--input", str(path), "--manifest", str(a.manifest), "--tokenizer", str(a.tokenizer), "--out", str(a.out),
             "--language", row["language"], "--script", row["script"], "--domain", row["domain"], "--lane", row["lane"],
             "--index", str(index), *verify_shards.spec_argv(a.spec)]
     if "license" in row:  # a table with licences (pack_table.LICENCE): both go into the manifest
@@ -342,12 +338,7 @@ def verify_written(a, summary):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", type=Path, required=True, help="the run's final folder: <input>/<split>/<pack>/<part>.parquet")
-    ap.add_argument("--manifest", type=Path, help="the run's pipeline_manifest.json (full provenance; required there)")
-    ap.add_argument("--provenance", choices=provenance.MODES, default="full",
-                    help="full (default): the whole chain in the run's manifest; streaming: one streamed part, dedup deferred")
-    ap.add_argument("--clean", type=Path, help="streaming: the part's clean job output folder (job_summary.json)")
-    ap.add_argument("--clean-config", type=Path, help="streaming: the clean job's config, cfg/clean.json (the cleaner pin)")
-    ap.add_argument("--run-id", help="streaming: the run_id of the summary (default: streaming-<clean config sha256[:12]>)")
+    ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
     ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json (production: G3's frozen p1536)")
     verify_shards.add_spec_arguments(ap)
     ap.add_argument("--out", type=Path, required=True)
@@ -372,10 +363,7 @@ def main(argv=None):
                          "'verified' in the summary is then null")
     a = ap.parse_args(argv)
     a.spec = verify_shards.spec_from_args(a)
-    need = ("clean", "clean_config") if a.provenance == "streaming" else ("manifest",)
-    missing = [f"--{k.replace('_', '-')}" for k in need if getattr(a, k) is None]
-    if missing:
-        sys.exit(f"run_shards: --provenance {a.provenance} needs {', '.join(missing)}")
+    a.provenance = provenance.mode_of(a.input, a.manifest)  # streaming when --input is not <run>/final
     if a.workers < 1:
         sys.exit("run_shards: --workers must be a whole number >= 1")
     if a.workers > 1 and a.in_process:
@@ -388,17 +376,14 @@ def main(argv=None):
     parts = find_parts(a.input, a.pack)
     if not parts:
         sys.exit(f"run_shards: no <split>/<pack>/<part>.parquet in {a.input}" + (f" for {a.pack}" if a.pack else ""))
-    if a.provenance == "streaming":
-        run_id = a.run_id or f"streaming-{shard_writer.sha(a.clean_config)[:12]}"
-    else:
-        run_id = json.loads(a.manifest.read_text(encoding="utf-8")).get("run_id")
+    run_id = json.loads(a.manifest.read_text(encoding="utf-8")).get("run_id")
     summary_path = a.out / SUMMARY
     summary = {"parts": {}}
     settings = settings_of(a)
     if summary_path.is_file():
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
         if summary["run_id"] != run_id:
-            sys.exit(f"run_shards: {summary_path} is from another pipeline run ({summary['run_id']}) than {a.manifest or a.clean_config} ({run_id}); use a new --out")
+            sys.exit(f"run_shards: {summary_path} is from another pipeline run ({summary['run_id']}) than {a.manifest} ({run_id}); use a new --out")
         if "header_sha256_slots" not in summary.get("settings", {}):
             sys.exit(f"run_shards: {summary_path} was written before R5: its shards have no tokenizer sha256 in the .bin header, "
                      "and these would. Nothing was written; use a new --out")
