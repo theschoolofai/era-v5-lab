@@ -73,7 +73,10 @@ that is not a stage, and "inventory" or "intermediates" inside a stage's setting
 two is therefore not silently ignored.
 apply, f2, survivor_loss and ledger always run. f2 takes "script" (default teams/01-data-a/spec_v1/run_f2.py) and "workers"
 (default 1; each run_f2.py process loads G9's full set, about 1.1 GB of memory, so N workers need about N × 1.1 GB plus the
-documents in flight). shards takes "tokenizer" (required: G3's frozen tokenizer.json, p1536), "dataset_version" (required: the
+documents in flight). shards takes "tokenizer" (required: G3's frozen tokenizer.json, p1536), "vocab_size", "eos_id" and
+"tokenizer_sha256" (all three required: the tokenizer's vocabulary size, its EOS id and its sha256, which go to every writer and to
+the check of the shards; nothing about the tokenizer is wired into the shard scripts), "special_start" (optional: the first id
+of a block of reserved ids, up to the end of the vocabulary, that may not occur in a document), "dataset_version" (required: the
 corpus release written into every shard manifest, e.g. "corpus-v1" for the first training shards or "sample"; with
 "any_tokenizer" it is "test" and may be left out), and optionally "script" (default
 teams/01-data-a/shards/run_shards.py), "out" (default <run>/shards), "tokens", "packs" (only these packs), "pack_table", "workers" (packs written at the same time, default 1: each pack's parts stay in
@@ -735,6 +738,18 @@ class Run:
         if not path(LEAK_CHECK).is_file():
             raise Stop(f"config: {LEAK_CHECK} not found")
 
+    def shard_spec(self, spec):
+        """verify_shards.ShardSpec of the shard stage's vocab_size, eos_id, tokenizer_sha256 and special_start, or a Stop saying which is wrong."""
+        sys.path.insert(0, str(HERE.parent / "shards"))
+        import verify_shards
+        for key in ("vocab_size", "eos_id", "tokenizer_sha256"):
+            if spec.get(key) is None:
+                raise Stop(f"config: stages.shards.{key} is missing: the shard scripts hold no tokenizer values, so the config gives them")
+        try:
+            return verify_shards.make_spec(spec["vocab_size"], spec["eos_id"], spec["tokenizer_sha256"], spec.get("special_start"))
+        except ValueError as e:
+            raise Stop(f"config: stages.shards: {e}")
+
     def validate_shards(self, upto):
         spec = self.stages.get("shards")
         if STAGES.index(upto) < STAGES.index("shards"):
@@ -743,6 +758,7 @@ class Run:
             raise Stop("config: stages.shards is not configured (it needs at least a tokenizer); the run stops after the ledger without it")
         if not spec.get("tokenizer") or not path(spec["tokenizer"]).is_file():
             raise Stop(f"config: stages.shards.tokenizer {spec.get('tokenizer')!r} is missing or not a file")
+        self.shard_spec(spec)
         script = spec.get("script", DEFAULT_SHARDS)
         if not path(script).is_file():
             raise Stop(f"config: shards script {script} not found")
@@ -809,7 +825,9 @@ class Run:
             elif stage == "shards":
                 spec = self.stages["shards"]
                 lines.append(f"{n:02d} {stage:13} run    {out}   {spec.get('script', DEFAULT_SHARDS)}, tokenizer {spec['tokenizer']}, "
-                             f"dataset_version {'test' if spec.get('any_tokenizer') else spec.get('dataset_version')}"
+                             f"dataset_version {'test' if spec.get('any_tokenizer') else spec.get('dataset_version')}, "
+                             f"vocab_size {spec['vocab_size']}, eos_id {spec['eos_id']}"
+                             + (f", special_start {spec['special_start']}" if spec.get("special_start") is not None else "")
                              + (f", split {spec['split']}" if spec.get("split") else "")
                              + "".join(f", {k} {spec[k]}" for k in ("validation_fraction", "validation_seed") if spec.get(k) is not None))
             elif stage == "leak":
@@ -1215,7 +1233,9 @@ class Run:
             record_path, record = provenance.write_record(self.manifest_path, REPO)
         except provenance.Stop as e:
             raise Stop(f"shards: {e}")
-        args = ["--input", self.output("f2"), "--manifest", self.manifest_path, "--tokenizer", path(spec["tokenizer"]), "--out", out]
+        shard_spec = self.shard_spec(spec)
+        args = ["--input", self.output("f2"), "--manifest", self.manifest_path, "--tokenizer", path(spec["tokenizer"]), "--out", out,
+                *verify_shards.spec_argv(shard_spec)]
         if spec.get("tokens"):
             args += ["--tokens", spec["tokens"]]
         if spec.get("workers"):
@@ -1261,7 +1281,7 @@ class Run:
         # Not the summary's word: the shards as they are on disk (files, sha256, format, counts, pack table, first and last document)
         table = path(spec["pack_table"]) if spec.get("pack_table") else verify_shards.pack_table.TABLE
         try:
-            problems, known = verify_shards.verify(out, self.manifest_path, path(spec["tokenizer"]), table, s)
+            problems, known = verify_shards.verify(out, self.manifest_path, path(spec["tokenizer"]), table, s, spec=shard_spec)
         except Exception as e:  # an unreadable tokenizer, manifest or pack table: not a traceback
             raise Stop(f"shards: the shards could not be verified: {type(e).__name__}: {e}")
         for name, h in known.items():  # the stage digest then reuses them: each shard file is read once
@@ -1269,7 +1289,7 @@ class Run:
         self.check("shards: the shard files on disk verify (files, sha256, format, counts, pack table, first and last document)",
                    not problems, f"{len(problems)} problem(s), the first {min(3, len(problems))}: {'; '.join(problems[:3])}")
         return {"mode": "run", "command": [script, "--input", "<run>/final", "--manifest", "<run>/pipeline_manifest.json", "--out", "<out>",
-                                           *split, *(["--no-verify"] if skip_own else [])],
+                                           *verify_shards.spec_argv(shard_spec), *split, *(["--no-verify"] if skip_own else [])],
                 "code_sha256": sha256(path(script)), "output": spec.get("out") or "shards", "cleaning_pipeline_sha256": record_sha,
                 "counts": {**counts, "parts": len(s["parts"])}}
 

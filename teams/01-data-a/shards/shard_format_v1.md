@@ -51,7 +51,8 @@ has `"dedup": null` and its `inputs_sha256` uses the older line format. It is re
   from G3's Kaggle dataset and is checked against that sha256.
   It is loaded with `tokenizers.Tokenizer.from_file`, not G6's `BrahmicTokenizer` (that pins the baseline).
 - **EOS:** `<|endoftext|>`, id 130,822, after every document: G10's end-of-document marker, the same id in C3, so pretraining
-  and G10's `render.py` end documents the same way. Not id 36.
+  and G10's `render.py` end documents the same way. Not id 36. The id is an argument (`--eos-id`); its name is not: the writer
+  refuses a tokenizer whose token at that id is not named `<|endoftext|>` (`verify_shards.EOS_NAME`), except with `--any-tokenizer`.
 - **No BOS and no language tag** for now (the `lang_slot` ids are not named).
 - **Normalizer:** inside `tokenizer.json` (NFC, Malayalam chillu, Bengali/Punjabi nukta). No normalizer of our own, and no
   NFKC in cleaning (`clean.py` uses NFC; NFKC only folds the Latin ligatures U+FB00–FB06 in English packs).
@@ -175,7 +176,8 @@ any `validation` or `val` folder, are reported as `not_sharded`, which is not an
   document of each shard, read from the final part, encode to the tokens in the `.bin` and decode to their normalized text. A shard
   that fails makes its part `failed` (with the reason); a problem that belongs to no part goes to `problems`; the summary's
   `verified` is true, false, or null when there was no shard. `python teams/01-data-a/shards/verify_shards.py --out <dir> --manifest
-  <run>/pipeline_manifest.json --tokenizer <tokenizer.json>` runs the same checks by hand.
+  <run>/pipeline_manifest.json --tokenizer <tokenizer.json> --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID]` runs
+  the same checks by hand (the production values are p1536's, below).
 
 ## Leak check (train against validation)
 

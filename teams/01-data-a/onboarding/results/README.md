@@ -17,6 +17,13 @@ reports are collections; derived views are generated into ignored local `out/`.
 | Isolated 26-pack integration proposal | [route proposal](integration-proposal-v1/proposal.json), [validation collection](integration-proposal-v1/validation.json), [instructions](integration-proposal-v1/README.md) |
 | OpenWebMath unresolved second-pass finding | [cleaning trial](openwebmath-pilot/cleaning_trial.json), [conversion evidence](openwebmath-pilot/onboarding_evidence.json), [manifest](openwebmath-pilot/manifest.json) |
 | Seven eligible additions: metadata step and OCR-2 footers (proposals, not registry entries) | [metadata and mappings](new-source-prep-v1/metadata.json), [OCR-2 footer inspection](new-source-prep-v1/ocr2_footers.json) |
+| PRD-3 item 1: metadata and licences reconciled against B1 (open decisions, none taken) | [reconciliation](prd3-metadata-v1/reconciliation.csv), [findings and command](prd3-metadata-v1/README.md) |
+| PRD-3 item 2: generator terms and attribution as recorded (all PENDING) | [terms and attribution](prd3-terms-v1/terms_attribution.csv), [rules, findings and command](prd3-terms-v1/README.md) |
+| PRD-3 item 3: per-pack rule transfers and the DA-C8-002 exception request (all PENDING) | [transfers](prd3-transfers-v1/rule_transfers.csv), [findings and command](prd3-transfers-v1/README.md), [DA-C8-002 exception](prd3-transfers-v1/da_c8_002_exception.md) |
+| PRD-3 item 3: phone and address probe of the B2 routes, and a proposed policy | [probe results](prd3-privacy-v1/probe_results.csv), [findings and policy](prd3-privacy-v1/README.md) |
+| PRD-3 item 3: OpenWebMath second-pass changes explained (DA-D3-005 order, DA-C3-005) | [diagnosis](prd3-owm-idempotence-v1/second_pass.json), [findings and commands](prd3-owm-idempotence-v1/README.md) |
+| PRD-3 item 4: existing gold mapped to B2, proposed gold strategy, workflow and B2 gold and harm tools (no B2 gold yet) | [gold coverage](prd3-gold-harm-v1/gold_coverage.csv), [strategy for TSAI](prd3-gold-harm-v1/gold_strategy_proposal.md), [workflow](prd3-gold-harm-v1/workflow.md), [findings](prd3-gold-harm-v1/README.md) |
+| PRD-3: per-pack readiness and blockers in the six readiness gates (none ready) | [readiness](prd3-readiness-v1/pack_readiness.csv), [summary and command](prd3-readiness-v1/README.md) |
 
 The five pilot snapshots are `batch-43854e40`, `algebraicstack-901a9273`,
 `opc-078e4bc1`, `bigcode-authorized-9fc30b57` and `nemotron-math-397a2502`.
@@ -97,6 +104,19 @@ Neither reviewer's vote is rewritten or upgraded.
 The replacement experimental cleaner is
 `7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883`.
 Reviews remain pinned to `218737cf` / `e5268c3e...`.
+
+**Update 3 Dec (PRD-1).** Later changes to `candidate_privacy.py` and the generated
+cleaner template gave the experimental cleaner new hashes: `c27323c5dc3c3f7b...` and, after
+the drop-reason hook for `pipeline/clean_job.py`, `0170541687cbc9f4b2988184bd90f9cfe9ce59d449e0ecb44ab0feae3980dd62`.
+The hashes and counts above record runs made at their own hashes and are kept as written.
+The `prd1_cleaner_revalidation` node (at `c27323c5...`, 52 selected parts) is kept; the
+`prd1_drop_reasons_revalidation` node in [validation.json](integration-proposal-v1/validation.json)
+re-runs the real-job experiment at the latest hash (26 packs, 58 selected parts, 211 parts in all, no
+failures), the 124-row markup replay and the 168-row notebook/issues/web-code replay: all rows kept
+unchanged, zero second-pass changes. The six cached Kaggle/FineMath pilot parts were re-acquired
+from Hugging Face at their pinned revisions (45 MB of range reads, the byte counts of the original
+pilots) and are part of those 58. Test log: [privacy-cleaner-performance/tests-drop-reasons.txt](privacy-cleaner-performance/tests-drop-reasons.txt)
+(532 passed). Performance and control evidence: [privacy-cleaner-performance](privacy-cleaner-performance/README.md).
 `fresh_review_reconciliation` in validation.json records original votes, applicability,
 fix evidence and remaining findings.
 

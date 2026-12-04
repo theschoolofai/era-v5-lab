@@ -15,21 +15,32 @@ and stage-specific decisions. Schema validation alone grants no permission.
 `conversion-manifest.schema.json` proposes a versioned extension to the existing
 `onboarding.py` shard manifest. Keep `shards` and `total_docs` so existing readers
 can retain their current interface. The extension requires source-manifest and
-implementation pins, a declared ID scheme and an attribution sidecar. Current
-pilot manifests need explicit enrichment; they are not claimed conformant.
+implementation pins, a declared ID scheme and a document-provenance reference.
+PRD-4 uses an index of per-part sidecars. The initial synthetic fixture uses
+a single sidecar.
 
 Conversion interface requirements for prd4/prd5 agreement:
 
 - Parquet uses non-null string `doc_id`, `pack_id`, `text`, `lang_label` columns.
+  Include nullable string `url` and `source` in PRD-4 outputs for corpus-v2
+  consumers. Use the upstream values when available and null otherwise.
+  Use the production pack-table `lang_label`, with programming language
+  selectors recorded separately in routing. Each part belongs to one pack.
   Apply NFC at conversion; preserve indentation, joiners and compatibility forms.
   Blank-document disposition belongs to the agreed cleaner policy.
 - Manifest paths are relative to the output root, unique, and must not escape it
   through traversal or symlinks. Only candidate train outputs belong in this run.
 - `total_docs` equals summed shard rows; sidecar rows equal document rows. Hashes
-  bind closed files. Verify file sizes, schemas, row counts and checksums on read.
+  bind closed files. PRD-4's `document_provenance` points to
+  `provenance/index.json`. Its `rows` is the total retained document count.
+  The index binds the conversion report and every planned part, including
+  wholly quarantined parts. Each entry records the input row range and
+  the applicable data, sidecar and quarantine file references with hashes.
+  Verify file sizes, schemas, row counts and checksums on read.
 - Preserve source ID/revision, upstream split, immutable asset path/hash, original
-  asset row ordinal and available licence/repository/path/url attribution in the
-  local ID-keyed sidecar. Missing attribution remains an explicit blocker.
+  asset row ordinal and available licence/repository/path/url attribution in
+  the provenance records. PRD-4 uses one sidecar row per retained document in
+  part order. Routed staged samples supply the original asset path and ordinal. Missing attribution remains an explicit blocker.
 - Preserve the current provisional upstream-path ID algorithm where applicable;
   never derive IDs from worker, output part or batch position. Canonical ID
   adoption remains open. Compare ID sets across batch sizes, workers and resume.
@@ -38,7 +49,15 @@ Conversion interface requirements for prd4/prd5 agreement:
   Pin writer versions/settings for byte-for-byte reproduction of the same config.
 - Checkpoint complete verified parts atomically; resume verifies inputs/config and
   committed outputs before skipping work. Quarantine/drop accounting must explain
-  every input row. Checkpoint layout and efficient row-group reads remain prd4 work.
+  every input row. Heldout assignment remains a separate TSAI decision.
+
+For bounded PRD-4 tests, capture effective writer row-group rows/bytes, read
+buffer bytes and quarantine fraction in run evidence. Writer settings that
+change output bytes belong in the resume fingerprint. Read buffer tuning can
+vary on resume, and any revised quarantine limit needs explicit review and
+must be enforced on rerun. Keep these controls outside the draft v1 request
+until authorized runs establish the production settings. Then pin the
+effective settings in the production request and its corresponding evidence.
 
 The JSON schemas check shape only. The offline preflight described in
 [readiness-gate.md](readiness-gate.md) checks report and decision bindings.

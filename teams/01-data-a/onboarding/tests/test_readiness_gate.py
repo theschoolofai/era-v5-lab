@@ -40,12 +40,26 @@ class GateTests(unittest.TestCase):
             path.write_text(json.dumps(report))
             pack['gates'][name] = {'status': 'PASS', 'blockers': [],
                 'evidence': [{'path': path.name, 'sha256': gate.digest(path)}]}
+        self.reports['gold_harm']['tier'] = 'T'
+        harm_path = self.root / 'gold_harm.json'
+        harm_path.write_text(json.dumps(self.reports['gold_harm']))
+        reference_path = self.root / 'gold_harm_reference.json'
+        reference = dict(self.reports['gold_harm'], tier='R')
+        reference.pop('reviewers')
+        reference.pop('authors')
+        reference_path.write_text(json.dumps(reference))
+        pack['gates']['gold_harm']['evidence'] = [
+            {'path': artifact.name, 'sha256': gate.digest(artifact)}
+            for artifact in (harm_path, reference_path)
+        ]
         self.decisions = {'schema_version': 1, 'decisions': []}
         for name in gate.APPROVALS:
             pack['approvals'][name] = {'status': 'APPROVED', 'decision_reference': name}
             self.decisions['decisions'].append({'id': name, 'kind': name, 'status': 'APPROVED',
                 'execution_request_sha256': scope, 'pack_ids': ['b2-synthetic'],
                 'authority': 'synthetic-only', 'reference': 'synthetic decision'})
+        self.adoption = next(d for d in self.decisions['decisions'] if d['kind'] == 'cleaner_adoption')
+        self.adoption['gold_harm_tiers'] = {'b2-synthetic': ['R', 'T']}
         self.pack = pack
         self.assessment = {'schema_version': 1, 'execution_request_sha256': scope, 'packs': [pack]}
 
@@ -116,6 +130,28 @@ class GateTests(unittest.TestCase):
             self.replace_report('gold_harm', reviewers=reviewers)
             with self.assertRaises(ValueError):
                 self.validate()
+
+    def test_reference_pass_alone_cannot_clear_gold_harm(self):
+        self.pack['gates']['gold_harm']['evidence'].pop(0)
+        for stage in ('production', 'training'):
+            with self.subTest(stage=stage), self.assertRaisesRegex(ValueError, 'approved tier'):
+                self.validate(stage)
+
+    def test_gold_harm_requires_the_approved_pack_tier(self):
+        self.adoption['gold_harm_tiers']['b2-synthetic'] = ['R', 'N']
+        with self.assertRaisesRegex(ValueError, 'approved tier'):
+            self.validate()
+        self.replace_report('gold_harm', tier='N')
+        self.assertEqual(self.validate()['result'], 'PASS')
+        self.adoption['gold_harm_tiers']['b2-synthetic'] = ['R']
+        with self.assertRaisesRegex(ValueError, 'approved R'):
+            self.validate()
+
+    def test_legacy_gold_harm_pass_blocks(self):
+        self.reports['gold_harm'].pop('tier')
+        self.replace_report('gold_harm', mode='regression on reference gold')
+        with self.assertRaisesRegex(ValueError, 'approved tier'):
+            self.validate()
 
     def test_stage_separation(self):
         self.pack['approvals']['training_admission']['status'] = 'PENDING'
