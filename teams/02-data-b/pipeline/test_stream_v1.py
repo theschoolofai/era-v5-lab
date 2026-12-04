@@ -3,6 +3,7 @@
 no AWS). Run from this folder:
     python3 test_stream_v1.py
 """
+import pytest
 import ast
 import base64
 import contextlib
@@ -2092,8 +2093,8 @@ def test_the_stage_command_gets_first_shard_filled_in(tmp_path):
     stages = [{"name": "echo", "cmd": ["{python}", "-c", "import sys; open(sys.argv[1] + '/n.txt', 'w').write(sys.argv[2])", "{out}", "{first_shard}"]}]
     out = sv.run_stages({"part": "pk-a--x1.parquet", "first_shard": 64}, raw, tmp_path / "work", stages)
     assert (out / "n.txt").read_text() == "64"
-    out0 = sv.run_stages({"part": "pk-a--x9.parquet"}, raw, tmp_path / "work2", stages)  # no block assigned: 0
-    assert (out0 / "n.txt").read_text() == "0"
+    with pytest.raises(sv.QueueRefused):  # a queue from before the blocks has no first_shard: refused, not numbered from 0
+        sv.run_stages({"part": "pk-a--x9.parquet"}, raw, tmp_path / "work2", stages)
 
 
 def test_the_stage_files_pass_first_shard_and_max_shards_to_the_writer():

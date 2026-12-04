@@ -178,6 +178,8 @@ def main(argv=None):
     ap.add_argument("--validation-seed", type=int, default=VALIDATION_SEED, help=f"the slice's seed (default {VALIDATION_SEED})")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
+    if a.index < 0 or a.max_shards < 0 or a.index + (a.max_shards or 1) > 10 ** 6:
+        sys.exit("shard_writer: --index and --max-shards must not be negative, and the shard numbers must stay below 1000000 (six digits)")
     problem = tokenizer_file_problem(a.tokenizer, None, True)
     if problem:
         sys.exit(f"shard_writer: {problem}")

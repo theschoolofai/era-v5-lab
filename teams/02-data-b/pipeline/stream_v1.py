@@ -634,8 +634,10 @@ def run_stages(part, raw, work, stages, python=sys.executable):
     for i, st in enumerate(stages):
         out = work / f"{i:02d}-{st['name']}"
         out.mkdir(parents=True, exist_ok=True)
+        if "first_shard" not in part and any("{first_shard}" in x for x in st["cmd"]):
+            raise QueueRefused(f"{part['part']} has no first_shard: this queue was made before shard-number blocks. Make the queue again.")
         cmd = [fill(a, {"{in}": str(src), "{out}": str(out), "{part}": part["part"], "{python}": python,
-                        "{first_shard}": str(part.get("first_shard", 0)), "{max_shards}": str(SHARD_BLOCK), "{here}": str(HERE)}) for a in st["cmd"]]
+                        "{first_shard}": str(part["first_shard"]) if "first_shard" in part else "0", "{max_shards}": str(SHARD_BLOCK), "{here}": str(HERE)}) for a in st["cmd"]]
         with open(work / f"{i:02d}-{st['name']}.log", "w", encoding="utf-8") as log:
             r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
         if r.returncode != 0:

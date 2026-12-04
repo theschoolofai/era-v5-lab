@@ -385,7 +385,7 @@ def main(argv=None):
         sys.exit("run_shards: --workers must be a whole number >= 1")
     if a.workers > 1 and a.in_process:
         sys.exit("run_shards: --in-process writes in this process, one part at a time: it cannot go with --workers above 1")
-    if a.first_shard < 0 or a.max_shards < 0 or (a.max_shards and a.first_shard + a.max_shards > 10 ** 6):
+    if a.first_shard < 0 or a.max_shards < 0 or a.first_shard + (a.max_shards or 1) > 10 ** 6:
         ap.error("--first-shard and --max-shards must not be negative, and first-shard + max-shards must not pass 1000000 (six digits)")
     problem = shard_writer.dataset_version_problem(a.dataset_version, a.any_tokenizer) or shard_writer.slice_problem(a.validation_fraction)
     if problem:  # before anything is read or written: every part would fail on it
