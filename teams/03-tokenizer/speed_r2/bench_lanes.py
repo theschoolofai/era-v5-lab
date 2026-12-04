@@ -34,7 +34,6 @@ import hashlib  # noqa: E402
 import json  # noqa: E402
 import platform  # noqa: E402
 import statistics  # noqa: E402
-import subprocess  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -135,18 +134,10 @@ def lane_docs(sample, sums, packs):
 
 
 def hardware():
-    cpu = platform.processor() or platform.machine()
-    try:
-        if sys.platform == "darwin":
-            cpu = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip() or cpu
-        elif Path("/proc/cpuinfo").exists():
-            for line in Path("/proc/cpuinfo").read_text().splitlines():
-                if line.startswith("model name"):
-                    cpu = line.split(":", 1)[1].strip()
-                    break
-    except Exception:
-        pass
-    return {"cpu": cpu, "arch": platform.machine(), "os": platform.system(), "python": platform.python_version()}
+    """CPU class only (no model name in public results, TSAI 4 Dec): arch, OS, Python."""
+    kind = "Apple silicon CPU" if sys.platform == "darwin" and platform.machine() == "arm64" else "server CPU"
+    return {"cpu": f"{kind} (one core)", "arch": platform.machine(), "os": platform.system(),
+            "python": platform.python_version()}
 
 
 def main():
