@@ -13421,7 +13421,7 @@ def _shared_e3_005():
 
     KEYS = [re.compile(p) for p in (r"AKIA[0-9A-Z]{16}", r"gh[pousr]_[A-Za-z0-9]{30,}", r"\bgithub_pat_[A-Za-z0-9_]{40,}", r"\bAIza[0-9A-Za-z_\-]{35}",
             r"\bsk-[A-Za-z0-9_-]{20,}", r"xox[baprs]-[A-Za-z0-9-]{10,}",
-            r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----", r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*")]
+            r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----", r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:\r?\n[ \t]*(?:[A-Za-z0-9+/=]{16,}[ \t]*(?=\r?\n|\Z)|(?:Proc-Type|DEK-Info):[^\n]*(?:\r?\n[ \t]*(?=\r?\n))?))*")]
 
     # Each group of literals is necessary for its KEYS pattern (the patterns have no (?i) flag). The text as it is at that step is
     # tested before each substitution, so a text with none of them is kept without running a pattern.

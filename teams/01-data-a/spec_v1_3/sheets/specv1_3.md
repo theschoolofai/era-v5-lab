@@ -14,7 +14,7 @@ and its scope are unchanged. spec v1.1 stays as it was, because the corpus-v1 jo
   `cadj-notebooks`, `cadj-stackexchange`, `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-fw2` and `ind-ta-sangraha-s` (registered in `build/build_clean.py`,
   `NO_MEDICINE_PACKS`). A pack registered later gets this rule at the next build; a pack not registered is refused by `clean()`.
 - **E-mail handling is not changed.** TSAI's ruling for it is separate (#1154).
-- **Status.** CANDIDATE. Its harm test on the gold sets is not in this sheet yet.
+- **Status.** CANDIDATE. Gold harm: 0 of 4,768 gold documents changed (item 4 of the card).
 
 
 ## Scoped #86 preservation amendments (23 Nov 2026)
@@ -27394,7 +27394,7 @@ def medicine(doc):
 **Consolidation:** New in spec v1.3, written for this sheet. It is not a copy of an earlier card. The key formats are those of `DA-E3-003` (code packs), with the Google and GitHub fine-grained token formats of `DA-E3-004` added.
 
 1. **Disease:** E3 secrets. A key or token in the text of a document, on any pack. The code packs already mask them; the other 32 packs (English, math, science, Indic and code-adjacent) did not, and six packs had no entry in the cleaner at all.
-2. **Medicine:** Known key formats (AWS, GitHub, Google, `sk-`, Slack, PEM) become `EXAMPLE_SECRET`. A PEM private-key block is replaced whole; a block that has a BEGIN line and no END line (a cut document) is replaced from the BEGIN line to the end of the text.
+2. **Medicine:** Known key formats (AWS, GitHub, Google, `sk-`, Slack, PEM) become `EXAMPLE_SECRET`. A PEM private-key block is replaced whole; a BEGIN line with no END line (a cut document, or code that only names the header) is replaced together with the base64 lines right after it (and the `Proc-Type` and `DEK-Info` lines of an old encrypted key), and the text after that is kept.
 
 ```python
 RULE_ID = "DA-E3-005"
@@ -27408,7 +27408,7 @@ import re
 
 KEYS = [re.compile(p) for p in (r"AKIA[0-9A-Z]{16}", r"gh[pousr]_[A-Za-z0-9]{30,}", r"\bgithub_pat_[A-Za-z0-9_]{40,}", r"\bAIza[0-9A-Za-z_\-]{35}",
         r"\bsk-[A-Za-z0-9_-]{20,}", r"xox[baprs]-[A-Za-z0-9-]{10,}",
-        r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----", r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*")]
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----", r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:\r?\n[ \t]*(?:[A-Za-z0-9+/=]{16,}[ \t]*(?=\r?\n|\Z)|(?:Proc-Type|DEK-Info):[^\n]*(?:\r?\n[ \t]*(?=\r?\n))?))*")]
 
 # Each group of literals is necessary for its KEYS pattern (the patterns have no (?i) flag). The text as it is at that step is
 # tested before each substitution, so a text with none of them is kept without running a pattern.
@@ -27436,7 +27436,7 @@ def medicine(doc):
     return medicine_e3(doc)
 ```
 
-3. **Action:** fix. **Runs on:** every pack in the cleaner's table (38 at v1.3), last (after the family's rules and the shared F1). **Docs it touches:** to be measured on sample v0.
-4. **Harm test:** to be run on every pack with a gold set before this card leaves CANDIDATE.
-5. **Side effects:** A key with no known format is missed. A public test key (for example AWS's documentation key) is replaced too. A text that mentions a PEM header and is cut after it loses the rest of the text.
+3. **Action:** fix. **Runs on:** every pack in the cleaner's table (38 at v1.3), last (after the family's rules and the shared F1). **Docs it touches:** 0 of the 19,000 documents of the 38 sample packs; 4 of 127,811 in four real parts (math-megamath 00000, en-nemotroncc 00001, code-js-ts 00001, code-python 00000), all in code-python: a PEM header with no END line, 13 to 17 characters removed in three and 204 in one. Log: `jobs/logs/2026-12-04-r6-cleaner-v1-3/`.
+4. **Harm test:** gold documents changed or dropped by this rule alone: 0 of 4,768 (33 packs with a gold set, none over the limit because of it). Five packs have no gold file (`cadj-notebooks`, `cadj-stackexchange`, `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-sangraha-s`), so they are not gold-tested.
+5. **Side effects:** A key with no known format is missed. A public test key (for example AWS's documentation key) is replaced too. A PEM header with no END line is masked even when no key follows it (code that names the header), and the lines after it are kept. A key body cut off by a blank line or by text between its lines is only masked as far as the first line that is not base64 (a cut key is therefore not always masked whole).
 6. **Spec v1.3:** status CANDIDATE, reviewer pending. Idempotent: `EXAMPLE_SECRET` matches no pattern. Added by T01 R6.

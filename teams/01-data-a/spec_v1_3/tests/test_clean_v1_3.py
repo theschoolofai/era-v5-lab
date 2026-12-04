@@ -164,6 +164,49 @@ def test_no_key_survives_clean_on_any_pack(c, name):
         assert action == "drop" or secret_part(name, key) not in out, (pack, name)
 
 
+# --- a PEM header with no END line: mask the header and its body, keep the rest ------------------------------------------
+HEADER = "-----BEGIN RSA PRIVATE " + "KEY-----"
+
+
+def key_rule(c, text, pack="code-python"):
+    return c._shared_e3_005()(doc(pack, text))[1]
+
+
+def test_a_pem_header_named_in_code_is_masked_and_the_code_after_it_is_kept(c):
+    code = f'KEY_HEADER = "{HEADER}"\n\ndef load(path):\n    return open(path).read()\n\nclass Signer:\n    pass\n'
+    out = key_rule(c, code)
+    assert HEADER not in out
+    assert out == code.replace(HEADER, "EXAMPLE_SECRET")
+
+
+def test_a_pem_header_with_no_end_masks_its_body_lines_and_keeps_the_text_after(c):
+    text = f"before\n{HEADER}\n{PEM_BODY}\nSome text that follows the cut key.\nmore text\n"
+    out = key_rule(c, text)
+    assert out == "before\nEXAMPLE_SECRET\nSome text that follows the cut key.\nmore text\n"
+    assert PEM_LINE not in out
+
+
+def test_a_pem_body_with_windows_line_ends_and_indent_is_masked(c):
+    body = "\r\n".join("    " + PEM_LINE for _ in range(3))
+    out = key_rule(c, f"x\r\n{HEADER}\r\n{body}\r\nafter\r\n")
+    assert out == "x\r\nEXAMPLE_SECRET\r\nafter\r\n"
+
+
+def test_an_old_encrypted_pem_with_no_end_masks_its_header_lines_and_body(c):
+    text = f"{HEADER}\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0123456789ABCDEF\n\n{PEM_BODY}\nafter\n"
+    assert key_rule(c, text) == "EXAMPLE_SECRET\nafter\n"
+
+
+def test_a_pem_block_with_an_end_line_is_still_replaced_whole(c):
+    text = f"a\n{HEADER}\n{PEM_BODY}\n-----END RSA PRIVATE " + "KEY-----\nb\n"
+    assert key_rule(c, text) == "a\nEXAMPLE_SECRET\nb\n"
+
+
+def test_two_pem_headers_with_no_end_are_both_masked(c):
+    text = f"{HEADER}\n{PEM_LINE}\nmiddle text\n{HEADER}\n{PEM_LINE}\nend\n"
+    assert key_rule(c, text) == "EXAMPLE_SECRET\nmiddle text\nEXAMPLE_SECRET\nend\n"
+
+
 def test_a_text_without_a_key_is_untouched_by_the_key_rule(c):
     for pack in sorted(c._FAMILY):
         assert c._shared_e3_005()(doc(pack, "A sentence with sk- and AKIA and ghp_ in words, nothing more.")) == (
