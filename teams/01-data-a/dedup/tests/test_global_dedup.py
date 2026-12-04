@@ -42,7 +42,7 @@ def sign_all(root, parts, out="out/sig", settings=None):
 def gd_config(root, **over):
     p = root / "gd.json"
     p.write_text(json.dumps({"signatures": "out/sig", "out": "out/gd", "inputs": "inputs/cleaned", "pack_order": PACKS,
-                             "default_licence_usable": True, **over}))
+                             "default_licence_usable": True, "allow_no_manifest": True, **over}))
     return p
 
 
@@ -341,3 +341,21 @@ def test_reread_text_must_be_the_part_that_was_signed(tmp_path, monkeypatch):
     pq.write_table(pq.read_table(p), p, compression="gzip")            # the same rows, but not the signed file
     with pytest.raises(gd.Fatal, match="not the part its signature files were made from"):
         run_gd(monkeypatch, tmp_path, gd_config(tmp_path, out="out/gd5"))
+
+
+def test_the_manifest_is_required_unless_explicitly_allowed(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    with pytest.raises(gd.Fatal, match="manifest is required"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path, allow_no_manifest=False))
+    s = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, allow_no_manifest=False, manifest=manifest(tmp_path, parts)))
+    assert s["manifest_checked"]["parts"] == len(parts)
+
+
+def test_without_inputs_the_url_rule_is_named_as_a_possible_difference(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    s = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs=""))
+    assert "rule 2 (url)" in s["same_as_single_machine_path"]

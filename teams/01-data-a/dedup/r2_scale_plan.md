@@ -87,6 +87,28 @@ measured sizes so each bucket fits the worker's budget (for example 4 GB).
 | 5. Verify and rules | pairs sorted by (part a, part b), cut into jobs of about equal pair counts | maps the `.wsh.npy` and `.code.npy` of the parts a job's pairs touch: exact Jaccard, number digests, code tokens, v1's rules | the mapped parts' hash files (memory-mapped, read as needed) |
 | 6. Clusters and drop list | qualifying pairs | compact ids for documents in pairs only; union-find; dedup.py's rules 0 to 4; `drop_list.csv` | documents in pairs |
 
+**Stage 6's memory.** Rule 1 (licence) drops whole packs' train documents, so it is written part by part without
+holding anything. The clusters hold only documents in qualifying pairs (at most twice the pairs): measured, qualifying
+pairs are 0.01% of the documents on en-fineweb-edu + math-finemath (11 for 100,940) and 1.1% on the code-heavy subset
+(2,378 for 213,398). At 120 M documents that is up to about 1.3 M pairs, so at most 2.6 M documents in pairs; with dedup.py's rules in Python at
+about 1 KB each, about 2.6 GB. A corpus with far more near copies is handled by splitting stage 6 by connected component:
+union-find on compact integer arrays (about 50 bytes per document in a pair, 0.6 GB for 12 M), then the survivor rules
+per component as independent jobs, since rules 0 to 4 decide within one cluster.
+
+**Temporary disk.** Per stage, at N documents (the signature files themselves, 5.4 to 7.2 KB per document, are inputs and
+are not counted):
+
+| Stage | Written | Bytes | At 20 M docs | At 120 M docs |
+|---|---|---|---:|---:|
+| 2. H1 | (sha, part, row) per document | 40 B per document | 0.8 GB | 4.8 GB |
+| 3. LSH, one band at a time | (band key, part, row) per document for that band; deleted once its pairs are out | 16 B per document | 0.3 GB | 1.9 GB |
+| 3. LSH, all bands at once (not planned) | the same for every band | 16 B x bands per document (21x6: 336 B) | 6.7 GB | 40 GB |
+| 3 to 4. Candidate pairs | (part, row) x 2 per pair, before and after dedup | 16 B per pair; measured 0.05 to 2.9 pairs per document at 32x4, about 6.7x fewer at 21x6 | up to 0.9 GB | up to 5.6 GB |
+| 5. Qualifying pairs | pair, rule, similarity | about 40 B per pair | small | about 0.05 GB |
+
+Run band by band, the job needs **under 10 GB of scratch disk at 120 M documents**, next to the signature files (650 to
+860 GB at that size). Each sort is per bucket, so it needs about twice one bucket in memory or scratch, set by P.
+
 Pair ids become (part, row), 16 bytes, so nothing overflows (#1143 review point 1). Each stage is a list of independent
 jobs (one per bucket or part pair), resumable per job like the clean job, so it runs on one machine one bucket at a time or
 spread over many. Proof of equivalence: on the sample and on corpus-v1, the sharded job's drop list must be byte-identical
@@ -101,5 +123,5 @@ job per group, and every group but English is far below one worker's limit. That
 |---|---|
 | Per-part signature files in the clean pass; one-worker global job; byte-identical to today's path | merged (#1298) |
 | Review fixes: number digests for every document, cleaned-manifest check (complete run, each part once), re-sign changed parts, kept_split, spooled hashes (cleaned up on every failure and on resume), rows_per_band (21x6 on 128-hash files), checked re-read inputs, versions, re-read counts | this PR |
-| R2's global job on the full sample's signature files (1.43 M documents): per-document memory at scale | next, before sizing the first run |
+| R2's global job on the full sample's signature files (1.43 M documents): per-document memory at scale, and 21x6 against 32x4 there (the same drop list, or which documents differ: 21x6's recall check) | next, before sizing the first run or adopting 21x6 |
 | Sharded global job (stages 2 to 6 above) | next step (R2b), once the scope and the first run's size are known |

@@ -27,9 +27,11 @@ CONFIG (JSON; keys starting with "_" are comments; paths relative to the reposit
   bands           LSH bands                                                                           (default 32)
   rows_per_band   hashes per band; bands x rows_per_band must not exceed the files' hashes; LSH uses the first
                   bands x rows_per_band (so 21 x 6 runs on 128-hash files without signing again)  (default hashes / bands)
-  manifest        the clean job's cleaned_manifest.json: every part it lists (in splits) must have signature files made
-                  from that exact part (same sha256 and rows), and no other part may be present. "" = not checked
-                  (the summary then says so)                                                          (default "")
+  manifest        the clean job's cleaned_manifest.json (required): every part it lists (in splits) must have
+                  signature files made from that exact part (same sha256 and rows), and no other part may be present.
+                  The manifest must come from a complete clean run and list each part once.
+  allow_no_manifest  true only for a test or a hand-picked subset of parts: runs without a manifest, and the summary
+                  says the parts were not checked                                                     (default false)
   max_bucket      bucket size above which a bucket gives star edges only                              (default 2000)
   workers         processes for the optional text re-read (0 = all cores)                             (default 0)
   expected_packs  if not empty, the packs found must be exactly these                                 (default [])
@@ -65,7 +67,7 @@ from overlap_rules import THRESHOLDS, domain  # noqa: E402
 
 REPO = HERE.parents[2]
 DEFAULTS = {"signatures": None, "out": "out/global_dedup", "splits": ["train", "heldout"], "bands": 32,
-            "rows_per_band": None, "manifest": "",
+            "rows_per_band": None, "manifest": "", "allow_no_manifest": False,
             "max_bucket": 2000, "workers": 0, "expected_packs": [], "inputs": "",
             "cross_pack": True, "pack_order": None, "licence_usable": {}, "default_licence_usable": True, "gold_dirs": []}
 DEDUP_KEYS = ("cross_pack", "pack_order", "licence_usable", "default_licence_usable", "gold_dirs")
@@ -89,6 +91,11 @@ def load_config(path):
             raise Fatal(f"{k} must be relative to the repository root")
     if not (REPO / cfg["out"]).resolve().is_relative_to((REPO / "out").resolve()):
         raise Fatal(f"out must be inside out/ in the repository root, not {cfg['out']}")
+    if type(cfg["allow_no_manifest"]) is not bool:
+        raise Fatal("allow_no_manifest must be true or false")
+    if not cfg["manifest"] and not cfg["allow_no_manifest"]:
+        raise Fatal("manifest is required (the clean job's cleaned_manifest.json); set allow_no_manifest: true only for "
+                    "a test or a hand-picked subset of parts")
     for name in ("bands", "max_bucket"):
         if type(cfg[name]) is not int or cfg[name] <= 0:
             raise Fatal(f"{name} must be a positive integer")
@@ -406,7 +413,7 @@ def run(cfg):
     summary = {
         "status": "complete" if all(invariants.values()) else "failed_invariants",
         "method": "global_dedup from per-part signature files (text read only for text/code pairs, and only with inputs)",
-        "manifest_checked": manifest_checked or "not checked (no manifest given)",
+        "manifest_checked": manifest_checked or "not checked (allow_no_manifest: no manifest given)",
         "text_reread": reread,
         "config": cfg, "signature_settings": settings,
         "documents_in": N, "documents_dropped": len(drops), "documents_kept": N - len(drops),
@@ -420,8 +427,12 @@ def run(cfg):
                 "p_found_at": {f"{x:.2f}": 1 - (1 - x ** r) ** cfg["bands"] for x in (0.7, 0.8, 0.85, 0.9)}},
         "mixed_code_text_pairs_unresolved": unresolved,
         "same_as_single_machine_path": unresolved == 0 and r * cfg["bands"] == hashes
+                                       and bool(cfg["inputs"])
                                        or "not guaranteed: " + "; ".join(
                                            ([f"{unresolved} text/code pairs unresolved (set inputs)"] if unresolved else [])
+                                           + ([] if cfg["inputs"] else ["no inputs, so rule 2 (url) decides nothing: which "
+                                               "copy survives may differ from a run with inputs; how many are dropped "
+                                               "does not"])
                                            + ([f"{cfg['bands']}x{r} uses {cfg['bands'] * r} of {hashes} hashes, unlike a "
                                                f"{cfg['bands'] * r}-hash signing"] if r * cfg["bands"] != hashes else [])),
         "invariants": invariants,

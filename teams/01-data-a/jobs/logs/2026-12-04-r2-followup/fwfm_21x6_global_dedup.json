@@ -85,5 +85,6 @@
  "default_licence_usable": false,
  "gold_dirs": [],
  "bands": 21,
- "rows_per_band": 6
+ "rows_per_band": 6,
+ "allow_no_manifest": true
 }

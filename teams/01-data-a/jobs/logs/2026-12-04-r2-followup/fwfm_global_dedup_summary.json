@@ -1,14 +1,14 @@
 {
   "status": "complete",
   "method": "global_dedup from per-part signature files (text read only for text/code pairs, and only with inputs)",
-  "manifest_checked": "not checked (no manifest given)",
+  "manifest_checked": "not checked (allow_no_manifest: no manifest given)",
   "text_reread": {
     "documents": 0,
     "parts": 0
   },
   "config": {
     "signatures": "out/fwr2/sig",
-    "out": "out/fw_gd_final",
+    "out": "out/fw_gd_final_v3",
     "splits": [
       "train",
       "heldout"
@@ -16,6 +16,7 @@
     "bands": 32,
     "rows_per_band": null,
     "manifest": "",
+    "allow_no_manifest": true,
     "max_bucket": 2000,
     "workers": 0,
     "expected_packs": [],
@@ -154,7 +155,7 @@
     }
   },
   "mixed_code_text_pairs_unresolved": 0,
-  "same_as_single_machine_path": true,
+  "same_as_single_machine_path": "not guaranteed: no inputs, so rule 2 (url) decides nothing: which copy survives may differ from a run with inputs; how many are dropped does not",
   "invariants": {
     "documents_in_equals_sum_of_part_records": true,
     "drop_list_rows_equal_dedup_remove_list": true,
@@ -163,7 +164,7 @@
     "drop_list_unique": true,
     "no_kept_copy_dropped": true
   },
-  "dedup_summary_sha256": "aaa9ca9e9e3282c4ff4cbe2e3db188fc2b5d1071f75b80d8e1fbe199b83a4afd",
+  "dedup_summary_sha256": "07488f6ba509b78a933047dbd5642c44a9e1cb3cc9bf89a89926d79bcd929ee6",
   "dedup_clusters_decided_by_rule": {
     "0": 1,
     "3": 10
@@ -236,34 +237,34 @@
     }
   ],
   "stage_seconds": {
-    "load": 0.8,
+    "load": 16.8,
     "h1": 0.0,
     "lsh": 0.5,
     "verify_words": 0.1,
     "rules": 0.0,
-    "dedup": 0.6
+    "dedup": 0.5
   },
   "peak_rss_mb_after_stage": {
     "load": {
-      "main": 114.3,
+      "main": 114.1,
       "largest_worker": 0.0
     },
     "lsh": {
-      "main": 153.0,
+      "main": 152.9,
       "largest_worker": 0.0
     },
     "verify_words": {
-      "main": 452.0,
+      "main": 451.0,
       "largest_worker": 0.0
     },
     "rules": {
-      "main": 452.0,
+      "main": 451.1,
       "largest_worker": 0.0
     }
   },
-  "wall_seconds": 2.1,
+  "wall_seconds": 17.9,
   "peak_rss_mb": {
-    "main": 591.9,
+    "main": 588.6,
     "largest_worker": 0.0
   },
   "versions": {

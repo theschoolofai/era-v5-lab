@@ -41,11 +41,31 @@ manifest from a partial clean run (`complete_sample: false`). With `inputs`, a p
 signature files were made from. The back-fill signs a part again when its cleaned part changed. Spool files of a part that
 fails are removed, and a resumed clean job removes those of a killed worker.
 
+## The drop list's contract (for its readers, e.g. the loader in #1322)
+
+- **Columns.** The first five are those of `dedup.py`'s `remove_list.csv`: `pack_id`, `split`, `part`, `row_in_part`,
+  `doc_id`. More columns may be added after them (#1339 added `kept_split`, making 14); read columns by name.
+- **Which document a row names: `(pack_id, split, part, doc_id)`.** `split` is `train` or `heldout`; `part` is the part's
+  path under its split folder (`en-fineweb-edu/part-00000.parquet`), so `split + "/" + part` is the cleaned part's path,
+  the `part` of the clean job's `cleaned_manifest.json`, and the `input_part` (`<split>/<pack>/<part>.parquet`) that
+  the shard step writes in `<shard_id>.docs.parquet` (`pipeline/reconcile_shards.py`; `deduped/` and `final/` keep
+  the same `<split>/<pack>/<file>.parquet` names, `run_pipeline.py`).
+- **`doc_id` is unique within a cleaned part**: the clean job stops on a repeated `doc_id` in a part. So each row names
+  exactly one document, and no two rows name the same one (`drop_list_unique`).
+- **`row_in_part`** is the row in the cleaned part (the clean job's output), not in the final part after F2; it does not
+  locate a document in a shard.
+- **No held-out document is ever listed** (`no_heldout_dropped`). `reason` is `H1` (exact), `H2` (near) or `licence`
+  (rule 1: a train document of a pack not usable under its licence; `kept_*` empty).
+- **Apply it once.** The list names documents of the cleaned parts. Shards built after the pipeline's own dedup step
+  (`deduped/`) no longer hold them, and every row would be unmatched there; the list is for shards built from parts that
+  were not deduplicated, or for checking that a dedup step removed exactly these documents.
+
 ## Config (global job)
 
 `signatures`, `out`, `splits`, `bands` (default 32), `rows_per_band` (default hashes / bands; 21 x 6 runs on 128-hash
 files using the first 126 hashes, which are not the hashes a 126-hash signing draws, so its candidates differ from
-`minhash_overlap.py` at 21 x 6; the rules on them are exact either way), `max_bucket`, `manifest` (the clean job's `cleaned_manifest.json`; set it in production), `expected_packs`,
+`minhash_overlap.py` at 21 x 6; the rules on them are exact either way), `max_bucket`, `manifest` (the clean job's `cleaned_manifest.json`; required), `allow_no_manifest`
+(default false; true only for a test or a hand-picked subset of parts), `expected_packs`,
 `inputs` (cleaned parts, optional: rule 2's url and the rare text/code pairs), and `dedup.py`'s `cross_pack`, `pack_order`,
 `licence_usable`, `default_licence_usable`, `gold_dirs`. Example: `global_dedup.json`.
 

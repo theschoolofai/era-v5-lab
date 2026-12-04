@@ -17,7 +17,11 @@ en-fineweb-edu + math-finemath, both splits, 5 parts, 100,940 documents (inputs 
 
 By pack (`fwfm_drops_by_pack.txt`): 7 en-fineweb-edu pairs, 3 math-finemath pairs and 1 en-fineweb-edu x math-finemath
 pair, the one #1298 skipped. Test: `test_a_math_by_prose_pair_is_decided_as_today`. Rerun with the final code of this PR
-(`fwfm_global_dedup_summary.json`): the same three files, every invariant true, `same_as_single_machine_path: true`.
+(`fwfm_global_dedup_summary.json`): the same three files and every invariant true. With `inputs` set as well
+(`fwfm_inputs_global_dedup_summary.json`), rule 2 (url) runs on all 5 parts (they carry a url) and the drop list is
+still byte-identical (`1fe237d3…`), now with `same_as_single_machine_path: true`; without `inputs` the summary says
+rule 2 was not applied. These runs set `allow_no_manifest: true` (a hand-picked subset of parts; the manifest is now
+required otherwise).
 
 21x6 bands on the same 128-hash files (`fwfm_21x6_global_dedup_summary.json`): 309 word candidates instead of 2,915
 (9.4x fewer), the same 11 drops and a byte-identical `drop_list.csv`. Its summary still says `same_as_single_machine_path:
@@ -66,11 +70,11 @@ bytes). The full sample, as reported in the #1298 review: 7.8 GB for 1.8 GB (4.3
 ```bash
 python3 -B -m pytest teams/01-data-a/dedup/tests/test_global_dedup.py teams/01-data-a/pipeline/tests/test_clean_job_minhash.py -q
 ```
-`36 passed` (`tests.txt`): the 22 of #1298 plus math x prose, the number digest, the manifest (missing, unfinished, stale,
+`38 passed` (`tests.txt`): the 22 of #1298 plus math x prose, the number digest, the manifest (missing, unfinished, stale,
 not found, partial run, listed twice), no-manifest reporting, back-fill of a changed part, kept_split, 21x6 on 128-hash
 files, the spooling signer, spool files removed when a published part fails and on resume, re-read inputs checked against
-the signed part, and `same_as_single_machine_path`. Full suites (`fullsuite.txt`): pipeline/tests and dedup/tests, 1369
-passed, 8 skipped.
+the signed part, `same_as_single_machine_path` (including the url rule without `inputs`), and the manifest being required
+unless `allow_no_manifest`. Full suites (`fullsuite.txt`): pipeline/tests and dedup/tests, 1371 passed, 8 skipped.
 
 ## 6. Independent review before this PR
 
@@ -82,3 +86,11 @@ an invariant that no kept copy is itself dropped; the scale plan's memory model 
 follow near copies, not the square of the documents); and this evidence's figures. Checked without change: the `.npy`
 header (byte-identical to `np.save` at 0, 1, 5 and 1 M rows), the number digest against v1's comparison, band slicing, the
 overflow guard, empty parts, and Windows temp-file use (by reading).
+
+## 7. Review of #1339
+
+Requested and done: `same_as_single_machine_path` names the url rule when `inputs` is not set; the cleaned manifest is
+required (`allow_no_manifest: true` only for tests and hand-picked subsets); the scale plan gives stage 6's memory and
+the sharded job's scratch disk; the drop list's contract for its readers is written down (`README_global_dedup.md`) and
+checked against #1322's reader. Not done here, as asked: the full-sample measurement and 21x6's recall check (before
+production sizing and adopting 21x6), and R2b.

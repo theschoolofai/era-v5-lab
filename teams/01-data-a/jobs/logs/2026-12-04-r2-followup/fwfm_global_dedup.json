@@ -83,5 +83,6 @@
   "ind-te-sangraha-v": true
  },
  "default_licence_usable": false,
- "gold_dirs": []
+ "gold_dirs": [],
+ "allow_no_manifest": true
 }

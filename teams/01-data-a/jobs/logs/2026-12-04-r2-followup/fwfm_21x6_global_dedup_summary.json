@@ -1,14 +1,14 @@
 {
   "status": "complete",
   "method": "global_dedup from per-part signature files (text read only for text/code pairs, and only with inputs)",
-  "manifest_checked": "not checked (no manifest given)",
+  "manifest_checked": "not checked (allow_no_manifest: no manifest given)",
   "text_reread": {
     "documents": 0,
     "parts": 0
   },
   "config": {
     "signatures": "out/fwr2/sig",
-    "out": "out/fw_gd216_final",
+    "out": "out/fw_gd216_final_v3",
     "splits": [
       "train",
       "heldout"
@@ -16,6 +16,7 @@
     "bands": 21,
     "rows_per_band": 6,
     "manifest": "",
+    "allow_no_manifest": true,
     "max_bucket": 2000,
     "workers": 0,
     "expected_packs": [],
@@ -154,7 +155,7 @@
     }
   },
   "mixed_code_text_pairs_unresolved": 0,
-  "same_as_single_machine_path": "not guaranteed: 21x6 uses 126 of 128 hashes, unlike a 126-hash signing",
+  "same_as_single_machine_path": "not guaranteed: no inputs, so rule 2 (url) decides nothing: which copy survives may differ from a run with inputs; how many are dropped does not; 21x6 uses 126 of 128 hashes, unlike a 126-hash signing",
   "invariants": {
     "documents_in_equals_sum_of_part_records": true,
     "drop_list_rows_equal_dedup_remove_list": true,
@@ -163,7 +164,7 @@
     "drop_list_unique": true,
     "no_kept_copy_dropped": true
   },
-  "dedup_summary_sha256": "02921a4ef2f40467dfd910f5fbb891391b2b5417d651f5f9427165e214480d57",
+  "dedup_summary_sha256": "97eb47b7e7be2cab863ded4acb6962b204f1ee11deca5c234666722a7d9fedac",
   "dedup_clusters_decided_by_rule": {
     "0": 1,
     "3": 10
@@ -236,12 +237,12 @@
     }
   ],
   "stage_seconds": {
-    "load": 0.8,
+    "load": 0.7,
     "h1": 0.0,
-    "lsh": 0.4,
+    "lsh": 0.3,
     "verify_words": 0.0,
     "rules": 0.0,
-    "dedup": 0.6
+    "dedup": 0.5
   },
   "peak_rss_mb_after_stage": {
     "load": {
@@ -249,21 +250,21 @@
       "largest_worker": 0.0
     },
     "lsh": {
-      "main": 158.6,
+      "main": 159.5,
       "largest_worker": 0.0
     },
     "verify_words": {
-      "main": 339.7,
+      "main": 340.6,
       "largest_worker": 0.0
     },
     "rules": {
-      "main": 339.8,
+      "main": 340.6,
       "largest_worker": 0.0
     }
   },
-  "wall_seconds": 1.8,
+  "wall_seconds": 1.6,
   "peak_rss_mb": {
-    "main": 473.8,
+    "main": 476.5,
     "largest_worker": 0.0
   },
   "versions": {
