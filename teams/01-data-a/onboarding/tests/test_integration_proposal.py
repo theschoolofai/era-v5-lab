@@ -82,8 +82,7 @@ def test_internal_f1_probe_matches_selected_actual_ids(tmp_path, monkeypatch):
 
 def test_v12_baseline_does_not_inherit_v11_consensus(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    pipeline = b2.read_json(ROOT.parent / 'pipeline/clean.json')
-    assert b2.sha256(integration.CLEAN) == PIN == pipeline['clean_sha256']
+    assert b2.sha256(integration.CLEAN) == PIN  # Historical v1.2 candidate baseline.
     rows = cleaning_decisions.decisions()
     assert all(not row['review_subject_matches'] for row in rows)
     assert all(not vote['applicable'] for row in rows for vote in row['review_votes'])

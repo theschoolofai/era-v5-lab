@@ -89,3 +89,42 @@ def test_101_credential_regressions_hold_on_the_jobs_output(tmp_path, monkeypatc
     for i, (_, expected) in enumerate(CREDENTIALS):
         assert texts[f'shell-{i}'] == expected
     assert not any('Synth3tic9' in t for t in texts.values())
+
+
+def test_r6_candidate_runs_shared_cards_on_every_explicit_route_and_refuses_unknown(tmp_path, monkeypatch):
+    import pytest
+    import integration_proposal as integration
+    from cleaning_trial import load_cleaner
+
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / 'out/r6-proposal'
+    proposal = integration.prepare(folder, login_markup_experiments=True, hypothesis_packs=['b2-fineweb'], r6=True)
+    pipeline = json.loads((job_check.ROOT.parent / 'pipeline/clean.json').read_text())
+    assert proposal['production_base_sha256'] == pipeline['clean_sha256']
+    candidate = load_cleaner(folder / 'candidate_clean.py', proposal['candidate_sha256'])
+    assert set(candidate._B2_ROUTES) == set(integration.EXPERIMENT_PACKS) | {'b2-fineweb'}
+    # Synthetic credentials are assembled at runtime.
+    keys = ('AK' + 'IA' + 'A1B2C3D4E5F6G7H8', 'gh' + 'p_' + 'a1B2' * 8,
+            's' + 'k-' + 'a1B2c3D4e5' * 3, 'xo' + 'xb-' + '1234567890-abcdef',
+            '-----BEGIN PRIVATE ' + 'KEY-----\n' + 'SyntheticPEMLine' * 4 + '\n-----END PRIVATE ' + 'KEY-----')
+    for pack in candidate._B2_ROUTES:
+        doc = dict(doc_id='r6-fixture', pack_id=pack, lang_label='en', text=corpus.PADDING)
+        assert candidate.clean(doc)[0] != 'drop', pack
+        for key in keys:
+            action, text = candidate.clean(dict(doc, text=corpus.PADDING + '\n' + key + '\n'))
+            assert action == 'drop' or '<SECRET>' in text, pack
+            assert action == 'drop' or all(line not in text for line in key.splitlines()), pack
+    with pytest.raises(candidate.UnknownPackError):
+        candidate.clean(dict(doc, pack_id='unregistered-r6-fixture'))
+
+    work = tmp_path / 'out/r6-job'
+    docs = prose_docs('markdown', 2, 0) + prose_docs('html', 2, 0) + shell_docs()
+    docs += [dict(doc_id=f'key-{i}', kind='shell', text=corpus.PADDING + '\n' + key + '\n')
+             for i, key in enumerate(keys)]
+    result = job_check.run(work, docs, r6=True)
+    assert result['exit_code'] == 0, result['last_console_line']
+    outputs = output_texts(work, SHELL)
+    assert all(outputs[f'shell-{i}'] == expected for i, (_, expected) in enumerate(CREDENTIALS))
+    for i, key in enumerate(keys):
+        assert '<SECRET>' in outputs[f'key-{i}']
+        assert all(line not in outputs[f'key-{i}'] for line in key.splitlines())

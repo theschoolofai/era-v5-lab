@@ -31,13 +31,13 @@ PACKS = {'html': 'b2-starcoderdata-other-languages-html',
          'shell': 'b2-starcoderdata-other-languages-shell'}
 
 
-def build(work, docs, *, workers=1, patch=''):
+def build(work, docs, *, workers=1, patch='', r6=False):
     """Write one shard per pack, a manifest, a config and the candidate cleaner under work/.
 
     `patch` is source appended to the generated cleaner, for tests that need a document to fail (a rebound `_f1_prose` that
     raises on a marker word); the config pins the patched file's hash, as clean_job requires."""
     work = Path(work)
-    proposal = integration_proposal.prepare(work / 'proposal', login_markup_experiments=True)
+    proposal = integration_proposal.prepare(work / 'proposal', login_markup_experiments=True, r6=r6)
     cleaner = work / 'proposal/candidate_clean.py'
     if patch:
         cleaner.write_text(cleaner.read_text(encoding='utf-8') + '\n' + patch, encoding='utf-8')
@@ -58,16 +58,17 @@ def build(work, docs, *, workers=1, patch=''):
     config = {'clean': str(cleaner.resolve()), 'clean_sha256': proposal['candidate_sha256'],
               'manifest': str(manifest.resolve()), 'manifest_sha256': b2.sha256(manifest),
               'expected_parts': {'train': len(shards)}, 'batch_size': 64, 'workers': workers, 'audit_samples': 0,
-              'text_hash': True, 'unsupported_policy': 'passthrough_with_explicit_status',
+              'text_hash': True,
+              'unsupported_policy': 'refuse' if r6 else 'passthrough_with_explicit_status',
               'input_root': str((work / 'input').resolve()), 'output_root': str((work / 'job-output').resolve())}
     path = work / 'config.json'
     path.write_text(json.dumps(config))
     return path, Path(config['output_root'])
 
 
-def run(work, docs, *, workers=1, patch='', env=None):
+def run(work, docs, *, workers=1, patch='', env=None, r6=False):
     """Return what the job did: exit code, per-part status and row counts, console tail. `env` adds variables to the job's."""
-    config, output = build(work, docs, workers=workers, patch=patch)
+    config, output = build(work, docs, workers=workers, patch=patch, r6=r6)
     started = time.perf_counter()
     done = subprocess.run([sys.executable, '-I', str(JOB), '--config', str(config)],
                           capture_output=True, text=True, env=dict(os.environ, **env) if env else None)

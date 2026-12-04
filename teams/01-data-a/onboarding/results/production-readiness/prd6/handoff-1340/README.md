@@ -72,3 +72,30 @@ The two historical entries for `results/integration-proposal-v1/` had 0 hits alr
   - the explicit B2 routes;
   - the writer backstop.
 - **Linux rerun** of the 6 POSIX-only tests at this head.
+
+## R6 follow-up
+
+Upstream [#1342](https://github.com/theschoolofai/era-v5-lab/pull/1342) owns the
+production v1.3 path and pin. B2 can build an explicitly scoped v1.3 candidate
+with `integration_proposal.py --r6`. This build registers the R6 shared key and
+email cards on each selected route, since B2 routes call `_run` directly. The
+v1.2 diagnostic path remains available for reproducing earlier evidence.
+
+The synthetic matrix covered 38 production packs and 27 explicit B2 routes,
+with five key types per pack. The production cleaner masked 189 probes and
+dropped one. The R6 candidate masked all 135 probes. Both rejected an unknown
+pack. The candidate SHA for the 26 privacy experiments plus the `b2-fineweb`
+hypothesis is `dcbc508d5a34b0405cc4270c9816069a62fa7a03f79f7751afffc06f68b1ad60`.
+The real `clean_job` handoff also tests the R6 masks and the PRD-2 credential
+regressions together with unknown-pack refusal enabled.
+
+The v1.2 sampling and gold/harm records stay attached to their recorded
+cleaner hashes. R6 can change email behavior, so any B2 adoption evidence
+must be regenerated and reviewed for the exact candidate SHA and route scope.
+
+Linux validation after the sync: 952 tests and 6 subtests passed across
+onboarding, cleaner regressions, hygiene, clean job, MinHash and shard writer.
+The focused v1.3 pin and writer suite passed 163 tests. The separate full v1.3
+spec suite had 2,173 passes and three inherited setup errors: the legacy
+fixture in `test_f1_org_email.py` looks for the writer's removed `SECRET`
+constant. The current key backstop test passes.
