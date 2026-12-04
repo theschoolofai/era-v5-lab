@@ -320,14 +320,15 @@ EXPERT_GROWTH_PASS
 | Team 5 gate / parent unchanged / router AdamW `step` counter | PASS / PASS / 230 | PASS / PASS / 230 |
 
 **eps sweep.** The proof command above with `--perturb-eps E` and no tolerance flags, 200 carried updates, same seeds.
-Only the eps 0.01 run is committed; the 0.03 and 0.1 rows are console output from the same command, not committed.
-The 0.03 change is the console's six-decimal `+0.000000`.
+The eps 0.01 run is the committed perturbed proof above; the 0.03 and 0.1 runs are committed as
+`results/sweep/expert_growth_cpu_eps0.03.json` and `results/sweep/expert_growth_cpu_eps0.1.json` (run without Team 5's gate file,
+so their `team5_gate` is INFO). The 0.03 change vs the exact copy is 1.4e-7 nats, the same rounding as 0.01.
 
 | eps | change vs exact copy (nats) | top-k within one parent after training | groups with distinct routing after training | distinct `W_gate` after training | loss at update 200 | symmetry broken |
 |---|---|---|---|---|---|---|
 | 0 (exact copies, committed) | not applied | 1.000 | 0 | 254 | 1.498018 | no |
 | 0.01 (committed) | +1.4e-7 | 0.484 | 14 | 359 | 1.611669 | yes |
-| 0.03 | +0.000000 | 0.438 | 14 | 356 | 1.687336 | yes |
+| 0.03 | +1.4e-7 | 0.438 | 14 | 356 | 1.687336 | yes |
 | 0.1 | +0.003570 | 0.445 | 12 | 364 | 1.537819 | yes |
 
 Every swept eps breaks the symmetry and every step-0 change is far below 0.05 nats. The committed proof uses eps 0.01,
