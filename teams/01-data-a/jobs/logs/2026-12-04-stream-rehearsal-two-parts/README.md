@@ -1,10 +1,17 @@
 # Two-part stream rehearsal: global dedup, reconcile, verify_shards (TSAI closure list item 3, 4 Dec 2026)
 
 TSAI's item 3 for 01 Data A: run `global_dedup` and the reconcile on the rehearsal store of two parts and post the log;
-run `verify_shards.py` strict on every rehearsal shard. TSAI's answers: the store is ours to make, by streaming two parts
-of sample v0 into a local store with `stream_v1.py` and Team 1's stages (cleaner v1.3, MinHash on, the p1536 tokenizer);
-the shards stage uses the no-F2 mode of #1392, since the production run has no F2 step; "strict" means without
-`--allow-no-header-sha`.
+run `verify_shards.py` strict on every rehearsal shard. Due Sat 5 Dec 12:00 IST.
+
+## TSAI's answers and decisions (4 Dec)
+
+| Question | TSAI's answer | Where it shows here |
+|---|---|---|
+| Whose is the rehearsal store? | Not TSAI's: stream two parts of sample v0 into a local store with `stream_v1.py` and Team 1's stages (cleaner v1.3, MinHash on, the p1536 tokenizer), then run `global_dedup.py`, `reconcile_drop_list.py --stamp` and `verify_shards.py` with main's code unchanged | `scripts/run_all.sh`, `stages.json`; one local store, two parts |
+| F2 in the shards stage? | The production run has no F2 step: use the no-F2 mode of #1392 | `run_shards.py --no-f2`; F2 "not run by decision" in every part manifest and done marker |
+| What does "strict" mean? | `verify_shards.py` without `--allow-no-header-sha` | step 11 and the control's verify run without that flag: 0 problems in every shard folder |
+| H3 in the streamed run? | Not applied: the per-document drop list covers H1 and H2 only, so corpus-v1's hi-en removal is not applied. No H3 route in the global job; `h3.py` unchanged; the summary and the README say so in plain words | `not_applied.H3` in `logs/global_dedup_summary.json` (#1415); "H3 is not applied" below |
+| Two parts of one pack collide on shard numbers (the control) | Decided: each queue part gets a block of 16 shard numbers (review on this PR; #1411: from `part_index * 16` in `make-queue`, and `--first-shard` in the writer) | "Known-duplicate control" below: the reconcile refuses until these are on main |
 
 **Result:** both parts streamed and uploaded; `global_dedup.py` complete with every invariant true; the reconcile `ok` and
 both part manifests stamped; `verify_shards.py`: 0 problems in both shard folders. Main's code and configs unchanged; the
@@ -56,8 +63,9 @@ no candidate pair (no word bucket with 2 or more documents) and there is no H1 g
 nothing in this run; the control below shows a drop.
 
 **H3 is not applied.** TSAI's decision of 4 Dec: the per-document drop list covers H1 (exact) and H2 (near) duplicates
-only, so corpus-v1's hi-en removal (#860) is not applied in the streamed run. The summary says so in
-`not_applied.H3` (#1415). These two parts are that language pair; in the batch path, H3's removal applies only to a train
+only, so corpus-v1's hi-en removal (#860) is not applied in the streamed run. H3 compares text with the LaBSE encoder,
+and `global_dedup.py` reads only the signature files, never text. The summary says so in `not_applied.H3` (#1415).
+These two parts are that language pair; in the batch path, H3's removal applies only to a train
 document matched to a held-out one, and both parts here are train parts.
 
 ## Known-duplicate control
