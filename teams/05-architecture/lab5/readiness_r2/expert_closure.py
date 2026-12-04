@@ -111,8 +111,11 @@ def cpu_preflight():
                       source_spec=proof.public_spec(source.spec),grown_spec=proof.public_spec(target.spec),
                       parent_loss=measured["parent_loss"],grown_loss=measured["grown_loss"],
                       step0_change=measured["grown_loss"]-measured["parent_loss"],
+                      absolute_step0_change=measured["absolute_difference"],
+                      relative_step0_change=measured["relative_difference"],
+                      scored_tokens=measured["scored_tokens"],
                       scope="synthetic-gradient CPU state/mapping preflight; not a trained proxy or recovery run",
-                      perturbation_rms=0.0,production_perturbation="pending confirmation")
+                      perturbation_rms=0.0,expansion_perturbation="pending confirmation; dense upcycling recipe is already specified in #1299")
         return result
 
 

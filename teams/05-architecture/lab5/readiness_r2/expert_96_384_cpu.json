@@ -1,0 +1,93 @@
+{
+  "mapping": {
+    "source_experts": 96,
+    "target_experts": 384,
+    "children_per_parent": 4,
+    "layers": [
+      0
+    ],
+    "mapped_expert_matrices": 1152,
+    "mapping": "child % source_experts; existing lab behavior, production confirmation pending"
+  },
+  "unchanged_state_copies": 12,
+  "expanded_expert_state_resets": 1152,
+  "router_state_resets": 1,
+  "source_optimizer_unchanged": true,
+  "production_carry_verified": false,
+  "status": "IN PROGRESS: expanded expert/router carry policy and implementation pending",
+  "source_optimizer_sha256": "4d96a022ee7420b4638a7da652b116d7f0dbc09ebc100e3b8c8b4df712a6b0dc",
+  "target_optimizer_sha256": "956a88f09a5dc7c07967f7d0d6c5f4b89ba0715751d3eb000be01deec5b2c599",
+  "torch": "2.14.1+cpu",
+  "seed": 1234,
+  "dtype": "float32",
+  "device": "cpu",
+  "source_spec": {
+    "n_embd": 8,
+    "n_layer": 1,
+    "n_head": 4,
+    "n_kv_head": 2,
+    "norm_eps": 1e-05,
+    "rope_theta": 10000.0,
+    "block_size": 4,
+    "attn_pattern": [
+      "G"
+    ],
+    "attn_impl": "eager",
+    "mtp": false,
+    "head_mode": "dense",
+    "vocab_size": 31,
+    "kas_tok_dropout": 0.05,
+    "kas_prior": {
+      "path": "<counts-input>",
+      "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+      "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+    },
+    "moe": {
+      "num_experts": 96,
+      "top_k": 2,
+      "num_shared": 1,
+      "ffn_hidden": 4,
+      "bias": false,
+      "bias_gamma": 0.001
+    }
+  },
+  "grown_spec": {
+    "n_embd": 8,
+    "n_layer": 1,
+    "n_head": 4,
+    "n_kv_head": 2,
+    "norm_eps": 1e-05,
+    "rope_theta": 10000.0,
+    "block_size": 4,
+    "attn_pattern": [
+      "G"
+    ],
+    "attn_impl": "eager",
+    "mtp": false,
+    "head_mode": "dense",
+    "vocab_size": 31,
+    "kas_tok_dropout": 0.05,
+    "kas_prior": {
+      "path": "<counts-input>",
+      "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+      "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+    },
+    "moe": {
+      "num_experts": 384,
+      "top_k": 2,
+      "num_shared": 1,
+      "ffn_hidden": 4,
+      "bias": false,
+      "bias_gamma": 0.001
+    }
+  },
+  "parent_loss": 3.5343123844691684,
+  "grown_loss": 3.543299538748605,
+  "step0_change": 0.008987154279436638,
+  "absolute_step0_change": 0.008987154279436638,
+  "relative_step0_change": 0.0025428296375071134,
+  "scored_tokens": 14,
+  "scope": "synthetic-gradient CPU state/mapping preflight; not a trained proxy or recovery run",
+  "perturbation_rms": 0.0,
+  "expansion_perturbation": "pending confirmation; dense upcycling recipe is already specified in #1299"
+}
