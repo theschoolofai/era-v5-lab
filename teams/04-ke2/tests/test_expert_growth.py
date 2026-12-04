@@ -7,6 +7,7 @@ KE2_V5_REVIEW_T05 points at a Team 5 review checkout; without it the pinned opti
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import os
 import sys
@@ -467,3 +468,73 @@ def test_grow_refuses_a_changed_optimizer_config():
     assert [g["name"] for g in new_groups] == [g["name"] for g in old_groups]
     for a, b in zip(old_groups, new_groups, strict=True):
         assert (b["lr"], b["momentum"], b["in_out"]) == (a["lr"], a["momentum"], a["in_out"])
+
+
+def test_grow_refuses_a_different_parameter_order():
+    class HeadFirst(ToyMoE):
+        """Same parameters, but `head` registered before `embed`: the fresh optimizer would index the state differently."""
+
+        def __init__(self, cfg):
+            super().__init__(cfg)
+            head, embed = self.head, self.embed
+            del self.head, self.embed
+            self.head, self.embed = head, embed
+
+    cfg, parent, opt, _, groups_mod, optim_mod = primed_parent()
+    assert [n for n, _ in HeadFirst(cfg).named_parameters()] != [n for n, _ in parent.named_parameters()]
+    with pytest.raises(ValueError, match="orders parameters differently"):
+        eg.grow(
+            parent,
+            opt,
+            lambda n: HeadFirst(replace(cfg, n_experts=n)),
+            optimizer_config(),
+            new=2 * cfg.n_experts,
+            groups_mod=groups_mod,
+            optim_mod=optim_mod,
+        )
+
+
+def test_grow_refuses_a_different_device_or_dtype():
+    cfg, parent, opt, _, groups_mod, optim_mod = primed_parent()
+    with pytest.raises(ValueError, match="device and dtype"):
+        eg.grow(
+            parent,
+            opt,
+            lambda n: ToyMoE(replace(cfg, n_experts=n)).to(torch.float64),
+            optimizer_config(),
+            new=2 * cfg.n_experts,
+            groups_mod=groups_mod,
+            optim_mod=optim_mod,
+        )
+
+
+def _same(a, b) -> bool:
+    """Deep equality for state dicts: tensors with torch.equal (same dtype), containers element-wise, the rest with ==."""
+    if isinstance(a, torch.Tensor) or isinstance(b, torch.Tensor):
+        return isinstance(a, torch.Tensor) and isinstance(b, torch.Tensor) and a.dtype == b.dtype and torch.equal(a, b)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return set(a) == set(b) and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b, strict=True))
+    return a == b
+
+
+def test_training_the_grown_model_leaves_the_parent_and_its_optimizer_alone():
+    cfg, parent, opt, batches, groups_mod, optim_mod = primed_parent()
+    model_before = copy.deepcopy(parent.state_dict())
+    optim_before = copy.deepcopy(opt.state_dict())
+    grown = eg.grow(
+        parent,
+        opt,
+        lambda n: ToyMoE(replace(cfg, n_experts=n)),
+        optimizer_config(),
+        new=2 * cfg.n_experts,
+        groups_mod=groups_mod,
+        optim_mod=optim_mod,
+    )
+    grown_before = copy.deepcopy(grown.model.state_dict())
+    for i in range(3):
+        train_step(grown.model, grown.optimizers, batches[i % len(batches)])
+    assert not _same(grown_before, grown.model.state_dict())  # the grown model did move
+    assert _same(model_before, parent.state_dict())
+    assert _same(optim_before, opt.state_dict())

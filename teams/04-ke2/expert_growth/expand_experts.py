@@ -249,6 +249,14 @@ def grow(
     names = optimizer_param_names(parent_model, parent_optimizers)
     expanded_optim = expand_optimizer_state(optim_state, names, plan)  # fails early if the optimizer was never primed
     grown = build_grown_model(new)
+    parent_params = dict(parent_model.named_parameters())
+    for n, p in grown.named_parameters():
+        q = parent_params.get(n)
+        if q is not None and (p.device != q.device or p.dtype != q.dtype):
+            raise ValueError(
+                f"{n}: the grown parameter is {p.dtype} on {p.device}, the parent's is {q.dtype} on {q.device}; "
+                "build_grown_model must return parameters on the parent's device and dtype"
+            )
     grown.load_state_dict(expand_model_state(model_state, plan), strict=True)
     optimizers = optim_mod.build_optimizers(groups_mod.build_groups(grown), opt_cfg)
     grown_names = optimizer_param_names(grown, optimizers)
@@ -317,10 +325,13 @@ def verify_expansion(parent_model, parent_optimizers, grown_model, grown_optimiz
         "n": len(ps) - len(grown_keys),
     }
 
-    bad, empty, aliased = [], [], []
+    bad, empty, aliased, noncontiguous = [], [], [], []
     for lay in plan.layers:
         for role in ROLES:
             k = lay.experts[role]
+            whole = gst.get(k, {}).get("buf")
+            if isinstance(whole, torch.Tensor) and not whole.is_contiguous():
+                noncontiguous.append(k)  # the production CUDA-graph capture needs fixed, contiguous momentum buffers
             seen = set()
             for c, p in enumerate(plan.parent):
                 a, b = _expert_buf(pst.get(k, {}), p), _expert_buf(gst.get(k, {}), c)
@@ -334,10 +345,11 @@ def verify_expansion(parent_model, parent_optimizers, grown_model, grown_optimiz
                         aliased.append((k, c))
                     seen.add(ptr)
     checks["expert_momentum"] = {
-        "pass": not bad and not empty and not aliased,
+        "pass": not bad and not empty and not aliased and not noncontiguous,
         "wrong": bad[:8],
         "empty": empty[:8],
         "aliased": aliased[:8],
+        "noncontiguous": noncontiguous,
         "n": plan.new * 3 * len(plan.layers),
     }
 
