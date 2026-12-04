@@ -9,9 +9,11 @@ finds the same candidates and applies the same rules:
   - its H1 key (h1_sha256.h1_key) and the key's sha256: exact copies (rule H1);
   - the key's word 5-grams as 64-bit hashes (jaccard_matrix.shingles) and their MinHash signature (`hashes` values);
   - for a code pack, the code-token 5-grams (overlap_rules.code_shingles), their count of nonblank lines and signature;
-  - for a math pack, the multiset of numbers in the key (overlap_rules.NUMBERS: math pairs need identical numbers).
+  - a 16-byte digest of the multiset of numbers in the key (overlap_rules.NUMBERS), for EVERY document: a math pair needs
+    identical numbers, and the rule applies whenever one side is a math document, so a prose document's numbers count too.
 Two more things are stored so the global job never needs the text: the word 5-gram hashes themselves (the exact Jaccard
-that decides every H2 pair) and, for math packs, the numbers.
+that decides every H2 pair) and the number digests. The word and code-token hashes are spooled to disk as each document is
+signed, so a clean worker's memory does not grow with the part.
 
 FILES (one set per cleaned part; <stem> = the part's path under the signature root, without .parquet)
   <stem>.sig.npy    uint64, hashes x documents: word signatures (hash-major, as minhash_overlap.py's work files)
@@ -20,12 +22,12 @@ FILES (one set per cleaned part; <stem> = the part's path under the signature ro
                     code_row, code_lines, code_size for code documents
   <stem>.code.npy   uint64: the code-token hashes of the code documents, one block each (code_size)
   <stem>.wsh.npy    uint64: the word 5-gram hashes of every document, one block each (docs.npz "shingles")
-  <stem>.nums.json  {row: {number: count}} for math-pack documents
-  <stem>.json       written last: settings, part, split, pack_id, documents, the cleaned part's sha256 and the sha256
-                    of every file above. A part whose .json is missing or does not verify is not finished.
+  <stem>.numd.npy   S16 per document: blake2b-128 of the document's sorted (number, count) list (equal digests = equal numbers)
+  <stem>.json       written last: settings, part, split, pack_id, documents, the cleaned part's sha256, the library
+                    versions and the sha256 of every file above. A part whose .json is missing or does not verify is not finished.
 
 USE
-    signer = PartSigner(settings)                    # settings: {"hashes": 128, "seed": 20261122, "k": 5}
+    signer = PartSigner(settings, spool_dir)         # settings: {"hashes": 128, "seed": 20261122, "k": 5}
     for row, doc in enumerate(kept_documents):       # row = the document's row in the cleaned part
         signer.add(row, doc["pack_id"], doc["doc_id"], doc["text"])
     signer.write(root, relative, split, pack_id, cleaned_part_sha256)
@@ -47,9 +49,9 @@ from jaccard_matrix import shingles  # noqa: E402
 from minhash_overlap import hash_params, read_file, save_work, sha256_file, signature  # noqa: E402
 from overlap_rules import NUMBERS, code_shingles, domain  # noqa: E402
 
-FORMAT = "part_signature/1"
+FORMAT = "part_signature/2"
 DEFAULT_SETTINGS = {"hashes": 128, "seed": 20261122, "k": 5}
-SUFFIXES = (".sig.npy", ".csig.npy", ".docs.npz", ".code.npy", ".wsh.npy", ".nums.json")
+SUFFIXES = (".sig.npy", ".csig.npy", ".docs.npz", ".code.npy", ".wsh.npy", ".numd.npy")
 
 
 def check_settings(settings):
@@ -74,6 +76,19 @@ def spec(settings):
             "key": "h1_key of dedup/h1_sha256.py; word 5-grams by jaccard_matrix.shingles; code by overlap_rules"}
 
 
+def numbers_digest(key):
+    """16 bytes that are equal exactly when two H1 keys hold the same multiset of numbers (overlap_rules.NUMBERS)."""
+    items = sorted(Counter(NUMBERS.findall(key)).items())
+    return hashlib.blake2b(json.dumps(items, separators=(",", ":")).encode("utf-8"), digest_size=16).digest()
+
+
+def versions():
+    import platform
+    import numpy, pyarrow, pygments
+    return {"python": platform.python_version(), "numpy": numpy.__version__, "pyarrow": pyarrow.__version__,
+            "pygments": pygments.__version__}
+
+
 def stem_of(root, relative):
     relative = str(relative).replace("\\", "/")
     if relative.endswith(".parquet"):
@@ -84,15 +99,48 @@ def stem_of(root, relative):
 
 
 class PartSigner:
-    def __init__(self, settings=None):
+    def __init__(self, settings=None, spool_dir=None):
+        import tempfile
         import numpy as np
         self.np = np
         self.settings = check_settings(settings or {})
         self.a, self.b = hash_params(self.settings["hashes"], self.settings["seed"])
         self.rows, self.doc_ids, self.packs, self.words, self.nsh, self.shas, self.sigs = [], [], [], [], [], [], []
-        self.code_rows, self.code_lines, self.code_sigs, self.code_blobs = [], [], [], []
-        self.word_blobs, self.numbers = [], {}
+        self.code_rows, self.code_lines, self.code_sigs, self.code_sizes, self.numd = [], [], [], [], []
+        if spool_dir is not None:
+            Path(spool_dir).mkdir(parents=True, exist_ok=True)
+        # The word and code-token hashes go straight to disk (raw uint64), so memory does not grow with the part.
+        self.spools = {name: tempfile.NamedTemporaryFile(prefix=f"sig-{name}-", suffix=".u64", dir=spool_dir, delete=False)
+                       for name in ("wsh", "code")}
+        self.counts = {"wsh": 0, "code": 0}
         self.started = time.time()
+
+    def _spool(self, name, blob):
+        self.spools[name].write(blob)
+        self.counts[name] += len(blob) // 8
+
+    def close(self):
+        """Remove the spool files (write() does this itself; call it when a part is abandoned)."""
+        for f in self.spools.values():
+            f.close()
+            try:
+                os.unlink(f.name)
+            except FileNotFoundError:
+                pass
+
+    def _spool_to_npy(self, name, path):
+        """The spooled raw hashes as a .npy file: the .npy header, then the spool's bytes copied in 32 MiB reads (no
+        memory map, so neither the copy nor its pages count against the worker's memory)."""
+        import shutil
+        np = self.np
+        f = self.spools[name]
+        f.flush()
+        n = self.counts[name]
+        with open(path, "wb") as out:
+            np.lib.format.write_array_header_1_0(out, {"descr": np.lib.format.dtype_to_descr(np.dtype("<u8")),
+                                                         "fortran_order": False, "shape": (n,)})
+            with open(f.name, "rb") as src:
+                shutil.copyfileobj(src, out, 1 << 25)
 
     def add(self, row, pack, doc_id, text):
         """One kept document, in the order of the cleaned part (row = its row there)."""
@@ -104,14 +152,13 @@ class PartSigner:
         s = np.frombuffer(blob, dtype=np.uint64)
         self.rows.append(row); self.doc_ids.append(doc_id); self.packs.append(pack); self.words.append(n_words)
         self.nsh.append(len(s)); self.shas.append(hashlib.sha256(key.encode("utf-8")).digest())
-        self.sigs.append(signature(s, self.a, self.b)); self.word_blobs.append(blob)
-        kind = domain(pack)
-        if kind == "code":
+        self.sigs.append(signature(s, self.a, self.b)); self._spool("wsh", blob)
+        self.numd.append(numbers_digest(key))
+        if domain(pack) == "code":
             cblob, lines = code_shingles(text or "", pack)
-            self.code_rows.append(len(self.rows) - 1); self.code_lines.append(lines); self.code_blobs.append(cblob)
+            self.code_rows.append(len(self.rows) - 1); self.code_lines.append(lines); self.code_sizes.append(len(cblob) // 8)
             self.code_sigs.append(signature(np.frombuffer(cblob, dtype=np.uint64), self.a, self.b))
-        elif kind == "math":
-            self.numbers[str(row)] = dict(Counter(NUMBERS.findall(key)))
+            self._spool("code", cblob)
 
     def write(self, root, relative, split, pack_id, cleaned_sha256):
         """Write the part's files under root; the .json last. Returns its record (for the part's report)."""
@@ -119,14 +166,17 @@ class PartSigner:
         stem = stem_of(root, relative)
         stem.parent.mkdir(parents=True, exist_ok=True)
         n, hashes = len(self.rows), self.settings["hashes"]
-        save_work(stem, hashes, self.rows, self.doc_ids, self.packs, self.words, self.nsh, self.shas,
-                  [np.stack(self.sigs).T] if n else [], self.code_rows, self.code_lines,
-                  [len(x) // 8 for x in self.code_blobs],
-                  [np.stack(self.code_sigs).T] if self.code_sigs else [], self.code_blobs)
-        fixed_zip_times(stem.with_suffix(".docs.npz"))
-        np.save(stem.with_suffix(".wsh.npy"), np.frombuffer(b"".join(self.word_blobs), dtype=np.uint64))
-        stem.with_suffix(".nums.json").write_text(json.dumps(self.numbers, sort_keys=True), encoding="utf-8")
-        record = {"format": FORMAT, "settings": self.settings, "normalize_id": NORMALIZE_ID,
+        try:
+            save_work(stem, hashes, self.rows, self.doc_ids, self.packs, self.words, self.nsh, self.shas,
+                      [np.stack(self.sigs).T] if n else [], self.code_rows, self.code_lines, self.code_sizes,
+                      [np.stack(self.code_sigs).T] if self.code_sigs else [], [])
+            fixed_zip_times(stem.with_suffix(".docs.npz"))
+            self._spool_to_npy("code", stem.with_suffix(".code.npy"))   # replaces save_work's empty one
+            self._spool_to_npy("wsh", stem.with_suffix(".wsh.npy"))
+            np.save(stem.with_suffix(".numd.npy"), np.array(self.numd, dtype="S16"))
+        finally:
+            self.close()
+        record = {"format": FORMAT, "settings": self.settings, "normalize_id": NORMALIZE_ID, "versions": versions(),
                   "part": str(relative).replace("\\", "/"), "split": split, "pack_id": pack_id, "documents": n,
                   "code_documents": len(self.code_rows), "cleaned_part_sha256": cleaned_sha256,
                   "files": {sfx: sha256_file(stem.with_suffix(sfx)) for sfx in SUFFIXES},
@@ -169,13 +219,18 @@ def verify(root, relative, settings=None):
 def sign_cleaned_part(job):
     """Sign one part that is already cleaned (offline back-fill; same files as the clean job writes)."""
     path, relative, split, out, settings = job
-    signer, pack = PartSigner(settings), None
-    for row, p, doc_id, text in read_file(path):
-        pack = pack or p
-        if p != pack:
-            raise ValueError(f"{path} holds more than one pack")
-        signer.add(row, p, doc_id, text)
-    return signer.write(out, relative, split, pack, sha256_file(path))
+    signer, pack = PartSigner(settings, spool_dir=Path(out) / ".spool"), None
+    try:
+        for row, p, doc_id, text in read_file(path):
+            pack = pack or p
+            if p != pack:
+                raise ValueError(f"{path} holds more than one pack")
+            signer.add(row, p, doc_id, text)
+        cleaned_sha256 = sha256_file(path)
+    except BaseException:
+        signer.close()
+        raise
+    return signer.write(out, relative, split, pack, cleaned_sha256)
 
 
 def main(argv=None):
@@ -187,13 +242,18 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=0)
     a = ap.parse_args(argv)
     from concurrent.futures import ProcessPoolExecutor
+    spool = Path(a.out) / ".spool"  # spool files of a back-fill worker that was killed (only this command writes here)
+    for leftover in sorted(spool.glob("sig-*.u64")) if spool.is_dir() else []:
+        leftover.unlink()
     settings = check_settings(json.loads(a.settings))
     inputs = Path(a.inputs)
     jobs = []
     for split in a.splits:
         for p in sorted((inputs / split).rglob("*.parquet")):
             rel = f"{split}/{p.relative_to(inputs / split).as_posix()}"
-            if verify(a.out, rel, settings) is None:
+            rec = verify(a.out, rel, settings)
+            # reuse a part's signatures only if they were made from this exact cleaned part
+            if rec is None or rec.get("cleaned_part_sha256") != sha256_file(p):
                 jobs.append((str(p), rel, split, a.out, settings))
     t0 = time.time()
     with ProcessPoolExecutor(max_workers=a.workers or os.cpu_count() or 1) as pool:

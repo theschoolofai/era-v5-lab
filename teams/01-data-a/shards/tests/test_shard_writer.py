@@ -307,6 +307,37 @@ def test_a_made_up_config_is_written_and_checked_with_the_given_values(tmp_path,
     assert problems == []
 
 
+def test_the_header_holds_the_tokenizer_sha256_in_slots_3_to_10(tmp_path, monkeypatch):
+    """R5: the writer puts the tokenizer file's sha256 (the manifest's tokenizer_sha256) into header slots 3-10 of the .bin G6's
+    write_shard() wrote. The header stays version 2, slots 11-255 stay zero, G6's open_shard still reads the shard, and the
+    manifest's payload_sha256 is the sha256 of the file with the sha256 in it."""
+    tok, run, out, m = tiny_shard(tmp_path, monkeypatch)
+    raw = (out / m["payload_uri"]).read_bytes()
+    header = np.frombuffer(raw[:vs.HEADER_BYTES], dtype="<i4")
+    assert header[:3].tolist() == [vs.MAGIC, vs.VERSION, m["token_count"]]
+    assert raw[12:44] == bytes.fromhex(sha(tok)) and vs.header_sha(header) == m["tokenizer_sha256"] == sha(tok)
+    assert not header[11:].any() and m["payload_sha256"] == sha(out / m["payload_uri"])
+    assert len(open_shard(out / m["payload_uri"])) == m["token_count"]
+    assert f"the tokenizer's sha256 `{sha(tok)[:12]}…` (slots 3-10)" in (out / f"{m['shard_id']}.dump.md").read_text(encoding="utf-8")
+
+
+def test_an_any_tokenizer_shard_carries_its_files_own_sha256(tmp_path, monkeypatch):
+    """--any-tokenizer with another --tokenizer-sha256 (tests only): the header has the file's real sha256, as the manifest does."""
+    tok = tiny_tokenizer(tmp_path / "tiny.json")
+    run, part = run_of(tmp_path / "pipeline", monkeypatch, TINY_DOCS)
+    m = shard(run, part, tmp_path / "out", "--domain", "web", "--any-tokenizer", tokenizer=tok, spec=spec_args(tok, 1000, 999, sha256="0" * 64))
+    header = np.fromfile(tmp_path / "out" / m["payload_uri"], dtype="<i4", count=256)
+    assert vs.header_sha(header) == m["tokenizer_sha256"] == sha(tok)
+
+
+def test_header_sha_reads_back_what_was_written_and_none_for_zeros():
+    header = np.zeros(256, dtype="<i4")
+    assert vs.header_sha(header) is None  # G6's write_shard() alone, or a shard written before R5
+    digest = hashlib.sha256(b"any tokenizer file").hexdigest()
+    header[vs.SHA_SLOTS] = np.frombuffer(bytes.fromhex(digest), dtype="<i4")
+    assert vs.header_sha(header) == digest and vs.SHA_SLOTS == slice(3, 11)
+
+
 @pytest.mark.parametrize("wrong, what", [(dict(vocab_size=1001), "vocabulary of 1000"), (dict(eos_id=998), "eos_token_id is 999"),
                                          (dict(tokenizer_sha256="0" * 64), "sha256")])
 def test_the_checker_names_a_spec_the_shards_do_not_have(tmp_path, monkeypatch, wrong, what):

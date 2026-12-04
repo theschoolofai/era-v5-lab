@@ -282,13 +282,15 @@ def queue_from_sha256sums(folder):
 
 
 def queue_from_source_list(csv_path, packs=None):
-    """One part per file of T02 R2's source_list_v1_files.csv, downloaded from the Hub at its pinned revision."""
+    """One part per file of a T02 R2 file list (source_list_v1_files*.csv), downloaded from the row's `url` (a Hub file
+    at its pinned revision, or a file of a source that is not on the Hub, such as HPLT). A list without `url` (#1295)
+    gives the Hub URL from hub_id, revision and path."""
     out = []
     with open(csv_path, encoding="utf-8") as f:
         for r in csv.DictReader(f):
             if packs and r["pack_id"] not in packs:
                 continue
-            url = f"https://huggingface.co/datasets/{r['hub_id']}/resolve/{r['revision']}/{r['path']}"
+            url = r.get("url") or f"https://huggingface.co/datasets/{r['hub_id']}/resolve/{r['revision']}/{r['path']}"
             name = r["path"].replace("/", "__")
             out.append({"part": f"{r['pack_id']}--{name}", "files": [
                 {"name": Path(r["path"]).name, "url": url, "bytes": int(r["bytes"]), "sha256": r["sha256"]}]})
@@ -423,7 +425,8 @@ def fetch_resumable(url, dest, expected_bytes, *, attempts=8, backoff=2.0, max_b
 
 
 def download(part, folder, fetcher=fetch, **dl):
-    """The part's files in folder, each checked against its bytes and sha256 (ValueError on a mismatch). An http(s)
+    """The part's files in folder, each checked against its bytes and sha256 (ValueError on a mismatch); a file whose
+    source publishes no sha256 (empty: HPLT, Nemotron-CC, gated Hub files) is checked against its bytes only. An http(s)
     file is fetched with fetch_resumable (`dl`: its attempts, backoff, sleep, opener, log), so a partial file already in
     folder is continued; a file already complete with the right sha256 is not fetched again. If a file that was
     resumed fails its check, it is deleted and fetched once more from byte 0 before the error is raised."""
@@ -432,7 +435,7 @@ def download(part, folder, fetcher=fetch, **dl):
         dest = folder / f["name"]
         want = int(f["bytes"])
         if dest.exists() and dest.stat().st_size == want:
-            if sha256_file(dest) == f["sha256"]:
+            if not f["sha256"] or sha256_file(dest) == f["sha256"]:
                 continue  # an earlier run finished this file
             dest.unlink()  # the right size and the wrong content: not worth resuming
         remote = fetcher is fetch and f["url"].startswith(("http://", "https://"))
@@ -443,7 +446,7 @@ def download(part, folder, fetcher=fetch, **dl):
                 fetcher(f["url"], dest)
                 resumed = False
             size, sha = dest.stat().st_size, sha256_file(dest)
-            if size == want and sha == f["sha256"]:
+            if size == want and (not f["sha256"] or sha == f["sha256"]):
                 break
             if rnd == 0 and remote and resumed:
                 dest.unlink()  # a resumed file may splice two versions of the file at the server: once more from zero

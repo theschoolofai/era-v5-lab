@@ -190,6 +190,31 @@ def test_settings_the_job_does_not_accept_are_refused(sample, extra, why):
     assert not (tmp / "out").exists()
 
 
+def test_refuse_policy_stops_before_writing_when_a_pack_is_not_in_the_cleaner(tmp_path, monkeypatch):
+    """unsupported_policy "refuse": two parts of a pack the cleaner does not know stop the job, naming the pack, before ./out is made."""
+    monkeypatch.chdir(tmp_path)
+    shards = [write_part(tmp_path / "input", "train", "en-dclm", 0), write_part(tmp_path / "input", "train", "cadj-notebooks", 0),
+              write_part(tmp_path / "input", "train", "cadj-notebooks", 1)]
+    config = dict(clean=str(CLEAN), clean_sha256=PIN, manifest=str(tmp_path / "manifest.json"),
+                  manifest_sha256=write_manifest(tmp_path / "manifest.json", shards), expected_parts={"train": 3},
+                  batch_size=2, unsupported_policy="refuse", audit_samples=5, input_root="input", output_root="out/job")
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    with pytest.raises(job.JobError, match=r"1 pack\(s\) of the manifest are not in the cleaner's table.*cadj-notebooks \(2 part\(s\)\)"):
+        job.main(["--config", str(tmp_path / "config.json"), "--input-root", str(tmp_path / "input")])
+    assert not (tmp_path / "out").exists()
+
+
+def test_refuse_policy_runs_when_every_pack_is_in_the_cleaner(sample):
+    tmp, shards, run = sample
+    run(unsupported_policy="refuse")
+    assert (tmp / "out" / "job" / "job_summary.json").is_file()
+
+
+def test_the_pipeline_settings_refuse_unknown_packs():
+    settings = json.loads((PIPELINE / "clean.json").read_text(encoding="utf-8"))
+    assert settings["unsupported_policy"] == "refuse" and "refuse" in job.POLICIES
+
+
 # --- one part -----------------------------------------------------------------------------------------------------------
 def part(tmp_path, pack="en-dclm", split="train"):
     shard = write_part(tmp_path / "input", split, pack, 0)
@@ -1012,3 +1037,88 @@ def test_a_resume_must_keep_the_required_columns(tmp_path, monkeypatch):
     with pytest.raises(job.JobError, match="cannot resume: the job was started with another required_columns"):
         run(resume=True)
     assert run(resume=True, required_columns=["url", "source"]) == 0
+
+
+# --- drop reasons: an optional ledger a cleaner may expose -------------------------------------------------------------
+class FakeLedger:
+    """What clean_job needs of a cleaner's DROP_REASONS: counts, quarantined, reset()."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.counts, self.quarantined = {}, 0
+        self.entries = []
+
+
+def with_ledger(monkeypatch, explode=None):
+    """The real cleaner plus a ledger: a text with "Subscribe" is quarantined (dropped, reason "fake-bad"), a text with
+    `explode` raises. The workers inherit it (fork) and neither they nor the job load the real file over it."""
+    ledger, base = FakeLedger(), job.clean.clean
+
+    def clean(doc):
+        if "Subscribe" in doc["text"]:
+            ledger.counts["fake-bad"] = ledger.counts.get("fake-bad", 0) + 1
+            ledger.quarantined += 1
+            ledger.entries.append({"doc_id": doc["doc_id"], "reason": "fake-bad",
+                                   "chars": len(doc["text"]), "quarantined": True, "text": doc["text"]})
+            return "drop", ""
+        if explode and explode in doc["text"]:
+            raise ValueError("synthetic private content that must not appear in reports")
+        return base(doc)
+
+    monkeypatch.setattr(job.clean, "DROP_REASONS", ledger, raising=False)
+    monkeypatch.setattr(job.clean, "clean", clean)
+    monkeypatch.setattr(job, "start_method", lambda: "fork")
+    monkeypatch.setattr(job, "load_clean", lambda path, pin: job.clean)
+    return ledger
+
+
+@pytest.mark.parametrize("workers", [1, 3])
+def test_the_reports_and_the_summary_hold_the_drop_reasons_of_a_cleaner_that_has_them(sample, monkeypatch, workers):
+    tmp, shards, run = sample
+    with_ledger(monkeypatch)
+    assert run(workers=workers) == 0
+    summary = json.loads((tmp / "out/job/job_summary.json").read_text())
+    assert [p["drop_reasons"] for p in summary["parts"]] == [{"fake-bad": 1}] * 4  # one per part: reset when a part starts
+    assert [p["quarantined"] for p in summary["parts"]] == [1] * 4
+    assert summary["drop_reasons"] == {"fake-bad": 4} and summary["quarantined"] == 4
+    assert summary["actions"]["drop"] >= 4  # the reasons are not the whole of the drops: other rules drop too
+
+
+def test_a_cleaner_without_a_ledger_gets_the_same_reports_as_before(sample):
+    tmp, shards, run = sample  # the pinned spec v1.1 clean.py has no DROP_REASONS
+    assert run() == 0
+    summary = json.loads((tmp / "out/job/job_summary.json").read_text())
+    assert "drop_reasons" not in summary and "quarantined" not in summary
+    assert all("drop_reasons" not in p and "quarantined" not in p for p in summary["parts"])
+
+
+def test_the_failure_record_holds_the_reasons_counted_before_the_error(tmp_path, monkeypatch):
+    texts = ["Subscribe to our newsletter\n", "Area of a circle.\n", "EXPLODE here\n"]
+    shard = write_part(tmp_path / "input", "train", "en-dclm", 0, texts)
+    with_ledger(monkeypatch, explode="EXPLODE")
+    out = tmp_path / "out"
+    with pytest.raises(job.JobError, match="ValueError"):
+        job.process_part(tmp_path / "input" / shard["path"], shard, out, 1)
+    failure = json.loads((out / "failure.json").read_text())
+    assert failure["drop_reasons"] == {"fake-bad": 1} and failure["quarantined"] == 1
+    assert "synthetic private content" not in json.dumps(failure)
+
+
+def test_a_part_starts_with_an_empty_ledger(tmp_path, monkeypatch):
+    shard = write_part(tmp_path / "input", "train", "en-dclm", 0, ["Subscribe to our newsletter\n"] * 2)
+    ledger = with_ledger(monkeypatch)
+    ledger.counts["fake-bad"], ledger.quarantined = 99, 99  # left over from an earlier part in this process
+    report = job.process_part(tmp_path / "input" / shard["path"], shard, tmp_path / "out", 2)
+    assert report["drop_reasons"] == {"fake-bad": 2} and report["quarantined"] == 2
+
+
+def test_quarantine_samples_are_bounded_and_exclude_source_text(tmp_path, monkeypatch):
+    shard = write_part(tmp_path / "input", "train", "en-dclm", 0, ["Subscribe to our newsletter\n"] * 30)
+    with_ledger(monkeypatch)
+    report = job.process_part(tmp_path / "input" / shard["path"], shard, tmp_path / "out", 10)
+    assert report["quarantined"] == 30
+    samples = report["quarantine_samples"]
+    assert len(samples) == 20
+    assert all(set(sample) == {"doc_id", "reason", "chars"} for sample in samples)

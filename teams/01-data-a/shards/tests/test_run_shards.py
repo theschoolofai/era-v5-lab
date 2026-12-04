@@ -534,6 +534,19 @@ def test_a_summary_from_before_the_spec_was_recorded_is_accepted(run, tmp_path, 
     assert code == 0 and again["verified"] is True and again["settings"]["eos_id"] == 130822
 
 
+def test_an_out_folder_written_before_r5_is_refused(run, tmp_path, table):
+    """R5: shards written before it have no tokenizer sha256 in the .bin header, so a rerun into their --out (to resume or add a
+    pack) is refused before anything is written, instead of failing them at verification."""
+    _, out, s = go(run, tmp_path, table, "--pack", "pk-a")
+    assert s["settings"]["header_sha256_slots"] == [3, 10]
+    del s["settings"]["header_sha256_slots"]
+    (out / "shards_summary.json").write_text(json.dumps(s), encoding="utf-8")
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+    with pytest.raises(SystemExit, match="written before R5"):
+        go(run, tmp_path, table, "--pack", "pk-b")
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before
+
+
 def test_every_written_part_records_its_time_and_memory(run, tmp_path, table):
     code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--pack", "pk-b")
     for name, e in s["parts"].items():

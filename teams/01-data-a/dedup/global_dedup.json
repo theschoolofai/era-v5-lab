@@ -6,6 +6,7 @@
     "train",
     "heldout"
   ],
+  "manifest": "out/clean/cleaned_manifest.json",
   "bands": 32,
   "max_bucket": 2000,
   "inputs": "out/clean",

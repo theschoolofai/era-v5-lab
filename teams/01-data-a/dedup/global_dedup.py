@@ -24,16 +24,26 @@ CONFIG (JSON; keys starting with "_" are comments; paths relative to the reposit
   signatures      root of the signature files (one set per part, under <split>/...)                       (required)
   out             output folder                                                              (default out/global_dedup)
   splits          ["train", "heldout"]
-  bands           LSH bands; the signature files' hashes must be a multiple                           (default 32)
+  bands           LSH bands                                                                           (default 32)
+  rows_per_band   hashes per band; bands x rows_per_band must not exceed the files' hashes; LSH uses the first
+                  bands x rows_per_band (so 21 x 6 runs on 128-hash files without signing again)  (default hashes / bands)
+  manifest        the clean job's cleaned_manifest.json (required): every part it lists (in splits) must have
+                  signature files made from that exact part (same sha256 and rows), and no other part may be present.
+                  The manifest must come from a complete clean run and list each part once.
+  allow_no_manifest  true only for a test or a hand-picked subset of parts: runs without a manifest, and the summary
+                  says the parts were not checked                                                     (default false)
   max_bucket      bucket size above which a bucket gives star edges only                              (default 2000)
   workers         processes for the optional text re-read (0 = all cores)                             (default 0)
   expected_packs  if not empty, the packs found must be exactly these                                 (default [])
-  inputs          cleaned parts, for rule 2's url and mixed text/code pairs; "" = none                (default "")
+  inputs          cleaned parts, for rule 2's url and mixed text/code pairs; "" = none. With it, the job reads the
+                  text of the few prose documents in a text/code candidate pair again (counted in the summary,
+                  "text_reread"); without it those pairs are not dropped ("mixed_code_text_pairs_unresolved")
+                                                                                                      (default "")
   cross_pack, pack_order, licence_usable, default_licence_usable, gold_dirs   as dedup.py (pack_order required)
 
 WHAT IT WRITES (in out)
   drop_list.csv         ONE row per dropped document: pack_id, split, part, row_in_part, doc_id, reason (H1 / H2 /
-                        licence), priority_rule, similarity, stage, kept_pack_id, kept_part, kept_row_in_part,
+                        licence), priority_rule, similarity, stage, kept_pack_id, kept_split, kept_part, kept_row_in_part,
                         kept_doc_id (empty when no copy is kept, rule 1)
   global_dedup_summary.json   documents in / dropped / kept, per pack and per reason, the invariant checks, settings,
                         every signature file's sha256, stage times, peak memory, output sha256
@@ -57,6 +67,7 @@ from overlap_rules import THRESHOLDS, domain  # noqa: E402
 
 REPO = HERE.parents[2]
 DEFAULTS = {"signatures": None, "out": "out/global_dedup", "splits": ["train", "heldout"], "bands": 32,
+            "rows_per_band": None, "manifest": "", "allow_no_manifest": False,
             "max_bucket": 2000, "workers": 0, "expected_packs": [], "inputs": "",
             "cross_pack": True, "pack_order": None, "licence_usable": {}, "default_licence_usable": True, "gold_dirs": []}
 DEDUP_KEYS = ("cross_pack", "pack_order", "licence_usable", "default_licence_usable", "gold_dirs")
@@ -75,14 +86,21 @@ def load_config(path):
     cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if not k.startswith("_")}}
     if not cfg["signatures"]:
         raise Fatal("signatures is required")
-    for k in ("signatures", "out", "inputs"):
+    for k in ("signatures", "out", "inputs", "manifest"):
         if cfg[k] and Path(cfg[k]).is_absolute():
             raise Fatal(f"{k} must be relative to the repository root")
     if not (REPO / cfg["out"]).resolve().is_relative_to((REPO / "out").resolve()):
         raise Fatal(f"out must be inside out/ in the repository root, not {cfg['out']}")
+    if type(cfg["allow_no_manifest"]) is not bool:
+        raise Fatal("allow_no_manifest must be true or false")
+    if not cfg["manifest"] and not cfg["allow_no_manifest"]:
+        raise Fatal("manifest is required (the clean job's cleaned_manifest.json); set allow_no_manifest: true only for "
+                    "a test or a hand-picked subset of parts")
     for name in ("bands", "max_bucket"):
         if type(cfg[name]) is not int or cfg[name] <= 0:
             raise Fatal(f"{name} must be a positive integer")
+    if cfg["rows_per_band"] is not None and (type(cfg["rows_per_band"]) is not int or cfg["rows_per_band"] <= 0):
+        raise Fatal("rows_per_band must be a positive integer or null")
     if type(cfg["workers"]) is not int or cfg["workers"] < 0:
         raise Fatal("workers must be an integer >= 0")
     if (not isinstance(cfg["splits"], list) or not cfg["splits"] or len(set(cfg["splits"])) != len(cfg["splits"])
@@ -93,6 +111,17 @@ def load_config(path):
     return cfg
 
 
+def rss_now_mb():
+    """{"anon": MB, "file": MB}: resident memory now, split into anonymous memory (what the job holds) and file pages
+    (memory-mapped signature files, which the kernel can drop). Linux only (/proc/self/status); None elsewhere."""
+    try:
+        f = {k: int(v.split()[0]) for k, v in (ln.split(":", 1) for ln in open("/proc/self/status") if ":" in ln)
+             if k in ("RssAnon", "RssFile")}
+        return {"anon": round(f["RssAnon"] / 1024, 1), "file": round(f["RssFile"] / 1024, 1)}
+    except (OSError, KeyError, ValueError):
+        return None
+
+
 def find_parts(root, splits):
     """[(split, part under the split, stem, record)] in minhash_overlap.py's order: splits in config order, parts sorted."""
     out = []
@@ -101,10 +130,12 @@ def find_parts(root, splits):
         if not base.is_dir():
             raise Fatal(f"missing split folder in signatures: {base}")
         for meta in sorted(base.rglob("*.json")):
-            if meta.name.endswith(".nums.json"):
-                continue
             rel = meta.relative_to(root).as_posix()[: -len(".json")]
             out.append((split, meta.relative_to(base).as_posix()[: -len(".json")] + ".parquet", root / rel, rel))
+        unfinished = sorted(p.relative_to(root).as_posix()[: -len(".sig.npy")] for p in base.rglob("*.sig.npy")
+                            if not p.with_name(p.name[: -len(".sig.npy")] + ".json").exists())
+        if unfinished:
+            raise Fatal(f"{len(unfinished)} part(s) have signature files but no .json (not finished): {unfinished[:5]}")
     if not out:
         raise Fatal(f"no signature files under {root} in splits {splits}")
     return out
@@ -115,7 +146,7 @@ def run(cfg):
     import pyarrow as pa
     import pyarrow.parquet as pq
     t0 = time.time()
-    times, rss = {}, {}
+    times, rss, now = {}, {}, {}
     root, out = REPO / cfg["signatures"], REPO / cfg["out"]
     found = find_parts(root, cfg["splits"])
 
@@ -126,18 +157,54 @@ def run(cfg):
         rec = part_signature.verify(root, rel)
         if rec is None:
             raise Fatal(f"signature files of {rel} are missing or do not match their .json")
+        if rec["part"].replace("\\", "/")[: -len(".parquet")] != rel:
+            raise Fatal(f"{rel}.json is not a part's record: it maps onto {rec['part']} (a leftover file, such as a "
+                        "format-1 .nums.json? remove it)")
         if rec["split"] != split:
             raise Fatal(f"{rel}: recorded split {rec['split']} differs from its folder")
         if settings is None:
-            settings = rec["settings"]
+            settings, lib = rec["settings"], rec["versions"]
         elif rec["settings"] != settings:
             raise Fatal(f"{rel}: settings {rec['settings']} differ from {settings}")
+        elif rec["versions"] != lib:
+            raise Fatal(f"{rel}: signed with library versions {rec['versions']}, other parts with {lib} (code tokens "
+                        "depend on pygments): sign every part with the same versions")
         records.append(rec)
     hashes = settings["hashes"]
-    if hashes % cfg["bands"]:
-        raise Fatal(f"hashes ({hashes}) must be a multiple of bands ({cfg['bands']})")
+    r = cfg["rows_per_band"] or hashes // cfg["bands"]
+    if cfg["rows_per_band"] is None and hashes % cfg["bands"]:
+        raise Fatal(f"hashes ({hashes}) must be a multiple of bands ({cfg['bands']}), or set rows_per_band")
+    if cfg["bands"] * r > hashes:
+        raise Fatal(f"bands x rows_per_band ({cfg['bands']} x {r}) exceeds the files' {hashes} hashes")
+    manifest_checked = None
+    if cfg["manifest"]:
+        mpath = REPO / cfg["manifest"]
+        if not mpath.is_file():
+            raise Fatal(f"manifest {cfg['manifest']} not found (the clean job writes cleaned_manifest.json)")
+        manifest = json.loads(mpath.read_text(encoding="utf-8"))
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("parts"), list):
+            raise Fatal(f"{cfg['manifest']} is not a clean job's cleaned_manifest.json (no \"parts\" list)")
+        if manifest.get("complete_sample") is not True:
+            raise Fatal(f"{cfg['manifest']} is not from a complete clean run (complete_sample is not true); a global drop list "
+                        "needs every part")
+        listed = [p["part"].replace("\\", "/")[: -len(".parquet")] for p in manifest["parts"] if p["split"] in cfg["splits"]]
+        if len(listed) != len(set(listed)):
+            raise Fatal(f"{cfg['manifest']} lists a part more than once")
+        want = {p["part"].replace("\\", "/")[: -len(".parquet")]: p for p in manifest["parts"]
+                if p["split"] in cfg["splits"]}
+        have = {rel: rec for (_, _, _, rel), rec in zip(found, records)}
+        missing = sorted(set(want) - set(have))
+        extra = sorted(set(have) - set(want))
+        stale = sorted(k for k in set(want) & set(have)
+                       if have[k]["cleaned_part_sha256"] != want[k]["output_sha256"]
+                       or have[k]["documents"] != want[k]["output_rows"])
+        if missing or extra or stale:
+            raise Fatal(f"signature files do not match {cfg['manifest']}: missing={missing[:5]} ({len(missing)}), "
+                        f"not in the manifest={extra[:5]} ({len(extra)}), other part sha256 or rows={stale[:5]} ({len(stale)})")
+        manifest_checked = {"parts": len(want), "rows": sum(p["output_rows"] for p in want.values()),
+                            "manifest_sha256": sha256_file(REPO / cfg["manifest"])}
     cols = defaultdict(list)
-    part_offset, part_docs, code_maps, word_maps, numbers = [], [], [], [], {}
+    part_offset, part_docs, code_maps, word_maps, numd = [], [], [], [], []
     code_global, code_lines, code_size, code_part, code_start, word_start = [], [], [], [], [], []
     offset = 0
     for (split, part, stem, rel), rec in zip(found, records):
@@ -155,10 +222,10 @@ def run(cfg):
         code_maps.append(np.load(stem.with_suffix(".code.npy"), mmap_mode="r"))
         word_start.append(np.r_[0, np.cumsum(z["shingles"])][:-1].astype(np.int64))
         word_maps.append(np.load(stem.with_suffix(".wsh.npy"), mmap_mode="r"))
-        rows_here = z["row"].tolist()
-        row_pos = {r: offset + i for i, r in enumerate(rows_here)}
-        for r, c in json.loads(stem.with_suffix(".nums.json").read_text(encoding="utf-8")).items():
-            numbers[row_pos[int(r)]] = Counter(c)
+        nd = np.load(stem.with_suffix(".numd.npy"))
+        if len(nd) != n:
+            raise Fatal(f"{rel}: {len(nd)} number digests for {n} documents")
+        numd.append(nd)
         offset += n
     N = offset
     if N < 2:
@@ -167,6 +234,7 @@ def run(cfg):
         raise Fatal(f"{N} documents: pair keys would overflow int64 above {MAX_ROWS} (#1143 review point 1); "
                     "split the run by pack or move the pair keys to two 64-bit ids first")
     D = {k: np.concatenate(v) for k, v in cols.items()}
+    numd = np.concatenate(numd)
     packs = sorted(set(D["pack"].tolist()))
     if cfg["expected_packs"] and set(packs) != set(cfg["expected_packs"]):
         raise Fatal(f"pack inventory mismatch: missing={sorted(set(cfg['expected_packs']) - set(packs))}, "
@@ -187,7 +255,7 @@ def run(cfg):
         lo = int(code_start[i])
         return np.asarray(code_maps[code_part[i]][lo:lo + int(code_size[i])])
 
-    times["load"] = round(time.time() - t, 1); rss["load"] = peak_rss_mb()
+    times["load"] = round(time.time() - t, 1); rss["load"] = peak_rss_mb(); now["load"] = rss_now_mb()
 
     # 2. H1 (star edges per group of the same key sha256).
     t = time.time()
@@ -201,7 +269,6 @@ def run(cfg):
 
     # 3. LSH, from the stored signatures (band_pairs is minhash_overlap.py's).
     t = time.time()
-    r = hashes // cfg["bands"]
     stems = [s for _, _, s, _ in found]
     is_rep = h1_a == np.arange(N)
     word_keys, word_stats = band_pairs([s.with_suffix(".sig.npy") for s in stems], N, cfg["bands"], r,
@@ -216,7 +283,7 @@ def run(cfg):
     ra, rb = word_keys // N, word_keys % N
     csame = D["sha"][ca] == D["sha"][cb] if len(ca) else np.zeros(0, bool)
     ca, cb = ca[~csame], cb[~csame]
-    times["lsh"] = round(time.time() - t, 1); rss["lsh"] = peak_rss_mb()
+    times["lsh"] = round(time.time() - t, 1); rss["lsh"] = peak_rss_mb(); now["lsh"] = rss_now_mb()
 
     # 4a. Exact word Jaccard from the stored hashes; expand representative pairs to every member of both H1 groups.
     t = time.time()
@@ -234,7 +301,7 @@ def run(cfg):
     wa, wb, scores = (np.concatenate(v) for v in (xa, xb, xs))
     o = np.argsort(wa * N + wb, kind="stable")
     wa, wb, scores = wa[o], wb[o], scores[o]
-    times["verify_words"] = round(time.time() - t, 1); rss["verify_words"] = peak_rss_mb()
+    times["verify_words"] = round(time.time() - t, 1); rss["verify_words"] = peak_rss_mb(); now["verify_words"] = rss_now_mb()
 
     # 4b. The rules (minhash_overlap.py step 4b), numbers and code tokens from the signature files.
     t = time.time()
@@ -253,13 +320,17 @@ def run(cfg):
             for x in (a, b):
                 if D["pack"][x] != cp:
                     lexers[x].add(cp)
-    mixed, unresolved = {}, 0
+    mixed, unresolved, reread = {}, 0, {"documents": 0, "parts": 0}
     if lexers and cfg["inputs"]:
         from concurrent.futures import ProcessPoolExecutor
         lx = np.array(sorted(lexers)); pl = np.searchsorted(np.r_[part_offset, N], lx, side="right") - 1
         inputs = REPO / cfg["inputs"]
         jobs = [(str(inputs / found[pi][3].split("/", 1)[0] / found[pi][1]),
                  {int(D["row"][g]): sorted(lexers[int(g)]) for g in lx[pl == pi]}) for pi in np.unique(pl)]
+        reread = {"documents": int(len(lx)), "parts": int(len(jobs))}
+        for (path, _), pi in zip(jobs, np.unique(pl)):  # the text must be the very part that was signed
+            if not Path(path).is_file() or sha256_file(Path(path)) != records[pi]["cleaned_part_sha256"]:
+                raise Fatal(f"inputs: {path} is missing or is not the part its signature files were made from")
         with ProcessPoolExecutor(max_workers=cfg["workers"] or os.cpu_count() or 1) as pool:
             for pi, res in zip(np.unique(pl), pool.map(mixed_code_job, jobs)):
                 rowmap = {int(D["row"][g]): g for g in range(part_offset[pi], part_offset[pi] + part_docs[pi])}
@@ -277,7 +348,7 @@ def run(cfg):
 
     for a, b, s in cands:
         types = {dom[a], dom[b]}
-        if "math" in types and numbers.get(a) != numbers.get(b):
+        if "math" in types and numd[a] != numd[b]:
             continue
         cs = ""
         if "code" in types:
@@ -297,7 +368,7 @@ def run(cfg):
         cs = exact_jaccard(code_tokens(code_pos[a]), code_tokens(code_pos[b]))[0]
         if cs >= THRESHOLDS["code"]:
             rule_rows.append((a, b, "H2", "", cs))
-    times["rules"] = round(time.time() - t, 1); rss["rules"] = peak_rss_mb()
+    times["rules"] = round(time.time() - t, 1); rss["rules"] = peak_rss_mb(); now["rules"] = rss_now_mb()
 
     # 5. dedup.py's input files, then dedup.py itself.
     t = time.time()
@@ -320,8 +391,9 @@ def run(cfg):
     dcfg = {**dedup.DEFAULTS, **{k: cfg[k] for k in DEDUP_KEYS},
             "results": str(Path(cfg["out"]) / "overlap"), "inputs": cfg["inputs"], "out": str(Path(cfg["out"]) / "dedup")}
     dcfg.pop("h3", None)
+    now["before_dedup"] = rss_now_mb()
     dedup.run(dcfg)
-    times["dedup"] = round(time.time() - t, 1)
+    times["dedup"] = round(time.time() - t, 1); now["dedup"] = rss_now_mb()
 
     # 6. ONE drop list, with the reason and the kept copy, from dedup.py's remove list and log.
     dd = out / "dedup"
@@ -338,13 +410,13 @@ def run(cfg):
             reason = e.get("rule") or "licence"
             drops.append([r_["pack_id"], r_["split"], r_["part"], r_["row_in_part"], r_["doc_id"], reason,
                           e.get("priority_rule", 1), "" if e.get("similarity") is None else e["similarity"], e.get("stage", ""),
-                          *("" if e.get(f) is None else e[f] for f in ("kept_pack_id", "kept_part", "kept_row_in_part",
+                          *("" if e.get(f) is None else e[f] for f in ("kept_pack_id", "kept_split", "kept_part", "kept_row_in_part",
                                                                          "kept_id"))])
             by_reason[reason] += 1; by_pack[r_["pack_id"]] += 1
     with (out / "drop_list.csv").open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(["pack_id", "split", "part", "row_in_part", "doc_id", "reason", "priority_rule", "similarity", "stage",
-                    "kept_pack_id", "kept_part", "kept_row_in_part", "kept_doc_id"])
+                    "kept_pack_id", "kept_split", "kept_part", "kept_row_in_part", "kept_doc_id"])
         w.writerows(drops)
 
     per_pack = Counter(D["pack"].tolist())
@@ -352,13 +424,17 @@ def run(cfg):
     invariants = {
         "documents_in_equals_sum_of_part_records": N == sum(r["documents"] for r in records),
         "drop_list_rows_equal_dedup_remove_list": len(drops) == sum(1 for _ in open(dd / "remove_list.csv", encoding="utf-8")) - 1,
-        "kept_plus_dropped_equals_in": all(per_pack[p] - by_pack[p] >= 0 for p in per_pack),
+        "documents_in_equal_manifest_rows": manifest_checked is None or N == manifest_checked["rows"],
         "no_heldout_dropped": not any(d[1] == "heldout" for d in drops),
         "drop_list_unique": len({tuple(d[:4]) for d in drops}) == len(drops),
+        "no_kept_copy_dropped": not ({tuple(map(str, d[9:13])) for d in drops if d[9] != ""}
+                                     & {tuple(map(str, d[:4])) for d in drops}),
     }
     summary = {
         "status": "complete" if all(invariants.values()) else "failed_invariants",
-        "method": "global_dedup from per-part signature files (no text read unless inputs is set)",
+        "method": "global_dedup from per-part signature files (text read only for text/code pairs, and only with inputs)",
+        "manifest_checked": manifest_checked or "not checked (allow_no_manifest: no manifest given)",
+        "text_reread": reread,
         "config": cfg, "signature_settings": settings,
         "documents_in": N, "documents_dropped": len(drops), "documents_kept": N - len(drops),
         "dropped_by_reason": dict(by_reason),
@@ -370,12 +446,22 @@ def run(cfg):
                 "word_candidate_pairs_representatives": int(len(ra)), "word_candidate_pairs": int(len(wa)),
                 "p_found_at": {f"{x:.2f}": 1 - (1 - x ** r) ** cfg["bands"] for x in (0.7, 0.8, 0.85, 0.9)}},
         "mixed_code_text_pairs_unresolved": unresolved,
+        "same_as_single_machine_path": unresolved == 0 and r * cfg["bands"] == hashes
+                                       and bool(cfg["inputs"])
+                                       or "not guaranteed: " + "; ".join(
+                                           ([f"{unresolved} text/code pairs unresolved (set inputs)"] if unresolved else [])
+                                           + ([] if cfg["inputs"] else ["no inputs, so rule 2 (url) decides nothing: which "
+                                               "copy survives may differ from a run with inputs (rule 2 alone never "
+                                               "changes how many are dropped)"])
+                                           + ([f"{cfg['bands']}x{r} uses {cfg['bands'] * r} of {hashes} hashes, unlike a "
+                                               f"{cfg['bands'] * r}-hash signing"] if r * cfg["bands"] != hashes else [])),
         "invariants": invariants,
         "dedup_summary_sha256": sha256_file(dd / "dedup_summary.json"),
-        "dedup_rules_decided": dsum.get("rules_decided", dsum.get("priority_rules")),
+        "dedup_clusters_decided_by_rule": dsum.get("clusters_decided_by_rule"),
         "signature_parts": [{"part": r_["part"], "documents": r_["documents"], "cleaned_part_sha256": r_["cleaned_part_sha256"],
                              "files": r_["files"]} for r_ in records],
-        "stage_seconds": times, "peak_rss_mb_after_stage": rss, "wall_seconds": round(time.time() - t0, 1),
+        "stage_seconds": times, "peak_rss_mb_after_stage": rss,
+        "rss_now_mb_after_stage": now, "wall_seconds": round(time.time() - t0, 1),
         "peak_rss_mb": peak_rss_mb(),
         "versions": {"python": platform.python_version(), "numpy": np.__version__, "pyarrow": pa.__version__},
         "outputs": {"drop_list.csv": {"rows": len(drops), "sha256": sha256_file(out / "drop_list.csv")}},
@@ -395,7 +481,8 @@ def main(argv=None):
     except (Fatal, dedup.Fatal) as e:
         sys.exit(f"ERROR: {e}")
     print(json.dumps({k: s[k] for k in ("documents_in", "documents_dropped", "documents_kept", "dropped_by_reason",
-                                        "qualifying_pairs_by_rule", "mixed_code_text_pairs_unresolved", "invariants",
+                                        "qualifying_pairs_by_rule", "mixed_code_text_pairs_unresolved", "text_reread",
+                                        "manifest_checked", "invariants",
                                         "stage_seconds", "wall_seconds", "peak_rss_mb")}, indent=1))
     return 0
 
