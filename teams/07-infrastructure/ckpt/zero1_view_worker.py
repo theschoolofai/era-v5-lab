@@ -36,14 +36,15 @@ OPT = {"muon_lr": 0.02, "adamw_lr": 1e-3, "betas": [0.9, 0.95], "eps": 1e-8, "we
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--run-id", required=True)
-    ap.add_argument("--local", required=True)
-    ap.add_argument("--remote", required=True)
-    ap.add_argument("--steps", type=int, required=True)
-    ap.add_argument("--save-at", type=int, nargs="*", default=[])
-    ap.add_argument("--resume", action="store_true")
-    ap.add_argument("--out", required=True, help="JSON: per-step global mean loss bits, restore info")
+    # every flag starts --ckpt-: torch.distributed.run (2.9) rejects a script flag that abbreviates one of its own (--local)
+    ap = argparse.ArgumentParser(allow_abbrev=False)
+    ap.add_argument("--ckpt-run-id", required=True)
+    ap.add_argument("--ckpt-local", required=True)
+    ap.add_argument("--ckpt-remote", required=True)
+    ap.add_argument("--ckpt-steps", type=int, required=True)
+    ap.add_argument("--ckpt-save-at", type=int, nargs="*", default=[])
+    ap.add_argument("--ckpt-resume", action="store_true")
+    ap.add_argument("--ckpt-out", required=True, help="JSON: per-step global mean loss bits, restore info")
     a = ap.parse_args()
 
     world = int(os.environ.get("WORLD_SIZE", "1"))
@@ -60,15 +61,15 @@ def main():
     ddp = torch.nn.parallel.DistributedDataParallel(model) if world > 1 else model
     loader = SyntheticLoader(SEED, 8, r, world)
     probe = make_probe_fn(SEED)
-    ck = Checkpointer(a.run_id, a.local, a.remote, seed=SEED)
+    ck = Checkpointer(a.ckpt_run_id, a.ckpt_local, a.ckpt_remote, seed=SEED)
     ck.view = LogicalView(model, None, zero=zero) if zero else None   # as v5/dist/setup.py parallelize() does
 
     info, start = None, 0
-    if a.resume:
+    if a.ckpt_resume:
         info = ck.restore(model, optims, loader, probe)
         start = info["step"]
     losses, data_files = {}, None
-    for step in range(start + 1, a.steps + 1):
+    for step in range(start + 1, a.ckpt_steps + 1):
         ntp, mtp = lm_loss(ddp, loader.next())
         opt.zero_grad(set_to_none=True)
         (ntp + 0.0 * mtp).backward()
@@ -78,13 +79,13 @@ def main():
             dist.all_reduce(mean)
             mean /= world
         losses[step] = float_bits(mean.item())
-        if step in a.save_at:
+        if step in a.ckpt_save_at:
             assert ck.save(step, model, optims, loader, probe) and ck.wait(), f"save at {step} failed"
             man = ck.store.get_json(f"{ck.commits()[-1]['path']}/MANIFEST.json") if r == 0 else {"files": {}}
             data_files = sum(n.endswith(".distcp") for n in man["files"])
     if r == 0:
         owned = sum(1 for o in optims for st in o.state.values() for v in st.values() if torch.is_tensor(v))
-        with open(a.out, "w") as f:
+        with open(a.ckpt_out, "w") as f:
             json.dump({"losses": losses, "world": world, "restore": info and {k: info[k] for k in ("step", "resharded")
                                                                                 if k in info},
                        "rank0_state_tensors": owned, "data_files": data_files, "optims": [type(o).__name__ for o in optims]}, f)

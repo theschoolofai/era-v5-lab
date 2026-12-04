@@ -4,7 +4,7 @@ CPU only, gloo, 2 ranks; about 2 min. Runs as is:
     cd teams/07-infrastructure
     python -m pytest -v ckpt/test_zero1_view.py
 Each test runs twice: on a folder store, and on S3 through a moto server the test starts itself (pip install
-"moto[server]" boto3). The review repository (public) is cloned at REVIEW_SHA and review_parallel_save.patch
+"moto[server]" boto3). The review repository (public) is cloned at REVIEW_SHA and review_fixes.patch
 (the same parallel save as ckpt/ckpt.py here) is applied. To use another checkout: V5_REVIEW_REPO=<path>.
 V5_TEST_REMOTE=s3://bucket/prefix runs the S3 case on that store instead of moto.
 
@@ -38,7 +38,7 @@ def review_repo(tmp_path_factory):
         subprocess.run(["git", "-C", d, "checkout", "-q", REVIEW_SHA], check=True, capture_output=True)
     except (subprocess.SubprocessError, OSError) as e:
         pytest.skip(f"cannot clone {REVIEW_URL} ({e}); set V5_REVIEW_REPO to a checkout")
-    subprocess.run(["git", "-C", d, "apply", os.path.join(HERE, "review_parallel_save.patch")], check=True)
+    subprocess.run(["git", "-C", d, "apply", os.path.join(HERE, "review_fixes.patch")], check=True)
     return d
 
 
@@ -85,8 +85,8 @@ def run(request, tmp_path, monkeypatch, review_repo):
         cmd = [WORKER] if world == 1 else ["-m", "torch.distributed.run", *rdzv(), f"--nproc_per_node={world}", WORKER]
         env = dict(os.environ, **extra, V5_SAVE_THREADS=threads, V5_ASYNC_SAVE=async_save, CUDA_VISIBLE_DEVICES="",
                    OMP_NUM_THREADS="1")   # torchrun sets 1; the checkpoint env check compares it
-        p = subprocess.run([sys.executable, *cmd, "--local", str(tmp_path / f"local_{name}"), "--remote", remote,
-                            "--out", str(out), *map(str, args)], env=env, capture_output=True, text=True, timeout=600)
+        p = subprocess.run([sys.executable, *cmd, "--ckpt-local", str(tmp_path / f"local_{name}"), "--ckpt-remote", remote,
+                            "--ckpt-out", str(out), *map(str, args)], env=env, capture_output=True, text=True, timeout=600)
         assert p.returncode == 0, p.stderr[-3000:]
         return json.loads(out.read_text())
     go.remote = remote
@@ -97,10 +97,10 @@ def run(request, tmp_path, monkeypatch, review_repo):
 def test_zero1_kill_and_resume_is_bit_equal(run, threads, async_save):
     """Save at step 6 under ZeRO-1, stop, start again on 2 ranks: steps 7-12 give the same loss bits as a run that
     never stopped. Serial and parallel save (V5_SAVE_THREADS), blocking and async."""
-    straight = run("straight", "--run-id", "s", "--steps", 12, threads=threads, async_save=async_save)
+    straight = run("straight", "--ckpt-run-id", "s", "--ckpt-steps", 12, threads=threads, async_save=async_save)
     assert straight["optims"] == ["ZeroMuon", "ZeroAdamW"]
-    first = run("first", "--run-id", "r", "--steps", 6, "--save-at", 6, threads=threads, async_save=async_save)
-    resumed = run("resumed", "--run-id", "r", "--steps", 12, "--resume", threads=threads, async_save=async_save)
+    first = run("first", "--ckpt-run-id", "r", "--ckpt-steps", 6, "--ckpt-save-at", 6, threads=threads, async_save=async_save)
+    resumed = run("resumed", "--ckpt-run-id", "r", "--ckpt-steps", 12, "--ckpt-resume", threads=threads, async_save=async_save)
     assert resumed["restore"]["step"] == 6
     assert first["data_files"] == 2 * int(threads)      # 2 ranks x V5_SAVE_THREADS files: the save really ran parallel
     assert {**first["losses"], **resumed["losses"]} == straight["losses"]
@@ -109,17 +109,19 @@ def test_zero1_kill_and_resume_is_bit_equal(run, threads, async_save):
 def test_zero1_state_is_sharded_and_every_share_saved(run):
     """Rank 0 holds only part of the optimizer state (ZeRO-1), yet the checkpoint has all of it: a restore on 1
     rank with plain Muon/AdamW (the state gathered back to one owner) continues on the same curve as 2 ranks."""
-    one = run("one", "--run-id", "one", "--steps", 1, world=1)
-    straight = run("straight", "--run-id", "s", "--steps", 8)
+    one = run("one", "--ckpt-run-id", "one", "--ckpt-steps", 1, world=1)
+    straight = run("straight", "--ckpt-run-id", "s", "--ckpt-steps", 8)
     assert straight["rank0_state_tensors"] < one["rank0_state_tensors"]
-    run("first", "--run-id", "w", "--steps", 4, "--save-at", 4)
-    down = run("down", "--run-id", "w", "--steps", 8, "--resume", world=1)
+    run("first", "--ckpt-run-id", "w", "--ckpt-steps", 4, "--ckpt-save-at", 4)
+    down = run("down", "--ckpt-run-id", "w", "--ckpt-steps", 8, "--ckpt-resume", world=1)
     assert down["restore"]["step"] == 4 and down["restore"].get("resharded") is True
+    assert down["rank0_state_tensors"] == one["rank0_state_tensors"]   # every rank's share is back on the one rank
+    # World 1 sums the batch in another order than 2 ranks + all-reduce, so not bit for bit. Step 5 is the restored
+    # weights, step 6 the first update with the restored optimizer state: both within 1e-5. Later steps drift as two
+    # runs with no checkpoint do (1 vs 2 ranks differ by up to ~2.5e-5 by step 7): within 1e-4.
     for step, bits in down["losses"].items():
-        a = _f(bits)
-        b = _f(straight["losses"][step])
-        # world 1 sums the batch in another order than 2 ranks + all-reduce: equal to a few ulps, not bit for bit
-        assert abs(a - b) <= 1e-5 * abs(b), (step, a, b)
+        a, b = _f(bits), _f(straight["losses"][step])
+        assert abs(a - b) <= (1e-5 if int(step) <= 6 else 1e-4) * abs(b), (step, a, b)
 
 
 def _f(bits: str) -> float:

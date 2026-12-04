@@ -1,5 +1,7 @@
-# CPU only, gloo, 2 ranks. No setup: the test clones era-v5-review-team-07 @ 7681526, applies ckpt/review_parallel_save.patch
-# (the same parallel save as ckpt/ckpt.py here) and starts its own moto S3 server (moto 5.2.6). python 3.13.14 torch 2.14.1
+# CPU only, gloo, 2 ranks. No setup: the test clones era-v5-review-team-07 @ 7681526, applies ckpt/review_fixes.patch
+# (parallel save + optimizer-state load that works on torch 2.9.1) and starts its own moto S3 server (moto 5.2.6).
+
+## torch 2.9.1
 $ python -m pytest -v ckpt/test_zero1_view.py
 ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[folder-1-0] PASSED [ 12%]
 ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[folder-4-0] PASSED [ 25%]
@@ -9,4 +11,16 @@ ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[s3-4-0] PASSED 
 ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[s3-4-1] PASSED [ 75%]
 ckpt/test_zero1_view.py::test_zero1_state_is_sharded_and_every_share_saved[folder] PASSED [ 87%]
 ckpt/test_zero1_view.py::test_zero1_state_is_sharded_and_every_share_saved[s3] PASSED [100%]
-========================= 8 passed in 71.18s (0:01:11) =========================
+========================= 8 passed in 71.90s (0:01:11) =========================
+
+## torch 2.14.1
+$ python -m pytest -v ckpt/test_zero1_view.py
+ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[folder-1-0] PASSED [ 12%]
+ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[folder-4-0] PASSED [ 25%]
+ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[folder-4-1] PASSED [ 37%]
+ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[s3-1-0] PASSED [ 50%]
+ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[s3-4-0] PASSED [ 62%]
+ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[s3-4-1] PASSED [ 75%]
+ckpt/test_zero1_view.py::test_zero1_state_is_sharded_and_every_share_saved[folder] PASSED [ 87%]
+ckpt/test_zero1_view.py::test_zero1_state_is_sharded_and_every_share_saved[s3] PASSED [100%]
+========================= 8 passed in 76.18s (0:01:16) =========================
