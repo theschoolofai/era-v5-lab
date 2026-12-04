@@ -2,9 +2,11 @@
 
 **Answer.** One pass over the corpus-v1 Indic train shards counts everything #1041, #1061 and #1126 count, and writes
 a sidecar next to each shard: ids and counts only, 17 MB for 1,310,700 documents. `cap_shards.py` (#1041) reading the
-sidecars gives the same three output files, byte for byte, in 1.9 CPU seconds instead of 811. Counting once costs
-882 CPU seconds against 2,058 for the three separate counts, so it is 2.3 times less CPU. #1061 and #1126 still read
-their own text today; the switch for them is proposed below and is not made here.
+sidecars gives the same three output files, byte for byte, in 1.9 CPU seconds instead of 811. The full sidecar build
+costs 937 CPU seconds against 2,058 for the three separate counts, so it is 2.2 times less CPU. #1126's saving is not
+shown: it counts letters after NFC, and the sidecar has no NFC letter columns yet (see the proposal below). Against the
+two counts that can use the sidecar today (#1041 and #1061, 1,808.5 CPU seconds), the build is 1.9 times less.
+#1061 and #1126 still read their own text today; the switch for them is proposed below and is not made here.
 
 Item 3 of #1157: "one count pass writes a sidecar per shard (doc_id, script_mix, letters per script) that the other
 two read". Scope agreed with the Data B lead (3 Dec): the sidecar plus #1041 reading it, then a proposal for #1061 and
@@ -37,7 +39,7 @@ The whole Indic train set was run, not a 1% sample: the byte-equality check is t
 
 ## Results
 
-Apple M1 Pro laptop, one process. Seconds are CPU seconds (user + system).
+Laptop CPU, one process. Seconds are CPU seconds (user + system).
 
 | Run | CPU s | Wall s | Peak RSS | tokens/s/core |
 |---|---:|---:|---:|---:|
@@ -76,11 +78,14 @@ excludes the reading of each script's own input.
 | sidecar `letter_columns`, all scripts at once | 136.5 | 5,223,656 |
 | **one pass** (`count_doc` + `letter_columns`) | **882.0** | |
 
-So the counting costs 2.3 times less. Every later reader then pays about 2 CPU seconds, not a recount.
+The counting alone is 2.3 times less. The full build (937.1 CPU s: read, mix, letters and write) is 2.2 times less
+than the three counts. #1126 (249.9 s) cannot use the sidecar until it has NFC letter columns, so its saving is not
+shown; against #1041 + #1061 (1,808.5 s), the build is 1.9 times less. Every later reader then pays about 2 CPU
+seconds, not a recount.
 
 At the 533.3B unique Indic tokens of `supply/supply_v1.md`, extrapolating at the same rates:
 - three counts: about 428 core-hours;
-- one pass: about 183 core-hours.
+- the full sidecar build: about 195 core-hours.
 
 These are extrapolations from corpus-v1, not measured at that size.
 
