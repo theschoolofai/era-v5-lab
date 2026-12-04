@@ -8,6 +8,8 @@ and `sources.json` are unchanged. Gold/harm is not established.
 This folder is the record of candidate `7c742493`. Fixes for the review of `cee3d4b3` (colon-ending
 passwords, one-pass CLI replacement), their benchmark and the regenerated real-row evidence are in
 [review-fixes/](review-fixes/README.md).
+On the integrated base (`9dabf2a9`, PRD-1 #100 and cleaner v1.2) the combined candidate and its evidence are in
+[integrated-9dabf2a9/](integrated-9dabf2a9/README.md).
 
 ## What changed
 
