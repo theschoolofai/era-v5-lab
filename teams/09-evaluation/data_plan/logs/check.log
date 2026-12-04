@@ -1,11 +1,11 @@
 $ python teams/09-evaluation/data_plan/eval_data_plan.py check
-pretrain_checks: manifest corpus/private/eval/pretrain_checks/<release>/manifest.json; 1 packs (pc-heldout-v1); referenced shard sets: corpus_v1_validation
+pretrain_checks: manifest corpus/private/eval/pretrain_checks/<release>/manifest.json; 2 packs (pc-heldout-v1, pc-heldout-v1-quick); referenced shard sets: corpus_v1_validation
 mini_benchmarks: manifest corpus/private/eval/mini_benchmarks/<release>/manifest.json; 11 packs (mb-arc, mb-hellaswag, mb-mmlu, mb-milu, mb-humaneval, mb-mbpp, mb-arithmetic, mb-mmlu-pro-science, mb-indicgenbench-xquad, mb-indicgenbench-crosssum, mb-latex)
 post_training: manifest corpus/private/eval/post_training/<release>/manifest.json; 7 packs (pt-mmlu, pt-arc-challenge, pt-hellaswag, pt-milu, pt-mmlu-pro, pt-belebele, pt-instr-v1)
 rl_prompts: manifest corpus/private/eval/rl_prompts/<release>/manifest.json; 2 packs (rl-math-v1, rl-rollout-check)
 note: mini_benchmarks/mmlu_pro_science: not in minibench_v1.yaml (revision 1); PR #1413 (revision 2)
-note: mini_benchmarks/indicgenbench_xquad: not in minibench_v1.yaml (revision 1); PR #1413 slot; loader on Sourav's branch (8f260552)
-note: mini_benchmarks/indicgenbench_crosssum: not in minibench_v1.yaml (revision 1); PR #1413 slot; loader on Sourav's branch (8f260552)
+note: mini_benchmarks/indicgenbench_xquad: not in minibench_v1.yaml (revision 1); PR #1413 slot; loader in a separate PR (commit 8f260552)
+note: mini_benchmarks/indicgenbench_crosssum: not in minibench_v1.yaml (revision 1); PR #1413 slot; loader in a separate PR (commit 8f260552)
 note: mini_benchmarks/latex: not in minibench_v1.yaml (revision 1); PR #1413 (revision 2)
-22 sources in 4 lanes: all checks pass
+23 sources in 4 lanes: all checks pass
 exit code 0

@@ -381,6 +381,14 @@
    "source_bytes": 4292626,
    "tokens_with_eos": 550101
   },
+  "heldout_v1_quick": {
+   "docs": 60,
+   "lane": "pretrain_checks",
+   "slices": 15,
+   "text_sha256_checked": true,
+   "tokens_with_eos": 7763,
+   "utf8_bytes": 56310
+  },
   "hellaswag": {
    "files": 1,
    "gated": false,
@@ -485,13 +493,13 @@
    "source_bytes": 7152101
   },
   "pt_mmlu": {
-   "files": 1,
+   "files": 57,
    "gated": false,
    "hub_licence_tag": [
     "mit"
    ],
    "lane": "post_training",
-   "source_bytes": 3504718
+   "source_bytes": 3671959
   },
   "pt_mmlu_pro": {
    "files": 2,
