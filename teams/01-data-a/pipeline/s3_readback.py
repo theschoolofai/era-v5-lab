@@ -1,7 +1,7 @@
 """R3 (TSAI, 3 Dec): read back every shard from S3 and compare sha256 before raw data is deleted.
 
   python -I teams/01-data-a/pipeline/s3_readback.py --shards <run>/shards --s3 s3://<bucket>/<prefix> --out <receipt.json>
-         [--dry-run] [--layout flat|pack-split] [--workers 8] [--check-local]
+         [--dry-run] [--layout flat|pack-split] [--workers 8] [--no-check-local]
   python -I teams/01-data-a/pipeline/s3_readback.py --gate <receipt.json> --invariants <part_invariants.json>
          --inventory <expected_inventory.json> --shards <run>/shards                                 # before deleting raw
 
@@ -14,20 +14,26 @@ WHAT IS READ BACK
 KEYS
   --layout flat (default): <prefix>/<file>, the writer's own relative URIs. pack-split: <prefix>/<pack>/<split>/<file>, the
   layout of shard_manifest_v1.template.json. A manifest URI that is already s3://... is used as it is.
+LOCAL CHECK (on by default; --no-check-local turns it off): every local file of every written shard is hashed and
+  compared with its manifest's sha256 before anything is read from S3. It is the only check that catches a payload bit
+  flip that leaves the .bin size and header unchanged in the local copy (part_invariants.py reads only the header and
+  the index). The receipt records "check_local", and --gate refuses a receipt made without it.
 RECEIPT (--out, JSON): every object (key, expected and read sha256, bytes, status), the counts, the sha256 of the local
   shards_summary.json and of the manifest list, and "verified": true only when this was not a dry run, every written
   shard is covered, and every object read back with the expected sha256 and size. A receipt never allows deletion on its
   own: its "raw_deletion_allowed" is always false, and only --gate, which also needs the invariants PASS, can say true.
+  It is written to <out>.tmp, flushed to disk and renamed over <out>, so a half-written receipt never exists under its
+  name: a read-back that is killed leaves the old receipt or none.
 GATE (--gate): the step that deletes raw data runs this first. It re-reads the local shard folder and refuses unless
   - the invariants report (part_invariants.py --inventory) is a PASS of every part, made from this shard folder
     (same shards_summary.json sha256, manifest-list sha256 and shard set) and this expected inventory (sha256), and
     names every inventory part: a part that failed, was skipped or is missing blocks deletion;
-  - the receipt is a verified real read-back that still describes these shards (same summary and manifest-list
+  - the receipt is a verified real read-back, made with the local check, that still describes these shards (same summary and manifest-list
     sha256, same shard set), and records, for every object of the plan, status ok with read sha256 and read bytes equal
     to the expected ones; an object missing from the receipt or listed twice blocks deletion.
 DRY RUN (--dry-run): no network and no AWS library needed. It builds the same plan (keys, expected sha256, bytes to read),
-  checks the local folder (every written shard has its manifest; with --check-local, every local file's sha256 is the
-  manifest's), writes the receipt with "dry_run": true and "raw_deletion_allowed": false, and exits 0 if the plan is sound.
+  checks the local folder (every written shard has its manifest; unless --no-check-local, every local file's sha256 is
+  the manifest's), writes the receipt with "dry_run": true and "raw_deletion_allowed": false, and exits 0 if the plan is sound.
 CREDENTIALS: boto3's default chain (role, environment or profile). No keys are read or written by this file.
 EXIT: 0 verified (or a sound dry-run plan; or the gate allows deletion), 1 otherwise.
 """
@@ -36,6 +42,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -153,7 +160,7 @@ def read_back(obj, client):
     return dict(obj, read_sha256=h.hexdigest(), read_bytes=n, status=status)
 
 
-def verify(shards_dir, s3, *, client=None, dry_run=False, layout="flat", workers=8, check_local=False):
+def verify(shards_dir, s3, *, client=None, dry_run=False, layout="flat", workers=8, check_local=True):
     objects, identity, problems = plan(shards_dir, s3, layout, check_local)
     if dry_run:
         results = [dict(o, read_sha256=None, read_bytes=None, status="planned") for o in objects]
@@ -170,7 +177,7 @@ def verify(shards_dir, s3, *, client=None, dry_run=False, layout="flat", workers
         problems.append(f"written shards not covered: {missing}")
     verified = not dry_run and not problems and all(r["status"] == "ok" for r in results)
     return {"tool": "s3_readback.py", "code_sha256": hashlib.sha256(Path(__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
-            "s3": s3, "layout": layout, "dry_run": dry_run, **identity,
+            "s3": s3, "layout": layout, "dry_run": dry_run, "check_local": bool(check_local), **identity,
             "counts": {"shards": len(identity["shards"]), "objects": len(results),
                        "ok": sum(r["status"] == "ok" for r in results),
                        "failed": sum(r["status"] not in ("ok", "planned") for r in results),
@@ -223,6 +230,8 @@ def gate(receipt_path, shards_dir, invariants_path, inventory_path):
         problems.append("the receipt is from a dry run")
     if r.get("verified") is not True or r.get("problems"):
         problems.append("the receipt is not a verified read-back")
+    if r.get("check_local") is not True:
+        problems.append("the read-back did not hash the local shard files against their manifests (made with --no-check-local)")
     for field in ("shards_summary_sha256", "manifest_list_sha256", "shards"):
         if r.get(field) != identity[field]:
             problems.append(f"the receipt's {field} is not the local shard folder's: the shards changed after the read-back")
@@ -247,6 +256,22 @@ def gate(receipt_path, shards_dir, invariants_path, inventory_path):
     return problems
 
 
+def write_receipt(receipt, out):
+    """The receipt as JSON, written to <out>.tmp, flushed to disk and renamed over <out>: never half-written under its name."""
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(receipt, f, indent=1, sort_keys=True)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, out)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--shards", type=Path, required=True, help="the local shard folder run_shards.py wrote")
@@ -255,7 +280,8 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--layout", choices=("flat", "pack-split"), default="flat")
     ap.add_argument("--workers", type=int, default=8)
-    ap.add_argument("--check-local", action="store_true", help="also hash every local file against its manifest")
+    ap.add_argument("--check-local", action=argparse.BooleanOptionalAction, default=True,
+                    help="hash every local file against its manifest (default on; --gate refuses a receipt made without it)")
     ap.add_argument("--gate", type=Path, help="a receipt: check it allows deleting the raw data of these shards")
     ap.add_argument("--invariants", type=Path, help="with --gate: part_invariants.json of the same run")
     ap.add_argument("--inventory", type=Path, help="with --gate: the run's expected inventory")
@@ -269,10 +295,7 @@ def main(argv=None):
     if not (a.s3 and a.out):
         ap.error("--s3 and --out are required (or --gate)")
     receipt = verify(a.shards, a.s3, dry_run=a.dry_run, layout=a.layout, workers=a.workers, check_local=a.check_local)
-    a.out.parent.mkdir(parents=True, exist_ok=True)
-    with open(a.out, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(receipt, f, indent=1, sort_keys=True)
-        f.write("\n")
+    write_receipt(receipt, a.out)
     print(json.dumps({k: receipt[k] for k in ("s3", "dry_run", "counts", "verified", "raw_deletion_allowed")}, indent=1))
     for p in receipt["problems"][:50]:
         print("FAIL", p, file=sys.stderr)

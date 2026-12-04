@@ -542,3 +542,47 @@ def test_gate_needs_the_report_and_the_receipt_on_the_same_manifest_list(run, up
     assert json.loads(receipt.read_text(encoding="utf-8"))["verified"]
     assert gate(run, receipt, report) == ["the invariants report was not made from this shard folder (its manifest_list_sha256 differs)"]
     assert gate(run, receipt, invariants(run, tmp_path)) == []
+
+
+# --- TSAI, 4 Dec: an atomic receipt, and the local check on by default -----------------------------------------------------
+
+def test_receipt_is_written_through_a_temp_file_and_renamed(run, uploaded, tmp_path, monkeypatch):
+    out = tmp_path / "receipt.json"
+    receipt = s3r.verify(run / "shards", S3, client=uploaded)
+    s3r.write_receipt(receipt, out)
+    assert json.loads(out.read_text(encoding="utf-8"))["verified"] and not (tmp_path / "receipt.json.tmp").exists()
+
+    def killed(obj, f, **kw):  # the write dies half way
+        f.write('{"verified": true, "objects": [')
+        raise KeyboardInterrupt
+    monkeypatch.setattr(s3r.json, "dump", killed)
+    out.write_text("old receipt", encoding="utf-8")
+    with pytest.raises(KeyboardInterrupt):
+        s3r.write_receipt(receipt, out)
+    assert out.read_text(encoding="utf-8") == "old receipt" and not (tmp_path / "receipt.json.tmp").exists()
+    (out).unlink()
+    with pytest.raises(KeyboardInterrupt):
+        s3r.write_receipt(receipt, out)
+    assert not out.exists()  # no half-written receipt under its name
+
+
+def test_local_check_is_on_by_default_and_catches_a_payload_bit_flip(run, uploaded, tmp_path):
+    path = run / "shards/code-go-train-000000.bin"
+    data = bytearray(path.read_bytes())
+    data[-1] ^= 1  # a payload byte: size and header unchanged
+    path.write_bytes(bytes(data))
+    assert check(run)["ok"]  # the invariants read only the header and the index: they cannot see it
+    r = s3r.verify(run / "shards", S3, client=uploaded)  # no check_local argument: the default
+    assert r["check_local"] is True and not r["verified"]
+    assert any("local code-go-train-000000.bin sha256 differs from the manifest" in p for p in r["problems"])
+    out = tmp_path / "cli.json"
+    assert s3r.main(["--shards", str(run / "shards"), "--s3", S3, "--out", str(out), "--dry-run"]) == 1
+    assert json.loads(out.read_text(encoding="utf-8"))["check_local"] is True
+
+
+def test_gate_refuses_a_receipt_made_without_the_local_check(run, uploaded, tmp_path):
+    receipt = tmp_path / "receipt.json"
+    s3r.write_receipt(s3r.verify(run / "shards", S3, client=uploaded, check_local=False), receipt)
+    assert json.loads(receipt.read_text(encoding="utf-8"))["verified"]
+    assert gate(run, receipt, invariants(run, tmp_path)) == [
+        "the read-back did not hash the local shard files against their manifests (made with --no-check-local)"]
