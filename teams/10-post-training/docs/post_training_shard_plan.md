@@ -8,6 +8,18 @@ Team 10 proposes three independently versioned shard sets. Each has its own dire
 | RL prompt pools, `rl_prompts/manifest.json` | Admitted training prompts with stable problem IDs from the [pool manifests](../rl-data/manifests). Keep train and held-out pool memberships separate. Store enough structured metadata to reconstruct the serving prefix, including the template revision and effort. | The sampler receives the generation prefix only. Keep answers, tool state and executable verifier inputs in access-controlled sidecars keyed by problem ID. The scorer resolves them after generation. Held-out pool IDs cannot enter policy updates. |
 | Mini benchmarks, `mini_benchmarks/manifest.json` | Frozen evaluation prompt IDs, slot order, source and split pins from the [effort manifest](../eval/effort_manifest_v3_proposed.json). Record the exact accepted revision at build time. Preserve unavailable or unsupported slots in the evaluator accounting. | The evaluator alone opens this manifest. Keep rubrics, reference answers and gold tool calls separate from the model input. Never refill a missing slot from training data or use a benchmark generation as an SFT example. |
 
+## Storage prefixes and access
+
+Proposed object-key prefixes within the TSAI-approved store follow the [shared and private store convention](../../02-data-b/pipeline/stream_v1.md). Place each version's manifest and shards under its own release ID.
+
+| Set | Release prefix | Access |
+|---|---|---|
+| SFT | `corpus/shared/post_training/sft/<release>/` | Shared with authorized training workers. Admit only records cleared for shared storage, including their training targets. |
+| RL prompt pools | `corpus/private/post_training/rl_prompts/<release>/` | Private. TSAI serves authorized workers only the eligible train prompts. Keep held-out prompts and verifier references under separately restricted keys. |
+| Mini benchmarks | `corpus/private/post_training/mini_benchmarks/<release>/` | Private to authorized evaluation jobs. Training workers have no read access. Give the scorer separate access to gold answers. |
+
+TSAI configures the store permissions. A prefix name alone does not enforce them. If a source requires private handling, exclude it from the shared SFT release and record the exclusion. Publish only approved aggregate receipts in Git.
+
 ## One physical format
 
 Use Team 1's [shard contract](../../01-data-a/shards/shard_format_v1.md) for all three sets. One document per record, one pack and split per shard. Each shard has a version-2 `.bin` with a 1,024-byte header, tokenizer digest in slots 3–10 and little-endian uint32 IDs, an int64 `.idx.npy` ending at the token count, a `.docs.parquet` row per document and the standard per-shard JSON manifest. A release manifest indexes these per-shard manifests. Keep role-specific sidecars outside the binary layout.
