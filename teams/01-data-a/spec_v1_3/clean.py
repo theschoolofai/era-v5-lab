@@ -4,7 +4,7 @@ spec_v1/sheets/specv1_3.md: change the sheet, not this file.
 doc is {doc_id, text, url, lang_label, pack_id}. Each function returns (action, text), action being keep, fix or drop.
 SCOPE says which packs each rule applies to; on any other pack, or without a pack_id, a rule does nothing.
 Families: code (6 packs, 24 rules), english (4 packs, 23 rules), math (2 packs, 21 rules), sci (1 packs, 24 rules), indic (18 packs, 153 rules).
-Shared cards (no family, last on every pack): DA-E3-005.
+Shared cards (no family, last on every pack): DA-E3-005, DA-F1-007.
 """
 import re
 from functools import cache
@@ -259,6 +259,7 @@ SCOPE = {
     "DB-B4-006": frozenset({"ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v"}),  # indic B4, medicine 342
     "DB-C6-001": frozenset({"ind-te-sangraha-v"}),  # indic C6, medicine 364
     "DA-E3-005": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-java", "code-js-ts", "code-python", "code-rust", "en-dclm", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-ml-fw2", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-or-fw2", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "sci-finepdfs"}),  # shared E3, medicine 365
+    "DA-F1-007": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-java", "code-js-ts", "code-python", "code-rust", "en-dclm", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-ml-fw2", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-or-fw2", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "sci-finepdfs"}),  # shared F1, medicine 366
     "f1_rule.py": frozenset({"cadj-commits", "code-cpp", "code-go", "code-java", "code-js-ts", "code-python", "code-rust", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-sa-fw2", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "sci-finepdfs"}),  # the shared F1, spec_v1/tools/f1_rule.py: code, math, sci, indic packs, and e-mail addresses only on cadj-commits, last
 }
 
@@ -13449,6 +13450,53 @@ def _shared_e3_005():
         return medicine_e3(doc)
     return medicine
 
+@cache
+def _shared_f1_007():
+    # DA-F1-007, specv1_3.md, medicine 366 (shared)
+    RULE_ID = "DA-F1-007"
+    SOURCE_RULE_ID = "DA-F1-007"
+    CODE = "F1"
+    ACTION = "fix"
+    STAGE = "40"
+    STATUS = "CANDIDATE"
+    SOURCE = "new rule, written for this sheet"
+    import re
+
+    # The same pattern as _F1_EMAIL_WITH_LIGATURES in build/f1_rule.py (a test keeps the two equal): a single ligature counts as at least two TLD letters.
+    EMAIL = re.compile(
+        r"(?<![\w.+%-])([A-Za-z0-9._%+\ufb00-\ufb06-]+)"
+        r"@([A-Za-z0-9\ufb00-\ufb06-]+(?:\.[A-Za-z0-9\ufb00-\ufb06-]+)*"
+        r"\.(?:[A-Za-z\ufb00-\ufb06]{2,}|[\ufb00-\ufb06]))(?![\w-]|\.[\w-])"
+    )
+
+    # A domain that ends like a file is an image or asset name, not an address (retina images such as logo@2x.png, npm-style names). This is the list of
+    # _F1_FILE_END in build/f1_rule.py without md, py and rs, which are also country domains (Moldova, Paraguay, Serbia): an address there is masked.
+    FILE_END = re.compile(r"(?i)\.(js|ts|go|java|c|h|cpp|hpp|css|html|json|png|jpg|svg|gif)$")
+
+    def _mask(match):
+        return match.group() if FILE_END.search(match.group(2)) else "<EMAIL>"
+
+    def medicine_f1(doc):
+        t = doc["text"]
+        if "@" in t:  # an address holds an @
+            t = EMAIL.sub(_mask, t)
+        return ("fix" if t != doc["text"] else "keep", t)
+
+    class _EveryPack:
+        """Stands for every pack in the cleaner's table. build_clean.py replaces `SPEC_PACKS = EVERY_PACK` with that table's SCOPE entry,
+        so a pack registered later gets this rule without a change here; run on its own (harm_test.py) it accepts any pack name."""
+        def __contains__(self, pack):
+            return isinstance(pack, str)
+
+    EVERY_PACK = _EveryPack()
+    SPEC_PACKS = SCOPE["DA-F1-007"]
+
+    def medicine(doc):
+        if doc.get("pack_id") not in SPEC_PACKS:
+            return ("keep", doc["text"])
+        return medicine_f1(doc)
+    return medicine
+
 # TSAI decision on F1, 31 Oct: a typed placeholder for a private person's details, drop a personal listing, keep organisations.
 # In code, a value is replaced only inside a comment or a string, found with tree-sitter. So `x = 555-010-0199` stays. Prose has no tree:
 # math and science packs take the prose path (_F1_PROSE), which reads the block around a value instead. Indic packs (ind-*)
@@ -13476,6 +13524,14 @@ _F1_EMAIL_ONLY = ("cadj-commits",)
 _F1_CADJ_SAFE = re.compile(r"(?i)(^|\.)(test\.com|domain\.com|email\.com|noreply\.github\.com)$")
 _F1_CADJ_ROLE = re.compile(r"(?i)^mail$")
 _F1_EMAIL = re.compile(r"(?<![\w.+%-])([A-Za-z0-9._%+-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})(?![\w-])")
+# The shared email rule can use this matcher on any pack. Keep the earlier F1
+# matchers for their current pack-specific masking and phone/address context.
+# A single Latin presentation ligature counts as at least two TLD letters.
+_F1_EMAIL_WITH_LIGATURES = re.compile(
+    r"(?<![\w.+%-])([A-Za-z0-9._%+\ufb00-\ufb06-]+)"
+    r"@([A-Za-z0-9\ufb00-\ufb06-]+(?:\.[A-Za-z0-9\ufb00-\ufb06-]+)*"
+    r"\.(?:[A-Za-z\ufb00-\ufb06]{2,}|[\ufb00-\ufb06]))(?![\w-]|\.[\w-])"
+)
 _F1_ROLE = re.compile(r"(?i)^(info|contact|contacts|support|help|helpdesk|admin|administrator|sales|office|press|media|hello|enquiries|inquiries|"
                       r"webmaster|postmaster|noreply|no-reply|donotreply|service|services|customerservice|billing|careers|jobs|hr|legal|security|abuse|team|git|root)$")
 _F1_SAFE_DOMAIN = re.compile(r"(?i)(^|\.)(example\.(com|org|net)|localhost|test|invalid|users\.noreply\.github\.com)$|(^|\.)(gov|mil)(\.[a-z]{2})?$")
@@ -14151,6 +14207,7 @@ _RULE = {  # rule ID -> its factory, in sheet order
     "DB-B4-006": _indic_db_b4_006,
     "DB-C6-001": _indic_db_c6_001,
     "DA-E3-005": _shared_e3_005,
+    "DA-F1-007": _shared_f1_007,
     "f1_rule.py": _shared_f1_rule,
 }
 _ID = {make: rid for rid, make in _RULE.items()}
@@ -14330,7 +14387,7 @@ def h3(doc):
 
 
 def f1(doc):
-    return _run(doc, _english_f1_005, _sci_f1_006, _shared_f1_rule)
+    return _run(doc, _english_f1_005, _sci_f1_006, _shared_f1_rule, _shared_f1_007)
 
 
 RULES = {"A1": a1, "A2": a2, "A6": a6, "A4": a4, "A5": a5, "A3": a3, "B1": b1, "B2": b2, "B5": b5, "B3": b3, "E1": e1, "E2": e2, "C3": c3, "C4": c4, "C5": c5, "D4": d4, "E4": e4, "C1": c1, "C2": c2, "D1": d1, "D3": d3, "B4": b4, "E3": e3, "A7": a7, "A8": a8, "B6": b6, "C6": c6, "C7": c7, "C8": c8, "C9": c9, "D2": d2, "D5": d5, "D6": d6, "D7": d7, "F3": f3, "G1": g1, "G2": g2, "G3": g3, "G4": g4, "H3": h3, "F1": f1}  # disease code -> function, the form harm_test.py reads
@@ -14346,7 +14403,7 @@ _PIPELINES = {
 _FAMILY = {pack: family for family, rules in _PIPELINES.items() for make in rules for pack in SCOPE[_ID[make]]}  # pack_id -> family
 _FAMILY.update({'cadj-commits': 'code-adjacent'})  # no rules of their own: only the shared F1 (e-mail addresses)
 _FAMILY.update({'cadj-notebooks': 'code-adjacent', 'cadj-stackexchange': 'code-adjacent', 'ind-ml-fw2': 'indic', 'ind-or-fw2': 'indic', 'ind-ta-fw2': 'indic', 'ind-ta-sangraha-s': 'indic'})  # registered, no medicine of their own: only the shared cards run on them
-_SHARED = (_shared_e3_005,)  # the shared cards, after the shared F1
+_SHARED = (_shared_e3_005, _shared_f1_007,)  # the shared cards, after the shared F1
 
 
 class UnknownPackError(ValueError):

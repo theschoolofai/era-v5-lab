@@ -85,8 +85,14 @@ def test_cadj_commits_masks_private_emails_and_nothing_else(cleaner):
             'support' + '@' + 'acme.io, dev' + '@' + 'example.com, someone' + '@' + 'users.noreply.github.com, logo' + '@' + '2x.png\n'
             'ping 192.168.127.12 or call +1 (555) 010-0199; part 307-355-022; rgb 255 239 213\n'
             '42 Wallaby Way, Sydney\n')
+    # the shared F1 on its own is unchanged in v1.3: it masks the private address only
+    assert c._shared_f1(document('cadj-commits', text, 'code')) == ('fix', text.replace(private, '<EMAIL>'))
+    # v1.3 (TSAI, 4 Dec 2026): DA-F1-007 then masks every address, role, test-domain and noreply ones too (logo@2x.png is a file name, not an address: it stays)
     action, out = c.clean(document('cadj-commits', text, 'code'))
-    assert (action, out) == ('fix', text.replace(private, '<EMAIL>'))
+    everything = text
+    for a in (private, 'support' + '@' + 'acme.io', 'dev' + '@' + 'example.com', 'someone' + '@' + 'users.noreply.github.com'):
+        everything = everything.replace(a, '<EMAIL>')
+    assert (action, out) == ('fix', everything)
     assert c.clean(document('cadj-commits', out, 'code')) == ('keep', out)
 
 
@@ -104,7 +110,11 @@ def test_cadj_commits_keeps_test_domains_mail_and_profile_urls(cleaner):
     c = cleaner
     text = ('fake = "jane' + '@' + 'test.com"; mail' + '@' + 'acme.io; x' + '@' + 'domain.com\n'
             'see https://www.linkedin.com/in/jane-doe-123/ and http://linkedin.com/in/jdoe\n')
-    assert c.clean(document('cadj-commits', text, 'code')) == ('keep', text)
+    assert c._shared_f1(document('cadj-commits', text, 'code')) == ('keep', text)  # the shared F1 is unchanged: it keeps them
+    # v1.3: DA-F1-007 masks them (TSAI: every address, role mailboxes and example domains too); the LinkedIn profile URLs stay
+    expected = ('fake = "<EMAIL>"; <EMAIL>; <EMAIL>\n'
+                'see https://www.linkedin.com/in/jane-doe-123/ and http://linkedin.com/in/jdoe\n')
+    assert c.clean(document('cadj-commits', text, 'code')) == ('fix', expected)
 
 
 def test_every_family_has_a_pipeline(cleaner):
@@ -115,7 +125,7 @@ def test_every_family_has_a_pipeline(cleaner):
     # v1.3 registers cadj-notebooks and cadj-stackexchange here too: no medicine of their own, no F1, only the key rule
     assert sorted(p for p, f in c._FAMILY.items() if f == 'code-adjacent') == ['cadj-commits', 'cadj-notebooks', 'cadj-stackexchange']
     assert 'cadj-commits' in c.SCOPE['f1_rule.py']
-    assert not [rid for rid, packs in c.SCOPE.items() if 'cadj-commits' in packs and rid not in ('f1_rule.py', 'DA-E3-005')]
+    assert not [rid for rid, packs in c.SCOPE.items() if 'cadj-commits' in packs and rid not in ('f1_rule.py', 'DA-E3-005', 'DA-F1-007')]
     text = 'Signed-off-by: Jordan Lee <jordan.lee' + '@' + 'mail.io>\n'
     row = document('cadj-commits', text, 'code')
     family = c._PIPELINES[c._FAMILY['cadj-commits']]
@@ -128,6 +138,10 @@ def test_deferred_code_adjacent_packs_pass_through(cleaner, pack, lang):
     c = cleaner
     text = ('by jordan.lee' + '@' + 'mail.io; try `ssh pi' + '@' + 'raspberrypi.com` or git clone https://me' + '@' + 'bitbucket.org/x.git\n'
             'see https://www.linkedin.com/in/jane-doe-123/\n')
-    assert c.clean(document(pack, text, lang)) == ('keep', text)
-    # v1.3: registered (v1.2 did not know them), so clean() runs on them, but no F1 rule and no medicine: only the key rule
-    assert pack in c._FAMILY and pack not in c.SCOPE['f1_rule.py'] and [rid for rid, packs in c.SCOPE.items() if pack in packs] == ['DA-E3-005']
+    # v1.3: registered (v1.2 did not know them), so clean() runs on them, but no F1 rule and no medicine: only the shared cards, keys and e-mail
+    assert pack in c._FAMILY and pack not in c.SCOPE['f1_rule.py'] and [rid for rid, packs in c.SCOPE.items() if pack in packs] == ['DA-E3-005', 'DA-F1-007']
+    # DA-F1-007 masks every address (TSAI, 4 Dec 2026), also the ssh and git logins and the user name of a URL that kept this pack out of the shared F1;
+    # the LinkedIn URL stays
+    expected = ('by <EMAIL>; try `ssh <EMAIL>` or git clone https://<EMAIL>/x.git\n'
+                'see https://www.linkedin.com/in/jane-doe-123/\n')
+    assert c.clean(document(pack, text, lang)) == ('fix', expected)

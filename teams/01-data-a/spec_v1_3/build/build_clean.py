@@ -235,7 +235,9 @@ def build(sheet, dest):
                + f'    "{SHARED_F1}": _shared_f1_rule,\n}}\n_ID = {{make: rid for rid, make in _RULE.items()}}\n')
     out.append(RUN)
     for code in codes:
-        names = [r["name"] for r in rs if r["code"] == code] + (["_shared_f1_rule"] if code == "F1" else [])
+        # the family rules of this code, then the shared F1, then the shared cards of this code: the order clean() runs them in
+        names = ([r["name"] for r in rs if r["code"] == code and r["family"] != SHARED_CARD_FAMILY] + (["_shared_f1_rule"] if code == "F1" else [])
+                 + [r["name"] for r in shared_cards if r["code"] == code])
         out.append(f'\n\ndef {code.lower()}(doc):\n    return _run(doc, {", ".join(names)})\n')
     out.append("\n\nRULES = {" + ", ".join(f'"{c}": {c.lower()}' for c in codes) + "}  # disease code -> function, the form harm_test.py reads\n")
     out.append("# each family's rules in sheet order; clean() runs the shared F1, then the shared cards, after them\n_PIPELINES = {\n")

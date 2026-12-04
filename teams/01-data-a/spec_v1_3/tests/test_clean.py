@@ -49,10 +49,11 @@ class Build(unittest.TestCase):
         self.assertEqual(c.CLEANER_VERSION, stamped)
         self.assertEqual(c.CLEANER_VERSION, "1.3")
 
-    def test_246_rules_the_shared_f1_and_the_key_card(self):
-        self.assertEqual(len(c._RULE), 247)  # 245 rules of spec v1.1, DA-E3-005, and the shared F1
+    def test_247_rules_the_shared_f1_the_key_card_and_the_email_card(self):
+        self.assertEqual(len(c._RULE), 248)  # 245 rules of spec v1.1, DA-E3-005, DA-F1-007, and the shared F1
         self.assertIn("f1_rule.py", c._RULE)
         self.assertIn("DA-E3-005", c._RULE)
+        self.assertIn("DA-F1-007", c._RULE)
         counts = {family: len(rules) for family, rules in c._PIPELINES.items()}
         self.assertEqual(counts, {"code": 24, "english": 23, "math": 21, "sci": 24, "indic": 153, "code-adjacent": 0})
 

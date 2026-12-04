@@ -219,6 +219,138 @@ def test_the_key_rule_writes_the_placeholder_and_the_placeholder_is_not_matched_
         assert PLACEHOLDER in once and c._shared_e3_005()(doc("en-dclm", once)) == ("keep", once), name
 
 
+# --- e-mail addresses (TSAI, 4 Dec 2026): every address on every pack becomes <EMAIL> -------------------------------------
+EMAIL = "<EMAIL>"
+AT = "@"
+LIG = tuple(map(chr, range(0xFB00, 0xFB07)))
+# built at run time, so that no address is in this file
+ADDRESSES = {
+    "personal": "john.smith" + AT + "gmail.com",
+    "role": "info" + AT + "acme-corp.com",
+    "support": "support" + AT + "acme-corp.com",
+    "example": "user" + AT + "example.com",
+    "test_domain": "a" + AT + "host.invalid",
+    "noreply": "12345+bob" + AT + "users.noreply.github.com",
+    "github_remote": "git" + AT + "github.com",
+    "edu": "prof.lee" + AT + "mit.edu",
+    "upper": "John.Smith" + AT + "Gmail.COM",
+    "plus_tag": "jo.rdan+tag" + AT + "mail-room.invalid",
+    "ligature_local": "o\ufb03ce" + AT + "example.org",
+    "ligature_tld": "info" + AT + "helsinki.\ufb01",
+    "ligature_domain": "jordan" + AT + "mail\ufb01.sub.invalid",
+}
+
+
+def f1_007(c, pack, text):
+    return c._shared_f1_007()(doc(pack, text))
+
+
+def test_the_email_rule_is_the_last_shared_card_and_covers_the_table(c):
+    assert [f.__name__ for f in c._SHARED] == ["_shared_e3_005", "_shared_f1_007"]
+    assert c.SCOPE["DA-F1-007"] == frozenset(c._FAMILY) and len(c._FAMILY) == 38
+
+
+@pytest.mark.parametrize("name", sorted(ADDRESSES))
+def test_the_email_rule_replaces_each_kind_of_address_on_every_pack(c, name):
+    address = ADDRESSES[name]
+    for pack in sorted(c._FAMILY):
+        action, out = f1_007(c, pack, f"Some text here. Write to {address} today.\nEnd of the document.")
+        assert (action, out) == ("fix", f"Some text here. Write to {EMAIL} today.\nEnd of the document."), (pack, name)
+
+
+@pytest.mark.parametrize("name", sorted(ADDRESSES))
+def test_no_address_survives_clean_on_any_pack(c, name):
+    """Through the whole cleaner: a kept document holds <EMAIL> where the address was and never the address. A document another rule drops
+    is not kept (sci-finepdfs drops this English text). On ind-sa-fw2 `DB-H3-001` deletes a Latin line of 25 or more characters, address
+    and all, before this rule runs: the address is gone, with nothing to mask."""
+    address = ADDRESSES[name]
+    for pack in sorted(c._FAMILY):
+        action, out = c.clean(doc(pack, f"Some text here. Write to {address} today.\nEnd of the document."))
+        if action == "drop":
+            continue
+        assert address not in out, (pack, name)
+        assert EMAIL in out or pack == "ind-sa-fw2", (pack, name)
+
+
+def test_every_ligature_in_every_place_of_an_address_is_masked_whole(c):
+    for lig in LIG:
+        for address in (lig + "jordan" + AT + "mail.invalid", "jor" + lig + "dan" + AT + "mail.invalid", "jordan" + AT + "mail" + lig + ".sub.invalid",
+                        "jordan" + AT + "mail." + lig, "jordan" + AT + "mail" + lig + ".sub." + lig, "jordan" + AT + "mail.i" + lig):
+            for pack in ("en-dclm", "code-go", "ind-hi-fw2", "cadj-notebooks"):
+                assert f1_007(c, pack, f"x {address}.") == ("fix", f"x {EMAIL}."), (pack, address)
+
+
+def test_the_email_rule_keeps_text_without_an_address_and_is_idempotent(c):
+    for text in ("No address here, only a user@ and an @handle and a @decorator.", "a" + AT + "b", "pkg" + AT + "1.2.3", "x" + AT + "localhost", f"already {EMAIL} here"):
+        assert f1_007(c, "en-dclm", text) == ("keep", text), text
+    once = f1_007(c, "en-dclm", "x " + ADDRESSES["personal"] + " y " + ADDRESSES["ligature_tld"])[1]
+    assert once == f"x {EMAIL} y {EMAIL}" and f1_007(c, "en-dclm", once) == ("keep", once)
+
+
+def test_the_cards_pattern_is_the_ligature_matcher_of_f1_rule():
+    """The card carries its own copy of the pattern, so that harm_test.py can run it alone; this keeps the copy equal to build/f1_rule.py's."""
+    module = load(V13 / "build" / "f1_rule.py", "f1_rule_for_pattern")
+    sheet = (V13 / "sheets" / "specv1_3.md").read_text(encoding="utf-8")
+    block = re.findall(r"```python\n(.*?)```", sheet[sheet.index("## Medicine 366"):], re.S)[0]
+    ns = {}
+    exec(block, ns)
+    assert ns["EMAIL"].pattern == module._F1_EMAIL_WITH_LIGATURES.pattern and ns["EMAIL"].flags == module._F1_EMAIL_WITH_LIGATURES.flags
+
+
+FILE_NAMES = ["logo" + AT + "2x.png", "icon" + AT + "3x.jpg", "a" + AT + "b.svg", "sprite" + AT + "2x.GIF", "x" + AT + "y.css", "pkg" + AT + "scope.js", "v" + AT + "w.json"]
+COUNTRY_ADDRESSES = ["prof" + AT + "univ.edu.py", "info" + AT + "firma.rs", "name" + AT + "site.md"]  # .py, .rs and .md are country domains
+
+
+@pytest.mark.parametrize("name", FILE_NAMES)
+def test_a_name_that_ends_like_a_file_is_not_an_address(c, name):
+    for pack in sorted(c._FAMILY):
+        text = f"See {name} for the image."
+        assert f1_007(c, pack, text) == ("keep", text), (pack, name)
+        assert f1_007(c, pack, text + " Write to " + ADDRESSES["role"]) == ("fix", f"See {name} for the image. Write to {EMAIL}"), (pack, name)
+
+
+@pytest.mark.parametrize("address", COUNTRY_ADDRESSES)
+def test_an_address_in_a_country_domain_that_is_also_a_file_ending_is_masked(c, address):
+    for pack in ("en-dclm", "code-python", "ind-hi-fw2", "cadj-notebooks"):
+        assert f1_007(c, pack, f"x {address} y") == ("fix", f"x {EMAIL} y"), (pack, address)
+
+
+def test_the_file_endings_are_those_of_the_shared_f1_without_the_country_domains():
+    module = load(V13 / "build" / "f1_rule.py", "f1_rule_for_file_end")
+    sheet = (V13 / "sheets" / "specv1_3.md").read_text(encoding="utf-8")
+    block = re.findall(r"```python\n(.*?)```", sheet[sheet.index("## Medicine 366"):], re.S)[0]
+    ns = {}
+    exec(block, ns)
+    ends = lambda rx: set(re.search(r"\((.*?)\)\$", rx.pattern).group(1).split("|"))
+    assert ends(ns["FILE_END"]) == ends(module._F1_FILE_END) - {"md", "py", "rs"}
+
+
+def test_the_email_card_standalone_accepts_any_pack_as_harm_test_runs_it():
+    sheet = (V13 / "sheets" / "specv1_3.md").read_text(encoding="utf-8")
+    block = re.findall(r"```python\n(.*?)```", sheet[sheet.index("## Medicine 366"):], re.S)[0]
+    ns = {}
+    exec(block, ns)
+    assert ns["medicine"](doc("en-dclm", "x " + ADDRESSES["role"])) == ("fix", f"x {EMAIL}")
+    assert ns["medicine"](doc("ind-hi-fw2", "plain")) == ("keep", "plain")
+
+
+def test_an_address_and_a_key_in_one_document_are_both_masked(c):
+    key = keys()["aws"]
+    for pack in sorted(c._FAMILY):
+        action, out = c.clean(doc(pack, f"Some text here.\n{key}\nWrite to {ADDRESSES['role']} today.\nEnd of the document."))
+        if action != "drop":
+            assert key not in out and ADDRESSES["role"] not in out, pack
+
+
+def test_text_without_an_address_is_cleaned_as_before_on_every_pack_v1_2_knew(c, old):
+    """The older F1 rules are not changed: on a text with no address, v1.2 and v1.3 give the same result (the placeholder of keys apart)."""
+    texts = ["Call us on 020 7946 0958 about the 12 Baker Street office.", "Dr. A. Kumar, 14 MG Road, Bengaluru 560001, phone 98450 12345.",
+             "Subscribe to our newsletter\n", "x = 1\nprint(x)  # a comment\n"]
+    for pack in sorted(old._FAMILY):
+        for text in texts:
+            assert c.clean(doc(pack, text)) == old.clean(doc(pack, text)), (pack, text)
+
+
 # --- a PEM header with no END line: mask the header and its body, keep the rest ------------------------------------------
 HEADER = "-----BEGIN RSA PRIVATE " + "KEY-----"
 
@@ -275,7 +407,7 @@ def test_the_key_rule_is_idempotent(c):
 
 
 def test_the_key_rule_runs_last_after_the_shared_f1(c):
-    assert c._SHARED == (c._shared_e3_005,)
+    assert c._SHARED == (c._shared_e3_005, c._shared_f1_007)  # the key card, then the e-mail card
     assert "DA-E3-005" in c.SCOPE and c.RULES["E3"] is not None
 
 
@@ -290,7 +422,7 @@ def test_code_packs_still_mask_with_their_own_rules(c, old):
 # --- nothing else changes -----------------------------------------------------------------------------------------------
 def test_a_text_without_a_key_is_cleaned_as_before_on_every_pack_v1_2_knew(c, old):
     texts = ["Hello world, this is plain text.  Contact us  today ...", "Area of a circle.\n", "Subscribe to our newsletter\n",
-             "x = 1\nprint(x)  # a comment\n", "Email me at info" + "@" + "example.com for details."]
+             "x = 1\nprint(x)  # a comment\n", "Email me for details."]  # an address would now be <EMAIL>: see the e-mail tests below
     for pack in sorted(old._FAMILY):
         for text in texts:
             assert c.clean(doc(pack, text)) == old.clean(doc(pack, text)), (pack, text)
@@ -314,9 +446,9 @@ def test_a_pack_registered_in_the_builder_gets_the_key_rule_at_the_next_build(tm
 def test_the_builder_refuses_a_shared_card_that_misses_a_pack(tmp_path):
     builder = load_builder()
     sheet = (V13 / "sheets" / "specv1_3.md").read_text(encoding="utf-8")
-    assert sheet.count("\nSPEC_PACKS = EVERY_PACK\n") == 1
+    assert sheet.count("\nSPEC_PACKS = EVERY_PACK\n") == 2  # the key card and the e-mail card
     narrow = tmp_path / "specv1_3.md"
-    narrow.write_text(sheet.replace("\nSPEC_PACKS = EVERY_PACK\n", "\nSPEC_PACKS = {'en-dclm'}\n"), encoding="utf-8")
+    narrow.write_text(sheet.replace("\nSPEC_PACKS = EVERY_PACK\n", "\nSPEC_PACKS = {'en-dclm'}\n", 1), encoding="utf-8")  # the first: the key card
     with contextlib.redirect_stdout(io.StringIO()), pytest.raises(AssertionError, match="must cover every pack"):
         builder.build(narrow, tmp_path / "clean.py")
 

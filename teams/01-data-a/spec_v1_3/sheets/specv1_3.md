@@ -2,7 +2,7 @@
 
 ## Spec v1.3: keys are masked on every pack (T01 R6, 4 Dec 2026)
 
-This sheet is `spec_v1_1/sheets/specv1_1.md` with one card added at the end, **Medicine 365, `DA-E3-005`**, and one string changed in two cards:
+This sheet is `spec_v1_1/sheets/specv1_1.md` with two cards added at the end, **Medicine 365, `DA-E3-005`** (keys) and **Medicine 366, `DA-F1-007`** (e-mail addresses), and one string changed in two cards:
 `DA-E3-003` and `DA-E3-004` write `<SECRET>` where they wrote `EXAMPLE_SECRET` (TSAI, #1342: the placeholder of every masked key is exactly the
 8 bytes `<SECRET>`, so the tokenizer sees one unit). Every other card, its order and its scope are unchanged. spec v1.1 stays as it was, because the corpus-v1 jobs pin its `clean.py`.
 
@@ -14,8 +14,10 @@ This sheet is `spec_v1_1/sheets/specv1_1.md` with one card added at the end, **M
 - **Packs.** The card names no pack: `SPEC_PACKS = EVERY_PACK`, which the builder replaces with the cleaner's table. That is the 32 packs spec v1.1 already runs, and the six it did not know:
   `cadj-notebooks`, `cadj-stackexchange`, `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-fw2` and `ind-ta-sangraha-s` (registered in `build/build_clean.py`,
   `NO_MEDICINE_PACKS`). A pack registered later gets this rule at the next build; a pack not registered is refused by `clean()`.
-- **E-mail handling is not changed.** TSAI's ruling for it is separate (#1154).
-- **Status.** CANDIDATE. Gold harm: 0 of 4,768 gold documents changed (item 4 of the card).
+- **E-mail addresses.** TSAI's ruling of 4 Dec 2026: every e-mail address on every pack, role mailboxes too, is replaced by `<EMAIL>`. `DA-F1-007` does that, last, after
+  the family's rules, the shared F1 and `DA-E3-005`. The older F1 rules are not changed: what they mask stays masked, and the new card masks what they kept
+  (role, example and organisation addresses) and every address on the packs that had no e-mail rule. A name that ends like a file, `logo@2x.png`, is not an address and is kept, as the shared F1 already did. Phone, address and the other personal data are not changed.
+- **Status.** CANDIDATE. Gold harm of `DA-E3-005`: 0 of 4,768 gold documents changed (item 4 of its card).
 
 
 ## Scoped #86 preservation amendments (23 Nov 2026)
@@ -766,6 +768,7 @@ Medicine numbers follow the run order of this sheet, so a spec v1 rule's number 
 | 363 | indic | F2 | v1 | [specv1.md](../../spec_v1/sheets/specv1.md) | `DB-F2-002` | `DB-F2-002` |
 | 364 | indic | C6 | v1.1 | [medicine_indic.md](medicine_indic.md) section 1 | `DB-C6-001` | `DB-C6-001` |
 | 365 | shared | E3 | v1.3 | this sheet | `DA-E3-005` | `DA-E3-005` |
+| 366 | shared | F1 | v1.3 | this sheet | `DA-F1-007` | `DA-F1-007` |
 
 ## Medicine 1 — code / A1 / `DA-A1-001`
 
@@ -27441,3 +27444,61 @@ def medicine(doc):
 4. **Harm test:** gold documents changed or dropped by this rule alone: 0 of 4,768 (33 packs with a gold set, none over the limit because of it). Five packs have no gold file (`cadj-notebooks`, `cadj-stackexchange`, `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-sangraha-s`), so they are not gold-tested.
 5. **Side effects:** A key with no known format is missed. A public test key (for example AWS's documentation key) is replaced too. A PEM header with no END line is masked even when no key follows it (code that names the header), and the lines after it are kept. A key body cut off by a blank line or by text between its lines is only masked as far as the first line that is not base64 (a cut key is therefore not always masked whole).
 6. **Spec v1.3:** status CANDIDATE, reviewer pending. Idempotent: `<SECRET>` matches no pattern. Added by T01 R6.
+\n
+
+## Medicine 366 — shared / F1 / `DA-F1-007`
+
+**Consolidation:** New in spec v1.3, written for this sheet (T01 R6). The matcher is the ligature-aware one of #1049, moved in by #4; #1049's mailbox exemption is not carried forward, because TSAI's ruling masks role mailboxes too.
+
+1. **Disease:** F1 personal data, e-mail addresses only. The older F1 rules keep an address that is a role mailbox, an example domain or on an organisation's page, and the code, cadj-notebooks, cadj-stackexchange and four Indic packs have no e-mail rule at all.
+2. **Medicine:** Every e-mail address becomes `<EMAIL>`, on every pack: personal, role (`info@`, `support@`), example and test domains, `noreply` and `git@` addresses. A name that ends like a file (`logo@2x.png`, `.jpg`, `.svg`, `.js`, `.css` and the like) is not an address and stays. A Latin presentation ligature (U+FB00 to U+FB06) in the local part, a domain label or the top-level domain counts as a letter, and the whole address is replaced. A text that already says `<EMAIL>` is left as it is.
+
+```python
+RULE_ID = "DA-F1-007"
+SOURCE_RULE_ID = "DA-F1-007"
+CODE = "F1"
+ACTION = "fix"
+STAGE = "40"
+STATUS = "CANDIDATE"
+SOURCE = "new rule, written for this sheet"
+import re
+
+# The same pattern as _F1_EMAIL_WITH_LIGATURES in build/f1_rule.py (a test keeps the two equal): a single ligature counts as at least two TLD letters.
+EMAIL = re.compile(
+    r"(?<![\w.+%-])([A-Za-z0-9._%+\ufb00-\ufb06-]+)"
+    r"@([A-Za-z0-9\ufb00-\ufb06-]+(?:\.[A-Za-z0-9\ufb00-\ufb06-]+)*"
+    r"\.(?:[A-Za-z\ufb00-\ufb06]{2,}|[\ufb00-\ufb06]))(?![\w-]|\.[\w-])"
+)
+
+# A domain that ends like a file is an image or asset name, not an address (retina images such as logo@2x.png, npm-style names). This is the list of
+# _F1_FILE_END in build/f1_rule.py without md, py and rs, which are also country domains (Moldova, Paraguay, Serbia): an address there is masked.
+FILE_END = re.compile(r"(?i)\.(js|ts|go|java|c|h|cpp|hpp|css|html|json|png|jpg|svg|gif)$")
+
+def _mask(match):
+    return match.group() if FILE_END.search(match.group(2)) else "<EMAIL>"
+
+def medicine_f1(doc):
+    t = doc["text"]
+    if "@" in t:  # an address holds an @
+        t = EMAIL.sub(_mask, t)
+    return ("fix" if t != doc["text"] else "keep", t)
+
+class _EveryPack:
+    """Stands for every pack in the cleaner's table. build_clean.py replaces `SPEC_PACKS = EVERY_PACK` with that table's SCOPE entry,
+    so a pack registered later gets this rule without a change here; run on its own (harm_test.py) it accepts any pack name."""
+    def __contains__(self, pack):
+        return isinstance(pack, str)
+
+EVERY_PACK = _EveryPack()
+SPEC_PACKS = EVERY_PACK
+
+def medicine(doc):
+    if doc.get("pack_id") not in SPEC_PACKS:
+        return ("keep", doc["text"])
+    return medicine_f1(doc)
+```
+
+3. **Action:** fix. **Runs on:** every pack in the cleaner's table (38 at v1.3), last (after the family's rules, the shared F1 and `DA-E3-005`). **Docs it touches:** 165 of the 19,000 sample documents (500 in each of the 38 packs; 112 of them in sci-finepdfs), and 353 of 127,811 rows in four real parts (math-megamath 57, en-nemotroncc 281, code-js-ts 2, code-python 13).
+4. **Harm test:** gold documents changed or dropped by this rule alone: 4 of 4,768 (33 packs with a gold set): cadj-commits 1 of 413, en-nemotroncc 2 of 129, ind-bn-fw2 1 of 227. en-nemotroncc was already over the 1% limit with v1.2 (2 changed, now 4); ind-bn-fw2 goes from 2 to 3 changed or dropped of 227 and is now over the limit (it was within it). The other 30 packs are unchanged. Five packs have no gold file, so they are not gold-tested.
+5. **Side effects:** An address kept on purpose before (a role mailbox, an organisation's contact address, `user@example.com` in documentation) is now `<EMAIL>`. In code, `git@github.com:org/repo`, the user name of `https://user@host` and an `author_email` become `<EMAIL>`; a file name such as `logo@2x.png` stays. An address whose domain ends in `.js`, `.ts`, `.go`, `.c`, `.h` or another of the file endings above is not masked (none of them is a country domain; `.md`, `.py` and `.rs` are, and are masked). Phone numbers, street addresses and the other personal data are not changed: they wait for a later ruling. The older F1 rules run first and decide as before, so no phone, address or drop decision of theirs changes.
+6. **Spec v1.3:** status CANDIDATE, reviewer pending. Idempotent: `<EMAIL>` holds no `@`. Added by T01 R6, with the ligature matcher of #1049 by Vijay Patil (#4).
