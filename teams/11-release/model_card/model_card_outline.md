@@ -40,7 +40,7 @@ The draft of the model card is `model_card_v0.md`. Each section there has the te
 | Tokenizer | How the model splits text into pieces | Tokenizer | empty | OK @rjvim |
 | KE2 | Whether the model uses KE2, in general terms, with no design details. This includes the KE2 output head, which replaced the dense untied head on 21 Nov 2026 | KE2 | in progress | OK @swatibansal |
 | Architecture | The shape of the model, in general terms | Architecture | empty | OK @shivman |
-| Training | How the lab trained the model | Performance, Architecture | empty | Performance OK @raj-harit-v2; Architecture OK @shivman |
+| Training | How the lab trained the model | Performance, Architecture | in progress | Performance OK @raj-harit-v2; Architecture OK @shivman |
 | Training infrastructure | How the run saves, restores and restarts after a crash | Infrastructure | approved | OK @sureshmantha ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7241313628)) |
 | Compute | The hardware and the training time, once TSAI approves the numbers | Infrastructure | empty | OK @sureshmantha ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7241313628)) |
 | Monitoring | How the lab watched the training run and kept a record of it | Monitoring | in progress | OK @sandeepkunkunuru |
@@ -86,6 +86,8 @@ The draft of the model card is `model_card_v0.md`. Each section there has the te
   ([comment on #1135](https://github.com/theschoolofai/era-v5-lab/pull/1135#issuecomment-7302269260)). Its status is approved.
 - 1 Dec 2026: the Data B lead gave the OK on the line on machine-translated text in Training data
   ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7310528050)).
+- 4 Dec 2026: Release drafted Training from TSAI's run record of dry run 2 ([#869](https://github.com/theschoolofai/era-v5-lab/pull/869)),
+  at TSAI's request. It stays in progress until the Performance and Architecture leads give the OK.
 
 ## Rules for every section
 

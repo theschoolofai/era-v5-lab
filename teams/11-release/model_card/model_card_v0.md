@@ -216,7 +216,27 @@ What the cleaner could not check:
 
 ## Training
 
-[text: waiting for Performance and Architecture]
+This section describes dry run 2, the last full rehearsal of the training run. TSAI posted its run record in
+`teams/05-architecture/results/dryrun2-1234/` ([#869](https://github.com/theschoolofai/era-v5-lab/pull/869)). The main run gets its own record, and this section
+then describes the main run. [text: waiting for the record of the main run]
+
+How dry run 2 trained:
+
+- **Training text:** one shard of English web text, with 25,287 documents and about 25 million tokens. It was not the
+  mix of the main run. The frozen tokenizer p1536 made the tokens.
+- **Steps:** 1,221 steps, with a fixed seed. Each step read 8 sequences, 16,384 token positions in all. Short
+  documents are padded, and the loss counts only the real tokens.
+- **Optimizer:** Muon for most weights, with a learning rate of 0.006, and AdamW for the rest, with 0.001.
+- **Learning rate:** it rose over the first 5% of the steps, stayed flat, and fell to 0 over the last 10%.
+- **Precision:** bfloat16. The gradient norm was clipped at 1.0. The clip acted on 222 of the 1,221 steps.
+- **Checkpoints:** the run saved a checkpoint about every 11 minutes, nine in all, from the start to the last step.
+
+What the run record shows:
+
+- The run finished all 1,221 steps within its time limit. No step gave a loss that is not a number.
+- The training loss fell from 10.27 at the first step to 5.24 at the last step, in nats per token.
+- The final weights have sha256 `8d1600b278a3d8e15c3d7af408a86e7c47acd987a899bf5eeee6b2c72192eb47`. They are not in
+  the repository.
 
 ## Training infrastructure
 
@@ -546,6 +566,7 @@ How to fill it:
 | Limitations and risks, and What this card does not claim | Evaluation, Release | the Release part: yes, drafted by Release from the sections of this card. The Evaluation part: the last two items of What this card does not claim are the Evaluation lead's text, word for word ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)). TSAI asked for one fix in them: "19 benchmarks and Team 5's held-out set" in place of "20 benchmarks" ([TSAI review on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#pullrequestreview-6104375986)). What the model gets wrong stays a placeholder. It needs the main run's evaluation | the sections named in brackets; `updates/gate4.md` for the dry run. The set: `teams/09-evaluation/fingerprints/v2/`, 19 benchmarks and `heldout_g5_v1` | Evaluation: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)). Release: yes (the Release lead wrote this draft) |
 | Safety evaluation | Evaluation | a placeholder only. Its dates are from the Evaluation lead, and the sentence on the results is in the lead's words ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)) | the Evaluation lead's comment | Evaluation: yes for the scope ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)). It stays a placeholder for now ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)) |
 | Sources | Release | yes, drafted by Release: the main source file of each section, and the two papers that the card cites. A Team 11 member added the SWE-rebench paper, and a link for each dataset that the card names, on 1 Dec 2026. Each link is the one in `licence_table.md`. Each paper link opens the paper of its name. Open for Post-training: the Nemotron-CC link gives "401" to a reader who is not signed in to Hugging Face. The MegaMath link now forwards to `IFM/MegaMath` | the review record rows above; `teams/10-post-training/licences/licence_table.md` | Release: yes for the first draft (the Release lead wrote it). The added links: pending |
+| Training | Performance, Architecture | yes, drafted by Release from TSAI's run record of dry run 2, at TSAI's request (closure list, 4 Dec 2026). Each number is from the run record, and TSAI approves them on this pull request. It names no hardware and no person. It gives no part of the model design, such as its size, and no time on a GPU. The 16,384 token positions of a step show the length of a sequence, so TSAI may hold that number back. The record of the main run replaces dry run 2 | `teams/05-architecture/results/dryrun2-1234/`: `manifest.json`, `summary.json`, `metrics.jsonl`, `commits.jsonl` ([#869](https://github.com/theschoolofai/era-v5-lab/pull/869)) | Performance: pending. Architecture: pending |
 | Training infrastructure | Infrastructure | yes, drafted by Release from Infrastructure's files on main, at the request of the Infrastructure lead. It names no hardware and no number. The tests ran on a small test model, and the main run uses one process today ([TSAI review on #1135](https://github.com/theschoolofai/era-v5-lab/pull/1135)). The restart rule is TSAI's ruling of 30 Nov, as `teams/07-infrastructure/results/lab5_evidence.md` records it | `teams/07-infrastructure/results/lab5_evidence.md`; [#899](https://github.com/theschoolofai/era-v5-lab/pull/899), [#1020](https://github.com/theschoolofai/era-v5-lab/pull/1020), [#1080](https://github.com/theschoolofai/era-v5-lab/pull/1080) | Infrastructure: yes ([comment on #1135](https://github.com/theschoolofai/era-v5-lab/pull/1135#issuecomment-7302269260)) |
 | Every other section | the owner team in `model_card_outline.md` | no | waiting for the owner team | no |
 
