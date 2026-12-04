@@ -81,7 +81,7 @@ def discover(model_state: dict, old: int) -> tuple[MoELayer, ...]:
             )
         # Production layout: the router sits directly under the MoE module, one level above `experts`. The walk-up tolerates deeper
         # nesting; `extra` then deliberately captures every other tensor under that module with `old` rows, so a per-expert buffer
-        # is never left at the old size (the proof asserts extra == () for the toy, so a non-empty extra is visible in the report).
+        # is never left at the old size (the test asserts extra == () for the toy and the proof records it in the report).
         parts = experts_mod.split(".")
         for i in range(len(parts), 0, -1):
             prefix = ".".join(parts[:i])

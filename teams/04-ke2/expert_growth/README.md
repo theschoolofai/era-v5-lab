@@ -29,7 +29,9 @@ weight in `adamw_gates`, the 2-D embed and head in `muon`, the 1-D norm gains in
 | `expand_experts.py` | The module: `Plan`, `MoELayer`, `parent_map`, `discover`, `make_plan`, `expand_model_state`, `optimizer_param_names`, `expand_optimizer_state`, `grow`, `verify_expansion`, `carry_records`. |
 | `expert_growth_check.py` | The CPU proof. Primes a production optimizer, grows 96 to 384, verifies, binds Team 5's gate, runs 200 carried updates, writes `--json`. Prints `EXPERT_GROWTH_PASS` or `EXPERT_GROWTH_FAIL`. |
 | `results/expert_growth_cpu.json` | The committed output of the proof run below. |
-| `../tests/test_expert_growth.py` | 29 tests: pin integrity, toy partition, plan and discovery, state-dict surgery (including the ZeRO-1 layout), `grow` refusals, Team 5 gate (skipped until #1396 is on main), end-to-end proof at a small step count. |
+| `routing_diagnostics.py` | Rebuilds the proof run and inspects what happened to each parent's copies: which slots moved, lockstep pairs, unmoved copies against the grow-time snapshot, groups never routed to, router rows moved, router gradient on the first batch, distinct `W_gate` matrices. The command behind the finding below. |
+| `results/routing_diagnostics_cpu.json` | The committed output of that script at the proof config. |
+| `../tests/test_expert_growth.py` | 30 tests: pin integrity, toy partition, plan and discovery, state-dict surgery (including the ZeRO-1 layout), `grow` refusals, Team 5 gate (skipped until #1396 is on main), end-to-end proof at a small step count, routing diagnostics at a tiny size. |
 
 `muon_zero.py` and `muon_overlap.py` are deliberately not pinned, so `zero1=True` or `overlap=True` against the pin is
 not runnable here. The ZeRO-1 `bufs` layout (a dict keyed by expert id, one `[d, h]` or `[h, d]` tensor per owned expert)
@@ -44,10 +46,11 @@ grown = expand_experts.grow(
     parent_optimizers,       # production Optimizers, primed (at least one real step() so Muon has `buf`)
     build_grown_model,       # callable new -> nn.Module: same architecture with `new` experts per block
     opt_cfg,                 # the parent's optimizer config dict (build_optimizers cfg); a changed config is refused
-    new=384,                 # target expert count; a multiple of the old count, larger than it
+    *,                       # everything below is keyword-only
+    new=384,                 # required keyword: target expert count; a multiple of the old count, larger than it
     parent_of=None,          # optional c -> parent; default c % old
-    groups_mod=groups,       # the production v5.optim.groups module (from source.load_optim)
-    optim_mod=optim,         # the production v5.optim.optim module
+    groups_mod=groups,       # required keyword: the production v5.optim.groups module (from source.load_optim)
+    optim_mod=optim,         # required keyword: the production v5.optim.optim module
 )
 grown.model        # the grown nn.Module, state loaded with strict=True
 grown.optimizers   # a fresh production Optimizers that loaded the expanded state
@@ -60,8 +63,9 @@ grown.report       # verify_expansion(...) output: {"checks": {...}, "pass": boo
 checks the grown model's parameters sit on the parent's device and dtype, expands the optimizer state, loads the model
 state, builds the fresh optimizer, checks its parameter order matches the parent's, loads the expanded optimizer state,
 checks every `param_group` hyperparameter still equals what a fresh optimizer would have (so the saved state did not
-smuggle in a different config), then runs `verify_expansion` and returns. Peak memory is one extra copy of the model
-state plus a deep copy of the optimizer state, on top of the parent and the grown model.
+smuggle in a different config), then runs `verify_expansion` and returns. Peak memory is one extra copy of the parent model
+state, a deep copy of the parent optimizer state, and, transiently, the expanded grown tensors (weights and momentum at
+the new expert count), on top of the parent and the grown model.
 
 **Team 5 record shape.** `carry_records(model, optimizers, plan.layers)` returns `(experts, routers)` in the shape
 #1396's `verify_expert_carry` consumes. `experts[(prefix, e, role)]` is `{"weight": <view of expert e's matrix>,
@@ -126,6 +130,10 @@ INFO hardware: cpu, 6 threads; 24.0 ms per carried update at the toy size
 EXPERT_GROWTH_PASS
 ```
 
+On a checkout without #1396 the same command prints `INFO team5_gate: {'info': 'not run: ...'}` in place of the PASS line
+and still ends in `EXPERT_GROWTH_PASS`, because an absent default gate file is INFO, not a failure; a `--closure` path
+that points at a missing file is a FAIL.
+
 Toy sizes: 2 blocks, d_model 16, hidden 8, vocab 64, seq 8, batch 4, top-2 routing, 96 experts grown to 384. The parent
 is trained for 30 priming updates with the production optimizer before growing, then the grown model runs 200 carried
 updates over 256 training batches (under one epoch); eval loss is the mean next-token NLL over 2 held-out batches (56
@@ -167,26 +175,33 @@ anywhere inside Team 5's `readiness_r2/` tree (the file imports its siblings rel
 
 ## Finding for TSAI
 
-Under exact copies with identical momentum and no perturbation, the copy symmetry did not break in 200 updates:
+Under exact copies with identical momentum and no perturbation, the copy symmetry did not break in 200 updates. The
+numbers below come from `results/expert_growth_cpu.json` (routing fractions, distinct counts) and from
+`routing_diagnostics.py`, which rebuilds the proof run and compares every copy against a snapshot taken right after
+`grow()`; its output is `results/routing_diagnostics_cpu.json` and its console block is in the Reproduce section.
 
-- Top-k stayed 100% within one parent after 200 updates (JSON `routing.fraction_topk_within_one_parent`).
-- Distinct `W_gate` matrices went from 192 to 254, that is 62 of the 192 (parent, block) pairs moved at all. Inspecting
-  the same run (compare each copy's weights and Muon `buf` to a snapshot taken right after `grow()`, proof seed and
-  config): in each of those 62 pairs exactly two of the four copies moved, slots `e` and `e+96`, and those two stayed
-  bit-identical to each other (same tokens, 0.5/0.5 routing weights, same gradient, same carried momentum). The other
-  two copies, `e+192` and `e+288`, stayed bit-identical to the grow-time snapshot in weights and momentum, because the
-  production Muon's idle-expert guard gives a zero-gradient slice no momentum, Newton-Schulz or decay update. The
-  remaining 130 pairs were not routed to in these 200 batches.
-- The router received exactly zero gradient on the grown model (max |grad| 0.0 on the first training batch, against
-  0.112 for the parent on the same batch). With two identical copies selected, the softmax over the two equal logits is
-  0.5/0.5 and both experts return the same output, so the gradient through the selected logits cancels. Router rows
-  still moved (344 of 384 per block), but only via the carried AdamW moments, and identically for all copies of a
-  parent, so every top-2 decision is still a tie between copies after 200 updates.
+- Top-k stayed 100% within one parent on the eval tokens after 200 updates (`routing.fraction_topk_within_one_parent`
+  1.000 at step 0 and after training).
+- Distinct `W_gate` matrices went from 192 to 254, that is 62 of the 192 (parent, block) pairs moved at all (30 in block
+  0, 32 in block 1). In each of those 62 pairs exactly two of the four copies moved, slots `e` and `e+96`, and those two
+  stayed bit-identical to each other in weights and momentum (62 of 62 pairs: same tokens, 0.5/0.5 routing weights,
+  same gradient, same carried momentum). The other two copies, `e+192` and `e+288`, stayed bit-identical to the
+  grow-time snapshot in weights and Muon `buf` (124 of 124), because the production Muon's idle-expert guard gives a
+  zero-gradient slice no momentum, Newton-Schulz or decay update. The remaining 130 pairs did not move, consistent with
+  never being routed to in these 200 batches (the script records every selected expert id during training: 130 groups
+  never routed to, none moved without being routed, none routed without moving).
+- The router received exactly zero gradient on the grown model (max |grad| 0.0 in both blocks on the first training
+  batch, against 0.112 and 0.049 for the parent's two blocks on the same batch). With two identical copies selected,
+  the softmax over the two equal logits is 0.5/0.5 and both experts return the same output, so the gradient through the
+  selected logits cancels. Router rows still moved (344 of 384 per block), but only through the carried AdamW moments
+  (zero gradient, moments decaying), and identically for all copies of a parent, so every top-2 decision is still a tie
+  between copies after 200 updates.
 
-Consequences. The step-0 change is a routing collapse to top-1, not numerical noise, so a tolerance on it is a
-correctness signal and should be set with that in mind. Exact-copy growth with factor >= top_k adds no effective capacity
-until something breaks the tie: in this run the model trained 200 updates as a 96-expert top-1 model with half the
-copies frozen, and the router learned nothing.
+Observation. On this toy the step-0 change is a routing collapse to top-1 within a parent's copies, not numerical
+noise; TSAI may want the tolerance to reflect that. With growth factor >= top_k and no symmetry breaker, exact-copy
+growth kept the model equivalent to the 96-expert parent routed top-1 for all 200 updates: two of each parent's four
+copies moved in lockstep, two never moved, and the router received no gradient. Whether and how to break the tie is
+TSAI's call; this module applies nothing.
 
 Caveats. This is the toy: d_model 16, softmax over the selected logits only, no router noise, no load-balance or
 auxiliary loss, no router bias, no capacity factor. `torch.topk` tie-breaking is a fixed pattern on CPU (lowest indices
@@ -207,12 +222,12 @@ scope. The state-dict surgery itself is device-agnostic (`index_select` on the t
 
 ## Reproduce
 
-Tests (29 collected; the Team 5 gate test skips until #1396's file is on main):
+Tests (30 collected; the Team 5 gate test skips until #1396's file is on main):
 
 ```bash
 uv run --python 3.11 --with-requirements teams/04-ke2/src/requirements.txt --with pytest python -B \
   -m pytest teams/04-ke2/tests/test_expert_growth.py -q -p no:cacheprovider
-# 28 passed, 1 skipped
+# 29 passed, 1 skipped
 ```
 
 The proof (writes the JSON, prints the console block above):
@@ -226,6 +241,22 @@ Proof flags: `--old --new --d-model --hidden --n-blocks --vocab --seq --batch --
 --train-batches --eval-batches --seed` (defaults are the values above), `--review PATH` to run against a Team 5 review
 checkout instead of the pin (also `KE2_V5_REVIEW_T05`), `--closure PATH` to bind Team 5's gate from a file that sits inside
 its `teams/05-architecture/lab5/readiness_r2/` tree. The report records basenames only for both paths.
+
+Routing diagnostics (same size and seed flags as the proof, minus `--closure`; writes the JSON and prints the block below):
+
+```bash
+uv run --python 3.11 --with-requirements teams/04-ke2/src/requirements.txt --with pytest python -B \
+  teams/04-ke2/expert_growth/routing_diagnostics.py --json teams/04-ke2/expert_growth/results/routing_diagnostics_cpu.json
+```
+
+```text
+blocks.0.moe: groups with 0/2/other copies moved 66/30/0; moved slots {'none': 66, '0 1': 30}; moved pairs bit-identical 30/30; unmoved copies identical to the snapshot (weights and buf) 60/60; never routed to 66; router rows moved 344/384, copies share one row True
+blocks.1.moe: groups with 0/2/other copies moved 64/32/0; moved slots {'none': 64, '0 1': 32}; moved pairs bit-identical 32/32; unmoved copies identical to the snapshot (weights and buf) 64/64; never routed to 64; router rows moved 344/384, copies share one row True
+router max |grad| on training batch 0: grown {'blocks.0.moe': 0.0, 'blocks.1.moe': 0.0}; parent {'blocks.0.moe': 0.11191146820783615, 'blocks.1.moe': 0.048878420144319534}
+totals: 62 of 192 groups moved (two copies each, 62 pairs bit-identical), 130 unmoved (130 never routed to), 0 other; unmoved copies identical to snapshot 124 of 124; distinct W_gate matrices 254 (expected 192 if the symmetry held, max 768); cpu, 6 threads, 5.326 s for 200 carried updates
+```
+
+Slot `j` in the patterns means expert `e + j * 96`, so `0 1` is the parent itself and its first copy.
 
 Test knobs (environment): `KE2_GROWTH_OLD`, `KE2_GROWTH_NEW` (defaults 96, 384), `KE2_GROWTH_D_MODEL`,
 `KE2_GROWTH_HIDDEN`, `KE2_GROWTH_BLOCKS`, `KE2_GROWTH_STEPS` (carried updates in the end-to-end test, default 5),
