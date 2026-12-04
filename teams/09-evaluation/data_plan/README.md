@@ -22,7 +22,10 @@ Team 1's shard contract, one manifest per set.
 - **Four shard sets, one per lane**, each under its own private prefix with its own `manifest.json`:
   `corpus/private/eval/{pretrain_checks,mini_benchmarks,post_training,rl_prompts}/<release>/`. A job opens the manifests
   it is given by name. It never scans a shared folder. Training workers get no read access to any of the four
-  (TSAI sets the store permissions; a prefix name alone does not enforce them).
+  (TSAI sets the store permissions; a prefix name alone does not enforce them). `corpus/private/eval/` is the evaluation
+  copy: read by evaluation jobs and the trainer's in-run evaluation, never a training input. The lane names
+  `rl_prompts` and `mini_benchmarks` also exist under `corpus/*/post_training/` (Team 10's sets,
+  [#1407](https://github.com/theschoolofai/era-v5-lab/pull/1407)); those are different sets with their own manifests.
 - **One physical format:** Team 1's `shard_format_v1.md`: `.bin` (1,024-byte header with the tokenizer sha256 in slots
   3–10, uint32 IDs), `.idx.npy`, `.docs.parquet`, and the per-shard JSON manifest. p1536 tokenizer (`e6b93a93…`), one EOS
   (130,822) after each document.
