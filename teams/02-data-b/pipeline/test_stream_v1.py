@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import ssl
+import subprocess
 import sys
 import tempfile
 import threading
@@ -43,6 +44,24 @@ SKIP = ["*.bin", "*.idx.npy", "*.json"]  # the check stage's copies of the shard
 REV = ("[pathlib.Path(sys.argv[2], f.name + '.rev').write_bytes(f.read_bytes()[::-1]) "
        "for f in pathlib.Path(sys.argv[1]).iterdir()]")
 _run = sv.run
+# T02 R1 condition 2: the done marker's pins come from the manifests that the last stage writes. The test stages above
+# (check, rev, copy) write none, so their runs record no pins (NO_PINS), and main() gets the same stub and a fixed commit
+# (setUpModule): the test checkout may have changes. DoneRecord tests the real done_record and script_commit_of.
+_done_record, _script_commit_of = sv.done_record, sv.script_commit_of
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+
+
+def NO_PINS(out):
+    return {}
+
+
+def setUpModule():
+    sv.done_record = lambda out, script_commit: {}
+    sv.script_commit_of = lambda folder=sv.HERE: COMMIT
+
+
+def tearDownModule():
+    sv.done_record, sv.script_commit_of = _done_record, _script_commit_of
 
 
 def RUN(*a, **kw):
@@ -50,6 +69,7 @@ def RUN(*a, **kw):
     kw.setdefault("worker_class", "shared")
     kw.setdefault("upload", UP)
     kw.setdefault("skip", SKIP)
+    kw.setdefault("record", NO_PINS)
     return _run(*a, **kw)
 
 
@@ -1575,7 +1595,7 @@ class WorkerClass(unittest.TestCase):
         self.assertFalse((self.tmp / "s3").exists())  # the store was never written
         self.assertFalse((self.tmp / "work").exists())
         with self.assertRaises(sv.WorkerClassError):
-            sv.run(q, sv.LocalStore(store), [], self.tmp / "work", worker_class="shared", upload=["*.rev"])
+            sv.run(q, sv.LocalStore(store), [], self.tmp / "work", worker_class="shared", record=NO_PINS, upload=["*.rev"])
         with self.assertRaises(sv.WorkerClassError):
             sv.dry_run(q, [], "s3://bucket/corpus/shared/x", worker_class="shared", upload=["*.rev"], log=print)
         self.assertFalse((self.tmp / "work").exists())
@@ -1634,7 +1654,7 @@ class WorkerClass(unittest.TestCase):
             with open(q, "a", encoding="utf-8") as f:  # appended while the shared part is in hand
                 f.write(json.dumps(tsai) + "\n")
         with self.assertRaisesRegex(sv.WorkerClassError, "not shared"):
-            sv.run(q, store, json.loads(self.stages.read_text())["stages"], self.tmp / "work", worker_class="shared",
+            sv.run(q, store, json.loads(self.stages.read_text())["stages"], self.tmp / "work", worker_class="shared", record=NO_PINS,
                    upload=["*.rev"], fetcher=fetcher, idle_shutdown=0, poll=0, log=lambda m: None, worker_id="w")
         self.assertEqual(len(list((store.root / "done").glob("*.json"))), 1)  # the shared part finished
         self.assertFalse(any("code-go" in str(p) for p in store.root.rglob("*")))  # nothing of the tsai-only part
@@ -1659,7 +1679,7 @@ class WorkerClass(unittest.TestCase):
                 f.write(json.dumps(tsai) + "\n")
             raise OSError("connection reset")
         with self.assertRaises(sv.WorkerClassError):
-            sv.run(q, store, [], self.tmp / "work", worker_class="shared", upload=["*.rev"], fetcher=fetcher,
+            sv.run(q, store, [], self.tmp / "work", worker_class="shared", record=NO_PINS, upload=["*.rev"], fetcher=fetcher,
                    idle_shutdown=0, poll=0, log=lambda m: None, worker_id="w", part_retries=2)
         pid = sv.read_queue(q)[0]["part"]
         self.assertEqual(store.get_json(f"claims/{pid}.json")["status"], "released")
@@ -1774,7 +1794,7 @@ class UploadGuard(unittest.TestCase):
 
     def run_(self, stages, upload, skip=None):
         logs = []
-        c = sv.run(self.q, self.store, stages, self.work, worker_class="shared", upload=upload, skip=skip,
+        c = sv.run(self.q, self.store, stages, self.work, worker_class="shared", record=NO_PINS, upload=upload, skip=skip,
                    idle_shutdown=0, poll=0, log=logs.append, worker_id="w")
         return c, logs
 
@@ -1839,7 +1859,7 @@ class UploadGuard(unittest.TestCase):
         def denied(key, obj):
             raise RuntimeError("AccessDenied (simulated, on the claim put)")
         self.store.put_json_if_absent = denied
-        c = sv.run(self.q, self.store, self.stage("pass"), self.work, worker_class="shared", upload=["*.bin"],
+        c = sv.run(self.q, self.store, self.stage("pass"), self.work, worker_class="shared", record=NO_PINS, upload=["*.bin"],
                    idle_shutdown=1, poll=0, log=lambda m: None, worker_id="w")
         self.assertEqual(c["failed"], 1)
         self.assertFalse((self.work / "p1").exists())
@@ -1878,7 +1898,7 @@ class UploadGuard(unittest.TestCase):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 sv.check_upload_allow(bad)
         with self.assertRaises(ValueError):
-            sv.run(self.q, self.store, [], self.work, worker_class="shared", upload=["*"])
+            sv.run(self.q, self.store, [], self.work, worker_class="shared", record=NO_PINS, upload=["*"])
         st = self.tmp / "stages.json"
         st.write_text(json.dumps({"stages": []}), encoding="utf-8")  # a stages file of before T02 R9
         err = io.StringIO()
@@ -1924,11 +1944,119 @@ class UploadGuard(unittest.TestCase):
             seen.append(sorted(p.name for p in Path(dest).parent.iterdir()))
             Path(dest).write_bytes(b"half")  # a partial file, then the error
             raise OSError("connection reset")
-        c = sv.run(self.q, self.store, self.stage("pass"), self.work, worker_class="shared", upload=["*.bin"],
+        c = sv.run(self.q, self.store, self.stage("pass"), self.work, worker_class="shared", record=NO_PINS, upload=["*.bin"],
                    fetcher=fetcher, idle_shutdown=0, poll=0, log=lambda m: None, worker_id="w", part_retries=2)
         self.assertEqual(c["failed"], 1)
         self.assertEqual(seen, [[], ["rawfile.txt"], ["rawfile.txt"]])  # kept for the two retries
         self.assertFalse((self.work / "p1").exists())  # given up: deleted
+
+
+TOK, CPL, CLEANER, CFG, SET = ("a" * 64), ("b" * 64), ("c" * 64), ("d" * 64), ("e" * 64)
+
+
+def write_manifests(folder, f2_set=None, drop=()):
+    """What run_shards.py writes for one streamed part: two shard manifests (shard-v1) and one part manifest
+    (part-provenance-v1). f2_set None: F2 not run by decision (TSAI, 4 Dec); `drop`: (manifest, key) pins to leave out."""
+    shard = {"schema_version": "shard-v1", "tokenizer_sha256": TOK, "cleaning_pipeline_sha256": CPL,
+             "decontam_set_sha256": f2_set or ""}
+    part = {"schema": "part-provenance-v1", "tokenizer_sha256": TOK, "cleaning_pipeline_sha256": CPL,
+            "clean": {"clean_py_sha256": CLEANER, "config_sha256": CFG, "summary": {"input_rows": 7, "output_rows": 5}},
+            "f2": {"set_sha256": f2_set} if f2_set else {"status": "not run by decision", "set_sha256": ""}}
+    files = {"shards/s-000000.json": dict(shard, doc_count=3, token_count=40),
+             "shards/s-000001.json": dict(shard, doc_count=2, token_count=25),
+             "parts/train/ind-sa-fw2/part-00000.parquet.json": part}
+    for name, key in drop:
+        files[name] = {k: v for k, v in files[name].items() if k != key}
+    for name, d in files.items():
+        (Path(folder) / name).parent.mkdir(parents=True, exist_ok=True)
+        (Path(folder) / name).write_text(json.dumps(d), encoding="utf-8")
+    return Path(folder)
+
+
+class DoneRecord(Base):
+    """T02 R1, TSAI's condition 2 on #1297: the done marker carries the pins and the row and token counts."""
+    PART = "parts/train/ind-sa-fw2/part-00000.parquet.json"
+
+    def copy_stage(self, fixture):  # a last stage that writes the manifests of `fixture` to {out}
+        return [{"name": "shards", "cmd": ["{python}", "-I", "-c", "import shutil, sys; shutil.copytree(sys.argv[1], "
+                                           "sys.argv[2], dirs_exist_ok=True)", str(fixture), "{out}"]}]
+
+    def test_the_done_marker_has_the_pins_and_counts(self):
+        stages = self.copy_stage(write_manifests(self.tmp / "m"))
+        c = self.run_once(stages=stages, upload=["*.json"], skip=[], record=lambda out: _done_record(out, COMMIT))
+        self.assertEqual((c["done"], c["failed"]), (3, 0))
+        d = self.store.get_json(f"done/{self.parts[0]['part']}.json")
+        self.assertEqual(d["pins"], {"tokenizer_sha256": TOK, "cleaning_pipeline_sha256": CPL, "cleaner_sha256": CLEANER,
+                                     "cleaner_config_sha256": CFG, "f2": "not run by decision", "f2_set_sha256": "",
+                                     "script_commit": COMMIT})
+        self.assertEqual(d["counts"], {"shards": 2, "docs": 5, "tokens": 65, "rows_raw": 7, "rows_clean": 5})
+        self.assertEqual(len(d["outputs"]), 3)  # and the manifests were uploaded and verified, as before
+
+    def test_a_missing_pin_fails_the_part_with_nothing_uploaded_and_no_done_marker(self):
+        stages = self.copy_stage(write_manifests(self.tmp / "m", drop=[(self.PART, "tokenizer_sha256")]))
+        c = self.run_once(stages=stages, upload=["*.json"], skip=[], record=lambda out: _done_record(out, COMMIT))
+        self.assertEqual((c["done"], c["failed"]), (0, 3))
+        self.assertEqual(self.done(), [])
+        self.assertFalse((self.tmp / "corpus" / "shared" / "out").exists())  # refused before the upload
+        err = self.store.get_json(f"state/{self.parts[0]['part']}.json")["error"]
+        self.assertIn("no done marker", err)
+        self.assertIn("tokenizer_sha256 ['None', '" + TOK, err)  # the part manifest lacks it; the shards have it
+
+    def test_each_pin_must_be_there_well_formed_and_the_same_everywhere(self):
+        m = self.tmp / "m"
+        self.assertEqual(_done_record(write_manifests(m, f2_set=SET), COMMIT)["pins"]["f2_set_sha256"], SET)
+        bad = [(dict(f2_set=SET, drop=[("shards/s-000001.json", "decontam_set_sha256")]), "f2_set_sha256"),
+               (dict(drop=[(self.PART, "f2")]), "f2_set_sha256"),  # an empty set needs "not run by decision"
+               (dict(drop=[(self.PART, "clean")]), "cleaner_config_sha256"),
+               (dict(drop=[("shards/s-000000.json", "token_count")]), "count tokens")]
+        for kw, what in bad:
+            shutil.rmtree(m, ignore_errors=True)
+            with self.assertRaisesRegex(sv.PinsMissing, what, msg=kw):
+                _done_record(write_manifests(m, **kw), COMMIT)
+        shutil.rmtree(m)
+        write_manifests(m)
+        p = m / "shards" / "s-000001.json"
+        p.write_text(json.dumps(dict(json.loads(p.read_text()), tokenizer_sha256="f" * 64)))
+        with self.assertRaisesRegex(sv.PinsMissing, "tokenizer_sha256"):  # two dictionaries in one part
+            _done_record(m, COMMIT)
+        with self.assertRaisesRegex(sv.PinsMissing, "script_commit 'HEAD'"):
+            _done_record(write_manifests(m), "HEAD")
+        (self.tmp / "empty").mkdir()
+        with self.assertRaisesRegex(sv.PinsMissing, "no shard manifest"):
+            _done_record(self.tmp / "empty", COMMIT)
+
+    def test_main_pins_the_given_commit_and_refuses_one_that_is_not_40_hex(self):
+        st = self.tmp / "stages.json"
+        st.write_text(json.dumps({"stages": self.copy_stage(write_manifests(self.tmp / "m")), "upload": ["*.json"]}))
+        args = ["run", "--queue", str(self.queue), "--stages", str(st), "--store", str(self.tmp / "corpus" / "shared"),
+                "--worker-class", "shared", "--work", str(self.work), "--idle-shutdown", "0", "--poll", "0"]
+        err = io.StringIO()
+        with unittest.mock.patch.object(sv, "done_record", _done_record), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            self.assertEqual(sv.main(args + ["--script-commit", "abc123"]), 2)
+            self.assertFalse((self.tmp / "corpus").exists())  # refused before the store is opened
+            self.assertEqual(sv.main(args + ["--script-commit", "f" * 40]), 0)
+        self.assertIn("refused: --script-commit 'abc123' is not a 40-character", err.getvalue())
+        self.assertEqual(self.store.get_json(f"done/{self.parts[0]['part']}.json")["pins"]["script_commit"], "f" * 40)
+
+    @unittest.skipUnless(subprocess.run(["git", "--version"], capture_output=True).returncode == 0
+                         if shutil.which("git") else False, "git does not run here")
+    def test_the_script_commit_is_the_head_of_a_clean_checkout(self):
+        repo = self.tmp / "repo"
+        repo.mkdir()
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="")
+        (repo / "code.py").write_text("x = 1\n")
+        for cmd in (["init", "-q"], ["add", "code.py"], ["-c", "commit.gpgsign=false", "commit", "-qm", "x"]):
+            subprocess.run(["git", "-C", str(repo), *cmd], check=True, env=env, capture_output=True)
+        head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        (repo / "new.txt").write_text("not tracked")  # an untracked file does not change the code that runs
+        self.assertEqual(_script_commit_of(repo), head)
+        (repo / "code.py").write_text("x = 2\n")
+        with self.assertRaisesRegex(sv.ScriptCommitError, "not committed"):
+            _script_commit_of(repo)
+        (self.tmp / "plain").mkdir()
+        with self.assertRaisesRegex(sv.ScriptCommitError, "git rev-parse failed"):
+            _script_commit_of(self.tmp / "plain")
 
 
 if __name__ == "__main__":

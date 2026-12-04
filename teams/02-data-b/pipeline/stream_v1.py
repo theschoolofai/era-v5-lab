@@ -21,6 +21,11 @@ A part is one or more files with known bytes and sha256 (one raw Hub file, or on
             done/<part>.json is written last, after every output is uploaded and verified. A part with a done marker is
             skipped, so a restart, or a second run over the same queue, redoes nothing that finished: idempotent. A part
             without one is done again from the download on.
+  pins      (T02 R1, TSAI's condition 2 on #1297) the done marker also holds the part's pins (the cleaner and its
+            config, the cleaning record, the F2 set or "not run by decision", the tokenizer, the commit of the code)
+            and counts (rows into and out of the cleaner, shards, documents, tokens). done_record() reads them from the
+            last stage's shard and part manifests right after the stages, before any upload; a part whose outputs
+            lack a pin fails there, with nothing uploaded and no done marker.
   download  part N+1 is downloaded, and its files' bytes and sha256 checked, in a background thread while part N is
             processed. An http(s) download resumes with an HTTP Range request after an error or a restart, and retries
             with a growing wait; a part whose download still fails is marked failed and the run goes on (--part-retries
@@ -50,7 +55,8 @@ Usage:
     python3 -I stream_v1.py make-queue --source-list ../supply/source_list_v1_files.csv --pack ind-pa-fw2 --out q.jsonl
     python3 -I stream_v1.py run --queue queue.jsonl --stages stages_sample1pct.json --worker-class shared \
         --store <dir or s3://b/p with /corpus/shared/ in it> --work <scratch dir> [--idle-shutdown 300] [--poll 30] [--on-idle "<command>"] [--dry-run] \
-        [--worker-id <id>] [--claim-ttl 240] [--download-attempts 8] [--part-retries 2]
+        [--worker-id <id>] [--claim-ttl 240] [--download-attempts 8] [--part-retries 2] [--script-commit <40 hex>]
+    (run from a clean git checkout: the done marker pins its commit; --script-commit names it where there is no .git)
 """
 import argparse
 import csv
@@ -695,6 +701,113 @@ def upload_verified(part, out, store, keep_going=None, *, allow, inputs, skip=()
     return outputs, left
 
 
+# ---- the done marker's pins and counts (T02 R1, TSAI's condition 2 on #1297) --------------------------------------
+class PinsMissing(ValueError):
+    """The part's outputs do not give every pin and count the done marker needs; the part is not marked done."""
+
+
+class ScriptCommitError(ValueError):
+    """The commit of the code that runs cannot be named: not a git checkout, or tracked files with changes."""
+
+
+HEX64, HEX40 = re.compile(r"[0-9a-f]{64}"), re.compile(r"[0-9a-f]{40}")
+F2_NOT_RUN = "not run by decision"  # Team 1's provenance.F2_NOT_RUN: no F2 in the production run (TSAI, 4 Dec; #1392)
+
+
+def done_record(out, script_commit):
+    """{"pins", "counts"} for a part's done marker, read from the last stage's output `out` (before anything is uploaded):
+    its shard manifests (schema_version "shard-v1") and Team 1's part manifests (schema "part-provenance-v1", written by
+    run_shards.py in streaming mode, parts/<split>/<pack>/<part>.json).
+
+    pins, each the same in every manifest that holds it:
+      tokenizer_sha256          the dictionary the shards were made with
+      cleaning_pipeline_sha256  the processing record every shard names
+      f2                        "run" or "not run by decision" (Team 1's no-F2 mode, #1392)
+      f2_set_sha256             the fingerprint set that F2 ran with; "" only when every part manifest says F2 was not
+                                run by decision and every shard names an empty set
+      cleaner_sha256            the clean.py that ran (part manifest clean.clean_py_sha256)  } needed when a part
+      cleaner_config_sha256     the config it ran with (clean.config_sha256)                 } manifest is there
+      script_commit             the commit of this repository's code (40 hex), from the caller
+    counts: shards, docs and tokens (the shard manifests' doc_count and token_count; 0 when every document of the part
+    was dropped) and, from the part manifests, rows_raw (rows into the cleaner) and rows_clean (rows out of it).
+
+    PinsMissing, naming each problem, when the output holds no manifest of either kind, a pin is missing, malformed or
+    not the same in two manifests, a count is not a whole number, or script_commit is not 40 hex."""
+    shards, parts = [], []
+    for p in sorted(Path(out).rglob("*.json")):
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue  # not a manifest
+        if isinstance(d, dict) and d.get("schema_version") == "shard-v1":
+            shards.append(d)
+        elif isinstance(d, dict) and d.get("schema") == "part-provenance-v1":
+            parts.append(d)
+    if not shards and not parts:
+        raise PinsMissing("the last stage's output has no shard manifest (shard-v1) and no part manifest "
+                          "(part-provenance-v1): the done marker would have no pins")
+    seen = defaultdict(set)  # pin -> every value found for it
+    for d in shards:
+        seen["tokenizer_sha256"].add(d.get("tokenizer_sha256"))
+        seen["cleaning_pipeline_sha256"].add(d.get("cleaning_pipeline_sha256"))
+        seen["f2_set_sha256"].add(d.get("decontam_set_sha256"))
+    for d in parts:
+        clean, f2 = d.get("clean") or {}, d.get("f2") or {}
+        seen["tokenizer_sha256"].add(d.get("tokenizer_sha256"))
+        seen["cleaning_pipeline_sha256"].add(d.get("cleaning_pipeline_sha256"))
+        seen["f2_set_sha256"].add(f2.get("set_sha256"))
+        seen["f2"].add(F2_NOT_RUN if f2.get("status") == F2_NOT_RUN else "run")
+        seen["cleaner_sha256"].add(clean.get("clean_py_sha256"))
+        seen["cleaner_config_sha256"].add(clean.get("config_sha256"))
+    pins, bad = {}, []
+    not_run = seen.pop("f2", {"run"}) == {F2_NOT_RUN}  # every part manifest says F2 was not run by decision
+    for pin in sorted(seen):
+        vals = seen[pin]
+        v = next(iter(vals))
+        if len(vals) == 1 and isinstance(v, str) and (HEX64.fullmatch(v) or (pin == "f2_set_sha256" and v == "" and not_run)):
+            pins[pin] = v
+        else:  # missing (None), not 64 hex, or two different values
+            bad.append(f"{pin} {sorted(map(str, vals))}")
+    pins["f2"] = F2_NOT_RUN if not_run else "run"
+    if isinstance(script_commit, str) and HEX40.fullmatch(script_commit):
+        pins["script_commit"] = script_commit
+    else:
+        bad.append(f"script_commit {script_commit!r}")
+    counts = {"shards": len(shards)}
+    for name, values in (("docs", [d.get("doc_count") for d in shards]), ("tokens", [d.get("token_count") for d in shards]),
+                         ("rows_raw", [((d.get("clean") or {}).get("summary") or {}).get("input_rows") for d in parts]),
+                         ("rows_clean", [((d.get("clean") or {}).get("summary") or {}).get("output_rows") for d in parts])):
+        if name.startswith("rows") and not parts:
+            continue
+        if all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in values):
+            counts[name] = sum(values)
+        else:
+            bad.append(f"count {name} {values[:5]}")
+    if bad:
+        raise PinsMissing("no done marker: the last stage's manifests do not give " + "; ".join(bad))
+    return {"pins": pins, "counts": counts}
+
+
+def script_commit_of(folder=HERE):
+    """The commit of the git checkout that holds `folder`, for the done marker. ScriptCommitError when it is not a git
+    checkout, or when a tracked file has changes that are not committed: the commit would not name the code that ran."""
+    def git(*args):
+        try:
+            r = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True)
+        except FileNotFoundError:
+            raise ScriptCommitError("git is not installed: give --script-commit") from None
+        if r.returncode != 0:  # not a git checkout, or git itself does not run
+            raise ScriptCommitError(f"git {args[0]} failed in {folder} ({r.stderr.strip()[:160]}): give --script-commit")
+        return r.stdout.strip()
+    head = git("rev-parse", "HEAD")
+    changed = git("status", "--porcelain", "--untracked-files=no").splitlines()
+    if changed:
+        raise ScriptCommitError(f"{len(changed)} tracked file(s) have changes that are not committed (first: "
+                                f"{changed[0].strip()}): the done marker would pin commit {head[:12]}, which is not the "
+                                "code that runs. Commit or stash them, or give --script-commit")
+    return head
+
+
 def now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -876,9 +989,9 @@ DEFAULT_IDLE_SHUTDOWN = 300  # s
 CLAIM_ERROR_LIMIT = 3  # passes in which the claim step of one part may fail before the run stops asking for it
 
 
-def run(queue_path, store, stages, work, *, worker_class, upload, skip=None, fetcher=fetch, idle_shutdown=DEFAULT_IDLE_SHUTDOWN,
-        poll=30, on_idle=None, clock=time.monotonic, sleep=time.sleep, log=print, worker_id=None,
-        claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None):
+def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=None, fetcher=fetch,
+        idle_shutdown=DEFAULT_IDLE_SHUTDOWN, poll=30, on_idle=None, clock=time.monotonic, sleep=time.sleep, log=print,
+        worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None):
     """Process every part of the queue that has no done marker, then wait for new parts; stop after idle_shutdown
     seconds with nothing to do. A part is claimed (claims/<part>.json) before its download; a part claimed by another
     worker is skipped and looked at again on the next pass. A part whose download fails is put back and tried again
@@ -893,7 +1006,11 @@ def run(queue_path, store, stages, work, *, worker_class, upload, skip=None, fet
     (QueueRefused; on a refusal during the run, the claims it holds are released and the error is raised, without
     --on-idle); only the last stage's files that match `upload` are uploaded, a file that matches `skip` is left out,
     any other file fails the part, and no file with the bytes of a downloaded file is uploaded; a part given up has its
-    raw files and stage outputs deleted (the stage logs stay, for the error message)."""
+    raw files and stage outputs deleted (the stage logs stay, for the error message).
+
+    T02 R1 condition 2: `record(out)` gives the done marker's {"pins", "counts"} from the last stage's output (main()
+    passes done_record with the script commit). It runs right after the stages: when it raises (PinsMissing), the part
+    fails before anything is uploaded, and no done marker is written."""
     work = Path(work)
     missing = [m for m in ("get_json_etag", "put_json_if_absent", "replace_json_if") if not hasattr(store, m)]
     if missing:
@@ -975,6 +1092,7 @@ def run(queue_path, store, stages, work, *, worker_class, upload, skip=None, fet
                     _renew(claims, pid, "start")  # the part may have waited in the prefetch slot behind another
                     inputs = input_sha256s(part, raw)  # before the stages, which could change their {in}
                     out = run_stages(part, raw, pwork, stages)
+                    pins = record(out)  # condition 2: a part whose outputs lack a pin fails here, before any upload
                     _renew(claims, pid, "processed, before upload")
                     store.put_json(f"state/{pid}.json", dict(state, status="processed", updated=now()))
                     outputs, left = upload_verified(part, out, store, lambda: pid in claims.held, allow=upload,
@@ -986,7 +1104,7 @@ def run(queue_path, store, stages, work, *, worker_class, upload, skip=None, fet
                                                              updated=now()))
                     shutil.rmtree(pwork)  # raw data and local outputs go only after every upload is verified
                     _renew(claims, pid, "uploaded")
-                    store.put_json(f"done/{pid}.json", {"part": pid, "outputs": outputs, "at": now()})
+                    store.put_json(f"done/{pid}.json", {"part": pid, "outputs": outputs, "at": now(), **pins})
                     claims.forget(pid)
                     counts["done"] += 1
                     log(f"done {pid}: {len(outputs)} files uploaded and verified")
@@ -1181,6 +1299,8 @@ def main(argv=None):
                    "before the download fails (default 8; a try that adds bytes resets the count)")
     r.add_argument("--part-retries", type=int, default=2, help="how many more times a failed part is tried, after the "
                    "other parts, before it counts as failed (default 2)")
+    r.add_argument("--script-commit", help="the commit of the code that runs (40 hex), pinned in each done marker "
+                   "(default: this git checkout's HEAD; refused when a tracked file has changes that are not committed)")
     r.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "make-queue":
@@ -1213,11 +1333,16 @@ def main(argv=None):
         upload = check_upload_allow(spec_file.get("upload"))
         skip = check_upload_allow(spec_file.get("skip"), "skip", required=False)
         check_worker_class(read_queue(a.queue), a.worker_class, a.store, known_workers())  # before the store is opened
-    except (QueueRefused, UploadListError) as e:
+        commit = a.script_commit or script_commit_of()  # the done markers pin it (T02 R1 condition 2)
+        if not HEX40.fullmatch(commit):
+            raise ScriptCommitError(f"--script-commit {commit!r} is not a 40-character lowercase hex commit")
+    except (QueueRefused, UploadListError, ScriptCommitError) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
     if a.dry_run:
         dry_run(a.queue, stages, a.store, worker_class=a.worker_class, upload=upload, skip=skip)
+        print(f"done markers pin script_commit {commit}, and the tokenizer, cleaner, cleaner config, cleaning record and "
+              "F2 set from each part's manifests, with its row, document and token counts")
         return 0
     if a.idle_shutdown <= a.claim_ttl:
         print(f"warning: --idle-shutdown {a.idle_shutdown:g} s is not longer than --claim-ttl {a.claim_ttl:g} s: if another "
@@ -1228,7 +1353,7 @@ def main(argv=None):
     t0 = time.time()
     try:
         c = run(a.queue, open_store(a.store), stages, a.work, worker_class=a.worker_class, upload=upload, skip=skip,
-                idle_shutdown=a.idle_shutdown, poll=a.poll, on_idle=a.on_idle, worker_id=a.worker_id,
+                record=lambda out: done_record(out, commit), idle_shutdown=a.idle_shutdown, poll=a.poll, on_idle=a.on_idle, worker_id=a.worker_id,
                 claim_ttl=a.claim_ttl, part_retries=a.part_retries, download_attempts=a.download_attempts)
     except QueueRefused as e:  # a queue line of another class was added while the run went on
         print(f"refused: {e}", file=sys.stderr)
