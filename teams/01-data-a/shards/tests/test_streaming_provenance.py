@@ -73,7 +73,7 @@ def spec_argv(dictionary):
             "--tokenizer-sha256", sha(dictionary)]
 
 
-def stream_part(work, cfg, split, part, docs, f2_drop=(), raw=None, minhash=False):
+def stream_part(work, cfg, split, part, docs, f2_drop=(), raw=None, minhash=True):
     """One streamed part: the clean job's output (00-clean) and F2's (01-f2), as a stream_v1 worker leaves them. raw: the
     source file's name for its sha256 (default: the part's); minhash: also the clean job's signature files (R2)."""
     clean, f2 = work / "00-clean", work / "01-f2"
@@ -81,7 +81,7 @@ def stream_part(work, cfg, split, part, docs, f2_drop=(), raw=None, minhash=Fals
     cleaned.parent.mkdir(parents=True, exist_ok=True)
     pq.write_table(pa.Table.from_pylist(docs), cleaned)
     name = f"{split}/{part}"
-    job = {"clean_sha256": CLEAN_SHA, "config_sha256": sha(cfg), "errors": 0, "expected_parts": 1, "completed_parts": 1,
+    job = {"clean_sha256": json.loads(cfg.read_text(encoding="utf-8"))["clean_sha256"], "config_sha256": sha(cfg), "errors": 0, "expected_parts": 1, "completed_parts": 1,
            "parts": [{"part": name, "split": split, "pack_id": part.split("/")[0], "status": "cleaned",
                       "input_sha256": raw_sha(raw or name), "output_sha256": sha(cleaned), "input_rows": len(docs) + 1,
                       "output_rows": len(docs), "actions": {"keep": len(docs), "fix": 0, "drop": 1}}]}
@@ -112,8 +112,8 @@ def run(tmp_path):
     """The run folder: cfg/clean.json and a pipeline_manifest.json that records the clean stage only."""
     run = tmp_path / "run"
     (run / "cfg").mkdir(parents=True)
-    (run / "cfg/clean.json").write_text(json.dumps({"clean": "teams/01-data-a/spec_v1_3/clean.py", "clean_sha256": CLEAN_SHA}),
-                                        encoding="utf-8")
+    (run / "cfg/clean.json").write_text(json.dumps({"clean": "teams/01-data-a/spec_v1_3/clean.py", "clean_sha256": CLEAN_SHA,
+                                                    "minhash": True}), encoding="utf-8")
     (run / "pipeline_manifest.json").write_text(json.dumps({"tool": "run_pipeline.py", "run_id": "stream-run",
                                                             "git_commit": None, "stages": [{"stage": "clean"}], "checks": []}),
                                                 encoding="utf-8")
@@ -217,7 +217,7 @@ def test_the_clean_job_must_be_the_pinned_one(work, cfg, change, message):
 
 def test_a_cleaner_pin_change_in_the_config_stops_the_part(work, cfg):
     edit_json(cfg, clean_sha256="9" * 64)
-    with pytest.raises(provenance.Stop, match="the clean job ran clean.py cccccccccccc…"):
+    with pytest.raises(provenance.Stop, match="the clean job ran clean.py"):
         load(work, cfg)
 
 
@@ -521,3 +521,46 @@ def test_the_stage_template_runs_f2_part_not_run_f2_v3():
     template = json.loads((HERE.parents[2] / "02-data-b/pipeline/stages_team1_template.json").read_text(encoding="utf-8"))
     f2 = next(s for s in template["stages"] if s["name"] == "f2")
     assert "teams/01-data-a/pipeline/f2_part.py" in f2["cmd"] and not any("run_f2_v3" in a for a in f2["cmd"])
+
+
+# --- TSAI, second note on #1373: the config of record, and dictionary mode --------------------------------------------------
+
+def test_a_streamed_part_made_with_the_config_of_record_keeps_its_signatures(tmp_path, run, table, dictionary):
+    """The run of record's cfg/clean.json comes from pipeline/clean.json (run_clean.json's stages.clean.settings), which now
+    sets "minhash": true (R2): a part cleaned with it keeps its signature files next to its shard."""
+    record = json.loads((HERE.parents[1] / "pipeline/clean.json").read_text(encoding="utf-8"))
+    assert record["minhash"] is True
+    cfg = run / "cfg/clean.json"
+    cfg.write_text(json.dumps(record), encoding="utf-8")
+    work = tmp_path / "work" / "pk-a-00000"
+    stream_part(work, cfg, "train", "pk-a/part-00000.parquet", rows("pk-a", "a"))
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    assert (out / "pk-a-train-000000.json").is_file()
+    for suffix in (".sig.npy", ".docs.npz", ".json"):
+        assert (out / f"minhash/train/pk-a/part-00000{suffix}").is_file()
+    assert json.loads((out / "cleaning_pipeline.json").read_text(encoding="utf-8"))["clean_py_sha256"] == record["clean_sha256"]
+
+
+def test_a_config_without_minhash_is_refused_for_streaming(work, cfg):
+    data = json.loads(cfg.read_text(encoding="utf-8"))
+    data.pop("minhash")
+    cfg.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(provenance.Stop, match=r'no "minhash": true \(R2\)'):
+        load(work, cfg)
+
+
+def test_a_part_whose_clean_job_signed_nothing_is_refused(tmp_path, cfg):
+    work = tmp_path / "work" / "pk-a-00000"
+    stream_part(work, cfg, "train", "pk-a/part-00000.parquet", rows("pk-a", "a"), minhash=False)
+    with pytest.raises(provenance.Stop, match="recorded no MinHash signature files"):
+        load(work, cfg)
+
+
+def test_the_tokenizer_file_check_does_not_crash_without_a_tokenizer(dictionary, tmp_path):
+    import shard_writer
+    assert shard_writer.tokenizer_file_problem(None, "0" * 64, False) is None  # dictionary mode: only --dictionary given
+    assert shard_writer.tokenizer_file_problem(dictionary, sha(dictionary), False) is None
+    assert "is not a file" in shard_writer.tokenizer_file_problem(tmp_path / "gone.json", sha(dictionary), False)
+    assert "not the --tokenizer-sha256" in shard_writer.tokenizer_file_problem(dictionary, "0" * 64, False)
+    assert shard_writer.tokenizer_file_problem(dictionary, "0" * 64, True) is None  # --any-tokenizer

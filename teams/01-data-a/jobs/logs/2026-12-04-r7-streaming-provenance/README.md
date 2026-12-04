@@ -78,6 +78,13 @@ global_dedup_summary.json --out reconcile.json [--stamp]`).
   loader all name a part by split, pack and part name. Two workers that stream two source files under the same name
   (both `part-00000.parquet`) are refused by the reconcile step, which names both raw sha256 values; they are never
   mixed. Test: `test_two_parts_of_one_pack_from_two_workers`.
+- **MinHash on in the config of record.** The run of record's `cfg/clean.json` is generated from
+  `pipeline/clean.json` (`run_clean.json`'s `stages.clean.settings`), which now sets `"minhash": true` (R2). Streaming
+  provenance refuses a config without it, and a part whose clean job recorded no signature files.
+  Tests: `test_a_streamed_part_made_with_the_config_of_record_keeps_its_signatures`,
+  `test_a_config_without_minhash_is_refused_for_streaming`, `test_a_part_whose_clean_job_signed_nothing_is_refused`.
+- **Dictionary mode.** The tokenizer-file checks (`shard_writer.tokenizer_file_problem`) are skipped when no
+  `--tokenizer` is given (only `--dictionary`), so they never crash on `None`.
 - **MinHash signatures.** The shards stage copies the part's signature files (`<clean dir>/minhash/<split>/<pack>/<part
   stem>.*`, R2's input to `global_dedup.py`) into `<out>/minhash/...`. Each copy is checked against the sha256 the clean
   job recorded. They are uploaded with the shards, because `stream_v1` uploads only the last stage's folder and then
@@ -124,7 +131,7 @@ with `<|endoftext|>` as its EOS, `--dataset-version corpus-v1`, and no `--any-to
 
 Laptop, CPU only: Windows, Python 3.12.7, pyarrow 23.0.1, numpy 2.4.3.
 
-**R7 tests:** `shards/tests/test_streaming_provenance.py`, 33 passed in 15 s.
+**R7 tests:** `shards/tests/test_streaming_provenance.py`, 37 passed in 20 s.
 
 **One real part, end to end, in TSAI's shape** (`train/code-go/part-00000` of the local sample v0 subset). The run folder
 is `<run>` with `cfg/clean.json` (the `pipeline/clean.json` pin with MinHash on) and a `pipeline_manifest.json` that

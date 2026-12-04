@@ -8,5 +8,7 @@
   "_workers": "parts cleaned at once, one process each (default 1 when the key is missing); the output is the same for any number. About 250 MB of memory per worker (measured on 38 real parts).",
   "audit_samples": 5,
   "unsupported_policy": "refuse",
+  "minhash": true,
+  "_minhash": "R2: the clean job writes each part's MinHash signature files (dedup/part_signature.py), the only input of dedup/global_dedup.py's drop list. The streaming shards stage (R7) refuses a config without it and keeps the files next to the shards, so they are uploaded before the worker deletes its folder.",
   "_unsupported_policy": "refuse: the job stops before it writes anything when a part's pack is not in the cleaner's table (cleaner v1.3 also raises on it); the older value passthrough_with_explicit_status is still accepted"
 }

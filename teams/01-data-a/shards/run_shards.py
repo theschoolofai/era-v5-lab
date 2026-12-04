@@ -364,11 +364,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     a.spec = verify_shards.spec_from_args(a)
     a.provenance = provenance.mode_of(a.input, a.manifest)  # streaming when --input is not <run>/final
-    if not a.tokenizer.is_file():  # before anything is hashed or written
-        sys.exit(f"run_shards: --tokenizer {a.tokenizer} is not a file. Nothing was written")
-    if not a.any_tokenizer and shard_writer.sha(a.tokenizer) != a.spec.tokenizer_sha256:
-        sys.exit(f"run_shards: {a.tokenizer} has sha256 {shard_writer.sha(a.tokenizer)[:12]}…, not the --tokenizer-sha256 "
-                 f"{a.spec.tokenizer_sha256[:12]}… given. Nothing was written")
+    problem = shard_writer.tokenizer_file_problem(a.tokenizer, a.spec.tokenizer_sha256, a.any_tokenizer)
+    if problem:  # before anything is hashed or written; no --tokenizer (dictionary mode) is not checked here
+        sys.exit(f"run_shards: {problem}. Nothing was written")
     if a.workers < 1:
         sys.exit("run_shards: --workers must be a whole number >= 1")
     if a.workers > 1 and a.in_process:

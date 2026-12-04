@@ -164,8 +164,9 @@ def main(argv=None):
     ap.add_argument("--validation-seed", type=int, default=VALIDATION_SEED, help=f"the slice's seed (default {VALIDATION_SEED})")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
-    if not a.tokenizer.is_file():
-        sys.exit(f"shard_writer: --tokenizer {a.tokenizer} is not a file")
+    problem = tokenizer_file_problem(a.tokenizer, None, True)
+    if problem:
+        sys.exit(f"shard_writer: {problem}")
     problem = slice_problem(a.validation_fraction)
     if problem:
         sys.exit(f"shard_writer: {problem}")
@@ -299,6 +300,18 @@ def stamp_tokenizer_sha(bin_path, tok_sha):
     with open(bin_path, "r+b") as f:
         f.seek(4 * SHA_SLOTS.start)
         f.write(bytes.fromhex(tok_sha))
+
+
+def tokenizer_file_problem(path, expected_sha256, any_tokenizer):
+    """Why --tokenizer cannot be used, or None: not a file, or (unless any_tokenizer) not the sha256 given. None when no
+    --tokenizer is given (dictionary mode, where the dictionary and encoder are checked by their own stage)."""
+    if path is None:
+        return None
+    if not Path(path).is_file():
+        return f"--tokenizer {path} is not a file"
+    if not any_tokenizer and expected_sha256 is not None and sha(path) != expected_sha256:
+        return f"{path} has sha256 {sha(path)[:12]}…, not the --tokenizer-sha256 {expected_sha256[:12]}… given"
+    return None
 
 
 def keep_signatures(info, out):

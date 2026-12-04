@@ -350,6 +350,9 @@ def streaming_record(clean_config):
     cfg = read_json(clean_config, "the clean job's config (cfg/clean.json)")
     if not cfg.get("clean_sha256"):
         raise Stop(f"{clean_config}: no clean_sha256 (the cleaner pin)")
+    if not cfg.get("minhash"):
+        raise Stop(f"{clean_config}: no \"minhash\": true (R2). A streamed part must keep its MinHash signature files, the "
+                   "global dedup's only input; set it in the config of record")
     return {"mode": "streaming", "clean_py_sha256": cfg["clean_sha256"], "clean_config_sha256": sha256(clean_config),
             "f2_set_sha256": f2_pin(),
             "dedup": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED, "drop_list_sha256": ""}}
@@ -413,6 +416,9 @@ def load_streamed(input_part, manifest):
                    f"{str(cleaned.get('output_sha256'))[:12]}…")
     if not cleaned.get("input_sha256"):
         raise Stop(f"{job_path}: no input_sha256 (the raw part's) for {split}/{part}")
+    if not (cleaned.get("minhash") or {}).get("files"):
+        raise Stop(f"{job_path}: the clean job recorded no MinHash signature files for {split}/{part}, though "
+                   f"{clean_config.name} has minhash on")
     if cleaned.get("output_rows") != f2["rows"]:
         raise Stop(f"{split}/{part}: the clean job wrote {cleaned.get('output_rows')} rows, F2 read {f2['rows']}")
     summary = {k: cleaned[k] for k in ("status", "input_rows", "output_rows", "actions", "drop_reasons", "quarantined", "minhash")
