@@ -30,6 +30,11 @@ has `"dedup": null` and its `inputs_sha256` uses the older line format. It is re
   (`verify_shards.SHA_SLOTS`, `header_sha()`). Slots 11–255 stay zero. The version stays `2`, as G6 asked: their loader
   reads slots 0–2 and the size only, and `write_shard()` is not changed. A shard written before R5 has zeros there;
   `verify_shards.py` and `audit/check_shard.py` name it unless given `--allow-no-header-sha`.
+- **Zeros in slots 3–10: two readers, two rules (TSAI's decision on #1349).** G5's `lab5/packed_rows/piece_check.py`
+  (#1346) accepts zeros there as well as the manifest's sha256, so shards written before R5 (corpus-v1, the samples) still
+  read in it. Team 1's `verify_shards.py` and `audit/check_shard.py` do not: they name zeros unless given
+  `--allow-no-header-sha`, so a shard written now cannot pass them without its sha256. Both rules stay. Both refuse a
+  sha256 other than the manifest's, and a non-zero slot 11–255.
 - **uint32:** the vocab is 131,072 (max id 131,071), above the uint16 limit of 65,535.
 - **Documents, not packed sequences:** each document is its tokens followed by one EOS. A shard is not cut into
   fixed-length samples, so the sequence length is a training setting (8k now, 16k later, same shards). The `.idx.npy`
