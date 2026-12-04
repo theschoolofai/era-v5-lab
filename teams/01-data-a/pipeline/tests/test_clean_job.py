@@ -190,6 +190,31 @@ def test_settings_the_job_does_not_accept_are_refused(sample, extra, why):
     assert not (tmp / "out").exists()
 
 
+def test_refuse_policy_stops_before_writing_when_a_pack_is_not_in_the_cleaner(tmp_path, monkeypatch):
+    """unsupported_policy "refuse": two parts of a pack the cleaner does not know stop the job, naming the pack, before ./out is made."""
+    monkeypatch.chdir(tmp_path)
+    shards = [write_part(tmp_path / "input", "train", "en-dclm", 0), write_part(tmp_path / "input", "train", "cadj-notebooks", 0),
+              write_part(tmp_path / "input", "train", "cadj-notebooks", 1)]
+    config = dict(clean=str(CLEAN), clean_sha256=PIN, manifest=str(tmp_path / "manifest.json"),
+                  manifest_sha256=write_manifest(tmp_path / "manifest.json", shards), expected_parts={"train": 3},
+                  batch_size=2, unsupported_policy="refuse", audit_samples=5, input_root="input", output_root="out/job")
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    with pytest.raises(job.JobError, match=r"1 pack\(s\) of the manifest are not in the cleaner's table.*cadj-notebooks \(2 part\(s\)\)"):
+        job.main(["--config", str(tmp_path / "config.json"), "--input-root", str(tmp_path / "input")])
+    assert not (tmp_path / "out").exists()
+
+
+def test_refuse_policy_runs_when_every_pack_is_in_the_cleaner(sample):
+    tmp, shards, run = sample
+    run(unsupported_policy="refuse")
+    assert (tmp / "out" / "job" / "job_summary.json").is_file()
+
+
+def test_the_pipeline_settings_refuse_unknown_packs():
+    settings = json.loads((PIPELINE / "clean.json").read_text(encoding="utf-8"))
+    assert settings["unsupported_policy"] == "refuse" and "refuse" in job.POLICIES
+
+
 # --- one part -----------------------------------------------------------------------------------------------------------
 def part(tmp_path, pack="en-dclm", split="train"):
     shard = write_part(tmp_path / "input", split, pack, 0)

@@ -18,4 +18,4 @@ for batch in pq.ParquetFile(part).iter_batches(batch_size=1000, columns=["doc_id
 if signer is not None:
     signer.write(scratch + "/sig", "train/en-fineweb-edu/x.parquet", "train", "en-fineweb-edu", "0" * 64)
 print(json.dumps({"code": root.rstrip("/").rsplit("/", 1)[-1], "signing": mode, "documents": n,
-                  "cpu_s": round(time.process_time() - t, 1), "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)}))
+                  "cpu_s": round(time.process_time() - t, 1), "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / ((1 << 20) if sys.platform == "darwin" else 1024), 1)}))

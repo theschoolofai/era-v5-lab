@@ -51,7 +51,9 @@ failure.json holds the reasons counted so far.
 
 Offline. Writes exclusively beneath ./out/. Train and heldout stay separate. No source text is printed or added to
 reports. The original clean.clean() and _run() execute; factories are wrapped only for counting. F2 is not part of this
-job. A pack the cleaner has no rules for is copied through with the status unsupported_passthrough.
+job. A pack the cleaner has no rules for is copied through with the status unsupported_passthrough, under the policy
+"passthrough_with_explicit_status". Under "refuse" (pipeline/clean.json, from cleaner v1.3) the job stops before it writes anything
+when a part's pack is not in the cleaner's table (clean._FAMILY), and names the packs.
 
 Resume. A part is finished when its report exists: the part is written first, the report last. An interrupted or failed
 job leaves job_state.json (what it was started with) and the parts it finished. Run it again with "resume": true in the
@@ -93,6 +95,7 @@ REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))  # python -I does not put the script's folder on sys.path
 import clean_manifest
 
+POLICIES = ('passthrough_with_explicit_status', 'refuse')  # what to do with a pack the cleaner does not know
 REQUIRED = ('clean', 'clean_sha256', 'manifest', 'manifest_sha256', 'expected_parts', 'batch_size', 'unsupported_policy', 'audit_samples')
 HASH_FIELDS = (pa.field('text_hash', pa.string()), pa.field('key_words', pa.int32()))  # added with "text_hash": true
 clean = None  # the cleaner module, set by load_clean()
@@ -136,6 +139,18 @@ def ledger_counts(ledger):
     if named:
         result['quarantine_samples'] = named[:QUARANTINE_SAMPLES]
     return result
+
+def refuse_unknown_packs(shards):
+    """Policy 'refuse': stop, before anything is written, when a part's pack is not in the cleaner's table (clean._FAMILY, the table
+    clean() itself checks from cleaner v1.3). Names every such pack and how many parts it has."""
+    unknown = {}
+    for shard in shards:
+        if shard['pack_id'] not in clean._FAMILY:
+            unknown.setdefault(shard['pack_id'], []).append(shard['path'])
+    if unknown:
+        raise JobError(f"{len(unknown)} pack(s) of the manifest are not in the cleaner's table ({clean.__file__}): "
+                       + '; '.join(f'{pack} ({len(parts)} part(s))' for pack, parts in sorted(unknown.items()))
+                       + ". Register them in the cleaner and pin its new sha256, or take them out of the manifest.")
 
 
 @cache
@@ -668,8 +683,8 @@ def main(argv=None):
         raise JobError('the config lacks input_root or output_root (or pass --input-root and --out)')
     if config.get('optional_f2'):
         raise JobError('this job runs clean.py only; F2 is its own stage')
-    if config['unsupported_policy'] != 'passthrough_with_explicit_status':
-        raise JobError('unsupported pack policy must be explicit')
+    if config['unsupported_policy'] not in POLICIES:
+        raise JobError('unsupported pack policy must be explicit: ' + ' or '.join(POLICIES))
     if type(config['batch_size']) is not int or config['batch_size'] < 1:
         raise JobError('batch_size must be a positive integer')
     if type(config['audit_samples']) is not int or config['audit_samples'] < 0:
@@ -698,6 +713,8 @@ def main(argv=None):
     load_clean(REPO / config['clean'], config['clean_sha256'])
     data = manifest(config, args.only)
     shards = [s for s in data['shards'] if not args.only or s['path'] in args.only]
+    if config['unsupported_policy'] == 'refuse':  # before the output folder is made: the run does not start
+        refuse_unknown_packs(shards)
     output = output_folder(args.out or config['output_root'])
     fingerprint = {'clean_sha256': config['clean_sha256'], 'runner_sha256': digest(Path(__file__)),
                    'manifest_sha256': config['manifest_sha256'], 'selected_parts': sorted(s['path'] for s in shards),

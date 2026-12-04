@@ -10,66 +10,77 @@ the #1298 review; projections are labelled as such, and give ranges where one sa
 | Data | Documents | Cleaned Parquet | Signature files | Per document | Ratio |
 |---|---:|---:|---:|---:|---:|
 | en-fineweb-edu + math-finemath, both splits (`fwfm_signature_size.txt`) | 100,940 | 207.7 MB | 729.9 MB | 7.2 KB | 3.5x |
-| All 38 packs of sample v0 (as reported in the #1298 review) | 1,432,487 | 1.8 GB | 7.8 GB | 5.4 KB | 4.3x |
+| All 38 packs of sample v0 (#1339 review, format 2) | 1,432,487 | | 8,407,946,979 B (8.4 GB) | 5.87 KB | 4.39x |
 
-Most of it is the word 5-gram hashes (8 bytes per word of cleaned text), kept so the global job never reads text; the
-signatures themselves are 1 KB per document (128 x uint64). Prose-heavy packs sit at the top of the range, code and short
-documents lower. **Per part: 5.4 to 7.2 KB x documents per part.**
+On all 38 packs the word 5-gram hashes are 54% of the bytes (8 bytes per word of cleaned text, kept so the global job never
+reads text) and the code-token hashes 21%; the signatures themselves are 1 KB per document (128 x uint64). Prose-heavy
+packs sit at the top of the range. **Per part: 5.9 to 7.2 KB x documents per part.**
 
 | Documents per part | Per part | 1,200 parts |
 |---:|---:|---:|
-| 16.9k (sample v0 mean, held-out parts included) | 91 to 122 MB | 110 to 146 GB |
-| 30k (sample v0 train parts) | 162 to 216 MB | 194 to 259 GB |
-| 50k | 270 to 360 MB | 324 to 432 GB |
-| 100k | 540 to 720 MB | 648 to 864 GB |
+| 16.9k (sample v0 mean, held-out parts included) | 99 to 122 MB | 119 to 146 GB |
+| 30k (sample v0 train parts) | 176 to 216 MB | 211 to 259 GB |
+| 50k | 294 to 360 MB | 352 to 432 GB |
+| 100k | 587 to 720 MB | 704 to 864 GB |
 
 ## 2. The global job at about 1,200 parts (projected from measured costs)
 
-Measured (one process, 2-vCPU container):
+Measured:
 
-| Run | Documents | Candidates (word + code, 32x4) | Peak memory | Time |
+| Run | Documents | Candidates (word + code) | Peak memory (RSS) | Time |
 |---|---:|---:|---:|---:|
-| R2, en-fineweb-edu + math-finemath | 100,940 | 2,915 | 410 to 592 MB (runs differ) | 17.9 s cold (16.8 s reading 729.9 MB: about 43 MB/s); 1.6 to 2.1 s with the files in the page cache |
-| R2, 5-pack subset | 213,398 | 453,384 + 7,465 | 1,062 MB | 9.6 s |
-| Today's path, all 38 packs (`README_minhash_overlap.md`) | 1,432,487 | 646,651 + 27,352 | 2.0 GB main + 1.5 GB worker | |
-| R2 at 21x6, en-fineweb-edu + math-finemath | 100,940 | 309 (9.4x fewer, same 11 drops) | 477 MB | 1.6 s (page cache) |
+| R2, all 38 packs, 32x4 (#1339 review, macOS, CPU only) | 1,432,487 | 706,486 | 2.11 GB (1.47 KB per document) | |
+| R2, all 38 packs, 21x6 (same) | 1,432,487 | 49,701 (14x fewer; byte-identical drop list) | 1.80 GB (1.26 KB per document) | |
+| R2, en-fineweb-edu + math-finemath, 32x4 (this container) | 100,940 | 2,915 | 410 to 592 MB; of it at most 209 MB anonymous (`jobs/logs/2026-12-04-r2-followup-2/fwfm_fu2_global_dedup_summary.json`) | 17.9 s cold (16.8 s reading 729.9 MB: about 43 MB/s); 1.6 to 2.1 s with the files in the page cache |
+| R2, 5-pack subset, 32x4 (this container) | 213,398 | 453,384 + 7,465 | 1,062 MB | 9.6 s |
+| R2 at 21x6, en-fineweb-edu + math-finemath (this container) | 100,940 | 309 (9.4x fewer, same 11 drops) | 477 MB | 1.6 s (page cache) |
+
+On all 38 packs, 21x6 misses one pair that 32x4 finds (Jaccard exactly 0.80, ind-hi-sangraha-s); its document is still
+dropped through its cluster, so the drop list is the same.
+
+**RSS overstates what the job holds.** The word and code hashes are memory-mapped, and their pages count in RSS. On
+en-fineweb-edu + math-finemath, the verify stage adds 305 MB of file pages and almost no anonymous memory; the run's
+anonymous memory peaks at 209 MB (about 2 KB per document, most of it the interpreter's fixed cost) against an RSS of
+587 MB. The job now records both (`rss_now_mb_after_stage`: anon and file, Linux). The full-sample figures above are RSS,
+so they are an upper bound for what one worker must hold.
 
 What the projection uses:
-- **Memory per document: 1.5 to 5 KB.** The small R2 runs give 4 to 6 KB including the interpreter's fixed cost; today's
-  path on 1.43 M documents gives about 1.4 KB in its main process. The R2 job has not yet been measured at 1.43 M, so the
-  range stays wide (next step below).
-- **Memory per candidate: about 1 KB** (subset: +435 MB in the verify stage for 460,849 candidates).
-- **Candidates per document: 0.47 to 2.2** at 32x4 (all 38 packs: 0.47; the code-heavy subset: 2.2). Candidates follow
-  how many near copies the data holds, not the square of the documents: 6.7x the documents (subset to sample) gave 1.4x
-  the candidates. 21x6 divides them by about 9 (one measurement), at a recall of 0.998 at Jaccard 0.80 (32x4: 1.0).
+- **Memory per document: 1.26 KB at 21x6 and 1.47 KB at 32x4**, the full-sample RSS (candidates of a sample-like corpus
+  included). The upper end of the table adds the code-heavy subset's extra candidates (2.2 instead of 0.49 per document)
+  at up to 1 KB each.
+- **Candidates per document: 0.49 to 2.2 at 32x4** (all 38 packs; the code-heavy subset). Candidates follow how many near
+  copies the data holds, not the square of the documents. 21x6 divides them by 9.4 to 14 (two measurements); recall at
+  Jaccard 0.80 is 0.998 (32x4: 1.0), and on all 38 packs the drop list did not change.
 - **Compute: about 19 us per document** (load, H1, LSH, dedup) **and 12 us per candidate** (exact Jaccard and rules),
   both from the R2 subset run, with its files in the page cache.
 - **Reading: 43 MB/s**, the cold run above. The job reads every byte of the signature files once (each file's sha256 is
-  checked against its `.json`), so the read time is the signature size over the disk's rate.
+  checked against its `.json`), so the read time is the signature size over the disk's rate. Not included: when the
+  signature files are larger than the worker's memory, the verify stage reads each candidate's hashes at random offsets
+  and may read pages again; the sharded job's stage 5 (pairs grouped by part pair) is what removes that.
 
 | Documents per part | Documents (1,200 parts) | Bands | Candidates | Peak memory | Compute, one process | Reading the signature files at 43 MB/s |
 |---:|---:|---|---:|---:|---:|---:|
-| 16.9k | 20 M | 32x4 | 9 to 44 M | 40 to 145 GB | 0.15 to 0.25 h | 0.7 to 0.95 h (110 to 146 GB) |
-| | | **21x6** | 1 to 5 M | **31 to 106 GB** | 0.1 h | |
-| 30k | 36 M | 32x4 | 17 to 78 M | 71 to 258 GB | 0.25 to 0.45 h | 1.25 to 1.7 h (194 to 259 GB) |
-| | | 21x6 | 2 to 8 M | 56 to 188 GB | 0.2 h | |
-| 50k | 60 M | 32x4 | 28 to 130 M | 118 to 430 GB | 0.4 to 0.75 h | 2.1 to 2.8 h (324 to 432 GB) |
-| | | 21x6 | 3 to 14 M | 93 to 314 GB | 0.35 h | |
-| 100k | 120 M | 32x4 | 56 to 260 M | 236 to 860 GB | 0.8 to 1.5 h | 4.2 to 5.6 h (648 to 864 GB) |
-| | | 21x6 | 6 to 28 M | 186 to 627 GB | 0.7 h | |
+| 16.9k | 20 M | 32x4 | 10 to 45 M | 30 to 64 GB | 0.15 to 0.25 h | 0.8 to 0.95 h (119 to 146 GB) |
+| | | **21x6** | 0.7 to 5 M | **26 to 29 GB** | 0.1 h | |
+| 30k | 36 M | 32x4 | 18 to 79 M | 53 to 114 GB | 0.25 to 0.45 h | 1.4 to 1.7 h (211 to 259 GB) |
+| | | 21x6 | 1.3 to 8 M | 45 to 52 GB | 0.2 h | |
+| 50k | 60 M | 32x4 | 29 to 132 M | 88 to 191 GB | 0.4 to 0.75 h | 2.3 to 2.8 h (352 to 432 GB) |
+| | | 21x6 | 2 to 14 M | 76 to 87 GB | 0.35 h | |
+| 100k | 120 M | 32x4 | 59 to 264 M | 176 to 382 GB | 0.8 to 1.5 h | 4.6 to 5.6 h (704 to 864 GB) |
+| | | 21x6 | 4 to 28 M | 151 to 173 GB | 0.7 h | |
 
 So **memory is the hard limit, and reading the signature files takes longer than the compute.** At the cold rate
 measured here (43 MB/s, one process on this container's disk) one pass over the files takes about 1 h at 20 M documents
-and up to 5.6 h at 120 M; a faster disk, or the sharded stages reading parts in parallel, divides that. On a 64 GiB worker with 21x6 the one-process job fits **about 13 M documents at
-5 KB each, or up to about 44 M at 1.5 KB each**; 1,200 sample-sized parts (20 M) are inside that range, not safely below
-it. Until the per-document cost is measured at scale, the plan is: one worker up to about 10 M documents, the sharded job
-(section 3) beyond. The first step is to run R2's global job on the full sample's signature files (1.43 M documents, 7.8
-GB), which pins the per-document memory and tells whether 20 M needs sharding at all.
+and up to 5.6 h at 120 M; a faster disk, or the sharded stages reading parts in parallel, divides that. With 21x6 a
+64 GiB worker holds **about 48 to 55 M documents** at the full sample's per-document memory. The plan: **one worker up
+to 20 M documents now** (1,200 sample-sized parts, 26 to 29 GB), **up to about 40 M once the full-sample run is repeated
+on Linux with anonymous memory recorded**, and the sharded job (section 3) beyond. 21x6 is adopted after that same run
+confirms the drop list on Linux.
 
 The signing cost is inside the cleaning pass: about 1.5 ms per prose document and up to about 16 ms per code document
 (Pygments) per core, divided over the clean workers. Reading and signing one 53.6k-document part peaks at 518 MB (272 MB
-without signing; 1,135 MB before this follow-up spooled the hashes to disk), at about 13% more signing CPU
-(`clean_pass_memory.txt`).
+without signing; 1,135 MB before the #1339 spooling), at about 13% more signing CPU (`clean_pass_memory.txt`; 522 MiB and
++15% on macOS in the #1339 review).
 
 These are estimates from one sample: a corpus with more near copies (DCLM, Nemotron-CC) has more candidates per document,
 and large buckets of common boilerplate are capped by `max_bucket` (star edges). The largest single pack (en-dclm, about
@@ -92,10 +103,9 @@ measured sizes so each bucket fits the worker's budget (for example 4 GB).
 | 6. Clusters and drop list | qualifying pairs | compact ids for documents in pairs only; union-find; dedup.py's rules 0 to 4; `drop_list.csv` | documents in pairs |
 
 **Stage 6's memory.** Rule 1 (licence) drops whole packs' train documents, so it is written part by part without
-holding anything. The clusters hold only documents in qualifying pairs (at most twice the pairs): measured, qualifying
-pairs are 0.01% of the documents on en-fineweb-edu + math-finemath (11 for 100,940) and 1.1% on the code-heavy subset
-(2,378 for 213,398). At 120 M documents that is up to about 1.3 M pairs, so at most 2.6 M documents in pairs; with dedup.py's rules in Python at
-about 1 KB each, about 2.6 GB. A corpus with far more near copies is handled by splitting stage 6 by connected component:
+holding anything. The clusters hold only documents in qualifying pairs: on all 38 packs of sample v0, 47,984 of
+1,432,487 documents (3.4%) are in a qualifying pair (#1339 review). At 120 M documents that is about 4 M documents in
+pairs; with dedup.py's rules in Python at about 1 KB each, about 4 GB. A corpus with far more near copies is handled by splitting stage 6 by connected component:
 union-find on compact integer arrays (about 50 bytes per document in a pair, 0.6 GB for 12 M), then the survivor rules
 per component as independent jobs, since rules 0 to 4 decide within one cluster.
 
@@ -126,6 +136,8 @@ job per group, and every group but English is far below one worker's limit. That
 | Piece | State |
 |---|---|
 | Per-part signature files in the clean pass; one-worker global job; byte-identical to today's path | merged (#1298) |
-| Review fixes: number digests for every document, cleaned-manifest check (complete run, each part once), re-sign changed parts, kept_split, spooled hashes (cleaned up on every failure and on resume), rows_per_band (21x6 on 128-hash files), checked re-read inputs, versions, re-read counts | this PR |
-| R2's global job on the full sample's signature files (1.43 M documents): per-document memory at scale, and 21x6 against 32x4 there (the same drop list, or which documents differ: 21x6's recall check) | next, before sizing the first run or adopting 21x6 |
-| Sharded global job (stages 2 to 6 above) | next step (R2b), once the scope and the first run's size are known |
+| Review fixes: number digests for every document, cleaned-manifest check (complete run, each part once), re-sign changed parts, kept_split, spooled hashes (cleaned up on every failure and on resume), rows_per_band (21x6 on 128-hash files), checked re-read inputs, versions, re-read counts | merged (#1339) |
+| Review of #1339: a record must name its own part (old `.nums.json`), library versions equal across parts, a manifest needs its `parts` list and `complete_sample: true`, a back-fill sweeps its spool, anonymous and file memory per stage | this PR |
+| R2's global job on the full sample's signature files (1.43 M documents) | done on macOS in the #1339 review: 24,119 removed, byte-identical to today's path; 1.26 to 1.47 KB per document (RSS); 21x6 gives the same drop list |
+| The same run on Linux with anonymous memory recorded (`rss_now_mb_after_stage`) | next: raises the one-worker limit from 20 M to about 40 M documents, and adopts 21x6 |
+| Sharded global job (stages 2 to 6 above) | R2b, once the scope and the first run's size are known (TSAI's decision) |

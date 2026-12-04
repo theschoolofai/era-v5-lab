@@ -38,8 +38,11 @@ report, and a resume checks it again. The global job refuses a part whose files 
 signed with other settings, or that has files but no `.json`; with `manifest`, it also refuses a part missing from the
 signatures, one not in the manifest, one made from another version of the part, a manifest listing a part twice, and a
 manifest from a partial clean run (`complete_sample: false`). With `inputs`, a part read again must have the sha256 its
-signature files were made from. The back-fill signs a part again when its cleaned part changed. Spool files of a part that
-fails are removed, and a resumed clean job removes those of a killed worker.
+signature files were made from. Each `.json` must be the record of the part at its own path (a leftover such as a format-1
+`.nums.json` is refused, not read as a second part), and every part must have been signed with the same library versions
+(code tokens depend on pygments). The manifest must have a `parts` list and `complete_sample: true`. The back-fill signs
+a part again when its cleaned part changed. Spool files of a part that fails are removed; a resumed clean job and every
+back-fill remove those of a killed worker.
 
 ## The drop list's contract (for its readers, e.g. the loader in #1322)
 
@@ -73,7 +76,8 @@ files using the first 126 hashes, which are not the hashes a 126-hash signing dr
 
 - **One machine, in memory.** The global job holds the document table and the candidate pairs in memory, as
   `minhash_overlap.py` does. It stops before LSH above 3,037,000,499 documents, where the int64 pair key overflows
-  (#1143 review point 1). Sizes and the sharded design: `r2_scale_plan.md`.
+  (#1143 review point 1). Sizes and the sharded design: `r2_scale_plan.md`. Peak RSS counts the memory-mapped signature
+  pages; the summary's `rss_now_mb_after_stage` gives anonymous and file memory per stage (Linux), the part the job holds.
 - **Signature files are larger than signatures.** The word 5-gram hashes are about 8 bytes per word of cleaned text.
 - **Text/code pairs.** A pair of a code document and a prose document needs the prose document's code tokens under the
   code pack's lexer. With `inputs`, those few documents are read again, as today (`text_reread` counts documents and parts:
