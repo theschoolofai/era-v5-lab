@@ -24,7 +24,10 @@ Otherwise every part manifest names this drop list. With --stamp each one whose 
 (.tmp, then renamed) with the drop list's sha256, the summary's sha256 and the rows it drops in the part; a manifest that
 already names it is left as it is, so a second run changes nothing. Without --stamp nothing is changed: the report says
 what would be named. The report (--out, JSON) lists every part (raw sha256, cleaned sha256, rows dropped, status), counts
-and hashes only, never text.
+and hashes only, never text. It also copies what global_dedup_summary.json says the list is not sure of
+(global_dedup_limits: same_as_single_machine_path, mixed_code_text_pairs_unresolved, text_reread): in a streamed run the
+cleaned parts are gone, so rule 2 (url) decides nothing and text/code candidate pairs stay undecided. A .json under
+--parts that is not valid JSON is counted (counts.unreadable_json); one inside a parts/ folder is refused.
 EXIT 0 when every part manifest names (or, without --stamp, can name) this drop list; 1 otherwise.
 """
 from __future__ import annotations
@@ -46,12 +49,16 @@ def sha256(path):
 
 
 def read_part_manifests(folder):
-    """{"<split>/<pack>/<part>": (path, manifest)} and problems."""
-    found, problems = {}, []
+    """{"<split>/<pack>/<part>": (path, manifest)}, problems, and the .json files that are not valid JSON. One of those
+    in a parts/ folder may be a part manifest cut short (an interrupted sync), so it is a problem; elsewhere it is counted."""
+    found, problems, unreadable = {}, [], []
     for path in sorted(Path(folder).rglob("*.json")):
         try:
             m = json.loads(path.read_text(encoding="utf-8"))
-        except ValueError:
+        except (ValueError, UnicodeDecodeError):
+            unreadable.append(path)
+            if "parts" in path.relative_to(folder).parts:
+                problems.append(f"{path}: not valid JSON, in a parts/ folder (a part manifest cut short?)")
             continue
         if not isinstance(m, dict) or m.get("schema") != provenance.PART_SCHEMA:
             continue
@@ -83,7 +90,7 @@ def read_part_manifests(folder):
                             "files streamed under one part name; the drop list and the loader name a part by split, pack "
                             "and part name, so the stream must give each source file its own part name")
         found[key] = (path, m)
-    return found, problems
+    return found, problems, unreadable
 
 
 def drop_rows(drop_list):
@@ -103,7 +110,7 @@ def reconcile(parts_dir, drop_list, global_summary, stamp=False):
     if named != dl_sha:
         problems.append(f"{global_summary.name} names drop_list.csv {str(named)[:12]}…, the file given is {dl_sha[:12]}…")
     signed = {p["part"].replace("\\", "/"): p for p in gs.get("signature_parts") or []}
-    manifests, found_problems = read_part_manifests(parts_dir)
+    manifests, found_problems, unreadable = read_part_manifests(parts_dir)
     problems += found_problems
     shard_ids = Counter()  # Team 6's loader refuses a shard_id found twice: catch it here, before anything loads
     for path in Path(parts_dir).rglob("*.json"):
@@ -159,7 +166,11 @@ def reconcile(parts_dir, drop_list, global_summary, stamp=False):
             "code_sha256": hashlib.sha256(Path(__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
             "drop_list_sha256": dl_sha, "global_dedup_summary_sha256": gs_sha, "stamped": bool(stamp and not problems),
             "counts": {"parts": len(report), "drop_list_rows": sum(rows.values()),
-                       "by_status": dict(Counter(e["status"] for e in report))},
+                       "by_status": dict(Counter(e["status"] for e in report)), "unreadable_json": len(unreadable)},
+            # what global_dedup.py says the list is not sure of: a streamed run has no cleaned parts to read again, so
+            # rule 2 (url) decides nothing and text/code candidate pairs stay undecided (R2's summary, copied as it is)
+            "global_dedup_limits": {k: gs.get(k) for k in ("same_as_single_machine_path", "mixed_code_text_pairs_unresolved",
+                                                           "text_reread")},
             "ok": not problems, "problems": problems, "parts": report}
 
 

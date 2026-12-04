@@ -336,6 +336,8 @@ checksum S3 stored at upload and downloads nothing (TB-size checkpoints).
 | T13 | data-loader contract | our synthetic loader passes |
 | T14–T17 | fingerprints of sharded tensors, FSDP2 (GPU), real DTensors | equal to the full-tensor fingerprint |
 | T18–T23 | the DeepSpeed backend (`ds_ckpt.py`) | see `support/docs/deepspeed_impact.md` §1.12 |
+| T43 | the same state saved serially and with `V5_SAVE_THREADS=4` | same digest; the parallel save restores |
+| ZeRO-1 view | `ckpt/test_zero1_view.py`: ZeroMuon + ZeroAdamW + LogicalView (review repo code, cloned at a pinned commit by the test), 2 ranks, folder and moto S3 (started by the test) | resume bit-equal (serial, parallel, async); 2 → 1 restore continues the curve |
 | T24 | a second attempt claims the run while the first still trains | the first one's next commit is refused; pointer stays the second's |
 | T25 | the same with two real trainer processes | the old one exits 78 `FencedError`; none of its commits land after the claim |
 | T26 | conditional writes, folder store and S3 emulator | old version loses; 60 parallel appends lose no line; 4 claims at once never share an epoch |
@@ -406,8 +408,9 @@ Full list with LOW / MEDIUM / HIGH thresholds: CK-01 … CK-20 in
 
 ## 13. Not tested yet (honest list)
 
-- **Truly sharded state** (FSDP/ZeRO-3, expert parallel). The test trainer uses DDP, where every rank holds a
-  full copy, so "4 ranks → 1" is the easy case. Needs Team 05's model (week 2).
+- **Sharded state under ZeRO-3 / FSDP** (open item; not planned for the first run, TSAI 4 Dec). The first run is
+  EP + ZeRO-1 with LogicalView sharded save: ZeRO-1 is tested (`ckpt/test_zero1_view.py`, 2 ranks, same size
+  bit-equal and 2 → 1), expert parallel is not (`v5/dist/ep.py` is not in our review repository).
 - **Real S3 speed** on a multi-GB checkpoint (the emulator is in memory).
 - **Real GPU stall**: `support/tools/bench_save.py` on Kaggle's GPUs now, the GPU node in week 2.
 - Protected cadence N (Team 09), the RPO cap (instructor), model size (config due 31 Oct).

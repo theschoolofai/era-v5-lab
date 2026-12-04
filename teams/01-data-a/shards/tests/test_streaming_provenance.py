@@ -378,6 +378,23 @@ def test_reconcile_names_the_applied_drop_list_in_every_part_manifest(streamed, 
     assert {p: p.read_bytes() for p in store.rglob("parts/**/*.json")} == before
 
 
+def test_reconcile_reports_what_the_global_dedup_is_not_sure_of_and_unreadable_files(streamed, tmp_path):
+    store, cleaned = streamed
+    dl, gs = global_dedup(tmp_path / "gd", cleaned, [])
+    limits = {"same_as_single_machine_path": "not guaranteed: no inputs, so rule 2 (url) decides nothing",
+              "mixed_code_text_pairs_unresolved": 2, "text_reread": {"documents": 0, "parts": 0}}
+    summary = json.loads(gs.read_text(encoding="utf-8"))
+    gs.write_text(json.dumps({**summary, **limits}), encoding="utf-8")
+    r = rdl.reconcile(store, dl, gs)
+    assert r["ok"] and r["global_dedup_limits"] == limits and r["counts"]["unreadable_json"] == 0
+    (store / "pk-a" / "notes.json").write_text("{not json", encoding="utf-8")       # not a part manifest: counted
+    r = rdl.reconcile(store, dl, gs)
+    assert r["ok"] and r["counts"]["unreadable_json"] == 1
+    (store / "pk-a" / "parts" / "train" / "cut.parquet.json").write_text('{"schema": "part-prov', encoding="utf-8")
+    r = rdl.reconcile(store, dl, gs, stamp=True)                                       # a part manifest cut short: refused
+    assert not r["ok"] and not r["stamped"] and any("not valid JSON, in a parts/ folder" in p for p in r["problems"])
+
+
 def test_reconcile_refuses_a_part_manifest_that_names_another_drop_list(streamed, tmp_path):
     store, cleaned = streamed
     dl, gs = global_dedup(tmp_path / "gd1", cleaned, [])
@@ -633,3 +650,40 @@ def test_a_parts_copy_without_its_summary_is_a_named_problem(streamed, tmp_path)
     (store / "pk-b/shards_summary.json").write_text("not json", encoding="utf-8")
     r = rdl.reconcile(store, dl, gs, stamp=True)
     assert not r["ok"] and sum("its shards_summary.json says None" in p for p in r["problems"]) == 2
+
+
+# --- clean_job.py --claim: a production part outside the run of record's sample manifest -----------------------------------
+
+def claim_of(work, part="train/pk-a/part-00000.parquet"):
+    entry = json.loads((work / "00-clean/job_summary.json").read_text(encoding="utf-8"))["parts"][0]
+    return {"schema": "part-claim-v1", "part": part, "sha256": entry["input_sha256"], "bytes": 1234, "rows": entry["input_rows"]}
+
+
+def test_a_part_cleaned_by_claim_records_the_mode_and_the_claim(work, cfg, table, tmp_path, dictionary):
+    edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)", claim=claim_of(work))
+    p = load(work, cfg)
+    assert p["clean"]["scope"] == "streaming (claim)" and p["clean"]["claim"] == claim_of(work)
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    m = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert m["clean"]["scope"] == "streaming (claim)" and m["clean"]["claim"]["sha256"] == m["raw_input"]["sha256"]
+    assert m["clean"]["config_sha256"] == sha(cfg)  # the config of record, unchanged by the claim
+
+
+def test_a_part_cleaned_from_the_manifest_records_its_scope_and_no_claim(work, cfg):
+    edit_json(work / "00-clean/job_summary.json", scope="partial (--only)")
+    p = load(work, cfg)
+    assert p["clean"]["scope"] == "partial (--only)" and "claim" not in p["clean"]
+
+
+@pytest.mark.parametrize("key,value", [("part", "train/pk-a/part-00009.parquet"), ("sha256", "9" * 64), ("rows", 99)])
+def test_a_claim_that_is_not_the_clean_jobs_part_stops_it(work, cfg, key, value):
+    edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)", claim={**claim_of(work), key: value})
+    with pytest.raises(provenance.Stop, match=f"the clean job's claim gives {key}"):
+        load(work, cfg)
+
+
+def test_a_claim_scope_without_its_claim_stops_the_part(work, cfg):
+    edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)")
+    with pytest.raises(provenance.Stop, match="without the claim"):
+        load(work, cfg)

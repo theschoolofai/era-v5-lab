@@ -44,6 +44,28 @@ signature files were made from. Each `.json` must be the record of the part at i
 a part again when its cleaned part changed. Spool files of a part that fails are removed; a resumed clean job and every
 back-fill remove those of a killed worker.
 
+## A streamed run (R7)
+
+In a streamed run (`teams/02-data-b/pipeline/stream_v1.py`) each worker cleans, filters and shards one part, uploads the
+shards output to `out/<part id>/` in the run's store, and deletes its folder; the cleaned parts and the clean job's
+manifest are gone. The shards stage keeps the part's signature files and a part manifest
+(`parts/<split>/<pack>/<part>.parquet.json`, `part-provenance-v1`) in that output, so they are uploaded with the shards.
+Sync the store to a local folder and give it as `store`, with the stream's `queue.jsonl` as `queue`, in place of
+`signatures` and `manifest`:
+
+- every queued part must have `done/<part id>.json` and an upload, and nothing else may be uploaded: a part that never
+  streamed, or an upload from another queue, stops the job;
+- the part manifests take the cleaned manifest's place: each part's signature files must have been made from the cleaned
+  part it records (sha256, rows and every file's sha256), a part name may appear in one upload only, and a part manifest
+  must name its signature files;
+- the summary's `manifest_checked` gives the part manifests, the queued parts, the queue's sha256 and the rows.
+
+Without the cleaned parts, `inputs` is `""`: rule 2 (url) decides nothing and text/code pairs are counted as unresolved
+(`same_as_single_machine_path` says so). The drop list is the same as the signature-folder run's on the same parts
+(`test_a_streamed_run_gives_the_same_drop_list_as_the_signature_folder`). The run of record's config:
+`jobs/2026-12-04-corpus-v1-stream-v13-global-dedup/global_dedup.json`. After it, `shards/reconcile_drop_list.py`
+names the list in every part manifest.
+
 ## The drop list's contract (for its readers, e.g. the loader in #1322)
 
 - **Columns.** The first five are those of `dedup.py`'s `remove_list.csv`: `pack_id`, `split`, `part`, `row_in_part`,
@@ -71,6 +93,14 @@ files using the first 126 hashes, which are not the hashes a 126-hash signing dr
 (default false; true only for a test or a hand-picked subset of parts), `expected_packs`,
 `inputs` (cleaned parts, optional: rule 2's url and the rare text/code pairs), and `dedup.py`'s `cross_pack`, `pack_order`,
 `licence_usable`, `default_licence_usable`, `gold_dirs`. Example: `global_dedup.json`.
+
+## Writing the outputs
+
+`drop_list.csv` and `global_dedup_summary.json` are each written to a temporary file next to them, flushed to disk and
+renamed over the old one, so a reader sees the old file or the whole new one, never part of it. The summary is written
+last and names the drop list's sha256, so it is the run's "complete" mark; a rerun removes the old summary before it
+writes anything, so a run that stops midway leaves no summary at all, never an old "complete" next to new files. (On
+Windows the summary is now written with `\n` line ends, as `drop_list.csv` already was.)
 
 ## Limits
 

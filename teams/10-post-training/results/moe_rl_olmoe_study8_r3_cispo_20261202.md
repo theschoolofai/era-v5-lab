@@ -89,3 +89,49 @@ Study harness code and per-run archives live outside this repository. Three inde
 | Study report (`RESULTS_STUDY8.md`, 3x byte-identical) | `7709484e1fb366817270995041dc7c7c4ff8ded4ad5f6a13d726acaa56630c2f` |
 
 [Selected aggregate run logs](study8_run_evidence.json)
+
+## Reproduce the aggregate analysis
+
+**Not reproducible from this repository alone.** The aggregate reports and selected logs are public. The commands below require the retained study workspace, its analysis harness and the original inputs. Paths are relative to the named study workspace. The replay checks analysis of a recorded execution. It does not repeat model training.
+
+The capture timing and training arms came from the same 80 GB GPU class in attempt 7. The run did not record a complete parameter-by-parameter census of missing and zero gradients under replay.
+
+Workspace `study8_moe_frontier`. Harness SHA-256 `0a1e4b3306dada90e14385adee7c030be4d184c51f4e79838890b09b919f89d4`.
+
+```sh
+python3 exec/analyze_s8.py --raw attempt7/raw --out replay_output
+```
+
+Expected `RESULTS_STUDY8.json` SHA-256: `23bf3e68be45d3d8dbf15d95f608452357d627347bc31043779cfdf0031385a9`. Input SHA-256 values:
+
+```text
+181909d7b9fc71f4f9a2e2f911826c9385c2610e64a080ab75ecfcf0e4eed7b1  attempt7/raw/A0/arm.json
+71daa76320f23a03ab5bf9c820c443ff39649f1d51e35950d7ca0d0d84e4f29d  attempt7/raw/A0/config.json
+800b8e5320654e1137a3f6fcd131286dfb52d1e7357e45f0328f1fc4a30aa27e  attempt7/raw/A0/done.json
+9a8e5e47bc7e300a86eced155b6cc87869536a154f55e2dbf49180e649530012  attempt7/raw/A0/heldout.json
+d7737d4f952457b9bc792503a0605f496f503943f061f62ffbcce5fb11388238  attempt7/raw/A0/steps.json
+f15e24435abd80fd74def0e1eabf83c41edb09ce4a7db99fb6aa8fb44c299d2f  attempt7/raw/A1/arm.json
+d91e320b2ca3c68a118e7fb26aa9f46a23d2815e5511a21b5b6e4503ba5904b9  attempt7/raw/A1/config.json
+5950f9ce1f314e9c1b210a616415ff97a282c78610be90932fe80e59e2905766  attempt7/raw/A1/done.json
+27c988637b9e51b6da11b8f38fdb1c9f3324cf2318401d2c77ed0630bf49b72c  attempt7/raw/A1/heldout.json
+428b91369f6d8bc27b7ad03e76f0aeace9b320a2f74d26e4882cd5bac56e5fbf  attempt7/raw/A1/steps.json
+c6c331097e33e5328e7ceeb7f554b2a36d4ef1c81f6a670af7beb4ffeb8e47b6  attempt7/raw/A2/arm.json
+f061060b2b03b529ed4d5863e6decf80d2e9b785d67b2cae585c32fb550462d5  attempt7/raw/A2/config.json
+4e716cae49ff737f810220d6286a44248cd910d1db84452f037163b8e5d5f2df  attempt7/raw/A2/done.json
+50cd46ff2c9da422263365dc0b3dcf04496a0b446e69b449ea2513767aef5124  attempt7/raw/A2/heldout.json
+6fe95a83b4db7d2e9b59777ee60039b707680a18a999ff00f4aba19afb0a7f6e  attempt7/raw/A2/steps.json
+5ff1d1879c4ea56a6377910e6a86886cd49f8cd7d39ece6f76c5e17522c528e7  attempt7/raw/A3/arm.json
+d600bbb128ff9e69f7165f894dc0ec60ac0c13f9c51cf8cacbc1c4a3cce17c5f  attempt7/raw/A3/config.json
+32b0bf283d9f0c0fe83ff3e389ac47152544edfdbf573c6c8deb272b3d1cd2b6  attempt7/raw/A3/done.json
+b782f0206dbf898d4baad9d36f2dd8a2ae6858783ca9d2ba29e5aa6846427129  attempt7/raw/A3/heldout.json
+0859af8b86100b57ff82610e099a4393f64b8b67bfcda41426853cae08eef125  attempt7/raw/A3/steps.json
+4d2d041fe93917394a1be14afdfa7a686f456995313c1dd874cc6074df535b7c  attempt7/raw/A4/arm.json
+d90e278fb5444adca11f6e4f2e1cfa37c8880129d59749ad618748624f7cd4ee  attempt7/raw/A4/config.json
+e59ab94d57b8de4df36f339e485bf609fe1c6b31ee865c3a17f5e1d1520ad706  attempt7/raw/A4/done.json
+11c79fbc123465ea4702c2065a6c22cb6754d70aa71cc9594242e847cde75e7a  attempt7/raw/A4/heldout.json
+4220d32992a7f25a3f77c5c1fbe7ac5ef983eb5f26902acbeaba77de0caa6d0b  attempt7/raw/A4/steps.json
+71daa76320f23a03ab5bf9c820c443ff39649f1d51e35950d7ca0d0d84e4f29d  attempt7/raw/stage0/config.json
+e88c1645d5795a62be03b9cd713668623fbb865858cd55ad5a1851e1a3acbaa4  attempt7/raw/stage0/done.json
+95ab7d22572fbc91a4a716ebacc08e584937970aff116af3ccb4f81091d27652  attempt7/raw/stage0/heldout.json
+ae8087f301554ea700f2cff5fb2eed5aacbf947772a674045dde6f1d92565bea  attempt7/raw/stage0/stage0c.json
+```
