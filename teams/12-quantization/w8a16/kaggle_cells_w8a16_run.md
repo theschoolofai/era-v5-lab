@@ -1,4 +1,4 @@
-# W8A16 procedure of #1372: the real run (needs a GPU of compute capability 8.0 or higher: L4, A100 or newer)
+# W8A16 procedure of #1372: the real run (needs a GPU of compute capability 8.0 or higher)
 Notebook settings: one such GPU, Internet On. Secrets: CKPT_URL, MANIFEST_URL, SUMMARY_URL (signed links of checkpoint.pt, manifest.json, summary.json), HF_TOKEN (Hugging Face read token of an account that accepted the ai4bharat/MILU terms).
 Check first: `!nvidia-smi --query-gpu=memory.total,compute_cap --format=csv,noheader` must show compute_cap 8.0 or higher. If it shows 7.5 or lower, stop: the quantized run is refused.
 
