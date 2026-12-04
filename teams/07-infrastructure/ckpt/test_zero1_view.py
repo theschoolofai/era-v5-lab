@@ -89,7 +89,7 @@ def run(request, tmp_path, monkeypatch, review_repo):
                             "--ckpt-out", str(out), *map(str, args)], env=env, capture_output=True, text=True, timeout=600)
         assert p.returncode == 0, p.stderr[-3000:]
         return json.loads(out.read_text())
-    go.remote = remote
+    go.remote, go.store = remote, request.param
     return go
 
 
@@ -126,3 +126,19 @@ def test_zero1_state_is_sharded_and_every_share_saved(run):
 
 def _f(bits: str) -> float:
     return struct.unpack(">d", bytes.fromhex(bits))[0]
+
+
+@pytest.mark.parametrize("saved,restored", [(2, 3), (3, 2), (2, 4), (4, 2)])
+def test_zero1_reshard_to_another_world_size(run, saved, restored):
+    """ZeRO-1 state saved on one world size restores on another, uneven splits included (3 ranks): every share is
+    found under its logical key. Steps 5-6 within 1e-5 of the run that never stopped (only the summation order
+    differs). The folder store is enough here: S3 is covered by the tests above."""
+    if run.store != "folder":
+        pytest.skip("reshard covered on the folder store")
+    straight = run("straight", "--ckpt-run-id", "s", "--ckpt-steps", 6, world=saved)
+    run("first", "--ckpt-run-id", "w", "--ckpt-steps", 4, "--ckpt-save-at", 4, world=saved)
+    moved = run("moved", "--ckpt-run-id", "w", "--ckpt-steps", 6, "--ckpt-resume", world=restored)
+    assert moved["restore"]["step"] == 4 and moved["restore"].get("resharded") is True
+    for step in ("5", "6"):
+        a, b = _f(moved["losses"][step]), _f(straight["losses"][step])
+        assert abs(a - b) <= 1e-5 * abs(b), (saved, restored, step, a, b)

@@ -59,7 +59,7 @@ def main():
     if zero:
         assert {type(o).__name__ for o in optims} == {"ZeroMuon", "ZeroAdamW"}, optims
     ddp = torch.nn.parallel.DistributedDataParallel(model) if world > 1 else model
-    loader = SyntheticLoader(SEED, 8, r, world)
+    loader = SyntheticLoader(SEED, 12, r, world)   # 12: divides by 1, 2, 3 and 4 ranks
     probe = make_probe_fn(SEED)
     ck = Checkpointer(a.ckpt_run_id, a.ckpt_local, a.ckpt_remote, seed=SEED)
     ck.view = LogicalView(model, None, zero=zero) if zero else None   # as v5/dist/setup.py parallelize() does
