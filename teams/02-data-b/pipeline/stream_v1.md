@@ -62,7 +62,8 @@ refuses.
   In a stream they run once over the cleaned parts' hashes (the clean job's `text_hash`, #898), or over an incremental
   index. That is Team 1's and TSAI's decision, and the template leaves those stages out.
 - **The production stage commands** need a Data A run folder (`cfg/clean.json`, `pipeline_manifest.json`) and the
-  pinned tokenizer: TSAI runs them.
+  pinned tokenizer. One real part has run with Team 1's run of record (below, "One real raw part end to end"); the
+  production run's own run folder is TSAI's.
 - **One part at a time**, plus one download ahead, in each worker. To go faster, run several workers on the same queue
   and store, each with its own `--worker-id`: the part claims (below) keep them from doing the same part.
 - **S3 uploads of up to 5 GiB** (one PUT). A bigger output is refused with a clear error. A multipart upload's checksum
@@ -209,9 +210,100 @@ bucket's own access rules (who may write `/corpus/private/`) are on TSAI's side.
 any way (compresses or re-encodes them) is not caught by the sha256 check; the upload list is what keeps such files
 out, so it should name only the stage's real output types.
 
+## Pins and counts in the done marker (TSAI's condition 2 on #1297)
+
+`done/<part>.json` holds, next to `part`, `outputs` and `at`:
+- `pins`: `tokenizer_sha256` (the dictionary), `cleaning_pipeline_sha256`, `cleaner_sha256` and
+  `cleaner_config_sha256` (the clean.py that ran and its config), `f2` (`run` or `not run by decision`) and
+  `f2_set_sha256`, and `script_commit` (the commit of this repository's code);
+- `counts`: `shards`, `docs`, `tokens`, `rows_raw` (rows into the cleaner) and `rows_clean` (rows out of it).
+
+`done_record()` reads them from the manifests that Team 1's `run_shards.py` writes in streaming mode: the shard
+manifests (`shard-v1`) and the part manifest (`part-provenance-v1`, with the clean job's summary and the F2 record).
+Every pin must be in every manifest that has the field, well formed (64 hex), and the same everywhere. An empty F2 set
+is accepted only when every part manifest says F2 was "not run by decision" (Team 1's no-F2 mode, #1392). It runs
+right after the stages, before the upload: when a pin or count is missing, the part fails (`state/<part>.json` names
+what is missing), nothing is uploaded, and no done marker is written. The done marker is still the last write, after
+the last claim renewal (Sourav's note on #1330).
+
+`script_commit` is `git rev-parse HEAD` of the checkout that runs. The run is refused (exit 2) when a tracked file has
+changes that are not committed, because the commit would not name the code that runs. `--script-commit <40 hex>` names
+it where there is no `.git` (a copied folder on a worker); anything else is refused.
+
+## One real raw part end to end (TSAI's condition 1 on #1297)
+
+The part is `ind-sa-fw2`'s only file in `supply/source_list_v1_files.csv`: FineWeb-2 `data/san_Deva/train/000_00000.parquet`
+at revision `af9c1333`, 88,005,869 bytes, sha256 `4faaa641…`. It ran through `stream_v1.py` with a `LocalStore`, from
+the repository root, on a laptop CPU, with Team 1's code on main:
+
+| Stage | Command (stages file) | What it uses |
+|---|---|---|
+| part | `hub_to_part_v1.py` | the Hub file to one part with the week-1 columns (`doc_id` = first 16 hex of the text's sha256, as in the week-1 packs; the text byte for byte) and its `part-claim-v1` |
+| clean | `clean_job.py --claim` (#1385) | cleaner v1.3 (`5136c82d`) with the run of record's `cfg/clean.json` (corpus-v1-stream-v13, #1382; config sha256 `fe9534f1…`), MinHash on |
+| f2 (second run only) | `f2_part.py` | G9's fingerprint set v3.2 (`6d579bdf…`) |
+| shards | `run_shards.py` (`--no-f2` in the first run, #1392) | G3's frozen p1536 tokenizer (`teams/03-tokenizer/release/tokenizer.json`, sha256 `e6b93a93…`), the run of record's `pipeline_manifest.json` and pack table; it checks the shards it wrote (`verify_shards.py`, including the first and last document against the part) before it exits 0 |
+
+```bash
+python3 -I teams/02-data-b/pipeline/stream_v1.py make-queue --source-list teams/02-data-b/supply/source_list_v1_files.csv \
+    --pack ind-sa-fw2 --out out/r1/queue.jsonl
+python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue out/r1/queue.jsonl --worker-class shared \
+    --stages teams/02-data-b/pipeline/stages_fw2_part_nof2.json --store out/r1/corpus/shared --work out/r1/work \
+    --worker-id r1-w1 --claim-ttl 20 --idle-shutdown 21 --poll 5
+```
+
+The Python environment needs Team 1's `tree-sitter==0.26.0` and `tree-sitter-language-pack==1.22.1`
+(`jobs/2026-11-19-first-training/requirements_pipeline.txt`); without them `clean_job.py` stops at its start (the first
+try here did, and the part failed with nothing uploaded and no done marker).
+
+| Step | No F2 (`stages_fw2_part_nof2.json`, commit `fd5c6d0e`) | With F2 (`stages_fw2_part_f2.json`, commit `c5e614c8`) |
+|---|---|---|
+| download | 88,005,869 bytes in 11 s; sha256 = the pin | the same, 4 s |
+| part | 21,453 rows; part sha256 `f000e83f…`, 135,401,492 bytes | the same part, byte for byte |
+| clean | 64.3 s: 21,453 rows in, 20,808 out (keep 11,007, fix 9,801, drop 645), 0 errors | the same: 64.7 s, the same counts |
+| f2 | not run by decision | 58.0 s (set load 3.0 s): 20,808 rows, 0 dropped, 0 errors |
+| shards | writer 29.9 s: 1 shard (`ind-sa-fw2-train-000000`), 20,808 docs, 54,819,834 tokens; `verified: true`, no problems; `decontam_set_sha256` `""` | writer 30.0 s: the same `.bin`, `.idx.npy` and `.docs.parquet`, byte for byte (`16572d37…`, `b1d07256…`, `acec9190…`); `verified: true`, no problems; `decontam_set_sha256` `6d579bdf…`; `cleaning_pipeline_sha256` `487789af…`, the same as Team 1's streamed part of record |
+| upload | 16 files uploaded and read back (the shard, its manifest, `.docs.parquet`, quality report, `cleaning_pipeline.json`, `shards_summary.json`, the part manifest, 8 MinHash files); `.dump.md` left out (skip list) | 16 files, the same names; `.dump.md` left out |
+| claim to done marker | 108 s | 160 s |
+
+Checks on the uploaded files (no-F2 run):
+- `check_shard_v1.py` on the uploaded shard: no problem (20,808 documents, 54,819,834 tokens, one EOS at the end of
+  each).
+- Every document of the shard, decoded with the p1536 tokenizer, against the raw Hub text with the same `doc_id`
+  (the file downloaded again, sha256 checked): 11,007 decode to the raw text exactly (after the tokenizer's NFC), which
+  is the cleaner's `keep` count; the other 9,801 differ, which is its `fix` count; no `doc_id` is missing.
+- This file holds no ZWJ or ZWNJ (0 in 21,453 documents), so this part does not test joiners.
+- The same command again: done 0, skipped 1; the store is unchanged.
+- The same command with `stream_v1.md` edited and not committed: refused (exit 2), nothing read or written.
+
+The done marker of the no-F2 run (`outputs`: the 16 files, each with key, bytes and sha256):
+
+```json
+{
+ "part": "ind-sa-fw2--data__san_Deva__train__000_00000.parquet",
+ "outputs": "[16 entries: key, bytes, sha256]",
+ "at": "2026-12-04T15:42:24Z",
+ "pins": {
+  "cleaner_config_sha256": "fe9534f145f5ea4584459fa3dbfce8ec08c68dec2dae966666b4607a32d0b32d",
+  "cleaner_sha256": "5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a",
+  "cleaning_pipeline_sha256": "f6648e9448fee6286a0402c11580d221eedb11e8e51b1d3c267d8718fe077388",
+  "f2": "not run by decision",
+  "f2_set_sha256": "",
+  "script_commit": "fd5c6d0eef511adf0005a31d9dc910e82336a189",
+  "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+ },
+ "counts": {
+  "docs": 20808,
+  "rows_clean": 20808,
+  "rows_raw": 21453,
+  "shards": 1,
+  "tokens": 54819834
+ }
+}
+```
+
 ## Tests
 
-`cd teams/02-data-b/pipeline && python3 test_stream_v1.py`: 173 CPU tests on tiny shards in a temporary
+`cd teams/02-data-b/pipeline && python3 test_stream_v1.py`: 178 CPU tests on tiny shards in a temporary
 folder (no network except a server on 127.0.0.1, no AWS). They cover:
 - every part done, every upload verified, the raw files deleted;
 - a second run redoes nothing;
@@ -261,6 +353,17 @@ folder (no network except a server on 127.0.0.1, no AWS). They cover:
   own store; the Team 1 template uploads every file of Team 1's streamed part of record and the MinHash
   files; a failed download's raw file is kept for its retries and deleted when the part is given up, also after
   failed claims; a part done elsewhere loses its leftover raw files.
+- T02 R1 condition 2 (`DoneRecord`, 5 tests): the done marker holds the pins and counts read from the manifests of the
+  last stage; a part whose part manifest lacks the tokenizer pin fails with nothing uploaded and no done marker; an F2
+  set that is missing in one shard, an empty set without "not run by decision", a part manifest without its cleaner
+  record, a shard without a token count, two different tokenizers, a commit that is not 40 hex, and an output with no
+  manifest are each refused; `main()` refuses `--script-commit abc123` before the store is opened and pins a good one;
+  `script_commit_of()` gives HEAD of a clean checkout (an untracked file is allowed) and refuses a changed tracked file
+  and a folder that is not a checkout.
+
+`python3 test_hub_to_part_v1.py`: 2 tests of the first stage of a real part: the week-1 columns, the text byte for
+byte (with a ZWJ and a ZWNJ), the claim's sha256, bytes and rows; a Hub `test` folder becomes `heldout`; a bad part id
+and a row without text stop the stage.
 
 ## Files
 
@@ -270,4 +373,8 @@ folder (no network except a server on 127.0.0.1, no AWS). They cover:
 | `check_shard_v1.py` | the rehearsal stage (numpy) |
 | `stages_sample1pct.json` | the rehearsal's stage list and upload list |
 | `stages_team1_template.json` | Team 1's per-part stages and upload list, to fill in and run on TSAI's side |
-| `test_stream_v1.py` | 173 tests |
+| `stages_fw2_part_nof2.json` | the stages of the real `ind-sa-fw2` part run (T02 R1 condition 1): part, clean, shards with `--no-f2` |
+| `stages_fw2_part_f2.json` | the same with Team 1's per-part F2 (set v3.2) between clean and shards |
+| `hub_to_part_v1.py` | the first of those stages: a raw Hub file to one week-1-schema part and its part claim |
+| `test_stream_v1.py` | 178 tests |
+| `test_hub_to_part_v1.py` | 2 tests |
