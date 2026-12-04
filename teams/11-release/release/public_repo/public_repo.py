@@ -46,6 +46,8 @@ HARDWARE = re.compile("|".join((
     r"\b(?:[TLP]4|M[1-9]) (?:GPUs?|runtime|case|x2|\(\d+(?:\.\d+)? (?:cores|GB))", r", [TLP]4\)",
     r"\b(?:EP" r"YC|Xe" r"on|Ryz" r"en|Threadrip" r"per|MacBo" r"ok)\b", r"\bApple M\d", r"\bM[1-9] (?:Pro|Max|Ultra)\b",
     r"\b(?:p[2-6]|g[4-7])[a-z]{0,2}\.(?:\d+x)?large\b")).encode("utf-8"))
+# Some files use such a short word for something else, such as a test name. The layout lists those files.
+SHORT = re.compile(rb"(?<![\w./#-])[TLP]4s?(?![\w-])")
 PATH = re.compile(r"teams/(\d\d-[a-z0-9-]+)/([A-Za-z0-9_][A-Za-z0-9_./-]*)")
 
 
@@ -110,10 +112,16 @@ def read(root, f):
         return h.read()
 
 
-def hardware(root, kept):
-    """Files that name a hardware model, with the first line."""
-    rows = ((f, line_of(read(root, f), HARDWARE)) for f in kept)
-    return [f"{f} line {n}" for f, n in rows if n]
+def hardware(root, kept, short_ok=()):
+    """Files that name a hardware model, with the first line. A file in short_ok uses the short words for something else."""
+    out = [f"{f} is listed for a short word and does not go in" for f in sorted(set(short_ok) - set(kept))]
+    for f in kept:
+        data = read(root, f)
+        short = 0 if f in short_ok or b"\0" in data[:8000] else line_of(data, SHORT)
+        n = min((n for n in (line_of(data, HARDWARE), short) if n), default=0)
+        if n:
+            out.append(f"{f} line {n}")
+    return out
 
 
 def held_back(root, kept, rule):
@@ -259,7 +267,7 @@ def main(argv=None):
         allow = layout.get("allow_large", {})
         big = large(src, kept, layout["max_file_mb"], allow)
         secret = [f"{k}: {r}" for k, rows in sorted(scan(src, kept, SECRETS).items()) for r in rows]
-        names, head = hardware(src, kept), held_back(src, kept, layout.get("held_back"))
+        names, head = hardware(src, kept, layout.get("short_words", ())), held_back(src, kept, layout.get("held_back"))
         for f in sorted(allow):
             print(f"allowed by name: {f}" + ("" if any(b.startswith(f + " ") for b in big) else ", sha256 ok"))
         for why, rows in sorted(layout.get("left_out", {}).items()):
