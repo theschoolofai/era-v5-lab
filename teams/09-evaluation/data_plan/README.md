@@ -179,10 +179,12 @@ source's row in this plan.
 
 ## Open points for TSAI
 
-1. Store prefixes: `corpus/private/eval/<lane>/` follows #1394's private convention. Is that the prefix you want?
-2. The IndicGenBench rows and MMLU-Pro science are diagnostic and need your OK for lab checkpoints (R2, #1413).
-3. Our `post_training` lane is Team 9's scorer inputs. Team 10's `mini_benchmarks` set in #1394 is their generation
-   benchmarks. We keep the two separate. Please confirm.
+1. Store prefix: `corpus/private/eval/<lane>/`, the TSAI-only side of `teams/02-data-b/pipeline/stream_v1.md`, as
+   #1394 uses for its private sets. Is that the prefix you want?
+2. May the IndicGenBench rows (XQuAD-IN, CrossSum-IN) run as label-only diagnostics on lab checkpoints, as you
+   approved ARC-Easy, HumanEval and MBPP on #929? (MMLU-Pro is already allowed by Decision 7.)
+3. Team 10's #1394 also has a `mini_benchmarks` set: their post-training generation benchmarks. Ours is the
+   per-checkpoint likelihood suite. We keep two separate sets with their own manifests. Is that what you want, or one set?
 
 ## How to run
 
