@@ -1,0 +1,29 @@
+$ /usr/bin/time -p python3 -m pytest teams/01-data-a/shards/tests/test_shard_blocks.py -q -p no:cacheprovider --durations=0 -rxX -W ignore::DeprecationWarning
+.....xx.xxxxx                                                            [100%]
+============================== slowest durations ===============================
+1.44s setup    teams/01-data-a/shards/tests/test_shard_blocks.py::test_each_part_fills_its_block_exactly_and_one_more_shard_is_refused
+0.33s call     teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_run_stopped_inside_a_block_is_run_again_from_the_block[payload]
+0.33s call     teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_run_stopped_inside_a_block_is_run_again_from_the_block[publish]
+0.21s call     teams/01-data-a/shards/tests/test_shard_blocks.py::test_each_part_fills_its_block_exactly_and_one_more_shard_is_refused
+0.13s call     teams/01-data-a/shards/tests/test_shard_blocks.py::test_two_workers_with_their_blocks_reconcile_without_renaming
+0.12s call     teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_rerun_with_another_block_is_refused
+0.08s call     teams/01-data-a/shards/tests/test_shard_blocks.py::test_the_last_block_of_six_digit_numbers_is_written_and_verified
+0.06s call     teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_block_outside_six_digit_shard_numbers_is_refused_before_anything_is_written[block2]
+0.06s call     teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_block_outside_six_digit_shard_numbers_is_refused_before_anything_is_written[block0]
+0.05s call     teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_block_outside_six_digit_shard_numbers_is_refused_before_anything_is_written[block1]
+0.05s call     teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_refused_part_leaves_no_finished_shard
+0.02s call     teams/01-data-a/shards/tests/test_shard_blocks.py::test_every_stage_file_that_shards_passes_the_queues_block[stages_fw2_part_f2.json]
+
+(27 durations < 0.005s hidden.  Use -vv to show these durations.)
+=========================== short test summary info ============================
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_every_stage_file_that_shards_passes_the_queues_block[stages_fw2_part_f2.json] - #1422 does not add the block to #1410's stage files
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_every_stage_file_that_shards_passes_the_queues_block[stages_fw2_part_nof2.json] - #1422 does not add the block to #1410's stage files
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_refused_part_leaves_no_finished_shard - #1422 review, point 2: the writer exits after it has published the part's earlier shards
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_rerun_with_another_block_is_refused - #1422 review, point 3: --first-shard and --max-shards are not in the summary's settings
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_block_outside_six_digit_shard_numbers_is_refused_before_anything_is_written[block0] - #1422 review, point 4: the block is not checked before anything is written
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_block_outside_six_digit_shard_numbers_is_refused_before_anything_is_written[block1] - #1422 review, point 4: the block is not checked before anything is written
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_block_outside_six_digit_shard_numbers_is_refused_before_anything_is_written[block2] - #1422 review, point 4: the block is not checked before anything is written
+6 passed, 7 xfailed in 5.12s
+real 5.88
+user 3.64
+sys 1.46

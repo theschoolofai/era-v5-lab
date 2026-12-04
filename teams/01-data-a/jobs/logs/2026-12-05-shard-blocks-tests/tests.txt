@@ -1,0 +1,17 @@
+$ /usr/bin/time -p python3 -m pytest teams/01-data-a/shards/tests/test_run_shards.py teams/01-data-a/shards/tests/test_streaming_provenance.py teams/01-data-a/shards/tests/test_shard_blocks.py -q -p no:cacheprovider -rxXs -W ignore::DeprecationWarning
+..................................................s.....s............... [ 54%]
+....................................................xx.xxxxx             [100%]
+=========================== short test summary info ============================
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_every_stage_file_that_shards_passes_the_queues_block[stages_fw2_part_f2.json] - #1422 does not add the block to #1410's stage files
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_every_stage_file_that_shards_passes_the_queues_block[stages_fw2_part_nof2.json] - #1422 does not add the block to #1410's stage files
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_refused_part_leaves_no_finished_shard - #1422 review, point 2: the writer exits after it has published the part's earlier shards
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_rerun_with_another_block_is_refused - #1422 review, point 3: --first-shard and --max-shards are not in the summary's settings
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_block_outside_six_digit_shard_numbers_is_refused_before_anything_is_written[block0] - #1422 review, point 4: the block is not checked before anything is written
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_block_outside_six_digit_shard_numbers_is_refused_before_anything_is_written[block1] - #1422 review, point 4: the block is not checked before anything is written
+XFAIL teams/01-data-a/shards/tests/test_shard_blocks.py::test_a_block_outside_six_digit_shard_numbers_is_refused_before_anything_is_written[block2] - #1422 review, point 4: the block is not checked before anything is written
+SKIPPED [1] teams/01-data-a/shards/tests/test_run_shards.py:620: VmHWM is read from /proc (Linux)
+SKIPPED [1] teams/01-data-a/shards/tests/test_run_shards.py:732: PR_SET_PDEATHSIG is Linux only
+123 passed, 2 skipped, 7 xfailed in 249.52s (0:04:09)
+real 250.21
+user 230.32
+sys 54.43
