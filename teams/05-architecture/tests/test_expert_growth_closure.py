@@ -90,3 +90,102 @@ def test_missing_endpoint_and_bad_config_do_not_pass():
     with pytest.raises(ValueError):proof.evaluate_recovery_trace(2.,[(0,2.)],atol=0.)
     with pytest.raises(ValueError):proof.evaluate_recovery_trace(2.,[(0,2.)],criterion="best")
     with pytest.raises(ValueError):proof.evaluate_recovery_trace(2.,[(0,2.),(200,float("nan"))])
+
+
+
+@pytest.fixture
+def contract_models(tmp_path):
+    """Test-only expected carry; KE2 C16 remains the production implementation."""
+    import torch
+    source,target,source_opt,target_opt,receipt,batches=proof.cpu_fixture(tmp_path)
+    proof.migrate_optimizer_state(source,target,source_opt,target_opt,receipt)
+    src,_=proof.optimizer_members(source,source_opt);dst,_=proof.optimizer_members(target,target_opt)
+    for entry in receipt["entries"]:
+        name=entry["target_key"]
+        if not proof.EXPERT.fullmatch(name) and not name.endswith("moe.router.weight"):
+            continue
+        _,old_opt,old_parameter=src[entry["source_key"]]
+        _,new_opt,new_parameter=dst[name]
+        copied=copy.deepcopy(old_opt.state[old_parameter])
+        if name.endswith("moe.router.weight"):
+            for key,value in copied.items():
+                if isinstance(value,torch.Tensor) and value.ndim:
+                    copied[key]=value[receipt["parent_map"]].clone()
+        new_opt.state[new_parameter]=copied
+    return source,target,source_opt,target_opt,receipt,batches
+
+
+def test_copy_parent_contract_and_all_expert_momentum(contract_models):
+    source,target,source_opt,target_opt,receipt,_=contract_models
+    result=proof.verify_lab_carry(source,target,source_opt,target_opt,receipt["parent_map"])
+    assert result["nonempty_experts"]==384 and result["copied_expert_muon_states"]==1152
+    assert result["copied_router_rows"]==384 and result["independent_per_expert_momentum"]
+    print("Reference-fixture contract PASS: 384 experts, 1152 independent Muon states, 384 copied router rows. C16 production function not exercised.")
+
+
+@pytest.mark.parametrize("failure",["empty_momentum","wrong_momentum","wrong_weight","router_momentum","sibling_alias"])
+def test_contract_rejects_reset_or_wrong_parent_and_alias(contract_models,failure):
+    source,target,source_opt,target_opt,receipt,_=contract_models
+    experts,routers=proof.lab_carry_records(target,target_opt)
+    if failure=="empty_momentum":experts[0,383,"gate"]["state"].clear()
+    elif failure=="wrong_momentum":experts[0,383,"gate"]["state"]["buf"].add_(1)
+    elif failure=="wrong_weight":
+        import torch
+        with torch.no_grad():experts[0,383,"gate"]["weight"].add_(1)
+    elif failure=="router_momentum":routers[0]["state"]["buf"][-1].add_(1)
+    else:
+        # Children 0 and 96 inherit the same values but must NOT share momentum.
+        experts[0,96,"gate"]["state"]["buf"]=experts[0,0,"gate"]["state"]["buf"]
+    with pytest.raises(ValueError):proof.verify_lab_carry(source,target,source_opt,target_opt,receipt["parent_map"])
+
+
+def test_batched_views_allow_disjoint_experts_but_reject_broadcast():
+    import torch
+    shape=(384,2,3)
+    weights=torch.arange(384*2*3.).reshape(shape)
+    momentum=weights.clone()
+    records={}
+    # Keep genuine batched views in shared allocations, with disjoint slices.
+    for i,role in enumerate(("gate","up","down")):
+        w=weights+1000*i;m=momentum+1000*i
+        for e in range(384):records[0,e,role]=dict(weight=w[e],state={"buf":m[e]})
+    assert proof.inspect_expert_state(records)["nonempty_experts"]==384
+    # Expert axis in the middle is also valid: disjoint but noncontiguous views.
+    packed=torch.arange(2*384*3.).reshape(2,384,3)
+    for e in range(384):records[0,e,"gate"]["state"]["buf"]=packed[:,e,:]
+    assert proof.inspect_expert_state(records)["nonempty_experts"]==384
+    repeated=momentum[:1].expand(384,-1,-1)
+    for e in range(384):records[0,e,"gate"]["state"]["buf"]=repeated[e]
+    with pytest.raises(ValueError):proof.inspect_expert_state(records)
+
+
+def test_full_200_cpu_contract_loop_never_rebuilds_optimizer(contract_models):
+    import torch
+    source,target,source_opt,target_opt,receipt,batches=contract_models
+    seen=[]
+    def score(model,batch):
+        return proof.proof.scored_ntp_loss(model,batch["x"],batch["y"],batch.get("segments"))
+    def step(model,optimizer,batch,number):
+        assert optimizer is target_opt
+        seen.append(number)
+        model.train();model.clear_router_bias_load();optimizer.zero_grad(set_to_none=True)
+        (score(model,batch)/int((batch["y"]!=-100).sum())).backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(),1.0,error_if_nonfinite=True)
+        optimizer.step();model.update_router_bias()
+    result=proof.run_proxy_gate(source,target,target_opt,batches,batches,score,step,
+        lambda:proof.verify_lab_carry(source,target,source_opt,target_opt,receipt["parent_map"]))
+    assert seen==list(range(1,201)) and not result["optimizer_rebuilt"]
+    assert result["recovery"]["full_200_trace"] and result["recovery"]["gate_pass"] is None
+    assert result["expert_state_after_training"]["nonempty_experts"]==384
+    print("CPU reference fixture: 200 real updates, same carried optimizer, 384 experts retain state; NOT trained-proxy/production recovery evidence.")
+
+
+
+def test_gate_stops_legacy_reset_backend_before_any_training(tmp_path):
+    source,target,source_opt,target_opt,receipt,batches=proof.cpu_fixture(tmp_path)
+    proof.migrate_optimizer_state(source,target,source_opt,target_opt,receipt)
+    def forbidden(*args):
+        raise AssertionError("Loss/training must not run with invalid carry")
+    with pytest.raises(ValueError):
+        proof.run_proxy_gate(source,target,target_opt,batches,batches,forbidden,forbidden,
+            lambda:proof.verify_lab_carry(source,target,source_opt,target_opt,receipt["parent_map"]))

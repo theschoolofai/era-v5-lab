@@ -14,7 +14,7 @@
   "router_state_resets": 1,
   "source_optimizer_unchanged": true,
   "production_carry_verified": false,
-  "status": "IN PROGRESS: expanded expert/router carry policy and implementation pending",
+  "status": "IN PROGRESS: legacy backend resets expert/router state; confirmed parent-copy carry requires C16",
   "source_optimizer_sha256": "4d96a022ee7420b4638a7da652b116d7f0dbc09ebc100e3b8c8b4df712a6b0dc",
   "target_optimizer_sha256": "956a88f09a5dc7c07967f7d0d6c5f4b89ba0715751d3eb000be01deec5b2c599",
   "torch": "2.14.1+cpu",
@@ -89,5 +89,5 @@
   "scored_tokens": 14,
   "scope": "synthetic-gradient CPU state/mapping preflight; not a trained proxy or recovery run",
   "perturbation_rms": 0.0,
-  "expansion_perturbation": "pending confirmation; dense upcycling recipe is already specified in #1299"
+  "expansion_rule": "TSAI confirms parent expert/router/momentum copies; C16 production function pending"
 }
