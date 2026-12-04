@@ -1,3 +1,4 @@
+# CPU only, folder store (local disk). python 3.13.14 torch 2.14.1
 $ python -m pytest -v support/tests/test_ckpt.py ckpt/test_store_errors.py   # folder store
 support/tests/test_ckpt.py::test_t1_bit_equal_resume[1] PASSED           [  1%]
 support/tests/test_ckpt.py::test_t1_bit_equal_resume[2] PASSED           [  2%]
@@ -85,4 +86,4 @@ ckpt/test_store_errors.py::test_sha256_raises_on_any_other_error[err3-full] PASS
 ckpt/test_store_errors.py::test_versioned_read_missing_and_error PASSED  [ 97%]
 ckpt/test_store_errors.py::test_restore_candidates_fail_closed PASSED    [ 98%]
 ckpt/test_store_errors.py::test_retention_deletes_nothing_when_commits_unreadable PASSED [100%]
-============ 84 passed, 2 skipped, 39 warnings in 214.60s (0:03:34) ============
+============ 84 passed, 2 skipped, 39 warnings in 221.56s (0:03:41) ============

@@ -71,5 +71,4 @@ support/tests/test_ckpt.py::test_t41_torch_keyerror_on_load_is_a_strict_load_err
 support/tests/test_ckpt.py::test_t42_no_usable_checkpoint_names_the_last_cause PASSED [ 97%]
 support/tests/test_ckpt.py::test_t43_parallel_save_same_state_and_restores[0] PASSED [ 98%]
 support/tests/test_ckpt.py::test_t43_parallel_save_same_state_and_restores[1] PASSED [100%]
-support/tests/test_ckpt.py: 16 warnings
-============ 66 passed, 2 skipped, 39 warnings in 236.79s (0:03:56) ============
+============ 66 passed, 2 skipped, 39 warnings in 249.82s (0:04:09) ============
