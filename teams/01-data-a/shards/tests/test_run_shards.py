@@ -746,3 +746,23 @@ def test_a_writer_dies_with_a_killed_run_and_writes_nothing_after(tmp_path):
     time.sleep(12)                                        # longer than the writer's part
     assert not marker.exists()
 
+
+
+def test_first_shard_numbers_a_packs_shards_from_the_given_number(run, tmp_path, table):
+    """TSAI, 4 Dec: a streaming part gets a block of shard numbers from the queue (first_shard = part index * 16)."""
+    code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", "--first-shard", "32")
+    a0, a1 = (s["parts"][f"train/pk-a/part-0000{k}.parquet"] for k in (0, 1))
+    ids = [x["shard_id"] for e in (a0, a1) for x in e["shards"]]
+    assert code == 0 and len(a0["shards"]) > 1 and ids == [f"pk-a-train-{k:06d}" for k in range(32, 32 + len(ids))]
+
+
+def test_max_shards_refuses_a_part_that_needs_a_bigger_block(run, tmp_path, table):
+    code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", "--max-shards", "1")
+    e = s["parts"]["train/pk-a/part-00000.parquet"]
+    assert code == 1 and e["status"] == "failed" and "--max-shards 1" in e["reason"]
+    assert not list(out.glob("pk-a-train-*.json"))  # nothing of the refused part is left as a finished shard
+
+
+def test_max_shards_equal_to_the_need_passes(run, tmp_path, table):
+    code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", "--first-shard", "16", "--max-shards", "16")
+    assert code == 0

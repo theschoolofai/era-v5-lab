@@ -378,3 +378,8 @@ and a row without text stop the stage.
 | `hub_to_part_v1.py` | the first of those stages: a raw Hub file to one week-1-schema part and its part claim |
 | `test_stream_v1.py` | 178 tests |
 | `test_hub_to_part_v1.py` | 2 tests |
+
+
+## Shard numbers (TSAI decision, 4 Dec)
+
+Streamed parts of one pack must not number their shards from 000000 (two parts would write the same shard id, and the global drop list and the loader refuse that). Every queue part gets `first_shard`, the part's place in its pack times 16, so each part owns a block of 16 shard numbers. The stage command takes it as `{first_shard}`: `run_shards.py ... --first-shard {first_shard} --max-shards 16`. The writer refuses a part that needs more than 16 shards. The loader reads `<pack>-<split>-<6 digits>.json`, so a pack can have at most 62,500 parts (a bigger pack is refused when the queue is made). Gaps are fine for the loader (#1411).

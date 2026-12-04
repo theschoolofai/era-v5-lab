@@ -259,7 +259,7 @@ def write_one(path, a, row, index):
     argv = ["--input", str(path), "--manifest", str(a.manifest), *(["--no-f2"] if a.no_f2 else []),
             "--tokenizer", str(a.tokenizer), "--out", str(a.out),
             "--language", row["language"], "--script", row["script"], "--domain", row["domain"], "--lane", row["lane"],
-            "--index", str(index), *verify_shards.spec_argv(a.spec)]
+            "--index", str(index), *(["--max-shards", str(a.max_shards)] if a.max_shards else []), *verify_shards.spec_argv(a.spec)]
     if "license" in row:  # a table with licences (pack_table.LICENCE): both go into the manifest
         argv += ["--license", row["license"], "--license-source", row["license_source"]]
     if a.tokens:
@@ -351,6 +351,10 @@ def main(argv=None):
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--pack", action="append", default=[], help="only this pack (repeatable)")
     ap.add_argument("--tokens", type=int, help="fill each shard up to this many tokens (shard_writer's default: 2^26)")
+    ap.add_argument("--first-shard", type=int, default=0,
+                    help="the number of the first shard of each pack (default 0). A streaming part gets a block of 16 numbers from the queue: first_shard = part index * 16")
+    ap.add_argument("--max-shards", type=int, default=0,
+                    help="refuse a part that needs more than this many shards (0: no limit; streaming: 16)")
     ap.add_argument("--split", choices=sorted(SPLITS), default="train",
                     help="which parts to shard: train (default), validation (the heldout parts, as validation shards) or all")
     ap.add_argument("--validation-fraction", type=float, default=1.0,
@@ -432,7 +436,7 @@ def main(argv=None):
 
     def write_pack(split, pack, pack_parts, row):
         """The parts of one pack, in order: the shard numbers continue across them."""
-        index = 0  # the number of the pack's next shard
+        index = a.first_shard  # the number of the pack's next shard
         split = shard_writer.SHARD_SPLIT.get(split, split)  # the split in the shard ids: heldout parts make <pack>-validation-<n>
         for name, path in pack_parts:
             if stop.is_set():  # another pack's writer raised: do not start more
