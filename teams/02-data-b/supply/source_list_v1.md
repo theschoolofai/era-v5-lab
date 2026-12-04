@@ -1,4 +1,4 @@
-# T02 R2: source list per lane (Indic, code-adjacent, code, English, math, science)
+# T02 R2 and R8: source list per lane (Indic, code-adjacent, code, English, math, science)
 
 TSAI's production-readiness task 2 for Team 2 (3 Dec): "Source list per lane: dataset, pinned revision, files, size in
 GB, licence, gated or not. One table."
@@ -6,7 +6,8 @@ GB, licence, gated or not. One table."
 The table below has one row per source: every corpus-v1 pack of Team 2's two lanes, the new Indic sources of #1223
 with their approval group, and (TSAI's follow-up, G2 3 Dec, and TSAI's review on #1310) every other row of Team 1's
 dataset list: the code, English, math and science lanes, the two NVIDIA rows (Nemotron-CC), HPLT's pin and size, and
-a `worker` column. The file lists name 37,442 files, each with its bytes, its sha256 at the pinned revision where the
+a `worker` column. T02 R8 (the Admin, G2 4 Dec) adds the 13 Stage 1 plan sources (section "R8" below). The file
+lists name 74,556 files, each with its bytes, its sha256 at the pinned revision where the
 source gives one, and its download URL. They are the part lists a downloader works from (T02 R1), and every
 downloaded file can be checked against them. Nemotron-CC's 31,279 files are counted and pinned, but not sized or
 listed (see Notes). Nothing was downloaded to make this list.
@@ -27,11 +28,16 @@ listed (see Notes). Nothing was downloaded to make this list.
 | math | in the 38, blocked (corpus-v1 staging) (`math-finemath`) | 1 | 64 | 18.4 |
 | science | corpus v1 (`sci-finepdfs`) | 1 | 579 | 2,481.5 |
 | english | in the 38, blocked (corpus-v1 staging) (`en-nemotroncc`, `en-nemotroncc-synth`; NVIDIA) | 2 | 21,138 + 10,141 (counted, not listed) | not read (Common Crawl: 10.4 TiB together) |
+| code | R8, Stage 1 plan (`code-stack-v3`, `code-nemotron-code-v2`, `code-swallow-code-v2`, `code-nemotron-cc-code`, `code-opc-annealing`, `code-ling-coder-sqa`) | 6 | 9,269 | 6,020.5 |
+| math | R8, Stage 1 plan (`math-nemotron-cc-math`, `math-swallow-math-v2`, `math-open-web-math`) | 3 | 515 | 396.9 |
+| english | R8, Stage 1 plan (`en-finephrase`, `en-smollm-cosmopedia-v2`) | 2 | 27,208 | 5,284.0 |
+| science | R8, Stage 1 plan (`sci-finepdfs-edu`, `sci-pes2o`) | 2 | 122 | 385.8 |
 
-- **Gated:** the 6 code sources (`bigcode/starcoderdata`, `gated: auto`, access granted on request at once). The
-  other Hub datasets have `gated: false`.
-- **Worker:** 9 `tsai-only` (the 6 gated code sources, and `en-dclm` and the two NVIDIA rows, under special terms),
-  58 `shared`. The rule is
+- **Gated:** the 6 code sources (`bigcode/starcoderdata`, `gated: auto`, access granted on request at once), and the
+  3 NVIDIA R8 rows (`Nemotron-Pretraining-Code-v2` and `Nemotron-CC-Code-v1` `gated: manual`, `Nemotron-CC-Math-v1`
+  `gated: auto`). The other Hub datasets have `gated: false`.
+- **Worker:** 12 `tsai-only` (the 6 gated code sources, `en-dclm` and the two Nemotron-CC rows under special terms,
+  and the 3 NVIDIA R8 rows), 68 `shared`. The rule is
   in the section "Worker" below.
 - **Pins:** every Hub pin is a full commit sha, and every pin is still the dataset's `main` today (`pin_is_main`).
   HPLT's and Nemotron-CC's pins are the sha256 of their file indexes.
@@ -112,12 +118,56 @@ listed (see Notes). Nothing was downloaded to make this list.
 | science | `sci-finepdfs` | corpus v1 | `HuggingFaceFW/finepdfs` | `220bac3a` | 579 (`data/eng_Latn/train`) | 2,481.501 | ODC-By v1.0 | no | shared |
 | english | `en-nemotroncc` | in the 38, blocked | `data.commoncrawl.org/contrib/Nemotron/Nemotron-CC` | index sha256 `d8201c1e` | 21,138 (`data-jsonl.paths.gz`, `/kind=actual/`) | not read | Common Crawl terms (pipeline Apache-2.0) | no (not on the Hub) | tsai-only |
 | english | `en-nemotroncc-synth` | in the 38, blocked | `data.commoncrawl.org/contrib/Nemotron/Nemotron-CC` | index sha256 `d8201c1e` | 10,141 (`data-jsonl.paths.gz`, `/kind=synthetic/`) | not read | Common Crawl terms + synthetic by Mistral-NeMo-12B-Instruct (Apache-2.0) | no (not on the Hub) | tsai-only |
+| code | `code-stack-v3` | R8 | `HuggingFaceCode/stack-v3-train` | `159792e7` | 8,192 (`data`) | 3,545.643 | odc-by (card; per-file upstream licences) | no | shared |
+| code | `code-nemotron-code-v2` | R8 | `nvidia/Nemotron-Pretraining-Code-v2` | `7b1a453d` | 448 (`Nemotron-Code-Metadata, Synthetic-Code`) | 907.124 | card: other; LICENSE.md is behind the Hub gate and was not read | yes (manual) | tsai-only |
+| code | `code-swallow-code-v2` | R8 | `tokyotech-llm/swallow-code-v2` | `a98c80e3` | 150 (`stage5-auto-format/python/medium`) | 953.667 | apache-2.0 | no | shared |
+| code | `code-nemotron-cc-code` | R8 | `nvidia/Nemotron-CC-Code-v1` | `a3f1fc25` | 167 (`data`) | 563.192 | card: cc-by-4.0; cc-by-sa-4.0; gfdl; other. LICENSE.md is behind the Hub gate and was not read | yes (manual) | tsai-only |
+| code | `code-opc-annealing` | R8 | `OpenCoder-LLM/opc-annealing-corpus` | `078e4bc1` | 191 (`algorithmic_corpus, synthetic_code_snippet, synthetic_qa`) | 26.813 | odc-by | no | shared |
+| code | `code-ling-coder-sqa` | R8 | `inclusionAI/Ling-Coder-SyntheticQA` | `c10e53a2` | 121 (`data`) | 24.073 | apache-2.0 | no | shared |
+| math | `math-nemotron-cc-math` | R8 | `nvidia/Nemotron-CC-Math-v1` | `397a2502` | 193 (`3, 4plus, 4plus_MIND`) | 259.938 | card: other; LICENSE.md is behind the Hub gate and was not read | yes (auto) | tsai-only |
+| math | `math-swallow-math-v2` | R8 | `tokyotech-llm/swallow-math-v2` | `b59a686b` | 208 (`stage3-qa, stage3-textbook`) | 109.504 | apache-2.0 | no | shared |
+| math | `math-open-web-math` | R8 | `open-web-math/open-web-math` | `fde8ef8d` | 114 (`data`) | 27.431 | ODC-By 1.0 + Common Crawl terms of use | no | shared |
+| english | `en-finephrase` | R8 | `HuggingFaceFW/finephrase` | `78cf4a5e` | 27,104 (`faq, math, table, tutorial`) | 5,161.649 | odc-by | no | shared |
+| english | `en-smollm-cosmopedia-v2` | R8 | `HuggingFaceTB/smollm-corpus` | `3ba9d605` | 104 (`cosmopedia-v2`) | 122.361 | odc-by | no | shared |
+| science | `sci-finepdfs-edu` | R8 | `HuggingFaceFW/finepdfs-edu` | `9cfabe21` | 100 (`data/eng_Latn/train`) | 298.670 | odc-by | no | shared |
+| science | `sci-pes2o` | R8 | `allenai/peS2o` | `636a503e` | 22 (`data/v2`) | 87.129 | odc-by | no | shared |
 
 Licence: the string of Team 10's `licence_table.md` (Stage 0) for the corpus-v1 packs, and for the new sources the same
 dataset's string. The CSV also gives each dataset's card licence. The card has none for IndicCorpV2 (its README says
 CC-0; the table's CC-BY-4.0 is kept, see #1223), issues-kaggle-notebooks or starcoder2data-extras. For those, the
 licence comes from the table only. For the code, English, math and science rows the card licence agrees with the
 table (`other` for starcoderdata, `cc-by-4.0` for DCLM, `odc-by` for the rest).
+
+## R8: the Stage 1 plan sources
+
+The Admin, G2 4 Dec 11:16: "The Stage 1 plan needs code as half of the first data", and the merged list had 137 GB of
+code. R8 adds the 13 sources of that message as rows, with pin, files, GB, licence, gated flag and worker. Together
+they are 12,087 GB (code 6,020.5, English 5,284.0, math 396.9, science 385.8); code in the list goes from 137 GB to
+6,157 GB.
+
+- **Hub ids and pins.** #959's `dataset_list.csv` has no row for these sources (they appear there only as fallbacks
+  or overlaps, and a few in Team 1's `b2_candidates.csv`). Each row takes the dataset's official Hub id (the owner's
+  repo, found by the Hub search) and pins the full commit sha of its `main` on 4 Dec.
+- **Which subsets.** Where a dataset has more than one, the row takes:
+
+| Pack | Paths | Why |
+|---|---|---|
+| `code-nemotron-code-v2` | `Nemotron-Code-Metadata`, `Synthetic-Code` | both folders: 907.1 GB, the Admin's 907 GB |
+| `code-swallow-code-v2` | `stage5-auto-format/python/medium` | ONE variant (the Admin): the card names this folder "SwallowCode-v2" and makes it the default config. The other stages are its pipeline steps (stage 3 high 534 GB, stage 4 809 GB) |
+| `code-opc-annealing` | `algorithmic_corpus`, `synthetic_code_snippet`, `synthetic_qa` | the card's three configs |
+| `math-nemotron-cc-math` | `3`, `4plus`, `4plus_MIND` | all three: 259.9 GB, the Admin's 260 GB |
+| `math-swallow-math-v2` | `stage3-qa`, `stage3-textbook` | the card's two configs; `stage3-ablations` and stages 1 and 2 are left out |
+| `en-finephrase` | `faq`, `math`, `table`, `tutorial` | the card's `all` config |
+| `en-smollm-cosmopedia-v2` | `cosmopedia-v2` | the synthetic part (the Admin: "English synthetic"). `fineweb-edu-dedup` (550 GB) repeats `en-fineweb-edu`; `python-edu` holds only blob ids |
+| `sci-finepdfs-edu` | `data/eng_Latn/train` | English, `train` only, like `sci-finepdfs` |
+| `sci-pes2o` | `data/v2` | the card: "peS2o V2 (Latest)" |
+
+- **Licences.** The card's licence, at the pinned revision. `open-web-math` has none in the card's metadata; its README
+  says ODC-By 1.0 and the Common Crawl terms of use. The three NVIDIA datasets keep their licence in `LICENSE.md`,
+  which is behind the Hub gate: the row says so instead of guessing, and TSAI can fill it.
+- **Not decided here:** TSAI's licence check (Team 10's `licence_table.md` has no row for these yet), and the
+  overlaps (finephrase and cosmopedia are rewrites of web text; open-web-math overlaps `math-megamath` and
+  `math-finemath`), which Data A's dedup finds after download.
 
 ## Worker
 
@@ -130,6 +180,7 @@ table (`other` for starcoderdata, `cc-by-4.0` for DCLM, `odc-by` for the rest).
 | `en-dclm` | licence: "card: research purposes statement" | tsai-only |
 | `code-js-ts` | notes: "G10: training-use rights need verification" | tsai-only (gated anyway) |
 | `en-nemotroncc`, `en-nemotroncc-synth` | TSAI's review on #1310: "Add them with worker = tsai-only" | tsai-only |
+| `code-nemotron-code-v2`, `code-nemotron-cc-code`, `math-nemotron-cc-math` | the same rule for NVIDIA rows (the Admin's R8 message: "NVIDIA rows tsai-only") | tsai-only (gated anyway) |
 
 **HPLT:** `ind-hi-hplt`'s licence is "CC0-1.0 (packaging) / Web terms". TSAI's review on #1310: "HPLT stays
 shared".
@@ -139,7 +190,8 @@ shared".
 - **FinePDFs: the `train` split only, like FineWeb-2.** #959 pins `data/eng_Latn`, which also holds a `test`
   split: one file, 10,582,426 bytes. That is exactly the difference from #959 (580 files, 2,481,511,699,610 bytes).
 - **Gated code: no sha256 in the file list.** For a gated dataset the Hub lists files and sizes without a token, but
-  hides the sha256 (`****`). The 319 code files have an empty `sha256`; the `note` column says so. A downloader with
+  hides the sha256 (`****`). The 319 code files and the 808 files of the three NVIDIA R8 rows have an empty `sha256`; the `note`
+  column says so. A downloader with
   access can check the bytes, and TSAI can fill the sha256 with a token.
 - **HPLT 3.0** is not on the Hub. Its pin is the sha256 of `https://data.hplt-project.org/three/sorted/hin_Deva.map`
   (`0c9f42b94ae80ee3ec3d56556314dc8b7dc6154dc6fa4dd1a2df2839fdbdd536`), the list of its 6 file URLs. Sizes come from
@@ -180,29 +232,27 @@ python3 -I teams/02-data-b/supply/source_list_v1.py --sources teams/02-data-b/su
     --out-dir teams/02-data-b/supply
 ```
 
-Run on 4 Dec 2026 (after TSAI's review): 170.4 s wall time (one request per second to the Hub API), 3.8 s CPU.
-Output:
+Run on 4 Dec 2026 (R8): 274.5 s wall time (one request per second to the Hub API), 9.0 s CPU. Output:
 
 ```
-removed source_list_v1_files_not_hub.csv (not written by this run)
-code: 6 sources, 319 files, 116.0 GB, tsai-only 6
+code: 12 sources, 9588 files, 6136.5 GB, tsai-only 8
 code-adjacent: 3 sources, 306 files, 20.8 GB, tsai-only 0
-english: 4 sources, 61627 files, 11942.4 GB, tsai-only 3, 2 without sizes
+english: 6 sources, 88835 files, 17226.4 GB, tsai-only 3, 2 without sizes
 indic: 51 sources, 876 files, 537.1 GB, tsai-only 0
-math: 2 sources, 5014 files, 904.9 GB, tsai-only 0
-science: 1 sources, 579 files, 2481.5 GB, tsai-only 0
-wrote source_list_v1.csv (67 rows) and source_list_v1_files.csv (1182 rows), source_list_v1_files_code.csv (319 rows), source_list_v1_files_english_1.csv (7728 rows), source_list_v1_files_english_2.csv (6617 rows), source_list_v1_files_english_3.csv (6617 rows), source_list_v1_files_english_4.csv (6617 rows), source_list_v1_files_english_5.csv (2769 rows), source_list_v1_files_math.csv (5014 rows), source_list_v1_files_science.csv (579 rows)
+math: 5 sources, 5529 files, 1301.8 GB, tsai-only 1
+science: 3 sources, 701 files, 2867.3 GB, tsai-only 0
+wrote source_list_v1.csv (80 rows) and source_list_v1_files.csv (1182 rows), source_list_v1_files_code.csv (9588 rows), source_list_v1_files_english_1.csv (7728 rows), source_list_v1_files_english_2.csv (6617 rows), source_list_v1_files_english_3.csv (6617 rows), source_list_v1_files_english_4.csv (6617 rows), source_list_v1_files_english_5.csv (10953 rows), source_list_v1_files_english_6.csv (13935 rows), source_list_v1_files_english_7.csv (5089 rows), source_list_v1_files_math.csv (5529 rows), source_list_v1_files_science.csv (701 rows)
 ```
 
-The English GB (11,942.4) is fineweb-edu and DCLM only; the 61,627 files include Nemotron-CC's 31,279, which are
+The English GB (17,226.4) leaves out Nemotron-CC; the 88,835 files include Nemotron-CC's 31,279, which are
 counted but not sized.
 
-The 54 rows of the first run (#1295) have the same values as before, apart from the new columns; only `ind-hi-hplt`
-changed (pin and files). `source_list_v1_files.csv` has the same 1,176 rows with the new `url` column, plus HPLT's 6.
+The 67 rows of #1310 have the same values as before, and its 37,442 file rows are unchanged; R8 adds 13 rows and
+37,114 file rows. R1's `queue_from_source_list` builds 74,556 parts from all the file lists, with unique ids, and every
+source's file rows add up to its files and bytes in the table.
 
-`python3 test_source_list_v1.py`: 23 tests, with the Hub, HPLT and Common Crawl replaced by stubs (no network). All
-pass. `python3 ../pipeline/test_stream_v1.py`: 142 tests (2 new: make-queue takes `url`; a file without a published
-sha256 is checked by bytes). All pass.
+`python3 test_source_list_v1.py`: 24 tests (1 new: the R8 rows), with the Hub, HPLT and Common Crawl replaced by stubs (no network). All
+pass. `python3 ../pipeline/test_stream_v1.py`: R8 does not change the pipeline; its tests all pass.
 
 ## Files
 
@@ -210,7 +260,7 @@ sha256 is checked by bytes). All pass.
 |---|---|
 | `source_list_v1_sources.csv` | the input: one row per source with its pin, paths, licence and status |
 | `source_list_v1.py` | reads the Hub API and writes the two CSVs (standard library only) |
-| `test_source_list_v1.py` | 23 tests |
+| `test_source_list_v1.py` | 24 tests |
 | `source_list_v1.csv` | the table above, with bytes, card licence, `pin_is_main` and `file_list_sha256` |
 | `source_list_v1_files.csv` | one row per file of the indic and code-adjacent lanes, HPLT included (the file R1's make-queue reads): lane, pack, dataset, revision, path, bytes, sha256, url |
-| `source_list_v1_files_<lane>.csv` | the same for code, math and science; English in five parts (`_1` to `_5`), each under 4.5 MB (pr-guard: 5 MB per file). `en-dclm`'s rows run across all five parts, so a queue for it reads all five. A rerun removes any part it does not write again |
+| `source_list_v1_files_<lane>.csv` | the same for code, math and science; English in seven parts (`_1` to `_7`), each under 4.5 MB (pr-guard: 5 MB per file). `en-dclm`'s rows run across parts 1 to 5, and `en-finephrase`'s across 5 to 7, so a queue for one reads all of its parts. A rerun removes any part it does not write again |

@@ -266,7 +266,8 @@ class SourcesFile(unittest.TestCase):
         with open(t1, encoding="utf-8") as f:
             team1 = {r["pack_id"]: r for r in csv.DictReader(f)}
         with open(HERE / "source_list_v1_sources.csv", encoding="utf-8") as f:
-            rows = [r for r in csv.DictReader(f) if r["lane"] in ("code", "english", "math", "science")]
+            rows = [r for r in csv.DictReader(f) if r["lane"] in ("code", "english", "math", "science")
+                    and not r["status"].startswith("R8")]
         self.assertEqual(len(rows), 13)
         self.assertEqual({r["pack_id"] for r in rows}, {p for p, t in team1.items() if t["part"] not in
                                                          ("Indic", "code-adjacent")})  # every other row of #959
@@ -275,6 +276,21 @@ class SourcesFile(unittest.TestCase):
                 continue  # Nemotron-CC: #959 has no pin (not on the Hub); pinned by its index here
             self.assertEqual((r["hub_id"], r["revision"]), (team1[r["pack_id"]]["hub_id"],
                                                             team1[r["pack_id"]]["revision"]), r["pack_id"])
+
+    def test_r8_rows(self):
+        """T02 R8 (Admin, G2 4 Dec): the 13 Stage 1 sources, one swallow-code-v2 variant, NVIDIA rows tsai-only."""
+        with open(HERE / "source_list_v1_sources.csv", encoding="utf-8") as f:
+            rows = [r for r in csv.DictReader(f) if r["status"].startswith("R8")]
+        self.assertEqual(len(rows), 13)
+        self.assertEqual({r["hub_id"] for r in rows}, {
+            "HuggingFaceCode/stack-v3-train", "nvidia/Nemotron-Pretraining-Code-v2", "tokyotech-llm/swallow-code-v2",
+            "nvidia/Nemotron-CC-Code-v1", "OpenCoder-LLM/opc-annealing-corpus", "inclusionAI/Ling-Coder-SyntheticQA",
+            "nvidia/Nemotron-CC-Math-v1", "tokyotech-llm/swallow-math-v2", "open-web-math/open-web-math",
+            "HuggingFaceFW/finephrase", "HuggingFaceTB/smollm-corpus", "HuggingFaceFW/finepdfs-edu", "allenai/peS2o"})
+        for r in rows:
+            self.assertEqual(bool(r["special_terms"]), r["hub_id"].startswith("nvidia/"), r["pack_id"])
+        swallow = [r for r in rows if r["hub_id"] == "tokyotech-llm/swallow-code-v2"]
+        self.assertEqual(swallow[0]["paths"].count(";"), 0)  # ONE variant
 
     def test_main_writes_both_files(self):
         with tempfile.TemporaryDirectory() as d:
