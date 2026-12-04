@@ -7,7 +7,7 @@ The table below has one row per source: every corpus-v1 pack of Team 2's two lan
 with their approval group, and (TSAI's follow-up, G2 3 Dec, and TSAI's review on #1310) every other row of Team 1's
 dataset list: the code, English, math and science lanes, the two NVIDIA rows (Nemotron-CC), HPLT's pin and size, and
 a `worker` column. T02 R8 (the Admin, G2 4 Dec) adds the Stage 1 plan sources (section "R8" below). The file lists
-name 74,456 files, each with its bytes, its sha256 at the pinned revision where the
+name 74,328 files, each with its bytes, its sha256 at the pinned revision where the
 source gives one, and its download URL. They are the part lists a downloader works from (T02 R1), and every
 downloaded file can be checked against them. Nemotron-CC's 31,279 files are counted and pinned, but not sized or
 listed (see Notes). Nothing was downloaded to make this list.
@@ -28,7 +28,7 @@ listed (see Notes). Nothing was downloaded to make this list.
 | math | in the 38, blocked (corpus-v1 staging) (`math-finemath`) | 1 | 64 | 18.4 |
 | science | corpus v1 (`sci-finepdfs`) | 1 | 579 | 2,481.5 |
 | english | in the 38, blocked (corpus-v1 staging) (`en-nemotroncc`, `en-nemotroncc-synth`; NVIDIA) | 2 | 21,138 + 10,141 (counted, not listed) | not read (Common Crawl: 10.4 TiB together) |
-| code | R8, Stage 1 plan (`code-stack-v3`, `code-nemotron-code-v2`, `code-swallow-code-v2`, `code-nemotron-cc-code`, `code-opc-annealing`, `code-ling-coder-sqa`) | 6 | 9,269 | 6,020.5 |
+| code | R8, Stage 1 plan (`code-stack-v3`, `code-nemotron-code-v2`, `code-swallow-code-v2`, `code-nemotron-cc-code`, `code-opc-annealing`, `code-ling-coder-sqa`) | 6 | 9,141 | 5,999.6 |
 | math | R8, Stage 1 plan (`math-nemotron-cc-math`, `math-swallow-math-v2`, `math-open-web-math`) | 3 | 515 | 396.9 |
 | english | R8, Stage 1 plan (`en-finephrase`, `en-smollm-cosmopedia-v2`) | 2 | 27,208 | 5,284.0 |
 | science | R8, Stage 1 plan (`sci-pes2o`) | 1 | 22 | 87.1 |
@@ -119,7 +119,7 @@ listed (see Notes). Nothing was downloaded to make this list.
 | english | `en-nemotroncc` | in the 38, blocked | `data.commoncrawl.org/contrib/Nemotron/Nemotron-CC` | index sha256 `d8201c1e` | 21,138 (`data-jsonl.paths.gz`, `/kind=actual/`) | not read | Common Crawl terms (pipeline Apache-2.0) | no (not on the Hub) | tsai-only |
 | english | `en-nemotroncc-synth` | in the 38, blocked | `data.commoncrawl.org/contrib/Nemotron/Nemotron-CC` | index sha256 `d8201c1e` | 10,141 (`data-jsonl.paths.gz`, `/kind=synthetic/`) | not read | Common Crawl terms + synthetic by Mistral-NeMo-12B-Instruct (Apache-2.0) | no (not on the Hub) | tsai-only |
 | code | `code-stack-v3` | R8 | `HuggingFaceCode/stack-v3-train` | `159792e7` | 8,192 (`data`) | 3,545.643 | odc-by (card; per-file upstream licences) | no | shared |
-| code | `code-nemotron-code-v2` | R8 | `nvidia/Nemotron-Pretraining-Code-v2` | `7b1a453d` | 448 (`Nemotron-Code-Metadata, Synthetic-Code`) | 907.124 | card: other; LICENSE.md is behind the Hub gate and was not read | yes (manual) | tsai-only |
+| code | `code-nemotron-code-v2` | R8 | `nvidia/Nemotron-Pretraining-Code-v2` | `7b1a453d` | 320 (`Synthetic-Code`) | 886.205 | card: other; LICENSE.md is behind the Hub gate and was not read | yes (manual) | tsai-only |
 | code | `code-swallow-code-v2` | R8 | `tokyotech-llm/swallow-code-v2` | `a98c80e3` | 150 (`stage5-auto-format/python/medium`) | 953.667 | apache-2.0 | no | shared |
 | code | `code-nemotron-cc-code` | R8 | `nvidia/Nemotron-CC-Code-v1` | `a3f1fc25` | 167 (`data`) | 563.192 | card: cc-by-4.0; cc-by-sa-4.0; gfdl; other. LICENSE.md is behind the Hub gate and was not read | yes (manual) | tsai-only |
 | code | `code-opc-annealing` | R8 | `OpenCoder-LLM/opc-annealing-corpus` | `078e4bc1` | 191 (`algorithmic_corpus, synthetic_code_snippet, synthetic_qa`) | 26.813 | odc-by | no | shared |
@@ -141,8 +141,8 @@ table (`other` for starcoderdata, `cc-by-4.0` for DCLM, `odc-by` for the rest).
 
 The Admin, G2 4 Dec 11:16: "The Stage 1 plan needs code as half of the first data", and the merged list had 137 GB of
 code. R8 adds the sources of that message as rows, with pin, files, GB, licence, gated flag and worker: 12 rows, because
-finepdfs-edu is already in the list (below). Together they are 11,788.5 GB (code 6,020.5, English 5,284.0, math 396.9,
-science 87.1); code in the list goes from 137 GB to 6,157 GB. The Admin agreed the choices below (G2, 4 Dec).
+finepdfs-edu is already in the list (below). Together they are 11,767.6 GB (code 5,999.6, English 5,284.0, math 396.9,
+science 87.1); code in the list goes from 137 GB to 6,136 GB. The Admin agreed the choices below (G2, 4 Dec).
 
 - **Hub ids and pins.** #959's `dataset_list.csv` has no row for these sources (they appear there only as fallbacks
   or overlaps, and a few in Team 1's `b2_candidates.csv`). Each row takes the dataset's official Hub id (the owner's
@@ -151,7 +151,7 @@ science 87.1); code in the list goes from 137 GB to 6,157 GB. The Admin agreed t
 
 | Pack | Paths | Why |
 |---|---|---|
-| `code-nemotron-code-v2` | `Nemotron-Code-Metadata`, `Synthetic-Code` | both folders: 907.1 GB, the Admin's 907 GB |
+| `code-nemotron-code-v2` | `Synthetic-Code` | the part with text, 886.2 GB. `Nemotron-Code-Metadata` (20.9 GB) is metadata only and not queued (the Admin on #1362) |
 | `code-swallow-code-v2` | `stage5-auto-format/python/medium` | ONE variant (the Admin): the card names this folder "SwallowCode-v2" and makes it the default config. The other stages are its pipeline steps (stage 3 high 534 GB, stage 4 809 GB) |
 | `code-opc-annealing` | `algorithmic_corpus`, `synthetic_code_snippet`, `synthetic_qa` | the card's three configs |
 | `math-nemotron-cc-math` | `3`, `4plus`, `4plus_MIND` | all three: 259.9 GB, the Admin's 260 GB |
@@ -168,9 +168,10 @@ science 87.1); code in the list goes from 137 GB to 6,157 GB. The Admin agreed t
   GitHub files; its columns are `commit_id` (first 7 characters), `rel_path` and `language`. The sizes agree: 128
   files, 20,918,840,105 bytes for 377M files is about 55 bytes per file, so no code text. The code itself has to be
   fetched from GitHub by commit and path. The part with text is `Synthetic-Code` (question answering, code review,
-  student-teacher, rewriting, transpilation; the `content` column): 320 files, 886,205,205,768 bytes (886.2 GB). Both
-  folders stay in the row (the Admin's 907 GB), and the row's `note` (new optional input column) says
-  "metadata only, text needs a fetch" with these sizes. The row is gated, so this was read from the card, not from
+  student-teacher, rewriting, transpilation; the `content` column): 320 files, 886,205,205,768 bytes (886.2 GB). The row
+  queues `Synthetic-Code` only: the Admin on #1362, "Nemotron-Code-Metadata must leave the queue". So the row is
+  886.2 GB, not 907.1, and its `note` (new optional input column) says the metadata folder is "metadata only, text
+  needs a fetch" and not queued. The row is gated, so this was read from the card, not from
   the files.
 - **Licences.** The card's licence, at the pinned revision. `open-web-math` has none in the card's metadata; its README
   says ODC-By 1.0 and the Common Crawl terms of use. The three NVIDIA datasets keep their licence in `LICENSE.md`,
@@ -200,7 +201,7 @@ shared".
 - **FinePDFs: the `train` split only, like FineWeb-2.** #959 pins `data/eng_Latn`, which also holds a `test`
   split: one file, 10,582,426 bytes. That is exactly the difference from #959 (580 files, 2,481,511,699,610 bytes).
 - **Gated code: no sha256 in the file list.** For a gated dataset the Hub lists files and sizes without a token, but
-  hides the sha256 (`****`). The 319 code files and the 808 files of the three NVIDIA R8 rows have an empty `sha256`; the `note`
+  hides the sha256 (`****`). The 319 code files and the 680 files of the three NVIDIA R8 rows have an empty `sha256`; the `note`
   column says so. A downloader with
   access can check the bytes, and TSAI can fill the sha256 with a token.
 - **HPLT 3.0** is not on the Hub. Its pin is the sha256 of `https://data.hplt-project.org/three/sorted/hin_Deva.map`
@@ -242,24 +243,24 @@ python3 -I teams/02-data-b/supply/source_list_v1.py --sources teams/02-data-b/su
     --out-dir teams/02-data-b/supply
 ```
 
-Run on 4 Dec 2026 (R8, after the Admin's reply): 268.3 s wall time (one request per second to the Hub API), 8.7 s
-CPU. Output:
+Run on 4 Dec 2026 (R8, after the Admin's review of #1362): 267.1 s wall time (one request per second to the Hub API),
+7.4 s CPU. Output:
 
 ```
-code: 12 sources, 9588 files, 6136.5 GB, tsai-only 8
+code: 12 sources, 9460 files, 6115.6 GB, tsai-only 8
 code-adjacent: 3 sources, 306 files, 20.8 GB, tsai-only 0
 english: 6 sources, 88835 files, 17226.4 GB, tsai-only 3, 2 without sizes
 indic: 51 sources, 876 files, 537.1 GB, tsai-only 0
 math: 5 sources, 5529 files, 1301.8 GB, tsai-only 1
 science: 2 sources, 601 files, 2568.6 GB, tsai-only 0
-wrote source_list_v1.csv (79 rows) and source_list_v1_files.csv (1182 rows), source_list_v1_files_code.csv (9588 rows), source_list_v1_files_english_1.csv (7728 rows), source_list_v1_files_english_2.csv (6617 rows), source_list_v1_files_english_3.csv (6617 rows), source_list_v1_files_english_4.csv (6617 rows), source_list_v1_files_english_5.csv (10953 rows), source_list_v1_files_english_6.csv (13935 rows), source_list_v1_files_english_7.csv (5089 rows), source_list_v1_files_math.csv (5529 rows), source_list_v1_files_science.csv (601 rows)
+wrote source_list_v1.csv (79 rows) and source_list_v1_files.csv (1182 rows), source_list_v1_files_code.csv (9460 rows), source_list_v1_files_english_1.csv (7728 rows), source_list_v1_files_english_2.csv (6617 rows), source_list_v1_files_english_3.csv (6617 rows), source_list_v1_files_english_4.csv (6617 rows), source_list_v1_files_english_5.csv (10953 rows), source_list_v1_files_english_6.csv (13935 rows), source_list_v1_files_english_7.csv (5089 rows), source_list_v1_files_math.csv (5529 rows), source_list_v1_files_science.csv (601 rows)
 ```
 
 The English GB (17,226.4) leaves out Nemotron-CC; the 88,835 files include Nemotron-CC's 31,279, which are
 counted but not sized.
 
 The 67 rows of #1310 have the same values as before, and its 37,442 file rows are unchanged; R8 adds 12 rows and
-37,014 file rows. R1's `queue_from_source_list` builds 74,456 parts from all the file lists, with unique ids, and every
+36,886 file rows. R1's `queue_from_source_list` builds 74,328 parts from all the file lists, with unique ids, and every
 source's file rows add up to its files and bytes in the table.
 
 `python3 test_source_list_v1.py`: 25 tests (2 new: the R8 rows; a source's `note` starts the row's note), with the Hub, HPLT and Common Crawl replaced by stubs (no network). All

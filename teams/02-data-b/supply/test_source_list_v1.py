@@ -298,8 +298,9 @@ class SourcesFile(unittest.TestCase):
             self.assertEqual(bool(r["special_terms"]), r["hub_id"].startswith("nvidia/"), r["pack_id"])
         swallow = [r for r in rows if r["hub_id"] == "tokyotech-llm/swallow-code-v2"]
         self.assertEqual(swallow[0]["paths"].count(";"), 0)  # ONE variant
-        meta = [r for r in rows if r["hub_id"] == "nvidia/Nemotron-Pretraining-Code-v2"][0]
-        self.assertTrue(meta["note"].startswith("metadata only, text needs a fetch"))
+        nv_code = [r for r in rows if r["hub_id"] == "nvidia/Nemotron-Pretraining-Code-v2"][0]
+        self.assertEqual(nv_code["paths"], "Synthetic-Code")  # Nemotron-Code-Metadata is not queued (#1362)
+        self.assertIn("metadata only, text needs a fetch", nv_code["note"])
 
     def test_main_writes_both_files(self):
         with tempfile.TemporaryDirectory() as d:
