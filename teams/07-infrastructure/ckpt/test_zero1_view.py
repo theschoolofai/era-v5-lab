@@ -1,9 +1,12 @@
 """Checkpoints on the production layout for the first V5 run (TSAI, 4 Dec): ZeRO-1 + LogicalView sharded save.
 
-CPU only, gloo, 2 ranks; about 1 min. Needs a checkout of the review repository (era-v5-review-team-07):
+CPU only, gloo, 2 ranks; about 2 min. Runs as is:
     cd teams/07-infrastructure
-    V5_REVIEW_REPO=$V5_REVIEW python -m pytest -q ckpt/test_zero1_view.py
-    V5_REVIEW_REPO=$V5_REVIEW V5_TEST_REMOTE=s3://bucket/prefix python -m pytest -q ckpt/test_zero1_view.py  # S3
+    python -m pytest -v ckpt/test_zero1_view.py
+Each test runs twice: on a folder store, and on S3 through a moto server the test starts itself (pip install
+"moto[server]" boto3). The review repository (public) is cloned at REVIEW_SHA and review_parallel_save.patch
+(the same parallel save as ckpt/ckpt.py here) is applied. To use another checkout: V5_REVIEW_REPO=<path>.
+V5_TEST_REMOTE=s3://bucket/prefix runs the S3 case on that store instead of moto.
 
 In simple words: under ZeRO-1 each GPU keeps only its share of the optimizer state. The checkpoint must save every
 share (no rank's share lost), and a restart must continue on exactly the same loss curve, on the same number of
@@ -20,9 +23,41 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORKER = os.path.join(HERE, "zero1_view_worker.py")
-REVIEW = os.environ.get("V5_REVIEW_REPO", "")
-pytestmark = pytest.mark.skipif(not os.path.isfile(os.path.join(REVIEW, "v5", "dist", "ckpt_view.py")),
-                                reason="set V5_REVIEW_REPO to a checkout of era-v5-review-team-07")
+REVIEW_URL = "https://github.com/theschoolofai/era-v5-review-team-07"
+REVIEW_SHA = "7681526730f3c1741c0790c412887c22ae254488"
+
+
+@pytest.fixture(scope="session")
+def review_repo(tmp_path_factory):
+    """V5_REVIEW_REPO if set, else the review repository cloned at REVIEW_SHA with our parallel-save patch."""
+    if os.environ.get("V5_REVIEW_REPO"):
+        return os.environ["V5_REVIEW_REPO"]
+    d = str(tmp_path_factory.mktemp("review") / "repo")
+    try:
+        subprocess.run(["git", "clone", "-q", REVIEW_URL, d], check=True, timeout=300, capture_output=True)
+        subprocess.run(["git", "-C", d, "checkout", "-q", REVIEW_SHA], check=True, capture_output=True)
+    except (subprocess.SubprocessError, OSError) as e:
+        pytest.skip(f"cannot clone {REVIEW_URL} ({e}); set V5_REVIEW_REPO to a checkout")
+    subprocess.run(["git", "-C", d, "apply", os.path.join(HERE, "review_parallel_save.patch")], check=True)
+    return d
+
+
+@pytest.fixture(scope="session")
+def moto_endpoint():
+    """A moto S3 server for the run (ThreadedMotoServer), bucket v5-ckpt; its URL for the worker processes."""
+    pytest.importorskip("boto3")
+    server = pytest.importorskip("moto.server")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    srv = server.ThreadedMotoServer(ip_address="127.0.0.1", port=port, verbose=False)
+    srv.start()
+    url = f"http://127.0.0.1:{port}"
+    import boto3
+    boto3.client("s3", endpoint_url=url, region_name="us-east-1", aws_access_key_id="test",
+                 aws_secret_access_key="test").create_bucket(Bucket="v5-ckpt")
+    yield url
+    srv.stop()
 
 
 def rdzv():
@@ -32,16 +67,23 @@ def rdzv():
         return ["--master-addr", "127.0.0.1", "--master-port", str(s.getsockname()[1])]
 
 
-@pytest.fixture
-def run(tmp_path, monkeypatch):
-    base = os.environ.get("V5_TEST_REMOTE")
-    remote = f"{base.rstrip('/')}/{tmp_path.name}" if base else str(tmp_path / "store")
+@pytest.fixture(params=["folder", "s3"])
+def run(request, tmp_path, monkeypatch, review_repo):
     monkeypatch.setenv("V5_EVENTS_DIR", str(tmp_path / "events"))
+    extra = {"V5_REVIEW_REPO": review_repo}
+    if request.param == "folder":
+        remote = str(tmp_path / "store")
+    elif os.environ.get("V5_TEST_REMOTE", "").startswith("s3://"):
+        remote = f"{os.environ['V5_TEST_REMOTE'].rstrip('/')}/{tmp_path.name}"
+    else:
+        remote = f"s3://v5-ckpt/{tmp_path.name}"
+        extra.update(V5_S3_ENDPOINT=request.getfixturevalue("moto_endpoint"), V5_S3_REGION="us-east-1",
+                     V5_S3_ACCESS_KEY="test", V5_S3_SECRET_KEY="test")   # moto's dummy keys, not real ones
 
     def go(name, *args, world=2, threads="1", async_save="0"):
         out = tmp_path / f"{name}.json"
         cmd = [WORKER] if world == 1 else ["-m", "torch.distributed.run", *rdzv(), f"--nproc_per_node={world}", WORKER]
-        env = dict(os.environ, V5_SAVE_THREADS=threads, V5_ASYNC_SAVE=async_save, CUDA_VISIBLE_DEVICES="",
+        env = dict(os.environ, **extra, V5_SAVE_THREADS=threads, V5_ASYNC_SAVE=async_save, CUDA_VISIBLE_DEVICES="",
                    OMP_NUM_THREADS="1")   # torchrun sets 1; the checkpoint env check compares it
         p = subprocess.run([sys.executable, *cmd, "--local", str(tmp_path / f"local_{name}"), "--remote", remote,
                             "--out", str(out), *map(str, args)], env=env, capture_output=True, text=True, timeout=600)

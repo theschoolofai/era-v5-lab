@@ -20,13 +20,13 @@
 
 ## 2. What is tested now (CPU, gloo, 2 ranks)
 
-`ckpt/test_zero1_view.py` runs the review repository's own code (`V5_REVIEW_REPO`): `build_optimizers(zero1=True)`
+`ckpt/test_zero1_view.py` runs the review repository's own code (cloned at a pinned commit with our parallel-save patch, or `V5_REVIEW_REPO`): `build_optimizers(zero1=True)`
 gives ZeroMuon + ZeroAdamW, DDP, and `LogicalView(zero=True)`, as `parallelize()` sets it.
 
 | Test | What must happen | Result |
 |---|---|---|
-| kill at step 6, resume on 2 ranks (serial save; `V5_SAVE_THREADS=4`; 4 + async) | steps 7-12 bit-equal to a run that never stopped; parallel save writes 4 files per rank | PASS, folder and moto S3 |
-| save on 2 ranks, restore on 1 (plain Muon/AdamW) | rank 0 holds less state than one rank alone (sharded); restore marked resharded; loss within 1e-5 of 2 ranks | PASS, folder and moto S3 |
+| kill at step 6, resume on 2 ranks (serial save; `V5_SAVE_THREADS=4`; 4 + async) | steps 7-12 bit-equal to a run that never stopped; parallel save writes 4 files per rank | PASS, folder and moto S3 (moto started by the test) |
+| save on 2 ranks, restore on 1 (plain Muon/AdamW) | rank 0 holds less state than one rank alone (sharded); restore marked resharded; loss within 1e-5 of 2 ranks | PASS, folder and moto S3 (moto started by the test) |
 | the same with the view removed (negative check, by hand) | the 2 → 1 restore fails: "Missing optimizer state" | fails as it should |
 
 Log: `results/r3_checkpoints/zero1_logicalview.log`.
@@ -37,7 +37,7 @@ Log: `results/r3_checkpoints/zero1_logicalview.log`.
 |---|---|---|
 | Expert parallel not tested: `v5/dist/ep.py` and the gate `tests/gates/test_x38_ckpt_gloo.py` are not in our review repository | run the gate on TSAI's side, or share the two files and we add EP to `test_zero1_view.py` | TSAI / Team 07 |
 | The trainer's optimizer argument: the test passes `tuple(o for _, o in opt.named)` to `save`/`restore` (`get_state_dict` takes torch optimizers, not the `Optimizers` wrapper) | confirm the production trainer passes the same | TSAI |
-| GPU (NCCL) run of the same test | `V5_REVIEW_REPO=… python -m pytest -q ckpt/test_zero1_view.py` on 2 GPUs: **needs GPU run** | TSAI |
+| GPU (NCCL) run of the same test | the worker runs gloo on CPU; an NCCL variant (`init_process_group("nccl")`, model on CUDA) on 2 GPUs: **needs GPU run** | TSAI |
 | Restore downloads one file at a time per rank | same thread pool as the upload, in `_restore_one` | Team 07, follow-up |
 | ZeRO-3 / FSDP sharded state | open item, not planned for the first run | none now |
 

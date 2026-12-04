@@ -337,7 +337,7 @@ checksum S3 stored at upload and downloads nothing (TB-size checkpoints).
 | T14–T17 | fingerprints of sharded tensors, FSDP2 (GPU), real DTensors | equal to the full-tensor fingerprint |
 | T18–T23 | the DeepSpeed backend (`ds_ckpt.py`) | see `support/docs/deepspeed_impact.md` §1.12 |
 | T43 | the same state saved serially and with `V5_SAVE_THREADS=4` | same digest; the parallel save restores |
-| ZeRO-1 view | `ckpt/test_zero1_view.py`: ZeroMuon + ZeroAdamW + LogicalView (review repo code), 2 ranks | resume bit-equal (serial, parallel, async); 2 → 1 restore continues the curve |
+| ZeRO-1 view | `ckpt/test_zero1_view.py`: ZeroMuon + ZeroAdamW + LogicalView (review repo code, cloned at a pinned commit by the test), 2 ranks, folder and moto S3 (started by the test) | resume bit-equal (serial, parallel, async); 2 → 1 restore continues the curve |
 | T24 | a second attempt claims the run while the first still trains | the first one's next commit is refused; pointer stays the second's |
 | T25 | the same with two real trainer processes | the old one exits 78 `FencedError`; none of its commits land after the claim |
 | T26 | conditional writes, folder store and S3 emulator | old version loses; 60 parallel appends lose no line; 4 claims at once never share an epoch |
