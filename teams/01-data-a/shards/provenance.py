@@ -539,7 +539,9 @@ def part_manifest_path(out, split, part):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--input", type=Path, help="a part F2 wrote: <run>/final/<split>/<pack>/<part>.parquet")
+    ap.add_argument("--input", type=Path, help="a part: <run>/final/<split>/<pack>/<part>.parquet (full chain), a streamed part (F2 output), "
+                                                "or with --no-f2 the clean job's output")
+    ap.add_argument("--no-f2", action="store_true", help="streaming only: the part is the clean job's output (F2 not run by decision)")
     ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
     ap.add_argument("--write-record", action="store_true", help="write <run>/cleaning_pipeline.json instead of checking a part")
     args = ap.parse_args()
@@ -550,7 +552,7 @@ def main():
             path, record = write_record(args.manifest)
             print(f"wrote {path}\n{json.dumps(record, indent=2)}")
             return
-        info = load(args.input, args.manifest)
+        info = load(args.input, args.manifest, no_f2=args.no_f2)
     except Stop as e:
         sys.exit(f"provenance: {e}")
     print(json.dumps(info, indent=2))

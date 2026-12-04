@@ -1,4 +1,6 @@
-"""Write a shard for every part in a pipeline run's final folder: shard_writer.py once per part.
+"""Write a shard for every part in a pipeline run's final folder: shard_writer.py once per part. Also the shards stage of a
+streaming worker: --input is then the part's F2 output, or with --no-f2 (production: F2 not run by decision) the clean job's
+output; see "Streaming provenance" below and provenance.py's STREAMING and NO-F2 modes.
 
   python -I teams/01-data-a/shards/run_shards.py --input <run>/final --manifest <run>/pipeline_manifest.json \
       --tokenizer <tokenizer.json> --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID] \
@@ -339,7 +341,8 @@ def verify_written(a, summary):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--input", type=Path, required=True, help="the run's final folder: <input>/<split>/<pack>/<part>.parquet")
+    ap.add_argument("--input", type=Path, required=True, help="<input>/<split>/<pack>/<part>.parquet: the run's final folder (full chain), a streaming worker's F2 output, or with "
+                         "--no-f2 its clean job's output")
     ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
     ap.add_argument("--no-f2", action="store_true",
                     help="streaming only: --input is the clean job's output (F2 not run by decision); the folder records it")

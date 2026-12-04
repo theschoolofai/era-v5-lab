@@ -779,3 +779,23 @@ def test_an_f2_folder_refuses_a_shard_with_an_empty_decontam_set(work, cfg, tabl
                                                                     sha(dictionary)),
                                        final=work / "01-f2", f2_set=provenance.f2_pin())
     assert any("decontam_set_sha256 empty" in p for p in problems)
+
+
+def test_a_claimed_part_sharded_with_no_f2_records_its_claim(work, cfg, table, tmp_path, dictionary):
+    """The production path: a part cleaned with clean_job.py --claim (#1385) and sharded with --no-f2."""
+    job_path = work / "00-clean/job_summary.json"
+    job = json.loads(job_path.read_text(encoding="utf-8"))
+    entry = job["parts"][0]
+    job["scope"] = provenance.CLAIM_SCOPE
+    job["claim"] = {"schema": "claim-v1", "part": entry["part"], "sha256": entry["input_sha256"], "bytes": 1234,
+                    "rows": entry["input_rows"]}
+    job_path.write_text(json.dumps(job), encoding="utf-8")
+    out = tmp_path / "02-shards"
+    assert shards_no_f2(work, cfg, table, out, dictionary) == 0
+    part = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert part["clean"]["scope"] == provenance.CLAIM_SCOPE and part["clean"]["claim"]["sha256"] == entry["input_sha256"]
+    assert part["f2"]["status"] == provenance.F2_NOT_RUN
+    job["claim"]["rows"] = 1
+    job_path.write_text(json.dumps(job), encoding="utf-8")
+    with pytest.raises(provenance.Stop, match="the clean job's claim gives rows 1"):
+        provenance.load(work / "00-clean/train/pk-a/part-00000.parquet", cfg.parent.parent / "pipeline_manifest.json", no_f2=True)

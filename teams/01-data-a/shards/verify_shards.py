@@ -386,8 +386,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, required=True, help="the shard folder")
     ap.add_argument("--manifest", type=Path, help="the run's pipeline_manifest.json (not needed for a streamed folder)")
-    ap.add_argument("--final", type=Path, help="a streamed folder (summary settings.provenance streaming): the F2 output the "
-                                               "parts are under; the F2 set is then the pinned one (provenance.f2_pin)")
+    ap.add_argument("--final", type=Path, help="a streamed folder (summary settings.provenance streaming): the folder the parts "
+                                               "are under, the F2 output or, for a no-F2 folder (settings.f2), the clean output; "
+                                               "the F2 set is then the pinned one, or empty for no-F2")
     ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json the shards were made with")
     add_spec_arguments(ap)
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
