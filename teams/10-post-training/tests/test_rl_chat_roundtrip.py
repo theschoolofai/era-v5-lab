@@ -85,3 +85,11 @@ def test_the_adapter_compiles_the_template_in_the_serving_env():
     source = (CF / "chat_template.jinja").read_text(encoding="utf-8")
     prefix = ta_env.compile_template(source).render(messages=TOOL_HISTORY, effort="4k", add_generation_prompt=True)
     assert prefix.endswith(rr.OPENER) and prefix.startswith(rr.render.render(TOOL_HISTORY, effort="4k")[:-len("<|endoftext|>")])
+
+
+def test_rl_job_measures_prompt_lengths_in_the_serving_env():
+    """capstone/rl_job_v1.prompt_lengths filters the RL pool by prefix length: it must build the same prefix as the
+    sampler (team5_adapter), so both compile the template with template_env."""
+    src = (TEAM / "capstone" / "rl_job_v1.py").read_text(encoding="utf-8")
+    body = src[src.index("def prompt_lengths"):src.index("def pool_step")]
+    assert "template_env.compile_template(" in body and "Environment()" not in body
