@@ -1,0 +1,19 @@
+make_queue: 3 parts -> out/corpus-v1-stream-v13-control-store/queue.jsonl
+        0.51 real         0.18 user         0.09 sys
+            57131008  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3772  page reclaims
+                1748  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 176  voluntary context switches
+                4102  involuntary context switches
+          1289949597  instructions retired
+           559752995  cycles elapsed
+            29901640  peak memory footprint

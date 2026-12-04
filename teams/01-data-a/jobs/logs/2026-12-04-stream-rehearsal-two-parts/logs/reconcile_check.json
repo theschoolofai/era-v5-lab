@@ -1,0 +1,53 @@
+{
+ "code_sha256": "be8f94e81c1fe46a235f0b396aad449ec8f17095b2948a8cd2c8919f3a470547",
+ "counts": {
+  "by_status": {
+   "to name": 2
+  },
+  "drop_list_rows": 0,
+  "parts": 2,
+  "unreadable_json": 0
+ },
+ "drop_list_sha256": "11360cc5839008f45459e87085dcc2983b35a67c807ecaf7d0c47797ae2716b1",
+ "global_dedup_limits": {
+  "mixed_code_text_pairs_unresolved": 0,
+  "same_as_single_machine_path": true,
+  "text_reread": {
+   "documents": 0,
+   "parts": 0
+  }
+ },
+ "global_dedup_summary_sha256": "bb1725107de5019fa2d020ddd167b55ca00afb0d1d3a105fa3ddec4952ae612f",
+ "ok": true,
+ "parts": [
+  {
+   "cleaned_part_sha256": "b3c299c6264c34191ceceb84af32c46750fe5fdf3c7ea1983b5e577158697d88",
+   "deferred": [
+    "apply",
+    "dedup",
+    "overlap"
+   ],
+   "drop_list_rows": 0,
+   "manifest": "train--code-go--part-00000/parts/train/code-go/part-00000.parquet.json",
+   "part": "train/code-go/part-00000.parquet",
+   "raw_sha256": "74110f684931d309e3487736cad9923d172b00dcb727e93b27e028aa0254bea9",
+   "status": "to name"
+  },
+  {
+   "cleaned_part_sha256": "2896692776fa3af7522070cef6fe14f43a95a9c8b3118f9dcddb6ae463b31f97",
+   "deferred": [
+    "apply",
+    "dedup",
+    "overlap"
+   ],
+   "drop_list_rows": 0,
+   "manifest": "train--en-fineweb-edu--part-00000/parts/train/en-fineweb-edu/part-00000.parquet.json",
+   "part": "train/en-fineweb-edu/part-00000.parquet",
+   "raw_sha256": "a47f663c8f9dd1aad878b2ea1c1199ba14084aaeb4d886710afc1af1706e3c7f",
+   "status": "to name"
+  }
+ ],
+ "problems": [],
+ "stamped": false,
+ "tool": "reconcile_drop_list.py"
+}

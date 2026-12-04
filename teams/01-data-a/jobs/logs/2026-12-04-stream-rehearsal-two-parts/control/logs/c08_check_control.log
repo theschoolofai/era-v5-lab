@@ -1,0 +1,34 @@
+ok   three part manifests: two code-go, one en-fineweb-edu: ['train/code-go/part-00000.parquet', 'train/code-go/part-00001.parquet', 'train/en-fineweb-edu/part-00000.parquet']
+ok   the two code-go parts have the same rows: {'train/code-go/part-00000.parquet': 90, 'train/code-go/part-00001.parquet': 90}
+ok   global_dedup complete: complete
+ok   documents in = the parts' rows: (280, 280)
+ok   dropped = one code-go part's rows: (90, 90, 90)
+ok   every invariant true: {'documents_in_equals_sum_of_part_records': True, 'drop_list_rows_equal_dedup_remove_list': True, 'documents_in_equal_manifest_rows': True, 'no_heldout_dropped': True, 'drop_list_unique': True, 'no_kept_copy_dropped': True}
+ok   every drop in one code-go part: ['train/code-go/part-00001.parquet']
+ok   no en-fineweb-edu row dropped: ['code-go']
+ok   each kept copy: the same row and doc_id in the other code-go part: train/code-go/part-00000.parquet
+ok   one reason and one priority rule for every drop: [('H1', '4', 'within_pack')]
+FAIL reconcile_check.json: ok: ["1 shard_id(s) found more than once across the parts' folders, e.g. ['code-go-train-000000']: each worker numbers its pack's shards from 000000, so the loader would refuse them"]
+FAIL reconcile.json: ok: ["1 shard_id(s) found more than once across the parts' folders, e.g. ['code-go-train-000000']: each worker numbers its pack's shards from 000000, so the loader would refuse them"]
+FAIL every part manifest names the drop list, applied: {'train/code-go/part-00000.parquet': 'deferred to the global drop list', 'train/code-go/part-00001.parquet': 'deferred to the global drop list', 'train/en-fineweb-edu/part-00000.parquet': 'deferred to the global drop list'}
+FAIL rows dropped per part, as stamped: {'train/code-go/part-00000.parquet': None, 'train/code-go/part-00001.parquet': None, 'train/en-fineweb-edu/part-00000.parquet': None}
+check_control: 4 check(s) failed: ['reconcile_check.json: ok', 'reconcile.json: ok', 'every part manifest names the drop list, applied', 'rows dropped per part, as stamped']
+        0.04 real         0.03 user         0.00 sys
+            16302080  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                1972  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+                   8  involuntary context switches
+           225157338  instructions retired
+            82364524  cycles elapsed
+             8290736  peak memory footprint
+exit 1

@@ -1,0 +1,68 @@
+{
+ "code_sha256": "be8f94e81c1fe46a235f0b396aad449ec8f17095b2948a8cd2c8919f3a470547",
+ "counts": {
+  "by_status": {
+   "to name": 3
+  },
+  "drop_list_rows": 90,
+  "parts": 3,
+  "unreadable_json": 0
+ },
+ "drop_list_sha256": "fc9ccf2535f08479495416f702c5a5d8082cff8a97d836bc15a49fee81459da2",
+ "global_dedup_limits": {
+  "mixed_code_text_pairs_unresolved": 0,
+  "same_as_single_machine_path": true,
+  "text_reread": {
+   "documents": 0,
+   "parts": 0
+  }
+ },
+ "global_dedup_summary_sha256": "435d5e6f389ea33cff955731d7e917422297678efae50dfe445ffe9308f30743",
+ "ok": false,
+ "parts": [
+  {
+   "cleaned_part_sha256": "b3c299c6264c34191ceceb84af32c46750fe5fdf3c7ea1983b5e577158697d88",
+   "deferred": [
+    "apply",
+    "dedup",
+    "overlap"
+   ],
+   "drop_list_rows": 0,
+   "manifest": "train--code-go--part-00000/parts/train/code-go/part-00000.parquet.json",
+   "part": "train/code-go/part-00000.parquet",
+   "raw_sha256": "74110f684931d309e3487736cad9923d172b00dcb727e93b27e028aa0254bea9",
+   "status": "to name"
+  },
+  {
+   "cleaned_part_sha256": "b3c299c6264c34191ceceb84af32c46750fe5fdf3c7ea1983b5e577158697d88",
+   "deferred": [
+    "apply",
+    "dedup",
+    "overlap"
+   ],
+   "drop_list_rows": 90,
+   "manifest": "train--code-go--part-00001/parts/train/code-go/part-00001.parquet.json",
+   "part": "train/code-go/part-00001.parquet",
+   "raw_sha256": "74110f684931d309e3487736cad9923d172b00dcb727e93b27e028aa0254bea9",
+   "status": "to name"
+  },
+  {
+   "cleaned_part_sha256": "2896692776fa3af7522070cef6fe14f43a95a9c8b3118f9dcddb6ae463b31f97",
+   "deferred": [
+    "apply",
+    "dedup",
+    "overlap"
+   ],
+   "drop_list_rows": 0,
+   "manifest": "train--en-fineweb-edu--part-00000/parts/train/en-fineweb-edu/part-00000.parquet.json",
+   "part": "train/en-fineweb-edu/part-00000.parquet",
+   "raw_sha256": "a47f663c8f9dd1aad878b2ea1c1199ba14084aaeb4d886710afc1af1706e3c7f",
+   "status": "to name"
+  }
+ ],
+ "problems": [
+  "1 shard_id(s) found more than once across the parts' folders, e.g. ['code-go-train-000000']: each worker numbers its pack's shards from 000000, so the loader would refuse them"
+ ],
+ "stamped": false,
+ "tool": "reconcile_drop_list.py"
+}

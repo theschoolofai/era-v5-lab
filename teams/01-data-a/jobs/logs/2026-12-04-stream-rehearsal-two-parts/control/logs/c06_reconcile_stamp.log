@@ -1,0 +1,33 @@
+FAIL 1 shard_id(s) found more than once across the parts' folders, e.g. ['code-go-train-000000']: each worker numbers its pack's shards from 000000, so the loader would refuse them
+{
+ "ok": false,
+ "drop_list_sha256": "fc9ccf2535f08479495416f702c5a5d8082cff8a97d836bc15a49fee81459da2",
+ "stamped": false,
+ "counts": {
+  "parts": 3,
+  "drop_list_rows": 90,
+  "by_status": {
+   "named now": 3
+  },
+  "unreadable_json": 0
+ }
+}
+        0.06 real         0.04 user         0.01 sys
+            22151168  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                2448  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                  10  involuntary context switches
+           375258849  instructions retired
+           124065972  cycles elapsed
+            12337584  peak memory footprint
+exit 1
