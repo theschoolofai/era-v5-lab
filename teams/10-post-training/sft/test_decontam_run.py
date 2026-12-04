@@ -726,3 +726,13 @@ def test_hub_file_listing_reads_the_pinned_commit_not_main(monkeypatch):
     assert dp.hub_sizes("org/repo") == {"data/a.jsonl": 5}
     assert "/tree/" + "a" * 40 + "?recursive=1" in seen[0] and "/tree/main" not in seen[0]
     assert dp.hub_sizes("org/other") == {"data/a.jsonl": 5} and "/tree/main?" in seen[1]  # unlisted ids still read main
+
+
+def test_aya_collection_plans_one_unit_per_subset_file(monkeypatch):
+    import decontam_pipeline as dp
+    monkeypatch.setattr(dp, "hub_sizes", lambda dataset: {n: 100 + i for i, n in enumerate(dp.convert.AYA_COLLECTION_SUBSETS)})
+    units, n = dp.plan_units("sft-indic-aya-collection")
+    assert n == 8 and [u["file"] for u in units] == list(dp.convert.AYA_COLLECTION_SUBSETS)
+    assert [u["base"] for u in units] == [i * dp.STRIDE for i in range(8)] and units[3]["bytes"] == 103
+    with pytest.raises(SystemExit, match="only sets read from Hub files"):
+        dp.plan_units("sft-oasst2")

@@ -522,13 +522,16 @@ def aya_collection(row: dict) -> list[dict]:
     ]
 
 
-def aya_collection_rows(dataset: str, _path: str, offset: int, n: int) -> Iterator[dict]:
+def aya_collection_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dict]:
     """The usable Indic templated subsets, an equal share of `n` rows from the start of each (offset applies per subset).
+
+    `path` naming ONE of the subset files (as `decontam_pipeline.py` passes it, one unit per file) reads only that file, and all `n` rows come from it.
 
     Each row gets `source_key` = `<subset>/<source id>`, so an output row can be traced to its source row. A row listed in
     `AYA_COLLECTION_DROPPED_ROWS` (by its position in the file, not by its id) is marked `dropped` and `aya_collection` skips it."""
-    share = max(1, n // len(AYA_COLLECTION_SUBSETS))
-    for path in AYA_COLLECTION_SUBSETS:
+    one_file = path in AYA_COLLECTION_SUBSETS
+    share = n if one_file else max(1, n // len(AYA_COLLECTION_SUBSETS))
+    for path in ((path,) if one_file else AYA_COLLECTION_SUBSETS):
         for attempt in range(4):
             try:
                 rows = list(hf_file_rows(dataset, path, offset, share))

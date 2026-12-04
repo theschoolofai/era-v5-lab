@@ -54,10 +54,12 @@ def hub_sizes(dataset):
 def plan_units(set_id, limit_units=None, from_hub=False):
     meta = convert.licence_row(set_id)
     kind, spec = convert.ADAPTERS[set_id][2]
-    if kind != "file":
+    if kind not in ("file", "aya"):
         raise SystemExit(f"{set_id}: only sets read from Hub files can run here (source kind '{kind}')")
     sizes = hub_sizes(meta["source"])
-    if from_hub and spec.startswith("glob:"):  # files are still arriving: list them from the Hub, not from the folder
+    if kind == "aya":  # one unit per subset file; convert.aya_collection_rows reads the file named by --file-spec
+        names = list(convert.AYA_COLLECTION_SUBSETS)
+    elif from_hub and spec.startswith("glob:"):  # files are still arriving: list them from the Hub, not from the folder
         prefix, _, suffix = spec[5:].partition("*")
         names = sorted(n for n in sizes if n.startswith(prefix) and n.endswith(suffix or (".parquet", ".jsonl")))
     else:
