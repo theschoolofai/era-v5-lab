@@ -1,0 +1,33 @@
+# CPU tests, commit 33701827, Python 3.12.10, torch 2.14.1 CPU, 2026-12-04T08:10Z
+# MINIBENCH_CACHE = the two staged eval caches; MINIBENCH_TOKENIZER = p1536 tokenizer.json (sha256 e6b93a93...a64b)
+$ MINIBENCH_CACHE=<eval-hub-cache>;<eval-hub-cache-2> MINIBENCH_TOKENIZER=<p1536>/tokenizer.json python -m pytest teams/09-evaluation/harness_lab/tests/test_minibench.py -v -p no:cacheprovider
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_arithmetic_profiles_balance_answer_position_and_numerical_rank[add2] PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_arithmetic_profiles_balance_answer_position_and_numerical_rank[sub2] PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_arithmetic_profiles_balance_answer_position_and_numerical_rank[add3] PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_arithmetic_profiles_balance_answer_position_and_numerical_rank[mul2x1] PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_arithmetic_profiles_balance_answer_position_and_numerical_rank[add2_deva] PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_latex_numeric_items_are_correct_and_balanced[frac] PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_latex_numeric_items_are_correct_and_balanced[power] PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_latex_environment_items_close_the_open_environment_and_balance_the_gold_name PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_full_heldout_keeps_reference_bytes_and_quick_keeps_every_slice PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_task_scores_use_bytes_and_outputs_exclude_item_text PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_reference_code_scores_exact_continuation_and_leaves_prompt_whitespace_in_context PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_records_carry_the_diagnostic_and_internal_only_labels PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_pair_comparison_requires_matching_inputs PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_pair_comparison_requires_the_same_device PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_gguf_window_scores_each_target_from_its_preceding_logit_row PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_mmlu_pro_science_keeps_non_mmlu_ten_option_rows_in_file_order PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_pinned_files_are_checked_before_use PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_suite_pins_and_slots_agree_with_the_scorer_and_the_f2_registry PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_no_diagnostic_task_matches_team10s_deciding_prefixes PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_gold_text_scores_separately_encoded_answers_and_greedy_match_only_for_short_answers PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_r2_tasks_carry_their_labels PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_gguf_greedy_flag_matches_the_native_rule PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_pair_comparison_reports_exact_match_deltas PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_staging_keeps_only_files_with_the_pinned_sha256 PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_revision_2_keeps_every_revision_1_item_and_labels_every_task[full] PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_revision_2_keeps_every_revision_1_item_and_labels_every_task[quick] PASSED
+teams/09-evaluation/harness_lab/tests/test_minibench.py::test_r2_items_fit_a_1024_token_window PASSED
+============================= 27 passed in 3.20s ==============================
+$ python -m pytest teams/09-evaluation/harness_lab/tests -q -p no:cacheprovider
+200 passed, 7 skipped, 40 warnings in 34.78s
