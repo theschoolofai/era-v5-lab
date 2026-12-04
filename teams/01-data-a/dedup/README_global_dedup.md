@@ -9,7 +9,7 @@ LSH job that writes ONE drop list of exact and near duplicates, without rewritin
 |---|---|---|---|
 | Cleaning pass | `pipeline/clean_job.py` with `"minhash": true` (or `{"hashes": 128, "seed": 20261122, "k": 5}`) | the raw part, once | the cleaned part, as before, and its signature files under `<output>/minhash/` |
 | Back-fill for parts already cleaned | `dedup/part_signature.py --inputs <cleaned> --out <signatures>` | the cleaned parts | the same signature files |
-| Global job | `dedup/global_dedup.py --config <config>` | the signature files only (plus, optionally, the cleaned parts' `url` column for rule 2) | `drop_list.csv` and `global_dedup_summary.json` |
+| Global job | `dedup/global_dedup.py --config <config>` | the signature files and the clean job's `cleaned_manifest.json`; with `inputs`, also the cleaned parts' `url` column (rule 2) and the text of the few prose documents in a text/code candidate pair | `drop_list.csv` and `global_dedup_summary.json` |
 
 The shard step, or the loader, leaves out every document in `drop_list.csv`, matched on `(pack_id, split, part, row_in_part,
 doc_id)`. No part and no shard is rewritten.
@@ -18,33 +18,45 @@ doc_id)`. No part and no shard is rewritten.
 
 Nothing about what counts as a duplicate changes. The signature files hold exactly what `minhash_overlap.py`'s step 1
 computes from the same cleaned text (the H1 key's sha256, word 5-gram signatures, code-token signatures). They also hold
-the two things that step later re-read the text for: the word 5-gram hashes (the exact Jaccard that decides every H2
-pair) and the numbers of math documents. The global job then runs `minhash_overlap.py`'s LSH (`band_pairs`) and rules,
+what that step later re-read the text for: the word 5-gram hashes (the exact Jaccard that decides every H2 pair) and a
+16-byte digest of every document's numbers (the math rule applies whenever one side is math, so a prose document's
+numbers count too). The global job then runs `minhash_overlap.py`'s LSH (`band_pairs`) and rules,
 and hands the qualifying pairs to `dedup.py` unchanged: held-out first, licence, url, longer, pack order.
 
-On the 5-pack subset of cleaned sample v0 (below), the drop list is identical to `minhash_overlap.py` then `dedup.py`'s
-`remove_list.csv`.
+Byte-identical to `minhash_overlap.py` then `dedup.py` (`remove_list.csv`, `overlap_matches.csv`) on the 5-pack subset of
+cleaned sample v0 with `inputs` set, on en-fineweb-edu + math-finemath without it, and (as reported in the #1298 review)
+on all 38 packs, all at the default 32 x 4 bands. The summary's `same_as_single_machine_path` says `true` only when that
+holds by construction (all hashes used, no unresolved text/code pair), and otherwise says why not.
 
 ## Signature files (one set per cleaned part)
 
 `<stem>.sig.npy`, `.csig.npy`, `.docs.npz`, `.code.npy` (`minhash_overlap.py`'s work-file layout), `.wsh.npy` (word 5-gram
-hashes), `.nums.json` (math numbers), and `<stem>.json`, written last, with the settings, the cleaned part's sha256 and the
-sha256 of every file. The clean job records that `.json` in the part's report, and a resume checks it again. The global job
-refuses a part whose files do not match their `.json`, or that was signed with other settings.
+hashes), `.numd.npy` (number digests), and `<stem>.json`, written last, with the settings, the library versions, the
+cleaned part's sha256 and the sha256 of every file (format `part_signature/2`). Word and code hashes are spooled to disk
+while signing, so a clean worker's memory does not grow with the part. The clean job records that `.json` in the part's
+report, and a resume checks it again. The global job refuses a part whose files do not match their `.json`, that was
+signed with other settings, or that has files but no `.json`; with `manifest`, it also refuses a part missing from the
+signatures, one not in the manifest, one made from another version of the part, a manifest listing a part twice, and a
+manifest from a partial clean run (`complete_sample: false`). With `inputs`, a part read again must have the sha256 its
+signature files were made from. The back-fill signs a part again when its cleaned part changed. Spool files of a part that
+fails are removed, and a resumed clean job removes those of a killed worker.
 
 ## Config (global job)
 
-`signatures`, `out`, `splits`, `bands` (default 32; `hashes` must be a multiple), `max_bucket`, `expected_packs`, `inputs`
-(cleaned parts, optional: rule 2's url and the rare text/code pairs), and `dedup.py`'s `cross_pack`, `pack_order`,
+`signatures`, `out`, `splits`, `bands` (default 32), `rows_per_band` (default hashes / bands; 21 x 6 runs on 128-hash
+files using the first 126 hashes, which are not the hashes a 126-hash signing draws, so its candidates differ from
+`minhash_overlap.py` at 21 x 6; the rules on them are exact either way), `max_bucket`, `manifest` (the clean job's `cleaned_manifest.json`; set it in production), `expected_packs`,
+`inputs` (cleaned parts, optional: rule 2's url and the rare text/code pairs), and `dedup.py`'s `cross_pack`, `pack_order`,
 `licence_usable`, `default_licence_usable`, `gold_dirs`. Example: `global_dedup.json`.
 
 ## Limits
 
 - **One machine, in memory.** The global job holds the document table and the candidate pairs in memory, as
   `minhash_overlap.py` does. It stops before LSH above 3,037,000,499 documents, where the int64 pair key overflows
-  (#1143 review point 1). The sharded design, 21x6 bands and star edges (#1143) are the next step at full supply.
+  (#1143 review point 1). Sizes and the sharded design: `r2_scale_plan.md`.
 - **Signature files are larger than signatures.** The word 5-gram hashes are about 8 bytes per word of cleaned text.
 - **Text/code pairs.** A pair of a code document and a prose document needs the prose document's code tokens under the
-  code pack's lexer. With `inputs`, those few documents are read again, as today; without it, such pairs are not dropped and
-  are counted in `mixed_code_text_pairs_unresolved`.
+  code pack's lexer. With `inputs`, those few documents are read again, as today (`text_reread` counts documents and parts:
+  6 documents in 1 part on the 5-pack subset); without it, such pairs are not dropped and are counted in
+  `mixed_code_text_pairs_unresolved` (6 there: 1,190 dropped instead of 1,193).
 - **New code packs.** `overlap_rules.domain` knows the six code packs of the 38; a new code pack needs its lexer there first.
