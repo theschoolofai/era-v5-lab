@@ -108,14 +108,14 @@ def hardware_type() -> str:
 def check_capability(quantization: str | None, capability: tuple) -> None:
     """experts_int8 needs compute capability 8.0 or higher: stop with the reason before the model loads."""
     if quantization and tuple(capability) < (8, 0):
-        raise SystemExit(f"--quantization {quantization} needs a GPU of compute capability 8.0 or higher (an L4, A100 or newer); this one is below it. "
+        raise SystemExit(f"--quantization {quantization} needs a GPU of compute capability 8.0 or higher; this one is below it. "
                          "The bf16 baseline (--dtype half on this GPU) runs without --quantization.")
 
 
 def main(argv=None) -> int:
     parser = scorer_parser()
     parser.add_argument("--model-dir", type=Path, required=True, help="the Hugging Face export of the checkpoint (export_hf.py --drop-head-bias)")
-    parser.add_argument("--dtype", default="bfloat16", help="bfloat16 on a GPU of compute capability 8.0 or higher; half on a T4")
+    parser.add_argument("--dtype", default="bfloat16", help="bfloat16 on a GPU of compute capability 8.0 or higher; half on a GPU below that")
     parser.add_argument("--quantization", default=None, help="a vLLM quantization method, for example experts_int8; none = the unquantized baseline")
     parser.add_argument("--format", required=True, help="label of this run in the sidecar, for example vllm_bf16 or vllm_W8A16")
     parser.add_argument("--batch", type=int, default=8, help="sequences per vLLM call (prompt log-probabilities over the 131,072-token vocabulary are large)")

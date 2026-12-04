@@ -1,6 +1,6 @@
 # W8A16 run of dryrun2-1234: log, model file shas, and the two result numbers
 
-The procedure of `../kaggle_cells_w8a16_run.md` was run on one local GPU (1 GPU, 22 GB, compute capability 8.6, so the 8.0 minimum for `experts_int8` is met) instead of Kaggle. Both runs (bf16 baseline and W8A16 = vLLM `experts_int8`) completed with exit code 0, and Team 9's `minibench_compare.py` produced `compare.json`.
+The procedure of `../kaggle_cells_w8a16_run.md` was run on one local GPU (1 GPU, 22 GB, a GPU of compute capability 8.0 or higher, which `experts_int8` requires) instead of Kaggle. Both runs (bf16 baseline and W8A16 = vLLM `experts_int8`) completed with exit code 0, and Team 9's `minibench_compare.py` produced `compare.json`.
 
 Software: vLLM 0.33.0, torch 2.14.0+cu130, Python 3.12 (uv venvs). Settings: `--dtype bfloat16 --profile quick --batch 4`, `max_model_len` 2048, `enforce_eager`. Both runs on the same GPU.
 
