@@ -1,0 +1,26 @@
+# Spec v1.3 (Data A)
+
+Spec v1.3 is spec v1.1 plus one rule: **`DA-E3-005`, keys masked on every pack** (T01 R6, 4 Dec 2026). Its cleaner is the next production pin.
+`spec_v1_1/`, its sheet, its cleaner (v1.2) and every earlier pin are not changed.
+
+| | |
+|---|---|
+| Sheet | [`sheets/specv1_3.md`](sheets/specv1_3.md): the 364 cards of spec v1.1 unchanged, and card 365 `DA-E3-005` at the end |
+| Builder | [`build/build_clean.py`](build/build_clean.py) (with [`build/f1_rule.py`](build/f1_rule.py), the shared F1 rule that is not in the sheet) |
+| Cleaner | [`clean.py`](clean.py), generated: `python -I teams/01-data-a/spec_v1_3/build/build_clean.py`. Do not edit it by hand |
+| Pin, what changed, how to register a pack | [`README_clean.md`](README_clean.md) |
+| Tests | [`tests/`](tests/): `python -m pytest teams/01-data-a/spec_v1_3/tests -q` (run this folder on its own) |
+| Scripts | [`scripts/`](scripts/): gold harm (`run_current_harm.py`), v1.2 against v1.3 on every sample document (`compare_v1_2_v1_3.py`), and on real parts (`real_part_keys.py`) |
+| Evidence | [`../jobs/logs/2026-12-04-r6-cleaner-v1-3/`](../jobs/logs/2026-12-04-r6-cleaner-v1-3/README.md) |
+
+## What is different from spec v1.1
+
+1. A new card, `DA-E3-005`, masks AWS, GitHub, Google, `sk-`, Slack and PEM keys on every pack in the cleaner's table.
+2. The cleaner raises `UnknownPackError` on a pack that is not in its table (v1.2 passed such documents through).
+3. Six packs are registered: `cadj-notebooks`, `cadj-stackexchange`, `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-fw2`, `ind-ta-sangraha-s`.
+
+## For the next spec
+
+The commits of this folder start with a byte-for-byte copy of spec v1.1 (`792d15b8`), so `git log` shows each change on its own.
+A later spec (v1.4) can be made the same way: copy this folder to `spec_v1_4/`, commit the copy, then change the sheet and the builder.
+A new pack or a new rule changes `clean.py`, so it needs a new pin in `pipeline/clean.json`.
