@@ -24,7 +24,7 @@ This plan says what the public repository holds: its layout, its licence, its RE
 | `06-performance` | The loader and the fast training parts with their tests | `dataio`, `models`, `kernels`, `correctness` |
 | `07-infrastructure` | Checkpoints, job queue and health checks | `ckpt`, `common`, `queue`, `health`, `launch`, `slurm`, `metrics`, `adr`, `jobs/restore_test` |
 | `08-monitoring` | Dashboards and alarms | `alarms`, `clickhouse`, `grafana`, `metrics_logger`, `metrics` |
-| `09-evaluation` | The benchmark check of the training text and the checkpoint scorer | `decontam`, `harness_lab`, `harness` |
+| `09-evaluation` | The benchmark check of the training text and the checkpoint scorer | `decontam`, `fingerprints`, `harness_lab`, `harness`, `val_bpb` |
 | `10-post-training` | Tuning code (SFT, RL, Deletion Tuning), the RL verifiers, the chat format, the post-training benchmark and the licence table | `sft`, `rl-loop`, `rl`, `rl-data`, `dt`, `capstone`, `eval`, `chat-format`, `special-tokens`, `licences`, `tests`. `rl-loop` has no trainer until the held-back files return |
 | `11-release` | Style checker and the public texts | `style`, `checks`, `model_card`, `release` |
 | `12-quantization` | Quantization, export and the Ollama path | `scripts`, `ollama`, `tokenizer`, `quantize` |
@@ -37,7 +37,7 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 
 | Rule | What the checker looks for | Files left out | They come back when |
 |---|---|---|---|
-| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 50 | The owner team writes the hardware type only |
+| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 51 | The owner team writes the hardware type only |
 | The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 88 | TSAI decides on Sat 5 Dec 2026 |
 
 The checker also finds a short GPU name without a word such as GPU next to it. 15 files use the same short word for a test or a task. `layout.json` lists them under `short_words`, and the checker still looks for every other hardware name in them.
@@ -76,7 +76,7 @@ Release found these by a search for licence words. Each team confirms that its f
 | What is left | Owner |
 |---|---|
 | The licence of the code, and where the repository is published | TSAI |
-| Confirm the row of the team folder. Data B ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7382599146)) and Data A ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7383779609)) confirmed theirs. So did Tokenizer, and Post-training ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7385581815)) | Each other team lead |
+| Confirm the row of the team folder. Data B ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7382599146)) and Data A ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7383779609)) confirmed theirs. So did Tokenizer, Post-training ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7385581815)) and Evaluation ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7404736115)) | Each other team lead |
 | Names of people: remove them, or leave the files out | The owner teams in `layout.json` |
 | Hardware names: write the type only | The owner teams in `layout.json` |
 | The held-back head: which files come in | TSAI, KE2 |

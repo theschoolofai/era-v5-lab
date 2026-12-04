@@ -20,5 +20,6 @@ The job refuses a queued part that is not done or has no part manifest, an uploa
 two uploads, and signature files that are not the ones the part manifest records.
 
 Settings: 32 x 4 bands until the full-sample run on Linux confirms 21 x 6 (`dedup/r2_scale_plan.md`); `inputs` empty,
-because the cleaned parts are deleted after upload (rule 2 then decides nothing; the summary says so); `pack_order` and
+because the cleaned parts are deleted after upload (rule 2 is decided from the signature files' has-url bytes, the same as
+from the url column; only the rare text/code pairs stay unresolved, and the summary says so); `pack_order` and
 `licence_usable` as `dedup/global_dedup.json`, for all 38 packs cleaner v1.3 accepts, and no other pack is usable.

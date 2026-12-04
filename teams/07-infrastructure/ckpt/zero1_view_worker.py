@@ -48,18 +48,24 @@ def main():
     a = ap.parse_args()
 
     world = int(os.environ.get("WORLD_SIZE", "1"))
+    backend = os.environ.get("V5_ZERO1_BACKEND", "gloo")   # "nccl": one GPU per rank (the GPU run)
+    dev = torch.device("cpu")
+    if backend == "nccl":
+        dev = torch.device("cuda", int(os.environ.get("LOCAL_RANK", "0")))
+        torch.cuda.set_device(dev)
     if world > 1:
-        dist.init_process_group("gloo")
+        dist.init_process_group(backend)
     r = dist.get_rank() if world > 1 else 0
     torch.manual_seed(SEED)
-    model = TinyLM(SEED)
+    model = TinyLM(SEED).to(dev)
     zero = world > 1
     opt = build_optimizers(build_groups(model), dict(OPT, zero1=zero))
     optims = tuple(o for _, o in opt.named)
     if zero:
         assert {type(o).__name__ for o in optims} == {"ZeroMuon", "ZeroAdamW"}, optims
-    ddp = torch.nn.parallel.DistributedDataParallel(model) if world > 1 else model
-    loader = SyntheticLoader(SEED, 8, r, world)
+    ddp = (torch.nn.parallel.DistributedDataParallel(model, device_ids=[dev.index] if dev.type == "cuda" else None)
+           if world > 1 else model)
+    loader = SyntheticLoader(SEED, 12, r, world)   # 12: divides by 1, 2, 3 and 4 ranks
     probe = make_probe_fn(SEED)
     ck = Checkpointer(a.ckpt_run_id, a.ckpt_local, a.ckpt_remote, seed=SEED)
     ck.view = LogicalView(model, None, zero=zero) if zero else None   # as v5/dist/setup.py parallelize() does
@@ -70,7 +76,7 @@ def main():
         start = info["step"]
     losses, data_files = {}, None
     for step in range(start + 1, a.ckpt_steps + 1):
-        ntp, mtp = lm_loss(ddp, loader.next())
+        ntp, mtp = lm_loss(ddp, loader.next().to(dev))
         opt.zero_grad(set_to_none=True)
         (ntp + 0.0 * mtp).backward()
         opt.step()

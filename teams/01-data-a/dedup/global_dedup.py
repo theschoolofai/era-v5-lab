@@ -307,7 +307,7 @@ def run(cfg):
                             "queue_sha256": stream_checked["queue_sha256"],
                             "rows": sum(w["output_rows"] for w in stream_want.values())}
     cols = defaultdict(list)
-    part_offset, part_docs, code_maps, word_maps, numd = [], [], [], [], []
+    part_offset, part_docs, code_maps, word_maps, numd, has_url = [], [], [], [], [], []
     code_global, code_lines, code_size, code_part, code_start, word_start = [], [], [], [], [], []
     offset = 0
     for (split, part, stem, rel, _), rec in zip(found, records):
@@ -329,6 +329,10 @@ def run(cfg):
         if len(nd) != n:
             raise Fatal(f"{rel}: {len(nd)} number digests for {n} documents")
         numd.append(nd)
+        hu = np.load(stem.with_suffix(".url.npy"))
+        if len(hu) != n:
+            raise Fatal(f"{rel}: {len(hu)} has-url bytes for {n} documents")
+        has_url.append(hu)
         offset += n
     N = offset
     if N < 2:
@@ -338,6 +342,8 @@ def run(cfg):
                     "split the run by pack or move the pair keys to two 64-bit ids first")
     D = {k: np.concatenate(v) for k, v in cols.items()}
     numd = np.concatenate(numd)
+    has_url = np.concatenate(has_url).astype(bool)
+    without_url_column = {rel for (_, _, _, rel, _), rec in zip(found, records) if not rec["url_column"]}
     packs = sorted(set(D["pack"].tolist()))
     if cfg["expected_packs"] and set(packs) != set(cfg["expected_packs"]):
         raise Fatal(f"pack inventory mismatch: missing={sorted(set(cfg['expected_packs']) - set(packs))}, "
@@ -497,8 +503,14 @@ def run(cfg):
     dcfg = {**dedup.DEFAULTS, **{k: cfg[k] for k in DEDUP_KEYS},
             "results": str(Path(cfg["out"]) / "overlap"), "inputs": cfg["inputs"], "out": str(Path(cfg["out"]) / "dedup")}
     dcfg.pop("h3", None)
+    def urls_of(docs):
+        """Rule 2's urls from the has-url bytes, in read_urls' shape: a known url is "url", an empty one "" (dedup.py only
+        asks whether it is empty). Parts are counted as read_urls counts them, by the url column the cleaned part had."""
+        parts = {(d["split"], d["part"]) for d in docs.values()}
+        missing = sum(f"{sp}/{pt}"[: -len(".parquet")] in without_url_column for sp, pt in parts)
+        return {row: "url" if has_url[row] else "" for row in docs}, len(parts), missing
     now["before_dedup"] = rss_now_mb()
-    dedup.run(dcfg)
+    dedup.run(dcfg, urls_of=urls_of)
     times["dedup"] = round(time.time() - t, 1); now["dedup"] = rss_now_mb()
 
     # 6. ONE drop list, with the reason and the kept copy, from dedup.py's remove list and log.
@@ -553,13 +565,10 @@ def run(cfg):
                 "word_candidate_pairs_representatives": int(len(ra)), "word_candidate_pairs": int(len(wa)),
                 "p_found_at": {f"{x:.2f}": 1 - (1 - x ** r) ** cfg["bands"] for x in (0.7, 0.8, 0.85, 0.9)}},
         "mixed_code_text_pairs_unresolved": unresolved,
+        "rule2_url_from": "cleaned parts (inputs)" if cfg["inputs"] else "signature files (has-url bytes)",
         "same_as_single_machine_path": unresolved == 0 and r * cfg["bands"] == hashes
-                                       and bool(cfg["inputs"])
                                        or "not guaranteed: " + "; ".join(
                                            ([f"{unresolved} text/code pairs unresolved (set inputs)"] if unresolved else [])
-                                           + ([] if cfg["inputs"] else ["no inputs, so rule 2 (url) decides nothing: which "
-                                               "copy survives may differ from a run with inputs (rule 2 alone never "
-                                               "changes how many are dropped)"])
                                            + ([f"{cfg['bands']}x{r} uses {cfg['bands'] * r} of {hashes} hashes, unlike a "
                                                f"{cfg['bands'] * r}-hash signing"] if r * cfg["bands"] != hashes else [])),
         "invariants": invariants,

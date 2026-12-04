@@ -37,7 +37,7 @@
   "06-performance": {"becomes": "The loader and the fast training parts with their tests", "take": ["dataio", "models", "kernels", "correctness", "README.md"]},
   "07-infrastructure": {"becomes": "Checkpoints, job queue and health checks", "take": ["ckpt", "common", "queue", "health", "launch", "slurm", "metrics", "adr", "jobs/restore_test"]},
   "08-monitoring": {"becomes": "Dashboards and alarms", "take": ["alarms", "clickhouse", "grafana", "metrics_logger", "metrics", "alarms_dryrun1.md"]},
-  "09-evaluation": {"becomes": "The benchmark check of the training text and the checkpoint scorer", "take": ["decontam", "harness_lab", "harness"]},
+  "09-evaluation": {"becomes": "The benchmark check of the training text and the checkpoint scorer", "take": ["decontam", "harness_lab", "harness", "fingerprints", "val_bpb"]},
   "10-post-training": {"becomes": "Tuning code (SFT, RL, Deletion Tuning), the RL verifiers, the chat format, the post-training benchmark and the licence table", "take": ["sft", "rl-loop", "chat-format", "special-tokens", "licences", "tests", "docs/post_training_plan_v1.md", "results/lab5_dt_study.md", "rl", "rl-data", "dt", "capstone", "eval"]},
   "11-release": {"becomes": "Style checker and the public texts", "take": ["style", "checks", "model_card", "release"]},
   "12-quantization": {"becomes": "Quantization, export and the Ollama path", "take": ["scripts", "ollama", "tokenizer", "quantize"]}
@@ -170,6 +170,7 @@
    "teams/09-evaluation/harness_lab/logs/strip_bench.log",
    "teams/09-evaluation/harness_lab/logs/watcher_gpu_test.log",
    "teams/09-evaluation/harness_lab/tests/bench_strip.py",
+   "teams/09-evaluation/val_bpb/README.md",
    "teams/10-post-training/capstone/b5_tables.py",
    "teams/10-post-training/capstone/kaggle_e2e/push.py",
    "teams/10-post-training/capstone/kaggle_e2e/stage.py",

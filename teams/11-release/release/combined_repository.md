@@ -41,8 +41,8 @@ The README of the combined repository has one part for each stage above, in the 
 - where its output goes next.
 
 The small sample is a public slice of the lab's data, small enough to run on one machine. Data A's slice is
-`sample-1pct` ([#1226](https://github.com/theschoolofai/era-v5-lab/pull/1226), merged on 2 Dec 2026). [text: waiting for
-TSAI, a public download of the slice]
+`sample-1pct` ([#1226](https://github.com/theschoolofai/era-v5-lab/pull/1226), merged on 2 Dec 2026). TSAI publishes it as one
+download of 80 shards from 36 packs. Stage 1 of the README gives its check. [text: waiting for TSAI, the public link]
 
 ## The stages that Release ran on main
 

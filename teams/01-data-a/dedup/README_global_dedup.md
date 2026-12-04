@@ -9,7 +9,7 @@ LSH job that writes ONE drop list of exact and near duplicates, without rewritin
 |---|---|---|---|
 | Cleaning pass | `pipeline/clean_job.py` with `"minhash": true` (or `{"hashes": 128, "seed": 20261122, "k": 5}`) | the raw part, once | the cleaned part, as before, and its signature files under `<output>/minhash/` |
 | Back-fill for parts already cleaned | `dedup/part_signature.py --inputs <cleaned> --out <signatures>` | the cleaned parts | the same signature files |
-| Global job | `dedup/global_dedup.py --config <config>` | the signature files and the clean job's `cleaned_manifest.json`; with `inputs`, also the cleaned parts' `url` column (rule 2) and the text of the few prose documents in a text/code candidate pair | `drop_list.csv` and `global_dedup_summary.json` |
+| Global job | `dedup/global_dedup.py --config <config>` | the signature files and the clean job's `cleaned_manifest.json`; with `inputs`, also the text of the few prose documents in a text/code candidate pair | `drop_list.csv` and `global_dedup_summary.json` |
 
 The shard step, or the loader, leaves out every document in `drop_list.csv`, matched on `(pack_id, split, part, row_in_part,
 doc_id)`. No part and no shard is rewritten.
@@ -31,8 +31,11 @@ holds by construction (all hashes used, no unresolved text/code pair), and other
 ## Signature files (one set per cleaned part)
 
 `<stem>.sig.npy`, `.csig.npy`, `.docs.npz`, `.code.npy` (`minhash_overlap.py`'s work-file layout), `.wsh.npy` (word 5-gram
-hashes), `.numd.npy` (number digests), and `<stem>.json`, written last, with the settings, the library versions, the
-cleaned part's sha256 and the sha256 of every file (format `part_signature/2`). Word and code hashes are spooled to disk
+hashes), `.numd.npy` (number digests), `.url.npy` (one byte per document: 1 when its url is not empty), and
+`<stem>.json`, written last, with the settings, the library versions, whether the part has a url column, the cleaned
+part's sha256 and the sha256 of every file (format `part_signature/3`; format 2 files, without `.url.npy`, are refused:
+sign them again). Rule 2 (prefer the copy with a url) needs only whether a url is empty, so the global job takes it from
+`.url.npy` when `inputs` is not given, and from the cleaned parts' url column when it is: the same decision either way. Word and code hashes are spooled to disk
 while signing, so a clean worker's memory does not grow with the part. The clean job records that `.json` in the part's
 report, and a resume checks it again. The global job refuses a part whose files do not match their `.json`, that was
 signed with other settings, or that has files but no `.json`; with `manifest`, it also refuses a part missing from the
@@ -60,8 +63,9 @@ Sync the store to a local folder and give it as `store`, with the stream's `queu
   must name its signature files;
 - the summary's `manifest_checked` gives the part manifests, the queued parts, the queue's sha256 and the rows.
 
-Without the cleaned parts, `inputs` is `""`: rule 2 (url) decides nothing and text/code pairs are counted as unresolved
-(`same_as_single_machine_path` says so). The drop list is the same as the signature-folder run's on the same parts
+Without the cleaned parts, `inputs` is `""`: rule 2 (url) is decided from the signature files' has-url bytes, exactly as
+from the url column; only the rare text/code candidate pairs are counted as unresolved (`same_as_single_machine_path`
+says so). The drop list is the same as the signature-folder run's on the same parts
 (`test_a_streamed_run_gives_the_same_drop_list_as_the_signature_folder`). The run of record's config:
 `jobs/2026-12-04-corpus-v1-stream-v13-global-dedup/global_dedup.json`. After it, `shards/reconcile_drop_list.py`
 names the list in every part manifest.
@@ -91,7 +95,7 @@ names the list in every part manifest.
 files using the first 126 hashes, which are not the hashes a 126-hash signing draws, so its candidates differ from
 `minhash_overlap.py` at 21 x 6; the rules on them are exact either way), `max_bucket`, `manifest` (the clean job's `cleaned_manifest.json`; required), `allow_no_manifest`
 (default false; true only for a test or a hand-picked subset of parts), `expected_packs`,
-`inputs` (cleaned parts, optional: rule 2's url and the rare text/code pairs), and `dedup.py`'s `cross_pack`, `pack_order`,
+`inputs` (cleaned parts, optional: the rare text/code pairs; rule 2's url comes from them or from `.url.npy`), and `dedup.py`'s `cross_pack`, `pack_order`,
 `licence_usable`, `default_licence_usable`, `gold_dirs`. Example: `global_dedup.json`.
 
 ## Writing the outputs

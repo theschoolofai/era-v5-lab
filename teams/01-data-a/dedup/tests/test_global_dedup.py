@@ -305,7 +305,7 @@ def test_the_signer_spools_hashes_to_disk_and_cleans_up(tmp_path):
     signer.write(tmp_path / "sig", "train/en-a/part-00000.parquet", "train", "en-a", "0" * 64)
     assert not any((tmp_path / "spool").iterdir())
     rec = ps.verify(tmp_path / "sig", "train/en-a/part-00000.parquet")
-    assert rec["format"] == "part_signature/2" and set(rec["versions"]) >= {"numpy", "pyarrow", "pygments", "python"}
+    assert rec["format"] == "part_signature/3" and set(rec["versions"]) >= {"numpy", "pyarrow", "pygments", "python"}
     abandoned = ps.PartSigner({}, spool_dir=tmp_path / "spool")
     abandoned.add(0, "en-a", "x", "a b c d e f")
     abandoned.close()
@@ -358,12 +358,44 @@ def test_the_manifest_is_required_unless_explicitly_allowed(tmp_path, monkeypatc
     assert s["manifest_checked"]["parts"] == len(parts)
 
 
-def test_without_inputs_the_url_rule_is_named_as_a_possible_difference(tmp_path, monkeypatch):
+def with_urls(root, parts):
+    """Give every cleaned part a url column: a url for some documents, empty for the others, so rule 2 has work to do."""
+    import pyarrow as pa
+    for name in parts:
+        p = root / "inputs" / "cleaned" / name
+        t = pq.read_table(p)
+        urls = ["" if int(mh.hashlib.sha256(d.encode()).hexdigest(), 16) % 3 else f"https://example.org/{d}"
+                for d in t["doc_id"].to_pylist()]
+        pq.write_table(t.append_column("url", pa.array(urls, pa.string())), p)
+
+
+def test_without_inputs_rule_2_decides_from_the_has_url_bytes(tmp_path, monkeypatch):
+    """A streamed run has no cleaned parts: the has-url bytes give rule 2 what the url column gave it, so the drop list
+    and the copy kept are the same as with inputs."""
     parts = sample()
     write(tmp_path, parts)
+    with_urls(tmp_path, parts)
     sign_all(tmp_path, parts)
-    s = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs=""))
-    assert "rule 2 (url)" in s["same_as_single_machine_path"]
+    a = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, out="out/with_inputs"))
+    b = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs="", out="out/no_inputs"))
+    for f in ("drop_list.csv", "dedup/remove_list.csv", "dedup/dedup_log.jsonl"):
+        assert (tmp_path / "out/no_inputs" / f).read_bytes() == (tmp_path / "out/with_inputs" / f).read_bytes(), f
+    assert b["rule2_url_from"].startswith("signature files") and a["rule2_url_from"].startswith("cleaned parts")
+    rule2 = [r for r in read_csv(tmp_path / "out/no_inputs/drop_list.csv") if r["priority_rule"] == "2"]
+    assert rule2, "the sample must have a cluster that rule 2 decides"
+    d = json.loads((tmp_path / "out/no_inputs/dedup/dedup_summary.json").read_text())
+    assert d["rule2_url"]["status"] == "present" and d["rule2_url"]["parts_without_url"] == 0
+
+
+def test_a_part_without_a_url_column_is_counted_as_dedup_counts_it(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)                                                  # no url column at all
+    sign_all(tmp_path, parts)
+    a = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, out="out/with_inputs"))
+    b = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs="", out="out/no_inputs"))
+    da, db = (json.loads((tmp_path / o / "dedup/dedup_summary.json").read_text()) for o in ("out/with_inputs", "out/no_inputs"))
+    assert da["rule2_url"] == db["rule2_url"] and db["rule2_url"]["status"] == "absent"
+    assert (tmp_path / "out/no_inputs/drop_list.csv").read_bytes() == (tmp_path / "out/with_inputs/drop_list.csv").read_bytes()
 
 
 def test_a_leftover_json_that_is_not_a_parts_record_is_refused(tmp_path, monkeypatch):
@@ -559,7 +591,7 @@ def test_a_rerun_that_stops_midway_leaves_no_complete_summary(tmp_path, monkeypa
     out = tmp_path / "out/gd"
     assert first["status"] == "complete" and (out / "global_dedup_summary.json").is_file()
 
-    def stops(cfg):
+    def stops(cfg, **kw):
         raise KeyboardInterrupt
 
     monkeypatch.setattr(dedup, "run", stops)

@@ -1,4 +1,4 @@
-# CPU only, gloo, 2 ranks via torch.distributed.run
+# CPU only (Apple M1 Pro), gloo, 2 ranks via torch.distributed.run
 python 3.13.14 torch 2.14.1 deepspeed 0.20.2
 $ python -m pytest -v support/tests/test_ckpt.py -k 't18 or t19 or t20 or t21 or t22'
 support/tests/test_ckpt.py::test_t18_deepspeed_bit_equal_resume[1] PASSED [ 12%]
