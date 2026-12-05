@@ -1,0 +1,34 @@
+{"clean_sha256": "d6e8ee750d8394c2c3a3211a9b11ad34a62db57143f0d5ef5c01ded6451ab791", "event": "start", "kept_parts": 0, "manifest_parts": 1, "resumed": false, "runner_sha256": "09ef79701fd7fac27bd07f35953c4a93c908c1839eecb4db94fce280472967ed", "sample_rows": 1, "scope": "streaming (claim)", "selected_parts": 1, "workers": 1}
+Traceback (most recent call last):
+  File "teams/01-data-a/pipeline/clean_job.py", line 855, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "teams/01-data-a/pipeline/clean_job.py", line 837, in main
+    reports.append(process_part(resolved[shard['path']], shard, output, config['batch_size'],
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "teams/01-data-a/pipeline/clean_job.py", line 527, in process_part
+    signer.add(written, pack, doc_id, text, row.get('url'))
+  File "teams/01-data-a/dedup/part_signature.py", line 161, in add
+    if domain(pack) == "code":
+       ^^^^^^^^^^^^
+  File "teams/01-data-a/dedup/overlap_rules.py", line 23, in domain
+    raise ValueError(f"no code lexer configured for {pack}")
+ValueError: no code lexer configured for code-swallow-code-v2
+        1.09 real         0.95 user         0.10 sys
+           140296192  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               15664  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+                 423  involuntary context switches
+          5868297590  instructions retired
+          1925083898  cycles elapsed
+            94274496  peak memory footprint

@@ -1,0 +1,7 @@
+{
+  "schema": "part-claim-v1",
+  "part": "train/code-swallow-code-v2/part-00000.parquet",
+  "sha256": "bca16378906eae0092dadfb3d8319c318459a2a36f99e718ccbf59302945bf54",
+  "bytes": 5908,
+  "rows": 1
+}

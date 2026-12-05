@@ -1,0 +1,19 @@
+{"input_manifest_sha256": "7298ba021c8be7279d505a7aa892c6a5d6c4c2e4b5c60492496d26fe2b6dfd84", "packs": 38, "parts": 76, "raw_rows": 7600}
+        0.31 real         0.23 user         0.06 sys
+            67993600  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                6256  page reclaims
+                   7  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   7  voluntary context switches
+                  80  involuntary context switches
+          1445178868  instructions retired
+           527036769  cycles elapsed
+            31802136  peak memory footprint
