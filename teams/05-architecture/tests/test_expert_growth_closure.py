@@ -162,21 +162,30 @@ def test_batched_views_allow_disjoint_experts_but_reject_broadcast():
 def test_full_200_cpu_contract_loop_never_rebuilds_optimizer(contract_models):
     import torch
     source,target,source_opt,target_opt,receipt,batches=contract_models
-    seen=[]
+    seen=[];events=[]
     def score(model,batch):
         return proof.proof.scored_ntp_loss(model,batch["x"],batch["y"],batch.get("segments"))
     def step(model,optimizer,batch,number):
         assert optimizer is target_opt
         seen.append(number)
+        assert events==["copy_gate","recovery_start"]
         model.train();model.clear_router_bias_load();optimizer.zero_grad(set_to_none=True)
         (score(model,batch)/int((batch["y"]!=-100).sum())).backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(),1.0,error_if_nonfinite=True)
         optimizer.step();model.update_router_bias()
-    result=proof.run_proxy_gate(source,target,target_opt,batches,batches,score,step,
-        lambda:proof.verify_lab_carry(source,target,source_opt,target_opt,receipt["parent_map"]))
+    def audit():
+        events.append("copy_gate")
+        return proof.verify_lab_carry(source,target,source_opt,target_opt,receipt["parent_map"])
+    def start(model,optimizer):
+        assert optimizer is target_opt and events==["copy_gate"]
+        events.append("recovery_start")
+        with torch.no_grad():model.blocks[0].moe.router.weight[96:].add_(1e-6)
+        return {"scope":"unit-test-only child router modification"}
+    result=proof.run_proxy_gate(source,target,target_opt,batches,batches,score,step,audit,start_recovery=start)
     assert seen==list(range(1,201)) and not result["optimizer_rebuilt"]
     assert result["recovery"]["full_200_trace"] and result["recovery"]["gate_pass"] is None
     assert result["expert_state_after_training"]["nonempty_experts"]==384
+    assert result["perturbation"]["within_supplied_tolerance"] is None
     print("CPU reference fixture: 200 real updates, same carried optimizer, 384 experts retain state; NOT trained-proxy/production recovery evidence.")
 
 
@@ -215,3 +224,18 @@ def test_merged_c16_production_layout_and_optimizer_bind_our_gate(eps):
         assert result["perturbation"]["rows_perturbed"]==288
         assert result["perturbation"]["pass"] is None  # no production tolerance supplied
     assert result["overall"]["pass"]
+
+
+@pytest.mark.parametrize("eps,limit",[(0.0,0.001),(0.01,0.01)])
+def test_small_trained_proxy_records_tsai_gates_without_hiding_failure(eps,limit):
+    result=proof.c16_device_rehearsal("cpu",eps)
+    assert result["source"]["matches_pin"]
+    assert result["completed_updates"]==200
+    assert result["tsai_gate"]["step0_absolute_limit"]==limit
+    assert result["tsai_gate"]["step0_pass"]==(abs(result["recovery_start_loss"]-result["parent_loss"])<=limit)
+    assert result["recovery"]["tolerance_supplied"]
+    assert result["recovery"]["criterion"]=="first_return"
+    assert result["data_pin"]["train_seed"]==1235
+    assert result["data_pin"]["eval_seed"]==1236
+    assert result["parent_model_optimizer_unchanged"]
+    assert "fraction_topk_within_one_parent" in result["routing"]["after_200"]

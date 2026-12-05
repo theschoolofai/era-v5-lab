@@ -1,7 +1,7 @@
 """96-to-384 closure preflight: audit existing behavior, not approved carry.
 
 TSAI confirmed parent weight/router/momentum copies with per-expert Muon state.
-KE2 C16 implementation and proxy/tolerance bindings remain pending.
+Merged KE2 C16 supplies growth and carry. TSAI supplies explicit proxy thresholds.
 """
 import argparse
 import itertools
@@ -18,7 +18,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.path.insert(0,str(TEAM/"harness"))
 import torch
 import check_step0 as proof
-from week2.growth_loss_parity import check_recovery
+from week2.growth_loss_parity import check_recovery,compare_losses
 from week2.growth_experts import build_expert_growth,load_expert_growth
 from week2.growth_optimizer import optimizer_members,migrate_optimizer_state,tree_sha256,audit_optimizer
 
@@ -221,7 +221,8 @@ def verify_lab_carry(source,target,source_optimizer,target_optimizer,parent_map)
 
 
 def run_proxy_gate(parent,grown,grown_optimizer,train_batches,eval_batches,loss_sum,train_step,carry_check,
-                   *,atol=None,rtol=None,criterion=None,state_presence_check=None):
+                   *,atol=None,rtol=None,criterion=None,state_presence_check=None,
+                   start_recovery=None,perturbation_atol=None,perturbation_rtol=None):
     """Consume an already expanded model/optimizer; NEVER rebuild or reset it.
 
     train_step(model, optimizer, batch, step) uses the carried optimizer.
@@ -235,7 +236,23 @@ def run_proxy_gate(parent,grown,grown_optimizer,train_batches,eval_batches,loss_
     if not train_batches:raise ValueError("Training batches required")
     parent_hash=proof.state_sha256(parent.state_dict())
     step0=proof.measure_step0_parity(parent,grown,eval_batches,loss_sum,atol=0.,rtol=0.)
-    observations=[(0,step0["grown_loss"])]
+    perturbation=None
+    recovery_start=step0["grown_loss"]
+    if start_recovery is not None:
+        if (perturbation_atol is None)!=(perturbation_rtol is None):
+            raise ValueError("Supply both perturbation tolerances or neither")
+        record=start_recovery(grown,grown_optimizer)
+        after=proof.measure_step0_parity(parent,grown,eval_batches,loss_sum,atol=0.,rtol=0.)
+        recovery_start=after["grown_loss"]
+        delta=compare_losses(step0["grown_loss"],recovery_start,
+                 atol=perturbation_atol if perturbation_atol is not None else 0.,
+                 rtol=perturbation_rtol if perturbation_rtol is not None else 0.)
+        perturbation=dict(record=record,loss_exact_copy=step0["grown_loss"],loss_after=recovery_start,
+                          change_vs_exact=recovery_start-step0["grown_loss"],
+                          within_supplied_tolerance=delta["within_tolerance"] if perturbation_atol is not None else None)
+        if perturbation_atol is not None and not delta["within_tolerance"]:
+            raise ValueError("Post-copy perturbation exceeded supplied loss bound")
+    observations=[(0,recovery_start)]
     for step in range(1,201):
         train_step(grown,grown_optimizer,train_batches[(step-1)%len(train_batches)],step)
         measured=proof.measure_step0_parity(parent,grown,eval_batches,loss_sum,atol=0.,rtol=0.)
@@ -251,6 +268,7 @@ def run_proxy_gate(parent,grown,grown_optimizer,train_batches,eval_batches,loss_
                 absolute_step0_change=step0["absolute_difference"],relative_step0_change=step0["relative_difference"],
                 recovery=evaluate_recovery_trace(step0["parent_loss"],observations,atol=atol,rtol=rtol,criterion=criterion),
                 completed_updates=200,optimizer_rebuilt=False,expert_state_after_training=presence,
+                recovery_start_loss=recovery_start,perturbation=perturbation,
                 scope="caller-provided proxy loop; production identity and approved tolerance must be supplied")
 
 
@@ -312,6 +330,92 @@ def audit_current_state(source,target,source_optimizer,target_optimizer,receipt)
                 source_optimizer_sha256=source_hash,target_optimizer_sha256=tree_sha256(target_optimizer.state_dict()))
 
 
+
+def c16_device_rehearsal(device,eps,*,perturb_atol=None,perturb_rtol=None):
+    """Small trained layout proxy on CPU/CUDA, with TSAI proxy gates.
+
+    Reuses KE2 grow/carry_records/perturb and its pinned production optimizer.
+    An explicit eps is required; production epsilon remains TSAI's decision.
+    """
+    ke2=TEAM.parent/"04-ke2"/"expert_growth"
+    sys.path.insert(0,str(ke2))
+    import expert_growth_check as check
+    import expand_experts as eg
+    import perturb
+    import source
+    from toy_moe import ToyConfig,ToyMoE,make_batches,loss_sum,optimizer_config,train_step
+    perturb._check_eps(eps)
+    if (perturb_atol is None)!=(perturb_rtol is None):raise ValueError("Supply both perturbation tolerances or neither")
+    torch.set_num_threads(1)
+    torch.use_deterministic_algorithms(True)
+    if device=="cuda":
+        if not torch.cuda.is_available():raise ValueError("CUDA unavailable")
+        torch.backends.cuda.matmul.allow_tf32=False
+        torch.backends.cudnn.allow_tf32=False
+    root,kind=source.resolve_source(None);info=source.source_info(root,kind)
+    if not info["matches_pin"]:raise ValueError("Production optimizer bytes do not match PIN.json; use an exact Git-blob/LF checkout")
+    groups,optim=source.load_optim(root)
+    cfg=ToyConfig(vocab=31,d_model=8,hidden=4,n_blocks=1,seq=4,batch=2);seed=1234;torch.manual_seed(seed)
+    parent=ToyMoE(cfg).to(device);settings=optimizer_config()
+    old_opt=optim.build_optimizers(groups.build_groups(parent),settings)
+    def move(batch):return {key:value.to(device) for key,value in batch.items()}
+    train=[move(b) for b in make_batches(cfg,256,seed+1)]
+    evaluation=[move(b) for b in make_batches(cfg,2,seed+2)]
+    data_pin=dict(generator="teams/04-ke2/expert_growth/toy_moe.py:make_batches",
+        process="80% next token (7*x+3)%vocab, otherwise seeded uniform",
+        train_seed=seed+1,eval_seed=seed+2,train_batches=256,eval_batches=2,
+        train_sha256=tree_sha256(train),eval_sha256=tree_sha256(evaluation),
+        parent_slice="train batches 0..29",continuation_slice="train batches 0..199",
+        scope="synthetic learnable token process; not sample-1pct or language-quality evidence")
+    for batch in train[:30]:train_step(parent,old_opt,batch)
+    parent_model_hash=check.state_sha256(parent);parent_optimizer_hash=check.optimizer_sha256(old_opt)
+    from dataclasses import replace
+    grown=eg.grow(parent,old_opt,lambda new:ToyMoE(replace(cfg,n_experts=new)).to(device),settings,
+                   new=384,groups_mod=groups,optim_mod=optim)
+    def records():return eg.carry_records(grown.model,grown.optimizers,grown.plan.layers)
+    def carry():
+        a,b=eg.carry_records(parent,old_opt,grown.plan.layers);c,d=records()
+        return verify_expert_carry(a,c,b,d,{layer.prefix:list(grown.plan.parent) for layer in grown.plan.layers})
+    def symmetry(model,optimizer):
+        before=check.optimizer_sha256(optimizer)
+        params=dict(model.named_parameters())
+        originals={layer.router:params[layer.router][:96].detach().clone() for layer in grown.plan.layers}
+        experts={key:value.detach().clone() for key,value in params.items() if ".experts." in key}
+        result=perturb.perturb_children(model,grown.plan,eps=eps,seed=seed+3)
+        if check.optimizer_sha256(optimizer)!=before:raise ValueError("Perturbation changed carried optimizer state")
+        if any(not torch.equal(params[key][:96],value) for key,value in originals.items()):raise ValueError("Perturbation changed original router rows")
+        if any(not torch.equal(params[key],value) for key,value in experts.items()):raise ValueError("Perturbation changed expert weights")
+        return dict(**result,optimizer_untouched=True,original_rows_untouched=True,expert_weights_untouched=True)
+    routing_before=check.routing_stats(grown.model,grown.plan.layers,evaluation,old=96,top_k=cfg.top_k)
+    result=run_proxy_gate(parent,grown.model,grown.optimizers,train,evaluation,loss_sum,
+                lambda model,opt,batch,step:train_step(model,opt,batch),carry,
+                state_presence_check=lambda:inspect_expert_state(records()[0]),start_recovery=symmetry,
+                perturbation_atol=perturb_atol,perturbation_rtol=perturb_rtol,
+                atol=0.005,rtol=0.0,criterion="first_return")
+    routing_after=check.routing_stats(grown.model,grown.plan.layers,evaluation,old=96,top_k=cfg.top_k)
+    step0_limit={0.0:0.001,0.01:0.01}.get(eps)
+    arm_change=result["recovery_start_loss"]-result["parent_loss"]
+    step0_pass=None if step0_limit is None else abs(arm_change)<=step0_limit
+    result["tsai_gate"]=dict(step0_absolute_limit=step0_limit,step0_signed_change=arm_change,
+        step0_absolute_change=abs(arm_change),step0_pass=step0_pass,
+        recovery_atol=0.005,recovery_rtol=0.0,criterion="first_return",
+        recovery_pass=result["recovery"]["gate_pass"],
+        pass_all=step0_pass is True and result["recovery"]["gate_pass"] is True,
+        interpretation="absolute step-zero change; a decrease is not silently exempted")
+    result["routing"]=dict(before=routing_before,after_200=routing_after)
+    if check.optimizer_sha256(old_opt)!=parent_optimizer_hash:raise ValueError("Parent optimizer changed")
+    if check.state_sha256(parent)!=parent_model_hash:raise ValueError("Parent model changed")
+    result.update(scope="small trained production-layout proxy using existing lab gate dimensions; not production-scale acceptance",
+                  data_pin=data_pin,config_source="EXPERT_96_384.md existing gate dimensions; C16 layout adapter",
+                  device=device,torch=str(torch.__version__),cuda_build=torch.version.cuda,
+                  dtype="float32",seed=seed,model_config=vars(cfg),target_experts=384,
+                  parent_updates=30,optimizer_config=settings,source=info,
+                  parent_model_optimizer_unchanged=True,
+                  perturbation_settings=dict(eps=eps,atol=perturb_atol,rtol=perturb_rtol,production_approved=False),
+                  proxy_acceptance=result["tsai_gate"]["pass_all"])
+    return result
+
+
 def cpu_fixture(directory):
     """Synthetic-gradient state fixture, not trained proxy evidence."""
     torch.set_num_threads(1)
@@ -361,8 +465,17 @@ if __name__=="__main__":
     parser.add_argument("--recovery-atol",type=float)
     parser.add_argument("--recovery-rtol",type=float)
     parser.add_argument("--criterion",choices=["first_return","at_200"])
+    parser.add_argument("--c16-device",choices=["cpu","cuda"],help="Small trained C16-layout proxy, not production dimensions")
+    parser.add_argument("--c16-eps",type=float,help="Explicit child-router perturbation eps; no production default")
+    parser.add_argument("--perturb-atol",type=float)
+    parser.add_argument("--perturb-rtol",type=float)
     args=parser.parse_args()
-    if args.trace:
+    if args.c16_device:
+        if args.recovery_atol is not None or args.recovery_rtol is not None or args.criterion is not None:
+            parser.error("C16 mode uses TSAI recovery atol 0.005, rtol 0, first_return")
+        if args.trace or args.c16_eps is None:parser.error("C16 toy mode requires explicit --c16-eps and no --trace")
+        result=c16_device_rehearsal(args.c16_device,args.c16_eps,perturb_atol=args.perturb_atol,perturb_rtol=args.perturb_rtol)
+    elif args.trace:
         packet=json.loads(args.trace.read_text())
         result=evaluate_recovery_trace(packet["parent_loss"],packet["observations"],
                     atol=args.recovery_atol,rtol=args.recovery_rtol,criterion=args.criterion)
@@ -374,3 +487,5 @@ if __name__=="__main__":
         args.out.parent.mkdir(parents=True,exist_ok=True)
         args.out.write_bytes((json.dumps(result,indent=2)+"\n").encode())
     print(json.dumps(result,sort_keys=True))
+    if args.c16_device and not result["proxy_acceptance"]:
+        raise SystemExit("FAIL: proxy gate; full evidence retained")

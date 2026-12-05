@@ -1,60 +1,70 @@
 # Expert growth closure: 96 to 384
 
-**Draft, IN PROGRESS.** Due Sun 6 Dec 2026, 12:00 IST. KE2 owns production expansion with optimizer carry (tracker C16), expected Sat 5 Dec early morning. TSAI will post the merged function. This PR owns the gate; it does not duplicate or claim that production implementation.
+**Draft, PARTIAL.** The merged C16 carry gate is exercised. The matched trained small proxy now has numbers under TSAI's 5 December rulings. The exact-copy control fails its absolute step-zero bound, so this is not a complete closure. Production epsilon remains TSAI's decision.
 
-## Confirmed contract from TSAI
+## Contract and implementation
 
-After 96-to-384 expansion, each new expert and router row copies its parent weights and parent optimizer momentum. Every expert's Muon state stays per expert and is never reset. The gate checks step-zero loss change, nonempty carried state for every expert, and recovery to pre-growth loss within 200 updates at proxy size. Use #1299's checker.
+Use KE2's merged [#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423) `expand_experts.grow` and `carry_records`. Every child's expert matrices and router row copy parent `child % 96`; each expert's Muon `buf` and router AdamW moments/counter are copied, never reset. The new optimizer loads carried state; it is not a fresh-state restart.
 
-This expert-count transition differs from the separate dense-to-MoE upcycling recipe in #1299. Its 1% perturbation, epsilon-0.1 routed W_down and fresh router are NOT silently reapplied here. No further carry-policy question is open; C16 supplies the actual function and parent mapping. KE2's proxy config/checkpoint, evaluation pin and tolerance remain to be supplied. Both first recovery and the update-200 endpoint are retained.
+Use [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431) `perturb_children(eps, seed)` only after checking exact copies and recording their loss. Only new router rows receive parent-RMS-scaled noise. Original rows, expert weights and optimizer state are unchanged. Do not reapply #1299's separate dense-to-MoE partitioning recipe to this transition.
 
-## Gate interfaces
+`verify_expert_carry` checks actual production-layout views, including independent per-expert momentum. `run_proxy_gate` checks carry, records exact-copy loss, optionally perturbs, records arm step-zero loss, and performs all 200 carried updates against frozen evaluation batches. It reuses #1299's scoring and recovery checker. It never builds an optimizer. Parent model and optimizer remain unchanged.
 
-- `verify_expert_carry`: read-only checks for parent weight/router/momentum copies, populated per-expert Muon state, and independent grown expert/router storage. The producer supplies each layer's parent map. Normalized expert records are keyed by `(layer, expert_id, gate/up/down)` and contain actual weight/state tensor views; router records contain the weight matrix and state. Expose real Muon momentum as `buf`, without cloning the audit views. Disjoint slices of contiguous or strided batched buffers pass; overlapping/broadcast buffers fail.
-- `lab_carry_records` / `verify_lab_carry`: adapter for the existing lab model/optimizer. A thin adapter can expose C16's real batched buffers to the same interface when its function is posted. No production function name/signature is invented.
-- `run_proxy_gate`: receives an already grown model and its carried optimizer. It verifies carry BEFORE any loss/training, measures step zero, invokes the supplied training step for all 200 updates and reuses #1299's scorer/checker. It never constructs or resets the optimizer. It verifies that the frozen parent is unchanged and all expert momentum is still present/independent after training. A production adapter may supply `state_presence_check`.
-- `evaluate_recovery_trace`: reports first observed return and loss at 200 separately. Unknown tolerance/criterion or missing updates yield `gate_pass: null`. Once confirmed, supply `atol`, `rtol` and `first_return` or `at_200`. Keep all updates 0..200 for this closure record. This trace decision does not itself establish production identity or carry.
+## Frozen small proxy
 
-For in-place expansion, freeze the parent model/state snapshot before invoking C16. Keep training/evaluation data pinned and attach proxy config, dtype, seed, hashes and commands to the gate result. The gate accepts callbacks so it uses the production training/scoring path rather than a new optimizer implementation.
+The existing lab gate dimensions are width 8, one block, expert hidden 4, top-2, vocabulary 31, sequence 4, batch 2. A C16 layout-compatible `ToyMoE` adapter replaces the legacy reset backend. This is not the full lab attention/KAS/shared-expert model: it tests the production expert stacks/router/optimizer interface, with no attention or shared expert. No production model shape is chosen.
 
-## CPU proof and its limits
+Seed 1234; FP32, no autocast or TF32; deterministic execution. Parent receives 30 optimizer updates. Both arms reproduce the same parent and use the same 200 continuation batches. Train seed 1235, evaluation seed 1236, perturbation seed 1237. Optimizer configuration and pinned source hashes are in the [machine-readable evidence](expert_96_384_cpu.json).
 
-The tests use actual 96 and 384 expert counts at placeholder one layer, width 8, expert width 4, one shared expert, top-2, vocab 31, length 4, FP32, seed 1234, PyTorch 2.14.1+cpu. These are NOT the approved proxy dimensions.
+Data is the existing C16 learnable token generator: next token `(7*x+3)%31` with probability 0.8, otherwise seeded uniform. It is synthetic, not sample-1pct. There are 256 generated training batches and two separate fixed evaluation batches. Parent uses training batches 0..29; continuation uses 0..199. Evaluation scores 12 targets per measurement. This is a very small software/proxy check, not a language-quality study.
 
-Source buffers are primed through one real optimizer step with synthetic gradients. A test-only copy-parent implementation in the TEST FILE supplies expected carried state to exercise the gate. It is not the production expansion. Tests verify 384 experts, 1,152 copied independent Muon states and 384 copied router rows, and reject missing/wrong momentum, wrong weights, wrong router state and sibling aliases. A genuine 200-update CPU loop keeps the SAME carried optimizer and all 384 experts' state. That loop reuses synthetic fixture batches for training/evaluation: it is software contract proof, NOT trained-proxy recovery evidence. No recovery threshold is asserted as production-approved.
+- Train batch-list SHA256: `0a28c9acfe533b9df8b8c84bcc6dc8f6e0939df24a36bb07498a12901ea6e6f4`.
+- Evaluation batch-list SHA256: `adb9a1cba88ffe33056e2e781c9ad05ffe9cdaa31227429113d73cc8d8eb76c1`.
+- PyTorch 2.5.1, CUDA build 12.1 for the GPU numbers below.
 
-The old lab migration is also tested as a NEGATIVE control: it resets 1,152 expanded expert states and one router state, and the confirmed gate refuses it before any scoring/training. Unchanged legacy-role state copies exactly in 12 parameters. Its diagnostic losses remain in [legacy CPU preflight](expert_96_384_cpu.json): parent 3.534312384469, grown 3.543299538749, change +0.008987154279, relative 0.002542829638, 14 synthetic targets. These measurements do not satisfy trained-proxy acceptance.
+The data hashes cover ordered tensor values through the existing `tree_sha256` function. No data is re-uploaded.
 
-## Exact command/output
+## TSAI gates and measured results
+
+Step-zero loss is measured against the pre-growth parent, including perturbation when enabled. We interpret "loss change" conservatively as absolute change; the signed change is retained. A decrease is not silently exempted. Recovery uses #1299's upper-loss rule `loss <= parent_loss + 0.005`, first return within 200 updates, relative tolerance zero. Full traces 0..200 are retained.
+
+| Arm | Parent NLL | Arm step-zero NLL | Signed change | Absolute bound | Step-zero gate | First recovery update | NLL at 200 | Combined |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | --- |
+| eps 0 | 3.223683993 | 3.220424493 | -0.003259500 | 0.001 | FAIL | 0 | 0.783431530 | FAIL |
+| eps 0.01 | 3.223683993 | 3.220424493 | -0.003259500 | 0.01 | PASS | 0 | 0.797242681 | PASS |
+
+Both arms retain 384 experts' nonempty independent state, 1,152 expert Muon buffers and 384 copied router rows. The parent remains untouched. Recovery at update zero means growth already yields loss below the parent threshold; it does not demonstrate recovery from an initial degradation.
+
+| Arm | Top-k within one parent before perturbation | After 200 updates | Groups with distinct sibling routing after 200 |
+| --- | ---: | ---: | ---: |
+| eps 0 | 100% | 100% | 0 / 9 routed groups |
+| eps 0.01 | 100% | 18.75% | 2 / 12 routed groups |
+
+With growth factor four and top-2, identical router rows select sibling copies of one parent. This changes the original top-2 function even with exact parameter copies. Perturbation breaks symmetry during training; it does not alter step-zero loss here because selected copies still compute identical functions. Its looser TSAI bound explains the different step-zero verdict. The control finishes with lower NLL on this tiny evaluation slice; this does not select production epsilon.
+
+The earlier width-16, two-block C16 rehearsal is retained in the JSON: absolute step-zero change 0.253468241, failing both current bounds. It used different dimensions and is not pooled with the frozen matched proxy. No failed result is removed or threshold loosened.
+
+## CPU tests and reproduction
+
+Use an LF checkout: KE2's optimizer byte pins match committed Git blobs. Windows CRLF conversion changes byte hashes; do not edit PIN.json to accept that difference.
 
 ```text
-python -B -m pytest teams/05-architecture/tests/test_expert_growth_closure.py teams/05-architecture/tests/test_growth_step0_loss.py -q -s -p no:cacheprovider --disable-warnings
-96 -> 384: 1152 expert matrices mapped; unchanged buffers copied exactly; 1152 expert + 1 router states reset. Production carry NOT verified.
-Reference-fixture contract PASS: 384 experts, 1152 independent Muon states, 384 copied router rows. C16 production function not exercised.
-CPU reference fixture: 200 real updates, same carried optimizer, 384 experts retain state; NOT trained-proxy/production recovery evidence.
-36 passed in 41.39s
+python -B -m pytest teams/05-architecture/tests/test_expert_growth_closure.py teams/05-architecture/tests/test_growth_step0_loss.py teams/04-ke2/tests/test_expert_growth.py teams/04-ke2/tests/test_perturb.py -q -p no:cacheprovider --disable-warnings
 ```
 
-Eighteen closure checks and eighteen inherited R2 checks pass. Test-only state transforms/trace values are not production policy recommendations.
+The tests cover invalid/missing carry, aliases, exact production bindings, recovery phase ordering, full 200-update continuation and reporting a scientific failure without calling it a pass. Final CPU output: `82 passed, 2 warnings in 50.20s` (PyTorch 2.14.1+cpu).
 
-Reproduce the legacy diagnostic fixture:
+Set `CUBLAS_WORKSPACE_CONFIG=:4096:8`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1` before GPU reproduction. Run both commands independently; the failing control exits nonzero after saving its complete evidence.
 
 ```text
-python -B teams/05-architecture/lab5/readiness_r2/expert_closure.py --out teams/05-architecture/lab5/readiness_r2/expert_96_384_cpu.json
+python -B teams/05-architecture/lab5/readiness_r2/expert_closure.py --c16-device cuda --c16-eps 0 --out proxy-eps0.json
+python -B teams/05-architecture/lab5/readiness_r2/expert_closure.py --c16-device cuda --c16-eps 0.01 --out proxy-eps001.json
 ```
 
-Evaluate a future proxy trace JSON with `parent_loss` and `observations` (step/loss pairs or objects):
+Use `--c16-device cpu` for CPU reproduction. Numerical traces can differ between device/PyTorch versions; configuration, data order and threshold definitions stay fixed. Each report contains config, seed, dtype, source pins, carry, routing and every evaluation loss.
 
-```text
-python -B teams/05-architecture/lab5/readiness_r2/expert_closure.py --trace proxy-trace.json --out recovery-evaluation.json
-```
+## Legacy evidence and limits
 
-Default acceptance remains pending. Add `--recovery-atol`, `--recovery-rtol` and `--criterion` only with confirmed values.
+The original synthetic-gradient lab preflight remains under `legacy_lab_preflight` in the JSON as a negative control: the legacy migration resets expanded expert/router state and is rejected. It is not trained-proxy proof. The legacy CLI without `--c16-device` still reproduces it; write to a separate output, not the combined archive.
 
-## Remaining delivery
-
-1. Bind the gate to KE2's merged C16 function and actual optimizer buffers; do not call the legacy reset path.
-2. Load the KE2 proxy/checkpoint and pinned data/evaluation configuration and tolerance.
-3. Run the actual trained-proxy 96-to-384 gate, record loss change and the full 200-update trace, and publish commands/logs. **Needs GPU run** for that proxy.
-
-Existing training/conversion behavior is unchanged. Plans do not set production scale; runs use the production scale TSAI sets. No data, checkpoints, credentials or machine details are uploaded.
+No production-scale acceptance or new training default is claimed. The exact-copy absolute step-zero failure remains open for TSAI review. Plans use the production scale TSAI sets.
