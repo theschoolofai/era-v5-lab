@@ -3,7 +3,8 @@
     PYTHONPATH=. python jobs/run_v4_baseline_1b.py --seed 1234 --out results/v4_1b/kas_s1234.json
     PYTHONPATH=. python jobs/run_v4_baseline_1b.py --seed 1234 --head dense --out results/v4_1b/dense_s1234.json
     ... key=value overrides any key of configs/v4_baseline_1b.yaml, e.g. data.batch=4 model.shape.hidden_size=2048
-    1(c) loss/head arms (#1069): model.ce_impl=chunked (the pin) | chunked_one_mask | fold_chunked | fold_fused, e.g.
+    1(c) loss/head arms (#1069): model.ce_impl=chunked (the pin) | chunked_one_mask | fold_chunked | fold_fused |
+    kas_v10 | kas_v10_fp32 (the fused KAS head kernel, #1167), e.g.
     PYTHONPATH=. python jobs/run_v4_baseline_1b.py --seed 1234 model.ce_impl=fold_fused data.batch=1 --out ...
 
 Reports the three #888 rates from perfkit.bench.throughput_rates (scored tokens/s is the headline), the tokens per step,
@@ -19,6 +20,7 @@ Step time is the median of the timed steps; every step is synchronised. Phase an
 
 Training follows V4's DeepSpeed bf16 mode: the V4 body holds bf16 weights, the optimizer steps fp32 master copies
 (AdamW, V4's betas/eps, clip 1.0), and the master values are copied back after every step. The KAS head is fp32.
+AdamW is hard-coded because this is the V4 baseline: there is no optim.name, so optim.name=muon would be ignored.
 Not yet: bpb on Team 5's heldout_v1 (needs the p1536 data path); the p1536 mixture loader (synthetic ids until then).
 """
 from __future__ import annotations
@@ -268,6 +270,7 @@ def main(argv=None):
     for i in range(warmup + steps):
         torch.cuda.synchronize(dev)
         t0 = time.perf_counter()
+        model.report_head_losses = i == 0        # kas_v10*: per-head losses (a host sync) on the first step only
         _, loss, parts = model(ids)
         loss.backward()
         if i == 0:
@@ -286,6 +289,7 @@ def main(argv=None):
     srt = sorted(times)
     step_ms = srt[len(srt) // 2] * 1e3
     model.record_fold_time = False
+    model.report_head_losses = False
     head_t = head_timings(model, B, T, mc["vocab_size"], dev, reps=max(5, steps // 3))
     if fold_times:
         head_t["fold_fwd_ms_in_step"] = round(sorted(fold_times)[len(fold_times) // 2], 2)

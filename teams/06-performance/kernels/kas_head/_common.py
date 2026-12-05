@@ -25,7 +25,7 @@ import torch.utils.checkpoint
 
 from models.kas_v2 import correction_row_dropout
 
-CODE_CHANNELS, POSITIONS, BYTES = 64, 32, 256
+POSITIONS, BYTES = 32, 256          # the codec's channel count C comes from the head (codec_channels)
 CELLS = POSITIONS * BYTES          # 8192
 RANK = 64
 ORDERS = ("length_bytes", "bytes", "none")
@@ -113,12 +113,21 @@ def segment_dbeta(meta: VocabMeta, dw: torch.Tensor, n_beta: int) -> torch.Tenso
     return out
 
 
+def codec_channels(head) -> int:
+    """The head's codec channel count C: its G is [256, C], and W_out must be [d, C * 32] (C = 64 for the V2 codec)."""
+    C = head.codec.G.shape[1]
+    if head.W_out.shape[1] != C * POSITIONS:
+        raise ValueError(f"W_out is [{head.in_features}, {head.W_out.shape[1]}], expected [d, {C} * {POSITIONS}] "
+                         f"for a codec with {C} channels")
+    return C
+
+
 def cell_scores_t(head, h: torch.Tensor, dtype: torch.dtype):
     """(S^T [8192, N], hc [N, 64]): the cell table transposed (S^T = Q h^T, the same GEMM written the other way), so
     one cell's scores over consecutive tokens are contiguous. Autograd flows to h, W_out, tok_c."""
     d = head.in_features
     W_out = head.W_out
-    Q = torch.einsum("dcp,bc->pbd", W_out.view(d, CODE_CHANNELS, POSITIONS),
+    Q = torch.einsum("dcp,bc->pbd", W_out.view(d, codec_channels(head), POSITIONS),
                      head.codec.G.to(W_out.dtype)).reshape(CELLS, d)
     hb = h.reshape(-1, d).to(dtype)
     return Q.to(dtype) @ hb.t(), hb @ head.tok_c.to(dtype).t()

@@ -166,6 +166,7 @@ def test_review_record_with_trailing_spaces_and_indent_is_cut(tmp_path):
 
 # ---- (b) strict mode: placeholders -------------------------------------------------------------------------
 GOOD = FRONT + "## What is released\n\nfine\n"
+DRAFT = FRONT + "## What is released\n\n[text: waiting for Release]\n"     # a card --draft-card is for
 
 
 @pytest.mark.parametrize("ph", ["[text: waiting for Release]", "[number: waiting for TSAI]", "[date: Waiting For TSAI]",
@@ -568,9 +569,19 @@ def packager(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "convert_frozen", fake)
 
     def run(*extra, out=None, skip=True):
-        """skip: pass --skip-ship-check (the tests of the cards and files have no scores), unless the test brings --ship-rows."""
+        """skip: pass --skip-ship-check (the tests of the cards and files have no scores), unless the test brings --ship-rows or
+        its own --skip-ship-check. A run with --card and without --draft-card is a real release (finished card), which cannot skip and needs --model-id: it gets
+        ship rows for the BF16 file the fake converter writes (scored sha256 and model "m" recorded)."""
         out = out or tmp_path / "release"
-        gate = ["--skip-ship-check", SKIP_REASON] if skip and "--ship-rows" not in extra else []
+        real_release = "--card" in extra and "--draft-card" not in extra
+        if "--ship-rows" in extra or "--skip-ship-check" in extra or not skip:
+            gate = []
+        elif real_release:
+            gate = ["--ship-rows", str(release_rows(tmp_path, monkeypatch)), "--model-revision", "a" * 40]
+        else:
+            gate = ["--skip-ship-check", SKIP_REASON]
+        if real_release and "--model-id" not in extra:
+            gate += ["--model-id", "m"]                 # a real release needs --model-id
         argv = ["package_ollama.py", "--hf-dir", str(hf), "--tokenizer", str(tok), "--tokenizer-sha256", "0" * 64,
                 "--llama-cpp", str(tmp_path), "--convert-python", sys.executable, "--out", str(out), "--name", "m",
                 "--repo", "org/m", "--formats", "BF16", *gate, *extra, "--remap"]
@@ -578,6 +589,7 @@ def packager(tmp_path, monkeypatch):
         po.main()
         return out
     run.tmp = tmp_path
+    run.monkeypatch = monkeypatch
     run.converted = converted
     return run
 
@@ -738,23 +750,25 @@ def cli(*args):
     return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, encoding="utf-8")
 
 
-def base_args(tmp_path, skip=True):
+def base_args(tmp_path, skip=True, ship_rows=None):
+    """skip: --skip-ship-check; ship_rows: --ship-rows <file> instead (a run with --card and no --draft-card cannot skip)."""
     return ["--hf-dir", str(tmp_path / "hf"), "--tokenizer", str(tmp_path / "t.json"), "--tokenizer-sha256", "0" * 64,
             "--llama-cpp", str(tmp_path), "--convert-python", sys.executable, "--out", str(tmp_path / "release"),
-            *(["--skip-ship-check", SKIP_REASON] if skip else [])]
+            *(["--ship-rows", str(ship_rows)] if ship_rows else ["--skip-ship-check", SKIP_REASON] if skip else [])]
 
 
 def test_cli_bad_card_exits_1_and_creates_no_out(tmp_path):
+    rows = base_args(tmp_path, ship_rows=tmp_path / "rows.json")        # a real release cannot skip; the card is read first
     bad = write(tmp_path, "[text: waiting for Release]\n", "mycard.md")
-    p = cli(*base_args(tmp_path), "--card", str(bad))
+    p = cli(*rows, "--card", str(bad))
     assert p.returncode == 1 and "mycard.md" in p.stderr and "refusing" in p.stderr
     assert not (tmp_path / "release").exists()
-    p = cli(*base_args(tmp_path), "--card", str(tmp_path / "gone.md"))
+    p = cli(*rows, "--card", str(tmp_path / "gone.md"))
     assert p.returncode == 1 and "gone.md" in p.stderr and not (tmp_path / "release").exists()
     # a review record that is not the last section is refused the same way, with --draft-card too
     mid = write(tmp_path, GOOD + "\n" + REVIEW + "\n## Sources\n", "mid.md")
     for extra in ((), ("--draft-card",)):
-        p = cli(*base_args(tmp_path), "--card", str(mid), *extra)
+        p = cli(*rows, "--card", str(mid), *extra)
         assert p.returncode == 1 and "last section" in p.stderr and not (tmp_path / "release").exists()
 
 
@@ -783,9 +797,10 @@ def _guard(folder, overrides=None):
         "tasks_scored": ["arc_challenge", "mmlu"], "logged": "2026-11-30T00:00:00"}]}))
 
 
-def ship_results(tmp_path, monkeypatch):
+def ship_results(tmp_path, monkeypatch, scored=None, model=None, revision=None, chain=False):
     """bf16 + Q8_0 (pass) + Q6_K (MMLU p < 0.01) + Q5_K_M (check 4 warn mode); 2,000 MMLU and 200 ARC-C items each
-    (those are the "full splits" of this fixture)."""
+    (those are the "full splits" of this fixture). scored: {folder: sha256 of the GGUF that was scored}; model, revision: the
+    model the results are for. Both go into each <folder>/summary.json (run_meta), or into one chain.json with chain=True."""
     monkeypatch.setitem(sc.FULL_ITEMS, "mmlu", 2000)
     monkeypatch.setitem(sc.FULL_ITEMS, "arc_challenge", 200)
     root = tmp_path / "results"
@@ -804,6 +819,18 @@ def ship_results(tmp_path, monkeypatch):
             _samples(root / fmt, task, vals)
     for fmt in ("bf16", *flips):
         _guard(root / fmt, {"EVAL_GUARD_CHECK4": "warn"} if fmt == "Q5_K_M" else None)
+    if chain and (scored or model):
+        stages = [{"stage": "score", "format": fmt, "tool": "eval_wide", "release": False,
+                   "inputs": [{"name": f"m-{fmt}.gguf", "bytes": 4000, "sha256": sha}],
+                   "outputs": [{"name": f"{fmt}/{f.name}", "bytes": f.stat().st_size, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()}
+                               for f in sorted((root / fmt).glob("*.samples.jsonl"))]} for fmt, sha in (scored or {}).items()]
+        (root / "chain.json").write_text(json.dumps({"model": model, "revision": revision, "checkpoint": [], "stages": stages, "scores": {}}))
+    elif scored or model:
+        for fmt in ("bf16", *flips):
+            meta = {"format": fmt, "model": model, "model_revision": revision, "gguf": f"m-{fmt}.gguf", "gguf_bytes": 4000}
+            if (scored or {}).get(fmt):
+                meta["gguf_sha256"] = scored[fmt]
+            (root / fmt / "summary.json").write_text(json.dumps({"run_meta": meta, "records": []}))
     assert sc.main([str(root)]) == 0
     return root
 
@@ -812,6 +839,16 @@ def ship_results(tmp_path, monkeypatch):
 def ship(tmp_path, monkeypatch):
     root = ship_results(tmp_path, monkeypatch)
     return root, root / "ship_rows.json"
+
+
+FAKE_BF16 = b"GGUF" * 1000                 # what the fixture's fake converter writes
+FAKE_BF16_SHA = hashlib.sha256(FAKE_BF16).hexdigest()
+
+
+def release_rows(tmp_path, monkeypatch, name="release_results"):
+    """ship_rows.json for a real-release run of the packager fixture: the scored BF16 is the fake converter's file, model "m"."""
+    root = ship_results(tmp_path / name, monkeypatch, scored={"bf16": FAKE_BF16_SHA}, model="m", revision="a" * 40)
+    return root / "ship_rows.json"
 
 
 def refuse_ship(ship_rows, formats, **kw):
@@ -948,11 +985,13 @@ def test_skip_ship_check_does_not_run_the_check_and_is_recorded(packager, monkey
 def test_ship_check_that_ran_is_recorded_in_release_json(packager, ship):
     root, rows_file = ship
     out = packager("--ship-rows", str(rows_file))
-    rec = json.loads((out / "release.json").read_text())["ship_check"]
+    release = json.loads((out / "release.json").read_text())
+    rec = release["ship_check"]
     doc = json.loads(rows_file.read_text())
     assert rec == {"checked": True, "ship_rows": "ship_rows.json", "ship_rows_sha256": hashlib.sha256(rows_file.read_bytes()).hexdigest(), "results": "results",
-                   "rule_version": doc["rule"]["version"], "formats": ["BF16"]}
-    assert "skipped" not in rec and rec["checked"] is True
+                   "rule_version": doc["rule"]["version"], "formats": ["BF16"], "model_id": "m", "model_revision": None, "model_identity": None, "model_identity_checked": False,
+                   "bytes": {"BF16": {"scored_gguf_sha256": None, "bytes_checked": False}}}       # these results say nothing about bytes or model
+    assert "skipped" not in rec and rec["checked"] is True and release["release"] is False
 
 
 def test_without_ship_rows_or_a_skip_the_packager_refuses_and_creates_nothing(packager):
@@ -1079,11 +1118,10 @@ def test_job_passes_the_release_check_option_on(tmp_path, monkeypatch, extra):
     assert pkg[1].endswith("package_ollama.py") and pkg[-len(extra):] == [str(x) if not x.startswith("--") else x for x in extra]
 
 
-def test_checked_record_of_a_folder_in_the_repo_has_the_repo_relative_path_and_no_home_path(packager, tmp_path):
+def test_checked_record_of_a_folder_in_the_repo_has_the_repo_relative_path_and_no_home_path(tmp_path):
     rows_file = tmp_path / "qwen_rows.json"
     assert sc.main([str(QWEN), "--out", str(rows_file)]) == 0
-    out = packager("--formats", "BF16", "--ship-rows", str(rows_file))
-    rec = json.loads((out / "release.json").read_text())["ship_check"]       # (release.json has "hf_export" of its own)
+    rec = po.check_ship_rows(rows_file, ["BF16"], model_id="Qwen/Qwen2.5-Coder-1.5B")       # (release.json has "hf_export" of its own)
     assert rec["results"] == "teams/12-quantization/e2e/results/qwen2.5-coder-1.5b"
     assert str(Path.home()) not in json.dumps(rec) and str(tmp_path) not in json.dumps(rec)
 
@@ -1113,3 +1151,378 @@ def test_job_warns_on_stderr_at_the_start_and_adds_ship_check_to_its_final_json(
     assert cap.err.splitlines()[0] == "WARNING: the release check (ship rows) will be SKIPPED, reason: dry run"
     final = json.loads(cap.out[cap.out.index("{"):])
     assert final["ship_check"] == {"checked": False, "skipped": True, "reason": "dry run"}
+
+
+# ---- TSAI's follow-up on #1140: no skip on a real release; the check tied to the scored bytes and to the model --------------
+def real_release_args(packager, *extra):
+    """--card without --draft-card: a real release."""
+    return ["--card", str(write(packager.tmp, GOOD)), *extra]
+
+
+def refused(packager, *extra, code=None):
+    with pytest.raises(SystemExit) as e:
+        packager(*extra)
+    if code is not None:
+        assert e.value.code == code
+    assert not (packager.tmp / "release").exists() and not packager.converted           # nothing created, nothing converted
+    return str(e.value.code)
+
+
+def test_a_real_release_refuses_a_skip_exit_2_and_creates_nothing(packager, capsys):
+    refused(packager, *real_release_args(packager, "--skip-ship-check", SKIP_REASON), code=2)
+    err = capsys.readouterr().err
+    assert "--skip-ship-check is refused on a real release" in err and "--card with a finished card" in err and "--draft-card" in err
+
+
+def test_cli_a_real_release_refuses_a_skip_before_reading_the_card(tmp_path):
+    card = write(tmp_path, GOOD)
+    p = cli(*base_args(tmp_path), "--card", str(card))                     # base_args skips
+    assert p.returncode == 2 and "refused on a real release" in p.stderr and not (tmp_path / "release").exists()
+    # not even a broken card is looked at first: the skip is the refusal
+    p = cli(*base_args(tmp_path), "--card", str(tmp_path / "gone.md"))
+    assert p.returncode == 2 and "refused on a real release" in p.stderr
+
+
+def test_a_draft_card_run_may_skip_and_release_json_says_it_is_not_a_release(packager):
+    out = packager("--card", str(write(packager.tmp, DRAFT)), "--draft-card", "--skip-ship-check", SKIP_REASON)
+    release = json.loads((out / "release.json").read_text())
+    assert release["release"] is False and release["ship_check"] == {"checked": False, "skipped": True, "reason": SKIP_REASON}
+
+
+def test_a_run_without_a_card_may_skip_and_is_not_a_release(packager):
+    release = json.loads((packager() / "release.json").read_text())
+    assert release["release"] is False and release["ship_check"]["skipped"] is True
+
+
+def test_a_real_release_with_matching_rows_is_recorded_as_a_release_with_its_bytes_checked(packager):
+    out = packager(*real_release_args(packager))                           # the fixture brings rows made for the fake BF16 file
+    release = json.loads((out / "release.json").read_text())
+    rec = release["ship_check"]
+    assert release["release"] is True and rec["checked"] is True
+    assert rec["bytes"] == {"BF16": {"scored_gguf_sha256": FAKE_BF16_SHA, "bytes_checked": True}}
+    assert rec["model_identity"]["name"] == "m" and rec["model_identity"]["revision"] == "a" * 40 and rec["model_identity_checked"] is True
+    assert release["files"][0]["sha256"] == FAKE_BF16_SHA
+
+
+def test_a_real_release_with_rows_that_have_no_scored_sha256_is_refused_as_tied_to_the_format_name_only(packager, monkeypatch):
+    rows_file = ship_results(packager.tmp / "x", monkeypatch, model="m")           # the model is known, the bytes are not
+    msg = refused(packager, *real_release_args(packager, "--ship-rows", str(rows_file / "ship_rows.json")))
+    assert "BF16: no scored GGUF sha256" in msg and "ties to the format name only" in msg
+
+
+def test_a_real_release_with_rows_that_name_no_model_is_refused(packager, monkeypatch):
+    rows_file = ship_results(packager.tmp / "x", monkeypatch, scored={"bf16": FAKE_BF16_SHA})      # no model anywhere
+    msg = refused(packager, *real_release_args(packager, "--ship-rows", str(rows_file / "ship_rows.json")))
+    assert "names no model (model_identity null)" in msg and "BF16: no scored" not in msg
+
+
+def test_outside_a_real_release_rows_without_scored_sha256_are_allowed_and_recorded_as_not_byte_checked(packager, ship):
+    for extra in ((), ("--card", str(write(packager.tmp, DRAFT)), "--draft-card")):
+        out = packager("--ship-rows", str(ship[1]), *extra, out=packager.tmp / f"r{len(extra)}")
+        rec = json.loads((out / "release.json").read_text())["ship_check"]
+        assert rec["bytes"] == {"BF16": {"scored_gguf_sha256": None, "bytes_checked": False}}
+        assert rec["model_identity"] is None and rec["model_identity_checked"] is False
+
+
+def test_a_gguf_whose_sha256_is_not_the_scored_one_is_refused(packager, monkeypatch):
+    rows_file = ship_results(packager.tmp / "x", monkeypatch, scored={"bf16": fake_other_sha()}, model="m")
+    with pytest.raises(SystemExit) as e:
+        packager("--ship-rows", str(rows_file / "ship_rows.json"))
+    msg = str(e.value.code)
+    assert msg.startswith("refusing: the BF16 GGUF has sha256 " + FAKE_BF16_SHA) and fake_other_sha() in msg and "other bytes" in msg
+    assert not (packager.tmp / "release" / "release.json").exists() and not (packager.tmp / "release" / "README.md").exists()
+
+
+def fake_other_sha():
+    return hashlib.sha256(b"not the packaged bytes").hexdigest()
+
+
+def test_a_mismatch_is_refused_in_a_non_release_run_too_and_a_rerun_over_the_same_file_is_refused_again(packager, monkeypatch):
+    rows_file = ship_results(packager.tmp / "x", monkeypatch, scored={"bf16": fake_other_sha()}, model="m")
+    for _ in range(2):                                                    # the GGUF left by the first run is hashed again by the second
+        with pytest.raises(SystemExit) as e:
+            packager("--ship-rows", str(rows_file / "ship_rows.json"), "--card", str(write(packager.tmp, DRAFT)), "--draft-card")
+        assert "other bytes" in str(e.value.code)
+
+
+def test_a_quantized_format_is_compared_with_its_own_scored_sha256(packager, monkeypatch):
+    q8 = b"Q8" * 500
+    monkeypatch.setattr(po, "run", lambda cmd: Path(cmd[-2]).write_bytes(q8) or "")        # the fake llama-quantize
+    good = ship_results(packager.tmp / "good", monkeypatch, scored={"bf16": FAKE_BF16_SHA, "Q8_0": hashlib.sha256(q8).hexdigest()}, model="m")
+    out = packager("--formats", "BF16", "Q8_0", "--ship-rows", str(good / "ship_rows.json"), *real_release_args(packager))
+    rec = json.loads((out / "release.json").read_text())["ship_check"]
+    assert {f: v["bytes_checked"] for f, v in rec["bytes"].items()} == {"BF16": True, "Q8_0": True}
+    bad = ship_results(packager.tmp / "bad", monkeypatch, scored={"bf16": FAKE_BF16_SHA, "Q8_0": fake_other_sha()}, model="m")
+    with pytest.raises(SystemExit) as e:
+        packager("--formats", "BF16", "Q8_0", "--ship-rows", str(bad / "ship_rows.json"), out=packager.tmp / "release2")
+    assert "the Q8_0 GGUF has sha256 " + hashlib.sha256(q8).hexdigest() in str(e.value.code)
+
+
+def test_a_chain_json_in_the_results_folder_gives_the_same_check(packager, monkeypatch):
+    rows_file = ship_results(packager.tmp / "c", monkeypatch, scored={"bf16": FAKE_BF16_SHA}, model="m", revision="a" * 40, chain=True)
+    out = packager("--ship-rows", str(rows_file / "ship_rows.json"), "--model-revision", "a" * 40, *real_release_args(packager))
+    assert json.loads((out / "release.json").read_text())["ship_check"]["bytes"]["BF16"]["bytes_checked"] is True
+    wrong = ship_results(packager.tmp / "w", monkeypatch, scored={"bf16": fake_other_sha()}, model="m", chain=True)
+    with pytest.raises(SystemExit) as e:
+        packager("--ship-rows", str(wrong / "ship_rows.json"), out=packager.tmp / "release2")
+    assert "other bytes" in str(e.value.code)
+
+
+# ---- the model ----
+def test_rows_of_another_model_are_refused_whatever_the_formats(ship, monkeypatch):
+    root = ship_results(ship[0].parent / "o", monkeypatch, model="org/Other-7B")
+    msg = refuse_ship(root / "ship_rows.json", ["BF16", "Q8_0"], model_id="org/Model-1B")
+    assert "'org/Other-7B', not for 'org/Model-1B'" in msg and "another model's rows must not admit" in msg
+
+
+def test_the_models_name_is_compared_without_case_and_by_its_last_path_part(ship, monkeypatch):
+    root = ship_results(ship[0].parent / "o", monkeypatch, model="Qwen/Qwen2.5-Coder-1.5B")
+    for ok in ("Qwen/Qwen2.5-Coder-1.5B", "qwen/qwen2.5-coder-1.5b", "Qwen2.5-Coder-1.5B", "qwen2.5-coder-1.5b"):
+        assert po.check_ship_rows(root / "ship_rows.json", ["BF16"], model_id=ok)["model_identity_checked"] is True
+    for bad in ("Qwen2.5-Coder-1.5B-Instruct", "Qwen/Qwen2.5-Coder", "era-v5", "Other/Qwen2.5-Coder-1.5B"):
+        assert "not for" in refuse_ship(root / "ship_rows.json", ["BF16"], model_id=bad)
+
+
+def test_the_packager_compares_the_model_with_its_name_when_no_model_id_is_given(packager, monkeypatch):
+    rows = ship_results(packager.tmp / "o", monkeypatch, model="org/Model-1B")
+    with pytest.raises(SystemExit) as e:
+        packager("--ship-rows", str(rows / "ship_rows.json"))             # --name m
+    assert "not for 'm' (--model-id, else --name)" in str(e.value.code) and not (packager.tmp / "release").exists() and not packager.converted
+    out = packager("--ship-rows", str(rows / "ship_rows.json"), "--model-id", "org/Model-1B")
+    assert json.loads((out / "release.json").read_text())["ship_check"]["model_identity_checked"] is True
+
+
+def test_a_model_revision_that_differs_is_refused_and_one_that_matches_or_is_unknown_is_not(ship, monkeypatch):
+    root = ship_results(ship[0].parent / "o", monkeypatch, model="org/M", revision="ab" * 20)
+    assert "revision" in refuse_ship(root / "ship_rows.json", ["BF16"], model_id="org/M", model_revision="cd" * 20)
+    po.check_ship_rows(root / "ship_rows.json", ["BF16"], model_id="org/M", model_revision=("AB" * 20))      # no case
+    nrev = ship_results(ship[0].parent / "p", monkeypatch, model="org/M")                                    # the results have no revision
+    po.check_ship_rows(nrev / "ship_rows.json", ["BF16"], model_id="org/M", model_revision="cd" * 20)
+
+
+def test_cli_model_revision_needs_ship_rows(tmp_path):
+    p = cli(*base_args(tmp_path), "--model-revision", "ab" * 20)
+    assert p.returncode == 2 and "--model-revision needs --ship-rows" in p.stderr and not (tmp_path / "release").exists()
+
+
+# ---- editing the file does not get past the check ----
+def edit_rows(rows_file, fn):
+    doc = json.loads(rows_file.read_text())
+    fn(doc)
+    rows_file.write_text(json.dumps(doc, indent=1) + "\n")
+
+
+def test_editing_the_model_identity_or_a_scored_sha256_in_the_rows_file_is_refused(ship, monkeypatch):
+    root = ship_results(ship[0].parent / "o", monkeypatch, scored={"bf16": FAKE_BF16_SHA, "Q8_0": fake_other_sha()}, model="org/Other-7B")
+    rows_file = root / "ship_rows.json"
+    po.check_ship_rows(rows_file, ["BF16", "Q8_0"], model_id="org/Other-7B")
+    original = rows_file.read_text()
+    edit_rows(rows_file, lambda d: d["model_identity"].update(name="org/Model-1B"))
+    assert "model_identity differs from a recomputation" in refuse_ship(rows_file, ["BF16"], model_id="org/Model-1B")
+    rows_file.write_text(original)
+    edit_rows(rows_file, lambda d: [r.update(scored_gguf={**r["scored_gguf"], "sha256": FAKE_BF16_SHA}) for r in d["rows"] if r["format"] == "Q8_0"])
+    assert "Q8_0: the row differs from a recomputation" in refuse_ship(rows_file, ["Q8_0"], model_id="org/Other-7B")
+    rows_file.write_text(original)
+    edit_rows(rows_file, lambda d: d.update(model_identity=None))
+    assert "model_identity differs from a recomputation" in refuse_ship(rows_file, ["BF16"])
+    assert "names no model" in refuse_ship(rows_file, ["BF16"], release=True)
+
+
+def test_a_chain_json_changed_after_ship_check_ran_is_refused(packager, monkeypatch):
+    root = ship_results(packager.tmp / "c", monkeypatch, scored={"bf16": FAKE_BF16_SHA}, model="m", chain=True)
+    chain = json.loads((root / "chain.json").read_text())
+    chain["stages"][0]["inputs"][0]["sha256"] = fake_other_sha()
+    (root / "chain.json").write_text(json.dumps(chain))
+    assert "chain.json: sha256 differs from the one recorded" in refuse_ship(root / "ship_rows.json", ["BF16"], model_id="m")
+
+
+def test_a_ship_rows_1_file_is_refused_as_not_the_current_schema(ship):
+    edit = json.loads(ship[1].read_text())
+    edit["schema"] = "ship_rows/1"
+    ship[1].write_text(json.dumps(edit))
+    assert "is not a ship_rows/2 file" in refuse_ship(ship[1], ["BF16"])
+
+
+# ---- the committed Qwen folder and Soma's chain.json hashes ----
+QWEN_Q8_SHA = "408b008bce23ad9279c66194a6872d055400f3ad2138ccfac117edff8779f37f"
+QWEN_Q6_SHA = "8f256a5736c0fab500ac4f52a69fc4cc403ef6f8918fe3eb81246411afe7d4e6"
+QWEN_REVISION = "df3ce67c0e24480f20468b6ef2894622d69eb73b"
+QWEN_BF16_SHA = "6f821506f93c9a9c818c75061f1ba4bd72423da36fcf0a457014f95b188eca4f"
+
+
+@pytest.fixture
+def qwen_rows(tmp_path):
+    out = tmp_path / "qwen_rows.json"
+    assert sc.main([str(QWEN), "--out", str(out)]) == 0
+    return out
+
+
+def test_committed_qwen_passes_the_release_check_with_its_scored_hashes_and_model(qwen_rows):
+    rec = po.check_ship_rows(qwen_rows, ["BF16", "Q8_0", "Q6_K"], release=True, model_id="Qwen/Qwen2.5-Coder-1.5B",
+                             model_revision="df3ce67c0e24480f20468b6ef2894622d69eb73b")
+    assert {f: v["scored_gguf_sha256"] for f, v in rec["bytes"].items()} == {"BF16": QWEN_BF16_SHA, "Q8_0": QWEN_Q8_SHA, "Q6_K": QWEN_Q6_SHA}
+    assert rec["model_identity"]["name"] == "Qwen/Qwen2.5-Coder-1.5B" and rec["model_identity_checked"]
+
+
+def test_committed_qwen_bytes_pass_only_for_the_scored_gguf(qwen_rows):
+    rec = po.check_ship_rows(qwen_rows, ["Q8_0", "Q6_K"], release=True, model_id="Qwen2.5-Coder-1.5B", model_revision=QWEN_REVISION)
+    po.check_built_bytes(rec, "Q8_0", QWEN_Q8_SHA)
+    po.check_built_bytes(rec, "Q6_K", QWEN_Q6_SHA)
+    assert rec["bytes"]["Q8_0"]["bytes_checked"] and rec["bytes"]["Q6_K"]["bytes_checked"]
+    for fmt, other in (("Q8_0", QWEN_Q6_SHA), ("Q6_K", QWEN_Q8_SHA), ("Q8_0", fake_other_sha())):
+        with pytest.raises(SystemExit) as e:                               # same format name, other bytes (or another format's bytes)
+            po.check_built_bytes(rec, fmt, other)
+        assert str(e.value.code).startswith(f"refusing: the {fmt} GGUF has sha256 {other}")
+
+
+def test_committed_qwen_rows_do_not_admit_another_models_formats_or_a_failed_format(qwen_rows):
+    assert "not for 'era-v5'" in refuse_ship(qwen_rows, ["BF16", "Q8_0"], release=True, model_id="era-v5")
+    assert "verdict 'fail'" in refuse_ship(qwen_rows, ["Q5_K_M"], release=True, model_id="Qwen/Qwen2.5-Coder-1.5B")
+    assert "verdict 'fail'" in refuse_ship(qwen_rows, ["Q4_K_M"], release=True, model_id="Qwen/Qwen2.5-Coder-1.5B")
+    assert not (QWEN / "ship_rows.json").exists()
+
+
+def test_committed_qwen_through_the_whole_packager_is_refused_for_the_fake_bytes_and_accepted_for_the_scored_ones(packager, qwen_rows, monkeypatch):
+    with pytest.raises(SystemExit) as e:                                    # the fixture's converter writes other bytes than Soma's bf16
+        packager("--ship-rows", str(qwen_rows), "--model-id", "Qwen/Qwen2.5-Coder-1.5B", "--model-revision", QWEN_REVISION)
+    assert f"the BF16 GGUF has sha256 {FAKE_BF16_SHA}" in str(e.value.code) and QWEN_BF16_SHA in str(e.value.code)
+    monkeypatch.setattr(po, "sha256", lambda path: QWEN_BF16_SHA if str(path).endswith("BF16.gguf") else hashlib.sha256(Path(path).read_bytes()).hexdigest())
+    out = packager("--ship-rows", str(qwen_rows), "--model-id", "Qwen/Qwen2.5-Coder-1.5B", "--model-revision", QWEN_REVISION,
+                   "--card", str(write(packager.tmp, GOOD)))
+    release = json.loads((out / "release.json").read_text())
+    assert release["ship_check"]["model_id"] == "Qwen/Qwen2.5-Coder-1.5B" and release["ship_check"]["model_revision"] == QWEN_REVISION
+    assert release["release"] is True and release["ship_check"]["bytes"]["BF16"] == {"scored_gguf_sha256": QWEN_BF16_SHA, "bytes_checked": True}
+
+
+# ---- run_ollama_job.py ----
+def job_argv(tmp_path, *extra):
+    return ["run_ollama_job.py", "--checkpoint", "c", "--tokenizer", "t", "--texts", "x", "--llama-cpp", "l",
+            "--work", str(tmp_path / "w"), "--out", str(tmp_path / "o"), *extra]
+
+
+def test_job_refuses_a_skip_on_a_real_release_before_any_step(tmp_path):
+    p = subprocess.run([sys.executable, str(JOB), *job_argv(tmp_path, "--card", "card.md", "--skip-ship-check", "dry run")[1:]],
+                       capture_output=True, text=True)
+    assert p.returncode == 2 and "refused on a real release" in p.stderr and not (tmp_path / "w").exists() and not (tmp_path / "o").exists()
+
+
+def test_job_draft_card_needs_a_card_and_a_model_revision_needs_rows(tmp_path):
+    for extra, msg in ((["--draft-card", "--skip-ship-check", "x"], "--draft-card needs --card"),
+                       (["--skip-ship-check", "x", "--model-revision", "ab" * 20], "--model-revision needs --ship-rows")):
+        p = subprocess.run([sys.executable, str(JOB), *job_argv(tmp_path, *extra)[1:]], capture_output=True, text=True)
+        assert p.returncode == 2 and msg in p.stderr and not (tmp_path / "w").exists()
+
+
+def test_job_passes_the_card_and_the_model_on_and_a_draft_card_run_may_skip(tmp_path, monkeypatch):
+    import run_ollama_job as job
+    calls = []
+
+    def fake_run(cmd, log):
+        calls.append(cmd)
+        if cmd[1].endswith("package_ollama.py"):
+            raise SystemExit(0)
+    monkeypatch.setattr(job, "run", fake_run)
+    draft = str(write(tmp_path, DRAFT))                     # a card with a placeholder left: a real draft may skip
+    for extra, want in ((["--card", draft, "--draft-card", "--skip-ship-check", "rehearsal"], ["--card", draft, "--draft-card"]),
+                        (["--card", "c.md", "--ship-rows", "r.json", "--model-id", "org/M", "--model-revision", "ab" * 20],
+                         ["--card", "c.md", "--model-id", "org/M", "--model-revision", "ab" * 20])):
+        calls.clear()
+        monkeypatch.setattr(sys, "argv", job_argv(tmp_path, *extra))
+        with pytest.raises(SystemExit):
+            job.main()
+        pkg = calls[-1]
+        assert pkg[1].endswith("package_ollama.py") and all(w in pkg for w in want)
+        assert ("--draft-card" in pkg) == ("--draft-card" in extra)
+
+
+def test_job_final_json_says_whether_it_was_a_release(tmp_path, monkeypatch, capsys):
+    import run_ollama_job as job
+
+    def fake_run(cmd, log):
+        if cmd[1].endswith("export_hf.py"):
+            hf = Path(cmd[cmd.index("--out") + 1])
+            hf.mkdir(parents=True)
+            (hf / "export_report.json").write_text("{}")
+        elif cmd[1].endswith("package_ollama.py"):
+            rel = Path(cmd[cmd.index("--out") + 1])
+            rel.mkdir(parents=True)
+            (rel / "README.md").write_text("r")
+            (rel / "release.json").write_text(json.dumps({"release": True, "ship_check": {"checked": True}}))
+    monkeypatch.setattr(job, "run", fake_run)
+    monkeypatch.setattr(sys, "argv", job_argv(tmp_path, "--card", "c.md", "--ship-rows", "r.json", "--model-id", "org/M"))
+    job.main()
+    out = capsys.readouterr().out
+    assert json.loads(out[out.index("{"):])["release"] is True
+
+
+# ---- --draft-card does not make a finished card a draft; stale records and refused bytes; --model-id on a release ----
+def test_draft_card_on_a_finished_card_is_a_real_release_and_cannot_skip(packager, capsys):
+    with pytest.raises(SystemExit) as e:
+        packager("--card", str(write(packager.tmp, GOOD)), "--draft-card", "--skip-ship-check", SKIP_REASON)
+    assert e.value.code == 2 and not (packager.tmp / "release").exists() and not packager.converted
+    assert "--draft-card does not make a finished card a draft" in capsys.readouterr().err
+
+
+def test_draft_card_on_a_finished_card_needs_scored_bytes(packager, ship):
+    with pytest.raises(SystemExit) as e:
+        packager("--card", str(write(packager.tmp, GOOD)), "--draft-card", "--ship-rows", str(ship[1]), "--model-id", "m")
+    assert "no scored GGUF sha256" in str(e.value.code)
+
+
+def test_a_refused_rerun_leaves_no_earlier_record_and_no_refused_bytes(packager, monkeypatch):
+    out = packager("--card", str(write(packager.tmp, GOOD)))
+    assert json.loads((out / "release.json").read_text())["release"] is True
+    (packager.tmp / "hf" / "model.safetensors").write_bytes(b"other weights")
+    fake = types.ModuleType("convert_frozen")
+    fake.convert_frozen = lambda hf_dir, tok_file, tok_sha, llama_cpp, o, work, python=None: Path(o).write_bytes(b"NEW" * 100)
+    monkeypatch.setitem(sys.modules, "convert_frozen", fake)
+    rows = packager.tmp / "release_results" / "results" / "ship_rows.json"
+    with pytest.raises(SystemExit) as e:
+        packager("--card", str(write(packager.tmp, GOOD)), "--ship-rows", str(rows), "--model-revision", "a" * 40)
+    assert "other bytes" in str(e.value.code)
+    assert sorted(p.name for p in out.iterdir()) == ["_sources.json"]
+
+
+def test_job_refuses_a_skip_with_a_finished_card_and_draft_card_before_any_step(tmp_path):
+    card = write(tmp_path, GOOD)
+    p = subprocess.run([sys.executable, str(JOB), *job_argv(tmp_path, "--card", str(card), "--draft-card", "--skip-ship-check", "x")[1:]],
+                       capture_output=True, text=True)
+    assert p.returncode == 2 and "the card is finished" in p.stderr and not (tmp_path / "w").exists()
+
+
+def test_a_real_release_needs_model_id_exit_2_and_nothing_is_created(tmp_path, monkeypatch):
+    rows = release_rows(tmp_path, monkeypatch)
+    card = write(tmp_path, GOOD)
+    for extra in ((), ("--draft-card",)):                           # a finished card with --draft-card is a real release too
+        p = cli(*base_args(tmp_path, ship_rows=rows), "--card", str(card), "--model-revision", "a" * 40, "--name", "m", *extra)
+        assert p.returncode == 2 and "--model-id is required on a real release" in p.stderr and not (tmp_path / "release").exists()
+    p = cli(*base_args(tmp_path, ship_rows=rows), "--card", str(card), "--model-id", "m", "--model-revision", "a" * 40)
+    assert "--model-id is required" not in p.stderr          # given: the run goes on (and stops later at the missing export)
+
+
+def test_outside_a_real_release_model_id_stays_optional_and_defaults_to_name(packager, ship):
+    out = packager("--ship-rows", str(ship[1]))
+    assert json.loads((out / "release.json").read_text())["ship_check"]["model_id"] == "m"
+
+
+def test_a_real_release_needs_model_revision_when_the_rows_carry_one(ship, monkeypatch):
+    root = ship_results(ship[0].parent / "o", monkeypatch, scored={"bf16": FAKE_BF16_SHA}, model="org/M", revision="ab" * 20)
+    assert "needs --model-revision" in refuse_ship(root / "ship_rows.json", ["BF16"], release=True, model_id="org/M")
+    assert po.check_ship_rows(root / "ship_rows.json", ["BF16"], release=True, model_id="org/M", model_revision="ab" * 20)["model_revision"] == "ab" * 20
+    nrev = ship_results(ship[0].parent / "p", monkeypatch, scored={"bf16": FAKE_BF16_SHA}, model="org/M")      # rows without a revision
+    po.check_ship_rows(nrev / "ship_rows.json", ["BF16"], release=True, model_id="org/M")
+
+
+@pytest.mark.parametrize("bad", [12, ["ab"], {"x": 1}])
+def test_a_model_revision_that_is_not_a_string_in_an_edited_file_is_refused_not_a_crash(ship, monkeypatch, bad):
+    root = ship_results(ship[0].parent / "o", monkeypatch, scored={"bf16": FAKE_BF16_SHA}, model="org/M", revision="ab" * 20)
+    edit_rows(root / "ship_rows.json", lambda d: d["model_identity"].update(revision=bad))
+    assert "model_identity is not {name, revision} or null" in refuse_ship(root / "ship_rows.json", ["BF16"], model_id="org/M", model_revision="ab" * 20)
+
+
+def test_job_needs_model_id_on_a_real_release_before_any_step(tmp_path):
+    card = write(tmp_path, GOOD)
+    for extra in ((), ("--draft-card",)):
+        p = subprocess.run([sys.executable, str(JOB), *job_argv(tmp_path, "--card", str(card), "--ship-rows", "r.json", *extra)[1:]],
+                           capture_output=True, text=True)
+        assert p.returncode == 2 and "--model-id is required on a real release" in p.stderr and not (tmp_path / "w").exists()

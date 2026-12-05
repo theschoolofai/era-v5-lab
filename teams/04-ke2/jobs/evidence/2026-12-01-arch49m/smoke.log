@@ -1,0 +1,16 @@
+design task 4, CPU smoke of every arm through run_arch.py (smoke mode, 3 steps, batch 1, sequence 128, seed 1234)
+commit cc42437feaeba65cd143b5900348338ef862b107
+python 3.10.12 torch 2.14.1 device cpu, fp32
+config teams/05-architecture/configs/arms/ke2_arch/base.yaml (inherits ke2_units/u49m_screen.yaml, #1098)
+text: heldout_v1 docs 41-400 as training text, docs 1-40 as held-out (smoke only, as #1098's smoke)
+command: run_arch.py --arm <arm> --head <head> -- --config base.yaml --tokenizer-release frozen-p1536 --tokenizer <local>/tokenizer.json --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --train-data <local>/train.jsonl --heldout-data <local>/heldout.jsonl --smoke --smoke-steps 3 --smoke-batch-size 1 --smoke-seq-len 128 --no-checkpoint --device cpu --seed 1234 --out <local>/<arm>-<head>
+
+arm        head    status      params  muon  adamw head class       first CE   last CE held-out bpb  wall s
+base       fold    SMOKE   60,275,617   196     15 FoldedKASHead     10.0471    9.1591       2.9885     240
+base       gather  SMOKE   60,275,617   196     15 KASHead           10.0471    9.1592       2.9888     258
+layerattn  fold    SMOKE   60,278,305   197     16 FoldedKASHead      9.9752    8.9393       2.9760     351
+mtp        fold    SMOKE   61,850,017   204     19 FoldedKASHead     13.0168   11.7934       2.9809     368
+ngram4     fold    SMOKE   64,494,497   198     15 FoldedKASHead     10.0467    9.1573       2.9823     213
+
+mtp: the logged CE includes the MTP term (main + 0.3/2 x the two depths' NLL); held-out bpb is the main head only.
+All exit 0. A smoke on a smoke text, not a quality result.

@@ -300,6 +300,7 @@ restoring the previous mode. It must call the model on every rank (FSDP/ZeRO-3 f
 | `V5_CODE_PATHS` | extra files that change the numbers (trainer, model, loader), `:`-separated; with `ckpt.py` and `Checkpointer(code_paths=...)` they make `code_sha256`, which must match on resume |
 | `V5_ASYNC_SAVE` | `1` (default) async save; `0` blocking save |
 | `V5_VERIFY_MODE` | `full` (re-hash every object; tests) or `head` (compare the checksum an S3 store kept at upload; TB-size runs) |
+| `V5_SAVE_THREADS` | threads per rank for the local DCP write, the upload and the verify (default `8`; `1` = serial, one `__<rank>_0.distcp` per rank) |
 | `V5_DEEPSPEED`, `V5_ZERO_STAGE`, `V5_DS_PRECISION` | test trainer: DeepSpeed backend, ZeRO 0–3, fp32/fp16/bf16 |
 | `V5_FSDP` | test trainer: FSDP2 (`fully_shard`) |
 
@@ -583,7 +584,7 @@ CUDA (incl. FSDP2 and DeepSpeed fp16), the stall benchmark and the NCCL checks, 
 | `V5_SPOT_NOTICE_FILE`, `V5_IMDS_URL`, `V5_SPOT_POLL_S` | spot watcher | file, none, 5 |
 | `V5_ALERT_WEBHOOK` | alert watcher | none |
 | `V5_TEAM_GPUS`, `V5_NODE_CAP`, `V5_TEAM_MAXWALL`, `V5_TEAM_MAXSUBMIT` | `setup_accounts.sh` | 16, 2, 24:00:00, 50 |
-| `V5_EMBEDDING_POLICY_ID`, `V5_ASYNC_SAVE`, `V5_VERIFY_MODE` | checkpoint | none, 1, full |
+| `V5_EMBEDDING_POLICY_ID`, `V5_ASYNC_SAVE`, `V5_VERIFY_MODE`, `V5_SAVE_THREADS` | checkpoint | none, 1, full, 8 |
 
 ### 8.4 Words used here
 

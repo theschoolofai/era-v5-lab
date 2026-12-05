@@ -1,0 +1,84 @@
+{
+ "C-C4": {
+  "group_kinds_total": {
+   "all_one": 407,
+   "all_zero": 1,
+   "mixed": 232,
+   "singleton": 0,
+   "tied_other": 0
+  },
+  "heldout_curve": [
+   [
+    0,
+    0.4140625
+   ],
+   [
+    10,
+    0.8046875
+   ],
+   [
+    20,
+    0.98046875
+   ],
+   [
+    30,
+    1.0
+   ],
+   [
+    40,
+    1.0
+   ]
+  ],
+  "keep_zero": {
+   "deleted_at_start": 534752,
+   "deleted_zero_end": 534752,
+   "max_deleted_nonzero": 0
+  },
+  "parts": {
+   "deleted_at_start_gt_0": true,
+   "max_deleted_nonzero_0": true,
+   "resumed_at_pause": true,
+   "router_bias_unchanged": true,
+   "router_checksum_equal": true,
+   "router_unchanged": true,
+   "updates_ge_75pct": false
+  },
+  "pass": false,
+  "resumed_from_step": 20,
+  "steps": 40,
+  "steps_with_optimizer_update": 25
+ },
+ "built": {
+  "checkpoint": "dryrun2-1234 step 1221",
+  "dt": {
+   "deleted": 534752,
+   "deleted_share": 0.01,
+   "masked_entries": 53477376,
+   "tensors": 136
+  },
+  "model_hash": "8d1600b278a3d8e15c3d7af408a86e7c47acd987a899bf5eeee6b2c72192eb47",
+  "params": 176398881,
+  "router_bias": {
+   "layers": 8,
+   "max_abs": 0.331,
+   "nonzero": 128
+  }
+ },
+ "calls": [
+  {
+   "config": "config_call1.yaml",
+   "rc": 0
+  },
+  {
+   "config": "config.yaml",
+   "rc": 0
+  }
+ ],
+ "device": "cuda",
+ "gpu": "16 GB consumer CUDA GPU",
+ "label": "FIXTURE_SMOKE_NOT_A_RESULT",
+ "lr": 0.001,
+ "router_trainable_control": false,
+ "rule": "even",
+ "seed": 1130
+}

@@ -38,7 +38,9 @@ In simple words:
     killed as a hang. A hang inside that final wait is left to the job's time limit.
   - The whole process tree: torchrun starts its workers in their own sessions, so a process-group kill misses
     them. The descendants are listed before the launcher dies, each is killed, and the supervisor waits until
-    they are gone. One still alive after 30 s: exit 78, no restart next to it (it may hold GPUs).
+    they are gone. One still alive after 30 s: exit 78, no restart next to it (it may hold GPUs). Limit (TSAI,
+    review of #1188): a process forked after the `ps` listing and before the launcher dies is not in the list and
+    is not killed. The window is the time of one `ps` call; torchrun starts its workers once, at launch.
   - Not while stopping: after SIGTERM/SIGINT the trainer is saving. --stop-deadline-s D (default 600) ends a
     trainer still running D seconds after the stop signal the same way (a stopped trainer never exits by
     itself); D must be longer than the slowest save.
@@ -278,7 +280,9 @@ class Supervisor:
         torchrun starts its workers in their own sessions (start_new_session=True), so killing the child's process
         group misses them: they stay, stopped, with parent 1, holding GPU memory (Suresh, review of #1161). So the
         descendants are listed BEFORE the launcher dies (after, they are no longer under it), each is killed, and
-        we wait until they are gone."""
+        we wait until they are gone.
+
+        Limit (TSAI, review of #1188): a child forked after the `ps` listing is missed."""
         pids = [self.child.pid] + descendants(self.child.pid)
         for pid in pids:
             try:
