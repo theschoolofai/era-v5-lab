@@ -1,4 +1,4 @@
-"""lab_factory.py (Sagar A Doshi, #1370 comment): the dry run 2 model as a metric_v1 score_fn. CPU, untrained model ("random-init").
+"""lab_factory.py (from a comment on #1370): the dry run 2 model as a metric_v1 score_fn. CPU, untrained model ("random-init").
 
 Needs the run's manifest.json and the frozen p1536 tokenizer, so it runs only when both are named:
     MODEL_CONFIG=<manifest.json> TOKENIZER=<tokenizer.json> python -m pytest -q -rs teams/09-evaluation/in_run_eval/tests/test_lab_factory.py
