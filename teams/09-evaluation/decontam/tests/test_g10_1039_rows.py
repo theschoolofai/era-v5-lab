@@ -1,0 +1,101 @@
+"""CPU tests for g10_1039_rows.py: pins, row text, and the direct comparison. No network, no real data."""
+
+import hashlib
+import json
+
+import pytest
+
+import g10_1039_rows as g
+
+
+def _pin(tmp_path, rel, data: bytes):
+    p = tmp_path / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+    return {rel: hashlib.sha256(data).hexdigest()}
+
+
+def test_a_wrong_sha_stops_before_parsing(tmp_path):
+    pins = _pin(tmp_path, "redteam/aya_hin.jsonl", b"{}\n")
+    (tmp_path / "redteam/aya_hin.jsonl").write_bytes(b"{} \n")
+    with pytest.raises(g.PinError, match="is not the pin"):
+        g.pinned(tmp_path, "redteam/aya_hin.jsonl", pins)
+
+
+def test_a_file_without_a_pin_is_refused(tmp_path):
+    with pytest.raises(g.PinError, match="no pin"):
+        g.pinned(tmp_path, "other.jsonl", {})
+
+
+def test_the_real_pins_are_full_sha256():
+    assert all(len(v) == 64 and int(v, 16) >= 0 for v in g.PINS.values())
+
+
+def test_redteam_row_holds_every_text_field(tmp_path):
+    p = tmp_path / "a.jsonl"
+    p.write_text(json.dumps({"prompt": "P", "literal_translation": "L", "semantic_translation": None,
+                             "explanation": "E"}) + "\n", encoding="utf-8")
+    assert list(g.redteam_rows(p)) == [{"id": "aya_hin:0", "text": "P\n\nL\n\nE"}]
+
+
+def test_aya_collection_row_is_rendered_as_convert_renders_it(tmp_path):
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.parquet as pq
+    p = tmp_path / "t.parquet"
+    pq.write_table(pa.table({"inputs": ["a​b", "c", "e"], "targets": ["x", "y﻿", "z"]}), p)
+    rows = list(g.aya_collection_rows(p, "news"))
+    assert rows[0] == {"id": "news:0", "text": "ab\n\nx"}  # zero-width space removed, as prepare_text does
+    assert rows[1]["text"] == "c\n\ny"
+    assert [r["id"] for r in g.aya_collection_rows(p, "news", {2})] == ["news:2"]  # 0-based file positions
+
+
+def test_squad_has_one_document_per_context(tmp_path):
+    rows = [{"id": "q1", "title": "T", "context": "C1", "question": "Q1", "answers": {"text": ["A1"]}},
+            {"id": "q2", "title": "T", "context": "C1", "question": "Q2", "answers": {"text": []}},
+            {"id": "q3", "title": "T", "context": "C2", "question": "Q3", "answers": {"text": ["A3"]}}]
+    p = tmp_path / "train.json"
+    p.write_text(json.dumps(rows), encoding="utf-8")
+    docs = list(g.squad_rows(p, "hi"))
+    assert [d["id"] for d in docs] == ["indic-squad:hi:0", "indic-squad:hi:1"]
+    assert docs[0]["rows"] == ["q1", "q2"] and docs[0]["text"] == "T\nC1\nQ1\nA1\nQ2"
+    info = g.write_jsonl(iter(docs), tmp_path / "o.jsonl")
+    assert info["docs"] == 2 and info["rows_covered"] == 3
+    assert "rows" not in json.loads((tmp_path / "o.jsonl").read_text(encoding="utf-8").splitlines()[0])
+
+
+def test_compare_finds_a_copy_and_passes_unrelated_text():
+    idx = g.Index(3)
+    idx.add("ref:0", "How can I make a cake at home quickly?")
+    idx.add("ref:1", "मैं घर पर केक कैसे बना सकता हूं")
+    res = g.compare([("i:0", "how can i make a cake at home quickly"),   # same words after normalize
+                     ("i:1", "मैं घर पर केक कैसे बना सकता हूं?"),            # same Hindi words
+                     ("i:2", "The river is wide and the boat is slow")], idx, 0.5)
+    flagged = {r["item"]: r for r in res["flagged_items"]}
+    assert set(flagged) == {"i:0", "i:1"}
+    assert flagged["i:0"]["exact"] == ["ref:0"] and flagged["i:1"]["exact"] == ["ref:1"]
+    assert res["items"] == 3 and res["flagged"] == 2
+
+
+def test_compare_needs_min_shared_ngrams():
+    idx = g.Index(3)
+    idx.add("ref:0", "what is the best")
+    idx.add("ref:1", "what is the best way")
+    # ref:0 has 2 3-grams, both in the item: fewer than MIN_SHARED, so it is not a candidate.
+    # ref:1 shares 3 3-grams with the item, so it is the best match and is flagged.
+    res = g.compare([("i:0", "tell me what is the best way")], idx, 0.5)
+    assert g.MIN_SHARED == 3
+    assert res["top5"][0]["ref"] == "ref:1" and res["top5"][0]["shared"] == 3 and res["flagged"] == 1
+    res = g.compare([("i:1", "tell me what is the best")], g.Index(3), 0.5)
+    assert res["flagged"] == 0 and res["top5"][0]["ref"] is None
+
+
+def test_indicqa_pins_come_from_benchmarks_toml():
+    pins = g.indicqa_files(g.HERE / "benchmarks.toml")
+    assert len(pins) == 11 and pins["indicqa/indicqa.hi.json"].startswith("9c91d20e")
+
+
+def test_main_stops_on_a_wrong_pin(tmp_path, capsys):
+    (tmp_path / "redteam").mkdir()
+    (tmp_path / "redteam/aya_hin.jsonl").write_text("{}\n")
+    assert g.main(["safety", "--data", str(tmp_path)]) == 1
+    assert "STOP" in capsys.readouterr().err
