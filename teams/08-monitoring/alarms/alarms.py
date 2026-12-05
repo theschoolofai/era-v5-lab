@@ -76,6 +76,11 @@ def _to_float(v):
     return None
 
 
+# Row fields that are not metric values: the step, the time, and the run and attempt tags `g5_adapter.py` writes
+# (#847). An attempt folder named "nan" must not read as a non-finite metric.
+NOT_METRICS = frozenset({"step", "time", "run_id", "attempt", "rollback_count", "rollback_step"})
+
+
 def _iter_floats(v):
     """Yield every numeric scalar inside a scalar, list, or dict (for NaN/Inf inspection)."""
     f = _to_float(v)
@@ -346,7 +351,7 @@ class AlarmMonitor:
         # 1. Non-finite check (NaN / Inf) on any metric -> stop at once.
         nonfinite_names = set()
         for name, raw in metrics.items():
-            if name == "step" or name == "time":
+            if name in NOT_METRICS:
                 continue
             for val in _iter_floats(raw):
                 self._saw("non_finite", step)

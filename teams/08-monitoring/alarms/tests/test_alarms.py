@@ -399,3 +399,10 @@ def test_jsonl_rejects_bad_patience_and_duplicate_bound(tmp_path, monkeypatch):
         with pytest.raises(SystemExit) as exc:
             _cli(monkeypatch, argv)
         assert exc.value.code != 0
+
+
+@pytest.mark.parametrize("attempt", ["nan", "inf", "4188.0"])
+def test_attempt_tags_are_not_metrics(attempt):
+    """g5_adapter.py tags each line with its attempt (#847); an attempt folder named like a number is not a value."""
+    m = AlarmMonitor()
+    assert m.step(5, loss_ntp=2.5, run_id="r1", attempt=attempt, rollback_count=1, rollback_step=3) == []

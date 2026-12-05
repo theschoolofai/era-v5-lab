@@ -167,3 +167,23 @@ def test_writer_router_max_vio_nan_flushes_at_once(path):
 
 def test_router_max_vio_flat_list_of_numpy_scalars():
     assert router_max_vio([np.float32(0.4), np.float32(0.2), np.float32(0.2), np.float32(0.2)]) == pytest.approx(0.6)
+
+
+# --- tags: fixed fields on every row (#847, the attempt that wrote the file) ---
+
+def test_tags_written_on_every_row(tmp_path):
+    path = tmp_path / "m.jsonl"
+    with MetricsWriter(str(path), run_id="r1", tags={"attempt": "4188.0", "rollback_count": 1,
+                                                     "rollback_step": None}) as w:
+        w.write(1, loss=2.0)
+        w.write(2, loss=1.9)
+    got = [json.loads(ln) for ln in path.read_text().splitlines()]
+    assert [(r["run_id"], r["attempt"], r["rollback_count"]) for r in got] == [("r1", "4188.0", 1)] * 2
+    assert all("rollback_step" not in r for r in got)  # a None tag is left out
+
+
+@pytest.mark.parametrize("tags", [{"step": 1}, {"time": 1}, {"run_id": "x"}, {"validation_loss": 1}, {"attempt": 1.5},
+                                  {"attempt": True}, {"attempt": [1]}, {"": "x"}])
+def test_bad_tags_refused(tmp_path, tags):
+    with pytest.raises(ValueError, match="tag"):
+        MetricsWriter(str(tmp_path / "m.jsonl"), tags=tags)

@@ -10,10 +10,18 @@ CREATE TABLE IF NOT EXISTS metrics_raw
     time   DateTime64(3, 'UTC'),
     name   LowCardinality(String),
     value  Nullable(Float64),
-    rank   UInt16 DEFAULT 0
+    rank   UInt16 DEFAULT 0,
+    attempt LowCardinality(String) DEFAULT '',
+    branch  UInt32 DEFAULT 0
 )
 ENGINE = MergeTree
 ORDER BY (run_id, name, step, rank);
+
+-- `attempt` and `branch` (#847): the trainer attempt that wrote the row and its rollback count, from the tags
+-- `g5_adapter.py` puts on each line. '' and 0 for untagged files. `run_attempts.sql` uses them to mark the rows a
+-- rollback cut off. The ALTERs add them to a table made before they existed.
+ALTER TABLE metrics_raw ADD COLUMN IF NOT EXISTS attempt LowCardinality(String) DEFAULT '';
+ALTER TABLE metrics_raw ADD COLUMN IF NOT EXISTS branch UInt32 DEFAULT 0;
 
 -- Tracks each ingested JSONL / JSON file so `check_rows.py` can verify that
 -- ClickHouse line counts and metric row counts (including NULLs) match the source file.

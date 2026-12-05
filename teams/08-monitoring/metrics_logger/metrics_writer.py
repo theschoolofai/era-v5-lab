@@ -474,10 +474,13 @@ def step_with_update_weight_ratio(optimizer, step, every_n_steps=FLUSH_EVERY):
 
 
 class MetricsWriter:
-    def __init__(self, path, flush_every=FLUSH_EVERY, *, run_id=None, flush_bounds=None):
+    def __init__(self, path, flush_every=FLUSH_EVERY, *, run_id=None, flush_bounds=None, tags=None):
         """flush_bounds: {metric: (lo, hi)}, either end None. A row with a stored value below lo or above hi is
         flushed at once, as a non-finite row is, so a crash on the next step cannot take it with the buffer.
-        Use the same lines as the alarm's `bounds`. Default None: flush every `flush_every` steps only."""
+        Use the same lines as the alarm's `bounds`. Default None: flush every `flush_every` steps only.
+
+        tags: {name: str or int} written on every row after run_id, such as the attempt that wrote the file (#847).
+        A None value is left out. A tag may not reuse step, time, run_id or a metric name."""
         if flush_every < 1:
             raise ValueError("flush_every must be >= 1")
         self.path = path
@@ -485,6 +488,15 @@ class MetricsWriter:
             raise ValueError("run_id must be a nonempty string")
         self.flush_every = flush_every
         self.run_id = run_id
+        self.tags = {}
+        for name, value in (tags or {}).items():
+            if not isinstance(name, str) or not name or name in ("step", "time", "run_id") or name in METRICS:
+                raise ValueError(f"tag name {name!r} is empty or already a row field")
+            if value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, (str, int)):
+                raise ValueError(f"tag {name!r} must be a str or int, got {value!r}")
+            self.tags[name] = value
         self.flush_bounds = dict(flush_bounds or {})
         for name, (lo, hi) in self.flush_bounds.items():
             if lo is None and hi is None:
@@ -558,6 +570,7 @@ class MetricsWriter:
         row = {"step": step, "time": time.time()}
         if self.run_id is not None:
             row["run_id"] = self.run_id
+        row.update(self.tags)
         nonfinite = False
         for name, value in metrics.items():
             # Plain JSON has no NaN/Infinity; store null and flush now.

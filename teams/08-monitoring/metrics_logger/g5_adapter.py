@@ -11,7 +11,8 @@ in directly. `make_writer` returns an object with the trainer's interface that p
 
 G8 rows go to `<out>/g8/metrics.jsonl`. G5's own `<out>/metrics.jsonl` is left alone (its JsonWriter opens it
 with "w", so the two must not share a file). The adapter reads `run_id` from the trainer's manifest
-and writes it in every G8 row. ClickHouse can use the embedded ID directly:
+and writes it in every G8 row, with three tags for rollbacks (#847, see `attempt_tags`): `attempt`,
+`rollback_count` and `rollback_step`. ClickHouse can use the embedded ID directly:
 
     python teams/08-monitoring/clickhouse/load_jsonl.py runs/r1/g8/metrics.jsonl
 
@@ -52,11 +53,30 @@ def _tokens_per_byte(row):
     return tokens / nbytes
 
 
+def attempt_tags(out_dir, manifest):
+    """The tags that say which attempt wrote the file and where the run was last rolled back to (#847).
+
+    attempt: the folder above `train` in Team 7's `<run>/<job>.<restart>/train` --out (checklist row C6), else the
+    whole --out path, so two attempts never share a name. rollback_count: the entries in the manifest's
+    `rollback_events`; the trainer copies them to every later attempt of the run, so a count that went up since
+    the previous attempt means this attempt is the rollback. rollback_step: the newest event's step, or None.
+    """
+    out = Path(out_dir).resolve()
+    attempt = out.parent.name if out.name == "train" and out.parent.name else str(out)
+    events = manifest.get("rollback_events") or []
+    step = None
+    if events:
+        step = events[-1].get("step") if isinstance(events[-1], dict) else None
+        if isinstance(step, bool) or not isinstance(step, int) or step < 0:
+            raise ValueError(f"manifest rollback_events: the newest event's step is {step!r}, not a step number")
+    return {"attempt": attempt, "rollback_count": len(events), "rollback_step": step}
+
+
 class G5Writer:
     """The trainer's writer interface (write(row) / flush() / close()) over a MetricsWriter."""
 
-    def __init__(self, path, flush_every=FLUSH_EVERY, *, run_id=None):
-        self.writer = MetricsWriter(path, flush_every=flush_every, run_id=run_id)
+    def __init__(self, path, flush_every=FLUSH_EVERY, *, run_id=None, tags=None):
+        self.writer = MetricsWriter(path, flush_every=flush_every, run_id=run_id, tags=tags)
         self.path = path
 
     def write(self, row):
@@ -79,6 +99,8 @@ class G5Writer:
 def make_writer(out_dir):
     """Factory for train_week2.py's --logger-factory: rows go to <out_dir>/g8/metrics.jsonl."""
     out = Path(out_dir)
-    manifest = out / "manifest.json"
-    run_id = json.loads(manifest.read_text(encoding="utf-8")).get("run_id") if manifest.is_file() else None
-    return G5Writer(out / "g8" / "metrics.jsonl", run_id=run_id)
+    path = out / "manifest.json"
+    if not path.is_file():
+        return G5Writer(out / "g8" / "metrics.jsonl")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    return G5Writer(out / "g8" / "metrics.jsonl", run_id=manifest.get("run_id"), tags=attempt_tags(out, manifest))

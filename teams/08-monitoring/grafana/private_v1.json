@@ -120,7 +120,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
-      "description": "loss_ntp per optimizer step.",
+      "description": "loss_ntp per optimizer step. After a rollback (#847) the abandoned branch is hidden; the \"abandoned attempts\" switch shows it, dashed.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -129,7 +129,33 @@
           },
           "unit": "short"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*abandoned.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "gray"
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -163,7 +189,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT step, run_id, value FROM metrics_raw WHERE name = 'loss_ntp' AND run_id IN ($run) AND value IS NOT NULL ORDER BY step",
+          "rawSql": "SELECT step, if(abandoned = 1, concat(run_id, ' attempt ', attempt, ' abandoned'), run_id) AS series, value FROM metrics_branches WHERE name = 'loss_ntp' AND run_id IN ($run) AND value IS NOT NULL AND (abandoned = 0 OR '${abandoned}' = 'show') ORDER BY step",
           "refId": "A"
         }
       ],
@@ -173,7 +199,7 @@
           "id": "partitionByValues",
           "options": {
             "fields": [
-              "run_id"
+              "series"
             ],
             "naming": {
               "asLabels": true
@@ -195,7 +221,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
-      "description": "",
+      "description": "loss_mtp per optimizer step. After a rollback (#847) the abandoned branch is hidden; the \"abandoned attempts\" switch shows it, dashed.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -204,7 +230,33 @@
           },
           "unit": "short"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*abandoned.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "gray"
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -238,7 +290,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT step, run_id, value FROM metrics_raw WHERE name = 'loss_mtp' AND run_id IN ($run) AND value IS NOT NULL ORDER BY step",
+          "rawSql": "SELECT step, if(abandoned = 1, concat(run_id, ' attempt ', attempt, ' abandoned'), run_id) AS series, value FROM metrics_branches WHERE name = 'loss_mtp' AND run_id IN ($run) AND value IS NOT NULL AND (abandoned = 0 OR '${abandoned}' = 'show') ORDER BY step",
           "refId": "A"
         }
       ],
@@ -248,7 +300,7 @@
           "id": "partitionByValues",
           "options": {
             "fields": [
-              "run_id"
+              "series"
             ],
             "naming": {
               "asLabels": true
@@ -5172,6 +5224,29 @@
           }
         ],
         "query": "10,100,1000,10000",
+        "type": "custom"
+      },
+      {
+        "current": {
+          "text": "hide",
+          "value": "hide"
+        },
+        "label": "abandoned attempts (#847)",
+        "name": "abandoned",
+        "description": "After a rollback: hide the branch the rollback threw away (default), or show it dashed next to the new one.",
+        "options": [
+          {
+            "selected": true,
+            "text": "hide",
+            "value": "hide"
+          },
+          {
+            "selected": false,
+            "text": "show",
+            "value": "show"
+          }
+        ],
+        "query": "hide,show",
         "type": "custom"
       },
       {

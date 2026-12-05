@@ -102,3 +102,78 @@ def test_row_without_step_rejected(tmp_path):
     with pytest.raises(ValueError):
         writer.write({"loss_ntp": 1.0})
     writer.close()
+
+
+# --- #847: which attempt wrote the file, and where the run was last rolled back to ---
+
+def attempt_out(tmp_path, folder="4188.0", events=None, run_id="v5main", rollback_key=True):
+    """An --out folder as Team 7's launcher names it, <run>/<job>.<restart>/train, with a trainer manifest."""
+    out = tmp_path / run_id / folder / "train"
+    out.mkdir(parents=True)
+    manifest = {"run_id": run_id}
+    if rollback_key:
+        manifest["rollback_events"] = events or []
+    (out / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return out
+
+
+def rollback_event(step):
+    """One entry of manifest["rollback_events"], as train_week2.py writes it."""
+    return {"from_path": f"v5main/step_{step}", "step": step, "tokens": step * 1000, "branch": "main",
+            "replay_guaranteed": False}
+
+
+def test_first_attempt_tagged(tmp_path):
+    out = attempt_out(tmp_path, "4101.0")
+    writer = make_writer(out)
+    writer.write(g5_train_row(1))
+    writer.close()
+    (r,) = rows(out / "g8" / "metrics.jsonl")
+    assert (r["run_id"], r["attempt"], r["rollback_count"]) == ("v5main", "4101.0", 0)
+    assert "rollback_step" not in r
+
+
+def test_rollback_attempt_tagged_with_newest_event(tmp_path):
+    out = attempt_out(tmp_path, "4188.0", [rollback_event(900), rollback_event(500)])
+    writer = make_writer(out)
+    writer.write(g5_train_row(500))
+    writer.write(g5_train_row(501))
+    writer.close()
+    for r in rows(out / "g8" / "metrics.jsonl"):
+        assert (r["attempt"], r["rollback_count"], r["rollback_step"]) == ("4188.0", 2, 500)
+
+
+def test_manifest_without_rollback_events(tmp_path):
+    # A trainer from before #847 writes no rollback_events: count 0, as a first attempt.
+    out = attempt_out(tmp_path, "4101.0", rollback_key=False)
+    writer = make_writer(out)
+    writer.write(g5_train_row(1))
+    writer.close()
+    (r,) = rows(out / "g8" / "metrics.jsonl")
+    assert (r["attempt"], r["rollback_count"]) == ("4101.0", 0)
+
+
+def test_out_not_named_train_uses_the_whole_path(tmp_path):
+    # Not the launcher's layout (a hand-run job): the full --out path, so two attempts never share a name.
+    out = tmp_path / "runs" / "r1"
+    out.mkdir(parents=True)
+    (out / "manifest.json").write_text(json.dumps({"run_id": "r1", "rollback_events": []}), encoding="utf-8")
+    writer = make_writer(out)
+    writer.write(g5_train_row(1))
+    writer.close()
+    assert rows(out / "g8" / "metrics.jsonl")[0]["attempt"] == str(out.resolve())
+
+
+def test_no_manifest_no_tags(tmp_path):
+    writer = make_writer(tmp_path)
+    writer.write(g5_train_row(1))
+    writer.close()
+    r = rows(tmp_path / "g8" / "metrics.jsonl")[0]
+    assert not {"run_id", "attempt", "rollback_count", "rollback_step"} & set(r)
+
+
+@pytest.mark.parametrize("bad", [None, -1, "500", True, 1.5])
+def test_bad_rollback_step_refused(tmp_path, bad):
+    out = attempt_out(tmp_path, "4188.0", [{**rollback_event(500), "step": bad}])
+    with pytest.raises(ValueError, match="rollback_events"):
+        make_writer(out)
