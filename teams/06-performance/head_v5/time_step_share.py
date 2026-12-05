@@ -1,5 +1,5 @@
 """Share of the stage 0 training step taken by the head (labelled proxy): whole forward+backward steps at the stage 0 width with 2 and 3 layers, split into a per-layer and a fixed part.
-Needs the V5 model tree (V5_TREE=...) and a dictionary package (DICT_TABLES=...tables). Not runnable from main alone; the head-only tables are made by cost_exact.py and cost_sampled.py."""
+Needs the V5 model tree (V5_TREE=...) and a dictionary package (DICT_TABLES=...tables). Not runnable from main alone; the head-only tables are made by time_exact.py and time_sampled.py."""
 import os, sys, time, json, pickle, dataclasses, numpy as np, torch
 sys.path.insert(0, os.environ["V5_TREE"])          # the V5 model tree (v5/run.py, v5/model/model.py): NOT on main; this script is kept for provenance of the step-share table
 from v5.run import load_stage, build_config

@@ -1,4 +1,4 @@
-"""Head-only cost of the sampled kas_v10 head at production dims (tracker C13): forward + backward of
+"""Head-only time of the sampled kas_v10 head at production dims (tracker C13): forward + backward of
 v5.model.head_sampled.sampled_ce_sparse (the sampled head path of the E2 runs, row-sparse tok_u / unigram), d 4096, rows V (1,131,084), N tokens per micro-batch,
 M shared samples in {8192, 16384, 32768}. Median of --iters after warmup, ms and peak GiB above the resident tables, plus the resident tables. Rows and lengths are
 random (timing does not depend on the byte values); the proposal q is the (count+0.1)^0.75 shape with random counts. The timed step includes the row-sparse update (sparse_apply).
@@ -73,4 +73,4 @@ for M in [int(x) for x in a.ms.split(",")]:
     peak = (torch.cuda.max_memory_allocated() - base) / 2**30 if dev == "cuda" else float("nan")
     out["runs"][str(M)] = {"ms_median": statistics.median(ts), "ms_min": min(ts), "ms_max": max(ts), "peak_GiB_above_resident": peak}
     print(f"M {M}: {statistics.median(ts):.1f} ms (min {min(ts):.1f}, max {max(ts):.1f}), peak +{peak:.2f} GiB", flush=True)
-json.dump(out, open(a.out, "w"), indent=1); print("HEAD_COST_DONE")
+json.dump(out, open(a.out, "w"), indent=1); print("HEAD_TIME_DONE")

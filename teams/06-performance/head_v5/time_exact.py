@@ -1,7 +1,7 @@
-"""Head-only cost of the EXACT head (fused_kas_ce, kas_v10) at production width: forward + backward of the softcapped CE over all V rows.
-Makes the table in HEAD_COST (rows: M tokens per call; columns: ms, peak GiB). M is tokens (positions) per call, not sampled rows.
-  python teams/06-performance/head_v5/cost_exact.py --V 1131084 --width 4096 --ms 8192,16384,32768            (GPU: the real table)
-  python teams/06-performance/head_v5/cost_exact.py --device cpu --V 3000 --width 64 --ms 64,128 --iters 2      (CPU smoke: tiny, only checks that it runs)
+"""Head-only time of the EXACT head (fused_kas_ce, kas_v10) at production width: forward + backward of the softcapped CE over all V rows.
+Makes the table in HEAD_TIME (rows: M tokens per call; columns: ms, peak GiB). M is tokens (positions) per call, not sampled rows.
+  python teams/06-performance/head_v5/time_exact.py --V 1131084 --width 4096 --ms 8192,16384,32768            (GPU: the real table)
+  python teams/06-performance/head_v5/time_exact.py --device cpu --V 3000 --width 64 --ms 64,128 --iters 2      (CPU smoke: tiny, only checks that it runs)
 --tables DIR (optional): a dictionary package's tables folder (units_bytes.pkl, inv.u32) to use the real byte rows; default random rows (the cost does not depend on the bytes)."""
 import os, sys, time, json, pickle, argparse, statistics
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
