@@ -2,7 +2,7 @@
 
 This CPU-only rehearsal uses one shared-class worker and a local store. It reproduces the baseline and duplicate control from [#1405](https://github.com/theschoolofai/era-v5-lab/pull/1405) with the reviewed implementation from [#1422](https://github.com/theschoolofai/era-v5-lab/pull/1422).
 
-**Provisional.** At the 2026-12-04 18:22 ET recheck, GitHub reported #1422 open at `0a34039048e61dd4327b41080ba548eccce0e636`. The fetched upstream main was `176a6a22cc003dae181334fabb24f93fde74f73b`, including #1405 at `f5d5a9f2f1d959bd7814963abc151ffadafd46fc`. The validation tree combined those main and #1422 heads in local merge commit `7a0e132e09e422ac49d83da6728058400bbd7ae7`, then committed the six rehearsal edits at `dd5b92cb1423550bbac187cd562e84f0a51f099c`. The recorded run must be repeated against upstream main after #1422 merges. [#1427](https://github.com/theschoolofai/era-v5-lab/pull/1427) was open and its separate regression tests were excluded.
+**Provisional.** At the 2026-12-05 04:52 IST recheck, GitHub reported #1422 open at `0a34039048e61dd4327b41080ba548eccce0e636`. The fetched upstream main was `176a6a22cc003dae181334fabb24f93fde74f73b`, including #1405 at `f5d5a9f2f1d959bd7814963abc151ffadafd46fc`. The validation tree combined those main and #1422 heads in local merge commit `7a0e132e09e422ac49d83da6728058400bbd7ae7`, then committed the six rehearsal edits at `dd5b92cb1423550bbac187cd562e84f0a51f099c`. Rerun the shard-ID evidence if the #1422 head moves. Complete the final run against upstream main after #1422 merges. [#1427](https://github.com/theschoolofai/era-v5-lab/pull/1427) was open and its separate regression tests were excluded.
 
 ## Reproduce
 
@@ -44,6 +44,8 @@ The worker assigned the blocks using `stream_v1.assign_first_shards()` and wrote
 The checker also exited 1 for each isolated mutation of the control evidence: a repeated ID, an out-of-block ID, a five-digit ID, and a wrong stamp hash. [Negative checks](checker-negative.txt)
 
 ## Dump retention and scope
+
+TSAI ruled that production `*.dump.md` files stay in the local work folder. Verify them before upload and delete them with the work folder. The existing template already skips dumps, so no template change is needed. [TSAI ruling](https://github.com/theschoolofai/era-v5-lab/pull/1434#issuecomment-7427550174)
 
 The production stage template skips `*.dump.md` while strict `verify_shards.py --final` requires it. A separate strict verification of the English baseline folder copied without its dump reported one missing dump and exited 1. The original rehearsal stage files already uploaded dumps to the local store and kept clean outputs for strict verification. The evidence includes manifests and logs, with a local path shortened in the preparation and dump-check logs. This run covers a local store and one worker. It leaves production S3 and multi-worker behavior unverified. [Dump check](dump-mismatch.txt)
 
