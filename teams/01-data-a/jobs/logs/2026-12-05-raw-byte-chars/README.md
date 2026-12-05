@@ -17,14 +17,15 @@ v1.3, and asks TSAI how to treat each one. No cleaner, pipeline or pack-table fi
 | Tokenizer sample v0: 38 packs, 86 parts, 1,444,766 documents | the parts of `teams/01-data-a/jobs/2026-11-02-tokenizer-sample-v0-clean/tokenizer_sample_v0_manifest.json` (sha256 `7fd647c8…`), each part matched by sha256 |
 | Gold sets | `teams/01-data-a/gold/*_gold.csv` and `teams/02-data-b/gold/*_gold.csv`, read against the week-1 pack files `<pack>.parquet` that the harm tests read (`spec_v1_3/scripts/run_current_harm.py --packs`) |
 | Nepali | FineWeb-2 `data/npi_Deva/train/000_00000.parquet` at `af9c1333` (row groups 0 and 1748 of 3,496, read by HTTP range); IndicCorpV2 `data/ne.txt` at `2d7285e6` (eight 1 MiB ranges, cut to whole lines). These are `ind-ne-fw2` and `ind-ne-indiccorp` in `source_list_v1_files*.csv` |
+| New IndicCorp packs | IndicCorpV2 at `2d7285e6`, the files `source_list_v1_files.csv` lists: `pa.txt`, `ne.txt`, `as.txt`, `mai.txt`, `gom.txt`, `bd.txt` (brx), eight 1 MiB ranges each, cut to whole lines; `dg.txt` (doi), the whole file (1.4 MB) |
 | Cleaner v1.3 | `teams/01-data-a/spec_v1_3/clean.py`, sha256 `5136c82d1fdd663f…`. The runs loaded a copy with the same sha256. On sample v0's 38 packs, v1.4 (#1450) gives byte-identical output |
-| Code | main `26d9855d`; scripts `count_raw_byte_chars.py` (`c2a8eb27…`), `count_after_clean.py` (`294884a4…`), `c1_vedic_gold.py` (`e9e352eb…`), `gold_exposure.py` (`75cc4cd8…`), `nepali_sample.py` (`f9bb1a38…`), `nepali_nnbsp_context.py` (`b71ad33c…`) |
+| Code | main `26d9855d`; scripts `count_raw_byte_chars.py` (`c2a8eb27…`), `count_after_clean.py` (`5df4f6b6…`), `c1_vedic_gold.py` (`e9e352eb…`), `gold_exposure.py` (`75cc4cd8…`), `nepali_sample.py` (`6f4730ef…`), `nepali_nnbsp_context.py` (`b71ad33c…`), `zwsp_contexts.py` (`c2c18374…`) |
 
 ## Results on sample v0
 
 `raw_byte_chars_sample_v0.json` has the raw counts per pack (`U+200B`, `U+202F`, C1, and for reference `U+FEFF`, `U+00AD`,
-`U+2060`, ZWNJ and ZWJ). `after_clean_v13.json` has the counts before and after `clean()` on the 3,018 documents that hold
-`U+200B`, `U+202F` or a C1 control.
+`U+2060`, ZWNJ and ZWJ). `after_clean_v13.json` has the counts before and after `clean()` on the 7,310 documents that hold
+`U+200B`, `U+202F`, a C1 control, ZWNJ or ZWJ (3,018 of them hold one of the first three).
 
 | Character | Raw: docs / chars | Left after v1.3 | Where it is left |
 |---|---:|---:|---|
@@ -39,6 +40,59 @@ What v1.3 already does:
 - **`U+202F` has no rule.** Only math (90 → 45) and code-cpp (1 → 0) lose any, as a side effect of other rules.
 - **Our Malayalam and Kannada packs** (FineWeb-2, sangraha) hold no `U+200B`. #1444's counts for those languages come from
   IndicCorpV2 files that are not corpus packs.
+
+## ZWNJ and ZWJ: v1.3 already changes them in six packs
+
+Every sample-v0 document that holds a joiner is in the selection (the counts before `clean()` equal the raw whole-sample
+counts), so these are whole-sample numbers. They are counted on the same documents before and after, leaving out the
+documents `clean()` drops.
+
+| Pack | ZWNJ (`U+200C`) | ZWJ (`U+200D`) |
+|---|---:|---:|
+| ind-hi-indiccorp | 571 → 571 | **11,211 → 11,171** |
+| en-dclm | 43 → 35 | 38 → 35 |
+| math-finemath | 17 → 7 | 22 → 22 |
+| code-java | 47 → 27 | 20 → 0 |
+| code-go | 5 → 0 | 22 → 17 |
+| code-js-ts | 24 → 22 | 40 → 38 |
+
+Every other pack keeps both counts. Which v1.3 rules remove these is not traced yet: a rule may delete the joiner itself, or
+a span of text that holds one. So for a new rule, "joiner counts identical on the whole sample" has to be measured against
+v1.3's output, not the raw text.
+
+## Where `U+200B` sits in the Indic packs
+
+`zwsp_contexts.json` gives each `U+200B` one context, the first that applies: in a run (next to another `U+200B`), at the
+start or end of the document, after a space, before a space, between two characters of the same Indic script, or other.
+It lists every one that comes after a virama by document and character offset, with no text.
+
+| Pack | Sample | `U+200B` (documents) | Run | Start / end | Space left / right | Same script (after a virama) | Other |
+|---|---|---:|---:|---:|---:|---:|---:|
+| ind-hi-indiccorp | sample v0 | 449 (270) | 248 | 29 / 4 | 93 / 20 | 52 (1) | 3 |
+| ind-hi-sangraha-v | sample v0 | 5 (2) | 0 | 0 / 0 | 0 / 5 | 0 | 0 |
+| ind-bn-sangraha-v | sample v0 | 4 (1) | 4 | 0 / 0 | 0 / 0 | 0 | 0 |
+| **ind-doi-indiccorp** | whole file, 6,167 documents | 731 (353) | 194 | 1 / 0 | 1 / 0 | **535 (530)** | 0 |
+| ind-pa-indiccorp | 8 ranges, 12,143 documents | 113 (53) | 112 | 0 / 0 | 0 / 0 | 1 (0) | 0 |
+| ind-brx-indiccorp | 8 ranges, 16,313 documents | 54 (25) | 54 | 0 / 0 | 0 / 0 | 0 | 0 |
+| ind-ne-indiccorp | 8 ranges, 14,306 documents | 16 (11) | 10 | 3 / 2 | 0 / 1 | 0 | 0 |
+| ind-mai-indiccorp | 8 ranges, 19,345 documents | 4 (3) | 2 | 0 / 0 | 0 / 2 | 0 | 0 |
+| ind-gom-indiccorp | 8 ranges, 18,377 documents | 4 (4) | 0 | 0 / 1 | 0 / 1 | 2 (0) | 0 |
+| ind-as-indiccorp | 8 ranges, 12,105 documents | 1 (1) | 0 | 0 / 1 | 0 / 0 | 0 | 0 |
+
+No other Indic pack of sample v0 holds a `U+200B`.
+
+- **Hindi:** 52 sit between two Devanagari characters and 1 after a virama, the same as Data B's review counts. (The run
+  and space numbers differ from the review's only in the order the contexts are applied.) The one after a virama is
+  document `ee4e0a1629d4d751` (sample v0 folder `Part_1`), character offset 325. A Hindi reader decides: delete it, or
+  make it ZWNJ.
+- **Dogri uses `U+200B` after a virama.** 530 of its 731 sit there, in 326 of 6,167 documents (5.3%). There it stops the
+  virama from joining the next consonant into a conjunct, the job ZWNJ (`U+200C`) does, so deleting it would change how
+  those words render. A rule must keep these, or map them to ZWNJ if a Dogri reader agrees.
+- **Punjabi and Bodo:** almost all are runs (112 of 113, and 54 of 54). Deleting a run, or a `U+200B` at a document edge
+  or next to a space, changes no word.
+- **Between two letters elsewhere:** 1 in Punjabi and 2 in Konkani. These need a reader, like Hindi's 52.
+- The Nepali sample has 14,306 documents here and 14,305 in `nepali_sample.py`: the two scripts drop blank lines with
+  slightly different whitespace rules. Its `U+200B` count, 16, is the same in both.
 
 ## C1 controls are mostly broken UTF-8, not cp1252 quotes
 
@@ -76,7 +130,19 @@ packs.)
 
 Every `U+202F` in the IndicCorp sample sits between a letter and the punctuation after it: 790 before the danda `।`
 (`U+0964`), 10 before `?`, 1 before `!`. It is a thin gap before the sentence-ending mark, not a word separator. There is no
-Nepali gold set.
+Nepali gold set and no Nepali reader yet. Mapping it to a plain space changes only that code point and keeps the gap the
+writer typed, so a byte-level check can show the change without a reader. Deleting it would join the word and the danda,
+which needs a Nepali reader to judge.
+
+How each pack writes the danda after a word (same samples):
+
+| Pack, sample | Letter + space + `।` | Letter + `।` | Letter + `U+202F` + `।` | Letter + no-break space + `।` |
+|---|---:|---:|---:|---:|
+| `ind-ne-fw2` | 32,507 (1,743 documents) | 12,975 (669) | 0 | 0 |
+| `ind-ne-indiccorp` | 17,941 (7,556 documents) | 10,611 (4,649) | 790 (268) | 0 |
+
+A space before the danda is the more common form in both packs (71% and 63% of space-or-nothing). So a plain space also
+follows how the pack already writes the danda.
 
 ## Vedic signs
 
@@ -86,15 +152,19 @@ proposal on purpose.
 
 ## Questions for TSAI
 
-1. `U+200B`: strip it in every Indic pack, as the Marathi and Telugu A1 rules already do (ZWNJ and ZWJ untouched)?
+1. `U+200B` in the Indic packs: delete it where it is in a run, at a document edge or next to a space, as the Marathi and
+   Telugu A1 rules already do (ZWNJ and ZWJ untouched)? Between two letters of the same script, delete it only where a
+   reader agrees; after a virama, keep it or make it ZWNJ (Dogri has 530 of these in 731, Hindi 1)?
 2. C1 controls: repair broken UTF-8 as whole sequences, with a cp1252 that lets the five undefined bytes through (as ftfy
    does), in math and in English before `DA-A2-008` deletes them?
 3. `U+202F`: in English, math and science, map it to a plain space or keep it? In Nepali, where it comes before the danda,
-   delete it (`शब्द।`) or make it a plain space (`शब्द ।`)?
+   make it a plain space (`शब्द ।`, our proposal: only the code point changes, and it is the pack's more common form) or
+   delete it (`शब्द।`, which needs a Nepali reader)?
 4. Code and cadj: leave all three characters as they are?
 5. Should the rules go into v1.4 (#1450, before its pin moves), or into a v1.5 after it?
 6. A pack with no gold set (Nepali), or a rule that touches no gold document: is a before-and-after review of the changed
-   sample documents by a second reader the harm test?
+   sample documents by a second reader the harm test? For Nepali there is no reader yet: is a byte-level check (only
+   `U+202F` → `U+0020` changes, every other byte the same) enough for a space mapping, until Team 2 has a Nepali reader?
 
 ## Owners
 
@@ -106,7 +176,8 @@ proposal on purpose.
 
 1. Write medicine cards for the next cleaner version, regenerated into a new version folder, so no file on main changes.
 2. Check them as TSAI rules in question 6: a gold-set harm test where gold documents hold the characters, and a second
-   reader's before-and-after review of the changed sample documents.
+   reader's before-and-after review of the changed sample documents. A `DB-*` rule must also leave the ZWNJ and ZWJ
+   counts identical to v1.3's output on the whole sample.
 3. Run the full sample v0: the output changes only where these characters are, and is byte-identical everywhere else.
 4. Add tests, the speed-rule timings and logs.
 
@@ -115,10 +186,11 @@ proposal on purpose.
 | Script | What | Wall time |
 |---|---|---:|
 | `count_raw_byte_chars.py` | 12 RE2 counts over every document's text, in pyarrow batches of 50,000; no Python loop over rows | 105.8 s (1,444,766 docs) |
-| `count_after_clean.py` | selects the 3,018 documents with pyarrow, runs `clean()` on each (the cleaner works one document at a time), recounts with pyarrow | 32.7 s |
+| `count_after_clean.py` | selects the 7,310 documents with pyarrow, runs `clean()` on each (the cleaner works one document at a time), recounts with pyarrow | 38.0 s |
 | `c1_vedic_gold.py` | per-code-point C1 counts and Vedic-sign counts with pyarrow; `clean()` on the selected documents | 70.8 s |
 | `gold_exposure.py` | the 4,566 gold documents, selected with pyarrow; `clean()` on the ones that hold a character | 1.4 s |
-| `nepali_sample.py` | two row groups and eight ranges over HTTP, then pyarrow counts | 31.0 s |
+| `nepali_sample.py` | two row groups and eight ranges over HTTP, then pyarrow counts | 18.3 s |
+| `zwsp_contexts.py` | pyarrow `split_pattern` on the documents that hold a `U+200B`, numpy for each one's neighbours; sample v0's Indic packs in batches of 50,000, and the IndicCorp ranges over HTTP (51.7 MB) | 55.1 s |
 
 From the repository root (`<sample v0>` is the folder holding the 86 parts as `<pack>/<split folder>/part-*.parquet`;
 `<week-1 packs>` holds `<pack>.parquet`):
@@ -130,14 +202,20 @@ python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1_vedic_gold.
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/gold_exposure.py teams/01-data-a/spec_v1_3/clean.py <week-1 packs> . gold_exposure.json
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/nepali_sample.py nepali_counts.json
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/nepali_nnbsp_context.py
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/zwsp_contexts.py <sample v0> zwsp_contexts.json
 ```
 
 The logs are `count_run.log`, `after_clean_run.log`, `c1_vedic_gold_run.log`, `gold_exposure_run.log`,
-`nepali_sample_run.log` and `nepali_nnbsp_context_run.log`. No document text is printed or written.
+`nepali_sample_run.log`, `nepali_nnbsp_context_run.log` and `zwsp_contexts_run.log`. No document text is printed or
+written.
 
 ## Not done
 
 - **The 11 packs from #1450** (7 IndicCorp, 2 code, 1 math, 1 science) are not measured, apart from Nepali. v1.4 runs
   only the shared rules (`DA-E3-005`, `DA-F1-007`) on them.
 - **The Nepali FineWeb-2 sample is small:** 2,000 of about 3.5 million documents in one of its two files.
+- **Readers:** the `U+200B` after a virama (Hindi 1, Dogri 530) and between two letters (Hindi 52, Punjabi 1, Konkani 2)
+  need readers of those languages (Team 2's).
+- **The IndicCorp samples are small:** eight 1 MiB ranges per file; Dogri's is the whole file.
+- **Which v1.3 rules change ZWNJ and ZWJ** is not traced.
 - **No rule is written yet,** and there are no tests: these are measurement scripts only.
