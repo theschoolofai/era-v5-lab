@@ -2,15 +2,17 @@ r"""Special-token text in a SAMPLE of packs that are not downloaded yet (TSAI, 5
 
 For each pack it takes files from Team 2's file lists (source_list_v1_files*.csv: the pinned Hub revision and path),
 spread evenly over the pack's list, and reads only the first documents of each, streamed from the Hub, never the whole
-file: Parquet row groups until --docs documents, JSON lines (.jsonl, or .json.gz / .jsonl.gz through gzip) until --docs
-lines, or, in a .txt file (IndicCorpV2: one document per non-empty line, TSAI 5 Dec), the first --docs documents of
-each of 4 windows that start at 0, 1/4, 1/2 and 3/4 of the file, so a pack of one large file is not read at its start
-only. Every string field of a JSON line is read; in Parquet, the `text` column (or every string column when there is
-none); a .txt document is its line, as `text`.
+file: Parquet row groups until --docs documents, JSON lines (.jsonl; .json.gz / .jsonl.gz through gzip; .jsonl.zst /
+.json.zst through zstd, pyarrow's codec) until --docs lines, or, in a .txt file (IndicCorpV2: one document per non-empty
+line, TSAI 5 Dec), the first --docs documents of each of 4 windows that start at 0, 1/4, 1/2 and 3/4 of the file, so a
+pack of one large file is not read at its start only. Every string field of a JSON line is read; in Parquet, the `text`
+column (or every string column when there is none); a .txt document is its line, as `text`. A file the file list does
+not place on the Hub (HPLT's, on data.hplt-project.org) is streamed from its URL in the list, once the server's size for
+it equals the list's bytes.
 
 A line a reader cannot parse (not JSON, or not UTF-8) fails its file loudly: the record's status is "error", with the
 line number (the byte offset in a .txt window), it is not retried as a network error is, and the run exits 1. A file
-of a format there is no reader for (such as .jsonl.zst) fails the same way.
+of a format there is no reader for fails the same way.
 
 Two different measurements, kept apart in the output:
   * literal count (every document read): documents whose fields hold the literal text of any special added token of
@@ -45,8 +47,9 @@ PACKS = ["code-opc-annealing", "code-swallow-code-v2", "math-swallow-math-v2"]
 GATED = ["code-nemotron-code-v2", "code-nemotron-cc-code", "math-nemotron-cc-math"]
 SUPPLY = Path("teams/02-data-b/supply")
 TOKENIZER = Path("teams/03-tokenizer/release/tokenizer.json")
-FORMAT = 4          # per-file result format; older results are read again (4: .txt and .json.gz readers, loud errors)
+FORMAT = 4          # per-file result format; older results are read again (4: .txt, .gz, .zst readers, loud errors)
 TXT_WINDOWS = 4     # a .txt file is read in this many windows, spread evenly over it
+OFF_HUB = {}        # (hub_id, path) -> URL, for the files the file lists place outside the Hub (filled by plan)
 
 
 class ParseError(ValueError):
@@ -55,13 +58,17 @@ class ParseError(ValueError):
 
 def plan(packs, per_pack):
     """{pack: [(hub_id, revision, path, bytes)]}: per pack, per_pack files spread evenly over its file list (sorted by
-    path, so over its subsets in proportion), first and last included."""
+    path, so over its subsets in proportion), first and last included. A file whose URL in the list is not on the Hub
+    is noted in OFF_HUB, to be read from that URL."""
     files = defaultdict(set)
     for f in sorted(SUPPLY.glob("source_list_v1_files*.csv")):
         with open(f, encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
                 if r["pack_id"] in packs:
                     files[r["pack_id"]].add((r["hub_id"], r["revision"], r["path"], int(r["bytes"] or 0)))
+                    url = (r.get("url") or "").strip()
+                    if url and not url.startswith("https://huggingface.co/"):
+                        OFF_HUB[(r["hub_id"], r["path"])] = url
     out = {}
     for p in packs:
         fl = sorted(files[p], key=lambda x: x[2])
@@ -128,6 +135,28 @@ def docs_of_jsonl_gz(fh, limit):
         yield from docs_of_jsonl(g, limit)
 
 
+class _ArrowRaw(io.RawIOBase):
+    """A pyarrow input stream as a Python raw stream, so it can be buffered and read line by line."""
+    def __init__(self, stream):
+        self.stream = stream
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        data = self.stream.read(len(b))
+        b[:len(data)] = data
+        return len(data)
+
+
+def docs_of_jsonl_zst(fh, limit):
+    """A .jsonl.zst or .json.zst file (HPLT): JSON lines through zstd, pyarrow's codec, decompressed only as far as the
+    documents read."""
+    import pyarrow as pa
+    with pa.CompressedInputStream(pa.PythonFile(fh, mode="r"), "zstd") as z:
+        yield from docs_of_jsonl(io.BufferedReader(_ArrowRaw(z), 1 << 20), limit)
+
+
 def docs_of_txt(fh, limit, windows=TXT_WINDOWS):
     """Yields {"text": line} for a .txt file's documents, one a non-empty line (IndicCorpV2; blank lines separate).
     The file is read in `windows` windows starting at 0, 1/w, 2/w ... of its size: each gives the first `limit`
@@ -160,6 +189,8 @@ def reader_of(path):
         return docs_of_parquet
     if path.endswith((".json.gz", ".jsonl.gz")):
         return docs_of_jsonl_gz
+    if path.endswith((".json.zst", ".jsonl.zst")):
+        return docs_of_jsonl_zst
     if path.endswith((".jsonl", ".json")):
         return docs_of_jsonl
     if path.endswith(".txt"):
@@ -200,13 +231,28 @@ def measure(fh, reader, docs, pattern, special, tok, encode_max):
             "encoding_confirmed": sum(1 for e in encoded if any(e["special_ids"].values())), "encoded": encoded}
 
 
-def read_file(fs, hub, rev, path, args):
+def open_url(url, size):
+    """A file outside the Hub, streamed from its URL in the file list, once the server's size for it equals the list's
+    bytes (the list gives no git revision for it)."""
+    import urllib.request
+    r = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "era-v5-lab-sample-special"}),
+                               timeout=120)
+    got = int(r.headers.get("Content-Length") or -1)
+    if size and got != size:
+        r.close()
+        raise ValueError(f"the server has {got} bytes for this file, the source list {size}")
+    return r
+
+
+def read_file(fs, hub, rev, path, args, size=0):
     """Opens and measures one file, one retry after a network error; access refusals and lines a reader cannot parse
-    are not retried in the run."""
+    are not retried in the run. A file in OFF_HUB is opened from its URL, every other file on the Hub."""
     for attempt in (1, 2):
         try:
             reader = reader_of(path)
-            with fs.open(f"datasets/{hub}@{rev}/{path}", "rb", block_size=4 << 20) as fh:
+            url = OFF_HUB.get((hub, path))
+            opened = open_url(url, size) if url else fs.open(f"datasets/{hub}@{rev}/{path}", "rb", block_size=4 << 20)
+            with opened as fh:
                 return measure(fh, reader, *args)
         except ParseError as e:     # the file fails loudly, with its line
             return {"status": "error", "error": f"ParseError: {e}"}
@@ -260,7 +306,8 @@ def main(argv=None, fs=None):
         for hub, rev, path, size in files[p]:
             what = (f"the first {a.docs} documents of each of {TXT_WINDOWS} windows" if path.endswith(".txt") else
                     f"only the first {a.docs} documents")
-            print(f"  {hub}@{rev[:12]}/{path} ({size / 1e9:.2f} GB in full; {what} are read)")
+            where = "; not on the Hub: from its URL" if (hub, path) in OFF_HUB else ""
+            print(f"  {hub}@{rev[:12]}/{path} ({size / 1e9:.2f} GB in full; {what} are read{where})")
     if a.plan:
         return 0
     from tokenizers import Tokenizer
@@ -286,7 +333,7 @@ def main(argv=None, fs=None):
                 continue
             t0 = time.time()
             rec = {"pack": p, "hub_id": hub, "revision": rev, "path": path, "file_bytes": size, "key": key}
-            rec.update(read_file(fs, hub, rev, path, (a.docs, pattern, special, tok, a.encode_max)))
+            rec.update(read_file(fs, hub, rev, path, (a.docs, pattern, special, tok, a.encode_max), size))
             rec["seconds"] = round(time.time() - t0, 1)
             res.write_text(json.dumps(rec), encoding="utf-8")
             rows[p].append(rec)

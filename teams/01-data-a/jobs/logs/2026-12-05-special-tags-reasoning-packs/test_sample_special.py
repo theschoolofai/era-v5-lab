@@ -190,11 +190,48 @@ def test_a_txt_line_that_is_not_utf8_fails_loudly(setup, monkeypatch):
 
 
 def test_a_format_without_a_reader_fails_loudly(setup, monkeypatch):
-    use(monkeypatch, "x.jsonl.zst")
+    use(monkeypatch, "x.jsonl.bz2")
     fs = FakeFS(setup / "hub")
     rc, ev = run_rc(setup, fs)
-    assert rc == 1 and ev["files"][0]["error"] == "ParseError: no reader for this format (x.jsonl.zst)"
+    assert rc == 1 and ev["files"][0]["error"] == "ParseError: no reader for this format (x.jsonl.bz2)"
     assert fs.opens == []                                       # not opened, not read as JSON lines
+
+
+def test_jsonl_zst_reads_as_its_jsonl(setup, monkeypatch):
+    import pyarrow as pa
+    d = setup / "hub" / "datasets" / f"{HUB}@{REV}"
+    sink = pa.BufferOutputStream()
+    with pa.CompressedOutputStream(sink, "zstd") as z:
+        z.write((d / "a.jsonl").read_bytes())
+    (d / "h.jsonl.zst").write_bytes(sink.getvalue().to_pybytes())
+    use(monkeypatch, "a.jsonl")
+    plain = run(setup, FakeFS(setup / "hub"))["packs"]["p"]
+    use(monkeypatch, "h.jsonl.zst")
+    zst = run(setup, FakeFS(setup / "hub"))["packs"]["p"]
+    assert (zst["docs"], zst["docs_with_special"]) == (5, 4)
+    assert zst["per_tag"] == plain["per_tag"] and zst["fields"] == plain["fields"]
+
+
+def test_a_file_off_the_hub_is_opened_by_its_url(setup, monkeypatch):
+    d = setup / "hub" / "datasets" / f"{HUB}@{REV}"
+    monkeypatch.setitem(ss.OFF_HUB, (HUB, "h.jsonl"), "https://example.org/h.jsonl")
+    calls = []
+    monkeypatch.setattr(ss, "open_url", lambda url, size: calls.append((url, size)) or open(d / "a.jsonl", "rb"))
+    monkeypatch.setattr(ss, "plan", lambda packs, k: {"p": [(HUB, REV, "h.jsonl", 123)]})
+    fs = FakeFS(setup / "hub")
+    s = run(setup, fs)["packs"]["p"]
+    assert calls == [("https://example.org/h.jsonl", 123)] and fs.opens == []   # the URL, with the list's bytes
+    assert (s["docs"], s["docs_with_special"]) == (5, 4)
+
+
+def test_the_plan_sends_hplt_to_its_url_and_hub_packs_to_the_hub(monkeypatch):
+    monkeypatch.setattr(ss, "SUPPLY", Path(__file__).resolve().parents[5] / "teams" / "02-data-b" / "supply")
+    monkeypatch.setattr(ss, "OFF_HUB", {})
+    files = ss.plan(["ind-hi-hplt", "ind-pa-indiccorp"], 4)
+    hplt = files["ind-hi-hplt"]
+    assert len(hplt) == 4 and all(path.endswith(".jsonl.zst") for _, _, path, _ in hplt)
+    assert all(ss.OFF_HUB[(hub, path)].startswith("https://data.hplt-project.org/") for hub, _, path, _ in hplt)
+    assert all((hub, path) not in ss.OFF_HUB for hub, _, path, _ in files["ind-pa-indiccorp"])
 
 
 def test_results_of_the_old_format_are_read_again(setup):
