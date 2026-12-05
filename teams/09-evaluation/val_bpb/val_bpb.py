@@ -71,6 +71,7 @@ P1536_SHA256 = "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b
 BYTE_TABLE = "teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz"
 PACK_TABLE = "teams/01-data-a/shards/pack_table.json"
 P1536_EOS = 130822  # <|endoftext|>: ends every corpus-v1 document
+P1536_VOCAB = 131072  # p1536's ids; the production vocabulary adds dictionary ids above them (Lab 6)
 RULES = {"production": "one leading EOS, final EOS scored (0 bytes)", "lab": "BOS start, final EOS not scored"}
 LIMIT_ALL, LIMIT_GROUP = 0.001, 0.002  # reference check: pooled and per group (agreed with Team 5, G5 00:26)
 GROUPS = (("three-group mean", "val/three_group_bpb"), ("english", "val/groups/english_bpb"),
@@ -317,6 +318,10 @@ class ShardWindows:
                 doc = toks[idx[i]:idx[i + 1]]
                 if len(doc) != docs["n_tokens"][i] or len(doc) < 2 or int(doc[-1]) != eos:
                     raise ValueError(f"{mpath.name}: doc {docs['doc_id'][i]} does not end with EOS {eos}")
+                top = int(doc.max())
+                if top >= len(artifacts.lengths):  # before any byte lookup, so the id is named
+                    raise ValueError(f"{mpath.name}: doc {docs['doc_id'][i]}: token id {top} is not below the table's "
+                                     f"{len(artifacts.lengths):,} rows")
                 text_ids = [int(t) for t in doc[:-1]]
                 ids = text_ids + [int(eos)] if rule == "production" else text_ids  # lab: the EOS is not scored
                 size = sum(int(artifacts.lengths[t]) for t in text_ids)
