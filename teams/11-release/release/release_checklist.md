@@ -1,6 +1,6 @@
 # ERA V5 Lab: release checklist and delivery table
 
-**Date:** 1 Dec 2026
+**Date:** 6 Dec 2026
 **Owner of this file:** Release
 
 The release makes the lab's work public: the model card, the run report, the site, the downloads and the combined code. This file names the owner of each part. It lists what each team gives to the release, by when, and what is blocked. Release updates it each week.
@@ -25,7 +25,7 @@ Each row is one thing that a team gives to the release. "Lab 5" means the deadli
 
 | Team | Gives to the release | Used in | Due | Status |
 |---|---|---|---|---|
-| Data A | The dataset list, with the source, size, token count and licence of each dataset | Model card (Training data), run report, dataset card | Lab 5 | Waiting for Data A |
+| Data A | The dataset list, with the source, size, token count and licence of each dataset | Model card (Training data), run report, dataset card | Lab 5 | The source, pinned revision, size and licence of each source: Data B's source list, by lane (below). The token count waits for the data run. |
 | Data A | The text on its sources and cleaning for the model card | Model card (Training data, Data cleaning) | Done | On main, [#811](https://github.com/theschoolofai/era-v5-lab/pull/811). The explanation of corpus v1: [#859](https://github.com/theschoolofai/era-v5-lab/pull/859). |
 | Data A | The licence lines for its sources | Model card (Licence and attribution) | Lab 5 | In progress: the Data A lead sends Data A's licence text ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7246341769)) |
 | Data A, Data B | The Personal data text: what the cleaner masks, what it drops and what it could not check | Model card (Personal data), dataset card | Lab 5 | Release drafted it from the code on main (`teams/01-data-a/spec_v1_1/clean.py`, `build/f1_rule.py`). In the card in [#922](https://github.com/theschoolofai/era-v5-lab/pull/922), with the Data A lead's last line. Data A confirmed the scope, and then the wording ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7247129176)). The final wording waits for the Data B OK on #922. |
@@ -54,6 +54,47 @@ Each row is one thing that a team gives to the release. "Lab 5" means the deadli
 - The model size waits for the real token count of the first full corpus. Architecture proposes it, and TSAI decides.
 - The laptop run waits for the export of the lab's own model. Quantization's tools work on a stand-in model so far.
 
+## Licences, data sources and hashes
+
+These tables say where the release finds the licence of each part, each source of training data and the hash of each file. Each file stays with its owner team.
+
+### Licences
+
+| Part | Where its licence is | Owner team |
+|---|---|---|
+| Each source of training data | `teams/02-data-b/supply/source_list_v1_sources.csv`: the columns `licence`, `licence_source` and `special_terms` | Data B, Data A |
+| Each dataset, with the model that generated it and its credit | `teams/10-post-training/licences/licence_table.md` | Post-training |
+| The benchmarks and the safety tests | The model card, Licence and attribution | Evaluation |
+| Code of others in the lab code | `release/public_repo/PLAN.md`, Licence | Release, each owner team |
+| The lab code, the model and the model name | Not decided | TSAI |
+
+The source list marks the gated sources and the sources under special terms. TSAI decides how the release credits them.
+
+### Data sources by lane
+
+Data B's source list has one row per source, by lane: Indic, code-adjacent, code, English, math and science ([#1295](https://github.com/theschoolofai/era-v5-lab/pull/1295), [#1310](https://github.com/theschoolofai/era-v5-lab/pull/1310), [#1356](https://github.com/theschoolofai/era-v5-lab/pull/1356), [#1362](https://github.com/theschoolofai/era-v5-lab/pull/1362)). Each row gives the dataset, its pinned revision, its files, its size, its licence and whether it is gated.
+
+| File in `teams/02-data-b/supply/` | What it holds |
+|---|---|
+| `source_list_v1.md` | The table by lane, with the status of each source |
+| `source_list_v1_sources.csv` | One row per source |
+| `source_list_v1_files*.csv` | One row per file, with its bytes, its sha256 and its link |
+
+The release credits the sources that the main run reads. The run record of the data run names them, and Release checks each one against the source list.
+
+### Hashes
+
+| What goes out | Where its hash is | Owner team |
+|---|---|---|
+| Each file of training data that the release names | The `sha256` column of `source_list_v1_files*.csv`, at the pinned revision | Data B |
+| The frozen tokenizer and its settings | `teams/03-tokenizer/release/SHA256SUMS`. `release/public_repo/layout.json` also holds the sha256 of `tokenizer.json` | Tokenizer |
+| The chat template | Post-training's and Quantization's copies have the same sha256 (checked on 6 Dec 2026) | Post-training, Quantization |
+| The model folder for Hugging Face | `SHA256SUMS`, which `model_release.py --assemble` writes | Release |
+| The public repository | `SHA256SUMS` and `SOURCE_COMMIT`, which `public_repo.py --out` writes | Release |
+| The weights and the other downloads | The upload checklist in `release/publish_plan.md`. Each hash goes into the decision log before the file goes public | TSAI, Quantization, Release |
+
+Open: the Hub hides the sha256 of a gated dataset, so the file list of the gated sources has no sha256. TSAI can fill it with a token (`source_list_v1.md`, Notes).
+
 ## Release checklist
 
 Release ticks each line when its evidence is in place.
@@ -65,6 +106,7 @@ Release ticks each line when its evidence is in place.
 - [ ] `check_style.py --numbers` gives 0 errors on every public file.
 - [ ] TSAI has decided the model licence, the model name and what is released.
 - [ ] Every data source is credited, with its licence (`teams/10-post-training/licences/licence_table.md`).
+- [ ] Every source that the main run reads is in Data B's source list, with its pinned revision, its licence and a sha256 for each file.
 - [ ] The model card says how the lab handled personal data, and gives the safety evaluation summary.
 - [ ] The decision log lists every decision, experiment and job, with its evidence.
 - [ ] The downloads match the upload checklist in `release/publish_plan.md`, with a hash for each file.
