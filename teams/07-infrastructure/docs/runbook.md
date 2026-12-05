@@ -250,7 +250,7 @@ Whole-test wall times (the restore test runs A, B twice and the comparison) are 
 ### 8.1 Measured on CPU: the restore test (tiny MoE, step 100, about 1.5 MB, local folder store)
 
 Five independent runs by the week-2 rotation (slots R1 to R5), plus two week-3 runs on a 2-CPU hosted notebook
-(W3a #380, W3b #416; section 13). Median seconds. All runs **PASS**: steps 101–200 `loss_ntp` and `loss_mtp`
+(W3a #380, W3b #416; section 13). Median seconds. All runs **PASS**: steps 101 to 200 `loss_ntp` and `loss_mtp`
 bit-equal, data IDs equal, `"resharded": false`.
 
 | Slot | Machine | Runs | Devices | `verify_s` | `download_s` | `load_s` | `checks_s` | **`restore_s`** | whole test |
@@ -264,17 +264,18 @@ bit-equal, data IDs equal, `"resharded": false`.
 | R5 | laptop, macOS arm64, 12 cores | 3 | 1 process | 0.001 | 0.015 | 0.023 | 0.008 | **0.071** (0.068–0.072) | 7.2–10.0 s |
 | R5 | same | 3 | 2 processes | 0.002 | 0.036 | 0.028 | 0.009 | **0.084** (0.083–0.086) | 8.0–8.2 s |
 | R4 | hosted notebook, Linux x86_64 | 1 | 1 / 2 processes | - | - | - | - | not recorded | 39.2 / 43.9 s |
-| W3a | hosted notebook, Linux x86_64, 2 CPUs | 5 | 1 process | 0.0058 | 0.0075 | 0.1221 | 0.0699 | **0.225** (0.223–0.226) | 26.8 s |
-| W3a | same | 5 | 2 processes | 0.0072 | 0.0096 | 0.2206 | 0.0786 | **0.354** (0.334–0.641) | 40.0 s |
-| W3b | hosted notebook, Linux x86_64, 2 CPUs | 9 | 1 process | - | - | - | - | **0.32** (0.26–0.56) | not recorded |
-| W3b | same | 9 | 2 processes | - | - | - | - | **0.31** (0.30–0.75) | not recorded |
+| W3a | hosted notebook, Linux x86_64, 2 CPUs | 5 | 1 process | 0.0058 | 0.0075 | 0.1221 | 0.0699 | **0.225** (0.223 to 0.226) | 26.8 s |
+| W3a | same | 5 | 2 processes | 0.0072 | 0.0096 | 0.2206 | 0.0786 | **0.354** (0.334 to 0.641) | 40.0 s |
+| W3b | hosted notebook, Linux x86_64, 2 CPUs | 9 | 1 process | - | - | - | - | **0.32** (0.26 to 0.56) | not recorded |
+| W3b | same | 9 | 2 processes | - | - | - | - | **0.31** (0.30 to 0.75) | not recorded |
 
 Reading it: on a laptop CPU with the tiny model a restore takes **0.03 to 0.08 s**, under 2% of the test. On the
 2-CPU hosted notebook (W3a, W3b) it takes **0.22 to 0.35 s**, 3 to 10 times the laptop rows, and most of the gap is
 `load_s` (0.12 s against about 0.015 s). The spread is the machine, not the code; matching numbers across machines
 is not a goal, the order of size is. With 2 processes the copy to local disk roughly doubles on the laptops; on the
-2-CPU machine `load_s` also doubles, since the two processes share two cores. Commit `4fd6c497` for both week-3
-rows. Torch 2.14.1 everywhere; one thread per process (the scripts set it).
+2-CPU machine `load_s` also doubles, since the two processes share two cores. Both week-3 rows ran at commit
+`4fd6c4973e5d40aa17dc63b3a6145e2d2ac9710d` (the merge of #97, on main; the tested commit in `runbook_sonu.md` and
+`runbook_restore_restart_time_w3.md`). Torch 2.14.1 everywhere; one thread per process (the scripts set it).
 
 ### 8.2 Measured on 1 GPU
 
@@ -317,8 +318,8 @@ restore a size axis. They are **not** real model sizes. Command: `python jobs/re
 | 1,611 MB | 0.594 | 1.082 | 0.321 | 2.508 | **4.514** |
 
 On this laptop (slot R2, macOS arm64, 10 cores): about **2.5 to 2.8 s per GB** on one CPU thread, close to linear
-over this range; the four proofs are 56–61% of it. **The linear growth is a result for that machine, not a rule.**
-The same sweep on a 2-CPU hosted notebook (W3b, #416, commit `4fd6c497`) is 12 to 26 times slower and grows
+over this range; the four proofs are 56 to 61% of it. **The linear growth is a result for that machine, not a rule.**
+The same sweep on a 2-CPU hosted notebook (W3b, #416, same commit) is 12 to 26 times slower and grows
 faster than linear above 400 MB:
 
 | Checkpoint | laptop, total (s per GB) | hosted 2 CPUs, run 1 (s per GB) | hosted 2 CPUs, rerun (s per GB) |
