@@ -193,8 +193,11 @@ TSAI found two ways for data to reach the wrong place. Both are refused now, and
     `*.idx.npy`, `*.docs.parquet`), the JSON files (shard manifest, quality report, part manifest,
     `cleaning_pipeline.json`, `shards_summary.json`), and the MinHash signature files that R2's global dedup reads
     (`*.sig.npy`, `*.csig.npy`, `*.docs.npz`, `*.code.npy`, `*.wsh.npy`, `*.numd.npy`, `*.url.npy`, from `part_signature.py`).
-    `skip`: `*.dump.md`, a readable dump of documents (Team 1 and TSAI may move it to `upload`). A test checks the
-    list against Team 1's streamed part of record (`jobs/2026-12-04-corpus-v1-stream-v13`).
+    `skip` keeps `*.dump.md` on the worker. `run_shards.py` runs strict `verify_shards.py` before the worker uploads
+    anything, with the dumps and cleaned input still on local disk. Keep the dumps until the verifier finishes.
+    The worker leaves them out of the upload and deletes them with the part work folder after the uploaded files pass
+    read-back checks. If a later check needs a dump, regenerate it from the shard. The production template already skips
+    dumps. A test checks the lists against Team 1's streamed part of record (`jobs/2026-12-04-corpus-v1-stream-v13`).
   - sample-1pct rehearsal: the check stage copies the shard to its output, so only the check report is uploaded
     (`*.check.json`), and the copies are on `skip`.
   - TSAI's case, a stage that copies its input: with `*.bin, *.json` the raw `rawfile.txt` is on neither list (the

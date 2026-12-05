@@ -45,9 +45,11 @@ The checker also exited 1 for each isolated mutation of the control evidence: a 
 
 ## Dump retention and scope
 
-TSAI ruled that production `*.dump.md` files stay in the local work folder. Verify them before upload and delete them with the work folder. The existing template already skips dumps, so no template change is needed. [TSAI ruling](https://github.com/theschoolofai/era-v5-lab/pull/1434#issuecomment-7427550174)
+TSAI ruled that production `*.dump.md` files stay in the worker's local work folder. `run_shards.py` calls `verify_shards.py` on the worker with the dumps and cleaned input still present. Keep the dumps through that check. The production upload skips them, and the worker deletes them with the rest of the part work folder after upload and read-back checks pass. If a later check needs a dump, regenerate it from the shard. The production template already skips dumps and needs no change. [TSAI ruling](https://github.com/theschoolofai/era-v5-lab/pull/1434#issuecomment-7427550174)
 
-The production stage template skips `*.dump.md` while strict `verify_shards.py --final` requires it. A separate strict verification of the English baseline folder copied without its dump reported one missing dump and exited 1. The original rehearsal stage files already uploaded dumps to the local store and kept clean outputs for strict verification. The evidence includes manifests and logs, with a local path shortened in the preparation and dump-check logs. This run covers a local store and one worker. It leaves production S3 and multi-worker behavior unverified. [Dump check](dump-mismatch.txt)
+For this rehearsal, the stage files copied dumps to the local rehearsal store and kept the clean output for a second strict check after reconciliation. A separate check of the English baseline folder copied without its dump reported one missing dump and exited 1. The evidence includes manifests and logs, with a local path shortened in the preparation and dump-check logs. This run covers a local store and one worker. It leaves production S3 and multi-worker behavior unverified. [Dump check](dump-mismatch.txt)
+
+A separate one-part check used the production upload and skip lists with the rehearsal's clean and shard stages on the same trial commit. The English shard's worker summary recorded successful strict verification. All 16 uploaded files matched their read-back sizes and SHA-256 hashes, the dump was recorded in `left_out`, and the part work folder was removed. The check used a local store.
 
 ## Test execution
 
