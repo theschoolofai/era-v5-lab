@@ -1,0 +1,21 @@
+{
+ "pack": "ind-pa-indiccorp",
+ "hub_id": "ai4bharat/IndicCorpV2",
+ "revision": "2d7285e6ce14fdb3fb2449c9f89427b9f582ac3f",
+ "path": "data/pa.txt",
+ "file_bytes": 9480517356,
+ "read": "window",
+ "window_start": 4740258678,
+ "bytes_read": [
+  4740258678,
+  4744452982
+ ],
+ "sha256_of_bytes_read": "726febebcd764437dedbaa098095ff689a09e446f5da5961044c85e6657d843d",
+ "docs": 2000,
+ "docs_without_text": 0,
+ "docs_with_special": 0,
+ "docs_with_think_or_tool_tags": 0,
+ "per_tag": {},
+ "affected": [],
+ "seconds": 2.1
+}

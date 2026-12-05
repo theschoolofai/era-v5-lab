@@ -1,0 +1,67 @@
+{
+  "shard_id": "ind-mai-indiccorp-train-000000",
+  "first_row": 0,
+  "rows_read": 138,
+  "docs_in_shard": 138,
+  "left_out": {
+    "secret": 0,
+    "empty": 0,
+    "special": 0,
+    "roundtrip": 0,
+    "oversize": 0
+  },
+  "left_out_docs": {
+    "secret": [],
+    "empty": [],
+    "special": [],
+    "roundtrip": [],
+    "oversize": []
+  },
+  "tokens_per_char": {
+    "min": 0.301,
+    "median": 0.444,
+    "p99": 0.605,
+    "max": 0.727
+  },
+  "most_tokens_per_char": [
+    {
+      "doc_id": "54996dc42d26e301",
+      "n_tokens": 8,
+      "n_chars": 11
+    },
+    {
+      "doc_id": "67cdc87699da90d2",
+      "n_tokens": 14,
+      "n_chars": 23
+    },
+    {
+      "doc_id": "2b86b3a9f6545c20",
+      "n_tokens": 12,
+      "n_chars": 20
+    },
+    {
+      "doc_id": "f36dfacd8aa84cc0",
+      "n_tokens": 16,
+      "n_chars": 27
+    },
+    {
+      "doc_id": "6db12236e6f28ad6",
+      "n_tokens": 16,
+      "n_chars": 27
+    }
+  ],
+  "upstream": {
+    "input_part": "train/ind-mai-indiccorp/part-00000.parquet",
+    "raw_input_sha256": "8a4a23e30a88346b530c6762abcb9a808ea9dff3403238c06a0f6ac420869031",
+    "final_sha256": "7864c8a9775807296cc153cc1c75e2b1b690a23e4ac2d8131fdfc7e4dfe26e6b",
+    "run_id": "corpus-v1-stream-v13-clean",
+    "counts": {
+      "cleaned": 138,
+      "removed_by_dedup": null,
+      "dropped_by_f2": null,
+      "final": 138
+    },
+    "removed_by_dedup": null,
+    "dropped_by_f2": null
+  }
+}

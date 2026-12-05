@@ -1,0 +1,7 @@
+{
+  "schema": "part-claim-v1",
+  "part": "train/code-opc-annealing/part-00000.parquet",
+  "sha256": "375c4317ec8a90962b305733997fd16a03d4d3a52c86f8b60eca2c54ccd6a9bb",
+  "bytes": 76081,
+  "rows": 171
+}
