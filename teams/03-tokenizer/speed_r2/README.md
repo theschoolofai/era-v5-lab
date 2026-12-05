@@ -36,10 +36,9 @@ Caveats:
 
 ## Second machine (same text)
 
-Same script, same production tokenizer, tokenizers 0.23.3, Python 3.11.8, one core of a laptop CPU.
-`RAYON_NUM_THREADS=1`. The five chunk sha256 values match `results_r2.json`, and the token counts match, so this is the same 2 MB per lane.
+One CPU. The five chunk sha256 values match `results_r2.json`, and the token counts match, so this is the same 2 MB per lane.
 
-| lane | MB/s, server CPU | MB/s, this run | tokens/s, this run |
+| lane | MB/s, published | MB/s, this run | tokens/s, this run |
 |---|---:|---:|---:|
 | code | 1.219 | 1.552 | 355,966 |
 | math | 1.604 | 1.449 | 434,345 |

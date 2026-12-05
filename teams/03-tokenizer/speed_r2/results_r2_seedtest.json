@@ -5,10 +5,8 @@
   "chunk_bytes": 2000000,
   "cores": 1,
   "timing": "Tokenizer.encode per document, add_special_tokens=False, RAYON_NUM_THREADS=1, 1 warm-up, median of 5",
-  "tokenizers": "0.23.3",
   "hardware": {
-    "cpu": "one core of a laptop CPU",
-    "python": "3.11.8"
+    "cpu": "one CPU"
   },
   "lanes": {
     "code": {
