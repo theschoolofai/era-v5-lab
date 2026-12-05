@@ -3,32 +3,36 @@
 TSAI's ruling of 5 Dec fixes what a document is in IndicCorpV2's `.txt` files, for the converter of byte-range pieces
 (due 18:00 IST). This folder is not that converter. It holds the rules the converter has to keep, written as code, the tests
 a converter's output can be compared with, and a check of every real piece boundary of the eight IndicCorpV2 `.txt` packs.
+TSAI approved the first version in #1462 and ruled on its four open points; this version follows the rulings (see the
+section on them below).
 
 | File | What it is |
 |---|---|
 | `txt_pieces.py` | The rules as code (standard library only): pieces, which piece owns which line, the documents of a piece with `doc_id` and place, and `expected_documents()`, the documents a converter's parts must hold |
 | `real_boundaries.py` | Every piece boundary of the 10 IndicCorpV2 `.txt` files in `teams/02-data-b/supply/source_list_v1_files.csv`, read by HTTP range requests (counts and offsets only, no text kept) |
-| `../tests/test_txt_pieces.py` | 12 CPU tests, no network, no data file |
+| `../tests/test_txt_pieces.py` | 13 CPU tests, no network, no data file |
 | `results/` | The run on the real files and the test log |
 
 ## The rules
 
 From TSAI's ruling (5 Dec):
 
-1. A document is one non-empty line. Blank lines are dropped. A line of spaces only is not empty, so it is kept; the
-   cleaner decides about it.
+1. A document is one non-empty line. Blank lines are dropped. A line of spaces only is not empty, so it is kept (TSAI
+   ruling on #1462).
 2. `doc_id` is the first 16 hex of the sha256 of the text, the week-1 rule, as `teams/02-data-b/pipeline/hub_to_part_v1.py`
    computes it.
-3. The stable place goes in the part manifest as meta. Here: the piece id (`<file>:<n>`), the file, and the byte offset in
-   that file where the line starts.
+3. The stable place goes in the part manifest as meta. **The line key is `stream_offset`: the byte offset where the line
+   starts in the pack's whole stream** (TSAI ruling on #1462), the files laid end to end in source-list order (for `hi`:
+   `hi-1.txt`, `hi-2.txt`, `hi-3.txt`). Beside it, for reading: the piece id (`<file>:<n>`), the file, and the byte offset
+   in that file. An offset in one file repeats from file to file; the stream offset does not.
 
 What pieces need, so that the ruling holds whatever the piece size:
 
 4. **A piece `[s, e)` owns every line whose first byte is in `[s, e)`.** It skips the line that runs into it from before
    `s` and reads past `e` to finish its own last line. A line starts after a newline byte (`0a`), and `0a` is never inside a
    multibyte UTF-8 character, so no document is ever cut inside a character, wherever the piece was cut.
-5. **The files of one pack are read as one stream.** `hi-1.txt`, `hi-2.txt` and `hi-3.txt` are one file cut by byte
-   count (T04 task 3, #1444). The last piece of `hi-1.txt` reads into `hi-2.txt` to finish its line, and the first piece of
+5. **The files of one pack are read as one stream** (TSAI ruling on #1462). `hi-1.txt`, `hi-2.txt` and `hi-3.txt` are one
+   file cut by byte count (T04 task 3, #1444). The last piece of `hi-1.txt` reads into `hi-2.txt` to finish its line, and the first piece of
    `hi-2.txt` skips that line.
 6. **A line that is not valid UTF-8 stops the piece**, with the file and the byte in the message ("a failed check stops
    the step", briefing of 5 Dec, section 4). Nothing is replaced with U+FFFD. A line over 16 MiB stops it too.
@@ -67,31 +71,31 @@ a character and ends with a newline.
 
 ## The tests (`results/test_txt_pieces_cpu.log`)
 
-12 tests, none skipped: a document is a non-empty line; the `doc_id` rule; every piece size from 1 to 69 bytes (and more)
-gives the same documents in the same order with the same places; the place points at the line; a pack cut into files at
-every byte, inside characters and lines, reads back whole when joined; the two joint shapes read apart (a silent split, and
-a stop that names the file and byte); a piece cut inside a character starts at the next line; invalid UTF-8 and an
-over-long line stop the piece; the plan covers each file with pieces of at most 128 MB.
+13 tests, none skipped: a document is a non-empty line; the `doc_id` rule; every piece size from 1 to 69 bytes (and more)
+gives the same documents in the same order with the same places; the place points at the line; the line key is the byte
+offset in the whole stream, the same for every piece size and wherever the files were cut; a pack cut into files at every
+byte, inside characters and lines, reads back whole when joined; the two joint shapes read apart (a silent split, and a stop
+that names the file and byte); a piece cut inside a character starts at the next line; invalid UTF-8 and an over-long line
+stop the piece; the plan covers each file with pieces of at most 128 MB.
 
-Four deliberate breaks of `txt_pieces.py` were each caught (a piece that does not skip the line running into it: 6 tests
-fail; a piece that also takes the line starting at its end: 2; joining ignored: 4; lines of spaces dropped: 2).
+Six deliberate breaks of `txt_pieces.py` were each caught (a piece that does not skip the line running into it: 7 tests
+fail; a piece that also takes the line starting at its end: 3; joining ignored: 5; lines of spaces dropped: 2; the line key
+taken as the offset in the file: 3; the line key taken as the offset in the file when files are read apart: 1).
 
 ## For whoever writes the converter
 
 `expected_documents(files, piece_bytes)` gives, for any pack given as bytes, the rows its parts must hold: `doc_id`,
-`text`, piece, file and offset, in order. Feed your converter the same bytes and compare row for row. The tests' files are
-good inputs.
+`text`, `stream_offset` (the line key), piece, file and offset, in order. Feed your converter the same bytes and compare
+row for row. The tests' files are good inputs.
 
-## Open for TSAI
+## TSAI's rulings on #1462 (5 Dec)
 
-1. **Joining `hi-1/2/3`.** The ruling does not say. Read apart, the line at the `hi-1`/`hi-2` joint becomes two documents
-   with no error, and the line at the `hi-2`/`hi-3` joint cannot decode, so the piece either stops or writes U+FFFD.
-2. **"Line number counted over the whole file".** A piece cannot know its line number without reading every piece before
-   it. The byte offset of the line's start is stable and unique, so it is recorded here. A line number can be added after
-   all pieces are done, from each piece's line count.
-3. **The download check for a piece.** The source list has one sha256 per whole file (`hi-1.txt` is `9c9dfed0…`). A worker
-   that fetches 128 MB of a 26.7 GB file cannot check that hash. A per-piece hash needs one full read of each file first.
-4. **Lines of spaces only.** Kept here, because they are not empty. Say if "blank" should include them.
+| Open point in #1462 | TSAI's ruling | Where it is here |
+|---|---|---|
+| Joining `hi-1/2/3`: read apart, the line at the `hi-1`/`hi-2` joint becomes two documents with no error, and the line at the `hi-2`/`hi-3` joint cannot decode | Read `hi-1`, `hi-2` and `hi-3` as one stream | Rule 5; `join=True` is the default |
+| "Line number counted over the whole file": a piece cannot know its line number without reading every piece before it | Use the byte offset in the whole stream as the line key | Rule 3; `stream_offset` in every row, and its own test |
+| The download check for a piece: the source list has one sha256 per whole file (`hi-1.txt` is `9c9dfed0…`), which a worker that fetches 128 MB of a 26.7 GB file cannot check | Record a hash per piece after download | The converter's step: these checks read only the bytes around boundaries and download no piece. A hash of the piece's own bytes `[s, e)` does not depend on how far past `e` the worker read to finish its last line |
+| Lines of spaces only | Keep them (do not drop) | Rule 1; already so in #1462 |
 
 ## Commands (from the lab root)
 
@@ -100,4 +104,4 @@ python -B -m pytest -p no:cacheprovider -q teams/04-ke2/tests/test_txt_pieces.py
 python -B teams/04-ke2/txt_pieces/real_boundaries.py --json teams/04-ke2/txt_pieces/results/real_boundaries_indiccorpv2.json
 ```
 
-The first needs only Python 3.10 or newer and pytest. The second reads 22 MB in 1,356 range requests and took 201 s here.
+The first needs only Python 3.10 or newer and pytest. The second reads 22 MB in 1,356 range requests and took 173 s here.

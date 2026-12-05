@@ -1,6 +1,6 @@
-# T04 .txt converter checks run log, 2026-12-05T07:21:54Z
+# T04 .txt converter checks run log, 2026-12-05T17:25:20Z
 # python 3.13.5 | pytest 9.1.1
-# code: 35f7a3f94d600df557a5046180134f80cc2c6fee
+# code: f1c922608649e048e44f8d264b4d9e45cabac1d4
 # from the lab root:
 $ python -B teams/04-ke2/txt_pieces/real_boundaries.py --json teams/04-ke2/txt_pieces/results/real_boundaries_indiccorpv2.json
 # exit code: 0
@@ -25,4 +25,4 @@ ind-doi-indiccorp    files 1  boundaries    0  inside a line    0  inside a char
   data/dg.txt: 1,417,459 B, 1 pieces, starts on a character True, ends with a newline True
 ind-brx-indiccorp    files 1  boundaries    0  inside a line    0  inside a character    0  next piece right after    0  not UTF-8 0  longest 0 B
   data/bd.txt: 45,069,440 B, 1 pieces, starts on a character True, ends with a newline True
-total: {'piece_boundaries': 827, 'inside_a_line': 826, 'inside_a_character': 495, 'lines_over_a_boundary_not_utf8': 0, 'next_piece_starts_right_after': 827}; verdict PASS; 1,356 range requests, 22,133,757 bytes read, 200.7 s
+total: {'piece_boundaries': 827, 'inside_a_line': 826, 'inside_a_character': 495, 'lines_over_a_boundary_not_utf8': 0, 'next_piece_starts_right_after': 827}; verdict PASS; 1,356 range requests, 22,133,757 bytes read, 173.2 s
