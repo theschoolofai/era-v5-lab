@@ -189,3 +189,29 @@ def test_gate_stops_legacy_reset_backend_before_any_training(tmp_path):
     with pytest.raises(ValueError):
         proof.run_proxy_gate(source,target,target_opt,batches,batches,forbidden,forbidden,
             lambda:proof.verify_lab_carry(source,target,source_opt,target_opt,receipt["parent_map"]))
+
+
+
+@pytest.mark.parametrize("eps",[0.0,0.01])
+def test_merged_c16_production_layout_and_optimizer_bind_our_gate(eps):
+    import sys
+    ke2_path=TEAM.parent/"04-ke2"/"expert_growth"
+    sys.path.insert(0,str(ke2_path))
+    import expert_growth_check as c16
+    config=c16.CheckConfig(old=96,new=384,d_model=8,hidden=4,n_blocks=1,
+                           prime_steps=2,steps=3,train_batches=8,eval_batches=1,
+                           perturb_eps=eps,closure=str(TEAM/"lab5/readiness_r2/expert_closure.py"))
+    result=c16.run(config)
+    assert result["source"]["matches_pin"]
+    assert result["team5_gate"]["pass"]
+    assert result["team5_gate"]["nonempty_experts"]==384
+    assert result["team5_gate"]["copied_expert_muon_states"]==1152
+    assert result["team5_gate"]["copied_router_rows"]==384
+    assert result["parent_unchanged"]["model_unchanged"] and result["parent_unchanged"]["optimizer_unchanged"]
+    assert result["continuation"]["completed_updates"]==3
+    assert result["continuation"]["router_adamw_step_counter"]==[5]
+    assert result["continuation"]["muon_buf_addresses_stable"]
+    if eps:
+        assert result["perturbation"]["rows_perturbed"]==288
+        assert result["perturbation"]["pass"] is None  # no production tolerance supplied
+    assert result["overall"]["pass"]
