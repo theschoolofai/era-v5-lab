@@ -361,8 +361,8 @@ that `zwhe99/DeepMath-103K` contains MATH test items, and with MATH in the set t
   The whole-shard scan was not run, so the upper bound is unknown.
 
 The exact-copy count is measured independently by Team 10 and is **2,118 exact copies of MATH test items, all of
-them in shard 9 and none in the other nine** (G10, `saitej123/era-v5-lab#183`; that is the G10 licence PR in the
-lead's fork, not upstream `theschoolofai#183`, which is a tokenizer PR from 1 Nov). The two numbers measure different things, 2,118 is exact
+them in shard 9 and none in the other nine** (G10, PR #183 in the Team 10 lead's fork; that is the G10 licence PR,
+not upstream `theschoolofai#183`, which is a tokenizer PR from 1 Nov). The two numbers measure different things, 2,118 is exact
 text copies over every row of every shard, 302 is the fingerprint flagging a sample of one shard, so they should not
 be quoted as the same finding. This README does not claim the fingerprint "matches" the 2,118.
 

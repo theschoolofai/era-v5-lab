@@ -1,5 +1,5 @@
 # eval_watcher GPU test (Colab), branch g9-eval-watcher at dc45483 09-evaluation: score the dry run 1 checkpoint (--team5-run), re-pin to p1536 (week 3, task 1)
-# env: Linux-6.6.159+-x86_64-with-glibc2.39, python 3.13.16, torch 2.14.1+cu130, a 16 GB GPU, lm_eval 0.4.13, datasets 5.1.0, tokenizers 0.23.3
+# env: Linux x86_64 (glibc 2.39), python 3.13.16, torch 2.14.1+cu130, a 16 GB GPU, lm_eval 0.4.13, datasets 5.1.0, tokenizers 0.23.3
 # Run on a 16 GB GPU: no native bf16, so the scorer ran fp32 ("lm-eval (16 GB GPU, fp32)" below). The lab eval slot
 # runs bf16 on a GPU with native bf16, so these times are an upper bound for it.
 # The store is a Team 5 LanguageModel at the dry run 1 shape (exp2_muon, T2, 237M parameters) saved through Team 7's
