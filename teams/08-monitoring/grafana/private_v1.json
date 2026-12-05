@@ -3768,6 +3768,140 @@
         "x": 0,
         "y": 243
       },
+      "id": 48,
+      "panels": [],
+      "title": "Cost (per step, from metrics_raw; price and nodes set at the top)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Running cost (left) and cost per billion tokens trained (right). Each logged step is billed the longer of the wall-clock gap since the previous step and its own perf/step_ms, with one gap capped at 1,800 s (a longer stop is taken as nodes not rented). Cost = billed hours x nodes x price per node-hour; tokens = train/input_positions summed over ranks. Set node_hour_usd and nodes at the top: with no price the panel is empty. A run without timestamps (dry run 2) is billed its step time only, so it reads low. The same rule as cost/cost_panel.py.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisLabel": "running cost (USD)",
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "unit": "currencyUSD",
+          "decimals": 2,
+          "displayName": "${__field.labels.series}"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* cost per billion tokens \\(USD\\)$"
+            },
+            "properties": [
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "USD per billion tokens"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 244
+      },
+      "id": 49,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "refId": "A",
+          "rawSql": "SELECT step, series, v AS value FROM (SELECT step, run_id, billed_s / 3600 * toFloat64OrZero('${nodes}') * toFloat64OrZero('${node_hour_usd}') AS cost, tok FROM (SELECT run_id, step, t, sum(least(greatest(if(rn = 1, 0, dt), step_s), 1800)) OVER w AS billed_s, sum(tokens) OVER w AS tok FROM (SELECT run_id, step, t, tokens, step_s, row_number() OVER (PARTITION BY run_id ORDER BY t, step) AS rn, (toUnixTimestamp64Milli(t) - toUnixTimestamp64Milli(lagInFrame(t) OVER (PARTITION BY run_id ORDER BY t, step ROWS BETWEEN 1 PRECEDING AND CURRENT ROW))) / 1000 AS dt FROM (SELECT run_id, step, min(time) AS t, ifNull(sumIf(value, name = 'train/input_positions'), 0) AS tokens, ifNull(maxIf(value, name = 'perf/step_ms'), 0) / 1000 AS step_s FROM metrics_raw WHERE run_id IN ($run) AND name IN ('train/input_positions', 'perf/step_ms') AND value IS NOT NULL GROUP BY run_id, step)) WINDOW w AS (PARTITION BY run_id ORDER BY t, step ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)) WHERE toFloat64OrZero('${node_hour_usd}') > 0 AND toFloat64OrZero('${nodes}') >= 1) ARRAY JOIN [concat(run_id, ' running cost (USD)'), concat(run_id, ' cost per billion tokens (USD)')] AS series, [cost, if(tok > 0, cost / tok * 1e9, NULL)] AS v ORDER BY step, series"
+        }
+      ],
+      "title": "Running cost and cost per billion tokens (node_hour_usd x nodes)",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "trend"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 253
+      },
       "id": 50,
       "panels": [],
       "title": "System feed: GPU, node, checkpoints and restarts (metrics/sysmon.py, run ids ending -sys)",
@@ -3779,7 +3913,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 244
+        "y": 254
       },
       "id": 51,
       "panels": [],
@@ -3802,7 +3936,7 @@
         "h": 4,
         "w": 4,
         "x": 0,
-        "y": 245
+        "y": 255
       },
       "id": 52,
       "options": {
@@ -3850,7 +3984,7 @@
         "h": 4,
         "w": 4,
         "x": 4,
-        "y": 245
+        "y": 255
       },
       "id": 53,
       "options": {
@@ -3898,7 +4032,7 @@
         "h": 4,
         "w": 4,
         "x": 8,
-        "y": 245
+        "y": 255
       },
       "id": 54,
       "options": {
@@ -3945,7 +4079,7 @@
         "h": 4,
         "w": 4,
         "x": 12,
-        "y": 245
+        "y": 255
       },
       "id": 55,
       "options": {
@@ -3992,7 +4126,7 @@
         "h": 4,
         "w": 4,
         "x": 16,
-        "y": 245
+        "y": 255
       },
       "id": 56,
       "options": {
@@ -4040,7 +4174,7 @@
         "h": 4,
         "w": 4,
         "x": 20,
-        "y": 245
+        "y": 255
       },
       "id": 57,
       "options": {
@@ -4077,7 +4211,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 249
+        "y": 259
       },
       "id": 58,
       "panels": [],
@@ -4106,7 +4240,7 @@
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 250
+        "y": 260
       },
       "id": 59,
       "options": {
@@ -4162,7 +4296,7 @@
         "h": 8,
         "w": 6,
         "x": 6,
-        "y": 250
+        "y": 260
       },
       "id": 60,
       "options": {
@@ -4229,7 +4363,7 @@
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 250
+        "y": 260
       },
       "id": 61,
       "options": {
@@ -4284,7 +4418,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 250
+        "y": 260
       },
       "id": 62,
       "options": {
@@ -4335,7 +4469,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 258
+        "y": 268
       },
       "id": 63,
       "panels": [],
@@ -4364,7 +4498,7 @@
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 259
+        "y": 269
       },
       "id": 64,
       "options": {
@@ -4419,7 +4553,7 @@
         "h": 8,
         "w": 6,
         "x": 6,
-        "y": 259
+        "y": 269
       },
       "id": 65,
       "options": {
@@ -4474,7 +4608,7 @@
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 259
+        "y": 269
       },
       "id": 66,
       "options": {
@@ -4540,7 +4674,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 259
+        "y": 269
       },
       "id": 67,
       "options": {
@@ -4591,7 +4725,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 267
+        "y": 277
       },
       "id": 68,
       "panels": [],
@@ -4619,7 +4753,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 268
+        "y": 278
       },
       "id": 69,
       "options": {
@@ -4685,7 +4819,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 268
+        "y": 278
       },
       "id": 70,
       "options": {
@@ -4738,7 +4872,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 268
+        "y": 278
       },
       "id": 71,
       "options": {
@@ -4835,7 +4969,7 @@
         "h": 9,
         "w": 24,
         "x": 0,
-        "y": 276
+        "y": 286
       },
       "id": 72,
       "options": {
@@ -4876,7 +5010,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 285
+        "y": 295
       },
       "id": 73,
       "options": {
@@ -5125,6 +5259,42 @@
         "refresh": 2,
         "sort": 0,
         "type": "query"
+      },
+      {
+        "name": "node_hour_usd",
+        "label": "Price per node-hour (USD), for the cost panel",
+        "type": "textbox",
+        "query": "0",
+        "current": {
+          "text": "0",
+          "value": "0"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "0",
+            "value": "0"
+          }
+        ],
+        "hide": 0
+      },
+      {
+        "name": "nodes",
+        "label": "Nodes rented, for the cost panel",
+        "type": "textbox",
+        "query": "1",
+        "current": {
+          "text": "1",
+          "value": "1"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "1",
+            "value": "1"
+          }
+        ],
+        "hide": 0
       }
     ]
   },
