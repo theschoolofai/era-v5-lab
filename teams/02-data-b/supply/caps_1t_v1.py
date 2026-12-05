@@ -1,20 +1,27 @@
 """TSAI closure list for 02 Data B, item 2 (Fri 4 Dec 19:20 IST): "Per-source caps for the first 1T tokens, added to
 the source list for every lane (tokens or bytes per source)."
 
-Reads the merged source list (`source_list_v1.csv`), the lane shares of the first 1T (`lane_shares_1t_v1.csv`), Data
-B's per-language Indic split (`../mix/indic_share_v2.csv`) and Team 1's token counts (`../../01-data-a/supply/
+Reads the merged source list (`source_list_v1.csv`), TSAI's lane shares of the first 1T (`lane_shares_1t_v1.csv`),
+Data B's per-language Indic split (`../mix/indic_share_v2.csv`) and Team 1's token counts (`../../01-data-a/supply/
 dataset_list.csv`, `new_sources_preliminary.csv`). Writes `source_list_v1_caps_1t.csv`: one row per row of the source
-list, in the same order, keyed by `pack_id`. Prints the tables of `caps_1t_v1.md`. Nothing is downloaded.
+list, in the same order, keyed by `pack_id`, with the `lane` and `lane_cap_b` that make-queue copies into every queue
+entry (Team 1's R2b, #1456, reads them). Prints the tables of `caps_1t_v1.md`, with Team 1's #1433 `lanes.csv` next to
+them. Nothing is downloaded.
 
-1. Group. An Indic source belongs to its language, and the language gets its `indic_share_v2.csv` share of the 8%.
-   Code-adjacent belongs to the code group. Every other lane is its own group with its share from the lane file.
-2. Demand. Inside a group, a queued source gets the group's tokens times its share of the group's supply. So every
-   source in a group is read the same number of times.
+1. Lane. TSAI's eight lanes (review on #1406, 4 Dec). An Indic source belongs to its language (`indic-<lang>`), which
+   gets its `indic_share_v2.csv` share of the 8%. A row whose text a model wrote is in a synthetic lane (SYNTHETIC);
+   every other row keeps the lane of the source list, with "english" called "web".
+2. Demand. Inside a lane, a queued source gets the lane's tokens times its share of the lane's supply. So every source
+   in a lane is read the same number of times.
 3. Cap = min(demand, 3 x supply). TSAI to G6 on 28 Nov: "3 repeats" means the data is read 3 times in total. The
    tokens the cap cuts off are the source's shortfall. They are reported here, not moved to another source; that is
-   TSAI's call.
+   TSAI's call. Two exceptions, both TSAI's: a lane with cap rule "zero, open" (synthetic text) gets cap 0; a
+   restricted (tsai-only) row of a code lane gets no cap ("TSAI sets the caps of the restricted code rows"), and
+   `proportional_cap_b` shows what rule 3 would give it.
 4. Unique tokens to shard = min(cap, supply). Stored GB to read = those tokens / the row's tokens per stored GB.
 5. Rows that #1223 proposes or holds are not queued (cap 0): TSAI has not approved their download.
+6. lane_cap_b = the lane's share of the first 1T in billions (0 for a "zero, open" lane, and for a language with no
+   share). It is the same on every row of a lane, as R2b requires. It is not cut by the shortfall: the caps are.
 
 Supply (p1536 tokens) per row, first rule that applies:
   (a) Team 1's `dataset_list.csv`, column `tokens_p1536` (the 38 packs);
@@ -33,17 +40,33 @@ HERE = Path(__file__).resolve().parent
 TEAMS = HERE.parent.parent
 TOTAL_B = 1000.0  # the first 1T tokens, in billions
 MAX_READS = 3  # TSAI to G6, 28 Nov: "3 repeats" = read 3 times in total
-GROUP_OF_LANE = {"code-adjacent": "code"}
+RATE_FAMILY = {"code-adjacent": "code"}  # rule (d): code-adjacent rows count in the code rate, as before
+LANE_OF_SOURCE_LANE = {"english": "web"}  # TSAI's "real web text"
+# Rows whose text a model wrote. #1433's sources.csv puts the first five in these lanes; it leaves the last two open.
+SYNTHETIC = {
+    "en-nemotroncc-synth": "synthetic-text",
+    "en-finephrase": "synthetic-text",
+    "en-smollm-cosmopedia-v2": "synthetic-text",
+    "code-nemotron-code-v2": "synthetic-code",
+    "code-ling-coder-sqa": "synthetic-code",
+    "code-swallow-code-v2": "synthetic-code",  # code rewritten by a model (its card); lane for TSAI to confirm
+    "code-opc-annealing": "synthetic-code",  # 5.5 B of ~6.4 B synthetic; its 0.9 B algorithmic part is real code
+}
+RESTRICTED_CAP_LANES = ("code", "synthetic-code")  # Admin, G6 4 Dec: "TSAI sets the caps of the restricted code rows"
 NOT_QUEUED = ("proposed", "on hold")  # #1223 rows: download not approved
-OUT_FIELDS = ["lane", "pack_id", "status", "worker", "queued", "group", "group_share_pct", "supply_tokens_b",
-              "supply_basis", "tokens_per_gb", "demand_tokens_b", "cap_tokens_b", "reads_in_first_1t",
-              "unique_tokens_to_shard_b", "share_of_source_pct", "stored_gb_to_read", "shortfall_tokens_b", "note"]
+OUT_FIELDS = ["lane", "lane_cap_b", "pack_id", "source_lane", "status", "worker", "queued", "lane_share_pct",
+              "supply_tokens_b", "supply_basis", "tokens_per_gb", "demand_tokens_b", "proportional_cap_b",
+              "cap_tokens_b", "reads_in_first_1t", "unique_tokens_to_shard_b", "share_of_source_pct",
+              "stored_gb_to_read", "shortfall_tokens_b", "note"]
+G1_LANE = {"code": "real code", "synthetic-code": "synthetic code", "web": "real web text",
+           "synthetic-text": "synthetic text", "indic": "Indic"}  # Team 1's lane names in #1433's lanes.csv
 INPUTS = {
     "source list": HERE / "source_list_v1.csv",
     "lane shares": HERE / "lane_shares_1t_v1.csv",
     "Indic split": HERE.parent / "mix" / "indic_share_v2.csv",
     "Team 1 dataset list": TEAMS / "01-data-a" / "supply" / "dataset_list.csv",
     "Team 1 new sources": TEAMS / "01-data-a" / "supply" / "new_sources_preliminary.csv",
+    "Team 1 #1433 lanes": TEAMS / "01-data-a" / "mix" / "first_1t_supply_gap" / "lanes.csv",
 }
 
 
@@ -63,15 +86,20 @@ def card_b(s):
     return float(m.group(1)) * (1000.0 if m.group(2) == "T" else 1.0) if m else 0.0
 
 
-def group_of(row):
-    lane = row["lane"]
-    if lane == "indic":
-        return "indic:" + row["pack_id"].split("-")[1]
-    return GROUP_OF_LANE.get(lane, lane)
+def lane_of(row):
+    """The row's lane of the first 1T: indic-<lang>, a synthetic lane, or the source list's lane."""
+    if row["lane"] == "indic":
+        return "indic-" + row["pack_id"].split("-")[1]
+    return SYNTHETIC.get(row["pack_id"], LANE_OF_SOURCE_LANE.get(row["lane"], row["lane"]))
 
 
-def lane_of_group(group):
-    return group.split(":")[0]
+def family_of(lane):
+    """indic-hi -> indic; web -> web."""
+    return lane.split("-")[0] if lane.startswith("indic-") else lane
+
+
+def rate_family(row):
+    return RATE_FAMILY.get(row["lane"], row["lane"])
 
 
 def queued(row):
@@ -107,11 +135,11 @@ def supply(rows, t1_list, t1_new):
     sums = {}
     for r in rows:
         if r["pack_id"] in out and out[r["pack_id"]][2] is not None:
-            g = lane_of_group(group_of(r))
+            g = rate_family(r)
             tok, gb = sums.get(g, (0.0, 0.0))
             sums[g] = (tok + out[r["pack_id"]][0], gb + num(r["size_gb"]))
     for r in todo:
-        g, gb = lane_of_group(group_of(r)), num(r["size_gb"])
+        g, gb = rate_family(r), num(r["size_gb"])
         if g not in sums or not gb:
             raise SystemExit(f"{r['pack_id']}: no token count, no size and no {g} rate")
         rate = sums[g][0] / sums[g][1]
@@ -119,17 +147,17 @@ def supply(rows, t1_list, t1_new):
     return out
 
 
-def group_shares(lane_rows, indic_rows):
-    """{group: (share_pct, basis)}; the Indic languages must add up to the indic lane's share."""
-    lanes = {r["lane"]: num(r["share_pct"]) for r in lane_rows}
-    if abs(sum(lanes.values()) - 100.0) > 1e-6:
-        raise SystemExit(f"lane shares add up to {sum(lanes.values())}, not 100")
-    out = {lane: (pct, f"lane_shares_1t_v1.csv: {lane}") for lane, pct in lanes.items() if lane != "indic"}
+def lane_shares(lane_rows, indic_rows):
+    """{lane: (share_pct, cap_rule)}; the Indic languages must add up to the indic lane's share."""
+    lanes = {r["lane"]: (num(r["share_pct"]), r.get("cap_rule") or "proportional") for r in lane_rows}
+    if abs(sum(v[0] for v in lanes.values()) - 100.0) > 1e-6:
+        raise SystemExit(f"lane shares add up to {sum(v[0] for v in lanes.values())}, not 100")
+    out = {lane: v for lane, v in lanes.items() if lane != "indic"}
     langs = {r["lang"]: num(r["share_of_batch_pct"]) for r in indic_rows}
-    if abs(sum(langs.values()) - lanes["indic"]) > 1e-6:
-        raise SystemExit(f"indic_share_v2.csv adds up to {sum(langs.values())}, the indic lane is {lanes['indic']}")
+    if abs(sum(langs.values()) - lanes["indic"][0]) > 1e-6:
+        raise SystemExit(f"indic_share_v2.csv adds up to {sum(langs.values())}, the indic lane is {lanes['indic'][0]}")
     for lang, pct in langs.items():
-        out["indic:" + lang] = (pct, f"indic_share_v2.csv: {lang}")
+        out["indic-" + lang] = (pct, lanes["indic"][1])
     return out
 
 
@@ -138,63 +166,88 @@ def f3(x):
 
 
 def build(rows, shares, sup):
-    groups = {}
+    lanes = {}
     for r in rows:
         if queued(r):
-            groups.setdefault(group_of(r), []).append(r["pack_id"])
-    missing = sorted(set(shares) - set(groups))
-    unknown = sorted(set(groups) - set(shares))
+            lanes.setdefault(lane_of(r), []).append(r["pack_id"])
+    missing = sorted(set(shares) - set(lanes))
+    unknown = sorted(set(lanes) - set(shares))
     if missing or unknown:
-        raise SystemExit(f"groups with a share but no queued source: {missing}; sources with no share: {unknown}")
+        raise SystemExit(f"lanes with a share but no queued source: {missing}; sources with no share: {unknown}")
     out = []
     for r in rows:
-        g = group_of(r)
-        row = {"lane": r["lane"], "pack_id": r["pack_id"], "status": r["status"], "worker": r["worker"], "group": g}
+        lane = lane_of(r)
+        pct, rule = shares.get(lane, (0.0, "proportional"))  # a #1223 language has no share
+        row = {"lane": lane, "lane_cap_b": f3(0 if rule != "proportional" else pct / 100 * TOTAL_B),
+               "pack_id": r["pack_id"], "source_lane": r["lane"], "status": r["status"], "worker": r["worker"]}
         if not queued(r):
-            out.append(dict(row, queued="no", group_share_pct="", supply_tokens_b="", supply_basis="", tokens_per_gb="",
-                            demand_tokens_b=f3(0), cap_tokens_b=f3(0), reads_in_first_1t="",
+            out.append(dict(row, queued="no", lane_share_pct="", supply_tokens_b="", supply_basis="", tokens_per_gb="",
+                            demand_tokens_b=f3(0), proportional_cap_b=f3(0), cap_tokens_b=f3(0), reads_in_first_1t="",
                             unique_tokens_to_shard_b=f3(0), share_of_source_pct="", stored_gb_to_read=f3(0),
                             shortfall_tokens_b=f3(0), note="not queued: #1223, download not approved by TSAI"))
             continue
         tok, basis, rate = sup[r["pack_id"]]
-        pct = shares[g][0]
-        group_supply = sum(sup[p][0] for p in groups[g])
-        demand = pct / 100 * TOTAL_B * tok / group_supply
-        cap = min(demand, MAX_READS * tok)
+        demand = pct / 100 * TOTAL_B * tok / sum(sup[p][0] for p in lanes[lane])
+        prop = min(demand, MAX_READS * tok)
+        row.update(queued="yes", lane_share_pct=f"{pct:.2f}", supply_tokens_b=f3(tok), supply_basis=basis,
+                   tokens_per_gb=f3(rate) if rate else "", demand_tokens_b=f3(demand), proportional_cap_b=f3(prop))
+        if r["worker"] == "tsai-only" and lane in RESTRICTED_CAP_LANES:
+            out.append(dict(row, cap_tokens_b="", reads_in_first_1t="", unique_tokens_to_shard_b="",
+                            share_of_source_pct="", stored_gb_to_read="", shortfall_tokens_b=f3(demand - prop),
+                            note="restricted code row: TSAI sets the cap (Admin, G6 4 Dec)"))
+            continue
+        cap = prop if rule == "proportional" else 0.0
         unique = min(cap, tok)
-        note = f"over {MAX_READS} reads: capped, the rest is the shortfall" if cap < demand else ""
-        out.append(dict(row, queued="yes", group_share_pct=f"{pct:.2f}", supply_tokens_b=f3(tok), supply_basis=basis,
-                        tokens_per_gb=f3(rate) if rate else "", demand_tokens_b=f3(demand), cap_tokens_b=f3(cap),
-                        reads_in_first_1t=f3(cap / tok), unique_tokens_to_shard_b=f3(unique),
+        note = ("lane open: zero cap until TSAI names its supply (TSAI on #1406, 4 Dec)" if rule != "proportional" else
+                f"over {MAX_READS} reads: capped, the rest is the shortfall" if cap < demand else "")
+        out.append(dict(row, cap_tokens_b=f3(cap), reads_in_first_1t=f3(cap / tok), unique_tokens_to_shard_b=f3(unique),
                         share_of_source_pct=f"{100 * unique / tok:.2f}",
                         stored_gb_to_read=f3(unique / rate) if rate else "", shortfall_tokens_b=f3(demand - cap),
                         note=note))
     return out
 
 
-def summary(caps, shares, lane_rows):
-    """Markdown tables: per lane, then per Indic language, then the input files' sha256."""
-    lines = ["| Lane (group) | Share of first 1T | Status | Demand (B) | Cap (B) | Shortfall (B) | Supply (B) | "
-             "Unique to shard (B) | Stored GB to read | Queued sources |", "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|"]
-    status = {r["lane"]: r["status"] for r in lane_rows}
+def lane_sums(cs):
+    """Totals of one lane's queued rows: a restricted row counts with its proportional value (TSAI sets its cap)."""
+    s = lambda k: sum(num(c[k]) for c in cs)  # noqa: E731
+    restricted = sum(num(c["proportional_cap_b"]) for c in cs if c["cap_tokens_b"] == "")
+    return dict(demand=s("demand_tokens_b"), supply=s("supply_tokens_b"), shared_cap=s("cap_tokens_b"),
+                restricted=restricted, shortfall=s("shortfall_tokens_b"), unique=s("unique_tokens_to_shard_b"),
+                estimate=sum(num(c["supply_tokens_b"]) for c in cs if c["supply_basis"].startswith("(d)")), n=len(cs))
+
+
+def summary(caps, shares, lane_rows, g1_lanes):
+    """Markdown tables: per lane, per Indic language, next to #1433's lanes.csv, then the input files' sha256."""
     q = [c for c in caps if c["queued"] == "yes"]
-    for lane in [r["lane"] for r in lane_rows]:
-        cs = [c for c in q if lane_of_group(c["group"]) == lane]
-        s = lambda k: sum(num(c[k]) for c in cs)  # noqa: E731
-        pct = sum(v[0] for g, v in shares.items() if lane_of_group(g) == lane)
-        lines.append(f"| {lane} | {pct:.2f}% | {status[lane]} | {s('demand_tokens_b'):,.1f} | {s('cap_tokens_b'):,.1f} | "
-                     f"{s('shortfall_tokens_b'):,.1f} | {s('supply_tokens_b'):,.1f} | {s('unique_tokens_to_shard_b'):,.1f} | "
-                     f"{s('stored_gb_to_read'):,.1f} | {len(cs)} |")
-    tot = lambda k: sum(num(c[k]) for c in q)  # noqa: E731
-    lines.append(f"| **all** | 100.00% | | {tot('demand_tokens_b'):,.1f} | **{tot('cap_tokens_b'):,.1f}** | "
-                 f"{tot('shortfall_tokens_b'):,.1f} | {tot('supply_tokens_b'):,.1f} | {tot('unique_tokens_to_shard_b'):,.1f} | "
-                 f"{tot('stored_gb_to_read'):,.1f} | {len(q)} (+{len(caps) - len(q)} not queued) |")
-    lines += ["", "| Indic language | Share | Demand (B) | Supply (B) | Reads needed | Cap (B) | Shortfall (B) |",
+    rule = {r["lane"]: r["cap_rule"] for r in lane_rows}
+    per = {lane: lane_sums([c for c in q if family_of(c["lane"]) == lane]) for lane in rule}
+    lines = ["| Lane | Share | Cap rule | Demand (B) | Supply (B) | of it estimates (d) | Reads needed | Cap (B) | "
+             "Restricted rows, TSAI sets (B) | Shortfall (B) | Queued sources |",
+             "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for lane, t in per.items():
+        pct = sum(v[0] for k, v in shares.items() if family_of(k) == lane)
+        reads = "see languages" if lane == "indic" else f"{t['demand'] / t['supply']:.2f}"
+        lines.append(f"| {lane} | {pct:.2f}% | {rule[lane]} | {t['demand']:,.2f} | {t['supply']:,.2f} | "
+                     f"{t['estimate']:,.2f} | {reads} | {t['shared_cap']:,.2f} | {t['restricted']:,.2f} | "
+                     f"{t['shortfall']:,.2f} | {t['n']} |")
+    a = lane_sums(q)
+    lines.append(f"| **all** | 100.00% | | {a['demand']:,.2f} | {a['supply']:,.2f} | {a['estimate']:,.2f} | | "
+                 f"**{a['shared_cap']:,.2f}** | {a['restricted']:,.2f} | **{a['shortfall']:,.2f}** | "
+                 f"{a['n']} (+{len(caps) - len(q)} not queued) |")
+    lines += ["", "| Indic lane | Share | Demand (B) | Supply (B) | Reads needed | Cap (B) | Shortfall (B) |",
               "|---|---:|---:|---:|---:|---:|---:|"]
-    for g in sorted((g for g in shares if g.startswith("indic:")), key=lambda g: -shares[g][0]):
-        cs = [c for c in q if c["group"] == g]
-        d, sup, cap = (sum(num(c[k]) for c in cs) for k in ("demand_tokens_b", "supply_tokens_b", "cap_tokens_b"))
-        lines.append(f"| {g[6:]} | {shares[g][0]:.2f}% | {d:.2f} | {sup:.2f} | {d / sup:.2f} | {cap:.2f} | {d - cap:.2f} |")
+    for g in sorted((g for g in shares if g.startswith("indic-")), key=lambda g: -shares[g][0]):
+        t = lane_sums([c for c in q if c["lane"] == g])
+        lines.append(f"| {g} | {shares[g][0]:.2f}% | {t['demand']:.2f} | {t['supply']:.2f} | "
+                     f"{t['demand'] / t['supply']:.2f} | {t['shared_cap']:.2f} | {t['shortfall']:.2f} |")
+    g1 = {r["lane"]: r for r in g1_lanes if not r["language"]}
+    lines += ["", "| Lane | Demand (B) | Supply here | #1433 known supply | Cap here, with restricted rows | "
+              "#1433 3-read upper | Shortfall here | #1433 3-read gap |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for lane, t in per.items():
+        r = g1[G1_LANE.get(lane, lane)]
+        lines.append(f"| {lane} | {t['demand']:,.2f} | {t['supply']:,.2f} | {num(r['known_supply_b']):,.2f} | "
+                     f"{t['shared_cap'] + t['restricted']:,.2f} | {num(r['three_read_upper_b']):,.2f} | "
+                     f"{t['shortfall']:,.2f} | {num(r['three_read_gap_b']):,.2f} |")
     lines += ["", "| Input | File | sha256 |", "|---|---|---|"]
     for name, path in INPUTS.items():
         lines.append(f"| {name} | `{path.relative_to(TEAMS.parent)}` | `{hashlib.sha256(path.read_bytes()).hexdigest()}` |")
@@ -214,11 +267,11 @@ def main(argv=None):
     args = ap.parse_args(argv)
     rows = read_csv(INPUTS["source list"])
     lane_rows = read_csv(INPUTS["lane shares"])
-    shares = group_shares(lane_rows, read_csv(INPUTS["Indic split"]))
+    shares = lane_shares(lane_rows, read_csv(INPUTS["Indic split"]))
     sup = supply(rows, read_csv(INPUTS["Team 1 dataset list"]), read_csv(INPUTS["Team 1 new sources"]))
     caps = build(rows, shares, sup)
     write_csv(args.out, caps)
-    print(summary(caps, shares, lane_rows))
+    print(summary(caps, shares, lane_rows, read_csv(INPUTS["Team 1 #1433 lanes"])))
     return caps
 
 

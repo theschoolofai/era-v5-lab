@@ -1,6 +1,9 @@
-lane,share_pct,status,basis
-indic,8.00,decided,"Native Indic is 8% of every batch (Lab 5 brief, 28 Nov). Split per language by mix/indic_share_v2.csv (#1094, confirmed final)."
-code,50.00,TSAI (G2 4 Dec 11:16 IST),"""The Stage 1 plan needs code as half of the first data."" Code-adjacent is inside it: ""code is only 137 GB (six starcoderdata packs and three code-adjacent packs)""."
-english,26.65,placeholder (Gap),"TSAI's lane weights for the other 92% come with the 5 Dec decisions (G6, 28 Nov). Until then the 42% left is split in the ratio of Team 1's D6 proxy mix W1 (#1046: english 33.5, math 14.8, science 4.5). Not a TSAI decision."
-math,11.77,placeholder (Gap),"As english: 42 x 14.8 / 52.8."
-science,3.58,placeholder (Gap),"As english: 42 x 4.5 / 52.8."
+lane,share_pct,cap_rule,status,basis
+code,35.00,proportional,TSAI (review on #1406 4 Dec; Admin G6 4 Dec 21:19 IST),"""code 42 (code 35 and synthetic code 7)"". Real code. ""TSAI sets the caps of the restricted code rows"": their cap is left blank."
+synthetic-code,7.00,proportional,TSAI (review on #1406 4 Dec; Admin G6 4 Dec 21:19 IST),"""code 42 (code 35 and synthetic code 7)"". Restricted rows: cap left blank, as for code."
+code-adjacent,8.00,proportional,TSAI (review on #1406 4 Dec),"""Code-adjacent has only 1.4 B in the list: say that this lane is short and show the gap against 80 B."""
+math,10.00,proportional,TSAI (review on #1406 4 Dec),"""English, math and science are no longer placeholders."""
+web,22.00,proportional,TSAI (review on #1406 4 Dec),"""real web text 22"""
+synthetic-text,5.00,"zero, open",TSAI (review on #1406 4 Dec),"""Synthetic text has no supply yet: leave the lane with a zero cap and mark it open."""
+science,5.00,proportional,TSAI (review on #1406 4 Dec),"""science 5"""
+indic,8.00,proportional,decided,"Native Indic is 8% of every batch (Lab 5 brief, 28 Nov). Split per language by mix/indic_share_v2.csv (#1094, confirmed final). One lane per language: indic-<lang>."
