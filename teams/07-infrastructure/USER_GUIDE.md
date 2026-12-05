@@ -287,7 +287,8 @@ The working version, with the loss-spike guard, the watchdog and the drill hooks
 ### 3.4 The probe function
 
 `probe_fn(model) -> float`: the loss of one fixed held-out batch, in `eval()` mode under `torch.no_grad()`,
-restoring the previous mode. It must call the model on every rank (FSDP/ZeRO-3 forward is collective). See
+restoring the previous mode. Compute the loss in **fp32** (`logits.float()` before the cross-entropy), even when the
+model runs in bf16/fp16: a half-precision loss keeps about 3 digits, so different weights could give the same bits. It must call the model on every rank (FSDP/ZeRO-3 forward is collective). See
 `make_probe_fn` in `support/simulation/trainer/tiny.py`.
 
 ### 3.5 Environment variables the trainer and checkpoint read
