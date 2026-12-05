@@ -1,6 +1,6 @@
 # Task 2: bits per byte on the validation shards, per pack and lane
 
-Team 9, Lab 5. Owner: `Sagar063`, with `raghavTayal` (design 4, metric_v1, [#971](https://github.com/theschoolofai/era-v5-lab/pull/971)).
+Team 9, Lab 5 (design 4, metric_v1, [#971](https://github.com/theschoolofai/era-v5-lab/pull/971)).
 Status: ready for review. Review round 1 (30 Nov: group rows with PASS/FAIL, NFC count, lane check on every shard,
 corpus-v1 validation shards checked and scored) and the short-run proof (1 Dec) are done: on a trained checkpoint the
 scorer gives the trainer's numbers exactly (Verdict PASS).
@@ -128,7 +128,7 @@ held-out eval and by `val_bpb.py` from the saved checkpoint, on the trainer's de
 
 - **Training:** `train_week2.py` on main `7e24a34e` with the short-run config (`g9_shortrun.yaml`, `ee47b7e7…`:
   `kas_v2_smoke` with a 120-minute limit) and its training text (`synthetic_train.jsonl`, 64 lines, `f216bad1…`), both
-  shared by the lead (`rahulni`) and not committed. `--device cpu --seed 1234 --smoke --smoke-steps 40
+  shared by the Team 9 lead and not committed. `--device cpu --seed 1234 --smoke --smoke-steps 40
   --smoke-seq-len 2048`, run id `g9-shortrun-scorer-proof-03`, 19.1 min on a Windows 11 PC (torch 2.13.0, Python
   3.14.4). The trainer's `manifest.json`, `metrics.jsonl` and `summary.json` are in
   `results/2026-11-30_shortrun_reference/trainer/`; the 75.6 MB `checkpoint.pt` is not committed.
