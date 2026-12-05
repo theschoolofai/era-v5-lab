@@ -253,6 +253,11 @@ the repository root, on a laptop CPU, with Team 1's code on main:
 | f2 (second run only) | `f2_part.py` | G9's fingerprint set v3.2 (`6d579bdf…`) |
 | shards | `run_shards.py` (`--no-f2` in the first run, #1392) | G3's frozen p1536 tokenizer (`teams/03-tokenizer/release/tokenizer.json`, sha256 `e6b93a93…`), the run of record's `pipeline_manifest.json` and pack table; it checks the shards it wrote (`verify_shards.py`, including the first and last document against the part) before it exits 0 |
 
+`hub_to_part_v1.py` now reads the Hub file and writes the part in 10k-row batches (TSAI, 5 Dec, on Sourav's
+measurement): its peak memory stays flat at 0.5 to 0.6 GB, where the whole-file read peaked at 2.6 to 10.3 GB on 0.1
+to 0.5 GB synthetic files (`mem_check_hub_to_part.py`). The part has the same columns, rows and `doc_id` in the same
+order, but more row groups, so a different sha256 from the run below, which used the whole-file read.
+
 ```bash
 python3 -I teams/02-data-b/pipeline/stream_v1.py make-queue --source-list teams/02-data-b/supply/source_list_v1_files.csv \
     --pack ind-sa-fw2 --out out/r1/queue.jsonl
@@ -372,9 +377,10 @@ folder (no network except a server on 127.0.0.1, no AWS). They cover:
   `script_commit_of()` gives HEAD of a clean checkout (an untracked file is allowed) and refuses a changed tracked file
   and a folder that is not a checkout.
 
-`python3 test_hub_to_part_v1.py`: 2 tests of the first stage of a real part: the week-1 columns, the text byte for
+`python3 test_hub_to_part_v1.py`: 3 tests of the first stage of a real part: the week-1 columns, the text byte for
 byte (with a ZWJ and a ZWNJ), the claim's sha256, bytes and rows; a Hub `test` folder becomes `heldout`; a bad part id
-and a row without text stop the stage.
+and a row without text stop the stage and leave no part file; read in batches, with row groups larger and smaller than
+a batch, the part has the columns, rows and `doc_id` of a whole-file read.
 
 ## Files
 
@@ -388,7 +394,8 @@ and a row without text stop the stage.
 | `stages_fw2_part_f2.json` | the same with Team 1's per-part F2 (set v3.2) between clean and shards |
 | `hub_to_part_v1.py` | the first of those stages: a raw Hub file to one week-1-schema part and its part claim |
 | `test_stream_v1.py` | 181 tests |
-| `test_hub_to_part_v1.py` | 2 tests |
+| `test_hub_to_part_v1.py` | 3 tests |
+| `mem_check_hub_to_part.py` | the peak memory of `hub_to_part_v1.py` before and after the batches, on synthetic files |
 
 
 ## Shard numbers (TSAI decision, 4 Dec; revised 5 Dec after Team 2 and Team 6 review)
