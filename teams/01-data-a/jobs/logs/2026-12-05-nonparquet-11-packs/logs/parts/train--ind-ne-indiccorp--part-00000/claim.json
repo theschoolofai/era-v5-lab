@@ -1,0 +1,7 @@
+{
+  "schema": "part-claim-v1",
+  "part": "train/ind-ne-indiccorp/part-00000.parquet",
+  "sha256": "9b4d593c53d584883d2d13b18d33fb64b7ede7cd27bcb25a8c30dd5f612a7dd5",
+  "bytes": 32599,
+  "rows": 113
+}

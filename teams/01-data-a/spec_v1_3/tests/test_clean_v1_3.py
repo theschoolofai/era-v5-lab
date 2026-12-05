@@ -88,8 +88,10 @@ def test_clean_py_is_what_the_builder_makes_from_the_sheet(tmp_path):
     assert out.read_bytes() == (V13 / "clean.py").read_bytes(), "spec_v1_3/clean.py is out of date: rebuild it from sheets/specv1_3.md"
 
 
-def test_the_pipeline_settings_pin_this_cleaner():
-    settings = json.loads((TEAM / "pipeline" / "clean.json").read_text(encoding="utf-8"))
+def test_the_run_of_record_pins_this_cleaner():
+    """pipeline/clean.json pins cleaner v1.4 from 5 Dec 2026 (spec_v1_4/tests); the corpus-v1 stream run of record keeps this one."""
+    record = TEAM / "jobs" / "2026-12-04-corpus-v1-stream-v13" / "run_of_record" / "cfg" / "clean.json"
+    settings = json.loads(record.read_text(encoding="utf-8"))
     assert (REPO / settings["clean"]).resolve() == (V13 / "clean.py").resolve()
     assert settings["clean_sha256"] == sha256(V13 / "clean.py")
 

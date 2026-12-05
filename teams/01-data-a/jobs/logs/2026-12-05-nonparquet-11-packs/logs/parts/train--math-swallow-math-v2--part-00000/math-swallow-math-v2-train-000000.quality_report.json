@@ -1,0 +1,67 @@
+{
+  "shard_id": "math-swallow-math-v2-train-000000",
+  "first_row": 0,
+  "rows_read": 31,
+  "docs_in_shard": 31,
+  "left_out": {
+    "secret": 0,
+    "empty": 0,
+    "special": 0,
+    "roundtrip": 0,
+    "oversize": 0
+  },
+  "left_out_docs": {
+    "secret": [],
+    "empty": [],
+    "special": [],
+    "roundtrip": [],
+    "oversize": []
+  },
+  "tokens_per_char": {
+    "min": 0.196,
+    "median": 0.347,
+    "p99": 0.442,
+    "max": 0.449
+  },
+  "most_tokens_per_char": [
+    {
+      "doc_id": "c06410059cbc4273",
+      "n_tokens": 1923,
+      "n_chars": 4280
+    },
+    {
+      "doc_id": "f4273f7167c032e2",
+      "n_tokens": 1593,
+      "n_chars": 3762
+    },
+    {
+      "doc_id": "23edf467768921bf",
+      "n_tokens": 810,
+      "n_chars": 1967
+    },
+    {
+      "doc_id": "c6bfbff540cf2bef",
+      "n_tokens": 1313,
+      "n_chars": 3237
+    },
+    {
+      "doc_id": "3b1aa2c633f80443",
+      "n_tokens": 1584,
+      "n_chars": 4019
+    }
+  ],
+  "upstream": {
+    "input_part": "train/math-swallow-math-v2/part-00000.parquet",
+    "raw_input_sha256": "1e162c2396650f9b98c58e83f0c586e03c9f9f222a6f32dc2210c881420d0d83",
+    "final_sha256": "3d61055d14f0c2e710b91fe3eb375e1e929d5daaeb7386ed2631b4afd121b687",
+    "run_id": "corpus-v1-stream-v13-clean",
+    "counts": {
+      "cleaned": 31,
+      "removed_by_dedup": null,
+      "dropped_by_f2": null,
+      "final": 31
+    },
+    "removed_by_dedup": null,
+    "dropped_by_f2": null
+  }
+}

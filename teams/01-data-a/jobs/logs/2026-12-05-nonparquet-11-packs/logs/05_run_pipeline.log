@@ -1,0 +1,20 @@
+clean: {"rows": 7313, "by_split": {"train": 3647, "heldout": 3666}}
+{"cleaned": 7313}
+       33.48 real        60.35 user         7.23 sys
+           452706304  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              303924  page reclaims
+                 150  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                2244  voluntary context switches
+              212048  involuntary context switches
+          3363637150  instructions retired
+          1430117440  cycles elapsed
+            44024768  peak memory footprint
