@@ -16,7 +16,7 @@ exist. A go here does not pass Gate B.
 | Gate B | **not measured** | Larger of 2 × the fit's held-out error and 2 × the eval spread near 1B tokens, per group | No fit and no matched baseline yet |
 
 **What Gate A go means (TSAI, #1171 approval):** Team 9's scorer and the trainer give the same number on a CPU smoke
-checkpoint (bpb 4.25). It is not about the dry run 2 weights.
+checkpoint (bpb 4.25). Rechecked on the dry run 2 step 1,221 weights on 3 Dec: PASS (section below).
 
 ## Gate A: evidence
 
