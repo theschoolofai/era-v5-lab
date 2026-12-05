@@ -313,7 +313,7 @@ def new_shard(first_row):
 
 
 def stamp_tokenizer_sha(bin_path, tok_sha):
-    """Write the tokenizer's sha256 (32 bytes) into header slots 3-10 of the .bin G6's write_shard() wrote, which leaves them
+    """Write the tokenizer's sha256 (32 bytes) into header slots 3-10 of the .bin write_payload() wrote (G6's layout), which leaves them
     zero (verify_shards.SHA_SLOTS, R5). The header stays version 2: G6's loader reads slots 0-2 and the size only. Called
     before the payload's sha256 is taken, so the manifest's payload_sha256 covers it."""
     with open(bin_path, "r+b") as f:
