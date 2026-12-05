@@ -56,8 +56,8 @@ latex:
 science:
   categories: [biology, chemistry, physics]
 indic_generation:
-  # Slot for the IndicGenBench loader (Sourav). Until it lands, load_items renders none of these tasks. The scorer
-  # already scores, labels and compares the task names igb_<task>_<language>_gen (minibench_lab.INDIC_GENERATION_TASKS).
+  # IndicGenBench items: minibench_indic_gen.py, called by load_items. Task names
+  # igb_<task>_<language>_gen (minibench_lab.INDIC_GENERATION_TASKS); languages and byte caps must equal the loader's.
   tasks: [xquad, crosssum]
   languages: {hi: Hindi, bn: Bengali, ta: Tamil, te: Telugu}
   xquad_max_context_bytes: 1536

@@ -6,6 +6,11 @@ whose code is not public; the optimizer IS the production code (pinned or a revi
 recovery trace are recorded, not gated: TSAI sets the proxy config, the evaluation pin and the tolerance. Prints
 EXPERT_GROWTH_PASS or EXPERT_GROWTH_FAIL.
 
+--perturb-eps E (follow-up to #1423) applies perturb.perturb_children at the start of the recovery window: the exact-copy
+step-0 parity is measured first (unchanged), then noise goes on the new experts' router rows only, the loss is measured
+again and gated against --perturb-atol/--perturb-rtol when given, and the routing metrics after the carried updates show
+whether the copy symmetry broke. eps is an input; the default 0 keeps exact copies and reproduces #1423's numbers.
+
 CPU-only by design: the model and batches are built on CPU; a GPU rerun at the proxy size needs a --device flag and
 .to(device) on model and batches, which is out of this proof's scope.
 
@@ -29,6 +34,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import expand_experts as eg  # noqa: E402
+import perturb  # noqa: E402
 import source  # noqa: E402
 from toy_moe import ToyConfig, ToyMoE, loss_sum, make_batches, optimizer_config, train_step  # noqa: E402
 
@@ -37,7 +43,16 @@ PARITY = TEAMS / "05-architecture" / "harness" / "week2" / "growth_loss_parity.p
 CLOSURE_DEFAULT = (
     TEAMS / "05-architecture" / "lab5" / "readiness_r2" / "expert_closure.py"
 )  # Team 5's gate (#1396), when merged
-GATED = ("source", "primed", "expansion", "team5_gate", "parent_unchanged", "continuation", "state_after_training")
+GATED = (
+    "source",
+    "primed",
+    "expansion",
+    "team5_gate",
+    "perturbation",
+    "parent_unchanged",
+    "continuation",
+    "state_after_training",
+)
 
 
 @dataclass(frozen=True)
@@ -58,6 +73,16 @@ class CheckConfig:
     seed: int = 1234
     review: str | None = None
     closure: str | None = None  # path to Team 5's expert_closure.py; default: the lab location if present
+    perturb_eps: float = (
+        0.0  # perturb.py noise on the new experts' router rows, as a fraction of the parent row's RMS; 0 = off
+    )
+    perturb_seed_offset: int = (
+        3  # perturbation seed = seed + offset (its own generator; the training stream is untouched)
+    )
+    perturb_atol: float | None = (
+        None  # tolerance on the step-0 loss change the perturbation causes; None = recorded only
+    )
+    perturb_rtol: float | None = None
 
 
 def load_by_path(name: str, path: Path):
@@ -135,20 +160,39 @@ def expert_state_presence(model, optimizers, layers) -> dict:
     }
 
 
-def topk_within_one_parent(model, layers, batches, *, old: int, top_k: int) -> float:
-    """Fraction of (token, MoE block) routing decisions whose top-k expert ids are all copies of one parent (congruent mod old).
+def routing_stats(model, layers, batches, *, old: int, top_k: int) -> dict:
+    """Routing diagnostics on the eval batches, via forward hooks on each block's router gate (the module behind
+    `<moe>.router.gate.weight`); no model code is touched.
 
-    Forward hooks on each block's router gate (the module behind `<moe>.router.gate.weight`) read the router logits on the
-    eval batches; no model code is touched.
+    fraction_topk_within_one_parent: fraction of (token, MoE block) decisions whose top-k expert ids are all copies of one
+    parent (congruent mod old). groups_with_distinct_routing_among_copies: per block and parent group, every eval token
+    that selected n of the group's copies contributes the subset it selected; the group counts when, for some n, those
+    subsets are not all identical. Subsets are compared per (block, parent, number of copies selected), so a group
+    reached by tokens that selected different numbers of its copies is not compared across those counts (negligible at
+    the proof size, where every token's top-k lies inside one group). Under exact copies torch.topk breaks the tie the
+    same way for every token (the lowest slots), so the count is 0; it rises once copies hold different router rows.
+    groups_routed: (block, parent group) pairs touched by at least one eval token.
     """
     counts = [0, 0]
+    subsets: dict[tuple[str, int, int], set[tuple[int, ...]]] = {}
 
-    def hook(_mod, _inp, logits):
-        ids = logits.detach().reshape(-1, logits.shape[-1]).topk(top_k, dim=-1).indices
-        counts[0] += int((ids % old == ids[:, :1] % old).all(-1).sum())
-        counts[1] += ids.shape[0]
+    def make_hook(prefix):
+        def hook(_mod, _inp, logits):
+            ids = logits.detach().reshape(-1, logits.shape[-1]).topk(top_k, dim=-1).indices
+            parents = ids % old
+            counts[0] += int((parents == parents[:, :1]).all(-1).sum())
+            counts[1] += ids.shape[0]
+            for row, par in zip(ids.tolist(), parents.tolist(), strict=True):
+                for p in set(par):
+                    chosen = tuple(sorted(i for i, q in zip(row, par, strict=True) if q == p))
+                    subsets.setdefault((prefix, p, len(chosen)), set()).add(chosen)
 
-    handles = [model.get_submodule(lay.router[: -len(".weight")]).register_forward_hook(hook) for lay in layers]
+        return hook
+
+    handles = [
+        model.get_submodule(lay.router[: -len(".weight")]).register_forward_hook(make_hook(lay.prefix))
+        for lay in layers
+    ]
     was = model.training
     model.eval()
     try:
@@ -159,7 +203,12 @@ def topk_within_one_parent(model, layers, batches, *, old: int, top_k: int) -> f
         for hd in handles:
             hd.remove()
         model.train(was)
-    return counts[0] / max(counts[1], 1)
+    distinct = {(prefix, p) for (prefix, p, _n), s in subsets.items() if len(s) > 1}
+    return {
+        "fraction_topk_within_one_parent": counts[0] / max(counts[1], 1),
+        "groups_with_distinct_routing_among_copies": len(distinct),
+        "groups_routed": len({(prefix, p) for prefix, p, _n in subsets}),
+    }
 
 
 def distinct_expert_matrices(model, layers) -> int:
@@ -188,6 +237,7 @@ def muon_buf_witness(model, optimizers, layers) -> tuple[dict[str, int], tuple[s
 
 
 def run(cfg: CheckConfig) -> dict:
+    perturb._check_eps(cfg.perturb_eps)  # a negative or NaN eps must fail loudly, not read as "off"
     config = asdict(cfg)
     config["review"] = Path(cfg.review).name if cfg.review else None  # basenames only: no absolute path in the record
     config["closure"] = Path(cfg.closure).name if cfg.closure else None
@@ -304,7 +354,8 @@ def run(cfg: CheckConfig) -> dict:
             "copies with other parents; the step-0 change comes from ties between identical router rows"
         )
     report["step0"] = {
-        "info": f"recorded, not gated. {structure} (no perturbation applied, per #1396). Tolerance is TSAI's",
+        "info": f"recorded, not gated. {structure} (exact copies at the grow step, per #1396; see `perturbation` for "
+        "the recovery-window noise). Tolerance is TSAI's",
         "growth_factor": growth_factor,
         "top_k": cfg.top_k,
         "parent_loss": step0["parent_loss"],
@@ -313,8 +364,61 @@ def run(cfg: CheckConfig) -> dict:
         "relative_change": step0["relative_difference"],
         "scored_tokens": step0["scored_tokens"],
     }
-    within_step0 = topk_within_one_parent(grown.model, layers, evals, old=cfg.old, top_k=cfg.top_k)
+    stats_step0 = routing_stats(grown.model, layers, evals, old=cfg.old, top_k=cfg.top_k)  # exact copies, before noise
     distinct_step0 = distinct_expert_matrices(grown.model, layers)
+
+    if cfg.perturb_eps > 0:
+        perturb_seed = cfg.seed + cfg.perturb_seed_offset
+        prec = perturb.perturb_children(grown.model, grown.plan, eps=cfg.perturb_eps, seed=perturb_seed)
+        after = parity.measure_step0_parity(parent, grown.model, evals, loss_sum, atol=0.0, rtol=0.0)
+        stats_after = routing_stats(grown.model, layers, evals, old=cfg.old, top_k=cfg.top_k)
+        if cfg.perturb_atol is None and cfg.perturb_rtol is None:
+            tolerance = within = None
+            verdict = "no tolerance supplied (--perturb-atol/--perturb-rtol), so the change is recorded, not gated; TSAI sets it"
+        else:
+            tolerance = {
+                "atol": cfg.perturb_atol if cfg.perturb_atol is not None else 0.0,
+                "rtol": cfg.perturb_rtol if cfg.perturb_rtol is not None else 0.0,
+            }
+            within = bool(
+                parity.compare_losses(step0["grown_loss"], after["grown_loss"], **tolerance)["within_tolerance"]
+            )
+            verdict = (
+                f"gated: |loss after perturbation - exact-copy loss| <= {tolerance['atol']} + {tolerance['rtol']} * "
+                "|exact-copy loss| (#1299 compare_losses)"
+            )
+        report["perturbation"] = {
+            "pass": within,
+            "eps": cfg.perturb_eps,
+            "seed": perturb_seed,
+            "rule": prec["rule"],
+            "rows_perturbed": prec["rows_perturbed"],
+            "noise_rms": {k: v["noise_rms"] for k, v in prec["layers"].items()},
+            "parent_row_rms": {k: v["parent_row_rms"] for k, v in prec["layers"].items()},
+            "loss_exact_copy": step0["grown_loss"],
+            "loss_after_perturbation": after["grown_loss"],
+            "change_vs_exact_copy": after["grown_loss"] - step0["grown_loss"],
+            "change_vs_parent": after["grown_loss"] - step0["parent_loss"],
+            "tolerance": tolerance,
+            "fraction_topk_within_one_parent_after_perturbation": stats_after["fraction_topk_within_one_parent"],
+            "groups_with_distinct_routing_among_copies_after_perturbation": stats_after[
+                "groups_with_distinct_routing_among_copies"
+            ],
+            "info": "applied at the start of the recovery window: after the exact-copy step-0 parity above, before any "
+            f"carried update, on the new experts' router rows only. {verdict}",
+        }
+        if stats_after["fraction_topk_within_one_parent"] == 1.0 and growth_factor >= cfg.top_k:
+            report["perturbation"]["info"] += (
+                ". every top-k still lands on identical copies of one parent, so the step-0 loss can only move by "
+                "rounding at this eps; the tolerance is not binding here"
+            )
+    else:
+        report["perturbation"] = {
+            "pass": None,
+            "eps": 0.0,
+            "info": "not applied (exact copies kept, as in #1423); pass --perturb-eps to break the symmetry at the start "
+            "of the recovery window",
+        }
 
     t0 = time.perf_counter()
     observations = [(0, mean_eval_loss(grown.model, evals))]
@@ -355,17 +459,31 @@ def run(cfg: CheckConfig) -> dict:
         "optimizer_unchanged": optimizer_unchanged,
     }
     report["state_after_training"] = expert_state_presence(grown.model, grown.optimizers, layers)
+    stats_end = routing_stats(grown.model, layers, evals, old=cfg.old, top_k=cfg.top_k)
     report["routing"] = {
-        "info": "diagnostics on the eval batches via router hooks; recorded, not gated. distinct_expert_matrices_* count "
-        "distinct W_gate expert matrices per block, summed over blocks (W_up and W_down move with their W_gate)",
+        "info": "diagnostics on the eval batches via router hooks; recorded, not gated. step0 is measured on the exact "
+        "copies (before any perturbation). distinct_expert_matrices_* count distinct W_gate expert matrices per block, "
+        "summed over blocks (W_up and W_down move with their W_gate). groups_with_distinct_routing_among_copies counts "
+        "(block, parent) groups whose eval tokens selected different subsets of the parent's copies (0 under exact "
+        "copies: torch.topk breaks every tie the same way). symmetry_broken: after training, some parent's copies were "
+        "routed apart, or (only when growth factor >= top_k, where exact copies force every top-k inside one parent) "
+        "top-k left one parent",
         "fraction_topk_within_one_parent": {
-            "step0": within_step0,
-            "after_training": topk_within_one_parent(grown.model, layers, evals, old=cfg.old, top_k=cfg.top_k),
+            "step0": stats_step0["fraction_topk_within_one_parent"],
+            "after_training": stats_end["fraction_topk_within_one_parent"],
         },
+        "groups_with_distinct_routing_among_copies": {
+            "step0": stats_step0["groups_with_distinct_routing_among_copies"],
+            "after_training": stats_end["groups_with_distinct_routing_among_copies"],
+        },
+        "groups_routed": {"step0": stats_step0["groups_routed"], "after_training": stats_end["groups_routed"]},
+        "groups_total": cfg.old * len(layers),
         "distinct_expert_matrices_at_step0": distinct_step0,
         "distinct_expert_matrices_after_training": distinct_expert_matrices(grown.model, layers),
         "expected_if_symmetry_held": cfg.old * len(layers),
         "max_distinct": cfg.new * len(layers),
+        "symmetry_broken": stats_end["groups_with_distinct_routing_among_copies"] > 0
+        or (growth_factor >= cfg.top_k and stats_end["fraction_topk_within_one_parent"] < 1.0),
     }
 
     parent_loss = step0["parent_loss"]
@@ -416,6 +534,27 @@ def main(argv=None) -> int:
         "siblings relative to its own location, so it must sit inside its Team 5 tree "
         "(teams/05-architecture/lab5/readiness_r2/)",
     )
+    ap.add_argument(
+        "--perturb-eps",
+        type=float,
+        default=CheckConfig.perturb_eps,
+        help="perturb.py: noise on the new experts' router rows at the start of the recovery window, as a fraction of "
+        "the parent row's RMS (default 0: exact copies kept, as in #1423). TSAI sets the production value",
+    )
+    ap.add_argument(
+        "--perturb-seed-offset",
+        type=int,
+        default=CheckConfig.perturb_seed_offset,
+        help="perturbation seed = --seed + this offset",
+    )
+    ap.add_argument(
+        "--perturb-atol",
+        type=float,
+        default=None,
+        help="gate |loss after perturbation - exact-copy loss| <= atol + rtol * |exact-copy loss|; without both flags "
+        "the change is recorded, not gated (a missing one counts as 0)",
+    )
+    ap.add_argument("--perturb-rtol", type=float, default=None)
     ap.add_argument("--json", type=Path, help="write the report here")
     a = ap.parse_args(argv)
     cfg = CheckConfig(
@@ -423,7 +562,11 @@ def main(argv=None) -> int:
         review=a.review,
         closure=a.closure,
     )
-    report = run(cfg)
+    try:
+        report = run(cfg)
+    except ValueError as exc:
+        print(f"error: {exc}")
+        return 2
     for k in GATED:
         if k not in report:
             print(f"SKIP {k}: not run")
@@ -444,11 +587,35 @@ def main(argv=None) -> int:
             f"{rc['min_step']}; {rc['steps_above_parent']}/{report['continuation']['completed_updates']} updates above "
             f"the parent loss; loss at end {rc['loss_at_end']:.6f} (change {rc['end_change']:+.6f})"
         )
-        w = rt["fraction_topk_within_one_parent"]
+        pt = report["perturbation"]
+        if pt["eps"] > 0:
+            tol = pt["tolerance"]
+            verdict = (
+                "no tolerance supplied (recorded, not gated)"
+                if tol is None
+                else f"within atol {tol['atol']} rtol {tol['rtol']}: {'yes' if pt['pass'] else 'NO'}"
+            )
+            rms = ", ".join(f"{k} {v:.4g}" for k, v in pt["noise_rms"].items())
+            print(
+                f"INFO perturbation: eps {pt['eps']} seed {pt['seed']}; {pt['rows_perturbed']} router rows (new experts "
+                f"only); noise rms {rms}; loss exact copy {pt['loss_exact_copy']:.6f} -> after perturbation "
+                f"{pt['loss_after_perturbation']:.6f} (change {pt['change_vs_exact_copy']:+.6f} vs exact copy, "
+                f"{pt['change_vs_parent']:+.6f} vs parent); {verdict}; before any update: top-k within one parent "
+                f"{pt['fraction_topk_within_one_parent_after_perturbation']:.3f}, groups with distinct routing among "
+                f"copies {pt['groups_with_distinct_routing_among_copies_after_perturbation']}"
+            )
+        w, gd, gr = (
+            rt["fraction_topk_within_one_parent"],
+            rt["groups_with_distinct_routing_among_copies"],
+            rt["groups_routed"],
+        )
         print(
             f"INFO routing: top-k within one parent {w['step0']:.3f} at step 0 -> {w['after_training']:.3f} after "
             f"training; distinct W_gate matrices {rt['distinct_expert_matrices_after_training']} "
-            f"(expected {rt['expected_if_symmetry_held']} if the copy symmetry held, max {rt['max_distinct']})"
+            f"(expected {rt['expected_if_symmetry_held']} if the copy symmetry held, max {rt['max_distinct']}); "
+            f"distinct routing among copies {gd['after_training']}/{gr['after_training']} routed groups after training "
+            f"({gd['step0']}/{gr['step0']} at step 0, {rt['groups_total']} groups in all); symmetry broken: "
+            f"{'yes' if rt['symmetry_broken'] else 'no'}"
         )
         print(
             f"INFO hardware: {report['hardware_type']}; "

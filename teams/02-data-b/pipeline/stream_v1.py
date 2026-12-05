@@ -380,6 +380,9 @@ def source_workers(sources_csv):
             if w not in WORKER_CLASSES:
                 raise WorkerClassError(f"{sources_csv}: pack {r.get('pack_id')} has worker {w!r}, not one of "
                                        f"{', '.join(WORKER_CLASSES)}")
+            if r["pack_id"] in out and out[r["pack_id"]] != w:
+                raise WorkerClassError(f"{sources_csv}: pack {r['pack_id']} is listed twice with different workers "
+                                       f"({out[r['pack_id']]} and {w})")
             out[r["pack_id"]] = w
     return out
 
@@ -394,10 +397,16 @@ def queue_from_sha256sums(folder, worker, left_out=None, known=None):
     """One part per shard of the worker class `worker`: the files of a folder's SHA256SUMS ('<sha256>  <relative
     path>'), grouped by the shard id (the file name before its first '.'). Each file's url is its local path. A shard's
     class is its pack's in `known` (default: the repository's source list; the pack is the shard id before
-    -<split>-<6 digits>); a shard of the other class is left out (its id appended to `left_out`), and a shard whose pack
-    is not in the source list takes `worker`. sample-1pct holds both classes, so it is queued once per class."""
+    -<split>-<6 digits>); a shard of the other class is left out (its id appended to `left_out`). The source list must
+    be there, and a shard whose pack is not in it is refused (the first one is named), never given `worker`.
+    sample-1pct holds both classes, so it is queued once per class."""
     if worker not in WORKER_CLASSES:
         raise WorkerClassError(f"worker class must be one of {', '.join(WORKER_CLASSES)}, not {worker!r}")
+    if known is None:
+        if not DEFAULT_SOURCES.is_file():
+            raise WorkerClassError(f"the repository's source list {DEFAULT_SOURCES} is not there, so the shards' worker "
+                                   "classes are unknown (run make-queue from the repository, or pass the list)")
+        known = known_workers()
     folder = Path(folder).resolve()
     parts = defaultdict(list)
     for line in (folder / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
@@ -409,11 +418,13 @@ def queue_from_sha256sums(folder, worker, left_out=None, known=None):
         if p.parent == folder:  # README, manifest: not part of a shard
             continue
         parts[p.name.split(".")[0]].append({"name": p.name, "url": str(p), "bytes": p.stat().st_size, "sha256": sha})
-    known = known_workers() if known is None else known
     out = []
     for k, v in sorted(parts.items()):
-        cls = known.get(_pack_of(k), worker)
-        if cls != worker:
+        pack = _pack_of(k)
+        if pack not in known:
+            raise WorkerClassError(f"shard {k}: its pack {pack} is not in the source list ({DEFAULT_SOURCES.name}), so "
+                                   "its worker class is unknown")
+        if known[pack] != worker:
             if left_out is not None:
                 left_out.append(k)
             continue

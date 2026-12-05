@@ -37,7 +37,7 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 
 | Rule | What the checker looks for | Files left out | They come back when |
 |---|---|---|---|
-| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 51 | The owner team writes the hardware type only |
+| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 50 | The owner team writes the hardware type only |
 | The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 88 | TSAI decides on Sat 5 Dec 2026 |
 
 The checker also finds a short GPU name without a word such as GPU next to it. 15 files use the same short word for a test or a task. `layout.json` lists them under `short_words`, and the checker still looks for every other hardware name in them.

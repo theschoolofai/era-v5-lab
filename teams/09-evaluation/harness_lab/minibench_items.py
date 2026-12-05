@@ -321,7 +321,23 @@ def load_items(cfg, profile, cache_roots, milu_spec_path):
         tasks[f"arith_v1_{kind}"] = arithmetic_items(kind, counts["arithmetic_per_kind"], cfg["arithmetic"]["seed"])
     for kind in cfg["latex"]["kinds"]:
         tasks[f"latex_v1_{kind}"] = latex_items(kind, counts["latex_per_kind"], cfg["latex"]["seed"])
+    tasks.update(indic_generation_items(cfg, counts["indic_gen_per_language"], cache_roots))
     return tasks
+
+
+def indic_generation_items(cfg, count, cache_roots):
+    """The 8 IndicGenBench tasks (minibench_indic_gen.py) from the suite's indicgenbench pin."""
+    import minibench_indic_gen as gen  # it imports Item from here
+
+    pin, slot = cfg["datasets"]["indicgenbench"], cfg["indic_generation"]
+    if (pin["revision"] != gen.COMMIT or dict(slot["languages"]) != gen.LANGUAGES
+            or slot["xquad_max_context_bytes"] != gen.XQUAD_MAX_CONTEXT_BYTES
+            or slot["crosssum_max_article_bytes"] != gen.CROSSSUM_MAX_ARTICLE_BYTES):
+        raise ValueError("minibench_v1.yaml indic_generation slot disagrees with minibench_indic_gen.py")
+    roots = {path.parents[1] for path in verified_files(cache_roots, pin)}  # <root>/github--…/<commit>/<dir>/<file>
+    if len(roots) != 1:
+        raise FileNotFoundError("Stage all eight IndicGenBench files in one eval cache (minibench_stage.py)")
+    return gen.load_indic_gen_items(roots.pop(), count=count, pins=pin["files"])
 
 
 def item_identity(tasks):

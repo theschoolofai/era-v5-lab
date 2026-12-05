@@ -86,7 +86,7 @@ def test_lane_with_a_missing_field_is_named_not_a_crash(plan):
 def test_every_rendered_task_name_maps_to_a_plan_source(plan):
     keys = {s["key"] for _, s in edp.sources(plan)}
     rows = json.loads(edp.MEASURED.read_text(encoding="utf-8"))["mini_benchmarks_rows"]["tasks"]
-    names = list(rows) + ["igb_xquad_hi_gen", "indicgen_crosssum_te_gold"]  # both IndicGenBench namings
+    names = list(rows) + ["igb_xquad_hi_gen", "igb_crosssum_te_gen"]
     assert {edp.task_source(n) for n in names} <= keys
     with pytest.raises(KeyError):
         edp.task_source("unknown_task")
@@ -174,8 +174,8 @@ def test_measured_file_covers_every_source_and_holds_no_local_paths(plan):
 def test_measured_minibench_rows_are_the_pinned_revision_2_items():
     rows = json.loads(edp.MEASURED.read_text(encoding="utf-8"))["mini_benchmarks_rows"]
     assert rows["suite_revision"] == 2
-    assert rows["items_sha256"] == "0531d97b5314505311ed70b05d938299fbca82bc35b36ffd000bd116845927e6"
-    assert sum(t["items"] for t in rows["tasks"].values()) == 1321  # 1,021 revision-1 + 300 LaTeX and science
+    assert rows["items_sha256"] == "5d833ac99267328b4362d51b185a7ee18c8826a7837eea0b404ee99e9745f3e9"
+    assert sum(t["items"] for t in rows["tasks"].values()) == 1521  # 1,021 revision-1 + 300 LaTeX and science + 200 IndicGenBench
 
 
 def test_table_has_one_row_per_source(plan):

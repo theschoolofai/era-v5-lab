@@ -14,6 +14,8 @@
   "train_batches": 256,
   "eval_batches": 2,
   "seed": 1234,
+  "perturb_eps": 0.0,
+  "perturb_seed_offset": 3,
   "review": null
  },
  "torch": "2.14.1",
@@ -37,6 +39,10 @@
   },
   "matches_pin": true
  },
+ "perturbation": {
+  "eps": 0.0,
+  "info": "not applied (exact copies kept, as in #1423); pass --perturb-eps"
+ },
  "router_grad_max_first_batch": {
   "info": "max |d loss / d router.gate.weight| on training batch 0, before any carried update",
   "grown": {
@@ -55,6 +61,7 @@
     "two_copies_moved": 30,
     "other": 0
    },
+   "groups_with_three_or_four_copies_moved": 0,
    "moved_slot_patterns": {
     "none": 66,
     "0 1": 30
@@ -76,6 +83,7 @@
     "two_copies_moved": 32,
     "other": 0
    },
+   "groups_with_three_or_four_copies_moved": 0,
    "moved_slot_patterns": {
     "none": 64,
     "0 1": 32
@@ -97,6 +105,7 @@
   "zero_copies_moved": 130,
   "two_copies_moved": 62,
   "other": 0,
+  "groups_with_three_or_four_copies_moved": 0,
   "moved_pairs_bit_identical": 62,
   "unmoved_copies_identical_to_snapshot": "124 of 124",
   "groups_never_routed_to": 130,
@@ -105,6 +114,6 @@
   "max_distinct": 768,
   "growth_factor": 4,
   "carried_updates": 200,
-  "seconds": 5.326
+  "seconds": 4.716
  }
 }

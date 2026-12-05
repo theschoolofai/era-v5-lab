@@ -28,8 +28,8 @@ MILU_SPEC = TEAM / "harness_code_indic" / "eval_mini_v0_spec.json"
 # R2 (TSAI, 3 Dec): science beyond ARC. MMLU-Pro is a Decision 7 diagnostic; F2 covers it from v3, while
 # Team 1's corpus pin is v2. Not "mmlu_...": Team 10's rollout gate decides on that prefix.
 SCIENCE_TASKS = {f"science_mmlu_pro_{category}_cloze" for category in ("biology", "chemistry", "physics")}
-# R2 Indic generation: IndicGenBench XQuAD-IN and CrossSum-IN (the suite's indic_generation slot; its item loader
-# comes in a separate PR). F2 covers them from v3.2 only. Not in Decision 7, so they also wait for TSAI's OK.
+# R2 Indic generation: IndicGenBench XQuAD-IN and CrossSum-IN (the suite's indic_generation slot; items from
+# minibench_indic_gen.py). F2 covers them from v3.2 only. Not in Decision 7, so they also wait for TSAI's OK.
 INDIC_GENERATION_TASKS = {f"igb_{task}_{lang}_gen" for task in ("xquad", "crosssum")
                           for lang in ("hi", "bn", "ta", "te")}
 # Gold text tasks score one reference continuation, encoded apart from the prompt with the tokenizer's IDs (the
@@ -46,8 +46,8 @@ INTERNAL_ONLY = {"hellaswag_cloze"}
 # Tasks whose scores may pick or block a config (proposed): the F2 v2 freeze set and locally generated items.
 CLEARED_PREFIXES = ("mmlu_cloze", "milu_", "arith_v1_", "latex_v1_")
 ITEM_PINS = {
-    "full": "0531d97b5314505311ed70b05d938299fbca82bc35b36ffd000bd116845927e6",
-    "quick": "c71ea2576e8763ece76030c8a1ca815ae019835d2b090e60fe205267ab036cc9",
+    "full": "5d833ac99267328b4362d51b185a7ee18c8826a7837eea0b404ee99e9745f3e9",
+    "quick": "940bdee6758a8769fb7aaa1104d33ffcc61306f65ee16d82a9917d6a1ccb0d3f",
 }
 # Suite revision 1 (#929): its 15 tasks render byte for byte the same in revision 2 (tests check this).
 REVISION_1_TASKS = ("arc_easy_cloze", "arc_challenge_cloze", "hellaswag_cloze", "mmlu_cloze", "milu_Hindi_cloze",

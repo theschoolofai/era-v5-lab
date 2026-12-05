@@ -3,7 +3,7 @@
 **Date:** 4 Dec 2026
 **Owner of this file:** Release
 
-`public_repo.py --scrub` wrote this list from main `ed0e4343`. Run it again for the current list.
+`public_repo.py --scrub` wrote this list from main `904f2eb2`. Run it again for the current list.
 
 ## What to clean, and how
 
@@ -38,18 +38,18 @@ file. The rule:
 | Team folder | Hardware names | Names of people | Machine names | Account ids or ARNs | IST time stamps | Home folder names | Run results | Held back, TSAI decides |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `01-data-a` | 1 | 68 | 4 | 0 | 3 | 0 | 50 | 0 |
-| `02-data-b` | 6 | 60 | 0 | 0 | 5 | 0 | 0 | 0 |
+| `02-data-b` | 6 | 60 | 0 | 0 | 7 | 0 | 0 | 0 |
 | `03-tokenizer` | 4 | 11 | 2 | 0 | 0 | 0 | 38 | 0 |
 | `04-ke2` | 3 | 1 | 0 | 0 | 0 | 0 | 0 | 31 |
-| `05-architecture` | 4 | 18 | 0 | 0 | 0 | 0 | 1 | 19 |
-| `06-performance` | 5 | 4 | 1 | 0 | 0 | 0 | 0 | 21 |
+| `05-architecture` | 4 | 18 | 0 | 0 | 2 | 0 | 1 | 19 |
+| `06-performance` | 5 | 4 | 1 | 0 | 1 | 0 | 0 | 21 |
 | `07-infrastructure` | 0 | 12 | 9 | 1 | 0 | 0 | 1 | 0 |
-| `08-monitoring` | 6 | 15 | 2 | 0 | 0 | 0 | 3 | 0 |
-| `09-evaluation` | 8 | 0 | 0 | 0 | 1 | 0 | 46 | 1 |
+| `08-monitoring` | 6 | 15 | 3 | 0 | 3 | 0 | 3 | 0 |
+| `09-evaluation` | 7 | 1 | 0 | 0 | 1 | 0 | 46 | 1 |
 | `10-post-training` | 11 | 67 | 0 | 0 | 5 | 0 | 80 | 11 |
 | `11-release` | 0 | 8 | 1 | 0 | 2 | 0 | 0 | 0 |
 | `12-quantization` | 3 | 0 | 0 | 0 | 0 | 1 | 2 | 5 |
-| **All** | 51 | 264 | 19 | 1 | 16 | 1 | 221 | 88 |
+| **All** | 50 | 265 | 20 | 1 | 24 | 1 | 221 | 88 |
 
 Each count is a number of files. The line in the lists below is the first one found, so check the whole file.
 Held-back files wait for TSAI's decision, not for a clean-up, so they are only counted here.
@@ -209,6 +209,8 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `mix/test_ke2_misspell_bn.py` | an IST time stamp | 29 |
 | `mix/test_ke2_names_bn.py` | a person's name | 122 |
 | `quality/indic_quality_v1.md` | a person's name | 3 |
+| `supply/non_parquet_v1.md` | an IST time stamp | 3 |
+| `supply/non_parquet_v1.py` | an IST time stamp | 1 |
 | `waste/indic_path_v1.md` | a person's name | 101 |
 
 ## `03-tokenizer`
@@ -267,6 +269,8 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `harness/week2/test_muon_zero_grad.py` | a person's name | 21 |
 | `jobs/evidence/2026-11-15-dryrun1/smoke.md` | a hardware name | 62 |
 | `tests/data/switches_off_main.json` | a person's name | 8 |
+| `tests/r6_reference_stack.py` | an IST time stamp | 3 |
+| `tests/test_r6_lattn_reversible.py` | an IST time stamp | 1 |
 | `tests/test_router_balance_arms.py` | a person's name | 5 |
 
 ## `06-performance`
@@ -281,6 +285,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `correctness/test_events.py` | a machine name | 30 |
 | `correctness/test_metrics.py` | a hardware name | 105 |
 | `correctness/test_mfu_method.py` | a hardware name | 189 |
+| `correctness/test_mixture_shard_numbering.py` | an IST time stamp | 3 |
 | `correctness/test_review_perfkit.py` | a hardware name | 86 |
 | `correctness/test_roofline.py` | a hardware name | 86 |
 
@@ -317,6 +322,9 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 |---|---|---:|
 | `alarms/README.md` | a person's name | 43 |
 | `alarms/core_nikshrimali.md` | a person's name | 1 |
+| `alarms/notify.py` | an IST time stamp | 369 |
+| `alarms/r1_alarms.md` | an IST time stamp | 5 |
+| `alarms/r1_rules.py` | an IST time stamp | 1 |
 | `alarms/rotation_murthyap63-a11y.md` | a person's name | by hand |
 | `alarms/rotation_pratik-2025.md` | a person's name | by hand |
 | `alarms/rotation_pyru.md` | a person's name | by hand |
@@ -331,6 +339,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `alarms/test_alert_injection_s9k96.py` | a person's name | 201 |
 | `alarms/test_alert_injection_sohamniyogi.py` | a person's name | 255 |
 | `alarms/test_alert_injection_swatibansal.py` | a person's name | 221 |
+| `alarms/tests/test_r1_alarms.py` | a machine name | 302 |
 | `clickhouse/check_rows.py` | a hardware name | 179 |
 | `clickhouse/load_node_logs.py` | a hardware name | 455 |
 | `clickhouse/tests/test_clickhouse.py` | a hardware name | 54 |
@@ -351,7 +360,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `harness_lab/logs/strip_bench.log` | a hardware name | 5 |
 | `harness_lab/logs/watcher_gpu_test.log` | a hardware name | 2 |
 | `harness_lab/tests/bench_strip.py` | a hardware name | 193 |
-| `val_bpb/README.md` | a hardware name | 163 |
+| `val_bpb/README.md` | a person's name | 3 |
 
 ## `10-post-training`
 
