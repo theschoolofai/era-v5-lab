@@ -168,6 +168,8 @@ def main(argv=None):
     ap.add_argument("--license", help="the pack's licence, written into the manifest (with --license-source)")
     ap.add_argument("--license-source", help="where that licence is recorded (with --license)")
     ap.add_argument("--index", type=int, default=0, help="number of the part's first shard within the pack and split")
+    ap.add_argument("--max-shards", type=int, default=0,
+                    help="refuse a part that needs more than this many shards (0: no limit). Streaming runs give each queue part a block of 64 shard numbers (TSAI, 4 Dec): --index first_shard, --max-shards the block")
     ap.add_argument("--tokens", type=int, default=2 ** 26, help="fill each shard up to this many tokens, then roll over")
     ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer whose sha256 is not --tokenizer-sha256")
     ap.add_argument("--dataset-version", help="the manifest's dataset_version (e.g. sample, corpus-v1); required unless --any-tokenizer")
@@ -176,6 +178,8 @@ def main(argv=None):
     ap.add_argument("--validation-seed", type=int, default=VALIDATION_SEED, help=f"the slice's seed (default {VALIDATION_SEED})")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
+    if a.index < 0 or a.max_shards < 0 or a.index + (a.max_shards or 1) > 10 ** 6:
+        sys.exit("shard_writer: --index and --max-shards must not be negative, and the shard numbers must stay below 1000000 (six digits)")
     problem = tokenizer_file_problem(a.tokenizer, None, True)
     if problem:
         sys.exit(f"shard_writer: {problem}")
@@ -272,6 +276,9 @@ def main(argv=None):
                 left_out["oversize"].append({"doc_id": doc_id, "n_tokens": n})
                 continue
             if cur["total"] + n > a.tokens:  # roll over: this shard is full, the doc opens the next one
+                if a.max_shards and index - a.index + 1 >= a.max_shards:
+                    sys.exit(f"shard_writer: {a.input} needs more than --max-shards {a.max_shards} shards (its block of shard numbers {a.index} to "
+                             f"{a.index + a.max_shards - 1} is full): make the part smaller or give it a bigger block")
                 manifests.append(finish(a, ctx, f"{pack_id}-{split}-{index:06d}", cur, rows_end=row))
                 index += 1
                 cur = new_shard(row)
