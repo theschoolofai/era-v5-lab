@@ -130,3 +130,13 @@ What this does not show:
 - It is a toy: 0.6M parameters, trained on the recall task itself, two seeds, one configuration. It is not language-model pretraining and says nothing about 49M to 100M, about natural text, or about what a position-free model loses on ordinary language modelling (not measured here).
 - A perfect score also means this test cannot rank position-free variants against each other; it only separates them from RoPE at long length.
 - No recalibration was involved, so it does not test the DroPE procedure, only the position-free end state at toy scale.
+
+## DroPE switch: position-free setting plus the recalibration config read (6 Dec)
+
+TSAI's closure item, "DroPE: turn the plan into a tested switch", and the lead's answer in G5: a tested switch is the position-free setting plus a config-read stub with no defaults for the recalibration stage. The recalibration run itself comes later.
+
+- **Position-free setting:** `model.rotary_fraction: 0` (this note's earlier section; default stays 1.0).
+- **Recalibration config read:** `lab5/long_context/recalibration.py`, `read_recalibration(config)`. It reads a `recalibration` block with four keys, `fraction`, `tokens`, `seq_len` and `lr`, and returns them. It has no defaults and chooses no value. A missing block, a missing or `None` key, a wrong type, a value out of range (`0 < fraction <= 1`; `tokens` and `seq_len` positive integers; `lr` positive) or an unknown key is refused with the key's name. It also refuses a model that is not position-free, because recalibration follows dropping RoPE. It neither requires nor forbids `model.qk_norm` (#893's flag, default off).
+- **Tests:** `tests/test_lab5_recalibration.py`, 12 tests. The values in it are fixture values for the tests only and are not a proposal. A check that the tests can fail: three planted faults (skip the missing-key check, drop the upper bound on `fraction`, accept a non-position-free model) fail 10, 1 and 3 tests.
+- **Gradient coverage:** `lab5/long_context/gradient_coverage_arms.py` runs #953's `scan` on the tiny fixture for baseline, `rotary_fraction=0`, `qk_norm` and both: 0 uncovered of 47, 47, 51 and 51 parameters (`results/gradient_coverage_position_free_switch.json`). It needs #953's `grad_coverage.py` present (run from its branch or after it merges). It says nothing about loss or speed.
+- **Not here:** the recalibration run, any value for the four keys (production values are TSAI's, from the briefing), a change to `data.seq_len` (stays empty), and anything at 49M to 100M.
