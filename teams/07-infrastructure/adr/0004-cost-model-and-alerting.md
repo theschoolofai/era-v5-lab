@@ -101,7 +101,7 @@ the last commit is LOW at 1.2 × interval, MEDIUM at 1.5 × and HIGH at 2 ×.
 
 ### 5. The catalog
 
-`metrics/catalog.yaml` is the single source: **74 metrics** in four areas (checkpoint 20, queue 21, health 24,
+`metrics/catalog.yaml` is the single source: **75 metrics** in four areas (checkpoint 20, queue 21, health 25,
 cost 9), each with its unit, direction, LOW / MEDIUM / HIGH thresholds, a plain-words "why it matters", the
 action, and the owner. [metrics_catalog.md](../support/docs/metrics_catalog.md) is generated from it
 (`python metrics/evaluate.py --render-md support/docs/metrics_catalog.md`), so the two never disagree.
@@ -162,7 +162,7 @@ Bad and accepted:
 - **No price is in the repo.** Results are in node-hours; a money figure needs the price given at run time. The
   decisions depend on ratios (waste share, the spot break-even ratio), not on the price.
 - The failure rate (MTBF) is a prior from published runs until our own incident records replace it after the dry runs.
-- 33 of the 74 metrics cannot be tested until we have GPUs and the cloud account.
+- 34 of the 75 metrics cannot be tested until we have GPUs and the cloud account.
 - A reserved capacity booking must be booked ahead and is paid whether or not we use it, so the run plan must be ready in time.
 
 ## Validation
