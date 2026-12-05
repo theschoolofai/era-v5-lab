@@ -187,6 +187,36 @@ def test_the_exit_code_and_no_build_on_a_planted_file():
         assert code == 0 and "PASS" in text and os.path.exists(os.path.join(out, "SHA256SUMS"))
 
 
+def test_the_scrub_list_names_each_file_with_what_to_clean_and_its_line():
+    files = {"hw.md": "one\nruns on " + MODELS[0] + "\n", "who.md": "x", "home.py": "p = '/home" + "/someone/x'\n",
+             "kas_y.py": "x = 1", "ok.py": "a = 1\n", "arn.py": "r = 'arn:aws:iam::" + "0" * 12 + ":role/x'\n",
+             "acct.md": "two\nAccountId: " + "1234" * 3 + "\n", "host.json": '{"host": "pop-' + 'os"}', "run.log": "loss 1.0\n",
+             "note.md": "one\nDecided at 19:20 IST by Some Per" + "son.\n"}
+    with tempfile.TemporaryDirectory() as d:
+        make_repo(d, files)
+        with open(os.path.join(d, "layout.json")) as h:
+            lay = json.load(h)
+        lay["left_out"] = {"a hardware name, until the owner team removes it": ["teams/01-a/code/hw.md"],
+                           "a person's name, until the owner team removes it": ["teams/01-a/code/who.md"],
+                           "held back until TSAI decides": ["teams/01-a/code/kas_y.py"]}
+        with open(os.path.join(d, "layout.json"), "w") as h:
+            json.dump(lay, h)
+        with open(os.path.join(d, "patterns.json"), "w") as h:
+            json.dump({"machine": [r"\bpop-" + "os\\b"], "names": ["Some Per" + "son"], "not_names": [], "skip_paths": []}, h)
+        code, text = run_tool(d, "--scrub", os.path.join(d, "scrub.md"), "--patterns", os.path.join(d, "patterns.json"))
+        scrub = pr.read(d, "scrub.md").decode("utf-8")
+        assert code == 0 and "scrub list: 8 file(s)" in text, text
+        for row in ("| `code/hw.md` | a hardware name | 2 |", "| `code/who.md` | a person's name | by hand |",
+                    "| `code/home.py` | a home folder name | 1 |", "| `code/arn.py` | an account id or ARN, a fake account | 1 |",
+                    "| `code/acct.md` | an account id or ARN | 2 |", "| `code/host.json` | a machine name | 1 |",
+                    "| `code/note.md` | a person's name | 2 |", "| `code/note.md` | an IST time stamp | 2 |",
+                    "| `01-a` | 1 | 2 | 1 | 2 | 1 | 1 | 1 | 1 |"):
+            assert row in scrub, row
+        assert "ok.py" not in scrub and "kas_y.py" not in scrub and "run.log" not in scrub
+        code, text = run_tool(d, "--scrub", os.path.join(d, "scrub2.md"), "--patterns", os.path.join(d, "none.json"))
+        assert code == 0 and "was not found" in pr.read(d, "scrub2.md").decode("utf-8")
+
+
 def test_only_the_commit_goes_in_and_its_name_is_recorded():
     with tempfile.TemporaryDirectory() as d:
         root, _ = make_repo(d, {"x.py": "a = 1\n"})

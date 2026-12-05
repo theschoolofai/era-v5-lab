@@ -1,6 +1,6 @@
 # Cross-Precision Quantized MoE RL Rollouts with Rollout Routing Replay (`W8A16` / `W4A16_g128` on `OLMoE-1B-7B`)
 
-> **Scope:** Public-model method study (`allenai/OLMoE-1B-7B-0125-Instruct` on MBPP), with no claim about the capstone model at the production scale TSAI sets. No MBPP item enters any lab data pool, chat template, or SFT/RL training set for the capstone model. Splits: MBPP `full` @ `4bb6404f`; the 24-prompt diagnostic uses the official `train` split only (`0` validation items, `0` test items), consistent with TSAI's 30 November ruling (`theschoolofai/era-v5-lab#1072`, condition (a): no MBPP test-split item in training). Note: this is a fixed-weight single-step Stage A diagnostic; multi-step RLVR convergence is tested separately in Stage B.
+> **Scope:** Public-model method study (`allenai/OLMoE-1B-7B-0125-Instruct` at revision `b89a7c4bc24fb9e55ce2543c9458ce0ca5c4650e` on MBPP), with no claim about the capstone model at the production scale TSAI sets. No MBPP item enters any lab data pool, chat template, or SFT/RL training set for the capstone model. Splits: MBPP `full` @ `4bb6404f`; the 24-prompt diagnostic uses the official `train` split only (`0` validation items, `0` test items), consistent with TSAI's 30 November ruling (`theschoolofai/era-v5-lab#1072`, condition (a): no MBPP test-split item in training). Note: this is a fixed-weight single-step Stage A diagnostic; multi-step RLVR convergence is tested separately in Stage B.
 
 ## 1. Question and Experimental Matrix
 
@@ -58,7 +58,7 @@ All 6 schemes ran on a single 24 GB cloud GPU with simulated symmetric per-chann
 
 ## 4. Stage B: Multi-Step Quantized MoE RLVR (`32` Updates/Arm, `256 x 4` Held-Out MBPP)
 
-To test whether Stage A's fixed-weight gains hold across live multi-step RLVR with trainable routers (`q_proj`/`v_proj` `lr=1.5e-5` + `mlp.gate.weight` `gate_lr=5e-6`, `16` rollout steps x `2` PPO epochs = `32` updates/arm, `dr_grpo + TIS(2.0)`, seed `1234`, `374` `train`-split RL pool, `256 x 4 = 1,024` unfiltered `test`-split held-out draws, `torch 2.10.0+cu128`, `grouped_mm`, single 80 GB cloud GPU, `1,738.6 s` total), we trained four matched arms (`B0..B3`). Two independent local replays of `analyze_s10b.py` produced byte-identical `RESULTS_STUDY10_B.json` (`eaddd45902c0b45d...`) and `RESULTS_STUDY10_B.md` (`bf75588b06674398...`).
+To test whether Stage A's fixed-weight gains hold across live multi-step RLVR with trainable routers (`q_proj`/`v_proj` `lr=1.5e-5` + `mlp.gate.weight` `gate_lr=5e-6`, `16` rollout steps x `2` PPO epochs = `32` updates/arm, `dr_grpo + TIS(2.0)`, seed `1234`, `374` official train problems (0 validation items, 0 test items), `256 x 4 = 1,024` unfiltered `test`-split held-out draws, `torch 2.10.0+cu128`, `grouped_mm`, single 80 GB cloud GPU, `1,738.6 s` total), we trained four matched arms (`B0..B3`). Two independent local replays of `analyze_s10b.py` produced byte-identical `RESULTS_STUDY10_B.json` (`eaddd45902c0b45d...`) and `RESULTS_STUDY10_B.md` (`bf75588b06674398...`).
 
 | Arm | Config | Updates | `pass@1` | `pass@4` | Held-Out Trunc | `no_function` | `mean_tok` | `H_mean` | Ep1 `K3` (16 steps) | Ep1 `f_out` | Ep1 Top-8 Flip (4 probed steps) | Ep2 `f_out` | Ep2 Clip | `g2/g1` |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -91,3 +91,49 @@ Key Stage B findings:
 - Does not establish real serving INT8/FP8 kernels (vLLM/SGLang/TensorRT-LLM), resident-memory/throughput speedups (simulated BF16 backup cache uses `46.4 GiB` vs `22.0 GiB` for `B0`), multi-seed variance, or transfer to the 16-expert / shared-expert capstone MoE.
 
 [Selected aggregate run logs](study10_run_evidence.json)
+
+## Reproduce the aggregate analysis
+
+**Not reproducible from this repository alone.** The aggregate reports and selected logs are public. The commands below require the retained study workspace, its analysis harness and the original inputs. Paths are relative to the named study workspace. The replay checks analysis of a recorded execution. It does not repeat model training.
+
+Workspace `study10_quant_moe_r3`. Harness SHA-256 `6dd32860a9ad4f76007c122c1928193d015b4f51f90014380d70c06d2cdf0bad`.
+
+```sh
+python3 exec/analyze_s10.py --raw attempt1/raw --out replay_output
+```
+
+Expected `RESULTS_STUDY10.json` SHA-256: `a59911774483dd9e8a5ed067f370eb7928c5a13627df45866257ed55bc1a4e5e`. Input SHA-256 values:
+
+```text
+bbe733fb5856002a9b59f54a41f3a37bc2cae2e55b7419eb5f2f8fa6c34232bc  attempt1/raw/stage_a/stage_a.json
+```
+
+Workspace `study10_quant_moe_r3`. Harness SHA-256 `0477875d76a4602bd600ab3e904eee127a8e874a0dcd0d0765e5aba4efcb49f1`.
+
+```sh
+python3 exec/analyze_s10b.py --raw stage_b/raw --out replay_output
+```
+
+Expected `RESULTS_STUDY10_B.json` SHA-256: `eaddd45902c0b45dcd4e4228a2f6aadd8dc4c396de385c7ff55331bcef9d6302`. Input SHA-256 values:
+
+```text
+424aaee388fd2bc52ae56f330d1ec199122c8dc4a2b56f68662ec8bd09fecafd  stage_b/raw/B0/arm.json
+6dbe2779db9e51299365225a4b3ac3e8a9ee3c8b7e11158ca66db48380d4865a  stage_b/raw/B0/config.json
+2510a43b4009a3304081c69f617c437535c8c4645c78efdb1f53ec8a81cff493  stage_b/raw/B0/heldout.json
+fc9651b04b47b64ec6c6e6ba88319df3286ccc7abf3f3b1978bc66393d029943  stage_b/raw/B0/steps.json
+43bc817210b132507f878b722de270b5aad9fe4aaa2d638aeb6bc60933c5f436  stage_b/raw/B1/arm.json
+16ec40612a1e2353f8fef2c3446e155615076bffd5cef901284cf6b768b8aebd  stage_b/raw/B1/config.json
+a73a012da84e062dd1c530eacbb24809c5d122e047b4ffde64939a38d5009750  stage_b/raw/B1/heldout.json
+79c97cefaeb0d9a96f1a3e1319c5ab5bce913bfcc2745806efd8a754272f66c4  stage_b/raw/B1/steps.json
+fb85dbaaf2848e310b6b9def468aa02b69136b8ec1c7a51d0ed1cb170a702ee3  stage_b/raw/B2/arm.json
+c10d8b024b72f5d277b9fe4d3b2b6bdd6b5182b623ad38d70adc71dc0126e301  stage_b/raw/B2/config.json
+b82027bac5b9b32726a94e943102ca294f870af0468f412ba76e0ded4a01ebd1  stage_b/raw/B2/heldout.json
+fb32eb6245243ddd15530d05406258a708a1c321c05e0fb574cd47d04a627b37  stage_b/raw/B2/steps.json
+be5435d9ed27ab065a962ff2c59ca1a9d7efb2771b633fc2f59ae18792b1a977  stage_b/raw/B3/arm.json
+3e2022538b5854e92098155c2bfb79e5163d9936488b6351c1533d645ea92883  stage_b/raw/B3/config.json
+bdb5453eef0bea2dce0b1dd87b40974ec1f5f0399328e677112727fcfeb285ae  stage_b/raw/B3/heldout.json
+0e17539e2c363c3ce44b4dc80bf52be29ff49d99391c538a9283f2cfccdf8ff5  stage_b/raw/B3/steps.json
+6523376aa48e133ec419e21cc583d42286346d05088be1545212a35b422e8c7b  stage_b/raw/stage0/heldout.json
+```
+
+Stage B matches the saved final analyses in `stage_b/analyzed1` and `stage_b/analyzed2`. The earlier output in `stage_b/out` has a different digest (`94f368363894714b1a7694f4dc834c701ee8870e8551748d829a9bd241123f0f`).

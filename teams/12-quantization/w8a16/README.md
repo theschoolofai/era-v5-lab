@@ -1,6 +1,6 @@
 # W8A16 for dryrun2-1234: the procedure, and the check against the bf16 export on minibench_v1
 
-**Status: the W8A16 run itself needs GPU run** (a GPU of compute capability 8.0 or higher: an L4, an A100 or newer). The Instructor asked for the exact vLLM command, the model files and the check; TSAI runs it and posts the log in the PR. **Everything up to the int8 step was run and validated** on a 16 GB class GPU below that capability, where the quantized step is refused (see below).
+**Status: the W8A16 run itself needs GPU run** (a GPU of compute capability 8.0 or higher). The Instructor asked for the exact vLLM command, the model files and the check; TSAI runs it and posts the log in the PR. **Everything up to the int8 step was run and validated** on a 16 GB class GPU below that capability, where the quantized step is refused (see below).
 
 Author: SomaKorada07 (Team 12, Quantization). Checkpoint: dry run 2 (`dryrun2-1234`, step 1,221).
 

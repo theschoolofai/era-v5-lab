@@ -1,12 +1,22 @@
 """The pipeline's clean stage: run a manifest's raw parts through a pinned clean.py, with sequential per-rule counts.
 
     python -I teams/01-data-a/pipeline/clean_job.py --config <run>/cfg/clean.json [--only <part> ...] [--resume]
+    python -I teams/01-data-a/pipeline/clean_job.py --config <run>/cfg/clean.json --claim <claim.json> --input-root <in> --out <dir>
 
 The config is the clean settings file (pipeline/clean.json: "clean", the path of the cleaner, and its pin "clean_sha256",
 "batch_size", "unsupported_policy") with what run_pipeline.py fills in (input_root, output_root, manifest, manifest_sha256,
 expected_parts, sample). The cleaner is read once: its sha256 must be the pin, and the file that was hashed is the file that
 runs. The input set is the manifest, checked by clean_manifest.validate (the check --plan runs too): any number of parts,
 as long as they match expected_parts.
+
+Streaming (--claim). A streaming worker cleans ONE part that need not be in the run's manifest: the run of record's
+cfg/clean.json pins a sample manifest, and a production part is not in it. --claim names a JSON file, {"schema":
+"part-claim-v1", "part": "<train|heldout>/<pack>/<file>.parquet", "sha256", "bytes", "rows"}, and the claimed part is the
+input set in place of the manifest: the manifest is not read, and the part is checked against the claim (its bytes and sha256
+before anything is written, its row count when it is read, its sha256 again after). The config is the same file in both
+modes, so the job summary's config_sha256 is the same for every part. The raw part may sit at <in>/<part> or alone in <in>
+(the stream's download folder). The summary records "scope": "streaming (claim)" and the claim; --claim and --only do not go
+together.
 
 Workers. "workers" in the config (pipeline/clean.json, default 1) is how many parts are cleaned at once, each part by one
 process; the biggest parts go first. The reports are put back in manifest order, so the output does not depend on the number
@@ -97,6 +107,8 @@ import clean_manifest
 
 POLICIES = ('passthrough_with_explicit_status', 'refuse')  # what to do with a pack the cleaner does not know
 REQUIRED = ('clean', 'clean_sha256', 'manifest', 'manifest_sha256', 'expected_parts', 'batch_size', 'unsupported_policy', 'audit_samples')
+CLAIM_SCHEMA = 'part-claim-v1'  # --claim: one streamed part, checked in place of the manifest
+CLAIM_SCOPE = 'streaming (claim)'
 HASH_FIELDS = (pa.field('text_hash', pa.string()), pa.field('key_words', pa.int32()))  # added with "text_hash": true
 clean = None  # the cleaner module, set by load_clean()
 
@@ -231,10 +243,31 @@ def manifest(config, only=()):
         raise JobError(str(exc)) from None
 
 
-def resolve_input(root, shard, hashes):
+def claimed(path):
+    """(input set, claim) of a streamed part: --claim's one part, in the manifest's shape; JobError when the claim is not a
+    part-claim-v1 object with a split/pack/file part, whole-number rows and bytes, and a hex sha256."""
+    try:
+        claim = read_json(path)
+    except (OSError, ValueError):
+        raise JobError(f'the claim {path} cannot be read as JSON') from None
+    if not isinstance(claim, dict) or claim.get('schema') != CLAIM_SCHEMA:
+        raise JobError(f'the claim {path} is not a {CLAIM_SCHEMA} object')
+    p = safe_path(claim.get('part'))
+    rows, size, sha = claim.get('rows'), claim.get('bytes'), claim.get('sha256')
+    if not (type(rows) is int and rows >= 0 and type(size) is int and size > 0 and isinstance(sha, str) and len(sha) == 64
+            and all(c in '0123456789abcdef' for c in sha)):
+        raise JobError(f'the claim {path} needs whole-number rows and bytes and a lowercase hex sha256')
+    shard = {'path': p.as_posix(), 'split': p.parts[0], 'pack_id': p.parts[1], 'rows': rows, 'bytes': size, 'sha256': sha}
+    return {'name': f'claim {p.as_posix()}', 'shards': [shard], 'total_docs': rows}, \
+        {k: claim[k] for k in ('schema', 'part', 'sha256', 'bytes', 'rows')}
+
+
+def resolve_input(root, shard, hashes, alone=False):
     p = safe_path(shard['path'])
     # Official layout split/pack/part, or the user's organized pack/split/part.
     candidates = [root / p, root / p.parts[1] / p.parts[0] / p.parts[2]]
+    if alone:  # a claimed part may also sit alone in root, as the stream downloads it
+        candidates += [root / p.name, *sorted(root.glob('*.parquet'))]
     for folder in (root / p.parts[0] / p.parts[1], root / p.parts[1] / p.parts[0]):
         candidates.extend(sorted(folder.glob('*.parquet')))
     for candidate in dict.fromkeys(candidates):
@@ -491,7 +524,7 @@ def process_part(source, shard, output, batch_size, audit_samples=0, write_failu
                         if text_hash:
                             out['text_hash'], out['key_words'] = hash_columns(text)
                         if signer is not None:
-                            signer.add(written, pack, doc_id, text)
+                            signer.add(written, pack, doc_id, text, row.get('url'))
                         written += 1
                         kept.append(out)
                     rows += 1
@@ -525,7 +558,8 @@ def process_part(source, shard, output, batch_size, audit_samples=0, write_failu
             signer.close()
         raise
     if signer is not None:
-        record = signer.write(signature_root, relative, shard['split'], pack, output_sha256)
+        record = signer.write(signature_root, relative, shard['split'], pack, output_sha256,
+                              url_column='url' in schema.names)
         signature = {'documents': record['documents'], 'code_documents': record['code_documents'],
                      'files': record['files']}
     result = {'part': relative, 'pack_id': pack, 'split': shard['split'],
@@ -672,6 +706,8 @@ def main(argv=None):
     parser.add_argument('--input-root', type=Path, help='the folder with the raw parts, instead of input_root in the config')
     parser.add_argument('--out', type=Path, help='the output folder, instead of output_root in the config; still restricted to ./out/<job>/')
     parser.add_argument('--only', action='append', default=[], help='manifest part path for a trial on some parts; repeatable')
+    parser.add_argument('--claim', type=Path, help='streaming: a part-claim-v1 JSON file naming the one part to clean, '
+                                                   'checked in place of the manifest (see "Streaming")')
     parser.add_argument('--resume', action='store_true', help='continue an interrupted job in its output folder (same as "resume": true in the config)')
     args = parser.parse_args(argv)
     started = time.monotonic()
@@ -710,8 +746,13 @@ def main(argv=None):
     if not (isinstance(required, list) and len(set(required)) == len(required) and all(isinstance(c, str) and c for c in required)):
         raise JobError('required_columns must be a list of different column names')
     resume = config.get('resume', False) or args.resume
+    if args.claim and args.only:
+        raise JobError('--claim names the one part to clean; it does not go with --only')
     load_clean(REPO / config['clean'], config['clean_sha256'])
-    data = manifest(config, args.only)
+    if args.claim:  # streaming: the claimed part, not the manifest, is the input set; the config is unchanged
+        data, claim = claimed(args.claim)
+    else:
+        data, claim = manifest(config, args.only), None
     shards = [s for s in data['shards'] if not args.only or s['path'] in args.only]
     if config['unsupported_policy'] == 'refuse':  # before the output folder is made: the run does not start
         refuse_unknown_packs(shards)
@@ -725,6 +766,8 @@ def main(argv=None):
         fingerprint['required_columns'] = required
     if minhash:  # likewise
         fingerprint['minhash'] = minhash_tools().spec(minhash)
+    if claim:  # likewise: a resume of a streamed part must be for the same claim
+        fingerprint['claim'] = claim
     state, resumed = open_output(output, fingerprint, resume)
     # A resumed job looks at every finished part before it changes anything, and keeps those that verify.
     kept, cleanup = plan_resume(output, shards, config['audit_samples'], minhash) if resumed else ({}, [])
@@ -733,7 +776,8 @@ def main(argv=None):
     # All inputs still to be cleaned are checksummed before creating or changing outputs (a kept part's input was
     # checked against the manifest when it was cleaned: its report records that sha256).
     hashes = {}
-    resolved = {s['path']: resolve_input(input_root, s, hashes) for s in todo}
+    resolved = {s['path']: resolve_input(input_root, s, hashes, alone=True) if claim else resolve_input(input_root, s, hashes)
+                for s in todo}
     lacking = {path: [c for c in required if c not in pq.read_schema(file).names] for path, file in resolved.items()} if required else {}
     lacking = {path: gone for path, gone in lacking.items() if gone}
     if lacking:  # before anything is written: the whole job would carry the gap into the corpus
@@ -759,7 +803,7 @@ def main(argv=None):
     provenance = {'sample':config.get('sample') or data.get('name'), 'manifest_sha256':config['manifest_sha256'],
                   'clean_sha256':fingerprint['clean_sha256'], 'runner_sha256':fingerprint['runner_sha256'],
                   'clean_path':config['clean'], 'config_sha256':digest(args.config), 'audit_samples':config['audit_samples'],
-                  'scope':'partial (--only)' if args.only else 'full manifest',
+                  'scope':CLAIM_SCOPE if claim else 'partial (--only)' if args.only else 'full manifest',
                   'optional_f2':False, 'python':sys.version.split()[0],
                   'packages':packages,
                   'rule_scope':{rid:sorted(packs) for rid,packs in clean.SCOPE.items()}}
@@ -769,6 +813,8 @@ def main(argv=None):
         provenance['required_columns'] = required
     if minhash:
         provenance['minhash'] = fingerprint['minhash']
+    if claim:
+        provenance['claim'] = claim
     print(json.dumps({'event':'start', 'selected_parts':len(shards), 'manifest_parts':len(data['shards']),
                       'sample_rows':data['total_docs'], 'clean_sha256':provenance['clean_sha256'],
                       'runner_sha256':provenance['runner_sha256'], 'scope':provenance['scope'],

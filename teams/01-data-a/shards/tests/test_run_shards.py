@@ -406,16 +406,27 @@ def test_the_dataset_version_is_checked_before_any_part_is_read(run, tmp_path, t
 
 # --- A04: parts with no document to write; A03: a run stopped part-way, run again -------------------------------------
 def test_an_emptied_part_and_a_part_left_out_whole_get_their_own_status_and_no_shard(tmp_path, monkeypatch, table):
-    mail = "someone.name" + "@" + "gmail.com"  # built at run time: pr-guard scans added lines for addresses
+    """A part dedup or F2 emptied has no doc (empty); a part whose every doc the writer leaves out has none to write
+    (all_left_out; here empty texts: an address no longer counts, the cleaner's business)."""
     parts = {("train", "pk-a/part-00000.parquet"): rows("pk-a", "a0_"),
-             ("train", "pk-b/part-00000.parquet"): [{"doc_id": f"b0_{k}", "text": f"write to {mail}\n", "url": "", "lang_label": "en",
-                                                     "pack_id": "pk-b"} for k in range(2)]}
+             ("train", "pk-b/part-00000.parquet"): [{"doc_id": f"b0_{k}", "text": "", "url": "", "lang_label": "en", "pack_id": "pk-b"}
+                                                    for k in range(2)]}
     run = make_run(tmp_path / "pipeline", monkeypatch, parts, f2_drop=["a0_0", "a0_1", "a0_2"])
     code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--pack", "pk-b")
     a, b = s["parts"]["train/pk-a/part-00000.parquet"], s["parts"]["train/pk-b/part-00000.parquet"]
     assert code == 0 and a["status"] == "empty" and a["rows_in_part"] == 0 and a["shards"] == []
-    assert b["status"] == "all_left_out" and b["left_out_docs"]["secret"] == ["b0_0", "b0_1"] and b["shards"] == []
+    assert b["status"] == "all_left_out" and b["left_out_docs"]["empty"] == ["b0_0", "b0_1"] and b["shards"] == []
     assert s["counts"]["empty"] == s["counts"]["all_left_out"] == 1 and s["counts"]["shards"] == 0 and not list(out.glob("*.bin"))
+
+
+def test_a_part_whose_texts_hold_addresses_is_written_whole(tmp_path, monkeypatch, table):
+    mail = "someone.name" + "@" + "gmail.com"  # built at run time: pr-guard scans added lines for addresses
+    parts = {("train", "pk-b/part-00000.parquet"): [{"doc_id": f"b0_{k}", "text": f"write to {mail}\n", "url": "", "lang_label": "en",
+                                                     "pack_id": "pk-b"} for k in range(2)]}
+    run = make_run(tmp_path / "pipeline", monkeypatch, parts)
+    code, out, s = go(run, tmp_path, table, "--pack", "pk-b")
+    e = s["parts"]["train/pk-b/part-00000.parquet"]
+    assert code == 0 and e["status"] == "written" and e["docs"] == 2 and e["left_out"]["secret"] == 0 and sum(e["left_out"].values()) == 0
 
 
 def stop_at(monkeypatch, where, n):
@@ -735,3 +746,37 @@ def test_a_writer_dies_with_a_killed_run_and_writes_nothing_after(tmp_path):
     time.sleep(12)                                        # longer than the writer's part
     assert not marker.exists()
 
+
+
+def test_first_shard_numbers_a_packs_shards_from_the_given_number(run, tmp_path, table):
+    """TSAI, 4 Dec: a streaming part gets a block of shard numbers from the queue (first_shard = part index * 64)."""
+    code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", "--first-shard", "32")
+    a0, a1 = (s["parts"][f"train/pk-a/part-0000{k}.parquet"] for k in (0, 1))
+    ids = [x["shard_id"] for e in (a0, a1) for x in e["shards"]]
+    assert code == 0 and len(a0["shards"]) > 1 and ids == [f"pk-a-train-{k:06d}" for k in range(32, 32 + len(ids))]
+
+
+def test_max_shards_refuses_a_part_that_needs_a_bigger_block(run, tmp_path, table):
+    code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", "--max-shards", "1")
+    e = s["parts"]["train/pk-a/part-00000.parquet"]
+    assert code == 1 and e["status"] == "failed" and "--max-shards 1" in e["reason"]
+    assert not list(out.glob("pk-a-train-*.json"))  # nothing of the refused part is left as a finished shard
+
+
+def test_max_shards_equal_to_the_need_passes(run, tmp_path, table):
+    code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", "--first-shard", "64", "--max-shards", "64")
+    assert code == 0
+
+
+def test_bad_first_shard_and_max_shards_are_refused(run, tmp_path, table):
+    for flags in (["--first-shard", "-1"], ["--max-shards", "-3"], ["--first-shard", "999990", "--max-shards", "64"]):
+        with pytest.raises(SystemExit) as e:
+            go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", *flags)
+        assert e.value.code == 2, flags
+
+
+def test_first_shard_is_one_of_the_settings_of_an_out_folder(run, tmp_path, table):
+    go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40")
+    with pytest.raises(SystemExit) as e:
+        go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", "--first-shard", "64")
+    assert "was made with" in str(e.value) and "use a new --out" in str(e.value)

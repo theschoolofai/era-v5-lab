@@ -24,7 +24,7 @@ This plan says what the public repository holds: its layout, its licence, its RE
 | `06-performance` | The loader and the fast training parts with their tests | `dataio`, `models`, `kernels`, `correctness` |
 | `07-infrastructure` | Checkpoints, job queue and health checks | `ckpt`, `common`, `queue`, `health`, `launch`, `slurm`, `metrics`, `adr`, `jobs/restore_test` |
 | `08-monitoring` | Dashboards and alarms | `alarms`, `clickhouse`, `grafana`, `metrics_logger`, `metrics` |
-| `09-evaluation` | The benchmark check of the training text and the checkpoint scorer | `decontam`, `harness_lab`, `harness` |
+| `09-evaluation` | The benchmark check of the training text and the checkpoint scorer | `decontam`, `fingerprints`, `harness_lab`, `harness`, `val_bpb` |
 | `10-post-training` | Tuning code (SFT, RL, Deletion Tuning), the RL verifiers, the chat format, the post-training benchmark and the licence table | `sft`, `rl-loop`, `rl`, `rl-data`, `dt`, `capstone`, `eval`, `chat-format`, `special-tokens`, `licences`, `tests`. `rl-loop` has no trainer until the held-back files return |
 | `11-release` | Style checker and the public texts | `style`, `checks`, `model_card`, `release` |
 | `12-quantization` | Quantization, export and the Ollama path | `scripts`, `ollama`, `tokenizer`, `quantize` |
@@ -76,7 +76,7 @@ Release found these by a search for licence words. Each team confirms that its f
 | What is left | Owner |
 |---|---|
 | The licence of the code, and where the repository is published | TSAI |
-| Confirm the row of the team folder. Data B ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7382599146)) and Data A ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7383779609)) confirmed theirs. So did Tokenizer, and Post-training ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7385581815)) | Each other team lead |
+| Confirm the row of the team folder. Data B ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7382599146)) and Data A ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7383779609)) confirmed theirs. So did Tokenizer, Post-training ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7385581815)) and Evaluation ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7404736115)) | Each other team lead |
 | Names of people: remove them, or leave the files out | The owner teams in `layout.json` |
 | Hardware names: write the type only | The owner teams in `layout.json` |
 | The held-back head: which files come in | TSAI, KE2 |
@@ -86,6 +86,8 @@ Release found these by a search for licence words. Each team confirms that its f
 | The placeholders of the README | The teams that the README names |
 
 Run `public_repo.py --list` for the file names. The tool does not judge the text of a file.
+
+The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each file to clean, what to clean, its line and its owner team. It covers hardware names, names of people, machine names, account ids and ARNs, IST time stamps and home folder names. It gives a rule and a count for run results. `public_repo.py --scrub <file>` writes it, with the patterns in `scrub_patterns.json`. Both stay in the lab repository, because they name people and machines.
 
 ## How it is built and tested
 

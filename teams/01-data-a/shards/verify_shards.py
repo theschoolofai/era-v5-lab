@@ -172,8 +172,11 @@ def check_shard(out, sid, m, ctx, bad, hashes):
     eos_name = ctx["tok"].id_to_token(ctx["spec"].eos_id)
     if m["dataset_version"] != "test" and eos_name != EOS_NAME:  # --any-tokenizer shards are always "test": the writer let them through
         bad(sid, f"the token at the EOS id {ctx['spec'].eos_id} is {eos_name!r}, not {EOS_NAME!r}")
-    if ctx["f2_set"] and m["decontam_set_sha256"] != ctx["f2_set"]:
-        bad(sid, f"decontam_set_sha256 {m['decontam_set_sha256'][:12]}…, the pipeline manifest's F2 set is {ctx['f2_set'][:12]}…")
+    if ctx["f2_set"] == "" and m["decontam_set_sha256"] != "":  # a no-F2 run (settings "f2"): no set may be named
+        bad(sid, f"decontam_set_sha256 {m['decontam_set_sha256'][:12]}…, but the folder's run has no F2 (not run by decision): "
+                 "it must be empty")
+    elif ctx["f2_set"] and m["decontam_set_sha256"] != ctx["f2_set"]:
+        bad(sid, f"decontam_set_sha256 {str(m['decontam_set_sha256'])[:12] or 'empty'}…, the pipeline manifest's F2 set is {ctx['f2_set'][:12]}…")
     if ctx["record_sha"] and m["cleaning_pipeline_sha256"] != ctx["record_sha"]:
         bad(sid, f"cleaning_pipeline_sha256 {m['cleaning_pipeline_sha256'][:12]}…, {RECORD} in the folder has {ctx['record_sha'][:12]}…")
 
@@ -286,22 +289,27 @@ def check_document(sid, k, meta, tokens, idx, ctx, bad):
             bad(sid, f"document {k} ({doc_id}): n_bytes, n_raw_bytes are {have}, its text gives {want}")
 
 
-def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, spec, allow_no_header_sha=False):
+def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, spec, allow_no_header_sha=False,
+           final=None, f2_set=None):
     """(problems, hashes). out: the shard folder; manifest: the run's pipeline_manifest.json (its final/ folder and F2 set);
     tokenizer: tokenizer.json; table: pack_table.json; summary: shards_summary.json as a dict, or None;
     spec: the ShardSpec (vocab size, EOS id, tokenizer sha256, optional special start) the shards must have;
     allow_no_header_sha: accept a .bin whose header slots 3-10 are zero (written before R5) instead of naming it; not in a
     folder whose summary was written with R5 (its settings record header_sha256_slots), where zeros are always named.
-    hashes: {file name: sha256} of every .bin, .idx.npy and .docs.parquet it read."""
+    hashes: {file name: sha256} of every .bin, .idx.npy and .docs.parquet it read.
+    Streaming provenance (R7): manifest None, with final (the folder the parts are under) and f2_set (the pinned set the
+    shards must name) given instead; there is no run-level cleaning_pipeline.json to compare the shard folder's with."""
     from tokenizers import Tokenizer
-    out, manifest = Path(out), Path(manifest)
+    if manifest is None and (final is None or f2_set is None):
+        raise ValueError("verify: give the run's manifest, or final and f2_set (streaming provenance)")
+    out = Path(out)
     problems, hashes = [], {}
 
     def bad(sid, message):
         problems.append(f"{sid}: {message}" if sid else message)
 
-    run = manifest.resolve().parent
-    pm = json.loads(manifest.read_text(encoding="utf-8"))
+    run = Path(manifest).resolve().parent if manifest is not None else None
+    pm = json.loads(Path(manifest).read_text(encoding="utf-8")) if manifest is not None else {}
     tok = Tokenizer.from_file(str(tokenizer))
     tok_sha = sha256(tokenizer)
     if tok_sha != spec.tokenizer_sha256:
@@ -314,13 +322,13 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
     r5_summary = isinstance(summary, dict) and "header_sha256_slots" in (summary.get("settings") or {})
     ctx = {"r5_summary": r5_summary, "keys": set(json.loads(TEMPLATE.read_text(encoding="utf-8"))) - set(pack_table.LICENCE),  # the licence fields are optional
            "table": pack_table.load(table), "tok": tok,
-           "tok_sha": tok_sha, "spec": spec, "special": special, "final": run / "final",
+           "tok_sha": tok_sha, "spec": spec, "special": special, "final": Path(final) if final is not None else run / "final",
            "norm": tok.normalizer.normalize_str if tok.normalizer is not None else (lambda t: t),
-           "f2_set": next((s.get("set_sha256") for s in pm.get("stages", []) if s.get("stage") == "f2"), None),
+           "f2_set": f2_set if f2_set is not None else next((s.get("set_sha256") for s in pm.get("stages", []) if s.get("stage") == "f2"), None),
            "record_sha": sha256(record) if record.is_file() else None, "content": True, "allow_no_header_sha": allow_no_header_sha}
     if ctx["record_sha"] is None:
         bad(None, f"{RECORD} is missing in {out}")
-    elif (run / RECORD).is_file() and sha256(run / RECORD) != ctx["record_sha"]:
+    elif run is not None and (run / RECORD).is_file() and sha256(run / RECORD) != ctx["record_sha"]:
         bad(None, f"{RECORD} in {out} is not the run's own ({run / RECORD}): the shards are from other processing, "
                   "so their documents are not compared with this run's final data")
         ctx["content"] = False
@@ -374,21 +382,32 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
     return problems, hashes
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, required=True, help="the shard folder")
-    ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
+    ap.add_argument("--manifest", type=Path, help="the run's pipeline_manifest.json (not needed for a streamed folder)")
+    ap.add_argument("--final", type=Path, help="a streamed folder (summary settings.provenance streaming): the folder the parts "
+                                               "are under, the F2 output or, for a no-F2 folder (settings.f2), the clean output; "
+                                               "the F2 set is then the pinned one, or empty for no-F2")
     ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json the shards were made with")
     add_spec_arguments(ap)
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
     ap.add_argument("--allow-no-header-sha", action="store_true",
                     help="accept shards whose .bin header has no tokenizer sha256 in slots 3-10 (written before R5); "
                          "not in a folder whose summary was written with R5")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     summary = a.out / SUMMARY
-    problems, _ = verify(a.out, a.manifest, a.tokenizer, a.pack_table,
-                         json.loads(summary.read_text(encoding="utf-8")) if summary.is_file() else None, spec=spec_from_args(a),
-                         allow_no_header_sha=a.allow_no_header_sha)
+    data = json.loads(summary.read_text(encoding="utf-8")) if summary.is_file() else None
+    streamed = ((data or {}).get("settings") or {}).get("provenance") == "streaming"
+    if streamed and a.final is None:
+        sys.exit(f"verify_shards: {summary} is a streamed folder: give --final <the F2 output its parts are under>")
+    import provenance
+    if not streamed and a.manifest is None:
+        sys.exit("verify_shards: --manifest is required (the folder is not a streamed one)")
+    no_f2 = ((data or {}).get("settings") or {}).get("f2") == provenance.F2_NOT_RUN  # the mode is read from the settings
+    stream = {"final": a.final, "f2_set": "" if no_f2 else provenance.f2_pin()} if streamed else {}
+    problems, _ = verify(a.out, None if streamed else a.manifest, a.tokenizer, a.pack_table, data, spec=spec_from_args(a),
+                         allow_no_header_sha=a.allow_no_header_sha, **stream)
     for p in problems:
         print(p, file=sys.stderr)
     print(f"verify_shards: {len(problems)} problem(s) in {a.out}")

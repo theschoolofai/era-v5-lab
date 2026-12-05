@@ -80,7 +80,6 @@ A document is left out, counted, and listed by doc_id in the shard's quality rep
 | a special id inside it | `tokenizers` turns a literal special string in the text (`<\|im_start\|>` in code) into its special id, even with `add_special_tokens=False`. Special ids: every added token marked special, and 130,725–131,071. The only special id in a shard is the EOS that ends each document |
 | `decode(ids)` is not the normalized text | the tokens must give back the text, as the tokenizer's normalizer changes it |
 | it encodes to no tokens | nothing to train on |
-| an email-like or secret-like string | pr-guard's patterns; personal data stays out |
 
 ## Where a shard's input comes from
 
@@ -171,7 +170,8 @@ any `validation` or `val` folder, are reported as `not_sharded`, which is not an
   order, so without a rollover `part-00001.parquet` is still `<pack>-train-000001`. The files are written flat in `--out`.
 - **No document to write:** a part with no rows (dedup or F2 removed them all) is `empty`; one whose every row the writer
   left out is `all_left_out`, with the doc_ids per reason in its summary entry (`left_out_docs`). Neither gets a shard, so
-  there is never a zero-token shard.
+  there is never a zero-token shard. The key backstop reports credential and private-key matches as `secret`.
+  Historical writer reports may also use `secret` for email matches.
 - **Restart:** each shard's manifest is written last (to `.tmp`, then renamed) and the summary is saved before the first shard and after every part.
   The same command run again into the same `--out` keeps every part already done whose shards have the sha256 their
   manifests give, removes what a stopped run left of the next one (its pack's files from that number on, and `.tmp`), and

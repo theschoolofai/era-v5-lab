@@ -1,6 +1,6 @@
 # Team 08 (Monitoring): Lab 5 evidence list
 
-Capstone Lab 5 brief (28 Nov), Team 08 block. Evidence owner: Sandeep Kunkunuru (Team 08 lead). Every row gives the
+Capstone Lab 5 brief (28 Nov), Team 08 block. Evidence owner: `sandeepkunkunuru` (Team 08 lead). Every row gives the
 merged PR, its merge commit on `main`, the file, and the command that reproduces the number. Checked on `main` at
 `9b25ed41` (2 Dec 2026). Run the Team 08 suite with `PYTHONPATH=teams/08-monitoring pytest teams/08-monitoring/ -q`.
 
@@ -47,8 +47,8 @@ curl -s -X POST -H 'Content-Type: application/json' \
    dry run 1), and the public MoE load balance panel reads the raw `expert_load` when a run has no `expert_load_imbalance`.
    **When the main run starts, change this saved default to the main run's id** (`public_v1.json` templating `run`,
    then re-import), or the public page keeps showing dry run 2.
-2. **The rota has no names yet, but the brief says the rota starts 28 Nov.** It stays an open item until Team 08
-   confirms the names in the team channel ([Rota](#rota)).
+2. **Rota: resolved.** Every day of the week has a person on watch and a backup, each confirmed in the
+   Team 08 channel ([Rota](#rota)).
 
 ## Tasks
 
@@ -56,7 +56,7 @@ curl -s -X POST -H 'Content-Type: application/json' \
 |---|---|---|---|---|
 | T1 | Log per-batch composition (Indic share, lane shares) and the data position next to loss | #925: `metrics_logger/composition.py`, `docs/composition_w5.md`; private panels 35-37 | `c2959217` | `pytest teams/08-monitoring/metrics_logger/test_composition.py -q`; dry run 2: 20,004,864 tokens seen at step 1,221 (`metrics_logger/dryrun2_composition.py`) |
 | T2 | Alarm if native Indic share leaves 8% ± a tolerance we propose | #925: `alarms/alarms.py` rule 8; tolerance **8% ± 1 point over 50 batches**, set for Team 06's MixtureLoader (worst batch 0.057 points off 8% on real shards, 0.156 on synthetic) and justified by the measured false-alarm rate (`alarms/indic_share_false_alarm.py` and `.log`, #1232 and this PR: 0 false pages in 200,000 clean batches with that loader; a lost Indic lane pages in 7 batches, a drift to 6% in 25). Fallback for a loader that does not hold the share: 100 batches, ± 3 points. `alarms/replay_dryrun2_indic_share.log` (sha256 `153425ab…`) | `c2959217`, `ae325196`, this PR | `python -I teams/08-monitoring/alarms/alarms.py --jsonl <dryrun2 + composition>`: `indic_share` page at **step 50** (first full 50-batch window) |
-| T3 | Show the rota and one test alarm | This file: [Rota](#rota) (**names open**) and [Test alarm](#test-alarm) | `110702c7` (#1233) | below |
+| T3 | Show the rota and one test alarm | This file: [Rota](#rota) (handles confirmed) and [Test alarm](#test-alarm) | `110702c7` (#1233) | below |
 
 ## Design tasks from TSAI
 
@@ -76,18 +76,21 @@ raw `expert_load`, defect 11 below).
 
 ## Rota
 
-**Open item:** who looks at the dashboard and answers its pages during the main run. The brief says the rota starts
-28 Nov; **the names are not confirmed yet**. Team 08 confirms them in the team channel, and this table is updated then.
-The duties below hold whoever is on watch.
+Who looks at the dashboard and answers its pages during the main run. Each member confirmed their days in the Team 08
+channel (2 to 3 Dec). Where two members asked for the same day, one is on watch and the other is the backup; swaps are
+agreed in the channel and this table is updated in the same week.
 
 | Day (IST) | On watch | Backup |
 |---|---|---|
-| Monday | TBD | TBD |
-| Tuesday | TBD | TBD |
-| Wednesday | TBD | TBD |
-| Thursday | TBD | TBD |
-| Friday | TBD | TBD |
-| Saturday, Sunday | TBD | TBD |
+| Monday | `sandeepkunkunuru` | `rajiviyer` |
+| Tuesday | `rajiviyer` | `sandeepkunkunuru`, `nitinranjansharma` |
+| Wednesday | `nikshrimali` | `rajiviyer` |
+| Thursday | `sandeepkunkunuru` | `rajiviyer` |
+| Friday | `nitinranjansharma` | `sandeepkunkunuru` |
+| Saturday | `nikshrimali` | `chapanduk` |
+| Sunday | `chapanduk` | `nikshrimali` |
+
+The backup takes the page when the member on watch has not answered it in the channel within 30 minutes.
 
 What the person on watch does: open the private dashboard at the start, middle and end of their day; for a **page**
 (spike_score, indic_share, eval_lag) or a **stop** (non_finite), post in the Team 08 channel within 30 minutes with the

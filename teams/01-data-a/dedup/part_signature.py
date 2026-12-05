@@ -23,8 +23,10 @@ FILES (one set per cleaned part; <stem> = the part's path under the signature ro
   <stem>.code.npy   uint64: the code-token hashes of the code documents, one block each (code_size)
   <stem>.wsh.npy    uint64: the word 5-gram hashes of every document, one block each (docs.npz "shingles")
   <stem>.numd.npy   S16 per document: blake2b-128 of the document's sorted (number, count) list (equal digests = equal numbers)
+  <stem>.url.npy    uint8 per document: 1 when its url is not empty, else 0 (also 0 when the part has no url column).
+                    All dedup.py's rule 2 needs, so the global job can apply it without the cleaned parts (a streamed run)
   <stem>.json       written last: settings, part, split, pack_id, documents, the cleaned part's sha256, the library
-                    versions and the sha256 of every file above. A part whose .json is missing or does not verify is not finished.
+                    versions, whether the part has a url column, and the sha256 of every file above. A part whose .json is missing or does not verify is not finished.
 
 USE
     signer = PartSigner(settings, spool_dir)         # settings: {"hashes": 128, "seed": 20261122, "k": 5}
@@ -49,9 +51,9 @@ from jaccard_matrix import shingles  # noqa: E402
 from minhash_overlap import hash_params, read_file, save_work, sha256_file, signature  # noqa: E402
 from overlap_rules import NUMBERS, code_shingles, domain  # noqa: E402
 
-FORMAT = "part_signature/2"
+FORMAT = "part_signature/3"
 DEFAULT_SETTINGS = {"hashes": 128, "seed": 20261122, "k": 5}
-SUFFIXES = (".sig.npy", ".csig.npy", ".docs.npz", ".code.npy", ".wsh.npy", ".numd.npy")
+SUFFIXES = (".sig.npy", ".csig.npy", ".docs.npz", ".code.npy", ".wsh.npy", ".numd.npy", ".url.npy")
 
 
 def check_settings(settings):
@@ -107,6 +109,7 @@ class PartSigner:
         self.a, self.b = hash_params(self.settings["hashes"], self.settings["seed"])
         self.rows, self.doc_ids, self.packs, self.words, self.nsh, self.shas, self.sigs = [], [], [], [], [], [], []
         self.code_rows, self.code_lines, self.code_sigs, self.code_sizes, self.numd = [], [], [], [], []
+        self.urls = []
         if spool_dir is not None:
             Path(spool_dir).mkdir(parents=True, exist_ok=True)
         # The word and code-token hashes go straight to disk (raw uint64), so memory does not grow with the part.
@@ -142,8 +145,8 @@ class PartSigner:
             with open(f.name, "rb") as src:
                 shutil.copyfileobj(src, out, 1 << 25)
 
-    def add(self, row, pack, doc_id, text):
-        """One kept document, in the order of the cleaned part (row = its row there)."""
+    def add(self, row, pack, doc_id, text, url=None):
+        """One kept document, in the order of the cleaned part (row = its row there); url: its url column's value."""
         np = self.np
         if self.rows and row <= self.rows[-1]:
             raise ValueError("rows must be added in increasing order")
@@ -154,14 +157,16 @@ class PartSigner:
         self.nsh.append(len(s)); self.shas.append(hashlib.sha256(key.encode("utf-8")).digest())
         self.sigs.append(signature(s, self.a, self.b)); self._spool("wsh", blob)
         self.numd.append(numbers_digest(key))
+        self.urls.append(1 if url else 0)
         if domain(pack) == "code":
             cblob, lines = code_shingles(text or "", pack)
             self.code_rows.append(len(self.rows) - 1); self.code_lines.append(lines); self.code_sizes.append(len(cblob) // 8)
             self.code_sigs.append(signature(np.frombuffer(cblob, dtype=np.uint64), self.a, self.b))
             self._spool("code", cblob)
 
-    def write(self, root, relative, split, pack_id, cleaned_sha256):
-        """Write the part's files under root; the .json last. Returns its record (for the part's report)."""
+    def write(self, root, relative, split, pack_id, cleaned_sha256, url_column=False):
+        """Write the part's files under root; the .json last. Returns its record (for the part's report).
+        url_column: whether the cleaned part has a url column (rule 2 counts parts without one, as dedup.py does)."""
         np = self.np
         stem = stem_of(root, relative)
         stem.parent.mkdir(parents=True, exist_ok=True)
@@ -174,11 +179,13 @@ class PartSigner:
             self._spool_to_npy("code", stem.with_suffix(".code.npy"))   # replaces save_work's empty one
             self._spool_to_npy("wsh", stem.with_suffix(".wsh.npy"))
             np.save(stem.with_suffix(".numd.npy"), np.array(self.numd, dtype="S16"))
+            np.save(stem.with_suffix(".url.npy"), np.array(self.urls, dtype=np.uint8))
         finally:
             self.close()
         record = {"format": FORMAT, "settings": self.settings, "normalize_id": NORMALIZE_ID, "versions": versions(),
                   "part": str(relative).replace("\\", "/"), "split": split, "pack_id": pack_id, "documents": n,
                   "code_documents": len(self.code_rows), "cleaned_part_sha256": cleaned_sha256,
+                  "url_column": bool(url_column),
                   "files": {sfx: sha256_file(stem.with_suffix(sfx)) for sfx in SUFFIXES},
                   "seconds": round(time.time() - self.started, 3)}
         tmp = stem.with_suffix(".json.tmp")
@@ -219,18 +226,21 @@ def verify(root, relative, settings=None):
 def sign_cleaned_part(job):
     """Sign one part that is already cleaned (offline back-fill; same files as the clean job writes)."""
     path, relative, split, out, settings = job
+    import pyarrow.parquet as pq
     signer, pack = PartSigner(settings, spool_dir=Path(out) / ".spool"), None
     try:
+        url_column = "url" in pq.read_schema(path).names
+        urls = pq.read_table(path, columns=["url"])["url"].to_pylist() if url_column else None
         for row, p, doc_id, text in read_file(path):
             pack = pack or p
             if p != pack:
                 raise ValueError(f"{path} holds more than one pack")
-            signer.add(row, p, doc_id, text)
+            signer.add(row, p, doc_id, text, urls[row] if urls is not None else None)
         cleaned_sha256 = sha256_file(path)
     except BaseException:
         signer.close()
         raise
-    return signer.write(out, relative, split, pack, cleaned_sha256)
+    return signer.write(out, relative, split, pack, cleaned_sha256, url_column)
 
 
 def main(argv=None):

@@ -305,7 +305,7 @@ def test_the_signer_spools_hashes_to_disk_and_cleans_up(tmp_path):
     signer.write(tmp_path / "sig", "train/en-a/part-00000.parquet", "train", "en-a", "0" * 64)
     assert not any((tmp_path / "spool").iterdir())
     rec = ps.verify(tmp_path / "sig", "train/en-a/part-00000.parquet")
-    assert rec["format"] == "part_signature/2" and set(rec["versions"]) >= {"numpy", "pyarrow", "pygments", "python"}
+    assert rec["format"] == "part_signature/3" and set(rec["versions"]) >= {"numpy", "pyarrow", "pygments", "python"}
     abandoned = ps.PartSigner({}, spool_dir=tmp_path / "spool")
     abandoned.add(0, "en-a", "x", "a b c d e f")
     abandoned.close()
@@ -358,12 +358,44 @@ def test_the_manifest_is_required_unless_explicitly_allowed(tmp_path, monkeypatc
     assert s["manifest_checked"]["parts"] == len(parts)
 
 
-def test_without_inputs_the_url_rule_is_named_as_a_possible_difference(tmp_path, monkeypatch):
+def with_urls(root, parts):
+    """Give every cleaned part a url column: a url for some documents, empty for the others, so rule 2 has work to do."""
+    import pyarrow as pa
+    for name in parts:
+        p = root / "inputs" / "cleaned" / name
+        t = pq.read_table(p)
+        urls = ["" if int(mh.hashlib.sha256(d.encode()).hexdigest(), 16) % 3 else f"https://example.org/{d}"
+                for d in t["doc_id"].to_pylist()]
+        pq.write_table(t.append_column("url", pa.array(urls, pa.string())), p)
+
+
+def test_without_inputs_rule_2_decides_from_the_has_url_bytes(tmp_path, monkeypatch):
+    """A streamed run has no cleaned parts: the has-url bytes give rule 2 what the url column gave it, so the drop list
+    and the copy kept are the same as with inputs."""
     parts = sample()
     write(tmp_path, parts)
+    with_urls(tmp_path, parts)
     sign_all(tmp_path, parts)
-    s = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs=""))
-    assert "rule 2 (url)" in s["same_as_single_machine_path"]
+    a = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, out="out/with_inputs"))
+    b = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs="", out="out/no_inputs"))
+    for f in ("drop_list.csv", "dedup/remove_list.csv", "dedup/dedup_log.jsonl"):
+        assert (tmp_path / "out/no_inputs" / f).read_bytes() == (tmp_path / "out/with_inputs" / f).read_bytes(), f
+    assert b["rule2_url_from"].startswith("signature files") and a["rule2_url_from"].startswith("cleaned parts")
+    rule2 = [r for r in read_csv(tmp_path / "out/no_inputs/drop_list.csv") if r["priority_rule"] == "2"]
+    assert rule2, "the sample must have a cluster that rule 2 decides"
+    d = json.loads((tmp_path / "out/no_inputs/dedup/dedup_summary.json").read_text())
+    assert d["rule2_url"]["status"] == "present" and d["rule2_url"]["parts_without_url"] == 0
+
+
+def test_a_part_without_a_url_column_is_counted_as_dedup_counts_it(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)                                                  # no url column at all
+    sign_all(tmp_path, parts)
+    a = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, out="out/with_inputs"))
+    b = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs="", out="out/no_inputs"))
+    da, db = (json.loads((tmp_path / o / "dedup/dedup_summary.json").read_text()) for o in ("out/with_inputs", "out/no_inputs"))
+    assert da["rule2_url"] == db["rule2_url"] and db["rule2_url"]["status"] == "absent"
+    assert (tmp_path / "out/no_inputs/drop_list.csv").read_bytes() == (tmp_path / "out/with_inputs/drop_list.csv").read_bytes()
 
 
 def test_a_leftover_json_that_is_not_a_parts_record_is_refused(tmp_path, monkeypatch):
@@ -430,3 +462,213 @@ def test_a_math_by_code_pair_is_decided_as_today_with_inputs(tmp_path, monkeypat
     assert any({p["pack_a"], p["pack_b"]} == {"code-go", "math-x"} for p in pairs)
     again = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs="", out="out/gd_noinputs"))
     assert again["mixed_code_text_pairs_unresolved"] >= 1
+
+
+def stream_store(root, parts, sig="out/sig", store="store"):
+    """A streamed run's store as stream_v1.py leaves it (R7): out/<part id>/ holds the part's part manifest and its
+    signature files, done/<part id>.json marks it finished, and queue.jsonl lists the parts. Built from signed parts."""
+    import shutil
+    s = root / store
+    queue = []
+    for name in parts:
+        split, pack, file = name.split("/")
+        pid = f"{pack}--{split}__{file}"
+        rel = name[: -len(".parquet")]
+        rec = json.loads((root / sig / f"{rel}.json").read_text())
+        up = s / "out" / pid
+        (up / "minhash" / rel).parent.mkdir(parents=True, exist_ok=True)
+        files = {}
+        for f in (root / sig / rel).parent.glob(Path(rel).name + ".*"):
+            shutil.copyfile(f, up / "minhash" / rel.rsplit("/", 1)[0] / f.name)
+            files[f.name[len(Path(rel).name):]] = mh.sha256_file(f)
+        pm = up / "parts" / split / f"{pack}/{file}.json"
+        pm.parent.mkdir(parents=True, exist_ok=True)
+        pm.write_text(json.dumps({"schema": "part-provenance-v1", "mode": "streaming",
+                                  "part": {"split": split, "part": f"{pack}/{file}", "pack_id": pack},
+                                  "clean": {"cleaned_part_sha256": rec["cleaned_part_sha256"],
+                                            "summary": {"output_rows": rec["documents"]}},
+                                  "minhash": {"files": files, "path": f"minhash/{rel}"}}))
+        (s / "done").mkdir(parents=True, exist_ok=True)
+        (s / "done" / f"{pid}.json").write_text(json.dumps({"part": pid}))
+        queue.append(json.dumps({"part": pid, "files": []}))
+    (s / "queue.jsonl").write_text("\n".join(queue) + "\n")
+    return s
+
+
+def stream_config(root, **over):
+    return gd_config(root, signatures=None, allow_no_manifest=False, store="store", queue="store/queue.jsonl", inputs="",
+                     out="out/gd_stream", **over)
+
+
+def test_a_streamed_run_gives_the_same_drop_list_as_the_signature_folder(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    stream_store(tmp_path, parts)
+    a = run_gd(monkeypatch, tmp_path, gd_config(tmp_path, inputs=""))
+    b = run_gd(monkeypatch, tmp_path, stream_config(tmp_path))
+    for f in ("drop_list.csv", "dedup/remove_list.csv", "overlap/overlap_matches.csv"):
+        assert (tmp_path / "out/gd_stream" / f).read_bytes() == (tmp_path / "out/gd" / f).read_bytes(), f
+    assert b["manifest_checked"]["part_manifests"] == len(parts) == b["manifest_checked"]["queue_parts"]
+    assert b["documents_in"] == a["documents_in"] and all(b["invariants"].values())
+
+
+def test_a_queued_part_that_never_streamed_stops_the_job(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    s = stream_store(tmp_path, parts)
+    lines = (s / "queue.jsonl").read_text().splitlines()
+    (s / "queue.jsonl").write_text("\n".join(lines + [json.dumps({"part": "en-a--never", "files": []})]) + "\n")
+    with pytest.raises(gd.Fatal, match="queued but not done=.*en-a--never"):
+        run_gd(monkeypatch, tmp_path, stream_config(tmp_path))
+    (s / "queue.jsonl").write_text("\n".join(lines[1:]) + "\n")           # an upload the queue does not list
+    with pytest.raises(gd.Fatal, match="uploaded but not queued"):
+        run_gd(monkeypatch, tmp_path, stream_config(tmp_path))
+
+
+def test_a_part_manifest_must_match_its_signature_files(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    s = stream_store(tmp_path, parts)
+    pm = next((s / "out").rglob("parts/**/*.parquet.json"))
+    m = json.loads(pm.read_text())
+    m["clean"]["cleaned_part_sha256"] = "0" * 64
+    pm.write_text(json.dumps(m))
+    with pytest.raises(gd.Fatal, match="do not match their part manifests"):
+        run_gd(monkeypatch, tmp_path, stream_config(tmp_path))
+    m["minhash"] = {"files": {}}
+    pm.write_text(json.dumps(m))
+    with pytest.raises(gd.Fatal, match="names no signature files"):
+        run_gd(monkeypatch, tmp_path, stream_config(tmp_path))
+
+
+def test_one_part_name_in_two_uploads_is_refused(tmp_path, monkeypatch):
+    import shutil
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    s = stream_store(tmp_path, parts)
+    first = sorted((s / "out").iterdir())[0]
+    shutil.copytree(first, s / "out" / "copy--of-first")
+    (s / "done" / "copy--of-first.json").write_text("{}")
+    with open(s / "queue.jsonl", "a") as f:
+        f.write(json.dumps({"part": "copy--of-first", "files": []}) + "\n")
+    with pytest.raises(gd.Fatal, match="in two uploads"):
+        run_gd(monkeypatch, tmp_path, stream_config(tmp_path))
+
+
+def test_a_streamed_run_takes_store_and_queue_only(tmp_path):
+    with pytest.raises(gd.Fatal, match="do not set signatures, manifest or allow_no_manifest"):
+        gd.load_config(gd_config(tmp_path, store="store", queue="q.jsonl"))
+    with pytest.raises(gd.Fatal, match="store needs queue"):
+        gd.load_config(gd_config(tmp_path, signatures=None, allow_no_manifest=False, store="store"))
+    with pytest.raises(gd.Fatal, match="queue is for a streamed run"):
+        gd.load_config(gd_config(tmp_path, queue="q.jsonl"))
+
+
+def test_write_atomic_leaves_the_old_file_or_the_whole_new_one(tmp_path):
+    p = tmp_path / "drop_list.csv"
+    gd.write_atomic(p, lambda f: f.write("old\n"))
+
+    def breaks(f):
+        f.write("half of the new")
+        raise OSError("disk full")
+
+    with pytest.raises(OSError):
+        gd.write_atomic(p, breaks)
+    assert p.read_text() == "old\n" and [x.name for x in tmp_path.iterdir()] == ["drop_list.csv"]
+    gd.write_atomic(p, lambda f: f.write("new\n"))
+    assert p.read_bytes() == b"new\n" and [x.name for x in tmp_path.iterdir()] == ["drop_list.csv"]
+
+
+def test_a_rerun_that_stops_midway_leaves_no_complete_summary(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    first = run_gd(monkeypatch, tmp_path, gd_config(tmp_path))
+    out = tmp_path / "out/gd"
+    assert first["status"] == "complete" and (out / "global_dedup_summary.json").is_file()
+
+    def stops(cfg, **kw):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(dedup, "run", stops)
+    with pytest.raises(KeyboardInterrupt):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path))
+    assert not (out / "global_dedup_summary.json").exists()                  # no old "complete" next to new files
+    assert not list(out.glob(".*.tmp"))
+
+
+def test_a_part_signed_in_an_older_format_is_named_and_must_be_signed_again(tmp_path, monkeypatch):
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    p = ps.stem_of(tmp_path / "out/sig", "train/en-a/part-00000.parquet").with_suffix(".json")
+    p.write_text(json.dumps(dict(json.loads(p.read_text()), format="part_signature/2")))
+    with pytest.raises(gd.Fatal, match="train/en-a/part-00000: format part_signature/2, sign again with /3"):
+        run_gd(monkeypatch, tmp_path, gd_config(tmp_path))
+    sign_all(tmp_path, {"train/en-a/part-00000.parquet": parts["train/en-a/part-00000.parquet"]}, out="out/sig")  # signing again
+    assert run_gd(monkeypatch, tmp_path, gd_config(tmp_path))["status"] == "complete"
+
+
+def rg_sample():
+    """sample() with en-a's part cut into sub-parts by ranges of row groups, named <part>__rg<first>-<last>.parquet
+    (__rg0000-0004: row groups 0 to 4), the last one holding a copy of a document of the first, so a duplicate pair
+    spans two sub-parts of one source file."""
+    parts = sample()
+    docs = parts.pop("train/en-a/part-00000.parquet")
+    parts["train/en-a/part-00000__rg0000-0004.parquet"] = docs[:3]
+    parts["train/en-a/part-00000__rg0005-0009.parquet"] = docs[3:]
+    parts["train/en-a/part-00000__rg0010-0010.parquet"] = [("a-copy", docs[0][1])]
+    return parts
+
+
+def test_sub_parts_named_with_an_rg_suffix_are_parts_like_any_other(tmp_path, monkeypatch):
+    parts = rg_sample()
+    write(tmp_path, parts)
+    v1, _ = run_mh(monkeypatch, tmp_path, config(tmp_path, "mh", "out/mh", workers=1))
+    monkeypatch.setattr(dedup, "REPO", tmp_path)
+    dedup.run({**dedup.DEFAULTS, "results": "out/mh", "inputs": "inputs/cleaned", "out": "out/v1dedup", "pack_order": PACKS,
+               "default_licence_usable": True})
+    sign_all(tmp_path, parts)
+    s = run_gd(monkeypatch, tmp_path, gd_config(tmp_path))
+    assert (tmp_path / "out/gd/overlap/overlap_matches.csv").read_bytes() == (v1 / "overlap_matches.csv").read_bytes()
+    assert (tmp_path / "out/gd/dedup/remove_list.csv").read_bytes() == (tmp_path / "out/v1dedup/remove_list.csv").read_bytes()
+    drops = read_csv(tmp_path / "out/gd/drop_list.csv")
+    named = {r["part"] for r in drops} | {r["kept_part"] for r in drops if r["kept_part"]}
+    assert any("__rg0010-0010" in n for n in named) and all(n.endswith(".parquet") for n in named)
+    assert {p["part"] for p in s["signature_parts"]} >= {f"train/en-a/part-00000__rg{r}.parquet"
+                                                         for r in ("0000-0004", "0005-0009", "0010-0010")}
+    stream_store(tmp_path, parts)                                         # the same parts streamed: the same drop list
+    run_gd(monkeypatch, tmp_path, stream_config(tmp_path))
+    assert (tmp_path / "out/gd_stream/drop_list.csv").read_bytes() == (tmp_path / "out/gd/drop_list.csv").read_bytes()
+
+
+def test_the_summary_says_h3_is_not_applied_and_an_h3_setting_is_refused(tmp_path, monkeypatch):
+    """TSAI, 4 Dec: the per-document drop list covers H1 and H2 only. Every summary says what is not applied, and why."""
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    s = run_gd(monkeypatch, tmp_path, gd_config(tmp_path))
+    h3 = s["not_applied"]["H3"]
+    assert h3.startswith("not applied") and "hi-en" in h3 and "H1" in h3 and "H2" in h3
+    with pytest.raises(gd.Fatal, match="unknown keys.*h3"):
+        gd.load_config(gd_config(tmp_path, h3={"matches": "h3_matches.csv", "remove": {"hi-en": True}}))
+
+
+def test_signature_size_counts_each_file_and_the_has_url_file_is_one_byte_per_document(tmp_path, capsys):
+    import signature_size
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    root = tmp_path / "out/sig"
+    s = signature_size.sizes(root)
+    assert s["parts"] == len(parts) and s["formats"] == {ps.FORMAT: len(parts)}
+    on_disk = sum(f.stat().st_size for f in root.rglob("*") if f.is_file() and ".spool" not in f.parts)
+    assert s["total"] == on_disk == sum(s["bytes"].values())
+    # a .npy file is a 128-byte header and the array: one uint8 per document
+    assert s["bytes"][".url.npy"] == s["documents"] + 128 * s["parts"]
+    assert signature_size.main([str(root)]) == 0
+    assert f"measured {s['bytes']['.url.npy']}" in capsys.readouterr().out
