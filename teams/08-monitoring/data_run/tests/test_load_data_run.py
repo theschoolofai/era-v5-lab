@@ -58,7 +58,7 @@ def test_each_status_from_the_store_files():
         "done/b.json": {"part": "b", "at": "2026-12-05T08:00:09Z", "counts": {"tokens": 700, "docs": 3, "shards": 1}},
         "claims/c.json": dict(CLAIM, part="c", status="released"),
         "state/c.json": {"part": "c", "attempt": 2, "status": "failed", "started": "2026-12-05T08:01:00Z",
-                         "updated": "2026-12-05T08:01:05Z", "error": "/home/someone/raw/c-0: sha256 mismatch"},
+                         "updated": "2026-12-05T08:01:05Z", "error": "/scratch/w7/raw/c-0: sha256 mismatch"},
     })
     rows = {r["part"]: r for r in (part_row("run1", q(p, 100, 23), store) for p in "abcd")}
     assert {p: r["status"] for p, r in rows.items()} == {"a": "in_progress", "b": "done", "c": "failed", "d": "waiting"}
@@ -72,10 +72,10 @@ def test_each_status_from_the_store_files():
 
 def test_no_error_text_path_or_url_is_kept():
     store = FakeStore({"state/c.json": {"part": "c", "attempt": 1, "status": "failed",
-                                        "error": "/home/someone/raw/c-0 on build-box-7: failed", "updated": "x"}})
+                                        "error": "/scratch/w7/raw/c-0 on build-box-7: failed", "updated": "x"}})
     row = part_row("run1", q("c", 5), store)
     text = json.dumps(row)
-    assert "/home" not in text and "build-box" not in text and "/data/" not in text
+    assert "/scratch" not in text and "build-box" not in text and "/data/" not in text
     assert set(row) == {"run_id", "part", "worker", "status", "stage", "attempt", "files", "bytes_in", "queue_bytes",
                         "tokens_out", "docs_out", "claimed_at", "downloaded_at", "done_at", "failed_at"}
 
