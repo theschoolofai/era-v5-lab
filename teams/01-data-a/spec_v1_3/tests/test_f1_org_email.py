@@ -91,7 +91,7 @@ def test_mailing_list_form_near_an_organisation_word_is_masked(cleaner):
 
 
 @pytest.mark.parametrize("pack", PROSE_PACKS)
-def test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop(cleaner, writer_keys, pack):
+def test_a_named_authors_address_is_masked_by_the_cleaner(cleaner, writer_keys, pack):
     text = f"Jordan Lee, Ph.D {addr()} National Council of Teachers of Mathematics. Let x = 2.\n"
     # the old cleaner kept this address, and the writer's old SECRET check (an e-mail was one of its forms) then left the document out.
     # Since #1276 the writer's backstop is key-only: it does not match an address, so the cleaner is the only thing that masks it.

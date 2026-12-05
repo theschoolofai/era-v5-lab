@@ -6,7 +6,7 @@ IDs, hashes and counts only; no document text.
 
 | | |
 |---|---|
-| Commit | upstream main `5503ddbb3b0058ceb2a1dfc4b33f5c98d987b942` (#1444) plus this folder and the test-only fix to `spec_v1_1/tests/test_f1_org_email.py` and `spec_v1_3/tests/test_f1_org_email.py`; no other change in the tree ([`environment.txt`](environment.txt): 2 changed files outside this folder; its commit line is the commit the run was on, on top of `5503ddbb`) |
+| Commit | **The results are for upstream main `407a0894` (#1223)** plus this PR's changes: this folder and the test-only fix to `spec_v1_1/tests/test_f1_org_email.py` and `spec_v1_3/tests/test_f1_org_email.py`; no other change in the tree. The first run of this PR was on `5503ddbb` (#1444); every output below except the test file names is byte-identical between the two. The commit line in [`environment.txt`](environment.txt) is the local checkout the run was on (`407a0894` plus this PR), not a commit of upstream main. |
 | Cleaner | `spec_v1_3/clean.py`, SHA-256 `5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a`, `CLEANER_VERSION = "1.3"` |
 | Inputs | the 38 sample packs (`week1-packs`, 500 documents each); SHA-256 of every file in [`input_packs.sha256`](input_packs.sha256). All 38 are the hashes the repository already records for these packs. |
 | Environment | [`environment.txt`](environment.txt): Python 3.12.16, tree-sitter 0.26.0, tree-sitter-language-pack 1.22.1 (the versions of the R6 evidence), macOS arm64 |
@@ -23,6 +23,8 @@ It runs, in order: [`config_check.py`](config_check.py), the cleaner rebuild fro
 `spec_v1_3/scripts/compare_v1_2_v1_3.py` and the four test suites one at a time (`spec_v1_1/tests` and `spec_v1_3/tests` share file names).
 `clean()` imports `tree_sitter_language_pack` when a rule hits code and raises without it, so the parser must be installed; the `pipeline` and `ke2`
 suites also need torch, tokenizers, pandas and regex.
+The script exits non-zero when any check fails (`set -o pipefail`, and an explicit check of the exit code of `config_check.py`, the rebuild, the harm
+run and the pack hashes); `run_current_harm.py` exiting 1 for a pack that is not PASS is expected and is not a failure.
 
 ## Results
 
@@ -47,7 +49,8 @@ suites also need torch, tokenizers, pandas and regex.
 ## Findings
 
 1. **6 test errors on main, from a rename in the shard writer, not from the cleaner; fixed here with a test-only change.**
-   `test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop` (math-finemath, math-megamath, sci-finepdfs) in
+   `test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop` (math-finemath, math-megamath, sci-finepdfs), now renamed
+   `test_a_named_authors_address_is_masked_by_the_cleaner`, in
    `spec_v1_1/tests/test_f1_org_email.py` and `spec_v1_3/tests/test_f1_org_email.py` failed at setup: its fixture read the `SECRET` pattern from
    `shards/shard_writer.py`, and #1276 (`2c58c890`, 4 Dec, after the R6 evidence) replaced it with the key-only `KEY_PATTERN`, so the writer no longer
    drops a document for an e-mail address. Renaming alone would not do: the test asserted that the writer's pattern matches the address, and
@@ -73,3 +76,9 @@ suites also need torch, tokenizers, pandas and regex.
 - The four-real-parts check of the R6 evidence (`spec_v1_3/scripts/real_part_keys.py`, [`../2026-12-04-r6-cleaner-v1-3/real_part_keys.txt`](../2026-12-04-r6-cleaner-v1-3/real_part_keys.txt)):
   not re-run, because the raw TSAI parts were not available here.
 - The production input set: this checks the 38 sample packs, not the run's input manifest (`manifest_sha256` in the run config), which comes from TSAI.
+- The writer's five newer key formats. The key backstop of #1276 has five formats added after the old five (Google, GitHub fine-grained,
+  Stripe live keys, JWTs, Slack webhook URLs), and its comment says cleaner v1.3 masks them. v1.3 does not mask Stripe live keys or JWTs on
+  non-code packs, or Slack webhook URLs on any pack, and the R6 real-part check counted only the old five formats. Team 1's second reader found,
+  on raw sample v0 (1,445,740 documents), 43 documents with one of the five; after v1.3 the writer would still leave out 2 as `secret`:
+  cadj-commits `770fdccce46127f0` (JWT) and code-python `271ed767a89fcb1c` (Slack webhook). The backstop does its job; masking them is for a card
+  in the next spec, outside this PR.

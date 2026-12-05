@@ -1,5 +1,7 @@
-commit:   ba8238c4c79988bf8edd38034ae5d47c17422628 (upstream main, theschoolofai/era-v5-lab)
+commit:   d2a6772e1ccf1a0baacf6ac83c5837a7202546d3 (the checked-out commit; the README names the upstream main commit it is based on)
 tree:     2 changed files outside this folder
+           M teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py
+           M teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py
 python:   3.12.16
 tree-sitter:               0.26.0
 tree-sitter-language-pack: 1.22.1
