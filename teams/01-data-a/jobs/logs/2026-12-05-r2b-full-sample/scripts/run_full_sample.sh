@@ -23,7 +23,7 @@
 #   all     every signed part, nothing left out (a dry run)
 #
 # Steps (a finished step is skipped when the script is run again):
-#   00  environment: commit, python and library versions, CPU type, cores, RAM (no host name)
+#   00  environment: commit, python and library versions, platform (CPU only, architecture, OS; no machine details)
 #   01  sign every cleaned part in format 3 (part_signature.py back-fill; it skips parts already signed)
 #   then per store, in <BASE>/<store>/ with logs in <LOG>/<store>/:
 #   02  build the store and its two queues from the signed parts (build_store.py; files hard-linked)
@@ -66,10 +66,7 @@ timed() {   # <name> <command...>: /usr/bin/time -v record in <name>.time, outpu
 {
   echo "git      $(git rev-parse HEAD) ($(git status --porcelain --untracked-files=no | wc -l) tracked files changed)"
   "$PY" -I -c 'import platform, numpy, pyarrow, pygments, scipy; print("python", platform.python_version(), "numpy", numpy.__version__, "pyarrow", pyarrow.__version__, "pygments", pygments.__version__, "scipy", scipy.__version__)'
-  echo "cpu      $(lscpu | sed -n 's/^Model name:\s*//p'), $(nproc) logical cores"
-  echo "ram      $(free -g | awk '/^Mem:/ {print $2}') GiB"
-  echo "os       $(uname -sr)"
-  echo "disk     $(df -h --output=avail "$REPO" | tail -1 | tr -d ' ') free where the repository is"
+  echo "platform CPU only, $(uname -m | sed 's/^x86_64$/x86/'), $(uname -s)"
 } | tee "$LOG/00_env.txt"
 
 # 01 sign (format 3); resumable: parts whose files verify against the same cleaned part are not signed again.

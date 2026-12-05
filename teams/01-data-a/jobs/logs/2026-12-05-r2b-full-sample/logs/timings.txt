@@ -1,5 +1,5 @@
 # Wall time and peak memory of every step, from /usr/bin/time -v (one line each; the full records are not kept).
-# Linux laptop, 8-core x86 CPU (16 threads), 14 GiB RAM, NVMe SSD; warm page cache for the set-b runs.
+# CPU only, x86, Linux; warm page cache for the set-b runs.
 step                                       wall     max_rss_kb     user_s   system_s
 01_sign                                11:04.49        1030948    3796.67      49.85
 01_sign_again                           0:20.21          31128       6.02       2.63

@@ -51,8 +51,8 @@ split" of `pipeline/README.md` (#599) is that copy.
 
 ### Time and memory
 
-Linux laptop, AMD Ryzen 7 6800H (8 cores, 16 threads), 14 GiB RAM, NVMe SSD, Python 3.12.15, numpy 2.4.3, pyarrow
-23.0.1, pygments 2.21.0, scipy 1.15.3 ([`logs/00_env.txt`](logs/00_env.txt)). **Warm page cache**: the signature check
+CPU only, x86, Linux; Python 3.12.15, numpy 2.4.3, pyarrow 23.0.1, pygments 2.21.0, scipy 1.15.3
+([`logs/00_env.txt`](logs/00_env.txt)). **Warm page cache**: the signature check
 just before read every file, so the times are compute and cached reads, not a cold read of 8.3 GB.
 
 | Run | Wall | Peak RSS | Anonymous, peak | Largest job |
@@ -78,7 +78,9 @@ The sizing for the first 1T takes the share of documents in pairs from #1339's f
 `dedup/README_global_dedup.md` (lines 128, 138), and #1461's "~14 GB at the first 1T" for the last step. Without the copy
 it is **0.17%**, about 20x less. Band pairs per document measure 0.68 at 32x4 and 0.06 at 21x6, against
 `BAND_PAIRS = 2.9`. These are the sample's rates (a larger corpus usually has more copies), not sizes measured at
-scale. The sizing files are not changed in this PR (their owner updates them).
+scale. The sizing files are not changed in this PR: the correction is a follow-up PR by their owner, Kunal Sinha
+(@kunal2016), who wrote `first_1t_sizing.py` and the R2b sizing in `r2_scale_plan.md` and `README_global_dedup.md`
+(#1456, #1461).
 
 ## What was run
 
@@ -129,4 +131,4 @@ outputs (drop lists, summaries, configs) are reproducible with the command above
   one-lane equality, 24,110 removed, and 634,001 and 46,260 candidates with lanes.
 - Times with a cold page cache (read-bound), and anything at first-1T scale.
 - The 65 documents between #1339's 1,432,487 and the manifest's 1,432,552.
-- The sizing correction above.
+- The sizing correction above (follow-up PR by @kunal2016).
