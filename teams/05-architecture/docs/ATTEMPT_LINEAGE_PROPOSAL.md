@@ -22,7 +22,10 @@ After restoring state, before replaying metrics or training, the trainer writes
 - `reason`: `fresh` without a restored checkpoint, `rollback` for explicit
   `--from-step`, otherwise `resume`. An ordinary resume of rollback lineage says
   `resume`; its existing rollback records and permanent quality exclusion remain.
-  Native growth/puzzle initializers also follow the restored-state `resume` path.
+  Opt-in `--growth-initial` / `--puzzle-initial` invocations start a new stage:
+  they retain the attempt block, IDs and lineage, but omit only the `reason` key.
+  No null, fallback `resume` or new stage label is emitted. A later ordinary
+  checkpoint resume within that stage records `resume` normally.
 - `start_step`: restored step, or 0 for fresh startup.
 
 Every newly created row, including initial evaluation at step 0, receives
@@ -85,6 +88,33 @@ G8 must use each row's producer `attempt_id`, not overwrite replayed rows with
 the current manifest attempt ID. This proposal supplies metadata only; it does
 not change the existing G8 adapter or validate the pending G8 implementation.
 
-Before publishing: confirm these field names and parent fallback with G8/G7 and
-Shivanshu. In particular, confirm treating restored native initializers as `resume`
-and the deployment implications of strict source identity. No landing date is promised.
+Before marking ready: G7/G8 must agree the optional metadata and the missing
+initializer reason. G8 #1480 `d852a3c7` currently requires a reason, so initializer
+external-writer integration is pending its agreed validation update. This PR
+stays draft. Strict source-identity rollout remains separate.
+
+## Initializer reason correction and joint test (5 Dec 2026)
+
+The initializer exception is limited to the opt-in flags, not all growth runs.
+Growth enablement, model initialization and scientific validation are unchanged.
+The metadata test exercises initializer policy in the real trainer; it does not
+construct a full scientific initializer. It verifies IDs in the manifest, native
+checkpoint and actual G7 loader history, reason absence, and a later ordinary
+resume with the correct parent and `resume` reason.
+
+The optional real-trainer/G8 test is in `test_week2_attempt.py`. It skips when
+G8's lineage adapter is absent. It verifies writer ordering and per-row producer
+IDs for fresh start, committed resume, explicit rollback and native resume.
+It suppresses only the two existing rollback logger errors in a test mock;
+production guards are unchanged. Initializer-with-G8 integration is deliberately
+not claimed while its adapter still requires `reason`.
+
+
+Current correction validation on PyTorch 2.14.1+cpu: with G8 #1480 `d852a3c7`,
+G5 attempt tests, G8 adapter tests and G5 rollback tests passed with **42 passed,
+2 CUDA-only skips, 14 subtests passed**. The initializer metadata fixture retains
+IDs and parent/start-step fields and omits only reason; its subsequent ordinary
+resume preserves the producer and records resume. The four-case joint adapter
+test covers fresh, committed resume, explicit rollback and native resume, with
+real trainer rows and writer-order assertions. It does not claim G8 acceptance
+of a reason-less initializer block while that adapter validation is pending.

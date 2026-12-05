@@ -4,7 +4,7 @@ from uuid import uuid4
 import torch.distributed as dist
 
 
-def attempt_record(rows, start_step, reason, saved_attempt=None):
+def attempt_record(rows, start_step, reason, saved_attempt=None, *, stage_initializer=False):
     """Describe this invocation without relabeling any restored metrics.
 
     Prefer the last row's producer, not the checkpoint writer (a restore can
@@ -19,4 +19,9 @@ def attempt_record(rows, start_step, reason, saved_attempt=None):
     parent = source.get("attempt_id") if rows else source.get("id")
     if not isinstance(parent, str) or not parent:
         parent = None
-    return {"id": ids[0], "parent_id": parent, "reason": reason, "start_step": start_step}
+    record = {"id": ids[0], "parent_id": parent, "start_step": start_step}
+    # Initializers start a new stage. Keep attribution, but do not invent its
+    # reason or mislabel it as a continuation of the previous stage.
+    if not stage_initializer:
+        record["reason"] = reason
+    return record

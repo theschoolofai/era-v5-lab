@@ -1,4 +1,5 @@
 """Attempt lineage survives real G5 native and G7 checkpoint restores."""
+import argparse
 import copy
 from contextlib import contextmanager
 import json
@@ -43,6 +44,15 @@ class AttemptRecordTests(unittest.TestCase):
         self.assertEqual(rows, [{"step": 1, "attempt_id": "producer"}])
         self.assertEqual(attempt_record([], 0, "resume", {"id": "step-zero"})["parent_id"], "step-zero")
         self.assertIsNone(attempt_record([{"step": 1}], 1, "resume", {"id": "not-the-producer"})["parent_id"])
+
+    def test_stage_initializer_retains_identity_and_parent_but_omits_reason(self):
+        rows = [{"step": 0, "attempt_id": "source-stage"}]
+        record = attempt_record(rows, 0, "resume", stage_initializer=True)
+        self.assertEqual(UUID(record["id"]).version, 4)
+        self.assertEqual(record["parent_id"], "source-stage")
+        self.assertEqual(record["start_step"], 0)
+        self.assertNotIn("reason", record)
+        self.assertEqual(rows, [{"step": 0, "attempt_id": "source-stage"}])
 
     def test_nonzero_rank_uses_broadcast_id_without_generating_uuid(self):
         with patch("torch.distributed.is_available", return_value=True), \
@@ -121,6 +131,78 @@ class AttemptIntegrationTests(unittest.TestCase):
             extra = json.loads((store / latest["path"] / "extra_rank0.json").read_text())
             self.assertEqual(extra["loader"]["history"]["attempt"], c)
             self.assertEqual(extra["loader"]["history"]["rows"], rolled_rows)
+
+    def test_initializer_policy_keeps_manifest_rows_and_checkpoint_lineage(self):
+        # Exercise the real trainer's initializer metadata policy. Scientific initializer
+        # construction/validation is outside this monitoring-metadata fixture.
+        def initializer_policy(*args, **kwargs):
+            kwargs["stage_initializer"] = True
+            return attempt_record(*args, **kwargs)
+        with TemporaryDirectory() as temp, self.trainer(Path(temp)) as (run, committed):
+            root = Path(temp)
+            with patch.object(train_week2, "attempt_record", side_effect=initializer_policy):
+                manifest, rows, checkpoint = run("stage", *committed, "--checkpoint-at-start")
+            a = manifest["attempt"]
+            self.assertNotIn("reason", a)
+            self.assertEqual(checkpoint["attempt"], a)
+            self.assertTrue(all(row["attempt_id"] == a["id"] for row in rows))
+            store = root / "store/lineage"
+            latest = json.loads((store / "latest.json").read_text())
+            extra = json.loads((store / latest["path"] / "extra_rank0.json").read_text())
+            self.assertEqual(extra["loader"]["history"]["attempt"], a)
+            self.assertEqual(extra["loader"]["history"]["rows"], rows)
+            resumed, replayed, _ = run("resumed-stage", *committed, "--resume-committed")
+            self.assertEqual(resumed["attempt"]["reason"], "resume")
+            self.assertEqual(resumed["attempt"]["parent_id"], a["id"])
+            self.assertEqual(replayed, rows)
+
+    def test_real_trainer_with_g8_lineage_adapter(self):
+        # Optional joint contract test: standalone G5 keeps working with main's
+        # adapter; combining #1480 makes this test execute rather than skip.
+        with patch.object(sys, "path", [str(TEAM.parent / "08-monitoring/metrics_logger"), *sys.path]):
+            import g5_adapter
+        if not hasattr(g5_adapter, "lineage_tags"):
+            self.skipTest("Requires G8 attempt-lineage adapter from #1480")
+        hold_messages = {
+            "Draft rollback keeps --logger-factory on hold pending G8/G9 attempt-history agreement",
+            "Rollback lineage keeps --logger-factory on hold pending G8/G9 attempt-history agreement",
+        }
+        error = argparse.ArgumentParser.error
+        bypassed = []
+        def test_only_hold_bypass(parser, message):
+            if message in hold_messages:
+                bypassed.append(message)
+                return
+            return error(parser, message)
+        factory = g5_adapter.make_writer
+        opened = []
+        def checked_factory(out):
+            manifest = json.loads((Path(out) / "manifest.json").read_text())
+            self.assertIsInstance(manifest.get("attempt"), dict)
+            opened.append(Path(out).name)
+            return factory(out)
+        with TemporaryDirectory() as temp, self.trainer(Path(temp)) as (run, committed), \
+             patch.object(argparse.ArgumentParser, "error", test_only_hold_bypass), \
+             patch.object(g5_adapter, "make_writer", side_effect=checked_factory):
+            root = Path(temp)
+            logger = ["--logger-factory", "g5_adapter:make_writer"]
+            outputs = [
+                ("fresh", run("fresh", *committed, "--checkpoint-at-start", "--stop-after", "1", *logger)),
+                ("resume", run("resume", *committed, "--resume-committed", *logger)),
+                ("rollback", run("rollback", *committed, "--resume-committed", "--from-step", "1", *logger)),
+                ("native", run("native", "--resume", str(root / "rollback/checkpoint.pt"), *logger)),
+            ]
+            for name, (manifest, rows, _) in outputs:
+                emitted = [json.loads(line) for line in (root / name / "g8/metrics.jsonl").read_text().splitlines()]
+                self.assertEqual([r["attempt_id"] for r in emitted], [r["attempt_id"] for r in rows])
+                a = manifest["attempt"]
+                for row in emitted:
+                    self.assertEqual(row["written_by"], a["id"])
+                    self.assertEqual(row.get("parent_id"), a["parent_id"])
+                    self.assertEqual(row["reason"], a["reason"])
+                    self.assertEqual(row["start_step"], a["start_step"])
+        self.assertEqual(opened, ["fresh", "resume", "rollback", "native"])
+        self.assertGreaterEqual(len(bypassed), 2)
 
     def test_legacy_native_and_committed_history_is_not_relabelled(self):
         with TemporaryDirectory() as temp, self.trainer(Path(temp)) as (run, committed):

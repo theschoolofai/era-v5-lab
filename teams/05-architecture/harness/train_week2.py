@@ -1047,7 +1047,7 @@ def main():
     attempt = attempt_record(
         rows, completed,
         "rollback" if rollback_requested else "resume" if checkpoint is not None or args.resume_committed else "fresh",
-        source_attempt,
+        source_attempt, stage_initializer=bool(args.growth_initial or args.puzzle_initial),
     )
     manifest["attempt"] = attempt
     (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
