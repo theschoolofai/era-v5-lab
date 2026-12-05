@@ -388,6 +388,12 @@ and a row without text stop the stage.
 | `test_hub_to_part_v1.py` | 2 tests |
 
 
-## Shard numbers (TSAI decision, 4 Dec)
+## Shard numbers (TSAI decision, 4 Dec; revised 5 Dec after Team 2 and Team 6 review)
 
-Streamed parts of one pack must not number their shards from 000000 (two parts would write the same shard id, and the global drop list and the loader refuse that). Every queue part gets `first_shard`, the part's place in its pack times 64, so each part owns a block of 64 shard numbers. The stage command takes it as `{first_shard}`: `run_shards.py ... --first-shard {first_shard} --max-shards {max_shards}` (64). The writer refuses a part that needs more than 64 shards. The loader reads `<pack>-<split>-<6 digits>.json`, so a pack can have at most 15,625 parts (a bigger pack is refused when the queue is made). Gaps are fine for the loader (#1411).
+Streamed parts of one pack must not number their shards from 000000 (two parts would write the same shard id, and the global drop list and the loader refuse that). Every queue part gets `first_shard` and `max_shards`. The stage command takes them as `{first_shard}` and `{max_shards}`: `run_shards.py ... --first-shard {first_shard} --max-shards {max_shards}`. The writer refuses a part that needs more than `max_shards` shards.
+
+- The block is 64 shard numbers per part. The loader reads `<pack>-<split>-<6 digits>.json`, so a pack of up to 15,625 parts gets 64. A bigger pack gets the largest power of two that fits (27,938 files: 32; 1,000,000 files: 1). A pack of more than 1,000,000 parts is refused when the queue is made.
+- `first_shard` is the part's position in its WHOLE pack times the block. `make-queue --source-list` reads every sibling `source_list_v1_files*.csv` to find that position, so a pack that spans several lists (en-dclm over five) is numbered once, and the number does not depend on `--pack` or on the order of the queue.
+- A queue made with `--sha256sums` numbers a pack in the order of that one queue. A pack's parts must come from one `make-queue` run.
+- `--max-shards` is checked for each part file. One queue part is one Hub file, so this is exact for streaming.
+- A stage that uses `{first_shard}` refuses a queue entry that has none (a queue made before the blocks). Make the queue again.

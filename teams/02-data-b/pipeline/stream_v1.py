@@ -436,20 +436,52 @@ SHARD_BLOCK = 64  # TSAI, 5 Dec (was 16; Team 1 review: 21 of 33 FineWeb-2 files
 SHARD_NUMBER_LIMIT = 10 ** 6  # the loader reads <pack>-<split>-<6 digits>.json only
 
 
-def assign_first_shards(queue, block=SHARD_BLOCK):
-    """Give every part its `first_shard`: the part's place in its pack, in queue order, times `block`. The stage command gets it
-    as {first_shard}; the writer refuses a part that needs more than `block` shards (--max-shards). A pack with more parts than
-    SHARD_NUMBER_LIMIT // block is refused."""
-    seen = {}
+def pack_block(n_parts, block=SHARD_BLOCK):
+    """The block of shard numbers of every part of a pack with n_parts parts: `block` (64), or the largest power of two
+    below it that still fits six digits (a pack of 27,938 small files gets 32). A pack of more than SHARD_NUMBER_LIMIT parts
+    is refused."""
+    if n_parts > SHARD_NUMBER_LIMIT:
+        raise QueueRefused(f"pack with {n_parts} parts: its shard numbers would pass {SHARD_NUMBER_LIMIT - 1} (the loader reads "
+                           "six digits). Make the parts bigger.")
+    while block > 1 and n_parts * block > SHARD_NUMBER_LIMIT:
+        block //= 2
+    return block
+
+
+def assign_first_shards(queue, place=None):
+    """Give every part its `first_shard` and `max_shards`. The stage command gets them as {first_shard} and {max_shards}; the
+    writer refuses a part that needs more than max_shards shards. `place` maps a part name to (position in its pack, parts in
+    its pack): the position in the WHOLE pack, over every sibling file list (queue_from_source_list), so it does not depend on
+    --pack or on the queue order. Without it the position is the part's place in this queue."""
+    seen, totals = {}, {}
+    if place is None:
+        for p in queue:
+            pack = _pack_of(p["part"])
+            totals[pack] = totals.get(pack, 0) + 1
     for p in queue:
         pack = _pack_of(p["part"])
-        n = seen.get(pack, 0)
-        if (n + 1) * block > SHARD_NUMBER_LIMIT:
-            raise QueueRefused(f"pack {pack} has more than {SHARD_NUMBER_LIMIT // block} parts: its shard numbers would pass "
-                               f"{SHARD_NUMBER_LIMIT - 1} (the loader reads six digits). Make the parts bigger.")
-        p["first_shard"] = n * block
-        seen[pack] = n + 1
+        if place is None:
+            pos, total = seen.get(pack, 0), totals[pack]
+            seen[pack] = pos + 1
+        else:
+            pos, total = place[p["part"]]
+        block = pack_block(total)
+        p["first_shard"], p["max_shards"] = pos * block, block
     return queue
+
+
+def _pack_places(csv_path):
+    """(position in the pack, parts in the pack) of every file of every sibling source_list_v1_files*.csv, in file-name order
+    and then row order: a pack that spans several lists (en-dclm over five) is numbered once, not from 0 in each list."""
+    order, sizes = {}, {}
+    for f in sorted({*Path(csv_path).parent.glob("source_list_v1_files*.csv"), Path(csv_path)}):
+        with open(f, encoding="utf-8") as fh:
+            for r in csv.DictReader(fh):
+                pack, name = r["pack_id"], f"{r['pack_id']}--{r['path'].replace('/', '__')}"
+                if name not in order:
+                    order[name] = sizes.get(pack, 0)
+                    sizes[pack] = sizes.get(pack, 0) + 1
+    return {name: (pos, sizes[name.split("--", 1)[0]]) for name, pos in order.items()}
 
 
 def queue_from_source_list(csv_path, packs=None, sources=None):
@@ -470,7 +502,7 @@ def queue_from_source_list(csv_path, packs=None, sources=None):
             name = r["path"].replace("/", "__")
             out.append({"part": f"{r['pack_id']}--{name}", "worker": workers[r["pack_id"]], "files": [
                 {"name": Path(r["path"]).name, "url": url, "bytes": int(r["bytes"]), "sha256": r["sha256"]}]})
-    return assign_first_shards(out)
+    return assign_first_shards(out, _pack_places(csv_path))
 
 
 # ---- one part -----------------------------------------------------------------------------------------------------
@@ -648,7 +680,7 @@ def run_stages(part, raw, work, stages, python=sys.executable):
         if "first_shard" not in part and any("{first_shard}" in x for x in st["cmd"]):
             raise QueueRefused(f"{part['part']} has no first_shard: this queue was made before shard-number blocks. Make the queue again.")
         cmd = [fill(a, {"{in}": str(src), "{out}": str(out), "{part}": part["part"], "{python}": python,
-                        "{first_shard}": str(part["first_shard"]) if "first_shard" in part else "0", "{max_shards}": str(SHARD_BLOCK), "{here}": str(HERE)}) for a in st["cmd"]]
+                        "{first_shard}": str(part["first_shard"]) if "first_shard" in part else "0", "{max_shards}": str(part.get("max_shards", SHARD_BLOCK)), "{here}": str(HERE)}) for a in st["cmd"]]
         with open(work / f"{i:02d}-{st['name']}.log", "w", encoding="utf-8") as log:
             r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
         if r.returncode != 0:

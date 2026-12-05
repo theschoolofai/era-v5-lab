@@ -353,7 +353,7 @@ def main(argv=None):
     ap.add_argument("--pack", action="append", default=[], help="only this pack (repeatable)")
     ap.add_argument("--tokens", type=int, help="fill each shard up to this many tokens (shard_writer's default: 2^26)")
     ap.add_argument("--first-shard", type=int, default=0,
-                    help="the number of the first shard of each pack (default 0). A streaming part gets a block of 64 numbers from the queue: first_shard = part index * 16")
+                    help="the number of the first shard of each pack (default 0). A streaming part gets a block of 64 numbers from the queue: first_shard = part place in its pack * the block (64, or 32 for a pack of more than 15,625 parts)")
     ap.add_argument("--max-shards", type=int, default=0,
                     help="refuse a part that needs more than this many shards (0: no limit; streaming: 64)")
     ap.add_argument("--split", choices=sorted(SPLITS), default="train",

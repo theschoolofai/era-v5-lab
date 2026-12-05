@@ -3,7 +3,6 @@
 no AWS). Run from this folder:
     python3 test_stream_v1.py
 """
-import pytest
 import ast
 import base64
 import contextlib
@@ -2128,45 +2127,61 @@ class DoneRecord(Base):
             _script_commit_of(self.tmp / "plain")
 
 
+class ShardBlocks(unittest.TestCase):
+    """TSAI, 5 Dec: every queue part gets a block of shard numbers (64, or a power of two below it for a very big pack)."""
+
+    def test_every_queue_part_gets_a_block_of_64_shard_numbers_in_its_pack(self):
+        q = [{"part": "pk-a--x0.parquet"}, {"part": "pk-b--y0.parquet"}, {"part": "pk-a--x1.parquet"}, {"part": "pk-a--x2.parquet"}]
+        out = sv.assign_first_shards(q)
+        self.assertEqual([(p["part"], p["first_shard"], p["max_shards"]) for p in out],
+                         [("pk-a--x0.parquet", 0, 64), ("pk-b--y0.parquet", 0, 64), ("pk-a--x1.parquet", 64, 64), ("pk-a--x2.parquet", 128, 64)])
+
+    def test_a_big_pack_gets_a_smaller_block_and_a_too_big_pack_is_refused(self):
+        self.assertEqual(sv.pack_block(15_625), 64)
+        self.assertEqual(sv.pack_block(15_626), 32)
+        self.assertEqual(sv.pack_block(27_938), 32)
+        self.assertEqual(sv.pack_block(1_000_000), 1)
+        with self.assertRaisesRegex(sv.QueueRefused, "six digits"):
+            sv.pack_block(1_000_001)
+        big = [{"part": f"pk-a--f{i}.parquet"} for i in range(20_000)]
+        out = sv.assign_first_shards(big)
+        self.assertEqual((out[-1]["first_shard"], out[-1]["max_shards"]), (19_999 * 32, 32))
+        self.assertLess(out[-1]["first_shard"] + out[-1]["max_shards"], sv.SHARD_NUMBER_LIMIT + 1)
+
+    def test_a_pack_over_several_file_lists_is_numbered_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            head = "pack_id,hub_id,revision,path,bytes,sha256\n"
+            (d / "source_list_v1.csv").write_text("pack_id,worker\nen-dclm,shared\nin-hi,shared\n")
+            (d / "source_list_v1_files_english_1.csv").write_text(head + "".join(f"en-dclm,h/d,r,a/{i}.parquet,10,{'0' * 64}\n" for i in range(3)))
+            (d / "source_list_v1_files_english_2.csv").write_text(head + "".join(f"en-dclm,h/d,r,b/{i}.parquet,10,{'0' * 64}\n" for i in range(2)) + f"in-hi,h/i,r,c.parquet,10,{'0' * 64}\n")
+            first = {r["part"]: r["first_shard"] for r in sv.queue_from_source_list(d / "source_list_v1_files_english_1.csv")}
+            second = {r["part"]: r["first_shard"] for r in sv.queue_from_source_list(d / "source_list_v1_files_english_2.csv")}
+            self.assertEqual(sorted(first.values()), [0, 64, 128])
+            self.assertEqual(sorted(v for k, v in second.items() if k.startswith("en-dclm")), [192, 256])  # no number repeats
+            self.assertEqual(second["in-hi--c.parquet"], 0)
+            only = {r["part"]: r["first_shard"] for r in sv.queue_from_source_list(d / "source_list_v1_files_english_2.csv", packs={"en-dclm"})}
+            self.assertEqual(sorted(only.values()), [192, 256])  # does not depend on --pack
+
+    def test_the_stage_command_gets_first_shard_and_max_shards_filled_in(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            raw = d / "raw"
+            raw.mkdir()
+            stages = [{"name": "echo", "cmd": ["{python}", "-c", "import sys; open(sys.argv[1] + '/n.txt', 'w').write(sys.argv[2] + ' ' + sys.argv[3])",
+                                                "{out}", "{first_shard}", "{max_shards}"]}]
+            out = sv.run_stages({"part": "pk-a--x1.parquet", "first_shard": 64, "max_shards": 32}, raw, d / "work", stages)
+            self.assertEqual((out / "n.txt").read_text(), "64 32")
+            with self.assertRaises(sv.QueueRefused):  # a queue from before the blocks has no first_shard: refused, not numbered from 0
+                sv.run_stages({"part": "pk-a--x9.parquet"}, raw, d / "work2", stages)
+
+    def test_the_stage_files_pass_first_shard_and_max_shards_to_the_writer(self):
+        import json
+        for name in ("stages_team1_template.json", "stages_fw2_part_f2.json", "stages_fw2_part_nof2.json"):
+            stages = json.loads((Path(sv.__file__).parent / name).read_text())["stages"]
+            cmd = next(st["cmd"] for st in stages if st["name"] == "shards")
+            self.assertEqual((cmd[cmd.index("--first-shard") + 1], cmd[cmd.index("--max-shards") + 1]), ("{first_shard}", "{max_shards}"), name)
+
+
 if __name__ == "__main__":
     unittest.main()
-
-
-# ---- shard numbers: a block of 64 per queue part (TSAI, 5 Dec) ------------------------------------------------------
-def test_every_queue_part_gets_a_block_of_64_shard_numbers_in_its_pack():
-    q = [{"part": "pk-a--x0.parquet"}, {"part": "pk-b--y0.parquet"}, {"part": "pk-a--x1.parquet"}, {"part": "pk-a--x2.parquet"}]
-    out = sv.assign_first_shards(q)
-    assert [(p["part"], p["first_shard"]) for p in out] == [("pk-a--x0.parquet", 0), ("pk-b--y0.parquet", 0),
-                                                            ("pk-a--x1.parquet", 64), ("pk-a--x2.parquet", 128)]
-
-
-def test_a_pack_with_too_many_parts_for_six_digit_shard_numbers_is_refused():
-    limit = sv.SHARD_NUMBER_LIMIT // sv.SHARD_BLOCK
-    ok = [{"part": f"pk-a--f{i}.parquet"} for i in range(limit)]
-    assert sv.assign_first_shards(ok)[-1]["first_shard"] == (limit - 1) * sv.SHARD_BLOCK
-    with contextlib.suppress(sv.QueueRefused) as _:
-        pass
-    try:
-        sv.assign_first_shards(ok + [{"part": "pk-a--one-more.parquet"}])
-    except sv.QueueRefused as e:
-        assert "six digits" in str(e)
-    else:
-        raise AssertionError("a pack with too many parts was not refused")
-
-
-def test_the_stage_command_gets_first_shard_filled_in(tmp_path):
-    raw = tmp_path / "raw"
-    raw.mkdir()
-    stages = [{"name": "echo", "cmd": ["{python}", "-c", "import sys; open(sys.argv[1] + '/n.txt', 'w').write(sys.argv[2])", "{out}", "{first_shard}"]}]
-    out = sv.run_stages({"part": "pk-a--x1.parquet", "first_shard": 64}, raw, tmp_path / "work", stages)
-    assert (out / "n.txt").read_text() == "64"
-    with pytest.raises(sv.QueueRefused):  # a queue from before the blocks has no first_shard: refused, not numbered from 0
-        sv.run_stages({"part": "pk-a--x9.parquet"}, raw, tmp_path / "work2", stages)
-
-
-def test_the_stage_files_pass_first_shard_and_max_shards_to_the_writer():
-    import json
-    for name in ("stages_team1_template.json", "stages_fw2_part_f2.json", "stages_fw2_part_nof2.json"):
-        stages = json.loads((Path(sv.__file__).parent / name).read_text())["stages"]
-        cmd = next(st["cmd"] for st in stages if st["name"] == "shards")
-        assert cmd[cmd.index("--first-shard") + 1] == "{first_shard}" and cmd[cmd.index("--max-shards") + 1] == "{max_shards}", name
