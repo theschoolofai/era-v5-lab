@@ -90,9 +90,9 @@ not change the existing G8 adapter or validate the pending G8 implementation.
 
 G8 confirmed the missing-reason contract in #1480 `5ed623b8`: its lines omit
 reason and its watcher stores the empty string without guessing. The joint test
-below validates that implementation. G7's checkpoint-history confirmation is
-still required before marking ready; this PR stays draft. Strict source-identity
-rollout remains separate.
+below validates that implementation. G7 has also confirmed the checkpoint-history contract, including the step-zero
+fallback and rank-consistent IDs, as reproduced on #1479. Contract agreement is
+complete; strict source-identity rollout remains separate.
 
 ## Initializer reason correction and joint test (5 Dec 2026)
 
@@ -136,3 +136,23 @@ manifest; and a later ordinary resume names the correct parent. This new test
 needs no rollback-hold suppression. It skips explicitly without the G8 lineage
 adapter. No scientific initializer construction, live database, GPU or deployment
 acceptance is claimed. Production code and logger holds are unchanged.
+
+
+## Current-main rebase and completed agreement (6 Dec 2026)
+
+Rebased cleanly onto main `5039f123`, which includes merged G8 #1480 (`20f47d42`).
+The final local tree matched the isolated tested tree. Selected G5 attempt,
+precommit, checkpoint/restore, watchdog and rollback tests, G8 adapter and both
+G7 T33 cases passed: **72 passed, 2 CUDA-only skips, 45 subtests passed** on
+PyTorch 2.14.1+cpu. Linux G8 watcher, eval-lag and private-panel regressions passed
+**86 tests with 5 skips**. No production logic changed during this rebase.
+
+G5/G7/G8 contract agreement is complete and recorded on #1479. G7 confirms
+optional history is stored, checksummed and returned unchanged without a schema
+change. Rank-0 broadcast IDs and strict source identity remain required. This
+supports moving the PR to code review, not deployment or logger activation.
+
+Follow-ups remain: the G8/G7 killed-before-first-commit joint case (streamed IDs
+need not become parents of later committed attempts), and the non-blocking final
+history-row/payload estimate against the agreed main-run plan. The production
+rollback logger hold remains unchanged; its removal requires separate review.
