@@ -210,10 +210,10 @@ def text_windows(t5: Team5, art, path: Path, seq_len: int, sources: Path | None,
 
 
 def score_jsonl(t5: Team5, model, art, path: Path, seq_len: int, device: str, amp, sources: Path | None = None,
-                rule: str = "production"):
+                rule: str = "production", max_batch_tokens: int | None = None):
     ds = text_windows(t5, art, path, seq_len, sources, rule)
     t0 = time.perf_counter()
-    result = t5.evaluate(model, ds, 1, device, amp, max_batch_tokens=t5.EVAL_BATCH_TOKENS)
+    result = t5.evaluate(model, ds, 1, device, amp, max_batch_tokens=max_batch_tokens or t5.EVAL_BATCH_TOKENS)
     return result, time.perf_counter() - t0, ds.document_count
 
 
@@ -397,7 +397,8 @@ def run_packs(t5, model, art, a, seq_len, amp) -> dict:
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 for d in docs:
                     f.write(json.dumps(d, ensure_ascii=False) + "\n")
-            result, seconds, n = score_jsonl(t5, model, art, path, seq_len, a.device, amp, rule=a.rule)
+            result, seconds, n = score_jsonl(t5, model, art, path, seq_len, a.device, amp, rule=a.rule,
+                                             max_batch_tokens=a.max_batch_tokens)
             bad_docs, bad_bytes = non_nfc(d["text"] for d in docs)
             row = {"pack": pack, "lane": lane_of[pack], **row_from(result, n, seconds),
                    "non_nfc_docs": bad_docs, "non_nfc_bytes": bad_bytes,
@@ -449,7 +450,7 @@ def run_shards(t5, model, art, a, seq_len, amp) -> dict:
         lane = check_lanes(pack, shards[pack], lane_of.get(pack))
         ds = ShardWindows(shards[pack], art, seq_len, a.max_docs_per_pack, rule=a.rule)
         t0 = time.perf_counter()
-        result = t5.evaluate(model, ds, 1, a.device, amp, max_batch_tokens=t5.EVAL_BATCH_TOKENS)
+        result = t5.evaluate(model, ds, 1, a.device, amp, max_batch_tokens=a.max_batch_tokens)
         seconds = time.perf_counter() - t0
         row = {"pack": pack, "lane": lane, **row_from(result, ds.document_count, seconds),
                "lane_checked_shards": len(shards[pack]), "shards": ds.shards}
@@ -461,7 +462,8 @@ def run_shards(t5, model, art, a, seq_len, amp) -> dict:
 
 
 def run_reference(t5, model, art, a, seq_len, amp) -> dict:
-    result, seconds, n = score_jsonl(t5, model, art, a.jsonl, seq_len, a.device, amp, sources=a.sources, rule=a.rule)
+    result, seconds, n = score_jsonl(t5, model, art, a.jsonl, seq_len, a.device, amp, sources=a.sources, rule=a.rule,
+                                     max_batch_tokens=a.max_batch_tokens)
     slices = {}
     for key, value in result.items():
         if key.startswith("val/slices/"):
@@ -539,7 +541,8 @@ def markdown(doc: dict) -> str:
               f"weights: `{h['weights'].get('weights_sha256', 'random init')}`",
               f"- rule: {h.get('rule', 'lab')} ({h.get('metric', '')})",
               f"- device {h['device']}, {h['precision']}, segmentation `{h['segmentation']}`, "
-              f"max docs per pack: {h['max_docs_per_pack'] or 'all'}",
+              f"max docs per pack: {h['max_docs_per_pack'] or 'all'}, "
+              f"batch of at most {h.get('max_batch_tokens') or 'the default'} tokens",
               *([f"- bytes: docs.parquet n_raw_bytes (the text as stored); tokens: the shards' own; "
                  f"lane checked on every shard; NFC: not checked here (shards hold tokens, not text)"]
                 if doc["mode"] == "shards" else []),
@@ -618,10 +621,15 @@ def parse(argv=None):
     ap.add_argument("--weights-sha256", help="expected weights hash (summary.json final_model_sha256)")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--max-docs-per-pack", type=int, help="test only: score the first N docs of each pack")
+    ap.add_argument("--max-batch-tokens", type=int, help="tokens per scoring batch (default: Team 5's EVAL_BATCH_TOKENS, "
+                    "4096). The exact head holds about 3 x tokens x vocabulary floats: lower it for the 1.13M-id "
+                    "production vocabulary")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     if a.jsonl and not a.sources:
         ap.error("--jsonl needs --sources")
+    if a.max_batch_tokens is not None and a.max_batch_tokens < 1:
+        ap.error("--max-batch-tokens must be at least 1")
     if a.rule is None:
         a.rule = "lab" if a.reference_metrics else "production"
     if a.reference_metrics and a.rule != "lab":
@@ -637,6 +645,7 @@ def main(argv=None) -> int:
     import torch
 
     t5 = Team5(a.repo)
+    a.max_batch_tokens = a.max_batch_tokens or t5.EVAL_BATCH_TOKENS
     m = load_model_config(a.model_config)
     art = load_artifacts(t5, a, m)
     model, weights = build_model(t5, m, art, a)
@@ -661,7 +670,7 @@ def main(argv=None) -> int:
             "pack_table_sha256": sha256_file(a.pack_table) if (a.packs or a.shards) else None,
             "input": shown(a.packs or a.shards or a.jsonl, a.repo), "sources": shown(a.sources, a.repo),
             "weights": weights, "device": a.device, "precision": precision,
-            "max_docs_per_pack": a.max_docs_per_pack,
+            "max_docs_per_pack": a.max_docs_per_pack, "max_batch_tokens": a.max_batch_tokens,
             "torch": torch.__version__, "python": platform.python_version(), "platform": platform.platform(),
             "seconds": seconds, "tokens_per_second": tokens / seconds if seconds else 0.0,
         },
