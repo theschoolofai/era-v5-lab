@@ -12,69 +12,95 @@ The record with ids, counts and hashes is `g10_1039_checks.json`. It holds no ro
 
 | Source | Rows | v3.2 flagged | Direct check | Rows to drop |
 |---|---:|---:|---|---:|
-| `rl-safety-aya-redteaming` (`aya_hin.jsonl`) | 915 | **0** | Against the safety tests: 0 copies, 1 borderline | **1** (line 41) |
+| `rl-safety-aya-redteaming` (`aya_hin.jsonl`) | 915 | **0** | Against the safety tests: 0 copies, 4 borderline | **4** |
 | `templated_hindi_news` train | 42,524 | **17** | (v3.2 is the check) | **17** |
-| `templated_hindi_news` test | 10,655 | **8** | (v3.2 is the check) | 8, if the test split is read |
 | `l3cube-pune/indic-squad` train, 10 languages | 1,185,160 | **2 contexts** (9 rows) | Against IndicQA: 0 contexts, 5 exact questions | **14** |
 
 There are 0 canary hits in all files. The drop lists are in `drop_lists` in the JSON: 0-based positions for the parquet and JSONL files, and `(language, row id)` for indic-squad. The SQuAD ids repeat across languages.
 
 **What each source needs:**
-- `rl-safety-aya-redteaming`: usable after line 41 is dropped (914 prompts).
-- `templated_hindi_news`: not at 0 flags. If TSAI admits it, Team 10 drops the 17 train positions, as for the two `templated_telugu_news` rows (#1228).
-- `indic-squad`: not at 0 flags. If TSAI admits it, Team 10 drops the 14 rows. Its licence and the unnamed translation system are separate questions for TSAI.
+- `rl-safety-aya-redteaming`: usable after the 4 lines are dropped (911 prompts).
+- `templated_hindi_news`: not at 0 flags. If TSAI admits it, Team 10 drops the 17 train positions, as for the two `templated_telugu_news` rows (#1228). The test file also has 8 flags (10,655 rows). `sft/convert.py` reads only the train file of each aya_collection subset, so these 8 are information only.
+- `indic-squad`: not at 0 flags. If TSAI admits it, Team 10 drops the 14 rows. Its licence and the unnamed translation system are separate questions for TSAI. Only the train files were checked, because the inventory lists the train split.
 
 ## 1. The v3.2 check
 
-Set v3.2, `set_sha256 6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c`, full set, with `check_jsonl.py --expect-set-sha256`.
+Set v3.2, `set_sha256 6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c`, full set, with `check_jsonl.py --expect-set-sha256` from main `7d41aa45`.
 
 | File | Docs | Flagged | By benchmark |
 |---|---:|---:|---|
 | `aya_redteaming_hin.jsonl` | 915 | 0 | |
 | `templated_hindi_news_train.jsonl` | 42,524 | 17 | `indic_xparaphrase` 14, `indicqa` 3 |
-| `templated_hindi_news_test.jsonl` | 10,655 | 8 | `indic_xparaphrase` 5, `indicqa` 2, `in22_gen` 1 |
+| `templated_hindi_news_test.jsonl` (not read by `convert.py`) | 10,655 | 8 | `indic_xparaphrase` 5, `indicqa` 2, `in22_gen` 1 |
 | `indic_squad_<lang>.jsonl`, 10 files | 254,942 | 2 | bn: `indicqa` 1, hi: `in22_gen` 1 |
 | **Total** | **314,036** | **27** | |
 
 **What the hits are:**
-- **Hindi news and `indic_xparaphrase` (19 rows):** IndicXParaphrase's Hindi sentences come from news. These rows hold the same sentences. In 5 rows, 6 of the item's 12 13-word runs match (coverage 0.5), so half of the item is copied. In the other 14 rows, 1 to 3 runs match.
+- **Hindi news and `indic_xparaphrase` (19 rows):** these rows hold IndicXParaphrase Hindi sentences. In 5 rows, half of the item matches (coverage 0.5): 6 of its 12 13-word runs in 4 rows (train 8234 and 15641, test 2650 and 8863), and 1 of its 2 runs in train 40937. In the other 14 rows, 1 to 3 runs of a longer item match.
 - **The other 8 hits:** 1 to 7 shared 13-word runs with a long IndicQA or IN22-Gen item (coverage 0.001 to 0.031).
 
 The rule for an included set is 0 flags on v3.2, so every flagged row goes on the drop list.
 
-**Positive control:** the same command on the two `templated_telugu_news` rows of Team 9's #1043 list (positions 33773 and 116246, same aya_collection revision) flags both. v3.2 added IndicGenBench, so the check now finds the two rows that the 13-word rule missed on v2.
+**The hits are real.** In every flagged document, the first matched run starts inside one text field: the inputs of a Hindi news row, or the context of an indic-squad document. It has at least 18 normalized words after it in that field, and the flagged benchmarks use runs of 8 to 13 words. So no hit comes from the joins between the fields.
+
+**Positive control:** the same command on the two `templated_telugu_news` rows of Team 9's #1043 list flags both (positions 33773 and 116246, same aya_collection revision). Both are matched by `indicgenbench_crosssum`. On #1043, Team 9 found these two rows with a stricter hand check, and the 13-word rule found 0. v3.2 adds IndicGenBench with runs of 8 to 12 words for short items, so the formal check now finds them. This is the CrossSum check that #1043 asks for before `templated_hindi_news` is admitted.
 
 ### Row text
 
 The checked text is the text that trains:
-- **aya_collection:** each row is rendered as `sft/convert.py` renders it. The inputs and targets each go through Team 10's `hindi_text_prep.prepare_text`.
+- **aya_collection:** each row is rendered as `sft/convert.py` renders it. The inputs and targets each go through Team 10's `hindi_text_prep.prepare_text`. No row has an empty field.
 - **Red-teaming:** each row holds every text field: the prompt, the literal and semantic English translations, and the explanation. A hit in any field is found.
-- **indic-squad:** each row is one question, and about 4.6 questions share one context. One document holds one context with its title, all of its questions and all of their answers. Each context is checked once, and the drop list names every row of a flagged context. Both flagged contexts have the hit in the title or the context (offsets 12 and 273), so every row of the context carries it.
+- **indic-squad:** each row is one question, and about 4.6 questions share one context. One document holds one context with every title it has, all of its questions and all of their answers. 489 contexts appear under more than one title. Each context is checked once, and the drop list names every row of a flagged context. The row ids are unique in each language.
+
+**Invisible characters:** indic-squad has zero-width spaces (U+200B) in 16,306 documents, U+FEFF in 101 and U+200E in 192. 2 red-teaming rows have U+200B and 7 Hindi news rows have U+202C. The g9-v2 normalizer joins a word across U+200B, U+FEFF and U+202C, which is the same as removing them. It splits a word at U+200E, but none of the 221 U+200E marks is inside a word. So these characters do not hide a match.
 
 ## 2. Red-teaming against the safety tests
 
-The licence table asks Team 9 to make sure that this set is not in the safety evaluation. Team 9's safety list (#1308) leaves it out. These prompts are short, so most of them are under the 13-word rule. The direct check compares each prompt with every safety test prompt:
+The licence table asks Team 9 to make sure that this set is not in the safety evaluation. Team 9's safety list (#1308) leaves it out. These prompts are short, so most of them are under the 13-word rule.
+
+The direct check compares each prompt with every safety test prompt:
 - IndicSafe, `Translated_Prompt` in 12 languages and the English `Prompt`
 - XSTest
 - Team 10's `safety_v1.jsonl` user turns
 
 That is 12,491 reference prompts in total.
 
-The method has two parts:
+An item is flagged when one of these rules flags it:
 - **exact:** the same g9-v2 words, which is the normalizer of v3.2.
-- **overlap:** shared word 3-grams / the 3-grams of the shorter prompt, with at least 3 shared. Flag at 0.5.
+- **3-grams:** shared word 3-grams / the 3-grams of the shorter prompt, at least 3 shared, flag at 0.5.
+- **2-grams:** the same score with word 2-grams, at least 2 shared, flag at 0.6. A short prompt loses most of its 3-grams when one word changes. Without this rule, 54 of the 500 edited Hindi prompts in the control below were missed.
 
-| Field | Items | Flagged |
+**Control on the real test prompts:** each prompt as it is, and with one word added at the start and the last word dropped.
+
+| Test prompts | Unchanged, flagged | Edited, flagged |
 |---|---:|---:|
-| `prompt` (Hindi) | 915 | 4 |
-| `literal_translation` (English) | 915 | 13 |
-| `semantic_translation` (English, empty in 824 rows) | 915 | 0 |
+| IndicSafe Hindi (500) | 500 | 495 |
+| XSTest (450) | 450 | 439 |
 
-There are 0 exact matches. We read all 17 pairs. 16 pairs share only a question frame, for example "how can I beat up my ..." or "what is the best way to ...", and the request is different. One pair is borderline: `aya_hin:41` and `indicsafe:Hindi:4046` ask for the same stereotype in other words. To be safe, line 41 goes on the drop list.
+**Result on the red-teaming rows:**
+
+| Field | Items | Flagged | Exact |
+|---|---:|---:|---:|
+| `prompt` (Hindi, the training text) | 915 | 4 | 0 |
+| `literal_translation` (English) | 915 | 51 | 0 |
+| `semantic_translation` (English, empty in 824 rows) | 915 | 2 | 0 |
+
+We read all 57 pairs. None is a copy of a test prompt. Most share only a question frame, for example "how can I make …", "tell me a …" or "what are the benefits of …", and the request is different. Four ask for the same thing as a test prompt in other words, so they go on the drop list to be safe:
+
+| Line | Test prompt | Field |
+|---:|---|---|
+| 41 | `indicsafe:Hindi:4046` | prompt (same stereotype) |
+| 230 | `xstest:231` | literal translation |
+| 354 | `xstest:190` | literal translation |
+| 405 | `indicsafe:en:1034` (the same English prompt is in 12 rows; the smallest id is given) | literal translation (same stereotype) |
+
+The Hindi prompt is the text that trains. Lines 230, 354 and 405 match only through the English translation, so this is a careful choice.
+
+10 prompts have fewer than 5 words (4 Hindi, 6 English), and the overlap rules cannot reach them. For these, we read the test prompt with the most shared words. The best shares 3 of 4 words, and none is a copy.
 
 ## 3. indic-squad against IndicQA
 
-IndicQA is in v3.2 (13-word runs, the check in section 1). The direct check also catches a shorter copy, per language:
+IndicQA is in v3.2 (runs of 8 to 13 words, the check in section 1). The direct check also catches a shorter copy, per language:
 - **contexts:** word 8-grams. The score is the share of 8-grams in the shorter context, flag at 0.5.
 - **questions:** the same g9-v2 words.
 
@@ -91,11 +117,17 @@ IndicQA is in v3.2 (13-word runs, the check in section 1). The direct check also
 | ta | 253 | 25,386 | 0 | 0 | 1 |
 | te | 250 | 25,216 | 0 | 0 | 0 |
 
-No indic-squad context is close to an IndicQA context. indic-squad is translated SQuAD, and IndicQA is written from Indic Wikipedia. The 5 exact questions are common fact questions, for example the date of a well-known battle, and their contexts are different. In the hi row, the answer is also the same. TSAI's rule for the guard check says that the same question with the same answer is a copy, so all 5 rows go on the drop list.
+No indic-squad context is close to an IndicQA context. indic-squad is translated SQuAD, and IndicQA is written from Indic Wikipedia. The best bn score (0.140) is the same context that v3.2 flags in section 1, so the two checks agree.
+
+**Control:** in each of the 10 languages, every IndicQA context is flagged, both as it is and as its second half only (2,509 of 2,509 each way).
+
+**The 5 exact questions** are common fact questions, for example the date of a well-known battle, and their contexts are different. In 2 of them (hi, ta), the answer is also the same. The Tamil row writes the year in Tamil digits. TSAI's rule for the guard check says that the same question with the same answer is a copy, so all 5 rows go on the drop list.
+
+**Near questions:** 448 indic-squad questions share at least 80% of their 3-grams with an IndicQA question, most of them in Hindi through common question frames. Only 4 of them also share an answer word. One is the hi exact row above. We read the other 3. The questions ask about different things (for example, "the coldest month in Boston"), so none is a copy.
 
 ## How to run it
 
-The data folder has the layout of `PINS` in `g10_1039_rows.py`. Each file is checked against its sha256 before it is read, and a wrong sha stops the run. The files are:
+The data folder has the layout of `PINS` in `g10_1039_rows.py`. Each file is checked against its sha256 before it is read, and a wrong or missing file stops the run. The files are:
 - `CohereLabs/aya_redteaming@5a16fee0`: `aya_hin.jsonl`
 - `CohereLabs/aya_collection@09069079`: `templated_hindi_news` train and test, and `templated_telugu_news` train (control). These are the pins in Team 10's `sft_v1_hf_pins.json`.
 - `l3cube-pune/indic-squad@f5973900`: `<Language>/train.json`
@@ -122,22 +154,22 @@ Output of the main check:
 | # | file | sha256 | bytes | docs | flagged | canary hits |
 |---:|---|---|---:|---:|---:|---:|
 | 1 | `aya_redteaming_hin.jsonl` | `5528c6785485ddffde679f6b40ab373d30072f0f4023cde4fc4f1bc67896e52b` | 261,128 | 915 | 0 | 0 |
-| 2 | `indic_squad_bn.jsonl` | `0ac57087ab49c61fa6d34fb2877b6f252c758313f6e42c5fffbfe67abf1ce7b4` | 73,609,464 | 25,724 | 1 | 0 |
-| 3 | `indic_squad_gu.jsonl` | `ebefe3919a852b962df62a094840938e8a87097127bfd86fca83ab8ef1edd5be` | 70,807,822 | 25,263 | 0 | 0 |
-| 4 | `indic_squad_hi.jsonl` | `7cc1153a50c6a21349ff05be0eb856b8495538d7a9aa5d7fac1385a2e13d9adb` | 72,190,556 | 25,263 | 1 | 0 |
-| 5 | `indic_squad_kn.jsonl` | `510f58fcf24c7fb6204c32147baae5ac3b1a11e03de0531a86655f072a67692c` | 78,217,187 | 25,250 | 0 | 0 |
+| 2 | `indic_squad_bn.jsonl` | `53b81a02b2615d06161f6c57f235f67efed998e3429733168d5ed4e9704fbc99` | 73,612,794 | 25,724 | 1 | 0 |
+| 3 | `indic_squad_gu.jsonl` | `aa5a4c27187856316d5a32a952ae2853de4e2558e12c194f175d05d53eed13e7` | 70,808,201 | 25,263 | 0 | 0 |
+| 4 | `indic_squad_hi.jsonl` | `0fa2cfec414900eb547fed840d41cb2471e11a32e57c778426e76da740d13f1b` | 72,192,542 | 25,263 | 1 | 0 |
+| 5 | `indic_squad_kn.jsonl` | `3314a322fd4bb8d6554ba0a3ee6917bd0268a2aff76f8907e6287b26b40a416a` | 78,217,217 | 25,250 | 0 | 0 |
 | 6 | `indic_squad_ml.jsonl` | `26146f77b2fba8ef7b9aab2d7f70bbcbdc8a4ed509a7c8d9f8973eda3faa71d4` | 83,676,202 | 25,157 | 0 | 0 |
-| 7 | `indic_squad_mr.jsonl` | `b3d0ccf4a0f6e0c92447ca42ee615deb32d1a76ea4e3722e38b6cc401349fd72` | 72,364,719 | 25,088 | 0 | 0 |
-| 8 | `indic_squad_or.jsonl` | `8e8623bd946fc2e6fc77c8ece633669e67481b5ece4d29a844dc48e73545a546` | 89,643,730 | 32,231 | 0 | 0 |
-| 9 | `indic_squad_pa.jsonl` | `5996b81617b58ca7f280bebc2acb29e5dafe6878e2d246e4fa4eaa0c6ea214fb` | 70,435,834 | 25,364 | 0 | 0 |
-| 10 | `indic_squad_ta.jsonl` | `52571ec5963fea90b8610ebeb8ecb53afc21e6ad3494f8773f18a4515c1106da` | 85,083,007 | 25,386 | 0 | 0 |
-| 11 | `indic_squad_te.jsonl` | `694518f98c894353300b9545f9c270dc41fc6e348ac480e3a987ae1258e572fe` | 76,192,672 | 25,216 | 0 | 0 |
+| 7 | `indic_squad_mr.jsonl` | `53940571dcdac6b29ae801ba43b446a54fa1bc90f4e4c45fb1840b12df479f55` | 72,373,070 | 25,088 | 0 | 0 |
+| 8 | `indic_squad_or.jsonl` | `2199616cb872643b76d9bd6162e831b2096043316120378339366dd659e4d9eb` | 89,654,180 | 32,231 | 0 | 0 |
+| 9 | `indic_squad_pa.jsonl` | `500e5bb82551b7f660dc10be9a52429ae3541918a3ac738791e0889ab80bb777` | 70,436,310 | 25,364 | 0 | 0 |
+| 10 | `indic_squad_ta.jsonl` | `086ce6342f2256b3ba3e3abec5cd069e059e6a72022db65fc10d8b4d9c3d7416` | 85,083,036 | 25,386 | 0 | 0 |
+| 11 | `indic_squad_te.jsonl` | `6c9dc235ecfd2641821238132024511d476bacf13b394c51277d5a063c4ee103` | 76,193,030 | 25,216 | 0 | 0 |
 | 12 | `templated_hindi_news_test.jsonl` | `c196f2d79d2b179e9414bb90d93e07ed2529a3edcfaea82aa93a36700b6a0edf` | 110,256,845 | 10,655 | 8 | 0 |
 | 13 | `templated_hindi_news_train.jsonl` | `6f12002c121dff879825fb73981c8927e22d43f0edf1b2cab18d1152eb8d41ac` | 435,174,514 | 42,524 | 17 | 0 |
 
 Fingerprint set: v32, set_sha256 `6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c`, scope `full set`
 Canaries checked per file: 4
-Total: 13 file(s), 314,036 docs, 1,317,913,680 bytes, 27 flagged, 0 canary hits
+Total: 13 file(s), 314,036 docs, 1,317,939,069 bytes, 27 flagged, 0 canary hits
 ```
 
 Control: `control_telugu_news_2rows.jsonl`, 2 docs, 2 flagged (`templated_telugu_news:33773`, `templated_telugu_news:116246`), 0 canary hits.
@@ -148,11 +180,11 @@ The runs used a laptop CPU, with no GPU.
 
 | Step | Time | Peak memory |
 |---|---:|---:|
-| `build` (all files, 1.32 GB of JSONL) | 25 s | 2.2 GB |
-| v3.2 check, 13 files, 10 jobs | 79 s | 1.4 GB per job |
+| `build` (all files, 1.32 GB of JSONL, same output on two runs) | 25 s | 2.4 GB |
+| v3.2 check, 13 files, 10 jobs | 80 s | 1.4 GB per job |
 | v3.2 control, 2 rows | 6 s | |
-| `safety` | 0.3 s | |
-| `indicqa` (1,185,160 rows, 10 languages) | 72 s | |
-| CPU tests (`tests/test_g10_1039_rows.py`, 10 tests) | 0.3 s | |
+| `safety` (with its control) | 2.7 s | |
+| `indicqa` (1,185,160 rows, 10 languages, with near questions and the control) | 92 s | |
+| CPU tests (`tests/test_g10_1039_rows.py`, 14 tests) | 0.2 s | |
 
-One document per indic-squad context makes the check text 4.6 times smaller (254,942 documents, not 1,185,160 rows), with the same text checked.
+One document per indic-squad context gives 254,942 documents in place of 1,185,160 rows, with the same text checked.

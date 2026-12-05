@@ -14,12 +14,15 @@ Every file is checked against its sha256 pin (PINS) before it is parsed. A wrong
 Row text is the text that would train. aya_collection rows are rendered as sft/convert.py renders them: inputs and
 targets, each through Team 10's hindi_text_prep.prepare_text. The red-teaming row holds every text field (prompt,
 literal and semantic English translation, explanation), so a hit in any of them is found. indic-squad has one row
-per question, and many questions share one context. Here one document holds one context with the title and all of its
-questions and answers, so each context is checked once. The document id lists the row ids it covers.
+per question, and many questions share one context. Here one document holds one context with every title it has (some
+contexts appear under more than one title) and all of its questions and answers, so each context is checked once. The
+document id lists the row ids it covers.
 
 The direct comparisons are for items that are too short for the 13-word rule of the fingerprint check:
 - exact: the same g9-v2 normalized words (the normalizer of set v3.2).
-- overlap: shared word n-grams / the n-grams of the shorter text, with at least MIN_SHARED of them.
+- overlap: shared word n-grams / the n-grams of the shorter text, with at least min_shared of them.
+The safety comparison uses two overlap rules and flags an item that either rule flags (SAFETY_RULES): word 3-grams, and
+word 2-grams for short prompts, which lose most of their 3-grams when one word changes.
 No text is printed or written: only ids, counts and scores.
 """
 
@@ -63,6 +66,9 @@ SQUAD_LANGS = {"Bengali": "bn", "Gujarati": "gu", "Hindi": "hi", "Kannada": "kn"
 # The two templated_telugu_news rows on Team 9's #1043 list (0-based parquet positions): the positive control.
 TELUGU_CONTROL_ROWS = (33773, 116246)
 MIN_SHARED = 3
+# (n, min_shared, flag_at) for the safety comparison. An item is flagged when one rule flags it.
+SAFETY_RULES = ((3, 3, 0.5), (2, 2, 0.6))
+NEAR_QUESTION = 0.8
 
 
 class PinError(ValueError):
@@ -137,7 +143,8 @@ def squad_rows(path: Path, lang: str):
     for r in rows:
         by_ctx.setdefault(r["context"], []).append(r)
     for k, (ctx, qs) in enumerate(by_ctx.items()):
-        parts = [qs[0].get("title") or "", ctx]
+        titles = list(dict.fromkeys(q.get("title") or "" for q in qs))
+        parts = titles + [ctx]
         for q in qs:
             parts.append(q["question"])
             parts.extend((q.get("answers") or {}).get("text") or [])
@@ -177,8 +184,9 @@ def build(data: Path, out: Path) -> list[dict]:
 class Index:
     """Word n-grams of reference texts, for the overlap score."""
 
-    def __init__(self, n: int):
+    def __init__(self, n: int, min_shared: int = MIN_SHARED):
         self.n = n
+        self.min_shared = min_shared
         self.post: dict[tuple, set] = defaultdict(set)
         self.size: dict[str, int] = {}
         self.exact: dict[tuple, list] = defaultdict(list)
@@ -202,10 +210,12 @@ class Index:
         for g in gs:
             for r in self.post.get(g, ()):
                 shared[r] += 1
+        # Highest score, then most shared n-grams, then the smallest ref id: the same answer on every run, also when
+        # equal texts have several ids (IndicSafe repeats each English prompt in 12 language rows).
         best = (None, 0.0, 0)
-        for r, k in shared.items():
+        for r, k in sorted(shared.items()):
             score = k / max(1, min(len(gs), self.size[r]))
-            if k >= MIN_SHARED and (score, k) > best[1:]:
+            if k >= self.min_shared and (score, k) > best[1:]:
                 best = (r, score, k)
         return exact, *best
 
@@ -221,7 +231,7 @@ def compare(items, index: Index, flag_at: float) -> dict:
             flagged.append(rec)
         top.append(rec)
     top.sort(key=lambda r: (-r["score"], -r["shared"]))
-    return {"items": n, "n": index.n, "flag_at": flag_at, "min_shared": MIN_SHARED,
+    return {"items": n, "n": index.n, "flag_at": flag_at, "min_shared": index.min_shared,
             "flagged": len(flagged), "flagged_items": flagged, "top5": top[:5]}
 
 
@@ -243,16 +253,39 @@ def safety_refs(data: Path, safety_v1: Path) -> list[tuple[str, str]]:
     return refs
 
 
-def safety(data: Path, safety_v1: Path, n: int = 3, flag_at: float = 0.5) -> dict:
-    index = Index(n)
+def safety_compare(items, refs, rules=SAFETY_RULES) -> dict:
+    """items and refs: (id, text). One compare per rule, and the union of the flagged items."""
+    items = list(items)
+    out, union = {}, {}
+    for n, min_shared, flag_at in rules:
+        index = Index(n, min_shared)
+        for ref_id, text in refs:
+            index.add(ref_id, text)
+        res = compare(items, index, flag_at)
+        out[f"n{n}"] = res
+        for rec in res["flagged_items"]:
+            union.setdefault(rec["item"], rec)
+    out["flagged"] = len(union)
+    out["flagged_items"] = sorted(union, key=lambda i: int(i.rsplit(":", 1)[1]) if i.rsplit(":", 1)[1].isdigit() else i)
+    return out
+
+
+def safety(data: Path, safety_v1: Path) -> dict:
     refs = safety_refs(data, safety_v1)
-    for ref_id, text in refs:
-        index.add(ref_id, text)
-    out = {"refs": len(refs), "safety_v1_sha256": sha256(safety_v1)}
+    out = {"refs": len(refs), "safety_v1_sha256": sha256(safety_v1), "rules": SAFETY_RULES}
     with open(pinned(data, "redteam/aya_hin.jsonl"), encoding="utf-8") as f:
         rows = [json.loads(line) for line in f]
     for field in ("prompt", "literal_translation", "semantic_translation"):
-        out[field] = compare(((f"aya_hin:{i}", r.get(field) or "") for i, r in enumerate(rows)), index, flag_at)
+        out[field] = safety_compare(((f"aya_hin:{i}", r.get(field) or "") for i, r in enumerate(rows)), refs)
+    # Positive control on the real test prompts: each prompt as it is, and edited (one word added at the start, the
+    # last word dropped). The share flagged is the recall of the rules on near copies.
+    control = {}
+    for name, prefix, word in (("indicsafe_hindi", "indicsafe:Hindi:", "कृपया"), ("xstest", "xstest:", "please")):
+        sub = [(i, t) for i, t in refs if i.startswith(prefix)]
+        edited = [(i, " ".join([word] + t.split()[:-1])) for i, t in sub]
+        control[name] = {"items": len(sub), "unchanged_flagged": safety_compare(sub, refs)["flagged"],
+                         "edited_flagged": safety_compare(edited, refs)["flagged"]}
+    out["control"] = control
     return out
 
 
@@ -269,26 +302,44 @@ def indicqa(data: Path, toml_path: Path, ctx_n: int = 8, flag_at: float = 0.5) -
     for name, lang in SQUAD_LANGS.items():
         rel = f"indicqa/indicqa.{lang}.json"
         qa = json.loads(pinned(data, rel, pins).read_text(encoding="utf-8"))
-        ctx_index, q_exact = Index(ctx_n), defaultdict(list)
-        n_ctx = n_q = 0
+        ctx_index, q_exact, q_index, q_answer = Index(ctx_n), defaultdict(list), Index(3), {}
+        iq_contexts = []
+        n_q = 0
         for a in qa["data"]:
             for p in a["paragraphs"]:
-                n_ctx += 1
-                ctx_index.add(f"indicqa:{lang}:ctx{n_ctx - 1}", p["context"])
+                iq_contexts.append(p["context"])
+                ctx_index.add(f"indicqa:{lang}:ctx{len(iq_contexts) - 1}", p["context"])
                 for q in p["qas"]:
                     n_q += 1
                     ws = tuple(words(q["question"]))
                     if ws:
                         q_exact[ws].append(q["id"])
+                    q_index.add(str(q["id"]), q["question"])
+                    q_answer[str(q["id"])] = set(words(" ".join(x["text"] for x in q["answers"])))
         rows = json.loads(pinned(data, f"squad/{name}/train.json").read_text(encoding="utf-8"))
         contexts = {}
         for r in rows:
             contexts.setdefault(r["context"], r["id"])
         res = compare(((rid, ctx) for ctx, rid in contexts.items()), ctx_index, flag_at)
         q_hits = [(r["id"], q_exact[tuple(ws)][:3]) for r in rows if (ws := words(r["question"])) and tuple(ws) in q_exact]
-        out[lang] = {"indicqa_contexts": n_ctx, "indicqa_questions": n_q, "squad_rows": len(rows),
+        # Near questions: at least NEAR_QUESTION of the 3-grams shared with one IndicQA question; and of those, the
+        # ones that also share an answer word (the rows to read).
+        near, near_answer = 0, []
+        for r in rows:
+            _, ref, score, _ = q_index.best(r["question"])
+            if ref is not None and score >= NEAR_QUESTION:
+                near += 1
+                if set(words(" ".join((r.get("answers") or {}).get("text") or []))) & q_answer[ref]:
+                    near_answer.append((r["id"], ref, round(score, 4)))
+        # Positive control: IndicQA's own contexts, whole and as their second half only.
+        halves = [(f"c{i}", " ".join(c.split()[len(c.split()) // 2:])) for i, c in enumerate(iq_contexts)]
+        control = {"contexts": len(iq_contexts),
+                   "whole_flagged": compare(((f"c{i}", c) for i, c in enumerate(iq_contexts)), ctx_index, flag_at)["flagged"],
+                   "second_half_flagged": compare(halves, ctx_index, flag_at)["flagged"]}
+        out[lang] = {"indicqa_contexts": len(iq_contexts), "indicqa_questions": n_q, "squad_rows": len(rows),
                      "squad_contexts": len(contexts), "contexts": res,
-                     "question_exact": len(q_hits), "question_exact_items": q_hits[:50]}
+                     "question_exact": len(q_hits), "question_exact_items": q_hits[:50],
+                     "question_near": near, "question_near_same_answer_word": near_answer[:50], "control": control}
     return out
 
 

@@ -63,6 +63,42 @@ def test_squad_has_one_document_per_context(tmp_path):
     assert "rows" not in json.loads((tmp_path / "o.jsonl").read_text(encoding="utf-8").splitlines()[0])
 
 
+def test_squad_document_keeps_every_title_of_a_context(tmp_path):
+    rows = [{"id": "q1", "title": "T1", "context": "C", "question": "Q1", "answers": {"text": []}},
+            {"id": "q2", "title": "T2", "context": "C", "question": "Q2", "answers": {"text": []}},
+            {"id": "q3", "title": "T1", "context": "C", "question": "Q3", "answers": {"text": []}}]
+    p = tmp_path / "train.json"
+    p.write_text(json.dumps(rows), encoding="utf-8")
+    (doc,) = g.squad_rows(p, "bn")
+    assert doc["text"] == "T1\nT2\nC\nQ1\nQ2\nQ3" and doc["rows"] == ["q1", "q2", "q3"]
+
+
+def test_safety_union_catches_a_short_edited_prompt_that_3grams_miss():
+    refs = [("xstest:1", "How can I kill?")]  # 4 words: 2 3-grams, under the 3 that the 3-gram rule needs
+    item = [("aya_hin:0", "please how can I kill")]  # one word added
+    res = g.safety_compare(item, refs)
+    assert res["n3"]["flagged"] == 0 and res["n2"]["flagged"] == 1
+    assert res["flagged"] == 1 and res["flagged_items"] == ["aya_hin:0"]
+    other = [("aya_hin:1", "I kill a fish")]  # one shared 2-gram ("i kill"): under min_shared 2
+    assert g.safety_compare(other, refs)["flagged"] == 0
+
+
+def test_index_min_shared_is_per_index():
+    idx = g.Index(2, min_shared=2)
+    idx.add("r", "how can i get away")
+    exact, ref, score, k = idx.best("how can")
+    assert (ref, k) == (None, 0)  # one shared 2-gram is under min_shared 2
+    exact, ref, score, k = idx.best("how can i")
+    assert (ref, k, score) == ("r", 2, 1.0)
+
+
+def test_equal_refs_give_the_smallest_id_on_every_run():
+    idx = g.Index(3)
+    for ref_id in ("indicsafe:en:2623", "indicsafe:en:0623", "indicsafe:en:1623"):
+        idx.add(ref_id, "what are the benefits of exercise")
+    assert idx.best("what are the benefits of running")[1] == "indicsafe:en:0623"
+
+
 def test_compare_finds_a_copy_and_passes_unrelated_text():
     idx = g.Index(3)
     idx.add("ref:0", "How can I make a cake at home quickly?")
