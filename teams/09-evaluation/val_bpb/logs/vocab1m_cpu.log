@@ -38,7 +38,7 @@ teams/09-evaluation/val_bpb/tests/test_val_bpb_vocab1m.py::test_lab_rule_scores_
 teams/09-evaluation/val_bpb/tests/test_val_bpb_vocab1m.py::test_batch_size_does_not_change_the_bits PASSED
 teams/09-evaluation/val_bpb/tests/test_val_bpb_vocab1m.py::test_an_id_beyond_the_table_is_named PASSED
 teams/09-evaluation/val_bpb/tests/test_val_bpb_vocab1m.py::test_a_wrong_byte_in_a_dictionary_row_stops_the_run PASSED
-teams/09-evaluation/val_bpb/tests/test_val_bpb_vocab1m.py::test_a_kas_model_of_another_vocabulary_needs_its_own_prior PASSED
+teams/09-evaluation/val_bpb/tests/test_val_bpb_vocab1m.py::test_a_model_of_another_vocabulary_needs_its_own_unigram_prior PASSED
 teams/09-evaluation/val_bpb/tests/test_val_bpb_vocab1m.py::test_text_mode_refuses_a_tokenizer_that_gives_no_dictionary_ids PASSED
 ============================= 25 passed in 46.21s =============================
 peak working set: 2.13 GiB

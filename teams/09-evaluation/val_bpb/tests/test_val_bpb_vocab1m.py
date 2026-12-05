@@ -279,7 +279,7 @@ def test_a_wrong_byte_in_a_dictionary_row_stops_the_run(tmp_path, big):
         run(tmp_path, big, "--shards", str(big.shards), *BATCH, table=bad)
 
 
-def test_a_kas_model_of_another_vocabulary_needs_its_own_prior(tmp_path, big):
+def test_a_model_of_another_vocabulary_needs_its_own_unigram_prior(tmp_path, big):
     with pytest.raises(SystemExit, match="model.kas_prior"):
         run(tmp_path, big, "--shards", str(big.shards), *BATCH, config=big.no_prior)
 
