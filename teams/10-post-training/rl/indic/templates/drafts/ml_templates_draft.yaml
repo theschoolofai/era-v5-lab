@@ -1,3 +1,4 @@
+# Malayalam (ml) RL templates, eval draft. Wording by umeshnmenon; no model or translation tool was used.
 - id: ml_f1_purchase_change
   author: "umeshnmenon"
   team2_reviewer: ""
@@ -35,7 +36,7 @@
   wrong: [hours * 100 + minutes, hours + minutes]
 
 - id: ml_f3_weekday_offset
-  author: "umeshnmeon"
+  author: "umeshnmenon"
   team2_reviewer: ""
   eligibility: eval
   language: ml
@@ -52,9 +53,9 @@
     days: [തിങ്കളാഴ്ച, ചൊവ്വാഴ്ച, ബുധനാഴ്ച, വ്യാഴാഴ്ച, വെള്ളിയാഴ്ച, ശനിയാഴ്ച, ഞായറാഴ്ച]
   derive:
     today: days[start]
-    target: days[(start + offset) % 7]
+    target: days[(start + offset - 1) % 7]
   answer: target
-  wrong: ["days[(start + offset - 1) % 7]", "days[(start + offset + 1) % 7]"]
+  wrong: ["days[(start + offset - 2) % 7]", "days[(start + offset) % 7]"]
 
 - id: ml_f4_compare_malayalam_digits
   author: "umeshnmenon"
