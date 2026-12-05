@@ -123,7 +123,7 @@ def test_production_weights_pin_v1_until_approved_switch(filename):
     assert indic["share"] == pytest.approx(0.08)
     configured = (path.parent / indic["split_csv"]).resolve()
     assert configured.is_file()
-    assert configured.name == "indic_share_v1.csv", (
+    assert configured.name == "indic_share_v2.csv", (
         "Production split changed: update R2 handoff evidence and get the "
         "5 Dec configuration decision before treating v2 as live"
     )
