@@ -1,7 +1,7 @@
 """Chart for README.md: speedup of one whole expert (gate + up + down, forward + backward) in fp8 over bf16,
 against the tokens routed to the expert (M), one panel per expert shape and one row per GPU.
 
-  python fp8_chart.py raw/l4-<stamp>.jsonl raw/h100-<stamp>.jsonl --out fp8_speedup
+  python fp8_chart.py raw/<run-a>.jsonl raw/<run-b>.jsonl --out fp8_speedup
 
 writes fp8_speedup-light.svg and fp8_speedup-dark.svg (GitHub shows one through <picture>). Times are the GPU
 times (gpu_ms: kernel time, no launch gaps) of the linear-level rows. Colors are the dataviz reference palette's first three categorical slots

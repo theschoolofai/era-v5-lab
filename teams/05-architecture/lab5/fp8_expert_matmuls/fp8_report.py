@@ -1,7 +1,7 @@
 """Tables from the fp8_bench.py JSONL files: what runs on each GPU, the fp8 / bf16 speedups, the M where fp8
 starts to win, peak memory and the numerical error.
 
-  python fp8_report.py raw/l4-*.jsonl raw/h100-*.jsonl > tables.md
+  python fp8_report.py raw/<run-a>.jsonl raw/<run-b>.jsonl > tables.md
 """
 
 from __future__ import annotations
@@ -68,9 +68,12 @@ def fmt(v, nd=2):
 def smi_without_name(line):
     """The first nvidia-smi line (query order: name, driver, clocks, power, temperature) without the leading card name,
     so the tables say the hardware class (from --label) and not the card model. The raw rows keep the full line."""
-    if not isinstance(line, str) or line.startswith("unavailable") or ", " not in line:
+    if not isinstance(line, str) or line.startswith("unavailable") or not line.strip():
         return line
-    return line.split(", ", 1)[1]
+    first = line.splitlines()[0]  # a node with several GPUs prints one line per card; keep the first only
+    if ", " not in first:
+        return first
+    return first.split(", ", 1)[1]
 
 
 def env_table(rows):

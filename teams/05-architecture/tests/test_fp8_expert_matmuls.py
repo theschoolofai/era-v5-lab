@@ -473,6 +473,20 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual(report.smi_without_name("unavailable: boom"), "unavailable: boom")
         self.assertIsNone(report.smi_without_name(None))
 
+    def test_env_table_keeps_only_the_first_gpu_line(self):
+        import fp8_report as report
+
+        two = ("FakeCard 80GB, 600.1, 345 MHz, 1980 MHz, 67.70 W, 700.00 W, 24.22\n"
+               "OtherCard 40GB, 601.2, 210 MHz, 1410 MHz, 55.00 W, 400.00 W, 30.00")
+        self.assertEqual(report.smi_without_name(two), "600.1, 345 MHz, 1980 MHz, 67.70 W, 700.00 W, 24.22")
+        row = {"level": "env", "_file": "f.jsonl", "_label": "Class-X (sm_90), run", "gpu": "FakeCard 80GB",
+               "cc": "9.0", "torch": "t", "cuda": "c", "torchao": "a", "triton": "r", "nvidia_smi": two}
+        text = report.env_table([row])
+        self.assertIn("| 600.1, 345 MHz, 1980 MHz, 67.70 W, 700.00 W, 24.22 |", text)
+        self.assertNotIn("FakeCard", text)
+        self.assertNotIn("OtherCard", text)
+        self.assertNotIn("601.2", text)
+
     def test_ratio_format_near_threshold(self):
         import fp8_report as report
         self.assertEqual(report.fmt_ratio(1.0487), "1.049")
