@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import txt_pieces as tp  # noqa: E402
 
-tp.CHUNK = 1 << 12  # read lines 4 KiB at a time (most lines are under 1 KB), so a boundary costs one or two requests
+tp.CHUNK = 1 << 12  # read lines 4 KiB at a time (most lines are under 1 KB), so a boundary needs one or two requests
 LAB = HERE.parents[2]
 SOURCE_FILES = LAB / "teams/02-data-b/supply/source_list_v1_files.csv"
 BLOCK = 1 << 14  # bytes per range request

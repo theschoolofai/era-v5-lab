@@ -24,7 +24,7 @@ LINES = [
     "भारत एक विशाल देश है।",
     "ਪੰਜਾਬੀ ਭਾਸ਼ਾ ਗੁਰਮੁਖੀ ਲਿਪੀ ਵਿੱਚ ਲਿਖੀ ਜਾਂਦੀ ਹੈ।",
     "Mixed text 123 with an emoji 🙂 and ह at the end ह",
-    "   ",  # spaces only: not empty, so a document (the ruling drops blank lines only)
+    "   ",  # spaces only: not empty, so a document (kept, as TSAI ruled on #1462)
     "सम्झौता अनुगुळ సాంఘిక",
     "x",
     "ह" * 40,
@@ -63,7 +63,8 @@ def test_every_piece_size_gives_the_same_documents():
     for size in [*range(1, 70), 97, 128, 255, len(TEXT) - 1]:
         docs = tp.expected_documents({"f.txt": TEXT}, piece_bytes=size)
         assert texts(docs) == texts(ref), size  # every line once, in order, whatever the cuts
-        assert [(d["file"], d["offset"]) for d in docs] == [(d["file"], d["offset"]) for d in ref]
+        assert [(d["stream_offset"], d["file"], d["offset"]) for d in docs] == [
+            (d["stream_offset"], d["file"], d["offset"]) for d in ref]
         assert all("�" not in t for t in texts(docs))
 
 
@@ -73,11 +74,26 @@ def test_the_place_meta_points_at_the_line():
     start = {name: sum(len(files[n]) for n in names[:k]) for k, name in enumerate(names)}
     for d in tp.expected_documents(files, piece_bytes=50):
         raw, at = d["text"].encode(), start[d["file"]] + d["offset"]
+        assert d["stream_offset"] == at  # the line key and the (file, offset) meta say the same place
         assert joined[at:at + len(raw)] == raw  # a line that runs over a joint is placed where it starts
         assert at == 0 or joined[at - 1:at] == b"\n"
         assert d["piece"].startswith(d["file"] + ":")
     places = [(d["file"], d["offset"]) for d in tp.expected_documents(files, piece_bytes=7)]
     assert len(places) == len(set(places)) == len(LINES)
+
+
+def test_the_line_key_is_the_byte_offset_in_the_whole_stream():
+    """TSAI ruling on #1462: a line's key is where it starts in the pack's whole stream (hi-1, hi-2, hi-3 end to end). An
+    offset inside one file repeats from file to file; the stream offset does not."""
+    files = split(TEXT, [100, 333])  # three files, both cuts inside a line
+    ref = [d["stream_offset"] for d in whole(b"".join(files.values()))]
+    for size in (1, 7, 50, len(TEXT)):
+        keys = [d["stream_offset"] for d in tp.expected_documents(files, piece_bytes=size)]
+        assert keys == ref, size  # the same key for each line, whatever the piece size and wherever the files were cut
+        assert keys == sorted(set(keys))  # unique and in stream order
+    docs = tp.expected_documents({"hi-1.txt": b"aa\n\nbb\n\n", "hi-2.txt": b"cc\n\ndd\n\n"}, piece_bytes=3)
+    assert [(d["file"], d["offset"]) for d in docs] == [("hi-1.txt", 0), ("hi-1.txt", 4), ("hi-2.txt", 0), ("hi-2.txt", 4)]
+    assert [d["stream_offset"] for d in docs] == [0, 4, 8, 12]
 
 
 def test_a_pack_cut_into_files_at_any_byte_reads_back_whole_when_joined():
@@ -100,6 +116,7 @@ def test_the_hi1_hi2_joint_shape_reading_files_apart_splits_one_line_silently():
     assert texts(joined) == ["pehli", line.decode(), "akhiri"]
     assert len(apart) == 4 and apart[1]["text"] + apart[2]["text"] == line.decode()
     assert apart[2]["file"] == "hi-2.txt" and apart[2]["offset"] == 0
+    assert apart[2]["stream_offset"] == cut  # read apart, the key is still the place in the whole stream
 
 
 def test_the_hi2_hi3_joint_shape_reading_files_apart_stops_on_the_cut_character():

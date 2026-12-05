@@ -2,7 +2,9 @@
 
 TSAI's ruling of 5 Dec for IndicCorpV2's .txt files: a document is one non-empty line; blank lines are dropped; doc_id is the
 first 16 hex of the sha256 of the text (the week-1 rule, as teams/02-data-b/pipeline/hub_to_part_v1.py computes it); the
-stable place of a document (its piece and where its line is in the file) goes in the part manifest as meta.
+stable place of a document (its piece and where its line is in the file) goes in the part manifest as meta. TSAI's rulings on
+#1462 (5 Dec): the files of a pack are read as one stream, and the line key is the byte offset where the line starts in that
+whole stream (stream_offset below); a line of spaces only is kept.
 
 A worker converts one piece: at most 128 MB of one file (briefing of 5 Dec, section 4). The rule that gives every line to
 exactly one piece, whatever the piece size:
@@ -129,7 +131,11 @@ def first_line_start(stream: Stream, s: int, lo: int, hi: int, max_line: int = M
 
 
 def documents(stream: Stream, piece: Piece, max_line: int = MAX_LINE_BYTES) -> list[dict]:
-    """The documents a piece owns, in order: doc_id, text, and the place meta (piece id, file, byte offset of the line)."""
+    """The documents a piece owns, in order: doc_id, text, and the place meta.
+
+    stream_offset is the line key (TSAI ruling on #1462): the byte offset where the line starts in the pack's whole stream,
+    the files laid end to end in source-list order. piece, file and offset (in that file) say the same place for reading.
+    """
     i = stream.index(piece.file)
     if not 0 <= piece.start < piece.end <= stream.sizes[i]:
         raise ValueError(f"{piece.id}: [{piece.start}, {piece.end}) is not inside the file's {stream.sizes[i]:,} bytes")
@@ -146,7 +152,8 @@ def documents(stream: Stream, piece: Piece, max_line: int = MAX_LINE_BYTES) -> l
                 bad_name, bad = stream.locate(pos + err.start)
                 raise PieceError(f"{name}: the line at byte {off:,} is not valid UTF-8 ({err.reason} at byte {bad:,} of "
                                  f"{bad_name})") from None
-            docs.append({"doc_id": doc_id(text), "text": text, "piece": piece.id, "file": name, "offset": off})
+            docs.append({"doc_id": doc_id(text), "text": text, "stream_offset": pos, "piece": piece.id, "file": name,
+                         "offset": off})
         pos = nl + 1
     return docs
 
