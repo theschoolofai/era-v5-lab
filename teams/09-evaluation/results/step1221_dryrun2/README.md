@@ -1,6 +1,6 @@
 # Gate A recheck on dry run 2, step 1,221 (`dryrun2-1234`)
 
-Team 9, 3 Dec 2026. Mahesh SV (`maheshsv`), Team 9 (Evaluation).
+Team 9 (Evaluation), 3 Dec 2026.
 
 TSAI shared the step-1,221 checkpoint with Team 9 on 3 Dec to recheck Gate A (#1171). This is the check that
 [`../go_no_go_holds.md`](../go_no_go_holds.md) names under "What turns a go into a hold".
@@ -42,7 +42,7 @@ All 1,059 documents are NFC. Full table: [`logs/compare_step1221_bpb.md`](logs/c
   (#1078, #1148). It recomputes bpb from the definition in `metric_v1.md` and imports nothing from Team 5's
   `evaluation.py`.
 - Team 5 code: commit `85b4f529`, the commit whose files match the run's manifest. Main's `model.py` has changed since.
-- Device: CPU, float32, Apple M2 Pro, torch 2.13.0. 609 s, peak memory 12.3 GB.
+- Device: a laptop CPU, float32, torch 2.13.0. 609 s, peak memory 12.3 GB.
 
 ```bash
 # a tree with Team 5's code of the run and Team 9's scorer from main
