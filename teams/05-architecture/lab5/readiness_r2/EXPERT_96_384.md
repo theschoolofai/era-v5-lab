@@ -1,6 +1,6 @@
 # Expert growth closure: 96 to 384
 
-**Draft, PARTIAL.** The merged C16 carry gate is exercised. The matched trained small proxy now has numbers under TSAI's 5 December rulings. The exact-copy control fails its absolute step-zero bound, so this is not a complete closure. Production epsilon remains TSAI's decision.
+**PARTIAL under the absolute-change interpretation.** The merged C16 carry gate is exercised. The matched trained small proxy now has numbers under TSAI's 5 December rulings. The exact-copy control fails its absolute step-zero bound. If TSAI intends only an upper bound on signed loss increase, both negative changes satisfy it; that interpretation awaits confirmation. Production epsilon remains TSAI's decision.
 
 ## Contract and implementation
 
@@ -26,7 +26,7 @@ The data hashes cover ordered tensor values through the existing `tree_sha256` f
 
 ## TSAI gates and measured results
 
-Step-zero loss is measured against the pre-growth parent, including perturbation when enabled. We interpret "loss change" conservatively as absolute change; the signed change is retained. A decrease is not silently exempted. Recovery uses #1299's upper-loss rule `loss <= parent_loss + 0.005`, first return within 200 updates, relative tolerance zero. Full traces 0..200 are retained.
+Step-zero loss is measured against the pre-growth parent, including perturbation when enabled. We interpret "loss change" conservatively as absolute change; the signed change is retained. A decrease is not silently exempted. Recovery uses #1299's upper-loss rule `loss <= parent_loss + 0.005`, first return within 200 updates, relative tolerance zero. Full traces 0..200 are retained. TSAI did not explicitly distinguish absolute difference from signed increase. Under a signed-increase criterion both measured changes are negative and pass. The reported FAIL is conditional on our conservative absolute-change interpretation, not a training crash or a carry failure.
 
 | Arm | Parent NLL | Arm step-zero NLL | Signed change | Absolute bound | Step-zero gate | First recovery update | NLL at 200 | Combined |
 | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | --- |
@@ -34,6 +34,8 @@ Step-zero loss is measured against the pre-growth parent, including perturbation
 | eps 0.01 | 3.223683993 | 3.220424493 | -0.003259500 | 0.01 | PASS | 0 | 0.797242681 | PASS |
 
 Both arms retain 384 experts' nonempty independent state, 1,152 expert Muon buffers and 384 copied router rows. The parent remains untouched. Recovery at update zero means growth already yields loss below the parent threshold; it does not demonstrate recovery from an initial degradation.
+
+Routing uses the unchanged #1431 measure on all 16 input positions (two batches, batch size two, sequence four, one MoE block), including four positions whose targets are ignored by NLL. NLL scores 12 targets. These are fixed-slice diagnostics, not coverage of all 384 experts. A routed group is a parent family reached by at least one evaluation input; distinct sibling routing means different subsets of that family were selected for comparable tokens.
 
 | Arm | Top-k within one parent before perturbation | After 200 updates | Groups with distinct sibling routing after 200 |
 | --- | ---: | ---: | ---: |
@@ -67,4 +69,4 @@ Use `--c16-device cpu` for CPU reproduction. Numerical traces can differ between
 
 The original synthetic-gradient lab preflight remains under `legacy_lab_preflight` in the JSON as a negative control: the legacy migration resets expanded expert/router state and is rejected. It is not trained-proxy proof. The legacy CLI without `--c16-device` still reproduces it; write to a separate output, not the combined archive.
 
-No production-scale acceptance or new training default is claimed. The exact-copy absolute step-zero failure remains open for TSAI review. Plans use the production scale TSAI sets.
+No production-scale acceptance or new training default is claimed. The exact-copy absolute step-zero failure remains open for TSAI review, together with whether this small synthetic proxy satisfies the requested lab-config proxy scope. Plans use the production scale TSAI sets.
