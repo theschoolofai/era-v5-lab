@@ -1,0 +1,21 @@
+{
+ "pack": "ind-gom-indiccorp",
+ "hub_id": "ai4bharat/IndicCorpV2",
+ "revision": "2d7285e6ce14fdb3fb2449c9f89427b9f582ac3f",
+ "path": "data/gom.txt",
+ "file_bytes": 533108246,
+ "read": "window",
+ "window_start": 399831184,
+ "bytes_read": [
+  399831184,
+  404025488
+ ],
+ "sha256_of_bytes_read": "fd91ac05c5b5e5c256e59d9c227161af50b6cc1bd631a97e7c9f114b3b30ef0f",
+ "docs": 2000,
+ "docs_without_text": 0,
+ "docs_with_special": 0,
+ "docs_with_think_or_tool_tags": 0,
+ "per_tag": {},
+ "affected": [],
+ "seconds": 1.7
+}
