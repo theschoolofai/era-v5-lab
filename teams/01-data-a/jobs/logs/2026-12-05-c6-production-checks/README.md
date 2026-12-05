@@ -131,9 +131,9 @@ python -I teams/01-data-a/pipeline/s3_readback.py --store <synced store> --queue
 
 ## Dependencies and blockers
 
-1. **#1422 (TSAI, shard-number blocks)** must merge before the data run. Without it, two parts of one pack write the same
-   shard ids. This PR and #1422 conflict on one line of `run_shards.py` (`SPEC_SETTINGS` and `OLD_SETTINGS`). The fix is
-   to keep both: `OLD_SETTINGS` from #1422, `SPEC_SETTINGS` with `special_end`. Whichever PR merges second takes that.
+1. **#1422 (TSAI, shard-number blocks) has merged** at `e42c6847`, the head the with-1422 run used. Without it, two parts of
+   one pack write the same shard ids. This branch has main merged in. The one-line conflict in `run_shards.py` is resolved by
+   keeping `OLD_SETTINGS` from #1422 and `SPEC_SETTINGS` with `special_end`.
 2. **KE2's top-1M dictionary and Rust encoder** are not public. The checks with the real files need them:
    - the dictionary's `vocab_size`, EOS id and reserved block (`--special-start` and `--special-end`) and its sha256;
    - how the encoder hands ids to the writer. The writer encodes with `tokenizers`; a separate encoder binary needs a writer
