@@ -1,6 +1,7 @@
 """Read-only Nepali sample for #1463: U+202F, U+200B and C1 controls in ind-ne-fw2 (two row groups of the Hub Parquet, read
-by HTTP range) and ind-ne-indiccorp (eight 1 MiB ranges of IndicCorpV2's ne.txt, cut to whole lines). Nothing is saved but
-the counts; no document text is printed or written.
+by HTTP range) and ind-ne-indiccorp (eight 1 MiB ranges of IndicCorpV2's ne.txt, cut to whole lines), and how each writes
+the danda after a word (with U+202F, a space, a no-break space or nothing). Nothing is saved but the counts; no document
+text is printed or written.
 
   python3 -I -B nepali_sample.py <out.json>
 """
@@ -26,6 +27,11 @@ PATTERNS = {
     "c1": r"[\x{80}-\x{9F}]",
     "zwnj": r"\x{200C}",
     "zwj": r"\x{200D}",
+    # how the pack writes the danda after a word: letter + (U+202F | space | no-break space | nothing) + danda
+    "danda_after_letter_nnbsp": r"[\pL\pM]\x{202F}\x{0964}",
+    "danda_after_letter_space": r"[\pL\pM] \x{0964}",
+    "danda_after_letter_nbsp": r"[\pL\pM]\x{00A0}\x{0964}",
+    "danda_after_letter_none": r"[\pL\pM]\x{0964}",
 }
 fetched = 0
 
