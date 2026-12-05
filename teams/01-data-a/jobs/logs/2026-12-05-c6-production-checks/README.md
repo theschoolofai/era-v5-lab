@@ -12,9 +12,9 @@ dictionary and Rust encoder, and that part invariants and S3 read-back are ready
 | Blocker 2, fixed: the reserved block | `--special-start` reserved every id from there to the end of the vocabulary. A dictionary that keeps p1536's block (130,725 to 131,071) with ordinary ids above it lost every document as "special". The new optional `--special-end` (TSAI's argument) ends the block. |
 | KE2's real dictionary and Rust encoder | **Not tested: not public.** The `ke2/tokenize-stage-top1m` branch is not on the upstream repository, and #1422 says KE2's integration is blocked. The tests use our own dictionary of the same size. |
 | Part invariants, streamed run | **Ready (new `part_invariants.py --store`).** The R3 check read a full-chain run (`<run>/clean`, `ledger`, `shards`). The production run is streamed and has no ledger, so this mode reads each part's upload instead. |
-| S3 read-back, streamed run | **Ready (new `s3_readback.py --store`).** Each part's `out/<id>/` is read back from the store prefix. Tested against an in-memory S3 stand-in; moto with boto3 is run in the Colab suite. |
+| S3 read-back, streamed run | **Ready (new `s3_readback.py --store`).** Every object on each part's done-marker upload list (shards, summary, processing record, quality reports, part manifests, MinHash files) is read back from the store prefix, and so is the done marker itself. Tested against an in-memory S3 stand-in, and through boto3 against moto in the Colab suite. |
 | Raw-deletion gate (R3) | **Not needed in the streamed run.** The raw files come from the Hub, and `stream_v1.py` deletes the worker's copy after it reads back the upload. The R3 gate stays for the full-chain path. |
-| Real parts, store check | **FAIL on main, PASS with #1422.** Two parts of one pack both write shard `en-fineweb-edu-train-000000`. #1422's shard-number blocks fix it. |
+| Real parts, store check | **PASS on main** (#1422 and #1434 merged; pack-first ids). Before #1422, two parts of one pack both wrote shard `en-fineweb-edu-train-000000`, and the store check failed on it. |
 
 ## What changed
 
@@ -22,13 +22,13 @@ dictionary and Rust encoder, and that part invariants and S3 read-back are ready
 |---|---|
 | `shards/verify_shards.py` | `ShardSpec.special_end` and the `--special-end` option (optional, needs `--special-start`, at most the vocabulary size). `special_ids()` reserves `[special_start, special_end)`. `spec_argv()` passes the option on to the writer. |
 | `shards/shard_writer.py` | `write_payload()` writes G6's `.bin` layout byte for byte, checked by a test against G6's own `write_shard`, but bounded by `--vocab-size`. It no longer imports `dataio.prepare_fineweb`. The input is already uint32, so there is no int64 copy of a shard as before. |
-| `shards/run_shards.py` | Records `special_end` in the settings. A summary written before this has none and is not refused for it. |
+| `shards/run_shards.py` | Records `special_end` in the settings. A summary written before this has none, which means the block ran to the end of the vocabulary, so a rerun into it with another boundary is refused. `make_spec` reads a `special_end` equal to the vocabulary size as none, so both spellings agree. |
 | `pipeline/run_pipeline.py` | Passes a stage's `special_end` to `make_spec`. |
 | `shards/provenance.py` | The part manifest's `clean.summary` records `rule_drops`, the cleaner's drops by rule, read from the part's cleaning report. Without it a streamed part can only name the drop total. |
 | `pipeline/part_invariants.py` | `--store <synced store> --queue <queue.jsonl>` (`check_store`), described below. The shard-stage balance moved into `shard_stage()`, so both modes share it. The full-chain mode is unchanged (its 50 tests pass). |
-| `pipeline/s3_readback.py` | `--store --queue --s3 <store prefix>` (`verify_store`): one `verify()` per queued part, against `<s3>/out/<id>`. The receipt's `raw_deletion_allowed` is always false. |
+| `pipeline/s3_readback.py` | `--store --queue --s3 <store prefix>` (`verify_store`, `store_plan`). Per part it reads back every object on the done marker's upload list (`outputs`, `stream_v1.py`'s own record) and the done marker. Before reading, it checks two things. First, every local file of the upload is on that list with the same sha256. Second, the list holds every file the shard and part manifests hash, with their sha256. A part manifest that the reconcile stamped after the upload is expected with its stamped bytes. The receipt's `raw_deletion_allowed` is always false. |
 | `shards/tests/test_large_vocab.py` | 16 tests with a 1,131,072-id dictionary (described below). |
-| `shards/tests/test_store_invariants.py` | 18 tests for the store mode of both tools (described below). |
+| `shards/tests/test_store_invariants.py` | 30 tests for the store mode of both tools (described below). |
 
 ## Part invariants for a streamed run (`part_invariants.py --store`)
 
@@ -44,20 +44,28 @@ For every queued part, from what it uploaded (`out/<id>/`, `done/<id>.json`):
 - **Links:**
   - the part manifest's raw sha256 is one of the queue entry's files;
   - the done marker's counts are the upload's;
-  - no shard id is in two uploads;
-  - each pin in the done markers (tokenizer, processing record, cleaner, config, F2 mode, F2 set) has one value across the
-    run, so a run cannot mix modes.
+  - no shard id is in two uploads.
+- **Pins:** each done marker's pins (tokenizer, processing record, cleaner, cleaner config, F2 mode, F2 set, script commit)
+  must be:
+  - present and well formed;
+  - what the part's uploaded part and shard manifests record;
+  - one value across the run, so a run cannot mix modes;
+  - with `--expect-pins <json>` and/or `--run-of-record <run>`, the approved run's.
+
+  A run that is wrong in the same way everywhere is only caught by the approved pins.
 - **Coverage:** every queued part is done and uploaded, and nothing is uploaded that is not queued.
-- **Drop list (`--drop-list`):** the R3 second balance, and how many part manifests carry this list's sha256 (stamped by
-  reconcile).
+- **Drop list (`--drop-list`):**
+  - **The second balance:** every listed copy must be a written document of its part. A row listed for a part with no
+    written document fails too, because the loader cannot match it.
+  - **Before the reconcile stamp (default):** a part manifest may name no list yet, but never another one.
+  - **After it (`--stamped`):** every part manifest must name this list's sha256 with status `applied`.
 
 ## Evidence
 
 Windows laptop, CPU, Python 3.12.7.
 
 **Tests:**
-- `test_large_vocab.py`: 16 passed.
-- `test_store_invariants.py`: 17 passed, plus 1 skipped here (moto is not installed).
+- `test_large_vocab.py` and `test_store_invariants.py` together: 46 passed, plus 1 skipped here (moto is not installed).
 - `test_streaming_provenance.py`, `test_shard_provenance.py` and the store tests together: 111 passed, 1 skipped.
 - `pipeline/tests/test_part_invariants.py`: 50 passed after the `shard_stage()` move.
 - The full suites run on Colab (Linux); the results are in the PR text.
@@ -68,23 +76,42 @@ Windows laptop, CPU, Python 3.12.7.
 - without `--special-end`, all 3 documents are left out as special, and the verifier refuses the shards;
 - a reserved id inside a document is still left out;
 - `write_payload` gives the same bytes as G6's `write_shard` below 131,072;
-- `run_shards.py` passes `--special-end` to the writer and records it.
+- `run_shards.py` passes `--special-end` to the writer and records it;
+- a rerun with another boundary into a summary written before `special_end` existed is refused.
 
 **What the store tests cover:**
 - a store in each F2 mode passes;
 - these each fail: a mixed store, a part not done, an upload not queued, a payload bit flip, a changed signature file,
   wrong done-marker counts, a wrong raw sha256, rows that do not add up, drops not named by rule, a shard id in two
   uploads, a drop-list copy that is not written;
-- S3 read-back fails on a changed object and on a missing part, and passes through boto3 against moto.
+- these also fail:
+  - a pin that is missing, malformed, or not what the manifests record (even when every marker agrees);
+  - a run that is consistently not the approved one;
+  - drop-list rows of a part with no written document;
+  - a manifest that names another drop list, or, after the stamp, does not name this one;
+- S3 read-back covers the part manifests, the signature files and the done markers. It fails on:
+  - a changed object;
+  - a missing part;
+  - a local file that is not on the upload list;
+  - a done marker with no upload list;
+  - an upload list that disagrees with a manifest;
+  - a stamped manifest that is not synced up.
+
+  It passes through boto3 against moto.
 
 **Real parts, end to end** ([`scripts/run_store_check.py`](scripts/run_store_check.py), [`logs/`](logs/)):
 - **Inputs:** three raw parts of sample v0, worker class shared.
 - **Clean stage:** `clean_job.py --claim`, with the run of record corpus-v1-stream-v13 (cleaner v1.3 `5136c82d…`, config
   `fe9534f1…`).
-- **Shards stage:** `run_shards.py --no-f2` with p1536 (`e6b93a93…`), `--special-start 130725` and `--special-end 131072`.
-  p1536's block runs to the end of its vocabulary, so these shards are the same as without it.
-- **Then:** `part_invariants.py --store`, `s3_readback.py --store --dry-run`, and `verify_shards.py` in strict mode on every
-  part.
+- **Shards stage:** `run_shards.py --no-f2` with p1536 (`e6b93a93…`), `--special-start 130725`, `--special-end 131072`,
+  and #1422's `--first-shard` and `--max-shards` from the queue. p1536's block runs to the end of its vocabulary, so
+  `--special-end 131072` reads as none.
+- **Then:**
+  - `part_invariants.py --store`, with the approved pins (p1536, F2 not run by decision, empty F2 set) and
+    `--run-of-record`;
+  - `s3_readback.py --store --dry-run`;
+  - `verify_shards.py` in strict mode on every part.
+- **Queue:** #1434's pack-first part ids (`<pack>--<split>--<file>`).
 - **Why `--direct`:** `stream_v1.py` cannot run on Windows, because its local store's claims need `fcntl`. So each part's
   stages run as `stream_v1.py` runs them, and its `done_record()` writes the markers.
 
@@ -96,13 +123,10 @@ Windows laptop, CPU, Python 3.12.7.
 
 | Code | Invariants | Read-back plan | Strict verify |
 |---|---|---|---|
-| this branch on main ([`logs/main/`](logs/main/)) | **FAIL**: `en-fineweb-edu-train-000000` is in two uploads | 21 objects, sound | 0 problems on each of the 3 parts |
-| this branch plus #1422 at `e42c6847`, merged locally ([`logs/with-1422/`](logs/with-1422/)) | **PASS**: 3 parts, 491 rows in = 467 written + 24 dropped; shards `000000`, `000064` and `000128` | 21 objects, sound | 0 problems on each of the 3 parts |
+| this branch with main merged (#1422 and #1434), commit `95f65a15` ([`logs/main/`](logs/main/)) | **PASS**: 3 parts, 491 rows in = 467 written + 24 dropped; shards `en-fineweb-edu` `000000` and `000064`, `ind-hi-fw2` `000000`; every pin is the approved run's | 54 objects (shards, part manifests, MinHash files, done markers), sound | 0 problems on each of the 3 parts |
+| before #1422 ([`logs/before-1422/`](logs/before-1422/)) | **FAIL**: `en-fineweb-edu-train-000000` is in two uploads | 21 objects (shard files only, before the review) | 0 problems on each of the 3 parts |
 
-`verify_shards.py` passes on each folder alone; only the store check sees the collision. In the with-1422 run, `ind-hi-fw2`
-starts at 128, not 0. This is because `stream_v1.py` reads the pack from a `<pack>--<file>` part id, and the rehearsal's ids
-are `<split>--<pack>--<file>`, so all three parts count as pack "train". The production queue's ids are pack-first, and
-#1434 changed the rehearsal's ids to that form.
+`verify_shards.py` passes on each folder alone; only the store check sees the collision.
 
 **The cost of a 1M dictionary** ([`scripts/measure_dictionary.py`](scripts/measure_dictionary.py),
 [`logs/dictionary_windows.json`](logs/dictionary_windows.json)):
@@ -125,21 +149,20 @@ python -I teams/01-data-a/jobs/logs/2026-12-05-c6-production-checks/scripts/meas
 On Linux, drop `--direct` and `stream_v1.py run` streams the parts. For a production store, sync it down, then:
 
 ```
-python -I teams/01-data-a/pipeline/part_invariants.py --store <synced store> --queue <store>/queue.jsonl --out <dir> [--drop-list <drop_list.csv>]
+python -I teams/01-data-a/pipeline/part_invariants.py --store <synced store> --queue <store>/queue.jsonl --out <dir>     --run-of-record <run of record> --expect-pins <approved pins.json> [--drop-list <drop_list.csv> [--stamped]]
 python -I teams/01-data-a/pipeline/s3_readback.py --store <synced store> --queue <store>/queue.jsonl --s3 s3://<bucket>/<store prefix> --out <receipt.json>
 ```
 
 ## Dependencies and blockers
 
-1. **#1422 (TSAI, shard-number blocks) has merged** at `e42c6847`, the head the with-1422 run used. Without it, two parts of
-   one pack write the same shard ids. This branch has main merged in. The one-line conflict in `run_shards.py` is resolved by
-   keeping `OLD_SETTINGS` from #1422 and `SPEC_SETTINGS` with `special_end`.
-2. **KE2's top-1M dictionary and Rust encoder** are not public. The checks with the real files need them:
-   - the dictionary's `vocab_size`, EOS id and reserved block (`--special-start` and `--special-end`) and its sha256;
-   - how the encoder hands ids to the writer. The writer encodes with `tokenizers`; a separate encoder binary needs a writer
-     path that reads its ids;
-   - `prepare_run.py` pins p1536's values, so the run of record needs the new pins.
-3. **G6's training loader** (`dataio/loader.py`, `prepare_fineweb.py`) is tied to the 131,072-id Brahmic tokenizer.
-   `open_shard`, which the checks use, reads only the header and size, so it is not affected. Team 6 owns the loader for a
-   1M vocabulary.
+1. **#1422 (TSAI, shard-number blocks) and #1434 have merged**, and main is merged into this branch. Without #1422, two parts
+   of one pack write the same shard ids (see `logs/before-1422/`).
+2. **Pending: integrating KE2's production dictionary and encoder.** They are not public. #1440 lists the dictionary
+   `457fea39…` and encoder v2 `f88045b1…` as expected hash prefixes. G4 is to give the dictionary, its digests, vocabulary,
+   EOS, reserved block and the stage contract; G1 then connects the writer and the strict verifier to it. This PR adds no
+   encoder contract of its own: it makes the shard format, the writer bound, the reserved block (`--special-end`) and the
+   checks ready for any vocabulary size.
+3. **Pending: the G6 loader and trainer at the production vocabulary.** `dataio/loader.py` and `prepare_fineweb.py` are tied
+   to the 131,072-id Brahmic tokenizer. `open_shard`, which the checks use, reads only the header and size. Coordinated with
+   G6, per #1440.
 4. **The S3 read-back against the real bucket** is TSAI's: it needs the bucket's credentials. moto stands in for it here.

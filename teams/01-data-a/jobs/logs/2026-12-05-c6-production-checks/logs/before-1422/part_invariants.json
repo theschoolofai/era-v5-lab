@@ -1,6 +1,6 @@
 {
  "code_sha256": "fb759fbca52e6e5b668c0f17dfd592b6162ee742dd08aa34ec1aeba93851739a",
- "ok": true,
+ "ok": false,
  "parts": {
   "train/en-fineweb-edu/part-00000.parquet": {
    "dropped": {
@@ -25,9 +25,11 @@
    "dropped_total": 8,
    "excluded": {},
    "excluded_total": 0,
-   "problems": [],
+   "problems": [
+    "shard en-fineweb-edu-train-000000 is also in out/train--en-fineweb-edu--part-00000"
+   ],
    "rows_in": 162,
-   "status": "PASS",
+   "status": "FAIL",
    "upload": "train--en-fineweb-edu--part-00001",
    "written_docs": 154,
    "written_tokens": 138604
@@ -49,7 +51,9 @@
    "written_tokens": 96308
   }
  },
- "problems": [],
+ "problems": [
+  "train/en-fineweb-edu/part-00001.parquet: shard en-fineweb-edu-train-000000 is also in out/train--en-fineweb-edu--part-00000"
+ ],
  "run": {
   "drop_list_sha256": null,
   "files_hashed": true,
@@ -60,11 +64,11 @@
    "cleaning_pipeline_sha256": "f6648e9448fee6286a0402c11580d221eedb11e8e51b1d3c267d8718fe077388",
    "f2": "not run by decision",
    "f2_set_sha256": "",
-   "script_commit": "921321886cb9a21af14c5ba177518f7edea83767",
+   "script_commit": "f29ba946a7c0045a62b7fc10972d29d87997a0da",
    "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
   },
   "queue_parts": 3,
-  "queue_sha256": "dd5aa337a3c8f2322046255c6ccf7bef8307847b45a91b145ed410cfad89f799",
+  "queue_sha256": "ce050bdd6825d1444ab41fd55be058197acc8b77f8cc040d07cc0a55f48296e3",
   "uploads": 3
  },
  "tool": "part_invariants.py",
@@ -79,7 +83,7 @@
   },
   "excluded": {},
   "parts": 3,
-  "parts_failed": 0,
+  "parts_failed": 1,
   "rows_in": 491,
   "rows_in_equals_written_plus_dropped_plus_excluded": true,
   "shards": 3,

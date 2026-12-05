@@ -1,8 +1,8 @@
-$ python -I teams/01-data-a/pipeline/part_invariants.py --store out\c6-store-check\corpus\shared\c6-run --queue out\c6-store-check\corpus\shared\c6-run\queue.jsonl --out out\c6-store-check\invariants
+$ python -I teams/01-data-a/pipeline/part_invariants.py --store out\c6-store-check\corpus\shared\c6-run --queue out\c6-store-check\corpus\shared\c6-run\queue.jsonl --run-of-record out\c6-store-check\run --expect-pins <repo>\out\c6-store-check\approved_pins.json --out out\c6-store-check\invariants
 {
- "ok": false,
+ "ok": true,
  "parts": 3,
- "parts_failed": 1,
+ "parts_failed": 0,
  "shards": 3,
  "rows_in": 491,
  "written_docs": 467,
@@ -18,5 +18,4 @@ $ python -I teams/01-data-a/pipeline/part_invariants.py --store out\c6-store-che
  "excluded": {},
  "inventory_sha256": null
 }
-FAIL train/en-fineweb-edu/part-00001.parquet: shard en-fineweb-edu-train-000000 is also in out/train--en-fineweb-edu--part-00000
-exit 1, 4.4 s wall
+exit 0, 5.7 s wall
