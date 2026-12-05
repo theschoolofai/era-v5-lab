@@ -11,10 +11,19 @@ the #1298 review; projections are labelled as such, and give ranges where one sa
 |---|---:|---:|---:|---:|---:|
 | en-fineweb-edu + math-finemath, both splits (`fwfm_signature_size.txt`) | 100,940 | 207.7 MB | 729.9 MB | 7.2 KB | 3.5x |
 | All 38 packs of sample v0 (#1339 review, format 2) | 1,432,487 | | 8,407,946,979 B (8.4 GB) | 5.87 KB | 4.39x |
+| A small cleaned run of all 38 packs, 86 parts, signed in format 3 (`signature_size.txt`, 5 Dec) | 14,106 | | 82,945,247 B | 5.88 KB | |
 
 On all 38 packs the word 5-gram hashes are 54% of the bytes (8 bytes per word of cleaned text, kept so the global job never
 reads text) and the code-token hashes 21%; the signatures themselves are 1 KB per document (128 x uint64). Prose-heavy
 packs sit at the top of the range. **Per part: 5.9 to 7.2 KB x documents per part.**
+
+**From 5.4 to 5.9 KB per document (TSAI, #1398).** The has-url file is not the reason. The plan first said 5.4 KB from
+the full-sample total reported in the #1298 review, "7.8 GB" (7.8e9 B / 1,432,487 = 5,445 B). The #1339 review then
+counted the full sample's format-2 files to the byte: 8,407,946,979 B, which is 7.83 GiB, so "7.8 GB" was GiB. Per document that
+is 5,869 B, 5.87 KB. Format 3 (#1390) adds one has-url file per part, a 128-byte header and one byte per document. Measured
+with `signature_size.py` on 86 parts of all 38 packs (`jobs/logs/2026-12-05-r2-signature-size/`): the has-url files are
+25,114 B = 14,106 documents + 128 x 86 parts, 1.8 B per document on these small parts (0.03%) and 1.0 B at production
+part sizes. All files together are 5,880 B per document there, close to the full sample's 5,869 B.
 
 | Documents per part | Per part | 1,200 parts |
 |---:|---:|---:|

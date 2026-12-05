@@ -37,7 +37,7 @@ T0=$(date +%s)
     python3 -I -c 'import platform, numpy, pyarrow, tokenizers; print("python", platform.python_version(), "numpy", numpy.__version__, "pyarrow", pyarrow.__version__, "tokenizers", tokenizers.__version__)'
 } | tee "$LOG/00_env.txt"
 
-step() { local name=$1; shift; echo "== $name"; /usr/bin/time -l "$@" 2>&1 | tee "$LOG/$name.log"; }
+step() { local name=$1; shift; echo "== $name"; /usr/bin/time -p "$@" 2>&1 | tee "$LOG/$name.log"; }
 
 step 01_make_raw python3 -I "$J/make_raw.py" "$PACKS" "$F/approved_inputs.json" out/corpus-v1-stream-v13-raw 100
 step 02_build_inventory python3 -I "$F/build_inventory.py" --input-root out/corpus-v1-stream-v13-raw --out "$B"
@@ -45,12 +45,12 @@ step 02_build_inventory python3 -I "$F/build_inventory.py" --input-root out/corp
 # before writing pack_metadata.json. Its exit is logged, not fatal: the committed inputs/ copy is used (step 04).
 echo "== 03_prepare_run"
 set +e
-/usr/bin/time -l python3 -I teams/01-data-a/pipeline/prepare_run.py --bundle "$B" --input-root out/corpus-v1-stream-v13-raw \
+/usr/bin/time -p python3 -I teams/01-data-a/pipeline/prepare_run.py --bundle "$B" --input-root out/corpus-v1-stream-v13-raw \
     --tokenizer teams/03-tokenizer/release/tokenizer.json --run-id corpus-v1-stream-v13 2>&1 | tee "$LOG/03_prepare_run.log"
 echo "exit ${PIPESTATUS[0]}" | tee -a "$LOG/03_prepare_run.log"
 set -e
 echo "== 04_bundle"
-{ for f in input_manifest expected_inventory; do cmp "$B/$f.json" "$J/inputs/$f.json" && echo "$f.json: byte-identical to the committed inputs/$f.json"; done
+{ for f in input_manifest expected_inventory; do cmp "$B/$f.json" "$J/inputs/$f.json"; echo "$f.json: byte-identical to the committed inputs/$f.json"; done
   if [ ! -e "$B/pack_metadata.json" ]; then cp "$J/inputs/pack_metadata.json" "$B/pack_metadata.json" && echo "pack_metadata.json: the committed inputs/ copy"; fi
   cmp "$B/pack_metadata.json" "$J/inputs/pack_metadata.json" && echo "pack_metadata.json: byte-identical to the committed inputs/pack_metadata.json"; } | tee "$LOG/04_bundle.txt"
 step 05_run_pipeline python3 -I teams/01-data-a/pipeline/run_pipeline.py --config "$J/inputs/run_clean.json"
@@ -79,7 +79,7 @@ echo "end to end: $(( $(date +%s) - T0 )) s wall" | tee "$LOG/12_wall.txt"
 cp "$G/global_dedup_summary.json" "$G/reconcile_check.json" "$G/reconcile.json" "$G/drop_list.csv" "$LOG/"
 for d in "$S"/out/*/; do
     pid=$(basename "$d"); mkdir -p "$LOG/store/$pid"
-    cp "$d/shards_summary.json" "$d"/*-000000.json "$LOG/store/$pid/"
+    cp "$d/shards_summary.json" "$d"/*-[0-9][0-9][0-9][0-9][0-9][0-9].json "$LOG/store/$pid/"
     find "$d/parts" -name '*.parquet.json' -exec cp {} "$LOG/store/$pid/" \;
 done
 echo "run_all: done"

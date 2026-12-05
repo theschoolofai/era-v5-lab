@@ -136,6 +136,94 @@ Output (CPU, torch 2.14.1, width 1,024, depth 16, deepest block = 15 deltas, 512
 Memory grows with depth: block k stacks k deltas of [B, T, d] (`torch.stack`), which is why layer attention at 24 layers fits
 4,096 tokens on a 16 GB card at width 4,096 where KE-gram fits 32,768 (Yasir, 3 Dec).
 
+## Where layer attention's extra memory goes (5 Dec follow-up)
+
+TSAI's status of Sat 5 Dec: at d_model 1536, 12 layers, bf16, 4 heads, 8,192 tokens, reversible mode, layer attention costs +2.65 GiB and
++6.7% per step on its stack; the saved deltas are only 0.28 GiB, "the rest is temporary work inside the mix", and it "can run per head
+slice if memory matters at production size". `lattn_saved_bytes.py` counts, with `torch.autograd.graph.saved_tensors_hooks`, the bytes
+one block's layer attention keeps for the backward pass beyond its inputs (x, y, the k deltas), on any device, for three ways of
+computing the same block output, and checks them against each other. It is an exact count of retained bytes, not a peak measurement
+(the GPU peak also holds transient temporaries; `bench_lattn_step.py --json` records `peak_memory_mib`).
+
+Reading of the pinned `lattn_mix` (402885f): `torch.stack` copies the k deltas into one `[B, T, k, d]` tensor; `rn` runs `F.rms_norm`
+on `.float()` of it, and rms_norm keeps that fp32 copy for its backward; the fp32 normalised stack is kept by the score einsum; the
+stacked deltas are kept by the value einsum. Three k-deep copies per block, at 2 + 4 + 4 bytes per element in bf16.
+
+```text
+python teams/04-ke2/kegram_gate/lattn_saved_bytes.py --d-model 1536 --n-layer 12 --n-heads 4 --seq 8192 --dtype bf16 --all-blocks --json teams/04-ke2/kegram_gate/results/lattn_saved_bytes_cpu_d1536_l12_h4_s8192_bf16.json
+```
+
+Kept for backward beyond the inputs, MiB (CPU, bf16, torch 2.14.1; one delta is 24 MiB, all 11 deltas 264 MiB):
+
+| block k | production | per head slice | recompute (checkpoint) | three k-deep stacks, analytic |
+|---|---|---|---|---|
+| 1 | 264 | 264 | 48 | 120 |
+| 4 | 625 | 625 | 48 | 480 |
+| 8 | 1106 | 1106 | 48 | 960 |
+| 11 | 1466 | 1466 | 48 | 1320 |
+| sum over blocks 1..11 (a stored stack keeps all at once) | 9519 | 9519 | 528 | |
+
+- Deepest block: production keeps 1466 MiB (1.43 GiB) for 264 MiB of deltas, about 5.6x; the three k-deep
+  stacks account for 1320 MiB and the rest is O(B T d) (the fp32 x, its normalised copy, the mix and its rn).
+  In a reversible stack this is what one block holds during its backward, which is the scale of TSAI's +2.65 GiB once transient
+  temporaries and gradients of these copies are added.
+- Per head slice (TSAI's suggestion), implemented like for like, keeps exactly the same bytes: slicing by head shrinks the transient
+  working set to about 1/H of production's but not what autograd retains. Output within one bf16 ulp of production (max abs diff
+  0.03125), not bit-identical.
+- Recompute (the production mix under `torch.utils.checkpoint`, bit-identical output) keeps 48 MiB at the deepest block,
+  only the rn(mix) tail, and recomputes the mix in backward (the mix is +6.7% of the step, so the recompute is bounded by that).
+
+Tests: `teams/04-ke2/tests/test_lattn_saved_bytes.py` (production keeps the three stacks, recompute keeps only the depth-independent
+tail, alternatives match production, `measure_block` frees what it counts, `--allocator-check` refuses without CUDA): `6 passed`, none
+skipped (`results/test_lattn_saved_bytes_cpu.log`).
+
+### GPU run at the same shape (one 16 GB GPU)
+
+Code: era-v5-lab `c5d47fc3`, clean tree. Review checkout at `402885f`, `lattn.py` sha256 equal to the pin; torch 2.14.1+cu130. Each JSON
+has its log next to it in `results/`
+(same name, `.log`: the command, the exit code, the full output).
+
+**The count holds on the GPU** (`lattn_saved_bytes.py --device cuda --allocator-check`,
+`results/lattn_saved_bytes_gpu_d1536_l12_h4_s8192_bf16.json`). The GPU counts equal the CPU counts above for every block and arm, and
+so does the parity. For each arm, every block's forward runs with the graphs kept; the allocator's requested bytes, less the 11 block
+outputs (264 MiB), grow by exactly the summed count:
+
+| arm | counted, bytes | allocator, bytes |
+|---|---:|---:|
+| production | 9,981,526,016 (9,519.1 MiB) | 9,981,526,016 |
+| per head slice | 9,981,526,016 | 9,981,526,016 |
+| recompute | 554,008,576 (528.3 MiB) | 554,008,576 |
+
+Fix found on the way: `SavedCounter.pack` returned the saved tensor itself. For a tensor that is the output of the op saving it
+(softmax, rms_norm) that makes a reference cycle through autograd's graph, which Python's gc cannot free, so every measured graph stayed
+in memory: with `--device cuda --all-blocks` at this shape the run went out of memory on the 16 GB card. It now returns `t.detach()`
+(same storage, same count); the new test fails on the old line and passes on the new one.
+
+**The timer** (`bench_lattn_step.py --all-blocks --warmup 40`, through `src/run_capped.py`,
+`results/bench_lattn_step_gpu_d1536_l12_h4_s8192.json`): layer attention only, forward and backward. Blocks 1 to 11 sum to 324.6 ms;
+block 11 takes 47.1 ms. Peak 3,160.6 MiB, at the deepest block. Across the 11 block shapes the caching allocator reserved 13.06 GiB,
+which is why `--all-blocks` runs under the cap on a 16 GB card. These ms are this card's; they are not comparable with TSAI's step time.
+
+Against TSAI's +2.65 GiB: the timer's peak includes x, y and the upstream gradient (3 x 24 MiB), which the model holds with lattn off
+too, and the timer's own copies of x, y and the 11 deltas (13 x 24 MiB), which the model does not make. Less those 384 MiB it is
+2,776.6 MiB, 2.71 GiB, within 0.06 GiB of TSAI's +2.65 GiB. The peak comes in the backward pass; it combines the deltas (264 MiB), what
+the deepest block keeps for its backward (1,466 MiB, above) and the backward's own working memory.
+
+**11 deltas against TSAI's 12** (TSAI, #1439 review). Block k sees k deltas, so with 12 layers the deepest block reads 11: 264 MiB,
+0.258 GiB at this shape. TSAI's 0.28 GiB of saved deltas is 12 x 24 MiB. The timer, this count and #1327's gate 5 all hold 11 (L - 1).
+The 1.43 GiB above is retained bytes, not a peak; the timer's 3,160.6 MiB is the GPU peak.
+
+The gate at this shape: `KE2_LATTN_D_MODEL=1536 KE2_LATTN_N_LAYER=12` with `tests/test_lattn_gate.py`, `2 passed`
+(`results/test_lattn_gate_d1536_l12.log`).
+
+```text
+export KE2_V5_REVIEW=<review checkout at 402885f>
+python -B teams/04-ke2/src/run_capped.py teams/04-ke2/kegram_gate/lattn_saved_bytes.py --device cuda --allocator-check --d-model 1536 --n-layer 12 --n-heads 4 --seq 8192 --dtype bf16 --all-blocks --json teams/04-ke2/kegram_gate/results/lattn_saved_bytes_gpu_d1536_l12_h4_s8192_bf16.json
+python -B teams/04-ke2/src/run_capped.py teams/04-ke2/kegram_gate/bench_lattn_step.py --device cuda --d-model 1536 --n-layer 12 --n-heads 4 --batch 1 --seq 8192 --dtype bf16 --all-blocks --warmup 40 --json teams/04-ke2/kegram_gate/results/bench_lattn_step_gpu_d1536_l12_h4_s8192.json
+KE2_LATTN_D_MODEL=1536 KE2_LATTN_N_LAYER=12 python -B -m pytest -p no:cacheprovider -q teams/04-ke2/tests/test_lattn_gate.py
+python -B -m pytest -p no:cacheprovider -q teams/04-ke2/tests/test_lattn_saved_bytes.py
+```
+
 ## Not covered
 
 The fused CUDA kernels and the model's own `pre_spread` code are not in the review repository; `block_input()` is the interface

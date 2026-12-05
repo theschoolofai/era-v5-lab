@@ -193,8 +193,11 @@ TSAI found two ways for data to reach the wrong place. Both are refused now, and
     `*.idx.npy`, `*.docs.parquet`), the JSON files (shard manifest, quality report, part manifest,
     `cleaning_pipeline.json`, `shards_summary.json`), and the MinHash signature files that R2's global dedup reads
     (`*.sig.npy`, `*.csig.npy`, `*.docs.npz`, `*.code.npy`, `*.wsh.npy`, `*.numd.npy`, `*.url.npy`, from `part_signature.py`).
-    `skip`: `*.dump.md`, a readable dump of documents (Team 1 and TSAI may move it to `upload`). A test checks the
-    list against Team 1's streamed part of record (`jobs/2026-12-04-corpus-v1-stream-v13`).
+    `skip` keeps `*.dump.md` on the worker. `run_shards.py` runs strict `verify_shards.py` before the worker uploads
+    anything, with the dumps and cleaned input still on local disk. Keep the dumps until the verifier finishes.
+    The worker leaves them out of the upload and deletes them with the part work folder after the uploaded files pass
+    read-back checks. If a later check needs a dump, regenerate it from the shard. The production template already skips
+    dumps. A test checks the lists against Team 1's streamed part of record (`jobs/2026-12-04-corpus-v1-stream-v13`).
   - sample-1pct rehearsal: the check stage copies the shard to its output, so only the check report is uploaded
     (`*.check.json`), and the copies are on `skip`.
   - TSAI's case, a stage that copies its input: with `*.bin, *.json` the raw `rawfile.txt` is on neither list (the
@@ -386,3 +389,14 @@ and a row without text stop the stage.
 | `hub_to_part_v1.py` | the first of those stages: a raw Hub file to one week-1-schema part and its part claim |
 | `test_stream_v1.py` | 181 tests |
 | `test_hub_to_part_v1.py` | 2 tests |
+
+
+## Shard numbers (TSAI decision, 4 Dec; revised 5 Dec after Team 2 and Team 6 review)
+
+Streamed parts of one pack must not number their shards from 000000 (two parts would write the same shard id, and the global drop list and the loader refuse that). Every queue part gets `first_shard` and `max_shards`. The stage command takes them as `{first_shard}` and `{max_shards}`: `run_shards.py ... --first-shard {first_shard} --max-shards {max_shards}`. The writer refuses a part that needs more than `max_shards` shards.
+
+- The block is 64 shard numbers per part. The loader reads `<pack>-<split>-<6 digits>.json`, so a pack of up to 15,625 parts gets 64. A bigger pack gets the largest power of two that fits (27,938 files: 32; 1,000,000 files: 1). A pack of more than 1,000,000 parts is refused when the queue is made.
+- `first_shard` is the part's position in its WHOLE pack times the block. `make-queue --source-list` reads every sibling `source_list_v1_files*.csv` to find that position, so a pack that spans several lists (en-dclm over five) is numbered once, and the number does not depend on `--pack` or on the order of the queue.
+- A queue made with `--sha256sums` numbers a pack in the order of that one queue. A pack's parts must come from one `make-queue` run.
+- `--max-shards` is checked for each part file. One queue part is one Hub file, so this is exact for streaming.
+- A stage that uses `{first_shard}` refuses a queue entry that has none (a queue made before the blocks). Make the queue again.
