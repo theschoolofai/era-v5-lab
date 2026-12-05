@@ -647,7 +647,15 @@ def main(argv=None) -> int:
     t5 = Team5(a.repo)
     a.max_batch_tokens = a.max_batch_tokens or t5.EVAL_BATCH_TOKENS
     m = load_model_config(a.model_config)
+    vocab = m.get("vocab_size")
+    if m.get("head_mode") == "kas_v2" and vocab != P1536_VOCAB and not m.get("kas_prior"):
+        # Team 5's KAS model reads p1536's 131,072-id counts unless the config names others; it would stop deep inside
+        # with "Unigram counts vocabulary mismatch".
+        sys.exit(f"{a.model_config.name}: a kas_v2 model of {vocab:,} ids needs the run's unigram counts for that "
+                 "vocabulary: set model.kas_prior (path, sha256, tokenizer_sha256)")
     art = load_artifacts(t5, a, m)
+    if len(art.lengths) != vocab:
+        sys.exit(f"the byte table has {len(art.lengths):,} rows, the model config's vocab_size is {vocab}")
     model, weights = build_model(t5, m, art, a)
     amp, precision = autocast_for(a.device)
     seq_len = int(m["block_size"])
