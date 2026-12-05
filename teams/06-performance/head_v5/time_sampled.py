@@ -2,7 +2,7 @@
 v5.model.head_sampled.sampled_ce_sparse (the sampled head path of the E2 runs, row-sparse tok_u / unigram), d 4096, rows V (1,131,084), N tokens per micro-batch,
 M shared samples in {8192, 16384, 32768}. Median of --iters after warmup, ms and peak GiB above the resident tables, plus the resident tables. Rows and lengths are
 random (timing does not depend on the byte values); the proposal q is the (count+0.1)^0.75 shape with random counts. The timed step includes the row-sparse update (sparse_apply).
-usage: python bench_head_cost.py --out file.json [--device cpu --V 3000 --d 64 --N 64 --ms 64,128 for a smoke test]"""
+usage: python time_sampled.py --out file.json [--device cpu --V 3000 --d 64 --N 64 --ms 64,128 for a smoke test]"""
 import argparse, json, os, statistics, sys, time, torch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from head_v5.embedding_head import KASCodec, KASHead

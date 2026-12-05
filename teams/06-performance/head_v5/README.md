@@ -1,6 +1,6 @@
 # head_v5: the V5 head code (exact head, TST bag loss, sampled head, KASHead and codec)
 
-Code of the V5 lab model's output head that is not yet on main, with the cost scripts that made the head time table. Imports use main's paths (`kernels.kas_head...` and `head_v5...`), so with `teams/06-performance` on `sys.path` (as main's tests do) everything runs from a fresh clone.
+Code of the V5 lab model's output head that is not yet on main, with the time scripts that made the head time table. Imports use main's paths (`kernels.kas_head...` and `head_v5...`), so with `teams/06-performance` on `sys.path` (as main's tests do) everything runs from a fresh clone.
 
 ## Files
 | file | what it is |
