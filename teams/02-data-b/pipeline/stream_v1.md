@@ -319,7 +319,7 @@ The done marker of the no-F2 run (`outputs`: the 16 files, each with key, bytes 
 
 ## Tests
 
-`cd teams/02-data-b/pipeline && python3 test_stream_v1.py`: 181 CPU tests on tiny shards in a temporary
+`cd teams/02-data-b/pipeline && python3 test_stream_v1.py`: 191 CPU tests on tiny shards in a temporary
 folder (no network except a server on 127.0.0.1, no AWS). They cover:
 - every part done, every upload verified, the raw files deleted;
 - a second run redoes nothing;
@@ -379,6 +379,11 @@ folder (no network except a server on 127.0.0.1, no AWS). They cover:
   `script_commit_of()` gives HEAD of a clean checkout (an untracked file is allowed) and refuses a changed tracked file
   and a folder that is not a checkout.
 
+- Lanes (`Lanes`, 5 tests): `make-queue --lanes` gives every entry its pack's `lane` and the lane's `lane_cap_b`
+  (none without the flag); a pack with no lane, two caps for one lane, a negative or `nan` cap, a lane with a `/`,
+  and a pack in two lanes are refused, with no queue written; the queue passes the sharded global dedup's own
+  `read_lanes` (#1456), which refuses a queue made without `--lanes`.
+
 `python3 test_hub_to_part_v1.py`: 3 tests of the first stage of a real part: the week-1 columns, the text byte for
 byte (with a ZWJ and a ZWNJ), the claim's sha256, bytes and rows; a Hub `test` folder becomes `heldout`; a bad part id
 and a row without text stop the stage and leave no part file; read in batches, with row groups larger and smaller than
@@ -395,7 +400,7 @@ a batch, the part has the columns, rows and `doc_id` of a whole-file read.
 | `stages_fw2_part_nof2.json` | the stages of the real `ind-sa-fw2` part run (T02 R1 condition 1): part, clean, shards with `--no-f2` |
 | `stages_fw2_part_f2.json` | the same with Team 1's per-part F2 (set v3.2) between clean and shards |
 | `hub_to_part_v1.py` | the first of those stages: a raw Hub file to one week-1-schema part and its part claim |
-| `test_stream_v1.py` | 181 tests |
+| `test_stream_v1.py` | 193 tests |
 | `test_hub_to_part_v1.py` | 3 tests |
 | `mem_check_hub_to_part.py` | the peak memory of `hub_to_part_v1.py` before and after the batches, on synthetic files |
 
@@ -409,3 +414,17 @@ Streamed parts of one pack must not number their shards from 000000 (two parts w
 - A queue made with `--sha256sums` numbers a pack in the order of that one queue. A pack's parts must come from one `make-queue` run.
 - `--max-shards` is checked for each part file. One queue part is one Hub file, so this is exact for streaming.
 - A stage that uses `{first_shard}` refuses a queue entry that has none (a queue made before the blocks). Make the queue again.
+
+## Lanes in the queue (TSAI's follow-up on #1456, 5 Dec)
+
+The sharded global dedup (#1456) removes near duplicates within each lane, and reads each part's lane, and the lane's cap, from the queue. It refuses a queue entry without a lane. `make-queue --lanes <caps file>` copies them in:
+
+- `--lanes` takes a source list with the columns `pack_id`, `lane` and `lane_cap_b`: the first-1T caps file of #1406 (`../supply/source_list_v1_caps_1t.csv`). Every queue entry gets its pack's `"lane"`, and `"lane_cap_b"` (billions of tokens, a number) when the lane has a cap.
+- The lanes come only from the file given with `--lanes`. `source_list_v1.csv` also has a `lane` column, but it holds one `indic` lane for all languages, and the dedup works per Indic language (`indic-hi`, `indic-pa`, ...). So nothing is copied from it by default.
+- Refused, with no queue written: a queued pack with no lane in the file; one lane with two caps (a blank cap and a number count as two); a cap that is not a number >= 0; a lane name with `/` or `\`; a pack in two lanes. So a queue made with `--lanes` has a lane on every entry, as the dedup needs.
+- Without `--lanes` the entries have no lane, as before. The dedup refuses such a queue, so a missing flag stops at the dedup's first check, not later.
+
+```
+python3 -I stream_v1.py make-queue --source-list ../supply/source_list_v1_files.csv \
+    --lanes ../supply/source_list_v1_caps_1t.csv --out queue.jsonl
+```
