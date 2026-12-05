@@ -1,8 +1,7 @@
-git 1e0e03edd35b8bef88b703195f528621c3ff4703
-   M teams/01-data-a/pipeline/clean.json
-   M teams/01-data-a/shards/pack_table.json
-   M teams/01-data-a/shards/tests/test_pack_table.py
-   M teams/01-data-a/spec_v1_3/tests/test_clean_v1_3.py
-  ?? teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/
-  ?? teams/01-data-a/spec_v1_4/
+git e7b3e98915e90f0c9ae85c95b9fcde21948b7348
+   M teams/01-data-a/dedup/overlap_rules.py
+   M teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/README.md
+  ?? teams/01-data-a/dedup/tests/test_code_lexers.py
+  ?? teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/compare/
+  ?? teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/scripts/count_opc_languages.sh
 python 3.12.10 numpy 2.4.3 pyarrow 23.0.1 tokenizers 0.23.1

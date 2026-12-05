@@ -11,15 +11,15 @@ Traceback (most recent call last):
   File "teams/01-data-a/dedup/part_signature.py", line 161, in add
     if domain(pack) == "code":
        ^^^^^^^^^^^^
-  File "teams/01-data-a/dedup/overlap_rules.py", line 23, in domain
+  File "teams/01-data-a/dedup/overlap_rules.py", line 24, in domain
     raise ValueError(f"no code lexer configured for {pack}")
 ValueError: no code lexer configured for code-opc-annealing
-        1.26 real         0.99 user         0.12 sys
-           139657216  maximum resident set size
+        0.75 real         0.65 user         0.08 sys
+           126009344  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               15619  page reclaims
+               15801  page reclaims
                    2  page faults
                    0  swaps
                    0  block input operations
@@ -27,8 +27,8 @@ ValueError: no code lexer configured for code-opc-annealing
                    0  messages sent
                    0  messages received
                    0  signals received
-                  72  voluntary context switches
-                1157  involuntary context switches
-          5893109533  instructions retired
-          2046528905  cycles elapsed
-            87868232  peak memory footprint
+                  53  voluntary context switches
+                 123  involuntary context switches
+          5953639007  instructions retired
+          1512858239  cycles elapsed
+            79168208  peak memory footprint

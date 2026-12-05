@@ -1,19 +1,19 @@
 make_raw: 38 packs x 2 splits x 100 rows -> out/corpus-v1-stream-v13-raw
-        1.77 real         1.21 user         0.29 sys
-           283394048  maximum resident set size
+        1.40 real         0.91 user         0.22 sys
+           277250048  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               24158  page reclaims
-                1297  page faults
+               23729  page reclaims
+                1528  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
                    0  messages sent
                    0  messages received
                    0  signals received
-                 513  voluntary context switches
-                4935  involuntary context switches
-          6367512629  instructions retired
-          2823361197  cycles elapsed
-           240190472  peak memory footprint
+                 623  voluntary context switches
+                1909  involuntary context switches
+          6310528180  instructions retired
+          2399128478  cycles elapsed
+           233980840  peak memory footprint

@@ -1,4 +1,10 @@
-Tests on the files of this commit (main 1e0e03ed plus this PR's changes), one laptop, CPU only.
+Commit 2 (code-swallow-code-v2 in dedup/overlap_rules.py CODE_LEXERS, dedup/tests/test_code_lexers.py), on the first
+commit e7b3e989 plus the second commit's changes, one laptop, CPU only:
+
+$ python3 -m pytest teams/01-data-a/dedup/tests teams/01-data-a/spec_v1_4/tests teams/01-data-a/shards/tests/test_pack_table.py teams/01-data-a/pipeline/tests/test_clean_job.py -q -p no:cacheprovider
+754 passed, 10 warnings in 128.20s (0:02:08)
+
+Commit 1: tests on main 1e0e03ed plus the first commit's changes, one laptop, CPU only.
 
 $ python3 -m pytest teams/01-data-a/spec_v1_4/tests teams/01-data-a/spec_v1_3/tests teams/01-data-a/shards/tests teams/01-data-a/pipeline/tests teams/01-data-a/tests/audit teams/01-data-a/post_training/tests teams/09-evaluation/val_bpb/tests teams/08-monitoring/metrics_logger/test_composition.py -q -p no:cacheprovider
 =========================== short test summary info ============================

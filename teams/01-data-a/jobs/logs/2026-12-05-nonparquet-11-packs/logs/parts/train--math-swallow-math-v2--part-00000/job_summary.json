@@ -4,7 +4,7 @@
   },
   "attempts": [
     {
-      "ended": "2026-12-05T05:12:50Z",
+      "ended": "2026-12-05T05:59:47Z",
       "kept_parts": 0,
       "packages": {
         "ftfy": "6.3.1",
@@ -14,7 +14,7 @@
       },
       "python": "3.12.10",
       "resumed": false,
-      "started": "2026-12-05T05:12:50Z",
+      "started": "2026-12-05T05:59:47Z",
       "status": "complete"
     }
   ],
@@ -98,12 +98,12 @@
           "not_reached": 0
         }
       },
-      "seconds": 0.531,
+      "seconds": 0.35,
       "split": "train",
       "status": "cleaned"
     }
   ],
-  "peak_rss_mib": 143.812,
+  "peak_rss_mib": 140.078,
   "python": "3.12.10",
   "resumed_parts": 0,
   "rule_count_semantics": "sequential invocations inside actual clean.clean/_run; fixes on later-dropped docs still count; not independent rule hits",
@@ -1196,6 +1196,6 @@
   "sample": "claim train/math-swallow-math-v2/part-00000.parquet",
   "scope": "streaming (claim)",
   "unsupported_parts": [],
-  "wall_seconds": 0.997,
+  "wall_seconds": 0.593,
   "workers": 1
 }
