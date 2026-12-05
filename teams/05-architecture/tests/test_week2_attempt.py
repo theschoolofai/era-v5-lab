@@ -1,6 +1,7 @@
 """Attempt lineage survives real G5 native and G7 checkpoint restores."""
 import argparse
 import copy
+import importlib.util
 from contextlib import contextmanager
 import json
 import os
@@ -203,6 +204,64 @@ class AttemptIntegrationTests(unittest.TestCase):
                     self.assertEqual(row["start_step"], a["start_step"])
         self.assertEqual(opened, ["fresh", "resume", "rollback", "native"])
         self.assertGreaterEqual(len(bypassed), 2)
+
+    def test_initializer_with_g8_missing_reason_adapter_and_watcher(self):
+        # Real trainer + G8 adapter/watcher. Only initializer metadata policy is
+        # injected; scientific initializer construction is outside this fixture.
+        with patch.object(sys, "path", [str(TEAM.parent / "08-monitoring/metrics_logger"), *sys.path]):
+            import g5_adapter
+        if not hasattr(g5_adapter, "lineage_tags"):
+            self.skipTest("Requires G8 missing-reason contract from #1480 third commit")
+        spec = importlib.util.spec_from_file_location(
+            "g8_attempt_watch_fixture", TEAM.parent / "08-monitoring/clickhouse/tests/test_watch_jsonl.py",
+        )
+        watch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(watch)
+        def initializer_policy(*args, **kwargs):
+            kwargs["stage_initializer"] = True
+            return attempt_record(*args, **kwargs)
+        factory = g5_adapter.make_writer
+        opened = []
+        def checked_factory(out):
+            a = json.loads((Path(out) / "manifest.json").read_text())["attempt"]
+            if Path(out).name == "initializer":
+                self.assertNotIn("reason", a)
+            opened.append(Path(out).name)
+            return factory(out)
+        with TemporaryDirectory() as temp, self.trainer(Path(temp)) as (run, committed), \
+             patch.object(g5_adapter, "make_writer", side_effect=checked_factory):
+            root = Path(temp)
+            logger = ["--logger-factory", "g5_adapter:make_writer"]
+            first = run("source", *committed, "--checkpoint-at-start", "--stop-after", "1", *logger)
+            with patch.object(train_week2, "attempt_record", side_effect=initializer_policy):
+                stage = run("initializer", "--resume", str(root / "source/checkpoint.pt"), *logger)
+            resumed = run("resume", "--resume", str(root / "initializer/checkpoint.pt"), *logger)
+            a, b, c = (entry[0]["attempt"] for entry in (first, stage, resumed))
+            self.assertNotIn("reason", b)
+            self.assertEqual(b["parent_id"], a["id"])
+            self.assertEqual(b["start_step"], 1)
+            self.assertEqual(stage[2]["attempt"], b)
+            self.assertEqual(stage[1][:len(first[1])], first[1])
+            self.assertEqual({row["attempt_id"] for row in stage[1][len(first[1]):]}, {b["id"]})
+            self.assertEqual(c["reason"], "resume")
+            self.assertEqual(c["parent_id"], b["id"])
+            self.assertEqual(resumed[1], stage[1])
+            emitted = [json.loads(line) for line in (root / "initializer/g8/metrics.jsonl").read_text().splitlines()]
+            self.assertTrue(all("reason" not in row for row in emitted))
+            self.assertEqual([row["attempt_id"] for row in emitted], [row["attempt_id"] for row in stage[1]])
+            for row in emitted:
+                self.assertEqual(row["written_by"], b["id"])
+                self.assertEqual(row["parent_id"], a["id"])
+                self.assertEqual(row["start_step"], 1)
+            ch = watch.FakeClickHouse()
+            for name in ("source", "initializer", "resume"):
+                watch.load(root / name / "g8/metrics.jsonl", ch)
+            self.assertEqual(ch.attempts[1]["attempt_id"], b["id"])
+            self.assertEqual(ch.attempts[1]["reason"], "")
+            self.assertEqual(ch.attempts[1]["parent_id"], a["id"])
+            self.assertEqual(ch.attempts[2]["reason"], "resume")
+            self.assertTrue(all(row["attempt_id"] == (a["id"] if row["step"] <= 1 else b["id"]) for row in ch.metrics))
+            self.assertEqual(opened, ["source", "initializer", "resume"])
 
     def test_legacy_native_and_committed_history_is_not_relabelled(self):
         with TemporaryDirectory() as temp, self.trainer(Path(temp)) as (run, committed):

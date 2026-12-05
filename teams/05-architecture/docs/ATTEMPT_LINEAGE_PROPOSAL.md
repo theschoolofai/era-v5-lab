@@ -88,10 +88,11 @@ G8 must use each row's producer `attempt_id`, not overwrite replayed rows with
 the current manifest attempt ID. This proposal supplies metadata only; it does
 not change the existing G8 adapter or validate the pending G8 implementation.
 
-Before marking ready: G7/G8 must agree the optional metadata and the missing
-initializer reason. G8 #1480 `d852a3c7` currently requires a reason, so initializer
-external-writer integration is pending its agreed validation update. This PR
-stays draft. Strict source-identity rollout remains separate.
+G8 confirmed the missing-reason contract in #1480 `5ed623b8`: its lines omit
+reason and its watcher stores the empty string without guessing. The joint test
+below validates that implementation. G7's checkpoint-history confirmation is
+still required before marking ready; this PR stays draft. Strict source-identity
+rollout remains separate.
 
 ## Initializer reason correction and joint test (5 Dec 2026)
 
@@ -106,8 +107,7 @@ The optional real-trainer/G8 test is in `test_week2_attempt.py`. It skips when
 G8's lineage adapter is absent. It verifies writer ordering and per-row producer
 IDs for fresh start, committed resume, explicit rollback and native resume.
 It suppresses only the two existing rollback logger errors in a test mock;
-production guards are unchanged. Initializer-with-G8 integration is deliberately
-not claimed while its adapter still requires `reason`.
+production guards are unchanged. Initializer integration with G8's third commit is covered by the additional test below.
 
 
 Current correction validation on PyTorch 2.14.1+cpu: with G8 #1480 `d852a3c7`,
@@ -118,3 +118,21 @@ resume preserves the producer and records resume. The four-case joint adapter
 test covers fresh, committed resume, explicit rollback and native resume, with
 real trainer rows and writer-order assertions. It does not claim G8 acceptance
 of a reason-less initializer block while that adapter validation is pending.
+
+
+## Reproducible initializer/G8 joint regression
+
+`test_initializer_with_g8_missing_reason_adapter_and_watcher` is now in the G5
+test file. With G8 #1480 `5ed623b8`, G5 attempt tests plus G8 adapter tests passed
+**41 tests, zero failures**, on PyTorch 2.14.1+cpu. This latest run is distinct
+from the earlier 42-test run, which also included rollback regressions.
+
+The test runs the real trainer and adapter, injects only initializer metadata
+policy, and loads emitted rows through the actual watcher using G8's existing
+fake ClickHouse fixture. It checks that reason is absent from initializer lines
+and stored as empty in the attempt record; writer and producer IDs, parent and
+start step survive; replayed rows keep their IDs; the writer opens after the
+manifest; and a later ordinary resume names the correct parent. This new test
+needs no rollback-hold suppression. It skips explicitly without the G8 lineage
+adapter. No scientific initializer construction, live database, GPU or deployment
+acceptance is claimed. Production code and logger holds are unchanged.
