@@ -22,8 +22,8 @@ Billed seconds for a step (the same rule as private dashboard panel 49, so the p
   so the panel bills at least 1 s a step. The two agree for steps of 1 s or longer (dry run 2: about 3 to 4 s).
 - Tokens: train/input_positions summed over ranks (the same count as data_tokens_seen); scored tokens are reported too.
 
-    python -I teams/08-monitoring/cost/cost_panel.py --jsonl metrics.jsonl --node-hour-usd 30 --nodes 1
-    python -I teams/08-monitoring/cost/cost_panel.py --jsonl metrics.jsonl --node-hour-usd 30 --nodes 4 --json out.json
+    python -I teams/08-monitoring/cost/cost_panel.py --jsonl metrics.jsonl --node-hour-usd <PRICE> --nodes <NODES>
+    python -I teams/08-monitoring/cost/cost_panel.py --jsonl metrics.jsonl --node-hour-usd <PRICE> --nodes <NODES> --json out.json
 
 Only the standard library is used.
 """

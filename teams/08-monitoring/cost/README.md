@@ -37,20 +37,23 @@ No price, provider or hardware is in the repo.
 
 ## Run
 
+`<PRICE>` is the price of one node for one hour in USD and `<NODES>` the nodes rented; TSAI sets both. No price is
+in the repo, so no example dollar figures are given here.
+
 ```bash
-python -I teams/08-monitoring/cost/cost_panel.py --jsonl teams/05-architecture/results/dryrun2-1234/metrics.jsonl --node-hour-usd 30 --nodes 1
+python -I teams/08-monitoring/cost/cost_panel.py --jsonl teams/05-architecture/results/dryrun2-1234/metrics.jsonl --node-hour-usd <PRICE> --nodes <NODES>
 # tests (the two panel-vs-module tests need ClickHouse on 127.0.0.1:8123, otherwise they skip)
 python -m pytest teams/08-monitoring/cost -q
 ```
 
-Dry run 2 at an example price of $30 per node-hour (not a quote), 1 node:
+What it prints for dry run 2 (the price-free lines; the cost lines are the formulas below):
 
 ```
 steps billed:                 1,221 (0 with a wall-clock time)
-billed time:                  3,638.2 s (1.011 h) x 1 node(s) at $30.00 per node-hour
-running cost:                 $30.32
+billed time:                  3,638.2 s (1.011 h) x <NODES> node(s) at <PRICE> per node-hour
+running cost:                 1.011 h x <NODES> x <PRICE>
 tokens trained:               20,004,864 (scored 8,365,665)
-cost per billion tokens:      $1,515.54
-cost per billion scored:      $3,624.11
+cost per billion tokens:      running cost / 20,004,864 x 1e9
+cost per billion scored:      running cost / 8,365,665 x 1e9
 note: no row has a wall-clock time, so each step is billed its step time only (a lower bound)
 ```

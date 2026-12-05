@@ -21,6 +21,7 @@ COST_PY = HERE.parent / "cost_panel.py"
 PRIVATE_JSON = TEAM / "grafana" / "private_v1.json"
 DRYRUN2 = TEAM.parents[1] / "teams/05-architecture/results/dryrun2-1234/metrics.jsonl"
 T0 = 1_764_900_000.0  # 2026-12-05 UTC, any fixed time
+UNIT_PRICE = 1.0       # a price of 1 per node-hour: the cost then reads in node-hours (no real price in the repo)
 
 
 def row(step, ms=2000.0, tokens=1000, scored=500, t=None, rank=None):
@@ -119,12 +120,12 @@ def test_dryrun2_numbers():
     if not DRYRUN2.exists():
         pytest.skip("dry run 2 record not in this checkout")
     rows = [json.loads(line) for line in DRYRUN2.read_text(encoding="utf-8").splitlines() if line.strip()]
-    s = summary(rows, 30.0, 1)
+    s = summary(rows, UNIT_PRICE, 1)
     assert s["steps"] == 1221 and s["steps_with_time"] == 0
     assert round(s["billed_s"], 1) == 3638.2
     assert s["tokens"] == 20_004_864 and s["scored_tokens"] == 8_365_665
-    assert math.isclose(s["cost_usd"], 3638.172097966983 / 3600 * 30)
-    assert round(s["usd_per_billion_tokens"], 2) == 1515.54
+    assert math.isclose(s["cost_usd"], 3638.172097966983 / 3600)              # node-hours at a unit price
+    assert math.isclose(s["usd_per_billion_tokens"], s["cost_usd"] / 20_004_864 * 1e9)
 
 
 # --- private dashboard panel 49: layout here, and the same numbers as the module on ClickHouse ---
@@ -212,8 +213,8 @@ def test_panel_matches_the_module_on_dryrun2():
     try:
         _ch("INSERT INTO metrics_raw FORMAT JSONEachRow",
             "\n".join(map(json.dumps, _parse_jsonl_content(text, run, run)["rows"])).encode())
-        want = summary([json.loads(x) for x in text.splitlines() if x.strip()], 30.0, 1)
-        last, _ = _panel_last(run, 30.0, 1)
+        want = summary([json.loads(x) for x in text.splitlines() if x.strip()], UNIT_PRICE, 1)
+        last, _ = _panel_last(run, UNIT_PRICE, 1)
         assert last["running cost (USD)"][0] == 1221
         assert math.isclose(last["running cost (USD)"][1], want["cost_usd"], rel_tol=1e-9)
         assert math.isclose(last["cost per billion tokens (USD)"][1], want["usd_per_billion_tokens"], rel_tol=1e-9)
