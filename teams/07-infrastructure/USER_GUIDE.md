@@ -343,7 +343,7 @@ saved state of old rank 0. That only works if it means "global batch N".
 ```python
 from ckpt.ckpt import export_safetensors
 export_safetensors("/shared/ckpt/<run>",          # or "s3://<bucket>/<prefix>/<run>"
-                   model_factory, probe_fn, "/tmp/model.safetensors", step=None)
+                   model_factory, probe_fn, "out/model.safetensors", step=None)
 ```
 
   DeepSpeed checkpoints export through `zero_to_fp32` the same way (`ckpt/ds_ckpt.py:export_ds`). A dtype change
@@ -531,7 +531,7 @@ Plant a hardware fault by hand (the real health scripts read the fakes):
 docker compose ... exec c3 sh -c 'echo "1 temperature.gpu=92" > /run/fake/gpus'           # hot GPU 1
 docker compose ... exec c3 sh -c 'printf "GPU 0: x\n\t Link 0: <inactive>\n" > /run/fake/nvlink'
 docker compose ... exec c3 sh -c 'echo "NVRM: Xid (PCI:0000:3b:00): 79, pid=1, off the bus" > /run/fake/dmesg'
-docker compose ... exec c3 rm -f /run/fake/*          # heal; then scontrol update nodename=c3 state=resume
+docker compose ... exec c3 rm -f /run/fake/*          # heal; then resume node c3 with scontrol update (state=resume)
 ```
 
 Every drill writes its evidence to `results/evidence/<drill>.log`: each command, its exit code and output, and the
