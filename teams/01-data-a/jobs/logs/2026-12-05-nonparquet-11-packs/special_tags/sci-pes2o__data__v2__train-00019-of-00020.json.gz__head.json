@@ -1,0 +1,30 @@
+{
+ "pack": "sci-pes2o",
+ "hub_id": "allenai/peS2o",
+ "revision": "636a503e44a3ca1b58e01fb61eab0825cd574de0",
+ "path": "data/v2/train-00019-of-00020.json.gz",
+ "file_bytes": 7089800772,
+ "read": "head",
+ "window_start": 0,
+ "bytes_read": [
+  0,
+  17825792
+ ],
+ "sha256_of_bytes_read": "74379df94bdcde4dd15d90f2a4db4fe292e5ca2854646b25cb3b1cbc9c6154d2",
+ "fields_seen": [
+  "id",
+  "source",
+  "version",
+  "added",
+  "created",
+  "text"
+ ],
+ "fields_with_special": {},
+ "docs": 2000,
+ "docs_without_text": 0,
+ "docs_with_special": 0,
+ "docs_with_think_or_tool_tags": 0,
+ "per_tag": {},
+ "affected": [],
+ "seconds": 2.6
+}
