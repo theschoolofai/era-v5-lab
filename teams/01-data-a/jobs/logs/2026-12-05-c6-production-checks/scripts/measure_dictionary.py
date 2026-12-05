@@ -1,4 +1,4 @@
-"""What a dictionary of the production size costs the shard writer: a word-level tokenizer of 1,131,072 ids (p1536's 131,072
+"""Size and speed of a dictionary of the production size in the shard writer: a word-level tokenizer of 1,131,072 ids (p1536's 131,072
 with its reserved block, then a million dictionary ids, as in shards/tests/test_large_vocab.py), built with the Rust
 `tokenizers` library. Our own dictionary, not KE2's (not public yet). Validation, not pipeline code.
 

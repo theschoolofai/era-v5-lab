@@ -128,7 +128,7 @@ Windows laptop, CPU, Python 3.12.7.
 
 `verify_shards.py` passes on each folder alone; only the store check sees the collision.
 
-**The cost of a 1M dictionary** ([`scripts/measure_dictionary.py`](scripts/measure_dictionary.py),
+**Size and speed of a 1M dictionary** ([`scripts/measure_dictionary.py`](scripts/measure_dictionary.py),
 [`logs/dictionary_windows.json`](logs/dictionary_windows.json)):
 - `tokenizer.json` is 27 MB.
 - Loading it takes 1.1 to 1.7 s and about 290 MB of resident memory in a new process. `run_shards.py` starts one writer per
