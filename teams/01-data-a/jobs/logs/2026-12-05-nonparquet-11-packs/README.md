@@ -12,9 +12,8 @@ that cleaner v1.3 does not know. The converters are KE2's and are not in this PR
    code packs had no lexer).
 2. `code-swallow-code-v2: python` in `dedup/overlap_rules.py` (`CODE_LEXERS`, TSAI 5 Dec), its test, the full-sample
    comparison of cleaner v1.3 and v1.4, and the 11-pack run again.
-3. To follow: code-opc-annealing's documents per language across its three subsets, its lexer (the language with the
-   most documents, TSAI 5 Dec), and the 11-pack run again with all 11 packs. The count reads all 191 files of the pack
-   (26.8 GB) at its pinned revision (`scripts/count_opc_languages.sh`) and is still running.
+3. code-opc-annealing's documents per language across its three subsets (all 191 files), its lexer `java` (the language
+   with the most documents, TSAI 5 Dec), and the 11-pack run again: all 11 packs pass.
 
 ## What changes
 
@@ -27,8 +26,8 @@ that cleaner v1.3 does not know. The converters are KE2's and are not in this PR
 | `spec_v1_3/tests/test_clean_v1_3.py` | Its pin test now reads the run of record's `cfg/clean.json`, which keeps v1.3 |
 | `shards/pack_table.json` | 11 rows; no existing row changed. Licence and its source: the pack's licence columns in `teams/02-data-b/supply/source_list_v1.csv` at `1675dd2e`, because Team 10's licence table has no row for these packs |
 | `shards/tests/test_pack_table.py` | 49 packs and their lane counts, the 7 Indic scripts, the two code rows' language, the source-list licence source for the 11 only |
-| `dedup/overlap_rules.py` | `"code-swallow-code-v2": "python"` in `CODE_LEXERS` (TSAI, 5 Dec); code-opc-annealing follows in commit 3 |
-| `dedup/tests/test_code_lexers.py` (new) | Every code pack of the pack table has a lexer Pygments knows (code-opc-annealing apart, until commit 3), the 6 week-2 lexers unchanged, swallow-code-v2 `python`, a code pack without a lexer refused |
+| `dedup/overlap_rules.py` | `"code-swallow-code-v2": "python"` and `"code-opc-annealing": "java"` in `CODE_LEXERS` (TSAI, 5 Dec) |
+| `dedup/tests/test_code_lexers.py` (new) | Every code pack of the pack table has a lexer Pygments knows, the 6 week-2 lexers unchanged, swallow-code-v2 `python`, opc-annealing `java`, a code pack without a lexer refused |
 
 The 11 rows:
 
@@ -51,7 +50,7 @@ cpp, c# and more. Every swallow-math-v2 and peS2o record has English function wo
 ## The 11-pack run
 
 `scripts/run_new_packs.sh`, end to end from a cold start, one laptop (CPU, Python 3.12.10, numpy 2.4.3, pyarrow 23.0.1,
-tokenizers 0.23.1), on this PR's first commit `e7b3e989` with the second commit's changes in the working tree
+tokenizers 0.23.1), on this PR's second commit `578f0c2e` with the third commit's changes in the working tree
 (`logs/00_env.txt`):
 
 ```
@@ -61,7 +60,7 @@ bash teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/scripts/run_new_pa
 1. The run of record `corpus-v1-stream-v13`, built as #1405 built it, now with the pipeline's cleaner v1.4: the input
    manifest and expected inventory are byte-identical to the committed `inputs/`; `prepare_run.py` refuses on the local
    H3 model (not the LaBSE pin; H3 is not run), so the committed `pack_metadata.json` is used; `run_pipeline.py`
-   (19.8 s) writes `cfg/clean.json` with the v1.4 pin (`logs/05_cleaner.txt`).
+   (20.3 s) writes `cfg/clean.json` with the v1.4 pin (`logs/05_cleaner.txt`).
 2. `scripts/make_new_parts.py`: one raw part per pack from the fetched bytes, in sample v0's columns, with its
    part-claim-v1 file. An IndicCorp document is one non-empty line (TSAI, 5 Dec); a `.jsonl` or `.json.gz` document is a
    record's `text`. A test input only, not the converter.
@@ -72,31 +71,64 @@ bash teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/scripts/run_new_pa
 
 | Pack | Docs in, out | Fixed | Tokens | clean / shards / verify (s) | `verify_shards.py` |
 |---|---|---|---|---|---|
-| `code-swallow-code-v2` | 1, 1 | 0 | 1,982 | 0.77 / 8.24 / 1.02 | 0 problems |
-| `ind-as-indiccorp` | 99, 99 | 0 | 7,862 | 0.80 / 4.23 / 0.98 | 0 problems |
-| `ind-brx-indiccorp` | 113, 113 | 0 | 11,550 | 0.79 / 4.24 / 0.95 | 0 problems |
-| `ind-doi-indiccorp` | 309, 309 | 0 | 10,670 | 0.80 / 4.27 / 0.99 | 0 problems |
-| `ind-gom-indiccorp` | 190, 190 | 0 | 8,624 | 0.80 / 4.18 / 0.94 | 0 problems |
-| `ind-mai-indiccorp` | 138, 138 | 0 | 10,292 | 0.80 / 4.13 / 0.95 | 0 problems |
-| `ind-ne-indiccorp` | 113, 113 | 0 | 8,452 | 0.80 / 4.14 / 0.95 | 0 problems |
-| `ind-pa-indiccorp` | 87, 87 | 0 | 8,875 | 0.79 / 4.22 / 1.10 | 0 problems |
-| `math-swallow-math-v2` | 31, 31 | 0 | 39,544 | 0.86 / 4.44 / 0.96 | 0 problems |
-| `sci-pes2o` | 120, 120 | 2 | 33,965 | 0.81 / 4.63 / 0.98 | 0 problems |
-| `code-opc-annealing` | 171 | | | 0.75 / - / - | not run: the clean stage stops (no lexer yet) |
+| `code-opc-annealing` | 171, 171 | 0 | 48,208 | 1.90 / 8.82 / 0.97 | 0 problems |
+| `code-swallow-code-v2` | 1, 1 | 0 | 1,982 | 0.85 / 4.34 / 0.98 | 0 problems |
+| `ind-as-indiccorp` | 99, 99 | 0 | 7,862 | 0.81 / 4.15 / 1.02 | 0 problems |
+| `ind-brx-indiccorp` | 113, 113 | 0 | 11,550 | 0.81 / 4.28 / 0.96 | 0 problems |
+| `ind-doi-indiccorp` | 309, 309 | 0 | 10,670 | 0.83 / 4.18 / 0.94 | 0 problems |
+| `ind-gom-indiccorp` | 190, 190 | 0 | 8,624 | 0.80 / 4.17 / 0.96 | 0 problems |
+| `ind-mai-indiccorp` | 138, 138 | 0 | 10,292 | 0.81 / 4.15 / 0.97 | 0 problems |
+| `ind-ne-indiccorp` | 113, 113 | 0 | 8,452 | 0.80 / 4.20 / 0.93 | 0 problems |
+| `ind-pa-indiccorp` | 87, 87 | 0 | 8,875 | 0.81 / 4.15 / 0.95 | 0 problems |
+| `math-swallow-math-v2` | 31, 31 | 0 | 39,544 | 0.82 / 4.20 / 0.96 | 0 problems |
+| `sci-pes2o` | 120, 120 | 2 | 33,965 | 0.83 / 4.23 / 0.95 | 0 problems |
 
 **The code lexers.** The clean job writes each part's MinHash signatures (`"minhash": true` in `pipeline/clean.json`),
 and `dedup/overlap_rules.py` needs one Pygments lexer for every code pack (`CODE_LEXERS`), which named the 6 week-2 code
 packs only, so the first run stopped both new code packs at clean with `no code lexer configured`. TSAI (5 Dec): add both
 in this PR; code-swallow-code-v2 is `python`; for code-opc-annealing, count the documents per language in its three
 subsets and use the lexer of the largest; the lexer only shapes the MinHash signature for overlap rules, so a mixed pack
-takes one lexer; do not change the other 9 packs. code-swallow-code-v2 now has `python` and passes every stage.
-code-opc-annealing waits for its count (commit 3); until then its clean stage stops as before
-(`logs/07_clean_train--code-opc-annealing--part-00000.log`). `dedup/tests/test_code_lexers.py` checks that every code
-pack of the pack table has a lexer Pygments knows (code-opc-annealing apart, until commit 3).
+takes one lexer; do not change the other 9 packs. code-swallow-code-v2 has `python` and code-opc-annealing `java` (its
+count is below), and both pass every stage. `dedup/tests/test_code_lexers.py` checks that every code pack of the pack table
+has a lexer Pygments knows.
 
-Wall time 89 s end to end (`logs/11_wall.txt`); the language count (network-bound) ran at the same time.
+Wall time 98 s end to end (`logs/11_wall.txt`).
 `logs/10_status.txt` gives each part's three stages; `logs/parts/<part>/` holds its claim, clean job summary, shards
 summary, shard manifest and quality report.
+
+## code-opc-annealing: documents per language, and its lexer
+
+```
+JOBS=16 bash teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/scripts/count_opc_languages.sh <out dir>
+```
+
+Every file of the pack in `teams/02-data-b/supply/source_list_v1_files*.csv` (191 files, 26,812,961,965 bytes), streamed
+at its pinned revision `078e4bc1` through `awk`, nothing saved. One record is one line. A record's language is its
+`program_lang` where it has one (`synthetic_qa`, whose `lang` is the language of the text: en 9,202,881, zh 922,160, ko
+163,426, ru 153,550 and others) and its
+`lang` otherwise (`algorithmic_corpus`, `synthetic_code_snippet`). A file's count is kept only when the bytes read equal
+the source list's bytes: all 191 do, and the bytes read total the source list's. Every record has a label; there are 195
+labels (`opc_counts/summary.tsv`; per file, `opc_counts/counts_per_file.tsv`; the three passes the count ran in,
+`opc_counts/passes.txt`).
+
+| Language (label) | `algorithmic_corpus` | `synthetic_code_snippet` | `synthetic_qa` | All |
+|---|---|---|---|---|
+| **java** | 670,329 | 387,708 | 3,945,159 | **5,003,196 (26.33%)** |
+| cpp | 670,561 | 387,698 | 2,454,553 | 3,512,812 (18.49%) |
+| python | 629,183 | 367,861 | 2,355,422 | 3,352,466 (17.64%) |
+| javascript | 670,634 | 0 | 575,470 | 1,246,104 (6.56%) |
+| csharp | 670,530 | 0 | 203,315 | 873,845 (4.60%) |
+| typescript | 670,619 | 0 | 93,278 | 763,897 (4.02%) |
+| php | 670,633 | 0 | 26,538 | 697,171 (3.67%) |
+| bash | 670,431 | 0 | 0 | 670,431 (3.53%) |
+| JS, TS, Bash, PHP, c# (each) | 0 | 387,221 to 387,742 | 0 | 387,221 to 387,742 (2.04%) |
+| go | 0 | 0 | 375,918 | 375,918 (1.98%) |
+| the other 181 labels | | | | under 150,000 each |
+| **Documents** | 5,322,920 | 3,081,235 | 10,597,527 | **19,001,682** |
+
+**The choice: `java`**, the language with the most documents. java, cpp and python each have one label; merging the
+labels that name one language (JS with javascript, TS with typescript, Bash with bash, PHP with php, c# with csharp) gives
+none of them more than 1,633,846. `java` is the Pygments lexer `code-java` already uses.
 
 ## The full-sample comparison: v1.4 cleans the 38 packs exactly as v1.3 does
 
@@ -129,23 +161,22 @@ not in sample v0, and every signature file is byte-identical.
 ## Speed
 
 - Hardware: one laptop, CPU only.
-- Build of `spec_v1_4/clean.py`: 0.6 s. The 11-pack run: 89 s wall, per stage above. The full-sample clean job, 1,444,766
-  documents on 4 workers: 2,141 s with v1.3 and 2,000 s with v1.4.
+- Build of `spec_v1_4/clean.py`: 0.6 s. The 11-pack run: 98 s wall, per stage above. The full-sample clean job, 1,444,766
+  documents on 4 workers: 2,141 s with v1.3 and 2,000 s with v1.4. The language count is bound by the network, not the
+  CPU (its last pass: 1,028 s).
 - No Python loops in pipeline code: yes. The cleaner's rules are v1.3's, unchanged; v1.4 adds packs to two pack lists and
   the table. `make_new_parts.py` (a test input) loops over the sampled documents.
 - Sync check: TODO on CUDA (nothing here runs on a GPU).
 
 ## Tests
 
-`tests.txt`. Commit 2: the dedup tests (with `test_code_lexers.py`), the v1.4 tests, `test_pack_table.py` and
-`test_clean_job.py`: 754 passed. Commit 1: 3911 passed, 4 skipped; Team 8's clickhouse tests 70 passed, 3 skipped. The 3
+`tests.txt`. Commits 3 and 2: the dedup tests (with `test_code_lexers.py`), the v1.4 tests, `test_pack_table.py` and
+`test_clean_job.py`: 754 passed each time. Commit 1: 3911 passed, 4 skipped; Team 8's clickhouse tests 70 passed, 3 skipped. The 3
 failures and 3 errors of commit 1's run read no file this PR changes, and every file they read is the same as on main;
 `tests.txt` gives each and its run alone.
 
 ## Not done
 
-- code-opc-annealing's lexer in `CODE_LEXERS`, with its documents per language across its three subsets (commit 3), and
-  the 11-pack run again with all 11 packs.
 - Team 10's licence rows for the 10 packs; the pack table cites the source list until then.
 - The converters (KE2).
 
@@ -155,7 +186,7 @@ failures and 3 errors of commit 1's run read no file this PR changes, and every 
 |---|---|
 | `scripts/run_new_packs.sh`, `scripts/make_new_parts.py` | the 11-pack run and its test input |
 | `scripts/compare_v13_v14.sh`, `compare/` | the full-sample comparison: its two configs, both job summaries, and `compare/logs/` |
-| `scripts/count_opc_languages.sh` | code-opc-annealing's documents per language (its results follow in commit 3) |
+| `scripts/count_opc_languages.sh`, `opc_counts/` | code-opc-annealing's documents per language: per subset and in all (`summary.tsv`), per file (`counts_per_file.tsv`), the files read (`files.txt`) and the passes (`passes.txt`) |
 | `logs/` | the 11-pack run: each step's output, with `/usr/bin/time -l`; `logs/parts/<part>/` per part |
 | `samples/raw_sha256.txt`, `samples/inspect.txt` | the sha256 of each fetched 64 KB and what it holds |
 | `tests.txt` | the test commands and their last lines |

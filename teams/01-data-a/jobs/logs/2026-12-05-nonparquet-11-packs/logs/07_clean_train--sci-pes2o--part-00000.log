@@ -1,12 +1,12 @@
 {"clean_sha256": "d6e8ee750d8394c2c3a3211a9b11ad34a62db57143f0d5ef5c01ded6451ab791", "event": "start", "kept_parts": 0, "manifest_parts": 1, "resumed": false, "runner_sha256": "09ef79701fd7fac27bd07f35953c4a93c908c1839eecb4db94fce280472967ed", "sample_rows": 120, "scope": "streaming (claim)", "selected_parts": 1, "workers": 1}
-{"actions": {"fix": 2, "keep": 118}, "errors": 0, "input_rows": 120, "output_rows": 120, "part": "train/sci-pes2o/part-00000.parquet", "seconds": 0.338, "status": "cleaned"}
-{"actions": {"fix": 2, "keep": 118}, "completed_parts": 1, "errors": 0, "event": "complete", "input_rows": 120, "output_rows": 120, "peak_rss_mib": 116.875, "wall_seconds": 0.57}
-        0.81 real         0.70 user         0.09 sys
-           123224064  maximum resident set size
+{"actions": {"fix": 2, "keep": 118}, "errors": 0, "input_rows": 120, "output_rows": 120, "part": "train/sci-pes2o/part-00000.parquet", "seconds": 0.351, "status": "cleaned"}
+{"actions": {"fix": 2, "keep": 118}, "completed_parts": 1, "errors": 0, "event": "complete", "input_rows": 120, "output_rows": 120, "peak_rss_mib": 121.688, "wall_seconds": 0.58}
+        0.83 real         0.72 user         0.09 sys
+           128221184  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               15663  page reclaims
+               15440  page reclaims
                    0  page faults
                    0  swaps
                    0  block input operations
@@ -14,8 +14,8 @@
                    0  messages sent
                    0  messages received
                    0  signals received
-                   9  voluntary context switches
-                 111  involuntary context switches
-          6450955053  instructions retired
-          1676427089  cycles elapsed
-            76694200  peak memory footprint
+                   2  voluntary context switches
+                  88  involuntary context switches
+          6447991256  instructions retired
+          1716815523  cycles elapsed
+            74056328  peak memory footprint

@@ -17,8 +17,6 @@ from overlap_rules import CODE_LEXERS, domain, lexer  # noqa: E402
 PACK_TABLE = DEDUP.parent / "shards" / "pack_table.json"
 WEEK2 = {"code-cpp": "cpp", "code-go": "go", "code-java": "java", "code-js-ts": "typescript", "code-python": "python",
          "code-rust": "rust"}
-# TSAI, 5 Dec 2026: its lexer is that of the language with the most documents across its three subsets, still being counted
-WAITING = {"code-opc-annealing"}
 
 
 def code_packs():
@@ -26,7 +24,7 @@ def code_packs():
 
 
 def test_every_code_pack_of_the_pack_table_has_a_lexer_that_pygments_knows():
-    assert len(code_packs()) == 8 and set(code_packs()) - WAITING == set(CODE_LEXERS)
+    assert len(code_packs()) == 8 and set(code_packs()) == set(CODE_LEXERS)
     for pack in CODE_LEXERS:
         assert domain(pack) == "code" and lexer(pack).aliases, pack
 
@@ -39,7 +37,12 @@ def test_swallow_code_v2_is_lexed_as_python():
     assert CODE_LEXERS["code-swallow-code-v2"] == "python"
 
 
-@pytest.mark.parametrize("pack", sorted(WAITING) + ["code-none"])
-def test_a_code_pack_without_a_lexer_is_refused(pack):
-    with pytest.raises(ValueError, match=f"no code lexer configured for {pack}"):
-        domain(pack)
+def test_opc_annealing_is_lexed_as_java_its_largest_language():
+    # TSAI, 5 Dec 2026: the lexer of the language with the most documents across its three subsets. java has 5,003,196 of
+    # 19,001,682 documents (jobs/logs/2026-12-05-nonparquet-11-packs/opc_counts/summary.tsv).
+    assert CODE_LEXERS["code-opc-annealing"] == "java"
+
+
+def test_a_code_pack_without_a_lexer_is_refused():
+    with pytest.raises(ValueError, match="no code lexer configured for code-none"):
+        domain("code-none")

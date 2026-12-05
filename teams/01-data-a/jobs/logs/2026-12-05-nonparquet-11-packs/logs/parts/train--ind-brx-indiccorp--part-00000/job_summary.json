@@ -4,7 +4,7 @@
   },
   "attempts": [
     {
-      "ended": "2026-12-05T05:59:11Z",
+      "ended": "2026-12-05T06:49:48Z",
       "kept_parts": 0,
       "packages": {
         "ftfy": "6.3.1",
@@ -14,7 +14,7 @@
       },
       "python": "3.12.10",
       "resumed": false,
-      "started": "2026-12-05T05:59:11Z",
+      "started": "2026-12-05T06:49:48Z",
       "status": "complete"
     }
   ],
@@ -98,12 +98,12 @@
           "not_reached": 0
         }
       },
-      "seconds": 0.312,
+      "seconds": 0.317,
       "split": "train",
       "status": "cleaned"
     }
   ],
-  "peak_rss_mib": 135.281,
+  "peak_rss_mib": 122.672,
   "python": "3.12.10",
   "resumed_parts": 0,
   "rule_count_semantics": "sequential invocations inside actual clean.clean/_run; fixes on later-dropped docs still count; not independent rule hits",
@@ -1196,6 +1196,6 @@
   "sample": "claim train/ind-brx-indiccorp/part-00000.parquet",
   "scope": "streaming (claim)",
   "unsupported_parts": [],
-  "wall_seconds": 0.546,
+  "wall_seconds": 0.564,
   "workers": 1
 }

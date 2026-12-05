@@ -1,12 +1,12 @@
 {"clean_sha256": "d6e8ee750d8394c2c3a3211a9b11ad34a62db57143f0d5ef5c01ded6451ab791", "event": "start", "kept_parts": 0, "manifest_parts": 1, "resumed": false, "runner_sha256": "09ef79701fd7fac27bd07f35953c4a93c908c1839eecb4db94fce280472967ed", "sample_rows": 87, "scope": "streaming (claim)", "selected_parts": 1, "workers": 1}
-{"actions": {"keep": 87}, "errors": 0, "input_rows": 87, "output_rows": 87, "part": "train/ind-pa-indiccorp/part-00000.parquet", "seconds": 0.315, "status": "cleaned"}
-{"actions": {"keep": 87}, "completed_parts": 1, "errors": 0, "event": "complete", "input_rows": 87, "output_rows": 87, "peak_rss_mib": 115.219, "wall_seconds": 0.545}
-        0.79 real         0.69 user         0.09 sys
-           121454592  maximum resident set size
+{"actions": {"keep": 87}, "errors": 0, "input_rows": 87, "output_rows": 87, "part": "train/ind-pa-indiccorp/part-00000.parquet", "seconds": 0.317, "status": "cleaned"}
+{"actions": {"keep": 87}, "completed_parts": 1, "errors": 0, "event": "complete", "input_rows": 87, "output_rows": 87, "peak_rss_mib": 120.281, "wall_seconds": 0.559}
+        0.81 real         0.70 user         0.10 sys
+           126763008  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               15537  page reclaims
+               15863  page reclaims
                    0  page faults
                    0  swaps
                    0  block input operations
@@ -14,8 +14,8 @@
                    0  messages sent
                    0  messages received
                    0  signals received
-                   4  voluntary context switches
-                  97  involuntary context switches
-          6097324128  instructions retired
-          1649685813  cycles elapsed
-            75907744  peak memory footprint
+                   3  voluntary context switches
+                  96  involuntary context switches
+          6097210455  instructions retired
+          1672478170  cycles elapsed
+            75285152  peak memory footprint

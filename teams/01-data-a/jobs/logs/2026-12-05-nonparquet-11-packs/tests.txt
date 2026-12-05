@@ -1,3 +1,9 @@
+Commit 3 (code-opc-annealing: java in dedup/overlap_rules.py CODE_LEXERS; test_code_lexers.py with every code pack), on
+the second commit 578f0c2e plus the third commit's changes, one laptop, CPU only:
+
+$ python3 -m pytest teams/01-data-a/dedup/tests teams/01-data-a/spec_v1_4/tests teams/01-data-a/shards/tests/test_pack_table.py teams/01-data-a/pipeline/tests/test_clean_job.py -q -p no:cacheprovider
+754 passed, 10 warnings in 117.94s (0:01:57)
+
 Commit 2 (code-swallow-code-v2 in dedup/overlap_rules.py CODE_LEXERS, dedup/tests/test_code_lexers.py), on the first
 commit e7b3e989 plus the second commit's changes, one laptop, CPU only:
 
