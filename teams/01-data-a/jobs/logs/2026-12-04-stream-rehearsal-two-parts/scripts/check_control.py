@@ -21,9 +21,6 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "02-data-b/pipeline"))
-from stream_v1 import SHARD_BLOCK
-
 out, store = Path(sys.argv[1]), Path(sys.argv[2])
 fails = []
 
@@ -38,13 +35,17 @@ summary = json.loads((out / "global_dedup_summary.json").read_text(encoding="utf
 with (out / "drop_list.csv").open(newline="", encoding="utf-8") as f:
     drops = list(csv.DictReader(f))
 queue = [json.loads(line) for line in (store / "queue.jsonl").read_text(encoding="utf-8").splitlines()]
-blocks = {p["part"]: p["first_shard"] for p in queue}
-expected_blocks = {
+blocks = {p["part"]: (p["first_shard"], p["max_shards"]) for p in queue}
+positions = {
     "en-fineweb-edu--train--part-00000": 0,
-    "en-fineweb-edu--train--part-00001": SHARD_BLOCK,
+    "en-fineweb-edu--train--part-00001": 1,
     "ind-hi-fw2--train--part-00000": 0,
 }
-check("queue assigns one block per part", len(queue) == 3 and blocks == expected_blocks, blocks)
+check("queue assigns one block per part", len(queue) == len(positions) and blocks.keys() == positions.keys(), blocks)
+for part, position in positions.items():
+    first, width = blocks.get(part, (0, 0))
+    check("queue block starts at the part's pack position",
+          width > 0 and first == position * width and first + width <= 1_000_000, (part, first, width))
 shards = defaultdict(list)
 for path in sorted((store / "out").rglob("*.json")):
     manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -55,10 +56,10 @@ for path in sorted((store / "out").rglob("*.json")):
     shards[part].append(shard_id)
     pack, split, _ = part.split("--")
     number = re.fullmatch(rf"{re.escape(pack)}-{re.escape(split)}-([0-9]{{6}})", shard_id)
-    first = blocks[part]
+    first, width = blocks.get(part, (0, 0))
     check("six-digit shard ID within its queue block",
-          path.stem == shard_id and number is not None and first <= int(number[1]) < first + SHARD_BLOCK,
-          (part, shard_id, first, first + SHARD_BLOCK - 1))
+          path.stem == shard_id and number is not None and first <= int(number[1]) < first + width,
+          (part, shard_id, first, first + width - 1))
 check("every queue part has shard manifests", set(shards) == set(blocks), dict(shards))
 shard_ids = Counter(shard for ids in shards.values() for shard in ids)
 check("shard IDs unique across the store", all(n == 1 for n in shard_ids.values()), dict(shard_ids))
