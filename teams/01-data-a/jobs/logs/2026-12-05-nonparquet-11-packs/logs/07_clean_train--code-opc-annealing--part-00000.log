@@ -1,34 +1,21 @@
 {"clean_sha256": "d6e8ee750d8394c2c3a3211a9b11ad34a62db57143f0d5ef5c01ded6451ab791", "event": "start", "kept_parts": 0, "manifest_parts": 1, "resumed": false, "runner_sha256": "09ef79701fd7fac27bd07f35953c4a93c908c1839eecb4db94fce280472967ed", "sample_rows": 171, "scope": "streaming (claim)", "selected_parts": 1, "workers": 1}
-Traceback (most recent call last):
-  File "teams/01-data-a/pipeline/clean_job.py", line 855, in <module>
-    raise SystemExit(main())
-                     ^^^^^^
-  File "teams/01-data-a/pipeline/clean_job.py", line 837, in main
-    reports.append(process_part(resolved[shard['path']], shard, output, config['batch_size'],
-                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "teams/01-data-a/pipeline/clean_job.py", line 527, in process_part
-    signer.add(written, pack, doc_id, text, row.get('url'))
-  File "teams/01-data-a/dedup/part_signature.py", line 161, in add
-    if domain(pack) == "code":
-       ^^^^^^^^^^^^
-  File "teams/01-data-a/dedup/overlap_rules.py", line 24, in domain
-    raise ValueError(f"no code lexer configured for {pack}")
-ValueError: no code lexer configured for code-opc-annealing
-        0.75 real         0.65 user         0.08 sys
-           126009344  maximum resident set size
+{"actions": {"keep": 171}, "errors": 0, "input_rows": 171, "output_rows": 171, "part": "train/code-opc-annealing/part-00000.parquet", "seconds": 1.006, "status": "cleaned"}
+{"actions": {"keep": 171}, "completed_parts": 1, "errors": 0, "event": "complete", "input_rows": 171, "output_rows": 171, "peak_rss_mib": 134.906, "wall_seconds": 1.466}
+        1.90 real         1.45 user         0.22 sys
+           141459456  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               15801  page reclaims
-                   2  page faults
+               16472  page reclaims
+                  20  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
                    0  messages sent
                    0  messages received
                    0  signals received
-                  53  voluntary context switches
-                 123  involuntary context switches
-          5953639007  instructions retired
-          1512858239  cycles elapsed
-            79168208  peak memory footprint
+                  67  voluntary context switches
+               15875  involuntary context switches
+          9230079520  instructions retired
+          3179479265  cycles elapsed
+           102548344  peak memory footprint

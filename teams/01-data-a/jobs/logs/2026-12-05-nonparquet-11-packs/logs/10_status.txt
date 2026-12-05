@@ -1,5 +1,5 @@
 part clean shards verify
-train--code-opc-annealing--part-00000 failed - -
+train--code-opc-annealing--part-00000 0 0 0
 train--code-swallow-code-v2--part-00000 0 0 0
 train--ind-as-indiccorp--part-00000 0 0 0
 train--ind-brx-indiccorp--part-00000 0 0 0

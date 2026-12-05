@@ -4,7 +4,7 @@
   },
   "attempts": [
     {
-      "ended": "2026-12-05T05:59:23Z",
+      "ended": "2026-12-05T06:50:00Z",
       "kept_parts": 0,
       "packages": {
         "ftfy": "6.3.1",
@@ -14,7 +14,7 @@
       },
       "python": "3.12.10",
       "resumed": false,
-      "started": "2026-12-05T05:59:23Z",
+      "started": "2026-12-05T06:50:00Z",
       "status": "complete"
     }
   ],
@@ -98,12 +98,12 @@
           "not_reached": 0
         }
       },
-      "seconds": 0.321,
+      "seconds": 0.32,
       "split": "train",
       "status": "cleaned"
     }
   ],
-  "peak_rss_mib": 118.531,
+  "peak_rss_mib": 121.0,
   "python": "3.12.10",
   "resumed_parts": 0,
   "rule_count_semantics": "sequential invocations inside actual clean.clean/_run; fixes on later-dropped docs still count; not independent rule hits",
@@ -1196,6 +1196,6 @@
   "sample": "claim train/ind-gom-indiccorp/part-00000.parquet",
   "scope": "streaming (claim)",
   "unsupported_parts": [],
-  "wall_seconds": 0.554,
+  "wall_seconds": 0.549,
   "workers": 1
 }
