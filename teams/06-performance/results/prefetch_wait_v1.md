@@ -1,6 +1,6 @@
 # Mixture loader: prefetch wait on corpus-v1 (v1)
 
-**Question** (#1265, Raj): "Prefetch stays off by default until GPU loader wait is measured."
+**Question** (#1265, @raj-harit-v2): "Prefetch stays off by default until GPU loader wait is measured."
 
 **Answer:** keep `runtime.prefetch: 0` as the default. Prefetch on hides `loader.next()` completely, but the prefetch
 thread slows down the field split and the copy to the GPU, which run on the caller's thread at the same time. The net
@@ -43,7 +43,7 @@ Medians in ms; two values are the two repeats.
 
 Computed from the table (step medians, mean of the two repeats): prefetch on saves 3.8 ms per step at the 250 ms
 setting (223.3 to 219.5 ms, 1.7%) and 5.8 ms at the 1,000 ms setting (858.5 to 852.7 ms, 0.7%). With no GPU work it
-costs 1.7 ms.
+adds 1.7 ms.
 
 ## Findings
 
@@ -54,8 +54,8 @@ costs 1.7 ms.
    8 ms and the copy to the GPU from about 1.1 to about 2.5 ms. The prefetch thread starts the next build as soon as
    the caller takes a batch, so the two overlap exactly. The likely cause is CPU contention between the prefetch thread
    and PyTorch's CPU thread pool (16 threads); this run does not prove the mechanism.
-4. **So the net gain depends on the host.** Gain = time of `loader.next()` hidden (12 to 18 ms here); cost = extra split
-   and copy time (about 9 ms here). On a host where `loader.next()` takes less than that extra cost, prefetch on is
+4. **So the net gain depends on the host.** Gain = time of `loader.next()` hidden (12 to 18 ms here); extra time = added split
+   and copy time (about 9 ms here). On a host where `loader.next()` takes less than that extra time, prefetch on is
    slower than prefetch off.
 
 ## Recommendation
@@ -80,10 +80,11 @@ G6_SHARD_ROOT=<corpus-v1 train shards> python3 teams/06-performance/jobs/bench_p
   --out prefetch_wait_v1.json
 ```
 
-`jobs/bench_prefetch_wait.py` is byte-identical to the script that produced the JSON: its sha256 is
-`d7087abf14eacec51f12fe6f1d95e013022cab49b420c1deb161c08fdcfc6b14`, the `script_sha256` field of the JSON. The run used
-it under an earlier file name, which is why the JSON's `command` field and the script's docstring name
-`scripts/g6_prefetch_wait_bench.py`.
+`jobs/bench_prefetch_wait.py` (sha256 `8f32abb3e0abcfa64399086669f368c1dd6d0b2c7542e6d81109e61f23c8c705`) differs from the
+script that produced the JSON (`script_sha256`
+`d7087abf14eacec51f12fe6f1d95e013022cab49b420c1deb161c08fdcfc6b14`, recorded at commit `80e9fc4b`) only on docstring
+line 4 (`@raj-harit-v2`). The run used the script under an earlier file name, which is why the JSON's `command` field and
+the script's docstring name `scripts/g6_prefetch_wait_bench.py`.
 
 `peak_rss_mib` (about 51 GB) is the peak resident memory of the whole process (all settings in one process); it likely
 counts the memory-mapped shard pages. This run does not split memory by prefetch setting.

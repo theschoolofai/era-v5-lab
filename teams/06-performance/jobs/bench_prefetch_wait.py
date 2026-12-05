@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Loader wait with runtime.prefetch 0 vs 1, measured on the trainer's own batch path (G6, Sat 5 Dec 2026).
 
-Why: Raj on #1265, "Prefetch stays off by default until GPU loader wait is measured."
+Why: @raj-harit-v2 on #1265, "Prefetch stays off by default until GPU loader wait is measured."
 What is timed: Team 5's MixtureStream.next(device) (teams/05-architecture/harness/week2/mixture_source.py), the
 call train_week2.py times as perf/batch_fetch_ms: loader.next() for the rows, then a copy to the GPU. Between two
 fetches the GPU runs a fixed amount of work (bf16 matmuls, calibrated to --step-ms), the way a training step keeps
