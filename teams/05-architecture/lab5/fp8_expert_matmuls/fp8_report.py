@@ -65,8 +65,17 @@ def fmt(v, nd=2):
     return f"{v:.{nd}f}"
 
 
+def smi_without_name(line):
+    """The first nvidia-smi line (query order: name, driver, clocks, power, temperature) without the leading card name,
+    so the tables say the hardware class (from --label) and not the card model. The raw rows keep the full line."""
+    if not isinstance(line, str) or line.startswith("unavailable") or ", " not in line:
+        return line
+    return line.split(", ", 1)[1]
+
+
 def env_table(rows):
-    """One line per file (a file holds one process per shape): versions, the first nvidia-smi line, total time."""
+    """One line per file (a file holds one process per shape): versions, the first nvidia-smi line (card name left
+    out), total time."""
     out = ["| file | GPU | torch | CUDA | torchao | triton | driver, clocks, power, temperature at the first start | "
            "processes | bench time | GPU time of GEMM / linear rows |", "|---|---|---|---|---|---|---|---:|---:|---|"]
     first, n, secs = {}, defaultdict(int), defaultdict(float)
@@ -83,7 +92,8 @@ def env_table(rows):
     for f, r in first.items():
         timer = " / ".join(", ".join(sorted(src[f][lv])) or "-" for lv in ("gemm", "linear"))
         out.append(f"| `{f}` | {gpu_label(r)} | {r.get('torch')} | {r.get('cuda')} | {r.get('torchao')} | "
-                   f"{r.get('triton')} | {r.get('nvidia_smi')} | {n[f]} | {secs[f]:.0f} s | {timer} |")
+                   f"{r.get('triton')} | {smi_without_name(r.get('nvidia_smi'))} | {n[f]} | {secs[f]:.0f} s | "
+                   f"{timer} |")
     return ("`cuda_graph xN`: each arm captured in its own CUDA graph and replayed in N interleaved rounds; "
             "`profiler x1`: the profiler's sum of kernel durations (an earlier method; it leaves out the GPU's own "
             "gaps between kernels, which favours arms with many kernels).\n\n" + "\n".join(out))
@@ -206,7 +216,7 @@ def expert_times(rows, level="linear", field="gpu_ms"):
     level "linear": the forward + backward step of each linear (rows with non-finite outputs left out).
     level "gemm": the sum of its three GEMMs with operands already in fp8, use_fast_accum off.
     level "gemm_torchao": the same GEMMs with use_fast_accum as torchao runs them (on in the per-tensor and
-    per-row forward GEMM); where those rows were not measured (L4 runs), the use_fast_accum-off row is used.
+    per-row forward GEMM); where those rows were not measured (Ada-class runs), the use_fast_accum-off row is used.
     """
     rows = [r for r in rows if r.get("status") == "ok" and r.get(field) and r.get("linear") in ("up", "down")]
     src = "gemm" if level.startswith("gemm") else "linear"

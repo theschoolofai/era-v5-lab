@@ -460,6 +460,19 @@ class ReportGuardTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 report.load([a], labels=["c.jsonl:x"])
 
+    def test_env_table_leaves_out_the_card_name(self):
+        import fp8_report as report
+
+        smi = "FakeCard 80GB, 600.1, 345 MHz, 1980 MHz, 67.70 W, 700.00 W, 24.22"
+        row = {"level": "env", "_file": "f.jsonl", "_label": "Class-X (sm_90), run", "gpu": "FakeCard 80GB",
+               "cc": "9.0", "torch": "t", "cuda": "c", "torchao": "a", "triton": "r", "nvidia_smi": smi}
+        text = report.env_table([row])
+        self.assertIn("Class-X (sm_90), run", text)
+        self.assertIn("| 600.1, 345 MHz, 1980 MHz, 67.70 W, 700.00 W, 24.22 |", text)
+        self.assertNotIn("FakeCard", text)
+        self.assertEqual(report.smi_without_name("unavailable: boom"), "unavailable: boom")
+        self.assertIsNone(report.smi_without_name(None))
+
     def test_ratio_format_near_threshold(self):
         import fp8_report as report
         self.assertEqual(report.fmt_ratio(1.0487), "1.049")
