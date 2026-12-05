@@ -321,6 +321,7 @@ def _parse_jsonl_content(
             "schema_version", "event", "mfu_unavailable_reason", "hfu_unavailable_reason",
             "mfu_method", "mfu_scope",
             "attempt", "rollback_count", "rollback_step",  # g5_adapter.py's attempt tags (#847), not metrics
+            "attempt_id", "written_by", "parent_id", "reason", "start_step",  # and Team 5's attempt lineage (#1479)
         }
         line_metrics = 0
         for tag_key in ("mfu_method", "mfu_scope"):

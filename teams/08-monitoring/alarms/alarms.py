@@ -77,8 +77,9 @@ def _to_float(v):
 
 
 # Row fields that are not metric values: the step, the time, and the run and attempt tags `g5_adapter.py` writes
-# (#847). An attempt folder named "nan" must not read as a non-finite metric.
-NOT_METRICS = frozenset({"step", "time", "run_id", "attempt", "rollback_count", "rollback_step"})
+# (#847, #1479). An attempt folder or ID named "nan" must not read as a non-finite metric.
+NOT_METRICS = frozenset({"step", "time", "run_id", "attempt", "rollback_count", "rollback_step",
+                         "attempt_id", "written_by", "parent_id", "reason", "start_step"})
 
 
 def _iter_floats(v):

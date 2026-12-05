@@ -177,3 +177,81 @@ def test_bad_rollback_step_refused(tmp_path, bad):
     out = attempt_out(tmp_path, "4188.0", [{**rollback_event(500), "step": bad}])
     with pytest.raises(ValueError, match="rollback_events"):
         make_writer(out)
+
+
+# --- #1479: Team 5's attempt block in manifest.json, and attempt_id on each row ---
+
+OLD, NEW = "5b91d04a" * 4, "a7f3c2e1" * 4
+
+
+def lineage_out(tmp_path, attempt, folder="4188.0", events=None):
+    """An --out folder whose manifest has #1479's attempt block."""
+    out = attempt_out(tmp_path, folder, events)
+    path = out / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["attempt"] = attempt
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    return out
+
+
+def rollback_block(parent=OLD):
+    return {"id": NEW, "parent_id": parent, "reason": "rollback", "start_step": 500}
+
+
+def test_replayed_row_keeps_its_producer(tmp_path, capsys):
+    out = lineage_out(tmp_path, rollback_block(), events=[rollback_event(500)])
+    writer = make_writer(out)
+    writer.write({**g5_train_row(500), "attempt_id": OLD})  # replayed history
+    writer.write({**g5_train_row(501), "attempt_id": NEW})  # trained by this attempt
+    writer.close()
+    replay, new = rows(out / "g8" / "metrics.jsonl")
+    assert (replay["attempt_id"], new["attempt_id"]) == (OLD, NEW)
+    for r in (replay, new):
+        assert (r["written_by"], r["parent_id"], r["reason"], r["start_step"]) == (NEW, OLD, "rollback", 500)
+        assert (r["attempt"], r["rollback_count"], r["rollback_step"]) == ("4188.0", 1, 500)
+    assert "attempt_id" not in capsys.readouterr().err
+
+
+def test_legacy_row_without_attempt_id(tmp_path):
+    # A row restored from a checkpoint made before #1479 has no ID; the line gets none, not the manifest's.
+    out = lineage_out(tmp_path, rollback_block(parent=None))
+    writer = make_writer(out)
+    writer.write(g5_train_row(500))
+    writer.close()
+    (r,) = rows(out / "g8" / "metrics.jsonl")
+    assert "attempt_id" not in r
+    assert "parent_id" not in r  # unknown parent: left out
+    assert r["written_by"] == NEW
+
+
+def test_manifest_without_attempt_block_writes_todays_lines(tmp_path):
+    out = attempt_out(tmp_path, "4101.0")
+    writer = make_writer(out)
+    writer.write(g5_train_row(1))
+    writer.close()
+    (r,) = rows(out / "g8" / "metrics.jsonl")
+    assert not {"attempt_id", "written_by", "parent_id", "reason", "start_step"} & set(r)
+
+
+@pytest.mark.parametrize("bad", [
+    {"id": "", "parent_id": None, "reason": "fresh", "start_step": 0},
+    {"id": 7, "parent_id": None, "reason": "fresh", "start_step": 0},
+    {"id": NEW, "parent_id": None, "reason": "restart", "start_step": 0},
+    {"id": NEW, "parent_id": None, "reason": "fresh", "start_step": -1},
+    {"id": NEW, "parent_id": None, "reason": "fresh", "start_step": True},
+    {"id": NEW, "parent_id": 5, "reason": "fresh", "start_step": 0},
+    "not a block",
+])
+def test_bad_attempt_block_refused(tmp_path, bad):
+    out = lineage_out(tmp_path, bad)
+    with pytest.raises(ValueError, match="attempt"):
+        make_writer(out)
+
+
+@pytest.mark.parametrize("bad", ["", 7, True])
+def test_bad_row_attempt_id_refused(tmp_path, bad):
+    out = lineage_out(tmp_path, rollback_block())
+    writer = make_writer(out)
+    with pytest.raises(ValueError, match="attempt_id"):
+        writer.write({**g5_train_row(501), "attempt_id": bad})
+    writer.close()

@@ -455,3 +455,103 @@ def test_live_rollback_and_abandoned_view(tmp_path):
     finally:
         for table in ("metrics_raw", "ingest_batches", "run_attempts"):
             ch_Exec(f"ALTER TABLE {table} DELETE WHERE run_id = '{run_id}' SETTINGS mutations_sync = 2")
+
+
+# --- #1479: Team 5's attempt block (written_by, parent_id, reason, start_step) and each row's attempt_id ---
+
+A, B = "5b91d04a" * 4, "a7f3c2e1" * 4
+
+
+def lineage_file(tmp_path, attempt, count, rollback_step, block, producers):
+    """A g8 file as g5_adapter.py writes it with #1479's manifest block: `producers` maps step -> attempt_id
+    (None for a legacy row without one)."""
+    lines = []
+    for step, producer in producers.items():
+        rec = json.loads(tagged(step, attempt, count, rollback_step))
+        rec.update({k: v for k, v in block.items() if v is not None})
+        if producer is not None:
+            rec["attempt_id"] = producer
+        lines.append(json.dumps(rec) + "\n")
+    path = tmp_path / attempt / "g8" / "metrics.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text("".join(lines))
+    return path
+
+
+def fresh(tmp_path, steps):
+    block = {"written_by": A, "parent_id": None, "reason": "fresh", "start_step": 0}
+    return lineage_file(tmp_path, "4101.0", 0, None, block, {s: A for s in steps})
+
+
+def rolled_back(tmp_path, replayed, new):
+    block = {"written_by": B, "parent_id": A, "reason": "rollback", "start_step": 10}
+    return lineage_file(tmp_path, "4188.0", 1, 10, block, {**{s: A for s in replayed}, **{s: B for s in new}})
+
+
+def test_lineage_goes_to_run_attempts_and_each_row(tmp_path):
+    ch = FakeClickHouse()
+    load(fresh(tmp_path, range(21)), ch)
+    load(rolled_back(tmp_path, range(11), range(11, 16)), ch)
+    assert [(a["attempt_id"], a["parent_id"], a["reason"], a["start_step"]) for a in ch.attempts] == [
+        (A, "", "fresh", 0), (B, A, "rollback", 10)]
+    assert {r["attempt_id"] for r in ch.metrics if r["attempt"] == "4101.0"} == {A}
+    assert {r["attempt_id"] for r in ch.metrics if r["attempt"] == "4188.0"} == {B}
+    assert stored(ch, "4188.0") == list(range(11, 16))
+
+
+def test_stored_replay_keeps_its_producer(tmp_path):
+    # Attempt 1's watcher loaded only steps 0..5. Attempt 2 replays 0..10: steps 6..10 are stored now, from
+    # attempt 2's file, but were trained by attempt 1, and say so.
+    ch = FakeClickHouse()
+    load(fresh(tmp_path, range(6)), ch)
+    load(rolled_back(tmp_path, range(11), range(11, 13)), ch)
+    got = {r["step"]: r["attempt_id"] for r in ch.metrics if r["attempt"] == "4188.0" and r["name"] == "loss"}
+    assert got == {**{s: A for s in range(6, 11)}, 11: B, 12: B}
+
+
+def test_legacy_rows_and_files_without_lineage(tmp_path):
+    ch = FakeClickHouse()
+    load(attempt_file(tmp_path, "4101.0", range(3), 0), ch)  # no #1479 block: as before
+    block = {"written_by": B, "parent_id": None, "reason": "resume", "start_step": 2}
+    load(lineage_file(tmp_path, "4188.0", 0, None, block, {0: None, 1: None, 2: None, 3: B}), ch)
+    assert "attempt_id" not in ch.attempts[0]
+    assert (ch.attempts[1]["attempt_id"], ch.attempts[1]["parent_id"]) == (B, "")
+    assert {r["attempt_id"] for r in ch.metrics if r["attempt"] == "4101.0"} == {""}
+    assert {r["attempt_id"] for r in ch.metrics if r["attempt"] == "4188.0"} == {B}
+
+
+def test_attempt_block_changes_mid_file_is_refused(tmp_path):
+    path = rolled_back(tmp_path, range(2), range(2, 3))
+    rec = json.loads(path.read_text().splitlines()[-1])
+    append(path, json.dumps({**rec, "step": 3, "written_by": "c" * 32}) + "\n")
+    with pytest.raises(WatchError, match="attempt"):
+        load(path, FakeClickHouse())
+
+
+def test_lineage_fields_are_not_metrics(tmp_path):
+    path = rolled_back(tmp_path, range(1), range(1, 2))
+    assert {r["name"] for r in full_parse_rows(path, "v5main")} == {"loss", "lr"}
+
+
+@pytest.mark.skipif(not os.environ.get("CLICKHOUSE_URL"),
+                    reason="set CLICKHOUSE_URL to run the live lineage load (needs a running server)")
+def test_live_lineage_columns(tmp_path):
+    run_id = f"pytest_lineage_{os.getpid()}"
+
+    def one(sql):
+        return ch_Exec(f"{sql} FORMAT TabSeparated").strip()
+
+    prepare_schema()
+    try:
+        for path in (fresh(tmp_path, range(6)), rolled_back(tmp_path, range(11), range(11, 13))):
+            path.write_text(path.read_text().replace('"v5main"', f'"{run_id}"'))
+            Watcher(path).run(poll=0.1, idle_exit=0.2)
+        assert one(f"SELECT attempt, attempt_id, parent_id, reason, start_step FROM run_attempts "
+                   f"WHERE run_id = '{run_id}' ORDER BY attempt") == (
+            f"4101.0\t{A}\t\tfresh\t0\n4188.0\t{B}\t{A}\trollback\t10")
+        assert one(f"SELECT attempt, attempt_id, min(step), max(step) FROM metrics_branches "
+                   f"WHERE run_id = '{run_id}' AND name = 'loss' GROUP BY attempt, attempt_id ORDER BY 1, 3") == (
+            f"4101.0\t{A}\t0\t5\n4188.0\t{A}\t6\t10\n4188.0\t{B}\t11\t12")
+    finally:
+        for table in ("metrics_raw", "ingest_batches", "run_attempts"):
+            ch_Exec(f"ALTER TABLE {table} DELETE WHERE run_id = '{run_id}' SETTINGS mutations_sync = 2")

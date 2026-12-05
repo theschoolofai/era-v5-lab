@@ -187,3 +187,33 @@ def test_tags_written_on_every_row(tmp_path):
 def test_bad_tags_refused(tmp_path, tags):
     with pytest.raises(ValueError, match="tag"):
         MetricsWriter(str(tmp_path / "m.jsonl"), tags=tags)
+
+
+# --- line_tags: fields for one line only (#847, the attempt that trained the row) ---
+
+def test_line_tags_go_on_their_own_line_only(tmp_path):
+    path = tmp_path / "m.jsonl"
+    with MetricsWriter(str(path), run_id="r1", tags={"written_by": "b"}) as w:
+        w.write(1, loss_ntp=2.0, line_tags={"attempt_id": "a"})
+        w.write(2, loss_ntp=1.9, line_tags={"attempt_id": "b"})
+        w.write(3, loss_ntp=1.8)
+        w.write(4, loss_ntp=1.7, line_tags={"attempt_id": None})
+    got = [json.loads(ln) for ln in path.read_text().splitlines()]
+    assert [r.get("attempt_id") for r in got] == ["a", "b", None, None]
+    assert all(r["written_by"] == "b" for r in got)
+    assert list(got[0])[:5] == ["step", "time", "run_id", "written_by", "attempt_id"]
+
+
+def test_line_tags_are_not_checked_against_metrics(tmp_path, capsys):
+    path = tmp_path / "m.jsonl"
+    with MetricsWriter(str(path)) as w:
+        w.write(1, loss_ntp=2.0, line_tags={"attempt_id": "a"})
+    assert "skipping unknown metric" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("line_tags", [{"step": 1}, {"time": 1}, {"run_id": "x"}, {"loss_ntp": 1},
+                                       {"attempt_id": 1.5}, {"attempt_id": True}, {"": "x"}, {"written_by": "x"}])
+def test_bad_line_tags_refused(tmp_path, line_tags):
+    with MetricsWriter(str(tmp_path / "m.jsonl"), tags={"written_by": "b"}) as w:
+        with pytest.raises(ValueError, match="tag"):
+            w.write(1, loss_ntp=2.0, line_tags=line_tags)

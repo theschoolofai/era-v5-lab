@@ -473,6 +473,22 @@ def step_with_update_weight_ratio(optimizer, step, every_n_steps=FLUSH_EVERY):
     return compute_update_weight_ratio(before, weights_after=params, every_n_steps=every_n_steps)
 
 
+def _check_tags(tags, taken=()):
+    """The tags with None values left out. A name may not be empty, reuse step, time, run_id, a metric name or a
+    name in `taken`; a value must be a str or an int."""
+    checked = {}
+    for name, value in (tags or {}).items():
+        if (not isinstance(name, str) or not name or name in ("step", "time", "run_id") or name in METRICS
+                or name in taken):
+            raise ValueError(f"tag name {name!r} is empty or already a row field")
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (str, int)):
+            raise ValueError(f"tag {name!r} must be a str or int, got {value!r}")
+        checked[name] = value
+    return checked
+
+
 class MetricsWriter:
     def __init__(self, path, flush_every=FLUSH_EVERY, *, run_id=None, flush_bounds=None, tags=None):
         """flush_bounds: {metric: (lo, hi)}, either end None. A row with a stored value below lo or above hi is
@@ -488,15 +504,8 @@ class MetricsWriter:
             raise ValueError("run_id must be a nonempty string")
         self.flush_every = flush_every
         self.run_id = run_id
-        self.tags = {}
-        for name, value in (tags or {}).items():
-            if not isinstance(name, str) or not name or name in ("step", "time", "run_id") or name in METRICS:
-                raise ValueError(f"tag name {name!r} is empty or already a row field")
-            if value is None:
-                continue
-            if isinstance(value, bool) or not isinstance(value, (str, int)):
-                raise ValueError(f"tag {name!r} must be a str or int, got {value!r}")
-            self.tags[name] = value
+        self.tags = _check_tags(tags)
+        self._tag_names = frozenset(tags or ())  # a None tag is left out of rows but still names a file tag
         self.flush_bounds = dict(flush_bounds or {})
         for name, (lo, hi) in self.flush_bounds.items():
             if lo is None and hi is None:
@@ -507,10 +516,14 @@ class MetricsWriter:
         os.makedirs(directory, exist_ok=True)
         self._file = open(path, "a", encoding="utf-8")
 
-    def write(self, step, **metrics):
-        """Buffer one row; flush when step is a multiple of `flush_every`."""
+    def write(self, step, *, line_tags=None, **metrics):
+        """Buffer one row; flush when step is a multiple of `flush_every`.
+
+        line_tags: {name: str or int} written on this row only, after the file's `tags`, such as the attempt that
+        trained the step (#847). Same rules as `tags`, and a name may not reuse a file tag."""
         if self._file is None:
             raise ValueError("write() on a closed MetricsWriter")
+        line_tags = _check_tags(line_tags, taken=self._tag_names)
         # Trainer measures host-side next_batch() wait in milliseconds. Persist seconds.
         # An explicit loader_wait_time value is already in seconds and takes precedence.
         data_ms = metrics.pop("data_ms", None)
@@ -571,6 +584,7 @@ class MetricsWriter:
         if self.run_id is not None:
             row["run_id"] = self.run_id
         row.update(self.tags)
+        row.update(line_tags)
         nonfinite = False
         for name, value in metrics.items():
             # Plain JSON has no NaN/Infinity; store null and flush now.
