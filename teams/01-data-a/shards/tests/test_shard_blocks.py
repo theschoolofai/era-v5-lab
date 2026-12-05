@@ -1,5 +1,6 @@
 """Team 1's tests of the shard-number blocks (#1422, TSAI's decision of 4 Dec, block of 64 from 5 Dec): run_shards.py and
-shard_writer.py with --first-shard and --max-shards, and the queue that gives each part its block (stream_v1.SHARD_BLOCK).
+shard_writer.py with --first-shard and --max-shards, and the queue that gives each part its first_shard and max_shards
+(stream_v1.SHARD_BLOCK, or a smaller power of two for a pack of more than 15,625 parts).
 The full-chain cases use one synthetic pipeline run (synthetic_run.py) for the whole module; the streamed cases use
 test_streaming_provenance.py's streamed parts, sharded in the production shape (--no-f2). Every run writes in this process
 (--in-process) with test_streaming_provenance.py's small dictionary, so the file runs in seconds; the writer's child
@@ -174,18 +175,19 @@ def test_the_writer_refuses_a_bad_block_itself_before_anything_is_written(chain,
 # --- streamed parts and the queue's blocks ----------------------------------------------------------------------------
 
 def test_two_workers_with_the_queues_blocks_reconcile_without_renaming(tmp_path, cfg, table, dictionary):
-    """Two parts of one pack, as the queue numbers them (assign_first_shards: 0 and BLOCK), sharded by two workers in the
-    production stage (--no-f2, --max-shards BLOCK): each folder verifies, the shard ids are the start of each block, and
-    the drop-list reconcile passes as they are (test_streaming_provenance.py's two workers had to rename by hand)."""
+    """Two parts of one pack, as the queue numbers them (assign_first_shards: first_shard 0 and BLOCK, max_shards BLOCK),
+    sharded by two workers in the production stage (--no-f2, each with its entry's block): each folder verifies, the shard
+    ids are the start of each block, and the drop-list reconcile passes as they are (test_streaming_provenance.py's two
+    workers had to rename by hand)."""
     names = ("pk-a/part-00000.parquet", "pk-a/part-00001.parquet")
     queue = stream_v1().assign_first_shards([{"part": f"pk-a--{n.replace('/', '__')}"} for n in names])
-    assert [p["first_shard"] for p in queue] == [0, BLOCK]
+    assert [(p["first_shard"], p["max_shards"]) for p in queue] == [(0, BLOCK), (BLOCK, BLOCK)]
     store, cleaned = tmp_path / "store", {}
     for k, (part, entry) in enumerate(zip(names, queue)):
         work = tmp_path / f"w{k}"
         sp.stream_part(work, cfg, "train", part, sp.rows("pk-a", f"w{k}"), raw=f"src-{k}.parquet")
         assert sp.shards_no_f2(work, cfg, table, store / f"w{k}", dictionary, "--first-shard", str(entry["first_shard"]),
-                               "--max-shards", str(BLOCK)) == 0
+                               "--max-shards", str(entry["max_shards"])) == 0
         s = json.loads((store / f"w{k}" / "shards_summary.json").read_text(encoding="utf-8"))
         assert s["verified"] is True and s["settings"]["f2"] == provenance.F2_NOT_RUN
         assert ids(s, f"train/{part}") == numbered("pk-a", entry["first_shard"], 1)
@@ -198,7 +200,7 @@ def test_two_workers_with_the_queues_blocks_reconcile_without_renaming(tmp_path,
 
 def test_every_stage_file_that_shards_takes_the_block_from_the_queue():
     """Every stages file whose stage runs run_shards.py passes --first-shard {first_shard} and --max-shards {max_shards}, so
-    the writer's limit is the queue's SHARD_BLOCK, with one source. The files are found by what they run, not listed as in
+    the writer's limit is the queue entry's block, with one source. The files are found by what they run, not listed as in
     test_stream_v1.py's test, so a new stages file is held to it too."""
     files = [p.name for p in sorted(PIPELINE.glob("stages*.json")) if shard_stages(p.name)]
     assert files  # the template and the production stage files
@@ -209,14 +211,17 @@ def test_every_stage_file_that_shards_takes_the_block_from_the_queue():
             assert cmd[cmd.index("--max-shards") + 1] == "{max_shards}", name
 
 
-def test_the_queue_fills_the_block_into_the_stage_command(tmp_path):
-    """run_stages fills {first_shard} from the queue entry and {max_shards} from SHARD_BLOCK."""
+def test_the_queue_fills_the_parts_own_block_into_the_stage_command(tmp_path):
+    """run_stages fills {first_shard} and {max_shards} from the queue entry: here a big pack's smaller block (pack_block of
+    15,626 parts is BLOCK // 2), not SHARD_BLOCK."""
     sv, raw = stream_v1(), tmp_path / "raw"
     raw.mkdir()
+    small = sv.pack_block(LIMIT // BLOCK + 1)
+    assert small == BLOCK // 2
     stages = [{"name": "echo", "cmd": ["{python}", "-c", "import sys; open(sys.argv[1] + '/n.txt', 'w').write(' '.join(sys.argv[2:]))",
                                        "{out}", "{first_shard}", "{max_shards}"]}]
-    out = sv.run_stages({"part": "pk-a--x1.parquet", "first_shard": 3 * BLOCK}, raw, tmp_path / "work", stages)
-    assert (out / "n.txt").read_text() == f"{3 * BLOCK} {BLOCK}"
+    out = sv.run_stages({"part": "pk-a--x3.parquet", "first_shard": 3 * small, "max_shards": small}, raw, tmp_path / "work", stages)
+    assert (out / "n.txt").read_text() == f"{3 * small} {small}"
 
 
 def test_the_production_shards_stage_refuses_a_queue_entry_without_a_block(tmp_path):

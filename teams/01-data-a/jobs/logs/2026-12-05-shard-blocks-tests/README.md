@@ -1,34 +1,34 @@
 # T01: tests for the shard-number blocks of #1422 (5 Dec 2026)
 
 TSAI's #1422 gives every streamed queue part a block of shard numbers:
-- `stream_v1.SHARD_BLOCK` = 64 (raised from 16 on 5 Dec);
-- the queue gives each part `first_shard`, its place in its pack times `SHARD_BLOCK`;
-- every shards stage runs `run_shards.py --first-shard {first_shard} --max-shards {max_shards}`, and `run_stages` fills `{max_shards}` from `SHARD_BLOCK`;
+- each part's block (`max_shards`) is `stream_v1.SHARD_BLOCK` = 64, or a smaller power of two for a pack of more than 15,625 parts (`pack_block`);
+- its `first_shard` is its position in the whole pack, over every sibling file list, times that block;
+- every shards stage runs `run_shards.py --first-shard {first_shard} --max-shards {max_shards}`, filled from the queue entry;
 - `shard_writer.py` takes `--max-shards`, with its existing `--index` as the first shard.
 
-These are Team 1's tests, in one new file: `teams/01-data-a/shards/tests/test_shard_blocks.py`. Block numbers come from `SHARD_BLOCK`, not from literals. The cases that #1422's own tests cover (`test_run_shards.py`, `test_stream_v1.py`) are not repeated.
+These are Team 1's tests, in one new file: `teams/01-data-a/shards/tests/test_shard_blocks.py`. Block numbers come from `SHARD_BLOCK` and the queue, not from literals. The cases that #1422's own tests cover (`test_run_shards.py`, `test_stream_v1.py`) are not repeated.
 
-The runs were on one laptop, CPU, Python 3.12.10 (pytest 9.1.1, pyarrow 23.0.1, tokenizers 0.23.1, numpy 2.4.3). They used #1422's head, `0a340390`, with this file added. On main without #1422 the file fails, because there is no `--first-shard`.
+The runs were on one laptop, CPU, Python 3.12.10 (pytest 9.1.1, pyarrow 23.0.1, tokenizers 0.23.1, numpy 2.4.3). They used #1422's head, `e42c6847`, with this file added. On main without #1422 the file fails, because there is no `--first-shard`.
 
 | Run | Result | Time |
 |---|---|---|
-| `test_shard_blocks.py` ([`run.txt`](run.txt)) | 16 passed | 5.76 s (wall 6.50 s) |
-| with `test_run_shards.py` and `test_streaming_provenance.py` ([`tests.txt`](tests.txt)) | 135 passed, 2 skipped (Linux only), 0 failed | 254.8 s (wall 255.9 s) |
+| `test_shard_blocks.py` ([`run.txt`](run.txt)) | 16 passed | 5.02 s (wall 5.68 s) |
+| with `test_run_shards.py` and `test_streaming_provenance.py` ([`tests.txt`](tests.txt)) | 135 passed, 2 skipped (Linux only), 0 failed | 264.4 s (wall 265.2 s) |
 
-The first run after the checkout moved to `0a340390` took 10.3 s, while Python compiled the changed files. `run.txt` comes from a later, fresh process.
+The first run after the checkout moved to `e42c6847` took 10.9 s, while Python compiled the changed files. `run.txt` comes from a later, fresh process.
 
 ## Speed
 
 | Stage (`--durations=0`, [`run.txt`](run.txt)) | Time |
 |---|---:|
-| the module's one synthetic pipeline run (setup) | 1.42 s |
-| a run stopped inside a block, then run again (publish; payload) | 0.32 s; 0.32 s |
-| a part fills its block exactly; one more shard is refused | 0.20 s |
+| the module's one synthetic pipeline run (setup) | 1.54 s |
+| a run stopped inside a block, then run again (publish; payload) | 0.31 s; 0.31 s |
+| a part fills its block exactly; one more shard is refused | 0.19 s |
 | two streamed workers verify and reconcile | 0.13 s |
 | the last six-digit block | 0.07 s |
 | a rerun with another `--max-shards` is refused | 0.06 s |
 | a refused part leaves no shard of its own | 0.05 s |
-| the queue fills the block into the stage command | 0.04 s |
+| the queue fills a part's own block into the stage command | 0.04 s |
 | the 6 bad-block refusals, the stage-file check and the production stage's refusal | under 0.005 s each |
 
 The file's first version took 35.2 s, for two reasons:
@@ -55,7 +55,7 @@ Now one synthetic run serves the whole module, and every run writes in this proc
 - `shard_writer.py` refuses on its own, without `run_shards.py`'s check: `--index -1`, `--max-shards -1`, `--index 1000000`, and a block that ends one past 999,999.
 
 **The queue and streamed parts:**
-- two parts of one pack get the blocks the queue gives them (`assign_first_shards`: 0 and `SHARD_BLOCK`). Two workers shard them with `--no-f2`. Each folder verifies, the shard ids start their blocks, and the drop-list reconcile passes without renaming;
+- two parts of one pack get the blocks the queue gives them (`assign_first_shards`: `(first_shard, max_shards)` = `(0, 64)` and `(64, 64)`). Two workers shard them with `--no-f2` and their entry's block. Each folder verifies, the shard ids start their blocks, and the drop-list reconcile passes without renaming;
 - every stages file that runs `run_shards.py` passes `--first-shard {first_shard}` and `--max-shards {max_shards}`. The files are found by what they run, not listed;
-- `run_stages` fills `{first_shard}` from the queue entry and `{max_shards}` from `SHARD_BLOCK`;
+- `run_stages` fills `{first_shard}` and `{max_shards}` from the queue entry: for a big pack, its smaller block (`pack_block(15,626)` = 32), not `SHARD_BLOCK`;
 - the production shards stage (`stages_fw2_part_nof2.json`) refuses a queue entry with no `first_shard`, before its command runs.
