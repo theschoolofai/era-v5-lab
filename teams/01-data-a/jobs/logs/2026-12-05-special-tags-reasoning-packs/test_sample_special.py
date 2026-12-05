@@ -111,3 +111,99 @@ def test_parquet_nulls_and_empty(setup, monkeypatch):
     s = run(setup, FakeFS(setup / "hub"))["packs"]["p"]
     assert s["fields"]["text"] == {"nonempty": 2, "empty": 1, "null": 1, "missing": 0, "docs_with_special": 1}
     assert s["per_tag"] == {"<tool_call>": 1} and s["encoding_confirmed"] == 1
+
+
+# .txt and .json.gz readers, and loud failures (TSAI on #1450, 5 Dec 2026)
+
+def use(monkeypatch, *names):
+    monkeypatch.setattr(ss, "plan", lambda packs, k: {"p": [(HUB, REV, n, 1) for n in names]})
+
+
+def run_rc(tmp, fs, *extra):
+    """main's exit code and the evidence, for runs that may fail."""
+    ev = tmp / "evidence.json"
+    rc = ss.main(["--out", str(tmp / "out"), "--packs", "p", "--evidence", str(ev), *extra], fs=fs)
+    return rc, json.loads(ev.read_text(encoding="utf-8"))
+
+
+def write_txt(setup, name, n, tagged=()):
+    """n documents, each a line "dNN " + 7 characters, then a blank line: 13 bytes a document, so window starts are
+    known. A tagged document's 7 characters are <think>."""
+    body = "".join(f"d{i:02d} {'<think>' if i in tagged else 'xxxxxxx'}\n\n" for i in range(n))
+    (setup / "hub" / "datasets" / f"{HUB}@{REV}" / name).write_bytes(body.encode("utf-8"))
+
+
+def test_txt_windows_spread_over_the_file(setup, monkeypatch):
+    write_txt(setup, "d.txt", 16, tagged={1, 2, 5, 6, 13})      # windows start at documents 0, 4, 8 and 12
+    use(monkeypatch, "d.txt")
+    s = run(setup, FakeFS(setup / "hub"), "--docs", "2")["packs"]["p"]
+    assert (s["docs"], s["docs_with_special"], s["per_tag"]) == (8, 3, {"<think>": 3})   # documents 1, 5 and 13
+    rec = json.loads((setup / "out" / "p__d.txt.json").read_text(encoding="utf-8"))
+    assert rec["affected_docs"] == [2, 4, 8] and rec["key"]["txt_windows"] == 4
+    assert s["fields"]["text"]["nonempty"] == 8
+
+
+def test_txt_window_inside_a_line_leaves_it_to_the_window_before(setup, monkeypatch):
+    write_txt(setup, "d.txt", 15, tagged={3, 4, 12})           # windows start inside documents 3, 7 and 11
+    use(monkeypatch, "d.txt")
+    s = run(setup, FakeFS(setup / "hub"), "--docs", "1")["packs"]["p"]
+    assert (s["docs"], s["docs_with_special"]) == (4, 2)        # documents 0, 4, 8 and 12; 3 is not read
+
+
+def test_txt_windows_do_not_overlap(setup, monkeypatch):
+    write_txt(setup, "d.txt", 16, tagged={4, 7})
+    use(monkeypatch, "d.txt")
+    s = run(setup, FakeFS(setup / "hub"), "--docs", "100")["packs"]["p"]
+    assert (s["docs"], s["docs_with_special"]) == (16, 2)       # every document once
+
+
+def test_json_gz_reads_as_its_jsonl(setup, monkeypatch):
+    import gzip
+    d = setup / "hub" / "datasets" / f"{HUB}@{REV}"
+    (d / "e.json.gz").write_bytes(gzip.compress((d / "a.jsonl").read_bytes()))
+    use(monkeypatch, "a.jsonl")
+    plain = run(setup, FakeFS(setup / "hub"))["packs"]["p"]
+    use(monkeypatch, "e.json.gz")
+    gz = run(setup, FakeFS(setup / "hub"))["packs"]["p"]
+    assert (gz["docs"], gz["docs_with_special"]) == (5, 4)
+    assert gz["per_tag"] == plain["per_tag"] == {"</think>": 2, "<think>": 4, "<|endoftext|>": 1}
+    assert gz["fields"] == plain["fields"]
+
+
+def test_a_line_that_is_not_json_fails_loudly(setup, monkeypatch, capsys):
+    d = setup / "hub" / "datasets" / f"{HUB}@{REV}"
+    (d / "bad.jsonl").write_text(json.dumps(LINES[0]) + "\nnot json\n" + json.dumps(LINES[1]) + "\n", encoding="utf-8")
+    use(monkeypatch, "bad.jsonl")
+    fs = FakeFS(setup / "hub")
+    rc, ev = run_rc(setup, fs)
+    rec = ev["files"][0]
+    assert rc == 1 and rec["status"] == "error" and rec["error"].startswith("ParseError: line 2: not JSON")
+    assert ev["packs"]["p"]["not_read"] == {"bad.jsonl": "error"} and len(fs.opens) == 1   # not retried
+    assert "FAILED p bad.jsonl: ParseError: line 2" in capsys.readouterr().err
+
+
+def test_a_txt_line_that_is_not_utf8_fails_loudly(setup, monkeypatch):
+    (setup / "hub" / "datasets" / f"{HUB}@{REV}" / "d.txt").write_bytes(b"d00 xxxxxxx\n\n\xff\xfe bad\n\n")
+    use(monkeypatch, "d.txt")
+    rc, ev = run_rc(setup, FakeFS(setup / "hub"))
+    assert rc == 1 and ev["files"][0]["error"] == "ParseError: byte 13: not UTF-8"
+
+
+def test_a_format_without_a_reader_fails_loudly(setup, monkeypatch):
+    use(monkeypatch, "x.jsonl.zst")
+    fs = FakeFS(setup / "hub")
+    rc, ev = run_rc(setup, fs)
+    assert rc == 1 and ev["files"][0]["error"] == "ParseError: no reader for this format (x.jsonl.zst)"
+    assert fs.opens == []                                       # not opened, not read as JSON lines
+
+
+def test_results_of_the_old_format_are_read_again(setup):
+    assert ss.FORMAT == 4
+    fs = FakeFS(setup / "hub")
+    run(setup, fs)
+    f = setup / "out" / "p__a.jsonl.json"
+    rec = json.loads(f.read_text(encoding="utf-8"))
+    rec["key"]["format"] = 3
+    f.write_text(json.dumps(rec), encoding="utf-8")
+    run(setup, fs)
+    assert len(fs.opens) == 3                                   # a.jsonl read again, b.jsonl reused

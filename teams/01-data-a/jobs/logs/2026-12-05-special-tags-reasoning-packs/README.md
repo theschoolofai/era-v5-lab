@@ -56,9 +56,15 @@ that field (`--field PACK=FIELD`). The mapping is to be confirmed with the B2 ow
 
 `sample_special.py` (this folder): the files come from `teams/02-data-b/supply/source_list_v1_files*.csv` (hub id,
 pinned revision, path), four a pack, evenly spread over its list. JSON lines: the first 2,000 lines, every field read
-(nested values joined). Parquet: row groups until 2,000 documents, the `text` column. A per-file result is reused on a
-rerun only if it was read with the same revision, tokenizer sha256, `--docs` and `--encode-max`; refusals and errors are
-always tried again (a network error once more within the run). `--evidence` writes the complete JSON below directly
+(nested values joined); `.json.gz` and `.jsonl.gz` the same, through gzip. Parquet: row groups until 2,000 documents, the
+`text` column. `.txt` (IndicCorpV2: one document per non-empty line, TSAI in G1, 5 Dec 2026, 08:45 IST): the first 2,000
+documents of each of 4 windows that start at 0, 1/4, 1/2 and 3/4 of the file and end where the next one starts, so a
+pack of one large file is read across it, and no document twice. A line a reader cannot parse (not JSON, or not UTF-8),
+or a file of a format with no reader (such as `.jsonl.zst`), fails its file loudly (TSAI on #1450, 5 Dec 2026,
+19:21 IST): status `error` with the line number (the byte offset in a `.txt`), no retry, and the run exits 1. A per-file
+result is reused on a rerun only if it was read with the same result format (4), revision, tokenizer sha256, `--docs`
+and `--encode-max` (and window count, for a `.txt`); refusals and errors are always tried again (a network error once
+more within the run). `--evidence` writes the complete JSON below directly
 (no timings, no Hub request ids), so the same inputs give the same file. Counts, field names and ids only: no text.
 
     python -m pytest -q -p no:cacheprovider teams/01-data-a/jobs/logs/2026-12-05-special-tags-reasoning-packs/test_sample_special.py
@@ -67,8 +73,11 @@ always tried again (a network error once more within the run). `--evidence` writ
       --field code-swallow-code-v2=text \
       --evidence teams/01-data-a/jobs/logs/2026-12-05-special-tags-reasoning-packs/special_tags_reasoning_packs.json
 
-`test_sample_special.py`: 5 CPU tests with a local stand-in for the Hub (literal and field counts, the capped encoding
-check, cache reuse only on a matching key, refusals retried and the evidence byte-identical on a rerun, Parquet nulls).
+`test_sample_special.py`: 13 CPU tests with a local stand-in for the Hub (literal and field counts, the capped encoding
+check, cache reuse only on a matching key, refusals retried and the evidence byte-identical on a rerun, Parquet nulls;
+`.txt` windows spread over the file, a window that starts inside a line, windows that do not overlap, `.json.gz` read
+as its `.jsonl`, a line that is not JSON and a `.txt` line that is not UTF-8 failing with their line and exit 1, a
+format with no reader failing unopened, results of format 3 read again).
 `special_tags_reasoning_packs.json`: summary per pack, then every file's record; regenerated with the command above
 from run 5's per-file results after the NVIDIA packs left the default list (all 12 reused by the cache, none read
 again; the three packs' records are unchanged). `run.log`: run 5's output, the run that read the files (it also shows
