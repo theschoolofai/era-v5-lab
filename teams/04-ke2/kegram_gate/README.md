@@ -173,9 +173,56 @@ Kept for backward beyond the inputs, MiB (CPU, bf16, torch 2.14.1; one delta is 
 - Recompute (the production mix under `torch.utils.checkpoint`, bit-identical output) keeps 48 MiB at the deepest block,
   only the rn(mix) tail, and recomputes the mix in backward (the mix is +6.7% of the step, so the recompute is bounded by that).
 
-Needs GPU run (Yasir): the same shape with `bench_lattn_step.py --dtype bf16 --all-blocks --json` for `peak_memory_mib`, which adds
-the transient part this count leaves out. Tests: `teams/04-ke2/tests/test_lattn_saved_bytes.py` (production keeps the three stacks,
-recompute keeps only the depth-independent tail, alternatives match production).
+Tests: `teams/04-ke2/tests/test_lattn_saved_bytes.py` (production keeps the three stacks, recompute keeps only the depth-independent
+tail, alternatives match production, `measure_block` frees what it counts, `--allocator-check` refuses without CUDA): `6 passed`, none
+skipped (`results/test_lattn_saved_bytes_cpu.log`).
+
+### GPU run at the same shape (one 16 GB GPU)
+
+Code: era-v5-lab `c5d47fc3`, clean tree. Review checkout at `402885f`, `lattn.py` sha256 equal to the pin; torch 2.14.1+cu130. Each JSON
+has its log next to it in `results/`
+(same name, `.log`: the command, the exit code, the full output).
+
+**The count holds on the GPU** (`lattn_saved_bytes.py --device cuda --allocator-check`,
+`results/lattn_saved_bytes_gpu_d1536_l12_h4_s8192_bf16.json`). The GPU counts equal the CPU counts above for every block and arm, and
+so does the parity. For each arm, every block's forward runs with the graphs kept; the allocator's requested bytes, less the 11 block
+outputs (264 MiB), grow by exactly the summed count:
+
+| arm | counted, bytes | allocator, bytes |
+|---|---:|---:|
+| production | 9,981,526,016 (9,519.1 MiB) | 9,981,526,016 |
+| per head slice | 9,981,526,016 | 9,981,526,016 |
+| recompute | 554,008,576 (528.3 MiB) | 554,008,576 |
+
+Fix found on the way: `SavedCounter.pack` returned the saved tensor itself. For a tensor that is the output of the op saving it
+(softmax, rms_norm) that makes a reference cycle through autograd's graph, which Python's gc cannot free, so every measured graph stayed
+in memory: with `--device cuda --all-blocks` at this shape the run went out of memory on the 16 GB card. It now returns `t.detach()`
+(same storage, same count); the new test fails on the old line and passes on the new one.
+
+**The timer** (`bench_lattn_step.py --all-blocks --warmup 40`, through `src/run_capped.py`,
+`results/bench_lattn_step_gpu_d1536_l12_h4_s8192.json`): layer attention only, forward and backward. Blocks 1 to 11 sum to 324.6 ms;
+block 11 takes 47.1 ms. Peak 3,160.6 MiB, at the deepest block. Across the 11 block shapes the caching allocator reserved 13.06 GiB,
+which is why `--all-blocks` runs under the cap on a 16 GB card. These ms are this card's; they are not comparable with TSAI's step time.
+
+Against TSAI's +2.65 GiB: the timer's peak includes x, y and the upstream gradient (3 x 24 MiB), which the model holds with lattn off
+too, and the timer's own copies of x, y and the 11 deltas (13 x 24 MiB), which the model does not make. Less those 384 MiB it is
+2,776.6 MiB, 2.71 GiB, within 0.06 GiB of TSAI's +2.65 GiB. The peak comes in the backward pass; it combines the deltas (264 MiB), what
+the deepest block keeps for its backward (1,466 MiB, above) and the backward's own working memory.
+
+**11 deltas against TSAI's 12** (TSAI, #1439 review). Block k sees k deltas, so with 12 layers the deepest block reads 11: 264 MiB,
+0.258 GiB at this shape. TSAI's 0.28 GiB of saved deltas is 12 x 24 MiB. The timer, this count and #1327's gate 5 all hold 11 (L - 1).
+The 1.43 GiB above is retained bytes, not a peak; the timer's 3,160.6 MiB is the GPU peak.
+
+The gate at this shape: `KE2_LATTN_D_MODEL=1536 KE2_LATTN_N_LAYER=12` with `tests/test_lattn_gate.py`, `2 passed`
+(`results/test_lattn_gate_d1536_l12.log`).
+
+```text
+export KE2_V5_REVIEW=<review checkout at 402885f>
+python -B teams/04-ke2/src/run_capped.py teams/04-ke2/kegram_gate/lattn_saved_bytes.py --device cuda --allocator-check --d-model 1536 --n-layer 12 --n-heads 4 --seq 8192 --dtype bf16 --all-blocks --json teams/04-ke2/kegram_gate/results/lattn_saved_bytes_gpu_d1536_l12_h4_s8192_bf16.json
+python -B teams/04-ke2/src/run_capped.py teams/04-ke2/kegram_gate/bench_lattn_step.py --device cuda --d-model 1536 --n-layer 12 --n-heads 4 --batch 1 --seq 8192 --dtype bf16 --all-blocks --warmup 40 --json teams/04-ke2/kegram_gate/results/bench_lattn_step_gpu_d1536_l12_h4_s8192.json
+KE2_LATTN_D_MODEL=1536 KE2_LATTN_N_LAYER=12 python -B -m pytest -p no:cacheprovider -q teams/04-ke2/tests/test_lattn_gate.py
+python -B -m pytest -p no:cacheprovider -q teams/04-ke2/tests/test_lattn_saved_bytes.py
+```
 
 ## Not covered
 
