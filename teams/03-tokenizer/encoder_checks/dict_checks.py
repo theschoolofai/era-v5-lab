@@ -12,6 +12,7 @@ tokens stay where they are, the encoder never writes a special id.
   D4 units              each unit is >= 2 base ids; no two units are the same group
   D5 byte table         (KE2's ByteTable .npz, if given) row i == p1536 bytes for i < 131,072, == the join of its base
                         tokens' bytes for a unit, == the UTF-8 text for a placeholder; a broken row is named
+  D6 row length         every row is at most 32 bytes (KAS head MAX_POS; a build rule of the real dictionary)
   E1 round trip         per pack (sample-1pct shards, so every Indic pack in it) and on #1470's fixture:
                         bytes(encode(x)) == normalizer(x) as UTF-8; every id < rows; no special id
   E2 base agreement     every unit expanded to its base ids gives p1536's ids (true if the encoder merges p1536's output)
@@ -49,6 +50,7 @@ ec = cc.ec
 BASE = ec.VOCAB
 DICT_PIN, ENCODER_PIN = "457fea39", "f88045b1"            # briefing section 4, "Pins that every part records"
 N_UNITS, N_PLACEHOLDERS = 1_000_000, 12
+MAX_ROW_BYTES = 32                                          # KAS head MAX_POS; a build rule of the top-1M dictionary (TSAI, 5 Dec)
 ROWS = BASE + N_UNITS + N_PLACEHOLDERS                      # 1,131,084
 # what cleaner v1.3 writes in place of masked data (teams/01-data-a/spec_v1_3/clean.py); the stand-in's 12 rows
 CLEANER_MASKS = ["<EMAIL>", "<PHONE>", "<ADDRESS>", "<SECRET>", "EXAMPLE_SECRET", "EXAMPLE_PASSWORD", "EXAMPLE_KEY",
@@ -160,9 +162,9 @@ def check_dictionary(units, ph, base, table_npz=None):
     res["D4 every unit >= 2 base ids; no repeated group"] = (not short and not dup,
                                                             f"{len(short)} short, {dup} repeated")
     want = row_bytes(base.table, units, ph)
-    lens = Counter(len(b) for i, b in want.items() if i >= BASE)
-    res["N1 NOTE: row bytes above 131,072"] = (None, f"longest {max(lens)} bytes; {sum(c for n, c in lens.items() if n > 32):,} "
-                                                     "rows above 32 (p1536's longest, KAS MAX_POS)")
+    long = [i for i, b in want.items() if len(b) > MAX_ROW_BYTES]
+    res[f"D6 every row is at most {MAX_ROW_BYTES} bytes (KAS MAX_POS)"] = (
+        not long, f"longest {max(map(len, want.values()))} bytes; {len(long):,} rows longer" + (f" (first {long[:5]})" if long else ""))
     res["N2 NOTE: placeholder rows"] = (None, ", ".join(f"{i} {t!r}" for i, t in sorted(ph.items())) or "none")
     if table_npz:
         import numpy as np
@@ -231,17 +233,19 @@ def sample_docs(folder, limit=None):
 
 
 def build_stand_in(out, folder, n_units=N_UNITS):
-    """Our own 1M dictionary of the production shape (most frequent 2- and 3-grams of p1536 ids in sample-1pct), NOT KE2's."""
+    """Our own 1M dictionary of the production shape (most frequent 2- and 3-grams of p1536 ids in sample-1pct
+    of at most 32 bytes, the real dictionary's build rule), NOT KE2's."""
     import numpy as np
     base = ec.Encoder(ec.RELEASE / "tokenizer.json")
     sp = np.array(sorted(special_ids(base)), dtype=np.int64)
+    blen = np.array([len(b) for b in base.table], dtype=np.int64)
     grams = []
     for _, body, _ in cc.shard_docs(folder):
         a = np.asarray(body, dtype=np.int64)
         for k in (2, 3):
             if len(a) >= k:
                 w = np.lib.stride_tricks.sliding_window_view(a, k)
-                w = w[~np.isin(w, sp).any(1)]
+                w = w[~np.isin(w, sp).any(1) & (blen[w].sum(1) <= MAX_ROW_BYTES)]   # the build rule: rows of at most 32 bytes
                 grams.append(sum(w[:, j] << (17 * (k - 1 - j)) for j in range(k)) | (k << 51))
     g, c = np.unique(np.concatenate(grams), return_counts=True)
     top = g[np.argsort(-c, kind="stable")[:n_units]]
@@ -318,7 +322,7 @@ def main():
           "| check | result | detail |", "|---|---|---|"]
     md += [f"| {k} | {ec.lab(p)} | {d.replace('|', '&#124;')} |" for k, (p, d) in res.items()]
     if a.stand_in:
-        md += ["", "The stand-in is the 1,000,000 most frequent 2- and 3-grams of p1536 ids in sample-1pct (`--build-stand-in`, "
+        md += ["", "The stand-in is the 1,000,000 most frequent 2- and 3-grams of p1536 ids in sample-1pct of at most 32 bytes (`--build-stand-in`, "
                    "same sha256 on every build) plus cleaner v1.3's 12 mask strings. It is built from the same documents it is "
                    "tested on, so the ratios below are in-sample and say nothing about KE2's dictionary. What this run shows: "
                    "the checks run at the production size (1,131,084 rows) in about a minute on CPU."]

@@ -25,14 +25,14 @@ def base():
 
 @pytest.fixture(scope="module")
 def small(base):
-    """Units: every adjacent pair and triple of p1536 ids in the fixture; placeholders: the cleaner's 12 strings."""
+    """Units: every adjacent pair and triple of p1536 ids in the fixture of at most 32 bytes (the build rule); placeholders: the cleaner's 12 strings."""
     groups = []
     for t in TEXTS:
         ids = base.encode(t)
         for k in (3, 2):
             groups += [tuple(ids[i:i + k]) for i in range(len(ids) - k + 1)]
     sp = dc.special_ids(base)
-    groups = list(dict.fromkeys(g for g in groups if not set(g) & sp))
+    groups = list(dict.fromkeys(g for g in groups if not set(g) & sp and sum(len(base.table[i]) for i in g) <= dc.MAX_ROW_BYTES))
     units = {dc.BASE + n: g for n, g in enumerate(groups)}
     ph = {dc.BASE + len(units) + j: t for j, t in enumerate(dc.CLEANER_MASKS)}
     return units, ph
@@ -90,6 +90,8 @@ def test_a_broken_byte_table_row_is_named(tmp_path, base, small, rows):
     (lambda u, p: u.update({min(u): (ec.EOS, 5)}), "D3"),                            # a unit that holds EOS
     (lambda u, p: u.update({min(u): (5,)}), "D4"),                                   # a unit of one base id
     (lambda u, p: u.update({min(u): u[min(u) + 1]}), "D4"),                          # the same group twice
+    (lambda u, p: u.update({min(u): (37,) * 33}), "D6"),                             # a unit of 33 bytes ("E" x 33)
+    (lambda u, p: p.update({min(p): "x" * 33}), "D6"),                               # a placeholder of 33 bytes
 ])
 def test_each_dictionary_defect_fails_its_check(base, small, rows, edit, check):
     units, ph = dict(small[0]), dict(small[1])
