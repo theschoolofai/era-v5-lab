@@ -98,6 +98,6 @@
     "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
     "heldout_sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb",
     "heldout_sources_sha256": "95585a25bdccb077130432d49b6427c5ff5f756d5b43b9c7033803326f65e0d6",
-    "devices": "trainer: cuda, bf16 (RTX 3090, torch 2.14.1+cu130); this score: cpu, float32 (Apple M2 Pro, torch 2.13.0)"
+    "devices": "trainer: cuda, bf16 (a 24 GB GPU, torch 2.14.1+cu130); this score: cpu, float32 (a laptop CPU, torch 2.13.0)"
   }
 }
