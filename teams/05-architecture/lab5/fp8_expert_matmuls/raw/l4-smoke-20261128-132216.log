@@ -1,6 +1,0 @@
-{
- "rc": 0,
- "seconds": 433.71634101867676,
- "stdout": "[  198.5s] T2-dryrun2 up done\n[  289.8s] T2-dryrun2 down done\n[  379.4s] Qwen3-30B-A3B up done\n[  422.0s] Qwen3-30B-A3B down done\n",
- "stderr": "W1128 07:44:56.719000 4 site-packages/torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.\n/usr/local/lib/python3.12/site-packages/torch/autograd/graph.py:1072: UserWarning: Attempting to run cuBLAS, but there was no current CUDA context! Attempting to set the primary context... (Triggered internally at /__w/pytorch/pytorch/aten/src/ATen/cuda/CublasHandlePool.cpp:410.)\n  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass\nW1128 07:47:01.367000 4 site-packages/torch/_inductor/utils.py:1806] [0/0] Not enough SMs to use max_autotune_gemm mode\n/root/fp8_bench.py:193: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.\nConsider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)\n  return float((y.double() - ref).norm() / ref.norm().clamp(min=1e-300))\n"
-}
