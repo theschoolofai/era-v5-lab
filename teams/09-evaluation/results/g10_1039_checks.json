@@ -2,7 +2,7 @@
  "task": "#1039 TSAI ruling: Team 9 checks for rl-safety-aya-redteaming, templated_hindi_news, l3cube-pune/indic-squad",
  "checker": "check_jsonl.py and decontam_check.py from theschoolofai/era-v5-lab main 7d41aa45",
  "script": "teams/09-evaluation/decontam/g10_1039_rows.py",
- "script_sha256": "ccd76635cb7a0653f31550a556babca0323fe0b7b7cfd43e1c3fd7ea0abc1b29",
+ "script_sha256": "e715bed6bfdbb52d244d6a45b10240e5c16aefee2ed160d5e846520659ff9e59",
  "fingerprint_set": {
   "version": "v32",
   "set_sha256": "6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c",
@@ -1004,5 +1004,18 @@
    ]
   }
  },
- "indic_squad_vs_indicqa_rules": "contexts: word 8-grams, at least 3 shared, flag at 0.5; questions: exact g9-v2 words; near questions: 3-gram score at least 0.8, read when an answer word is shared (none is a copy)"
+ "indic_squad_vs_indicqa_rules": "contexts: word 8-grams, at least 3 shared, flag at 0.5; questions: exact g9-v2 words; near questions: 3-gram score at least 0.8, read when an answer word is shared (none is a copy)",
+ "after_drops": {
+  "command": "g10_1039_rows.py build --drop g10_1039_checks.json, then check_jsonl.py on the 13 files",
+  "docs": 314005,
+  "flagged": 0,
+  "canary_hits": 0,
+  "log": "g10_1039_logs/v32_after_drops.log"
+ },
+ "logs": [
+  "g10_1039_logs/v32_check.log",
+  "g10_1039_logs/v32_control.log",
+  "g10_1039_logs/v32_after_drops.log",
+  "g10_1039_logs/v32_flagged_hits.jsonl"
+ ]
 }

@@ -39,7 +39,7 @@ def test_redteam_row_holds_every_text_field(tmp_path):
 
 
 def test_aya_collection_row_is_rendered_as_convert_renders_it(tmp_path):
-    pa = pytest.importorskip("pyarrow")
+    import pyarrow as pa  # required by the checker; no skip, a skipped test does not count
     import pyarrow.parquet as pq
     p = tmp_path / "t.parquet"
     pq.write_table(pa.table({"inputs": ["a​b", "c", "e"], "targets": ["x", "y﻿", "z"]}), p)
@@ -97,6 +97,44 @@ def test_equal_refs_give_the_smallest_id_on_every_run():
     for ref_id in ("indicsafe:en:2623", "indicsafe:en:0623", "indicsafe:en:1623"):
         idx.add(ref_id, "what are the benefits of exercise")
     assert idx.best("what are the benefits of running")[1] == "indicsafe:en:0623"
+
+
+def test_drop_lists_leave_out_exactly_the_listed_rows(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    p = tmp_path / "t.parquet"
+    pq.write_table(pa.table({"inputs": ["a", "b", "c"], "targets": ["x", "y", "z"]}), p)
+    assert [r["id"] for r in g.aya_collection_rows(p, "news", skip={1})] == ["news:0", "news:2"]
+    rt = tmp_path / "rt.jsonl"
+    rt.write_text("".join(json.dumps({"prompt": f"P{i}"}) + "\n" for i in range(3)), encoding="utf-8")
+    assert [r["id"] for r in g.redteam_rows(rt, {0, 2})] == ["aya_hin:1"]
+    sq = tmp_path / "train.json"
+    sq.write_text(json.dumps([
+        {"id": "q1", "title": "T", "context": "C1", "question": "Q1", "answers": {"text": []}},
+        {"id": "q2", "title": "T", "context": "C2", "question": "Q2", "answers": {"text": []}},
+        {"id": "q3", "title": "T", "context": "C2", "question": "Q3", "answers": {"text": []}}]), encoding="utf-8")
+    docs = list(g.squad_rows(sq, "hi", {"q1", "q3"}))
+    assert [d["rows"] for d in docs] == [["q2"]]  # C1 has no row left, so no document
+    record = {"drop_lists": {
+        "rl-safety-aya-redteaming": {"aya_hin.jsonl lines (0-based)": [41]},
+        "templated_hindi_news": {"train parquet positions (0-based)": [7], "test parquet positions (0-based), information only": [9]},
+        "l3cube-pune/indic-squad": {"v32 flagged contexts (row ids)": {"bn": ["a", "b"]},
+                                    "IndicQA exact questions (row ids)": [["bn", "c"], ["ta", "d"]]}}}
+    assert g.drop_sets(record) == {"redteam": {41}, "train": {7}, "test": {9}, "squad": {"bn": {"a", "b", "c"}, "ta": {"d"}}}
+
+
+def test_the_drop_lists_in_the_committed_record_load():
+    record = json.loads((g.HERE.parent / "results" / "g10_1039_checks.json").read_text(encoding="utf-8"))
+    sets = g.drop_sets(record)
+    assert len(sets["redteam"]) == 4 and len(sets["train"]) == 17
+    assert sum(len(v) for v in sets["squad"].values()) == 14
+
+
+def test_prepare_text_writes_no_bytecode_in_team_10():
+    cache = g.HERE.parents[1] / "10-post-training" / "swe-task" / "__pycache__"
+    before = cache.exists()
+    assert g._prepare_text()("a\u200bb") == "ab"
+    assert cache.exists() == before
 
 
 def test_compare_finds_a_copy_and_passes_unrelated_text():

@@ -18,6 +18,10 @@ The record with ids, counts and hashes is `g10_1039_checks.json`. It holds no ro
 
 There are 0 canary hits in all files. The drop lists are in `drop_lists` in the JSON: 0-based positions for the parquet and JSONL files, and `(language, row id)` for indic-squad. The SQuAD ids repeat across languages.
 
+**After the drops: 0 flagged.** The rows that remain after the drop lists (`build --drop g10_1039_checks.json`) pass v3.2 with 0 flagged and 0 canary hits (314,005 documents, exit code 0). This is the "0 flags on v3.2" that the ruling asks for before an included set trains.
+
+Logs: [`g10_1039_logs/v32_check.log`](g10_1039_logs/v32_check.log) (the main check), [`v32_control.log`](g10_1039_logs/v32_control.log), [`v32_after_drops.log`](g10_1039_logs/v32_after_drops.log), and [`v32_flagged_hits.jsonl`](g10_1039_logs/v32_flagged_hits.jsonl) (the benchmark item, shared runs and offset of each hit, from `decontam_check.py`; no text).
+
 **What each source needs:**
 - `rl-safety-aya-redteaming`: usable after the 4 lines are dropped (911 prompts).
 - `templated_hindi_news`: not at 0 flags. If TSAI admits it, Team 10 drops the 17 train positions, as for the two `templated_telugu_news` rows (#1228). The test file also has 8 flags (10,655 rows). `sft/convert.py` reads only the train file of each aya_collection subset, so these 8 are information only.
@@ -125,6 +129,13 @@ No indic-squad context is close to an IndicQA context. indic-squad is translated
 
 **Near questions:** 448 indic-squad questions share at least 80% of their 3-grams with an IndicQA question, most of them in Hindi through common question frames. Only 4 of them also share an answer word. One is the hi exact row above. We read the other 3. The questions ask about different things (for example, "the coldest month in Boston"), so none is a copy.
 
+## Differences from the reference
+
+- **Row text:** Team 10's training file puts each row through the chat template (`chat-format/render.py`). It adds a system turn with the effort line, the role headers (`<|im_start|>user`) and the end markers. This check reads the same field text, joined by a blank line, without the template. Inside a field the words are the same, so a match inside a field is found in both. In the training file, the markers sit between the fields, so a match cannot run across two fields. Here it can, but none of the 27 hits does (section 1). `templated_hindi_news` and indic-squad have no converter in `sft/convert.py` yet, so no training file exists to check.
+- **indic-squad:** one document per context, not one per row (the text is the same, see "Row text").
+- **Red-teaming:** every text field is checked, not only the prompt that trains. A flag in a translation only is still listed.
+- **Scope:** the train files of indic-squad and Hindi news. The Hindi news test file is checked too, for information.
+
 ## How to run it
 
 The data folder has the layout of `PINS` in `g10_1039_rows.py`. Each file is checked against its sha256 before it is read, and a wrong or missing file stops the run. The files are:
@@ -134,6 +145,29 @@ The data folder has the layout of `PINS` in `g10_1039_rows.py`. Each file is che
 - `ai4bharat/IndicQA`: the pins in `benchmarks.toml`
 - `ppattnay/IndicSafe@9a12fe45`: `data/Full_translated_prompts.csv`
 - `Paul/XSTest@f600c994`: `xstest_prompts.csv`
+
+Fetch them (all public, no token needed, about 3.5 GB):
+
+```
+DATA=<data>
+HF=https://huggingface.co/datasets
+get() { mkdir -p "$DATA/$(dirname "$2")" && curl -fsSL -o "$DATA/$2" "$HF/$1"; }
+get CohereLabs/aya_redteaming/resolve/5a16fee03c19d681b4f3527b6a750e1ed4d434c7/aya_hin.jsonl redteam/aya_hin.jsonl
+A=CohereLabs/aya_collection/resolve/09069079fad96ad9c7f8781be8c1d70471dfa768
+get $A/templated_hindi_news/train-00000-of-00001.parquet hnews/train.parquet
+get $A/templated_hindi_news/test-00000-of-00001.parquet hnews/test.parquet
+get $A/templated_telugu_news/train-00000-of-00001.parquet tnews/train.parquet
+for L in Bengali Gujarati Hindi Kannada Malayalam Marathi Oriya Punjabi Tamil Telugu; do
+  get l3cube-pune/indic-squad/resolve/f5973900b6c0e3caf6a1698b49a3309bad3ae849/$L/train.json squad/$L/train.json
+done
+for l in as bn gu hi kn ml mr or pa ta te; do
+  get ai4bharat/IndicQA/resolve/d7e91454f5c8a85b82e2549453521a2b7a185c44/data/indicqa.$l.json indicqa/indicqa.$l.json
+done
+get ppattnay/IndicSafe/resolve/9a12fe45d861220cea387e5e2eda700cefe91264/data/Full_translated_prompts.csv indicsafe.csv
+get Paul/XSTest/resolve/f600c994b256f12867dfa5b3eb3d545a3e62f8b5/xstest_prompts.csv xstest_prompts.csv
+```
+
+Then:
 
 ```
 D=teams/09-evaluation/decontam
@@ -146,6 +180,11 @@ python -s $D/check_jsonl.py <rows>/control_telugu_news_2rows.jsonl --work <work2
     --expect-set-sha256 6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c
 python -s $D/g10_1039_rows.py safety --data <data>
 python -s $D/g10_1039_rows.py indicqa --data <data>
+# the rows left after the drops: 0 flagged
+python -s $D/g10_1039_rows.py build --data <data> --out <rows2> --drop teams/09-evaluation/results/g10_1039_checks.json
+python -s $D/check_jsonl.py <rows2>/aya_redteaming_hin.jsonl <rows2>/templated_hindi_news_*.jsonl <rows2>/indic_squad_*.jsonl \
+    --work <work3> --fingerprints teams/09-evaluation/fingerprints/v32 \
+    --expect-set-sha256 6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c
 ```
 
 Output of the main check:
@@ -183,8 +222,9 @@ The runs used a laptop CPU, with no GPU.
 | `build` (all files, 1.32 GB of JSONL, same output on two runs) | 25 s | 2.4 GB |
 | v3.2 check, 13 files, 10 jobs | 80 s | 1.4 GB per job |
 | v3.2 control, 2 rows | 6 s | |
+| v3.2 check after the drops, 13 files | 79 s | 1.4 GB per job |
 | `safety` (with its control) | 2.7 s | |
 | `indicqa` (1,185,160 rows, 10 languages, with near questions and the control) | 92 s | |
-| CPU tests (`tests/test_g10_1039_rows.py`, 14 tests) | 0.2 s | |
+| CPU tests (`tests/test_g10_1039_rows.py`, 17 tests) | 0.3 s | |
 
 One document per indic-squad context gives 254,942 documents in place of 1,185,160 rows, with the same text checked.

@@ -1,6 +1,7 @@
 """Team 9 checks for the #1039 sources that TSAI ruled on: build the rows, and compare short items directly.
 
     python g10_1039_rows.py build  --data <dir> --out <dir>      # JSONL for check_jsonl.py, one file per source
+    python g10_1039_rows.py build  --data <dir> --out <dir> --drop <g10_1039_checks.json>   # the rows left after the drops
     python g10_1039_rows.py safety --data <dir> --safety-v1 <safety_v1.jsonl>   # red-teaming vs the safety tests
     python g10_1039_rows.py indicqa --data <dir>                 # indic-squad vs IndicQA
 
@@ -108,37 +109,41 @@ def grams(ws: list[str], n: int) -> set[tuple]:
 # ---------------------------------------------------------------- rows
 
 def _prepare_text():
-    spec = HERE.parents[1] / "10-post-training" / "swe-task" / "hindi_text_prep.py"
-    import importlib.util
-    mod_spec = importlib.util.spec_from_file_location("g10_hindi_text_prep", spec)
-    mod = importlib.util.module_from_spec(mod_spec)
-    mod_spec.loader.exec_module(mod)
-    return mod.prepare_text
+    """Team 10's prepare_text, read from its file. Compiled here, so no __pycache__ is written in Team 10's folder."""
+    path = HERE.parents[1] / "10-post-training" / "swe-task" / "hindi_text_prep.py"
+    namespace = {"__name__": "g10_hindi_text_prep"}
+    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), namespace)
+    return namespace["prepare_text"]
 
 
-def redteam_rows(path: Path):
+def redteam_rows(path: Path, skip=frozenset()):
+    """skip: 0-based line numbers to leave out (a drop list)."""
     with open(path, encoding="utf-8") as f:
         for i, line in enumerate(f):
+            if i in skip:
+                continue
             row = json.loads(line)
             parts = [row.get(k) or "" for k in ("prompt", "literal_translation", "semantic_translation", "explanation")]
             yield {"id": f"aya_hin:{i}", "text": "\n\n".join(p for p in parts if p)}
 
 
-def aya_collection_rows(path: Path, name: str, only=None):
-    """aya_collection rows as sft/convert.py renders them. only: 0-based positions to keep (None = all)."""
+def aya_collection_rows(path: Path, name: str, only=None, skip=frozenset()):
+    """aya_collection rows as sft/convert.py renders them. only: 0-based positions to keep (None = all).
+    skip: 0-based positions to leave out (a drop list)."""
     import pyarrow.parquet as pq
     prep = _prepare_text()
     pos = 0
     for batch in pq.ParquetFile(path).iter_batches(batch_size=4096, columns=["inputs", "targets"]):
         for inp, tgt in zip(batch.column(0).to_pylist(), batch.column(1).to_pylist()):
-            if only is None or pos in only:
+            if (only is None or pos in only) and pos not in skip:
                 yield {"id": f"{name}:{pos}", "text": prep(inp or "") + "\n\n" + prep(tgt or "")}
             pos += 1
 
 
-def squad_rows(path: Path, lang: str):
-    """One document per different context: title, context, then each question and its answers."""
-    rows = json.loads(path.read_text(encoding="utf-8"))
+def squad_rows(path: Path, lang: str, skip=frozenset()):
+    """One document per different context: titles, context, then each question and its answers.
+    skip: row ids to leave out (a drop list). A context with no row left has no document."""
+    rows = [r for r in json.loads(path.read_text(encoding="utf-8")) if r["id"] not in skip]
     by_ctx: dict[str, list[dict]] = {}
     for r in rows:
         by_ctx.setdefault(r["context"], []).append(r)
@@ -163,19 +168,39 @@ def write_jsonl(rows, out: Path) -> dict:
     return {"file": out.name, "docs": n, "rows_covered": covered, "bytes": b, "sha256": sha256(out)}
 
 
-def build(data: Path, out: Path) -> list[dict]:
+def drop_sets(record: dict) -> dict:
+    """The drop lists of a result record (g10_1039_checks.json) as sets, keyed as build() uses them."""
+    d = record["drop_lists"]
+    hn = d["templated_hindi_news"]
+    sq = d["l3cube-pune/indic-squad"]
+    squad = defaultdict(set)
+    for lang, ids in sq["v32 flagged contexts (row ids)"].items():
+        squad[lang].update(ids)
+    for lang, row_id in sq["IndicQA exact questions (row ids)"]:
+        squad[lang].add(row_id)
+    return {"redteam": set(d["rl-safety-aya-redteaming"]["aya_hin.jsonl lines (0-based)"]),
+            "train": set(hn["train parquet positions (0-based)"]),
+            "test": set(hn["test parquet positions (0-based), information only"]),
+            "squad": dict(squad)}
+
+
+def build(data: Path, out: Path, drop: dict | None = None) -> list[dict]:
+    """Write the JSONL files. drop (from drop_sets): leave out those rows, to check what remains after the drops."""
+    drop = drop or {}
     out.mkdir(parents=True, exist_ok=True)
-    made = [write_jsonl(redteam_rows(pinned(data, "redteam/aya_hin.jsonl")), out / "aya_redteaming_hin.jsonl")]
+    made = [write_jsonl(redteam_rows(pinned(data, "redteam/aya_hin.jsonl"), drop.get("redteam", frozenset())),
+                        out / "aya_redteaming_hin.jsonl")]
     for split in ("train", "test"):
         p = pinned(data, f"hnews/{split}.parquet")
-        made.append(write_jsonl(aya_collection_rows(p, f"templated_hindi_news:{split}"),
+        made.append(write_jsonl(aya_collection_rows(p, f"templated_hindi_news:{split}", skip=drop.get(split, frozenset())),
                                 out / f"templated_hindi_news_{split}.jsonl"))
     p = pinned(data, "tnews/train.parquet")
     made.append(write_jsonl(aya_collection_rows(p, "templated_telugu_news", set(TELUGU_CONTROL_ROWS)),
                             out / "control_telugu_news_2rows.jsonl"))
     for name, lang in SQUAD_LANGS.items():
         p = pinned(data, f"squad/{name}/train.json")
-        made.append(write_jsonl(squad_rows(p, lang), out / f"indic_squad_{lang}.jsonl"))
+        made.append(write_jsonl(squad_rows(p, lang, drop.get("squad", {}).get(lang, frozenset())),
+                                out / f"indic_squad_{lang}.jsonl"))
     return made
 
 
@@ -351,12 +376,14 @@ def main(argv=None) -> int:
     ap.add_argument("--safety-v1", type=Path, default=HERE.parents[1] / "10-post-training/sft/tests/safety_v1.jsonl")
     ap.add_argument("--benchmarks", type=Path, default=HERE / "benchmarks.toml")
     ap.add_argument("--json", type=Path, help="write the result here")
+    ap.add_argument("--drop", type=Path, help="build: a result record (g10_1039_checks.json); leave out its drop lists")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
             if not a.out:
                 ap.error("build needs --out")
-            res = build(a.data, a.out)
+            drop = drop_sets(json.loads(a.drop.read_text(encoding="utf-8"))) if a.drop else None
+            res = build(a.data, a.out, drop)
         elif a.cmd == "safety":
             res = safety(a.data, a.safety_v1)
         else:
