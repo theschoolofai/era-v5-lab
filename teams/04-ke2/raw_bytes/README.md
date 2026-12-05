@@ -54,14 +54,33 @@ A **word** is a run of non-space characters; it falls into raw bytes when one of
 `results/partial_ids_p1536.json` lists all 1,135 ids with their bytes, kind, the script their bytes point at
 (`ke2.script_class`), the whole characters inside them, and their count on the tokenizer's training text.
 
-- **Scripts**: 550 point at CJK or Hangul characters, 304 at the nine Brahmic blocks (Odia 85, Telugu 55, Gujarati 34,
-  Bengali 31, Malayalam 25, Devanagari 24, Tamil 18, Gurmukhi 18, Kannada 14), 116 are continuation bytes only.
+- **Scripts** (the lead-byte hint of `ke2.script_class`, `by_points_at` in the JSON), all 1,135:
+
+| Bytes point at | ids |
+|---|---:|
+| CJK (3-byte, E4 to E9) | 386 |
+| Hangul (3-byte, EA to ED) | 164 |
+| Continuation bytes only (no lead byte) | 116 |
+| Odia 85, Telugu 55, Gujarati 34, Bengali 31, Malayalam 25, Devanagari 24, Tamil 18, Gurmukhi 18, Kannada 14 | 304 |
+| Latin extended, Greek, Cyrillic (2-byte) | 48 |
+| Punctuation and math symbols (3-byte, E2) | 36 |
+| Emoji and other supplementary planes (4-byte) | 27 |
+| Sinhala, Thai, Tibetan and other E0 blocks outside the nine (3-byte, E0) | 15 |
+| Georgian, Cherokee and other E1 blocks (3-byte, E1) | 13 |
+| Fullwidth forms and specials (3-byte, EF) | 12 |
+| Kana and CJK punctuation (3-byte, E3) | 11 |
+| A Brahmic block that the bytes do not decide (E0 with no second byte) | 2 |
+| Private use (3-byte, EE) | 1 |
 - **Decode table**: every partial id decodes to a string with U+FFFD; 864 of them share their decoded row with another id
   (10 groups, 867 ids; the table manifest's `n_colliding_tokens` of 857 counts the ids beyond the first in each group). The raw
   table has 131,072 distinct rows. 9 more ids hold a literal U+FFFD in their vocabulary text, which is why the manifest counts
   1,144 rows with U+FFFD.
 - **Use in the tokenizer's own training text** (Team 3's p1536 counts, 144,239,593 tokens, `03-tokenizer/counts/`): 0.50% of
-  tokens are partial. 210 partial ids never occur there. By file:
+  tokens are partial. **210 partial ids never occur there.** Checked three ways, 210 each: the JSON's
+  `train_text.partial_ids_never_used`; the ids in the JSON's `ids` list with `train_count` 0; and the partial ids that appear in
+  none of the 15 files of `p1536_counts_by_source.json`. `tests/test_raw_bytes.py` checks the first two agree. By kind: 133
+  fragments, 49 cut tails, 13 never-valid bytes (all 13 of them; such bytes cannot occur in UTF-8 text), 9 cut heads, 6 lead
+  bytes. By what the bytes point at: 94 Hangul, 70 CJK, 28 continuation bytes only, 18 others. By file:
 
 | File | Partial tokens | File | Partial tokens |
 |---|---:|---|---:|

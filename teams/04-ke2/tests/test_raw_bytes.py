@@ -73,6 +73,10 @@ def test_the_raw_table_in_the_repo():
     assert rep["decode_table"]["file_sha256"].startswith("b61e511f") and rep["raw_table"]["file_sha256"].startswith("e19a6cae")
     assert rep["raw_table_unique_rows"] == 131072  # the raw table keeps all of them apart
     assert rep["train_text"]["all_tokens"] == 144239593
+    assert sum(rep["by_points_at"].values()) == 1135  # every partial id has a script hint (README table)
+    never = [d for d in rep["ids"] if d["train_count"] == 0]
+    assert rep["train_text"]["partial_ids_never_used"] == len(never) == 210  # TSAI's #1444 check
+    assert all(d["train_count"] == 0 for d in rep["ids"] if d["kind"] == "lone_never")  # never-valid bytes cannot occur in text
 
 
 def test_token_causes_on_the_raw_table():
