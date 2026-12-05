@@ -2183,5 +2183,80 @@ class ShardBlocks(unittest.TestCase):
             self.assertEqual((cmd[cmd.index("--first-shard") + 1], cmd[cmd.index("--max-shards") + 1]), ("{first_shard}", "{max_shards}"), name)
 
 
+def write_lanes(folder, rows, name="caps.csv"):
+    """A caps file with the columns make-queue --lanes reads: pack_id, lane, lane_cap_b."""
+    p = Path(folder) / name
+    with open(p, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["pack_id", "lane", "lane_cap_b"])
+        w.writerows(rows)
+    return p
+
+
+class Lanes(unittest.TestCase):
+    """TSAI's follow-up on #1456: make-queue copies each pack's lane and lane cap into its queue entries."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        write_sources(self.tmp, {"code-go": "shared", "ind-pa-fw2": "shared", "ind-hi-fw2": "shared"})
+        self.files = write_files(self.tmp, ["code-go", "ind-pa-fw2", "ind-hi-fw2"])
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def make_queue(self, lanes):
+        q, err = self.tmp / "q.jsonl", io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = sv.main(["make-queue", "--source-list", str(self.files), "--lanes", str(lanes), "--out", str(q)])
+        return rc, q, err.getvalue()
+
+    def test_every_entry_gets_its_pack_lane_and_cap(self):
+        rc, q, _ = self.make_queue(write_lanes(self.tmp, [("code-go", "code", "350"), ("ind-pa-fw2", "indic-pa", ""),
+                                                          ("ind-hi-fw2", "indic-hi", "9.9")]))
+        self.assertEqual(rc, 0)
+        got = {p["part"].split("--")[0]: (p["lane"], p.get("lane_cap_b")) for p in sv.read_queue(q)}
+        self.assertEqual(got, {"code-go": ("code", 350.0), "ind-pa-fw2": ("indic-pa", None),
+                               "ind-hi-fw2": ("indic-hi", 9.9)})
+
+    def test_without_lanes_the_entries_have_none(self):
+        self.assertTrue(all("lane" not in p for p in sv.queue_from_source_list(self.files)))
+
+    def test_a_pack_without_a_lane_is_refused_and_nothing_is_written(self):
+        rc, q, err = self.make_queue(write_lanes(self.tmp, [("code-go", "code", "350"), ("ind-pa-fw2", "", ""),
+                                                            ("ind-hi-fw2", "indic-hi", "9.9")]))
+        self.assertEqual(rc, 2)
+        self.assertIn("ind-pa-fw2--ind-pa-fw2__rawfile.txt", err)
+        self.assertFalse(q.exists())
+
+    def test_two_caps_for_one_lane_or_a_bad_cap_are_refused(self):
+        for rows, msg in [([("code-go", "code", "350"), ("ind-pa-fw2", "code", "300")], "two caps"),
+                          ([("code-go", "code", "350"), ("ind-pa-fw2", "code", "")], "two caps"),
+                          ([("code-go", "code", "-1")], "not a number >= 0"),
+                          ([("code-go", "code", "nan")], "not a number >= 0"),
+                          ([("code-go", "co/de", "1")], "has a"),
+                          ([("code-go", "code", "1"), ("code-go", "web", "1")], "two lanes")]:
+            with self.assertRaisesRegex(sv.QueueRefused, msg):
+                sv.source_lanes(write_lanes(self.tmp, rows))
+
+    def test_the_queue_passes_the_sharded_global_dedup_lane_check(self):
+        """read_lanes of teams/01-data-a/dedup/global_dedup_sharded.py (#1456) is the reader of these fields."""
+        sys.path.insert(0, str(HERE.parent.parent / "01-data-a" / "dedup"))
+        try:
+            import global_dedup_sharded as gds
+        except ImportError as e:
+            self.skipTest(f"global_dedup_sharded is not importable here: {e}")
+        finally:
+            sys.path.pop(0)
+        _, q, _ = self.make_queue(write_lanes(self.tmp, [("code-go", "code", "350"), ("ind-pa-fw2", "indic-pa", ""),
+                                                         ("ind-hi-fw2", "indic-hi", "9.9")]))
+        lanes, caps = gds.read_lanes(q)
+        self.assertEqual(sorted(set(lanes.values())), ["code", "indic-hi", "indic-pa"])
+        self.assertEqual(caps, {"code": 350.0, "indic-pa": None, "indic-hi": 9.9})
+        with self.assertRaises(gds.Fatal):  # and the same check refuses a queue made without --lanes
+            q2 = self.tmp / "q2.jsonl"
+            q2.write_text("".join(json.dumps(p) + "\n" for p in sv.queue_from_source_list(self.files)), encoding="utf-8")
+            gds.read_lanes(q2)
+
+
 if __name__ == "__main__":
     unittest.main()

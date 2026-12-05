@@ -7,8 +7,9 @@ A part is one or more files with known bytes and sha256 (one raw Hub file, or on
             "sha256"}]}. The file is read again whenever the parts in hand are done, so parts can be added while it runs.
             `make_queue` builds it from T02 R2's file list (source_list_v1_files.csv) or from a folder with SHA256SUMS.
             Every line carries its worker class ("worker": shared or tsai-only), taken from the `worker` column of
-            source_list_v1.csv (T02 R9).
-  guard     (T02 R9) `run --worker-class shared|tsai-only` refuses to start, before it reads or writes the store, unless
+            source_list_v1.csv (T02 R9). With --lanes <caps file>, every line also carries its pack's "lane" and the
+            lane's "lane_cap_b" (billions of tokens), which the sharded global dedup (#1456) reads.
+  guard    (T02 R9) `run --worker-class shared|tsai-only` refuses to start, before it reads or writes the store, unless
             the store prefix is the class's (/corpus/shared/ or /corpus/private/), every queue line has that class,
             and no line's pack has another class in the repository's source_list_v1.csv; the queue is checked again
             each time the loop reads it. --dry-run checks the same.
@@ -53,6 +54,7 @@ Usage:
     python3 -I stream_v1.py make-queue --sha256sums <folder with SHA256SUMS> --worker-class shared --out queue.jsonl
         (only the shards of that class; the other class's shards go in another queue, for a worker of that class)
     python3 -I stream_v1.py make-queue --source-list ../supply/source_list_v1_files.csv --pack ind-pa-fw2 --out q.jsonl
+        [--lanes ../supply/source_list_v1_caps_1t.csv]   (each line gets its pack's lane and lane_cap_b)
     python3 -I stream_v1.py run --queue queue.jsonl --stages stages_sample1pct.json --worker-class shared \
         --store <dir or s3://b/p with /corpus/shared/ in it> --work <scratch dir> [--idle-shutdown 300] [--poll 30] [--on-idle "<command>"] [--dry-run] \
         [--worker-id <id>] [--claim-ttl 240] [--download-attempts 8] [--part-retries 2] [--script-commit <40 hex>]
@@ -503,6 +505,50 @@ def queue_from_source_list(csv_path, packs=None, sources=None):
             out.append({"part": f"{r['pack_id']}--{name}", "worker": workers[r["pack_id"]], "files": [
                 {"name": Path(r["path"]).name, "url": url, "bytes": int(r["bytes"]), "sha256": r["sha256"]}]})
     return assign_first_shards(out, _pack_places(csv_path))
+
+
+# ---- lanes (TSAI's follow-up on #1456: the sharded global dedup reads each part's lane, and the lane's cap, from the
+# queue, and refuses a queue entry without a lane) ------------------------------------------------------------------
+def source_lanes(csv_path):
+    """{pack_id: (lane, lane_cap_b or None)} from a source list's `lane` and `lane_cap_b` columns (the first-1T caps file
+    of #1406). A row with an empty lane gives its pack no lane. A lane name has no "/" or "\\" (the dedup's rule); a cap is
+    a number >= 0 in billions of tokens, or blank; every row of one lane has the same cap. Anything else is refused."""
+    out, caps = {}, {}
+    with open(csv_path, encoding="utf-8") as f:
+        for n, r in enumerate(csv.DictReader(f), 2):
+            lane, cell = (r.get("lane") or "").strip(), (r.get("lane_cap_b") or "").strip()
+            if not lane:
+                continue
+            if "/" in lane or "\\" in lane:
+                raise QueueRefused(f"{csv_path}: line {n}: lane {lane!r} has a \"/\" or \"\\\"")
+            try:
+                cap = float(cell) if cell else None
+            except ValueError:
+                cap = float("nan")
+            if cap is not None and not 0 <= cap < float("inf"):  # nan fails both comparisons
+                raise QueueRefused(f"{csv_path}: line {n}: lane_cap_b {cell!r} is not a number >= 0 (billions of tokens)")
+            if lane in caps and caps[lane] != cap:
+                raise QueueRefused(f"{csv_path}: lane {lane} has two caps ({caps[lane]} and {cap})")
+            if r["pack_id"] in out and out[r["pack_id"]] != (lane, cap):
+                raise QueueRefused(f"{csv_path}: pack {r['pack_id']} is in two lanes ({out[r['pack_id']][0]} and {lane})")
+            caps[lane] = cap
+            out[r["pack_id"]] = (lane, cap)
+    return out
+
+
+def add_lanes(queue, lanes):
+    """Give every part its pack's "lane", and "lane_cap_b" when the lane has a cap. A part whose pack has no lane is
+    refused (the first one is named), so a queue made with --lanes has a lane on every entry."""
+    missing = [p["part"] for p in queue if _pack_of(p["part"]) not in lanes]
+    if missing:
+        raise QueueRefused(f"{len(missing)} parts have no lane in the --lanes list (first: {missing[0]}); every queue "
+                           "entry needs one")
+    for p in queue:
+        lane, cap = lanes[_pack_of(p["part"])]
+        p["lane"] = lane
+        if cap is not None:
+            p["lane_cap_b"] = cap
+    return queue
 
 
 # ---- one part -----------------------------------------------------------------------------------------------------
@@ -1342,6 +1388,9 @@ def main(argv=None):
                    "--source-list; default: source_list_v1.csv next to it)")
     q.add_argument("--worker-class", choices=sorted(WORKER_CLASSES), help="the parts' worker class (with --sha256sums, "
                    "which has no source list)")
+    q.add_argument("--lanes", help="a source list with `lane` and `lane_cap_b` columns (#1406's first-1T caps file): "
+                   "every part gets its pack's lane and cap, and a pack with no lane there is refused. Without it the "
+                   "entries have no lane (the sharded global dedup refuses such a queue)")
     q.add_argument("--out", required=True)
     r = sub.add_parser("run")
     r.add_argument("--queue", required=True)
@@ -1377,6 +1426,8 @@ def main(argv=None):
             other = []
             parts = (queue_from_sha256sums(a.sha256sums, a.worker_class, other) if a.sha256sums else
                      queue_from_source_list(a.source_list, a.pack, a.sources))
+            if a.lanes:
+                add_lanes(parts, source_lanes(a.lanes))
         except QueueRefused as e:
             print(f"refused: {e}", file=sys.stderr)
             return 2
@@ -1388,7 +1439,8 @@ def main(argv=None):
         print(f"wrote {a.out}: {len(parts)} parts, {sum(len(p['files']) for p in parts)} files; worker class: "
               + (", ".join(f"{k} {v}" for k, v in sorted(by.items())) or "none")
               + (f"; left out {len(other)} shards of the other class (queue them with the other --worker-class)"
-                 if other else ""))
+                 if other else "")
+              + (f"; lanes: {', '.join(sorted({p['lane'] for p in parts}))}" if a.lanes else ""))
         return 0
     if a.claim_ttl <= 0:
         ap.error("--claim-ttl must be more than 0 seconds")
