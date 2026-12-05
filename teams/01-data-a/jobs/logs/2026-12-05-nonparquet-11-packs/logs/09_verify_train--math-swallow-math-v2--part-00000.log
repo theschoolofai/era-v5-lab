@@ -1,11 +1,11 @@
 verify_shards: 0 problem(s) in out/np11-new/train--math-swallow-math-v2--part-00000/shards
-        1.21 real         1.05 user         0.12 sys
-           226312192  maximum resident set size
+        0.96 real         0.83 user         0.12 sys
+           195559424  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               23687  page reclaims
-                  34  page faults
+               22261  page reclaims
+                   4  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
@@ -13,7 +13,7 @@ verify_shards: 0 problem(s) in out/np11-new/train--math-swallow-math-v2--part-00
                    0  messages received
                    0  signals received
                    3  voluntary context switches
-                 645  involuntary context switches
-          5767948979  instructions retired
-          2124437026  cycles elapsed
-           130384736  peak memory footprint
+                 204  involuntary context switches
+          5878753265  instructions retired
+          1986909383  cycles elapsed
+           127828664  peak memory footprint

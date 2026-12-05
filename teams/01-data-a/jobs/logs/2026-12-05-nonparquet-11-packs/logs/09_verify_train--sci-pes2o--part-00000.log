@@ -1,19 +1,19 @@
 verify_shards: 0 problem(s) in out/np11-new/train--sci-pes2o--part-00000/shards
-        1.19 real         1.03 user         0.12 sys
-           223559680  maximum resident set size
+        0.98 real         0.83 user         0.12 sys
+           226803712  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               23693  page reclaims
-                  34  page faults
+               23988  page reclaims
+                  30  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
                    0  messages sent
                    0  messages received
                    0  signals received
-                   3  voluntary context switches
-                 509  involuntary context switches
-          5696381047  instructions retired
-          2061486451  cycles elapsed
-           129172320  peak memory footprint
+                   4  voluntary context switches
+                 267  involuntary context switches
+          5911272133  instructions retired
+          2019558176  cycles elapsed
+           128484096  peak memory footprint

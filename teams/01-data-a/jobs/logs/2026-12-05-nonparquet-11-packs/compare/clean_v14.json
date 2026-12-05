@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "_comment": "Settings of the clean stage (stages.clean.settings): which cleaner the pipeline runs and how. Paths and the input set come from the run config.",
+  "clean": "teams/01-data-a/spec_v1_4/clean.py",
+  "clean_sha256": "d6e8ee750d8394c2c3a3211a9b11ad34a62db57143f0d5ef5c01ded6451ab791",
+  "batch_size": 128,
+  "workers": 4,
+  "_workers": "parts cleaned at once, one process each (default 1 when the key is missing); the output is the same for any number. About 250 MB of memory per worker (measured on 38 real parts).",
+  "audit_samples": 5,
+  "unsupported_policy": "refuse",
+  "minhash": true,
+  "_minhash": "R2: the clean job writes each part's MinHash signature files (dedup/part_signature.py), the only input of dedup/global_dedup.py's drop list. The streaming shards stage (R7) refuses a config without it and keeps the files next to the shards, so they are uploaded before the worker deletes its folder.",
+  "_unsupported_policy": "refuse: the job stops before it writes anything when a part's pack is not in the cleaner's table (the cleaner, v1.3 and later, also raises on it); the older value passthrough_with_explicit_status is still accepted",
+  "input_root": "out/np11-raw",
+  "manifest": "out/np11-inputs/input_manifest.json",
+  "manifest_sha256": "c3de2a55337094df91be8b9f487a26fa99615aef390f85586fd397f487f6c6ae",
+  "expected_parts": {
+    "train": 48,
+    "heldout": 38
+  },
+  "output_root": "out/np11-v14/clean"
+}
