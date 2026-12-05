@@ -42,7 +42,7 @@ def test_aya_collection_row_is_rendered_as_convert_renders_it(tmp_path):
     import pyarrow as pa  # required by the checker; no skip, a skipped test does not count
     import pyarrow.parquet as pq
     p = tmp_path / "t.parquet"
-    pq.write_table(pa.table({"inputs": ["a​b", "c", "e"], "targets": ["x", "y﻿", "z"]}), p)
+    pq.write_table(pa.table({"inputs": ["a\u200bb", "c", "e"], "targets": ["x", "y\ufeff", "z"]}), p)
     rows = list(g.aya_collection_rows(p, "news"))
     assert rows[0] == {"id": "news:0", "text": "ab\n\nx"}  # zero-width space removed, as prepare_text does
     assert rows[1]["text"] == "c\n\ny"
@@ -170,6 +170,20 @@ def test_indicqa_pins_come_from_benchmarks_toml():
 
 def test_main_stops_on_a_wrong_pin(tmp_path, capsys):
     (tmp_path / "redteam").mkdir()
-    (tmp_path / "redteam/aya_hin.jsonl").write_text("{}\n")
+    (tmp_path / "redteam/aya_hin.jsonl").write_text("{}\n")  # present, but not the pinned bytes
+    assert g.main(["build", "--data", str(tmp_path), "--out", str(tmp_path / "out")]) == 1
+    err = capsys.readouterr().err
+    assert "STOP: redteam/aya_hin.jsonl: sha256" in err and "is not the pin" in err
+    assert not (tmp_path / "out" / "aya_redteaming_hin.jsonl").exists()  # stopped before any row was written
+
+
+def test_main_stops_on_a_missing_file(tmp_path, capsys):
     assert g.main(["safety", "--data", str(tmp_path)]) == 1
-    assert "STOP" in capsys.readouterr().err
+    assert "STOP: indicsafe.csv: missing" in capsys.readouterr().err
+
+
+def test_a_duplicate_ref_id_is_refused():
+    idx = g.Index(3)
+    idx.add("r", "one two three four")
+    with pytest.raises(ValueError, match="duplicate ref id"):
+        idx.add("r", "five six seven eight")

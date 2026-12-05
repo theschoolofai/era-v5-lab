@@ -47,12 +47,12 @@ The rule for an included set is 0 flags on v3.2, so every flagged row goes on th
 
 **The hits are real.** In every flagged document, the first matched run starts inside one text field: the inputs of a Hindi news row, or the context of an indic-squad document. It has at least 18 normalized words after it in that field, and the flagged benchmarks use runs of 8 to 13 words. So no hit comes from the joins between the fields.
 
-**Positive control:** the same command on the two `templated_telugu_news` rows of Team 9's #1043 list flags both (positions 33773 and 116246, same aya_collection revision). Both are matched by `indicgenbench_crosssum`. On #1043, Team 9 found these two rows with a stricter hand check, and the 13-word rule found 0. v3.2 adds IndicGenBench with runs of 8 to 12 words for short items, so the formal check now finds them. This is the CrossSum check that #1043 asks for before `templated_hindi_news` is admitted.
+**Positive control:** the same command on the two `templated_telugu_news` rows of Team 9's #1043 list flags both (positions 33773 and 116246, same aya_collection revision). Both match item `indicgenbench_crosssum:test:2832` through its reference summary. The summary has 8 words, and v3.2 fingerprints a text of 8 to 12 words as one run (`short_min` 8). Each row holds that whole summary, and none of the item's 39 article runs matches. On #1043, Team 9 found these two rows with a stricter hand check, and the 13-word rule found 0. So v3.2 finds a short CrossSum summary, which is the CrossSum check that #1043 asks for before `templated_hindi_news` is admitted.
 
 ### Row text
 
 The checked text is the text that trains:
-- **aya_collection:** each row is rendered as `sft/convert.py` renders it. The inputs and targets each go through Team 10's `hindi_text_prep.prepare_text`. No row has an empty field.
+- **aya_collection:** each row is rendered as `sft/convert.py` renders it. The inputs and targets each go through Team 10's `hindi_text_prep.prepare_text`. No Hindi news row has an empty field.
 - **Red-teaming:** each row holds every text field: the prompt, the literal and semantic English translations, and the explanation. A hit in any field is found.
 - **indic-squad:** each row is one question, and about 4.6 questions share one context. One document holds one context with every title it has, all of its questions and all of their answers. 489 contexts appear under more than one title. Each context is checked once, and the drop list names every row of a flagged context. The row ids are unique in each language.
 
@@ -131,7 +131,7 @@ No indic-squad context is close to an IndicQA context. indic-squad is translated
 
 ## Differences from the reference
 
-- **Row text:** Team 10's training file puts each row through the chat template (`chat-format/render.py`). It adds a system turn with the effort line, the role headers (`<|im_start|>user`) and the end markers. This check reads the same field text, joined by a blank line, without the template. Inside a field the words are the same, so a match inside a field is found in both. In the training file, the markers sit between the fields, so a match cannot run across two fields. Here it can, but none of the 27 hits does (section 1). `templated_hindi_news` and indic-squad have no converter in `sft/convert.py` yet, so no training file exists to check.
+- **Row text:** Team 10's training file puts each row through the chat template (`chat-format/render.py`). It adds a system turn with the effort line, the role headers (`<|im_start|>user`) and the end markers. This check reads the same field text, joined by a blank line, without the template. Inside a field the words are the same, so a match inside a field is found in both. In the training file, the markers sit between the fields, so a match cannot run across two fields. Here it can, but none of the 27 hits does (section 1). `sft/convert.py` does not read any of the three sets today (red-teaming is an RL set), so no training file exists to check.
 - **indic-squad:** one document per context, not one per row (the text is the same, see "Row text").
 - **Red-teaming:** every text field is checked, not only the prompt that trains. A flag in a translation only is still listed.
 - **Scope:** the train files of indic-squad and Hindi news. The Hindi news test file is checked too, for information.
@@ -219,12 +219,12 @@ The runs used a laptop CPU, with no GPU.
 
 | Step | Time | Peak memory |
 |---|---:|---:|
-| `build` (all files, 1.32 GB of JSONL, same output on two runs) | 25 s | 2.4 GB |
-| v3.2 check, 13 files, 10 jobs | 80 s | 1.4 GB per job |
+| `build` (all files, 1.32 GB of JSONL, same output on every run) | 25 s | 2.4 GB |
+| v3.2 check, 13 files, 10 jobs | 78 s | 1.4 GB per job |
 | v3.2 control, 2 rows | 6 s | |
 | v3.2 check after the drops, 13 files | 79 s | 1.4 GB per job |
 | `safety` (with its control) | 2.7 s | |
 | `indicqa` (1,185,160 rows, 10 languages, with near questions and the control) | 92 s | |
-| CPU tests (`tests/test_g10_1039_rows.py`, 17 tests) | 0.3 s | |
+| CPU tests (`tests/test_g10_1039_rows.py`, 19 tests) | 0.2 s | |
 
 One document per indic-squad context gives 254,942 documents in place of 1,185,160 rows, with the same text checked.

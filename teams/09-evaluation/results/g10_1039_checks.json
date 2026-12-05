@@ -2,7 +2,7 @@
  "task": "#1039 TSAI ruling: Team 9 checks for rl-safety-aya-redteaming, templated_hindi_news, l3cube-pune/indic-squad",
  "checker": "check_jsonl.py and decontam_check.py from theschoolofai/era-v5-lab main 7d41aa45",
  "script": "teams/09-evaluation/decontam/g10_1039_rows.py",
- "script_sha256": "e715bed6bfdbb52d244d6a45b10240e5c16aefee2ed160d5e846520659ff9e59",
+ "script_sha256": "85874f9921bfff821d50639322c5c377a2fceb8e0d25b92055a452a86ee3e92a",
  "fingerprint_set": {
   "version": "v32",
   "set_sha256": "6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c",
@@ -499,7 +499,7 @@
    "templated_telugu_news:33773",
    "templated_telugu_news:116246"
   ],
-  "benchmark": "indicgenbench_crosssum (both rows)"
+  "benchmark": "indicgenbench_crosssum:test:2832, both rows through its 8-word reference summary (one n8 run); none of its 39 article runs matches"
  },
  "redteam_vs_safety_tests": {
   "refs": 12491,

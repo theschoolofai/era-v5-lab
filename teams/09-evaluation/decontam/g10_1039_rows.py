@@ -19,7 +19,8 @@ per question, and many questions share one context. Here one document holds one 
 contexts appear under more than one title) and all of its questions and answers, so each context is checked once. The
 document id lists the row ids it covers.
 
-The direct comparisons are for items that are too short for the 13-word rule of the fingerprint check:
+The direct comparisons are for items that the fingerprint check can miss: v3.2 matches runs of 8 to 13 words, so a
+shorter item, or a short item with one word changed, needs a direct check:
 - exact: the same g9-v2 normalized words (the normalizer of set v3.2).
 - overlap: shared word n-grams / the n-grams of the shorter text, with at least min_shared of them.
 The safety comparison uses two overlap rules and flags an item that either rule flags (SAFETY_RULES): word 3-grams, and
@@ -215,8 +216,12 @@ class Index:
         self.post: dict[tuple, set] = defaultdict(set)
         self.size: dict[str, int] = {}
         self.exact: dict[tuple, list] = defaultdict(list)
+        self.seen: set[str] = set()
 
     def add(self, ref_id: str, text: str):
+        if ref_id in self.seen:
+            raise ValueError(f"duplicate ref id {ref_id!r}: the scores need one text per id")
+        self.seen.add(ref_id)
         ws = words(text)
         if not ws:
             return
@@ -321,7 +326,8 @@ def indicqa_files(toml_path: Path) -> dict[str, str]:
 
 
 def indicqa(data: Path, toml_path: Path, ctx_n: int = 8, flag_at: float = 0.5) -> dict:
-    """indic-squad (train) vs IndicQA, per language: contexts by word 8-grams, questions by exact words."""
+    """indic-squad (train) vs IndicQA, per language: contexts by word 8-grams, questions by exact words, near
+    questions by word 3-grams (with a shared answer word), and a positive control on IndicQA's own contexts."""
     pins = indicqa_files(toml_path)
     out = {}
     for name, lang in SQUAD_LANGS.items():
