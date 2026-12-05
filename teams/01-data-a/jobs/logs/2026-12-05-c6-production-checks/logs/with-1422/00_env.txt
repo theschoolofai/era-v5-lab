@@ -1,0 +1,2 @@
+git 921321886cb9a21af14c5ba177518f7edea83767
+python 3.12.7 on win32

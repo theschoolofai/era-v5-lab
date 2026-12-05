@@ -250,3 +250,21 @@ def test_the_store_cli_dry_run(store, tmp_path):
     assert json.loads(out.read_text(encoding="utf-8"))["mode"] == "store"
     with pytest.raises(SystemExit):
         s3r.main(["--store", str(store), "--queue", str(store / "queue.jsonl"), "--out", str(out)])
+
+
+def test_the_store_reads_back_from_s3_through_boto3(store, monkeypatch):
+    """The real client path (boto3, streamed get_object) against moto's S3, where moto is installed (as in T07's CI, #1404)."""
+    moto = pytest.importorskip("moto")
+    boto3 = pytest.importorskip("boto3")
+    for k, v in (("AWS_ACCESS_KEY_ID", "testing"), ("AWS_SECRET_ACCESS_KEY", "testing"), ("AWS_DEFAULT_REGION", "us-east-1")):
+        monkeypatch.setenv(k, v)  # moto's made-up credentials
+    with moto.mock_aws():
+        s3 = boto3.client("s3", region_name="us-east-1")
+        s3.create_bucket(Bucket="made-up-bucket")
+        for p in store.rglob("*"):
+            if p.is_file():
+                s3.upload_file(str(p), "made-up-bucket", f"corpus/shared/run/{p.relative_to(store).as_posix()}")
+        r = s3r.verify_store(store, store / "queue.jsonl", PREFIX)
+        assert r["verified"] and r["counts"]["failed"] == 0 and r["counts"]["ok"] == r["counts"]["objects"] > 0
+        s3.put_object(Bucket="made-up-bucket", Key=f"corpus/shared/run/out/{part_id('pk-a')}/pk-a-train-000000.idx.npy", Body=b"x")
+        assert not s3r.verify_store(store, store / "queue.jsonl", PREFIX)["verified"]
