@@ -3,7 +3,8 @@
 #   PY=<python with tree-sitter 0.26.0 and tree-sitter-language-pack 1.22.1> PACKS=<folder with the 38 sample pack Parquets> \
 #     bash teams/01-data-a/jobs/logs/2026-12-05-r6-preflight/run_preflight.sh
 # Writes into this folder. Local paths in the outputs are replaced by <repo>, <packs> and <python>.
-set -u
+# Exits non-zero when any check fails: pipefail makes a pipe through scrub carry the exit status of the check, not of sed.
+set -u -o pipefail
 : "${PY:?set PY}" "${PACKS:?set PACKS}"
 REPO=$(git rev-parse --show-toplevel)
 OUT="$REPO/teams/01-data-a/jobs/logs/2026-12-05-r6-preflight"
@@ -14,10 +15,11 @@ scrub() { sed -e "s|$REPO|<repo>|g" -e "s|$PACKS|<packs>|g" -e "s|$PYDIR|<python
 status=0
 
 {
-  echo "commit:   $(git rev-parse HEAD) (upstream main, theschoolofai/era-v5-lab)"
+  echo "commit:   $(git rev-parse HEAD) (the checked-out commit; the README names the upstream main commit it is based on)"
   echo "tree:     $(git status --porcelain -- . ':!teams/01-data-a/jobs/logs/2026-12-05-r6-preflight' | wc -l | tr -d ' ') changed files outside this folder"
+  git status --porcelain -- . ':!teams/01-data-a/jobs/logs/2026-12-05-r6-preflight' | sed 's/^/          /'
   echo "python:   $("$PY" -c 'import sys; print(sys.version.split()[0])')"
-  "$PY" - <<'EOF'
+  "$PY" - <<'EOF' || status=1
 import importlib.metadata as m
 for name in ("tree-sitter", "tree-sitter-language-pack", "pyarrow", "ftfy", "pytest", "numpy", "pandas", "regex", "tokenizers", "torch"):
     print(f"{name + ':':27s}{m.version(name)}")
@@ -29,15 +31,15 @@ EOF
   echo "platform: $(uname -sm)"
 } > "$OUT/environment.txt" 2>&1
 
-(cd "$PACKS" && shasum -a 256 *.parquet) > "$OUT/input_packs.sha256"
+(cd "$PACKS" && shasum -a 256 *.parquet) > "$OUT/input_packs.sha256" || status=1
 echo "packs: $(wc -l < "$OUT/input_packs.sha256" | tr -d ' ')"
 
 {
   echo "################ python -I teams/01-data-a/jobs/logs/2026-12-05-r6-preflight/config_check.py"
-  "$PY" -I teams/01-data-a/jobs/logs/2026-12-05-r6-preflight/config_check.py; echo "exit: $?"
+  "$PY" -I teams/01-data-a/jobs/logs/2026-12-05-r6-preflight/config_check.py; rc=$?; echo "exit: $rc"; [ "$rc" = 0 ] || exit 1
   echo
   echo "################ python -I teams/01-data-a/spec_v1_3/build/build_clean.py --out <tmp>/clean.py  (rebuild from specv1_3.md)"
-  "$PY" -I teams/01-data-a/spec_v1_3/build/build_clean.py --out "$TMP/clean.py"; echo "exit: $?"
+  "$PY" -I teams/01-data-a/spec_v1_3/build/build_clean.py --out "$TMP/clean.py"; rc=$?; echo "exit: $rc"; [ "$rc" = 0 ] || exit 1
   echo "sha256 rebuilt:   $(shasum -a 256 "$TMP/clean.py" | cut -d' ' -f1)"
   echo "sha256 committed: $(shasum -a 256 teams/01-data-a/spec_v1_3/clean.py | cut -d' ' -f1)"
   cmp -s "$TMP/clean.py" teams/01-data-a/spec_v1_3/clean.py && echo "rebuild: byte-identical" || { echo "rebuild: DIFFERS"; exit 1; }
@@ -45,9 +47,11 @@ echo "packs: $(wc -l < "$OUT/input_packs.sha256" | tr -d ' ')"
 tail -3 "$OUT/pin_and_config.txt"
 
 "$PY" -I teams/01-data-a/spec_v1_3/scripts/run_current_harm.py --packs "$PACKS" --out "$TMP/harm" 2>&1 | scrub > "$OUT/harm.txt"
-echo "harm exit ${PIPESTATUS[0]} (1 when any pack is not PASS, as with v1.2)"
-cp "$TMP/harm/summary.csv" "$OUT/harm_summary.csv"
-"$PY" - "$TMP/harm" >> "$OUT/harm.txt" <<'EOF'
+rc=${PIPESTATUS[0]}
+echo "harm exit $rc (1 when any pack is not PASS, as with v1.2; anything else is a failure)"
+[ "$rc" -le 1 ] || status=1
+cp "$TMP/harm/summary.csv" "$OUT/harm_summary.csv" || status=1
+"$PY" - "$TMP/harm" >> "$OUT/harm.txt" <<'EOF' || status=1
 import json, sys
 from pathlib import Path
 rules = {"DA-E3-005": [0, 0, 0, 0, []], "DA-F1-007": [0, 0, 0, 0, []]}
