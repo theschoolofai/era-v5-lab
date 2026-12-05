@@ -1,6 +1,6 @@
 # T01: tests for the shard-number blocks of #1422 (5 Dec 2026)
 
-TSAI's #1422 gives every streamed queue part a block of shard numbers:
+TSAI's #1422 (merged 5 Dec, `3890f4fd`) gives every streamed queue part a block of shard numbers:
 - each part's block (`max_shards`) is `stream_v1.SHARD_BLOCK` = 64, or a smaller power of two for a pack of more than 15,625 parts (`pack_block`);
 - its `first_shard` is its position in the whole pack, over every sibling file list, times that block;
 - every shards stage runs `run_shards.py --first-shard {first_shard} --max-shards {max_shards}`, filled from the queue entry;
@@ -8,27 +8,27 @@ TSAI's #1422 gives every streamed queue part a block of shard numbers:
 
 These are Team 1's tests, in one new file: `teams/01-data-a/shards/tests/test_shard_blocks.py`. Block numbers come from `SHARD_BLOCK` and the queue, not from literals. The cases that #1422's own tests cover (`test_run_shards.py`, `test_stream_v1.py`) are not repeated.
 
-The runs were on one laptop, CPU, Python 3.12.10 (pytest 9.1.1, pyarrow 23.0.1, tokenizers 0.23.1, numpy 2.4.3). They used #1422's head, `e42c6847`, with this file added. On main without #1422 the file fails, because there is no `--first-shard`.
+The runs were on one laptop, CPU, Python 3.12.10 (pytest 9.1.1, pyarrow 23.0.1, tokenizers 0.23.1, numpy 2.4.3). They ran on this branch, rebased on main at `3890f4fd`, with #1422 merged.
 
 | Run | Result | Time |
 |---|---|---|
-| `test_shard_blocks.py` ([`run.txt`](run.txt)) | 16 passed | 5.02 s (wall 5.68 s) |
-| with `test_run_shards.py` and `test_streaming_provenance.py` ([`tests.txt`](tests.txt)) | 135 passed, 2 skipped (Linux only), 0 failed | 264.4 s (wall 265.2 s) |
+| `test_shard_blocks.py` ([`run.txt`](run.txt)) | 16 passed | 4.85 s (wall 5.63 s) |
+| with `test_run_shards.py` and `test_streaming_provenance.py` ([`tests.txt`](tests.txt)) | 135 passed, 2 skipped (Linux only), 0 failed | 251.5 s (wall 252.3 s) |
 
-The first run after the checkout moved to `e42c6847` took 10.9 s, while Python compiled the changed files. `run.txt` comes from a later, fresh process.
+The first run after the rebase took 9.8 s, while Python compiled the changed files. `run.txt` comes from a later, fresh process.
 
 ## Speed
 
 | Stage (`--durations=0`, [`run.txt`](run.txt)) | Time |
 |---|---:|
-| the module's one synthetic pipeline run (setup) | 1.54 s |
-| a run stopped inside a block, then run again (publish; payload) | 0.31 s; 0.31 s |
-| a part fills its block exactly; one more shard is refused | 0.19 s |
-| two streamed workers verify and reconcile | 0.13 s |
-| the last six-digit block | 0.07 s |
-| a rerun with another `--max-shards` is refused | 0.06 s |
+| the module's one synthetic pipeline run (setup) | 1.42 s |
+| a run stopped inside a block, then run again (publish; payload) | 0.34 s; 0.36 s |
+| a part fills its block exactly; one more shard is refused | 0.21 s |
+| two streamed workers verify and reconcile | 0.15 s |
+| the last six-digit block | 0.09 s |
+| a rerun with another `--max-shards` is refused | 0.07 s |
 | a refused part leaves no shard of its own | 0.05 s |
-| the queue fills a part's own block into the stage command | 0.04 s |
+| the queue fills a part's own block into the stage command | 0.05 s |
 | the 6 bad-block refusals, the stage-file check and the production stage's refusal | under 0.005 s each |
 
 The file's first version took 35.2 s, for two reasons:

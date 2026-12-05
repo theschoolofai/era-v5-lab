@@ -4,7 +4,7 @@ $ /usr/bin/time -p python3 -m pytest teams/01-data-a/shards/tests/test_run_shard
 =========================== short test summary info ============================
 SKIPPED [1] teams/01-data-a/shards/tests/test_run_shards.py:620: VmHWM is read from /proc (Linux)
 SKIPPED [1] teams/01-data-a/shards/tests/test_run_shards.py:732: PR_SET_PDEATHSIG is Linux only
-135 passed, 2 skipped in 264.43s (0:04:24)
-real 265.21
-user 239.98
-sys 59.55
+135 passed, 2 skipped in 251.49s (0:04:11)
+real 252.25
+user 232.74
+sys 54.69
