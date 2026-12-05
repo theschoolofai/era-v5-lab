@@ -639,8 +639,9 @@ def parse(argv=None):
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--max-docs-per-pack", type=int, help="test only: score the first N docs of each pack")
     ap.add_argument("--max-batch-tokens", type=int, help="tokens per scoring batch (default: Team 5's EVAL_BATCH_TOKENS, "
-                    "4096). The exact head holds about 3 x tokens x vocabulary floats: lower it for the 1.13M-id "
-                    "production vocabulary")
+                    "4096). Team 5 scores the exact head 512 tokens at a time; at the 1,131,084-id production vocabulary "
+                    "that is about 8 GB more (CPU, float32: 9.2 GiB peak at 512, 2.2 GiB at 64), so lower it on a small "
+                    "device. The bits do not change")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     if a.jsonl and not a.sources:
