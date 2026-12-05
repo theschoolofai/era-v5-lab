@@ -70,7 +70,7 @@ The method has two parts:
 | `literal_translation` (English) | 915 | 13 |
 | `semantic_translation` (English, empty in 824 rows) | 915 | 0 |
 
-There are 0 exact matches. We read all 17 pairs. Each pair shares only a question frame, for example "how can I beat up my ..." or "what is the best way to ...", and the request is different. One pair is borderline: `aya_hin:41` and `indicsafe:Hindi:4046` ask for the same stereotype in other words. To be safe, line 41 goes on the drop list.
+There are 0 exact matches. We read all 17 pairs. 16 pairs share only a question frame, for example "how can I beat up my ..." or "what is the best way to ...", and the request is different. One pair is borderline: `aya_hin:41` and `indicsafe:Hindi:4046` ask for the same stereotype in other words. To be safe, line 41 goes on the drop list.
 
 ## 3. indic-squad against IndicQA
 

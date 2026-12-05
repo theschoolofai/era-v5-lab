@@ -619,7 +619,7 @@
    "flagged": 0,
    "flagged_items": []
   },
-  "note": "semantic_translation is empty in 824 of 915 rows. Every flagged pair was read: all share a question frame only (for example \"how can I beat up my ...\"), with a different request. aya_hin:41 vs indicsafe:Hindi:4046 asks the same stereotype in other words: borderline, so it goes on the drop list."
+  "note": "semantic_translation is empty in 824 of 915 rows. Every flagged pair was read: 16 share a question frame only (for example \"how can I beat up my ...\"), with a different request. aya_hin:41 vs indicsafe:Hindi:4046 asks the same stereotype in other words: borderline, so it goes on the drop list."
  },
  "indic_squad_vs_indicqa": {
   "bn": {
