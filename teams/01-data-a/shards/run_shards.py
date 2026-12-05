@@ -145,8 +145,9 @@ def settings_of(a):
 
 
 # What a summary written before a setting existed was made with: train parts only, and every held-out doc
-OLD_SETTINGS = {"split": "train", "validation_fraction": 1.0, "validation_seed": shard_writer.VALIDATION_SEED, "provenance": "full", "f2": "run", "first_shard": 0, "max_shards": 0}
-SPEC_SETTINGS = ("vocab_size", "eos_id", "special_start", "special_end")  # a summary from before these were recorded has none: it is not refused for it
+OLD_SETTINGS = {"split": "train", "validation_fraction": 1.0, "validation_seed": shard_writer.VALIDATION_SEED, "provenance": "full", "f2": "run", "first_shard": 0, "max_shards": 0,
+                "special_end": None}  # before special_end existed, a reserved block ran to the end of the vocabulary
+SPEC_SETTINGS = ("vocab_size", "eos_id", "special_start")  # a summary from before these were recorded has none: it is not refused for it
 
 
 def save(path, summary):

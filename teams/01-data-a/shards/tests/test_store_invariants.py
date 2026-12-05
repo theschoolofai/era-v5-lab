@@ -19,7 +19,7 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from test_streaming_provenance import (cfg, dictionary, raw_sha, rows, run, shards, shards_no_f2, stream_part,  # noqa: E402,F401
+from test_streaming_provenance import (cfg, dictionary, raw_sha, rows, run, sha, shards, shards_no_f2, stream_part,  # noqa: E402,F401
                                        table)
 import part_invariants as pi  # noqa: E402  (synthetic_run put pipeline/ on the path)
 
@@ -35,11 +35,11 @@ def part_id(pack):
     return f"train--{pack}--part-00000"
 
 
-def add_part(store, work_root, cfg, table, dictionary, pack, tag, f2_drop=(), no_f2=False):
+def add_part(store, work_root, cfg, table, dictionary, pack, tag, f2_drop=(), no_f2=False, docs=None):
     """Stream one part into the store: the worker's stages, its upload out/<id>/, its done marker and its queue line."""
     pid, name = part_id(pack), f"train/{pack}/part-00000.parquet"
     work = work_root / pid
-    stream_part(work, cfg, "train", f"{pack}/part-00000.parquet", rows(pack, tag), f2_drop=() if no_f2 else f2_drop)
+    stream_part(work, cfg, "train", f"{pack}/part-00000.parquet", docs or rows(pack, tag), f2_drop=() if no_f2 else f2_drop)
     report = work / "00-clean" / "reports" / f"{name}.json"  # the cleaner's drops by rule (the stand-in drops one row)
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(json.dumps({"rule_counts": {"DA-E1-001": {"drop": 1, "keep": 3}, "DA-C3-002": {"drop": 0, "keep": 3}}}),
@@ -47,7 +47,10 @@ def add_part(store, work_root, cfg, table, dictionary, pack, tag, f2_drop=(), no
     out = store / "out" / pid
     assert (shards_no_f2 if no_f2 else shards)(work, cfg, table, out, dictionary) == 0
     (store / "done").mkdir(parents=True, exist_ok=True)
-    (store / "done" / f"{pid}.json").write_text(json.dumps({"part": pid, **stream_v1.done_record(out, COMMIT)}), encoding="utf-8")
+    outputs = [{"key": f"out/{pid}/{f.relative_to(out).as_posix()}", "bytes": f.stat().st_size, "sha256": sha(f)}  # stream_v1's list
+               for f in sorted(out.rglob("*")) if f.is_file()]
+    (store / "done" / f"{pid}.json").write_text(json.dumps({"part": pid, "outputs": outputs, **stream_v1.done_record(out, COMMIT)}),
+                                                encoding="utf-8")
     with open(store / "queue.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps({"part": pid, "files": [{"name": "part-00000.parquet", "sha256": raw_sha(name)}], "worker": "shared"}) + "\n")
     return out
@@ -225,8 +228,8 @@ class FakeS3:
 def test_the_store_reads_back_part_by_part(store):
     r = s3r.verify_store(store, store / "queue.jsonl", PREFIX, client=FakeS3(store))
     assert r["verified"] and r["problems"] == [] and r["queue_parts"] == 2 and r["raw_deletion_allowed"] is False
-    assert r["counts"]["shards"] == 2 and r["counts"]["failed"] == 0
-    assert all(p["s3"] == f"{PREFIX}/out/{pid}" for pid, p in r["parts"].items())
+    assert r["counts"]["parts"] == 2 and r["counts"]["failed"] == 0 and r["counts"]["ok"] == r["counts"]["objects"]
+    assert all(o["key"].startswith("corpus/shared/run/out/") or o["key"].startswith("corpus/shared/run/done/") for o in r["objects"])
 
 
 def test_a_changed_object_in_s3_is_not_verified(store):
@@ -241,7 +244,7 @@ def test_a_part_missing_from_s3_is_not_verified(store):
     s3 = FakeS3(store)
     s3.objects = {k: v for k, v in s3.objects.items() if f"/out/{part_id('pk-b')}/" not in k[1]}
     r = s3r.verify_store(store, store / "queue.jsonl", PREFIX, client=s3)
-    assert not r["verified"] and any(p.startswith(part_id("pk-b")) for p in r["problems"])
+    assert not r["verified"] and any(f"/out/{part_id('pk-b')}/" in p for p in r["problems"])
 
 
 def test_the_store_cli_dry_run(store, tmp_path):
@@ -268,3 +271,110 @@ def test_the_store_reads_back_from_s3_through_boto3(store, monkeypatch):
         assert r["verified"] and r["counts"]["failed"] == 0 and r["counts"]["ok"] == r["counts"]["objects"] > 0
         s3.put_object(Bucket="made-up-bucket", Key=f"corpus/shared/run/out/{part_id('pk-a')}/pk-a-train-000000.idx.npy", Body=b"x")
         assert not s3r.verify_store(store, store / "queue.jsonl", PREFIX)["verified"]
+
+
+
+# --- review of #1445 (patilvijay23) -----------------------------------------------------------------------------------------
+
+def done_path(store, pack):
+    return store / "done" / f"{part_id(pack)}.json"
+
+
+@pytest.mark.parametrize("pin, value", [("tokenizer_sha256", None), ("cleaner_sha256", "x"), ("script_commit", "a" * 39),
+                                        ("f2_set_sha256", "")])
+def test_point_1_a_missing_or_malformed_pin_fails(store, pin, value):
+    edit(done_path(store, "pk-a"), lambda d: d["pins"].pop(pin) if value is None else d["pins"].update({pin: value}))
+    r = check(store)
+    assert not r["ok"] and any(f"pin {pin} is missing or malformed" in p for p in r["problems"])
+
+
+def test_point_1_a_pin_the_manifests_do_not_record_fails_even_when_every_marker_agrees(store):
+    for pack in ("pk-a", "pk-b"):
+        edit(done_path(store, pack), lambda d: d["pins"].update(cleaner_config_sha256="e" * 64))
+    r = check(store)
+    assert not r["ok"] and not any("more than one" in p for p in r["problems"])
+    assert sum("pin cleaner_config_sha256" in p and "not what the uploaded manifests record" in p for p in r["problems"]) == 2
+
+
+def test_point_1_a_consistently_wrong_run_is_caught_by_the_approved_pins(store, cfg, tmp_path):
+    good = pi.expected_pins(run_of_record=cfg.parent.parent)
+    assert check(store, expect=good)["ok"] and good["cleaner_config_sha256"] == sha(cfg)
+    wrong = tmp_path / "pins.json"
+    wrong.write_text(json.dumps({"tokenizer_sha256": "e" * 64}), encoding="utf-8")
+    r = check(store, expect=pi.expected_pins(wrong))
+    assert not r["ok"] and sum("not the approved run's" in p for p in r["problems"]) == 2
+    assert r["run"]["expected_pins"] == {"tokenizer_sha256": "e" * 64}
+    wrong.write_text(json.dumps({"cleaner_sha256": "e" * 64}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="not the run of record's"):
+        pi.expected_pins(wrong, cfg.parent.parent)
+
+
+def test_point_3_drop_list_rows_of_a_part_with_no_written_document_fail(tmp_path, cfg, table, dictionary):
+    store = tmp_path / "store"
+    add_part(store, tmp_path / "work", cfg, table, dictionary, "pk-a", "a")
+    special = [{"doc_id": "z0", "text": "<|endoftext|>", "url": "", "lang_label": "en", "pack_id": "pk-b"}]
+    add_part(store, tmp_path / "work", cfg, table, dictionary, "pk-b", "z", docs=special)
+    assert check(store)["parts"]["train/pk-b/part-00000.parquet"]["written_docs"] == 0
+    dl = drop_list(tmp_path / "dl.csv", [["pk-b", "train", "pk-b/part-00000.parquet", "0", "z0", "H1"]])
+    r = check(store, drop_list=dl)
+    assert not r["ok"] and any("no written document" in p for p in r["problems"])
+
+
+def stamp(store, dl, packs=("pk-a", "pk-b")):
+    for pack in packs:
+        edit(part_manifest(store, pack), lambda d: d.update(drop_list={"sha256": sha(dl), "status": "applied"}))
+
+
+def test_point_3_pre_reconcile_and_post_stamp_checks(store, tmp_path):
+    dl = drop_list(tmp_path / "dl.csv", [["pk-b", "train", "pk-b/part-00000.parquet", "0", "b0", "H1"]])
+    r = check(store, drop_list=dl)
+    assert r["ok"] and r["run"]["drop_list_check"] == "pre-reconcile"
+    r = check(store, drop_list=dl, stamped_list=True)
+    assert not r["ok"] and sum("after the reconcile stamp" in p for p in r["problems"]) == 2
+    stamp(store, dl, ("pk-a",))
+    assert sum("after the reconcile stamp" in p for p in check(store, drop_list=dl, stamped_list=True)["problems"]) == 1
+    stamp(store, dl)
+    r = check(store, drop_list=dl, stamped_list=True)
+    assert r["ok"] and r["run"]["drop_list_check"] == "post-stamp" and r["run"]["part_manifests_stamped_with_this_list"] == 2
+    other = drop_list(tmp_path / "other.csv", [["pk-b", "train", "pk-b/part-00000.parquet", "1", "b1", "H1"]])
+    assert any("names another drop list" in p for p in check(store, drop_list=other)["problems"])
+
+
+def test_point_2_the_read_back_covers_part_manifests_signatures_and_the_done_marker(store):
+    r = s3r.verify_store(store, store / "queue.jsonl", PREFIX, client=FakeS3(store))
+    files = {o["file"] for o in r["objects"]}
+    assert r["verified"] and r["counts"]["parts"] == 2
+    for pid, pack in ((part_id("pk-a"), "pk-a"), (part_id("pk-b"), "pk-b")):
+        assert f"done/{pid}.json" in files and f"out/{pid}/parts/train/{pack}/part-00000.parquet.json" in files
+        assert any(f.startswith(f"out/{pid}/minhash/") and f.endswith(".sig.npy") for f in files)
+        assert files >= {o["key"] for o in json.loads(done_path(store, pack).read_text(encoding="utf-8"))["outputs"]}
+
+
+def test_point_2_a_restamped_part_manifest_reads_back_once_it_is_synced_up(store, tmp_path):
+    dl = drop_list(tmp_path / "dl.csv", [["pk-b", "train", "pk-b/part-00000.parquet", "0", "b0", "H1"]])
+    old = FakeS3(store)
+    stamp(store, dl, ("pk-b",))
+    r = s3r.verify_store(store, store / "queue.jsonl", PREFIX, client=old)  # stamped here, not synced up
+    assert not r["verified"] and r["counts"]["restamped"] == 1
+    r = s3r.verify_store(store, store / "queue.jsonl", PREFIX, client=FakeS3(store))  # parts/** synced back up
+    assert r["verified"] and r["counts"]["restamped"] == 1
+
+
+def test_point_2_the_upload_list_must_hold_every_local_file_and_be_there(store):
+    out = store / "out" / part_id("pk-a")
+    (out / "extra.json").write_text("{}", encoding="utf-8")
+    r = s3r.verify_store(store, store / "queue.jsonl", PREFIX, client=FakeS3(store))
+    assert not r["verified"] and any("not on the done marker's upload list" in p for p in r["problems"])
+    (out / "extra.json").unlink()
+    edit(done_path(store, "pk-b"), lambda d: d.pop("outputs"))
+    r = s3r.verify_store(store, store / "queue.jsonl", PREFIX, client=FakeS3(store))
+    assert not r["verified"] and any("has no upload list" in p for p in r["problems"])
+
+
+def test_point_2_an_upload_list_that_disagrees_with_a_manifest_fails(store):
+    def change(d):
+        o = next(o for o in d["outputs"] if o["key"].endswith(".sig.npy"))
+        o["sha256"] = "0" * 64
+    edit(done_path(store, "pk-a"), change)
+    r = s3r.verify_store(store, store / "queue.jsonl", PREFIX, client=FakeS3(store))
+    assert not r["verified"] and any("is not the upload list's" in p or "not the manifest's" in p for p in r["problems"])

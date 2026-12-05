@@ -99,6 +99,8 @@ def make_spec(vocab_size, eos_id, tokenizer_sha256, special_start=None, special_
     if special_end is not None and (special_start is None or not isinstance(special_end, int) or isinstance(special_end, bool)
                                     or not special_start < special_end <= vocab_size):
         raise ValueError(f"special end {special_end!r} needs a special start below it and may not pass the vocab size {vocab_size}")
+    if special_end == vocab_size:  # the same block as no special_end: one spelling, so settings and summaries agree
+        special_end = None
     return ShardSpec(vocab_size, eos_id, tokenizer_sha256, special_start, special_end)
 
 

@@ -80,7 +80,9 @@ def direct(log, py, commit):
         up = REPO / STORE / "out" / pid
         shutil.copytree(prev, up, ignore=shutil.ignore_patterns(*stages.get("skip", [])))
         (REPO / STORE / "done").mkdir(parents=True, exist_ok=True)
-        record = {"part": pid, **stream_v1.done_record(up, commit), "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        outputs = [{"key": f"out/{pid}/{f.relative_to(up).as_posix()}", "bytes": f.stat().st_size, "sha256": stream_v1.sha256_file(f)}
+                   for f in sorted(up.rglob("*")) if f.is_file()]  # stream_v1.py's upload list, as upload_verified() records it
+        record = {"part": pid, "outputs": outputs, **stream_v1.done_record(up, commit), "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         (REPO / STORE / "done" / f"{pid}.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
     return worst
 
@@ -126,15 +128,18 @@ def main(argv=None):
         codes["02_stream"] = step(log, "02_stream", [py, "-I", "teams/02-data-b/pipeline/stream_v1.py", "run", "--queue",
                                                  STORE / "queue.jsonl", "--stages", ROOT / "stages.json", "--store", STORE,
                                                  "--worker-class", "shared", "--work", WORK / "w1", "--idle-shutdown", "0", "--poll", "0"])
+    pins = REPO / ROOT / "approved_pins.json"  # the approved run: p1536, no F2 by decision; the cleaner pins come from the run of record
+    pins.write_text(json.dumps({"tokenizer_sha256": P1536[3], "f2": "not run by decision", "f2_set_sha256": ""}, indent=1) + "\n", encoding="utf-8")
     codes["03_part_invariants"] = step(log, "03_part_invariants", [py, "-I", "teams/01-data-a/pipeline/part_invariants.py", "--store", STORE,
-                                                                   "--queue", STORE / "queue.jsonl", "--out", ROOT / "invariants"])
+                                                                   "--queue", STORE / "queue.jsonl", "--run-of-record", RUN,
+                                                                   "--expect-pins", pins, "--out", ROOT / "invariants"])
     rb = [py, "-I", "teams/01-data-a/pipeline/s3_readback.py", "--store", STORE, "--queue", STORE / "queue.jsonl", "--out", ROOT / "receipt.json"]
     codes["04_s3_readback"] = step(log, "04_s3_readback", rb + (["--s3", a.s3] if a.s3 else ["--s3", "s3://not-uploaded/c6-run", "--dry-run"]))
     for up in sorted((REPO / STORE / "out").iterdir()):
         codes[f"05_verify_{up.name}"] = step(log, f"05_verify_shards_{up.name}", [py, "-I", "teams/01-data-a/shards/verify_shards.py", "--out",
                                                                                up, "--final", KEEP / up.name, *P1536, "--special-end", "131072",
                                                                                "--pack-table", f"{RECORD}/inputs/pack_metadata.json"])
-    for f in ("invariants/part_invariants.json", "invariants/part_invariants.csv", "receipt.json", "stages.json"):
+    for f in ("invariants/part_invariants.json", "invariants/part_invariants.csv", "receipt.json", "stages.json", "approved_pins.json"):
         shutil.copyfile(REPO / ROOT / f, log / Path(f).name)
     (log / "store_files.txt").write_text("".join(f"{p.relative_to(REPO / STORE).as_posix()}\n" for p in sorted((REPO / STORE).rglob("*")) if p.is_file()),
                                          encoding="utf-8")

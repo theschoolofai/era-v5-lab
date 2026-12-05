@@ -3,7 +3,8 @@
   python -I teams/01-data-a/pipeline/part_invariants.py --run <run dir> --inventory <expected_inventory.json> --out <dir>
          [--clean <dir>] [--ledger <dir>] [--shards <dir>]
   python -I teams/01-data-a/pipeline/part_invariants.py --store <synced store> --queue <queue.jsonl> --out <dir>
-         [--drop-list <drop_list.csv>] [--no-hash-files]                                     # a streamed run (Capstone 6)
+         [--drop-list <drop_list.csv> [--stamped]] [--expect-pins <pins.json>] [--run-of-record <run>] [--no-hash-files]
+                                                                                             # a streamed run (Capstone 6)
 
 For every raw part, from what the stages wrote (nothing is recomputed from text):
 
@@ -65,6 +66,7 @@ import argparse
 import csv
 import hashlib
 import json
+import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -481,7 +483,61 @@ def _store_files(up, shard_manifests, part_manifests):
     return problems
 
 
-def check_store(store, queue, drop_list=None, hash_files=True):
+HEX = {64: re.compile(r"[0-9a-f]{64}"), 40: re.compile(r"[0-9a-f]{40}")}
+
+
+def expected_pins(expect_file=None, run_of_record=None):
+    """The approved run's pins: a JSON file {pin: value} (--expect-pins) and/or what a run of record's cfg/clean.json gives
+    (--run-of-record: cleaner_sha256 is its clean_sha256, cleaner_config_sha256 the file's sha256). Both: they must agree."""
+    want = {}
+    if run_of_record:
+        cfg = Path(run_of_record) / "cfg" / "clean.json"
+        want = {"cleaner_sha256": _read_json(cfg).get("clean_sha256"), "cleaner_config_sha256": _sha256(cfg)}
+    if expect_file:
+        given = _read_json(expect_file)
+        unknown = sorted(set(given) - set(PINS) - {"script_commit"})
+        clash = sorted(k for k in given if k in want and want[k] != given[k])
+        if unknown or clash:
+            raise SystemExit(f"part_invariants: {expect_file}: unknown pin(s) {unknown}, or not the run of record's {clash}")
+        want.update(given)
+    return want
+
+
+def pin_problems(pins, part_manifests, shard_manifests, expect):
+    """Problems with one done marker's pins: each is there and well formed, each is what the part's uploaded manifests
+    record, and each is the approved run's (expect) where one is given."""
+    problems = []
+    not_run = pins.get("f2") == provenance.F2_NOT_RUN
+    for k in PINS + ("script_commit",):
+        v = pins.get(k)
+        ok = (v in ("run", provenance.F2_NOT_RUN) if k == "f2" else
+              (v == "" if not_run else isinstance(v, str) and HEX[64].fullmatch(v) is not None) if k == "f2_set_sha256" else
+              isinstance(v, str) and HEX[40 if k == "script_commit" else 64].fullmatch(v) is not None)
+        if not ok:
+            problems.append(f"done marker pin {k} is missing or malformed: {v!r}")
+    recorded = defaultdict(set)
+    for m in part_manifests:
+        clean, f2 = m.get("clean") or {}, m.get("f2") or {}
+        recorded["tokenizer_sha256"].add(m.get("tokenizer_sha256"))
+        recorded["cleaning_pipeline_sha256"].add(m.get("cleaning_pipeline_sha256"))
+        recorded["cleaner_sha256"].add(clean.get("clean_py_sha256"))
+        recorded["cleaner_config_sha256"].add(clean.get("config_sha256"))
+        recorded["f2"].add(provenance.F2_NOT_RUN if f2.get("status") == provenance.F2_NOT_RUN else "run")
+        recorded["f2_set_sha256"].add(f2.get("set_sha256"))
+    for m in shard_manifests:
+        recorded["tokenizer_sha256"].add(m.get("tokenizer_sha256"))
+        recorded["cleaning_pipeline_sha256"].add(m.get("cleaning_pipeline_sha256"))
+        recorded["f2_set_sha256"].add(m.get("decontam_set_sha256"))
+    for k, vals in sorted(recorded.items()):
+        if vals != {pins.get(k)}:
+            problems.append(f"done marker pin {k} {pins.get(k)!r} is not what the uploaded manifests record: {sorted(map(str, vals))}")
+    for k, v in sorted(expect.items()):
+        if pins.get(k) != v:
+            problems.append(f"pin {k} {pins.get(k)!r} is not the approved run's {v!r}")
+    return problems
+
+
+def check_store(store, queue, drop_list=None, hash_files=True, expect=None, stamped_list=False):
     """A streamed run (stream_v1.py with Team 1's stages, R7): the same balances from what each part uploaded, read from the
     run's store synced to a local folder (out/<part id>/, done/<part id>.json) and the stream's queue.jsonl. Per queued part:
 
@@ -493,7 +549,12 @@ def check_store(store, queue, drop_list=None, hash_files=True):
     LINKS  the part manifest's raw sha256 is one of the queue entry's files; the done marker's counts are the upload's;
            no shard id is in two uploads; every pin of the done markers is the same in every part (one mode per run).
     COVERAGE every queued part is done and uploaded; nothing is uploaded that is not queued.
-    DROP LIST (drop_list) as for a full-chain run: every listed copy is a written document of its part.
+    PINS   every pin of the done marker is there and well formed, is what the part's uploaded part and shard manifests
+           record, and, with `expect` (expected_pins), is the approved run's. One value per pin over the run.
+    DROP LIST (drop_list) every listed copy is a written document of its part, also for a part with no written document
+           (every row listed there is the loader's unmatched). Before the reconcile stamp (default) a part manifest may
+           name no list yet, but never another list; after it (stamped_list) every part manifest must name this list's
+           sha256 with status "applied".
 
     Raw parts are not deleted by this: in a streamed run the raw file is the Hub's, and stream_v1.py deletes the worker's
     copy after the part's upload is read back."""
@@ -507,6 +568,7 @@ def check_store(store, queue, drop_list=None, hash_files=True):
         wanted[key].add(doc)
         copies_by_part[key].append((doc, copies))
     parts, pins, owner, shards, stamped = {}, defaultdict(set), {}, 0, Counter()
+    dl_sha, expect = _sha256(drop_list) if drop_list else None, expect or {}
     for pid, q in entries.items():
         up, done_path = store / "out" / pid, store / "done" / f"{pid}.json"
         if not done_path.is_file() or not up.is_dir():
@@ -526,6 +588,7 @@ def check_store(store, queue, drop_list=None, hash_files=True):
                                  and not p.name.endswith(".quality_report.json"))
         tokens_by, docs_by, on_disk, shard_problems, found = shard_checks(up, shard_manifests, wanted)
         up_problems = ["no shards_summary.json"] * (not summary) + ["no part manifest"] * (not part_manifests) + shard_problems
+        up_problems += pin_problems(done.get("pins") or {}, part_manifests, [_read_json(x) for x in shard_manifests], expect)
         for sid in sorted(on_disk):
             if sid in owner:
                 up_problems.append(f"shard {sid} is also in out/{owner[sid]}")
@@ -571,6 +634,9 @@ def check_store(store, queue, drop_list=None, hash_files=True):
             reasons.update(stage_reasons)
             p_problems += stage_problems
             listed, drop_layer = dl_reasons.get(key), None
+            if listed and not written_docs:
+                p_problems.append(f"the drop list names {sum(listed.values())} row(s) of this part, which has no written "
+                                  "document (the loader's unmatched)")
             if listed and written_docs:
                 drop_layer = {f"drop_list:{r}": n for r, n in sorted(listed.items())}
                 for doc, copies in copies_by_part[key]:
@@ -578,7 +644,13 @@ def check_store(store, queue, drop_list=None, hash_files=True):
                         p_problems.append(f"the drop list names {copies} cop(ies) of doc_id {doc}; the part's shards hold "
                                           f"{found.get((key, doc), 0)} (the loader's unmatched)")
             if drop_list:
-                stamped[(m.get("drop_list") or {}).get("sha256") == _sha256(drop_list)] += 1
+                named = m.get("drop_list") or {}
+                stamped[named.get("sha256") == dl_sha] += 1
+                if stamped_list and (named.get("sha256"), named.get("status")) != (dl_sha, "applied"):
+                    p_problems.append(f"after the reconcile stamp the part manifest must name this drop list ({dl_sha[:12]}…, "
+                                      f"applied), it names {str(named.get('sha256'))[:12]}… ({named.get('status')})")
+                elif named.get("sha256") not in ("", None, dl_sha):
+                    p_problems.append(f"the part manifest names another drop list ({named['sha256'][:12]}…)")
             dropped = {r: n for r, n in reasons.items() if r not in EXCLUDED and n}
             excluded = {r: n for r, n in reasons.items() if r in EXCLUDED and n}
             if rows_in != written_docs + sum(dropped.values()) + sum(excluded.values()):
@@ -615,7 +687,9 @@ def check_store(store, queue, drop_list=None, hash_files=True):
         totals["drop_list"] = total("drop_list")
         totals["served_docs"] = totals["written_docs"] - sum(totals["drop_list"].values())
     run = {"mode": "store", "queue_sha256": _sha256(queue), "queue_parts": len(entries), "uploads": len(uploads),
-           "files_hashed": bool(hash_files), "drop_list_sha256": _sha256(drop_list) if drop_list else None,
+           "files_hashed": bool(hash_files), "drop_list_sha256": dl_sha,
+           "drop_list_check": ("post-stamp" if stamped_list else "pre-reconcile") if drop_list else None,
+           "expected_pins": dict(sorted(expect.items())),
            **({"part_manifests_stamped_with_this_list": stamped[True], "part_manifests_not_stamped": stamped[False]} if drop_list else {}),
            "pins": {k: sorted(map(str, v))[0] if len(v) == 1 else sorted(map(str, v)) for k, v in sorted(pins.items())}}
     return {"tool": "part_invariants.py", "code_sha256": _code_sha256(), "ok": not problems, "run": run, "totals": totals,
@@ -653,12 +727,19 @@ def main(argv=None):
     ap.add_argument("--store", type=Path, help="a streamed run: its store synced to a local folder (out/<part id>/, done/)")
     ap.add_argument("--queue", type=Path, help="with --store: the stream's queue.jsonl")
     ap.add_argument("--no-hash-files", action="store_true", help="with --store: skip hashing the uploaded files")
+    ap.add_argument("--expect-pins", type=Path, help="with --store: the approved run's pins, a JSON {pin: value}")
+    ap.add_argument("--run-of-record", type=Path, help="with --store: the run of record; its cfg/clean.json gives the cleaner pins")
+    ap.add_argument("--stamped", action="store_true", help="with --store and --drop-list: the final check after the reconcile "
+                                                           "stamp; every part manifest must name this list, applied")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     if a.store or a.queue:
         if not (a.store and a.queue) or any((a.run, a.clean, a.ledger, a.shards, a.inventory)):
             ap.error("--store needs --queue, and goes with neither --run, --clean, --ledger, --shards nor --inventory")
-        result = check_store(a.store, a.queue, a.drop_list, hash_files=not a.no_hash_files)
+        if a.stamped and not a.drop_list:
+            ap.error("--stamped needs --drop-list")
+        result = check_store(a.store, a.queue, a.drop_list, hash_files=not a.no_hash_files,
+                             expect=expected_pins(a.expect_pins, a.run_of_record), stamped_list=a.stamped)
     else:
         dirs = {k: getattr(a, k) or (a.run / k if a.run else None) for k in ("clean", "ledger", "shards")}
         if None in dirs.values():

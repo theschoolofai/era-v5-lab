@@ -146,7 +146,8 @@ def test_write_payload_refuses_ids_outside_the_vocabulary(tmp_path, ids):
 
 def test_run_shards_passes_special_end_records_it_and_verifies(tmp_path, monkeypatch, dictionary):
     """run_shards.py gives the writer --special-end, records it in the settings, and its own check of the written folder
-    passes; a summary from before special_end was recorded is not refused for it."""
+    passes. A summary from before special_end existed was made with the block running to the end of the vocabulary, so a
+    rerun with another boundary into it is refused (Vijay's review of #1445, point 4)."""
     import run_shards as rs
     part = "x-pack/part-00000.parquet"
     rows = [{"doc_id": d, "text": t, "url": "", "lang_label": lang, "pack_id": "x-pack"} for d, t, lang in DOCS]
@@ -159,6 +160,13 @@ def test_run_shards_passes_special_end_records_it_and_verifies(tmp_path, monkeyp
     s = json.loads(path.read_text(encoding="utf-8"))
     assert s["verified"] is True and s["settings"]["special_end"] == BASE_VOCAB and s["settings"]["vocab_size"] == VOCAB
     assert s["parts"][f"train/{part}"]["docs"] == 3
+    assert rs.main(argv) == 0  # a rerun with the same boundary is fine
     del s["settings"]["special_end"]
     path.write_text(json.dumps(s), encoding="utf-8")
-    assert rs.main(argv) == 0
+    with pytest.raises(SystemExit, match="was made with"):
+        rs.main(argv)
+
+
+def test_a_special_end_at_the_vocab_size_is_the_same_as_none():
+    s = vs.make_spec(VOCAB, EOS_ID, "0" * 64, SPECIAL_START, VOCAB)
+    assert s.special_end is None and s == vs.make_spec(VOCAB, EOS_ID, "0" * 64, SPECIAL_START)
