@@ -1,6 +1,6 @@
 # Expert growth closure: 96 to 384
 
-**PARTIAL under the absolute-change interpretation.** The merged C16 carry gate is exercised. The matched trained small proxy now has numbers under TSAI's 5 December rulings. The exact-copy control fails its absolute step-zero bound. If TSAI intends only an upper bound on signed loss increase, both negative changes satisfy it; that interpretation awaits confirmation. Production epsilon remains TSAI's decision.
+**PARTIAL: both small-proxy arms pass TSAI's signed-increase and recovery gates.** The C16 carry gate passes. Attention, shared expert and production scale are not covered. With only 12 evaluation targets, recovery numbers are indicative. TSAI sets first-growth epsilon to 0.01 provisionally, to be revisited with the production-scale proxy. Due Sat 5 Dec 2026, 18:00 IST.
 
 ## Contract and implementation
 
@@ -26,11 +26,11 @@ The data hashes cover ordered tensor values through the existing `tree_sha256` f
 
 ## TSAI gates and measured results
 
-Step-zero loss is measured against the pre-growth parent, including perturbation when enabled. We interpret "loss change" conservatively as absolute change; the signed change is retained. A decrease is not silently exempted. Recovery uses #1299's upper-loss rule `loss <= parent_loss + 0.005`, first return within 200 updates, relative tolerance zero. Full traces 0..200 are retained. TSAI did not explicitly distinguish absolute difference from signed increase. Under a signed-increase criterion both measured changes are negative and pass. The reported FAIL is conditional on our conservative absolute-change interpretation, not a training crash or a carry failure.
+TSAI's confirmed step-zero criterion is signed increase: `grown_loss - parent_loss <= 0.001` for eps 0 and `<= 0.01` for eps 0.01. A decrease passes. Absolute differences remain diagnostic only. Recovery uses #1299's upper-loss rule `loss <= parent_loss + 0.005`, first return within 200 updates, relative tolerance zero. Full traces 0..200 are retained.
 
-| Arm | Parent NLL | Arm step-zero NLL | Signed change | Absolute bound | Step-zero gate | First recovery update | NLL at 200 | Combined |
+| Arm | Parent NLL | Arm step-zero NLL | Signed change | Signed-increase bound | Step-zero gate | First recovery update | NLL at 200 | Combined |
 | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | --- |
-| eps 0 | 3.223683993 | 3.220424493 | -0.003259500 | 0.001 | FAIL | 0 | 0.783431530 | FAIL |
+| eps 0 | 3.223683993 | 3.220424493 | -0.003259500 | 0.001 | PASS | 0 | 0.783431530 | PASS |
 | eps 0.01 | 3.223683993 | 3.220424493 | -0.003259500 | 0.01 | PASS | 0 | 0.797242681 | PASS |
 
 Both arms retain 384 experts' nonempty independent state, 1,152 expert Muon buffers and 384 copied router rows. The parent remains untouched. Recovery at update zero means growth already yields loss below the parent threshold; it does not demonstrate recovery from an initial degradation.
@@ -42,9 +42,11 @@ Routing uses the unchanged #1431 measure on all 16 input positions (two batches,
 | eps 0 | 100% | 100% | 0 / 9 routed groups |
 | eps 0.01 | 100% | 18.75% | 2 / 12 routed groups |
 
-With growth factor four and top-2, identical router rows select sibling copies of one parent. This changes the original top-2 function even with exact parameter copies. Perturbation breaks symmetry during training; it does not alter step-zero loss here because selected copies still compute identical functions. Its looser TSAI bound explains the different step-zero verdict. The control finishes with lower NLL on this tiny evaluation slice; this does not select production epsilon.
+The -0.003259500 exact-copy change is a routing-function change, not capacity dropping or softmax over all 384 experts. `toy_moe.MoE.forward` selects top-2 logits first and normalizes only those selected logits. Before growth, two different parents contribute; afterward, four tied router-row copies allow both selected slots to come from one parent. Their identical outputs sum to that parent's top-1 output. The diagnostic compares the exact-copy grown model with a frozen parent forced to top-1; it reports the measured difference in the JSON.
 
-The earlier width-16, two-block C16 rehearsal is retained in the JSON: absolute step-zero change 0.253468241, failing both current bounds. It used different dimensions and is not pooled with the frozen matched proxy. No failed result is removed or threshold loosened.
+With growth factor four and top-2, identical router rows select sibling copies of one parent. This changes the original top-2 function even with exact parameter copies. Perturbation breaks symmetry during training; it does not alter step-zero loss here because selected copies still compute identical functions. Both signed decreases pass TSAI's bounds. The control finishes with lower NLL on this tiny evaluation slice; this does not select production epsilon.
+
+The earlier width-16, two-block C16 rehearsal is retained in the JSON: signed step-zero change -0.253468241. Its historical absolute-change verdicts are superseded by TSAI's signed-increase ruling. It used different dimensions and is not pooled with the frozen matched proxy. No failed result is removed or threshold loosened.
 
 ## CPU tests and reproduction
 
@@ -54,9 +56,9 @@ Use an LF checkout: KE2's optimizer byte pins match committed Git blobs. Windows
 python -B -m pytest teams/05-architecture/tests/test_expert_growth_closure.py teams/05-architecture/tests/test_growth_step0_loss.py teams/04-ke2/tests/test_expert_growth.py teams/04-ke2/tests/test_perturb.py -q -p no:cacheprovider --disable-warnings
 ```
 
-The tests cover invalid/missing carry, aliases, exact production bindings, recovery phase ordering, full 200-update continuation and reporting a scientific failure without calling it a pass. Final CPU output: `82 passed, 2 warnings in 50.20s` (PyTorch 2.14.1+cpu).
+The tests cover invalid/missing carry, aliases, exact production bindings, recovery phase ordering, full 200-update continuation and applying the confirmed signed-increase rule and verifying the exact-copy top-1 explanation. Final CPU output: `82 passed, 2 warnings in 57.00s` (PyTorch 2.14.1+cpu).
 
-Set `CUBLAS_WORKSPACE_CONFIG=:4096:8`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1` before GPU reproduction. Run both commands independently; the failing control exits nonzero after saving its complete evidence.
+Set `CUBLAS_WORKSPACE_CONFIG=:4096:8`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1` before GPU reproduction. Both matched arm commands now exit zero under the confirmed signed-increase rule; a genuine failed gate still saves evidence before returning nonzero.
 
 ```text
 python -B teams/05-architecture/lab5/readiness_r2/expert_closure.py --c16-device cuda --c16-eps 0 --out proxy-eps0.json
@@ -69,4 +71,4 @@ Use `--c16-device cpu` for CPU reproduction. Numerical traces can differ between
 
 The original synthetic-gradient lab preflight remains under `legacy_lab_preflight` in the JSON as a negative control: the legacy migration resets expanded expert/router state and is rejected. It is not trained-proxy proof. The legacy CLI without `--c16-device` still reproduces it; write to a separate output, not the combined archive.
 
-No production-scale acceptance or new training default is claimed. The exact-copy absolute step-zero failure remains open for TSAI review, together with whether this small synthetic proxy satisfies the requested lab-config proxy scope. Plans use the production scale TSAI sets.
+No production-scale acceptance or new training default is claimed. TSAI accepts the width-8 proxy for this gate; the small evaluation makes recovery indicative. The previous absolute-change control failure was an interpretation error, not a carry failure. First-growth eps 0.01 is provisional pending the production-scale proxy. Plans use the production scale TSAI sets.

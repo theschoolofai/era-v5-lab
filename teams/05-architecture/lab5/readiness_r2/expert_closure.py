@@ -386,6 +386,9 @@ def c16_device_rehearsal(device,eps,*,perturb_atol=None,perturb_rtol=None):
         if any(not torch.equal(params[key][:96],value) for key,value in originals.items()):raise ValueError("Perturbation changed original router rows")
         if any(not torch.equal(params[key],value) for key,value in experts.items()):raise ValueError("Perturbation changed expert weights")
         return dict(**result,optimizer_untouched=True,original_rows_untouched=True,expert_weights_untouched=True)
+    parent_top1=copy.deepcopy(parent)
+    for block in parent_top1.blocks:block.moe.top_k=1
+    top1_comparison=proof.measure_step0_parity(parent_top1,grown.model,evaluation,loss_sum,atol=1e-6,rtol=0.)
     routing_before=check.routing_stats(grown.model,grown.plan.layers,evaluation,old=96,top_k=cfg.top_k)
     result=run_proxy_gate(parent,grown.model,grown.optimizers,train,evaluation,loss_sum,
                 lambda model,opt,batch,step:train_step(model,opt,batch),carry,
@@ -395,14 +398,18 @@ def c16_device_rehearsal(device,eps,*,perturb_atol=None,perturb_rtol=None):
     routing_after=check.routing_stats(grown.model,grown.plan.layers,evaluation,old=96,top_k=cfg.top_k)
     step0_limit={0.0:0.001,0.01:0.01}.get(eps)
     arm_change=result["recovery_start_loss"]-result["parent_loss"]
-    step0_pass=None if step0_limit is None else abs(arm_change)<=step0_limit
-    result["tsai_gate"]=dict(step0_absolute_limit=step0_limit,step0_signed_change=arm_change,
+    step0_pass=None if step0_limit is None else arm_change<=step0_limit
+    result["tsai_gate"]=dict(step0_increase_limit=step0_limit,step0_signed_change=arm_change,
         step0_absolute_change=abs(arm_change),step0_pass=step0_pass,
         recovery_atol=0.005,recovery_rtol=0.0,criterion="first_return",
         recovery_pass=result["recovery"]["gate_pass"],
         pass_all=step0_pass is True and result["recovery"]["gate_pass"] is True,
-        interpretation="absolute step-zero change; a decrease is not silently exempted")
+        interpretation="TSAI signed increase: grown minus parent; a decrease passes")
     result["routing"]=dict(before=routing_before,after_200=routing_after)
+    result["exact_copy_routing_diagnostic"]=dict(parent_top1_loss=top1_comparison["parent_loss"],
+        grown_exact_copy_loss=top1_comparison["grown_loss"],
+        absolute_difference=top1_comparison["absolute_difference"],
+        explanation="top-k selected-logit softmax, no capacity/drop; four tied copies occupy both top-2 slots, matching parent forced to top-1 on this slice")
     if check.optimizer_sha256(old_opt)!=parent_optimizer_hash:raise ValueError("Parent optimizer changed")
     if check.state_sha256(parent)!=parent_model_hash:raise ValueError("Parent model changed")
     result.update(scope="small trained production-layout proxy using existing lab gate dimensions; not production-scale acceptance",
@@ -411,7 +418,7 @@ def c16_device_rehearsal(device,eps,*,perturb_atol=None,perturb_rtol=None):
                   dtype="float32",seed=seed,model_config=vars(cfg),target_experts=384,
                   parent_updates=30,optimizer_config=settings,source=info,
                   parent_model_optimizer_unchanged=True,
-                  perturbation_settings=dict(eps=eps,atol=perturb_atol,rtol=perturb_rtol,production_approved=False),
+                  perturbation_settings=dict(eps=eps,atol=perturb_atol,rtol=perturb_rtol,production_approved=False,first_growth_eps=0.01,first_growth_eps_status="TSAI provisional; revisit at production-scale proxy"),
                   proxy_acceptance=result["tsai_gate"]["pass_all"])
     return result
 

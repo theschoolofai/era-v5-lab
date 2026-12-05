@@ -231,8 +231,9 @@ def test_small_trained_proxy_records_tsai_gates_without_hiding_failure(eps,limit
     result=proof.c16_device_rehearsal("cpu",eps)
     assert result["source"]["matches_pin"]
     assert result["completed_updates"]==200
-    assert result["tsai_gate"]["step0_absolute_limit"]==limit
-    assert result["tsai_gate"]["step0_pass"]==(abs(result["recovery_start_loss"]-result["parent_loss"])<=limit)
+    assert result["tsai_gate"]["step0_increase_limit"]==limit
+    assert result["tsai_gate"]["step0_pass"]==((result["recovery_start_loss"]-result["parent_loss"])<=limit)
+    assert result["exact_copy_routing_diagnostic"]["absolute_difference"]<=1e-6
     assert result["recovery"]["tolerance_supplied"]
     assert result["recovery"]["criterion"]=="first_return"
     assert result["data_pin"]["train_seed"]==1235

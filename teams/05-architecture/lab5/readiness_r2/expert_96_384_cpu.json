@@ -971,16 +971,16 @@
       },
       "scope": "small trained production-layout proxy using existing lab gate dimensions; not production-scale acceptance",
       "tsai_gate": {
-        "step0_absolute_limit": 0.001,
+        "step0_increase_limit": 0.001,
         "step0_signed_change": -0.0032594998677568654,
         "step0_absolute_change": 0.0032594998677568654,
-        "step0_pass": false,
+        "step0_pass": true,
         "recovery_atol": 0.005,
         "recovery_rtol": 0.0,
         "criterion": "first_return",
         "recovery_pass": true,
-        "pass_all": false,
-        "interpretation": "absolute step-zero change; a decrease is not silently exempted"
+        "pass_all": true,
+        "interpretation": "TSAI signed increase: grown minus parent; a decrease passes"
       },
       "routing": {
         "before": {
@@ -993,6 +993,12 @@
           "groups_with_distinct_routing_among_copies": 0,
           "groups_routed": 9
         }
+      },
+      "exact_copy_routing_diagnostic": {
+        "parent_top1_loss": 3.22042449315389,
+        "grown_exact_copy_loss": 3.22042449315389,
+        "absolute_difference": 0.0,
+        "explanation": "top-k selected-logit softmax, no capacity/drop; four tied copies occupy both top-2 slots, matching parent forced to top-1 on this slice"
       },
       "data_pin": {
         "generator": "teams/04-ke2/expert_growth/toy_moe.py:make_batches",
@@ -1061,9 +1067,11 @@
         "eps": 0.0,
         "atol": null,
         "rtol": null,
-        "production_approved": false
+        "production_approved": false,
+        "first_growth_eps": 0.01,
+        "first_growth_eps_status": "TSAI provisional; revisit at production-scale proxy"
       },
-      "proxy_acceptance": false
+      "proxy_acceptance": true
     },
     {
       "carry": {
@@ -1942,7 +1950,7 @@
       },
       "scope": "small trained production-layout proxy using existing lab gate dimensions; not production-scale acceptance",
       "tsai_gate": {
-        "step0_absolute_limit": 0.01,
+        "step0_increase_limit": 0.01,
         "step0_signed_change": -0.0032594998677568654,
         "step0_absolute_change": 0.0032594998677568654,
         "step0_pass": true,
@@ -1951,7 +1959,7 @@
         "criterion": "first_return",
         "recovery_pass": true,
         "pass_all": true,
-        "interpretation": "absolute step-zero change; a decrease is not silently exempted"
+        "interpretation": "TSAI signed increase: grown minus parent; a decrease passes"
       },
       "routing": {
         "before": {
@@ -1964,6 +1972,12 @@
           "groups_with_distinct_routing_among_copies": 2,
           "groups_routed": 12
         }
+      },
+      "exact_copy_routing_diagnostic": {
+        "parent_top1_loss": 3.22042449315389,
+        "grown_exact_copy_loss": 3.22042449315389,
+        "absolute_difference": 0.0,
+        "explanation": "top-k selected-logit softmax, no capacity/drop; four tied copies occupy both top-2 slots, matching parent forced to top-1 on this slice"
       },
       "data_pin": {
         "generator": "teams/04-ke2/expert_growth/toy_moe.py:make_batches",
@@ -2032,7 +2046,9 @@
         "eps": 0.01,
         "atol": null,
         "rtol": null,
-        "production_approved": false
+        "production_approved": false,
+        "first_growth_eps": 0.01,
+        "first_growth_eps_status": "TSAI provisional; revisit at production-scale proxy"
       },
       "proxy_acceptance": true
     }
@@ -2077,7 +2093,8 @@
           "groups_with_distinct_routing_among_copies": 0,
           "groups_routed": 37
         }
-      }
+      },
+      "historical_verdict_status": "Archived absolute-change interpretation, superseded by TSAI signed-increase ruling"
     },
     {
       "model_config": {
@@ -2118,14 +2135,27 @@
           "groups_with_distinct_routing_among_copies": 14,
           "groups_routed": 40
         }
-      }
+      },
+      "historical_verdict_status": "Archived absolute-change interpretation, superseded by TSAI signed-increase ruling"
     }
   ],
-  "status": "PARTIAL: exact-copy absolute step-zero gate fails; perturbed arm passes",
+  "status": "PARTIAL: both small-proxy arms pass confirmed signed-increase/carry/recovery gates; attention, shared expert and production scale not covered",
   "scope": "Pinned small production-layout proxy and generated learnable data; not production-scale or natural-language quality proof",
   "cpu_tests": {
     "command": "python -B -m pytest teams/05-architecture/tests/test_expert_growth_closure.py teams/05-architecture/tests/test_growth_step0_loss.py teams/04-ke2/tests/test_expert_growth.py teams/04-ke2/tests/test_perturb.py -q -p no:cacheprovider --disable-warnings",
-    "output": "82 passed, 2 warnings in 50.20s",
+    "output": "82 passed, 2 warnings in 57.00s",
     "torch": "2.14.1+cpu"
+  },
+  "ruling": {
+    "step0": "signed increase; a decrease passes",
+    "eps0_limit": 0.001,
+    "eps001_limit": 0.01,
+    "recovery_atol": 0.005,
+    "recovery_rtol": 0.0,
+    "first_growth_eps": 0.01,
+    "first_growth_eps_status": "TSAI provisional; revisit production-scale proxy",
+    "proxy_scope": "TSAI accepts width 8 for this gate",
+    "recovery_scope": "indicative; 12 evaluation targets",
+    "historical_absolute_verdicts": "superseded; not current acceptance criteria"
   }
 }
