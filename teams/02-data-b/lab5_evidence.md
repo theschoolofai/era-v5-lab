@@ -44,7 +44,7 @@ All statuses as of Wed 2 Dec, 14:15 IST.
 
 | Item | Owner | PR or file | Command, log or hash | Status |
 |---|---|---|---|---|
-| Indic languages that corpus v1 lacks, in the scripts p1536 covers (TSAI, 2 Dec; list due 7 PM IST) | `shankarpandala` | #1223: `supply/new_langs_v1.md`, `.py`, `.csv`, `new_langs_v1_pack_table.json`, 10 tests | `new_langs_v1.py --tokenizer <p1536> ...`, 1,609.9 s, Hub metadata and samples only, nothing downloaded: Punjabi 3.68B native + 5.68B translated tokens, Assamese 0.71B + 5.46B, Nepali 11.46B + 5.00B; Maithili, Konkani, Bodo, Manipuri, Dogri under 0.1B each; 29 more FineWeb-2 folders; 49 proposed pack_table rows | done (#1223). Downloads wait for TSAI's approval by name and size |
+| Indic languages that corpus v1 lacks, in the scripts p1536 covers (TSAI, 2 Dec; list due 7 PM IST) | `shankarpandala` | #1223: `supply/new_langs_v1.md`, `.py`, `.csv`, `new_langs_v1_pack_table.json`, 12 tests | `new_langs_v1.py --tokenizer <p1536> ...`, 1,609.9 s, Hub metadata and samples only, nothing downloaded: Punjabi 3.68B native + 5.68B translated tokens, Assamese 0.71B + 5.46B, Nepali 11.46B + 5.00B; Maithili, Konkani, Bodo, Manipuri, Dogri under 0.1B each; 29 more FineWeb-2 folders; 58 proposed pack_table rows | done (#1223). Downloads wait for TSAI's approval by name and size |
 
 ## Pending items named in the brief
 

@@ -1,7 +1,7 @@
 # Indic languages that corpus v1 lacks: a source list (v1)
 
 TSAI's request to Team 2 of 2 Dec: Punjabi and Assamese have almost no text in the current sample, and a dictionary
-built without a language's text costs that language 2.7 to 3.7 units per word. So TSAI asks for packs for the scheduled
+built without a language's text gives that language 2.7 to 3.7 units per word. So TSAI asks for packs for the scheduled
 languages in the scripts the p1536 tokenizer covers (Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu,
 Kannada, Malayalam):
 - first Punjabi (Gurmukhi) and Assamese;
@@ -35,7 +35,7 @@ These are estimates from the Hub's metadata and a small sample. No file was down
 - **Native tokens of the five small languages:** Maithili 91M, Konkani 92M, Bodo 13M, Manipuri 13M, Dogri 1.5M. Together they are under 1 GB stored.
 - **Section 2:** 29 more FineWeb-2 folders are in covered scripts. The 16 that could be sampled hold 37M tokens together; the largest are Chhattisgarhi (15M), Bhojpuri (12M) and Tulu (2.9M). The viewer serves no sample of the other 13, so their estimate comes from their stored bytes (4 Dec, TSAI's review): 78M together, almost all Angika (57M, 84 MB stored) and Newari (20M, 29 MB). This estimate is rougher (see "What this cannot tell").
 - **For scale:** section 1 adds about 16.1B native and 16.1B translated tokens (110 GB stored). The staged Indic supply is 108.4B tokens, 425.0B short of the 533.3B that 8% of 20T needs at 3 reads (`supply_v1.md`, #1037).
-- **p1536's cost per word** in the samples ranges from 1.7 tokens (Punjabi FineWeb-2) to 3.5 (Bodo FineWeb-2). Bodo and Manipuri cost the most: 3.1 to 3.5 tokens per word.
+- **p1536's tokens per word** in the samples range from 1.7 (Punjabi FineWeb-2) to 3.5 (Bodo FineWeb-2). Bodo and Manipuri need the most: 3.1 to 3.5 tokens per word.
 
 **Proposed for TSAI's approval, by name and size, in this order:**
 
