@@ -352,7 +352,7 @@ or redistribute it, and ask TSAI before quoting HellaSwag numbers in a release.*
 
 **MATH was added after the lead-8 list (#931)** asked for it. It matters beyond coverage: Team 1's reply #914 reports
 that `zwhe99/DeepMath-103K` contains MATH test items, and with MATH in the set that is now checkable. Measured
-(`tanmays369`, Apple M1 Pro, 32 GB, macOS 26.6.2, final, 29 Nov):
+(a 32 GB Apple-silicon laptop, macOS 26.6.2, final, 29 Nov):
 
 - **302 of the first 3,000 rows** in DeepMath's `train-0000-9` are flagged by the MATH fingerprint, against
   **2 of 3,000** in `train-0000-0`.
@@ -368,7 +368,7 @@ be quoted as the same finding. This README does not claim the fingerprint "match
 
 ### Measured on v3
 
-All measurements below were run by `tanmays369` on an Apple M1 Pro, 32 GB, macOS 26.6.2 (25G83), Python 3.12.9,
+All measurements below were run on a 32 GB Apple-silicon laptop, macOS 26.6.2 (25G83), Python 3.12.9,
 and are **final** except where a row says otherwise.
 
 - **Recall**, real item text checked back (50 sampled per set): ARC-Challenge **94%**, MMLU-Pro / HumanEval / MBPP /
@@ -390,8 +390,8 @@ and are **final** except where a row says otherwise.
 ### False hits on the 38 sample packs, v2 against v3, same 19,000 documents
 
 Sample: 500 documents drawn at random (seed `20261129`) from `Part_1` of each of the 38 packs, **19,000 documents**
-in total, from 1,198,843 rows. `decontam_check.py --min-hits 1` (the default), full set, no `--exclude`. Run by
-`tanmays369`, Apple M1 Pro, 32 GB, macOS 26.6.2, Python 3.12.9, 29 Nov 2026. **Final.**
+in total, from 1,198,843 rows. `decontam_check.py --min-hits 1` (the default), full set, no `--exclude`. Run on
+a 32 GB Apple-silicon laptop, macOS 26.6.2, Python 3.12.9, 29 Nov 2026. **Final.**
 
 Source packs: Aneesha's raw week-2 packs (`Cap1-packs`), the same 38 packs the v2 baseline used.
 
@@ -431,7 +431,7 @@ is attributable to the set and not to the sample.
 ### False hits on the 38 packs, v2 vs v3 vs v3.1, same 19,000 documents
 
 The same sample the v2/v3 comparison used: 500 documents at random (seed `20261129`) from `Part_1` of each of the
-38 packs, 19,000 in total. Full set, `--min-hits 1`. `tanmays369`, Apple M1 Pro, 1 Dec 2026. Final.
+38 packs, 19,000 in total. Full set, `--min-hits 1`. Same laptop, 1 Dec 2026. Final.
 
 | | v2 `2826a3b8` | v3 `db85c9a0` | **v3.1 `454e129c`** |
 |---|---:|---:|---:|
