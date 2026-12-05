@@ -746,7 +746,7 @@ class Run:
             if spec.get(key) is None:
                 raise Stop(f"config: stages.shards.{key} is missing: the shard scripts hold no tokenizer values, so the config gives them")
         try:
-            return verify_shards.make_spec(spec["vocab_size"], spec["eos_id"], spec["tokenizer_sha256"], spec.get("special_start"))
+            return verify_shards.make_spec(spec["vocab_size"], spec["eos_id"], spec["tokenizer_sha256"], spec.get("special_start"), spec.get("special_end"))
         except ValueError as e:
             raise Stop(f"config: stages.shards: {e}")
 

@@ -138,13 +138,14 @@ def settings_of(a):
             "f2": provenance.F2_NOT_RUN if a.no_f2 else "run",
             "validation_fraction": a.validation_fraction, "validation_seed": a.validation_seed,
             "vocab_size": a.spec.vocab_size, "eos_id": a.spec.eos_id, "special_start": a.spec.special_start,
+            "special_end": a.spec.special_end,
             # R5: the .bin header slots that hold the tokenizer's sha256; a summary without it was written before R5 and is refused
             "header_sha256_slots": [verify_shards.SHA_SLOTS.start, verify_shards.SHA_SLOTS.stop - 1]}
 
 
 # What a summary written before a setting existed was made with: train parts only, and every held-out doc
 OLD_SETTINGS = {"split": "train", "validation_fraction": 1.0, "validation_seed": shard_writer.VALIDATION_SEED, "provenance": "full", "f2": "run"}
-SPEC_SETTINGS = ("vocab_size", "eos_id", "special_start")  # a summary from before these were recorded has none: it is not refused for it
+SPEC_SETTINGS = ("vocab_size", "eos_id", "special_start", "special_end")  # a summary from before these were recorded has none: it is not refused for it
 
 
 def save(path, summary):

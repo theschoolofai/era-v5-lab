@@ -2,6 +2,8 @@
 
   python -I teams/01-data-a/pipeline/s3_readback.py --shards <run>/shards --s3 s3://<bucket>/<prefix> --out <receipt.json>
          [--dry-run] [--layout flat|pack-split] [--workers 8] [--no-check-local]
+  python -I teams/01-data-a/pipeline/s3_readback.py --store <local store> --queue <queue.jsonl> --s3 s3://<bucket>/<store prefix>
+         --out <receipt.json> [--dry-run] [--workers 8]                       # a streamed run: every part's out/<id>/ (Capstone 6)
   python -I teams/01-data-a/pipeline/s3_readback.py --gate <receipt.json> --invariants <part_invariants.json>
          --inventory <expected_inventory.json> --shards <run>/shards --s3 s3://<bucket>/<prefix> [--layout ...]
          [--cleared-out <cleared.json>]                                                               # before deleting raw
@@ -173,10 +175,7 @@ def verify(shards_dir, s3, *, client=None, dry_run=False, layout="flat", workers
         results = [dict(o, read_sha256=None, read_bytes=None, status="planned") for o in objects]
     else:
         if client is None:
-            import boto3  # only for a real run; the dry run and the tests need no AWS library
-            from botocore.config import Config  # one connection per worker, and botocore's standard retries
-            client = boto3.client("s3", config=Config(max_pool_connections=max(10, workers),
-                                                      retries={"max_attempts": 5, "mode": "standard"}))
+            client = _client(workers)
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
             results = list(pool.map(lambda o: read_back(o, client), objects))
         problems += [f"{r['bucket']}/{r['key']}: {r['status']}" for r in results if r["status"] != "ok"]
@@ -193,6 +192,38 @@ def verify(shards_dir, s3, *, client=None, dry_run=False, layout="flat", workers
                        "bytes": sum(r["bytes"] or 0 for r in results)},
             "verified": verified, "raw_deletion_allowed": False,  # only --gate decides, with the invariants PASS
             "problems": problems, "objects": results}
+
+
+def _client(workers):
+    import boto3  # only for a real run; the dry run and the tests need no AWS library
+    from botocore.config import Config  # one connection per worker, and botocore's standard retries
+    return boto3.client("s3", config=Config(max_pool_connections=max(10, workers), retries={"max_attempts": 5, "mode": "standard"}))
+
+
+def verify_store(store, queue, s3, *, client=None, dry_run=False, workers=8, check_local=True):
+    """A streamed run (stream_v1.py, Capstone 6): every queued part's upload, out/<part id>/ under the store prefix `s3`, read
+    back against the local copy of that folder (the worker's output, or the store synced down), as verify() does for one
+    shard folder. The receipt holds one verify() receipt per part; "verified" only when every queued part is."""
+    ids = [json.loads(line)["part"] for line in Path(queue).read_text(encoding="utf-8").splitlines() if line.strip()]
+    if client is None and not dry_run:
+        client = _client(workers)
+    parts, problems = {}, []
+    for pid in ids:
+        local = Path(store) / "out" / pid
+        if not (local / "shards_summary.json").is_file():
+            problems.append(f"{pid}: no local out/{pid}/shards_summary.json")
+            continue
+        r = verify(local, f"{s3.rstrip('/')}/out/{pid}", client=client, dry_run=dry_run, workers=workers, check_local=check_local)
+        parts[pid] = r
+        problems += [f"{pid}: {x}" for x in r["problems"]]
+    if len(ids) != len(set(ids)) or not ids:
+        problems.append("the queue names no part, or a part twice")
+    counts = {k: sum(r["counts"][k] for r in parts.values()) for k in ("shards", "objects", "ok", "failed", "bytes")}
+    return {"tool": "s3_readback.py", "mode": "store", "s3": s3, "queue_sha256": sha256_file(queue), "queue_parts": len(ids),
+            "dry_run": dry_run, "check_local": bool(check_local), "counts": counts,
+            "verified": not dry_run and not problems and len(parts) == len(ids) and all(r["verified"] for r in parts.values()),
+            "raw_deletion_allowed": False,  # a streamed run's raw files are the Hub's; stream_v1.py deletes the worker's copy
+            "problems": problems, "parts": parts}
 
 
 def raw_parts(invariants_path):
@@ -301,7 +332,10 @@ def write_receipt(receipt, out):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--shards", type=Path, required=True, help="the local shard folder run_shards.py wrote")
+    ap.add_argument("--shards", type=Path, help="the local shard folder run_shards.py wrote")
+    ap.add_argument("--store", type=Path, help="a streamed run instead: the local copy of its store (out/<part id>/); with "
+                                               "--queue, and --s3 the store prefix (each part is read back from <s3>/out/<id>)")
+    ap.add_argument("--queue", type=Path, help="with --store: the stream's queue.jsonl")
     ap.add_argument("--s3", help="s3://<bucket>/<prefix> the shards were uploaded to")
     ap.add_argument("--out", type=Path, help="the receipt (JSON)")
     ap.add_argument("--dry-run", action="store_true")
@@ -314,6 +348,17 @@ def main(argv=None):
     ap.add_argument("--inventory", type=Path, help="with --gate: the run's expected inventory")
     ap.add_argument("--cleared-out", type=Path, help="with --gate: write the raw parts it clears and does not clear (JSON)")
     a = ap.parse_args(argv)
+    if a.store or a.queue:
+        if not (a.store and a.queue and a.s3 and a.out) or a.shards or a.gate:
+            ap.error("--store needs --queue, --s3 and --out, and goes with neither --shards nor --gate")
+        receipt = verify_store(a.store, a.queue, a.s3, dry_run=a.dry_run, workers=a.workers, check_local=a.check_local)
+        write_receipt(receipt, a.out)
+        print(json.dumps({k: receipt[k] for k in ("s3", "queue_parts", "dry_run", "counts", "verified")}, indent=1))
+        for p in receipt["problems"][:50]:
+            print("FAIL", p, file=sys.stderr)
+        return 0 if (receipt["verified"] or (a.dry_run and not receipt["problems"])) else 1
+    if not a.shards:
+        ap.error("--shards is required (or --store and --queue for a streamed run)")
     if a.gate:
         if not (a.invariants and a.inventory):
             ap.error("--gate needs --invariants and --inventory: deletion needs the invariants PASS too")
