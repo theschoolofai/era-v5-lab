@@ -5,7 +5,8 @@
 -- attempt's count is higher than any earlier attempt's: this attempt is the rollback.
 -- `attempt_id`, `parent_id`, `reason` and `start_step` copy the `attempt` block Team 5's trainer writes in
 -- manifest.json (#1479), carried on each line as `written_by`, `parent_id`, `reason`, `start_step`. '' and NULL
--- for a file without it; `parent_id` is also '' when the trainer could not tell the parent (a legacy row).
+-- for a file without it; `parent_id` is also '' when the trainer could not tell the parent (a legacy row), and
+-- `reason` '' when it gave none (a growth or puzzle initializer starts a new stage and has no reason yet).
 
 CREATE TABLE IF NOT EXISTS run_attempts
 (

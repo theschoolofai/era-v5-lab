@@ -555,3 +555,12 @@ def test_live_lineage_columns(tmp_path):
     finally:
         for table in ("metrics_raw", "ingest_batches", "run_attempts"):
             ch_Exec(f"ALTER TABLE {table} DELETE WHERE run_id = '{run_id}' SETTINGS mutations_sync = 2")
+
+
+def test_initializer_without_reason_is_stored_as_unknown(tmp_path):
+    # #1479: growth and puzzle initializers omit reason; the watcher stores '' and does not guess one.
+    ch = FakeClickHouse()
+    block = {"written_by": A, "parent_id": None, "start_step": 0}
+    load(lineage_file(tmp_path, "4101.0", 0, None, block, {0: A, 1: A}), ch)
+    assert (ch.attempts[0]["attempt_id"], ch.attempts[0]["reason"], ch.attempts[0]["start_step"]) == (A, "", 0)
+    assert {r["attempt_id"] for r in ch.metrics} == {A}

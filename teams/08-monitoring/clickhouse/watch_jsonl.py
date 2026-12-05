@@ -171,7 +171,7 @@ def attempt_tags(rec: dict) -> tuple[str, int, int | None] | None:
 
 def lineage_tags(rec: dict) -> dict:
     """`run_attempts` columns from #1479's attempt block on a tagged line, {} for a line without it. `parent_id` is
-    '' when the trainer could not tell the parent."""
+    '' when the trainer could not tell the parent, `reason` '' when it gave none (a growth or puzzle initializer)."""
     written_by = rec.get("written_by")
     if written_by is None:
         return {}
@@ -180,11 +180,11 @@ def lineage_tags(rec: dict) -> dict:
         raise WatchError(f"written_by {written_by!r} is not an attempt ID")
     if parent is not None and (not isinstance(parent, str) or not parent.strip()):
         raise WatchError(f"parent_id {parent!r} is not an attempt ID")
-    if reason not in ("fresh", "resume", "rollback"):
+    if reason is not None and reason not in ("fresh", "resume", "rollback"):
         raise WatchError(f"reason {reason!r} is not fresh, resume or rollback")
     if isinstance(step, bool) or not isinstance(step, int) or step < 0:
         raise WatchError(f"start_step {step!r} is not a step number")
-    return {"attempt_id": written_by, "parent_id": parent or "", "reason": reason, "start_step": step}
+    return {"attempt_id": written_by, "parent_id": parent or "", "reason": reason or "", "start_step": step}
 
 
 def producer(rec: dict) -> str:

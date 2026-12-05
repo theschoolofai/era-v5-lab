@@ -13,7 +13,8 @@ G8 rows go to `<out>/g8/metrics.jsonl`. G5's own `<out>/metrics.jsonl` is left a
 with "w", so the two must not share a file). The adapter reads `run_id` from the trainer's manifest
 and writes it in every G8 row, with three tags for rollbacks (#847, see `attempt_tags`): `attempt`,
 `rollback_count` and `rollback_step`. When the manifest has Team 5's `attempt` block (#1479), every row also gets
-`written_by` (the block's `id`), `parent_id` (left out when null: parent unknown), `reason` and `start_step`, and
+`written_by` (the block's `id`), `parent_id` (left out when null: parent unknown), `reason` (left out when the
+trainer gives none, as for a growth or puzzle initializer) and `start_step`, and
 each row keeps the trainer's own `attempt_id`: the attempt that trained the step. A replayed row keeps its
 producer's ID, so a line whose `attempt_id` differs from `written_by` is a replay. ClickHouse can use the embedded
 ID directly:
@@ -84,7 +85,8 @@ REASONS = ("fresh", "resume", "rollback")
 
 def lineage_tags(block):
     """Tags from the `attempt` block Team 5's trainer writes in manifest.json (#1479): `id` (this attempt),
-    `parent_id` (the attempt that trained the last restored row, None if unknown), `reason` and `start_step`."""
+    `parent_id` (the attempt that trained the last restored row, None if unknown), `reason` and `start_step`.
+    A growth or puzzle initializer has no `reason` key (#1479): the tag is left out, not guessed."""
     if not isinstance(block, dict):
         raise ValueError(f"manifest attempt: {block!r} is not a block")
     aid, parent, reason, step = (block.get(k) for k in ("id", "parent_id", "reason", "start_step"))
@@ -92,7 +94,7 @@ def lineage_tags(block):
         raise ValueError(f"manifest attempt: id {aid!r} is not an ID")
     if parent is not None and (not isinstance(parent, str) or not parent.strip()):
         raise ValueError(f"manifest attempt: parent_id {parent!r} is not an ID")
-    if reason not in REASONS:
+    if reason is not None and reason not in REASONS:
         raise ValueError(f"manifest attempt: reason {reason!r} is not one of {', '.join(REASONS)}")
     if isinstance(step, bool) or not isinstance(step, int) or step < 0:
         raise ValueError(f"manifest attempt: start_step {step!r} is not a step number")

@@ -174,7 +174,7 @@ When the trainer writes an `attempt` block in `manifest.json` (`id`, `parent_id`
 {"step": 501, "attempt": "4188.0", "rollback_count": 1, "rollback_step": 500, "written_by": "a7f3...", "parent_id": "5b91...", "reason": "rollback", "start_step": 500, "attempt_id": "a7f3...", "loss_ntp": 2.57}
 ```
 
-The watcher copies the block into the attempt's `run_attempts` row (`attempt_id`, `parent_id`, `reason`, `start_step`; '' for an unknown parent) and each line's `attempt_id` onto its `metrics_raw` rows ('' for a line without one). A line with another block than the first line stops the watcher. Rollback detection still uses `rollback_count`; the five fields are labels, not metrics, for `load_jsonl.py` and the alarms.
+The watcher copies the block into the attempt's `run_attempts` row (`attempt_id`, `parent_id`, `reason`, `start_step`; '' for an unknown parent, and for the missing `reason` of a growth or puzzle initializer) and each line's `attempt_id` onto its `metrics_raw` rows ('' for a line without one). A line with another block than the first line stops the watcher. Rollback detection still uses `rollback_count`; the five fields are labels, not metrics, for `load_jsonl.py` and the alarms.
 
 ### When it stops
 

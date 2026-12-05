@@ -255,3 +255,14 @@ def test_bad_row_attempt_id_refused(tmp_path, bad):
     with pytest.raises(ValueError, match="attempt_id"):
         writer.write({**g5_train_row(501), "attempt_id": bad})
     writer.close()
+
+
+def test_initializer_block_without_reason(tmp_path):
+    # #1479: a --growth-initial / --puzzle-initial attempt keeps id, parent and start_step but has no reason key.
+    out = lineage_out(tmp_path, {"id": NEW, "parent_id": OLD, "start_step": 0})
+    writer = make_writer(out)
+    writer.write({**g5_train_row(1), "attempt_id": NEW})
+    writer.close()
+    (r,) = rows(out / "g8" / "metrics.jsonl")
+    assert "reason" not in r  # left out, not guessed
+    assert (r["written_by"], r["parent_id"], r["start_step"], r["attempt_id"]) == (NEW, OLD, 0, NEW)
