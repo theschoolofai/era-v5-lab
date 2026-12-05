@@ -87,6 +87,8 @@ python3 -c "import json;print(json.dumps({'dashboard': json.load(open('private_v
 
 Open http://localhost:3000/d/era-v5-private-v1. Choose a ClickHouse datasource in the `ClickHouse` variable if the picker is empty, then pick `run_id`.
 
+The data-run dashboard (`data_run_v1.json`, private, closure item 2) is imported the same way and opens at http://localhost:3000/d/era-v5-data-run-v1. It reads `data_run_parts`, which `../data_run/load_data_run.py` fills from Team 02's stream_v1 store: parts claimed, done and failed, bytes in and tokens out (`../data_run/README.md`).
+
 ## 4. Export after changes
 
 Save changes in Grafana, then export the dashboard JSON (Dashboard > Export > Save to file). Remove the numeric `id` field before committing so the file imports cleanly.
