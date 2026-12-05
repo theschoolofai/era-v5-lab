@@ -1,6 +1,6 @@
 """
 verify_resume_muon.py
-Kaggle Verification Harness for Team 7 (Infrastructure) — ERA V5 Capstone Lab 5
+Kaggle Verification Harness for Team 7 (Infrastructure) - ERA V5 Capstone Lab 5
 
 Verifies:
 1. Hybrid Muon (2D matrices, Newton-Schulz orthogonalization, no weight decay) + AdamW (1D scalars/norms)

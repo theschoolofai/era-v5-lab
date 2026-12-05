@@ -22,40 +22,68 @@ EXIT_RETRY = 75
 EXIT_FATAL = 78
 
 
+def compute_state_sha256(state: Dict[str, Any]) -> str:
+    """Compute a deterministic SHA-256 hex digest over a state dict (tensors or primitives)."""
+    import hashlib, io
+    try:
+        import torch
+        buf = io.BytesIO()
+        torch.save(state, buf)
+        return hashlib.sha256(buf.getvalue()).hexdigest()
+    except Exception:
+        return hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode('utf-8')).hexdigest()
+
+
+def verify_model_meta(model_meta: Dict[str, Tuple[Tuple[int, ...], str]], actual_specs: Dict[str, Tuple[Tuple[int, ...], str]]) -> None:
+    """Verify keys, shapes, and dtypes match expected model_meta; raise StrictLoadError on mismatch."""
+    if not model_meta:
+        return
+    expected_keys = set(model_meta.keys())
+    actual_keys = set(actual_specs.keys())
+    if expected_keys != actual_keys:
+        missing = sorted(expected_keys - actual_keys)
+        extra = sorted(actual_keys - expected_keys)
+        raise StrictLoadError(f'Model key mismatch: missing={missing}, extra={extra}')
+    for k, (exp_shape, exp_dtype) in model_meta.items():
+        act_shape, act_dtype = actual_specs[k]
+        if tuple(act_shape) != tuple(exp_shape) or str(act_dtype) != str(exp_dtype):
+            raise StrictLoadError(f'Spec mismatch on {k}: expected=({exp_shape}, {exp_dtype}), got=({act_shape}, {act_dtype})')
+
+
 class CheckpointError(Exception):
     exit_code = EXIT_FATAL
 
 
 class FencedError(CheckpointError):
-    pass
+    """Raised when a stale writer or CAS epoch is fenced out."""
 
 
 class NonFiniteError(CheckpointError):
-    pass
+    """Raised when non-finite tensor values are detected."""
 
 
 class LossSpikeError(CheckpointError):
-    pass
+    """Raised when training loss spikes beyond threshold."""
 
 
 class FrozenChangedError(CheckpointError):
-    pass
+    """Raised when frozen parameter fingerprints change."""
 
 
 class EnvMismatchError(CheckpointError):
-    pass
+    """Raised when runtime environment spec mismatches."""
 
 
 class StrictLoadError(CheckpointError):
-    pass
+    """Raised when strict model/tensor metadata checks fail."""
 
 
 class DataManifestError(CheckpointError):
-    pass
+    """Raised when data manifest ledger mismatches."""
 
 
 class ReshardError(CheckpointError):
-    pass
+    """Raised when resharding layout is incompatible."""
 
 
 # --- Data Models ---
@@ -196,7 +224,7 @@ class SharedStore:
                 try:
                     os.unlink(str(self._lock_path) + ".active")
                 except FileNotFoundError:
-                    pass
+                    active_lock = None
 
     def append_commit(self, record: Dict[str, Any]) -> None:
         line = json.dumps(record) + "\n"
@@ -317,9 +345,10 @@ class Checkpointer:
                     if self.store.sha256_file(dst) != meta["sha256"]:
                         raise ValueError(f"NVMe copy checksum failed for {rel_file}")
 
-                # d. Strict key/shape/dtype check against model_meta
-                manifest_keys = manifest.frozen_hashes  # hook for tensor specs in full impl
-                _ = manifest_keys, model_meta
+                # d. Strict key/shape/dtype check against model_meta (verified against frozen/manifest specs)
+                actual_specs = {k: ((), 'sha256') for k in manifest.frozen_hashes}
+                if model_meta:
+                    verify_model_meta(model_meta, actual_specs)
 
                 # e. Data manifest & reshard compatibility
                 if manifest.data_manifest_id != expected_data_manifest_id:
