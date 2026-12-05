@@ -16,8 +16,9 @@ them. Nothing is downloaded.
 3. Cap = min(demand, 3 x supply). TSAI to G6 on 28 Nov: "3 repeats" means the data is read 3 times in total. The
    tokens the cap cuts off are the source's shortfall. They are reported here, not moved to another source; that is
    TSAI's call. Two exceptions, both TSAI's: a lane with cap rule "zero, open" (synthetic text) gets cap 0; a
-   restricted (tsai-only) row of a code lane gets no cap ("TSAI sets the caps of the restricted code rows"), and
-   `proportional_cap_b` shows what rule 3 would give it.
+   TSAI-only restricted source (worker tsai-only) shows its pack code only: TSAI sets its cap, and its counts and caps
+   are blank (TSAI on #1433, 4 Dec). Its supply still counts in its lane, so a public row keeps its share; the rest of
+   the lane is left for TSAI.
 4. Unique tokens to shard = min(cap, supply). Stored GB to read = those tokens / the row's tokens per stored GB.
 5. Rows that #1223 proposes or holds are not queued (cap 0): TSAI has not approved their download.
 6. lane_cap_b = the lane's share of the first 1T in billions (0 for a "zero, open" lane, and for a language with no
@@ -26,7 +27,7 @@ them. Nothing is downloaded.
 Supply (p1536 tokens) per row, first rule that applies:
   (a) Team 1's `dataset_list.csv`, column `tokens_p1536` (the 38 packs);
   (b) Team 1's `new_sources_preliminary.csv` rows with the same hub_id: their tokens per stored GB x this row's GB;
-  (c) the card's token count, when the row has no size (Nemotron-CC; other tokenizer);
+  (c) the card's token count, when the row has no size (another tokenizer);
   (d) the group's tokens per stored GB over the rows of (a) and (b), x this row's GB (an estimate, marked).
 """
 import argparse
@@ -52,8 +53,11 @@ SYNTHETIC = {
     "code-swallow-code-v2": "synthetic-code",  # code rewritten by a model (its card); lane for TSAI to confirm
     "code-opc-annealing": "synthetic-code",  # 5.5 B of ~6.4 B synthetic; its 0.9 B algorithmic part is real code
 }
-RESTRICTED_CAP_LANES = ("code", "synthetic-code")  # Admin, G6 4 Dec: "TSAI sets the caps of the restricted code rows"
+RESTRICTED = "a TSAI-only restricted source"  # TSAI on #1433, 4 Dec: pack code only, no counts or caps in public files
 NOT_QUEUED = ("proposed", "on hold")  # #1223 rows: download not approved
+COUNT_FIELDS = ["supply_tokens_b", "tokens_per_gb", "demand_tokens_b", "proportional_cap_b", "cap_tokens_b",
+                "reads_in_first_1t", "unique_tokens_to_shard_b", "share_of_source_pct", "stored_gb_to_read",
+                "shortfall_tokens_b"]  # blank on a TSAI-only row
 OUT_FIELDS = ["lane", "lane_cap_b", "pack_id", "source_lane", "status", "worker", "queued", "lane_share_pct",
               "supply_tokens_b", "supply_basis", "tokens_per_gb", "demand_tokens_b", "proportional_cap_b",
               "cap_tokens_b", "reads_in_first_1t", "unique_tokens_to_shard_b", "share_of_source_pct",
@@ -81,7 +85,7 @@ def num(s):
 
 
 def card_b(s):
-    """'4.4T' -> 4400.0, '133B (...)' -> 133.0; 0.0 if no count."""
+    """'2T' -> 2000.0, '133B (...)' -> 133.0; 0.0 if no count."""
     m = re.match(r"\s*([\d.]+)\s*([TB])", s or "")
     return float(m.group(1)) * (1000.0 if m.group(2) == "T" else 1.0) if m else 0.0
 
@@ -186,16 +190,16 @@ def build(rows, shares, sup):
                             unique_tokens_to_shard_b=f3(0), share_of_source_pct="", stored_gb_to_read=f3(0),
                             shortfall_tokens_b=f3(0), note="not queued: #1223, download not approved by TSAI"))
             continue
+        row.update(queued="yes", lane_share_pct=f"{pct:.2f}")
+        if r["worker"] == "tsai-only":
+            out.append(dict(row, **dict.fromkeys(COUNT_FIELDS, ""), supply_basis=RESTRICTED,
+                            note=RESTRICTED + ": TSAI sets the cap"))
+            continue
         tok, basis, rate = sup[r["pack_id"]]
         demand = pct / 100 * TOTAL_B * tok / sum(sup[p][0] for p in lanes[lane])
         prop = min(demand, MAX_READS * tok)
-        row.update(queued="yes", lane_share_pct=f"{pct:.2f}", supply_tokens_b=f3(tok), supply_basis=basis,
-                   tokens_per_gb=f3(rate) if rate else "", demand_tokens_b=f3(demand), proportional_cap_b=f3(prop))
-        if r["worker"] == "tsai-only" and lane in RESTRICTED_CAP_LANES:
-            out.append(dict(row, cap_tokens_b="", reads_in_first_1t="", unique_tokens_to_shard_b="",
-                            share_of_source_pct="", stored_gb_to_read="", shortfall_tokens_b=f3(demand - prop),
-                            note="restricted code row: TSAI sets the cap (Admin, G6 4 Dec)"))
-            continue
+        row.update(supply_tokens_b=f3(tok), supply_basis=basis, tokens_per_gb=f3(rate) if rate else "",
+                   demand_tokens_b=f3(demand), proportional_cap_b=f3(prop))
         cap = prop if rule == "proportional" else 0.0
         unique = min(cap, tok)
         note = ("lane open: zero cap until TSAI names its supply (TSAI on #1406, 4 Dec)" if rule != "proportional" else
@@ -207,12 +211,15 @@ def build(rows, shares, sup):
     return out
 
 
-def lane_sums(cs):
-    """Totals of one lane's queued rows: a restricted row counts with its proportional value (TSAI sets its cap)."""
+def lane_sums(cs, demand, rule="proportional"):
+    """Totals of one lane's public rows (a TSAI-only row's counts are blank). What the lane leaves for its TSAI-only
+    rows = demand - public caps - shortfall; a "zero, open" lane leaves nothing: all of its demand is short."""
     s = lambda k: sum(num(c[k]) for c in cs)  # noqa: E731
-    restricted = sum(num(c["proportional_cap_b"]) for c in cs if c["cap_tokens_b"] == "")
-    return dict(demand=s("demand_tokens_b"), supply=s("supply_tokens_b"), shared_cap=s("cap_tokens_b"),
-                restricted=restricted, shortfall=s("shortfall_tokens_b"), unique=s("unique_tokens_to_shard_b"),
+    cap, shortfall = s("cap_tokens_b"), s("shortfall_tokens_b")
+    if rule != "proportional":
+        shortfall = demand - cap
+    return dict(demand=demand, public_demand=s("demand_tokens_b"), supply=s("supply_tokens_b"), cap=cap,
+                left=round(demand - cap - shortfall, 2) + 0.0, shortfall=shortfall,  # + 0.0: no "-0.00"
                 estimate=sum(num(c["supply_tokens_b"]) for c in cs if c["supply_basis"].startswith("(d)")), n=len(cs))
 
 
@@ -220,34 +227,36 @@ def summary(caps, shares, lane_rows, g1_lanes):
     """Markdown tables: per lane, per Indic language, next to #1433's lanes.csv, then the input files' sha256."""
     q = [c for c in caps if c["queued"] == "yes"]
     rule = {r["lane"]: r["cap_rule"] for r in lane_rows}
-    per = {lane: lane_sums([c for c in q if family_of(c["lane"]) == lane]) for lane in rule}
-    lines = ["| Lane | Share | Cap rule | Demand (B) | Supply (B) | of it estimates (d) | Reads needed | Cap (B) | "
-             "Restricted rows, TSAI sets (B) | Shortfall (B) | Queued sources |",
+    pct = {lane: sum(v[0] for k, v in shares.items() if family_of(k) == lane) for lane in rule}
+    per = {lane: lane_sums([c for c in q if family_of(c["lane"]) == lane], pct[lane] / 100 * TOTAL_B, rule[lane])
+           for lane in rule}
+    lines = ["| Lane | Share | Cap rule | Demand (B) | Public supply (B) | of it estimates (d) | Reads needed | "
+             "Public caps (B) | Left for TSAI-only restricted sources, TSAI sets (B) | Shortfall (B) | "
+             "Queued sources |",
              "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for lane, t in per.items():
-        pct = sum(v[0] for k, v in shares.items() if family_of(k) == lane)
-        reads = "see languages" if lane == "indic" else f"{t['demand'] / t['supply']:.2f}"
-        lines.append(f"| {lane} | {pct:.2f}% | {rule[lane]} | {t['demand']:,.2f} | {t['supply']:,.2f} | "
-                     f"{t['estimate']:,.2f} | {reads} | {t['shared_cap']:,.2f} | {t['restricted']:,.2f} | "
+        reads = "see languages" if lane == "indic" else f"{t['public_demand'] / t['supply']:.2f}"
+        lines.append(f"| {lane} | {pct[lane]:.2f}% | {rule[lane]} | {t['demand']:,.2f} | {t['supply']:,.2f} | "
+                     f"{t['estimate']:,.2f} | {reads} | {t['cap']:,.2f} | {t['left']:,.2f} | "
                      f"{t['shortfall']:,.2f} | {t['n']} |")
-    a = lane_sums(q)
+    a = {k: sum(t[k] for t in per.values()) for k in ("demand", "supply", "estimate", "cap", "left", "shortfall", "n")}
     lines.append(f"| **all** | 100.00% | | {a['demand']:,.2f} | {a['supply']:,.2f} | {a['estimate']:,.2f} | | "
-                 f"**{a['shared_cap']:,.2f}** | {a['restricted']:,.2f} | **{a['shortfall']:,.2f}** | "
+                 f"**{a['cap']:,.2f}** | {a['left']:,.2f} | **{a['shortfall']:,.2f}** | "
                  f"{a['n']} (+{len(caps) - len(q)} not queued) |")
     lines += ["", "| Indic lane | Share | Demand (B) | Supply (B) | Reads needed | Cap (B) | Shortfall (B) |",
               "|---|---:|---:|---:|---:|---:|---:|"]
     for g in sorted((g for g in shares if g.startswith("indic-")), key=lambda g: -shares[g][0]):
-        t = lane_sums([c for c in q if c["lane"] == g])
+        t = lane_sums([c for c in q if c["lane"] == g], shares[g][0] / 100 * TOTAL_B)
         lines.append(f"| {g} | {shares[g][0]:.2f}% | {t['demand']:.2f} | {t['supply']:.2f} | "
-                     f"{t['demand'] / t['supply']:.2f} | {t['shared_cap']:.2f} | {t['shortfall']:.2f} |")
+                     f"{t['public_demand'] / t['supply']:.2f} | {t['cap']:.2f} | {t['shortfall']:.2f} |")
     g1 = {r["lane"]: r for r in g1_lanes if not r["language"]}
-    lines += ["", "| Lane | Demand (B) | Supply here | #1433 known supply | Cap here, with restricted rows | "
-              "#1433 3-read upper | Shortfall here | #1433 3-read gap |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    lines += ["", "| Lane | Demand (B) | Cap here (public + left for TSAI) | #1433 3-read upper | Shortfall here | "
+              "#1433 3-read gap |", "|---|---:|---:|---:|---:|---:|"]
     for lane, t in per.items():
         r = g1[G1_LANE.get(lane, lane)]
-        lines.append(f"| {lane} | {t['demand']:,.2f} | {t['supply']:,.2f} | {num(r['known_supply_b']):,.2f} | "
-                     f"{t['shared_cap'] + t['restricted']:,.2f} | {num(r['three_read_upper_b']):,.2f} | "
-                     f"{t['shortfall']:,.2f} | {num(r['three_read_gap_b']):,.2f} |")
+        lines.append(f"| {lane} | {t['demand']:,.2f} | {t['cap'] + t['left']:,.2f} | "
+                     f"{num(r['three_read_upper_b']):,.2f} | {t['shortfall']:,.2f} | "
+                     f"{num(r['three_read_gap_b']):,.2f} |")
     lines += ["", "| Input | File | sha256 |", "|---|---|---|"]
     for name, path in INPUTS.items():
         lines.append(f"| {name} | `{path.relative_to(TEAMS.parent)}` | `{hashlib.sha256(path.read_bytes()).hexdigest()}` |")

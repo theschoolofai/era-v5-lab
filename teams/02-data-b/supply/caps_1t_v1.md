@@ -10,7 +10,7 @@ file because `source_list_v1.csv` is written by `source_list_v1.py` from the Hub
 
 ```
 python -I teams/02-data-b/supply/caps_1t_v1.py         # writes the CSV, prints the tables below
-python -I -m pytest teams/02-data-b/supply/test_caps_1t_v1.py -q -p no:cacheprovider   # 15 passed
+python -I -m pytest teams/02-data-b/supply/test_caps_1t_v1.py -q -p no:cacheprovider   # 16 passed
 ```
 
 ## Lane shares of the first 1T (TSAI, review on #1406, 4 Dec)
@@ -29,8 +29,9 @@ python -I -m pytest teams/02-data-b/supply/test_caps_1t_v1.py -q -p no:cacheprov
 ## Rules
 
 1. **Lane.** An Indic source is in its language's lane. A row whose text a model wrote is in a synthetic lane
-   (`SYNTHETIC` in the script: Nemotron-CC synth, finephrase and cosmopedia-v2 in synthetic text; Nemotron code v2,
-   Ling-Coder SQA, swallow-code-v2 and opc-annealing in synthetic code). Every other row keeps its lane, with "english"
+   (`SYNTHETIC` in the script: a TSAI-only restricted source (`en-nemotroncc-synth`), finephrase and cosmopedia-v2 in
+   synthetic text; a TSAI-only restricted source (`code-nemotron-code-v2`), Ling-Coder SQA, swallow-code-v2 and
+   opc-annealing in synthetic code). Every other row keeps its lane, with "english"
    called "web". #1433's `sources.csv` puts the first five in the same lanes. It leaves swallow-code-v2 and opc-annealing
    open. This file puts both in synthetic code: swallow-code-v2 is code rewritten by a model, and 5.5 B of opc-annealing's
    ~6.4 B is synthetic. Its 0.9 B algorithmic part is real code; one pack has one lane.
@@ -39,8 +40,9 @@ python -I -m pytest teams/02-data-b/supply/test_caps_1t_v1.py -q -p no:cacheprov
 3. **Cap = min(demand, 3 x supply).** TSAI to G6, 28 Nov: "3 repeats" means read 3 times in total. What the cap cuts
    off is the shortfall. It is reported, not moved to another source. Two exceptions, both TSAI's:
    - synthetic text gets cap 0 (lane open);
-   - a restricted (tsai-only) row of code or synthetic code has no cap. TSAI sets it. `proportional_cap_b` shows
-     what rule 3 would give.
+   - a TSAI-only restricted source (12 rows, worker `tsai-only`) shows its pack code only. TSAI sets its cap; its
+     counts and caps are blank (TSAI on #1433, 4 Dec). Its supply still counts in its lane, so the public rows keep
+     their share and the rest of the lane is left for TSAI.
 4. **Unique tokens to shard = min(cap, supply).** Stored GB = those tokens / the row's tokens per stored GB.
 5. **Not queued (cap 0):** the 29 rows that #1223 proposes or holds. TSAI has not approved their download.
 6. **`lane` and `lane_cap_b`** are for make-queue to copy into every queue entry; Team 1's R2b (#1456) refuses a
@@ -50,23 +52,23 @@ python -I -m pytest teams/02-data-b/supply/test_caps_1t_v1.py -q -p no:cacheprov
 7. **Supply (p1536 tokens)**, first rule that applies:
    - (a) Team 1's `dataset_list.csv`, `tokens_p1536`: the 38 packs.
    - (b) Team 1's `new_sources_preliminary.csv` (#959, #1263) rows of the same hub_id, at their tokens per stored GB.
-   - (c) The card's count when the row has no size: Nemotron-CC 4.4T and synth 1.9T. These are not p1536.
+   - (c) The card's count when the row has no size (not p1536). Only TSAI-only restricted sources use it.
    - (d) **Estimate:** the family's tokens per stored GB over the (a) and (b) rows (code 0.622 B/GB, math 0.355,
      English 0.434). Each is marked in `supply_basis`.
 
 ## Result
 
-| Lane | Share | Cap rule | Demand (B) | Supply (B) | of it estimates (d) | Reads needed | Cap (B) | Restricted rows, TSAI sets (B) | Shortfall (B) | Queued sources |
+| Lane | Share | Cap rule | Demand (B) | Public supply (B) | of it estimates (d) | Reads needed | Public caps (B) | Left for TSAI-only restricted sources, TSAI sets (B) | Shortfall (B) | Queued sources |
 |---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| code | 35.00% | proportional | 350.00 | 2,637.96 | 2,553.66 | 0.13 | 292.37 | 57.62 | 0.00 | 8 |
-| synthetic-code | 7.00% | proportional | 70.00 | 1,164.85 | 1,158.45 | 0.06 | 36.90 | 33.10 | 0.00 | 4 |
+| code | 35.00% | proportional | 350.00 | 2,203.63 | 2,203.63 | 0.13 | 292.37 | 57.63 | 0.00 | 8 |
+| synthetic-code | 7.00% | proportional | 70.00 | 614.07 | 607.67 | 0.06 | 36.90 | 33.10 | 0.00 | 4 |
 | code-adjacent | 8.00% | proportional | 80.00 | 10.96 | 0.00 | 7.30 | 32.89 | 0.00 | 47.11 | 3 |
-| math | 10.00% | proportional | 100.00 | 461.71 | 38.84 | 0.22 | 100.00 | 0.00 | 0.00 | 5 |
-| web | 22.00% | proportional | 220.00 | 9,607.01 | 0.00 | 0.02 | 220.00 | 0.00 | 0.00 | 3 |
-| synthetic-text | 5.00% | zero, open | 50.00 | 4,169.67 | 2,240.28 | 0.01 | 0.00 | 0.00 | 50.00 | 3 |
+| math | 10.00% | proportional | 100.00 | 271.36 | 38.84 | 0.22 | 58.77 | 41.23 | 0.00 | 5 |
+| web | 22.00% | proportional | 220.00 | 1,542.98 | 0.00 | 0.02 | 35.33 | 184.67 | 0.00 | 3 |
+| synthetic-text | 5.00% | zero, open | 50.00 | 2,269.67 | 2,240.28 | 0.01 | 0.00 | 0.00 | 50.00 | 3 |
 | science | 5.00% | proportional | 50.00 | 1,269.17 | 0.00 | 0.04 | 50.00 | 0.00 | 0.00 | 2 |
 | indic | 8.00% | proportional | 80.00 | 144.07 | 0.00 | see languages | 63.48 | 0.00 | 16.52 | 22 |
-| **all** | 100.00% | | 1,000.00 | 19,465.42 | 5,991.23 | | **795.65** | 90.72 | **113.63** | 50 (+29 not queued) |
+| **all** | 100.00% | | 1,000.00 | 8,325.92 | 5,090.42 | | **569.75** | 316.63 | **113.63** | 50 (+29 not queued) |
 
 | Indic lane | Share | Demand (B) | Supply (B) | Reads needed | Cap (B) | Shortfall (B) |
 |---|---:|---:|---:|---:|---:|---:|
@@ -85,12 +87,12 @@ python -I -m pytest teams/02-data-b/supply/test_caps_1t_v1.py -q -p no:cacheprov
 - Its three packs (commits 0.346 B, notebooks 1.396 B, stackexchange 9.220 B; Team 1's `tokens_p1536`) hold
   10.96 B. Three reads give 32.89 B. They would need 7.30 reads for 80 B.
 - TSAI's "1.4 B" is the code-adjacent cap of this file's first version, not its supply. Code-adjacent was then inside
-  the 50% code group, so it got 500 B x 10.96 / 3,813.8 B = 1.437 B. Against 1.4 B of supply, the gap at three reads
+  the 50% code group, so it got its supply's share of 500 B: 1.437 B. Against 1.4 B of supply, the gap at three reads
   would be 75.8 B (#1433).
 
-**Synthetic text is open with a zero cap.** Its three rows are listed with cap 0. `proportional_cap_b` shows what
-they would get if TSAI counts them: cosmopedia-v2 29.4 B (b), finephrase 2,240 B (d) and the restricted Nemotron-CC
-synth 1.9T (card).
+**Synthetic text is open with a zero cap.** Its two public rows are listed with cap 0. `proportional_cap_b` shows what
+they would get if TSAI counts them; their supply is cosmopedia-v2 29.4 B (b) and finephrase 2,240 B (d). The third row
+is a TSAI-only restricted source (`en-nemotroncc-synth`).
 
 **Indic is 16.52 B short, as before.** gu, ml, or and sa need more than 3 reads. TSAI decides between:
 - more reads for these four;
@@ -105,37 +107,36 @@ science, code and synthetic code (0.02 to 0.22 reads, counting the (d) estimates
 for gu, ml, or and sa. Their caps here use all 3 reads, so nothing of them is left for the rest of pre-training. A
 later stage's caps must subtract the reads used here (`reads_in_first_1t`).
 
-**The 12 R8 rows** (Stage 1 plan, Admin in G2 4 Dec) all have a token estimate:
-- **(b), Team 1's #959 rates:** opc-annealing, Nemotron-CC-Math, open-web-math, cosmopedia-v2 and peS2o.
-- **(d), the family's rate:** stack-v3, Nemotron code v2, swallow-code-v2, Nemotron-CC-Code, Ling-Coder SQA, swallow-math-v2 and finephrase.
+**The 12 R8 rows** (Stage 1 plan, Admin in G2 4 Dec):
+- **(b), Team 1's #959 rates:** opc-annealing, open-web-math, cosmopedia-v2 and peS2o.
+- **(d), the family's rate:** stack-v3, swallow-code-v2, Ling-Coder SQA, swallow-math-v2 and finephrase.
+- **TSAI-only restricted sources** (`code-nemotron-code-v2`, `code-nemotron-cc-code`, `math-nemotron-cc-math`): pack code only.
 
 A measured p1536 count replaces an estimate in `supply`.
 
 ## Next to Team 1's #1433 (`lanes.csv`, merged)
 
-| Lane | Demand (B) | Supply here | #1433 known supply | Cap here, with restricted rows | #1433 3-read upper | Shortfall here | #1433 3-read gap |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| code | 350.00 | 2,637.96 | 85.20 | 350.00 | 255.61 | 0.00 | 94.39 |
-| synthetic-code | 70.00 | 1,164.85 | 0.00 | 70.00 | 0.00 | 0.00 | 70.00 |
-| code-adjacent | 80.00 | 10.96 | 1.40 | 32.89 | 4.20 | 47.11 | 75.80 |
-| math | 100.00 | 461.71 | 219.40 | 100.00 | 100.00 | 0.00 | 0.00 |
-| web | 220.00 | 9,607.01 | 1,542.98 | 220.00 | 220.00 | 0.00 | 0.00 |
-| synthetic-text | 50.00 | 4,169.67 | 0.00 | 0.00 | 0.00 | 50.00 | 50.00 |
-| science | 50.00 | 1,269.17 | 1,269.15 | 50.00 | 50.00 | 0.00 | 0.00 |
-| indic | 80.00 | 144.07 | 144.07 | 63.48 | 63.48 | 16.52 | 16.52 |
+| Lane | Demand (B) | Cap here (public + left for TSAI) | #1433 3-read upper | Shortfall here | #1433 3-read gap |
+|---|---:|---:|---:|---:|---:|
+| code | 350.00 | 350.00 | 255.61 | 0.00 | 94.39 |
+| synthetic-code | 70.00 | 70.00 | 0.00 | 0.00 | 70.00 |
+| code-adjacent | 80.00 | 32.89 | 4.20 | 47.11 | 75.80 |
+| math | 100.00 | 100.00 | 100.00 | 0.00 | 0.00 |
+| web | 220.00 | 220.00 | 220.00 | 0.00 | 0.00 |
+| synthetic-text | 50.00 | 0.00 | 0.00 | 50.00 | 50.00 |
+| science | 50.00 | 50.00 | 50.00 | 0.00 | 0.00 |
+| indic | 80.00 | 63.48 | 63.48 | 16.52 | 16.52 |
 
-The method is the same (three reads in total). Every difference in supply is a row #1433 does not count as known
-supply:
-- **code:** +2,553.66 B, the (d) estimates for stack-v3 (2,203.63) and Nemotron-CC-Code (350.03). It is −0.9 B because
-  opc-annealing's algorithmic part is in synthetic code here.
-- **synthetic code:** +1,164.85 B. #1433 counts none of its four R8 rows: three are (d) estimates, and opc-annealing
-  (6.40, (b)) has a pending generator check.
+The method is the same (three reads in total). The supply here has rows #1433 does not count as known supply:
+- **code:** the (d) estimate for stack-v3 (2,203.63 B) and a TSAI-only restricted source (`code-nemotron-cc-code`).
+  #1433 counts opc-annealing's 0.9 B algorithmic part in real code; here it is in synthetic code.
+- **synthetic code:** #1433 counts none of its four R8 rows: three are (d) estimates, and opc-annealing
+  (6.40 B, (b)) has a pending generator check.
 - **code-adjacent:** 10.96 B here, 1.40 B (TSAI's figure) there. #1433 has the 10.96 B as "disputed inventory", with
   the same 47.11 B gap.
-- **math:** +242.31 B: Nemotron-CC-Math (restricted, 190.36), swallow-math-v2 (38.84, (d)) and open-web-math (13.12).
-- **web:** +8,064.03 B: dclm (3,664.03) and Nemotron-CC (4,400, card), both restricted and staging-blocked. The cap is the
-  same.
-- **science:** 0.02 B, the rounding of peS2o's estimate.
+- **math:** a TSAI-only restricted source (`math-nemotron-cc-math`), swallow-math-v2 (38.84 B, (d)) and open-web-math
+  (13.12 B). The cap is the same.
+- **web:** two TSAI-only restricted sources (`en-dclm`, `en-nemotroncc`), both staging-blocked. The cap is the same.
 
 So the caps differ only where #1433 leaves R8 rows out. Without them, real code is 94.39 B short and synthetic code
 70 B.
@@ -149,14 +150,15 @@ So the caps differ only where #1433 leaves R8 rows out. Without them, real code 
    candidate), or a lower share.
 4. Synthetic text: which rows count toward it (zero cap until then).
 5. Indic, 16.52 B short (above).
-6. The caps of the 8 restricted code rows (`proportional_cap_b` gives the proportional value).
+6. The caps of the 12 TSAI-only restricted sources (the Result table gives what each lane leaves for them).
 
 ## Read before using
 
-- **Overlap.** The web supply counts Common Crawl text more than once (dclm, fineweb-edu and Nemotron-CC real). With
-  2% of each source read, this does not move a cap. The global dedup drop list removes repeated documents.
-- **Restricted rows outside code** (dclm, Nemotron-CC, Nemotron-CC-Math, Nemotron-CC synth) have caps like the others
-  (cap 0 for synth). TSAI's worker reads them.
+- **Overlap.** The web lane's sources share Common Crawl text (fineweb-edu and two TSAI-only restricted sources,
+  `en-dclm` and `en-nemotroncc`). With 2% of each source read, this does not move a cap. The global dedup drop list
+  removes repeated documents.
+- **TSAI-only restricted sources** (12 rows) show their pack code only, with counts and caps blank, as TSAI ruled on
+  #1433 (4 Dec). TSAI's worker reads them and TSAI sets their caps.
 - **The estimates (d)** are rates, not counts.
 
 | Input | File | sha256 |

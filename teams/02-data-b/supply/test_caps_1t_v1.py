@@ -45,23 +45,27 @@ class OnMain(unittest.TestCase):
 
     def test_every_lane_demands_its_share_of_1t(self):
         shares = c1.lane_shares(c1.read_csv(c1.INPUTS["lane shares"]), c1.read_csv(c1.INPUTS["Indic split"]))
+        rows = [dict(s, worker="shared") for s in self.sources]  # a TSAI-only row's demand is not written: count it
+        t1 = (c1.read_csv(c1.INPUTS["Team 1 dataset list"]), c1.read_csv(c1.INPUTS["Team 1 new sources"]))
+        full = c1.build(rows, shares, c1.supply(rows, *t1))
         for lane, (pct, _) in shares.items():
-            d = sum(float(c["demand_tokens_b"]) for c in self.caps if c["lane"] == lane and c["queued"] == "yes")
+            d = sum(float(c["demand_tokens_b"]) for c in full if c["lane"] == lane and c["queued"] == "yes")
             self.assertAlmostEqual(d, pct * 10, delta=0.01, msg=lane)
-        total = sum(float(c["demand_tokens_b"]) for c in self.caps if c["queued"] == "yes")
+        total = sum(float(c["demand_tokens_b"]) for c in full if c["queued"] == "yes")
         self.assertAlmostEqual(total, 1000.0, delta=0.05)
+        for c, f in zip(self.caps, full):  # a public row has the demand it has in the full split
+            if c["worker"] != "tsai-only":
+                self.assertEqual(c["demand_tokens_b"], f["demand_tokens_b"], c["pack_id"])
 
     def test_cap_is_at_most_three_reads_and_a_lane_reads_its_sources_alike(self):
         reads = {}
         for c in self.caps:
-            if c["queued"] != "yes":
+            if c["queued"] != "yes" or c["worker"] == "tsai-only":
                 continue
             sup, prop, dem = (float(c[k]) for k in ("supply_tokens_b", "proportional_cap_b", "demand_tokens_b"))
             self.assertLessEqual(prop, 3 * sup + 2e-3, c["pack_id"])  # both rounded to 3 decimals
-            applied = float(c["cap_tokens_b"]) if c["cap_tokens_b"] else prop
-            self.assertAlmostEqual(float(c["shortfall_tokens_b"]), dem - applied, delta=2e-3)
-            if c["reads_in_first_1t"]:  # a restricted row has none: TSAI sets its cap
-                reads.setdefault(c["lane"], set()).add(c["reads_in_first_1t"])
+            self.assertAlmostEqual(float(c["shortfall_tokens_b"]), dem - float(c["cap_tokens_b"]), delta=2e-3)
+            reads.setdefault(c["lane"], set()).add(c["reads_in_first_1t"])
         for lane, rs in reads.items():
             self.assertEqual(len(rs), 1, lane)
 
@@ -80,16 +84,25 @@ class OnMain(unittest.TestCase):
     def test_synthetic_text_is_open_with_a_zero_cap(self):
         rows = [c for c in self.caps if c["lane"] == "synthetic-text"]
         self.assertEqual({c["pack_id"] for c in rows}, {"en-nemotroncc-synth", "en-finephrase", "en-smollm-cosmopedia-v2"})
-        self.assertTrue(all(float(c["cap_tokens_b"]) == 0 and "lane open" in c["note"] for c in rows))
-        self.assertAlmostEqual(sum(float(c["shortfall_tokens_b"]) for c in rows), 50.0, delta=0.01)
+        self.assertTrue(all(c["lane_cap_b"] == "0.000" for c in rows))
+        public = [c for c in rows if c["worker"] != "tsai-only"]
+        self.assertEqual(len(public), 2)
+        for c in public:
+            self.assertTrue(float(c["cap_tokens_b"]) == 0 and "lane open" in c["note"], c["pack_id"])
+            self.assertEqual(c["shortfall_tokens_b"], c["demand_tokens_b"])
 
-    def test_restricted_code_rows_have_no_cap_and_other_rows_do(self):
+    def test_tsai_only_rows_have_no_cap_and_other_rows_do(self):
         for c in self.caps:
-            if c["queued"] != "yes":
-                continue
-            restricted = c["worker"] == "tsai-only" and c["lane"] in ("code", "synthetic-code")
-            self.assertEqual(c["cap_tokens_b"] == "", restricted, c["pack_id"])
-        self.assertEqual(sum(c["cap_tokens_b"] == "" for c in self.caps), 8)
+            if c["queued"] == "yes":
+                self.assertEqual(c["cap_tokens_b"] == "", c["worker"] == "tsai-only", c["pack_id"])
+        self.assertEqual(sum(c["cap_tokens_b"] == "" for c in self.caps), 12)
+
+    def test_tsai_only_rows_carry_the_pack_code_only(self):  # TSAI on #1433, 4 Dec
+        rows = [c for c in self.caps if c["worker"] == "tsai-only"]
+        self.assertEqual(len(rows), 12)
+        for c in rows:
+            self.assertEqual([k for k in c1.COUNT_FIELDS if c[k] != ""], [], c["pack_id"])
+            self.assertNotIn("/", c["supply_basis"] + c["note"], c["pack_id"])  # no Hub id
 
     def test_code_adjacent_is_its_own_lane_and_short_of_80b(self):
         rows = [c for c in self.caps if c["lane"] == "code-adjacent"]
@@ -113,7 +126,7 @@ class Rules(unittest.TestCase):
         rows = [src("a"), src("b", hub="x/new"), src("c", lane="english", gb=""), src("d", gb="5"),
                 src("e", status="proposed, #1223 group 1")]
         t1 = [dict(pack_id="a", tokens_p1536="6e9", tokens_card="", card_tokenizer=""),
-              dict(pack_id="c", tokens_p1536="", tokens_card="1.9T", card_tokenizer="paper")]
+              dict(pack_id="c", tokens_p1536="", tokens_card="2T", card_tokenizer="other")]
         new = [dict(hub_id="x/new", tokens_p1536_B="2", stored_size_GB="4"),
                dict(hub_id="x/new", tokens_p1536_B="1", stored_size_GB="2")]
         s = c1.supply(rows, t1, new)
@@ -121,7 +134,7 @@ class Rules(unittest.TestCase):
         self.assertTrue(s["a"][1].startswith("(a)"))
         self.assertAlmostEqual(s["b"][0], 5.0)  # 3 B / 6 GB x 10 GB
         self.assertTrue(s["b"][1].startswith("(b)"))
-        self.assertEqual((s["c"][0], s["c"][2]), (1900.0, None))
+        self.assertEqual((s["c"][0], s["c"][2]), (2000.0, None))
         self.assertTrue(s["c"][1].startswith("(c)"))
         self.assertAlmostEqual(s["d"][0], 5 * (6 + 5) / 20)  # code rate over a and b: 11 B / 20 GB
         self.assertTrue(s["d"][1].startswith("(d)"))
@@ -142,7 +155,7 @@ class Rules(unittest.TestCase):
         self.assertIn("over 3 reads", x["note"])
         self.assertEqual((out["p"]["queued"], out["p"]["cap_tokens_b"]), ("no", "0.000"))
 
-    def test_zero_lane_and_restricted_code_row(self):
+    def test_zero_lane_and_tsai_only_row(self):
         rows = [src("syn", lane="english"), src("gated"), src("open")]
         rows[1]["worker"] = "tsai-only"
         c1.SYNTHETIC["syn"] = "synthetic-text"
@@ -154,8 +167,9 @@ class Rules(unittest.TestCase):
             del c1.SYNTHETIC["syn"]
         self.assertEqual((out["syn"]["lane_cap_b"], out["syn"]["cap_tokens_b"], out["syn"]["shortfall_tokens_b"]),
                          ("0.000", "0.000", "50.000"))
-        self.assertEqual((out["gated"]["cap_tokens_b"], out["gated"]["proportional_cap_b"]), ("", "28.500"))
-        self.assertEqual(out["open"]["cap_tokens_b"], "66.500")
+        self.assertEqual({out["gated"][k] for k in c1.COUNT_FIELDS}, {""})
+        self.assertEqual(out["gated"]["note"], "a TSAI-only restricted source: TSAI sets the cap")
+        self.assertEqual(out["open"]["cap_tokens_b"], "66.500")  # 95 B x 70 / 100: the gated row's supply counts
         self.assertEqual(c1.lane_of(src("x", lane="english")), "web")
 
     def test_shares_must_add_up(self):
