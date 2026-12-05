@@ -1,6 +1,6 @@
 ################ python -m pytest teams/01-data-a/spec_v1_3/tests -v -rs -p no:cacheprovider
 ============================= test session starts ==============================
-platform darwin -- Python 3.12.16, pytest-9.1.1, pluggy-1.7.0 -- <python>/bin/python3
+platform darwin -- Python 3.12.16, pytest-9.1.1, pluggy-1.7.0 -- <python>/bin/python
 rootdir: <repo>
 plugins: anyio-4.16.0
 collecting ... collected 2176 items
@@ -256,9 +256,9 @@ teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_a_named_persons_addre
 teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_the_word_after_the_address_no_longer_keeps_it PASSED [ 11%]
 teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_every_address_of_a_document_is_masked PASSED [ 11%]
 teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_mailing_list_form_near_an_organisation_word_is_masked PASSED [ 11%]
-teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[math-finemath] ERROR [ 11%]
-teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[math-megamath] ERROR [ 11%]
-teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[sci-finepdfs] ERROR [ 11%]
+teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[math-finemath] PASSED [ 11%]
+teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[math-megamath] PASSED [ 11%]
+teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[sci-finepdfs] PASSED [ 11%]
 teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_the_unused_organisation_matcher_is_gone PASSED [ 11%]
 teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_role_mailboxes_and_example_domains_stay[info@uni.edu-math-finemath] PASSED [ 11%]
 teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py::test_role_mailboxes_and_example_domains_stay[info@uni.edu-math-megamath] PASSED [ 11%]
@@ -2185,46 +2185,12 @@ teams/01-data-a/spec_v1_3/tests/test_speed_equivalence_math.py::test_a8_a_line_w
 teams/01-data-a/spec_v1_3/tests/test_speed_equivalence_math.py::test_a8_random_texts_match_old_rule_and_cover_every_branch PASSED [ 99%]
 teams/01-data-a/spec_v1_3/tests/test_speed_equivalence_math.py::test_a8_the_rule_in_clean_py_acts_only_on_the_math_packs_and_equals_the_old_rule PASSED [100%]
 
-==================================== ERRORS ====================================
-_ ERROR at setup of test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[math-finemath] _
-
-    @pytest.fixture(scope="module")
-    def writer_secret():
-        """shard_writer.py's SECRET pattern, read from its source (importing the module needs torch and tokenizers)."""
-        tree = ast.parse(WRITER.read_text(encoding="utf-8"))
->       node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SECRET" for t in n.targets))
-               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E       StopIteration
-
-teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py:35: StopIteration
-_ ERROR at setup of test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[math-megamath] _
-
-    @pytest.fixture(scope="module")
-    def writer_secret():
-        """shard_writer.py's SECRET pattern, read from its source (importing the module needs torch and tokenizers)."""
-        tree = ast.parse(WRITER.read_text(encoding="utf-8"))
->       node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SECRET" for t in n.targets))
-               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E       StopIteration
-
-teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py:35: StopIteration
-_ ERROR at setup of test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[sci-finepdfs] _
-
-    @pytest.fixture(scope="module")
-    def writer_secret():
-        """shard_writer.py's SECRET pattern, read from its source (importing the module needs torch and tokenizers)."""
-        tree = ast.parse(WRITER.read_text(encoding="utf-8"))
->       node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SECRET" for t in n.targets))
-               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E       StopIteration
-
-teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py:35: StopIteration
-============= 2173 passed, 3 errors, 17 subtests passed in 16.03s ==============
-exit: 1
+================== 2176 passed, 17 subtests passed in 15.80s ===================
+exit: 0
 
 ################ python -m pytest teams/01-data-a/spec_v1_1/tests -v -rs -p no:cacheprovider
 ============================= test session starts ==============================
-platform darwin -- Python 3.12.16, pytest-9.1.1, pluggy-1.7.0 -- <python>/bin/python3
+platform darwin -- Python 3.12.16, pytest-9.1.1, pluggy-1.7.0 -- <python>/bin/python
 rootdir: <repo>
 plugins: anyio-4.16.0
 collecting ... collected 2050 items
@@ -2377,9 +2343,9 @@ teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_a_named_persons_addre
 teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_the_word_after_the_address_no_longer_keeps_it PASSED [  6%]
 teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_every_address_of_a_document_is_masked PASSED [  6%]
 teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_mailing_list_form_near_an_organisation_word_is_masked PASSED [  6%]
-teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[math-finemath] ERROR [  7%]
-teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[math-megamath] ERROR [  7%]
-teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[sci-finepdfs] ERROR [  7%]
+teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[math-finemath] PASSED [  7%]
+teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[math-megamath] PASSED [  7%]
+teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[sci-finepdfs] PASSED [  7%]
 teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_the_unused_organisation_matcher_is_gone PASSED [  7%]
 teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_role_mailboxes_and_example_domains_stay[info@uni.edu-math-finemath] PASSED [  7%]
 teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py::test_role_mailboxes_and_example_domains_stay[info@uni.edu-math-megamath] PASSED [  7%]
@@ -4285,46 +4251,12 @@ teams/01-data-a/spec_v1_1/tests/test_speed_equivalence_math.py::test_a8_a_line_w
 teams/01-data-a/spec_v1_1/tests/test_speed_equivalence_math.py::test_a8_random_texts_match_old_rule_and_cover_every_branch PASSED [ 99%]
 teams/01-data-a/spec_v1_1/tests/test_speed_equivalence_math.py::test_a8_the_rule_in_clean_py_acts_only_on_the_math_packs_and_equals_the_old_rule PASSED [100%]
 
-==================================== ERRORS ====================================
-_ ERROR at setup of test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[math-finemath] _
-
-    @pytest.fixture(scope="module")
-    def writer_secret():
-        """shard_writer.py's SECRET pattern, read from its source (importing the module needs torch and tokenizers)."""
-        tree = ast.parse(WRITER.read_text(encoding="utf-8"))
->       node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SECRET" for t in n.targets))
-               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E       StopIteration
-
-teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py:32: StopIteration
-_ ERROR at setup of test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[math-megamath] _
-
-    @pytest.fixture(scope="module")
-    def writer_secret():
-        """shard_writer.py's SECRET pattern, read from its source (importing the module needs torch and tokenizers)."""
-        tree = ast.parse(WRITER.read_text(encoding="utf-8"))
->       node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SECRET" for t in n.targets))
-               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E       StopIteration
-
-teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py:32: StopIteration
-_ ERROR at setup of test_the_cleaned_document_has_no_address_for_the_shard_writer_to_drop[sci-finepdfs] _
-
-    @pytest.fixture(scope="module")
-    def writer_secret():
-        """shard_writer.py's SECRET pattern, read from its source (importing the module needs torch and tokenizers)."""
-        tree = ast.parse(WRITER.read_text(encoding="utf-8"))
->       node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SECRET" for t in n.targets))
-               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E       StopIteration
-
-teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py:32: StopIteration
-============= 2047 passed, 3 errors, 26 subtests passed in 14.82s ==============
-exit: 1
+================== 2050 passed, 26 subtests passed in 14.81s ===================
+exit: 0
 
 ################ python -m pytest teams/01-data-a/pipeline/tests -v -rs -p no:cacheprovider
 ============================= test session starts ==============================
-platform darwin -- Python 3.12.16, pytest-9.1.1, pluggy-1.7.0 -- <python>/bin/python3
+platform darwin -- Python 3.12.16, pytest-9.1.1, pluggy-1.7.0 -- <python>/bin/python
 rootdir: <repo>
 plugins: anyio-4.16.0
 collecting ... collected 1024 items
@@ -5356,19 +5288,19 @@ teams/01-data-a/pipeline/tests/test_survivor_loss.py::test_a_doc_both_dropped_an
 
 =============================== warnings summary ===============================
 teams/01-data-a/pipeline/tests/test_clean_job.py: 10 warnings
-  /opt/homebrew/Cellar/python@3.12/3.12.16/Frameworks/Python.framework/Versions/3.12/lib/python3.12/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=77813) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  /opt/homebrew/Cellar/python@3.12/3.12.16/Frameworks/Python.framework/Versions/3.12/lib/python3.12/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=93787) is multi-threaded, use of fork() may lead to deadlocks in the child.
     self.pid = os.fork()
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
 =========================== short test summary info ============================
 SKIPPED [1] teams/01-data-a/pipeline/tests/test_run_pipeline.py:1829: deleting a read-only file needs no change of the file on this system
 SKIPPED [1] teams/01-data-a/pipeline/tests/test_run_pipeline.py:1913: a backslash is an ordinary character in a file name here
-=========== 1022 passed, 2 skipped, 10 warnings in 258.33s (0:04:18) ===========
+=========== 1022 passed, 2 skipped, 10 warnings in 238.82s (0:03:58) ===========
 exit: 0
 
 ################ python -m pytest teams/01-data-a/ke2/tests -v -rs -p no:cacheprovider
 ============================= test session starts ==============================
-platform darwin -- Python 3.12.16, pytest-9.1.1, pluggy-1.7.0 -- <python>/bin/python3
+platform darwin -- Python 3.12.16, pytest-9.1.1, pluggy-1.7.0 -- <python>/bin/python
 rootdir: <repo>
 plugins: anyio-4.16.0
 collecting ... collected 141 items
@@ -5515,6 +5447,6 @@ teams/01-data-a/ke2/tests/test_word_freq.py::test_a_changed_part_stops_the_run P
 teams/01-data-a/ke2/tests/test_word_freq.py::test_out_must_be_inside_out_and_empty PASSED [ 99%]
 teams/01-data-a/ke2/tests/test_word_freq.py::test_text_sha256_ignores_crlf PASSED [100%]
 
-============================= 141 passed in 1.18s ==============================
+============================= 141 passed in 1.24s ==============================
 exit: 0
 
