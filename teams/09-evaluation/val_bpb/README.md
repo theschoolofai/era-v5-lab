@@ -33,7 +33,7 @@ path that gave dry run 2's `val/bpb` 2.0561. `val_bpb.py` only feeds it text or 
 | `check_test_pack.py` | Checks shard files: manifest and file hashes, `.bin` header, index, `docs.parquet` columns, EOS, and (with the tokenizer) that decoded tokens give `n_bytes` |
 | `get_corpus_v1.py` | Downloads one split of corpus-v1 from TSAI's link table (default: the 33 validation shards) and checks every file against the sha256 in its manifest. Resumes; exit code 0 only when all match |
 | `nfc_effect.py` | For the documents that are not NFC: the stored bytes, the bytes after NFC, the difference per pack and lane, and which characters NFC changes |
-| `tests/test_val_bpb.py` | 22 tests, no download or GPU needed: text and shard paths give identical bits (under both rules), shard mode divides by `n_raw_bytes`, a wrong `n_bytes` is refused, lane arithmetic, input discovery, the NFC count, the lane check on every shard (a wrong or missing lane stops the run), the split filter, the reference PASS/FAIL limits, outputs that hold no local folder names, and the two rules (production: EOS start, one EOS target per document with 0 bytes, also when it opens its own window; lab: BOS start, no EOS; the reference check refuses the production rule), and the stage values (`--reference-step` is required; at a `block_size` above Team 5's `EVAL_BATCH_TOKENS` the default batch holds a full window, with the same bits) |
+| `tests/test_val_bpb.py` | 23 tests, no download or GPU needed: text and shard paths give identical bits (under both rules), shard mode divides by `n_raw_bytes`, a wrong `n_bytes` is refused, lane arithmetic, input discovery, the NFC count, the lane check on every shard (a wrong or missing lane stops the run), the split filter, the reference PASS/FAIL limits, outputs that hold no local folder names, and the two rules (production: EOS start, one EOS target per document with 0 bytes, also when it opens its own window; lab: BOS start, no EOS; the reference check refuses the production rule), and the stage values (`--reference-step` and `--max-batch-tokens` are required; a batch of one window and a batch of 4096 give the same bits at `block_size` 16, 24 and 32; a batch below the window stops) |
 | `tests/test_val_bpb_vocab1m.py` | 13 tests at TSAI's final dictionary size (indic3, 1,287,967 ids) with a synthetic dictionary in its layout (1M learned units, TSAI's 12 forced rows, 156,883 extra Indic rows), CPU only (about 30 s, 3 GiB); `VAL_BPB_TEST_VOCAB`, `VAL_BPB_TEST_EXTRA` and `VAL_BPB_TEST_INDIC` give #1503's and #1445's layouts: Team 5's own loader checks every row, dictionary, forced and Indic ids are scored over `n_raw_bytes`, both rules, the batch size does not change the bits, and the stops below. `python tests/test_val_bpb_vocab1m.py <folder>` writes the inputs for a run by hand |
 | `results/`, `logs/` | The runs below |
 
@@ -51,28 +51,28 @@ S=teams/09-evaluation/val_bpb
 # held-out parts of the 38 sample packs: check, score, and measure the NFC effect
 python $S/verify_heldout.py heldout_v0 --manifest teams/01-data-a/jobs/2026-11-02-tokenizer-sample-v0-clean/tokenizer_sample_v0_manifest.json
 python $S/val_bpb.py --packs heldout_v0 --model-config manifest.json --tokenizer tokenizer.json \
-  --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --out out_packs
+  --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_packs
 python $S/nfc_effect.py --packs heldout_v0 --out out_nfc
 
 # corpus-v1 validation shards: download and check against the manifests, check the shard files, score
 python $S/get_corpus_v1.py --tsv corpus_v1_links.tsv --out corpus_v1_validation
 python $S/check_test_pack.py corpus_v1_validation --tokenizer tokenizer.json
 python $S/val_bpb.py --shards corpus_v1_validation --model-config manifest.json --tokenizer tokenizer.json \
-  --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --out out_shards
+  --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_shards
 
 # reference check: heldout_v1 against a run's metrics.jsonl, with PASS/FAIL (ALL ±0.001, groups ±0.002, counts equal)
 python $S/val_bpb.py --jsonl teams/05-architecture/heldout_v1/data/heldout_v1.jsonl \
   --sources teams/05-architecture/heldout_v1/data/heldout_v1_sources.jsonl \
   --reference-metrics metrics.jsonl --reference-step <step> \
   --model-config manifest.json --tokenizer tokenizer.json --checkpoint <checkpoint.pt> \
-  --weights-sha256 <final_model_sha256> --device <the trainer's device> --out out_reference
+  --weights-sha256 <final_model_sha256> --device <the trainer's device> --max-batch-tokens <tokens> --out out_reference
 ```
 
 Stage values (TSAI's rule, 6 Dec): no window, batch or step is fixed in the code. The window is the model config's
-`block_size`. `--reference-step` has no default, and `--reference-metrics` needs it. Without `--max-batch-tokens` the
-scoring batch is Team 5's `EVAL_BATCH_TOKENS` (4096) or `block_size`, whichever is larger, so a full window always fits
-(Team 5's `evaluate()` stops on a wider window). A given `--max-batch-tokens` is used as given. The run prints both
-values, and the header records them (`segmentation`, `max_batch_tokens`).
+`block_size`. `--reference-step` has no default, and `--reference-metrics` needs it. `--max-batch-tokens` (tokens per
+scoring batch) is required too, and is used as given: it must hold one full window, or Team 5's `evaluate()` stops
+("Evaluation window exceeds token budget"). Any value that holds a window gives the same bits. The run prints both
+values, and the header records them (`segmentation`, `max_batch_tokens`, and the command).
 
 Add `--repo <lab checkout>` when the scripts run from outside the repo. `--random-init` (instead of `--checkpoint`)
 and `--max-docs-per-pack N` are for plumbing tests only; their bits per byte mean nothing and the outputs say so.
