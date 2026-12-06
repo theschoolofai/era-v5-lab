@@ -2,7 +2,7 @@
 
 Code for Team 1's D6 experiment: train the same small dense LM on several data mixes, score each on the lab's
 held-out text, and say which mix is better and by how much. The Modal path has been run: the probe of 29 Nov (one GPU,
-146k tokens/s compute only, the cuDNN masked-attention self-test passed) and full 100M-token runs, about $0.98 each. The tests use synthetic
+146k tokens/s compute only, the cuDNN masked-attention self-test passed) and full 100M-token runs. The tests use synthetic
 shards; one 60-step MPS smoke run used the real D6 shards (see "Smoke run").
 
 **Indic ruling.** TSAI, G1, 29 Nov 14:12Z: the Indic share is 8% of every batch, with the translated `sangraha-s` packs inside
@@ -60,7 +60,7 @@ fall outside the range of weights actually tried.
 | `modal_app.py` | Modal app: probe, and train + eval for a list of (arm, seed) on a GPU, with a cost guard. Run on Modal (probe 29 Nov, 100M-token runs). |
 | `../weights/*.yaml` | the eight mixes: B0, Cup, Mup, Sup, Aup, Eup, Cdn, E30C42 (Indic 0.08 in each); `caps.yaml` (floor, supply caps) |
 | `reuse.py` | is a finished run on the Modal Volume the run asked for? (identity of code, config, mix, doc weights, shards, token budget, eval inputs; see "Re-using a finished run") |
-| `tests/` | 185 tests, no network, no Modal; three read real files and skip without them (182 pass + 3 skipped): `D6_REAL_SHARDS=<the shards folder>` for the context-length test on real document lengths, `PROXY_TOKENIZER` for the heldout_v1 totals test, `D6_REAL_RUNS=<runs dir>` (the 16 real runs, `<arm>/s<seed>/run_manifest.json` + `eval/`) for the reuse check against them |
+| `tests/` | 187 tests, no network, no Modal; three read real files and skip without them (184 pass + 3 skipped): `D6_REAL_SHARDS=<the shards folder>` for the context-length test on real document lengths, `PROXY_TOKENIZER` for the heldout_v1 totals test, `D6_REAL_RUNS=<runs dir>` (the 16 real runs, `<arm>/s<seed>/run_manifest.json` + `eval/`) for the reuse check against them |
 
 The weights of Mup, Aup and Eup, as listed in the plan, summed to 0.999; `english` is 0.453, 0.472 and 0.651 (listed:
 0.452, 0.471, 0.65) so each sums to 1.0. Cdn (english .52, code .10, code-adjacent .08, math .12, science .10) and E30C42
@@ -91,7 +91,7 @@ $PY analyze.py --runs-dir ~/d6-runs --baseline B0 --out ~/d6-runs/analysis      
 
 `caps.yaml` (all keys optional): `floor: 0.02`, `fixed: {indic: 0.08}`, `caps: {math: 0.20, english: 0.70}`, `objective: {english: 1, ...}`.
 
-Modal (needs `modal setup` first; the probe and the 100M-token runs have been run this way). `modal_app.py` reads the GPU class from the environment variable `GPU_CLASS` (no GPU name is written in the file; every `modal run` below needs it, for example `GPU_CLASS=<class> modal run ...`, and the app stops with a message if it is unset). The cost guard's `$4.30`/h is the price of the class the runs used; `--gpu-usd-h` overrides it. Each function has a timeout (probe 20 min, a run 75 min), no retries, 4 CPUs
+Modal (needs `modal setup` first; the probe and the 100M-token runs have been run this way). `modal_app.py` reads the GPU class from the environment variable `GPU_CLASS` (no GPU name is written in the file; every `modal run` below needs it, for example `GPU_CLASS=<class> modal run ...`, and the app stops with a message if it is unset). The cost guard needs three numbers and has no built-in value for any of them (no amount is written in the file): the hourly rate of the class (`--gpu-usd-h`, or the environment variable `GPU_USD_PER_HOUR`), the limit on the estimate (`--max-usd` or `MAX_USD`) and the limit on the worst case (`--max-worst-usd` or `MAX_WORST_USD`). If one is missing the guard stops and names it. Each function has a timeout (probe 20 min, a run 75 min), no retries, 4 CPUs
 and at most 4 parallel containers (1 for the probe); jobs copy the shards from the Volume to the container's local disk first.
 
 ```
@@ -108,11 +108,12 @@ modal run modal_app.py::probe
 # 3. the runs: 8 arms x seeds 1234,1235 x 100,000,000 tokens (16 jobs). First, (arm, seed) jobs whose run_manifest.json and eval outputs
 #    are already on the Volume are dropped (and listed). The cost guard then counts only the remaining jobs: it reads the latest probe's
 #    wall-clock tok/s from the Volume (an older probe without it is used with a warning; or --tok-s) and refuses if
-#    n_jobs x (tokens / tok_s / 3600 + 0.05 h) x $4.30/h is above --max-usd (default 10), or if the WORST case (every job running to its
-#    --timeout-min) is above --max-worst-usd (default 25). It prints a recommended --timeout-min (2 x estimated minutes per job + 5):
-#    with the default 75 min the worst case of 16 jobs is $86, so pass the recommendation.
+#    n_jobs x (tokens / tok_s / 3600 + 0.05 h) x the hourly rate (--gpu-usd-h) is above --max-usd, or if the WORST case (every job running to its
+#    --timeout-min) is above --max-worst-usd (all three from the flags or from GPU_USD_PER_HOUR, MAX_USD, MAX_WORST_USD; none has a default).
+#    It prints a recommended --timeout-min (2 x estimated minutes per job + 5): with the default 75 min the worst case is far above the
+#    estimate, so pass the recommendation.
 #    Use --detach so the runs survive a closed terminal.
-modal run --detach modal_app.py::main [--tok-s 150000 --max-usd 20 --max-worst-usd 25 --timeout-min 75 --max-containers 4 --gpu-usd-h 4.30 --dry-run]
+modal run --detach modal_app.py::main [--tok-s 150000 --max-usd <limit> --max-worst-usd <limit> --gpu-usd-h <rate per hour> --timeout-min 75 --max-containers 4 --dry-run]
 
 #    With per-document weights (D5): upload the file once, then name it; every job in the call uses it and its runs are filed as <arm>+<file stem>-<sha8 of the file> (`upload_doc_weights` refuses to overwrite a different file of the same name unless `--force`):
 modal run modal_app.py::upload_doc_weights --file ~/d5/drop_lowest_quartile.csv

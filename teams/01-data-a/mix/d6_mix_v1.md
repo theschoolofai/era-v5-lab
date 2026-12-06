@@ -280,11 +280,11 @@ Everything is under `teams/01-data-a/mix/` (paths in the bullets are relative to
 * Run files and analysis output: `results/d6_v1/runs/<arm>/s<seed>/` (manifest, sampler and score summaries, flat, no subfolder) and `results/d6_v1/analysis/`. The scripts that make the fit SEs, leave-one-out and the parameter bootstrap are in `results/d6_v1/scripts/` (they import `analyze.py` read-only).
 * Per-document scores, training curves and the other evidence files (7 files, about 27 MB) are in `evidence/`; `evidence/README.md` lists each with its sha256. The unpacking and analysis commands (check the files with `shasum -a 256`, unpack the docs tar with `-C teams/01-data-a/mix/results/d6_v1/runs`, run `analyze.py` with `--runs-dir teams/01-data-a/mix/results/d6_v1/runs --out teams/01-data-a/mix/results/d6_v1/analysis`, run it again with `--caps teams/01-data-a/mix/weights/caps_noindic.yaml` for W1, then the four scripts) are in `teams/01-data-a/mix/results/d6_v1/README.md`; they are not repeated here. The 22 `run_manifest.json` files were scrubbed of the device name only (`evidence/README.md` has the old and new sha256 of each).
 
-Tests: `PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider teams/01-data-a/mix/proxy/tests -q` gives 185 tests: 182 pass and 3 are skipped without the real data files (they run when `D6_REAL_SHARDS`, `PROXY_TOKENIZER` and `D6_REAL_RUNS` are set; see `proxy/README.md`). Training one run (Modal path `proxy/modal_app.py`) is described in `proxy/README.md`.
+Tests: `PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider teams/01-data-a/mix/proxy/tests -q` gives 187 tests: 184 pass and 3 are skipped without the real data files (they run when `D6_REAL_SHARDS`, `PROXY_TOKENIZER` and `D6_REAL_RUNS` are set; see `proxy/README.md`). Training one run (Modal path `proxy/modal_app.py`) is described in `proxy/README.md`.
 
-## 11. Cost
+## 11. Compute used
 
-About $15 to $16 of Modal GPU time for the probe and the 16 runs (about 11 minutes of training plus scoring per run; the GPU at $4.30/h in the cost guard). The check runs (W1 x 3, B0 seed 1236, Sswap x 2) cost $6.90 of December credit in all (billed $0): $5.53 for the six runs and $1.37 for a first launch lost when the Mac running the launcher went to sleep (see `results/d6_v1/analysis/check/prelaunch.md`).
+The probe and the 16 runs took about 11 minutes of training plus scoring per run on one GPU. The check runs (W1 x 3, B0 seed 1236, Sswap x 2) were six more runs; a first launch of them was lost when the Mac running the launcher went to sleep and they were launched again (see `results/d6_v1/analysis/check/prelaunch.md`).
 
 ## 12. W1 against production supply (#959) and the Indic split (#1038)
 

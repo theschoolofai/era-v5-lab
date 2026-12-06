@@ -47,6 +47,15 @@ def M():
 
 
 @pytest.fixture(autouse=True)
+def guard_settings(monkeypatch):
+    """The cost guard has no built-in rate or limit (modal_app.py writes no amount); it takes them from `--gpu-usd-h`, `--max-usd`, `--max-worst-usd`
+    or the environment. Unless a test says otherwise: a rate of 1 per hour (so an estimate is simply GPU-hours) and limits far above every estimate here."""
+    monkeypatch.setenv("GPU_USD_PER_HOUR", "1")
+    monkeypatch.setenv("MAX_USD", "1000")
+    monkeypatch.setenv("MAX_WORST_USD", "1000")
+
+
+@pytest.fixture(autouse=True)
 def nothing_on_the_volume(M, monkeypatch):
     """Unless a test says otherwise the Volume holds no finished runs and a finished run is the run asked for (and nothing here reaches Modal)."""
     monkeypatch.setattr(M, "_volume_run_files", lambda arm, seed: set())
@@ -95,35 +104,61 @@ def test_defaults_are_100m_tokens_two_seeds_eight_arms_and_no_1b(M):
     assert M.DEFAULT_ARMS.split(",") == ["B0", "Cup", "Mup", "Sup", "Aup", "Eup", "Cdn", "E30C42"]
     src = (PROXY / "modal_app.py").read_text()
     assert "1000000000" not in src and "1,000,000,000" not in src and "1_000_000_000" not in src
-    assert M.GPU_USD_PER_HOUR == 4.30 and M.DEFAULT_MAX_USD == 10.0 and M.DEFAULT_MAX_WORST_USD == 25.0
+    assert not hasattr(M, "GPU_USD_PER_HOUR") and not hasattr(M, "DEFAULT_MAX_USD") and not hasattr(M, "DEFAULT_MAX_WORST_USD")  # no amount in the file
 
 
 def test_cost_formula_and_refusals(M):
-    assert M.estimate_cost_usd(16, 100e6, 100_000) == pytest.approx(16 * (100e6 / 100_000 / 3600 + 0.05) * 4.30)
+    one_hour = lambda n, tok_s: n * (100e6 / tok_s / 3600 + 0.05)  # GPU-hours of n jobs of 100M tokens: the estimate at a rate of 1 per hour
+    assert M.estimate_cost_usd(16, 100e6, 100_000, 1.0) == pytest.approx(one_hour(16, 100_000))
+    assert M.estimate_cost_usd(16, 100e6, 100_000, 2.5) == pytest.approx(2.5 * one_hour(16, 100_000))
     with pytest.raises(SystemExit, match="no probe throughput"):
         M.check_budget(16, 100e6, None)
     with pytest.raises(SystemExit, match="no probe throughput"):
         M.check_budget(16, 100e6, 0)
+    est = one_hour(16, 100_000)
     with pytest.raises(SystemExit, match="REFUSED.*max-usd"):
-        M.check_budget(16, 100e6, 100_000, max_usd=10)  # about $27
-    est, msg = M.check_budget(16, 100e6, 300_000, max_usd=10, timeout_min=20)  # 16 x (0.0926 + 0.05) h x 4.30 = $9.8; worst 16 x 20/60 x 4.3 = $22.9
-    assert est == pytest.approx(16 * (100e6 / 300_000 / 3600 + 0.05) * 4.30) and est < 10 and "worst case" in msg
-    est, _ = M.check_budget(16, 100e6, 100_000, max_usd=100, usd_per_hour=2.0, max_worst_usd=100)  # --gpu-usd-h and --max-usd are overridable
-    assert est == pytest.approx(16 * (100e6 / 100_000 / 3600 + 0.05) * 2.0)
+        M.check_budget(16, 100e6, 100_000, max_usd=est / 2, usd_per_hour=1.0, max_worst_usd=1000)
+    est = one_hour(16, 300_000)
+    got, msg = M.check_budget(16, 100e6, 300_000, max_usd=est * 1.1, usd_per_hour=1.0, timeout_min=20, max_worst_usd=16 * 20 / 60 * 1.1)
+    assert got == pytest.approx(est) and "worst case" in msg
+    got, _ = M.check_budget(16, 100e6, 100_000, max_usd=1000, usd_per_hour=2.0, max_worst_usd=1000)  # the rate is a parameter: scales the estimate
+    assert got == pytest.approx(2.0 * one_hour(16, 100_000))
     with pytest.raises(SystemExit, match="longer than --timeout-min"):
-        M.check_budget(1, 100e6, 20_000, max_usd=100, timeout_min=75)  # 83 min + overhead > 75
+        M.check_budget(1, 100e6, 20_000, max_usd=1000, usd_per_hour=1.0, timeout_min=75, max_worst_usd=1000)  # 83 min + overhead > 75
 
 
 def test_worst_case_guard_and_the_timeout_recommendation(M):
     # 16 jobs, 100M tokens at 300k tok/s: 5.6 + 3 = 8.6 min each -> recommend 2 x 9 + 5 = 23 min (2 x 8.6 + 5 = 22.2, rounded up)
-    with pytest.raises(SystemExit) as e:  # the default 75 min timeout: worst case 16 x 1.25 h x 4.30 = $86
-        M.check_budget(16, 100e6, 300_000, max_usd=10)
-    assert "REFUSED: worst case $86.00 above --max-worst-usd 25.0" in str(e.value) and "recommended --timeout-min 23" in str(e.value)
-    est, msg = M.check_budget(16, 100e6, 300_000, max_usd=10, timeout_min=23, max_worst_usd=26.5)  # 16 x 23/60 x 4.3 = $26.4
-    assert "recommended --timeout-min 23 (2 x 9 + 5)" in msg and "$26.37" in msg
+    worst_75 = 16 * 75 / 60  # GPU-hours if every job runs to the default 75 min timeout (rate 1 per hour)
+    with pytest.raises(SystemExit) as e:
+        M.check_budget(16, 100e6, 300_000, max_usd=1000, usd_per_hour=1.0, max_worst_usd=worst_75 / 2)
+    assert f"REFUSED: worst case ${worst_75:.2f} above --max-worst-usd {worst_75 / 2}" in str(e.value) and "recommended --timeout-min 23" in str(e.value)
+    worst_23 = 16 * 23 / 60
+    est, msg = M.check_budget(16, 100e6, 300_000, max_usd=1000, usd_per_hour=1.0, timeout_min=23, max_worst_usd=worst_23 * 1.01)
+    assert "recommended --timeout-min 23 (2 x 9 + 5)" in msg and f"${worst_23:.2f}" in msg
     with pytest.raises(SystemExit, match="worst case"):
-        M.check_budget(16, 100e6, 300_000, max_usd=10, timeout_min=23, max_worst_usd=26.0)
+        M.check_budget(16, 100e6, 300_000, max_usd=1000, usd_per_hour=1.0, timeout_min=23, max_worst_usd=worst_23 * 0.99)
     assert M.recommended_timeout_min(8.6) == 23 and M.recommended_timeout_min(10) == 25
+
+
+def test_rate_and_limits_come_from_the_flag_or_the_environment_and_a_missing_one_stops_the_guard(M, monkeypatch):
+    args = dict(n_jobs=2, tokens=1e6, tok_s=200_000)
+    for env, flag in (("GPU_USD_PER_HOUR", "--gpu-usd-h"), ("MAX_USD", "--max-usd"), ("MAX_WORST_USD", "--max-worst-usd")):
+        monkeypatch.delenv(env)
+        with pytest.raises(SystemExit) as e:  # neither a flag nor the variable: the guard names both and nothing is launched
+            M.check_budget(**args)
+        assert env in str(e.value) and flag in str(e.value) and "Nothing was launched" in str(e.value)
+        monkeypatch.setenv(env, "not a number")
+        with pytest.raises(SystemExit, match=f"{env} must be a number"):
+            M.check_budget(**args)
+        monkeypatch.setenv(env, "0")
+        with pytest.raises(SystemExit, match=f"{env} must be a number greater than 0"):
+            M.check_budget(**args)
+        monkeypatch.setenv(env, "1000" if env != "GPU_USD_PER_HOUR" else "1")
+    monkeypatch.setenv("GPU_USD_PER_HOUR", "3")  # the variable alone is enough ...
+    est3, _ = M.check_budget(**args)
+    est1, _ = M.check_budget(**args, usd_per_hour=1.0)  # ... and a flag wins over it
+    assert est3 == pytest.approx(3 * est1)
 
 
 def fake_fn(results):
@@ -161,7 +196,7 @@ def test_main_reports_each_failure(M, monkeypatch, capsys):
 def test_dry_run_launches_nothing(M, monkeypatch, capsys):
     fn = fake_fn([])
     monkeypatch.setattr(M, "run_arm", fn)
-    M.main(tokens=1_000_000, tok_s=200_000, dry_run=True, max_worst_usd=100)
+    M.main(tokens=1_000_000, tok_s=200_000, dry_run=True)
     assert not fn.with_options.called and "dry run" in capsys.readouterr().out
 
 
@@ -196,8 +231,19 @@ def test_nothing_to_launch_when_everything_is_finished_even_without_a_throughput
 def test_worst_case_refusal_in_main_launches_nothing(M, monkeypatch):
     fn = fake_fn([])
     monkeypatch.setattr(M, "run_arm", fn)
+    monkeypatch.setenv("MAX_WORST_USD", str(16 * 75 / 60 / 2))  # 16 jobs, default 75 min timeout, rate 1 per hour: half of the worst case
     with pytest.raises(SystemExit, match="worst case"):
-        M.main(tokens=100_000_000, tok_s=300_000, max_usd=10)  # 16 jobs, default 75 min timeout
+        M.main(tokens=100_000_000, tok_s=300_000)
+    assert not fn.with_options.called
+
+
+def test_main_without_a_rate_or_limit_launches_nothing(M, monkeypatch):
+    fn = fake_fn([])
+    monkeypatch.setattr(M, "run_arm", fn)
+    monkeypatch.delenv("GPU_USD_PER_HOUR")
+    with pytest.raises(SystemExit, match="GPU_USD_PER_HOUR"):
+        M.main(arms="B0", seeds="1234", tokens=1_000_000, tok_s=200_000)
+    M.main(arms="B0", seeds="1234", tokens=1_000_000, tok_s=200_000, gpu_usd_h=1.0, dry_run=True)  # the flag is enough
     assert not fn.with_options.called
 
 

@@ -57,4 +57,4 @@ A measurement only. It gives the B0 range over 3 seeds, which becomes the thresh
 
 The production mix stays as it is. W1 stays a candidate until three things are done: the check runs, a feasible production mix (supply and the four-read limit, from #959), and TSAI's approval. A refit with the new runs may be reported, labelled as secondary; it does not replace the decision above.
 
-**Cost:** about $1 per run on Modal (one GPU, about 11 minutes of training plus staging and scoring; timeout 23 minutes), about $6 in all.
+**Compute:** six runs on Modal (one GPU, about 11 minutes of training plus staging and scoring each; timeout 23 minutes).

@@ -1,7 +1,7 @@
 """Modal app for the D6 proxy runs: train_proxy.py + eval_proxy.py for a list of (arm, seed) on one cloud GPU.
 
 Run on Modal: the probe of 29 Nov (one cloud GPU: 146k tokens/s compute only, the cuDNN masked-attention self-test passed) and full 100M-token
-runs (about $0.98 each). Nothing executes until someone runs `modal run` / `modal deploy` on it.
+runs. Nothing executes until someone runs `modal run` / `modal deploy` on it.
 
 Money safety (this app starts paid GPUs):
 * every function has a hard timeout (probe 20 min; a full run 75 min by default, `--timeout-min` overrides), `retries=0`,
@@ -10,13 +10,16 @@ Money safety (this app starts paid GPUs):
   with the run asked for (reuse.py: the code files that decide the result, the training config, the mix, the doc-weights file, the train
   shards, the token budget, the eval inputs). If anything differs it prints the run and the old/new values and exits 1 before the cost guard:
   nothing is launched, overwritten or deleted. A finished run that matches (manifest and eval outputs on the Volume) is dropped (and `main`
-  says which); a folder with a manifest but no eval outputs that matches is run again as before. Then it estimates the cost of the REMAINING jobs before it launches anything. It refuses above `--max-usd` (default 10), when
-  the WORST case (every remaining job running to its `--timeout-min`) is above `--max-worst-usd` (default 25), or when no probe
+  says which); a folder with a manifest but no eval outputs that matches is run again as before. Then it estimates the cost of the REMAINING jobs before it launches anything. It refuses above `--max-usd`, when
+  the WORST case (every remaining job running to its `--timeout-min`) is above `--max-worst-usd`, or when no probe
   throughput is known (latest probe on the Volume, or `--tok-s`):
-      cost = n_jobs x (tokens / tok_s / 3600 + 0.05 h overhead) x GPU $/h (4.30 = $3.95 GPU + CPU and memory, `--gpu-usd-h`)
+      cost = n_jobs x (tokens / tok_s / 3600 + 0.05 h overhead) x the hourly rate of the GPU class (`--gpu-usd-h`)
+  No amount is written in this file: the rate and both limits are given as `--gpu-usd-h`, `--max-usd` and `--max-worst-usd` or, if the flag
+  is left out, by the environment variables GPU_USD_PER_HOUR, MAX_USD and MAX_WORST_USD. If one of them is missing the guard stops and
+  names it; nothing is launched.
   The throughput is the WALL-CLOCK tokens/s of the probe (batch fetch and logging included); an old probe_result.json
   that only has the compute-only figure is accepted with a warning. It prints a recommended `--timeout-min`
-  (2 x estimated minutes per job + 5): the default 75 min timeout makes the worst case of 16 jobs $86, so set it.
+  (2 x estimated minutes per job + 5): the default 75 min timeout makes the worst case much larger than that, so set it.
 * jobs run with return_exceptions=True: one failed job does not cancel the others, and each failure is reported.
 
 Layout of the Modal Volume `g1-d6-proxy` (mounted at /vol):
@@ -32,7 +35,7 @@ Inside a job the needed shards and heldout_v1 are first copied from the Volume t
 written to local disk and copied back at the end (the manifest last), so a job killed half way leaves no run_manifest.json.
 
 Commands (from teams/01-data-a/mix/proxy; every one needs the environment variable GPU_CLASS, the Modal GPU class, e.g. `GPU_CLASS=<class> modal run ...`;
-the cost guard's $/h, GPU_USD_PER_HOUR, is the price of the class the runs used, and `--gpu-usd-h` overrides it):
+the cost guard also needs the hourly rate of that class, the estimate limit and the worst-case limit, see above):
     modal run modal_app.py::upload --shards-dir <the shards folder of d6-sample33-noh3> --heldout-dir <heldout_v1/data> --tokenizer <tokenizer.json>
     modal run modal_app.py::probe                       # 300 steps of B0 + H1 eval + device self-test; writes a fresh probe folder
     modal run --detach modal_app.py::main               # 8 arms x seeds 1234,1235 x 100M tokens, after the cost guard
@@ -74,11 +77,8 @@ GPU_CLASS = os.environ.get("GPU_CLASS", "")  # Modal's name for the GPU class, r
 if not GPU_CLASS and modal.is_local():
     raise SystemExit("modal_app.py: set the environment variable GPU_CLASS to the Modal GPU class to run on (the `gpu=` argument of "
                      "Modal's functions), for example `GPU_CLASS=<class> modal run modal_app.py::probe`. Nothing was launched.")
-GPU_USD_PER_HOUR = 4.30  # GPU $3.95/h plus 4 CPUs and memory, rounded up
 STARTUP_TIMEOUT_S = 15 * 60  # Modal otherwise lets a container spend up to `timeout` starting
 OVERHEAD_HOURS = 0.05  # image start, staging the shards, evaluation: added to every job in the estimate
-DEFAULT_MAX_USD = 10.0
-DEFAULT_MAX_WORST_USD = 25.0
 DEFAULT_ARMS = "B0,Cup,Mup,Sup,Aup,Eup,Cdn,E30C42"
 DEFAULT_SEEDS = "1234,1235"
 DEFAULT_TOKENS = 100_000_000
@@ -86,8 +86,26 @@ PROBE_STEPS = 300
 
 
 # ------------------------------------------------------------------------------------------------- cost guard
-def estimate_cost_usd(n_jobs, tokens, tok_s, usd_per_hour=GPU_USD_PER_HOUR, overhead_hours=OVERHEAD_HOURS):
-    """n_jobs x (tokens / tok_s / 3600 + overhead hours) x $/h."""
+def money_setting(value, env_name, flag):
+    """The rate or limit of the cost guard: `value` if it was given (> 0), else the environment variable `env_name`, else stop.
+    No amount is written in this file, so a missing one must stop the guard (and with it the launch), not fall back to a default."""
+    if value and value > 0:
+        return float(value)
+    raw = os.environ.get(env_name, "").strip()
+    if not raw:
+        raise SystemExit(f"cost guard: no {flag} given and the environment variable {env_name} is not set. Give one of them "
+                         f"(a number greater than 0). Nothing was launched.")
+    try:
+        got = float(raw)
+    except ValueError:
+        got = 0.0
+    if not got > 0 or not math.isfinite(got):
+        raise SystemExit(f"cost guard: the environment variable {env_name} must be a number greater than 0 (it is {raw!r}). Nothing was launched.")
+    return got
+
+
+def estimate_cost_usd(n_jobs, tokens, tok_s, usd_per_hour, overhead_hours=OVERHEAD_HOURS):
+    """n_jobs x (tokens / tok_s / 3600 + overhead hours) x rate per hour."""
     return n_jobs * (tokens / tok_s / 3600.0 + overhead_hours) * usd_per_hour
 
 
@@ -96,13 +114,15 @@ def recommended_timeout_min(per_job_min):
     return int(math.ceil(2 * per_job_min + 5))
 
 
-def check_budget(n_jobs, tokens, tok_s, max_usd=DEFAULT_MAX_USD, usd_per_hour=GPU_USD_PER_HOUR, timeout_min=DEFAULT_RUN_TIMEOUT_MIN,
-                 max_worst_usd=DEFAULT_MAX_WORST_USD):
-    """Returns (estimate, message). Raises SystemExit: no known throughput, estimate above max_usd, jobs longer than the timeout,
-    or the worst case (every job running to its timeout) above max_worst_usd."""
+def check_budget(n_jobs, tokens, tok_s, max_usd=None, usd_per_hour=None, timeout_min=DEFAULT_RUN_TIMEOUT_MIN, max_worst_usd=None):
+    """Returns (estimate, message). Raises SystemExit: no known throughput, no rate or limit (argument or environment variable),
+    estimate above max_usd, jobs longer than the timeout, or the worst case (every job running to its timeout) above max_worst_usd."""
     if not tok_s or tok_s <= 0:
         raise SystemExit("cost guard: no probe throughput known. Run `modal run modal_app.py::probe` first (it writes "
                          "probe_result.json to the Volume) or pass --tok-s <tokens per second>. Nothing was launched.")
+    usd_per_hour = money_setting(usd_per_hour, "GPU_USD_PER_HOUR", "--gpu-usd-h")
+    max_usd = money_setting(max_usd, "MAX_USD", "--max-usd")
+    max_worst_usd = money_setting(max_worst_usd, "MAX_WORST_USD", "--max-worst-usd")
     est = estimate_cost_usd(n_jobs, tokens, tok_s, usd_per_hour)
     per_job_min = (tokens / tok_s / 3600.0 + OVERHEAD_HOURS) * 60
     worst = n_jobs * timeout_min / 60.0 * usd_per_hour  # every job running to its timeout
@@ -509,10 +529,11 @@ def probe(arm: str = "B0", steps: int = PROBE_STEPS):
 
 @app.local_entrypoint()
 def main(arms: str = DEFAULT_ARMS, seeds: str = DEFAULT_SEEDS, tokens: int = DEFAULT_TOKENS, tok_s: float = 0.0,
-         max_usd: float = DEFAULT_MAX_USD, gpu_usd_h: float = GPU_USD_PER_HOUR, timeout_min: int = DEFAULT_RUN_TIMEOUT_MIN,
+         max_usd: float = 0.0, gpu_usd_h: float = 0.0, timeout_min: int = DEFAULT_RUN_TIMEOUT_MIN,
          max_containers: int = DEFAULT_MAX_CONTAINERS, no_h2: bool = False, eval_every: int = 0, dry_run: bool = False,
-         max_worst_usd: float = DEFAULT_MAX_WORST_USD, doc_weights: str = ""):
+         max_worst_usd: float = 0.0, doc_weights: str = ""):
     """One cloud GPU job per (arm, seed) not yet finished on the Volume, after the cost guard. Launch with `modal run --detach modal_app.py::main`.
+    `--max-usd`, `--max-worst-usd` and `--gpu-usd-h` (0 = not given) fall back to MAX_USD, MAX_WORST_USD and GPU_USD_PER_HOUR; the guard stops if one is missing.
     `--doc-weights <name>`: every job trains with /vol/doc_weights/<name> (per-document weights); the runs are filed as <arm>+<name stem>-<sha8 of the file>."""
     check_doc_weights_name(doc_weights)
     arm_list, seed_list = [a for a in arms.split(",") if a], [int(s) for s in seeds.split(",") if s]

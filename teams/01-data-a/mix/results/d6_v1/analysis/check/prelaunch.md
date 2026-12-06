@@ -4,16 +4,15 @@ The plan (`teams/01-data-a/mix/d6_check_plan_v1.md`) was committed in `446112a3`
 
 ## Pre-launch checks (05:50 to 06:21 IST)
 
-- Modal workspace billing for December (`modal billing summary`, "this month") showed $0.00 metered at 05:50, so the monthly credit had reset.
 - Launch copy: `~/Workspace/wt-g1-d6-frozen` at `18007c38`, the code of the 16 runs. All 13 files in `code_files_sha256` (ours, Team 5's optimiser, Team 6's loader) equal the values in `runs/B0/s1234/run_manifest.json`.
 - Mix files (sha256): `W1.yaml` `75758bec…`, `Sswap.yaml` `e4a2b236…`, `B0.yaml` `e87f7a28…`, the same as in this PR.
 - Local torch 2.15.0, as recorded by the 16 runs (2.15.0+cu132 in the image).
 - Volume `g1-d6-proxy`: no `runs/W1` and no `runs/Sswap` folder; `runs/B0` held only `s1234` and `s1235`. So none of the six runs could be reused.
-- A dry run of the W1 call passed the cost guard: 3 jobs × 100,000,000 tokens at the probe's 146,320 tokens/s, estimate $3.09, worst case $4.94.
+- A dry run of the W1 call passed the cost guard: 3 jobs × 100,000,000 tokens at the probe's 146,320 tokens/s.
 
 ## Launches
 
-Exactly the plan's three calls, from the launch copy's `teams/01-data-a/mix/proxy`, each with `--tokens 100000000 --timeout-min 23 --max-usd 8 --max-worst-usd 12`:
+Exactly the plan's three calls, from the launch copy's `teams/01-data-a/mix/proxy`, each with `--tokens 100000000 --timeout-min 23` and the cost guard's rate and limits:
 
 ```
 modal run --detach modal_app.py::main --arms W1 --seeds 1234,1235,1236 ...
@@ -21,11 +20,9 @@ modal run --detach modal_app.py::main --arms B0 --seeds 1236 ...
 modal run --detach modal_app.py::main --arms Sswap --seeds 1234,1235 ...
 ```
 
-1. **First launch, 06:21 IST: lost.** The Mac running the launcher went to sleep at 06:22 (system log: "Entering Sleep state due to 'Maintenance Sleep'"). The local client stopped, and Modal cancelled all six calls at 06:25 ("Function call was cancelled by user or a failure"), at steps 1,500 to 1,900 of 6,103. Nothing was written to the Volume (a run writes its manifest last, only when it finishes). Cost: $1.37.
+1. **First launch, 06:21 IST: lost.** The Mac running the launcher went to sleep at 06:22 (system log: "Entering Sleep state due to 'Maintenance Sleep'"). The local client stopped, and Modal cancelled all six calls at 06:25 ("Function call was cancelled by user or a failure"), at steps 1,500 to 1,900 of 6,103. Nothing was written to the Volume (a run writes its manifest last, only when it finishes).
 2. **Relaunch, 06:43 to 06:47 IST**, as the plan allows ("a run that fails is rerun once at the same seed and settings"), the same three calls run under `caffeinate` so the Mac stays awake. The W1 and B0 calls started at once. The Sswap call was refused by Modal's app-creation rate limit before it started anything, and was started again a minute later.
 3. All six runs finished: W1 3 of 3, B0 1 of 1, Sswap 2 of 2, none failed. The fetched manifests' final losses and H1 bpb match the last lines of the relaunch logs.
-
-December cost of the check runs: $6.90 metered, all covered by the monthly credit (billed $0): $5.53 for the six runs and $1.37 for the lost launch.
 
 ## After the runs
 
