@@ -43,7 +43,11 @@ print(f"mismatches against Team 5 raw_token_bytes: {len(bad5)}; against Team 4 r
 print("forced rows, bytes and lengths:", [(r.decode(), len(r)) for r in forced])
 try:
     from tokenizers import Tokenizer
-    t = Tokenizer.from_file(os.path.join(edir, "tokenizer.json")); print("Hugging Face tokenizers loads the file; vocab size (with added)", t.get_vocab_size())
+    t = Tokenizer.from_file(os.path.join(edir, "tokenizer.json")); hv = t.get_vocab(with_added_tokens=True)
+    id_bad = [i for i in D if i in id2piece and hv.get(id2piece[i]) != i]
+    print("Hugging Face tokenizers loads the file; vocab size (with added)", t.get_vocab_size(), "; ids that differ between the file and the library:", len(id_bad), id_bad[:5])
+    fz = [(i, id2piece.get(i), hv.get(id2piece.get(i))) for i in range(1131072, 1131084) if i in id2piece]; print("forced rows with their own entry (id, piece, library id):", fz)
+    if id_bad: bad5 = bad5 + id_bad
 except Exception as e:
     print("Hugging Face tokenizers did not load the file:", type(e).__name__, str(e)[:120])
 sys.exit(1 if (bad5 or bad4) else 0)
