@@ -57,7 +57,7 @@ def NO_PINS(out):
 
 
 def setUpModule():
-    sv.done_record = lambda out, script_commit: {}
+    sv.done_record = lambda out, script_commit, expected=None: {}
     sv.script_commit_of = lambda folder=sv.HERE: COMMIT
 
 
@@ -182,6 +182,98 @@ class Loop(Base):
         c = self.run_once()  # no worker id given: the id kept in the work folder takes back its own claim at once
         self.assertEqual(c, {"done": 1, "failed": 0, "skipped": 2, "claimed_elsewhere": 0})
         self.assertEqual(self.store.get_json(f"state/{third}.json")["attempt"], 2)
+
+    KILL_POINTS = ("after the claim", "during the download", "during stage 00-copy", "during stage 01-rev",
+                   "during the upload", "after the raw files are deleted, before the done marker")
+
+    def test_a_worker_killed_at_any_point_gives_the_same_output_when_run_again(self):
+        """Lab 6, step 2: "Killing the worker in any stage and starting it again gives the same output." The worker stops
+        (KeyboardInterrupt, as in the test above) at each KILL_POINT of the second of three parts, on a local store and
+        on the S3 stub; the same command is run again on the same work folder. The stored outputs are byte-identical to
+        a run that was never stopped, and so are the done markers, except "at" (the time the marker was written)."""
+        m = write_manifests(self.tmp / "m")  # the last stage adds a part's manifests, so the done marker has its pins
+        stages = [{"name": "copy", "cmd": ["{python}", "-I", "-c", "import shutil, sys; shutil.copytree(sys.argv[1], "
+                                           "sys.argv[2], dirs_exist_ok=True)", "{in}", "{out}"]},
+                  {"name": "rev", "cmd": ["{python}", "-I", "-c", "import pathlib, shutil, sys; " + REV + "; shutil."
+                                          "copytree(sys.argv[3], sys.argv[2], dirs_exist_ok=True)", "{in}", "{out}", str(m)]}]
+        pid = self.parts[1]["part"]
+        real_acquire, real_run = sv.Claims.acquire, subprocess.run
+
+        def run(store, work, fetcher=sv.fetch):
+            return RUN(self.queue, store, stages, work, upload=["*.rev", "*.json"], skip=[], fetcher=fetcher,
+                       record=lambda out: _done_record(out, COMMIT, PINS), idle_shutdown=0, poll=0, log=lambda msg: None)
+
+        def stored(store, fake):  # {key: bytes} under out/, and {key: done marker without "at"}
+            objs = ({k[len(store.prefix) + 1:]: v[0] for k, v in fake.objects.items()} if fake else
+                    {p.relative_to(store.root).as_posix(): p.read_bytes() for p in store.root.rglob("*") if p.is_file()})
+            return ({k: v for k, v in objs.items() if k.startswith("out/")},
+                    {k: dict(json.loads(v), at=None) for k, v in objs.items() if k.startswith("done/")})
+
+        def stop_at(point, store, work):  # (patch, fetcher) that stop the worker at `point` of part pid
+            def acquire(claims, p):
+                got = real_acquire(claims, p)
+                if p == pid:
+                    raise KeyboardInterrupt
+                return got
+
+            def fetcher(url, dest):
+                if pid in url:
+                    Path(dest).write_bytes(Path(url).read_bytes()[:100])  # half a file on disk
+                    raise KeyboardInterrupt
+                sv.fetch(url, dest)
+
+            def stage(cmd, *a, **kw):
+                out = work / pid / point.rsplit(" ", 1)[1]
+                if str(out) in cmd[5:6]:  # {out} of this part's stage: it dies with half its output written
+                    (out / "half.rev").write_bytes(b"half")
+                    raise KeyboardInterrupt
+                return real_run(cmd, *a, **kw)
+            uploads, real_put_file, real_put_json = [], store.put_file, store.put_json
+
+            def put_file(key, path, sha):
+                if key.startswith(f"out/{pid}/"):
+                    uploads.append(key)
+                    if len(uploads) == 2:  # the part's second file is stored half-written, then the worker stops
+                        half = self.tmp / "half"
+                        half.write_bytes(Path(path).read_bytes()[:10])
+                        real_put_file(key, half, sv.sha256_file(half))
+                        raise KeyboardInterrupt
+                real_put_file(key, path, sha)
+
+            def put_json(key, obj):
+                if key == f"done/{pid}.json":
+                    self.assertFalse((work / pid).exists())  # the raw files are gone, the done marker not yet written
+                    raise KeyboardInterrupt
+                real_put_json(key, obj)
+            if point == "after the claim":
+                return unittest.mock.patch.object(sv.Claims, "acquire", acquire), sv.fetch
+            if point == "during the download":
+                return contextlib.nullcontext(), fetcher
+            if point.startswith("during stage"):
+                return unittest.mock.patch.object(sv.subprocess, "run", stage), sv.fetch
+            if point == "during the upload":
+                return unittest.mock.patch.object(store, "put_file", put_file), sv.fetch
+            return unittest.mock.patch.object(store, "put_json", put_json), sv.fetch
+        for kind in ("local", "s3"):
+            def new_store(name):
+                fake = FakeS3() if kind == "s3" else None
+                return (sv.S3Store(f"s3://b/corpus/shared/{name}", client=fake) if fake else
+                        sv.LocalStore(self.tmp / kind / name / "corpus" / "shared"), fake)
+            ref, ref_fake = new_store("ref")
+            self.assertEqual(run(ref, self.tmp / kind / "ref-work")["done"], 3)
+            want = stored(ref, ref_fake)
+            self.assertEqual((len(want[0]), len(want[1])), (18, 3))  # 3 .rev files and 3 manifests a part
+            for n, point in enumerate(self.KILL_POINTS):
+                with self.subTest(store=kind, point=point):
+                    store, fake = new_store(f"s{n}")
+                    work = self.tmp / kind / f"work{n}"
+                    patch, fetcher = stop_at(point, store, work)
+                    with self.assertRaises(KeyboardInterrupt), patch:
+                        run(store, work, fetcher)
+                    self.assertFalse(store.exists(f"done/{pid}.json"))
+                    c = run(store, work)
+                    self.assertEqual((c["done"] + c["skipped"], c["failed"]), (3, 0))
+                    self.assertEqual(stored(store, fake), want)
 
     def test_bad_sha256_fails_only_that_part(self):
         parts = json.loads(json.dumps(self.parts))
@@ -2019,7 +2111,8 @@ class UploadGuard(unittest.TestCase):
         self.assertFalse((self.work / "p1").exists())  # given up: deleted
 
 
-TOK, CPL, CLEANER, CFG, SET = ("a" * 64), ("b" * 64), ("c" * 64), ("d" * 64), ("e" * 64)
+PINS = sv.expected_pins(sv.PINS_FILE)  # Lab 6: the run's cleaner and tokenizer (pins_v1.json); main() refuses any other value
+TOK, CPL, CLEANER, CFG, SET = PINS["tokenizer_sha256"], ("b" * 64), PINS["cleaner_sha256"], ("d" * 64), ("e" * 64)
 
 
 def write_manifests(folder, f2_set=None, drop=()):
@@ -2106,6 +2199,52 @@ class DoneRecord(Base):
             self.assertEqual(sv.main(args + ["--script-commit", "f" * 40]), 0)
         self.assertIn("refused: --script-commit 'abc123' is not a 40-character", err.getvalue())
         self.assertEqual(self.store.get_json(f"done/{self.parts[0]['part']}.json")["pins"]["script_commit"], "f" * 40)
+
+    def test_a_part_with_another_cleaner_or_tokenizer_than_pins_v1_is_refused(self):
+        """Lab 6, section 4: "A part whose manifest names a different pin is refused." pins_v1.json holds the full values
+        of cleaner 1.3 and the frozen p1536 tokenizer; main() gives done_record() them, so another value, or a cleaner
+        that is not recorded, leaves the part without a done marker (exit 1), with nothing uploaded."""
+        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "5136c82d", "tokenizer_sha256": "e6b93a93"})
+        m = self.tmp / "m"
+
+        def manifests(cleaner=CLEANER, tokenizer=TOK):
+            shutil.rmtree(m, ignore_errors=True)
+            for p in write_manifests(m).rglob("*.json"):
+                d = json.loads(p.read_text())
+                d["tokenizer_sha256"] = tokenizer
+                if "clean" in d:
+                    d["clean"]["clean_py_sha256"] = cleaner
+                p.write_text(json.dumps(d))
+            return m
+        self.assertEqual(_done_record(manifests(), COMMIT, PINS)["pins"]["cleaner_sha256"], CLEANER)
+        with self.assertRaisesRegex(sv.PinsMissing, r"cleaner_sha256 cccccccccccc, but the run pins 5136c82d1fdd \(pins_v1"):
+            _done_record(manifests(cleaner="c" * 64), COMMIT, PINS)
+        with self.assertRaisesRegex(sv.PinsMissing, r"tokenizer_sha256 aaaaaaaaaaaa, but the run pins e6b93a93a605"):
+            _done_record(manifests(tokenizer="a" * 64), COMMIT, PINS)
+        (manifests() / self.PART).unlink()  # shard manifests only: no cleaner recorded
+        with self.assertRaisesRegex(sv.PinsMissing, "cleaner_sha256: not recorded, the run pins 5136c82d1fdd"):
+            _done_record(m, COMMIT, PINS)
+        self.assertEqual(_done_record(manifests(cleaner="c" * 64), COMMIT)["pins"]["cleaner_sha256"], "c" * 64)  # no `expected`
+        st = self.tmp / "stages.json"
+        st.write_text(json.dumps({"stages": self.copy_stage(manifests(cleaner="c" * 64)), "upload": ["*.json"]}))
+        args = ["run", "--queue", str(self.queue), "--stages", str(st), "--store", str(self.tmp / "corpus" / "shared"),
+                "--worker-class", "shared", "--work", str(self.work), "--idle-shutdown", "0", "--poll", "0",
+                "--script-commit", COMMIT]
+        bad_file = self.tmp / "bad" / "pins_v1.json"
+        bad_file.parent.mkdir()
+        bad_file.write_text(json.dumps({"pins": dict(PINS, cleaner_sha256="5136c82d")}))  # a prefix, not a full sha256
+        err = io.StringIO()
+        with unittest.mock.patch.object(sv, "done_record", _done_record), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            with unittest.mock.patch.object(sv, "PINS_FILE", bad_file):
+                self.assertEqual(sv.main(args), 2)
+            self.assertIn("refused: pins_v1.json: cleaner_sha256 must be a full sha256", err.getvalue())
+            self.assertFalse((self.tmp / "corpus").exists())  # refused before the store is opened
+            self.assertEqual(sv.main(args), 1)  # the run: every part fails
+        self.assertEqual(self.done(), [])
+        self.assertFalse((self.tmp / "corpus" / "shared" / "out").exists())
+        self.assertIn("cleaner_sha256 cccccccccccc, but the run pins 5136c82d1fdd",
+                      self.store.get_json(f"state/{self.parts[0]['part']}.json")["error"])
 
     @unittest.skipUnless(subprocess.run(["git", "--version"], capture_output=True).returncode == 0
                          if shutil.which("git") else False, "git does not run here")

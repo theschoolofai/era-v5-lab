@@ -236,6 +236,14 @@ right after the stages, before the upload: when a pin or count is missing, the p
 what is missing), nothing is uploaded, and no done marker is written. The done marker is still the last write, after
 the last claim renewal (Sourav's note on #1330).
 
+Pins by value (Lab 6, section 4: "A part whose manifest names a different pin is refused"): `pins_v1.json` holds the
+full sha256 of cleaner 1.3 (`cleaner_sha256`, `5136c82d…`) and of the frozen p1536 tokenizer (`tokenizer_sha256`,
+`e6b93a93…`), with where each value comes from in Team 1's files. `run` reads it at the start (exit 2 if a value is
+not 64 hex) and gives it to `done_record()`: a part that records another value, or no cleaner, fails as above, with
+nothing uploaded and no done marker, and the run exits 1. The dictionary (`457fea39`) and the encoder v2 (`f88045b1`)
+are not in the file: no part manifest records them yet. The file's `to_add` line says how to add them.
+`done_record()` called without the expected pins (Team 1's store checks) checks only the format, as before.
+
 `script_commit` is `git rev-parse HEAD` of the checkout that runs. The run is refused (exit 2) when a tracked file has
 changes that are not committed, because the commit would not name the code that runs. `--script-commit <40 hex>` names
 it where there is no `.git` (a copied folder on a worker); anything else is refused.
@@ -322,7 +330,10 @@ The done marker of the no-F2 run (`outputs`: the 16 files, each with key, bytes 
 folder (no network except a server on 127.0.0.1, no AWS). They cover:
 - every part done, every upload verified, the raw files deleted;
 - a second run redoes nothing;
-- a run killed during a download resumes;
+- a run killed during a download resumes; a worker stopped after the claim, during the download, during each stage,
+  during the upload (one object stored half-written) or between the delete of the raw files and the done marker, and
+  run again with the same command, leaves the same output bytes and done markers as a run never stopped (only the done
+  marker's `at`, its time, differs), on a local store and on the S3 stub;
 - a wrong sha256 fails only its part;
 - a failing stage writes no done marker, is not tried again and has its raw files and outputs deleted (its log
   stays);
@@ -369,11 +380,13 @@ folder (no network except a server on 127.0.0.1, no AWS). They cover:
   twice and two workers is refused; the Team 1 template uploads every file of Team 1's streamed part of record and the MinHash
   files; a failed download's raw file is kept for its retries and deleted when the part is given up, also after
   failed claims; a part done elsewhere loses its leftover raw files.
-- T02 R1 condition 2 (`DoneRecord`, 5 tests): the done marker holds the pins and counts read from the manifests of the
+- T02 R1 condition 2 (`DoneRecord`, 6 tests): the done marker holds the pins and counts read from the manifests of the
   last stage; a part whose part manifest lacks the tokenizer pin fails with nothing uploaded and no done marker; an F2
   set that is missing in one shard, an empty set without "not run by decision", a part manifest without its cleaner
   record, a shard without a token count, two different tokenizers, a commit that is not 40 hex, and an output with no
-  manifest are each refused; `main()` refuses `--script-commit abc123` before the store is opened and pins a good one;
+  manifest are each refused; a cleaner or tokenizer other than `pins_v1.json`'s, or no cleaner, is refused by value
+  (the run exits 1, nothing uploaded, no done marker), and a pins file with a value that is not 64 hex stops the run
+  at the start; `main()` refuses `--script-commit abc123` before the store is opened and pins a good one;
   `script_commit_of()` gives HEAD of a clean checkout (an untracked file is allowed) and refuses a changed tracked file
   and a folder that is not a checkout.
 
@@ -387,6 +400,7 @@ a batch, the part has the columns, rows and `doc_id` of a whole-file read.
 | File | What |
 |---|---|
 | `stream_v1.py` | the orchestrator (standard library; boto3 only for an `s3://` store) |
+| `pins_v1.json` | the full sha256 of the run's cleaner and tokenizer, which every part must record (Lab 6), and their sources |
 | `check_shard_v1.py` | the rehearsal stage (numpy) |
 | `stages_sample1pct.json` | the rehearsal's stage list and upload list |
 | `stages_team1_template.json` | Team 1's per-part stages and upload list, to fill in and run on TSAI's side |
