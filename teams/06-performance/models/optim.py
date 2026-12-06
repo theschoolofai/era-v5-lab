@@ -475,7 +475,11 @@ def build_optimizer(model, ocfg: dict):
                 "Muon supports only 2D matrices and 0D/1D AdamW parameters: " + str(unsupported)
             )
 
+        no_head = bool(ocfg.get("muon_no_head", False))
+
         def use_muon(name, p):
+            if no_head and name == "head.weight":
+                return False
             return p.dim() == 2
         two_d = [p for n, p in named_params if use_muon(n, p)]
         rest = [p for n, p in named_params if not use_muon(n, p)]
