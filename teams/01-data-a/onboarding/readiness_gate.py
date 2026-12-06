@@ -106,7 +106,7 @@ def check_special(report, source, entry, tokenizer_sha, special, decisions, scop
                 and row['revision'] == key['revision'] == source['revision']
                 and key['format'] == sample_special.FORMAT and key['tokenizer_sha256'] == tokenizer_sha
                 and key['docs'] == docs_per_file, 'sample asset, status, revision, format or tokenizer mismatch')
-        require(not row.get('off_hub_url'), 'B2 sampling requires a pinned upstream asset')
+        require('off_hub_url_sha256' not in key, 'B2 sampling requires a pinned upstream asset')
         if row['path'].lower().endswith('.parquet'):
             require(key.get('all_parquet_fields') is True, 'B2 sample must scan all Parquet fields')
         limit = docs_per_file * (sample_special.TXT_WINDOWS if row['path'].endswith('.txt') else 1)

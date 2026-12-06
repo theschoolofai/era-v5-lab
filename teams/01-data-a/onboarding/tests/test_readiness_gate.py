@@ -289,6 +289,11 @@ class GateTests(unittest.TestCase):
                 with self.assertRaisesRegex(gate.GateError, 'format or tokenizer mismatch'):
                     self.validate('acquisition')
                 self.sample_row['key'][key] = old
+        self.sample_row['key']['off_hub_url_sha256'] = 'f' * 64
+        self.update_sample()
+        with self.assertRaisesRegex(gate.GateError, 'requires a pinned upstream asset'):
+            self.validate('acquisition')
+        self.sample_row['key'].pop('off_hub_url_sha256')
         self.sample_row['key']['all_parquet_fields'] = False
         self.update_sample()
         with self.assertRaisesRegex(gate.GateError, 'must scan all Parquet fields'):

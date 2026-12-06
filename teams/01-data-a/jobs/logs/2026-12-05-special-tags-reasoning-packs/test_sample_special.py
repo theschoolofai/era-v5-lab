@@ -239,7 +239,10 @@ def test_a_file_off_the_hub_is_opened_by_its_url(setup, monkeypatch):
     monkeypatch.setattr(ss, "open_url", lambda url, size: calls.append((url, size)) or open(d / "a.jsonl", "rb"))
     monkeypatch.setattr(ss, "plan", lambda packs, k: {"p": [(HUB, REV, "h.jsonl", 123)]})
     fs = FakeFS(setup / "hub")
-    s = run(setup, fs)["packs"]["p"]
+    evidence = run(setup, fs)
+    s = evidence["packs"]["p"]
+    assert len(evidence["files"][0]["key"]["off_hub_url_sha256"]) == 64
+    assert "https://example.org/h.jsonl" not in json.dumps(evidence)
     assert calls == [("https://example.org/h.jsonl", 123)] and fs.opens == []   # the URL, with the list's bytes
     assert (s["docs"], s["docs_with_special"]) == (5, 4)
 

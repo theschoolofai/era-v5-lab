@@ -342,18 +342,17 @@ def main(argv=None, fs=None, *, tokenizer_path=None):
                 key["txt_windows"] = TXT_WINDOWS        # documents a window: --docs; windows a file: this
             if a.all_parquet_fields and path.lower().endswith(".parquet"):
                 key["all_parquet_fields"] = True
+            url = OFF_HUB.get((hub, path))
+            if url:
+                key["off_hub_url_sha256"] = hashlib.sha256(url.encode("utf-8")).hexdigest()
             res = out / f"{p}__{path.replace('/', '__')}.json"
             old = json.loads(res.read_text(encoding="utf-8")) if res.exists() else None
-            url = OFF_HUB.get((hub, path))
             if (old and old.get("status") == "read" and old.get("key") == key
-                    and (old.get("hub_id"), old.get("path"), old.get("file_bytes"), old.get("off_hub_url"))
-                    == (hub, path, size, url)):
+                    and (old.get("hub_id"), old.get("path"), old.get("file_bytes")) == (hub, path, size)):
                 rows[p].append(old)
                 continue
             t0 = time.time()
             rec = {"pack": p, "hub_id": hub, "revision": rev, "path": path, "file_bytes": size, "key": key}
-            if url:
-                rec["off_hub_url"] = url
             rec.update(read_file(fs, hub, rev, path, (a.docs, pattern, special, tok, a.encode_max), size,
                                  all_parquet_fields=a.all_parquet_fields))
             rec["seconds"] = round(time.time() - t0, 1)
