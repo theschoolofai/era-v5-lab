@@ -51,8 +51,33 @@ def test_train_row_mapped(tmp_path, capsys):
     assert r1["gpu_alloc_gib"] == 12.5 and "gpu_alloc_gb" not in r1
     assert r1["gradient_clipping_applied"] == 1 and r2["gradient_clipping_applied"] == 0
     assert r1["tokens_per_byte"] == pytest.approx(1200 / 4800)
+    assert r1["perf/step_ms"] == 250.0
+    assert r1["train/input_positions"] == 1536
+    assert r1["train/scored_tokens"] == 1200
     assert not set(r1) & G5_ONLY
     assert "skipping unknown metric" not in capsys.readouterr().err  # G5-only names dropped quietly
+
+
+def test_g5_adapter_rows_bill_in_cost_panel(tmp_path):
+    """Reproduces code-review #5: cost_panel must bill steps written through MetricsWriter."""
+    import sys
+
+    t08 = str(Path(__file__).resolve().parents[1])
+    if t08 not in sys.path:
+        sys.path.insert(0, t08)
+    from cost.cost_panel import summary
+
+    writer = make_writer(tmp_path)
+    for step in range(1, 5):
+        writer.write(g5_train_row(step))
+    writer.close()
+    written = rows(tmp_path / "g8" / "metrics.jsonl")
+    s = summary(written, node_hour_usd=36.0, nodes=2)
+    assert s["steps"] == 4
+    assert s["tokens"] == pytest.approx(4 * 1536)
+    assert s["scored_tokens"] == pytest.approx(4 * 1200)
+    assert s["billed_s"] >= 1.0
+    assert s["cost_usd"] > 0.0
 
 
 def test_validation_step(tmp_path):

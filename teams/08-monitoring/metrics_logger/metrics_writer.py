@@ -88,6 +88,8 @@ METRICS = frozenset({
     # Week 5 composition and data position (metrics_logger/composition.py)
     "indic_share", "lane_share_tokens", "lane_share_bytes", "lane_share_words",
     "data_tokens_seen", "data_bytes_seen", "data_words_seen", "data_docs_seen", "data_epoch",
+    # Step time and token counts read by cost_panel.py and private/public step-time panels
+    "perf/step_ms", "train/input_positions", "train/scored_tokens",
     "reward_per_env", "train_reward", "entropy", "mismatch_k3", "mismatch_abs_logratio",
 })
 
