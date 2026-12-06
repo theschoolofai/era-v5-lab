@@ -4,7 +4,7 @@ turn the downloaded file into one part with the week-1 pack columns, which Team 
 
     python -I teams/02-data-b/pipeline/hub_to_part_v1.py --part {part} --hub-id HuggingFaceFW/fineweb-2 --in {in} --out {out}
 
-{part} is stream_v1's part id, <pack>--<Hub path with / as __> (make-queue --source-list), for example
+{part} is stream_v1's part id (a sub-part of a big file has --rg<first>-<last> after it, and its raw file is <stem>__rg<first>-<last>.parquet), <pack>--<Hub path with / as __> (make-queue --source-list), for example
 ind-sa-fw2--data__san_Deva__train__000_00000.parquet; the raw file is {in}/<file name of the Hub path>. The Hub path must be
 data/<config>/<train|test>/<file>.parquet. Written:
 
@@ -30,6 +30,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -55,11 +56,16 @@ def sha256_of(path):
 def convert(part_id, hub_id, src_dir, out_dir):
     """Write the part and its claim; returns the claim."""
     pack, sep, name = part_id.partition("--")
+    rg = re.search(r"--rg(\d{4})-(\d{4})$", name)   # a sub-part of a big file (stream_v1 make-queue --split-bytes): the rows of those row groups, in a file named <stem>__rg<first>-<last>.parquet
+    if rg:
+        name = name[:rg.start()]
     hub_path = name.replace("__", "/")
     bits = hub_path.split("/")
     if not sep or len(bits) != 4 or bits[0] != "data" or bits[2] not in SPLITS or not bits[3].endswith(".parquet"):
         raise ValueError(f"part {part_id!r}: expected <pack>--data__<config>__<train|test>__<file>.parquet")
     config, split, file_name = bits[1], SPLITS[bits[2]], bits[3]
+    if rg:
+        file_name = f"{file_name[:-len('.parquet')]}__rg{rg.group(1)}-{rg.group(2)}.parquet"   # stream_v1.subpart_name: no dot before rg (the signature files are named by the file name up to its first dot)
     rel = f"{split}/{pack}/part-{Path(file_name).stem}.parquet"
     dest = Path(out_dir) / rel
     n_rows = 0
@@ -83,7 +89,7 @@ def convert(part_id, hub_id, src_dir, out_dir):
                         cols["url"].append(r.get("url"))
                         cols["text"].append(r["text"])
                         meta = {k: v for k, v in r.items() if k != "text"}
-                        cols["meta"].append(json.dumps(dict(meta, _part=hub_path), ensure_ascii=False, default=str))
+                        cols["meta"].append(json.dumps(dict(meta, _part=hub_path, **({"_row_groups": [int(rg.group(1)), int(rg.group(2))]} if rg else {})), ensure_ascii=False, default=str))
                     writer.write_table(pa.table({c: pa.array(cols[c], pa.string()) for c in COLUMNS}))
                     n_rows += len(rows)
         except BaseException:

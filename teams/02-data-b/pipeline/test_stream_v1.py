@@ -43,7 +43,7 @@ UP = ["*.check.json", "*.rev"]
 SKIP = ["*.bin", "*.idx.npy", "*.json"]  # the check stage's copies of the shard
 REV = ("[pathlib.Path(sys.argv[2], f.name + '.rev').write_bytes(f.read_bytes()[::-1]) "
        "for f in pathlib.Path(sys.argv[1]).iterdir()]")
-KNOWN = {"ind-xx-fw2": "shared"}  # the packs of the tests' own shards: not in the repository's source list
+KNOWN = {"ind-xx-fw2": "shared", "pk": "shared"}  # the packs of the tests' own shards: not in the repository's source list
 # run refuses a part whose pack is not in the source list, so the tests run with a copy of it plus KNOWN (setUpModule)
 _run, _sources = sv.run, sv.DEFAULT_SOURCES
 # T02 R1 condition 2: the done marker's pins come from the manifests that the last stage writes. The test stages above
@@ -408,6 +408,270 @@ class Plan(Base):
         bad = {"part": "p", "files": [{"name": "nosha.bin", "url": str(src), "bytes": 11, "sha256": ""}]}
         with self.assertRaises(ValueError):
             sv.download(bad, self.tmp / "dl-nosha-bad")
+
+
+class Claim(Base):
+    """{claim}: the part-claim-v1 file of the one source file of a part (clean_job.py --claim, #1385)."""
+
+    def make_queue(self, rows):
+        p = self.tmp / "claimfiles.csv"
+        with open(p, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=["lane", "pack_id", "hub_id", "revision", "path", "bytes", "sha256"])
+            w.writeheader()
+            for pack, path, n in rows:
+                w.writerow(dict(lane="x", pack_id=pack, hub_id="h/i", revision="r", path=path, bytes=n, sha256="ab" * 32))
+        write_sources(self.tmp, {r[0]: "shared" for r in rows})
+        return sv.queue_from_source_list(p)
+
+    def raw_part(self, name, n_rows):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        raw = self.tmp / f"raw-{name}"
+        raw.mkdir(exist_ok=True)
+        pq.write_table(pa.table({"text": [f"doc {i}" for i in range(n_rows)]}), raw / name)
+        return raw
+
+    def test_the_queue_entry_has_pack_split_and_a_unique_claim_file(self):
+        q = self.make_queue([("pk", "data/aaa_Latn/train/000_00000.parquet", 10), ("pk", "data/bbb_Latn/train/000_00000.parquet", 10), ("pk", "data/aaa_Latn/test/0000.parquet", 5), ("pk", "data/aaa_Latn/other/0000.parquet", 5)])
+        self.assertEqual([(x["pack"], x.get("split"), x["claim_file"]) for x in q],
+                         [("pk", "train", "data__aaa_Latn__train__000_00000.parquet"), ("pk", "train", "data__bbb_Latn__train__000_00000.parquet"),
+                          ("pk", "heldout", "data__aaa_Latn__test__0000.parquet"), ("pk", None, "data__aaa_Latn__other__0000.parquet")])
+        self.assertEqual(len({x["claim_file"] for x in q[:2]}), 2)   # the same file name in two folders of one pack stays apart
+        self.assertEqual([x["part"] for x in sv.queue_from_source_list(self.tmp / "claimfiles.csv", None, 0)], [x["part"] for x in q])   # ids unchanged
+
+    def test_claim_json_from_the_queue_entry_and_the_parquet_footer(self):
+        q = self.make_queue([("pk", "data/aaa_Latn/train/000_00000.parquet", 10)])[0]
+        raw = self.raw_part("000_00000.parquet", 7)
+        q["files"][0]["bytes"] = (raw / "000_00000.parquet").stat().st_size
+        path = sv.make_claim(q, raw, self.tmp / "w")
+        claim = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(claim, {"schema": "part-claim-v1", "part": "train/pk/data__aaa_Latn__train__000_00000.parquet", "sha256": "ab" * 32,
+                                 "bytes": q["files"][0]["bytes"], "rows": 7})
+
+    def test_run_stages_fills_claim_only_when_a_stage_uses_it(self):
+        q = self.make_queue([("pk", "data/aaa_Latn/train/000_00000.parquet", 10)])[0]
+        raw = self.raw_part("000_00000.parquet", 3)
+        q["files"][0]["bytes"] = (raw / "000_00000.parquet").stat().st_size
+        copy = [{"name": "c", "cmd": ["{python}", "-c", "import shutil, sys; shutil.copy(sys.argv[1], sys.argv[2] + '/seen.json')", "{claim}", "{out}"]}]
+        out = sv.run_stages(q, raw, self.tmp / "w1", copy)
+        self.assertEqual(json.loads((out / "seen.json").read_text())["rows"], 3)
+        plain = [{"name": "p", "cmd": ["{python}", "-c", "pass"]}]
+        sv.run_stages(q, raw, self.tmp / "w2", plain)
+        self.assertFalse((self.tmp / "w2" / "claim.json").exists())     # no {claim} in the stages: nothing written, nothing needed (pyarrow, split)
+
+    def test_an_entry_without_a_split_is_refused_with_claim(self):
+        q = self.make_queue([("pk", "data/aaa_Latn/other/0000.parquet", 10)])[0]
+        raw = self.raw_part("0000.parquet", 2)
+        with self.assertRaisesRegex(RuntimeError, "no pack, split and claim_file"):
+            sv.make_claim(q, raw, self.tmp / "w4")
+
+    def test_show_commands_gives_the_claim_path(self):
+        q = self.make_queue([("pk", "data/aaa_Latn/train/000_00000.parquet", 10)])
+        qp = self.tmp / "q.jsonl"
+        qp.write_text("".join(json.dumps(x) + "\n" for x in q), encoding="utf-8")
+        lines = []
+        sv.dry_run(qp, [{"name": "c", "cmd": ["x", "--claim", "{claim}"]}], str(self.tmp / "corpus" / "shared" / "store"), log=lines.append, work=str(self.tmp / "w"), show_commands=True, worker_class="shared", upload=UP)
+        self.assertTrue(any(l.strip().endswith("claim.json") for l in lines), lines)
+
+
+class SubParts(Base):
+    """Sub-parts: a big parquet file cut into runs of whole row groups (the bound on work lost when a worker is stopped), each its own part with its own claim."""
+
+    def big_file(self, groups=6, rows_per=40, name="big.parquet"):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        path = self.tmp / "srcfiles" / name
+        path.parent.mkdir(exist_ok=True)
+        writer = None
+        for g in range(groups):
+            t = pa.table({"doc_id": [f"d{g}-{i}" for i in range(rows_per)], "text": [("x" * 200) + f" {g}-{i}" for i in range(rows_per)]})
+            writer = writer or pq.ParquetWriter(path, t.schema)
+            writer.write_table(t)
+        writer.close()
+        return path
+
+    def csv(self, rows):
+        p = self.tmp / "sub.csv"
+        with open(p, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=["lane", "pack_id", "hub_id", "revision", "path", "bytes", "sha256", "url"])
+            w.writeheader()
+            for pack, path, n, url in rows:
+                w.writerow(dict(lane="x", pack_id=pack, hub_id="h/i", revision="r", path=path, bytes=n, sha256=sv.sha256_file(Path(url)) if Path(url).is_file() else "", url=url))
+        write_sources(self.tmp, {r[0]: "shared" for r in rows})
+        return p
+
+    def test_sub_parts_are_counted_after_the_split_over_all_sibling_lists(self):
+        big = self.big_file(groups=6, rows_per=40, name="big.parquet"); small = self.big_file(groups=2, rows_per=10, name="small.parquet")
+        sizes = [b for b, _ in sv.parquet_row_groups(str(big), big.stat().st_size)]
+        limit = sum(sizes[:3]) + 1                                               # big -> 2 sub-parts of 3 row groups
+        first = self.csv([("pk", "data/l/train/big.parquet", big.stat().st_size, str(big))])
+        first.rename(self.tmp / "source_list_v1_files_a.csv")
+        c = self.csv([("pk", "data/l/train/small.parquet", small.stat().st_size, str(small))])
+        c.rename(self.tmp / "source_list_v1_files_b.csv")
+        q = sv.queue_from_source_list(self.tmp / "source_list_v1_files_b.csv", None, None, limit)      # only list b is queued, but a comes first in the pack
+        self.assertEqual([x["part"] for x in q], ["pk--data__l__train__small.parquet"])
+        self.assertEqual((q[0]["first_shard"], q[0]["max_shards"]), (2 * 64, 64))                     # after the two sub-parts of list a's big file
+        qa = sv.queue_from_source_list(self.tmp / "source_list_v1_files_a.csv", None, None, limit)
+        self.assertEqual([(x["part"][-13:], x["first_shard"]) for x in qa], [("--rg0000-0002", 0), ("--rg0003-0005", 64)])
+        self.assertEqual(len({x["first_shard"] for x in qa + q}), 3)
+
+    def test_split_row_groups_is_greedy_and_never_empty(self):
+        self.assertEqual(sv.split_row_groups([(10, 1)] * 5, 25), [(0, 1, 20, 2), (2, 3, 20, 2), (4, 4, 10, 1)])
+        self.assertEqual(sv.split_row_groups([(50, 3), (10, 1)], 25), [(0, 0, 50, 3), (1, 1, 10, 1)])   # one row group above the maximum: a sub-part of its own
+        self.assertEqual(sv.split_row_groups([], 25), [])
+
+    def test_a_big_file_becomes_sub_parts_and_a_small_one_keeps_its_id(self):
+        big = self.big_file()
+        small = self.big_file(groups=1, name="small.parquet")
+        sizes = sv.parquet_row_groups(str(big), big.stat().st_size)
+        self.assertEqual([r for _, r in sizes], [40] * 6)
+        limit = sum(b for b, _ in sizes[:2]) + 1     # two row groups per sub-part
+        c = self.csv([("pk", "data/l/train/big.parquet", big.stat().st_size, str(big)), ("pk", "data/l/train/small.parquet", small.stat().st_size, str(small))])
+        q = sv.queue_from_source_list(c, None, None, limit)
+        ids = [x["part"] for x in q]
+        self.assertEqual(ids, ["pk--data__l__train__big.parquet--rg0000-0001", "pk--data__l__train__big.parquet--rg0002-0003", "pk--data__l__train__big.parquet--rg0004-0005", "pk--data__l__train__small.parquet"])
+        self.assertEqual([x["files"][0].get("row_groups") for x in q], [[0, 1], [2, 3], [4, 5], None])
+        self.assertEqual(sum(x["files"][0]["rows"] for x in q[:3]), 240)
+        self.assertEqual(q[0]["claim_file"], "data__l__train__big__rg0000-0001.parquet")
+        self.assertEqual(q[0]["split_rule"]["max_bytes"], limit)
+        self.assertNotIn("row_groups", q[3]["files"][0])
+        self.assertEqual(len(set(x["claim_file"] for x in q)), 4)                       # one part name per upload
+        self.assertEqual(sv.queue_from_source_list(c, None, None, limit), q)               # same list, same maximum: same ids
+        self.assertEqual([x["part"] for x in sv.queue_from_source_list(c)], ["pk--data__l__train__big.parquet", "pk--data__l__train__small.parquet"])  # default: unchanged
+
+    def test_download_extracts_only_the_row_groups_and_keeps_a_finished_file(self):
+        import pyarrow.parquet as pq
+        big = self.big_file()
+        limit = sum(b for b, _ in sv.parquet_row_groups(str(big), big.stat().st_size)[:2]) + 1
+        q = sv.queue_from_source_list(self.csv([("pk", "data/l/train/big.parquet", big.stat().st_size, str(big))]), None, None, limit)
+        raw = sv.download(q[1], self.tmp / "dl")
+        got = pq.read_table(raw / q[1]["files"][0]["name"])
+        self.assertEqual(got.num_rows, 80)
+        self.assertEqual(got.column("doc_id").to_pylist()[0], "d2-0")
+        self.assertEqual(got.column("doc_id").to_pylist()[-1], "d3-39")
+        before = (raw / q[1]["files"][0]["name"]).stat().st_mtime_ns
+        sv.download(q[1], self.tmp / "dl")                                              # complete already: kept, not written again
+        self.assertEqual((raw / q[1]["files"][0]["name"]).stat().st_mtime_ns, before)
+        self.assertEqual(sorted(x.name for x in raw.iterdir()), [q[1]["files"][0]["name"]])   # no temp file left
+
+    def test_the_claim_of_a_sub_part_is_of_the_extracted_file(self):
+        big = self.big_file()
+        limit = sum(b for b, _ in sv.parquet_row_groups(str(big), big.stat().st_size)[:2]) + 1
+        q = sv.queue_from_source_list(self.csv([("pk", "data/l/train/big.parquet", big.stat().st_size, str(big))]), None, None, limit)[2]
+        raw = sv.download(q, self.tmp / "dl2")
+        claim = json.loads(sv.make_claim(q, raw, self.tmp / "w").read_text(encoding="utf-8"))
+        local = raw / q["files"][0]["name"]
+        self.assertEqual(claim, {"schema": "part-claim-v1", "part": "train/pk/data__l__train__big__rg0004-0005.parquet", "sha256": sv.sha256_file(local), "bytes": local.stat().st_size, "rows": 80})
+
+    def test_the_report_lists_what_cannot_be_split(self):
+        c = self.tmp / "rep.csv"
+        with open(c, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=["lane", "pack_id", "hub_id", "revision", "path", "bytes", "sha256"])
+            w.writeheader()
+            for pack, path, n in [("a", "x/1.jsonl.zst", 50), ("a", "x/2.jsonl.zst", 900), ("b", "y/1.tar", 700), ("c", "z/1.parquet", 500), ("c", "z/2.parquet", 20)]:
+                w.writerow(dict(lane="x", pack_id=pack, hub_id="h/i", revision="r", path=path, bytes=n, sha256=""))
+        rep = sv.queue_report(c, None, 100)
+        self.assertEqual([(e["pack"], e["kind"], e["files"], e["max_bytes"]) for e in rep if e["kind"] != "parquet"], [("a", ".jsonl.zst", 2, 900), ("b", ".tar", 1, 700)])
+        par = next(e for e in rep if e["kind"] == "parquet")
+        self.assertEqual((par["files"], par["above_max"]), (2, 1))
+
+    def test_a_sub_part_killed_in_the_middle_restarts_cleanly_without_a_second_upload(self):
+        big = self.big_file()
+        limit = sum(b for b, _ in sv.parquet_row_groups(str(big), big.stat().st_size)[:3]) + 1   # two sub-parts of three row groups
+        q = sv.queue_from_source_list(self.csv([("pk", "data/l/train/big.parquet", big.stat().st_size, str(big))]), None, None, limit)
+        self.assertEqual(len(q), 2)
+        self.write_queue(q)
+        flag = self.tmp / "died-once"
+        stage = [{"name": "c", "cmd": ["{python}", "-c",
+                                       "import os, pathlib, sys\n"
+                                       "if '--rg0003-0005' in sys.argv[1] and not os.path.exists(sys.argv[4]):\n"
+                                       "    open(sys.argv[4], 'w').close(); sys.exit(9)\n"
+                                       + REV,
+                                       "{in}", "{out}", "die", str(flag)]}]
+        first = self.run_once(stages=stage)                # the second sub-part's stage dies (killed in the middle): the first is done and uploaded
+        self.assertEqual(first["done"], 1)
+        self.assertEqual(self.done(), [f"{q[0]['part']}.json"])
+        uploaded = sorted(str(p.relative_to(self.tmp / "corpus" / "shared")) for p in (self.tmp / "corpus" / "shared" / "out").rglob("*") if p.is_file())
+        self.assertEqual(uploaded, [f"out/{q[0]['part']}/{q[0]['files'][0]['name']}.rev"])
+        flag.write_text("")                                 # the next try is not killed
+        stage[0]["cmd"][2] = "import pathlib, sys; " + REV
+        second = self.run_once(stages=stage)
+        self.assertEqual(second["done"], 1)                 # only the interrupted sub-part is done now; the finished one was not touched again
+        self.assertEqual(second["skipped"] if "skipped" in second else 1, 1)
+        self.assertEqual(self.done(), sorted(f"{x['part']}.json" for x in q))
+        uploaded = sorted(str(p.relative_to(self.tmp / "corpus" / "shared")) for p in (self.tmp / "corpus" / "shared" / "out").rglob("*") if p.is_file())
+        self.assertEqual(uploaded, sorted(f"out/{x['part']}/{x['files'][0]['name']}.rev" for x in q))   # one object per sub-part: no duplicate, no temp file
+
+
+class Pieces(SubParts):
+    """Byte pieces of a .txt or .jsonl file: cut at line ends, every line in exactly one piece, each piece its own part with its own block of shard numbers."""
+
+    def text_file(self, name="t.txt", lines=None, newline_end=True):
+        p = self.tmp / "srcfiles" / name
+        p.parent.mkdir(exist_ok=True)
+        lines = lines if lines is not None else [("line %d " % i) + "x" * (i * 7 % 41) for i in range(300)] + ["", "", "tail line"]
+        p.write_bytes(("\n".join(lines) + ("\n" if newline_end else "")).encode("utf-8"))
+        return p
+
+    def test_the_pieces_tile_the_file_and_never_cut_a_line(self):
+        for newline_end in (True, False):
+            p = self.text_file(newline_end=newline_end, lines=["a" * n for n in (0, 1, 5, 200, 3, 0, 0, 77, 40, 9, 1000, 2)] + ["z"] * 40)
+            data, size = p.read_bytes(), p.stat().st_size
+            for mx in (1, 7, 64, 100, 513, 5000, size, size + 5):
+                n = sv.piece_count(size, mx)
+                got = []
+                with open(p, "rb") as f:
+                    for i in range(n):
+                        a, b = sv.piece_bounds(f, size, i, mx)
+                        self.assertTrue(a == 0 or data[a - 1:a] == b"\n", (mx, i, a))      # a piece starts at a line start
+                        got.append((a, b))
+                self.assertEqual(got[0][0], 0)
+                self.assertEqual(got[-1][1], size)
+                for (a1, b1), (a2, b2) in zip(got, got[1:]):
+                    self.assertEqual(b1, a2)                                                  # tile: no gap, no overlap
+                self.assertEqual(b"".join(data[a:b] for a, b in got), data)
+
+    def test_the_lines_of_a_piece_are_the_lines_whose_first_byte_lies_in_its_range(self):
+        p = self.text_file(lines=["w%d" % i * (i % 13 + 1) for i in range(400)])
+        data, size, mx = p.read_bytes(), p.stat().st_size, 300
+        starts, pos = [], 0
+        for ln in data.split(b"\n")[:-1]:
+            starts.append(pos); pos += len(ln) + 1
+        with open(p, "rb") as f:
+            for i in range(sv.piece_count(size, mx)):
+                a, b = sv.piece_bounds(f, size, i, mx)
+                owned = [x for x in starts if i * mx <= x < (i + 1) * mx]
+                self.assertEqual([x for x in starts if a <= x < b], owned)
+
+    def test_queue_has_one_part_per_piece_with_blocks_after_the_split_and_small_files_stay_whole(self):
+        big, small = self.text_file("big.txt"), self.text_file("small.txt", lines=["a", "b"])
+        pq_ = self.big_file(groups=2, rows_per=5, name="p.parquet")
+        first = self.csv([("pk", "data/big.txt", big.stat().st_size, str(big)), ("pk", "data/p.parquet", pq_.stat().st_size, str(pq_))])
+        first.rename(self.tmp / "source_list_v1_files_a.csv")
+        c = self.csv([("pk", "data/small.txt", small.stat().st_size, str(small))])
+        c.rename(self.tmp / "source_list_v1_files_b.csv")
+        mx = big.stat().st_size // 3 + 1
+        qa = sv.queue_from_source_list(self.tmp / "source_list_v1_files_a.csv", None, None, 0, None, mx)
+        self.assertEqual([x["part"] for x in qa], [f"pk--data__big.txt--pc{k:06d}" for k in range(3)] + ["pk--data__p.parquet"])
+        self.assertEqual([x["files"][0]["name"] for x in qa[:3]], [f"big__pc{k:06d}.txt" for k in range(3)])
+        self.assertEqual([x["claim_file"] for x in qa[:3]], [f"data__big__pc{k:06d}.txt" for k in range(3)])
+        self.assertEqual([x["piece"]["index"] for x in qa[:3]], [0, 1, 2]); self.assertEqual(qa[0]["piece"]["of"], 3)
+        qb = sv.queue_from_source_list(self.tmp / "source_list_v1_files_b.csv", None, None, 0, None, mx)
+        self.assertEqual([x["part"] for x in qb], ["pk--data__small.txt"])                    # below the piece size: one part, the old id
+        self.assertEqual([x["first_shard"] for x in qa + qb], [0, 64, 128, 192, 256])        # the pieces come before list b's file in the pack
+        self.assertEqual(sv.queue_from_source_list(self.tmp / "source_list_v1_files_a.csv", None, None, 0, None, 0)[0]["part"], "pk--data__big.txt")    # default: no pieces
+
+    def test_download_extracts_only_the_piece_and_writes_piece_json_and_keeps_a_finished_file(self):
+        big = self.text_file("big.txt"); mx = big.stat().st_size // 3 + 1
+        q = sv.queue_from_source_list(self.csv([("pk", "data/big.txt", big.stat().st_size, str(big))]), None, None, 0, None, mx)
+        raw = sv.download(q[1], self.tmp / "dl")
+        info = json.loads((raw / "piece.json").read_text())
+        data = big.read_bytes()
+        self.assertEqual((raw / "big__pc000001.txt").read_bytes(), data[info["start"]:info["end"]])
+        self.assertEqual((info["piece_index"], info["source_bytes"], info["source_path"]), (1, len(data), "data/big.txt"))
+        before = (raw / "big__pc000001.txt").stat().st_mtime_ns
+        sv.download(q[1], self.tmp / "dl")
+        self.assertEqual((raw / "big__pc000001.txt").stat().st_mtime_ns, before)
 
 
 class ClientErr(Exception):
@@ -2157,15 +2421,16 @@ class UploadGuard(unittest.TestCase):
 
 
 PINS = sv.expected_pins(sv.PINS_FILE)  # Lab 6: the run's cleaner and tokenizer (pins_v1.json); main() refuses any other value
+DIC, ENC = PINS["dictionary_sha256"], PINS["encoder_sha256"]
 TOK, CPL, CLEANER, CFG, SET = PINS["tokenizer_sha256"], ("b" * 64), PINS["cleaner_sha256"], ("d" * 64), ("e" * 64)
 
 
 def write_manifests(folder, f2_set=None, drop=()):
     """What run_shards.py writes for one streamed part: two shard manifests (shard-v1) and one part manifest
     (part-provenance-v1). f2_set None: F2 not run by decision (TSAI, 4 Dec); `drop`: (manifest, key) pins to leave out."""
-    shard = {"schema_version": "shard-v1", "tokenizer_sha256": TOK, "cleaning_pipeline_sha256": CPL,
+    shard = {"schema_version": "shard-v1", "tokenizer_sha256": TOK, "dictionary_sha256": DIC, "cleaning_pipeline_sha256": CPL,
              "decontam_set_sha256": f2_set or ""}
-    part = {"schema": "part-provenance-v1", "tokenizer_sha256": TOK, "cleaning_pipeline_sha256": CPL,
+    part = {"schema": "part-provenance-v1", "tokenizer_sha256": TOK, "dictionary_sha256": DIC, "encoder_sha256": ENC, "cleaning_pipeline_sha256": CPL,
             "clean": {"clean_py_sha256": CLEANER, "config_sha256": CFG, "summary": {"input_rows": 7, "output_rows": 5}},
             "f2": {"set_sha256": f2_set} if f2_set else {"status": "not run by decision", "set_sha256": ""}}
     files = {"shards/s-000000.json": dict(shard, doc_count=3, token_count=40),
@@ -2192,7 +2457,7 @@ class DoneRecord(Base):
         c = self.run_once(stages=stages, upload=["*.json"], skip=[], record=lambda out: _done_record(out, COMMIT))
         self.assertEqual((c["done"], c["failed"]), (3, 0))
         d = self.store.get_json(f"done/{self.parts[0]['part']}.json")
-        self.assertEqual(d["pins"], {"tokenizer_sha256": TOK, "cleaning_pipeline_sha256": CPL, "cleaner_sha256": CLEANER,
+        self.assertEqual(d["pins"], {"tokenizer_sha256": TOK, "dictionary_sha256": DIC, "encoder_sha256": ENC, "cleaning_pipeline_sha256": CPL, "cleaner_sha256": CLEANER,
                                      "cleaner_config_sha256": CFG, "f2": "not run by decision", "f2_set_sha256": "",
                                      "script_commit": COMMIT})
         self.assertEqual(d["counts"], {"shards": 2, "docs": 5, "tokens": 65, "rows_raw": 7, "rows_clean": 5})
@@ -2276,7 +2541,7 @@ class DoneRecord(Base):
         """Lab 6, section 4: "A part whose manifest names a different pin is refused." pins_v1.json holds the full values
         of cleaner 1.3 and the frozen p1536 tokenizer; main() gives done_record() them, so another value, or a cleaner
         that is not recorded, leaves the part without a done marker (exit 1), with nothing uploaded."""
-        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "5136c82d", "tokenizer_sha256": "e6b93a93"})
+        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "5136c82d", "tokenizer_sha256": "e6b93a93", "dictionary_sha256": "12940dda", "encoder_sha256": "f88045b1"})
         m = self.tmp / "m"
 
         def manifests(cleaner=CLEANER, tokenizer=TOK):
@@ -2356,7 +2621,7 @@ class PinsFollowUp(Base):
     def test_a_pins_file_without_both_pins_is_refused(self):
         bad_file = self.tmp / "bad" / "pins_v1.json"
         bad_file.parent.mkdir()
-        cases = [({"pins": {}}, "cleaner_sha256, tokenizer_sha256 must be"),
+        cases = [({"pins": {}}, "cleaner_sha256, dictionary_sha256, encoder_sha256, tokenizer_sha256 must be"),
                  ({"pins": {"cleaner_sha256": CLEANER}}, "tokenizer_sha256 must be"),
                  ({"pins": dict(PINS, tokenizer_sha256="")}, "tokenizer_sha256 must be"),
                  ({"about": "no pins"}, 'no "pins" object')]
@@ -2379,7 +2644,8 @@ class PinsFollowUp(Base):
             self.run_once(expected=PINS)
         self.mark_done({})  # a marker without pins (a rehearsal before Lab 6)
         with self.assertRaisesRegex(sv.StorePinsRefused, "cleaner_sha256 not recorded, the run pins 5136c82d1fdd; "
-                                    "tokenizer_sha256 not recorded"):
+                                    "dictionary_sha256 not recorded, the run pins 12940ddad79d; "
+                                    "encoder_sha256 not recorded, the run pins f88045b11fb7; tokenizer_sha256 not recorded"):
             self.run_once(expected=PINS)
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):

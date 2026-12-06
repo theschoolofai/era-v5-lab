@@ -84,6 +84,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from tokenizers import Tokenizer
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
+from tokenize_stage import Dictionary, DictionaryError, UnitTokenizer  # noqa: E402  (top-1M dictionary mode)
+
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "teams" / "06-performance"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -160,9 +163,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", type=Path, required=True, help="a part of the pipeline's final folder: <run>/final/<split>/<pack>/<part>.parquet")
     ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
-    ap.add_argument("--no-f2", action="store_true",
-                    help="streaming only: --input is the clean job's output; F2 not run by decision, empty decontam set")
-    ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json (production: G3's frozen p1536)")
+    ap.add_argument("--tokenizer", type=Path, help="the tokenizer.json (production p1536: G3's frozen file); exactly one of --tokenizer and --dictionary")
+    ap.add_argument("--dictionary", type=Path, help="top-1M dictionary directory (MANIFEST.json, tokenizer_p1536.json, tables/); --tokenizer-sha256 is then its dictionary_sha256; ids = dictionary order, the EOS is appended here")
+    ap.add_argument("--encoder", type=Path, help="supertok_enc binary (dictionary mode; default $SUPERTOK_ENC or supertok_enc on PATH)")
+    ap.add_argument("--threads", type=int, default=8, help="encoder threads (dictionary mode)")
+    ap.add_argument("--no-f2", action="store_true", help="streaming mode: F2 (the benchmark check) was not run, by decision; --input is the clean job's output folder and the part manifest records F2 as not run")
+    ap.add_argument("--rt-check", action="store_true", help="dictionary mode, encoder v2: the Rust encoder checks the decode round trip (row bytes = normalised text) itself; needs the v2 binary")
     add_spec_arguments(ap)
     ap.add_argument("--language", required=True)
     ap.add_argument("--script", required=True)
@@ -209,7 +215,26 @@ def main(argv=None):
         if split == "validation" and a.validation_fraction < 1 else None
     domain = a.domain or pack_family(pack_id)
     spec = spec_from_args(a)
-    tok, tok_sha, specials = load_tokenizer(a.tokenizer, spec, a.any_tokenizer)
+    if bool(a.tokenizer) == bool(a.dictionary):
+        sys.exit("shard_writer: give exactly one of --tokenizer and --dictionary")
+    tk, enc_sha, base_sha = None, None, None
+    if a.dictionary:
+        if a.any_tokenizer:
+            sys.exit("shard_writer: --any-tokenizer is for tokenizer.json test runs; a dictionary is pinned by its sha256")
+        try:
+            dic = Dictionary(a.dictionary, expect_sha=spec.tokenizer_sha256)
+        except DictionaryError as e:
+            sys.exit(f"shard_writer: {e}")
+        if dic.vocab_size != spec.vocab_size or dic.eos_id != spec.eos_id:
+            sys.exit(f"shard_writer: the dictionary has vocab {dic.vocab_size}, EOS {dic.eos_id}; --vocab-size {spec.vocab_size} --eos-id {spec.eos_id}")
+        tok = Tokenizer.from_file(str(dic.tokenizer_path))   # the p1536 file inside the dictionary: its normalizer and its specials
+        tok_sha, specials = dic.sha, special_ids(tok, spec)
+        base_sha = sha(dic.tokenizer_path)   # the p1536 file inside the dictionary: the manifest's tokenizer_sha256 (a pin of its own); tok_sha is the dictionary's (header slots 3-10)
+        tk = UnitTokenizer(dic, threads=a.threads, binary=a.encoder, rt_check=a.rt_check)
+        enc_sha = sha(Path(shutil.which(tk.binary) or tk.binary))   # the encoder binary that makes the ids, recorded in the part manifest
+    else:
+        tok, tok_sha, specials = load_tokenizer(a.tokenizer, spec, a.any_tokenizer)
+        base_sha = tok_sha
     norm = tok.normalizer.normalize_str if tok.normalizer is not None else (lambda t: t)  # a Sequence normalizer has len 0, so it is falsy
     pipeline = a.out / "cleaning_pipeline.json"
     if streaming:  # no run folder: the record is the same bytes for every part of one cleaner config and F2 set
@@ -232,9 +257,9 @@ def main(argv=None):
         publish_pipeline_record(run_file, pipeline)
         minhash = keep_signatures(info, a.out)
         write_json_atomic(provenance.part_manifest_path(a.out, info["part"]["split"], info["part"]["part"]),
-                          provenance.part_manifest(info, tok_sha, sha(pipeline), minhash))
+                          provenance.part_manifest(info, base_sha, sha(pipeline), minhash, *((tok_sha, enc_sha) if a.dictionary else ())))
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    ctx = {"info": info, "tok_sha": tok_sha, "spec": spec, "eos": tok.id_to_token(spec.eos_id), "specials": specials, "run_file": run_file, "pipeline": pipeline,
+    ctx = {"info": info, "tok_sha": tok_sha, "base_sha": base_sha, "enc_sha": enc_sha, "dictionary": bool(a.dictionary), "spec": spec, "eos": tok.id_to_token(spec.eos_id), "specials": specials, "run_file": run_file, "pipeline": pipeline,
            "part_path": part_path, "pack_id": pack_id, "split": split, "domain": domain, "commit": commit, "slice": sliced}
 
     # The part is read BATCH rows at a time, and a doc's token ids are kept as a uint32 array (4 bytes a token, with the EOS
@@ -249,7 +274,10 @@ def main(argv=None):
         ids_col, texts, lang_col = (batch.column(i).to_pylist() for i in range(3))
         del batch
         chosen = [k for k in range(len(texts)) if not sliced or in_slice(a.validation_seed, pack_id, ids_col[k], a.validation_fraction)]
-        encoded = dict(zip(chosen, tok.encode_batch_fast([texts[k] for k in chosen], add_special_tokens=False)))  # the slice only
+        if tk is not None:   # top-1M: one long-lived encoder process; each Doc.ids already ends with the EOS
+            encoded = dict(zip(chosen, tk.encode_batch([texts[k] for k in chosen])))
+        else:
+            encoded = dict(zip(chosen, tok.encode_batch_fast([texts[k] for k in chosen], add_special_tokens=False)))  # the slice only
         for k in range(len(texts)):
             row, text = first_of_batch + k, texts[k]
             doc_id, left_out = ids_col[k], cur["left_out"]
@@ -259,8 +287,8 @@ def main(argv=None):
             if KEY_PATTERN.search(text):
                 left_out["secret"].append(doc_id)
                 continue
-            ids = encoded[k].ids
-            if not ids:
+            ids = encoded[k].ids[:-1] if tk is not None else encoded[k].ids
+            if len(ids) == 0:
                 left_out["empty"].append(doc_id)
                 continue
             doc = np.empty(len(ids) + 1, dtype=np.uint32)  # the doc's ids, then its EOS
@@ -271,7 +299,7 @@ def main(argv=None):
                 left_out["special"].append({"doc_id": doc_id, "ids": inside})
                 continue
             normed = norm(text)
-            if tok.decode(ids, skip_special_tokens=False) != normed:
+            if (not tk.roundtrip_ok(ids, text, doc=encoded[k])) if tk is not None else (tok.decode(ids, skip_special_tokens=False) != normed):
                 left_out["roundtrip"].append(doc_id)
                 continue
             n = len(ids) + 1
@@ -402,7 +430,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
     starts = np.cumsum([0] + [r["n_tokens"] for r in rows]).astype("<i8")  # doc_count + 1 entries; the last is token_count
     bin_path, idx_path, meta_path = (a.out / f"{shard_id}{x}" for x in (".bin", ".idx.npy", ".docs.parquet"))
     write_payload(bin_path, np.concatenate(docs), ctx["spec"].vocab_size)
-    stamp_tokenizer_sha(bin_path, ctx["tok_sha"])  # the file's own sha256, as in the manifest (also for --any-tokenizer)
+    stamp_tokenizer_sha(bin_path, ctx["tok_sha"])  # the file's own sha256, as in the manifest (also for --any-tokenizer; for a dictionary: its dictionary_sha256)
     np.save(idx_path, starts)
     pq.write_table(pa.Table.from_pylist(rows), meta_path)
     publish_pipeline_record(ctx["run_file"], pipeline)  # the run's file, byte for byte: its sha256 is the manifest's cleaning_pipeline_sha256
@@ -431,7 +459,8 @@ def finish(a, ctx, shard_id, cur, rows_end):
         "payload_uri": bin_path.name, "payload_sha256": payload_sha, "payload_bytes": bin_path.stat().st_size,
         "index_uri": idx_path.name, "index_sha256": sha(idx_path),
         "doc_count": len(docs), "token_count": token_count, "eos_token_id": ctx["spec"].eos_id,
-        "tokenizer_sha256": ctx["tok_sha"],
+        "tokenizer_sha256": ctx["base_sha"],
+        **({"dictionary_sha256": ctx["tok_sha"], "encoder_sha256": ctx["enc_sha"]} if ctx["dictionary"] else {}),
         "pack_id": ctx["pack_id"], "language": a.language, "script": a.script, "domain": ctx["domain"], "capability_lane": a.lane,
         **({"license": a.license, "license_source": a.license_source} if a.license else {}),  # from the job's pack table
         "split": ctx["split"],

@@ -55,6 +55,14 @@ class HubToPart(unittest.TestCase):
         self.assertEqual(json.loads(rows[1]["meta"]), {"id": "b", "url": None, "language_score": 0.8,
                                                        "_part": "data/san_Deva/train/000_00000.parquet"})
 
+    def test_a_sub_part_reads_its_own_file_and_names_the_part_without_a_dot_before_rg(self):
+        shutil.copy(self.tmp / "raw" / "000_00000.parquet", self.tmp / "raw" / "000_00000__rg0003-0007.parquet")
+        c = hp.convert(PART + "--rg0003-0007", "HuggingFaceFW/fineweb-2", self.tmp / "raw", self.tmp / "o4")
+        self.assertEqual(c["part"], "train/ind-sa-fw2/part-000_00000__rg0003-0007.parquet")   # one dot only: the signature files are named by the file name up to the first dot
+        self.assertEqual(c["rows"], 3)
+        meta = json.loads(pq.read_table(self.tmp / "o4" / c["part"]).to_pylist()[0]["meta"])
+        self.assertEqual((meta["_part"], meta["_row_groups"]), ("data/san_Deva/train/000_00000.parquet", [3, 7]))
+
     def test_a_test_folder_is_heldout_and_a_bad_part_id_or_a_row_without_text_stops_it(self):
         shutil.copy(self.tmp / "raw" / "000_00000.parquet", self.tmp / "raw" / "000_00001.parquet")
         c = hp.convert("p--data__x_Latn__test__000_00001.parquet", "h", self.tmp / "raw", self.tmp / "o1")
