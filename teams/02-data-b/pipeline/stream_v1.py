@@ -829,15 +829,37 @@ class ScriptCommitError(ValueError):
 HEX64, HEX40 = re.compile(r"[0-9a-f]{64}"), re.compile(r"[0-9a-f]{40}")
 F2_NOT_RUN = "not run by decision"  # Team 1's provenance.F2_NOT_RUN: no F2 in the production run (TSAI, 4 Dec; #1392)
 PINS_FILE = HERE / "pins_v1.json"  # Lab 6: the value every part must record for these pins (cleaner 1.3, tokenizer p1536)
+REQUIRED_PINS = ("cleaner_sha256", "tokenizer_sha256")  # a pins file without one of them would switch its check off
 
 
 def expected_pins(path):
-    """{pin: sha256} from the "pins" of pins_v1.json. PinsMissing if a value is not a full sha256 (64 lowercase hex)."""
-    pins = json.loads(Path(path).read_text(encoding="utf-8"))["pins"]
-    bad = sorted(k for k, v in pins.items() if not (isinstance(v, str) and HEX64.fullmatch(v)))
+    """{pin: sha256} from the "pins" of pins_v1.json. PinsMissing if a value is not a full sha256 (64 lowercase hex), or
+    if cleaner_sha256 or tokenizer_sha256 is not there: an empty or partial pins file must not turn the check off."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    pins = data.get("pins") if isinstance(data, dict) else None
+    if not isinstance(pins, dict):
+        raise PinsMissing(f'{Path(path).name}: no "pins" object')
+    bad = sorted(k for k in set(pins) | set(REQUIRED_PINS)
+                 if not (isinstance(pins.get(k), str) and HEX64.fullmatch(pins[k])))
     if bad:
-        raise PinsMissing(f"{Path(path).name}: {', '.join(bad)} must be a full sha256 (64 lowercase hex)")
+        raise PinsMissing(f"{Path(path).name}: {', '.join(bad)} must be a full sha256 (64 lowercase hex); "
+                          f"{' and '.join(REQUIRED_PINS)} are required")
     return pins
+
+
+class StorePinsRefused(ValueError):
+    """The store holds a done marker made with other pins than this run's. One store per pinned configuration."""
+
+
+def done_pins_differ(marker, expected):
+    """The pins of `expected` that a done marker records with another value or not at all, as text ("" when none)."""
+    have = (marker.get("pins") if isinstance(marker, dict) else None) or {}
+    bad = []
+    for pin, want in sorted(expected.items()):
+        got = have.get(pin)
+        if got != want:
+            bad.append(f"{pin} {got[:12] if isinstance(got, str) else 'not recorded'}, the run pins {want[:12]}")
+    return "; ".join(bad)
 
 
 def done_record(out, script_commit, expected=None):
@@ -1123,7 +1145,8 @@ CLAIM_ERROR_LIMIT = 3  # passes in which the claim step of one part may fail bef
 
 def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=None, fetcher=fetch,
         idle_shutdown=DEFAULT_IDLE_SHUTDOWN, poll=30, on_idle=None, clock=time.monotonic, sleep=time.sleep, log=print,
-        worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None):
+        worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None,
+        expected=None):
     """Process every part of the queue that has no done marker, then wait for new parts; stop after idle_shutdown
     seconds with nothing to do. A part is claimed (claims/<part>.json) before its download; a part claimed by another
     worker is skipped and looked at again on the next pass. A part whose download fails is put back and tried again
@@ -1142,7 +1165,12 @@ def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=N
 
     T02 R1 condition 2: `record(out)` gives the done marker's {"pins", "counts"} from the last stage's output (main()
     passes done_record with the script commit). It runs right after the stages: when it raises (PinsMissing), the part
-    fails before anything is uploaded, and no done marker is written."""
+    fails before anything is uploaded, and no done marker is written.
+
+    #1502 follow-up: with `expected` ({pin: value}, main() passes pins_v1.json's), a part with a done marker is skipped
+    only when the marker records the same value for each of those pins. A marker with another value, or none, stops the
+    run (StorePinsRefused; main() exits 2) before this pass claims anything, its held claims released: a store holds
+    the parts of one pinned configuration, so a new cleaner or tokenizer needs a new store."""
     work = Path(work)
     missing = [m for m in ("get_json_etag", "put_json_if_absent", "replace_json_if") if not hasattr(store, m)]
     if missing:
@@ -1165,6 +1193,7 @@ def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=N
     counts = Counts(done=0, failed=0, claimed_elsewhere=0,
                     skipped=sum(1 for p in read_queue(queue_path) if store.exists(f"done/{p['part']}.json")))
     failed, tries, claim_errors = set(), {}, {}
+    pins_ok = set()  # parts whose done marker has the expected pins (read once)
     idle_since = None
     with Heartbeat(claims, claims.ttl / 4, log), ThreadPoolExecutor(max_workers=1) as pool:
         while True:
@@ -1175,14 +1204,27 @@ def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=N
                 for held in list(claims.held):  # parts waiting for a download retry: free them for other workers
                     _release(claims, held, log)
                 raise
-            todo = []
+            todo, stale = [], []
             for p in queue:
                 if p["part"] in failed:
                     continue
                 if store.exists(f"done/{p['part']}.json"):
+                    if expected and p["part"] not in pins_ok:  # #1502 follow-up: done with this run's pins?
+                        bad = done_pins_differ(store.get_json(f"done/{p['part']}.json"), expected)
+                        if bad:
+                            stale.append(f"{p['part']} ({bad})")
+                        else:
+                            pins_ok.add(p["part"])
                     shutil.rmtree(work / p["part"], ignore_errors=True)  # done by any worker: a leftover raw goes
                     continue
                 todo.append(p)
+            if stale:
+                for held in list(claims.held):  # parts waiting for a download retry: free them for other workers
+                    _release(claims, held, log)
+                raise StorePinsRefused(
+                    f"{len(stale)} done marker(s) made with other pins than {PINS_FILE.name}: {'; '.join(stale[:3])}"
+                    + (f"; and {len(stale) - 3} more" if len(stale) > 3 else "")
+                    + ". A store holds one pinned configuration: give this run a new store")
             worked = False  # did this pass do any part itself, or was every part left to another worker?
             if todo:
                 nxt = pool.submit(_download_state, todo[0], work, store, fetcher, claims, dl)
@@ -1494,8 +1536,9 @@ def main(argv=None):
     try:
         c = run(a.queue, open_store(a.store), stages, a.work, worker_class=a.worker_class, upload=upload, skip=skip,
                 record=lambda out: done_record(out, commit, expected), idle_shutdown=a.idle_shutdown, poll=a.poll, on_idle=a.on_idle, worker_id=a.worker_id,
-                claim_ttl=a.claim_ttl, part_retries=a.part_retries, download_attempts=a.download_attempts)
-    except QueueRefused as e:  # a queue line of another class was added while the run went on
+                claim_ttl=a.claim_ttl, part_retries=a.part_retries, download_attempts=a.download_attempts,
+                expected=expected)
+    except (QueueRefused, StorePinsRefused) as e:  # a queue line of another class, or a done marker of other pins
         print(f"refused: {e}", file=sys.stderr)
         return 2
     held = ""

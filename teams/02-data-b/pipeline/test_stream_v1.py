@@ -49,6 +49,8 @@ _run, _sources = sv.run, sv.DEFAULT_SOURCES
 # T02 R1 condition 2: the done marker's pins come from the manifests that the last stage writes. The test stages above
 # (check, rev, copy) write none, so their runs record no pins (NO_PINS), and main() gets the same stub and a fixed commit
 # (setUpModule): the test checkout may have changes. DoneRecord tests the real done_record and script_commit_of.
+# The stub records the pins main() expects, as a real part's manifests give them, so that the run's own done markers
+# pass the done-marker pin check (#1502 follow-up) on its next pass.
 _done_record, _script_commit_of = sv.done_record, sv.script_commit_of
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
@@ -58,7 +60,7 @@ def NO_PINS(out):
 
 
 def setUpModule():
-    sv.done_record = lambda out, script_commit, expected=None: {}
+    sv.done_record = lambda out, script_commit, expected=None: {"pins": dict(expected or {})}
     sv.script_commit_of = lambda folder=sv.HERE: COMMIT
     sv.DEFAULT_SOURCES = write_sources(tempfile.mkdtemp(), {**sv.source_workers(_sources), **KNOWN})
 
@@ -2306,6 +2308,64 @@ class DoneRecord(Base):
         (self.tmp / "plain").mkdir()
         with self.assertRaisesRegex(sv.ScriptCommitError, "git rev-parse failed"):
             _script_commit_of(self.tmp / "plain")
+
+
+class PinsFollowUp(Base):
+    """#1502 follow-up (patilvijay23): pins_v1.json must hold both pins, and a store's done markers must have the run's
+    pins, so that parts made with cleaner 1.3 are not skipped as done by a run pinned to another cleaner."""
+
+    def args(self):
+        st = self.tmp / "stages.json"
+        st.write_text(json.dumps({"stages": CHECK, "upload": UP, "skip": SKIP}))
+        return ["run", "--queue", str(self.queue), "--stages", str(st), "--store", str(self.tmp / "corpus" / "shared"),
+                "--worker-class", "shared", "--work", str(self.work), "--idle-shutdown", "0", "--poll", "0",
+                "--script-commit", COMMIT]
+
+    def mark_done(self, pins):  # a done marker for every part of the queue, as an earlier run wrote it
+        for p in self.parts:
+            self.store.put_json(f"done/{p['part']}.json", {"part": p["part"], "outputs": [], "pins": pins})
+
+    def test_a_pins_file_without_both_pins_is_refused(self):
+        bad_file = self.tmp / "bad" / "pins_v1.json"
+        bad_file.parent.mkdir()
+        cases = [({"pins": {}}, "cleaner_sha256, tokenizer_sha256 must be"),
+                 ({"pins": {"cleaner_sha256": CLEANER}}, "tokenizer_sha256 must be"),
+                 ({"pins": dict(PINS, tokenizer_sha256="")}, "tokenizer_sha256 must be"),
+                 ({"about": "no pins"}, 'no "pins" object')]
+        for data, what in cases:
+            bad_file.write_text(json.dumps(data))
+            with self.assertRaisesRegex(sv.PinsMissing, what, msg=data):
+                sv.expected_pins(bad_file)
+            err = io.StringIO()
+            with unittest.mock.patch.object(sv, "PINS_FILE", bad_file), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                self.assertEqual(sv.main(self.args()), 2, msg=data)
+            self.assertIn("refused: pins_v1.json: ", err.getvalue())
+            self.assertFalse((self.tmp / "corpus").exists())  # refused before the store is opened
+        self.assertEqual(sv.expected_pins(sv.PINS_FILE), PINS)  # the repository's file has both
+
+    def test_a_done_marker_with_other_pins_stops_the_run_before_any_claim(self):
+        self.mark_done(dict(PINS, cleaner_sha256="c" * 64))  # done under another cleaner (say v1.3, the run pins v1.4)
+        with self.assertRaisesRegex(sv.StorePinsRefused, r"3 done marker\(s\) made with other pins than pins_v1.json: "
+                                    r"ind-xx-fw2.* \(cleaner_sha256 cccccccccccc, the run pins 5136c82d1fdd\).*new store"):
+            self.run_once(expected=PINS)
+        self.mark_done({})  # a marker without pins (a rehearsal before Lab 6)
+        with self.assertRaisesRegex(sv.StorePinsRefused, "cleaner_sha256 not recorded, the run pins 5136c82d1fdd; "
+                                    "tokenizer_sha256 not recorded"):
+            self.run_once(expected=PINS)
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            self.assertEqual(sv.main(self.args()), 2)  # main() passes pins_v1.json's pins to run()
+        self.assertIn("refused: 3 done marker(s) made with other pins", err.getvalue())
+        store = self.tmp / "corpus" / "shared"
+        self.assertEqual(sorted(p.name for p in store.iterdir()), ["done"])  # no claim, state or upload
+        self.assertEqual(self.run_once()["skipped"], 3)  # without `expected` (Team 1's store checks): skipped as before
+
+    def test_a_done_marker_with_the_run_pins_is_skipped_as_before(self):
+        self.mark_done(dict(PINS, script_commit=COMMIT))
+        c = self.run_once(expected=PINS)
+        self.assertEqual(c, {"done": 0, "failed": 0, "skipped": 3, "claimed_elsewhere": 0})
+        self.assertFalse((self.tmp / "corpus" / "shared" / "claims").exists())
 
 
 class ShardBlocks(unittest.TestCase):

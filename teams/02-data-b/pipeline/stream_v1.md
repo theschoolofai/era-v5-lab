@@ -240,10 +240,14 @@ the last claim renewal (Sourav's note on #1330).
 Pins by value (Lab 6, section 4: "A part whose manifest names a different pin is refused"): `pins_v1.json` holds the
 full sha256 of cleaner 1.3 (`cleaner_sha256`, `5136c82d…`) and of the frozen p1536 tokenizer (`tokenizer_sha256`,
 `e6b93a93…`), with where each value comes from in Team 1's files. `run` reads it at the start (exit 2 if a value is
-not 64 hex) and gives it to `done_record()`: a part that records another value, or no cleaner, fails as above, with
+not 64 hex, or if `cleaner_sha256` or `tokenizer_sha256` is not there: an empty or partial file cannot switch the check
+off) and gives it to `done_record()`: a part that records another value, or no cleaner, fails as above, with
 nothing uploaded and no done marker, and the run exits 1. The dictionary (`457fea39`) and the encoder v2 (`f88045b1`)
 are not in the file: no part manifest records them yet. The file's `to_add` line says how to add them.
 `done_record()` called without the expected pins (Team 1's store checks) checks only the format, as before.
+A part that already has a done marker is skipped only when the marker records the same two pins. A marker with another
+value, or none (a store of a rehearsal before Lab 6), stops the run with exit 2 before it claims anything: a store
+holds one pinned configuration, so a run with cleaner v1.4 (#1450) needs a new store (patilvijay23 on #1502).
 
 `script_commit` is `git rev-parse HEAD` of the checkout that runs. The run is refused (exit 2) when a tracked file has
 changes that are not committed, because the commit would not name the code that runs. `--script-commit <40 hex>` names
@@ -391,6 +395,9 @@ folder (no network except a server on 127.0.0.1, no AWS). They cover:
   at the start; `main()` refuses `--script-commit abc123` before the store is opened and pins a good one;
   `script_commit_of()` gives HEAD of a clean checkout (an untracked file is allowed) and refuses a changed tracked file
   and a folder that is not a checkout.
+- #1502 follow-up (`PinsFollowUp`, 3 tests): a pins file with no pins, one pin, an empty value or no `pins` object is
+  refused (exit 2, before the store is opened); done markers with another cleaner, or with no pins, stop the run
+  (exit 2) with no claim, state or upload; done markers with the run's pins are skipped as before.
 
 - Lanes (`Lanes`, 5 tests): `make-queue --lanes` gives every entry its pack's `lane` and the lane's `lane_cap_b`
   (none without the flag); a pack with no lane, two caps for one lane, a negative or `nan` cap, a lane with a `/`,
@@ -414,7 +421,7 @@ a batch, the part has the columns, rows and `doc_id` of a whole-file read.
 | `stages_fw2_part_nof2.json` | the stages of the real `ind-sa-fw2` part run (T02 R1 condition 1): part, clean, shards with `--no-f2` |
 | `stages_fw2_part_f2.json` | the same with Team 1's per-part F2 (set v3.2) between clean and shards |
 | `hub_to_part_v1.py` | the first of those stages: a raw Hub file to one week-1-schema part and its part claim |
-| `test_stream_v1.py` | 193 tests |
+| `test_stream_v1.py` | 198 tests |
 | `test_hub_to_part_v1.py` | 3 tests |
 | `mem_check_hub_to_part.py` | the peak memory of `hub_to_part_v1.py` before and after the batches, on synthetic files |
 
