@@ -3,7 +3,7 @@
 **Date:** 6 Dec 2026
 **Owner of this file:** Release
 
-`public_repo.py --scrub` wrote this list from main `4aa9d604`. Run it again for the current list.
+`public_repo.py --scrub` wrote this list from main `c488f903`. Run it again for the current list.
 
 ## What to clean, and how
 
@@ -38,7 +38,7 @@ file. The rule:
 | Team folder | Hardware names | Names of people | Machine names | Account ids or ARNs | IST time stamps | Home folder names | Run results | Held back, TSAI decides |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `01-data-a` | 2 | 70 | 4 | 0 | 5 | 0 | 191 | 0 |
-| `02-data-b` | 6 | 60 | 0 | 0 | 10 | 0 | 0 | 0 |
+| `02-data-b` | 6 | 62 | 0 | 0 | 10 | 0 | 0 | 0 |
 | `03-tokenizer` | 4 | 11 | 2 | 0 | 0 | 0 | 39 | 0 |
 | `04-ke2` | 3 | 1 | 0 | 0 | 0 | 0 | 0 | 31 |
 | `05-architecture` | 4 | 18 | 0 | 0 | 2 | 0 | 1 | 19 |
@@ -49,7 +49,7 @@ file. The rule:
 | `10-post-training` | 11 | 69 | 0 | 0 | 5 | 0 | 80 | 11 |
 | `11-release` | 0 | 8 | 1 | 0 | 2 | 0 | 0 | 0 |
 | `12-quantization` | 3 | 0 | 0 | 0 | 0 | 1 | 2 | 5 |
-| **All** | 44 | 268 | 20 | 1 | 28 | 1 | 368 | 88 |
+| **All** | 44 | 270 | 20 | 1 | 28 | 1 | 368 | 88 |
 
 Each count is a number of files. The line in the lists below is the first one found, so check the whole file.
 Held-back files wait for TSAI's decision, not for a clean-up, so they are only counted here.
@@ -213,6 +213,8 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `mix/test_ke2_misspell_bn.py` | a person's name | 31 |
 | `mix/test_ke2_misspell_bn.py` | an IST time stamp | 29 |
 | `mix/test_ke2_names_bn.py` | a person's name | 122 |
+| `pipeline/stream_v1.md` | a person's name | 250 |
+| `pipeline/test_stream_v1.py` | a person's name | 2341 |
 | `quality/indic_quality_v1.md` | a person's name | 3 |
 | `supply/caps_1t_v1.md` | an IST time stamp | 3 |
 | `supply/caps_1t_v1.py` | an IST time stamp | 1 |
