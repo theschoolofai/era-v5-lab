@@ -1,5 +1,6 @@
 """Tests of cleaner v1.4 (spec_v1_4/clean.py): cleaner v1.3 with the 11 non-parquet packs of the source list registered, and
-the v1.4 cards (U+202F to a plain space on the English, math and science packs, #1463).
+the v1.4 cards: the e-mail card DA-F1-007 narrowed with TSAI's option A (#1449), and U+202F to a plain space on the English,
+math and science packs (#1463).
 
 Keys and addresses are built at run time from pieces, so none sits in the repository.
 Run: python -m pytest teams/01-data-a/spec_v1_4/tests -q
@@ -27,7 +28,8 @@ ELEVEN = {
     "code-swallow-code-v2": "code", "code-opc-annealing": "code", "math-swallow-math-v2": "math", "sci-pes2o": "sci",
 }
 SHARED_CARDS = ("DA-E3-005", "DA-F1-007")  # keys, e-mail addresses: every pack of the table
-CARDS = {"DA-A1-007": "english", "DA-A1-008": "math", "DA-A1-009": "sci"}  # the v1.4 cards and their family
+CARDS = {"DA-A1-007": "english", "DA-A1-008": "math", "DA-A1-009": "sci"}  # the v1.4 cards added, and their family
+REPLACED = {"DA-F1-007": "_shared_f1_007"}  # the v1.4 card that replaces v1.3's card of the same ID, and its function
 FACTORY = re.compile(r"^@cache\ndef (\w+)\(\):\n(.*?)(?=^\S)", re.S | re.M)  # a rule's function, to the next line in column 0
 
 
@@ -86,13 +88,15 @@ def test_the_version_is_1_4(c):
     assert c.CLEANER_VERSION == "1.4"
 
 
-def test_every_rule_function_of_v1_3_is_in_v1_4_byte_for_byte_and_only_the_cards_are_added():
+def test_every_rule_function_of_v1_3_but_the_e_mail_card_is_in_v1_4_byte_for_byte_and_only_the_cards_are_added():
     a = dict(FACTORY.findall((V13 / "clean.py").read_text(encoding="utf-8")))
     b = dict(FACTORY.findall((V14 / "clean.py").read_text(encoding="utf-8")))
-    assert {name: b.get(name) for name in a} == a
+    replaced = set(REPLACED.values())
+    assert {name: b.get(name) for name in a if name not in replaced} == {name: x for name, x in a.items() if name not in replaced}
+    assert all(name in b and b[name] != a[name] for name in replaced)
     added = sorted(set(b) - set(a))
     assert added == ["_english_a1_007", "_math_a1_008", "_sci_a1_009"]
-    assert all("specv1_4_cards.md" in b[name].split("\n")[0] for name in added)
+    assert all("specv1_4_cards.md" in b[name].split("\n")[0] for name in added + sorted(replaced))
 
 
 def test_outside_its_rule_functions_clean_py_differs_from_v1_3_only_in_these_lines():
@@ -218,3 +222,80 @@ def test_u202f_becomes_a_space_on_english_math_and_science_and_every_other_pack_
         else:
             assert got == old.clean(doc(pack, text)), pack
     assert kept == set(CARDS.values())
+
+
+# --- DA-F1-007 narrowed with TSAI's option A (#1449): an address at a reserved example name is kept ----------------------
+AT = "@"
+KEPT = ["email" + AT + "example.com", "firstname.lastname" + AT + "example.org", "info" + AT + "example.com",
+        "admin" + AT + "sub.example.net", "jane" + AT + "EXAMPLE.COM", "user" + AT + "host.example", "dev" + AT + "users.test",
+        "x" + AT + "site.invalid", "root" + AT + "box.localhost", "12345+octocat" + AT + "users.noreply.github.com"]
+MASKED = ["info" + AT + "acme-corp.com", "help" + AT + "uidai.gov.in", "cdr" + AT + "navy.mil", "jane.roe" + AT + "email.com",
+          "me" + AT + "test.com", "you" + AT + "domain.com", "a" + AT + "notexample.com", "b" + AT + "example.com.evil.org",
+          "c" + AT + "example.co", "d" + AT + "noreply.github.com", "e" + AT + "testing.com"]
+
+
+def card_parts(module):
+    """The e-mail card's pattern and file endings, read from its closures."""
+    import inspect
+    outer = inspect.getclosurevars(module._shared_f1_007()).nonlocals
+    inner = inspect.getclosurevars(outer["medicine_f1"]).nonlocals
+    return inner["EMAIL"], inspect.getclosurevars(inner["_mask"]).nonlocals["FILE_END"]
+
+
+def test_the_e_mail_card_keeps_v1_3s_pattern_file_endings_scope_and_place(c, old):
+    assert [(r.pattern, r.flags) for r in card_parts(c)] == [(r.pattern, r.flags) for r in card_parts(old)]
+    assert c.SCOPE["DA-F1-007"] == frozenset(c._FAMILY) and c._SHARED[-1] is c._RULE["DA-F1-007"]
+    assert "DA-F1-007" not in c.DEFERRED_RULES
+
+
+@pytest.mark.parametrize("address", KEPT)
+def test_an_address_at_a_reserved_example_name_is_kept_by_the_card_on_every_pack(c, address):
+    text = f"Write to {address} today, or to {MASKED[0]}."
+    for pack in sorted(c._FAMILY):
+        action, out = c._RULE["DA-F1-007"]()(doc(pack, text))
+        assert (action, out) == ("fix", text.replace(MASKED[0], "<EMAIL>")), (pack, out)
+
+
+@pytest.mark.parametrize("address", MASKED)
+def test_any_other_address_is_masked_by_the_card_on_every_pack(c, address):
+    text = f"Write to {address} today."
+    for pack in sorted(c._FAMILY):
+        assert c._RULE["DA-F1-007"]()(doc(pack, text)) == ("fix", "Write to <EMAIL> today."), pack
+
+
+def test_the_card_is_idempotent_and_leaves_file_names(c):
+    card = c._RULE["DA-F1-007"]()
+    text = " ".join(KEPT + MASKED) + " logo" + AT + "2x.png"
+    action, out = card(doc("en-dclm", text))
+    assert action == "fix" and out.count("<EMAIL>") == len(MASKED) and all(a in out for a in KEPT)
+    assert "logo" + AT + "2x.png" in out and card(doc("en-dclm", out)) == ("keep", out)
+
+
+@pytest.mark.parametrize("address", KEPT)
+def test_on_every_pack_v1_3_knew_a_kept_address_changes_only_the_card_s_mask(c, old, address):
+    """clean() gives v1.3's output, or v1.3's output with the card's <EMAIL> put back to the address. The second is the
+    card's own change; the first is where an older rule decides first (it masks the address, or drops the document)."""
+    text = f"Some text here.\nWrite to {address} today.\nEnd of the document."
+    kept = set()
+    for pack in sorted(old._FAMILY):
+        got, ref = c.clean(doc(pack, text)), old.clean(doc(pack, text))
+        if got != ref:
+            out = ref[1].replace("<EMAIL>", address)
+            assert ref[0] != "drop" and ref[1].count("<EMAIL>") == 1 and got == ("fix" if out != text else "keep", out), pack
+            kept.add(old._FAMILY[pack])
+    assert {"code", "code-adjacent"} <= kept, kept  # no older rule masks an address in prose on these packs
+    if address.lower().endswith(("example.com", "example.org", "example.net")):  # FineWeb's placeholders are at these
+        assert {"english", "indic"} <= kept, kept
+
+
+@pytest.mark.parametrize("address", MASKED)
+def test_on_every_pack_v1_3_knew_any_other_address_is_cleaned_as_in_v1_3(c, old, address):
+    text = f"Some text here.\nWrite to {address} today.\nEnd of the document."
+    for pack in sorted(old._FAMILY):
+        assert c.clean(doc(pack, text)) == old.clean(doc(pack, text)), pack
+
+
+@pytest.mark.parametrize("pack", sorted(ELEVEN))
+def test_on_each_of_the_eleven_a_kept_address_stays_and_any_other_is_masked(c, pack):
+    text = f"Some text here.\nWrite to {KEPT[0]} or {MASKED[3]} today.\nEnd of the document."
+    assert c.clean(doc(pack, text)) == ("fix", text.replace(MASKED[3], "<EMAIL>")), pack

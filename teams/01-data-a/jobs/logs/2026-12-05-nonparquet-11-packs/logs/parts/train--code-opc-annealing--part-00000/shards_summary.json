@@ -19,7 +19,7 @@
       10
     ]
   },
-  "cleaning_pipeline_sha256": "8da9bd38fceff04c7bf857c860f8dbe2c21ffcafec41f7a5d43faf8835d012c9",
+  "cleaning_pipeline_sha256": "221523d1828fa3fb69c8ca1e8deb1bbf43a7a1f6633195249a3a10ed56ec0548",
   "parts": {
     "train/code-opc-annealing/part-00000.parquet": {
       "pack_id": "code-opc-annealing",
@@ -46,8 +46,8 @@
         "roundtrip": 0,
         "oversize": 0
       },
-      "seconds": 3.8,
-      "peak_rss_mb": 365.5
+      "seconds": 2.2,
+      "peak_rss_mb": 371.5
     }
   },
   "counts": {

@@ -4,7 +4,7 @@
   },
   "attempts": [
     {
-      "ended": "2026-12-06T09:27:32Z",
+      "ended": "2026-12-06T16:15:03Z",
       "kept_parts": 0,
       "packages": {
         "ftfy": "6.3.1",
@@ -14,7 +14,7 @@
       },
       "python": "3.12.10",
       "resumed": false,
-      "started": "2026-12-06T09:27:31Z",
+      "started": "2026-12-06T16:15:02Z",
       "status": "complete"
     }
   ],
@@ -27,9 +27,9 @@
     "sha256": "1e162c2396650f9b98c58e83f0c586e03c9f9f222a6f32dc2210c881420d0d83"
   },
   "clean_path": "teams/01-data-a/spec_v1_4/clean.py",
-  "clean_sha256": "d6ffe4b680e28878de99229f02a15d1fad73a32edcd15911decb4d2cf0fcb47b",
+  "clean_sha256": "f9c44091ace4606108ccc6d19a5b84b3de72ab545610187528a8ca905dd3692c",
   "completed_parts": 1,
-  "config_sha256": "6af627094154c80dc38eb2958460a529a3fa386d39106a316cbc8eca4a9a65c6",
+  "config_sha256": "8db3bcf135c8cbb11eedc3814ca824bc60382b134c6d7cc17223349c7cb777b8",
   "errors": 0,
   "expected_parts": 1,
   "input_rows": 31,
@@ -98,12 +98,12 @@
           "not_reached": 0
         }
       },
-      "seconds": 0.337,
+      "seconds": 0.359,
       "split": "train",
       "status": "cleaned"
     }
   ],
-  "peak_rss_mib": 123.328,
+  "peak_rss_mib": 116.453,
   "python": "3.12.10",
   "resumed_parts": 0,
   "rule_count_semantics": "sequential invocations inside actual clean.clean/_run; fixes on later-dropped docs still count; not independent rule hits",
@@ -1209,6 +1209,6 @@
   "sample": "claim train/math-swallow-math-v2/part-00000.parquet",
   "scope": "streaming (claim)",
   "unsupported_parts": [],
-  "wall_seconds": 0.572,
+  "wall_seconds": 0.598,
   "workers": 1
 }

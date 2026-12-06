@@ -11,17 +11,20 @@ from the spec v1.3 sheet followed by the v1.4 cards, with these of its settings 
   of their own, so only the shared cards run on them (keys, DA-E3-005; e-mail addresses, DA-F1-007), as on the six packs that
   v1.3 registered.
 - CLEANER_VERSION is "1.4".
-- rules() reads the sheet and then the v1.4 cards, which are numbered on from the sheet's last medicine, and puts each card in
-  front of its family's first rule, so it runs before the family's other rules. factory() names the cards file in a card's
-  comment.
+- rules() reads the sheet and then the v1.4 cards. A card in REPLACED takes the place of the sheet's card with the same ID,
+  number, family and code, which must be the sheet's last medicine: the sheet is read without it, and the card keeps its
+  place in sheet order. Every other card is numbered on from the sheet's last medicine and goes in front of its family's
+  first rule, so it runs before the family's other rules. factory() names the cards file in a card's comment.
 
-The v1.4 cards map U+202F (narrow no-break space) to a plain space on the English, math and science packs (#1463). The sheet,
-the other rules and every other pack are as in v1.3. spec_v1_3/ is not changed: its clean.py keeps the pin that the corpus-v1
-stream run of record names. pipeline/clean.json keeps v1.3 until G1 and G2 move it together with cleaner_sha256 in
+The v1.4 cards narrow the e-mail card DA-F1-007 with TSAI's option A (#1449: an address at a reserved example name is kept),
+and map U+202F (narrow no-break space) to a plain space on the English, math and science packs (#1463). The sheet, the other
+rules and every other pack are as in v1.3. spec_v1_3/ is not changed: its clean.py keeps the pin that the corpus-v1 stream run
+of record names. pipeline/clean.json keeps v1.3 until G1 and G2 move it together with cleaner_sha256 in
 teams/02-data-b/pipeline/pins_v1.json (#1502).
 """
 import argparse
 import importlib.util
+import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -31,6 +34,8 @@ V13_BUILDER = V13 / "build" / "build_clean.py"
 V13_SHEET = V13 / "sheets" / "specv1_3.md"
 CARDS = SPEC / "sheets" / "specv1_4_cards.md"
 CLEANER_VERSION = "1.4"
+REPLACED = ("DA-F1-007",)  # cards that take the place of the sheet's card with the same ID (TSAI's option A on #1449)
+HEADING = r"^## Medicine \d+ — \w+ / \w+ / `{}`\n"  # a medicine's heading line, as v1.3's SECTION reads it
 # pack_id -> family, in non_parquet_v1.csv's order. A family is a key of _PIPELINES: indic, code, math or sci.
 NEW_PACKS = {
     "ind-pa-indiccorp": "indic", "ind-as-indiccorp": "indic", "ind-ne-indiccorp": "indic", "ind-mai-indiccorp": "indic",
@@ -45,15 +50,28 @@ def cards_text():
     return text[text.index("\n## Medicine ") + 1:]
 
 
+def sheet_text(sheet, encoding):
+    """The sheet without the cards REPLACED names. Each must be the sheet's last medicine, with the same heading line as the
+    v1.4 card that replaces it, so the medicines stay numbered 1, 2, 3, ... and the card keeps the sheet card's place."""
+    text, cards = Path(sheet).read_text(encoding=encoding), cards_text()
+    for rid in reversed(REPLACED):
+        [head] = re.finditer(HEADING.format(re.escape(rid)), text, re.M)
+        [card] = re.finditer(HEADING.format(re.escape(rid)), cards, re.M)
+        assert head.group() == card.group(), f"{rid}: the v1.4 card's heading is not the sheet's: {card.group()!r}"
+        assert not re.search(r"^## Medicine ", text[head.end():], re.M), f"{rid}: not the sheet's last medicine"
+        text = text[:head.start()]
+    return text
+
+
 class SheetAndCards:
-    """A sheet followed by the v1.4 cards: what v1.3's rules() reads. Its name is the sheet's."""
+    """A sheet without the cards REPLACED names, followed by the v1.4 cards: what v1.3's rules() reads. Its name is the sheet's."""
 
     def __init__(self, sheet):
         self.sheet = Path(sheet)
         self.name = self.sheet.name
 
     def read_text(self, encoding):
-        return self.sheet.read_text(encoding=encoding).rstrip("\n") + "\n\n\n" + cards_text()
+        return sheet_text(self.sheet, encoding).rstrip("\n") + "\n\n\n" + cards_text()
 
 
 def builder():
@@ -66,12 +84,14 @@ def builder():
     module.CLEANER_VERSION = CLEANER_VERSION
     card_ids = [section[3] for section in module.SECTION.findall(cards_text())]
     assert card_ids, "the v1.4 cards file has no card"
+    assert set(REPLACED) <= set(card_ids), "a card in REPLACED is not in the cards file"
+    moved = [rid for rid in card_ids if rid not in REPLACED]  # the cards that go in front of their family's first rule
     v13_rules, v13_factory = module.rules, module.factory
 
     def rules(sheet, include_deferred=False):
         out = v13_rules(SheetAndCards(sheet), include_deferred)
-        cards = [r for r in out if r["id"] in card_ids]
-        rest = [r for r in out if r["id"] not in card_ids]
+        cards = [r for r in out if r["id"] in moved]
+        rest = [r for r in out if r["id"] not in moved]
         for card in reversed(cards):  # in front of the family's first rule; the cards keep their order
             rest.insert(next(i for i, r in enumerate(rest) if r["family"] == card["family"]), card)
         return rest

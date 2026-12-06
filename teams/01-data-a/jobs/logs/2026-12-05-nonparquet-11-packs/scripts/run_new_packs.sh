@@ -25,7 +25,7 @@ B=out/corpus-v1-stream-v13-inputs
 RUN=out/pipeline/corpus-v1-stream-v13-clean
 NEW=out/np11-new
 SET=out/np11-settings
-V14_PIN=d6ffe4b680e28878de99229f02a15d1fad73a32edcd15911decb4d2cf0fcb47b
+V14_PIN=f9c44091ace4606108ccc6d19a5b84b3de72ab545610187528a8ca905dd3692c
 TOK=(--tokenizer teams/03-tokenizer/release/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b
      --vocab-size 131072 --eos-id 130822 --special-start 130725)
 for d in "$LOG" out/corpus-v1-stream-v13-raw "$B" "$RUN" "$NEW" "$SET"; do

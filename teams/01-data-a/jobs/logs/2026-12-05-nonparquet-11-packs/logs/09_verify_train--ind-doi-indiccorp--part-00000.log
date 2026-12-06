@@ -1,11 +1,11 @@
 verify_shards: 0 problem(s) in out/np11-new/train--ind-doi-indiccorp--part-00000/shards
-        1.03 real         0.84 user         0.13 sys
-           220659712  maximum resident set size
+        0.94 real         0.81 user         0.11 sys
+           210190336  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               23457  page reclaims
-                   2  page faults
+               23014  page reclaims
+                   0  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
@@ -13,7 +13,7 @@ verify_shards: 0 problem(s) in out/np11-new/train--ind-doi-indiccorp--part-00000
                    0  messages received
                    0  signals received
                    3  voluntary context switches
-                4948  involuntary context switches
-          5836408430  instructions retired
-          2127051399  cycles elapsed
-           130483040  peak memory footprint
+                 480  involuntary context switches
+          5715932804  instructions retired
+          1948578306  cycles elapsed
+           127402656  peak memory footprint
