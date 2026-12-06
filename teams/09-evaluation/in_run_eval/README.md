@@ -58,5 +58,10 @@ python teams/09-evaluation/in_run_eval/in_run_eval.py --stream <metrics.jsonl> -
 
 `--window 2048 --batch 16` are dry run 2's values (its `block_size` is 2048); the measurement below used them.
 
+Another dictionary comes from the environment too (unset: p1536 and its table in this repo, as above): `TOKENIZER_SHA256`
+(its `tokenizer.json`'s sha256) and `BYTE_TABLE` (Team 4's `.npz`, or the final dictionary's plain byte table folder, #1510).
+A folder also needs `DUPLICATE_ROWS` (its `duplicate_rows.tsv`) and `POS_DIM` (the model's `ke_max_pos`); Team 5's Artifacts
+reads it (#1528). Test: `harness_lab/tests/test_scorers_plain_folder.py::test_lab_factory_reads_the_dictionary_from_the_environment`.
+
 On the dry run 2 checkpoint (step 1,221) a Team 9 member measured 272.7 s of the 540 s budget on one consumer GPU, and `validation_bpb` equal to
 `val_bpb.py --rule production` on the same 1,782 documents (largest difference 2.2e-5): see the comment on #1370.

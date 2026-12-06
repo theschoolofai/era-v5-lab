@@ -35,6 +35,8 @@ path that gave dry run 2's `val/bpb` 2.0561. `val_bpb.py` only feeds it text or 
 | `nfc_effect.py` | For the documents that are not NFC: the stored bytes, the bytes after NFC, the difference per pack and lane, and which characters NFC changes |
 | `tests/test_val_bpb.py` | 23 tests, no download or GPU needed: text and shard paths give identical bits (under both rules), shard mode divides by `n_raw_bytes`, a wrong `n_bytes` is refused, lane arithmetic, input discovery, the NFC count, the lane check on every shard (a wrong or missing lane stops the run), the split filter, the reference PASS/FAIL limits, outputs that hold no local folder names, and the two rules (production: EOS start, one EOS target per document with 0 bytes, also when it opens its own window; lab: BOS start, no EOS; the reference check refuses the production rule), and the stage values (`--reference-step` and `--max-batch-tokens` are required; a batch of one window and a batch of 4096 give the same bits at `block_size` 16, 24 and 32; a batch below the window stops) |
 | `tests/test_val_bpb_vocab1m.py` | 13 tests at TSAI's final dictionary size (indic3, 1,287,967 ids) with a synthetic dictionary in its layout (1M learned units, TSAI's 12 forced rows, 156,883 extra Indic rows), CPU only (about 30 s, 3 GiB); `VAL_BPB_TEST_VOCAB`, `VAL_BPB_TEST_EXTRA` and `VAL_BPB_TEST_INDIC` give #1503's and #1445's layouts: Team 5's own loader checks every row, dictionary, forced and Indic ids are scored over `n_raw_bytes`, both rules, the batch size does not change the bits, and the stops below. `python tests/test_val_bpb_vocab1m.py <folder>` writes the inputs for a run by hand |
+| `tests/test_val_bpb_plain_folder.py` | 10 tests of the final dictionary's file format (a plain byte table folder, #1510, read by Team 5's Artifacts, #1528), CPU, about 15 s: p1536 written as a folder gives the npz's rows, content hash and the same numbers (shard and text mode); a small dictionary in #1510's form (four forced rows repeat an earlier row, as in indic3) scores its repeated forced ids; the header names the table and `duplicate_rows.tsv` by sha256; a folder without `--duplicate-rows` or `--pos-dim`, an npz with either, a `--pos-dim` that is not the model's `ke_max_pos`, and a `duplicate_rows.tsv` that misses a row stop the run |
+| `tests/plain_table_fixture.py` | Writes that small dictionary by the rule of #1510's export scripts (in a test's temporary folder; nothing committed), and a stand-in for the production encoder |
 | `results/`, `logs/` | The runs below |
 
 ## How to run
@@ -124,6 +126,34 @@ layout (`tests/test_val_bpb_vocab1m.py`, `logs/vocab_indic3_cpu.log`; #1503's ru
   outside the vocabulary. It still computes a full window of logits at once: at 2,048 tokens and 1,131,084 ids that is
   8.6 GiB of float32 logits before the log-softmax copy (arithmetic, not measured), so a real production checkpoint
   needs a GPU or a shorter window there.
+
+### The final dictionary's files: a plain byte table folder (#1510, read through #1528)
+
+indic3 has 85,488 ids whose bytes repeat an earlier id's, so its `tokenizer.json` holds 1,202,479 strings and cannot give
+every id its bytes (TSAI, G3 6 Dec). The table comes as a folder instead (`byte_table_lengths.u8`, `byte_table_bytes.bin`,
+`byte_table_offsets.u32`, with `byte_table.sha256`), and the repeated ids are listed in `docs/duplicate_rows.tsv`. Team 5's
+Artifacts reads that folder since #1528. Every Team 9 scorer passes it on:
+
+```bash
+python $S/val_bpb.py --shards <production-encoded shards> --model-config manifest.json \
+  --tokenizer <dictionary tokenizer.json> --tokenizer-sha256 <its sha256> \
+  --byte-table <dictionary>/byte_table --duplicate-rows <dictionary>/docs/duplicate_rows.tsv --pos-dim <ke_max_pos> \
+  --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_dictionary
+```
+
+- `--duplicate-rows` and `--pos-dim` have no default (TSAI's rule of 6 Dec). A folder needs both; an `.npz` takes neither
+  (Team 5's Artifacts stops the run and says which). `--pos-dim` must equal the model config's `ke_max_pos`.
+- The same flags in `harness_lab/`: `minibench_lab.py` (and `minibench_gguf.py`), `lm_eval_lab.py` (through
+  `run_lab_ckpt.py` and `eval_watcher.py`), `rollout_scorer.py` (passes them to `minibench_lab.py`), `verify_bpb_scorer.py`;
+  `results/step0_dryrun2/step0_model_hash.py`; and `in_run_eval/lab_factory.py` from the environment (`BYTE_TABLE`,
+  `DUPLICATE_ROWS`, `POS_DIM`, `TOKENIZER_SHA256`).
+- The header names a folder by Team 5's `table_file_sha256`: the sha256 of its `byte_table.sha256` text (it lists the row
+  count and the three files' sha256). It adds `byte_table_format: plain`, `duplicate_rows`, `duplicate_rows_sha256` and
+  `pos_dim`. An `.npz` run writes the same header as before.
+- No number changes. p1536 written as a folder scores bit for bit what the npz scores: in the tests above, and by hand on
+  CPU at dry run 2's model size (30 held-out documents, 2 per slice: 1.791418502444404 bpb from the npz on main, the npz
+  on this branch, and the folder; mini-benchmark smoke profile: the same result file but for the two names of the folder).
+  Log: `logs/scorers_plain_folder_cpu.log`.
 
 ## Checks done (29 Nov to 1 Dec)
 
@@ -241,6 +271,7 @@ The CPU rate is from the 2-docs-per-pack run (`results/2026-11-29_packs_random_c
 Nothing for this PR. Next, outside it: the lab's real checkpoints (the step 1,221 weights are no longer awaited). The
 scorer is ready for them: one command per checkpoint, about 51 min on the corpus-v1 validation set on one 16 GB GPU.
 
-For the production vocabulary: the real indic3 dictionary, its raw byte table and its unigram counts (after TSAI's
-licence check), to repeat the 1,287,967-id tests with them. A checkpoint of the production model also needs a loader for its model class: `val_bpb.py` builds Team
+For the production vocabulary: the real indic3 dictionary, its plain byte table folder, `duplicate_rows.tsv` and its
+unigram counts (after TSAI's licence check), to repeat the 1,287,967-id tests with them (the scorers read the folder since
+#1528, see "The final dictionary's files" above). A checkpoint of the production model also needs a loader for its model class: `val_bpb.py` builds Team
 5's lab model.

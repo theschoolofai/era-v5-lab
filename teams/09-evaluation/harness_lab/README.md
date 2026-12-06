@@ -42,6 +42,15 @@ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <remote_root>/<
   example `rope_theta`) loads cleanly, so it is checked against the run's `manifest.json` (below). The probe is
   `probe_loss` (next-token loss on a fixed seeded batch); the export compares it only with bits saved on the same device
   class (a GPU-trained checkpoint exported on CPU is checked by file sha256 and keys).
+- **Byte table:** `--byte-table` is Team 4's raw `.npz` (p1536) or a folder with a dictionary's plain byte table (the
+  final dictionary, #1510), which Team 5's Artifacts reads since #1528. A folder needs `--duplicate-rows <its
+  duplicate_rows.tsv>` and `--pos-dim <the model's ke_max_pos>`; an `.npz` takes neither; neither has a default (TSAI's
+  rule of 6 Dec). The flags are in `table_args.py`; `minibench_lab.py` (and `minibench_gguf.py`), `rollout_scorer.py`
+  (it passes them to `minibench_lab.py`) and `verify_bpb_scorer.py` take them too. A folder is named by Team 5's
+  `table_file_sha256` (the sha256 of its `byte_table.sha256` text) and `duplicate_rows_sha256`; the run manifest's pins
+  are compared with both, and a run that records no `duplicate_rows_sha256` gets a "not checked" note. Tests:
+  `tests/test_scorers_plain_folder.py` (16, CPU, about 15 s), `tests/test_table_args.py`; log
+  `../val_bpb/logs/scorers_plain_folder_cpu.log`.
 - **The run's manifest.json:** checked before the export.
   - With `--team5-run`, it is the folder's own `manifest.json`. The model map from `--model-config` must equal its
     `config.model`.
