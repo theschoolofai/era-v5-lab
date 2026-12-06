@@ -274,6 +274,15 @@ class MiniBenchmark:
             sources.write_bytes(self.heldout_sources)
             return DocumentWindows(text, art, self.m["block_size"], require_ids=True, sources_path=sources, **extra)
 
+    def batch_tokens(self) -> int:
+        """Padded tokens per forward pass: --max-batch-tokens if given, else Team 5's EVAL_BATCH_TOKENS or the model's
+        block_size, whichever is larger. Team 5's evaluate() stops on a held-out window wider than the batch, so a fixed
+        number would stop every model whose sequence length is above it (TSAI's stage-value rule, 6 Dec)."""
+        from week2.evaluation import EVAL_BATCH_TOKENS
+
+        given = getattr(self.a, "max_batch_tokens", None)
+        return int(given) if given is not None else max(int(EVAL_BATCH_TOKENS), int(self.m["block_size"]))
+
     def score(self, model, device):
         from week2.evaluation import evaluate
 
@@ -286,8 +295,11 @@ class MiniBenchmark:
         model.to(dev).eval()
         hardware = torch.cuda.get_device_name(dev) if gpu else platform.processor() or platform.machine()
         torch.manual_seed(self.seed)
-        lm = LabLM(model, self.art, self.m["block_size"], dev, bf16, self.a.max_batch_tokens, start=self.start)
-        heldout = evaluate(model, self.heldout_dataset(), 1, dev, lm.autocast, max_batch_tokens=self.a.max_batch_tokens)
+        batch = self.batch_tokens()
+        print(f"stage values: block_size {self.m['block_size']} (model config), at most {batch:,} tokens per forward pass",
+              flush=True)
+        lm = LabLM(model, self.art, self.m["block_size"], dev, bf16, batch, start=self.start)
+        heldout = evaluate(model, self.heldout_dataset(), 1, dev, lm.autocast, max_batch_tokens=batch)
         t_heldout = time.perf_counter()
         per_item = score_items(lm, self.tasks)
         summaries = {name: summarize(rows) for name, rows in per_item.items()}
@@ -295,6 +307,7 @@ class MiniBenchmark:
         self.evidence = {
             **self.evidence_identity(), "heldout": heldout, "tasks": summaries, "items": per_item,
             "format": fmt, "dtype": dtype, "hardware": hardware, "device": dev.type,
+            "block_size": int(self.m["block_size"]), "max_batch_tokens": batch,   # the stage values this score used
             "timing_seconds": {"setup": self.setup_seconds, "heldout": t_heldout - start,
                                "tasks": time.perf_counter() - t_heldout},
             "cpu_threads": torch.get_num_threads(), "peak_gpu_bytes": torch.cuda.max_memory_allocated(dev) if gpu else None,
@@ -357,7 +370,9 @@ def scorer_parser():
     parser.add_argument("--rule", choices=RULES, default="production",
                         help="start of every scored sequence: production (default; EOS 130822, as val_bpb.py #1379) or lab "
                              "(the BOS; the rule of #1296 and #1413, for old comparisons)")
-    parser.add_argument("--max-batch-tokens", type=int, default=4096)
+    parser.add_argument("--max-batch-tokens", type=int,
+                        help="padded tokens per forward pass (default: Team 5's EVAL_BATCH_TOKENS, 4096, or the model's "
+                             "block_size if that is larger, so a full held-out window always fits)")
     return parser
 
 
