@@ -8,12 +8,18 @@ EOS = 130822
 texts = [open(f, encoding="utf8", newline="").read() for f in sorted(glob.glob(os.path.join(os.environ["ENC_DIR"], "tests/forced/*.txt")))]
 texts += ["", "a", "Hello, world!\n\n  indented\tline", "é café किताब है മലയാളം 中文 \U0001f600", "x" * 5000, "word " * 3000,
           "Hello <|endoftext|> world <|im_end|> done", "mail <EMAIL> or <EMAIL>x and call <PHONE>."]
+RESERVED = (130725, 131071)          # the p1536 special and reserved ids: unit mode never emits one (EOS 130822 is added only by the EOS argument, as the last entry of a document)
+specials = [a["content"] for a in json.load(open(TOK, encoding="utf8"))["added_tokens"] if RESERVED[0] <= a["id"] <= RESERVED[1]]
+assert len(specials) > 100, len(specials)
+texts += [" ".join(specials), "x".join(specials[:40])] + [f"before {s} after" for s in specials[:60]]
 docs = [{"id": f"doc{i}", "text": t} for i, t in enumerate(texts)]
 with open(f"{W}/in.jsonl", "w", encoding="utf8") as f:
     for d in docs: f.write(json.dumps(d, ensure_ascii=False) + "\n")
 subprocess.check_call([R, "docs", "unit", TOK, f"{W}/in.jsonl", f"{W}/ref.bin", "4", TAB], stderr=subprocess.DEVNULL)
 ref_ids = np.fromfile(f"{W}/ref.bin", dtype="<u4"); ref_idx = [json.loads(l) for l in open(f"{W}/ref.bin.idx")]
 assert len(ref_idx) == len(docs)
+assert not ((ref_ids >= RESERVED[0]) & (ref_ids <= RESERVED[1])).any(), "the encoder wrote a reserved id (130725 to 131071) for plain text such as <|endoftext|>"
+print("ok: no reserved id", RESERVED, "in", len(ref_ids), "ids of", len(docs), "documents, including the text of", len(specials), "special tokens")
 
 
 def serve(eos, sizes):
@@ -37,6 +43,8 @@ for eos in (-1, EOS):
         assert len(got) == len(docs)
         for i, (ids, nfc, rawb) in enumerate(got):
             n = ref_idx[i]["n_tokens"]; want = ref_ids[a:a + n]; a += n
+            body = ids[:-1] if eos >= 0 else ids
+            assert not ((body >= RESERVED[0]) & (body <= RESERVED[1])).any(), ("reserved id in serve output", i)
             if eos >= 0: want = np.concatenate([want, [EOS]]).astype("<u4")
             ok = np.array_equal(ids, want) and nfc == ref_idx[i]["n_bytes_nfc"] and rawb == ref_idx[i]["n_bytes_raw"]
             if not ok: bad += 1; print("MISMATCH doc", i, len(ids), len(want))
