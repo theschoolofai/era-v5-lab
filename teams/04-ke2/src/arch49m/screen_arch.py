@@ -355,8 +355,8 @@ def main(argv=None):
     p.add_argument("--byte-table", type=Path, default=BYTE_TABLE)
     p.add_argument("--heldout-data", type=Path, default=HELDOUT)
     p.add_argument("--heldout-sources", default=str(HELDOUT_SOURCES), help="'' to leave it out")
-    p.add_argument("--eval-batch-tokens", type=int, required=True,
-                   help="token budget for train_week2 held-out scoring (no default)")
+    p.add_argument("--eval-batch-tokens", type=int,
+                   help="token budget for train_week2 held-out scoring (no default; required unless --merge)")
     p.add_argument("--queue", type=parse_queue, help="arm:seed,...; default: every arm at 1234, then at 1235")
     p.add_argument("--gpus", default="0", help="comma list; each GPU runs one process at a time")
     p.add_argument("--device", default="cuda", choices=("cuda", "cpu"))
@@ -374,14 +374,14 @@ def main(argv=None):
     p.add_argument("--merge", type=Path, nargs="+", help="combine these sessions' screen.json into --out")
     p.add_argument("--dry-run", action="store_true", help="print the commands only")
     a = p.parse_args(argv)
-    if getattr(a, "eval_batch_tokens", None) is not None and a.eval_batch_tokens < 1:
-        p.error("--eval-batch-tokens must be at least 1; there is no default")
     a.out.mkdir(parents=True, exist_ok=True)
     if a.merge:
         (a.out / "screen.json").write_text(json.dumps(merge_screens(a.merge), indent=2) + "\n")
         return 0
     if a.train_data is None:
         p.error("--train-data is required")
+    if a.eval_batch_tokens is None or a.eval_batch_tokens < 1:  # --merge starts no trainer, so it needs no budget
+        p.error("--eval-batch-tokens is required and must be at least 1; there is no default")
     queue = a.queue or default_queue()
     steps = a.timing_steps or STEPS
     if a.dry_run:

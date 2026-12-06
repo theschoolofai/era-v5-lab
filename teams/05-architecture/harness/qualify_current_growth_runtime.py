@@ -69,7 +69,7 @@ def convert(root,stage):
     dst['growth_native']['lineage']=lineage;dst['growth_native']['optimizer_layout']=audit_optimizer(tm,to)['layout'];out=root/stage/'initializer';out.mkdir();write_native_checkpoint(dst,out/'checkpoint.pt');dump(out/'receipt.json',{'conversion':receipt,'migration':migration})
 def launch(a,stage,label,mode):
     folder=a.root/stage/label; logs=a.root/'logs'; logs.mkdir(exist_ok=True); log_path=logs/(stage+'-'+label+'.txt');log=log_path.open('w',encoding='utf8');env=dict(os.environ,PYTHONDONTWRITEBYTECODE='1',OMP_NUM_THREADS='1',CUBLAS_WORKSPACE_CONFIG=':4096:8')
-    cmd=[sys.executable,str(Path(__file__).resolve()),'--worker','--root',str(a.root),'--stage',stage,'--label',label,'--mode',mode,'--device',a.device,'--seed',str(a.seed)]
+    cmd=[sys.executable,str(Path(__file__).resolve()),'--worker','--root',str(a.root),'--stage',stage,'--label',label,'--mode',mode,'--device',a.device,'--seed',str(a.seed),'--eval-batch-tokens',str(a.eval_batch_tokens)]
     t=time.monotonic();p=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT,env=env)
     try:
         if mode=='interrupt':
@@ -90,7 +90,7 @@ def launch(a,stage,label,mode):
 
 def main(a):
     if a.root.exists():raise ValueError('Use a fresh output directory')
-    a.root.mkdir(parents=True);dump(a.root/'runtime.json',{'torch':str(torch.__version__),'cuda':torch.version.cuda,'device':a.device,'gpu':torch.cuda.get_device_name() if a.device=='cuda' else None,'seed':a.seed,'scope':'synthetic tiny native trainer; no real shard loader or quality qualification'})
+    a.root.mkdir(parents=True);dump(a.root/'runtime.json',{'torch':str(torch.__version__),'cuda':torch.version.cuda,'device':a.device,'gpu':torch.cuda.get_device_name() if a.device=='cuda' else None,'seed':a.seed,'eval_batch_tokens':a.eval_batch_tokens,'scope':'synthetic tiny native trainer; no real shard loader or quality qualification'})
     (a.root/'train.jsonl').write_text('{"text":"abcdefghijklmnop"}\n'*6,encoding='utf8');(a.root/'heldout.jsonl').write_text('{"text":"qrstuvwxyz"}\n',encoding='utf8')
     records=[]
     for stage in STAGES:
