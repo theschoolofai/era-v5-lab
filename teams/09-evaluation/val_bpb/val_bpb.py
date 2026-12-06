@@ -224,6 +224,14 @@ def dictionary_ids(ds, art) -> int:
     return sum(t >= P1536_VOCAB and t not in added for _, target, _ in ds.windows for t in target)
 
 
+def default_batch_tokens(t5: Team5, seq_len: int) -> int:
+    """Tokens per scoring batch when --max-batch-tokens is not given: Team 5's EVAL_BATCH_TOKENS, or the window if that is
+    longer. Team 5's evaluate() stops on a window wider than the batch ("Evaluation window exceeds token budget"), so a
+    fixed number would stop every run whose sequence length is above it (TSAI's stage-value rule, 6 Dec). The bits do not
+    depend on the batch."""
+    return max(int(t5.EVAL_BATCH_TOKENS), int(seq_len))
+
+
 def score_jsonl(t5: Team5, model, art, path: Path, seq_len: int, device: str, amp, sources: Path | None = None,
                 rule: str = "production", max_batch_tokens: int | None = None):
     ds = text_windows(t5, art, path, seq_len, sources, rule)
@@ -235,7 +243,7 @@ def score_jsonl(t5: Team5, model, art, path: Path, seq_len: int, device: str, am
                  f"p1536's {P1536_VOCAB:,} other than its added tokens, so it does not encode as the production encoder "
                  "does. Score production-encoded shards with --shards")
     t0 = time.perf_counter()
-    result = t5.evaluate(model, ds, 1, device, amp, max_batch_tokens=max_batch_tokens or t5.EVAL_BATCH_TOKENS)
+    result = t5.evaluate(model, ds, 1, device, amp, max_batch_tokens=max_batch_tokens or default_batch_tokens(t5, seq_len))
     return result, time.perf_counter() - t0, ds.document_count, above
 
 
@@ -629,7 +637,8 @@ def parse(argv=None):
     mode.add_argument("--jsonl", type=Path, help="heldout_v1.jsonl (reference mode; needs --sources)")
     ap.add_argument("--sources", type=Path, help="heldout_v1_sources.jsonl (reference mode)")
     ap.add_argument("--reference-metrics", type=Path, help="a run's metrics.jsonl to compare with (reference mode)")
-    ap.add_argument("--reference-step", type=int, default=1221)
+    ap.add_argument("--reference-step", type=int, help="the step of the trainer's held-out row to compare with (needed with "
+                    "--reference-metrics; no default)")
     ap.add_argument("--rule", choices=sorted(RULES), help="document start and end: production (default; one leading EOS, "
                     "final EOS scored) or lab (BOS start, final EOS not scored; the default with --reference-metrics)")
     ap.add_argument("--limit-all", type=float, default=LIMIT_ALL, help="reference check: |bpb difference| for ALL")
@@ -655,6 +664,8 @@ def parse(argv=None):
     a = ap.parse_args(argv)
     if a.jsonl and not a.sources:
         ap.error("--jsonl needs --sources")
+    if a.reference_metrics and a.reference_step is None:
+        ap.error("--reference-metrics needs --reference-step: the step of the trainer's held-out row (no default)")
     if a.max_batch_tokens is not None and a.max_batch_tokens < 1:
         ap.error("--max-batch-tokens must be at least 1")
     if a.rule is None:
@@ -672,7 +683,6 @@ def main(argv=None) -> int:
     import torch
 
     t5 = Team5(a.repo)
-    a.max_batch_tokens = a.max_batch_tokens or t5.EVAL_BATCH_TOKENS
     m = load_model_config(a.model_config)
     vocab = m.get("vocab_size")
     if m.get("head_mode") == "kas_v2" and vocab != P1536_VOCAB and not m.get("kas_prior"):
@@ -686,6 +696,10 @@ def main(argv=None) -> int:
     model, weights = build_model(t5, m, art, a)
     amp, precision = autocast_for(a.device)
     seq_len = int(m["block_size"])
+    if a.max_batch_tokens is None:
+        a.max_batch_tokens = default_batch_tokens(t5, seq_len)
+    print(f"stage values: {seq_len}-token windows (the model config's block_size), at most {a.max_batch_tokens:,} tokens per "
+          "scoring batch", flush=True)
     t0 = time.perf_counter()
     run = run_packs if a.packs else run_shards if a.shards else run_reference
     result = run(t5, model, art, a, seq_len, amp)
