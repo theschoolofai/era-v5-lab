@@ -217,8 +217,8 @@ def ids_above_p1536(ds) -> int:
 
 def dictionary_ids(ds, art) -> int:
     """Scored ids above p1536 that are not added tokens of the tokenizer.json. The forced rows (<EMAIL>, " <EMAIL>", ...,
-    Lab 6) are added tokens or, in indic3's layout, vocab pieces the HF tokenizer has no merges for: an added token is
-    matched first, so it shows nothing about reaching dictionary units."""
+    Lab 6) are added tokens, or vocab pieces the HF tokenizer has no merges for (the leading-space rows in the synthetic
+    indic3 test): an added token is matched first, so it shows nothing about reaching dictionary units."""
     tokenizer = getattr(art, "tokenizer", None)
     added = set(tokenizer.get_added_tokens_decoder()) if tokenizer is not None else set()
     return sum(t >= P1536_VOCAB and t not in added for _, target, _ in ds.windows for t in target)
