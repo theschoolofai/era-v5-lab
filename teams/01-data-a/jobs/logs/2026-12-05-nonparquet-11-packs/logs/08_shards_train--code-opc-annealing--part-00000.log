@@ -1,20 +1,20 @@
-written  train/code-opc-annealing/part-00000.parquet: 1 shard(s), 171 docs, 48208 tokens, 2.2 s, 371.5 MiB peak
+written  train/code-opc-annealing/part-00000.parquet: 1 shard(s), 171 docs, 48208 tokens, 2.3 s, 367.5 MiB peak
 {"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
-        8.26 real         3.75 user         0.62 sys
-           389529600  maximum resident set size
+        8.29 real         3.80 user         0.63 sys
+           389545984  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               94169  page reclaims
-                 184  page faults
+               92842  page reclaims
+                 129  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
                    0  messages sent
                    0  messages received
                    0  signals received
-                1539  voluntary context switches
-                1079  involuntary context switches
-         12442696002  instructions retired
-          4517314136  cycles elapsed
-           248890304  peak memory footprint
+                1441  voluntary context switches
+                1821  involuntary context switches
+         12365194149  instructions retired
+          4487959224  cycles elapsed
+           251265936  peak memory footprint

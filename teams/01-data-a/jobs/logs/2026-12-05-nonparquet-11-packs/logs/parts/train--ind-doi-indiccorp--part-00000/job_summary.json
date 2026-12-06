@@ -4,7 +4,7 @@
   },
   "attempts": [
     {
-      "ended": "2026-12-06T16:14:32Z",
+      "ended": "2026-12-06T18:50:02Z",
       "kept_parts": 0,
       "packages": {
         "ftfy": "6.3.1",
@@ -14,7 +14,7 @@
       },
       "python": "3.12.10",
       "resumed": false,
-      "started": "2026-12-06T16:14:32Z",
+      "started": "2026-12-06T18:50:01Z",
       "status": "complete"
     }
   ],
@@ -27,9 +27,9 @@
     "sha256": "c1fad8003de8dc65b9a24805691408edbac160d8dd32d408462bc5de7b23879b"
   },
   "clean_path": "teams/01-data-a/spec_v1_4/clean.py",
-  "clean_sha256": "f9c44091ace4606108ccc6d19a5b84b3de72ab545610187528a8ca905dd3692c",
+  "clean_sha256": "823460752b192dec84ad98cc1fc5afff66309edb8b7b230f1ab1e4ff86d34791",
   "completed_parts": 1,
-  "config_sha256": "8db3bcf135c8cbb11eedc3814ca824bc60382b134c6d7cc17223349c7cb777b8",
+  "config_sha256": "fbe7692b3eded6fc04eeabdd98feeb627d1cba9ef2395f44c6757cf3668b8cc9",
   "errors": 0,
   "expected_parts": 1,
   "input_rows": 309,
@@ -98,12 +98,12 @@
           "not_reached": 0
         }
       },
-      "seconds": 0.329,
+      "seconds": 0.431,
       "split": "train",
       "status": "cleaned"
     }
   ],
-  "peak_rss_mib": 124.328,
+  "peak_rss_mib": 116.266,
   "python": "3.12.10",
   "resumed_parts": 0,
   "rule_count_semantics": "sequential invocations inside actual clean.clean/_run; fixes on later-dropped docs still count; not independent rule hits",
@@ -164,6 +164,16 @@
       "en-fineweb-edu",
       "en-nemotroncc",
       "en-nemotroncc-synth"
+    ],
+    "DA-A3-003": [
+      "en-dclm",
+      "en-fineweb-edu",
+      "en-nemotroncc",
+      "en-nemotroncc-synth"
+    ],
+    "DA-A3-004": [
+      "math-finemath",
+      "math-megamath"
     ],
     "DA-A4-002": [
       "code-cpp",
@@ -1209,6 +1219,6 @@
   "sample": "claim train/ind-doi-indiccorp/part-00000.parquet",
   "scope": "streaming (claim)",
   "unsupported_parts": [],
-  "wall_seconds": 0.569,
+  "wall_seconds": 0.675,
   "workers": 1
 }

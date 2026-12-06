@@ -1,6 +1,7 @@
 """Tests of cleaner v1.4 (spec_v1_4/clean.py): cleaner v1.3 with the 11 non-parquet packs of the source list registered, and
-the v1.4 cards: the e-mail card DA-F1-007 narrowed with TSAI's option A (#1449), and U+202F to a plain space on the English,
-math and science packs (#1463).
+the v1.4 cards: the e-mail card DA-F1-007 narrowed with TSAI's option A (#1449), U+202F to a plain space on the English,
+math and science packs (#1463), and broken UTF-8 with a C1 control repaired on the English and math packs (#1463, option 1,
+protected).
 
 Keys and addresses are built at run time from pieces, so none sits in the repository.
 Run: python -m pytest teams/01-data-a/spec_v1_4/tests -q
@@ -28,7 +29,9 @@ ELEVEN = {
     "code-swallow-code-v2": "code", "code-opc-annealing": "code", "math-swallow-math-v2": "math", "sci-pes2o": "sci",
 }
 SHARED_CARDS = ("DA-E3-005", "DA-F1-007")  # keys, e-mail addresses: every pack of the table
-CARDS = {"DA-A1-007": "english", "DA-A1-008": "math", "DA-A1-009": "sci"}  # the v1.4 cards added, and their family
+NNBSP_CARDS = {"DA-A1-007": "english", "DA-A1-008": "math", "DA-A1-009": "sci"}  # U+202F to a plain space, and their family
+C1_CARDS = {"DA-A3-003": "english", "DA-A3-004": "math"}  # the C1 repair (#1463, option 1, protected), and their family
+CARDS = {**C1_CARDS, **NNBSP_CARDS}  # the v1.4 cards added
 REPLACED = {"DA-F1-007": "_shared_f1_007"}  # the v1.4 card that replaces v1.3's card of the same ID, and its function
 FACTORY = re.compile(r"^@cache\ndef (\w+)\(\):\n(.*?)(?=^\S)", re.S | re.M)  # a rule's function, to the next line in column 0
 
@@ -95,7 +98,7 @@ def test_every_rule_function_of_v1_3_but_the_e_mail_card_is_in_v1_4_byte_for_byt
     assert {name: b.get(name) for name in a if name not in replaced} == {name: x for name, x in a.items() if name not in replaced}
     assert all(name in b and b[name] != a[name] for name in replaced)
     added = sorted(set(b) - set(a))
-    assert added == ["_english_a1_007", "_math_a1_008", "_sci_a1_009"]
+    assert added == ["_english_a1_007", "_english_a3_003", "_math_a1_008", "_math_a3_004", "_sci_a1_009"]
     assert all("specv1_4_cards.md" in b[name].split("\n")[0] for name in added + sorted(replaced))
 
 
@@ -106,7 +109,8 @@ def test_outside_its_rule_functions_clean_py_differs_from_v1_3_only_in_these_lin
     b = [x for x in b if x not in cards]
     assert len(cards) == 2 * len(CARDS) and len(a) == len(b)
     starts = ("Families: ", "CLEANER_VERSION = ", '    "DA-E3-005": ', '    "DA-F1-007": ', "_FAMILY.update({'cadj-notebooks'",
-              '    "english": (', '    "math": (', '    "sci": (', "    return _run(doc, _code_a1_001, ")
+              '    "english": (', '    "math": (', '    "sci": (', "    return _run(doc, _code_a1_001, ",
+              "    return _run(doc, _english_a3_00")
     changed = [next((s for s in starts if x.startswith(s) and y.startswith(s)), x[:60]) for x, y in zip(a, b) if x != y]
     assert sorted(changed) == sorted(starts), changed  # one line each, and no other line
 
@@ -189,16 +193,19 @@ NNBSP_TEXTS = [
 ]
 
 
-def test_each_card_runs_first_in_its_family_on_the_packs_of_that_family_v1_3_knew(c, old):
+def test_the_c1_card_then_the_u202f_card_run_first_in_their_family_on_the_packs_of_that_family_v1_3_knew(c, old):
+    first = {family: [c._RULE[rid] for rid in (*C1_CARDS, *NNBSP_CARDS) if CARDS[rid] == family] for family in NNBSP_CARDS.values()}
+    assert [len(rules) for rules in first.values()] == [2, 2, 1]  # english, math: the C1 card, then U+202F; sci: U+202F
+    for family, rules in first.items():
+        assert list(c._PIPELINES[family][:len(rules)]) == rules, family
     for rid, family in CARDS.items():
-        assert c._PIPELINES[family][0] is c._RULE[rid], rid
         assert c.SCOPE[rid] == frozenset(p for p, f in old._FAMILY.items() if f == family), rid
         assert rid not in old.SCOPE and rid not in c.DEFERRED_RULES, rid
 
 
 def test_a_card_changes_only_u202f_keeps_the_joiners_and_is_idempotent(c):
     text = f"a{NNBSP}b {KSSA} {chr(0x0930)}{ZWNJ}{chr(0x0941)} c{NNBSP}{NNBSP}d 10{NNBSP}000"
-    for rid in CARDS:
+    for rid in NNBSP_CARDS:
         rule = c._RULE[rid]()
         pack = sorted(c.SCOPE[rid])[0]
         action, out = rule(doc(pack, text))
@@ -213,7 +220,7 @@ def test_u202f_becomes_a_space_on_english_math_and_science_and_every_other_pack_
     kept = set()
     for pack, family in sorted(old._FAMILY.items()):
         got = c.clean(doc(pack, text))
-        if family in CARDS.values():  # v1.3's result on the mapped text; a drop returns the text as it came in
+        if family in NNBSP_CARDS.values():  # v1.3's result on the mapped text; a drop returns the text as it came in
             action, out = old.clean(doc(pack, text.replace(NNBSP, " ")))
             assert got == (("drop", text) if action == "drop" else ("fix", out)), pack
             if action != "drop":
@@ -221,7 +228,87 @@ def test_u202f_becomes_a_space_on_english_math_and_science_and_every_other_pack_
                 kept.add(family)
         else:
             assert got == old.clean(doc(pack, text)), pack
-    assert kept == set(CARDS.values())
+    assert kept == set(NNBSP_CARDS.values())
+
+
+# --- the v1.4 cards: broken UTF-8 with a C1 control is repaired on the English and math packs (#1463, option 1) ----------
+def broken(s, reading):
+    """s as its UTF-8 bytes read through a one-byte code page; a byte the code page leaves undefined is its own code point."""
+    out = []
+    for b in s.encode("utf-8"):
+        try:
+            out.append(bytes([b]).decode(reading))
+        except UnicodeDecodeError:
+            out.append(chr(b))
+    return "".join(out)
+
+
+RIGHT, LEFT, MATH_X, MATH_H = chr(0x201D), chr(0x201C), chr(0x1D465), chr(0x1D421)  # quotes, math italic x, math bold h
+REPAIRED = [  # (text read through a code page, the repair)
+    (broken(f"{LEFT}yes{RIGHT}", "latin-1"), f"{LEFT}yes{RIGHT}"),  # Latin-1: each quote gives U+00E2 and two C1 controls
+    (broken(RIGHT, "cp1252"), RIGHT),  # cp1252 leaves 0x9D undefined: a C1 control
+    (broken(MATH_X, "iso8859_7"), MATH_X),  # Greek: pi, two C1 controls, the drachma sign
+    (broken(MATH_H, "cp874"), MATH_H),  # Thai
+    (broken(NNBSP, "latin-1"), NNBSP),  # the U+202F card then makes it a space
+    (broken(ZWJ, "latin-1"), ZWJ),  # a broken joiner is restored (open with TSAI on #1463)
+]
+LEFT_AS_IT_IS = [
+    broken(chr(0x2019), "cp1252"),  # no C1 control: not repaired (option 2 would)
+    "don" + chr(0x92) + "t",  # a C1 control with no lead byte: no sequence; DA-A2-008 deletes it, as in v1.3
+    chr(0xC2) + chr(0x85),  # decodes to U+0085, a control character
+    chr(0xED) + chr(0xA0) + chr(0x80),  # a surrogate: not strict UTF-8
+]
+
+
+def test_a_c1_card_repairs_each_broken_sequence_as_a_whole_and_leaves_the_rest(c):
+    for rid in C1_CARDS:
+        rule = c._RULE[rid]()
+        pack = sorted(c.SCOPE[rid])[0]
+        for text, want in REPAIRED:
+            assert rule(doc(pack, f"a {text} b")) == ("fix", f"a {want} b"), (rid, ascii(text))
+        for text in LEFT_AS_IT_IS:
+            assert rule(doc(pack, f"a {text} b")) == ("keep", f"a {text} b"), (rid, ascii(text))
+        mixed = f"{REPAIRED[0][0]} {LEFT_AS_IT_IS[1]} {KSSA} {chr(0x0930)}{ZWNJ}{chr(0x0941)} {REPAIRED[2][0]}"
+        action, out = rule(doc(pack, mixed))
+        assert out == f"{REPAIRED[0][1]} {LEFT_AS_IT_IS[1]} {KSSA} {chr(0x0930)}{ZWNJ}{chr(0x0941)} {REPAIRED[2][1]}", rid
+        assert (out.count(ZWNJ), out.count(ZWJ)) == (mixed.count(ZWNJ), mixed.count(ZWJ)) == (1, 1), rid
+        assert rule(doc(pack, out)) == ("keep", out), rid
+        for other in ("code-python", "sci-finepdfs", "math-swallow-math-v2", "cadj-commits"):
+            assert rule(doc(other, mixed)) == ("keep", mixed), (rid, other)
+
+
+def test_a_later_pass_does_not_read_a_repair_but_a_second_run_can(c):
+    """#1463's example: the cp1252 pass repairs C3 9D into U+00DD and leaves U+0081; cp874 leaves the byte DD undefined, so
+    its pass would read U+00DD and U+0081 as one sequence (U+0741). Protected, the repair stays; run again, it does not."""
+    text = chr(0xC3) + chr(0x9D) + chr(0x81)
+    for rid in C1_CARDS:
+        rule = c._RULE[rid]()
+        pack = sorted(c.SCOPE[rid])[0]
+        assert rule(doc(pack, text)) == ("fix", chr(0xDD) + chr(0x81)), rid
+        assert rule(doc(pack, chr(0xDD) + chr(0x81))) == ("fix", chr(0x0741)), rid
+
+
+C1_TEXT = ("The school sent a note: " + broken(f"{LEFT}the term starts in June{RIGHT}", "latin-1") + ", and the fee covers"
+           " books and meals.\nParents can pay in two parts, of 10" + broken(NNBSP, "latin-1") + "000 rupees each.\nThe"
+           " office is open from Monday to Friday, and letters can be sent to the school at any time of the year.\nThe"
+           " teacher checks the notes on Friday, and the class talks about them on Monday.\n")
+
+
+def test_c1_repair_then_v1_3_on_english_and_math_and_every_other_pack_is_as_in_v1_3(c, old):
+    repaired = C1_TEXT.replace(broken(LEFT, "latin-1"), LEFT).replace(broken(RIGHT, "latin-1"), RIGHT)
+    repaired = repaired.replace(broken(NNBSP, "latin-1"), " ")  # the repair restores U+202F; the U+202F card maps it
+    assert repaired != C1_TEXT and not any(0x80 <= ord(ch) <= 0x9F for ch in repaired)
+    kept = set()
+    for pack, family in sorted(old._FAMILY.items()):
+        got = c.clean(doc(pack, C1_TEXT))
+        if family in C1_CARDS.values():  # v1.3's result on the repaired text; a drop returns the text as it came in
+            action, out = old.clean(doc(pack, repaired))
+            assert got == (("drop", C1_TEXT) if action == "drop" else ("fix", out)), pack
+            if action != "drop":
+                kept.add(family)
+        else:
+            assert got == old.clean(doc(pack, C1_TEXT)), pack
+    assert kept == set(C1_CARDS.values())
 
 
 # --- DA-F1-007 narrowed with TSAI's option A (#1449): an address at a reserved example name is kept ----------------------

@@ -3,7 +3,7 @@ spec_v1/sheets/specv1_3.md: change the sheet, not this file.
 
 doc is {doc_id, text, url, lang_label, pack_id}. Each function returns (action, text), action being keep, fix or drop.
 SCOPE says which packs each rule applies to; on any other pack, or without a pack_id, a rule does nothing.
-Families: code (6 packs, 24 rules), english (4 packs, 24 rules), math (2 packs, 22 rules), sci (1 packs, 25 rules), indic (18 packs, 153 rules).
+Families: code (6 packs, 24 rules), english (4 packs, 25 rules), math (2 packs, 23 rules), sci (1 packs, 25 rules), indic (18 packs, 153 rules).
 Shared cards (no family, last on every pack): DA-E3-005, DA-F1-007.
 """
 import re
@@ -37,6 +37,7 @@ SCOPE = {
     "DA-B4-009": frozenset({"code-cpp", "code-go", "code-java", "code-js-ts", "code-python", "code-rust"}),  # code B4, medicine 22
     "DA-E3-003": frozenset({"code-cpp", "code-go", "code-java", "code-js-ts", "code-python", "code-rust"}),  # code E3, medicine 23
     "DA-E3-004": frozenset({"code-cpp", "code-go", "code-java", "code-js-ts", "code-python", "code-rust"}),  # code E3, medicine 24
+    "DA-A3-003": frozenset({"en-dclm", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth"}),  # english A3, medicine 370
     "DA-A1-007": frozenset({"en-dclm", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth"}),  # english A1, medicine 367
     "DA-A1-004": frozenset({"en-dclm", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth"}),  # english A1, medicine 25
     "DA-A2-008": frozenset({"en-dclm", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth"}),  # english A2, medicine 26
@@ -61,6 +62,7 @@ SCOPE = {
     "DA-D7-001": frozenset({"en-nemotroncc-synth"}),  # english D7, medicine 45
     "DA-A8-004": frozenset({"en-nemotroncc"}),  # english A8, medicine 46
     "DA-F1-005": frozenset({"en-dclm", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth"}),  # english F1, medicine 47
+    "DA-A3-004": frozenset({"math-finemath", "math-megamath"}),  # math A3, medicine 371
     "DA-A1-008": frozenset({"math-finemath", "math-megamath"}),  # math A1, medicine 368
     "DA-A3-001": frozenset({"math-finemath", "math-megamath"}),  # math A3, medicine 48
     "DA-A1-005": frozenset({"math-finemath"}),  # math A1, medicine 49
@@ -1830,6 +1832,82 @@ def _code_e3_004():
     return medicine
 
 @cache
+def _english_a3_003():
+    # DA-A3-003, specv1_4_cards.md, medicine 370 (english)
+    RULE_ID = "DA-A3-003"
+    CODE = "A3"
+    ACTION = "fix"
+    STATUS = "CANDIDATE"
+    SPEC_PACKS = SCOPE["DA-A3-003"]
+    import re
+    import unicodedata
+
+    # #1463's C1RP (c1_repair_option1.py, with candidate_rules.py's readings, sequences and checks), at 27764dff.
+    READINGS = ("cp1252", "iso8859_7", "cp874")  # one pass each, in this order
+    C1 = re.compile("[\u0080-\u009f]")
+
+
+    def _table(reading):
+        """{code point: byte} for the bytes 0x80 to 0xFF as the reading shows them, plus the C1 controls as their own bytes."""
+        table = {}
+        for b in range(0x80, 0x100):
+            try:
+                table[ord(bytes([b]).decode(reading))] = b
+            except UnicodeDecodeError:  # undefined in this reading: the code point of the same number
+                table[b] = b
+        for b in range(0x80, 0xA0):
+            table.setdefault(b, b)
+        return table
+
+
+    def _sequence(table):
+        """One UTF-8 sequence as the table's reading shows it: a lead byte and the continuation bytes it needs."""
+        def chars(lo, hi):
+            return "[" + "".join(re.escape(chr(c)) for c, b in sorted(table.items()) if lo <= b <= hi) + "]"
+        cont = chars(0x80, 0xBF)
+        return re.compile(f"{chars(0xC2, 0xDF)}{cont}|{chars(0xE0, 0xEF)}{cont}{{2}}|{chars(0xF0, 0xF4)}{cont}{{3}}")
+
+
+    TABLES = {r: _table(r) for r in READINGS}
+    SEQUENCES = {r: _sequence(TABLES[r]) for r in READINGS}
+
+
+    def _repair(seq, reading):
+        """What a sequence stands for as strict UTF-8; None if it does not decode, or gives a control character or an
+        unassigned code point."""
+        try:
+            out = seq.translate(TABLES[reading]).encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            return None
+        return None if any(unicodedata.category(c) in ("Cc", "Cn") for c in out) else out
+
+
+    def medicine(doc):
+        if doc.get("pack_id") not in SPEC_PACKS:
+            return ("keep", doc["text"])
+        text = doc["text"]
+        if not C1.search(text):  # only a sequence with a C1 control is repaired
+            return ("keep", text)
+        parts = [(text, False)]  # (piece, repaired); a later pass reads only the pieces not repaired
+        for reading in READINGS:
+            pattern, new = SEQUENCES[reading], []
+            for piece, repaired in parts:
+                if repaired:
+                    new.append((piece, True))
+                    continue
+                pos = 0
+                for m in pattern.finditer(piece):
+                    out = _repair(m.group(), reading) if C1.search(m.group()) else None
+                    if out is not None:
+                        new += [(piece[pos:m.start()], False), (out, True)]
+                        pos = m.end()
+                new.append((piece[pos:], False))
+            parts = [part for part in new if part[0]]
+        out = "".join(piece for piece, _ in parts)
+        return ("fix" if out != text else "keep", out)
+    return medicine
+
+@cache
 def _english_a1_007():
     # DA-A1-007, specv1_4_cards.md, medicine 367 (english)
     RULE_ID = "DA-A1-007"
@@ -3244,6 +3322,82 @@ def _english_f1_005():
             return ("keep", doc["text"])
         out = _spec_source_medicine(doc)
         return out
+    return medicine
+
+@cache
+def _math_a3_004():
+    # DA-A3-004, specv1_4_cards.md, medicine 371 (math)
+    RULE_ID = "DA-A3-004"
+    CODE = "A3"
+    ACTION = "fix"
+    STATUS = "CANDIDATE"
+    SPEC_PACKS = SCOPE["DA-A3-004"]
+    import re
+    import unicodedata
+
+    # #1463's C1RP (c1_repair_option1.py, with candidate_rules.py's readings, sequences and checks), at 27764dff.
+    READINGS = ("cp1252", "iso8859_7", "cp874")  # one pass each, in this order
+    C1 = re.compile("[\u0080-\u009f]")
+
+
+    def _table(reading):
+        """{code point: byte} for the bytes 0x80 to 0xFF as the reading shows them, plus the C1 controls as their own bytes."""
+        table = {}
+        for b in range(0x80, 0x100):
+            try:
+                table[ord(bytes([b]).decode(reading))] = b
+            except UnicodeDecodeError:  # undefined in this reading: the code point of the same number
+                table[b] = b
+        for b in range(0x80, 0xA0):
+            table.setdefault(b, b)
+        return table
+
+
+    def _sequence(table):
+        """One UTF-8 sequence as the table's reading shows it: a lead byte and the continuation bytes it needs."""
+        def chars(lo, hi):
+            return "[" + "".join(re.escape(chr(c)) for c, b in sorted(table.items()) if lo <= b <= hi) + "]"
+        cont = chars(0x80, 0xBF)
+        return re.compile(f"{chars(0xC2, 0xDF)}{cont}|{chars(0xE0, 0xEF)}{cont}{{2}}|{chars(0xF0, 0xF4)}{cont}{{3}}")
+
+
+    TABLES = {r: _table(r) for r in READINGS}
+    SEQUENCES = {r: _sequence(TABLES[r]) for r in READINGS}
+
+
+    def _repair(seq, reading):
+        """What a sequence stands for as strict UTF-8; None if it does not decode, or gives a control character or an
+        unassigned code point."""
+        try:
+            out = seq.translate(TABLES[reading]).encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            return None
+        return None if any(unicodedata.category(c) in ("Cc", "Cn") for c in out) else out
+
+
+    def medicine(doc):
+        if doc.get("pack_id") not in SPEC_PACKS:
+            return ("keep", doc["text"])
+        text = doc["text"]
+        if not C1.search(text):  # only a sequence with a C1 control is repaired
+            return ("keep", text)
+        parts = [(text, False)]  # (piece, repaired); a later pass reads only the pieces not repaired
+        for reading in READINGS:
+            pattern, new = SEQUENCES[reading], []
+            for piece, repaired in parts:
+                if repaired:
+                    new.append((piece, True))
+                    continue
+                pos = 0
+                for m in pattern.finditer(piece):
+                    out = _repair(m.group(), reading) if C1.search(m.group()) else None
+                    if out is not None:
+                        new += [(piece[pos:m.start()], False), (out, True)]
+                        pos = m.end()
+                new.append((piece[pos:], False))
+            parts = [part for part in new if part[0]]
+        out = "".join(piece for piece, _ in parts)
+        return ("fix" if out != text else "keep", out)
     return medicine
 
 @cache
@@ -14043,6 +14197,7 @@ _RULE = {  # rule ID -> its factory, in sheet order
     "DA-B4-009": _code_b4_009,
     "DA-E3-003": _code_e3_003,
     "DA-E3-004": _code_e3_004,
+    "DA-A3-003": _english_a3_003,
     "DA-A1-007": _english_a1_007,
     "DA-A1-004": _english_a1_004,
     "DA-A2-008": _english_a2_008,
@@ -14067,6 +14222,7 @@ _RULE = {  # rule ID -> its factory, in sheet order
     "DA-D7-001": _english_d7_001,
     "DA-A8-004": _english_a8_004,
     "DA-F1-005": _english_f1_005,
+    "DA-A3-004": _math_a3_004,
     "DA-A1-008": _math_a1_008,
     "DA-A3-001": _math_a3_001,
     "DA-A1-005": _math_a1_005,
@@ -14308,7 +14464,7 @@ def a5(doc):
 
 
 def a3(doc):
-    return _run(doc, _english_a3_002, _math_a3_001, _indic_db_a3_001, _indic_db_a3_007, _indic_db_a3_002, _indic_db_a3_005, _indic_db_a3_006, _indic_db_a3_004)
+    return _run(doc, _english_a3_003, _english_a3_002, _math_a3_004, _math_a3_001, _indic_db_a3_001, _indic_db_a3_007, _indic_db_a3_002, _indic_db_a3_005, _indic_db_a3_006, _indic_db_a3_004)
 
 
 def b1(doc):
@@ -14455,8 +14611,8 @@ RULES = {"A1": a1, "A2": a2, "A6": a6, "A4": a4, "A5": a5, "A3": a3, "B1": b1, "
 # each family's rules in sheet order; clean() runs the shared F1, then the shared cards, after them
 _PIPELINES = {
     "code": (_code_a1_001, _code_a2_007, _code_a6_001, _code_a4_002, _code_a4_003, _code_b3_001, _code_e1_001, _code_e1_004, _code_e1_008, _code_e1_006, _code_e1_005, _code_e1_007, _code_e2_001, _code_c3_002, _code_c4_002, _code_e4_005, _code_e4_010, _code_e4_009, _code_e4_007, _code_c1_004, _code_c1_005, _code_b4_009, _code_e3_003, _code_e3_004,),
-    "english": (_english_a1_007, _english_a1_004, _english_a2_008, _english_a5_001, _english_a3_002, _english_b1_002, _english_b2_002, _english_c3_001, _english_c3_003, _english_c5_002, _english_d4_001, _english_c1_006, _english_c2_003, _english_c5_005, _english_d3_003, _english_b4_007, _english_b4_008, _english_b4_012, _english_b4_010, _english_b4_011, _english_a8_003, _english_d7_001, _english_a8_004, _english_f1_005,),
-    "math": (_math_a1_008, _math_a3_001, _math_a1_005, _math_a6_003, _math_b2_001, _math_b4_001, _math_b5_001, _math_c5_001, _math_d3_005, _math_c3_004, _math_c1_001, _math_c2_001, _math_c5_006, _math_c3_005, _math_a8_001, _math_c9_003, _math_c9_001, _math_d6_001, _math_c7_001, _math_c7_002, _math_c8_001, _math_c8_002,),
+    "english": (_english_a3_003, _english_a1_007, _english_a1_004, _english_a2_008, _english_a5_001, _english_a3_002, _english_b1_002, _english_b2_002, _english_c3_001, _english_c3_003, _english_c5_002, _english_d4_001, _english_c1_006, _english_c2_003, _english_c5_005, _english_d3_003, _english_b4_007, _english_b4_008, _english_b4_012, _english_b4_010, _english_b4_011, _english_a8_003, _english_d7_001, _english_a8_004, _english_f1_005,),
+    "math": (_math_a3_004, _math_a1_008, _math_a3_001, _math_a1_005, _math_a6_003, _math_b2_001, _math_b4_001, _math_b5_001, _math_c5_001, _math_d3_005, _math_c3_004, _math_c1_001, _math_c2_001, _math_c5_006, _math_c3_005, _math_a8_001, _math_c9_003, _math_c9_001, _math_d6_001, _math_c7_001, _math_c7_002, _math_c8_001, _math_c8_002,),
     "sci": (_sci_a1_009, _sci_b4_013, _sci_b2_003, _sci_b5_002, _sci_a1_006, _sci_a6_002, _sci_c1_007, _sci_c2_004, _sci_c3_006, _sci_c4_003, _sci_d1_001, _sci_f1_006, _sci_d3_004, _sci_a7_001, _sci_c9_002, _sci_b6_001, _sci_c7_003, _sci_c8_004, _sci_c8_003, _sci_a7_002, _sci_a7_003, _sci_a8_002, _sci_c7_005, _sci_c7_004, _sci_c8_005,),
     "indic": (_indic_db_a1_001, _indic_db_a1_002, _indic_db_a2_001, _indic_db_a3_001, _indic_db_a3_007, _indic_db_a3_002, _indic_db_a3_005, _indic_db_a3_006, _indic_db_a5_001, _indic_db_a5_003, _indic_db_a5_009, _indic_db_a5_006, _indic_db_a5_007, _indic_db_a6_001, _indic_db_a6_020, _indic_db_a6_003, _indic_db_a6_017, _indic_db_a6_006, _indic_db_a6_007, _indic_db_a6_008, _indic_db_a6_021, _indic_db_a6_013, _indic_db_g1_001, _indic_db_g1_015, _indic_db_g1_003, _indic_db_g1_016, _indic_db_g1_006, _indic_db_g1_007, _indic_db_g1_013, _indic_db_g1_010, _indic_db_g1_014, _indic_db_g2_003, _indic_db_g4_006, _indic_db_g4_007, _indic_db_g4_002, _indic_db_g4_003, _indic_db_g4_004, _indic_db_b2_001, _indic_db_b2_002, _indic_db_b2_008, _indic_db_b2_003, _indic_db_b2_004, _indic_db_b2_007, _indic_db_b3_001, _indic_db_a3_004, _indic_db_a4_001, _indic_db_a6_019, _indic_db_b4_008, _indic_db_c3_001, _indic_db_c3_002, _indic_db_c3_025, _indic_db_c3_004, _indic_db_c3_020, _indic_db_c4_001, _indic_db_c4_002, _indic_db_c4_003, _indic_db_c4_005, _indic_db_c4_006, _indic_db_c5_021, _indic_db_c5_016, _indic_db_c5_001, _indic_db_c5_003, _indic_db_c5_004, _indic_db_c5_017, _indic_db_c5_006, _indic_db_c5_018, _indic_db_d4_001, _indic_db_d4_003, _indic_db_d4_013, _indic_db_d4_005, _indic_db_d4_018, _indic_db_d4_007, _indic_db_d4_008, _indic_db_d4_009, _indic_db_d4_012, _indic_db_d4_016, _indic_db_d5_001, _indic_db_d5_004, _indic_db_f3_001, _indic_db_f3_004, _indic_db_f3_005, _indic_db_f3_003, _indic_db_g1_012, _indic_db_g1_011, _indic_db_g3_003, _indic_db_c1_001, _indic_db_c1_003, _indic_db_c1_005, _indic_db_c1_006, _indic_db_c1_018, _indic_db_c1_010, _indic_db_c1_019, _indic_db_c1_012, _indic_db_c1_013, _indic_db_c1_021, _indic_db_c1_016, _indic_db_c1_022, _indic_db_c2_001, _indic_db_c2_023, _indic_db_c2_003, _indic_db_c2_014, _indic_db_c2_021, _indic_db_c2_008, _indic_db_c2_015, _indic_db_c2_010, _indic_db_c2_016, _indic_db_c2_013, _indic_db_c2_017, _indic_db_c2_018, _indic_db_c3_006, _indic_db_c3_023, _indic_db_c3_017, _indic_db_c3_024, _indic_db_c3_010, _indic_db_c3_021, _indic_db_c4_015, _indic_db_c4_007, _indic_db_c4_009, _indic_db_c4_010, _indic_db_c4_013, _indic_db_c4_014, _indic_db_c5_007, _indic_db_c5_009, _indic_db_c5_014, _indic_db_d2_003, _indic_db_d2_002, _indic_db_d3_001, _indic_db_d3_021, _indic_db_d3_003, _indic_db_d3_005, _indic_db_d3_020, _indic_db_d3_008, _indic_db_d3_016, _indic_db_d3_017, _indic_db_d3_022, _indic_db_d3_012, _indic_db_d3_018, _indic_db_d3_014, _indic_db_d3_019, _indic_db_d4_014, _indic_db_d4_017, _indic_db_d5_003, _indic_db_d5_002, _indic_db_h3_001, _indic_db_b4_009, _indic_db_b4_001, _indic_db_b4_002, _indic_db_b4_011, _indic_db_b4_003, _indic_db_b4_004, _indic_db_b4_007, _indic_db_b4_006, _indic_db_c6_001,),
     "code-adjacent": (),  # no rules of their own: clean() runs only the shared F1

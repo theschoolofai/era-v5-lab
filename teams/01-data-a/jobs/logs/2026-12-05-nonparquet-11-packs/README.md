@@ -26,15 +26,21 @@ and are not in this PR.
    example name; the harm test of v1.3 and v1.4 on the gold sets and the full-sample comparison with v1.4 before it
    (section "`DA-F1-007` narrowed" below); `run_new_packs.sh` pins the new v1.4, and the 11-pack run again: all 11
    packs pass, with the same counts.
+8. Medicine 366's side effects name the example host without an e-mail address, which pr-guard flagged. Card text only:
+   `clean.py` is the same.
+9. The C1 repair cards (#1463, TSAI's option 1, protected): `DA-A3-003` (English) and `DA-A3-004` (math), first in their
+   family; the harm test of v1.3 and v1.4 on the gold sets and the full-sample comparison with v1.4 before them (section
+   "The C1 repair" below); `run_new_packs.sh` pins the new v1.4, and the 11-pack run again: all 11 packs pass, with the
+   same counts.
 
 ## What changes
 
 | File | Change |
 |---|---|
-| `spec_v1_4/build/build_clean.py` (new) | Loads spec v1.3's builder from its file, unchanged, and sets its settings: the 11 packs in `NO_MEDICINE_PACKS` (with their family), `CLEANER_VERSION = "1.4"`, and the v1.4 cards read after the spec v1.3 sheet (`spec_v1_3/sheets/specv1_3.md`, read where it is), each in front of its family's first rule, apart from `DA-F1-007` (`REPLACED`), which takes the place of the sheet's last card, with the same number and ID |
-| `spec_v1_4/sheets/specv1_4_cards.md` (new) | The v1.4 cards, in the sheet's layout: `DA-F1-007` narrowed (TSAI's option A, #1449); `DA-A1-007` (English), `DA-A1-008` (math), `DA-A1-009` (science), `U+202F` to `U+0020` (#1463) |
-| `spec_v1_4/clean.py` (new, built) | Cleaner v1.4, sha256 `f9c44091ace46061…`. Every rule function of v1.3, byte for byte, but the e-mail card's (`_shared_f1_007`: the keep list `KEEP` in `_mask`, `SOURCE` and four comments), and the three `U+202F` cards, each first in its family's pipeline. Outside the rule functions it differs from v1.3 in the version, the pack lists of the two shared cards (keys, DA-E3-005; e-mail addresses, DA-F1-007), the `_FAMILY.update` line, the cards' lines in `SCOPE` and `_RULE`, the English, math and science pipelines, `a1()` and the docstring's rule counts. Only the two shared cards run on the 11, as on the six packs v1.3 registered |
-| `spec_v1_4/tests/test_clean_v1_4.py` (new) | The build; v1.3's rule functions unchanged but the e-mail card's, and the lines that differ; the e-mail card: v1.3's pattern, file endings, scope and place, an address at a reserved example name kept and any other masked on every pack and on each of the 11, on every pack v1.3 knows text with such an address cleaned as v1.3 cleans it but for the card's mask, idempotent; the 11 against `non_parquet_v1.csv`; every rule and pipeline as in v1.3 apart from the 11 and the cards; each card first in its family, changing only `U+202F`, keeping the joiners; on every pack v1.3 knows, text with `U+202F` cleaned as v1.3 cleans it with `U+202F` mapped (English, math, science) or as v1.3 does (the rest); keys and addresses masked on each of the 11; `pipeline/clean.json` still on v1.3; the 11 in the pack table |
+| `spec_v1_4/build/build_clean.py` (new) | Loads spec v1.3's builder from its file, unchanged, and sets its settings: the 11 packs in `NO_MEDICINE_PACKS` (with their family), `CLEANER_VERSION = "1.4"`, and the v1.4 cards read after the spec v1.3 sheet (`spec_v1_3/sheets/specv1_3.md`, read where it is), each in front of its family's first rule, the C1 repair cards (`FIRST`) before the others, apart from `DA-F1-007` (`REPLACED`), which takes the place of the sheet's last card, with the same number and ID |
+| `spec_v1_4/sheets/specv1_4_cards.md` (new) | The v1.4 cards, in the sheet's layout: `DA-F1-007` narrowed (TSAI's option A, #1449); `DA-A1-007` (English), `DA-A1-008` (math), `DA-A1-009` (science), `U+202F` to `U+0020` (#1463); `DA-A3-003` (English), `DA-A3-004` (math), the C1 repair (#1463, option 1, protected) |
+| `spec_v1_4/clean.py` (new, built) | Cleaner v1.4, sha256 `823460752b192dec…`. Every rule function of v1.3, byte for byte, but the e-mail card's (`_shared_f1_007`: the keep list `KEEP` in `_mask`, `SOURCE` and four comments), and five cards: the two C1 repair cards, first in the English and math pipelines, then the three `U+202F` cards, first in the science pipeline. Outside the rule functions it differs from v1.3 in the version, the pack lists of the two shared cards (keys, DA-E3-005; e-mail addresses, DA-F1-007), the `_FAMILY.update` line, the cards' lines in `SCOPE` and `_RULE`, the English, math and science pipelines, `a1()`, `a3()` and the docstring's rule counts. Only the two shared cards run on the 11, as on the six packs v1.3 registered |
+| `spec_v1_4/tests/test_clean_v1_4.py` (new) | The build; v1.3's rule functions unchanged but the e-mail card's, and the lines that differ; the e-mail card: v1.3's pattern, file endings, scope and place, an address at a reserved example name kept and any other masked on every pack and on each of the 11, on every pack v1.3 knows text with such an address cleaned as v1.3 cleans it but for the card's mask, idempotent; the 11 against `non_parquet_v1.csv`; every rule and pipeline as in v1.3 apart from the 11 and the cards; the C1 repair card, then the `U+202F` card, first in their family; a `U+202F` card changing only `U+202F`, keeping the joiners; on every pack v1.3 knows, text with `U+202F` cleaned as v1.3 cleans it with `U+202F` mapped (English, math, science) or as v1.3 does (the rest); a C1 repair card repairing each broken sequence (cp1252, Greek, Thai, a broken `U+202F` and a broken joiner) and leaving a sequence without a C1 control, a C1 control without a lead byte, one that gives a control character and one that is not strict UTF-8, keeping the joiners, its own packs only; a later pass not reading a repair, a second run reading it; on every pack v1.3 knows, text with broken sequences cleaned as v1.3 cleans the repaired text (English, math) or as v1.3 does (the rest); keys and addresses masked on each of the 11; `pipeline/clean.json` still on v1.3; the 11 in the pack table |
 | `shards/pack_table.json` | 11 rows; no existing row changed. Licence and its source: the pack's licence columns in `teams/02-data-b/supply/source_list_v1.csv` at `1675dd2e`, because Team 10's licence table has no row for these packs |
 | `shards/tests/test_pack_table.py` | 49 packs and their lane counts, the 7 Indic scripts, the two code rows' language, the source-list licence source for the 11 only |
 | `dedup/overlap_rules.py` | `"code-swallow-code-v2": "python"` and `"code-opc-annealing": "java"` in `CODE_LEXERS` (TSAI in G1, 5 Dec 2026, 10:49 IST) |
@@ -68,8 +74,8 @@ cpp, c# and more. Every swallow-math-v2 and peS2o record has English function wo
 ## The 11-pack run
 
 `scripts/run_new_packs.sh`, end to end from a cold start, one laptop (CPU, Python 3.12.10, numpy 2.4.3, pyarrow 23.0.1,
-tokenizers 0.23.1), on this PR's sixth commit `090325e2` with the seventh commit's changes in the working tree
-(`logs/00_env.txt`), with cleaner v1.4 (`f9c44091`):
+tokenizers 0.23.1), on this PR's eighth commit `49eb9285` with the ninth commit's changes in the working tree
+(`logs/00_env.txt`), with cleaner v1.4 (`82346075`):
 
 ```
 bash teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/scripts/run_new_packs.sh <week-1 packs dir> <samples dir> <log dir>
@@ -78,7 +84,7 @@ bash teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/scripts/run_new_pa
 1. The run of record `corpus-v1-stream-v13`, built as #1405 built it, with `pipeline/clean.json`'s settings and cleaner
    v1.4 in place of v1.3 (`out/np11-settings/`, `logs/05_settings.txt`): the input manifest and expected inventory are
    byte-identical to the committed `inputs/`; `prepare_run.py` refuses on the local H3 model (not the LaBSE pin; H3 is
-   not run), so the committed `pack_metadata.json` is used; `run_pipeline.py` (18.5 s) writes `cfg/clean.json` with the
+   not run), so the committed `pack_metadata.json` is used; `run_pipeline.py` (18.9 s) writes `cfg/clean.json` with the
    v1.4 pin (`logs/05_cleaner.txt`).
 2. `scripts/make_new_parts.py`: one raw part per pack from the fetched bytes, in sample v0's columns, with its
    part-claim-v1 file. An IndicCorp document is one non-empty line (TSAI in G1, 5 Dec 2026, 08:45 IST); a `.jsonl` or
@@ -90,17 +96,17 @@ bash teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/scripts/run_new_pa
 
 | Pack | Docs in, out | Fixed | Tokens | clean / shards / verify (s) | `verify_shards.py` |
 |---|---|---|---|---|---|
-| `code-opc-annealing` | 171, 171 | 0 | 48,208 | 1.06 / 8.26 / 0.95 | 0 problems |
-| `code-swallow-code-v2` | 1, 1 | 0 | 1,982 | 0.82 / 4.20 / 1.00 | 0 problems |
-| `ind-as-indiccorp` | 99, 99 | 0 | 7,862 | 0.81 / 4.52 / 0.94 | 0 problems |
-| `ind-brx-indiccorp` | 113, 113 | 0 | 11,550 | 0.81 / 4.33 / 0.98 | 0 problems |
-| `ind-doi-indiccorp` | 309, 309 | 0 | 10,670 | 0.81 / 4.14 / 0.94 | 0 problems |
-| `ind-gom-indiccorp` | 190, 190 | 0 | 8,624 | 0.81 / 4.15 / 0.97 | 0 problems |
-| `ind-mai-indiccorp` | 138, 138 | 0 | 10,292 | 0.81 / 4.19 / 0.95 | 0 problems |
-| `ind-ne-indiccorp` | 113, 113 | 0 | 8,452 | 0.80 / 4.48 / 0.93 | 0 problems |
-| `ind-pa-indiccorp` | 87, 87 | 0 | 8,875 | 0.81 / 4.34 / 0.98 | 0 problems |
-| `math-swallow-math-v2` | 31, 31 | 0 | 39,544 | 0.85 / 5.17 / 0.99 | 0 problems |
-| `sci-pes2o` | 120, 120 | 2 | 33,965 | 0.87 / 4.32 / 0.95 | 0 problems |
+| `code-opc-annealing` | 171, 171 | 0 | 48,208 | 1.09 / 8.29 / 0.96 | 0 problems |
+| `code-swallow-code-v2` | 1, 1 | 0 | 1,982 | 0.84 / 4.33 / 0.98 | 0 problems |
+| `ind-as-indiccorp` | 99, 99 | 0 | 7,862 | 0.82 / 4.32 / 0.98 | 0 problems |
+| `ind-brx-indiccorp` | 113, 113 | 0 | 11,550 | 0.85 / 4.25 / 1.04 | 0 problems |
+| `ind-doi-indiccorp` | 309, 309 | 0 | 10,670 | 0.97 / 4.26 / 0.94 | 0 problems |
+| `ind-gom-indiccorp` | 190, 190 | 0 | 8,624 | 0.80 / 4.20 / 0.93 | 0 problems |
+| `ind-mai-indiccorp` | 138, 138 | 0 | 10,292 | 0.80 / 4.09 / 0.96 | 0 problems |
+| `ind-ne-indiccorp` | 113, 113 | 0 | 8,452 | 0.78 / 4.17 / 0.95 | 0 problems |
+| `ind-pa-indiccorp` | 87, 87 | 0 | 8,875 | 0.79 / 4.11 / 0.99 | 0 problems |
+| `math-swallow-math-v2` | 31, 31 | 0 | 39,544 | 0.81 / 4.38 / 0.93 | 0 problems |
+| `sci-pes2o` | 120, 120 | 2 | 33,965 | 0.81 / 4.17 / 0.94 | 0 problems |
 
 **The code lexers.** The clean job writes each part's MinHash signatures (`"minhash": true` in `pipeline/clean.json`),
 and `dedup/overlap_rules.py` needs one Pygments lexer for every code pack (`CODE_LEXERS`), which named the 6 week-2 code
@@ -111,13 +117,13 @@ rules, so a mixed pack takes one lexer; do not change the other 9 packs. code-sw
 code-opc-annealing `java` (its count is below), and both pass every stage. `dedup/tests/test_code_lexers.py` checks that
 every code pack of the pack table has a lexer Pygments knows.
 
-Wall time 94 s end to end (`logs/11_wall.txt`).
+Wall time 93 s end to end (`logs/11_wall.txt`).
 `logs/10_status.txt` gives each part's three stages; `logs/parts/<part>/` holds its claim, clean job summary, shards
-summary, shard manifest and quality report. Against commit 6's run (v1.4 before the narrowing, `d6ffe4b6`), every count,
+summary, shard manifest and quality report. Against commit 7's run (v1.4 before the C1 cards, `f9c44091`), every count,
 token and shard hash in these files is the same, and so is every count of the run of record's step; only times, peak
-memory, the commit (`created_by`), the cleaner's pin, `config_sha256` and `cleaning_pipeline_sha256` differ. No `U+202F`
-card runs on the 11 packs, and the narrowed `DA-F1-007` keeps no address there: sci-pes2o's 2 fixed documents are the
-same.
+memory, the commit (`created_by`), the cleaner's pin, `config_sha256` and `cleaning_pipeline_sha256` differ, and each
+part's `job_summary.json` lists the scope of the two C1 cards. No C1 or `U+202F` card runs on the 11 packs, and the
+narrowed `DA-F1-007` keeps no address there: sci-pes2o's 2 fixed documents are the same.
 
 ## code-opc-annealing: documents per language, and its lexer
 
@@ -370,32 +376,128 @@ after f9c44091 in 1444766 out 1410276 {'drop': 34490, 'fix': 370447, 'keep': 103
 seconds 91.8
 ```
 
+## The C1 repair: TSAI's option 1, protected (#1463)
+
+TSAI's choice on #1463 (comment 7459798936, 6 Dec 2026, 20:52 IST): for C1 controls, option 1, repair whole sequences
+like ftfy, and protect repaired sequences from later passes; option 2 risks changing legitimate multilingual text.
+
+**The cards.** Medicines 370 (`DA-A3-003`, the four English packs) and 371 (`DA-A3-004`, math-finemath and
+math-megamath) of `spec_v1_4/sheets/specv1_4_cards.md` are #1463's C1RP at `27764dff` (`c1_repair_option1.py`, with the
+readings, sequences and checks of its `candidate_rules.py`). Three passes read the text as cp1252, then Greek
+(`iso8859_7`), then Thai (`cp874`). A sequence is a UTF-8 lead byte and its continuation bytes as the reading shows them,
+a C1 control standing for its own byte. It is repaired only if it holds a C1 control, decodes as strict UTF-8 and gives
+no control character or unassigned code point. A later pass reads only the text between earlier repairs. The builder's
+`FIRST` puts both cards in front of the other cards of their family, so on the English and math packs the repair runs
+first, then the `U+202F` card, then v1.3's rules. No card runs on the 11 packs or on a science, code, code-adjacent or
+Indic pack. A C1 control the card cannot repair is left as in v1.3.
+
+**Not idempotent in general.** A second run can read a first run's repairs, which the passes of one run do not: in `Ã`,
+`U+009D`, `U+0081`, the cp1252 pass repairs `Ý` and leaves `U+0081`, and a second run's cp874 pass reads the two as one
+sequence. On sample v0, a second run of the card changes no document (below).
+
+```
+bash teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/c1_repair/run_c1.sh <sample packs dir> <#1463's c1_repair_option1.py> <log dir>
+```
+
+1. `f1_007/harm_v1_4.py` on the 38 sample packs, once with cleaner v1.3 and once with v1.4; then each pack's result
+   against `f1_007/logs/harm_v1_4.json`.
+2. Main's `clean_job.py` runs v1.4 on the 86 parts of sample v0, with the settings of the v1.3 run of the full-sample
+   comparison above (its config, checked against that run's `config_sha256`) apart from the cleaner, its pin and the
+   output folder, as `f1_007/run_f1_007.sh` did.
+3. `compare_c1.py` checks that output against `run_f1_007.sh`'s (v1.4 before the cards, `f9c44091`, read from commit
+   `84e4431e`), with #1463's C1RP as the reference.
+
+It ran once, on the eighth commit `49eb9285` with the ninth commit's changes in the working tree
+(`c1_repair/logs/00_env.txt`). The cards' prose was edited after; `clean.py` builds the same (`823460752b192dec…`).
+
+**Harm test** (`c1_repair/logs/harm_v1_4.json`): each of the 38 packs has the same result as in `f1_007/`, with both
+cleaners: v1.3 28 PASS, 5 FAIL; v1.4 29 PASS, 4 FAIL; no ERROR. No gold document holds a C1 control.
+
+**The full-sample comparison** (`c1_repair/logs/compare_c1.json`):
+
+| | v1.4 before the cards (`f9c44091`) | v1.4 with them (`82346075`) |
+|---|---|---|
+| Documents in, out | 1,444,766, 1,410,276 | 1,444,766, 1,410,277 |
+| Drop, fix, keep | 34,490, 370,447, 1,039,829 | 34,489, 370,565, 1,039,712 |
+| Wall, peak RSS | 1,887 s, 897 MiB | 1,915 s, 831 MiB |
+
+| Pack | Documents with a C1 control | Repaired | Repairs | Sequences left | Output documents that differ | Action before, after |
+|---|---:|---:|---|---:|---:|---|
+| en-dclm | 221 | 92 | 618 (cp1252) | 45 | 87 | drop, drop 8; drop, fix 1; fix, fix 212 |
+| en-nemotroncc | 28 | 1 | 3 (cp1252) | 0 | 1 | drop, drop 1; fix, fix 27 |
+| en-nemotroncc-synth | 7 | 0 | 0 | 0 | 0 | fix, fix 7 |
+| math-finemath | 261 | 172 | 7,805 (Greek 5,895, Thai 1,433, cp1252 477) | 8 | 160 | drop, drop 23; fix, fix 91; keep, fix 117; keep, keep 30 |
+| en-fineweb-edu, math-megamath | 0 | | | | | |
+| 12 other packs (cadj-commits, cadj-notebooks, 6 code, 4 Indic) | 57 | no card | | | 0 | |
+
+A repaired document's output is the same when a later rule drops it anyway or ends on the same text. The one en-dclm
+document the earlier cleaner dropped and the new one keeps is `DA-A3-002`'s (the English mojibake rule: 17 drops before,
+16 after). All 12 checks pass:
+- The cards' packs are the cleaner's `SCOPE` for them.
+- The same 951 output files, the same cleaned parts in both manifests, and each run's parts match its manifest.
+- In every part, the documents without a C1 control are the earlier run's rows, in order. On the English and math packs
+  each document with a C1 control is the earlier cleaner's output on C1RP's output, the card's output is C1RP's, and a
+  second run of the card changes none of them. On every other pack the text is the earlier run's.
+- ZWNJ counts are unchanged in every pack; ZWJ changes only in math-finemath, by 5 joiners the repair restores in 3
+  documents (22 to 27).
+- 671 other files are byte-identical. The rest: 5 records of the run; 151 part reports and MinHash JSON that differ only
+  in their seconds; 12 reports of English and math parts that differ only in their seconds and the cards' counts, with no
+  fix or drop; 26 files of the 4 parts whose rows differ (two en-dclm parts, one en-nemotroncc, one math-finemath).
+- `rule_counts.csv`: v1.4 adds the cards' rows (`DA-A3-003` 93 fixes, `DA-A3-004` 172). 22 other rows differ because
+  their input changed: `DA-A2-008` (English control characters) fixes 217, not 305; `DA-A3-002` 417 and 16 drops, not
+  420 and 17; math's `DA-A1-005` 665, not 663, and `DA-D3-005` 450, not 449; the other 18 by the one document that
+  `DA-A3-002` no longer drops.
+- The same input manifest, Python and packages, and the earlier cleaner is the earlier run's.
+
+Last lines of `compare_c1.py`'s output:
+
+```
+en-dclm: C1 documents 221 {'documents': 221, 'repaired_documents': 92, 'documents_differ': 87, 'zwj_restored': 0} repairs {'cp1252': 618} left 45 {'action drop -> drop': 8, 'action drop -> fix': 1, 'action fix -> fix': 212} ZWJ 35 -> 35
+en-nemotroncc: C1 documents 28 {'documents': 28, 'repaired_documents': 1, 'documents_differ': 1, 'zwj_restored': 0} repairs {'cp1252': 3} left 0 {'action drop -> drop': 1, 'action fix -> fix': 27} ZWJ 658 -> 658
+en-nemotroncc-synth: C1 documents 7 {'documents': 7, 'repaired_documents': 0, 'documents_differ': 0, 'zwj_restored': 0} repairs {} left 0 {'action fix -> fix': 7} ZWJ 220 -> 220
+ind-hi-indiccorp: C1 documents 19 {'documents': 0, 'repaired_documents': 0, 'documents_differ': 0, 'zwj_restored': 0} repairs {} left 0 {} ZWJ 11171 -> 11171
+ind-mr-sangraha-v: C1 documents 3 {'documents': 0, 'repaired_documents': 0, 'documents_differ': 0, 'zwj_restored': 0} repairs {} left 0 {} ZWJ 1 -> 1
+ind-ta-sangraha-v: C1 documents 1 {'documents': 0, 'repaired_documents': 0, 'documents_differ': 0, 'zwj_restored': 0} repairs {} left 0 {} ZWJ 0 -> 0
+ind-te-sangraha-v: C1 documents 1 {'documents': 0, 'repaired_documents': 0, 'documents_differ': 0, 'zwj_restored': 0} repairs {} left 0 {} ZWJ 0 -> 0
+math-finemath: C1 documents 261 {'documents': 261, 'repaired_documents': 172, 'documents_differ': 160, 'zwj_restored': 5} repairs {'cp1252': 477, 'cp874': 1433, 'iso8859_7': 5895} left 8 {'action drop -> drop': 23, 'action fix -> fix': 91, 'action keep -> fix': 117, 'action keep -> keep': 30} ZWJ 22 -> 27
+files: 951 {'identical': 671, 'of a part whose rows differ': 26, 'record of the run': 5, 'cleaned part, identical': 82, 'part JSON, seconds only': 151, "part report, seconds and the cards' counts (no fix or drop)": 12, 'cleaned part, rows differ': 4}
+rule_counts.csv rows only in the earlier run: 22 only in the new: 24
+earlier f9c44091 in 1444766 out 1410276 {'drop': 34490, 'fix': 370447, 'keep': 1039829}
+new 82346075 in 1444766 out 1410277 {'drop': 34489, 'fix': 370565, 'keep': 1039712}
+seconds 91.3
+```
+
 ## Speed
 
 - Hardware: one laptop, CPU only.
-- Build of `spec_v1_4/clean.py`: 0.6 s (with the cards: 0.77 s; with `DA-F1-007` narrowed: 0.43 to 0.66 s, 3 builds). The 11-pack run: 94 s wall, per stage above. The
-  full-sample clean job, 1,444,766 documents on 4 workers: 2,141 s with v1.3, 2,000 s with v1.4 before the cards, 1,784 s
-  with them and 1,887 s with `DA-F1-007` narrowed; `compare_u202f.py`: 70 s. `run_f1_007.sh`: 2,001 s end to end (the
-  harm test of both cleaners 21.8 s, the clean job, `compare_f1_007.py` 92 s), then `count_look_alikes.py` 7.7 s. The
+- Build of `spec_v1_4/clean.py`: 0.6 s (with the `U+202F` cards: 0.77 s; with `DA-F1-007` narrowed: 0.43 to 0.66 s, 3
+  builds; with the C1 cards: 0.44 s). The 11-pack run: 93 s wall, per stage above. The full-sample clean job, 1,444,766
+  documents on 4 workers: 2,141 s with v1.3, 2,000 s with v1.4 before the cards, 1,784 s with the `U+202F` cards, 1,887 s
+  with `DA-F1-007` narrowed and 1,915 s with the C1 cards; `compare_u202f.py`: 70 s. `run_f1_007.sh`: 2,001 s end to end
+  (the harm test of both cleaners 21.8 s, the clean job, `compare_f1_007.py` 92 s), then `count_look_alikes.py` 7.7 s.
+  `run_c1.sh`: 2,031 s end to end (the harm test of both cleaners 22.5 s, the clean job, `compare_c1.py` 92 s). The
   language count is bound by the network, not the CPU (its last pass: 1,028 s).
 - The special-token count (5 Dec 2026, 18:19 IST): 31.4 s wall for its 47 reads, 4 at a time, bound by the network.
   The positive controls (18:20 IST): 11.3 s, most of it the recount of sample v0's 1,444,766 documents.
 - No Python loops in pipeline code: yes. The cleaner's rules are v1.3's, unchanged but the e-mail card, whose one
   `re.sub` now tests each address it finds against one more pattern; v1.4 adds packs to two pack lists and the table,
-  and three cards, each one `str.replace` on a document's text (the cleaner works one document at a time).
-  `compare_u202f.py` compares whole columns with pyarrow and loops only over parts, files and JSON fields.
-  `compare_f1_007.py` does the same, and loops over documents only where the text differs (4,078 of 1,410,276), because
-  the card's pattern needs a lookbehind, which Arrow's RE2 lacks. `count_look_alikes.py` picks documents with one Arrow
-  regex call and loops over those (47). `harm_v1_4.py` is `run_current_harm.py`'s loop: the harm engines run one gold
-  document at a time. `make_new_parts.py` (a test input) loops over the sampled documents. `count_special_new_packs.py`
-  matches a read's documents in one Arrow regex call; it loops over files, the 356 tags and at most 30 matching documents
-  a read.
+  and five cards (the cleaner works one document at a time). The three `U+202F` cards are one `str.replace` on a
+  document's text. The two C1 cards return after one regex search on a document without a C1 control; on one with a C1
+  control, each pass loops over its sequence pattern's matches. `compare_u202f.py` compares whole columns with pyarrow
+  and loops only over parts, files and JSON fields. `compare_f1_007.py` does the same, and loops over documents only
+  where the text differs (4,078 of 1,410,276), because the card's pattern needs a lookbehind, which Arrow's RE2 lacks.
+  `compare_c1.py` does the same, and takes one at a time only the documents with a C1 control on the English and math
+  packs (517 of 1,444,766), as the cleaner takes them. `count_look_alikes.py` picks documents with one Arrow regex call
+  and loops over those (47). `harm_v1_4.py` is `run_current_harm.py`'s loop: the harm engines run one gold document at a
+  time. `make_new_parts.py` (a test input) loops over the sampled documents. `count_special_new_packs.py` matches a
+  read's documents in one Arrow regex call; it loops over files, the 356 tags and at most 30 matching documents a read.
 - Sync check: TODO on CUDA (nothing here runs on a GPU).
 
 ## Tests
 
-`tests.txt`. Commit 7: commit 6's tests and `f1_007/`'s: 939 passed. Commit 6: commit 5's tests and
-`u202f/test_compare_u202f.py`: 871 passed. Commit 5: the tests of commits 2 and 3 (below) and
+`tests.txt`. Commit 9: commit 7's tests and `c1_repair/`'s: 950 passed. Commit 8 changes card text that is not copied
+into `clean.py`; commit 9's run is on it. Commit 7: commit 6's tests and `f1_007/`'s: 939 passed. Commit 6: commit 5's
+tests and `u202f/test_compare_u202f.py`: 871 passed. Commit 5: the tests of commits 2 and 3 (below) and
 `spec_v1_3/tests/test_clean_v1_3.py`: 855 passed. Commit 4 adds only this folder's count script and its results, which
 no test reads. Commits 3 and 2: the dedup tests (with `test_code_lexers.py`), the v1.4 tests, `test_pack_table.py` and
 `test_clean_job.py`: 754 passed each time. Commit 1: 3911 passed, 4 skipped; Team 8's clickhouse tests 70 passed, 3
@@ -407,9 +509,11 @@ same as on main; `tests.txt` gives each and its run alone.
 - The G1/G2 pin transition to v1.4: a run of record on v1.4 with the 11 in its pack metadata, `cleaner_sha256` in
   `teams/02-data-b/pipeline/pins_v1.json`, and the config and pack-metadata paths in Team 2's stage files. The #1449
   preflight reruns once then, on the new pin.
-- The second reader's review of the 47 `U+202F` rows of #1463's fixtures; the three cards stay CANDIDATE until then.
-- The rules TSAI asked for on #1463 (6 Dec 2026, 20:52 IST): the C1 repair (option 1), a v1.4 card in this PR; the
-  Indic `U+200B` and Nepali `U+202F` rules (`DB-*` rules, Team 2's).
+- The second reader's review of #1463's 42 C1 and 47 `U+202F` fixture rows; the five cards stay CANDIDATE until then.
+- The 5 broken ZWJ the C1 repair restores in 3 math-finemath documents: whether "ZWNJ and ZWJ counts unchanged" allows
+  them is open with TSAI (#1463).
+- The Indic `U+200B` and Nepali `U+202F` rules TSAI asked for on #1463 (`DB-*` rules): Team 2 sends the cards on #1529,
+  and they go into v1.4 here.
 - en-nemotroncc's 2 gold documents that `DA-F1-007` still masks: TSAI's gold waiver, recorded in #1449. The narrowed card
   stays CANDIDATE, reviewer pending.
 - Team 10's licence rows for the 11 packs; the pack table cites the source list until then.
@@ -423,6 +527,7 @@ same as on main; `tests.txt` gives each and its run alone.
 | `scripts/compare_v13_v14.sh`, `compare/` | the full-sample comparison: its two configs, both job summaries, and `compare/logs/` |
 | `u202f/run_u202f.sh`, `u202f/compare_u202f.py`, `u202f/test_compare_u202f.py`, `u202f/logs/` | the full-sample comparison of v1.4 with its cards and v1.3, its tests, and its logs (`compare_u202f.json` holds every check and count) |
 | `f1_007/run_f1_007.sh`, `f1_007/harm_v1_4.py`, `f1_007/compare_f1_007.py`, `f1_007/count_look_alikes.py`, their tests, `f1_007/logs/` | `DA-F1-007` narrowed: the harm test of v1.3 and v1.4 (`harm_v1_4.json`), the full-sample comparison with v1.4 before it (`compare_f1_007.json`), the look-alike count (`look_alikes.json`), and each step's output |
+| `c1_repair/run_c1.sh`, `c1_repair/compare_c1.py`, `c1_repair/test_compare_c1.py`, `c1_repair/logs/` | the C1 repair cards: the harm test of v1.3 and v1.4 (`harm_v1_4.json`, against `f1_007/`'s), the full-sample comparison with v1.4 before them (`compare_c1.json`), and each step's output |
 | `scripts/count_opc_languages.sh`, `opc_counts/` | code-opc-annealing's documents per language: per subset and in all (`summary.tsv`), per file (`counts_per_file.tsv`), the files read (`files.txt`) and the passes (`passes.txt`) |
 | `scripts/count_special_new_packs.py`, `special_tags/` | the special-token count: one JSON per read, `summary.json` and `run.log`; the positive controls, `control.json` and `control.log` |
 | `logs/` | the 11-pack run: each step's output, with `/usr/bin/time -l`; `logs/parts/<part>/` per part |

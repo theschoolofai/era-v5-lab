@@ -1,20 +1,20 @@
-written  train/sci-pes2o/part-00000.parquet: 1 shard(s), 120 docs, 33965 tokens, 2.2 s, 371.3 MiB peak
+written  train/sci-pes2o/part-00000.parquet: 1 shard(s), 120 docs, 33965 tokens, 2.1 s, 354.8 MiB peak
 {"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
-        4.32 real         3.78 user         0.58 sys
-           396214272  maximum resident set size
+        4.17 real         3.67 user         0.52 sys
+           385875968  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               94468  page reclaims
-                  11  page faults
+               92388  page reclaims
+                  12  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
                    0  messages sent
                    0  messages received
                    0  signals received
-                   9  voluntary context switches
-                 872  involuntary context switches
-         12190568517  instructions retired
-          4431791787  cycles elapsed
-           244859840  peak memory footprint
+                  13  voluntary context switches
+                1542  involuntary context switches
+         12155486915  instructions retired
+          4269376161  cycles elapsed
+           255575024  peak memory footprint

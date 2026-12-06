@@ -14,12 +14,14 @@ from the spec v1.3 sheet followed by the v1.4 cards, with these of its settings 
 - rules() reads the sheet and then the v1.4 cards. A card in REPLACED takes the place of the sheet's card with the same ID,
   number, family and code, which must be the sheet's last medicine: the sheet is read without it, and the card keeps its
   place in sheet order. Every other card is numbered on from the sheet's last medicine and goes in front of its family's
-  first rule, so it runs before the family's other rules. factory() names the cards file in a card's comment.
+  first rule, so it runs before the family's other rules; the cards in FIRST go in front of the other cards of their
+  family. factory() names the cards file in a card's comment.
 
 The v1.4 cards narrow the e-mail card DA-F1-007 with TSAI's option A (#1449: an address at a reserved example name is kept),
-and map U+202F (narrow no-break space) to a plain space on the English, math and science packs (#1463). The sheet, the other
-rules and every other pack are as in v1.3. spec_v1_3/ is not changed: its clean.py keeps the pin that the corpus-v1 stream run
-of record names. pipeline/clean.json keeps v1.3 until G1 and G2 move it together with cleaner_sha256 in
+map U+202F (narrow no-break space) to a plain space on the English, math and science packs (#1463), and repair broken UTF-8
+that holds a C1 control on the English and math packs, before the U+202F card (#1463, option 1, protected). The sheet, the
+other rules and every other pack are as in v1.3. spec_v1_3/ is not changed: its clean.py keeps the pin that the corpus-v1
+stream run of record names. pipeline/clean.json keeps v1.3 until G1 and G2 move it together with cleaner_sha256 in
 teams/02-data-b/pipeline/pins_v1.json (#1502).
 """
 import argparse
@@ -35,6 +37,7 @@ V13_SHEET = V13 / "sheets" / "specv1_3.md"
 CARDS = SPEC / "sheets" / "specv1_4_cards.md"
 CLEANER_VERSION = "1.4"
 REPLACED = ("DA-F1-007",)  # cards that take the place of the sheet's card with the same ID (TSAI's option A on #1449)
+FIRST = ("DA-A3-003", "DA-A3-004")  # cards that run before the family's other cards: the C1 repair, then U+202F (#1463)
 HEADING = r"^## Medicine \d+ — \w+ / \w+ / `{}`\n"  # a medicine's heading line, as v1.3's SECTION reads it
 # pack_id -> family, in non_parquet_v1.csv's order. A family is a key of _PIPELINES: indic, code, math or sci.
 NEW_PACKS = {
@@ -85,12 +88,14 @@ def builder():
     card_ids = [section[3] for section in module.SECTION.findall(cards_text())]
     assert card_ids, "the v1.4 cards file has no card"
     assert set(REPLACED) <= set(card_ids), "a card in REPLACED is not in the cards file"
+    assert set(FIRST) <= set(card_ids) - set(REPLACED), "a card in FIRST is not a numbered-on card of the cards file"
     moved = [rid for rid in card_ids if rid not in REPLACED]  # the cards that go in front of their family's first rule
+    moved.sort(key=lambda rid: rid not in FIRST)  # the cards in FIRST first; each group keeps the file's order
     v13_rules, v13_factory = module.rules, module.factory
 
     def rules(sheet, include_deferred=False):
         out = v13_rules(SheetAndCards(sheet), include_deferred)
-        cards = [r for r in out if r["id"] in moved]
+        cards = sorted((r for r in out if r["id"] in moved), key=lambda r: moved.index(r["id"]))
         rest = [r for r in out if r["id"] not in moved]
         for card in reversed(cards):  # in front of the family's first rule; the cards keep their order
             rest.insert(next(i for i, r in enumerate(rest) if r["family"] == card["family"]), card)

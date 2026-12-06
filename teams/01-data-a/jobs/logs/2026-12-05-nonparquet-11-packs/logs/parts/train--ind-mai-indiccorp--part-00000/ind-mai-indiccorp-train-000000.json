@@ -22,11 +22,11 @@
   "license_source": "teams/02-data-b/supply/source_list_v1.csv@1675dd2eb75f719282b5a728229aa1ee5bbe1004 (licence_source: same dataset and terms as its Stage 0 rows in teams/10-post-training/licences/licence_table.md (#1223))",
   "split": "train",
   "inputs_sha256": "baf82b68a8b4dd23569c633f35cf092b3afc8e47965d332102df01920cd80be3",
-  "cleaning_pipeline_sha256": "221523d1828fa3fb69c8ca1e8deb1bbf43a7a1f6633195249a3a10ed56ec0548",
+  "cleaning_pipeline_sha256": "df5e6fc489c50fc6b7e77df43ac7dadab73abf0cc1dc04203698aba192d6dca1",
   "decontam_set_sha256": "",
   "sample_metadata_uri": "ind-mai-indiccorp-train-000000.docs.parquet",
   "sample_metadata_sha256": "1fdb240530f1a656e40141a4a4b033523ba0c9a4b437de1c0e7a05907e9e9af4",
   "quality_report_uri": "ind-mai-indiccorp-train-000000.quality_report.json",
   "quality_report_sha256": "29bcb47badea9e5170fe301634455dd1ab993e762592560641e7393aa3a3656b",
-  "created_by": "090325e2531732dab8d2feca9c79c885513bcc59"
+  "created_by": "49eb9285546eba5f3e17f985d42197b49d3819c2"
 }

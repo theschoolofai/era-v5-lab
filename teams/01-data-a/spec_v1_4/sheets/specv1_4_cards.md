@@ -5,10 +5,13 @@
 - **Medicine 366, `DA-F1-007`** (e-mail addresses) replaces the sheet's medicine 366, which has the same number and ID:
   the builder leaves the sheet's card out and runs this one in its place, last on every pack. It is the v1.3 card
   narrowed with TSAI's option A (#1449, comment 7458903718, 6 Dec 2026): an address at a reserved example name is kept.
-- **Medicines 367 to 369** are numbered on from the sheet's last medicine, and each runs first in its family. They map
-  `U+202F` (narrow no-break space) to a plain space on the English, math and science packs (#1463, question 3). Their
-  checks are in #1463: on every sample-v0 document that holds a `U+202F`, the card changes only that character, and the
-  v1.3 rules after it give their own output with that mapping.
+- **Medicines 367 to 369** are numbered on from the sheet's last medicine and run at the head of their family, after
+  medicines 370 and 371 on the English and math packs. They map `U+202F` (narrow no-break space) to a plain space on the
+  English, math and science packs (#1463, question 3). Their checks are in #1463: on every sample-v0 document that holds
+  a `U+202F`, the card changes only that character, and the v1.3 rules after it give their own output with that mapping.
+- **Medicines 370 and 371** repair broken UTF-8 that holds a C1 control on the English and math packs (#1463, question
+  2, TSAI's option 1, protected). They are numbered on after 369 but run first in their family, before the `U+202F`
+  card: the builder's FIRST names them.
 
 
 ## Medicine 366 — shared / F1 / `DA-F1-007`
@@ -119,7 +122,7 @@ def medicine(doc):
     return ("fix" if text != doc["text"] else "keep", text)
 ```
 
-3. **Action:** fix. **Runs on:** the four English packs, first.
+3. **Action:** fix. **Runs on:** the four English packs, after `DA-A3-003` and before the family's other rules.
 4. **Harm test:** a second reader's before-and-after review of changed sample documents, with ZWNJ and ZWJ counts
    unchanged (#1463, question 6). The 20 en-dclm rows of #1463's `fixtures_team1.json` are not read yet. The documents the
    card changes hold no joiner. The four gold sets pass and hold no `U+202F` (#1463).
@@ -149,7 +152,7 @@ def medicine(doc):
     return ("fix" if text != doc["text"] else "keep", text)
 ```
 
-3. **Action:** fix. **Runs on:** the two math packs, first.
+3. **Action:** fix. **Runs on:** the two math packs, after `DA-A3-004` and before the family's other rules.
 4. **Harm test:** a second reader's before-and-after review of changed sample documents, with ZWNJ and ZWJ counts
    unchanged (#1463, question 6). The 11 math-finemath rows of #1463's `fixtures_team1.json` are not read yet. The
    documents the card changes hold no joiner. The two gold sets pass and hold no `U+202F` (#1463).
@@ -185,3 +188,216 @@ def medicine(doc):
    documents the card changes hold no joiner. The gold set (202 documents) passes and holds no `U+202F` (#1463).
 5. **Side effects:** where `U+202F` grouped digits or kept a mark next to a word, a line can now break there.
 6. **Spec v1.4:** status CANDIDATE, reviewer pending. Idempotent: the output holds no `U+202F`.
+
+
+## Medicine 370 — english / A3 / `DA-A3-003`
+
+1. **Disease:** A3, UTF-8 that was read through a one-byte code page, where a broken sequence holds a C1 control
+   (`U+0080` to `U+009F`): `”` is the bytes `E2 80 9D`, which read as Latin-1 or cp1252 give `â`, `U+0080`, `U+009D`.
+   `DA-A2-008` deletes the C1 controls and leaves the `â`, and `DA-A3-002` (ftfy) cannot repair a sequence that has lost
+   them. Sample v0 (#1463): en-dclm 221 documents hold a C1 control, en-nemotroncc 28, en-nemotroncc-synth 7 (10
+   controls, none repairable); en-fineweb-edu none. The card repairs 618 sequences in en-dclm and 3 in en-nemotroncc.
+
+2. **Medicine:** TSAI's option 1, protected (#1463, comment 7459798936): repair each broken sequence as a whole,
+   before the family's other rules. The card makes one pass for each reading, in this order: cp1252 (with the five bytes
+   cp1252 leaves undefined let through, as ftfy does), ISO-8859-7 (Greek) and cp874 (Thai). In a pass, a sequence is a
+   UTF-8 lead byte and the 1, 2 or 3 continuation bytes it needs, as that reading shows them; a C1 control is always its
+   own byte. A sequence is repaired only if it holds a C1 control, decodes as strict UTF-8 and gives no control character
+   and no unassigned code point; a later pass reads only the text between the repairs before it, so each repair reaches
+   the output as it was made. The code is #1463's `C1RP` (`c1_repair_option1.py` and `candidate_rules.py`, `27764dff`).
+
+```python
+RULE_ID = "DA-A3-003"
+CODE = "A3"
+ACTION = "fix"
+STATUS = "CANDIDATE"
+SPEC_PACKS = {'en-dclm', 'en-fineweb-edu', 'en-nemotroncc', 'en-nemotroncc-synth'}
+import re
+import unicodedata
+
+# #1463's C1RP (c1_repair_option1.py, with candidate_rules.py's readings, sequences and checks), at 27764dff.
+READINGS = ("cp1252", "iso8859_7", "cp874")  # one pass each, in this order
+C1 = re.compile("[\u0080-\u009f]")
+
+
+def _table(reading):
+    """{code point: byte} for the bytes 0x80 to 0xFF as the reading shows them, plus the C1 controls as their own bytes."""
+    table = {}
+    for b in range(0x80, 0x100):
+        try:
+            table[ord(bytes([b]).decode(reading))] = b
+        except UnicodeDecodeError:  # undefined in this reading: the code point of the same number
+            table[b] = b
+    for b in range(0x80, 0xA0):
+        table.setdefault(b, b)
+    return table
+
+
+def _sequence(table):
+    """One UTF-8 sequence as the table's reading shows it: a lead byte and the continuation bytes it needs."""
+    def chars(lo, hi):
+        return "[" + "".join(re.escape(chr(c)) for c, b in sorted(table.items()) if lo <= b <= hi) + "]"
+    cont = chars(0x80, 0xBF)
+    return re.compile(f"{chars(0xC2, 0xDF)}{cont}|{chars(0xE0, 0xEF)}{cont}{{2}}|{chars(0xF0, 0xF4)}{cont}{{3}}")
+
+
+TABLES = {r: _table(r) for r in READINGS}
+SEQUENCES = {r: _sequence(TABLES[r]) for r in READINGS}
+
+
+def _repair(seq, reading):
+    """What a sequence stands for as strict UTF-8; None if it does not decode, or gives a control character or an
+    unassigned code point."""
+    try:
+        out = seq.translate(TABLES[reading]).encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return None
+    return None if any(unicodedata.category(c) in ("Cc", "Cn") for c in out) else out
+
+
+def medicine(doc):
+    if doc.get("pack_id") not in SPEC_PACKS:
+        return ("keep", doc["text"])
+    text = doc["text"]
+    if not C1.search(text):  # only a sequence with a C1 control is repaired
+        return ("keep", text)
+    parts = [(text, False)]  # (piece, repaired); a later pass reads only the pieces not repaired
+    for reading in READINGS:
+        pattern, new = SEQUENCES[reading], []
+        for piece, repaired in parts:
+            if repaired:
+                new.append((piece, True))
+                continue
+            pos = 0
+            for m in pattern.finditer(piece):
+                out = _repair(m.group(), reading) if C1.search(m.group()) else None
+                if out is not None:
+                    new += [(piece[pos:m.start()], False), (out, True)]
+                    pos = m.end()
+            new.append((piece[pos:], False))
+        parts = [part for part in new if part[0]]
+    out = "".join(piece for piece, _ in parts)
+    return ("fix" if out != text else "keep", out)
+```
+
+3. **Action:** fix. **Runs on:** the four English packs, first: before `DA-A1-007`, so a `U+202F` a repair restores is
+   mapped too, and before `DA-A2-008` deletes the C1 controls.
+4. **Harm test:** a second reader's before-and-after review of changed sample documents, with ZWNJ and ZWJ counts
+   unchanged (#1463, question 6). The 22 English `C1R` rows of #1463's `fixtures_team1.json` (en-dclm 21, one of them
+   the action row, en-nemotroncc 1) are not read yet; the card gives each row's repair. The gold sets hold no C1 control
+   (#1463), so they pass without testing the card.
+5. **Side effects:** a repair restores what the text held before it broke: quotes, dashes, `€`, `™`, accented letters
+   and words of other scripts. ftfy (`DA-A3-002`) still runs where it finds a mojibake marker, and makes every quote of
+   such a document straight. A C1 control the card cannot repair (in en-dclm 1,314 of 2,193) is left for `DA-A2-008`, as
+   in v1.3. One en-dclm document v1.3 drops (`fb9ef791d9f8f1ae`) is kept with its repairs (#1463).
+6. **Spec v1.4:** status CANDIDATE, reviewer pending. A second run can read a first run's repairs, which the passes of
+   one run do not: in `Ã`, `U+009D`, `U+0081`, the cp1252 pass repairs `Ý` and leaves `U+0081`, and a second run's
+   cp874 pass reads the two as one sequence (#1463). On sample v0, a second run changes no document
+   (`jobs/logs/2026-12-05-nonparquet-11-packs/c1_repair/`).
+
+
+## Medicine 371 — math / A3 / `DA-A3-004`
+
+1. **Disease:** A3, UTF-8 that was read through a one-byte code page, where a broken sequence holds a C1 control
+   (`U+0080` to `U+009F`). In math-finemath most are math letters and symbols read as Greek or Thai: `𝑥` (`U+1D465`) is
+   the bytes `F0 9D 91 A5`, which read as Greek give `π`, two C1 controls and one more sign. `DA-A3-001` encodes with
+   strict cp1252, which has no `U+009D`, so a sequence that holds one stays. Sample v0 (#1463): math-finemath 261
+   documents hold a C1 control; math-megamath none. The card repairs 7,805 sequences in math-finemath (Greek 5,895,
+   Thai 1,433, cp1252 477).
+
+2. **Medicine:** TSAI's option 1, protected (#1463, comment 7459798936): repair each broken sequence as a whole,
+   before the family's other rules. The card makes one pass for each reading, in this order: cp1252 (with the five bytes
+   cp1252 leaves undefined let through, as ftfy does), ISO-8859-7 (Greek) and cp874 (Thai). In a pass, a sequence is a
+   UTF-8 lead byte and the 1, 2 or 3 continuation bytes it needs, as that reading shows them; a C1 control is always its
+   own byte. A sequence is repaired only if it holds a C1 control, decodes as strict UTF-8 and gives no control character
+   and no unassigned code point; a later pass reads only the text between the repairs before it, so each repair reaches
+   the output as it was made. The code is #1463's `C1RP` (`c1_repair_option1.py` and `candidate_rules.py`, `27764dff`).
+
+```python
+RULE_ID = "DA-A3-004"
+CODE = "A3"
+ACTION = "fix"
+STATUS = "CANDIDATE"
+SPEC_PACKS = {'math-finemath', 'math-megamath'}
+import re
+import unicodedata
+
+# #1463's C1RP (c1_repair_option1.py, with candidate_rules.py's readings, sequences and checks), at 27764dff.
+READINGS = ("cp1252", "iso8859_7", "cp874")  # one pass each, in this order
+C1 = re.compile("[\u0080-\u009f]")
+
+
+def _table(reading):
+    """{code point: byte} for the bytes 0x80 to 0xFF as the reading shows them, plus the C1 controls as their own bytes."""
+    table = {}
+    for b in range(0x80, 0x100):
+        try:
+            table[ord(bytes([b]).decode(reading))] = b
+        except UnicodeDecodeError:  # undefined in this reading: the code point of the same number
+            table[b] = b
+    for b in range(0x80, 0xA0):
+        table.setdefault(b, b)
+    return table
+
+
+def _sequence(table):
+    """One UTF-8 sequence as the table's reading shows it: a lead byte and the continuation bytes it needs."""
+    def chars(lo, hi):
+        return "[" + "".join(re.escape(chr(c)) for c, b in sorted(table.items()) if lo <= b <= hi) + "]"
+    cont = chars(0x80, 0xBF)
+    return re.compile(f"{chars(0xC2, 0xDF)}{cont}|{chars(0xE0, 0xEF)}{cont}{{2}}|{chars(0xF0, 0xF4)}{cont}{{3}}")
+
+
+TABLES = {r: _table(r) for r in READINGS}
+SEQUENCES = {r: _sequence(TABLES[r]) for r in READINGS}
+
+
+def _repair(seq, reading):
+    """What a sequence stands for as strict UTF-8; None if it does not decode, or gives a control character or an
+    unassigned code point."""
+    try:
+        out = seq.translate(TABLES[reading]).encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return None
+    return None if any(unicodedata.category(c) in ("Cc", "Cn") for c in out) else out
+
+
+def medicine(doc):
+    if doc.get("pack_id") not in SPEC_PACKS:
+        return ("keep", doc["text"])
+    text = doc["text"]
+    if not C1.search(text):  # only a sequence with a C1 control is repaired
+        return ("keep", text)
+    parts = [(text, False)]  # (piece, repaired); a later pass reads only the pieces not repaired
+    for reading in READINGS:
+        pattern, new = SEQUENCES[reading], []
+        for piece, repaired in parts:
+            if repaired:
+                new.append((piece, True))
+                continue
+            pos = 0
+            for m in pattern.finditer(piece):
+                out = _repair(m.group(), reading) if C1.search(m.group()) else None
+                if out is not None:
+                    new += [(piece[pos:m.start()], False), (out, True)]
+                    pos = m.end()
+            new.append((piece[pos:], False))
+        parts = [part for part in new if part[0]]
+    out = "".join(piece for piece, _ in parts)
+    return ("fix" if out != text else "keep", out)
+```
+
+3. **Action:** fix. **Runs on:** the two math packs, first: before `DA-A1-008`, so a `U+202F` a repair restores is
+   mapped too, and before `DA-A3-001`.
+4. **Harm test:** a second reader's before-and-after review of changed sample documents, with ZWNJ and ZWJ counts
+   unchanged (#1463, question 6). The 20 math-finemath `C1R` rows of #1463's `fixtures_team1.json` are not read yet;
+   the card gives each row's repair. The repair restores 5 broken ZWJ in 3 math-finemath documents, which v1.3 keeps:
+   whether "counts unchanged" allows them is open with TSAI (#1463). The gold sets hold no C1 control (#1463).
+5. **Side effects:** a repair restores the math letter or symbol the text held before it broke. In the math-finemath
+   documents v1.3 keeps, 24 of 7,357 repaired characters go with what a later rule removes (`DA-C2-001` 14 in repeated
+   passages, `DA-D3-005` 7 in lines of other scripts, `DA-A1-005` 3 `U+200B`). A C1 control the card cannot repair is
+   left as in v1.3 (#1463: 17,188 after v1.3, 680 after the card and v1.3).
+6. **Spec v1.4:** status CANDIDATE, reviewer pending. A second run can read a first run's repairs, which the passes of
+   one run do not: in `Ã`, `U+009D`, `U+0081`, the cp1252 pass repairs `Ý` and leaves `U+0081`, and a second run's
+   cp874 pass reads the two as one sequence (#1463). On sample v0, a second run changes no document
+   (`jobs/logs/2026-12-05-nonparquet-11-packs/c1_repair/`).
