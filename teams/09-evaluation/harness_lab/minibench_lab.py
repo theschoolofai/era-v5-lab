@@ -20,6 +20,7 @@ import yaml
 from lm_eval_lab import (HERE, RULES, TEAM, LabLM, StartToken, build_model, load_model_config, probe_loss, split_pair,
                          start_token, text_bytes, week2)
 from minibench_items import item_identity, json_bytes, load_items, sha256
+from table_args import BYTE_TABLE_HELP, add_table_args, table_kwargs
 
 HELDOUT = TEAM.parent / "05-architecture" / "heldout_v1" / "data"
 SUITE = HERE / "minibench_v1.yaml"
@@ -226,7 +227,7 @@ class MiniBenchmark:
         self.m = load_model_config(args.model_config, args.runtime, args.resolution)
         Artifacts, _ = week2()
         self.art = Artifacts(args.tokenizer, args.byte_table, expected_tokenizer_sha=args.tokenizer_sha256,
-                             expected_vocab=self.m["vocab_size"])
+                             expected_vocab=self.m["vocab_size"], **table_kwargs(args))
         if self.art.pos_dim != self.m["ke_max_pos"]:
             raise ValueError("Tokenizer byte table dimensions disagree with the checkpoint model")
         self.rule = getattr(args, "rule", "production")
@@ -246,9 +247,13 @@ class MiniBenchmark:
         recorded_tokenizer = pins.get("tokenizer_sha256") or (manifest.get("env") or {}).get("tokenizer_sha")
         if recorded_tokenizer not in (None, "unknown", self.a.tokenizer_sha256):
             raise ValueError("Checkpoint manifest tokenizer checksum mismatch")
+        # Team 5's table_file_sha256: a .npz file's sha256, or a plain byte table folder's byte_table.sha256 text (#1528)
         table_hash = pins.get("table_file_sha256")
-        if table_hash and sha256(self.a.byte_table.read_bytes()) != table_hash:
+        if table_hash and self.art.table_file_sha != table_hash:
             raise ValueError("Checkpoint manifest byte table checksum mismatch")
+        duplicates_hash = pins.get("duplicate_rows_sha256")
+        if duplicates_hash and getattr(self.art, "duplicate_rows_sha", None) != duplicates_hash:
+            raise ValueError("Checkpoint manifest duplicate_rows.tsv checksum mismatch")
         manifest_model = (manifest.get("config") or {}).get("model")
         if manifest_model is not None and self.m != manifest_model:
             raise ValueError("Checkpoint manifest and scorer model config disagree")
@@ -333,6 +338,10 @@ class MiniBenchmark:
             "profile": self.a.profile, "rule": self.rule, "items_sha256": self.items_sha, "tokenizer_sha256": self.a.tokenizer_sha256,
             "heldout_sha256": sha256(self.heldout_text), "heldout_sources_sha256": sha256(self.heldout_sources),
             "heldout_documents": self.doc_counts,
+            # A plain byte table folder (#1528) is named by Team 5's table_file_sha256 and its duplicate_rows.tsv; a .npz
+            # score keeps the fields it always had.
+            **({"table_file_sha256": self.art.table_file_sha, "duplicate_rows_sha256": self.art.duplicate_rows_sha}
+               if getattr(self.art, "duplicate_rows_sha", None) else {}),
             # Labels travel with the evidence, so every copy of a score (dashboard rows, gap reports) can keep them.
             "diagnostic_tasks": sorted(UNCLEARED),
             "awaiting_approval_tasks": sorted(AWAITING_APPROVAL),
@@ -355,7 +364,8 @@ def scorer_parser(batch_required=False):
     parser.add_argument("--resolution", type=Path)
     parser.add_argument("--tokenizer", type=Path, required=True)
     parser.add_argument("--tokenizer-sha256", required=True)
-    parser.add_argument("--byte-table", type=Path, required=True)
+    parser.add_argument("--byte-table", type=Path, required=True, help=BYTE_TABLE_HELP)
+    add_table_args(parser)
     parser.add_argument("--profile", choices=("full", "quick", "smoke"), required=True)
     parser.add_argument("--cache", type=Path, action="append", required=True,
                         help="staged Hugging Face hub cache, repeatable")
