@@ -7,8 +7,8 @@ not words:
 - C1 controls (`U+0080`–`U+009F`) from Windows-1252 text;
 - Vedic signs in Sanskrit.
 
-Whether the cleaner strips or maps them is Team 1's and TSAI's call. This folder measures them, before and after cleaner
-v1.3, and asks TSAI how to treat each one. No cleaner, pipeline or pack-table file changes here.
+This folder measures them, before and after cleaner v1.3, and records TSAI's answers on how to treat each one (#1463).
+No cleaner, pipeline or pack-table file changes here; the rules go into cleaner v1.4 (#1450).
 
 ## Inputs
 
@@ -19,7 +19,7 @@ v1.3, and asks TSAI how to treat each one. No cleaner, pipeline or pack-table fi
 | Nepali | FineWeb-2 `data/npi_Deva/train/000_00000.parquet` at `af9c1333` (row groups 0 and 1748 of 3,496, read by HTTP range); IndicCorpV2 `data/ne.txt` at `2d7285e6` (eight 1 MiB ranges, cut to whole lines). These are `ind-ne-fw2` and `ind-ne-indiccorp` in `source_list_v1_files*.csv` |
 | New IndicCorp packs | IndicCorpV2 at `2d7285e6`, the files `source_list_v1_files.csv` lists: `pa.txt`, `ne.txt`, `as.txt`, `mai.txt`, `gom.txt`, `bd.txt` (brx), eight 1 MiB ranges each, cut to whole lines (one `gom.txt` range lies inside a line longer than 1 MiB and is read on to 2 MiB); `dg.txt` (doi), the whole file (1.4 MB) |
 | Cleaner v1.3 | `teams/01-data-a/spec_v1_3/clean.py`, sha256 `5136c82d1fdd663f…`. The runs loaded a copy with the same sha256. On sample v0's 38 packs, v1.4 (#1450) gives byte-identical output |
-| Code | main `26d9855d`; scripts `count_raw_byte_chars.py` (`c2a8eb27…`), `count_after_clean.py` (`5df4f6b6…`), `c1_vedic_gold.py` (`e9e352eb…`), `gold_exposure.py` (`75cc4cd8…`), `nepali_sample.py` (`5a943375…`), `nepali_nnbsp_context.py` (`6c8ba310…`), `zwsp_contexts.py` (`84658fcd…`), `range_read.py` (`3267684a…`), `joiner_trace.py` (`53ba9a31…`) |
+| Code | main `26d9855d`; scripts `count_raw_byte_chars.py` (`c2a8eb27…`), `count_after_clean.py` (`5df4f6b6…`), `c1_vedic_gold.py` (`e9e352eb…`), `gold_exposure.py` (`75cc4cd8…`), `nepali_sample.py` (`5a943375…`), `nepali_nnbsp_context.py` (`6c8ba310…`), `zwsp_contexts.py` (`84658fcd…`), `range_read.py` (`3267684a…`), `joiner_trace.py` (`53ba9a31…`), `candidate_rules.py` (`7e2b3ede…`), `harm_candidates.py` (`ba6002b4…`), `c1r_option2_count.py` (`74f217b0…`), `joiner_check_candidates.py` (`3e1af155…`), `c1_controls.py` (`654ec8ef…`), `fixtures_team1.py` (`f840ff86…`); `teams/01-data-a/harmtest/harm_test.py` (`4dcc04bf…`), imported, not changed |
 
 **Range reads.** `nepali_sample.py`, `nepali_nnbsp_context.py` and `zwsp_contexts.py` read the HTTP ranges through
 `range_read.py`, as in #1491:
@@ -146,11 +146,11 @@ the JSON, which counts them but does not list them). So 533 follow a virama in a
 
 - **Hindi:** 52 sit between two Devanagari characters and 1 after a virama, the same as the counts on #1463. (The run
   and space numbers differ from those only in the order the contexts are applied.) The one after a virama is
-  document `ee4e0a1629d4d751` (sample v0 folder `Part_1`), character offset 325. A Hindi reader decides: delete it, or
-  make it ZWNJ.
+  document `ee4e0a1629d4d751` (sample v0 folder `Part_1`), character offset 325. It is kept, as TSAI answered
+  (question 1).
 - **Dogri uses `U+200B` after a virama.** 530 of its 731 sit there, in 326 of 6,167 documents (5.3%). There it stops the
   virama from joining the next consonant into a conjunct, the job ZWNJ (`U+200C`) does, so deleting it would change how
-  those words render. A rule must keep these, or map them to ZWNJ if a Dogri reader agrees.
+  those words render. They are kept, as TSAI answered (question 1).
 - **Punjabi and Bodo:** almost all are runs (112 of 113, and 54 of 54). Deleting a run, or a `U+200B` at a document edge
   or next to a space, changes no word, unless it follows a virama (above).
 - **Between two letters elsewhere:** 1 in Punjabi and 2 in Konkani. These need a reader, like Hindi's 52.
@@ -165,20 +165,143 @@ the JSON, which counts them but does not list them). So 533 follow a virama in a
 | en-dclm | `U+0092` 483, `U+009D` 381, `U+0080` 369, `U+0099` 198, `U+0094` 194 → all 0 | 413 → 0 |
 | en-nemotroncc | `U+009D` 93, `U+0090` 32, `U+008F` 20, `U+008D` 14 → all 0 | 163 → 0 |
 
-- **Most are pieces of UTF-8 punctuation read as Latin-1.** `”` is the UTF-8 bytes `E2 80 9D`, which read as Latin-1 give
-  `â` + `U+0080` + `U+009D`. A character-by-character cp1252 map cannot fix that; only repairing the whole sequence can.
+- **They are pieces of broken UTF-8, read through a one-byte code page.** In English most are punctuation read as
+  Latin-1 or cp1252: `”` is the UTF-8 bytes `E2 80 9D`, which give `â` + `U+0080` + `U+009D`. In math-finemath most
+  are math letters and symbols read as Greek (ISO-8859-7) or Thai (cp874): `𝑥` (`U+1D465`) is `F0 9D 91 A5`, which
+  read as Greek gives `π`, two C1 controls and one more sign. Of the 7,805 sequences option 1 below repairs in
+  math-finemath, 5,895 are read as Greek, 1,433 as Thai and 477 as cp1252. A character-by-character map cannot fix
+  any of them; only repairing the whole sequence can.
 - **`DA-A3-001` (math) already repairs such sequences,** but it encodes with strict `cp1252`, which has no `U+009D`, so a
   sequence that holds one stays as it is.
 - **`DA-A2-008` (English) deletes the C1 characters before `DA-A3-002` (ftfy) runs.** That loses the true cp1252 quotes
   (`don\x92t` → `dont`) and leaves the `â` of a broken sequence in the text.
 
+## Question 2: two ways to repair them
+
+TSAI's answer is to repair whole sequences, like ftfy, before the English and math deletion rule ("TSAI's answers",
+question 2). There are two ways to do that, and which one is still open.
+
+`candidate_rules.py` holds both as rules `harm_test.py` can run (`--rule C1R`, `--rule C1R2`). Neither is in the
+cleaner. `harm_candidates.py` measures option 1 against v1.3, and `c1r_option2_count.py` option 2 against option 1, on
+every sample-v0 document that holds a C1 control.
+
+- **Option 1 (`C1R`):** repair a broken UTF-8 sequence only if it holds a C1 control. It reads the text three ways in
+  turn: cp1252 (the five bytes cp1252 leaves undefined let through), Greek and Thai. A sequence is changed only if it
+  decodes as strict UTF-8 and gives no control character and no unassigned code point.
+- **Option 2 (`C1R2`):** option 1, and in a document where a reading repaired at least one sequence, that reading's
+  sequences without a C1 control too, with the same checks.
+
+| Sample v0 | en-dclm | en-nemotroncc | math-finemath |
+|---|---:|---:|---:|
+| Documents with a C1 control | 221 | 28 | 261 |
+| Sequences option 1 repairs | 618 | 3 | 7,805 |
+| C1 controls left by option 1 alone | 1,314 of 2,193 | 160 of 163 | 830 of 18,182 |
+| More sequences option 2 repairs | 1,600 in 66 docs | 23 in 1 doc | 749 in 82 docs |
+| Mojibake letters left, option 1 → option 2 | 1,727 → 375 | 45 → 22 | Thai 555 → 35, Greek 139 → 40, Latin-1 379 → 78 |
+
+The last row counts the letters each reading's mojibake is made of (Latin-1 letters for cp1252, Greek, Thai) in the
+documents option 1 repairs under that reading; real accented letters count too. en-fineweb-edu and math-megamath hold
+no C1 control in sample v0; en-nemotroncc-synth holds 10, and neither option changes them.
+
+What option 2's extra repairs give: in math-finemath no-break spaces, `²`, `°`, `©`, `³`, `θ`, `μ`, `Σ` (so
+`0≤ฮธ≤90ยฐ` becomes `0≤θ≤90°`); in en-dclm quotes, `€`, `™`, `é`, an Arabic name, Polish words and Chinese; in
+en-nemotroncc Greek words.
+
+**After cleaner v1.3.**
+- math-finemath: v1.3 leaves 17,188 C1 controls; option 1 then v1.3 leaves 680. Option 1 changes v1.3's output in
+  172 documents (2 keep → fix). Option 2 differs from option 1 in 76 (9 fix → keep, where option 2 already made the
+  repair v1.3 would make; 1 keep → fix, where `clean()` removes a byte-order mark option 2 restored).
+- en-dclm: option 1 changes v1.3's output in 92 documents (21 fix → keep, and 1 drop → fix: `fb9ef791d9f8f1ae`, a
+  fixture row below). Option 2 differs from option 1 in 65 (42 fix → keep).
+
+**Quotes.**
+- **Option 1 keeps quotes v1.3 loses.** `DA-A2-008` deletes the C1 bytes of a broken quote and leaves its `â`; option
+  1 restores the quote first. In the 92 en-dclm documents whose output changes, straight quotes go from 4,395 to 4,742
+  and curly ones from 1,376 to 1,495.
+- **Option 2 changes the quote style in English.** `DA-A3-002` runs ftfy on a whole document only when it finds a
+  mojibake marker, and ftfy then makes every quote in it straight. Where option 2 leaves no marker, ftfy no longer runs
+  and the document keeps its curly quotes. In the 66 en-dclm documents option 2 repairs beyond option 1, after option
+  2 and v1.3 there are 1,349 `’`, 651 `“` and 668 `”`; after option 1 and v1.3, 14, 0 and 1. Documents v1.3 does not
+  repair keep their curly quotes already.
+- **In math-finemath, many of v1.3's `‘` are not quotes.** ISO-8859-7 shows the byte `A1` as `‘`, so a math letter
+  read as Greek can hold one (`𝐡` is `F0 9D 90 A1`). In the 172 documents option 1 changes, v1.3 leaves 253 `‘` and
+  option 1 then v1.3 leaves 35. Option 2 changes no quote style in math (`‘` 21 → 19 in its 82 documents).
+
+**Harm.**
+- Gold sets: both options pass on all six, but no gold document holds a C1 control, so the gold test checks nothing
+  here (next section).
+- Real Thai and Greek text: option 1 cannot change it, since real text holds no C1 control. Option 2 can, in a
+  document that mixes real Thai or Greek with broken text (`สกลนคร` would become `ʡŹคร`; a test shows it). In sample v0
+  it changed none: no document with a C1 control holds a run of 4 or more Thai letters after option 1, and the one
+  document with real Greek (en-nemotroncc) keeps every run of 4 or more Greek letters.
+- The unusual characters option 2 makes (Arabic, Bopomofo, IPA, Cyrillic, Oriya, Devanagari, Malayalam) were read in
+  context, up to two per document and kind: each is what the text held before it broke. This was a first pass; no
+  second reader has checked it.
+- `U+FFFD`: option 1 makes none; option 2 restores 4 in math-finemath, which the text held before it broke. Neither
+  adds a C1 control.
+- One en-dclm document encoded twice (`0563d90c498965c4`) stays broken under both; option 2 undoes one layer of it.
+
 ## The gold sets hold almost none of these characters
 
 `gold_exposure.json`: all 4,566 gold documents of 32 packs were found in the week-1 pack files. One holds one of these
-characters (a `U+202F` in cadj-commits); none holds `U+200B` or a C1 control. sci-finepdfs' gold set is not checked (its
-pack file is not in the folder read). A harm test on the gold sets would therefore pass these rules without testing them.
+characters (a `U+202F` in cadj-commits); none holds `U+200B` or a C1 control. sci-finepdfs' gold set is not in this
+count (its pack file is not in the folder read); `harm_candidates.py` reads it from that file and finds no `U+202F` in
+its 202 documents. A harm test on the gold sets would therefore pass these rules without testing them.
 (`c1_vedic_gold.py` also looked for the gold documents in sample v0 and found none: the gold sets come from the week-1
 packs.)
+
+## Checks of the candidate rules (question 6)
+
+`candidate_rules.py`'s three rules (`C1R`, `C1R2`, `NNBSP`) are checked on every sample-v0 document, of the packs each
+would run on, that holds the character it acts on: the only documents a rule can change.
+
+**`NNBSP` (question 3)**, `harm_candidates.json`: in en-dclm (34 documents, 365 `U+202F`), math-finemath (11, 90) and
+sci-finepdfs (16, 40), the rule alone changes only `U+202F` into `U+0020`, and `clean()` after it gives `clean()`'s own
+output with that mapping in every document, so no other rule acts differently. The characters around each `U+202F` are
+counted in the JSON. The gold sets of all seven packs the rule would run on pass (`harm_test.py`'s functions), and
+none holds a `U+202F`.
+
+**Kept-text joiner check**, `joiner_check_candidates.json` (the check of the joiner section above):
+- **No rule strips a joiner.** Strips are 0 for `C1R`, `C1R2` and `NNBSP`, alone and with `clean()` after (its
+  rule-by-rule replay on the rule's output, which equals `clean()`).
+- **`C1R` and `C1R2` add 5 ZWJ** in 3 math-finemath documents (`f48370564db990c9` 3, `8f850300392a7640` 1,
+  `f3c45da0f958646b` 1). Each was a broken ZWJ (`E2 80 8D` read through a code page) between two parts of an emoji
+  sequence (a person and a gender sign, or a person and an object), and the repair restores it. After `clean()` the
+  three hold 6 ZWJ with the rule first and 1 without; these are the only documents where the joiners differ.
+- The documents `NNBSP` changes hold no joiner.
+
+**C1 regression controls**, `c1_controls.json`: 24 spans in 19 sample-v0 documents, kept as doc_id, offsets and sha256
+(no text), each with what `C1R` and `C1R2` must do with it.
+- 9 positive: a sequence with a C1 control that both rules repair (cp1252 punctuation, other cp1252, a math letter read
+  as Greek, a character read as Thai, a broken ZWJ in an emoji).
+- 4 option 2: a sequence with no C1 control that `C1R` keeps and `C1R2` repairs (read as Thai, or as cp1252).
+- 11 negative: a lone C1 control, a sequence that does not decode, a run of real Greek or Thai letters. Both rules keep
+  them.
+
+Each document also pins, for each rule, the sha256 of the rule's output and the action and sha256 of `clean()`'s output
+after it. `check` maps every span through the rules again and passes all 62 (24 controls, and 19 documents for each
+rule). A document broken more than once (after `C1R2` it still holds a sequence that decodes under a reading `C1R2`
+found broken) gives no positive or option 2 control.
+
+**Before-and-after fixtures for a reader**, `fixtures_team1.json`: for each rule and pack, up to 20 documents the rule
+changes, in the order of the sha256 of their doc_id, with one change each, picked by that hash (`C1R`: a sequence with a
+C1 control; `C1R2`: a sequence without one that `C1R` leaves; `NNBSP`: a `U+202F`). Also one row for every document
+whose v1.3 action changes to or from drop when the rule runs first.
+
+| Rule | en-dclm | en-nemotroncc | math-finemath | sci-finepdfs |
+|---|---:|---:|---:|---:|
+| `C1R` | 20, and 1 action row | 1 | 20 | |
+| `C1R2` | 20, and 1 action row | 1 | 20 | |
+| `NNBSP` | 20 | | 11 | 16 |
+
+That is 131 rows. The other packs give none. Both action rows are `fb9ef791d9f8f1ae` (drop → fix).
+- **The file has no text.** Each row keeps the doc_id, the offsets in the document and in the rule's output, and the
+  sha256 of the text before and after. `check` reads sample v0 again and passes all 131.
+- **`build` also writes the reading sheet:** a CSV with the text before and after (60 characters each side, the change
+  marked) and an empty label column (right, harm or unsure). It holds document text, so it is kept out of the
+  repository.
+- **`labels` copies the reader's labels** (not the notes) from the filled sheet into `fixtures_team1.json`. No row is
+  labelled yet.
 
 ## Nepali
 
@@ -193,7 +316,8 @@ Every `U+202F` in the IndicCorp sample sits between a letter and the punctuation
 (`U+0964`), 10 before `?`, 1 before `!`. It is a thin gap before the sentence-ending mark, not a word separator. There is no
 Nepali gold set and no Nepali reader yet. Mapping it to a plain space changes only that code point and keeps the gap the
 writer typed, so a byte-level check can show the change without a reader. Deleting it would join the word and the danda,
-which needs a Nepali reader to judge.
+which needs a Nepali reader to judge. TSAI's answer is to delete it (question 3), so its harm test waits for a Nepali
+reader.
 
 How each pack writes the danda after a word (same samples):
 
@@ -211,26 +335,42 @@ follows how the pack already writes the danda.
 (`U+A8E0`–`U+A8FF`); no other Indic pack holds any. They are Sanskrit's own characters, so they are left out of this
 proposal on purpose.
 
-## Questions for TSAI
+## TSAI's answers (#1463)
 
-1. `U+200B` in the Indic packs: delete it where it is in a run, at a document edge or next to a space, as the Marathi and
-   Telugu A1 rules already do (ZWNJ and ZWJ untouched), but keep every `U+200B` that follows a virama, in a run too, until
-   native readers approve a treatment (533 here: Dogri 531, Hindi 1, Nepali 1)? Between two letters of the same script
-   (Hindi 52, Punjabi 1, Konkani 2), delete it only where a reader agrees?
-2. C1 controls: repair broken UTF-8 as whole sequences, with a cp1252 that lets the five undefined bytes through (as ftfy
-   does), in math and in English before `DA-A2-008` deletes them?
-3. `U+202F`: in English, math and science, map it to a plain space or keep it? In Nepali, where it comes before the danda,
-   make it a plain space (`शब्द ।`: only the code point changes, and it is the pack's more common form)? Deleting it
-   (`शब्द।`) would need a Nepali reader.
-4. Code, code-adjacent and Vedic characters: leave all three characters as they are in code and cadj, and Sanskrit's
-   Vedic signs too, for now?
-5. Versioning: keep these rules apart from #1450's pack registration, with no change to a frozen cleaner until the rules
-   are approved? Which version takes them then?
-6. Harm test: the gold sets hold almost none of these characters (one of 4,566 documents), so a gold-set test cannot
-   check these rules. Is the harm test targeted before-and-after fixtures from sample documents that hold the characters,
-   reviewed by an independent reader, with a kept-text joiner check (no strips)? For Nepali there is no reader yet: is a
-   byte-level check (only `U+202F` → `U+0020` changes, every other byte the same) enough for the space mapping, until
-   Team 2 has a Nepali reader?
+Each question as it was asked, then TSAI's answer.
+
+1. **`U+200B` in the Indic packs.** Asked: delete it in a run, at a document edge or next to a space, as the Marathi and
+   Telugu A1 rules already do (ZWNJ and ZWJ untouched), but keep every `U+200B` that follows a virama, in a run too,
+   until native readers approve a treatment (533 here: Dogri 531, Hindi 1, Nepali 1); between two letters of the same
+   script (Hindi 52, Punjabi 1, Konkani 2), delete it only where a reader agrees.
+   **Answer:** strip it in every Indic pack in runs, at document edges and next to a space, and keep it after a virama.
+2. **C1 controls.** Asked: repair broken UTF-8 as whole sequences, with a cp1252 that lets the five undefined bytes
+   through (as ftfy does), in math and in English before `DA-A2-008` deletes them.
+   **Answer:** repair them as whole sequences, like ftfy, before the English and math deletion rule.
+3. **`U+202F`.** Asked: in English, math and science, map it to a plain space or keep it; in Nepali, before the danda,
+   make it a plain space (deleting it would need a Nepali reader).
+   **Answer:** a plain space in English, math and science; in Nepali, deleted before the danda.
+4. **Code, code-adjacent and Vedic characters.** Asked: leave them as they are for now.
+   **Answer:** code and code-adjacent packs stay unchanged.
+5. **Versioning.** Asked: keep the rules apart from #1450's pack registration until they are approved, and which version
+   takes them.
+   **Answer:** the rules go into cleaner v1.4 (#1450). A rule moves the `clean.py` pin, so the #1449 preflight reruns
+   once.
+6. **Harm test.** Asked: targeted before-and-after fixtures reviewed by an independent reader, with a kept-text joiner
+   check (no strips); for Nepali, with no reader yet, a byte-level check.
+   **Answer:** a second reader's before-and-after review of changed sample documents is the harm test, with ZWNJ and
+   ZWJ counts unchanged.
+
+**Still open** (the answers do not cover these):
+- **Question 2, option 1 or option 2.** The answer asks for whole-sequence repair; it does not choose between the two
+  ways in "Question 2: two ways to repair them".
+- **Joiners a repair restores.** Both options restore 5 broken ZWJ in 3 math-finemath documents ("Kept-text joiner
+  check"), so after the rule and v1.3 those documents hold 5 more ZWJ than after v1.3 alone. Does "counts unchanged"
+  allow a joiner that a repair restores?
+- **`U+200B` between two letters** (Hindi 52, Punjabi 1, Konkani 2) and **Sanskrit's Vedic signs** are not in the
+  answers. They stay as they are unless TSAI says otherwise.
+- **Nepali:** the harm test for deleting `U+202F` before the danda needs a second reader, and there is no Nepali reader
+  yet (Team 2's).
 
 ## Owners
 
@@ -238,14 +378,17 @@ proposal on purpose.
 - **Team 2, `DB-*` rules:** Indic and code-adjacent (`U+200B` in Hindi IndicCorp and the new IndicCorp packs, `U+202F` in
   Nepali, read by Team 2's readers). Team 2 owns these, or agrees that Team 1 writes them.
 
-## Plan once TSAI rules
+## Plan
 
-1. Write medicine cards for the next cleaner version, regenerated into a new version folder, so no file on main changes.
-2. Check them as TSAI rules in question 6: targeted before-and-after fixtures reviewed by an independent reader, and a
-   gold-set harm test where gold documents hold the characters. A new rule must also strip no ZWNJ or ZWJ on the whole
-   sample (`joiner_trace.py`): a joiner may leave only with text the rule removes.
+1. Write medicine cards for the answered rules into cleaner v1.4 (#1450), regenerated with the builder, so no file on
+   main changes.
+2. Harm test as TSAI answered (question 6): a second reader's before-and-after review of changed sample documents
+   (`fixtures_team1.py` for Team 1's rules), with ZWNJ and ZWJ counts unchanged (`joiner_check_candidates.py` and
+   `joiner_trace.py` on the rules as written). `c1_controls.py check` runs on the C1 rule as written, and a gold-set
+   harm test where gold documents hold the characters.
 3. Run the full sample v0: the output changes only where these characters are, and is byte-identical everywhere else.
-4. Add tests, the speed-rule timings and logs.
+4. The `clean.py` pin moves, so the #1449 preflight reruns once.
+5. Add tests, the speed-rule timings and logs.
 
 ## Speed and runs (one laptop, CPU, Python 3.12)
 
@@ -259,6 +402,11 @@ proposal on purpose.
 | `nepali_nnbsp_context.py` | eight ranges over HTTP (8.4 MB, 8 requests), then pyarrow counts | 7.8 s |
 | `zwsp_contexts.py` | pyarrow `split_pattern` on the documents that hold a `U+200B`, numpy for each one's neighbours; sample v0's Indic packs in batches of 50,000, and the IndicCorp ranges over HTTP (52.8 MB, 50 requests) | 60.2 s |
 | `joiner_trace.py` | selects the 375 documents with pyarrow, replays the rules one at a time on each (the cleaner works one document at a time), runs `clean()` to check, and aligns texts with difflib only where a rule changes the number of joiners | 55.9 s |
+| `harm_candidates.py` | each rule on the gold sets of its packs (13 runs over 7 gold sets) through `harm_test.py`'s functions; on sample v0, selects with pyarrow the documents that hold a C1 control or a `U+202F`, and runs each rule and `clean()` on each (one document at a time, as they work); counts with pyarrow | 17.5 s |
+| `c1r_option2_count.py` | the 6 gold sets; the same sample-v0 selection, with `C1R`, `C1R2` and `clean()` after each, one document at a time | 10.6 s |
+| `joiner_check_candidates.py` | the same selection; each rule, then `clean()`, one document at a time; difflib only in changed documents that hold a joiner | 19.9 s |
+| `c1_controls.py` | `build`: candidate documents of three packs selected with pyarrow, the rules and `clean()` on each; `check`: the 19 documents read again by doc_id | 6.8 s; 2.0 s |
+| `fixtures_team1.py` | `build`: the same selection, each rule and `clean()` before and after it on each changed document; `check`: the rows' documents read again by doc_id | 15.8 s; 2.9 s |
 
 From the repository root (`<sample v0>` is the folder holding the 86 parts as `<pack>/<split folder>/part-*.parquet`;
 `<week-1 packs>` holds `<pack>.parquet`):
@@ -272,11 +420,23 @@ python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/nepali_sample.
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/nepali_nnbsp_context.py
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/zwsp_contexts.py <sample v0> zwsp_contexts.json
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/joiner_trace.py teams/01-data-a/spec_v1_3/clean.py <sample v0> joiner_trace.json
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/harm_candidates.py teams/01-data-a/spec_v1_3/clean.py <week-1 packs> <sample v0> harm_candidates.json --pack sci-finepdfs=<sci-finepdfs.parquet>
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1r_option2_count.py teams/01-data-a/spec_v1_3/clean.py <week-1 packs> <sample v0> c1r_option2_count.json
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/joiner_check_candidates.py teams/01-data-a/spec_v1_3/clean.py <sample v0> joiner_check_candidates.json
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1_controls.py build teams/01-data-a/spec_v1_3/clean.py <sample v0> c1_controls.json
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1_controls.py check teams/01-data-a/spec_v1_3/clean.py <sample v0> c1_controls.json
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py build teams/01-data-a/spec_v1_3/clean.py <sample v0> fixtures_team1.json <reading sheet.csv>
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py check teams/01-data-a/spec_v1_3/clean.py <sample v0> fixtures_team1.json
 ```
 
+`<sci-finepdfs.parquet>` is sci-finepdfs' week-1 pack file, which is not in `<week-1 packs>`. `<reading sheet.csv>` is a
+path outside the repository.
+
 The logs are `count_run.log`, `after_clean_run.log`, `c1_vedic_gold_run.log`, `gold_exposure_run.log`,
-`nepali_sample_run.log`, `nepali_nnbsp_context_run.log`, `zwsp_contexts_run.log` and `joiner_trace_run.log`. No
-document text is printed or written.
+`nepali_sample_run.log`, `nepali_nnbsp_context_run.log`, `zwsp_contexts_run.log`, `joiner_trace_run.log`,
+`harm_candidates_run.log`, `c1r_option2_count_run.log`, `joiner_check_candidates_run.log`, `c1_controls_build_run.log`,
+`c1_controls_check_run.log`, `fixtures_build_run.log` and `fixtures_check_run.log`. No document text is printed or
+written, apart from the reading sheet `fixtures_team1.py build` writes outside the repository.
 
 Tests of the range reader and of the three range scripts through it, with stand-in HTTP answers (no network):
 
@@ -286,13 +446,27 @@ python3 -I -B -m pytest -q -p no:cacheprovider teams/01-data-a/jobs/logs/2026-12
 
 Output in `tests_range_read.txt`: 23 passed.
 
+Tests of the candidate rules and of the five scripts that check them, on small made-up documents and stand-in cleaners
+(no pack files):
+
+```
+python3 -I -B -m pytest -q -p no:cacheprovider teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_candidate_rules.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_harm_candidates.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_c1r_option2_count.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_joiner_check_candidates.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_c1_controls.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_fixtures_team1.py
+```
+
+Output in `tests_candidates.txt`: 51 passed.
+
 ## Not done
 
 - **The 11 packs from #1450** (7 IndicCorp, 2 code, 1 math, 1 science) are not measured, apart from Nepali. v1.4 runs
   only the shared rules (`DA-E3-005`, `DA-F1-007`) on them.
 - **The Nepali FineWeb-2 sample is small:** 2,000 of about 3.5 million documents in one of its two files.
-- **Readers:** the `U+200B` after a virama (Dogri 531, Hindi 1, Nepali 1) and between two letters (Hindi 52, Punjabi 1,
-  Konkani 2) need readers of those languages (Team 2's).
+- **Readers:** the `U+200B` between two letters (Hindi 52, Punjabi 1, Konkani 2) would need readers of those languages
+  (Team 2's) before any rule changes them. The 533 after a virama are kept.
 - **The IndicCorp samples are small:** eight 1 MiB ranges per file; Dogri's is the whole file.
-- **No rule is written into a cleaner.** The tests cover the range reader and the three range scripts; the other scripts
-  are measurement scripts with no tests.
+- **No rule is written into cleaner v1.4 yet** (#1450). `candidate_rules.py` holds `C1R`, `C1R2` and `NNBSP` for the
+  checks only.
+- **Still open** with TSAI: the four points in "TSAI's answers".
+- **The fixtures are not read yet.** The 131 rows wait for an independent reader; `fixtures_team1.json` holds no labels.
+- **No tests** for `count_raw_byte_chars.py`, `count_after_clean.py`, `c1_vedic_gold.py`, `gold_exposure.py` and
+  `joiner_trace.py`, which are measurement scripts.
+- **Sync check:** TODO on CUDA. There is no GPU code.
