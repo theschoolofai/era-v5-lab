@@ -1,6 +1,6 @@
 #!/bin/bash
 # Every run behind results/, in order: export, check_base, data, the untrained head A reference, heads B (2 seeds), Bh and
-# A (lr 1e-3), the evals (fp32 on the Mac GPU as the primary acceptance, bf16 for timing), the fp32 CPU divergence check,
+# A (lr 1e-3), the evals (fp32 on a local GPU as the primary acceptance, bf16 for timing), the fp32 CPU divergence check,
 # the greedy repetition, the bare 2-token step timing, the load_head check, the report and the weights folder.
 #
 # Usage: TRAIN=<DCLM parquet> HELDOUT_DIR=<heldout_v1/data> TOKENIZER=<tokenizer.json> \
@@ -14,7 +14,7 @@
 #   extras      greedy repetition, bare 2-token step timing (3 runtimes), load_head check (needs the weights folder)
 # python is the venv with transformers 4.57.6 (torch 2.15.0). results/base_info.json is assembled by hand from the hashes
 # the export prints (checkpoint.pt, model.safetensors, both exports); package reads it. Wall times: about 32 min of training,
-# 25 min of evaluation on the laptop. RESULTS=<dir> redirects every output away from results/.
+# 25 min of evaluation on a local GPU. RESULTS=<dir> redirects every output away from results/.
 # Not run here: the bf16 divergence check behind the "rounding tie" reading of the 12 to 14 differing bf16 prompts.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -75,9 +75,9 @@ package)
   ;;
 extras)
   python -I greedy_repetition.py --model "$ERNIE_FP32" --data "$W/data/data.npz" --out "$RESULTS/greedy_repetition.json"
-  python -I time_check_step.py --model "$ERNIE_BF16" --data "$W/data/data.npz" --dtype bf16 --out "$RESULTS/time_check_bf16_mps.json"
+  python -I time_check_step.py --model "$ERNIE_BF16" --data "$W/data/data.npz" --dtype bf16 --out "$RESULTS/time_check_bf16_gpu.json"
   python -I time_check_step.py --model "$ERNIE_FP32" --data "$W/data/data.npz" --dtype fp32 --cpu --out "$RESULTS/time_check_fp32_cpu.json"
-  python -I time_check_step.py --model "$ERNIE_FP32" --data "$W/data/data.npz" --dtype fp32 --out "$RESULTS/time_check_fp32_mps.json"
+  python -I time_check_step.py --model "$ERNIE_FP32" --data "$W/data/data.npz" --dtype fp32 --out "$RESULTS/time_check_fp32_gpu.json"
   { python -I load_head.py --model "$ERNIE_FP32" --head "$HEADS_OUT/dryrun2-1234-8d1600b2-headB-s1234" --data "$W/data/data.npz"
     python -I load_head.py --model "$ERNIE_FP32" --head "$HEADS_OUT/dryrun2-1234-8d1600b2-headA-s1234-lr0.001" --data "$W/data/data.npz"
   } | tee "$RESULTS/step7_load_head_check.log"

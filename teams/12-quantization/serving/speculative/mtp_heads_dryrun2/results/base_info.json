@@ -19,7 +19,7 @@
  "transformers": "4.57.6",
  "torch": "2.15.0",
  "provenance": {
-  "adapter_mtp_heads_dryrun2_py_sha256": "77ada1e0cec573952a40388f9d896183c6dd22cf58b768781d2bdb9a5f2770f2",
+  "adapter_mtp_heads_dryrun2_py_sha256": "8172158a2722f3d06b01a1c27eba2ed974a80d6554a1e5724502f422de79578d",
   "mtp_heads_py_1076_sha256": "d169f9669d6814420709266199d9e33d06c9577f1966c7fd08a1738af97141a8",
   "base_model_safetensors_sha256": "10e2f017defc7a41228604f87f86b10a616ad709c31651d7e24a8e9aef9e5cd9",
   "base_export_fp32_model_safetensors_sha256": "521caf61c2ebb97677c9c355e4f54afdfea562bf9f7c30c0072abb64f3b50fa7",

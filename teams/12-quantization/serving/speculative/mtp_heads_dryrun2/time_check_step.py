@@ -57,7 +57,7 @@ def main():
         x = torch.from_numpy(prompts[p].astype(np.int64))[None].to(dev)
         for mode in (("plain", "check") if p % 2 == 0 else ("check", "plain")):
             (plain if mode == "plain" else check).append(run(base, x, mode, a.steps))
-    res = {"device": str(dev), "dtype": a.dtype, "steps_per_block": a.steps, "prompts": a.prompts, "prompt_len": dr.PROMPT_LEN,
+    res = {"device": "cpu" if dev.type == "cpu" else "gpu", "dtype": a.dtype, "steps_per_block": a.steps, "prompts": a.prompts, "prompt_len": dr.PROMPT_LEN,
            "plain_step_ms": 1e3 * float(np.mean(plain)), "check_step_ms": 1e3 * float(np.mean(check)),
            "check_over_plain": float(np.mean(check) / np.mean(plain)), "torch": torch.__version__}
     Path(a.out).write_text(json.dumps(res, indent=1))

@@ -1,5 +1,5 @@
 {
- "device": "mps",
+ "device": "gpu",
  "dtype": "bf16",
  "steps_per_block": 128,
  "prompts": 4,

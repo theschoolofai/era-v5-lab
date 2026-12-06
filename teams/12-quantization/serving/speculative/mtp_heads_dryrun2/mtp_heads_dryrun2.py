@@ -264,7 +264,7 @@ def train(a):
     import transformers
     card = {"arm": a.arm, "seed": a.seed, "steps": steps, "rows": steps * B, "scored_tokens": scored, "lr": a.lr,
             "train_dtype_of_base": a.dtype, "final_train_loss": log[-1]["loss"] if log else None,
-            "log": log, "train_seconds": round(time.time() - t0, 1), "device": str(dev), "torch": torch.__version__,
+            "log": log, "train_seconds": round(time.time() - t0, 1), "device": "cpu" if dev.type == "cpu" else "gpu", "torch": torch.__version__,
             "transformers": transformers.__version__,
             "trainable_params": sum(p.numel() for p in params),
             "data_meta": json.loads((Path(a.data) / "meta.json").read_text())}
@@ -323,7 +323,7 @@ def evaluate(a):
            "train_seconds": card["train_seconds"], "trainable_params": card["trainable_params"],
            **teacher_forced(base, head, d["held"], d["held_len"]),
            **mh.speculative(base, head, prompt_matrix(prompts[:a.prompts + 1]), a.prompts, a.new_tokens),
-           "device": str(dev), "torch": torch.__version__, "transformers": transformers.__version__,
+           "device": "cpu" if dev.type == "cpu" else "gpu", "torch": torch.__version__, "transformers": transformers.__version__,
            "data": json.loads((Path(a.data) / "meta.json").read_text())}
     Path(a.out).write_text(json.dumps(res, indent=1))
     print(json.dumps({k: v for k, v in res.items() if k not in ("per_prompt", "data")}))
@@ -353,7 +353,7 @@ def diverge(a):
                "max_gap_at_first_difference": max((max(r["gap_plain_at_first"], r["gap_spec_at_first"])
                                                    for r in diverged), default=None),
                "median_of_median_gap_plain": float(np.median([r["median_gap_plain"] for r in out_rows])),
-               "dtype": a.dtype, "device": str(dev), "torch": torch.__version__}
+               "dtype": a.dtype, "device": "cpu" if dev.type == "cpu" else "gpu", "torch": torch.__version__}
     Path(a.out).write_text(json.dumps({"summary": summary, "rows": out_rows}, indent=1))
     print(json.dumps(summary))
 
