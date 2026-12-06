@@ -47,11 +47,74 @@ Current assessment shape (keep the historical baseline unchanged):
 }
 ```
 
-Populate all gates and approvals needed by the requested stage. Pack IDs must
+Populate all gates and approvals needed by the requested stage. Put the release
+tokenizer SHA-256 in `tokenizer_sha256` and a `{path, sha256}` reference to the
+converter's registry in `source_registry`. Registry entries bind the source ID,
+upstream train revision and mapped text fields. Bulk acquisition verifies the
+actual registry bytes against this pin before it stages or downloads anything.
+Requests used only for conversion of existing bounded fixtures can omit those
+two fields. If a registry pin is supplied, conversion checks it. Pack IDs must
 match the request exactly, without duplicates. Each report is JSON containing
 `result: PASS`, `gate`, `pack_id`, `implementation_revision`, `cleaner_sha256`
 and `execution_request_sha256`. A report hash is verified before parsing. Paths must stay inside the evidence root,
 including after symlink resolution. Evidence reports must be metadata only.
+
+## Special tokens before acquisition or tokenization
+
+Run the unified sampler from #1491 on a bounded sample before bulk acquisition
+or tokenization. For a B2 pack outside the supply lists, supply a reviewed CSV
+with `pack_id,hub_id,revision,path,bytes` and the request's pinned upstream assets.
+For routed assets, sample the named upstream asset. Use the exact B2 pack ID
+and the release tokenizer. The sampler scans the requested file sample and emits
+document counts and field coverage without including source text.
+
+```bash
+SAMPLE=teams/01-data-a/jobs/logs/2026-12-05-special-tags-reasoning-packs/sample_special.py
+python3 "$SAMPLE" --packs "$PACK" --file-list "$FILE_LIST" --all-parquet-fields \
+  --out "$SAMPLE_CACHE" --evidence "$SPECIAL_SAMPLE"
+```
+
+Post the number of documents containing any of the 356 special-token texts
+and the sampled document count in the pack's PR for Team 1 review. In the
+`special_tokens` PASS report include `count_reference` with the published count
+URL, `sample` with the sampler JSON path and SHA-256, and `sampled_fields` with the
+exact mapped field names. Every mapped field must have nonempty sample coverage.
+The sampler may count other fields for the pack-wide prevalence. Only the stated
+mapped fields are covered by the readiness report. For Parquet the gate requires
+`--all-parquet-fields`, including nested fields. The sampler's `--field` option
+only selects its single-field display summary.
+
+The gate checks the sampler result format, source and tokenizer pins, completed
+file count, per-file document and field counts, and their pack summary. Format 5
+counts the union of think and tool-call documents once per document. Earlier
+results lack that exact count and need a fresh bounded sample for B2 preflight.
+At more than 0.1% for the pack-wide sample, include `tsai_disposition` referencing
+an `APPROVED` decision of kind `special_tokens`, with authority `TSAI`, the same
+request and pack scope, and `sample_sha256` matching the count evidence. A
+pending, rejected, or stale decision blocks acquisition and production.
+
+## Downstream registration
+
+For production and training, put the two config pins `global_dedup` and `r2b`
+and the approved table hash `caps_sha256` under `downstream` in the request. Each
+config must give the actual output pack ID one `pack_order` rank and an explicit
+`licence_usable: true` value for that pack. This verifies the dedup setting. The
+metadata and decision gates govern licence approval.
+
+In `dispatch_downstream` supply the queue's proposed `lane` and `lane_cap_b`.
+R2b must reference the #1406 caps table at
+`teams/02-data-b/supply/source_list_v1_caps_1t.csv`. The pack's lane and cap must
+match its approved table row. An explicit null cap is valid only if the table
+has a blank cap for that lane. Code packs must also resolve through the dedup
+runner's code classification and lexer registration under the output pack ID.
+Reference-pack labels do not provide that registration for a B2 ID.
+
+R2b H2 near-duplicate matching runs within a lane. Near copies between
+`opc-fineweb-code-corpus` in a code-adjacent lane and FineWeb or DCLM in a web lane
+would survive H2. H1 still removes exact copies across lanes. Nemotron-CC-Math
+overlap with MegaMath and FineMath is within the math lane and is eligible for H2.
+
+## Gold and harm
 
 For gold/harm, the reviewed `cleaner_adoption` decision must contain
 `gold_harm_tiers`, a map keyed by pack ID. Set the value to `["R", "T"]` for
@@ -71,7 +134,7 @@ ignoring case and surrounding whitespace.
 The preflight accepts exactly one scoped PASS report per approved tier.
 A legacy PASS without a tier, reference-only evidence, a duplicate tier,
 or an unapproved tier combination blocks production and training.
-Acquisition requires the metadata gate and its own approval records.
+Acquisition requires both metadata and special-token gates and its own approval records.
 
 Decision registry shape:
 
@@ -102,9 +165,9 @@ Stage requirements:
 
 | Stage | Required evidence gates | Required decisions |
 | --- | --- | --- |
-| acquisition | metadata_terms | source_selection, acquisition |
-| production | All six tracker gates | source_selection, acquisition, cleaner_adoption, production_execution |
-| training | All six tracker gates | All five, including training_admission |
+| acquisition | metadata_terms, special_tokens | source_selection, acquisition |
+| production | All seven tracker gates | source_selection, acquisition, cleaner_adoption, production_execution |
+| training | All seven tracker gates | All five, including training_admission |
 
 PENDING, BLOCKED and NOT_APPLICABLE all block required gates in v1. No silent
 waivers are supported. Historical votes cannot substitute for current reports.
@@ -112,8 +175,12 @@ Every report binds the whole request, conservatively requiring refreshed evidenc
 when its scope changes. No wall-clock expiry is inferred; an otherwise current
 approval may require human revocation in the decision registry.
 
-Limitations: no acquisition, resource enforcement, output-path safety enforcement,
-Parquet/sidecar inspection, canonical ID adoption, report semantic verification,
-production dispatch wiring or execution authorization is implemented here.
-Production runners must consume this contract and enforce their own file and
-resource guards; invoking those runners directly is not protected by this CLI.
+The B2 `production_conversion.py acquire` entry point calls this validator
+before complete-asset reads, including candidate-test acquisition. Bounded source
+sampling and conversion of already-staged fixture or candidate-test inputs are
+available independently. B2 production conversion remains blocked by the draft
+request schema and there is no approved B2 tokenization route. Production job
+integration must enforce production preflight before tokenization and dispatch.
+Resource limits, queue generation and execution authorization belong to the
+runners and reviewed orchestration. Preflight verifies the supplied registration
+facts and their pins.

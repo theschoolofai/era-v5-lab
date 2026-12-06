@@ -620,11 +620,29 @@ def test_acquire_verifies_resumes_and_feeds_a_candidate_test_run(tmp_path, monke
     hub = FakeHub(files)
     monkeypatch.setattr(pc.adapters, 'urlopen', hub)
     assets = tmp_path / 'acquired'
-    report = pc.acquire(staged.request, staged.registry, assets, allow_candidate_test=True, chunk_bytes=4096)
+    with pytest.raises(pc.ConversionError, match='bulk acquisition requires'):
+        pc.acquire(staged.request, staged.registry, assets, allow_candidate_test=True)
+    assert not assets.exists() and not hub.requests
+
+    staged.request_data['source_registry'] = {'path': staged.registry.name, 'sha256': b2.sha256(staged.registry)}
+    staged.request.write_text(json.dumps(staged.request_data))
+    approval = dict(assessment=tmp_path / 'assessment.json', decisions=tmp_path / 'decisions.json',
+                    decisions_sha256='a' * 64, evidence_root=staged.registry.parent)
+    with pytest.raises(pc.ConversionError, match='input unavailable or malformed'):
+        pc.acquire(staged.request, staged.registry, assets, allow_candidate_test=True, **approval)
+    assert not assets.exists() and not hub.requests
+
+    def preflight(request, assessment, decisions, decisions_sha256, evidence_root, stage):
+        assert stage == 'acquisition'
+        return {'execution_request_sha256': b2.sha256(request)}
+
+    monkeypatch.setattr(pc.readiness_gate, 'validate_files', preflight)
+    report = pc.acquire(staged.request, staged.registry, assets, allow_candidate_test=True,
+                        chunk_bytes=4096, **approval)
     assert [a['status'] for a in report['assets']] == ['acquired', 'acquired']
     assert report['remote_bytes_reserved'] == sum(len(v) for v in files.values()) + 2  # one probe byte per asset
     assert (assets / '.gitignore').read_text() == '*\n'
-    again = pc.acquire(staged.request, staged.registry, assets, allow_candidate_test=True)
+    again = pc.acquire(staged.request, staged.registry, assets, allow_candidate_test=True, **approval)
     assert [a['status'] for a in again['assets']] == ['already_staged', 'already_staged']
     result = pc.run(staged.request, staged.registry, assets, REV, allow_candidate_test=True)
     assert result['total_docs'] == 400
@@ -635,13 +653,13 @@ def test_acquire_verifies_resumes_and_feeds_a_candidate_test_run(tmp_path, monke
     bad['sources'][0]['assets'][0]['sha256'] = 'c' * 64
     (tmp_path / 'bad.json').write_text(json.dumps(bad))
     with pytest.raises(pc.ConversionError, match='differs from its pin'):
-        pc.acquire(tmp_path / 'bad.json', staged.registry, tmp_path / 'bad-assets', allow_candidate_test=True)
+        pc.acquire(tmp_path / 'bad.json', staged.registry, tmp_path / 'bad-assets', allow_candidate_test=True, **approval)
     assert not list((tmp_path / 'bad-assets').rglob('*.parquet')) and not list((tmp_path / 'bad-assets').rglob('.*part'))
     tight = copy.deepcopy(staged.request_data)
     tight['resources']['transfer_limit_bytes'] = 100
     (tmp_path / 'tight.json').write_text(json.dumps(tight))
     with pytest.raises(pc.adapters.AdapterError, match='budget'):
-        pc.acquire(tmp_path / 'tight.json', staged.registry, tmp_path / 'tight-assets', allow_candidate_test=True)
+        pc.acquire(tmp_path / 'tight.json', staged.registry, tmp_path / 'tight-assets', allow_candidate_test=True, **approval)
 
 
 # ---------------------------------------------------------------- downstream handoff

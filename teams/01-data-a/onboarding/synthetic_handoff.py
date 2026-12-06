@@ -4,6 +4,9 @@ All decisions produced here are synthetic test fixtures, not human approvals.
 """
 import argparse
 import copy
+from contextlib import redirect_stdout
+import csv
+import io
 import json
 from pathlib import Path
 import re
@@ -103,9 +106,35 @@ def run(output, implementation_revision):
         candidate_sha256=proposal['candidate_sha256'])
     b2.require(result['dispatch_gate'] == result['fixture_verification'] == 'PASS'
                and result['existing_pack_controls'] == 38, 'dispatch/control checks failed')
+    evidence = output / 'safe-reports'
+    evidence.mkdir()
+    registry = evidence / 'registry.json'
+    save(registry, {'schema_version': 1, 'sources': [source]})
+    file_list = output / 'fixture-files.csv'
+    with file_list.open('w', newline='') as stream:
+        writer = csv.writer(stream)
+        writer.writerow(['pack_id', 'hub_id', 'revision', 'path', 'bytes'])
+        writer.writerow([PACK, source['source_id'], source['revision'], input_path.name,
+                         input_path.stat().st_size])
+
+    class LocalFixtureFS:
+        def open(self, path, mode, block_size):
+            b2.require(path == f"datasets/{source['source_id']}@{source['revision']}/{input_path.name}",
+                       'unexpected synthetic sampler input')
+            return input_path.open(mode)
+
+    sample = evidence / 'special-token-sample.json'
+    with redirect_stdout(io.StringIO()):
+        sample_status = gate.sample_special.main(
+            ['--out', str(output / 'sample-cache'), '--packs', PACK, '--file-list', str(file_list),
+             '--docs', str(len(texts)), '--evidence', str(sample)],
+            fs=LocalFixtureFS(), tokenizer_path=gate.REPO / gate.TOKENIZER)
+    b2.require(sample_status == 0, 'synthetic special-token sampler failed')
     request = gate.read(ROOT / 'contracts/execution-request.example.json')
     request.update(run_id='synthetic-handoff-only', implementation_revision=implementation_revision,
-                   cleaner_sha256=proposal['candidate_sha256'])
+                   cleaner_sha256=proposal['candidate_sha256'],
+                   tokenizer_sha256=b2.sha256(gate.REPO / gate.TOKENIZER),
+                   source_registry={'path': registry.name, 'sha256': b2.sha256(registry)})
     request['sources'] = [{'source_id': source['source_id'], 'pack_id': PACK,
         'revision': source['revision'], 'assets': [{'path': input_path.name, 'sha256': b2.sha256(input_path)}],
         'selection': 'proposed', 'volume': {'unit': 'documents', 'limit': len(texts)}, 'sampling_seed': 974}]
@@ -121,23 +150,22 @@ def run(output, implementation_revision):
                     doc_id_scheme='sha256-source-revision-split-pack-asset-row-v1-provisional')
     jsonschema.validate(contract, gate.read(ROOT / 'contracts/conversion-manifest.schema.json'))
     save(output / 'converted-2/contract-manifest.json', contract)
-    evidence = output / 'safe-reports'
-    evidence.mkdir()
     pack = dict(pack_id=PACK, implementation_revision=implementation_revision,
                 gates={k: dict(status='PENDING', evidence=[], blockers=['Not established by synthetic test.'])
                        for k in gate.GATES},
                 approvals={k: dict(status='PENDING', decision_reference=None) for k in gate.APPROVALS})
-    for name in ('metadata_terms', 'conversion', 'dispatch_downstream'):
+    for name in ('metadata_terms', 'special_tokens', 'conversion'):
         report = dict(result='PASS', gate=name, pack_id=PACK,
                       implementation_revision=implementation_revision,
                       cleaner_sha256=proposal['candidate_sha256'], execution_request_sha256=scope,
                       fixture_only=True, scope='Synthetic interface checks only; no source readiness claim.')
+        if name == 'special_tokens':
+            report.update(sampled_fields=source['text_mapping']['fields'],
+                          count_reference='https://example.net/synthetic-only',
+                          sample={'path': sample.name, 'sha256': b2.sha256(sample)})
         if name == 'conversion':
             report.update(rows=len(rows), part_sizes=[2, 3], identical_records=True,
                           provenance_verified=True, manifest_sha256=b2.sha256(output / 'converted-2/contract-manifest.json'))
-        if name == 'dispatch_downstream':
-            report.update(dispatch_gate=result['dispatch_gate'], existing_pack_controls=38,
-                          dispatch_summary_sha256=b2.sha256(output / 'dispatch-reports/summary.json'))
         save(evidence / (name + '.json'), report)
         pack['gates'][name] = dict(status='PASS', blockers=[], evidence=[
             dict(path=name + '.json', sha256=b2.sha256(evidence / (name + '.json')))])
@@ -160,7 +188,7 @@ def run(output, implementation_revision):
             reference='Synthetic fixture; not an external approval'))
     preflight = gate.validate(output / 'execution-request.json', assessment, decisions, evidence, 'acquisition')
     missing = copy.deepcopy(assessment)
-    missing['packs'][0]['gates']['metadata_terms']['evidence'] = []
+    missing['packs'][0]['gates']['special_tokens']['evidence'] = []
     negatives.append(blocked('missing_evidence', missing, 'missing gate evidence'))
     report_path = evidence / 'metadata_terms.json'
     saved = report_path.read_bytes()
@@ -186,7 +214,7 @@ def run(output, implementation_revision):
                       ROOT / 'readiness_gate.py', ROOT / 'production_dispatch_bundle.py')},
         request_sha256=scope, decisions_sha256=b2.sha256(output / 'synthetic-decisions.json'),
         limitations=['No source acquisition, gold/harm or production approval.',
-                    'No worker/resume, tokenizer, dedup/F2 or final shard-writer validation.',
+                    'No worker/resume, tokenization, dedup/F2 or final shard-writer validation.',
                     'Implementation revision names supplied commit; code hashes bind working-tree scripts.',
                     'Resource values are test request fields, not enforced limits.'])
     save(evidence / 'handoff-summary.json', summary)

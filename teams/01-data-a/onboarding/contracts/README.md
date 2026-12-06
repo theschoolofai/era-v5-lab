@@ -1,4 +1,4 @@
-# B2 shared contracts — draft v1
+# B2 shared contracts (draft v1)
 
 Owner: Vijay (prd6). Interface review requested from Narasimha (conversion),
 Kunal (dispatch), and the cleaner/quality owners. These contracts are proposals;

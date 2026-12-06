@@ -1,4 +1,4 @@
-# prd6 — orchestration baseline
+# PRD-6 orchestration baseline
 
 Scope: shared draft contracts and machine-readable historical readiness baseline.
 
@@ -34,3 +34,9 @@ decision bindings; it does not wire gates into production runners. Final evidenc
 consolidation, resource enforcement, checkpoint/recovery and integrated regressions
 remain subsequent work. This delivery is not authorization
 to submit or execute production jobs.
+
+The current draft baseline includes the `special_tokens` gate as pending for
+every historical candidate. A dispatch smoke test establishes the handoff only.
+Production and training also require registered dedup inputs, the applicable
+R2b lane and cap, and code lexer coverage where applicable.
+See the [readiness contract](../../../contracts/readiness-gate.md).

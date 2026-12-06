@@ -4,6 +4,9 @@
   "run_id": "b2-prd6-draft",
   "implementation_revision": null,
   "cleaner_sha256": null,
+  "tokenizer_sha256": null,
+  "source_registry": null,
+  "downstream": null,
   "sources": [
     {
       "source_id": "UNRESOLVED",

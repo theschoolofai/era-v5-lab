@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PROPOSAL = ROOT / 'results/integration-proposal-v1/proposal.json'
-GATES = ('metadata_terms', 'representative_sampling', 'cleaner_reliability',
+GATES = ('metadata_terms', 'special_tokens', 'representative_sampling', 'cleaner_reliability',
          'gold_harm', 'conversion', 'dispatch_downstream')
 APPROVALS = ('source_selection', 'acquisition', 'cleaner_adoption',
              'production_execution', 'training_admission')

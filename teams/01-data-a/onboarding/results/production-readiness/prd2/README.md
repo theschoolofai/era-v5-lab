@@ -1,4 +1,4 @@
-# prd2 — privacy behaviour and representative sampling
+# PRD-2 privacy behaviour and representative sampling
 
 Owner: TEJASKUMAR-REDDY-J (privacy behaviour and sampling). Structural helpers stay with smitasasindran.
 Branch `g1-b2-prd2-privacy-sampling`, based on `g1-b2-production-readiness` at `2ff9f929`.
@@ -118,13 +118,13 @@ gcc `-pipe` flag after a MySQL include path (which the rule correctly ignores bu
 
 ## Coordination (privacy decisions for structure owned elsewhere)
 
-- **reStructuredText literal blocks (B2)** — recognising `::` + indent and `.. sourcecode::` is a structural
+- **reStructuredText literal blocks (B2)**, recognising `::` + indent and `.. sourcecode::` is a structural
   helper (smitasasindran). Privacy behaviour once recognised: treat as code spans (login-safe email-only, the
   pinned parser for listed languages), the same as `.. code-block::`. No change here.
-- **Unsupported fences (B3)** — `bash`/`sh`/`console`/`shell`/`powershell` fences keep login-safe email-only;
+- **Unsupported fences (B3)**, `bash`/`sh`/`console`/`shell`/`powershell` fences keep login-safe email-only;
   the phone/address rules hit IPs, ports and sizes in shell output (PRD-3 part B). `sql`/`yaml`/`json` stay
   email-only. Phone/address in those fences remains a stated gap, for aneeshads's PRD-3 counts.
-- **HTML (B7)** — entity-encoded emails handled here. `tel:` links in attributes are not masked: a number on
+- **HTML (B7)**, entity-encoded emails handled here. `tel:` links in attributes are not masked: a number on
   its own is not private evidence under the prose F1, which this route uses.
 
 ## Outstanding (explicit)

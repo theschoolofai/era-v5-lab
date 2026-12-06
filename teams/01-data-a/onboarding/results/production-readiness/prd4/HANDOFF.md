@@ -1,4 +1,4 @@
-# prd4 handoff — for Kunal (prd5) and Vijay (prd6)
+# PRD-4 handoff for PRD-5 and PRD-6
 
 The prd4 runner converts staged B2 candidate assets into pipeline Parquet, resumably and within a memory budget.
 This page is the interface: what it reads, what it writes, what it guarantees, and the decisions it needs.
@@ -12,7 +12,7 @@ registry (sources.json)   ├─► production_conversion.py  plan · acquire ·
 staged assets             ┘        refuses held, unapproved, pending (null) or mismatched inputs
 ```
 
-## Vijay — what the runner reads from the execution request
+## Vijay, what the runner reads from the execution request
 
 `contracts/execution-request.schema.json` is used unchanged and validated on every run.
 
@@ -42,7 +42,7 @@ request file's SHA-256, as in `synthetic_handoff.py`.
 ~78k docs/s with 4 workers; ~0.5 GiB peak per converting process at the default 50k-row / 64 MiB output row
 groups; 652 MiB of text became 138.9 MiB Parquet plus 123 MiB local sidecars.
 
-## Kunal — what the runner writes
+## Kunal, what the runner writes
 
 ```
 <outputs.root>/
@@ -108,8 +108,8 @@ holds the report's SHA-256, so the chain is manifest → index → parts, sideca
 |---|---|---|---|
 | 1 | Sidecar shape | **Agreed** (Kunal): index of per-part sidecars. Provenance-index wording for the shared contract proposed to Vijay on PR #99 | Vijay |
 | 2 | Heldout | **Train-only** until TSAI approves a heldout policy (Vijay) | Vijay → TSAI |
-| 3 | `url`/`source` in the parts | **Done**: nullable columns for #1242's `required_columns`; null when upstream has none, never a placeholder | — |
-| 4 | `lang_label` | **Done**: production convention in the parts (registry label, else reference pack); fine-grained selectors in the index and report | — |
+| 3 | `url`/`source` in the parts | **Done**: nullable columns for #1242's `required_columns`; null when upstream has none, never a placeholder | N/A |
+| 4 | `lang_label` | **Done**: production convention in the parts (registry label, else reference pack); fine-grained selectors in the index and report | N/A |
 | 5 | Tuning settings outside the request schema (row-group rows/bytes, read buffer, quarantine limit) | **Explicit in the report**; row-group settings also in the fingerprint. Schema treatment coordinated by Vijay before production execution | Vijay |
 | 6 | Routed identity (`b2_upstream_row_ordinal`, one staged asset per routed entry, fail-closed ordinals) | Implemented; the PR #99 review finding is closed. Confirm the field name and rules with Aneesha and Kunal | Aneesha, Kunal |
 

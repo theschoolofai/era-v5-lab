@@ -1,4 +1,4 @@
-# prd4 — production acquisition and conversion
+# PRD-4 production acquisition and conversion
 
 Owner: Narasimha. Branch: `g1-b2-prd4-production-conversion`, for a PR to `patilvijay23/era-v5-lab`
 `g1-b2-production-readiness`.
@@ -18,7 +18,7 @@ No existing file is changed. Production configurations (`pipeline/clean.json`, `
 cleaner, `sources.json`), Vijay's contracts and every other onboarding module are unchanged; a test pins their
 hashes around a run. No source is acquired, accepted or admitted by this delivery.
 
-Interface summary for prd5/prd6 — inputs, outputs, guarantees and open decisions: [HANDOFF.md](HANDOFF.md).
+Interface summary for prd5/prd6, inputs, outputs, guarantees and open decisions: [HANDOFF.md](HANDOFF.md).
 
 ## PR #99 review (at `0e028807`)
 
@@ -39,7 +39,7 @@ Vijay's re-review at `f90e8e13` closed these four findings.
 | Production `lang_label`; selectors separate | Parts carry the production label: an explicit registry `lang_label` (checked against `approved_inputs.json`'s labels), else the cleaning reference pack's label. `metadata.language` (`ada`, `python`) goes to the index and report only; `verify` checks every row's label | `test_parts_carry_the_production_lang_label_and_keep_the_selector_separate`, `test_explicit_registry_lang_label_wins_and_must_be_a_production_label` (both fail at `f90e8e13`) |
 | Drop-list key stability (#1298) | `(pack_id, split, part, row_in_part, doc_id)` identical across reruns, workers, batch sizes and resume for fixed `part_rows` and row-group settings, which the fingerprint pins | `test_drop_list_keys_are_stable_across_reruns_workers_batches_and_resume` (a guard: it also held at `f90e8e13`) |
 | Sidecar shape | Agreed; provenance-index wording for the shared contract proposed to Vijay before any contract edit | PR #99 comment |
-| Heldout; tuning settings | Train-only until TSAI approves a heldout policy; tuning settings stay explicit in the report and fingerprint | — |
+| Heldout; tuning settings | Train-only until TSAI approves a heldout policy; tuning settings stay explicit in the report and fingerprint | N/A |
 
 Routed identity is implemented and tested; the field name, one-asset rule and fail-closed handling are to be
 confirmed with Aneesha and Kunal.
@@ -51,7 +51,7 @@ confirmed with Aneesha and Kunal.
 | Command | What it does |
 |---|---|
 | `plan` | Metadata only. Lists a pinned Hub revision's assets (path, size, SHA-256 from the LFS oid; non-LFS files stay unresolved) or a local folder's (hashed, with Parquet footer rows), in the shape of the execution request's `sources[].assets`. Held sources are refused before any request. |
-| `acquire` | Downloads the request's pinned assets with bounded range reads into a local staging root, verifies each SHA-256, and moves it into place. Resumable per asset; the request's `transfer_limit_bytes` caps the whole call. |
+| `acquire` | Downloads the request's pinned assets with bounded range reads into a local staging root, verifies each SHA-256, and moves it into place. Requires acquisition preflight. Resumable per asset; the request's `transfer_limit_bytes` caps the whole call. |
 | `run` | Converts staged assets into pipeline Parquet parts, per-part attribution sidecars, quarantine lists, a report and the contract manifest. |
 | `verify` | Re-checks a finished output from its files alone. |
 
@@ -84,7 +84,7 @@ every decision reference, which the draft v1 schema cannot express, so productio
   provenance/train/<pack>/part-….jsonl         one attribution record per document, in part row order
   quarantine/train/<pack>/part-….jsonl         rejected rows: position, ordinal, reason code, text-free detail
   conversion_report.json                       accounting, settings, code hashes, resources, timings
-  conversion_manifest.json                     written last — the run's commit point
+  conversion_manifest.json                     written last, the run's commit point
   _checkpoint/                                 state, plan, one record per committed part
 ```
 
@@ -146,7 +146,9 @@ python production_conversion.py plan --local <folder> --out plan.json
 
 # 2. Acquire pinned assets (blocked for fixtures; candidates need --allow-candidate-test)
 python production_conversion.py acquire --request request.json --registry registry.json \
-    --assets-root <staging, outside the repository> --allow-candidate-test
+    --assets-root <staging, outside the repository> --allow-candidate-test \
+    --assessment current-assessment.json --decisions reviewed-decisions.json \
+    --decisions-sha256 <reviewed-registry-sha256> --evidence-root <safe-reports>
 
 # 3. Convert; rerun with --resume after any interruption
 python production_conversion.py run --request request.json --registry registry.json --assets-root <staging> \
@@ -172,12 +174,12 @@ depend on `part_rows` and the row-group settings: pin them for a corpus and keep
 
 Conforms to the draft contracts as committed; nothing in `contracts/` is changed. Points to settle:
 
-1. **Sidecar shape — agreed.** `provenance/index.json` lists every planned part with its data, sidecar and
+1. **Sidecar shape, agreed.** `provenance/index.json` lists every planned part with its data, sidecar and
    quarantine hashes and the report hash. Wording for the shared contract is with Vijay.
-2. **Heldout — train-only** until TSAI approves a policy.
-3. **`url`/`source` columns — added**, nullable, for the corpus-v2 clean job (#1242).
-4. **`lang_label` — production convention** in the parts; fine-grained selectors in the index and report.
-5. **Tuning settings** (row-group rows/bytes, read buffer, quarantine limit) — explicit in the report, row-group
+2. **Heldout, train-only** until TSAI approves a policy.
+3. **`url`/`source` columns, added**, nullable, for the corpus-v2 clean job (#1242).
+4. **`lang_label`, production convention** in the parts; fine-grained selectors in the index and report.
+5. **Tuning settings** (row-group rows/bytes, read buffer, quarantine limit), explicit in the report, row-group
    settings also in the fingerprint; Vijay coordinates their schema treatment before production execution.
    `input_manifest_sha256` is the request file's SHA-256, as in `synthetic_handoff.py`.
 6. **Routed identity.** Field name `b2_upstream_row_ordinal`, one staged asset per routed entry, and fail-closed

@@ -52,6 +52,7 @@ from urllib.request import Request, urlopen
 
 import adapters
 import onboarding as b2
+import readiness_gate
 from inventory_intake import pretraining_blocker
 from output_safety import check_output, protect_raw_directory
 
@@ -944,6 +945,9 @@ def run(request_path, registry_path, assets_root, implementation_revision, *, al
     require(0 <= max_quarantine_fraction <= 1, 'quarantine fraction must be within 0..1')
     request, request_sha = load_request(request_path)
     registry, registry_sha = load_registry(registry_path)
+    if request.get('source_registry') is not None:
+        require(request['source_registry']['sha256'] == registry_sha,
+                'conversion registry differs from readiness request')
     mode = check_sources(request, registry, allow_fixture=allow_fixture, allow_candidate_test=allow_candidate_test)
     out = output_root(request)
     assets_root = Path(assets_root).resolve()
@@ -1240,15 +1244,30 @@ def plan_assets(*, hub_id=None, revision=None, prefix='', suffixes=('.parquet',)
 # ---------------------------------------------------------------- acquisition
 
 
-def acquire(request_path, registry_path, assets_root, *, allow_candidate_test=False, chunk_bytes=8 * MIB):
+def acquire(request_path, registry_path, assets_root, *, assessment=None, decisions=None,
+            decisions_sha256=None, evidence_root=None, allow_candidate_test=False, chunk_bytes=8 * MIB):
     """Download each pinned asset with bounded range reads, verify its SHA-256 and move it into place.
 
     Resumable per asset: an asset already staged with its pinned hash is kept; any other existing file is refused.
     The request's transfer_limit_bytes bounds the whole call."""
+    import jsonschema
+
     request, request_sha = load_request(request_path)
-    registry, _ = load_registry(registry_path)
+    registry, registry_sha = load_registry(registry_path)
     mode = check_sources(request, registry, allow_candidate_test=allow_candidate_test)
     require(mode != 'fixture', 'fixture sources are local; nothing to acquire')
+    require(all((assessment, decisions, decisions_sha256, evidence_root)),
+            'bulk acquisition requires current readiness assessment, decision pin and evidence')
+    require(registry_sha == (request.get('source_registry') or {}).get('sha256'),
+            'acquisition registry differs from readiness request')
+    try:
+        preflight = readiness_gate.validate_files(request_path, assessment, decisions, decisions_sha256,
+                                                  evidence_root, 'acquisition')
+    except readiness_gate.GateError as exc:
+        raise ConversionError(f'acquisition preflight blocked: {exc}') from None
+    except (OSError, ValueError, TypeError, KeyError, jsonschema.ValidationError) as exc:
+        raise ConversionError(f'acquisition preflight input unavailable or malformed ({type(exc).__name__})') from None
+    require(preflight['execution_request_sha256'] == request_sha, 'acquisition request changed during preflight')
     assets_root = Path(assets_root).resolve()
     protect_raw_directory(assets_root)
     budget = adapters.TransferBudget(request['resources']['transfer_limit_bytes'])
@@ -1308,6 +1327,10 @@ def main(argv=None):
     p.add_argument('--registry', type=Path, required=True)
     p.add_argument('--assets-root', type=Path, required=True)
     p.add_argument('--allow-candidate-test', action='store_true')
+    p.add_argument('--assessment', type=Path, required=True)
+    p.add_argument('--decisions', type=Path, required=True)
+    p.add_argument('--decisions-sha256', required=True)
+    p.add_argument('--evidence-root', type=Path, required=True)
     p = sub.add_parser('run', help='convert staged assets into pipeline Parquet')
     p.add_argument('--request', type=Path, required=True)
     p.add_argument('--registry', type=Path, required=True)
@@ -1336,6 +1359,8 @@ def main(argv=None):
                       'total_bytes': result['total_bytes'], 'output': str(args.out)}
         elif args.command == 'acquire':
             result = acquire(args.request, args.registry, args.assets_root,
+                             assessment=args.assessment, decisions=args.decisions,
+                             decisions_sha256=args.decisions_sha256, evidence_root=args.evidence_root,
                              allow_candidate_test=args.allow_candidate_test)
         elif args.command == 'run':
             result = run(args.request, args.registry, args.assets_root, args.implementation_revision,
