@@ -1,6 +1,6 @@
 # Evidence files of the D6 proxy runs (PR #1046)
 
-These are the 7 files that back the numbers in `teams/01-data-a/mix/d6_mix_v1.md` and `teams/01-data-a/mix/results/d6_v1/`. They are kept in the repo, as TSAI asked on #1046 (6 Dec): no LFS, each file under 50 MB (27,477,439 bytes in all, the largest 10,823,570). They hold ids, counts, scores, hashes and run settings (and one small script in the D7 archive); no document text. Until now they sat on the `d6-v1` release of `sourav-dhar/era-v5-lab`. Five of the files are byte-identical to the release assets (same sha256, checked after the download). The two run archives, `d5_runs_v2.tar.gz` and `d7_runs_v1.tar.gz`, were re-packed for this PR and differ from the release assets (see the last section); the sha256 values in the table are the ones of the files in this folder.
+These are the 7 files that back the numbers in `teams/01-data-a/mix/d6_mix_v1.md` and `teams/01-data-a/mix/results/d6_v1/`. They are not stored in the final tree of the repo: the repo guard refuses archives and data files and any file over 5 MB, so (as TSAI asked on #1046, 6 Dec) they are to be published as assets of a release of this repo, and this README keeps their names, sizes and sha256 values and the steps to download and check them (section "Download"). 27,477,439 bytes in all, the largest 10,823,570. They hold ids, counts, scores, hashes and run settings (and one small script in the D7 archive); no document text. Until that release exists, the 7 files can be read from commit `7b0a7b6d3b4642d07ff81cd3ebe0961c40f954be` of PR #1046 (steps in "Download"). Before this PR they sat on the `d6-v1` release of the author's fork. Five of the seven files have the same sha256 as the assets of that release. The two run archives, `d5_runs_v2.tar.gz` and `d7_runs_v1.tar.gz`, were re-packed for this PR and differ from those assets (see the last section), so that release is not a source for them; the sha256 values in the table are the ones of the files to use.
 
 Not to be confused with `teams/01-data-a/mix/results/d6_v1/evidence/`, which holds the leak, F2 and canary checks of the proxy shards.
 
@@ -16,7 +16,78 @@ Not to be confused with `teams/01-data-a/mix/results/d6_v1/evidence/`, which hol
 | `d7_runs_v1.tar.gz` | 949,983 | `b0c81de2caf7c8b23273cdeff305b09f248d810656f17b67600eaf626877bba8` | The D7 proxy runs (seeds 1234, 1235, 1236): manifests, sampler and score summaries, per-document scores, `analysis.json` / `analysis_summary.csv`, and `recompute_d7.py`. |
 | `d6_train_doc_ids.parquet` | 10,823,570 | `327f733b21fc84bfc7c5027dc5f12ff5848a65094203a82fe0cc82395ac454b9` | `pack_id, shard_id, doc_id, n_tokens` of every document in the 40 train shards (1,012,619 documents), the table D5 used to build its weight files. |
 
-Check from this folder: `shasum -a 256 <file>` and compare with the table.
+## Download
+
+The 7 files go into this folder (`.gitignore` here keeps them, and the `SHA256SUMS` file written below, out of git). Run everything from the repo root. There are two sources; the sha256 check in step 2 is the same for both.
+
+Long-term source: one release of this repo. The release is created by a maintainer from these files.
+
+| | |
+|---|---|
+| release tag | `d6-v1-evidence` |
+| release title | `D6 v1 evidence files (PR #1046)` |
+| assets | the 7 files of the table above, with exactly those names, and `SHA256SUMS` (the block in step 2, 7 lines) |
+| `RELEASE_URL` | `https://github.com/theschoolofai/era-v5-lab/releases/download/d6-v1-evidence` (each asset is `$RELEASE_URL/<file name>`) |
+
+Until that release exists: the 7 files are in commit `7b0a7b6d3b4642d07ff81cd3ebe0961c40f954be` of PR #1046 (`refs/pull/1046/head` at the time of writing; about 27 MB in all). The final tree of the PR does not hold them; they are in earlier commits of the branch, and the commit above is the one to read them from.
+
+### Step 1: get the 7 files
+
+From the commit (works now):
+
+```bash
+E=teams/01-data-a/mix/evidence
+C=7b0a7b6d3b4642d07ff81cd3ebe0961c40f954be
+FILES="d6_v1_docs.tar.gz d6_v1_metrics.tar.gz d6_v1_composition_B0_s1234.jsonl.gz d6_v1_check_docs.tar.gz d5_runs_v2.tar.gz d7_runs_v1.tar.gz d6_train_doc_ids.parquet"
+git fetch --depth 1 --filter=blob:none https://github.com/theschoolofai/era-v5-lab $C
+for f in $FILES; do git show $C:$E/$f > $E/$f; done
+```
+
+Or, once the release exists:
+
+```bash
+E=teams/01-data-a/mix/evidence
+RELEASE_URL=https://github.com/theschoolofai/era-v5-lab/releases/download/d6-v1-evidence
+FILES="d6_v1_docs.tar.gz d6_v1_metrics.tar.gz d6_v1_composition_B0_s1234.jsonl.gz d6_v1_check_docs.tar.gz d5_runs_v2.tar.gz d7_runs_v1.tar.gz d6_train_doc_ids.parquet"
+for f in $FILES; do curl -fL -o $E/$f "$RELEASE_URL/$f"; done
+```
+
+### Step 2: check (against the sha256 values in this README; no downloaded checksum file is trusted)
+
+```bash
+E=teams/01-data-a/mix/evidence
+(
+cd $E || exit 1
+cat > SHA256SUMS <<'EOF'
+ade712ca8357588245effcd95808b90b2248f864b33bf935ab7bf662ef615b39  d6_v1_docs.tar.gz
+ab4807ef7afee03a94102a80e6756d8cd05471646fdaeea5363b0eb3f60c6268  d6_v1_metrics.tar.gz
+4a0f395997bb96f1d0cb61378b0b211fcc508eb020366eb6c0b60652357ff7c6  d6_v1_composition_B0_s1234.jsonl.gz
+c3829e323b10ba79e0a75bbe6c6bd775e6105e03590181aa02cc735c7d14c6e1  d6_v1_check_docs.tar.gz
+22ab61aaf475377077f9e378fa435435c80a5ab5940b44f3a737d4348b768bcb  d5_runs_v2.tar.gz
+b0c81de2caf7c8b23273cdeff305b09f248d810656f17b67600eaf626877bba8  d7_runs_v1.tar.gz
+327f733b21fc84bfc7c5027dc5f12ff5848a65094203a82fe0cc82395ac454b9  d6_train_doc_ids.parquet
+EOF
+if command -v sha256sum >/dev/null; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi
+)
+```
+
+Every line must say `OK`; the block exits non-zero if one does not (and leaves you where you were). A line that says `FAILED`, or a missing file, means the download is wrong; do not use that file. To check one file by hand: `shasum -a 256 <file>` (or `sha256sum <file>`) and compare with the table. This block is also the `SHA256SUMS` to attach to the release.
+
+### Where each file goes
+
+One convention: the downloaded files stay in this folder (not committed). What is unpacked from them goes either into the run folder `teams/01-data-a/mix/results/d6_v1/runs/` (the 16 D6 runs) or into a scratch folder (everything else); none of it is committed. In the table `R=teams/01-data-a/mix/results/d6_v1`, `E=teams/01-data-a/mix/evidence` and `T=$HOME/d6_v1_scratch`, run from the repo root.
+
+| file | unpack | used by |
+|---|---|---|
+| `d6_v1_docs.tar.gz` | `tar -xzf $E/d6_v1_docs.tar.gz -C $R/runs` (gives `<arm>/s<seed>/h1_docs.csv` and `h2_docs.csv.gz` of the 16 runs, next to each `run_manifest.json`) | `proxy/analyze.py` and the scripts of `$R/scripts/` (steps 1 to 3 of `results/d6_v1/README.md`) |
+| `d6_v1_check_docs.tar.gz` | into a scratch folder, not into `runs/`: `mkdir -p $T/check_docs && tar -xzf $E/d6_v1_check_docs.tar.gz -C $T/check_docs` (gives `<arm>/s<seed>/eval/h1_docs.csv` and `h2_docs.csv.gz` of the 6 check runs). `analyze.py` loads every run that has a `h1_docs.csv` under `runs/`, so unpacking these there would put the 6 check runs into the fit of the 16 | `d6_v1_check.py`: the "Check runs" section of `results/d6_v1/README.md` assembles the 22-run folder it needs from `runs/` and this folder. `check/d6_check_runs.py` reads `<arm>/s<seed>/h1_docs.csv` and `h2_docs.csv.gz` flat, not in `eval/`, so for that script the files of this archive need to be copied up one level (an older mismatch between the two layouts; neither script was changed for it) |
+| `d6_v1_metrics.tar.gz` | `tar -xzf $E/d6_v1_metrics.tar.gz -C $R/runs` (gives `<arm>/s<seed>/metrics.jsonl`) | training curves; no script of this PR reads it |
+| `d6_v1_composition_B0_s1234.jsonl.gz` | `gunzip -c $E/d6_v1_composition_B0_s1234.jsonl.gz > $R/runs/B0/s1234/composition.jsonl` (the file in `$E` stays as it is) | lane and pack tokens of one run; no script of this PR reads it |
+| `d5_runs_v2.tar.gz` | into an empty scratch folder, `mkdir -p $T/d5 && tar -xzf $E/d5_runs_v2.tar.gz -C $T/d5` (gives `runs/`, `analysis.json`, `analysis_summary.csv`) | the D5 proxy runs; read only |
+| `d7_runs_v1.tar.gz` | into an empty scratch folder, `mkdir -p $T/d7 && tar -xzf $E/d7_runs_v1.tar.gz -C $T/d7` (gives `runs/`, `analysis.json`, `analysis_summary.csv`, `recompute_d7.py`; the script takes a runs folder as its first argument, see its header, and reads `<arm>/s<seed>/eval/` of `B0` seeds 1234, 1235 and 1236 and of the D7 arm in that one folder: the 22-run folder of the "Check runs" section of `results/d6_v1/README.md` plus a copy of `$T/d7/runs/B0+d7_anneal_top10-f1ee3070` works) | the D7 proxy runs; read only |
+| `d6_train_doc_ids.parquet` | none, read it in place with pandas or pyarrow | the table D5 used to build its weight files |
+
+Check every file against `SHA256SUMS` before you unpack it, and read a script from an archive before you run it.
 
 ## The run manifests were scrubbed of the device name only
 
@@ -49,14 +120,14 @@ The 22 files `teams/01-data-a/mix/results/d6_v1/runs/<arm>/s<seed>/run_manifest.
 
 ## The D5 and D7 archives were re-packed
 
-These two archives differ from the assets of the `d6-v1` release. The archives as first released carried the GPU model name in the `device_name` field of 9 run manifests, and a default path in `recompute_d7.py` that began with a home folder. Both were removed; the archives in this folder name no GPU model and no home folder (checked by listing and searching every member, `.gz` members included).
+These two archives differ from the assets of the `d6-v1` release of the author's fork (the older packs, which that release still serves). The archives as first released carried the GPU model name in the `device_name` field of 9 run manifests, and a default path in `recompute_d7.py` that began with a home folder. Both were removed; the archives with the sha256 values of this README name no GPU model and no home folder (checked by listing and searching every member, `.gz` members included).
 
 - The contents changed in two ways. First, in the 9 run manifests inside (6 in `d5_runs_v2.tar.gz`, 3 in `d7_runs_v1.tar.gz`) only `device_name` was changed: it now says `"one 80 GB GPU"` in 8 of them and `"one 141 GB GPU"` in the one run whose card had more memory (`B0+d5_drop_b20-e92365b1`, seed 1235). Each manifest was read as JSON next to its old copy, and the two are equal apart from that one value. Second, the default runs-folder path in `recompute_d7.py` (D7 archive) was made relative: it is now `'d6-runs'`. Nothing else in the script changed, and it still takes the runs folder as its first argument. Run on the same data before and after, it prints the same output and writes the same `d7_recompute.csv`.
 - The archive containers were also rewritten. The tar owner fields (user and group ids and names) were cleared to 0 and no names, and the gzip header was rewritten with mtime 0. These are not file contents, but they also change the whole-file sha256.
 
-Every other member (32 of the 38 files in the D5 archive, 17 of the 21 in the D7 archive) has the same bytes as before. Both archives keep the original member order, member mtimes and modes. The archives therefore have new sha256 values, and the old ones (those of the release assets) are given here in case someone cites them:
+Every other member (32 of the 38 files in the D5 archive, 17 of the 21 in the D7 archive) has the same bytes as before. Both archives keep the original member order, member mtimes and modes. The archives therefore have new sha256 values, and the old ones (those of the two older packs on the `d6-v1` release of the author's fork) are given here in case someone cites them:
 
-| archive | old bytes | old sha256 (release asset) | new bytes | new sha256 |
+| archive | old bytes | old sha256 (older pack, fork's `d6-v1` release) | new bytes | new sha256 |
 |---|---:|---|---:|---|
 | `d5_runs_v2.tar.gz` | 1,913,231 | `6245aae03d9df01a5a15eaee8730e3536b94b111431efc49c01e209e66b096ae` | 1,910,528 | `22ab61aaf475377077f9e378fa435435c80a5ab5940b44f3a737d4348b768bcb` |
 | `d7_runs_v1.tar.gz` | 951,062 | `e8c6d0b9c836cca6510b7e0c2cffe85d5814dd702c1b4e576cd594583a2499a8` | 949,983 | `b0c81de2caf7c8b23273cdeff305b09f248d810656f17b67600eaf626877bba8` |

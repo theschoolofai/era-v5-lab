@@ -16,7 +16,7 @@ Mixes scored with D6's own fit (analyze.py: bpb = alpha + sum_l beta_l ln w_l ov
                               (code, code-adjacent and math caps sit below every share the runs tried)
   W1s-S2 / W1s-S1             near-feasible candidates, not feasible mixes: the best mix with every lane inside the tried range and under the tier's cap where the range allows;
                               code is held at its lowest tried share (0.10, mix Cdn), the nearest the runs come to the supply
-Numbers only; no data is read except the 16 runs' per-document scores (the release d6-v1, d6_v1_docs.tar.gz).
+Numbers only; no data is read except the 16 runs' per-document scores (the evidence file d6_v1_docs.tar.gz; see teams/01-data-a/mix/evidence/README.md).
 """
 import argparse
 import json

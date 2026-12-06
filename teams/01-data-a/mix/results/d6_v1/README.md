@@ -37,9 +37,9 @@ evidence/                    B4 leak, F2 and canary checks of the 73 proxy shard
 
 `caps_noindic.yaml` (the objective of W1, with a comment on why Indic is left out) is in `teams/01-data-a/mix/weights/` next to `caps.yaml` (the place `analyze.py --caps` reads by default).
 
-## The evidence files (7 files, in the repo)
+## The evidence files (7 files, not in the repo tree)
 
-The per-document scores, training curves, composition file, check-run scores, D5 and D7 run files and the table of D6 train document ids are in `teams/01-data-a/mix/evidence/`, each with its sha256 in `teams/01-data-a/mix/evidence/README.md` (they were on the release `d6-v1` of `sourav-dhar/era-v5-lab` before). Five of the seven files have the same sha256 as the release assets; the two run archives, `d5_runs_v2.tar.gz` and `d7_runs_v1.tar.gz`, were re-packed for this PR, so their sha256 differs from the release assets (old and new values are in that README).
+The per-document scores, training curves, composition file, check-run scores, D5 and D7 run files and the table of D6 train document ids are 7 files that are not in the repo (the repo guard refuses archives, data files and files over 5 MB). They are to be published as assets of a release of this repo (tag `d6-v1-evidence`; a maintainer creates it); until it exists they can be read from commit `7b0a7b6d3b4642d07ff81cd3ebe0961c40f954be` of PR #1046. `teams/01-data-a/mix/evidence/README.md` lists each with its size and sha256, has the download steps for both sources, a `SHA256SUMS` block that the check writes itself (so the check does not depend on a downloaded checksum file) and the unpack steps. They were on the release `d6-v1` of the author's fork before. Five of the seven files have the same sha256 as the assets of that release; the two run archives, `d5_runs_v2.tar.gz` and `d7_runs_v1.tar.gz`, were re-packed for this PR, so their sha256 differs from the ones on that release (old and new values are in that README). The commands below need `d6_v1_docs.tar.gz` (steps 1 to 3) and `d6_v1_check_docs.tar.gz` (check runs); get them first with steps 1 and 2 of "Download" in that README, into `teams/01-data-a/mix/evidence/`.
 
 The `run_manifest.json` files under `runs/` were scrubbed of the device name only (`device_name` is `one 80 GB GPU`; no other field changed); the old and new sha256 of each are in the same README.
 
@@ -53,12 +53,13 @@ Needs Python 3 with numpy, pandas, scipy and pyyaml. The outputs were produced w
 R=teams/01-data-a/mix/results/d6_v1
 P=teams/01-data-a/mix/proxy
 W=teams/01-data-a/mix/weights
-T=${TMPDIR:-/tmp}/d6_v1
+T=$HOME/d6_v1_scratch
 
-# 1. per-document files from teams/01-data-a/mix/evidence/ (they are needed by analyze.py; the unpacked files are not committed)
+# 1. per-document files: get d6_v1_docs.tar.gz into teams/01-data-a/mix/evidence/ (Download, steps 1 and 2, in evidence/README.md), check it, unpack it next to the run manifests
+#    (analyze.py needs them; the unpacked files are not committed)
 E=teams/01-data-a/mix/evidence
 mkdir -p "$T"
-(cd $E && shasum -a 256 d6_v1_docs.tar.gz d6_v1_metrics.tar.gz d6_v1_composition_B0_s1234.jsonl.gz)   # compare with $E/README.md
+(cd $E && if command -v sha256sum >/dev/null; then sha256sum -c --ignore-missing SHA256SUMS; else shasum -a 256 -c --ignore-missing SHA256SUMS; fi)    # SHA256SUMS is the file written in step 2 of evidence/README.md; every file present must say OK
 tar -xzf $E/d6_v1_docs.tar.gz -C $R/runs
 
 # 2. analyze.py: default objective, and the objective without Indic (W1)
@@ -85,14 +86,20 @@ Notes. The scripts find the run files either directly in `<arm>/s<seed>/` or in 
 
 ## Check runs: W1 x 3 seeds, B0 seed 1236, Sswap x 2 seeds
 
-Analysis frozen in `teams/01-data-a/mix/d6_check_plan_v1.md`; it reuses `proxy/analyze.py` unchanged (same bootstrap, per-document files and RNG seeds as the 16 runs) and adds the outcome tables. The six new runs go in the same layout as the 16 (`<arm>/s<seed>/{run_manifest.json, eval/}`), next to them. The per-document check files (`<arm>/s<seed>/eval/h1_docs.csv` and `h2_docs.csv.gz` of the six runs) are in `teams/01-data-a/mix/evidence/d6_v1_check_docs.tar.gz`, so the check can be rerun from the repo. Run from the repo root.
+Analysis frozen in `teams/01-data-a/mix/d6_check_plan_v1.md`; it reuses `proxy/analyze.py` unchanged (same bootstrap, per-document files and RNG seeds as the 16 runs) and adds the outcome tables. The six new runs go in the same layout as the 16 (`<arm>/s<seed>/{run_manifest.json, eval/}`), next to them. The per-document check files (`<arm>/s<seed>/eval/h1_docs.csv` and `h2_docs.csv.gz` of the six runs) are in `d6_v1_check_docs.tar.gz`, an evidence file (see "The evidence files" above and `teams/01-data-a/mix/evidence/README.md`), so the check can be rerun from the repo. `d6_v1_check.py` reads `<arm>/s<seed>/{run_manifest.json, eval/{h1,h2}_summary.json, eval/h1_docs.csv, eval/h2_docs.csv.gz}` of all 22 runs (the 16 runs are used for the pooled paired noise), so it needs a folder of that layout. Run from the repo root.
 
 ```bash
 R=teams/01-data-a/mix/results/d6_v1
-RUNS=$HOME/Workspace/era-v5-data/d6-runs      # the 16 runs plus the six new ones
+E=teams/01-data-a/mix/evidence
+T=$HOME/d6_v1_scratch
+RUNS=$T/d6-runs      # the 16 runs plus the six new ones, in the layout above
 
-# 1. copy only the eval files and manifests of the six runs from the Volume (not model.pt); `--dry-run` prints the commands
-bash $R/scripts/fetch_check_runs.sh [--dry-run]
+# 1. build $RUNS from the repo. Needs d6_v1_docs.tar.gz unpacked into $R/runs (step 1 above; B0 seeds 1234 and 1235 and the other 14 runs) and
+#    d6_v1_check_docs.tar.gz (get it as in evidence/README.md) unpacked into its own folder, not into $R/runs (analyze.py would take the six check runs into the fit)
+mkdir -p $T/check_docs && tar -xzf $E/d6_v1_check_docs.tar.gz -C $T/check_docs
+for d in $R/runs/*/s*; do r=${d#$R/runs/}; mkdir -p $RUNS/$r/eval; cp $d/run_manifest.json $RUNS/$r/; cp $d/h1_summary.json $d/h2_summary.json $RUNS/$r/eval/
+  for f in h1_docs.csv h2_docs.csv.gz; do if [ -e $d/$f ]; then cp $d/$f $RUNS/$r/eval/; else cp $T/check_docs/$r/eval/$f $RUNS/$r/eval/; fi; done; done
+#    (alternative with the Modal Volume g1-d6-proxy, not needed with the files above: `bash $R/scripts/fetch_check_runs.sh [--dry-run]` copies only the six runs, into ~/Workspace/era-v5-data/d6-runs by default)
 
 # 2. the analysis: writes $R/analysis/check/{check_report.md, check.json, check.log}
 python $R/scripts/d6_v1_check.py --runs-dir $RUNS --out $R/analysis/check

@@ -5,8 +5,9 @@ loader, per-target bpb and paired document bootstrap, and does not import or rea
 best mix come from the 16 runs, which the first check already covers, so they are not refitted here.
 
 Inputs, per run <runs>/<arm>/s<seed>/{h1_docs.csv, h2_docs.csv.gz}:
-    B0 s1234, s1235      release d6-v1, d6_v1_docs.tar.gz        (sha256 ade712ca...)
-    B0 s1236, W1, Sswap  release d6-v1, d6_v1_check_docs.tar.gz  (sha256 c3829e32...)
+    B0 s1234, s1235      evidence file d6_v1_docs.tar.gz        (sha256 ade712ca...)
+    B0 s1236, W1, Sswap  evidence file d6_v1_check_docs.tar.gz  (sha256 c3829e32...)
+    (evidence files, listed with sizes and sha256 in teams/01-data-a/mix/evidence/README.md; not in the repo)
 
 Two comparisons, each paired by seed against B0 on the seeds both arms have:
     W1 vs B0     seeds 1234, 1235, 1236
