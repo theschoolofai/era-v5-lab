@@ -650,14 +650,12 @@ def parse(argv=None):
     ap.add_argument("--weights-sha256", help="expected weights hash (summary.json final_model_sha256)")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--max-docs-per-pack", type=int, help="test only: score the first N docs of each pack")
-    ap.add_argument(
-        "--max-batch-tokens",
-        type=int,
-        required=True,
-        help="tokens per scoring batch (required; no default). Team 5 scores the exact head 512 tokens at a time; "
-        "at the 1,287,967-id production vocabulary (indic3) that is about 8 GB more (CPU, float32: 9.9 GiB peak at "
-        "512, 2.7 GiB at 64), so lower it on a small device. The bits do not change",
-    )
+    ap.add_argument("--max-batch-tokens", type=int, required=True,
+                    help="tokens per scoring batch (no default: a stage value, TSAI's rule of 6 Dec). It must hold one "
+                    "full window, the model config's block_size: Team 5's evaluate() stops on a wider window. Team 5 "
+                    "scores the exact head 512 tokens at a time; at the 1,287,967-id production vocabulary (indic3) "
+                    "that is about 8 GB more (CPU, float32: 9.9 GiB peak at 512, 2.7 GiB at 64), so on a small device "
+                    "use the smallest value that holds a window. The bits do not change")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     if a.jsonl and not a.sources:
