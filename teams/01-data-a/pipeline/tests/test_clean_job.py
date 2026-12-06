@@ -235,6 +235,10 @@ def test_a_claim_that_does_not_match_the_part_is_refused(sample, change, message
     ({"rows": "3"}, "needs whole-number rows and bytes"),
     ({"sha256": "Z" * 64}, "lowercase hex sha256"),
     ({"piece_sha256": "A" * 64}, "piece_sha256 that is not a lowercase hex sha256"),
+    ({"piece_sha256": None}, "piece_sha256 that is not a lowercase hex sha256"),  # given means validated (Data A on #1511)
+    ({"piece_sha256": ["a" * 64]}, "piece_sha256 that is not a lowercase hex sha256"),
+    ({"piece_sha256": {"sha256": "a" * 64}}, "piece_sha256 that is not a lowercase hex sha256"),
+    ({"piece_sha256": 7}, "piece_sha256 that is not a lowercase hex sha256"),
 ])
 def test_a_malformed_claim_is_refused_before_anything_is_written(sample, change, message):
     tmp, shards, run = sample

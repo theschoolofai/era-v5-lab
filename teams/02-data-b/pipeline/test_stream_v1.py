@@ -2242,9 +2242,16 @@ class DoneRecord(Base):
                           record=lambda out: _done_record(out, COMMIT))
         self.assertEqual((c["done"], c["failed"]), (3, 0))
         self.assertEqual(self.store.get_json(f"done/{self.parts[0]['part']}.json")["piece_sha256"], "a" * 64)
-        part["clean"]["claim"]["piece_sha256"] = "A" * 64
+        for value in ("A" * 64, None, ["a" * 64], {"sha256": "a" * 64}, 7):  # given means validated, never a TypeError
+            part["clean"]["claim"]["piece_sha256"] = value
+            p.write_text(json.dumps(part))
+            with self.assertRaisesRegex(sv.PinsMissing, "piece_sha256", msg=repr(value)):
+                _done_record(m, COMMIT)
+        part["clean"]["claim"]["piece_sha256"] = "a" * 64  # in one part manifest and not in another
         p.write_text(json.dumps(part))
-        with self.assertRaisesRegex(sv.PinsMissing, "piece_sha256"):
+        claim = {k: v for k, v in part["clean"]["claim"].items() if k != "piece_sha256"}
+        (m / "parts/train/ind-sa-fw2/part-00001.parquet.json").write_text(json.dumps(dict(part, clean=dict(part["clean"], claim=claim))))
+        with self.assertRaisesRegex(sv.PinsMissing, "piece_sha256 .*missing"):
             _done_record(m, COMMIT)
         self.assertNotIn("piece_sha256", _done_record(write_manifests(self.tmp / "m2"), COMMIT))
 

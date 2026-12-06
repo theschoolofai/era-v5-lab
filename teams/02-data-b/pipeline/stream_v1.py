@@ -858,7 +858,8 @@ def done_record(out, script_commit, expected=None):
     was dropped) and, from the part manifests, rows_raw (rows into the cleaner) and rows_clean (rows out of it).
     piece_sha256 (#1511, TSAI): when the part manifests' clean.claim records one (a byte-range piece of a .txt file, from
     teams/04-ke2/txt_pieces/txt_to_part.py), the sha256 of the piece's own bytes as downloaded; every part manifest must
-    give the same 64 hex. A part whose claim has none (a parquet Hub file) gets no such key.
+    give the key and the same 64 lowercase hex (a null, a number, a list or an object fails the part). A part whose claim has
+    no such key (a parquet Hub file) gets none.
 
     PinsMissing, naming each problem, when the output holds no manifest of either kind, a pin is missing, malformed or
     not the same in two manifests, a count is not a whole number, a piece_sha256 is malformed or not the same in every
@@ -920,13 +921,14 @@ def done_record(out, script_commit, expected=None):
         else:
             bad.append(f"count {name} {values[:5]}")
     extra = {}  # #1511 (TSAI): a .txt piece's own sha256, from the claim the clean job recorded in the part manifest
-    piece = [((d.get("clean") or {}).get("claim") or {}).get("piece_sha256") for d in parts]
-    if any(v is not None for v in piece):
-        v = piece[0]
-        if len(set(piece)) == 1 and isinstance(v, str) and HEX64.fullmatch(v):
-            extra["piece_sha256"] = v
-        else:  # malformed, or in one part manifest and not in another, or two different values
-            bad.append(f"piece_sha256 {sorted(map(str, set(piece)))}")
+    claims = [(d.get("clean") or {}).get("claim") for d in parts]
+    given = [isinstance(c, dict) and "piece_sha256" in c for c in claims]
+    if any(given):  # a .txt part: every part manifest gives the key, and one well-formed value (types checked first)
+        vals = [c["piece_sha256"] if g else None for c, g in zip(claims, given, strict=True)]
+        if all(isinstance(v, str) and HEX64.fullmatch(v) for v in vals) and len(set(vals)) == 1:
+            extra["piece_sha256"] = vals[0]
+        else:  # null, not a string, not 64 lowercase hex, in one part manifest and not in another, or two values
+            bad.append(f"piece_sha256 {[repr(v)[:20] if g else 'missing' for v, g in zip(vals, given, strict=True)]}")
     if bad:
         raise PinsMissing("no done marker: the last stage's manifests do not give " + "; ".join(bad))
     return {"pins": pins, "counts": counts, **extra}
