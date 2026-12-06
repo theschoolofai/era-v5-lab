@@ -6,7 +6,7 @@ IDs, hashes and counts only; no document text.
 
 | | |
 |---|---|
-| Commit | **The results are for upstream main `407a0894` (#1223)** plus this PR's changes: this folder and the test-only fix to `spec_v1_1/tests/test_f1_org_email.py` and `spec_v1_3/tests/test_f1_org_email.py`; no other change in the tree. The first run of this PR was on `5503ddbb` (#1444); every output below except the test file names is byte-identical between the two. The commit line in [`environment.txt`](environment.txt) is the local checkout the run was on (`407a0894` plus this PR), not a commit of upstream main. |
+| Commit | **The results are for upstream main `407a0894` (#1223)** plus this PR's changes: this folder and the test-only fix to `spec_v1_1/tests/test_f1_org_email.py` and `spec_v1_3/tests/test_f1_org_email.py`; no other change in the tree. The first run of this PR was on `5503ddbb` (#1444); the results are the same on both (outputs byte-identical apart from the test file names and the lines the newer checks add). The commit line in [`environment.txt`](environment.txt) is the local checkout the run was on (`407a0894` plus this PR), not a commit of upstream main. |
 | Cleaner | `spec_v1_3/clean.py`, SHA-256 `5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a`, `CLEANER_VERSION = "1.3"` |
 | Inputs | the 38 sample packs (`week1-packs`, 500 documents each); SHA-256 of every file in [`input_packs.sha256`](input_packs.sha256). All 38 are the hashes the repository already records for these packs. |
 | Environment | [`environment.txt`](environment.txt): Python 3.12.16, tree-sitter 0.26.0, tree-sitter-language-pack 1.22.1 (the versions of the R6 evidence), macOS arm64 |
@@ -24,18 +24,19 @@ It runs, in order: [`config_check.py`](config_check.py), the cleaner rebuild fro
 `clean()` imports `tree_sitter_language_pack` when a rule hits code and raises without it, so the parser must be installed; the `pipeline` and `ke2`
 suites also need torch, tokenizers, pandas and regex.
 The script exits non-zero when any check fails (`set -o pipefail`, and an explicit check of the exit code of `config_check.py`, the rebuild, the harm
-run and the pack hashes); `run_current_harm.py` exiting 1 for a pack that is not PASS is expected and is not a failure.
+run and the pack hashes). `run_current_harm.py` exiting 1 for a pack that is not PASS is accepted only when every pack has the status and gold
+count of the R6 baseline and the two new cards change, drop and error on the same number of gold documents as there; any other harm result fails the run.
 
 ## Results
 
 | Check | Result | File |
 |---|---|---|
-| `pipeline/clean.json` names `spec_v1_3/clean.py` and pins its SHA-256; `README_clean.md` has the same pin | PASS | [`pin_and_config.txt`](pin_and_config.txt) |
+| `pipeline/clean.json` names `spec_v1_3/clean.py` and pins its SHA-256; `README_clean.md` has the same pin; pin and file are the frozen R6 cleaner v1.3 `5136c82d…`, the value #1502 pins in `teams/02-data-b/pipeline/pins_v1.json` | PASS | [`pin_and_config.txt`](pin_and_config.txt) |
 | The cleaner rebuilt from `sheets/specv1_3.md` | byte-identical to the committed file | [`pin_and_config.txt`](pin_and_config.txt) |
 | Run configs take the clean stage from `pipeline/clean.json` (`prepare_run.py`, `pipeline.json`) | PASS | [`pin_and_config.txt`](pin_and_config.txt) |
 | `clean.json`: `unsupported_policy` `refuse`, `minhash` `true` | PASS | [`pin_and_config.txt`](pin_and_config.txt) |
-| `clean_job.load_clean` refuses a wrong pin; an unregistered pack is refused by `refuse_unknown_packs` and by `clean()`; the table has 38 packs | PASS (14 of 14 checks) | [`pin_and_config.txt`](pin_and_config.txt) |
-| Gold harm on the 38 packs | the same PASS / FAIL / NOT_TESTABLE per pack as the R6 evidence | [`harm.txt`](harm.txt), [`harm_summary.csv`](harm_summary.csv) |
+| `clean_job.load_clean` refuses a wrong pin; an unregistered pack is refused by `refuse_unknown_packs` and by `clean()`; the table has 38 packs | PASS (15 of 15 checks) | [`pin_and_config.txt`](pin_and_config.txt) |
+| Gold harm on the 38 packs | checked against the R6 baseline by the script: 38 of 38 packs with the same status and gold count; `DA-E3-005` and `DA-F1-007` with the same counts | [`harm.txt`](harm.txt), [`harm_summary.csv`](harm_summary.csv) |
 | `DA-E3-005` (keys) alone | 33 packs, 4,768 gold documents: 0 changed, 0 dropped, 0 errors | [`harm.txt`](harm.txt) |
 | `DA-F1-007` (e-mail) alone | 4 changed, 0 dropped: cadj-commits `47bb35e905ade74d`; en-nemotroncc `45b126bd3b538779`, `48cb07c100d0d901`; ind-bn-fw2 `c1a6de14a0de428a` | [`harm.txt`](harm.txt) |
 | v1.2 against v1.3 on all 19,000 sample documents | 18,830 identical, 5 placeholder only, 165 e-mail card, 0 other; equal line for line to the R6 file | [`compare_v1_2_v1_3.txt`](compare_v1_2_v1_3.txt) |

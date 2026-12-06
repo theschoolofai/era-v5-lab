@@ -3,7 +3,9 @@
     python -I teams/01-data-a/jobs/logs/2026-12-05-r6-preflight/config_check.py
 
 Checks, from the repository root:
-1. pipeline/clean.json names spec_v1_3/clean.py, and its clean_sha256 is the sha256 of that file.
+1. pipeline/clean.json names spec_v1_3/clean.py, and its clean_sha256 is the sha256 of that file. Both equal the frozen R6 cleaner v1.3,
+   FROZEN_R6_CLEANER_SHA256 below: the value Team 2 pins as cleaner_sha256 in teams/02-data-b/pipeline/pins_v1.json (#1502), whose
+   stream run refuses another cleaner. A cleaner changed together with its pin fails here.
 2. The same pin is in spec_v1_3/README_clean.md; clean.py says CLEANER_VERSION = "1.3".
 3. The run configs read pipeline/clean.json: prepare_run.py (which writes run.json, run_clean.json and run_production.json)
    and the generic pipeline/pipeline.json both name it as the clean stage's settings.
@@ -22,6 +24,9 @@ A = REPO / "teams/01-data-a"
 sys.path.insert(0, str(A / "pipeline"))
 import clean_job  # noqa: E402
 
+# cleaner v1.3 of the R6 evidence (jobs/logs/2026-12-04-r6-cleaner-v1-3); the same value as cleaner_sha256 in teams/02-data-b/pipeline/pins_v1.json (#1502)
+FROZEN_R6_CLEANER_SHA256 = "5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a"
+
 results = []
 
 
@@ -39,6 +44,8 @@ print(f"sha256({settings['clean']}) = {digest}")
 
 check("clean.json names spec_v1_3/clean.py", settings["clean"] == "teams/01-data-a/spec_v1_3/clean.py")
 check("clean.json pin equals the file's sha256", digest == pin)
+check("the pin and the file's sha256 are the frozen R6 cleaner v1.3 (FROZEN_R6_CLEANER_SHA256, as pinned by #1502)",
+      pin == FROZEN_R6_CLEANER_SHA256 and digest == FROZEN_R6_CLEANER_SHA256, FROZEN_R6_CLEANER_SHA256[:8])
 check("README_clean.md records the same pin", pin in (A / "spec_v1_3/README_clean.md").read_text(encoding="utf-8"))
 check('clean.py says CLEANER_VERSION = "1.3"', 'CLEANER_VERSION = "1.3"' in cleaner.read_text(encoding="utf-8"))
 check("prepare_run.py takes the clean settings from pipeline/clean.json",

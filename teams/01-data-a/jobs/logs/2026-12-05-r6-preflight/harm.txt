@@ -41,3 +41,6 @@ COMPLETE
 The two new cards alone on the gold sets
 - DA-E3-005: tested on 33 packs, changed 0, dropped 0, errors 0
 - DA-F1-007: tested on 33 packs, changed 4, dropped 0, errors 0 | cadj-commits: 47bb35e905ade74d; en-nemotroncc: 45b126bd3b538779, 48cb07c100d0d901; ind-bn-fw2: c1a6de14a0de428a
+
+Against the R6 baseline (jobs/logs/2026-12-04-r6-cleaner-v1-3/harm.txt): 38 of 38 packs with the same status and gold count; 2 of 2 new cards with the same packs tested, changed, dropped and errors
+harm against R6: SAME

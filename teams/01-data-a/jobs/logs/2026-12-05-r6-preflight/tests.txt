@@ -2185,7 +2185,7 @@ teams/01-data-a/spec_v1_3/tests/test_speed_equivalence_math.py::test_a8_a_line_w
 teams/01-data-a/spec_v1_3/tests/test_speed_equivalence_math.py::test_a8_random_texts_match_old_rule_and_cover_every_branch PASSED [ 99%]
 teams/01-data-a/spec_v1_3/tests/test_speed_equivalence_math.py::test_a8_the_rule_in_clean_py_acts_only_on_the_math_packs_and_equals_the_old_rule PASSED [100%]
 
-================== 2176 passed, 17 subtests passed in 21.32s ===================
+================== 2176 passed, 17 subtests passed in 21.34s ===================
 exit: 0
 
 ################ python -m pytest teams/01-data-a/spec_v1_1/tests -v -rs -p no:cacheprovider
@@ -4251,7 +4251,7 @@ teams/01-data-a/spec_v1_1/tests/test_speed_equivalence_math.py::test_a8_a_line_w
 teams/01-data-a/spec_v1_1/tests/test_speed_equivalence_math.py::test_a8_random_texts_match_old_rule_and_cover_every_branch PASSED [ 99%]
 teams/01-data-a/spec_v1_1/tests/test_speed_equivalence_math.py::test_a8_the_rule_in_clean_py_acts_only_on_the_math_packs_and_equals_the_old_rule PASSED [100%]
 
-================== 2050 passed, 26 subtests passed in 19.97s ===================
+================== 2050 passed, 26 subtests passed in 20.39s ===================
 exit: 0
 
 ################ python -m pytest teams/01-data-a/pipeline/tests -v -rs -p no:cacheprovider
@@ -5288,14 +5288,14 @@ teams/01-data-a/pipeline/tests/test_survivor_loss.py::test_a_doc_both_dropped_an
 
 =============================== warnings summary ===============================
 teams/01-data-a/pipeline/tests/test_clean_job.py: 10 warnings
-  /opt/homebrew/Cellar/python@3.12/3.12.16/Frameworks/Python.framework/Versions/3.12/lib/python3.12/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=36286) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  /opt/homebrew/Cellar/python@3.12/3.12.16/Frameworks/Python.framework/Versions/3.12/lib/python3.12/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=77949) is multi-threaded, use of fork() may lead to deadlocks in the child.
     self.pid = os.fork()
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
 =========================== short test summary info ============================
 SKIPPED [1] teams/01-data-a/pipeline/tests/test_run_pipeline.py:1829: deleting a read-only file needs no change of the file on this system
 SKIPPED [1] teams/01-data-a/pipeline/tests/test_run_pipeline.py:1913: a backslash is an ordinary character in a file name here
-=========== 1022 passed, 2 skipped, 10 warnings in 341.68s (0:05:41) ===========
+=========== 1022 passed, 2 skipped, 10 warnings in 364.14s (0:06:04) ===========
 exit: 0
 
 ################ python -m pytest teams/01-data-a/ke2/tests -v -rs -p no:cacheprovider
@@ -5447,6 +5447,6 @@ teams/01-data-a/ke2/tests/test_word_freq.py::test_a_changed_part_stops_the_run P
 teams/01-data-a/ke2/tests/test_word_freq.py::test_out_must_be_inside_out_and_empty PASSED [ 99%]
 teams/01-data-a/ke2/tests/test_word_freq.py::test_text_sha256_ignores_crlf PASSED [100%]
 
-============================= 141 passed in 1.73s ==============================
+============================= 141 passed in 1.87s ==============================
 exit: 0
 

@@ -68,7 +68,28 @@ print("\nThe two new cards alone on the gold sets")
 for rid, (packs, ch, dr, er, ids) in rules.items():
     print(f"- {rid}: tested on {packs} packs, changed {ch}, dropped {dr}, errors {er}" + (f" | {'; '.join(ids)}" if ids else ""))
 EOF
-tail -3 "$OUT/harm.txt"
+# Harm exit 1 is accepted only because the same packs fail as in the R6 evidence: every pack must have the R6 status and gold count.
+"$PY" - "$OUT/harm_summary.csv" "$OUT/harm.txt" teams/01-data-a/jobs/logs/2026-12-04-r6-cleaner-v1-3/harm.txt >> "$OUT/harm.txt" <<'EOF' || status=1
+import csv, re, sys
+summary, here, r6 = sys.argv[1], open(sys.argv[2], encoding="utf-8").read(), open(sys.argv[3], encoding="utf-8").read()
+now = {r["pack"]: (r["status"], r["gold_count"] or "-") for r in csv.DictReader(open(summary, encoding="utf-8"))}
+base = {m[1]: (m[2], m[3]) for m in re.finditer(r"(?m)^([a-z0-9-]+) (PASS|FAIL|NOT_TESTABLE) gold (\S+) ", r6)}
+cards_now = {m[1]: m.groups()[1:] for m in re.finditer(r"(?m)^- (DA-[\w-]+): tested on (\d+) packs, changed (\d+), dropped (\d+), errors (\d+)", here)}
+cards_r6 = {m[1]: m.groups()[1:] for m in re.finditer(r"(?m)^- (DA-[\w-]+) \(.*?\) alone: tested on (\d+) packs, gold documents changed (\d+), dropped (\d+), errors (\d+)", r6)}
+diff = sorted(p for p in now.keys() | base.keys() if now.get(p) != base.get(p))
+card_diff = sorted(c for c in cards_now.keys() | cards_r6.keys() if cards_now.get(c) != cards_r6.get(c))
+ok = not diff and not card_diff and len(base) == 38 and len(cards_r6) == 2
+print(f"\nAgainst the R6 baseline (jobs/logs/2026-12-04-r6-cleaner-v1-3/harm.txt): {sum(now.get(p) == v for p, v in base.items())} of {len(base)} packs "
+      f"with the same status and gold count; {sum(cards_now.get(c) == v for c, v in cards_r6.items())} of {len(cards_r6)} new cards with the same "
+      "packs tested, changed, dropped and errors")
+for p in diff:
+    print(f"- DIFFERS {p}: R6 {base.get(p)}, now {now.get(p)}")
+for c in card_diff:
+    print(f"- DIFFERS {c}: R6 {cards_r6.get(c)}, now {cards_now.get(c)}")
+print("harm against R6: " + ("SAME" if ok else "DIFFERS"))
+sys.exit(0 if ok else 1)
+EOF
+tail -4 "$OUT/harm.txt"
 
 "$PY" -I teams/01-data-a/spec_v1_3/scripts/compare_v1_2_v1_3.py --packs "$PACKS" 2>&1 | scrub > "$OUT/compare_v1_2_v1_3.txt" || status=1
 tail -1 "$OUT/compare_v1_2_v1_3.txt"
