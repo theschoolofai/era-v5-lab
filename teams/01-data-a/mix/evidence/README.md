@@ -1,6 +1,6 @@
 # Evidence files of the D6 proxy runs (PR #1046)
 
-These are the 7 files that back the numbers in `teams/01-data-a/mix/d6_mix_v1.md` and `teams/01-data-a/mix/results/d6_v1/`. They are kept in the repo, as TSAI asked on #1046 (6 Dec): no LFS, each file under 50 MB (27,481,221 bytes in all, the largest 10,823,570). They hold ids, counts, scores, hashes and run settings (and one small script in the D7 archive); no document text. Until now they sat on the `d6-v1` release of `sourav-dhar/era-v5-lab`; the sha256 values below are the ones of those release assets, and each file here was checked against them after the download.
+These are the 7 files that back the numbers in `teams/01-data-a/mix/d6_mix_v1.md` and `teams/01-data-a/mix/results/d6_v1/`. They are kept in the repo, as TSAI asked on #1046 (6 Dec): no LFS, each file under 50 MB (27,477,439 bytes in all, the largest 10,823,570). They hold ids, counts, scores, hashes and run settings (and one small script in the D7 archive); no document text. Until now they sat on the `d6-v1` release of `sourav-dhar/era-v5-lab`. Five of the files are byte-identical to the release assets (same sha256, checked after the download). The two run archives, `d5_runs_v2.tar.gz` and `d7_runs_v1.tar.gz`, were re-packed for this PR and differ from the release assets (see the last section); the sha256 values in the table are the ones of the files in this folder.
 
 Not to be confused with `teams/01-data-a/mix/results/d6_v1/evidence/`, which holds the leak, F2 and canary checks of the proxy shards.
 
@@ -12,8 +12,8 @@ Not to be confused with `teams/01-data-a/mix/results/d6_v1/evidence/`, which hol
 | `d6_v1_metrics.tar.gz` | 6,287,775 | `ab4807ef7afee03a94102a80e6756d8cd05471646fdaeea5363b0eb3f60c6268` | Training curves of the 16 D6 runs: `<arm>/s<seed>/metrics.jsonl` (one line per step, 6,103 steps). |
 | `d6_v1_composition_B0_s1234.jsonl.gz` | 952,004 | `4a0f395997bb96f1d0cb61378b0b211fcc508eb020366eb6c0b60652357ff7c6` | Tokens per lane and pack for every step of one run (B0, seed 1234; the other runs did not write this file). |
 | `d6_v1_check_docs.tar.gz` | 1,787,438 | `c3829e323b10ba79e0a75bbe6c6bd775e6105e03590181aa02cc735c7d14c6e1` | Per-document scores of the 6 check runs (W1 x 3 seeds, B0 seed 1236, Sswap x 2 seeds): `<arm>/s<seed>/eval/h1_docs.csv` and `h2_docs.csv.gz`. |
-| `d5_runs_v2.tar.gz` | 1,913,231 | `6245aae03d9df01a5a15eaee8730e3536b94b111431efc49c01e209e66b096ae` | The D5 proxy runs (two weight files x seeds 1234, 1235, 1236): manifests, sampler and score summaries, per-document scores, and `analysis.json` / `analysis_summary.csv`. |
-| `d7_runs_v1.tar.gz` | 951,062 | `e8c6d0b9c836cca6510b7e0c2cffe85d5814dd702c1b4e576cd594583a2499a8` | The D7 proxy runs (seeds 1234, 1235, 1236): manifests, sampler and score summaries, per-document scores, `analysis.json` / `analysis_summary.csv`, and `recompute_d7.py`. |
+| `d5_runs_v2.tar.gz` | 1,910,528 | `22ab61aaf475377077f9e378fa435435c80a5ab5940b44f3a737d4348b768bcb` | The D5 proxy runs (two weight files x seeds 1234, 1235, 1236): manifests, sampler and score summaries, per-document scores, and `analysis.json` / `analysis_summary.csv`. |
+| `d7_runs_v1.tar.gz` | 949,983 | `b0c81de2caf7c8b23273cdeff305b09f248d810656f17b67600eaf626877bba8` | The D7 proxy runs (seeds 1234, 1235, 1236): manifests, sampler and score summaries, per-document scores, `analysis.json` / `analysis_summary.csv`, and `recompute_d7.py`. |
 | `d6_train_doc_ids.parquet` | 10,823,570 | `327f733b21fc84bfc7c5027dc5f12ff5848a65094203a82fe0cc82395ac454b9` | `pack_id, shard_id, doc_id, n_tokens` of every document in the 40 train shards (1,012,619 documents), the table D5 used to build its weight files. |
 
 Check from this folder: `shasum -a 256 <file>` and compare with the table.
@@ -47,4 +47,30 @@ The 22 files `teams/01-data-a/mix/results/d6_v1/runs/<arm>/s<seed>/run_manifest.
 | W1 | s1235 | `4ffc95c8d01f272f875c7386026a23dbe8fca53d8c87b62810cba91d8b4aa53c` | `0c8e795c2cf440deb4d29b1c48b88358fb3965a2285c9fd20941d3475f2a055e` |
 | W1 | s1236 | `ca00a74dc0d522460a68492efa668eec8406c9ac36109b0b76cc6fb2496aaa18` | `6ea89815280d4a19d0cf737ba12a9ee97e988f4962c4cd8b1218e34f69e89137` |
 
-The D5 and D7 archives are left as released, with the same sha256 as on the `d6-v1` release. They hold 9 more run manifests (6 in `d5_runs_v2.tar.gz`, 3 in `d7_runs_v1.tar.gz`) whose `device_name` values name a GPU model (8 name an H100, 1 an H200), and `recompute_d7.py` in the D7 archive has a default path in the author's home folder.
+## The D5 and D7 archives were re-packed
+
+These two archives differ from the assets of the `d6-v1` release. Two things were changed in them, and nothing else:
+
+- The 9 run manifests inside (6 in `d5_runs_v2.tar.gz`, 3 in `d7_runs_v1.tar.gz`) were scrubbed of `device_name` only, as was done for the D6 manifests above. The 8 that named an H100 now say `"one 80 GB GPU"`; the 1 that named an H200 (`B0+d5_drop_b20-e92365b1`, seed 1235, the single larger-memory card) now says `"one 141 GB GPU"`. Each manifest was read as JSON next to its old copy, and the two are equal apart from that one value.
+- The default path in `recompute_d7.py` (D7 archive) was made relative: `'/Users/sourav/Workspace/era-v5-data/d6-runs'` became `'d6-runs'`. Nothing else in the script changed, and it still takes the runs folder as its first argument. Run on the same data before and after, it prints the same output and writes the same `d7_recompute.csv`.
+
+Every other member (32 of the 38 files in the D5 archive, 17 of the 21 in the D7 archive) has the same bytes as before. Both archives keep the original member order, mtimes and modes, with the owner fields set to 0 and no names. The archives therefore have new sha256 values, and the old ones (those of the release assets) are given here in case someone cites them:
+
+| archive | old bytes | old sha256 (release asset) | new bytes | new sha256 |
+|---|---:|---|---:|---|
+| `d5_runs_v2.tar.gz` | 1,913,231 | `6245aae03d9df01a5a15eaee8730e3536b94b111431efc49c01e209e66b096ae` | 1,910,528 | `22ab61aaf475377077f9e378fa435435c80a5ab5940b44f3a737d4348b768bcb` |
+| `d7_runs_v1.tar.gz` | 951,062 | `e8c6d0b9c836cca6510b7e0c2cffe85d5814dd702c1b4e576cd594583a2499a8` | 949,983 | `b0c81de2caf7c8b23273cdeff305b09f248d810656f17b67600eaf626877bba8` |
+
+The sha256 values of the 9 manifests, old and new:
+
+| arm | seed | archive | old sha256 | new sha256 |
+|---|---|---|---|---|
+| `B0+d5_down_b20_w050-9b84a558` | s1234 | `d5_runs_v2.tar.gz` | `6a2169bcc72b8280f846e5223b94b439bf0dbd968b5b53dbfa1a6fde7412cc48` | `dbc8413d1c7b3cd2d5cd763b5ab6714241128b449c150dacdbc7ed080a3f00a6` |
+| `B0+d5_down_b20_w050-9b84a558` | s1235 | `d5_runs_v2.tar.gz` | `565b4ce7c0c87fdd5d7a0fdc63ffb8d2bdedcd58ff79449ef0f782cd2fcf72e5` | `eeba922c5c84f6dab3a48373cf81273f8ac827f561ced3e93b1d05a959e3864f` |
+| `B0+d5_down_b20_w050-9b84a558` | s1236 | `d5_runs_v2.tar.gz` | `6892fe09f117762d46e527ad82c5dc59df500223a966c9fb19ceca85c1810550` | `8ccc5149831c69d7918a33d47c77f9252e9a7e42e6b6bd825e8e4cb1baa6eb36` |
+| `B0+d5_drop_b20-e92365b1` | s1234 | `d5_runs_v2.tar.gz` | `f07b19e617375a8082df37c72c80125d36c86be63dd792514cb388923b7a7dae` | `51230f4ba6b71c715d71789ec31a7ebc50192e6bf5606cb712b308ce554c82fc` |
+| `B0+d5_drop_b20-e92365b1` | s1235 | `d5_runs_v2.tar.gz` | `919fb82f84ff6a0c756a003fe98cd5955a0ef17a8ceff944d281d66a221f10f9` | `db76c2ed4b3f2b6dbf47c28b65e6831a4354aeb6a44fbda388a9019a63bc95d9` |
+| `B0+d5_drop_b20-e92365b1` | s1236 | `d5_runs_v2.tar.gz` | `c352d793c6a63dc4c0c3f252003ee18f3a6ee4658609845e9c48688d2d7ce4e2` | `27c42d102b6ca1e1cb41479513d29906dc36a2ab0bbeb141c7cb50df4a30fd2f` |
+| `B0+d7_anneal_top10-f1ee3070` | s1234 | `d7_runs_v1.tar.gz` | `47aeb97be2e77f3735e25789ea1dc390fd962b08a4653f84d23e4e6091fb141f` | `5fd6664a5c6bbabea742b207e6e7b3f9fc266e66f0e248bb06115a5bcf0c7b99` |
+| `B0+d7_anneal_top10-f1ee3070` | s1235 | `d7_runs_v1.tar.gz` | `0b2b54d8134d684146d45dccb0a8cf9f29883d312c9b3db0da30ebf07c2f4401` | `1633f637e40b4e9ae4ac809cc000d61f5a8ed116203ef55e957a3a12a940b7f8` |
+| `B0+d7_anneal_top10-f1ee3070` | s1236 | `d7_runs_v1.tar.gz` | `2c721bfaa1b2edea976ccc50879c2ff7fd95e2419c0c4af6948f5b8e1d0059c5` | `3302967ea800a2ec403e5ab20b6f6e5c1989eda5a3f079fef43cdd10f1e640e6` |
