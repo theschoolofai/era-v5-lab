@@ -63,7 +63,9 @@ python -I teams/04-ke2/txt_pieces/txt_to_part.py --list-parts ind-hi-indiccorp
   records, the shards stage's `provenance.py` copies it into the part manifest (`parts/<split>/<pack>/<part>.json`,
   `clean.claim.piece_sha256`; it copied only the claim's five fields before), and stream_v1's `done_record()` puts it in
   the done marker (`piece_sha256`), so the hash can be checked after download. A claim without it (a parquet Hub file's)
-  is recorded as before and gives no such key; a malformed one is refused at each of the three steps.
+  is recorded as before and gives no such key. A claim or part manifest that has the key must give 64 lowercase hex: null,
+  a number, a list or an object is refused at each of the three steps (Data A's review), and `done_record()` checks the
+  types before it compares the part manifests.
 - **A round trip on every piece.** Before the claim is written, the part is read back: each row's `doc_id` must be its
   text's and appear once, and each text put at each of its places, with newline bytes everywhere else, must give the owned
   bytes exactly. Otherwise the part file is deleted and the stage fails with no claim. A line that is not valid UTF-8, or
@@ -123,11 +125,13 @@ whole-file answer accepted (1); `piece_sha256` left out of the claim (2); the wr
 recorded (6); a repeated line written twice (6).
 
 The three changes outside this folder have a test each: `teams/01-data-a/pipeline/tests/test_clean_job.py` (a claim with
-`piece_sha256` keeps it in the recorded claim, one without is recorded as before, a malformed one is refused),
+`piece_sha256` keeps it in the recorded claim, one without is recorded as before, a malformed one, null, a list, an
+object or a number, is refused),
 `teams/01-data-a/shards/tests/test_streaming_provenance.py` (the part manifest's `clean.claim` keeps it, also after the
-shards stage; a malformed one stops the part) and `teams/02-data-b/pipeline/test_stream_v1.py` (`DoneRecord`: the part
-manifest's `piece_sha256` goes into the done marker, a malformed one fails the part, a parquet part gets none).
-Their runs from the same commit: `test_clean_job.py` 131 passed (`results/test_clean_job_cpu.log`; left out are the 4 tests that force the `fork` start method, which the machine used here does not have: they fail the same way without these changes), `test_streaming_provenance.py` 60 passed (`results/test_streaming_provenance_cpu.log`), and `test_stream_v1.py` 196 passed on Linux (`results/test_stream_v1_cpu.log`).
+shards stage; a malformed one, null, a list, an object or a number, stops the part) and `teams/02-data-b/pipeline/test_stream_v1.py` (`DoneRecord`: the part
+manifest's `piece_sha256` goes into the done marker; a malformed one, null, a list, an object or a number, or the key in
+one part manifest and not in another, fails the part with no `TypeError`; a parquet part gets none).
+Their runs from the same commit: `test_clean_job.py` 135 passed (`results/test_clean_job_cpu.log`; left out are the 4 tests that force the `fork` start method, which the machine used here does not have: they fail the same way without these changes), `test_streaming_provenance.py` 60 passed (`results/test_streaming_provenance_cpu.log`), and `test_stream_v1.py` 196 passed on Linux (`results/test_stream_v1_cpu.log`).
 
 ### A small public sample, with the byte-for-byte round trip (`results/sample_check_indiccorpv2.json`)
 
@@ -139,7 +143,7 @@ Their runs from the same commit: `test_clean_job.py` 131 passed (`results/test_c
 | `ind-hi-indiccorp`, the `hi-1`/`hi-2` joint, at 1,000,000-byte pieces | `hi-1` piece 26661, `hi-2` piece 0 | The rows of both rebuild their owned bytes (stream offsets 26,661,001,391 to 26,662,097,408), equal to the same bytes fetched again. The line over the joint is one document of 2,728 bytes, in `hi-1`'s part, as #1462 measured; `hi-2`'s part starts after it |
 | the `hi-2`/`hi-3` joint, the same way | `hi-2` piece 26661, `hi-3` piece 0 | The same, with the line of 3,034 bytes over the joint that cuts ह |
 
-The converter made 78 range requests (6,870,702 bytes) for the four checks; 50.1 s.
+The converter made 78 range requests (6,870,702 bytes) for the four checks; 48.9 s.
 
 ### Two real 128 MB pieces through stream_v1 with Team 1's stages, and #1502's pin check (`results/stream_check_hi_joint.json`)
 
@@ -160,7 +164,7 @@ and the done marker.
 | done marker pins | cleaner `5136c82d…`, tokenizer `e6b93a93…`: `pins_v1.json`'s | the same |
 | part the clean job recorded = a second conversion | yes (`f6b3e579…`) | yes (`8b0b9b1b…`) |
 | piece sha256 in the part manifest (`clean.claim`) and the done marker | yes, both (`53e05121…`) | yes, both (`8b121fda…`) |
-| second conversion: seconds (download included), peak memory | 7.0 s, 317 MiB | 17.8 s, 794 MiB |
+| second conversion: seconds (download included), peak memory | 6.2 s, 315 MiB | 16.7 s, 796 MiB |
 
 - **#1502's pin check passes on the converter's output.** Both parts have a done marker, which `done_record()` writes only
   when every manifest records `pins_v1.json`'s cleaner and tokenizer. Their `cleaning_pipeline_sha256` is `f6648e94…`, the

@@ -2,7 +2,7 @@
  "check": "two real .txt pieces of ind-hi-indiccorp (the hi-1/hi-2 joint, 128,000,000-byte pieces) through stream_v1 with Team 1's clean and shards stages; the done markers must pin pins_v1.json's cleaner and tokenizer",
  "verdict": "PASS",
  "mode": "steps",
- "commit": "e1b320499ce8f7ed6e39d10b7ab5a3c00cff5163",
+ "commit": "2e122b661a08a036951c93d41da67776fef5cd1c",
  "stages": "teams/04-ke2/txt_pieces/stages_txt_part_nof2.json",
  "pins_v1": {
   "cleaner_sha256": "5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a",
@@ -17,7 +17,7 @@
  "cleaner_sha256_on_disk": "5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a",
  "python": "3.12.16",
  "stream_v1_exit": 0,
- "stream_v1_seconds": 162.1,
+ "stream_v1_seconds": 182.6,
  "queue": [
   {
    "part": "ind-hi-indiccorp--data__hi-1.txt--p00208",
@@ -50,7 +50,7 @@
     "cleaning_pipeline_sha256": "f6648e9448fee6286a0402c11580d221eedb11e8e51b1d3c267d8718fe077388",
     "f2": "not run by decision",
     "f2_set_sha256": "",
-    "script_commit": "e1b320499ce8f7ed6e39d10b7ab5a3c00cff5163",
+    "script_commit": "2e122b661a08a036951c93d41da67776fef5cd1c",
     "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
    },
    "pins_equal_pins_v1": true,
@@ -85,7 +85,7 @@
     {
      "key": "ind-hi-indiccorp-train-013312.json",
      "bytes": 1610,
-     "sha256": "0bb063c4ce2f6da994947c45a8d70236ca72fd2d6849609498f2b14135b698df"
+     "sha256": "a3544d8caa613c9a259ee3ec7b0ad649a535ab44dbb5dfe0765228ab3f9bcec6"
     },
     {
      "key": "ind-hi-indiccorp-train-013312.quality_report.json",
@@ -110,7 +110,7 @@
     {
      "key": "minhash/train/ind-hi-indiccorp/part-hi-1-p00208.json",
      "bytes": 1065,
-     "sha256": "1aa4c2c693b5c2953177c51a5d0a2145547982b52492581093b145b1e6ef411b"
+     "sha256": "904f563ca0b82eb4a0baf00a18fb5872309a81444ea6191d58d901e404b50061"
     },
     {
      "key": "minhash/train/ind-hi-indiccorp/part-hi-1-p00208.numd.npy",
@@ -135,17 +135,17 @@
     {
      "key": "parts/train/ind-hi-indiccorp/part-hi-1-p00208.parquet.json",
      "bytes": 3674,
-     "sha256": "8b395089c7316b5347ecec8b736faba0fdb1bb04e88103b2fc5306d861559404"
+     "sha256": "5adf49706a886577483453b7ab4d2aca7168374e8f28f65a986aa875cd11a3ad"
     },
     {
      "key": "shards_summary.json",
      "bytes": 1663,
-     "sha256": "e413b7b95085dcf56f408910334b7edf52789e1e6046f784470b5a9382b42da6"
+     "sha256": "c16506e7d7121727da8027fd89d519f89ad04681530b3370f2f20cc1a0b472e9"
     }
    ],
    "convert_again": {
-    "seconds_download_included": 7.0,
-    "peak_memory_bytes": 331886592
+    "seconds_download_included": 6.2,
+    "peak_memory_bytes": 330694656
    },
    "claim": {
     "part": "train/ind-hi-indiccorp/part-hi-1-p00208.parquet",
@@ -195,7 +195,7 @@
     "cleaning_pipeline_sha256": "f6648e9448fee6286a0402c11580d221eedb11e8e51b1d3c267d8718fe077388",
     "f2": "not run by decision",
     "f2_set_sha256": "",
-    "script_commit": "e1b320499ce8f7ed6e39d10b7ab5a3c00cff5163",
+    "script_commit": "2e122b661a08a036951c93d41da67776fef5cd1c",
     "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
    },
    "pins_equal_pins_v1": true,
@@ -230,7 +230,7 @@
     {
      "key": "ind-hi-indiccorp-train-013376.json",
      "bytes": 1612,
-     "sha256": "0645c5de9f23a8d4f4bbe8ca833afc7f0a2bcf6e02c7a521213641a53fca3091"
+     "sha256": "18662e8b9cab71bbdb203371f652eca32217c24e91dab3e677513ae70ae10130"
     },
     {
      "key": "ind-hi-indiccorp-train-013376.quality_report.json",
@@ -255,7 +255,7 @@
     {
      "key": "minhash/train/ind-hi-indiccorp/part-hi-2-p00000.json",
      "bytes": 1066,
-     "sha256": "d387ab987e6053a485129d6714b5e089d495a05b3b747a61ab113bbf79dc7b25"
+     "sha256": "9c79fb8bf4d10557ebe4892b6d21baefdff0839c9ba433fb8461c30bb2253f5e"
     },
     {
      "key": "minhash/train/ind-hi-indiccorp/part-hi-2-p00000.numd.npy",
@@ -280,17 +280,17 @@
     {
      "key": "parts/train/ind-hi-indiccorp/part-hi-2-p00000.parquet.json",
      "bytes": 3736,
-     "sha256": "f31c68b00488213d2fd50798c9cb5722c0125a6444f6e7226be2b9143c519c75"
+     "sha256": "410a412be9860eb396aa74c2e57ec8e8f243983aae3165445532b4c4c9c3cfbe"
     },
     {
      "key": "shards_summary.json",
      "bytes": 1670,
-     "sha256": "92c001d5c702fe76726f5111be5a6d88e52b0a8766e73dc95cdadcb566592ff0"
+     "sha256": "ef5a757db4008632e638eaa14a0bc6747d2eb3976a241412d25028f9330cfd68"
     }
    ],
    "convert_again": {
-    "seconds_download_included": 17.8,
-    "peak_memory_bytes": 832888832
+    "seconds_download_included": 16.7,
+    "peak_memory_bytes": 834240512
    },
    "claim": {
     "part": "train/ind-hi-indiccorp/part-hi-2-p00000.parquet",
@@ -332,5 +332,5 @@
  ],
  "pieces_meet_at_the_joint": true,
  "files_left_in_the_work_folder": [],
- "seconds": 187.6
+ "seconds": 206.2
 }
