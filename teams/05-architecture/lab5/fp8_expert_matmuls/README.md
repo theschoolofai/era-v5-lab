@@ -2,7 +2,9 @@
 
 Sourav Dhar (@sourav-dhar), Team 12 rotation, for Team 5. Design task 8 is Anusha Umashankar's (Team 5); this is the kernel-level part she asked for as a separate PR, for her trainer-side work to build on.
 
-**Status: draft.** Proxy results on one GPU, not a production claim. The answer and the Results come from two runs on one 80 GB GPU (sm_90) on Modal on 29 Nov 2026, each in one container, with the same script (`fp8_bench.py`, sha256 `6af37b48ca4b05e6...`, recorded in every `env` row), torch 2.14.1+cu130 (the torch of the dry run 2 record, `manifest.json` in #869) and torchao 0.18.0. Synthetic inputs, single expert linears, no training run. The findings also use three earlier runs on one 80 GB GPU, named where used. Raw rows: in the release asset, see [Raw data](#raw-data-release-asset); every table: [`tables.md`](tables.md); commands: [Reproduce](#reproduce).
+**Status: for review.** Proxy results on one GPU, not a production claim. The answer and the Results come from two runs on one 80 GB GPU (sm_90) on 29 Nov 2026, each in one container, with the same script (`fp8_bench.py`, sha256 `6af37b48ca4b05e6...`, recorded in every `env` row), torch 2.14.1+cu130 (the torch of the dry run 2 record, `manifest.json` in #869) and torchao 0.18.0. Synthetic inputs, single expert linears, no training run. The findings also use three earlier runs on one 80 GB GPU, named where used. Raw rows: in the release asset, see [Raw data](#raw-data-release-asset); every table: [`tables.md`](tables.md); commands: [Reproduce](#reproduce).
+
+`fp8_bench.py` here differs from the file that made the runs in two docstring lines only: GPU architecture and model names became compute capability numbers (TSAI review, 6 Dec 2026). With the docstrings removed both parse to the same syntax tree, so the code is the code that ran (only `--help`, which prints the module docstring, differs). Its sha256 is now `a372d501408c418c8145a17a376e3ca31b4649aa652dd8e24549f4b907fad222`; the runs recorded `6af37b48ca4b05e6a2055ddc8472bd90fda70e84ea3a08f60733317e3fc55542` (see [Raw data](#raw-data-release-asset)).
 
 ## The answer
 
@@ -123,7 +125,7 @@ curl -L -o fp8_expert_matmuls_raw.tar.gz "RELEASE_URL" && echo "5e1fa1acb9f72a42
 
 On Linux, `sha256sum -c -` does the same check as `shasum -a 256 -c -` (the macOS command). Every `raw/...` name in this README is a member of that asset. Two of them regenerate `tables.md` and the two charts (the commands under [Reproduce](#reproduce)): `gpu80-final-20261129-135107.jsonl` (sha256 `edf8d4459ac9f4e7af92b4bacc00152f7e5c8a6ed08cf3559915cab80f5a7a49`) and `gpu80-static-20261129-162928.jsonl` (sha256 `95446e9c3bcf4c01e2be27d35832e9544a7e6820df5b4a41e8918bbe355168b8`), 2.35 MB together.
 
-**File names and contents.** A name says the nominal memory size of the GPU the run used (`gpu80`: one 80 GB GPU; `gpu24`: one 24 GB GPU; `gpu48`: one 48 GB GPU), not the card. The `env` rows record 79.2 GB and 22.1 GB usable for the 80 GB and 24 GB GPUs; the `nan_repro.py` rows record no memory. The files were renamed after they were first saved and their bytes were not changed: the rows inside still record the card name as measured (the `gpu` field of every row, the `nvidia_smi` line of each `env` row and the `nvidia_smi_end` line of each `env_end` row; the `nan_repro.py` rows have the `gpu` field only), and every member has the same sha256 as before the rename. `fp8_bench.py` is frozen (its sha256 is in every `env` row of the two final runs), so it was not edited for this; its docstring examples are the only place a GPU model name remains in this folder. The tables and charts say the memory class, from `--label`.
+**File names and contents.** A name says the nominal memory size of the GPU the run used (`gpu80`: one 80 GB GPU; `gpu24`: one 24 GB GPU; `gpu48`: one 48 GB GPU), not the card. The `env` rows record 79.2 GB and 22.1 GB usable for the 80 GB and 24 GB GPUs; the `nan_repro.py` rows record no memory. The files were renamed after they were first saved and their bytes were not changed: the rows inside still record the card name as measured (the `gpu` field of every row, the `nvidia_smi` line of each `env` row and the `nvidia_smi_end` line of each `env_end` row; the `nan_repro.py` rows have the `gpu` field only), and every member has the same sha256 as before the rename. The `env` rows of the two final runs and of the static check record `fp8_bench_sha256` `6af37b48ca4b05e6a2055ddc8472bd90fda70e84ea3a08f60733317e3fc55542`: `fp8_bench.py` as committed in `d3655b90` on this PR's branch (`git show d3655b90:teams/05-architecture/lab5/fp8_expert_matmuls/fp8_bench.py | shasum -a 256`). The file here differs from it only in two docstring lines (see Status), so a new run records `a372d501408c418c8145a17a376e3ca31b4649aa652dd8e24549f4b907fad222` instead. The tables and charts say the memory class, from `--label`.
 
 | file in the release asset | what |
 |---|---|
@@ -167,28 +169,22 @@ On Linux, `sha256sum -c -` does the same check as `shasum -a 256 -c -` (the macO
 
 ## Reproduce
 
-From `teams/05-architecture/lab5/fp8_expert_matmuls/`, with the Modal CLI logged in. The GPU class is read from the environment variable `GPU_CLASS` (Modal's name for the class, the `gpu=` argument of its functions; not written in the scripts; the frozen docstring examples in `fp8_bench.py` are the only place left), and the scripts stop at once on the local side if it is not set. The two kept runs on the 80 GB GPU were spawned on a deployed app, from an earlier version of this file (it did not read `GPU_CLASS` yet). With the file as it is now, the same step is `GPU_CLASS=<class of the 80 GB GPU> modal deploy modal_fp8_bench.py`; a deployed app keeps a run going if the local client drops:
+From `teams/05-architecture/lab5/fp8_expert_matmuls/`, on a machine with one fp8 GPU (compute capability 8.9 or 9.0; the kept runs used one 80 GB GPU, compute capability 9.0) and the pinned versions (Python 3.12, torch 2.14.1+cu130, torchao 0.18.0). Install: `pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu130 && pip install torchao==0.18.0 numpy`. The plain command for one process is `mkdir -p raw && python fp8_bench.py --out raw/<run>.jsonl` (`--smoke` for two shapes; `--only`, `--ms`, `--compile`, `--skip-gemm` to narrow it). [`run_fp8_bench.py`](run_fp8_bench.py) runs the same script once per shape (with `--ms-each`, once per shape and M, so each M gets a fresh compile), so a crash loses one shape (or one shape and M), then joins the parts into `raw/<run_id>.jsonl` (the start of the run id and of the file name is `--prefix`: the memory size of the card, here `gpu80`) and writes the per-process log to `raw/<run_id>.log`. Each process writes its part under `raw/<run_id>.parts/` as it goes, so a run that stops half way keeps every row written so far. It holds no GPU name and no cloud code; it runs on whatever CUDA GPU the machine has. The two kept runs on the 80 GB GPU were made by an earlier driver script that split the sweep into processes the same way (the benchmark, `fp8_bench.py`, is the one named above); with this file they are these commands (`run_fp8_bench.py` itself has only run on a CPU, with a stand-in benchmark; the shape order is the one of the raw files; `<stamp>` and `<stamp2>` are the times the two static runs started):
 
-```python
-import json, modal
-bench = modal.Function.from_name("g5-fp8-expert-matmuls", "bench")  # runs on the class the app was deployed with
-shapes = ["T2-dryrun2", "Qwen3-30B-A3B", "A1-design", "B3-design", "MiniMax-M2", "Qwen3-235B-A22B", "DeepSeek-V3"]
-ms, static = [512, 2048, 4096, 8192, 16384], ["--compile", "static", "--skip-gemm", "--skip-numerics"]
-# One call at a time. Each returns {"seconds", "log", "files": {name: jsonl text}} and also keeps the files on the Volume.
-dyn = bench.spawn(["--compile", "dynamic", "--fast-accum-both"], "gpu80-final-<stamp>",
-                  shapes + ["T2-dense-fastpath"]).get()                                         # ~33 min
-st = bench.spawn(static, "gpu80-static-<stamp>", shapes, ms).get()                               # 35 processes, ~40 min
-fp = bench.spawn(static, "gpu80-static-<stamp>-fastpath", ["T2-dense-fastpath"], [2048, 16384]).get()  # 2 processes
-import os; os.makedirs("raw", exist_ok=True)
-open("raw/gpu80-final-<stamp>.jsonl", "w").write("".join(dyn["files"][f"{s}.jsonl"] for s in shapes + ["T2-dense-fastpath"]))
-open("raw/gpu80-static-<stamp>.jsonl", "w").write(
-    "".join(st["files"][f"{s}__M{m}.jsonl"] for s in shapes for m in ms)
-    + "".join(fp["files"][f"T2-dense-fastpath__M{m}.jsonl"] for m in (2048, 16384)))  # this order: later rows win
-for name, res in (("gpu80-final-<stamp>", [dyn]), ("gpu80-static-<stamp>", [st, fp])):
-    open(f"raw/{name}.log", "w").write(json.dumps([e for r in res for e in r["log"]], indent=1))
+```bash
+SHAPES=T2-dryrun2,Qwen3-30B-A3B,A1-design,B3-design,MiniMax-M2,Qwen3-235B-A22B,DeepSeek-V3
+python run_fp8_bench.py --prefix gpu80 --tag final --compile-mode dynamic --fast-accum-both \
+    --only $SHAPES,T2-dense-fastpath                                                    # one process per shape, ~33 min
+python run_fp8_bench.py --prefix gpu80 --tag static-main --compile-mode static --skip-gemm --skip-numerics \
+    --ms-each 512,2048,4096,8192,16384 --only $SHAPES                                    # one process per shape and M, 35 processes, ~40 min
+python run_fp8_bench.py --prefix gpu80 --tag static-fastpath --compile-mode static --skip-gemm --skip-numerics \
+    --ms-each 2048,16384 --only T2-dense-fastpath                                        # 2 processes
+cat raw/gpu80-static-main-<stamp>.jsonl raw/gpu80-static-fastpath-<stamp2>.jsonl > raw/gpu80-static-<stamp>.jsonl   # this order: later rows win
+python -c "import json, sys; json.dump(sum((json.load(open(f)) for f in sys.argv[1:3]), []), open(sys.argv[3], 'w'), indent=1)" \
+    raw/gpu80-static-main-<stamp>.log raw/gpu80-static-fastpath-<stamp2>.log raw/gpu80-static-<stamp>.log
 ```
 
-The dynamic run also goes from the command line, attached to the local client, and writes the same raw file itself: `GPU_CLASS=<class> modal run --detach modal_fp8_bench.py::main --tag full --prefix gpu80 --fast-accum-both` (`--prefix` is the start of the run id and of the file name; `--fast-accum-both` is explicit now, the script no longer guesses it from the GPU name). For finding 3: `GPU_CLASS=<class> modal run modal_fp8_bench.py::nan_repro --prefix gpu48`. Each process writes to the Modal Volume `g5-fp8-results` as it goes (`modal volume get g5-fp8-results <run_id> <dir>` copies a run's files if the client drops). Then the tables and the chart (these read `raw/`: unpack the [release asset](#raw-data-release-asset) first, or write the files there as above):
+For finding 3: `python run_fp8_bench.py --nan-repro --prefix gpu48` (the same as `python nan_repro.py > raw/nan-repro-gpu48-<stamp>.jsonl`). Then the tables and the chart (these read `raw/`: unpack the [release asset](#raw-data-release-asset) first, or write the files there as above):
 
 ```bash
 python fp8_report.py raw/gpu80-final-20261129-135107.jsonl raw/gpu80-static-20261129-162928.jsonl \
@@ -199,7 +195,7 @@ python fp8_chart.py raw/gpu80-final-20261129-135107.jsonl raw/gpu80-static-20261
             "gpu80-static-20261129-162928.jsonl:one 80 GB GPU (sm_90), static compile, fresh process per M" --out fp8_speedup
 ```
 
-On any machine with an fp8 GPU (sm_89 or newer) and the pinned versions, `mkdir -p raw && python fp8_bench.py --out raw/<run>.jsonl` runs the same sweep (`--smoke` for two shapes; `--only`, `--ms`, `--compile`, `--skip-gemm` to narrow it). CPU tests of the quantizers, layouts, scale contract, timing loops (with fake CUDA events and graphs), report, chart and the Modal script (with a stub `modal`), from the repository root (47 tests; the graph-versus-eager self-check runs only on a GPU):
+CPU tests of the quantizers, layouts, scale contract, timing loops (with fake CUDA events and graphs), report, chart and the run script (with a stand-in `fp8_bench.py` and a fake `subprocess.run`), from the repository root (48 tests; the graph-versus-eager self-check runs only on a GPU):
 
 ```bash
 python -m pytest teams/05-architecture/tests/test_fp8_expert_matmuls.py -q

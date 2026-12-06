@@ -2,14 +2,15 @@
 operand layout of each GEMM role, PyTorch's scale-shape contract, and the crossover rule. The GPU timings
 themselves are not run here."""
 
-import importlib.util
-import os
+import ast
+import json
 import re
 from pathlib import Path
 import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 import torch
 
@@ -498,126 +499,124 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual(report.fmt_ratio(1.2), "1.20")
 
 
-class ModalScriptTests(unittest.TestCase):
-    """modal_fp8_bench.py without Modal: a stub `modal` module records how the functions and the image are declared.
-    The GPU class comes from GPU_CLASS; no GPU name and no amount of money is written in the file."""
+class RunScriptTests(unittest.TestCase):
+    """run_fp8_bench.py with a stand-in for the subprocess call: it names the raw files with the prefix, runs one
+    process per shape (or per shape and M), joins the parts in order and logs a failure. No GPU is needed."""
 
-    PATH = TEAM / "lab5" / "fp8_expert_matmuls" / "modal_fp8_bench.py"
+    PATH = TEAM / "lab5" / "fp8_expert_matmuls" / "run_fp8_bench.py"
 
-    def load(self, gpu_class, local=True):
-        declared, env_calls, image_calls = {}, [], []
+    def setUp(self):
+        import run_fp8_bench as rb
+        self.rb = rb
+        self.calls = []
+        self.fail_shapes = set()
+        self.nan_rc = 0
 
-        class Image:
-            def __getattr__(self, name):  # debian_slim, pip_install, add_local_file ... all chain
-                image_calls.append(name)
-                if name == "env":
-                    return lambda values: (env_calls.append(dict(values)), self)[1]
-                return lambda *a, **k: self
+    def fake_run(self, cmd, capture_output=True, text=True):
+        # cmd: [python, script, "--out", path, "--only", shape, *argv, *extra]
+        self.calls.append(cmd)
+        if "--out" not in cmd:  # nan_repro.py prints its rows
+            return types.SimpleNamespace(returncode=self.nan_rc, stdout='{"x": 1}\n', stderr="boom" if self.nan_rc else "")
+        out, shape = cmd[cmd.index("--out") + 1], cmd[cmd.index("--only") + 1]
+        m = cmd[cmd.index("--ms") + 1] if "--ms" in cmd else None
+        Path(out).write_text(json.dumps({"shape": shape, "M": m}) + "\n")
+        return types.SimpleNamespace(returncode=1 if shape in self.fail_shapes else 0, stdout="out", stderr="err")
 
-        class App:
-            def __init__(self, *a, **k):
-                pass
+    def run_main(self, argv):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(self.rb.subprocess, "run", self.fake_run):
+            raw = Path(d) / "raw"
+            raw.mkdir()
+            rc = self.rb.main(argv, raw=raw)
+            files = {p.name: p.read_text() for p in raw.glob("*") if p.is_file()}
+        return rc, files
 
-            def function(self, **kw):
-                def deco(f):
-                    declared[f.__name__] = kw
-                    return f
-                return deco
+    def test_options_become_benchmark_arguments(self):
+        args = self.rb.parse(["--smoke", "--arms", "bf16,fp8_tensor", "--shapes", "x:256:128,y:512:256", "--ms", "128",
+                              "--compile-mode", "static", "--fast-accum-both", "--skip-gemm", "--skip-numerics",
+                              "--coverage-only"])
+        argv = self.rb.build_argv(args)
+        self.assertEqual(argv, ["--coverage-only", "--ms", "128", "--skip-gemm", "--skip-numerics", "--smoke",
+                                "--arms", "bf16,fp8_tensor", "--shapes", "x:256:128", "y:512:256",
+                                "--compile", "static", "--fast-accum-both"])
+        self.assertEqual(self.rb.build_argv(self.rb.parse(["--no-compile"])), ["--no-compile"])
+        self.assertEqual(self.rb.build_argv(self.rb.parse([])), ["--compile", "dynamic"])  # fast-accum is explicit
+        for bad in (["--ms", "512", "--ms-each", "512"], ["--compile-mode", "bogus"]):  # refused with exit code 2
+            with mock.patch("sys.stderr"), self.assertRaises(SystemExit) as cm:
+                self.rb.parse(bad)
+            self.assertEqual(cm.exception.code, 2)
 
-            def local_entrypoint(self):
-                return lambda f: f
+    def test_run_id_starts_with_the_memory_size_prefix_and_has_no_gpu_option(self):
+        a = self.rb.parse([])
+        self.assertEqual(a.prefix, "gpu")
+        self.assertFalse(hasattr(a, "gpu"))  # the card is named by memory size in --prefix, never by a model
+        self.assertEqual(self.rb.run_id_for(self.rb.parse(["--prefix", "gpu80", "--smoke"]), "S"), "gpu80-smoke-S")
+        self.assertEqual(self.rb.run_id_for(self.rb.parse(["--prefix", "gpu80", "--tag", "full"]), "S"), "gpu80-full-S")
+        self.assertEqual(self.rb.run_shapes_for(self.rb.parse(["--smoke"])), ["T2-dryrun2", "Qwen3-30B-A3B"])
+        self.assertEqual(self.rb.run_shapes_for(self.rb.parse(["--only", "A1-design,B3-design"])), ["A1-design", "B3-design"])
+        self.assertEqual(self.rb.run_shapes_for(self.rb.parse(["--shapes", "x:1:2"])), self.rb.SHAPES + ["x"])
 
-        fake = types.ModuleType("modal")
-        fake.Image = types.SimpleNamespace(debian_slim=lambda *a, **k: Image())
-        fake.App = App
-        fake.Volume = types.SimpleNamespace(from_name=lambda *a, **k: object())
-        fake.is_local = lambda: local
-        saved_modal, saved_gpu = sys.modules.get("modal"), os.environ.get("GPU_CLASS")
-        sys.modules["modal"] = fake
-        if gpu_class is None:
-            os.environ.pop("GPU_CLASS", None)
-        else:
-            os.environ["GPU_CLASS"] = gpu_class
+    def test_one_process_per_shape_and_the_parts_are_joined_in_order(self):
+        rc, files = self.run_main(["--prefix", "gpu80", "--tag", "t", "--only", "B3-design,A1-design"])
+        self.assertEqual(rc, 0)
+        self.assertEqual([c[c.index("--only") + 1] for c in self.calls], ["B3-design", "A1-design"])
+        (name,) = [n for n in files if n.endswith(".jsonl")]
+        self.assertTrue(name.startswith("gpu80-t-"))
+        self.assertEqual([json.loads(l)["shape"] for l in files[name].splitlines()], ["B3-design", "A1-design"])
+        log = json.loads(files[name[:-len(".jsonl")] + ".log"])
+        self.assertEqual([e["shape"] for e in log], ["B3-design", "A1-design"])
+        self.assertEqual([e["rc"] for e in log], [0, 0])
 
-        def restore():
-            if saved_modal is None:
-                sys.modules.pop("modal", None)
-            else:
-                sys.modules["modal"] = saved_modal
-            if saved_gpu is None:
-                os.environ.pop("GPU_CLASS", None)
-            else:
-                os.environ["GPU_CLASS"] = saved_gpu
-        self.addCleanup(restore)
-        spec = importlib.util.spec_from_file_location("modal_fp8_bench_under_test", self.PATH)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        self.image_calls = image_calls
-        return mod, declared, env_calls
+    def test_ms_each_runs_one_process_per_shape_and_m_in_order(self):
+        rc, files = self.run_main(["--prefix", "gpu80", "--only", "A1-design,B3-design", "--ms-each", "512,2048"])
+        self.assertEqual(rc, 0)
+        seen = [(c[c.index("--only") + 1], c[c.index("--ms") + 1]) for c in self.calls]
+        self.assertEqual(seen, [("A1-design", "512"), ("A1-design", "2048"), ("B3-design", "512"), ("B3-design", "2048")])
+        (name,) = [n for n in files if n.endswith(".jsonl")]
+        rows = [json.loads(l) for l in files[name].splitlines()]
+        self.assertEqual([(r["shape"], r["M"]) for r in rows], seen)
 
-    def test_gpu_class_is_read_from_the_environment(self):
-        mod, declared, env_calls = self.load("test-gpu-class")
-        self.assertEqual(mod.GPU_CLASS, "test-gpu-class")
-        self.assertEqual(declared["bench"]["gpu"], "test-gpu-class")
-        self.assertEqual(declared["nan_repro_fn"]["gpu"], "test-gpu-class")
-        self.assertIn({"GPU_CLASS": "test-gpu-class"}, env_calls)  # the container imports the file again and needs it
+    def test_a_failed_process_is_logged_and_main_returns_nonzero(self):
+        self.fail_shapes = {"A1-design"}
+        rc, files = self.run_main(["--only", "A1-design,B3-design"])
+        self.assertEqual(rc, 1)
+        (logname,) = [n for n in files if n.endswith(".log")]
+        self.assertEqual([e["rc"] for e in json.loads(files[logname])], [1, 0])
+        self.assertEqual(len(self.calls), 2)  # the next shape still ran
 
-    def test_env_comes_before_the_local_files_in_the_image(self):
-        # Modal refuses a build step (.env, .pip_install, ...) after .add_local_file: the image would not load
-        self.load("test-gpu-class")
-        calls = self.image_calls
-        self.assertIn("env", calls)
-        self.assertIn("add_local_file", calls)
-        self.assertLess(calls.index("env"), calls.index("add_local_file"))
-        self.assertEqual(calls[-1], "add_local_file")
+    def test_nan_repro_writes_a_prefixed_file(self):
+        rc, files = self.run_main(["--nan-repro", "--prefix", "gpu48"])
+        self.assertEqual(rc, 0)
+        (name,) = files
+        self.assertRegex(name, r"^nan-repro-gpu48-\d{8}-\d{6}\.jsonl$")
+        self.assertTrue(self.calls[0][1].endswith("nan_repro.py"))
+        self.nan_rc = 2  # a failing nan_repro.py: main returns nonzero and the file records the return code
+        rc, files = self.run_main(["--nan-repro", "--prefix", "gpu48"])
+        self.assertEqual(rc, 1)
+        self.assertIn("rc 2", list(files.values())[0])
 
-    def test_unset_gpu_class_stops_the_local_import(self):
-        with self.assertRaises(SystemExit) as cm:
-            self.load(None, local=True)
-        self.assertIn("GPU_CLASS", str(cm.exception))
-        self.assertIn("Nothing was launched", str(cm.exception))
-        with self.assertRaises(SystemExit):
-            self.load("", local=True)
-
-    def test_container_import_works_without_gpu_class(self):
-        mod, declared, _ = self.load(None, local=False)  # modal.is_local() is False inside the container
-        self.assertEqual(mod.GPU_CLASS, "")
-        self.assertIn("bench", declared)
-
-    def test_entrypoints_take_a_file_name_prefix_not_a_gpu_name(self):
-        import inspect
-        mod, _, _ = self.load("test-gpu-class")
-        for fn in (mod.main, mod.nan_repro):
-            params = inspect.signature(fn).parameters
-            self.assertIn("prefix", params)
-            self.assertNotIn("gpu", params)
-            self.assertEqual(params["prefix"].default, "gpu")
-
-    def test_main_and_nan_repro_name_the_raw_files_with_the_prefix(self):
-        mod, _, _ = self.load("test-gpu-class")
-        seen = {}
-
-        def remote(argv, run_id, shapes):
-            seen.update(argv=argv, run_id=run_id)
-            return {"seconds": 1.0, "log": [], "files": {f"{s}.jsonl": '{"a": 1}' for s in shapes}}
-        mod.bench = types.SimpleNamespace(remote=remote)
-        mod.nan_repro_fn = types.SimpleNamespace(remote=lambda: '{"x": 1}\n')
+    def test_a_real_process_gets_the_arguments_and_its_return_code_is_logged(self):
         with tempfile.TemporaryDirectory() as d:
-            mod.HERE = Path(d)
-            mod.main(prefix="gpu80", smoke=True)
-            self.assertTrue(seen["run_id"].startswith("gpu80-smoke-"))
-            self.assertNotIn("--fast-accum-both", seen["argv"])  # no longer guessed from a GPU name
-            self.assertTrue((Path(d) / "raw" / f"{seen['run_id']}.jsonl").is_file())
-            mod.main(prefix="gpu80", smoke=True, fast_accum_both=True)
-            self.assertIn("--fast-accum-both", seen["argv"])
-            mod.nan_repro(prefix="gpu48")
-            self.assertEqual(len(list((Path(d) / "raw").glob("nan-repro-gpu48-*.jsonl"))), 1)
+            stub = Path(d) / "stub_bench.py"  # stands in for fp8_bench.py: writes its own argv as one row
+            stub.write_text("import json, sys\n"
+                            "a = sys.argv[1:]\n"
+                            "open(a[a.index('--out') + 1], 'w').write(json.dumps(a) + '\\n')\n"
+                            "sys.exit(3 if 'B3-design' in a else 0)\n")
+            res = self.rb.bench(["--compile", "static"], "gpu80-t-S", ["A1-design", "B3-design"], [512],
+                                raw=Path(d) / "raw", script=stub)
+            self.assertEqual([e["rc"] for e in res["log"]], [0, 3])
+            argvs = [json.loads(l) for l in self.rb.assemble(res, ["A1-design", "B3-design"], [512]).splitlines()]
+            self.assertEqual([a[2:] for a in argvs], [["--only", s, "--compile", "static", "--ms", "512"]
+                                                     for s in ("A1-design", "B3-design")])
+            self.assertTrue(argvs[0][1].endswith("gpu80-t-S.parts/A1-design__M512.jsonl"))
 
-    def test_no_gpu_model_and_no_money_in_the_file(self):
+    def test_the_file_has_no_cloud_code_no_gpu_model_and_no_money(self):
         text = self.PATH.read_text()
+        imported = {n.names[0].name.split(".")[0] for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Import)}
+        imported |= {n.module.split(".")[0] for n in ast.walk(ast.parse(text)) if isinstance(n, ast.ImportFrom)}
+        self.assertLessEqual(imported, {"argparse", "json", "pathlib", "subprocess", "sys", "time"})  # standard library only
         self.assertIsNone(re.search(r"\b[HAB]\d{2,3}\b|\bL\d{1,2}(?:0S)?\b", text))  # card model names
         self.assertIsNone(re.search(r"\$\s?\d|\bUSD\b|pricing|0\.000\d", text, re.I))  # amounts, a price table
-        self.assertIn('os.environ.get("GPU_CLASS"', text)
+        self.assertNotIn("GPU_CLASS", text)  # no GPU class is chosen here: the script runs on the GPU it is started on
 
 
 class FakeCudaTests(unittest.TestCase):

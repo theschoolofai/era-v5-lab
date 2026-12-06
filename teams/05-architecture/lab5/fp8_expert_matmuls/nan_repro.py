@@ -6,7 +6,7 @@ then build torchao's tensorwise Float8Linear (fp8_bench.build_linear), run forwa
 (e5m2 dY^T x e4m3 x, torch._scaled_mm) on its own.
 
   python nan_repro.py                 # on a GPU with fp8 (sm_89+); prints one JSON line per case
-  GPU_CLASS=<class> modal run modal_fp8_bench.py::nan_repro --prefix gpu<GB>
+  python run_fp8_bench.py --nan-repro --prefix gpu<GB>   # writes raw/nan-repro-<prefix>-<stamp>.jsonl
 
 On an sm_89 GPU (torch 2.14.1+cu130, torchao 0.18.0) one scratch run of this test on 28 Nov gave
 24,576 of 393,216 non-finite dW entries for the static compile of the 512 -> 768 linear at M = 128 (NaN and inf

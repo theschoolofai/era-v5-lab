@@ -18,7 +18,7 @@ Three measurements (rows of the JSONL output, field "level"):
   numerics  error of y, dx and dW against an fp32 reference computed from the same bf16 inputs (TF32 off).
 
 The reference quantizers below run on any device (CPU tests use them); the GPU arms use torchao's kernels.
-Run on a GPU with fp8 tensor cores (sm_89 Ada such as L4, sm_90 Hopper such as H100):
+Run on a GPU with fp8 tensor cores (compute capability 8.9 or 9.0):
 
   python fp8_bench.py --out raw/<gpu>.jsonl            # full sweep
   python fp8_bench.py --out raw/smoke.jsonl --smoke    # two shapes, a few seconds
@@ -146,7 +146,7 @@ def emulated_gemm(a: torch.Tensor, bt: torch.Tensor, kind_a: str, kind_b: str, d
     """C = A @ Bt.T with both operands quantized as fp8 and the product taken in fp32.
 
     This is the exact value an fp8 GEMM with fp32 accumulation computes (up to summation order). Hardware
-    "fast accumulation" (Hopper) can add error on top of this; the GPU numerics rows measure that.
+    "fast accumulation" (compute capability 9.0) can add error on top of this; the GPU numerics rows measure that.
     pow2 rounds row scales to powers of 2 (only used with kind "row").
     """
     qa, sa = quant_rowwise(a, dtype_a, pow2) if kind_a == "row" else QUANT[kind_a](a, dtype_a)
