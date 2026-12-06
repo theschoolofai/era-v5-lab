@@ -3,6 +3,7 @@ clean.json: clean = teams/01-data-a/spec_v1_3/clean.py, clean_sha256 = 5136c82d1
 sha256(teams/01-data-a/spec_v1_3/clean.py) = 5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a
 PASS  clean.json names spec_v1_3/clean.py
 PASS  clean.json pin equals the file's sha256
+PASS  the pin and the file's sha256 are the frozen R6 cleaner v1.3 (FROZEN_R6_CLEANER_SHA256, as pinned by #1502)  (5136c82d)
 PASS  README_clean.md records the same pin
 PASS  clean.py says CLEANER_VERSION = "1.3"
 PASS  prepare_run.py takes the clean settings from pipeline/clean.json
@@ -16,7 +17,7 @@ PASS  refuse_unknown_packs passes the 38 registered packs
 PASS  refuse_unknown_packs refuses an unregistered pack
 PASS  clean() raises on an unregistered pack
 
-14 of 14 checks pass
+15 of 15 checks pass
 exit: 0
 
 ################ python -I teams/01-data-a/spec_v1_3/build/build_clean.py --out <tmp>/clean.py  (rebuild from specv1_3.md)
