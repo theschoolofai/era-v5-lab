@@ -6,8 +6,9 @@ Two stand-in packages of the final dictionary's layout (make_stand_in_dictionary
 the 12 forced rows of #1510, 156,883 extra rows; 1,287,967 rows), made in a temporary folder that is deleted at the end:
   plain          the p1536 rows as KE2's frozen table has them;
   zero_specials  the 356 special tokens as one zero byte, to show what the report says if the real package writes them so.
-Each is built by a child process (build_dictionary_table.py with --expect-dictionary-sha256 any: a stand-in is not the
-final dictionary), which reports its wall time and its own peak memory (ru_maxrss where the resource module exists, else
+Each is built by a child process from both inputs, the plain byte table (in #1510's export format) and the package, with
+the stand-in's duplicate_rows.tsv (build_dictionary_table.py checks B1 to B3, P1 to P5, R1, R2 and D1; the sha256 pins are
+the stand-in's own, not the final dictionary's), which reports its wall time and its own peak memory (ru_maxrss where the resource module exists, else
 the operating system's peak-memory counter for the process). Counts and hashes only.
 """
 
@@ -31,7 +32,8 @@ import json, sys, time
 sys.path.insert(0, sys.argv[1])
 import build_dictionary_table as bdt
 t = time.perf_counter()
-rec = bdt.build(sys.argv[2], sys.argv[3], expect_sha256=None)
+rec = bdt.build(sys.argv[3], dictionary=sys.argv[2], byte_table=sys.argv[2] + "/byte_table", expect_sha256=None,
+                expect_table=None, duplicate_rows=sys.argv[2] + "/duplicate_rows.tsv")
 seconds = time.perf_counter() - t
 if sys.platform == "win32":
     import ctypes

@@ -16,6 +16,8 @@ Files, as #1510's package_dictionary.sh writes them: MANIFEST.json (make_diction
 by the same rule as build_dictionary_table.manifest_digest), tokenizer_p1536.json (Team 3's release), spec.json,
 golden/{golden_in.jsonl, golden_ids.sha256}, tables/{meta.json, inv.u32, units_bytes.pkl} and small stand-ins for the
 encoder's tables (atoms.bin, left.u32, right.u32, rowpos.u32, rules.u32, uni.txt), which the builder hashes but does not read.
+And, as #1510's export scripts write them next to the package: byte_table/{byte_table_lengths.u8, byte_table_bytes.bin,
+byte_table_offsets.u32, byte_table.sha256} (export_byte_table.py's format) and duplicate_rows.tsv (export_tokenizer_json.py's).
 """
 
 from __future__ import annotations
@@ -79,6 +81,22 @@ def make(out, units: int = 1_000_000, extra: int = 156_883, shared: int = 25, ze
     (out / "golden").mkdir(exist_ok=True)
     with open(out / "tables/units_bytes.pkl", "wb") as f:
         pickle.dump(rows, f, protocol=4)
+    bt = out / "byte_table"  # the plain byte table, in #1510's export_byte_table.py format
+    bt.mkdir(exist_ok=True)
+    ln = np.array([len(b) for b in rows], np.uint8)
+    off = np.zeros(V + 1, "<u4")
+    off[1:] = np.cumsum(ln.astype(np.uint64)).astype("<u4")
+    ln.tofile(bt / "byte_table_lengths.u8")
+    off.tofile(bt / "byte_table_offsets.u32")
+    (bt / "byte_table_bytes.bin").write_bytes(b"".join(rows))
+    with open(bt / "byte_table.sha256", "w", encoding="utf-8", newline="\n") as f:
+        f.write(f"rows {V}\n")
+        for n in bdt.TABLE_FILES:
+            f.write(f"{bdt.sha256_file(bt / n)}  {n}\n")
+    with open(out / "duplicate_rows.tsv", "w", encoding="utf-8", newline="\n") as f:  # export_tokenizer_json.py's format
+        f.write("id\tfirst_id_with_same_bytes\n")
+        for i, j in bdt.repeats_of(rows):
+            f.write(f"{i}\t{j}\n")
     np.arange(V, dtype="<u4").tofile(out / "tables/inv.u32")
     meta = {"NG": bdt.NG, "maxid": V - 1, "V": V, "rounds": 300, "K": units, "cap": bdt.POS_DIM, "forced": FORCED,
             "stand_in": "T04 make_stand_in_dictionary.py, not the real dictionary"}

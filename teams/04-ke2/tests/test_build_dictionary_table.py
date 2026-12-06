@@ -44,8 +44,24 @@ def remanifest(root: Path) -> dict:
     return m
 
 
-def build(root, out):
-    return bdt.build(root, out, expect_sha256=None)
+def build(root, out, **kw):
+    """The table from the package alone (P1 to P5), as a stand-in: no dictionary_sha256 pin."""
+    return bdt.build(out, dictionary=root, expect_sha256=None, **kw)
+
+
+def build_plain(root, out, **kw):
+    """The table from the plain byte table alone (B1, B2), checked against the stand-in's own byte_table.sha256."""
+    m = json.loads((root / "MANIFEST.json").read_text(encoding="utf-8"))
+    return bdt.build(out, byte_table=root / "byte_table", expect_table=None, dictionary_sha256=m["dictionary_sha256"],
+                     units=UNITS, **kw)
+
+
+def rewrite_table_sha256(root: Path) -> None:
+    """The stand-in's byte_table.sha256 written again after a deliberate change, so that only the change is wrong."""
+    bt = root / "byte_table"
+    V = len(np.fromfile(bt / "byte_table_lengths.u8", np.uint8))
+    (bt / "byte_table.sha256").write_text(f"rows {V}\n" + "".join(f"{bdt.sha256_file(bt / n)}  {n}\n" for n in bdt.TABLE_FILES),
+                                          encoding="utf-8")
 
 
 def test_the_dictionary_sha256_rule_gives_1510s_value():
@@ -76,7 +92,7 @@ def test_a_package_gives_a_table_with_its_rows_one_per_id(tmp_path):
         t.row(rec["layout"]["forced_rows"][1]).decode()] == stand_in.FORCED
     f = rec["p1536_rows_against_the_frozen_table"]
     assert (f["equal"], f["differ"]) == (131_072, 0)
-    assert rec["shared_rows"]["dictionary_rows_equal_to_a_p1536_row"] == 25  # the stand-in's --shared rows
+    assert rec["shared_rows"]["repeats"] == rec["shared_rows"]["repeats_of_a_p1536_row"] == 25  # the stand-in's --shared
     assert rec["shared_rows"]["eos_row"] == {"id": 130_822, "bytes": b"<|endoftext|>".hex(" "), "is_endoftext": True,
                                              "other_ids_with_the_same_row": 0}
     assert rec["table"]["content_sha256"] == t.sha256()
@@ -94,7 +110,9 @@ def test_the_same_package_gives_the_same_table(tmp_path):
 def test_the_final_pin_refuses_any_other_dictionary(tmp_path):
     root, _ = small(tmp_path)
     with pytest.raises(bdt.PackageError, match="expected 12940ddad79d"):
-        bdt.build(root, tmp_path / "out")  # the default: the final dictionary's dictionary_sha256
+        bdt.build(tmp_path / "out", dictionary=root)  # the default: the final dictionary's dictionary_sha256
+    with pytest.raises(bdt.PackageError, match=r"byte_table_lengths\.u8: sha256 .*, expected 41559201fd0e"):
+        bdt.build(tmp_path / "out", byte_table=root / "byte_table")  # the default: #1510's sha256 of the final byte table
     assert not (tmp_path / "out").exists()
 
 
@@ -189,10 +207,69 @@ def test_special_tokens_written_as_a_zero_byte_are_reported_not_refused(tmp_path
     rec = build(root, tmp_path / "out")
     f = rec["p1536_rows_against_the_frozen_table"]
     assert (f["differ"], f["differ_special"], f["equal"]) == (356, 356, 131_072 - 356)
-    assert f["first_differences"][0]["package"] == "00"
+    assert f["first_differences"][0]["row"] == "00"
     eos = rec["shared_rows"]["eos_row"]
     assert eos["is_endoftext"] is False and eos["bytes"] == "00"
     assert eos["other_ids_with_the_same_row"] == rec["shared_rows"]["zero_byte_rows"] - 1 >= 355
+
+
+def test_the_pins_of_the_final_byte_table_are_1510s():
+    """FINAL_BYTE_TABLE is #1510's docs/byte_table.sha256 (tests/data/byte_table_1510_indic3.sha256), line for line."""
+    assert bdt.read_table_sha256(TEAM / "tests/data/byte_table_1510_indic3.sha256") == bdt.FINAL_BYTE_TABLE
+    assert bdt.FINAL_BYTE_TABLE["rows"] == 1_287_967 and len(bdt.FINAL_DUPLICATE_ROWS_SHA256) == 64
+
+
+def test_the_plain_byte_table_gives_the_same_table_as_the_package(tmp_path):
+    """#1510: Team 4's table builder reads the plain byte table (no pickle). Alone, with the package, or the package alone:
+    one table."""
+    root, m = small(tmp_path)
+    plain = build_plain(root, tmp_path / "plain")
+    pkg = build(root, tmp_path / "pkg")
+    both = bdt.build(tmp_path / "both", dictionary=root, byte_table=root / "byte_table", expect_sha256=None,
+                     expect_table=None)
+    assert plain["table"]["content_sha256"] == pkg["table"]["content_sha256"] == both["table"]["content_sha256"]
+    assert "B3 the byte table and the package give the same rows" in both["checks"]
+    assert plain["dictionary_sha256"] == m["dictionary_sha256"] and plain["inputs"]["byte_table"]["rows"] == plain["vocab_size"]
+    assert plain["inputs"]["byte_table"]["is_the_final_dictionarys"] is False
+    with pytest.raises(bdt.PackageError, match="needs --dictionary or --dictionary-sha256"):  # which dictionary is it for?
+        bdt.build(tmp_path / "o", byte_table=root / "byte_table", expect_table=None)
+    with pytest.raises(bdt.PackageError, match="give --byte-table"):
+        bdt.build(tmp_path / "o")
+
+
+def test_a_changed_byte_table_is_refused(tmp_path):
+    root, _ = small(tmp_path)
+    bt = root / "byte_table"
+    data = bytearray((bt / "byte_table_bytes.bin").read_bytes())
+    data[1000] ^= 1
+    (bt / "byte_table_bytes.bin").write_bytes(bytes(data))
+    with pytest.raises(bdt.PackageError, match=r"byte_table_bytes\.bin: sha256"):  # B1
+        build_plain(root, tmp_path / "out")
+    rewrite_table_sha256(root)  # the same changed byte, now with matching sha256: the two inputs disagree
+    with pytest.raises(bdt.PackageError, match="the byte table and units_bytes.pkl differ at row"):  # B3
+        bdt.build(tmp_path / "out", dictionary=root, byte_table=bt, expect_sha256=None, expect_table=None)
+    off = np.fromfile(bt / "byte_table_offsets.u32", "<u4")
+    off[5] += 1
+    off.tofile(bt / "byte_table_offsets.u32")
+    rewrite_table_sha256(root)
+    with pytest.raises(bdt.PackageError, match="offsets.u32 does not agree"):  # B2
+        build_plain(root, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_repeated_rows_are_checked_against_duplicate_rows_tsv(tmp_path):
+    """D1: the rows that repeat an earlier row's bytes must be exactly the duplicate_rows.tsv's (#1510 lists 85,488)."""
+    root, _ = small(tmp_path)
+    rec = build_plain(root, tmp_path / "a", duplicate_rows=root / "duplicate_rows.tsv")
+    assert rec["duplicate_rows_file"]["rows"] == rec["shared_rows"]["repeats"] == 25
+    assert rec["duplicate_rows_file"]["is_1510s"] is False and "D1 the repeated rows are the duplicate_rows.tsv's" in rec["checks"]
+    lines = (root / "duplicate_rows.tsv").read_text(encoding="utf-8").splitlines()
+    (root / "duplicate_rows.tsv").write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")  # one repeat left out
+    with pytest.raises(bdt.PackageError, match="24 repeated rows listed, 25 in the rows"):
+        build_plain(root, tmp_path / "b", duplicate_rows=root / "duplicate_rows.tsv")
+    (root / "duplicate_rows.tsv").write_text("a\tb\n", encoding="utf-8")
+    with pytest.raises(bdt.PackageError, match="not a duplicate_rows.tsv"):
+        build_plain(root, tmp_path / "c", duplicate_rows=root / "duplicate_rows.tsv")
 
 
 def test_main_builds_or_stops_with_a_message(tmp_path, capsys):
