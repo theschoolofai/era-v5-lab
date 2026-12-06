@@ -88,7 +88,7 @@ The release credits the sources that the main run reads. The run record of the d
 |---|---|---|
 | Each file of training data that the release names | The `sha256` column of `source_list_v1_files*.csv`, at the pinned revision | Data B |
 | The frozen tokenizer and its settings | `teams/03-tokenizer/release/SHA256SUMS`. `release/public_repo/layout.json` also holds the sha256 of `tokenizer.json` | Tokenizer |
-| The chat template | Post-training's and Quantization's copies have the same sha256 (checked on 6 Dec 2026) | Post-training, Quantization |
+| The chat template | The tokenizer's `tokenizer_config.json` holds it, and `SHA256SUMS` lists that file. Post-training's and Quantization's `chat_template.jinja` hold the same template (checked on 6 Dec 2026) | Tokenizer, Post-training, Quantization |
 | The model folder for Hugging Face | `SHA256SUMS`, which `model_release.py --assemble` writes | Release |
 | The public repository | `SHA256SUMS` and `SOURCE_COMMIT`, which `public_repo.py --out` writes | Release |
 | The weights and the other downloads | The upload checklist in `release/publish_plan.md`. Each hash goes into the decision log before the file goes public | TSAI, Quantization, Release |
@@ -106,7 +106,7 @@ Release ticks each line when its evidence is in place.
 - [ ] `check_style.py --numbers` gives 0 errors on every public file.
 - [ ] TSAI has decided the model licence, the model name and what is released.
 - [ ] Every data source is credited, with its licence (`teams/10-post-training/licences/licence_table.md`).
-- [ ] Every source that the main run reads is in Data B's source list, with its pinned revision, its licence and a sha256 for each file.
+- [ ] Every source that the main run reads is in Data B's source list, with its pinned revision and its licence. Each file has a sha256, except the gated sources, whose sha256 stays open until access is decided.
 - [ ] The model card says how the lab handled personal data, and gives the safety evaluation summary.
 - [ ] The decision log lists every decision, experiment and job, with its evidence.
 - [ ] The downloads match the upload checklist in `release/publish_plan.md`, with a hash for each file.
