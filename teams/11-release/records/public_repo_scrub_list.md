@@ -3,7 +3,7 @@
 **Date:** 6 Dec 2026
 **Owner of this file:** Release
 
-`public_repo.py --scrub` wrote this list from main `c488f903`. Run it again for the current list.
+`public_repo.py --scrub` wrote this list from main `c7d5fdb6`. Run it again for the current list.
 
 ## What to clean, and how
 
@@ -37,7 +37,7 @@ file. The rule:
 
 | Team folder | Hardware names | Names of people | Machine names | Account ids or ARNs | IST time stamps | Home folder names | Run results | Held back, TSAI decides |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `01-data-a` | 2 | 70 | 4 | 0 | 5 | 0 | 191 | 0 |
+| `01-data-a` | 1 | 69 | 4 | 0 | 5 | 0 | 191 | 0 |
 | `02-data-b` | 6 | 62 | 0 | 0 | 10 | 0 | 0 | 0 |
 | `03-tokenizer` | 4 | 11 | 2 | 0 | 0 | 0 | 39 | 0 |
 | `04-ke2` | 3 | 1 | 0 | 0 | 0 | 0 | 0 | 31 |
@@ -49,7 +49,7 @@ file. The rule:
 | `10-post-training` | 11 | 69 | 0 | 0 | 5 | 0 | 80 | 11 |
 | `11-release` | 0 | 8 | 1 | 0 | 2 | 0 | 0 | 0 |
 | `12-quantization` | 3 | 0 | 0 | 0 | 0 | 1 | 2 | 5 |
-| **All** | 44 | 270 | 20 | 1 | 28 | 1 | 368 | 88 |
+| **All** | 43 | 269 | 20 | 1 | 28 | 1 | 368 | 88 |
 
 Each count is a number of files. The line in the lists below is the first one found, so check the whole file.
 Held-back files wait for TSAI's decision, not for a clean-up, so they are only counted here.
@@ -79,7 +79,6 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `mix/check/mixes_d6_v1.json` | a person's name | 2 |
 | `mix/d6_mix_v1.md` | an IST time stamp | 9 |
 | `mix/first_1t_supply_gap.md` | a person's name | 55 |
-| `mix/proxy/README.md` | a hardware name | 263 |
 | `mix/results/d6_v1/analysis/check/prelaunch.md` | an IST time stamp | 3 |
 | `pipeline/README.md` | a person's name | 48 |
 | `pipeline/assets/review-map.svg` | a person's name | 3 |
@@ -90,7 +89,6 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `pipeline/tests/test_ledger.py` | a person's name | 533 |
 | `pipeline/tests/test_part_invariants.py` | a person's name | 598 |
 | `pipeline/tests/test_reconcile_shards.py` | a person's name | 303 |
-| `pipeline/tests/test_run_pipeline.py` | a person's name | 1525 |
 | `quality/d7_anneal_v1.md` | a person's name | 6 |
 | `rules/registry.html` | a person's name | 55 |
 | `rules/registry.json` | a person's name | 6 |
