@@ -401,3 +401,28 @@ def test_r2_items_fit_a_1024_token_window():
         texts = [item.prompt + choice for item in items for choice in item.choices]
         longest = max(longest, *(len(e.ids) for e in tokenizer.encode_batch(texts, add_special_tokens=False)))
     assert longest + 1 <= 1024      # plus the start token
+
+
+# ---- stage values (TSAI, 6 Dec): the batch follows the model's block_size unless given ----------------------------------
+
+def test_the_scorer_has_no_fixed_batch():
+    args = minibench_lab.scorer_parser().parse_args(
+        ["--model-config", "m", "--tokenizer", "t", "--tokenizer-sha256", "s", "--byte-table", "b", "--profile", "quick",
+         "--cache", "c"])
+    assert args.max_batch_tokens is None
+
+
+@pytest.mark.parametrize("block_size", [16, 2048, 4096, 4097, 8192, 131072])
+@pytest.mark.parametrize("given", [None, 512, 65536])
+def test_the_batch_holds_a_full_window_unless_given(block_size, given):
+    import lm_eval_lab
+
+    if str(lm_eval_lab.HARNESS05) not in sys.path:
+        sys.path.append(str(lm_eval_lab.HARNESS05))
+    from week2.evaluation import EVAL_BATCH_TOKENS
+
+    scorer = minibench_lab.MiniBenchmark.__new__(minibench_lab.MiniBenchmark)
+    scorer.a, scorer.m = SimpleNamespace(max_batch_tokens=given), {"block_size": block_size}
+    expected = given if given is not None else max(EVAL_BATCH_TOKENS, block_size)
+    assert scorer.batch_tokens() == expected
+    assert given is not None or scorer.batch_tokens() >= block_size   # Team 5's evaluate() needs a window to fit

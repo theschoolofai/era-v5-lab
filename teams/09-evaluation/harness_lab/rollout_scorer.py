@@ -104,8 +104,9 @@ def minibench_argv(job: Job, a) -> list[str]:
     argv = [sys.executable, str(a.minibench), "--profile", a.profile, "--rule", a.rule, "--device", a.device,
             "--model-config", str(job.model_config), "--weights-safetensors", str(job.weights),
             "--weights-sha256", job.sha256, "--step", str(job.step), "--out", str(job.out),
-            "--tokenizer", str(a.tokenizer), "--tokenizer-sha256", a.tokenizer_sha256, "--byte-table", str(a.byte_table),
-            "--max-batch-tokens", str(a.max_batch_tokens)]
+            "--tokenizer", str(a.tokenizer), "--tokenizer-sha256", a.tokenizer_sha256, "--byte-table", str(a.byte_table)]
+    if a.max_batch_tokens is not None:   # else minibench_lab.py's own default, which follows the model's block_size
+        argv += ["--max-batch-tokens", str(a.max_batch_tokens)]
     for cache in a.cache:
         argv += ["--cache", str(cache)]
     if a.heldout_root:
@@ -230,7 +231,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--byte-table", type=Path, required=True)
     p.add_argument("--cache", type=Path, action="append", required=True)
     p.add_argument("--heldout-root", type=Path)
-    p.add_argument("--max-batch-tokens", type=int, default=4096)
+    p.add_argument("--max-batch-tokens", type=int,
+                   help="minibench_lab.py --max-batch-tokens (default: minibench_lab.py's, which follows the model's block_size)")
     return p
 
 

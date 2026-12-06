@@ -562,6 +562,8 @@ class Team5Scorer:
         test_note = ([f"TEST RUN (--limit {a.limit}): not a result"] if a.limit else []) + self.unchecked
         lm = LabLM(model, self.art, block_size=self.m["block_size"], device=dev, bf16=bf16,
                    max_batch_tokens=a.max_batch_tokens, start=start_token(self.art, self.rule, self.m["vocab_size"]))
+        print(f"stage values: block_size {self.m['block_size']} (model config), at most {a.max_batch_tokens:,} padded tokens "
+              "per forward pass (a longer row gets a pass of its own)", flush=True)
         t0 = time.perf_counter()
         tm = task_manager(self.task_dirs, include_defaults=False)
         index_s = time.perf_counter() - t0
