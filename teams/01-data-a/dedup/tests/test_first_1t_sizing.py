@@ -65,6 +65,13 @@ def test_the_report_names_its_inputs_and_flags_what_does_not_fit_one_worker(tabl
     assert "documents 138 M" in out  # web 125 M + code 5 M + hi 7.5 M
 
 
+def test_the_sizes_are_21x6_and_without_the_duplicated_part():
+    # #1487: 2,420 of 1,409,779 documents in pairs; 21x6 band pairs and candidates (the code-heavy upper end / 9.4)
+    assert fs.IN_PAIRS == pytest.approx(2420 / 1409779, abs=1e-4)
+    assert (fs.BAND_PAIRS, fs.CANDIDATES) == (0.31, (0.035, 0.23))
+    assert fs.DEDUP_KB == 3.0   # measured: 3,018 B per document in a pair, the pairs included
+
+
 def test_the_r2b_table_gives_each_lane_its_disk_memory_and_hours(tables, capsys):
     rows = fs.sizing(*(fs.read_csv(p) for p in tables))
     text = fs.r2b(rows, workers=4)
@@ -75,8 +82,8 @@ def test_the_r2b_table_gives_each_lane_its_disk_memory_and_hours(tables, capsys)
     n = 125e6
     assert float(web[3]) == pytest.approx(n / 1e6, abs=0.1)                     # documents, M
     assert float(web[4]) == pytest.approx(n * 5.9e3 / 1e9, abs=1)                # signature files, low end, GB
-    assert float(web[7]) == pytest.approx(n * (16 + 2.9 * 16) / 1e9, abs=0.1)    # scratch, GB
-    assert float(web[9]) == pytest.approx(n * 0.034 * 1e3 / 1e9, abs=0.1)       # dedup step, GB (1 KB a document)
+    assert float(web[7]) == pytest.approx(n * (16 + 0.31 * 16) / 1e9, abs=0.1)   # scratch, GB (21x6 band pairs)
+    assert float(web[9]) == pytest.approx(n * 0.0017 * 3e3 / 1e9, abs=0.1)      # dedup step, GB (3 KB a document)
     one, many = float(web[10]), float(web[13])
     assert many == pytest.approx(one / 4, abs=0.02)
     assert next(x for x in lines if x.startswith("all lanes"))

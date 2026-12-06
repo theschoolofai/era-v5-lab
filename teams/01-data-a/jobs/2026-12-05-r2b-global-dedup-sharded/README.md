@@ -22,16 +22,21 @@ Every queue entry needs `"lane"`; `"lane_cap_b"` (billions of tokens) is optiona
 lane. The job refuses a queue without lanes, so a lane is never guessed. Lane names are free text: `web`, `code`, `math`,
 `science`, `code-adjacent`, `indic-hi`, `indic-bn`, and so on; `expected_lanes` in the config pins the set.
 
-Today's `stream_v1.py make-queue` writes no lane. Until it does, the lanes are added to `queue.jsonl` before streaming
-(the rehearsal does this, `jobs/logs/2026-12-05-r2b-rehearsal/run_r2b_rehearsal.sh`, `add_lanes`). The lasting fix is
-a lane (and cap) column in Team 2's source list that `make-queue` copies into each entry: a Team 2 change, to ask in G1 with this PR.
+`stream_v1.py make-queue --lanes teams/02-data-b/supply/source_list_v1_caps_1t.csv` (#1471) copies each pack's lane and
+`lane_cap_b` from #1406's approved caps table into the queue. Both configs set `lanes_file` to the same table, so R2b
+refuses a queued pack that is not in it or is in another lane there, a lane it does not list (a one-lane `indic`, say)
+and a cap that differs from the table's (a queue made from an older table). A queue may hold only some of the table's
+25 lanes (17 have packs queued today; 8 Indic lanes have cap 0). If restricted rows later get a cap of their own in a
+lane, the table itself is refused (two caps for one lane) until the lane has one cap.
 
 ## Settings
 
 - `buckets` (0: one per 20 M documents): each step-1 to step-3 job holds about one bucket. At the first 1T's 422 M
   documents that is 22 buckets and at most about 2 GB a job (`r2_scale_plan.md` section 5).
 - `workers`: jobs run at once. The last step (dedup.py over the documents in pairs) runs once, in the main process.
-- `bands` stays 32 x 4 until the Linux full-sample run confirms 21 x 6, as for `global_dedup.py`.
+- `bands` 21, `rows_per_band` 6 (TSAI, 5 Dec): the Linux full-sample run (#1487) gives the same drop list as 32 x 4
+  with 14x fewer candidates. The rehearsal log (`jobs/logs/2026-12-05-r2b-rehearsal/`) ran at 32 x 4; the equivalence
+  tests cover 21 x 6.
 - `keep_work` false: step 2's key files are deleted band by band once their pairs are out.
 
 ## Scope and what it leaves out

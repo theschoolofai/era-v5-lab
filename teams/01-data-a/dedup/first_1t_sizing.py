@@ -34,13 +34,19 @@ SIG_KB = (5.9, 7.2)        # signature files, KB per document
 RSS_KB = 1.26              # peak memory per document at 21x6 (full sample)
 READ_MB_S = 43             # reading the signature files, cold
 ONE_WORKER = (20e6, 40e6)  # documents: now, and after the Linux full-sample check
-# R2b (global_dedup_sharded.py), per document, from the same measurements (r2_scale_plan.md sections 2 and 3)
+# R2b (global_dedup_sharded.py) at 21x6 (TSAI, 5 Dec), per document, from the same measurements (r2_scale_plan.md
+# sections 2 and 3) and the Linux full-sample run without the duplicated part (85 parts, 1,409,779 documents, #1487)
 US_PER_DOC = 19            # load, H1, LSH and dedup, per document
 US_PER_CANDIDATE = 12      # exact Jaccard and rules, per candidate pair
-CANDIDATES = (0.49, 2.2)   # candidate pairs per document at 32x4 (all 38 packs; the code-heavy subset)
-BAND_PAIRS = 2.9           # band pairs per document before dedup, upper end of the two small runs (kept until step 3)
-IN_PAIRS = 0.034           # share of documents in a qualifying pair (all 38 packs, #1339 review)
-DEDUP_KB = 1.0             # dedup.py's memory per document in a pair (Python objects)
+C21 = 9.4                  # 32x4 -> 21x6 divides candidates by 9.4 to 14 (two measurements): the smaller, for headroom
+CANDIDATES = (0.035, round(2.2 / C21, 2))   # candidate pairs per document at 21x6: all 38 packs (49,566, #1487);
+                                            # the code-heavy subset (2.2 at 32x4, not measured at 21x6)
+BAND_PAIRS = round(2.9 / C21, 2)            # band pairs per document before dedup at 21x6, upper end: the code-heavy
+                                            # subset's 2.9 at 32x4 (all 38 packs measure 0.06 at 21x6, 0.68 at 32x4)
+IN_PAIRS = 0.0017          # share of documents in a qualifying pair: 2,420 of 1,409,779 (#1487). #1339's 3.4% counted a
+                           # byte copy of one part (train/ind-gu-fw2/part-00000_part1, 22,773 documents) twice
+DEDUP_KB = 3.0             # the last step's memory per document in a pair, the pairs included: 3,018 B measured at 1.1
+                           # pairs per document (jobs/logs/2026-12-05-r2b-21x6-sizing/measure_dedup_memory.py)
 H1_BYTES, KEY_BYTES = 44, 16   # step 1: (sha, row, lane) per document; step 2: (band key, row) per document of one band
 DOCS_PER_BUCKET = 20e6     # global_dedup_sharded.py's default: buckets = documents / 20 M
 # a lane without inventory packs that have a tokens-per-document size takes the supply list's packs of this part
@@ -162,8 +168,9 @@ def r2b(rows, workers=16):
     out += ["scratch: one band's keys and every band's candidate pairs per lane; all lanes adds step 1's (sha, row, lane) "
             f"of every document ({h1 / 1e9:.1f} GB). job RAM: the largest step 1 to 3 job at these buckets (more buckets, "
             "less). dedup RAM: step 4 runs once over the documents in pairs of every lane (H1 joins lanes), "
-            f"{IN_PAIRS:.1%} of documents at {DEDUP_KB:.0f} KB each. Time with workers assumes the store's read rate grows "
-            "with them. Estimates from the sizes measured on sample v0, not measured at scale, before cleaning; the Linux full-sample run measures them."]
+            f"{IN_PAIRS:.2%} of documents at {DEDUP_KB:.0f} KB each. Time with workers assumes the store's read rate grows "
+            "with them. 21x6. Estimates from the rates measured on sample v0 (the Linux full-sample run, #1487), not "
+            "measured at scale, before cleaning; a larger corpus usually holds more copies."]
     return "\n".join(out)
 
 

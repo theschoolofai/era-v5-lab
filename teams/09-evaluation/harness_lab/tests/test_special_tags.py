@@ -78,8 +78,10 @@ def test_tokenizer_units_ntokens_counts_the_tags_as_one_token_each():
 
 
 def test_default_encode_call_would_add_a_start_token_only_with_a_post_processor():
-    # verify_bpb_scorer.py:115 calls tok.encode(text) with the default. The tags split the same; a tokenizer with a
-    # BOS template would also get a start token. p1536 has no post-processor (checked below when the file is given).
+    # verify_bpb_scorer.py used to call tok.encode(text) with the default (it passes False since the #1483 review).
+    # The tags split the same; a tokenizer with a BOS template would also get a start token with the default call.
+    # p1536 has no BOS/EOS template (its post-processor is ByteLevel, which adds no tokens; checked below when the
+    # file is given).
     tok = toy(with_start=True)
     want = expected_ids(tok)
     assert tok.encode(TEXT).ids == [tok.token_to_id("<s>")] + want
@@ -87,7 +89,7 @@ def test_default_encode_call_would_add_a_start_token_only_with_a_post_processor(
 
 
 @pytest.mark.skipif(not os.environ.get("MINIBENCH_TOKENIZER"), reason="needs the frozen p1536 tokenizer.json")
-def test_real_p1536_splits_the_tags_and_has_no_post_processor():
+def test_real_p1536_splits_the_tags_and_adds_no_start_or_end_token():
     tok = Tokenizer.from_file(os.environ["MINIBENCH_TOKENIZER"])
     ids = {tag: tok.token_to_id(tag) for tag in TAGS}
     assert all(i is not None for i in ids.values())
@@ -136,15 +138,37 @@ EXPECTED = {
     "09-evaluation/harness_lab/minibench_gguf.py": ["False"],
     "09-evaluation/harness_lab/minibench_lab.py": [None, None],   # art.encode: Team 5's Artifacts.encode, which passes False
     "09-evaluation/harness_lab/tokenizer_units.py": ["False", "False"],
-    "09-evaluation/harness_lab/verify_bpb_scorer.py": [None],     # default call: see the start-token test above
+    "09-evaluation/harness_lab/verify_bpb_scorer.py": ["False"],
     "09-evaluation/harness_code_indic/run_codegen.py": ["False", "False"],
     "09-evaluation/harness_code_indic/codegen_2023_protocol.py": [None, "False"],   # HF tokenizer of the CodeGen run
     "05-architecture/harness/week2/artifacts.py": ["False"],      # Artifacts.encode, used by minibench_lab and val_bpb
 }
 
 
+# harness_code_indic/compare.py nests the same quote inside an f-string (PEP 701), so it needs Python 3.12. It is the
+# only file that may be skipped, and only on Python older than 3.12. Any other file that does not parse is a failure.
+NEEDS_PY312 = {"09-evaluation/harness_code_indic/compare.py"}
+PY312 = (3, 12)
+
+
+def parse_source(source, name, python=None):
+    """On Python older than 3.12 a SyntaxError in a file listed in NEEDS_PY312 gives None (the caller skips and names
+    it); any other SyntaxError, and any SyntaxError on 3.12 or newer, is raised. `name` is the path relative to TEAMS
+    (as_posix); `python` is the running version, and the tests pass another one."""
+    try:
+        return ast.parse(source, filename=name)
+    except SyntaxError:
+        if name in NEEDS_PY312 and tuple(python or sys.version_info[:2]) < PY312:
+            return None
+        raise
+
+
 def encode_calls(path):
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    """The add_special_tokens argument of each tokenizer encode call in `path`; None when the file is skipped (see
+    parse_source)."""
+    tree = parse_source(path.read_text(encoding="utf-8"), path.relative_to(TEAMS).as_posix())
+    if tree is None:
+        return None
     found = []
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -161,18 +185,41 @@ def encode_calls(path):
 
 def test_every_tokenizer_encode_call_is_listed():
     seen = {}
-    paths = sorted((TEAMS / "09-evaluation").rglob("*.py")) + [TEAMS / "05-architecture/harness/week2/artifacts.py"]
-    for path in paths:
+    skipped = []
+    for path in listed_paths():
         rel = path.relative_to(TEAMS).as_posix()
-        if "/tests/" in rel or path.name.startswith("test_"):
-            continue
         flags = encode_calls(path)
-        if flags:
+        if flags is None:
+            skipped.append(rel)
+        elif flags:
             seen[rel] = flags
     extra = sorted(set(seen) - set(EXPECTED))
     assert not extra, f"new tokenizer encode calls in {extra}: add them to special_tags_audit.md and EXPECTED"
+    expected = {rel: flags for rel, flags in EXPECTED.items() if rel not in skipped}   # a skipped file cannot be compared
     assert {rel: sorted(map(str, flags)) for rel, flags in seen.items()} == \
-        {rel: sorted(map(str, flags)) for rel, flags in EXPECTED.items()}
+        {rel: sorted(map(str, flags)) for rel, flags in expected.items()}
+    if skipped:
+        pytest.skip(f"Python {sys.version_info.major}.{sys.version_info.minor} cannot parse {skipped} (needs 3.12); "
+                    "the other files were checked")
+
+
+def listed_paths():
+    paths = sorted((TEAMS / "09-evaluation").rglob("*.py")) + [TEAMS / "05-architecture/harness/week2/artifacts.py"]
+    return [p for p in paths if "/tests/" not in p.relative_to(TEAMS).as_posix() and not p.name.startswith("test_")]
+
+
+def test_only_compare_py_may_be_skipped_and_only_on_python_older_than_3_12():
+    broken = "def f(:\n"
+    compare = next(iter(NEEDS_PY312))
+    assert parse_source(broken, compare, python=(3, 11)) is None      # allow-listed file, older Python: skipped
+    with pytest.raises(SyntaxError):                                  # allow-listed file, 3.12: a real problem
+        parse_source(broken, compare, python=PY312)
+    with pytest.raises(SyntaxError):                                  # any other file, older Python: fails
+        parse_source(broken, "09-evaluation/harness_lab/other.py", python=(3, 10))
+    with pytest.raises(SyntaxError):                                  # any other file, 3.12: fails
+        parse_source(broken, "09-evaluation/harness_lab/other.py", python=PY312)
+    assert parse_source("x = 1\n", compare, python=(3, 11)) is not None   # valid source is parsed
+    assert parse_source("x = 1\n", "09-evaluation/harness_lab/other.py", python=(3, 10)) is not None
 
 
 def test_the_audit_note_names_every_listed_file():

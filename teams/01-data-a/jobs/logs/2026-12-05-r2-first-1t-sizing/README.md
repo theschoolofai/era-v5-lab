@@ -1,5 +1,9 @@
 # R2: global dedup sizing for the first 1T tokens
 
+**Corrected:** the R2b sizes below used 32x4 band pairs and #1339's 3.4% of documents in pairs, which counted a
+byte-copied part twice (#1487). At 21x6 and without the copy: about 27 GB of scratch and 2.1 GB for the dedup step
+(`jobs/logs/2026-12-05-r2b-21x6-sizing/`).
+
 Ask (G1, Capstone Lab 6 priorities, 5 Dec): confirm global dedup production sizing.
 
 ## Result

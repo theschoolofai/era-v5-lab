@@ -113,8 +113,11 @@ removed once. Same signature files, same `drop_list.csv` and `global_dedup_summa
 its `--stamp` work unchanged.
 
 - **Lanes come from the queue.** Every queue entry needs `"lane"` (and may carry `"lane_cap_b"`, billions of tokens,
-  the same for a lane's entries), because the lane shares are not final; a queue without them is refused. `expected_lanes`
-  pins the set when wanted.
+  the same for a lane's entries), because the lane shares are not final; a queue without them is refused. With
+  `lanes_file` (the job configs set #1406's `teams/02-data-b/supply/source_list_v1_caps_1t.csv`), every queued part's
+  pack must be in that table with the queue's lane, and each lane's cap must be the table's: a one-lane `indic` queue, a
+  misspelled lane or a queue made from another caps table is refused; a queue holding only some of its lanes runs. A
+  NaN, infinite or negative cap is refused. `expected_lanes` pins the exact set when wanted.
 - **Steps, each a list of resumable jobs** (a `.done` file per job; a stopped run starts where it stopped; another run's
   work folder is refused): plan (the store and every part's files, checked in parallel), H1 by sha bucket, LSH band by
   band per lane by key bucket (a band's files are deleted once its pairs are out), verify per lane and row range, then
@@ -125,18 +128,23 @@ its `--stamp` work unchanged.
   alone for H2, with its H1 over all parts, through one dedup.py run (`tests/test_global_dedup_sharded.py`). Bucket
   counts, job sizes, workers, star buckets and 21x6 do not change it.
 - **Not in the scope**: near duplicates across lanes (the summary says so in `not_applied`), and H3 as before.
-- **Memory**: no step holds the corpus. The last step holds the documents in qualifying pairs (3.4% of documents on
-  sample v0, about 1 KB each in dedup.py), over all lanes at once because H1 joins lanes.
+- **Memory**: no step holds the corpus. The last step holds the documents in qualifying pairs (0.17% of documents on
+  sample v0 without its duplicated part, #1487; about 3 KB each with the pairs, measured in
+  `jobs/logs/2026-12-05-r2b-21x6-sizing/`), over all lanes at once because H1 joins lanes.
+- **Bands**: 21x6 (TSAI, 5 Dec), in the job's config: on the full sample it gives the same drop list as 32x4 with 14x
+  fewer candidates (#1487).
 
 Config of the rehearsal run: `jobs/2026-12-05-r2b-global-dedup-sharded/`; its log: `jobs/logs/2026-12-05-r2b-rehearsal/`.
 
 **Limits of R2b, as built.**
 - **Tested small.** Equivalence is proven on made-up parts and on the rehearsal stores (at most 294 documents); the
-  per-lane RAM, disk and time for the first 1T are estimates from the full sample's measured sizes, not measured at scale. Next: R2b on the
-  full sample (1.43 M documents, signed in format 3) next to `global_dedup.py`, on Linux, to measure them.
-- **The last step is one process.** dedup.py runs once over the documents in qualifying pairs of every lane (about 14 GB
-  at the first 1T if 3.4% of documents are in pairs, as on sample v0; a corpus with more copies needs more), and it also
-  holds the qualifying pairs themselves as Python objects, which the sizing does not count yet. Splitting it by connected
+  per-lane RAM, disk and time for the first 1T are estimates from the full sample's measured sizes, not measured at
+  scale. On the full sample (1,409,779 documents without its duplicated part, format 3, Linux) R2b equals
+  `global_dedup.py` byte for byte at 32x4 and 21x6 (#1487).
+- **The last step is one process.** dedup.py runs once over the documents in qualifying pairs of every lane (about 2.1 GB
+  at the first 1T if 0.17% of documents are in pairs, as on sample v0 without its duplicated part, #1487, at 3.0 KB a
+  document with the pairs included, measured; #1461's "about 14 GB" came from #1339's 3.4%, which counted a byte-copied
+  part twice, at an assumed 1 KB; a corpus with more copies, or more pairs per document, needs more). Splitting it by connected
   component is designed (`r2_scale_plan.md`, section 3, stage 6), not built.
 - **A verify job holds its pairs' documents.** About 50 bytes a document in its pairs, plus the pairs: the sizing's
   "largest job" counts step 2's buckets, and a verify job of a large lane can be larger. More buckets make both smaller.

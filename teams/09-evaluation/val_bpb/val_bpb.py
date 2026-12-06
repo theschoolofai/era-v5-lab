@@ -215,16 +215,25 @@ def ids_above_p1536(ds) -> int:
     return sum(t >= P1536_VOCAB for _, target, _ in ds.windows for t in target)
 
 
+def dictionary_ids(ds, art) -> int:
+    """Scored ids above p1536 that are not added tokens of the tokenizer.json. The forced rows (<EMAIL>, " <EMAIL>", ...,
+    Lab 6) are added tokens, or vocab pieces the HF tokenizer has no merges for (the leading-space rows in the synthetic
+    indic3 test): an added token is matched first, so it shows nothing about reaching dictionary units."""
+    tokenizer = getattr(art, "tokenizer", None)
+    added = set(tokenizer.get_added_tokens_decoder()) if tokenizer is not None else set()
+    return sum(t >= P1536_VOCAB and t not in added for _, target, _ in ds.windows for t in target)
+
+
 def score_jsonl(t5: Team5, model, art, path: Path, seq_len: int, device: str, amp, sources: Path | None = None,
                 rule: str = "production", max_batch_tokens: int | None = None):
     ds = text_windows(t5, art, path, seq_len, sources, rule)
     above = ids_above_p1536(ds)
-    if len(art.lengths) > P1536_VOCAB and not above:
+    if len(art.lengths) > P1536_VOCAB and not dictionary_ids(ds, art):
         # Text is encoded here by the tokenizer.json, not by the production encoder. If it never reaches a dictionary id,
         # the model would be scored on a segmentation it was not trained on.
         sys.exit(f"{path.name}: the vocabulary has {len(art.lengths):,} ids, but this tokenizer.json gave none above "
-                 f"p1536's {P1536_VOCAB:,}, so it does not encode as the production encoder does. Score production-encoded "
-                 "shards with --shards")
+                 f"p1536's {P1536_VOCAB:,} other than its added tokens, so it does not encode as the production encoder "
+                 "does. Score production-encoded shards with --shards")
     t0 = time.perf_counter()
     result = t5.evaluate(model, ds, 1, device, amp, max_batch_tokens=max_batch_tokens or t5.EVAL_BATCH_TOKENS)
     return result, time.perf_counter() - t0, ds.document_count, above
@@ -639,9 +648,9 @@ def parse(argv=None):
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--max-docs-per-pack", type=int, help="test only: score the first N docs of each pack")
     ap.add_argument("--max-batch-tokens", type=int, help="tokens per scoring batch (default: Team 5's EVAL_BATCH_TOKENS, "
-                    "4096). Team 5 scores the exact head 512 tokens at a time; at the 1,131,084-id production vocabulary "
-                    "that is about 8 GB more (CPU, float32: 9.2 GiB peak at 512, 2.2 GiB at 64), so lower it on a small "
-                    "device. The bits do not change")
+                    "4096). Team 5 scores the exact head 512 tokens at a time; at the 1,287,967-id production "
+                    "vocabulary (indic3) that is about 8 GB more (CPU, float32: 9.9 GiB peak at 512, 2.7 GiB at 64), so "
+                    "lower it on a small device. The bits do not change")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     if a.jsonl and not a.sources:
