@@ -38,6 +38,9 @@ stays a sample of the list):
            self-immolation), CONVICTED_OR_VIOLENT_DEATH (the third review's rule: a conviction or a non-natural
            manner of death on Wikidata), ORG_DROP (a former armed group, a campaign tour), and more ids in CRIME_QIDS and
            READER_DROP.
+  #1224    SAME_WORDS_REVIEW (114 ids from the Data B review) and SAME_WORDS_SWEEP (33 more found the same way): a
+           generic word translated instead of spelled (வங்கி / Bank), or a word on one side only. ZWNJ_LABELS puts back
+           the ZWNJ the query answers drop.
 """
 import argparse, csv, difflib, hashlib, json, os, random, re, sys, time, unicodedata, urllib.parse, urllib.request
 
@@ -68,11 +71,15 @@ DROP = {  # checked by hand in v1: not a name, or a wrong English label on Wikid
     "Q1860": "language", "Q5885": "language", "Q13267": "language", "Q11708": "region", "Q771405": "region",
     "Q499481": "tectonic plate", "Q213394": "event", "Q242036": "proposed state", "Q3048097": "sport",
     "Q1639576": "transit system", "Q912158": "movement",
-    "Q982109": "English label vandalised ('Mayank jangid' for M. S. Swaminathan)",
+    "Q982109": "English label vandalised (a personal name, not M. S. Swaminathan)",
     "Q913399": "English label wrong ('Kudanthaiyan' for Kumbakonam)", "Q2837501": "English label wrong (AIMIM)",
     "Q7445882": "English label is not a clean name",
 }
-TA_OK = re.compile(r"^[஀-௿ .\-'’\u200c\u200d]+$")  # ZWNJ/ZWJ allowed (none occur in the 29 Nov answers)
+TA_OK = re.compile(r"^[஀-௿ .\-'’\u200c\u200d]+$")  # ZWNJ/ZWJ allowed
+# The query answers drop a ZWNJ that the item's own label keeps (#978, #1224). These are the Tamil labels from
+# wbgetentities (2 Dec 2026) for the 3 sampled items whose label has one: ் U+200C ஷ.
+ZWNJ_LABELS = {"Q12418521": "குர்பக்\u200cஷ் சிங் தில்லான்", "Q5071154": "ஜனாதிபத்திய சம்ரக்\u200cஷண சமிதி",
+               "Q1754493": "சாக்\u200cஷி"}
 LATN_OK = re.compile(r"^[A-Za-zÀ-ɏḀ-ỿ .,\-'’&–]+$")
 ZW = re.compile("[\u200b\u2060\ufeff]")  # zero-width space, word joiner, BOM: dropped (ZWNJ/ZWJ are kept)
 
@@ -104,6 +111,32 @@ CRIME_QIDS |= {"Q3358510",  # assassinated (homicide victim; Wikidata has no P11
 PERSON_DROP = {"Q113674214": "minor (born 2012)", "Q71123008": "minor (born 2011)",
                "Q19806082": "known for a self-immolation (reader's call)"}
 ORG_DROP = {"Q3537310": "former armed group (reader's call)", "Q121626817": "not an organisation (a campaign tour)"}
+SAME_WORDS_REVIEW = {  # #1224 / Data B review of #1086 at e51a340e: 114 pairs that break the same-words rule
+    # a name word or a generic word on one side only (27)
+    "Q3518417", "Q1810136", "Q7317733", "Q1707403", "Q17082443", "Q7261360", "Q105927247", "Q131914394", "Q2668720",
+    "Q7928160", "Q3520124", "Q117197653", "Q7262240", "Q19965935", "Q7908897", "Q67549284", "Q216239", "Q17076035",
+    "Q4813262", "Q6406504", "Q7909264", "Q7920122", "Q110654720", "Q15180878", "Q18109822", "Q116884988", "Q65006117",
+    # a generic word translated, not spelled (87): Bank 29, River 22, Gram Panchayat 22, School 7, Falls 4, College 3
+    "Q1653258", "Q631047", "Q2003549", "Q2003789", "Q2018840", "Q2040404", "Q2003611", "Q2044983", "Q19882235",
+    "Q2040394", "Q2004088", "Q2040323", "Q3633485", "Q2003387", "Q2044973", "Q6373724", "Q13120398", "Q15176716",
+    "Q2040264", "Q2040440", "Q6479935", "Q5266685", "Q6959715", "Q3532083", "Q5174601", "Q5987198", "Q7244365",
+    "Q107427844", "Q28451421", "Q5644468", "Q12985904", "Q16919896", "Q18110117", "Q18394050", "Q18636391", "Q4831871",
+    "Q22032324", "Q61066182", "Q141852551", "Q1518007", "Q2900667", "Q3695675", "Q2723656", "Q37540", "Q37551",
+    "Q37549", "Q5521080", "Q4680596", "Q6505129", "Q6433004", "Q4791600", "Q4992101", "Q23584892", "Q6749770",
+    "Q7918130", "Q11144030", "Q6444326", "Q7909285", "Q4699400", "Q4853336", "Q6428658", "Q6958287", "Q7424701",
+    "Q128235478", "Q23732333", "Q23732757", "Q23732787", "Q23733419", "Q23734708", "Q23735947", "Q23736367",
+    "Q23738914", "Q23739306", "Q23740957", "Q23741377", "Q23741922", "Q23742097", "Q23742099", "Q23742282",
+    "Q23742802", "Q23743080", "Q23743158", "Q23744164", "Q23744454", "Q23744500", "Q23744523", "Q6426667"}
+SAME_WORDS_SWEEP = {  # the reader's own sweep for #1224: more pairs of the same two kinds
+    # a word translated or a different name: பாடசாலை / School 6, கலாசாலை / College, பெண்கள் / Girls,
+    # அகில / All 4, தென் / South, யாழ்ப்பாணம் / Jaffna (an English name, not a spelling)
+    "Q106510139", "Q106510148", "Q106510150", "Q106510164", "Q106510184", "Q108256224", "Q106510144", "Q7289176",
+    "Q912899", "Q3269564", "Q4728658", "Q4728982", "Q683172", "Q215277",
+    # a word on one side only: River after a name that already ends in ஆறு (5), and a title or name part (8)
+    "Q5614714", "Q6750343", "Q6961399", "Q7130526", "Q7785343",
+    "Q18356322", "Q3522878", "Q4648134", "Q5814172", "Q6324035", "Q7288981", "Q7462498", "Q7585785",
+    # a title or "The" on one side only (Dr. 2, Pt., The 2, தி)
+    "Q984634", "Q3351697", "Q7256610", "Q2685557", "Q7749355", "Q1181753"}
 NAME_DIFFER = {  # sweep: the Tamil and Latin names differ by an initial or a name word (initials checked one by one)
     "Q522048", "Q5437755", "Q330889", "Q5102517", "Q3595542", "Q6121940", "Q4648290", "Q59180064", "Q6345575",
     "Q1187120", "Q12975788", "Q27598296", "Q4833910", "Q102167037", "Q125555531", "Q125555533", "Q4834196",
@@ -238,6 +271,8 @@ def load_meta(meta_path):
 
 def screen(it, m):
     """The reason to take a sampled name out, or None (see the module doc)."""
+    if it["qid"] in SAME_WORDS_REVIEW or it["qid"] in SAME_WORDS_SWEEP:
+        return "name pair: a word translated, or on one side only"
     if it["qid"] in NAME_DIFFER:
         return "name pair: an initial or a name word differs"
     if it["type"] == "org" and it["qid"] in ORG_DROP:
@@ -356,7 +391,7 @@ def build(raw_path, review_path, out, read_path=None, meta_path=None, endpoint="
 
     drops, kept = {}, []
     for it in items.values():
-        ta, en = clean(it["ta"], it["en"])
+        ta, en = clean(ZWNJ_LABELS.get(it["qid"], it["ta"]), it["en"])
         rv = review.get(it["qid"])
         reason = None
         if it["qid"] in DROP:
@@ -449,7 +484,7 @@ def build(raw_path, review_path, out, read_path=None, meta_path=None, endpoint="
         rows=nrows, names=len(final), per_type=per, variants=sum(len(i["variants"]) for i in final),
         reader_replaced=sum(1 for i in final if i["src"] == "wikidata+reader"),
         pool_rows=pools_seen, distinct_items=len(items), dropped=drops, quota=QUOTA,
-        kept_place_first_class=place_class, crime_words=CRIME_WORDS, crime_qids=sorted(CRIME_QIDS), reader_drop=sorted(READER_DROP), person_drop=sorted(PERSON_DROP), convicted_or_violent_death=sorted(CONVICTED_OR_VIOLENT_DEATH), org_drop=sorted(ORG_DROP), name_differ=sorted(NAME_DIFFER),
+        kept_place_first_class=place_class, crime_words=CRIME_WORDS, crime_qids=sorted(CRIME_QIDS), reader_drop=sorted(READER_DROP), person_drop=sorted(PERSON_DROP), convicted_or_violent_death=sorted(CONVICTED_OR_VIOLENT_DEATH), org_drop=sorted(ORG_DROP), name_differ=sorted(NAME_DIFFER), same_words_review=sorted(SAME_WORDS_REVIEW), same_words_sweep=sorted(SAME_WORDS_SWEEP), zwnj_labels=sorted(ZWNJ_LABELS),
         place_classes=PLACE_CLASSES, not_place_classes=NOT_PLACE,
         csv_sha256=sha(csv_path), raw_sha256=sha(raw_path), meta_sha256=sha(meta_path),
         endpoint_note="raw answers from QLever's Wikidata copy unless --endpoint wdqs was used",
