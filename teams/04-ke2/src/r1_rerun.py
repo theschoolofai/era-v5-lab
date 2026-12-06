@@ -6,13 +6,16 @@ the stage list), use any realistic value, and print the values used in your repo
 time."
 
     python -B teams/04-ke2/src/r1_rerun.py --review-root <review checkout at 402885f> --out <folder> \
-        [--stages <stage list .json>] [--set width=4096 seq_len=4096 rows=1 layers=24] [--warmup 40 --steps 20]
+        --byte-table <raw byte table .npz> --warmup <W> --steps <S> \
+        [--stages <stage list .json>] [--set width=<W> seq_len=<T> rows=<B> layers=<L> lattn_heads=<H> kegram_n=<N> hash_slots=<K>]
 
-A stage is a JSON object: name, width, seq_len, rows, layers, and optionally lattn_heads (default 1), kegram_n (3),
-hash_slots (0). A stage list is a JSON list of stages, or an object with a "stages" list. The keys of a stage plan may also
-be spelled model_width or d_model, sequence_length or seq, batch or batch_size, n_layers or n_layer. --set key=value sets
-a value for every stage; given alone, --set makes one stage named "set". Every value used is printed before the timers run,
-and recorded in the report.
+A stage is a JSON object: a name and seven values, every one required: width, seq_len, rows, layers, lattn_heads, kegram_n,
+hash_slots. No stage value has a default in this code (TSAI's rule, 6 Dec: every stage value is a config or CLI variable,
+with no default fixed in the code; code and tests run for any value; reports say which values they used). A stage list is a
+JSON list of stages, or an object with a "stages" list. The keys of a stage plan may also be spelled model_width or d_model,
+sequence_length or seq, batch or batch_size, n_layers or n_layer, heads. --set key=value sets a value for every stage;
+given alone, --set makes one stage named "set". Every value used is printed before the timers run, and recorded in the
+report, with the timer settings (--warmup, --steps, also required) and the byte table.
 
 For every stage, the three timers of #1329 run, each in its own process (a timer that runs out of memory then stops only
 itself, and the next one starts on a clean GPU):
@@ -28,8 +31,14 @@ not fit can run from shared system memory instead of failing, many times slower 
 (#1329; in the first run of this script, the uncapped fp32 timer gave 4,925 ms at 8,192 tokens for a layer attention that
 takes 83 ms at 4,096). With the cap, such a shape raises out-of-memory and is recorded as OOM. The cap's peak memory line
 is kept for every timer.
-The byte table is KE2's p1536 table (results/tables/p1536-s0/raw_table_P32.npz), as in #1329: the final dictionary's table
-is not public yet, and a KE-gram step's work per token (32 byte positions) does not depend on the number of rows.
+--byte-table names the raw byte table. Its rows give the fp32 config's vocab_size and max_token_bytes, and the report
+records its file sha256 and content sha256. #1329 used KE2's p1536 table (results/tables/p1536-s0/raw_table_P32.npz): the
+final dictionary's table is not public yet, and a KE-gram step's work per token (32 byte positions) does not depend on the
+number of rows. #1303's fp32 timer loads only a table bound to the frozen p1536 tokenizer, so a table of the final
+dictionary needs that check widened first.
+FIXED_CONFIG holds the settings that are not stage values: the production KE-gram placement (TSAI, 3 Dec: kegram_layers
+(1,), the pre_spread join), which #1304's bf16 timer is built for, and the layer attention's per-slice norm off, as in
+#1329's config and lattn.py's own default. The report lists them.
 
 Written: <out>/r1_rerun.json (the shape values of every stage as used, each timer's command, status and result) and
 <out>/r1_rerun.md (the same as tables), and per stage each timer's own JSON and log.
@@ -48,9 +57,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent  # teams/04-ke2/src
 TEAM = HERE.parent
 LAB = TEAM.parents[1]
-BYTE_TABLE = TEAM / "results/tables/p1536-s0/raw_table_P32.npz"
-REQUIRED = ("width", "seq_len", "rows", "layers")
-DEFAULTS = {"lattn_heads": 1, "kegram_n": 3, "hash_slots": 0}
+REQUIRED = ("width", "seq_len", "rows", "layers", "lattn_heads", "kegram_n", "hash_slots")  # every one, in every stage
+LEAST = {"seq_len": 2, "layers": 2, "hash_slots": 0}  # the smallest value each takes; 1 for the others
+FIXED_CONFIG = {"kegram_layers": [1], "kegram_join": "pre_spread", "layer_attention_per_slice_norm": False}  # not stage values
 ALIASES = {"model_width": "width", "d_model": "width", "sequence_length": "seq_len", "seq": "seq_len", "batch": "rows",
            "batch_size": "rows", "n_layers": "layers", "n_layer": "layers", "heads": "lattn_heads"}
 OOM = re.compile(r"out of memory|OutOfMemoryError", re.I)
@@ -58,16 +67,16 @@ TIMERS = ("fp32_kegram", "fp32_lattn_deepest_block", "bf16_kegram_step", "bf16_l
 
 
 def normalise(stage: dict, given: dict, index: int) -> dict:
-    """One stage with the canonical keys: --set values over the stage's own, defaults for the optional keys."""
-    out, spelled = dict(DEFAULTS), {}
+    """One stage with the canonical keys, --set values over the stage's own. Every key of REQUIRED must be given."""
+    out, spelled = {}, {}
     for source in (stage, given):
         seen = {}
         for key, value in source.items():
             if key == "note":
                 continue
             canon = ALIASES.get(key, key)
-            if canon not in (*REQUIRED, *DEFAULTS, "name"):
-                raise SystemExit(f"stage {stage.get('name', index)}: unknown key {key!r} (known: name, {', '.join((*REQUIRED, *DEFAULTS))}"
+            if canon not in (*REQUIRED, "name"):
+                raise SystemExit(f"stage {stage.get('name', index)}: unknown key {key!r} (known: name, {', '.join(REQUIRED)}"
                                  f", or {', '.join(ALIASES)})")
             if canon in seen and str(seen[canon]) != str(value):
                 raise SystemExit(f"stage {stage.get('name', index)}: {canon} is given twice ({spelled[canon]}={seen[canon]}, {key}={value})")
@@ -77,12 +86,12 @@ def normalise(stage: dict, given: dict, index: int) -> dict:
     missing = [k for k in REQUIRED if k not in out]
     if missing:
         raise SystemExit(f"stage {out['name']}: no value for {', '.join(missing)} (give it in the stage list or with --set)")
-    for k in (*REQUIRED, *DEFAULTS):
+    for k in REQUIRED:
         v = out[k]
         if isinstance(v, bool) or not (isinstance(v, int) or (isinstance(v, str) and v.isdigit())):
             raise SystemExit(f"stage {out['name']}: {k}={v!r} is not a whole number")
         out[k] = int(v)
-        least = 0 if k == "hash_slots" else (2 if k in ("seq_len", "layers") else 1)
+        least = LEAST.get(k, 1)
         if out[k] < least:
             raise SystemExit(f"stage {out['name']}: {k}={out[k]} is below {least}")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", str(out["name"])):
@@ -108,12 +117,29 @@ def stages_from(path: Path | None, given: dict) -> list[dict]:
     return stages
 
 
-def arch_config(stage: dict) -> dict:
-    """The #1303 timer's config, as #1329's w4096_s4096_b1.json, with the stage's shape."""
-    return {"batch_size": stage["rows"], "sequence_length": stage["seq_len"], "vocab_size": 131072,
-            "model_width": stage["width"], "n_layers": stage["layers"], "max_token_bytes": 32, "activation_dtype": "float32",
-            "kegram_n": stage["kegram_n"], "kegram_layers": [1], "kegram_join": "pre_spread", "hash_slots": stage["hash_slots"],
-            "layer_attention_heads": stage["lattn_heads"], "layer_attention_per_slice_norm": False}
+def read_table(path: Path) -> dict:
+    """The byte table's shape and hashes: its rows give vocab_size and max_token_bytes."""
+    import hashlib
+
+    import numpy as np
+    with np.load(path, allow_pickle=False) as z:
+        if "bytes" not in z.files or z["bytes"].ndim != 2:
+            raise SystemExit(f"{path.name}: expected a raw byte table .npz with a (V, P) 'bytes' array")
+        v, p = z["bytes"].shape
+        content = str(z["table_sha256"]) if "table_sha256" in z.files else None
+    return {"file_sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "table_sha256": content, "vocab_size": int(v),
+            "max_token_bytes": int(p)}
+
+
+def arch_config(stage: dict, table: dict) -> dict:
+    """The #1303 timer's config, in the format of #1329's w4096_s4096_b1.json: the stage's values, the byte table's shape,
+    and FIXED_CONFIG."""
+    return {"batch_size": stage["rows"], "sequence_length": stage["seq_len"], "vocab_size": table["vocab_size"],
+            "model_width": stage["width"], "n_layers": stage["layers"], "max_token_bytes": table["max_token_bytes"],
+            "activation_dtype": "float32", "kegram_n": stage["kegram_n"], "kegram_layers": FIXED_CONFIG["kegram_layers"],
+            "kegram_join": FIXED_CONFIG["kegram_join"], "hash_slots": stage["hash_slots"],
+            "layer_attention_heads": stage["lattn_heads"],
+            "layer_attention_per_slice_norm": FIXED_CONFIG["layer_attention_per_slice_norm"]}
 
 
 HOME_DIRS = ("Users", "home")  # the folders that hold home directories (drive letter or POSIX root)
@@ -191,20 +217,20 @@ def shown(cmd: list[str], review: Path, out_dir: Path) -> str:
     return " ".join(words)
 
 
-def run_stage(stage: dict, review: Path, out: Path, warmup: int, steps: int) -> dict:
+def run_stage(stage: dict, review: Path, out: Path, byte_table: Path, table: dict, warmup: int, steps: int) -> dict:
     d = out / stage["name"]
     d.mkdir(parents=True, exist_ok=True)
     py, res = [sys.executable, "-B"], {}
-    (d / "arch_config.json").write_text(json.dumps(arch_config(stage), indent=2) + "\n", encoding="utf-8", newline="\n")
+    (d / "arch_config.json").write_text(json.dumps(arch_config(stage, table), indent=2) + "\n", encoding="utf-8", newline="\n")
     shape = ["--d-model", str(stage["width"]), "--n-layer", str(stage["layers"]), "--batch", str(stage["rows"]),
              "--seq", str(stage["seq_len"]), "--warmup", str(warmup), "--steps", str(steps)]
     arch = [*py, str(HERE / "run_capped.py"), str(HERE / "bench_arch_step.py"), "--review-root", str(review), "--byte-table",
-            str(BYTE_TABLE), "--config-json", str(d / "arch_config.json"), "--warmup", str(warmup), "--repeats", str(steps)]
+            str(byte_table), "--config-json", str(d / "arch_config.json"), "--warmup", str(warmup), "--repeats", str(steps)]
     timers = {  # name: (command, its JSON, whether the JSON comes on stdout)
         "fp32_kegram": ([*arch, "--components", "kegram"], d / "fp32_kegram.json", True),
         "fp32_lattn_deepest_block": ([*arch, "--components", "layer_attention"], d / "fp32_lattn_deepest_block.json", True),
         "bf16_kegram_step": ([*py, str(HERE / "run_capped.py"), str(TEAM / "kegram_gate/bench_kegram_step.py"), "--review", str(review), "--table",
-                              str(BYTE_TABLE), "--device", "cuda", "--dtype", "bf16", *shape, "--kegram-n",
+                              str(byte_table), "--device", "cuda", "--dtype", "bf16", *shape, "--kegram-n",
                               str(stage["kegram_n"]), "--hash-slots", str(stage["hash_slots"]),
                               "--json", str(d / "bf16_kegram_step.json")],
                              d / "bf16_kegram_step.json", False),
@@ -265,9 +291,14 @@ def gpu_type() -> str:
 
 
 def markdown(report: dict) -> str:
+    bt = report["byte_table"]
     lines = ["# R1 rerun: the shape values used and the three #1329 timers", "",
              f"Code: {report['code_commit']}. {report['gpu']}; torch {report['torch']}. Warm-up {report['warmup']}, "
              f"timed steps {report['steps']}. fp32 and bf16 times are apart and never added.", "",
+             f"Byte table: {bt['path']} (file sha256 {bt['file_sha256'][:8]}, content sha256 {(bt['table_sha256'] or 'none')[:8]}; "
+             f"{bt['vocab_size']:,} rows of {bt['max_token_bytes']} bytes).", "",
+             "Fixed settings, the same for every stage (not stage values): "
+             + ", ".join(f"{k} {json.dumps(v)}" for k, v in report["fixed_config"].items()) + ".", "",
              "## Shape values used", "", "| stage | width | seq_len | rows | layers | lattn_heads | kegram_n | hash_slots |",
              "|---|---:|---:|---:|---:|---:|---:|---:|"]
     for st in report["stages"]:
@@ -320,9 +351,12 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--stages", type=Path, help="a stage list .json")
     ap.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE", help="a shape value for every stage")
-    ap.add_argument("--warmup", type=int, default=40)
-    ap.add_argument("--steps", type=int, default=20)
+    ap.add_argument("--byte-table", type=Path, required=True, help="the raw byte table .npz the KE-gram timers read")
+    ap.add_argument("--warmup", type=int, required=True, help="untimed steps before timing, every timer")
+    ap.add_argument("--steps", type=int, required=True, help="timed steps, every timer")
     a = ap.parse_args(argv)
+    if a.warmup < 0 or a.steps < 1:
+        ap.error(f"--warmup {a.warmup} --steps {a.steps}: need warmup >= 0 and steps >= 1")
     given = {}
     for item in a.set:
         key, sep, value = item.partition("=")
@@ -330,16 +364,20 @@ def main(argv=None) -> int:
             ap.error(f"--set {item!r}: expected key=value")
         given[key] = value
     stages = stages_from(a.stages, given)
+    review, byte_table = a.review_root.resolve(), a.byte_table.resolve()
+    table = {"path": shown([str(byte_table)], review, a.out), **read_table(byte_table)}
     print("R1 rerun, shape values used:")
     for st in stages:
-        print("  " + ", ".join(f"{k}={st[k]}" for k in ("name", *REQUIRED, *DEFAULTS)), flush=True)
+        print("  " + ", ".join(f"{k}={st[k]}" for k in ("name", *REQUIRED)), flush=True)
+    print(f"  timer settings: warmup={a.warmup}, steps={a.steps}; byte table {table['path']} ({table['vocab_size']:,} x "
+          f"{table['max_token_bytes']}); fixed: " + ", ".join(f"{k}={v}" for k, v in FIXED_CONFIG.items()), flush=True)
     import torch
     report = {"check": "R1 rerun: the three #1329 timers per stage, the shape as a variable (the admin, 6 Dec)",
               "code_commit": code_commit(), "gpu": gpu_type(), "torch": torch.__version__, "warmup": a.warmup,
-              "steps": a.steps, "byte_table": BYTE_TABLE.relative_to(LAB).as_posix(), "stages": []}
+              "steps": a.steps, "byte_table": table, "fixed_config": FIXED_CONFIG, "stages": []}
     a.out.mkdir(parents=True, exist_ok=True)
     for st in stages:
-        res = run_stage(st, a.review_root.resolve(), a.out, a.warmup, a.steps)
+        res = run_stage(st, review, a.out, byte_table, table, a.warmup, a.steps)
         report["stages"].append({"shape": st, "summary": summary(st, res), "timers": res})
     (a.out / "r1_rerun.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8", newline="\n")
     (a.out / "r1_rerun.md").write_text(markdown(report), encoding="utf-8", newline="\n")
