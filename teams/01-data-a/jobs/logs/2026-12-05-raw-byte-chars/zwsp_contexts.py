@@ -13,6 +13,11 @@ Each U+200B gets exactly one context, the first that applies:
 Every U+200B after a virama is listed by document id (or file, range and line) and character offset. Counts and positions
 only; no document text is printed or written. Downloads are kept in memory and capped.
 
+The IndicCorpV2 ranges are read through range_read.py: each file's size must equal the source list's bytes, and a short
+range is asked again. A window inside a line longer than itself is read on until it holds a whole line (listed in meta).
+A range still short, a window with no whole line in 16 MiB, or a line that is not UTF-8 stops the run with the file and
+the byte offset. Then the script prints FAILED, writes no result and exits 1.
+
   python3 -I -B zwsp_contexts.py <sample v0 dir> <out.json>
 """
 import glob
@@ -20,30 +25,32 @@ import json
 import os
 import sys
 import time
-import urllib.request
+from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # -I leaves the script's folder off the path
+import range_read as rr  # noqa: E402
+
 ZW = "​"
 CATS = ["run", "doc_start", "doc_end", "space_left", "space_right", "same_script", "other"]
 SPACE = r"^[\s\p{Z}]$"
 VIRAMA = r"^[\x{094D}\x{09CD}\x{0A4D}\x{0ACD}\x{0B4D}\x{0BCD}\x{0C4D}\x{0CCD}\x{0D4D}]$"
 BLOCKS = [0x0900, 0x0980, 0x0A00, 0x0A80, 0x0B00, 0x0B80, 0x0C00, 0x0C80, 0x0D00]  # Devanagari ... Malayalam
-REV = "2d7285e6ce14fdb3fb2449c9f89427b9f582ac3f"  # IndicCorpV2, as in source_list_v1_files.csv
-INDICCORP = {  # pack: (path, bytes), from teams/02-data-b/supply/source_list_v1_files.csv
-    "ind-pa-indiccorp": ("data/pa.txt", 9480517356),
-    "ind-ne-indiccorp": ("data/ne.txt", 14773136386),
-    "ind-as-indiccorp": ("data/as.txt", 1182787233),
-    "ind-mai-indiccorp": ("data/mai.txt", 198401487),
-    "ind-gom-indiccorp": ("data/gom.txt", 533108246),
-    "ind-doi-indiccorp": ("data/dg.txt", 1417459),
-    "ind-brx-indiccorp": ("data/bd.txt", 45069440),
+HUB, REV = "ai4bharat/IndicCorpV2", "2d7285e6ce14fdb3fb2449c9f89427b9f582ac3f"  # as in source_list_v1_files.csv
+INDICCORP = {  # pack: path; the bytes come from teams/02-data-b/supply/source_list_v1_files.csv
+    "ind-pa-indiccorp": "data/pa.txt",
+    "ind-ne-indiccorp": "data/ne.txt",
+    "ind-as-indiccorp": "data/as.txt",
+    "ind-mai-indiccorp": "data/mai.txt",
+    "ind-gom-indiccorp": "data/gom.txt",
+    "ind-doi-indiccorp": "data/dg.txt",
+    "ind-brx-indiccorp": "data/bd.txt",
 }
 RANGES, RANGE_BYTES, CAP = 8, 2**20, 64 * 2**20
-fetched = 0
 
 
 def match(arr, pattern):
@@ -117,48 +124,49 @@ def sample_v0(root, found):
     return out
 
 
-def get_range(url, start, end):
-    global fetched
-    if fetched + (end - start + 1) > CAP:
-        raise RuntimeError(f"download cap reached at {fetched} bytes")
-    req = urllib.request.Request(url, headers={"Range": f"bytes={start}-{end}", "User-Agent": "era-v5-lab-count/1"})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        data = r.read()
-    fetched += len(data)
-    return data
-
-
-def indiccorp(found):
+def indiccorp(found, ranges):
     out = {}
-    for pack, (path, size) in INDICCORP.items():
-        url = f"https://huggingface.co/datasets/ai4bharat/IndicCorpV2/resolve/{REV}/{path}"
+    for pack, path in INDICCORP.items():
+        f = rr.HubFile(HUB, REV, path)
+        size = f.size
         spans = [(0, size - 1)] if size <= RANGES * RANGE_BYTES else \
             [(k * (size // RANGES), k * (size // RANGES) + RANGE_BYTES - 1) for k in range(RANGES)]
         acc = {"bytes_read": 0}
         for k, (start, end) in enumerate(spans):
-            raw = get_range(url, start, end)
+            lines, raw = rr.window(ranges, f, start, end - start + 1)  # whole lines only; blank lines separate documents
             acc["bytes_read"] += len(raw)
-            lo = 0 if start == 0 else raw.find(b"\n") + 1  # whole lines only
-            hi = len(raw) if end >= size - 1 else raw.rfind(b"\n")
-            lines = pa.array(raw[lo:hi].decode("utf-8", errors="replace").split("\n"), pa.large_string())
-            lines = lines.filter(pc.not_equal(pc.utf8_trim_whitespace(lines), ""))  # blank lines separate documents
             counts, rows, offset = contexts(lines)
             add(acc, counts)
             acc["lines"] = acc.get("lines", 0) + len(lines)
             for r, o in zip(rows.tolist(), offset.tolist()):
-                found.append({"pack": pack, "file": f"{path}@{REV[:8]}", "range": [start, end], "line": r, "offset": o})
+                found.append({"pack": pack, "file": f"{path}@{REV[:8]}", "range": [start, start + len(raw) - 1], "line": r,
+                              "offset": o})
         out[pack] = acc
     return out
 
 
-if __name__ == "__main__":
+def main(argv=None, ranges=None):
+    argv = sys.argv[1:] if argv is None else argv
+    ranges = ranges or rr.Ranges(CAP)
     t0, found = time.monotonic(), []
-    result = {"sample_v0": sample_v0(sys.argv[1], found), "indiccorp_samples": indiccorp(found), "after_virama": found}
-    result["meta"] = {"contexts_in_order": CATS, "bytes_downloaded": fetched, "seconds": round(time.monotonic() - t0, 1)}
-    with open(sys.argv[2], "w", encoding="utf-8") as fh:
+    try:
+        result = {"sample_v0": sample_v0(argv[0], found), "indiccorp_samples": indiccorp(found, ranges),
+                  "after_virama": found}
+    except rr.ReadError as e:
+        print(f"FAILED {e}", file=sys.stderr)
+        return 1
+    result["meta"] = {"contexts_in_order": CATS, "bytes_downloaded": ranges.fetched, "range_requests": ranges.requests,
+                      "range_retries": ranges.retries, "windows_read_on": ranges.read_on,
+                      "seconds": round(time.monotonic() - t0, 1)}
+    with open(argv[1], "w", encoding="utf-8") as fh:
         json.dump(result, fh, indent=1)
     for part in ("sample_v0", "indiccorp_samples"):
         for pack, c in result[part].items():
             if c.get("zwsp"):
                 print(part, pack, json.dumps({k: c[k] for k in ["zwsp", "docs", *CATS, "after_virama"]}), flush=True)
     print(json.dumps({"after_virama_listed": len(found), **result["meta"]}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

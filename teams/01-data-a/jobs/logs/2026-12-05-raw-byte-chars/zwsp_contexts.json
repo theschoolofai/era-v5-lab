@@ -349,19 +349,19 @@
    "lines": 19345
   },
   "ind-gom-indiccorp": {
-   "bytes_read": 8388608,
-   "zwsp": 4,
-   "docs": 4,
+   "bytes_read": 9437184,
+   "zwsp": 6,
+   "docs": 6,
    "run": 0,
    "doc_start": 0,
    "doc_end": 1,
-   "space_left": 0,
+   "space_left": 2,
    "space_right": 1,
    "same_script": 2,
    "other": 0,
    "after_virama": 0,
    "after_virama_any_context": 0,
-   "lines": 18377
+   "lines": 20621
   },
   "ind-doi-indiccorp": {
    "bytes_read": 1417459,
@@ -5712,7 +5712,16 @@
    "same_script",
    "other"
   ],
-  "bytes_downloaded": 51749107,
-  "seconds": 54.7
+  "bytes_downloaded": 52797683,
+  "range_requests": 50,
+  "range_retries": 0,
+  "windows_read_on": [
+   {
+    "file": "ai4bharat/IndicCorpV2@2d7285e6/data/gom.txt",
+    "start": 466469710,
+    "bytes": 2097152
+   }
+  ],
+  "seconds": 59.9
  }
 }
