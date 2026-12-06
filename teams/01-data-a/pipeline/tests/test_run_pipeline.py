@@ -1538,7 +1538,7 @@ def test_without_the_hash_cache_the_digests_are_the_same(tmp_path, config, tsai_
     assert not (tmp_path / "runs" / "nocache" / "cache").exists()
 
 
-# --- patilvijay23's review of PR #46 (15 Nov) -------------------------------------------------------------------------------
+# --- a review of PR #46 (15 Nov) -------------------------------------------------------------------------------
 @pytest.mark.parametrize("name", ["ledger.partial", "ledger.old", "deduped.lock", "ledger"])
 def test_an_input_in_a_folder_the_run_writes_is_refused(tmp_path, tsai_outputs, name):
     """stages.clean.output at <run>/ledger.partial passed validation, and the ledger then deleted the cleaned parts. The
@@ -2620,7 +2620,7 @@ def test_an_inventory_and_a_drop_go_together(tmp_path, shard_config, monkeypatch
 
 
 
-# --- patilvijay23's review of PR #46 (17 Nov): a drop checks the shards on disk first -------------------------------------
+# --- a review of PR #46 (17 Nov): a drop checks the shards on disk first -------------------------------------
 def remove_payload_and_index(out):
     for f in list(out.glob("*.bin")) + list(out.glob("*.idx.npy")):
         f.unlink()
@@ -2650,7 +2650,7 @@ def bad_header(out):
 
 
 @pytest.mark.parametrize("damage, message", [
-    (remove_payload_and_index, r"\.bin: missing"),  # patilvijay23's reproduction: metadata fine, .bin and .idx.npy gone
+    (remove_payload_and_index, r"\.bin: missing"),  # the review's reproduction: metadata fine, .bin and .idx.npy gone
     (flip_a_payload_byte, r"\.bin: sha256 .*, the manifest has"),
     (cut_the_payload, r"\.bin: sha256"),
     (remove_the_index, r"\.idx\.npy: missing"),
@@ -2767,7 +2767,7 @@ def test_shard_problems_refuses_a_shard_file_that_is_a_link(tmp_path):
     assert rp.shard_problems(out, "s", {}, rp.HashCache()) == ["s.bin: a link, not the file"]
 
 
-# --- TEJASKUMAR-REDDY-J's review of PR #46 (18 Nov): dataset_version, truncated parts ----------------------------------------
+# --- a review of PR #46 (18 Nov): dataset_version, truncated parts ----------------------------------------
 def test_the_shard_stage_passes_the_dataset_version_and_any_tokenizer_runs_stay_test(tmp_path, shard_config):
     """stages.shards.dataset_version goes to run_shards.py as --dataset-version (shard_writer writes it into every
     manifest); an any_tokenizer run passes none, so its shards are "test". --plan names the version."""
