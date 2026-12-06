@@ -2,9 +2,9 @@
 
 Name: Shivanshu Thapliyal. GitHub: shivman. Team: 05 Architecture.
 
-The production scale is the one TSAI sets. This note does not name one. `config_v1.yaml` is not edited. `data.seq_len` stays empty. The finished dry run is not edited. The block on main is unchanged.
+The production scale is the one TSAI sets. This note does not name one. `config_v1.yaml` is not edited. `data.seq_len` stays empty there. A run passes the sequence length in, and the code does not fill one in. The finished dry run is not edited. The block on main is unchanged.
 
-Measured numbers are the ones in `residual_stream_result.json`, produced by the command below. Everything else in this note is not measured.
+Measured numbers are the ones in `residual_stream_result.json`, produced by the command below. Everything else in this note is not measured. Stage values are arguments. The code sets none of them.
 
 ## Design task 5. Residual stream. Measured on a small net
 
@@ -14,11 +14,32 @@ The other arm is only in `residual_stream.py`. The first block reads the embeddi
 
 The sequences follow one rule: each later token is the sum of the two tokens before it, modulo 64. The run draws 128 distinct train sequences and 32 further distinct sequences. Those 32 are never used in an update. The score is cross-entropy on them. It is not held-out bits per byte on heldout_v1.
 
-Command, from the repository root:
+Command, from the repository root. Every value is named. Omit one and the run stops:
 
 ```
-python teams/05-architecture/lab5/design_5_6/residual_stream.py
+python teams/05-architecture/lab5/design_5_6/residual_stream.py --steps 240 --batch 8 --seq 32 --width 64 --layers 8 --vocab 64 --pos 8 --train-n 128 --held-n 32 --seeds 1234,1235,1236 --muon-lr 0.006 --adamw-lr 0.001 --weight-decay 0 --muon-momentum 0.95 --ns-steps 5
 ```
+
+Values used for that measured run:
+
+| Value | This run |
+|---|---|
+| steps | 240 |
+| batch | 8 |
+| sequence length | 32 |
+| width | 64 |
+| layers | 8 |
+| vocabulary | 64 |
+| train sequences | 128 |
+| held-out sequences | 32 |
+| seeds | 1234, 1235, 1236 |
+| Muon learning rate | 0.006 |
+| AdamW learning rate | 0.001 |
+| weight decay | 0 |
+| Muon momentum | 0.95 |
+| Newton-Schulz steps | 5 |
+
+These are the values of the run already in the result file. The result file still names the earlier command, from before the flags. They are not defaults, and they are not the production run.
 
 Checks:
 
@@ -49,7 +70,7 @@ This net is 1,219,648 parameters, width 64, 8 layers. The tokens are a two-token
 
 `GQA.rotary` applies rotary positions on every forward, for the whole run. `rotary_fraction` defaults to 1. There is no step that drops rotary positions, and there is no recalibration stage.
 
-These four are not chosen. The 49M to 100M test the brief asks for has not been run:
+These four are required inputs. The checker already on main, `teams/05-architecture/lab5/long_context/recalibration.py`, refuses a missing value and sets none of them. This note does not add a second checker, and it does not choose the values. TSAI passes them in at run time. The 49M to 100M test the brief asks for has not been run:
 
 - fraction of the token budget
 - recalibration tokens
@@ -69,12 +90,12 @@ The brief's four comparisons, and what the code on main does today. None of the 
 | A dense head against a factored head | `head_mode: kas_v2` selects the factored head. The dense untied head remains the other setting | Not run |
 | One shared prediction block against one per depth | One head after the stack. The optional next-token head is off when `mtp` is false | Not run |
 
-Same rule as 5b: two seeds, same held-out bytes, one change at a time, bits per byte, tokens per second, peak memory, and the limit of the small test. No run of that size is in this pull request.
+Same rule as 5b. Active parameters, tokens, sequence length, batch, learning rate, and seeds are required inputs. This note does not set them. Two seeds, same held-out bytes, one change at a time, bits per byte, tokens per second, peak memory, and the limit of the small test. No run of that size is in this pull request.
 
 ## Lead addition 9. Scaling-law fit. Not measured
 
 The fit is loss against active parameters and tokens, from small runs at three sizes and three token budgets. For a mixture of experts the size is the active parameter count. One run is held back, and the error is the miss on that run.
 
-The nine runs do not exist, so there is no fit and no prediction. The three sizes and the three budgets are not chosen here. They stay inside the brief's small-test bounds, 49M to 100M parameters and 100M to 500M tokens, and they are chosen after a measured tokens-per-second on the first size. A plan without that rate would be a guess.
+The nine runs do not exist, so there is no fit and no prediction. The three sizes and the three budgets are required inputs. This note does not choose them, and it does not write a coefficient. They stay inside the brief's small-test bounds, 49M to 100M parameters and 100M to 500M tokens, once a measured tokens-per-second on the first size exists. A plan without that rate would be a guess.
 
 The production scale stays the one TSAI sets.

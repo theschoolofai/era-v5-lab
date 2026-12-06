@@ -1,8 +1,13 @@
-"""The one-stream arm matches the model. The mixed arm adds only the 2 by 2 mixes."""
+"""The one-stream arm matches the model. The mixed arm adds only the 2 by 2 mixes.
+
+The sizes below are the arguments for these checks. The file that trains does not
+keep them as defaults.
+"""
 
 import sys
 from pathlib import Path
 
+import pytest
 import torch
 
 HERE = Path(__file__).resolve().parent
@@ -10,20 +15,53 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[3] / "teams" / "05-architecture" / "harness"))
 
 from residual_stream import (  # noqa: E402
-    LAYERS,
     STREAMS,
     build,
     new_mixes,
+    one_seed,
+    parse,
     split_data,
     two_stream_logits,
 )
 
 
+def make_run(**over):
+    flags = {
+        "--steps": "1",
+        "--batch": "2",
+        "--seq": "32",
+        "--width": "64",
+        "--layers": "8",
+        "--vocab": "64",
+        "--pos": "8",
+        "--train-n": "4",
+        "--held-n": "2",
+        "--ns-steps": "1",
+        "--muon-lr": "0.006",
+        "--adamw-lr": "0.001",
+        "--weight-decay": "0",
+        "--muon-momentum": "0.95",
+        "--seeds": "0",
+    }
+    flags.update(over)
+    argv = []
+    for flag, value in flags.items():
+        argv.extend([flag, value])
+    run, _seeds = parse(argv)
+    return run
+
+
+def test_a_missing_sequence_length_stops():
+    with pytest.raises(SystemExit):
+        parse(["--steps", "1", "--batch", "2"])
+
+
 def test_one_stream_is_the_block_forward():
-    model = build(0)
+    run = make_run()
+    model = build(0, run)
     model.eval()
-    ids = torch.randint(0, 64, (2, 32))
-    valid = torch.ones(2, 32, dtype=torch.bool)
+    ids = torch.randint(0, run.vocab, (2, run.seq))
+    valid = torch.ones(2, run.seq, dtype=torch.bool)
     with torch.no_grad():
         hidden = model.embedding(ids)
         for block in model.blocks:
@@ -34,36 +72,58 @@ def test_one_stream_is_the_block_forward():
 
 
 def test_held_out_sequences_are_disjoint():
-    train, held = split_data(7)
+    run = make_run()
+    train, held = split_data(7, run)
     train_set = {tuple(row.tolist()) for row in train}
     assert all(tuple(row.tolist()) not in train_set for row in held)
 
 
 def test_mix_starts_equal_and_adds_only_those_parameters():
-    model = build(1)
+    run = make_run()
+    model = build(1, run)
     before = sum(p.numel() for p in model.parameters())
-    mixes = new_mixes()
-    assert len(mixes) == LAYERS
+    mixes = new_mixes(run)
+    assert len(mixes) == run.layers
     for logit in mixes:
         weight = logit.softmax(-1)
         assert torch.allclose(weight, torch.full_like(weight, 1 / STREAMS))
-    ids = torch.randint(0, 64, (2, 32))
-    valid = torch.ones(2, 32, dtype=torch.bool)
+    ids = torch.randint(0, run.vocab, (2, run.seq))
+    valid = torch.ones(2, run.seq, dtype=torch.bool)
     with torch.no_grad():
         logits = two_stream_logits(model, ids, valid, mixes)
-    assert logits.shape == (2, 32, 64)
+    assert logits.shape == (2, run.seq, run.vocab)
     assert sum(p.numel() for p in model.parameters()) == before
-    assert sum(p.numel() for p in mixes) == LAYERS * STREAMS * STREAMS
+    assert sum(p.numel() for p in mixes) == run.layers * STREAMS * STREAMS
 
 
 def test_mixed_streams_are_not_the_same_forward():
+    run = make_run()
     torch.manual_seed(2)
-    model = build(2)
+    model = build(2, run)
     model.eval()
-    ids = torch.randint(0, 64, (2, 32))
-    valid = torch.ones(2, 32, dtype=torch.bool)
+    ids = torch.randint(0, run.vocab, (2, run.seq))
+    valid = torch.ones(2, run.seq, dtype=torch.bool)
     with torch.no_grad():
         one = model(ids, valid)
-        two = two_stream_logits(model, ids, valid, new_mixes())
+        two = two_stream_logits(model, ids, valid, new_mixes(run))
     assert one.shape == two.shape
     assert not torch.allclose(one, two)
+
+
+def test_another_size_runs_one_step():
+    run = make_run(**{
+        "--steps": "1",
+        "--batch": "2",
+        "--seq": "4",
+        "--width": "16",
+        "--layers": "2",
+        "--vocab": "16",
+        "--pos": "4",
+        "--train-n": "4",
+        "--held-n": "2",
+        "--seeds": "3",
+    })
+    row = one_seed(3, run)
+    assert row["seed"] == 3
+    assert row["one_stream"]["held_out_after"] > 0
+    assert row["mixed_streams"]["held_out_after"] > 0

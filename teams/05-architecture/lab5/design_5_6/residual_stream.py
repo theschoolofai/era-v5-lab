@@ -9,13 +9,17 @@ Train sequences and held-out sequences are disjoint. The score is
 cross-entropy on the held-out sequences. Those tokens are synthetic. This is
 not held-out bits per byte on heldout_v1, and it is not a 49M to 100M run.
 
-Rates are the dry-run rates, not retuned for this net.
+Every stage value comes in on the command line. This file sets none of them.
+Omit one and the run stops.
 
-Command, from the repository root:
+Rates are the ones passed in, not retuned inside this file.
 
-    python teams/05-architecture/lab5/design_5_6/residual_stream.py
+Command, from the repository root, with every value named:
+
+    python teams/05-architecture/lab5/design_5_6/residual_stream.py --steps ... --batch ... --seq ...
 """
 
+import argparse
 import json
 import platform
 import resource
@@ -34,22 +38,53 @@ sys.path.insert(0, str(ROOT / "teams" / "05-architecture" / "harness"))
 from week2.model import LanguageModel  # noqa: E402
 from week2.optim import Muon  # noqa: E402
 
-MUON_LR = 0.006
-ADAMW_LR = 1e-3
-SEEDS = (1234, 1235, 1236)
-STEPS = 240
-BATCH = 8
-SEQ = 32
-TRAIN_N = 128
-HELD_N = 32
-LAYERS = 8
-WIDTH = 64
-VOCAB = 64
-POS = 8
 STREAMS = 2
+HEADS = 4
+KV_HEADS = 2
 
 
-def spec():
+def parse(argv=None):
+    """Read the stage values. Each flag is required. There is no default."""
+    parser = argparse.ArgumentParser(description="Design task 5. Pass every stage value. None has a default.")
+    integer = (
+        "--steps",
+        "--batch",
+        "--seq",
+        "--width",
+        "--layers",
+        "--vocab",
+        "--pos",
+        "--train-n",
+        "--held-n",
+        "--ns-steps",
+    )
+    floating = ("--muon-lr", "--adamw-lr", "--weight-decay", "--muon-momentum")
+    for flag in integer:
+        parser.add_argument(flag, type=int, required=True)
+    for flag in floating:
+        parser.add_argument(flag, type=float, required=True)
+    parser.add_argument("--seeds", required=True)
+    args = parser.parse_args(argv)
+    seeds = tuple(int(part) for part in args.seeds.split(",") if part != "")
+    if not seeds or any(seed < 0 for seed in seeds):
+        parser.error("seeds is required; there is no default")
+    if args.seq < 3:
+        parser.error("sequence length must be at least 3 for this two-token rule; there is no default")
+    if args.width % HEADS != 0:
+        parser.error("width must divide by the 4 heads this comparison uses; there is no default")
+    for name in ("steps", "batch", "layers", "vocab", "pos", "train_n", "held_n", "ns_steps"):
+        if getattr(args, name) < 1:
+            parser.error(f"{name} is required; there is no default")
+    if args.vocab < 2:
+        parser.error("vocab is required; there is no default")
+    if not 0.0 < args.muon_momentum < 1.0:
+        parser.error("muon momentum is required; there is no default")
+    if args.muon_lr <= 0 or args.adamw_lr <= 0 or args.weight_decay < 0:
+        parser.error("learning rate is required; there is no default")
+    return args, seeds
+
+
+def spec(run):
     return {
         "rope_theta": 10000.0,
         "rotary_fraction": 1.0,
@@ -58,17 +93,17 @@ def spec():
             "num_experts": 4,
             "num_shared": 1,
             "top_k": 2,
-            "ffn_hidden": WIDTH * 2,
+            "ffn_hidden": run.width * 2,
             "bias": False,
             "bias_gamma": 0.0,
         },
         "attn_impl": "eager",
         "mtp": False,
-        "vocab_size": VOCAB,
-        "n_layer": LAYERS,
-        "n_head": 4,
-        "n_kv_head": 2,
-        "n_embd": WIDTH,
+        "vocab_size": run.vocab,
+        "n_layer": run.layers,
+        "n_head": HEADS,
+        "n_kv_head": KV_HEADS,
+        "n_embd": run.width,
         "head_mode": "dense",
     }
 
@@ -79,21 +114,21 @@ def byte_table(vocab, pos):
     return rows, lengths
 
 
-def build(seed):
+def build(seed, run):
     torch.manual_seed(seed)
-    rows, lengths = byte_table(VOCAB, POS)
-    model = LanguageModel(spec(), rows, lengths)
+    rows, lengths = byte_table(run.vocab, run.pos)
+    model = LanguageModel(spec(run), rows, lengths)
     model.train()
     return model
 
 
-def new_mixes():
+def new_mixes(run):
     """A 2 by 2 mix for every block after the split, plus one for the read.
 
     Zeros softmax to an equal mix. The first block has no mix: both streams
     are still the embedding, so a mix there cannot move.
     """
-    return [nn.Parameter(torch.zeros(STREAMS, STREAMS)) for _ in range(LAYERS)]
+    return [nn.Parameter(torch.zeros(STREAMS, STREAMS)) for _ in range(run.layers)]
 
 
 def mix_streams(streams, logit):
@@ -120,7 +155,7 @@ def two_stream_logits(model, ids, valid, mixes):
     return model.head(model.norm(read))
 
 
-def sequences(seed, n):
+def sequences(seed, n, run):
     """Each later token is the sum of the two before it. The rule is shared.
 
     Train and held-out differ in the first two tokens. A model that learns the
@@ -128,17 +163,17 @@ def sequences(seed, n):
     """
     generator = torch.Generator()
     generator.manual_seed(seed)
-    out = torch.empty(n, SEQ, dtype=torch.long)
-    out[:, 0] = torch.randint(0, VOCAB, (n,), generator=generator)
-    out[:, 1] = torch.randint(0, VOCAB, (n,), generator=generator)
-    for t in range(2, SEQ):
-        out[:, t] = (out[:, t - 2] + out[:, t - 1]) % VOCAB
+    out = torch.empty(n, run.seq, dtype=torch.long)
+    out[:, 0] = torch.randint(0, run.vocab, (n,), generator=generator)
+    out[:, 1] = torch.randint(0, run.vocab, (n,), generator=generator)
+    for t in range(2, run.seq):
+        out[:, t] = (out[:, t - 2] + out[:, t - 1]) % run.vocab
     return out
 
 
-def split_data(seed):
+def split_data(seed, run):
     """Distinct sequences from the same rule. The held-out rows are never updated on."""
-    pool = sequences(seed, TRAIN_N + HELD_N + 64)
+    pool = sequences(seed, run.train_n + run.held_n + 64, run)
     unique = []
     seen = set()
     for row in pool:
@@ -147,18 +182,18 @@ def split_data(seed):
             continue
         seen.add(key)
         unique.append(row)
-    if len(unique) < TRAIN_N + HELD_N:
+    if len(unique) < run.train_n + run.held_n:
         raise RuntimeError("not enough distinct sequences")
-    train = torch.stack(unique[:TRAIN_N])
-    held = torch.stack(unique[TRAIN_N : TRAIN_N + HELD_N])
+    train = torch.stack(unique[: run.train_n])
+    held = torch.stack(unique[run.train_n : run.train_n + run.held_n])
     return train, held
 
 
-def cross_entropy(logits, ids):
-    return F.cross_entropy(logits[:, :-1].reshape(-1, VOCAB), ids[:, 1:].reshape(-1))
+def cross_entropy(logits, ids, vocab):
+    return F.cross_entropy(logits[:, :-1].reshape(-1, vocab), ids[:, 1:].reshape(-1))
 
 
-def optimizers(model, mixes):
+def optimizers(model, mixes, run):
     named = list(model.named_parameters())
     muon = [p for _, p in named if p.ndim == 2]
     adam = [p for _, p in named if p.ndim != 2]
@@ -167,8 +202,15 @@ def optimizers(model, mixes):
     if any(p.ndim > 2 for p in muon):
         raise RuntimeError("a parameter above 2D is not in this test")
     return (
-        Muon(muon, lr=MUON_LR, momentum=0.95, nesterov=True, ns_steps=5, weight_decay=0.0),
-        torch.optim.AdamW(adam, lr=ADAMW_LR, weight_decay=0.0),
+        Muon(
+            muon,
+            lr=run.muon_lr,
+            momentum=run.muon_momentum,
+            nesterov=True,
+            ns_steps=run.ns_steps,
+            weight_decay=run.weight_decay,
+        ),
+        torch.optim.AdamW(adam, lr=run.adamw_lr, weight_decay=run.weight_decay),
     )
 
 
@@ -186,45 +228,45 @@ def grad_coverage(model, mixes):
     return {"grad_none": none_grad, "grad_zero": zero_grad}
 
 
-def held_out_loss(model, mixes, held, forward):
+def held_out_loss(model, mixes, held, forward, run):
     was_training = model.training
     model.eval()
     total = 0.0
     count = 0
     with torch.no_grad():
-        for start in range(0, len(held), BATCH):
-            ids = held[start : start + BATCH]
+        for start in range(0, len(held), run.batch):
+            ids = held[start : start + run.batch]
             valid = torch.ones_like(ids, dtype=torch.bool)
-            loss = cross_entropy(forward(model, ids, valid, mixes), ids)
+            loss = cross_entropy(forward(model, ids, valid, mixes), ids, run.vocab)
             total += float(loss) * len(ids)
             count += len(ids)
     model.train(was_training)
     return total / count
 
 
-def run_arm(model, train, held, forward, mixes):
-    muon, adam = optimizers(model, mixes)
+def run_arm(model, train, held, forward, mixes, run):
+    muon, adam = optimizers(model, mixes, run)
     coverage = None
     order = torch.arange(len(train))
     started = time.perf_counter()
-    before = held_out_loss(model, mixes, held, forward)
-    train_before = held_out_loss(model, mixes, train, forward)
-    for step in range(STEPS):
-        pick = order[torch.randint(0, len(order), (BATCH,))]
+    before = held_out_loss(model, mixes, held, forward, run)
+    train_before = held_out_loss(model, mixes, train, forward, run)
+    for step in range(run.steps):
+        pick = order[torch.randint(0, len(order), (run.batch,))]
         ids = train[pick]
         valid = torch.ones_like(ids, dtype=torch.bool)
         muon.zero_grad(set_to_none=True)
         adam.zero_grad(set_to_none=True)
-        loss = cross_entropy(forward(model, ids, valid, mixes), ids)
+        loss = cross_entropy(forward(model, ids, valid, mixes), ids, run.vocab)
         loss.backward()
         if step == 0:
             coverage = grad_coverage(model, mixes)
         muon.step()
         adam.step()
     elapsed = time.perf_counter() - started
-    after = held_out_loss(model, mixes, held, forward)
-    train_after = held_out_loss(model, mixes, train, forward)
-    tokens = BATCH * SEQ * STEPS
+    after = held_out_loss(model, mixes, held, forward, run)
+    train_after = held_out_loss(model, mixes, train, forward, run)
+    tokens = run.batch * run.seq * run.steps
     return {
         "train_before": train_before,
         "train_after": train_after,
@@ -240,14 +282,14 @@ def one_forward(model, ids, valid, mixes):
     return model(ids, valid)
 
 
-def one_seed(seed):
-    train, held = split_data(seed)
-    model = build(seed)
+def one_seed(seed, run):
+    train, held = split_data(seed, run)
+    model = build(seed, run)
     start = {k: v.detach().clone() for k, v in model.state_dict().items()}
-    one = run_arm(model, train, held, one_forward, None)
+    one = run_arm(model, train, held, one_forward, None, run)
     model.load_state_dict(start)
-    mixes = new_mixes()
-    two = run_arm(model, train, held, two_stream_logits, mixes)
+    mixes = new_mixes(run)
+    two = run_arm(model, train, held, two_stream_logits, mixes, run)
     mix_rows = []
     with torch.no_grad():
         for logit in mixes:
@@ -262,32 +304,46 @@ def one_seed(seed):
     }
 
 
-def main():
-    rows = [one_seed(seed) for seed in SEEDS]
-    model = build(SEEDS[0])
+def values_used(run, seeds):
+    return {
+        "depth": run.layers,
+        "width": run.width,
+        "vocab": run.vocab,
+        "pos": run.pos,
+        "steps": run.steps,
+        "batch": run.batch,
+        "seq": run.seq,
+        "train_sequences": run.train_n,
+        "held_out_sequences": run.held_n,
+        "seeds": list(seeds),
+        "muon_lr": run.muon_lr,
+        "adamw_lr": run.adamw_lr,
+        "weight_decay": run.weight_decay,
+        "muon_momentum": run.muon_momentum,
+        "ns_steps": run.ns_steps,
+        "rates_are": "the rates passed on the command line, not retuned in this file",
+    }
+
+
+def main(argv=None):
+    run, seeds = parse(argv)
+    passed = list(sys.argv[1:] if argv is None else argv)
+    print("values used", json.dumps(values_used(run, seeds), sort_keys=True))
+    rows = [one_seed(seed, run) for seed in seeds]
+    model = build(seeds[0], run)
     record = {
         "what": "design task 5, one stream against a learned mix of two streams",
         "one_stream": "teams/05-architecture/harness/week2/model.py Block.forward",
         "mixed_streams": "first block splits the embedding, later blocks use a learned 2 by 2 mix, this file only",
         "score": "cross-entropy on held-out sequences from the same two-token sum rule. Not heldout_v1 bits per byte.",
-        "depth": LAYERS,
-        "width": WIDTH,
-        "steps": STEPS,
-        "batch": BATCH,
-        "seq": SEQ,
-        "train_sequences": TRAIN_N,
-        "held_out_sequences": HELD_N,
-        "seeds": list(SEEDS),
-        "muon_lr": MUON_LR,
-        "adamw_lr": ADAMW_LR,
-        "rates_are": "dry-run rates, not retuned for this net",
+        **values_used(run, seeds),
         "one_stream_parameters": sum(p.numel() for p in model.parameters()),
-        "mix_parameters": LAYERS * STREAMS * STREAMS,
+        "mix_parameters": run.layers * STREAMS * STREAMS,
         "what_this_cannot_tell_you": "a 49M to 100M model, the real data mix, and heldout_v1 bits per byte",
         "torch": torch.__version__,
         "python": platform.python_version(),
         "platform": platform.platform(),
-        "command": "python teams/05-architecture/lab5/design_5_6/residual_stream.py",
+        "command": "python teams/05-architecture/lab5/design_5_6/residual_stream.py " + " ".join(passed),
         "peak_rss_bytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         "seeds_ran": rows,
     }
