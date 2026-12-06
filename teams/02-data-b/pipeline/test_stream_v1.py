@@ -2228,6 +2228,26 @@ class DoneRecord(Base):
         with self.assertRaisesRegex(sv.PinsMissing, "no shard manifest"):
             _done_record(self.tmp / "empty", COMMIT)
 
+    def test_a_txt_pieces_sha256_from_the_recorded_claim_goes_into_the_done_marker(self):
+        """#1511 (TSAI): the sha256 of a .txt piece's own bytes, which the clean job keeps in the claim it records (the
+        part manifest's clean.claim), is in the done marker; a malformed one fails the part; a parquet part has none."""
+        m = write_manifests(self.tmp / "m")
+        p = m / self.PART
+        part = json.loads(p.read_text())
+        part["clean"]["claim"] = {"schema": "part-claim-v1", "part": "train/ind-sa-fw2/part-00000.parquet",
+                                  "sha256": "1" * 64, "bytes": 9, "rows": 7, "piece_sha256": "a" * 64}
+        p.write_text(json.dumps(part))
+        self.assertEqual(_done_record(m, COMMIT)["piece_sha256"], "a" * 64)
+        c = self.run_once(stages=self.copy_stage(m), upload=["*.json"], skip=[],
+                          record=lambda out: _done_record(out, COMMIT))
+        self.assertEqual((c["done"], c["failed"]), (3, 0))
+        self.assertEqual(self.store.get_json(f"done/{self.parts[0]['part']}.json")["piece_sha256"], "a" * 64)
+        part["clean"]["claim"]["piece_sha256"] = "A" * 64
+        p.write_text(json.dumps(part))
+        with self.assertRaisesRegex(sv.PinsMissing, "piece_sha256"):
+            _done_record(m, COMMIT)
+        self.assertNotIn("piece_sha256", _done_record(write_manifests(self.tmp / "m2"), COMMIT))
+
     def test_main_pins_the_given_commit_and_refuses_one_that_is_not_40_hex(self):
         st = self.tmp / "stages.json"
         st.write_text(json.dumps({"stages": self.copy_stage(write_manifests(self.tmp / "m")), "upload": ["*.json"]}))

@@ -37,8 +37,10 @@ Written:
     meta        JSON: stream_offset (the line key), piece (<path>:<5 digits>), file (<path>), offset (in that file),
                 repeats (the stream offsets of the same line later in the piece; usually [])
   {out}/claim.json, the part-claim-v1 that clean_job.py --claim checks the part against (part, sha256, bytes, rows), with
-    "piece": the piece's record: its range, the sha256 of its own bytes as downloaded, the stream bytes its documents
-    come from ("owned") and their sha256, and the code's sha256.
+    "piece_sha256", the sha256 of the piece's own bytes as downloaded, which clean_job.py keeps in the claim it records,
+    so it reaches the part manifest (clean.claim) and stream_v1's done marker (TSAI on #1511), and "piece": the piece's
+    record: its range, the same sha256, the stream bytes its documents come from ("owned") and their sha256, and the
+    code's sha256.
 
 Round trip. Before the claim is written, the part is read back and the owned bytes are rebuilt from it (each text at its
 stream_offset and its repeats, newline bytes everywhere else); they must equal the bytes read, byte for byte. A piece owns the lines that
@@ -367,7 +369,7 @@ def convert(part: str, out_dir, in_dir=None, source_list: Path = SOURCE_FILES, p
         fetched = sum(rd.fetched for rd in readers)
         read_from = "local copy" if readers[i].handle is not None else "HTTP range requests at the pinned URL"
     claim = {"schema": "part-claim-v1", "part": rel, "sha256": sha256_file(dest), "bytes": dest.stat().st_size,
-             "rows": n_rows,
+             "rows": n_rows, "piece_sha256": piece_sha256,
              "piece": {
                  "id": piece.id, "part": part, "pack": pack, "hub_id": row["hub_id"], "revision": row["revision"],
                  "file": path, "file_bytes": row["bytes"], "file_sha256": row["sha256"], "piece_bytes": piece_bytes,

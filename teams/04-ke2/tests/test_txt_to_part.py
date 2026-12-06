@@ -181,6 +181,29 @@ def test_a_line_repeated_in_a_piece_is_one_row_with_its_repeats(tmp_path, piece_
         assert (c1["piece"]["repeated_lines"], c2["piece"]["repeated_lines"]) == (1, 1)
 
 
+@pytest.mark.parametrize("piece_bytes", [3, 9, 20, 64, 1000])
+def test_the_repeats_are_counted(tmp_path, piece_bytes):
+    """TSAI on #1511: the claim counts the repeated lines. Counted here from the lines themselves (a line is a repeat when
+    the same text started earlier in the same piece), it must equal the claim's repeated_lines and the number of offsets
+    in the rows' meta.repeats, piece by piece and for every piece size."""
+    lines = ["क", "ख", "क", "ग", "क", "ख", "घ", "क"] * 3
+    data = "".join(t + "\n\n" for t in lines).encode()  # 5 bytes a line
+    files = {"data/hi-1.txt": data[:31], "data/hi-2.txt": data[31:]}  # cut inside the 7th line's character
+    raw, sl = make_pack(tmp_path, files)
+    done = convert_all(sl, tmp_path / "out", piece_bytes, raw)
+    by_piece: dict[str, list[str]] = {}
+    for d in tp.expected_documents(files, piece_bytes=piece_bytes):
+        by_piece.setdefault(d["piece"], []).append(d["text"])
+    for _, c, f in done:
+        p, texts = c["piece"], by_piece.get(c["piece"]["id"], [])
+        in_meta = sum(len(json.loads(r["meta"])["repeats"]) for r in rows(f, c))
+        assert p["repeated_lines"] == len(texts) - len(set(texts)) == in_meta, p["id"]
+        assert (p["non_empty_lines"], p["documents"], c["rows"]) == (len(texts), len(set(texts)), len(set(texts)))
+    total = sum(c["piece"]["repeated_lines"] for _, c, _ in done)
+    if piece_bytes == 1000:  # one piece per file: hi-1 holds lines 1 to 7 (क 3 times, ख 2), hi-2 the other 17
+        assert [c["piece"]["repeated_lines"] for _, c, _ in done] == [3, 17 - 4] and total == 16
+
+
 def test_the_claim_is_part_claim_v1_with_the_hash_of_the_piece_as_downloaded(tmp_path):
     files = hi_files()
     raw, sl = make_pack(tmp_path, files)
@@ -194,6 +217,7 @@ def test_the_claim_is_part_claim_v1_with_the_hash_of_the_piece_as_downloaded(tmp
     hi2 = files["data/hi-2.txt"]
     assert (p["id"], p["file"], p["start"], p["end"], p["piece_bytes"]) == ("data/hi-2.txt:00003", "data/hi-2.txt", 150, 200, 50)
     assert p["sha256"] == sha(hi2[150:200])  # TSAI ruling on #1462: a hash per piece after download
+    assert claim["piece_sha256"] == p["sha256"]  # top level, for clean_job.py to keep in the part manifest (TSAI, #1511)
     assert (p["stream_start"], p["stream_end"]) == (100 + 150, 100 + 200)
     assert p["file_sha256"] == sha(hi2) and p["file_bytes"] == len(hi2)
     assert set(p["code_sha256"]) == {"txt_pieces.py", "txt_to_part.py"}
@@ -213,7 +237,7 @@ def test_team1_clean_job_accepts_the_claim(tmp_path):
     data, kept = clean_job.claimed(tmp_path / "out" / "claim.json")
     assert data["shards"] == [{"path": claim["part"], "split": "train", "pack_id": PACK, "rows": claim["rows"],
                                "bytes": claim["bytes"], "sha256": claim["sha256"]}]
-    assert kept == {k: claim[k] for k in ("schema", "part", "sha256", "bytes", "rows")}
+    assert kept == {k: claim[k] for k in ("schema", "part", "sha256", "bytes", "rows", "piece_sha256")}  # TSAI, #1511
 
 
 def test_the_same_piece_gives_the_same_bytes(tmp_path):

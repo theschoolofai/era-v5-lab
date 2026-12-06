@@ -16,7 +16,9 @@ input set in place of the manifest: the manifest is not read, and the part is ch
 before anything is written, its row count when it is read, its sha256 again after). The config is the same file in both
 modes, so the job summary's config_sha256 is the same for every part. The raw part may sit at <in>/<part> or alone in <in>
 (the stream's download folder). The summary records "scope": "streaming (claim)" and the claim; --claim and --only do not go
-together.
+together. A claim may also carry "piece_sha256" (lowercase hex): the sha256 of a byte-range piece's own bytes as downloaded,
+which the .txt converter writes (teams/04-ke2/txt_pieces/txt_to_part.py). It is kept in the recorded claim, so it reaches the
+part manifest and stream_v1's done marker (TSAI on #1511); a malformed one is refused.
 
 Workers. "workers" in the config (pipeline/clean.json, default 1) is how many parts are cleaned at once, each part by one
 process; the biggest parts go first. The reports are put back in manifest order, so the output does not depend on the number
@@ -257,9 +259,14 @@ def claimed(path):
     if not (type(rows) is int and rows >= 0 and type(size) is int and size > 0 and isinstance(sha, str) and len(sha) == 64
             and all(c in '0123456789abcdef' for c in sha)):
         raise JobError(f'the claim {path} needs whole-number rows and bytes and a lowercase hex sha256')
+    piece = claim.get('piece_sha256')  # a .txt piece's own bytes as downloaded (teams/04-ke2/txt_pieces, TSAI on #1511)
+    if piece is not None and not (isinstance(piece, str) and len(piece) == 64 and all(c in '0123456789abcdef' for c in piece)):
+        raise JobError(f'the claim {path} has a piece_sha256 that is not a lowercase hex sha256')
     shard = {'path': p.as_posix(), 'split': p.parts[0], 'pack_id': p.parts[1], 'rows': rows, 'bytes': size, 'sha256': sha}
-    return {'name': f'claim {p.as_posix()}', 'shards': [shard], 'total_docs': rows}, \
-        {k: claim[k] for k in ('schema', 'part', 'sha256', 'bytes', 'rows')}
+    kept = {k: claim[k] for k in ('schema', 'part', 'sha256', 'bytes', 'rows')}
+    if piece is not None:
+        kept['piece_sha256'] = piece  # recorded with the claim, so it reaches the part manifest and the done marker
+    return {'name': f'claim {p.as_posix()}', 'shards': [shard], 'total_docs': rows}, kept
 
 
 def resolve_input(root, shard, hashes, alone=False):

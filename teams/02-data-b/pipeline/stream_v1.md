@@ -245,6 +245,12 @@ nothing uploaded and no done marker, and the run exits 1. The dictionary (`457fe
 are not in the file: no part manifest records them yet. The file's `to_add` line says how to add them.
 `done_record()` called without the expected pins (Team 1's store checks) checks only the format, as before.
 
+The piece's sha256 of a `.txt` part (TSAI on #1511): Team 4's converter (`teams/04-ke2/txt_pieces/txt_to_part.py`) writes
+`piece_sha256`, the sha256 of the byte-range piece's own bytes as downloaded, into its claim; `clean_job.py` keeps it in
+the claim it records, so it is in the part manifest's `clean.claim`; and `done_record()` puts it in the done marker as
+`piece_sha256`, so the hash can be checked after download. Every part manifest of the part must give the same 64 hex, or
+the part fails like a bad pin. A part whose claim has none (a parquet Hub file) gets no such key.
+
 `script_commit` is `git rev-parse HEAD` of the checkout that runs. The run is refused (exit 2) when a tracked file has
 changes that are not committed, because the commit would not name the code that runs. `--script-commit <40 hex>` names
 it where there is no `.git` (a copied folder on a worker); anything else is refused.
@@ -382,7 +388,8 @@ folder (no network except a server on 127.0.0.1, no AWS). They cover:
   twice and two workers is refused; the Team 1 template uploads every file of Team 1's streamed part of record and the MinHash
   files; a failed download's raw file is kept for its retries and deleted when the part is given up, also after
   failed claims; a part done elsewhere loses its leftover raw files.
-- T02 R1 condition 2 (`DoneRecord`, 6 tests): the done marker holds the pins and counts read from the manifests of the
+- T02 R1 condition 2 (`DoneRecord`, 7 tests): a `.txt` piece's `piece_sha256` from the recorded claim goes into the done
+  marker, a malformed one fails the part, and a parquet part gets none (#1511); the done marker holds the pins and counts read from the manifests of the
   last stage; a part whose part manifest lacks the tokenizer pin fails with nothing uploaded and no done marker; an F2
   set that is missing in one shard, an empty set without "not run by decision", a part manifest without its cleaner
   record, a shard without a token count, two different tokenizers, a commit that is not 40 hex, and an output with no

@@ -24,8 +24,9 @@ list and the raw-bytes check, each upload read back) and the done marker. It run
 
 This script then reads the done markers (their pins must be pins_v1.json's), converts each piece again on its own in a
 child process that reports its time and peak memory, to get its claim (the part's sha256 must be the one the clean job
-recorded from the claim: the conversion gives the same bytes each time), and checks the counts: rows into the cleaner =
-the part's rows. Counts, hashes and offsets only: no text is
+recorded from the claim: the conversion gives the same bytes each time), checks the counts (rows into the cleaner = the
+part's rows), and checks that the piece's sha256 is in the part manifest's clean.claim and in the done marker (TSAI on
+#1511). Counts, hashes and offsets only: no text is
 kept. Local paths are taken out of the logs it copies next to --json.
 """
 
@@ -53,8 +54,8 @@ PACK = "ind-hi-indiccorp"
 PARTS = ["ind-hi-indiccorp--data__hi-1.txt--p00208", "ind-hi-indiccorp--data__hi-2.txt--p00000"]
 STAGES = HERE / "stages_txt_part_nof2.json"
 CAPS = LAB / "teams/02-data-b/supply/source_list_v1_caps_1t.csv"  # #1406: each pack's lane and lane cap
-# A child process converts a piece again and prints its claim, its wall time (download included) and its own peak memory:
-# ru_maxrss on Linux (KiB) and macOS (bytes), the peak working set on Windows.
+# A child process converts a piece again and prints its claim, its wall time (download included) and its own peak memory
+# (ru_maxrss where the resource module exists, else the operating system's peak-memory counter for the process).
 CONVERT_AND_MEASURE = """
 import json, sys, time
 sys.path.insert(0, sys.argv[1])
@@ -76,12 +77,11 @@ if sys.platform == "win32":
     c.cb = ctypes.sizeof(c)
     if not psapi.GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(c), c.cb):
         raise OSError("GetProcessMemoryInfo failed")
-    peak, how = c.PeakWorkingSetSize, "peak working set (Windows)"
+    peak = c.PeakWorkingSetSize
 else:
     import resource
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
-    how = "ru_maxrss"
-print(json.dumps({"claim": claim, "seconds": round(seconds, 1), "peak_bytes": peak, "peak_is": how}))
+print(json.dumps({"claim": claim, "seconds": round(seconds, 1), "peak_memory_bytes": peak}))
 """
 
 
@@ -209,9 +209,9 @@ def main(argv=None) -> int:
             with tempfile.TemporaryDirectory(prefix="t04-again-") as tmp:
                 again = convert_and_measure(pid, tmp)  # the same piece, converted again on its own
             claim = again["claim"]
-            res["convert_again"] = {"seconds_download_included": again["seconds"], "peak_bytes": again["peak_bytes"],
-                                    "peak_is": again["peak_is"]}
-            res["claim"] = {k: claim[k] for k in ("part", "sha256", "bytes", "rows")}
+            res["convert_again"] = {"seconds_download_included": again["seconds"],
+                                    "peak_memory_bytes": again["peak_memory_bytes"]}
+            res["claim"] = {k: claim[k] for k in ("part", "sha256", "bytes", "rows", "piece_sha256")}
             res["piece"] = {k: claim["piece"][k] for k in ("start", "end", "sha256", "owned", "owned_sha256", "lines",
                                                           "blank_lines", "non_empty_lines", "documents", "repeated_lines",
                                                           "bytes_fetched_around")}
@@ -219,13 +219,19 @@ def main(argv=None) -> int:
             res["same_part_as_the_run"] = recorded is not None and all(recorded.get(k) == claim[k] for k in
                                                                        ("part", "sha256", "bytes", "rows"))
             res["rows_into_the_cleaner_equal_the_parts_rows"] = done["counts"].get("rows_raw") == claim["rows"]
+            # TSAI on #1511: the piece's sha256 in the part manifest (the claim the clean job recorded) and the done marker
+            res["piece_sha256_in_the_part_manifest"] = (recorded or {}).get("piece_sha256") == claim["piece"]["sha256"]
+            res["piece_sha256_in_the_done_marker"] = done.get("piece_sha256") == claim["piece"]["sha256"]
             res["pass"] = (res["pins_equal_pins_v1"] and res["same_part_as_the_run"]
-                           and res["rows_into_the_cleaner_equal_the_parts_rows"])
+                           and res["rows_into_the_cleaner_equal_the_parts_rows"]
+                           and res["piece_sha256_in_the_part_manifest"] and res["piece_sha256_in_the_done_marker"])
         else:
             res["pass"] = False
         parts.append(res)
         print(f"{pid}: done marker {res['done_marker']}; pins = pins_v1.json {res.get('pins_equal_pins_v1')}; counts "
-              f"{res.get('counts')}; same part as the run {res.get('same_part_as_the_run')}", flush=True)
+              f"{res.get('counts')}; same part as the run {res.get('same_part_as_the_run')}; piece sha256 in the part "
+              f"manifest {res.get('piece_sha256_in_the_part_manifest')}, in the done marker "
+              f"{res.get('piece_sha256_in_the_done_marker')}", flush=True)
     (b1, b2) = (parts[0].get("piece", {}).get("owned", [None, None])[1], parts[1].get("piece", {}).get("owned", [None])[0])
     leftover = sorted(str(p.relative_to(work)) for p in (work / "work").rglob("*") if p.is_file()) if (work / "work").exists() else []
     ok = exit_code == 0 and all(p["pass"] for p in parts) and b1 is not None and b1 == b2
@@ -241,7 +247,6 @@ def main(argv=None) -> int:
                                                                "stages_txt_part_nof2.json")},
         "cleaner_sha256_on_disk": tt.sha256_file(LAB / "teams/01-data-a/spec_v1_3/clean.py"),
         "python": sys.version.split()[0],
-        "platform": sys.platform,
         "stream_v1_exit": exit_code,
         "stream_v1_seconds": run_seconds,
         "queue": queue,

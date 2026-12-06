@@ -856,9 +856,13 @@ def done_record(out, script_commit, expected=None):
       script_commit             the commit of this repository's code (40 hex), from the caller
     counts: shards, docs and tokens (the shard manifests' doc_count and token_count; 0 when every document of the part
     was dropped) and, from the part manifests, rows_raw (rows into the cleaner) and rows_clean (rows out of it).
+    piece_sha256 (#1511, TSAI): when the part manifests' clean.claim records one (a byte-range piece of a .txt file, from
+    teams/04-ke2/txt_pieces/txt_to_part.py), the sha256 of the piece's own bytes as downloaded; every part manifest must
+    give the same 64 hex. A part whose claim has none (a parquet Hub file) gets no such key.
 
     PinsMissing, naming each problem, when the output holds no manifest of either kind, a pin is missing, malformed or
-    not the same in two manifests, a count is not a whole number, or script_commit is not 40 hex. With `expected`
+    not the same in two manifests, a count is not a whole number, a piece_sha256 is malformed or not the same in every
+    part manifest, or script_commit is not 40 hex. With `expected`
     ({pin: value}, main() passes pins_v1.json's), also when the part records another value, or none, for one of them."""
     shards, parts = [], []
     for p in sorted(Path(out).rglob("*.json")):
@@ -915,9 +919,17 @@ def done_record(out, script_commit, expected=None):
             counts[name] = sum(values)
         else:
             bad.append(f"count {name} {values[:5]}")
+    extra = {}  # #1511 (TSAI): a .txt piece's own sha256, from the claim the clean job recorded in the part manifest
+    piece = [((d.get("clean") or {}).get("claim") or {}).get("piece_sha256") for d in parts]
+    if any(v is not None for v in piece):
+        v = piece[0]
+        if len(set(piece)) == 1 and isinstance(v, str) and HEX64.fullmatch(v):
+            extra["piece_sha256"] = v
+        else:  # malformed, or in one part manifest and not in another, or two different values
+            bad.append(f"piece_sha256 {sorted(map(str, set(piece)))}")
     if bad:
         raise PinsMissing("no done marker: the last stage's manifests do not give " + "; ".join(bad))
-    return {"pins": pins, "counts": counts}
+    return {"pins": pins, "counts": counts, **extra}
 
 
 def script_commit_of(folder=HERE):
