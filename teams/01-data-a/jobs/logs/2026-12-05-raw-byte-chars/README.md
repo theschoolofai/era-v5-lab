@@ -381,7 +381,9 @@ Each question as it was asked, then TSAI's answer.
 ## Plan
 
 1. Write medicine cards for the answered rules into cleaner v1.4 (#1450), regenerated with the builder, so no file on
-   main changes.
+   main changes. **Done for `U+202F` in English, math and science** (#1450): `DA-A1-007`, `DA-A1-008` and `DA-A1-009`,
+   with steps 3 and 5 for them. The C1 repair waits on the first two open points; the Indic `U+200B` and Nepali
+   `U+202F` rules are not written.
 2. Harm test as TSAI answered (question 6): a second reader's before-and-after review of changed sample documents
    (`fixtures_team1.py` for Team 1's rules), with ZWNJ and ZWJ counts unchanged (`joiner_check_candidates.py` and
    `joiner_trace.py` on the rules as written). `c1_controls.py check` runs on the C1 rule as written, and a gold-set
@@ -463,8 +465,8 @@ Output in `tests_candidates.txt`: 51 passed.
 - **Readers:** the `U+200B` between two letters (Hindi 52, Punjabi 1, Konkani 2) would need readers of those languages
   (Team 2's) before any rule changes them. The 533 after a virama are kept.
 - **The IndicCorp samples are small:** eight 1 MiB ranges per file; Dogri's is the whole file.
-- **No rule is written into cleaner v1.4 yet** (#1450). `candidate_rules.py` holds `C1R`, `C1R2` and `NNBSP` for the
-  checks only.
+- **Only `U+202F` in English, math and science is in cleaner v1.4** (#1450). The C1 repair (`C1R` or `C1R2` in
+  `candidate_rules.py`) and the Indic `U+200B` and Nepali `U+202F` rules are not written.
 - **Still open** with TSAI: the four points in "TSAI's answers".
 - **The fixtures are not read yet.** The 131 rows wait for an independent reader; `fixtures_team1.json` holds no labels.
 - **No tests** for `count_raw_byte_chars.py`, `count_after_clean.py`, `c1_vedic_gold.py`, `gold_exposure.py` and
