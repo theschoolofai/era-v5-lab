@@ -40,3 +40,5 @@ every historical candidate. A dispatch smoke test establishes the handoff only.
 Production and training also require registered dedup inputs, the applicable
 R2b lane and cap, and code lexer coverage where applicable.
 See the [readiness contract](../../../contracts/readiness-gate.md).
+
+[PR #1259 Linux validation and baseline comparison](pr1259-validation.md).
