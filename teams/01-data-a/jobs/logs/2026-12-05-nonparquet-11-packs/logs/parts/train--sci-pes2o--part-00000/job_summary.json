@@ -5,7 +5,7 @@
   },
   "attempts": [
     {
-      "ended": "2026-12-05T06:50:30Z",
+      "ended": "2026-12-06T06:21:14Z",
       "kept_parts": 0,
       "packages": {
         "ftfy": "6.3.1",
@@ -15,7 +15,7 @@
       },
       "python": "3.12.10",
       "resumed": false,
-      "started": "2026-12-05T06:50:30Z",
+      "started": "2026-12-06T06:21:14Z",
       "status": "complete"
     }
   ],
@@ -30,7 +30,7 @@
   "clean_path": "teams/01-data-a/spec_v1_4/clean.py",
   "clean_sha256": "d6e8ee750d8394c2c3a3211a9b11ad34a62db57143f0d5ef5c01ded6451ab791",
   "completed_parts": 1,
-  "config_sha256": "9ca67e8a5545176b0af3cbaae994a25014469a3d1e3c827b12361cf3823383e5",
+  "config_sha256": "84a25a6d13b41c1052b920fd730b08dfe908bb9960bc5883a1488a7f1a0b0a0a",
   "errors": 0,
   "expected_parts": 1,
   "input_rows": 120,
@@ -100,12 +100,12 @@
           "not_reached": 0
         }
       },
-      "seconds": 0.351,
+      "seconds": 0.451,
       "split": "train",
       "status": "cleaned"
     }
   ],
-  "peak_rss_mib": 121.688,
+  "peak_rss_mib": 125.891,
   "python": "3.12.10",
   "resumed_parts": 0,
   "rule_count_semantics": "sequential invocations inside actual clean.clean/_run; fixes on later-dropped docs still count; not independent rule hits",
@@ -1198,6 +1198,6 @@
   "sample": "claim train/sci-pes2o/part-00000.parquet",
   "scope": "streaming (claim)",
   "unsupported_parts": [],
-  "wall_seconds": 0.58,
+  "wall_seconds": 0.69,
   "workers": 1
 }

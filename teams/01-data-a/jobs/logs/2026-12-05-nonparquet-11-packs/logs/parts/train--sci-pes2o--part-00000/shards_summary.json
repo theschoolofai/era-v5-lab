@@ -19,7 +19,7 @@
       10
     ]
   },
-  "cleaning_pipeline_sha256": "f3acba8c0ede8e9e1284bc17208f345a04d119278ef610406d6f32e70ce0f6ff",
+  "cleaning_pipeline_sha256": "08b9b4c631c739c17d89b8ba567d66fd7dcbbf523228b75472bfed869aee9c56",
   "parts": {
     "train/sci-pes2o/part-00000.parquet": {
       "pack_id": "sci-pes2o",
@@ -47,7 +47,7 @@
         "oversize": 0
       },
       "seconds": 2.2,
-      "peak_rss_mb": 362.6
+      "peak_rss_mb": 377.6
     }
   },
   "counts": {
