@@ -1,6 +1,10 @@
 # R1 rerun: the shape values used and the three #1329 timers
 
-Code: 95a555e488db5fa910c64b416b60d891a7a555d0. one CUDA GPU, 16 GiB (hardware type only); torch 2.14.1+cu130. Warm-up 40, timed steps 20. fp32 and bf16 times are apart and never added.
+Code: 6999221eac0bbd4f18cddd2db5426a25bb5428f3. one CUDA GPU, 16 GiB (hardware type only); torch 2.14.1+cu130. Warm-up 40, timed steps 20. fp32 and bf16 times are apart and never added.
+
+Byte table: teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz (file sha256 e19a6cae, content sha256 21072027; 131,072 rows of 32 bytes).
+
+Fixed settings, the same for every stage (not stage values): kegram_layers [1], kegram_join "pre_spread", layer_attention_per_slice_norm false.
 
 ## Shape values used
 
@@ -16,9 +20,9 @@ Source files read (sha256, first 8): fp32_sources: kegram.py 259c8be8, lattn.py 
 
 | stage | fp32 kegram_g2 | fp32 kegram_g3 | fp32 layer attention, deepest block | bf16 KE-gram step | bf16 KE-gram peak MiB | bf16 layer attention, sum over blocks | bf16 deepest block | bf16 layer attention peak MiB |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| s4096 | 75.2 | 86.4 | 83.3 | 66.3 | 2330 | 1375.4 | 103.6 | 8401 |
-| s8192 | 123.0 | 139.9 | OOM | 99.1 | 3186 | OOM |  |  |
-| w2048_s2048_r4 | 48.7 | 56.3 | 54.9 | 49.3 | 1627 | 640.8 | 71.0 | 5585 |
+| s4096 | 74.2 | 84.9 | 81.7 | 65.2 | 2330 | 1362.7 | 103.6 | 8401 |
+| s8192 | 123.4 | 140.0 | OOM | 99.2 | 3186 | OOM |  |  |
+| w2048_s2048_r4 | 48.8 | 56.4 | 55.0 | 49.1 | 1627 | 640.8 | 71.0 | 5585 |
 
 ## Peak memory allocated under the 90% cap (run_capped, GiB)
 
