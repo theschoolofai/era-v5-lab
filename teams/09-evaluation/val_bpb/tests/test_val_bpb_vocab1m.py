@@ -30,7 +30,7 @@ Settings (environment): VAL_BPB_TEST_VOCAB, the vocabulary size (default 1,287,9
 forced rows (12, the default, or 0), and VAL_BPB_TEST_INDIC, the extra Indic rows after them (default 156,883). The rest is
 the learned dictionary (1,000,000 with the defaults). VAL_BPB_TEST_VOCAB=1131084 VAL_BPB_TEST_INDIC=0 gives #1503's
 layout, and VAL_BPB_TEST_VOCAB=1131072 VAL_BPB_TEST_INDIC=0 VAL_BPB_TEST_EXTRA=0 gives #1445's. CPU only: about 40 s and
-3 GiB on a laptop CPU.
+3 GiB on a CPU machine.
 """
 import hashlib
 import json
