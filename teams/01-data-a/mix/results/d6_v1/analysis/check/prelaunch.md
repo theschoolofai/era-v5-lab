@@ -12,7 +12,7 @@ The plan (`teams/01-data-a/mix/d6_check_plan_v1.md`) was committed in `446112a3`
 
 ## Launches
 
-Exactly the plan's three calls, from the launch copy's `teams/01-data-a/mix/proxy`, each with `--tokens 100000000 --timeout-min 23` and the cost guard's rate and limits:
+Exactly the plan's three calls, from the launch copy's `teams/01-data-a/mix/proxy`, each with `--tokens 100000000 --timeout-min 23` and the cost guard's two limits (the launch copy had the hourly rate built in):
 
 ```
 modal run --detach modal_app.py::main --arms W1 --seeds 1234,1235,1236 ...

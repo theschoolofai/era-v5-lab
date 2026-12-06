@@ -159,6 +159,9 @@ def test_rate_and_limits_come_from_the_flag_or_the_environment_and_a_missing_one
     est3, _ = M.check_budget(**args)
     est1, _ = M.check_budget(**args, usd_per_hour=1.0)  # ... and a flag wins over it
     assert est3 == pytest.approx(3 * est1)
+    for bad in (-1.0, float("nan"), float("inf")):  # a flag that was given but is not a usable number stops the guard, it does not fall back
+        with pytest.raises(SystemExit, match="--gpu-usd-h must be a number greater than 0"):
+            M.check_budget(**args, usd_per_hour=bad)
 
 
 def fake_fn(results):

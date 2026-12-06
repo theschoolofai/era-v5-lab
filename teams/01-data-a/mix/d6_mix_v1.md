@@ -284,7 +284,7 @@ Tests: `PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider teams/01-
 
 ## 11. Compute used
 
-The probe and the 16 runs took about 11 minutes of training plus scoring per run on one GPU. The check runs (W1 x 3, B0 seed 1236, Sswap x 2) were six more runs; a first launch of them was lost when the Mac running the launcher went to sleep and they were launched again (see `results/d6_v1/analysis/check/prelaunch.md`).
+Each of the 16 runs took about 11 minutes of training plus scoring on one GPU; the probe (300 steps) was shorter. The check runs (W1 x 3, B0 seed 1236, Sswap x 2) were six more runs; a first launch of them was lost when the Mac running the launcher went to sleep and they were launched again (see `results/d6_v1/analysis/check/prelaunch.md`).
 
 ## 12. W1 against production supply (#959) and the Indic split (#1038)
 

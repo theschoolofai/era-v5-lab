@@ -19,7 +19,7 @@ Money safety (this app starts paid GPUs):
   names it; nothing is launched.
   The throughput is the WALL-CLOCK tokens/s of the probe (batch fetch and logging included); an old probe_result.json
   that only has the compute-only figure is accepted with a warning. It prints a recommended `--timeout-min`
-  (2 x estimated minutes per job + 5): the default 75 min timeout makes the worst case much larger than that, so set it.
+  (2 x estimated minutes per job + 5): the default 75 min timeout makes the worst case much larger than the estimate, so set it.
 * jobs run with return_exceptions=True: one failed job does not cancel the others, and each failure is reported.
 
 Layout of the Modal Volume `g1-d6-proxy` (mounted at /vol):
@@ -89,7 +89,9 @@ PROBE_STEPS = 300
 def money_setting(value, env_name, flag):
     """The rate or limit of the cost guard: `value` if it was given (> 0), else the environment variable `env_name`, else stop.
     No amount is written in this file, so a missing one must stop the guard (and with it the launch), not fall back to a default."""
-    if value and value > 0:
+    if value:
+        if not math.isfinite(value) or value < 0:
+            raise SystemExit(f"cost guard: {flag} must be a number greater than 0 (it is {value!r}). Nothing was launched.")
         return float(value)
     raw = os.environ.get(env_name, "").strip()
     if not raw:
