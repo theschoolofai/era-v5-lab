@@ -1,20 +1,20 @@
 prepare_run: offline H3 model differs from LaBSE revision 836121a0533e5664b21c7aacc5d22951f2b8b25b: model.safetensors
-        0.53 real         0.40 user         0.05 sys
-           137854976  maximum resident set size
+        0.46 real         0.39 user         0.05 sys
+           137494528  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               12042  page reclaims
-                   2  page faults
+               12015  page reclaims
+                  69  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
                    0  messages sent
                    0  messages received
                    0  signals received
-                  34  voluntary context switches
-                  31  involuntary context switches
-          2885695548  instructions retired
-           960895534  cycles elapsed
-           112198208  peak memory footprint
+                  16  voluntary context switches
+                  61  involuntary context switches
+          2858652660  instructions retired
+           944764484  cycles elapsed
+           114410072  peak memory footprint
 exit 1

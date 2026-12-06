@@ -1,11 +1,11 @@
 verify_shards: 0 problem(s) in out/np11-new/train--code-opc-annealing--part-00000/shards
-        0.94 real         0.80 user         0.12 sys
-           222150656  maximum resident set size
+        1.08 real         0.87 user         0.15 sys
+           220610560  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               23712  page reclaims
-                   2  page faults
+               22923  page reclaims
+                  34  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
@@ -13,7 +13,7 @@ verify_shards: 0 problem(s) in out/np11-new/train--code-opc-annealing--part-0000
                    0  messages received
                    0  signals received
                    3  voluntary context switches
-                 382  involuntary context switches
-          5931601212  instructions retired
-          1945418054  cycles elapsed
-           128271008  peak memory footprint
+                4676  involuntary context switches
+          5791025181  instructions retired
+          1967984024  cycles elapsed
+           130122616  peak memory footprint

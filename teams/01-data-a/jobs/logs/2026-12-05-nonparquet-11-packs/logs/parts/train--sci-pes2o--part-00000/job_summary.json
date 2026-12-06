@@ -5,7 +5,7 @@
   },
   "attempts": [
     {
-      "ended": "2026-12-06T06:21:14Z",
+      "ended": "2026-12-06T09:27:38Z",
       "kept_parts": 0,
       "packages": {
         "ftfy": "6.3.1",
@@ -15,7 +15,7 @@
       },
       "python": "3.12.10",
       "resumed": false,
-      "started": "2026-12-06T06:21:14Z",
+      "started": "2026-12-06T09:27:38Z",
       "status": "complete"
     }
   ],
@@ -28,9 +28,9 @@
     "sha256": "ae0d9992398b7281e4253057ed4861367492a63feb242e40ebc82e0db1025c5e"
   },
   "clean_path": "teams/01-data-a/spec_v1_4/clean.py",
-  "clean_sha256": "d6e8ee750d8394c2c3a3211a9b11ad34a62db57143f0d5ef5c01ded6451ab791",
+  "clean_sha256": "d6ffe4b680e28878de99229f02a15d1fad73a32edcd15911decb4d2cf0fcb47b",
   "completed_parts": 1,
-  "config_sha256": "84a25a6d13b41c1052b920fd730b08dfe908bb9960bc5883a1488a7f1a0b0a0a",
+  "config_sha256": "6af627094154c80dc38eb2958460a529a3fa386d39106a316cbc8eca4a9a65c6",
   "errors": 0,
   "expected_parts": 1,
   "input_rows": 120,
@@ -100,12 +100,12 @@
           "not_reached": 0
         }
       },
-      "seconds": 0.451,
+      "seconds": 0.376,
       "split": "train",
       "status": "cleaned"
     }
   ],
-  "peak_rss_mib": 125.891,
+  "peak_rss_mib": 128.906,
   "python": "3.12.10",
   "resumed_parts": 0,
   "rule_count_semantics": "sequential invocations inside actual clean.clean/_run; fixes on later-dropped docs still count; not independent rule hits",
@@ -128,6 +128,19 @@
       "math-finemath"
     ],
     "DA-A1-006": [
+      "sci-finepdfs"
+    ],
+    "DA-A1-007": [
+      "en-dclm",
+      "en-fineweb-edu",
+      "en-nemotroncc",
+      "en-nemotroncc-synth"
+    ],
+    "DA-A1-008": [
+      "math-finemath",
+      "math-megamath"
+    ],
+    "DA-A1-009": [
       "sci-finepdfs"
     ],
     "DA-A2-007": [
@@ -1198,6 +1211,6 @@
   "sample": "claim train/sci-pes2o/part-00000.parquet",
   "scope": "streaming (claim)",
   "unsupported_parts": [],
-  "wall_seconds": 0.69,
+  "wall_seconds": 0.613,
   "workers": 1
 }

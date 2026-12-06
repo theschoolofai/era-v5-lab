@@ -19,7 +19,7 @@
       10
     ]
   },
-  "cleaning_pipeline_sha256": "08b9b4c631c739c17d89b8ba567d66fd7dcbbf523228b75472bfed869aee9c56",
+  "cleaning_pipeline_sha256": "8da9bd38fceff04c7bf857c860f8dbe2c21ffcafec41f7a5d43faf8835d012c9",
   "parts": {
     "train/ind-pa-indiccorp/part-00000.parquet": {
       "pack_id": "ind-pa-indiccorp",
@@ -46,8 +46,8 @@
         "roundtrip": 0,
         "oversize": 0
       },
-      "seconds": 2.2,
-      "peak_rss_mb": 377.5
+      "seconds": 2.3,
+      "peak_rss_mb": 365.0
     }
   },
   "counts": {

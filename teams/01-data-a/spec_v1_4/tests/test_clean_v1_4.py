@@ -1,4 +1,5 @@
-"""Tests of cleaner v1.4 (spec_v1_4/clean.py): cleaner v1.3 with the 11 non-parquet packs of the source list registered.
+"""Tests of cleaner v1.4 (spec_v1_4/clean.py): cleaner v1.3 with the 11 non-parquet packs of the source list registered, and
+the v1.4 cards (U+202F to a plain space on the English, math and science packs, #1463).
 
 Keys and addresses are built at run time from pieces, so none sits in the repository.
 Run: python -m pytest teams/01-data-a/spec_v1_4/tests -q
@@ -9,6 +10,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -25,6 +27,8 @@ ELEVEN = {
     "code-swallow-code-v2": "code", "code-opc-annealing": "code", "math-swallow-math-v2": "math", "sci-pes2o": "sci",
 }
 SHARED_CARDS = ("DA-E3-005", "DA-F1-007")  # keys, e-mail addresses: every pack of the table
+CARDS = {"DA-A1-007": "english", "DA-A1-008": "math", "DA-A1-009": "sci"}  # the v1.4 cards and their family
+FACTORY = re.compile(r"^@cache\ndef (\w+)\(\):\n(.*?)(?=^\S)", re.S | re.M)  # a rule's function, to the next line in column 0
 
 
 def load(path, name):
@@ -53,7 +57,7 @@ def old():
 
 
 # --- the file -----------------------------------------------------------------------------------------------------------
-def test_clean_py_is_what_the_builder_makes_from_the_v1_3_sheet(tmp_path):
+def test_clean_py_is_what_the_builder_makes_from_the_v1_3_sheet_and_the_v1_4_cards(tmp_path):
     builder = load(V14 / "build" / "build_clean.py", "build_clean_v14").builder()
     out = tmp_path / "clean.py"
     with contextlib.redirect_stdout(io.StringIO()):
@@ -82,11 +86,23 @@ def test_the_version_is_1_4(c):
     assert c.CLEANER_VERSION == "1.4"
 
 
-def test_clean_py_differs_from_v1_3_only_in_the_version_the_shared_card_scopes_and_the_table():
-    a = (V13 / "clean.py").read_text(encoding="utf-8").split("\n")
-    b = (V14 / "clean.py").read_text(encoding="utf-8").split("\n")
-    assert len(a) == len(b)
-    starts = ("CLEANER_VERSION = ", '    "DA-E3-005": ', '    "DA-F1-007": ', "_FAMILY.update({'cadj-notebooks'")
+def test_every_rule_function_of_v1_3_is_in_v1_4_byte_for_byte_and_only_the_cards_are_added():
+    a = dict(FACTORY.findall((V13 / "clean.py").read_text(encoding="utf-8")))
+    b = dict(FACTORY.findall((V14 / "clean.py").read_text(encoding="utf-8")))
+    assert {name: b.get(name) for name in a} == a
+    added = sorted(set(b) - set(a))
+    assert added == ["_english_a1_007", "_math_a1_008", "_sci_a1_009"]
+    assert all("specv1_4_cards.md" in b[name].split("\n")[0] for name in added)
+
+
+def test_outside_its_rule_functions_clean_py_differs_from_v1_3_only_in_these_lines():
+    a = FACTORY.sub("", (V13 / "clean.py").read_text(encoding="utf-8")).split("\n")
+    b = FACTORY.sub("", (V14 / "clean.py").read_text(encoding="utf-8")).split("\n")
+    cards = [x for x in b if x.startswith(tuple(f'    "{rid}": ' for rid in CARDS))]  # their SCOPE and _RULE lines
+    b = [x for x in b if x not in cards]
+    assert len(cards) == 2 * len(CARDS) and len(a) == len(b)
+    starts = ("Families: ", "CLEANER_VERSION = ", '    "DA-E3-005": ', '    "DA-F1-007": ', "_FAMILY.update({'cadj-notebooks'",
+              '    "english": (', '    "math": (', '    "sci": (', "    return _run(doc, _code_a1_001, ")
     changed = [next((s for s in starts if x.startswith(s) and y.startswith(s)), x[:60]) for x, y in zip(a, b) if x != y]
     assert sorted(changed) == sorted(starts), changed  # one line each, and no other line
 
@@ -112,10 +128,10 @@ def test_only_the_shared_cards_run_on_the_eleven(c):
             assert not set(ELEVEN) & packs, rid
 
 
-def test_every_rule_and_pipeline_is_as_in_v1_3_apart_from_the_eleven(c, old):
-    assert list(c.SCOPE) == list(old.SCOPE)
-    assert {rid: packs - set(ELEVEN) for rid, packs in c.SCOPE.items()} == old.SCOPE
-    names = lambda m: {f: [r.__name__ for r in rules] for f, rules in m._PIPELINES.items()}  # noqa: E731
+def test_every_rule_and_pipeline_is_as_in_v1_3_apart_from_the_eleven_and_the_cards(c, old):
+    assert [rid for rid in c.SCOPE if rid not in CARDS] == list(old.SCOPE)
+    assert {rid: packs - set(ELEVEN) for rid, packs in c.SCOPE.items() if rid not in CARDS} == old.SCOPE
+    names = lambda m: {f: [r.__name__ for r in rules if m._ID[r] not in CARDS] for f, rules in m._PIPELINES.items()}  # noqa: E731
     assert names(c) == names(old)
     assert [f.__name__ for f in c._SHARED] == [f.__name__ for f in old._SHARED] == ["_shared_e3_005", "_shared_f1_007"]
     assert c.DEFERRED_RULES == old.DEFERRED_RULES and list(c.RULES) == list(old.RULES)
@@ -152,3 +168,53 @@ def test_text_is_cleaned_as_in_v1_3_on_every_pack_v1_3_knew(c, old):
     for pack in sorted(old._FAMILY):
         for text in texts:
             assert c.clean(doc(pack, text)) == old.clean(doc(pack, text)), (pack, text)
+
+
+
+
+# --- the v1.4 cards: U+202F becomes a plain space on the English, math and science packs (#1463) -----------------------
+NNBSP, ZWNJ, ZWJ = chr(0x202F), chr(0x200C), chr(0x200D)
+KSSA = chr(0x0915) + chr(0x094D) + ZWJ + chr(0x0937)  # ka, virama, ZWJ, ssa
+NNBSP_TEXTS = [
+    f"The fee was 10{NNBSP}000 rupees, paid on 5{NNBSP}May.\nThe school sent a note{NNBSP}: the term starts in June, and the"
+    " fee covers books and meals.\nParents can pay in two parts.\nThe office is open from Monday to Friday, and letters can"
+    " be sent to the school at any time of the year.\n",
+    f"Each student reads one chapter a week.{NNBSP}\nThe teacher{NNBSP}checks the notes on Friday, and the class talks about"
+    f" them on Monday.\nThe reading list is on the board, {ZWJ} and {ZWNJ} are kept.\nThe office is open from Monday to"
+    " Friday, and letters can be sent to the school at any time of the year.\n",
+]
+
+
+def test_each_card_runs_first_in_its_family_on_the_packs_of_that_family_v1_3_knew(c, old):
+    for rid, family in CARDS.items():
+        assert c._PIPELINES[family][0] is c._RULE[rid], rid
+        assert c.SCOPE[rid] == frozenset(p for p, f in old._FAMILY.items() if f == family), rid
+        assert rid not in old.SCOPE and rid not in c.DEFERRED_RULES, rid
+
+
+def test_a_card_changes_only_u202f_keeps_the_joiners_and_is_idempotent(c):
+    text = f"a{NNBSP}b {KSSA} {chr(0x0930)}{ZWNJ}{chr(0x0941)} c{NNBSP}{NNBSP}d 10{NNBSP}000"
+    for rid in CARDS:
+        rule = c._RULE[rid]()
+        pack = sorted(c.SCOPE[rid])[0]
+        action, out = rule(doc(pack, text))
+        assert (action, out) == ("fix", text.replace(NNBSP, " ")), rid
+        assert (out.count(ZWNJ), out.count(ZWJ)) == (text.count(ZWNJ), text.count(ZWJ)) == (1, 1), rid
+        assert rule(doc(pack, out)) == ("keep", out), rid
+        assert rule(doc("code-python", text)) == ("keep", text), rid
+
+
+@pytest.mark.parametrize("text", NNBSP_TEXTS)
+def test_u202f_becomes_a_space_on_english_math_and_science_and_every_other_pack_is_as_in_v1_3(c, old, text):
+    kept = set()
+    for pack, family in sorted(old._FAMILY.items()):
+        got = c.clean(doc(pack, text))
+        if family in CARDS.values():  # v1.3's result on the mapped text; a drop returns the text as it came in
+            action, out = old.clean(doc(pack, text.replace(NNBSP, " ")))
+            assert got == (("drop", text) if action == "drop" else ("fix", out)), pack
+            if action != "drop":
+                assert NNBSP not in got[1], pack
+                kept.add(family)
+        else:
+            assert got == old.clean(doc(pack, text)), pack
+    assert kept == set(CARDS.values())
