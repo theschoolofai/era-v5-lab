@@ -125,15 +125,15 @@ def write_shards(root: Path, art, raw_extra=0, n_bytes_extra=0, texts_by_pack=No
 
 
 def run(tmp_path, art, monkeypatch, *args, weights=("--random-init",)):
+    # --max-batch-tokens has no default; 64 here (a test's own value). Put it first so the recorded
+    # command prefix stays stable under TSAI's required-flag change and under #1518's rebase.
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"config": {"model": TINY}}), encoding="utf-8")
     monkeypatch.setattr(val_bpb, "load_artifacts", lambda t5, a, m: art)
     out = tmp_path / f"out{len(list(tmp_path.glob('out*')))}"
-    # Keep `--repo` immediately after the input flags so command-prefix assertions stay stable
-    # (e.g. `val_bpb.py --packs text --repo …`). Budget is required; default 64 for this suite.
-    extra = [] if any(a == "--max-batch-tokens" for a in args) else ["--max-batch-tokens", "64"]
-    val_bpb.main([*args, "--repo", str(REPO), "--model-config", str(config), "--tokenizer", "unused",
-                  *weights, *extra, "--out", str(out)])
+    budget = [] if any(a == "--max-batch-tokens" for a in args) else ["--max-batch-tokens", "64"]
+    val_bpb.main([*budget, *args, "--repo", str(REPO), "--model-config", str(config), "--tokenizer", "unused",
+                  *weights, "--out", str(out)])
     return json.loads((out / "val_bpb.json").read_text(encoding="utf-8"))
 
 
@@ -177,7 +177,7 @@ def test_outputs_record_no_local_folder_names(tmp_path, art, monkeypatch):
     h = doc["header"]
     assert h["byte_table"] == val_bpb.BYTE_TABLE  # inside the repo: repo-relative
     assert (h["input"], h["model_config"]) == ("text", "config.json")  # outside: the name only
-    assert h["command"].startswith("val_bpb.py --packs text --repo ")
+    assert h["command"].startswith("val_bpb.py --max-batch-tokens 64 --packs text --repo "), h["command"]
 
 
 def test_shard_mode_divides_by_n_raw_bytes(tmp_path, art, monkeypatch):

@@ -127,7 +127,8 @@ class LoopTests(unittest.TestCase):
 
     def test_minibench_uses_one_pinned_profile_and_outputs_paired_gaps_and_metrics(self):
         args = ('--minibench-profile', 'quick', '--minibench-cache', str(self.d), '--minibench-byte-table',
-                str(self.d / 'tok.json'), '--tokenizer-sha256', 'frozen', '--step', '1221')
+                str(self.d / 'tok.json'), '--tokenizer-sha256', 'frozen', '--step', '1221',
+                '--max-batch-tokens', '64')
         self.loop(*args)
         self.loop(*args)
         self.assertEqual(self.minis, ['bf16', 'Q8_0', 'Q4_K_M'])
@@ -144,7 +145,7 @@ class LoopTests(unittest.TestCase):
         self.assertIn('Native weights to bf16 GGUF (pooled bpb, bf16 GGUF minus native): +0.1000', md)
 
     def test_minibench_native_and_gguf_on_different_devices_skips_only_the_export_gap(self):
-        base = ('--minibench-profile', 'quick', '--minibench-cache', str(self.d), '--minibench-byte-table',
+        base = ('--minibench-profile', 'quick', '--max-batch-tokens', '64', '--minibench-cache', str(self.d), '--minibench-byte-table',
                 str(self.d / 'tok.json'), '--tokenizer-sha256', 'frozen', '--step', '1221')
         for devices, native, gguf in ((('--score-device', 'cuda'), 'gpu (GPU name)', 'cpu (CPU name)'),
                                       (('--mini-ngl', '99'), 'cpu (CPU name)', 'gpu.')):

@@ -173,7 +173,8 @@ def quantize(a, loop: Loop, fmt: str, weights: Path, qe_args: list) -> dict:
 def minibench_args(a):
     args = ['--profile', a.minibench_profile, '--model-config', str(a.manifest),
             '--tokenizer', a.tokenizer, '--tokenizer-sha256', a.tokenizer_sha256,
-            '--byte-table', str(a.minibench_byte_table)]
+            '--byte-table', str(a.minibench_byte_table),
+            '--max-batch-tokens', str(a.max_batch_tokens)]
     for path in a.minibench_cache:
         args.extend(['--cache', str(path)])
     return args
@@ -371,6 +372,8 @@ def main(argv=None) -> int:
                     help='use Team 9 minibench_v1 on every GGUF; give --score-device and --mini-ngl the same device for the native-to-bf16 gap')
     ap.add_argument('--minibench-cache', action='append', type=Path, default=[])
     ap.add_argument('--minibench-byte-table', type=Path)
+    ap.add_argument('--max-batch-tokens', type=int,
+                    help='required with --minibench-profile: Team 9 minibench_lab / eval batch token budget (no default)')
     ap.add_argument('--g9-harness', default=str(G9_HARNESS)); ap.add_argument('--keep-gguf', action='store_true', help='keep every quantized GGUF after its stages')
     ap.add_argument('--model-note', help='one line printed on top of the gap table, e.g. that the model is too weak for the scores to mean anything')
     ap.add_argument('--drop-router-bias', action='store_true'); ap.add_argument('--drop-head-bias', action='store_true')
@@ -386,6 +389,8 @@ def main(argv=None) -> int:
     if a.minibench_profile:
         if not all((a.mini_python, a.manifest, a.tokenizer_sha256, a.minibench_byte_table, a.minibench_cache)):
             ap.error('--minibench-profile needs --mini-python, --manifest, --tokenizer-sha256, --minibench-byte-table and --minibench-cache')
+        if a.max_batch_tokens is None or a.max_batch_tokens < 1:
+            ap.error('--minibench-profile needs --max-batch-tokens (at least 1; there is no default)')
         if a.weights and (a.step is None or a.step < 0):
             ap.error('minibench_v1 on standalone weights requires a nonnegative --step')
         if a.mini_limit is not None or a.mini_tasks != MINI_TASKS:

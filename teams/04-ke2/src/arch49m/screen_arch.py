@@ -216,6 +216,7 @@ def command(run, a, out: Path, runtime: Path, steps: int) -> list:
             "--tokenizer", a.tokenizer, "--byte-table", a.byte_table,
             "--train-data", a.train_data, "--heldout-data", a.heldout_data,
             *(["--heldout-sources", a.heldout_sources] if str(a.heldout_sources) else []),
+            "--eval-batch-tokens", str(a.eval_batch_tokens),
             "--device", a.device, "--seed", seed, "--smoke", "--smoke-steps", steps,
             *([] if keep else ["--no-checkpoint"]), *a.trainer_arg, "--out", out / f"{arm}-{seed}"]
 
@@ -354,6 +355,8 @@ def main(argv=None):
     p.add_argument("--byte-table", type=Path, default=BYTE_TABLE)
     p.add_argument("--heldout-data", type=Path, default=HELDOUT)
     p.add_argument("--heldout-sources", default=str(HELDOUT_SOURCES), help="'' to leave it out")
+    p.add_argument("--eval-batch-tokens", type=int, required=True,
+                   help="token budget for train_week2 held-out scoring (no default)")
     p.add_argument("--queue", type=parse_queue, help="arm:seed,...; default: every arm at 1234, then at 1235")
     p.add_argument("--gpus", default="0", help="comma list; each GPU runs one process at a time")
     p.add_argument("--device", default="cuda", choices=("cuda", "cpu"))
@@ -371,6 +374,8 @@ def main(argv=None):
     p.add_argument("--merge", type=Path, nargs="+", help="combine these sessions' screen.json into --out")
     p.add_argument("--dry-run", action="store_true", help="print the commands only")
     a = p.parse_args(argv)
+    if getattr(a, "eval_batch_tokens", None) is not None and a.eval_batch_tokens < 1:
+        p.error("--eval-batch-tokens must be at least 1; there is no default")
     a.out.mkdir(parents=True, exist_ok=True)
     if a.merge:
         (a.out / "screen.json").write_text(json.dumps(merge_screens(a.merge), indent=2) + "\n")

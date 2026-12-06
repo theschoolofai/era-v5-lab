@@ -32,7 +32,7 @@ def worker(a):
     torch.backends.cuda.matmul.allow_tf32=False;torch.backends.cudnn.allow_tf32=False
     cfg=config(a.stage,a.seed);art=artifacts();stage=json.loads((a.root/a.stage/'stage.json').read_text())
     out=a.root/a.stage/a.label
-    args=['train_week2.py','--config','synthetic.yaml','--tokenizer','synthetic.json','--byte-table','synthetic.npz','--train-data',str(a.root/'train.jsonl'),'--heldout-data',str(a.root/'heldout.jsonl'),'--out',str(out),'--smoke','--smoke-steps','8','--smoke-batch-size','1','--device',a.device,'--watchdog-s','0','--growth-stage',str(a.root/a.stage/'stage.json'),'--expert-load-every','1']
+    args=['train_week2.py','--config','synthetic.yaml','--tokenizer','synthetic.json','--byte-table','synthetic.npz','--train-data',str(a.root/'train.jsonl'),'--heldout-data',str(a.root/'heldout.jsonl'),'--eval-batch-tokens',str(a.eval_batch_tokens),'--out',str(out),'--smoke','--smoke-steps','8','--smoke-batch-size','1','--device',a.device,'--watchdog-s','0','--growth-stage',str(a.root/a.stage/'stage.json'),'--expert-load-every','1']
     if a.stage!='dense':args+=['--route-window','0:6']
     if a.mode=='template':args+=['--prepare-only']
     elif a.mode=='resume':args+=['--resume',str(a.root/a.stage/'interrupted/checkpoint.pt')]
@@ -120,5 +120,6 @@ def main(a):
         if not result['pass_all']:raise ValueError(result)
         print(stage,'PASS',flush=True)
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--root',type=Path,required=True);p.add_argument('--device',choices=['cpu','cuda'],default='cpu');p.add_argument('--seed',type=int,default=1234);p.add_argument('--worker',action='store_true');p.add_argument('--stage',choices=STAGES);p.add_argument('--label');p.add_argument('--mode');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--root',type=Path,required=True);p.add_argument('--device',choices=['cpu','cuda'],default='cpu');p.add_argument('--seed',type=int,default=1234);p.add_argument('--eval-batch-tokens',type=int,required=True,help='token budget for train_week2 held-out scoring (no default)');p.add_argument('--worker',action='store_true');p.add_argument('--stage',choices=STAGES);p.add_argument('--label');p.add_argument('--mode');a=p.parse_args();
+    if a.eval_batch_tokens < 1: p.error('--eval-batch-tokens must be at least 1; there is no default')
     worker(a) if a.worker else main(a)
