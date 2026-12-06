@@ -1,21 +1,21 @@
-{"clean_sha256": "d6ffe4b680e28878de99229f02a15d1fad73a32edcd15911decb4d2cf0fcb47b", "event": "start", "kept_parts": 0, "manifest_parts": 1, "resumed": false, "runner_sha256": "09ef79701fd7fac27bd07f35953c4a93c908c1839eecb4db94fce280472967ed", "sample_rows": 113, "scope": "streaming (claim)", "selected_parts": 1, "workers": 1}
-{"actions": {"keep": 113}, "errors": 0, "input_rows": 113, "output_rows": 113, "part": "train/ind-brx-indiccorp/part-00000.parquet", "seconds": 0.327, "status": "cleaned"}
-{"actions": {"keep": 113}, "completed_parts": 1, "errors": 0, "event": "complete", "input_rows": 113, "output_rows": 113, "peak_rss_mib": 133.156, "wall_seconds": 0.572}
-        0.85 real         0.73 user         0.11 sys
-           140263424  maximum resident set size
+{"clean_sha256": "f9c44091ace4606108ccc6d19a5b84b3de72ab545610187528a8ca905dd3692c", "event": "start", "kept_parts": 0, "manifest_parts": 1, "resumed": false, "runner_sha256": "09ef79701fd7fac27bd07f35953c4a93c908c1839eecb4db94fce280472967ed", "sample_rows": 113, "scope": "streaming (claim)", "selected_parts": 1, "workers": 1}
+{"actions": {"keep": 113}, "errors": 0, "input_rows": 113, "output_rows": 113, "part": "train/ind-brx-indiccorp/part-00000.parquet", "seconds": 0.322, "status": "cleaned"}
+{"actions": {"keep": 113}, "completed_parts": 1, "errors": 0, "event": "complete", "input_rows": 113, "output_rows": 113, "peak_rss_mib": 119.234, "wall_seconds": 0.563}
+        0.81 real         0.70 user         0.10 sys
+           125730816  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               15671  page reclaims
-                   1  page faults
+               15815  page reclaims
+                   0  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
                    0  messages sent
                    0  messages received
                    0  signals received
-                  10  voluntary context switches
-                 210  involuntary context switches
-          6118859830  instructions retired
-          1767948990  cycles elapsed
-            76956344  peak memory footprint
+                   2  voluntary context switches
+                 115  involuntary context switches
+          6134637688  instructions retired
+          1679331950  cycles elapsed
+            77218416  peak memory footprint

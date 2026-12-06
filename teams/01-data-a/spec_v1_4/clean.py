@@ -13506,17 +13506,17 @@ def _shared_e3_005():
 
 @cache
 def _shared_f1_007():
-    # DA-F1-007, specv1_3.md, medicine 366 (shared)
+    # DA-F1-007, specv1_4_cards.md, medicine 366 (shared)
     RULE_ID = "DA-F1-007"
     SOURCE_RULE_ID = "DA-F1-007"
     CODE = "F1"
     ACTION = "fix"
     STAGE = "40"
     STATUS = "CANDIDATE"
-    SOURCE = "new rule, written for this sheet"
+    SOURCE = "spec v1.3's DA-F1-007, narrowed with TSAI's option A (#1449)"
     import re
 
-    # The same pattern as _F1_EMAIL_WITH_LIGATURES in build/f1_rule.py (a test keeps the two equal): a single ligature counts as at least two TLD letters.
+    # v1.3's pattern, the same as _F1_EMAIL_WITH_LIGATURES in spec_v1_3/build/f1_rule.py (test_clean_v1_4.py keeps the three equal): a single ligature counts as at least two TLD letters.
     EMAIL = re.compile(
         r"(?<![\w.+%-])([A-Za-z0-9._%+\ufb00-\ufb06-]+)"
         r"@([A-Za-z0-9\ufb00-\ufb06-]+(?:\.[A-Za-z0-9\ufb00-\ufb06-]+)*"
@@ -13524,11 +13524,15 @@ def _shared_f1_007():
     )
 
     # A domain that ends like a file is an image or asset name, not an address (retina images such as logo@2x.png, npm-style names). This is the list of
-    # _F1_FILE_END in build/f1_rule.py without md, py and rs, which are also country domains (Moldova, Paraguay, Serbia): an address there is masked.
+    # _F1_FILE_END in spec_v1_3/build/f1_rule.py without md, py and rs, which are also country domains (Moldova, Paraguay, Serbia): an address there is masked.
     FILE_END = re.compile(r"(?i)\.(js|ts|go|java|c|h|cpp|hpp|css|html|json|png|jpg|svg|gif)$")
 
+    # Option A: the reserved example names (RFC 2606, RFC 6761) and GitHub's no-reply addresses. Registered look-alikes such as test.com, domain.com and email.com are not on it.
+    KEEP = re.compile(r"(?i)(?:^|\.)(?:example\.(?:com|org|net)|example|test|invalid|localhost|users\.noreply\.github\.com)$")
+
     def _mask(match):
-        return match.group() if FILE_END.search(match.group(2)) else "<EMAIL>"
+        domain = match.group(2)
+        return match.group() if FILE_END.search(domain) or KEEP.search(domain) else "<EMAIL>"
 
     def medicine_f1(doc):
         t = doc["text"]

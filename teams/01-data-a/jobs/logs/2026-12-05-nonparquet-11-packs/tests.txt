@@ -1,3 +1,10 @@
+Commit 7 (DA-F1-007 narrowed with TSAI's option A, #1449: the v1.4 card, the builder's replacement, the e-mail card's
+tests; f1_007/compare_f1_007.py and count_look_alikes.py and their tests), on the sixth commit 090325e2 plus the seventh
+commit's changes, one laptop, CPU only:
+
+$ python3 -m pytest teams/01-data-a/spec_v1_4/tests teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/u202f teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/f1_007 teams/01-data-a/spec_v1_3/tests/test_clean_v1_3.py teams/01-data-a/dedup/tests teams/01-data-a/shards/tests/test_pack_table.py teams/01-data-a/pipeline/tests/test_clean_job.py -q -p no:cacheprovider
+939 passed, 10 warnings in 107.10s (0:01:47)
+
 Commit 6 (the v1.4 cards: U+202F to a plain space on the English, math and science packs; u202f/compare_u202f.py and its
 tests), on the fifth commit 4097c012 plus the sixth commit's changes, one laptop, CPU only:
 

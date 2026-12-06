@@ -1,12 +1,12 @@
-{"clean_sha256": "d6ffe4b680e28878de99229f02a15d1fad73a32edcd15911decb4d2cf0fcb47b", "event": "start", "kept_parts": 0, "manifest_parts": 1, "resumed": false, "runner_sha256": "09ef79701fd7fac27bd07f35953c4a93c908c1839eecb4db94fce280472967ed", "sample_rows": 309, "scope": "streaming (claim)", "selected_parts": 1, "workers": 1}
-{"actions": {"keep": 309}, "errors": 0, "input_rows": 309, "output_rows": 309, "part": "train/ind-doi-indiccorp/part-00000.parquet", "seconds": 0.344, "status": "cleaned"}
-{"actions": {"keep": 309}, "completed_parts": 1, "errors": 0, "event": "complete", "input_rows": 309, "output_rows": 309, "peak_rss_mib": 131.547, "wall_seconds": 0.585}
-        0.83 real         0.72 user         0.10 sys
-           138575872  maximum resident set size
+{"clean_sha256": "f9c44091ace4606108ccc6d19a5b84b3de72ab545610187528a8ca905dd3692c", "event": "start", "kept_parts": 0, "manifest_parts": 1, "resumed": false, "runner_sha256": "09ef79701fd7fac27bd07f35953c4a93c908c1839eecb4db94fce280472967ed", "sample_rows": 309, "scope": "streaming (claim)", "selected_parts": 1, "workers": 1}
+{"actions": {"keep": 309}, "errors": 0, "input_rows": 309, "output_rows": 309, "part": "train/ind-doi-indiccorp/part-00000.parquet", "seconds": 0.329, "status": "cleaned"}
+{"actions": {"keep": 309}, "completed_parts": 1, "errors": 0, "event": "complete", "input_rows": 309, "output_rows": 309, "peak_rss_mib": 124.328, "wall_seconds": 0.569}
+        0.81 real         0.71 user         0.09 sys
+           131006464  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               16085  page reclaims
+               15610  page reclaims
                    0  page faults
                    0  swaps
                    0  block input operations
@@ -15,7 +15,7 @@
                    0  messages received
                    0  signals received
                    2  voluntary context switches
-                 225  involuntary context switches
-          6312774525  instructions retired
-          1723662210  cycles elapsed
-            83657496  peak memory footprint
+                 130  involuntary context switches
+          6339937701  instructions retired
+          1696132877  cycles elapsed
+            74220192  peak memory footprint

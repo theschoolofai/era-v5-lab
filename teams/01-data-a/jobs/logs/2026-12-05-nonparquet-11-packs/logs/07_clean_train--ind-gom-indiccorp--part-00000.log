@@ -1,12 +1,12 @@
-{"clean_sha256": "d6ffe4b680e28878de99229f02a15d1fad73a32edcd15911decb4d2cf0fcb47b", "event": "start", "kept_parts": 0, "manifest_parts": 1, "resumed": false, "runner_sha256": "09ef79701fd7fac27bd07f35953c4a93c908c1839eecb4db94fce280472967ed", "sample_rows": 190, "scope": "streaming (claim)", "selected_parts": 1, "workers": 1}
-{"actions": {"keep": 190}, "errors": 0, "input_rows": 190, "output_rows": 190, "part": "train/ind-gom-indiccorp/part-00000.parquet", "seconds": 0.351, "status": "cleaned"}
-{"actions": {"keep": 190}, "completed_parts": 1, "errors": 0, "event": "complete", "input_rows": 190, "output_rows": 190, "peak_rss_mib": 131.828, "wall_seconds": 0.59}
-        0.85 real         0.72 user         0.10 sys
-           138887168  maximum resident set size
+{"clean_sha256": "f9c44091ace4606108ccc6d19a5b84b3de72ab545610187528a8ca905dd3692c", "event": "start", "kept_parts": 0, "manifest_parts": 1, "resumed": false, "runner_sha256": "09ef79701fd7fac27bd07f35953c4a93c908c1839eecb4db94fce280472967ed", "sample_rows": 190, "scope": "streaming (claim)", "selected_parts": 1, "workers": 1}
+{"actions": {"keep": 190}, "errors": 0, "input_rows": 190, "output_rows": 190, "part": "train/ind-gom-indiccorp/part-00000.parquet", "seconds": 0.324, "status": "cleaned"}
+{"actions": {"keep": 190}, "completed_parts": 1, "errors": 0, "event": "complete", "input_rows": 190, "output_rows": 190, "peak_rss_mib": 124.109, "wall_seconds": 0.56}
+        0.81 real         0.71 user         0.09 sys
+           130252800  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               15600  page reclaims
+               15601  page reclaims
                    0  page faults
                    0  swaps
                    0  block input operations
@@ -14,8 +14,8 @@
                    0  messages sent
                    0  messages received
                    0  signals received
-                   8  voluntary context switches
-                1894  involuntary context switches
-          6187687024  instructions retired
-          1752190849  cycles elapsed
-            81445824  peak memory footprint
+                   1  voluntary context switches
+                 258  involuntary context switches
+          6170378425  instructions retired
+          1693188049  cycles elapsed
+            75465448  peak memory footprint
