@@ -60,7 +60,7 @@ fall outside the range of weights actually tried.
 | `modal_app.py` | Modal app: probe, and train + eval for a list of (arm, seed) on a GPU, with a cost guard. Run on Modal (probe 29 Nov, 100M-token runs). |
 | `../weights/*.yaml` | the eight mixes: B0, Cup, Mup, Sup, Aup, Eup, Cdn, E30C42 (Indic 0.08 in each); `caps.yaml` (floor, supply caps) |
 | `reuse.py` | is a finished run on the Modal Volume the run asked for? (identity of code, config, mix, doc weights, shards, token budget, eval inputs; see "Re-using a finished run") |
-| `tests/` | 183 tests, no network, no Modal; three read real files and skip without them (180 pass + 3 skipped): `D6_REAL_SHARDS=<the shards folder>` for the context-length test on real document lengths, `PROXY_TOKENIZER` for the heldout_v1 totals test, `D6_REAL_RUNS=<runs dir>` (the 16 real runs, `<arm>/s<seed>/run_manifest.json` + `eval/`) for the reuse check against them |
+| `tests/` | 185 tests, no network, no Modal; three read real files and skip without them (182 pass + 3 skipped): `D6_REAL_SHARDS=<the shards folder>` for the context-length test on real document lengths, `PROXY_TOKENIZER` for the heldout_v1 totals test, `D6_REAL_RUNS=<runs dir>` (the 16 real runs, `<arm>/s<seed>/run_manifest.json` + `eval/`) for the reuse check against them |
 
 The weights of Mup, Aup and Eup, as listed in the plan, summed to 0.999; `english` is 0.453, 0.472 and 0.651 (listed:
 0.452, 0.471, 0.65) so each sums to 1.0. Cdn (english .52, code .10, code-adjacent .08, math .12, science .10) and E30C42

@@ -63,7 +63,8 @@ def test_functions_have_timeouts_no_retries_cpu_and_a_container_cap(M):
 
 
 def test_gpu_class_comes_from_the_environment_and_a_missing_one_stops_the_import(M, monkeypatch):
-    assert M.GPU_CLASS == "test-gpu-class" and M.DECLARED["run_arm"]["gpu"] == "test-gpu-class"
+    assert M.GPU_CLASS == "test-gpu-class"
+    assert M.DECLARED["run_arm"]["gpu"] == "test-gpu-class" and M.DECLARED["probe_job"]["gpu"] == "test-gpu-class"
     src = (PROXY / "modal_app.py").read_text()
     assert 'os.environ.get("GPU_CLASS"' in src
     monkeypatch.delenv("GPU_CLASS", raising=False)
@@ -73,6 +74,20 @@ def test_gpu_class_comes_from_the_environment_and_a_missing_one_stops_the_import
     with pytest.raises(SystemExit, match="GPU_CLASS"):
         importlib.import_module("modal_app")
     sys.modules["modal_app"] = M  # leave the module the other tests use in place
+
+
+def test_in_the_container_the_import_works_without_gpu_class(M, monkeypatch):
+    """Inside the Modal container `modal.is_local()` is False and the file is imported again; GPU_CLASS may be unset there and must not stop the import."""
+    monkeypatch.delenv("GPU_CLASS", raising=False)
+    fake = sys.modules["modal"]
+    fake.is_local.return_value = False
+    sys.modules.pop("modal_app", None)
+    try:
+        mod = importlib.import_module("modal_app")
+        assert mod.GPU_CLASS == "" and str(mod.REPO) == mod.REMOTE_REPO
+    finally:
+        fake.is_local.return_value = True  # the MagicMock is shared by the other tests
+        sys.modules["modal_app"] = M
 
 
 def test_defaults_are_100m_tokens_two_seeds_eight_arms_and_no_1b(M):

@@ -1,6 +1,6 @@
 # Evidence files of the D6 proxy runs (PR #1046)
 
-These are the 7 files that back the numbers in `teams/01-data-a/mix/d6_mix_v1.md` and `teams/01-data-a/mix/results/d6_v1/`. They are kept in the repo, as TSAI asked on #1046 (6 Dec): no LFS, each file under 50 MB (27,481,221 bytes in all, the largest 10,823,570). They hold counts, scores and hashes only, no document text. Until now they sat on the `d6-v1` release of `sourav-dhar/era-v5-lab`; the sha256 values below are the ones of those release assets, and each file here was checked against them after the download.
+These are the 7 files that back the numbers in `teams/01-data-a/mix/d6_mix_v1.md` and `teams/01-data-a/mix/results/d6_v1/`. They are kept in the repo, as TSAI asked on #1046 (6 Dec): no LFS, each file under 50 MB (27,481,221 bytes in all, the largest 10,823,570). They hold ids, counts, scores, hashes and run settings (and one small script in the D7 archive); no document text. Until now they sat on the `d6-v1` release of `sourav-dhar/era-v5-lab`; the sha256 values below are the ones of those release assets, and each file here was checked against them after the download.
 
 Not to be confused with `teams/01-data-a/mix/results/d6_v1/evidence/`, which holds the leak, F2 and canary checks of the proxy shards.
 
@@ -20,7 +20,7 @@ Check from this folder: `shasum -a 256 <file>` and compare with the table.
 
 ## The run manifests were scrubbed of the device name only
 
-The 22 files `teams/01-data-a/mix/results/d6_v1/runs/<arm>/s<seed>/run_manifest.json` (16 D6 runs and 6 check runs) had one hardware field, `"device_name"`. It was changed to `"one 80 GB GPU"` in each of them, as TSAI asked on #1046. No other field was changed: after the edit each file was read as JSON next to its old copy, and the two are equal once `device_name` is set to the same value in the old one; the git diff is one line per file. The sha256 values of the old and the new files are in this one table (the old value is the sha256 of the file as it was committed in `fe602aeb`, which had not been edited since the Modal run wrote it).
+The 22 files `teams/01-data-a/mix/results/d6_v1/runs/<arm>/s<seed>/run_manifest.json` (16 D6 runs and 6 check runs) had one field that names the GPU model, `device_name`. It was changed to `"one 80 GB GPU"` in each of them, as TSAI asked on #1046. No other field was changed: after the edit each file was read as JSON next to its old copy, and the two are equal once `device_name` is set to the same value in the old one; the git diff is one line per file. The sha256 values of the old and the new files are in this one table (the old value is the sha256 of the file as it was committed in `fe602aeb`, which had not been edited since the Modal run wrote it). `results/d6_v1/analysis/check/check.json` records the pre-scrub manifest sha256 for 8 runs (B0 s1234, s1235 and s1236; W1 s1234, s1235 and s1236; Sswap s1234 and s1235); those 8 values are the "old" column of the table above, and rerunning `d6_v1_check.py` gives the "new" ones with every other number unchanged.
 
 | arm | seed | old sha256 | new sha256 |
 |---|---|---|---|
@@ -47,4 +47,4 @@ The 22 files `teams/01-data-a/mix/results/d6_v1/runs/<arm>/s<seed>/run_manifest.
 | W1 | s1235 | `4ffc95c8d01f272f875c7386026a23dbe8fca53d8c87b62810cba91d8b4aa53c` | `0c8e795c2cf440deb4d29b1c48b88358fb3965a2285c9fd20941d3475f2a055e` |
 | W1 | s1236 | `ca00a74dc0d522460a68492efa668eec8406c9ac36109b0b76cc6fb2496aaa18` | `6ea89815280d4a19d0cf737ba12a9ee97e988f4962c4cd8b1218e34f69e89137` |
 
-The 9 manifests inside `d5_runs_v2.tar.gz` (6) and `d7_runs_v1.tar.gz` (3) were not part of this change: the ruling named the 22 D6 manifests, so those two archives are the files as released and still carry their own `device_name` values. If they should be scrubbed too, the two archives would get new sha256 values.
+The D5 and D7 archives are left as released, with the same sha256 as on the `d6-v1` release. They hold 9 more run manifests (6 in `d5_runs_v2.tar.gz`, 3 in `d7_runs_v1.tar.gz`) whose `device_name` values name a GPU model (8 name an H100, 1 an H200), and `recompute_d7.py` in the D7 archive has a default path in the author's home folder.

@@ -85,7 +85,7 @@ Notes. The scripts find the run files either directly in `<arm>/s<seed>/` or in 
 
 ## Check runs: W1 x 3 seeds, B0 seed 1236, Sswap x 2 seeds
 
-Analysis frozen in `teams/01-data-a/mix/d6_check_plan_v1.md`; it reuses `proxy/analyze.py` unchanged (same bootstrap, per-document files and RNG seeds as the 16 runs) and adds the outcome tables. The six new runs go in the same layout as the 16 (`<arm>/s<seed>/{run_manifest.json, eval/}`), next to them. Run from the repo root.
+Analysis frozen in `teams/01-data-a/mix/d6_check_plan_v1.md`; it reuses `proxy/analyze.py` unchanged (same bootstrap, per-document files and RNG seeds as the 16 runs) and adds the outcome tables. The six new runs go in the same layout as the 16 (`<arm>/s<seed>/{run_manifest.json, eval/}`), next to them. The per-document check files (`<arm>/s<seed>/eval/h1_docs.csv` and `h2_docs.csv.gz` of the six runs) are in `teams/01-data-a/mix/evidence/d6_v1_check_docs.tar.gz`, so the check can be rerun from the repo. Run from the repo root.
 
 ```bash
 R=teams/01-data-a/mix/results/d6_v1
