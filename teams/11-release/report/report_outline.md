@@ -36,7 +36,7 @@ it ends.
 |---|---|---|---|---|
 | Abstract | Release | empty | Release OK @pyru | 7 days after the main run |
 | Introduction | Release, Data B, Evaluation | empty | Release OK @pyru; Data B OK @shankarpandala; Evaluation OK @rahulni | 7 days after the main run |
-| Background and Related Work | Release, Data A, Tokenizer, KE2, Architecture, Post-training | empty | Release OK @pyru; Data A OK @patilvijay23; Tokenizer OK @rjvim; KE2 pending; Architecture OK @shivman; Post-training pending | 12 Dec 2026 |
+| Background and Related Work | Release, Data A, Tokenizer, KE2, Architecture, Post-training | in progress | Release OK @pyru; Data A OK @patilvijay23; Tokenizer OK @rjvim; KE2 pending; Architecture OK @shivman; Post-training pending | 12 Dec 2026 |
 | Training Data: General Text and Code | Data A, Evaluation | empty | Data A pending; Evaluation pending | 12 Dec 2026 |
 | Training Data: Indian-language and Code-adjacent Text | Data B, Evaluation | empty | Data B pending; Evaluation pending | 12 Dec 2026 |
 | Tokenizer | Tokenizer | empty | OK @rjvim | 12 Dec 2026 |
@@ -56,7 +56,7 @@ it ends.
 | Reproducibility | Release, Architecture, Infrastructure | empty | Release OK @pyru; Architecture OK @shivman; Infrastructure pending | 7 days after the main run |
 | Licence and Attribution | Post-training, Data A, Data B | empty | Post-training pending; Data A OK @patilvijay23; Data B OK @shankarpandala | 12 Dec 2026 |
 | Conclusion | Release | empty | Release OK @pyru | 7 days after the main run |
-| Contributors and Acknowledgments | Release | empty | Release OK @pyru | 12 Dec 2026 |
+| Contributors and Acknowledgments | Release | in progress | Release OK @pyru | 12 Dec 2026 |
 | Resources and Citation | Release | empty | Release OK @pyru | 7 days after the main run |
 
 ## Claim table
