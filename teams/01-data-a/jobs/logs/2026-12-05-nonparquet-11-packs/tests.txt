@@ -1,3 +1,9 @@
+Commit 5 (pipeline/clean.json back on cleaner v1.3; v1.4's pin test; the run scripts name v1.4), on the fourth commit
+0a9428e7 plus the fifth commit's changes, one laptop, CPU only:
+
+$ python3 -m pytest teams/01-data-a/spec_v1_4/tests teams/01-data-a/spec_v1_3/tests/test_clean_v1_3.py teams/01-data-a/dedup/tests teams/01-data-a/shards/tests/test_pack_table.py teams/01-data-a/pipeline/tests/test_clean_job.py -q -p no:cacheprovider
+855 passed, 10 warnings in 113.37s (0:01:53)
+
 Commit 3 (code-opc-annealing: java in dedup/overlap_rules.py CODE_LEXERS; test_code_lexers.py with every code pack), on
 the second commit 578f0c2e plus the third commit's changes, one laptop, CPU only:
 

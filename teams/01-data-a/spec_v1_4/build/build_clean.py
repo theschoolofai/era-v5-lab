@@ -12,7 +12,8 @@ from the spec v1.3 sheet, with two of its settings changed:
 - CLEANER_VERSION is "1.4".
 
 The sheet, the rules and every other pack are as in v1.3. spec_v1_3/ is not changed: its clean.py keeps the pin that the corpus-v1
-stream run of record names. pipeline/clean.json pins this cleaner.
+stream run of record names. pipeline/clean.json keeps v1.3 until G1 and G2 move it together with cleaner_sha256 in
+teams/02-data-b/pipeline/pins_v1.json (#1502).
 """
 import argparse
 import importlib.util

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The 11 non-parquet packs through Team 1's per-part stages, end to end from a cold start, with main's code unchanged:
-#   1. the run of record corpus-v1-stream-v13 built as #1405 built it (run_of_record.sh steps 1, 2, 3 and 5), now with
-#      pipeline/clean.json's cleaner, v1.4: its cfg/clean.json and pipeline_manifest.json are what the stages read;
+#   1. the run of record corpus-v1-stream-v13 built as #1405 built it (run_of_record.sh steps 1, 2, 3 and 5), with
+#      pipeline/clean.json's settings and cleaner v1.4 in place of v1.3 (pipeline/clean.json keeps v1.3 until the G1/G2
+#      pin transition, #1502): its cfg/clean.json and pipeline_manifest.json are what the stages read;
 #   2. one raw part per new pack (make_new_parts.py, from the first 64 KB of its source files) with its part-claim-v1 file;
 #   3. for each part, the stages of teams/02-data-b/pipeline/stages_team1_template.json without F2 (the production run has
 #      no F2 step, #1392): clean_job.py --claim, run_shards.py --no-f2 with the template's --first-shard and --max-shards
@@ -23,9 +24,11 @@ L=teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs
 B=out/corpus-v1-stream-v13-inputs
 RUN=out/pipeline/corpus-v1-stream-v13-clean
 NEW=out/np11-new
+SET=out/np11-settings
+V14_PIN=d6e8ee750d8394c2c3a3211a9b11ad34a62db57143f0d5ef5c01ded6451ab791
 TOK=(--tokenizer teams/03-tokenizer/release/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b
      --vocab-size 131072 --eos-id 130822 --special-start 130725)
-for d in "$LOG" out/corpus-v1-stream-v13-raw "$B" "$RUN" "$NEW"; do
+for d in "$LOG" out/corpus-v1-stream-v13-raw "$B" "$RUN" "$NEW" "$SET"; do
     if [ -e "$d" ]; then echo "run_new_packs: $d exists; move it aside first" >&2; exit 1; fi
 done
 mkdir -p "$LOG"
@@ -48,7 +51,24 @@ set -e
 echo "== 04_bundle"
 { for f in input_manifest expected_inventory; do cmp "$B/$f.json" "$J/inputs/$f.json" && echo "$f.json: byte-identical to the committed inputs/$f.json"; done
   if [ ! -e "$B/pack_metadata.json" ]; then cp "$J/inputs/pack_metadata.json" "$B/pack_metadata.json" && echo "pack_metadata.json: the committed inputs/ copy"; fi; } | tee "$LOG/04_bundle.txt"
-step 05_run_pipeline python3 -I teams/01-data-a/pipeline/run_pipeline.py --config "$J/inputs/run_clean.json"
+echo "== 05_settings"
+# The run of record's config with its clean stage reading pipeline/clean.json's settings with cleaner v1.4 in place of v1.3.
+python3 -I - "$J/inputs/run_clean.json" "$SET" "$V14_PIN" <<'PY' | tee "$LOG/05_settings.txt"
+import hashlib, json, sys
+from pathlib import Path
+run_clean, out, v14_pin = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+v14 = "teams/01-data-a/spec_v1_4/clean.py"
+assert hashlib.sha256(Path(v14).read_bytes()).hexdigest() == v14_pin, v14
+out.mkdir(parents=True)
+settings = json.loads(Path("teams/01-data-a/pipeline/clean.json").read_text(encoding="utf-8"))
+(out / "clean.json").write_text(json.dumps(dict(settings, clean=v14, clean_sha256=v14_pin), indent=2) + "\n", encoding="utf-8")
+config = json.loads(run_clean.read_text(encoding="utf-8"))
+config["stages"]["clean"]["settings"] = str(out / "clean.json")
+(out / "run_clean.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+print("settings: pipeline/clean.json with clean", v14, "clean_sha256", v14_pin[:12], "->", out / "clean.json")
+print("config: ", run_clean, "with stages.clean.settings ->", out / "run_clean.json")
+PY
+step 05_run_pipeline python3 -I teams/01-data-a/pipeline/run_pipeline.py --config "$SET/run_clean.json"
 { grep -E '"clean"|"clean_sha256"' "$RUN/cfg/clean.json"; shasum -a 256 teams/01-data-a/spec_v1_4/clean.py; } | tee "$LOG/05_cleaner.txt"
 
 step 06_make_new_parts python3 -I "$L/scripts/make_new_parts.py" "$SAMPLES" "$NEW"

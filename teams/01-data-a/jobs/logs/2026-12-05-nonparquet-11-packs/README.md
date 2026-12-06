@@ -17,6 +17,8 @@ and are not in this PR.
    with the most documents, TSAI in G1, 5 Dec 2026, 10:49 IST), and the 11-pack run again: all 11 packs pass.
 4. The special-token count for the 11 packs (TSAI in G1, 5 Dec 2026, 17:19 IST): 3 packs from #1474, the other 8
    sampled here, with two positive controls. No pack's documents hold a special text.
+5. `pipeline/clean.json` back on cleaner v1.3, as on main (section below). The two scripts that ran v1.4 through it name
+   v1.4 themselves, and the 11-pack run again: all 11 packs pass, with the same counts.
 
 ## What changes
 
@@ -24,13 +26,18 @@ and are not in this PR.
 |---|---|
 | `spec_v1_4/build/build_clean.py` (new) | Loads spec v1.3's builder from its file, unchanged, and sets two of its settings: the 11 packs in `NO_MEDICINE_PACKS` (with their family) and `CLEANER_VERSION = "1.4"`. The sheet is `spec_v1_3/sheets/specv1_3.md`, read where it is |
 | `spec_v1_4/clean.py` (new, built) | Cleaner v1.4, sha256 `d6e8ee750d8394c2…`. It differs from v1.3 in 4 lines: the version, the pack lists of the two shared cards (keys, DA-E3-005; e-mail addresses, DA-F1-007), and the `_FAMILY.update` line. Only those two cards run on the 11, as on the six packs v1.3 registered |
-| `spec_v1_4/tests/test_clean_v1_4.py` (new) | The build, the 4-line difference, the 11 against `non_parquet_v1.csv`, every rule and pipeline as in v1.3 apart from the 11, keys and addresses masked on each of the 11, the pipeline pin, the 11 in the pack table |
-| `pipeline/clean.json` | The pipeline's cleaner is v1.4 (path and sha256). v1.3 is not rebuilt in place: the run of record `jobs/2026-12-04-corpus-v1-stream-v13` pins `spec_v1_3/clean.py` at `5136c82d` |
-| `spec_v1_3/tests/test_clean_v1_3.py` | Its pin test now reads the run of record's `cfg/clean.json`, which keeps v1.3 |
+| `spec_v1_4/tests/test_clean_v1_4.py` (new) | The build, the 4-line difference, the 11 against `non_parquet_v1.csv`, every rule and pipeline as in v1.3 apart from the 11, keys and addresses masked on each of the 11, `pipeline/clean.json` still on v1.3, the 11 in the pack table |
 | `shards/pack_table.json` | 11 rows; no existing row changed. Licence and its source: the pack's licence columns in `teams/02-data-b/supply/source_list_v1.csv` at `1675dd2e`, because Team 10's licence table has no row for these packs |
 | `shards/tests/test_pack_table.py` | 49 packs and their lane counts, the 7 Indic scripts, the two code rows' language, the source-list licence source for the 11 only |
 | `dedup/overlap_rules.py` | `"code-swallow-code-v2": "python"` and `"code-opc-annealing": "java"` in `CODE_LEXERS` (TSAI in G1, 5 Dec 2026, 10:49 IST) |
 | `dedup/tests/test_code_lexers.py` (new) | Every code pack of the pack table has a lexer Pygments knows, the 6 week-2 lexers unchanged, swallow-code-v2 `python`, opc-annealing `java`, a code pack without a lexer refused |
+
+**`pipeline/clean.json` keeps cleaner v1.3** (`5136c82d`, as on main) until G1 and G2 move it together with
+`cleaner_sha256` in `teams/02-data-b/pipeline/pins_v1.json` (#1502), whose stream run refuses a part cleaned by another
+cleaner. The R6 preflight (#1449) checks the same pin. Commits 1 to 4 had moved it to v1.4; commit 5 puts it back, with
+`spec_v1_3/tests/test_clean_v1_3.py` as on main. `spec_v1_3/clean.py` is not rebuilt in place either. Until the
+transition, v1.3 refuses the 11 packs (`UnknownPackError`), so they can be cleaned only with v1.4 named in a run's own
+settings, as this folder's scripts do.
 
 The 11 rows:
 
@@ -53,17 +60,18 @@ cpp, c# and more. Every swallow-math-v2 and peS2o record has English function wo
 ## The 11-pack run
 
 `scripts/run_new_packs.sh`, end to end from a cold start, one laptop (CPU, Python 3.12.10, numpy 2.4.3, pyarrow 23.0.1,
-tokenizers 0.23.1), on this PR's second commit `578f0c2e` with the third commit's changes in the working tree
+tokenizers 0.23.1), on this PR's fourth commit `0a9428e7` with the fifth commit's changes in the working tree
 (`logs/00_env.txt`):
 
 ```
 bash teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/scripts/run_new_packs.sh <week-1 packs dir> <samples dir> <log dir>
 ```
 
-1. The run of record `corpus-v1-stream-v13`, built as #1405 built it, now with the pipeline's cleaner v1.4: the input
-   manifest and expected inventory are byte-identical to the committed `inputs/`; `prepare_run.py` refuses on the local
-   H3 model (not the LaBSE pin; H3 is not run), so the committed `pack_metadata.json` is used; `run_pipeline.py`
-   (20.3 s) writes `cfg/clean.json` with the v1.4 pin (`logs/05_cleaner.txt`).
+1. The run of record `corpus-v1-stream-v13`, built as #1405 built it, with `pipeline/clean.json`'s settings and cleaner
+   v1.4 in place of v1.3 (`out/np11-settings/`, `logs/05_settings.txt`): the input manifest and expected inventory are
+   byte-identical to the committed `inputs/`; `prepare_run.py` refuses on the local H3 model (not the LaBSE pin; H3 is
+   not run), so the committed `pack_metadata.json` is used; `run_pipeline.py` (19.2 s) writes `cfg/clean.json` with the
+   v1.4 pin (`logs/05_cleaner.txt`).
 2. `scripts/make_new_parts.py`: one raw part per pack from the fetched bytes, in sample v0's columns, with its
    part-claim-v1 file. An IndicCorp document is one non-empty line (TSAI in G1, 5 Dec 2026, 08:45 IST); a `.jsonl` or
    `.json.gz` document is a record's `text`. A test input only, not the converter.
@@ -74,17 +82,17 @@ bash teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/scripts/run_new_pa
 
 | Pack | Docs in, out | Fixed | Tokens | clean / shards / verify (s) | `verify_shards.py` |
 |---|---|---|---|---|---|
-| `code-opc-annealing` | 171, 171 | 0 | 48,208 | 1.90 / 8.82 / 0.97 | 0 problems |
-| `code-swallow-code-v2` | 1, 1 | 0 | 1,982 | 0.85 / 4.34 / 0.98 | 0 problems |
-| `ind-as-indiccorp` | 99, 99 | 0 | 7,862 | 0.81 / 4.15 / 1.02 | 0 problems |
-| `ind-brx-indiccorp` | 113, 113 | 0 | 11,550 | 0.81 / 4.28 / 0.96 | 0 problems |
-| `ind-doi-indiccorp` | 309, 309 | 0 | 10,670 | 0.83 / 4.18 / 0.94 | 0 problems |
-| `ind-gom-indiccorp` | 190, 190 | 0 | 8,624 | 0.80 / 4.17 / 0.96 | 0 problems |
-| `ind-mai-indiccorp` | 138, 138 | 0 | 10,292 | 0.81 / 4.15 / 0.97 | 0 problems |
-| `ind-ne-indiccorp` | 113, 113 | 0 | 8,452 | 0.80 / 4.20 / 0.93 | 0 problems |
-| `ind-pa-indiccorp` | 87, 87 | 0 | 8,875 | 0.81 / 4.15 / 0.95 | 0 problems |
-| `math-swallow-math-v2` | 31, 31 | 0 | 39,544 | 0.82 / 4.20 / 0.96 | 0 problems |
-| `sci-pes2o` | 120, 120 | 2 | 33,965 | 0.83 / 4.23 / 0.95 | 0 problems |
+| `code-opc-annealing` | 171, 171 | 0 | 48,208 | 1.10 / 4.70 / 0.94 | 0 problems |
+| `code-swallow-code-v2` | 1, 1 | 0 | 1,982 | 0.79 / 4.11 / 0.91 | 0 problems |
+| `ind-as-indiccorp` | 99, 99 | 0 | 7,862 | 0.80 / 4.25 / 0.97 | 0 problems |
+| `ind-brx-indiccorp` | 113, 113 | 0 | 11,550 | 0.81 / 4.22 / 0.90 | 0 problems |
+| `ind-doi-indiccorp` | 309, 309 | 0 | 10,670 | 0.82 / 4.23 / 1.00 | 0 problems |
+| `ind-gom-indiccorp` | 190, 190 | 0 | 8,624 | 0.91 / 4.25 / 0.95 | 0 problems |
+| `ind-mai-indiccorp` | 138, 138 | 0 | 10,292 | 0.80 / 4.35 / 0.89 | 0 problems |
+| `ind-ne-indiccorp` | 113, 113 | 0 | 8,452 | 0.78 / 4.05 / 0.89 | 0 problems |
+| `ind-pa-indiccorp` | 87, 87 | 0 | 8,875 | 0.81 / 4.23 / 0.91 | 0 problems |
+| `math-swallow-math-v2` | 31, 31 | 0 | 39,544 | 0.79 / 4.18 / 0.91 | 0 problems |
+| `sci-pes2o` | 120, 120 | 2 | 33,965 | 0.92 / 4.35 / 0.98 | 0 problems |
 
 **The code lexers.** The clean job writes each part's MinHash signatures (`"minhash": true` in `pipeline/clean.json`),
 and `dedup/overlap_rules.py` needs one Pygments lexer for every code pack (`CODE_LEXERS`), which named the 6 week-2 code
@@ -95,9 +103,11 @@ rules, so a mixed pack takes one lexer; do not change the other 9 packs. code-sw
 code-opc-annealing `java` (its count is below), and both pass every stage. `dedup/tests/test_code_lexers.py` checks that
 every code pack of the pack table has a lexer Pygments knows.
 
-Wall time 98 s end to end (`logs/11_wall.txt`).
+Wall time 90 s end to end (`logs/11_wall.txt`).
 `logs/10_status.txt` gives each part's three stages; `logs/parts/<part>/` holds its claim, clean job summary, shards
-summary, shard manifest and quality report.
+summary, shard manifest and quality report. Against commit 3's run, every count, token and shard hash in these files is
+the same; only times, peak memory, the commit (`created_by`), `config_sha256` and `cleaning_pipeline_sha256` differ (the clean
+settings file is now `out/np11-settings/clean.json`).
 
 ## code-opc-annealing: documents per language, and its lexer
 
@@ -185,7 +195,9 @@ bash teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/scripts/compare_v1
 The 86 parts of tokenizer sample v0 (48 train, 38 held-out; 1,444,766 documents) hard-linked into `build_inventory.py`'s
 layout, one input manifest (`c3de2a55…`), then main's `clean_job.py` twice with `pipeline/clean.json`'s settings (4
 workers, MinHash on), once with cleaner v1.3 and once with v1.4 (`compare/clean_v13.json`, `compare/clean_v14.json`), and
-every output file of the two runs compared byte for byte (`compare/logs/`).
+every output file of the two runs compared byte for byte (`compare/logs/`). It ran with commit 1's
+changes in the working tree, when `pipeline/clean.json` named v1.4 (`compare/logs/00_env.txt`). Since commit 5 the script
+names v1.4's path and pin itself.
 
 | | v1.3 (`5136c82d`) | v1.4 (`d6e8ee75`) |
 |---|---|---|
@@ -207,7 +219,7 @@ not in sample v0, and every signature file is byte-identical.
 ## Speed
 
 - Hardware: one laptop, CPU only.
-- Build of `spec_v1_4/clean.py`: 0.6 s. The 11-pack run: 98 s wall, per stage above. The full-sample clean job, 1,444,766
+- Build of `spec_v1_4/clean.py`: 0.6 s. The 11-pack run: 90 s wall, per stage above. The full-sample clean job, 1,444,766
   documents on 4 workers: 2,141 s with v1.3 and 2,000 s with v1.4. The language count is bound by the network, not the
   CPU (its last pass: 1,028 s).
 - The special-token count (5 Dec 2026, 18:19 IST): 31.4 s wall for its 47 reads, 4 at a time, bound by the network.
@@ -219,7 +231,7 @@ not in sample v0, and every signature file is byte-identical.
 
 ## Tests
 
-`tests.txt`. Commit 4 adds only this folder's count script and its results, which no test reads. Commits 3 and 2: the
+`tests.txt`. Commit 5: the tests of commits 2 and 3 (below) and `spec_v1_3/tests/test_clean_v1_3.py`: 855 passed. Commit 4 adds only this folder's count script and its results, which no test reads. Commits 3 and 2: the
 dedup tests (with `test_code_lexers.py`), the v1.4 tests, `test_pack_table.py` and `test_clean_job.py`: 754 passed each
 time. Commit 1: 3911 passed, 4 skipped; Team 8's clickhouse tests 70 passed, 3 skipped. The 3 failures and 3 errors of
 commit 1's run read no file this PR changes, and every file they read is the same as on main; `tests.txt` gives each and
@@ -227,6 +239,8 @@ its run alone.
 
 ## Not done
 
+- The G1/G2 pin transition to v1.4: a run of record on v1.4 with the 11 in its pack metadata, `cleaner_sha256` in
+  `teams/02-data-b/pipeline/pins_v1.json`, and the config and pack-metadata paths in Team 2's stage files.
 - Team 10's licence rows for the 10 packs; the pack table cites the source list until then.
 - The converters (KE2).
 

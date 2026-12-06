@@ -1,11 +1,11 @@
-written  train/code-swallow-code-v2/part-00000.parquet: 1 shard(s), 1 docs, 1982 tokens, 2.2 s, 358.1 MiB peak
+written  train/code-swallow-code-v2/part-00000.parquet: 1 shard(s), 1 docs, 1982 tokens, 2.0 s, 357.6 MiB peak
 {"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
-        4.34 real         3.71 user         0.61 sys
-           389808128  maximum resident set size
+        4.11 real         3.54 user         0.51 sys
+           389922816  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               93036  page reclaims
+               93417  page reclaims
                   54  page faults
                    0  swaps
                    0  block input operations
@@ -13,8 +13,8 @@ written  train/code-swallow-code-v2/part-00000.parquet: 1 shard(s), 1 docs, 1982
                    0  messages sent
                    0  messages received
                    0  signals received
-                  11  voluntary context switches
-                 636  involuntary context switches
-         12124016225  instructions retired
-          4431447693  cycles elapsed
-           256181184  peak memory footprint
+                  15  voluntary context switches
+                3066  involuntary context switches
+         12178856805  instructions retired
+          4374912800  cycles elapsed
+           250577832  peak memory footprint

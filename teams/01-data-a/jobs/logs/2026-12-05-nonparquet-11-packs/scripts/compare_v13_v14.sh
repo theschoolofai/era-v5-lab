@@ -18,6 +18,7 @@ RAW=out/np11-raw
 IN=out/np11-inputs
 CFG=out/np11-cfg
 V13_PIN=5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a
+V14_PIN=d6e8ee750d8394c2c3a3211a9b11ad34a62db57143f0d5ef5c01ded6451ab791
 for d in "$LOG" "$RAW" "$IN" "$CFG" out/np11-v13 out/np11-v14; do
     if [ -e "$d" ]; then echo "compare_v13_v14: $d exists; move it aside first" >&2; exit 1; fi
 done
@@ -42,14 +43,14 @@ step 02_build_inventory python3 -I teams/01-data-a/jobs/2026-11-19-first-trainin
 
 echo "== 03_configs"
 mkdir -p "$CFG"
-python3 -I - "$IN/input_manifest.json" "$RAW" "$CFG" "$V13_PIN" <<'PY' | tee "$LOG/03_configs.txt"
+python3 -I - "$IN/input_manifest.json" "$RAW" "$CFG" "$V13_PIN" "$V14_PIN" <<'PY' | tee "$LOG/03_configs.txt"
 import hashlib, json, sys
 from pathlib import Path
-manifest, raw, cfg, v13_pin = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), sys.argv[4]
+manifest, raw, cfg, v13_pin, v14_pin = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), sys.argv[4], sys.argv[5]
 settings = json.loads(Path("teams/01-data-a/pipeline/clean.json").read_text(encoding="utf-8"))
 splits = [s["split"] for s in json.loads(manifest.read_text(encoding="utf-8"))["shards"]]
 expected = {s: splits.count(s) for s in ("train", "heldout")}
-for name, clean, pin in (("v13", "teams/01-data-a/spec_v1_3/clean.py", v13_pin), ("v14", settings["clean"], settings["clean_sha256"])):
+for name, clean, pin in (("v13", "teams/01-data-a/spec_v1_3/clean.py", v13_pin), ("v14", "teams/01-data-a/spec_v1_4/clean.py", v14_pin)):
     assert hashlib.sha256(Path(clean).read_bytes()).hexdigest() == pin, (name, clean)
     c = dict(settings, clean=clean, clean_sha256=pin, input_root=raw, manifest=str(manifest),
              manifest_sha256=hashlib.sha256(manifest.read_bytes()).hexdigest(), expected_parts=expected,

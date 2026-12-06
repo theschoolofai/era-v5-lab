@@ -1,19 +1,19 @@
 verify_shards: 0 problem(s) in out/np11-new/train--code-swallow-code-v2--part-00000/shards
-        0.98 real         0.84 user         0.12 sys
-           209698816  maximum resident set size
+        0.91 real         0.77 user         0.11 sys
+           219725824  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               22986  page reclaims
-                  24  page faults
+               23337  page reclaims
+                   4  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
                    0  messages sent
                    0  messages received
                    0  signals received
-                   5  voluntary context switches
-                 279  involuntary context switches
-          5822244397  instructions retired
-          2029425523  cycles elapsed
-           128172728  peak memory footprint
+                   3  voluntary context switches
+                 721  involuntary context switches
+          5898333684  instructions retired
+          1858894567  cycles elapsed
+           129467112  peak memory footprint
