@@ -1,0 +1,270 @@
+"""Team 9's scorers on a plain byte table folder (the final dictionary's format, #1510), read by Team 5's Artifacts (#1528).
+
+The dictionary is the small one of ../../val_bpb/tests/plain_table_fixture.py: p1536, learned units, the 12 forced rows
+(four repeat an earlier row, as in indic3) and extra rows, in #1510's form A. Every test loads it with Team 5's real
+Artifacts; only the benchmark items (they need the staged Hugging Face cache) and Team 5's YAML loader (the tiny config
+is not an arm file) are replaced.
+
+- minibench_lab.py (and minibench_gguf.py, which shares its parser and class): --duplicate-rows and --pos-dim reach
+  Artifacts; the manifest's table pin is Team 5's table_file_sha256; a folder's evidence names the table and its
+  duplicate_rows.tsv, an npz's evidence keeps its fields.
+- lm_eval_lab.py: the same flags; the run manifest's duplicate_rows_sha256 is checked, or listed as not checked.
+- rollout_scorer.py: the flags go on to minibench_lab.py only when given.
+- verify_bpb_scorer.py: the independent scorer gives val_bpb.py's bits on the folder; its provenance names the table
+  by Team 5's table_file_sha256 and keeps local paths out of the command.
+- in_run_eval/lab_factory.py: the dictionary from the environment.
+
+CPU only, about a minute.
+
+    python -m pytest -q teams/09-evaluation/harness_lab/tests/test_scorers_plain_folder.py
+"""
+import json
+import math
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("tokenizers")
+pytest.importorskip("pyarrow")
+
+HERE = Path(__file__).resolve().parent
+HARNESS = HERE.parent
+TEAM = HARNESS.parent
+VAL_BPB_TESTS = TEAM / "val_bpb" / "tests"
+for folder in (HARNESS, VAL_BPB_TESTS.parent, VAL_BPB_TESTS, TEAM / "in_run_eval"):
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
+
+import val_bpb  # noqa: E402
+from plain_table_fixture import (  # noqa: E402
+    POS, REPEATED_FORCED, TEXTS_PLAIN, TOKENIZER, ForcedFirst, counts_prior, dictionary_rows, export, listing_sha256,
+    sha256_bytes, write_config)
+from test_val_bpb import REPO, TINY, write_shards  # noqa: E402
+
+ALL_TEXTS = [text for texts in TEXTS_PLAIN.values() for text in texts]
+
+
+@pytest.fixture(scope="module")
+def dic(tmp_path_factory):
+    """The small dictionary, its config, shards and held-out text from the stand-in production encoder, a checkpoint."""
+    root = tmp_path_factory.mktemp("dictionary")
+    rows, forced = dictionary_rows()
+    tok, dups = export(root / "table", rows)
+    sha = sha256_bytes(tok.read_bytes())
+    config = write_config(root / "manifest.json", vocab_size=len(rows), kas_prior=counts_prior(root, len(rows), sha))
+    encoder = ForcedFirst(rows, forced, sha)
+    shards = root / "shards"
+    write_shards(shards, encoder, texts_by_pack=TEXTS_PLAIN)
+    heldout = root / "heldout.jsonl"
+    heldout.write_text("".join(json.dumps({"text": t}, ensure_ascii=False) + "\n" for t in ALL_TEXTS), encoding="utf-8")
+    table = root / "table"
+    d = SimpleNamespace(root=root, rows=rows, forced=forced, dups=dups, tok=tok, sha=sha, config=config, table=table,
+                        duplicates=table / "duplicate_rows.tsv", encoder=encoder, shards=shards, heldout=heldout,
+                        model=val_bpb.load_model_config(config))
+    t5 = val_bpb.Team5(REPO)
+    art = t5.Artifacts(tok, table, expected_tokenizer_sha=sha, expected_vocab=len(rows), duplicate_rows=d.duplicates,
+                       pos_dim=POS)
+    torch.manual_seed(0)
+    d.checkpoint = root / "checkpoint.pt"
+    torch.save({"model": t5.LanguageModel(d.model, art.bytes, art.lengths).state_dict(), "step": 0}, d.checkpoint)
+    return d
+
+
+def table_flags(d, pos=POS):
+    return ["--byte-table", str(d.table), "--duplicate-rows", str(d.duplicates), "--pos-dim", str(pos)]
+
+
+# --- minibench_lab.py --------------------------------------------------------------------------------------------------
+
+def minibench(d, monkeypatch, *flags, batch_required=True):
+    import minibench_lab as ml
+
+    monkeypatch.setattr(ml, "load_items", lambda cfg, profile, cache, spec: {})  # items need the staged cache
+    args = ml.scorer_parser(batch_required=batch_required).parse_args(
+        ["--model-config", str(d.config), "--tokenizer", str(d.tok), "--tokenizer-sha256", d.sha, "--profile", "smoke",
+         "--cache", str(d.root), *flags, *(["--max-batch-tokens", "64"] if batch_required else [])])
+    return ml.MiniBenchmark(args)
+
+
+def test_minibench_reads_the_folder_through_team5_artifacts(dic, monkeypatch):
+    bench = minibench(dic, monkeypatch, *table_flags(dic))
+    assert len(bench.art.lengths) == len(dic.rows) and bench.art.pos_dim == POS
+    assert bench.art.table_file_sha == listing_sha256(dic.table)
+    assert bench.art.duplicate_rows_sha == sha256_bytes(dic.duplicates.read_bytes())
+    ident = bench.evidence_identity()
+    assert ident["table_file_sha256"] == listing_sha256(dic.table)
+    assert ident["duplicate_rows_sha256"] == bench.art.duplicate_rows_sha
+
+
+def test_minibench_gguf_parser_takes_the_flags_too(dic, monkeypatch):
+    """minibench_gguf.py (and Team 12's minibench_vllm.py) use scorer_parser() without --max-batch-tokens."""
+    bench = minibench(dic, monkeypatch, *table_flags(dic), batch_required=False)
+    assert bench.art.duplicate_rows_sha == sha256_bytes(dic.duplicates.read_bytes())
+
+
+def test_minibench_checks_the_manifest_pins_against_team5s_identity(dic, monkeypatch):
+    bench = minibench(dic, monkeypatch, *table_flags(dic))
+    good = {"tokenizer_sha256": dic.sha, "table_file_sha256": listing_sha256(dic.table),
+            "duplicate_rows_sha256": sha256_bytes(dic.duplicates.read_bytes())}
+    bench.check({"artifacts": good, "config": {"model": bench.m}})
+    with pytest.raises(ValueError, match="byte table checksum mismatch"):
+        bench.check({"artifacts": {**good, "table_file_sha256": sha256_bytes((dic.table / "byte_table_bytes.bin").read_bytes())}})
+    with pytest.raises(ValueError, match=r"duplicate_rows.tsv checksum mismatch"):
+        bench.check({"artifacts": {**good, "duplicate_rows_sha256": "0" * 64}})
+
+
+def test_minibench_npz_keeps_its_evidence_and_pin(dic, monkeypatch):
+    import minibench_lab as ml
+
+    monkeypatch.setattr(ml, "load_items", lambda cfg, profile, cache, spec: {})
+    args = ml.scorer_parser(batch_required=True).parse_args(
+        ["--model-config", str(write_config(dic.root / "p1536.json")), "--tokenizer", str(TOKENIZER), "--tokenizer-sha256",
+         val_bpb.P1536_SHA256, "--byte-table", str(REPO / val_bpb.BYTE_TABLE), "--profile", "smoke", "--cache",
+         str(dic.root), "--max-batch-tokens", "64"])
+    bench = ml.MiniBenchmark(args)
+    assert not {"table_file_sha256", "duplicate_rows_sha256"} & set(bench.evidence_identity())
+    bench.check({"artifacts": {"table_file_sha256": sha256_bytes((REPO / val_bpb.BYTE_TABLE).read_bytes())}})
+
+
+@pytest.mark.parametrize("flags, message", [
+    (["--pos-dim", str(POS)], "A plain byte table needs duplicate_rows"),
+    (["--duplicate-rows", "x.tsv"], "A plain byte table needs duplicate_rows"),
+])
+def test_minibench_folder_without_both_flags_stops(dic, monkeypatch, flags, message):
+    with pytest.raises(ValueError, match=message):
+        minibench(dic, monkeypatch, "--byte-table", str(dic.table), *flags)
+
+
+def test_minibench_npz_with_a_flag_stops(dic, monkeypatch):
+    with pytest.raises(ValueError, match="duplicate_rows and pos_dim are inputs of a plain byte table folder"):
+        minibench(dic, monkeypatch, "--byte-table", str(REPO / val_bpb.BYTE_TABLE), "--pos-dim", str(POS))
+
+
+def test_minibench_pos_dim_must_be_the_models(dic, monkeypatch):
+    with pytest.raises(ValueError, match="dimensions disagree with the checkpoint model"):
+        minibench(dic, monkeypatch, *table_flags(dic, POS + 8))
+
+
+# --- lm_eval_lab.py ----------------------------------------------------------------------------------------------------
+
+def lm_eval(d, *flags):
+    import lm_eval_lab
+
+    return lm_eval_lab.team5(["--model-config", str(d.config), "--tokenizer", str(d.tok), "--tokenizer-sha256", d.sha,
+                              "--max-batch-tokens", "64", *flags])
+
+
+def test_lm_eval_reads_the_folder_and_checks_duplicate_rows(dic, capsys):
+    scorer = lm_eval(dic, *table_flags(dic))
+    ident = scorer.art.identity()
+    assert ident["table_file_sha256"] == listing_sha256(dic.table)
+    run = json.loads(dic.config.read_text(encoding="utf-8"))
+    scorer.check({**run, "artifacts": ident})
+    assert not any("duplicate_rows" in note for note in scorer.unchecked)
+    scorer.check({**run, "artifacts": {k: v for k, v in ident.items() if k != "duplicate_rows_sha256"}})
+    assert any(note.startswith("duplicate_rows.tsv not checked") for note in scorer.unchecked)
+    with pytest.raises(SystemExit, match="artifacts.duplicate_rows_sha256"):
+        scorer.check({**run, "artifacts": {**ident, "duplicate_rows_sha256": "0" * 64}})
+
+
+def test_lm_eval_folder_without_both_flags_stops(dic):
+    with pytest.raises(ValueError, match="A plain byte table needs duplicate_rows"):
+        lm_eval(dic, "--byte-table", str(dic.table), "--pos-dim", str(POS))
+
+
+def test_lm_eval_pos_dim_must_be_the_models(dic):
+    with pytest.raises(SystemExit, match=f"byte table P {POS + 8} differs from the model's ke_max_pos {POS}"):
+        lm_eval(dic, *table_flags(dic, POS + 8))
+
+
+# --- rollout_scorer.py ---------------------------------------------------------------------------------------------------
+
+def test_rollout_scorer_passes_the_flags_on_only_when_given(tmp_path):
+    import rollout_scorer as rs
+
+    base = ["--check-dir", str(tmp_path), "--tokenizer", "t.json", "--tokenizer-sha256", "ab" * 32, "--cache", "c",
+            "--max-batch-tokens", "64"]
+    job = rs.Job(check_dir=tmp_path, order=0, step=10, role="learner", step_dir=tmp_path, model_config=tmp_path / "m.json",
+                 weights=tmp_path / "w.safetensors", sha256="cd" * 32, out=tmp_path / "learner.score.json")
+    npz = rs.minibench_argv(job, rs.parser().parse_args([*base, "--byte-table", "table.npz"]))
+    assert "--duplicate-rows" not in npz and "--pos-dim" not in npz
+    folder = rs.minibench_argv(job, rs.parser().parse_args(
+        [*base, "--byte-table", "byte_table", "--duplicate-rows", "dup.tsv", "--pos-dim", "32"]))
+    k = folder.index("--duplicate-rows")
+    assert folder[k: k + 4] == ["--duplicate-rows", "dup.tsv", "--pos-dim", "32"]
+    assert folder[:k] + folder[k + 4:] == [("byte_table" if x == "table.npz" else x) for x in npz]  # nothing else moves
+
+
+# --- verify_bpb_scorer.py -----------------------------------------------------------------------------------------------
+
+def test_the_independent_scorer_gives_val_bpbs_bits_on_the_folder(tmp_path, dic, monkeypatch):
+    import verify_bpb_scorer
+    import week2.config
+
+    monkeypatch.setattr(week2.config, "load_runtime", lambda path: {"model": dic.model})
+    monkeypatch.setattr(sys, "path", list(sys.path))  # the scorer inserts into sys.path; undo that after the test
+    ids = [dic.encoder.encode(t) for t in ALL_TEXTS]
+    assert {dic.forced[r] for r in REPEATED_FORCED} <= {i for doc in ids for i in doc}  # repeated forced ids scored
+    mine = verify_bpb_scorer.independent_bpb(dic.checkpoint, dic.heldout, None, block_size=TINY["block_size"],
+                                             config_path="tiny", tokenizer_path=dic.tok, table_path=dic.table,
+                                             encode=dic.encoder.encode, duplicate_rows=dic.duplicates, pos_dim=POS)
+    out = tmp_path / "val_bpb"
+    val_bpb.main(["--shards", str(dic.shards), "--rule", "lab", "--max-batch-tokens", "64", "--repo", str(REPO),
+                  "--model-config", str(dic.config), "--tokenizer", str(dic.tok), "--tokenizer-sha256", dic.sha,
+                  *table_flags(dic), "--checkpoint", str(dic.checkpoint), "--out", str(out)])
+    theirs = json.loads((out / "val_bpb.json").read_text(encoding="utf-8"))["result"]["all"]
+    assert mine["scored_tokens"] == theirs["scored_tokens"] == sum(len(doc) for doc in ids)
+    assert mine["raw_utf8_bytes"] == theirs["utf8_bytes"] == sum(len(t.encode("utf-8")) for t in ALL_TEXTS)
+    assert mine["vocab_size"] == len(dic.rows)
+    assert mine["nll_nats"] / math.log(2) == pytest.approx(theirs["bits"], rel=1e-6)
+
+
+def test_the_independent_scorer_folder_needs_both_keywords(dic, monkeypatch):
+    import verify_bpb_scorer
+    import week2.config
+
+    monkeypatch.setattr(week2.config, "load_runtime", lambda path: {"model": dic.model})
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    with pytest.raises(ValueError, match="A plain byte table needs duplicate_rows"):
+        verify_bpb_scorer.independent_bpb(dic.checkpoint, dic.heldout, None, block_size=TINY["block_size"],
+                                          config_path="tiny", tokenizer_path=dic.tok, table_path=dic.table,
+                                          encode=dic.encoder.encode, pos_dim=POS)
+
+
+def test_verify_provenance_names_the_table_as_team5_does(dic, monkeypatch):
+    import verify_bpb_scorer
+
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    assert verify_bpb_scorer._table_sha256(dic.table) == listing_sha256(dic.table)
+    npz = REPO / val_bpb.BYTE_TABLE
+    assert verify_bpb_scorer._table_sha256(npz) == sha256_bytes(npz.read_bytes())
+    monkeypatch.setattr(sys, "argv", ["verify_bpb_scorer.py", "--table", str(dic.table), "--duplicate-rows",
+                                      str(dic.duplicates), "--pos-dim", str(POS)])
+    command = verify_bpb_scorer._sanitise_command()
+    assert str(dic.root) not in command and "--duplicate-rows <value>" in command and "--pos-dim 32" in command
+
+
+# --- in_run_eval/lab_factory.py ------------------------------------------------------------------------------------------
+
+def test_lab_factory_reads_the_dictionary_from_the_environment(dic, monkeypatch):
+    import lab_factory
+
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    for key, value in {"MODEL_CONFIG": dic.config, "TOKENIZER": dic.tok, "TOKENIZER_SHA256": dic.sha,
+                       "BYTE_TABLE": dic.table, "DUPLICATE_ROWS": dic.duplicates, "POS_DIM": POS}.items():
+        monkeypatch.setenv(key, str(value))
+    monkeypatch.delenv("WEIGHTS_SHA256", raising=False)
+    score = lab_factory.score_fn_for("random-init", "cpu")
+    forced = sorted(dic.forced.values())
+    inp = torch.tensor([[1, 2, 3, forced[0]], [forced[3], 5, 6, 7]]).numpy()
+    tgt = torch.tensor([[2, 3, forced[0], 9], [5, 6, 7, forced[-1]]]).numpy()
+    valid = torch.ones(2, 4, dtype=torch.bool).numpy()
+    valid[1, 3] = False
+    out = score(inp, tgt, valid)
+    assert out.shape == (2, 4) and (out[~valid] == 0).all() and all(math.isfinite(x) for x in out[valid])
+    monkeypatch.setenv("POS_DIM", str(POS + 8))
+    with pytest.raises(SystemExit, match=f"POS_DIM {POS + 8} differs from the model config's ke_max_pos {POS}"):
+        lab_factory.score_fn_for("random-init", "cpu")
