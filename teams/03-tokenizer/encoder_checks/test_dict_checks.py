@@ -62,7 +62,7 @@ def test_package_round_trips_and_a_pickle_with_a_class_is_refused(tmp_path, rows
 
 def test_good_package_and_reference_encoder_pass(tmp_path, base, rows):
     man, meta, _ = package(tmp_path, rows)
-    res = dc.check_package(man, meta, rows, base, SMALL, folder=tmp_path)
+    res = dc.check_package(man, meta, rows, base, SMALL, folder=tmp_path, stand_in=True)
     enc = dc.ReferenceEncoder(base, rows, SMALL)
     r, per, _ = dc.check_encoder(enc, base, rows, {"fixture": TEXTS + IN_TEXT + dc.FORCED_ROWS}, SMALL)
     res.update(r)
@@ -108,24 +108,46 @@ def test_each_package_defect_fails_its_check(tmp_path, base, rows, edit, check):
     r = list(rows)
     edit(r)
     man, meta, _ = package(tmp_path, r)
-    res = by(dc.check_package(man, meta, r, base, SMALL))
+    res = by(dc.check_package(man, meta, r, base, SMALL, stand_in=True))
     if check:
         assert res[check] is False, res
     else:
         assert all(res.values()), res
 
 
-def test_a_broken_head_table_row_is_named(tmp_path, base, rows):
-    ln = np.array([len(b) for b in rows], dtype=np.int16)
-    t = np.zeros((len(rows), int(ln.max())), dtype=np.uint8)
-    for i, b in enumerate(rows):
-        t[i, :len(b)] = np.frombuffer(b, dtype=np.uint8)
-    t[SMALL.extra_start, 0] ^= 1                                                       # one byte of one row wrong
-    np.savez(tmp_path / "t.npz", bytes=t, lengths=ln)
-    man, meta, _ = package(tmp_path / "p", rows)
-    res = dc.check_package(man, meta, rows, base, SMALL, table_npz=tmp_path / "t.npz")
+def test_plain_byte_table_and_duplicate_rows(tmp_path, base, rows):
+    package(tmp_path, rows)
+    bt, dup = tmp_path / "byte_table", tmp_path / "byte_table" / "duplicate_rows.tsv"
+    man, meta, got = dc.load_package(tmp_path, bt)                                    # rows read without the pickle
+    assert got == rows
+    res = dc.check_package(man, meta, got, base, SMALL, pickle_rows=dc.load_pickle_rows(tmp_path), byte_table=bt,
+                           duplicates=dup, stand_in=True)
+    assert all(by(res).values()), res
+    assert res["D10 duplicate rows computed from the rows == duplicate_rows.tsv"][0] is True
+    assert res["D9 plain byte table: files consistent, sha256 == the pins"][0] is None  # a note on our stand-in
+    assert dc.check_package(man, meta, got, base, SMALL, byte_table=bt, duplicates=dup)[
+        "D9 plain byte table: files consistent, sha256 == the pins"][0] is False         # not KE2's files
+    assert [(i, j) for i, j in dc.duplicate_rows([b"a", b"b", b"a", b"a"])] == [(2, 0), (3, 0)]
+    dup.write_text(dup.read_text() + f"{len(rows) - 1}\t0\n")                           # a row listed that is not a duplicate
+    res = dc.check_package(man, meta, got, base, SMALL, byte_table=bt, duplicates=dup, stand_in=True)
+    assert res["D10 duplicate rows computed from the rows == duplicate_rows.tsv"][0] is False
+
+
+def test_a_broken_byte_table_row_is_named_and_a_bad_offset_is_refused(tmp_path, base, rows):
+    package(tmp_path, rows)
+    bt = tmp_path / "byte_table"
+    b = bytearray((bt / "byte_table_bytes.bin").read_bytes())
+    b[sum(len(x) for x in rows[:SMALL.extra_start])] ^= 1                              # one byte of one row wrong
+    (bt / "byte_table_bytes.bin").write_bytes(bytes(b))
+    man, meta, got = dc.load_package(tmp_path, bt)
+    res = dc.check_package(man, meta, got, base, SMALL, pickle_rows=dc.load_pickle_rows(tmp_path), byte_table=bt, stand_in=True)
     d5 = next(v for k, v in res.items() if k.startswith("D5"))
     assert d5[0] is False and f"first [{SMALL.extra_start}]" in d5[1]
+    off = np.fromfile(bt / "byte_table_offsets.u32", "<u4")
+    off[3] += 1
+    off.tofile(bt / "byte_table_offsets.u32")
+    with pytest.raises(SystemExit, match="inconsistent"):
+        dc.load_byte_table(bt)
 
 
 def test_an_encoder_that_merges_a_forced_string_or_writes_a_wrong_id_fails(base, rows):

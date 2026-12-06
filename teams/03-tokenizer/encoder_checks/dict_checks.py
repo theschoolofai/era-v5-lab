@@ -9,18 +9,24 @@ The final dictionary (TSAI, 6 Dec; recipe in draft #1510): v5p-top1m-indic3-forc
                              leading space; matched first, leftmost, optional single leading space, never merged
   ids 1,131,084..1,287,966   156,883 extra Indic rows (variant_rule.json: Devanagari 40,000, Bengali-Assamese 20,000, ...)
 Encoder v2 (sha256 f88045b1…1b44) reads it unchanged. The package (#1510's make_dictionary_manifest.py): MANIFEST.json,
-tables/meta.json, tables/units_bytes.pkl (the row bytes, a pickled list of bytes in id order), the other encoder tables.
+tables/meta.json, tables/units_bytes.pkl (KE2's internal build file), the other encoder tables. Readers read the row
+bytes from the plain byte table (TSAI, 6 Dec; #1510 export_byte_table.py): byte_table_lengths.u8, byte_table_bytes.bin,
+byte_table_offsets.u32 (sha256 in #1510 docs/byte_table.sha256). 85,488 ids repeat the bytes of an earlier id, listed in
+duplicate_rows.tsv (id, first id with the same bytes), so 1,202,479 row strings are distinct.
 
   D1 identity           MANIFEST's dictionary_sha256, version and built_with_encoder_sha256 are the pins; every file
                         MANIFEST lists has its sha256 and size (the digest of the manifest body itself needs KE2's
                         tokenize_stage.manifest_digest, not published yet, so the pin is compared as recorded)
   D2 rows               MANIFEST vocab_size == meta.json V == rows in units_bytes.pkl == 1,287,967; EOS id 130,822
   D3 p1536 rows         rows 0..131,071 are p1536's bytes, so EOS and the 356 specials did not move
-  D5 byte table         (KE2's head table .npz, if given) every row == units_bytes.pkl's
+  D5 byte table         (if both are given) every row of the plain byte table == units_bytes.pkl's
   D6 row length         every row above 131,071 is 1 to 32 bytes (KAS head MAX_POS; a build rule)
   D7 forced rows        rows 1,131,072..1,131,083 are the 12 forced strings in order, and MANIFEST and meta.json list them
   D8 extra Indic rows   rows 1,131,084..1,287,966 are 156,883 rows, each mostly one Indic script, counted per script by
                         KE2's own rule (dump_tables_indic3.script_of) == variant_rule.json's rows_added
+  D9 plain byte table   the three files are consistent (offsets == running sum of lengths) and their sha256 == the pins
+  D10 duplicate rows    (id, first id with the same bytes) computed from the rows == duplicate_rows.tsv; 85,488 of them,
+                        1,202,479 distinct; the file's sha256 == the pin
   E1 round trip         per pack (sample-1pct shards, so every Indic pack in it), on #1470's fixture and #1510's golden docs:
                         bytes(encode(x)) == normalizer(x) as UTF-8; every id < V; no special id. With encoder v2 also
                         its own per-document byte count (n_bytes_nfc) and, with `check`, its own round-trip flag
@@ -37,7 +43,8 @@ Encoder: --encoder-cmd runs encoder v2 as #1510's main.rs `serve` mode: `superto
 p1536, then the longest run of p1536 tokens whose bytes are one row) so the checks run and are tested before the binary
 is public; it cannot reproduce KE2's merges, so E5 runs only with encoder v2.
 
-    python teams/03-tokenizer/encoder_checks/dict_checks.py --package <unpacked dictionary> [--byte-table <table.npz>] \\
+    python teams/03-tokenizer/encoder_checks/dict_checks.py --package <unpacked dictionary> --byte-table <byte table dir> \\
+        --duplicates <duplicate_rows.tsv> \\
         [--encoder-cmd "supertok_enc serve unit ... 130822 text check" --eos 130822] [--encoder-bin <binary>] \\
         [--golden teams/04-ke2/dictionary_recipe/golden] [--sample-1pct <folder>]
     python teams/03-tokenizer/encoder_checks/dict_checks.py --build-stand-in <out dir> --sample-1pct <folder>
@@ -70,6 +77,11 @@ VERSION = "v5p-top1m-indic3-forced6-2026-12-06"                                 
 DICT_SHA = "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"
 ENCODER_SHA = "f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44"   # #1510 README, built_with_encoder_sha256
 GOLDEN_IDS_SHA = "5aeabfd2528340985b087838253fea76e52a5a604ecb9406e18255fb4e628b98"
+BYTE_TABLE_SHA = {"byte_table_lengths.u8": "41559201fd0e91da9af44db4d5db00f737c4a5cc7e70eecbf099a2f0f2817fbd",  # #1510
+                  "byte_table_bytes.bin": "fec73056a9c9f24f6d32f2d68570772af90bc113dffea8092b929eb95b7c5670",  # docs/
+                  "byte_table_offsets.u32": "b3c8fc191bf43b953654e89b0789f3db1b1bfa0fff9c598a27eccaee5ff18b6a"}  # byte_table.sha256
+DUPLICATES_SHA = "adf36a81e97edbc4fb9f19b8b68ba56eb6d3aee6f8f07ae40af43f7b9c678640"   # #1510 README, duplicate_rows.tsv
+N_DUPLICATES, N_DISTINCT = 85_488, 1_202_479
 MAX_ROW_BYTES = 32                                          # KAS head MAX_POS; a build rule of the dictionary (TSAI, 5 Dec)
 HEAD_PAD = 128                                              # the head pads V to a multiple of 128: 1,288,064
 FORCED = ["<EMAIL>", "<PHONE>", "<ADDRESS>", "<NAME>", "<ID>", "<SECRET>"]
@@ -127,14 +139,69 @@ class _BytesOnly(pickle.Unpickler):
         raise pickle.UnpicklingError(f"units_bytes.pkl asks for {module}.{name}; refused")
 
 
-def load_package(folder):
-    """(MANIFEST.json, tables/meta.json, rows: list of bytes in id order) of an unpacked dictionary package."""
+def load_pickle_rows(folder):
+    """tables/units_bytes.pkl, read by an unpickler that refuses every class (so only a list of bytes loads), or None."""
+    p = Path(folder) / "tables" / "units_bytes.pkl"
+    if not p.is_file():
+        return None
+    rows = _BytesOnly(io.BytesIO(p.read_bytes())).load()
+    if not isinstance(rows, list) or not all(isinstance(b, bytes) for b in rows):
+        raise SystemExit(f"{p} is not a list of bytes")
+    return rows
+
+
+BYTE_TABLE_FILES = ("byte_table_lengths.u8", "byte_table_bytes.bin", "byte_table_offsets.u32")
+
+
+def load_byte_table(folder):
+    """The plain byte table as #1510's export_byte_table.load_byte_table reads it: one bytes object per id."""
+    import numpy as np
+    folder = Path(folder)
+    ln = np.fromfile(folder / BYTE_TABLE_FILES[0], np.uint8)
+    off = np.fromfile(folder / BYTE_TABLE_FILES[2], "<u4").astype(np.int64)
+    data = (folder / BYTE_TABLE_FILES[1]).read_bytes()
+    if len(off) != len(ln) + 1 or off[0] != 0 or int(off[-1]) != len(data) or not (np.diff(off) == ln).all():
+        raise SystemExit(f"{folder}: the byte table is inconsistent (offsets are not the running sum of the lengths)")
+    return [data[off[i]:off[i + 1]] for i in range(len(ln))]
+
+
+def write_byte_table(folder, rows):
+    import numpy as np
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    ln = np.array([len(b) for b in rows], np.uint8)
+    off = np.zeros(len(rows) + 1, "<u4")
+    off[1:] = np.cumsum(ln.astype(np.uint64)).astype("<u4")
+    ln.tofile(folder / BYTE_TABLE_FILES[0])
+    (folder / BYTE_TABLE_FILES[1]).write_bytes(b"".join(rows))
+    off.tofile(folder / BYTE_TABLE_FILES[2])
+    (folder / "byte_table.sha256").write_text(f"rows {len(rows)}\n" + "".join(f"{ec.sha_file(folder / n)}  {n}\n" for n in BYTE_TABLE_FILES))
+
+
+def duplicate_rows(rows):
+    """[(id, first id with the same bytes)] in id order, as #1510's duplicate_rows.tsv."""
+    first, out = {}, []
+    for i, b in enumerate(rows):
+        if b in first:
+            out.append((i, first[b]))
+        else:
+            first[b] = i
+    return out
+
+
+def write_duplicates(path, rows):
+    Path(path).write_text("id\tfirst_id_with_same_bytes\n" + "".join(f"{i}\t{j}\n" for i, j in duplicate_rows(rows)))
+
+
+def load_package(folder, byte_table=None):
+    """(MANIFEST.json, tables/meta.json, rows) of an unpacked package; rows from the plain byte table when given (what
+    readers use), else from units_bytes.pkl."""
     folder = Path(folder)
     man = json.loads((folder / "MANIFEST.json").read_text(encoding="utf-8"))
     meta = json.loads((folder / "tables" / "meta.json").read_text(encoding="utf-8"))
-    rows = _BytesOnly(io.BytesIO((folder / "tables" / "units_bytes.pkl").read_bytes())).load()
-    if not isinstance(rows, list) or not all(isinstance(b, bytes) for b in rows):
-        raise SystemExit(f"{folder}/tables/units_bytes.pkl is not a list of bytes")
+    rows = load_byte_table(byte_table) if byte_table else load_pickle_rows(folder)
+    if rows is None:
+        raise SystemExit(f"{folder}: no tables/units_bytes.pkl; give --byte-table")
     return man, meta, rows
 
 
@@ -152,6 +219,8 @@ def write_package(folder, rows, version, encoder_sha=None, forced=FORCED_ROWS):
     if encoder_sha:
         m["built_with_encoder_sha256"] = encoder_sha
     (folder / "MANIFEST.json").write_text(json.dumps(m, indent=1, sort_keys=True) + "\n")
+    write_byte_table(folder / "byte_table", rows)
+    write_duplicates(folder / "byte_table" / "duplicate_rows.tsv", rows)
     return m["dictionary_sha256"]
 
 
@@ -249,12 +318,16 @@ def special_ids(base):
     return {a["id"] for a in base.json["added_tokens"] if a.get("special")}
 
 
-def check_package(man, meta, rows, base, layout=FINAL, folder=None, encoder_sha=ENCODER_SHA, table_npz=None):
+def check_package(man, meta, rows, base, layout=FINAL, folder=None, encoder_sha=ENCODER_SHA, pickle_rows=None,
+                  byte_table=None, duplicates=None, stand_in=False):
     res = {}
+
+    def pin(ok):                                            # a pin of KE2's files is a note on our stand-in
+        return None if stand_in else ok
     d = man.get("dictionary_sha256", "")
     res["D1 dictionary_sha256 and version are the pins"] = (
-        d == DICT_SHA and man.get("dictionary_version") == VERSION,
-        f"{d[:16]}…, {man.get('dictionary_version')}")
+        pin(d == DICT_SHA and man.get("dictionary_version") == VERSION),
+        f"{d[:16]}…, {man.get('dictionary_version')}" + (" (ours, not KE2's)" if stand_in else ""))
     if encoder_sha:
         e = man.get("built_with_encoder_sha256", "")
         res["D1 built with encoder v2"] = (e == encoder_sha, f"{e[:8]}…{e[-4:]}" if e else "not recorded")
@@ -287,15 +360,26 @@ def check_package(man, meta, rows, base, layout=FINAL, folder=None, encoder_sha=
     res[f"D8 rows {layout.extra_start:,}.. are the extra Indic rows, per script as variant_rule.json"] = (
         dict(by) == want, f"{len(extra):,} rows; " + ", ".join(f"{k} {by.get(k, 0):,}/{v:,}" for k, v in want.items()) +
         (f"; not Indic {by[None]:,}" if by.get(None) else ""))
-    dup = len(rows) - len(set(rows))
-    res["N1 NOTE: duplicate row bytes"] = (None, f"{dup:,} (KE2: rows that repeat a p1536 token's bytes are expected)")
-    if table_npz:
-        import numpy as np
-        with np.load(table_npz, allow_pickle=False) as z:
-            tb, ln = z["bytes"], z["lengths"]
-        broken = [i for i in range(min(len(ln), len(rows))) if tb[i, :int(ln[i])].tobytes() != rows[i]]
-        res["D5 head byte table row == units_bytes.pkl row"] = (
-            len(ln) >= len(rows) and not broken, f"{len(ln):,} rows, {len(broken)} broken" + (f" (first {broken[:5]})" if broken else ""))
+    dups = duplicate_rows(rows)
+    if duplicates:
+        listed = [tuple(map(int, line.split("\t"))) for line in Path(duplicates).read_text().splitlines()[1:] if line]
+        res["D10 duplicate rows computed from the rows == duplicate_rows.tsv"] = (
+            listed == dups, f"{len(dups):,} computed, {len(listed):,} listed" +
+            ("" if listed == dups else f"; first difference at {next((a, b) for a, b in zip(dups + [None], listed + [None]) if a != b)}"))
+        s = ec.sha_file(duplicates)
+        res["D10 duplicate_rows.tsv sha256 == the pin"] = (pin(s == DUPLICATES_SHA), f"{s[:16]}…")
+    res[f"D10 {N_DUPLICATES:,} duplicate ids, {N_DISTINCT:,} distinct row strings (TSAI)"] = (
+        pin(len(dups) == N_DUPLICATES and len(rows) - len(dups) == N_DISTINCT),
+        f"{len(dups):,} duplicate ids, {len(rows) - len(dups):,} distinct")
+    if byte_table:
+        sha = {n: ec.sha_file(Path(byte_table) / n) for n in BYTE_TABLE_FILES}
+        res["D9 plain byte table: files consistent, sha256 == the pins"] = (
+            pin(sha == BYTE_TABLE_SHA), "; ".join(f"{n} {h[:12]}…" for n, h in sha.items()))
+    if pickle_rows is not None and byte_table:
+        broken = [i for i in range(max(len(rows), len(pickle_rows)))
+                  if i >= len(rows) or i >= len(pickle_rows) or rows[i] != pickle_rows[i]]
+        res["D5 plain byte table row == units_bytes.pkl row"] = (
+            not broken, f"{len(rows):,} vs {len(pickle_rows):,} rows, {len(broken)} differ" + (f" (first {broken[:5]})" if broken else ""))
     return res
 
 
@@ -420,7 +504,8 @@ def stand_in_rows(base, docs, layout=FINAL):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--package", type=Path, help="the unpacked dictionary package (MANIFEST.json, tables/)")
-    ap.add_argument("--byte-table", type=Path, help="KE2's head byte table .npz (bytes [V, P] uint8, lengths [V])")
+    ap.add_argument("--byte-table", type=Path, help="the plain byte table folder (byte_table_lengths.u8, _bytes.bin, _offsets.u32)")
+    ap.add_argument("--duplicates", type=Path, help="duplicate_rows.tsv (#1510 docs/)")
     ap.add_argument("--encoder-cmd", help="encoder v2's serve command (see the module text)")
     ap.add_argument("--eos", type=int, help="the EOS id the serve command appends (removed before the checks)")
     ap.add_argument("--field", default="text", help="the serve command's text field")
@@ -444,7 +529,7 @@ def main():
         return
     if a.golden:                                            # #1510's golden documents: 49 forced strings, e.g. <<EMAIL>>
         docs["golden"] = golden_texts(a.golden)
-    man, meta, rows = load_package(a.package)
+    man, meta, rows = load_package(a.package, a.byte_table)
     enc = CmdEncoder(a.encoder_cmd, base, a.eos, a.field) if a.encoder_cmd else ReferenceEncoder(base, rows)
     if a.child_sha:
         print(ec.ids_sha([d for texts in docs.values() for d in enc.encode_batch(texts)]))
@@ -452,6 +537,7 @@ def main():
 
     def child():
         argv = [sys.executable, str(Path(__file__).resolve()), "--package", str(a.package), "--child-sha", "--field", a.field]
+        argv += ["--byte-table", str(a.byte_table)] if a.byte_table else []
         argv += ["--sample-1pct", str(a.sample_1pct)] if a.sample_1pct else []
         argv += ["--per-pack", str(a.per_pack)] if a.per_pack else []
         argv += ["--golden", str(a.golden)] if a.golden else []
@@ -461,9 +547,8 @@ def main():
 
     t0 = time.time()
     res = check_package(man, meta, rows, base, folder=a.package, encoder_sha=None if a.stand_in else ENCODER_SHA,
-                        table_npz=a.byte_table)
-    if a.stand_in:
-        res = {k: ((None, v[1] + " (ours, not KE2's)") if k.startswith("D1 dictionary_sha256") else v) for k, v in res.items()}
+                        pickle_rows=load_pickle_rows(a.package) if a.byte_table else None, byte_table=a.byte_table,
+                        duplicates=a.duplicates, stand_in=a.stand_in)
     if a.encoder_bin:
         b = ec.sha_file(a.encoder_bin)
         res["D1 encoder binary sha256 == encoder v2's"] = (b == ENCODER_SHA, f"{b[:8]}…{b[-4:]}")

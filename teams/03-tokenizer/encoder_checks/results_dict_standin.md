@@ -11,7 +11,11 @@
 | D6 every row above 131,071 is 1 to 32 bytes (KAS MAX_POS) | PASS | longest 32 bytes; 0 rows empty or longer |
 | D7 rows 1,131,072..1,131,083 are the 12 forced strings, in order | PASS | rows, MANIFEST and meta.json match |
 | D8 rows 1,131,084.. are the extra Indic rows, per script as variant_rule.json | PASS | 156,883 rows; Devanagari 40,000/40,000, Bengali/Assamese 20,000/20,000, Gurmukhi 13,742/13,742, Gujarati 13,606/13,606, Odia 15,022/15,022, Tamil 13,517/13,517, Telugu 14,607/14,607, Kannada 14,506/14,506, Malayalam 11,883/11,883 |
-| N1 NOTE: duplicate row bytes | NOTE | 399 (KE2: rows that repeat a p1536 token's bytes are expected) |
+| D10 duplicate rows computed from the rows == duplicate_rows.tsv | PASS | 399 computed, 399 listed |
+| D10 duplicate_rows.tsv sha256 == the pin | NOTE | 88e0d130d8ea6f0b… |
+| D10 85,488 duplicate ids, 1,202,479 distinct row strings (TSAI) | NOTE | 399 duplicate ids, 1,287,568 distinct |
+| D9 plain byte table: files consistent, sha256 == the pins | NOTE | byte_table_lengths.u8 409918217f25…; byte_table_bytes.bin 66bfa5b98464…; byte_table_offsets.u32 98ae18eecb75… |
+| D5 plain byte table row == units_bytes.pkl row | PASS | 1,287,967 vs 1,287,967 rows, 0 differ |
 | E1 round trip: bytes(encode(x)) == normalizer(x); ids < V; no special id | PASS | 11,241 docs in 38 packs: 0 round-trip, 0 out-of-range, 0 special |
 | E4 each forced string is its one forced id, in order; no other forced id | PASS | 616 forced strings in the text; 0 docs wrong |
 | E3 determinism: encode_batch == encode == fresh process | PASS | id stream sha256 a96cf8ab6f3c0a89… |
