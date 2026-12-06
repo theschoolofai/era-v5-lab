@@ -219,7 +219,7 @@ def expert_times(rows, level="linear", field="gpu_ms"):
     level "linear": the forward + backward step of each linear (rows with non-finite outputs left out).
     level "gemm": the sum of its three GEMMs with operands already in fp8, use_fast_accum off.
     level "gemm_torchao": the same GEMMs with use_fast_accum as torchao runs them (on in the per-tensor and
-    per-row forward GEMM); where those rows were not measured (Ada-class runs), the use_fast_accum-off row is used.
+    per-row forward GEMM); where those rows were not measured (the sm_89 runs), the use_fast_accum-off row is used.
     """
     rows = [r for r in rows if r.get("status") == "ok" and r.get(field) and r.get("linear") in ("up", "down")]
     src = "gemm" if level.startswith("gemm") else "linear"

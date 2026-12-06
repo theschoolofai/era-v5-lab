@@ -2,9 +2,13 @@
 operand layout of each GEMM role, PyTorch's scale-shape contract, and the crossover rule. The GPU timings
 themselves are not run here."""
 
+import importlib.util
+import os
+import re
 from pathlib import Path
 import sys
 import tempfile
+import types
 import unittest
 
 import torch
@@ -492,6 +496,117 @@ class ReportGuardTests(unittest.TestCase):
         self.assertEqual(report.fmt_ratio(1.0487), "1.049")
         self.assertEqual(report.fmt_ratio(1.0512), "1.051")
         self.assertEqual(report.fmt_ratio(1.2), "1.20")
+
+
+class ModalScriptTests(unittest.TestCase):
+    """modal_fp8_bench.py without Modal: a stub `modal` module records how the functions and the image are declared.
+    The GPU class comes from GPU_CLASS; no GPU name and no amount of money is written in the file."""
+
+    PATH = TEAM / "lab5" / "fp8_expert_matmuls" / "modal_fp8_bench.py"
+
+    def load(self, gpu_class, local=True):
+        declared, env_calls = {}, []
+
+        class Image:
+            def __getattr__(self, name):  # debian_slim, pip_install, add_local_file ... all chain
+                if name == "env":
+                    return lambda values: (env_calls.append(dict(values)), self)[1]
+                return lambda *a, **k: self
+
+        class App:
+            def __init__(self, *a, **k):
+                pass
+
+            def function(self, **kw):
+                def deco(f):
+                    declared[f.__name__] = kw
+                    return f
+                return deco
+
+            def local_entrypoint(self):
+                return lambda f: f
+
+        fake = types.ModuleType("modal")
+        fake.Image = types.SimpleNamespace(debian_slim=lambda *a, **k: Image())
+        fake.App = App
+        fake.Volume = types.SimpleNamespace(from_name=lambda *a, **k: object())
+        fake.is_local = lambda: local
+        saved_modal, saved_gpu = sys.modules.get("modal"), os.environ.get("GPU_CLASS")
+        sys.modules["modal"] = fake
+        if gpu_class is None:
+            os.environ.pop("GPU_CLASS", None)
+        else:
+            os.environ["GPU_CLASS"] = gpu_class
+
+        def restore():
+            if saved_modal is None:
+                sys.modules.pop("modal", None)
+            else:
+                sys.modules["modal"] = saved_modal
+            if saved_gpu is None:
+                os.environ.pop("GPU_CLASS", None)
+            else:
+                os.environ["GPU_CLASS"] = saved_gpu
+        self.addCleanup(restore)
+        spec = importlib.util.spec_from_file_location("modal_fp8_bench_under_test", self.PATH)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod, declared, env_calls
+
+    def test_gpu_class_is_read_from_the_environment(self):
+        mod, declared, env_calls = self.load("test-gpu-class")
+        self.assertEqual(mod.GPU_CLASS, "test-gpu-class")
+        self.assertEqual(declared["bench"]["gpu"], "test-gpu-class")
+        self.assertEqual(declared["nan_repro_fn"]["gpu"], "test-gpu-class")
+        self.assertIn({"GPU_CLASS": "test-gpu-class"}, env_calls)  # the container imports the file again and needs it
+
+    def test_unset_gpu_class_stops_the_local_import(self):
+        with self.assertRaises(SystemExit) as cm:
+            self.load(None, local=True)
+        self.assertIn("GPU_CLASS", str(cm.exception))
+        self.assertIn("Nothing was launched", str(cm.exception))
+        with self.assertRaises(SystemExit):
+            self.load("", local=True)
+
+    def test_container_import_works_without_gpu_class(self):
+        mod, declared, _ = self.load(None, local=False)  # modal.is_local() is False inside the container
+        self.assertEqual(mod.GPU_CLASS, "")
+        self.assertIn("bench", declared)
+
+    def test_entrypoints_take_a_file_name_prefix_not_a_gpu_name(self):
+        import inspect
+        mod, _, _ = self.load("test-gpu-class")
+        for fn in (mod.main, mod.nan_repro):
+            params = inspect.signature(fn).parameters
+            self.assertIn("prefix", params)
+            self.assertNotIn("gpu", params)
+            self.assertEqual(params["prefix"].default, "gpu")
+
+    def test_main_and_nan_repro_name_the_raw_files_with_the_prefix(self):
+        mod, _, _ = self.load("test-gpu-class")
+        seen = {}
+
+        def remote(argv, run_id, shapes):
+            seen.update(argv=argv, run_id=run_id)
+            return {"seconds": 1.0, "log": [], "files": {f"{s}.jsonl": '{"a": 1}' for s in shapes}}
+        mod.bench = types.SimpleNamespace(remote=remote)
+        mod.nan_repro_fn = types.SimpleNamespace(remote=lambda: '{"x": 1}\n')
+        with tempfile.TemporaryDirectory() as d:
+            mod.HERE = Path(d)
+            mod.main(prefix="gpu80", smoke=True)
+            self.assertTrue(seen["run_id"].startswith("gpu80-smoke-"))
+            self.assertNotIn("--fast-accum-both", seen["argv"])  # no longer guessed from a GPU name
+            self.assertTrue((Path(d) / "raw" / f"{seen['run_id']}.jsonl").is_file())
+            mod.main(prefix="gpu80", smoke=True, fast_accum_both=True)
+            self.assertIn("--fast-accum-both", seen["argv"])
+            mod.nan_repro(prefix="gpu48")
+            self.assertEqual(len(list((Path(d) / "raw").glob("nan-repro-gpu48-*.jsonl"))), 1)
+
+    def test_no_gpu_model_and_no_money_in_the_file(self):
+        text = self.PATH.read_text()
+        self.assertIsNone(re.search(r"\b[HAB]\d{2,3}\b|\bL\d{1,2}(?:0S)?\b", text))  # card model names
+        self.assertIsNone(re.search(r"\$\s?\d|\bUSD\b|pricing|0\.000\d", text, re.I))  # amounts, a price table
+        self.assertIn('os.environ.get("GPU_CLASS"', text)
 
 
 class FakeCudaTests(unittest.TestCase):

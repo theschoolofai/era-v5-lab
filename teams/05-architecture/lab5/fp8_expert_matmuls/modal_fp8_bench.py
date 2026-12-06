@@ -1,17 +1,22 @@
 """Run fp8_bench.py on one Modal GPU, one shape per process, saving each shape's JSONL to a Modal Volume as it is
 written, then copy the files into raw/.
 
-  modal run --detach modal_fp8_bench.py::main --gpu L4 --smoke        # check the image and every arm, a few minutes
-  modal run --detach modal_fp8_bench.py::main --gpu L4 --tag full     # full sweep (sm_89, Ada)
-  modal run --detach modal_fp8_bench.py::main --gpu H100 --tag full   # full sweep (sm_90, Hopper), with --fast-accum-both
-  modal volume get g5-fp8-results <run_id> raw/                 # if the local client stopped before the copy
-  modal run modal_fp8_bench.py::nan_repro --gpu L40S            # nan_repro.py: non-finite dW from poisoned memory
+The GPU class is read from the environment variable GPU_CLASS, the value of the `gpu=` argument of Modal's functions; no GPU
+name is written in this file. Every command needs it, and the local side stops at once if it is not set.
 
---detach keeps the run going if this machine disconnects; the Volume keeps every row written so far.
+  GPU_CLASS=<class> modal run --detach modal_fp8_bench.py::main --smoke --prefix gpu<GB>   # check the image and every arm, a few minutes
+  GPU_CLASS=<class> modal run --detach modal_fp8_bench.py::main --tag full --prefix gpu<GB>   # full sweep (add --fast-accum-both on an sm_90 GPU)
+  modal volume get g5-fp8-results <run_id> raw/                 # if the local client stopped before the copy
+  GPU_CLASS=<class> modal run modal_fp8_bench.py::nan_repro --prefix gpu<GB>   # nan_repro.py: non-finite dW from poisoned memory
+
+--prefix is the start of the run id and of the raw file name (default `gpu`): give the memory size of the card class, for example
+`gpu80`, so the file name carries no GPU model. --detach keeps the run going if this machine disconnects; the Volume keeps every
+row written so far.
 Pins: torch 2.14.1+cu130 (the dry run 2 manifest's torch), torchao 0.18.0, Python 3.12.
 """
 
 import json
+import os
 import pathlib
 import time
 
@@ -20,9 +25,13 @@ import modal
 HERE = pathlib.Path(__file__).resolve().parent
 TORCH = "2.14.1"
 TORCHAO = "0.18.0"
-# modal.com/pricing, read 28 Nov 2026 (USD per second). The container's CPU and memory are billed on top.
-GPU_USD_PER_S = {"L4": 0.000222, "L40S": 0.000542, "A100-80GB": 0.000694, "H100": 0.001097, "H200": 0.001261,
-                 "B200": 0.001736}
+# Modal's name for the GPU class, read from the environment: no GPU name is written in this file. The container imports this
+# file again (modal.is_local() is False there) and gets the value through the image environment below.
+GPU_CLASS = os.environ.get("GPU_CLASS", "")
+if not GPU_CLASS and modal.is_local():
+    raise SystemExit("modal_fp8_bench.py: set the environment variable GPU_CLASS to the Modal GPU class to run on (the `gpu=` "
+                     "argument of Modal's functions), for example `GPU_CLASS=<class> modal run modal_fp8_bench.py::main --smoke`. "
+                     "Nothing was launched.")
 SHAPES = ["T2-dryrun2", "Qwen3-30B-A3B", "MiniMax-M2", "Qwen3-235B-A22B", "DeepSeek-V3", "A1-design", "B3-design",
           "T2-dense-fastpath"]
 
@@ -32,12 +41,13 @@ image = (
     .pip_install(f"torchao=={TORCHAO}", "numpy")
     .add_local_file(HERE / "fp8_bench.py", "/root/fp8_bench.py")
     .add_local_file(HERE / "nan_repro.py", "/root/nan_repro.py")
+    .env({"GPU_CLASS": GPU_CLASS})  # the container imports this file again
 )
 app = modal.App("g5-fp8-expert-matmuls", image=image)
 vol = modal.Volume.from_name("g5-fp8-results", create_if_missing=True)
 
 
-@app.function(gpu="L4", timeout=3 * 3600, volumes={"/vol": vol})
+@app.function(gpu=GPU_CLASS, timeout=3 * 3600, volumes={"/vol": vol})
 def bench(argv: list, run_id: str, shapes: list, ms_each: list = None) -> dict:
     """Run each shape in its own process (a crash loses one shape), committing the Volume after each.
 
@@ -69,7 +79,7 @@ def bench(argv: list, run_id: str, shapes: list, ms_each: list = None) -> dict:
 
 
 @app.local_entrypoint()
-def main(gpu: str = "L4", smoke: bool = False, arms: str = "", shapes: str = "", only: str = "", tag: str = "",
+def main(prefix: str = "gpu", smoke: bool = False, arms: str = "", shapes: str = "", only: str = "", tag: str = "",
          no_compile: bool = False, compile_mode: str = "dynamic", fast_accum_both: bool = False, ms: str = "",
          skip_gemm: bool = False, skip_numerics: bool = False, coverage_only: bool = False):
     argv = []
@@ -91,15 +101,15 @@ def main(gpu: str = "L4", smoke: bool = False, arms: str = "", shapes: str = "",
         argv.append("--no-compile")
     else:
         argv += ["--compile", compile_mode]
-    if fast_accum_both or gpu.startswith("H"):
+    if fast_accum_both:
         argv.append("--fast-accum-both")
     run_shapes = only.split(",") if only else (["T2-dryrun2", "Qwen3-30B-A3B"] if smoke else
                                                SHAPES + [s.split(":")[0] for s in shapes.split(",") if s])
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    run_id = f"{gpu.lower()}-{'smoke-' if smoke else ''}{tag + '-' if tag else ''}{stamp}"
+    run_id = f"{prefix}-{'smoke-' if smoke else ''}{tag + '-' if tag else ''}{stamp}"
     print(f"run {run_id}: shapes {run_shapes}, args {argv}")
     t0 = time.time()
-    res = bench.with_options(gpu=gpu).remote(argv, run_id, run_shapes)
+    res = bench.remote(argv, run_id, run_shapes)
     wall = time.time() - t0
     raw = HERE / "raw"
     raw.mkdir(exist_ok=True)
@@ -108,16 +118,14 @@ def main(gpu: str = "L4", smoke: bool = False, arms: str = "", shapes: str = "",
         rows.append(res["files"].get(f"{shape}.jsonl", ""))
     (raw / f"{run_id}.jsonl").write_text("".join(r if r.endswith("\n") or not r else r + "\n" for r in rows))
     (raw / f"{run_id}.log").write_text(json.dumps(res["log"], indent=1))
-    rate = GPU_USD_PER_S.get(gpu)
-    cost = f"about ${res['seconds'] * rate:.2f} of GPU time" if rate else "rate unknown"
-    print(f"bench {res['seconds']:.0f} s, wall {wall:.0f} s, {cost}; wrote raw/{run_id}.jsonl")
+    print(f"bench {res['seconds']:.0f} s, wall {wall:.0f} s; wrote raw/{run_id}.jsonl")
     for e in res["log"]:
         print(f"  {e['shape']}: rc {e['rc']}, {e['seconds']} s")
         if e["rc"]:
             print(e["stderr"][-2000:])
 
 
-@app.function(gpu="L40S", timeout=1800)
+@app.function(gpu=GPU_CLASS, timeout=1800)
 def nan_repro_fn() -> str:
     import subprocess
     import sys
@@ -127,12 +135,12 @@ def nan_repro_fn() -> str:
 
 
 @app.local_entrypoint()
-def nan_repro(gpu: str = "L40S"):
-    """modal run modal_fp8_bench.py::nan_repro --gpu L40S  (writes raw/nan-repro-<gpu>-<stamp>.jsonl)"""
-    text = nan_repro_fn.with_options(gpu=gpu).remote()
+def nan_repro(prefix: str = "gpu"):
+    """GPU_CLASS=<class> modal run modal_fp8_bench.py::nan_repro --prefix gpu<GB>  (writes raw/nan-repro-<prefix>-<stamp>.jsonl)"""
+    text = nan_repro_fn.remote()
     raw = HERE / "raw"
     raw.mkdir(exist_ok=True)
-    path = raw / f"nan-repro-{gpu.lower()}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
+    path = raw / f"nan-repro-{prefix}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
     path.write_text(text)
     print(text)
     print(f"wrote raw/{path.name}")
