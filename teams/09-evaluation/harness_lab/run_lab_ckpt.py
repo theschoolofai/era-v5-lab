@@ -35,6 +35,9 @@ Scorers (``--scorer``):
         --tokenizer-sha256 <sha256> --byte-table <table.npz> --tier A --max-batch-tokens 16384 \\
         --hf-home <HF cache> --offline
 
+The final dictionary (#1510) is a plain byte table folder: give the scorer --byte-table <folder> --duplicate-rows
+<duplicate_rows.tsv> --pos-dim <the model's ke_max_pos> (read by Team 5's Artifacts, #1528).
+
 A commit already stripped by ``strip_ckpt.py`` is scored with ``--weights <file>`` next to ``--run-dir``: no export
 runs. The file's record (``<file>.json``) must name this commit (its path and ``model_revision``), and the file's
 sha256 must equal the record's. The probe-loss check runs only where it can compare: saved bits for ``cpu`` and the

@@ -16,6 +16,8 @@ process and loads the result into Team 8's ``eval_mini`` table. Nobody has to st
         --scorer lm_eval_lab:team5 --clickhouse-url http://<host>:8123 -- --device cuda --tier A \\
         --model-config <arm.yaml> --tokenizer <tokenizer.json> --tokenizer-sha256 <sha256> --byte-table <table.npz> \\
         --max-batch-tokens 16384 --hf-home <HF cache> --offline
+    # the final dictionary (#1510) instead: --byte-table <byte table folder> --duplicate-rows <duplicate_rows.tsv>
+    # --pos-dim <the model's ke_max_pos> (read by Team 5's Artifacts, #1528); they pass through to the scorer unchanged
 
     # Tier B on every 10th commit (TSAI, #357): a second watcher with its own label; both share one GPU slot lock
     python teams/09-evaluation/harness_lab/eval_watcher.py --run-dir <remote_root>/<run_id> --label tier-b --every 10 --until-final \\
