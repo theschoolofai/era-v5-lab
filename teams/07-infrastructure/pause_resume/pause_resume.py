@@ -1,9 +1,9 @@
-"""T07 R2: pause and resume test. Kill a training job mid-run the way a Spot loss does, relaunch it, and prove the
+"""T07 R2: pause and resume test. Kill a training job mid-run the way a node loss does, relaunch it, and prove the
 loss stays on the same curve and the data position is the same.
 
 In simple words: we train the same small model twice on the same shards.
 - baseline: one run, step 1 to N, never stopped.
-- drill: the same command, killed with SIGKILL at step K (a Spot loss: no warning, no last save), then started
+- drill: the same command, killed with SIGKILL at step K (a node loss with no notice: no last save), then started
   again with the same command. The second start restores the newest committed checkpoint and trains to N.
 Every step writes one JSON line: the loss (per-token mean, fp32), its exact bits, the data position and the sha256 of
 the batch. PASS means every step 1..N of the drill has the same loss bits and the same batch hash as the baseline,
@@ -80,6 +80,8 @@ def token_mean_loss(model, f):
 
 
 def train(a) -> int:
+    stop = {"sig": None}
+    signal.signal(signal.SIGTERM, lambda s, _f: stop.update(sig="SIGTERM"))   # the 2-minute notice; before imports
     import torch
     from ckpt.ckpt import Checkpointer, CheckpointError, EnvMismatchError, StrictLoadError
     from dataio.mixture import MixtureLoader, fields
@@ -89,9 +91,6 @@ def train(a) -> int:
     torch.use_deterministic_algorithms(True)
     torch.set_num_threads(1)
     os.environ.setdefault("RUN_ID", a.run_id)
-
-    stop = {"sig": None}
-    signal.signal(signal.SIGTERM, lambda s, _f: stop.update(sig="SIGTERM"))   # Spot 2-minute notice
 
     loader = MixtureLoader(a.mixture_config)
     model = build_model(a.vocab, a.dim, a.seed)
@@ -143,6 +142,9 @@ def train(a) -> int:
             ck.save(step, model, optim, loader, probe, tokens, reason="signal")
             ok = ck.wait()
             write({"event": "stopped", "signal": stop["sig"], "step": step, "committed": ok})
+            if not ok:   # the relaunch will go back to the older checkpoint: say so, never silently
+                print(f"NOT COMMITTED: the save at step {step} after {stop['sig']} failed; the relaunch restores an "
+                      f"older checkpoint", file=sys.stderr, flush=True)
             return EXIT_RETRY
         if step % a.save_every == 0 and step < a.steps:
             ck.save(step, model, optim, loader, probe, tokens, reason="interval")
@@ -181,8 +183,10 @@ def compare(base_log, drill_log, steps) -> dict:
                 if r[k] != b[k]:
                     problems.append(f"step {s} pid {r['pid']}: {k} {r[k]} != baseline {b[k]}")
     starts = [e for e in events if e["event"] == "start"]
+    problems += [f"step {e['step']}: save after {e['signal']} not committed" for e in events
+                 if e["event"] == "stopped" and not e["committed"]]
     replayed = sorted(s for s, rs in drill.items() if len(rs) > 1)
-    return {"pass": not problems and len(starts) >= 2, "problems": problems[:20], "attempts": len(starts),
+    return {"pass": not problems and len(starts) == 2, "problems": problems[:20], "attempts": len(starts),
             "restored_step": starts[-1]["restored_step"] if len(starts) > 1 else None,
             "loader_position_after_restore": starts[-1]["loader_position"] if len(starts) > 1 else None,
             "steps_trained_twice": replayed, "steps_compared": steps,
@@ -266,7 +270,7 @@ def main(argv=None) -> int:
     d = sub.choices["drill"]
     d.add_argument("--kill-at", type=int, default=27, help="send the signal once this step is logged")
     d.add_argument("--signal", default="KILL", choices=["KILL", "TERM"],
-                   help="KILL: Spot loss with no notice (no last save). TERM: the 2-minute notice (save, exit 75)")
+                   help="KILL: node loss with no notice (no last save). TERM: the 2-minute notice (save, exit 75)")
     a = ap.parse_args(argv)
     return train(a) if a.cmd == "train" else drill(a)
 

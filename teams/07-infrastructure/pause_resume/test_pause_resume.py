@@ -54,3 +54,18 @@ def test_compare_catches_drift(tmp_path):
         dict(rec, step=1, loss_bits="3f800001", pid=2))) + "\n")
     res = compare(str(base), str(drill), 1)
     assert not res["pass"] and "loss_bits" in res["problems"][0]
+
+
+def test_compare_fails_on_uncommitted_stop_and_extra_attempt(tmp_path):
+    rec = {"loss": 1.0, "loss_bits": "3f800000", "tokens": 10, "position": 0, "batch_sha256": "aa", "pid": 1}
+    base, drill = tmp_path / "b.jsonl", tmp_path / "d.jsonl"
+    base.write_text(json.dumps(dict(rec, step=1)) + "\n")
+    start = {"event": "start", "restored_step": None, "loader_position": 0}
+    lines = [start, dict(rec, step=1), {"event": "stopped", "signal": "SIGTERM", "step": 1, "committed": False},
+             dict(start, restored_step=0)]
+    drill.write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+    res = compare(str(base), str(drill), 1)
+    assert not res["pass"] and "not committed" in res["problems"][0]
+    lines[2]["committed"] = True                     # committed, but a third attempt: not the two the drill expects
+    drill.write_text("\n".join(json.dumps(x) for x in lines + [dict(start, restored_step=1)]) + "\n")
+    assert compare(str(base), str(drill), 1)["attempts"] == 3 and not compare(str(base), str(drill), 1)["pass"]
