@@ -354,49 +354,47 @@ def test_reference_mode_needs_a_reference_step(tmp_path, art, monkeypatch, capsy
     assert e.value.code == 2 and "--reference-step" in capsys.readouterr().err
 
 
-def run_block(tmp_path, art, monkeypatch, block_size, eval_batch_tokens, *args):
-    # val_bpb.py at another block_size, with Team 5's EVAL_BATCH_TOKENS set to eval_batch_tokens for this run
-    real_init = val_bpb.Team5.__init__
+def test_the_batch_has_no_default(capsys):
+    # TSAI's stage-value rule (6 Dec): the scoring batch is given at run time (it was Team 5's EVAL_BATCH_TOKENS, 4096)
+    with pytest.raises(SystemExit) as e:
+        val_bpb.parse(["--packs", "p", "--model-config", "c", "--tokenizer", "t", "--random-init", "--out", "o"])
+    assert e.value.code == 2 and "--max-batch-tokens" in capsys.readouterr().err
 
-    def init(self, repo):
-        real_init(self, repo)
-        self.EVAL_BATCH_TOKENS = eval_batch_tokens
 
-    monkeypatch.setattr(val_bpb.Team5, "__init__", init)
+def run_block(tmp_path, art, monkeypatch, block_size, max_batch_tokens, *args):
+    # val_bpb.py at another block_size and batch
     config = tmp_path / f"config{block_size}.json"
     config.write_text(json.dumps({"config": {"model": dict(TINY, block_size=block_size)}}), encoding="utf-8")
     monkeypatch.setattr(val_bpb, "load_artifacts", lambda t5, a, m: art)
     out = tmp_path / f"out{len(list(tmp_path.glob('out*')))}"
     val_bpb.main([*args, "--repo", str(REPO), "--model-config", str(config), "--tokenizer", "unused", "--random-init",
-                  "--out", str(out)])
+                  "--max-batch-tokens", str(max_batch_tokens), "--out", str(out)])
     return json.loads((out / "val_bpb.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("block_size", [16, 24, 32])
-def test_the_default_batch_holds_a_full_window_at_any_block_size(tmp_path, art, monkeypatch, block_size):
-    # A sequence length above Team 5's EVAL_BATCH_TOKENS (4096; 8 here) used to stop evaluate() with "Evaluation window
-    # exceeds token budget". The default is now the larger of the two; the bits are the same as with any batch that fits.
+def test_any_batch_that_holds_a_window_gives_the_same_bits(tmp_path, art, monkeypatch, block_size):
+    # The batch is the one given, recorded in the header. One window per batch and 4096 tokens per batch give the same
+    # bits up to float rounding: a CPU run differs at about 1e-8 at block sizes 16 and 24, so the check is rel 1e-7.
     write_packs(tmp_path / "text")
-    below = run_block(tmp_path, art, monkeypatch, block_size, 8, "--packs", str(tmp_path / "text"))
-    assert below["header"]["max_batch_tokens"] == block_size
-    assert below["header"]["segmentation"] == f"bpb@tokwin ({block_size}-token windows)"
-    roomy = run_block(tmp_path, art, monkeypatch, block_size, 8, "--packs", str(tmp_path / "text"), "--max-batch-tokens", "4096")
+    tight = run_block(tmp_path, art, monkeypatch, block_size, block_size, "--packs", str(tmp_path / "text"))
+    assert tight["header"]["max_batch_tokens"] == block_size
+    assert tight["header"]["segmentation"] == f"bpb@tokwin ({block_size}-token windows)"
+    roomy = run_block(tmp_path, art, monkeypatch, block_size, 4096, "--packs", str(tmp_path / "text"))
     assert roomy["header"]["max_batch_tokens"] == 4096
-    kn = next(r for r in below["result"]["packs"] if r["pack"] == "ind-kn-sangraha-v")
-    assert kn["scored_tokens"] > block_size   # the long document fills whole windows, each wider than Team 5's 8
-    assert below["result"]["all"]["bpb_pooled"] == pytest.approx(roomy["result"]["all"]["bpb_pooled"], rel=1e-9)
-    for x, y in zip(below["result"]["packs"], roomy["result"]["packs"]):
+    kn = next(r for r in tight["result"]["packs"] if r["pack"] == "ind-kn-sangraha-v")
+    assert kn["scored_tokens"] > block_size   # the long document fills more than one window
+    assert tight["result"]["all"]["bpb_pooled"] == pytest.approx(roomy["result"]["all"]["bpb_pooled"], rel=1e-7)
+    for x, y in zip(tight["result"]["packs"], roomy["result"]["packs"]):
         assert (x["pack"], x["scored_tokens"]) == (y["pack"], y["scored_tokens"])
-        assert x["nll_nats"] == pytest.approx(y["nll_nats"], rel=1e-9)
-    above = run_block(tmp_path, art, monkeypatch, block_size, 4096, "--packs", str(tmp_path / "text"))
-    assert above["header"]["max_batch_tokens"] == 4096   # Team 5's number when the window fits in it, as before
+        assert x["nll_nats"] == pytest.approx(y["nll_nats"], rel=1e-7)
 
 
-def test_a_given_batch_is_used_as_given(tmp_path, art, monkeypatch):
-    # --max-batch-tokens is the user's: not raised to the window. Below the window Team 5's own check stops the run.
+def test_a_batch_below_the_window_stops(tmp_path, art, monkeypatch):
+    # --max-batch-tokens is used as given, not raised to the window: below the window Team 5's own check stops the run.
     write_packs(tmp_path / "text")
     with pytest.raises(ValueError, match="exceeds token budget"):
-        run_block(tmp_path, art, monkeypatch, 16, 4096, "--packs", str(tmp_path / "text"), "--max-batch-tokens", "8")
+        run_block(tmp_path, art, monkeypatch, 16, 8, "--packs", str(tmp_path / "text"))
 
 
 def test_reference_mode_needs_the_lab_rule(tmp_path, art, monkeypatch, capsys):
