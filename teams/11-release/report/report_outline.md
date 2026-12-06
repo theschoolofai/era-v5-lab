@@ -42,7 +42,7 @@ it ends.
 | Tokenizer | Tokenizer | empty | OK @rjvim | 12 Dec 2026 |
 | KE2 | KE2 | empty | pending | 12 Dec 2026 |
 | Model Design | Architecture | empty | OK @shivman | 12 Dec 2026 |
-| Growth | Architecture | empty | pending | 12 Dec 2026 |
+| Growth | Architecture | empty | OK @shivman | 12 Dec 2026 |
 | Training Speed and Correctness | Performance, KE2 | empty | Performance OK @raj-harit-v2; KE2 pending | 12 Dec 2026 |
 | Training Infrastructure | Infrastructure | empty | pending | 12 Dec 2026 |
 | Monitoring the Training Run | Monitoring | empty | OK @sandeepkunkunuru | 12 Dec 2026 |

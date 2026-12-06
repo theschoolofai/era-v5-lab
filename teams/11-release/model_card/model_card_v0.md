@@ -212,7 +212,7 @@ What the cleaner could not check:
 
 ## Architecture
 
-[text: waiting for Architecture]
+[text: waiting for TSAI. This section describes the model design, so it waits until TSAI publishes it]
 
 ## Training
 
