@@ -30,18 +30,18 @@ Examples (Git Bash, from a folder next to a lab checkout):
   # 1. plumbing test on CPU: random weights, 3 docs per pack. The numbers mean nothing.
   python val_bpb.py --packs heldout_v0 --repo ../lab5_check --model-config dryrun2/manifest.json \\
       --tokenizer ../lab5_check/teams/03-tokenizer/release/tokenizer.json --random-init --max-docs-per-pack 3 \\
-      --out out_test
+      --max-batch-tokens 4096 --out out_test
 
   # 2. the real run: dry run 2's step 1,221 weights
   python val_bpb.py --packs heldout_v0 --repo ../lab5_check --model-config dryrun2/manifest.json \\
       --tokenizer ../lab5_check/teams/03-tokenizer/release/tokenizer.json \\
       --checkpoint <checkpoint.pt> --weights-sha256 8d1600b278a3d8e15c3d7af408a86e7c47acd987a899bf5eeee6b2c72192eb47 \\
-      --device cuda --out out_dryrun2
+      --device cuda --max-batch-tokens 4096 --out out_dryrun2
 
   # 3. reference check: heldout_v1 against TSAI's 2.0561 (add the same --checkpoint/--weights-sha256/--device)
   python val_bpb.py --jsonl ../lab5_check/teams/05-architecture/heldout_v1/data/heldout_v1.jsonl \\
       --sources ../lab5_check/teams/05-architecture/heldout_v1/data/heldout_v1_sources.jsonl \\
-      --reference-metrics dryrun2/metrics.jsonl --reference-step 1221 ... --out out_reference
+      --reference-metrics dryrun2/metrics.jsonl --reference-step 1221 --max-batch-tokens 4096 ... --out out_reference
 
   # 4. validation shards (Team 1's B4 format): same table as --packs, from the shards' tokens
   python val_bpb.py --shards b4-validation-test-pack-2 ... --out out_shards
@@ -224,16 +224,8 @@ def dictionary_ids(ds, art) -> int:
     return sum(t >= P1536_VOCAB and t not in added for _, target, _ in ds.windows for t in target)
 
 
-def default_batch_tokens(t5: Team5, seq_len: int) -> int:
-    """Tokens per scoring batch when --max-batch-tokens is not given: Team 5's EVAL_BATCH_TOKENS, or the window if that is
-    longer. Team 5's evaluate() stops on a window wider than the batch ("Evaluation window exceeds token budget"), so a
-    fixed number would stop every run whose sequence length is above it (TSAI's stage-value rule, 6 Dec). The bits do not
-    depend on the batch."""
-    return max(int(t5.EVAL_BATCH_TOKENS), int(seq_len))
-
-
 def score_jsonl(t5: Team5, model, art, path: Path, seq_len: int, device: str, amp, sources: Path | None = None,
-                rule: str = "production", max_batch_tokens: int | None = None):
+                rule: str = "production", *, max_batch_tokens: int):
     ds = text_windows(t5, art, path, seq_len, sources, rule)
     above = ids_above_p1536(ds)
     if len(art.lengths) > P1536_VOCAB and not dictionary_ids(ds, art):
@@ -243,7 +235,7 @@ def score_jsonl(t5: Team5, model, art, path: Path, seq_len: int, device: str, am
                  f"p1536's {P1536_VOCAB:,} other than its added tokens, so it does not encode as the production encoder "
                  "does. Score production-encoded shards with --shards")
     t0 = time.perf_counter()
-    result = t5.evaluate(model, ds, 1, device, amp, max_batch_tokens=max_batch_tokens or default_batch_tokens(t5, seq_len))
+    result = t5.evaluate(model, ds, 1, device, amp, max_batch_tokens=max_batch_tokens)
     return result, time.perf_counter() - t0, ds.document_count, above
 
 
@@ -656,18 +648,19 @@ def parse(argv=None):
     ap.add_argument("--weights-sha256", help="expected weights hash (summary.json final_model_sha256)")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--max-docs-per-pack", type=int, help="test only: score the first N docs of each pack")
-    ap.add_argument("--max-batch-tokens", type=int, help="tokens per scoring batch (default: Team 5's EVAL_BATCH_TOKENS, "
-                    "4096, or the model's block_size if that is larger, so a full window always fits). Team 5 scores "
-                    "the exact head 512 tokens at a time; at the 1,287,967-id production vocabulary (indic3) that is "
-                    "about 8 GB more (CPU, float32: 9.9 GiB peak at 512, 2.7 GiB at 64), so "
-                    "lower it on a small device. The bits do not change")
+    ap.add_argument("--max-batch-tokens", type=int, required=True,
+                    help="tokens per scoring batch (no default: a stage value, TSAI's rule of 6 Dec). It must hold one "
+                    "full window, the model config's block_size: Team 5's evaluate() stops on a wider window. Team 5 "
+                    "scores the exact head 512 tokens at a time; at the 1,287,967-id production vocabulary (indic3) "
+                    "that is about 8 GB more (CPU, float32: 9.9 GiB peak at 512, 2.7 GiB at 64), so on a small device "
+                    "use the smallest value that holds a window. The bits do not change")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     if a.jsonl and not a.sources:
         ap.error("--jsonl needs --sources")
     if a.reference_metrics and a.reference_step is None:
         ap.error("--reference-metrics needs --reference-step: the step of the trainer's held-out row (no default)")
-    if a.max_batch_tokens is not None and a.max_batch_tokens < 1:
+    if a.max_batch_tokens < 1:
         ap.error("--max-batch-tokens must be at least 1")
     if a.rule is None:
         a.rule = "lab" if a.reference_metrics else "production"
@@ -697,8 +690,6 @@ def main(argv=None) -> int:
     model, weights = build_model(t5, m, art, a)
     amp, precision = autocast_for(a.device)
     seq_len = int(m["block_size"])
-    if a.max_batch_tokens is None:
-        a.max_batch_tokens = default_batch_tokens(t5, seq_len)
     print(f"stage values: {seq_len}-token windows (the model config's block_size), at most {a.max_batch_tokens:,} tokens per "
           "scoring batch", flush=True)
     t0 = time.perf_counter()
