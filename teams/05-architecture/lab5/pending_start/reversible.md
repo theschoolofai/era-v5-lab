@@ -1,6 +1,6 @@
 # Reversible stack, gradient check
 
-Shivanshu Thapliyal, shivman, Team 5.
+shivman, Team 5.
 
 Status: the gradient check is in #1327 (T05 R6), merged 5 Dec 2026. This file claims no result.
 

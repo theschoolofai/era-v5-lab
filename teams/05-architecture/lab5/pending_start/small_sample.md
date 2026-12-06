@@ -1,6 +1,6 @@
 # Small-sample training command
 
-Shivanshu Thapliyal, shivman, Team 5.
+shivman, Team 5.
 
 Status: started as a record. No command is written.
 

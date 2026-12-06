@@ -1,6 +1,6 @@
 # Growth, same loss at step 0
 
-Shivanshu Thapliyal, shivman, Team 5.
+shivman, Team 5.
 
 Status: the test is in #1299 (T05 R2, growth step-zero loss parity), merged 4 Dec 2026. This file claims no result.
 

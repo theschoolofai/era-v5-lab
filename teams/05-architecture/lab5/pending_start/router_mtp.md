@@ -1,6 +1,6 @@
 # Loss-free router balance and MTP, at the production config
 
-Shivanshu Thapliyal, shivman, Team 5.
+shivman, Team 5.
 
 Status: the tests are in #1291 (T05 R3), merged 6 Dec 2026. This file claims no result.
 
