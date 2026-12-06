@@ -35,18 +35,18 @@ Backward (per chunk of chunk_n tokens)
 Main head + MTP heads: kas_head_ce_multi(head, [(h, y, w), ...]) stacks every head's tokens into one pass. The cell
 table (Q and one S^T GEMM) is built once for all heads, and each token's gradient scale is its head's w / count.
 
-Measured on Modal (A100-SXM4-80GB), N 8,192, fwd + bwd, median of 20, softcap 15, as a ratio to dense_cached in the
+Measured on one cloud GPU, N 8,192, fwd + bwd, median of 20, softcap 15, as a ratio to dense_cached in the
 same run on the same GPU; the numbers, the GPU and the logs are in results/kas_head/v10.md:
     32.9 ms (0.415x) at d 768,  39.2 ms (0.199x) at d 4096,  peak 0.95 GiB at d 4096
     main + 3 MTP heads (one table build): 128.4 ms (0.403x) at d 768, 150.0 ms (0.188x) at d 4096
 Loss within 1.9e-6 / 4.4e-5 of the fp32 gather reference, gradients within 5.7e-3 relative (the bench's seeded head;
-Team 4's referee, against float64 at init scale: 6.2e-3 to 7.9e-3, results/kas_head/cuda_checklist_a100_v10.log).
+Team 4's referee, against float64 at init scale: 6.2e-3 to 7.9e-3, results/kas_head/cuda_checklist_*_v10.log).
 
 Precision: S^T, hc, u in bf16, every dot accumulated in fp32. On the bf16 path these are also stored in bf16: g (the
 [V, chunk] buffer), dS^T, dhc and du; the autograd GEMMs for dh, dQ and dtok_c then run in bf16 with fp32 accumulation.
 Only dunigram and dw (hence dbeta) stay fp32 end to end. So every gradient's error sits near bf16's (gate 3e-2); lse,
 the target logit and the loss are fp32. cell_dtype=torch.float32 is the IEEE fp32 reference path used by the tests
-(fp32 tables, IEEE dots, 64-token tiles: 128 do not fit Blackwell sm_120's shared memory in fp32).
+(fp32 tables, IEEE dots, 64-token tiles: 128 do not fit a GPU with 99 KiB of shared memory in fp32).
 cell_dtype=torch.float64 runs every kernel in float64 (tables, dots, accumulators), for torch.autograd.gradcheck on
 small shapes; it is not a speed path.
 
@@ -482,8 +482,8 @@ class _KASCE(torch.autograd.Function):
 # ------------------------------------------------------------------------------ API
 
 def _fit(cfg):
-    """The IEEE fp32 reference path (tests) with 128-token tiles needs 128 KiB of shared memory, over Blackwell sm_120's
-    99 KiB: it runs 64-token tiles. The fp64 path (gradcheck) multiplies in registers: 16 tokens x 32 rows x 16
+    """The IEEE fp32 reference path (tests) with 128-token tiles needs 128 KiB of shared memory, over the 99 KiB
+    some GPUs have: it runs 64-token tiles. The fp64 path (gradcheck) multiplies in registers: 16 tokens x 32 rows x 16
     cells per tile at most. The bf16 speed path is unchanged."""
     if cfg.cell_dtype == torch.float32 and cfg.block_n > 64:
         return dataclasses.replace(cfg, block_n=64)
@@ -536,6 +536,43 @@ def kas_head_ce_multi(head, pairs, *, softcap: float | None = 15.0, keep=None, i
             ends = torch.tensor([y.numel() for y in ys]).cumsum(0).tolist()
             report = (list(zip([0] + ends[:-1], ends)), head_losses)
         return _KASCE.apply(ST, hc, u_s, uni_s, head.beta, torch.cat(ys), torch.cat(scales), meta, cfg, report)
+
+
+def kas_head_bag_ce(head, h, targets, w, *, softcap: float | None = 15.0, keep=None, ignore_index: int = -100, cfg: Config | None = None):
+    """TST bag loss in ONE vocabulary pass. h [N, d] (one hidden state per bag position), targets [N, s] (ignore_index = padding), w [N, s] float the weight of
+    each (position, slot): valid / (s * valid count of the slot), i.e. the paper's Eq. 3 with each slot's mean over its valid rows. The s slots of a position share
+    the SAME logits, so lse is the same for all of them: loss = sum_j W_j lse_j - sum_ji w_ji z_ji, W_j = sum_i w_ji. The kernel pass gives W_j (lse_j - z_j,y*) with y*
+    the first valid target of the row (its own backward); the rest, sum_ji w_ji (z_j,y* - z_ji), is a few row gathers by torch (target_logit), differentiable. Equal to
+    kas_head_ce_multi with s pairs (s lse passes) up to float rounding."""
+    if triton is None or h.device.type != "cuda":
+        raise RuntimeError("kas_head v10 needs CUDA and Triton")
+    cfg = _fit(cfg or Config(softcap=softcap))
+    if cfg.softcap is not None and cfg.softcap < 0:
+        raise ValueError(f"softcap must be > 0 (or None / 0 for no softcap), got {cfg.softcap}")
+    d = head.in_features
+    N, S = targets.shape
+    with torch.autocast(device_type=h.device.type, enabled=False):
+        meta = vocab_meta(head, block_v=cfg.block_v, order=cfg.order)
+        ST, hc = cell_scores_t(head, h.reshape(-1, d), cfg.cell_dtype)
+        u_s = effective_tok_u(head, keep)[meta.perm].to(cfg.cell_dtype)
+        uni_s = head.unigram[meta.perm]
+        valid = targets != ignore_index
+        _check_targets(targets.reshape(-1), valid.reshape(-1), head.out_features, cfg.check_targets)
+        ys = torch.where(valid, meta.inv[torch.where(valid, targets, 0)], -1).to(torch.int32)          # [N, S] ids in the kernel's vocabulary order
+        first = valid.to(torch.int32).argmax(1, keepdim=True)
+        ystar = torch.where(valid.any(1), ys.gather(1, first)[:, 0], -1).to(torch.int32)
+        f = _acc(cfg.cell_dtype)
+        wj = w.to(f)
+        main = _KASCE.apply(ST, hc, u_s, uni_s, head.beta, ystar, wj.sum(1), meta, cfg, None)
+        rsqrt = meta.rsqrt if f == torch.float32 else meta.lengths.to(f).rsqrt()
+        w_s = head.beta.to(f)[meta.lengths.long()] * rsqrt
+        uni_f = uni_s.to(f)
+        zstar = target_logit(ST, hc, u_s, uni_f, w_s, ystar, meta, cfg.softcap)
+        corr = zstar.new_zeros(())
+        for i in range(S):
+            zi = target_logit(ST, hc, u_s, uni_f, w_s, ys[:, i], meta, cfg.softcap)
+            corr = corr + (wj[:, i] * (zstar - zi)).sum()
+        return main + corr
 
 
 def kas_head_ce(head, h, y, *, softcap: float | None = 15.0, keep=None, ignore_index: int = -100,

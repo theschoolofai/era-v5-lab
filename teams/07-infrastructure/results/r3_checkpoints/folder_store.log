@@ -1,4 +1,4 @@
-# CPU only, folder store (local disk). python 3.13.14 torch 2.14.1
+# CPU only (a laptop CPU), folder store (local disk). python 3.13.14 torch 2.14.1
 $ python -m pytest -v support/tests/test_ckpt.py ckpt/test_store_errors.py   # folder store
 support/tests/test_ckpt.py::test_t1_bit_equal_resume[1] PASSED           [  1%]
 support/tests/test_ckpt.py::test_t1_bit_equal_resume[2] PASSED           [  2%]

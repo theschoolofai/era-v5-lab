@@ -1212,3 +1212,20 @@ def test_t43_parallel_save_same_state_and_restores(env, monkeypatch, async_save)
     m2, o2, l2, p2 = tiny_state()
     info = Checkpointer("ps4", env.local + "_2", env.remote, seed=SEED).restore(m2, o2, l2, p2)
     assert info["step"] == 2
+
+
+def test_t44_probe_loss_is_fp32():
+    """TSAI 4 Dec: the probe loss is computed in fp32 even when the model runs in bf16."""
+    import torch.nn.functional as F
+    from trainer.tiny import VOCAB, probe_batch
+    m = TinyLM(SEED).to(torch.bfloat16)
+    x = probe_batch(SEED)
+    with torch.no_grad():
+        logits, _ = m(x[:, :-1])
+        fp32 = F.cross_entropy(logits.float().reshape(-1, VOCAB), x[:, 1:].reshape(-1))
+        bf16 = F.cross_entropy(logits.reshape(-1, VOCAB), x[:, 1:].reshape(-1))
+    got = make_probe_fn(SEED)(m)
+    assert fp32.dtype == torch.float32 and bf16.dtype == torch.bfloat16
+    assert got == fp32.item()
+    assert torch.tensor(got).to(torch.bfloat16).item() != got       # more digits than bf16 can hold
+    assert m.training                                                # the probe restored train mode

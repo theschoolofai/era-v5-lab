@@ -524,7 +524,7 @@ def process_part(source, shard, output, batch_size, audit_samples=0, write_failu
                         if text_hash:
                             out['text_hash'], out['key_words'] = hash_columns(text)
                         if signer is not None:
-                            signer.add(written, pack, doc_id, text)
+                            signer.add(written, pack, doc_id, text, row.get('url'))
                         written += 1
                         kept.append(out)
                     rows += 1
@@ -558,7 +558,8 @@ def process_part(source, shard, output, batch_size, audit_samples=0, write_failu
             signer.close()
         raise
     if signer is not None:
-        record = signer.write(signature_root, relative, shard['split'], pack, output_sha256)
+        record = signer.write(signature_root, relative, shard['split'], pack, output_sha256,
+                              url_column='url' in schema.names)
         signature = {'documents': record['documents'], 'code_documents': record['code_documents'],
                      'files': record['files']}
     result = {'part': relative, 'pack_id': pack, 'split': shard['split'],

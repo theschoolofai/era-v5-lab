@@ -1,4 +1,4 @@
-# CPU only. moto 5.2.6 S3 server (>= 5.1.10: If-Match enforced), dummy keys. python 3.13.14 torch 2.14.1
+# CPU only (a laptop CPU). moto 5.2.6 S3 server (>= 5.1.10: If-Match enforced), dummy keys. python 3.13.14 torch 2.14.1
 $ moto_server -p 5055 &
 $ python -c "import boto3; boto3.client('s3', endpoint_url='http://localhost:5055', region_name='us-east-1', aws_access_key_id='test', aws_secret_access_key='test').create_bucket(Bucket='v5-ckpt')"
 $ V5_TEST_REMOTE=s3://v5-ckpt/rerun V5_S3_ENDPOINT=http://localhost:5055 V5_S3_REGION=us-east-1 V5_S3_ACCESS_KEY=test V5_S3_SECRET_KEY=test \

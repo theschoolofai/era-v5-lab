@@ -11,7 +11,8 @@
   "bands": 32,
   "_bands": "32 x 4 until the full-sample run on Linux confirms 21 x 6 (r2_scale_plan.md); then bands 21, rows_per_band 6",
   "inputs": "",
-  "_inputs": "streamed: the cleaned parts are deleted after upload, so rule 2 (url) decides nothing and text/code pairs are counted as unresolved; the summary says so (same_as_single_machine_path)",
+  "_inputs": "streamed: the cleaned parts are deleted after upload. Rule 2 (url) is decided from the signature files' has-url bytes (part_signature/3), the same as from the url column; only the rare text/code candidate pairs are counted as unresolved, and the summary says so (same_as_single_machine_path)",
+  "_h3": "not applied: the drop list covers H1 and H2 only (TSAI's decision of 4 Dec), so corpus-v1's hi-en removal (#860) is not in it; H3 needs text and the LaBSE encoder, and this job reads only signature files. h3.py is unchanged and is not run",
   "pack_order": [
     "code-go",
     "code-js-ts",

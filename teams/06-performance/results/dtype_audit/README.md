@@ -1,7 +1,8 @@
 # R4: bf16 dtype audit of the training step, with a profile per component
 
 Board row R4 (TSAI): "bf16 dtype audit: list every fp32 island in the training step, with a profile per component".
-This PR covers the training step (Shashank). Sunil covers the kernels in the review PR.
+This PR covers the training step (Shashank). The kernels (Sunil, from the Team 6 review PR) are in
+[Kernels](#kernels-from-the-team-6-review-pr) below.
 
 **What is audited.** The V5 step is fixed at the 5 Dec briefing, so the tool takes the model and the step as input.
 Two steps are audited now:
@@ -192,6 +193,39 @@ The full table is in `dtype_audit_bench_base_bf16.md`.
 - **Team 10's review PR #3** (`v5/stage/transition.py`) found the same class of problem on the upcycle path. The
   routed experts' Muon `buf` was cast to the parameter dtype, which rounds fp32 momentum. Their fix keeps `buf`'s own
   dtype.
+
+## Kernels (from the Team 6 review PR)
+
+The kernel side of R4, by @jssunil (G6 Performance). Source: the Team 6 review of TSAI's V5 kernels,
+[era-v5-review-team-06 PR #1](https://github.com/theschoolofai/era-v5-review-team-06/pull/1) at head `7896fa79`
+(approved there by the G6 lead after a GPU rerun: 92 passed, 1 xfailed). File paths below are in that repository
+(`v5/kernels/`). Dtypes are read from the code at that head. The error and time numbers are quoted from PR #1, where
+they are measured: errors against float64 in its tests, times on one local GPU at test shapes (not the production
+scale TSAI sets). "Training path" means bf16 inputs.
+
+| kernel (file) | inputs | compute / accumulator | outputs and gradients | fp32 by design? | unintended precision loss |
+|---|---|---|---|---|---|
+| KAS head v10 (`kas_head/v10.py`), `cell_dtype=bf16` (default) | h, codec tables S^T, hc, u cast to bf16 | every `tl.dot` accumulates in fp32; lse, target logit, loss in fp32 | loss fp32. g, dS^T, dhc, du stored bf16; dh, dQ, dtok_c GEMMs in bf16 with fp32 accumulation; dunigram and dw (dbeta) fp32 end to end | yes: lse, loss, reductions | none found; gradients sit near bf16 error (gate 3e-2) |
+| KAS head v10, `cell_dtype=fp32` / `fp64` | fp32 / fp64 | IEEE fp32 dots / fp64 everywhere | same, in fp32 / fp64 | reference and gradcheck paths, not for training | none |
+| KAS stream (`kas_head/stream.py`, PyTorch) | h cast to `compute_dtype` (bf16) | the two [N, Vc] x d GEMMs in bf16, results `.float()`; running max, sum, target, dh, dunigram in fp32 | loss fp32; dh cast back to h's dtype; dW in W's dtype | yes: online-softmax state, gradient accumulators | none (the #1216 port converts the token count to the accumulator dtype) |
+| Sparse attention v2 (`triton_sparse_attn_v2.py`) | q, k, v any dtype; mask fp32; indices int64 | all loads converted to fp32, elementwise products in fp32 (no `tl.dot`); lse fp32 | out fp32, cast to q's dtype; dq fp32, dk/dv in fp32 SPLIT_K workspaces, cast to k/v dtype | yes for accuracy, but it is the slow part | no accuracy loss. Cost: the kernel runs on fp32 units, not tensor cores: forward and backward 68.5 ms vs 3.3 ms for dense causal SDPA forward and backward at the test shape (T 4096, k_sel 64), forward kernel 4,732 register spills (one local GPU). A `tl.dot` bf16 forward is in PR #1's list for TSAI |
+| MoE grouped GEMM (`triton_moe_grouped_gemm.py`) | a, b bf16 (or fp32) | `tl.dot` with an fp32 accumulator; fp32 inputs now `input_precision="ieee"` | c in a's dtype; dB in b's dtype (fp32 accumulator, cast on store) | yes: the accumulator | fixed in PR #1: fp32 inputs used to run TF32 (10-bit mantissa) without saying so; bf16 unchanged |
+| Fused linear CE (`triton_cross_entropy.py`) | h, W bf16 | logits `h @ W^T` in bf16 (stored bf16); the CE kernel converts each row to fp32 for max, sum, softcap and loss | loss fp32; dlogits written in bf16; grad_input and grad_weight GEMMs in bf16, **grad_weight summed across chunks in bf16** | yes: per-row softmax and loss | **yes: grad_weight accumulated in bf16 across chunks.** dW error vs float64: 5.4e-3 in 1 chunk, 1.31e-2 in 64 chunks (N 4096; a strict xfail in PR #1). An fp32 accumulator gives about 4e-3 at any chunk count. Proposal for TSAI; no kernel change |
+| Fused beta/gk projection (`triton_fused_proj.py`, backward `FusedBetaGkFn` in `fixed_kernels.py`) | x, W, optional bias bf16 (or fp32) | forward `tl.dot` with an fp32 accumulator, bias and sigmoid on the fp32 accumulator; fp32 inputs now IEEE | beta, gk in x's dtype. Backward: dpre in fp32, the dx and dW GEMMs in W's dtype, db summed in fp32 then cast | yes: accumulator and dpre | fixed in PR #1: fp32 inputs used to run TF32; bf16 unchanged |
+| Fused MoE scatter (`FusedScatterFn` in `fixed_kernels.py`, PyTorch) | sorted expert outputs, routing weights | products and sum in the gradient's dtype (PyTorch's bf16 sum accumulates in fp32) | d_sorted in the outputs' dtype, d_w in the weights' dtype | n/a | none found |
+
+**Summary.** In these kernels every fp32 island is by design (accumulators, softmax and loss state). The one
+unintended precision loss is the fused CE grad_weight summed in bf16 across chunks. Two fp32-input paths (MoE GEMM,
+beta/gk projection) ran TF32 without saying so; PR #1 makes them exact fp32. That changes only fp32 callers.
+
+**Production callers passing fp32** (the G6 lead's follow-up on PR #1). No code in the review repo (`v5/model/` at
+`7896fa79`) or in this repository's main (`43434d17`) calls `triton_grouped_gemm` or `fused_beta_gk_proj_triton`;
+the only mention on main is a note in `models/v4_kas.py`. `fixed_kernels.install(M)` patches a model module that is
+in neither repository, so the production V5 callers are in TSAI's tree. Whether they pass fp32 depends on how the V5
+step holds its weights. With bf16 weights (as in the V4 step above) the inputs are bf16 and the TF32 / IEEE change does
+not apply. With fp32 master weights under bf16 autocast (as in the bench step above), autocast does not convert the
+inputs of a direct Triton call, so W reaches the kernel as fp32 and takes the exact-fp32 path: slower, not less
+accurate. To settle after the 5 Dec briefing: run the tool above on the V5 step and read the dtypes of these two calls.
 
 ## Seen in passing, not part of R4
 

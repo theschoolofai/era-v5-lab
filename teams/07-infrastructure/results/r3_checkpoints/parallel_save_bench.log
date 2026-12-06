@@ -1,4 +1,4 @@
-# CPU only, local disk; moto S3 server on the same host. V5_ASYNC_SAVE=0 so the local write is inside stall_s.
+# CPU: a laptop CPU, local SSD; moto S3 server on the same host. V5_ASYNC_SAVE=0 so the local write is inside stall_s.
 $ python ckpt/bench_parallel_save.py --mb 1024 --threads 1 8 1 8                                  # folder store, 3.0 GiB state
 {"threads": 1, "store": "local", "state_gib": 3.0, "stall_s": 5.5737, "write_s": 0.0, "upload_s": 2.7382, "verify_s": 1.551, "commit_latency_s": 4.2925}
 {"threads": 8, "store": "local", "state_gib": 3.0, "stall_s": 3.5706, "write_s": 0.0, "upload_s": 1.4695, "verify_s": 0.2253, "commit_latency_s": 1.6972}

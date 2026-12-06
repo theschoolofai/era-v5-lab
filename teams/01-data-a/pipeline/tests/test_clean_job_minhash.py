@@ -20,7 +20,7 @@ def same_signatures(root_a, root_b, relative):
     """Every file of the two signature sets holds the same values. docs.npz is compared by content: its zip entries carry
     a fixed time, but the clean pass and the back-fill can store its strings at different widths."""
     a, b = ps.stem_of(root_a, relative), ps.stem_of(root_b, relative)
-    for sfx in (".sig.npy", ".csig.npy", ".code.npy", ".wsh.npy", ".numd.npy"):
+    for sfx in (".sig.npy", ".csig.npy", ".code.npy", ".wsh.npy", ".numd.npy", ".url.npy"):
         assert a.with_suffix(sfx).read_bytes() == b.with_suffix(sfx).read_bytes(), (relative, sfx)
     x, y = np.load(a.with_suffix(".docs.npz"), allow_pickle=True), np.load(b.with_suffix(".docs.npz"), allow_pickle=True)
     assert x.files == y.files and all(np.array_equal(x[k], y[k]) for k in x.files), relative
@@ -41,6 +41,25 @@ def test_a_part_gets_signature_files_of_its_kept_documents_in_row_order(tmp_path
     # the same files as signing the cleaned part afterwards: the pass reads the text once, the result is the same
     ps.sign_cleaned_part((str(tmp_path / "out" / shard["path"]), shard["path"], "train", str(tmp_path / "after"), {}))
     assert ps.verify(tmp_path / "after", shard["path"]) is not None
+    same_signatures(tmp_path / "out" / "minhash", tmp_path / "after", shard["path"])
+
+
+def test_the_clean_pass_records_which_kept_documents_have_a_url(tmp_path):
+    """Rule 2's has-url byte per kept document, from the part's url column: the same in the clean pass and the back-fill."""
+    import pyarrow as pa
+    path, shard, rows = part(tmp_path)
+    t = pq.read_table(path)
+    urls = [f"https://example.org/{i}" if i % 2 else "" for i in range(t.num_rows)]
+    pq.write_table(t.set_column(t.schema.get_field_index("url"), "url", pa.array(urls, pa.string())), path)
+    shard = dict(shard, bytes=path.stat().st_size, sha256=job.digest(path))
+    job.process_part(path, shard, tmp_path / "out", 2, minhash=True)
+    cleaned = pq.read_table(tmp_path / "out" / shard["path"]).to_pylist()
+    record = ps.verify(tmp_path / "out" / "minhash", shard["path"], True)
+    assert record["url_column"] is True and ".url.npy" in record["files"]
+    stem = ps.stem_of(tmp_path / "out" / "minhash", shard["path"])
+    assert np.load(stem.with_suffix(".url.npy")).tolist() == [1 if r["url"] else 0 for r in cleaned]
+    assert 0 < sum(1 for r in cleaned if r["url"]) < len(cleaned)
+    ps.sign_cleaned_part((str(tmp_path / "out" / shard["path"]), shard["path"], "train", str(tmp_path / "after"), {}))
     same_signatures(tmp_path / "out" / "minhash", tmp_path / "after", shard["path"])
 
 

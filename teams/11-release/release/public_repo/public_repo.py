@@ -5,6 +5,7 @@
                                                                                # SOURCE_COMMIT
     ... --out <folder> --smoke                                                 # also run the smoke tests on the result
     ... --commit <sha>                                                         # another commit than HEAD
+    ... --scrub <file.md>                                                      # also write the scrub list
 
 Every file comes from one commit, so changes that are not committed never go in. The exit code is 1 when the layout has
 a problem, when a smoke test fails, or when a file that goes in names a hardware model, belongs to held-back code, is too
@@ -12,6 +13,8 @@ large, or holds a key, a signed link or an e-mail address. A large file may go i
 do not change, because code names them (teams/<NN>-<name>/...). Needs Python and git only.
 """
 import argparse
+import collections
+import datetime
 import hashlib
 import json
 import os
@@ -48,6 +51,12 @@ HARDWARE = re.compile("|".join((
     r"\b(?:p[2-6]|g[4-7])[a-z]{0,2}\.(?:\d+x)?large\b")).encode("utf-8"))
 # Some files use such a short word for something else, such as a test name. The layout lists those files.
 SHORT = re.compile(rb"(?<![\w./#-])[TLP]4s?(?![\w-])")
+# The scrub list also names these. They do not make the checker fail. A fake account, such as all zeros, can stay.
+ACCOUNT = re.compile(rb"\barn:aws[\w-]*:[\w-]*:[\w-]*:(\d{12}):|\baccount[_ -]?id\W{1,6}(\d{12})\b", re.I)
+ACCOUNT_ERE = r"arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:[0-9]{12}:|account[_ -]?id[^a-z0-9]{1,6}[0-9]{12}"
+FAKE_ACCOUNTS = {"000000000000", "123456789012"}
+STAMP = re.compile(rb"\b\d{1,2}[:.]\d{2}(?::\d{2})? ?(?:[AP]M )?IST\b|\b\d{1,2} ?[AP]M IST\b|\(\+0530\)")
+RESULT_DIRS = {"logs", "results", "evidence", "benchmarks"}
 PATH = re.compile(r"teams/(\d\d-[a-z0-9-]+)/([A-Za-z0-9_][A-Za-z0-9_./-]*)")
 
 
@@ -163,6 +172,143 @@ def scan(root, kept, kinds):
     return found
 
 
+def scrub_patterns(path):
+    """The patterns file of the scrub list: machine names, paths to skip and names. It stays in the lab repository."""
+    if not path or not os.path.isfile(path):
+        return {"machine": None, "skip_paths": [], "names": [], "not_names": [], "found": False}
+    with open(path, encoding="utf-8") as h:
+        p = json.load(h)
+    machine = "|".join(f"(?:{x})" for x in p.get("machine", []))
+    return {"machine": re.compile(machine.encode("utf-8")) if machine else None, "skip_paths": p.get("skip_paths", []),
+            "names": p.get("names", []), "not_names": p.get("not_names", []), "found": True}
+
+
+def people(root, commit, extra=(), skip=()):
+    """A pattern of the names of the lab's people: the logins of the submissions folders, CODEOWNERS and commit authors."""
+    logins, full = set(), set(extra)
+    for p in git(root, "ls-tree", "-r", "--name-only", commit, "--", "diagnosis/submissions").decode("utf-8", "replace").split("\n"):
+        q = p.split("/")
+        if len(q) >= 5:
+            logins.add(q[3])
+    owners = subprocess.run(["git", "-C", root, "show", f"{commit}:.github/CODEOWNERS"], capture_output=True).stdout
+    logins.update(re.findall(r"@([A-Za-z0-9-]+)", owners.decode("utf-8", "replace")))
+    for row in set(git(root, "log", commit, "--format=%an|%ae").decode("utf-8", "replace").split("\n")):
+        if "|" in row:
+            name, mail = row.rsplit("|", 1)
+            m = re.match(r"(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$", mail)
+            if m:
+                logins.add(m.group(1))
+            (full if len(name.split()) >= 2 else logins).add(name.strip())
+    skip = {s.lower() for s in skip}
+    words = sorted({w for w in logins | full if len(w) >= 5 and w.lower() not in skip and not w.endswith("[bot]")},
+                   key=len, reverse=True)
+    if not words:
+        return None
+    return re.compile(rb"(?<![A-Za-z0-9_])(?:" + b"|".join(re.escape(w.encode("utf-8")) for w in words) + rb")(?![A-Za-z0-9_])", re.I)
+
+
+def accounts(root, commit):
+    """{file: (line, account)} of every account id or ARN in the team folders at the commit, also in files that stay out."""
+    r = subprocess.run(["git", "-C", root, "grep", "-n", "-I", "-i", "-E", ACCOUNT_ERE, commit, "--", "teams"], capture_output=True)
+    out = {}
+    for row in r.stdout.decode("utf-8", "replace").split("\n"):
+        parts = row.split(":", 3)
+        if len(parts) == 4 and parts[0] == commit:
+            m = ACCOUNT.search(parts[3].encode("utf-8"))
+            if m and parts[1] not in out:
+                out[parts[1]] = (int(parts[2]), (m.group(1) or m.group(2)).decode())
+    return out
+
+
+def is_result(f):
+    """A run result: a file in a logs, results, evidence or benchmarks folder, a .log file, or a metrics .jsonl file."""
+    parts = f.split("/")
+    name = parts[-1]
+    return bool(RESULT_DIRS & set(parts[2:-1])) or name.endswith(".log") or (name.startswith("metrics") and name.endswith(".jsonl"))
+
+
+def scrub_rows(src, layout, kept, pats=None, names=None, found_accounts=None):
+    """[(team, file, what, line)] of the files to clean. The line is 0 when Release found the name by hand."""
+    pats = pats or {"machine": None, "skip_paths": []}
+    rows = []
+    for why, files in layout.get("left_out", {}).items():
+        for f in files:
+            if why.startswith("a hardware name"):
+                data = read(src, f) if os.path.isfile(os.path.join(src, f)) else b""
+                rows.append((f.split("/")[1], f, "a hardware name", line_of(data, HARDWARE) or line_of(data, SHORT)))
+            elif why.startswith("a person's name"):
+                rows.append((f.split("/")[1], f, "a person's name", 0))
+    has = set(kept)
+    for f, (n, acct) in sorted((found_accounts or {}).items()):
+        what = "an account id or ARN" + (", a fake account" if acct in FAKE_ACCOUNTS else "") + ("" if f in has else ", stays out")
+        rows.append((f.split("/")[1], f, what, n))
+    kinds = (("a machine name", pats["machine"]), ("a person's name", names), ("an IST time stamp", STAMP))
+    for f in kept:
+        if any(f.startswith(p) for p in pats["skip_paths"]):
+            continue
+        data = read(src, f)
+        if b"\0" in data[:8000]:
+            continue
+        for what, rx in kinds:
+            n = line_of(data, rx) if rx is not None else 0
+            if n:
+                rows.append((f.split("/")[1], f, what, n))
+        n = line_of(data, TO_CLEAR["home folder"])
+        if n:
+            rows.append((f.split("/")[1], f, "a home folder name", n))
+    return sorted(set(rows))
+
+
+KINDS = ("a hardware name", "a person's name", "a machine name", "an account id or ARN", "an IST time stamp", "a home folder name")
+
+
+def scrub_text(rows, layout, kept, commit, when, pats_found=True):
+    """The scrub list as Markdown: the rules, a count per team folder, then each file with what to clean and its line."""
+    held = collections.Counter(f.split("/")[1] for why, files in layout.get("left_out", {}).items()
+                               if why.startswith("held back") for f in files)
+    results = collections.Counter(f.split("/")[1] for f in kept if is_result(f))
+    count = {t: collections.Counter() for t in layout["teams"]}
+    for t, f, w, _ in set((t, f, w.split(",")[0], n) for t, f, w, n in rows):
+        if t in count:
+            count[t][w] += 1
+    out = ["# Scrub list of the public repository", "",
+           f"**Date:** {when}", "**Owner of this file:** Release", "",
+           f"`public_repo.py --scrub` wrote this list from main `{commit[:8]}`. Run it again for the current list.", "",
+           "## What to clean, and how", "",
+           "| Kind | How the list finds it | How to clean it |", "|---|---|---|",
+           "| A hardware name | The checker. The file stays out until it is clean | Write the hardware type only, such as \"a 16 GB GPU\" |",
+           "| A person's name | Release, by hand, for the files that stay out. A pattern for the files that go in | Write the name of the team, or leave the name out |",
+           "| A machine name | A pattern of host and machine names | Write \"a machine\", or `<host>` |",
+           "| An account id or ARN | A pattern of ARNs and account ids, in every file | Write `<account>`. A fake account, such as 000000000000, can stay |",
+           "| An IST time stamp | A pattern of times with IST, as in decision notes | Keep the date, and leave out the time and the name |",
+           "| A home folder name | The checker | Write a path from the repository root, or `<home>` |", "",
+           "The pattern of a person's name is made of the GitHub logins and full names in the repository itself. They come from the",
+           "submissions folders, `CODEOWNERS` and the authors of commits. The patterns of machine names, the names to skip and the",
+           "paths to skip are in `scrub_patterns.json`, next to this list. It stays in the lab repository.",
+           "" if pats_found else "\n`scrub_patterns.json` was not found, so this list has no machine names and no names to skip.", "",
+           "Only a hardware name and a held-back file keep a file out today. The other kinds are listed for the owner team to",
+           "clean. The checker fails on an access key, a private key, a signed link or an e-mail address, so these stay at 0.", "",
+           "## Run results", "",
+           "A run result is a file in a `logs`, `results`, `evidence` or `benchmarks` folder, a `.log` file, or a `metrics` `.jsonl`",
+           "file. The rule:", "",
+           "- A run result goes in as its team left it, as evidence. The checker scans it like every other file.",
+           "- Public text quotes a number from it only after TSAI approves the number (style rule 5).",
+           "- TSAI can leave out a folder of run results instead. The count below shows the size of each choice.", "",
+           "## By team folder", "",
+           "| Team folder | Hardware names | Names of people | Machine names | Account ids or ARNs | IST time stamps | Home folder names | Run results | Held back, TSAI decides |",
+           "|---|" + "---:|" * 8]
+    for t in sorted(layout["teams"]):
+        out.append(f"| `{t}` | " + " | ".join(str(count[t][k]) for k in KINDS) + f" | {results[t]} | {held[t]} |")
+    out.append("| **All** | " + " | ".join(str(sum(c[k] for c in count.values())) for k in KINDS)
+               + f" | {sum(results.values())} | {sum(held.values())} |")
+    out += ["", "Each count is a number of files. The line in the lists below is the first one found, so check the whole file.",
+            "Held-back files wait for TSAI's decision, not for a clean-up, so they are only counted here."]
+    for t in sorted({r[0] for r in rows}):
+        out += ["", f"## `{t}`", "", "| File | What to clean | Line |", "|---|---|---:|"]
+        out += [f"| `{f[len('teams/' + t + '/'):]}` | {w} | {n or 'by hand'} |" for tt, f, w, n in rows if tt == t]
+    return "\n".join(x for x in out if x is not None) + "\n"
+
+
 def named_paths(text):
     return sorted({f"teams/{t}/{p}".rstrip("./") for t, p in PATH.findall(text)})
 
@@ -239,6 +385,8 @@ def main(argv=None):
     ap.add_argument("--out", help="build the repository here; without it, nothing is written")
     ap.add_argument("--smoke", action="store_true", help="with --out: run the smoke tests of the layout")
     ap.add_argument("--list", action="store_true", help="print every finding")
+    ap.add_argument("--scrub", help="also write the scrub list to this Markdown file")
+    ap.add_argument("--patterns", help="the patterns file of the scrub list (default: teams/11-release/records/scrub_patterns.json)")
     a = ap.parse_args(argv)
     with open(a.layout, "rb") as h:
         raw = h.read().replace(b"\r\n", b"\n")
@@ -284,6 +432,14 @@ def main(argv=None):
             print(f"to clear, {kind}: {len(rows)} file(s)")
             for r in rows if a.list else rows[:3]:
                 print("   ", r)
+        if a.scrub:
+            when = datetime.datetime.fromtimestamp(int(git(a.root, "show", "-s", "--format=%ct", commit)), datetime.timezone.utc)
+            pats = scrub_patterns(a.patterns or os.path.join(a.root, "teams", "11-release", "records", "scrub_patterns.json"))
+            rows = scrub_rows(src, layout, kept, pats, people(a.root, commit, pats["names"], pats["not_names"]),
+                              accounts(a.root, commit))
+            with open(a.scrub, "w", encoding="utf-8", newline="\n") as h:
+                h.write(scrub_text(rows, layout, kept, commit, f"{when.day} {when:%b %Y}", pats["found"]))
+            print(f"scrub list: {len(rows)} file(s) in {a.scrub}")
         failed = bool(problems or names or head or big or secret)
         if a.out and not failed:
             note = f"commit {commit}\nlayout.json sha256 {hashlib.sha256(raw).hexdigest()}\n"

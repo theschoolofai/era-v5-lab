@@ -20,6 +20,7 @@ import subprocess
 import sys
 
 import pytest
+import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORKER = os.path.join(HERE, "zero1_view_worker.py")
@@ -80,16 +81,17 @@ def run(request, tmp_path, monkeypatch, review_repo):
         extra.update(V5_S3_ENDPOINT=request.getfixturevalue("moto_endpoint"), V5_S3_REGION="us-east-1",
                      V5_S3_ACCESS_KEY="test", V5_S3_SECRET_KEY="test")   # moto's dummy keys, not real ones
 
-    def go(name, *args, world=2, threads="1", async_save="0"):
+    def go(name, *args, world=2, threads="1", async_save="0", gpu=False):
         out = tmp_path / f"{name}.json"
         cmd = [WORKER] if world == 1 else ["-m", "torch.distributed.run", *rdzv(), f"--nproc_per_node={world}", WORKER]
-        env = dict(os.environ, **extra, V5_SAVE_THREADS=threads, V5_ASYNC_SAVE=async_save, CUDA_VISIBLE_DEVICES="",
+        env = dict(os.environ, **extra, V5_SAVE_THREADS=threads, V5_ASYNC_SAVE=async_save,
                    OMP_NUM_THREADS="1")   # torchrun sets 1; the checkpoint env check compares it
+        env.update(V5_ZERO1_BACKEND="nccl") if gpu else env.update(CUDA_VISIBLE_DEVICES="")
         p = subprocess.run([sys.executable, *cmd, "--ckpt-local", str(tmp_path / f"local_{name}"), "--ckpt-remote", remote,
                             "--ckpt-out", str(out), *map(str, args)], env=env, capture_output=True, text=True, timeout=600)
         assert p.returncode == 0, p.stderr[-3000:]
         return json.loads(out.read_text())
-    go.remote = remote
+    go.remote, go.store = remote, request.param
     return go
 
 
@@ -126,3 +128,32 @@ def test_zero1_state_is_sharded_and_every_share_saved(run):
 
 def _f(bits: str) -> float:
     return struct.unpack(">d", bytes.fromhex(bits))[0]
+
+
+@pytest.mark.parametrize("saved,restored", [(2, 3), (3, 2), (2, 4), (4, 2)])
+def test_zero1_reshard_to_another_world_size(run, saved, restored):
+    """ZeRO-1 state saved on one world size restores on another, uneven splits included (3 ranks): every share is
+    found under its logical key. Steps 5-6 within 1e-5 of the run that never stopped (only the summation order
+    differs). The folder store is enough here: S3 is covered by the tests above."""
+    if run.store != "folder":
+        pytest.skip("reshard covered on the folder store")
+    straight = run("straight", "--ckpt-run-id", "s", "--ckpt-steps", 6, world=saved)
+    run("first", "--ckpt-run-id", "w", "--ckpt-steps", 4, "--ckpt-save-at", 4, world=saved)
+    moved = run("moved", "--ckpt-run-id", "w", "--ckpt-steps", 6, "--ckpt-resume", world=restored)
+    assert moved["restore"]["step"] == 4 and moved["restore"].get("resharded") is True
+    for step in ("5", "6"):
+        a, b = _f(moved["losses"][step]), _f(straight["losses"][step])
+        assert abs(a - b) <= 1e-5 * abs(b), (saved, restored, step, a, b)
+
+
+@pytest.mark.skipif(torch.cuda.device_count() < 2,
+                    reason="needs 2 CUDA GPUs (NCCL); the same steps run on CPU (gloo) above")
+def test_zero1_nccl_kill_and_resume_is_bit_equal(run):
+    """The GPU run (needs GPU run): ZeRO-1 + LogicalView on 2 GPUs over NCCL, parallel async save. Same checks as the
+    gloo test: steps 7-12 after a restart give the same loss bits as a run that never stopped."""
+    straight = run("straight", "--ckpt-run-id", "s", "--ckpt-steps", 12, threads="4", async_save="1", gpu=True)
+    run("first", "--ckpt-run-id", "r", "--ckpt-steps", 6, "--ckpt-save-at", 6, threads="4", async_save="1", gpu=True)
+    resumed = run("resumed", "--ckpt-run-id", "r", "--ckpt-steps", 12, "--ckpt-resume", threads="4", async_save="1",
+                  gpu=True)
+    assert resumed["restore"]["step"] == 6
+    assert resumed["losses"] == {k: v for k, v in straight["losses"].items() if int(k) > 6}

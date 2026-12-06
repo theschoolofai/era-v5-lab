@@ -18,6 +18,10 @@ HOW IT WORKS (minhash_overlap.py's steps 2 to 5 and dedup.py, with the text read
      the source_priority_v1.md rules 0 to 4 (held-out first, licence, url, longer, pack order), empty documents set aside.
   6. drop_list.csv: dedup.py's remove list, each row with why it is dropped and which copy is kept.
 
+NOT APPLIED: H3 (the same text in another language, h3.py). This job reads only signature files, never text, and TSAI's
+decision of 4 Dec is that the per-document drop list covers H1 and H2 only. So corpus-v1's hi-en removal (rule 0: a
+train document that translates a held-out one, #860) is not in this drop list. The summary says so ("not_applied").
+
     python teams/01-data-a/dedup/global_dedup.py --config <config.json>
 
 CONFIG (JSON; keys starting with "_" are comments; paths relative to the repository root, outputs inside out/)
@@ -74,6 +78,11 @@ from minhash_overlap import band_pairs, exact_jaccard, mixed_code_job, peak_rss_
 from overlap_rules import THRESHOLDS, domain  # noqa: E402
 
 REPO = HERE.parents[2]
+NOT_APPLIED = {
+    "H3": "not applied: H3 (the same text in another language, dedup/h3.py) compares text with an encoder, and this job "
+          "reads only signature files. TSAI's decision of 4 Dec: the per-document drop list covers H1 (exact) and H2 "
+          "(near) duplicates only. So corpus-v1's hi-en removal (rule 0: a train document that translates a held-out "
+          "one, #860) is not in this drop list; h3.py is unchanged and is not run."}
 DEFAULTS = {"signatures": None, "store": "", "queue": "", "out": "out/global_dedup", "splits": ["train", "heldout"], "bands": 32,
             "rows_per_band": None, "manifest": "", "allow_no_manifest": False,
             "max_bucket": 2000, "workers": 0, "expected_packs": [], "inputs": "",
@@ -84,6 +93,21 @@ MAX_ROWS = 3_037_000_499   # band_pairs keys a pair as a*N + b in int64: N*N mus
 
 class Fatal(Exception):
     pass
+
+
+def write_atomic(path, write):
+    """write(f) into a temporary file next to path, flushed to disk, then renamed over path: a reader sees the old file or
+    the whole new one, never part of it, and a run that stops leaves no partial file under path's name."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with open(tmp, "w", newline="", encoding="utf-8") as f:
+            write(f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def load_config(path):
@@ -213,6 +237,81 @@ def find_stream_parts(store, queue, splits):
     return found, want, {"queue_parts": len(ids), "queue_sha256": sha256_file(Path(queue)), "parts": len(found)}
 
 
+def check_records(found, verified=None):
+    """(records, settings, library versions) of every part: its files match its .json, it is a part's record in its
+    split, signed in this format with the same settings and library versions as every other part. `verified`: each part's
+    part_signature.verify result, when the caller has checked the files already (in parallel)."""
+    records, settings, lib = [], None, None
+    for n, (split, part, stem, rel, root) in enumerate(found):
+        rec = part_signature.verify(root, rel) if verified is None else verified[n]
+        if rec is None:
+            try:   # name the usual cause: files signed in an older format (part_signature.py's FORMAT is the only one read)
+                fmt = json.loads(stem.with_suffix(".json").read_text(encoding="utf-8")).get("format")
+            except (OSError, ValueError, AttributeError):
+                fmt = None
+            if fmt and fmt != part_signature.FORMAT:
+                raise Fatal(f"{rel}: format {fmt}, sign again with /{part_signature.FORMAT.rsplit('/', 1)[1]} "
+                            f"({part_signature.FORMAT}: the clean job with \"minhash\" on, or part_signature.py's back-fill)")
+            raise Fatal(f"signature files of {rel} are missing or do not match their .json")
+        if rec["part"].replace("\\", "/")[: -len(".parquet")] != rel:
+            raise Fatal(f"{rel}.json is not a part's record: it maps onto {rec['part']} (a leftover file, such as a "
+                        "format-1 .nums.json? remove it)")
+        if rec["split"] != split:
+            raise Fatal(f"{rel}: recorded split {rec['split']} differs from its folder")
+        if settings is None:
+            settings, lib = rec["settings"], rec["versions"]
+        elif rec["settings"] != settings:
+            raise Fatal(f"{rel}: settings {rec['settings']} differ from {settings}")
+        elif rec["versions"] != lib:
+            raise Fatal(f"{rel}: signed with library versions {rec['versions']}, other parts with {lib} (code tokens "
+                        "depend on pygments): sign every part with the same versions")
+        records.append(rec)
+    return records, settings, lib
+
+
+def check_stream_records(found, records, stream_want, stream_checked):
+    """A streamed run: every part's signature files match its part manifest (cleaned sha256, rows, files); what was
+    checked, for the summary."""
+    stale = sorted(rec_rel for rec_rel, rec in ((f[3], r) for f, r in zip(found, records))
+                   if rec["cleaned_part_sha256"] != stream_want[rec_rel]["output_sha256"]
+                   or rec["documents"] != stream_want[rec_rel]["output_rows"]
+                   or rec["files"] != stream_want[rec_rel]["files"])
+    if stale:
+        raise Fatal(f"signature files do not match their part manifests (other cleaned sha256, rows or files): "
+                    f"{stale[:5]} ({len(stale)})")
+    return {"part_manifests": stream_checked["parts"], "queue_parts": stream_checked["queue_parts"],
+            "queue_sha256": stream_checked["queue_sha256"], "rows": sum(w["output_rows"] for w in stream_want.values())}
+
+
+def drop_list_from_dedup(out):
+    """Write out/drop_list.csv from dedup.py's remove list and log in out/dedup: one row per dropped document, with why
+    and which copy is kept. Returns (rows, per reason, per pack)."""
+    dd = out / "dedup"
+    log = {}
+    with (dd / "dedup_log.jsonl").open(encoding="utf-8") as f:
+        for line in f:
+            e = json.loads(line)
+            log[(e["removed_pack_id"], e["removed_split"], e["removed_part"], int(e["removed_row_in_part"]))] = e
+    drops, by_reason, by_pack = [], Counter(), Counter()
+    with (dd / "remove_list.csv").open(newline="", encoding="utf-8") as f:
+        for r_ in csv.DictReader(f):
+            k = (r_["pack_id"], r_["split"], r_["part"], int(r_["row_in_part"]))
+            e = log.get(k, {})
+            reason = e.get("rule") or "licence"
+            drops.append([r_["pack_id"], r_["split"], r_["part"], r_["row_in_part"], r_["doc_id"], reason,
+                          e.get("priority_rule", 1), "" if e.get("similarity") is None else e["similarity"], e.get("stage", ""),
+                          *("" if e.get(f) is None else e[f] for f in ("kept_pack_id", "kept_split", "kept_part", "kept_row_in_part",
+                                                                         "kept_id"))])
+            by_reason[reason] += 1; by_pack[r_["pack_id"]] += 1
+    def drop_list(f):
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["pack_id", "split", "part", "row_in_part", "doc_id", "reason", "priority_rule", "similarity", "stage",
+                    "kept_pack_id", "kept_split", "kept_part", "kept_row_in_part", "kept_doc_id"])
+        w.writerows(drops)
+    write_atomic(out / "drop_list.csv", drop_list)
+    return drops, by_reason, by_pack
+
+
 def run(cfg):
     import numpy as np
     import pyarrow as pa
@@ -229,24 +328,7 @@ def run(cfg):
 
     # 1. Load and check every part's files.
     t = time.time()
-    records, settings = [], None
-    for split, part, stem, rel, root in found:
-        rec = part_signature.verify(root, rel)
-        if rec is None:
-            raise Fatal(f"signature files of {rel} are missing or do not match their .json")
-        if rec["part"].replace("\\", "/")[: -len(".parquet")] != rel:
-            raise Fatal(f"{rel}.json is not a part's record: it maps onto {rec['part']} (a leftover file, such as a "
-                        "format-1 .nums.json? remove it)")
-        if rec["split"] != split:
-            raise Fatal(f"{rel}: recorded split {rec['split']} differs from its folder")
-        if settings is None:
-            settings, lib = rec["settings"], rec["versions"]
-        elif rec["settings"] != settings:
-            raise Fatal(f"{rel}: settings {rec['settings']} differ from {settings}")
-        elif rec["versions"] != lib:
-            raise Fatal(f"{rel}: signed with library versions {rec['versions']}, other parts with {lib} (code tokens "
-                        "depend on pygments): sign every part with the same versions")
-        records.append(rec)
+    records, settings, lib = check_records(found)
     hashes = settings["hashes"]
     r = cfg["rows_per_band"] or hashes // cfg["bands"]
     if cfg["rows_per_band"] is None and hashes % cfg["bands"]:
@@ -281,18 +363,9 @@ def run(cfg):
         manifest_checked = {"parts": len(want), "rows": sum(p["output_rows"] for p in want.values()),
                             "manifest_sha256": sha256_file(REPO / cfg["manifest"])}
     if stream_want is not None:  # a streamed run: the part manifests are what the cleaned manifest is otherwise
-        stale = sorted(rec_rel for rec_rel, rec in ((f[3], r) for f, r in zip(found, records))
-                       if rec["cleaned_part_sha256"] != stream_want[rec_rel]["output_sha256"]
-                       or rec["documents"] != stream_want[rec_rel]["output_rows"]
-                       or rec["files"] != stream_want[rec_rel]["files"])
-        if stale:
-            raise Fatal(f"signature files do not match their part manifests (other cleaned sha256, rows or files): "
-                        f"{stale[:5]} ({len(stale)})")
-        manifest_checked = {"part_manifests": stream_checked["parts"], "queue_parts": stream_checked["queue_parts"],
-                            "queue_sha256": stream_checked["queue_sha256"],
-                            "rows": sum(w["output_rows"] for w in stream_want.values())}
+        manifest_checked = check_stream_records(found, records, stream_want, stream_checked)
     cols = defaultdict(list)
-    part_offset, part_docs, code_maps, word_maps, numd = [], [], [], [], []
+    part_offset, part_docs, code_maps, word_maps, numd, has_url = [], [], [], [], [], []
     code_global, code_lines, code_size, code_part, code_start, word_start = [], [], [], [], [], []
     offset = 0
     for (split, part, stem, rel, _), rec in zip(found, records):
@@ -314,6 +387,10 @@ def run(cfg):
         if len(nd) != n:
             raise Fatal(f"{rel}: {len(nd)} number digests for {n} documents")
         numd.append(nd)
+        hu = np.load(stem.with_suffix(".url.npy"))
+        if len(hu) != n:
+            raise Fatal(f"{rel}: {len(hu)} has-url bytes for {n} documents")
+        has_url.append(hu)
         offset += n
     N = offset
     if N < 2:
@@ -323,6 +400,8 @@ def run(cfg):
                     "split the run by pack or move the pair keys to two 64-bit ids first")
     D = {k: np.concatenate(v) for k, v in cols.items()}
     numd = np.concatenate(numd)
+    has_url = np.concatenate(has_url).astype(bool)
+    without_url_column = {rel for (_, _, _, rel, _), rec in zip(found, records) if not rec["url_column"]}
     packs = sorted(set(D["pack"].tolist()))
     if cfg["expected_packs"] and set(packs) != set(cfg["expected_packs"]):
         raise Fatal(f"pack inventory mismatch: missing={sorted(set(cfg['expected_packs']) - set(packs))}, "
@@ -462,6 +541,9 @@ def run(cfg):
     t = time.time()
     ov = out / "overlap"
     ov.mkdir(parents=True, exist_ok=True)
+    # the summary is the run's "complete" mark and names the drop list's sha256: an earlier run's summary goes before any
+    # output of this run is written, so a run that stops midway never leaves an old "complete" next to new files
+    (out / "global_dedup_summary.json").unlink(missing_ok=True)
     ids = [f"{p}-{d}" for p, d in zip(D["pack"].tolist(), D["doc_id"].tolist())]
     pq.write_table(pa.table({"row": np.arange(N), "id": ids, "doc_id": D["doc_id"].tolist(), "pack": D["pack"].tolist(),
                              "split": D["split"].tolist(), "part": D["part"].tolist(), "row_in_part": D["row"],
@@ -478,34 +560,20 @@ def run(cfg):
                                                          "outputs": files}, indent=2) + "\n", encoding="utf-8")
     dcfg = {**dedup.DEFAULTS, **{k: cfg[k] for k in DEDUP_KEYS},
             "results": str(Path(cfg["out"]) / "overlap"), "inputs": cfg["inputs"], "out": str(Path(cfg["out"]) / "dedup")}
-    dcfg.pop("h3", None)
+    dcfg.pop("h3", None)   # H3 is not applied here (NOT_APPLIED): the drop list covers H1 and H2 only
+    def urls_of(docs):
+        """Rule 2's urls from the has-url bytes, in read_urls' shape: a known url is "url", an empty one "" (dedup.py only
+        asks whether it is empty). Parts are counted as read_urls counts them, by the url column the cleaned part had."""
+        parts = {(d["split"], d["part"]) for d in docs.values()}
+        missing = sum(f"{sp}/{pt}"[: -len(".parquet")] in without_url_column for sp, pt in parts)
+        return {row: "url" if has_url[row] else "" for row in docs}, len(parts), missing
     now["before_dedup"] = rss_now_mb()
-    dedup.run(dcfg)
+    dedup.run(dcfg, urls_of=urls_of)
     times["dedup"] = round(time.time() - t, 1); now["dedup"] = rss_now_mb()
 
     # 6. ONE drop list, with the reason and the kept copy, from dedup.py's remove list and log.
     dd = out / "dedup"
-    log = {}
-    with (dd / "dedup_log.jsonl").open(encoding="utf-8") as f:
-        for line in f:
-            e = json.loads(line)
-            log[(e["removed_pack_id"], e["removed_split"], e["removed_part"], int(e["removed_row_in_part"]))] = e
-    drops, by_reason, by_pack = [], Counter(), Counter()
-    with (dd / "remove_list.csv").open(newline="", encoding="utf-8") as f:
-        for r_ in csv.DictReader(f):
-            k = (r_["pack_id"], r_["split"], r_["part"], int(r_["row_in_part"]))
-            e = log.get(k, {})
-            reason = e.get("rule") or "licence"
-            drops.append([r_["pack_id"], r_["split"], r_["part"], r_["row_in_part"], r_["doc_id"], reason,
-                          e.get("priority_rule", 1), "" if e.get("similarity") is None else e["similarity"], e.get("stage", ""),
-                          *("" if e.get(f) is None else e[f] for f in ("kept_pack_id", "kept_split", "kept_part", "kept_row_in_part",
-                                                                         "kept_id"))])
-            by_reason[reason] += 1; by_pack[r_["pack_id"]] += 1
-    with (out / "drop_list.csv").open("w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f, lineterminator="\n")
-        w.writerow(["pack_id", "split", "part", "row_in_part", "doc_id", "reason", "priority_rule", "similarity", "stage",
-                    "kept_pack_id", "kept_split", "kept_part", "kept_row_in_part", "kept_doc_id"])
-        w.writerows(drops)
+    drops, by_reason, by_pack = drop_list_from_dedup(out)
 
     per_pack = Counter(D["pack"].tolist())
     dsum = json.loads((dd / "dedup_summary.json").read_text(encoding="utf-8"))
@@ -534,13 +602,11 @@ def run(cfg):
                 "word_candidate_pairs_representatives": int(len(ra)), "word_candidate_pairs": int(len(wa)),
                 "p_found_at": {f"{x:.2f}": 1 - (1 - x ** r) ** cfg["bands"] for x in (0.7, 0.8, 0.85, 0.9)}},
         "mixed_code_text_pairs_unresolved": unresolved,
+        "not_applied": NOT_APPLIED,
+        "rule2_url_from": "cleaned parts (inputs)" if cfg["inputs"] else "signature files (has-url bytes)",
         "same_as_single_machine_path": unresolved == 0 and r * cfg["bands"] == hashes
-                                       and bool(cfg["inputs"])
                                        or "not guaranteed: " + "; ".join(
                                            ([f"{unresolved} text/code pairs unresolved (set inputs)"] if unresolved else [])
-                                           + ([] if cfg["inputs"] else ["no inputs, so rule 2 (url) decides nothing: which "
-                                               "copy survives may differ from a run with inputs (rule 2 alone never "
-                                               "changes how many are dropped)"])
                                            + ([f"{cfg['bands']}x{r} uses {cfg['bands'] * r} of {hashes} hashes, unlike a "
                                                f"{cfg['bands'] * r}-hash signing"] if r * cfg["bands"] != hashes else [])),
         "invariants": invariants,
@@ -554,7 +620,7 @@ def run(cfg):
         "versions": {"python": platform.python_version(), "numpy": np.__version__, "pyarrow": pa.__version__},
         "outputs": {"drop_list.csv": {"rows": len(drops), "sha256": sha256_file(out / "drop_list.csv")}},
     }
-    (out / "global_dedup_summary.json").write_text(json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8")
+    write_atomic(out / "global_dedup_summary.json", lambda f: f.write(json.dumps(summary, indent=2, default=str) + "\n"))
     if summary["status"] != "complete":
         raise Fatal(f"invariant check failed: {invariants}")
     return summary
