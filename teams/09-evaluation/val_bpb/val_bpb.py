@@ -125,11 +125,11 @@ class Team5:
             sys.path.insert(0, harness)
         from week2.artifacts import Artifacts
         from week2.data import DocumentWindows
-        from week2.evaluation import EVAL_BATCH_TOKENS, evaluate
+        from week2.evaluation import evaluate
         from week2.model import LanguageModel
 
         self.Artifacts, self.DocumentWindows, self.evaluate = Artifacts, DocumentWindows, evaluate
-        self.LanguageModel, self.EVAL_BATCH_TOKENS = LanguageModel, EVAL_BATCH_TOKENS
+        self.LanguageModel = LanguageModel
 
     @staticmethod
     def model_hash(model) -> str:
@@ -226,6 +226,8 @@ def dictionary_ids(ds, art) -> int:
 
 def score_jsonl(t5: Team5, model, art, path: Path, seq_len: int, device: str, amp, sources: Path | None = None,
                 rule: str = "production", max_batch_tokens: int | None = None):
+    if max_batch_tokens is None or max_batch_tokens < 1:
+        raise ValueError("max_batch_tokens is required and must be at least 1; there is no default")
     ds = text_windows(t5, art, path, seq_len, sources, rule)
     above = ids_above_p1536(ds)
     if len(art.lengths) > P1536_VOCAB and not dictionary_ids(ds, art):
@@ -235,7 +237,7 @@ def score_jsonl(t5: Team5, model, art, path: Path, seq_len: int, device: str, am
                  f"p1536's {P1536_VOCAB:,} other than its added tokens, so it does not encode as the production encoder "
                  "does. Score production-encoded shards with --shards")
     t0 = time.perf_counter()
-    result = t5.evaluate(model, ds, 1, device, amp, max_batch_tokens=max_batch_tokens or t5.EVAL_BATCH_TOKENS)
+    result = t5.evaluate(model, ds, 1, device, amp, max_batch_tokens=max_batch_tokens)
     return result, time.perf_counter() - t0, ds.document_count, above
 
 
@@ -568,7 +570,7 @@ def markdown(doc: dict) -> str:
                  f"{h['ids_above_p1536']:,} of {doc['result']['all']['scored_tokens']:,}"] if "vocab_size" in h else []),
               f"- device {h['device']}, {h['precision']}, segmentation `{h['segmentation']}`, "
               f"max docs per pack: {h['max_docs_per_pack'] or 'all'}, "
-              f"batch of at most {h.get('max_batch_tokens') or 'the default'} tokens",
+              f"batch of at most {h['max_batch_tokens']} tokens",
               *([f"- bytes: docs.parquet n_raw_bytes (the text as stored); tokens: the shards' own; "
                  f"lane checked on every shard; NFC: not checked here (shards hold tokens, not text)"]
                 if doc["mode"] == "shards" else []),
@@ -647,16 +649,20 @@ def parse(argv=None):
     ap.add_argument("--weights-sha256", help="expected weights hash (summary.json final_model_sha256)")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--max-docs-per-pack", type=int, help="test only: score the first N docs of each pack")
-    ap.add_argument("--max-batch-tokens", type=int, help="tokens per scoring batch (default: Team 5's EVAL_BATCH_TOKENS, "
-                    "4096). Team 5 scores the exact head 512 tokens at a time; at the 1,287,967-id production "
-                    "vocabulary (indic3) that is about 8 GB more (CPU, float32: 9.9 GiB peak at 512, 2.7 GiB at 64), so "
-                    "lower it on a small device. The bits do not change")
+    ap.add_argument(
+        "--max-batch-tokens",
+        type=int,
+        required=True,
+        help="tokens per scoring batch (required; no default). Team 5 scores the exact head 512 tokens at a time; "
+        "at the 1,287,967-id production vocabulary (indic3) that is about 8 GB more (CPU, float32: 9.9 GiB peak at "
+        "512, 2.7 GiB at 64), so lower it on a small device. The bits do not change",
+    )
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     if a.jsonl and not a.sources:
         ap.error("--jsonl needs --sources")
-    if a.max_batch_tokens is not None and a.max_batch_tokens < 1:
-        ap.error("--max-batch-tokens must be at least 1")
+    if a.max_batch_tokens < 1:
+        ap.error("--max-batch-tokens must be at least 1; there is no default")
     if a.rule is None:
         a.rule = "lab" if a.reference_metrics else "production"
     if a.reference_metrics and a.rule != "lab":
@@ -672,7 +678,6 @@ def main(argv=None) -> int:
     import torch
 
     t5 = Team5(a.repo)
-    a.max_batch_tokens = a.max_batch_tokens or t5.EVAL_BATCH_TOKENS
     m = load_model_config(a.model_config)
     vocab = m.get("vocab_size")
     if m.get("head_mode") == "kas_v2" and vocab != P1536_VOCAB and not m.get("kas_prior"):
