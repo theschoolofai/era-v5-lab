@@ -2,9 +2,9 @@
 
 Production MTP (DECIDED 27 Nov in its docstring) is ONE dense block, shared by 3 depths: depth j reads the previous
 depth's hidden state and the embedding of x_{t+j}, and its output predicts x_{t+1+j} (t+2, t+3, t+4). Config v1 and the
-lab module (production/router_mtp.py) have one t+2 head instead: a point for the Sat 5 Dec briefing.
+lab module (production/router_mtp.py) have one t+2 head instead; which one a run uses is a run-time value.
 
-mtp.py imports three files no review repo has yet (v5/model/block.py, rope.py, gsa.py; due with the Sat release).
+mtp.py imports three files no review repo has yet (v5/model/block.py, rope.py, gsa.py; not released yet).
 Until they exist, tests/r3_pin/standins.py stands in for them (interface only) and every run prints so. When the real
 files are found beside mtp.py they are used instead and the stand-ins are ignored: rerun, nothing else changes.
 
@@ -148,7 +148,7 @@ class MaskTests(unittest.TestCase):
 
     def test_the_embedding_input_does_cross_a_document_boundary(self):
         """Depth j at t reads emb[t + j] even when t + j is in the next document. The block cannot stop that: the trainer
-        must drop those depth-j targets (as the lab's mtp_targets does for t+2). Pinned here so the briefing sees it."""
+        must drop those depth-j targets (as the lab's mtp_targets does for t+2). Pinned here so the trainer owner sees it."""
         m = model(); h, emb = inputs(); cut = 10
         doc = torch.zeros(B, T, dtype=torch.long); doc[:, cut:] = 1
         base = run(m, h, emb, doc_ids=doc)

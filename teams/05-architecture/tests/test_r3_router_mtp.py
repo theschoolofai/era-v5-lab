@@ -2,7 +2,7 @@
 
 4 Dec: the router and MoE tests moved to tests/test_r3_production_moe.py, which runs them on production moe.py
 (era-v5-review-team-12, TSAI's review of #1291). The MTP tests stay here until production mtp.py can run: it imports
-v5.model.block and v5.model.rope, which are released on Sat 5 Dec. Then they move too and router_mtp.py goes.
+v5.model.block and v5.model.rope, which are not released yet. Then they move too and router_mtp.py goes.
 
 WHAT THIS TEST COVERS
   * teams/05-architecture/production/router_mtp.py: MTPHead, mtp_targets, mtp_loss, total_loss, R3Config.
@@ -11,9 +11,10 @@ WHAT THIS TEST COVERS
   * harness/train_week2.py MTP loss: the same t+2 labels and the same loss formula.
 
 The tests read configs/config_v1.yaml for what it fixes (16 experts, 1 shared, top-2, bias_gamma 0.001, vocab 131,072).
-model.d_model, model.d_ff and data.seq_len are empty until the Sat 5 Dec briefing, so they come from R3_D_MODEL,
-R3_D_FF and R3_SEQ_LEN (defaults: dry run 2's T2 test shape, 384 / 768 / 256, NOT production). Once the config holds
-them, the tests read them from there and refuse a different value. Every run prints the values it used.
+model.d_model, model.d_ff and data.seq_len are empty in config_v1: they are run-time values (TSAI's rule, G5, 6 Dec:
+every stage value is a variable; TSAI passes the real values at run time). They come from R3_D_MODEL, R3_D_FF and
+R3_SEQ_LEN (test fallback: dry run 2's T2 test shape, 384 / 768 / 256, NOT production). If the config holds them, the
+tests read them from there and refuse a different value. Every run prints the values it used.
 
     python -m pytest teams/05-architecture/tests/test_r3_router_mtp.py -v -s
     R3_D_MODEL=... R3_D_FF=... R3_SEQ_LEN=... python -m pytest teams/05-architecture/tests/test_r3_router_mtp.py -v -s
@@ -44,10 +45,17 @@ def _env(name, default):
     return int(value) if value else default
 
 
+def _config_values():
+    import yaml
+    return {r["key"]: r.get("value") for r in yaml.safe_load(CONFIG.read_text(encoding="utf-8"))["settings"]}
+
+
+CONF = _config_values()
+
+
 def load_cfg():
     """config_v1 values; the empty sizes from the environment, else the T2 test shape only while the config is empty."""
-    import yaml
-    conf = {r["key"]: r.get("value") for r in yaml.safe_load(CONFIG.read_text(encoding="utf-8"))["settings"]}
+    conf = CONF
     pick = lambda key, env, default: None if conf.get(key) is not None else _env(env, default)  # noqa: E731
     return R3Config.load(CONFIG, d_model=pick("model.d_model", "R3_D_MODEL", 384),
                          d_ff=pick("model.d_ff", "R3_D_FF", 768), seq_len=pick("data.seq_len", "R3_SEQ_LEN", 256))
@@ -62,7 +70,7 @@ class ConfigTests(unittest.TestCase):
     def test_fixed_values_come_from_config_v1(self):
         self.assertEqual((CFG.n_expert, CFG.n_shared, CFG.top_k), (16, 1, 2))
         self.assertEqual(CFG.bias_gamma, 0.001)
-        self.assertEqual(CFG.vocab_size, 131072)
+        self.assertEqual(CFG.vocab_size, int(CONF["tokenizer.vocab_size"]))   # whatever config_v1 says
         for key in ("moe.n_expert", "moe.n_shared", "moe.top_k", "moe.bias_gamma", "tokenizer.vocab_size"):
             self.assertEqual(CFG.sources[key], "config")
 

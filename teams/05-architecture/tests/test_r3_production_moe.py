@@ -3,8 +3,8 @@
 TSAI (on #1291, 4 Dec 01:58): retarget the router tests to production moe.py (sigmoid scores, top-8, the bias updated
 once per optimizer step). These tests do that. They build the production MoERouter / MoEFFN with production's expert
 count and top-k (96 experts, top-8) at a small width so they run on a CPU; one test builds the full default sizes
-(d_model 4096, expert hidden 1024, shared hidden 2048) on the meta device, names and shapes only. The rerun at the sizes
-TSAI confirms after the Sat 5 Dec briefing changes only SMALL below.
+(d_model 4096, expert hidden 1024, shared hidden 2048) on the meta device, names and shapes only. The widths in SMALL are
+test values, not production; the tests hold for any width, and every run prints the values it used.
 
 moe.py is loaded from $V5_REVIEW12, else ../era-v5-review-team-12 beside the lab clone, else tests/r3_pin/moe.py (a copy
 of 298fc84). Every source is hash-checked against MOE_SHA256 (LF line endings), so a changed moe.py is refused, not
