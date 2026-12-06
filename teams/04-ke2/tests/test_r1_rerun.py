@@ -181,7 +181,8 @@ def test_a_stage_runs_the_timers_with_its_shape(tmp_path, monkeypatch):
                              "kegram_n": 2, "hash_slots": 5}, {}, 0)
     table = tmp_path / "another_table.npz"  # not #1329's path, so a path fixed in the code would show
     table.write_bytes(P1536.read_bytes())
-    res = r1_rerun.run_stage(st, tmp_path / "review", tmp_path / "out", table, r1_rerun.read_table(table), 40, 20)
+    res = r1_rerun.run_stage(st, tmp_path / "review", tmp_path / "out", table, r1_rerun.read_table(table), 40, 20,
+                             code="c0de1234")
     assert list(res) == list(r1_rerun.TIMERS) and [r["status"] for r in res.values()] == ["ok"] * 4
     fk, fl, kg, lt = calls
     cfg = json.loads((tmp_path / "out/s1/arch_config.json").read_text(encoding="utf-8"))
@@ -205,6 +206,9 @@ def test_a_stage_runs_the_timers_with_its_shape(tmp_path, monkeypatch):
     assert s["fp32_ms"] == {"kegram_g2": 10.0, "kegram_g3": 12.0, "production_layer_attention": 30.0}
     assert (s["bf16_kegram_step_ms"], s["bf16_lattn_sum_ms"], s["bf16_lattn_deepest_block_ms"], s["bf16_lattn_peak_mib"]) == (5.5, 6.0, 3.0, 2049)
     assert (tmp_path / "out/s1/fp32_kegram.json").is_file() and (tmp_path / "out/s1/bf16_lattn_all_blocks.log").is_file()
+    for name in r1_rerun.TIMERS:
+        assert (tmp_path / f"out/s1/{name}.log").read_text(encoding="utf-8").splitlines()[1] == "# code: c0de1234", \
+            "every log names the code commit"
 
 
 def report_head(**over) -> dict:
@@ -217,7 +221,7 @@ def test_an_out_of_memory_timer_is_recorded_and_the_others_still_run(tmp_path, m
     oom = "run_capped: out of memory under the 90% cap"
     monkeypatch.setattr(subprocess, "run", fake_timers({"bench_lattn_step.py": oom, "bench_arch_step.py:layer_attention": oom}))
     st = r1_rerun.normalise({"name": "big", **FULL, "seq_len": 65536}, {}, 0)
-    res = r1_rerun.run_stage(st, tmp_path / "review", tmp_path / "out", P1536, r1_rerun.read_table(P1536), 1, 2)
+    res = r1_rerun.run_stage(st, tmp_path / "review", tmp_path / "out", P1536, r1_rerun.read_table(P1536), 1, 2, code="c")
     assert [r["status"] for r in res.values()] == ["ok", "OOM", "ok", "OOM"]
     assert res["bf16_lattn_all_blocks"]["message"] == oom, "the OOM line, not the memory line"
     assert res["bf16_lattn_all_blocks"]["run_capped"]["peak_allocated_gib"] == 2.5
@@ -245,6 +249,8 @@ def test_main_prints_the_values_used_and_writes_the_report(tmp_path, monkeypatch
     report = json.loads((tmp_path / "out/r1_rerun.json").read_text(encoding="utf-8"))
     assert [s["shape"]["layers"] for s in report["stages"]] == [4, 4, 4]
     assert report["code_commit"] == "0123abcd" and str(tmp_path) not in json.dumps(report)
+    logs = sorted((tmp_path / "out").glob("*/*.log"))
+    assert len(logs) == 12 and all("\n# code: 0123abcd\n" in p.read_text(encoding="utf-8") for p in logs)
     assert report["byte_table"]["path"] == "teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz"
     assert (report["byte_table"]["file_sha256"][:8], report["fixed_config"]) == ("e19a6cae", r1_rerun.FIXED_CONFIG)
     md = (tmp_path / "out/r1_rerun.md").read_text(encoding="utf-8")
@@ -291,13 +297,14 @@ def test_local_paths_are_scrubbed_from_the_logs_and_the_json(tmp_path, monkeypat
     monkeypatch.setattr(subprocess, "run", lambda cmd, **k: SimpleNamespace(
         returncode=1 if "fail" in cmd else 0, stdout=payload, stderr=trace))
     log, js = out / "s" / "t.log", out / "s" / "t.json"
-    status, message, _ = r1_rerun.run([sys.executable, str(r1_rerun.HERE / "x.py"), "fail"], log, js, review=review, out_dir=out)
+    status, message, _ = r1_rerun.run([sys.executable, str(r1_rerun.HERE / "x.py"), "fail"], log, js, code="c0de",
+                                      review=review, out_dir=out)
     text = log.read_text(encoding="utf-8")
     assert status == "error" and message == "ValueError: bad"
     for leak in (str(tmp_path), "someone", sys.prefix):
         assert leak.lower() not in text.lower(), leak
     assert "<review>" in text and "<python>" in text and text.startswith("$ python teams/04-ke2/src/x.py fail")
-    r1_rerun.run([sys.executable, str(r1_rerun.HERE / "x.py")], log, js, review=review, out_dir=out)
+    r1_rerun.run([sys.executable, str(r1_rerun.HERE / "x.py")], log, js, code="c0de", review=review, out_dir=out)
     data = json.loads(js.read_text(encoding="utf-8"))
     assert data["table"].startswith("<review>") and data["ms"] == 1.0
     assert "someone" not in data["other"] + data["posix"]

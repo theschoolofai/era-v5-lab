@@ -169,17 +169,17 @@ def _json_arg(cmd: list[str]) -> Path | None:
     return Path(cmd[cmd.index("--json") + 1]) if "--json" in cmd else None
 
 
-def run(cmd: list[str], log: Path, stdout_json: Path | None = None, *, review: Path | None = None,
+def run(cmd: list[str], log: Path, stdout_json: Path | None = None, *, code: str, review: Path | None = None,
         out_dir: Path | None = None) -> tuple[str, str, dict | None]:
     """Run one timer; (status, message, run_capped's memory line). Its stdout goes to stdout_json when given, its output
-    to log, with local paths replaced (scrub)."""
+    to log, with local paths replaced (scrub). The log's second line names the code commit the timer ran from."""
     review, out_dir = review or LAB, out_dir or log.parent
     roots = local_roots(review, out_dir)
     t0 = time.perf_counter()
     r = subprocess.run(cmd, cwd=LAB, capture_output=True, text=True)
     text = (r.stdout if stdout_json is None else "") + r.stderr
-    log.write_text(scrub("$ " + shown(cmd, review, out_dir) + f"\n# exit code {r.returncode}, {time.perf_counter() - t0:.1f} s\n"
-                         + text, roots), encoding="utf-8", newline="\n")
+    log.write_text(scrub("$ " + shown(cmd, review, out_dir) + f"\n# code: {code}\n# exit code {r.returncode}, "
+                         f"{time.perf_counter() - t0:.1f} s\n" + text, roots), encoding="utf-8", newline="\n")
     lines = scrub(r.stdout + "\n" + r.stderr, roots).splitlines()
     capped = next((json.loads(x[len("run_capped "):]) for x in lines if x.startswith("run_capped {")), None)
     if r.returncode == 0:
@@ -217,7 +217,8 @@ def shown(cmd: list[str], review: Path, out_dir: Path) -> str:
     return " ".join(words)
 
 
-def run_stage(stage: dict, review: Path, out: Path, byte_table: Path, table: dict, warmup: int, steps: int) -> dict:
+def run_stage(stage: dict, review: Path, out: Path, byte_table: Path, table: dict, warmup: int, steps: int, *,
+              code: str) -> dict:
     d = out / stage["name"]
     d.mkdir(parents=True, exist_ok=True)
     py, res = [sys.executable, "-B"], {}
@@ -241,7 +242,8 @@ def run_stage(stage: dict, review: Path, out: Path, byte_table: Path, table: dic
     }
     for name, (cmd, js, to_stdout) in timers.items():
         print(f"  {stage['name']}: {name} ...", flush=True)
-        status, message, capped = run(cmd, d / f"{name}.log", js if to_stdout else None, review=review, out_dir=out)
+        status, message, capped = run(cmd, d / f"{name}.log", js if to_stdout else None, code=code, review=review,
+                                      out_dir=out)
         entry = {"command": shown(cmd, review, out), "status": status, "run_capped": capped}
         if status == "ok":
             entry["result"] = json.loads(js.read_text(encoding="utf-8"))
@@ -377,7 +379,7 @@ def main(argv=None) -> int:
               "steps": a.steps, "byte_table": table, "fixed_config": FIXED_CONFIG, "stages": []}
     a.out.mkdir(parents=True, exist_ok=True)
     for st in stages:
-        res = run_stage(st, review, a.out, byte_table, table, a.warmup, a.steps)
+        res = run_stage(st, review, a.out, byte_table, table, a.warmup, a.steps, code=report["code_commit"])
         report["stages"].append({"shape": st, "summary": summary(st, res), "timers": res})
     (a.out / "r1_rerun.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8", newline="\n")
     (a.out / "r1_rerun.md").write_text(markdown(report), encoding="utf-8", newline="\n")
