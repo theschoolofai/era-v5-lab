@@ -171,6 +171,47 @@ def test_a_longer_answer_stops_at_one_byte_past(listed):
     assert r.fetched == 11                                           # not the whole answer
 
 
+def test_a_content_range_that_ends_past_the_range_asked_stops_the_run(listed):
+    data = bytes(range(256)) * 40
+    f, files = ne_file(listed, data)
+    past = lambda s, e, a: Resp(206, {"Content-Range": f"bytes {s}-{e + 10}/{len(data)}"}, data[s:e + 11])  # noqa: E731
+    r = ranges(Server(files, faults=[past]))
+    with pytest.raises(rr.ReadError, match=r"data/ne\.txt: the server sent bytes 100-209, not inside the 100-199 asked"):
+        r.get(f, 100, 199)
+    assert (r.requests, r.fetched) == (1, 0)                         # not asked again, and no byte of it read
+
+
+def test_a_content_range_that_ends_before_it_starts_stops_the_run(listed):
+    data = bytes(range(256)) * 40
+    f, files = ne_file(listed, data)
+    backwards = lambda s, e, a: Resp(206, {"Content-Range": f"bytes {s}-{s - 1}/{len(data)}"}, b"")  # noqa: E731
+    r = ranges(Server(files, faults=[backwards]))
+    with pytest.raises(rr.ReadError, match=r"the server sent bytes 100-99, not inside the 100-199 asked"):
+        r.get(f, 100, 199)
+    assert r.requests == 1
+
+
+def test_a_content_range_that_ends_early_is_a_short_read_asked_again(listed):
+    data = bytes(range(256)) * 40
+    f, files = ne_file(listed, data)
+    early = lambda s, e, a: Resp(206, {"Content-Range": f"bytes {s}-{s + 99}/{len(data)}"}, data[s:s + 100])  # noqa: E731
+    server = Server(files, faults=[early])
+    r = ranges(server)
+    assert r.get(f, 100, 1099) == data[100:1100]
+    assert [c[1:] for c in server.calls] == [(100, 1099), (200, 1099)]    # the second asks from the byte after its end
+    assert (r.requests, r.retries, r.fetched) == (2, 1, 1000)
+
+
+def test_a_body_longer_than_its_content_range_stops_at_one_byte_past(listed):
+    data = bytes(range(256)) * 40
+    f, files = ne_file(listed, data)
+    longer = lambda s, e, a: Resp(206, {"Content-Range": f"bytes {s}-{s + 99}/{len(data)}"}, data[s:e + 1])  # noqa: E731
+    r = ranges(Server(files, faults=[longer]))
+    with pytest.raises(rr.ReadError, match=r"the server sent more than the 100 bytes of 100-199"):
+        r.get(f, 100, 1099)
+    assert r.fetched == 101                                          # its Content-Range's bytes and the one byte past
+
+
 def test_reads_take_blocks(listed, monkeypatch):
     monkeypatch.setattr(rr, "BLOCK", 1000)
     data = bytes(range(256)) * 40

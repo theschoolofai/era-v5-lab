@@ -3,9 +3,11 @@ hardened as #1491 hardened sample_special.py:
 
   * size check: every answer must give the file's size (the total in its Content-Range) as the source list's bytes
     (teams/02-data-b/supply/source_list_v1_files.csv, by hub id, revision and path), or the run stops;
-  * range check: every answer must be a 206 whose Content-Range starts at the byte asked (a 200 only when the whole file
-    was asked), and it is read in blocks of at most the bytes still asked plus one, so a longer answer stops the run as
-    soon as it shows;
+  * range check: every answer must be a 206 whose Content-Range starts at the byte asked and ends inside the range asked
+    (a 200 only when the whole file was asked). A Content-Range that ends past the last byte asked, or before the first,
+    stops the run; one that ends early is a short read (below), and the bytes after it are asked again. The answer is
+    read in blocks of at most the bytes its Content-Range still gives plus one, so a body longer than its Content-Range
+    stops the run as soon as it shows;
   * download cap: every byte received counts, including those of a request that breaks; a range is not asked when the
     bytes received so far plus the range would pass the cap, so a run receives at most its cap (plus the one byte that
     shows an answer is too long);
@@ -98,31 +100,34 @@ class Ranges:
 
     def _one(self, f, start, end, got):
         """One request for bytes start to end of f, added to got as they come, so a request that breaks keeps what
-        it received. The answer must be those bytes of a file of f.size bytes, and no more."""
+        it received. The answer must be bytes of a file of f.size bytes, from start to at most end, and no more than its
+        Content-Range gives. An answer that ends before end is a short read: get() asks again for the rest."""
         self.requests += 1
         req = urllib.request.Request(f.url, headers={"Range": f"bytes={start}-{end}", "User-Agent": AGENT})
         with self.open_url(req, timeout=120) as r:
             cr = CONTENT_RANGE.fullmatch((r.headers.get("Content-Range") or "").strip())
             if r.status == 206 and cr:
-                first, total = int(cr.group(1)), cr.group(3)
+                first, last, total = int(cr.group(1)), int(cr.group(2)), cr.group(3)
             elif r.status == 200 and start == 0 and end == f.size - 1:   # the whole file asked, and sent whole
-                first, total = 0, (r.headers.get("Content-Length") or "").strip()
+                first, last, total = 0, end, (r.headers.get("Content-Length") or "").strip()
             else:
                 raise ReadError(f"{f.name}: the server answered {r.status} without the byte range {start}-{end}")
             if total != str(f.size):
                 raise ReadError(f"{f.name}: the server has {total} bytes for this file, the source list {f.size}")
             if first != start:
                 raise ReadError(f"{f.name}: the server sent bytes from {first}, not from {start}")
-            left = end - start + 1
+            if not start <= last <= end:
+                raise ReadError(f"{f.name}: the server sent bytes {first}-{last}, not inside the {start}-{end} asked")
+            left = last - start + 1                                # the bytes this answer says it holds
             while True:
                 try:
-                    block = r.read(min(BLOCK, left + 1))           # one byte more than asked shows a longer answer
+                    block = r.read(min(BLOCK, left + 1))           # one byte more than it holds shows a longer body
                 except http.client.IncompleteRead as e:            # the connection closed early: keep what came
-                    self._keep(f, got, e.partial, left, start, end)
+                    self._keep(f, got, e.partial, left, start, last)
                     raise
                 if not block:
                     return
-                left = self._keep(f, got, block, left, start, end)
+                left = self._keep(f, got, block, left, start, last)
 
     def _keep(self, f, got, block, left, start, end):
         """Counts block against the cap and adds it to got; the bytes still asked, or ReadError if it is too long."""
