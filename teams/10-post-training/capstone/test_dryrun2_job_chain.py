@@ -142,12 +142,9 @@ def test_the_comparison_command_parses_and_keeps_all_three_arms():
     import dryrun2_dt_compare as dc  # noqa: PLC0415
     words = _command("2026-11-26-g10-dryrun2-dt-vs-fft.md")
     rest = words[words.index("--") + 1:]
-    # Recipe keeps the stage budget as <EVAL_BATCH_TOKENS>; argparse needs an int.
-    for i, w in enumerate(rest):
-        if w == "--eval-batch-tokens" and i + 1 < len(rest) and str(rest[i + 1]).startswith("/staged/"):
-            rest[i + 1] = "64"
-            break
-    a = dc.parse_args(["--g5-root", "g", "--run-folder", "r", "--tokenizer", "t", "--byte-table", "b", *rest])
+    # The chain injects --eval-batch-tokens itself (#1535); job recipe keeps EVAL_BATCH_TOKENS in the env.
+    a = dc.parse_args(["--g5-root", "g", "--run-folder", "r", "--tokenizer", "t", "--byte-table", "b",
+                       "--eval-batch-tokens", "4096", *rest])
     assert a.slice_arm == "a4" and a.keep_weights_arms == "full,lora,dt" and str(a.keep_weights_dir) == "keep_t7"
     assert str(a.keep_canary_state_dir) == "keep_canary" and len(a.packs) == 4 and not a.no_pack_check
 

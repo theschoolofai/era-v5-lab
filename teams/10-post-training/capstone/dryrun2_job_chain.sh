@@ -79,7 +79,7 @@ if [ -n "$KEEP" ]; then  # what an earlier attempt left: step 6 measures only wh
 fi
 set +e
 "$PY" "$C/dryrun2_dt_compare.py" --g5-root "$G5R" --run-folder "$RF" --tokenizer "$TOKENIZER" --byte-table "$TABLE" \
-  --probe-file "$PF" --origin g5_delivery "$@"
+  --probe-file "$PF" --origin g5_delivery --eval-batch-tokens "$EVAL_BATCH_TOKENS" "$@"
 RC=$?
 set -e
 OUT=""; prev=""; for x in "$@"; do [ "$prev" = "--out" ] && OUT="$x"; prev="$x"; done
