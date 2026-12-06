@@ -19,7 +19,7 @@ v1.3, and asks TSAI how to treat each one. No cleaner, pipeline or pack-table fi
 | Nepali | FineWeb-2 `data/npi_Deva/train/000_00000.parquet` at `af9c1333` (row groups 0 and 1748 of 3,496, read by HTTP range); IndicCorpV2 `data/ne.txt` at `2d7285e6` (eight 1 MiB ranges, cut to whole lines). These are `ind-ne-fw2` and `ind-ne-indiccorp` in `source_list_v1_files*.csv` |
 | New IndicCorp packs | IndicCorpV2 at `2d7285e6`, the files `source_list_v1_files.csv` lists: `pa.txt`, `ne.txt`, `as.txt`, `mai.txt`, `gom.txt`, `bd.txt` (brx), eight 1 MiB ranges each, cut to whole lines; `dg.txt` (doi), the whole file (1.4 MB) |
 | Cleaner v1.3 | `teams/01-data-a/spec_v1_3/clean.py`, sha256 `5136c82d1fdd663f…`. The runs loaded a copy with the same sha256. On sample v0's 38 packs, v1.4 (#1450) gives byte-identical output |
-| Code | main `26d9855d`; scripts `count_raw_byte_chars.py` (`c2a8eb27…`), `count_after_clean.py` (`5df4f6b6…`), `c1_vedic_gold.py` (`e9e352eb…`), `gold_exposure.py` (`75cc4cd8…`), `nepali_sample.py` (`6f4730ef…`), `nepali_nnbsp_context.py` (`b71ad33c…`), `zwsp_contexts.py` (`c2c18374…`) |
+| Code | main `26d9855d`; scripts `count_raw_byte_chars.py` (`c2a8eb27…`), `count_after_clean.py` (`5df4f6b6…`), `c1_vedic_gold.py` (`e9e352eb…`), `gold_exposure.py` (`75cc4cd8…`), `nepali_sample.py` (`6f4730ef…`), `nepali_nnbsp_context.py` (`b71ad33c…`), `zwsp_contexts.py` (`c2c18374…`), `joiner_trace.py` (`53ba9a31…`) |
 
 ## Results on sample v0
 
@@ -56,9 +56,31 @@ documents `clean()` drops.
 | code-go | 5 → 0 | 22 → 17 |
 | code-js-ts | 24 → 22 | 40 → 38 |
 
-Every other pack keeps both counts. Which v1.3 rules remove these is not traced yet: a rule may delete the joiner itself, or
-a span of text that holds one. So for a new rule, "joiner counts identical on the whole sample" has to be measured against
-v1.3's output, not the raw text.
+Every other pack keeps both counts.
+
+**Which rules, and how.** `joiner_trace.py` replays `clean()`'s loop one rule at a time on the 375 sample-v0 documents of
+Team 1's packs (English, code, math, science) that hold a joiner; its result equals `clean()` on all 375. Where a rule's
+output holds fewer joiners, it aligns the rule's input and output and sorts each lost joiner into a **strip** (removed on
+its own, the characters on both sides kept) or a **span** (removed with the text next to it).
+
+| Pack | Rule | What the rule removes | ZWNJ / ZWJ removed (documents) |
+|---|---|---|---:|
+| code-java | `DA-E4-009` | licence-header comment blocks | 20 / 20 (20) |
+| code-go | `DA-E4-005` | licence-header comment blocks | 5 / 5 (5) |
+| code-js-ts | `DA-E4-007` | licence-header comment blocks | 2 / 2 (2) |
+| en-dclm | `DA-D3-003` | lines whose letters are mostly non-Latin | 8 / 3 (4) |
+| math-finemath | `DA-D3-005` | lines mostly in another script (Cyrillic, Indic, CJK, Arabic …) | 10 / 0 (6) |
+| ind-hi-indiccorp | `DB-C1-018` | the "Also Read - …" link at the end of a document | 0 / 40 (26), traced in Data B's review |
+
+- **No joiner is stripped.** Every one leaves together with text the rule removes on purpose (whole lines or comment
+  blocks).
+- **`en-nemotroncc` and `en-nemotroncc-synth` keep all their joiners** (274 ZWNJ and 658 ZWJ; 116 and 220).
+- **Dropped documents** take their joiners with them: 10 Team 1 documents, 5 ZWNJ and 7 ZWJ (`DA-E1-001`, `DA-E1-004`,
+  `DA-D4-001`, `DA-C3-001`, `DA-C3-003`, `DA-B4-010`).
+
+So the joiner check for a new rule is two counts, as Data B's review proposes: strips, which must be 0 (v1.3 gives 0 in
+Team 1's packs, and the review finds 0 in the Indic packs), and joiners that leave with removed text or a dropped document,
+which are reported.
 
 ## Where `U+200B` sits in the Indic packs
 
@@ -176,8 +198,8 @@ proposal on purpose.
 
 1. Write medicine cards for the next cleaner version, regenerated into a new version folder, so no file on main changes.
 2. Check them as TSAI rules in question 6: a gold-set harm test where gold documents hold the characters, and a second
-   reader's before-and-after review of the changed sample documents. A `DB-*` rule must also leave the ZWNJ and ZWJ
-   counts identical to v1.3's output on the whole sample.
+   reader's before-and-after review of the changed sample documents. A new rule must also strip no ZWNJ or ZWJ on the
+   whole sample (`joiner_trace.py`): a joiner may leave only with text the rule removes.
 3. Run the full sample v0: the output changes only where these characters are, and is byte-identical everywhere else.
 4. Add tests, the speed-rule timings and logs.
 
@@ -191,6 +213,7 @@ proposal on purpose.
 | `gold_exposure.py` | the 4,566 gold documents, selected with pyarrow; `clean()` on the ones that hold a character | 1.4 s |
 | `nepali_sample.py` | two row groups and eight ranges over HTTP, then pyarrow counts | 18.3 s |
 | `zwsp_contexts.py` | pyarrow `split_pattern` on the documents that hold a `U+200B`, numpy for each one's neighbours; sample v0's Indic packs in batches of 50,000, and the IndicCorp ranges over HTTP (51.7 MB) | 55.1 s |
+| `joiner_trace.py` | selects the 375 documents with pyarrow, replays the rules one at a time on each (the cleaner works one document at a time), runs `clean()` to check, and aligns texts with difflib only where a rule changes the number of joiners | 55.9 s |
 
 From the repository root (`<sample v0>` is the folder holding the 86 parts as `<pack>/<split folder>/part-*.parquet`;
 `<week-1 packs>` holds `<pack>.parquet`):
@@ -203,11 +226,12 @@ python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/gold_exposure.
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/nepali_sample.py nepali_counts.json
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/nepali_nnbsp_context.py
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/zwsp_contexts.py <sample v0> zwsp_contexts.json
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/joiner_trace.py teams/01-data-a/spec_v1_3/clean.py <sample v0> joiner_trace.json
 ```
 
 The logs are `count_run.log`, `after_clean_run.log`, `c1_vedic_gold_run.log`, `gold_exposure_run.log`,
-`nepali_sample_run.log`, `nepali_nnbsp_context_run.log` and `zwsp_contexts_run.log`. No document text is printed or
-written.
+`nepali_sample_run.log`, `nepali_nnbsp_context_run.log`, `zwsp_contexts_run.log` and `joiner_trace_run.log`. No
+document text is printed or written.
 
 ## Not done
 
@@ -217,5 +241,4 @@ written.
 - **Readers:** the `U+200B` after a virama (Hindi 1, Dogri 530) and between two letters (Hindi 52, Punjabi 1, Konkani 2)
   need readers of those languages (Team 2's).
 - **The IndicCorp samples are small:** eight 1 MiB ranges per file; Dogri's is the whole file.
-- **Which v1.3 rules change ZWNJ and ZWJ** is not traced.
 - **No rule is written yet,** and there are no tests: these are measurement scripts only.
