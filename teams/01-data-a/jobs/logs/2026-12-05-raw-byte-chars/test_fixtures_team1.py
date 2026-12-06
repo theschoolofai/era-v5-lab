@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE))
 spec = importlib.util.spec_from_file_location("fixtures_team1", HERE / "fixtures_team1.py")
 fx = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fx)
-from test_c1_controls import DOCS, GREEK, RDQ, RSQ, THETA, sample  # noqa: E402
+from test_c1_controls import DOCS, GREEK, MAN, RDQ, RSQ, SCHOOL, THETA, ZWJ, sample  # noqa: E402
 from test_candidate_rules import shown_as  # noqa: E402
 
 NNBSP, O, C = chr(0x202F), fx.OPEN, fx.CLOSE
@@ -52,8 +52,9 @@ def test_build_writes_the_sheet_and_a_fixtures_file_with_no_text(tmp_path):
     assert got == [("C1R", "en-dclm", "a1", False), ("C1R", "en-nemotroncc", "b1", False),
                    ("C1R", "en-nemotroncc", "b1", True), ("C1R", "math-finemath", "c1", False),
                    ("C1R2", "en-dclm", "a1", False), ("C1R2", "en-nemotroncc", "b1", True),
-                   ("C1R2", "math-finemath", "c1", False), ("NNBSP", "en-dclm", "a4", False)]
-    assert [r["row"] for r in rows] == [f"R{i:03d}" for i in range(1, 9)]
+                   ("C1R2", "math-finemath", "c1", False), ("NNBSP", "en-dclm", "a4", False),
+                   ("C1R", "math-finemath", "c1", False)]
+    assert [r["row"] for r in rows] == [f"R{i:03d}" for i in range(1, 10)]
     for _, text in [t for docs in WITH_NNBSP.values() for t in docs]:
         assert text not in raw
     assert GREEK not in raw and all(r["label"] is None for r in rows)
@@ -105,7 +106,7 @@ def test_labels_are_copied_checked_and_counted(tmp_path):
     raw = fixtures.read_text(encoding="utf-8")
     spec = json.loads(raw)
     assert [r["label"] for r in spec["rows"]][:3] == ["right", "harm", None]
-    assert spec["meta"]["labels"] == {"right": 1, "harm": 1, "not read": 6}
+    assert spec["meta"]["labels"] == {"right": 1, "harm": 1, "not read": 7}
     assert "a note" not in raw
     rows[2]["label"] = "maybe"
     with open(sheet, "w", encoding="utf-8-sig", newline="") as fh:
@@ -114,6 +115,62 @@ def test_labels_are_copied_checked_and_counted(tmp_path):
         w.writerows(rows)
     with pytest.raises(ValueError, match="R003"):
         fx.labels(spec, sheet)
+
+
+def test_build_adds_a_row_for_each_restored_joiner(tmp_path):
+    clean_py, root, fixtures, sheet = built(tmp_path)
+    row = json.loads(fixtures.read_text(encoding="utf-8"))["rows"][-1]
+    assert row["change"] == "cp1252, with a C1 control, ZWJ restored"
+    assert row["end"] - row["start"] == 3 and row["out_end"] - row["out_start"] == 1
+    assert (row["v13_action"], row["rule_then_v13_action"]) == ("drop", "drop")
+    s = read_sheet(sheet)[-1]
+    assert (s["row"], s["rule"], s["doc_id"]) == ("R009", "C1R", "c1")
+    assert MAN + O + shown_as(ZWJ, "cp1252").replace(chr(0x8D), "<008D>") + C + SCHOOL in s["before"]
+    assert MAN + O + "<200D>" + C + SCHOOL in s["after"]
+    assert json.loads(fixtures.read_text(encoding="utf-8"))["meta"]["by_rule_and_pack"]["C1R math-finemath ZWJ"] == 1
+    assert fx.main(["check", clean_py, root, str(fixtures)]) == 0
+
+
+def write_sheet_rows(path, rows):
+    with open(path, "w", encoding="utf-8-sig", newline="") as fh:   # csv's own CRLF and quoting, as the tool exports
+        w = csv.DictWriter(fh, fx.COLUMNS)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def test_labels_come_from_partial_sheets_and_other_rows_keep_theirs(tmp_path):
+    _, _, fixtures, sheet = built(tmp_path)
+    rows = read_sheet(sheet)
+    rows[0]["label"], rows[8]["label"] = "right", "unsure"
+    first, second = tmp_path / "first.csv", tmp_path / "second.csv"
+    write_sheet_rows(first, rows[:4])
+    write_sheet_rows(second, rows[4:])
+    assert b"\r\n" in first.read_bytes() and first.read_bytes().startswith(b"\xef\xbb\xbf")
+    assert fx.main(["labels", str(fixtures), str(first), str(second)]) == 0
+    spec = json.loads(fixtures.read_text(encoding="utf-8"))
+    assert [r["label"] for r in spec["rows"]] == ["right"] + [None] * 7 + ["unsure"]
+    assert spec["meta"]["labels"] == {"right": 1, "not read": 7, "unsure": 1}
+    rows[0]["label"] = "harm"
+    write_sheet_rows(first, rows[:4])
+    assert fx.main(["labels", str(fixtures), str(first)]) == 0
+    spec = json.loads(fixtures.read_text(encoding="utf-8"))
+    assert [r["label"] for r in spec["rows"]] == ["harm"] + [None] * 7 + ["unsure"]
+
+
+def test_labels_refuse_a_row_on_two_sheets_or_not_in_the_fixtures_and_copy_nothing(tmp_path):
+    _, _, fixtures, sheet = built(tmp_path)
+    rows = read_sheet(sheet)
+    rows[0]["label"] = "right"
+    first, second = tmp_path / "first.csv", tmp_path / "second.csv"
+    write_sheet_rows(first, rows[:2])
+    write_sheet_rows(second, rows[1:3])
+    spec = json.loads(fixtures.read_text(encoding="utf-8"))
+    with pytest.raises(ValueError, match="R002: on two sheets"):
+        fx.labels(spec, [first, second])
+    write_sheet_rows(second, [dict(rows[2], row="R999")])
+    with pytest.raises(ValueError, match="R999"):
+        fx.labels(spec, [first, second])
+    assert all(r["label"] is None for r in spec["rows"])
 
 
 def test_shown_marks_invisible_characters():

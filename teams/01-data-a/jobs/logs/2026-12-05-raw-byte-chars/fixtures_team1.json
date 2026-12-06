@@ -4,7 +4,7 @@
   "candidate_rules_sha256": "7e2b3ede3b9567946e3d207790a38df28873074eb1d08d81af56aa3c05fca08f",
   "per": 20,
   "context": 60,
-  "rows": 131,
+  "rows": 136,
   "by_rule_and_pack": {
    "C1R en-dclm": 20,
    "C1R en-dclm action": 1,
@@ -16,10 +16,11 @@
    "C1R2 math-finemath": 20,
    "NNBSP en-dclm": 20,
    "NNBSP math-finemath": 11,
-   "NNBSP sci-finepdfs": 16
+   "NNBSP sci-finepdfs": 16,
+   "C1R math-finemath ZWJ": 5
   },
   "labels": null,
-  "seconds": 15.5
+  "seconds": 23.8
  },
  "rows": [
   {
@@ -2247,6 +2248,91 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
+   "label": null
+  },
+  {
+   "row": "R132",
+   "rule": "C1R",
+   "pack": "math-finemath",
+   "split_folder": "Part_1",
+   "doc_id": "f48370564db990c9",
+   "change": "iso8859_7, with a C1 control, ZWJ restored",
+   "start": 6096,
+   "end": 6099,
+   "out_start": 6078,
+   "out_end": 6079,
+   "before_sha256": "99853f71eb8d7fc2aada9b0956d7ff59daec1704951d6272354b69e1e8b41c88",
+   "after_sha256": "b34b7a15cf631544f3bfd30f601dc2c6953760b956eb1d40aea01c7f8bacd118",
+   "v13_action": "fix",
+   "rule_then_v13_action": "fix",
+   "label": null
+  },
+  {
+   "row": "R133",
+   "rule": "C1R",
+   "pack": "math-finemath",
+   "split_folder": "Part_1",
+   "doc_id": "f48370564db990c9",
+   "change": "iso8859_7, with a C1 control, ZWJ restored",
+   "start": 6142,
+   "end": 6145,
+   "out_start": 6115,
+   "out_end": 6116,
+   "before_sha256": "99853f71eb8d7fc2aada9b0956d7ff59daec1704951d6272354b69e1e8b41c88",
+   "after_sha256": "b34b7a15cf631544f3bfd30f601dc2c6953760b956eb1d40aea01c7f8bacd118",
+   "v13_action": "fix",
+   "rule_then_v13_action": "fix",
+   "label": null
+  },
+  {
+   "row": "R134",
+   "rule": "C1R",
+   "pack": "math-finemath",
+   "split_folder": "Part_1",
+   "doc_id": "f48370564db990c9",
+   "change": "iso8859_7, with a C1 control, ZWJ restored",
+   "start": 6189,
+   "end": 6192,
+   "out_start": 6151,
+   "out_end": 6152,
+   "before_sha256": "99853f71eb8d7fc2aada9b0956d7ff59daec1704951d6272354b69e1e8b41c88",
+   "after_sha256": "b34b7a15cf631544f3bfd30f601dc2c6953760b956eb1d40aea01c7f8bacd118",
+   "v13_action": "fix",
+   "rule_then_v13_action": "fix",
+   "label": null
+  },
+  {
+   "row": "R135",
+   "rule": "C1R",
+   "pack": "math-finemath",
+   "split_folder": "Part_1",
+   "doc_id": "8f850300392a7640",
+   "change": "cp874, with a C1 control, ZWJ restored",
+   "start": 1372,
+   "end": 1375,
+   "out_start": 1361,
+   "out_end": 1362,
+   "before_sha256": "570a7c2df2563fa4fb8024876387ca197aece14bd0b76b401b5bd7b44e2054d6",
+   "after_sha256": "b34b7a15cf631544f3bfd30f601dc2c6953760b956eb1d40aea01c7f8bacd118",
+   "v13_action": "keep",
+   "rule_then_v13_action": "keep",
+   "label": null
+  },
+  {
+   "row": "R136",
+   "rule": "C1R",
+   "pack": "math-finemath",
+   "split_folder": "Part_1",
+   "doc_id": "f3c45da0f958646b",
+   "change": "cp874, with a C1 control, ZWJ restored",
+   "start": 440,
+   "end": 443,
+   "out_start": 432,
+   "out_end": 433,
+   "before_sha256": "570a7c2df2563fa4fb8024876387ca197aece14bd0b76b401b5bd7b44e2054d6",
+   "after_sha256": "b34b7a15cf631544f3bfd30f601dc2c6953760b956eb1d40aea01c7f8bacd118",
+   "v13_action": "keep",
+   "rule_then_v13_action": "keep",
    "label": null
   }
  ]

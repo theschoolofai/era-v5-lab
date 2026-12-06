@@ -129,8 +129,13 @@ PASS R128
 PASS R129
 PASS R130
 PASS R131
-{"checked": 131, "failed": 0, "seconds": 2.6}
-real 2.91
-user 3.89
-sys 0.42
+PASS R132
+PASS R133
+PASS R134
+PASS R135
+PASS R136
+{"checked": 136, "failed": 0, "seconds": 4.2}
+real 4.57
+user 5.47
+sys 0.67
 exit 0

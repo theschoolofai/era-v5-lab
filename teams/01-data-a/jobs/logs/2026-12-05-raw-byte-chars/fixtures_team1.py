@@ -7,7 +7,9 @@ doc_id (a fixed spread, not the first rows of a file), and one change in each, a
   C1R2   a sequence with no C1 control that C1R2 repairs and C1R leaves (option 2's repairs beyond option 1);
   NNBSP  a U+202F that NNBSP maps to a space.
 Then one row for every document, of those packs, whose cleaner v1.3 action changes to or from drop when the rule runs
-first: there the reader sees the start of the document and the first place the rule changes it.
+first: there the reader sees the start of the document and the first place the rule changes it. Last, one row (rule
+C1R) for every ZWJ (U+200D) that the C1 repair TSAI chose (C1RP, c1_repair_option1.py) puts back in C1R's packs, in
+the order of the packs' files: before marks the broken sequence, after the ZWJ.
 
 build writes two files:
   the reading sheet (CSV, UTF-8; keep it out of the repository, it holds document text): row, rule, pack, doc_id, the
@@ -17,8 +19,9 @@ build writes two files:
   (the marked text after is what the writer meant), harm (the rule damaged the text) or unsure;
   the fixtures file (JSON, for the repository): for each row the doc_id, split folder, offsets in the document and in
   the rule's output, and the sha256 of the text before and after. No text.
-labels copies the reader's labels (only the label, not the note) from the filled sheet into the fixtures file, after
-checking each row's rule and doc_id, and counts them.
+labels copies the readers' labels (only the label, not the note) from one or more filled sheets into the fixtures
+file, after checking each row's rule and doc_id, and counts them. A sheet may hold only some of the rows (the reading
+sheets are split by family); a row on none of the sheets given keeps the label it has.
 check reads sample v0 again and confirms every row gives the same text before and after (by sha256).
 
   python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py build \
@@ -26,7 +29,7 @@ check reads sample v0 again and confirms every row gives the same text before an
   python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py check \
       teams/01-data-a/spec_v1_3/clean.py <sample v0> fixtures_team1.json
   python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py labels \
-      fixtures_team1.json <filled reading sheet.csv>
+      fixtures_team1.json <filled reading sheet.csv> [<filled reading sheet.csv> ...]
 
 The rules and clean() run one document at a time, as they work, on documents selected with pyarrow.
 """
@@ -45,6 +48,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import c1_controls as cc  # noqa: E402
+import c1_repair_option1 as c1p  # noqa: E402
 import candidate_rules as cr  # noqa: E402
 import harm_candidates as hc  # noqa: E402
 
@@ -55,6 +59,8 @@ PACKS = {"C1R": hc.PACKS["C1R"], "C1R2": hc.PACKS["C1R"], "NNBSP": hc.PACKS["NNB
 TRIGGER = {"C1R": cc.C1_RE, "C1R2": cc.C1_RE, "NNBSP": r"\x{202F}"}
 NNBSP_RE = re.compile(chr(0x202F))
 OPEN, CLOSE = chr(0x27E6), chr(0x27E7)   # around the change on the sheet
+ZWJ = chr(0x200D)
+ZWJ_CHANGE = "ZWJ restored"
 LABELS = ("right", "harm", "unsure")
 COLUMNS = ["row", "rule", "pack", "doc_id", "change", "before", "after", "v13_action", "rule_then_v13_action",
            "label", "note"]
@@ -135,13 +141,35 @@ def first_change(rule, text):
     return None
 
 
+def zwj_rows(clean, pack, split, r):
+    """One row for each ZWJ that C1RP puts back in the document r, as built rows (without the row id)."""
+    text = r["text"]
+    parts = c1p.c1_repair_protected_parts(text)[0]
+    if not any(done is not None and ZWJ in piece for piece, done in parts):
+        return []
+    new = "".join(piece for piece, _ in parts)
+    (a0, _), (a1, _) = clean.clean(r), clean.clean(dict(r, text=new))
+    rows, i, o = [], 0, 0
+    for piece, done in parts:
+        n = len(piece) if done is None else len(done[1])
+        if done is not None and ZWJ in piece:
+            rows.append({"rule": "C1R", "pack": pack, "split_folder": split, "doc_id": r["doc_id"],
+                         "change": f"{done[0]}, with a C1 control, {ZWJ_CHANGE}", "start": i, "end": i + n,
+                         "out_start": o, "out_end": o + len(piece), "before_sha256": cc.sha(text[i:i + n]),
+                         "after_sha256": cc.sha(piece), "v13_action": a0, "rule_then_v13_action": a1,
+                         "_before": view(text, i, i + n), "_after": view(new, o, o + len(piece))})
+        i, o = i + n, o + len(piece)
+    return rows
+
+
 def build(clean, root, per=PER):
-    rows, cache = [], {}
+    rows, cache, files = [], {}, {}
     for rule, packs in PACKS.items():
         for pack in packs:
             key = (pack, TRIGGER[rule])
             if key not in cache:
-                cache[key] = sorted(cc.docs(root, pack, TRIGGER[rule]), key=lambda x: order(x[1]["doc_id"]))
+                files[key] = cc.docs(root, pack, TRIGGER[rule])
+                cache[key] = sorted(files[key], key=lambda x: order(x[1]["doc_id"]))
             taken, drops = 0, []
             for split, r in cache[key]:         # the rule and the cleaner work on one document at a time
                 text = r["text"]
@@ -173,6 +201,11 @@ def build(clean, root, per=PER):
                                  _before=view(text, s, e), _after=view(new, so, eo)))
                 taken += 1
             rows.extend(drops)
+    for pack in PACKS["C1R"]:                   # the restored joiners last, in file order
+        for split, r in files[(pack, TRIGGER["C1R"])]:
+            if OPEN in r["text"] or CLOSE in r["text"]:
+                raise ValueError(f"{pack}/{r['doc_id']} holds U+27E6 or U+27E7, the sheet's change markers")
+            rows.extend(zwj_rows(clean, pack, split, r))
     for i, row in enumerate(rows, 1):
         row["row"] = f"R{i:03d}"
         row["label"] = None
@@ -228,22 +261,30 @@ def check(clean, root, spec):
     return out
 
 
-def labels(spec, sheet):
-    """Copies the labels of the filled sheet into spec; returns the counts. Raises ValueError on a row that does not
-    match or a label that is not one of LABELS."""
-    with open(sheet, encoding="utf-8-sig", newline="") as fh:
-        filled = {r["row"]: r for r in csv.DictReader(fh)}
-    counts = collections.Counter()
-    for r in spec["rows"]:
-        f = filled.get(r["row"])
-        if f is None or f["rule"] != r["rule"] or f["doc_id"] != r["doc_id"]:
-            raise ValueError(f"{r['row']}: the sheet's row does not match the fixtures file")
+def labels(spec, sheets):
+    """Copies the labels of one or more filled sheets (a path, or a list of paths) into spec; returns the counts over
+    all of spec's rows. A row on none of the sheets keeps its label. Raises ValueError, before copying any label, on a
+    sheet row that is not in spec or does not match it, a row on two sheets, or a label that is not one of LABELS."""
+    filled = {}
+    for sheet in [sheets] if isinstance(sheets, (str, Path)) else sheets:
+        with open(sheet, encoding="utf-8-sig", newline="") as fh:
+            for f in csv.DictReader(fh):
+                if f["row"] in filled:
+                    raise ValueError(f"{f['row']}: on two sheets")
+                filled[f["row"]] = f
+    by_row = {r["row"]: r for r in spec["rows"]}
+    got = {}
+    for row, f in filled.items():
+        r = by_row.get(row)
+        if r is None or f["rule"] != r["rule"] or f["doc_id"] != r["doc_id"]:
+            raise ValueError(f"{row}: the sheet's row does not match the fixtures file")
         label = (f.get("label") or "").strip().lower()
         if label and label not in LABELS:
-            raise ValueError(f"{r['row']}: label {label!r} is not one of {', '.join(LABELS)}")
-        r["label"] = label or None
-        counts[label or "not read"] += 1
-    return dict(counts)
+            raise ValueError(f"{row}: label {label!r} is not one of {', '.join(LABELS)}")
+        got[row] = label or None
+    for row, label in got.items():
+        by_row[row]["label"] = label
+    return dict(collections.Counter(r["label"] or "not read" for r in spec["rows"]))
 
 
 def main(argv=None):
@@ -261,7 +302,7 @@ def main(argv=None):
     c.add_argument("fixtures")
     lb = sub.add_parser("labels")
     lb.add_argument("fixtures")
-    lb.add_argument("sheet")
+    lb.add_argument("sheet", nargs="+")
     a = ap.parse_args(argv)
     t0 = time.monotonic()
     if a.mode == "labels":
@@ -285,7 +326,8 @@ def main(argv=None):
         return 1 if failed else 0
     rows = build(clean, a.sample_v0, a.per)
     write_sheet(rows, a.sheet)
-    counts = collections.Counter(f"{r['rule']} {r['pack']}" + (" action" if r["start"] is None else "") for r in rows)
+    counts = collections.Counter(f"{r['rule']} {r['pack']}" + (" action" if r["start"] is None else " ZWJ"
+                                 if r["change"].endswith(ZWJ_CHANGE) else "") for r in rows)
     meta = {"clean_py_sha256": hc.sha256(a.clean_py), "candidate_rules_sha256": hc.sha256(HERE / "candidate_rules.py"),
             "per": a.per, "context": CONTEXT, "rows": len(rows), "by_rule_and_pack": dict(counts), "labels": None,
             "seconds": round(time.monotonic() - t0, 1)}
