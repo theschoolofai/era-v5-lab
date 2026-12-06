@@ -1,20 +1,20 @@
-written  train/ind-doi-indiccorp/part-00000.parquet: 1 shard(s), 309 docs, 10670 tokens, 2.1 s, 369.5 MiB peak
+written  train/ind-doi-indiccorp/part-00000.parquet: 1 shard(s), 309 docs, 10670 tokens, 2.5 s, 385.5 MiB peak
 {"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
-        4.23 real         3.66 user         0.54 sys
-           391020544  maximum resident set size
+        4.67 real         3.81 user         0.69 sys
+           404258816  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               93601  page reclaims
-                  35  page faults
+               95486  page reclaims
+                  40  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
                    0  messages sent
                    0  messages received
                    0  signals received
-                  14  voluntary context switches
-                4707  involuntary context switches
-         12217839492  instructions retired
-          4360424738  cycles elapsed
-           254886920  peak memory footprint
+                  20  voluntary context switches
+               20529  involuntary context switches
+         12079964275  instructions retired
+          4528935590  cycles elapsed
+           251724760  peak memory footprint

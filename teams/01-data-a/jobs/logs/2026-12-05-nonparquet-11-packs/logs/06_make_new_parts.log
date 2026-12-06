@@ -9,21 +9,21 @@ train--ind-ne-indiccorp--part-00000: 113 documents from 1 file(s), raw sha256 9b
 train--ind-pa-indiccorp--part-00000: 87 documents from 1 file(s), raw sha256 22d6f807e070
 train--math-swallow-math-v2--part-00000: 31 documents from 2 file(s), raw sha256 1e162c239665
 train--sci-pes2o--part-00000: 120 documents from 1 file(s), raw sha256 ae0d9992398b
-        0.59 real         0.44 user         0.09 sys
-           103563264  maximum resident set size
+        0.57 real         0.43 user         0.08 sys
+           103464960  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-               12838  page reclaims
-                  23  page faults
+               12834  page reclaims
+                  27  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
                    0  messages sent
                    0  messages received
                    0  signals received
-                 382  voluntary context switches
-                  77  involuntary context switches
-          3161040655  instructions retired
-          1117679020  cycles elapsed
-            63554304  peak memory footprint
+                 381  voluntary context switches
+                  75  involuntary context switches
+          3105563851  instructions retired
+          1082220204  cycles elapsed
+            63406800  peak memory footprint
