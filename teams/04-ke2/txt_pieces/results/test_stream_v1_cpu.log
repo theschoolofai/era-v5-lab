@@ -1,0 +1,9 @@
+# T04 #1511: Team 2's stream_v1 tests with the done_record change, run log, 2026-12-06T10:22:19Z
+# python 3.10.12 (standard library only), Linux
+# code: e1b320499ce8f7ed6e39d10b7ab5a3c00cff5163
+# from teams/02-data-b/pipeline:
+$ python3 test_stream_v1.py
+# exit code: 0
+# --- the unittest summary (the rest of the output is the tests' own prints) ---
+Ran 196 tests in 41.707s
+OK

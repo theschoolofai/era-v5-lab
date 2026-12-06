@@ -2,7 +2,7 @@
  "check": "two real .txt pieces of ind-hi-indiccorp (the hi-1/hi-2 joint, 128,000,000-byte pieces) through stream_v1 with Team 1's clean and shards stages; the done markers must pin pins_v1.json's cleaner and tokenizer",
  "verdict": "PASS",
  "mode": "steps",
- "commit": "f30a502505560e8c786a4c2006444133d59e6e62",
+ "commit": "e1b320499ce8f7ed6e39d10b7ab5a3c00cff5163",
  "stages": "teams/04-ke2/txt_pieces/stages_txt_part_nof2.json",
  "pins_v1": {
   "cleaner_sha256": "5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a",
@@ -10,15 +10,14 @@
  },
  "code_sha256": {
   "txt_pieces.py": "21b2b105cc971de572c8fa9757be6ae20fa0ad42acbb25319ebbf72ebc2d4ab8",
-  "txt_to_part.py": "f2409c18126a087c7cf086389c8e274c2650c0b136793fdfa66a08df9c0a1c9e",
-  "stream_check.py": "80af3e1e5a5f53f8188ca5f82c71e7ebe7ba2de0f608508f0bf3fa64cb24b2d9",
+  "txt_to_part.py": "0629ecf6dc4fcb6b84a246168eac4804e8634cfc4893e567796e7904f2f8953f",
+  "stream_check.py": "13921f9d8d87a7ce8be4811dbc401b2f89b077dc65b2e21fdda9582c0debfdf9",
   "stages_txt_part_nof2.json": "57c7a0abaca862cf04d42ecf721fcf447c6bacb7cee559f7117e9bd6414a3539"
  },
  "cleaner_sha256_on_disk": "5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a",
  "python": "3.12.16",
- "platform": "win32",
  "stream_v1_exit": 0,
- "stream_v1_seconds": 151.3,
+ "stream_v1_seconds": 162.1,
  "queue": [
   {
    "part": "ind-hi-indiccorp--data__hi-1.txt--p00208",
@@ -51,7 +50,7 @@
     "cleaning_pipeline_sha256": "f6648e9448fee6286a0402c11580d221eedb11e8e51b1d3c267d8718fe077388",
     "f2": "not run by decision",
     "f2_set_sha256": "",
-    "script_commit": "f30a502505560e8c786a4c2006444133d59e6e62",
+    "script_commit": "e1b320499ce8f7ed6e39d10b7ab5a3c00cff5163",
     "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
    },
    "pins_equal_pins_v1": true,
@@ -86,7 +85,7 @@
     {
      "key": "ind-hi-indiccorp-train-013312.json",
      "bytes": 1610,
-     "sha256": "89db1284aec13260fc0547b358dce0168b4d9e2f417a38138de045fa6c58eaf9"
+     "sha256": "0bb063c4ce2f6da994947c45a8d70236ca72fd2d6849609498f2b14135b698df"
     },
     {
      "key": "ind-hi-indiccorp-train-013312.quality_report.json",
@@ -111,7 +110,7 @@
     {
      "key": "minhash/train/ind-hi-indiccorp/part-hi-1-p00208.json",
      "bytes": 1065,
-     "sha256": "6a26f5f224255927c7d1f8f6ce3cc1df3b0a765d929f5506849dfb459e5fbef3"
+     "sha256": "1aa4c2c693b5c2953177c51a5d0a2145547982b52492581093b145b1e6ef411b"
     },
     {
      "key": "minhash/train/ind-hi-indiccorp/part-hi-1-p00208.numd.npy",
@@ -135,25 +134,25 @@
     },
     {
      "key": "parts/train/ind-hi-indiccorp/part-hi-1-p00208.parquet.json",
-     "bytes": 3584,
-     "sha256": "e5dd8502beb3d02621ba185ca91cc789d56fd13dd1a15cd80d9fca6903ccd8e2"
+     "bytes": 3674,
+     "sha256": "8b395089c7316b5347ecec8b736faba0fdb1bb04e88103b2fc5306d861559404"
     },
     {
      "key": "shards_summary.json",
      "bytes": 1663,
-     "sha256": "21035faf6a3e8ab5e8119d03d26eaa506ff35920251b625b99be3e69e27483d7"
+     "sha256": "e413b7b95085dcf56f408910334b7edf52789e1e6046f784470b5a9382b42da6"
     }
    ],
    "convert_again": {
-    "seconds_download_included": 6.4,
-    "peak_bytes": 330223616,
-    "peak_is": "peak working set (Windows)"
+    "seconds_download_included": 7.0,
+    "peak_memory_bytes": 331886592
    },
    "claim": {
     "part": "train/ind-hi-indiccorp/part-hi-1-p00208.parquet",
     "sha256": "f6b3e579c9efa9b42e1b13c359e268f6334d640935cf04b40fe941a1e7b539cb",
     "bytes": 16799603,
-    "rows": 48980
+    "rows": 48980,
+    "piece_sha256": "53e051217b403d0d9c126ed36aad783edc11c6401f180206b7fcf09646f51c88"
    },
    "piece": {
     "start": 26624000000,
@@ -174,12 +173,15 @@
    "clean_job_recorded_claim": {
     "bytes": 16799603,
     "part": "train/ind-hi-indiccorp/part-hi-1-p00208.parquet",
+    "piece_sha256": "53e051217b403d0d9c126ed36aad783edc11c6401f180206b7fcf09646f51c88",
     "rows": 48980,
     "schema": "part-claim-v1",
     "sha256": "f6b3e579c9efa9b42e1b13c359e268f6334d640935cf04b40fe941a1e7b539cb"
    },
    "same_part_as_the_run": true,
    "rows_into_the_cleaner_equal_the_parts_rows": true,
+   "piece_sha256_in_the_part_manifest": true,
+   "piece_sha256_in_the_done_marker": true,
    "pass": true
   },
   {
@@ -193,7 +195,7 @@
     "cleaning_pipeline_sha256": "f6648e9448fee6286a0402c11580d221eedb11e8e51b1d3c267d8718fe077388",
     "f2": "not run by decision",
     "f2_set_sha256": "",
-    "script_commit": "f30a502505560e8c786a4c2006444133d59e6e62",
+    "script_commit": "e1b320499ce8f7ed6e39d10b7ab5a3c00cff5163",
     "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
    },
    "pins_equal_pins_v1": true,
@@ -228,7 +230,7 @@
     {
      "key": "ind-hi-indiccorp-train-013376.json",
      "bytes": 1612,
-     "sha256": "c616d52bc24383f14b903c463712df636aacfea7fdbbfda9cb27530f2f79172e"
+     "sha256": "0645c5de9f23a8d4f4bbe8ca833afc7f0a2bcf6e02c7a521213641a53fca3091"
     },
     {
      "key": "ind-hi-indiccorp-train-013376.quality_report.json",
@@ -253,7 +255,7 @@
     {
      "key": "minhash/train/ind-hi-indiccorp/part-hi-2-p00000.json",
      "bytes": 1066,
-     "sha256": "faf3b50dcea2f82d5009ebce474ff9c3659897e672e7bae536232140ef0f11cd"
+     "sha256": "d387ab987e6053a485129d6714b5e089d495a05b3b747a61ab113bbf79dc7b25"
     },
     {
      "key": "minhash/train/ind-hi-indiccorp/part-hi-2-p00000.numd.npy",
@@ -277,25 +279,25 @@
     },
     {
      "key": "parts/train/ind-hi-indiccorp/part-hi-2-p00000.parquet.json",
-     "bytes": 3646,
-     "sha256": "c9deaafa1f975e2218ad279606f2135d660e222c1ba4db8d23ccb482006cb249"
+     "bytes": 3736,
+     "sha256": "f31c68b00488213d2fd50798c9cb5722c0125a6444f6e7226be2b9143c519c75"
     },
     {
      "key": "shards_summary.json",
      "bytes": 1670,
-     "sha256": "6c9fe75c23d94504c7d111b58e73458e300fbc924321b07138c7fb7d24637435"
+     "sha256": "92c001d5c702fe76726f5111be5a6d88e52b0a8766e73dc95cdadcb566592ff0"
     }
    ],
    "convert_again": {
-    "seconds_download_included": 16.9,
-    "peak_bytes": 834637824,
-    "peak_is": "peak working set (Windows)"
+    "seconds_download_included": 17.8,
+    "peak_memory_bytes": 832888832
    },
    "claim": {
     "part": "train/ind-hi-indiccorp/part-hi-2-p00000.parquet",
     "sha256": "8b0b9b1b95255ea5b3b29e139e6248c401d73a02c89f02bc18d710b7874704af",
     "bytes": 58444557,
-    "rows": 169327
+    "rows": 169327,
+    "piece_sha256": "8b121fda3c13a02a5e4283671f39013c87538e357b16dd7e70ab93a8721fe457"
    },
    "piece": {
     "start": 0,
@@ -316,16 +318,19 @@
    "clean_job_recorded_claim": {
     "bytes": 58444557,
     "part": "train/ind-hi-indiccorp/part-hi-2-p00000.parquet",
+    "piece_sha256": "8b121fda3c13a02a5e4283671f39013c87538e357b16dd7e70ab93a8721fe457",
     "rows": 169327,
     "schema": "part-claim-v1",
     "sha256": "8b0b9b1b95255ea5b3b29e139e6248c401d73a02c89f02bc18d710b7874704af"
    },
    "same_part_as_the_run": true,
    "rows_into_the_cleaner_equal_the_parts_rows": true,
+   "piece_sha256_in_the_part_manifest": true,
+   "piece_sha256_in_the_done_marker": true,
    "pass": true
   }
  ],
  "pieces_meet_at_the_joint": true,
  "files_left_in_the_work_folder": [],
- "seconds": 175.4
+ "seconds": 187.6
 }

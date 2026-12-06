@@ -7,7 +7,7 @@
  },
  "code_sha256": {
   "txt_pieces.py": "21b2b105cc971de572c8fa9757be6ae20fa0ad42acbb25319ebbf72ebc2d4ab8",
-  "txt_to_part.py": "f2409c18126a087c7cf086389c8e274c2650c0b136793fdfa66a08df9c0a1c9e",
+  "txt_to_part.py": "0629ecf6dc4fcb6b84a246168eac4804e8634cfc4893e567796e7904f2f8953f",
   "sample_check.py": "bbf98ffcd79e1092ba972ad2bcb16eb6d12220f3dd567fc818ccf92f80e216dd"
  },
  "doi_whole_pack": {
@@ -653,5 +653,5 @@
  ],
  "range_requests_by_the_converter": 78,
  "bytes_fetched_by_the_converter": 6870702,
- "seconds": 57.3
+ "seconds": 50.1
 }

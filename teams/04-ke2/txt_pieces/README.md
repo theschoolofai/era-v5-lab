@@ -14,9 +14,14 @@ points, and #1489 follows the rulings. On 6 Dec TSAI gave the converter to Team 
 | `sample_check.py` | The converter on a small public sample, with the byte-for-byte round trip (network) |
 | `stream_check.py` | Two real 128 MB pieces through stream_v1 with Team 1's clean and shards stages, and #1502's pin check (network, Team 1's environment) |
 | `real_boundaries.py` | Every piece boundary of the 10 IndicCorpV2 `.txt` files in `teams/02-data-b/supply/source_list_v1_files.csv`, by HTTP range requests (#1462) |
-| `../tests/test_txt_to_part.py` | 24 CPU tests of the converter (a server on 127.0.0.1, no other network) |
+| `../tests/test_txt_to_part.py` | 29 CPU tests of the converter (a server on 127.0.0.1, no other network) |
 | `../tests/test_txt_pieces.py` | 13 CPU tests of the rules |
 | `results/` | The logs and results of the checks below |
+
+Three small changes outside this folder carry the piece's sha256 on (TSAI on #1511), each with a test:
+`teams/01-data-a/pipeline/clean_job.py` keeps a claim's `piece_sha256` in the claim it records,
+`teams/01-data-a/shards/provenance.py` copies it into the part manifest's `clean.claim`, and
+`teams/02-data-b/pipeline/stream_v1.py` `done_record()` puts it in the done marker.
 
 ## The converter (`txt_to_part.py`)
 
@@ -46,12 +51,19 @@ python -I teams/04-ke2/txt_pieces/txt_to_part.py --list-parts ind-hi-indiccorp
   Under the week-1 rule the copies have one `doc_id`, and Team 1's `clean_job.py` refuses a part with a `doc_id` twice
   ("invalid text or duplicate doc_id": the first run here stopped on it). So the first copy is the row, and the later
   copies' stream offsets are its `repeats`: every line keeps its place, and the round trip stays exact. Copies in
-  different pieces stay separate rows; dedup across parts is Team 1's step.
+  different pieces stay separate rows; dedup across parts is Team 1's step. TSAI kept this on #1511 ("exact repeats would
+  be removed at dedup anyway"); the claim counts the repeats (`repeated_lines`), and a test checks the count against the
+  lines themselves.
 - **The claim:** `claim.json`, the `part-claim-v1` that `clean_job.py --claim` reads (part, sha256, bytes, rows; a test
-  runs Team 1's own `claimed()` on it), plus `piece`: its range; **`sha256`, the hash of its own bytes `[s, e)` as
-  downloaded** (TSAI ruling 3 on #1462); `owned`, the stream bytes its rows come from (from the first line start at or
-  after `s` to the first at or after `e`), with their sha256; the counts of lines, blank lines, non-empty lines, rows and
-  repeated lines; and the code's sha256.
+  runs Team 1's own `claimed()` on it), plus **`piece_sha256`, the hash of the piece's own bytes `[s, e)` as downloaded**
+  (TSAI ruling 3 on #1462), and `piece`: its range, the same hash, `owned` (the stream bytes its rows come from: from the
+  first line start at or after `s` to the first at or after `e`) with their sha256, the counts of lines, blank lines,
+  non-empty lines, rows and repeated lines, and the code's sha256.
+- **The piece's sha256 after the part stage** (TSAI on #1511): `clean_job.py` keeps `piece_sha256` in the claim it
+  records, the shards stage's `provenance.py` copies it into the part manifest (`parts/<split>/<pack>/<part>.json`,
+  `clean.claim.piece_sha256`; it copied only the claim's five fields before), and stream_v1's `done_record()` puts it in
+  the done marker (`piece_sha256`), so the hash can be checked after download. A claim without it (a parquet Hub file's)
+  is recorded as before and gives no such key; a malformed one is refused at each of the three steps.
 - **A round trip on every piece.** Before the claim is written, the part is read back: each row's `doc_id` must be its
   text's and appear once, and each text put at each of its places, with newline bytes everywhere else, must give the owned
   bytes exactly. Otherwise the part file is deleted and the stage fails with no claim. A line that is not valid UTF-8, or
@@ -89,23 +101,33 @@ Pieces are 128,000,000 bytes: "at most 128 MB" (briefing, section 4) whether MB 
 
 ### Tests (`results/test_txt_cpu.log`)
 
-37 CPU tests pass, none skipped: the converter's 24 and the rules' 13 (#1462, #1489). The converter's tests build a pack
+42 CPU tests pass, none skipped: the converter's 29 and the rules' 13 (#1462, #1489). The converter's tests build a pack
 with IndicCorpV2's shapes (one text cut into `hi-1`, `hi-2`, `hi-3` inside a line and inside a character; Devanagari,
 Gurmukhi and 4-byte characters; a blank line after every line; a line of spaces only) and check:
 - the part ids, and stream_v1's checks on the 627 real ones;
 - the parts hold `expected_documents()` row for row, at six piece sizes;
 - all the parts rebuild every file byte for byte, and the pieces' owned bytes tile the stream, at four piece sizes;
-- a line repeated in a piece is one row with its repeats, at four piece sizes;
-- the claim and the piece hash; Team 1's `claimed()` takes the claim; the same piece gives the same bytes;
+- a line repeated in a piece is one row with its repeats, at four piece sizes; and the repeats are counted: at five piece
+  sizes, each piece's `repeated_lines` equals the count made from the lines themselves and the offsets in `meta.repeats`;
+- the claim, the piece hash (`piece_sha256` and `piece.sha256`); Team 1's `claimed()` takes the claim and keeps
+  `piece_sha256`; the same piece gives the same bytes;
 - the last piece of `hi-1` reads into `hi-2`, and the first piece of `hi-2` skips that line;
 - invalid UTF-8, and a document lost on the way, stop the part and leave no file;
 - against a server on 127.0.0.1 that answers 503 once, closes once without an answer and cuts a body short, the range
   requests give the same parts as a local copy; a server that ignores Range, or names another file size, stops the download.
 
-Twelve deliberate breaks of `txt_to_part.py` were each caught: the line key taken as the offset in the file (16 tests
-fail); the files read apart (19); the piece hash taken over the wrong bytes (1); the file's url on every row (19); no
+Thirteen deliberate breaks of `txt_to_part.py` were each caught: the line key taken as the offset in the file (21 tests
+fail); the files read apart (24); the piece hash taken over the wrong bytes (1); the file's url on every row (24); no
 read-back round trip (1); a network error not retried (1); a 5xx not retried (1); a short body not continued (1); a
-whole-file answer accepted (1); the wrong language label (6); repeats not recorded (3); a repeated line written twice (3).
+whole-file answer accepted (1); `piece_sha256` left out of the claim (2); the wrong language label (6); repeats not
+recorded (6); a repeated line written twice (6).
+
+The three changes outside this folder have a test each: `teams/01-data-a/pipeline/tests/test_clean_job.py` (a claim with
+`piece_sha256` keeps it in the recorded claim, one without is recorded as before, a malformed one is refused),
+`teams/01-data-a/shards/tests/test_streaming_provenance.py` (the part manifest's `clean.claim` keeps it, also after the
+shards stage; a malformed one stops the part) and `teams/02-data-b/pipeline/test_stream_v1.py` (`DoneRecord`: the part
+manifest's `piece_sha256` goes into the done marker, a malformed one fails the part, a parquet part gets none).
+Their runs from the same commit: `test_clean_job.py` 131 passed (`results/test_clean_job_cpu.log`; left out are the 4 tests that force the `fork` start method, which the machine used here does not have: they fail the same way without these changes), `test_streaming_provenance.py` 60 passed (`results/test_streaming_provenance_cpu.log`), and `test_stream_v1.py` 196 passed on Linux (`results/test_stream_v1_cpu.log`).
 
 ### A small public sample, with the byte-for-byte round trip (`results/sample_check_indiccorpv2.json`)
 
@@ -117,7 +139,7 @@ whole-file answer accepted (1); the wrong language label (6); repeats not record
 | `ind-hi-indiccorp`, the `hi-1`/`hi-2` joint, at 1,000,000-byte pieces | `hi-1` piece 26661, `hi-2` piece 0 | The rows of both rebuild their owned bytes (stream offsets 26,661,001,391 to 26,662,097,408), equal to the same bytes fetched again. The line over the joint is one document of 2,728 bytes, in `hi-1`'s part, as #1462 measured; `hi-2`'s part starts after it |
 | the `hi-2`/`hi-3` joint, the same way | `hi-2` piece 26661, `hi-3` piece 0 | The same, with the line of 3,034 bytes over the joint that cuts ह |
 
-The converter made 78 range requests (6,870,702 bytes) for the four checks; 57.3 s.
+The converter made 78 range requests (6,870,702 bytes) for the four checks; 50.1 s.
 
 ### Two real 128 MB pieces through stream_v1 with Team 1's stages, and #1502's pin check (`results/stream_check_hi_joint.json`)
 
@@ -137,7 +159,8 @@ and the done marker.
 | shard, documents, tokens | `013312`, 48,477, 4,126,828 | `013376`, 167,588, 14,250,554 |
 | done marker pins | cleaner `5136c82d…`, tokenizer `e6b93a93…`: `pins_v1.json`'s | the same |
 | part the clean job recorded = a second conversion | yes (`f6b3e579…`) | yes (`8b0b9b1b…`) |
-| second conversion: seconds (download included), peak working set | 6.4 s, 315 MiB | 16.9 s, 796 MiB |
+| piece sha256 in the part manifest (`clean.claim`) and the done marker | yes, both (`53e05121…`) | yes, both (`8b121fda…`) |
+| second conversion: seconds (download included), peak memory | 7.0 s, 317 MiB | 17.8 s, 794 MiB |
 
 - **#1502's pin check passes on the converter's output.** Both parts have a done marker, which `done_record()` writes only
   when every manifest records `pins_v1.json`'s cleaner and tokenizer. Their `cleaning_pipeline_sha256` is `f6648e94…`, the
@@ -145,30 +168,45 @@ and the done marker.
 - The two pieces' owned bytes meet at stream offset 26,661,098,684: the line over the joint is in `hi-1`'s part, not in
   `hi-2`'s.
 - 16 files uploaded and read back for each part, the `.dump.md` left out (skip list); nothing left in the work folder.
-- **How it ran:** on a laptop CPU under Windows, from a checkout of the commit with LF line endings (in a CRLF checkout,
-  `clean.py`'s sha256 is not the pin), in Team 1's environment (`teams/01-data-a/jobs/2026-11-19-first-training/
+- **How it ran:** on a CPU machine, from a checkout of the commit with LF line endings (in a CRLF checkout, `clean.py`'s
+  sha256 is not the pin), in Team 1's environment (`teams/01-data-a/jobs/2026-11-19-first-training/
   requirements_pipeline.txt`: Python 3.12, pyarrow 23.0.1, numpy 2.4.3, pandas 2.3.3, tokenizers 0.23.3, tree-sitter
-  0.26.0, torch 2.13.0). `stream_v1.py run` locks its claims with `fcntl`, which Windows does not have, so `--mode steps`
-  made `run()`'s per-part calls in its order, without the claims: `check_upload_allow`, `check_worker_class`,
-  `script_commit_of`, `expected_pins`, then for each part `download` (no file), `input_sha256s`, `run_stages`,
-  `done_record`, `upload_verified` and the done marker. On a Linux worker, `--mode run` (the default) runs
-  `stream_v1.py run` itself.
+  0.26.0, torch 2.13.0). `stream_v1.py run` locks its claims with `fcntl`, which exists only on POSIX systems and not on
+  the machine used here, so `--mode steps` made `run()`'s per-part calls in its order, without the claims:
+  `check_upload_allow`, `check_worker_class`, `script_commit_of`, `expected_pins`, then for each part `download` (no
+  file), `input_sha256s`, `run_stages`, `done_record`, `upload_verified` and the done marker. On a Linux worker,
+  `--mode run` (the default) runs `stream_v1.py run` itself.
 
-## Open for TSAI and the production side
+## The queue line for a piece (proposal, TSAI on #1511)
 
-1. **Repeated lines.** One row per distinct line of a piece, its other places in `meta.repeats` (above). The other ways
-   out are a `doc_id` that also hashes the place, which changes the week-1 rule, or `clean_job.py` taking the same `doc_id`
-   twice. This keeps both rules as they are.
-2. **Where the piece hash goes after the part stage.** It is in `claim.json`'s `piece`. `clean_job.py` keeps only the
-   claim's five fields, so the hash does not reach the part manifest or the done marker; stream_v1's commands could copy it
-   into the done marker.
-3. **Queue lines for pieces.** make-queue writes one part per file. A piece needs `"files": []`, its own `first_shard`
-   and its pack's lane: `stream_check.queue_lines()` shows the shape, with the 627 pieces of `hi` at 64 shard numbers each
-   (40,128 in all) and lane `indic-hi`.
-4. **The other seven IndicCorpV2 packs** convert the same way (the `dg.txt` sample), but #1406's caps file lists them as
-   not queued (#1223, download not approved by TSAI), and of the IndicCorpV2 packs cleaner v1.3 knows only
-   `ind-hi-indiccorp` (`clean._FAMILY`), so `clean_job.py` would refuse the others until #1450 (cleaner v1.4, open) and its
-   pin are in.
+One queue line per piece, as `make-queue` writes one per file. The line `stream_check.py` ran for `hi-1` piece 208:
+
+```json
+{"part": "ind-hi-indiccorp--data__hi-1.txt--p00208", "worker": "shared", "files": [], "first_shard": 13312, "max_shards": 64, "lane": "indic-hi", "lane_cap_b": 12.4}
+```
+
+- `part`: the piece's part id. The store guard reads its pack from the text before `--`.
+- `worker`: the pack's worker class in `teams/02-data-b/supply/source_list_v1.csv`.
+- `files`: empty. stream_v1 downloads nothing for a piece: the part stage fetches the piece's bytes by range requests and
+  hashes them. (A pack small enough to be one piece, such as `dg.txt`, could list its file instead; `txt_to_part.py` then
+  reads it from `{in}`.)
+- `first_shard`, `max_shards`: the piece's place in the whole pack after the split times the pack's block, as TSAI's note
+  on #1422 asks for `--split-bytes`: `hi` has 627 pieces, so the block is 64 (`pack_block()`), and piece 208 of `hi-1` is
+  place 208, so 13,312; `hi-2` piece 0 is place 209, so 13,376. The 627 pieces use 40,128 shard numbers.
+- `lane`, `lane_cap_b`: the pack's lane and cap in #1406's caps file, as `make-queue --lanes` writes them (#1471).
+
+`stream_check.queue_lines()` writes these lines with stream_v1's own `assign_first_shards()` and `add_lanes()`;
+`check_part_ids()` and `check_worker_class()` take them as they are. A `make-queue --split-bytes` would write one such line
+per id that `txt_to_part.py --list-parts <pack>` prints.
+
+## TSAI's answers on #1511 (6 Dec)
+
+| Open point | TSAI's answer | Where it is here |
+|---|---|---|
+| Repeated lines | Keep one row per distinct line, the later offsets in `meta.repeats`; add a test that the repeats are counted | The converter, as before; `test_the_repeats_are_counted` |
+| Where the piece hash goes after the part stage | Into the part manifest and the done marker | `piece_sha256` in the claim, kept by `clean_job.py`, copied into the part manifest by `provenance.py`, put in the done marker by `stream_v1.py`; checked on the two real pieces |
+| Queue lines for pieces | Propose the shape in this PR, with one example line | The section above |
+| The other seven IndicCorpV2 packs | Stay unqueued for now | Nothing queued. They convert the same way (the `dg.txt` sample); cleaner v1.3 knows only `ind-hi-indiccorp` of them (#1450 adds the others) |
 
 ## The real files (`results/real_boundaries_indiccorpv2.json`, #1462)
 
@@ -214,7 +252,7 @@ over-long line stop the piece; the plan covers each file with pieces of at most 
 |---|---|---|
 | Joining `hi-1/2/3`: read apart, the line at the `hi-1`/`hi-2` joint becomes two documents with no error, and the line at the `hi-2`/`hi-3` joint cannot decode | Read `hi-1`, `hi-2` and `hi-3` as one stream | Rule 5; `join=True` in `txt_pieces.py` and always in `txt_to_part.py`; the joints in the sample and the stream check |
 | "Line number counted over the whole file": a piece cannot know its line number without reading every piece before it | Use the byte offset in the whole stream as the line key | Rule 3; `stream_offset` in every row's `meta` |
-| The download check for a piece: the source list has one sha256 per whole file (`hi-1.txt` is `9c9dfed0…`), which a worker that fetches 128 MB of a 26.7 GB file cannot check | Record a hash per piece after download | `piece.sha256` in the claim: the sha256 of the piece's own bytes `[s, e)` as downloaded, which does not depend on how far past `e` the worker read to finish its last line. Checked against the file on the `dg.txt` sample |
+| The download check for a piece: the source list has one sha256 per whole file (`hi-1.txt` is `9c9dfed0…`), which a worker that fetches 128 MB of a 26.7 GB file cannot check | Record a hash per piece after download | `piece_sha256` in the claim, the part manifest and the done marker (TSAI on #1511): the sha256 of the piece's own bytes `[s, e)` as downloaded, which does not depend on how far past `e` the worker read to finish its last line. Checked against the file on the `dg.txt` sample |
 | Lines of spaces only | Keep them (do not drop) | Rule 1 |
 
 ## Commands (from the lab root)
@@ -225,6 +263,9 @@ python -B teams/04-ke2/txt_pieces/sample_check.py --json teams/04-ke2/txt_pieces
 python -I teams/04-ke2/txt_pieces/stream_check.py --mode steps --work out/t04-txt \
     --json teams/04-ke2/txt_pieces/results/stream_check_hi_joint.json
 python -B teams/04-ke2/txt_pieces/real_boundaries.py --json teams/04-ke2/txt_pieces/results/real_boundaries_indiccorpv2.json
+python -B -m pytest -p no:cacheprovider -q teams/01-data-a/pipeline/tests/test_clean_job.py
+python -B -m pytest -p no:cacheprovider -q teams/01-data-a/shards/tests/test_streaming_provenance.py
+(cd teams/02-data-b/pipeline && python3 test_stream_v1.py)
 ```
 
 The converter and its tests need pyarrow and pytest; the test of Team 1's `claimed()` is skipped where `clean_job.py` does
