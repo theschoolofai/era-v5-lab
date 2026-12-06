@@ -46,6 +46,11 @@ Examples (Git Bash, from a folder next to a lab checkout):
   # 4. validation shards (Team 1's B4 format): same table as --packs, from the shards' tokens
   python val_bpb.py --shards b4-validation-test-pack-2 ... --out out_shards
 
+  # 5. the final dictionary (#1510): a folder with its plain byte table, read by Team 5's Artifacts (#1528); both
+  #    flags are required with a folder and refused with an .npz; --pos-dim must equal the model config's ke_max_pos
+  python val_bpb.py --shards <shards> --byte-table <dictionary>/byte_table --duplicate-rows <dictionary>/docs/duplicate_rows.tsv \\
+      --pos-dim <ke_max_pos> --tokenizer <dictionary tokenizer.json> --tokenizer-sha256 <its sha256> ... --out out_dictionary
+
 Writes <out>/val_bpb.json (every number, with the hashes and settings) and <out>/val_bpb.md (the tables).
 On CUDA it scores under bf16 autocast, as train_week2.py does; on CPU in float32.
 """
@@ -143,9 +148,16 @@ def load_model_config(path: Path) -> dict:
     return doc["config"]["model"] if "config" in doc else doc.get("model", doc)
 
 
+def table_kwargs(a) -> dict:
+    """--duplicate-rows and --pos-dim for Team 5's Artifacts (#1528), only those given: a .npz call stays the same call,
+    and Artifacts itself checks the pairing (a plain byte table folder needs both, a .npz takes neither)."""
+    given = {"duplicate_rows": getattr(a, "duplicate_rows", None), "pos_dim": getattr(a, "pos_dim", None)}
+    return {key: value for key, value in given.items() if value is not None}
+
+
 def load_artifacts(t5: Team5, a, m: dict):
     return t5.Artifacts(a.tokenizer, a.byte_table, expected_tokenizer_sha=a.tokenizer_sha256,
-                        expected_vocab=m["vocab_size"])
+                        expected_vocab=m["vocab_size"], **table_kwargs(a))
 
 
 def build_model(t5: Team5, m: dict, art, a):
@@ -563,6 +575,9 @@ def markdown(doc: dict) -> str:
     if h["weights"]["random_init"]:
         lines += ["**RANDOM WEIGHTS: a plumbing test. These numbers mean nothing.**", ""]
     lines += [f"- tokenizer sha256 `{h['tokenizer_sha256']}`, byte table sha256 `{h['byte_table_sha256']}`",
+              *([f"- plain byte table (its byte_table.sha256 text is hashed above), {h['pos_dim']} bytes per row; "
+                 f"duplicate rows `{h['duplicate_rows']}` sha256 `{h['duplicate_rows_sha256']}`"]
+                if h.get("byte_table_format") == "plain" else []),
               f"- model config `{h['model_config']}` (sha256 `{h['model_config_sha256'][:16]}…`), "
               f"weights: `{h['weights'].get('weights_sha256', 'random init')}`",
               f"- rule: {h.get('rule', 'lab')} ({h.get('metric', '')})",
@@ -642,7 +657,13 @@ def parse(argv=None):
     ap.add_argument("--model-config", type=Path, required=True, help="the run's manifest.json (its config.model)")
     ap.add_argument("--tokenizer", type=Path, required=True, help="frozen p1536 tokenizer.json")
     ap.add_argument("--tokenizer-sha256", default=P1536_SHA256)
-    ap.add_argument("--byte-table", type=Path, help=f"default: <repo>/{BYTE_TABLE}")
+    ap.add_argument("--byte-table", type=Path, help=f"Team 4's raw table (.npz), or a folder with a dictionary's plain "
+                    f"byte table (the final dictionary, #1510; read by Team 5's Artifacts, #1528) with --duplicate-rows and "
+                    f"--pos-dim; default: <repo>/{BYTE_TABLE}")
+    ap.add_argument("--duplicate-rows", type=Path, help="with a plain byte table folder: its duplicate_rows.tsv (#1510's "
+                    "docs/duplicate_rows.tsv); no default")
+    ap.add_argument("--pos-dim", type=int, help="with a plain byte table folder: the head's bytes per row, the model "
+                    "config's ke_max_pos; no default")
     ap.add_argument("--pack-table", type=Path, help=f"default: <repo>/{PACK_TABLE}")
     w = ap.add_mutually_exclusive_group(required=True)
     w.add_argument("--checkpoint", type=Path, help="train_week2.py checkpoint.pt (state['model'] is loaded strictly)")
@@ -689,6 +710,9 @@ def main(argv=None) -> int:
     art = load_artifacts(t5, a, m)
     if len(art.lengths) != vocab:
         sys.exit(f"the byte table has {len(art.lengths):,} rows, the model config's vocab_size is {vocab}")
+    plain = Path(a.byte_table).is_dir()  # a plain byte table folder (#1528), not Team 4's .npz
+    if plain and art.pos_dim != m.get("ke_max_pos"):
+        sys.exit(f"--pos-dim {art.pos_dim} differs from the model config's ke_max_pos {m.get('ke_max_pos')}")
     model, weights = build_model(t5, m, art, a)
     amp, precision = autocast_for(a.device)
     seq_len = int(m["block_size"])
@@ -708,7 +732,11 @@ def main(argv=None) -> int:
             "rule": a.rule,
             "segmentation": f"bpb@tokwin ({seq_len}-token windows)",
             "tokenizer": shown(a.tokenizer, a.repo), "tokenizer_sha256": art.tokenizer_sha,
-            "byte_table": shown(a.byte_table, a.repo), "byte_table_sha256": sha256_file(a.byte_table),
+            "byte_table": shown(a.byte_table, a.repo),
+            # .npz: the file's sha256; plain folder: Team 5's table_file_sha256, the sha256 of its byte_table.sha256 text
+            "byte_table_sha256": art.table_file_sha if plain else sha256_file(a.byte_table),
+            **({"byte_table_format": "plain", "duplicate_rows": shown(a.duplicate_rows, a.repo),
+                "duplicate_rows_sha256": art.duplicate_rows_sha, "pos_dim": art.pos_dim} if plain else {}),
             "model_config": shown(a.model_config, a.repo), "model_config_sha256": sha256_file(a.model_config),
             "pack_table_sha256": sha256_file(a.pack_table) if (a.packs or a.shards) else None,
             "input": shown(a.packs or a.shards or a.jsonl, a.repo), "sources": shown(a.sources, a.repo),
