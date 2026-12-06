@@ -98,6 +98,14 @@ encoder are not public yet, so this was checked with a synthetic dictionary of t
 - Memory: Team 5 scores the exact head 512 tokens at a time. At 1,131,084 ids that peaks at 9.2 GiB on CPU in float32
   (2.2 GiB with `--max-batch-tokens 64`). The bits do not change with the batch size.
 - The outputs record `vocab_size` and the number of scored ids above p1536 (`ids_above_p1536`), per pack and in total.
+- The independent scorer agrees at this size. `harness_lab/verify_bpb_scorer.py` (`independent_bpb(encode=...)`) and
+  `val_bpb.py --shards --rule lab` score the same checkpoint and the same production-encoded ids: tokens, bytes and ids
+  above p1536 equal, bits within 1.3e-09 relative (`harness_lab/tests/test_bpb_scorer_vocab1m.py`, 4 tests, CPU, 4.0 GiB,
+  log `harness_lab/logs/bpb_scorer_vocab1m_cpu.log`). Before this the independent scorer scored `tokenizer.json` ids
+  against a 1,131,084-id model without stopping; it now stops by the same rule as the text modes above, and names an id
+  outside the vocabulary. It still computes a full window of logits at once: at 2,048 tokens and 1,131,084 ids that is
+  8.6 GiB of float32 logits before the log-softmax copy (arithmetic, not measured), so a real production checkpoint
+  needs a GPU or a shorter window there.
 
 ## Checks done (29 Nov to 1 Dec)
 
