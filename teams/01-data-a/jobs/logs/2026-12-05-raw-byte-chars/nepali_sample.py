@@ -3,20 +3,29 @@ by HTTP range) and ind-ne-indiccorp (eight 1 MiB ranges of IndicCorpV2's ne.txt,
 the danda after a word (with U+202F, a space, a no-break space or nothing). Nothing is saved but the counts; no document
 text is printed or written.
 
+The ranges are read through range_read.py: each file's size must equal the source list's bytes, and a short range is
+asked again. A window inside a line longer than itself is read on until it holds a whole line (listed in the output).
+A range still short, a window with no whole line in 16 MiB, or text that is not UTF-8 stops the run with the file and
+the byte offset (or row group). Then the script prints FAILED, writes no result and exits 1.
+
   python3 -I -B nepali_sample.py <out.json>
 """
 import io
 import json
 import sys
 import time
-import urllib.request
+from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-FW2 = ("HuggingFaceFW/fineweb-2", "af9c13333eb981300149d5ca60a8e9d659b276b9", "data/npi_Deva/train/000_00000.parquet", 4843391525)
-IC = ("ai4bharat/IndicCorpV2", "2d7285e6ce14fdb3fb2449c9f89427b9f582ac3f", "data/ne.txt", 14773136386)
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # -I leaves the script's folder off the path
+import range_read as rr  # noqa: E402
+
+FW2 = ("HuggingFaceFW/fineweb-2", "af9c13333eb981300149d5ca60a8e9d659b276b9", "data/npi_Deva/train/000_00000.parquet")
+IC = ("ai4bharat/IndicCorpV2", "2d7285e6ce14fdb3fb2449c9f89427b9f582ac3f", "data/ne.txt")
+RANGES, RANGE_BYTES = 8, 2**20
 CAP = 150 * 2**20  # stop before downloading more than this
 PATTERNS = {
     "nnbsp": r"\x{202F}",
@@ -33,51 +42,6 @@ PATTERNS = {
     "danda_after_letter_nbsp": r"[\pL\pM]\x{00A0}\x{0964}",
     "danda_after_letter_none": r"[\pL\pM]\x{0964}",
 }
-fetched = 0
-
-
-def url(hub, rev, path):
-    return f"https://huggingface.co/datasets/{hub}/resolve/{rev}/{path}"
-
-
-def get_range(u, start, end):
-    global fetched
-    if fetched + (end - start + 1) > CAP:
-        raise RuntimeError(f"download cap reached at {fetched} bytes")
-    req = urllib.request.Request(u, headers={"Range": f"bytes={start}-{end}", "User-Agent": "era-v5-lab-count/1"})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        data = r.read()
-    fetched += len(data)
-    return data
-
-
-class HTTPFile(io.RawIOBase):
-    """A seekable read-only file over HTTP range requests, for pyarrow to read a Parquet footer and chosen column chunks."""
-
-    def __init__(self, u, size):
-        self.u, self.size, self.pos = u, size, 0
-
-    def readable(self):
-        return True
-
-    def seekable(self):
-        return True
-
-    def tell(self):
-        return self.pos
-
-    def seek(self, off, whence=0):
-        self.pos = off if whence == 0 else self.pos + off if whence == 1 else self.size + off
-        return self.pos
-
-    def readinto(self, b):
-        n = min(len(b), self.size - self.pos)
-        if n <= 0:
-            return 0
-        data = get_range(self.u, self.pos, self.pos + n - 1)
-        b[: len(data)] = data
-        self.pos += len(data)
-        return len(data)
 
 
 def counts(arr):
@@ -89,31 +53,41 @@ def counts(arr):
     return out
 
 
-def fw2():
-    f = io.BufferedReader(HTTPFile(url(*FW2[:3]), FW2[3]), buffer_size=4 * 2**20)
-    pf = pq.ParquetFile(f)
+def fw2(ranges):
+    f = rr.HubFile(*FW2)
+    pf = pq.ParquetFile(io.BufferedReader(rr.HTTPFile(f, ranges), buffer_size=4 * 2**20))
     n = pf.metadata.num_row_groups
     groups = sorted({0, n // 2})
-    texts = pa.concat_arrays([pf.read_row_group(g, columns=["text"]).column(0).combine_chunks() for g in groups])
+    texts = pa.concat_arrays([rr.valid_utf8(f, f"row group {g}", pf.read_row_group(g, columns=["text"]).column(0)
+                                            .combine_chunks()) for g in groups])
     return {"row_groups_read": groups, "row_groups_in_file": n, "rows_in_file": pf.metadata.num_rows, **counts(texts)}
 
 
-def indiccorp():
-    u, size, step = url(*IC[:3]), IC[3], IC[3] // 8
-    lines = []
-    for k in range(8):
-        start = k * step
-        raw = get_range(u, start, start + 2**20 - 1)
-        body = raw[raw.find(b"\n") + 1: raw.rfind(b"\n")]  # whole lines only
-        lines.extend(x for x in body.decode("utf-8", errors="replace").split("\n") if x.strip())
-    return {"ranges": 8, "range_bytes": 2**20, **counts(pa.array(lines, pa.large_string()))}
+def indiccorp(ranges):
+    f = rr.HubFile(*IC)
+    step = f.size // RANGES
+    lines = pa.concat_arrays([rr.window(ranges, f, k * step, RANGE_BYTES)[0] for k in range(RANGES)])
+    return {"ranges": RANGES, "range_bytes": RANGE_BYTES, **counts(lines)}
+
+
+def main(argv=None, ranges=None):
+    argv = sys.argv[1:] if argv is None else argv
+    ranges = ranges or rr.Ranges(CAP)
+    t0 = time.monotonic()
+    try:
+        result = {"ind-ne-fw2": fw2(ranges), "ind-ne-indiccorp": indiccorp(ranges)}
+    except rr.ReadError as e:
+        print(f"FAILED {e}", file=sys.stderr)
+        return 1
+    result["meta"] = {"bytes_downloaded": ranges.fetched, "range_requests": ranges.requests,
+                      "range_retries": ranges.retries, "windows_read_on": ranges.read_on,
+                      "seconds": round(time.monotonic() - t0, 1),
+                      "fw2_revision": FW2[1][:8], "indiccorp_revision": IC[1][:8]}
+    with open(argv[0], "w", encoding="utf-8") as fh:
+        json.dump(result, fh, indent=1)
+    print(json.dumps(result))
+    return 0
 
 
 if __name__ == "__main__":
-    t0 = time.monotonic()
-    result = {"ind-ne-fw2": fw2(), "ind-ne-indiccorp": indiccorp()}
-    result["meta"] = {"bytes_downloaded": fetched, "seconds": round(time.monotonic() - t0, 1), "fw2_revision": FW2[1][:8],
-                      "indiccorp_revision": IC[1][:8]}
-    with open(sys.argv[1], "w", encoding="utf-8") as fh:
-        json.dump(result, fh, indent=1)
-    print(json.dumps(result))
+    sys.exit(main())

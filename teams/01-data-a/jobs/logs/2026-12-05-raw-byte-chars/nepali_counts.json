@@ -35,7 +35,7 @@
  "ind-ne-indiccorp": {
   "ranges": 8,
   "range_bytes": 1048576,
-  "docs": 14305,
+  "docs": 14306,
   "nnbsp": 801,
   "nnbsp_docs": 274,
   "nnbsp_between_letters": 0,
@@ -63,7 +63,10 @@
  },
  "meta": {
   "bytes_downloaded": 27667204,
-  "seconds": 17.9,
+  "range_requests": 13,
+  "range_retries": 0,
+  "windows_read_on": [],
+  "seconds": 16.1,
   "fw2_revision": "af9c1333",
   "indiccorp_revision": "2d7285e6"
  }
