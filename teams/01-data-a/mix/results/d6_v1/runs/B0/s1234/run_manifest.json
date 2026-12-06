@@ -161,7 +161,7 @@
  "grad_clip": 1.0,
  "torch": "2.15.0+cu132",
  "device": "cuda",
- "device_name": "NVIDIA H100 80GB HBM3",
+ "device_name": "one 80 GB GPU",
  "first_step_loss": 11.901062965393066,
  "final": {
   "step": 6103,
