@@ -11,6 +11,9 @@ teams/10-post-training/results/lab5_rollout_check.md) and so writes <role>.score
         --tokenizer <tokenizer.json> --tokenizer-sha256 <sha256> --byte-table <raw table .npz> --cache <eval cache> \\
         --max-batch-tokens <tokens, at least the model's block_size>
 
+    The final dictionary (#1510) is a plain byte table folder: --byte-table <folder> --duplicate-rows <tsv>
+    --pos-dim <the model's ke_max_pos>; both flags go on to minibench_lab.py as given.
+
 - One job scores every file with the same device, dtype and hardware, so a run and its bf16 control run belong to one
   job (repeat --check-dir). rollout_check.py refuses two score files that differ in any of them.
 - Oldest step first, across all check folders: the trainer exports no more steps while max_pending of them still hold
@@ -42,6 +45,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import eval_watcher as ew  # noqa: E402  stdlib only
+import table_args  # noqa: E402  stdlib only
 
 MINIBENCH = HERE / "minibench_lab.py"
 LOG = "team9_scorer.jsonl"
@@ -106,7 +110,7 @@ def minibench_argv(job: Job, a) -> list[str]:
             "--model-config", str(job.model_config), "--weights-safetensors", str(job.weights),
             "--weights-sha256", job.sha256, "--step", str(job.step), "--out", str(job.out),
             "--tokenizer", str(a.tokenizer), "--tokenizer-sha256", a.tokenizer_sha256, "--byte-table", str(a.byte_table),
-            "--max-batch-tokens", str(a.max_batch_tokens)]
+            "--max-batch-tokens", str(a.max_batch_tokens), *table_args.table_argv(a)]
     for cache in a.cache:
         argv += ["--cache", str(cache)]
     if a.heldout_root:
@@ -228,7 +232,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
     p.add_argument("--tokenizer", type=Path, required=True)
     p.add_argument("--tokenizer-sha256", required=True)
-    p.add_argument("--byte-table", type=Path, required=True)
+    p.add_argument("--byte-table", type=Path, required=True, help=table_args.BYTE_TABLE_HELP)
+    table_args.add_table_args(p)
     p.add_argument("--cache", type=Path, action="append", required=True)
     p.add_argument("--heldout-root", type=Path)
     p.add_argument("--max-batch-tokens", type=int, required=True,
