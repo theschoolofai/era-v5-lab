@@ -665,7 +665,15 @@ def test_no_clean_job_summary_means_no_shard_stage(tmp_path, shard_config, tsai_
                                               "overlap the EOS 999 or the reserved block 990 to 999"),
                                              ({"forced_rows": 2, "forced_start": 900, "forced_placeholders_file": 5}, "forced_placeholders_file 5 is not a path"),
                                              ({"forced_rows": 2, "forced_start": 900, "forced_placeholders_file": "/no/such/spec.json"},
-                                              "forced rows: /no/such/spec.json")])
+                                              "forced rows: /no/such/spec.json"),
+                                             ({"forced_rows": 2, "forced_start": 900, "forced_placeholders_file": ""},
+                                              "forced_placeholders_file '' is not a path"),
+                                             ({"forced_rows": 2, "forced_start": 900, "forced_placeholders_file": "   "},
+                                              "forced_placeholders_file '   ' is not a path"),
+                                             ({"forced_rows": None}, "forced rows None is not a whole number"),
+                                             ({"forced_rows": False}, "forced rows False is not a whole number"),
+                                             ({"forced_rows": "2", "forced_start": 900, "forced_placeholders_file": "x.json"},
+                                              "forced rows '2' is not a whole number")])
 def test_the_shards_config_is_checked_before_anything_runs(tmp_path, shard_config, change, message):
     cfg = json.loads(shard_config.read_text(encoding="utf-8"))
     cfg["stages"]["shards"].update(change)

@@ -76,9 +76,13 @@ apply, f2, survivor_loss and ledger always run. f2 takes "script" (default teams
 documents in flight). shards takes "tokenizer" (required: G3's frozen tokenizer.json, p1536), "vocab_size", "eos_id" and
 "tokenizer_sha256" (all three required: the tokenizer's vocabulary size, its EOS id and its sha256, which go to every writer and to
 the check of the shards; nothing about the tokenizer is wired into the shard scripts), "special_start" (optional: the first id
-of a block of reserved ids, up to the end of the vocabulary, that may not occur in a document), "forced_rows", "forced_start" and "forced_placeholders_file" (all three or none: the forced
+of a block of reserved ids, up to the end of the vocabulary, that may not occur in a document), "special_end" (optional, with special_start: the id after the block's last one, when ordinary ids follow
+the block, as in a dictionary whose reserved ids sit inside the vocabulary; default: the end of the vocabulary), "forced_rows", "forced_start" and
+"forced_placeholders_file" (all three or none: the forced
 rows, the placeholder text of masked data; how many, the first id, and the dictionary's spec.json or MANIFEST.json, whose
-forced_placeholders list gives each row's text in id order; no default, the rows are not the last ids), "dataset_version" (required: the
+forced_placeholders list gives each row's text in id order; no default, the rows are not the last ids; the check runs through tokenizers, so on the
+real indic3 export, where the forced rows are plain pieces with no merges and four have no entry, the shards stage cannot pass it until the byte-table and
+encoder path lands: do not leave forced_rows out to get a run through), "dataset_version" (required: the
 corpus release written into every shard manifest, e.g. "corpus-v1" for the first training shards or "sample"; with
 "any_tokenizer" it is "test" and may be left out), and optionally "script" (default
 teams/01-data-a/shards/run_shards.py), "out" (default <run>/shards), "tokens", "packs" (only these packs), "pack_table", "workers" (packs written at the same time, default 1: each pack's parts stay in
@@ -749,10 +753,10 @@ class Run:
                 raise Stop(f"config: stages.shards.{key} is missing: the shard scripts hold no tokenizer values, so the config gives them")
         try:
             forced_file = spec.get("forced_placeholders_file")
-            if forced_file is not None and not isinstance(forced_file, str):
-                raise ValueError(f"forced rows: forced_placeholders_file {forced_file!r} is not a path")
+            if forced_file is not None and (not isinstance(forced_file, str) or not forced_file.strip()):  # "" is not "not given"
+                raise ValueError(f"forced rows: forced_placeholders_file {forced_file!r} is not a path (a non-empty string)")
             return verify_shards.make_spec(spec["vocab_size"], spec["eos_id"], spec["tokenizer_sha256"], spec.get("special_start"), spec.get("special_end"),
-                                           spec.get("forced_rows", 0), spec.get("forced_start"), str(path(forced_file)) if forced_file else None)
+                                           spec.get("forced_rows", 0), spec.get("forced_start"), str(path(forced_file)) if forced_file is not None else None)
         except ValueError as e:
             raise Stop(f"config: stages.shards: {e}")
 

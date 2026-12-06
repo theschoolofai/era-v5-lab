@@ -165,6 +165,57 @@ def test_a_run_records_the_strings_not_the_path_of_the_file(tmp_path):
     assert vs.forced_placeholders_sha256(one) == vs.forced_placeholders_sha256(same) != vs.forced_placeholders_sha256(other)
 
 
+@pytest.mark.parametrize("rows", [False, 0.0, 1.0, "", "12", [], [12], None, -1])
+@pytest.mark.parametrize("start, file", [(None, None), (FORCED_START, "x.json")])
+def test_forced_rows_must_be_a_whole_number_and_a_falsy_value_does_not_switch_the_checks_off(rows, start, file):
+    """`forced_rows or 0` once turned False, 0.0, "" and [] into "no forced rows" before any check ran."""
+    with pytest.raises(ValueError, match="forced rows .* is not a whole number, 0 or more"):
+        vs.make_spec(VOCAB, EOS_ID, "0" * 64, SPECIAL_START, BASE_VOCAB, rows, start, file)
+
+
+def test_zero_and_the_default_are_no_forced_rows():
+    for s in (vs.make_spec(VOCAB, EOS_ID, "0" * 64, SPECIAL_START, BASE_VOCAB), vs.make_spec(VOCAB, EOS_ID, "0" * 64, SPECIAL_START, BASE_VOCAB, 0)):
+        assert (s.forced_rows, s.forced_start, s.forced_file, s.forced_words) == (0, None, None, ())
+
+
+@pytest.mark.parametrize("file", ["", "   ", 5, 1.5, [], b"spec.json"])
+@pytest.mark.parametrize("rows, start", [(0, None), (FORCED_N, FORCED_START)])
+def test_an_empty_or_odd_placeholders_path_is_refused_not_ignored(rows, start, file):
+    with pytest.raises(ValueError, match="the placeholders file .* is not a path"):
+        vs.make_spec(VOCAB, EOS_ID, "0" * 64, SPECIAL_START, BASE_VOCAB, rows, start, file)
+
+
+def test_the_command_line_refuses_an_empty_placeholders_path():
+    ap = argparse.ArgumentParser()
+    vs.add_spec_arguments(ap)
+    a = ap.parse_args(["--vocab-size", str(VOCAB), "--eos-id", str(EOS_ID), "--tokenizer-sha256", "0" * 64, "--forced-rows", "12",
+                       "--forced-start", str(FORCED_START), "--forced-placeholders", ""])
+    with pytest.raises(SystemExit, match="is not a path"):
+        vs.spec_from_args(a)
+
+
+def test_the_spec_keeps_the_strings_it_read_whatever_the_file_does_afterwards(tmp_path):
+    """The strings are read once, in make_spec: the check and the recorded sha256 are the ones of that list."""
+    s = indic3_spec(tmp_path)
+    before = (vs.forced_placeholders_sha256(s), vs.forced_row_problems(FakeTok(), s))
+    assert s.forced_words == tuple(FORCED) and before[1] == []
+    path = Path(s.forced_file)
+    path.write_text(json.dumps({"forced_placeholders": FORCED[:5]}), encoding="utf-8")  # shortened
+    assert (vs.forced_placeholders_sha256(s), vs.forced_row_problems(FakeTok(), s)) == before
+    path.write_text(json.dumps({"forced_placeholders": [f"<{c}>" for c in "ABCDEFGHIJKL"]}), encoding="utf-8")  # another list of the same length
+    assert (vs.forced_placeholders_sha256(s), vs.forced_row_problems(FakeTok(), s)) == before
+    path.unlink()  # gone
+    assert (vs.forced_placeholders_sha256(s), vs.forced_row_problems(FakeTok(), s)) == before
+
+
+def test_a_spec_with_other_strings_than_rows_says_so_and_does_not_skip_rows(tmp_path):
+    s = indic3_spec(tmp_path)
+    short = vs.forced_row_problems(FakeTok(), s._replace(forced_words=s.forced_words[:5]))
+    assert short == ["forced rows: the spec has 12 forced rows and 5 placeholder strings"]
+    longer = vs.forced_row_problems(FakeTok(), s._replace(forced_words=s.forced_words + ("<X>",)))
+    assert longer == ["forced rows: the spec has 12 forced rows and 13 placeholder strings"]
+
+
 # --- end to end, at the full size of the final dictionary (V = 1,287,967) ------------------------------------------------------
 def build_indic3(path):
     """The stand-in tokenizer.json in indic3's layout: ids 0 to 1,131,071 ordinary (the reserved block 130,725 to 131,071 and the
