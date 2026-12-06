@@ -39,7 +39,7 @@ evidence/                    B4 leak, F2 and canary checks of the 73 proxy shard
 
 ## The evidence files (7 files, in the repo)
 
-The per-document scores, training curves, composition file, check-run scores, D5 and D7 run files and the table of D6 train document ids are in `teams/01-data-a/mix/evidence/`, each with its sha256 in `teams/01-data-a/mix/evidence/README.md` (they were on the release `d6-v1` of `sourav-dhar/era-v5-lab` before; the hashes are the same).
+The per-document scores, training curves, composition file, check-run scores, D5 and D7 run files and the table of D6 train document ids are in `teams/01-data-a/mix/evidence/`, each with its sha256 in `teams/01-data-a/mix/evidence/README.md` (they were on the release `d6-v1` of `sourav-dhar/era-v5-lab` before). Five of the seven files have the same sha256 as the release assets; the two run archives, `d5_runs_v2.tar.gz` and `d7_runs_v1.tar.gz`, were re-packed for this PR, so their sha256 differs from the release assets (old and new values are in that README).
 
 The `run_manifest.json` files under `runs/` were scrubbed of the device name only (`device_name` is `one 80 GB GPU`; no other field changed); the old and new sha256 of each are in the same README.
 

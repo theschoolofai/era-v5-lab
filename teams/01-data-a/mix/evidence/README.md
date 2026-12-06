@@ -49,12 +49,12 @@ The 22 files `teams/01-data-a/mix/results/d6_v1/runs/<arm>/s<seed>/run_manifest.
 
 ## The D5 and D7 archives were re-packed
 
-These two archives differ from the assets of the `d6-v1` release. Two things were changed in them, and nothing else:
+These two archives differ from the assets of the `d6-v1` release. The archives as first released carried the GPU model name in the `device_name` field of 9 run manifests, and a default path in `recompute_d7.py` that began with a home folder. Both were removed; the archives in this folder name no GPU model and no home folder (checked by listing and searching every member, `.gz` members included).
 
-- The 9 run manifests inside (6 in `d5_runs_v2.tar.gz`, 3 in `d7_runs_v1.tar.gz`) were scrubbed of `device_name` only, as was done for the D6 manifests above. The 8 that named an H100 now say `"one 80 GB GPU"`; the 1 that named an H200 (`B0+d5_drop_b20-e92365b1`, seed 1235, the single larger-memory card) now says `"one 141 GB GPU"`. Each manifest was read as JSON next to its old copy, and the two are equal apart from that one value.
-- The default path in `recompute_d7.py` (D7 archive) was made relative: `'/Users/sourav/Workspace/era-v5-data/d6-runs'` became `'d6-runs'`. Nothing else in the script changed, and it still takes the runs folder as its first argument. Run on the same data before and after, it prints the same output and writes the same `d7_recompute.csv`.
+- The contents changed in two ways. First, in the 9 run manifests inside (6 in `d5_runs_v2.tar.gz`, 3 in `d7_runs_v1.tar.gz`) only `device_name` was changed: it now says `"one 80 GB GPU"` in 8 of them and `"one 141 GB GPU"` in the one run whose card had more memory (`B0+d5_drop_b20-e92365b1`, seed 1235). Each manifest was read as JSON next to its old copy, and the two are equal apart from that one value. Second, the default runs-folder path in `recompute_d7.py` (D7 archive) was made relative: it is now `'d6-runs'`. Nothing else in the script changed, and it still takes the runs folder as its first argument. Run on the same data before and after, it prints the same output and writes the same `d7_recompute.csv`.
+- The archive containers were also rewritten. The tar owner fields (user and group ids and names) were cleared to 0 and no names, and the gzip header was rewritten with mtime 0. These are not file contents, but they are the reason the whole-file sha256 differs.
 
-Every other member (32 of the 38 files in the D5 archive, 17 of the 21 in the D7 archive) has the same bytes as before. Both archives keep the original member order, mtimes and modes, with the owner fields set to 0 and no names. The archives therefore have new sha256 values, and the old ones (those of the release assets) are given here in case someone cites them:
+Every other member (32 of the 38 files in the D5 archive, 17 of the 21 in the D7 archive) has the same bytes as before. Both archives keep the original member order, member mtimes and modes. The archives therefore have new sha256 values, and the old ones (those of the release assets) are given here in case someone cites them:
 
 | archive | old bytes | old sha256 (release asset) | new bytes | new sha256 |
 |---|---:|---|---:|---|
