@@ -31,7 +31,8 @@ Layout of the Modal Volume `g1-d6-proxy` (mounted at /vol):
 Inside a job the needed shards and heldout_v1 are first copied from the Volume to the container's local disk, and the run is
 written to local disk and copied back at the end (the manifest last), so a job killed half way leaves no run_manifest.json.
 
-Commands (from teams/01-data-a/mix/proxy):
+Commands (from teams/01-data-a/mix/proxy; every one needs the environment variable GPU_CLASS, the Modal GPU class, e.g. `GPU_CLASS=<class> modal run ...`;
+the cost guard's $/h, GPU_USD_PER_HOUR, is the price of the class the runs used, and `--gpu-usd-h` overrides it):
     modal run modal_app.py::upload --shards-dir <the shards folder of d6-sample33-noh3> --heldout-dir <heldout_v1/data> --tokenizer <tokenizer.json>
     modal run modal_app.py::probe                       # 300 steps of B0 + H1 eval + device self-test; writes a fresh probe folder
     modal run --detach modal_app.py::main               # 8 arms x seeds 1234,1235 x 100M tokens, after the cost guard
@@ -69,7 +70,10 @@ LOCAL = Path("/tmp/d6")  # container-local disk
 PROBE_TIMEOUT_S = 20 * 60
 DEFAULT_RUN_TIMEOUT_MIN = 75
 DEFAULT_MAX_CONTAINERS = 4
-GPU_CLASS = "H100"  # Modal's name for the GPU class: the one place a model name is needed, as an argument of the Modal API
+GPU_CLASS = os.environ.get("GPU_CLASS", "")  # Modal's name for the GPU class, read from the environment: no GPU name is written in this file
+if not GPU_CLASS and modal.is_local():
+    raise SystemExit("modal_app.py: set the environment variable GPU_CLASS to the Modal GPU class to run on (the `gpu=` argument of "
+                     "Modal's functions), for example `GPU_CLASS=<class> modal run modal_app.py::probe`. Nothing was launched.")
 GPU_USD_PER_HOUR = 4.30  # GPU $3.95/h plus 4 CPUs and memory, rounded up
 STARTUP_TIMEOUT_S = 15 * 60  # Modal otherwise lets a container spend up to `timeout` starting
 OVERHEAD_HOURS = 0.05  # image start, staging the shards, evaluation: added to every job in the estimate
@@ -143,7 +147,7 @@ image = (
     modal.Image.debian_slim(python_version="3.12")
     .pip_install(f"torch=={_torch_pin()}", "numpy", "pandas", "pyarrow", "pyyaml", "tokenizers")
     .env({"PROXY_GIT_COMMIT": _git_commit(), "PROXY_TOKENIZER": f"{VOL_PATH}/tokenizer/tokenizer.json",
-          "PYTHONDONTWRITEBYTECODE": "1"})
+          "PYTHONDONTWRITEBYTECODE": "1", "GPU_CLASS": GPU_CLASS})  # GPU_CLASS: the container imports this file again
     # the code (this folder, the mix files) and the three files of other teams it reuses, at their repo paths
     .add_local_dir(str(HERE), f"{REMOTE_PROXY}", ignore=_ignore)
     .add_local_dir(str(HERE.parent / "weights"), f"{REMOTE_REPO}/teams/01-data-a/mix/weights")

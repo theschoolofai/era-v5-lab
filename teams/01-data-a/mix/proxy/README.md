@@ -91,7 +91,7 @@ $PY analyze.py --runs-dir ~/d6-runs --baseline B0 --out ~/d6-runs/analysis      
 
 `caps.yaml` (all keys optional): `floor: 0.02`, `fixed: {indic: 0.08}`, `caps: {math: 0.20, english: 0.70}`, `objective: {english: 1, ...}`.
 
-Modal (needs `modal setup` first; the probe and the 100M-token runs have been run this way). Each function has a timeout (probe 20 min, a run 75 min), no retries, 4 CPUs
+Modal (needs `modal setup` first; the probe and the 100M-token runs have been run this way). `modal_app.py` reads the GPU class from the environment variable `GPU_CLASS` (no GPU name is written in the file; every `modal run` below needs it, for example `GPU_CLASS=<class> modal run ...`, and the app stops with a message if it is unset). The cost guard's `$4.30`/h is the price of the class the runs used; `--gpu-usd-h` overrides it. Each function has a timeout (probe 20 min, a run 75 min), no retries, 4 CPUs
 and at most 4 parallel containers (1 for the probe); jobs copy the shards from the Volume to the container's local disk first.
 
 ```

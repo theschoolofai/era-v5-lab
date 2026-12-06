@@ -3,6 +3,7 @@ failure reporting of `main` are exercised directly. Nothing here talks to Modal.
 import importlib
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,6 +27,8 @@ def M():
     fake.App.return_value.function = function
     fake.App.return_value.local_entrypoint = lambda: (lambda f: f)
     saved = sys.modules.get("modal")
+    saved_gpu = os.environ.get("GPU_CLASS")
+    os.environ["GPU_CLASS"] = "test-gpu-class"  # modal_app.py reads the GPU class from the environment
     sys.modules["modal"] = fake
     sys.modules.pop("modal_app", None)
     mod = importlib.import_module("modal_app")
@@ -33,6 +36,10 @@ def M():
     mod.REAL_REUSE_DIFFERENCES = mod._reuse_differences  # the autouse fixture below stubs the attribute
     yield mod
     sys.modules.pop("modal_app", None)
+    if saved_gpu is None:
+        os.environ.pop("GPU_CLASS", None)
+    else:
+        os.environ["GPU_CLASS"] = saved_gpu
     if saved is not None:
         sys.modules["modal"] = saved
     else:
@@ -53,6 +60,19 @@ def test_functions_have_timeouts_no_retries_cpu_and_a_container_cap(M):
         assert kw["retries"] == 0 and kw["cpu"] == 4 and kw["gpu"] == M.GPU_CLASS and kw["max_containers"] >= 1
         assert kw["startup_timeout"] == 15 * 60
     assert run["max_containers"] == 4 and probe["max_containers"] == 1
+
+
+def test_gpu_class_comes_from_the_environment_and_a_missing_one_stops_the_import(M, monkeypatch):
+    assert M.GPU_CLASS == "test-gpu-class" and M.DECLARED["run_arm"]["gpu"] == "test-gpu-class"
+    src = (PROXY / "modal_app.py").read_text()
+    assert 'os.environ.get("GPU_CLASS"' in src
+    monkeypatch.delenv("GPU_CLASS", raising=False)
+    fake = sys.modules["modal"]
+    fake.is_local.return_value = True
+    sys.modules.pop("modal_app", None)
+    with pytest.raises(SystemExit, match="GPU_CLASS"):
+        importlib.import_module("modal_app")
+    sys.modules["modal_app"] = M  # leave the module the other tests use in place
 
 
 def test_defaults_are_100m_tokens_two_seeds_eight_arms_and_no_1b(M):
