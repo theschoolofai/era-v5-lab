@@ -93,7 +93,22 @@ The release credits the sources that the main run reads. The run record of the d
 | The public repository | `SHA256SUMS` and `SOURCE_COMMIT`, which `public_repo.py --out` writes | Release |
 | The weights and the other downloads | The upload checklist in `release/publish_plan.md`. Each hash goes into the decision log before the file goes public | TSAI, Quantization, Release |
 
-Open: the Hub hides the sha256 of a gated dataset, so the file list of the gated sources has no sha256. TSAI can fill it with a token (`source_list_v1.md`, Notes).
+The gated and restricted sources appear by pack code only (TSAI, 6 Dec 2026). The access terms of the gated sources are not accepted, so their hashes are open. When access is decided, a follow-up adds them.
+
+| Pack code | Status |
+|---|---|
+| `code-go` | sha256: open, gated source, no access yet. A TSAI-only restricted source |
+| `code-js-ts` | sha256: open, gated source, no access yet. A TSAI-only restricted source |
+| `code-java` | sha256: open, gated source, no access yet. A TSAI-only restricted source |
+| `code-cpp` | sha256: open, gated source, no access yet. A TSAI-only restricted source |
+| `code-rust` | sha256: open, gated source, no access yet. A TSAI-only restricted source |
+| `code-python` | sha256: open, gated source, no access yet. A TSAI-only restricted source |
+| `code-nemotron-code-v2` | sha256: open, gated source, no access yet. A TSAI-only restricted source |
+| `code-nemotron-cc-code` | sha256: open, gated source, no access yet. A TSAI-only restricted source |
+| `math-nemotron-cc-math` | sha256: open, gated source, no access yet. A TSAI-only restricted source |
+| `en-dclm` | A TSAI-only restricted source |
+| `en-nemotroncc` | A TSAI-only restricted source |
+| `en-nemotroncc-synth` | A TSAI-only restricted source |
 
 ## Release checklist
 
