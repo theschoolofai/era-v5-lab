@@ -274,15 +274,6 @@ class MiniBenchmark:
             sources.write_bytes(self.heldout_sources)
             return DocumentWindows(text, art, self.m["block_size"], require_ids=True, sources_path=sources, **extra)
 
-    def batch_tokens(self) -> int:
-        """Padded tokens per forward pass: --max-batch-tokens if given, else Team 5's EVAL_BATCH_TOKENS or the model's
-        block_size, whichever is larger. Team 5's evaluate() stops on a held-out window wider than the batch, so a fixed
-        number would stop every model whose sequence length is above it (TSAI's stage-value rule, 6 Dec)."""
-        from week2.evaluation import EVAL_BATCH_TOKENS
-
-        given = getattr(self.a, "max_batch_tokens", None)
-        return int(given) if given is not None else max(int(EVAL_BATCH_TOKENS), int(self.m["block_size"]))
-
     def score(self, model, device):
         from week2.evaluation import evaluate
 
@@ -295,7 +286,7 @@ class MiniBenchmark:
         model.to(dev).eval()
         hardware = torch.cuda.get_device_name(dev) if gpu else platform.processor() or platform.machine()
         torch.manual_seed(self.seed)
-        batch = self.batch_tokens()
+        batch = int(self.a.max_batch_tokens)   # given at run time (TSAI's stage-value rule, 6 Dec)
         print(f"stage values: block_size {self.m['block_size']} (model config), at most {batch:,} tokens per forward pass",
               flush=True)
         lm = LabLM(model, self.art, self.m["block_size"], dev, bf16, batch, start=self.start)
@@ -355,7 +346,9 @@ class MiniBenchmark:
         atomic_write(path, raw)
 
 
-def scorer_parser():
+def scorer_parser(batch_required=False):
+    """The scorer's arguments. --max-batch-tokens is a stage value with no default: required where the score runs Team 5's
+    model (team5(), main()); minibench_gguf.py and minibench_vllm.py share this parser and never use it."""
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--model-config", type=Path, required=True)
     parser.add_argument("--runtime", type=Path)
@@ -370,18 +363,18 @@ def scorer_parser():
     parser.add_argument("--rule", choices=RULES, default="production",
                         help="start of every scored sequence: production (default; EOS 130822, as val_bpb.py #1379) or lab "
                              "(the BOS; the rule of #1296 and #1413, for old comparisons)")
-    parser.add_argument("--max-batch-tokens", type=int,
-                        help="padded tokens per forward pass (default: Team 5's EVAL_BATCH_TOKENS, 4096, or the model's "
-                             "block_size if that is larger, so a full held-out window always fits)")
+    parser.add_argument("--max-batch-tokens", type=int, required=batch_required,
+                        help="padded tokens per forward pass (no default: a stage value, TSAI's rule of 6 Dec). It must "
+                             "hold one held-out window, the model's block_size: Team 5's evaluate() stops on a wider one")
     return parser
 
 
 def team5(argv):
-    return MiniBenchmark(scorer_parser().parse_args(argv[1:] if argv[:1] == ["--"] else argv))
+    return MiniBenchmark(scorer_parser(batch_required=True).parse_args(argv[1:] if argv[:1] == ["--"] else argv))
 
 
 def main():
-    parser = scorer_parser()
+    parser = scorer_parser(batch_required=True)
     model_source = parser.add_mutually_exclusive_group(required=True)
     model_source.add_argument("--init-only", action="store_true",
                               help="build an untrained seed replay for timing, never a checkpoint score")
