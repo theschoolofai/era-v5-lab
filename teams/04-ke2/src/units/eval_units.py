@@ -189,6 +189,7 @@ def main(argv=None):
         "heldout": {"docs": len(docs), "utf8_bytes": val.raw_bytes, "tokens": val.tokens,
                     "bytes_per_token": val.raw_bytes / val.tokens},
         "val_bpb": bpb["val/bpb"],
+        "eval_batch_tokens": a.eval_batch_tokens,
     }
     groups = [("unseen", canon_settings.unseen), ("rare", canon_settings.rare)]
     if canon_settings.holdout.any():

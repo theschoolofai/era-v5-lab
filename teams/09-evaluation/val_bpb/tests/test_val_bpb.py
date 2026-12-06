@@ -129,9 +129,11 @@ def run(tmp_path, art, monkeypatch, *args, weights=("--random-init",)):
     config.write_text(json.dumps({"config": {"model": TINY}}), encoding="utf-8")
     monkeypatch.setattr(val_bpb, "load_artifacts", lambda t5, a, m: art)
     out = tmp_path / f"out{len(list(tmp_path.glob('out*')))}"
+    # Keep `--repo` immediately after the input flags so command-prefix assertions stay stable
+    # (e.g. `val_bpb.py --packs text --repo …`). Budget is required; default 64 for this suite.
     extra = [] if any(a == "--max-batch-tokens" for a in args) else ["--max-batch-tokens", "64"]
-    val_bpb.main([*args, *extra, "--repo", str(REPO), "--model-config", str(config), "--tokenizer", "unused",
-                  *weights, "--out", str(out)])
+    val_bpb.main([*args, "--repo", str(REPO), "--model-config", str(config), "--tokenizer", "unused",
+                  *weights, *extra, "--out", str(out)])
     return json.loads((out / "val_bpb.json").read_text(encoding="utf-8"))
 
 

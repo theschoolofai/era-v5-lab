@@ -178,6 +178,7 @@ def main(argv=None):
         "--tokenizer", str(TEAM10 / "chat-format" / "chat_format_v0.md"),
         "--byte-table", str(TEAM10 / "chat-format" / "render.py"),
         "--heldout", str(TEAM10.parent / "05-architecture" / "heldout_v1"),
+        "--eval-batch-tokens", "64",
         "--packs", str(TEAM10 / "results" / "swe_e2e.md"),
         "--steps", str(args.steps),
         "--marker-lr", "1e-2",

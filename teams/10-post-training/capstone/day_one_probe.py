@@ -222,6 +222,12 @@ def main() -> int:
     ap.add_argument("--byte-table", type=Path, required=True)
     ap.add_argument("--heldout", type=Path, required=True)
     ap.add_argument("--heldout-sources", type=Path)
+    ap.add_argument(
+        "--eval-batch-tokens",
+        type=int,
+        required=True,
+        help="Token budget for Team 5 evaluate() / forgetting_bpb (no default)",
+    )
     ap.add_argument("--sft-eval", type=Path, help="eval rows (or build them with --sft-dolly)")
     ap.add_argument("--sft-dolly", type=Path, help="databricks-dolly-15k.jsonl: build SFT train/eval rows with the "
                     "run's tokenizer (implies the SFT arms)")
@@ -249,6 +255,8 @@ def main() -> int:
     if a.origin == "g5_delivery" and a.probe_file is None:
         ap.error("--origin g5_delivery needs --probe-file: team5_adapter refuses a delivered run folder without "
                  "probe.ids and probe.expected_mean_nll (make one with capstone/make_probe_file.py)")
+    if a.eval_batch_tokens < 1:
+        ap.error("--eval-batch-tokens must be at least 1; there is no default")
     out = a.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     try:
@@ -281,7 +289,7 @@ def run(a, out: Path) -> int:
         import sft_g5  # noqa: PLC0415
         import team5_adapter as ta  # noqa: PLC0415
         b = ta.build(cfg, device=a.device).require_bundle()
-        return sft_g5.forgetting_bpb(b, a.heldout, a.heldout_sources, a.device)
+        return sft_g5.forgetting_bpb(b, a.heldout, a.heldout_sources, a.device, a.eval_batch_tokens)
 
     def sub(name, cmd):
         def run():
@@ -329,6 +337,7 @@ def run(a, out: Path) -> int:
                    "--eval", str(a.sft_eval), *arms[arm], "--steps", str(a.sft_steps), "--batch", "16",
                    "--max-train-seconds", str(a.sft_max_train_seconds), "--drop-over-block", "--device", a.device,
                    "--gen-limit", "64", "--gen-max-new", "48", "--seed", "1", "--heldout", str(a.heldout),
+                   "--eval-batch-tokens", str(a.eval_batch_tokens),
                    *(["--heldout-sources", str(a.heldout_sources)] if a.heldout_sources else []),
                    *(["--rl-tasks", str(a.rl_tasks), "--rl-ids", str(a.rl_ids), "--rl-max-new", str(a.rl_max_new),
                       "--rl-limit", str(a.rl_limit)] if a.rl_tasks and a.rl_ids and arm in ("full", "lora_markers") else []),
