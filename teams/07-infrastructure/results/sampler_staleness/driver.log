@@ -1,0 +1,14 @@
+15:53:12.676 watch.py pid=5866 (every 5 s)
+15:53:12.679 sampler started pid=5872
+15:53:57.685 alerts so far: 0 (expect 0: the sampler is alive)
+15:53:57.687 KILL -9 sampler (1st)
+15:54:23.766 ALERT 1 seen 26 s after the kill
+15:54:23.769 sampler started pid=5974
+15:54:53.775 after the sampler came back, alerts: 1 (expect 1)
+15:54:53.786 KILL -9 trainer pid=5881 (a restart gap, sampler alive)
+15:55:18.792 after the trainer restart, alerts: 1 (expect 1)
+15:55:18.794 KILL -9 sampler (2nd)
+15:55:48.884 ALERT 2 seen 30 s after the kill
+15:58:45.988 supervisor exit=0 (job finished, sampler still dead)
+15:59:30.993 45 s after the job finished, alerts: 2 (expect 2)
+15:59:30.997 done

@@ -41,8 +41,14 @@ Events are read from `--events` and only those whose `run_id` equals `--run-id` 
 `restart_count` counts `restore.done` events. A crash before the first commit has none, and a manual resume has
 one; it is a count of restores, not of process attempts (Slurm and `supervisor.restart` count those).
 
+Heartbeat (H-25, "sampler silent"): after every cycle that wrote at least one system sample, this process replaces
+one small file, `<events dir>/sysmon-<run>-<node>.alive`, with the time of that sample (see `common/sampler_beat.py`).
+`metrics/watch.py` raises H-25 when that time is older than 3 x `--interval-s` while a job is running, so a dead
+sampler is seen during the run. The file is not an event line, so Team 08's `run_events` does not get a row per
+sample. `--beat-dir` moves it (default: the `--events` folder, which is what gets shipped to the controller).
+
 A missing value is left out, never written as 0 (a VM without a CPU frequency has no `cpu_freq_mhz`). Monitoring
-must not stop training: every read is guarded, and this process only ever appends to its own file.
+must not stop training: every read is guarded, and this process only ever appends to its own files.
 
     python metrics/sysmon.py --run-id dryrun3 --out /var/log/v5/sys/dryrun3-gpu1.jsonl \\
         --events /var/log/v5/events --disk-path /nvme --interval-s 10
@@ -58,6 +64,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from common.events import SCHEMA, parse_time  # noqa: E402
+from common.sampler_beat import write_beat  # noqa: E402
 
 LOSS_HISTORY = 2000          # train.step events kept to find the loss at a checkpoint step
 
@@ -333,6 +340,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", required=True, help="JSONL file to append to (the file Team 08's watch_jsonl.py tails)")
     ap.add_argument("--events", default=os.environ.get("V5_EVENTS_DIR"),
                     help="folder of v5-event lines: adds checkpoint and restore rows")
+    ap.add_argument("--beat-dir", default=None,
+                    help="folder of the heartbeat file (default: --events). Without either, no heartbeat is written")
     ap.add_argument("--disk-path", default="/", help="the disk to report, e.g. the checkpoint NVMe")
     ap.add_argument("--interval-s", type=float, default=10.0)
     ap.add_argument("--node-index", type=int, default=_default_node_index(),
@@ -345,6 +354,7 @@ def main(argv=None) -> int:
     node_id, base = f"node-{a.node_index}", a.node_index * a.gpus_per_node
     gpus, host = Gpus(), Host(a.disk_path)
     feed = EventFeed(a.events, a.run_id, written_keys(a.out)) if a.events else None
+    beat_dir, errors = a.beat_dir or a.events, 0
     stop = {"now": False}
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.update(now=True))
@@ -359,11 +369,15 @@ def main(argv=None) -> int:
             break
         nxt += a.interval_s
         try:
-            lines = sample_lines(run_id, node_id, base, gpus, host)
+            samples = sample_lines(run_id, node_id, base, gpus, host)
+            lines = list(samples)
             if feed:
                 lines += feed.poll(run_id, base, node_id)
             append(a.out, lines)
+            if samples and beat_dir:                          # a cycle with no sample is not a sign of life
+                write_beat(beat_dir, a.run_id, node_id, a.interval_s, len(gpus.handles), errors)
         except Exception as e:  # noqa: BLE001 - a monitoring failure must never reach the trainer
+            errors += 1
             print(f"sysmon: sample skipped: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
         n += 1
         if a.count and n >= a.count:
