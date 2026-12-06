@@ -81,7 +81,7 @@ class RollbackTests(unittest.TestCase):
             train.write_text('{"text":"aaaa"}\n{"text":"aaa"}\n')
             val.write_text('{"text":"bbbb"}\n')
             common = ['trainer', '--config', 'fixture.yaml', '--tokenizer', 'fixture.json',
-                      '--byte-table', 'fixture.npz', '--train-data', str(train), '--heldout-data', str(val),
+                      '--byte-table', 'fixture.npz', '--train-data', str(train), '--heldout-data', str(val), '--eval-batch-tokens', '64',
                       '--smoke', '--smoke-steps', '5', '--smoke-batch-size', '1', '--device', device]
             if device == 'cuda':
                 common.extend(['--watchdog-s', '60'])

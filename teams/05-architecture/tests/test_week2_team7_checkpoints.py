@@ -41,7 +41,7 @@ class Team7CheckpointTests(unittest.TestCase):
                     args = [
                         "trainer", "--config", "fixture.yaml", "--tokenizer", "fixture.json",
                         "--byte-table", "fixture.npz", "--train-data", str(train),
-                        "--heldout-data", str(val), "--out", str(root / "out"),
+                        "--heldout-data", str(val), "--eval-batch-tokens", "64", "--out", str(root / "out"),
                         "--smoke", "--smoke-steps", "1", "--smoke-batch-size", "1",
                         "--checkpoint-store", str(root / "store"), "--run-id", "nonfinite", *flags,
                     ]
@@ -137,7 +137,7 @@ class Team7CheckpointTests(unittest.TestCase):
             val.write_text('{"text":"bbbb"}\n', encoding="utf8")
             common = [
                 "train_week2.py", "--config", "fixture.yaml", "--tokenizer", "fixture.json",
-                "--byte-table", "fixture.npz", "--train-data", str(train), "--heldout-data", str(val),
+                "--byte-table", "fixture.npz", "--train-data", str(train), "--heldout-data", str(val), "--eval-batch-tokens", "64",
                 "--smoke", "--smoke-steps", "4", "--smoke-batch-size", "1",
                 "--checkpoint-store", str(root / "store"), "--run-id", "g5-allow", "--checkpoint-interval-s", "600",
             ]
@@ -218,7 +218,7 @@ class Team7CheckpointTests(unittest.TestCase):
             common = [
                 "train_week2.py", "--config", "fixture.yaml",
                 "--tokenizer", "fixture.json", "--byte-table", "fixture.npz",
-                "--train-data", str(train), "--heldout-data", str(val),
+                "--train-data", str(train), "--heldout-data", str(val), "--eval-batch-tokens", "64",
                 "--smoke", "--smoke-steps", "5", "--smoke-batch-size", "1",
                 "--logger-factory", "g5_adapter:make_writer",
                 "--device", device,
