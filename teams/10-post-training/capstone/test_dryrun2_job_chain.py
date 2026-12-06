@@ -22,8 +22,7 @@ HERE = Path(__file__).resolve().parent
 JOBS = HERE.parent / "jobs"
 sys.path.insert(0, str(HERE))
 
-STUB = r'''#!__PY__
-import json, os, sys
+STUB = r'''import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
 if args[0] == "-":  # the chain's own inline arm check
@@ -47,7 +46,7 @@ elif name == "dryrun2_dt_compare.py":
         if flag("--keep-weights-dir"):
             d = Path(flag("--keep-weights-dir")) / f"g10-dr2-{arm}"
             d.mkdir(parents=True, exist_ok=True)
-            (d / "latest.json").write_text("{}")
+            (d / "latest.json").write_text(json.dumps({"path": f"main/step_00000003-e{os.getpid()}"}))
     (out / "adapter.yaml").write_text("{}")
     sys.exit(int(os.environ.get("WRAPPER_RC", "0")))
 elif name == "forget_bpb_kept.py":
@@ -57,7 +56,10 @@ elif name == "forget_bpb_kept.py":
 
 def _chain(tmp_path, extra, arms="full lora dt", **env):
     stub = tmp_path / "python"
-    stub.write_text(STUB.replace("__PY__", sys.executable))
+    script = stub.with_suffix(".py")
+    script.write_text(STUB)
+    # A shebang cannot reliably address a virtualenv path containing spaces.
+    stub.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n')
     stub.chmod(0o755)
     (tmp_path / "t5").mkdir()
     for n in ("manifest.json", "checkpoint.pt"):
@@ -67,7 +69,9 @@ def _chain(tmp_path, extra, arms="full lora dt", **env):
             "CALLS": str(tmp_path / "calls"), "ARMS_DONE": arms, **env}
     r = subprocess.run(["bash", str(HERE / "dryrun2_job_chain.sh"), "--", *extra, "--out", "out/"], cwd=tmp_path,
                        env=full, capture_output=True, text=True)
-    calls = [json.loads(x) for x in (tmp_path / "calls").read_text().splitlines()]
+    call_log = tmp_path / "calls"
+    assert call_log.is_file(), r.stdout + r.stderr
+    calls = [json.loads(x) for x in call_log.read_text().splitlines()]
     return r, [c for c in calls if c[0] == "forget_bpb_kept.py"]
 
 
@@ -96,6 +100,23 @@ def test_only_arms_that_were_kept_are_measured_and_the_wrappers_failure_stays(tm
     r, forget = _chain(tmp_path, KEEP, arms="full", WRAPPER_RC="1")
     assert r.returncode == 1
     assert [x for x in forget[0] if "g10-dr2-" in x] == ["keep_t7//g10-dr2-full"]
+
+
+def test_a_kept_folder_left_by_an_earlier_attempt_is_not_measured(tmp_path):
+    old = tmp_path / "keep_t7" / "g10-dr2-lora"
+    old.mkdir(parents=True)
+    (old / "latest.json").write_text(json.dumps({"path": "main/step_00000003-e1", "epoch": 2}))  # claimed, not saved
+    r, forget = _chain(tmp_path, KEEP, arms="full dt", WRAPPER_RC="1")
+    assert [x for x in forget[0] if "g10-dr2-" in x] == ["keep_t7//g10-dr2-full", "keep_t7//g10-dr2-dt"]
+    assert "committed no new checkpoint for the lora arm" in r.stdout
+
+
+def test_an_arm_saved_again_over_an_earlier_attempt_is_measured(tmp_path):
+    old = tmp_path / "keep_t7" / "g10-dr2-dt"
+    old.mkdir(parents=True)
+    (old / "latest.json").write_text(json.dumps({"path": "main/step_00000003-e1"}))
+    r, forget = _chain(tmp_path, KEEP, arms="dt")
+    assert [x for x in forget[0] if "g10-dr2-" in x] == ["keep_t7//g10-dr2-dt"]
 
 
 def test_the_default_arm_is_the_wrappers_and_no_keep_dir_means_no_measurement(tmp_path):

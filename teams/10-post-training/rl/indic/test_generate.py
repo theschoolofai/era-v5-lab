@@ -241,3 +241,158 @@ def test_cli_check_generate_and_empty_file(tmp_path):
     empty.write_text("[]\n", encoding="utf-8")
     cli_empty = [sys.executable, str(HERE / "generate.py"), "--templates", str(empty), "--check"]
     assert subprocess.run(cli_empty, capture_output=True, check=False).returncode == 1
+
+
+def test_hi_f2_wrong_answers_differ_from_the_answer_for_every_hundreds_digit():
+    """hi_f2_words_to_digits: H = 0 must still give items whose wrong answers differ from the answer (#932 review)."""
+    shipped = {t["id"]: t for t in g.load_templates(HERE / "templates" / "indic_templates.yaml")}
+    for h in range(10):
+        tpl = copy.deepcopy(shipped["hi_f2_words_to_digits"])
+        tpl["params"]["H"] = {"int": [h, h]}
+        items = g.Template(tpl).generate(20, seed=h)
+        assert len(items) == 20
+        for it in items:
+            assert len(it["wrong"]) == 2 and it["accepted"][0] not in it["wrong"]
+            if h == 0:
+                assert " सौ" not in it["prompt"]
+
+
+def test_hi_f4_answer_names_the_larger_devanagari_number():
+    """hi_f4_compare_choice: the accepted letter points at the larger of the two numbers shown in Devanagari digits."""
+    shipped = {t["id"]: t for t in g.load_templates(HERE / "templates" / "indic_templates.yaml")}
+    back = str.maketrans("०१२३४५६७८९", "0123456789")
+    for it in g.Template(shipped["hi_f4_compare_choice"]).generate(100, seed=4):
+        lines = it["prompt"].splitlines()
+        a = int(next(x for x in lines if x.startswith("क)"))[3:].translate(back))
+        b = int(next(x for x in lines if x.startswith("ख)"))[3:].translate(back))
+        assert a != b and a // 100 == b // 100
+        assert it["accepted"] == ["क" if a > b else "ख"] and it["wrong"] == ["ख" if a > b else "क"]
+
+
+# --- short templates and the review items (TSAI on #1170) ---------------------------------------------------------------
+
+REVIEW_DIR = HERE / "review"
+
+
+def _closed_list(n):
+    """A template with exactly n distinct prompts (a closed list of words)."""
+    t = copy.deepcopy(WEEKDAY)
+    t.update(id="hi_fixture_closed", params={"idx": {"int": [0, n - 1]}})
+    t["lists"] = {"words": [f"शब्द{i}" for i in range(n)]}
+    t["prompt"] = "'{word}' का अनेकवचन लिखिए।\nअपना उत्तर <answer> और </answer> के बीच लिखिए।"
+    t["derive"] = {"word": "words[idx]"}
+    t.update(answer="word", wrong=["word + 'x'"], answer_type="text", answer_in_prompt=True)   # the word is in the prompt
+    t.pop("require", None)
+    return t
+
+
+def test_a_template_with_few_distinct_prompts_fails_unless_allow_fewer():
+    t = _closed_list(5)
+    with pytest.raises(ValueError, match="allow-fewer"):
+        g.Template(t).generate(20, seed=1)
+    got = g.Template(t).generate(20, seed=1, allow_fewer=True)
+    assert len(got) == 5 and len({it["prompt"] for it in got}) == 5
+    assert len(g.Template(t).generate(5, seed=1)) == 5                         # asking for what exists is not an error
+
+
+def test_allow_fewer_does_not_hide_a_template_that_makes_no_item():
+    t = _closed_list(5)
+    t["require"] = ["idx > 99"]
+    with pytest.raises(ValueError):
+        g.Template(t).generate(20, seed=1, allow_fewer=True)
+
+
+def test_excluded_prompts_are_never_generated():
+    t = _closed_list(8)
+    first = g.Template(t).generate(3, seed=2)
+    keys = {g.prompt_key(it["prompt"]) for it in first}
+    got = g.Template(t).generate(5, seed=2, exclude=keys)
+    assert len(got) == 5 and not keys & {g.prompt_key(it["prompt"]) for it in got}
+    assert len(g.Template(t).generate(8, seed=2, exclude=keys, allow_fewer=True)) == 5
+
+
+def test_prompt_key_matches_the_review_file_and_read_excluded_reads_it(tmp_path):
+    md = tmp_path / "x_review.md"
+    md.write_text("## `t`\n\n1. **Prompt:** a? / b\n   - **Accepted:** `[1]`\n\n2. **Prompt:** c\n", encoding="utf-8")
+    assert g.read_excluded(md) == {"a? / b", "c"} and g.prompt_key("a?\nb\n") == "a? / b"
+    jl = tmp_path / "x.jsonl"
+    jl.write_text(json.dumps({"prompt": "p\nq\n"}) + "\n", encoding="utf-8")
+    assert g.read_excluded(jl) == {"p / q"}
+    bad = tmp_path / "plain.md"
+    bad.write_text("nothing here\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="no '\\*\\*Prompt:\\*\\*' lines"):
+        g.read_excluded(bad)
+
+
+def _review_prompts():
+    files = sorted(REVIEW_DIR.glob("*.md"))
+    if not files:
+        pytest.skip("no review files in this checkout")
+    return set().union(*(g.read_excluded(f) for f in files))
+
+
+def test_the_review_files_hold_exactly_the_seed_1234_prompts_of_their_templates():
+    """The review items are generate(5, 1234) per template: the key rule must reproduce them (it was checked 185 of 185)."""
+    review = _review_prompts()
+    shipped = [t for t in g.load_templates(HERE / "templates" / "indic_templates.yaml") if t["id"].startswith("mr_")]
+    gen = {g.prompt_key(it["prompt"]) for t in shipped for it in g.Template(t).generate(5, seed=1234)}
+    assert gen == review
+
+
+@parametrize("seed", [1234, 4321, 7])
+def test_the_command_never_writes_a_review_prompt_whatever_the_seed(tmp_path, seed):
+    review = _review_prompts()
+    out = tmp_path / "items.jsonl"
+    argv = ["--templates", str(HERE / "templates" / "indic_templates.yaml"), "--per-template", "200", "--seed", str(seed),
+            "--allow-fewer", "--out", str(out)]
+    assert g.main(argv) == 0
+    keys = {g.prompt_key(json.loads(x)["prompt"]) for x in out.read_text(encoding="utf-8").splitlines()}
+    assert not keys & review
+    assert g.main(argv + ["--include-review-items"]) == 0                      # the opt-out brings them back (seed 1234 always)
+    again = {g.prompt_key(json.loads(x)["prompt"]) for x in out.read_text(encoding="utf-8").splitlines()}
+    assert (again & review) if seed == 1234 else True
+
+
+def test_the_documented_command_runs_and_names_the_short_templates(tmp_path):
+    _review_prompts()
+    out = tmp_path / "items.jsonl"
+    cli = [sys.executable, str(HERE / "generate.py"), "--templates", str(HERE / "templates" / "indic_templates.yaml"),
+           "--per-template", "200", "--seed", "1234", "--allow-fewer", "--out", str(out)]
+    r = subprocess.run(cli, capture_output=True, text=True, check=True)
+    summary = json.loads(r.stdout)
+    assert summary["excluded_prompts"] == len(_review_prompts())
+    assert set(summary["short_templates"]) == {"mr_gram_linga_3way", "mr_gram_vachan_plural", "mr_lang_idioms_mhani",
+                                              "mr_lang_antonym_synonym"}
+    assert all(0 < n < 200 for n in summary["short_templates"].values())
+    without = subprocess.run(cli[:-3] + ["--out", str(out)], capture_output=True, text=True, check=False)
+    assert without.returncode != 0 and "allow-fewer" in without.stderr
+
+
+def test_exclude_file_is_honoured_and_a_missing_review_folder_warns(tmp_path):
+    """--exclude FILE (a .jsonl here) removes its prompts; templates copied away from review/ warn instead of passing silently."""
+    tpl = tmp_path / "templates" / "t.yaml"
+    tpl.parent.mkdir()
+    tpl.write_text(yaml.safe_dump([_closed_list(12)], allow_unicode=True), encoding="utf-8")
+    cli = [sys.executable, str(HERE / "generate.py"), "--templates", str(tpl), "--per-template", "12", "--seed", "3"]
+    base = tmp_path / "base.jsonl"
+    r = subprocess.run(cli + ["--out", str(base)], capture_output=True, text=True, check=True)
+    rows = [json.loads(x) for x in base.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 12 and json.loads(r.stdout)["review_files"] == 0 and "no review/*.md" in r.stderr
+    skip = tmp_path / "skip.jsonl"
+    skip.write_text("".join(json.dumps({"prompt": x["prompt"]}) + "\n" for x in rows[:4]), encoding="utf-8")
+    out = tmp_path / "out.jsonl"
+    r2 = subprocess.run(cli + ["--allow-fewer", "--exclude", str(skip), "--out", str(out)], capture_output=True, text=True, check=True)
+    got = {g.prompt_key(json.loads(x)["prompt"]) for x in out.read_text(encoding="utf-8").splitlines()}
+    assert json.loads(r2.stdout)["excluded_prompts"] == 4 and len(got) == 8
+    assert not got & {g.prompt_key(x["prompt"]) for x in rows[:4]}
+    quiet = subprocess.run(cli + ["--include-review-items", "--out", str(out)], capture_output=True, text=True, check=True)
+    assert "no review/*.md" not in quiet.stderr                                   # the opt-out does not warn
+    mid = tmp_path / "rl" / "review"
+    mid.mkdir(parents=True)
+    (mid / "x_review.md").write_text("1. **Prompt:** zzz\n", encoding="utf-8")
+    tpl2 = tmp_path / "rl" / "templates" / "t.yaml"
+    tpl2.parent.mkdir()
+    tpl2.write_bytes(tpl.read_bytes())
+    r3 = subprocess.run([sys.executable, str(HERE / "generate.py"), "--templates", str(tpl2), "--per-template", "12", "--seed", "3",
+                         "--out", str(out)], capture_output=True, text=True, check=True)
+    assert json.loads(r3.stdout)["review_files"] == 1 and "no review/*.md" not in r3.stderr

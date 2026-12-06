@@ -57,6 +57,7 @@ def _load(name: str, path: Path):
 
 
 retok = _load("g10_bench_retok", HERE / "retok.py")
+gen_diag = _load("g10_bench_gen_diagnostics", HERE / "gen_diagnostics.py")
 render = retok.render
 T = render.T
 SPECIAL_TO_G10 = {sid: T[name] for name, (_, sid) in retok.MARKER_MAP.items()}
@@ -198,6 +199,7 @@ def judge(tok, prompt_ids: list[int], gen_ids: list[int]) -> dict:
             rec["content"] = last.get("content")
     if rec["content"] is None:  # still give the exec scorer the raw text (minus markers) to look for code
         rec["content"] = retok.from_surrogate(gen_text)
+    rec["rep_loop"] = gen_diag.tail_repetition_loop(rec["content"])["is_loop"]
     return rec
 
 
@@ -242,6 +244,7 @@ def generate_and_judge(model, tok, rows: list[dict], device: str, gen_limit: int
                "has_think": sum(r["has_think"] for r in records) / n,
                "valid_with_code_block": sum(r["valid"] and r["has_code_block"] for r in records) / n,
                "mean_gen_tokens": gen_tokens / n, "reasons": dict(sorted(reasons.items())),
+               **gen_diag.loop_summary(records),
                "decoding": "greedy", "max_total_tokens": max_total, "batch_size": batch_size,
                "seconds": round(secs, 1), "gen_tokens_per_s": round(gen_tokens / secs, 1)}
     return summary, records
@@ -279,7 +282,7 @@ def score_exec(generations: Path, tasks_path: Path, limit: int, workers: int) ->
 
 def _native_bf16() -> bool:
     """Native bf16 only, as Team 9's lm_eval_lab.py asks (including_emulation=False). torch's default (True) also says yes
-    for a GPU that emulates bf16 (T4, V100), where the watcher scores in fp32 and the two rows would not be comparable."""
+    for a GPU that emulates bf16 (older 16 GB and 32 GB GPUs), where the watcher scores in fp32 and the two rows would not be comparable."""
     import torch
 
     return bool(torch.cuda.is_bf16_supported(including_emulation=False))

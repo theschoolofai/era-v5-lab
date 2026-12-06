@@ -6,7 +6,9 @@ They need Team 9's decontam folder (teams/09-evaluation/decontam, or G10_DECONTA
 A toy fingerprint set is built from made-up items, so no real benchmark text is used anywhere.
 """
 
+import hashlib
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -310,6 +312,42 @@ def test_reuse_clean_when_the_run_removed_a_canary_row(tmp_path, toy_set):
     assert CANARY not in json.dumps(rec)
 
 
+def test_reuse_clean_with_live_thread_does_not_fork(tmp_path, toy_set):
+    import threading
+    import warnings
+
+    rows = [(f"s/{i}", t) for i, t in enumerate(CLEAN * 2)] + [("s/90", "Solve. " + COPY)]
+    src, _ = _stopped_run(tmp_path, toy_set, rows)
+    stop = threading.Event()
+    t = threading.Thread(target=stop.wait, daemon=True)
+    t.start()
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", DeprecationWarning)
+            rec = run.run_set_reuse("rs", src, tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, workers=2)
+    finally:
+        stop.set()
+        t.join(timeout=5)
+    fork_warnings = [w for w in caught if "fork()" in str(w.message)]
+    assert not fork_warnings
+    assert rec["ok"] and rec["reused_clean"] and rec["rows_kept"] == 6
+
+
+def test_reuse_clean_when_all_rows_were_removed(tmp_path, toy_set):
+    src, full = _stopped_run(tmp_path, toy_set, [("s/0", "Solve. " + COPY), ("s/1", "x " + COPY)])
+    rec = run.run_set_reuse("rs", src, tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, workers=2)
+    assert rec["ok"] and rec["rows_kept"] == 0 and rec["rows_removed"] == 2
+    assert rec["recheck_on_clean"]["shards"] == 0 and rec["recheck_on_clean"]["docs"] == 0
+    assert rec["clean"] == full["clean"]
+
+
+def test_reuse_clean_when_no_rows_were_removed(tmp_path, toy_set):
+    src, full = _stopped_run(tmp_path, toy_set, [(f"s/{i}", t) for i, t in enumerate(CLEAN)])
+    rec = run.run_set_reuse("rs", src, tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, workers=0)
+    assert rec["ok"] and rec["rows_removed"] == 0 and rec["rows_kept"] == len(CLEAN)
+    assert rec["recheck_on_clean"]["shards"] == 1 and rec["clean"] == full["clean"]
+
+
 def test_report_marks_full_and_sampled_sets(tmp_path, toy_set):
     go(tmp_path, toy_set, [("s/0", CLEAN[0])], name="aaa")
     go(tmp_path, toy_set, [("s/0", CLEAN[1])], name="bbb")
@@ -368,3 +406,356 @@ def test_pipeline_starts_only_files_the_downloader_marked_complete(tmp_path, mon
     assert dp.local_ready(unit)
     dp.delete_local_source(unit)
     assert not f.exists() and not Path(str(f) + ".ok").exists()
+
+
+# --- fingerprint versions -------------------------------------------------------------------------
+
+@pytest.mark.parametrize("version", ["v2", "v3"])
+def test_pinned_hash_is_the_set_next_to_the_tools(version):
+    folder = TOOLS.parent / "fingerprints" / version
+    if not (folder / "MANIFEST.json").is_file():
+        pytest.skip(f"no fingerprints {version} next to the tools (v3 needs a lab main checkout at or after b9419514)")
+    manifest = json.loads((folder / "MANIFEST.json").read_text(encoding="utf-8"))
+    sums = hashlib.sha256((folder / "SHA256SUMS").read_bytes()).hexdigest()
+    assert manifest["version"] == version
+    assert run.PINNED_SETS[version] == manifest["set_sha256"] == sums
+
+
+def test_v2_pin_is_unchanged():
+    assert run.PINNED_SETS["v2"] == run.PINNED_SET_SHA256
+    assert run.PINNED_SET_SHA256.startswith("2826a3b8") and run.PINNED_SETS["v3"].startswith("db85c9a0")
+
+
+def lab_with_toy_v3(tmp_path, toy_set):
+    """A copy of the tools with the toy set as `fingerprints/v3` next to them, and one input file."""
+    tools = tmp_path / "lab" / "decontam"
+    shutil.copytree(TOOLS, tools, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+    shutil.copytree(toy_set, tmp_path / "lab" / "fingerprints" / "v3")
+    src = write_rows(tmp_path / "s.jsonl", [("s/0", CLEAN[0]), ("s/1", "Solve this. " + COPY)])
+    return ["--set", "s", "--input", str(src), "--out-dir", str(tmp_path / "out"), "--tools", str(tools),
+            "--fingerprint-version", "v3"]
+
+
+def toy_sha(toy_set):
+    return json.loads((toy_set / "MANIFEST.json").read_text(encoding="utf-8"))["set_sha256"]
+
+
+@pytest.mark.parametrize("extra", [[], ["--reuse-clean", "--workers", "2"]], ids=["run", "reuse-clean"])
+def test_v3_option_checks_the_set_next_to_the_tools(tmp_path, toy_set, monkeypatch, extra):
+    argv = lab_with_toy_v3(tmp_path, toy_set)
+    monkeypatch.setitem(run.PINNED_SETS, "v3", toy_sha(toy_set))
+    assert run.main(argv) == 0
+    if extra:  # finish the same run again from its clean file
+        (tmp_path / "out" / "s.record.json").unlink()
+        assert run.main(argv + extra) == 0
+    rec = json.loads((tmp_path / "out" / "s.record.json").read_text(encoding="utf-8"))
+    assert rec["set_sha256"] == toy_sha(toy_set) and list(rec["flagged"]) == ["s/1"] and rec["rows_kept"] == 1
+
+
+def test_v3_option_refuses_any_other_set(tmp_path, toy_set, capsys):
+    argv = lab_with_toy_v3(tmp_path, toy_set)  # the pin is the real v3, the folder holds the toy set
+    assert run.main(argv) == 2
+    assert "not the expected db85c9a0" in capsys.readouterr().err
+    assert not (tmp_path / "out" / "s.record.json").exists()
+
+
+@pytest.mark.parametrize("sha", ["", "0" * 64, run.PINNED_SET_SHA256], ids=["empty", "other", "v2"])
+def test_v3_option_refuses_another_expected_hash(tmp_path, toy_set, capsys, sha):
+    argv = lab_with_toy_v3(tmp_path, toy_set)
+    assert run.main(argv + ["--expect-sha", sha]) == 2
+    assert "not the pinned set_sha256 of fingerprints v3" in capsys.readouterr().err
+
+
+def test_v3_option_accepts_its_own_hash(tmp_path, toy_set, monkeypatch):
+    argv = lab_with_toy_v3(tmp_path, toy_set)
+    monkeypatch.setitem(run.PINNED_SETS, "v3", toy_sha(toy_set))
+    assert run.main(argv + ["--expect-sha", toy_sha(toy_set)]) == 0
+
+
+def test_v3_option_does_not_take_a_test_folder(tmp_path, toy_set, capsys):
+    argv = lab_with_toy_v3(tmp_path, toy_set)
+    with pytest.raises(SystemExit) as stop:
+        run.main(argv + ["--fingerprints", str(toy_set)])
+    assert stop.value.code == 2 and "for tests only" in capsys.readouterr().err
+
+
+def test_v3_option_needs_the_set_next_to_the_tools(tmp_path, toy_set, capsys):
+    argv = lab_with_toy_v3(tmp_path, toy_set)
+    shutil.rmtree(tmp_path / "lab" / "fingerprints")
+    assert run.main(argv) == 2
+    assert "holds no fingerprint set" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("extra, folder, sha", [([], None, run.PINNED_SET_SHA256),
+                                                (["--expect-sha", ""], None, ""),
+                                                (["--fingerprint-version", "v2"], "v2", run.PINNED_SET_SHA256)],
+                         ids=["default", "empty-hash", "v2-by-name"])
+def test_what_the_options_ask_for(tmp_path, monkeypatch, extra, folder, sha):
+    (tmp_path / "decontam").mkdir()
+    (tmp_path / "fingerprints" / "v2").mkdir(parents=True)
+    (tmp_path / "fingerprints" / "v2" / "MANIFEST.json").write_text("{}", encoding="utf-8")
+    seen = {}
+
+    def fake(*args):
+        seen.update(fingerprints=args[6], expect_sha=args[7])
+        raise run.RunError("stop here")
+
+    monkeypatch.setattr(run, "run_set", fake)
+    assert run.main(["--set", "s", "--input", "s.jsonl", "--out-dir", str(tmp_path / "out"),
+                     "--tools", str(tmp_path / "decontam"), *extra]) == 2
+    want = (tmp_path / "fingerprints" / folder).resolve() if folder else None
+    assert seen == {"fingerprints": want, "expect_sha": sha}
+
+
+def report_main(tmp_path, *extra):
+    out = tmp_path / "report.md"
+    out.unlink(missing_ok=True)
+    return rep.main(["--records", str(tmp_path / "out"), "--out", str(out), *extra]), out
+
+
+def test_report_v3_option_takes_only_the_v3_set(tmp_path, toy_set, monkeypatch, capsys):
+    rec = go(tmp_path, toy_set, [("s/0", CLEAN[0])])
+    for extra in ([], ["--fingerprint-version", "v3"]):  # neither the default nor v3 is the toy set
+        rc, out = report_main(tmp_path, *extra)
+        assert rc == 1 and not out.exists() and "is not the expected" in capsys.readouterr().err
+    monkeypatch.setitem(run.PINNED_SETS, "v3", rec["set_sha256"])
+    rc, out = report_main(tmp_path, "--fingerprint-version", "v3")
+    assert rc == 0 and rec["set_sha256"] in out.read_text(encoding="utf-8")
+    rc, out = report_main(tmp_path, "--fingerprint-version", "v3", "--expect-sha", rec["set_sha256"])
+    assert rc == 0
+    rc, out = report_main(tmp_path, "--fingerprint-version", "v3", "--expect-sha", "")
+    assert rc == 1 and not out.exists() and "not the pinned set_sha256" in capsys.readouterr().err
+
+
+def test_report_of_a_v3_run_names_the_option_and_its_benchmarks(tmp_path, toy_set):
+    rec = go(tmp_path, toy_set, [("s/0", CLEAN[0])])
+    rec["fingerprints"], rec["set_sha256"] = "v3", run.PINNED_SETS["v3"]
+    # benchmark ids of the v3 MANIFEST that Team 9's harnesses run (HellaSwag is left out of v3 on purpose)
+    rec["benchmarks"] = ["arc_challenge", "arc_easy", "bbh", "belebele", "humaneval", "humanevalplus", "mbpp",
+                         "mbppplus", "mmlu_pro", "musr", "truthfulqa"]
+    md = rep.build_report([rec], {}, expect_sha=None)
+    assert md.count("--fingerprint-version v3") == 2
+    assert "It has no entry for HellaSwag, which" in md and "does not contain them" not in md
+    rec["fingerprints"], rec["set_sha256"], rec["benchmarks"] = "v2", run.PINNED_SET_SHA256, ["gsm8k"]
+    md = rep.build_report([rec], {}, expect_sha=None)
+    assert "--fingerprint-version" not in md and "HumanEval+" in md and "does not contain them" in md
+
+
+@pytest.mark.parametrize("ver", ["v31", "v32"])
+def test_v31_and_v32_pins_match_repo_sha256sums_and_report_flag(tmp_path, toy_set, ver):
+    sums = Path(__file__).resolve().parents[2] / "09-evaluation" / "fingerprints" / ver / "SHA256SUMS"
+    assert run.PINNED_SETS[ver] == run.sha256_file(sums)
+    rec = go(tmp_path, toy_set, [("s/0", CLEAN[0])])
+    rec["fingerprints"], rec["set_sha256"] = ver, run.PINNED_SETS[ver]
+    md = rep.build_report([rec], {}, expect_sha=None)
+    assert md.count(f"--fingerprint-version {ver}") == 2
+
+
+# --- coverage gate (TSAI ruling on TSAI-6, #1148, 3 Dec) ---------------------------------------------------------
+
+def go_gate(tmp_path, toy_set, rows, name="toyset"):
+    src = write_rows(tmp_path / f"{name}.jsonl", rows)
+    return run.run_set(name, [src], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None,
+                       gate="coverage")
+
+
+def test_coverage_gate_threshold_is_fixed_and_not_an_option():
+    assert run.COVERAGE_GATE == 0.10 and run.GATES == ("min-hits", "coverage")
+    removed, below = run.gate_split({"a": {"max_coverage": 0.10, "benchmarks": ["b"], "n_items": 1},
+                                     "b": {"max_coverage": 0.0999, "benchmarks": ["b"], "n_items": 1},
+                                     "c": {"max_coverage": None, "benchmarks": ["b"], "n_items": 1},
+                                     "d": {"max_coverage": 0.01, "benchmarks": ["b"], "n_items": 1}}, {"d"})
+    assert removed == {"a", "c"} and [x["doc_id"] for x in below] == ["b"]  # None fails closed; canary never "below"
+
+
+def test_coverage_gate_removes_a_full_copy(tmp_path, toy_set):
+    rows = [(f"s/{i}", t) for i, t in enumerate(CLEAN)] + [("s/9", "Solve this. " + COPY + " Show work.")]
+    rec = go_gate(tmp_path, toy_set, rows)
+    assert rec["ok"] and rec["gate"] == "coverage" and rec["gate_threshold"] == 0.10
+    assert (rec["rows_flagged"], rec["rows_gate_flagged"], rec["rows_below_gate"], rec["rows_removed"]) == (1, 1, 0, 1)
+    assert rec["checks"]["clean_file_flags_only_below_gate"] and "clean_file_flags_0" not in rec["checks"]
+    assert rec["below_gate_file"]["rows"] == 0
+
+
+def test_coverage_gate_keeps_and_logs_a_low_coverage_document(tmp_path, toy_set, monkeypatch):
+    real = run.parse_check
+
+    def low(stdout, stderr):  # the toy item is short, so every real hit is high coverage: force one below the gate
+        c = real(stdout, stderr)
+        for v in c["flagged"].values():
+            v["max_coverage"] = 0.05
+        return c
+    monkeypatch.setattr(run, "parse_check", low)
+    rows = [("s/0", CLEAN[0]), ("s/9", "Solve this. " + COPY + " Show work.")]
+    rec = go_gate(tmp_path, toy_set, rows)
+    assert rec["ok"] and (rec["rows_flagged"], rec["rows_gate_flagged"], rec["rows_removed"]) == (1, 0, 0)
+    assert rec["rows_kept"] == 2 and rec["rows_below_gate"] == 1
+    below = [json.loads(x) for x in (tmp_path / "out" / "toyset.below_gate.jsonl").read_text().splitlines()]
+    assert below == [{"doc_id": "s/9", "max_coverage": 0.05, "benchmarks": ["toy"], "n_items": 1}]
+    assert COPY[:40] not in (tmp_path / "out" / "toyset.below_gate.jsonl").read_text()
+    assert rec["checks"]["clean_file_flags_only_below_gate"]
+
+
+def test_coverage_gate_still_removes_every_canary_hit(tmp_path, toy_set):
+    rec = go_gate(tmp_path, toy_set, [("s/0", CLEAN[0]), ("s/1", "notes " + CANARY + " end")])
+    assert rec["rows_canary"] == 1 and rec["rows_kept"] == 1 and rec["rows_below_gate"] == 0
+    assert not rec["ok"]  # a canary is a leak, as without the gate
+
+
+def test_cli_v32_needs_the_coverage_gate_and_refuses_reuse_with_it(tmp_path):
+    good = write_rows(tmp_path / "good.jsonl", [("g/0", CLEAN[0])])
+    base = ["--set", "g", "--input", str(good), "--out-dir", str(tmp_path / "out"), "--tools", str(TOOLS)]
+    with pytest.raises(SystemExit):
+        run.main([*base, "--fingerprint-version", "v32"])
+    with pytest.raises(SystemExit):
+        run.main([*base, "--gate", "coverage", "--reuse-clean"])
+
+
+def test_below_gate_sample_is_fixed_and_checks_the_files(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("bgs", Path(run.__file__).parent / "below_gate_sample.py")
+    bgs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bgs)
+    rec_dir = tmp_path / "recs"
+    rec_dir.mkdir()
+    for s in ("seta", "setb"):
+        rows = [{"doc_id": f"{s}/{i}", "max_coverage": 0.01, "benchmarks": ["toy"], "n_items": 1} for i in range(80)]
+        bf = rec_dir / f"{s}.below_gate.jsonl"
+        bf.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        rec = {"set": s, "gate": "coverage", "flagged": {r["doc_id"]: {"hits": [{"offset": 3}]} for r in rows},
+               "below_gate_file": {"name": bf.name, "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}}
+        (rec_dir / f"{s}.record.json").write_text(json.dumps(rec))
+    a = bgs.draw(bgs.below_gate_rows(rec_dir))
+    b = bgs.draw(bgs.below_gate_rows(rec_dir))
+    assert len(a) == 100 and a == b and {r["set"] for r in a} == {"seta", "setb"}
+    (rec_dir / "seta.below_gate.jsonl").write_text("changed\n")
+    with pytest.raises(SystemExit):
+        bgs.below_gate_rows(rec_dir)
+
+
+def test_report_accepts_coverage_gate_records_and_refuses_mixed_gates(tmp_path, toy_set):
+    go_gate(tmp_path, toy_set, [("a/0", CLEAN[0]), ("a/1", COPY)], "seta")
+    recs = rep.load_records(tmp_path / "out")
+    md = rep.build_report(recs, [], expect_sha=None)
+    assert "**Gate:** coverage" in md and "Removed by the gate:** 1" in md and "Below the gate" in md
+    go(tmp_path, toy_set, [("b/0", CLEAN[1])], "setb")
+    with pytest.raises(rep.ReportError, match="different gates"):
+        rep.build_report(rep.load_records(tmp_path / "out"), [], expect_sha=None)
+
+
+# --- below-gate documents kept for the guard reading (the pipeline deletes each part's input) --------------------
+
+def test_keep_below_docs_copies_the_rows_before_the_input_goes(tmp_path, toy_set, monkeypatch):
+    real = run.parse_check
+
+    def low(stdout, stderr):
+        c = real(stdout, stderr)
+        for v in c["flagged"].values():
+            v["max_coverage"] = 0.05
+        return c
+    monkeypatch.setattr(run, "parse_check", low)
+    rows = [("s/0", CLEAN[0]), ("s/9", "Solve this. " + COPY + " Show work.")]
+    src = write_rows(tmp_path / "toyset.jsonl", rows)
+    rec = run.run_set("toyset", [src], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None,
+                      gate="coverage", keep_below_docs=True)
+    docs = tmp_path / "out" / "toyset.below_gate_docs.jsonl"
+    got = [json.loads(x) for x in docs.read_text().splitlines()]
+    assert [g["id"] for g in got] == ["s/9"] and COPY in got[0]["text"]
+    assert rec["checks"]["below_gate_docs_complete"] and rec["below_gate_docs_file"]["rows"] == 1
+    assert rec["below_gate_docs_file"]["sha256"] == run.sha256_file(docs)
+    assert COPY[:40] not in (tmp_path / "out" / "toyset.below_gate.jsonl").read_text()  # the committable file stays text-free
+
+
+def test_keep_below_docs_needs_the_coverage_gate(tmp_path, toy_set):
+    src = write_rows(tmp_path / "toyset.jsonl", [("s/0", CLEAN[0])])
+    with pytest.raises(run.RunError):
+        run.run_set("toyset", [src], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None,
+                    keep_below_docs=True)
+
+
+def test_merged_coverage_parts_carry_the_gate_and_the_pipeline_joins_the_below_gate_files(tmp_path, toy_set, monkeypatch):
+    import decontam_pipeline as dp
+    real = run.parse_check
+
+    def low(stdout, stderr):
+        c = real(stdout, stderr)
+        for v in c["flagged"].values():
+            v["max_coverage"] = 0.05
+        return c
+    monkeypatch.setattr(run, "parse_check", low)
+    parts, tasks = [], []
+    for i in range(2):
+        src = write_rows(tmp_path / f"p{i}.jsonl", [(f"s/{i}0", CLEAN[0]), (f"s/{i}9", "Solve this. " + COPY + " Show work.")])
+        out = tmp_path / "shards"
+        out.mkdir(exist_ok=True)
+        parts.append(run.run_set(f"toy.p{i}", [src], out, TOOLS, fingerprints=str(toy_set), expect_sha=None,
+                                 gate="coverage", keep_below_docs=True, drop_clean=True))
+        tasks.append({"id": f"toy.p{i}"})
+    merged = run.merge_records("toy", parts)
+    assert merged["gate"] == "coverage" and merged["gate_threshold"] == 0.10 and merged["rows_below_gate"] == 2
+    pl = dp.Pipeline.__new__(dp.Pipeline)
+    pl.records = tmp_path / "records"
+    pl.records.mkdir()
+    pl.record_path = lambda t: tmp_path / "shards" / f"{t['id']}.record.json"
+    pl.merge_below_gate("toy", tasks, parts, merged)
+    ids = [json.loads(x)["doc_id"] for x in (pl.records / "toy.below_gate.jsonl").read_text().splitlines()]
+    docs = [json.loads(x)["id"] for x in (pl.records / "toy.below_gate_docs.jsonl").read_text().splitlines()]
+    assert ids == docs == ["s/09", "s/19"] and merged["below_gate_file"]["rows"] == merged["below_gate_docs_file"]["rows"] == 2
+    (tmp_path / "shards" / "toy.p0.below_gate_docs.jsonl").write_text("tampered\n")  # a part file that changed is refused
+    with pytest.raises(run.RunError):
+        pl.merge_below_gate("toy", tasks, parts, merged)
+
+
+def test_hub_file_listing_reads_the_pinned_commit_not_main(monkeypatch):
+    import io
+    import decontam_pipeline as dp
+    seen = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_open(url, timeout=0):
+        seen.append(url)
+        return Resp(b'[{"path": "data/a.jsonl", "size": 5}]')
+    monkeypatch.setattr(dp.urllib.request, "urlopen", fake_open)
+    monkeypatch.setitem(dp.convert.REVISIONS, "org/repo", "a" * 40)
+    assert dp.hub_sizes("org/repo") == {"data/a.jsonl": 5}
+    assert "/tree/" + "a" * 40 + "?recursive=1" in seen[0] and "/tree/main" not in seen[0]
+    assert dp.hub_sizes("org/other") == {"data/a.jsonl": 5} and "/tree/main?" in seen[1]  # unlisted ids still read main
+
+
+def test_aya_collection_plans_one_unit_per_subset_file(monkeypatch):
+    import decontam_pipeline as dp
+    monkeypatch.setattr(dp, "hub_sizes", lambda dataset: {n: 100 + i for i, n in enumerate(dp.convert.AYA_COLLECTION_SUBSETS)})
+    units, n = dp.plan_units("sft-indic-aya-collection")
+    assert n == 8 and [u["file"] for u in units] == list(dp.convert.AYA_COLLECTION_SUBSETS)
+    assert [u["base"] for u in units] == [i * dp.STRIDE for i in range(8)] and units[3]["bytes"] == 103
+    with pytest.raises(SystemExit, match="only sets read from Hub files"):
+        dp.plan_units("sft-oasst2")
+
+
+def test_hub_sizes_listing_file_replaces_the_hub_call(tmp_path, monkeypatch):
+    import decontam_pipeline as dp
+    f = tmp_path / "sizes.json"
+    f.write_text(json.dumps({"org/ds": {"data/a.parquet": 5}}), encoding="utf-8")
+    monkeypatch.setenv("G10_HUB_SIZES_JSON", str(f))
+    monkeypatch.setattr(dp.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("no Hub")))
+    assert dp.hub_sizes("org/ds") == {"data/a.parquet": 5}
+    monkeypatch.setattr(dp.time, "sleep", lambda s: None)
+    with pytest.raises(OSError):
+        dp.hub_sizes("other/ds")
+
+
+def test_parts_with_different_gates_or_thresholds_are_not_merged(tmp_path, toy_set):
+    def part(name, ident, **kw):
+        src = write_rows(tmp_path / f"{name}.jsonl", [(f"s/{ident}0", CLEAN[0]), (f"s/{ident}9", "Solve this. " + COPY + " Show work.")])
+        return run.run_set(f"toy.{name}", [src], tmp_path / name, TOOLS, fingerprints=str(toy_set), expect_sha=None, **kw)
+    a, b = part("a", 1, gate="coverage"), part("b", 2, gate="coverage")
+    with pytest.raises(run.RunError, match="different gate thresholds"):
+        run.merge_records("toy", [a, dict(b, gate_threshold=0.2)])
+    with pytest.raises(run.RunError, match="different gates"):
+        run.merge_records("toy", [a, part("c", 3)])

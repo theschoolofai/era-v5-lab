@@ -1,0 +1,9 @@
+lang,reader,method,returned,used,not_used,cant_tell,random_read,random_reader_says_pack,purity_reader_pct,purity_ci95_low,purity_ci95_high,random_both_tools_say_pack_pct,random_mostly_english,indiclid_names_reader_lang_pct,indiclid_judged,glotlid_names_reader_lang_pct,glotlid_judged,markers_names_reader_lang_pct,markers_judged,flagged_read,flagged_reader_other_lang,flagged_reader_mostly_english,flagged_reader_pack_lang_pct
+hi,mittalutkarsh,human,50,50,,0,22,22,100.00,85.1,100.0,95.45,0,80.85,47,82.98,47,93.55,31,28,4,1,82.14
+hi,riteshverma,"machine-assisted, reader-checked",100,100,,1,50,50,100.00,92.9,100.0,96.00,0,79.12,91,85.71,91,95.08,61,49,8,1,81.63
+kn,keshavamurali,human,100,100,,0,50,50,100.00,92.9,100.0,100.00,0,86.05,86,77.91,86,100.00,61,50,2,8,80.00
+ml,umeshnmenon,"machine-assisted, reader-checked",100,100,,1,49,49,100.00,92.7,100.0,100.00,0,98.48,66,98.48,66,98.25,57,50,1,32,34.00
+or,nitinranjansharma,human,100,98,language not one code: 1; language empty: 1,1,50,50,100.00,92.9,100.0,100.00,0,100.00,76,100.00,76,,0,47,0,6,87.23
+sa,rjvim,"machine-assisted, reader-checked",100,100,,0,50,49,98.00,89.5,99.6,96.00,0,100.00,86,100.00,86,96.30,81,50,2,3,90.00
+ta,truesrini,human,100,100,,6,50,50,100.00,92.9,100.0,100.00,0,100.00,74,97.30,74,100.00,66,44,2,7,79.55
+te,oddjoker91,human,100,100,,0,50,50,100.00,92.9,100.0,100.00,0,100.00,75,100.00,75,,0,50,2,22,54.00

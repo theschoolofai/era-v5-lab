@@ -502,9 +502,9 @@ class Bundle:
     # chat format ---------------------------------------------------------------------------------
     def encode_generation_prefix(self, messages: list[dict], effort: str = "4k") -> list[int]:
         """G10 chat_template.jinja with add_generation_prompt=True, encoded with marker IDs kept."""
-        import jinja2  # noqa: PLC0415
         if self._template is None:
-            self._template = jinja2.Environment(loader=jinja2.BaseLoader()).from_string(
+            # the serving environment (transformers / vLLM): plain jinja2 cannot render tool-call history
+            self._template = _load_template_env(Path(self.render_mod.__file__).parent).compile_template(
                 self.template_path.read_text(encoding="utf-8"))
         # render.py rejects marker text inside content and must agree with the template on the closed transcript.
         closed = self.render_mod.render(messages, effort=effort)
@@ -639,6 +639,14 @@ class Bundle:
                     rolls = bundle.sample_many(prompts, k, max_new, temperature, generator)
                 return [(seq, cmask) for seq, cmask, _ in rolls]
 
+            def with_model(self, model):
+                # forward, hidden, head and both samplers read bundle.model, so the other model needs its own bundle
+                other = copy.copy(bundle)
+                other.model = model
+                twin = other.policy()
+                twin.amp_dtype, twin.head_checkpoint = self.amp_dtype, self.head_checkpoint
+                return twin
+
         return Team5Policy(self.model, lambda m, ids, mask: bundle.forward(ids, mask),
                            self.special["tokens"]["end_of_turn"]["id"], self.device,
                            hidden=lambda m, ids, mask: bundle.hidden(ids, mask), head=lambda m, h: bundle.head(h))
@@ -723,6 +731,14 @@ def require_learning_ready(result: Result) -> Bundle:
         raise RuntimeError(f"refusing a learning report from status={result.status} mode={result.mode}; "
                            "fixture and waiting bundles never produce learning results")
     return result.bundle
+
+
+def _load_template_env(chat_format_dir: Path):
+    import importlib.util  # noqa: PLC0415
+    spec = importlib.util.spec_from_file_location("g10_template_env_adapter", chat_format_dir / "template_env.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _load_render(team10: Path):

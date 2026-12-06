@@ -1,10 +1,10 @@
-# First training pipeline: inventory through reconciled train shards
+# First training pipeline: inventory through reconciled train and validation shards
 
 ```text
 Team:            01-data-a
 Owner:           patilvijay23
 Lead approval:   patilvijay23
-Question:        Do the approved raw parts produce an exact inventory, auditable cleaned Parquets, and reconciled p1536 train shards in one pipeline run?
+Question:        Do the approved raw parts produce an exact inventory, auditable cleaned Parquets, and reconciled p1536 train and validation shards in one pipeline run?
 Script:          teams/01-data-a/jobs/2026-11-19-first-training/build_inventory.py, prepare_run.py, then teams/01-data-a/pipeline/run_pipeline.py (clean only), teams/01-data-a/dedup/minhash_sizing.py (sizing gate), run_pipeline.py (production run)
 Command:         gated, in order (see "Staged-data sizing gate"): run_pipeline.py --config out/first-training-inputs/run_clean.json; minhash_sizing.py --inputs out/pipeline/first-training-v1-clean/clean --factors 1 2 4 --out out/minhash_sizing/corpus-v1; if the gate passes, run_pipeline.py --config out/first-training-inputs/run_production.json
 Config:          out/first-training-inputs/run_clean.json and run_production.json (prepare_run.py writes both beside run.json, derived from it)
@@ -12,16 +12,87 @@ Inputs:          TSAI-staged approved train and heldout parts for the 33 packs i
 Hardware:        1 CUDA GPU (16 GiB VRAM or more), 32 vCPU, 64 GiB RAM, sized on the sample (size RAM and time from the staged rows; see sizing below); F2 uses 30 workers
 Max time:        720 minutes for the combined job (H3's own limit is 180 minutes)
 Precision:       H3 fp16 on CUDA (precision auto); shard token IDs are integers
-Measures:        Raw/cleaned/dedup/F2/final counts, H3 matches, train shards and tokens, heldout not_sharded, per-part reconciliation and SHA-256 checks
-Expected result: Every listed raw part reaches the ledger; each train part is written or has a justified empty/all_left_out status; heldout parts are not sharded; all checks pass; H3 removes only hi–en train documents matched directly to a held-out document (stages.h3.remove, TSAI 27 Nov), and no held-out document
+Measures:        Raw/cleaned/dedup/F2/final counts, H3 matches, train and validation shards/tokens, per-part reconciliation and SHA-256 checks
+Expected result: Every listed raw part reaches the ledger; every train and heldout part is written or has a justified empty/all_left_out status; heldout becomes validation at fraction 1.0 in the same job as train; all checks pass; H3 removes only hi–en train documents matched directly to a held-out document (stages.h3.remove, TSAI 27 Nov), and no held-out document
 Outputs:         out/first-training-inputs/{input_manifest.json,expected_inventory.json,pack_metadata.json,run.json,run_clean.json,run_production.json}; out/pipeline/<run_id>-clean/clean/ (the clean run); out/minhash_sizing/corpus-v1/ (sizing.csv, sizing.json, x1/x2/x4); out/pipeline/<run_id>/{overlap,h3,dedup,deduped,final,report,ledger,shards,reconcile}/ and pipeline_manifest.json
 Test log:        teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/ (all 86 parts of sample v0, 38 packs, frozen p1536, Linux + pinned env: 59/59 checks; with the inventory, prepare_run's run.json at 2691c44: 74/74)
 ```
 
-## Current cleaner validation: full rerun after merged #88
+## Current production cleaner: TSAI-approved #948 (28 Nov 2026)
+
+TSAI accepted [#948](https://github.com/theschoolofai/era-v5-lab/pull/948)'s cleaner for corpus-v1:
+`b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10`.
+Run from TSAI's `main` after #948, #952 and this job-owner follow-up are merged, in that order. This supersedes the
+22 Nov code/cleaner pins below for the next production run. #948 updates both `pipeline/clean.json` and
+`spec_v1_1/jobs/tokenizer_sample_v0_clean.json` to this hash. This follow-up also updates job generation and inventory policy for validation shards.
+
+The cleaner defers DA-A5-002's NFKC folds and preserves LaTeX bracket groups in DA-B4-001, with the frozen sheet
+unchanged. The disclosed side effects, including one F1 e-mail-masking miss, remain as accepted with this pin;
+an F1 fix is a separate follow-up with its own cleaner pin and validation. See
+[`spec_v1_1/README_clean.md`](../spec_v1_1/README_clean.md) and #948 for the new cleaner's tests, harm checks,
+1% rerun and full-sample comparison. The post-#88 results below describe the previous cleaner.
+
+Before sizing and again before production adopts the clean output, verify the checkout, both config pins and the
+clean job's `job_summary.json` against the accepted hash (command in the sizing gate below). A clean folder or
+sizing result made with `d275556e` is historical evidence, not evidence for the new cleaner. If those outputs already
+exist, stop and regenerate the clean output and its sizing in fresh run/output folders before production; do not
+change provenance metadata to relabel an old output. The runner's input-manifest check alone does not establish
+which cleaner an adopted folder used.
+
+## Current validation policy: TSAI ruling on #952 (28 Nov 2026)
+
+This amends the existing #599 corpus-v1 request (previously updated in #718 and
+#728); it is not a second job submission. Before execution, TSAI's handoff must
+identify the final merged checkout containing #948, #952 and #973, the cleaner
+pin and the generated manifest/inventory/config hashes. If TSAI has already
+staged or started an older revision, reconcile that run's actual state with the
+job owner before applying the amendment; a repository merge does not change a
+running job or authorize relabeling old outputs.
+
+The production job writes train and validation shards together from the same
+`final/` data state: `stages.shards.split: all`, `validation_fraction: 1.0` and
+recorded `validation_seed: 20261101`. All eligible held-out documents are included;
+G9 selects its evaluation slice later. Source folders and inventory part names
+remain `heldout/`; their shard IDs and manifests use `validation`.
+
+Both splits permit `written`, `empty` or `all_left_out`, with reasons and document
+accounting checked by reconciliation. Heldout `not_sharded` is no longer accepted.
+This requires #952's sharder support. The separate B4 train/validation leak check
+and D4 mixing are not completed by this job-policy change.
+
+The scope hash below changes with this policy. Rebuild the input manifest and
+inventory in a new bundle, regenerate `run.json`, `run_clean.json` and
+`run_production.json` together (choose a new `--run-id` if earlier output folders
+exist), and use the current cleaner/manifest for cleaning
+and sizing. Old bundles and logs remain historical evidence; do not patch their
+hashes or rewrite adopted-output provenance. `prepare_run.py` rejects a stale
+scope, split policy or heldout `not_sharded` inventory.
+
+G9 uses `n_raw_bytes` in each shard's `docs.parquet` as its bits-per-byte
+denominator: stored, cleaned UTF-8 text before tokenizer normalization.
+`n_bytes` counts normalized text. Return validation paths and manifest hashes
+for the G9 handoff as well as separate train/validation document and token counts.
+
+The historical train-only rehearsal does not measure the added validation
+sharding cost. Include both splits in the remaining-stage runtime/storage budget
+at the sizing gate; the existing 720-minute limit still applies. If the combined
+run cannot fit that limit and the host budget, return the request for resizing
+before starting production.
+
+Local amendment validation (28 Nov): **48 job tests passed, one integration test
+skipped** on the branch without #952; **259 tests passed** in a prospective
+combined checkout with #952 at `8bcbc0f2`. Synthetic bundles were regenerated for
+both 33 and 38 packs; the one-pack combined smoke passed **63/63 pipeline
+checks**, including inventory, real shard-file verification and reconciliation.
+It uses synthetic adopted upstream stages, fake F2 and the cached G6 baseline
+tokenizer in test mode; it is not a production p1536 run. See
+[`logs/2026-11-28-corpus-v1-validation-policy/`](logs/2026-11-28-corpus-v1-validation-policy/)
+for logs and metadata-only evidence. Revalidate after #952 merges before production.
+
+## Historical cleaner validation: full rerun after merged #88
 
 The rebuilt cleaner is byte-identical to merged #88, SHA-256
-`d275556ee87a259b05ac5e474ed40b569c2e821aaaffa99d5d07035e40948989`; both active cleaner job configs already pin these bytes.
+`d275556ee87a259b05ac5e474ed40b569c2e821aaaffa99d5d07035e40948989`. Both active cleaner job configs pinned these bytes before #948.
 Fresh harm across all original packs and both teams' gold folders covers
 4,768 gold documents: **28 of 32 supported packs PASS, four raw FAIL** on the
 same 11 affected IDs. `cadj-commits` is now supported, with zero of 413 gold
@@ -75,7 +146,7 @@ The post-#88 full-gold rerun gives 28/32 supported packs PASS and four raw FAIL,
 with the same affected IDs; the five amended rules touch zero gold documents.
 Cleaner tests: 1,952 PASS and nine subtests; clean-job/preparation: 125 PASS.
 See `../spec_v1_1/results/cleaner/harm_tests.md` for replaced evidence and limits.
-The tokenizer-sample job config now pins this cleaner too; historical rehearsal
+The tokenizer-sample job config pinned this cleaner too at that time; historical rehearsal
 timings and hashes below remain historical and are not evidence for this build.
 
 ### MinHash overlap sizing (measured at 1x on the sample)
@@ -112,6 +183,28 @@ reconcile, so the clean pass is its own run, and the production run adopts its f
    `"first-training-v1-clean"`, `"to": "clean"` and no `"inventory"` (a run with an inventory must end at reconcile):
    `python -I teams/01-data-a/pipeline/run_pipeline.py --config out/first-training-inputs/run_clean.json`.
    The cleaned parts are in `out/pipeline/first-training-v1-clean/clean/`.
+
+   **Accepted-cleaner check:** from the repository root, run the following before sizing and repeat it immediately
+   before step 5. If a different run/output folder is used, replace the summary path with the folder that
+   `run_production.json` will adopt. A missing or mismatched hash stops the handoff.
+
+   ```bash
+   python - <<'PY'
+   import hashlib
+   import json
+   from pathlib import Path
+
+   expected = "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10"
+   cleaner = Path("teams/01-data-a/spec_v1_1/clean.py")
+   assert hashlib.sha256(cleaner.read_bytes()).hexdigest() == expected, "checkout cleaner differs from TSAI's pin"
+   for config in ("teams/01-data-a/pipeline/clean.json", "teams/01-data-a/spec_v1_1/jobs/tokenizer_sample_v0_clean.json"):
+       assert json.loads(Path(config).read_text())["clean_sha256"] == expected, f"wrong cleaner pin: {config}"
+   summary = Path("out/pipeline/first-training-v1-clean/clean/job_summary.json")
+   assert json.loads(summary.read_text())["clean_sha256"] == expected, "adopted output used a different cleaner"
+   print("Accepted cleaner verified in checkout, both configs and clean output:", expected)
+   PY
+   ```
+
 3. **Size** on those parts, with the 16 workers of the MinHash config:
    `python -I teams/01-data-a/dedup/minhash_sizing.py --inputs out/pipeline/first-training-v1-clean/clean --factors 1 2 4 --out out/minhash_sizing/corpus-v1`.
    It takes about 45 minutes and about 26 GB of scratch disk for the three `work/` folders (1x + 2x + 4x).
@@ -132,7 +225,8 @@ reconcile, so the clean pass is its own run, and the production run adopts its f
    `stages.clean` set to `{"mode": "adopt", "output": "out/pipeline/first-training-v1-clean/clean"}`. Check it with
    `--plan`, then run it (step 3 of "Run from the repository root"). Before anything runs, the runner checks that the
    adopted clean job's `job_summary.json` read the inventory's input manifest, and it then checks the adopted
-   folder's parts and rows as after its own clean stage; nothing is cleaned again.
+   folder's parts and rows as after its own clean stage; nothing is cleaned again. The separate accepted-cleaner
+   check in step 2 is required: adoption does not compare the summary's cleaner pin with the current config.
 6. **Return** `sizing.csv`, `sizing.json`, and each factor's `config.json` and `overlap/overlap_summary.json` under
    `teams/01-data-a/jobs/results/2026-11-19-first-training/minhash_sizing/` (IDs and counts only).
 
@@ -142,8 +236,8 @@ This revises the request of #599 now that TSAI has confirmed the input manifest.
 
 - **Dataset version:** `prepare_run.py` generated `dataset_version` `first-training-v1`; it now generates `corpus-v1`. The `run_id` argument is unchanged and is only the output folder name.
 - **Pinned code:** `main` at `421f8497ddb1585666e8f5a274c524e4462402cc` (merge of #716), plus this update, which touches only `prepare_run.py` (the constant), its test, and these docs. Run from `main` once this update is merged.
-- **Pinned cleaner:** `teams/01-data-a/spec_v1_1/clean.py`, SHA-256 `d275556ee87a259b05ac5e474ed40b569c2e821aaaffa99d5d07035e40948989`, which equals `clean_sha256` in `teams/01-data-a/pipeline/clean.json`; the clean stage refuses any other file.
-- **Pinned scope:** `approved_inputs.json`, SHA-256 `10f313750235902d401cfb1023555b37e575fc8a11a5adccceeab84af7515f5f` (the confirmed version). The input manifest records this hash and `prepare_run.py` refuses a manifest built from any other version.
+- **Pinned cleaner (updated 28 Nov, TSAI approval of #948):** `teams/01-data-a/spec_v1_1/clean.py`, SHA-256 `b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10`, which must equal `clean_sha256` in both `teams/01-data-a/pipeline/clean.json` and `teams/01-data-a/spec_v1_1/jobs/tokenizer_sample_v0_clean.json`. The clean stage refuses a cleaner that differs from its config; verify the adopted clean output separately as above.
+- **Pinned scope:** `approved_inputs.json`, SHA-256 `1e23375b6b84ac84ffff05bf017e735ea7877b4761d301ad131c75e46385adfb` (source scope plus TSAI's 28 Nov same-job validation policy). The input manifest records this hash and the split policy; `prepare_run.py` refuses a manifest built from another version. Earlier logs retain their historical scope hashes.
 - **Checks:** `pytest` of the command under "Scope and prerequisites" passes (146 tests) on this branch.
 
 ## Scope and prerequisites
@@ -210,7 +304,7 @@ Overlap also stops when its outputs exceed `max_output_mb`, which the script lim
 
 **If a stage fails, the run continues; it does not start over.** The runner records each stage in `pipeline_manifest.json` when it finishes. Set `"from": "<stage>"` in the run config (for example `"from": "overlap"`) and run the same command: the runner checks that every earlier stage's output still has its recorded digest and continues at that stage, so a failed overlap does not repeat cleaning. An interrupted clean job also continues its own folder. A single stage has no checkpoint inside it, so a failed overlap reruns from its beginning (84 min on the sample).
 
-The committed 74-check run is the primary end-to-end execution evidence for this request. The submission retains its H3 settings (including sentence threshold 0.7), cleaner rules, overlap/dedup/F2 logic, p1536 tokenizer and 30 F2 workers. The deliberate changes are the shard `dataset_version`, now `corpus-v1` (the rehearsal wrote `first-training-v1`), and H3's removal: the rehearsal was report-only; this run removes hi–en matches (`stages.h3.remove`, TSAI 27 Nov), and every other pair stays report-only. Final changes add input/model preflight checks, generate the same shard metadata from the approved scope, and improve the independent auditor. Cleaner audit sampling adds reports without changing the cleaned data. Focused equivalence and regression tests supplement the rehearsal; recorded run IDs, hashes and counts continue to describe that original run. Generated inventory and provenance hashes for the submission will differ because metadata and audit reports have been added.
+The committed 74-check run is historical end-to-end evidence, not validation of the current cleaner or combined train/validation policy. The current submission uses cleaner `b9e78f73…`, `dataset_version: corpus-v1`, H3 hi–en removal and same-job `split: all` / fraction 1.0. It retains the rehearsed H3 sentence threshold 0.7, p1536 tokenizer and 30 F2 workers. Focused tests supplement the rehearsal; recorded run IDs, hashes and counts continue to describe the original run. Generate new manifests, inventory and provenance for the current policy and validate the final merged checkout before production.
 
 Final local verification on 19 Nov: the audit, job-preparation and cleaner suites passed 140 tests. These include exact equality of the submitted H3 config and generated pack metadata with the rehearsal, and byte-identical cleaned Parquets with audit sampling enabled/disabled on a synthetic fixture. The setup wrapper passed `bash -n`; the conditional network download was not executed during this verification.
 
@@ -257,6 +351,9 @@ python -m pytest teams/01-data-a/tests/audit/test_check_shard.py teams/01-data-a
        "shards": {
          "tokenizer": "<p1536-tokenizer.json>",
          "dataset_version": "corpus-v1",
+         "split": "all",
+         "validation_fraction": 1.0,
+         "validation_seed": 20261101,
          "pack_table": "out/first-training-inputs/pack_metadata.json"
        },
        "reconcile": {}
@@ -282,7 +379,7 @@ python -m pytest teams/01-data-a/tests/audit/test_check_shard.py teams/01-data-a
 
 The runner runs clean → overlap → H3 → dedup → apply → F2 → survivor loss → raw ledger → shards → reconcile. It verifies each handoff and the inventory at the ledger/shard and reconciliation checkpoints. H3 feeds its matches to dedup with `stages.h3.remove`, which `prepare_run.py` sets to `{"hi-en": true}` (TSAI, 27 Nov): only a hi–en train document matched directly to a held-out document is removed; sa–en, sa–hi and or–en stay report-only. The runner fails the run if dedup recorded another setting, and acceptance requires H3's removals to be hi–en only, with `heldout_removed: 0`.
 
-**A run config written before the hi–en setting.** `prepare_run.py` refuses to overwrite a bundle, so for configs it has already written, add `"remove": {"hi-en": true}` to `stages.h3` in `run_production.json` (and in `run.json`, if used). `run_clean.json` ends at clean and does not change. Nothing is cleaned again and the sizing gate is not repeated: the production run adopts the finished clean run's folder, and the gate measured that folder, which is unchanged. If the production run has already passed dedup without the setting, resume it with `"from": "dedup"`: H3 and the earlier stages are reused (their digests are checked), and dedup onwards run again. The runner refuses a resume at any later stage whose recorded dedup output was made with another `stages.h3.remove`.
+**A run config written before these policy updates.** Use a new bundle and regenerate the manifest, inventory and all three configs with the commands above. Do not hand-edit an old train-only inventory or relabel a historical cleaned folder. Re-run cleaning and sizing under the current cleaner and input manifest before production adopts that output. After a current-policy run fails, normal resume rules still apply; the runner refuses a later-stage resume with another recorded `stages.h3.remove`.
 
 **H3's scope and its verify limit.** `h3.json` measures `ind-sa-fw2`, `ind-hi-fw2` and `en-fineweb-edu`, the rehearsed scope, so hi–en removal applies to `ind-hi-fw2` ↔ `en-fineweb-edu` only; other Hindi and English packs are not compared. H3 verifies at most `max_verify` candidates (10,000, the default; `h3.json` does not set it), best first; the rest are neither checked nor removed. `h3_summary.json` counts them (`not_verified_over_max_verify`), and the manifest records that count and `verified` in H3's counts, for the returned log. The rehearsal on sample v0 had 12,310 candidates, 2,967 rejected on length, 9,343 verified and 0 unverified.
 
@@ -329,13 +426,19 @@ out/pipeline/first-training-v1/
     <pack>-train-000000.json
     <pack>-train-000000.quality_report.json
     <pack>-train-000000.dump.md
+    <pack>-validation-000000.bin
+    <pack>-validation-000000.idx.npy
+    <pack>-validation-000000.docs.parquet
+    <pack>-validation-000000.json
+    <pack>-validation-000000.quality_report.json
+    <pack>-validation-000000.dump.md
     shards_summary.json
   reconcile/
   pipeline_manifest.json
   inventory_check.json
 ```
 
-Shard files are **flat under `shards/`**, not nested by split or pack. Numbering runs across a pack's train parts and may roll over to several shards for one part. Heldout parts remain as Parquet in `clean/`, `deduped/` and `final/`; `shards_summary.json` records them as `not_sharded`. A train part with no tokens can be `empty` or `all_left_out`; the inventory permits these explicit statuses and reconciliation checks their document accounting. `intermediates: keep` retains the clean output in all cases.
+Shard files are **flat under `shards/`**, not nested by split or pack. Numbering runs separately across each pack's train and validation parts and may roll over to several shards for one part. Heldout parts remain as Parquet in `clean/`, `deduped/` and `final/`, and are written as validation shards in the same shard stage. A part in either input split can be `empty` (no final rows) or `all_left_out` (all final rows have recorded writer exclusions); reconciliation checks their document accounting. `intermediates: keep` retains the Parquets. Fraction 1.0 must produce no `not_in_slice` exclusions.
 
 The clean settings enable `audit_samples: 5`. Each part has an audit sidecar; `rule_examples.csv` combines up to five fixed/dropped document IDs per pack/rule, with action and character counts. Rules that never fired have an empty example row. Auditors use the saved raw/cleaned Parquets to inspect those IDs. No document text is placed in these audit reports.
 
@@ -343,4 +446,4 @@ The clean settings enable `audit_samples: 5`. Each part has an audit sidecar; `r
 
 Return the console log, `pipeline_manifest.json`, `inventory_check.json`, clean `job_summary.json`, `cleaned_manifest.json`, `rule_counts.csv` and `rule_examples.csv`, H3 summary and match counts, `shards_summary.json`, and `reconcile_summary.json` under `teams/01-data-a/jobs/results/2026-11-19-first-training/`. Limit repository-returned logs/reports to 50 MiB total. Keep audit sidecars, Parquet, token binaries and document text in TSAI's job storage; report their paths and hashes without committing their content. With them, return the sizing gate's `out/minhash_sizing/corpus-v1/sizing.csv` and `sizing.json`, and each factor's `config.json` and `overlap/overlap_summary.json`, under `teams/01-data-a/jobs/results/2026-11-19-first-training/minhash_sizing/`, also when the gate stops the job; the clean run's `pipeline_manifest.json` and `logs/clean.log` go with the clean `job_summary.json`.
 
-Acceptance requires exit code 0, inventory report `ok: true`, no missing or unlisted input part, zero heldout shards, H3 removals only on hi–en (`h3_pairs.csv`: every `removed` row is a hi–en pair) and none of a held-out document, shard files verified on disk, and reconciliation of every kept train document. Include the runtime, peak memory, H3 model hash and package versions, shard/token counts, and any empty or all-left-out train parts in the returned log.
+Acceptance requires exit code 0, inventory report `ok: true`, no missing or unlisted input part, both splits sharded in the same job (`split: all`, fraction 1.0), no `not_sharded` or `not_in_slice` outcome, H3 removals only on hi–en (`h3_pairs.csv`: every `removed` row is a hi–en pair) and none of a held-out document, shard files verified on disk, and reconciliation of every kept train and held-out document. Empty/all-left-out parts require recorded reasons and complete accounting. Include runtime, peak memory, H3 model hash and package versions, separate train/validation document/token/shard counts, validation paths and manifest SHA256, and all empty or all-left-out parts in the returned log.

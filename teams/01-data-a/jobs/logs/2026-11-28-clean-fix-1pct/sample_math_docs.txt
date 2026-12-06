@@ -1,0 +1,413 @@
+# Tokenizer sample v0, the 4 math parts (47,250 documents): every document whose clean() result differs between
+# clean.py d275556e (old) and b9e78f73 (new). Rules are the math pipeline replayed rule by rule in each cleaner.
+# Columns: pack, part, doc_id, old -> new action, group, rules that changed it (old), rules that changed it (new), note
+
+math-finemath	Heldout/part-00000.parquet	70ecde933bdaa36b	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Heldout/part-00000.parquet	802b1600c1a065b9	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Heldout/part-00000.parquet	b46ed6d21487aa62	fix -> fix	A5 only	DA-A5-002, DA-C1-001, DA-C2-001	DA-C1-001, DA-C2-001
+math-finemath	Heldout/part-00000.parquet	b579864c3301f15d	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-finemath	Heldout/part-00000.parquet	c930e379c3c7644e	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Heldout/part-00000.parquet	f9d254b27c17068b	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	001ecf1ae2144043	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	020157df6eb14cf9	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	03ad4b6b2eca104d	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	04e08618fcd722e3	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	064b6d65769b68c1	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-finemath	Part_1/part-00000.parquet	06cb2fae755c725f	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	09af8d03c91f437e	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	09d02a5685a6c1ca	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	0cb80c295dc2c388	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	0d2502e51853b8c1	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	0d5843ac84b81432	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	0f6b90ed47e8a976	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	11a806f72cb30ebe	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	1204be01ab51f61d	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	132d09277df98136	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	134932b86637488e	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-finemath	Part_1/part-00000.parquet	16039a95cc62b533	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	17427a034c632e55	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	19b84905589c95d4	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	1df263c8a65f6213	fix -> fix	A5 only	DA-A5-002, DA-C2-001, DA-A8-001	DA-C2-001, DA-A8-001
+math-finemath	Part_1/part-00000.parquet	2134243511935edd	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	213b1f9edd4b415c	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	21d097783e70275c	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	222c0d6a3fd4a446	fix -> fix	A5 only	DA-A5-002, DA-D3-005, DA-C2-001, DA-A8-001	DA-D3-005, DA-C2-001, DA-A8-001
+math-finemath	Part_1/part-00000.parquet	2372a9b118923a6f	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	273239418a471ef8	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	274b4cdc6e685c26	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	28c244c395530aa4	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	28dee9b380716a68	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	293da40f93a1945d	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	2af2fa4adb2dc4e7	fix -> fix	A5 only	DA-A5-002, DA-C3-005	DA-C3-005
+math-finemath	Part_1/part-00000.parquet	2ca960ed86420d56	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	3386864fa905153f	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	33e5c9815589d9d0	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	35b7dc488a28c9d9	fix -> fix	A5 only	DA-A5-002, DA-C5-006, DA-C3-005	DA-C5-006, DA-C3-005
+math-finemath	Part_1/part-00000.parquet	35c42c5b5af5748e	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	35f79eb06b51d4d9	fix -> fix	A5 only	DA-A5-002, DA-C3-005	DA-C3-005
+math-finemath	Part_1/part-00000.parquet	375ed6d5ca61b32c	fix -> fix	A5 only	DA-A5-002, DA-C2-001, DA-A8-001	DA-C2-001, DA-A8-001
+math-finemath	Part_1/part-00000.parquet	3af17a9f89774cb3	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	3c9f507e0935d037	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	3da8604156bb3425	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	3e18ea4d2241fa35	fix -> fix	A5 only	DA-A5-002, DA-C3-005	DA-C3-005
+math-finemath	Part_1/part-00000.parquet	3e39304cc1036587	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	3fa8c5003b5c1dd3	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	403680228c91b4ca	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	440dd6de7c65bb55	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	443f6e5b661f057b	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	4468ed5c3fd7d3d4	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	44db0bb91fa46a0c	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	462bbd78fc543f69	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	47e3e1cb2947fc1a	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	49afae492820a392	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	49cdd77e039d507e	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	4a53a1cfdb3d43ba	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	4b76fa7ce9ae2c2b	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	4be0dcb8462671df	fix -> fix	A5 only	DA-A5-002, DA-C2-001, DA-A8-001	DA-C2-001, DA-A8-001
+math-finemath	Part_1/part-00000.parquet	4d2151c6026af9f7	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	4ff9bfe060713a7d	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	4ffd1f2fcaba7e14	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	50141a4d3971fc74	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	501ee784263606f7	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	50cd1766b4718f54	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	50e164e7a372eeb9	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	511564053958692c	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	513ca05aa5a913f8	fix -> fix	A5 only	DA-A5-002, DA-A8-001, f1_rule.py	DA-A8-001, f1_rule.py
+math-finemath	Part_1/part-00000.parquet	513f71c39e835a76	fix -> fix	A5 only	DA-A5-002, DA-C5-006	DA-C5-006
+math-finemath	Part_1/part-00000.parquet	52b8e921ba7fb4fc	fix -> fix	A5 only	DA-A1-005, DA-A5-002, DA-C1-001	DA-A1-005, DA-C1-001
+math-finemath	Part_1/part-00000.parquet	53fcf8d8fbb99339	fix -> fix	A5 only	DA-A1-005, DA-A5-002	DA-A1-005
+math-finemath	Part_1/part-00000.parquet	540d7c128c42c8b9	fix -> fix	A5 only	DA-A5-002, DA-D3-005	DA-D3-005
+math-finemath	Part_1/part-00000.parquet	56d94bf955bb4983	fix -> fix	A5 only	DA-A5-002, DA-C5-006	DA-C5-006
+math-finemath	Part_1/part-00000.parquet	57b20a2035d627d3	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	5956907db525899a	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	5c50ec954dc8c87a	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	5cd291f3c9279138	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	5e2c22ae2eeb6c08	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	5e69e2cd4f3adf57	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	5f6f054137540716	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	5fa8076e427e4e2d	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	60cf63c668c5e676	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	617705983106862f	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	6431e47bd12c2680	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	6524383eff3aa058	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	657d8ab785df2441	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	65e5491b732d07de	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	673b03bac84365bc	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	6842547a45a6d0f1	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	696520f25a339dc3	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	69b02ffbccd69f90	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	69e60d4762c4f8df	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	6a392b15bac32532	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	6ade5b8c3973a191	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	6b3223dda3213f64	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	6d6553e1d05bfecb	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	6d7050a070e6c4d2	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	6f6c8e1b5227505a	fix -> fix	A5 only	DA-A5-002, DA-C1-001, f1_rule.py	DA-C1-001, f1_rule.py
+math-finemath	Part_1/part-00000.parquet	710ceb88f7de9750	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	74b24f44c4e6b56e	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	769fe3150501ecb6	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	77c25c96b709f631	fix -> fix	A5 only	DA-A5-002, DA-D3-005	DA-D3-005
+math-finemath	Part_1/part-00000.parquet	786f580455a1306d	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	79308008aa57cae1	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-finemath	Part_1/part-00000.parquet	79b90c824906c519	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	79d813c23bab4a6d	fix -> fix	A5 only	DA-A5-002, f1_rule.py	f1_rule.py
+math-finemath	Part_1/part-00000.parquet	7b85c659b5ad71f9	fix -> fix	A5 only	DA-A1-005, DA-A5-002, DA-C2-001	DA-A1-005, DA-C2-001
+math-finemath	Part_1/part-00000.parquet	7f38900c007772a7	fix -> fix	B4 only	DA-B4-001, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	8047d6e4055e637d	fix -> fix	A5 only	DA-A5-002, DA-B5-001, DA-D3-005	DA-B5-001, DA-D3-005
+math-finemath	Part_1/part-00000.parquet	8055d9928bd9f2d2	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	817d42927fcbb5c9	fix -> fix	A5 only	DA-A1-005, DA-A5-002	DA-A1-005
+math-finemath	Part_1/part-00000.parquet	8454e17d1b6f5f39	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	85ce6ee0c16903ac	fix -> fix	A5 only	DA-A5-002, DA-D3-005	DA-D3-005
+math-finemath	Part_1/part-00000.parquet	85f815f6fc6223c8	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	8bb8dcc9f4769fff	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	8c98f3bdae720405	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	8caae3de3f7ae764	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	8cb264d1faf409a5	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	8d955d1d75c2168d	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	8f33a439bb94f50b	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	91e8121a0c12a2de	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	91f26b2848702b75	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	92138aa1450fa408	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	93c6f503b140de95	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	940405c9ad7ffea0	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	94bb01d3d9b091a3	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	95cde7863062574a	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	96bc7e92672c28e4	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	972de1414586ccac	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	983d332051b47f10	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	9c18036fe6858cf3	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	9cdc7581c2da79db	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	9d7062aa85fcce46	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	9d7c7e1a81f6131f	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	9f72401ca0a3bccb	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	a00a532b5ffc1978	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	a162528552b0f378	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	a33529b1d0437854	fix -> fix	A5 only	DA-A5-002, DA-C1-001, DA-A8-001, f1_rule.py	DA-C1-001, DA-A8-001, f1_rule.py
+math-finemath	Part_1/part-00000.parquet	a52317eb5c0229af	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	a577b3e0086e004c	fix -> fix	A5 only	DA-A1-005, DA-A5-002	DA-A1-005
+math-finemath	Part_1/part-00000.parquet	a65fe1aa67e246e2	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	a7842e70d827e133	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	a7aa7e0524c7fa67	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	a85d147c2fb9c039	fix -> fix	A5 only	DA-A1-005, DA-A5-002	DA-A1-005
+math-finemath	Part_1/part-00000.parquet	ad227c1454ae5e94	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	ae32b8172141f8e3	fix -> fix	A5 only	DA-A5-002, DA-C3-005	DA-C3-005
+math-finemath	Part_1/part-00000.parquet	ae388a9f061408de	fix -> fix	A5 only	DA-A6-003, DA-A5-002	DA-A6-003
+math-finemath	Part_1/part-00000.parquet	ae70e7d650807f02	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	afba2190e6e80ddd	fix -> fix	A5 only	DA-A5-002, DA-D3-005	DA-D3-005
+math-finemath	Part_1/part-00000.parquet	b05aad999ccd578a	fix -> fix	A5 only	DA-A5-002, DA-B5-001, DA-C2-001, DA-A8-001	DA-B5-001, DA-C2-001, DA-A8-001
+math-finemath	Part_1/part-00000.parquet	b46bea227b835806	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	b605a177ea3a25ef	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-finemath	Part_1/part-00000.parquet	b6af8aed4b3d837c	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	b6c97de88bc5e7af	fix -> fix	A5 only	DA-A1-005, DA-A5-002	DA-A1-005
+math-finemath	Part_1/part-00000.parquet	b75c82bccf45e6a2	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	b8b7633a92fddfb0	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	b8edc962f5646814	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	bb05bd5579b6c25c	fix -> fix	A5 only	DA-A5-002, DA-C3-005	DA-C3-005
+math-finemath	Part_1/part-00000.parquet	bbd7055ca9907451	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	bbfa57f27b42cde6	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	bc6116c724a667b2	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	bd545cbbfedf591c	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	bdf1d359d9874195	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	c0f847ab7dbfc688	fix -> fix	A5 only	DA-A1-005, DA-A5-002, DA-C3-005	DA-A1-005, DA-C3-005
+math-finemath	Part_1/part-00000.parquet	c10fb2730ac29241	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	c1fbbd8e689047d6	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	c37d807da42035dc	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	c3d0c34a81c62673	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	ca4f523648752e83	fix -> fix	A5 only	DA-A5-002, DA-C3-005	DA-C3-005
+math-finemath	Part_1/part-00000.parquet	cb03a138b443314a	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	cb2ec4fe676e1ddc	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	ce42fcd93b75ae32	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	ce6387827dc66ff2	fix -> fix	B4 only	DA-B4-001, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	cf9f0a555c478afc	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	d29a5d15363ba531	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	d5d8ed2985762fe5	fix -> fix	A5 only	DA-A5-002, f1_rule.py	f1_rule.py
+math-finemath	Part_1/part-00000.parquet	d70a360f6c324fbf	fix -> fix	A5 only	DA-A1-005, DA-A5-002, DA-C2-001	DA-A1-005, DA-C2-001
+math-finemath	Part_1/part-00000.parquet	d77fff685b0403c3	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	d7a7ac061ff5a707	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	d8e79c32141a8d1a	fix -> fix	A5 only	DA-A1-005, DA-A6-003, DA-A5-002	DA-A1-005, DA-A6-003
+math-finemath	Part_1/part-00000.parquet	da96acbb5fb4a63e	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	db2f6e0633724232	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	dbc3e8d810eeec37	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	dca50b58bf8c1fd9	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	ddd5afcf3dba642e	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	de01e59315321d2e	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	e0396b2ba26debe8	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	e182289d9ef956df	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	e22321ab165e86e4	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	e2e019b478d64d58	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	e4af570d68167a3d	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	e54746957905d363	fix -> fix	A5 only	DA-A1-005, DA-A5-002	DA-A1-005
+math-finemath	Part_1/part-00000.parquet	e56756ceece7423d	fix -> fix	A5 only	DA-A5-002, DA-C1-001, DA-C2-001	DA-C1-001, DA-C2-001
+math-finemath	Part_1/part-00000.parquet	e93e53d9c2e53b1a	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	ebd70556e4b0e799	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	ec82abed2309269f	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	ed2c3c238bdbc565	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	ed60e5ccdb5de4f3	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-finemath	Part_1/part-00000.parquet	eea1fb4f44855cab	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	ef6b78eaead97776	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	f1e7bb2f4c279090	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	f36bf96871a93da0	fix -> fix	A5 only	DA-A5-002, DA-C1-001	DA-C1-001
+math-finemath	Part_1/part-00000.parquet	f6b353f67ee595a7	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	f6baffd9910658ad	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	f6f6b1195748c2b5	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	f71c66d57bc279a4	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	f764707abb8532dc	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	f7c7074298be8ea8	fix -> fix	A5 only	DA-A5-002, DA-D3-005, DA-A8-001	DA-D3-005, DA-A8-001
+math-finemath	Part_1/part-00000.parquet	f9468f44b051341e	fix -> keep	B4 only	DA-B4-001	-
+math-finemath	Part_1/part-00000.parquet	f94bbfc87c25dd07	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	f9f3936f9684b01b	fix -> fix	A5 only	DA-A1-005, DA-A5-002	DA-A1-005
+math-finemath	Part_1/part-00000.parquet	fa0c39a999765b81	fix -> fix	A5 only	DA-A5-002, DA-C2-001, f1_rule.py	DA-C2-001, f1_rule.py
+math-finemath	Part_1/part-00000.parquet	faf250252f2fe867	fix -> fix	A5 only	DA-A5-002, DA-C2-001	DA-C2-001
+math-finemath	Part_1/part-00000.parquet	fbc5ce3ca5eac29b	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	fc857ad28632470f	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	feba33842cf6cc61	fix -> keep	A5 only	DA-A5-002	-
+math-finemath	Part_1/part-00000.parquet	fee494a6832fa400	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Heldout/part-00000.parquet	2a685472904de6bc	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Heldout/part-00000.parquet	c07b8380d5ccf71f	fix -> keep	B4 only	DA-B4-001, DA-A8-001	-	later rule acts differently
+math-megamath	Part_1/part-00000.parquet	0037486654ce75ee	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	00a42b322f337f30	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	029f93a53c480096	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	037cf24bf4909896	fix -> fix	B4 only	DA-B4-001, DA-D3-005	DA-D3-005
+math-megamath	Part_1/part-00000.parquet	0393140de28258c9	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	0487fcde33e589b5	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	04c517864e091152	fix -> fix	A5 only	DA-A5-002, DA-C5-006	DA-C5-006
+math-megamath	Part_1/part-00000.parquet	04de19ed782151e8	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	0ae186c66bf9172d	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	0c790c9c4a070e92	fix -> fix	B4 only	DA-B4-001, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	105f2fb9c44108c1	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	10ff4d71af50308c	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	16424c5b5afa34e1	fix -> fix	A5 only	DA-A5-002, f1_rule.py	f1_rule.py
+math-megamath	Part_1/part-00000.parquet	168b851a45425a3b	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	191e2b8d8f845ef2	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	1a2ca9ac57e13f89	fix -> fix	A5 only	DA-A3-001, DA-A5-002	DA-A3-001
+math-megamath	Part_1/part-00000.parquet	1a3f273daae24b26	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	1a433d227c3dccd7	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	1a5aa66f1887f270	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	1aedfb9913fbd27c	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	1b382d6228f7979e	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	1b7e08deabeab337	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	1bf664540d7667d9	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	1d7dcdb70315c896	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	1ebcd7a9c662ee10	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	2236b2a7d8fa5063	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	225fc0e75f254f31	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	23cb04b2c164626c	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	24eb58a1f92356ad	fix -> keep	A5 only	DA-A5-002, f1_rule.py	-	later rule acts differently
+math-megamath	Part_1/part-00000.parquet	250cd459f24f9207	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	267a1674fc5af8df	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	267c2c7ae31590fe	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	277a3bbd94e7d85f	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	2838f731d4c85cef	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	2886eccea612071e	fix -> fix	A5 only	DA-A5-002, f1_rule.py	f1_rule.py
+math-megamath	Part_1/part-00000.parquet	2aca0a5a7a28820b	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	2c612038dd11ce1d	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	2ef4d2f9a9747785	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	30c96d7ae10d04dd	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	326a0a62e74f31ea	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	32ace70f12540a41	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	32c96aa7573fe21f	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	3304fe60cbcd7352	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	334fcc55a5511142	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	3408d997aca94ae0	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	344f3555efe4aa08	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	361e15713516fa59	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	3670b9c599b9437a	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	388e9e797122d7a7	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	38fceb47993d99da	fix -> keep	A5+B4	DA-A5-002, DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	3b3bc1729ce70345	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	3baff3e936cc256c	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	3d7cd6aecfbf29de	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	4061b8e28f1f80b9	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	40976a41fcabd62a	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	41f03ba56962c1e9	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	433953f3a5a77fe9	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	45db215b22721010	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	4b21db3be9564ba2	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	4b7218cf5afd61fb	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	4c86c8f23969360c	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	505fb96bd0d43c0a	fix -> fix	A5 only	DA-A5-002, DA-D3-005	DA-D3-005
+math-megamath	Part_1/part-00000.parquet	51e472e02e75a072	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	52f1a4bde808790f	fix -> fix	A5 only	DA-A3-001, DA-A5-002	DA-A3-001
+math-megamath	Part_1/part-00000.parquet	53b4ded9ad4565df	fix -> fix	B4 only	DA-B4-001, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	554438412ca44ae2	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	55533c1b8de6c66c	fix -> fix	B4 only	DA-B4-001, DA-B5-001	DA-B5-001
+math-megamath	Part_1/part-00000.parquet	55f1bf8de87a7620	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	56d2665930295c07	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	56d3069d7aa29109	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	57f336696784b005	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	595ce9dd962ef31c	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	597704db6dae0c31	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	597716ebe363d6b4	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	5a8bdfc8c144f6ee	fix -> fix	B4 only	DA-B4-001, DA-B5-001	DA-B5-001
+math-megamath	Part_1/part-00000.parquet	5beb65e57830ce86	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	5bf69f1d91400e04	fix -> fix	A5 only	DA-A5-002, f1_rule.py	f1_rule.py
+math-megamath	Part_1/part-00000.parquet	5c0ca1a6decca07f	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	61b10c33cca79ec6	fix -> fix	B4 only	DA-B4-001, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	61ce4f3931cd1120	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	67d5ecff095dcc34	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	698a86c48510b453	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	6aa95d5db3e12ed0	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	6f8233a84f4e4256	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	70221cbf97176c8d	fix -> fix	A5 only	DA-A5-002, f1_rule.py	f1_rule.py
+math-megamath	Part_1/part-00000.parquet	72510682115c2d24	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	751c321ba3626b48	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	760478ac46340e5d	fix -> fix	B4 only	DA-B4-001, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	76ec628d34970c91	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	76f1db3767b2a193	fix -> fix	A5 only	DA-A5-002, DA-D3-005	DA-D3-005
+math-megamath	Part_1/part-00000.parquet	777797a0ffed4ff6	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	77d620d92c63f455	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	79b86248b91dc4f7	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	79dca4e95fc41632	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	7b049c78130f58c9	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	7b23417cda5a39d2	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	7bf8c9d35169493f	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	7c17f750ce1ec692	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	7d3d1030297baa28	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	7eeb05c25583c796	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	7f0c1edd1b6fd416	fix -> fix	B4 only	DA-B4-001, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	7f0c9036831f32d1	drop -> keep	A5 only	DA-A5-002, DA-C7-002 (drop)	-	later rule acts differently
+math-megamath	Part_1/part-00000.parquet	7f239507003e0b51	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	8416e3f75deb5fab	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	883fd818cae97d17	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	88fda8c7f5e2f11f	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	8c54c46ce1428044	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	8cfe4fc20f95a942	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	8d5194e29762560d	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	8e8902d4f03d9a9d	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	8f3a0f4fbc8f13d2	fix -> fix	A5 only	DA-A5-002, DA-C5-006, f1_rule.py	DA-C5-006, f1_rule.py
+math-megamath	Part_1/part-00000.parquet	906aab98b0355b0e	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	967b3a45876d2b5d	fix -> fix	B4 only	DA-B2-001, DA-B4-001	DA-B2-001
+math-megamath	Part_1/part-00000.parquet	96b44b7c0e0c1dbf	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	96f894e09bb74c64	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	97e266a6d59c754b	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	994ad921bd8350ff	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	996c1fe5d296552e	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	99a5d7afbbc56cb9	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	9a13de9df0540eb7	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	9ab26945cf369139	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	9bf89d073939cf07	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	9cb311703c53c1e0	drop -> fix	A5 only	DA-A5-002, DA-C7-002 (drop)	f1_rule.py	later rule acts differently
+math-megamath	Part_1/part-00000.parquet	9ecaa35fce64318e	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	a0fa85e97a9e82da	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	a1d1a7c85aec0c52	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	a25a19df9aea5e43	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	a3351530ce6a1ae0	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	a3a8ffec9b1046a9	fix -> fix	A5 only	DA-A5-002, DA-A8-001, f1_rule.py	DA-A8-001, f1_rule.py
+math-megamath	Part_1/part-00000.parquet	a4009053094874da	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	a443639b76adc527	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	a68c80c2f1aa132e	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	a6e245d6db4661c5	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	a73061d39905d62a	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	a734f39fb4e14187	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	a92dd7ac1b465eee	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	a9fec342c19ffd87	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	ad5f3433f4b8c5f4	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	aebb5da96778ad80	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	af47d0f1883a5ed3	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	afe5373d474afd72	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	b1e51d9160780547	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	b39eb38863a675a8	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	b3f615ccf0b5fb56	fix -> fix	B4 only	DA-B4-001, f1_rule.py	f1_rule.py
+math-megamath	Part_1/part-00000.parquet	b796b9143dae91d1	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	b7d66e62d130dc14	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	b8589df8ec15f525	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	b892e10a7aead41b	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	ba17cccd051dd8f2	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	c1db2b69672beead	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	c2a331a86712762d	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	c33e9a1ba1b34c8f	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	c6d285284d6912a1	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	c83d83ce916c55a6	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	cb0180b82b12aa08	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	cd581a323d4c2be0	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	ceafd223f5b3640f	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	cf19d10d720357d4	fix -> fix	B4 only	DA-B4-001, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	d1d0e11715dcacff	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	d3560ea95581b3f0	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	d35ac9eeffcf7762	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	d4d2fad11b3f2eb5	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	d7fab9fd550865aa	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	d816c06a72d51051	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	da37a4e6e4f425b6	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	e0058962ae8e121a	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	e0db26ccf6a46bec	fix -> fix	A5 only	DA-A5-002, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	e267e72922bd7c35	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	e282b1ebbb19efe1	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	e41c2037776b8c9f	fix -> fix	A5 only	DA-A5-002, f1_rule.py	f1_rule.py
+math-megamath	Part_1/part-00000.parquet	e439a4fac467ba6b	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	e57842538550d995	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	e7e670e2184954fe	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	e8704631272cdc9d	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	e949668f6a329fa4	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	ec66cf00f1de9838	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	eea09e960b23d5c3	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	f05878ac2d816501	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	f182d12b4a379d96	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	f32b13f0b1d5587c	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	f426f35a29990741	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	f5a24c89de225d4b	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	f5b13950bae75796	fix -> keep	B4 only	DA-B4-001	-
+math-megamath	Part_1/part-00000.parquet	f7da1af6f058c5f7	fix -> fix	A5 only	DA-A5-002, DA-C5-006, DA-A8-001	DA-C5-006, DA-A8-001
+math-megamath	Part_1/part-00000.parquet	fb1e34073076da64	fix -> keep	A5 only	DA-A5-002	-
+math-megamath	Part_1/part-00000.parquet	fbb7bf12ebdb8a94	fix -> fix	B4 only	DA-B4-001, DA-A8-001	DA-A8-001
+math-megamath	Part_1/part-00000.parquet	fd106d8bb309441b	fix -> keep	A5 only	DA-A5-002	-

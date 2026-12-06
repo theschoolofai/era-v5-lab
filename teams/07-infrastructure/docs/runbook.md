@@ -124,7 +124,26 @@ grep -h '"restore.done"' $V5_EVENTS_DIR/*.jsonl | grep "\"run_id\": \"$RUN_ID\""
 turns the trainer's exit into 0, 75 or 78; Slurm requeues on 75, and the next attempt restores as in section 3.
 For Team 05's trainer, `mainrun.sbatch` first reads the store (`job_queue.py start-mode`) and starts fresh
 (`--checkpoint-at-start`) or with `--resume-committed`. If a startup check fails (a setting, an unreadable store, a
-claim with no commit) it holds the job with exit 78 and sends a `job.held` event with the reason (section 7).
+claim with no commit whose job is not confirmed ended) it holds the job with exit 78 and sends a `job.held` event
+with the reason (section 7).
+
+**A claim with no commit** (an attempt claimed the run and stopped before its first commit; D3). With Slurm,
+`mainrun.sbatch` asks `sacct` (`job_queue.py claim-owner`) whether the job named in `latest.json` has ended. If it
+has, or if it is this job's own earlier restart, the job starts over with `--checkpoint-at-start` in a new `--out`
+and does not hold. Since #826 `train_week2.py` then reads `candidates()`, claims the run, reads `candidates()` again
+and commits step 0 before the first update. If a commit appeared in between it exits 78 with "use
+`--resume-committed`" and leaves `latest.json` as it was; `scontrol release` then starts it as a committed resume.
+If the earlier job is running, pending, requeued, has no `sacct` record, `sacct` fails, or the claim names no job,
+the job holds (78): never start over a live claim. On the shared GPU box (`queue_runner.sh`, no Slurm, no `sacct`)
+nothing routes this by itself. Before you start again, confirm that no trainer for this run ID still runs on the
+host; the check prints no PID when none does (it is the check from `jobs/2026-12-01-mainrun-kill-drill.md`):
+
+```
+ps -eo pid=,comm=,args= | awk -v r="--run-id <RUN_ID> " '$2 ~ /^python/ && /train_week2\.py/ && index($0" ", r) {print $1}'
+```
+
+If it prints a PID, do not start; find out why the trainer still runs. If it prints nothing, start again with the
+original command (`--checkpoint-at-start`, a new empty `--out`).
 
 **Metrics across attempts.** Each attempt writes its own `<run>/<job>.<restart>/train/metrics.jsonl` (the `--out`
 folder, new for every attempt). Team 8's ingestion must read all of them. Team 9's watcher reads committed
@@ -142,6 +161,7 @@ RUN_ID=<run_id> V5_REMOTE_ROOT=<remote_root> \
 |---|---|
 | `0` done | stops, exit 0 |
 | `75` saved and stopped | restarts, at most `--max-stops` times (default 100); then stops with 78 |
+| `75` with an exit note of this attempt saying `hang_watchdog` (the step watchdog ended a hang; nothing saved) | restarts; stops with 78 after **3 hangs in a row while `latest.json` stays at the same step** (`HANGLOOP_N`). A new commit, or any other exit, starts the count again |
 | `78` a person must look | stops, exit 78, no restart |
 | anything else (exception, SIGKILL, segfault) | restarts after `--backoff` (default 5 s); stops with 78 after **3 crashes in 30 min** (`CRASHLOOP_N`, `CRASHLOOP_WINDOW_S`) or after `--max-restarts` crashes (default 10) |
 | SIGTERM, SIGUSR1 or Ctrl-C to the supervisor | passes SIGTERM and SIGUSR1 on to the trainer (Ctrl-C as SIGTERM, because the trainer saves on SIGTERM), starts no new trainer, exits 75 |
@@ -208,8 +228,10 @@ Full list with alert ids: [`codes_and_actions.md`](../support/docs/codes_and_act
 | `ReshardError` | 78 | refused before any step | restart on the saved device count (the log names it) | CK-06 |
 | `FencedError` | 78 | this attempt's commit was refused; the newer attempt is untouched | nothing for the run; find why the old attempt was still alive | - |
 | `nonfinite`, `loss_spike` | 78 | nothing saved after the bad step | roll back (section 6); tell Team 05 | CK-07, H-24 |
+| `TIMEOUT` (job state, no exit code) | none | an outside time cap (`sbatch --time`, a site or provider limit) sent SIGTERM and then SIGKILL 30 s later (`KillWait`); the job ends TIMEOUT and Slurm does not requeue it | find out why the warning did not do its work: `mainrun.sbatch` must still have `#SBATCH --signal=B:USR1@300` and the `sbatch` command line must not replace it with another `--signal`. `sbatch` the job again with the same `RUN_ID`; it restores from the last commit. The steps since that commit are lost | - |
 | `crash_loop` | 78 | 3 crashes in 30 min; held so it stops burning device hours | read the last trainer error (`logs/job.log` in a job, else the supervisor's terminal), fix it, then restart | Q-04 |
-| `startup_check_failed` | 78 | `mainrun.sbatch` held the job before any training: a setting is missing or not allowed, the store cannot be read, a run has a claim but no commit (`claimed_only`), or a commit history has no `latest.json`. The reason is in the Slurm comment and the `job.held` event | read it (`squeue -o "%.10i %k"`), fix it, then `scontrol release <id>`. For a claim with no commit (`claimed_only`) do not release: confirm in `sacct` that the earlier job for this run ID has ended, cancel the held job, then resubmit with a new `RUN_ID`. Nothing was committed, so only setup time is lost. A release would hold again | Q-02 |
+| `StoreReadError` | crash (1), then 78 `crash_loop` | the store answered a read with an error other than "no such object" (AccessDenied, throttling after the retries, network). Restore did **not** take it as "no checkpoints" and did not start fresh; retention deleted nothing | read the error in `logs/job.log`. A 403 on a key that may not exist yet usually means the role lacks `s3:ListBucket` (S3 then answers 403, not 404). Fix access, then release | CK-03 |
+| `startup_check_failed` | 78 | `mainrun.sbatch` held the job before any training: a setting is missing or not allowed, the store cannot be read, a run has a claim but no commit (`claimed_only`), or a commit history has no `latest.json`. The reason is in the Slurm comment and the `job.held` event | read it (`squeue -o "%.10i %k"`), fix it, then `scontrol release <id>`. For a claim with no commit (`claimed_only`): if the job that made the claim has **ended** (or is this job's own earlier restart) the launcher starts over with `--checkpoint-at-start` and does not hold. It holds only when that job is **not confirmed ended** (running, pending, requeued, no `sacct` record, `sacct` down, or a claim that names no job). The reason names the job and what `sacct` says. Check with `sacct -j <job>`. If the job has ended, `scontrol release <id>` and the launcher routes the start. If it is still running, do not release; wait for it or cancel it first. If the trainer then exits 78 with "use `--resume-committed`", a commit appeared meanwhile: release again and the launcher resumes from it. Nothing was committed before, so only setup time is lost | Q-02 |
 
 **Code check:** `code_sha256` (the trainer, model and loader files, plus `ckpt.py`) must match; a docs-only commit
 does not change it. `git_sha` is recorded but not compared: from `GIT_SHA`, else the checkout's HEAD, else `none`
@@ -227,8 +249,9 @@ Whole-test wall times (the restore test runs A, B twice and the comparison) are 
 
 ### 8.1 Measured on CPU: the restore test (tiny MoE, step 100, about 1.5 MB, local folder store)
 
-Five independent runs by the week-2 rotation (slots R1 to R5, section 13). Median seconds. All runs **PASS**:
-steps 101–200 `loss_ntp` and `loss_mtp` bit-equal, data IDs equal, `"resharded": false`.
+Five independent runs by the week-2 rotation (slots R1 to R5), plus two week-3 runs on a 2-CPU hosted notebook
+(W3a #380, W3b #416; section 13). Median seconds. All runs **PASS**: steps 101 to 200 `loss_ntp` and `loss_mtp`
+bit-equal, data IDs equal, `"resharded": false`.
 
 | Slot | Machine | Runs | Devices | `verify_s` | `download_s` | `load_s` | `checks_s` | **`restore_s`** | whole test |
 |---|---|---|---|---|---|---|---|---|---|
@@ -241,11 +264,18 @@ steps 101–200 `loss_ntp` and `loss_mtp` bit-equal, data IDs equal, `"resharded
 | R5 | laptop, macOS arm64, 12 cores | 3 | 1 process | 0.001 | 0.015 | 0.023 | 0.008 | **0.071** (0.068–0.072) | 7.2–10.0 s |
 | R5 | same | 3 | 2 processes | 0.002 | 0.036 | 0.028 | 0.009 | **0.084** (0.083–0.086) | 8.0–8.2 s |
 | R4 | hosted notebook, Linux x86_64 | 1 | 1 / 2 processes | - | - | - | - | not recorded | 39.2 / 43.9 s |
+| W3a | hosted notebook, Linux x86_64, 2 CPUs | 5 | 1 process | 0.0058 | 0.0075 | 0.1221 | 0.0699 | **0.225** (0.223 to 0.226) | 26.8 s |
+| W3a | same | 5 | 2 processes | 0.0072 | 0.0096 | 0.2206 | 0.0786 | **0.354** (0.334 to 0.641) | 40.0 s |
+| W3b | hosted notebook, Linux x86_64, 2 CPUs | 9 | 1 process | - | - | - | - | **0.32** (0.26 to 0.56) | not recorded |
+| W3b | same | 9 | 2 processes | - | - | - | - | **0.31** (0.30 to 0.75) | not recorded |
 
-Reading it: on CPU with the tiny model a restore takes **0.03 to 0.08 s**, under 2% of the test. The spread is the
-machine, not the code; matching numbers across machines is not a goal, the order of size is. With 2 processes the
-copy to local disk roughly doubles; the other phases barely change. Torch 2.14.1 everywhere; one thread per process
-(the scripts set it).
+Reading it: on a laptop CPU with the tiny model a restore takes **0.03 to 0.08 s**, under 2% of the test. On the
+2-CPU hosted notebook (W3a, W3b) it takes **0.22 to 0.35 s**, 3 to 10 times the laptop rows, and most of the gap is
+`load_s` (0.12 s against about 0.015 s). The spread is the machine, not the code; matching numbers across machines
+is not a goal, the order of size is. With 2 processes the copy to local disk roughly doubles on the laptops; on the
+2-CPU machine `load_s` also doubles, since the two processes share two cores. Both week-3 rows ran at commit
+`4fd6c4973e5d40aa17dc63b3a6145e2d2ac9710d` (the merge of #97, on main; the tested commit in `runbook_sonu.md` and
+`runbook_restore_restart_time_w3.md`). Torch 2.14.1 everywhere; one thread per process (the scripts set it).
 
 ### 8.2 Measured on 1 GPU
 
@@ -287,9 +317,31 @@ restore a size axis. They are **not** real model sizes. Command: `python jobs/re
 | 403 MB | 0.144 | 0.196 | 0.045 | 0.616 | **1.010** |
 | 1,611 MB | 0.594 | 1.082 | 0.321 | 2.508 | **4.514** |
 
-About **2.5 to 2.8 s per GB** on one CPU thread, linear over this range; the four proofs are 56–61% of it. On GPUs
-the proofs run faster (not measured yet: the pending row in 8.2). Local disk with a warm cache: it says nothing
-about the real store's read speed. Do not extrapolate past 1.6 GB.
+On this laptop (slot R2, macOS arm64, 10 cores): about **2.5 to 2.8 s per GB** on one CPU thread, close to linear
+over this range; the four proofs are 56 to 61% of it. **The linear growth is a result for that machine, not a rule.**
+The same sweep on a 2-CPU hosted notebook (W3b, #416, same commit) is 12 to 26 times slower and grows
+faster than linear above 400 MB:
+
+| Checkpoint | laptop, total (s per GB) | hosted 2 CPUs, run 1 (s per GB) | hosted 2 CPUs, rerun (s per GB) |
+|---|---|---|---|
+| 25 MB | 0.070 (2.8) | 0.86 (34) | 1.08 (43) |
+| 101 MB | 0.256 (2.5) | 3.29 (33) | 3.74 (37) |
+| 403 MB | 1.010 (2.5) | 15.0 (37) | 20.7 (51) |
+| 1,611 MB | 4.514 (2.8) | **116 (72)** | **101 (62)** |
+
+Run 1 is the median of 9 (#416, section 3); the rerun is one run, posted as a comment on #416 on 14 Nov. Phase
+split of run 1 at 1,611 MB (medians): checksums 5.3 s, copy 63.9 s, load 0.9 s, four proofs 45.2 s. The rerun has no
+phase split.
+
+The slowdown is the CPU, not the disk. The same notebook type reads 1 GiB at 3.2 GB/s and writes it at 251 to
+547 MB/s (`dd`, direct I/O, two sessions); the copy phase moved 1.6 GB at about 25 MB/s, ten times below the slower
+write figure. The machine has 2 cores (`nproc`), and the copy, the checksums and the proofs all run on them.
+Limit: `dd` ran in a later session, not the one that ran the sweep, so the exact machine may differ.
+
+What this means: restore time per GB depends on the machine's CPU. Do not carry a laptop number over to another
+machine, the main-run node included; measure on the machine that will restore. On GPUs the proofs run faster (not measured yet: the
+pending row in 8.2). Local disk with a warm cache: it says nothing about the real store's read speed. Do not
+extrapolate past 1.6 GB.
 
 ### 8.5 The main run, and the alarm
 
@@ -333,6 +385,7 @@ export OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=""
 python jobs/restore_test/restore_test.py                       # 1 CPU process
 python jobs/restore_test/restore_test.py --nproc 2             # 2 CPU processes (gloo)
 python jobs/restart_test/restart_test.py --also-kill-at 31,99,164   # SIGKILL + supervisor, 4 kill points
+python jobs/restart_test/restart_test.py --hang --kill-seed 1       # hang: step watchdog exits 75, supervisor restarts
 python jobs/restore_time/restore_time.py --parts tiny          # restore_s, 9 runs per process count
 ```
 
@@ -571,6 +624,8 @@ are in PR order (names are not used in team files).
 | R3 | #294 | four kill points, frozen-proof note, phase medians with checkpoint bytes, `check-out` caveat |
 | R4 | #308 | first restore and restart on Linux x86_64; restart in job form with `queue_rules.py check-out` PASS |
 | R5 | #320 | "When to act" first, COMPLETE rule (queue rules v1.1), `GIT_SHA` warning, restart-test `restore_s`, rehearsal |
+| W3a | #380 | 2-CPU hosted notebook: `restore_s` with all phases, 1 and 2 processes (8.1) |
+| W3b | #416, and its 14 Nov comment | 2-CPU hosted notebook: restore test (8.1), size sweep, rerun and `dd` disk speeds (8.4) |
 
 Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt) (CPU, 1 and 2 processes),
 [`results/restore_test_gpu.txt`](../results/restore_test_gpu.txt) (TSAI, 1 GPU), [`results/restart_cpu.txt`](../results/restart_cpu.txt)
@@ -588,8 +643,10 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 | Confirm Team 5's trainer has the step watchdog (`--watchdog-s`); today only the test trainer in `support/simulation/` has it | Team 5 | Tue 17 Nov |
 | Fill the 10.4 checks from the dry run 1 logs (restarts, restored steps, steps run again) | Member C, with the lead's restore drill | Fri 20 Nov |
 | NCCL timeout test on 2 real GPUs (`support/kaggle/nccl_timeout_test.py`), trace read with `torchfrtrace` | TSAI job | after dry run 1 |
-| Claim with no commit (D3). Now: `mainrun.sbatch` holds `claimed_only` (78); the operator checks `sacct` and resubmits under a new `RUN_ID`. Proposed for week 5, not yet agreed by Team 05 (draft #826): the launcher does the `sacct` check and passes `--checkpoint-at-start`; Team 05's trainer calls `claim()`, then `candidates()` (none: fresh start; some: exit 78, use `--resume-committed`) | Team 05 (trainer), Team 07 (launcher) | target week 5, after the main-run store is confirmed |
-| `--from-step`, `--skip`, `--branch`, `--allow-env-change` in `train_week2.py` (D4); update sections 5 and 6 when decided | Team 05, then Team 7 | open |
+| Claim with no commit (D3). Done: Team 05's #826 (merged 2 Dec): `train_week2.py --checkpoint-at-start` reads `candidates()`, calls `claim()`, reads `candidates()` again (none: commit step 0 before the first update; some: exit 78, use `--resume-committed`). Done: `mainrun.sbatch` checks with `sacct` (`job_queue.py claim-owner`) that the job named in `latest.json` ended, or is this job's own earlier restart, and then starts over with `--checkpoint-at-start`; running, pending, requeued, no record, `sacct` down or no job in the claim holds (78) with the answer in the reason. Tests: `support/tests/test_queue.py` (launcher) and `support/tests/test_joint_claim_checkpointer.py` (launcher with a fake `sacct`, then the merged `claim_for_start` on the real `Checkpointer`; no CUDA). Open: a run on the target cluster, and rank-0 classification with a broadcast in `claim_for_start` before a multi-GPU main run (Team 05's #1343; #826 noted it). The shared GPU box path (no `sacct`) is an operator check (section 4) | Team 07 (launcher), Team 05 (rank-0 broadcast) | launcher: this change; broadcast: before a multi-GPU main run |
+| S3 restore reads (D6): `S3Store.exists()` mapped every `ClientError`, AccessDenied included, to False, so on S3 `Checkpointer.candidates()` and `commits()` could read a transient error as "no checkpoints", a failed checksum read looked like a damaged file, and retention could read "no `commits.jsonl`" and delete every committed checkpoint but `latest.json`'s | Team 07 | **done**: `store.py` reads fail closed. Only `NoSuchKey` / `404` means missing; any other error raises `StoreReadError` (section 7). Tests: `ckpt/test_store_errors.py` |
+| `--from-step`, `--skip`, `--branch`, `--allow-env-change` in `train_week2.py` (D4); update sections 5 and 6 when decided. Team 05's #847 (merged 3 Dec) adds only `--from-step`, as a draft proposal and not as operational rollback approval. The launcher keeps refusing it until Team 7's route and procedure are agreed (main-run checklist C13) | Team 05, then Team 7 | open |
+| **Main-run checklist:** rerun `support/cost/signal_lead.py --events <run events> --before-save-s <step + eval> --sbatch slurm/mainrun.sbatch` on the main run's first full-size save, and before each change of model size. Dry run 2's PASS (18%, #1162) is for a 2 GiB checkpoint without commit time, so it is not evidence for the main run. FAIL: raise the `--signal` lead in `mainrun.sbatch` before the first time cap | Team 7 (pradeep-kumar-gs); to go into the main-run checklist (#819) | first full-size save |
 
 ## 15. Change log
 
@@ -598,3 +655,8 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 | v1 | 2026-11-11 | one runbook from the five rotation runbooks (R1–R5); replaces `docs/runbook_restore_restart_cpu.md` |
 | v2 | 2026-11-15 | week-3 core task 4: node failures (10), NCCL hangs (11), bad checkpoints (12); Gate 3 restart checks from the returned logs (10.4); sources, open items and change log move to 13–15 |
 | v3 | 2026-11-26 | main run on Team 05's trainer: `TRAIN_EXTRA` rollback and `--allow-env-change` marked simulation-only (5, 6), startup holds and `job.held` (4, 7), pin step 0 (12.3), open items D3 and D4 (14); `claimed_only` hold wording and runbook row (4, 7, 14), metrics file per attempt (4) |
+| v4 | 2026-11-28 | main run: `#SBATCH --signal=B:USR1@300` in `mainrun.sbatch`, so an outside time cap becomes a save and a requeue; the TIMEOUT case when it is missing (7) |
+| v5 | 2026-11-28 | `claimed_only` hold now asks `sacct` whether the job that made the claim ended (`job_queue.py claim-owner`) and says so in the reason (4, 7, 14); open item for the S3 restore gap (14) |
+| v6 | 2026-12-03 | S3 reads fail closed: `StoreReadError` instead of "missing" for any error but `NoSuchKey` / `404` (7); the S3 restore gap (D6) closed (14) |
+| v7 | 2026-12-03 | D3 launcher: a claim with no commit whose job has ended (`sacct`) starts over with `--checkpoint-at-start` (#826 merged); other answers still hold (4, 7, 14); operator check for the shared GPU box (4); joint test with the real `Checkpointer` and `claim_for_start` (14) |
+| v8 | 2026-12-05 | week-3 hosted-notebook runs #380 and #416 added (8.1, 8.4, 13); 8.4 no longer says restore time is linear in size in general: linear on the laptop, faster than linear on 2 CPUs, CPU-bound, not disk-bound |

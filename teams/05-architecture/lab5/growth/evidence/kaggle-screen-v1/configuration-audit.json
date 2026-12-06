@@ -1,0 +1,46 @@
+{
+  "source_file": "frozen-study.txt",
+  "source_sha256": "042b0f2cd4d8904c55216c98b2b80601a5730ac453fbd024ee212c0f7a29e2c6",
+  "study_sha256": "4414c38ab72fc720464967398fe10427789ee085b97b97afd476e2974f18e16e",
+  "seal_valid": true,
+  "torch": "2.11.0+cu130",
+  "resolved_dtype": [
+    "fp32"
+  ],
+  "stage_parameter_counts": {
+    "dense": 52628257,
+    "dense_control": 52628257,
+    "moe_copy": 52671265,
+    "moe": 52671265,
+    "moe_no_rewarm": 52671265,
+    "moe_control": 52671265,
+    "depth_stack": 73149217,
+    "depth_terminal": 73149217,
+    "depth_interior": 73149217,
+    "depth_control": 73149217,
+    "experts_clone": 115690273,
+    "experts": 115690273
+  },
+  "findings": [
+    {
+      "item": "expert stage above experiment size range",
+      "actual_parameters": 115690273,
+      "required_max": 100000000,
+      "action": "Keep frozen screening unchanged; disclose deviation; choose compliant dimensions in a separate follow-up study."
+    },
+    {
+      "item": "stale precision description",
+      "actual": "FP32",
+      "stale": "bf16 compute; FP32 resident weights/gradients/momentum",
+      "action": "Correct report/errata without editing the frozen manifest."
+    },
+    {
+      "item": "continuations below required tokens",
+      "actual_minimum": 200000,
+      "required_minimum": 100000000,
+      "action": "Preliminary screening only."
+    }
+  ],
+  "scope": "Manifest/configuration audit only; completion, losses, memory, throughput and recovery await run artifacts.",
+  "frozen_inputs_changed": false
+}

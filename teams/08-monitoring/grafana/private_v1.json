@@ -19,28 +19,60 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
-      "description": "loss_ntp per optimizer step.",
+      "description": "Training BPB uses scored normalized-text UTF-8 bytes from the training batch. It is not directly comparable to held-out BPB: validation uses original bytes and the training mix can differ (dry run 2 used one English web shard). Weighted by scored tokens across ranks; missing inputs or non-positive byte counts return null.",
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "axisLabel": "bits per byte (normalized-text bytes)",
             "lineWidth": 2,
-            "showPoints": "auto"
+            "showPoints": "auto",
+            "spanNulls": false,
+            "pointSize": 7
           },
-          "unit": "short"
+          "decimals": 3,
+          "unit": "none",
+          "displayName": "${__field.labels.series}"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
+        "w": 24,
         "x": 0,
         "y": 1
       },
-      "id": 2,
+      "id": 44,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -56,7 +88,108 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT step, run_id, value FROM metrics_raw WHERE name = 'loss_ntp' AND run_id IN ($run) AND value IS NOT NULL ORDER BY step",
+          "rawSql": "SELECT step, concat(run_id, ' training') AS series, if(countIf(valid = 0) > 0 OR sum(bytes) <= 0, NULL, sum(nll) / (log(2) * sum(bytes))) AS value FROM (SELECT run_id, step, rank, (countIf(name = 'train/ce_loss' AND value IS NOT NULL) = 1 AND countIf(name = 'train/scored_tokens' AND value IS NOT NULL) = 1 AND countIf(name = 'train/utf8_bytes' AND value IS NOT NULL) = 1 AND sumIf(value, name = 'train/utf8_bytes') > 0) AS valid, sumIf(value, name = 'train/ce_loss') * sumIf(value, name = 'train/scored_tokens') AS nll, sumIf(value, name = 'train/utf8_bytes') AS bytes FROM metrics_raw WHERE run_id IN ($run) AND name IN ('train/ce_loss', 'train/scored_tokens', 'train/utf8_bytes') GROUP BY run_id, step, rank) GROUP BY run_id, step ORDER BY step, series",
+          "refId": "A"
+        }
+      ],
+      "title": "Training bits per byte",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "trend"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "loss_ntp per optimizer step. After a rollback (#847) the abandoned branch is hidden; the \"abandoned attempts\" switch shows it, dashed.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "showPoints": "auto"
+          },
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*abandoned.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "gray"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT step, if(abandoned = 1, concat(run_id, ' attempt ', attempt, ' abandoned'), run_id) AS series, value FROM metrics_branches WHERE name = 'loss_ntp' AND run_id IN ($run) AND value IS NOT NULL AND (abandoned = 0 OR '${abandoned}' = 'show') ORDER BY step",
           "refId": "A"
         }
       ],
@@ -66,7 +199,7 @@
           "id": "partitionByValues",
           "options": {
             "fields": [
-              "run_id"
+              "series"
             ],
             "naming": {
               "asLabels": true
@@ -88,7 +221,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
-      "description": "",
+      "description": "loss_mtp per optimizer step. After a rollback (#847) the abandoned branch is hidden; the \"abandoned attempts\" switch shows it, dashed.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -97,19 +230,51 @@
           },
           "unit": "short"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*abandoned.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "gray"
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 1
+        "y": 9
       },
       "id": 3,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -125,7 +290,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT step, run_id, value FROM metrics_raw WHERE name = 'loss_mtp' AND run_id IN ($run) AND value IS NOT NULL ORDER BY step",
+          "rawSql": "SELECT step, if(abandoned = 1, concat(run_id, ' attempt ', attempt, ' abandoned'), run_id) AS series, value FROM metrics_branches WHERE name = 'loss_mtp' AND run_id IN ($run) AND value IS NOT NULL AND (abandoned = 0 OR '${abandoned}' = 'show') ORDER BY step",
           "refId": "A"
         }
       ],
@@ -135,7 +300,7 @@
           "id": "partitionByValues",
           "options": {
             "fields": [
-              "run_id"
+              "series"
             ],
             "naming": {
               "asLabels": true
@@ -172,13 +337,19 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 9
+        "y": 17
       },
       "id": 4,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -241,13 +412,19 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 9
+        "y": 17
       },
       "id": 5,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -295,7 +472,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
-      "description": "",
+      "description": "GPU memory allocated per step (torch.cuda.memory_allocated, in GiB): gpu_alloc_gib as metrics_writer.py stores it, or gpu_alloc_gb as Team 05's trainer writes it in its own metrics.jsonl (the same quantity; gpu_alloc_gib wins if a row has both).",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -331,13 +508,19 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 17
+        "y": 25
       },
       "id": 6,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -353,7 +536,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT step, run_id, value FROM metrics_raw WHERE name = 'gpu_alloc_gib' AND run_id IN ($run) AND value IS NOT NULL ORDER BY step",
+          "rawSql": "SELECT step, run_id, v AS value FROM (SELECT step, run_id, coalesce(anyIf(value, name = 'gpu_alloc_gib'), anyIf(value, name = 'gpu_alloc_gb')) AS v FROM metrics_raw WHERE name IN ('gpu_alloc_gib', 'gpu_alloc_gb') AND run_id IN ($run) AND value IS NOT NULL GROUP BY run_id, step) ORDER BY step",
           "refId": "A"
         }
       ],
@@ -421,13 +604,19 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 17
+        "y": 25
       },
       "id": 7,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -539,13 +728,19 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 84
+        "y": 92
       },
       "id": 20,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -594,7 +789,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 25
+        "y": 33
       },
       "id": 8,
       "panels": [],
@@ -621,13 +816,19 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 26
+        "y": 34
       },
       "id": 9,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -676,7 +877,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 34
+        "y": 42
       },
       "id": 10,
       "panels": [],
@@ -702,13 +903,19 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 35
+        "y": 43
       },
       "id": 11,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -749,13 +956,19 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 35
+        "y": 43
       },
       "id": 12,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -785,7 +998,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 43
+        "y": 51
       },
       "id": 14,
       "title": "MoE routing (per step, from metrics_raw)"
@@ -842,13 +1055,19 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 44
+        "y": 52
       },
       "id": 13,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -951,13 +1170,19 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 44
+        "y": 52
       },
       "id": 15,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -1053,13 +1278,19 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 52
+        "y": 60
       },
       "id": 16,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -1171,13 +1402,19 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 60
+        "y": 68
       },
       "id": 21,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -1289,13 +1526,19 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 60
+        "y": 68
       },
       "id": 27,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -1452,13 +1695,19 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 68
+        "y": 76
       },
       "id": 22,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -1546,13 +1795,19 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 43
+        "y": 227
       },
       "id": 23,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -1636,13 +1891,19 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 76
+        "y": 84
       },
       "id": 18,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -1742,13 +2003,19 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 76
+        "y": 84
       },
       "id": 17,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -1854,13 +2121,19 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 92
+        "y": 100
       },
       "id": 19,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -1944,13 +2217,19 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 92
+        "y": 100
       },
       "id": 24,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -2039,13 +2318,19 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 100
+        "y": 108
       },
       "id": 25,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -2093,6 +2378,210 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
+      "description": "Held-out BPB per slice. Uses the recorded BPB when available, otherwise NLL in nats divided by log(2) and UTF-8 bytes. Missing inputs or non-positive bytes return null.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisLabel": "bits per byte",
+            "lineWidth": 2,
+            "showPoints": "always",
+            "spanNulls": true,
+            "pointSize": 7
+          },
+          "decimals": 3,
+          "unit": "none",
+          "displayName": "${__field.labels.series}"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 116
+      },
+      "id": 45,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT step, concat(run_id, ' ', slice) AS series, multiIf(countIf(metric = 'bpb' AND value IS NOT NULL) = 1, anyIf(value, metric = 'bpb' AND value IS NOT NULL), countIf(metric = 'nll_nats' AND value IS NOT NULL) = 1 AND countIf(metric = 'utf8_bytes' AND value IS NOT NULL) = 1 AND sumIf(value, metric = 'utf8_bytes') > 0, sumIf(value, metric = 'nll_nats') / (log(2) * sumIf(value, metric = 'utf8_bytes')), NULL) AS value FROM (SELECT run_id, step, splitByChar('/', name)[3] AS slice, splitByChar('/', name)[4] AS metric, value FROM metrics_raw WHERE run_id IN ($run) AND name LIKE 'val/slices/%' AND splitByChar('/', name)[4] IN ('bpb', 'nll_nats', 'utf8_bytes')) GROUP BY run_id, step, slice ORDER BY step, series",
+          "refId": "A"
+        }
+      ],
+      "title": "Validation bits per byte by slice",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "trend"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Three-group BPB weights English, code and the mean of 11 Indic languages equally. Whole-file val/bpb instead weights by bytes. Stored group values take precedence; missing values are derived only when all required slice BPBs are present.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisLabel": "bits per byte",
+            "lineWidth": 2,
+            "showPoints": "always",
+            "spanNulls": true,
+            "pointSize": 7
+          },
+          "decimals": 3,
+          "unit": "none",
+          "displayName": "${__field.labels.series}"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 128
+      },
+      "id": 46,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT step, concat(run_id, ' ', tupleElement(item, 1)) AS series, tupleElement(item, 2) AS value FROM (SELECT run_id, step, if(countIf(name = 'val/three_group_bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/three_group_bpb' AND value IS NOT NULL), NULL) AS g_three, if(countIf(name = 'val/groups/english_bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/groups/english_bpb' AND value IS NOT NULL), NULL) AS g_en, if(countIf(name = 'val/groups/code_bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/groups/code_bpb' AND value IS NOT NULL), NULL) AS g_code, if(countIf(name = 'val/groups/indic_mean_bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/groups/indic_mean_bpb' AND value IS NOT NULL), NULL) AS g_indic, if(countIf(name = 'val/slices/en/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/en/bpb' AND value IS NOT NULL), NULL) AS s_en, if(countIf(name = 'val/slices/code/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/code/bpb' AND value IS NOT NULL), NULL) AS s_code, if(countIf(name = 'val/slices/hi/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/hi/bpb' AND value IS NOT NULL), NULL) AS s_hi, if(countIf(name = 'val/slices/bn/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/bn/bpb' AND value IS NOT NULL), NULL) AS s_bn, if(countIf(name = 'val/slices/ta/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/ta/bpb' AND value IS NOT NULL), NULL) AS s_ta, if(countIf(name = 'val/slices/te/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/te/bpb' AND value IS NOT NULL), NULL) AS s_te, if(countIf(name = 'val/slices/kn/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/kn/bpb' AND value IS NOT NULL), NULL) AS s_kn, if(countIf(name = 'val/slices/ml/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/ml/bpb' AND value IS NOT NULL), NULL) AS s_ml, if(countIf(name = 'val/slices/mr/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/mr/bpb' AND value IS NOT NULL), NULL) AS s_mr, if(countIf(name = 'val/slices/gu/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/gu/bpb' AND value IS NOT NULL), NULL) AS s_gu, if(countIf(name = 'val/slices/pa/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/pa/bpb' AND value IS NOT NULL), NULL) AS s_pa, if(countIf(name = 'val/slices/or/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/or/bpb' AND value IS NOT NULL), NULL) AS s_or, if(countIf(name = 'val/slices/as/bpb' AND value IS NOT NULL) = 1, anyIf(value, name = 'val/slices/as/bpb' AND value IS NOT NULL), NULL) AS s_as FROM metrics_raw WHERE run_id IN ($run) AND (name IN ('val/three_group_bpb', 'val/groups/english_bpb', 'val/groups/code_bpb', 'val/groups/indic_mean_bpb') OR name LIKE 'val/slices/%/bpb') GROUP BY run_id, step) ARRAY JOIN [('three-group', coalesce(g_three, (coalesce(g_en, s_en) + coalesce(g_code, s_code) + coalesce(g_indic, (s_hi + s_bn + s_ta + s_te + s_kn + s_ml + s_mr + s_gu + s_pa + s_or + s_as) / 11)) / 3)), ('english', coalesce(g_en, s_en)), ('code', coalesce(g_code, s_code)), ('indic mean', coalesce(g_indic, (s_hi + s_bn + s_ta + s_te + s_kn + s_ml + s_mr + s_gu + s_pa + s_or + s_as) / 11))] AS item ORDER BY step, series",
+          "refId": "A"
+        }
+      ],
+      "title": "Validation bits per byte: three groups",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "trend"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
       "description": "gpu_memory_used: memory in use on the whole GPU by all processes (nvidia-smi memory.used), in bytes, shown as GiB. One line per run and GPU, the largest value in each 10-second window (metric_list_v1.yaml). G6's GpuSampler sends mem_used_mib about once a second; clickhouse/load_jsonl.py and metrics_logger/metrics_writer.py (gpu_memory_used) multiply it by 1,048,576. Panel 6 (gpu_alloc_gib) counts only PyTorch's allocations, so this line is higher: the gap is PyTorch's cache, the CUDA context and other processes. Close to the GPU's total memory means close to out-of-memory.",
       "fieldConfig": {
         "defaults": {
@@ -2110,13 +2599,19 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 108
+        "y": 136
       },
       "id": 26,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -2186,7 +2681,7 @@
         "h": 9,
         "w": 24,
         "x": 0,
-        "y": 116
+        "y": 144
       },
       "id": 28,
       "options": {
@@ -2195,7 +2690,9 @@
           "placement": "right",
           "calcs": [
             "lastNotNull",
-            "max"
+            "max",
+            "min",
+            "mean"
           ]
         },
         "tooltip": {
@@ -2259,13 +2756,19 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 125
+        "y": 153
       },
       "id": 29,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -2312,7 +2815,7 @@
         "h": 8,
         "w": 8,
         "x": 12,
-        "y": 125
+        "y": 153
       },
       "id": 30,
       "options": {
@@ -2392,7 +2895,7 @@
         "h": 8,
         "w": 4,
         "x": 20,
-        "y": 125
+        "y": 153
       },
       "id": 31,
       "options": {
@@ -2439,7 +2942,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
-      "description": "Open infrastructure health per run, counted from stored rows in run_events (so the numbers do not reset on refresh): restarts (restore.done, a new process restored a committed checkpoint), failed restores, committed and failed checkpoints (Team 07 v5-event lines), and alarm hits by severity (alarms.py output). Loaded by clickhouse/load_run_events.py. A blank cell means that input was never loaded for the run (no Team 07 events, or alarms not run), not zero; a 0 means it was loaded and nothing happened.",
+      "description": "Open infrastructure health per run, counted from stored rows in run_events (so the numbers do not reset on refresh): restarts (restore.done, a new process restored a committed checkpoint), failed restores, committed and failed checkpoints (Team 07 v5-event lines or commits.jsonl), and alarm hits by severity (alarms.py output). Loaded by clickhouse/load_run_events.py. A blank cell means that input was never loaded for the run (no Team 07 events, or alarms not run), not zero; a 0 means it was loaded and nothing happened. Restarts come from Team 07's event files (restore.done). From commits.jsonl alone a restart shows only when an attempt epoch rises between commits; otherwise the cell stays blank, because a commit log cannot show a restart that never committed. Failed restores need the event files.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -2454,7 +2957,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 133
+        "y": 161
       },
       "id": 32,
       "options": {
@@ -2470,7 +2973,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT run_id, if(countIf(event = 'events.loaded') = 0, NULL, countIf(kind = 'restart')) AS restarts, if(countIf(event = 'events.loaded') = 0, NULL, countIf(kind = 'restart_failed')) AS failed_restores, if(countIf(event = 'events.loaded') = 0, NULL, countIf(kind = 'checkpoint')) AS checkpoints, if(countIf(event = 'events.loaded') = 0, NULL, countIf(kind = 'checkpoint_failed')) AS failed_checkpoints, if(countIf(event = 'alarms.loaded') = 0, NULL, countIf(kind = 'alarm' AND severity = 'stop')) AS alarm_stop, if(countIf(event = 'alarms.loaded') = 0, NULL, countIf(kind = 'alarm' AND severity = 'page')) AS alarm_page, if(countIf(event = 'alarms.loaded') = 0, NULL, countIf(kind = 'alarm' AND severity = 'warn')) AS alarm_warn, maxIf(step, kind != 'coverage') AS last_event_step FROM run_events FINAL WHERE run_id IN ($event_run) GROUP BY run_id ORDER BY run_id",
+          "rawSql": "SELECT run_id, multiIf(countIf(event = 'events.loaded') > 0, countIf(kind = 'restart'), countIf(event = 'commits.loaded') > 0 AND countIf(kind = 'restart') > 0, countIf(kind = 'restart'), NULL) AS restarts, if(countIf(event = 'events.loaded') = 0, NULL, countIf(kind = 'restart_failed')) AS failed_restores, if(countIf(event IN ('events.loaded', 'commits.loaded')) = 0, NULL, countIf(kind = 'checkpoint')) AS checkpoints, if(countIf(event IN ('events.loaded', 'commits.loaded')) = 0, NULL, countIf(kind = 'checkpoint_failed')) AS failed_checkpoints, if(countIf(event = 'alarms.loaded') = 0, NULL, countIf(kind = 'alarm' AND severity = 'stop')) AS alarm_stop, if(countIf(event = 'alarms.loaded') = 0, NULL, countIf(kind = 'alarm' AND severity = 'page')) AS alarm_page, if(countIf(event = 'alarms.loaded') = 0, NULL, countIf(kind = 'alarm' AND severity = 'warn')) AS alarm_warn, maxIf(step, kind != 'coverage') AS last_event_step FROM run_events FINAL WHERE run_id IN ($event_run) GROUP BY run_id ORDER BY run_id",
           "refId": "A"
         }
       ],
@@ -2522,13 +3025,19 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 141
+        "y": 169
       },
       "id": 33,
       "options": {
         "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
         },
         "tooltip": {
           "mode": "multi"
@@ -2555,6 +3064,2086 @@
           "options": {
             "fields": [
               "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "trend"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 177
+      },
+      "id": 34,
+      "panels": [],
+      "title": "Data composition and position (per batch, metrics_logger/composition.py)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Native-script Indic share of each batch's tokens (Team 02: a fixed 8% of every batch; translated and romanised Indic do not count), and its 50-batch rolling mean, which is what the indic_share alarm checks: it pages once when the mean leaves 7% to 9% (alarms.py rule 8; defaults set for Team 06's MixtureLoader, docs/composition_w5.md section 3). The green band is 7% to 9%; the mean's first 49 points average fewer batches than the alarm does. Dry run 2 (dryrun2-1234) trained on one English shard (#869 README), so its share is 0% and the alarm fires at step 50, when the first 50 batches are in.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisLabel": "share of batch tokens",
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "area"
+            },
+            "axisSoftMin": 0,
+            "axisSoftMax": 0.12
+          },
+          "unit": "percentunit",
+          "decimals": 2,
+          "displayName": "${__field.labels.series}",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.07
+              },
+              {
+                "color": "red",
+                "value": 0.09
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 178
+      },
+      "id": 35,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "refId": "A",
+          "rawSql": "SELECT step, series, v AS value FROM (SELECT step, concat(run_id, ' per batch') AS series, value AS v FROM metrics_raw WHERE name = 'indic_share' AND run_id IN ($run) AND value IS NOT NULL UNION ALL SELECT step, concat(run_id, ' 50-batch mean (alarm)') AS series, avg(value) OVER (PARTITION BY run_id ORDER BY step ROWS BETWEEN 49 PRECEDING AND CURRENT ROW) AS v FROM metrics_raw WHERE name = 'indic_share' AND run_id IN ($run) AND value IS NOT NULL) ORDER BY step, series"
+        }
+      ],
+      "title": "Native Indic share per batch (indic_share, target 8% +/- 1 point)",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "trend"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Each lane's share of the batch's tokens (english, code, math, science, indic native, indic_romanised, indic_translated, other; lanes from the pack id, metrics_logger/composition.py). One line per run and lane. The same shares by UTF-8 bytes and words are in lane_share_bytes / lane_share_words when the run logs them.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisLabel": "share of batch tokens",
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisSoftMin": 0,
+            "axisSoftMax": 1
+          },
+          "unit": "percentunit",
+          "decimals": 1,
+          "displayName": "${__field.labels.series}"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 178
+      },
+      "id": 36,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "refId": "A",
+          "rawSql": "SELECT step, concat(run_id, ' ', replaceOne(name, 'lane_share_tokens.', '')) AS series, value FROM metrics_raw WHERE name LIKE 'lane_share_tokens.%' AND run_id IN ($run) AND value IS NOT NULL ORDER BY step, series"
+        }
+      ],
+      "title": "Lane shares per batch, by tokens (lane_share_tokens)",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "trend"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Training bits per byte of each batch, combined over GPU ranks as panel 44 does (sum over ranks of train/ce_loss x train/scored_tokens / (ln 2 x sum of train/utf8_bytes), left) next to the data position: tokens the run has trained on so far (data_tokens_seen, right). A loss jump that lines up with a data position points at the data there (a bad shard, a lane change) rather than the optimizer.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisLabel": "bits per byte",
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "unit": "none",
+          "decimals": 3,
+          "displayName": "${__field.labels.series}"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* tokens seen$"
+            },
+            "properties": [
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "tokens seen"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 187
+      },
+      "id": 37,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "refId": "A",
+          "rawSql": "SELECT step, series, v AS value FROM (SELECT step, concat(run_id, ' training bits per byte') AS series, if(countIf(valid = 0) > 0 OR sum(bytes) <= 0, NULL, sum(nll) / (ln(2) * sum(bytes))) AS v FROM (SELECT run_id, step, rank, (countIf(name = 'train/ce_loss' AND value IS NOT NULL) = 1 AND countIf(name = 'train/scored_tokens' AND value IS NOT NULL) = 1 AND countIf(name = 'train/utf8_bytes' AND value IS NOT NULL) = 1 AND sumIf(value, name = 'train/utf8_bytes') > 0) AS valid, sumIf(value, name = 'train/ce_loss') * sumIf(value, name = 'train/scored_tokens') AS nll, sumIf(value, name = 'train/utf8_bytes') AS bytes FROM metrics_raw WHERE run_id IN ($run) AND name IN ('train/ce_loss', 'train/scored_tokens', 'train/utf8_bytes') GROUP BY run_id, step, rank) GROUP BY run_id, step UNION ALL SELECT step, concat(run_id, ' tokens seen') AS series, value AS v FROM metrics_raw WHERE name = 'data_tokens_seen' AND run_id IN ($run) AND value IS NOT NULL) ORDER BY step, series"
+        }
+      ],
+      "title": "Data position next to the loss (data_tokens_seen, training bits per byte)",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "trend"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 196
+      },
+      "id": 38,
+      "panels": [],
+      "title": "Events and alarm state (run_events, clickhouse/load_run_events.py)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Each alarms.py rule, eval_lag (alarms/eval_lag.py), and no_new_step, node_lost, data_part_failed and worker_no_event (alarms/r1_rules.py), all loaded as alarm hits, for each run whose alarms were loaded, in one of five states: fired (hits, first and last step, severity of the last hit); ok (the rule evaluated the data and did not fire); could not evaluate (its input was missing, never in a form it reads, or never enough consecutive steps for its patience; the reason column says which); off (disabled by default); not recorded (the alarm hits were loaded without alarms.py --coverage, so whether the rule could see the data is unknown). The states other than fired come from alarms.py --jsonl ... --coverage FILE, loaded with load_run_events.py --alarm-coverage. Dry run 2's raw log: moe_routing could not evaluate (expert_load logged as a list of per-layer lists), indic_share could not evaluate (no indic_share in the log). eval_lag reads not recorded until its pages and coverage are loaded.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 197
+      },
+      "id": 39,
+      "title": "Alarm state per rule (run_events)",
+      "type": "table",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "refId": "A",
+          "rawSql": "WITH runs AS (SELECT DISTINCT run_id FROM run_events FINAL WHERE (event = 'alarms.loaded' OR startsWith(event, 'rule.')) AND run_id IN ($event_run)), hits AS (SELECT run_id, replaceOne(event, 'alarm.', '') AS rule, count() AS n, min(step) AS first_step, max(step) AS last_step, argMax(severity, ifNull(step, 0)) AS sev FROM run_events FINAL WHERE kind = 'alarm' AND run_id IN ($event_run) GROUP BY run_id, rule), cov AS (SELECT run_id, replaceOne(event, 'rule.', '') AS rule, JSONExtractString(detail, 'status') AS status, JSONExtractString(detail, 'reason') AS reason, JSONExtractUInt(detail, 'rows_evaluated') AS evaluated FROM run_events FINAL WHERE kind = 'coverage' AND startsWith(event, 'rule.') AND run_id IN ($event_run)) SELECT runs.run_id AS run_id, r.rule AS rule, multiIf(hits.n > 0, 'fired', cov.status = 'not_evaluated', 'could not evaluate', cov.status = 'off', 'off', cov.status = 'evaluated', 'ok', 'not recorded') AS state, hits.sev AS severity, ifNull(hits.n, 0) AS hits, hits.first_step AS first_step, hits.last_step AS last_step, cov.evaluated AS rows_evaluated, nullIf(cov.reason, '') AS reason FROM runs CROSS JOIN (SELECT arrayJoin(['non_finite', 'spike_score', 'ema_z', 'throughput_drop', 'moe_routing', 'static_bound', 'val_regression', 'indic_share', 'eval_lag', 'no_new_step', 'node_lost', 'data_part_failed', 'worker_no_event']) AS rule) AS r LEFT JOIN hits ON hits.run_id = runs.run_id AND hits.rule = r.rule LEFT JOIN cov ON cov.run_id = runs.run_id AND cov.rule = r.rule ORDER BY run_id, indexOf(['non_finite', 'spike_score', 'ema_z', 'throughput_drop', 'moe_routing', 'static_bound', 'val_regression', 'indic_share', 'eval_lag', 'no_new_step', 'node_lost', 'data_part_failed', 'worker_no_event'], rule) SETTINGS join_use_nulls = 1"
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Every checkpoint commit, restart and alarm hit of the selected runs, in step order, with the run's training loss (loss_ntp) at that step (blank at step 0, where the record has a 0.0 placeholder before any training). From Team 07's event files or commits.jsonl and from alarms.py output. Checkpoint duration and size are not in commits.jsonl, so they are not shown for runs loaded from it, such as dry run 2. Times are UTC as recorded.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 197
+      },
+      "id": 40,
+      "title": "Events: checkpoints, restarts, alarm hits (run_events)",
+      "type": "table",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "refId": "A",
+          "rawSql": "SELECT e.run_id AS run_id, e.step AS step, e.event_time AS time_utc, e.kind AS kind, e.event AS event, e.severity AS severity, round(nullIf(m.loss, 0), 4) AS training_loss, e.detail AS detail FROM (SELECT run_id, step, event_time, kind, event, severity, detail FROM run_events FINAL WHERE run_id IN ($event_run) AND kind IN ('restart', 'restart_failed', 'checkpoint', 'checkpoint_failed', 'alarm')) AS e LEFT JOIN (SELECT run_id, toInt64(step) AS step, any(value) AS loss FROM metrics_raw WHERE name = 'loss_ntp' AND run_id IN ($event_run) GROUP BY run_id, step) AS m ON m.run_id = e.run_id AND m.step = e.step ORDER BY run_id, step, kind SETTINGS join_use_nulls = 1"
+        }
+      ]
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 206
+      },
+      "id": 41,
+      "panels": [],
+      "title": "Expert load (MoE routing, raw expert_load)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Each routed expert's share of its layer's picks at each logged step (raw expert_load, layer picked with the layer variable), with the even share (1 / number of experts) as a dashed line. A line far above the dashed line is an overloaded expert; a line at zero is a dead expert. Dry run 2 logs expert_load every 50 steps.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisLabel": "share of the layer's picks",
+            "lineWidth": 1,
+            "showPoints": "auto",
+            "spanNulls": true,
+            "axisSoftMin": 0
+          },
+          "unit": "percentunit",
+          "decimals": 2,
+          "displayName": "${__field.labels.series}"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* even share$"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 207
+      },
+      "id": 42,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "refId": "A",
+          "rawSql": "SELECT step, series, v AS value FROM (SELECT step, concat(run_id, ' expert ', expert) AS series, if(sum(value) OVER (PARTITION BY run_id, step) > 0, value / sum(value) OVER (PARTITION BY run_id, step), NULL) AS v FROM (SELECT run_id, step, splitByChar('.', name)[2] AS layer, leftPad(splitByChar('.', name)[3], 2, '0') AS expert, value FROM metrics_raw WHERE name LIKE 'expert_load.%.%' AND run_id IN ($run) AND value IS NOT NULL) WHERE layer = '${layer}' UNION ALL SELECT step, concat(run_id, ' even share') AS series, 1 / count() AS v FROM (SELECT run_id, step, splitByChar('.', name)[2] AS layer, leftPad(splitByChar('.', name)[3], 2, '0') AS expert, value FROM metrics_raw WHERE name LIKE 'expert_load.%.%' AND run_id IN ($run) AND value IS NOT NULL) WHERE layer = '${layer}' GROUP BY run_id, step) ORDER BY step, series"
+        }
+      ],
+      "title": "Expert load distribution, layer ${layer} (share of the layer's picks per expert)",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "trend"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "How evenly each MoE layer spreads its picks: 100 x the average expert's load / the busiest expert's load. 100% is perfectly even; 50% means the busiest expert gets twice the average (expert_load_imbalance 2.0, since even % = 100 / expert_load_imbalance). The legend's current value is each layer's even % now. One line per run and layer, from raw expert_load.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisLabel": "even %",
+            "lineWidth": 2,
+            "showPoints": "auto",
+            "spanNulls": true,
+            "axisSoftMin": 0,
+            "axisSoftMax": 100,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "unit": "percent",
+          "decimals": 1,
+          "displayName": "${__field.labels.series}",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 50
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 217
+      },
+      "id": 43,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "refId": "A",
+          "rawSql": "SELECT step, series, v AS value FROM (SELECT step, concat(run_id, ' layer ', layer) AS series, if(max(value) > 0, 100 * avg(value) / max(value), NULL) AS v FROM (SELECT run_id, step, splitByChar('.', name)[2] AS layer, leftPad(splitByChar('.', name)[3], 2, '0') AS expert, value FROM metrics_raw WHERE name LIKE 'expert_load.%.%' AND run_id IN ($run) AND value IS NOT NULL) GROUP BY run_id, step, layer) ORDER BY step, series"
+        }
+      ],
+      "title": "Router balance per layer: even % (100 x average / busiest expert)",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "trend"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 243
+      },
+      "id": 48,
+      "panels": [],
+      "title": "Cost (per step, from metrics_raw; price and nodes set at the top)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Running cost (left) and cost per billion tokens trained (right). Each logged step is billed the longer of the wall-clock gap since the previous step and its own perf/step_ms, with one gap capped at 1,800 s (a longer stop is taken as nodes not rented). Cost = billed hours x nodes x price per node-hour; tokens = train/input_positions summed over ranks. Set node_hour_usd and nodes at the top: with no price the panel is empty. A run without timestamps (dry run 2) is billed its step time only, so it reads low. The same rule as cost/cost_panel.py.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisLabel": "running cost (USD)",
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "unit": "currencyUSD",
+          "decimals": 2,
+          "displayName": "${__field.labels.series}"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".* cost per billion tokens \\(USD\\)$"
+            },
+            "properties": [
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "USD per billion tokens"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 244
+      },
+      "id": 49,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "refId": "A",
+          "rawSql": "SELECT step, series, v AS value FROM (SELECT step, run_id, billed_s / 3600 * toFloat64OrZero('${nodes}') * toFloat64OrZero('${node_hour_usd}') AS cost, tok FROM (SELECT run_id, step, t, sum(least(greatest(if(rn = 1, 0, dt), step_s), 1800)) OVER w AS billed_s, sum(tokens) OVER w AS tok FROM (SELECT run_id, step, t, tokens, step_s, row_number() OVER (PARTITION BY run_id ORDER BY t, step) AS rn, (toUnixTimestamp64Milli(t) - toUnixTimestamp64Milli(lagInFrame(t) OVER (PARTITION BY run_id ORDER BY t, step ROWS BETWEEN 1 PRECEDING AND CURRENT ROW))) / 1000 AS dt FROM (SELECT run_id, step, min(time) AS t, ifNull(sumIf(value, name = 'train/input_positions'), 0) AS tokens, ifNull(maxIf(value, name = 'perf/step_ms'), 0) / 1000 AS step_s FROM metrics_raw WHERE run_id IN ($run) AND name IN ('train/input_positions', 'perf/step_ms') AND value IS NOT NULL GROUP BY run_id, step)) WINDOW w AS (PARTITION BY run_id ORDER BY t, step ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)) WHERE toFloat64OrZero('${node_hour_usd}') > 0 AND toFloat64OrZero('${nodes}') >= 1) ARRAY JOIN [concat(run_id, ' running cost (USD)'), concat(run_id, ' cost per billion tokens (USD)')] AS series, [cost, if(tok > 0, cost / tok * 1e9, NULL)] AS v ORDER BY step, series"
+        }
+      ],
+      "title": "Running cost and cost per billion tokens (node_hour_usd x nodes)",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "trend"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 253
+      },
+      "id": 50,
+      "panels": [],
+      "title": "System feed: GPU, node, checkpoints and restarts (metrics/sysmon.py, run ids ending -sys)",
+      "type": "row"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 254
+      },
+      "id": 51,
+      "panels": [],
+      "title": "At a glance (selected runs and time range)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Number of GPUs with a power_w sample in the time range (run id and rank). rank = node_index * 8 + local GPU index.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 255
+      },
+      "id": 52,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT if(count() = 0, NULL, uniqExact(run_id, rank)) AS value FROM metrics_raw WHERE name = 'power_w' AND run_id IN ($run) AND $__timeFilter(time)",
+          "refId": "A"
+        }
+      ],
+      "title": "GPUs reporting",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "cpu_percent of the node, latest sample.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 255
+      },
+      "id": 53,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT argMax(value, time) AS value FROM metrics_raw WHERE name = 'cpu_percent' AND run_id IN ($run) AND $__timeFilter(time)",
+          "refId": "A"
+        }
+      ],
+      "title": "CPU used (latest)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "disk_used_bytes / disk_total_bytes of the disk the sampler watches (the checkpoint NVMe), latest sample.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 255
+      },
+      "id": 54,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT 100 * argMaxIf(value, time, name = 'disk_used_bytes') / argMaxIf(value, time, name = 'disk_total_bytes') AS value FROM metrics_raw WHERE name IN ('disk_used_bytes', 'disk_total_bytes') AND run_id IN ($run) AND $__timeFilter(time)",
+          "refId": "A"
+        }
+      ],
+      "title": "Disk used (latest)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Number of checkpoint.committed events in the time range (ckpt_step rows).",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 255
+      },
+      "id": 55,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT if(count() = 0, NULL, count()) AS value FROM metrics_raw WHERE name = 'ckpt_step' AND run_id IN ($run) AND $__timeFilter(time)",
+          "refId": "A"
+        }
+      ],
+      "title": "Checkpoints committed",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Highest restart_count per run (one per restore.done), summed over the selected runs. Blank means no restart was recorded, not zero.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 255
+      },
+      "id": 56,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT if(count() = 0, NULL, sum(m)) AS value FROM (SELECT max(value) AS m FROM metrics_raw WHERE name = 'restart_count' AND run_id IN ($run) AND $__timeFilter(time) GROUP BY run_id)",
+          "refId": "A"
+        }
+      ],
+      "title": "Restarts",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "ckpt_duration_s of the latest checkpoint: background write, upload and verify until it was committed.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 255
+      },
+      "id": 57,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT argMax(value, time) AS value FROM metrics_raw WHERE name = 'ckpt_duration_s' AND run_id IN ($run) AND $__timeFilter(time)",
+          "refId": "A"
+        }
+      ],
+      "title": "Last checkpoint took",
+      "type": "stat"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 259
+      },
+      "id": 58,
+      "panels": [],
+      "title": "GPU (one line per run and GPU)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "gpu_util_pct from NVML: the share of time at least one kernel was running. It is not how fully the GPU is used (a small kernel at a time can still read 100%). Power and temperature per GPU are panels 11 and 12.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 260
+      },
+      "id": 59,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' gpu', toString(rank)) AS series, value AS value FROM metrics_raw WHERE name = 'gpu_util_pct' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "GPU utilization (%)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "mem_used_mib (as gpu_memory_used, bytes) and mem_total_mib x 1,048,576, per GPU. Memory in use by all processes, not only PyTorch. Close to the total line means close to out-of-memory. Panel 26 shows the used part only.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "axisLabel": "GPU memory"
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 260
+      },
+      "id": 60,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' gpu', toString(rank), ' used') AS series, value AS value FROM metrics_raw WHERE name = 'gpu_memory_used' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' gpu', toString(rank), ' total') AS series, value * 1048576 AS value FROM metrics_raw WHERE name = 'mem_total_mib' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "B"
+        }
+      ],
+      "title": "GPU memory used vs total",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "100 x mem_used_mib / mem_total_mib per GPU.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 260
+      },
+      "id": 61,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' gpu', toString(rank)) AS series, 100 * maxIf(value, name = 'mem_used_mib') / maxIf(value, name = 'mem_total_mib') AS value FROM metrics_raw WHERE name IN ('mem_used_mib', 'mem_total_mib') AND run_id IN ($run) AND $__timeFilter(time) GROUP BY run_id, rank, time ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "GPU memory used (%)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "sm_clock_mhz and mem_clock_mhz. A falling SM clock with a high temperature (panel 12) or power (panel 11) is a thermal or power slowdown.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "suffix: MHz",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 260
+      },
+      "id": 62,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' gpu', toString(rank), ' sm') AS series, value AS value FROM metrics_raw WHERE name = 'sm_clock_mhz' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' gpu', toString(rank), ' mem') AS series, value AS value FROM metrics_raw WHERE name = 'mem_clock_mhz' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "B"
+        }
+      ],
+      "title": "GPU clocks (MHz)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 268
+      },
+      "id": 63,
+      "panels": [],
+      "title": "Node (one line per run and node)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "cpu_percent over all logical CPUs since the previous sample (psutil). cpu_count is the number of logical CPUs.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 269
+      },
+      "id": 64,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' node', toString(intDiv(rank, 8))) AS series, value AS value FROM metrics_raw WHERE name = 'cpu_percent' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "CPU used (%)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "cpu_freq_mhz (psutil). A VM that does not report a frequency has no line here; a missing value is not written as 0.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "suffix: MHz",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 269
+      },
+      "id": 65,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' node', toString(intDiv(rank, 8))) AS series, value AS value FROM metrics_raw WHERE name = 'cpu_freq_mhz' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "CPU frequency (MHz)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "disk_used_bytes and disk_free_bytes of the watched disk (the sampler's --disk-path, the checkpoint NVMe). A rising used line while checkpoints are kept is expected; free near 0 stops saves (nvme_full).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 269
+      },
+      "id": 66,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' node', toString(intDiv(rank, 8)), ' used') AS series, value AS value FROM metrics_raw WHERE name = 'disk_used_bytes' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' node', toString(intDiv(rank, 8)), ' free') AS series, value AS value FROM metrics_raw WHERE name = 'disk_free_bytes' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "B"
+        }
+      ],
+      "title": "Disk used and free",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "net_rx_bytes_per_s and net_tx_bytes_per_s: all network interfaces except loopback, rate between two samples.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "Bps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 269
+      },
+      "id": 67,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' node', toString(intDiv(rank, 8)), ' rx') AS series, value AS value FROM metrics_raw WHERE name = 'net_rx_bytes_per_s' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' node', toString(intDiv(rank, 8)), ' tx') AS series, value AS value FROM metrics_raw WHERE name = 'net_tx_bytes_per_s' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "B"
+        }
+      ],
+      "title": "Network (bytes/s)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 277
+      },
+      "id": 68,
+      "panels": [],
+      "title": "Checkpoints and restarts (one point per committed checkpoint, at its commit time)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "ckpt_duration_s: commit latency (write, upload, verify, commit). ckpt_stall_s: how long training was paused for the copy. Stall is the cost to the run; duration is the time the save was exposed.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 278
+      },
+      "id": 69,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' duration') AS series, value AS value FROM metrics_raw WHERE name = 'ckpt_duration_s' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' stall') AS series, value AS value FROM metrics_raw WHERE name = 'ckpt_stall_s' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "B"
+        }
+      ],
+      "title": "Checkpoint duration and training stall (s)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "ckpt_bytes: all files of the checkpoint.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 278
+      },
+      "id": 70,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' size') AS series, value AS value FROM metrics_raw WHERE name = 'ckpt_bytes' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Checkpoint size",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "ckpt_loss: the loss at the nearest logged step at or before the checkpoint step (train.step is logged every 10 steps); that step is ckpt_loss_step in the table.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 278
+      },
+      "id": 71,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' loss') AS series, value AS value FROM metrics_raw WHERE name = 'ckpt_loss' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Loss at checkpoint",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "One row per checkpoint.committed event: the training step (ckpt_step), how long it took, how long training stalled, size, loss and the step of that loss. The metrics_raw step of these rows is the event time in milliseconds, so it is not shown.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bytes"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "duration_s"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "stall_s"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 286
+      },
+      "id": 72,
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT run_id, time, maxIf(value, name = 'ckpt_step') AS ckpt_step, maxIf(value, name = 'ckpt_duration_s') AS duration_s, maxIf(value, name = 'ckpt_stall_s') AS stall_s, maxIf(value, name = 'ckpt_bytes') AS bytes, maxIf(value, name = 'ckpt_loss') AS loss, maxIf(value, name = 'ckpt_loss_step') AS loss_step FROM metrics_raw WHERE name IN ('ckpt_step', 'ckpt_duration_s', 'ckpt_stall_s', 'ckpt_bytes', 'ckpt_loss', 'ckpt_loss_step') AND run_id IN ($run) AND $__timeFilter(time) GROUP BY run_id, time, step ORDER BY time DESC LIMIT 200",
+          "refId": "A"
+        }
+      ],
+      "title": "Checkpoints (newest first)",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "One row per restore.done event: the running restart count and the step the run restored from.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 295
+      },
+      "id": 73,
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT run_id, time, maxIf(value, name = 'restart_count') AS restart_count, maxIf(value, name = 'restore_step') AS restored_from_step FROM metrics_raw WHERE name IN ('restart_count', 'restore_step') AND run_id IN ($run) AND $__timeFilter(time) GROUP BY run_id, time ORDER BY time DESC LIMIT 200",
+          "refId": "A"
+        }
+      ],
+      "title": "Restarts (newest first)",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Wall time of each optimizer step in milliseconds: perf/step_ms from Team 05's trainer (step_time_ms when a run logs that name instead), per rank. Slower steps with the same work point at the data loader, a thermal slowdown or a slow rank.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "showPoints": "auto"
+          },
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 235
+      },
+      "id": 47,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "refId": "A",
+          "rawSql": "SELECT step, run_id, v AS value FROM (SELECT step, run_id, coalesce(anyIf(value, name = 'perf/step_ms'), anyIf(value, name = 'step_time_ms')) AS v FROM metrics_raw WHERE name IN ('perf/step_ms', 'step_time_ms') AND run_id IN ($run) AND value IS NOT NULL GROUP BY run_id, step, rank) ORDER BY step"
+        }
+      ],
+      "title": "Step time (ms, perf/step_ms)",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "run_id"
             ],
             "naming": {
               "asLabels": true
@@ -2638,6 +5227,29 @@
         "type": "custom"
       },
       {
+        "current": {
+          "text": "hide",
+          "value": "hide"
+        },
+        "label": "abandoned attempts (#847)",
+        "name": "abandoned",
+        "description": "After a rollback: hide the branch the rollback threw away (default), or show it dashed next to the new one.",
+        "options": [
+          {
+            "selected": true,
+            "text": "hide",
+            "value": "hide"
+          },
+          {
+            "selected": false,
+            "text": "show",
+            "value": "show"
+          }
+        ],
+        "query": "hide,show",
+        "type": "custom"
+      },
+      {
         "allValue": null,
         "current": {},
         "datasource": {
@@ -2705,6 +5317,59 @@
         "refresh": 2,
         "sort": 1,
         "type": "query"
+      },
+      {
+        "allValue": null,
+        "current": {},
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "${ds}"
+        },
+        "definition": "SELECT DISTINCT splitByChar('.', name)[2] AS layer FROM metrics_raw WHERE name LIKE 'expert_load.%.%' AND run_id IN ($run) ORDER BY toUInt32OrZero(layer)",
+        "includeAll": false,
+        "label": "MoE layer",
+        "multi": false,
+        "name": "layer",
+        "query": "SELECT DISTINCT splitByChar('.', name)[2] AS layer FROM metrics_raw WHERE name LIKE 'expert_load.%.%' AND run_id IN ($run) ORDER BY toUInt32OrZero(layer)",
+        "refresh": 2,
+        "sort": 0,
+        "type": "query"
+      },
+      {
+        "name": "node_hour_usd",
+        "label": "Price per node-hour (USD), for the cost panel",
+        "type": "textbox",
+        "query": "0",
+        "current": {
+          "text": "0",
+          "value": "0"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "0",
+            "value": "0"
+          }
+        ],
+        "hide": 0
+      },
+      {
+        "name": "nodes",
+        "label": "Nodes rented, for the cost panel",
+        "type": "textbox",
+        "query": "1",
+        "current": {
+          "text": "1",
+          "value": "1"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "1",
+            "value": "1"
+          }
+        ],
+        "hide": 0
       }
     ]
   },

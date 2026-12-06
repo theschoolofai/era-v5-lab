@@ -1,0 +1,6 @@
+# Team 4 (KE2), Lab 5 design task 4: architecture discovery at 49M. The baseline is the u49m screen model (fp32,
+# smoke mode, p1536, KAS v2 input and head, Muon by shape): the same model the #1098 screen trained as A0.
+# Every other file in this folder changes exactly one model key against this one.
+inherit: ../ke2_units/u49m_screen.yaml
+intended:
+  arm: ke2-arch-base

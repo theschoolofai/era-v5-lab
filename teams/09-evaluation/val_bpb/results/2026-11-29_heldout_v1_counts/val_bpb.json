@@ -1,0 +1,305 @@
+{
+ "mode": "reference",
+ "header": {
+  "command": "val_bpb.py --jsonl ../lab5_check/teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --sources ../lab5_check/teams/05-architecture/heldout_v1/data/heldout_v1_sources.jsonl --reference-metrics dryrun2/metrics.jsonl --reference-step 1221 --repo ../lab5_check --model-config dryrun2/manifest.json --tokenizer ../lab5_check/teams/03-tokenizer/release/tokenizer.json --random-init --device cuda --out out_ref_counts",
+  "metric": "metric_v1 (#971): summed -log2 p / UTF-8 bytes as stored; BOS start, no EOS, no cross-doc context",
+  "segmentation": "bpb@tokwin (2048-token windows)",
+  "tokenizer": "..\\lab5_check\\teams\\03-tokenizer\\release\\tokenizer.json",
+  "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+  "byte_table": "teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz",
+  "byte_table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+  "model_config": "dryrun2\\manifest.json",
+  "model_config_sha256": "7802ed8cb2a2bab855b0ff5263dd2cfa7bca04f4f59102348b019e5d3c1719e3",
+  "pack_table_sha256": null,
+  "input": "..\\lab5_check\\teams\\05-architecture\\heldout_v1\\data\\heldout_v1.jsonl",
+  "sources": "..\\lab5_check\\teams\\05-architecture\\heldout_v1\\data\\heldout_v1_sources.jsonl",
+  "weights": {
+   "random_init": true
+  },
+  "device": "cuda",
+  "precision": "bf16 autocast (as train_week2.py)",
+  "max_docs_per_pack": null,
+  "torch": "2.13.0+cu126",
+  "python": "3.14.4",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "seconds": 44.81515479999871,
+  "tokens_per_second": 12251.257469716826
+ },
+ "result": {
+  "all": {
+   "docs": 1059,
+   "utf8_bytes": 3775551,
+   "normalized_bytes": 3762753,
+   "scored_tokens": 549042,
+   "nll_nats": 5691843.420990944,
+   "bits": 8211594.276980108,
+   "bpb": 2.1749393073964853,
+   "seconds": 43.63
+  },
+  "slices": {
+   "as": {
+    "bpb": 1.9108059523897398,
+    "nll_nats": 335395.4769439697,
+    "utf8_bytes": 253230,
+    "scored_tokens": 30229
+   },
+   "bn": {
+    "bpb": 1.8415784055506688,
+    "nll_nats": 338322.105455637,
+    "utf8_bytes": 265042,
+    "scored_tokens": 30311
+   },
+   "code": {
+    "bpb": 4.1554666244966585,
+    "nll_nats": 720842.1453635693,
+    "utf8_bytes": 250262,
+    "scored_tokens": 64445
+   },
+   "en": {
+    "bpb": 3.2155199473713543,
+    "nll_nats": 550645.4750328064,
+    "utf8_bytes": 247056,
+    "scored_tokens": 52871
+   },
+   "gu": {
+    "bpb": 1.71376002468931,
+    "nll_nats": 297953.1777470112,
+    "utf8_bytes": 250826,
+    "scored_tokens": 31388
+   },
+   "hi": {
+    "bpb": 1.3330019420070642,
+    "nll_nats": 235735.27865076065,
+    "utf8_bytes": 255134,
+    "scored_tokens": 29410
+   },
+   "kn": {
+    "bpb": 1.6884999501767666,
+    "nll_nats": 293131.9489119053,
+    "utf8_bytes": 250459,
+    "scored_tokens": 28243
+   },
+   "math": {
+    "bpb": 4.132837233517261,
+    "nll_nats": 743234.3336663246,
+    "utf8_bytes": 259449,
+    "scored_tokens": 71444
+   },
+   "ml": {
+    "bpb": 1.5099713965899744,
+    "nll_nats": 262723.5758678913,
+    "utf8_bytes": 251018,
+    "scored_tokens": 24389
+   },
+   "mr": {
+    "bpb": 1.4022801708030574,
+    "nll_nats": 243505.95763731003,
+    "utf8_bytes": 250524,
+    "scored_tokens": 26912
+   },
+   "or": {
+    "bpb": 1.4941529079848666,
+    "nll_nats": 233461.28816199303,
+    "utf8_bytes": 225421,
+    "scored_tokens": 24704
+   },
+   "pa": {
+    "bpb": 1.9643120616683274,
+    "nll_nats": 346769.59964442253,
+    "utf8_bytes": 254686,
+    "scored_tokens": 32329
+   },
+   "sci": {
+    "bpb": 3.0656091475650658,
+    "nll_nats": 532738.2763528824,
+    "utf8_bytes": 250710,
+    "scored_tokens": 49611
+   },
+   "ta": {
+    "bpb": 1.4683529575483614,
+    "nll_nats": 261107.57909178734,
+    "utf8_bytes": 256545,
+    "scored_tokens": 24353
+   },
+   "te": {
+    "bpb": 1.6749846220697366,
+    "nll_nats": 296277.2024626732,
+    "utf8_bytes": 255189,
+    "scored_tokens": 28403
+   }
+  },
+  "groups": {
+   "val/groups/english_bpb": 3.2155199473713543,
+   "val/groups/code_bpb": 4.1554666244966585,
+   "val/groups/indic_mean_bpb": 1.6365182174070794,
+   "val/three_group_bpb": 3.002501596425031
+  },
+  "reference": {
+   "metrics": "dryrun2\\metrics.jsonl",
+   "metrics_sha256": "2b7645019ca8abf5575272a76ebd5784e6698b7c707d045c351c859d828cfa9a",
+   "step": 1221,
+   "compare": [
+    {
+     "slice": "ALL",
+     "bpb": 2.1749393073964853,
+     "ref_bpb": 2.056086544775662,
+     "tokens": 549042,
+     "ref_tokens": 549042,
+     "bytes": 3775551,
+     "ref_bytes": 3775551,
+     "bpb_diff": 0.11885276262082334
+    },
+    {
+     "slice": "as",
+     "bpb": 1.9108059523897398,
+     "ref_bpb": 2.2326545140376037,
+     "tokens": 30229,
+     "ref_tokens": 30229,
+     "bytes": 253230,
+     "ref_bytes": 253230,
+     "bpb_diff": -0.3218485616478639
+    },
+    {
+     "slice": "bn",
+     "bpb": 1.8415784055506688,
+     "ref_bpb": 2.1578922458031675,
+     "tokens": 30311,
+     "ref_tokens": 30311,
+     "bytes": 265042,
+     "ref_bytes": 265042,
+     "bpb_diff": -0.31631384025249876
+    },
+    {
+     "slice": "code",
+     "bpb": 4.1554666244966585,
+     "ref_bpb": 3.407341603187783,
+     "tokens": 64445,
+     "ref_tokens": 64445,
+     "bytes": 250262,
+     "ref_bytes": 250262,
+     "bpb_diff": 0.7481250213088755
+    },
+    {
+     "slice": "en",
+     "bpb": 3.2155199473713543,
+     "ref_bpb": 1.7686980942180992,
+     "tokens": 52871,
+     "ref_tokens": 52871,
+     "bytes": 247056,
+     "ref_bytes": 247056,
+     "bpb_diff": 1.446821853153255
+    },
+    {
+     "slice": "gu",
+     "bpb": 1.71376002468931,
+     "ref_bpb": 2.064701180573513,
+     "tokens": 31388,
+     "ref_tokens": 31388,
+     "bytes": 250826,
+     "ref_bytes": 250826,
+     "bpb_diff": -0.3509411558842028
+    },
+    {
+     "slice": "hi",
+     "bpb": 1.3330019420070642,
+     "ref_bpb": 1.898167107123676,
+     "tokens": 29410,
+     "ref_tokens": 29410,
+     "bytes": 255134,
+     "ref_bytes": 255134,
+     "bpb_diff": -0.5651651651166119
+    },
+    {
+     "slice": "kn",
+     "bpb": 1.6884999501767666,
+     "ref_bpb": 1.8779929422941828,
+     "tokens": 28243,
+     "ref_tokens": 28243,
+     "bytes": 250459,
+     "ref_bytes": 250459,
+     "bpb_diff": -0.18949299211741621
+    },
+    {
+     "slice": "math",
+     "bpb": 4.132837233517261,
+     "ref_bpb": 2.482467376068053,
+     "tokens": 71444,
+     "ref_tokens": 71444,
+     "bytes": 259449,
+     "ref_bytes": 259449,
+     "bpb_diff": 1.650369857449208
+    },
+    {
+     "slice": "ml",
+     "bpb": 1.5099713965899744,
+     "ref_bpb": 1.7141684478673347,
+     "tokens": 24389,
+     "ref_tokens": 24389,
+     "bytes": 251018,
+     "ref_bytes": 251018,
+     "bpb_diff": -0.20419705127736032
+    },
+    {
+     "slice": "mr",
+     "bpb": 1.4022801708030574,
+     "ref_bpb": 1.8623715287721834,
+     "tokens": 26912,
+     "ref_tokens": 26912,
+     "bytes": 250524,
+     "ref_bytes": 250524,
+     "bpb_diff": -0.4600913579691259
+    },
+    {
+     "slice": "or",
+     "bpb": 1.4941529079848666,
+     "ref_bpb": 1.794564236192974,
+     "tokens": 24704,
+     "ref_tokens": 24704,
+     "bytes": 225421,
+     "ref_bytes": 225421,
+     "bpb_diff": -0.30041132820810734
+    },
+    {
+     "slice": "pa",
+     "bpb": 1.9643120616683274,
+     "ref_bpb": 2.2552548122054383,
+     "tokens": 32329,
+     "ref_tokens": 32329,
+     "bytes": 254686,
+     "ref_bytes": 254686,
+     "bpb_diff": -0.29094275053711094
+    },
+    {
+     "slice": "sci",
+     "bpb": 3.0656091475650658,
+     "ref_bpb": 1.6108109580709777,
+     "tokens": 49611,
+     "ref_tokens": 49611,
+     "bytes": 250710,
+     "ref_bytes": 250710,
+     "bpb_diff": 1.454798189494088
+    },
+    {
+     "slice": "ta",
+     "bpb": 1.4683529575483614,
+     "ref_bpb": 1.7834049554612914,
+     "tokens": 24353,
+     "ref_tokens": 24353,
+     "bytes": 256545,
+     "ref_bytes": 256545,
+     "bpb_diff": -0.31505199791293004
+    },
+    {
+     "slice": "te",
+     "bpb": 1.6749846220697366,
+     "ref_bpb": 1.8892467192136484,
+     "tokens": 28403,
+     "ref_tokens": 28403,
+     "bytes": 255189,
+     "ref_bytes": 255189,
+     "bpb_diff": -0.21426209714391176
+    }
+   ]
+  }
+ }
+}

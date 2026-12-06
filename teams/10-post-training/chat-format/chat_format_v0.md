@@ -41,7 +41,7 @@ Roles are `system`, `user`, `assistant`, and `tool`.
    If the transcript has no system message, the turn holds only the effort line. Other `system` and `user` turns are `<|im_start|>{role}\n{content}<|im_end|>\n`.
 2. **`assistant` turn:**
    `<|im_start|>assistant\n`, then, in order and omitting empty optional sections:
-   - Optional reasoning span wrapped in atomic special tokens: `<|think|>\n{think}\n<|/think|>\n`
+   - Optional reasoning span wrapped in atomic special tokens: `<|think|>\n{think}\n<|/think|>\n` (`chat_template.jinja` and `render.py` read `think`, falling back to OpenAI/vLLM `reasoning_content` or `reasoning` so multi-turn serving matches SFT parity per `#1071` Finding 7)
    - Zero or more tool calls, each wrapped in atomic special tokens around plain-text JSON: `<|tool_call|>\n{"arguments":{...},"id":"...","name":"..."}\n<|/tool_call|>\n`
    - Optional visible reply text: `{content}`
    Closed by `<|im_end|>\n`.
@@ -54,6 +54,13 @@ Roles are `system`, `user`, `assistant`, and `tool`.
 `render.py` renders messages to a string, `parse()` reconstructs the messages and effort level, and `tokenize_markers()` splits a rendered transcript into atomic Team 3 special-token IDs and text spans to verify that no marker is ever left as plain text.
 
 One edge case: a first system message with empty content renders as the effort line only, so `parse()` returns no system message for it.
+
+### Notes for Plain `transformers` Callers (`#1071` Findings 6–8)
+
+Under `vLLM 0.33.0`, the server parses tool-call `arguments` strings into objects and flattens OpenAI list-of-parts `content` into strings before applying `chat_template.jinja`. Callers rendering directly through plain `transformers` `apply_chat_template()` should follow three rules:
+- **Tool-call `arguments` (Finding 6):** Pass `tool_calls[*].function.arguments` as a JSON object (`dict`), not an unsorted or spaced JSON string (the template splices string `arguments` verbatim so it is not double-encoded).
+- **Earlier-turn reasoning (Finding 7):** `chat_template.jinja` and `render.py` read `think`, falling back to `reasoning_content`, then `reasoning` (trimmed; whitespace-only is omitted), matching `sft/convert.py` byte-for-byte in multi-turn conversations.
+- **Message `content` (Finding 8):** Pass `content` as a `str` (or `None` on tool-call-only assistant turns), not an OpenAI list of content parts.
 
 ## Example
 

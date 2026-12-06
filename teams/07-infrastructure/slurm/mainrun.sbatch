@@ -8,11 +8,20 @@
 #   sim             Team 07's test trainer. Requires V5_SIMULATION=1; run_sim.py sets both test values explicitly.
 #
 # train_week2.py does not support the documented rollback flags (--from-step, --skip, --branch) yet. The
-# main-run command therefore refuses them rather than entering a crash loop; see the main-run checklist (PR #819, draft, not merged).
+# main-run command therefore refuses them rather than entering a crash loop; see the main-run checklist (PR #819).
 #
 # Team 05's current trainer is one process using one GPU. The gpu partition is node-exclusive, so this job
 # reserves all 8 GPUs on one node and binds its one task to one GPU. Team 5 must accept that temporary cost or
-# provide a distributed plan; see the main-run checklist (PR #819, draft) D2.
+# provide a distributed plan; see the main-run checklist (PR #819) D2.
+# Time cap: this script sets no --time, and the gpu partition and the mainrun QOS set no limit, so the --signal line
+# below does nothing on our own cluster. When a site or provider caps the job (sbatch --time), Slurm sends SIGUSR1 to
+# this batch shell 300 s before the end. The exec at the bottom makes the wrapper (queue/job_queue.py run) this
+# process; it passes SIGUSR1 to the trainer, which saves, waits for the commit and exits 75, and Slurm requeues the
+# job. Without the line the cap sends SIGTERM and then SIGKILL after KillWait=30 s, too short for an evaluation plus a
+# save and a commit; the job then ends TIMEOUT, which Slurm does not requeue, and the run stops until a person acts.
+# 300 s = step 6.1 s + evaluation 45.4 s + save 1.4 s + commit + up to 60 s of Slurm timing (restart_cost_lab5.md §3).
+# A --signal on the sbatch command line replaces this one. Give a capped job a --time of more than 300 s, or the
+# warning arrives while the startup checks run.
 #SBATCH --job-name=v5-mainrun
 #SBATCH --account=mainrun
 #SBATCH --qos=mainrun
@@ -22,6 +31,7 @@
 #SBATCH --gpus-per-node=8
 #SBATCH --exclusive
 #SBATCH --requeue
+#SBATCH --signal=B:USR1@300
 #SBATCH --open-mode=append
 #SBATCH --output=/var/log/v5/logs/%x-%j.out
 set -u
@@ -173,8 +183,19 @@ mode="$("$PY" "$QUEUE" start-mode --remote-root "$V5_REMOTE_ROOT" --run-id "$RUN
 case "$mode" in
   fresh) start=(--checkpoint-at-start) ;;
   resume) start=(--resume-committed) ;;
-  claimed_only) hold "$V5_REMOTE_ROOT/$RUN_ID has a claim but no committed checkpoint; confirm in sacct that the" \
-    "earlier job for this run ID has ended, then resubmit with a new RUN_ID; nothing was committed" ;;
+  claimed_only)
+    # A claim with no commit: the earlier attempt stopped before its first commit (D3). Ask Slurm whether the job
+    # that made the claim has ended (job_queue.py claim-owner). Ended (including this job's own earlier restart):
+    # start over with --checkpoint-at-start. Since #826 train_week2.py reads candidates(), claims, reads candidates()
+    # again, and exits 78 ("use --resume-committed") if a commit appeared meanwhile. Running, pending, no record,
+    # an sacct error or a claim that names no job is "not confirmed": hold (78), and never start over a live claim.
+    owner="$("$PY" "$QUEUE" claim-owner --remote-root "$V5_REMOTE_ROOT" --run-id "$RUN_ID" \
+      --current-job "${SLURM_JOB_ID:-}")" \
+      || hold "$V5_REMOTE_ROOT/$RUN_ID has a claim but no committed checkpoint, and the earlier job is not" \
+        "confirmed ended (${owner:-no answer from claim-owner}); confirm in sacct that it has ended, then release" \
+        "the job; nothing was committed"
+    echo "V5 claim without a commit in $V5_REMOTE_ROOT/$RUN_ID: $owner; starting over with --checkpoint-at-start" >&2
+    start=(--checkpoint-at-start) ;;
   *) hold "job_queue.py start-mode returned '$mode'" ;;
 esac
 

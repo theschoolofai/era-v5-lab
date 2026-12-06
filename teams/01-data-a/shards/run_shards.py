@@ -1,13 +1,32 @@
-"""Write a shard for every part in a pipeline run's final folder: shard_writer.py once per part.
+"""Write a shard for every part in a pipeline run's final folder: shard_writer.py once per part. Also the shards stage of a
+streaming worker: --input is then the part's F2 output, or with --no-f2 (production: F2 not run by decision) the clean job's
+output; see "Streaming provenance" below and provenance.py's STREAMING and NO-F2 modes.
 
   python -I teams/01-data-a/shards/run_shards.py --input <run>/final --manifest <run>/pipeline_manifest.json \
-      --tokenizer <p1536>/tokenizer.json --dataset-version corpus-v1 --out <dir> [--pack code-go ...] [--tokens N]
-      [--any-tokenizer]
+      --tokenizer <tokenizer.json> --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID] \
+      --dataset-version corpus-v1 --out <dir> [--pack code-go ...] [--tokens N]
+      [--split train|validation|all] [--validation-fraction F] [--validation-seed N] [--any-tokenizer]
 
---input is the run's final folder: <input>/<split>/<pack>/<part>.parquet, the layout run_pipeline.py gives it. Every part
-found is handed to shard_writer.py (the split comes from the folder name), except a part in a folder named in
-NOT_SHARDED (heldout, validation, val): it is reported as "not_sharded", which is not an error, because what a held-out
-part becomes is for G3 and G9 to say. Language, script, domain and lane come from the pack's row in pack_table.json (--pack-table
+Streaming provenance (R7): when --input is not the run's final folder (<run>/final, next to --manifest) but a streaming
+worker's F2 output (teams/02-data-b/pipeline/stream_v1.py; f2_part.py writes <part>.f2.json next to each part), every part is
+a streamed part. provenance.py checks it without overlap, dedup or apply (STREAMING MODE: <run>/cfg/clean.json, the clean
+job's summary found from the F2 report, the F2 report and the pinned set; dedup deferred to the global drop list), and the
+writer writes the part manifest <out>/parts/<split>/<pack>/<part>.json, which is uploaded with the shards. The mode is
+recorded in the summary's settings ("provenance"). The shards are checked as in the full mode, against the parts under
+--input and the pinned F2 set. The part must be on local disk while this runs: the
+worker runs the stages before it uploads and deletes anything. A folder with no part in it is an error (exit 1), so a part
+whose local file is gone is never recorded as done; after the upload, only reconcile_drop_list.py runs, on the uploaded
+part manifests.
+
+--input is the run's final folder: <input>/<split>/<pack>/<part>.parquet, the layout run_pipeline.py gives it. --split says
+which of its folders are sharded (SPLITS): "train" (the default) the train parts, "validation" the heldout parts, "all" both.
+Each such part is handed to shard_writer.py, which takes the split from the folder: a heldout part becomes validation
+shards, <pack>-validation-<n>. A part in a folder of SPLIT_FOLDERS that --split leaves out (heldout with --split train,
+train with --split validation, a validation or val folder) is reported as "not_sharded", which is not an error; a folder
+with any other name goes to the writer, which refuses it ("failed"). --split validation writes a run's validation shards
+into a folder of their own, after its train shards and without touching them. --validation-fraction F (default 1: every doc)
+and --validation-seed N go to the writer for the heldout parts: their validation shards then hold a fixed-seed slice of each
+pack (shard_writer.py, "Validation slice"), and the docs outside it are left out as not_in_slice (counted, not listed). Language, script, domain and lane come from the pack's row in pack_table.json (--pack-table
 for another table, such as a job's; one that also gives "license" and "license_source" has both written into every manifest); a pack that is not in the
 table, or has a null field, is not sharded (status "skipped").
 
@@ -25,7 +44,8 @@ Restart: the writer publishes each shard's manifest last (written to .tmp and re
 the first shard and after every part, so a run that stops part-way can be run again with the same arguments into the
 same --out. Parts the summary holds as done, whose shards are the next numbers of their pack and whose files have the sha256 their manifests give,
 are kept as they are; the first part that is not is written again, after every file of its pack numbered from there on
-(and any .tmp) is removed. A rerun with other settings (--tokens, --dataset-version, tokenizer) is refused, as is a
+(and any .tmp) is removed. A rerun with other settings (--tokens, --dataset-version, tokenizer, --split, the validation
+fraction or seed) is refused, as is a
 --out that holds shards of a pack but no summary.
 
 When it is done it checks the shards that are in --out (verify_shards.py: files, hashes, format, counts, pack table, and the first
@@ -51,6 +71,13 @@ to about 20 GB at the 48th in the 19 Nov rehearsal) because what a part used was
 leaves no writer behind to write into the folder while the run is started again. --in-process keeps the old behaviour, for the tests that break the
 writer from inside.
 
+The vocabulary size, EOS id, tokenizer sha256 and (optional) special start are arguments, as for shard_writer.py (verify_shards.py's
+ShardSpec): they go to every writer, to verify_shards.verify(), and into the summary's settings, so a rerun into the same --out with
+another EOS id or special start is refused. A summary made before they were recorded is accepted as it is: its shards are checked
+against the values given when the run ends. R5: the writer puts the tokenizer's sha256 into each .bin header (slots 3-10), each
+written part's entry records tokenizer_sha256, and the settings record header_sha256_slots; a summary without it was written
+before R5, so a rerun into its --out is refused (one folder never mixes the two headers).
+
 Several packs at once: --workers N (default 1) writes N packs at the same time. The unit is a pack with its parts in order,
 because a pack's shard numbers continue from part to part; packs do not depend on each other. Each part is still written by a
 process of its own, so N writers are alive at most, each peaking at 1 to 4 GB on the sample's parts. The largest pack sets the
@@ -75,11 +102,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import pack_table  # noqa: E402
+import provenance  # noqa: E402
 import shard_writer  # noqa: E402
 import verify_shards  # noqa: E402
 
 SUMMARY = "shards_summary.json"
-NOT_SHARDED = ("heldout", "validation", "val")  # split folders that are left alone (shard_writer.py also refuses a non-train part)
+SPLITS = {"train": ("train",), "validation": ("heldout",), "all": ("train", "heldout")}  # --split -> the final/ folders it shards
+SPLIT_FOLDERS = ("train", "heldout", "validation", "val")  # the folders --split may leave out; any other one goes to the writer
 
 
 def find_parts(final, packs=()):
@@ -105,7 +134,20 @@ FILE = re.compile(r"(?P<pack>.+)-(?P<split>[^-]+)-(?P<n>\d{6})\.(bin|idx\.npy|do
 def settings_of(a):
     """What every shard of one --out must share; a rerun with other settings is refused."""
     return {"tokens": a.tokens or 2 ** 26, "dataset_version": a.dataset_version or "test",
-            "tokenizer_sha256": shard_writer.sha(a.tokenizer)}
+            "tokenizer_sha256": shard_writer.sha(a.tokenizer), "split": a.split, "provenance": a.provenance,
+            "f2": provenance.F2_NOT_RUN if a.no_f2 else "run",
+            "validation_fraction": a.validation_fraction, "validation_seed": a.validation_seed,
+            "first_shard": a.first_shard, "max_shards": a.max_shards,
+            "vocab_size": a.spec.vocab_size, "eos_id": a.spec.eos_id, "special_start": a.spec.special_start,
+            "special_end": a.spec.special_end,
+            # R5: the .bin header slots that hold the tokenizer's sha256; a summary without it was written before R5 and is refused
+            "header_sha256_slots": [verify_shards.SHA_SLOTS.start, verify_shards.SHA_SLOTS.stop - 1]}
+
+
+# What a summary written before a setting existed was made with: train parts only, and every held-out doc
+OLD_SETTINGS = {"split": "train", "validation_fraction": 1.0, "validation_seed": shard_writer.VALIDATION_SEED, "provenance": "full", "f2": "run", "first_shard": 0, "max_shards": 0,
+                "special_end": None}  # before special_end existed, a reserved block ran to the end of the vocabulary
+SPEC_SETTINGS = ("vocab_size", "eos_id", "special_start")  # a summary from before these were recorded has none: it is not refused for it
 
 
 def save(path, summary):
@@ -147,7 +189,8 @@ def clear_from(out, split, pack, index):
 def no_shard_entry(e):
     """The summary entry of a part the writer found nothing to write in (shard_writer.NoShard)."""
     return {"status": "empty" if e.rows == 0 else "all_left_out", "shards": [], "docs": 0, "tokens": 0, "rows_read": e.rows,
-            "rows_in_part": e.rows, "truncated": False, "left_out": {k: len(v) for k, v in e.left_out.items()},
+            "rows_in_part": e.rows, "truncated": False,
+            "left_out": {k: len(v) for k, v in e.left_out.items()} | ({"not_in_slice": e.not_in_slice} if e.not_in_slice is not None else {}),
             "left_out_docs": e.left_out}
 
 
@@ -170,13 +213,13 @@ def peak_rss_mb():
 
 
 def run_writer(argv):
-    """shard_writer.main(argv) in this process. Returns ("written", [manifest, ...]), ("no_shard", rows, left_out) or
+    """shard_writer.main(argv) in this process. Returns ("written", [manifest, ...]), ("no_shard", rows, left_out, not_in_slice) or
     ("failed", why it stopped); plain values, so a child process can send it back."""
     try:
         with contextlib.redirect_stdout(io.StringIO()):  # the writer prints a JSON line per shard; the summary has it
             return "written", shard_writer.main(argv)
     except shard_writer.NoShard as e:
-        return "no_shard", e.rows, e.left_out
+        return "no_shard", e.rows, e.left_out, e.not_in_slice
     except SystemExit as e:
         return "failed", str(e.code)
     except Exception as e:  # one bad part must not stop the others
@@ -216,13 +259,16 @@ def child_context():
 def write_one(path, a, row, index):
     """Run shard_writer on one part, its first shard numbered index, in a process of its own (in this one with
     a.in_process). Returns ([manifest, ...], None, peak MiB), (NoShard, None, peak MiB) or (None, why it stopped, peak MiB)."""
-    argv = ["--input", str(path), "--manifest", str(a.manifest), "--tokenizer", str(a.tokenizer), "--out", str(a.out),
+    argv = ["--input", str(path), "--manifest", str(a.manifest), *(["--no-f2"] if a.no_f2 else []),
+            "--tokenizer", str(a.tokenizer), "--out", str(a.out),
             "--language", row["language"], "--script", row["script"], "--domain", row["domain"], "--lane", row["lane"],
-            "--index", str(index)]
+            "--index", str(index), *(["--max-shards", str(a.max_shards)] if a.max_shards else []), *verify_shards.spec_argv(a.spec)]
     if "license" in row:  # a table with licences (pack_table.LICENCE): both go into the manifest
         argv += ["--license", row["license"], "--license-source", row["license_source"]]
     if a.tokens:
         argv += ["--tokens", str(a.tokens)]
+    if path.parent.parent.name == "heldout":  # the slice is the writer's to apply, to heldout parts only
+        argv += ["--validation-fraction", repr(a.validation_fraction), "--validation-seed", str(a.validation_seed)]
     if a.any_tokenizer:
         argv.append("--any-tokenizer")
     if a.dataset_version:
@@ -238,21 +284,23 @@ def write_one(path, a, row, index):
     if result[0] == "written":
         return result[1], None, rss
     if result[0] == "no_shard":
-        return shard_writer.NoShard(result[1], result[2]), None, rss
+        return shard_writer.NoShard(result[1], result[2], result[3]), None, rss
     return None, result[1], rss
 
 
 def entry_of(manifests, out):
     """The summary entry of a written part, from its shards' manifests and quality reports."""
-    shards, left_out = [], {k: 0 for k in shard_writer.LEFT_OUT}
+    shards, left_out = [], {k: 0 for k in shard_writer.LEFT_OUT}  # plus not_in_slice, for a sliced heldout part
     for m in manifests:
         report = json.loads((out / f"{m['shard_id']}.quality_report.json").read_text(encoding="utf-8"))
         shards.append({"shard_id": m["shard_id"], "docs": m["doc_count"], "tokens": m["token_count"],
                        "first_row": report["first_row"], "rows_read": report["rows_read"]})
         for k, v in report["left_out"].items():
-            left_out[k] += v
+            left_out[k] = left_out.get(k, 0) + v
     rows_in_part = report["upstream"]["counts"]["final"]
-    return {"status": "written", "shards": shards, "docs": sum(x["docs"] for x in shards), "tokens": sum(x["tokens"] for x in shards),
+    (tok_sha,) = {m["tokenizer_sha256"] for m in manifests}  # one writer process, one tokenizer: R5's per-part record of it
+    return {"status": "written", "tokenizer_sha256": tok_sha, "shards": shards, "docs": sum(x["docs"] for x in shards),
+            "tokens": sum(x["tokens"] for x in shards),
             "rows_read": shards[-1]["rows_read"], "rows_in_part": rows_in_part, "truncated": shards[-1]["rows_read"] < rows_in_part,
             "left_out": left_out}
 
@@ -273,7 +321,11 @@ def verify_written(a, summary):
     written = {x["shard_id"]: name for name, e in summary["parts"].items() if e["status"] == "written" for x in e["shards"]}
     if not written:
         return []
-    problems, _ = verify_shards.verify(a.out, a.manifest, a.tokenizer, a.pack_table, summary)
+    if a.provenance == "streaming":  # no run manifest: the parts are under --input, and F2's set is the pinned one
+        problems, _ = verify_shards.verify(a.out, None, a.tokenizer, a.pack_table, summary, spec=a.spec,
+                                           final=a.input, f2_set="" if a.no_f2 else provenance.f2_pin())
+    else:
+        problems, _ = verify_shards.verify(a.out, a.manifest, a.tokenizer, a.pack_table, summary, spec=a.spec)
     by_part = {}
     for problem in problems:
         name = next((n for sid, n in written.items() if problem.startswith(sid + ": ")), None)
@@ -292,13 +344,27 @@ def verify_written(a, summary):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--input", type=Path, required=True, help="the run's final folder: <input>/<split>/<pack>/<part>.parquet")
+    ap.add_argument("--input", type=Path, required=True, help="<input>/<split>/<pack>/<part>.parquet: the run's final folder (full chain), a streaming worker's F2 output, or with "
+                         "--no-f2 its clean job's output")
     ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
-    ap.add_argument("--tokenizer", type=Path, required=True, help="G3's frozen p1536 tokenizer.json")
+    ap.add_argument("--no-f2", action="store_true",
+                    help="streaming only: --input is the clean job's output (F2 not run by decision); the folder records it")
+    ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json (production: G3's frozen p1536)")
+    verify_shards.add_spec_arguments(ap)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--pack", action="append", default=[], help="only this pack (repeatable)")
     ap.add_argument("--tokens", type=int, help="fill each shard up to this many tokens (shard_writer's default: 2^26)")
-    ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer other than p1536")
+    ap.add_argument("--first-shard", type=int, default=0,
+                    help="the number of the first shard of each pack (default 0). A streaming part gets a block of 64 numbers from the queue: first_shard = part place in its pack * the block (64, or 32 for a pack of more than 15,625 parts)")
+    ap.add_argument("--max-shards", type=int, default=0,
+                    help="refuse a part that needs more than this many shards (0: no limit; streaming: 64)")
+    ap.add_argument("--split", choices=sorted(SPLITS), default="train",
+                    help="which parts to shard: train (default), validation (the heldout parts, as validation shards) or all")
+    ap.add_argument("--validation-fraction", type=float, default=1.0,
+                    help="the share of each heldout part's docs in its validation shards, a fixed-seed slice (default 1: all)")
+    ap.add_argument("--validation-seed", type=int, default=shard_writer.VALIDATION_SEED,
+                    help=f"the seed of that slice (default {shard_writer.VALIDATION_SEED})")
+    ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer whose sha256 is not --tokenizer-sha256")
     ap.add_argument("--dataset-version", help="every manifest's dataset_version (e.g. sample, corpus-v1); required unless --any-tokenizer")
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
     ap.add_argument("--workers", type=int, default=1,
@@ -310,11 +376,20 @@ def main(argv=None):
                     help="do not check the shards when done (verify_shards.py): the caller does, as run_pipeline.py does; "
                          "'verified' in the summary is then null")
     a = ap.parse_args(argv)
+    a.spec = verify_shards.spec_from_args(a)
+    a.provenance = provenance.mode_of(a.input, a.manifest)  # streaming when --input is not <run>/final
+    if a.no_f2 and a.provenance != "streaming":
+        sys.exit(f"run_shards: --no-f2 works only in streaming mode; {a.input} is the run's final folder. Nothing was written")
+    problem = shard_writer.tokenizer_file_problem(a.tokenizer, a.spec.tokenizer_sha256, a.any_tokenizer)
+    if problem:  # before anything is hashed or written; no --tokenizer (dictionary mode) is not checked here
+        sys.exit(f"run_shards: {problem}. Nothing was written")
     if a.workers < 1:
         sys.exit("run_shards: --workers must be a whole number >= 1")
     if a.workers > 1 and a.in_process:
         sys.exit("run_shards: --in-process writes in this process, one part at a time: it cannot go with --workers above 1")
-    problem = shard_writer.dataset_version_problem(a.dataset_version, a.any_tokenizer)
+    if a.first_shard < 0 or a.max_shards < 0 or a.first_shard + (a.max_shards or 1) > 10 ** 6:
+        ap.error("--first-shard and --max-shards must not be negative, and first-shard + max-shards must not pass 1000000 (six digits)")
+    problem = shard_writer.dataset_version_problem(a.dataset_version, a.any_tokenizer) or shard_writer.slice_problem(a.validation_fraction)
     if problem:  # before anything is read or written: every part would fail on it
         sys.exit(f"run_shards: {problem}")
 
@@ -330,11 +405,16 @@ def main(argv=None):
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
         if summary["run_id"] != run_id:
             sys.exit(f"run_shards: {summary_path} is from another pipeline run ({summary['run_id']}) than {a.manifest} ({run_id}); use a new --out")
-        if summary.get("settings", settings) != settings:
+        if "header_sha256_slots" not in summary.get("settings", {}):
+            sys.exit(f"run_shards: {summary_path} was written before R5: its shards have no tokenizer sha256 in the .bin header, "
+                     "and these would. Nothing was written; use a new --out")
+        if {**{k: settings[k] for k in SPEC_SETTINGS}, **OLD_SETTINGS, **summary.get("settings", settings)} != settings:
             sys.exit(f"run_shards: {summary_path} was made with {summary['settings']}, this run has {settings}. Nothing was "
                      "written; use a new --out")
     else:
-        taken = [n for split, pack in sorted({(s, p) for s, p, _ in parts if s not in NOT_SHARDED}) for n in shards_of(a.out, split, pack)]
+        taken = [n for split, pack in sorted({(shard_writer.SHARD_SPLIT.get(s, s), p) for s, p, _ in parts
+                                              if s not in SPLIT_FOLDERS or s in SPLITS[a.split]})
+                 for n in shards_of(a.out, split, pack)]
         if taken:
             sys.exit(f"run_shards: already in {a.out}, with no {SUMMARY}: {', '.join(taken[:5])}{' ...' if len(taken) > 5 else ''}. "
                      "Nothing was written; use a new --out")
@@ -361,7 +441,8 @@ def main(argv=None):
 
     def write_pack(split, pack, pack_parts, row):
         """The parts of one pack, in order: the shard numbers continue across them."""
-        index = 0  # the number of the pack's next shard
+        index = a.first_shard  # the number of the pack's next shard
+        split = shard_writer.SHARD_SPLIT.get(split, split)  # the split in the shard ids: heldout parts make <pack>-validation-<n>
         for name, path in pack_parts:
             if stop.is_set():  # another pack's writer raised: do not start more
                 return
@@ -376,6 +457,7 @@ def main(argv=None):
                 spent = {"seconds": round(time.monotonic() - began, 1), "peak_rss_mb": rss}
                 if why:
                     entry.update(status="failed", reason=why)
+                    clear_from(a.out, split, pack, index)  # a refused or failed part leaves no shard of its own behind
                 elif isinstance(manifests, shard_writer.NoShard):
                     entry.update(no_shard_entry(manifests))
                 else:
@@ -387,9 +469,9 @@ def main(argv=None):
     jobs = []  # (split, pack, [(name, path)], pack table row): what has a writer to run
     for (split, pack), group in itertools.groupby(zip(names, parts), key=lambda x: (x[1][0], x[1][1])):
         group = [(name, path) for name, (_, _, path) in group]
-        if split in NOT_SHARDED:
+        if split in SPLIT_FOLDERS and split not in SPLITS[a.split]:
             for name, _ in group:
-                record(name, {"pack_id": pack, "status": "not_sharded", "reason": f"{split} is not sharded (held-out data: G3 and G9 decide)"}, False)
+                record(name, {"pack_id": pack, "status": "not_sharded", "reason": f"{split} parts are not sharded with --split {a.split}"}, False)
             continue
         try:
             row = pack_table.row(pack, table)

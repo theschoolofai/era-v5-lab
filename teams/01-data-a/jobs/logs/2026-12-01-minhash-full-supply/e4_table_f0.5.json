@@ -1,0 +1,17 @@
+{
+ "documents": 705139,
+ "bytes_per_document": {
+  "D[row] (int64)": 8.0,
+  "D[doc_id] (object)": 65.0,
+  "D[pack] (object)": 61.6,
+  "D[words] (int64)": 8.0,
+  "D[shingles] (int64)": 8.0,
+  "D[sha] (|S32)": 32.0,
+  "D[split] (object)": 54.0,
+  "D[part] (object)": 80.6,
+  "ids list": 79.0,
+  "code_pos dict (per document of all)": 33.4
+ },
+ "total_bytes_per_document": 429.6,
+ "sha_example_type": "bytes_"
+}

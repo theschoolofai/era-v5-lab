@@ -21,6 +21,8 @@ import run_pipeline as rp
 
 FAKE_F2 = Path(__file__).resolve().parent / "fake_run_f2.py"
 FAKE_SHARDS = Path(__file__).resolve().parent / "fake_run_shards.py"
+# What the shard stage is given for the tokenizer: the tests' own values (the stand-in tokenizer is an empty file; the real checks are in shards/tests)
+SPEC_CFG = {"vocab_size": 1000, "eos_id": 999, "tokenizer_sha256": "a" * 64, "special_start": 990}
 FAKE_STAGE = Path(__file__).resolve().parent / "fake_stage.py"
 GROUP_HEADER = ["group_id", "group_size", "priority_rule", "role", "pack_id", "split", "part", "row_in_part", "doc_id"]
 
@@ -568,7 +570,7 @@ def shard_config(tmp_path, tsai_outputs, config, monkeypatch):
     tokenizer.write_text("{}", encoding="utf-8")
     return write_config(tmp_path / "pipeline.json", tsai_outputs,
                         shards={"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "packs": ["code-go"], "tokens": 100,
-                                "workers": 3, "dataset_version": "sample"})
+                                "workers": 3, "dataset_version": "sample", **SPEC_CFG})
 
 
 def test_shards_run_after_f2_and_are_recorded(tmp_path, shard_config):
@@ -639,12 +641,23 @@ def test_no_clean_job_summary_means_no_shard_stage(tmp_path, shard_config, tsai_
                                              ({"tokens": 0}, "stages.shards.tokens"), ({"packs": "code-go"}, "stages.shards.packs"),
                                              ({"workers": 0}, "stages.shards.workers"), ({"workers": "4"}, "stages.shards.workers"),
                                              ({"workers": True}, "stages.shards.workers"),
+                                             ({"split": "heldout"}, "stages.shards.split is 'heldout'"),
+                                             ({"validation_fraction": 0}, "stages.shards.validation_fraction is 0"),
+                                             ({"validation_fraction": "0.5"}, "stages.shards.validation_fraction"),
+                                             ({"validation_seed": -1}, "stages.shards.validation_seed is -1"),
                                              ({"script": "/no/such/run_shards.py"}, "shards script"),
                                              ({"dataset_version": None}, "dataset_version is None: name the corpus release"),
                                              ({"dataset_version": ""}, "dataset_version is '': name the corpus release"),
                                              ({"dataset_version": "test"}, '"test" is only for any_tokenizer'),
                                              ({"any_tokenizer": True, "dataset_version": "corpus-v1"},
-                                              'any_tokenizer shards are "test"')])
+                                              'any_tokenizer shards are "test"'),
+                                             ({"vocab_size": None}, "stages.shards.vocab_size is missing"),
+                                             ({"eos_id": None}, "stages.shards.eos_id is missing"),
+                                             ({"tokenizer_sha256": None}, "stages.shards.tokenizer_sha256 is missing"),
+                                             ({"vocab_size": True}, "vocab size True is not an integer"),
+                                             ({"eos_id": 1000}, "EOS id 1000 is not an id below the vocab size 1000"),
+                                             ({"tokenizer_sha256": "xyz"}, "not 64 lowercase hex digits"),
+                                             ({"special_start": 1000}, "special start 1000 is not an id below the vocab size 1000")])
 def test_the_shards_config_is_checked_before_anything_runs(tmp_path, shard_config, change, message):
     cfg = json.loads(shard_config.read_text(encoding="utf-8"))
     cfg["stages"]["shards"].update(change)
@@ -736,6 +749,66 @@ def test_clean_workers_of_the_run_config_reach_the_job_and_the_plan(staged):
     shutil.rmtree(repo / "out" / "runs")
     rp.run(path, to="clean")
     assert json.loads((repo / "out" / "runs" / "test-run" / "cfg" / "clean.json").read_text(encoding="utf-8"))["workers"] == 3
+
+
+def test_clean_text_hash_of_the_run_config_reaches_the_job_and_the_plan(staged):
+    path, repo = staged
+    rp.run(path, to="clean")  # without the key the settings file's value stands (the job's default is off)
+    assert "text_hash" not in json.loads((repo / "out" / "runs" / "test-run" / "cfg" / "clean.json").read_text(encoding="utf-8"))
+    assert "text_hash = " not in rp.plan(path)
+    edit_stage(path, "clean", text_hash=True)
+    assert "text_hash = True" in rp.plan(path)
+    shutil.rmtree(repo / "out" / "runs")
+    rp.run(path, to="clean")
+    assert json.loads((repo / "out" / "runs" / "test-run" / "cfg" / "clean.json").read_text(encoding="utf-8"))["text_hash"] is True
+
+
+@pytest.mark.parametrize("text_hash", ["yes", 1, 0, None, []])
+def test_bad_clean_text_hash_stops_before_anything_runs(staged, text_hash):
+    path, repo = staged
+    edit_stage(path, "clean", text_hash=text_hash)
+    with pytest.raises(rp.Stop, match=r"stages.clean.text_hash is .*, expected true or false"):
+        rp.run(path)
+    assert not (repo / "out" / "runs" / "test-run" / "clean").exists()
+
+
+def test_clean_text_hash_needs_a_clean_stage_that_runs_from_settings(staged, tsai_outputs):
+    path, repo = staged
+    prev = repo / "out" / "earlier" / "clean"
+    shutil.copytree(tsai_outputs["cleaned"], prev)
+    set_stage(path, "clean", {"mode": "adopt", "output": str(prev), "text_hash": True})
+    with pytest.raises(rp.Stop, match="stages.clean.text_hash sets the clean job's text_hash"):
+        rp.run(path)
+
+
+def test_clean_required_columns_of_the_run_config_reach_the_job_and_the_plan(staged):
+    path, repo = staged
+    rp.run(path, to="clean")
+    assert "required_columns" not in json.loads((repo / "out" / "runs" / "test-run" / "cfg" / "clean.json").read_text(encoding="utf-8"))
+    assert "required_columns = " not in rp.plan(path)
+    edit_stage(path, "clean", required_columns=["url", "source"])
+    assert "required_columns = ['url', 'source']" in rp.plan(path)
+    shutil.rmtree(repo / "out" / "runs")
+    rp.run(path, to="clean")
+    assert json.loads((repo / "out" / "runs" / "test-run" / "cfg" / "clean.json").read_text(encoding="utf-8"))["required_columns"] == ["url", "source"]
+
+
+@pytest.mark.parametrize("required", ["url", [1], ["url", "url"], [""], None])
+def test_bad_clean_required_columns_stop_before_anything_runs(staged, required):
+    path, repo = staged
+    edit_stage(path, "clean", required_columns=required)
+    with pytest.raises(rp.Stop, match=r"stages.clean.required_columns is .*, expected a list of different column names"):
+        rp.run(path)
+    assert not (repo / "out" / "runs" / "test-run" / "clean").exists()
+
+
+def test_clean_required_columns_need_a_clean_stage_that_runs_from_settings(staged, tsai_outputs):
+    path, repo = staged
+    prev = repo / "out" / "earlier" / "clean"
+    shutil.copytree(tsai_outputs["cleaned"], prev)
+    set_stage(path, "clean", {"mode": "adopt", "output": str(prev), "required_columns": ["url", "source"]})
+    with pytest.raises(rp.Stop, match="stages.clean.required_columns sets the clean job's required_columns"):
+        rp.run(path)
 
 
 @pytest.mark.parametrize("workers", [0, -2, "4", 1.5, True, None])
@@ -1268,7 +1341,7 @@ def test_reconcile_runs_after_the_shards(tmp_path, shard_config, monkeypatch):
     shard_config.write_text(json.dumps(cfg), encoding="utf-8")
     m = rp.run(shard_config)
     rec = m["stages"][-1]
-    assert rec["stage"] == "reconcile" and [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES if s != "h3"]
+    assert rec["stage"] == "reconcile" and [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("reconcile") + 1] if s != "h3"]
     assert rec["counts"] == {"kept": 9, "in_shards": 6, "in_shard": 6, "not_selected": 2, "not_sharded": 1}
     assert "reconcile: no document is in two shards" in {c["check"] for c in m["checks"]}
 
@@ -1286,6 +1359,48 @@ def test_a_failed_reconciliation_stops_the_run(tmp_path, shard_config, monkeypat
     shard_config.write_text(json.dumps(cfg), encoding="utf-8")
     with pytest.raises(rp.Stop, match="reconcile: .*not_reached"):
         rp.run(shard_config)
+
+
+def with_leak(config, leak=None, split="all", reconcile=True):
+    """stages.leak (default {}) in the config at `config`, with stages.shards.split and, when reconcile, stages.reconcile."""
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    cfg["stages"]["leak"] = {} if leak is None else leak
+    if "shards" in cfg["stages"] and split is not None:
+        cfg["stages"]["shards"]["split"] = split
+    if reconcile:
+        cfg["stages"]["reconcile"] = {}
+    config.write_text(json.dumps(cfg), encoding="utf-8")
+    return config
+
+
+@pytest.mark.parametrize("kw, says", [
+    ({"reconcile": False}, "stages.leak needs stages.shards and stages.reconcile"),
+    ({"split": None}, "stages.leak needs stages.shards.split \"all\" \\(it is 'train'\\)"),
+    ({"split": "validation"}, "stages.leak needs stages.shards.split \"all\""),
+    ({"leak": {"workers": 0}}, "stages.leak.workers is 0"),
+    ({"leak": {"workers": True}}, "stages.leak.workers is True"),
+    ({"leak": []}, "stages.leak must be an object"),
+])
+def test_the_leak_stage_is_refused_without_what_it_needs(shard_config, kw, says):
+    with pytest.raises(rp.Stop, match=says):
+        rp.plan(with_leak(shard_config, **kw))  # checked before anything runs
+
+
+def test_the_leak_stage_needs_the_shard_stage(config):
+    with pytest.raises(rp.Stop, match="stages.leak needs stages.shards and stages.reconcile"):
+        rp.run(with_leak(config, reconcile=False), to="ledger")  # whatever "to" says
+
+
+def test_to_leak_needs_it_configured(shard_config):
+    with pytest.raises(rp.Stop, match="needs stages.leak"):
+        rp.run(shard_config, to="leak")
+
+
+def test_the_plan_ends_with_the_leak_stage_when_it_is_configured(shard_config):
+    plan = rp.plan(with_leak(shard_config, leak={"workers": 4}))
+    stages = [line.split()[1] for line in plan.splitlines() if line[:2].isdigit()]
+    assert stages[-3:] == ["shards", "reconcile", "leak"] and "leak_check.py: train against validation shards in" in plan
+    assert "workers 4" in plan.splitlines()[[line[:2].isdigit() and line.split()[1] == "leak" for line in plan.splitlines()].index(True)]
 
 
 def test_the_shards_on_disk_are_verified_and_the_check_is_in_the_manifest(shard_config):
@@ -1582,7 +1697,7 @@ def test_drop_never_touches_the_cleaned_folder_not_even_one_this_run_wrote(tmp_p
     path, repo = staged
     tokenizer = tmp_path / "tokenizer.json"
     tokenizer.write_text("{}", encoding="utf-8")
-    set_stage(path, "shards", {"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "packs": ["code-go"], "dataset_version": "sample"})
+    set_stage(path, "shards", {"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "packs": ["code-go"], "dataset_version": "sample", **SPEC_CFG})
     with_reconcile(path, monkeypatch, intermediates="drop")
     m = rp.run(path)
     run = repo / "out" / "runs" / "test-run"
@@ -1631,7 +1746,7 @@ def test_a_finished_run_can_be_resumed_at_reconcile_to_drop(tmp_path, shard_conf
     edit_config(shard_config, intermediates="drop")
     m = rp.run(shard_config, start="reconcile")
     assert m["intermediates"]["state"] == "done" and parquet_under(run / "final") == NOT_IN_SHARDS
-    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES if s != "h3"]
+    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("reconcile") + 1] if s != "h3"]
 
 
 @pytest.mark.parametrize("state", ["done", "started"])
@@ -1732,7 +1847,7 @@ def test_drop_refuses_the_shards_or_an_input_inside_a_folder_it_deletes_from(tmp
     run = repo / "out" / "runs" / "test-run"
     tokenizer = tmp_path / "tokenizer.json"
     tokenizer.write_text("{}", encoding="utf-8")
-    shards = {"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "packs": ["code-go"], "dataset_version": "sample"}
+    shards = {"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "packs": ["code-go"], "dataset_version": "sample", **SPEC_CFG}
     set_stage(path, "shards", {**shards, "out": str(run / "final" / "train" / "shards")})
     with_reconcile(path, monkeypatch, intermediates="drop")
     with pytest.raises(rp.Stop, match="stages.shards.out .* lies in it"):
@@ -2066,7 +2181,7 @@ def test_a_run_with_an_inventory_must_end_at_reconcile(tmp_path, shard_config, m
     """An earlier "to" would let the run finish without one or both check points: the config's "to", the argument and
     --plan are all refused, before anything runs."""
     with_inventory(shard_config, tmp_path, monkeypatch)
-    message = f"\"inventory\" needs a run that ends at reconcile, and \"to\" is {to}"
+    message = f"\"inventory\" needs a run that ends at reconcile or leak, and \"to\" is {to}"
     for go in (lambda c: rp.run(c, to=to), lambda c: rp.plan(c, to=to), lambda c: rp.run(c, start="clean", to=to)):
         with pytest.raises(rp.Stop, match=message):
             go(shard_config)
@@ -2161,7 +2276,7 @@ def test_the_inventory_must_be_of_the_input_manifest_the_clean_stage_pins(tmp_pa
     tokenizer, raw, file = tmp_path / "tokenizer.json", tmp_path / "raw", tmp_path / "expected_inventory.json"
     tokenizer.write_text("{}", encoding="utf-8")
     raw.mkdir()
-    cfg["stages"].update(shards={"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "dataset_version": "sample"}, reconcile={},
+    cfg["stages"].update(shards={"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "dataset_version": "sample", **SPEC_CFG}, reconcile={},
                          ledger={"raw": str(raw)})
     cfg["inventory"] = str(file)
     path.write_text(json.dumps(cfg), encoding="utf-8")
@@ -2219,7 +2334,7 @@ def test_a_clean_job_whose_summary_is_gone_fails_the_input_manifest_check(tmp_pa
     with pytest.raises(rp.Stop, match="check failed: inventory: made from the input manifest the clean job read: the cleaned folder has no job_summary.json"):
         rp.run(shard_config)
     run = tmp_path / "runs" / "test-run"
-    assert [s["stage"] for s in manifest_of(run)["stages"]] == [s for s in rp.STAGES[:-1] if s != "h3"] and inventory_report(run)["checked_after"] == "reconcile"
+    assert [s["stage"] for s in manifest_of(run)["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("shards") + 1] if s != "h3"] and inventory_report(run)["checked_after"] == "reconcile"
     assert inventory_report(run)["differences"]["input_manifest_sha256"] == [{"clean_job": None, "listed": INPUT_MANIFEST}]
 
 
@@ -2293,7 +2408,7 @@ def test_a_run_resumed_at_the_shard_stage_is_checked_before_anything_is_sharded(
     assert len(ran) == 1 and inventory_report(run)["checked_after"] == "ledger"  # the shard stage did not run a second time
     # The check point writes its report, not the manifest: the records of the stages it stopped before are still the
     # finished run's, so with the inventory put right the run resumes at reconcile without sharding again.
-    assert [s["stage"] for s in manifest_of(run)["stages"]] == [s for s in rp.STAGES if s != "h3"]
+    assert [s["stage"] for s in manifest_of(run)["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("reconcile") + 1] if s != "h3"]
     write_inventory(tmp_path)
     m = rp.run(shard_config, start="reconcile")
     assert len(ran) == 1 and m["stages"][-1]["stage"] == "reconcile" and inventory_report(run)["ok"] is True
@@ -2355,7 +2470,7 @@ def test_a_part_that_ends_in_another_status_than_listed_stops_the_run_after_reco
         rp.run(shard_config)
     run, file = tmp_path / "runs" / "test-run", tmp_path / "expected_inventory.json"
     m = manifest_of(run)
-    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[:-1] if s != "h3"] and inventory_checks(m, "shards") == ON_LEDGER
+    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("shards") + 1] if s != "h3"] and inventory_checks(m, "shards") == ON_LEDGER
     assert m["inventory"]["checked"] == {"ledger": sha(file), "reconcile": None} and m["inventory"]["report"] == "inventory_check.json"
     report = inventory_report(run)
     assert report["checked_after"] == "reconcile" and report["differences"]["status"] == [
@@ -2408,7 +2523,7 @@ def test_a_resumed_run_is_checked_against_the_inventory_as_it_is_now(tmp_path, s
         rp.run(shard_config, start="reconcile")
     assert inventory_report(run)["ok"] is False and inventory_report(run)["inventory"]["sha256"] == changed
     m = manifest_of(run)  # still the finished run's: a stage that did not finish again changes no record
-    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES if s != "h3"] and m["inventory"]["sha256"] == first
+    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("reconcile") + 1] if s != "h3"] and m["inventory"]["sha256"] == first
     assert m["inventory"]["checked"] == {"ledger": first, "reconcile": first}
     write_inventory(tmp_path, lambda inv: inv.update(_comment="the same parts, written again"))
     second = sha(tmp_path / "expected_inventory.json")
@@ -2435,7 +2550,7 @@ def test_a_check_point_that_cannot_make_its_checks_says_so_in_its_report(tmp_pat
     assert seen == [True] and report["ok"] is False and report["checked_after"] == "reconcile" and "checks" not in report
     assert "is not a JSON object" in report["error"] and report["inventory"]["sha256"] == sha(file)
     m = manifest_of(run)
-    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[:-1] if s != "h3"] and m["inventory"]["checked"] == {"ledger": sha(file), "reconcile": None}
+    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("shards") + 1] if s != "h3"] and m["inventory"]["checked"] == {"ledger": sha(file), "reconcile": None}
 
 
 def test_a_report_that_cannot_be_written_stops_the_run_and_leaves_no_earlier_one(tmp_path, shard_config, monkeypatch):
@@ -2448,7 +2563,7 @@ def test_a_report_that_cannot_be_written_stops_the_run_and_leaves_no_earlier_one
     with pytest.raises(rp.Stop, match=r"^inventory: the report .*inventory_check.json could not be written \(OSError\)"):
         rp.run(shard_config)
     run = tmp_path / "runs" / "test-run"
-    assert not (run / "inventory_check.json").exists() and [s["stage"] for s in manifest_of(run)["stages"]] == [s for s in rp.STAGES[:-1] if s != "h3"]
+    assert not (run / "inventory_check.json").exists() and [s["stage"] for s in manifest_of(run)["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("shards") + 1] if s != "h3"]
 
 
 def test_a_report_of_an_earlier_invocation_does_not_stay(tmp_path, shard_config, monkeypatch):
@@ -2640,7 +2755,7 @@ def test_shard_problems_refuses_a_shard_file_that_is_a_link(tmp_path):
 def test_the_shard_stage_passes_the_dataset_version_and_any_tokenizer_runs_stay_test(tmp_path, shard_config):
     """stages.shards.dataset_version goes to run_shards.py as --dataset-version (shard_writer writes it into every
     manifest); an any_tokenizer run passes none, so its shards are "test". --plan names the version."""
-    assert 'dataset_version sample' in rp.plan(shard_config)
+    assert 'dataset_version sample, vocab_size 1000, eos_id 999, special_start 990' in rp.plan(shard_config)
     rp.run(shard_config)
     args = json.loads((tmp_path / "runs" / "test-run" / "shards" / "args.json").read_text(encoding="utf-8"))
     assert args["dataset_version"] == "sample" and args["any_tokenizer"] is False
@@ -2652,6 +2767,23 @@ def test_the_shard_stage_passes_the_dataset_version_and_any_tokenizer_runs_stay_
     rp.run(shard_config)
     args = json.loads((tmp_path / "runs" / "test-run-2" / "shards" / "args.json").read_text(encoding="utf-8"))
     assert args["dataset_version"] is None and args["any_tokenizer"] is True
+
+
+def test_the_shard_stage_gives_the_tokenizer_values_to_run_shards(tmp_path, shard_config):
+    """vocab_size, eos_id, tokenizer_sha256 and special_start of stages.shards are run_shards.py's arguments, and are in the
+    stage's recorded command; without special_start none is passed."""
+    m = rp.run(shard_config)
+    args = json.loads((tmp_path / "runs" / "test-run" / "shards" / "args.json").read_text(encoding="utf-8"))
+    assert (args["vocab_size"], args["eos_id"], args["tokenizer_sha256"], args["special_start"]) == (1000, 999, "a" * 64, 990)
+    command = next(s for s in m["stages"] if s["stage"] == "shards")["command"]
+    assert command[command.index("--vocab-size") + 1] == "1000" and command[command.index("--eos-id") + 1] == "999"
+    cfg = json.loads(shard_config.read_text(encoding="utf-8"))
+    cfg["run_id"] = "test-run-2"
+    del cfg["stages"]["shards"]["special_start"]
+    shard_config.write_text(json.dumps(cfg), encoding="utf-8")
+    rp.run(shard_config)
+    args = json.loads((tmp_path / "runs" / "test-run-2" / "shards" / "args.json").read_text(encoding="utf-8"))
+    assert args["special_start"] is None
 
 
 def test_a_part_cut_short_by_the_shard_writer_stops_the_shard_stage(tmp_path, shard_config, monkeypatch):

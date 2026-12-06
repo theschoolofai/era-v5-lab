@@ -1,0 +1,10 @@
+# Eager, as qk_norm.yaml, so both log the largest attention score per layer.
+# T4 QK-norm screen (#893): the control with QK-norm off but the per-layer attention-score log on, so it logs the
+# same numbers as qk_norm.yaml. Only for the Colab screen; the GPU control is control.yaml.
+inherit: control.yaml
+intended:
+  arm: recipe-control-scores
+model:
+  attn_impl: eager
+  track_attn_scores: true   # screen only: syncs the device in every layer (TSAI's review of #893)
+  qk_norm: false

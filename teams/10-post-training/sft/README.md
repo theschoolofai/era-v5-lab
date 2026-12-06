@@ -87,7 +87,7 @@ Write a trial report to a scratch path as above. `sft/decontam_report.md` is bui
 
 `decontam_run.py` does five things for one set:
 
-1. Runs `decontam_check.py` on the full fingerprint set. It refuses any other scope, and any `set_sha256` other than the pinned one (fingerprints v2, lab PR #280).
+1. Runs `decontam_check.py` on the full fingerprint set. It refuses any other scope, and any `set_sha256` other than the pinned one (fingerprints v2, lab PR #280; v3 with `--fingerprint-version v3`, see below).
 2. Runs `canary_scan.py` on the same files. A canary is a leak, never a pass.
 3. Writes the set without the flagged and canary documents (`<set>.clean.jsonl` or `.parquet`).
 4. Reconciles the counts: rows in = rows kept + rows removed, ids are unique, every flagged id is an input id, and the checker run again on the clean file flags 0.
@@ -97,11 +97,27 @@ Exit code 0 means every check passed (flagged documents may exist: they are remo
 
 `decontam_report.py` refuses to write when a record failed, when a record has no second pass over its clean file, when the records carry different `set_sha256` values or different Team 9 tool files, or when the `set_sha256` is not the expected one. Use `--sets` to name the sets to include, and `--pending` for sets of the mix that were not run yet.
 
+**Fingerprints v3** (lab PR #909, `set_sha256` `db85c9a0…`) is asked for by name; without the option both scripts stay on v2:
+
+```bash
+export G10_DECONTAM_TOOLS=<lab main>/teams/09-evaluation/decontam
+python teams/10-post-training/sft/decontam_run.py --set <set-id> --input <files...> --out-dir <outside-git>/v3 --fingerprint-version v3
+python teams/10-post-training/sft/decontam_report.py --records <outside-git>/v3 --out <report.md> --fingerprint-version v3
+```
+
+The runner reads `fingerprints/v3` next to the tools folder and refuses `--fingerprints` and any other `--expect-sha`. `decontam_pipeline.py` takes the same `--fingerprint-version` (default v2) and `--gate`; the v3.2 rerun needs `--fingerprint-version v32 --gate coverage`.
+
 For several sets at once, `decontam_pipeline.py` converts and checks each downloaded part as it arrives. It writes `progress.log` and `status.txt` in its work folder so a person can watch the run.
+
+Options of `decontam_pipeline.py` for the v3.2 rerun:
+- `--revisions-json sft/results/sft_v1_hf_pins.json` pins every Hub read (file list and downloads) to the recorded commit.
+- With `--gate coverage` every part also keeps the rows of its below-gate documents before the part's input is deleted, and the merge joins them per set into `<set>.below_gate.jsonl` (ids, coverage and benchmark names) and `<set>.below_gate_docs.jsonl`. The second file holds document text: it stays outside Git, like the clean files.
+- `sft-indic-aya-collection` runs as one unit per subset file (8 units).
+- `G10_HUB_SIZES_JSON` (a file `{dataset: {path: bytes}}`) replaces the Hub file listing on a machine that has the files but no Hub access. Together with `G10_LOCAL_ROOT` and `--wait-ready` such a machine runs on files copied from another one.
 
 ## Rules
 
-- **Team 9's tools.** They come from lab main, not from this folder. Point `G10_DECONTAM_TOOLS` at `teams/09-evaluation/decontam` of a lab main checkout that has fingerprints v2 (the report names the commit it used). The folder on an older branch does not have v2, and the tests that need it are skipped.
+- **Team 9's tools.** They come from lab main, not from this folder. Point `G10_DECONTAM_TOOLS` at `teams/09-evaluation/decontam` of a lab main checkout that has fingerprints v2 (the report names the commit it used). The folder on an older branch does not have v2, and the tests that need it are skipped. A v3 run needs a lab main checkout at or after `b9419514`.
 - **Plain `python`.** Run these scripts with plain `python`, not `python -I`: Team 9's scripts import their neighbours from their own folder.
 - **No benchmark text, no document text.** Only counts, document ids, benchmark item ids, character offsets and sha256 values leave these scripts (eval firewall, section 4). Keep the `--out-dir` out of Git: the clean files and the records hold training rows and document ids.
 - **A rerun is needed** when Team 9 publishes a new fingerprint set (a different `set_sha256`), and for any set whose rows change.

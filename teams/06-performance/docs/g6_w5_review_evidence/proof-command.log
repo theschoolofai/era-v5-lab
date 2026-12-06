@@ -1,0 +1,12 @@
+{
+ "pass": true,
+ "contract": true,
+ "resume": {
+  "B": true,
+  "C_4_to_2": true,
+  "C_2_to_4": true
+ },
+ "shares": true,
+ "seconds": 15.6,
+ "out": "/Users/siva/Downloads/g6-w5-review-results/proof-output/proofs.json"
+}

@@ -1,0 +1,65 @@
+{
+ "what": "this run (Kaggle 2 x T4, check 4 warn mode, 28 Nov) against the committed per-item files of #786 (bf16: one T4) and #843 (Q6_K: 2 x T4)",
+ "rows": [
+  {
+   "format": "bf16",
+   "task": "mmlu",
+   "items_this_run": 14042,
+   "items_committed": 14042,
+   "identical": 14042,
+   "sha256_this_run": "972bc215a3c6942e87d42ce86d4c33feeb1015c953d39d39d92cb9c567054efc",
+   "sha256_committed": "972bc215a3c6942e87d42ce86d4c33feeb1015c953d39d39d92cb9c567054efc",
+   "same_bytes": true
+  },
+  {
+   "format": "bf16",
+   "task": "arc_challenge",
+   "items_this_run": 1172,
+   "items_committed": 1172,
+   "identical": 1172,
+   "sha256_this_run": "c92c8e9ad9cd0ec725e5ef31aa1f1f19435d9b17b31958e931181e439516b281",
+   "sha256_committed": "c92c8e9ad9cd0ec725e5ef31aa1f1f19435d9b17b31958e931181e439516b281",
+   "same_bytes": true
+  },
+  {
+   "format": "bf16",
+   "task": "belebele_hin_Deva",
+   "items_this_run": 900,
+   "items_committed": 900,
+   "identical": 900,
+   "sha256_this_run": "0719c5fde7407210268ded60b948109c07f08937432a75d0cd393e125b3116c5",
+   "sha256_committed": "0719c5fde7407210268ded60b948109c07f08937432a75d0cd393e125b3116c5",
+   "same_bytes": true
+  },
+  {
+   "format": "Q6_K",
+   "task": "mmlu",
+   "items_this_run": 14042,
+   "items_committed": 14042,
+   "identical": 14042,
+   "sha256_this_run": "5c194e62d05d8edfb4793bcd3771a5bde504f3305566874d0877c2b2fb84519e",
+   "sha256_committed": "5c194e62d05d8edfb4793bcd3771a5bde504f3305566874d0877c2b2fb84519e",
+   "same_bytes": true
+  },
+  {
+   "format": "Q6_K",
+   "task": "arc_challenge",
+   "items_this_run": 1172,
+   "items_committed": 1172,
+   "identical": 1172,
+   "sha256_this_run": "4f177e6ae9d363103b85b159eda9f410acfcb62ba7408179b7cbafd18cdf3804",
+   "sha256_committed": "4f177e6ae9d363103b85b159eda9f410acfcb62ba7408179b7cbafd18cdf3804",
+   "same_bytes": true
+  },
+  {
+   "format": "Q6_K",
+   "task": "belebele_hin_Deva",
+   "items_this_run": 900,
+   "items_committed": 900,
+   "identical": 900,
+   "sha256_this_run": "c24f405c0b84e1b544503822e52b8a0499ff6bc9c82e1a719231dee88264275a",
+   "sha256_committed": "c24f405c0b84e1b544503822e52b8a0499ff6bc9c82e1a719231dee88264275a",
+   "same_bytes": true
+  }
+ ]
+}

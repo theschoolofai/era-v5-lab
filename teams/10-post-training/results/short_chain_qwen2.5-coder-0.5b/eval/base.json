@@ -1,0 +1,10 @@
+{
+ "model": "/kaggle/tmp/g10_short/inputs/model",
+ "target_nll": 2.6133027646034033,
+ "target_tokens": 12664,
+ "rows": 200,
+ "text_bpb": 1.0079846003236363,
+ "text_windows": 100,
+ "text_window_tokens": 512,
+ "text_bytes": 216764
+}

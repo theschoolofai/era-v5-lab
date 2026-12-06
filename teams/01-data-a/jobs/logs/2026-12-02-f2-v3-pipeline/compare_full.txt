@@ -1,0 +1,43 @@
+pack                        parts       rows         v2         v3       both    only_v2    only_v3  errors_v2  errors_v3
+cadj-commits                    2     75,579         14         18         14          0          4          0          0
+cadj-notebooks                  2     15,732         66         71         66          0          5          0          0
+cadj-stackexchange              2     41,805         62         90         62          0         28          0          0
+code-cpp                        3     56,158         78        169         78          0         91          0          0
+code-go                         3     84,139        594        598        594          0          4          0          0
+code-java                       3     86,060         18         42         18          0         24          0          0
+code-js-ts                      3    123,172        104        108        104          0          4          0          0
+code-python                     3     75,661        225        237        225          0         12          0          0
+code-rust                       3     60,738         37         37         37          0          0          0          0
+en-dclm                         3     61,975         39         42         39          0          3          0          0
+en-fineweb-edu                  3     72,665         85         92         85          0          7          0          0
+en-nemotroncc                   3     92,774         46         51         46          0          5          0          0
+en-nemotroncc-synth             3    199,094         44         51         44          0          7          0          0
+ind-bn-fw2                      2     11,317          0          0          0          0          0          0          0
+ind-bn-sangraha-v               2     10,430          0          0          0          0          0          0          0
+ind-gu-fw2                      2     23,357         85         86         85          0          1          0          0
+ind-hi-fw2                      2     14,393         29         40         29          0         11          0          0
+ind-hi-hplt                     2      8,840          5          7          5          0          2          0          0
+ind-hi-indiccorp                2    111,930          1         21          1          0         20          0          0
+ind-hi-sangraha-s               2      8,368          1          1          1          0          0          0          0
+ind-hi-sangraha-v               2     14,831          4         13          4          0          9          0          0
+ind-kn-fw2                      2      7,916         25         25         25          0          0          0          0
+ind-kn-sangraha-s               2      5,244          0          0          0          0          0          0          0
+ind-kn-sangraha-v               2      8,640          0          0          0          0          0          0          0
+ind-ml-fw2                      2     19,161        155        155        155          0          0          0          0
+ind-mr-fw2                      2     11,555          9          9          9          0          0          0          0
+ind-mr-sangraha-v               2     12,299          1          1          1          0          0          0          0
+ind-or-fw2                      2     34,012          1          1          1          0          0          0          0
+ind-sa-fw2                      2      5,963          0          0          0          0          0          0          0
+ind-ta-fw2                      2      6,824          6          6          6          0          0          0          0
+ind-ta-sangraha-s               2      4,372          0          0          0          0          0          0          0
+ind-ta-sangraha-v               2      6,861          0          0          0          0          0          0          0
+ind-te-fw2                      2      6,056         37         37         37          0          0          0          0
+ind-te-sangraha-s               2      4,829          0          0          0          0          0          0          0
+ind-te-sangraha-v               2      8,692          1          1          1          0          0          0          0
+math-finemath                   2     29,434        260        390        260          0        130          0          0
+math-megamath                   2     17,816         82        118         82          0         36          0          0
+sci-finepdfs                    2      6,074         14         16         14          0          2          0          0
+TOTAL                          86  1,444,766      2,128      2,533      2,128          0        405          0          0
+set_sha256: ['2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a'] -> ['db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150']
+dropped only by v3, by benchmark of the first item: {'math': 279, 'indic_xparaphrase': 43, 'mmlu_pro': 40, 'humanevalplus': 17, 'mbpp': 8, 'truthfulqa': 8, 'arc_easy': 6, 'mbppplus': 2, 'arc_challenge': 1, 'humaneval': 1}
+dropped only by v2, by benchmark of the first item: {}

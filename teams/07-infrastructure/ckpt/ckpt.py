@@ -38,6 +38,7 @@ import struct
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 import warnings
 from functools import lru_cache
@@ -46,7 +47,8 @@ import numpy as np
 import torch
 import torch.distributed as dist
 import torch.distributed.checkpoint as dcp
-from torch.distributed.checkpoint.state_dict import get_state_dict, set_state_dict
+from torch.distributed.checkpoint.state_dict import (StateDictOptions, get_state_dict, set_model_state_dict,
+                                                     set_optimizer_state_dict)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from ckpt.candidates import pick_candidates  # noqa: E402
@@ -208,6 +210,24 @@ def tensor_items(sd) -> list:
     return sorted((k, v) for k, v in flatten(sd).items() if isinstance(v, torch.Tensor))
 
 
+def load_optim_state(model, optim, osd, strict):
+    """set_optimizer_state_dict that also works when some trainable parameters have no state in `osd` (recorded as
+    never updated; under ZeRO-1, owned by another rank). torch 2.9.1 indexes the state of every trainable parameter
+    (KeyError); 2.14 skips a missing one. Those parameters are hidden (requires_grad off) for the call only, so both
+    versions load the same thing."""
+    state = osd.get("state") or {}
+    from torch.distributed.checkpoint.state_dict import _get_fqns   # DDP/compile wrappers: "module.x" -> "x", the state's keys
+    hidden = [] if strict else [p for n, p in model.named_parameters()
+                                if p.requires_grad and not (_get_fqns(model, n) & state.keys())]
+    for p in hidden:
+        p.requires_grad_(False)
+    try:
+        set_optimizer_state_dict(model, optim, osd, options=StateDictOptions(strict=strict))
+    finally:
+        for p in hidden:
+            p.requires_grad_(True)
+
+
 def own_cpu_copies(obj):
     """The same state with every plain CPU tensor cloned (anything else, e.g. a GPU tensor, is left as is).
 
@@ -322,6 +342,39 @@ def scalar_state(sd) -> dict:
     JSON round trip so the restored value compares equal to the one read back from MANIFEST.json."""
     return json.loads(json.dumps({k: v for k, v in flatten(sd).items() if not isinstance(v, torch.Tensor)},
                                  default=repr))
+
+
+def absent_optim_state(sd) -> list:
+    """Parameters the optimizer has never updated: in a group, but with no state at all (an expert that saw no
+    tokens, a head not trained yet). Muon and AdamW both skip a parameter whose grad is None, so its state does not
+    exist yet. Saved in MANIFEST.json, so a restore can tell this apart from state that existed and is missing."""
+    osd = sd.get("optim") or {}
+    have = osd.get("state") or {}
+    return sorted({n for g in osd.get("param_groups") or [] for n in g.get("params") or [] if n not in have})
+
+
+def _add_saved_optim_slots(target, want):
+    """Make room in the restore target for optimizer state the checkpoint has but a fresh optimizer does not create.
+
+    get_state_dict fills a fresh optimizer's state with one zero-grad step, and an optimizer that skips exact-zero
+    gradients (Team 05's Muon idle guard, #919) then creates no buf at all. The saved buf must still be loaded, not
+    dropped and not zero-filled: this adds an empty tensor of the saved shape and dtype for DCP to load the saved
+    values into (the state digest proves them afterwards). Only for a parameter of this model, and only for a slot the
+    shape of the parameter or a scalar (Muon buf, AdamW exp_avg / exp_avg_sq / step); anything else stays missing and
+    fails the strict key check."""
+    osd, msd = target["optim"], target["model"]
+    state = osd.setdefault("state", {})
+    for k, (shape, dtype) in want.items():
+        if not k.startswith("optim.state."):
+            continue
+        name, slot = k[len("optim.state."):].rsplit(".", 1)
+        if slot in state.get(name, {}) or name not in msd:
+            continue
+        p, dt = msd[name], getattr(torch, dtype.replace("torch.", ""))
+        if list(p.shape) == shape:
+            state.setdefault(name, {})[slot] = torch.empty_like(p, dtype=dt)
+        elif shape == []:
+            state.setdefault(name, {})[slot] = torch.zeros((), dtype=dt)
 
 
 def key_spec(sd) -> dict:
@@ -507,11 +560,15 @@ class Checkpointer:
         self.verify_mode = verify_mode or os.environ.get("V5_VERIFY_MODE", "full")
         # async (default where torch has it): the stall is only the GPU -> host copy (ADR 0001 §2)
         self.async_save = hasattr(dcp, "async_save") and os.environ.get("V5_ASYNC_SAVE", "1") == "1"
+        # parallel save: threads per rank for the local DCP write, the upload and rank 0's verify (1 = serial)
+        self.save_threads = max(1, int(os.environ.get("V5_SAVE_THREADS", "8")))
         self._group = None
         self._thread = None
         self._ok = True
         self.last_rank_bytes = 0
         self.last_commit_step = None
+        self._saved_step = None         # step of the newest save handed to the upload thread
+        self.earlier_failed = False     # set by wait(): an upload before the newest one failed (a warning)
         self.last_commit_time = None
         self.epoch = None        # this attempt's claim on latest.json (fencing); set by claim()
         self._ptr_ver = None     # version of latest.json this attempt last wrote (S3 ETag)
@@ -624,10 +681,12 @@ class Checkpointer:
         # the files from a background thread on its own gloo group (so it never shares NCCL with training).
         # It does not copy tensors that are already on the CPU, so we do (own_cpu_copies, test T27).
         fut = None
+        # thread_count > 1 splits this rank's state into that many __<rank>_<i>.distcp files written at once
+        writer = dcp.FileSystemWriter(local_dir, thread_count=self.save_threads)
         if self.async_save:
-            fut = dcp.async_save(own_cpu_copies(state), checkpoint_id=local_dir, process_group=self._save_group())
+            fut = dcp.async_save(own_cpu_copies(state), storage_writer=writer, process_group=self._save_group())
         else:
-            dcp.save(state, checkpoint_id=local_dir)
+            dcp.save(state, storage_writer=writer)
         extra = {"step": step, "tokens": tokens, "world_size": world(), "rank": rank(),
                  "rng": rng_capture(), "loader": ld}
         with open(os.path.join(local_dir, f"extra_rank{rank()}.json"), "w") as f:
@@ -642,6 +701,7 @@ class Checkpointer:
                 "keys": key_spec(state),
                 "state_digest": digest,
                 "scalars": scalar_state(state),
+                "optim_state_absent": absent_optim_state(state),
                 "frozen": {k[len("model."):]: v for k, v in frozen.items()},
                 "probe_loss": {device_class(model): probe},
                 "next_batch": loader.next_batch_id(),
@@ -651,7 +711,6 @@ class Checkpointer:
                 "async_save": fut is not None,
             }
         stall = t.s()
-        self._ok = True
         self._thread = threading.Thread(target=self._upload_and_commit,
                                         args=(step, local_dir, meta, stall, waited, fut), daemon=True)
         self._thread.start()
@@ -672,6 +731,7 @@ class Checkpointer:
         return sorted(names)
 
     def _upload_and_commit(self, step, local_dir, meta, stall, waited, fut=None):
+        self._saved_step = step
         t_start = time.time()
         rel = self.step_rel(self.branch, step)
         st = self.store
@@ -681,14 +741,16 @@ class Checkpointer:
                 fut.result()  # the async DCP write to this node's disk has finished (raises if it failed)
             write_s = tw.s()
             tu = Timer()
-            sums, nbytes = {}, 0
             delay = drill_value("upload_delay_s")
-            for name in self._own_files(local_dir):
+
+            def put(name):
                 if delay:
                     time.sleep(delay)  # drill only: a slow upload, so a kill lands mid-save
-                sha, n = st.put_file(os.path.join(local_dir, name), f"{rel}/{name}")
-                sums[name] = {"sha256": sha, "bytes": n}
-                nbytes += n
+                return st.put_file(os.path.join(local_dir, name), f"{rel}/{name}")
+            names = self._own_files(local_dir)
+            with ThreadPoolExecutor(self.save_threads) as pool:      # any failed upload raises here
+                sums = {n: {"sha256": sha, "bytes": b} for n, (sha, b) in zip(names, pool.map(put, names))}
+            nbytes = sum(s["bytes"] for s in sums.values())
             self.last_rank_bytes = nbytes
             upload_s = tu.s()
             st.put_json(f"{rel}/sums_rank{rank()}.json", sums)
@@ -702,7 +764,9 @@ class Checkpointer:
                     raise UploadTimeout(f"rank {r} did not finish its upload in time")
                 files.update(st.get_json(key))
             tv = Timer()
-            bad = [n for n, s in files.items() if st.sha256(f"{rel}/{n}", self.verify_mode) != s["sha256"]]
+            with ThreadPoolExecutor(self.save_threads) as pool:
+                got = list(pool.map(lambda n: st.sha256(f"{rel}/{n}", self.verify_mode), files))
+            bad = [n for n, g in zip(files, got) if g != files[n]["sha256"]]
             if bad:
                 raise IntegrityError(f"checksum mismatch after upload: {bad}")
             verify_s = tv.s()
@@ -741,10 +805,24 @@ class Checkpointer:
                 self._local_retention()
 
     def wait(self) -> bool:
-        """Block until the background upload is done. Call before exiting, so the save is committed."""
+        """Block until the background upload is done. Call before exiting, so the save is committed.
+
+        True when the NEWEST save committed: rank 0's last_commit_step equals the step of the newest save (sent from
+        rank 0, so every rank decides the same). That is what a trainer about to exit needs to know (Suresh, review of
+        #1160: a finished run whose early upload failed must not exit 75). An upload before the newest one that
+        failed is a warning, not a failure: `earlier_failed` is True and `checkpoint.earlier_failed` is emitted, so
+        it is not hidden (#1160's point). Both are reported once, then cleared."""
         if self._thread is not None:
             self._thread.join()
-        return all_true(self._ok)
+        any_failed = not all_true(self._ok)
+        newest = broadcast_obj(None if self._saved_step is None else self.last_commit_step == self._saved_step)
+        ok = True if newest is None else bool(newest)
+        self.earlier_failed = any_failed and ok
+        if self.earlier_failed and rank() == 0:
+            emit("checkpoint.earlier_failed", newest_step=self._saved_step, last_commit_step=self.last_commit_step,
+                 detail="an upload before the newest save failed; the newest save is committed")
+        self._ok = True
+        return ok
 
     def _local_retention(self):
         dirs = []
@@ -779,6 +857,7 @@ class Checkpointer:
             if from_step is not None:
                 raise CheckpointError(f"no committed checkpoint at step {from_step}")
             return None
+        last = None
         for c in cands:
             try:
                 info = self._restore_one(c, model, optim, loader, probe_fn, skip, allow_env_change)
@@ -793,12 +872,14 @@ class Checkpointer:
                     emit("restore.done", **info)
                 return info
             except (IntegrityError, RestoreCheckError) as e:
+                last = f"step {c['step']}: {type(e).__name__}: {str(e)[:500]}"
                 if rank() == 0:
                     emit("restore.failed", step=c["step"], cause=type(e).__name__, detail=str(e)[:800],
                          fallback=from_step is None)
                 if from_step is not None:
                     raise
-        raise CheckpointError("no usable checkpoint: every committed checkpoint failed its checks")
+        raise CheckpointError(f"no usable checkpoint: every committed checkpoint failed its checks ({len(cands)} "
+                              f"tried); last: {last}")
 
     def _restore_one(self, c, model, optim, loader, probe_fn, skip, allow_env_change) -> dict:
         t = Timer()
@@ -842,18 +923,52 @@ class Checkpointer:
         # 4. Strict key check: every name, shape and dtype must match. Lists every bad key.
         msd, osd = get_state_dict(model, optim)
         target = {"model": msd, "optim": osd}
-        want, have = man["keys"], key_spec(target)
+        # A fresh optimizer has no state, so get_state_dict creates it for every parameter with one zero-grad step
+        # (AdamW: step 1, zero moments). For a parameter the saved optimizer had never updated, that state is not in
+        # the checkpoint and must not be loaded either: AdamW's next update would differ from a first update (bias
+        # correction of step 2, not 1). Only parameters the manifest names as absent are taken out of the target;
+        # any other key the checkpoint lacks still fails below (state that existed and is missing). Muon: an absent
+        # buf and a zero buf give the same update (Team 05, #899).
+        absent = set(man.get("optim_state_absent", []))
+        for n in absent:
+            (target["optim"].get("state") or {}).pop(n, None)
+        want = man["keys"]
+        # Listed as never updated, yet the checkpoint holds its state: the manifest contradicts the tensors and cannot
+        # be trusted. Without this, the slots added back below would load that state and the restore would pass.
+        contradicted = sorted({k[len("optim.state."):].rsplit(".", 1)[0] for k in want if k.startswith("optim.state.")}
+                              & absent)
+        _add_saved_optim_slots(target, want)
+        have = key_spec(target)
         missing = sorted(set(want) - set(have))
         unexpected = sorted(set(have) - set(want))
         changed = sorted(k for k in set(want) & set(have) if want[k] != have[k])
-        if missing or unexpected or changed:
+        # Without state after all of the above, a parameter must be one the save recorded as never updated. This does
+        # not depend on what a fresh optimizer creates (Team 05's Muon idle guard creates nothing, so a lost buf would
+        # be missing on both sides and pass the key comparison).
+        stateless = sorted(set(absent_optim_state(target)) - absent) if "optim_state_absent" in man else []
+        if contradicted:
+            raise StrictLoadError(f"strict load failed: parameters recorded as never updated but the checkpoint holds "
+                                  f"their state={contradicted}")
+        if missing or unexpected or changed or stateless:
             raise StrictLoadError(f"strict load failed: missing in model={missing} "
-                                  f"not in checkpoint={unexpected} shape/dtype differs={changed}")
+                                  f"not in checkpoint={unexpected} shape/dtype differs={changed}"
+                                  + (f" no optimizer state, not recorded as never updated={stateless}" if stateless else ""))
 
         # 5. Load tensors (DCP reshards to the current world size), then RNG and data position.
         tl = Timer()
         dcp.load(target, checkpoint_id=local_dir)
-        set_state_dict(model, optim, model_state_dict=target["model"], optim_state_dict=target["optim"])
+        # The model always loads strictly. The optimizer loads non-strictly only so the absent parameters stay
+        # without state; the key check above has already matched every other name, shape and dtype exactly.
+        set_model_state_dict(model, target["model"], options=StateDictOptions(strict=True))
+        try:
+            load_optim_state(model, optim, target["optim"], strict=not absent)
+        except KeyError as e:
+            # load_optim_state covers the known case (torch 2.9.1). Any other KeyError from torch (G10 on
+            # saitej123/era-v5-lab#221 hit one on 2.7.1 and 2.8.0) becomes StrictLoadError: without this a trainer
+            # that catches only our errors exits 1, and the supervisor retries it as a crash.
+            raise StrictLoadError(f"strict load failed: torch {torch.__version__} cannot load optimizer state "
+                                  f"with parameters never updated={sorted(absent)} (KeyError {e}); "
+                                  f"restore on the lab's torch (2.14.1)") from e
         resharded = man["world_size"] != world()
         if resharded and not man.get("loader_global", False):
             raise ReshardError(f"step {c['step']} was saved at world size {man['world_size']} by a data loader "

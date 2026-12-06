@@ -1,0 +1,124 @@
+{
+ "prompts_sha256": "da3f6851467d5ac57ff9577fa3d341ee98c0bf82293d32da9b5f3fecc90f4919",
+ "manifest": {
+  "manifest_sha256": "d6190b2d7b013222e767cdb7c50f66231769385ce1dfb729eaa9530b9ebf9226",
+  "suite": "g10-effort-dev-v1",
+  "from_g10": 55,
+  "filled_from_prompts": {
+   "tool_agentic": 20,
+   "indic": 15,
+   "general": 10
+  }
+ },
+ "max_tokens": 128,
+ "n_ctx": 2048,
+ "decoding": "greedy (temperature 0, top_k 1), seed 0",
+ "formats": {
+  "bf16": {
+   "gguf_sha256": "ca5c0ef353ea6ba7ffdca9f0a2b26266d708833f7a5de2606c95d6d28811ce86",
+   "size_bytes": 606017376,
+   "finish": {
+    "stop": 0,
+    "length": 100
+   },
+   "mean_tokens_per_s": 620.16,
+   "wall_s": 20.8
+  },
+  "Q8_0": {
+   "gguf_sha256": "da5c232c1f0c9c3dc72856a26cca90e461dd7e2e18ff3fa37b79e9e947fc0609",
+   "size_bytes": 324867936,
+   "finish": {
+    "stop": 0,
+    "length": 100
+   },
+   "mean_tokens_per_s": 679.61,
+   "wall_s": 18.9,
+   "agreement_with_bf16": {
+    "g10_55": {
+     "identical_outputs": 37,
+     "of": 55,
+     "mean_shared_prefix_fraction": 0.7308
+    },
+    "g12_fill_45": {
+     "identical_outputs": 21,
+     "of": 45,
+     "mean_shared_prefix_fraction": 0.5998
+    }
+   }
+  },
+  "Q6_K": {
+   "gguf_sha256": "3710b2106a3051ebac2b9c5f45931483fe7d1c1ac99d19a27662ccfa097b6195",
+   "size_bytes": 268490592,
+   "finish": {
+    "stop": 0,
+    "length": 100
+   },
+   "mean_tokens_per_s": 724.55,
+   "wall_s": 17.8,
+   "agreement_with_bf16": {
+    "g10_55": {
+     "identical_outputs": 26,
+     "of": 55,
+     "mean_shared_prefix_fraction": 0.5513
+    },
+    "g12_fill_45": {
+     "identical_outputs": 13,
+     "of": 45,
+     "mean_shared_prefix_fraction": 0.4194
+    }
+   }
+  },
+  "Q5_K_M": {
+   "gguf_sha256": "03b5dd1fe274bc7635254c49953adf287b1b653a3eb1cacbbe7b8059a1373d9a",
+   "size_bytes": 241160032,
+   "finish": {
+    "stop": 0,
+    "length": 100
+   },
+   "mean_tokens_per_s": 687.59,
+   "wall_s": 18.7,
+   "agreement_with_bf16": {
+    "g10_55": {
+     "identical_outputs": 20,
+     "of": 55,
+     "mean_shared_prefix_fraction": 0.4445
+    },
+    "g12_fill_45": {
+     "identical_outputs": 7,
+     "of": 45,
+     "mean_shared_prefix_fraction": 0.2571
+    }
+   }
+  },
+  "Q4_K_M": {
+   "gguf_sha256": "338f0eea662fb26b7f3fdcda43c00d398e40eea4495e713fc692c24ff30b9fe3",
+   "size_bytes": 215437152,
+   "finish": {
+    "stop": 0,
+    "length": 100
+   },
+   "mean_tokens_per_s": 688.74,
+   "wall_s": 18.7,
+   "agreement_with_bf16": {
+    "g10_55": {
+     "identical_outputs": 17,
+     "of": 55,
+     "mean_shared_prefix_fraction": 0.37
+    },
+    "g12_fill_45": {
+     "identical_outputs": 4,
+     "of": 45,
+     "mean_shared_prefix_fraction": 0.1837
+    }
+   }
+  }
+ },
+ "gguf_dir": "given (quantize_eval.py --work); converted and quantized there",
+ "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+ "total_s": 104.4,
+ "machine": "arm64 Darwin",
+ "versions": {
+  "Python": "3.12.13",
+  "llama-cpp-python": "0.3.36"
+ }
+}

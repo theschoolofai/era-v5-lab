@@ -1,0 +1,23 @@
+pack,lang,docs,keep,keep_latin_heavy,relabel,relabel_to,keep_pct
+ind-hi-fw2,hi,14393,14315,77,1,sa:1,99.99
+ind-hi-hplt,hi,8840,8821,19,0,,100.00
+ind-hi-indiccorp,hi,111930,111911,12,7,mr:5; sa:2,99.99
+ind-hi-sangraha-s,hi,8368,8338,9,21,mr:1; sa:20,99.75
+ind-hi-sangraha-v,hi,14831,14793,22,16,sa:16,99.89
+ind-mr-fw2,mr,11555,11542,13,0,,100.00
+ind-mr-sangraha-v,mr,12299,12289,9,1,sa:1,99.99
+ind-sa-fw2,sa,5963,5946,17,0,,100.00
+ind-bn-fw2,bn,11317,11284,33,0,,100.00
+ind-bn-sangraha-v,bn,10430,10421,8,1,as:1,99.99
+ind-gu-fw2,gu,23357,23251,106,0,,100.00
+ind-kn-fw2,kn,7916,7887,29,0,,100.00
+ind-kn-sangraha-s,kn,5244,5241,3,0,,100.00
+ind-kn-sangraha-v,kn,8640,8597,43,0,,100.00
+ind-ml-fw2,ml,19161,19097,64,0,,100.00
+ind-or-fw2,or,34012,33933,79,0,,100.00
+ind-ta-fw2,ta,6824,6802,22,0,,100.00
+ind-ta-sangraha-s,ta,4372,4366,6,0,,100.00
+ind-ta-sangraha-v,ta,6861,6848,13,0,,100.00
+ind-te-fw2,te,6056,6032,24,0,,100.00
+ind-te-sangraha-s,te,4829,4829,0,0,,100.00
+ind-te-sangraha-v,te,8692,8684,8,0,,100.00

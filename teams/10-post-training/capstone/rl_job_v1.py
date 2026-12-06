@@ -22,7 +22,8 @@ Steps (each writes out/<step>.json; summary.json last; exit 1 if a step failed; 
   plan     time table; screen size = largest of 64/128/256 that fits 10 minutes at the measured decode rate;
            if the time left cannot hold screen + 3 updates + the last evaluation: screen only, then stop
   rl       rl-loop/train.py (objective_v1, screen, resumable state, deadline) with a literal-sample detector on the
-           held-out evaluations; report.json applies the decision rule. Before the first update the log-prob gate checks
+           held-out evaluations; report.json applies the decision rule. The screen stops the run with NO_GO_MIXED_BAND
+           (too few mixed groups) or NO_GO_TRUNCATED (more than --max-truncated of samples cut off at --max-new). Before the first update the log-prob gate checks
            that the update forward reproduces the sampler's log-probs at identical weights (--no-logprob-gate skips it;
            --update-mode eval is the switch it asks for when a train-only layer such as head dropout breaks it)
 Weights, built rows and resumable state are deleted at exit (state only when the run is complete or stopped at the screen).
@@ -62,6 +63,10 @@ MAX_UPDATES = 10          # Amendment 1: updates are capped; more steps on the s
 SCREEN_SIZES = (64, 128, 256)
 SCREEN_BUDGET_S = 600.0   # Amendment 1: the screen is the largest size that fits ten minutes
 MIN_MIXED = 4
+# screen share of samples cut off at max_new above which the run stops (NO_GO_TRUNCATED): a wrong stop token cut 99% in
+# the 360M run (results/small_base_to_chat.md); real models reached 74% (E9 A2) and 42% (E9 base ladder) without a fault
+MAX_TRUNCATED = 0.9
+NO_GO = ("NO_GO_MIXED_BAND", "NO_GO_TRUNCATED")
 MIN_UPDATES_TO_START = 3  # Amendment 1: fewer than screen + 3 updates + last evaluation left -> save the screen, stop
 STDIN_MARKERS = ("input(", "sys.stdin", "open(0", "fileinput", "readline", "os.read(0")
 
@@ -341,13 +346,64 @@ def pins(a, out: Path) -> dict:
     return {**probe.check_pins(a.run_folder, a.tokenizer, a.byte_table), **check_inputs(a), **sj.check_g5_sources(a)}
 
 
+def prompt_lengths(tokenizer_path: Path, tasks: Path, ids: list[str]) -> dict[str, int]:
+    """Lengths of the same 4k ChatML generation prefixes encoded by the trainer, without loading model weights."""
+    import importlib.util  # noqa: PLC0415
+    from tokenizers import Tokenizer  # noqa: PLC0415
+
+    wanted = set(ids)
+    statements = {}
+    with tasks.open(encoding="utf-8") as rows:
+        for line in rows:
+            if line.strip():
+                row = json.loads(line)
+                if row["id"] in wanted:
+                    statements[row["id"]] = row["statement"]
+    missing = wanted - statements.keys()
+    if missing:
+        raise ValueError(f"{len(missing)} pool ids missing from the task file")
+    # the serving environment, as rl-loop/team5_adapter.encode_generation_prefix compiles it (T10 R3, #1365), so the
+    # budget filter measures the same prefix the sampler is given
+    spec = importlib.util.spec_from_file_location("g10_template_env_rl_job", TEAM10 / "chat-format" / "template_env.py")
+    template_env = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(template_env)
+    template = template_env.compile_template((TEAM10 / "chat-format" / "chat_template.jinja").read_text(encoding="utf-8"))
+    tokenizer = Tokenizer.from_file(str(tokenizer_path))
+    prefixes = [template.render(messages=[{"role": "user", "content": statements[i]}],
+                                effort="4k", add_generation_prompt=True) for i in ids]
+    return dict(zip(ids, map(len, tokenizer.encode_batch(prefixes, add_special_tokens=False))))
+
+
 def pool_step(a, out: Path) -> dict:
+    easy = read_ids(EASY_IDS)
     p = build_pools(read_pool_ids(a.train_pool), read_pool_ids(a.heldout_pool), read_ids(FREE_IDS), effort_ids(),
-                    read_ids(EASY_IDS), a.heldout_n)
-    (out / "train_ids.txt").write_text("\n".join(p["train_ids"]) + "\n")
+                    easy, a.heldout_n)
+    train, held = p["train_ids"], p["heldout_ids"]
+    block_size = a.max_tokens  # pins() already checked it against the delivered model
+    budget = block_size - a.max_new
+    lengths = prompt_lengths(a.tokenizer, a.rl_tasks, train + held)
+    eligible = [i for i in train if lengths[i] <= budget]
+    longest_heldout = max((lengths[i] for i in held), default=0)
+    # One uniform budget preserves the entire cohort and its batched decode, with matched before/after limits.
+    heldout_max_new = max(0, min(a.max_new, block_size - longest_heldout))
+    counts = p["counts"]
+    easy_removed = counts["easy_in_trained_pool"] - len(set(eligible).intersection(easy))
+    counts.update(max_prompt_tokens=budget, removed_too_long=len(train) - len(eligible),
+                  trained_pool=len(eligible), longest_heldout_prompt_tokens=longest_heldout,
+                  heldout_over_train_budget=sum(lengths[i] > budget for i in held),
+                  heldout_no_completion_room=sum(lengths[i] >= block_size for i in held),
+                  heldout_max_new=heldout_max_new)
+    counts["easy_in_trained_pool"] -= easy_removed
+    counts["easy_not_in_trained_pool"] += easy_removed
+    status = None
+    if not eligible:
+        status = "NO_GO_EMPTY_TRAIN_POOL"
+    elif not held or heldout_max_new == 0:
+        status = "NO_GO_HELDOUT_CONTEXT"
+    (out / "train_ids.txt").write_text("\n".join(eligible) + "\n")
     (out / "heldout_ids.txt").write_text("\n".join(p["heldout_ids"]) + "\n")
     print(json.dumps({"pool_counts": p["counts"]}), flush=True)
-    return {"counts": p["counts"]}
+    return {"counts": counts, "status": status}
 
 
 def tricks_step(a, out: Path) -> dict:
@@ -390,7 +446,7 @@ def sft_rebuild(a, out: Path) -> dict:
     rows = work / "_inputs" / f"{a.sft_arm}_train.jsonl"
     ns = argparse.Namespace(method="full", lr=a.sft_lr, marker_lr=1e-3, batch=a.sft_batch, max_train_seconds=a.sft_max_train_seconds,
                             device=a.device, seed=a.seed, gen_limit=1, gen_max_new=16, gen_seconds=0.0, heldout=a.heldout,
-                            heldout_sources=a.heldout_sources, rl_tasks=a.rl_tasks, rl_ids=EASY_IDS, rl_max_new=a.max_new,
+                            heldout_sources=a.heldout_sources, rl_tasks=a.rl_tasks, rl_ids=out / "train_ids.txt", rl_max_new=a.max_new,
                             rl_limit=a.rate_probe_prompts, rl_k=a.k, rl_seconds=a.rate_probe_seconds)
     arm_out = work / f"sft_{a.sft_arm}"
     cmd = sj.sft_cmd(ns, cfg, rows, work / "_inputs" / "dev.jsonl", arm_out, a.sft_steps, True)
@@ -441,7 +497,8 @@ def write_train_config(a, out: Path, init_state: Path | None, init_sha: str | No
                      **({"micro_rows": getattr(a, "micro_rows", 1)} if getattr(a, "micro_rows", 1) else {}),
                      # head in checkpointed chunks under autograd (policy.py); off unless a row does not fit (job RLM2)
                      **({"head_checkpoint": True} if getattr(a, "head_checkpoint", False) else {}),
-                     "screen": {"n": screen_n, "k": a.k, "min_mixed": a.min_mixed},
+                     "screen": {"n": screen_n, "k": a.k, "min_mixed": a.min_mixed,
+                                "max_truncated": getattr(a, "max_truncated", MAX_TRUNCATED)},
                      "state_dir": str(out / "rl_state"), "state_every": a.state_every, "deadline_unix": deadline_unix,
                      **({"max_steps_this_call": a.max_steps_this_call} if a.max_steps_this_call else {}),
                      **({"sampler_max_rows": a.sampler_max_rows} if getattr(a, "sampler", "policy") == "g5_batch" else {}),
@@ -460,6 +517,9 @@ def write_train_config(a, out: Path, init_state: Path | None, init_sha: str | No
                                      "metadata_sha256": canary["metadata_sha256"], "enforce": False}
     if getattr(a, "keep_weights_dir", None):  # default off: train.py writes its trainable tensors here (bf16), keep_final_weights completes them
         cfg["train"]["save_trainable"] = str(out / "_work" / "rl_trainable.pt")
+    heldout_max_new = getattr(a, "heldout_max_new", a.max_new)
+    if heldout_max_new < a.max_new:
+        cfg["train"]["heldout_max_new"] = heldout_max_new
     p = out / "rl_config.yaml"
     p.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return p
@@ -557,7 +617,7 @@ def rl_step(a, out: Path, init_state, init_sha, deadline_unix, screen_n) -> dict
     res: dict = {"status": summary.get("status"), "train_summary_file": str(rl_out / "summary.json")}
     if getattr(a, "keep_mask", None):
         res["keep_zero"] = summary.get("keep_zero")
-    if getattr(a, "keep_weights_dir", None) and summary.get("status") not in ("NO_GO_MIXED_BAND", "PAUSED_AT_DEADLINE"):
+    if getattr(a, "keep_weights_dir", None) and summary.get("status") not in (*NO_GO, "PAUSED_AT_DEADLINE"):
         a.keep_rl_state = True  # until the weights are saved, main() leaves rl_state: a rerun resumes it and saves again
         try:
             res["kept_weights"] = keep_final_weights(a, out, init_state, int(summary["steps"]))
@@ -573,7 +633,7 @@ def rl_step(a, out: Path, init_state, init_sha, deadline_unix, screen_n) -> dict
     if summary.get("router_bias_unchanged") is False:  # after the kept weights: the step fails, nothing is lost
         why = (summary.get("router_bias_check") or {}).get("reason") or "router_bias changed during RL"
         res.update(ok=False, error=f"{why} (summary.failures); outputs kept", router_bias_unchanged=False)
-    if summary.get("status") in ("NO_GO_MIXED_BAND", "PAUSED_AT_DEADLINE"):
+    if summary.get("status") in (*NO_GO, "PAUSED_AT_DEADLINE"):
         return res
     evals = [json.loads(x) for x in (rl_out / "evals.jsonl").read_text().splitlines() if x.strip()]
     fc = failure_counts(evals)
@@ -720,6 +780,11 @@ def run(a, out: Path) -> int:
         results[name] = probe.step(out, name, lambda fn=fn: fn(a, out))
         if not results[name]["ok"]:
             return probe.finish(out, results)
+        if name == "pool":
+            if results[name]["status"]:
+                results["rl"] = probe.step(out, "rl", lambda: {"status": results["pool"]["status"]})
+                return probe.finish(out, results)
+            a.heldout_max_new = results[name]["counts"]["heldout_max_new"]
     init_state, init_sha, rate = None, None, a.decode_seconds_per_prompt
     sft_s = 0.0
     if a.start_weights:
@@ -746,7 +811,7 @@ def run(a, out: Path) -> int:
         r = rate if rate else a.max_new * a.ms_per_decode_step / 1000.0
         basis = "measured" if rate else f"worst case: every sample runs to {a.max_new} tokens at {a.ms_per_decode_step} ms per step"
         sc_pick = pick_screen_n(r) if a.screen_n == "auto" else {"n": int(a.screen_n), "fits": None, "basis": "fixed by --screen-n"}
-        kw = dict(screen_n=sc_pick["n"], pps=a.prompts_per_step, heldout_n=a.heldout_n or 255, eval_k=a.eval_k, k=a.k,
+        kw = dict(screen_n=sc_pick["n"], pps=a.prompts_per_step, heldout_n=results["pool"]["counts"]["heldout_subset"], eval_k=a.eval_k, k=a.k,
                   update_s=a.update_seconds, score_s=a.score_seconds_per_prompt)
         table = time_table(r, updates=a.updates, fixed_s=time.time() - t0 - sft_s, sft_s=sft_s, **kw)
         left = enough_time(deadline_unix - time.time(), r, **kw)
@@ -800,6 +865,9 @@ def parse_args(argv=None):
     ap.add_argument("--max-new", type=int, default=1536)
     ap.add_argument("--tr-epsilon", type=float, default=0.2)
     ap.add_argument("--min-mixed", type=int, default=MIN_MIXED)
+    ap.add_argument("--max-truncated", type=float, default=MAX_TRUNCATED,
+                    help="stop at the screen (NO_GO_TRUNCATED) when more than this share of samples is cut off at "
+                         "--max-new: a stop-token or budget fault; 1 turns the check off")
     ap.add_argument("--screen-n", default="auto", help="auto = largest of 64/128/256 that fits 10 minutes, or a fixed number")
     ap.add_argument("--heldout-n", type=int, default=64, help="first N held-out pool ids in file order, unfiltered (0 = all 255); Amendment 2")
     ap.add_argument("--eval-k", type=int, default=4)
@@ -847,8 +915,12 @@ def parse_args(argv=None):
     a = ap.parse_args(argv)
     if not 1 <= a.updates <= MAX_UPDATES:
         ap.error(f"--updates must be 1..{MAX_UPDATES}")
+    if not 0 < a.max_new < a.max_tokens:
+        ap.error("--max-new must be positive and smaller than --max-tokens")
     if a.reward_pool < 1:
         ap.error("--reward-pool must be > 0 (the scorer goes through score_pool)")
+    if not 0 < a.max_truncated <= 1:  # also refuses nan
+        ap.error("--max-truncated must be in (0, 1]")
     if a.keep_mask and not a.start_weights:
         ap.error("--keep-mask needs --start-weights")
     if a.canary_sha256s and not a.keep_mask:
@@ -876,7 +948,7 @@ def main(argv=None) -> int:
             if f.is_file():
                 status = json.loads(f.read_text()).get("status") or "COMPLETE"
                 break
-        if status in ("COMPLETE", "NO_GO_MIXED_BAND", "FIXTURE_SMOKE_NOT_A_RESULT") and not getattr(a, "keep_rl_state", False):
+        if status in ("COMPLETE", *NO_GO, "FIXTURE_SMOKE_NOT_A_RESULT") and not getattr(a, "keep_rl_state", False):
             shutil.rmtree(out / "rl_state", ignore_errors=True)  # a paused run keeps its state: rerun the same command to resume
 
 if __name__ == "__main__":

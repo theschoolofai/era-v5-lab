@@ -1,0 +1,7 @@
+# D4 evidence, mix A: illustrative weights, not a proposal (D6 chooses the weights). Team 6's weights format
+# (dataio.mixture, #991): Indic held at 8% of every batch, the other lanes share the rest by these weights.
+lanes: {code: 0.20, code-adjacent: 0.05, english: 0.40, math: 0.12, science: 0.15}
+always_on:
+  - name: indic
+    select: {lane: indic}
+    share: 0.08

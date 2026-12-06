@@ -90,7 +90,17 @@ class TinyMoELM(nn.Module):
         return self.head(x * self.final_norm)
 
 
-def test_hybrid_muon_shape_routing_and_momentum_checkpoint_roundtrip():
+@pytest.fixture
+def deterministic_algorithms():
+    """For bit-for-bit comparisons. On more than one CPU thread the backward of `weight[idx]` adds in a varying order, so
+    gradients differ in the last bits, and Muon's bf16 orthogonalization can turn that into a visible weight difference."""
+    before = torch.get_deterministic_debug_mode()
+    torch.use_deterministic_algorithms(True)
+    yield
+    torch.set_deterministic_debug_mode(before)
+
+
+def test_hybrid_muon_shape_routing_and_momentum_checkpoint_roundtrip(deterministic_algorithms):
     torch.manual_seed(7)
     m = TinyMoELM()
     opt = ho.build_optimizer(m.named_parameters(), kind="hybrid_muon", lr=1e-3, muon_lr=6e-3, wd=0.01)
@@ -192,7 +202,7 @@ def test_dt_with_activation_recompute_matches_standard_gradients():
 
 
 def test_dt_unseen_keep_vs_official_on_idle_moe_experts():
-    """Verify Sourav's observation: official leaves ~50% of idle experts deleted; keep shifts them positive."""
+    """Verify the saitej123/era-v5-lab#199 observation: official leaves ~50% of idle experts deleted; keep shifts them positive."""
     torch.manual_seed(31)
     m_off = TinyMoELM(n_experts=6)
     # Force router bias so experts 4 and 5 receive zero tokens during calibration.

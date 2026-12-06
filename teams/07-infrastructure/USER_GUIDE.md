@@ -66,7 +66,7 @@ the Docker test cluster unless the text says otherwise.
 ### 1.2 The life of the main run
 
 1. **Submit.** `sbatch slurm/mainrun.sbatch` (account `mainrun`, QOS `mainrun`: top priority, may preempt team
-   jobs, no time limit, `--requeue`).
+   jobs, no time limit of its own, `--requeue`; `--signal=B:USR1@300` warns the trainers 300 s before an outside cap).
 2. **Prolog.** Before the job starts on a node, a quick health check runs. A failing node is drained and the job
    goes back to the queue (not held), to start on a healthy node.
 3. **Claim.** The trainer's first act is to *claim* the run: it writes `latest.json` with a new **epoch** number,
@@ -110,6 +110,7 @@ folders, `step_<N>-e<epoch>`, so two attempts never mix files.
 | Process killed, crash, OOM, NCCL error | wrapper turns it into 75; Slurm requeues; restore from last commit | since last commit | no (3 crashes in 30 min → held, yes) |
 | Preemption by the main run, spot warning, health drain, operator `scancel --signal=USR1` | trainers save now, exit 75, requeued (on another node if needed) | ≈ 0 | no |
 | Team job reaches its time limit | 300 s before: warning → save → exit 75 → requeued with the same job id | 0 | no |
+| Main run reaches an outside time cap (a site or provider `--time`; ours has none) | the same 300 s warning from `mainrun.sbatch` | 0 | no |
 | Kill during a save | half-written save is never committed; restore from the previous commit | since previous commit | no |
 | A bad GPU (Xid, ECC, temperature, row remap, NVLink down, wrong collective) | periodic check drains the node; jobs save and move to a healthy node | ≈ 0 | replace hardware later |
 | Node disappears | Slurm marks it DOWN after 30 s; job requeued elsewhere | since last commit | repair the node |
@@ -286,7 +287,8 @@ The working version, with the loss-spike guard, the watchdog and the drill hooks
 ### 3.4 The probe function
 
 `probe_fn(model) -> float`: the loss of one fixed held-out batch, in `eval()` mode under `torch.no_grad()`,
-restoring the previous mode. It must call the model on every rank (FSDP/ZeRO-3 forward is collective). See
+restoring the previous mode. Compute the loss in **fp32** (`logits.float()` before the cross-entropy), even when the
+model runs in bf16/fp16: a half-precision loss keeps about 3 digits, so different weights could give the same bits. It must call the model on every rank (FSDP/ZeRO-3 forward is collective). See
 `make_probe_fn` in `support/simulation/trainer/tiny.py`.
 
 ### 3.5 Environment variables the trainer and checkpoint read
@@ -299,6 +301,7 @@ restoring the previous mode. It must call the model on every rank (FSDP/ZeRO-3 f
 | `V5_CODE_PATHS` | extra files that change the numbers (trainer, model, loader), `:`-separated; with `ckpt.py` and `Checkpointer(code_paths=...)` they make `code_sha256`, which must match on resume |
 | `V5_ASYNC_SAVE` | `1` (default) async save; `0` blocking save |
 | `V5_VERIFY_MODE` | `full` (re-hash every object; tests) or `head` (compare the checksum an S3 store kept at upload; TB-size runs) |
+| `V5_SAVE_THREADS` | threads per rank for the local DCP write, the upload and the verify (default `8`; `1` = serial, one `__<rank>_0.distcp` per rank) |
 | `V5_DEEPSPEED`, `V5_ZERO_STAGE`, `V5_DS_PRECISION` | test trainer: DeepSpeed backend, ZeRO 0–3, fp32/fp16/bf16 |
 | `V5_FSDP` | test trainer: FSDP2 (`fully_shard`) |
 
@@ -340,7 +343,7 @@ saved state of old rank 0. That only works if it means "global batch N".
 ```python
 from ckpt.ckpt import export_safetensors
 export_safetensors("/shared/ckpt/<run>",          # or "s3://<bucket>/<prefix>/<run>"
-                   model_factory, probe_fn, "/tmp/model.safetensors", step=None)
+                   model_factory, probe_fn, "out/model.safetensors", step=None)
 ```
 
   DeepSpeed checkpoints export through `zero_to_fp32` the same way (`ckpt/ds_ckpt.py:export_ds`). A dtype change
@@ -528,7 +531,7 @@ Plant a hardware fault by hand (the real health scripts read the fakes):
 docker compose ... exec c3 sh -c 'echo "1 temperature.gpu=92" > /run/fake/gpus'           # hot GPU 1
 docker compose ... exec c3 sh -c 'printf "GPU 0: x\n\t Link 0: <inactive>\n" > /run/fake/nvlink'
 docker compose ... exec c3 sh -c 'echo "NVRM: Xid (PCI:0000:3b:00): 79, pid=1, off the bus" > /run/fake/dmesg'
-docker compose ... exec c3 rm -f /run/fake/*          # heal; then scontrol update nodename=c3 state=resume
+docker compose ... exec c3 rm -f /run/fake/*          # heal; then resume node c3 with scontrol update (state=resume)
 ```
 
 Every drill writes its evidence to `results/evidence/<drill>.log`: each command, its exit code and output, and the
@@ -576,12 +579,13 @@ CUDA (incl. FSDP2 and DeepSpeed fp16), the stall benchmark and the NCCL checks, 
 | `V5_REMOTE_ROOT`, `V5_S3_ENDPOINT`, `V5_S3_CONCURRENCY` | checkpoint store | `/shared/ckpt`, the library default, 16 |
 | `V5_TRAIN_SCRIPT` | wrapper | test trainer |
 | `CRASHLOOP_N`, `CRASHLOOP_WINDOW_S` | wrapper | 3, 1800 |
+| `HANGLOOP_N` | `ckpt/supervisor.py` | 3 (hang_watchdog exits in a row with no new commit, then 78) |
 | `V5_EVENTS_DIR` | everything | `/var/log/v5/events` |
 | `V5_EXPECT_GPUS`, `V5_NVME`, `V5_NVME_MIN_FREE_GB`, `V5_MEM_MIN_GB`, `V5_HEALTH_STATE`, `V5_COLL_MAX_MB` | health check | thresholds.yaml |
 | `V5_SPOT_NOTICE_FILE`, `V5_IMDS_URL`, `V5_SPOT_POLL_S` | spot watcher | file, none, 5 |
 | `V5_ALERT_WEBHOOK` | alert watcher | none |
 | `V5_TEAM_GPUS`, `V5_NODE_CAP`, `V5_TEAM_MAXWALL`, `V5_TEAM_MAXSUBMIT` | `setup_accounts.sh` | 16, 2, 24:00:00, 50 |
-| `V5_EMBEDDING_POLICY_ID`, `V5_ASYNC_SAVE`, `V5_VERIFY_MODE` | checkpoint | none, 1, full |
+| `V5_EMBEDDING_POLICY_ID`, `V5_ASYNC_SAVE`, `V5_VERIFY_MODE`, `V5_SAVE_THREADS` | checkpoint | none, 1, full, 8 |
 
 ### 8.4 Words used here
 

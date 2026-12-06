@@ -149,6 +149,33 @@ After a checkpoint restore, the trainer writes a new `g8/metrics.jsonl` in a new
 
 Start the watcher for the new file after the old file's watcher has caught up and exited.
 
+### Rollbacks (#847)
+
+A rollback (`train_week2.py --resume-committed --from-step N`) also writes a new file, but its steps after N are new training, not repeats. `metrics_logger/g5_adapter.py` tags every line with the attempt that wrote it and the run's rollbacks so far, from the trainer's `manifest.json`:
+
+```json
+{"step": 501, "run_id": "v5main", "attempt": "4188.0", "rollback_count": 1, "rollback_step": 500, "loss_ntp": 2.57}
+```
+
+`attempt` is the attempt folder (`<job>.<restart>` in `<run>/<job>.<restart>/train`), `rollback_count` the length of the manifest's `rollback_events`, `rollback_step` the newest event's step. For a tagged file the watcher:
+
+- adds a row to `run_attempts` (`run_attempts.sql`) before loading. The attempt is a new rollback when its `rollback_count` is higher than any earlier attempt of the run.
+- writes `attempt` and `branch` (= `rollback_count`) on every `metrics_raw` row.
+- skips only the lines the surviving branch already has: this branch's rows, and older branches' rows up to `rollback_step`. So after a rollback to N, steps above N are stored next to the abandoned ones.
+
+The view `metrics_branches` is `metrics_raw` with an `abandoned` flag: 1 for a row that a later rollback cut off (a rollback with a higher count than the row's branch, to a step below the row's step). The private loss panels hide those rows unless the `abandoned` switch says show. Untagged files load as before, with `attempt` '' and `branch` 0. `schema_v1.sql` adds the two columns to an older `metrics_raw`; `load_jsonl.ensure_schema` creates `run_attempts` and the view.
+
+### Attempt lineage (#1479)
+
+When the trainer writes an `attempt` block in `manifest.json` (`id`, `parent_id`, `reason`, `start_step`) and an `attempt_id` on each row, the adapter keeps both. The block goes on every line, with `id` renamed `written_by` and a null `parent_id` left out. Each line keeps the row's own `attempt_id`: the attempt that trained the step. A replayed row keeps its producer's ID, so a line whose `attempt_id` differs from `written_by` is a replay:
+
+```json
+{"step": 500, "attempt": "4188.0", "rollback_count": 1, "rollback_step": 500, "written_by": "a7f3...", "parent_id": "5b91...", "reason": "rollback", "start_step": 500, "attempt_id": "5b91...", "loss_ntp": 2.58}
+{"step": 501, "attempt": "4188.0", "rollback_count": 1, "rollback_step": 500, "written_by": "a7f3...", "parent_id": "5b91...", "reason": "rollback", "start_step": 500, "attempt_id": "a7f3...", "loss_ntp": 2.57}
+```
+
+The watcher copies the block into the attempt's `run_attempts` row (`attempt_id`, `parent_id`, `reason`, `start_step`; '' for an unknown parent, and for the missing `reason` of a growth or puzzle initializer) and each line's `attempt_id` onto its `metrics_raw` rows ('' for a line without one). A line with another block than the first line stops the watcher. Rollback detection still uses `rollback_count`; the five fields are labels, not metrics, for `load_jsonl.py` and the alarms.
+
 ### When it stops
 
 It exits with code 1 and prints the reason and the offset it reached:
@@ -196,7 +223,7 @@ FROM ingest_batches WHERE run_id = 'dryrun1-watch' GROUP BY source_file;
 PYTHONPATH=teams/08-monitoring pytest teams/08-monitoring/clickhouse/tests/test_watch_jsonl.py -q
 ```
 
-The offline tests use a fake ClickHouse: half-written lines, restarts, resumed runs, broken and truncated files, a crash between the two inserts, and a dead server. `test_live_dryrun1_catch_up_load` loads the full dry run 1 file into the ClickHouse on `CLICKHOUSE_URL` and deletes its rows afterwards. It **fails** when no server is running, so a green run always includes the live check.
+The offline tests use a fake ClickHouse: half-written lines, restarts, resumed runs, broken and truncated files, a crash between the two inserts, and a dead server. `test_live_dryrun1_catch_up_load` loads the full dry run 1 file into the ClickHouse on `CLICKHOUSE_URL` and deletes its rows afterwards. It runs only when `CLICKHOUSE_URL` is set and is skipped otherwise (the skip message says so), so main has no red tests without a server; with `CLICKHOUSE_URL` set it **fails** if the server is down, so that run always includes the live check.
 
 
 ## 8. Live latency test (`replay_jsonl.py`, `replay_latency.py`, Issue #27)
@@ -219,7 +246,9 @@ Two inputs, both written by existing code with no change:
 | Input | Written by | Rows |
 |---|---|---|
 | `--events FILE_OR_DIR` | Team 07 `common/events.py` (`v5-event/1`, one JSON line per event in `$V5_EVENTS_DIR/<host>-<pid>.jsonl`) | `restore.done` → `restart`, `restore.failed` → `restart_failed`, `checkpoint.committed` → `checkpoint`, `checkpoint.failed` / `checkpoint.fenced` → `checkpoint_failed`, any other event → `other` (stored, not counted) |
+| `--commits FILE` | Team 07 `ckpt/ckpt.py` `commits.jsonl`, for a run with no event files (dry run 2); needs `--run-id`; not together with `--events` | one `checkpoint` row per commit; a rise in `epoch` (a new attempt took over) is a `restart` row at that attempt's first commit; a line with a missing or bad `time` is loaded with no time and counted in a warning |
 | `--alarms FILE` | `alarms/alarms.py --jsonl metrics.jsonl` (stdout) | one `alarm` row per hit, `severity` stop / page / warn, `event` = `alarm.<rule>` |
+| `--alarm-coverage FILE` | `alarms/alarms.py --jsonl ... --coverage FILE` | one `coverage` row `rule.<rule>` per alarm rule with its status (evaluated / not_evaluated / off) and reason; panel 39 shows ok / could not evaluate / off from it; needs `--run-id` |
 
 ```bash
 # Team 07 events (a V5_EVENTS_DIR or a single file); --run-id overrides the run_id inside the events

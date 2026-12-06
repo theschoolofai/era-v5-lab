@@ -191,30 +191,37 @@ def read_docs(results, rows, gold_dirs, licence_usable=None, default_licence_usa
 
 
 def read_urls(inputs, docs):
-    """url for each matched document, from the cleaned parts; None when no inputs are given."""
+    """(urls, parts_read, parts_without_url): the url of each matched document, from the cleaned parts. urls is None
+    when no inputs are given. A part with no url column (the clean job keeps its input's schema, and sample v0's
+    parts have doc_id, text, pack_id, lang_label only) gives its documents the url "" (unknown): rank_key ranks them
+    like a copy without a url, so they tie with each other and lose rule 2 to a copy whose url is known. The run counts
+    those parts (#986) instead of failing."""
     if not inputs:
-        return None
+        return None, 0, 0
     import pyarrow.parquet as pq
     want = defaultdict(dict)   # (split, part) -> {row_in_part: run row}
     for row, d in docs.items():
         want[(d["split"], d["part"])][d["row_in_part"]] = row
-    urls = {}
+    urls, without_url = {}, 0
     for (split, part), rows in want.items():
         path = inputs / split / part
         if not path.is_file():
             raise Fatal(f"missing cleaned part {path} (needed for rule 2's url)")
-        t = pq.read_table(path, columns=["doc_id", "url"])
+        has_url = "url" in pq.read_schema(path).names
+        without_url += not has_url
+        t = pq.read_table(path, columns=["doc_id", "url"] if has_url else ["doc_id"])
         wanted = sorted(rows)                                   # only these rows become Python objects
         if wanted[-1] >= t.num_rows:
             raise Fatal(f"{path} row {wanted[-1]} is not doc_id {docs[rows[wanted[-1]]]['doc_id']}: "
                         "inputs do not match the run")
         got = t.take(wanted)
-        for r_in_part, doc_id, url in zip(wanted, got["doc_id"].to_pylist(), got["url"].to_pylist()):
+        got_urls = got["url"].to_pylist() if has_url else [""] * len(wanted)
+        for r_in_part, doc_id, url in zip(wanted, got["doc_id"].to_pylist(), got_urls):
             row = rows[r_in_part]
             if doc_id != docs[row]["doc_id"]:
                 raise Fatal(f"{path} row {r_in_part} is not doc_id {docs[row]['doc_id']}: inputs do not match the run")
             urls[row] = url or ""
-    return urls
+    return urls, len(want), without_url
 
 
 # ---------------------------------------------------------------- clusters and survivors
@@ -303,7 +310,7 @@ def harm_check(gold_dirs, gold, present, removed_keys):
 
 # ---------------------------------------------------------------- main
 
-def run(cfg):
+def run(cfg, urls_of=None):
     t0 = time.time()
     results = REPO / cfg["results"]
     summary_in, checked = check_results(results)
@@ -322,7 +329,10 @@ def run(cfg):
     rank = {p: i for i, p in enumerate(cfg["pack_order"])}
     defaulted = sorted(p for p in packs if p not in cfg["licence_usable"])
     usable = lambda p: cfg["licence_usable"].get(p, cfg["default_licence_usable"])
-    urls = read_urls(REPO / cfg["inputs"] if cfg["inputs"] else None, docs)
+    # rule 2's urls: read from the cleaned parts ("inputs"), or given by the caller (global_dedup.py, from the signature
+    # files' has-url bytes, when the cleaned parts are gone): urls_of(docs) returns what read_urls returns
+    urls, url_parts, url_parts_missing = (urls_of(docs) if urls_of is not None and not cfg["inputs"]
+                                          else read_urls(REPO / cfg["inputs"] if cfg["inputs"] else None, docs))
     h3 = cfg.get("h3")
     if h3:   # H3 documents join docs after rule 2's urls are read: they are never in an H1/H2 group's decision
         h3_path = REPO / h3["matches"]
@@ -487,8 +497,15 @@ def run(cfg):
         "removed_by_stage": dict(Counter(e["stage"] for e in log)),
         "heldout_removed": sum(e["removed_split"] == "heldout" for e in log),
         "heldout_heldout_pairs_reported": len(held_pairs),
-        "url_known": urls is not None,
-        "rule_2_note": None if urls is not None else "no inputs given: url unknown, rule 2 decided nothing",
+        "url_known": urls is not None and (url_parts_missing == 0 or url_parts_missing < url_parts),
+        "rule2_url": {"status": ("no_inputs" if urls is None else "none_needed" if not url_parts
+                                 else "absent" if url_parts_missing == url_parts
+                                 else "partial" if url_parts_missing else "present"),
+                      "parts_read": url_parts, "parts_without_url": url_parts_missing},
+        "rule_2_note": ("no inputs given: url unknown, rule 2 decided nothing" if urls is None else
+                        f"{url_parts_missing} of {url_parts} cleaned parts have no url column: url unknown for their "
+                        "documents (rule 2 ties them with each other and prefers a copy with a known url)"
+                        if url_parts_missing else None),
         "licence_default_used_for": defaulted,
         **({"h3": {"matches": {"path": h3["matches"], "sha256": sha256_file(h3_path), "pairs": len(h3_matches)},
                    "remove": h3["remove"], "parallel_packs": h3["parallel_packs"],

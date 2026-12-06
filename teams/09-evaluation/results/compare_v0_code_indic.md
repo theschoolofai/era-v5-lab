@@ -7,12 +7,12 @@ Companion report for the general tasks: `compare_v0.md` (PR #21).
 
 - MMLU-Pro agrees with the Open LLM Leaderboard's own lm-eval runs for all three models (within 0.31).
 - Code scoring agrees with the EvalPlus leaderboard for DeepSeek-Coder-1.3B-base (within 1.2) and phi-2 on 3 of 4.
-- The two FAILs are on the stricter `+` tests, just past the line (−2.41, −2.88). evalplus recorded 0 timeouts across all executed code, so a slow executor does not explain them. They stand under the pre-registered rule and are tracked as known failures: qwen2.5-1.5b HumanEval+ ([#334](https://github.com/theschoolofai/era-v5-lab/issues/334)), phi-2 MBPP+ ([#335](https://github.com/theschoolofai/era-v5-lab/issues/335)).
+- Both evalplus 0.3.1 `+` rows remain FAIL under the registered rule (−2.41, −2.88, zero timeouts). The publisher's December 2023 protocol explains phi-2 MBPP+ ([#335](https://github.com/theschoolofai/era-v5-lab/issues/335)). Both are true at once: the 0.3.1 row keeps its FAIL here, and [known failures](known_failures.md) marks the item "Explained". Qwen's HumanEval+ protocol remains unidentified ([#334](https://github.com/theschoolofai/era-v5-lab/issues/334)). [Protocol check](protocol_check_334_335.md)
 - MILU-avg (both rows) is the simple mean of the 11 per-language `gate_milu_<Language>` full runs (79,608 items per model), computed only when all 11 exist; until then the row is DEFERRED. The rule was fixed before the remaining runs (see the README).
 - MILU-avg gemma-2-2b, the 11 scores: Bengali 29.53, English 51.05, Gujarati 30.00, Hindi 32.72, Kannada 29.37, Malayalam 28.67, Marathi 30.99, Odia 24.46, Punjabi 30.67, Tamil 29.76, Telugu 29.34
 - MILU-avg llama-3.2-3b, the 11 scores: Bengali 32.41, English 50.76, Gujarati 31.33, Hindi 35.10, Kannada 31.17, Malayalam 29.18, Marathi 33.46, Odia 28.35, Punjabi 31.74, Tamil 31.59, Telugu 29.45
 - MILU-avg llama-3.2-3b: Bengali, Kannada, Malayalam, Odia, Punjabi, Tamil ran with `--full-logits`. Each has answer options longer than the 512 positions the default path keeps (up to 1,112 tokens), so the guard stops the default run. Same log-likelihoods either way: on milu_Marathi (200 items, both paths) all 800 option log-likelihoods were identical.
-- MILU per-language rows: the five deferred on 25 Oct were run on 29-30 Oct on a second machine (RTX 4060 Ti 16 GB, Windows) with this harness at the pinned revisions; all PASS (largest |Δ| 0.88). As a cross-machine check, gemma-2-2b MILU-en scored 51.16 there against 51.05 in the gate row.
+- MILU per-language rows: the five deferred on 25 Oct were run on 29-30 Oct on a second machine (a 16 GB desktop GPU, Windows) with this harness at the pinned revisions; all PASS (largest |Δ| 0.88). As a cross-machine check, gemma-2-2b MILU-en scored 51.16 there against 51.05 in the gate row.
 - NOT RUN: BBH (optional; MMLU-Pro already covers general ability against the same leaderboard). The three full-set BBH checks were run later as rotation checks and all PASS: Qwen2.5-1.5B +0.04, gemma-2-2b 0.00, Llama-3.2-3B +0.05 ([rotation checks](rotation_checks.md)).
 
 | Model | Benchmark | Published | Ours | Δ | Verdict | Source |
@@ -33,6 +33,7 @@ Companion report for the general tasks: `compare_v0.md` (PR #21).
 | llama-3.2-3b | MILU-avg | 32.85 | 33.14 | +0.29 | **PASS** | [MILU paper, Table 3](https://arxiv.org/abs/2411.02538) |
 | qwen2.5-1.5b | HumanEval | 37.20 | 35.37 | -1.83 | **PASS** | [Qwen2.5 blog, base-model table](https://qwenlm.github.io/blog/qwen2.5-llm/) |
 | qwen2.5-1.5b | HumanEval+ | 32.90 | 30.49 | -2.41 | **FAIL** (known failure, [#334](https://github.com/theschoolofai/era-v5-lab/issues/334)) | [Qwen2.5 blog, base-model table](https://qwenlm.github.io/blog/qwen2.5-llm/) |
+| qwen2.5-1.5b | HumanEval+ (Dec 2023 protocol probe) | 32.90 | 31.10 | -1.80 | Protocol probe, Qwen's settings undisclosed | [Protocol check](protocol_check_334_335.md) |
 | qwen2.5-1.5b | MBPP | 60.20 | 59.52 | -0.68 | **PASS** | [Qwen2.5 blog, base-model table](https://qwenlm.github.io/blog/qwen2.5-llm/) |
 | qwen2.5-1.5b | MBPP+ | 49.60 | 48.15 | -1.45 | **PASS** | [Qwen2.5 blog, base-model table](https://qwenlm.github.io/blog/qwen2.5-llm/) |
 | deepseek-coder-1.3b | HumanEval | 28.70 | 29.88 | +1.18 | **PASS** | [EvalPlus leaderboard (DeepSeek-Coder-1.3B-base)](https://evalplus.github.io/leaderboard.html) |
@@ -43,6 +44,7 @@ Companion report for the general tasks: `compare_v0.md` (PR #21).
 | phi-2 | HumanEval+ | 45.10 | 43.90 | -1.20 | **PASS** | [EvalPlus leaderboard (phi-2-2.7B)](https://evalplus.github.io/leaderboard.html) |
 | phi-2 | MBPP | 64.00 | 62.43 | -1.57 | **PASS** | [EvalPlus leaderboard (phi-2-2.7B)](https://evalplus.github.io/leaderboard.html) |
 | phi-2 | MBPP+ | 54.20 | 51.32 | -2.88 | **FAIL** (known failure, [#335](https://github.com/theschoolofai/era-v5-lab/issues/335)) | [EvalPlus leaderboard (phi-2-2.7B)](https://evalplus.github.io/leaderboard.html) |
+| phi-2 | MBPP+ (Dec 2023 publisher protocol) | 54.20 | 54.23 | +0.03 | Explained | [Protocol check](protocol_check_334_335.md) |
 
 The `deepseek-coder-1.3b` and `phi-2` rows were registered on 25 Oct, after the first code FAILs and before either model was run, to check code scoring against a reference with a documented protocol (EvalPlus leaderboard: HumanEval+ v0.1.10, MBPP+ v0.2.0, greedy, direct completion). Selection criteria: base model, ungated, fits 8 GB in bf16, all four scores published.
 
@@ -66,7 +68,7 @@ The Qwen2.5 report ([arXiv 2412.15115](https://arxiv.org/abs/2412.15115), Table 
 ## Consistency with PR #21 (general tasks)
 
 - **Same weights.** Both reports run Qwen/Qwen2.5-1.5B. We pin `e5dfabbc`, the commit the Open LLM Leaderboard evaluated (our MMLU-Pro anchor); PR #21 pins `8faed761` (main). `model.safetensors`, the tokenizer and `generation_config.json` are identical. Only `config.json` (`max_position_embeddings` and `sliding_window`, 32768 → 131072, not reached at these prompt lengths) and `tokenizer_config.json` (`eos_token`) differ.
-- **Same scores.** On PR #21's eval-mini GSM8K items (the first 200, 5-shot), our harness scores 61.0 on an RTX 3070 Laptop (Windows) against PR #21's 61.5 on an M2 Pro (MPS).
+- **Same scores.** On PR #21's eval-mini GSM8K items (the first 200, 5-shot), our harness scores 61.0 on an 8 GB laptop GPU (Windows) against PR #21's 61.5 on a 32 GB Apple-silicon laptop (MPS).
 - So our eval-mini GSM8K for Qwen (100 seeded random items) differs from PR #21's because of which items were drawn, not the harness: one standard error is about 5 points at 100 items.
 - **Units differ.** Our `eval_mini_v0_code_indic.json` is in points (0–100); PR #21's `eval_mini_v0.json` stores fractions (0–1).
 
@@ -86,6 +88,6 @@ The Qwen2.5 report ([arXiv 2412.15115](https://arxiv.org/abs/2412.15115), Table 
 ## Limitations
 
 - Qwen's code anchors come from a table that names no harness; its one code FAIL (HumanEval+ −2.41) may be protocol, not a bug.
-- The leaderboard used a pinned lm-eval fork (commits `d4631ea6` / `121ee91`) on Linux GPUs; we use release 0.4.13 on Windows (RTX 3070 Laptop; MILU per-language rows on an RTX 4060 Ti 16 GB).
+- The leaderboard used a pinned lm-eval fork (commits `d4631ea6` / `121ee91`) on Linux GPUs; we use release 0.4.13 on Windows (an 8 GB laptop GPU; MILU per-language rows on a 16 GB desktop GPU).
 - Small models score close to chance (25%) on MILU's Indic languages, so MILU agreement is a weaker check than MMLU-Pro.
 - The MILU paper's `avg` column does not state its aggregation. We use the simple mean of the 11 languages, which reproduces the paper's 31.43 / 32.85; lm-eval's size-weighted mean would give 33.51 / 34.87. Per-language rows are still the primary check.

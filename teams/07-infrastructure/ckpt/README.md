@@ -165,6 +165,7 @@ keys are added without a schema change (TSAI, #899), a changed meaning gets a ne
 | `state_digest` | one hash over every tensor's name, dtype, shape and fingerprint | proof 1 |
 | `scalars` | every non-tensor value by name: per optimizer group `lr`, `base_lr` (the peak), betas, momentum, weight decay and the group's parameter names (added 28 Nov, #899) | proof 2; skipped when the key is absent (older checkpoints, DeepSpeed path) |
 | `probe_loss` | device class → bits of the probe-batch loss | proof 3 |
+| `optim_state_absent` | parameters the optimizer had never updated at the save (no state at all: an expert that saw no tokens), added 28 Nov (#945, no schema change, same terms as `scalars`) | strict key check: only these may lack optimizer state; they restore with none (AdamW step 0, no Muon buf). Any other missing state still fails (`StrictLoadError`), and so does a listed parameter whose state the checkpoint holds (T35). Older readers can ignore the key: without it a checkpoint with a never-updated parameter fails their strict key check (exit 78), never loads wrong state. A checkpoint written before the key skips the never-updated check |
 | `next_batch` | the loader's `next_batch_id()`: position and sha256 | proof 4 |
 | `frozen` | fingerprints of the frozen tensors | proof 5, and refused at save if they changed |
 | `loader_global` | true if every rank saved the same data position | a resharded restore needs it (else `ReshardError`) |
@@ -335,13 +336,23 @@ checksum S3 stored at upload and downloads nothing (TB-size checkpoints).
 | T13 | data-loader contract | our synthetic loader passes |
 | T14–T17 | fingerprints of sharded tensors, FSDP2 (GPU), real DTensors | equal to the full-tensor fingerprint |
 | T18–T23 | the DeepSpeed backend (`ds_ckpt.py`) | see `support/docs/deepspeed_impact.md` §1.12 |
+| T43 | the same state saved serially and with `V5_SAVE_THREADS=4` | same digest; the parallel save restores |
+| T44 | the probe loss of a bf16 model | computed in fp32: equals the fp32 cross-entropy, is not a bf16 value |
+| ZeRO-1 view | `ckpt/test_zero1_view.py`: ZeroMuon + ZeroAdamW + LogicalView (review repo code, cloned at a pinned commit by the test), 2 ranks, folder and moto S3 (started by the test) | resume bit-equal (serial, parallel, async); 2 → 1 restore continues the curve; reshard 2 → 3, 3 → 2, 2 → 4, 4 → 2 continues the curve; 2 GPUs over NCCL: resume bit-equal (`results/r3_checkpoints/zero1_nccl_2gpu.log`) |
 | T24 | a second attempt claims the run while the first still trains | the first one's next commit is refused; pointer stays the second's |
 | T25 | the same with two real trainer processes | the old one exits 78 `FencedError`; none of its commits land after the claim |
 | T26 | conditional writes, folder store and S3 emulator | old version loses; 60 parallel appends lose no line; 4 claims at once never share an epoch |
 | T27 | async save on CPU, slow writer, weights change right after `save()` | the checkpoint still restores exactly what was saved (we copy CPU tensors ourselves) |
 | T28 | a frozen table changed by training | the next save is refused; `latest.json` keeps the last good step |
+
+**Skipped on purpose (ZeRO-1 view):** the 4 S3 reshard tests (`test_zero1_reshard_to_another_world_size[s3-*]`)
+are skipped. Reshard is shown on the folder store only; S3 is covered by the resume and 2 → 1 tests. The 2 NCCL
+tests skip without 2 CUDA GPUs; their run on 2 GPUs is in `results/r3_checkpoints/zero1_nccl_2gpu.log`.
 | T29 | another embedding policy | resume refused (78), naming `embedding_policy_id` |
 | T30 | a loader reading another shard list | restore refused (`DataManifestError`) instead of training on other data |
+| T40 | step 2's upload fails, step 4's commits, then `wait()`; later step 8 fails | `True` with `earlier_failed` and a `checkpoint.earlier_failed` event (the newest save decides, from rank 0); `False` when the newest save failed |
+| T41 | torch raises `KeyError` loading optimizer state (torch before 2.14, a never-updated parameter) | `StrictLoadError` (78), not a crash the supervisor retries |
+| T42 | every committed checkpoint is damaged | `CheckpointError` text names the last cause (step and error), visible without `V5_EVENTS_DIR` |
 
 Run them from `teams/07-infrastructure`:
 
@@ -402,8 +413,9 @@ Full list with LOW / MEDIUM / HIGH thresholds: CK-01 … CK-20 in
 
 ## 13. Not tested yet (honest list)
 
-- **Truly sharded state** (FSDP/ZeRO-3, expert parallel). The test trainer uses DDP, where every rank holds a
-  full copy, so "4 ranks → 1" is the easy case. Needs Team 05's model (week 2).
+- **Sharded state under ZeRO-3 / FSDP** (open item; not planned for the first run, TSAI 4 Dec). The first run is
+  EP + ZeRO-1 with LogicalView sharded save: ZeRO-1 is tested (`ckpt/test_zero1_view.py`: same size bit-equal on CPU and on 2 GPUs,
+  2 → 1, and reshard 2 ↔ 3, 2 ↔ 4 on the folder store only; the 4 S3 reshard tests are skipped), expert parallel is not (`v5/dist/ep.py` is not in our review repository).
 - **Real S3 speed** on a multi-GB checkpoint (the emulator is in memory).
 - **Real GPU stall**: `support/tools/bench_save.py` on Kaggle's GPUs now, the GPU node in week 2.
 - Protected cadence N (Team 09), the RPO cap (instructor), model size (config due 31 Oct).

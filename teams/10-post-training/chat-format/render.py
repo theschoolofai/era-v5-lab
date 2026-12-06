@@ -266,10 +266,17 @@ def render(messages: list[dict], effort: str = "4k") -> str:
 
         if role == "assistant":
             body: list[str] = []
-            think = message.get("think") or ""
+            think = ""
+            for key in ("think", "reasoning_content", "reasoning"):
+                val = message.get(key)
+                if val is None or val == "":
+                    continue
+                if not isinstance(val, str):
+                    raise RenderError(f"message {index} {key} must be a string")
+                if val.strip():
+                    think = val.strip()
+                    break
             if think:
-                if not isinstance(think, str):
-                    raise RenderError(f"message {index} think must be a string")
                 _reject_specials(think, f"message {index} think")
                 body.append(f"{T['think']}\n{think}\n{T['think_end']}\n")
             for call in message.get("tool_calls") or []:

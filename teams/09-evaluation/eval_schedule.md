@@ -13,6 +13,12 @@ record. TSAI in G9, 11 Nov: "eval_schedule.md becomes its own file in week 3."
 How to read it: **Fact** lines give a source. **Proposal** lines are Team 9's choice, for TSAI to accept or change.
 **Open** lines wait for another team or TSAI; section 14 lists them with owners.
 
+**Lab 5 proposal, 28 Nov:** run `minibench_v1` under its own evaluation label on the separate eval worker. Keep the
+approved Tier A guard and its lag alarm active while the mini-benchmark is measured on the target hardware. Any cadence
+change needs TSAI's approval and matching alarm coverage. Use the same fixed quick profile for Team 10's rollout checks
+and the Team 12 quantized formats. Keep its continuous bpb in the metrics store and percentages in `eval_mini`. Three of
+its tasks wait for TSAI's approval for lab checkpoints. [Mini-benchmark card](results/minibench_v1_card.md)
+
 ## 1. Dates and gates
 
 | Date | Event | What evaluation must show |
@@ -177,6 +183,12 @@ Tier B is reported, with its label. A score above both means the checkpoint is n
 Team 9 reports it to TSAI at once.
 
 ### 5.3 The planned failure
+
+**Fact (dry run 2 record, #869; TSAI in G9, 28 Nov):** the run used the `kas_v2` head and made nine commits: step 0,
+seven saves 660–697 s apart, and the final step 1,221 (`commits.jsonl` sha256 `05a052c390e6f80b7303eacd3be9b284c9a6a430e38478be5880012f75a2e0e8`).
+The evaluation watcher did not run beside it. The commit log is
+enough for the watcher restart and monitoring replays. Scoring the real checkpoints needs TSAI's separately shared
+weights. [Run record](../05-architecture/results/dryrun2-1234/README.md)
 
 **Fact (Team 7, 19 Nov):** the planned failure is "SIGKILL between two commits, so the restore goes back to the last
 COMPLETE one". Team 7 owns the drill plan, and adds: "Dry run 2's planned failure only tests G7's path if #608 lands

@@ -1,0 +1,5 @@
+format,mode,prompt_id,scoring_rank,n_tokens,n_cont_tokens,rows_reused_in_cached_pass,score_cached,score_fresh,abs_diff_check3_quantity,max_position_abs_diff_in_continuation,abs_diff_fresh_vs_fresh_repeat,abs_diff_cached_vs_cached_repeat
+bf16,cpu,0,0,24,5,0,-1.573756,-1.573756,0.0,0.0,0.0,0.0
+bf16,cpu,1,1,21,2,19,-1.769972,-1.769972,0.0,0.0,0.0,0.0
+bf16,cpu,2,2,22,3,19,-6.749878,-6.749878,0.0,0.0,0.0,0.0
+bf16,cpu,3,3,21,2,19,-11.003317,-11.003317,0.0,0.0,0.0,0.0

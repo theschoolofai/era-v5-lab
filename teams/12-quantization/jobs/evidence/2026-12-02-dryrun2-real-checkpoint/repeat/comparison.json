@@ -1,0 +1,28 @@
+{
+ "granite": {
+  "gguf_sha256_identical": {
+   "bf16": true,
+   "Q8_0": true,
+   "Q6_K": true,
+   "Q5_K_M": true,
+   "Q4_K_M": true
+  },
+  "tests_identical": true,
+  "agreement_with_bf16_identical": true,
+  "per_prompt_text_hashes_compared": 500,
+  "per_prompt_text_hashes_different": 0
+ },
+ "ernie": {
+  "gguf_sha256_identical": {
+   "bf16": true,
+   "Q8_0": true,
+   "Q6_K": true,
+   "Q5_K_M": true,
+   "Q4_K_M": true
+  },
+  "tests_identical": true,
+  "agreement_with_bf16_identical": true,
+  "per_prompt_text_hashes_compared": 500,
+  "per_prompt_text_hashes_different": 0
+ }
+}
