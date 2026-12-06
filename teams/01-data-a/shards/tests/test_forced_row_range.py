@@ -216,6 +216,52 @@ def test_a_spec_with_other_strings_than_rows_says_so_and_does_not_skip_rows(tmp_
     assert longer == ["forced rows: the spec has 12 forced rows and 13 placeholder strings"]
 
 
+# --- the standalone verifier compares the summary's settings with its spec ----------------------------------------------------
+def recorded(spec_, **change):
+    """The settings run_shards.py records for a spec (the keys settings_problems compares), with some changed."""
+    return {"settings": {"vocab_size": spec_.vocab_size, "eos_id": spec_.eos_id, "special_start": spec_.special_start,
+                         "special_end": spec_.special_end, "forced_rows": spec_.forced_rows, "forced_start": spec_.forced_start,
+                         "forced_placeholders_sha256": vs.forced_placeholders_sha256(spec_), "tokenizer_sha256": spec_.tokenizer_sha256,
+                         **change}}
+
+
+def test_settings_that_are_the_specs_give_no_problems(tmp_path):
+    s = indic3_spec(tmp_path)
+    assert vs.settings_problems(recorded(s), s) == []
+
+
+@pytest.mark.parametrize("key, value", [("vocab_size", VOCAB - 1), ("eos_id", EOS_ID + 1), ("special_start", SPECIAL_START + 1), ("special_end", None),
+                                        ("forced_rows", 6), ("forced_start", FORCED_START + 1), ("forced_placeholders_sha256", "0" * 64),
+                                        ("tokenizer_sha256", "1" * 64)])
+def test_each_recorded_setting_that_differs_is_named(tmp_path, key, value):
+    s = indic3_spec(tmp_path)
+    assert vs.settings_problems(recorded(s, **{key: value}), s) == [
+        f"the summary's {key} is {value!r}, the spec given says {getattr(s, key) if hasattr(s, key) else vs.forced_placeholders_sha256(s)!r}"]
+
+
+def test_the_summary_may_not_record_a_setting_it_was_written_before(tmp_path):
+    """A summary from before forced rows, special_end or the vocabulary size existed is not refused for what it never recorded."""
+    s = indic3_spec(tmp_path)
+    old = recorded(s)
+    for key in ("forced_rows", "forced_start", "forced_placeholders_sha256", "special_end", "vocab_size", "eos_id", "special_start", "tokenizer_sha256"):
+        del old["settings"][key]
+    assert vs.settings_problems(old, s) == []
+    assert vs.settings_problems({"settings": {"forced_rows": FORCED_N}}, s) == []  # a summary of #1505: the count only, as the last ids
+
+
+@pytest.mark.parametrize("summary", [None, {}, {"settings": None}, {"settings": []}, {"settings": "x"}, [], "x"])
+def test_no_summary_or_no_settings_is_nothing_to_compare(tmp_path, summary):
+    assert vs.settings_problems(summary, indic3_spec(tmp_path)) == []
+
+
+def test_a_run_without_forced_rows_records_none_and_the_spec_has_none():
+    s = vs.make_spec(BASE_VOCAB, EOS_ID, "0" * 64, SPECIAL_START)
+    assert vs.settings_problems(recorded(s), s) == []
+    other = vs.make_spec(BASE_VOCAB, EOS_ID, "0" * 64, SPECIAL_START)._replace(forced_rows=3, forced_start=9)
+    assert [p.split(" is ")[0] for p in vs.settings_problems(recorded(s), other)] == [
+        "the summary's forced_rows", "the summary's forced_start", "the summary's forced_placeholders_sha256"]
+
+
 # --- end to end, at the full size of the final dictionary (V = 1,287,967) ------------------------------------------------------
 def build_indic3(path):
     """The stand-in tokenizer.json in indic3's layout: ids 0 to 1,131,071 ordinary (the reserved block 130,725 to 131,071 and the
@@ -342,6 +388,16 @@ def test_run_shards_records_the_range_and_refuses_another_list_on_resume(tmp_pat
     assert s["verified"] is True and s["settings"]["forced_rows"] == FORCED_N and s["settings"]["forced_start"] == FORCED_START
     assert s["settings"]["forced_placeholders_sha256"] == vs.forced_placeholders_sha256(the_spec(indic3))
     assert rs.main(argv) == 0  # the same range and the same list: the rerun is accepted
+    manifest = run / "pipeline_manifest.json"
+    summary = json.loads((tmp_path / "shards" / "shards_summary.json").read_text(encoding="utf-8"))
+    ok, _ = vs.verify(tmp_path / "shards", manifest, indic3, table(tmp_path), summary, spec=the_spec(indic3))
+    assert ok == []  # the standalone verifier, with the spec the run had
+    other_start, _ = vs.verify(tmp_path / "shards", manifest, indic3, table(tmp_path), summary, spec=the_spec(indic3, start=FORCED_START + 1))
+    assert f"the summary's forced_start is {FORCED_START}, the spec given says {FORCED_START + 1}" in other_start
+    swapped_spec = vs.make_spec(VOCAB, EOS_ID, sha(indic3), SPECIAL_START, BASE_VOCAB, FORCED_N, FORCED_START,
+                                str(spec_file(tmp_path, FORCED[1:2] + FORCED[:1] + FORCED[2:], name="swapped_for_verify.json")))
+    other_list, _ = vs.verify(tmp_path / "shards", manifest, indic3, table(tmp_path), summary, spec=swapped_spec)
+    assert any(p.startswith("the summary's forced_placeholders_sha256 is ") for p in other_list)
     swapped = spec_file(tmp_path, FORCED[1:2] + FORCED[:1] + FORCED[2:], name="swapped.json")  # same count, another list
     other = argv[:argv.index("--forced-placeholders") + 1] + [str(swapped)] + argv[argv.index("--forced-placeholders") + 2:]
     with pytest.raises(SystemExit, match="was made with"):

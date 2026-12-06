@@ -33,7 +33,9 @@ For each shard:
 With a summary (shards_summary.json in --out): the shards it lists as written are the shards in --out, with its docs and
 tokens; a written part's tokenizer_sha256 (R5) is its shards' manifests' and the summary settings'. An entry written
 before R5 has none; in a summary written with R5 (its settings record header_sha256_slots) a written part without one is
-named. Needs numpy, pyarrow and tokenizers (no torch).
+named. The summary's recorded settings (vocab size, EOS id, special start and end, forced rows with their start and strings, tokenizer
+sha256) must be the spec given: a rerun of run_shards.py refuses other settings, and this check does the same later, on its own. A setting
+the summary does not record (a summary from before it existed) is not compared. Needs numpy, pyarrow and tokenizers (no torch).
 """
 import sys
 sys.dont_write_bytecode = True
@@ -225,6 +227,19 @@ def special_ids(tok, spec):
     spec.special_start to spec.special_end, or to the end of the vocabulary (when there is one)."""
     block = range(spec.special_start, spec.special_end or spec.vocab_size) if spec.special_start is not None else ()
     return {i for i, t in tok.get_added_tokens_decoder().items() if t.special} | {spec.eos_id} | set(block)
+
+
+RECORDED_SPEC_FIELDS = ("vocab_size", "eos_id", "special_start", "special_end", "forced_rows", "forced_start", "tokenizer_sha256")  # a ShardSpec's fields that run_shards.py records
+
+
+def settings_problems(summary, spec):
+    """What the summary's recorded settings (run_shards.py's settings_of) say differently from the spec given, one line each. A
+    setting the summary does not record (a summary from before it existed) is not compared; no summary, or no settings: none."""
+    rec = summary.get("settings") if isinstance(summary, dict) else None
+    if not isinstance(rec, dict):
+        return []
+    have = {**{k: getattr(spec, k) for k in RECORDED_SPEC_FIELDS}, "forced_placeholders_sha256": forced_placeholders_sha256(spec)}
+    return [f"the summary's {k} is {rec[k]!r}, the spec given says {have[k]!r}" for k in have if k in rec and rec[k] != have[k]]
 
 
 def summary_shards(summary):
@@ -455,6 +470,8 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
         check_shard(out, sid, m, ctx, bad, hashes)
 
     if summary is not None:
+        for p in settings_problems(summary, spec):
+            bad(None, p)
         listed = summary_shards(summary)
         for sid in sorted(set(listed) - set(manifests)):
             bad(sid, "the summary lists it as written, but there is no shard manifest for it")
