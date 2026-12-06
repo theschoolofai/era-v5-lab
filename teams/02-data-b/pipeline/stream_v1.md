@@ -247,7 +247,8 @@ are not in the file: no part manifest records them yet. The file's `to_add` line
 
 The piece's sha256 of a `.txt` part (TSAI on #1511): Team 4's converter (`teams/04-ke2/txt_pieces/txt_to_part.py`) writes
 `piece_sha256`, the sha256 of the byte-range piece's own bytes as downloaded, into its claim; `clean_job.py` keeps it in
-the claim it records, so it is in the part manifest's `clean.claim`; and `done_record()` puts it in the done marker as
+the claim it records, Team 1's `shards/provenance.py` copies it into the part manifest's `clean.claim`; and
+`done_record()` puts it in the done marker as
 `piece_sha256`, so the hash can be checked after download. Every part manifest of the part must give the same 64 hex, or
 the part fails like a bad pin. A part whose claim has none (a parquet Hub file) gets no such key.
 
