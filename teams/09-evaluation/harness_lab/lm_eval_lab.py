@@ -20,7 +20,11 @@ Speed (course rule of 13 Nov: batched operations, no Python loop over tokens, no
     # what the watcher runs for each checkpoint (Tier A = the freeze set; Tier B = the labelled diagnostics)
     python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <remote_root>/<run_id> --step <N> --device cuda \\
         --scorer lm_eval_lab:team5 --out <file> --model-config <arm.yaml | manifest.json> --tokenizer <tokenizer.json> \\
-        --tokenizer-sha256 <sha256> --byte-table <raw table .npz> --tier A --hf-home <HF cache> --offline
+        --tokenizer-sha256 <sha256> --byte-table <raw table .npz> --tier A --max-batch-tokens 16384 \\
+        --hf-home <HF cache> --offline
+
+--max-batch-tokens has no default (a stage value, TSAI's rule of 6 Dec). 16384 was the fastest of 16384, 32768 and
+65536 on a 16 GB GPU, with identical scores; a row longer than the value gets a forward pass of its own.
 
 Before the export, the checkpoint is checked against its run's manifest.json: for --team5-run the folder's own, whose
 config.model the model settings must equal; for a store the --model-config file, which must name the store's run_id.
@@ -103,8 +107,9 @@ def start_token(artifacts, rule: str, vocab: int | None = None) -> int:
 
 
 class LabLM(LM):
-    def __init__(self, model, artifacts, block_size: int, device, bf16: bool, max_batch_tokens: int = 16384,
+    def __init__(self, model, artifacts, block_size: int, device, bf16: bool, max_batch_tokens: int,
                  head_rows: int | None = None, start: int | None = None):
+        # max_batch_tokens has no default: a stage value, given at run time (TSAI's rule, 6 Dec)
         super().__init__()
         self.model, self.art, self.block = model, artifacts, int(block_size)
         self._device = torch.device(device)    # lm_eval's LM exposes it as the read-only property `device`
@@ -619,6 +624,8 @@ def team5(argv: list[str]) -> Team5Scorer:
     ap.add_argument("--offline", action="store_true", help="no network: HF_DATASETS_OFFLINE=1 and HF_HUB_OFFLINE=1")
     ap.add_argument("--rule", choices=RULES, default="production",
                     help="start of every scored sequence: production (default; EOS 130822, as val_bpb.py) or lab (BOS, #1296/#1413)")
-    ap.add_argument("--max-batch-tokens", type=int, default=16384, help="padded tokens per forward pass")
+    ap.add_argument("--max-batch-tokens", type=int, required=True,
+                    help="padded tokens per forward pass (no default: a stage value; 16384 was the fastest measured on a "
+                         "16 GB GPU, with the same scores as 32768 and 65536)")
     ap.add_argument("--limit", type=int, help="TEST ONLY: first N items per task (N per subject for MMLU)")
     return Team5Scorer(ap.parse_args(argv))
