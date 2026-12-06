@@ -43,7 +43,21 @@ It runs `builder/dump_tables_indic3.py` with FLOOR=20000 DEV=40000 BEN=20000 (ru
 
 ## Forced rows
 Matched first, leftmost, optional single leading space, never merged. See DICT_FACTS_FOR_TEAM3_6Dec.md for the encoder behaviour.
-Packaging requirement (Team 9 and Team 5, 6 Dec): any tokenizer.json exported from this dictionary must write every row in the byte-level alphabet (space byte 0x20 as U+0120) and carry the six leading-space forced rows (ids 1131078 to 1131083) as "Ġ<EMAIL>" and so on, or as added tokens with exact content; a vocabulary entry with a plain space stops Team 5's loader. The packaging script should get a check for this (TO CONFIRM against the loader).
+Packaging requirement for any tokenizer.json export (tested 6 Dec against Team 5's `raw_token_bytes`, same rules in Team 4's loader): an added token is read as the literal UTF-8 of its content, a vocabulary piece through the byte-level alphabet where U+0120 is the space byte. So the six leading-space rows (ids 1131078 to 1131083, bytes 8, 8, 10, 7, 5, 9) are written either as added tokens with the plain-space content " <EMAIL>" and so on (normalized, lstrip, rstrip, single_word all false), or as vocabulary pieces "\u0120<EMAIL>" with no added token. Wrong: an added token with U+0120 in its content (9 bytes instead of 8), the same id as both vocabulary piece and added token, or a plain space in a vocabulary piece (loader error). The six rows without a space are 7, 7, 9, 6, 4, 8 bytes and work in either form. The packaging script should check that both paths give the same bytes per id (TO DO: the export script of the final tokenizer.json is not written yet; see DICT_FACTS_FOR_TEAM3_6Dec.md section 6).
+
+## Step 5. Exports for the teams that read the bytes of every id
+- `package/export_byte_table.py UNITS_BYTES.pkl OUTDIR` writes the plain byte table (`byte_table_lengths.u8`, `byte_table_bytes.bin`, `byte_table_offsets.u32`, `byte_table.sha256`; sha256 of the final dictionary's three files in `docs/byte_table.sha256`). `load_byte_table(dir)` in the same file reads it with numpy only. Team 4's table builder and Team 5's head and embedding read this table; the pickle `units_bytes.pkl` stays an internal build file.
+- `package/export_tokenizer_json.py BYTE_TABLE_DIR BASE_TOKENIZER_P1536.json OUTDIR` writes a tokenizer.json for the 1,202,479 distinct row strings (base pieces, new pieces in the byte-level alphabet, the 8 forced rows without a duplicate as added tokens with plain content, form B) and `duplicate_rows.tsv` for the 85,488 rows that repeat the bytes of an earlier row (a tokenizer.json cannot hold two ids for one string).
+- `package/check_exports.py BYTE_TABLE_DIR EXPORT_DIR TEAM5_RAW_VOCAB_PY TEAM4_SRC_DIR` runs the real `raw_token_bytes` of Team 5 and `raw_bytes_for_id` of Team 4 on every id with an entry and compares with the byte table. Result on the final dictionary: 1,202,479 ids checked, 0 mismatches against each, 85,488 duplicates listed by design, Hugging Face tokenizers loads the file.
+- Derivation and regeneration (nothing here is pinned in the manifest): the three byte-table files and `duplicate_rows.tsv` are derived from `tables/units_bytes.pkl` of the final package, whose sha256 is in `MANIFEST.json`, by the two export scripts. `dictionary_sha256` stays 12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584 and is not changed by them. To regenerate and compare with `docs/byte_table.sha256`:
+```bash
+python3 package/export_byte_table.py <package>/tables/units_bytes.pkl <out_bt>
+python3 package/export_tokenizer_json.py <out_bt> <tokenizer_p1536.json> <out_tj>
+python3 package/check_exports.py <out_bt> <out_tj> <teams/05-architecture/harness/week2/raw_vocab.py> <teams/04-ke2/src>
+sha256sum <out_bt>/byte_table_*     # must equal docs/byte_table.sha256
+sha256sum <out_tj>/duplicate_rows.tsv   # adf36a81e97edbc4fb9f19b8b68ba56eb6d3aee6f8f07ae40af43f7b9c678640
+```
+`docs/duplicate_rows.tsv` (85,488 lines, 1,144,732 bytes) is in the PR; `tokenizer.json` (about 37 MB, sha256 e8bfb0e9f4d84c766dd12e54dfb9fab1d6b5ad2c56d814e8a5fd8e663b5d578b as produced on 6 Dec 2026) and the three `.bin`/`.u8`/`.u32` byte-table files (about 22 MB) are release files after the licence check, not in the PR. The units_bytes.pkl is an internal build file and is never loaded by readers (a pickle runs code when loaded).
 
 ## Not in this PR
 The dictionary archive, the encoder binary, the 11 forced-row test texts and the licence table of the build text. Each is published after the licence check, with its sha256 recorded here.
