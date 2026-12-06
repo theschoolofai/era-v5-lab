@@ -89,7 +89,7 @@ sys.path.insert(0, str(REPO / "teams" / "06-performance"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import provenance  # noqa: E402
 from validation_slice import SLICE_RULE, VALIDATION_SEED, in_slice, slice_problem  # noqa: E402,F401  (run_shards.py uses them from here)
-from verify_shards import EOS_NAME, SHA_SLOTS, add_spec_arguments, header_sha, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
+from verify_shards import EOS_NAME, SHA_SLOTS, add_spec_arguments, forced_row_problems, header_sha, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
 from dataio.loader import HEADER_BYTES, MAGIC, VERSION, open_shard  # noqa: E402
 
 BATCH = 256
@@ -138,6 +138,9 @@ def load_tokenizer(path, spec, any_tokenizer):
             sys.exit(f"{path}: the token at the EOS id {spec.eos_id} is {tok.id_to_token(spec.eos_id)!r}, not {EOS_NAME!r}. --any-tokenizer is for tests only.")
     if tok.get_vocab_size(with_added_tokens=True) != spec.vocab_size:
         sys.exit(f"{path}: vocab {tok.get_vocab_size(with_added_tokens=True)}, not the {spec.vocab_size} given with --vocab-size")
+    problems = forced_row_problems(tok, spec)
+    if problems:
+        sys.exit(f"{path}: " + "; ".join(problems))
     return tok, got, special_ids(tok, spec)
 
 
