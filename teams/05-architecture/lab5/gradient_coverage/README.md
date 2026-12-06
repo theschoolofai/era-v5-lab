@@ -17,8 +17,11 @@ python -m pytest teams/05-architecture/tests/test_lab5_grad_coverage.py
   reason and the two lists are identical; 1 otherwise.
 - States: `none` (grad is None), `zero` (all elements exactly 0), `ok`. Exactly-zero only. A near-zero gradient (about 1e-10) counts as
   covered; that is the router-row case sourav dhar raised on #892, which this check cannot see by design.
-- Built-in reason: an expert that received 0 tokens in the batch has an all-zero gradient (checked against the recorded expert load).
-  Anything else needs `--allow REGEX=REASON`, or it prints **UNEXPLAINED**.
+- Built-in reason: an expert that received 0 tokens in the batch has an all-zero gradient, and it is explained only when its recorded load
+  is exactly 0. A document mask can also zero a target (and so a gradient) without an expert load of 0; that case is not explained
+  automatically. Anything else needs `--allow REGEX=REASON`, or it prints **UNEXPLAINED**.
+- Every run also prints the smallest non-zero max |grad| among covered parameters (and its name; `smallest_nonzero_grad` in the JSON), so a
+  near-zero gradient is visible even though only exactly-zero counts as uncovered.
 - For another fast path, pass any dotted config override (`--fast model.moe.xxx=true`), or use the library calls with your own step function.
 
 ## What was run, and what was not

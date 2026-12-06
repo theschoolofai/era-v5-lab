@@ -58,11 +58,31 @@ class ScanTests(unittest.TestCase):
         self.assertIsNone(by["dead.weight"])
 
 
+class ReportingTests(unittest.TestCase):
+    def test_smallest_nonzero_is_the_smallest_covered_gradient(self):
+        r = {"p": {"state": gc.OK, "numel": 1, "grad_abs_max": 0.5},
+             "q": {"state": gc.OK, "numel": 1, "grad_abs_max": 1e-9},
+             "z": {"state": gc.ZERO, "numel": 1, "grad_abs_max": 0.0},
+             "n": {"state": gc.NONE, "numel": 1, "grad_abs_max": None}}
+        self.assertEqual(gc.smallest_nonzero(r), {"name": "q", "grad_abs_max": 1e-9})
+        self.assertIsNone(gc.smallest_nonzero({"z": r["z"], "n": r["n"]}))
+
+    def test_empty_override_value_does_not_crash(self):
+        cfg = {"model": {"foo": 1}}
+        gc._set(cfg, "model.foo=")
+        self.assertEqual(cfg["model"]["foo"], "")
+        gc._set(cfg, "model.foo=0.5")
+        self.assertEqual(cfg["model"]["foo"], 0.5)
+
+
 class Team5ModelTests(unittest.TestCase):
     def test_eager_and_sdpa_cover_the_same_parameters(self):
         res = gc.run(["model.attn_impl=sdpa"], [])
         self.assertEqual(res["differences"], [])
         self.assertEqual(res["off"], res["on"])
+        for label in ("off", "on"):
+            self.assertGreater(res["smallest_nonzero_grad"][label]["grad_abs_max"], 0)
+        self.assertIn("Smallest non-zero max |grad|", gc.render(res, ["model.attn_impl=sdpa"]))
 
     def test_expert_with_no_tokens_is_explained_by_its_load(self):
         # Loss-free balancer on, one expert's selection bias very negative: it gets 0 tokens, so its gradient is all zero.

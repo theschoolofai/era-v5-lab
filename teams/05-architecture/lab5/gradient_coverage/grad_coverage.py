@@ -55,6 +55,17 @@ def uncovered(result):
     return {n: r["state"] for n, r in result.items() if r["state"] != OK}
 
 
+def smallest_nonzero(result):
+    """The covered parameter with the smallest non-zero max |grad|: {"name", "grad_abs_max"}, or None if nothing is covered.
+
+    Exactly-zero is the only thing `scan` flags, so this makes a near-zero gradient visible in every run."""
+    live = [(r["grad_abs_max"], n) for n, r in result.items() if r["state"] == OK]
+    if not live:
+        return None
+    value, name = min(live)
+    return {"name": name, "grad_abs_max": value}
+
+
 def compare(off, on):
     """Parameters whose coverage state differs between the two runs (or exists in only one)."""
     diffs = []
@@ -106,7 +117,7 @@ def _set(cfg, dotted):
     *path, leaf = key.split(".")
     for part in path:
         node = node[part]
-    node[leaf] = json.loads(value) if value[:1] in '0123456789-[{"tf' else value
+    node[leaf] = json.loads(value) if value and value[:1] in '0123456789-[{"tf' else value
 
 
 def build(overrides=(), seed=1234, batch=2, length=8):
@@ -158,6 +169,7 @@ def run(fast, allow, seed=1234):
         "on": report(results["on"], allow, loads["on"]),
         "differences": compare(results["off"], results["on"]),
         "trainable": {k: len(v) for k, v in results.items()},
+        "smallest_nonzero_grad": {k: smallest_nonzero(v) for k, v in results.items()},
     }
 
 
@@ -170,6 +182,9 @@ def render(res, fast):
             lines += ["| parameter | state | numel | why allowed |", "|---|---|---:|---|"]
             lines += [f"| `{r['name']}` | {r['state']} | {r['numel']} | {r['reason'] or '**UNEXPLAINED**'} |" for r in rows]
             lines.append("")
+        s = res["smallest_nonzero_grad"][label]
+        if s:
+            lines += [f"Smallest non-zero max |grad| among covered parameters: {s['grad_abs_max']:.3e} (`{s['name']}`).", ""]
     d = res["differences"]
     lines += [f"## Difference between the two lists: {len(d)}", ""]
     lines += [f"- `{x['name']}`: off={x['off']}, on={x['on']}" for x in d] or ["Identical."]
