@@ -44,7 +44,8 @@ SKIP = ["*.bin", "*.idx.npy", "*.json"]  # the check stage's copies of the shard
 REV = ("[pathlib.Path(sys.argv[2], f.name + '.rev').write_bytes(f.read_bytes()[::-1]) "
        "for f in pathlib.Path(sys.argv[1]).iterdir()]")
 KNOWN = {"ind-xx-fw2": "shared"}  # the packs of the tests' own shards: not in the repository's source list
-_run = sv.run
+# run refuses a part whose pack is not in the source list, so the tests run with a copy of it plus KNOWN (setUpModule)
+_run, _sources = sv.run, sv.DEFAULT_SOURCES
 # T02 R1 condition 2: the done marker's pins come from the manifests that the last stage writes. The test stages above
 # (check, rev, copy) write none, so their runs record no pins (NO_PINS), and main() gets the same stub and a fixed commit
 # (setUpModule): the test checkout may have changes. DoneRecord tests the real done_record and script_commit_of.
@@ -59,10 +60,12 @@ def NO_PINS(out):
 def setUpModule():
     sv.done_record = lambda out, script_commit: {}
     sv.script_commit_of = lambda folder=sv.HERE: COMMIT
+    sv.DEFAULT_SOURCES = write_sources(tempfile.mkdtemp(), {**sv.source_workers(_sources), **KNOWN})
 
 
 def tearDownModule():
-    sv.done_record, sv.script_commit_of = _done_record, _script_commit_of
+    shutil.rmtree(sv.DEFAULT_SOURCES.parent)
+    sv.done_record, sv.script_commit_of, sv.DEFAULT_SOURCES = _done_record, _script_commit_of, _sources
 
 
 def RUN(*a, **kw):
@@ -644,7 +647,7 @@ class RunWithDownloads(unittest.TestCase):
         for i in range(3):
             d = blob(5000, seed=i + 3)
             url = self.hub.add(f"/p{i}.bin", d)
-            self.parts.append({"part": f"p{i}", "worker": "shared", "files": [{"name": "d.bin", "url": url, "bytes": len(d),
+            self.parts.append({"part": f"ind-xx-fw2--p{i}", "worker": "shared", "files": [{"name": "d.bin", "url": url, "bytes": len(d),
                                                            "sha256": hashlib.sha256(d).hexdigest()}]})
         self.queue.write_text("".join(json.dumps(p) + "\n" for p in self.parts), encoding="utf-8")
         self.events = []
@@ -664,19 +667,19 @@ class RunWithDownloads(unittest.TestCase):
         c = self.run_(part_retries=2)
         self.assertEqual(c, {"done": 2, "failed": 1, "skipped": 0, "claimed_elsewhere": 0})
         self.assertEqual(len(self.hub.res["/p1.bin"].requests), 3)  # 1 try and 2 retries
-        st = self.store.get_json("state/p1.json")
+        st = self.store.get_json("state/ind-xx-fw2--p1.json")
         self.assertEqual((st["status"], st["attempt"]), ("failed", 3))
-        self.assertFalse(self.store.exists("done/p1.json"))
-        self.assertEqual(self.store.get_json("claims/p1.json")["status"], "released")  # given up: another worker may try
+        self.assertFalse(self.store.exists("done/ind-xx-fw2--p1.json"))
+        self.assertEqual(self.store.get_json("claims/ind-xx-fw2--p1.json")["status"], "released")  # given up: another worker may try
 
     def test_a_part_that_fails_once_and_then_works_ends_done(self):
         self.hub.res["/p0.bin"].script = [{"status": 404}]
         c = self.run_(part_retries=2)
         self.assertEqual(c, {"done": 3, "failed": 0, "skipped": 0, "claimed_elsewhere": 0})
-        self.assertEqual(self.store.get_json("state/p0.json")["attempt"], 2)
+        self.assertEqual(self.store.get_json("state/ind-xx-fw2--p0.json")["attempt"], 2)
         # the retry came after the other parts
         order = [m.split()[1].rstrip(":") for m in self.events if m.startswith("done ")]
-        self.assertEqual(order, ["p1", "p2", "p0"])
+        self.assertEqual(order, ["ind-xx-fw2--p1", "ind-xx-fw2--p2", "ind-xx-fw2--p0"])
 
     def test_part_retries_zero_drops_the_part_at_once(self):
         self.hub.res["/p2.bin"].script = [{"status": 404}]
@@ -1703,6 +1706,45 @@ class WorkerClass(unittest.TestCase):
         with self.assertRaisesRegex(sv.WorkerClassError, "its pack code-go is tsai-only"):
             sv.check_worker_class(shard, "shared", "s3://b/corpus/shared/", sv.known_workers())
 
+    def test_a_pack_that_is_not_in_the_source_list_is_refused_by_run(self):
+        """Lab 6 store guard: a pack the source list does not have has no known class, whatever its tag says. Refused
+        (run, dry run, the command line) before the store or the work folder is touched; the packs in the list pass."""
+        line = sv.read_queue(self.queue(["ind-pa-fw2"]))[0]
+        q = self.tmp / "unknown.jsonl"
+        for pid, cls, seg in (("nvidia-new--a.parquet", "shared", "shared"), ("nvidia-new--a.parquet", "tsai-only", "private"),
+                              ("nvidia-new-train-000000", "shared", "shared"),  # a --sha256sums shard id
+                              ("nvidia-new-a.parquet", "shared", "shared")):  # an id of neither form: no pack
+            q.write_text(json.dumps(dict(line, part=pid, worker=cls)) + "\n", encoding="utf-8")
+            for dry in ([], ["--dry-run"]):
+                rc, out, err = self.cli(q, self.tmp / "s3" / "corpus" / seg, cls, *dry)
+                self.assertEqual((rc, out), (2, ""), pid)
+                self.assertIn(f"refused: part {pid}: its pack ", err)
+                self.assertIn("is not in source_list_v1.csv, so its worker class is unknown", err)
+            with self.assertRaisesRegex(sv.WorkerClassError, f"part {pid}: its pack .* is not in source_list_v1.csv"):
+                sv.run(q, sv.LocalStore(self.tmp / "s3" / "corpus" / seg), [], self.tmp / "work", worker_class=cls,
+                       record=NO_PINS, upload=["*.rev"])
+        self.assertFalse((self.tmp / "s3").exists())
+        self.assertFalse((self.tmp / "work").exists())
+        for pid, cls, seg in (("ind-pa-fw2--x.parquet", "shared", "shared"), ("code-go--x.parquet", "tsai-only", "private")):
+            sv.check_worker_class([dict(line, part=pid, worker=cls)], cls, f"s3://b/corpus/{seg}/", sv.known_workers())
+
+    def test_without_the_source_list_run_checks_the_queue_tag_only(self):
+        """No source_list_v1.csv next to the script (a worker with the script only): run warns and checks the tag only,
+        so an unknown pack tagged shared runs on a shared store; a tsai-only tag there is still refused."""
+        line = sv.read_queue(self.queue(["ind-pa-fw2"]))[0]
+        q, store, logs = self.tmp / "unknown.jsonl", sv.LocalStore(self.tmp / "s3" / "corpus" / "shared"), []
+        q.write_text(json.dumps(dict(line, part="nvidia-new--a.parquet")) + "\n", encoding="utf-8")
+        stages = json.loads(self.stages.read_text())["stages"]
+        with unittest.mock.patch.object(sv, "DEFAULT_SOURCES", self.tmp / "no" / "source_list_v1.csv"):
+            c = sv.run(q, store, stages, self.tmp / "work", worker_class="shared", record=NO_PINS, upload=["*.rev"],
+                       idle_shutdown=0, poll=0, log=logs.append, worker_id="w")
+            self.assertEqual(c["done"], 1)
+            self.assertIn("is not there: the parts' worker class is checked against the queue tag only", logs[0])
+            q.write_text(json.dumps(dict(line, part="nvidia-new--b.parquet", worker="tsai-only")) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(sv.WorkerClassError, "1 of 1 queue parts are not shared"):
+                sv.run(q, store, stages, self.tmp / "work", worker_class="shared", record=NO_PINS, upload=["*.rev"],
+                       idle_shutdown=0, poll=0, log=logs.append, worker_id="w")
+
     def test_a_sha256sums_queue_holds_only_the_shards_of_its_class(self):
         """sample-1pct holds tsai-only packs (code-go) and shared ones (ind-pa-fw2): one queue per class, each runs."""
         src = self.tmp / "sample"
@@ -1846,7 +1888,7 @@ class UploadGuard(unittest.TestCase):
         self.work = self.tmp / "work"
         self.src = self.tmp / "rawfile.txt"
         self.src.write_bytes(b"raw text, not for the store\n")
-        self.part = {"part": "p1", "worker": "shared", "files": [
+        self.part = {"part": "ind-xx-fw2--p1", "worker": "shared", "files": [
             {"name": "rawfile.txt", "url": str(self.src), "bytes": self.src.stat().st_size,
              "sha256": sv.sha256_file(self.src)}]}
         self.q = self.tmp / "q.jsonl"
@@ -1867,7 +1909,7 @@ class UploadGuard(unittest.TestCase):
 
     def left_local(self):
         """What is left in the part's work folder: only the stage log, once the part is given up."""
-        d = self.work / "p1"
+        d = self.work / "ind-xx-fw2--p1"
         return sorted(x.relative_to(d).as_posix() for x in d.rglob("*")) if d.exists() else []
 
     def keys(self):
@@ -1879,7 +1921,7 @@ class UploadGuard(unittest.TestCase):
         c, logs = self.run_(copy, ["*.bin", "*.json"])  # rawfile.txt is not on the list: nothing to upload
         self.assertEqual(c["failed"], 1)
         self.assertEqual(self.keys(), [])
-        self.assertIn("output rawfile.txt matches neither the upload list", self.store.get_json("state/p1.json")["error"])
+        self.assertIn("output rawfile.txt matches neither the upload list", self.store.get_json("state/ind-xx-fw2--p1.json")["error"])
         self.assertEqual(self.left_local(), ["00-s.log"])  # given up: raw and outputs deleted, the stage log kept
 
     def test_a_copy_with_an_allowed_name_is_refused_by_its_sha256(self):
@@ -1887,9 +1929,9 @@ class UploadGuard(unittest.TestCase):
         c, logs = self.run_(copy, ["*.bin", "*.json"])
         self.assertEqual(c["failed"], 1)
         self.assertEqual(self.keys(), [])  # not even the harmless shard.json: nothing of the part is uploaded
-        err = self.store.get_json("state/p1.json")["error"]
+        err = self.store.get_json("state/ind-xx-fw2--p1.json")["error"]
         self.assertIn("refused to upload shard.bin: the same bytes (sha256) as a downloaded file", err)
-        self.assertFalse(self.store.exists("done/p1.json"))
+        self.assertFalse(self.store.exists("done/ind-xx-fw2--p1.json"))
         self.assertEqual(self.left_local(), ["00-s.log"])
 
     def test_an_output_on_neither_list_fails_the_part_and_nothing_is_uploaded(self):
@@ -1897,10 +1939,10 @@ class UploadGuard(unittest.TestCase):
         c, logs = self.run_(st, ["*.bin"], skip=["*.log"])
         self.assertEqual(c["failed"], 1)
         self.assertEqual(self.keys(), [])
-        self.assertIn("output notes.txt matches neither", self.store.get_json("state/p1.json")["error"])
+        self.assertIn("output notes.txt matches neither", self.store.get_json("state/ind-xx-fw2--p1.json")["error"])
         c, logs = self.run_(st, ["*.bin"], skip=["*.txt"])  # once it is on the skip list, the part is done
         self.assertEqual(c["done"], 1)
-        self.assertEqual(self.keys(), ["out/p1/a.bin"])
+        self.assertEqual(self.keys(), ["out/ind-xx-fw2--p1/a.bin"])
 
     def test_a_symlink_in_the_output_fails_the_part(self):
         other = self.tmp / "elsewhere.bin"  # say, the next part's raw file in the prefetch slot
@@ -1908,7 +1950,7 @@ class UploadGuard(unittest.TestCase):
         c, logs = self.run_(self.stage(f"(o / 'y.bin').symlink_to({str(other)!r})"), ["*.bin"])
         self.assertEqual(c["failed"], 1)
         self.assertEqual(self.keys(), [])
-        self.assertIn("symlink", self.store.get_json("state/p1.json")["error"])
+        self.assertIn("symlink", self.store.get_json("state/ind-xx-fw2--p1.json")["error"])
 
     def test_the_input_sha256_is_taken_before_the_stages_run(self):
         """A source with no published sha256: a stage that copies its input and then changes the input is refused."""
@@ -1920,8 +1962,8 @@ class UploadGuard(unittest.TestCase):
         self.assertEqual(self.keys(), [])
 
     def test_a_part_given_up_after_failed_claims_loses_its_raw_files(self):
-        (self.work / "p1" / "raw").mkdir(parents=True)
-        (self.work / "p1" / "raw" / "rawfile.txt").write_bytes(b"left by an earlier try")
+        (self.work / "ind-xx-fw2--p1" / "raw").mkdir(parents=True)
+        (self.work / "ind-xx-fw2--p1" / "raw" / "rawfile.txt").write_bytes(b"left by an earlier try")
 
         def denied(key, obj):
             raise RuntimeError("AccessDenied (simulated, on the claim put)")
@@ -1929,15 +1971,15 @@ class UploadGuard(unittest.TestCase):
         c = sv.run(self.q, self.store, self.stage("pass"), self.work, worker_class="shared", record=NO_PINS, upload=["*.bin"],
                    idle_shutdown=1, poll=0, log=lambda m: None, worker_id="w")
         self.assertEqual(c["failed"], 1)
-        self.assertFalse((self.work / "p1").exists())
+        self.assertFalse((self.work / "ind-xx-fw2--p1").exists())
 
     def test_a_part_done_elsewhere_loses_its_leftover_raw_files(self):
-        (self.work / "p1" / "raw").mkdir(parents=True)
-        (self.work / "p1" / "raw" / "rawfile.txt").write_bytes(b"half")
-        self.store.put_json("done/p1.json", {"part": "p1"})  # another worker finished it
+        (self.work / "ind-xx-fw2--p1" / "raw").mkdir(parents=True)
+        (self.work / "ind-xx-fw2--p1" / "raw" / "rawfile.txt").write_bytes(b"half")
+        self.store.put_json("done/ind-xx-fw2--p1.json", {"part": "ind-xx-fw2--p1"})  # another worker finished it
         c, logs = self.run_(self.stage("pass"), ["*.bin"])
         self.assertEqual(c["skipped"], 1)
-        self.assertFalse((self.work / "p1").exists())
+        self.assertFalse((self.work / "ind-xx-fw2--p1").exists())
 
     def test_a_file_without_a_published_sha256_is_hashed_for_the_check(self):
         self.part["files"][0]["sha256"] = ""  # HPLT, Nemotron-CC: bytes only at download
@@ -1952,11 +1994,11 @@ class UploadGuard(unittest.TestCase):
                         "(o / 'sub').mkdir(); (o / 'sub' / 'b.bin').write_bytes(b'bb')")
         c, logs = self.run_(st, ["*.bin", "*.idx.npy"], skip=["*.log"])
         self.assertEqual(c["done"], 1)
-        self.assertEqual(self.keys(), ["out/p1/a.bin", "out/p1/a.idx.npy", "out/p1/sub/b.bin"])
-        self.assertEqual(self.store.get_json("state/p1.json")["left_out"], ["debug.log"])
-        self.assertIn("p1: not uploaded (on the skip list): debug.log", logs)
-        self.assertFalse((self.work / "p1").exists())  # done: everything local deleted
-        self.assertEqual([o["key"] for o in self.store.get_json("done/p1.json")["outputs"]], self.keys())
+        self.assertEqual(self.keys(), ["out/ind-xx-fw2--p1/a.bin", "out/ind-xx-fw2--p1/a.idx.npy", "out/ind-xx-fw2--p1/sub/b.bin"])
+        self.assertEqual(self.store.get_json("state/ind-xx-fw2--p1.json")["left_out"], ["debug.log"])
+        self.assertIn("ind-xx-fw2--p1: not uploaded (on the skip list): debug.log", logs)
+        self.assertFalse((self.work / "ind-xx-fw2--p1").exists())  # done: everything local deleted
+        self.assertEqual([o["key"] for o in self.store.get_json("done/ind-xx-fw2--p1.json")["outputs"]], self.keys())
 
     def test_the_upload_list_is_checked(self):
         for ok in (["*.bin"], ["*.idx.npy", "manifest.json"]):
@@ -2016,7 +2058,7 @@ class UploadGuard(unittest.TestCase):
                    fetcher=fetcher, idle_shutdown=0, poll=0, log=lambda m: None, worker_id="w", part_retries=2)
         self.assertEqual(c["failed"], 1)
         self.assertEqual(seen, [[], ["rawfile.txt"], ["rawfile.txt"]])  # kept for the two retries
-        self.assertFalse((self.work / "p1").exists())  # given up: deleted
+        self.assertFalse((self.work / "ind-xx-fw2--p1").exists())  # given up: deleted
 
 
 TOK, CPL, CLEANER, CFG, SET = ("a" * 64), ("b" * 64), ("c" * 64), ("d" * 64), ("e" * 64)

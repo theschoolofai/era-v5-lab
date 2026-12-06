@@ -174,8 +174,10 @@ TSAI found two ways for data to reach the wrong place. Both are refused now, and
   `/corpus/private/` (tsai-only); an S3 prefix with an empty, `.` or `..` segment is refused, and a local folder is
   resolved first (symlinks, `..`). Before the store is opened, and before `--dry-run` prints anything, the run is
   refused (exit 2, `refused: …` on stderr) if the store is not the class's, if any queue line has another class or
-  none (a queue made before R9), or if a line's pack has another class in the repository's `source_list_v1.csv` (a
-  queue tag edited by hand, or made with another `--sources`). Part ids must be file names and appear once. The queue
+  none (a queue made before R9), or if a line's pack is not in the repository's `source_list_v1.csv` or has another
+  class there (a queue tag edited by hand, or made with another `--sources`; a part id that names no pack is refused
+  too, Lab 6). A pack of `new_langs_v1.csv` (#1223) that is not in `source_list_v1.csv` is refused until it is added
+  there with its `worker` (make-queue cannot tag it before that either). Part ids must be file names and appear once. The queue
   is checked again each time the loop reads it, so a line added later stops the run before that part is claimed; the
   claims the run holds then are released, and the run exits 2 without running `--on-idle`. TSAI's case: `make-queue
   --pack code-go` writes 24 parts with `worker class: tsai-only 24`, and `run --store s3://…/corpus/shared/
@@ -212,8 +214,7 @@ TSAI found two ways for data to reach the wrong place. Both are refused now, and
 What the guard does not do: it trusts the `worker` column of the repository's source list and the store prefix. `run`
 still goes on, with a warning in the log (`--dry-run` without one), if `stream_v1.py` runs without the repository's
 `supply/source_list_v1.csv` next to its folder (a worker that has only the script is allowed, and `make-queue` has
-already refused to tag a shard from a missing list), and when a part id is of neither form (`<pack>--<file>`,
-`<pack>-<split>-<6 digits>`); then only the queue tag is checked. The pack check reads the part id, not the file URL, so a
+already refused to tag a shard from a missing list); then only the queue tag is checked. The pack check reads the part id, not the file URL, so a
 hand-edited queue line with another source's URL under a shared part id is not caught. A refusal in the middle of a run
 releases the claims, but leaves the raw files of an in-progress part in the work folder, to be resumed or removed by
 the next run. The bucket's own access rules (who may write `/corpus/private/`) are on TSAI's side. A stage that changes
@@ -358,7 +359,8 @@ folder (no network except a server on 127.0.0.1, no AWS). They cover:
   mixed queue, a queue line without a class, a store with neither or both class folders, and a worker class that is not
   the store's; each class runs on its own store; a tsai-only line added while the run goes on stops it before that part
   is claimed, and the claims held then are released; a queue tag that disagrees with the repository's source list is
-  refused (both id forms); part ids must be file names and unique; S3 prefixes are read after the bucket, with no
+  refused (both id forms), and so is a pack that is not in it, tagged shared or tsai-only (both id forms, and an id of
+  neither form), while without the list only the tag is checked; part ids must be file names and unique; S3 prefixes are read after the bucket, with no
   empty, `.` or `..` segment, and local ones resolved (symlink, `..`, relative); on the real file lists, every pack
   has a class and `--pack code-go` gives 24 tsai-only parts, refused on a shared store; only the outputs on the
   upload list are uploaded, those on the skip list are recorded in `left_out`, and an output on neither list, or a

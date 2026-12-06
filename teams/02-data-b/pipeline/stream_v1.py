@@ -10,7 +10,7 @@ A part is one or more files with known bytes and sha256 (one raw Hub file, or on
             source_list_v1.csv (T02 R9).
   guard     (T02 R9) `run --worker-class shared|tsai-only` refuses to start, before it reads or writes the store, unless
             the store prefix is the class's (/corpus/shared/ or /corpus/private/), every queue line has that class,
-            and no line's pack has another class in the repository's source_list_v1.csv; the queue is checked again
+            and every line's pack is in the repository's source_list_v1.csv with that class; the queue is checked again
             each time the loop reads it. --dry-run checks the same.
   claim     claims/<part>.json: a worker claims a part with a conditional put (If-None-Match) before it downloads, so two
             workers do not process the same part, as long as every worker's claim stays live: it has an expiry (--claim-ttl),
@@ -348,8 +348,8 @@ def check_part_ids(queue):
 
 def check_worker_class(queue, worker_class, store_spec, known=None):
     """Refuse (QueueRefused) unless the part ids are sound, the store is worker_class's, every queue part has
-    worker_class, and no part's pack has another class in `known` (the repository's source list: a queue whose tag
-    was changed, or made from another list, is refused too)."""
+    worker_class, and, when `known` (the repository's source list) is given, every part's pack is in it with that
+    class (a queue whose tag was changed, or made from another list, is refused too). Without `known`, only the tag."""
     check_part_ids(queue)
     if worker_class not in WORKER_CLASSES:
         raise WorkerClassError(f"--worker-class must be one of {', '.join(WORKER_CLASSES)}, not {worker_class!r}")
@@ -366,7 +366,11 @@ def check_worker_class(queue, worker_class, store_spec, known=None):
                                "or rebuild the queue with make-queue")
     for p in queue:
         pack = _pack_of(p["part"])
-        if known and pack in known and known[pack] != p["worker"]:
+        if known and pack not in known:  # no class to check the tag against (also a part id of neither form)
+            raise WorkerClassError(f"part {p['part']}: its pack {pack or '(none: the id is not <pack>--<file> or a shard id)'} "
+                                   f"is not in {DEFAULT_SOURCES.name}, so its worker class is unknown. Add the pack to the "
+                                   "source list, or take the part out of the queue")
+        if known and known[pack] != p["worker"]:
             raise WorkerClassError(f"part {p['part']} says {p['worker']}, but its pack {pack} is {known[pack]} in "
                                    f"{DEFAULT_SOURCES.name}")
 
