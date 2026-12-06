@@ -4,7 +4,9 @@ CPU only. Needs: tokenizers, numpy.
 
 The dictionary (briefing section 5): the frozen p1536 rows 0..131,071 unchanged, then 1,000,000 units (a unit is a group of
 base tokens), then 12 rows for the placeholder text of masked data: 1,131,084 rows. EOS stays 130,822, the 356 special
-tokens stay where they are, the encoder never writes a special id.
+tokens stay where they are, the encoder never writes a special id. TSAI's facts for these checks (CAP channel, 6 Dec):
+the 12 forced rows are <EMAIL>, <PHONE>, <ADDRESS>, <NAME>, <ID>, <SECRET>, then the same six with one leading space;
+encoder v2 matches them first, leftmost, with an optional single leading space, and never merges them with neighbours.
 
   D1 identity           sha256 of the dictionary (and of the encoder binary, if given) starts with the briefing's pin
   D2 rows               ids 131,072.. are contiguous with no gap or repeat; units + placeholders + 131,072 == 1,131,084
@@ -12,18 +14,26 @@ tokens stay where they are, the encoder never writes a special id.
   D4 units              each unit is >= 2 base ids; no two units are the same group
   D5 byte table         (KE2's ByteTable .npz, if given) row i == p1536 bytes for i < 131,072, == the join of its base
                         tokens' bytes for a unit, == the UTF-8 text for a placeholder; a broken row is named
-  D6 row length         every row is at most 32 bytes (KAS head MAX_POS; a build rule of the real dictionary)
+  D6 row length         every row is 1 to 32 bytes (KAS head MAX_POS; a build rule of the real dictionary; head_v5
+                        refuses empty rows)
+  D7 forced rows        the 12 rows after the units are exactly TSAI's forced strings, in TSAI's order
   E1 round trip         per pack (sample-1pct shards, so every Indic pack in it) and on #1470's fixture:
                         bytes(encode(x)) == normalizer(x) as UTF-8; every id < rows; no special id
-  E2 base agreement     every unit expanded to its base ids gives p1536's ids (true if the encoder merges p1536's output)
+  E2 base agreement     every row expanded to its base ids gives p1536's ids of the text between forced strings, and
+                        p1536's ids of the forced string itself (true if the encoder merges p1536's output)
+  E4 forced strings     every forced string in the text (with its optional leading space) is its one forced id, in order;
+                        no forced id anywhere else
   E3 determinism        encode twice, encode_batch, fresh process: one id-stream sha256
   N  positions          p1536 tokens / production tokens per pack (briefing: about 1.67x)
 
 Dictionary file (assumed until KE2 publishes; only load_dictionary() changes if theirs differs): TSV, one row per id >= 131,072:
     <id>\\tunit\\t<base id> <base id> ...        or        <id>\\tplaceholder\\t<text, JSON-quoted>
-Encoder: --encoder-cmd runs encoder v2 as a long-lived process, one JSON line {"text": ...} in, one {"ids": [...]} out
-(assumed protocol; only CmdEncoder changes). Without it, ReferenceEncoder (p1536, then greedy longest merge into units)
-stands in, so the checks can be run and tested before the binary exists.
+Encoder: --encoder-cmd runs encoder v2 as TSAI described it (`supertok_enc serve unit <tokenizer> <tables> <threads>
+[EOS id] [text field]`): JSON lines in, one document per line, a batch ended by an empty line; binary out (magic, counts,
+then ids as u32). The widths of magic and counts are not published yet, so read_reply() assumes one u32 each and one u32
+count per document; only that function changes when KE2 posts a real example output. With --eos, each document's last id
+must be that EOS and is removed before the checks. Without --encoder-cmd, ReferenceEncoder (forced strings first, then
+p1536, then greedy longest merge into units) stands in, so the checks can be run and tested before the binary exists.
 
     python teams/03-tokenizer/encoder_checks/dict_checks.py --dictionary <dict.tsv> [--byte-table <table.npz>] \\
         [--encoder-cmd "<encoder v2 command>"] [--encoder-bin <binary, for its sha256>] [--sample-1pct <folder>]
@@ -33,7 +43,9 @@ import argparse
 import importlib.util
 import json
 import platform
+import re
 import shlex
+import struct
 import subprocess
 import sys
 import time
@@ -52,9 +64,23 @@ DICT_PIN, ENCODER_PIN = "457fea39", "f88045b1"            # briefing section 4, 
 N_UNITS, N_PLACEHOLDERS = 1_000_000, 12
 MAX_ROW_BYTES = 32                                          # KAS head MAX_POS; a build rule of the top-1M dictionary (TSAI, 5 Dec)
 ROWS = BASE + N_UNITS + N_PLACEHOLDERS                      # 1,131,084
-# what cleaner v1.3 writes in place of masked data (teams/01-data-a/spec_v1_3/clean.py); the stand-in's 12 rows
-CLEANER_MASKS = ["<EMAIL>", "<PHONE>", "<ADDRESS>", "<SECRET>", "EXAMPLE_SECRET", "EXAMPLE_PASSWORD", "EXAMPLE_KEY",
-                 "AUTHOR", "user@example.com", "<NAME>", "<KEY>", "<PASSWORD>"]
+# the 12 forced rows, ids 1,131,072..1,131,083 (TSAI, CAP channel, 6 Dec): six tags, then the same six with one leading space
+FORCED = ["<EMAIL>", "<PHONE>", "<ADDRESS>", "<NAME>", "<ID>", "<SECRET>"]
+FORCED_ROWS = FORCED + [" " + t for t in FORCED]
+FORCED_RE = re.compile(" ?(?:" + "|".join(map(re.escape, FORCED)) + ")")      # leftmost, optional single leading space
+
+
+def split_forced(text):
+    """[(piece, is_forced)]: the forced strings (with their leading space, if any) and the text between them."""
+    out, at = [], 0
+    for m in FORCED_RE.finditer(text):
+        if m.start() > at:
+            out.append((text[at:m.start()], False))
+        out.append((m.group(), True))
+        at = m.end()
+    if at < len(text):
+        out.append((text[at:], False))
+    return out
 
 
 def load_dictionary(path):
@@ -92,12 +118,13 @@ def row_bytes(base_table, units, ph):
 
 
 class ReferenceEncoder:
-    """Stand-in for encoder v2: p1536 ids, then greedy longest match of base-id groups into units and placeholders."""
+    """Stand-in for encoder v2: forced strings first (one id each, never merged), then on the text between them p1536 ids
+    and greedy longest match of base-id groups into units."""
 
     def __init__(self, base, units, ph):
         self.base, self.normalize = base, base.normalize
+        self.forced = {t: i for i, t in ph.items()}
         self.groups = {u: i for i, u in units.items()}
-        self.groups.update({tuple(base.encode(t)): i for i, t in ph.items()})
         self.longest = defaultdict(int)
         for g in self.groups:
             self.longest[g[0]] = max(self.longest[g[0]], len(g))
@@ -117,27 +144,51 @@ class ReferenceEncoder:
         return out
 
     def encode(self, text):
-        return self.merge(self.base.encode(text))
+        return self.encode_batch([text])[0]
 
     def encode_batch(self, texts):
-        return [self.merge(ids) for ids in self.base.encode_batch(texts)]
+        parts = [split_forced(t) for t in texts]
+        plain = iter(self.base.encode_batch([p for ps in parts for p, f in ps if not f]))
+        return [[i for p, f in ps for i in ([self.forced[p]] if f else self.merge(next(plain)))] for ps in parts]
+
+
+def read_reply(stream, n_docs):
+    """One batch reply of encoder v2: magic, then a count per document, then the ids as u32 (little-endian assumed)."""
+    def u32(n):
+        b = stream.read(4 * n)
+        if len(b) != 4 * n:
+            raise SystemExit("encoder v2 closed its output in the middle of a batch")
+        return struct.unpack(f"<{n}I", b)
+    u32(1)                                                                            # magic
+    counts = u32(n_docs)
+    ids = u32(sum(counts))
+    out, at = [], 0
+    for c in counts:
+        out.append(list(ids[at:at + c]))
+        at += c
+    return out
 
 
 class CmdEncoder:
-    """Encoder v2 as a long-lived process: one JSON line {"text": ...} in, one {"ids": [...]} out."""
+    """Encoder v2 as a long-lived worker (see the module text): JSON lines in, a batch ended by an empty line, binary out."""
 
-    def __init__(self, cmd, base):
-        self.normalize = base.normalize
-        self.p = subprocess.Popen(shlex.split(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                                  encoding="utf-8", bufsize=1)
-
-    def encode(self, text):
-        self.p.stdin.write(json.dumps({"text": text}, ensure_ascii=False) + "\n")
-        self.p.stdin.flush()
-        return json.loads(self.p.stdout.readline())["ids"]
+    def __init__(self, cmd, base, eos=None, field="text"):
+        self.normalize, self.eos, self.field = base.normalize, eos, field
+        self.p = subprocess.Popen(shlex.split(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
     def encode_batch(self, texts):
-        return [self.encode(t) for t in texts]
+        lines = "".join(json.dumps({self.field: t}, ensure_ascii=False) + "\n" for t in texts) + "\n"
+        self.p.stdin.write(lines.encode("utf-8"))
+        self.p.stdin.flush()
+        out = read_reply(self.p.stdout, len(texts))
+        if self.eos is not None:
+            if any(not d or d[-1] != self.eos for d in out):
+                raise SystemExit(f"encoder v2 did not end every document with EOS {self.eos}")
+            out = [d[:-1] for d in out]
+        return out
+
+    def encode(self, text):
+        return self.encode_batch([text])[0]
 
 
 def special_ids(base):
@@ -162,9 +213,14 @@ def check_dictionary(units, ph, base, table_npz=None):
     res["D4 every unit >= 2 base ids; no repeated group"] = (not short and not dup,
                                                             f"{len(short)} short, {dup} repeated")
     want = row_bytes(base.table, units, ph)
-    long = [i for i, b in want.items() if len(b) > MAX_ROW_BYTES]
-    res[f"D6 every row is at most {MAX_ROW_BYTES} bytes (KAS MAX_POS)"] = (
-        not long, f"longest {max(map(len, want.values()))} bytes; {len(long):,} rows longer" + (f" (first {long[:5]})" if long else ""))
+    long = [i for i, b in want.items() if not 1 <= len(b) <= MAX_ROW_BYTES]
+    res[f"D6 every row is 1 to {MAX_ROW_BYTES} bytes (KAS MAX_POS)"] = (
+        not long, f"longest {max(map(len, want.values()))} bytes; {len(long):,} rows empty or longer" +
+        (f" (first {long[:5]})" if long else ""))
+    got = [t for _, t in sorted(ph.items())]
+    res["D7 the 12 rows after the units are TSAI's forced strings, in order"] = (
+        got == FORCED_ROWS and min(ph, default=0) == BASE + len(units),
+        "match" if got == FORCED_ROWS else f"got {got[:3]}…, want {FORCED_ROWS[:3]}…")
     res["N2 NOTE: placeholder rows"] = (None, ", ".join(f"{i} {t!r}" for i, t in sorted(ph.items())) or "none")
     if table_npz:
         import numpy as np
@@ -182,7 +238,8 @@ def check_encoder(enc, base, units, ph, want, docs, child=None):
     sp, n_rows = special_ids(base), BASE + len(units) + len(ph)
     expand = {i: list(u) for i, u in units.items()}
     expand.update({i: base.encode(t) for i, t in ph.items()})
-    bad_rt = bad_range = bad_sp = bad_base = 0
+    forced_id = {t: i for i, t in ph.items()}
+    bad_rt = bad_range = bad_sp = bad_base = bad_forced = n_forced = 0
     first = []
     streams = []
     for pack, texts in docs.items():
@@ -198,7 +255,12 @@ def check_encoder(enc, base, units, ph, want, docs, child=None):
             ok = b"".join(want[i] for i in d) == enc.normalize(x).encode("utf-8")
             bad_rt += not ok
             b = base.encode(x)
-            bad_base += [j for i in d for j in expand.get(i, [i])] != b
+            pieces = split_forced(x)
+            want_base = [j for p, _ in pieces for j in base.encode(p)]
+            bad_base += [j for i in d for j in expand.get(i, [i])] != want_base
+            want_forced = [forced_id.get(p) for p, f in pieces if f]
+            n_forced += len(want_forced)
+            bad_forced += [i for i in d if i in ph] != want_forced
             if not ok:
                 first.append(pack)
             p_tok, n_tok = p_tok + len(b), n_tok + len(d)
@@ -208,7 +270,9 @@ def check_encoder(enc, base, units, ph, want, docs, child=None):
     res["E1 round trip: bytes(encode(x)) == normalizer(x); ids < rows; no special id"] = (
         bad_rt == bad_range == bad_sp == 0, f"{n:,} docs in {len(docs)} packs: {bad_rt} round-trip, {bad_range} out-of-range, "
                                             f"{bad_sp} special" + (f"; first in {first[:3]}" if first else ""))
-    res["E2 units expanded == p1536 ids"] = (bad_base == 0, f"{n - bad_base:,}/{n:,} docs")
+    res["E2 rows expanded == p1536 ids of the pieces between forced strings"] = (bad_base == 0, f"{n - bad_base:,}/{n:,} docs")
+    res["E4 each forced string is its one forced id, in order; no other forced id"] = (
+        bad_forced == 0, f"{n_forced:,} forced strings in the text; {bad_forced} docs wrong")
     all_ids = [d for s in streams for d in s]
     s0 = ec.ids_sha(all_ids)
     again = ec.ids_sha([enc.encode(x) for texts in docs.values() for x in texts])
@@ -253,7 +317,7 @@ def build_stand_in(out, folder, n_units=N_UNITS):
     for n, v in enumerate(sorted(top.tolist())):
         k = v >> 51
         units[BASE + n] = tuple((v >> (17 * (k - 1 - j))) & 0x1FFFF for j in range(k))
-    ph = {BASE + n_units + j: t for j, t in enumerate(CLEANER_MASKS)}
+    ph = {BASE + n_units + j: t for j, t in enumerate(FORCED_ROWS)}
     write_dictionary(out, units, ph)
     return out
 
@@ -323,7 +387,7 @@ def main():
     md += [f"| {k} | {ec.lab(p)} | {d.replace('|', '&#124;')} |" for k, (p, d) in res.items()]
     if a.stand_in:
         md += ["", "The stand-in is the 1,000,000 most frequent 2- and 3-grams of p1536 ids in sample-1pct of at most 32 bytes (`--build-stand-in`, "
-                   "same sha256 on every build) plus cleaner v1.3's 12 mask strings. It is built from the same documents it is "
+                   "same sha256 on every build) plus TSAI's 12 forced rows. It is built from the same documents it is "
                    "tested on, so the ratios below are in-sample and say nothing about KE2's dictionary. What this run shows: "
                    "the checks run at the production size (1,131,084 rows) in about a minute on CPU."]
     md += ["", "| pack | docs | p1536 tokens | tokens | p1536 / tokens |", "|---|---:|---:|---:|---:|"]
