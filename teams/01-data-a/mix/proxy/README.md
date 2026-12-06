@@ -260,7 +260,7 @@ so the log says `lane english would REPEAT ... about 1.0 passes (the file causes
 device), `sampler_summary.json`, `eval/` (`h1_docs.csv`: doc id, slice, bits, bytes, tokens, no text; `h1_summary.json`;
 `h2_docs.csv.gz`; `h2_summary.json`).
 
-## Smoke run (real D6 shards, Apple M6 MPS, torch 2.15.0)
+## Smoke run (real D6 shards, a laptop GPU via MPS, torch 2.15.0)
 
 B0, seed 1234, 60 steps (983,040 tokens) on the real shards of `d6-sample33-noh3` (all 33 packs, translated sangraha-s inside the Indic
 lane), outputs in a folder outside the repo. Loss 11.90 at step 1 to 8.08 at step 60; **4,244 tokens/s** (mean of steps 21-60), 18.6 GB peak (MPS driver allocation).
