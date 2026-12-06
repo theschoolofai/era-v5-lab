@@ -12,7 +12,9 @@ from h1_sha256 import h1_key
 from jaccard_matrix import gram_hashes
 
 CODE_LEXERS = {"code-cpp": "cpp", "code-go": "go", "code-java": "java",
-               "code-js-ts": "typescript", "code-python": "python", "code-rust": "rust"}
+               "code-js-ts": "typescript", "code-python": "python", "code-rust": "rust",
+               "code-swallow-code-v2": "python",  # TSAI, 5 Dec 2026: Python only (stage5-auto-format/python)
+               "code-opc-annealing": "java"}  # TSAI, 5 Dec 2026: the language with the most documents in its 3 subsets
 THRESHOLDS = {"prose": 0.80, "code": 0.85, "math": 0.90}
 NUMBERS = re.compile(r"[+\-−]?(?:\d+(?:[.,]\d+)*|\.\d+)(?:[eE][+-]?\d+)?")
 

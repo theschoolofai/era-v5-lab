@@ -1,0 +1,16 @@
+174 files differ; the fields that differ, with how many files and an example (v1.3 -> v1.4):
+job_state.json  .attempts[i].ended  in 1 file(s)  e.g. 2026-12-05T05:23:12Z -> 2026-12-05T05:56:32Z
+job_state.json  .attempts[i].started  in 1 file(s)  e.g. 2026-12-05T04:47:32Z -> 2026-12-05T05:23:14Z
+job_state.json  .fingerprint.clean_sha256  in 1 file(s)  e.g. 5136c82d1fdd663fcbe40dea96f7fa641acde2c9 -> d6e8ee750d8394c2c3a3211a9b11ad34a62db571
+job_summary.json  .attempts[i].ended  in 1 file(s)  e.g. 2026-12-05T05:23:12Z -> 2026-12-05T05:56:32Z
+job_summary.json  .attempts[i].started  in 1 file(s)  e.g. 2026-12-05T04:47:32Z -> 2026-12-05T05:23:14Z
+job_summary.json  .clean_path  in 1 file(s)  e.g. teams/01-data-a/spec_v1_3/clean.py -> teams/01-data-a/spec_v1_4/clean.py
+job_summary.json  .clean_sha256  in 1 file(s)  e.g. 5136c82d1fdd663fcbe40dea96f7fa641acde2c9 -> d6e8ee750d8394c2c3a3211a9b11ad34a62db571
+job_summary.json  .config_sha256  in 1 file(s)  e.g. 282c428ff37b471cec060f690cac30e5b9c814b1 -> 595c735da742c483219068aa7143cb0ecf94383c
+job_summary.json  .parts[i].seconds  in 86 file(s)  e.g. 0.771 -> 0.694
+job_summary.json  .peak_rss_mib  in 1 file(s)  e.g. 748.109 -> 962.469
+job_summary.json  .rule_scope.DA-E3-005[i]  in 42 file(s)  e.g. en-fineweb-edu -> code-swallow-code-v2
+job_summary.json  .rule_scope.DA-F1-007[i]  in 42 file(s)  e.g. en-fineweb-edu -> code-swallow-code-v2
+job_summary.json  .wall_seconds  in 1 file(s)  e.g. 2140.931 -> 1999.584
+minhash/<split>/<pack>/<part>  .seconds  in 86 file(s)  e.g. 0.701 -> 0.578
+reports/<split>/<pack>/<part>  .seconds  in 86 file(s)  e.g. 0.703 -> 0.581

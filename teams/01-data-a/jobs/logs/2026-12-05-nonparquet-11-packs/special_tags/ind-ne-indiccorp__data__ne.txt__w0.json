@@ -1,0 +1,21 @@
+{
+ "pack": "ind-ne-indiccorp",
+ "hub_id": "ai4bharat/IndicCorpV2",
+ "revision": "2d7285e6ce14fdb3fb2449c9f89427b9f582ac3f",
+ "path": "data/ne.txt",
+ "file_bytes": 14773136386,
+ "read": "window",
+ "window_start": 0,
+ "bytes_read": [
+  0,
+  4194304
+ ],
+ "sha256_of_bytes_read": "22230a7f173eba85d30008f39bb3639d36344587aaf7211c4f9ad4a4332f2e2a",
+ "docs": 2000,
+ "docs_without_text": 0,
+ "docs_with_special": 0,
+ "docs_with_think_or_tool_tags": 0,
+ "per_tag": {},
+ "affected": [],
+ "seconds": 1.3
+}

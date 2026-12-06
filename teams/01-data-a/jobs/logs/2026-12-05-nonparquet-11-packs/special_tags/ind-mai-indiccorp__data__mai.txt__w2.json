@@ -1,0 +1,21 @@
+{
+ "pack": "ind-mai-indiccorp",
+ "hub_id": "ai4bharat/IndicCorpV2",
+ "revision": "2d7285e6ce14fdb3fb2449c9f89427b9f582ac3f",
+ "path": "data/mai.txt",
+ "file_bytes": 198401487,
+ "read": "window",
+ "window_start": 99200743,
+ "bytes_read": [
+  99200743,
+  103395047
+ ],
+ "sha256_of_bytes_read": "d5c1eac0afb6e3dd896650a8c2c76120771c49cdc5aba6a07e38063578f3e386",
+ "docs": 2000,
+ "docs_without_text": 0,
+ "docs_with_special": 0,
+ "docs_with_think_or_tool_tags": 0,
+ "per_tag": {},
+ "affected": [],
+ "seconds": 1.0
+}

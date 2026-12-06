@@ -1,0 +1,9 @@
+git 090325e2531732dab8d2feca9c79c885513bcc59
+   M teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/README.md
+   M teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/scripts/run_new_packs.sh
+   M teams/01-data-a/spec_v1_4/build/build_clean.py
+   M teams/01-data-a/spec_v1_4/clean.py
+   M teams/01-data-a/spec_v1_4/sheets/specv1_4_cards.md
+   M teams/01-data-a/spec_v1_4/tests/test_clean_v1_4.py
+  ?? teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/f1_007/
+python 3.12.10 numpy 2.4.3 pyarrow 23.0.1 tokenizers 0.23.1
