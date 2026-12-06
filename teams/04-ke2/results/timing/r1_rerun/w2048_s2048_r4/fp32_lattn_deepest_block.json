@@ -1,0 +1,57 @@
+{
+  "hardware_type": "CUDA GPU (17 GB VRAM)",
+  "torch": "2.14.1+cu130",
+  "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+  "byte_table_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+  "kegram_source_sha256": "259c8be85966ed1f03b31a7cd7c00c327a54287e733f094ad547f2f438a4500c",
+  "layer_attention_source_sha256": "7d32fb36b94d88322ba0f2fe1678382205e7eee90f6b531d1099b511a26dbd14",
+  "config": {
+    "batch_size": 4,
+    "sequence_length": 2048,
+    "vocab_size": 131072,
+    "model_width": 2048,
+    "n_layers": 16,
+    "max_token_bytes": 32,
+    "activation_dtype": "float32",
+    "kegram_n": 3,
+    "kegram_layers": [
+      1
+    ],
+    "kegram_join": "pre_spread",
+    "hash_slots": 0,
+    "layer_attention_heads": 1,
+    "layer_attention_per_slice_norm": false
+  },
+  "timing_scope": "component forward plus backward; excludes model and optimizer",
+  "warmup": 40,
+  "repeats": 20,
+  "results": [
+    {
+      "component": "production_layer_attention",
+      "prior_deltas": 15,
+      "median_ms_per_forward_backward_step": 54.93015000001833,
+      "samples_ms": [
+        54.98740000030011,
+        54.99340000005759,
+        55.35809999992125,
+        55.00930000016524,
+        55.05799999991723,
+        54.890300000352,
+        54.908899999645655,
+        54.93370000021969,
+        54.830199999742035,
+        55.11620000015682,
+        54.88219999961075,
+        54.84299999989162,
+        55.30300000009447,
+        54.9353000001247,
+        54.95340000015858,
+        54.92659999981697,
+        54.857300000094256,
+        54.829399999562156,
+        54.90480000025855,
+        54.85029999999824
+      ]
+    }
+  ]
+}

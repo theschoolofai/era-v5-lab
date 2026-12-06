@@ -1,0 +1,82 @@
+{
+  "hardware_type": "CUDA GPU (17 GB VRAM)",
+  "torch": "2.14.1+cu130",
+  "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+  "byte_table_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+  "kegram_source_sha256": "259c8be85966ed1f03b31a7cd7c00c327a54287e733f094ad547f2f438a4500c",
+  "layer_attention_source_sha256": "7d32fb36b94d88322ba0f2fe1678382205e7eee90f6b531d1099b511a26dbd14",
+  "config": {
+    "batch_size": 4,
+    "sequence_length": 2048,
+    "vocab_size": 131072,
+    "model_width": 2048,
+    "n_layers": 16,
+    "max_token_bytes": 32,
+    "activation_dtype": "float32",
+    "kegram_n": 3,
+    "kegram_layers": [
+      1
+    ],
+    "kegram_join": "pre_spread",
+    "hash_slots": 0,
+    "layer_attention_heads": 1,
+    "layer_attention_per_slice_norm": false
+  },
+  "timing_scope": "component forward plus backward; excludes model and optimizer",
+  "warmup": 40,
+  "repeats": 20,
+  "results": [
+    {
+      "component": "kegram_g2",
+      "median_ms_per_forward_backward_step": 48.69120000012117,
+      "samples_ms": [
+        50.362399999812624,
+        50.28089999996155,
+        50.15800000001036,
+        49.38609999999244,
+        49.37400000017078,
+        49.13490000035381,
+        49.464500000340195,
+        48.970599999847764,
+        48.36599999998725,
+        48.66919999994934,
+        48.43440000013288,
+        48.62200000025041,
+        48.56680000011693,
+        48.119300000053045,
+        48.713200000293,
+        47.91320000003907,
+        48.54269999987082,
+        48.4574000001885,
+        48.7329999996291,
+        48.323900000013964
+      ]
+    },
+    {
+      "component": "kegram_g3",
+      "median_ms_per_forward_backward_step": 56.342899999890506,
+      "samples_ms": [
+        57.09930000011809,
+        56.589899999835325,
+        56.50180000020555,
+        56.03320000000167,
+        56.77169999989928,
+        56.55539999997927,
+        56.31570000014108,
+        56.42630000011195,
+        56.48909999990792,
+        56.28389999992578,
+        56.37009999963993,
+        56.402799999887065,
+        56.37909999995827,
+        56.22629999970741,
+        56.182600000283855,
+        56.20490000001155,
+        56.24500000021726,
+        56.10720000004221,
+        56.22720000019399,
+        55.86200000016106
+      ]
+    }
+  ]
+}

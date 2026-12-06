@@ -1,0 +1,913 @@
+{
+ "check": "R1 rerun: the three #1329 timers per stage, the shape as a variable (the admin, 6 Dec)",
+ "code_commit": "95a555e488db5fa910c64b416b60d891a7a555d0",
+ "gpu": "one CUDA GPU, 16 GiB (hardware type only)",
+ "torch": "2.14.1+cu130",
+ "warmup": 40,
+ "steps": 20,
+ "byte_table": "teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz",
+ "stages": [
+  {
+   "shape": {
+    "lattn_heads": 1,
+    "kegram_n": 3,
+    "hash_slots": 0,
+    "name": "s4096",
+    "width": 4096,
+    "seq_len": 4096,
+    "rows": 1,
+    "layers": 24
+   },
+   "summary": {
+    "fp32_sources": {
+     "kegram.py": "259c8be8",
+     "lattn.py": "7d32fb36"
+    },
+    "fp32_ms": {
+     "kegram_g2": 75.2,
+     "kegram_g3": 86.4,
+     "production_layer_attention": 83.3
+    },
+    "bf16_kegram_step_ms": 66.3,
+    "bf16_kegram_step_peak_mib": 2330,
+    "bf16_kegram_source": {
+     "kegram.py": "259c8be8",
+     "matches_pin": true
+    },
+    "bf16_lattn_sum_ms": 1375.4,
+    "bf16_lattn_deepest_block_ms": 103.6,
+    "bf16_lattn_peak_mib": 8401,
+    "bf16_lattn_source": {
+     "lattn.py": "7d32fb36",
+     "matches_pin": true
+    },
+    "peak_allocated_gib_under_cap": {
+     "fp32_kegram": 2.44,
+     "fp32_lattn_deepest_block": 9.01,
+     "bf16_kegram_step": 2.28,
+     "bf16_lattn_all_blocks": 8.2
+    }
+   },
+   "timers": {
+    "fp32_kegram": {
+     "command": "python -B teams/04-ke2/src/run_capped.py teams/04-ke2/src/bench_arch_step.py --review-root <review> --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --config-json teams\\04-ke2\\results\\timing\\r1_rerun\\s4096\\arch_config.json --warmup 40 --repeats 20 --components kegram",
+     "status": "ok",
+     "run_capped": {
+      "cap_fraction": 0.9,
+      "device_total_gib": 15.99,
+      "peak_allocated_gib": 2.44,
+      "peak_reserved_gib": 4.02
+     },
+     "result": {
+      "hardware_type": "CUDA GPU (17 GB VRAM)",
+      "torch": "2.14.1+cu130",
+      "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+      "byte_table_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+      "kegram_source_sha256": "259c8be85966ed1f03b31a7cd7c00c327a54287e733f094ad547f2f438a4500c",
+      "layer_attention_source_sha256": "7d32fb36b94d88322ba0f2fe1678382205e7eee90f6b531d1099b511a26dbd14",
+      "config": {
+       "batch_size": 1,
+       "sequence_length": 4096,
+       "vocab_size": 131072,
+       "model_width": 4096,
+       "n_layers": 24,
+       "max_token_bytes": 32,
+       "activation_dtype": "float32",
+       "kegram_n": 3,
+       "kegram_layers": [
+        1
+       ],
+       "kegram_join": "pre_spread",
+       "hash_slots": 0,
+       "layer_attention_heads": 1,
+       "layer_attention_per_slice_norm": false
+      },
+      "timing_scope": "component forward plus backward; excludes model and optimizer",
+      "warmup": 40,
+      "repeats": 20,
+      "results": [
+       {
+        "component": "kegram_g2",
+        "median_ms_per_forward_backward_step": 75.15080000007401,
+        "samples_ms": [
+         74.982899999668,
+         75.06269999976212,
+         74.66650000014852,
+         76.07590000043274,
+         75.49599999993006,
+         75.16080000004877,
+         74.41910000034113,
+         76.0893000001488,
+         76.2497999999141,
+         75.14080000009926,
+         75.07500000019718,
+         75.41510000010021,
+         76.61310000003141,
+         75.58430000017324,
+         75.10300000012649,
+         74.43300000022646,
+         76.58119999996416,
+         75.87520000015502,
+         74.97180000018488,
+         74.70690000036484
+        ]
+       },
+       {
+        "component": "kegram_g3",
+        "median_ms_per_forward_backward_step": 86.35264999998071,
+        "samples_ms": [
+         86.35309999999663,
+         86.5601999998944,
+         85.5916000000434,
+         86.3521999999648,
+         86.99609999985114,
+         85.81839999988006,
+         86.17400000002817,
+         87.37410000003365,
+         85.81670000012309,
+         86.31689999992886,
+         87.51930000016728,
+         85.61319999989792,
+         85.99219999996421,
+         87.46560000008685,
+         85.5784999998832,
+         86.50189999980284,
+         87.44460000025356,
+         85.72689999982686,
+         86.41549999993003,
+         87.28829999972731
+        ]
+       }
+      ]
+     }
+    },
+    "fp32_lattn_deepest_block": {
+     "command": "python -B teams/04-ke2/src/run_capped.py teams/04-ke2/src/bench_arch_step.py --review-root <review> --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --config-json teams\\04-ke2\\results\\timing\\r1_rerun\\s4096\\arch_config.json --warmup 40 --repeats 20 --components layer_attention",
+     "status": "ok",
+     "run_capped": {
+      "cap_fraction": 0.9,
+      "device_total_gib": 15.99,
+      "peak_allocated_gib": 9.01,
+      "peak_reserved_gib": 9.32
+     },
+     "result": {
+      "hardware_type": "CUDA GPU (17 GB VRAM)",
+      "torch": "2.14.1+cu130",
+      "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+      "byte_table_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+      "kegram_source_sha256": "259c8be85966ed1f03b31a7cd7c00c327a54287e733f094ad547f2f438a4500c",
+      "layer_attention_source_sha256": "7d32fb36b94d88322ba0f2fe1678382205e7eee90f6b531d1099b511a26dbd14",
+      "config": {
+       "batch_size": 1,
+       "sequence_length": 4096,
+       "vocab_size": 131072,
+       "model_width": 4096,
+       "n_layers": 24,
+       "max_token_bytes": 32,
+       "activation_dtype": "float32",
+       "kegram_n": 3,
+       "kegram_layers": [
+        1
+       ],
+       "kegram_join": "pre_spread",
+       "hash_slots": 0,
+       "layer_attention_heads": 1,
+       "layer_attention_per_slice_norm": false
+      },
+      "timing_scope": "component forward plus backward; excludes model and optimizer",
+      "warmup": 40,
+      "repeats": 20,
+      "results": [
+       {
+        "component": "production_layer_attention",
+        "prior_deltas": 23,
+        "median_ms_per_forward_backward_step": 83.29655000011371,
+        "samples_ms": [
+         83.64419999998063,
+         83.39209999985542,
+         83.44040000019959,
+         83.19689999962065,
+         83.31049999969764,
+         83.54999999983193,
+         83.65880000019388,
+         83.3929000000353,
+         83.48720000003595,
+         83.16939999986062,
+         82.98159999958443,
+         83.30890000024738,
+         83.01239999991594,
+         82.92209999990519,
+         83.37759999994887,
+         83.19179999989501,
+         83.167499999945,
+         83.0642999999327,
+         83.16169999989143,
+         83.28419999998005
+        ]
+       }
+      ]
+     }
+    },
+    "bf16_kegram_step": {
+     "command": "python -B teams/04-ke2/src/run_capped.py teams/04-ke2/kegram_gate/bench_kegram_step.py --review <review> --table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --device cuda --dtype bf16 --d-model 4096 --n-layer 24 --batch 1 --seq 4096 --warmup 40 --steps 20 --kegram-n 3 --hash-slots 0 --json teams\\04-ke2\\results\\timing\\r1_rerun\\s4096\\bf16_kegram_step.json",
+     "status": "ok",
+     "run_capped": {
+      "cap_fraction": 0.9,
+      "device_total_gib": 15.99,
+      "peak_allocated_gib": 2.28,
+      "peak_reserved_gib": 3.02
+     },
+     "result": {
+      "hardware_type": "cuda gpu, 16 GiB",
+      "torch": "2.14.1+cu130",
+      "dtype_mode": "bf16",
+      "source": "review checkout",
+      "kegram_sha256": "259c8be85966ed1f03b31a7cd7c00c327a54287e733f094ad547f2f438a4500c",
+      "pin_commit": "f4af28c",
+      "matches_pin": true,
+      "table": "raw_table_P32.npz",
+      "sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+      "V": 131072,
+      "P": 32,
+      "config": {
+       "d_model": 4096,
+       "n_layer": 24,
+       "kegram_n": 3,
+       "kegram_layers": [
+        1
+       ],
+       "join": "pre_spread",
+       "hash_slots": 0,
+       "L": 32,
+       "batch": 1,
+       "seq": 4096,
+       "tokens_per_step": 4096
+      },
+      "ms_per_step_median": 66.28349999982674,
+      "ms_per_step_min": 65.47090000003664,
+      "ms_per_step_all": [
+       67.04549999994924,
+       66.56509999993432,
+       66.77579999995942,
+       66.13740000011603,
+       66.20990000010352,
+       66.6587000000618,
+       66.2238999998408,
+       66.24049999982162,
+       65.9749000001284,
+       65.92369999998482,
+       66.40620000007402,
+       65.8213000001524,
+       66.19550000004892,
+       66.6310000001431,
+       65.47090000003664,
+       66.338099999939,
+       66.47280000015598,
+       65.67229999973279,
+       66.59559999980047,
+       66.32649999983187
+      ],
+      "cells_build_ms_median": 7.452599999851373,
+      "scope": "KE-gram memory + gate at one block, forward and backward; not a full model or optimizer step",
+      "warmup": 40,
+      "steps": 20,
+      "peak_memory_mib": 2329.66357421875
+     }
+    },
+    "bf16_lattn_all_blocks": {
+     "command": "python -B teams/04-ke2/src/run_capped.py teams/04-ke2/kegram_gate/bench_lattn_step.py --review <review> --device cuda --dtype bf16 --d-model 4096 --n-layer 24 --batch 1 --seq 4096 --warmup 40 --steps 20 --n-heads 1 --all-blocks --json teams\\04-ke2\\results\\timing\\r1_rerun\\s4096\\bf16_lattn_all_blocks.json",
+     "status": "ok",
+     "run_capped": {
+      "cap_fraction": 0.9,
+      "device_total_gib": 15.99,
+      "peak_allocated_gib": 8.2,
+      "peak_reserved_gib": 14.24
+     },
+     "result": {
+      "hardware_type": "cuda gpu, 16 GiB",
+      "torch": "2.14.1+cu130",
+      "dtype": "bf16",
+      "source": "review checkout",
+      "lattn_sha256": "7d32fb36b94d88322ba0f2fe1678382205e7eee90f6b531d1099b511a26dbd14",
+      "matches_pin": true,
+      "config": {
+       "d_model": 4096,
+       "n_layer": 24,
+       "n_heads": 1,
+       "batch": 1,
+       "seq": 4096,
+       "tokens": 4096
+      },
+      "ms_per_block_median": {
+       "1": 13.836049999781608,
+       "2": 21.764499999790132,
+       "3": 24.904950000291137,
+       "4": 27.00209999989056,
+       "5": 32.06305000026077,
+       "6": 34.96560000007776,
+       "7": 40.04684999995334,
+       "8": 44.460049999997864,
+       "9": 48.28874999998334,
+       "10": 51.24769999997625,
+       "11": 56.424800000058895,
+       "12": 59.31370000007519,
+       "13": 64.65200000002369,
+       "14": 67.81745000012052,
+       "15": 72.8140500000336,
+       "16": 77.24654999992708,
+       "17": 81.07885000003989,
+       "18": 82.21389999994244,
+       "19": 87.36780000003819,
+       "20": 90.34919999999147,
+       "21": 95.54430000002867,
+       "22": 98.41340000002674,
+       "23": 103.56030000002647
+      },
+      "ms_per_step_sum_over_timed_blocks": 1375.3759000003356,
+      "blocks_timed": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23
+      ],
+      "scope": "layer attention only (forward and backward); the block's own compute is not included",
+      "warmup": 40,
+      "steps": 20,
+      "peak_memory_mib": 8400.6259765625
+     }
+    }
+   }
+  },
+  {
+   "shape": {
+    "lattn_heads": 1,
+    "kegram_n": 3,
+    "hash_slots": 0,
+    "name": "s8192",
+    "width": 4096,
+    "seq_len": 8192,
+    "rows": 1,
+    "layers": 24
+   },
+   "summary": {
+    "fp32_sources": {
+     "kegram.py": "259c8be8",
+     "lattn.py": "7d32fb36"
+    },
+    "fp32_ms": {
+     "kegram_g2": 123.0,
+     "kegram_g3": 139.9,
+     "production_layer_attention": "OOM"
+    },
+    "bf16_kegram_step_ms": 99.1,
+    "bf16_kegram_step_peak_mib": 3186,
+    "bf16_kegram_source": {
+     "kegram.py": "259c8be8",
+     "matches_pin": true
+    },
+    "bf16_lattn_sum_ms": "OOM",
+    "peak_allocated_gib_under_cap": {
+     "fp32_kegram": 3.3,
+     "fp32_lattn_deepest_block": 12.32,
+     "bf16_kegram_step": 3.11,
+     "bf16_lattn_all_blocks": 12.02
+    }
+   },
+   "timers": {
+    "fp32_kegram": {
+     "command": "python -B teams/04-ke2/src/run_capped.py teams/04-ke2/src/bench_arch_step.py --review-root <review> --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --config-json teams\\04-ke2\\results\\timing\\r1_rerun\\s8192\\arch_config.json --warmup 40 --repeats 20 --components kegram",
+     "status": "ok",
+     "run_capped": {
+      "cap_fraction": 0.9,
+      "device_total_gib": 15.99,
+      "peak_allocated_gib": 3.3,
+      "peak_reserved_gib": 5.16
+     },
+     "result": {
+      "hardware_type": "CUDA GPU (17 GB VRAM)",
+      "torch": "2.14.1+cu130",
+      "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+      "byte_table_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+      "kegram_source_sha256": "259c8be85966ed1f03b31a7cd7c00c327a54287e733f094ad547f2f438a4500c",
+      "layer_attention_source_sha256": "7d32fb36b94d88322ba0f2fe1678382205e7eee90f6b531d1099b511a26dbd14",
+      "config": {
+       "batch_size": 1,
+       "sequence_length": 8192,
+       "vocab_size": 131072,
+       "model_width": 4096,
+       "n_layers": 24,
+       "max_token_bytes": 32,
+       "activation_dtype": "float32",
+       "kegram_n": 3,
+       "kegram_layers": [
+        1
+       ],
+       "kegram_join": "pre_spread",
+       "hash_slots": 0,
+       "layer_attention_heads": 1,
+       "layer_attention_per_slice_norm": false
+      },
+      "timing_scope": "component forward plus backward; excludes model and optimizer",
+      "warmup": 40,
+      "repeats": 20,
+      "results": [
+       {
+        "component": "kegram_g2",
+        "median_ms_per_forward_backward_step": 123.00310000023273,
+        "samples_ms": [
+         122.5309000001289,
+         123.15149999994901,
+         122.90359999997236,
+         122.98580000015136,
+         123.50070000002233,
+         123.02040000031411,
+         122.05059999996593,
+         122.44180000016058,
+         124.03289999974731,
+         123.43940000027942,
+         123.7690000002658,
+         122.891399999844,
+         122.63389999998253,
+         122.24969999988389,
+         123.12810000003083,
+         123.46849999994447,
+         122.69830000013826,
+         123.85789999962071,
+         123.0585000002975,
+         122.80790000022535
+        ]
+       },
+       {
+        "component": "kegram_g3",
+        "median_ms_per_forward_backward_step": 139.92140000004838,
+        "samples_ms": [
+         141.04059999999663,
+         140.71049999984098,
+         141.38439999987895,
+         139.87950000000637,
+         139.65749999988475,
+         140.56220000020403,
+         139.60379999980432,
+         139.32629999999335,
+         140.064700000039,
+         140.57850000017424,
+         139.83320000033927,
+         140.1123999999072,
+         139.74009999992631,
+         140.37529999995968,
+         139.95660000000498,
+         139.45209999974395,
+         139.65669999970487,
+         139.87609999958295,
+         139.88620000009178,
+         140.31219999969835
+        ]
+       }
+      ]
+     }
+    },
+    "fp32_lattn_deepest_block": {
+     "command": "python -B teams/04-ke2/src/run_capped.py teams/04-ke2/src/bench_arch_step.py --review-root <review> --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --config-json teams\\04-ke2\\results\\timing\\r1_rerun\\s8192\\arch_config.json --warmup 40 --repeats 20 --components layer_attention",
+     "status": "OOM",
+     "run_capped": {
+      "cap_fraction": 0.9,
+      "device_total_gib": 15.99,
+      "peak_allocated_gib": 12.32,
+      "peak_reserved_gib": 12.82
+     },
+     "message": "run_capped: out of memory under the 90% cap (this shape does not fit)"
+    },
+    "bf16_kegram_step": {
+     "command": "python -B teams/04-ke2/src/run_capped.py teams/04-ke2/kegram_gate/bench_kegram_step.py --review <review> --table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --device cuda --dtype bf16 --d-model 4096 --n-layer 24 --batch 1 --seq 8192 --warmup 40 --steps 20 --kegram-n 3 --hash-slots 0 --json teams\\04-ke2\\results\\timing\\r1_rerun\\s8192\\bf16_kegram_step.json",
+     "status": "ok",
+     "run_capped": {
+      "cap_fraction": 0.9,
+      "device_total_gib": 15.99,
+      "peak_allocated_gib": 3.11,
+      "peak_reserved_gib": 3.7
+     },
+     "result": {
+      "hardware_type": "cuda gpu, 16 GiB",
+      "torch": "2.14.1+cu130",
+      "dtype_mode": "bf16",
+      "source": "review checkout",
+      "kegram_sha256": "259c8be85966ed1f03b31a7cd7c00c327a54287e733f094ad547f2f438a4500c",
+      "pin_commit": "f4af28c",
+      "matches_pin": true,
+      "table": "raw_table_P32.npz",
+      "sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+      "V": 131072,
+      "P": 32,
+      "config": {
+       "d_model": 4096,
+       "n_layer": 24,
+       "kegram_n": 3,
+       "kegram_layers": [
+        1
+       ],
+       "join": "pre_spread",
+       "hash_slots": 0,
+       "L": 32,
+       "batch": 1,
+       "seq": 8192,
+       "tokens_per_step": 8192
+      },
+      "ms_per_step_median": 99.06169999999292,
+      "ms_per_step_min": 98.14950000009048,
+      "ms_per_step_all": [
+       99.11440000041694,
+       99.45460000017192,
+       98.97309999996651,
+       99.06309999996665,
+       98.76000000031127,
+       98.64940000034039,
+       98.14950000009048,
+       98.50830000004862,
+       98.57430000010936,
+       99.01450000006662,
+       98.73240000024452,
+       99.07930000008491,
+       99.52450000037061,
+       99.63939999988725,
+       99.22779999988052,
+       99.0523000000394,
+       99.0603000000192,
+       99.706999999853,
+       99.4805999998789,
+       99.49569999980667
+      ],
+      "cells_build_ms_median": 7.3883000002297194,
+      "scope": "KE-gram memory + gate at one block, forward and backward; not a full model or optimizer step",
+      "warmup": 40,
+      "steps": 20,
+      "peak_memory_mib": 3185.61962890625
+     }
+    },
+    "bf16_lattn_all_blocks": {
+     "command": "python -B teams/04-ke2/src/run_capped.py teams/04-ke2/kegram_gate/bench_lattn_step.py --review <review> --device cuda --dtype bf16 --d-model 4096 --n-layer 24 --batch 1 --seq 8192 --warmup 40 --steps 20 --n-heads 1 --all-blocks --json teams\\04-ke2\\results\\timing\\r1_rerun\\s8192\\bf16_lattn_all_blocks.json",
+     "status": "OOM",
+     "run_capped": {
+      "cap_fraction": 0.9,
+      "device_total_gib": 15.99,
+      "peak_allocated_gib": 12.02,
+      "peak_reserved_gib": 13.96
+     },
+     "message": "run_capped: out of memory under the 90% cap (this shape does not fit)"
+    }
+   }
+  },
+  {
+   "shape": {
+    "lattn_heads": 1,
+    "kegram_n": 3,
+    "hash_slots": 0,
+    "name": "w2048_s2048_r4",
+    "width": 2048,
+    "seq_len": 2048,
+    "rows": 4,
+    "layers": 16
+   },
+   "summary": {
+    "fp32_sources": {
+     "kegram.py": "259c8be8",
+     "lattn.py": "7d32fb36"
+    },
+    "fp32_ms": {
+     "kegram_g2": 48.7,
+     "kegram_g3": 56.3,
+     "production_layer_attention": 54.9
+    },
+    "bf16_kegram_step_ms": 49.3,
+    "bf16_kegram_step_peak_mib": 1627,
+    "bf16_kegram_source": {
+     "kegram.py": "259c8be8",
+     "matches_pin": true
+    },
+    "bf16_lattn_sum_ms": 640.8,
+    "bf16_lattn_deepest_block_ms": 71.0,
+    "bf16_lattn_peak_mib": 5585,
+    "bf16_lattn_source": {
+     "lattn.py": "7d32fb36",
+     "matches_pin": true
+    },
+    "peak_allocated_gib_under_cap": {
+     "fp32_kegram": 1.67,
+     "fp32_lattn_deepest_block": 6.01,
+     "bf16_kegram_step": 1.59,
+     "bf16_lattn_all_blocks": 5.45
+    }
+   },
+   "timers": {
+    "fp32_kegram": {
+     "command": "python -B teams/04-ke2/src/run_capped.py teams/04-ke2/src/bench_arch_step.py --review-root <review> --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --config-json teams\\04-ke2\\results\\timing\\r1_rerun\\w2048_s2048_r4\\arch_config.json --warmup 40 --repeats 20 --components kegram",
+     "status": "ok",
+     "run_capped": {
+      "cap_fraction": 0.9,
+      "device_total_gib": 15.99,
+      "peak_allocated_gib": 1.67,
+      "peak_reserved_gib": 2.62
+     },
+     "result": {
+      "hardware_type": "CUDA GPU (17 GB VRAM)",
+      "torch": "2.14.1+cu130",
+      "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+      "byte_table_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+      "kegram_source_sha256": "259c8be85966ed1f03b31a7cd7c00c327a54287e733f094ad547f2f438a4500c",
+      "layer_attention_source_sha256": "7d32fb36b94d88322ba0f2fe1678382205e7eee90f6b531d1099b511a26dbd14",
+      "config": {
+       "batch_size": 4,
+       "sequence_length": 2048,
+       "vocab_size": 131072,
+       "model_width": 2048,
+       "n_layers": 16,
+       "max_token_bytes": 32,
+       "activation_dtype": "float32",
+       "kegram_n": 3,
+       "kegram_layers": [
+        1
+       ],
+       "kegram_join": "pre_spread",
+       "hash_slots": 0,
+       "layer_attention_heads": 1,
+       "layer_attention_per_slice_norm": false
+      },
+      "timing_scope": "component forward plus backward; excludes model and optimizer",
+      "warmup": 40,
+      "repeats": 20,
+      "results": [
+       {
+        "component": "kegram_g2",
+        "median_ms_per_forward_backward_step": 48.69120000012117,
+        "samples_ms": [
+         50.362399999812624,
+         50.28089999996155,
+         50.15800000001036,
+         49.38609999999244,
+         49.37400000017078,
+         49.13490000035381,
+         49.464500000340195,
+         48.970599999847764,
+         48.36599999998725,
+         48.66919999994934,
+         48.43440000013288,
+         48.62200000025041,
+         48.56680000011693,
+         48.119300000053045,
+         48.713200000293,
+         47.91320000003907,
+         48.54269999987082,
+         48.4574000001885,
+         48.7329999996291,
+         48.323900000013964
+        ]
+       },
+       {
+        "component": "kegram_g3",
+        "median_ms_per_forward_backward_step": 56.342899999890506,
+        "samples_ms": [
+         57.09930000011809,
+         56.589899999835325,
+         56.50180000020555,
+         56.03320000000167,
+         56.77169999989928,
+         56.55539999997927,
+         56.31570000014108,
+         56.42630000011195,
+         56.48909999990792,
+         56.28389999992578,
+         56.37009999963993,
+         56.402799999887065,
+         56.37909999995827,
+         56.22629999970741,
+         56.182600000283855,
+         56.20490000001155,
+         56.24500000021726,
+         56.10720000004221,
+         56.22720000019399,
+         55.86200000016106
+        ]
+       }
+      ]
+     }
+    },
+    "fp32_lattn_deepest_block": {
+     "command": "python -B teams/04-ke2/src/run_capped.py teams/04-ke2/src/bench_arch_step.py --review-root <review> --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --config-json teams\\04-ke2\\results\\timing\\r1_rerun\\w2048_s2048_r4\\arch_config.json --warmup 40 --repeats 20 --components layer_attention",
+     "status": "ok",
+     "run_capped": {
+      "cap_fraction": 0.9,
+      "device_total_gib": 15.99,
+      "peak_allocated_gib": 6.01,
+      "peak_reserved_gib": 6.32
+     },
+     "result": {
+      "hardware_type": "CUDA GPU (17 GB VRAM)",
+      "torch": "2.14.1+cu130",
+      "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+      "byte_table_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+      "kegram_source_sha256": "259c8be85966ed1f03b31a7cd7c00c327a54287e733f094ad547f2f438a4500c",
+      "layer_attention_source_sha256": "7d32fb36b94d88322ba0f2fe1678382205e7eee90f6b531d1099b511a26dbd14",
+      "config": {
+       "batch_size": 4,
+       "sequence_length": 2048,
+       "vocab_size": 131072,
+       "model_width": 2048,
+       "n_layers": 16,
+       "max_token_bytes": 32,
+       "activation_dtype": "float32",
+       "kegram_n": 3,
+       "kegram_layers": [
+        1
+       ],
+       "kegram_join": "pre_spread",
+       "hash_slots": 0,
+       "layer_attention_heads": 1,
+       "layer_attention_per_slice_norm": false
+      },
+      "timing_scope": "component forward plus backward; excludes model and optimizer",
+      "warmup": 40,
+      "repeats": 20,
+      "results": [
+       {
+        "component": "production_layer_attention",
+        "prior_deltas": 15,
+        "median_ms_per_forward_backward_step": 54.93015000001833,
+        "samples_ms": [
+         54.98740000030011,
+         54.99340000005759,
+         55.35809999992125,
+         55.00930000016524,
+         55.05799999991723,
+         54.890300000352,
+         54.908899999645655,
+         54.93370000021969,
+         54.830199999742035,
+         55.11620000015682,
+         54.88219999961075,
+         54.84299999989162,
+         55.30300000009447,
+         54.9353000001247,
+         54.95340000015858,
+         54.92659999981697,
+         54.857300000094256,
+         54.829399999562156,
+         54.90480000025855,
+         54.85029999999824
+        ]
+       }
+      ]
+     }
+    },
+    "bf16_kegram_step": {
+     "command": "python -B teams/04-ke2/src/run_capped.py teams/04-ke2/kegram_gate/bench_kegram_step.py --review <review> --table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --device cuda --dtype bf16 --d-model 2048 --n-layer 16 --batch 4 --seq 2048 --warmup 40 --steps 20 --kegram-n 3 --hash-slots 0 --json teams\\04-ke2\\results\\timing\\r1_rerun\\w2048_s2048_r4\\bf16_kegram_step.json",
+     "status": "ok",
+     "run_capped": {
+      "cap_fraction": 0.9,
+      "device_total_gib": 15.99,
+      "peak_allocated_gib": 1.59,
+      "peak_reserved_gib": 1.89
+     },
+     "result": {
+      "hardware_type": "cuda gpu, 16 GiB",
+      "torch": "2.14.1+cu130",
+      "dtype_mode": "bf16",
+      "source": "review checkout",
+      "kegram_sha256": "259c8be85966ed1f03b31a7cd7c00c327a54287e733f094ad547f2f438a4500c",
+      "pin_commit": "f4af28c",
+      "matches_pin": true,
+      "table": "raw_table_P32.npz",
+      "sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+      "V": 131072,
+      "P": 32,
+      "config": {
+       "d_model": 2048,
+       "n_layer": 16,
+       "kegram_n": 3,
+       "kegram_layers": [
+        1
+       ],
+       "join": "pre_spread",
+       "hash_slots": 0,
+       "L": 32,
+       "batch": 4,
+       "seq": 2048,
+       "tokens_per_step": 8192
+      },
+      "ms_per_step_median": 49.3333500000972,
+      "ms_per_step_min": 46.880399999736255,
+      "ms_per_step_all": [
+       52.17910000010306,
+       51.86779999985447,
+       51.005399999667134,
+       51.257300000088435,
+       50.864199999978155,
+       50.961200000074314,
+       49.99920000000202,
+       49.73450000034063,
+       49.80489999979909,
+       49.73049999989598,
+       48.8033000001451,
+       48.66790000005494,
+       48.543400000198744,
+       48.93620000029841,
+       47.858200000064244,
+       47.766799999863,
+       47.67549999996845,
+       47.65180000003966,
+       47.48760000029506,
+       46.880399999736255
+      ],
+      "cells_build_ms_median": 3.6561999997957173,
+      "scope": "KE-gram memory + gate at one block, forward and backward; not a full model or optimizer step",
+      "warmup": 40,
+      "steps": 20,
+      "peak_memory_mib": 1627.21337890625
+     }
+    },
+    "bf16_lattn_all_blocks": {
+     "command": "python -B teams/04-ke2/src/run_capped.py teams/04-ke2/kegram_gate/bench_lattn_step.py --review <review> --device cuda --dtype bf16 --d-model 2048 --n-layer 16 --batch 4 --seq 2048 --warmup 40 --steps 20 --n-heads 1 --all-blocks --json teams\\04-ke2\\results\\timing\\r1_rerun\\w2048_s2048_r4\\bf16_lattn_all_blocks.json",
+     "status": "ok",
+     "run_capped": {
+      "cap_fraction": 0.9,
+      "device_total_gib": 15.99,
+      "peak_allocated_gib": 5.45,
+      "peak_reserved_gib": 14.18
+     },
+     "result": {
+      "hardware_type": "cuda gpu, 16 GiB",
+      "torch": "2.14.1+cu130",
+      "dtype": "bf16",
+      "source": "review checkout",
+      "lattn_sha256": "7d32fb36b94d88322ba0f2fe1678382205e7eee90f6b531d1099b511a26dbd14",
+      "matches_pin": true,
+      "config": {
+       "d_model": 2048,
+       "n_layer": 16,
+       "n_heads": 1,
+       "batch": 4,
+       "seq": 2048,
+       "tokens": 8192
+      },
+      "ms_per_block_median": {
+       "1": 13.11970000006113,
+       "2": 21.00164999978915,
+       "3": 24.19184999985191,
+       "4": 26.118450000240045,
+       "5": 31.154499999956897,
+       "6": 33.94734999983484,
+       "7": 39.02595000022302,
+       "8": 43.14224999984617,
+       "9": 47.029450000309225,
+       "10": 49.804799999947136,
+       "11": 54.99869999994189,
+       "12": 57.82414999998764,
+       "13": 62.81940000008035,
+       "14": 65.70675000011761,
+       "15": 70.95269999990705
+      },
+      "ms_per_step_sum_over_timed_blocks": 640.8376500000941,
+      "blocks_timed": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15
+      ],
+      "scope": "layer attention only (forward and backward); the block's own compute is not included",
+      "warmup": 40,
+      "steps": 20,
+      "peak_memory_mib": 5584.7509765625
+     }
+    }
+   }
+  }
+ ]
+}
