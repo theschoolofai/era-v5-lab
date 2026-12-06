@@ -278,15 +278,7 @@ Everything is under `teams/01-data-a/mix/` (paths in the bullets are relative to
 * Code that produced the runs: `proxy/` (frozen copy in commit C1; later changes in C2).
 * Mixes: `weights/*.yaml`; the objective of W1: `weights/caps_noindic.yaml`.
 * Run files and analysis output: `results/d6_v1/runs/<arm>/s<seed>/` (manifest, sampler and score summaries, flat, no subfolder) and `results/d6_v1/analysis/`. The scripts that make the fit SEs, leave-one-out and the parameter bootstrap are in `results/d6_v1/scripts/` (they import `analyze.py` read-only).
-* Per-document scores and training curves are not in the repo; they are on the release `d6-v1` of `sourav-dhar/era-v5-lab`:
-
-| asset | bytes | sha256 |
-|---|---:|---|
-| `d6_v1_docs.tar.gz` (h1_docs.csv, h2_docs.csv.gz, 16 runs) | 4,766,141 | `ade712ca8357588245effcd95808b90b2248f864b33bf935ab7bf662ef615b39` |
-| `d6_v1_metrics.tar.gz` (metrics.jsonl, 16 runs) | 6,287,775 | `ab4807ef7afee03a94102a80e6756d8cd05471646fdaeea5363b0eb3f60c6268` |
-| `d6_v1_composition_B0_s1234.jsonl.gz` (B0 seed 1234 only) | 952,004 | `4a0f395997bb96f1d0cb61378b0b211fcc508eb020366eb6c0b60652357ff7c6` |
-
-The release also has `SHA256SUMS` (the three lines above; a fourth release asset, uploaded with the other three). The exact commands (download the release and check it with `shasum -a 256 -c SHA256SUMS`, unpack the docs tar with `-C teams/01-data-a/mix/results/d6_v1/runs`, run `analyze.py` with `--runs-dir teams/01-data-a/mix/results/d6_v1/runs --out teams/01-data-a/mix/results/d6_v1/analysis`, run it again with `--caps teams/01-data-a/mix/weights/caps_noindic.yaml` for W1, then the four scripts) are in `teams/01-data-a/mix/results/d6_v1/README.md`; they are not repeated here.
+* Per-document scores, training curves and the other evidence files (7 files, about 27 MB) are in `evidence/`; `evidence/README.md` lists each with its sha256. The unpacking and analysis commands (check the files with `shasum -a 256`, unpack the docs tar with `-C teams/01-data-a/mix/results/d6_v1/runs`, run `analyze.py` with `--runs-dir teams/01-data-a/mix/results/d6_v1/runs --out teams/01-data-a/mix/results/d6_v1/analysis`, run it again with `--caps teams/01-data-a/mix/weights/caps_noindic.yaml` for W1, then the four scripts) are in `teams/01-data-a/mix/results/d6_v1/README.md`; they are not repeated here. The 22 `run_manifest.json` files were scrubbed of the device name only (`evidence/README.md` has the old and new sha256 of each).
 
 Tests: `PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider teams/01-data-a/mix/proxy/tests -q` gives 183 tests: 180 pass and 3 are skipped without the real data files (all 183 pass with them). Training one run (Modal path `proxy/modal_app.py`) is described in `proxy/README.md`.
 

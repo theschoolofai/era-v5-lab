@@ -8,7 +8,7 @@ Write-up: `teams/01-data-a/mix/d6_mix_v1.md`. Code that produced the runs: `team
 ## What is in the repo
 
 ```
-runs/<arm>/s<seed>/          16 folders; the files exactly as the Modal runs wrote them
+runs/<arm>/s<seed>/          22 folders; the files as the Modal runs wrote them (the manifests with `device_name` scrubbed, see below)
   run_manifest.json            arm, seed, lane weights, code hashes, tokenizer and shard hashes, optimizer, timings
   sampler_summary.json         tokens delivered per lane and pack, epochs, share of each lane against its weight
   h1_summary.json              H1 (heldout_v1) scores: slices, lanes, pooled
@@ -37,16 +37,11 @@ evidence/                    B4 leak, F2 and canary checks of the 73 proxy shard
 
 `caps_noindic.yaml` (the objective of W1, with a comment on why Indic is left out) is in `teams/01-data-a/mix/weights/` next to `caps.yaml` (the place `analyze.py --caps` reads by default).
 
-## What is on the release `d6-v1` of the fork (not in the repo)
+## The evidence files (7 files, in the repo)
 
-| asset | contents | sha256 |
-|---|---|---|
-| `d6_v1_docs.tar.gz` | per-document scores: `<arm>/s<seed>/h1_docs.csv` and `<arm>/s<seed>/h2_docs.csv.gz`, 16 runs | `ade712ca8357588245effcd95808b90b2248f864b33bf935ab7bf662ef615b39` |
-| `d6_v1_metrics.tar.gz` | training curves: `<arm>/s<seed>/metrics.jsonl` (one line per step, 6,103 steps), 16 runs | `ab4807ef7afee03a94102a80e6756d8cd05471646fdaeea5363b0eb3f60c6268` |
-| `d6_v1_composition_B0_s1234.jsonl.gz` | tokens per lane and pack for every step of one run (B0, seed 1234; the other runs did not write it) | `4a0f395997bb96f1d0cb61378b0b211fcc508eb020366eb6c0b60652357ff7c6` |
-| `SHA256SUMS` | the three lines above (a fourth release asset, uploaded with the other three; step 1 below checks the download with it) | |
-| `d6_v1_check_docs.tar.gz` | per-document scores of the 6 check runs: `<arm>/s<seed>/eval/h1_docs.csv` and `<arm>/s<seed>/eval/h2_docs.csv.gz` (added 1 Dec; not in `SHA256SUMS`) | `c3829e323b10ba79e0a75bbe6c6bd775e6105e03590181aa02cc735c7d14c6e1` |
-| `d6_train_doc_ids.parquet` | `pack_id, shard_id, doc_id, n_tokens` of every document in the 40 train shards (1,012,619), for D5's weight files (added 30 Nov; not in `SHA256SUMS`) | `327f733b21fc84bfc7c5027dc5f12ff5848a65094203a82fe0cc82395ac454b9` |
+The per-document scores, training curves, composition file, check-run scores, D5 and D7 run files and the table of D6 train document ids are in `teams/01-data-a/mix/evidence/`, each with its sha256 in `teams/01-data-a/mix/evidence/README.md` (they were on the release `d6-v1` of `sourav-dhar/era-v5-lab` before; the hashes are the same).
+
+The `run_manifest.json` files under `runs/` were scrubbed of the device name only (`device_name` is `one 80 GB GPU`; no other field changed); the old and new sha256 of each are in the same README.
 
 The 16 checkpoints (`model.pt`, 370 MB each) are not published.
 
@@ -60,10 +55,11 @@ P=teams/01-data-a/mix/proxy
 W=teams/01-data-a/mix/weights
 T=${TMPDIR:-/tmp}/d6_v1
 
-# 1. per-document files from the release (they are needed by analyze.py; do not commit them)
-mkdir -p "$T" && gh release download d6-v1 --repo sourav-dhar/era-v5-lab --dir "$T"
-(cd "$T" && shasum -a 256 -c SHA256SUMS)
-tar -xzf "$T/d6_v1_docs.tar.gz" -C $R/runs
+# 1. per-document files from teams/01-data-a/mix/evidence/ (they are needed by analyze.py; the unpacked files are not committed)
+E=teams/01-data-a/mix/evidence
+mkdir -p "$T"
+(cd $E && shasum -a 256 d6_v1_docs.tar.gz d6_v1_metrics.tar.gz d6_v1_composition_B0_s1234.jsonl.gz)   # compare with $E/README.md
+tar -xzf $E/d6_v1_docs.tar.gz -C $R/runs
 
 # 2. analyze.py: default objective, and the objective without Indic (W1)
 python $P/analyze.py --runs-dir $R/runs --baseline B0 --bootstrap 10000 --out $R/analysis
