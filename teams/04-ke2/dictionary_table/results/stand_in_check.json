@@ -1,0 +1,182 @@
+{
+ "check": "build_dictionary_table.py at the final dictionary's size (1,287,967 rows), on two stand-ins",
+ "verdict": "PASS",
+ "code_sha256": {
+  "build_dictionary_table.py": "554463eb772406f082e3e71925848d639374066c90bf0d44bb475c626cc9926d",
+  "make_stand_in_dictionary.py": "0fa2ad19f4735c9837a4d4fb1879e9877b4e5928a2914e7e50829e7465c6061d",
+  "stand_in_check.py": "48962527b2003adc9c73904e8d71a86c36a34641af670bc5c86d5e9ea2b06723"
+ },
+ "python": "3.12.16",
+ "runs": [
+  {
+   "stand_in": "plain",
+   "options": {},
+   "dictionary_sha256": "c3ec4abbd6916b1a92b17fa044fc2c9fc864e65caa219693ec7ea1dbf7714d66",
+   "seconds_to_make": 2.2,
+   "vocab_size": 1287967,
+   "head_rows": 1288064,
+   "layout": {
+    "p1536_rows": [
+     0,
+     131071
+    ],
+    "unit_rows": [
+     131072,
+     1131071
+    ],
+    "forced_rows": [
+     1131072,
+     1131083
+    ],
+    "extra_rows": [
+     1131084,
+     1287966
+    ],
+    "extra_row_count": 156883
+   },
+   "checks": {
+    "P1 dictionary_sha256 is the sha256 of the manifest body": true,
+    "P2 every listed file has its bytes and sha256": 13,
+    "P3 tokenizer_p1536.json is the frozen p1536": true,
+    "P4 meta.json V, NG and forced rows; inv.u32 is the identity": true,
+    "P5 units_bytes.pkl is a list of byte strings (no class or function)": true,
+    "R1 every row is 1 to 32 bytes": true,
+    "R2 the forced rows are the placeholders' UTF-8": true
+   },
+   "p1536_rows_against_the_frozen_table": {
+    "frozen_table": "raw_table_P32.npz",
+    "frozen_table_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+    "equal": 131072,
+    "differ": 0,
+    "differ_special": 0
+   },
+   "first_differences": [],
+   "shared_rows": {
+    "zero_byte_rows": 1,
+    "unique_rows": 1287942,
+    "ids_sharing_a_row": 50,
+    "dictionary_rows_equal_to_a_p1536_row": 25,
+    "eos_row": {
+     "id": 130822,
+     "bytes": "3c 7c 65 6e 64 6f 66 74 65 78 74 7c 3e",
+     "is_endoftext": true,
+     "other_ids_with_the_same_row": 0
+    }
+   },
+   "longest_row": 32,
+   "table": {
+    "file": "raw_table_P32.npz",
+    "kind": "raw",
+    "pos_dim": 32,
+    "shape": [
+     1287967,
+     32
+    ],
+    "content_sha256": "a1f73f3922e16f497285dbda8b9c49da5a645b8b075b71d8f489f37001f4dbe5",
+    "file_sha256": "faae03330fd19cea60a95f3837c3a1c6ac89fda3044312a7026a300b88da6c1d",
+    "bound_to": "dictionary_sha256"
+   },
+   "build": {
+    "seconds": 4.6,
+    "peak_memory_bytes": 244973568
+   },
+   "layout_is_the_final_dictionarys": true
+  },
+  {
+   "stand_in": "zero_specials",
+   "options": {
+    "zero_specials": true
+   },
+   "dictionary_sha256": "447dca3c5a0748311bf844793b877e5f42defdc9a9803ea12c67792e74f4c534",
+   "seconds_to_make": 2.1,
+   "vocab_size": 1287967,
+   "head_rows": 1288064,
+   "layout": {
+    "p1536_rows": [
+     0,
+     131071
+    ],
+    "unit_rows": [
+     131072,
+     1131071
+    ],
+    "forced_rows": [
+     1131072,
+     1131083
+    ],
+    "extra_rows": [
+     1131084,
+     1287966
+    ],
+    "extra_row_count": 156883
+   },
+   "checks": {
+    "P1 dictionary_sha256 is the sha256 of the manifest body": true,
+    "P2 every listed file has its bytes and sha256": 13,
+    "P3 tokenizer_p1536.json is the frozen p1536": true,
+    "P4 meta.json V, NG and forced rows; inv.u32 is the identity": true,
+    "P5 units_bytes.pkl is a list of byte strings (no class or function)": true,
+    "R1 every row is 1 to 32 bytes": true,
+    "R2 the forced rows are the placeholders' UTF-8": true
+   },
+   "p1536_rows_against_the_frozen_table": {
+    "frozen_table": "raw_table_P32.npz",
+    "frozen_table_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+    "equal": 130716,
+    "differ": 356,
+    "differ_special": 356
+   },
+   "first_differences": [
+    {
+     "id": 36,
+     "package": "00",
+     "frozen": "3c 7c 65 6e 64 5f 6f 66 5f 74 65 78 74 7c 3e",
+     "special": true
+    },
+    {
+     "id": 128512,
+     "package": "00",
+     "frozen": "3c 74 68 69 6e 6b 3e",
+     "special": true
+    },
+    {
+     "id": 128601,
+     "package": "00",
+     "frozen": "3c 2f 74 68 69 6e 6b 3e",
+     "special": true
+    }
+   ],
+   "shared_rows": {
+    "zero_byte_rows": 357,
+    "unique_rows": 1287586,
+    "ids_sharing_a_row": 407,
+    "dictionary_rows_equal_to_a_p1536_row": 25,
+    "eos_row": {
+     "id": 130822,
+     "bytes": "00",
+     "is_endoftext": false,
+     "other_ids_with_the_same_row": 356
+    }
+   },
+   "longest_row": 32,
+   "table": {
+    "file": "raw_table_P32.npz",
+    "kind": "raw",
+    "pos_dim": 32,
+    "shape": [
+     1287967,
+     32
+    ],
+    "content_sha256": "4e35f915ba49d35858b2ecd5fdbd2b36de7a166a6feb2ba6b660a82e4c95ff31",
+    "file_sha256": "0ac5b4f4e98d23fb4c07cd84da5e7e6a12076c61b36496028e9a2839592956d8",
+    "bound_to": "dictionary_sha256"
+   },
+   "build": {
+    "seconds": 4.5,
+    "peak_memory_bytes": 245948416
+   },
+   "layout_is_the_final_dictionarys": true
+  }
+ ],
+ "seconds": 13.9
+}

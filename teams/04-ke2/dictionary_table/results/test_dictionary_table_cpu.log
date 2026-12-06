@@ -1,0 +1,9 @@
+# T04 byte-table builder checks run log, 2026-12-06T11:18:55Z
+# python 3.12.16 | pytest 8.3.4
+# code: 2bcbf008a6f8fe89a646fe03867b566ab76a42a6
+# from the lab root:
+$ python -B -m pytest -p no:cacheprovider -q teams/04-ke2/tests/test_build_dictionary_table.py
+# exit code: 0
+# --- stdout and stderr ---
+...............                                                          [100%]
+15 passed in 10.19s
