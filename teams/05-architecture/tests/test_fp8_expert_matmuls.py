@@ -505,10 +505,11 @@ class ModalScriptTests(unittest.TestCase):
     PATH = TEAM / "lab5" / "fp8_expert_matmuls" / "modal_fp8_bench.py"
 
     def load(self, gpu_class, local=True):
-        declared, env_calls = {}, []
+        declared, env_calls, image_calls = {}, [], []
 
         class Image:
             def __getattr__(self, name):  # debian_slim, pip_install, add_local_file ... all chain
+                image_calls.append(name)
                 if name == "env":
                     return lambda values: (env_calls.append(dict(values)), self)[1]
                 return lambda *a, **k: self
@@ -551,6 +552,7 @@ class ModalScriptTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("modal_fp8_bench_under_test", self.PATH)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
+        self.image_calls = image_calls
         return mod, declared, env_calls
 
     def test_gpu_class_is_read_from_the_environment(self):
@@ -559,6 +561,15 @@ class ModalScriptTests(unittest.TestCase):
         self.assertEqual(declared["bench"]["gpu"], "test-gpu-class")
         self.assertEqual(declared["nan_repro_fn"]["gpu"], "test-gpu-class")
         self.assertIn({"GPU_CLASS": "test-gpu-class"}, env_calls)  # the container imports the file again and needs it
+
+    def test_env_comes_before_the_local_files_in_the_image(self):
+        # Modal refuses a build step (.env, .pip_install, ...) after .add_local_file: the image would not load
+        self.load("test-gpu-class")
+        calls = self.image_calls
+        self.assertIn("env", calls)
+        self.assertIn("add_local_file", calls)
+        self.assertLess(calls.index("env"), calls.index("add_local_file"))
+        self.assertEqual(calls[-1], "add_local_file")
 
     def test_unset_gpu_class_stops_the_local_import(self):
         with self.assertRaises(SystemExit) as cm:

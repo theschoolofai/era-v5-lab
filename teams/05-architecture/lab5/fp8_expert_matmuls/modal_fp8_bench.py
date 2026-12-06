@@ -39,9 +39,9 @@ image = (
     modal.Image.debian_slim(python_version="3.12")
     .pip_install(f"torch=={TORCH}", index_url="https://download.pytorch.org/whl/cu130")
     .pip_install(f"torchao=={TORCHAO}", "numpy")
+    .env({"GPU_CLASS": GPU_CLASS})  # the container imports this file again
     .add_local_file(HERE / "fp8_bench.py", "/root/fp8_bench.py")
     .add_local_file(HERE / "nan_repro.py", "/root/nan_repro.py")
-    .env({"GPU_CLASS": GPU_CLASS})  # the container imports this file again
 )
 app = modal.App("g5-fp8-expert-matmuls", image=image)
 vol = modal.Volume.from_name("g5-fp8-results", create_if_missing=True)
