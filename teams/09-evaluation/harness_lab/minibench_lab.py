@@ -18,9 +18,8 @@ import torch
 import yaml
 
 from lm_eval_lab import (HERE, RULES, TEAM, LabLM, StartToken, build_model, load_model_config, probe_loss, split_pair,
-                         start_token, text_bytes, week2)
+                         start_token, table_args, text_bytes, week2)
 from minibench_items import item_identity, json_bytes, load_items, sha256
-from table_args import BYTE_TABLE_HELP, add_table_args, table_kwargs
 
 HELDOUT = TEAM.parent / "05-architecture" / "heldout_v1" / "data"
 SUITE = HERE / "minibench_v1.yaml"
@@ -227,7 +226,7 @@ class MiniBenchmark:
         self.m = load_model_config(args.model_config, args.runtime, args.resolution)
         Artifacts, _ = week2()
         self.art = Artifacts(args.tokenizer, args.byte_table, expected_tokenizer_sha=args.tokenizer_sha256,
-                             expected_vocab=self.m["vocab_size"], **table_kwargs(args))
+                             expected_vocab=self.m["vocab_size"], **table_args().table_kwargs(args))
         if self.art.pos_dim != self.m["ke_max_pos"]:
             raise ValueError("Tokenizer byte table dimensions disagree with the checkpoint model")
         self.rule = getattr(args, "rule", "production")
@@ -364,8 +363,8 @@ def scorer_parser(batch_required=False):
     parser.add_argument("--resolution", type=Path)
     parser.add_argument("--tokenizer", type=Path, required=True)
     parser.add_argument("--tokenizer-sha256", required=True)
-    parser.add_argument("--byte-table", type=Path, required=True, help=BYTE_TABLE_HELP)
-    add_table_args(parser)
+    parser.add_argument("--byte-table", type=Path, required=True, help=table_args().BYTE_TABLE_HELP)
+    table_args().add_table_args(parser)
     parser.add_argument("--profile", choices=("full", "quick", "smoke"), required=True)
     parser.add_argument("--cache", type=Path, action="append", required=True,
                         help="staged Hugging Face hub cache, repeatable")

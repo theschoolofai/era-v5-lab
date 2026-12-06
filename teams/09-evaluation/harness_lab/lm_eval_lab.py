@@ -23,6 +23,10 @@ Speed (course rule of 13 Nov: batched operations, no Python loop over tokens, no
         --tokenizer-sha256 <sha256> --byte-table <raw table .npz> --tier A --max-batch-tokens 16384 \\
         --hf-home <HF cache> --offline
 
+The final dictionary (#1510) is a plain byte table folder, read by Team 5's Artifacts (#1528): give
+--byte-table <folder> --duplicate-rows <duplicate_rows.tsv> --pos-dim <the model's ke_max_pos> (both required with a
+folder, refused with an .npz).
+
 --max-batch-tokens has no default (a stage value, TSAI's rule of 6 Dec). 16384 was the fastest of 16384, 32768 and
 65536 on a 16 GB GPU, with identical scores; a row longer than the value gets a forward pass of its own.
 
@@ -335,6 +339,20 @@ def week2():
     return Artifacts, LanguageModel
 
 
+def table_args():
+    """table_args.py beside this file (the --duplicate-rows and --pos-dim flags, #1528), loaded by its path when first
+    needed: Team 10's tests load this file by its path, without this folder on sys.path."""
+    name = "team9_table_args"
+    if name not in sys.modules:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(name, HERE / "table_args.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
 def load_model_config(path: Path, runtime: Path | None = None, resolution: Path | None = None) -> dict:
     """Team 5's model map: from a run's manifest.json (``config.model``), a JSON model map, or an arm YAML resolved with
     week2/config.py ``load_runtime`` (plus ``--resolution``, applied as train_week2.py applies it)."""
@@ -483,7 +501,7 @@ class Team5Scorer:
             importlib.import_module(f"week2.{head}")
         Artifacts, _ = week2()
         self.art = Artifacts(a.tokenizer, a.byte_table, expected_tokenizer_sha=a.tokenizer_sha256,
-                             expected_vocab=self.m["vocab_size"])
+                             expected_vocab=self.m["vocab_size"], **table_args().table_kwargs(a))
         if self.art.pos_dim != self.m["ke_max_pos"]:
             raise SystemExit(f"byte table P {self.art.pos_dim} differs from the model's ke_max_pos {self.m['ke_max_pos']}")
         self.rule = getattr(a, "rule", "production")
@@ -528,6 +546,9 @@ class Team5Scorer:
             extra = sorted(set(recorded) - set(art))
             if extra:
                 self.unchecked.append(f"run artifacts without a local identity: {', '.join(extra)}")
+            if "duplicate_rows_sha256" in art and "duplicate_rows_sha256" not in recorded:   # a plain byte table (#1528)
+                self.unchecked.append("duplicate_rows.tsv not checked: the run's manifest.json records no "
+                                      "duplicate_rows_sha256")
             if "sources" in run:
                 files = loaded_team5_files()
                 problems += code_differences(run["sources"], files)
@@ -614,9 +635,8 @@ def team5(argv: list[str]) -> Team5Scorer:
     ap.add_argument("--tokenizer-sha256", required=True,
                     help="its sha256 (frozen p1536, Gate 3 notice of 15 Nov: e6b93a93...25a64b; C3 sample-v0, archived: "
                          "15468e66...02ddc3)")
-    ap.add_argument("--byte-table", type=Path, required=True,
-                    help="Team 4's raw table for that tokenizer (.npz); p1536: "
-                         "teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz")
+    ap.add_argument("--byte-table", type=Path, required=True, help=table_args().BYTE_TABLE_HELP)
+    table_args().add_table_args(ap)
     ap.add_argument("--tier", choices=sorted(TIER_ROLE), default="A",
                     help="A: the freeze set (970 items); B: the labelled diagnostics (1,500 items); AB: both")
     ap.add_argument("--eval-config", type=Path, default=HERE / "eval_lab_v1.yaml", help="task list, items and seeds")
