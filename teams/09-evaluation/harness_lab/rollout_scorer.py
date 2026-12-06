@@ -8,7 +8,8 @@ teams/10-post-training/results/lab5_rollout_check.md) and so writes <role>.score
 
     python teams/09-evaluation/harness_lab/rollout_scorer.py --check-dir <run>/checks \\
         [--check-dir <bf16 control run>/checks] --watch --profile quick --device cuda \\
-        --tokenizer <tokenizer.json> --tokenizer-sha256 <sha256> --byte-table <raw table .npz> --cache <eval cache>
+        --tokenizer <tokenizer.json> --tokenizer-sha256 <sha256> --byte-table <raw table .npz> --cache <eval cache> \\
+        --max-batch-tokens <tokens, at least the model's block_size>
 
 - One job scores every file with the same device, dtype and hardware, so a run and its bf16 control run belong to one
   job (repeat --check-dir). rollout_check.py refuses two score files that differ in any of them.
@@ -230,7 +231,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--byte-table", type=Path, required=True)
     p.add_argument("--cache", type=Path, action="append", required=True)
     p.add_argument("--heldout-root", type=Path)
-    p.add_argument("--max-batch-tokens", type=int, default=4096)
+    p.add_argument("--max-batch-tokens", type=int, required=True,
+                   help="minibench_lab.py --max-batch-tokens (no default: a stage value; it must hold one block_size window)")
     return p
 
 

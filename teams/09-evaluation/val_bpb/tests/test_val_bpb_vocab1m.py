@@ -273,8 +273,10 @@ def loaded(big):
 
 
 def run(tmp_path, big, *args, config=None, table=None):
+    # --max-batch-tokens has no default: 4096 (Team 5's EVAL_BATCH_TOKENS, the old default) unless a test gives its own
     out = tmp_path / f"out{len(list(tmp_path.glob('out*')))}"
-    val_bpb.main([*args, "--repo", str(REPO), "--model-config", str(config or big.config), "--tokenizer", str(big.tokenizer),
+    val_bpb.main(["--max-batch-tokens", "4096", *args, "--repo", str(REPO), "--model-config", str(config or big.config),
+                  "--tokenizer", str(big.tokenizer),
                   "--tokenizer-sha256", big.tokenizer_sha, "--byte-table", str(table or big.table), "--random-init",
                   "--out", str(out)])
     return json.loads((out / "val_bpb.json").read_text(encoding="utf-8")), (out / "val_bpb.md").read_text(encoding="utf-8")
