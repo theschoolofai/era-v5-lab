@@ -19,16 +19,20 @@ No cleaner, pipeline or pack-table file changes here; the rules go into cleaner 
 | Nepali | FineWeb-2 `data/npi_Deva/train/000_00000.parquet` at `af9c1333` (row groups 0 and 1748 of 3,496, read by HTTP range); IndicCorpV2 `data/ne.txt` at `2d7285e6` (eight 1 MiB ranges, cut to whole lines). These are `ind-ne-fw2` and `ind-ne-indiccorp` in `source_list_v1_files*.csv` |
 | New IndicCorp packs | IndicCorpV2 at `2d7285e6`, the files `source_list_v1_files.csv` lists: `pa.txt`, `ne.txt`, `as.txt`, `mai.txt`, `gom.txt`, `bd.txt` (brx), eight 1 MiB ranges each, cut to whole lines (one `gom.txt` range lies inside a line longer than 1 MiB and is read on to 2 MiB); `dg.txt` (doi), the whole file (1.4 MB) |
 | Cleaner v1.3 | `teams/01-data-a/spec_v1_3/clean.py`, sha256 `5136c82d1fdd663f…`. The runs loaded a copy with the same sha256. On sample v0's 38 packs, v1.4 (#1450) differs only where it maps `U+202F` to a plain space: 34 documents in en-dclm, 7 in math-finemath, 16 in sci-finepdfs |
-| Code | main `26d9855d`; scripts `count_raw_byte_chars.py` (`c2a8eb27…`), `count_after_clean.py` (`5df4f6b6…`), `c1_vedic_gold.py` (`e9e352eb…`), `gold_exposure.py` (`75cc4cd8…`), `nepali_sample.py` (`5a943375…`), `nepali_nnbsp_context.py` (`6c8ba310…`), `zwsp_contexts.py` (`84658fcd…`), `range_read.py` (`3267684a…`), `joiner_trace.py` (`53ba9a31…`), `candidate_rules.py` (`7e2b3ede…`), `harm_candidates.py` (`ba6002b4…`), `c1r_option2_count.py` (`74f217b0…`), `joiner_check_candidates.py` (`3e1af155…`), `c1_controls.py` (`654ec8ef…`), `fixtures_team1.py` (`f840ff86…`); `teams/01-data-a/harmtest/harm_test.py` (`4dcc04bf…`), imported, not changed |
+| Code | main `26d9855d`; scripts `count_raw_byte_chars.py` (`c2a8eb27…`), `count_after_clean.py` (`5df4f6b6…`), `c1_vedic_gold.py` (`e9e352eb…`), `gold_exposure.py` (`75cc4cd8…`), `nepali_sample.py` (`5a943375…`), `nepali_nnbsp_context.py` (`6c8ba310…`), `zwsp_contexts.py` (`84658fcd…`), `range_read.py` (`8a447c94…`; the range runs used `3267684a…`, before the end check below), `joiner_trace.py` (`53ba9a31…`), `candidate_rules.py` (`7e2b3ede…`), `harm_candidates.py` (`ba6002b4…`), `c1r_option2_count.py` (`74f217b0…`), `joiner_check_candidates.py` (`3e1af155…`), `c1_controls.py` (`654ec8ef…`), `fixtures_team1.py` (`f840ff86…`), `c1_repair_option1.py` (`ab335ac2…`), `c1r_protection_check.py` (`15493dfb…`); `teams/01-data-a/harmtest/harm_test.py` (`4dcc04bf…`), imported, not changed |
 
 **Range reads.** `nepali_sample.py`, `nepali_nnbsp_context.py` and `zwsp_contexts.py` read the HTTP ranges through
 `range_read.py`, as in #1491:
-- every answer must give the file's size as the source list's bytes, and be a 206 whose range starts at the byte asked;
-  an answer longer than the range asked stops the run;
+- every answer must give the file's size as the source list's bytes, and be a 206 whose range starts at the byte asked
+  and ends inside the range asked; a range that ends past the last byte asked, or a body longer than its range, stops
+  the run, and a range that ends early is a short read (below);
 - every byte received counts against the run's download cap, including the bytes of a request that breaks;
 - a short read or a network error is asked again for the bytes still missing, up to three requests a range;
 - a range that is still short, a window with no whole line in 16 MiB, or text that is not UTF-8 stops the run with the
   file and the byte offset: the script prints `FAILED`, writes no result and exits 1. Nothing is skipped or replaced.
+
+The check that a range ends inside the range asked came after the range runs, which used `range_read.py` at
+`3267684a…`; the range runs were not rerun with it.
 
 ## Results on sample v0
 
@@ -179,7 +183,9 @@ the JSON, which counts them but does not list them). So 533 follow a virama in a
 ## Question 2: two ways to repair them
 
 TSAI's answer is to repair whole sequences, like ftfy, before the English and math deletion rule ("TSAI's answers",
-question 2). There are two ways to do that, and which one is still open.
+question 2). There are two ways to do that. **TSAI chose option 1** (comment 7459798936), with each repaired sequence
+protected from the later passes ("Option 1, protected" below), because option 2 risks changing legitimate multilingual
+text. Option 2 is not adopted; its code and counts stay here for a later experiment.
 
 `candidate_rules.py` holds both as rules `harm_test.py` can run (`--rule C1R`, `--rule C1R2`). Neither is in the
 cleaner. `harm_candidates.py` measures option 1 against v1.3, and `c1r_option2_count.py` option 2 against option 1, on
@@ -240,6 +246,39 @@ en-nemotroncc Greek words.
 - `U+FFFD`: option 1 makes none; option 2 restores 4 in math-finemath, which the text held before it broke. Neither
   adds a C1 control.
 - One en-dclm document encoded twice (`0563d90c498965c4`) stays broken under both; option 2 undoes one layer of it.
+
+## Option 1, protected (`C1RP`)
+
+`C1R` makes its three passes over the whole text, so a later pass reads the characters an earlier pass made: a repaired
+character next to a C1 control the earlier pass left can become part of a later reading's sequence. For example, `Ã`,
+`U+009D`, `U+0081`: the cp1252 pass repairs the first two into `Ý` and leaves `U+0081`; the Thai pass then reads `Ý`
+(byte `DD`, which cp874 leaves undefined) and `U+0081` as one sequence and makes `U+0741` of them.
+
+`c1_repair_option1.py`'s `C1RP` makes the same passes, with the same sequences, decoding and checks, but each pass reads
+only the text between the repairs of the passes before it, so every repair reaches the output as it was made. It runs
+under `harm_test.py` as `--rule C1RP`.
+
+`c1r_protection_check.json` (`c1r_protection_check.py`), on the 517 sample-v0 documents with a C1 control in the six
+English and math packs:
+- **No later pass of `C1R` reads a repair** (0 sequences), so `C1RP`'s output is `C1R`'s in every document, and the
+  results above and below for option 1 hold for `C1RP`. All 8,426 repairs (en-dclm 618, en-nemotroncc 3,
+  math-finemath 7,805) are in `C1RP`'s output as made.
+- **The 42 `C1R` fixture rows** pass with `C1RP`: each row's repair at its offsets (by sha256), and the action row
+  `fb9ef791d9f8f1ae` (drop → fix).
+- **Cleaner v1.3 after `C1RP`** acts on a repaired character as on the same character anywhere. Each repaired character
+  was followed through each rule (difflib on the text before and after the rule, by lines, then words, then
+  characters). In the documents v1.3 keeps:
+  - en-dclm, 181 of 547 kept: `DA-A3-002` (ftfy, which runs where it finds a mojibake marker `C1RP` leaves) makes 358
+    repaired quotes straight, as it makes every quote in those documents straight. It also replaces 2 repaired `”`,
+    each with 5 characters around it, by `U+2014`, and removes 6 repaired `Â`, `Ã` and `‚` in blocks it rewrites (a
+    repair that gives `Â` or `Ã`, itself the start of a broken sequence, marks text encoded twice).
+  - math-finemath, 7,333 of 7,357 kept: 24 go with what a rule removes (`DA-C2-001` 14 in repeated passages,
+    `DA-D3-005` 7 in lines of other scripts, `DA-A1-005` 3 `U+200B`).
+  - en-nemotroncc, 3 of 3 kept.
+  - The 17 documents v1.3 drops (en-dclm 5, math-finemath 12) it drops without the repair too.
+  - The 5 ZWJ the repair restores (3 math-finemath documents) are all kept.
+
+Keeping repairs from these v1.3 rules would change the rules; `C1RP` keeps them from the C1 repair's own later passes.
 
 ## The gold sets hold almost none of these characters
 
@@ -312,7 +351,7 @@ That is 131 rows. The other packs give none. Both action rows are `fb9ef791d9f8f
 | `ind-ne-fw2`, 2 row groups | 2,000 | 0 | 0 | 0 |
 | `ind-ne-indiccorp`, eight 1 MiB ranges | 14,306 | 801 in 274 documents (1.9%) | 16 | 2 |
 
-Every `U+202F` in the IndicCorp sample sits between a letter and the punctuation after it: 790 before the danda `।`
+Every `U+202F` in the Nepali IndicCorp sample sits between a letter and the punctuation after it: 790 before the danda `।`
 (`U+0964`), 10 before `?`, 1 before `!`. It is a thin gap before the sentence-ending mark, not a word separator. There is no
 Nepali gold set and no Nepali reader yet. Mapping it to a plain space changes only that code point and keeps the gap the
 writer typed, so a byte-level check can show the change without a reader. Deleting it would join the word and the danda,
@@ -347,6 +386,8 @@ Each question as it was asked, then TSAI's answer.
 2. **C1 controls.** Asked: repair broken UTF-8 as whole sequences, with a cp1252 that lets the five undefined bytes
    through (as ftfy does), in math and in English before `DA-A2-008` deletes them.
    **Answer:** repair them as whole sequences, like ftfy, before the English and math deletion rule.
+   **Choice** (comment 7459798936): option 1, with repaired sequences protected from later passes (`C1RP`, "Option 1,
+   protected"); option 2 risks changing legitimate multilingual text.
 3. **`U+202F`.** Asked: in English, math and science, map it to a plain space or keep it; in Nepali, before the danda,
    make it a plain space (deleting it would need a Nepali reader).
    **Answer:** a plain space in English, math and science; in Nepali, deleted before the danda.
@@ -362,28 +403,26 @@ Each question as it was asked, then TSAI's answer.
    ZWJ counts unchanged.
 
 **Still open** (the answers do not cover these):
-- **Question 2, option 1 or option 2.** The answer asks for whole-sequence repair; it does not choose between the two
-  ways in "Question 2: two ways to repair them".
-- **Joiners a repair restores.** Both options restore 5 broken ZWJ in 3 math-finemath documents ("Kept-text joiner
-  check"), so after the rule and v1.3 those documents hold 5 more ZWJ than after v1.3 alone. Does "counts unchanged"
-  allow a joiner that a repair restores?
+- **Joiners a repair restores.** `C1RP` restores 5 broken ZWJ in 3 math-finemath documents ("Kept-text joiner check"),
+  and v1.3 keeps all 5, so after the rule and v1.3 those documents hold 5 more ZWJ than after v1.3 alone. Does "counts
+  unchanged" allow a joiner that a repair restores?
 - **`U+200B` between two letters** (Hindi 52, Punjabi 1, Konkani 2) and **Sanskrit's Vedic signs** are not in the
   answers. They stay as they are unless TSAI says otherwise.
-- **Nepali:** the harm test for deleting `U+202F` before the danda needs a second reader, and there is no Nepali reader
-  yet (Team 2's).
+- **Nepali:** the harm test for deleting `U+202F` before the danda needs a second reader, and Team 2 has no Nepali reader
+  yet.
 
 ## Owners
 
 - **Team 1, `DA-*` rules:** English, math, science and code (C1 controls, `U+202F`).
-- **Team 2, `DB-*` rules:** Indic and code-adjacent (`U+200B` in Hindi IndicCorp and the new IndicCorp packs, `U+202F` in
-  Nepali, read by Team 2's readers). Team 2 owns these, or agrees that Team 1 writes them.
+- **Team 2, `DB-*` rules:** Indic and code-adjacent. Team 2 takes the Indic `U+200B` and Nepali `U+202F` rules (TSAI's
+  answers 1 and 3) and their second reader's before-and-after review (6 Dec). Team 2 has no Nepali reader yet.
 
 ## Plan
 
 1. Write medicine cards for the answered rules into cleaner v1.4 (#1450), regenerated with the builder, so no file on
    main changes. **Done for `U+202F` in English, math and science** (#1450): `DA-A1-007`, `DA-A1-008` and `DA-A1-009`,
-   with steps 3 and 5 for them. The C1 repair waits on the first two open points; the Indic `U+200B` and Nepali
-   `U+202F` rules are not written.
+   with steps 3 and 5 for them. The C1 repair (`C1RP`) is next. The Indic `U+200B` and Nepali `U+202F` rules are Team
+   2's ("Owners") and are not written.
 2. Harm test as TSAI answered (question 6): a second reader's before-and-after review of changed sample documents
    (`fixtures_team1.py` for Team 1's rules), with ZWNJ and ZWJ counts unchanged (`joiner_check_candidates.py` and
    `joiner_trace.py` on the rules as written). `c1_controls.py check` runs on the C1 rule as written, and a gold-set
@@ -409,6 +448,7 @@ Each question as it was asked, then TSAI's answer.
 | `joiner_check_candidates.py` | the same selection; each rule, then `clean()`, one document at a time; difflib only in changed documents that hold a joiner | 19.9 s |
 | `c1_controls.py` | `build`: candidate documents of three packs selected with pyarrow, the rules and `clean()` on each; `check`: the 19 documents read again by doc_id | 6.8 s; 2.0 s |
 | `fixtures_team1.py` | `build`: the same selection, each rule and `clean()` before and after it on each changed document; `check`: the rows' documents read again by doc_id | 15.8 s; 2.9 s |
+| `c1r_protection_check.py` | the 517 documents with a C1 control, selected with pyarrow; `C1R` pass by pass and `C1RP` on each, then `clean()` rule by rule on `C1RP`'s output (one document at a time, as they work), checked against `clean()`; difflib (lines, then words, then characters) only where a rule changes a document with a repair | 60.4 s |
 
 From the repository root (`<sample v0>` is the folder holding the 86 parts as `<pack>/<split folder>/part-*.parquet`;
 `<week-1 packs>` holds `<pack>.parquet`):
@@ -429,6 +469,7 @@ python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1_controls.py
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1_controls.py check teams/01-data-a/spec_v1_3/clean.py <sample v0> c1_controls.json
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py build teams/01-data-a/spec_v1_3/clean.py <sample v0> fixtures_team1.json <reading sheet.csv>
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py check teams/01-data-a/spec_v1_3/clean.py <sample v0> fixtures_team1.json
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1r_protection_check.py teams/01-data-a/spec_v1_3/clean.py <sample v0> c1r_protection_check.json
 ```
 
 `<sci-finepdfs.parquet>` is sci-finepdfs' week-1 pack file, which is not in `<week-1 packs>`. `<reading sheet.csv>` is a
@@ -437,8 +478,9 @@ path outside the repository.
 The logs are `count_run.log`, `after_clean_run.log`, `c1_vedic_gold_run.log`, `gold_exposure_run.log`,
 `nepali_sample_run.log`, `nepali_nnbsp_context_run.log`, `zwsp_contexts_run.log`, `joiner_trace_run.log`,
 `harm_candidates_run.log`, `c1r_option2_count_run.log`, `joiner_check_candidates_run.log`, `c1_controls_build_run.log`,
-`c1_controls_check_run.log`, `fixtures_build_run.log` and `fixtures_check_run.log`. No document text is printed or
-written, apart from the reading sheet `fixtures_team1.py build` writes outside the repository.
+`c1_controls_check_run.log`, `fixtures_build_run.log`, `fixtures_check_run.log` and `c1r_protection_check_run.log`. No
+document text is printed or written, apart from the reading sheet `fixtures_team1.py build` writes outside the
+repository.
 
 Tests of the range reader and of the three range scripts through it, with stand-in HTTP answers (no network):
 
@@ -446,7 +488,7 @@ Tests of the range reader and of the three range scripts through it, with stand-
 python3 -I -B -m pytest -q -p no:cacheprovider teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_range_read.py
 ```
 
-Output in `tests_range_read.txt`: 23 passed.
+Output in `tests_range_read.txt`: 27 passed.
 
 Tests of the candidate rules and of the five scripts that check them, on small made-up documents and stand-in cleaners
 (no pack files):
@@ -457,17 +499,27 @@ python3 -I -B -m pytest -q -p no:cacheprovider teams/01-data-a/jobs/logs/2026-12
 
 Output in `tests_candidates.txt`: 51 passed.
 
+Tests of `C1RP` and its check, on small made-up documents and a stand-in cleaner (no pack files):
+
+```
+python3 -I -B -m pytest -q -p no:cacheprovider teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_c1r_protection.py
+```
+
+Output in `tests_c1r_protection.txt`: 11 passed.
+
 ## Not done
 
-- **The 11 packs from #1450** (7 IndicCorp, 2 code, 1 math, 1 science) are not measured, apart from Nepali. v1.4 runs
-  only the shared rules (`DA-E3-005`, `DA-F1-007`) on them.
+- **The 11 packs from #1450 are measured only in part.** The 7 IndicCorp packs: `U+200B` and where it sits, on range
+  samples (eight 1 MiB ranges each; Dogri the whole file); for Nepali also `U+202F`, C1 controls and the danda forms.
+  `U+202F`, C1 controls and the joiners are not counted on the other 6 IndicCorp packs. The 2 code, 1 math and 1
+  science packs are not measured. v1.4 runs only the shared rules (`DA-E3-005`, `DA-F1-007`) on all 11.
 - **The Nepali FineWeb-2 sample is small:** 2,000 of about 3.5 million documents in one of its two files.
 - **Readers:** the `U+200B` between two letters (Hindi 52, Punjabi 1, Konkani 2) would need readers of those languages
   (Team 2's) before any rule changes them. The 533 after a virama are kept.
 - **The IndicCorp samples are small:** eight 1 MiB ranges per file; Dogri's is the whole file.
-- **Only `U+202F` in English, math and science is in cleaner v1.4** (#1450). The C1 repair (`C1R` or `C1R2` in
-  `candidate_rules.py`) and the Indic `U+200B` and Nepali `U+202F` rules are not written.
-- **Still open** with TSAI: the four points in "TSAI's answers".
+- **Only `U+202F` in English, math and science is in cleaner v1.4** (#1450). The C1 repair (`C1RP`) is not a card in
+  v1.4 yet, and the Indic `U+200B` and Nepali `U+202F` rules (Team 2's) are not written.
+- **Still open** with TSAI: the three points in "TSAI's answers".
 - **The fixtures are not read yet.** The 131 rows wait for an independent reader; `fixtures_team1.json` holds no labels.
 - **No tests** for `count_raw_byte_chars.py`, `count_after_clean.py`, `c1_vedic_gold.py`, `gold_exposure.py` and
   `joiner_trace.py`, which are measurement scripts.
