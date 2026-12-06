@@ -1,0 +1,4 @@
+# Use the repository environment's existing pinned PyArrow where possible.
+pyarrow>=15
+# Authenticated pilots verified with this Hub client version.
+huggingface_hub>=1.33.0
