@@ -89,10 +89,10 @@ def medicine(doc):
    on no role list). ind-bn-fw2's one is spared (a FineWeb placeholder), so ind-bn-fw2 goes back to 2 changed or dropped
    of 227, within the 1% limit. en-nemotroncc's 2 are under TSAI's gold waiver (#1449).
 5. **Side effects:** An address at a reserved example name is kept, where v1.3 masked it: FineWeb's placeholders, an
-   example address in documentation or code (`user@example.com`, `git@gitlab.example.com`), and a GitHub no-reply address
-   in a commit, which names a GitHub account. An address at a registered look-alike (`test.com`, `domain.com`,
-   `email.com`) is masked, as in v1.3. Every other address is masked as in v1.3, and no phone, address or drop decision
-   changes.
+   example address in documentation or code (`user@example.com`, or an address at a name under it, such as
+   `gitlab.example.com`), and a GitHub no-reply address in a commit, which names a GitHub account. An address at a
+   registered look-alike (`test.com`, `domain.com`, `email.com`) is masked, as in v1.3. Every other address is masked as
+   in v1.3, and no phone, address or drop decision changes.
 6. **Spec v1.4:** status CANDIDATE, reviewer pending. Idempotent: `<EMAIL>` holds no `@`, and a kept address is kept
    again.
 
