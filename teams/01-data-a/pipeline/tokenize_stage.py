@@ -28,8 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-MAGIC = 0x53544B31
-MAGIC_RT = 0x53544B32   # encoder v2 reply with the per-document decode round-trip flag
+from supertok_serve import MAGIC, MAGIC_RT, ServeError, ServeWorker  # noqa: F401  (the one implementation of the serve protocol)
 EOS_ID = 130_822
 
 
@@ -47,10 +46,12 @@ def manifest_digest(m: dict) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def load_plain_byte_table(d) -> list:
+def load_plain_byte_table(d, pin: str | None = None) -> list:
     """The bytes of every row id from the plain byte table in folder d: byte_table_lengths.u8, byte_table_bytes.bin, byte_table_offsets.u32 and byte_table.sha256 (one `sha256  name` line per file after a `rows N` line).
-    Every file is hashed against that list before it is used; a mismatch is a DictionaryError. numpy only, no pickle."""
+    Every file is hashed against that list before it is used, and with `pin` the list itself must hash to the pin; a mismatch is a DictionaryError. numpy only, no pickle."""
     d = Path(d); want = {}
+    if pin is not None and sha256_file(d / "byte_table.sha256") != pin:   # the list of hashes is itself the pin: a table with its own matching list is not enough
+        raise DictionaryError(f"{d / 'byte_table.sha256'}: sha256 is not the pin {pin}")
     lines = (d / "byte_table.sha256").read_text().splitlines()
     for ln in lines[1:]:
         h, name = ln.split()
@@ -71,9 +72,14 @@ class DictionaryError(RuntimeError):
 class Dictionary:
     """A dictionary directory: MANIFEST.json, tokenizer_p1536.json, tables/ (the encoder tables incl. inv.u32 and units_bytes.pkl). verify=True hashes every file."""
 
-    def __init__(self, root, verify: bool = True, expect_sha: str | None = None, byte_table_dir=None):
+    def __init__(self, root, verify: bool = True, expect_sha: str | None = None, byte_table_dir=None, byte_table_sha256: str | None = None):
+        """byte_table_dir: the plain byte table folder; byte_table_sha256: the pin of its byte_table.sha256 file. Both or neither: a table with no
+        pin could be any table, and a pin with no table pins nothing."""
         self.root = Path(root)
+        if bool(byte_table_dir) != bool(byte_table_sha256):
+            raise DictionaryError("give the plain byte table folder and its sha256 pin together, or neither")
         self.byte_table_dir = Path(byte_table_dir) if byte_table_dir else None
+        self.byte_table_sha256 = byte_table_sha256
         mp = self.root / "MANIFEST.json"
         if not mp.is_file():
             raise DictionaryError(f"{mp}: no MANIFEST.json")
@@ -99,7 +105,9 @@ class Dictionary:
     def rows(self) -> list:
         """bytes of every row (id -> bytes), dictionary order. Loaded from the sha-verified units_bytes.pkl (a pickle: only ever load it after the manifest check)."""
         if self._rows is None and self.byte_table_dir is not None:   # the plain byte table (lengths u8 + bytes + offsets u32, package/export_byte_table.py): no pickle; its sha256 are checked against byte_table.sha256 in the same folder
-            self._rows = load_plain_byte_table(self.byte_table_dir)
+            self._rows = load_plain_byte_table(self.byte_table_dir, self.byte_table_sha256)
+            if len(self._rows) != self.vocab_size:
+                raise DictionaryError(f"{self.byte_table_dir}: the byte table has {len(self._rows)} rows, vocab_size is {self.vocab_size}")
         if self._rows is None:
             with open(self.tables / "units_bytes.pkl", "rb") as f:
                 self._rows = pickle.load(f)
@@ -127,9 +135,13 @@ class UnitTokenizer:
         args = [self.binary, "serve", "unit", str(dictionary.tokenizer_path), str(dictionary.tables), str(threads), str(dictionary.eos_id if eos else -1)]
         if rt_check:
             args += ["text", "check"]
-        self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._log)
+        self.worker = ServeWorker(args, stderr=self._log, check=rt_check)
         if selfcheck:
             self.selfcheck()
+
+    @property
+    def p(self):
+        return self.worker.p
 
     def selfcheck(self):
         """The encoder conformance test: the ids of golden/golden_in.jsonl (EOS stripped) must hash to golden/golden_ids.sha256. A different encoder build, or tables it cannot read right, stops here."""
@@ -152,44 +164,12 @@ class UnitTokenizer:
         self.close()
 
     def close(self):
-        if self.p.poll() is None:
-            try:
-                self.p.stdin.close()
-            except Exception:
-                pass
-            self.p.wait(timeout=60)
+        self.worker.close()
         self._log.close()
 
-    def _read(self, n: int) -> bytes:
-        b = self.p.stdout.read(n)
-        if len(b) != n:
-            rc = self.p.wait()
-            raise RuntimeError(f"supertok_enc serve ended (exit {rc}) before the batch result; its stderr is in {self._log.name}")
-        return b
-
     def _encode_one_batch(self, texts: list[str]) -> list[Doc]:
-        lines = [json.dumps({"id": i, "text": t}, ensure_ascii=False).encode("utf-8") + b"\n" for i, t in enumerate(texts)]
-        try:
-            self.p.stdin.write(b"".join(lines) + b"\n")
-            self.p.stdin.flush()
-        except BrokenPipeError:
-            rc = self.p.wait()
-            raise RuntimeError(f"supertok_enc serve is gone (exit {rc}); stderr in {self._log.name}")
-        magic, n = struct.unpack("<II", self._read(8))
-        if magic != (MAGIC_RT if self.rt_check else MAGIC) or n != len(texts):
-            raise RuntimeError(f"bad batch header (magic {magic:#x}, docs {n}, sent {len(texts)})")
-        fields = [("n", "<u4"), ("nfc", "<u8"), ("raw", "<u8")] + ([("rt", "<u4")] if self.rt_check else [])
-        meta = np.frombuffer(self._read((24 if self.rt_check else 20) * n), dtype=np.dtype(fields))
-        tot = int(meta["n"].sum())
-        ids = np.frombuffer(self._read(4 * tot), dtype="<u4")
-        if tot and int(ids.max()) >= self.d.vocab_size:
-            raise RuntimeError("an id outside the vocabulary came back")
-        out, a = [], 0
-        for r in meta:
-            k = int(r["n"])
-            out.append(Doc(ids[a:a + k].copy(), int(r["nfc"]), int(r["raw"]), bool(r["rt"]) if self.rt_check else None))
-            a += k
-        return out
+        replies = self.worker.request(texts, with_id=True, vocab_size=self.d.vocab_size)
+        return [Doc(r.ids, r.n_bytes_nfc, r.n_bytes_raw, r.round_trip) for r in replies]
 
     def encode_batch(self, texts: list[str]) -> list[Doc]:
         """Documents in, Docs out, same order. Large inputs are cut into batches of at most max_batch_bytes of text (a document is never split)."""
@@ -209,6 +189,22 @@ class UnitTokenizer:
     def decode(self, ids) -> bytes:
         rows = self.d.rows
         return b"".join(rows[int(i)] for i in ids)
+
+    def problems(self, ids, text: str, doc: "Doc") -> list[str]:
+        """What is wrong with one document, from three sources that must agree: the bytes of its ids in the plain byte table against the
+        normalised text; the encoder's own count of those bytes against ours; and, when the encoder checks, its round-trip flag. Empty list: all
+        three agree. Needs the plain byte table (the pickle is a file of the same build and would only repeat the encoder's own mistakes)."""
+        if self.d.byte_table_dir is None:
+            raise DictionaryError("problems() decodes through the pinned plain byte table: give the Dictionary a byte_table_dir and byte_table_sha256")
+        want = normalize_p1536(self.d, text).encode("utf-8")
+        out = []
+        if self.decode(ids) != want:
+            out.append("bytes")
+        if doc.n_bytes_nfc != len(want):
+            out.append("count")
+        if self.rt_check and doc.rt_ok is not True:
+            out.append("flag")
+        return out
 
     def roundtrip_ok(self, ids, text: str, doc: "Doc | None" = None) -> bool:
         """The rows' bytes equal the normalised text (NFC; the encoder also folds chillu, the same normalizer as the p1536 tokenizer.json). Needs `normalize` from the p1536 tokenizer."""

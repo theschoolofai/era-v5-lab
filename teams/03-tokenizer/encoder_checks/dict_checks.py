@@ -266,48 +266,49 @@ class ReferenceEncoder:
         return [[i for p, f in ps for i in ([self.forced[p]] if f else self.merge(next(plain)))] for ps in parts]
 
 
-MAGIC, MAGIC_CHECK = 0x53544B31, 0x53544B32
+sys.path.insert(0, str(HERE.parents[1] / "01-data-a" / "pipeline"))   # the one implementation of the serve protocol (KE2, 7 Dec 2026)
+import supertok_serve as ss  # noqa: E402
+
+MAGIC, MAGIC_CHECK = ss.MAGIC, ss.MAGIC_RT
 
 
 def read_reply(stream, n_docs):
     """One batch reply of `supertok_enc serve` (#1510 main.rs): [(ids, n_bytes_nfc, n_bytes_raw, round_trip or None)]."""
-    def take(fmt):
-        b = stream.read(struct.calcsize(fmt))
-        if len(b) != struct.calcsize(fmt):
-            raise SystemExit("encoder v2 closed its output in the middle of a batch")
-        return struct.unpack(fmt, b)
-    magic, n = take("<II")
-    if magic not in (MAGIC, MAGIC_CHECK) or n != n_docs:
-        raise SystemExit(f"encoder v2 reply: magic {magic:#x}, {n} docs; expected {MAGIC:#x} or {MAGIC_CHECK:#x}, {n_docs}")
-    meta = [take("<IQQI" if magic == MAGIC_CHECK else "<IQQ") for _ in range(n)]
-    ids = take(f"<{sum(m[0] for m in meta)}I")
-    out, at = [], 0
-    for m in meta:
-        out.append((list(ids[at:at + m[0]]), m[1], m[2], m[3] if magic == MAGIC_CHECK else None))
-        at += m[0]
-    return out
+    def read(n):
+        b = stream.read(n)
+        if len(b) != n:
+            raise ss.ServeError("encoder v2 closed its output in the middle of a batch")
+        return b
+    try:
+        replies = ss.parse_reply(read, n_docs)
+    except ss.ServeError as e:
+        raise SystemExit(f"encoder v2 reply: {e}") from None
+    return [(r.ids.tolist(), r.n_bytes_nfc, r.n_bytes_raw, None if r.round_trip is None else int(r.round_trip)) for r in replies]
 
 
 class CmdEncoder:
-    """Encoder v2 as the long-lived `serve` worker (see the module text)."""
+    """Encoder v2 as the long-lived `serve` worker (see the module text), on supertok_serve.ServeWorker."""
 
     def __init__(self, cmd, base, eos=None, field="text"):
         self.normalize, self.eos, self.field = base.normalize, eos, field
-        self.p = subprocess.Popen(shlex.split(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.worker = ss.ServeWorker(shlex.split(cmd))
+        self.p = self.worker.p
         self.facts = []                                     # (n_bytes_nfc, round_trip) per document, in call order
 
     def encode_batch(self, texts):
-        lines = "".join(json.dumps({self.field: t}, ensure_ascii=False) + "\n" for t in texts) + "\n"
-        self.p.stdin.write(lines.encode("utf-8"))
-        self.p.stdin.flush()
+        try:
+            replies = self.worker.request(texts, field=self.field)
+        except ss.ServeError as e:
+            raise SystemExit(f"encoder v2: {e}") from None
         out = []
-        for ids, nfc, _, rt in read_reply(self.p.stdout, len(texts)):
+        for r in replies:
+            ids = r.ids.tolist()
             if self.eos is not None:
                 if not ids or ids[-1] != self.eos:
                     raise SystemExit(f"encoder v2 did not end every document with EOS {self.eos}")
                 ids = ids[:-1]
             out.append(ids)
-            self.facts.append((nfc, rt))
+            self.facts.append((r.n_bytes_nfc, None if r.round_trip is None else int(r.round_trip)))
         return out
 
     def encode(self, text):
