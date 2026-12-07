@@ -138,11 +138,17 @@ def test_labels_record_who_reviewed_which_sheet_and_its_hashes(tmp_path):
                    "sent_sha256": hashlib.sha256(Path(sent).read_bytes()).hexdigest(),
                    "returned_sha256": hashlib.sha256(Path(back).read_bytes()).hexdigest(),
                    "fixtures_rows_sha256": before, "rows": [f"R{i:03d}" for i in range(1, 10)],
-                   "labels": {"not read": 8, "right": 1}}
+                   "row_labels": {"R009": "right"}, "labels": {"not read": 8, "right": 1}}
     assert fx.rows_sha256(spec) == before                  # labels do not change the rows' hash
     sent, back = sent_and_returned(tmp_path, "math", rows, {"R009": {"label": "harm"}})
-    fx.labels(spec, [(sent, back, "reader-2", "2026-12-08")])
-    assert [(r["reviewer"], r["labels"]) for r in spec["meta"]["reviews"]] == [("reader-2", {"not read": 8, "harm": 1})]
+    fx.labels(spec, [(sent, back, "reader-2", "2026-12-08")])     # another reviewer: a record of its own
+    assert [(r["reviewer"], r["labels"]) for r in spec["meta"]["reviews"]] == [
+        ("reader-1", {"not read": 8, "right": 1}), ("reader-2", {"not read": 8, "harm": 1})]
+    sent, back = sent_and_returned(tmp_path, "math", rows, {"R009": {"label": "unsure"}})
+    fx.labels(spec, [(sent, back, "reader-1", "2026-12-09")])     # the same reviewer again: in place of their record
+    assert [(r["reviewer"], r["review_date"]) for r in spec["meta"]["reviews"]] == [
+        ("reader-1", "2026-12-09"), ("reader-2", "2026-12-08")]
+    assert spec["rows"][8]["label"] == "unsure"
     for reviewer, date, why in [("Jane Doe", "2026-12-07", "not a GitHub handle"), ("reader-1", "7 Dec", "YYYY-MM-DD")]:
         with pytest.raises(ValueError, match=why):
             fx.labels(spec, [(sent, back, reviewer, date)])
@@ -196,8 +202,76 @@ def test_labels_come_from_partial_sheets_and_other_rows_keep_theirs(tmp_path):
     assert fx.main(["labels", str(fixtures), "--sheet", s1, b1, "reader-1", "2026-12-08"]) == 0
     spec = json.loads(fixtures.read_text(encoding="utf-8"))
     assert [r["label"] for r in spec["rows"]] == ["harm"] + [None] * 7 + ["unsure"]
-    assert [(r["sheet"], r["review_date"]) for r in spec["meta"]["reviews"]] == [("second.csv", "2026-12-07"),
-                                                                                  ("first.csv", "2026-12-08")]
+    assert [(r["sheet"], r["review_date"]) for r in spec["meta"]["reviews"]] == [("first.csv", "2026-12-08"),
+                                                                                  ("second.csv", "2026-12-07")]
+
+
+def test_a_second_reader_labels_only_the_rows_sent_back_and_both_readers_stay_recorded(tmp_path):
+    _, _, fixtures, sheet = built(tmp_path)
+    rows = read_sheet(sheet)
+    first = {r["row"]: {"label": "unsure" if r["row"] in ("R002", "R005") else "right"} for r in rows}
+    sent, back = sent_and_returned(tmp_path, "all", rows, first)
+    assert fx.main(["labels", str(fixtures), "--sheet", sent, back, "reader-1", "2026-12-07"]) == 0
+    second = {"R002": {"label": "right"}, "R005": {"label": "unsure"}}
+    _, back2 = sent_and_returned(tmp_path, "all_second", rows, second)
+    assert fx.main(["labels", str(fixtures), "--sheet", sent, back2, "reader-2", "2026-12-07"]) == 0
+    spec = json.loads(fixtures.read_text(encoding="utf-8"))
+    assert [r["label"] for r in spec["rows"]] == ["right", "right", "right", "right", "unsure"] + ["right"] * 4
+    one, two = spec["meta"]["reviews"]
+    assert (one["reviewer"], one["sheet"], one["labels"]) == ("reader-1", "all.csv", {"right": 7, "unsure": 2})
+    assert (two["reviewer"], two["sheet"], two["labels"]) == ("reader-2", "all.csv", {"not read": 7, "right": 1,
+                                                                                       "unsure": 1})
+    assert (one["row_labels"]["R002"], two["row_labels"]) == ("unsure", {"R002": "right", "R005": "unsure"})
+    assert one["sent_sha256"] == two["sent_sha256"] and one["returned_sha256"] != two["returned_sha256"]
+
+
+def test_a_record_only_import_records_a_further_reader_and_changes_no_label(tmp_path):
+    _, _, fixtures, sheet = built(tmp_path)
+    rows = read_sheet(sheet)
+    sent, back = sent_and_returned(tmp_path, "all", rows, {r["row"]: {"label": "right"} for r in rows})
+    assert fx.main(["labels", str(fixtures), "--sheet", sent, back, "reader-1", "2026-12-07"]) == 0
+    _, back2 = sent_and_returned(tmp_path, "all_second", rows, {"R002": {"label": "unsure"}})
+    assert fx.main(["labels", str(fixtures), "--sheet", sent, back2, "reader-2", "2026-12-07"]) == 0
+    before = json.loads(fixtures.read_text(encoding="utf-8"))
+    _, back3 = sent_and_returned(tmp_path, "all_third", rows, {"R001": {"label": "harm"}, "R002": {"label": "right"}})
+    assert fx.main(["labels", str(fixtures), "--record-only", "--sheet", sent, back3, "reader-3", "2026-12-08"]) == 0
+    after = json.loads(fixtures.read_text(encoding="utf-8"))
+    assert after["rows"] == before["rows"]                 # every label as it was: R002 stays the second reader's
+    assert [r["label"] for r in after["rows"]][:2] == ["right", "unsure"]
+    assert {k: v for k, v in after["meta"].items() if k != "reviews"} == {
+        k: v for k, v in before["meta"].items() if k != "reviews"}
+    assert after["meta"]["reviews"][:2] == before["meta"]["reviews"]
+    (third,) = after["meta"]["reviews"][2:]
+    assert (third["reviewer"], third["record_only"], third["row_labels"]) == (
+        "reader-3", True, {"R001": "harm", "R002": "right"})
+    assert "record_only" not in before["meta"]["reviews"][0]
+
+
+def test_compare_shows_what_an_import_changed_by_card(tmp_path, capsys):
+    _, _, fixtures, sheet = built(tmp_path)
+    rows = read_sheet(sheet)
+    before = tmp_path / "before.json"
+    before.write_bytes(fixtures.read_bytes())
+    sent, back = sent_and_returned(tmp_path, "all", rows, {"R001": {"label": "right"}, "R008": {"label": "unsure"}})
+    assert fx.main(["labels", str(fixtures), "--sheet", sent, back, "reader-1", "2026-12-07"]) == 0
+    a, b = (json.loads(p.read_text(encoding="utf-8")) for p in (before, fixtures))
+    got = fx.compare(a, b)
+    assert got["rows"] == 9 and got["rows_sha256"][0] == got["rows_sha256"][1] == fx.rows_sha256(a)
+    assert got["labels_changed"] == {"R001": [None, "right"], "R008": [None, "unsure"]}
+    assert (got["meta_changed"], got["other_keys_changed"]) == (["labels", "reviews"], [])
+    assert (got["unsure_after"], got["harm_after"]) == (["R008"], [])
+    assert got["by_card"]["before"] == {"C1R2 (no card)": {"not read": 3}, "DA-A1-007": {"not read": 1},
+                                        "DA-A3-003": {"not read": 3}, "DA-A3-004": {"not read": 2}}
+    assert got["by_card"]["after"] == {"C1R2 (no card)": {"not read": 3}, "DA-A1-007": {"unsure": 1},
+                                       "DA-A3-003": {"not read": 2, "right": 1}, "DA-A3-004": {"not read": 2}}
+    assert fx.compare(b, b)["labels_changed"] == {} and fx.compare(b, b)["meta_changed"] == []
+    capsys.readouterr()
+    assert fx.main(["compare", str(before), str(fixtures)]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert 'DA-A3-003: {"not read": 3} -> {"not read": 2, "right": 1}' in out
+    assert json.loads(out[-1])["labels_changed"] == {"R001": [None, "right"], "R008": [None, "unsure"]}
+    with pytest.raises(ValueError, match="same row ids"):
+        fx.compare(a, dict(b, rows=b["rows"][:-1]))
 
 
 def test_labels_refuse_a_row_on_two_sheets_or_not_in_the_fixtures_and_copy_nothing(tmp_path):

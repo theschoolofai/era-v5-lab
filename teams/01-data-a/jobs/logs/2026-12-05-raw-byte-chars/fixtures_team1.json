@@ -20,8 +20,8 @@
    "C1R math-finemath ZWJ": 5
   },
   "labels": {
-   "right": 86,
-   "unsure": 8,
+   "right": 93,
+   "unsure": 1,
    "not read": 42
   },
   "seconds": 23.8,
@@ -71,6 +71,44 @@
      "R135",
      "R136"
     ],
+    "row_labels": {
+     "R023": "right",
+     "R024": "right",
+     "R025": "right",
+     "R026": "right",
+     "R027": "right",
+     "R028": "right",
+     "R029": "right",
+     "R030": "right",
+     "R031": "right",
+     "R032": "right",
+     "R033": "right",
+     "R034": "right",
+     "R035": "right",
+     "R036": "right",
+     "R037": "right",
+     "R038": "right",
+     "R039": "right",
+     "R040": "unsure",
+     "R041": "right",
+     "R042": "right",
+     "R105": "right",
+     "R106": "right",
+     "R107": "right",
+     "R108": "right",
+     "R109": "right",
+     "R110": "right",
+     "R111": "right",
+     "R112": "right",
+     "R113": "right",
+     "R114": "unsure",
+     "R115": "right",
+     "R132": "right",
+     "R133": "right",
+     "R134": "right",
+     "R135": "right",
+     "R136": "right"
+    },
     "labels": {
      "right": 34,
      "unsure": 2
@@ -127,6 +165,50 @@
      "R103",
      "R104"
     ],
+    "row_labels": {
+     "R001": "right",
+     "R002": "right",
+     "R003": "unsure",
+     "R004": "right",
+     "R005": "right",
+     "R006": "right",
+     "R007": "right",
+     "R008": "right",
+     "R009": "right",
+     "R010": "unsure",
+     "R011": "right",
+     "R012": "unsure",
+     "R013": "unsure",
+     "R014": "right",
+     "R015": "right",
+     "R016": "right",
+     "R017": "right",
+     "R018": "right",
+     "R019": "right",
+     "R020": "right",
+     "R021": "unsure",
+     "R022": "unsure",
+     "R085": "right",
+     "R086": "right",
+     "R087": "right",
+     "R088": "right",
+     "R089": "right",
+     "R090": "right",
+     "R091": "right",
+     "R092": "right",
+     "R093": "right",
+     "R094": "right",
+     "R095": "right",
+     "R096": "right",
+     "R097": "right",
+     "R098": "right",
+     "R099": "right",
+     "R100": "right",
+     "R101": "right",
+     "R102": "right",
+     "R103": "right",
+     "R104": "right"
+    },
     "labels": {
      "right": 36,
      "unsure": 6
@@ -157,6 +239,190 @@
      "R130",
      "R131"
     ],
+    "row_labels": {
+     "R116": "right",
+     "R117": "right",
+     "R118": "right",
+     "R119": "right",
+     "R120": "right",
+     "R121": "right",
+     "R122": "right",
+     "R123": "right",
+     "R124": "right",
+     "R125": "right",
+     "R126": "right",
+     "R127": "right",
+     "R128": "right",
+     "R129": "right",
+     "R130": "right",
+     "R131": "right"
+    },
+    "labels": {
+     "right": 16
+    }
+   },
+   {
+    "sheet": "fixtures_team1_sheet_english.csv",
+    "reviewer": "ke2-tsai",
+    "review_date": "2026-12-07",
+    "sent_sha256": "50f47c12de614271293ac081300b83506700c4ce2a2f837f8f050329751c4fa5",
+    "returned_sha256": "4c42d411c851994a32717623f76c9d64ec1c679f648d032c5c61e0e37a376733",
+    "fixtures_rows_sha256": "beaf0149ac6a79507829f4807d38497008fbb570e2869a57882b571266c24632",
+    "rows": [
+     "R001",
+     "R002",
+     "R003",
+     "R004",
+     "R005",
+     "R006",
+     "R007",
+     "R008",
+     "R009",
+     "R010",
+     "R011",
+     "R012",
+     "R013",
+     "R014",
+     "R015",
+     "R016",
+     "R017",
+     "R018",
+     "R019",
+     "R020",
+     "R021",
+     "R022",
+     "R085",
+     "R086",
+     "R087",
+     "R088",
+     "R089",
+     "R090",
+     "R091",
+     "R092",
+     "R093",
+     "R094",
+     "R095",
+     "R096",
+     "R097",
+     "R098",
+     "R099",
+     "R100",
+     "R101",
+     "R102",
+     "R103",
+     "R104"
+    ],
+    "row_labels": {
+     "R003": "right",
+     "R010": "right",
+     "R012": "right",
+     "R013": "right",
+     "R021": "unsure",
+     "R022": "right"
+    },
+    "labels": {
+     "not read": 36,
+     "right": 5,
+     "unsure": 1
+    }
+   },
+   {
+    "sheet": "fixtures_team1_sheet_math.csv",
+    "reviewer": "ke2-tsai",
+    "review_date": "2026-12-07",
+    "sent_sha256": "b973689332e43bc604aef3ae643b7e851323b1c9693ecda4f75ca2c7616d5abf",
+    "returned_sha256": "8a09365c606bdd2fa75a1a1bc9489a424c095e5778fc8bbcc4ca6dc55afc2633",
+    "fixtures_rows_sha256": "beaf0149ac6a79507829f4807d38497008fbb570e2869a57882b571266c24632",
+    "rows": [
+     "R023",
+     "R024",
+     "R025",
+     "R026",
+     "R027",
+     "R028",
+     "R029",
+     "R030",
+     "R031",
+     "R032",
+     "R033",
+     "R034",
+     "R035",
+     "R036",
+     "R037",
+     "R038",
+     "R039",
+     "R040",
+     "R041",
+     "R042",
+     "R105",
+     "R106",
+     "R107",
+     "R108",
+     "R109",
+     "R110",
+     "R111",
+     "R112",
+     "R113",
+     "R114",
+     "R115",
+     "R132",
+     "R133",
+     "R134",
+     "R135",
+     "R136"
+    ],
+    "row_labels": {
+     "R040": "right",
+     "R114": "right"
+    },
+    "labels": {
+     "not read": 34,
+     "right": 2
+    }
+   },
+   {
+    "sheet": "fixtures_team1_sheet_science.csv",
+    "reviewer": "ke2-tsai",
+    "review_date": "2026-12-07",
+    "sent_sha256": "38f588d8c478852774f02e9d9198ef655de2060d9dcddf538aff1f3a9898c34f",
+    "returned_sha256": "7f57fb895a747a8b54b662f98965a873d24e523369693049932d278ec50debc5",
+    "fixtures_rows_sha256": "beaf0149ac6a79507829f4807d38497008fbb570e2869a57882b571266c24632",
+    "rows": [
+     "R116",
+     "R117",
+     "R118",
+     "R119",
+     "R120",
+     "R121",
+     "R122",
+     "R123",
+     "R124",
+     "R125",
+     "R126",
+     "R127",
+     "R128",
+     "R129",
+     "R130",
+     "R131"
+    ],
+    "row_labels": {
+     "R116": "right",
+     "R117": "right",
+     "R118": "right",
+     "R119": "right",
+     "R120": "right",
+     "R121": "right",
+     "R122": "right",
+     "R123": "right",
+     "R124": "right",
+     "R125": "right",
+     "R126": "right",
+     "R127": "right",
+     "R128": "right",
+     "R129": "right",
+     "R130": "right",
+     "R131": "right"
+    },
     "labels": {
      "right": 16
     }
@@ -213,7 +479,7 @@
    "after_sha256": "fbe7a43247c3ae64bacf6cc936b1532082faf51869b27a26c198ec4480af9c4b",
    "v13_action": "fix",
    "rule_then_v13_action": "keep",
-   "label": "unsure"
+   "label": "right"
   },
   {
    "row": "R004",
@@ -332,7 +598,7 @@
    "after_sha256": "2dff52cb2d1ac442ab73ed1bacdb53cef06dc0087d34cfe5116144fb5ab09698",
    "v13_action": "fix",
    "rule_then_v13_action": "keep",
-   "label": "unsure"
+   "label": "right"
   },
   {
    "row": "R011",
@@ -366,7 +632,7 @@
    "after_sha256": "f5dd7a65968dcf36e79c83e3c9de42d6846c810ed0922be45726b695f7a08b95",
    "v13_action": "drop",
    "rule_then_v13_action": "drop",
-   "label": "unsure"
+   "label": "right"
   },
   {
    "row": "R013",
@@ -383,7 +649,7 @@
    "after_sha256": "b4935894c8ce16bde67bbffc672428b1533c4f1e1e8b1ce21a2933183db6bfa5",
    "v13_action": "fix",
    "rule_then_v13_action": "keep",
-   "label": "unsure"
+   "label": "right"
   },
   {
    "row": "R014",
@@ -536,7 +802,7 @@
    "after_sha256": "c6bb324c3d3ec40326fba3e008d11bf9bb404144e9229cce82d9235dc24e2172",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
-   "label": "unsure"
+   "label": "right"
   },
   {
    "row": "R023",
@@ -842,7 +1108,7 @@
    "after_sha256": "807f3e394c5575cff182d28050d7d0aaf711049399b5cdbb0d01f941581eb84c",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
-   "label": "unsure"
+   "label": "right"
   },
   {
    "row": "R041",
@@ -2100,7 +2366,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
-   "label": "unsure"
+   "label": "right"
   },
   {
    "row": "R115",

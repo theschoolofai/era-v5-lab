@@ -342,20 +342,25 @@ so the `C1R` rows show `C1RP`'s output. Rebuilt with the ZWJ rows, R001 to R131 
 `c1r_protection_check.json` read the file before they were added (sha256 `71ac2d0e…`).
 - **The file has no text.** Each row keeps the doc_id, the offsets in the document and in the rule's output, and the
   sha256 of the text before and after. `check` reads sample v0 again and passes all 136, also after each sheet's labels
-  (`labels_math_run.log`, `labels_english_run.log`, `labels_science_run.log`).
+  (`labels_math_run.log`, `labels_english_run.log`, `labels_science_run.log`, `labels_second_run.log`).
 - **`build` also writes the reading sheet:** a CSV with the text before and after (60 characters each side, the change
   marked) and an empty label column (right, harm or unsure). It holds document text, so it is kept out of the
   repository. The readers get it in three sheets by family, with the `C1R`, ZWJ and `NNBSP` rows: English 42 (with the
   action row), math 36 (with the ZWJ rows) and science 16. The `C1R2` rows are not read (option 2 is not adopted).
 - **`labels` copies the readers' labels** (not the notes) into `fixtures_team1.json`. Each sheet is given as sent, as
   returned, with the reviewer's GitHub handle and the review date; a sheet may hold only some of the rows, and a row on
-  no sheet given keeps its label.
+  no sheet given, or left blank on its sheet, keeps its label. So a second reader labels only the rows read again, on
+  the first sheet, and that label replaces the first (answer 7: the second reader's label stands). The standing label
+  follows that pass rule: a reading beyond it is imported with `--record-only`, which records the sheet and its row
+  labels and changes no row's label.
   - **The returned rows must be the rows sent.** Every column but label and note must equal the sent sheet's (cells
     compared as parsed, so re-quoting does not matter), with no row missing or added; any difference stops the import
     before a label is copied.
-  - **What is recorded, per sheet,** in the meta's `reviews`: the reviewer's handle, the review date, the sha256 of the
-    sheet as sent and as returned, its row ids, its label counts, and the sha256 of the fixtures rows the labels went
-    onto (`fixtures_rows_sha256`, the rows without their labels; `beaf0149…` for this file).
+  - **What is recorded, per sheet and reviewer,** in the meta's `reviews`: the reviewer's handle, the review date, the
+    sha256 of the sheet as sent and as returned, its row ids, the label of each row the reviewer labelled
+    (`row_labels`), its label counts, and the sha256 of the fixtures rows the labels went onto (`fixtures_rows_sha256`,
+    the rows without their labels; `beaf0149…` for this file). A sheet imported again by the same reviewer replaces
+    that reviewer's record; another reviewer's record of the same sheet is added, so both readers stay recorded.
   - **The sheets as sent** (sha256 `50f47c12…` English, `b9736893…` math, `38f588d8…` science) were imported against
     themselves on a copy of this file: all 94 rows match (`labels_sent_sheets_run.log`).
   - **All three sheets are read**, each imported with its record; 0 harm on any.
@@ -365,6 +370,18 @@ so the `C1R` rows show `C1RP`'s output. Rebuilt with the ZWJ rows, R001 to R131 
       `C1R` 16), 6 unsure, all `C1R` (R003, R010, R012, R013, R021 the drop → fix row, and R022 in en-nemotroncc).
     - Science (16 rows), by `smitasasindran`, review date 7 Dec 2026 (`labels_science_run.log`): 16 right (`NNBSP`).
     - The 42 `C1R2` rows are not read (option 2 is not adopted).
+  - **The second, blind reading** (answer 9), by TSAI as `ke2-tsai`, review date 7 Dec 2026
+    (`labels_second_run.log`): the 8 unsure rows and the science sheet, on the first-round sheets as sent. TSAI posted
+    the sha256 of each sheet as returned; the sheets rebuilt from the sheets as sent, with only TSAI's labels filled in,
+    give the same sha256 (English `4c42d411…`, math `8a09365c…`, science `7f57fb89…`). The science sheet is the same
+    file as the first science reading: both readers labelled all 16 rows right, with no notes, and the reading tool
+    writes the same bytes for the same labels. 23 right; R021 unsure again, which counts as harm. Before this import
+    the three first-round sheets were imported again as they are, so that each first reader's record lists its row
+    labels; no label changed. A replay of both imports on copies (`labels_second_replay.log`, `compare` after each step)
+    shows the first step changes only the meta's `reviews`, with the rows' sha256 still `beaf0149…` and by card the same
+    86 right, 8 unsure, 0 harm, and the second step leaves R021 unsure and makes the 7 other rows right; the replay's
+    file equals this one. Labels now: 93 right, 1 unsure (R021), 42 not read. A further blind reading of the 8 rows is
+    under way. Under the pass rule, TSAI's second-reader labels stand.
 
 ## Nepali
 
@@ -431,38 +448,58 @@ Each question as it was asked, then TSAI's answer.
    the rule is changed and its rows are read again. Another reader reads each unsure row blind, and that label stands;
    unsure again counts as harm. Each card in #1450 records its readers, the review dates and the sha256 of each sheet.
    The pin stays on v1.3 until every card passes.
+8. **Joiners a repair restores** (comments 7461161821 and 7469132293). Asked: does "ZWNJ and ZWJ counts unchanged"
+   allow the 5 broken ZWJ that `C1RP` restores in 3 math-finemath documents (rows R132 to R136)?
+   **Answer** (comment 7473288398): the 5 rows are all labelled right in the review, and TSAI confirms them. In the
+   same comment: **the production cleaner is v1.4.**
+9. **The second reading of the 8 unsure rows** (answer 7). **Answer** (comment 7473981860): TSAI read them blind as
+   `ke2-tsai`, with the science sheet: 23 of the 24 rows right, R021 unsure. Unsure again counts as harm, so R021
+   sends `DA-A3-003` back.
+10. **R021, a text garbled more than once** (answer 9). **Answer** (#1557, commit `4939ffa6`, merged in `399d214d`): if
+    the C1 repair leaves a C1 control, or `Ã` or `Â` followed by a C1 control or `U+00A0`, `DA-A3-003` and `DA-A3-004`
+    repair nothing in that document, and v1.3's action stands. On sample v0 this leaves 15 en-dclm and 11
+    math-finemath documents as they came in: R021 goes back from fix to drop, and 3 math-finemath documents from fix
+    to keep. #1557 also moves the pin to cleaner v1.4, `clean.py` sha256 `6af615c1…`. #1558 (merged in `9488e098`)
+    then registers 27 more packs in v1.4; the pin on main is now `clean.py` sha256 `5589d8f4…`.
 
-**Still open** (the answers do not cover these):
-- **Joiners a repair restores.** `C1RP` restores 5 broken ZWJ in 3 math-finemath documents ("Kept-text joiner check"),
-  and v1.3 keeps all 5, so after the rule and v1.3 those documents hold 5 more ZWJ than after v1.3 alone. Does "counts
-  unchanged" allow a joiner that a repair restores?
-- **`U+200B` between two letters** (Hindi 52, Punjabi 1, Konkani 2) and **Sanskrit's Vedic signs** are not in the
-  answers. They stay as they are unless TSAI says otherwise.
-- **Nepali:** the harm test for deleting `U+202F` before the danda needs a second reader, and Team 2 has no Nepali reader
-  yet.
+Not in TSAI's answers: a lone `U+200B` between two letters stays, as Team 2's `DB-A1-003` (#1529) keeps it, and
+Sanskrit's Vedic signs stay as they are.
+
+**Still open:**
+- **The final v1.4 check:** each fixture row against main's `clean.py` (`5589d8f4…`). It also shows which rows the
+  still broken rule (answer 10) turns back to v1.3.
+- **Team 2's cards:** `DB-A1-003` and `DB-A1-004` are not in v1.4: the pin moved without them. Team 1's question on
+  #1557 (comment 7474579741), whether they go into v1.4 before the pin moves, is unanswered.
+- **Nepali reader:** the harm test for deleting `U+202F` before the danda needs one, and Team 2 has none yet.
 
 ## Owners
 
 - **Team 1, `DA-*` rules:** English, math, science and code (C1 controls, `U+202F`).
 - **Team 2, `DB-*` rules:** Indic and code-adjacent. Team 2 takes the Indic `U+200B` and Nepali `U+202F` rules (TSAI's
-  answers 1 and 3) and their second reader's before-and-after review (6 Dec). Team 2 sends the two cards and their
-  tests on #1529, and Team 1 builds them into cleaner v1.4 (#1450). Team 2 has no Nepali reader yet.
+  answers 1 and 3) and their second reader's before-and-after review (6 Dec). Team 2 posted the two cards and their
+  checks on #1529 (comment 7473489014). They are not in v1.4: the pin moved without them, and Team 1's question on
+  #1557 (comment 7474579741) is unanswered. Team 2 has no Nepali reader yet.
 
 ## Plan
 
 1. Write medicine cards for the answered rules into cleaner v1.4 (#1450), regenerated with the builder, so no file on
    main changes. **Done for `U+202F` in English, math and science** (#1450): `DA-A1-007`, `DA-A1-008` and `DA-A1-009`,
    with steps 3 and 5 for them. **Done for the C1 repair** (#1450, commit `733c7399`): `DA-A3-003` and `DA-A3-004`
-   from `C1RP`. The Indic `U+200B` and Nepali `U+202F` rules are Team 2's ("Owners", #1529) and are not written.
+   from `C1RP`; TSAI added the still broken rule to both in #1557 (answer 10). Team 2's Indic `U+200B` and Nepali
+   `U+202F` cards, `DB-A1-003` and `DB-A1-004`, are posted on #1529 (comment 7473489014) and are not in v1.4.
 2. Harm test as TSAI answered (question 6): a second reader's before-and-after review of changed sample documents
    (`fixtures_team1.py` for Team 1's rules), with ZWNJ and ZWJ counts unchanged (`joiner_check_candidates.py` and
    `joiner_trace.py` on the rules as written). `c1_controls.py check` runs on the C1 rule as written, and a gold-set
    harm test where gold documents hold the characters. **Pass rule** (TSAI, answer 7): no harm row on a card, and each
    unsure row read again blind by another reader, whose label stands. **All three sheets read** (94 rows: 86 right, 8
    unsure, 0 harm). By card: `DA-A1-007` 20 right; `DA-A1-008` 10 right, 1 unsure (R114); `DA-A1-009` 16 right;
-   `DA-A3-003` 16 right, 6 unsure; `DA-A3-004` 24 right, 1 unsure (R040). The 8 unsure rows go to a second reader.
+   `DA-A3-003` 16 right, 6 unsure; `DA-A3-004` 24 right, 1 unsure (R040). TSAI confirms the 5 ZWJ rows (answer 8).
+   **Second, blind reading** (TSAI, answer 9): 23 right, R021 unsure. By card after it: `DA-A1-007` 20 right,
+   `DA-A1-008` 11 right and `DA-A1-009` 16 right, with no harm or unsure row; `DA-A3-003` 21 right and R021 unsure
+   (counted as harm), `DA-A3-004` 25 right. TSAI changed both C1 cards in #1557 (answer 10); whether they pass after
+   the change is TSAI's call.
 3. Run the full sample v0: the output changes only where these characters are, and is byte-identical everywhere else.
-4. The `clean.py` pin moves, so the #1449 preflight reruns once.
+4. The `clean.py` pin moved to v1.4 (#1557, then #1558: `5589d8f4…`), so the #1449 preflight reruns once.
 5. Add tests, the speed-rule timings and logs.
 
 ## Speed and runs (one laptop, CPU, Python 3.12)
@@ -481,7 +518,7 @@ Each question as it was asked, then TSAI's answer.
 | `c1r_option2_count.py` | the 6 gold sets; the same sample-v0 selection, with `C1R`, `C1R2` and `clean()` after each, one document at a time | 10.6 s |
 | `joiner_check_candidates.py` | the same selection; each rule, then `clean()`, one document at a time; difflib only in changed documents that hold a joiner | 19.9 s |
 | `c1_controls.py` | `build`: candidate documents of three packs selected with pyarrow, the rules and `clean()` on each; `check`: the 19 documents read again by doc_id | 6.8 s; 2.0 s |
-| `fixtures_team1.py` | `build`: the same selection, each rule and `clean()` before and after it on each changed document, and `C1RP` on each document with a C1 control for the ZWJ rows; `check`: the rows' documents read again by doc_id; `labels`: each returned sheet checked against the sheet as sent and the fixtures, no pack files | 24.3 s; 4.6 s; 0.25 s (the 3 sheets as sent); 0.82 s, 0.46 s and 2.39 s (the math, English and science sheets), each then check 3.7 s, 3.5 s and 3.8 s |
+| `fixtures_team1.py` | `build`: the same selection, each rule and `clean()` before and after it on each changed document, and `C1RP` on each document with a C1 control for the ZWJ rows; `check`: the rows' documents read again by doc_id; `labels`: each returned sheet checked against the sheet as sent and the fixtures, no pack files | 24.3 s; 4.6 s; 0.25 s (the 3 sheets as sent); 0.82 s, 0.46 s and 2.39 s (the math, English and science sheets), each then check 3.7 s, 3.5 s and 3.8 s; 0.27 s and 0.27 s (the first-round sheets again, then the second reading), then check 3.4 s; the replay of those two imports on copies, 0.43 s and 0.37 s, with `compare` 0.35 s and 0.38 s |
 | `c1r_protection_check.py` | the 517 documents with a C1 control, selected with pyarrow; `C1R` pass by pass and `C1RP` on each, then `clean()` rule by rule on `C1RP`'s output (one document at a time, as they work), checked against `clean()`; difflib (lines, then words, then characters) only where a rule changes a document with a repair | 60.4 s |
 
 From the repository root (`<sample v0>` is the folder holding the 86 parts as `<pack>/<split folder>/part-*.parquet`;
@@ -504,18 +541,21 @@ python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1_controls.py
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py build teams/01-data-a/spec_v1_3/clean.py <sample v0> fixtures_team1.json <reading sheet.csv>
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py check teams/01-data-a/spec_v1_3/clean.py <sample v0> fixtures_team1.json
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py labels fixtures_team1.json --sheet <sent sheet.csv> <returned sheet.csv> <reviewer> <YYYY-MM-DD>
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py compare <fixtures file before.json> <fixtures file after.json>
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1r_protection_check.py teams/01-data-a/spec_v1_3/clean.py <sample v0> c1r_protection_check.json
 ```
 
 `<sci-finepdfs.parquet>` is sci-finepdfs' week-1 pack file, which is not in `<week-1 packs>`. `<reading sheet.csv>` is a
-path outside the repository. `labels` takes one `--sheet` per reading sheet; `<reviewer>` is the reader's GitHub handle.
+path outside the repository. `labels` takes one `--sheet` per reading sheet; `<reviewer>` is the reader's GitHub handle;
+`--record-only` records the sheets and changes no label. `compare` reads two copies of the fixtures file.
 
 The logs are `count_run.log`, `after_clean_run.log`, `c1_vedic_gold_run.log`, `gold_exposure_run.log`,
 `nepali_sample_run.log`, `nepali_nnbsp_context_run.log`, `zwsp_contexts_run.log`, `joiner_trace_run.log`,
 `harm_candidates_run.log`, `c1r_option2_count_run.log`, `joiner_check_candidates_run.log`, `c1_controls_build_run.log`,
 `c1_controls_check_run.log`, `fixtures_build_run.log`, `fixtures_check_run.log`, `c1r_protection_check_run.log`,
 `range_rerun_run.log` (the three range scripts again, with `8a447c94…`), `labels_sent_sheets_run.log`,
-`labels_math_run.log`, `labels_english_run.log` and `labels_science_run.log`. No
+`labels_math_run.log`, `labels_english_run.log`, `labels_science_run.log`, `labels_second_run.log` and
+`labels_second_replay.log`. No
 document text is printed or written, apart from the reading sheet `fixtures_team1.py build` writes outside the
 repository.
 
@@ -534,7 +574,7 @@ Tests of the candidate rules and of the five scripts that check them, on small m
 python3 -I -B -m pytest -q -p no:cacheprovider teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_candidate_rules.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_harm_candidates.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_c1r_option2_count.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_joiner_check_candidates.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_c1_controls.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_fixtures_team1.py
 ```
 
-Output in `tests_candidates.txt`: 56 passed.
+Output in `tests_candidates.txt`: 59 passed.
 
 Tests of `C1RP` and its check, on small made-up documents and a stand-in cleaner (no pack files):
 
@@ -546,20 +586,22 @@ Output in `tests_c1r_protection.txt`: 11 passed.
 
 ## Not done
 
+Open:
+- **The final v1.4 check** against main's `clean.py` (`5589d8f4…`): every fixture row against v1.4's output, and the
+  rows the still broken rule (answer 10) turns back to v1.3. After the second reading, `DA-A1-007`, `DA-A1-008` and
+  `DA-A1-009` have no harm or unsure row. `DA-A3-003` and `DA-A3-004` are changed by the still broken rule; whether
+  they pass after it is TSAI's call.
+- **Team 2's cards:** `DB-A1-003` and `DB-A1-004` (#1529) are not in v1.4; asked on #1557 (comment 7474579741),
+  unanswered.
+- **Nepali reader:** Team 2 has none yet for the harm test of deleting `U+202F` before the danda.
+
+Limits of these measurements:
 - **The 11 packs from #1450 are measured only in part.** The 7 IndicCorp packs: `U+200B` and where it sits, on range
   samples (eight 1 MiB ranges each; Dogri the whole file); for Nepali also `U+202F`, C1 controls and the danda forms.
   `U+202F`, C1 controls and the joiners are not counted on the other 6 IndicCorp packs. The 2 code, 1 math and 1
-  science packs are not measured. v1.4 runs only the shared rules (`DA-E3-005`, `DA-F1-007`) on all 11.
+  science packs are not measured.
 - **The Nepali FineWeb-2 sample is small:** 2,000 of about 3.5 million documents in one of its two files.
-- **Readers:** the `U+200B` between two letters (Hindi 52, Punjabi 1, Konkani 2) would need readers of those languages
-  (Team 2's) before any rule changes them. The 533 after a virama are kept.
 - **The IndicCorp samples are small:** eight 1 MiB ranges per file; Dogri's is the whole file.
-- **Team 2's rules are not in cleaner v1.4 yet.** v1.4 (#1450) has `U+202F` in English, math and science and the C1
-  repair (`DA-A3-003`, `DA-A3-004`); the Indic `U+200B` and Nepali `U+202F` rules (Team 2's, #1529) are not written.
-- **Still open** with TSAI: the three points in "TSAI's answers".
-- **No card has passed yet.** All three sheets are read (94 rows). Under TSAI's pass rule (answer 7), the 8 unsure
-  rows (R003, R010, R012, R013, R021, R022, R040, R114) wait for a second, blind reader. `DA-A1-007` (20 right) and
-  `DA-A1-009` (16 right) have no unsure or harm row. Every card is still to be checked against the final v1.4 output.
 - **No tests** for `count_raw_byte_chars.py`, `count_after_clean.py`, `c1_vedic_gold.py`, `gold_exposure.py` and
   `joiner_trace.py`, which are measurement scripts.
 - **Sync check:** TODO on CUDA. There is no GPU code.

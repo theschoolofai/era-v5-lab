@@ -22,12 +22,20 @@ build writes two files:
 labels copies the readers' labels (only the label, not the note) into the fixtures file and counts them. Each sheet is
 given as the sheet sent to the reader, the sheet the reader returned, the reviewer's GitHub handle and the review date
 (YYYY-MM-DD). A sheet may hold only some of the rows (the reading sheets are split by family); a row on none of the
-sheets given keeps the label it has. Before any label is copied, every returned row must equal its sent row in every
-column but label and note (cells compared as parsed, so a spreadsheet's or the reading tool's quoting does not
-matter), with no row missing or added, and every sent row must be a fixtures row with the same rule and doc_id. The
-fixtures meta then records, per sent sheet: the reviewer, the review date, the sha256 of the sent and of the returned
-file, the row ids, the label counts, and the sha256 of the fixtures rows the labels were copied onto (their fields
-without the label, so it stays the same from one import to the next). A sheet imported again replaces its record.
+sheets given, or left blank on its sheet, keeps the label it has. So a second reader can label only the rows sent back
+to them on the first sheet, and their label replaces the first (TSAI's pass rule: the second reader's label stands).
+Before any label is copied, every returned row must equal its sent row in every column but label and note (cells
+compared as parsed, so a spreadsheet's or the reading tool's quoting does not matter), with no row missing or added,
+and every sent row must be a fixtures row with the same rule and doc_id. The fixtures meta then records, per sent sheet
+and reviewer: the review date, the sha256 of the sent and of the returned file, the row ids, the label of each row the
+reviewer labelled, the label counts, and the sha256 of the fixtures rows the labels were copied onto (their fields
+without the label, so it stays the same from one import to the next). A sheet imported again by the same reviewer
+replaces that reviewer's record; another reviewer's record of the same sheet is added, so both readers stay recorded.
+With --record-only the sheets are checked and recorded the same way, each record marked record_only, and no row's
+label changes: for a reading beyond the one the pass rule counts, as the second reader's label stands.
+compare shows what an import changed, from a copy of the fixtures file before it to the file after it: the sha256 of
+the rows without their labels on both sides, the rows whose label changed, the meta keys that changed, the rows
+labelled unsure or harm after, and the label counts by v1.4 card on both sides.
 check reads sample v0 again and confirms every row gives the same text before and after (by sha256).
 
   python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py build \
@@ -35,7 +43,9 @@ check reads sample v0 again and confirms every row gives the same text before an
   python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py check \
       teams/01-data-a/spec_v1_3/clean.py <sample v0> fixtures_team1.json
   python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py labels fixtures_team1.json \
-      --sheet <sent sheet.csv> <returned sheet.csv> <reviewer> <YYYY-MM-DD> [--sheet ...]
+      [--record-only] --sheet <sent sheet.csv> <returned sheet.csv> <reviewer> <YYYY-MM-DD> [--sheet ...]
+  python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py compare \
+      <fixtures file before.json> <fixtures file after.json>
 
 The rules and clean() run one document at a time, as they work, on documents selected with pyarrow.
 """
@@ -322,16 +332,17 @@ def review(spec, sent, returned, reviewer, date):
         got[s["row"]] = label or None
     record = {"sheet": name, "reviewer": reviewer, "review_date": date, "sent_sha256": file_sha256(sent),
               "returned_sha256": file_sha256(returned), "fixtures_rows_sha256": rows_sha256(spec),
-              "rows": [s["row"] for s in sent_rows],
+              "rows": [s["row"] for s in sent_rows], "row_labels": {k: v for k, v in got.items() if v},
               "labels": dict(collections.Counter(v or "not read" for v in got.values()))}
     return got, record
 
 
-def labels(spec, sheets):
+def labels(spec, sheets, record_only=False):
     """Copies the labels of the returned sheets into spec. sheets: [(sent, returned, reviewer, date)]. Every sheet is
-    checked (review) before any label is copied; a row on two sheets stops it too. A row on none of the sheets keeps its
-    label. Records each sheet in spec["meta"]["reviews"], replacing an earlier record of the same sent sheet, and returns
-    the label counts over all of spec's rows."""
+    checked (review) before any label is copied; a row on two sheets stops it too. A row on none of the sheets, or left
+    blank, keeps its label. Records each sheet in spec["meta"]["reviews"], in place of an earlier record of the same
+    sent sheet by the same reviewer, or after the others, and returns the label counts over all of spec's rows. With
+    record_only no label is copied, and each record is marked record_only."""
     got, records = {}, []
     for sent, returned, reviewer, date in sheets:
         one, record = review(spec, sent, returned, reviewer, date)
@@ -339,14 +350,53 @@ def labels(spec, sheets):
         if twice:
             raise ValueError(f"{twice[0]}: on two sheets")
         got.update(one)
+        if record_only:
+            record["record_only"] = True
         records.append(record)
     by_id = {r["row"]: r for r in spec["rows"]}
     for row, label in got.items():
-        by_id[row]["label"] = label
-    names = {r["sheet"] for r in records}
-    kept = [r for r in spec["meta"].get("reviews") or [] if r["sheet"] not in names]
-    spec["meta"]["reviews"] = kept + records
+        if label and not record_only:           # a row left blank was not read on this sheet
+            by_id[row]["label"] = label
+    reviews = list(spec["meta"].get("reviews") or [])
+    for record in records:
+        key = (record["sheet"], record["reviewer"])
+        same = [i for i, r in enumerate(reviews) if (r["sheet"], r["reviewer"]) == key]
+        if same:
+            reviews[same[0]] = record
+        else:
+            reviews.append(record)
+    spec["meta"]["reviews"] = reviews
     return dict(collections.Counter(r["label"] or "not read" for r in spec["rows"]))
+
+
+CARDS = {("NNBSP", "en"): "DA-A1-007", ("NNBSP", "math"): "DA-A1-008", ("NNBSP", "sci"): "DA-A1-009",
+         ("C1R", "en"): "DA-A3-003", ("C1R", "math"): "DA-A3-004"}
+
+
+def by_card(spec):
+    """{card: {label: rows}} over spec's rows; the C1R2 rows (option 2, not adopted) are under no card."""
+    out = collections.defaultdict(collections.Counter)
+    for r in spec["rows"]:
+        name = CARDS.get((r["rule"], r["pack"].split("-")[0]), r["rule"] + " (no card)")
+        out[name][r["label"] or "not read"] += 1
+    return {k: dict(sorted(v.items())) for k, v in sorted(out.items())}
+
+
+def compare(before, after):
+    """What an import changed from the fixtures file before (a copy) to the file after it."""
+    if [r["row"] for r in before["rows"]] != [r["row"] for r in after["rows"]]:
+        raise ValueError("the two files do not hold the same row ids")
+    was = {r["row"]: r["label"] for r in before["rows"]}
+    keys = sorted(set(before["meta"]) | set(after["meta"]))
+    return {"rows": len(after["rows"]), "rows_sha256": [rows_sha256(before), rows_sha256(after)],
+            "labels_changed": {r["row"]: [was[r["row"]], r["label"]] for r in after["rows"]
+                               if r["label"] != was[r["row"]]},
+            "meta_changed": [k for k in keys if before["meta"].get(k) != after["meta"].get(k)],
+            "other_keys_changed": sorted(k for k in set(before) | set(after)
+                                         if k not in ("meta", "rows") and before.get(k) != after.get(k)),
+            "unsure_after": [r["row"] for r in after["rows"] if r["label"] == "unsure"],
+            "harm_after": [r["row"] for r in after["rows"] if r["label"] == "harm"],
+            "by_card": {"before": by_card(before), "after": by_card(after)}}
 
 
 def main(argv=None):
@@ -366,12 +416,29 @@ def main(argv=None):
     lb.add_argument("fixtures")
     lb.add_argument("--sheet", nargs=4, action="append", required=True,
                     metavar=("SENT", "RETURNED", "REVIEWER", "DATE"))
+    lb.add_argument("--record-only", action="store_true",
+                    help="record the sheets and change no row's label (a reading beyond the one the pass rule counts)")
+    cp = sub.add_parser("compare")
+    cp.add_argument("before")
+    cp.add_argument("after")
     a = ap.parse_args(argv)
     t0 = time.monotonic()
+    if a.mode == "compare":
+        specs = []
+        for path in (a.before, a.after):
+            with open(path, encoding="utf-8") as fh:
+                specs.append(json.load(fh))
+        got = compare(*specs)
+        for name in got["by_card"]["after"]:
+            print(f"{name}: {json.dumps(got['by_card']['before'].get(name))} -> "
+                  f"{json.dumps(got['by_card']['after'][name])}")
+        print(json.dumps(dict({k: v for k, v in got.items() if k != "by_card"},
+                              seconds=round(time.monotonic() - t0, 2))))
+        return 0
     if a.mode == "labels":
         with open(a.fixtures, encoding="utf-8") as fh:
             spec = json.load(fh)
-        counts = labels(spec, [tuple(s) for s in a.sheet])
+        counts = labels(spec, [tuple(s) for s in a.sheet], a.record_only)
         spec["meta"]["labels"] = counts
         with open(a.fixtures, "w", encoding="utf-8") as fh:
             json.dump(spec, fh, indent=1)
