@@ -248,3 +248,27 @@ def test_committed_pins_match_the_dictionary_files_on_main():
     indic3 = "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"
     assert pins[indic3] == _sha(listing.read_bytes())
     assert listing.read_text().splitlines()[0] == "rows 1287967"
+
+
+def test_listing_must_be_team5s_text(plain):
+    """A listing with the right rows and sha256 lines in another order, or with a blank line, is refused: the text must
+    be what Team 5's format_table_listing writes (#1528), the same as #1510's docs/byte_table.sha256."""
+    _, dsha, _, config, tmp = plain
+    path = tmp / "bt" / "byte_table.sha256"
+    head, *lines = path.read_text().splitlines()
+    for bad in (head + "\n" + "\n".join(reversed(lines)) + "\n", head + "\n\n" + "\n".join(lines) + "\n"):
+        path.write_text(bad)
+        pin = _sha(bad.encode())
+        write_pins(tmp / "pins.json", {dsha: pin})
+        cfg = config()
+        cfg["byte_table"]["sha256"] = pin
+        with pytest.raises(ValueError, match="not the text Team 5's format_table_listing writes"):
+            ml.MixtureLoader(cfg)
+
+
+def test_main_listing_is_team5s_text():
+    """Main's copy of #1510's byte_table.sha256 is exactly what format_table_listing writes for its rows and files."""
+    _, _, format_listing = mc._team5_plain_table()
+    listing = mc.TEAM5.parent / "04-ke2" / "tests" / "data" / "byte_table_1510_indic3.sha256"
+    rows, shas = mc.read_listing(listing.read_text(), FILES, str(listing))
+    assert listing.read_text() == format_listing(rows, shas)

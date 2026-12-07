@@ -306,17 +306,17 @@ BYTE_TABLE_PINS = Path(__file__).resolve().parents[2] / "configs" / "mixture" / 
 
 
 def _team5_plain_table():
-    """Team 5's plain byte table reader (harness/week2/artifacts.py, #1528): the file names and read_plain_byte_table,
-    which checks the offsets against the lengths and the bytes. Imported only for a byte table folder, after the dictionary checks."""
+    """Team 5's plain byte table reader (harness/week2/artifacts.py, #1528): the file names, read_plain_byte_table,
+    which checks the offsets against the lengths and the bytes, and format_table_listing, the text of a byte_table.sha256. Imported only for a byte table folder, after the dictionary checks."""
     import sys
     if str(TEAM5) not in sys.path:
         sys.path.insert(0, str(TEAM5))
     try:
-        from harness.week2.artifacts import PLAIN_TABLE_FILES, read_plain_byte_table
+        from harness.week2.artifacts import PLAIN_TABLE_FILES, format_table_listing, read_plain_byte_table
     except ModuleNotFoundError as e:   # artifacts.py imports tokenizers at the top (in Team 7's run images)
         raise RuntimeError(f"byte_table folder: Team 5's reader (harness/week2/artifacts.py) needs {e.name!r}, "
                            "which is not installed; the .npz byte table does not need it") from e
-    return PLAIN_TABLE_FILES, read_plain_byte_table
+    return PLAIN_TABLE_FILES, read_plain_byte_table, format_table_listing
 
 
 def manifest_digest(manifest: dict) -> str:
@@ -373,7 +373,7 @@ def read_plain_byte_table(spec: dict, base: Path, dictionary_sha256: str, eos_id
     if digest != dictionary_sha256:
         raise ValueError(f"{man_path}: dictionary {digest}, the shards use {dictionary_sha256} "
                          "(shards.dictionary_sha256)")
-    files, read_table = _team5_plain_table()                       # after the dictionary checks, which need no import
+    files, read_table, format_listing = _team5_plain_table()                       # after the dictionary checks, which need no import
     listing = folder / TABLE_LISTING
     if not listing.is_file():
         raise ValueError(f"byte_table.folder {folder}: no {TABLE_LISTING}")
@@ -387,6 +387,9 @@ def read_plain_byte_table(spec: dict, base: Path, dictionary_sha256: str, eos_id
         got = _sha256_file(folder / name)
         if got != shas[name]:
             raise ValueError(f"{folder / name}: sha256 {got}, {TABLE_LISTING} says {shas[name]}")
+    if raw.decode("ascii") != format_listing(rows, shas):           # Team 5's writer of the same text (#1528)
+        raise ValueError(f"{listing}: not the text Team 5's format_table_listing writes for these files (#1510's form: "
+                         "'rows V', then the three files in that order, nothing else)")
     lengths, _, _ = read_table(folder)
     if not rows == len(lengths) == manifest.get("vocab_size"):
         raise ValueError(f"byte table {folder}: {TABLE_LISTING} says {rows} rows, the files have {len(lengths)}, the "
