@@ -369,8 +369,8 @@ def prompt_lengths(tokenizer_path: Path, tasks: Path, ids: list[str]) -> dict[st
     spec.loader.exec_module(template_env)
     template = template_env.compile_template((TEAM10 / "chat-format" / "chat_template.jinja").read_text(encoding="utf-8"))
     tokenizer = Tokenizer.from_file(str(tokenizer_path))
-    prefixes = [template.render(messages=[{"role": "user", "content": statements[i]}],
-                                effort="4k", add_generation_prompt=True) for i in ids]
+    prefixes = [template_env.render_template(template, [{"role": "user", "content": statements[i]}],
+                                             effort="4k", add_generation_prompt=True) for i in ids]   # PT-004: marker guard first
     return dict(zip(ids, map(len, tokenizer.encode_batch(prefixes, add_special_tokens=False))))
 
 

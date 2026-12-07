@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from pathlib import Path
 
 G10_SLOT_START = 130822
@@ -191,15 +192,61 @@ def effort_limit(effort: str) -> int:
         ) from exc
 
 
+# Every marker spelling that ChatSplicer (splice_encode.LIVE_MARKERS) or the reserved slots turn into a structural id. Kept here, not
+# imported, because this file is loaded by path in containers without numpy; tests/test_payload_guard.py compares it with
+# splice_encode.LIVE_MARKERS + RESERVED_PLAIN, so the two cannot drift apart unnoticed.
+_FIM_AND_FILE_MARKERS = ("<|fim_prefix|>", "<|fim_middle|>", "<|fim_suffix|>", "<|fim_pad|>", "<|file_sep|>", "<|repo_name|>")
+_RESERVED_PLAIN_MARKERS = ("<|subagent_call|>", "<|subagent_return|>")
+GUARDED: tuple[str, ...] = tuple(sorted(
+    set(_SURFACES) | set(MARKER_NAMES) | set(_FIM_AND_FILE_MARKERS) | set(_RESERVED_PLAIN_MARKERS), key=lambda s: (-len(s), s)))
+_SLOT_RE = re.compile(r"<\|g10_slot_\d+\|>")
+
+
 def _reject_specials(text: str, where: str) -> None:
-    for token in _SURFACES:
+    for token in GUARDED:
         if token in text:
             raise RenderError(f"{where} contains special token {token}")
+    if _SLOT_RE.search(text):
+        raise RenderError(f"{where} contains a reserved slot marker {_SLOT_RE.search(text).group()}")
     for tag in _PLAIN_TEXT_LOOKALIKES:
         if tag in text:
             raise RenderError(
                 f"{where} contains plain-text marker {tag}; every chat marker must be one special token"
             )
+
+
+def _scan_payload(value: object, where: str) -> None:
+    """Every string reachable in `value` (dict keys and values, list items, and the parsed content of a JSON-looking string, because
+    a string argument can spell a marker with a \\u escape that json.loads later turns into the marker) holds no marker."""
+    if isinstance(value, str):
+        _reject_specials(value, where)
+        stripped = value.strip()
+        if stripped[:1] in ("{", "[") and stripped[-1:] in ("}", "]"):
+            try:
+                parsed = json.loads(stripped)
+            except ValueError:
+                return
+            _scan_payload(parsed, where + " (parsed JSON)")
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            _scan_payload(k if isinstance(k, str) else str(k), f"{where} key {str(k)[:40]!r}")
+            _scan_payload(v, f"{where}.{k}")
+    elif isinstance(value, (list, tuple)):
+        for i, v in enumerate(value):
+            _scan_payload(v, f"{where}[{i}]")
+
+
+def validate_messages(messages: list[dict], tools: list | None = None) -> None:
+    """PT-004: refuse any message or tool schema whose payload holds a live marker spelling, in ANY field (content, think, reasoning,
+    reasoning_content, tool-call names and arguments, results, call ids, tool schemas). Raises RenderError. Called by render() and by
+    template_env.render_template (the serving path), so both renderers see the same check."""
+    for i, message in enumerate(messages or []):
+        if isinstance(message, dict):
+            _scan_payload(message, f"message {i}")
+        else:
+            _scan_payload(message, f"message {i}")
+    if tools:
+        _scan_payload(list(tools), "tools")
 
 
 def _call_json(call: object) -> str:
@@ -246,6 +293,7 @@ def render(messages: list[dict], effort: str = "4k") -> str:
     effort_limit(effort)
     if not isinstance(messages, list) or not messages:
         raise RenderError("messages must be a non-empty list")
+    validate_messages(messages)
 
     parts: list[str] = []
     first = messages[0]
