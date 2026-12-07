@@ -2,7 +2,6 @@
 pass on a good package and fail on the broken one it is for. Run: python -m pytest -q teams/03-tokenizer/encoder_checks/test_dict_checks.py"""
 import hashlib
 import importlib.util
-import io
 import json
 import pickle
 import struct
@@ -82,6 +81,11 @@ def test_d1_pins_and_file_hashes(tmp_path, base, rows):
     assert res["D1 every file MANIFEST lists has its sha256 and size"][0] is True
     assert res["D1 built with encoder v2"][0] is True
     assert res["D1 dictionary_sha256 and version are the pins"][0] is False         # our package's sha is not indic3's
+    assert res["D1 dictionary_sha256 == manifest_digest(MANIFEST), recomputed"][0] is True
+    m2 = dict(man, vocab_size=man["vocab_size"] + 1)                                  # body changed, digest not
+    assert dc.check_package(m2, meta, rows, base, SMALL)["D1 dictionary_sha256 == manifest_digest(MANIFEST), recomputed"][0] is False
+    m3 = dict(man, built_with_encoder_sha256="0" * 64)                                # not part of the digest
+    assert dc.check_package(m3, meta, rows, base, SMALL)["D1 dictionary_sha256 == manifest_digest(MANIFEST), recomputed"][0] is True
     man["dictionary_sha256"] = dc.DICT_SHA
     assert dc.check_package(man, meta, rows, base, SMALL)["D1 dictionary_sha256 and version are the pins"][0] is True
     p = tmp_path / "tables" / "meta.json"
@@ -229,6 +233,14 @@ def test_encoder_v2_seam_speaks_the_serve_protocol(tmp_path, base, rows, check):
         assert list(dc.check_golden(enc, golden).values())[0][0] is True
     finally:
         dc.GOLDEN_IDS_SHA = keep
+    assert list(dc.check_serve_golden(enc, golden).values())[0][0] is None            # no serve-check golden here
+    (golden / "golden_serve_check_in.jsonl").write_text((golden / "golden_in.jsonl").read_text())
+    (golden / "golden_serve_check.json").write_text(json.dumps({"documents": len(IN_TEXT), "ids": len(flat), "ids_sha256": sha}))
+    keep, dc.SERVE_CHECK_IDS_SHA = dc.SERVE_CHECK_IDS_SHA, sha
+    try:
+        assert list(dc.check_serve_golden(enc, golden).values())[0][0] is check       # flags exist only with `check`
+    finally:
+        dc.SERVE_CHECK_IDS_SHA = keep
     enc.close()
 
 
@@ -238,6 +250,22 @@ def reply_worker(tmp_path, reply, exit_code=0):
     prog.write_text(f"import sys\nfor line in sys.stdin.buffer:\n    if not line.strip():\n        break\nsys.stdout.buffer.write({reply!r})\n"
                     f"sys.stdout.buffer.flush()\nsys.exit({exit_code})\n")
     return prog
+
+
+@pytest.mark.parametrize("check", [False, True])
+def test_a_byte_string_in_the_section_4_layout_is_read_through_the_shared_worker(tmp_path, base, check):
+    """TSAI's review of #1509: a test on a byte string built in section 4's layout (magic u32 0x53544b31, n_docs u32, per
+    document n_tokens u32, n_bytes_nfc u64, n_bytes_raw u64, then all ids as u32; with `check` magic 0x53544b32 and a
+    round-trip u32 after each document's counts). Since #1536 the reply is read by Team 1's ServeWorker under CmdEncoder."""
+    docs = [([5, 1_131_072, ec.EOS], 12, 13), ([ec.EOS], 0, 0), ([1_287_966, ec.EOS], 4, 4)]   # one empty document
+    head = "<IQQI" if check else "<IQQ"
+    raw = struct.pack("<II", 0x53544B32 if check else 0x53544B31, 3)
+    raw += b"".join(struct.pack(head, len(i), n, r, *([1] if check else [])) for i, n, r in docs)
+    raw += b"".join(struct.pack(f"<{len(i)}I", *i) for i, _, _ in docs)
+    enc = dc.CmdEncoder(serve_command(reply_worker(tmp_path, raw), ec.EOS, "text", check), base, eos=ec.EOS)
+    assert enc.encode_batch(["a", "", "b"]) == [[5, 1_131_072], [], [1_287_966]]                # EOS cut off each document
+    assert enc.facts == [(12, 1 if check else None), (0, 1 if check else None), (4, 1 if check else None)]
+    enc.close()
 
 
 @pytest.mark.parametrize("reply, message", [
