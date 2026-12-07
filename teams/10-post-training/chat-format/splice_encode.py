@@ -81,7 +81,32 @@ class ChatSplicer:
             out.append(self.decode_rows(run).decode("utf-8"))
         return "".join(out)
 
-    def loss_mask(self, ids: Sequence[int]) -> np.ndarray:
-        """1 on assistant-turn tokens (after '<|im_start|>assistant\\n' up to and including the closing '<|im_end|>'), 0 elsewhere. The turn header
-        itself is not trained on. Needs the id of 'assistant' text: callers pass ids made by encode(), whose 'assistant\\n' piece is checked by text."""
-        raise NotImplementedError("use render.py's mask rules on the spliced ids; see test_splice_encode.py for the agreement test")
+    def encode_with_mask(self, text: str, spans: Sequence[tuple[int, int]]) -> tuple[np.ndarray, np.ndarray]:
+        """ids and a 0/1 mask. spans are character ranges of the train spans in text (convert.train_spans). A text piece that
+        straddles a span edge ('assistant\\n' + body) is cut at the edge first, so the mask is exact; an RL rollout has the same cut
+        (prompt ids, then sampled ids). Same rule as convert.token_mask: 1 only if the piece lies fully inside one span.
+        Found by KE2's GPU smoke: without the cut, the straddling piece comes out all 0 and the answer is not trained."""
+        import bisect
+        spans = sorted((int(a), int(b)) for a, b in spans)
+        starts = [a for a, _ in spans]
+        cuts = sorted({c for a, b in spans for c in (a, b)})
+        pieces, pos = [], 0
+        for kind, p in self.split(text):
+            a, b = pos, pos + len(p)
+            pos = b
+            if kind == "marker":
+                pieces.append((kind, p, a, b))
+                continue
+            edges = [a] + [c for c in cuts if a < c < b] + [b]
+            pieces.extend(("text", text[x:y], x, y) for x, y in zip(edges, edges[1:]))
+        texts = [p for k, p, _, _ in pieces if k == "text"]
+        enc = iter(self.encode_fn(texts) if texts else [])
+        ids: list[int] = []
+        mask: list[int] = []
+        for kind, p, a, b in pieces:
+            i = bisect.bisect_right(starts, a) - 1
+            inside = int(i >= 0 and b <= spans[i][1])
+            piece = [self.markers[p]] if kind == "marker" else [int(x) for x in np.asarray(next(enc))]
+            ids += piece
+            mask += [inside] * len(piece)
+        return np.array(ids, dtype=np.uint32), np.array(mask, dtype=np.uint8)

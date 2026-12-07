@@ -51,3 +51,16 @@ def test_load_marker_ids_refuses_missing(tmp_path):
     p = tmp_path / "t.json"; p.write_text(json.dumps({"added_tokens": [{"id": 1, "content": "<|im_start|>"}]}))
     with pytest.raises(ValueError):
         load_marker_ids(p)
+
+
+def test_mask_cuts_the_text_piece_at_the_span_edge():
+    s = ChatSplicer(stub_encode, MK)
+    head = "<|im_start|>assistant\n"
+    text = head + "HELLO" + "<|im_end|>" + "\n"
+    a = len(head)
+    spans = [(a, a + len("HELLO<|im_end|>"))]
+    ids, mask = s.encode_with_mask(text, spans)
+    assert len(ids) == len(mask)
+    assert list(mask) == [0] + [0] * len("assistant\n") + [1] * 5 + [1] + [0]
+    assert ids[-3] == 5 + ord("O") % 90 and ids[-2] == MK["<|im_end|>"]
+    assert np.array_equal(ids, s.encode(text))  # the cut does not change ids for this stub (one id per character)
