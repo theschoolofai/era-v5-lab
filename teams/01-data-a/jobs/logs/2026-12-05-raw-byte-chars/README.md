@@ -341,7 +341,8 @@ That is 136 rows. The other packs give none. Both action rows are `fb9ef791d9f8f
 so the `C1R` rows show `C1RP`'s output. Rebuilt with the ZWJ rows, R001 to R131 are the same as before;
 `c1r_protection_check.json` read the file before they were added (sha256 `71ac2d0e…`).
 - **The file has no text.** Each row keeps the doc_id, the offsets in the document and in the rule's output, and the
-  sha256 of the text before and after. `check` reads sample v0 again and passes all 136.
+  sha256 of the text before and after. `check` reads sample v0 again and passes all 136, also after the math labels
+  (`labels_math_run.log`).
 - **`build` also writes the reading sheet:** a CSV with the text before and after (60 characters each side, the change
   marked) and an empty label column (right, harm or unsure). It holds document text, so it is kept out of the
   repository. The readers get it in three sheets by family, with the `C1R`, ZWJ and `NNBSP` rows: English 42 (with the
@@ -356,7 +357,11 @@ so the `C1R` rows show `C1RP`'s output. Rebuilt with the ZWJ rows, R001 to R131 
     sheet as sent and as returned, its row ids, its label counts, and the sha256 of the fixtures rows the labels went
     onto (`fixtures_rows_sha256`, the rows without their labels; `beaf0149…` for this file).
   - **The sheets as sent** (sha256 `50f47c12…` English, `b9736893…` math, `38f588d8…` science) were imported against
-    themselves on a copy of this file: all 94 rows match (`labels_sent_sheets_run.log`). No row is labelled yet.
+    themselves on a copy of this file: all 94 rows match (`labels_sent_sheets_run.log`).
+  - **Read so far: the math sheet** (36 rows), by `patilvijay23`, review date 7 Dec 2026, imported with its record
+    (`labels_math_run.log`): 34 right (`C1R` 24, the 5 ZWJ rows among them; `NNBSP` 10), 2 unsure (R040, `C1R`; R114,
+    `NNBSP`), 0 harm. The English (42) and science (16) sheets wait for readers; their 58 rows and the 42 `C1R2` rows
+    have no label.
 
 ## Nepali
 
@@ -443,7 +448,8 @@ Each question as it was asked, then TSAI's answer.
 2. Harm test as TSAI answered (question 6): a second reader's before-and-after review of changed sample documents
    (`fixtures_team1.py` for Team 1's rules), with ZWNJ and ZWJ counts unchanged (`joiner_check_candidates.py` and
    `joiner_trace.py` on the rules as written). `c1_controls.py check` runs on the C1 rule as written, and a gold-set
-   harm test where gold documents hold the characters.
+   harm test where gold documents hold the characters. **Math read** (36 rows: 34 right, 2 unsure, 0 harm); English
+   and science wait for readers.
 3. Run the full sample v0: the output changes only where these characters are, and is byte-identical everywhere else.
 4. The `clean.py` pin moves, so the #1449 preflight reruns once.
 5. Add tests, the speed-rule timings and logs.
@@ -464,7 +470,7 @@ Each question as it was asked, then TSAI's answer.
 | `c1r_option2_count.py` | the 6 gold sets; the same sample-v0 selection, with `C1R`, `C1R2` and `clean()` after each, one document at a time | 10.6 s |
 | `joiner_check_candidates.py` | the same selection; each rule, then `clean()`, one document at a time; difflib only in changed documents that hold a joiner | 19.9 s |
 | `c1_controls.py` | `build`: candidate documents of three packs selected with pyarrow, the rules and `clean()` on each; `check`: the 19 documents read again by doc_id | 6.8 s; 2.0 s |
-| `fixtures_team1.py` | `build`: the same selection, each rule and `clean()` before and after it on each changed document, and `C1RP` on each document with a C1 control for the ZWJ rows; `check`: the rows' documents read again by doc_id; `labels`: each returned sheet checked against the sheet as sent and the fixtures, no pack files | 24.3 s; 4.6 s; 0.25 s (the 3 sheets as sent) |
+| `fixtures_team1.py` | `build`: the same selection, each rule and `clean()` before and after it on each changed document, and `C1RP` on each document with a C1 control for the ZWJ rows; `check`: the rows' documents read again by doc_id; `labels`: each returned sheet checked against the sheet as sent and the fixtures, no pack files | 24.3 s; 4.6 s; 0.25 s (the 3 sheets as sent); 0.82 s (the math sheet), then check 3.7 s |
 | `c1r_protection_check.py` | the 517 documents with a C1 control, selected with pyarrow; `C1R` pass by pass and `C1RP` on each, then `clean()` rule by rule on `C1RP`'s output (one document at a time, as they work), checked against `clean()`; difflib (lines, then words, then characters) only where a rule changes a document with a repair | 60.4 s |
 
 From the repository root (`<sample v0>` is the folder holding the 86 parts as `<pack>/<split folder>/part-*.parquet`;
@@ -497,7 +503,8 @@ The logs are `count_run.log`, `after_clean_run.log`, `c1_vedic_gold_run.log`, `g
 `nepali_sample_run.log`, `nepali_nnbsp_context_run.log`, `zwsp_contexts_run.log`, `joiner_trace_run.log`,
 `harm_candidates_run.log`, `c1r_option2_count_run.log`, `joiner_check_candidates_run.log`, `c1_controls_build_run.log`,
 `c1_controls_check_run.log`, `fixtures_build_run.log`, `fixtures_check_run.log`, `c1r_protection_check_run.log`,
-`range_rerun_run.log` (the three range scripts again, with `8a447c94…`) and `labels_sent_sheets_run.log`. No
+`range_rerun_run.log` (the three range scripts again, with `8a447c94…`), `labels_sent_sheets_run.log` and
+`labels_math_run.log`. No
 document text is printed or written, apart from the reading sheet `fixtures_team1.py build` writes outside the
 repository.
 
@@ -539,8 +546,8 @@ Output in `tests_c1r_protection.txt`: 11 passed.
 - **Team 2's rules are not in cleaner v1.4 yet.** v1.4 (#1450) has `U+202F` in English, math and science and the C1
   repair (`DA-A3-003`, `DA-A3-004`); the Indic `U+200B` and Nepali `U+202F` rules (Team 2's, #1529) are not written.
 - **Still open** with TSAI: the three points in "TSAI's answers".
-- **The fixtures are not read yet.** The 94 rows on the three reading sheets (`C1R` 42, its 5 ZWJ rows, `NNBSP` 47) wait
-  for an independent reader; `fixtures_team1.json` holds no labels.
+- **Only the math sheet is read.** Of the 94 rows on the three reading sheets (`C1R` 42, its 5 ZWJ rows, `NNBSP` 47),
+  the math sheet's 36 are labelled (2 unsure: R040, R114); the English (42) and science (16) sheets wait for readers.
 - **No tests** for `count_raw_byte_chars.py`, `count_after_clean.py`, `c1_vedic_gold.py`, `gold_exposure.py` and
   `joiner_trace.py`, which are measurement scripts.
 - **Sync check:** TODO on CUDA. There is no GPU code.
