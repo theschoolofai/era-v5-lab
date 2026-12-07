@@ -1789,6 +1789,13 @@ def train(cfg: dict) -> dict:
         step_flip = step_top1 = step_mass = None
         grad_norm = None
         v1_rec = {}
+        n_real = 0
+        if not v1:  # every ordinary algorithm: finite old/reference log-probabilities on real tokens, and a step needs real tokens
+            n_real = int(sum(g_[1].sum() for g_ in groups)) if groups else 0
+            for g_ in groups:
+                for lp_ in (g_[3], g_[4]):
+                    if lp_ is not None and not bool(torch.isfinite(torch.where(g_[1], lp_, 0.0)).all()):
+                        raise ValueError("non-finite old or reference log-probability on a real action token")
         if v1:
             stats = {}
             n_tok = int(sum(g_[1].sum() for g_ in groups)) if groups else 0  # batch-global T (one host sync)
@@ -1873,7 +1880,7 @@ def train(cfg: dict) -> dict:
                 v1_rec["epochs"] = epochs
         elif v1:
             pass  # every group dropped, or kept groups without a real token: no zero_grad, no step, no state
-        elif groups:
+        elif groups and n_real > 0:  # no real action token in the kept groups: no backward, no optimizer step
             if log_routing:
                 g = groups[0]
                 fmask = routing.completion_positions(g[5], g[1])

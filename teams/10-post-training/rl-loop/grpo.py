@@ -89,6 +89,8 @@ def advantages(rewards: torch.Tensor, algo: str, eps: float = 1e-4, k: int | Non
     if algo not in ALL_ALGOS:
         raise ValueError(f"unknown algo {algo!r}; choose from {ALL_ALGOS}")
     r = rewards.float()
+    if not bool(torch.isfinite(r).all()):  # every algorithm: a NaN reward would turn every advantage of its group into NaN
+        raise ValueError("rewards must be finite (a missing or failed reward is not a number)")
     if r.numel() < 2 or torch.all(r == r[0]):
         return None
     if algo == OBJECTIVE_V1:  # r_i - mean(r), no std division; mean in float64 like the reference
@@ -140,7 +142,20 @@ def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, m
                       f"(arXiv 2507.18071) clips the sequence ratio at 1 - {GSPO_PAPER_CLIP[0]:g} / "
                       f"1 + {GSPO_PAPER_CLIP[1]:g}. Read seq_ratio_p95/p99 in the stats to calibrate it.",
                       GSPOClipWarning, stacklevel=2)
-    m = mask.float()
+    mb = mask.bool()
+    m = mb.float()
+
+    def real_only(name, x):
+        """x with padding replaced by 0 through a selection (0 * NaN would stay NaN); a non-finite value on a real action token is refused."""
+        if x is None:
+            return None
+        if x.shape == mb.shape:
+            x = torch.where(mb, x, torch.zeros_like(x))
+        if not bool(torch.isfinite(x).all()):
+            raise ValueError(f"non-finite {name} on a real action token")
+        return x
+    new_lp, old_lp = real_only("log-probability", new_lp), real_only("old log-probability", old_lp)
+    ref_lp, is_weight = real_only("reference log-probability", ref_lp), real_only("importance weight", is_weight)
     n_tok = m.sum(-1).clamp_min(1)
     log_ratio = (new_lp - old_lp) * m
     if algo == "gspo":
