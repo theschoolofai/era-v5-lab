@@ -306,11 +306,15 @@ TEAM5 = Path(__file__).resolve().parents[3] / "05-architecture"         # Team 5
 
 def _team5_plain_table():
     """Team 5's plain byte table reader (harness/week2/artifacts.py, #1528): the file names and read_plain_byte_table,
-    which checks the offsets against the lengths and the bytes. Imported only for a byte table folder."""
+    which checks the offsets against the lengths and the bytes. Imported only for a byte table folder, after the dictionary checks."""
     import sys
     if str(TEAM5) not in sys.path:
         sys.path.insert(0, str(TEAM5))
-    from harness.week2.artifacts import PLAIN_TABLE_FILES, read_plain_byte_table
+    try:
+        from harness.week2.artifacts import PLAIN_TABLE_FILES, read_plain_byte_table
+    except ModuleNotFoundError as e:   # artifacts.py imports tokenizers at the top (in Team 7's run images)
+        raise RuntimeError(f"byte_table folder: Team 5's reader (harness/week2/artifacts.py) needs {e.name!r}, "
+                           "which is not installed; the .npz byte table does not need it") from e
     return PLAIN_TABLE_FILES, read_plain_byte_table
 
 
@@ -357,7 +361,6 @@ def read_plain_byte_table(spec: dict, base: Path, dictionary_sha256: str, eos_id
     folder = resolve_path(spec["folder"], base, "byte_table.folder")
     man_path = resolve_path(spec["dictionary_manifest"], base, "byte_table.dictionary_manifest")
     pin = str(spec["sha256"])
-    files, read_table = _team5_plain_table()
     manifest = json.loads(man_path.read_text())
     digest = manifest_digest(manifest)
     if manifest.get("dictionary_sha256") != digest:
@@ -366,6 +369,7 @@ def read_plain_byte_table(spec: dict, base: Path, dictionary_sha256: str, eos_id
     if digest != dictionary_sha256:
         raise ValueError(f"{man_path}: dictionary {digest}, the shards use {dictionary_sha256} "
                          "(shards.dictionary_sha256)")
+    files, read_table = _team5_plain_table()                       # after the dictionary checks, which need no import
     listing = folder / TABLE_LISTING
     if not listing.is_file():
         raise ValueError(f"byte_table.folder {folder}: no {TABLE_LISTING}")

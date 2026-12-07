@@ -179,3 +179,29 @@ def test_listing_format(plain):
         cfg["byte_table"]["sha256"] = _sha(bad.encode())
         with pytest.raises(ValueError, match=match):
             ml.MixtureLoader(cfg)
+
+
+def test_without_tokenizers_the_error_names_it(plain, monkeypatch):
+    """Team 5's artifacts.py imports tokenizers at the top. Without it the dictionary checks still run first, and the
+    folder form then stops with a message naming tokenizers; the .npz form never imports Team 5's reader."""
+    import builtins
+    import sys
+    c, dsha, _, config, tmp = plain
+    real = builtins.__import__
+
+    def no_tokenizers(name, *args, **kwargs):
+        if name.split(".")[0] == "tokenizers":
+            raise ModuleNotFoundError("No module named 'tokenizers'", name="tokenizers")
+        return real(name, *args, **kwargs)
+
+    for mod in [m for m in sys.modules if m == "tokenizers" or m.startswith(("tokenizers.", "harness.week2"))]:
+        monkeypatch.delitem(sys.modules, mod)
+    monkeypatch.setattr(builtins, "__import__", no_tokenizers)
+    with pytest.raises(RuntimeError, match="needs 'tokenizers', which is not installed"):
+        ml.MixtureLoader(config())
+    other = write_manifest(tmp / "MANIFEST.json", version="another dictionary")
+    with pytest.raises(ValueError, match=f"dictionary {other}, the shards use {dsha}"):
+        ml.MixtureLoader(config())                            # refused before any import
+    npz_cfg = config()
+    npz_cfg["byte_table"] = str(c.byte_table)
+    ml.MixtureLoader(npz_cfg).next()
