@@ -115,7 +115,7 @@ def test_the_serving_entrypoint_renders_a_clean_transcript_like_the_python_path(
     import template_env
     tpl = template_env.compile_template((HERE / "chat_template.jinja").read_text(encoding="utf-8"))
     msgs = [m for m in base_messages()]
-    assert template_env.render_template(tpl, msgs, effort="4k") == tpl.render(messages=msgs, effort="4k")
+    assert template_env.render_template(tpl, msgs, effort="4k") == render.render(msgs, "4k")
 
 
 def test_a_refused_payload_would_otherwise_become_a_structural_id():

@@ -368,11 +368,14 @@ def test_nemotron_chat_drops_empty_system_keeps_think_and_tool_turn():
     assert spans[-1].endswith(f"It is 0.1.{T['im_end']}")
 
 
-def test_nemotron_chat_fills_empty_tool_turn():
+def test_nemotron_chat_keeps_an_empty_tool_turn_empty():
+    """PT-006: an empty observation is written as an empty tool result, not as invented text."""
     row = json.loads(json.dumps(NEMOTRON_TOOLS))
     row["messages"][3]["content"] = ""
     sample, _ = one("sft-code-nemotron-cuda", row)
-    assert "(no output)" in sample["text"]
+    assert "(no output)" not in sample["text"]
+    import re
+    assert re.search(r"<\|tool_result\|>\n(\[tool_call_id: [^\]]*\]\n)?\n<\|/tool_result\|>", sample["text"])   # id line (if any), nothing else
 
 
 def test_cascade_and_opencode_think_blocks_go_to_think_span():
