@@ -791,7 +791,7 @@ CHUNK_ROWS = 32  # rows tokenised per `encode_batch` call (the Rust tokenizer sp
 
 def convert(
     set_id: str, rows: Iterable[dict], limit: int | None, tokenizer_path: str | None, first_index: int = 0, sink=None, progress=None,
-    max_len: int | None = None, no_length_gate: bool = False,
+    max_len: int | None = None, no_length_gate: bool = False, codec=None,
 ) -> tuple[list[str], dict]:
     """Convert up to `limit` selected rows. Returns (JSONL lines, manifest).
 
@@ -810,7 +810,9 @@ def convert(
     check_allowed(meta)
     adapter, id_field, _, select, select_note = ADAPTERS[set_id]
     drop = team1_drop_ids(set_id)
-    encoding_route = bool(tokenizer_path)
+    if codec is not None and tokenizer_path:
+        raise SystemExit("give either a native codec or a legacy tokenizer file, not both")
+    encoding_route = bool(tokenizer_path) or codec is not None
     if no_length_gate and max_len is not None:
         raise ValueError("give max_len or no_length_gate, not both")
     if no_length_gate and not encoding_route:
@@ -819,7 +821,14 @@ def convert(
         raise ValueError("max_len needs a tokenizer or a codec to count tokens (admission runs on the final ids)")
     if encoding_route and max_len is None and not no_length_gate:
         raise ValueError("max_len is required when ids are produced: give the profile length, or no_length_gate=True to declare none")
-    if tokenizer_path:
+    if codec is not None:
+        tok = None
+
+        def count_many(texts: list[str]) -> list[int]:
+            return codec.count_many(texts)
+
+        counter = "native codec " + json.dumps(codec.provenance, sort_keys=True)
+    elif tokenizer_path:
         from tokenizers import Tokenizer
 
         tok = Tokenizer.from_file(tokenizer_path)
@@ -844,6 +853,7 @@ def convert(
     scanned = taken = tokens = trained = 0
     last_report = time.monotonic()
     source = iter(enumerate(rows))
+    msgs_of: dict[int, list] = {}
     turn_ids: dict[int, list | None] = {}   # row index -> ORIGINAL source indices of the assistant turns that are targets (Chat-v4)
     finished = False
     while not finished:
@@ -876,6 +886,7 @@ def convert(
                 except (KeyError, TypeError, AttributeError) as exc:
                     raise Skip(f"missing or malformed field ({type(exc).__name__})") from None
                 turn_ids[index] = [m.get("turn") for m in messages if m["role"] == "assistant" and m.get("train", True)] if any("turn" in m for m in messages) else None
+                msgs_of[index] = messages
                 prepared.append((index, row, messages, prepare_row(messages), None))
             except Skip as exc:
                 prepared.append((index, row, None, [], str(exc)))
@@ -890,15 +901,18 @@ def convert(
                 outcomes.append((index, row, finish_row(messages, [next(counts) for _ in segments]), None))
             except Skip as exc:
                 outcomes.append((index, row, None, str(exc)))
-        encodings = iter(count_encodings(tok, [o[2][1] for o in outcomes if o[2]]) if tok else [])
+        if codec is not None:
+            encodings = iter([codec.encode(o[2][1], o[2][2], msgs_of[o[0]]) for o in outcomes if o[2]])
+        else:
+            encodings = iter(count_encodings(tok, [o[2][1] for o in outcomes if o[2]]) if tok else [])
         for index, row, done, reason in outcomes:
             if reason is not None:
                 skipped[reason] += 1
                 continue
             effort, text, spans = done
-            enc = next(encodings) if tok else None
+            enc = next(encodings) if (tok or codec is not None) else None
             if enc is not None:                      # final encoding first, then admission (PT-010)
-                row_mask = token_mask(spans, enc.offsets)
+                row_mask = enc.mask if codec is not None else token_mask(spans, enc.offsets)
                 try:
                     admit_encoded(len(enc.ids), sum(row_mask), max_len)
                 except Skip as exc:
@@ -911,9 +925,11 @@ def convert(
             sample.update(effort=effort, text=text, train_spans=[list(s) for s in spans])
             if turn_ids.get(index) is not None:
                 sample["train_turns"] = turn_ids[index]
-            if tok:
+            if tok or codec is not None:
                 sample["input_ids"] = enc.ids
                 sample["loss_mask"] = row_mask
+                if codec is not None:
+                    sample["turns"] = enc.turns
                 tokens += len(enc.ids)
                 trained += sum(sample["loss_mask"])
             line = json.dumps(sample, ensure_ascii=False) + "\n"
@@ -936,8 +952,10 @@ def convert(
         "selection": select_note or "all rows",
         "max_len": max_len,
     }
-    if tok:
+    if tok or codec is not None:
         manifest["tokens"], manifest["trained_tokens"] = tokens, trained
+    if codec is not None:
+        manifest["codec"] = codec.provenance
     return lines, manifest
 
 

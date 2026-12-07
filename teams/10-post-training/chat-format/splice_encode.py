@@ -115,11 +115,9 @@ class ChatSplicer:
             out.append(self.decode_rows(run).decode("utf-8"))
         return "".join(out)
 
-    def encode_with_mask(self, text: str, spans: Sequence[tuple[int, int]]) -> tuple[np.ndarray, np.ndarray]:
-        """ids and a 0/1 mask. The ids are exactly encode(text): the segmentation is structural (segments), and the mask is applied
-        afterwards. spans are character ranges of the train spans in text (convert.train_spans: an assistant body plus its <|im_end|>);
-        both edges of every span must lie on a segment boundary, else ValueError (a span edge inside a segment would need a cut that
-        changes the ids). A token is 1 only if its segment lies fully inside one span (the rule of convert.token_mask)."""
+    def encode_with_layout(self, text: str, spans: Sequence[tuple[int, int]]):
+        """encode_with_mask plus the layout: (ids, mask, segments) with segments = [(kind, text, char_start, char_end, tok_start, tok_end)],
+        one per structural segment, so a caller can place turn boundaries in token positions."""
         import bisect
         spans = sorted((int(a), int(b)) for a, b in spans)
         starts = [a for a, _ in spans]
@@ -136,10 +134,20 @@ class ChatSplicer:
         enc = iter(self.encode_fn(texts) if texts else [])
         ids: list[int] = []
         mask: list[int] = []
+        segs = []
         for kind, p, a, b in pieces:
             i = bisect.bisect_right(starts, a) - 1
             inside = int(i >= 0 and b <= spans[i][1])
             piece = [self.markers[p]] if kind == "marker" else [int(x) for x in np.asarray(next(enc))]
+            segs.append((kind, p, a, b, len(ids), len(ids) + len(piece)))
             ids += piece
             mask += [inside] * len(piece)
-        return np.array(ids, dtype=np.uint32), np.array(mask, dtype=np.uint8)
+        return np.array(ids, dtype=np.uint32), np.array(mask, dtype=np.uint8), segs
+
+    def encode_with_mask(self, text: str, spans: Sequence[tuple[int, int]]) -> tuple[np.ndarray, np.ndarray]:
+        """ids and a 0/1 mask. The ids are exactly encode(text): the segmentation is structural (segments), and the mask is applied
+        afterwards. spans are character ranges of the train spans in text (convert.train_spans: an assistant body plus its <|im_end|>);
+        both edges of every span must lie on a segment boundary, else ValueError (a span edge inside a segment would need a cut that
+        changes the ids). A token is 1 only if its segment lies fully inside one span (the rule of convert.token_mask)."""
+        ids, mask, _ = self.encode_with_layout(text, spans)
+        return ids, mask
