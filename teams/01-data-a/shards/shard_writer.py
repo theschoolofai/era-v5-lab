@@ -92,7 +92,7 @@ sys.path.insert(0, str(REPO / "teams" / "06-performance"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import provenance  # noqa: E402
 from validation_slice import SLICE_RULE, VALIDATION_SEED, in_slice, slice_problem  # noqa: E402,F401  (run_shards.py uses them from here)
-from verify_shards import EOS_NAME, SHA_SLOTS, add_spec_arguments, forced_row_problems, header_sha, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
+from verify_shards import EOS_NAME, SHA_SLOTS, encoder_binary_sha, add_spec_arguments, forced_row_problems, header_sha, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
 from dataio.loader import HEADER_BYTES, MAGIC, VERSION, open_shard  # noqa: E402
 
 BATCH = 256
@@ -231,7 +231,7 @@ def main(argv=None):
         tok_sha, specials = dic.sha, special_ids(tok, spec)
         base_sha = sha(dic.tokenizer_path)   # the p1536 file inside the dictionary: the manifest's tokenizer_sha256 (a pin of its own); tok_sha is the dictionary's (header slots 3-10)
         tk = UnitTokenizer(dic, threads=a.threads, binary=a.encoder, rt_check=a.rt_check)
-        enc_sha = sha(Path(shutil.which(tk.binary) or tk.binary))   # the encoder binary that makes the ids, recorded in the part manifest
+        enc_sha = encoder_binary_sha(tk.binary)   # the encoder binary that makes the ids, recorded in the part manifest
     else:
         tok, tok_sha, specials = load_tokenizer(a.tokenizer, spec, a.any_tokenizer)
         base_sha = tok_sha

@@ -134,7 +134,9 @@ FILE = re.compile(r"(?P<pack>.+)-(?P<split>[^-]+)-(?P<n>\d{6})\.(bin|idx\.npy|do
 def settings_of(a):
     """What every shard of one --out must share; a rerun with other settings is refused."""
     return {"tokens": a.tokens or 2 ** 26, "dataset_version": a.dataset_version or "test",
-            "tokenizer_sha256": shard_writer.sha(Path(a.dictionary) / "tokenizer_p1536.json") if a.dictionary else shard_writer.sha(a.tokenizer), "split": a.split, "provenance": a.provenance, "f2": "not run by decision" if a.no_f2 else "run",
+            "tokenizer_sha256": shard_writer.sha(Path(a.dictionary) / "tokenizer_p1536.json") if a.dictionary else shard_writer.sha(a.tokenizer),
+            # dictionary mode: the dictionary and the encoder binary are pins of their own (tokenizer_sha256 above is the p1536 file inside the dictionary)
+            **({"dictionary_sha256": a.spec.tokenizer_sha256, "encoder_sha256": verify_shards.encoder_binary_sha(a.encoder)} if a.dictionary else {}), "split": a.split, "provenance": a.provenance, "f2": "not run by decision" if a.no_f2 else "run",
             "validation_fraction": a.validation_fraction, "validation_seed": a.validation_seed,
             "first_shard": a.first_shard, "max_shards": a.max_shards,
             "vocab_size": a.spec.vocab_size, "eos_id": a.spec.eos_id, "special_start": a.spec.special_start,

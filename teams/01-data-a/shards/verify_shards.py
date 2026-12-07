@@ -40,7 +40,7 @@ the summary does not record (a summary from before it existed) is not compared. 
 import sys
 sys.dont_write_bytecode = True
 
-import argparse, hashlib, json, re
+import argparse, hashlib, json, os, re, shutil
 from pathlib import Path
 from typing import NamedTuple, Optional
 
@@ -249,13 +249,21 @@ def special_ids(tok, spec):
 RECORDED_SPEC_FIELDS = ("vocab_size", "eos_id", "special_start", "special_end", "forced_rows", "forced_start", "tokenizer_sha256")  # a ShardSpec's fields that run_shards.py records
 
 
-def settings_problems(summary, spec):
+def encoder_binary_sha(binary):
+    """sha256 of the serve binary that makes the ids: --encoder, else $SUPERTOK_ENC, else supertok_enc on the PATH (as tokenize_stage.UnitTokenizer resolves it)."""
+    b = str(binary or os.environ.get("SUPERTOK_ENC") or "supertok_enc")
+    return sha256(Path(shutil.which(b) or b))
+
+
+def settings_problems(summary, spec, dictionary_pins=None):
     """What the summary's recorded settings (run_shards.py's settings_of) say differently from the spec given, one line each. A
     setting the summary does not record (a summary from before it existed) is not compared; no summary, or no settings: none."""
     rec = summary.get("settings") if isinstance(summary, dict) else None
     if not isinstance(rec, dict):
         return []
     have = {**{k: getattr(spec, k) for k in RECORDED_SPEC_FIELDS}, "forced_placeholders_sha256": forced_placeholders_sha256(spec)}
+    if dictionary_pins:  # dictionary mode: spec.tokenizer_sha256 is the dictionary's; the summary keeps the three pins in separate fields
+        have.update(dictionary_pins)
     return [f"the summary's {k} is {rec[k]!r}, the spec given says {have[k]!r}" for k in have if k in rec and rec[k] != have[k]]
 
 
@@ -449,7 +457,7 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
 
     run = Path(manifest).resolve().parent if manifest is not None else None
     pm = json.loads(Path(manifest).read_text(encoding="utf-8")) if manifest is not None else {}
-    tk = None
+    tk, dictionary_pins = None, None
     if dictionary:   # top-1M: the dictionary (one sha256 over every file) stands for the tokenizer; its p1536 file gives the normalizer and the specials; ids come from the Rust encoder
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
         from tokenize_stage import Dictionary, UnitTokenizer
@@ -459,6 +467,7 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
         if dic.vocab_size != spec.vocab_size or dic.eos_id != spec.eos_id:
             bad(None, f"the dictionary has vocab {dic.vocab_size}, EOS {dic.eos_id}; the spec says {spec.vocab_size}, {spec.eos_id}")
         tk = UnitTokenizer(dic, threads=threads, binary=encoder)
+        dictionary_pins = {"tokenizer_sha256": base_sha, "dictionary_sha256": tok_sha, "encoder_sha256": encoder_binary_sha(tk.binary)}
         for p in forced_row_problems_dictionary(dic, tk, spec):
             bad(None, p)
     else:
@@ -506,7 +515,7 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
         check_shard(out, sid, m, ctx, bad, hashes)
 
     if summary is not None:
-        for p in settings_problems(summary, spec):
+        for p in settings_problems(summary, spec, dictionary_pins):
             bad(None, p)
         listed = summary_shards(summary)
         for sid in sorted(set(listed) - set(manifests)):

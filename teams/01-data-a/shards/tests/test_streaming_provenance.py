@@ -847,3 +847,92 @@ def test_a_claimed_part_sharded_with_no_f2_records_its_claim(work, cfg, table, t
     job_path.write_text(json.dumps(job), encoding="utf-8")
     with pytest.raises(provenance.Stop, match="the clean job's claim gives rows 1"):
         provenance.load(work / "00-clean/train/pk-a/part-00000.parquet", cfg.parent.parent / "pipeline_manifest.json", no_f2=True)
+
+
+# --- dictionary mode: tokenizer, dictionary and encoder are three pins in separate fields; the runner's own summary verifies ---------
+
+def _fake_dictionary(root, tok_json, vocab, eos):
+    """A real Dictionary directory (MANIFEST.json with its dictionary_sha256, tokenizer_p1536.json, tables/) around the small test BPE.
+    Only the encoder process is replaced, by StandInEncoder below."""
+    import tokenize_stage as ts
+    root.mkdir()
+    shutil.copy(tok_json, root / "tokenizer_p1536.json")
+    (root / "tables").mkdir()
+    (root / "tables" / "inv.u32").write_bytes(b"\0" * 8)
+    files = {rel: {"bytes": (root / rel).stat().st_size, "sha256": sha(root / rel)} for rel in ("tokenizer_p1536.json", "tables/inv.u32")}
+    m = {"dictionary_version": "test-dictionary", "vocab_size": vocab, "eos_token_id": eos, "files": files}
+    m["dictionary_sha256"] = ts.manifest_digest(m)
+    (root / "MANIFEST.json").write_text(json.dumps(m), encoding="utf-8")
+    return m["dictionary_sha256"]
+
+
+class StandInEncoder:
+    """tokenize_stage.UnitTokenizer without the Rust process: the ids of the test BPE and the EOS, the same call surface the writer and the verifier use."""
+    def __init__(self, dictionary, threads=8, binary=None, eos=True, log_path=None, max_batch_bytes=64 << 20, selfcheck=True, rt_check=False):
+        from tokenizers import Tokenizer
+        self.d, self.binary, self.eos = dictionary, str(binary), eos
+        self.tok = Tokenizer.from_file(str(dictionary.tokenizer_path))
+
+    def encode_batch(self, texts):
+        import numpy as np
+        from tokenize_stage import Doc
+        out = []
+        for t in texts:
+            normed = self.tok.normalizer.normalize_str(t) if self.tok.normalizer is not None else t
+            ids = self.tok.encode(normed).ids + ([self.d.eos_id] if self.eos else [])
+            out.append(Doc(ids=np.array(ids, dtype=np.uint32), n_bytes_nfc=len(normed.encode("utf-8")), n_bytes_raw=len(t.encode("utf-8")), rt_ok=True))
+        return out
+
+    def roundtrip_ok(self, ids, text, doc=None):
+        return True
+
+    def close(self):
+        pass
+
+
+def _dictionary_run(monkeypatch, work, cfg, table, tmp_path, tok_json, *extra):
+    import shard_writer
+    import tokenize_stage
+    from tokenizers import Tokenizer
+    monkeypatch.setattr(tokenize_stage, "UnitTokenizer", StandInEncoder)
+    monkeypatch.setattr(shard_writer, "UnitTokenizer", StandInEncoder)
+    tok = Tokenizer.from_file(str(tok_json))
+    vocab, eos = tok.get_vocab_size(with_added_tokens=True), tok.token_to_id("<|endoftext|>")
+    droot = tmp_path / "dictionary_dir"
+    dsha = _fake_dictionary(droot, tok_json, vocab, eos)
+    encoder = tmp_path / "supertok_enc"
+    encoder.write_bytes(b"stand-in for the encoder binary")
+    out = tmp_path / "02-shards-dictionary"
+    code = rs.main(["--input", str(work / "01-f2"), "--manifest", str(cfg.parent.parent / "pipeline_manifest.json"), "--dictionary", str(droot), "--encoder", str(encoder),
+                    "--threads", "1", "--vocab-size", str(vocab), "--eos-id", str(eos), "--tokenizer-sha256", dsha, "--dataset-version", "corpus-v1",
+                    "--pack-table", str(table), "--out", str(out), "--in-process", *extra])
+    return code, out, droot, dsha, sha(encoder), encoder
+
+
+def test_a_dictionary_mode_summary_verifies_and_keeps_the_three_pins_apart(work, cfg, table, tmp_path, dictionary, monkeypatch):
+    import verify_shards
+    code, out, droot, dsha, esha, encoder = _dictionary_run(monkeypatch, work, cfg, table, tmp_path, dictionary)
+    assert code == 0
+    summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
+    assert summary["verified"] is True and summary["problems"] == []          # the runner verified its own summary
+    settings = summary["settings"]
+    assert settings["tokenizer_sha256"] == sha(dictionary)                      # the p1536 file inside the dictionary
+    assert settings["dictionary_sha256"] == dsha and settings["encoder_sha256"] == esha
+    assert len({settings["tokenizer_sha256"], settings["dictionary_sha256"], settings["encoder_sha256"]}) == 3
+    manifest = json.loads((out / "pk-a-train-000000.json").read_text(encoding="utf-8"))
+    part = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert manifest["tokenizer_sha256"] == sha(dictionary) and manifest["dictionary_sha256"] == dsha
+    assert part["tokenizer_sha256"] == sha(dictionary) and part["dictionary_sha256"] == dsha and part["encoder_sha256"] == esha
+    import numpy as np
+    header = np.fromfile(out / "pk-a-train-000000.bin", dtype="<i4", count=256)
+    assert header[3:11].astype("<i4").tobytes().hex() == dsha and not header[11:].any()   # header slots 3-10: the dictionary
+    # the verifier on the finished folder, from the summary file, as verify_shards.py's command line does
+    spec = rs.verify_shards.make_spec(summary["settings"]["vocab_size"], summary["settings"]["eos_id"], dsha, summary["settings"]["special_start"])
+    problems, _ = verify_shards.verify(out, None, None, table, summary, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1)
+    assert problems == []
+    # one pin changed in the summary: named, with its field
+    for key, other in (("tokenizer_sha256", "1" * 64), ("dictionary_sha256", "2" * 64), ("encoder_sha256", "3" * 64)):
+        bad = json.loads(json.dumps(summary))
+        bad["settings"][key] = other
+        problems, _ = verify_shards.verify(out, None, None, table, bad, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1)
+        assert any(f"summary's {key} is {other!r}" in p for p in problems), (key, problems)
