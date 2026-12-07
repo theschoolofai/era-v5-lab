@@ -290,11 +290,13 @@ def _():
 
 @check("PREF-06")
 def _():
-    base = ("w1", "t1", "p1", [1, 2, 3], [0, 1, 1], "reject")
-    k0 = pa.ref_cache_key(*base)
-    changes = [("w2",) + base[1:], (base[0], "t2") + base[2:], base[:2] + ("p2",) + base[3:], base[:3] + ([1, 2, 4],) + base[4:], base[:4] + ([0, 0, 1],) + base[5:], base[:5] + ("cut",)]
-    ok = all(pa.ref_cache_key(*c) != k0 for c in changes) and pa.ref_cache_key(*base) == k0
-    return ("PASS", "cache key changes with reference weights, tokenizer, template, ids, mask and truncation policy") if ok else ("FAIL", "key misses an input")
+    base = dict(ref_weights_sha="w1", tokenizer_sha="t1", template_sha="p1", ids=[1, 2, 3], mask=[0, 1, 1], trunc_policy="reject",
+                position_policy="doc-reset", normalization="sum")
+    k0 = pa.ref_cache_key(**base)
+    changes = [dict(ref_weights_sha="w2"), dict(tokenizer_sha="t2"), dict(template_sha="p2"), dict(ids=[1, 2, 4]), dict(mask=[0, 0, 1]),
+               dict(trunc_policy="cut"), dict(position_policy="continuous"), dict(normalization="mean")]
+    ok = all(pa.ref_cache_key(**{**base, **c}) != k0 for c in changes) and pa.ref_cache_key(**base) == k0
+    return ("PASS", "cache key changes with reference weights, tokenizer, template, ids, mask, truncation, position policy and normalisation") if ok else ("FAIL", "key misses an input")
 
 
 @check("LEN-02")

@@ -107,11 +107,13 @@ def turn_targets(roles: Sequence[str], train_turns_mask: Sequence[int]) -> list[
     return [r == "assistant" and bool(m) for r, m in zip(roles, train_turns_mask)]
 
 
-# PREF-06: a reference-score cache key names everything the score depends on.
-def ref_cache_key(ref_weights_sha: str, tokenizer_sha: str, template_sha: str, ids, mask, trunc_policy: str) -> str:
+# PREF-06: a reference-score cache key names everything the score depends on, including the position policy and the loss normalisation
+# (PT-008): the same ids and mask scored under another position policy or normalisation are a different score. All arguments are required.
+def ref_cache_key(ref_weights_sha: str, tokenizer_sha: str, template_sha: str, ids, mask, trunc_policy: str, *, position_policy: str,
+                  normalization: str) -> str:
     import hashlib
     h = hashlib.sha256()
-    for part in (ref_weights_sha, tokenizer_sha, template_sha, trunc_policy):
+    for part in (ref_weights_sha, tokenizer_sha, template_sha, trunc_policy, position_policy, normalization):
         h.update(part.encode() + b"\x00")
     h.update(np.asarray(ids, dtype=np.uint32).tobytes() + b"\x00" + np.asarray(mask, dtype=np.uint8).tobytes())
     return h.hexdigest()
