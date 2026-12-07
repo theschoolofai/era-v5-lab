@@ -302,6 +302,7 @@ BYTE_TABLE_KEYS = {"folder", "sha256", "dictionary_manifest"}   # the plain byte
 TABLE_LISTING = "byte_table.sha256"                              # "rows V", then "<sha256>  <name>" per table file
 MANIFEST_UNHASHED = ("dictionary_sha256", "built_with_encoder_sha256")   # outside the dictionary's hashed body (#1510)
 TEAM5 = Path(__file__).resolve().parents[3] / "05-architecture"         # Team 5's Artifacts reader (#1528)
+BYTE_TABLE_PINS = Path(__file__).resolve().parents[2] / "configs" / "mixture" / "byte_table_pins.json"   # dictionary -> table pin
 
 
 def _team5_plain_table():
@@ -355,7 +356,10 @@ def read_plain_byte_table(spec: dict, base: Path, dictionary_sha256: str, eos_id
     - `sha256` pins the folder's byte_table.sha256 (the one value that names the table, as Team 1's shard writer pins
       it in #1536), and the three files must match the sha256 lines in it;
     - `dictionary_manifest` is the dictionary's MANIFEST.json: its recomputed digest must be its dictionary_sha256 and
-      the shards' `dictionary_sha256`, its vocab_size the table's row count, and its eos_token_id the shards' EOS.
+      the shards' `dictionary_sha256`, its vocab_size the table's row count, and its eos_token_id the shards' EOS;
+    - `sha256` must be the pin listed for that dictionary in BYTE_TABLE_PINS (configs/mixture/byte_table_pins.json).
+      MANIFEST.json does not list the table files, so rows and EOS alone would accept another table of the same size
+      (for example a rebuild with other forced rows); the committed pair ties the table to the dictionary.
     The files are read with Team 5's reader (offsets against lengths and bytes)."""
     spec = check_keys(spec, BYTE_TABLE_KEYS, "byte_table")
     folder = resolve_path(spec["folder"], base, "byte_table.folder")
@@ -389,8 +393,21 @@ def read_plain_byte_table(spec: dict, base: Path, dictionary_sha256: str, eos_id
                          f"dictionary's vocab_size is {manifest.get('vocab_size')!r}")
     if manifest.get("eos_token_id") != eos_id:
         raise ValueError(f"{man_path}: eos_token_id {manifest.get('eos_token_id')!r}, the shards use {eos_id}")
+    listed = read_byte_table_pins().get(digest)
+    if listed is None:
+        raise ValueError(f"dictionary {digest} has no byte table pin in {BYTE_TABLE_PINS.name}: add the pair from the "
+                         "dictionary package's docs/byte_table.sha256")
+    if listed != pin:
+        raise ValueError(f"byte_table.sha256 {pin} is not the byte table of dictionary {digest}: "
+                         f"{BYTE_TABLE_PINS.name} lists {listed}")
     return lengths.astype(np.int64), {"name": folder.name, "sha256": pin, "dictionary_sha256": digest,
                                       "rows": rows, "files": shas}
+
+
+def read_byte_table_pins(path=None) -> dict:
+    """{dictionary_sha256: byte table pin} from the committed pins file (keys starting with '_' are notes)."""
+    pins = json.loads(Path(path or BYTE_TABLE_PINS).read_text())
+    return {k: str(v["byte_table_sha256"]) for k, v in pins.items() if not k.startswith("_")}
 
 
 def read_byte_table(path, base: Path, tokenizer_sha256: str, dictionary_sha256: str, eos_id: int):

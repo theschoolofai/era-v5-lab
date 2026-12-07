@@ -3,7 +3,8 @@
 `byte_table: {folder, sha256, dictionary_manifest}` reads a dictionary's plain byte table (byte_table_lengths.u8,
 byte_table_bytes.bin, byte_table_offsets.u32 and their byte_table.sha256, #1510) with Team 5's reader (#1528), and
 ties it to the shards' dictionary: `sha256` pins byte_table.sha256, and the dictionary's MANIFEST.json must hash to
-`shards.dictionary_sha256`, with vocab_size = the table's rows and eos_token_id = the shards' EOS.
+`shards.dictionary_sha256`, with vocab_size = the table's rows and eos_token_id = the shards' EOS, and the pin must be
+the one configs/mixture/byte_table_pins.json lists for that dictionary.
 Team 4's .npz form (p1536) is unchanged.
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ import numpy as np
 import pytest
 
 from dataio.mixture import loader as ml
+from dataio.mixture import config as mc
 from dataio.mixture.config import manifest_digest
 from test_mixture_loader import EOS_ID, Corpus, byte_lengths
 
@@ -62,13 +64,21 @@ def pin_corpus(c: Corpus, dictionary_sha256: str) -> None:
         path.write_text(json.dumps(dict(m, dictionary_sha256=dictionary_sha256, payload_sha256=_sha(bytes(raw)))))
 
 
+def write_pins(path: Path, pairs: dict) -> None:
+    """A byte_table_pins.json with these {dictionary_sha256: table pin} pairs."""
+    path.write_text(json.dumps({d: {"byte_table_sha256": p} for d, p in pairs.items()}))
+
+
 @pytest.fixture
-def plain(tmp_path):
-    """A corpus pinned to a test dictionary, with that dictionary's manifest and plain byte table."""
+def plain(tmp_path, monkeypatch):
+    """A corpus pinned to a test dictionary, with that dictionary's manifest and plain byte table, and the pair in a
+    test pins file (the committed one lists the real dictionaries only)."""
     c = Corpus(tmp_path / "shards")
     dsha = write_manifest(tmp_path / "MANIFEST.json")
     pin_corpus(c, dsha)
     pin = write_table(tmp_path / "bt", byte_lengths(np.arange(V)))
+    write_pins(tmp_path / "pins.json", {dsha: pin})
+    monkeypatch.setattr(mc, "BYTE_TABLE_PINS", tmp_path / "pins.json")
     spec = {"folder": str(tmp_path / "bt"), "sha256": pin, "dictionary_manifest": str(tmp_path / "MANIFEST.json")}
 
     def config(**kw):
@@ -205,3 +215,36 @@ def test_without_tokenizers_the_error_names_it(plain, monkeypatch):
     npz_cfg = config()
     npz_cfg["byte_table"] = str(c.byte_table)
     ml.MixtureLoader(npz_cfg).next()
+
+
+def test_another_table_of_the_same_size_is_refused(plain):
+    """Review of #1549: a well-formed table with the same rows and EOS but other byte lengths (a rebuild with other
+    forced rows keeps both), pinned in the config, passes every file check; only the committed pair refuses it."""
+    _, dsha, pin, config, tmp = plain
+    lengths = byte_lengths(np.arange(V)).astype(np.uint8)
+    other = lengths.copy()
+    other[1000:1010] = np.minimum(other[1000:1010] + 1, 255)
+    other_pin = write_table(tmp / "bt2", other)
+    cfg = config()
+    cfg["byte_table"].update(folder=str(tmp / "bt2"), sha256=other_pin)
+    with pytest.raises(ValueError, match=f"is not the byte table of dictionary {dsha}: pins.json lists {pin}"):
+        ml.MixtureLoader(cfg)
+    write_pins(tmp / "pins.json", {dsha: other_pin})          # once the pair is committed, that table is the one
+    ml.MixtureLoader(cfg).next()
+
+
+def test_a_dictionary_without_a_pin_is_refused(plain):
+    _, dsha, _, config, tmp = plain
+    write_pins(tmp / "pins.json", {})
+    with pytest.raises(ValueError, match=f"dictionary {dsha} has no byte table pin"):
+        ml.MixtureLoader(config())
+
+
+def test_committed_pins_match_the_dictionary_files_on_main():
+    """The committed pair for indic3 is #1510's: the digest of its MANIFEST.json and the sha256 of its byte_table.sha256
+    (main's copy in teams/04-ke2/tests/data)."""
+    pins = mc.read_byte_table_pins(mc.BYTE_TABLE_PINS)
+    listing = mc.TEAM5.parent / "04-ke2" / "tests" / "data" / "byte_table_1510_indic3.sha256"
+    indic3 = "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"
+    assert pins[indic3] == _sha(listing.read_bytes())
+    assert listing.read_text().splitlines()[0] == "rows 1287967"
