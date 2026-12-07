@@ -37,6 +37,7 @@ import part_signature as ps  # noqa: E402
 import verify_sample as vs  # noqa: E402
 from test_streaming_provenance import TABLE, cfg, dictionary, raw_sha, rows, run, sha, shards, spec_argv, stream_part  # noqa: E402,F401
 from test_store_invariants import COMMIT, stream_v1  # noqa: E402
+from attempt_layout import orphan_dirs, to_attempt_layout  # noqa: E402
 
 PARTS = (("pk-a", 0, "a", ("a1",), "code"), ("pk-a", 1, "c", (), "code"), ("pk-b", 0, "b", (), "english"))
 # (pack, part number, doc tag, F2 drops, lane)
@@ -166,6 +167,26 @@ def test_every_step_runs_in_order_and_the_receipt_links_them(setup, capsys):
         m = json.loads((out / part_id(pack, n) / "parts/train" / pack / f"part-{n:05d}.parquet.json").read_text())
         assert m["drop_list"]["sha256"] == sha(dl) and m["drop_list"]["status"] == "applied"
     assert "complete" in capsys.readouterr().out
+
+
+def test_the_steps_read_a_store_in_the_attempt_layout_and_leave_a_stale_attempt_alone(setup, capsys):
+    """stream_v1.py (#1604) publishes out/<part>/<attempt>/...; a stale worker's attempt folder sits next to the committed one.
+    Steps 1 (store_check) and 5 (stamped_check), R2b, the reconcile and the sample check read and stamp only the folder the done
+    marker names: the same counts as the legacy layout, and the stale folder is untouched (its manifests are not stamped)."""
+    path, config = setup
+    store = REPO / config["store"]
+    to_attempt_layout(store)
+    stale = orphan_dirs(store)
+    before = {p: sha(p) for d in stale for p in sorted(d.rglob("*")) if p.is_file()}
+    assert len(stale) == 3 and fin.main(["--config", str(path)]) == 0
+    r = receipt(config)
+    assert r["status"] == "complete" and all(s["status"] == "passed" and set(s["exit"]) == {0} for s in r["steps"].values())
+    s = {k: v["checked"] for k, v in r["steps"].items()}
+    assert s["store_check"]["parts"] == s["r2b"]["documents_in"] // 3 == s["reconcile_check"]["parts"] == 3
+    assert s["r2b"]["documents_dropped"] == 6 and s["reconcile_stamp"]["stamped"] is True
+    assert s["stamped_check"]["part_manifests_stamped_with_this_list"] == 3          # a stale attempt's manifests are not counted
+    assert r["steps"]["verify_shards"]["exit_by_part"] == {"pk-a--part-00000": 0, "pk-b--part-00000": 0}
+    assert {p: sha(p) for d in stale for p in sorted(d.rglob("*")) if p.is_file()} == before   # nothing in a stale folder was stamped or rewritten
 
 
 def test_a_second_run_is_a_resume_and_changes_nothing(setup):

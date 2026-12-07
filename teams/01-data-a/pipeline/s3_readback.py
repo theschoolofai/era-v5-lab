@@ -52,12 +52,15 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from store_layout import committed_prefix  # noqa: E402  (the upload folder comes from the done marker's keys, #1604)
 
 CHUNK = 8 * 1024 * 1024
 FILES = (("payload_uri", "payload_sha256", "payload_bytes"), ("index_uri", "index_sha256", None),
@@ -206,7 +209,9 @@ def store_plan(store, queue, s3, check_local=True):
     before anything is read: every local file of out/<part id>/ is on that list with the same sha256 (check_local), and
     the list holds every file the shard manifests (plan) and the part manifests' MinHash entries hash, with those sha256.
     A part manifest the reconcile stamped after the upload (drop_list status "applied", synced back up) is expected with
-    its stamped bytes, and is marked "restamped"."""
+    its stamped bytes, and is marked "restamped". The part's folder is the one the done marker's keys name (committed_prefix:
+    out/<part id>/<attempt>/ of the winning attempt, or out/<part id>/ in a store written before #1604); another attempt's folder
+    is a stale worker's orphan and is neither read nor counted."""
     parsed = urlparse(s3)
     if parsed.scheme != "s3" or not parsed.netloc:
         raise ValueError("--s3 must be s3://<bucket>/<prefix>")
@@ -217,11 +222,14 @@ def store_plan(store, queue, s3, check_local=True):
     if not ids or len(ids) != len(set(ids)):
         problems.append("the queue names no part, or a part twice")
     for pid in ids:
-        up, done_path = Path(store) / "out" / pid, Path(store) / "done" / f"{pid}.json"
+        done_path = Path(store) / "done" / f"{pid}.json"
+        outputs = json.loads(done_path.read_text(encoding="utf-8")).get("outputs") if done_path.is_file() else None
+        up_prefix, layout, key_problems = committed_prefix(pid, outputs)  # the keys come from the done marker, not from out/<pid>/
+        up = Path(store) / (up_prefix or f"out/{pid}")
+        problems += key_problems
         if not done_path.is_file() or not (up / "shards_summary.json").is_file():
-            problems.append(f"{pid}: no local done/{pid}.json or out/{pid}/shards_summary.json")
+            problems.append(f"{pid}: no local done/{pid}.json or {up_prefix or f'out/{pid}'}/shards_summary.json")
             continue
-        outputs = json.loads(done_path.read_text(encoding="utf-8")).get("outputs")
         if not isinstance(outputs, list) or not outputs:
             problems.append(f"{pid}: the done marker has no upload list (outputs)")
             outputs = []
@@ -229,11 +237,11 @@ def store_plan(store, queue, s3, check_local=True):
         expected = {k: o.get("sha256") for k, o in listed.items()}
         restamped = set()
         for f in sorted(x for x in up.rglob("*") if x.is_file()):
-            rel = f"out/{pid}/{f.relative_to(up).as_posix()}"
+            rel = f"{up_prefix}/{f.relative_to(up).as_posix()}"
             if rel not in listed:
                 problems.append(f"{rel}: a local file that is not on the done marker's upload list")
             elif check_local and sha256_file(f) != listed[rel].get("sha256"):
-                stamped = rel.startswith(f"out/{pid}/parts/") and                     (json.loads(f.read_text(encoding="utf-8")).get("drop_list") or {}).get("status") == "applied"
+                stamped = rel.startswith(f"{up_prefix}/parts/") and                     (json.loads(f.read_text(encoding="utf-8")).get("drop_list") or {}).get("status") == "applied"
                 if stamped:
                     expected[rel] = sha256_file(f)
                     restamped.add(rel)
@@ -241,17 +249,17 @@ def store_plan(store, queue, s3, check_local=True):
                     problems.append(f"{rel}: the local file's sha256 is not the upload list's")
         shard_objects, _, plan_problems = plan(up, "s3://x/y", check_local=check_local)
         problems += [f"{pid}: {x}" for x in plan_problems]
-        hashed = {f"out/{pid}/{o['file']}": o["sha256"] for o in shard_objects}
+        hashed = {f"{up_prefix}/{o['file']}": o["sha256"] for o in shard_objects}
         for m in sorted((up / "parts").rglob("*.json")):
             mh = json.loads(m.read_text(encoding="utf-8")).get("minhash") or {}
-            hashed.update({f"out/{pid}/{mh.get('path')}{suffix}": sha for suffix, sha in (mh.get("files") or {}).items()})
+            hashed.update({f"{up_prefix}/{mh.get('path')}{suffix}": sha for suffix, sha in (mh.get("files") or {}).items()})
         for rel, sha in sorted(hashed.items()):
             if rel not in listed:
                 problems.append(f"{rel}: a manifest hashes it, but it is not on the done marker's upload list")
             elif rel not in restamped and listed[rel].get("sha256") != sha:
                 problems.append(f"{rel}: the upload list's sha256 is not the manifest's")
         for rel, o in sorted(listed.items()):
-            objects.append({"part": pid, "file": rel, "bucket": bucket, "key": key_of(rel), "sha256": expected[rel],
+            objects.append({"part": pid, "file": rel, "bucket": bucket, "key": key_of(rel), "sha256": expected[rel], "layout": layout,
                             "bytes": None if rel in restamped else o.get("bytes"), **({"restamped": True} if rel in restamped else {})})
         objects.append({"part": pid, "file": f"done/{pid}.json", "bucket": bucket, "key": key_of(f"done/{pid}.json"),
                         "sha256": sha256_file(done_path), "bytes": done_path.stat().st_size})

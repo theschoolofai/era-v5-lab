@@ -247,6 +247,33 @@ class Identity(T.Base):
         with self.assertRaises(self.refused()):
             T.RUN(self.queue, self.store, st(), self.work, poll=0, idle_shutdown=0, log=self.log)
 
+    def test_a_relative_script_path_is_hashed_from_the_run_folder_and_refused_from_another(self):
+        d = self.tmp / "repo_root"
+        d.mkdir()
+        (d / "convert.py").write_text("print('v1')\n", encoding="utf-8")
+        st = [{"name": "w", "cmd": ["{python}", "-I", "-c", WRITE, "{in}", "{out}", "x", "convert.py"]}]
+        here = Path.cwd()
+        try:
+            os.chdir(d)
+            self.assertEqual(T.RUN(self.queue, self.store, st, self.work, poll=0, idle_shutdown=0, log=self.log)["done"], 1)
+            (d / "convert.py").write_text("print('v2')\n", encoding="utf-8")                # the script changes
+            with self.assertRaises(self.refused()):                                          # from the repository root: the change is seen
+                T.RUN(self.queue, self.store, st, self.work, poll=0, idle_shutdown=0, log=self.log)
+            elsewhere = self.tmp / "elsewhere"
+            elsewhere.mkdir()
+            os.chdir(elsewhere)
+            with self.assertRaises(getattr(sv, "StageFileMissing", Exception)) as cm:        # from another folder: refused, not silently unhashed
+                T.RUN(self.queue, self.store, st, self.work, poll=0, idle_shutdown=0, log=self.log)
+            self.assertIn("convert.py", str(cm.exception))
+        finally:
+            os.chdir(here)
+
+    def test_a_stage_argument_naming_a_missing_script_or_config_is_refused(self):
+        for name in ("missing.py", "cfg/missing.json", "run.sh"):
+            st = [{"name": "w", "cmd": ["{python}", "-I", "-c", WRITE, "{in}", "{out}", "x", str(self.tmp / name)]}]
+            with self.assertRaises(getattr(sv, "StageFileMissing", Exception), msg=name):
+                T.RUN(self.queue, self.store, st, self.work, poll=0, idle_shutdown=0, log=self.log)
+
     def test_a_changed_thread_count_is_not_a_semantic_change(self):
         st = lambda n: [{"name": "w", "cmd": ["{python}", "-I", "-c", WRITE, "{in}", "{out}", "x", "--threads", str(n)]}]
         self.assertEqual(T.RUN(self.queue, self.store, st(4), self.work, poll=0, idle_shutdown=0, log=self.log)["done"], 1)

@@ -74,6 +74,7 @@ from pathlib import Path  # noqa: E402
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))
+import store_layout  # noqa: E402  (a part's upload folder comes from its done marker's keys, #1604)
 import verify_sample as vs  # noqa: E402
 SCRIPTS = {"part_invariants": "teams/01-data-a/pipeline/part_invariants.py",
            "r2b": "teams/01-data-a/dedup/global_dedup_sharded.py",
@@ -228,10 +229,10 @@ def commands(cfg, r2b, parts, sample):
     dl, gs = str(r2b_out / "drop_list.csv"), str(r2b_out / "global_dedup_summary.json")
     inv = [py, "-I", SCRIPTS["part_invariants"], "--store", cfg["store"], "--queue", cfg["queue"],
            "--run-of-record", cfg["run_of_record"], "--expect-pins", cfg["expect_pins"]]
-    rec = [py, "-I", SCRIPTS["reconcile"], "--parts", str(path_of(cfg["store"]) / "out"), "--drop-list", dl,
+    rec = [py, "-I", SCRIPTS["reconcile"], "--store", str(path_of(cfg["store"])), "--drop-list", dl,
            "--global-summary", gs]
-    store = path_of(cfg["store"]) / "out"
-    verify = [[py, "-I", SCRIPTS["verify_shards"], "--out", str(store / p), "--final", str(store / p / vs.SAMPLE_DIR),
+    up = {p: store_layout.upload_dir(path_of(cfg["store"]), p)[0] for p in sample.values()}  # each sampled part's committed folder
+    verify = [[py, "-I", SCRIPTS["verify_shards"], "--out", str(up[p]), "--final", str(up[p] / vs.SAMPLE_DIR),
                *spec_argv(cfg["shards"]), "--pack-table", cfg["pack_table"]] for p in sample.values()]
     return {"store_check": [inv + ["--out", str(out / "store_check")]],
             "r2b": [[py, "-I", SCRIPTS["r2b"], "--config", cfg["r2b_config"]]],
@@ -360,7 +361,7 @@ def finish(config_path):
         log = out / "logs" / f"{step}.log"
         log.write_text("", encoding="utf-8")
         (out / step).mkdir(exist_ok=True)
-        missing = [p for p in sample.values() if not (path_of(cfg["store"]) / "out" / p / vs.SAMPLE_DIR).is_dir()] \
+        missing = [p for p in sample.values() if not (store_layout.upload_dir(path_of(cfg["store"]), p)[0] / vs.SAMPLE_DIR).is_dir()] \
             if step == "verify_shards" else []
         codes = [] if missing else [run_command(c, log) for c in cmds[step]]
         entry = {"commands": cmds[step] if step != "verify_shards" else len(cmds[step]), "exit": codes,

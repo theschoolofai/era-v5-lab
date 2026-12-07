@@ -1298,6 +1298,15 @@ class StoreIdentityRefused(ValueError):
     objects are missing or changed. Its output cannot be reused: give this run a new store (or the same inputs back)."""
 
 
+class StageFileMissing(StoreIdentityRefused):
+    """A stage argument ends in .py, .json or .sh and names no file: its content cannot go into the identity. A relative
+    path is read from the folder the run started in (the repository root); from another folder a script change would go
+    unseen, so the run stops."""
+
+
+FILE_SUFFIXES = (".py", ".json", ".sh")
+
+
 def _canon(obj):
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
@@ -1309,7 +1318,9 @@ def _sha_obj(obj):
 def _token_identity(token, cache):
     """What a stage argument stands for when it names a file: "file:<sha256>" of a script or config (up to
     IDENTITY_FILE_LIMIT), "dir:<sha256 of its MANIFEST.json>" for a dictionary folder, "big:<name>:<bytes>" for a larger
-    file; None when it names none. {here} is this folder; any other {placeholder} is a work path, not a file."""
+    file; None when it names none. {here} is this folder; any other {placeholder} is a work path, not a file. An argument that
+    ends in .py, .json or .sh and names no existing file raises StageFileMissing. Only files NAMED on the command line are
+    hashed, not what they import or read at run time."""
     t = token.split("=", 1)[1] if token.startswith("--") and "=" in token else token
     t = t.replace("{here}", str(HERE))
     if not t or "{" in t or t.startswith("-") or "\n" in t or len(t) > 1024:
@@ -1321,6 +1332,9 @@ def _token_identity(token, cache):
         if p in cache:
             return cache[p]
         r = None
+        if not p.exists() and t.endswith(FILE_SUFFIXES):
+            raise StageFileMissing(f"stage argument {token!r} names a file ({p}) that does not exist; a relative path is read from the "
+                                   f"folder the run started in ({Path.cwd()}): start the run from the repository root, or name the file by an absolute path")
         if p.is_file():
             n = p.stat().st_size
             r = f"file:{sha256_file(p)}" if n <= IDENTITY_FILE_LIMIT else f"big:{p.name}:{n}"
@@ -1328,6 +1342,8 @@ def _token_identity(token, cache):
             r = f"dir:{sha256_file(p / 'MANIFEST.json')}"
         cache[p] = r
         return r
+    except StageFileMissing:
+        raise
     except (OSError, ValueError):
         return None
 
