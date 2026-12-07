@@ -110,9 +110,10 @@ def main(argv=None):
     ap.add_argument("--byte-table-dir")
     a = ap.parse_args(argv)
     problems = {"registry": registry_problems(a.registry), "imports": import_problems(), "pins": pin_problems(), "artifacts": artifact_problems(a.dict_dir, a.encoder, a.byte_table_dir)}
+    held = sum(1 for r in csv.DictReader((a.registry or HERE / "source_registry_v1.csv").open(encoding="utf-8", newline="")) if r["status"] == "HELD_NO_ROUTE")
     ok = not any(problems.values())
     checked = {"artifacts_checked": bool(a.dict_dir or a.encoder or a.byte_table_dir)}
-    print(json.dumps({"ok": ok, **checked, **{k: v for k, v in problems.items()}}, indent=1))
+    print(json.dumps({"ok": ok, "held_no_route": held, **checked, **{k: v for k, v in problems.items()}}, indent=1))
     return 0 if ok else 1
 
 

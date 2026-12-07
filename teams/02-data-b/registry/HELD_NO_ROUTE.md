@@ -3,8 +3,6 @@
 | Decision | Dataset | Missing |
 |---|---|---|
 | CORE | coherelabs/aya_dataset | no pack in the file manifests and no post-training adapter |
-| CORE | huggingfacefw/finepdfs-edu | no pack in the file manifests and no post-training adapter |
-| CORE | nvidia/nemotron-cc-math-v1 | pack math-nemotron-cc-math is not in the cleaner registry | pack math-nemotron-cc-math has no pack_table row | pack math-nemotron-cc-math ha |
 | CORE | nvidia/nemotron-sft-agentic-v4 | no pack in the file manifests and no post-training adapter |
 | CORE | nvidia/nemotron-sft-competitive-programming-v2 | no pack in the file manifests and no post-training adapter |
 | CORE | nvidia/nemotron-sft-instruction-following-chat-v4 | no pack in the file manifests and no post-training adapter |

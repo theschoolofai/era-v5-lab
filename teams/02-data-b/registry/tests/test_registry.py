@@ -34,3 +34,9 @@ def test_preflight_refuses_a_forged_registry(tmp_path):
     assert forge(decision="hold", active="Yes")
     assert forge(decision="MYSTERY", active="yes")
     assert forge(decision="CORE", active="maybe")
+
+
+def test_the_committed_registry_is_what_the_builder_makes_today():
+    import build_registry
+    got = build_registry.build()
+    assert [dict(r) for r in rows()] == [{k: str(v) for k, v in r.items()} for r in got]
