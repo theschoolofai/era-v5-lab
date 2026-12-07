@@ -1,0 +1,67 @@
+# Public training page
+
+The page reads a data snapshot and a small status file. The exporter refreshes status on every successful cycle and replaces data only when its content changes. The exporter reads ClickHouse over HTTP using a user restricted to SELECT queries. It does not need write access. The composition table cannot yet be associated reliably with a run, so it remains empty until a run to dataset version source is available.
+
+## ClickHouse access
+
+Create a dedicated user with a securely generated secret supplied outside the repository. Run the following statements using an authorised ClickHouse administrator. ClickHouse 24.8 requires separate grants for the existing rollup tables.
+
+```sql
+CREATE USER public_page IDENTIFIED WITH sha256_password BY '<secret>' SETTINGS readonly = 1;
+GRANT SELECT ON default.metrics_raw TO public_page;
+GRANT SELECT ON default.metrics_rollup_10 TO public_page;
+GRANT SELECT ON default.metrics_rollup_100 TO public_page;
+GRANT SELECT ON default.metrics_rollup_1000 TO public_page;
+GRANT SELECT ON default.metrics_rollup_10000 TO public_page;
+GRANT SELECT ON default.run_events TO public_page;
+GRANT SELECT ON default.shard_composition TO public_page;
+GRANT SELECT ON default.eval_mini TO public_page;
+```
+
+## Run locally
+
+The committed `site/index.html` contains the page. The exporter creates `site/data.json` and `site/status.json`; these generated files do not need to be committed. Start ClickHouse and load the run's data first. From the repository root in PowerShell:
+
+```powershell
+cd teams/08-monitoring/public-page
+$env:PUBLIC_CH_USER = 'public_page'
+```
+
+Set `PUBLIC_CH_PASSWORD` in the environment using your local secret management method. Do not put credentials in a committed file or expose the ClickHouse HTTP port publicly. The exporter connects to `http://127.0.0.1:8123/` by default. If needed, set `PUBLIC_CH_URL` to another HTTP(S) endpoint without credentials in the URL; use HTTPS for a remote endpoint.
+
+Generate an initial snapshot:
+
+```powershell
+python exporter.py --run dryrun2-1234 --label "Dry run 2" --out site/data.json --once
+```
+
+After it succeeds, start the exporter to refresh the files every 10 seconds:
+
+```powershell
+python exporter.py --run dryrun2-1234 --label "Dry run 2" --out site/data.json --every 10
+```
+
+In another PowerShell window, from the repository root, start a local web server:
+
+```powershell
+cd teams/08-monitoring/public-page/site
+python -m http.server 8080 --bind 127.0.0.1
+```
+
+Open `http://127.0.0.1:8080/`. Each export cycle prints its duration and data file size. On an error, the last good data and status files are kept, so the page reports a delayed update. Change the run and label for another run.
+
+For the local design preview, add `--sample-preview --rehearsal-composition` to the exporter command. The first flag shows clearly marked example run details. The second displays Team 01's `rehearsal-p1536` composition after it has been loaded into ClickHouse. This rehearsal is a different dataset from dry run 2 and must not be presented as that run's composition.
+
+## Prepare for deployment
+
+TSAI should start with a new, empty serving directory, copy only `index.html` into it, and generate fresh data without the preview flags. For example, from `teams/08-monitoring/public-page` in PowerShell, after setting the ClickHouse environment variables:
+
+```powershell
+New-Item -ItemType Directory -Path ../../../out/public-dashboard-serving -ErrorAction Stop
+Copy-Item site/index.html ../../../out/public-dashboard-serving/index.html
+python exporter.py --run "<run-id>" --label "<public run label>" --out ../../../out/public-dashboard-serving/data.json --once
+```
+
+Replace `<run-id>` and `<public run label>` with the actual values. After the initial export succeeds, run the same command with `--every 10` in place of `--once` as a background service, and serve the directory with a web server. The exporter creates both JSON files there. This avoids publishing illustrative run details or rehearsal composition as live data.
+
+Serve the page and JSON files from the same origin, and configure the server to revalidate `status.json` and `data.json`. The exporter must run continuously where it can reach ClickHouse; a static hosting deploy alone does not update the files. A multi-rank logging contract, run to dataset mapping, public wording, hosting and font delivery remain open decisions before public release.
