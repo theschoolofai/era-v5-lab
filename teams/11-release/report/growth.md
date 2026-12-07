@@ -13,6 +13,7 @@ The text between the horizontal lines is the section. The review record is for t
 The Architecture team tested how a trained model could become larger while retaining learned computation and recoverable training state.
 The work covered dense-to-expert conversion, copied layers and expert expansion.
 The experiments established bounded findings, not a completed production training lineage.
+A screen is a short test on a small model, used to examine an idea before a larger experiment.
 
 [text: waiting for TSAI. The published growth stages and their model-design details belong here]
 
@@ -28,7 +29,7 @@ The team inherited trained feed-forward channels instead of replacing expert wei
 
 The experiments used distinct inheritance recipes.
 The shared-channel screen copied selected channels into its shared expert.
-The later loss rehearsal copied the complete trained dense feed-forward network into its shared expert and added partitioned routed experts.
+The later loss rehearsal used a different copy recipe, recorded in [#1299](https://github.com/theschoolofai/era-v5-lab/pull/1299).
 These recipes do not preserve the same computation and require separate checks.
 
 Conversion followed architectural roles rather than tensor shapes alone.
