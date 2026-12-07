@@ -281,7 +281,7 @@ def stdio_task(tcfg: dict, tokenizer, pool=None):
     rl-data/stdio_check.py (Docker, or G10_STDIO_RUNNER=local where Docker is absent, e.g. Modal).
 
     task: {kind: stdio, tasks: <jsonl>, train_ids: <file>, heldout_ids: <file>}
-    require_verifier runs known-answer checks and treats runner failures as errors for the job.
+    The known-answer preflight and the runner-failure errors are always on (an infrastructure outcome is never a reward).
     The prompt is the record's human-written statement as the user message. No instruction text is added: the team
     has not written one, and assistant-written text may not become RL prompts (TSAI 3 Nov rule).
     """
@@ -305,15 +305,17 @@ def stdio_task(tcfg: dict, tokenizer, pool=None):
         return [(i, by_id[i]["statement"]) for i in ids]
 
     reasons, lock = collections.Counter(), threading.Lock()
-    require_verifier = bool(tcfg.get("require_verifier", False))
+    if tcfg.get("require_verifier", True) is not True:  # known-answer preflight and runner-failure errors are not optional (audit PT-015)
+        raise ValueError("task.require_verifier cannot be turned off: an infrastructure failure must never be scored as a wrong answer")
+    require_verifier = True
 
     def score_stdio(samples):
         results = pool.score(samples) if pool is not None else [sc.score(record, text) for record, text in samples]
         buckets = [reason_bucket(result) for result in results]
         if require_verifier:
             for result, bucket in zip(results, buckets):
-                # "timeout on a test" is a candidate timeout; "timeout" is the outer runner deadline.
-                if bucket == "runner_failure" or result.get("reason") == "timeout":
+                # "timeout on a test" is a candidate timeout (a model outcome); exactly "timeout" is the outer runner deadline.
+                if bucket in ("runner_failure", "outer_timeout"):
                     raise RuntimeError(f"stdio verifier runner failed: {result.get('reason', 'unknown reason')}")
         return results, buckets
 
@@ -350,6 +352,8 @@ def reason_bucket(r: dict) -> str:
     if r.get("reward") == 1:
         return "pass"
     why = str(r.get("reason", ""))
+    if why == "timeout":
+        return "outer_timeout"  # the runner's own deadline: infrastructure, not the candidate
     if why.startswith("wrong answer"):
         return "wrong_answer"
     if why.startswith("timeout"):
