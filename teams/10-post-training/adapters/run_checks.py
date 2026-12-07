@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE.parent / "chat-format"))
 import post_adapters as pa  # noqa: E402
 
 CHECKS: dict = {}
-ARGS = argparse.Namespace(shards=None)
+ARGS = argparse.Namespace(shards=None, loader_config=None)
 
 
 def check(cid):
@@ -361,6 +361,77 @@ def _():
     return ("PASS", "statuses are PASS, FAIL or NOT_RUN only, each with evidence text") if all(r[0] in ("PASS", "FAIL", "NOT_RUN") and r[1] for r in rows) else ("FAIL", "bad status")
 
 
+@check("TOK-05")
+def _():
+    import render  # noqa: PLC0415
+    ids = render.id_by_surface()
+    need = ("<|im_start|>", "<|im_end|>", "<|think|>", "<|/think|>", "<|tool_call|>", "<|/tool_call|>", "<|tool_result|>", "<|/tool_result|>", "<|endoftext|>")
+    miss = [m for m in need if m not in ids]
+    ok = not miss and ids["<|im_end|>"] == 130816 and ids["<|endoftext|>"] == 130822
+    return ("PASS", "role, think, tool and stop markers have fixed ids; assistant stop <|im_end|> 130816, document end <|endoftext|> 130822") if ok else ("FAIL", f"missing {miss} or ids differ: im_end={ids.get('<|im_end|>')}")
+
+
+@check("SFT-03")
+def _():
+    if not ARGS.loader_config:
+        return missing("--loader-config (the Team 6 loader owns the shift; needs the shards)")
+    sys.path.insert(0, str(HERE.parents[1] / "06-performance"))
+    import warnings  # noqa: PLC0415
+    warnings.simplefilter("ignore")
+    import dataio.mixture.loader as ml  # noqa: PLC0415
+    b = ml.MixtureLoader(ARGS.loader_config).next()
+    ok = bool((b[:, 1, :-1][b[:, 1, :-1] != -100] == b[:, 0, 1:][b[:, 1, :-1] != -100]).all())
+    return ("PASS", "the loader builds targets as inputs shifted by one (channel 1 = channel 0 left by one); the trainer must not shift again") if ok else ("FAIL", "channel 1 is not channel 0 shifted by one")
+
+
+@check("SFT-07")
+def _():
+    import torch  # noqa: PLC0415
+    torch.manual_seed(0)
+    emb = torch.nn.Embedding(20, 8)
+    q, k, v, out = (torch.nn.Linear(8, 8, bias=False) for _ in range(4))
+    ids = torch.tensor([[3, 4, 5, 6]])  # tokens 0,1 are context (mask 0), token 3 is the target
+    x = emb(ids)
+    x.retain_grad()
+    h = x
+    att = (q(h) @ k(h).transpose(-1, -2)) / 8 ** 0.5
+    att = att.masked_fill(torch.triu(torch.ones(4, 4), 1).bool(), float("-inf")).softmax(-1)
+    logits = out(att @ v(h)) @ emb.weight.T
+    loss = torch.nn.functional.cross_entropy(logits[0, 2:3], ids[0, 3:4])  # loss only at position 2 (target = token 3)
+    loss.backward()
+    g_ctx = float(x.grad[0, 0].abs().sum())
+    return ("PASS", f"a masked-out context token still gets gradient {g_ctx:.2e}: it conditions the target through attention") if g_ctx > 0 else ("FAIL", "context token has zero influence")
+
+
+@check("DATA-04")
+def _():
+    kept, dropped = pa.exclude_families([{"family": "a"}, {"family": "b"}, {"family": "a"}], {"a"})
+    return ("PASS", "held-out family rows dropped and counted (2 of 3)") if (len(kept), dropped) == (1, 2) else ("FAIL", str((kept, dropped)))
+
+
+@check("DATA-05")
+def _():
+    for src in ("instruction_hierarchy", "genrm", "personas", "safety_guard"):
+        try:
+            pa.route(src, "sft")
+        except ValueError:
+            continue
+        return ("FAIL", f"{src} routed to SFT targets")
+    return ("PASS", "instruction hierarchy, GenRM, personas and safety guard sets refuse the SFT target route; SFT sources route to sft") if pa.route("openthoughts3", "sft") == "sft" else ("FAIL", "sft source refused")
+
+
+@check("SHARD-02")
+def _():
+    rec = [{"conversation_id": "c", "turn": 1, "text": "b"}, {"conversation_id": "c", "turn": 0, "text": "a"}, {"conversation_id": "d", "turn": 0, "text": "x"}]
+    ok = pa.reassemble(rec) == {"c": ["a", "b"], "d": ["x"]}
+    try:
+        pa.reassemble([{"conversation_id": "e", "turn": 1, "text": "b"}])
+        return ("FAIL", "a missing turn was accepted")
+    except ValueError:
+        pass
+    return ("PASS", "turns reassemble in order from shuffled records; a missing turn is an error") if ok else ("FAIL", "order")
+
+
 ALL_IDS = ("TOK-01 TOK-02 TOK-03 TOK-04 TOK-05 TOK-06 TOK-07 TOK-08 TOK-09 SFT-01 SFT-02 SFT-03 SFT-04 SFT-05 SFT-06 SFT-07 LOSS-01 LOSS-02 "
            "LEN-01 LEN-02 LEN-03 TOOL-01 TOOL-02 TOOL-03 TOOL-04 PACK-01 PACK-02 PACK-03 PACK-04 PREF-01 PREF-02 PREF-03 PREF-04 PREF-05 PREF-06 "
            "RL-01 RL-02 RL-03 RL-04 RL-05 RL-06 RL-07 RL-08 RL-09 RL-10 RL-11 RL-12 RL-13 RL-14 RL-15 RL-16 RL-17 DATA-01 DATA-02 DATA-03 DATA-04 "
@@ -391,9 +462,11 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--loop", type=int, default=0)
     ap.add_argument("--shards")
+    ap.add_argument("--loader-config")
     ap.add_argument("--out", default=str(HERE / "checks_live.csv"))
     a = ap.parse_args()
     ARGS.shards = a.shards
+    ARGS.loader_config = a.loader_config
     while True:
         rows = run_once()
         with open(a.out, "w", newline="") as f:

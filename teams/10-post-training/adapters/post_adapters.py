@@ -124,3 +124,34 @@ def crop_keep_evidence(n_tokens: int, evidence: tuple[int, int], max_len: int) -
         return None
     start = max(0, min(a - (max_len - (b - a)) // 2, n_tokens - max_len))
     return start, min(n_tokens, start + max_len)
+
+
+# DATA-04: rows of a held-out problem family are dropped, with the count.
+def exclude_families(rows: Sequence[dict], heldout: set) -> tuple[list, int]:
+    kept = [r for r in rows if r["family"] not in heldout]
+    return kept, len(rows) - len(kept)
+
+
+# DATA-05: one objective per source. Labels, rubrics and seeds can never be routed to the assistant SFT target.
+OBJECTIVE = {"instruction_hierarchy": "judge_rubric", "genrm": "reward_model", "helpsteer3": "preference", "personas": "generation_seed",
+             "safety_guard": "classifier", "openthoughts3": "sft", "nemotron_chat_v4": "sft", "rstar_seed_sft": "sft", "rl_math": "rl_prompt"}
+
+
+def route(source: str, as_objective: str) -> str:
+    have = OBJECTIVE.get(source)
+    if have is None:
+        raise KeyError(f"source {source!r} has no declared objective")
+    if have != as_objective:
+        raise ValueError(f"{source} is a {have} source, not {as_objective}")
+    return have
+
+
+# SHARD-02: turns of one conversation come back in order from shuffled records; a missing turn is an error.
+def reassemble(turn_records: Sequence[dict]) -> dict:
+    out: dict = {}
+    for r in turn_records:
+        out.setdefault(r["conversation_id"], {})[r["turn"]] = r["text"]
+    for cid, turns in out.items():
+        if sorted(turns) != list(range(len(turns))):
+            raise ValueError(f"conversation {cid} is missing a turn: have {sorted(turns)}")
+    return {cid: [t[i] for i in range(len(t))] for cid, t in out.items()}
