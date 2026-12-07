@@ -32,6 +32,22 @@ def load_marker_ids(tokenizer_json: str | Path) -> dict[str, int]:
     return {m: ids[m] for m in LIVE_MARKERS}
 
 
+def payload_markers(messages: Sequence[dict]) -> list[tuple[int, str, str]]:
+    """Marker spellings inside message PAYLOADS (content, reasoning, tool call name and arguments): [(message index, field, marker)].
+    The splicer cuts the assembled text at every marker spelling, so a payload that holds one would become a control id.
+    Callers must refuse (or escape) such a message before they render: render.py does (_reject_specials); this is the same
+    check for any other path, and a test of it."""
+    import json as _json
+    found = []
+    for i, m in enumerate(messages):
+        fields = {k: m[k] for k in ("content", "reasoning", "think") if isinstance(m.get(k), str)}
+        for j, call in enumerate(m.get("tool_calls") or []):
+            fields[f"tool_calls[{j}]"] = _json.dumps(call, ensure_ascii=False)
+        for field, text in fields.items():
+            found += [(i, field, mk) for mk in LIVE_MARKERS if mk in text]
+    return found
+
+
 class ChatSplicer:
     """encode_fn: list[str] -> list of uint32 arrays, no EOS, each text alone (UnitTokenizer(eos=False).encode_batch(...) ids)."""
 

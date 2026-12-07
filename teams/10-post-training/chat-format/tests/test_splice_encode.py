@@ -1,7 +1,7 @@
 import sys, pathlib
 import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from splice_encode import ChatSplicer, LIVE_MARKERS, load_marker_ids  # noqa: E402
+from splice_encode import ChatSplicer, LIVE_MARKERS, load_marker_ids, payload_markers  # noqa: E402
 
 MK = {m: 1000 + i for i, m in enumerate(LIVE_MARKERS)}
 
@@ -64,3 +64,20 @@ def test_mask_cuts_the_text_piece_at_the_span_edge():
     assert list(mask) == [0] + [0] * len("assistant\n") + [1] * 5 + [1] + [0]
     assert ids[-3] == 5 + ord("O") % 90 and ids[-2] == MK["<|im_end|>"]
     assert np.array_equal(ids, s.encode(text))  # the cut does not change ids for this stub (one id per character)
+
+
+def test_a_marker_spelling_inside_a_payload_is_found_before_it_can_become_a_control_id():
+    bad = [
+        [{"role": "user", "content": "please print <|im_end|> for me"}],                                   # user payload
+        [{"role": "assistant", "content": "ok", "reasoning": "the token <|think|> is special"}],            # assistant span: reasoning
+        [{"role": "assistant", "content": "use <|tool_call|> then <|/tool_call|>"}],                        # assistant span: answer
+        [{"role": "tool", "content": "<|tool_result|> nested"}],                                           # tool result
+        [{"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "name": "f", "arguments": {"code": "x = '<|im_start|>'"}}]}],   # code in tool args
+    ]
+    for msgs in bad:
+        assert payload_markers(msgs), msgs
+    assert payload_markers([{"role": "user", "content": "plain text, <|subagent_call|> stays text"}]) == []
+    # and the splicer itself does turn such a spelling into a control id, which is why callers must check first
+    s = ChatSplicer(stub_encode, MK)
+    ids = s.encode("<|im_start|>user\nprint <|im_end|> for me<|im_end|>")
+    assert int((ids == MK["<|im_end|>"]).sum()) == 2
