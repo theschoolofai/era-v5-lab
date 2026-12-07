@@ -19,7 +19,8 @@ CONFIG_KEYS = CONFIG_REQUIRED | {"total_batches", "sources_file", "caps", "bound
 PACKING_KEYS = {"pool", "always_on"}                                   # all required: they set the batches
 ALWAYS_KEYS = {"min_windows", "max_windows", "span_batches", "max_wait_batches"}
 RUNTIME_KEYS = {"snapshot_every", "max_open_shards", "resume_check_batches", "index_cache_dir"}   # no effect on batches
-SHARD_KEYS = {"roots", "split", "tokenizer_sha256", "eos_id", "bos_id", "pad_id", "verify", "missing"}
+SHARD_KEYS = {"roots", "split", "tokenizer_sha256", "dictionary_sha256", "eos_id", "bos_id", "pad_id", "verify",
+              "missing"}
 CAP_KEYS = {"max_source_passes", "max_dataset_epochs", "prior_epochs", "allow_change_on_resume"}
 BOUND_KEYS = {"on_violation", "lanes", "always_on"}     # per-batch share bounds; no effect on batches
 ON_VIOLATION = ("warn", "error")

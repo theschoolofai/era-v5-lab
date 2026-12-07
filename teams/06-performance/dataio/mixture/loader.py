@@ -204,7 +204,7 @@ def _locked(method):
 CAN_PROBE_PIDS = os.name == "posix"   # signal 0 tests a pid only on POSIX; on Windows os.kill(pid, 0) terminates it
 
 class MixtureLoader:
-    """See the module docstring. Config keys: seed, shards {roots, split, tokenizer_sha256, eos_id, verify, missing},
+    """See the module docstring. Config keys: seed, shards {roots, split, tokenizer_sha256, dictionary_sha256, eos_id, verify, missing},
     stages [{from_batch, seq_len, rows}], weights {lanes, always_on [...]} or {file}, sources_file,
     byte_table, packing {pool, always_on {min_windows, max_windows, span_batches, max_wait_batches}}, runtime
     {snapshot_every, max_open_shards}, caps {max_source_passes, max_dataset_epochs, prior_epochs}, total_batches,
@@ -245,8 +245,10 @@ class MixtureLoader:
         shard_cfg = check_keys(cfg["shards"], SHARD_KEYS, "shards")
         roots = [resolve_path(r, base, "shards.roots") for r in shard_cfg["roots"]]
         tok_sha, self.eos = str(shard_cfg["tokenizer_sha256"]), int(shard_cfg["eos_id"])
+        self.dictionary_sha256 = str(shard_cfg["dictionary_sha256"])
         shards = read_shards(roots, tokenizer_sha256=tok_sha, eos_id=self.eos, split=shard_cfg["split"],
-                             verify=shard_cfg["verify"], cache=self.cache)
+                             verify=shard_cfg["verify"], cache=self.cache, dictionary_sha256=self.dictionary_sha256)
+        self.encoder_sha256 = shards[0].encoder_sha256       # one for the run (read_shards checks)
         self.manifest = manifest_sha256(shards)
         self.tables = doc_tables(shards, self.cache)
         self.drop_list, drop_sha, drop_notes = None, None, []
@@ -1046,6 +1048,7 @@ class MixtureLoader:
                 "stages": [asdict(s) for s in self.stages], "weights": self.weights,
                 "supply": self.supply, "weights_file": self.weights_file, "sources_file": self.sources_file,
                 "byte_table": self.byte_table,
+                "pins": {"dictionary_sha256": self.dictionary_sha256, "encoder_sha256": self.encoder_sha256},
                 "sources": {src: {"packs": ps, "supply": self.source_supply[src],
                                   "prior_epochs": self.prior_epochs[src]}
                             for src, ps in sorted(self.source_packs.items())},
