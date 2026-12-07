@@ -4,6 +4,10 @@ Re-run of every check on cleaner v1.3 on upstream main, before TSAI starts the d
 is changed. The only change outside this folder is a test-only fix to the two `test_f1_org_email.py` files (finding 1).
 IDs, hashes and counts only; no document text.
 
+> **Record of the v1.3 pin.** Since the pin move to cleaner v1.4 (#1557, #1558, 7 Dec 2026) `pipeline/clean.json` names `spec_v1_4/clean.py`, so
+> this folder's `config_check.py` no longer passes on main; it is kept as the check of the v1.3 pin and not re-run. The v1.4 preflight is
+> [`../2026-12-07-v14-preflight/`](../2026-12-07-v14-preflight/README.md).
+
 | | |
 |---|---|
 | Commit | **The results are for upstream main `407a0894` (#1223)** plus this PR's changes: this folder and the test-only fix to `spec_v1_1/tests/test_f1_org_email.py` and `spec_v1_3/tests/test_f1_org_email.py`; no other change in the tree. The first run of this PR was on `5503ddbb` (#1444); the results are the same on both (outputs byte-identical apart from the test file names and the lines the newer checks add). The commit line in [`environment.txt`](environment.txt) is the local checkout the run was on (`407a0894` plus this PR), not a commit of upstream main. |

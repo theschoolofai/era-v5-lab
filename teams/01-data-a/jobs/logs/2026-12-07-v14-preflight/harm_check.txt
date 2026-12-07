@@ -1,0 +1,11 @@
+v1.3 against R6: 38 of 38 packs with the same status and gold count; 2 of 2 shared cards with the same packs tested, changed, dropped, errors
+v1.4 against harm_expected_v1_4.json: 38 of 38 packs with the expected status and gold count (changes from v1.3: ind-bn-fw2 FAIL->PASS)
+- DA-E3-005 alone (v1.4): tested on 33 packs, 0 gold documents changed or dropped, errors 0
+- DA-F1-007 alone (v1.4): tested on 33 packs, 3 gold documents changed or dropped, errors 0 | cadj-commits: 47bb35e905ade74d; en-nemotroncc: 45b126bd3b538779, 48cb07c100d0d901
+- DA-A1-007 alone (v1.4, new): tested on 4 packs, 0 gold documents changed or dropped, errors 0
+- DA-A1-008 alone (v1.4, new): tested on 2 packs, 0 gold documents changed or dropped, errors 0
+- DA-A1-009 alone (v1.4, new): tested on 1 packs, 0 gold documents changed or dropped, errors 0
+- DA-A3-003 alone (v1.4, new): tested on 4 packs, 0 gold documents changed or dropped, errors 0
+- DA-A3-004 alone (v1.4, new): tested on 2 packs, 0 gold documents changed or dropped, errors 0
+
+harm against the baselines: SAME

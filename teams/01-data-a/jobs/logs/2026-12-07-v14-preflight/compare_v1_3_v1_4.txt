@@ -1,0 +1,41 @@
+pack                    docs identical e-mail U+202F/C1 both other e-mail other differ in gold to drop from drop  doc_ids: other | U+202F/C1 | both | e-mail in gold
+cadj-commits             500       499      1         0    0     0            0              0       0         0  
+cadj-notebooks           500       500      0         0    0     0            0              0       0         0  
+cadj-stackexchange       500       500      0         0    0     0            0              0       0         0  
+code-cpp                 500       500      0         0    0     0            0              0       0         0  
+code-go                  500       500      0         0    0     0            0              0       0         0  
+code-java                500       500      0         0    0     0            0              0       0         0  
+code-js-ts               500       500      0         0    0     0            0              0       0         0  
+code-python              500       500      0         0    0     0            0              0       0         0  
+code-rust                500       500      0         0    0     0            0              0       0         0  
+en-dclm                  500       499      0         1    0     0            0              0       0         0   | 7b1d879aa4e04769 |  | 
+en-fineweb-edu           500       496      4         0    0     0            0              0       0         0  
+en-nemotroncc-synth      500       500      0         0    0     0            0              0       0         0  
+en-nemotroncc            500       500      0         0    0     0            0              0       0         0  
+ind-bn-fw2               500       495      5         0    0     0            0              1       0         0   |  |  | c1a6de14a0de428a
+ind-bn-sangraha-v        500       500      0         0    0     0            0              0       0         0  
+ind-gu-fw2               500       496      4         0    0     0            0              0       0         0  
+ind-hi-fw2               500       497      3         0    0     0            0              0       0         0  
+ind-hi-hplt              500       500      0         0    0     0            0              0       0         0  
+ind-hi-indiccorp         500       500      0         0    0     0            0              0       0         0  
+ind-hi-sangraha-s        500       500      0         0    0     0            0              0       0         0  
+ind-hi-sangraha-v        500       500      0         0    0     0            0              0       0         0  
+ind-kn-fw2               500       500      0         0    0     0            0              0       0         0  
+ind-kn-sangraha-s        500       500      0         0    0     0            0              0       0         0  
+ind-kn-sangraha-v        500       500      0         0    0     0            0              0       0         0  
+ind-ml-fw2               500       498      2         0    0     0            0              0       0         0  
+ind-mr-fw2               500       498      2         0    0     0            0              0       0         0  
+ind-mr-sangraha-v        500       500      0         0    0     0            0              0       0         0  
+ind-or-fw2               500       500      0         0    0     0            0              0       0         0  
+ind-sa-fw2               500       499      1         0    0     0            0              0       0         0  
+ind-ta-fw2               500       498      2         0    0     0            0              0       0         0  
+ind-ta-sangraha-s        500       500      0         0    0     0            0              0       0         0  
+ind-ta-sangraha-v        500       500      0         0    0     0            0              0       0         0  
+ind-te-fw2               500       496      4         0    0     0            0              0       0         0  
+ind-te-sangraha-s        500       500      0         0    0     0            0              0       0         0  
+ind-te-sangraha-v        500       500      0         0    0     0            0              0       0         0  
+math-finemath            500       499      0         1    0     0            0              0       0         0   | 4fe1c2fcbad20d13 |  | 
+math-megamath            500       500      0         0    0     0            0              0       0         0  
+sci-finepdfs             500       388    112         0    0     0            0              0       0         0  
+all                    19000     18858    140         2    0     0            0              1       0         0
+compare v1.3 v1.4: 19000 docs, 18858 identical, 140 e-mail (option A), 2 U+202F/C1, 0 both, 0 other, 0 e-mail other: OK

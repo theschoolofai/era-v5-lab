@@ -1,0 +1,20 @@
+{
+ "_note": "What check_harm.py requires of cleaner v1.4's gold harm, written before the run from the decisions on #1449 and #1450. v1.3 must equal the R6 baseline (jobs/logs/2026-12-04-r6-cleaner-v1-3/harm.txt). v1.4 must have v1.3's status and gold count on every pack except the changes below; DA-F1-007 alone (option A) must change exactly the documents below; DA-E3-005 alone none; no card new in v1.4 may be among a pack's failing rules. Anything else fails the check.",
+ "r6_baseline": "teams/01-data-a/jobs/logs/2026-12-04-r6-cleaner-v1-3/harm.txt",
+ "status_changes_from_v1_3": {
+  "ind-bn-fw2": {"v1.3": "FAIL", "v1.4": "PASS", "source": "TSAI option A, #1449 comment 7458903718: ind-bn-fw2 goes back to 2 of 227, under 1 percent"}
+ },
+ "cards_alone_v1_4": {
+  "DA-E3-005": {},
+  "DA-F1-007": {
+   "cadj-commits": ["47bb35e905ade74d"],
+   "en-nemotroncc": ["45b126bd3b538779", "48cb07c100d0d901"]
+  }
+ },
+ "_cards_alone_v1_4": "DA-F1-007: #1450 at 84e4431e (aneeshads, #1449): en-nemotroncc's two documents (the gold waiver, second reader 7 Dec) and cadj-commits' role mailbox. DA-E3-005 (keys) changes no gold document, as in R6.",
+ "new_cards_v1_4": ["DA-A1-007", "DA-A1-008", "DA-A1-009", "DA-A3-003", "DA-A3-004"],
+ "waiver": {
+  "DA-F1-007": {"en-nemotroncc": ["45b126bd3b538779", "48cb07c100d0d901"]},
+  "_": "TSAI 6 Dec (option A): only the two en-nemotroncc documents need the gold waiver; second reader @aneeshads, 7 Dec 2026"
+ }
+}

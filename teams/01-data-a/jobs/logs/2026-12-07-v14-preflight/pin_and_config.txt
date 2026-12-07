@@ -1,0 +1,37 @@
+################ python -I teams/01-data-a/jobs/logs/2026-12-07-v14-preflight/config_check.py
+clean.json: clean = teams/01-data-a/spec_v1_4/clean.py, clean_sha256 = 5589d8f43a147443217f4fc0eb866cbafa01f2ca23fe3fd38747c7ec13fd68d9
+sha256(teams/01-data-a/spec_v1_4/clean.py) = 5589d8f43a147443217f4fc0eb866cbafa01f2ca23fe3fd38747c7ec13fd68d9
+PASS  clean.json names spec_v1_4/clean.py
+PASS  clean.json pin equals the file's sha256
+PASS  the pin and the file's sha256 are cleaner v1.4 as pinned by #1558 (FROZEN_V14_CLEANER_SHA256)  (5589d8f4)
+PASS  pins_v1.json cleaner_sha256 equals the pin (G2)  (5589d8f4)
+PASS  run of record cfg/clean.json names the same file and pin (#1561)  (5589d8f4)
+PASS  run of record pipeline_manifest.json cleaner_sha256 equals the pin  (5589d8f4)
+PASS  clean.py says CLEANER_VERSION = "1.4"
+PASS  spec_v1_3/clean.py is unchanged (v1.3 run of record's pin)  (5136c82d)
+PASS  prepare_run.py takes the clean settings from pipeline/clean.json
+PASS  pipeline.json takes the clean settings from pipeline/clean.json
+PASS  the run of record's manifest takes the clean settings from pipeline/clean.json
+PASS  unsupported_policy is "refuse"
+PASS  minhash is true
+PASS  the run of record's cfg/clean.json has clean.json's settings apart from the cleaner  (audit_samples, batch_size, minhash, schema_version, unsupported_policy, workers)
+PASS  load_clean accepts the pinned cleaner
+PASS  load_clean refuses a wrong pin
+PASS  load_clean refuses the v1.3 pin on the v1.4 file
+PASS  the cleaner's table has the 76 packs of shards/pack_table.json  (cleaner 76, pack table 76)
+PASS  the table holds the 38 packs of approved_inputs.json (the sample packs)  (38 of 38)
+PASS  refuse_unknown_packs passes the 76 registered packs
+PASS  refuse_unknown_packs refuses an unregistered pack
+PASS  clean() raises on an unregistered pack
+
+22 of 22 checks pass
+exit: 0
+
+################ python -I -B teams/01-data-a/spec_v1_4/build/build_clean.py --out <tmp>/clean1.py  (build 1 from specv1_3.md and specv1_4_cards.md)
+exit: 0
+sha256 build 1:   5589d8f43a147443217f4fc0eb866cbafa01f2ca23fe3fd38747c7ec13fd68d9
+################ python -I -B teams/01-data-a/spec_v1_4/build/build_clean.py --out <tmp>/clean2.py  (build 2 from specv1_3.md and specv1_4_cards.md)
+exit: 0
+sha256 build 2:   5589d8f43a147443217f4fc0eb866cbafa01f2ca23fe3fd38747c7ec13fd68d9
+sha256 committed: 5589d8f43a147443217f4fc0eb866cbafa01f2ca23fe3fd38747c7ec13fd68d9
+rebuild: byte-identical (two builds)
