@@ -19,23 +19,30 @@ build writes two files:
   (the marked text after is what the writer meant), harm (the rule damaged the text) or unsure;
   the fixtures file (JSON, for the repository): for each row the doc_id, split folder, offsets in the document and in
   the rule's output, and the sha256 of the text before and after. No text.
-labels copies the readers' labels (only the label, not the note) from one or more filled sheets into the fixtures
-file, after checking each row's rule and doc_id, and counts them. A sheet may hold only some of the rows (the reading
-sheets are split by family); a row on none of the sheets given keeps the label it has.
+labels copies the readers' labels (only the label, not the note) into the fixtures file and counts them. Each sheet is
+given as the sheet sent to the reader, the sheet the reader returned, the reviewer's GitHub handle and the review date
+(YYYY-MM-DD). A sheet may hold only some of the rows (the reading sheets are split by family); a row on none of the
+sheets given keeps the label it has. Before any label is copied, every returned row must equal its sent row in every
+column but label and note (cells compared as parsed, so a spreadsheet's or the reading tool's quoting does not
+matter), with no row missing or added, and every sent row must be a fixtures row with the same rule and doc_id. The
+fixtures meta then records, per sent sheet: the reviewer, the review date, the sha256 of the sent and of the returned
+file, the row ids, the label counts, and the sha256 of the fixtures rows the labels were copied onto (their fields
+without the label, so it stays the same from one import to the next). A sheet imported again replaces its record.
 check reads sample v0 again and confirms every row gives the same text before and after (by sha256).
 
   python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py build \
       teams/01-data-a/spec_v1_3/clean.py <sample v0> fixtures_team1.json <reading sheet.csv> [--per 20]
   python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py check \
       teams/01-data-a/spec_v1_3/clean.py <sample v0> fixtures_team1.json
-  python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py labels \
-      fixtures_team1.json <filled reading sheet.csv> [<filled reading sheet.csv> ...]
+  python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py labels fixtures_team1.json \
+      --sheet <sent sheet.csv> <returned sheet.csv> <reviewer> <YYYY-MM-DD> [--sheet ...]
 
 The rules and clean() run one document at a time, as they work, on documents selected with pyarrow.
 """
 import argparse
 import collections
 import csv
+import datetime
 import hashlib
 import json
 import re
@@ -62,6 +69,8 @@ OPEN, CLOSE = chr(0x27E6), chr(0x27E7)   # around the change on the sheet
 ZWJ = chr(0x200D)
 ZWJ_CHANGE = "ZWJ restored"
 LABELS = ("right", "harm", "unsure")
+READER_COLUMNS = ("label", "note")              # the only columns a reader fills in
+HANDLE_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")   # a GitHub handle, not a name
 COLUMNS = ["row", "rule", "pack", "doc_id", "change", "before", "after", "v13_action", "rule_then_v13_action",
            "label", "note"]
 
@@ -261,29 +270,82 @@ def check(clean, root, spec):
     return out
 
 
-def labels(spec, sheets):
-    """Copies the labels of one or more filled sheets (a path, or a list of paths) into spec; returns the counts over
-    all of spec's rows. A row on none of the sheets keeps its label. Raises ValueError, before copying any label, on a
-    sheet row that is not in spec or does not match it, a row on two sheets, or a label that is not one of LABELS."""
-    filled = {}
-    for sheet in [sheets] if isinstance(sheets, (str, Path)) else sheets:
-        with open(sheet, encoding="utf-8-sig", newline="") as fh:
-            for f in csv.DictReader(fh):
-                if f["row"] in filled:
-                    raise ValueError(f"{f['row']}: on two sheets")
-                filled[f["row"]] = f
-    by_row = {r["row"]: r for r in spec["rows"]}
+def file_sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def rows_sha256(spec):
+    """sha256 of the fixtures rows without their labels: the rows a sheet's labels are copied onto."""
+    rows = [{k: r[k] for k in FIELDS if k != "label"} for r in spec["rows"]]
+    return hashlib.sha256(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def read_rows(path):
+    """(columns, [row dicts]) of a sheet, as parsed."""
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        reader = csv.DictReader(fh)
+        return list(reader.fieldnames or []), list(reader)
+
+
+def review(spec, sent, returned, reviewer, date):
+    """Checks one returned sheet against the sheet sent out and against spec; returns ({row: label or None}, record).
+    Raises ValueError on any difference."""
+    if not HANDLE_RE.fullmatch(reviewer or ""):
+        raise ValueError(f"reviewer {reviewer!r} is not a GitHub handle")
+    try:
+        datetime.date.fromisoformat(date)
+    except (TypeError, ValueError):
+        raise ValueError(f"review date {date!r} is not YYYY-MM-DD") from None
+    name = Path(sent).name
+    sent_cols, sent_rows = read_rows(sent)
+    back_cols, back_rows = read_rows(returned)
+    if set(back_cols) != set(sent_cols):
+        raise ValueError(f"{name}: the returned sheet's columns are not the sent sheet's")
+    by_id, back = {r["row"]: r for r in spec["rows"]}, {}
+    for f in back_rows:
+        if f["row"] in back:
+            raise ValueError(f"{name}: {f['row']} is twice in the returned sheet")
+        back[f["row"]] = f
+    if set(back) != {s["row"] for s in sent_rows} or len(sent_rows) != len(back):
+        raise ValueError(f"{name}: the returned sheet's rows are not the sent sheet's")
     got = {}
-    for row, f in filled.items():
-        r = by_row.get(row)
-        if r is None or f["rule"] != r["rule"] or f["doc_id"] != r["doc_id"]:
-            raise ValueError(f"{row}: the sheet's row does not match the fixtures file")
+    for s in sent_rows:
+        r, f = by_id.get(s["row"]), back[s["row"]]
+        if r is None or s["rule"] != r["rule"] or s["doc_id"] != r["doc_id"]:
+            raise ValueError(f"{s['row']}: the sheet's row does not match the fixtures file")
+        changed = [c for c in sent_cols if c not in READER_COLUMNS and f[c] != s[c]]
+        if changed:
+            raise ValueError(f"{s['row']}: the returned sheet changes {', '.join(changed)}")
         label = (f.get("label") or "").strip().lower()
         if label and label not in LABELS:
-            raise ValueError(f"{row}: label {label!r} is not one of {', '.join(LABELS)}")
-        got[row] = label or None
+            raise ValueError(f"{s['row']}: label {label!r} is not one of {', '.join(LABELS)}")
+        got[s["row"]] = label or None
+    record = {"sheet": name, "reviewer": reviewer, "review_date": date, "sent_sha256": file_sha256(sent),
+              "returned_sha256": file_sha256(returned), "fixtures_rows_sha256": rows_sha256(spec),
+              "rows": [s["row"] for s in sent_rows],
+              "labels": dict(collections.Counter(v or "not read" for v in got.values()))}
+    return got, record
+
+
+def labels(spec, sheets):
+    """Copies the labels of the returned sheets into spec. sheets: [(sent, returned, reviewer, date)]. Every sheet is
+    checked (review) before any label is copied; a row on two sheets stops it too. A row on none of the sheets keeps its
+    label. Records each sheet in spec["meta"]["reviews"], replacing an earlier record of the same sent sheet, and returns
+    the label counts over all of spec's rows."""
+    got, records = {}, []
+    for sent, returned, reviewer, date in sheets:
+        one, record = review(spec, sent, returned, reviewer, date)
+        twice = sorted(set(one) & set(got))
+        if twice:
+            raise ValueError(f"{twice[0]}: on two sheets")
+        got.update(one)
+        records.append(record)
+    by_id = {r["row"]: r for r in spec["rows"]}
     for row, label in got.items():
-        by_row[row]["label"] = label
+        by_id[row]["label"] = label
+    names = {r["sheet"] for r in records}
+    kept = [r for r in spec["meta"].get("reviews") or [] if r["sheet"] not in names]
+    spec["meta"]["reviews"] = kept + records
     return dict(collections.Counter(r["label"] or "not read" for r in spec["rows"]))
 
 
@@ -302,17 +364,20 @@ def main(argv=None):
     c.add_argument("fixtures")
     lb = sub.add_parser("labels")
     lb.add_argument("fixtures")
-    lb.add_argument("sheet", nargs="+")
+    lb.add_argument("--sheet", nargs=4, action="append", required=True,
+                    metavar=("SENT", "RETURNED", "REVIEWER", "DATE"))
     a = ap.parse_args(argv)
     t0 = time.monotonic()
     if a.mode == "labels":
         with open(a.fixtures, encoding="utf-8") as fh:
             spec = json.load(fh)
-        counts = labels(spec, a.sheet)
+        counts = labels(spec, [tuple(s) for s in a.sheet])
         spec["meta"]["labels"] = counts
         with open(a.fixtures, "w", encoding="utf-8") as fh:
             json.dump(spec, fh, indent=1)
-        print(json.dumps({"labels": counts}))
+        print(json.dumps({"labels": counts, "reviews": [{k: r[k] for k in ("sheet", "reviewer", "review_date",
+                                                                          "labels")} for r in spec["meta"]["reviews"]],
+                          "seconds": round(time.monotonic() - t0, 2)}))
         return 0
     clean = cc.load_clean(a.clean_py)
     if a.mode == "check":

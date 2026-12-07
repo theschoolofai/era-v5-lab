@@ -18,8 +18,8 @@ No cleaner, pipeline or pack-table file changes here; the rules go into cleaner 
 | Gold sets | `teams/01-data-a/gold/*_gold.csv` and `teams/02-data-b/gold/*_gold.csv`, read against the week-1 pack files `<pack>.parquet` that the harm tests read (`spec_v1_3/scripts/run_current_harm.py --packs`) |
 | Nepali | FineWeb-2 `data/npi_Deva/train/000_00000.parquet` at `af9c1333` (row groups 0 and 1748 of 3,496, read by HTTP range); IndicCorpV2 `data/ne.txt` at `2d7285e6` (eight 1 MiB ranges, cut to whole lines). These are `ind-ne-fw2` and `ind-ne-indiccorp` in `source_list_v1_files*.csv` |
 | New IndicCorp packs | IndicCorpV2 at `2d7285e6`, the files `source_list_v1_files.csv` lists: `pa.txt`, `ne.txt`, `as.txt`, `mai.txt`, `gom.txt`, `bd.txt` (brx), eight 1 MiB ranges each, cut to whole lines (one `gom.txt` range lies inside a line longer than 1 MiB and is read on to 2 MiB); `dg.txt` (doi), the whole file (1.4 MB) |
-| Cleaner v1.3 | `teams/01-data-a/spec_v1_3/clean.py`, sha256 `5136c82d1fdd663f…`. The runs loaded a copy with the same sha256. On sample v0's 38 packs, v1.4 (#1450) differs only where it maps `U+202F` to a plain space: 34 documents in en-dclm, 7 in math-finemath, 16 in sci-finepdfs |
-| Code | main `26d9855d`; scripts `count_raw_byte_chars.py` (`c2a8eb27…`), `count_after_clean.py` (`5df4f6b6…`), `c1_vedic_gold.py` (`e9e352eb…`), `gold_exposure.py` (`75cc4cd8…`), `nepali_sample.py` (`5a943375…`), `nepali_nnbsp_context.py` (`6c8ba310…`), `zwsp_contexts.py` (`84658fcd…`), `range_read.py` (`8a447c94…`; the range runs were made with `3267684a…`, before the end check below, and rerun with `8a447c94…`), `joiner_trace.py` (`53ba9a31…`), `candidate_rules.py` (`7e2b3ede…`), `harm_candidates.py` (`ba6002b4…`), `c1r_option2_count.py` (`74f217b0…`), `joiner_check_candidates.py` (`3e1af155…`), `c1_controls.py` (`654ec8ef…`), `fixtures_team1.py` (`6e6ccea8…`), `c1_repair_option1.py` (`ab335ac2…`), `c1r_protection_check.py` (`15493dfb…`); `teams/01-data-a/harmtest/harm_test.py` (`4dcc04bf…`), imported, not changed |
+| Cleaner v1.3 | `teams/01-data-a/spec_v1_3/clean.py`, sha256 `5136c82d1fdd663f…`. The runs loaded a copy with the same sha256. Cleaner v1.4 (#1450) adds the `U+202F` cards (on sample v0's 38 packs they change 34 documents in en-dclm, 7 in math-finemath, 16 in sci-finepdfs) and, from its commit `733c7399` (`clean.py` `82346075…`), the C1 repair cards `DA-A3-003` and `DA-A3-004` from `C1RP` |
+| Code | main `26d9855d`; scripts `count_raw_byte_chars.py` (`c2a8eb27…`), `count_after_clean.py` (`5df4f6b6…`), `c1_vedic_gold.py` (`e9e352eb…`), `gold_exposure.py` (`75cc4cd8…`), `nepali_sample.py` (`5a943375…`), `nepali_nnbsp_context.py` (`6c8ba310…`), `zwsp_contexts.py` (`84658fcd…`), `range_read.py` (`8a447c94…`; the range runs were made with `3267684a…`, before the end check below, and rerun with `8a447c94…`), `joiner_trace.py` (`53ba9a31…`), `candidate_rules.py` (`7e2b3ede…`), `harm_candidates.py` (`ba6002b4…`), `c1r_option2_count.py` (`74f217b0…`), `joiner_check_candidates.py` (`3e1af155…`), `c1_controls.py` (`654ec8ef…`), `fixtures_team1.py` (`73504fc5…`), `c1_repair_option1.py` (`ab335ac2…`), `c1r_protection_check.py` (`15493dfb…`); `teams/01-data-a/harmtest/harm_test.py` (`4dcc04bf…`), imported, not changed |
 
 **Range reads.** `nepali_sample.py`, `nepali_nnbsp_context.py` and `zwsp_contexts.py` read the HTTP ranges through
 `range_read.py`, as in #1491:
@@ -346,8 +346,17 @@ so the `C1R` rows show `C1RP`'s output. Rebuilt with the ZWJ rows, R001 to R131 
   marked) and an empty label column (right, harm or unsure). It holds document text, so it is kept out of the
   repository. The readers get it in three sheets by family, with the `C1R`, ZWJ and `NNBSP` rows: English 42 (with the
   action row), math 36 (with the ZWJ rows) and science 16. The `C1R2` rows are not read (option 2 is not adopted).
-- **`labels` copies the readers' labels** (not the notes) from one or more filled sheets into `fixtures_team1.json`; a
-  sheet may hold only some of the rows, and a row on no sheet given keeps its label. No row is labelled yet.
+- **`labels` copies the readers' labels** (not the notes) into `fixtures_team1.json`. Each sheet is given as sent, as
+  returned, with the reviewer's GitHub handle and the review date; a sheet may hold only some of the rows, and a row on
+  no sheet given keeps its label.
+  - **The returned rows must be the rows sent.** Every column but label and note must equal the sent sheet's (cells
+    compared as parsed, so re-quoting does not matter), with no row missing or added; any difference stops the import
+    before a label is copied.
+  - **What is recorded, per sheet,** in the meta's `reviews`: the reviewer's handle, the review date, the sha256 of the
+    sheet as sent and as returned, its row ids, its label counts, and the sha256 of the fixtures rows the labels went
+    onto (`fixtures_rows_sha256`, the rows without their labels; `beaf0149…` for this file).
+  - **The sheets as sent** (sha256 `50f47c12…` English, `b9736893…` math, `38f588d8…` science) were imported against
+    themselves on a copy of this file: all 94 rows match (`labels_sent_sheets_run.log`). No row is labelled yet.
 
 ## Nepali
 
@@ -429,8 +438,8 @@ Each question as it was asked, then TSAI's answer.
 
 1. Write medicine cards for the answered rules into cleaner v1.4 (#1450), regenerated with the builder, so no file on
    main changes. **Done for `U+202F` in English, math and science** (#1450): `DA-A1-007`, `DA-A1-008` and `DA-A1-009`,
-   with steps 3 and 5 for them. The C1 repair (`C1RP`) is next. The Indic `U+200B` and Nepali `U+202F` rules are Team
-   2's ("Owners") and are not written.
+   with steps 3 and 5 for them. **Done for the C1 repair** (#1450, commit `733c7399`): `DA-A3-003` and `DA-A3-004`
+   from `C1RP`. The Indic `U+200B` and Nepali `U+202F` rules are Team 2's ("Owners", #1529) and are not written.
 2. Harm test as TSAI answered (question 6): a second reader's before-and-after review of changed sample documents
    (`fixtures_team1.py` for Team 1's rules), with ZWNJ and ZWJ counts unchanged (`joiner_check_candidates.py` and
    `joiner_trace.py` on the rules as written). `c1_controls.py check` runs on the C1 rule as written, and a gold-set
@@ -455,7 +464,7 @@ Each question as it was asked, then TSAI's answer.
 | `c1r_option2_count.py` | the 6 gold sets; the same sample-v0 selection, with `C1R`, `C1R2` and `clean()` after each, one document at a time | 10.6 s |
 | `joiner_check_candidates.py` | the same selection; each rule, then `clean()`, one document at a time; difflib only in changed documents that hold a joiner | 19.9 s |
 | `c1_controls.py` | `build`: candidate documents of three packs selected with pyarrow, the rules and `clean()` on each; `check`: the 19 documents read again by doc_id | 6.8 s; 2.0 s |
-| `fixtures_team1.py` | `build`: the same selection, each rule and `clean()` before and after it on each changed document, and `C1RP` on each document with a C1 control for the ZWJ rows; `check`: the rows' documents read again by doc_id | 24.3 s; 4.6 s |
+| `fixtures_team1.py` | `build`: the same selection, each rule and `clean()` before and after it on each changed document, and `C1RP` on each document with a C1 control for the ZWJ rows; `check`: the rows' documents read again by doc_id; `labels`: each returned sheet checked against the sheet as sent and the fixtures, no pack files | 24.3 s; 4.6 s; 0.25 s (the 3 sheets as sent) |
 | `c1r_protection_check.py` | the 517 documents with a C1 control, selected with pyarrow; `C1R` pass by pass and `C1RP` on each, then `clean()` rule by rule on `C1RP`'s output (one document at a time, as they work), checked against `clean()`; difflib (lines, then words, then characters) only where a rule changes a document with a repair | 60.4 s |
 
 From the repository root (`<sample v0>` is the folder holding the 86 parts as `<pack>/<split folder>/part-*.parquet`;
@@ -477,17 +486,18 @@ python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1_controls.py
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1_controls.py check teams/01-data-a/spec_v1_3/clean.py <sample v0> c1_controls.json
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py build teams/01-data-a/spec_v1_3/clean.py <sample v0> fixtures_team1.json <reading sheet.csv>
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py check teams/01-data-a/spec_v1_3/clean.py <sample v0> fixtures_team1.json
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py labels fixtures_team1.json --sheet <sent sheet.csv> <returned sheet.csv> <reviewer> <YYYY-MM-DD>
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1r_protection_check.py teams/01-data-a/spec_v1_3/clean.py <sample v0> c1r_protection_check.json
 ```
 
 `<sci-finepdfs.parquet>` is sci-finepdfs' week-1 pack file, which is not in `<week-1 packs>`. `<reading sheet.csv>` is a
-path outside the repository.
+path outside the repository. `labels` takes one `--sheet` per reading sheet; `<reviewer>` is the reader's GitHub handle.
 
 The logs are `count_run.log`, `after_clean_run.log`, `c1_vedic_gold_run.log`, `gold_exposure_run.log`,
 `nepali_sample_run.log`, `nepali_nnbsp_context_run.log`, `zwsp_contexts_run.log`, `joiner_trace_run.log`,
 `harm_candidates_run.log`, `c1r_option2_count_run.log`, `joiner_check_candidates_run.log`, `c1_controls_build_run.log`,
-`c1_controls_check_run.log`, `fixtures_build_run.log`, `fixtures_check_run.log`, `c1r_protection_check_run.log` and
-`range_rerun_run.log` (the three range scripts again, with `8a447c94…`). No
+`c1_controls_check_run.log`, `fixtures_build_run.log`, `fixtures_check_run.log`, `c1r_protection_check_run.log`,
+`range_rerun_run.log` (the three range scripts again, with `8a447c94…`) and `labels_sent_sheets_run.log`. No
 document text is printed or written, apart from the reading sheet `fixtures_team1.py build` writes outside the
 repository.
 
@@ -506,7 +516,7 @@ Tests of the candidate rules and of the five scripts that check them, on small m
 python3 -I -B -m pytest -q -p no:cacheprovider teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_candidate_rules.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_harm_candidates.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_c1r_option2_count.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_joiner_check_candidates.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_c1_controls.py teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_fixtures_team1.py
 ```
 
-Output in `tests_candidates.txt`: 54 passed.
+Output in `tests_candidates.txt`: 56 passed.
 
 Tests of `C1RP` and its check, on small made-up documents and a stand-in cleaner (no pack files):
 
@@ -526,8 +536,8 @@ Output in `tests_c1r_protection.txt`: 11 passed.
 - **Readers:** the `U+200B` between two letters (Hindi 52, Punjabi 1, Konkani 2) would need readers of those languages
   (Team 2's) before any rule changes them. The 533 after a virama are kept.
 - **The IndicCorp samples are small:** eight 1 MiB ranges per file; Dogri's is the whole file.
-- **Only `U+202F` in English, math and science is in cleaner v1.4** (#1450). The C1 repair (`C1RP`) is not a card in
-  v1.4 yet, and the Indic `U+200B` and Nepali `U+202F` rules (Team 2's) are not written.
+- **Team 2's rules are not in cleaner v1.4 yet.** v1.4 (#1450) has `U+202F` in English, math and science and the C1
+  repair (`DA-A3-003`, `DA-A3-004`); the Indic `U+200B` and Nepali `U+202F` rules (Team 2's, #1529) are not written.
 - **Still open** with TSAI: the three points in "TSAI's answers".
 - **The fixtures are not read yet.** The 94 rows on the three reading sheets (`C1R` 42, its 5 ZWJ rows, `NNBSP` 47) wait
   for an independent reader; `fixtures_team1.json` holds no labels.

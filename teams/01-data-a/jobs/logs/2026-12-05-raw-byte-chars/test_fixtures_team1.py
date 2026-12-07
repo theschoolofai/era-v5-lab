@@ -3,6 +3,7 @@
     python3 -I -B -m pytest -q -p no:cacheprovider teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_fixtures_team1.py
 """
 import csv
+import hashlib
 import importlib.util
 import json
 import sys
@@ -94,27 +95,76 @@ def test_check_passes_as_built_and_fails_on_a_changed_document(tmp_path, capsys)
     assert [line.split()[1] for line in failed] == ["R002", "R003", "R006"]
 
 
+def write_sheet_rows(path, rows, quoting=csv.QUOTE_MINIMAL):
+    with open(path, "w", encoding="utf-8-sig", newline="") as fh:   # csv's own CRLF and quoting, as the tool exports
+        w = csv.DictWriter(fh, fx.COLUMNS, quoting=quoting)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def sent_and_returned(tmp_path, name, rows, filled=None, quoting=csv.QUOTE_MINIMAL):
+    """Writes the sheet as sent and as returned, with filled = {row: {column: value}} changed in the returned one."""
+    sent, back = tmp_path / f"{name}.csv", tmp_path / f"{name}_returned.csv"
+    write_sheet_rows(sent, rows)
+    write_sheet_rows(back, [dict(r, **(filled or {}).get(r["row"], {})) for r in rows], quoting)
+    return str(sent), str(back)
+
+
 def test_labels_are_copied_checked_and_counted(tmp_path):
     _, _, fixtures, sheet = built(tmp_path)
     rows = read_sheet(sheet)
-    rows[0]["label"], rows[1]["label"], rows[1]["note"] = "right", " Harm ", "a note stays in the sheet"
-    with open(sheet, "w", encoding="utf-8-sig", newline="") as fh:
-        w = csv.DictWriter(fh, fx.COLUMNS)
-        w.writeheader()
-        w.writerows(rows)
-    assert fx.main(["labels", str(fixtures), str(sheet)]) == 0
+    sent, back = sent_and_returned(tmp_path, "all", rows, {
+        "R001": {"label": "right"}, "R002": {"label": " Harm ", "note": "a note stays in the sheet"}})
+    assert fx.main(["labels", str(fixtures), "--sheet", sent, back, "reader-1", "2026-12-07"]) == 0
     raw = fixtures.read_text(encoding="utf-8")
     spec = json.loads(raw)
     assert [r["label"] for r in spec["rows"]][:3] == ["right", "harm", None]
     assert spec["meta"]["labels"] == {"right": 1, "harm": 1, "not read": 7}
     assert "a note" not in raw
-    rows[2]["label"] = "maybe"
-    with open(sheet, "w", encoding="utf-8-sig", newline="") as fh:
-        w = csv.DictWriter(fh, fx.COLUMNS)
-        w.writeheader()
-        w.writerows(rows)
+    sent, back = sent_and_returned(tmp_path, "all", rows, {"R003": {"label": "maybe"}})
     with pytest.raises(ValueError, match="R003"):
-        fx.labels(spec, sheet)
+        fx.labels(spec, [(sent, back, "reader-1", "2026-12-07")])
+
+
+def test_labels_record_who_reviewed_which_sheet_and_its_hashes(tmp_path):
+    _, _, fixtures, sheet = built(tmp_path)
+    rows = read_sheet(sheet)
+    spec = json.loads(fixtures.read_text(encoding="utf-8"))
+    before = fx.rows_sha256(spec)
+    sent, back = sent_and_returned(tmp_path, "math", rows, {"R009": {"label": "right"}})
+    fx.labels(spec, [(sent, back, "reader-1", "2026-12-07")])
+    (rec,) = spec["meta"]["reviews"]
+    assert rec == {"sheet": "math.csv", "reviewer": "reader-1", "review_date": "2026-12-07",
+                   "sent_sha256": hashlib.sha256(Path(sent).read_bytes()).hexdigest(),
+                   "returned_sha256": hashlib.sha256(Path(back).read_bytes()).hexdigest(),
+                   "fixtures_rows_sha256": before, "rows": [f"R{i:03d}" for i in range(1, 10)],
+                   "labels": {"not read": 8, "right": 1}}
+    assert fx.rows_sha256(spec) == before                  # labels do not change the rows' hash
+    sent, back = sent_and_returned(tmp_path, "math", rows, {"R009": {"label": "harm"}})
+    fx.labels(spec, [(sent, back, "reader-2", "2026-12-08")])
+    assert [(r["reviewer"], r["labels"]) for r in spec["meta"]["reviews"]] == [("reader-2", {"not read": 8, "harm": 1})]
+    for reviewer, date, why in [("Jane Doe", "2026-12-07", "not a GitHub handle"), ("reader-1", "7 Dec", "YYYY-MM-DD")]:
+        with pytest.raises(ValueError, match=why):
+            fx.labels(spec, [(sent, back, reviewer, date)])
+
+
+def test_labels_refuse_a_changed_cell_or_row_and_copy_nothing(tmp_path):
+    _, _, fixtures, sheet = built(tmp_path)
+    rows = read_sheet(sheet)
+    spec = json.loads(fixtures.read_text(encoding="utf-8"))
+    for filled, why in [({"R002": {"after": rows[1]["after"] + "x"}}, "R002: the returned sheet changes after"),
+                        ({"R004": {"before": "", "v13_action": "keep"}}, "R004: the returned sheet changes before, "
+                                                                         "v13_action")]:
+        sent, back = sent_and_returned(tmp_path, "all", rows, dict(filled, R001={"label": "right"}))
+        with pytest.raises(ValueError, match=why):
+            fx.labels(spec, [(sent, back, "reader-1", "2026-12-07")])
+    sent, _ = sent_and_returned(tmp_path, "all", rows)
+    _, short = sent_and_returned(tmp_path, "short", rows[:-1])
+    with pytest.raises(ValueError, match="rows are not the sent sheet's"):
+        fx.labels(spec, [(sent, short, "reader-1", "2026-12-07")])
+    assert all(r["label"] is None for r in spec["rows"]) and "reviews" not in spec["meta"]
+    sent, back = sent_and_returned(tmp_path, "all", rows, {"R001": {"label": "right"}}, quoting=csv.QUOTE_ALL)
+    assert fx.labels(spec, [(sent, back, "reader-1", "2026-12-07")])["right"] == 1   # other quoting, same cells
 
 
 def test_build_adds_a_row_for_each_restored_joiner(tmp_path):
@@ -131,46 +181,37 @@ def test_build_adds_a_row_for_each_restored_joiner(tmp_path):
     assert fx.main(["check", clean_py, root, str(fixtures)]) == 0
 
 
-def write_sheet_rows(path, rows):
-    with open(path, "w", encoding="utf-8-sig", newline="") as fh:   # csv's own CRLF and quoting, as the tool exports
-        w = csv.DictWriter(fh, fx.COLUMNS)
-        w.writeheader()
-        w.writerows(rows)
-
-
 def test_labels_come_from_partial_sheets_and_other_rows_keep_theirs(tmp_path):
     _, _, fixtures, sheet = built(tmp_path)
     rows = read_sheet(sheet)
-    rows[0]["label"], rows[8]["label"] = "right", "unsure"
-    first, second = tmp_path / "first.csv", tmp_path / "second.csv"
-    write_sheet_rows(first, rows[:4])
-    write_sheet_rows(second, rows[4:])
-    assert b"\r\n" in first.read_bytes() and first.read_bytes().startswith(b"\xef\xbb\xbf")
-    assert fx.main(["labels", str(fixtures), str(first), str(second)]) == 0
+    s1, b1 = sent_and_returned(tmp_path, "first", rows[:4], {"R001": {"label": "right"}})
+    s2, b2 = sent_and_returned(tmp_path, "second", rows[4:], {"R009": {"label": "unsure"}})
+    assert b"\r\n" in Path(b1).read_bytes() and Path(b1).read_bytes().startswith(b"\xef\xbb\xbf")
+    assert fx.main(["labels", str(fixtures), "--sheet", s1, b1, "reader-1", "2026-12-07",
+                    "--sheet", s2, b2, "reader-2", "2026-12-07"]) == 0
     spec = json.loads(fixtures.read_text(encoding="utf-8"))
     assert [r["label"] for r in spec["rows"]] == ["right"] + [None] * 7 + ["unsure"]
     assert spec["meta"]["labels"] == {"right": 1, "not read": 7, "unsure": 1}
-    rows[0]["label"] = "harm"
-    write_sheet_rows(first, rows[:4])
-    assert fx.main(["labels", str(fixtures), str(first)]) == 0
+    s1, b1 = sent_and_returned(tmp_path, "first", rows[:4], {"R001": {"label": "harm"}})
+    assert fx.main(["labels", str(fixtures), "--sheet", s1, b1, "reader-1", "2026-12-08"]) == 0
     spec = json.loads(fixtures.read_text(encoding="utf-8"))
     assert [r["label"] for r in spec["rows"]] == ["harm"] + [None] * 7 + ["unsure"]
+    assert [(r["sheet"], r["review_date"]) for r in spec["meta"]["reviews"]] == [("second.csv", "2026-12-07"),
+                                                                                  ("first.csv", "2026-12-08")]
 
 
 def test_labels_refuse_a_row_on_two_sheets_or_not_in_the_fixtures_and_copy_nothing(tmp_path):
     _, _, fixtures, sheet = built(tmp_path)
     rows = read_sheet(sheet)
-    rows[0]["label"] = "right"
-    first, second = tmp_path / "first.csv", tmp_path / "second.csv"
-    write_sheet_rows(first, rows[:2])
-    write_sheet_rows(second, rows[1:3])
     spec = json.loads(fixtures.read_text(encoding="utf-8"))
+    s1, b1 = sent_and_returned(tmp_path, "first", rows[:2], {"R001": {"label": "right"}})
+    s2, b2 = sent_and_returned(tmp_path, "second", rows[1:3])
     with pytest.raises(ValueError, match="R002: on two sheets"):
-        fx.labels(spec, [first, second])
-    write_sheet_rows(second, [dict(rows[2], row="R999")])
+        fx.labels(spec, [(s1, b1, "reader-1", "2026-12-07"), (s2, b2, "reader-2", "2026-12-07")])
+    s2, b2 = sent_and_returned(tmp_path, "second", [dict(rows[2], row="R999")])
     with pytest.raises(ValueError, match="R999"):
-        fx.labels(spec, [first, second])
-    assert all(r["label"] is None for r in spec["rows"])
+        fx.labels(spec, [(s1, b1, "reader-1", "2026-12-07"), (s2, b2, "reader-2", "2026-12-07")])
+    assert all(r["label"] is None for r in spec["rows"]) and "reviews" not in spec["meta"]
 
 
 def test_shown_marks_invisible_characters():
