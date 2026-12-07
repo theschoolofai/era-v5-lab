@@ -263,6 +263,54 @@ def nemotron_chat(row: dict) -> list[dict]:
     return messages
 
 
+def _literal_turn_mask(row: dict, n_turns: int, roles: list[str]) -> list[bool]:
+    """metadata.train_turns_mask of a Chat-v4 row as booleans, one per ORIGINAL message. Fails closed (Skip): missing, not a list,
+    wrong length, an entry that is not a literal boolean (True/False, or the integers 1/0), or a non-assistant turn marked as a target."""
+    meta = row.get("metadata")
+    mask = meta.get("train_turns_mask") if isinstance(meta, dict) else None
+    if not isinstance(mask, list):
+        raise Skip("train_turns_mask missing or not a list")
+    if len(mask) != n_turns:
+        raise Skip(f"train_turns_mask has {len(mask)} entries for {n_turns} messages")
+    out = []
+    for i, (m, role) in enumerate(zip(mask, roles)):
+        if m is True or m is False:
+            flag = m
+        elif type(m) is int and m in (0, 1):
+            flag = bool(m)
+        else:
+            raise Skip(f"train_turns_mask[{i}] is not a boolean ({m!r})")
+        if flag and role != "assistant":
+            raise Skip(f"train_turns_mask[{i}] marks a {role} turn as a target")
+        out.append(flag)
+    return out
+
+
+def nemotron_chat_v4(row: dict) -> list[dict]:
+    """Nemotron Chat-v4: nemotron_chat plus the source turn mask. Every message keeps `turn`, its ORIGINAL index in row["messages"]
+    (None for a message the adapter injects: the tools system turn); every assistant message carries `train`, the source mask value.
+    The empty-system drop and the tools insert shift the rendered position of a turn, never its identity."""
+    source = row["messages"]
+    flags = _literal_turn_mask(row, len(source), [m["role"] for m in source])
+    kept: list[tuple[int, dict]] = []
+    messages = nemotron_chat({**row, "messages": source, "tools": None})
+    # nemotron_chat drops empty system turns only, so the kept originals are the others in order
+    originals = [i for i, m in enumerate(source) if not (m["role"] == "system" and not _text(m.get("content")).strip())]
+    if len(originals) != len(messages):
+        raise AssertionError("adapter and source turns disagree")
+    for i, m in zip(originals, messages):
+        m["turn"] = i
+        if m["role"] == "assistant":
+            m["train"] = flags[i]
+    if row.get("tools"):
+        tools = tools_json(row["tools"])
+        if messages and messages[0]["role"] == "system":
+            messages[0] = {**messages[0], "content": f"{messages[0]['content']}\n\nTools:\n{tools}"}
+        else:
+            messages.insert(0, {"role": "system", "content": f"Tools:\n{tools}", "turn": None})
+    return messages
+
+
 def xlam_function_calling(row: dict) -> list[dict]:
     """Salesforce xLAM: `query`, `tools` and `answers` (the last two are JSON text). One user turn, one assistant turn of tool calls."""
     try:
@@ -605,6 +653,12 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-dolly-15k": (dolly, "", ("file", "databricks-dolly-15k.jsonl"), None, ""),
 }
 
+CHAT_V4_SET = "sft-chat-nemotron-chat-v4"
+CHAT_V4_ENTRY = (nemotron_chat_v4, "uuid", ("file", "data/train.jsonl"), None,
+                 "rows with metadata.train_turns_mask only; a missing or malformed mask refuses the row")
+if LICENCE_TABLE.exists() and f"| {CHAT_V4_SET} |" in LICENCE_TABLE.read_text(encoding="utf-8"):
+    ADAPTERS[CHAT_V4_SET] = CHAT_V4_ENTRY   # registered only once its Stage 1 licence row exists (convert refuses a set without one)
+
 
 # --- licence table ---------------------------------------------------------------------------
 
@@ -627,10 +681,12 @@ def check_allowed(row: dict) -> None:
 
 # --- one row -> one sample -------------------------------------------------------------------
 
-def train_spans(text: str) -> list[tuple[int, int]]:
+def train_spans(text: str, messages: list[dict] | None = None) -> list[tuple[int, int]]:
     """Character spans SFT trains on: each assistant body plus its <|im_end|>.
 
-    Content can never hold a chat marker (render rejects it), so the markers are unambiguous.
+    Content can never hold a chat marker (render rejects it), so the markers are unambiguous. With `messages`, an assistant message
+    whose `train` is False (a Chat-v4 source turn the mask excludes) stays in the text as context and gets no span; the i-th span
+    belongs to the i-th assistant message, whatever the system turns the adapter dropped or injected.
     """
     spans, pos = [], 0
     while (start := text.find(ASSISTANT_HEAD, pos)) >= 0:
@@ -638,6 +694,11 @@ def train_spans(text: str) -> list[tuple[int, int]]:
         end = text.index(T["im_end"], start) + len(T["im_end"])
         spans.append((start, end))
         pos = end
+    if messages is not None:
+        owners = [m for m in messages if m.get("role") == "assistant"]
+        if len(owners) != len(spans):
+            raise AssertionError(f"{len(spans)} assistant spans for {len(owners)} assistant messages")
+        spans = [sp for sp, m in zip(spans, owners) if m.get("train", True)]
     return spans
 
 
@@ -687,7 +748,7 @@ def finish_row(messages: list[dict], segment_tokens: Iterable[int]) -> tuple[str
         text.encode("utf-8")
     except UnicodeEncodeError:
         raise Skip("text has a lone surrogate (not valid UTF-8)") from None
-    spans = train_spans(text)
+    spans = train_spans(text, messages)
     if any(end - start == len(T["im_end"]) for start, end in spans):
         raise Skip("empty assistant turn")
     return effort, text, spans
@@ -746,6 +807,7 @@ def convert(
     scanned = taken = tokens = trained = 0
     last_report = time.monotonic()
     source = iter(enumerate(rows))
+    turn_ids: dict[int, list | None] = {}   # row index -> ORIGINAL source indices of the assistant turns that are targets (Chat-v4)
     finished = False
     while not finished:
         chunk: list[tuple[int, dict]] = []
@@ -776,6 +838,7 @@ def convert(
                     messages = adapter(row)
                 except (KeyError, TypeError, AttributeError) as exc:
                     raise Skip(f"missing or malformed field ({type(exc).__name__})") from None
+                turn_ids[index] = [m.get("turn") for m in messages if m["role"] == "assistant" and m.get("train", True)] if any("turn" in m for m in messages) else None
                 prepared.append((index, row, messages, prepare_row(messages), None))
             except Skip as exc:
                 prepared.append((index, row, None, [], str(exc)))
@@ -801,6 +864,8 @@ def convert(
             if id_field:
                 sample["source_id"] = row.get(id_field)
             sample.update(effort=effort, text=text, train_spans=[list(s) for s in spans])
+            if turn_ids.get(index) is not None:
+                sample["train_turns"] = turn_ids[index]
             if tok:
                 enc = next(encodings)
                 sample["input_ids"] = enc.ids
