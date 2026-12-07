@@ -496,6 +496,10 @@ def _clean_job(clean_dir, clean_config, record, split, part):
     if not (cleaned.get("minhash") or {}).get("files"):
         raise Stop(f"{job_path}: the clean job recorded no MinHash signature files for {split}/{part}, though "
                    f"{clean_config.name} has minhash on")
+    report = clean_dir / "reports" / split / f"{part}.json"
+    if report.is_file():  # the cleaner's drops by rule, for part_invariants.py --store (every reason named, Capstone 6)
+        rules = read_json(report, "the part's cleaning report").get("rule_counts") or {}
+        cleaned = {**cleaned, "rule_drops": {r: c["drop"] for r, c in sorted(rules.items()) if isinstance(c, dict) and c.get("drop")}}
     return job_path, job, cleaned
 
 
@@ -511,25 +515,33 @@ def _clean_record(job, job_path, cleaned, clean_config, split, part):
         if wrong:
             raise Stop(f"{split}/{part}: the clean job's claim gives {', '.join(f'{k} {claim.get(k)!r}' for k in wrong)}, "
                        f"its part entry {', '.join(f'{k} {want[k]!r}' for k in wrong)}")
-    summary = {k: cleaned[k] for k in ("status", "input_rows", "output_rows", "actions", "drop_reasons", "quarantined", "minhash")
+    summary = {k: cleaned[k] for k in ("status", "input_rows", "output_rows", "actions", "rule_drops", "drop_reasons", "quarantined", "minhash")
                if k in cleaned}
     clean_record = {"clean_py_sha256": job["clean_sha256"], "status": cleaned.get("status"),
                     "config_sha256": job["config_sha256"], "cleaned_part_sha256": cleaned["output_sha256"], "summary": summary,
                     "scope": scope}
     if claim is not None:  # the part manifest records the clean mode and the claim the raw part was checked against
         clean_record["claim"] = {k: claim.get(k) for k in ("schema", "part", "sha256", "bytes", "rows")}
+        if "piece_sha256" in claim:  # a .txt piece's own bytes as downloaded (teams/04-ke2/txt_pieces, TSAI on #1511)
+            piece = claim["piece_sha256"]  # optional; when the key is there it must be 64 lowercase hex (null and lists too)
+            if not (isinstance(piece, str) and len(piece) == 64 and all(c in "0123456789abcdef" for c in piece)):
+                raise Stop(f"{split}/{part}: the clean job's claim has a piece_sha256 that is not a lowercase hex sha256")
+            clean_record["claim"]["piece_sha256"] = piece  # stream_v1's done_record() reads it from here
     return clean_record
 
 
-def part_manifest(info, tokenizer_sha256, cleaning_pipeline_sha256, minhash=None):
+def part_manifest(info, tokenizer_sha256, cleaning_pipeline_sha256, minhash=None, dictionary_sha256=None, encoder_sha256=None):
     """The part manifest the shard stage writes for a streamed part (with or without a shard): what traces the part to its
     raw file once that file is deleted, and the slot reconcile_drop_list.py fills with the drop list applied to it."""
-    return {"schema": PART_SCHEMA, "mode": "streaming", "part": {k: info["part"][k] for k in ("split", "part", "pack_id")},
+    out = {"schema": PART_SCHEMA, "mode": "streaming", "part": {k: info["part"][k] for k in ("split", "part", "pack_id")},
             "raw_input": info["raw_input"], "clean": info["clean"],
             "f2": {k: v for k, v in info["f2"].items() if k != "dropped"}, "final": info["final"],
             "tokenizer_sha256": tokenizer_sha256, "cleaning_pipeline_sha256": cleaning_pipeline_sha256,
             "deferred": dict(info["deferred"]), "minhash": minhash or {"files": {}},
             "drop_list": {"sha256": "", "status": DEFERRED}}
+    if dictionary_sha256 is not None:  # dictionary mode: the dictionary and the encoder binary that made the ids (tokenizer_sha256 is then the dictionary's too)
+        out["dictionary_sha256"], out["encoder_sha256"] = dictionary_sha256, encoder_sha256
+    return out
 
 
 def part_manifest_path(out, split, part):

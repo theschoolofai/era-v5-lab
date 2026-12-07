@@ -25,11 +25,12 @@ from week2.artifacts import Artifacts, TOKENIZER_RELEASES, sha256
 from week2.config import load, load_runtime, merge, validate
 from week2.data import DocumentWindows, BatchStream
 from week2.model import LanguageModel
-from week2.evaluation import EVAL_BATCH_TOKENS, evaluate, token_nll
+from week2.evaluation import evaluate, token_nll
 from week2.optim import Optimizers, build_optimizer, describe, lr_scale, router_on_adamw, saved_router_optimizer, set_lr_scale
 from week2 import tst as tst_mod
 from week2.team7_checkpoints import CheckpointProgress, write_native_checkpoint
 from week2.precommit import claim_for_start
+from week2.attempt import attempt_record
 from week2 import mixture_source
 
 
@@ -301,6 +302,12 @@ def main():
     p.add_argument("--growth-key", help="Stage key in the frozen study")
     p.add_argument("--prepare-only", action="store_true", help="Publish an untrained native step-zero template; no evaluation or updates")
     p.add_argument("--seed", type=int)
+    p.add_argument(
+        "--eval-batch-tokens",
+        type=int,
+        required=True,
+        help="Token budget for each held-out scoring batch (no default; report the value used)",
+    )
     p.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     p.add_argument(
         "--consolidate-step-checks",
@@ -388,6 +395,8 @@ def main():
     p.add_argument("--puzzle-arm", type=Path, help="Sealed A-D arm descriptor, retained on resume")
     p.add_argument("--from-step", type=int, help="Restore exactly this committed step; never fall back")
     args = p.parse_args()
+    if args.eval_batch_tokens < 1:
+        p.error("--eval-batch-tokens must be at least 1; there is no default")
     rollback_requested = args.from_step is not None
     if rollback_requested:
         if args.from_step < 0:
@@ -753,6 +762,7 @@ def main():
         "sources": sources,
         "device": str(device),
         "torch": str(torch.__version__),
+        "eval_batch_tokens": args.eval_batch_tokens,
         "smoke": args.smoke,
         "consolidate_step_checks": args.consolidate_step_checks,
     }
@@ -933,6 +943,7 @@ def main():
     last_requested_step = None
     tokens = 0
     rollback_events = []
+    source_attempt = None
 
     def checkpoint_exit(code, cause, detail):
         print(detail, file=sys.stderr)
@@ -952,6 +963,7 @@ def main():
         trace = checkpoint["trace"]
         ntp_trace = checkpoint["ntp_trace"]
         rows = checkpoint["rows"]
+        source_attempt = checkpoint.get("attempt")
         resumed_seconds = checkpoint["wall_seconds"]
         if growth_stage is not None and tuple(checkpoint.get("route_window", (0, 0))) != route_window:
             p.error("Checkpoint protection window differs")
@@ -1008,6 +1020,7 @@ def main():
         trace = history["trace"]
         ntp_trace = history["ntp_trace"]
         rows = history["rows"]
+        source_attempt = history.get("attempt")
         resumed_seconds = history["wall_seconds"]
         if growth_stage is not None:
             saved_growth = history.get('growth_native')
@@ -1037,6 +1050,16 @@ def main():
         manifest["team7_checkpoint"].update({"branch": checkpointer.branch, "restore": info})
         manifest["rollback_events"] = rollback_events
         (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
+
+    # Resolve lineage only after restore, before opening writers or training.
+    # Existing rows keep their producer IDs; new rows receive this invocation's ID.
+    attempt = attempt_record(
+        rows, completed,
+        "rollback" if rollback_requested else "resume" if checkpoint is not None or args.resume_committed else "fresh",
+        source_attempt, stage_initializer=bool(args.growth_initial or args.puzzle_initial),
+    )
+    manifest["attempt"] = attempt
+    (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
 
     if checkpoint is not None:
         tokens = sum(row.get("train/scored_tokens", 0) for row in rows)
@@ -1071,6 +1094,7 @@ def main():
         progress.history = {
             "trace": trace, "ntp_trace": ntp_trace, "rows": rows,
             "rollback_events": rollback_events,
+            "attempt": dict(attempt),
             "wall_seconds": resumed_seconds + time.perf_counter() - started,
         }
         window = getattr(model, "_route_window", None)
@@ -1158,9 +1182,10 @@ def main():
             row = dict(
                 step=0,
                 **evaluate(
-                    model, val, 1, device, amp, max_batch_tokens=EVAL_BATCH_TOKENS
+                    model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens
                 ),
             )
+            row["attempt_id"] = attempt["id"]
             rows.append(row)
             log(row)
             if device.type == "cuda":
@@ -1410,13 +1435,14 @@ def main():
             ):
                 row.update(
                     evaluate(
-                        model, val, 1, device, amp, max_batch_tokens=EVAL_BATCH_TOKENS
+                        model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens
                     )
                 )
                 if device.type == "cuda":
                     torch.cuda.empty_cache()  # execution-only (TSAI): free the eval cache so training does not thrash
             if cfg["optim"]["name"] == "muon":
                 row["muon_lr"] = cfg["optim"]["muon_lr"] * scale
+            row["attempt_id"] = attempt["id"]
             rows.append(row)
             log(row)
             if stop_signal is not None:
@@ -1482,6 +1508,7 @@ def main():
                     "identity_sha256": identity_hash,
                     "run_id": run_id,
                     "rollback_events": rollback_events,
+                    "attempt": dict(attempt),
                     "trace": trace,
                     "ntp_trace": ntp_trace,
                     "rows": rows,

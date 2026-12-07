@@ -656,3 +656,19 @@ def test_the_summary_says_h3_is_not_applied_and_an_h3_setting_is_refused(tmp_pat
     assert h3.startswith("not applied") and "hi-en" in h3 and "H1" in h3 and "H2" in h3
     with pytest.raises(gd.Fatal, match="unknown keys.*h3"):
         gd.load_config(gd_config(tmp_path, h3={"matches": "h3_matches.csv", "remove": {"hi-en": True}}))
+
+
+def test_signature_size_counts_each_file_and_the_has_url_file_is_one_byte_per_document(tmp_path, capsys):
+    import signature_size
+    parts = sample()
+    write(tmp_path, parts)
+    sign_all(tmp_path, parts)
+    root = tmp_path / "out/sig"
+    s = signature_size.sizes(root)
+    assert s["parts"] == len(parts) and s["formats"] == {ps.FORMAT: len(parts)}
+    on_disk = sum(f.stat().st_size for f in root.rglob("*") if f.is_file() and ".spool" not in f.parts)
+    assert s["total"] == on_disk == sum(s["bytes"].values())
+    # a .npy file is a 128-byte header and the array: one uint8 per document
+    assert s["bytes"][".url.npy"] == s["documents"] + 128 * s["parts"]
+    assert signature_size.main([str(root)]) == 0
+    assert f"measured {s['bytes']['.url.npy']}" in capsys.readouterr().out

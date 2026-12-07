@@ -570,6 +570,39 @@ def test_the_stage_template_runs_f2_part_not_run_f2_v3():
     assert "teams/01-data-a/pipeline/f2_part.py" in f2["cmd"] and not any("run_f2_v3" in a for a in f2["cmd"])
 
 
+def test_the_stage_template_passes_every_shard_spec_value_as_a_variable(monkeypatch):
+    """TSAI's priority list (6 Dec), item 3: the stage files pass --forced-rows, --forced-start and --forced-placeholders
+    (#1522), and stage values stay variables. The template's shards command must use only run_shards.py's own options, give
+    every required one, and pass every ShardSpec value (verify_shards.add_spec_arguments) as a <...> placeholder that TSAI
+    fills at run time, never a literal."""
+    import argparse
+    import verify_shards
+    template = json.loads((HERE.parents[2] / "02-data-b/pipeline/stages_team1_template.json").read_text(encoding="utf-8"))
+    cmd = next(s for s in template["stages"] if s["name"] == "shards")["cmd"]
+
+    class Parser(Exception):
+        pass
+
+    def capture(self, *args, **kwargs):
+        raise Parser(self)
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", capture)
+    with pytest.raises(Parser) as got:
+        rs.main([])
+    actions = got.value.args[0]._actions
+    known = {s for act in actions for s in act.option_strings}
+    required = {act.option_strings[0] for act in actions if act.required}
+    flags = [x for x in cmd if x.startswith("--")]
+    assert set(flags) <= known, sorted(set(flags) - known)
+    assert required <= set(flags), sorted(required - set(flags))
+    spec = argparse.ArgumentParser(add_help=False)
+    verify_shards.add_spec_arguments(spec)
+    spec_flags = {s for act in spec._actions for s in act.option_strings}
+    assert {"--forced-rows", "--forced-start", "--forced-placeholders"} <= spec_flags <= set(flags)
+    for flag in sorted(spec_flags):
+        value = cmd[cmd.index(flag) + 1]
+        assert value.startswith("<") and value.endswith(">"), (flag, value)
+
+
 # --- TSAI, second note on #1373: the config of record, and dictionary mode --------------------------------------------------
 
 def test_a_streamed_part_made_with_the_config_of_record_keeps_its_signatures(tmp_path, run, table, dictionary):
@@ -668,6 +701,21 @@ def test_a_part_cleaned_by_claim_records_the_mode_and_the_claim(work, cfg, table
     m = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
     assert m["clean"]["scope"] == "streaming (claim)" and m["clean"]["claim"]["sha256"] == m["raw_input"]["sha256"]
     assert m["clean"]["config_sha256"] == sha(cfg)  # the config of record, unchanged by the claim
+
+
+def test_a_txt_pieces_claim_keeps_its_piece_sha256_in_the_part_manifest(work, cfg, table, tmp_path, dictionary):
+    """TSAI on #1511: the sha256 of a .txt piece's own bytes, which the clean job keeps in its claim, is in the part
+    manifest's clean.claim (stream_v1's done_record() reads it from there); a malformed one stops the part."""
+    edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)", claim={**claim_of(work), "piece_sha256": "a" * 64})
+    assert load(work, cfg)["clean"]["claim"]["piece_sha256"] == "a" * 64
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    m = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert m["clean"]["claim"]["piece_sha256"] == "a" * 64
+    for value in ("A" * 64, None, ["a" * 64], {"sha256": "a" * 64}, 7):  # given means validated (Data A on #1511)
+        edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)", claim={**claim_of(work), "piece_sha256": value})
+        with pytest.raises(provenance.Stop, match="piece_sha256 that is not a lowercase hex"):
+            load(work, cfg)
 
 
 def test_a_part_cleaned_from_the_manifest_records_its_scope_and_no_claim(work, cfg):
@@ -799,3 +847,112 @@ def test_a_claimed_part_sharded_with_no_f2_records_its_claim(work, cfg, table, t
     job_path.write_text(json.dumps(job), encoding="utf-8")
     with pytest.raises(provenance.Stop, match="the clean job's claim gives rows 1"):
         provenance.load(work / "00-clean/train/pk-a/part-00000.parquet", cfg.parent.parent / "pipeline_manifest.json", no_f2=True)
+
+
+# --- dictionary mode: tokenizer, dictionary and encoder are three pins in separate fields; the runner's own summary verifies ---------
+
+def _fake_dictionary(root, tok_json, vocab, eos):
+    """A real Dictionary directory (MANIFEST.json with its dictionary_sha256, tokenizer_p1536.json, tables/) around the small test BPE.
+    Only the encoder process is replaced, by StandInEncoder below."""
+    import tokenize_stage as ts
+    root.mkdir()
+    shutil.copy(tok_json, root / "tokenizer_p1536.json")
+    (root / "tables").mkdir()
+    (root / "tables" / "inv.u32").write_bytes(b"\0" * 8)
+    files = {rel: {"bytes": (root / rel).stat().st_size, "sha256": sha(root / rel)} for rel in ("tokenizer_p1536.json", "tables/inv.u32")}
+    m = {"dictionary_version": "test-dictionary", "vocab_size": vocab, "eos_token_id": eos, "files": files}
+    m["dictionary_sha256"] = ts.manifest_digest(m)
+    (root / "MANIFEST.json").write_text(json.dumps(m), encoding="utf-8")
+    return m["dictionary_sha256"]
+
+
+class StandInEncoder:
+    """tokenize_stage.UnitTokenizer without the Rust process: the ids of the test BPE and the EOS, the same call surface the writer and the verifier use."""
+    def __init__(self, dictionary, threads=8, binary=None, eos=True, log_path=None, max_batch_bytes=64 << 20, selfcheck=True, rt_check=False):
+        from tokenizers import Tokenizer
+        self.d, self.binary, self.eos = dictionary, str(binary), eos
+        self.tok = Tokenizer.from_file(str(dictionary.tokenizer_path))
+
+    def encode_batch(self, texts):
+        import numpy as np
+        from tokenize_stage import Doc
+        out = []
+        for t in texts:
+            normed = self.tok.normalizer.normalize_str(t) if self.tok.normalizer is not None else t
+            ids = self.tok.encode(normed).ids + ([self.d.eos_id] if self.eos else [])
+            out.append(Doc(ids=np.array(ids, dtype=np.uint32), n_bytes_nfc=len(normed.encode("utf-8")), n_bytes_raw=len(t.encode("utf-8")), rt_ok=True))
+        return out
+
+    def roundtrip_ok(self, ids, text, doc=None):
+        return True
+
+    def close(self):
+        pass
+
+
+def _byte_table_of(tok_json, folder):
+    """The plain byte table of the test BPE (the files and pin of #1510's export_byte_table.py): row i = the bytes of token i under GPT-2's byte-to-character map; the EOS gets its text."""
+    from tokenizers import Tokenizer
+    import dictionary_stand_in as si
+    to_char = {}   # byte -> the character the byte-level pre-tokenizer shows it as: ByteLevel.alphabet() is those 256 characters in byte order of GPT-2's map
+    printable = list(range(33, 127)) + list(range(161, 173)) + list(range(174, 256))
+    n = 0
+    for b in range(256):
+        to_char[b] = chr(b) if b in printable else chr(256 + n)
+        n += 0 if b in printable else 1
+    from_char = {c: b for b, c in to_char.items()}
+    tok = Tokenizer.from_file(str(tok_json))
+    vocab = tok.get_vocab(with_added_tokens=True)
+    rows = [b""] * len(vocab)
+    for token, i in vocab.items():
+        rows[i] = token.encode("utf-8") if token == "<|endoftext|>" else bytes(from_char[c] for c in token)
+    return folder, si.write_byte_table(folder, rows)
+
+
+def _dictionary_run(monkeypatch, work, cfg, table, tmp_path, tok_json, *extra):
+    import shard_writer
+    import tokenize_stage
+    from tokenizers import Tokenizer
+    monkeypatch.setattr(tokenize_stage, "UnitTokenizer", StandInEncoder)
+    monkeypatch.setattr(shard_writer, "UnitTokenizer", StandInEncoder)
+    tok = Tokenizer.from_file(str(tok_json))
+    vocab, eos = tok.get_vocab_size(with_added_tokens=True), tok.token_to_id("<|endoftext|>")
+    droot = tmp_path / "dictionary_dir"
+    dsha = _fake_dictionary(droot, tok_json, vocab, eos)
+    encoder = tmp_path / "supertok_enc"
+    encoder.write_bytes(b"stand-in for the encoder binary")
+    out = tmp_path / "02-shards-dictionary"
+    btable, bpin = _byte_table_of(tok_json, tmp_path / "byte_table")   # #1536: the ids are decoded through the pinned plain byte table, never the encoder's word
+    code = rs.main(["--input", str(work / "01-f2"), "--manifest", str(cfg.parent.parent / "pipeline_manifest.json"), "--dictionary", str(droot), "--encoder", str(encoder),
+                    "--byte-table", str(btable), "--byte-table-sha256", bpin, "--threads", "1", "--vocab-size", str(vocab), "--eos-id", str(eos), "--tokenizer-sha256", dsha, "--dataset-version", "corpus-v1",
+                    "--pack-table", str(table), "--out", str(out), "--in-process", *extra])
+    return code, out, droot, dsha, sha(encoder), encoder, btable, bpin
+
+
+def test_a_dictionary_mode_summary_verifies_and_keeps_the_three_pins_apart(work, cfg, table, tmp_path, dictionary, monkeypatch):
+    import verify_shards
+    code, out, droot, dsha, esha, encoder, btable, bpin = _dictionary_run(monkeypatch, work, cfg, table, tmp_path, dictionary)
+    assert code == 0
+    summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
+    assert summary["verified"] is True and summary["problems"] == []          # the runner verified its own summary
+    settings = summary["settings"]
+    assert settings["tokenizer_sha256"] == sha(dictionary)                      # the p1536 file inside the dictionary
+    assert settings["dictionary_sha256"] == dsha and settings["encoder_sha256"] == esha
+    assert len({settings["tokenizer_sha256"], settings["dictionary_sha256"], settings["encoder_sha256"]}) == 3
+    manifest = json.loads((out / "pk-a-train-000000.json").read_text(encoding="utf-8"))
+    part = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert manifest["tokenizer_sha256"] == sha(dictionary) and manifest["dictionary_sha256"] == dsha
+    assert part["tokenizer_sha256"] == sha(dictionary) and part["dictionary_sha256"] == dsha and part["encoder_sha256"] == esha
+    import numpy as np
+    header = np.fromfile(out / "pk-a-train-000000.bin", dtype="<i4", count=256)
+    assert header[3:11].astype("<i4").tobytes().hex() == dsha and not header[11:].any()   # header slots 3-10: the dictionary
+    # the verifier on the finished folder, from the summary file, as verify_shards.py's command line does
+    spec = rs.verify_shards.make_spec(summary["settings"]["vocab_size"], summary["settings"]["eos_id"], dsha, summary["settings"]["special_start"])
+    problems, _ = verify_shards.verify(out, None, None, table, summary, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1, byte_table_folder=btable, byte_table_sha256=bpin)
+    assert problems == []
+    # one pin changed in the summary: named, with its field
+    for key, other in (("tokenizer_sha256", "1" * 64), ("dictionary_sha256", "2" * 64), ("encoder_sha256", "3" * 64)):
+        bad = json.loads(json.dumps(summary))
+        bad["settings"][key] = other
+        problems, _ = verify_shards.verify(out, None, None, table, bad, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1, byte_table_folder=btable, byte_table_sha256=bpin)
+        assert any(f"summary's {key} is {other!r}" in p for p in problems), (key, problems)

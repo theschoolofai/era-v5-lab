@@ -28,6 +28,15 @@ ELEVEN = {
     "ind-gom-indiccorp": "indic", "ind-doi-indiccorp": "indic", "ind-brx-indiccorp": "indic",
     "code-swallow-code-v2": "code", "code-opc-annealing": "code", "math-swallow-math-v2": "math", "sci-pes2o": "sci",
 }
+REGISTERED = {  # the 27 packs of the registration PR (7 Dec 2026): the new Indic languages' FineWeb-2 and Sangraha packs, and five more
+    **{f"ind-{lang}-fw2": "indic" for lang in ("as", "brx", "doi", "gom", "mai", "mni", "ne", "pa")},
+    **{f"ind-{lang}-sangraha-{kind}": "indic" for lang, kind in (
+        ("as", "s"), ("as", "u"), ("as", "v"), ("brx", "v"), ("doi", "v"), ("gom", "v"), ("mai", "v"), ("mni", "v"),
+        ("ne", "s"), ("ne", "u"), ("ne", "v"), ("pa", "s"), ("pa", "u"), ("pa", "v"))},
+    "code-ling-coder-sqa": "code", "code-stack-v3": "code", "en-finephrase": "english", "en-smollm-cosmopedia-v2": "english",
+    "math-open-web-math": "math",
+}
+ADDED = {**ELEVEN, **REGISTERED}  # every pack v1.4 knows and v1.3 does not
 SHARED_CARDS = ("DA-E3-005", "DA-F1-007")  # keys, e-mail addresses: every pack of the table
 NNBSP_CARDS = {"DA-A1-007": "english", "DA-A1-008": "math", "DA-A1-009": "sci"}  # U+202F to a plain space, and their family
 C1_CARDS = {"DA-A3-003": "english", "DA-A3-004": "math"}  # the C1 repair (#1463, option 1, protected), and their family
@@ -74,17 +83,19 @@ def test_spec_v1_3_and_its_cleaner_are_untouched():
     assert sha256(V13 / "clean.py") == V13_PIN
 
 
-def test_the_pipeline_settings_keep_v1_3_until_the_pin_transition():
-    """pipeline/clean.json keeps cleaner v1.3 until G1 and G2 move it together with cleaner_sha256 in
-    teams/02-data-b/pipeline/pins_v1.json (#1502); this test changes with them."""
+def test_the_pipeline_settings_and_the_stream_pin_name_this_cleaner():
+    """The pin moved from v1.3 to v1.4 (TSAI, #1463): pipeline/clean.json and cleaner_sha256 in
+    teams/02-data-b/pipeline/pins_v1.json both name this clean.py by its sha256. v1.3's file is not changed."""
     settings = json.loads((TEAM / "pipeline" / "clean.json").read_text(encoding="utf-8"))
-    assert (REPO / settings["clean"]).resolve() == (V13 / "clean.py").resolve()
-    assert settings["clean_sha256"] == V13_PIN
+    assert (REPO / settings["clean"]).resolve() == (V14 / "clean.py").resolve()
+    assert settings["clean_sha256"] == sha256(V14 / "clean.py") != V13_PIN
+    pins = json.loads((REPO / "teams" / "02-data-b" / "pipeline" / "pins_v1.json").read_text(encoding="utf-8"))["pins"]
+    assert pins["cleaner_sha256"] == settings["clean_sha256"]
 
 
 def test_the_eleven_are_in_the_shards_pack_table_with_their_family_as_domain():
     packs = json.loads((TEAM / "shards" / "pack_table.json").read_text(encoding="utf-8"))["packs"]
-    assert {p: packs[p]["domain"] for p in ELEVEN} == ELEVEN
+    assert {p: packs[p]["domain"] for p in ADDED} == ADDED
 
 
 def test_the_version_is_1_4(c):
@@ -122,23 +133,24 @@ def test_the_eleven_are_the_non_parquet_rows_that_v1_3_does_not_know(old):
     assert [p for p in non_parquet if p not in old._FAMILY] == list(ELEVEN)
 
 
-def test_the_table_is_v1_3s_38_packs_and_the_eleven(c, old):
-    assert set(c._FAMILY) == set(old._FAMILY) | set(ELEVEN) and len(c._FAMILY) == 49 and not set(ELEVEN) & set(old._FAMILY)
+def test_the_table_is_v1_3s_38_packs_the_eleven_and_the_registered(c, old):
+    assert set(c._FAMILY) == set(old._FAMILY) | set(ADDED) and len(c._FAMILY) == 76 and not set(ADDED) & set(old._FAMILY)
+    assert len(ADDED) == 38 and not set(ELEVEN) & set(REGISTERED)
     assert all(c._FAMILY[p] == old._FAMILY[p] for p in old._FAMILY)  # no pack changed family
-    assert {p: c._FAMILY[p] for p in ELEVEN} == ELEVEN
+    assert {p: c._FAMILY[p] for p in ADDED} == ADDED
 
 
-def test_only_the_shared_cards_run_on_the_eleven(c):
+def test_only_the_shared_cards_run_on_the_added_packs(c):
     for rid, packs in c.SCOPE.items():
         if rid in SHARED_CARDS:
             assert packs == frozenset(c._FAMILY), rid
         else:
-            assert not set(ELEVEN) & packs, rid
+            assert not set(ADDED) & packs, rid
 
 
 def test_every_rule_and_pipeline_is_as_in_v1_3_apart_from_the_eleven_and_the_cards(c, old):
     assert [rid for rid in c.SCOPE if rid not in CARDS] == list(old.SCOPE)
-    assert {rid: packs - set(ELEVEN) for rid, packs in c.SCOPE.items() if rid not in CARDS} == old.SCOPE
+    assert {rid: packs - set(ADDED) for rid, packs in c.SCOPE.items() if rid not in CARDS} == old.SCOPE
     names = lambda m: {f: [r.__name__ for r in rules if m._ID[r] not in CARDS] for f, rules in m._PIPELINES.items()}  # noqa: E731
     assert names(c) == names(old)
     assert [f.__name__ for f in c._SHARED] == [f.__name__ for f in old._SHARED] == ["_shared_e3_005", "_shared_f1_007"]
@@ -146,7 +158,7 @@ def test_every_rule_and_pipeline_is_as_in_v1_3_apart_from_the_eleven_and_the_car
 
 
 # --- the eleven are cleaned, not refused --------------------------------------------------------------------------------
-@pytest.mark.parametrize("pack", sorted(ELEVEN))
+@pytest.mark.parametrize("pack", sorted(ADDED))
 def test_v1_3_refuses_the_pack_and_v1_4_cleans_it(c, old, pack):
     with pytest.raises(old.UnknownPackError):
         old.clean(doc(pack, "Some text."))
@@ -154,8 +166,8 @@ def test_v1_3_refuses_the_pack_and_v1_4_cleans_it(c, old, pack):
     assert c.clean(doc(pack, "Some text.")) == ("keep", "Some text.")
 
 
-@pytest.mark.parametrize("pack", sorted(ELEVEN))
-def test_a_key_and_an_address_are_masked_on_each_of_the_eleven(c, pack):
+@pytest.mark.parametrize("pack", sorted(ADDED))
+def test_a_key_and_an_address_are_masked_on_each_added_pack(c, pack):
     key = "AK" + "IA" + "A1B2C3D4E5F6G7H8"
     address = "info" + "@" + "acme-corp.com"
     action, out = c.clean(doc(pack, f"Some text here.\n{key}\nWrite to {address} today.\nEnd of the document."))
@@ -268,24 +280,44 @@ def test_a_c1_card_repairs_each_broken_sequence_as_a_whole_and_leaves_the_rest(c
             assert rule(doc(pack, f"a {text} b")) == ("fix", f"a {want} b"), (rid, ascii(text))
         for text in LEFT_AS_IT_IS:
             assert rule(doc(pack, f"a {text} b")) == ("keep", f"a {text} b"), (rid, ascii(text))
-        mixed = f"{REPAIRED[0][0]} {LEFT_AS_IT_IS[1]} {KSSA} {chr(0x0930)}{ZWNJ}{chr(0x0941)} {REPAIRED[2][0]}"
+        mixed = f"{REPAIRED[0][0]} {LEFT_AS_IT_IS[0]} {KSSA} {chr(0x0930)}{ZWNJ}{chr(0x0941)} {REPAIRED[2][0]}"
         action, out = rule(doc(pack, mixed))
-        assert out == f"{REPAIRED[0][1]} {LEFT_AS_IT_IS[1]} {KSSA} {chr(0x0930)}{ZWNJ}{chr(0x0941)} {REPAIRED[2][1]}", rid
+        assert out == f"{REPAIRED[0][1]} {LEFT_AS_IT_IS[0]} {KSSA} {chr(0x0930)}{ZWNJ}{chr(0x0941)} {REPAIRED[2][1]}", rid
         assert (out.count(ZWNJ), out.count(ZWJ)) == (mixed.count(ZWNJ), mixed.count(ZWJ)) == (1, 1), rid
         assert rule(doc(pack, out)) == ("keep", out), rid
         for other in ("code-python", "sci-finepdfs", "math-swallow-math-v2", "cadj-commits"):
             assert rule(doc(other, mixed)) == ("keep", mixed), (rid, other)
 
 
-def test_a_later_pass_does_not_read_a_repair_but_a_second_run_can(c):
-    """#1463's example: the cp1252 pass repairs C3 9D into U+00DD and leaves U+0081; cp874 leaves the byte DD undefined, so
-    its pass would read U+00DD and U+0081 as one sequence (U+0741). Protected, the repair stays; run again, it does not."""
-    text = chr(0xC3) + chr(0x9D) + chr(0x81)
+# R021 of #1463's fixtures (sample v0, en-dclm, document fb9ef791d9f8f1ae): a text garbled more than once. The repair reads the first
+# layer only and leaves a lead pair behind, so the document is not repaired and v1.3's action (drop) stands.
+R021 = (chr(0xC3) + chr(0x83) + chr(0xE2) + chr(0x80) + chr(0x9A) + chr(0xC3) + chr(0x82) + chr(0xC2) + chr(0xA0) + "...")
+
+
+def test_a_document_still_broken_after_the_repair_keeps_v1_3s_action_r021(c, old):
+    """TSAI's ruling on #1463 (R021): a C1 control or a mojibake lead pair (U+00C3 or U+00C2 and then a C1 control or U+00A0) left
+    after the repair: the card repairs nothing in that document. A document v1.3 drops is dropped, as in v1.3."""
     for rid in C1_CARDS:
         rule = c._RULE[rid]()
         pack = sorted(c.SCOPE[rid])[0]
-        assert rule(doc(pack, text)) == ("fix", chr(0xDD) + chr(0x81)), rid
-        assert rule(doc(pack, chr(0xDD) + chr(0x81))) == ("fix", chr(0x0741)), rid
+        for text in (R021, R021 + " " + REPAIRED[0][0],  # a repairable sequence next to the leftover: still not repaired
+                     chr(0xC3) + chr(0x9D) + chr(0x81),  # the repair leaves U+0081 (#1463's second-run example)
+                     REPAIRED[0][0] + " don" + chr(0x92) + "t"):  # a C1 control with no lead byte elsewhere in the text
+            assert rule(doc(pack, text)) == ("keep", text), (rid, ascii(text))
+    # the whole cleaner: v1.4 gives the answer v1.3 gives on the text as it came in, for the fixture's document and for a
+    # longer one in which v1.3 drops it
+    filler = " The school sent a note and the fee covers books and meals, and parents can pay in two parts. " * 3
+    for pack in sorted(c.SCOPE["DA-A3-003"]) + sorted(c.SCOPE["DA-A3-004"]):
+        for text in (R021 + filler, REPAIRED[0][0] + R021 + filler):
+            assert c.clean(doc(pack, text)) == old.clean(doc(pack, text)), (pack, ascii(text))
+
+
+def test_a_single_layer_garble_is_repaired_and_kept(c, old):
+    for rid in C1_CARDS:
+        rule = c._RULE[rid]()
+        pack = sorted(c.SCOPE[rid])[0]
+        text = "word " + broken(RIGHT, "cp1252") + " and " + broken(MATH_X, "iso8859_7") + " end"
+        assert rule(doc(pack, text)) == ("fix", f"word {RIGHT} and {MATH_X} end"), rid
 
 
 C1_TEXT = ("The school sent a note: " + broken(f"{LEFT}the term starts in June{RIGHT}", "latin-1") + ", and the fee covers"
@@ -382,7 +414,7 @@ def test_on_every_pack_v1_3_knew_any_other_address_is_cleaned_as_in_v1_3(c, old,
         assert c.clean(doc(pack, text)) == old.clean(doc(pack, text)), pack
 
 
-@pytest.mark.parametrize("pack", sorted(ELEVEN))
+@pytest.mark.parametrize("pack", sorted(ADDED))
 def test_on_each_of_the_eleven_a_kept_address_stays_and_any_other_is_masked(c, pack):
     text = f"Some text here.\nWrite to {KEPT[0]} or {MASKED[3]} today.\nEnd of the document."
     assert c.clean(doc(pack, text)) == ("fix", text.replace(MASKED[3], "<EMAIL>")), pack

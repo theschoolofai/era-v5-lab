@@ -446,7 +446,7 @@ def sft_rebuild(a, out: Path) -> dict:
     rows = work / "_inputs" / f"{a.sft_arm}_train.jsonl"
     ns = argparse.Namespace(method="full", lr=a.sft_lr, marker_lr=1e-3, batch=a.sft_batch, max_train_seconds=a.sft_max_train_seconds,
                             device=a.device, seed=a.seed, gen_limit=1, gen_max_new=16, gen_seconds=0.0, heldout=a.heldout,
-                            heldout_sources=a.heldout_sources, rl_tasks=a.rl_tasks, rl_ids=out / "train_ids.txt", rl_max_new=a.max_new,
+                            heldout_sources=a.heldout_sources, eval_batch_tokens=a.eval_batch_tokens, rl_tasks=a.rl_tasks, rl_ids=out / "train_ids.txt", rl_max_new=a.max_new,
                             rl_limit=a.rate_probe_prompts, rl_k=a.k, rl_seconds=a.rate_probe_seconds)
     arm_out = work / f"sft_{a.sft_arm}"
     cmd = sj.sft_cmd(ns, cfg, rows, work / "_inputs" / "dev.jsonl", arm_out, a.sft_steps, True)
@@ -850,6 +850,8 @@ def parse_args(argv=None):
     ap.add_argument("--packs", type=Path, nargs="*", default=[], help="firewalled OCR-2 pack shards (for the rebuild)")
     ap.add_argument("--heldout", type=Path, help="held-out file of the run (forgetting bpb in the rebuild)")
     ap.add_argument("--heldout-sources", type=Path)
+    ap.add_argument("--eval-batch-tokens", type=int,
+                    help="token budget of Team 5 evaluate() for the rebuild's held-out bpb (required with --sft-arm)")
     ap.add_argument("--sft-steps", type=int, default=243, help="the optimizer steps #587's arm completed")
     ap.add_argument("--sft-lr", type=float, default=1e-4)
     ap.add_argument("--sft-batch", type=int, default=16)
@@ -927,6 +929,8 @@ def parse_args(argv=None):
         ap.error("--canary-sha256s needs --keep-mask")
     if a.sft_arm != "none" and not (a.packs and a.heldout) and not a.start_weights:
         ap.error("--sft-arm a2|a4 needs --packs and --heldout (or --start-weights)")
+    if a.sft_arm != "none" and a.heldout and not a.start_weights and (a.eval_batch_tokens or 0) < 1:
+        ap.error("--sft-arm a2|a4 with --heldout needs --eval-batch-tokens (at least 1; there is no default)")
     return a
 
 

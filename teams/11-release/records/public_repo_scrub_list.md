@@ -1,9 +1,9 @@
 # Scrub list of the public repository
 
-**Date:** 4 Dec 2026
+**Date:** 6 Dec 2026
 **Owner of this file:** Release
 
-`public_repo.py --scrub` wrote this list from main `904f2eb2`. Run it again for the current list.
+`public_repo.py --scrub` wrote this list from main `c7d5fdb6`. Run it again for the current list.
 
 ## What to clean, and how
 
@@ -37,19 +37,19 @@ file. The rule:
 
 | Team folder | Hardware names | Names of people | Machine names | Account ids or ARNs | IST time stamps | Home folder names | Run results | Held back, TSAI decides |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `01-data-a` | 1 | 68 | 4 | 0 | 3 | 0 | 50 | 0 |
-| `02-data-b` | 6 | 60 | 0 | 0 | 7 | 0 | 0 | 0 |
-| `03-tokenizer` | 4 | 11 | 2 | 0 | 0 | 0 | 38 | 0 |
+| `01-data-a` | 1 | 69 | 4 | 0 | 5 | 0 | 191 | 0 |
+| `02-data-b` | 6 | 62 | 0 | 0 | 10 | 0 | 0 | 0 |
+| `03-tokenizer` | 4 | 11 | 2 | 0 | 0 | 0 | 39 | 0 |
 | `04-ke2` | 3 | 1 | 0 | 0 | 0 | 0 | 0 | 31 |
 | `05-architecture` | 4 | 18 | 0 | 0 | 2 | 0 | 1 | 19 |
 | `06-performance` | 5 | 4 | 1 | 0 | 1 | 0 | 0 | 21 |
 | `07-infrastructure` | 0 | 12 | 9 | 1 | 0 | 0 | 1 | 0 |
 | `08-monitoring` | 6 | 15 | 3 | 0 | 3 | 0 | 3 | 0 |
-| `09-evaluation` | 7 | 1 | 0 | 0 | 1 | 0 | 46 | 1 |
-| `10-post-training` | 11 | 67 | 0 | 0 | 5 | 0 | 80 | 11 |
+| `09-evaluation` | 0 | 0 | 0 | 0 | 0 | 0 | 51 | 1 |
+| `10-post-training` | 11 | 69 | 0 | 0 | 5 | 0 | 80 | 11 |
 | `11-release` | 0 | 8 | 1 | 0 | 2 | 0 | 0 | 0 |
 | `12-quantization` | 3 | 0 | 0 | 0 | 0 | 1 | 2 | 5 |
-| **All** | 50 | 265 | 20 | 1 | 24 | 1 | 221 | 88 |
+| **All** | 43 | 269 | 20 | 1 | 28 | 1 | 368 | 88 |
 
 Each count is a number of files. The line in the lists below is the first one found, so check the whole file.
 Held-back files wait for TSAI's decision, not for a clean-up, so they are only counted here.
@@ -77,6 +77,9 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `mix/check/d6_bootstrap_check.py` | a person's name | 3 |
 | `mix/check/d6_check_plan_runs.py` | a person's name | 22 |
 | `mix/check/mixes_d6_v1.json` | a person's name | 2 |
+| `mix/d6_mix_v1.md` | an IST time stamp | 9 |
+| `mix/first_1t_supply_gap.md` | a person's name | 55 |
+| `mix/results/d6_v1/analysis/check/prelaunch.md` | an IST time stamp | 3 |
 | `pipeline/README.md` | a person's name | 48 |
 | `pipeline/assets/review-map.svg` | a person's name | 3 |
 | `pipeline/attribution_v1_task.md` | a person's name | 3 |
@@ -86,10 +89,10 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `pipeline/tests/test_ledger.py` | a person's name | 533 |
 | `pipeline/tests/test_part_invariants.py` | a person's name | 598 |
 | `pipeline/tests/test_reconcile_shards.py` | a person's name | 303 |
-| `pipeline/tests/test_run_pipeline.py` | a person's name | 1525 |
 | `quality/d7_anneal_v1.md` | a person's name | 6 |
 | `rules/registry.html` | a person's name | 55 |
 | `rules/registry.json` | a person's name | 6 |
+| `shards/tests/test_store_invariants.py` | a person's name | 277 |
 | `shards/tests/test_streaming_provenance.py` | a person's name | 513 |
 | `spec_v1/README_clean.md` | a person's name | 47 |
 | `spec_v1/README_indic.md` | a person's name | 3 |
@@ -208,7 +211,12 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `mix/test_ke2_misspell_bn.py` | a person's name | 31 |
 | `mix/test_ke2_misspell_bn.py` | an IST time stamp | 29 |
 | `mix/test_ke2_names_bn.py` | a person's name | 122 |
+| `pipeline/stream_v1.md` | a person's name | 250 |
+| `pipeline/test_stream_v1.py` | a person's name | 2341 |
 | `quality/indic_quality_v1.md` | a person's name | 3 |
+| `supply/caps_1t_v1.md` | an IST time stamp | 3 |
+| `supply/caps_1t_v1.py` | an IST time stamp | 1 |
+| `supply/lane_shares_1t_v1.csv` | an IST time stamp | 2 |
 | `supply/non_parquet_v1.md` | an IST time stamp | 3 |
 | `supply/non_parquet_v1.py` | an IST time stamp | 1 |
 | `waste/indic_path_v1.md` | a person's name | 101 |
@@ -339,7 +347,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `alarms/test_alert_injection_s9k96.py` | a person's name | 201 |
 | `alarms/test_alert_injection_sohamniyogi.py` | a person's name | 255 |
 | `alarms/test_alert_injection_swatibansal.py` | a person's name | 221 |
-| `alarms/tests/test_r1_alarms.py` | a machine name | 302 |
+| `alarms/tests/test_r1_alarms.py` | a machine name | 338 |
 | `clickhouse/check_rows.py` | a hardware name | 179 |
 | `clickhouse/load_node_logs.py` | a hardware name | 455 |
 | `clickhouse/tests/test_clickhouse.py` | a hardware name | 54 |
@@ -347,20 +355,6 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `clickhouse/tests/test_run_events.py` | a machine name | 30 |
 | `clickhouse/tests/test_shard_composition.py` | a hardware name | 66 |
 | `grafana/test_public_dashboard.py` | a hardware name | 226 |
-
-## `09-evaluation`
-
-| File | What to clean | Line |
-|---|---|---:|
-| `decontam/README.md` | a hardware name | 355 |
-| `harness/README.md` | a hardware name | 36 |
-| `harness/run_all_v0.sh` | a hardware name | 2 |
-| `harness_lab/README.md` | a hardware name | 75 |
-| `harness_lab/logs/heldout_lengths_p1536.log` | an IST time stamp | 1 |
-| `harness_lab/logs/strip_bench.log` | a hardware name | 5 |
-| `harness_lab/logs/watcher_gpu_test.log` | a hardware name | 2 |
-| `harness_lab/tests/bench_strip.py` | a hardware name | 193 |
-| `val_bpb/README.md` | a person's name | 3 |
 
 ## `10-post-training`
 
@@ -399,6 +393,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `rl/go/tasks/split_balanced/task.json` | a person's name | 11 |
 | `rl/go/tasks/top_words/task.json` | a person's name | 13 |
 | `rl/indic/README.md` | a person's name | 69 |
+| `rl/indic/review/mr_review_v1.md` | a person's name | 14 |
 | `rl/indic/tasks/bn_largest_choice/task.json` | a person's name | 9 |
 | `rl/indic/tasks/hi_mango_count/task.json` | a person's name | 8 |
 | `rl/indic/tasks/hi_number_words/task.json` | a person's name | 8 |
@@ -406,6 +401,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `rl/indic/tasks/ta_class_present/task.json` | a person's name | 8 |
 | `rl/indic/tasks/te_passage_who/task.json` | a person's name | 9 |
 | `rl/indic/templates/drafts/kn_templates_draft.yaml` | a person's name | 1 |
+| `rl/indic/templates/drafts/ml_templates_draft.yaml` | a person's name | 1 |
 | `rl/indic/templates/drafts/ta_templates_draft.yaml` | a person's name | 4 |
 | `rl/indic/templates/drafts/te_templates_draft.yaml` | a person's name | 2 |
 | `rl/indic/templates/drafts/te_templates_v2_draft.yaml` | a person's name | 1 |

@@ -29,7 +29,7 @@ done
 mkdir -p "$LOG"
 T0=$(date +%s)
 echo "git $(git rev-parse HEAD)" | tee "$LOG/c00_env.txt"
-step() { local name=$1; shift; echo "== $name"; /usr/bin/time -l "$@" 2>&1 | tee "$LOG/$name.log"; }
+step() { local name=$1; shift; echo "== $name"; /usr/bin/time -p "$@" 2>&1 | tee "$LOG/$name.log"; }
 
 echo "== c01_raw"
 { for p in train/en-fineweb-edu/part-00000.parquet train/ind-hi-fw2/part-00000.parquet; do
@@ -66,7 +66,7 @@ cp "$G/global_dedup_summary.json" "$G/drop_list.csv" "$LOG/"
 for f in reconcile_check.json reconcile.json; do [ -e "$G/$f" ] && cp "$G/$f" "$LOG/"; done
 for d in "$S"/out/*/; do
     pid=$(basename "$d"); mkdir -p "$LOG/store/$pid"
-    cp "$d/shards_summary.json" "$d"/*-000000.json "$LOG/store/$pid/"
+    cp "$d/shards_summary.json" "$d"/*-[0-9][0-9][0-9][0-9][0-9][0-9].json "$LOG/store/$pid/"
     find "$d/parts" -name '*.parquet.json' -exec cp {} "$LOG/store/$pid/" \;
 done
 echo "run_control: done, exit $status"

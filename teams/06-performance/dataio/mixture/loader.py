@@ -49,7 +49,7 @@ import threading
 import warnings
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import NamedTuple
 from pathlib import Path
 
@@ -204,7 +204,7 @@ def _locked(method):
 CAN_PROBE_PIDS = os.name == "posix"   # signal 0 tests a pid only on POSIX; on Windows os.kill(pid, 0) terminates it
 
 class MixtureLoader:
-    """See the module docstring. Config keys: seed, shards {roots, split, tokenizer_sha256, eos_id, verify, missing},
+    """See the module docstring. Config keys: seed, shards {roots, split, tokenizer_sha256, dictionary_sha256, eos_id, verify, missing},
     stages [{from_batch, seq_len, rows}], weights {lanes, always_on [...]} or {file}, sources_file,
     byte_table, packing {pool, always_on {min_windows, max_windows, span_batches, max_wait_batches}}, runtime
     {snapshot_every, max_open_shards}, caps {max_source_passes, max_dataset_epochs, prior_epochs}, total_batches,
@@ -235,7 +235,7 @@ class MixtureLoader:
             raise ValueError("runtime.index_cache_dir and log_path are not supported on Windows (Linux and macOS "
                              "only): unset them, or run on Linux")
         self.cache = resolve_path(cache, base, "runtime.index_cache_dir") if cache else None
-        self.stages = self._stages(cfg["stages"])
+        self.stages, self._mtp_depths = self._stages(cfg["stages"])
         for stage in self.stages:
             if stage.rows % dp_world:                    # AssertionError: the contract skips such a world size
                 raise AssertionError(f"rows={stage.rows} (from batch {stage.from_batch}) is not divisible by "
@@ -245,15 +245,18 @@ class MixtureLoader:
         shard_cfg = check_keys(cfg["shards"], SHARD_KEYS, "shards")
         roots = [resolve_path(r, base, "shards.roots") for r in shard_cfg["roots"]]
         tok_sha, self.eos = str(shard_cfg["tokenizer_sha256"]), int(shard_cfg["eos_id"])
+        self.dictionary_sha256 = str(shard_cfg["dictionary_sha256"])
         shards = read_shards(roots, tokenizer_sha256=tok_sha, eos_id=self.eos, split=shard_cfg["split"],
-                             verify=shard_cfg["verify"], cache=self.cache)
+                             verify=shard_cfg["verify"], cache=self.cache, dictionary_sha256=self.dictionary_sha256)
+        self.encoder_sha256 = shards[0].encoder_sha256       # one for the run (read_shards checks)
         self.manifest = manifest_sha256(shards)
         self.tables = doc_tables(shards, self.cache)
         self.drop_list, drop_sha, drop_notes = None, None, []
         if cfg.get("drop_list") is not None:          # per-document drop list (dedup remove list): docs left out
             self.tables, drop_sha, self.drop_list, drop_notes = apply_drop_list(
                 self.tables, cfg["drop_list"], base, self.cache, resolve_path)
-        self.byte_len, self.byte_table = read_byte_table(cfg["byte_table"], base, tok_sha)
+        self.byte_len, self.byte_table = read_byte_table(cfg["byte_table"], base, tok_sha, self.dictionary_sha256,
+                                                         self.eos)
         self.bos, self.pad = int(shard_cfg["bos_id"]), int(shard_cfg["pad_id"])
         if max(self.eos, self.bos, self.pad) >= len(self.byte_len):
             raise ValueError(f"special id {max(self.eos, self.bos, self.pad)} is outside the byte table "
@@ -349,18 +352,28 @@ class MixtureLoader:
             self._pool = ThreadPoolExecutor(1, thread_name_prefix="mixture-prefetch")
 
     @staticmethod
-    def _stages(raw) -> list:
+    def _stages(raw):
+        """(stages sorted by from_batch, mtp_depths per stage or None). A stage is {from_batch, seq_len, rows}, plus
+        mtp_depths (the model's MTP depths D, for the Trainer batch) on every stage or on none. mtp_depths changes no
+        batch: it is not in Stage, the state or config_sha256."""
         if not raw:
             raise ValueError("config needs stages: [{from_batch: 0, seq_len, rows}]")
-        if any(not isinstance(s, dict) or set(s) != {"from_batch", "seq_len", "rows"} for s in raw):
-            raise ValueError(f"each stage is {{from_batch, seq_len, rows}}: {raw}")
-        stages = sorted((Stage(int(s["from_batch"]), int(s["seq_len"]), int(s["rows"])) for s in raw),
-                        key=lambda s: s.from_batch)
+        keys = {"from_batch", "seq_len", "rows"}
+        if any(not isinstance(s, dict) or set(s) not in (keys, keys | {"mtp_depths"}) for s in raw):
+            raise ValueError(f"each stage is {{from_batch, seq_len, rows}} or {{from_batch, seq_len, rows, mtp_depths}}: "
+                             f"{raw}")
+        with_d = [s for s in raw if "mtp_depths" in s]
+        if with_d and len(with_d) != len(raw):
+            raise ValueError(f"mtp_depths on every stage or on none (no default for the stages without it): {raw}")
+        if any(type(s["mtp_depths"]) is not int or s["mtp_depths"] < 0 for s in with_d):
+            raise ValueError(f"mtp_depths must be a whole number >= 0: {raw}")
+        ordered = sorted(raw, key=lambda s: int(s["from_batch"]))
+        stages = [Stage(int(s["from_batch"]), int(s["seq_len"]), int(s["rows"])) for s in ordered]
         if stages[0].from_batch != 0 or len({s.from_batch for s in stages}) != len(stages):
             raise ValueError("stages must start at from_batch 0, with distinct from_batch values")
         if any(s.seq_len < 1 or s.rows < 1 for s in stages):
             raise ValueError("seq_len and rows must be positive")
-        return stages
+        return stages, (tuple(s["mtp_depths"] for s in ordered) if with_d else None)
 
     # ---- caps --------------------------------------------------------------------------------------------------
 
@@ -497,6 +510,14 @@ class MixtureLoader:
 
     def stage(self, n: int) -> Stage:
         return self.stages[bisect.bisect_right(self._stage_starts, n) - 1]
+
+    def mtp_depths(self, n: int) -> int:
+        """D (the model's MTP depths) of the stage of global batch n, from the config; an error if the stages have
+        none (the Trainer batch needs it, and it has no default)."""
+        if self._mtp_depths is None:
+            raise ValueError("the Trainer batch needs mtp_depths on every stage of the config (the model's MTP depths, "
+                             "D; no default)")
+        return self._mtp_depths[bisect.bisect_right(self._stage_starts, n) - 1]
 
     def _epoch(self, pack: str, e: int):
         """(doc order, prefix sums of doc lengths in that order) for epoch e of a pack; the last two are kept. With
@@ -857,6 +878,27 @@ class MixtureLoader:
         return {"position": n, "sha256": batch_sha256(self.global_batch(n))}
 
     @_locked
+    def next_trainer_batch_id(self) -> dict:
+        """next_batch_id() of the Trainer view: {"position", "sha256"}, sha256 of the whole next global batch in the
+        Trainer's format (trainer_sha256 of its tokens, mask and doc_ids), without consuming it."""
+        n = self._resolve()
+        tokens, mask, doc_ids, _ = to_trainer_rows(self.global_batch(n), self.stage(n).seq_len, self.mtp_depths(n))
+        return {"position": n, "sha256": trainer_sha256(tokens, mask, doc_ids)}
+
+    def next_trainer(self):
+        """This rank's rows of the next global batch in the Trainer's format (KE2, #1543): T is the stage's seq_len,
+        D its mtp_depths. Same ledger as next(): it consumes the batch next() would have given."""
+        n = self._resolve()
+        T, D = self.stage(n).seq_len, self.mtp_depths(n)       # checked before the batch is consumed
+        return trainer_batch(self.next(), T, D)
+
+    def trainer(self):
+        """The Trainer's loader (B, T, extra, rank, world, next, next_batch_id, state_dict, load_state_dict,
+        add_skip): a view of this loader whose next() is next_trainer()."""
+        self.mtp_depths(self.position)
+        return TrainerView(self)
+
+    @_locked
     def next_batch_full(self) -> torch.Tensor:
         """All rows of the next global batch, without consuming it."""
         return self.global_batch(self._resolve())
@@ -1046,6 +1088,7 @@ class MixtureLoader:
                 "stages": [asdict(s) for s in self.stages], "weights": self.weights,
                 "supply": self.supply, "weights_file": self.weights_file, "sources_file": self.sources_file,
                 "byte_table": self.byte_table,
+                "pins": {"dictionary_sha256": self.dictionary_sha256, "encoder_sha256": self.encoder_sha256},
                 "sources": {src: {"packs": ps, "supply": self.source_supply[src],
                                   "prior_epochs": self.prior_epochs[src]}
                             for src, ps in sorted(self.source_packs.items())},
@@ -1193,6 +1236,145 @@ def fields(batch: torch.Tensor) -> dict:
     out = {name: batch[:, i] for i, name in enumerate(FIELDS)}
     out["doc_ids"], out["pos_ids"] = out["doc_ids"].to(torch.int32), out["pos_ids"].to(torch.int32)
     return out
+
+
+# ---- the Trainer's batch (KE2's format, #1543 TRAINER_BATCH_FORMAT.md) ---------------------------------------------
+# Each stage gives seq_len (T) and mtp_depths (D, the model's MTP depths; on every stage or none, no default).
+# loader.trainer() is the Trainer's loader; its next() is next_trainer(): tokens / mask / doc_ids [rows, T + 1 + D],
+# prev_slot [rows], group, hash. next() is unchanged and both share one ledger, so state, resume and config_sha256 do
+# not depend on which one is called. Each piece (a window of one document) is its first input (the start token, EOS
+# in production, or the token before the window) then its targets, one doc id; pieces end to end, cut at T + 1 + D;
+# the rest padding (mask False, doc id 0): KE2's reference adapter (#1543, section 2), row for row. A piece adds one
+# position on top of its targets, so a full row can lose targets past the cut: `stats` counts them.
+# Batch identity: trainer_sha256 = sha256 of the bytes of tokens (int64), mask (bool), doc_ids (int32), in that order;
+# batch.hash for this rank's rows, the view's next_batch_id() for the whole global batch (world 1: the same).
+
+
+@dataclass
+class TrainerBatch:
+    """The Trainer's Batch fields (#1543 section 1). bag_* (TST batches only) read as None."""
+    tokens: np.ndarray            # [rows, T + 1 + D] int64
+    mask: np.ndarray              # [rows, T + 1 + D] bool, True = a real token
+    doc_ids: np.ndarray           # [rows, T + 1 + D] int32, 0 = padding
+    prev_slot: np.ndarray         # [rows] int32, -1 = a new stream (no Memory Stream carry across batches)
+    group: list                   # a label per row
+    hash: str                     # trainer_sha256 of this batch
+    stats: dict = field(default_factory=dict, compare=False)
+
+    def __getattr__(self, name):
+        if name.startswith("bag_"):
+            return None
+        raise AttributeError(name)
+
+
+def _whole(value, name: str, low: int) -> int:
+    if type(value) is not int or value < low:
+        raise ValueError(f"{name}: {value!r}, a whole number >= {low} (no default: it comes from the stage list)")
+    return value
+
+
+def trainer_sha256(tokens, mask, doc_ids) -> str:
+    h = hashlib.sha256()
+    for a, dtype in ((tokens, np.int64), (mask, np.bool_), (doc_ids, np.int32)):
+        h.update(np.ascontiguousarray(a, dtype=dtype).tobytes())
+    return h.hexdigest()
+
+
+def to_trainer_rows(batch, seq_len: int, mtp_depths: int):
+    """(tokens, mask, doc_ids, stats) from a mixture batch [rows, 5, L]. Pieces in doc_id order (the row order),
+    each [first input, targets...], cut at seq_len + 1 + mtp_depths."""
+    seq_len, mtp_depths = _whole(seq_len, "seq_len", 1), _whole(mtp_depths, "mtp_depths", 0)
+    b = np.asarray(batch)
+    if b.ndim != 3 or b.shape[1] != len(FIELDS):
+        raise ValueError(f"batch: shape {b.shape}, expected [rows, {len(FIELDS)}, seq_len]")
+    inp, tgt, did = b[:, 0], b[:, 1], b[:, 3]
+    if (tgt[did > 0] == IGNORE).any():
+        raise ValueError("batch: a real position (doc_id > 0) has target -100")
+    R, W = b.shape[0], seq_len + 1 + mtp_depths
+    tokens = np.zeros((R, W), np.int64)
+    mask = np.zeros((R, W), bool)
+    doc_ids = np.zeros((R, W), np.int32)
+    placed = kept = pieces = cut_pieces = 0
+    for r in range(R):
+        ids = did[r]
+        real = np.nonzero(ids > 0)[0]
+        if not len(real):
+            continue
+        starts = real[np.r_[True, ids[real[1:]] != ids[real[:-1]]]]   # pieces: runs of one doc id, in row order
+        ends = np.r_[starts[1:], real[-1] + 1]
+        pos = 0
+        for s, e in zip(starts, ends):
+            n_t = int(e - s)
+            placed += n_t
+            pieces += 1
+            if pos >= W:
+                cut_pieces += 1
+                continue
+            seq = np.concatenate([inp[r, s:s + 1], tgt[r, s:e]])[:W - pos]
+            tokens[r, pos:pos + len(seq)] = seq
+            mask[r, pos:pos + len(seq)] = True
+            doc_ids[r, pos:pos + len(seq)] = ids[s]
+            kept += len(seq) - 1
+            if len(seq) - 1 < n_t:
+                cut_pieces += 1
+            pos += len(seq)
+    stats = {"targets_placed": placed, "targets_kept": kept, "targets_cut": placed - kept, "pieces": pieces,
+             "pieces_cut": cut_pieces, "positions": R * W, "real_positions": int(mask.sum())}
+    return tokens, mask, doc_ids, stats
+
+
+def trainer_batch(batch, seq_len: int, mtp_depths: int) -> TrainerBatch:
+    """A TrainerBatch from a mixture batch [rows, 5, seq_len] (this rank's rows)."""
+    tokens, mask, doc_ids, stats = to_trainer_rows(batch, seq_len, mtp_depths)
+    return TrainerBatch(tokens=tokens, mask=mask, doc_ids=doc_ids, prev_slot=np.full(len(tokens), -1, np.int32),
+                        group=["mix"] * len(tokens), hash=trainer_sha256(tokens, mask, doc_ids), stats=stats)
+
+
+class TrainerView:
+    """MixtureLoader.trainer(): the names the Trainer reads (#1543 section 1). B, T and extra are those of the next
+    batch's stage, so they follow a stage change. Everything else is the loader's: one ledger, one state."""
+
+    def __init__(self, loader):
+        self.loader = loader
+        self.rank, self.world = loader.dp_rank, loader.dp_world
+        self.stats = {"targets_placed": 0, "targets_kept": 0, "targets_cut": 0, "pieces": 0, "pieces_cut": 0,
+                      "positions": 0, "real_positions": 0}
+
+    def _n(self) -> int:
+        return self.loader._resolve()
+
+    @property
+    def B(self) -> int:
+        return self.loader.stage(self._n()).rows // self.world
+
+    @property
+    def T(self) -> int:
+        return self.loader.stage(self._n()).seq_len
+
+    @property
+    def extra(self) -> int:
+        return self.loader.mtp_depths(self._n()) + 1
+
+    def next(self) -> TrainerBatch:
+        b = self.loader.next_trainer()
+        for k, v in b.stats.items():
+            self.stats[k] += v
+        return b
+
+    def next_batch_id(self) -> dict:
+        return self.loader.next_trainer_batch_id()
+
+    def state_dict(self) -> dict:
+        return self.loader.state_dict()
+
+    def load_state_dict(self, state: dict) -> None:
+        self.loader.load_state_dict(state)
+
+    def add_skip(self, k: int) -> None:
+        self.loader.add_skip(k)
+
+    def close(self) -> None:
+        self.loader.close()
 
 
 # ---- contract factory --------------------------------------------------------------------------------------------

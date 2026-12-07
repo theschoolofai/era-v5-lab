@@ -73,7 +73,8 @@ def build_config(a, work: Path) -> Path:
             print("synthetic shards (reused):", done.read_text().strip())
         else:
             sc = cfg["shards"]
-            info = proofs.write_synthetic(data, sc["tokenizer_sha256"], int(sc["eos_id"]))
+            info = proofs.write_synthetic(data, sc["tokenizer_sha256"], int(sc["eos_id"]),
+                                          dictionary_sha256=sc["dictionary_sha256"])
             done.write_text(json.dumps(info))
             print("synthetic shards:", json.dumps(info))
     else:
@@ -92,7 +93,8 @@ def build_config(a, work: Path) -> Path:
         cfg["runtime"]["index_cache_dir"] = str(work / "index-cache")
     if a.seq_len or a.rows:
         st = cfg["stages"][0]
-        cfg["stages"] = [{"from_batch": 0, "seq_len": a.seq_len or st["seq_len"], "rows": a.rows or st["rows"]}]
+        cfg["stages"] = [{"from_batch": 0, "seq_len": a.seq_len or st["seq_len"], "rows": a.rows or st["rows"]}
+                         | ({"mtp_depths": st["mtp_depths"]} if "mtp_depths" in st else {})]
         if cfg.pop("bounds", None) is not None:                # measured at the config's shape, not this one
             print("note: bounds dropped: they are set for the config's batch shape, not --seq-len / --rows")
     cfg["weights"] = {"file": str(weights)}

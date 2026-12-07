@@ -110,6 +110,10 @@ python backup/s3_backup_policy.py plan --bucket <bucket> --ckpt-prefix ckpt --da
 20 tests, S3 is the moto emulator. Two of them also import `ckpt/ckpt.py`, which needs torch; without torch
 they are skipped and say so.
 
+**In CI:** `backup/ci/r5-backup-moto.yml` runs the same tests with pinned versions and CPU torch, so the two
+tests against `ckpt.py` run too, then prints `plan`. Students cannot add files under `.github/`, so it waits for
+TSAI to copy it to `.github/workflows/`.
+
 **On the account (TSAI):**
 
 ```bash

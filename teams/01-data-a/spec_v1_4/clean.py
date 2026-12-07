@@ -263,8 +263,8 @@ SCOPE = {
     "DB-B4-007": frozenset({"ind-ta-sangraha-v"}),  # indic B4, medicine 340
     "DB-B4-006": frozenset({"ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v"}),  # indic B4, medicine 342
     "DB-C6-001": frozenset({"ind-te-sangraha-v"}),  # indic C6, medicine 364
-    "DA-E3-005": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-java", "code-js-ts", "code-opc-annealing", "code-python", "code-rust", "code-swallow-code-v2", "en-dclm", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth", "ind-as-indiccorp", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-brx-indiccorp", "ind-doi-indiccorp", "ind-gom-indiccorp", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mai-indiccorp", "ind-ml-fw2", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-ne-indiccorp", "ind-or-fw2", "ind-pa-indiccorp", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "math-swallow-math-v2", "sci-finepdfs", "sci-pes2o"}),  # shared E3, medicine 365
-    "DA-F1-007": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-java", "code-js-ts", "code-opc-annealing", "code-python", "code-rust", "code-swallow-code-v2", "en-dclm", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth", "ind-as-indiccorp", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-brx-indiccorp", "ind-doi-indiccorp", "ind-gom-indiccorp", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mai-indiccorp", "ind-ml-fw2", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-ne-indiccorp", "ind-or-fw2", "ind-pa-indiccorp", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "math-swallow-math-v2", "sci-finepdfs", "sci-pes2o"}),  # shared F1, medicine 366
+    "DA-E3-005": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-java", "code-js-ts", "code-ling-coder-sqa", "code-opc-annealing", "code-python", "code-rust", "code-stack-v3", "code-swallow-code-v2", "en-dclm", "en-finephrase", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth", "en-smollm-cosmopedia-v2", "ind-as-fw2", "ind-as-indiccorp", "ind-as-sangraha-s", "ind-as-sangraha-u", "ind-as-sangraha-v", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-brx-fw2", "ind-brx-indiccorp", "ind-brx-sangraha-v", "ind-doi-fw2", "ind-doi-indiccorp", "ind-doi-sangraha-v", "ind-gom-fw2", "ind-gom-indiccorp", "ind-gom-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mai-fw2", "ind-mai-indiccorp", "ind-mai-sangraha-v", "ind-ml-fw2", "ind-mni-fw2", "ind-mni-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-ne-fw2", "ind-ne-indiccorp", "ind-ne-sangraha-s", "ind-ne-sangraha-u", "ind-ne-sangraha-v", "ind-or-fw2", "ind-pa-fw2", "ind-pa-indiccorp", "ind-pa-sangraha-s", "ind-pa-sangraha-u", "ind-pa-sangraha-v", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "math-open-web-math", "math-swallow-math-v2", "sci-finepdfs", "sci-pes2o"}),  # shared E3, medicine 365
+    "DA-F1-007": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-java", "code-js-ts", "code-ling-coder-sqa", "code-opc-annealing", "code-python", "code-rust", "code-stack-v3", "code-swallow-code-v2", "en-dclm", "en-finephrase", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth", "en-smollm-cosmopedia-v2", "ind-as-fw2", "ind-as-indiccorp", "ind-as-sangraha-s", "ind-as-sangraha-u", "ind-as-sangraha-v", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-brx-fw2", "ind-brx-indiccorp", "ind-brx-sangraha-v", "ind-doi-fw2", "ind-doi-indiccorp", "ind-doi-sangraha-v", "ind-gom-fw2", "ind-gom-indiccorp", "ind-gom-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mai-fw2", "ind-mai-indiccorp", "ind-mai-sangraha-v", "ind-ml-fw2", "ind-mni-fw2", "ind-mni-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-ne-fw2", "ind-ne-indiccorp", "ind-ne-sangraha-s", "ind-ne-sangraha-u", "ind-ne-sangraha-v", "ind-or-fw2", "ind-pa-fw2", "ind-pa-indiccorp", "ind-pa-sangraha-s", "ind-pa-sangraha-u", "ind-pa-sangraha-v", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "math-open-web-math", "math-swallow-math-v2", "sci-finepdfs", "sci-pes2o"}),  # shared F1, medicine 366
     "f1_rule.py": frozenset({"cadj-commits", "code-cpp", "code-go", "code-java", "code-js-ts", "code-python", "code-rust", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-sa-fw2", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "sci-finepdfs"}),  # the shared F1, spec_v1/tools/f1_rule.py: code, math, sci, indic packs, and e-mail addresses only on cadj-commits, last
 }
 
@@ -1845,6 +1845,8 @@ def _english_a3_003():
     # #1463's C1RP (c1_repair_option1.py, with candidate_rules.py's readings, sequences and checks), at 27764dff.
     READINGS = ("cp1252", "iso8859_7", "cp874")  # one pass each, in this order
     C1 = re.compile("[\u0080-\u009f]")
+    # What is still broken after a repair (TSAI, #1463, R021): a C1 control, or a mojibake lead pair: Ã or Â and then a C1 control or U+00A0.
+    STILL_BROKEN = re.compile("[\u0080-\u009f]|[\u00c3\u00c2][\u0080-\u009f\u00a0]")
 
 
     def _table(reading):
@@ -1904,6 +1906,8 @@ def _english_a3_003():
                 new.append((piece[pos:], False))
             parts = [part for part in new if part[0]]
         out = "".join(piece for piece, _ in parts)
+        if out != text and STILL_BROKEN.search(out):  # still broken after the repair: not repaired, v1.3's action stands
+            return ("keep", text)
         return ("fix" if out != text else "keep", out)
     return medicine
 
@@ -3338,6 +3342,8 @@ def _math_a3_004():
     # #1463's C1RP (c1_repair_option1.py, with candidate_rules.py's readings, sequences and checks), at 27764dff.
     READINGS = ("cp1252", "iso8859_7", "cp874")  # one pass each, in this order
     C1 = re.compile("[\u0080-\u009f]")
+    # What is still broken after a repair (TSAI, #1463, R021): a C1 control, or a mojibake lead pair: Ã or Â and then a C1 control or U+00A0.
+    STILL_BROKEN = re.compile("[\u0080-\u009f]|[\u00c3\u00c2][\u0080-\u009f\u00a0]")
 
 
     def _table(reading):
@@ -3397,6 +3403,8 @@ def _math_a3_004():
                 new.append((piece[pos:], False))
             parts = [part for part in new if part[0]]
         out = "".join(piece for piece, _ in parts)
+        if out != text and STILL_BROKEN.search(out):  # still broken after the repair: not repaired, v1.3's action stands
+            return ("keep", text)
         return ("fix" if out != text else "keep", out)
     return medicine
 
@@ -14619,7 +14627,7 @@ _PIPELINES = {
 }
 _FAMILY = {pack: family for family, rules in _PIPELINES.items() for make in rules for pack in SCOPE[_ID[make]]}  # pack_id -> family
 _FAMILY.update({'cadj-commits': 'code-adjacent'})  # no rules of their own: only the shared F1 (e-mail addresses)
-_FAMILY.update({'cadj-notebooks': 'code-adjacent', 'cadj-stackexchange': 'code-adjacent', 'ind-ml-fw2': 'indic', 'ind-or-fw2': 'indic', 'ind-ta-fw2': 'indic', 'ind-ta-sangraha-s': 'indic', 'ind-pa-indiccorp': 'indic', 'ind-as-indiccorp': 'indic', 'ind-ne-indiccorp': 'indic', 'ind-mai-indiccorp': 'indic', 'ind-gom-indiccorp': 'indic', 'ind-doi-indiccorp': 'indic', 'ind-brx-indiccorp': 'indic', 'code-swallow-code-v2': 'code', 'code-opc-annealing': 'code', 'math-swallow-math-v2': 'math', 'sci-pes2o': 'sci'})  # registered, no medicine of their own: only the shared cards run on them
+_FAMILY.update({'cadj-notebooks': 'code-adjacent', 'cadj-stackexchange': 'code-adjacent', 'ind-ml-fw2': 'indic', 'ind-or-fw2': 'indic', 'ind-ta-fw2': 'indic', 'ind-ta-sangraha-s': 'indic', 'ind-pa-indiccorp': 'indic', 'ind-as-indiccorp': 'indic', 'ind-ne-indiccorp': 'indic', 'ind-mai-indiccorp': 'indic', 'ind-gom-indiccorp': 'indic', 'ind-doi-indiccorp': 'indic', 'ind-brx-indiccorp': 'indic', 'code-swallow-code-v2': 'code', 'code-opc-annealing': 'code', 'math-swallow-math-v2': 'math', 'sci-pes2o': 'sci', 'ind-as-fw2': 'indic', 'ind-brx-fw2': 'indic', 'ind-doi-fw2': 'indic', 'ind-gom-fw2': 'indic', 'ind-mai-fw2': 'indic', 'ind-mni-fw2': 'indic', 'ind-ne-fw2': 'indic', 'ind-pa-fw2': 'indic', 'ind-as-sangraha-s': 'indic', 'ind-as-sangraha-u': 'indic', 'ind-as-sangraha-v': 'indic', 'ind-brx-sangraha-v': 'indic', 'ind-doi-sangraha-v': 'indic', 'ind-gom-sangraha-v': 'indic', 'ind-mai-sangraha-v': 'indic', 'ind-mni-sangraha-v': 'indic', 'ind-ne-sangraha-s': 'indic', 'ind-ne-sangraha-u': 'indic', 'ind-ne-sangraha-v': 'indic', 'ind-pa-sangraha-s': 'indic', 'ind-pa-sangraha-u': 'indic', 'ind-pa-sangraha-v': 'indic', 'code-ling-coder-sqa': 'code', 'code-stack-v3': 'code', 'en-finephrase': 'english', 'en-smollm-cosmopedia-v2': 'english', 'math-open-web-math': 'math'})  # registered, no medicine of their own: only the shared cards run on them
 _SHARED = (_shared_e3_005, _shared_f1_007,)  # the shared cards, after the shared F1
 
 

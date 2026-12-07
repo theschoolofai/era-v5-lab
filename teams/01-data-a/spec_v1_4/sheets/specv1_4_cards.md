@@ -205,6 +205,11 @@ def medicine(doc):
    own byte. A sequence is repaired only if it holds a C1 control, decodes as strict UTF-8 and gives no control character
    and no unassigned code point; a later pass reads only the text between the repairs before it, so each repair reaches
    the output as it was made. The code is #1463's `C1RP` (`c1_repair_option1.py` and `candidate_rules.py`, `27764dff`).
+   **Still broken (TSAI, #1463, row R021):** after the repairs, if the text still holds a C1 control, or a mojibake lead pair
+   (`Ã` or `Â` followed by a C1 control or by `U+00A0`), the card repairs nothing in that document. It returns the text as it came
+   in, so v1.3's rules decide, and v1.3's action stands (a document v1.3 drops is still dropped). A document that is still
+   broken after the repair is not kept. Test cases: R021 (`Ã`, `U+0083`, `â`, `U+0080`, `U+009A`, `Ã`, `U+0082`, `Â`, `U+00A0`,
+   garbled more than once) stays as it came in; a garble of one layer is repaired and kept.
 
 ```python
 RULE_ID = "DA-A3-003"
@@ -218,6 +223,8 @@ import unicodedata
 # #1463's C1RP (c1_repair_option1.py, with candidate_rules.py's readings, sequences and checks), at 27764dff.
 READINGS = ("cp1252", "iso8859_7", "cp874")  # one pass each, in this order
 C1 = re.compile("[\u0080-\u009f]")
+# What is still broken after a repair (TSAI, #1463, R021): a C1 control, or a mojibake lead pair: Ã or Â and then a C1 control or U+00A0.
+STILL_BROKEN = re.compile("[\u0080-\u009f]|[\u00c3\u00c2][\u0080-\u009f\u00a0]")
 
 
 def _table(reading):
@@ -277,6 +284,8 @@ def medicine(doc):
             new.append((piece[pos:], False))
         parts = [part for part in new if part[0]]
     out = "".join(piece for piece, _ in parts)
+    if out != text and STILL_BROKEN.search(out):  # still broken after the repair: not repaired, v1.3's action stands
+        return ("keep", text)
     return ("fix" if out != text else "keep", out)
 ```
 
@@ -312,6 +321,11 @@ def medicine(doc):
    own byte. A sequence is repaired only if it holds a C1 control, decodes as strict UTF-8 and gives no control character
    and no unassigned code point; a later pass reads only the text between the repairs before it, so each repair reaches
    the output as it was made. The code is #1463's `C1RP` (`c1_repair_option1.py` and `candidate_rules.py`, `27764dff`).
+   **Still broken (TSAI, #1463, row R021):** after the repairs, if the text still holds a C1 control, or a mojibake lead pair
+   (`Ã` or `Â` followed by a C1 control or by `U+00A0`), the card repairs nothing in that document. It returns the text as it came
+   in, so v1.3's rules decide, and v1.3's action stands (a document v1.3 drops is still dropped). A document that is still
+   broken after the repair is not kept. Test cases: R021 (`Ã`, `U+0083`, `â`, `U+0080`, `U+009A`, `Ã`, `U+0082`, `Â`, `U+00A0`,
+   garbled more than once) stays as it came in; a garble of one layer is repaired and kept.
 
 ```python
 RULE_ID = "DA-A3-004"
@@ -325,6 +339,8 @@ import unicodedata
 # #1463's C1RP (c1_repair_option1.py, with candidate_rules.py's readings, sequences and checks), at 27764dff.
 READINGS = ("cp1252", "iso8859_7", "cp874")  # one pass each, in this order
 C1 = re.compile("[\u0080-\u009f]")
+# What is still broken after a repair (TSAI, #1463, R021): a C1 control, or a mojibake lead pair: Ã or Â and then a C1 control or U+00A0.
+STILL_BROKEN = re.compile("[\u0080-\u009f]|[\u00c3\u00c2][\u0080-\u009f\u00a0]")
 
 
 def _table(reading):
@@ -384,6 +400,8 @@ def medicine(doc):
             new.append((piece[pos:], False))
         parts = [part for part in new if part[0]]
     out = "".join(piece for piece, _ in parts)
+    if out != text and STILL_BROKEN.search(out):  # still broken after the repair: not repaired, v1.3's action stands
+        return ("keep", text)
     return ("fix" if out != text else "keep", out)
 ```
 

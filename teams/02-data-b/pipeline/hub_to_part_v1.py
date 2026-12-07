@@ -4,7 +4,7 @@ turn the downloaded file into one part with the week-1 pack columns, which Team 
 
     python -I teams/02-data-b/pipeline/hub_to_part_v1.py --part {part} --hub-id HuggingFaceFW/fineweb-2 --in {in} --out {out}
 
-{part} is stream_v1's part id, <pack>--<Hub path with / as __> (make-queue --source-list), for example
+{part} is stream_v1's part id (a sub-part of a big file has --rg<first>-<last> after it, and its raw file is <stem>__rg<first>-<last>.parquet), <pack>--<Hub path with / as __> (make-queue --source-list), for example
 ind-sa-fw2--data__san_Deva__train__000_00000.parquet; the raw file is {in}/<file name of the Hub path>. The Hub path must be
 data/<config>/<train|test>/<file>.parquet. Written:
 
@@ -18,13 +18,19 @@ data/<config>/<train|test>/<file>.parquet. Written:
     meta        JSON of the row's other columns, and "_part": the Hub path
   {out}/claim.json, the part-claim-v1 that clean_job.py --claim checks the part against: part, sha256, bytes, rows.
 
-Nothing is dropped or changed here (cleaning is clean_job's); a row without text stops the stage. Hub folder "test" becomes
-"heldout", the pipeline's name for it.
+Nothing is dropped or changed here (cleaning is clean_job's); a row without text stops the stage and leaves no part
+file. Hub folder "test" becomes "heldout", the pipeline's name for it.
+
+The Hub file is read and the part written in batches of BATCH_ROWS rows, and the claim's sha256 is read in 1 MiB
+chunks, so memory stays flat whatever the file's size or row-group size (reading a whole 1.46 GB file peaked at 13 GB;
+Sourav's measurement, TSAI 5 Dec; mem_check_hub_to_part.py measures it). The part has a row group per batch; its rows
+are the same as a whole-file read's.
 """
 import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -34,37 +40,63 @@ import pyarrow.parquet as pq  # noqa: E402
 
 SPLITS = {"train": "train", "test": "heldout"}
 COLUMNS = ["doc_id", "pack_id", "source", "lang_label", "url", "text", "meta"]
+SCHEMA = pa.schema([(c, pa.string()) for c in COLUMNS])
+BATCH_ROWS = 10_000  # rows read and written at a time
+
+
+def sha256_of(path):
+    """The file's sha256, read 1 MiB at a time."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def convert(part_id, hub_id, src_dir, out_dir):
     """Write the part and its claim; returns the claim."""
     pack, sep, name = part_id.partition("--")
+    rg = re.search(r"--rg(\d{4})-(\d{4})$", name)   # a sub-part of a big file (stream_v1 make-queue --split-bytes): the rows of those row groups, in a file named <stem>__rg<first>-<last>.parquet
+    if rg:
+        name = name[:rg.start()]
     hub_path = name.replace("__", "/")
     bits = hub_path.split("/")
     if not sep or len(bits) != 4 or bits[0] != "data" or bits[2] not in SPLITS or not bits[3].endswith(".parquet"):
         raise ValueError(f"part {part_id!r}: expected <pack>--data__<config>__<train|test>__<file>.parquet")
     config, split, file_name = bits[1], SPLITS[bits[2]], bits[3]
-    table = pq.read_table(Path(src_dir) / file_name)
-    rows = table.to_pylist()
-    for i, r in enumerate(rows):
-        if not isinstance(r.get("text"), str):
-            raise ValueError(f"{file_name}: row {i} has no text")
-    cols = {c: [] for c in COLUMNS}
-    for r in rows:
-        cols["doc_id"].append(hashlib.sha256(r["text"].encode("utf-8")).hexdigest()[:16])
-        cols["pack_id"].append(pack)
-        cols["source"].append(f"{hub_id} | {config}")
-        cols["lang_label"].append(config)
-        cols["url"].append(r.get("url"))
-        cols["text"].append(r["text"])
-        meta = {k: v for k, v in r.items() if k != "text"}
-        cols["meta"].append(json.dumps(dict(meta, _part=hub_path), ensure_ascii=False, default=str))
+    if rg:
+        file_name = f"{file_name[:-len('.parquet')]}__rg{rg.group(1)}-{rg.group(2)}.parquet"   # stream_v1.subpart_name: no dot before rg (the signature files are named by the file name up to its first dot)
     rel = f"{split}/{pack}/part-{Path(file_name).stem}.parquet"
     dest = Path(out_dir) / rel
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    pq.write_table(pa.table({c: pa.array(cols[c], pa.string()) for c in COLUMNS}), dest)
-    claim = {"schema": "part-claim-v1", "part": rel, "sha256": hashlib.sha256(dest.read_bytes()).hexdigest(),
-             "bytes": dest.stat().st_size, "rows": len(rows)}
+    n_rows = 0
+    # pre_buffer=False and a buffer_size read a column chunk 1 MiB at a time, not whole: a big row group (400k rows)
+    # would otherwise raise the peak
+    with pq.ParquetFile(Path(src_dir) / file_name, pre_buffer=False, buffer_size=1 << 20) as src:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with pq.ParquetWriter(dest, SCHEMA) as writer:
+                for batch in src.iter_batches(batch_size=BATCH_ROWS):  # every column: meta keeps the others
+                    rows = batch.to_pylist()
+                    for i, r in enumerate(rows, start=n_rows):
+                        if not isinstance(r.get("text"), str):
+                            raise ValueError(f"{file_name}: row {i} has no text")
+                    cols = {c: [] for c in COLUMNS}
+                    for r in rows:
+                        cols["doc_id"].append(hashlib.sha256(r["text"].encode("utf-8")).hexdigest()[:16])
+                        cols["pack_id"].append(pack)
+                        cols["source"].append(f"{hub_id} | {config}")
+                        cols["lang_label"].append(config)
+                        cols["url"].append(r.get("url"))
+                        cols["text"].append(r["text"])
+                        meta = {k: v for k, v in r.items() if k != "text"}
+                        cols["meta"].append(json.dumps(dict(meta, _part=hub_path, **({"_row_groups": [int(rg.group(1)), int(rg.group(2))]} if rg else {})), ensure_ascii=False, default=str))
+                    writer.write_table(pa.table({c: pa.array(cols[c], pa.string()) for c in COLUMNS}))
+                    n_rows += len(rows)
+        except BaseException:
+            dest.unlink(missing_ok=True)  # no half-written part
+            raise
+    claim = {"schema": "part-claim-v1", "part": rel, "sha256": sha256_of(dest),
+             "bytes": dest.stat().st_size, "rows": n_rows}
     (Path(out_dir) / "claim.json").write_text(json.dumps(claim, indent=1) + "\n", encoding="utf-8")
     return claim
 

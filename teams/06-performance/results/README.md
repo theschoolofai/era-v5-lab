@@ -11,6 +11,7 @@
 | `profile_dryrun1.md` | Week-3 Gate 3: full-width dry run 1 profiler + Nsight | _awaiting TSAI_ | stub on `g6/dev` |
 | `speed_dryrun1.md` | Week-3: MoE dispatch / a2a / ckpt + per-rank / slow ranks | _awaiting TSAI_ | stub on `g6/dev` |
 | `kernels_dryrun2.md` | Week-3: proposed dry-run-2 kernels, each with a test | n/a until pairs PASS | stub on `g6/dev` |
+| `prefetch_wait_v1.md` | Mixture loader wait with `runtime.prefetch` 0 vs 1 on corpus-v1, split into next / split / copy (#1265 follow-up) | one cloud GPU | `1e0e03ed` |
 
 The v0 pairs are `baseline_v0` + `baseline_v0-run2` and `mtp_v0` + `mtp_v0-run2` (`model.mtp=true`). Their run JSONs,
 JSONL sidecars, part traces and logs are in the gist https://gist.github.com/vaibh27/574990425455e4a9cb64822f14e3d85b.

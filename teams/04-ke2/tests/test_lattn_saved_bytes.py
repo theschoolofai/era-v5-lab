@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import sys
 from pathlib import Path
 
@@ -10,11 +11,38 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "kegram_gate"))
 
+import lattn_saved_bytes
 from kegram_gate import resolve_source
 from lattn_gate import load_lattn
 from lattn_saved_bytes import measure_block, rms_eps
 
 pytestmark = pytest.mark.no_kronecker
+
+
+def test_measure_block_frees_the_graphs_it_counts():
+    """Nothing measure_block counted stays alive afterwards: no k-deep stack [B, T, k, d] survives the call. A pack hook that returns
+    the saved tensor itself keeps them (a reference cycle through the autograd graph), which ran a 16 GiB GPU out of memory at
+    TSAI's proxy with --all-blocks."""
+    lattn, mod, x, y, deltas, n_heads, eps = setup(torch.bfloat16)
+    k = len(deltas)
+    stack_shape = (*x.shape[:2], k, x.shape[-1])
+
+    def live_stacks():
+        gc.collect()
+        # type(), not isinstance(): isinstance reads __class__, which on some torch objects in gc's list raises a FutureWarning
+        return sum(1 for o in gc.get_objects() if issubclass(type(o), torch.Tensor) and tuple(o.shape) == stack_shape)
+
+    before = live_stacks()
+    measure_block(lattn, mod, k, x, y, deltas, n_heads, eps)
+    assert live_stacks() == before
+
+
+def test_allocator_check_needs_cuda(monkeypatch, capsys):
+    with pytest.raises(SystemExit, match="needs --device cuda"):
+        lattn_saved_bytes.main(["--allocator-check", "--d-model", "64", "--n-layer", "3", "--seq", "8"])
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    assert lattn_saved_bytes.main(["--device", "cuda", "--allocator-check", "--d-model", "64", "--n-layer", "3", "--seq", "8"]) == 2
+    assert "needs GPU run" in capsys.readouterr().out
 
 
 def setup(dtype, d=64, n_layer=6, n_heads=4, B=2, T=16, seed=0):

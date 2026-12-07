@@ -7,10 +7,11 @@ A part is one or more files with known bytes and sha256 (one raw Hub file, or on
             "sha256"}]}. The file is read again whenever the parts in hand are done, so parts can be added while it runs.
             `make_queue` builds it from T02 R2's file list (source_list_v1_files.csv) or from a folder with SHA256SUMS.
             Every line carries its worker class ("worker": shared or tsai-only), taken from the `worker` column of
-            source_list_v1.csv (T02 R9).
-  guard     (T02 R9) `run --worker-class shared|tsai-only` refuses to start, before it reads or writes the store, unless
+            source_list_v1.csv (T02 R9). With --lanes <caps file>, every line also carries its pack's "lane" and the
+            lane's "lane_cap_b" (billions of tokens), which the sharded global dedup (#1456) reads.
+  guard    (T02 R9) `run --worker-class shared|tsai-only` refuses to start, before it reads or writes the store, unless
             the store prefix is the class's (/corpus/shared/ or /corpus/private/), every queue line has that class,
-            and no line's pack has another class in the repository's source_list_v1.csv; the queue is checked again
+            and every line's pack is in the repository's source_list_v1.csv with that class; the queue is checked again
             each time the loop reads it. --dry-run checks the same.
   claim     claims/<part>.json: a worker claims a part with a conditional put (If-None-Match) before it downloads, so two
             workers do not process the same part, as long as every worker's claim stays live: it has an expiry (--claim-ttl),
@@ -25,13 +26,15 @@ A part is one or more files with known bytes and sha256 (one raw Hub file, or on
             config, the cleaning record, the F2 set or "not run by decision", the tokenizer, the commit of the code)
             and counts (rows into and out of the cleaner, shards, documents, tokens). done_record() reads them from the
             last stage's shard and part manifests right after the stages, before any upload; a part whose outputs
-            lack a pin fails there, with nothing uploaded and no done marker.
+            lack a pin, or (Lab 6) record a cleaner or tokenizer other than pins_v1.json's, fails there, with nothing
+            uploaded and no done marker.
   download  part N+1 is downloaded, and its files' bytes and sha256 checked, in a background thread while part N is
             processed. An http(s) download resumes with an HTTP Range request after an error or a restart, and retries
             with a growing wait; a part whose download still fails is marked failed and the run goes on (--part-retries
             puts it back for another try later in the run; a failing stage is not tried again).
   process   the stages: commands from a JSON file, run in order in the part's work folder, with {in} (the folder of
             the downloaded files, or of the previous stage's output), {out} (this stage's output folder), {part},
+            {claim} (a part-claim-v1 JSON file written for the part when a stage uses it: see make_claim),
             {python} and {here} (this folder) filled in. Team 1's stages are commands like any other
             (stages_team1_template.json).
   upload    the files of the last stage's output whose names match the stages file's `upload` list (T02 R9) go to
@@ -53,6 +56,7 @@ Usage:
     python3 -I stream_v1.py make-queue --sha256sums <folder with SHA256SUMS> --worker-class shared --out queue.jsonl
         (only the shards of that class; the other class's shards go in another queue, for a worker of that class)
     python3 -I stream_v1.py make-queue --source-list ../supply/source_list_v1_files.csv --pack ind-pa-fw2 --out q.jsonl
+        [--lanes ../supply/source_list_v1_caps_1t.csv]   (each line gets its pack's lane and lane_cap_b)
     python3 -I stream_v1.py run --queue queue.jsonl --stages stages_sample1pct.json --worker-class shared \
         --store <dir or s3://b/p with /corpus/shared/ in it> --work <scratch dir> [--idle-shutdown 300] [--poll 30] [--on-idle "<command>"] [--dry-run] \
         [--worker-id <id>] [--claim-ttl 240] [--download-attempts 8] [--part-retries 2] [--script-commit <40 hex>]
@@ -63,6 +67,7 @@ import csv
 import fnmatch
 import hashlib
 import http.client
+import io
 import json
 import os
 import re
@@ -348,8 +353,8 @@ def check_part_ids(queue):
 
 def check_worker_class(queue, worker_class, store_spec, known=None):
     """Refuse (QueueRefused) unless the part ids are sound, the store is worker_class's, every queue part has
-    worker_class, and no part's pack has another class in `known` (the repository's source list: a queue whose tag
-    was changed, or made from another list, is refused too)."""
+    worker_class, and, when `known` (the repository's source list) is given, every part's pack is in it with that
+    class (a queue whose tag was changed, or made from another list, is refused too). Without `known`, only the tag."""
     check_part_ids(queue)
     if worker_class not in WORKER_CLASSES:
         raise WorkerClassError(f"--worker-class must be one of {', '.join(WORKER_CLASSES)}, not {worker_class!r}")
@@ -366,7 +371,11 @@ def check_worker_class(queue, worker_class, store_spec, known=None):
                                "or rebuild the queue with make-queue")
     for p in queue:
         pack = _pack_of(p["part"])
-        if known and pack in known and known[pack] != p["worker"]:
+        if known and pack not in known:  # no class to check the tag against (also a part id of neither form)
+            raise WorkerClassError(f"part {p['part']}: its pack {pack or '(none: the id is not <pack>--<file> or a shard id)'} "
+                                   f"is not in {DEFAULT_SOURCES.name}, so its worker class is unknown. Add the pack to the "
+                                   "source list, or take the part out of the queue")
+        if known and known[pack] != p["worker"]:
             raise WorkerClassError(f"part {p['part']} says {p['worker']}, but its pack {pack} is {known[pack]} in "
                                    f"{DEFAULT_SOURCES.name}")
 
@@ -432,6 +441,208 @@ def queue_from_sha256sums(folder, worker, left_out=None, known=None):
     return assign_first_shards(out)
 
 
+HELDOUT_NAMES = ("test", "validation", "valid", "heldout")
+
+
+def split_of_path(path):
+    """The pipeline split (train or heldout) a source file belongs to, from the folder names of its path (.../train/..., .../test/...); None when the path does not say."""
+    for comp in reversed(Path(path).parts[:-1]):
+        if comp == "train":
+            return "train"
+        if comp in HELDOUT_NAMES:
+            return "heldout"
+    return None
+
+
+SUBPART_RULE = "row groups of one parquet file, in order, at most max_bytes of compressed data per sub-part (a single row group above max_bytes stays one sub-part)"
+
+
+def split_row_groups(groups, max_bytes):
+    """groups: [(compressed_bytes, rows)] of one parquet file, in file order. Returns [(first, last, compressed_bytes, rows)]: consecutive row
+    groups, greedily, each sub-part at most max_bytes (a sub-part is never empty: one row group above max_bytes is a sub-part of its own)."""
+    out, first, size, rows = [], 0, 0, 0
+    for i, (b, r) in enumerate(groups):
+        if i > first and size + b > max_bytes:
+            out.append((first, i - 1, size, rows))
+            first, size, rows = i, 0, 0
+        size += b
+        rows += r
+    if groups:
+        out.append((first, len(groups) - 1, size, rows))
+    return out
+
+
+class RangeFile(io.RawIOBase):
+    """A read-only seekable view of an http(s) file that reads only the byte ranges asked for (HTTP Range), with a small block cache:
+    pyarrow reads a parquet footer and then only the row groups it needs. A local path uses open_source() instead."""
+    BLOCK = 1 << 20
+
+    def __init__(self, url, size, opener=urllib.request.urlopen, timeout=120):
+        self.url, self.size, self.pos, self.opener, self.timeout, self.cache = url, int(size), 0, opener, timeout, {}
+
+    def readable(self): return True
+    def seekable(self): return True
+    def tell(self): return self.pos
+
+    def seek(self, off, whence=io.SEEK_SET):
+        self.pos = {io.SEEK_SET: off, io.SEEK_CUR: self.pos + off, io.SEEK_END: self.size + off}[whence]
+        return self.pos
+
+    def _range(self, a, b):
+        for attempt in range(6):
+            try:
+                req = urllib.request.Request(self.url, headers={"Range": f"bytes={a}-{b}", "User-Agent": USER_AGENT})
+                with self.opener(req, timeout=self.timeout) as r:
+                    data = r.read()
+                if len(data) == b - a + 1:
+                    return data
+            except (urllib.error.URLError, OSError, http.client.HTTPException):
+                pass
+            time.sleep(min(2 ** attempt, 30))
+        raise RuntimeError(f"{self.url}: could not read bytes {a}-{b}")
+
+    def readinto(self, buf):
+        n = min(len(buf), max(self.size - self.pos, 0))
+        if n == 0:
+            return 0
+        out, p = bytearray(), self.pos
+        while len(out) < n:
+            blk = p // self.BLOCK
+            if blk not in self.cache:
+                a = blk * self.BLOCK
+                self.cache = dict(list(self.cache.items())[-8:])   # a few blocks only: memory stays small
+                self.cache[blk] = self._range(a, min(a + self.BLOCK, self.size) - 1)
+            data = self.cache[blk]
+            off = p - blk * self.BLOCK
+            take = data[off:off + (n - len(out))]
+            out += take
+            p += len(take)
+        buf[:n] = out
+        self.pos += n
+        return n
+
+
+def open_source(url, size):
+    """A seekable binary file for a source file: a local path (tests, local stores) or an http(s) url read with Range requests."""
+    return RangeFile(url, size) if url.startswith(("http://", "https://")) else open(url, "rb")
+
+
+def parquet_row_groups(url, size):
+    """[(compressed_bytes, rows)] of the row groups of a parquet file, read from its footer (an http(s) file: a few Range requests, not the whole file)."""
+    import pyarrow.parquet as pq
+    with open_source(url, size) as f:
+        md = pq.ParquetFile(f).metadata
+        return [(sum(md.row_group(i).column(j).total_compressed_size for j in range(md.num_columns)), md.row_group(i).num_rows) for i in range(md.num_row_groups)]
+
+
+def subpart_name(name, first, last):
+    """'<flat>.parquet' -> '<flat>__rg<first>-<last>.parquet' (four digits: file order is name order; no dot before rg: the signature files are named by the file name up to its first dot)."""
+    assert name.endswith(".parquet"), name
+    return f"{name[:-len('.parquet')]}__rg{first:04d}-{last:04d}.parquet"   # no dot: part_signature.py names the signature files by the file name up to its first dot
+
+
+def extract_subpart(f, dest):
+    """Write the row groups f['row_groups'] = [first, last] of the source file f['url'] as a standalone parquet file at dest (a temp file, then a rename:
+    a file at dest is always complete). Only those row groups are read from the source."""
+    import pyarrow.parquet as pq
+    first, last = f["row_groups"]
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".tmp")
+    with open_source(f["url"], f["bytes"]) as src:
+        pf = pq.ParquetFile(src)
+        if pf.metadata.num_row_groups <= last:
+            raise ValueError(f"{f['url']}: has {pf.metadata.num_row_groups} row groups, the queue asks for {first}-{last}")
+        table = pf.read_row_groups(list(range(first, last + 1)))
+    if f.get("rows") is not None and table.num_rows != f["rows"]:
+        raise ValueError(f"{f['url']}: row groups {first}-{last} hold {table.num_rows} rows, the queue says {f['rows']}")
+    pq.write_table(table, tmp, compression="zstd")
+    os.replace(tmp, dest)
+
+
+PIECE_EXTS = (".txt", ".jsonl")   # plain text files that are cut at line ends; .zst and .gz are not range-splittable (stream pieces, a later step)
+PIECE_RULE = "byte pieces of one text file: piece i owns the lines whose first byte lies in [i*max_bytes, (i+1)*max_bytes); it starts at the first line start at or after i*max_bytes"
+
+
+def piece_count(size, max_bytes):
+    return max(1, -(-int(size) // int(max_bytes)))
+
+
+def piece_name(name, i):
+    """'hi-3.txt' -> 'hi-3__pc000012.txt' (six digits; no dot before pc: the signature files are named by the file name up to its first dot)."""
+    stem, ext = os.path.splitext(name)
+    return f"{stem}__pc{i:06d}{ext}"
+
+
+def _line_start(f, p, size):
+    """The first line start at or after byte p of the file f (a seekable binary file of `size` bytes): p itself when the byte before it is a newline, else the byte after the next newline; size when there is none."""
+    if p <= 0:
+        return 0
+    if p >= size:
+        return size
+    f.seek(p - 1)
+    pos = p - 1
+    while pos < size:
+        data = f.read(1 << 20)
+        if not data:
+            break
+        j = data.find(b"\n")
+        if j >= 0:
+            return min(pos + j + 1, size)
+        pos += len(data)
+    return size
+
+
+def piece_bounds(f, size, index, max_bytes):
+    """[a, b) of piece `index`: a = first line start >= index*max_bytes, b = the first line start >= (index+1)*max_bytes (the file end for the last piece). Pieces tile the file exactly; a line is never cut. A line longer than max_bytes makes the pieces it spans empty."""
+    n = piece_count(size, max_bytes)
+    a = _line_start(f, index * max_bytes, size)
+    b = size if index >= n - 1 else _line_start(f, (index + 1) * max_bytes, size)
+    return a, max(a, b)
+
+
+def extract_piece(f, dest):
+    """Write the byte piece f['byte_range'] = [lo, hi) nominal of the source file f['url'] as a standalone file at dest (a temp file, then a rename), and piece.json next to it
+    (source path, piece index, the real byte range, source sha256). Only that range is read from the source (HTTP Range for an http(s) url)."""
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    size, mx, idx = int(f["bytes"]), int(f["piece_max_bytes"]), int(f["piece_index"])
+    tmp = dest.with_name(dest.name + ".tmp")
+    with open_source(f["url"], size) as src:
+        a, b = piece_bounds(src, size, idx, mx)
+        src.seek(a)
+        left = b - a
+        with open(tmp, "wb") as out:
+            while left > 0:
+                data = src.read(min(left, 8 << 20))
+                if not data:
+                    raise ValueError(f"{f['url']}: ended at byte {b - left} before byte {b}")
+                out.write(data)
+                left -= len(data)
+    os.replace(tmp, dest)
+    (dest.parent / "piece.json").write_text(json.dumps({"source_path": f.get("source_path", ""), "piece_index": idx, "piece_max_bytes": mx, "source_bytes": size,
+                                                         "source_sha256": f.get("sha256", ""), "start": a, "end": b}, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def queue_report(csv_path, packs=None, max_bytes=0):
+    """What the source list holds that a splitter cannot cut, from the list alone (no network): per pack, the files that are not parquet, with
+    their extension, count and the largest file (a part that cannot be split is lost whole when a worker is interrupted), and the parquet
+    files above max_bytes (those are split at queue time when --split-bytes is given)."""
+    seen = {}
+    with open(csv_path, encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            if packs and r["pack_id"] not in packs:
+                continue
+            path, n = r["path"], int(r["bytes"])
+            kind = "parquet" if path.endswith(".parquet") else ("".join(Path(path).suffixes[-2:]) or "(none)")
+            e = seen.setdefault((r["pack_id"], kind), {"pack": r["pack_id"], "kind": kind, "files": 0, "max_bytes": 0, "max_path": "", "above_max": 0})
+            e["files"] += 1
+            e["above_max"] += bool(max_bytes and n > max_bytes)
+            if n > e["max_bytes"]:
+                e["max_bytes"], e["max_path"] = n, path
+    return sorted(seen.values(), key=lambda e: (e["kind"] == "parquet", -e["max_bytes"]))
+
+
 SHARD_BLOCK = 64  # TSAI, 5 Dec (was 16; Team 1 review: 21 of 33 FineWeb-2 files need more): every queue part gets a block of 64 shard numbers, so two parts of one pack never clash
 SHARD_NUMBER_LIMIT = 10 ** 6  # the loader reads <pack>-<split>-<6 digits>.json only
 
@@ -470,26 +681,61 @@ def assign_first_shards(queue, place=None):
     return queue
 
 
-def _pack_places(csv_path):
-    """(position in the pack, parts in the pack) of every file of every sibling source_list_v1_files*.csv, in file-name order
-    and then row order: a pack that spans several lists (en-dclm over five) is numbered once, not from 0 in each list."""
+def _hub_url(r):
+    return r.get("url") or f"https://huggingface.co/datasets/{r['hub_id']}/resolve/{r['revision']}/{r['path']}"
+
+
+def _split_plan(r, split_bytes, footers, plans):
+    """The sub-part plan [(first, last, compressed_bytes, rows)] of the source row r when it is a parquet file above split_bytes and has more
+    than one run of row groups, else None. The footers are read once per file (plans caches them by url)."""
+    if not (split_bytes and r["path"].endswith(".parquet") and int(r["bytes"]) > split_bytes):
+        return None
+    url = _hub_url(r)
+    if url not in plans:
+        plans[url] = split_row_groups(footers(url, int(r["bytes"])), split_bytes)
+    return plans[url] if len(plans[url]) > 1 else None
+
+
+def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, piece_bytes=0):
+    """(position in the pack, parts in the pack) of every part of every sibling source_list_v1_files*.csv, in file-name order
+    and then row order: a pack that spans several lists (en-dclm over five) is numbered once, not from 0 in each list. With
+    split_bytes a big parquet file counts as its sub-parts (each its own place, so its own block of shard numbers): the footers of every
+    such file of the pack, in every sibling list, are read for that (once; `plans` caches them)."""
+    footers = footers or parquet_row_groups
+    plans = {} if plans is None else plans
     order, sizes = {}, {}
     for f in sorted({*Path(csv_path).parent.glob("source_list_v1_files*.csv"), Path(csv_path)}):
         with open(f, encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
                 pack, name = r["pack_id"], f"{r['pack_id']}--{r['path'].replace('/', '__')}"
-                if name not in order:
-                    order[name] = sizes.get(pack, 0)
-                    sizes[pack] = sizes.get(pack, 0) + 1
+                if packs and pack not in packs:
+                    continue
+                plan = _split_plan(r, split_bytes, footers, plans)
+                npc = piece_count(r["bytes"], piece_bytes) if (piece_bytes and r["path"].endswith(PIECE_EXTS) and int(r["bytes"]) > piece_bytes) else 0
+                for part in ([f"{name}--rg{a:04d}-{b:04d}" for a, b, _, _ in plan] if plan else [f"{name}--pc{k:06d}" for k in range(npc)] if npc > 1 else [name]):
+                    if part not in order:
+                        order[part] = sizes.get(pack, 0)
+                        sizes[pack] = sizes.get(pack, 0) + 1
     return {name: (pos, sizes[name.split("--", 1)[0]]) for name, pos in order.items()}
 
 
-def queue_from_source_list(csv_path, packs=None, sources=None):
+def queue_from_source_list(csv_path, packs=None, sources=None, split_bytes=0, footers=None, piece_bytes=0):
     """One part per file of a T02 R2 file list (source_list_v1_files*.csv), downloaded from the row's `url` (a Hub file
     at its pinned revision, or a file of a source that is not on the Hub, such as HPLT). A list without `url` (#1295)
     gives the Hub URL from hub_id, revision and path. Each part's worker class is its pack's `worker` in `sources`
-    (default: source_list_v1.csv next to the file list); a pack that is not there is refused."""
+    (default: source_list_v1.csv next to the file list); a pack that is not there is refused.
+
+    piece_bytes (default 0 = never): a .txt or .jsonl file above piece_bytes is cut into byte pieces at line ends (PIECE_RULE), ids `<file id>--pc<NNNNNN>`,
+    each piece its own part with its own block of shard numbers; no network is read for this (the piece count comes from the size in the list).
+
+    split_bytes (default 0 = never split): a PARQUET file above split_bytes is cut into sub-parts of consecutive row groups, each at most
+    split_bytes of compressed data (SUBPART_RULE), so that an interrupted worker loses at most one sub-part. The footer of such a file is read
+    with footers(url, bytes) (default parquet_row_groups: a few HTTP Range requests; tests pass a local reader). A file at or below split_bytes, a
+    file that is not parquet and a file with one row group stay one part with the ids they always had. A sub-part's id is the file's id plus
+    `--rg<first>-<last>`; its claim_file is the flat source name with `__rg<first>-<last>` before `.parquet`; it gets its own block of shard numbers."""
     workers = source_workers(sources or Path(csv_path).with_name("source_list_v1.csv"))
+    footers = footers or parquet_row_groups
+    plans = {}
     out = []
     with open(csv_path, encoding="utf-8") as f:
         for r in csv.DictReader(f):
@@ -500,9 +746,81 @@ def queue_from_source_list(csv_path, packs=None, sources=None):
                                        "is unknown")
             url = r.get("url") or f"https://huggingface.co/datasets/{r['hub_id']}/resolve/{r['revision']}/{r['path']}"
             name = r["path"].replace("/", "__")
-            out.append({"part": f"{r['pack_id']}--{name}", "worker": workers[r["pack_id"]], "files": [
-                {"name": Path(r["path"]).name, "url": url, "bytes": int(r["bytes"]), "sha256": r["sha256"]}]})
-    return assign_first_shards(out, _pack_places(csv_path))
+            f = {"name": Path(r["path"]).name, "url": url, "bytes": int(r["bytes"]), "sha256": r["sha256"]}
+            plan = _split_plan(r, split_bytes, footers, plans)
+            npc = piece_count(f["bytes"], piece_bytes) if (piece_bytes and r["path"].endswith(PIECE_EXTS) and f["bytes"] > piece_bytes) else 0
+            if npc > 1:
+                base, split = f"{r['pack_id']}--{name}", r.get("split") or split_of_path(r["path"])
+                for k in range(npc):
+                    sub = dict(f, name=piece_name(f["name"], k), piece_index=k, piece_max_bytes=piece_bytes, source_path=r["path"])
+                    entry = {"part": f"{base}--pc{k:06d}", "worker": workers[r["pack_id"]], "files": [sub], "pack": r["pack_id"], "claim_file": piece_name(name, k),
+                             "piece": {"index": k, "of": npc, "max_bytes": piece_bytes, "rule": PIECE_RULE}}
+                    if split:
+                        entry["split"] = split
+                    out.append(entry)
+                continue
+            if True:
+                if plan:
+                    base = f"{r['pack_id']}--{name}"
+                    split = r.get("split") or split_of_path(r["path"])
+                    for first, last, csize, rws in plan:
+                        sub = dict(f, name=subpart_name(f["name"], first, last), row_groups=[first, last], rows=rws, compressed_bytes=csize)
+                        entry = {"part": f"{base}--rg{first:04d}-{last:04d}", "worker": workers[r["pack_id"]], "files": [sub], "pack": r["pack_id"], "claim_file": subpart_name(name, first, last),
+                                 "split_rule": {"max_bytes": split_bytes, "rule": SUBPART_RULE}}
+                        if split:
+                            entry["split"] = split
+                        out.append(entry)
+                    continue
+            entry = {"part": f"{r['pack_id']}--{name}", "worker": workers[r["pack_id"]], "files": [f], "pack": r["pack_id"], "claim_file": name}
+            split = r.get("split") or split_of_path(r["path"])
+            if split:
+                entry["split"] = split
+            out.append(entry)
+    return assign_first_shards(out, _pack_places(csv_path, packs, split_bytes, footers, plans, piece_bytes))
+
+
+# ---- lanes (TSAI's follow-up on #1456: the sharded global dedup reads each part's lane, and the lane's cap, from the
+# queue, and refuses a queue entry without a lane) ------------------------------------------------------------------
+def source_lanes(csv_path):
+    """{pack_id: (lane, lane_cap_b or None)} from a source list's `lane` and `lane_cap_b` columns (the first-1T caps file
+    of #1406). A row with an empty lane gives its pack no lane. A lane name has no "/" or "\\" (the dedup's rule); a cap is
+    a number >= 0 in billions of tokens, or blank; every row of one lane has the same cap. Anything else is refused."""
+    out, caps = {}, {}
+    with open(csv_path, encoding="utf-8") as f:
+        for n, r in enumerate(csv.DictReader(f), 2):
+            lane, cell = (r.get("lane") or "").strip(), (r.get("lane_cap_b") or "").strip()
+            if not lane:
+                continue
+            if "/" in lane or "\\" in lane:
+                raise QueueRefused(f"{csv_path}: line {n}: lane {lane!r} has a \"/\" or \"\\\"")
+            try:
+                cap = float(cell) if cell else None
+            except ValueError:
+                cap = float("nan")
+            if cap is not None and not 0 <= cap < float("inf"):  # nan fails both comparisons
+                raise QueueRefused(f"{csv_path}: line {n}: lane_cap_b {cell!r} is not a number >= 0 (billions of tokens)")
+            if lane in caps and caps[lane] != cap:
+                raise QueueRefused(f"{csv_path}: lane {lane} has two caps ({caps[lane]} and {cap})")
+            if r["pack_id"] in out and out[r["pack_id"]] != (lane, cap):
+                raise QueueRefused(f"{csv_path}: pack {r['pack_id']} is in two lanes ({out[r['pack_id']][0]} and {lane})")
+            caps[lane] = cap
+            out[r["pack_id"]] = (lane, cap)
+    return out
+
+
+def add_lanes(queue, lanes):
+    """Give every part its pack's "lane", and "lane_cap_b" when the lane has a cap. A part whose pack has no lane is
+    refused (the first one is named), so a queue made with --lanes has a lane on every entry."""
+    missing = [p["part"] for p in queue if _pack_of(p["part"]) not in lanes]
+    if missing:
+        raise QueueRefused(f"{len(missing)} parts have no lane in the --lanes list (first: {missing[0]}); every queue "
+                           "entry needs one")
+    for p in queue:
+        lane, cap = lanes[_pack_of(p["part"])]
+        p["lane"] = lane
+        if cap is not None:
+            p["lane_cap_b"] = cap
+    return queue
 
 
 # ---- one part -----------------------------------------------------------------------------------------------------
@@ -641,6 +959,14 @@ def download(part, folder, fetcher=fetch, **dl):
     folder.mkdir(parents=True, exist_ok=True)
     for f in part["files"]:
         dest = folder / f["name"]
+        if f.get("piece_index") is not None:   # a byte piece of a text file: only its range is read; the file is complete or absent (extract_piece renames)
+            if not dest.exists():
+                extract_piece(f, dest)
+            continue
+        if f.get("row_groups"):   # a sub-part: only its row groups are read from the source, and the file is complete or absent (extract_subpart renames)
+            if not dest.exists():
+                extract_subpart(f, dest)
+            continue
         want = int(f["bytes"])
         if dest.exists() and dest.stat().st_size == want:
             if not f["sha256"] or sha256_file(dest) == f["sha256"]:
@@ -671,16 +997,48 @@ def fill(arg, subs):
     return arg
 
 
+CLAIM_SCHEMA = "part-claim-v1"   # Team 1's clean_job.py --claim file
+
+
+def make_claim(part, raw, work):
+    """Write <work>/claim.json for the one source file of this part and return its path: {"schema": "part-claim-v1", "part": "<train|heldout>/<pack>/<file>.parquet", "sha256", "bytes", "rows"}.
+    sha256 and bytes are the queue entry's (the download already checked the file against them); rows is the parquet footer's row count. The file name is the queue's claim_file (the source path with / as __),
+    unique within a split and pack even when two folders of one pack hold a file of the same name. A part of more than one file (--part-bytes above 0) is refused: a claim names one file."""
+    files = part["files"]
+    if len(files) != 1:
+        raise RuntimeError(f"{part['part']}: --claim names ONE source file, this part has {len(files)} (make the queue with --part-bytes 0)")
+    f = files[0]; pack, split, name = part.get("pack"), part.get("split"), part.get("claim_file")
+    if not (pack and split and name):
+        raise RuntimeError(f"{part['part']}: the queue entry has no pack, split and claim_file (make the queue again with this stream_v1; a source path without a train or test folder has no split)")
+    import pyarrow.parquet as pq   # only a stage that uses {claim} needs pyarrow here
+    local = Path(raw) / f["name"]
+    rows = pq.ParquetFile(str(local)).metadata.num_rows
+    if f.get("row_groups") or f.get("piece_index") is not None:   # a sub-part or a byte piece: the claim is of the file as extracted (its own sha256 and bytes); the source file's identity stays in the queue
+        sha, size = sha256_file(local), local.stat().st_size
+    else:
+        if not f.get("sha256"):
+            raise RuntimeError(f"{part['part']}: a claim needs the source file's sha256, the queue has none")
+        sha, size = f["sha256"], f["bytes"]
+    claim = {"schema": CLAIM_SCHEMA, "part": f"{split}/{pack}/{name}", "sha256": sha, "bytes": size, "rows": rows}
+    path = Path(work) / "claim.json"
+    Path(work).mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name("claim.json.tmp")
+    tmp.write_text(json.dumps(claim, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    return path
+
+
 def run_stages(part, raw, work, stages, python=sys.executable):
     """Run the stages in order; returns the last stage's output folder."""
     src = raw
+    claim = str(make_claim(part, raw, work)) if any("{claim}" in a for st in stages for a in st["cmd"]) else ""
     for i, st in enumerate(stages):
         out = work / f"{i:02d}-{st['name']}"
         out.mkdir(parents=True, exist_ok=True)
         if "first_shard" not in part and any("{first_shard}" in x for x in st["cmd"]):
             raise QueueRefused(f"{part['part']} has no first_shard: this queue was made before shard-number blocks. Make the queue again.")
         cmd = [fill(a, {"{in}": str(src), "{out}": str(out), "{part}": part["part"], "{python}": python,
-                        "{first_shard}": str(part["first_shard"]) if "first_shard" in part else "0", "{max_shards}": str(part.get("max_shards", SHARD_BLOCK)), "{here}": str(HERE)}) for a in st["cmd"]]
+                        "{claim}": claim, "{first_shard}": str(part["first_shard"]) if "first_shard" in part else "0", "{max_shards}": str(part.get("max_shards", SHARD_BLOCK)), "{here}": str(HERE)}) for a in st["cmd"]]
         with open(work / f"{i:02d}-{st['name']}.log", "w", encoding="utf-8") as log:
             r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
         if r.returncode != 0:
@@ -777,15 +1135,49 @@ class ScriptCommitError(ValueError):
 
 HEX64, HEX40 = re.compile(r"[0-9a-f]{64}"), re.compile(r"[0-9a-f]{40}")
 F2_NOT_RUN = "not run by decision"  # Team 1's provenance.F2_NOT_RUN: no F2 in the production run (TSAI, 4 Dec; #1392)
+PINS_FILE = HERE / "pins_v1.json"  # Lab 6: the value every part must record for these pins (cleaner 1.3, the final dictionary and the encoder v2 binary)
+REQUIRED_PINS = ("cleaner_sha256", "tokenizer_sha256", "dictionary_sha256", "encoder_sha256")  # a pins file without one of them would switch its check off
 
 
-def done_record(out, script_commit):
+def expected_pins(path):
+    """{pin: sha256} from the "pins" of pins_v1.json. PinsMissing if a value is not a full sha256 (64 lowercase hex), or
+    if one of REQUIRED_PINS is not there: an empty or partial pins file must not turn the check off."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    pins = data.get("pins") if isinstance(data, dict) else None
+    if not isinstance(pins, dict):
+        raise PinsMissing(f'{Path(path).name}: no "pins" object')
+    bad = sorted(k for k in set(pins) | set(REQUIRED_PINS)
+                 if not (isinstance(pins.get(k), str) and HEX64.fullmatch(pins[k])))
+    if bad:
+        raise PinsMissing(f"{Path(path).name}: {', '.join(bad)} must be a full sha256 (64 lowercase hex); "
+                          f"{' and '.join(REQUIRED_PINS)} are required")
+    return pins
+
+
+class StorePinsRefused(ValueError):
+    """The store holds a done marker made with other pins than this run's. One store per pinned configuration."""
+
+
+def done_pins_differ(marker, expected):
+    """The pins of `expected` that a done marker records with another value or not at all, as text ("" when none)."""
+    have = (marker.get("pins") if isinstance(marker, dict) else None) or {}
+    bad = []
+    for pin, want in sorted(expected.items()):
+        got = have.get(pin)
+        if got != want:
+            bad.append(f"{pin} {got[:12] if isinstance(got, str) else 'not recorded'}, the run pins {want[:12]}")
+    return "; ".join(bad)
+
+
+def done_record(out, script_commit, expected=None):
     """{"pins", "counts"} for a part's done marker, read from the last stage's output `out` (before anything is uploaded):
     its shard manifests (schema_version "shard-v1") and Team 1's part manifests (schema "part-provenance-v1", written by
     run_shards.py in streaming mode, parts/<split>/<pack>/<part>.json).
 
     pins, each the same in every manifest that holds it:
-      tokenizer_sha256          the dictionary the shards were made with
+      tokenizer_sha256          the dictionary the shards were made with (header slots 3-10; in dictionary mode the dictionary_sha256)
+      dictionary_sha256         the same dictionary, named (shard and part manifests)
+      encoder_sha256            the supertok_enc binary that made the ids (part manifest)
       cleaning_pipeline_sha256  the processing record every shard names
       f2                        "run" or "not run by decision" (Team 1's no-F2 mode, #1392)
       f2_set_sha256             the fingerprint set that F2 ran with; "" only when every part manifest says F2 was not
@@ -795,9 +1187,15 @@ def done_record(out, script_commit):
       script_commit             the commit of this repository's code (40 hex), from the caller
     counts: shards, docs and tokens (the shard manifests' doc_count and token_count; 0 when every document of the part
     was dropped) and, from the part manifests, rows_raw (rows into the cleaner) and rows_clean (rows out of it).
+    piece_sha256 (#1511, TSAI): when the part manifests' clean.claim records one (a byte-range piece of a .txt file, from
+    teams/04-ke2/txt_pieces/txt_to_part.py), the sha256 of the piece's own bytes as downloaded; every part manifest must
+    give the key and the same 64 lowercase hex (a null, a number, a list or an object fails the part). A part whose claim has
+    no such key (a parquet Hub file) gets none.
 
     PinsMissing, naming each problem, when the output holds no manifest of either kind, a pin is missing, malformed or
-    not the same in two manifests, a count is not a whole number, or script_commit is not 40 hex."""
+    not the same in two manifests, a count is not a whole number, a piece_sha256 is malformed or not the same in every
+    part manifest, or script_commit is not 40 hex. With `expected`
+    ({pin: value}, main() passes pins_v1.json's), also when the part records another value, or none, for one of them."""
     shards, parts = [], []
     for p in sorted(Path(out).rglob("*.json")):
         try:
@@ -814,16 +1212,24 @@ def done_record(out, script_commit):
     seen = defaultdict(set)  # pin -> every value found for it
     for d in shards:
         seen["tokenizer_sha256"].add(d.get("tokenizer_sha256"))
+        seen["dictionary_sha256"].add(d.get("dictionary_sha256"))
         seen["cleaning_pipeline_sha256"].add(d.get("cleaning_pipeline_sha256"))
         seen["f2_set_sha256"].add(d.get("decontam_set_sha256"))
     for d in parts:
         clean, f2 = d.get("clean") or {}, d.get("f2") or {}
         seen["tokenizer_sha256"].add(d.get("tokenizer_sha256"))
+        seen["dictionary_sha256"].add(d.get("dictionary_sha256"))
+        seen["encoder_sha256"].add(d.get("encoder_sha256"))
         seen["cleaning_pipeline_sha256"].add(d.get("cleaning_pipeline_sha256"))
         seen["f2_set_sha256"].add(f2.get("set_sha256"))
         seen["f2"].add(F2_NOT_RUN if f2.get("status") == F2_NOT_RUN else "run")
         seen["cleaner_sha256"].add(clean.get("clean_py_sha256"))
         seen["cleaner_config_sha256"].add(clean.get("config_sha256"))
+    for pin in ("dictionary_sha256", "encoder_sha256"):  # dictionary mode only: a tokenizer.json run (tests, the p1536 path) records neither, and no pin asks for them
+        if seen[pin] in (set(), {None}) and pin not in (expected or {}):
+            del seen[pin]
+        elif not seen[pin]:  # asked for by the pins, and no manifest of the kind that records it (the encoder is in the part manifest)
+            seen[pin].add(None)
     pins, bad = {}, []
     not_run = seen.pop("f2", {"run"}) == {F2_NOT_RUN}  # every part manifest says F2 was not run by decision
     for pin in sorted(seen):
@@ -833,6 +1239,11 @@ def done_record(out, script_commit):
             pins[pin] = v
         else:  # missing (None), not 64 hex, or two different values
             bad.append(f"{pin} {sorted(map(str, vals))}")
+    for pin, want in sorted((expected or {}).items()):  # Lab 6: the run's value, not only a well-formed one
+        if pin not in seen:
+            bad.append(f"{pin}: not recorded, the run pins {want[:12]} ({PINS_FILE.name})")
+        elif pin in pins and pins[pin] != want:  # (a malformed or missing value is named above)
+            bad.append(f"{pin} {pins[pin][:12]}, but the run pins {want[:12]} ({PINS_FILE.name})")
     pins["f2"] = F2_NOT_RUN if not_run else "run"
     if isinstance(script_commit, str) and HEX40.fullmatch(script_commit):
         pins["script_commit"] = script_commit
@@ -848,9 +1259,18 @@ def done_record(out, script_commit):
             counts[name] = sum(values)
         else:
             bad.append(f"count {name} {values[:5]}")
+    extra = {}  # #1511 (TSAI): a .txt piece's own sha256, from the claim the clean job recorded in the part manifest
+    claims = [(d.get("clean") or {}).get("claim") for d in parts]
+    given = [isinstance(c, dict) and "piece_sha256" in c for c in claims]
+    if any(given):  # a .txt part: every part manifest gives the key, and one well-formed value (types checked first)
+        vals = [c["piece_sha256"] if g else None for c, g in zip(claims, given, strict=True)]
+        if all(isinstance(v, str) and HEX64.fullmatch(v) for v in vals) and len(set(vals)) == 1:
+            extra["piece_sha256"] = vals[0]
+        else:  # null, not a string, not 64 lowercase hex, in one part manifest and not in another, or two values
+            bad.append(f"piece_sha256 {[repr(v)[:20] if g else 'missing' for v, g in zip(vals, given, strict=True)]}")
     if bad:
         raise PinsMissing("no done marker: the last stage's manifests do not give " + "; ".join(bad))
-    return {"pins": pins, "counts": counts}
+    return {"pins": pins, "counts": counts, **extra}
 
 
 def script_commit_of(folder=HERE):
@@ -1056,7 +1476,8 @@ CLAIM_ERROR_LIMIT = 3  # passes in which the claim step of one part may fail bef
 
 def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=None, fetcher=fetch,
         idle_shutdown=DEFAULT_IDLE_SHUTDOWN, poll=30, on_idle=None, clock=time.monotonic, sleep=time.sleep, log=print,
-        worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None):
+        worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None,
+        expected=None):
     """Process every part of the queue that has no done marker, then wait for new parts; stop after idle_shutdown
     seconds with nothing to do. A part is claimed (claims/<part>.json) before its download; a part claimed by another
     worker is skipped and looked at again on the next pass. A part whose download fails is put back and tried again
@@ -1075,7 +1496,12 @@ def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=N
 
     T02 R1 condition 2: `record(out)` gives the done marker's {"pins", "counts"} from the last stage's output (main()
     passes done_record with the script commit). It runs right after the stages: when it raises (PinsMissing), the part
-    fails before anything is uploaded, and no done marker is written."""
+    fails before anything is uploaded, and no done marker is written.
+
+    #1502 follow-up: with `expected` ({pin: value}, main() passes pins_v1.json's), a part with a done marker is skipped
+    only when the marker records the same value for each of those pins. A marker with another value, or none, stops the
+    run (StorePinsRefused; main() exits 2) before this pass claims anything, its held claims released: a store holds
+    the parts of one pinned configuration, so a new cleaner or tokenizer needs a new store."""
     work = Path(work)
     missing = [m for m in ("get_json_etag", "put_json_if_absent", "replace_json_if") if not hasattr(store, m)]
     if missing:
@@ -1098,6 +1524,7 @@ def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=N
     counts = Counts(done=0, failed=0, claimed_elsewhere=0,
                     skipped=sum(1 for p in read_queue(queue_path) if store.exists(f"done/{p['part']}.json")))
     failed, tries, claim_errors = set(), {}, {}
+    pins_ok = set()  # parts whose done marker has the expected pins (read once)
     idle_since = None
     with Heartbeat(claims, claims.ttl / 4, log), ThreadPoolExecutor(max_workers=1) as pool:
         while True:
@@ -1108,14 +1535,27 @@ def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=N
                 for held in list(claims.held):  # parts waiting for a download retry: free them for other workers
                     _release(claims, held, log)
                 raise
-            todo = []
+            todo, stale = [], []
             for p in queue:
                 if p["part"] in failed:
                     continue
                 if store.exists(f"done/{p['part']}.json"):
+                    if expected and p["part"] not in pins_ok:  # #1502 follow-up: done with this run's pins?
+                        bad = done_pins_differ(store.get_json(f"done/{p['part']}.json"), expected)
+                        if bad:
+                            stale.append(f"{p['part']} ({bad})")
+                        else:
+                            pins_ok.add(p["part"])
                     shutil.rmtree(work / p["part"], ignore_errors=True)  # done by any worker: a leftover raw goes
                     continue
                 todo.append(p)
+            if stale:
+                for held in list(claims.held):  # parts waiting for a download retry: free them for other workers
+                    _release(claims, held, log)
+                raise StorePinsRefused(
+                    f"{len(stale)} done marker(s) made with other pins than {PINS_FILE.name}: {'; '.join(stale[:3])}"
+                    + (f"; and {len(stale) - 3} more" if len(stale) > 3 else "")
+                    + ". A store holds one pinned configuration: give this run a new store")
             worked = False  # did this pass do any part itself, or was every part left to another worker?
             if todo:
                 nxt = pool.submit(_download_state, todo[0], work, store, fetcher, claims, dl)
@@ -1313,8 +1753,9 @@ def _download_state(part, work, store, fetcher, claims=None, dl=None):
     return raw
 
 
-def dry_run(queue_path, stages, store_spec, log=print, *, worker_class, upload, skip=None):
-    """The plan, without reading or writing the store; refused (QueueRefused, UploadListError) as run() would be."""
+def dry_run(queue_path, stages, store_spec, log=print, work=None, show_commands=False, *, worker_class, upload, skip=None):
+    """The plan, without reading or writing the store; refused (QueueRefused, UploadListError) as run() would be. show_commands (with a work folder): also print every stage's
+    command as run_stages would run it for each part ({in}, {out}, {part}, {python}, {claim}, {first_shard}, {max_shards}, {here} filled), so a stages file can be read before anything runs."""
     queue = read_queue(queue_path)
     upload, skip = check_upload_allow(upload), check_upload_allow(skip, "skip", required=False)
     check_worker_class(queue, worker_class, store_spec, known_workers())
@@ -1327,6 +1768,14 @@ def dry_run(queue_path, stages, store_spec, log=print, *, worker_class, upload, 
             f"stages {', '.join(s['name'] for s in stages)}; "
             f"upload the files that match the upload list to out/{p['part']}/<path> (none with a downloaded file's "
             f"sha256), verify, delete local, then done/{p['part']}.json")
+        if show_commands:
+            src = Path(work or "<work>") / p["part"] / "raw"
+            for i, st in enumerate(stages):
+                out = Path(work or "<work>") / p["part"] / f"{i:02d}-{st['name']}"
+                cmd = [fill(a, {"{in}": str(src), "{out}": str(out), "{part}": p["part"], "{python}": sys.executable, "{claim}": str(Path(work or "<work>") / p["part"] / "claim.json"),
+                                "{first_shard}": str(p["first_shard"]) if "first_shard" in p else "0", "{max_shards}": str(p.get("max_shards", SHARD_BLOCK)), "{here}": str(HERE)}) for a in st["cmd"]]
+                log(f"  stage {st['name']}: {shlex.join(cmd)}")
+                src = out
     return len(queue)
 
 
@@ -1342,6 +1791,13 @@ def main(argv=None):
                    "--source-list; default: source_list_v1.csv next to it)")
     q.add_argument("--worker-class", choices=sorted(WORKER_CLASSES), help="the parts' worker class (with --sha256sums, "
                    "which has no source list)")
+    q.add_argument("--split-bytes", type=int, default=0, help="with --source-list: cut a parquet file above this many bytes into sub-parts of consecutive row groups "
+                                                              "(default 0: never; it READS each such file's footer over the network). Production: 134217728 (128 MB)")
+    q.add_argument("--piece-bytes", type=int, default=0, help="with --source-list: cut a .txt or .jsonl file above this many bytes into byte pieces at line ends (default 0: never; no network). Production: 134217728 (128 MB)")
+    q.add_argument("--report-only", action="store_true", help="with --source-list: print what the list holds that cannot be split (no network) and stop")
+    q.add_argument("--lanes", help="a source list with `lane` and `lane_cap_b` columns (#1406's first-1T caps file): "
+                   "every part gets its pack's lane and cap, and a pack with no lane there is refused. Without it the "
+                   "entries have no lane (the sharded global dedup refuses such a queue)")
     q.add_argument("--out", required=True)
     r = sub.add_parser("run")
     r.add_argument("--queue", required=True)
@@ -1367,19 +1823,30 @@ def main(argv=None):
     r.add_argument("--script-commit", help="the commit of the code that runs (40 hex), pinned in each done marker "
                    "(default: this git checkout's HEAD; refused when a tracked file has changes that are not committed)")
     r.add_argument("--dry-run", action="store_true")
+    r.add_argument("--show-commands", action="store_true", help="with --dry-run: also print every stage command for every part, with the folders filled in")
     a = ap.parse_args(argv)
     if a.cmd == "make-queue":
         if a.sha256sums and not a.worker_class:
             ap.error("--sha256sums needs --worker-class")
         if a.source_list and a.worker_class:
             ap.error("--worker-class is for --sha256sums; with --source-list each pack's class comes from the source list")
+        if a.source_list:
+            for e in queue_report(a.source_list, a.pack, a.split_bytes):
+                if e["kind"] != "parquet" or e["above_max"]:
+                    print(f"queue report: pack {e['pack']} {e['kind']}: {e['files']} file(s), largest {e['max_bytes']:,} bytes ({e['max_path']})"
+                          + (f", {e['above_max']} above --split-bytes" if e["kind"] == "parquet" else ": stays whole parts, never split"))
+            if a.report_only:
+                return 0
         try:
             other = []
             parts = (queue_from_sha256sums(a.sha256sums, a.worker_class, other) if a.sha256sums else
-                     queue_from_source_list(a.source_list, a.pack, a.sources))
+                     queue_from_source_list(a.source_list, a.pack, a.sources, a.split_bytes, None, a.piece_bytes))
+            if a.lanes:
+                add_lanes(parts, source_lanes(a.lanes))
         except QueueRefused as e:
             print(f"refused: {e}", file=sys.stderr)
             return 2
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
         with open(a.out, "w", encoding="utf-8") as f:
             f.writelines(json.dumps(p, sort_keys=True) + "\n" for p in parts)
         by = defaultdict(int)
@@ -1388,7 +1855,8 @@ def main(argv=None):
         print(f"wrote {a.out}: {len(parts)} parts, {sum(len(p['files']) for p in parts)} files; worker class: "
               + (", ".join(f"{k} {v}" for k, v in sorted(by.items())) or "none")
               + (f"; left out {len(other)} shards of the other class (queue them with the other --worker-class)"
-                 if other else ""))
+                 if other else "")
+              + (f"; lanes: {', '.join(sorted({p['lane'] for p in parts}))}" if a.lanes else ""))
         return 0
     if a.claim_ttl <= 0:
         ap.error("--claim-ttl must be more than 0 seconds")
@@ -1401,13 +1869,15 @@ def main(argv=None):
         commit = a.script_commit or script_commit_of()  # the done markers pin it (T02 R1 condition 2)
         if not HEX40.fullmatch(commit):
             raise ScriptCommitError(f"--script-commit {commit!r} is not a 40-character lowercase hex commit")
-    except (QueueRefused, UploadListError, ScriptCommitError) as e:
+        expected = expected_pins(PINS_FILE)  # Lab 6: a part that records another cleaner or tokenizer gets no done marker
+    except (QueueRefused, UploadListError, ScriptCommitError, PinsMissing) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
     if a.dry_run:
-        dry_run(a.queue, stages, a.store, worker_class=a.worker_class, upload=upload, skip=skip)
+        dry_run(a.queue, stages, a.store, work=a.work, show_commands=a.show_commands, worker_class=a.worker_class, upload=upload, skip=skip)
         print(f"done markers pin script_commit {commit}, and the tokenizer, cleaner, cleaner config, cleaning record and "
-              "F2 set from each part's manifests, with its row, document and token counts")
+              f"F2 set from each part's manifests, with its row, document and token counts; {', '.join(sorted(expected))} "
+              f"must be the values in {PINS_FILE.name}")
         return 0
     if a.idle_shutdown <= a.claim_ttl:
         print(f"warning: --idle-shutdown {a.idle_shutdown:g} s is not longer than --claim-ttl {a.claim_ttl:g} s: if another "
@@ -1418,9 +1888,10 @@ def main(argv=None):
     t0 = time.time()
     try:
         c = run(a.queue, open_store(a.store), stages, a.work, worker_class=a.worker_class, upload=upload, skip=skip,
-                record=lambda out: done_record(out, commit), idle_shutdown=a.idle_shutdown, poll=a.poll, on_idle=a.on_idle, worker_id=a.worker_id,
-                claim_ttl=a.claim_ttl, part_retries=a.part_retries, download_attempts=a.download_attempts)
-    except QueueRefused as e:  # a queue line of another class was added while the run went on
+                record=lambda out: done_record(out, commit, expected), idle_shutdown=a.idle_shutdown, poll=a.poll, on_idle=a.on_idle, worker_id=a.worker_id,
+                claim_ttl=a.claim_ttl, part_retries=a.part_retries, download_attempts=a.download_attempts,
+                expected=expected)
+    except (QueueRefused, StorePinsRefused) as e:  # a queue line of another class, or a done marker of other pins
         print(f"refused: {e}", file=sys.stderr)
         return 2
     held = ""

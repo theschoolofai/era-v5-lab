@@ -205,13 +205,13 @@ so that its own unit does not depend on the tokenizer. Rows come from the mini-b
 
 | Numbers | Where | Final? |
 |---|---|---|
-| `heldout_v1` counts: tokens, bytes, normalizer changes, bytes per token, token-window resets (sections 2–4) | Apple M1 laptop (macOS, arm64, CPU), Python 3.14.5, tokenizers 0.23.3, `tokenizer_units.py` at this PR's head | Final for `heldout_v1` (sha256 `21c6e4b2…`) and the two tokenizer files. Token counts depend on the tokenizer files and the `tokenizers` version, not the machine |
+| `heldout_v1` counts: tokens, bytes, normalizer changes, bytes per token, token-window resets (sections 2–4) | Apple-silicon laptop (macOS, arm64, CPU), Python 3.14.5, tokenizers 0.23.3, `tokenizer_units.py` at this PR's head | Final for `heldout_v1` (sha256 `21c6e4b2…`) and the two tokenizer files. Token counts depend on the tokenizer files and the `tokenizers` version, not the machine |
 | Segmentation file and its pieces and resets (section 2) | same | Final for p1536 + C3, window 2,048, margin 0.8 (`cuts_sha256` `6ab99203…`) |
 | Check results for c1, c2, BrahmicTokenizer-131K (section 2) | same | Final for those tokenizer files |
 | Digit and indentation tokens (section 5) | same | Final for p1536 and C3 |
 | Dry run 2 bpb and per-slice counts (sections 1, 3) | TSAI's run `dryrun2-1234` (#869), read from its `metrics.jsonl` at step 1,221 | Final for dry run 2 (one run, one seed) |
-| #929 numbers quoted (noise, SE, item counts) | Team 9's mini-benchmark, #929 (RTX 3070 laptop) | As merged in #929 |
-| Tests: 25 passed; Team 9 suite 263 passed, 4 skipped | Apple M1 laptop, same environment | At this PR's head |
+| #929 numbers quoted (noise, SE, item counts) | Team 9's mini-benchmark, #929 (8 GB laptop GPU) | As merged in #929 |
+| Tests: 25 passed; Team 9 suite 263 passed, 4 skipped | Apple-silicon laptop, same environment | At this PR's head |
 | Effect of the segmentation on bpb | not measured yet | Open: needs a `bpb@seg` scorer and the step 1,221 weights (section 8) |
 
 ## 8. Open points
@@ -235,15 +235,17 @@ so that its own unit does not depend on the tokenizer. Rows come from the mini-b
 ## Reproduce
 
 ```bash
-# counts, and the segmentation file fitted to p1536 and C3 (margin 0.8)
-python teams/09-evaluation/harness_lab/tokenizer_units.py \
+# counts, and the segmentation file fitted to p1536 and C3 (margin 0.8). --window has no default (TSAI's rule, 6 Dec):
+# 2048 is dry run 2's block_size, the window of every number in this file
+python teams/09-evaluation/harness_lab/tokenizer_units.py --window 2048 \
   --tokenizer p1536=<p1536>/tokenizer.json --tokenizer C3=<c3>/tokenizer.json \
   --out teams/09-evaluation/results/metric_v1/tokenizer_units.json \
   --write-segmentation teams/09-evaluation/results/metric_v1/segmentation_heldout_v1.jsonl
 # other rows of the table in section 2
-python teams/09-evaluation/harness_lab/tokenizer_units.py --tokenizer p1536=... --tokenizer C3=... --margin 1.0
-python teams/09-evaluation/harness_lab/tokenizer_units.py --tokenizer p1536=... --tokenizer C3=... --segment-bytes 5632
-# check a tokenizer against the file (exit 1 if a piece is over the window; pieces over the budget are warnings)
+python teams/09-evaluation/harness_lab/tokenizer_units.py --window 2048 --tokenizer p1536=... --tokenizer C3=... --margin 1.0
+python teams/09-evaluation/harness_lab/tokenizer_units.py --window 2048 --tokenizer p1536=... --tokenizer C3=... --segment-bytes 5632
+# check a tokenizer against the file (exit 1 if a piece is over the window; pieces over the budget are warnings);
+# the window is the one in the file's header
 python teams/09-evaluation/harness_lab/tokenizer_units.py --tokenizer new=<new>/tokenizer.json \
   --check-segmentation teams/09-evaluation/results/metric_v1/segmentation_heldout_v1.jsonl
 pytest teams/09-evaluation/harness_lab/tests/test_tokenizer_units.py -q
