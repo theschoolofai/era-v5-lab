@@ -57,7 +57,7 @@ import numpy as np
 import torch
 
 from dataio.loader import open_shard
-from dataio.mixture.config import (BOUND_KEYS, CAP_KEYS, CONFIG_KEYS, FIM_KEYS, CONFIG_REQUIRED, ON_VIOLATION, SHARD_KEYS, _leaves,
+from dataio.mixture.config import (refuse_sft_records, BOUND_KEYS, CAP_KEYS, CONFIG_KEYS, FIM_KEYS, CONFIG_REQUIRED, ON_VIOLATION, SHARD_KEYS, _leaves,
                                    check_keys, load_config, mix_tree, pack_sources, pack_weights, read_byte_table,
                                    read_packing, read_sources_file, read_weights, resolve_path)
 from dataio.mixture import fim as fim_mod
@@ -218,6 +218,7 @@ class MixtureLoader:
         self._lock = threading.RLock()
         self._pool, self._ahead, self._gen = None, None, 0
         cfg, base = load_config(config)
+        refuse_sft_records(cfg, base)
         if not 0 <= dp_rank < dp_world:
             raise ValueError(f"dp_rank {dp_rank} outside dp_world {dp_world}")
         check_keys(cfg, CONFIG_REQUIRED, "config", CONFIG_KEYS - CONFIG_REQUIRED)

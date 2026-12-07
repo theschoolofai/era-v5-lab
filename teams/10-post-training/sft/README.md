@@ -62,6 +62,16 @@ python teams/10-post-training/sft/sft_v1_records.py full --set sft-dolly-15k --t
 - A full output is **converted, not decontaminated, and not a pack**: it can hold rows over 32,768 tokens, it has not been through the decontamination run at the pinned revision, and a held-out id list, if one exists, has not been applied. `TSAI reserves` sets are measurements only.
 - `full` keeps no source copy, gzips each finished part and checks that it decompresses to the same bytes, and stops if one set passes `--budget-gb` or everything under `--out-dir` passes `--global-budget-gb` (default 80). `--local-root` reads a staged copy of the Hub repo (`<root>/<dataset id>/<file>`; check it with `verify-local`) and uses no network.
 
+## Training from persisted records
+
+Persisted SFT records (`sft-record-v1`, written by `native_codec.write_records`, one JSON line per example) hold `input_ids`, `loss_mask`, `turns` (token boundaries with original source turn indices) and `provenance` (dictionary, encoder and tokenizer pins, segmentation contract). The route to a trainer is the persisted-record collator:
+
+1. `convert.py ... ` with a `NativeCodec` (`convert.convert(..., codec=NativeCodec.from_dirs(dictionary_dir, encoder), max_len=N)`; `max_len` is required) writes the records.
+2. `native_codec.read_records(path)` reads them back and validates length, boundaries, that the mask is 1 only inside trained assistant turns, and that provenance is present.
+3. `sft/bench/train.py` `collate(rows, pad_id)` builds the batch: labels are `input_ids[t + 1]` where `loss_mask[t + 1] == 1`, else the ignore index; `accumulate` runs the token-weighted loss and `optimizer.step()` updates (tested end to end on a tiny model in `test_native_path.py`).
+
+The `MixtureLoader` (`teams/06-performance/dataio/mixture`) is the pretraining loader: every real token of a document is a target and its batch format has no loss-mask field, so it does not read these records. A config that points it at them (an `sft_records` key, `shards.format: sft-record-v1`, or a shard root holding `sft-record-v1` jsonl files) is refused with an error that names this route (`config.refuse_sft_records`, `correctness/test_mixture_sft_refusal.py`). Packing or mixing SFT data through the loader would need a per-token mask in the shard format and in the window plan; that is not built.
+
 ## Recover a completed conversion
 
 `sft_v1_records.py check-parts` checks completed gzip parts while conversion runs. `finalize` verifies the manifest,

@@ -264,6 +264,47 @@ def load_config(src):
     return yaml.safe_load(path.read_text()), path.parent
 
 
+SFT_RECORD_SCHEMA = "sft-record-v1"
+
+
+def refuse_sft_records(cfg, base) -> None:
+    """The MixtureLoader emits every real token of a document as a target; it has no field for a loss mask. Persisted SFT records
+    (sft/native_codec.py, schema sft-record-v1) carry a loss mask, boundaries and provenance, so a config that points at them is refused
+    here, before any shard is read, with the route to use instead. Checked: an `sft_records` key, `shards.format`, and a `*.jsonl` file
+    in a shard root whose first line is an sft-record-v1 record."""
+    why = None
+    if isinstance(cfg, dict):
+        shards = cfg.get("shards") if isinstance(cfg.get("shards"), dict) else {}
+        if "sft_records" in cfg:
+            why = "the config has an sft_records key"
+        elif shards.get("format") == SFT_RECORD_SCHEMA:
+            why = f"shards.format is {SFT_RECORD_SCHEMA}"
+        else:
+            for root in shards.get("roots") or []:
+                folder = Path(root).expanduser()
+                if not folder.is_absolute() and base is not None:
+                    folder = Path(base) / folder
+                try:
+                    candidates = sorted(folder.glob("*.jsonl"))[:8] if folder.is_dir() else []
+                except OSError:
+                    continue
+                for f in candidates:
+                    try:
+                        with f.open(encoding="utf-8") as fh:
+                            first = json.loads(fh.readline() or "null")
+                    except (OSError, ValueError):
+                        continue
+                    if isinstance(first, dict) and first.get("schema") == SFT_RECORD_SCHEMA:
+                        why = f"{f} holds {SFT_RECORD_SCHEMA} records"
+                        break
+                if why:
+                    break
+    if why:
+        raise ValueError(f"MixtureLoader refuses persisted SFT records ({why}): it makes every real token a target and has no loss mask. "
+                         "Train SFT through the persisted-record collator (sft/native_codec.py read_records, then the SFT trainer's "
+                         "collate; see sft/README.md, section 'Training from persisted records').")
+
+
 def check_keys(d, required: set, where: str, optional: set = frozenset()) -> dict:
     """d as a mapping with every required key and no unknown one (no defaults in code: values come from config)."""
     if not isinstance(d, dict):
