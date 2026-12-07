@@ -111,16 +111,16 @@ Routed counts vary per expert (dry run 2 had experts at 0 tokens and others near
 
 ## Raw data (release asset)
 
-The raw output (16 files, 10,907 lines, 6.3 MB: every `.jsonl` row and every `.log`) is not in this PR. It is meant to be one release asset, `fp8_expert_matmuls_raw.tar.gz` (953,626 bytes), attached to a release that a maintainer creates; until that release exists the file is not available from this PR, and the sha256 below is what it must match. A `SHA256SUMS` file goes next to it and lists the tarball and each member file. The tarball's sha256:
+The raw output (16 files, 10,907 lines, 6.3 MB: every `.jsonl` row and every `.log`) is not in this PR. It is one release asset, `fp8_expert_matmuls_raw.tar.gz` (953,626 bytes), of the release `fp8-expert-matmuls-evidence` of this repo (https://github.com/theschoolofai/era-v5-lab/releases/tag/fp8-expert-matmuls-evidence), and the sha256 below is what it must match. The release holds the tarball only. The tarball's sha256:
 
 ```
 5e1fa1acb9f72a42ee7e46687fb610759422b645a978c52c5dddb98ce97365fe  fp8_expert_matmuls_raw.tar.gz
 ```
 
-Download, verify and unpack, from `teams/05-architecture/lab5/fp8_expert_matmuls/` (`RELEASE_URL` stands for the asset's download link, which the release will give; it unpacks to `raw/`, which is where the commands below read):
+Download, verify and unpack, from `teams/05-architecture/lab5/fp8_expert_matmuls/` (it unpacks to `raw/`, which is where the commands below read):
 
 ```bash
-curl -L -o fp8_expert_matmuls_raw.tar.gz "RELEASE_URL" && echo "5e1fa1acb9f72a42ee7e46687fb610759422b645a978c52c5dddb98ce97365fe  fp8_expert_matmuls_raw.tar.gz" | shasum -a 256 -c - && tar xzf fp8_expert_matmuls_raw.tar.gz
+curl -L -o fp8_expert_matmuls_raw.tar.gz "https://github.com/theschoolofai/era-v5-lab/releases/download/fp8-expert-matmuls-evidence/fp8_expert_matmuls_raw.tar.gz" && echo "5e1fa1acb9f72a42ee7e46687fb610759422b645a978c52c5dddb98ce97365fe  fp8_expert_matmuls_raw.tar.gz" | shasum -a 256 -c - && tar xzf fp8_expert_matmuls_raw.tar.gz
 ```
 
 On Linux, `sha256sum -c -` does the same check as `shasum -a 256 -c -` (the macOS command). Every `raw/...` name in this README is a member of that asset. Two of them regenerate `tables.md` and the two charts (the commands under [Reproduce](#reproduce)): `gpu80-final-20261129-135107.jsonl` (sha256 `edf8d4459ac9f4e7af92b4bacc00152f7e5c8a6ed08cf3559915cab80f5a7a49`) and `gpu80-static-20261129-162928.jsonl` (sha256 `95446e9c3bcf4c01e2be27d35832e9544a7e6820df5b4a41e8918bbe355168b8`), 2.35 MB together.
@@ -195,7 +195,7 @@ python fp8_chart.py raw/gpu80-final-20261129-135107.jsonl raw/gpu80-static-20261
             "gpu80-static-20261129-162928.jsonl:one 80 GB GPU (sm_90), static compile, fresh process per M" --out fp8_speedup
 ```
 
-CPU tests of the quantizers, layouts, scale contract, timing loops (with fake CUDA events and graphs), report, chart and the run script (with a stand-in `fp8_bench.py` and a fake `subprocess.run`), from the repository root (48 tests; the graph-versus-eager self-check runs only on a GPU):
+CPU tests of the quantizers, layouts, scale contract, timing loops (with fake CUDA events and graphs), report, chart and the run script (with a stand-in `fp8_bench.py` and a fake `subprocess.run`), from the repository root (48 tests; the graph-versus-eager self-check runs only on a GPU; they need the pinned torch, 2.14.1: with an older torch `GemmLayoutTests::test_scale_shapes_meet_the_scaled_mm_contract` fails, because its meta check for `_scaled_mm` accepts only tensorwise and rowwise scales):
 
 ```bash
 python -m pytest teams/05-architecture/tests/test_fp8_expert_matmuls.py -q
