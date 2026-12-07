@@ -65,7 +65,7 @@ class LoopTests(unittest.TestCase):
         d = self.d
         source = ['--run-dir', str(run_dir)] if run_dir is not None else ['--weights', str(d / 'model.safetensors')]
         argv = [*source, '--manifest', str(d / 'manifest.json'), '--tokenizer', str(d / 'tok.json'),
-                '--eval', str(d / 'eval.json'), '--out', str(d / 'out'), '--formats', 'bf16,Q8_0,Q4_K_M', '--drop-head-bias', '--mini-python', 'py', '--model-note', 'a weak model', *extra]
+                '--eval', str(d / 'eval.json'), '--out', str(d / 'out'), '--formats', 'bf16,Q8_0,Q4_K_M', '--drop-head-bias', '--mini-python', 'py', '--model-note', 'a weak model', '--ctx', '2048', *extra]
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(run_loop.main(argv), 0)
 
@@ -233,7 +233,7 @@ class LoopTests(unittest.TestCase):
         d = self.d
         argv = ['--weights', str(d / 'model.safetensors'), '--manifest', str(d / 'manifest.json'), '--tokenizer', str(d / 'tok.json'),
                 '--eval', str(d / 'eval.json'), '--out', str(d / 'out'), '--formats', 'bf16,Q8_0', '--drop-head-bias',
-                '--mini-python', 'py', '--step', '1221', *extra]
+                '--mini-python', 'py', '--step', '1221', '--ctx', '2048', *extra]
         with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as ctx:
             run_loop.main(argv)
         self.assertEqual(ctx.exception.code, 2)
@@ -281,6 +281,20 @@ class LoopTests(unittest.TestCase):
         (table / 'byte_table_offsets.u32').unlink()
         with self.assertRaises(SystemExit):
             run_loop.table_file_sha256(table)
+
+    def test_quantize_needs_ctx_and_passes_it(self):
+        """TSAI's rule: the sequence length has no default; the loop refuses without --ctx and hands it to quantize_eval.py."""
+        d = self.d
+        argv = ['--weights', str(d / 'model.safetensors'), '--manifest', str(d / 'manifest.json'), '--tokenizer', str(d / 'tok.json'),
+                '--eval', str(d / 'eval.json'), '--out', str(d / 'out'), '--formats', 'bf16', '--drop-head-bias']
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as ctx:
+            run_loop.main(argv)
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn('needs --ctx', err.getvalue())
+        self.assertEqual(self.calls, [])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(run_loop.main(argv + ['--ctx', '3072']), 0)
+        self.assertIn('--ctx 3072', run_loop.Loop(d / 'out').marker('q_bf16')['command'])
 
     def test_minibench_native_and_gguf_on_different_devices_skips_only_the_export_gap(self):
         base = ('--minibench-profile', 'quick', '--max-batch-tokens', '64', '--minibench-cache', str(self.d), '--minibench-byte-table',

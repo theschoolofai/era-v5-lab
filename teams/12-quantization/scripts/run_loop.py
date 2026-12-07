@@ -181,7 +181,7 @@ def quantize(a, loop: Loop, fmt: str, weights: Path, qe_args: list) -> dict:
     (loop.out / 'q' / fmt).mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, HERE / 'quantize_eval.py', '--checkpoint', weights, '--tokenizer', a.tokenizer, '--eval', a.eval,
            '--formats', fmt, '--work', a.work, '--runs-csv', loop.out / 'runs.csv', '--scores-out', loop.out / scores,
-           '--verify', a.verify, '--name', 'loop', *([] if a.hold_gguf else ['--cleanup']),
+           '--verify', a.verify, '--name', 'loop', '--ctx', str(a.ctx), *([] if a.hold_gguf else ['--cleanup']),
            *(['--spec', loop.out / 'weights' / 'manifest.json'] if a.manifest else []),
            *(['--tokenizer-sha256', a.tokenizer_sha256] if a.tokenizer_sha256 else []),
            *(['--drop-router-bias'] if a.drop_router_bias else []), *(['--drop-head-bias'] if a.drop_head_bias else []), *qe_args]
@@ -399,6 +399,7 @@ def main(argv=None) -> int:
                     help='duplicate_rows.tsv for a plain byte table folder (no default)')
     ap.add_argument('--minibench-pos-dim', type=int,
                     help="plain byte table row width in bytes, the model's ke_max_pos (no default)")
+    ap.add_argument('--ctx', type=int, help="quantize_eval.py's serving context: the run's sequence length in tokens (required with the quantize stage, no default)")
     ap.add_argument('--max-batch-tokens', type=int,
                     help='required with --minibench-profile: Team 9 minibench_lab / eval batch token budget (no default)')
     ap.add_argument('--g9-harness', default=str(G9_HARNESS)); ap.add_argument('--keep-gguf', action='store_true', help='keep every quantized GGUF after its stages')
@@ -412,6 +413,8 @@ def main(argv=None) -> int:
     if formats[0] != 'bf16': ap.error('--formats must start with bf16: it is the baseline of the gap')
     todo = (a.stages or 'strip,score_full,quantize,report' + (',mini' if a.mini_python else '')).split(',')
     if 'mini' in todo and not a.mini_python: ap.error('the mini stage needs --mini-python')
+    if 'quantize' in todo and (a.ctx is None or a.ctx < 1):
+        ap.error('the quantize stage needs --ctx, the sequence length in tokens (no default)')
     suite_key = None
     if a.minibench_profile:
         if not all((a.mini_python, a.manifest, a.tokenizer_sha256, a.minibench_byte_table, a.minibench_cache)):
