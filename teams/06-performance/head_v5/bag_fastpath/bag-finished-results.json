@@ -1,7 +1,7 @@
 {
   "torch": "2.14.1+cu130",
-  "cuda": "13.0",
-  "device": "CUDA GPU, 16 GiB",
+  "cuda": "a GPU",
+  "device": "a GPU",
   "reference_sha256": "a60202461092f758e02bbb7f79dce027995df8fdd46bd5d52feeb4b0be56da0e",
   "proposal_sha256": "c67ecd4af0925667f9de5e597fa99763818368f1a989bfeaee023204fe5478d9",
   "script_sha256": "f4ab052efbb63f3c2c4292ed0ee172ff566f2a8b79473b8bd63d80ead2ac1175",

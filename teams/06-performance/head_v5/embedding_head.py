@@ -199,6 +199,7 @@ class KASInput(nn.Module):
         with torch.autocast(device_type=bag_tokens.device.type, enabled=False):
             w = self.projection.weight.float() if self.projection.weight.dtype == torch.bfloat16 else self.projection.weight
             if self._bag_identity_codec():
+                # Non-finite weights can differ from einsum: zero times NaN/Inf can propagate NaN.
                 lookup = w.reshape(-1, C, L).permute(2, 1, 0).contiguous().view(L * 256, -1)
             else:
                 rotated = torch.einsum("pk,dck->pcd", self.codec.Phi.to(w.dtype), w.reshape(-1, C, L))
