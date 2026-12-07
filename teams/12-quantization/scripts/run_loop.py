@@ -50,6 +50,19 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def table_file_sha256(table: Path) -> str:
+    """The byte table identity used by Team 5's Artifacts and the minibench scorer."""
+    if not table.is_dir():
+        return sha256(table)
+    harness = str(TEAMS / '05-architecture' / 'harness')
+    if harness not in sys.path:
+        sys.path.insert(0, harness)
+    from week2.artifacts import PLAIN_TABLE_FILES, plain_table_listing
+
+    rows = (table / PLAIN_TABLE_FILES[0]).stat().st_size  # one length byte per row
+    return hashlib.sha256(plain_table_listing(table, rows).encode('ascii')).hexdigest()
+
+
 def key_of(*parts) -> str:
     return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
@@ -175,6 +188,10 @@ def minibench_args(a):
             '--tokenizer', a.tokenizer, '--tokenizer-sha256', a.tokenizer_sha256,
             '--byte-table', str(a.minibench_byte_table),
             '--max-batch-tokens', str(a.max_batch_tokens)]
+    if a.minibench_duplicate_rows is not None:
+        args.extend(['--duplicate-rows', str(a.minibench_duplicate_rows)])
+    if a.minibench_pos_dim is not None:
+        args.extend(['--pos-dim', str(a.minibench_pos_dim)])
     for path in a.minibench_cache:
         args.extend(['--cache', str(path)])
     return args
@@ -371,7 +388,12 @@ def main(argv=None) -> int:
     ap.add_argument('--minibench-profile', choices=('quick', 'full', 'smoke'),
                     help='use Team 9 minibench_v1 on every GGUF; give --score-device and --mini-ngl the same device for the native-to-bf16 gap')
     ap.add_argument('--minibench-cache', action='append', type=Path, default=[])
-    ap.add_argument('--minibench-byte-table', type=Path)
+    ap.add_argument('--minibench-byte-table', type=Path,
+                    help='raw .npz or plain byte table folder (needs --minibench-duplicate-rows and --minibench-pos-dim)')
+    ap.add_argument('--minibench-duplicate-rows', type=Path,
+                    help='duplicate_rows.tsv for a plain byte table folder (no default)')
+    ap.add_argument('--minibench-pos-dim', type=int,
+                    help="plain byte table row width in bytes, the model's ke_max_pos (no default)")
     ap.add_argument('--max-batch-tokens', type=int,
                     help='required with --minibench-profile: Team 9 minibench_lab / eval batch token budget (no default)')
     ap.add_argument('--g9-harness', default=str(G9_HARNESS)); ap.add_argument('--keep-gguf', action='store_true', help='keep every quantized GGUF after its stages')
@@ -396,8 +418,14 @@ def main(argv=None) -> int:
         if a.mini_limit is not None or a.mini_tasks != MINI_TASKS:
             ap.error('minibench_v1 has fixed items for each profile')
         inputs = ('minibench_v1.yaml', 'minibench_gguf.py', 'minibench_lab.py', 'minibench_items.py', 'lm_eval_lab.py')
-        suite_key = key_of(a.minibench_profile, a.tokenizer_sha256, sha256(a.manifest), sha256(a.minibench_byte_table),
-                           [str(path.resolve()) for path in a.minibench_cache], [sha256(LAB / name) for name in inputs])
+        # A legacy .npz invocation keeps the same stage keys.
+        table_options = ()
+        if a.minibench_duplicate_rows is not None or a.minibench_pos_dim is not None:
+            duplicate_rows_sha = sha256(a.minibench_duplicate_rows) if a.minibench_duplicate_rows is not None else None
+            table_options = (duplicate_rows_sha, a.minibench_pos_dim)
+        suite_key = key_of(a.minibench_profile, a.tokenizer_sha256, sha256(a.manifest),
+                           table_file_sha256(a.minibench_byte_table), [str(path.resolve()) for path in a.minibench_cache],
+                           [sha256(LAB / name) for name in inputs], *table_options)
         if a.run_dir and a.scorer == 'smoke':
             a.scorer = 'minibench_lab:team5'
             rest = [*minibench_args(a), *rest]
