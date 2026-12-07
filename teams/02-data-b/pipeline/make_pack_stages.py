@@ -17,7 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TABLE = HERE / "pack_converters_v1.json"
-TEMPLATE = HERE / "stages_top1m.json"
+TEMPLATE = HERE / "stages_top1m_v14.json"
 OUT = HERE / "stages_packs"
 PY = "{python}"
 CONVERTERS = ("hub_to_part_v1", "text_to_part_v1", "general_to_part_v1")

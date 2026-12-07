@@ -105,6 +105,29 @@ class PackStages(unittest.TestCase):
         self.assertIn(new, (HERE / "start_workers.sh").read_text(encoding="utf-8"))
         self.assertIn(new, (REPO / "teams/01-data-a/pipeline/worker_bootstrap_top1m.sh").read_text(encoding="utf-8"))
 
+    def test_the_v1_4_run_of_record_names_the_pinned_cleaner_and_the_streaming_loader_accepts_it(self):
+        """teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record: what provenance.load_streamed reads next to --manifest."""
+        import hashlib
+        run = REPO / "teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record"
+        clean_sha = hashlib.sha256((REPO / "teams/01-data-a/spec_v1_4/clean.py").read_bytes()).hexdigest()
+        pins = json.loads((HERE / "pins_v1.json").read_text(encoding="utf-8"))["pins"]
+        cfg = json.loads((run / "cfg" / "clean.json").read_text(encoding="utf-8"))
+        self.assertEqual((cfg["clean"], cfg["clean_sha256"], cfg["minhash"]), ("teams/01-data-a/spec_v1_4/clean.py", clean_sha, True))
+        self.assertEqual(pins["cleaner_sha256"], clean_sha)
+        manifest = json.loads((run / "pipeline_manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual((manifest["tool"], manifest["stages"], manifest["checks"]), ("run_pipeline.py", [], []))
+        self.assertEqual(manifest["cleaner_sha256"], clean_sha)
+        sp = manifest["config"]["stages"]["shards"]
+        self.assertEqual((sp["tokenizer_sha256"], sp["dictionary_sha256"][:8], sp["encoder_sha256"][:8]), (pins["tokenizer_sha256"], "12940dda", "f88045b1"))
+        sys.path.insert(0, str(REPO / "teams/01-data-a/shards"))
+        import provenance
+        rec = provenance.streaming_record(run / "cfg" / "clean.json", no_f2=True)
+        self.assertEqual((rec["clean_py_sha256"], rec["mode"], rec["f2"]), (clean_sha, "streaming", provenance.F2_NOT_RUN))
+        template = json.loads((HERE / "stages_top1m_v14.json").read_text(encoding="utf-8"))
+        shards = next(s for s in template["stages"] if s["name"] == "shards")["cmd"]
+        self.assertEqual(shards[shards.index("--pack-table") + 1], "teams/01-data-a/shards/pack_table.json")
+        self.assertIn("jobs/2026-12-07-corpus-v1-stream-v14/run_of_record", (HERE / "start_workers.sh").read_text(encoding="utf-8"))
+
     def test_a_blocked_pack_has_no_stages_file_and_the_reason_names_the_column(self):
         for pack, row in TABLE.items():
             exists = (mk.OUT / f"stages_top1m_{pack}.json").exists()
