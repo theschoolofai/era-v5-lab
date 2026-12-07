@@ -37,8 +37,8 @@ it ends.
 | Abstract | Release | empty | Release OK @pyru | 7 days after the main run |
 | Introduction | Release, Data B, Evaluation | empty | Release OK @pyru; Data B OK @shankarpandala; Evaluation OK @rahulni | 7 days after the main run |
 | Background and Related Work | Release, Data A, Tokenizer, KE2, Architecture, Post-training | in progress | Release OK @pyru; Data A OK @patilvijay23; Tokenizer OK @rjvim; KE2 pending; Architecture OK @shivman; Post-training pending | 12 Dec 2026 |
-| Training Data: General Text and Code | Data A, Evaluation | empty | Data A pending; Evaluation pending | 12 Dec 2026 |
-| Training Data: Indian-language and Code-adjacent Text | Data B, Evaluation | empty | Data B pending; Evaluation pending | 12 Dec 2026 |
+| Training Data: General Text and Code | Data A, Evaluation | empty | Data A pending; Evaluation OK @rahulni | 12 Dec 2026 |
+| Training Data: Indian-language and Code-adjacent Text | Data B, Evaluation | empty | Data B pending; Evaluation OK @rahulni | 12 Dec 2026 |
 | Tokenizer | Tokenizer | empty | OK @rjvim | 12 Dec 2026 |
 | KE2 | KE2 | empty | pending | 12 Dec 2026 |
 | Model Design | Architecture | empty | OK @shivman | 12 Dec 2026 |
@@ -46,7 +46,7 @@ it ends.
 | Training Speed and Correctness | Performance, KE2 | empty | Performance OK @raj-harit-v2; KE2 pending | 12 Dec 2026 |
 | Training Infrastructure | Infrastructure | empty | pending | 12 Dec 2026 |
 | Monitoring the Training Run | Monitoring | empty | OK @sandeepkunkunuru | 12 Dec 2026 |
-| Evaluation | Evaluation | empty | pending | 12 Dec 2026 |
+| Evaluation | Evaluation | empty | OK @rahulni | 12 Dec 2026 |
 | The Training Run | Infrastructure, Data A, Architecture, Monitoring | empty | Infrastructure pending; Data A OK @patilvijay23; Architecture OK @shivman; Monitoring OK @sandeepkunkunuru | 7 days after the main run |
 | What Went Wrong and How We Fixed It | Monitoring, Infrastructure | empty | Monitoring OK @sandeepkunkunuru; Infrastructure pending | 7 days after the main run |
 | Post-training | Post-training | empty | pending | 7 days after the main run |
