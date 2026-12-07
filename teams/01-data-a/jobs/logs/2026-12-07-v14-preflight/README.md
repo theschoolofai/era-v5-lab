@@ -63,6 +63,9 @@ Data A's re-review (7 Dec) asked for two changes; neither needs a harm rerun, an
    the same `clean()` documents, all five new cards 0/0/0: **SAME** ([`harm_check.txt`](harm_check.txt)). A copy of the results with one new
    failing rule in math-finemath, one extra document in sci-finepdfs and one change by `DA-A3-003` fails on all three.
 
+Note: at `88f8edf1`, G2's `test_pack_stages.py::test_the_v1_4_run_of_record_names_the_pinned_cleaner_and_the_streaming_loader_accepts_it`
+still expects `minhash: true` and fails on main itself (#1582 changed the config, not that test); #1605 updated it. Not changed here.
+
 Command: `PY=<python> ONLY=config bash teams/01-data-a/jobs/logs/2026-12-07-v14-preflight/run_preflight.sh` (output: [`config_rerun.txt`](config_rerun.txt)).
 
 **After this rerun, main moved on:** cleaner v1.5 (#1590) and two more packs (#1605) moved the pin to `2cac1622` (78 packs), and the v1.4
