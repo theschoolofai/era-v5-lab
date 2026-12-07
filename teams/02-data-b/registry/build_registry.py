@@ -2,6 +2,7 @@
 pack table, adapter), and say for each ACTIVE row whether it can run. `preflight.py` refuses an ACTIVE row that is not READY, before any download.
 
   python3 build_registry.py            writes source_registry_v1.csv next to this file
+A CORE or PILOT row with no executable route (no pack, converter, cleaner scope or adapter) is HELD_NO_ROUTE: inactive, with the reason listed, until the route is registered.
 Statuses: CORE and PILOT are active (a PILOT only up to its ceiling); RESERVE is inactive until promoted; HOLD, DEFER, UTILITY and EVAL never train.
 """
 import csv
@@ -70,9 +71,9 @@ def build():
             if not active:
                 status = "INACTIVE" if dec == "RESERVE" else "NOT_FOR_TRAINING"
             else:
-                status = "READY" if not problems else "BLOCKED"
+                status = "READY" if not problems else "HELD_NO_ROUTE"
             rows.append({
-                "dataset_id": ds, "decision": dec, "active": "yes" if active else "no", "recommended_stage": r.get("recommended_stage", ""),
+                "dataset_id": ds, "decision": dec, "active": "yes" if status == "READY" else "no", "recommended_stage": r.get("recommended_stage", ""),
                 "packs": ";".join(packs), "adapter": adapter, "status": status, "blockers": " | ".join(problems) if active else "",
                 "pilot_ceiling_bytes": PILOT_CEILING["bytes"] if dec == "PILOT" else "", "pilot_ceiling_tokens": PILOT_CEILING["tokens"] if dec == "PILOT" else "",
                 "revision_pin": r.get("revision_pin", ""), "licence_note": r.get("reviewed_license_note", ""),

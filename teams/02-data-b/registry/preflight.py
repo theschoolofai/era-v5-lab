@@ -39,6 +39,8 @@ def registry_problems():
         for r in csv.DictReader(f):
             if r["decision"] in ("HOLD", "DEFER", "UTILITY", "EVAL") and r["active"] == "yes":
                 out.append(f"{r['dataset_id']}: {r['decision']} source is active")
+            if r["decision"] in ("CORE", "PILOT") and r["status"] not in ("READY", "HELD_NO_ROUTE"):
+                out.append(f"{r['dataset_id']}: unknown status {r['status']}")
             if r["active"] == "yes" and r["status"] != "READY":
                 out.append(f"{r['dataset_id']} ({r['decision']}): {r['blockers']}")
             if r["decision"] == "PILOT" and not (r["pilot_ceiling_bytes"] and r["pilot_ceiling_tokens"]):
