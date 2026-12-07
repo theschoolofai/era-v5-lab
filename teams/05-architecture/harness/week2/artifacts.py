@@ -35,6 +35,8 @@ NORMALIZING_TOKENIZER_SHAS = frozenset({C3_SHA256, P1536_SHA256})
 # A dictionary's plain byte table (#1510's package/export_byte_table.py): V lengths (uint8), the rows'
 # bytes one after another, and V + 1 little-endian uint32 offsets; row i is bytes[offsets[i]:offsets[i + 1]].
 PLAIN_TABLE_FILES = ("byte_table_lengths.u8", "byte_table_bytes.bin", "byte_table_offsets.u32")
+# #1510's docs/byte_table.sha256: "rows V", then one "<sha256>  <name>" line per table file.
+TABLE_LISTING = "byte_table.sha256"
 # #1510's package/export_tokenizer_json.py: a header, then one "id<TAB>first id with the same bytes" per line.
 DUPLICATE_ROWS_HEADER = "id\tfirst_id_with_same_bytes"
 
@@ -48,14 +50,16 @@ def read_plain_byte_table(folder):
     lengths = np.fromfile(folder / PLAIN_TABLE_FILES[0], dtype=np.uint8)
     data = (folder / PLAIN_TABLE_FILES[1]).read_bytes()
     offsets = np.fromfile(folder / PLAIN_TABLE_FILES[2], dtype="<u4").astype(np.int64)
-    if (
-        len(offsets) != len(lengths) + 1
-        or offsets[0] != 0
-        or offsets[-1] != len(data)
-        or not np.array_equal(np.diff(offsets), lengths)
-    ):
+    if len(offsets) != len(lengths) + 1 or offsets[0] != 0 or offsets[-1] != len(data):
         raise ValueError(
             "Plain byte table offsets do not agree with its lengths and bytes"
+        )
+    diffs = np.diff(offsets)
+    bad = np.flatnonzero(diffs != lengths)
+    if len(bad):
+        row = int(bad[0])
+        raise ValueError(
+            f"Plain byte table offsets do not agree with its lengths and bytes at row {row}"
         )
     return lengths, data, offsets
 
@@ -70,10 +74,53 @@ def plain_table_listing(folder, rows):
     return format_table_listing(rows, {name: sha256(Path(folder) / name) for name in PLAIN_TABLE_FILES})
 
 
+def read_table_listing(text, where):
+    """(rows, {name: sha256}) from a byte_table.sha256 listing."""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if (
+        not lines
+        or len(lines[0].split()) != 2
+        or lines[0].split()[0] != "rows"
+        or not lines[0].split()[1].isdigit()
+    ):
+        raise ValueError(f"{where}: the first line must be 'rows <V>'")
+    shas = {}
+    for ln in lines[1:]:
+        parts = ln.split()
+        if len(parts) != 2 or len(parts[0]) != 64 or parts[1] not in PLAIN_TABLE_FILES or parts[1] in shas:
+            raise ValueError(
+                f"{where}: {ln.strip()!r} is not '<sha256>  <file>' for one of {list(PLAIN_TABLE_FILES)}, once each"
+            )
+        shas[parts[1]] = parts[0]
+    if set(shas) != set(PLAIN_TABLE_FILES):
+        raise ValueError(f"{where}: no sha256 for {sorted(set(PLAIN_TABLE_FILES) - set(shas))}")
+    return int(lines[0].split()[1]), shas
+
+
+def check_plain_table_listing(folder, rows):
+    """When byte_table.sha256 is present, check its row count and file hashes; return its sha256, or None if absent."""
+    path = Path(folder) / TABLE_LISTING
+    if not path.is_file():
+        return None
+    raw = path.read_bytes()
+    listed_rows, shas = read_table_listing(raw.decode("ascii"), str(path))
+    if listed_rows != rows:
+        raise ValueError(f"{path.name}: rows {listed_rows}, the table has {rows}")
+    for name in PLAIN_TABLE_FILES:
+        got = sha256(Path(folder) / name)
+        if got != shas[name]:
+            raise ValueError(f"{Path(folder) / name}: sha256 {got}, {path.name} says {shas[name]}")
+    return hashlib.sha256(raw).hexdigest()
+
+
 def read_duplicate_rows(path):
     """The (id, first id with the same bytes) pairs of a duplicate_rows.tsv, in file order."""
     path = Path(path)
-    lines = path.read_text(encoding="ascii").splitlines()
+    try:
+        text = path.read_text(encoding="ascii")
+    except FileNotFoundError as e:
+        raise ValueError(f"duplicate_rows.tsv is missing at {path}") from e
+    lines = text.splitlines()
     if not lines or lines[0] != DUPLICATE_ROWS_HEADER:
         raise ValueError(f"{path.name} is not a duplicate_rows.tsv (header {DUPLICATE_ROWS_HEADER!r})")
     pairs = []
@@ -132,8 +179,13 @@ class Artifacts:
         spec = json.loads(Path(tokenizer_path).read_text(encoding="utf8"))
         raw_rows = raw_token_bytes(spec, expected_vocab, max_bytes=self.pos_dim, duplicates=duplicates)
         # A tokenizer.json has one id per distinct string: the repeated rows are not in it.
-        if self.tokenizer.get_vocab_size(with_added_tokens=True) != expected_vocab - len(duplicates):
-            raise ValueError("Vocabulary mismatch")
+        tok_n = self.tokenizer.get_vocab_size(with_added_tokens=True)
+        need = expected_vocab - len(duplicates)
+        if tok_n != need:
+            raise ValueError(
+                f"Vocabulary mismatch: tokenizer.json has {tok_n} ids, the table needs {need} "
+                f"({expected_vocab} rows minus {len(duplicates)} duplicates)"
+            )
         for i, expected in enumerate(raw_rows):
             actual = self.bytes[i, : int(self.lengths[i])].tobytes()
             if expected != actual:
@@ -165,11 +217,26 @@ class Artifacts:
         listed = read_duplicate_rows(duplicate_rows)
         repeats = repeated_rows(data, offsets)
         if listed != repeats:
-            k = next((k for k, (a, b) in enumerate(zip(listed, repeats)) if a != b), min(len(listed), len(repeats)))
+            name = Path(duplicate_rows).name
+            for (lid, lf), (rid, rf) in zip(listed, repeats):
+                if (lid, lf) != (rid, rf):
+                    raise ValueError(
+                        f"{name} disagrees with the table at id {lid} "
+                        f"(listed first_id {lf}, table first_id {rf}); "
+                        f"lists {len(listed):,} repeated rows, the table has {len(repeats):,}"
+                    )
+            if len(listed) < len(repeats):
+                mid, _ = repeats[len(listed)]
+                raise ValueError(
+                    f"{name} lists {len(listed):,} repeated rows, the table has {len(repeats):,}; "
+                    f"missing id {mid}"
+                )
+            mid, _ = listed[len(repeats)]
             raise ValueError(
-                f"{Path(duplicate_rows).name} lists {len(listed):,} repeated rows, the table has "
-                f"{len(repeats):,}; first difference at entry {k:,}"
+                f"{name} lists {len(listed):,} repeated rows, the table has {len(repeats):,}; "
+                f"extra id {mid}"
             )
+        listing_sha = check_plain_table_listing(folder, len(lengths))
         # The same (V, pos_dim) uint8 rows and int16 lengths as Team 4's raw .npz of this table.
         self.pos_dim = pos_dim
         self.lengths = lengths.astype(np.int16)
@@ -183,9 +250,12 @@ class Artifacts:
         h.update(self.bytes.tobytes())
         h.update(self.lengths.tobytes())
         self.table_content_sha = h.hexdigest()
-        self.table_file_sha = hashlib.sha256(
-            plain_table_listing(folder, len(lengths)).encode("ascii")
-        ).hexdigest()
+        if listing_sha is not None:
+            self.table_file_sha = listing_sha
+        else:
+            self.table_file_sha = hashlib.sha256(
+                plain_table_listing(folder, len(lengths)).encode("ascii")
+            ).hexdigest()
         self.duplicate_rows_sha = sha256(duplicate_rows)
         return dict(listed)
 

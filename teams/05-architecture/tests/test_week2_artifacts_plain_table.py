@@ -182,7 +182,7 @@ class PlainByteTableTests(unittest.TestCase):
         offsets = np.fromfile(self.folder / "byte_table_offsets.u32", dtype="<u4")
         offsets[3] += 1
         offsets.tofile(self.folder / "byte_table_offsets.u32")
-        with self.assertRaisesRegex(ValueError, "offsets do not agree"):
+        with self.assertRaisesRegex(ValueError, r"offsets do not agree .* at row 2"):
             self.load()
 
     def test_missing_table_file_is_refused(self):
@@ -197,15 +197,37 @@ class PlainByteTableTests(unittest.TestCase):
 
     def test_duplicate_rows_must_list_exactly_the_repeated_rows(self):
         cases = {
-            "one missing": ([(5, 0)], "lists 1 repeated rows, the table has 2; first difference at entry 1"),
-            "one extra": (REPEATS + [(8, 0)], "lists 3 repeated rows, the table has 2; first difference at entry 2"),
-            "wrong first id": ([(5, 0), (9, 0)], "first difference at entry 1"),
+            "one missing": ([(5, 0)], r"lists 1 repeated rows, the table has 2; missing id 9"),
+            "one extra": (REPEATS + [(8, 0)], r"lists 3 repeated rows, the table has 2; extra id 8"),
+            "wrong first id": ([(5, 0), (9, 0)], r"disagrees with the table at id 9 \(listed first_id 0, table first_id 1\)"),
         }
         for name, (pairs, message) in cases.items():
             with self.subTest(name):
                 write_duplicate_rows(self.tsv, pairs)
                 with self.assertRaisesRegex(ValueError, message):
                     self.load()
+
+    def test_missing_duplicate_rows_tsv_is_a_value_error(self):
+        self.tsv.unlink()
+        with self.assertRaisesRegex(ValueError, r"duplicate_rows\.tsv is missing"):
+            self.load()
+
+    def test_byte_table_sha256_listing_is_checked_when_present(self):
+        from week2.artifacts import PLAIN_TABLE_FILES, format_table_listing, sha256 as file_sha
+
+        listing = self.folder / "byte_table.sha256"
+        good = format_table_listing(10, {n: file_sha(self.folder / n) for n in PLAIN_TABLE_FILES})
+        listing.write_text(good, encoding="ascii")
+        art = self.load()
+        self.assertEqual(art.identity()["table_file_sha256"], file_sha(listing))
+
+        listing.write_text(format_table_listing(11, {n: file_sha(self.folder / n) for n in PLAIN_TABLE_FILES}))
+        with self.assertRaisesRegex(ValueError, r"byte_table\.sha256: rows 11, the table has 10"):
+            self.load()
+
+        listing.write_text(good.replace("byte_table_bytes.bin", "bytes.bin"))
+        with self.assertRaisesRegex(ValueError, r"byte_table\.sha256"):
+            self.load()
 
     def test_duplicate_rows_file_format_is_checked(self):
         write_duplicate_rows(self.tsv, REPEATS, header="id\tfirst")
