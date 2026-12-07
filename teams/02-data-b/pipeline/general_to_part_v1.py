@@ -56,6 +56,7 @@ as asked, a row that is not an object, a missing column or a text that is not a 
 import argparse
 import gzip
 import hashlib
+import re
 import io
 import json
 import os
@@ -244,12 +245,23 @@ def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column,
     if split not in SPLITS:
         raise Stop(f"--split must be one of {', '.join(SPLITS)}")
     pack, sep, name = part_id.partition("--")
+    # a sub-part (stream_v1 make-queue --split-bytes: --rg<first>-<last>) or a byte piece (--piece-bytes: --pc<NNNNNN>) of a big file: the raw file is
+    # <stem>__rg<first>-<last>.parquet or <stem>__pc<NNNNNN><ext> (stream_v1.subpart_name, piece_name: no dot before rg or pc)
+    mark = re.search(r"--(rg\d{4}-\d{4}|pc\d{6})$", name)
+    if mark:
+        name = name[: mark.start()]
     hub_path = name.replace("__", "/")
     if not sep or not pack or not hub_path:
         raise Stop(f"part {part_id!r}: expected <pack>--<Hub path with / as __>")
     file_name = hub_path.rsplit("/", 1)[-1]
     suffix, _ = file_format(file_name)
     _, flat = file_format(name)
+    if mark:
+        stem = file_name[: -len(suffix)]
+        file_name = f"{stem}__{mark.group(1)}{suffix}"
+        flat = f"{flat}__{mark.group(1)}"
+        if mark.group(1).startswith("pc") and suffix not in (".jsonl", ".txt"):
+            raise Stop(f"part {part_id!r}: byte pieces exist only for .jsonl and .txt files")
     if any(h and h in file_name for h in heldout_names):
         split = "heldout"
     rel = f"{split}/{pack}/part-{flat}.parquet"

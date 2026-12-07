@@ -200,6 +200,27 @@ class General(unittest.TestCase):
             gp.BATCH_ROWS = old
         self.assertEqual([r["text"] for r in rows], [f"doc {i}" for i in range(8)])
 
+    def test_row_group_sub_parts_and_byte_pieces_of_a_big_file(self):
+        """LD-003: stream_v1 make-queue --split-bytes / --piece-bytes part ids (--rg<first>-<last>, --pc<NNNNNN>) read the raw files stream_v1 names, with unique doc ids."""
+        DIST = [dict(EDU[i], text=f"{EDU[i]['text']} #{i}") for i in range(4)]   # distinct texts: a doc id follows the text
+        for k, rows in enumerate((DIST[:2], DIST[2:])):   # one parquet source split into two row-group parts
+            pq.write_table(pa.Table.from_pylist(rows), self.raw / f"edu__rg{k:04d}-{k:04d}.parquet")
+        c0, r0 = self.go("en-x--d__edu.parquet--rg0000-0000", "h")
+        c1, r1 = self.go("en-x--d__edu.parquet--rg0001-0001", "h")
+        self.assertEqual([r["text"] for r in r0 + r1], [r["text"] for r in DIST])
+        self.assertEqual(len({r["doc_id"] for r in r0 + r1}), 4)
+        self.assertNotEqual(c0["part"], c1["part"])
+        for k in range(2):   # one jsonl source split into two byte pieces
+            (self.raw / f"j__pc{k:06d}.jsonl").write_bytes(jsonl([{"text": f"doc {k}{i}", "id": f"{k}{i}"} for i in range(2)]))
+        a, ra = self.go("en-x--d__j.jsonl--pc000000", "h")
+        b, rb = self.go("en-x--d__j.jsonl--pc000001", "h")
+        self.assertEqual([r["text"] for r in ra + rb], ["doc 00", "doc 01", "doc 10", "doc 11"])
+        self.assertEqual(len({r["doc_id"] for r in ra + rb}), 4)
+        self.assertNotEqual(a["part"], b["part"])
+        (self.raw / "e__pc000000.parquet").write_bytes(b"")
+        with self.assertRaises(gp.Stop):   # a byte piece of a parquet file does not exist
+            gp.convert("en-x--d__e.parquet--pc000000", "h", self.raw, self.out, split="train", text_column="text", id_column="id", lang_label="en")
+
 
 if __name__ == "__main__":
     unittest.main()
