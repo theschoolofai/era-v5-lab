@@ -74,7 +74,9 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
     sidecar the trainer uses, so the group numbers are comparable line for line.
 
     `encode` (text -> list of ids) replaces the tokenizer.json encoding. A model with a vocabulary above
-    p1536 needs it: the tokenizer.json reaches no dictionary unit, so its ids are not what that model saw.
+    p1536 needs it, and is not scored without it: the tokenizer.json does not give the production encoder's ids. It
+    reaches only the pieces that are a whole pre-token (p1536's file sets ignore_merges), splits a forced placeholder
+    into p1536 pieces, and holds the lower id of a row that repeats an earlier row's bytes (duplicate_rows.tsv).
 
     `table_path` is Team 4's .npz or a plain byte table folder (the final dictionary, #1510); a folder is read by
     Team 5's Artifacts (#1528) with `duplicate_rows` (its duplicate_rows.tsv) and `pos_dim` (the head's bytes per row).
@@ -97,6 +99,11 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
     from week2.config import load_runtime
     from week2.scoring import source_slices
     cfg = load_runtime(config_path)
+    vocab_size = int(cfg["model"]["vocab_size"])
+    if encode is None and vocab_size > P1536_VOCAB:
+        raise SystemExit(f"the model has {vocab_size:,} ids, above p1536's {P1536_VOCAB:,}; the tokenizer.json does not "
+                         "encode text as the production encoder does, so its ids are not scored. Pass "
+                         "production-encoded ids (independent_bpb(encode=...))")
 
     folder = {"duplicate_rows": duplicate_rows, "pos_dim": pos_dim}  # only those given: an .npz call is unchanged
     art = Artifacts(tokenizer_path, table_path,
@@ -117,7 +124,6 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
         def encode(text):
             return tok.encode(text, add_special_tokens=False).ids
     doc_ids = [list(encode(d["text"])) for d in docs]
-    vocab_size = int(cfg["model"]["vocab_size"])
     above_p1536 = _check_ids(doc_ids, vocab_size, _added_token_ids(tokenizer_path))
     slices = source_slices(sources_path, docs) if sources_path and Path(sources_path).is_file() else [None] * len(docs)
 
@@ -343,10 +349,11 @@ def _added_token_ids(tokenizer_path):
 def _check_ids(doc_ids, vocab_size, added):
     """Stop before scoring ids the model cannot have seen; return the number of ids above p1536.
 
-    An id outside the vocabulary is named. At a vocabulary above p1536 the ids must reach the dictionary:
-    at least one id above p1536 that is not an added token of the tokenizer.json. The Lab 6 forced rows
-    (<EMAIL>, " <EMAIL>", ...) are added tokens, which any tokenizer matches, so they do not count.
-    This is the rule of val_bpb.py's text modes (#1503).
+    An id outside the vocabulary is named. At a vocabulary above p1536 the ids come from the caller's encoder (the
+    tokenizer.json is refused before this), and they must reach the dictionary: at least one id above p1536 that is
+    not an added token of the tokenizer.json. Where the forced rows (<EMAIL>, " <EMAIL>", ...) are added tokens
+    (#1503's form) they do not count, because any tokenizer matches them; where they are vocab pieces (the final
+    dictionary, #1510) a forced id counts like any other row.
     """
     above = dictionary = 0
     for n, ids in enumerate(doc_ids):
@@ -357,8 +364,8 @@ def _check_ids(doc_ids, vocab_size, added):
                 above += 1
                 dictionary += i not in added
     if vocab_size > P1536_VOCAB and dictionary == 0 and any(doc_ids):
-        raise SystemExit(f"the model has {vocab_size:,} ids but the text encodes to no id above p1536's {P1536_VOCAB:,} "
-                         "other than added tokens, so it is not encoded as the production encoder would encode it; "
+        raise SystemExit(f"the model has {vocab_size:,} ids but the ids given reach none above p1536's {P1536_VOCAB:,} "
+                         "other than added tokens, so they are not what the production encoder would give; "
                          "not scored. Pass production-encoded ids (independent_bpb(encode=...))")
     return above
 
