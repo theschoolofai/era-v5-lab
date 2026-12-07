@@ -227,6 +227,15 @@ def _text(value) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
+def _tool_message(message: dict, content: str) -> dict:
+    """A tool result with its exact content (also empty or whitespace) and the id of the call it answers (PT-006)."""
+    out = {"role": "tool", "content": content}
+    tid = message.get("tool_call_id")
+    if isinstance(tid, str) and tid:
+        out["tool_call_id"] = tid
+    return out
+
+
 def nemotron_chat(row: dict) -> list[dict]:
     """Rows with `messages` of role/content plus optional reasoning_content, tool_calls and tool turns.
 
@@ -250,8 +259,8 @@ def nemotron_chat(row: dict) -> list[dict]:
                 raise Skip("assistant turn is empty")
             messages.append(out)
         elif role == "tool":
-            # Commands with no output come back empty; render.py needs a non-empty tool turn.
-            messages.append({"role": "tool", "content": content if content.strip() else "(no output)"})
+            # An empty observation stays empty (typed empty string); the tool_call_id of the call it answers is carried.
+            messages.append(_tool_message(message, content))
         else:
             messages.append({"role": role, "content": content})
     if row.get("tools") and messages and messages[0]["role"] == "system":
@@ -453,7 +462,7 @@ def swe_zero(row: dict) -> list[dict]:
             calls = [{"function": c["function"], "id": c.get("id")} for c in message.get("tool_calls") or []]
             messages.append({"role": "assistant", "content": content, **({"tool_calls": calls} if calls else {})})
         elif role == "tool":
-            messages.append({"role": "tool", "content": content if content.strip() else "(no output)"})
+            messages.append(_tool_message(message, content))
         else:
             messages.append({"role": role, "content": content})
     return messages

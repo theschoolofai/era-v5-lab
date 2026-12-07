@@ -49,5 +49,7 @@ def render_template(template, messages, tools=None, **kwargs):
     """Render `messages` through the compiled chat template after the same payload-marker check render.render applies (PT-004): a
     payload that holds any live marker spelling (FIM, file markers, chat markers, reserved slots, in any field) raises render.RenderError
     before anything is rendered. Serving and sampler code must call this, not template.render directly."""
-    _render_module().validate_messages(messages, tools)
+    mod = _render_module()
+    mod.validate_messages(messages, tools)
+    messages = mod.normalize_messages(messages)        # PT-005/PT-006: the same canonical messages render.render writes
     return template.render(messages=messages, **({"tools": tools} if tools else {}), **kwargs)
