@@ -33,8 +33,13 @@ First the fixtures rows are checked against sample v0 under v1.3 (fixtures_team1
 the way each cleaner's _run runs them, and clean() must give the same result on every document.
 The output (JSON) holds row ids, classes, rule ids, actions and sha256 values: no text.
 
+The newer cleaner may also be v1.5: v1.4 with a DISABLED_RULES set that its _run skips. The rules in a cleaner's
+DISABLED_RULES (none if it has no such set) are not run here either, so a rule v1.5 switches off counts as a rule only
+v1.3 runs; a row whose output it changes is a "v1.5 change" that names it. The v14_ fields of the output hold the newer
+cleaner's results, whichever version it is.
+
   python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/v14_check.py \
-      teams/01-data-a/spec_v1_3/clean.py <v1.4 clean.py> <sample v0> \
+      teams/01-data-a/spec_v1_3/clean.py <v1.4 or v1.5 clean.py> <sample v0> \
       teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.json \
       teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/v14_check.json
 
@@ -82,10 +87,15 @@ def load(path, name):
     return mod
 
 
+def disabled(mod):
+    """The rule ids the cleaner switches off (v1.5's DISABLED_RULES; none in v1.3 and v1.4)."""
+    return frozenset(getattr(mod, "DISABLED_RULES", ()))
+
+
 def steps(mod, pack):
-    """[(rule id, factory)] that clean() runs on the pack, in order: those SCOPE gives the pack."""
-    makes = (*mod._PIPELINES[mod._FAMILY[pack]], mod._shared_f1_rule, *mod._SHARED)
-    return [(mod._ID[m], m) for m in makes if pack in mod.SCOPE[mod._ID[m]]]
+    """[(rule id, factory)] that clean() runs on the pack, in order: those SCOPE gives it, less those switched off."""
+    makes, off = (*mod._PIPELINES[mod._FAMILY[pack]], mod._shared_f1_rule, *mod._SHARED), disabled(mod)
+    return [(mod._ID[m], m) for m in makes if pack in mod.SCOPE[mod._ID[m]] and mod._ID[m] not in off]
 
 
 def run(doc, todo):
@@ -235,7 +245,7 @@ def file_sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def summary(results):
+def summary(results, change=CHANGE):
     by_class = collections.Counter(r["class"] for r in results)
     by_card = collections.defaultdict(lambda: [0, 0])
     for r in results:
@@ -248,7 +258,7 @@ def summary(results):
             "c1r2_rows": {"rows": len(c1r2), "ok": sum(r["ok"] for r in c1r2)},
             "still_broken_rows": {r["row"]: r["class"] for r in results if r["still_broken"]},
             "other_card_rows": {r["row"]: r["other_cards"] for r in results if r["class"] == OTHER},
-            "v14_change_rows": {r["row"]: r["v14_rules"] for r in results if r["class"] == CHANGE},
+            "v14_change_rows": {r["row"]: r["v14_rules"] for r in results if r["class"] == change},
             "action_differs_rows": {r["row"]: f"{r['reviewed_action']} -> {r['v14_action']}, {r['class']}"
                                     for r in results if r["action_differs"]},
             "failed": {r["row"]: r["problems"] for r in results if not r["ok"]}}
@@ -264,8 +274,10 @@ def main(argv=None):
     a = ap.parse_args(argv)
     t0 = time.monotonic()
     v13, v14 = load(a.v13_clean_py, "clean_v13_for_check"), load(a.v14_clean_py, "clean_v14_for_check")
-    if (v13.CLEANER_VERSION, v14.CLEANER_VERSION) != ("1.3", "1.4"):
-        raise SystemExit(f"cleaner versions {v13.CLEANER_VERSION}, {v14.CLEANER_VERSION}: want 1.3, 1.4")
+    if v13.CLEANER_VERSION != "1.3" or v14.CLEANER_VERSION not in ("1.4", "1.5"):
+        raise SystemExit(f"cleaner versions {v13.CLEANER_VERSION}, {v14.CLEANER_VERSION}: want 1.3, 1.4 or 1.5")
+    new, off = f"v{v14.CLEANER_VERSION}", sorted(disabled(v14))      # the newer cleaner; the rules it switches off
+    change = CHANGE if new == "v1.4" else f"{new} change"
     spec = json.loads(Path(a.fixtures).read_text(encoding="utf-8"))
     t1 = time.monotonic()
     fixtures = ft.check(v13, a.sample_v0, spec)
@@ -282,29 +294,36 @@ def main(argv=None):
     t3 = time.monotonic()
     for d in docs.values():                     # one document at a time, as clean() works
         if not runner_matches(v14, d):
-            raise SystemExit(f"{d['pack_id']}/{d['doc_id']}: the rules run here do not give v1.4 clean()'s result")
+            raise SystemExit(f"{d['pack_id']}/{d['doc_id']}: the rules run here do not give {new} clean()'s result")
     results = []
     for r in spec["rows"]:
         d = docs[(r["pack"], r["split_folder"], r["doc_id"])]
         reviewed_doc = dict(d, text=cr.RULES[CHECKED_AS[r["rule"]]](d["text"])[1])
         if not runner_matches(v13, reviewed_doc):
             raise SystemExit(f"{r['row']}: the rules run here do not give v1.3 clean()'s result")
-        results.append(check_row(v13, v14, r, d))
+        res = check_row(v13, v14, r, d)
+        if res["class"] == CHANGE:
+            res["class"] = change
+        results.append(res)
     t4 = time.monotonic()
-    s = summary(results)
+    s = summary(results, change)
     out = {"meta": {"v13_clean_sha256": file_sha256(a.v13_clean_py), "v14_clean_sha256": file_sha256(a.v14_clean_py),
                     "v14_cleaner_version": v14.CLEANER_VERSION, "fixtures_sha256": file_sha256(a.fixtures),
                     "fixtures_rows_sha256": ft.rows_sha256(spec), "fixtures_check_ok": len(fixtures),
                     "documents": len(docs)},
            "summary": s, "rows": results}
+    if off:
+        out["meta"]["v14_disabled_rules"] = off
     Path(a.out).write_text(json.dumps(out, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     t5 = time.monotonic()
     m = out["meta"]
     print(f"v1.3 clean.py sha256 {m['v13_clean_sha256']}")
-    print(f"v1.4 clean.py sha256 {m['v14_clean_sha256']} (CLEANER_VERSION {m['v14_cleaner_version']})")
+    print(f"{new} clean.py sha256 {m['v14_clean_sha256']} (CLEANER_VERSION {m['v14_cleaner_version']})")
+    if off:
+        print(f"{new} switches off: {', '.join(off)} (not run here either)")
     print(f"fixtures sha256 {m['fixtures_sha256']}, rows sha256 {m['fixtures_rows_sha256']}")
     print(f"fixtures check under v1.3: {m['fixtures_check_ok']}/{len(fixtures)} rows match sample v0")
-    print(f"documents: {len(docs)}; clean() gives the result of the rules run here: v1.4 on every document, "
+    print(f"documents: {len(docs)}; clean() gives the result of the rules run here: {new} on every document, "
           "v1.3 on every reviewed text")
     print("classes: " + ", ".join(f"{k} {v}" for k, v in sorted(s["by_class"].items())))
     for row, cls in s["still_broken_rows"].items():
@@ -312,16 +331,16 @@ def main(argv=None):
     for row, ids in s["other_card_rows"].items():
         print(f"  other card: {row} also {', '.join(ids)}")
     for row, ids in s["v14_change_rows"].items():
-        print(f"  v1.4 change: {row} {', '.join(ids) or 'not explained'}")
+        print(f"  {change}: {row} {', '.join(ids) or 'not explained'}")
     for row, what in s["action_differs_rows"].items():
-        print(f"  action reviewed -> v1.4: {row} {what}")
+        print(f"  action reviewed -> {new}: {row} {what}")
     for card, c in s["by_card"].items():
         print(f"card {card}: {c['ok']}/{c['rows']} rows pass")
     print(f"C1R2 rows (not read, checked as C1R): {s['c1r2_rows']['ok']}/{s['c1r2_rows']['rows']} pass")
     for row, problems in s["failed"].items():
         print(f"  FAIL {row}: {'; '.join(problems)}")
     ok = not s["failed"]
-    print(f"v1.4 check: {'PASS' if ok else 'FAIL'} {s['ok']}/{s['rows']} rows")
+    print(f"{new} check: {'PASS' if ok else 'FAIL'} {s['ok']}/{s['rows']} rows")
     print(f"stages: load {t1 - t0:.2f} s, fixtures check {t2 - t1:.2f} s, read documents {t3 - t2:.2f} s, "
           f"check rows {t4 - t3:.2f} s, write {t5 - t4:.2f} s, total {t5 - t0:.2f} s")
     return 0 if ok else 1

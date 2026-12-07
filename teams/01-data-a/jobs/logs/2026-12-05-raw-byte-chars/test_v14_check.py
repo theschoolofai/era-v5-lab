@@ -1,5 +1,5 @@
-"""CPU tests for v14_check.py, on a small made-up sample v0 and stand-in v1.3 and v1.4 cleaners of the generated form
-(no pack files).
+"""CPU tests for v14_check.py, on a small made-up sample v0 and stand-in v1.3, v1.4 and v1.5 cleaners of the generated
+form (no pack files).
 
     python3 -I -B -m pytest -q -p no:cacheprovider teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_v14_check.py
 """
@@ -43,6 +43,7 @@ sys.path.insert(0, @HERE@)
 import candidate_rules as cr
 
 CLEANER_VERSION = @VERSION@
+@DISABLED@
 KEEP_EXAMPLE = @KEEP@
 C1 = re.compile("[" + chr(0x80) + "-" + chr(0x9F) + "]")
 MAIL = re.compile("[a-z]+@[a-z.]+")
@@ -111,7 +112,7 @@ _SHARED = (_f1_007,)
 def _run(doc, *factories):
     d = dict(doc)
     for make in factories:
-        if doc.get("pack_id") not in SCOPE[_ID[make]]:
+        if _ID[make] in globals().get("DISABLED_RULES", ()) or doc.get("pack_id") not in SCOPE[_ID[make]]:
             continue
         action, text = make()(d)
         if action == "drop":
@@ -127,20 +128,22 @@ V13_PIPELINES = '{"english": (_drop_c1,), "math": (_drop_c1_math,)}'
 V14_PIPELINES = '{"english": (_a3_en, _a1_en, _drop_c1), "math": (_a3_m, _a1_m, _drop_c1_math)}'
 
 
-def cleaner(tmp_path, name, version, keep, pipelines, c1_rule="C1R", skip=""):
+def cleaner(tmp_path, name, version, keep, pipelines, c1_rule="C1R", skip="", disabled=()):
+    off = f"DISABLED_RULES = frozenset({sorted(disabled)!r})" if disabled else ""   # v1.5 has the set; v1.3, v1.4 not
     src = (CLEANER.replace("@HERE@", repr(str(HERE))).replace("@VERSION@", repr(version))
            .replace("@KEEP@", repr(keep)).replace("@PIPELINES@", pipelines).replace("@C1_RULE@", repr(c1_rule))
-           .replace("@SKIP@", skip))
+           .replace("@SKIP@", skip).replace("@DISABLED@", off))
     path = tmp_path / f"{name}.py"
     path.write_text(src, encoding="utf-8")
     return str(path)
 
 
 def setup(tmp_path, docs=DOCS_V14, v13_pipelines=V13_PIPELINES, **v14):
-    """(v1.3 path, v1.4 path, sample v0, fixtures path, out path), with fixtures built under the stand-in v1.3."""
+    """(v1.3 path, newer path, sample v0, fixtures path, out path), with fixtures built under the stand-in v1.3. The
+    newer cleaner is v1.4 unless version is given."""
     _, root = sample(tmp_path, docs)
     v13 = cleaner(tmp_path, "v13", "1.3", False, v13_pipelines)
-    v14_path = cleaner(tmp_path, "v14", "1.4", True, v14.pop("pipelines", V14_PIPELINES), **v14)
+    v14_path = cleaner(tmp_path, "v14", v14.pop("version", "1.4"), True, v14.pop("pipelines", V14_PIPELINES), **v14)
     fixtures = tmp_path / "fixtures.json"
     assert fx.main(["build", v13, root, str(fixtures), str(tmp_path / "sheet.csv")]) == 0
     return v13, v14_path, root, str(fixtures), str(tmp_path / "v14_check.json")
@@ -183,7 +186,8 @@ def test_the_output_holds_no_text(tmp_path):
     for _, text in [t for docs in DOCS_V14.values() for t in docs]:
         assert text not in raw
     assert "example.com" not in raw and "EMAIL" not in raw
-    assert json.loads(raw)["meta"]["v14_cleaner_version"] == "1.4"
+    meta = json.loads(raw)["meta"]
+    assert meta["v14_cleaner_version"] == "1.4" and "v14_disabled_rules" not in meta
 
 
 def test_a_card_unlike_the_reviewed_rule_fails(tmp_path):
@@ -201,6 +205,20 @@ def test_a_rule_only_v14_runs_is_named_where_it_changes_the_document(tmp_path):
     _, rows = results(fixtures, out)
     named = {r["doc_id"]: r["v14_rules"] for r in rows if r["class"] == vc.CHANGE}
     assert named == {"a5": ["DA-X1-003"], "a6": ["DA-F1-007"]}
+
+
+def test_a_rule_v15_switches_off_is_named_where_v13_changes_the_document(tmp_path):
+    v13p = V13_PIPELINES.replace("(_drop_c1,)", "(_km, _drop_c1)")      # v1.3 runs DA-X1-003; v1.5 has it, switched off
+    v15p = V14_PIPELINES.replace("_a1_en, _drop_c1", "_a1_en, _km, _drop_c1")
+    v13, v15, root, fixtures, out = setup(tmp_path, v13_pipelines=v13p, pipelines=v15p, version="1.5",
+                                           disabled={"DA-X1-003"})
+    assert vc.main([v13, v15, root, fixtures, out]) == 0
+    got, rows = results(fixtures, out)
+    assert all(r["ok"] for r in rows) and not any(r["class"] == vc.CHANGE for r in rows)
+    named = {r["doc_id"]: r["v14_rules"] for r in rows if r["class"] == "v1.5 change"}
+    assert named == {"a5": ["DA-X1-003"], "a6": ["DA-F1-007"]}       # a5 holds "km", a6 an address
+    assert got["meta"]["v14_cleaner_version"] == "1.5" and got["meta"]["v14_disabled_rules"] == ["DA-X1-003"]
+    assert set(got["summary"]["v14_change_rows"]) == {r["row"] for r in rows if r["doc_id"] in named}
 
 
 def test_a_rule_both_cleaners_run_alike_is_not_named(tmp_path):
