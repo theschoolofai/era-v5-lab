@@ -15,7 +15,8 @@ import numpy as np
 SELECT = {"lane": "lane", "language": "language", "packs": "pack_id"}   # always_on select key -> DocTable field
 MISSING = ("error", "renormalise")
 CONFIG_REQUIRED = {"seed", "shards", "stages", "weights", "byte_table", "packing", "runtime"}
-CONFIG_KEYS = CONFIG_REQUIRED | {"total_batches", "sources_file", "caps", "bounds", "drop_list"}
+CONFIG_KEYS = CONFIG_REQUIRED | {"total_batches", "sources_file", "caps", "bounds", "drop_list", "fim"}
+FIM_KEYS = {"rate", "spm_rate", "prefix_id", "suffix_id", "middle_id", "packs", "lanes", "seed"}   # fim: fill-in-the-middle at load time
 PACKING_KEYS = {"pool", "always_on"}                                   # all required: they set the batches
 ALWAYS_KEYS = {"min_windows", "max_windows", "span_batches", "max_wait_batches"}
 RUNTIME_KEYS = {"snapshot_every", "max_open_shards", "resume_check_batches", "index_cache_dir"}   # no effect on batches

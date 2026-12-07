@@ -57,9 +57,10 @@ import numpy as np
 import torch
 
 from dataio.loader import open_shard
-from dataio.mixture.config import (BOUND_KEYS, CAP_KEYS, CONFIG_KEYS, CONFIG_REQUIRED, ON_VIOLATION, SHARD_KEYS, _leaves,
+from dataio.mixture.config import (BOUND_KEYS, CAP_KEYS, CONFIG_KEYS, FIM_KEYS, CONFIG_REQUIRED, ON_VIOLATION, SHARD_KEYS, _leaves,
                                    check_keys, load_config, mix_tree, pack_sources, pack_weights, read_byte_table,
                                    read_packing, read_sources_file, read_weights, resolve_path)
+from dataio.mixture import fim as fim_mod
 from dataio.mixture.droplist import apply_drop_list
 from dataio.mixture.shards import cache_key, doc_tables, load_cached, manifest_sha256, mapped, read_shards
 
@@ -258,12 +259,17 @@ class MixtureLoader:
         self.byte_len, self.byte_table = read_byte_table(cfg["byte_table"], base, tok_sha, self.dictionary_sha256,
                                                          self.eos)
         self.bos, self.pad = int(shard_cfg["bos_id"]), int(shard_cfg["pad_id"])
+        self.fim, self._fim_sel, fim_cfg_sha = None, {}, None
+        if cfg.get("fim") is not None:
+            fim_cfg_sha = self._init_fim(cfg["fim"], cfg["seed"])
         if max(self.eos, self.bos, self.pad) >= len(self.byte_len):
             raise ValueError(f"special id {max(self.eos, self.bos, self.pad)} is outside the byte table "
                              f"({len(self.byte_len)} ids)")
         self.byte_len[self.eos] = 0                   # EOS stands for no text (#890)
         weights, wbase, self.weights_file = read_weights(cfg["weights"], base)
         self.tree, self.notes = mix_tree(weights, self.tables, wbase, shard_cfg["missing"])
+        if self.fim:
+            self.notes.append(self._fim_note)
         self.notes += drop_notes
         self.weights = pack_weights(self.tree)
         self.packs = sorted(self.weights)
@@ -289,6 +295,8 @@ class MixtureLoader:
                        "byte_table_sha256": self.byte_table["sha256"], "pack_shares_sha256": weights_sha}
         if drop_sha:                                  # only when docs are dropped: other runs keep their fingerprint
             self.config["drop_list_sha256"] = drop_sha
+        if fim_cfg_sha:                               # only with fim on: the rewritten docs change the batches
+            self.config["fim_sha256"] = fim_cfg_sha
         self.config_sha256 = hashlib.sha256(_canon(self.config).encode()).hexdigest()   # stages: by position
 
         file_map, self.sources_file = read_sources_file(cfg.get("sources_file"), base)
@@ -786,6 +794,33 @@ class MixtureLoader:
         return self._mmaps[key]
 
     @_locked
+    def _init_fim(self, fcfg, run_seed) -> str:
+        """Fill-in-the-middle at load time (fim.py): documents of the chosen packs are chosen once by (seed, pack, doc index),
+        their table length grows by 3 (the marker ids), and rows() reads such a document whole and rewrites it. Returns the
+        fingerprint of the setting (in config_sha256: a resume needs the same setting)."""
+        if not isinstance(fcfg, dict) or set(fcfg) - FIM_KEYS:
+            raise ValueError(f"fim: keys {sorted(FIM_KEYS)}, got {fcfg!r}")
+        need = ("rate", "spm_rate", "prefix_id", "suffix_id", "middle_id")
+        if any(k not in fcfg for k in need) or not (fcfg.get("packs") or fcfg.get("lanes")):
+            raise ValueError(f"fim: needs {need} and packs or lanes")
+        ids = [int(fcfg[k]) for k in ("prefix_id", "suffix_id", "middle_id")]
+        if len(set(ids)) != 3 or max(ids) >= len(self.byte_len) or min(ids) < 0:
+            raise ValueError(f"fim: the three marker ids must differ and lie in the byte table, got {ids}")
+        packs, lanes = set(fcfg.get("packs") or ()), set(fcfg.get("lanes") or ())
+        chosen = [p for p, t in self.tables.items() if p in packs or t.lane in lanes]
+        if not chosen:
+            raise ValueError(f"fim: no pack of this run matches packs {sorted(packs)} or lanes {sorted(lanes)}")
+        seed = int(fcfg.get("seed", run_seed))
+        self.fim = {"seed": seed, "spm_rate": float(fcfg["spm_rate"]), "ids": ids, "rate": float(fcfg["rate"])}
+        import dataclasses
+        for p in chosen:
+            t = self.tables[p]
+            sel = fim_mod.selected_mask(seed, p, t.docs, self.fim["rate"])
+            self._fim_sel[p] = sel
+            self.tables[p] = dataclasses.replace(t, length=t.length + fim_mod.EXTRA * sel.astype(t.length.dtype))
+        self._fim_note = (f"fim on {len(chosen)} pack(s), rate {self.fim['rate']}, {sum(int(s.sum()) for s in self._fim_sel.values())} documents rewritten")
+        return hashlib.sha256(_canon({**self.fim, "packs": sorted(chosen)}).encode()).hexdigest()
+
     def rows(self, batch_layout: Layout, which) -> np.ndarray:
         """int64 [len(which), 5, seq_len] (FIELDS) for global rows `which` of a layout."""
         L = batch_layout.stage.seq_len
@@ -804,8 +839,18 @@ class MixtureLoader:
             t, d = self.tables[pack], int(batch_layout.doc[j])
             off, m, c = int(batch_layout.off[j]), int(batch_layout.length[j]), int(batch_layout.col[j])
             shard_map, s = self._mmap(pack, t.shard[d]), int(t.start[d]) + off
-            targets = np.asarray(shard_map[s:s + m], dtype=np.int64)
-            out[i, 0, c] = self.bos if off == 0 else int(shard_map[s - 1])
+            sel = self._fim_sel.get(pack)
+            if sel is not None and sel[d]:   # a rewritten document: read it whole, rewrite it, cut the window
+                s0, n0 = int(t.start[d]), int(t.length[d]) - fim_mod.EXTRA
+                full = fim_mod.apply(np.asarray(shard_map[s0:s0 + n0], dtype=np.int64), seed=self.fim["seed"], pack=pack, doc=d,
+                                     prefix_id=self.fim["ids"][0], suffix_id=self.fim["ids"][1], middle_id=self.fim["ids"][2],
+                                     spm_rate=self.fim["spm_rate"], eos_id=self.eos)
+                targets = full[off:off + m]
+                prev = self.bos if off == 0 else int(full[off - 1])
+            else:
+                targets = np.asarray(shard_map[s:s + m], dtype=np.int64)
+                prev = self.bos if off == 0 else int(shard_map[s - 1])
+            out[i, 0, c] = prev
             out[i, 0, c + 1:c + m] = targets[:-1]
             out[i, 1, c:c + m] = targets
             if int(targets.max()) >= len(self.byte_len):
