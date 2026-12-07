@@ -155,3 +155,12 @@ def reassemble(turn_records: Sequence[dict]) -> dict:
         if sorted(turns) != list(range(len(turns))):
             raise ValueError(f"conversation {cid} is missing a turn: have {sorted(turns)}")
     return {cid: [t[i] for i in range(len(t))] for cid, t in out.items()}
+
+
+# TOOL-03 / RL: the prompt the policy sees at generation time: the transcript up to the assistant header, with no <|endoftext|> and no answer.
+def generation_prompt(render_fn, messages: Sequence[dict], effort: str = "4k") -> str:
+    text = render_fn(list(messages), effort)
+    eot = "<|endoftext|>"
+    if not text.endswith(eot):
+        raise ValueError("rendered transcript must end with <|endoftext|>")
+    return text[: -len(eot)] + "<|im_start|>assistant\n"

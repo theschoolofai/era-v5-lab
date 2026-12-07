@@ -434,6 +434,33 @@ def _():
     return ("PASS", "turns reassemble in order from shuffled records; a missing turn is an error") if ok else ("FAIL", "order")
 
 
+@check("TOOL-03")
+def _():
+    import render  # noqa: PLC0415
+    ctx = [{"role": "user", "content": "q"}, {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "name": "a", "arguments": {"x": 1}}]}, {"role": "tool", "content": "r1"}]
+    ans = "done"
+    prompt = pa.generation_prompt(render.render, ctx)
+    full = render.render(ctx + [{"role": "assistant", "content": ans}], "4k")
+    ok = prompt + ans + "<|im_end|>\n<|endoftext|>" == full and not prompt.endswith("<|endoftext|>")
+    return ("PASS", "generation prompt + sampled segment + <|im_end|> equals the full render: a rollout can resume after a tool result with exact prefix ids") if ok else ("FAIL", "prompt/segment do not rebuild the transcript")
+
+
+@check("OPS-01")
+def _():
+    import render  # noqa: PLC0415
+    kinds = {
+        "hindi_answer": [{"role": "user", "content": "नमस्ते, 2+2 क्या है?"}, {"role": "assistant", "content": "उत्तर 4 है।"}],
+        "english_reasoning": [{"role": "user", "content": "17*3?"}, {"role": "assistant", "content": "51", "reasoning": "17*3=50+1"}],
+        "tool_call": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "name": "a", "arguments": {"x": 1}}]}],
+        "tool_result": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "name": "a", "arguments": {}}]}, {"role": "tool", "content": "r"}, {"role": "assistant", "content": "ok"}],
+    }
+    out = ["# Rendered audit samples (one per source kind)\n"]
+    for k, m in kinds.items():
+        out.append(f"## {k}\n```\n{render.render(m, '4k')}\n```\n")
+    (HERE / "audit_samples.md").write_text("\n".join(out))
+    return ("PASS", f"audit_samples.md written with {len(kinds)} rendered kinds: " + ", ".join(kinds))
+
+
 ALL_IDS = ("TOK-01 TOK-02 TOK-03 TOK-04 TOK-05 TOK-06 TOK-07 TOK-08 TOK-09 SFT-01 SFT-02 SFT-03 SFT-04 SFT-05 SFT-06 SFT-07 LOSS-01 LOSS-02 "
            "LEN-01 LEN-02 LEN-03 TOOL-01 TOOL-02 TOOL-03 TOOL-04 PACK-01 PACK-02 PACK-03 PACK-04 PREF-01 PREF-02 PREF-03 PREF-04 PREF-05 PREF-06 "
            "RL-01 RL-02 RL-03 RL-04 RL-05 RL-06 RL-07 RL-08 RL-09 RL-10 RL-11 RL-12 RL-13 RL-14 RL-15 RL-16 RL-17 DATA-01 DATA-02 DATA-03 DATA-04 "
