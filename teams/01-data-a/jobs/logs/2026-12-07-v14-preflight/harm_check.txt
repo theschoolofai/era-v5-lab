@@ -2,10 +2,12 @@ v1.3 against R6: 38 of 38 packs with the same status and gold count; 2 of 2 shar
 v1.4 against harm_expected_v1_4.json: 38 of 38 packs with the expected status and gold count (changes from v1.3: ind-bn-fw2 FAIL->PASS)
 - DA-E3-005 alone (v1.4): tested on 33 packs, 0 gold documents changed or dropped, errors 0
 - DA-F1-007 alone (v1.4): tested on 33 packs, 3 gold documents changed or dropped, errors 0 | cadj-commits: 47bb35e905ade74d; en-nemotroncc: 45b126bd3b538779, 48cb07c100d0d901
-- DA-A1-007 alone (v1.4, new): tested on 4 packs, 0 gold documents changed or dropped, errors 0
-- DA-A1-008 alone (v1.4, new): tested on 2 packs, 0 gold documents changed or dropped, errors 0
-- DA-A1-009 alone (v1.4, new): tested on 1 packs, 0 gold documents changed or dropped, errors 0
-- DA-A3-003 alone (v1.4, new): tested on 4 packs, 0 gold documents changed or dropped, errors 0
-- DA-A3-004 alone (v1.4, new): tested on 2 packs, 0 gold documents changed or dropped, errors 0
+failing rules: 38 of 38 packs with v1.3's failing rules in v1.4 (already failing in v1.3: en-nemotroncc, ind-bn-fw2, ind-te-sangraha-v, math-finemath, sci-finepdfs)
+clean() on gold: 33 of 33 packs change or drop the same documents as v1.3, apart from the expected (ind-bn-fw2: removed c1a6de14a0de428a)
+- DA-A1-007 alone (v1.4, new): tested on 4 packs (en-dclm, en-fineweb-edu, en-nemotroncc, en-nemotroncc-synth), changed 0, dropped 0, errors 0
+- DA-A1-008 alone (v1.4, new): tested on 2 packs (math-finemath, math-megamath), changed 0, dropped 0, errors 0
+- DA-A1-009 alone (v1.4, new): tested on 1 packs (sci-finepdfs), changed 0, dropped 0, errors 0
+- DA-A3-003 alone (v1.4, new): tested on 4 packs (en-dclm, en-fineweb-edu, en-nemotroncc, en-nemotroncc-synth), changed 0, dropped 0, errors 0
+- DA-A3-004 alone (v1.4, new): tested on 2 packs (math-finemath, math-megamath), changed 0, dropped 0, errors 0
 
 harm against the baselines: SAME

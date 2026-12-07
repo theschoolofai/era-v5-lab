@@ -31,9 +31,9 @@ check fails (`set -o pipefail`; an explicit exit check of `config_check.py`, the
 |---|---|---|
 | `pipeline/clean.json` names `spec_v1_4/clean.py` and pins its SHA-256; pin and file equal `5589d8f4…` (constant in the script) | PASS | [`pin_and_config.txt`](pin_and_config.txt) |
 | G2 agrees: `cleaner_sha256` in `teams/02-data-b/pipeline/pins_v1.json`; the run of record's `cfg/clean.json` and `pipeline_manifest.json` (#1561) | PASS | [`pin_and_config.txt`](pin_and_config.txt) |
-| Run configs (`prepare_run.py`, `pipeline.json`, the run of record's manifest) take the clean stage from `pipeline/clean.json`; `refuse`, `minhash: true`; the run of record has the same settings | PASS | [`pin_and_config.txt`](pin_and_config.txt) |
+| Run configs (`prepare_run.py`, `pipeline.json`, the run of record's manifest) take the clean stage from `pipeline/clean.json`; `refuse`, `minhash: true`; the run of record has the same settings, apart from `minhash: false` authorized by #1582 (checked by value; rerun below) | PASS | [`pin_and_config.txt`](pin_and_config.txt) |
 | `load_clean` refuses a wrong pin and the v1.3 pin; the cleaner's table has the 76 packs of `shards/pack_table.json`, including the 38 of `approved_inputs.json`; an unregistered pack is refused by `refuse_unknown_packs` and `clean()` | PASS | [`pin_and_config.txt`](pin_and_config.txt) |
-| `spec_v1_3/clean.py` unchanged (`5136c82d`, the v1.3 run of record's pin) | PASS (22 of 22 checks) | [`pin_and_config.txt`](pin_and_config.txt) |
+| `spec_v1_3/clean.py` unchanged (`5136c82d`, the v1.3 run of record's pin) | PASS (22 of 22 checks; 23 of 23 in the rerun below) | [`pin_and_config.txt`](pin_and_config.txt) |
 | Two builds from `specv1_3.md` + `specv1_4_cards.md` | byte-identical to the committed file | [`pin_and_config.txt`](pin_and_config.txt) |
 | Gold harm, v1.3 | 38 of 38 packs with the R6 status and gold count; `DA-E3-005` and `DA-F1-007` with the R6 counts | [`harm_check.txt`](harm_check.txt) |
 | Gold harm, v1.4 | 38 of 38 packs as expected: v1.3's status and gold count, apart from **ind-bn-fw2 FAIL → PASS** (2 of 227) | [`harm_check.txt`](harm_check.txt), [`harm_summary_v1_4.csv`](harm_summary_v1_4.csv) |
@@ -48,6 +48,27 @@ check fails (`set -o pipefail`; an explicit exit check of `config_check.py`, the
 | `ke2/tests` | 141 passed | [`tests.txt`](tests.txt) |
 | G2: `teams/02-data-b/pipeline/test_stream_v1.py`, `test_pack_stages.py` | 231 passed | [`tests.txt`](tests.txt) |
 
+## Rerun after #1582: MinHash off for the run of record (7 Dec 2026)
+
+Data A's re-review (7 Dec) asked for two changes; neither needs a harm rerun, and the harm, compare and test outputs above are kept as they were.
+
+1. **MinHash off (#1582).** The v1.4 run of record's `cfg/clean.json` now sets `minhash: false` (TSAI, 7 Dec: no signatures and no global
+   dedup drop list for this run). `config_check.py` lists the authorized differences in `RECORD_AUTHORIZED` and checks each by value; every
+   other setting must still equal `pipeline/clean.json` (which keeps `minhash: true`). Rerun on upstream main `88f8edf1` (#1582's merge),
+   where the pin is still `5589d8f4`: **23 of 23 checks pass**, and the two builds are byte-identical ([`pin_and_config.txt`](pin_and_config.txt)).
+2. **Stricter harm check.** `check_harm.py` now also requires, on every pack, including the five that already fail in v1.3: v1.4's failing
+   rules (both engines) equal v1.3's; `clean()` changes or drops the same gold documents as v1.3 apart from the expected one (ind-bn-fw2
+   `c1a6de14a0de428a`); and each new card (`DA-A1-007`, `-008`, `-009`, `DA-A3-003`, `-004`) changes 0, drops 0 and errors on 0 gold
+   documents on every pack it runs on. Run on the stored `harm_v1_3_v1_4.json`: 38 of 38 packs with v1.3's failing rules, 33 of 33 with
+   the same `clean()` documents, all five new cards 0/0/0: **SAME** ([`harm_check.txt`](harm_check.txt)). A copy of the results with one new
+   failing rule in math-finemath, one extra document in sci-finepdfs and one change by `DA-A3-003` fails on all three.
+
+Command: `PY=<python> ONLY=config bash teams/01-data-a/jobs/logs/2026-12-07-v14-preflight/run_preflight.sh` (output: [`config_rerun.txt`](config_rerun.txt)).
+
+**After this rerun, main moved on:** cleaner v1.5 (#1590) and two more packs (#1605) moved the pin to `2cac1622` (78 packs), and the v1.4
+run of record's `cfg/clean.json` now names `spec_v1_5/clean.py`. This folder is the evidence for the v1.4 pin `5589d8f4`, as the v1.3
+folder is for `5136c82d`; its `config_check.py` does not pass on main from #1590 on.
+
 ## Test-only fix
 
 `spec_v1_3/tests/test_clean_v1_3.py::test_the_pipeline_settings_pin_this_cleaner` read `pipeline/clean.json` and asserted it pins v1.3. Since
@@ -58,8 +79,9 @@ against the constant `V13_PIN` (`5136c82d…`), as the file already checks v1.2 
 
 - **The four-real-part check** (`spec_v1_3/scripts/real_part_keys.py`) was not run: the raw TSAI parts are not available here.
 - **The production input manifest** (`manifest_sha256` of the run config) is not checked; only the 38 sample packs.
-- **The writer's five newer key formats** (#1276) are still not all masked: v1.4 adds no key card, so as with v1.3, Stripe live keys and JWTs on
-  non-code packs and Slack webhook URLs on any pack are left to the writer's backstop (on raw sample v0: cadj-commits `770fdccce46127f0`, JWT;
-  code-python `271ed767a89fcb1c`, Slack webhook). For a card in the next spec.
+- **For information, out of scope** (raised by @smitasasindran, 5 Dec): neither v1.3 nor v1.4 has a card for three of the writer's newer key
+  formats (#1276): Stripe live keys and JWTs on non-code packs, and Slack webhook URLs on any pack. This was not asked of v1.4 or of this PR.
+  The writer's key backstop catches them and leaves the document out as `secret`: 2 documents on raw sample v0 (cadj-commits
+  `770fdccce46127f0`, code-python `271ed767a89fcb1c`).
 - **Harm on the 38 newer packs** (11 of #1450, 27 of #1558): they have no gold set, and only the shared cards run on them. The config check
   covers their registration only.

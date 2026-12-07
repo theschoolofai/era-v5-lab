@@ -14,7 +14,8 @@ PASS  pipeline.json takes the clean settings from pipeline/clean.json
 PASS  the run of record's manifest takes the clean settings from pipeline/clean.json
 PASS  unsupported_policy is "refuse"
 PASS  minhash is true
-PASS  the run of record's cfg/clean.json has clean.json's settings apart from the cleaner  (audit_samples, batch_size, minhash, schema_version, unsupported_policy, workers)
+PASS  the run of record's cfg/clean.json has clean.json's settings apart from the cleaner and the authorized ones  (audit_samples, batch_size, schema_version, unsupported_policy, workers)
+PASS  the run of record's minhash is false, as authorized by #1582  (minhash = false)
 PASS  load_clean accepts the pinned cleaner
 PASS  load_clean refuses a wrong pin
 PASS  load_clean refuses the v1.3 pin on the v1.4 file
@@ -24,7 +25,7 @@ PASS  refuse_unknown_packs passes the 76 registered packs
 PASS  refuse_unknown_packs refuses an unregistered pack
 PASS  clean() raises on an unregistered pack
 
-22 of 22 checks pass
+23 of 23 checks pass
 exit: 0
 
 ################ python -I -B teams/01-data-a/spec_v1_4/build/build_clean.py --out <tmp>/clean1.py  (build 1 from specv1_3.md and specv1_4_cards.md)
