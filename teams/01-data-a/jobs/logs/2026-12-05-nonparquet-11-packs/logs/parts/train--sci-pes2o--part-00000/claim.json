@@ -1,7 +1,0 @@
-{
-  "schema": "part-claim-v1",
-  "part": "train/sci-pes2o/part-00000.parquet",
-  "sha256": "ae0d9992398b7281e4253057ed4861367492a63feb242e40ebc82e0db1025c5e",
-  "bytes": 106029,
-  "rows": 120
-}

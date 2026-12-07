@@ -1,7 +1,0 @@
-{
-  "schema": "part-claim-v1",
-  "part": "train/math-swallow-math-v2/part-00000.parquet",
-  "sha256": "1e162c2396650f9b98c58e83f0c586e03c9f9f222a6f32dc2210c881420d0d83",
-  "bytes": 66424,
-  "rows": 31
-}

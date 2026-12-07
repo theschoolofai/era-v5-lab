@@ -1,9 +1,0 @@
-scripts/count_opc_languages.sh ran in three passes on 5 Dec 2026 (IST); a pass skips the files a pass before it counted.
-pass 1, 4 streams, from 10:59: 12 files; stopped to run 16 streams at once.
-pass 2, 16 streams, from 11:17: 52 more files (64 in all); stopped by a restart of the session at about 12:00.
-  Two files were cut short by the server (curl: HTTP/2 stream was not closed cleanly); the byte check refused both counts
-  and the files were read again:
-  algorithmic_corpus/39.jsonl: read 43000901 bytes, the source list says 61387152 (try 1)
-  algorithmic_corpus/45.jsonl: read 27902585 bytes, the source list says 62296959 (try 1)
-pass 3, 16 streams, resumed at about 12:00: files counted: 191 of 191; 1028 s wall
-Bytes read: 26,812,961,965 over the 191 files, the source list's total; every file's bytes equal its source list bytes.

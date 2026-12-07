@@ -1,2 +1,0 @@
-v13 teams/01-data-a/spec_v1_3/clean.py 5136c82d1fdd expected_parts {'train': 48, 'heldout': 38} manifest c3de2a553370
-v14 teams/01-data-a/spec_v1_4/clean.py d6e8ee750d83 expected_parts {'train': 48, 'heldout': 38} manifest c3de2a553370
