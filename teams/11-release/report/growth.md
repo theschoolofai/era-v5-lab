@@ -13,7 +13,6 @@ The text between the horizontal lines is the section. The review record is for t
 The Architecture team tested how a trained model could become larger while retaining learned computation and recoverable training state.
 The work covered dense-to-expert conversion, copied layers and expert expansion.
 The experiments established bounded findings, not a completed production training lineage.
-A screen is a short test on a small model, used to examine an idea before a larger experiment.
 
 [text: waiting for TSAI. The published growth stages and their model-design details belong here]
 
@@ -28,7 +27,7 @@ A shared expert supplies computation for every token.
 The team inherited trained feed-forward channels instead of replacing expert weights with random initialisations.
 
 The experiments used distinct inheritance recipes.
-The shared-channel screen copied selected channels into its shared expert.
+The small shared-channel test copied selected channels into its shared expert.
 The later loss rehearsal used a different copy recipe, recorded in [#1299](https://github.com/theschoolofai/era-v5-lab/pull/1299).
 These recipes do not preserve the same computation and require separate checks.
 
@@ -44,8 +43,8 @@ The team compared explicit orders of copied layers.
 A terminal-ending map finishes on the source layer whose representation the prediction head learned to read.
 An interior-ending map changes that interface, although the head remains trainable during continuation.
 
-The first screen favoured terminal-ending depth.
-The later screen produced mixed preferences across branches and seeds.
+The first small test favoured terminal-ending depth.
+The later small test produced mixed preferences across branches and seeds.
 It retained the terminal-ending parent declared before the comparison, rather than selecting a different parent after seeing results.
 The proposed repair for an interior-ending candidate remains untested.
 
@@ -57,7 +56,7 @@ The [results](../../05-architecture/lab5/growth/RESULTS.md) retain these finding
 
 Comparisons matched parents, data order and exposure within each tested pair.
 Conditions differed between runs, so absolute scores cannot isolate a change's benefit across runs.
-The screens used less training than the prescribed protocol and did not establish a production recipe or statistical significance.
+The small tests used less training than the prescribed protocol and did not establish a production recipe or statistical significance.
 
 ### Loss change and recovery
 
@@ -129,8 +128,8 @@ It does not certify every arm, arbitrary crash timing or distributed checkpoint 
 
 ### Routing and context at growth transitions
 
-Separate [router screens](../../05-architecture/lab5/router_adamw/README.md) compared ways to keep a fixed-size mixture of experts balanced and its experts active.
-These early screens were not run at a growth transition and do not establish a remedy for the frozen growth runs.
+Separate [small router tests](../../05-architecture/lab5/router_adamw/README.md) compared ways to keep a fixed-size mixture of experts balanced and its experts active.
+These small tests were not run at a growth transition and do not establish a remedy for the frozen growth runs.
 The [sequence study](../../05-architecture/lab5/sequence_length/README.md) measured its own configuration, not combined growth and context extension.
 An [inference-only context check](../../05-architecture/docs/long_context_plan.md) reduced unscaled extrapolation failure but did not demonstrate benefit from the extra prefix.
 The [long-context toy study](../../05-architecture/lab5/long_context/README.md) found stronger retrieval with positions disabled at lengths where its rotary baseline degraded.
@@ -146,10 +145,10 @@ Routing covered all 16 input positions, including ignored loss targets.
 Attention, the shared expert and production scale are not covered by that gate.
 TSAI accepted its evidence with the wording PARTIAL.
 
-The screens and carry gate use different configurations and optimizer policies; they are not one continuous production run.
+The small tests and carry gate use different configurations and optimizer policies; they are not one continuous production run.
 They establish neither production memory fit nor distributed placement or production throughput.
 Reversible computation, quantised expert training and changing data curricula appear in the ERA V4 run report.
-They were outside these recorded growth screens.
+They were outside these recorded small growth tests.
 
 [text: waiting for TSAI. Evidence from the published production growth lineage belongs here]
 
