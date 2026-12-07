@@ -5,7 +5,7 @@ What this folder tree is: the code a streaming worker runs for the top-1M tokeni
 
 ## Worker host
 - Linux x86-64, glibc 2.34 or newer (Ubuntu 22.04+, Amazon Linux 2023). The encoder binary does not run on macOS.
-- Python 3.12 with the pinned packages of `teams/01-data-a/pipeline/requirements_worker_top1m.txt` (`python3 -m pip install -r` that file; torch is the CPU wheel): numpy, pyarrow, scipy, pandas, pygments, ftfy, tree-sitter, tree-sitter-language-pack, torch, tokenizers.
+- Python 3.12 with the pinned packages of `teams/01-data-a/pipeline/requirements_worker_top1m.txt` (`python3 -m pip install -r` that file; torch is the CPU wheel): numpy, pyarrow, scipy, pandas, pygments, ftfy, tree-sitter, tree-sitter-language-pack, torch, tokenizers, zstandard.
   (`shard_writer` imports torch through dataio; the cleaner v1.3 needs ftfy and the two tree-sitter packages, its MinHash stage needs pandas and pygments, the global dedup and the reconcile step need scipy. A clean install on 4 Dec found pandas, pygments and scipy missing from the first list.)
 - The worker folders must be below `./out/` of this tree: `clean_job.py` refuses any other output folder.
 - Store size: plan the store at about 33 bytes per token (the shard .bin 4 bytes, the MinHash signature files about 27, the docs table and index the rest; measured on one Hindi piece: 86.8 MB for 2.64M tokens). The signature files stay in the store with their part: the sharded global dedup (gate 22) reads them, and they are deleted only after the global dedup has run and been verified.
