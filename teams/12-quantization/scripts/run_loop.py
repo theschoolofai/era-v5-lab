@@ -50,17 +50,22 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+PLAIN_TABLE_FILES = ('byte_table_lengths.u8', 'byte_table_bytes.bin', 'byte_table_offsets.u32')   # Team 5's names (#1528)
+
+
 def table_file_sha256(table: Path) -> str:
-    """The byte table identity used by Team 5's Artifacts and the minibench scorer."""
+    """The byte table identity used by Team 5's Artifacts and the minibench scorer: a file's sha256, or for a plain byte
+    table folder the sha256 of its byte_table.sha256 text ("rows N", then "<sha256>  <name>" per file, the text Team 5's
+    format_table_listing writes, #1510's form). Built with hashlib only: Team 5's module imports tokenizers at the top,
+    which the loop's own Python need not have."""
     if not table.is_dir():
         return sha256(table)
-    harness = str(TEAMS / '05-architecture' / 'harness')
-    if harness not in sys.path:
-        sys.path.insert(0, harness)
-    from week2.artifacts import PLAIN_TABLE_FILES, plain_table_listing
-
+    missing = [name for name in PLAIN_TABLE_FILES if not (table / name).is_file()]
+    if missing:
+        raise SystemExit(f'--minibench-byte-table {table}: plain byte table folder without {", ".join(missing)}')
     rows = (table / PLAIN_TABLE_FILES[0]).stat().st_size  # one length byte per row
-    return hashlib.sha256(plain_table_listing(table, rows).encode('ascii')).hexdigest()
+    listing = f'rows {rows}\n' + ''.join(f'{sha256(table / name)}  {name}\n' for name in PLAIN_TABLE_FILES)
+    return hashlib.sha256(listing.encode('ascii')).hexdigest()
 
 
 def key_of(*parts) -> str:
@@ -417,6 +422,13 @@ def main(argv=None) -> int:
             ap.error('minibench_v1 on standalone weights requires a nonnegative --step')
         if a.mini_limit is not None or a.mini_tasks != MINI_TASKS:
             ap.error('minibench_v1 has fixed items for each profile')
+        folder_options = (a.minibench_duplicate_rows, a.minibench_pos_dim)
+        if a.minibench_byte_table.is_dir() and None in folder_options:
+            ap.error('a plain byte table folder needs --minibench-duplicate-rows and --minibench-pos-dim (there are no defaults)')
+        if not a.minibench_byte_table.is_dir() and folder_options != (None, None):
+            ap.error('--minibench-duplicate-rows and --minibench-pos-dim are for a plain byte table folder, not a .npz table')
+        if a.minibench_pos_dim is not None and a.minibench_pos_dim < 1:
+            ap.error('--minibench-pos-dim must be at least 1')
         inputs = ('minibench_v1.yaml', 'minibench_gguf.py', 'minibench_lab.py', 'minibench_items.py', 'lm_eval_lab.py')
         # A legacy .npz invocation keeps the same stage keys.
         table_options = ()

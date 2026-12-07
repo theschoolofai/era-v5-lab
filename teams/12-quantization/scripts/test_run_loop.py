@@ -228,6 +228,60 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(cmd[cmd.index('--scorer') + 1], 'minibench_lab:team5')
         self.assert_table_args(cmd, table, duplicates, 4)
 
+    def refused(self, *extra):
+        """run_loop.main exits with an argparse error (code 2) and runs nothing."""
+        d = self.d
+        argv = ['--weights', str(d / 'model.safetensors'), '--manifest', str(d / 'manifest.json'), '--tokenizer', str(d / 'tok.json'),
+                '--eval', str(d / 'eval.json'), '--out', str(d / 'out'), '--formats', 'bf16,Q8_0', '--drop-head-bias',
+                '--mini-python', 'py', '--step', '1221', *extra]
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as ctx:
+            run_loop.main(argv)
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertEqual(self.calls, [])
+        return err.getvalue()
+
+    def test_plain_table_folder_needs_both_options_and_npz_takes_neither(self):
+        table, duplicates, flags = self.plain_table()          # flags: the folder and --minibench-duplicate-rows
+        self.assertIn('needs --minibench-duplicate-rows and --minibench-pos-dim', self.refused(*flags))
+        no_dup = [f for f in flags if f not in ('--minibench-duplicate-rows', str(duplicates))]
+        self.assertIn('needs --minibench-duplicate-rows', self.refused(*no_dup, '--minibench-pos-dim', '4'))
+        self.assertIn('at least 1', self.refused(*flags, '--minibench-pos-dim', '0'))
+        npz = self.d / 'table.npz'
+        npz.write_bytes(b'npz')
+        base = ['--minibench-profile', 'quick', '--minibench-cache', str(self.d), '--max-batch-tokens', '64',
+                '--tokenizer-sha256', 'frozen', '--minibench-byte-table', str(npz)]
+        self.assertIn('not a .npz table', self.refused(*base, '--minibench-pos-dim', '4'))
+        self.assertIn('not a .npz table', self.refused(*base, '--minibench-duplicate-rows', str(duplicates)))
+
+    def test_plain_table_hash_needs_no_team5_import(self):
+        """The folder's identity is built with hashlib: blocking Team 5's module (and tokenizers) changes nothing, and it
+        equals Team 5's format_table_listing text when that module can be imported."""
+        import builtins
+        table, _, _ = self.plain_table()
+        real = builtins.__import__
+
+        def blocked(name, *args, **kwargs):
+            if name.split('.')[0] in ('week2', 'tokenizers', 'harness'):
+                raise ModuleNotFoundError(name)
+            return real(name, *args, **kwargs)
+
+        with mock.patch.object(builtins, '__import__', blocked):
+            got = run_loop.table_file_sha256(table)
+        rows = (table / 'byte_table_lengths.u8').stat().st_size
+        shas = {n: run_loop.sha256(table / n) for n in run_loop.PLAIN_TABLE_FILES}
+        listing = f'rows {rows}\n' + ''.join(f'{shas[n]}  {n}\n' for n in run_loop.PLAIN_TABLE_FILES)
+        self.assertEqual(got, hashlib.sha256(listing.encode('ascii')).hexdigest())
+        try:
+            sys.path.insert(0, str(run_loop.TEAMS / '05-architecture' / 'harness'))
+            from week2.artifacts import PLAIN_TABLE_FILES, format_table_listing
+        except ModuleNotFoundError:
+            return                                              # no tokenizers here: the hashlib text is checked above
+        self.assertEqual(tuple(PLAIN_TABLE_FILES), run_loop.PLAIN_TABLE_FILES)
+        self.assertEqual(listing, format_table_listing(rows, shas))
+        (table / 'byte_table_offsets.u32').unlink()
+        with self.assertRaises(SystemExit):
+            run_loop.table_file_sha256(table)
+
     def test_minibench_native_and_gguf_on_different_devices_skips_only_the_export_gap(self):
         base = ('--minibench-profile', 'quick', '--max-batch-tokens', '64', '--minibench-cache', str(self.d), '--minibench-byte-table',
                 str(self.d / 'tok.json'), '--tokenizer-sha256', 'frozen', '--step', '1221')
