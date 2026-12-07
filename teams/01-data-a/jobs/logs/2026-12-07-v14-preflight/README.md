@@ -58,5 +58,8 @@ against the constant `V13_PIN` (`5136c82d…`), as the file already checks v1.2 
 
 - **The four-real-part check** (`spec_v1_3/scripts/real_part_keys.py`) was not run: the raw TSAI parts are not available here.
 - **The production input manifest** (`manifest_sha256` of the run config) is not checked; only the 38 sample packs.
+- **The writer's five newer key formats** (#1276) are still not all masked: v1.4 adds no key card, so as with v1.3, Stripe live keys and JWTs on
+  non-code packs and Slack webhook URLs on any pack are left to the writer's backstop (on raw sample v0: cadj-commits `770fdccce46127f0`, JWT;
+  code-python `271ed767a89fcb1c`, Slack webhook). For a card in the next spec.
 - **Harm on the 38 newer packs** (11 of #1450, 27 of #1558): they have no gold set, and only the shared cards run on them. The config check
   covers their registration only.
