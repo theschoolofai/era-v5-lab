@@ -298,10 +298,106 @@ def read_packing(cfg: dict):
     return packing, runtime
 
 
-def read_byte_table(path, base: Path, tokenizer_sha256: str):
-    """(UTF-8 bytes per token id, {name, sha256}) from Team 4's raw byte table (`lengths`, `tokenizer_sha256`)."""
+BYTE_TABLE_KEYS = {"folder", "sha256", "dictionary_manifest"}   # the plain byte table of a dictionary (all required)
+TABLE_LISTING = "byte_table.sha256"                              # "rows V", then "<sha256>  <name>" per table file
+MANIFEST_UNHASHED = ("dictionary_sha256", "built_with_encoder_sha256")   # outside the dictionary's hashed body (#1510)
+TEAM5 = Path(__file__).resolve().parents[3] / "05-architecture"         # Team 5's Artifacts reader (#1528)
+
+
+def _team5_plain_table():
+    """Team 5's plain byte table reader (harness/week2/artifacts.py, #1528): the file names and read_plain_byte_table,
+    which checks the offsets against the lengths and the bytes. Imported only for a byte table folder."""
+    import sys
+    if str(TEAM5) not in sys.path:
+        sys.path.insert(0, str(TEAM5))
+    from harness.week2.artifacts import PLAIN_TABLE_FILES, read_plain_byte_table
+    return PLAIN_TABLE_FILES, read_plain_byte_table
+
+
+def manifest_digest(manifest: dict) -> str:
+    """A dictionary's sha256: its MANIFEST.json without dictionary_sha256 and built_with_encoder_sha256, as canonical
+    JSON (#1510's rule, the same digest as #1536's and #1540's manifest_digest)."""
+    body = {k: v for k, v in manifest.items() if k not in MANIFEST_UNHASHED}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with Path(path).open("rb") as f:
+        while b := f.read(1 << 24):
+            h.update(b)
+    return h.hexdigest()
+
+
+def read_listing(text: str, files, where: str) -> tuple[int, dict]:
+    """(rows, {name: sha256}) from a byte_table.sha256: a "rows N" line, then one "<sha256>  <name>" line per table
+    file, each file once and nothing else."""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if not lines or len(lines[0].split()) != 2 or lines[0].split()[0] != "rows" or not lines[0].split()[1].isdigit():
+        raise ValueError(f"{where}: the first line must be 'rows <V>'")
+    shas = {}
+    for ln in lines[1:]:
+        parts = ln.split()
+        if len(parts) != 2 or len(parts[0]) != 64 or parts[1] not in files or parts[1] in shas:
+            raise ValueError(f"{where}: {ln.strip()!r} is not '<sha256>  <file>' for one of {list(files)}, once each")
+        shas[parts[1]] = parts[0]
+    if set(shas) != set(files):
+        raise ValueError(f"{where}: no sha256 for {sorted(set(files) - set(shas))}")
+    return int(lines[0].split()[1]), shas
+
+
+def read_plain_byte_table(spec: dict, base: Path, dictionary_sha256: str, eos_id: int):
+    """(bytes per row id, identity) from a dictionary's plain byte table folder, tied to the shards' dictionary:
+    - `sha256` pins the folder's byte_table.sha256 (the one value that names the table, as Team 1's shard writer pins
+      it in #1536), and the three files must match the sha256 lines in it;
+    - `dictionary_manifest` is the dictionary's MANIFEST.json: its recomputed digest must be its dictionary_sha256 and
+      the shards' `dictionary_sha256`, its vocab_size the table's row count, and its eos_token_id the shards' EOS.
+    The files are read with Team 5's reader (offsets against lengths and bytes)."""
+    spec = check_keys(spec, BYTE_TABLE_KEYS, "byte_table")
+    folder = resolve_path(spec["folder"], base, "byte_table.folder")
+    man_path = resolve_path(spec["dictionary_manifest"], base, "byte_table.dictionary_manifest")
+    pin = str(spec["sha256"])
+    files, read_table = _team5_plain_table()
+    manifest = json.loads(man_path.read_text())
+    digest = manifest_digest(manifest)
+    if manifest.get("dictionary_sha256") != digest:
+        raise ValueError(f"{man_path}: its dictionary_sha256 {manifest.get('dictionary_sha256')!r} is not the sha256 "
+                         f"of its body, {digest}")
+    if digest != dictionary_sha256:
+        raise ValueError(f"{man_path}: dictionary {digest}, the shards use {dictionary_sha256} "
+                         "(shards.dictionary_sha256)")
+    listing = folder / TABLE_LISTING
+    if not listing.is_file():
+        raise ValueError(f"byte_table.folder {folder}: no {TABLE_LISTING}")
+    raw = listing.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != pin:
+        raise ValueError(f"{listing}: sha256 {hashlib.sha256(raw).hexdigest()}, byte_table.sha256 pins {pin}")
+    rows, shas = read_listing(raw.decode("ascii"), files, str(listing))
+    for name in files:
+        if not (folder / name).is_file():
+            raise ValueError(f"byte_table.folder {folder}: no {name}")
+        got = _sha256_file(folder / name)
+        if got != shas[name]:
+            raise ValueError(f"{folder / name}: sha256 {got}, {TABLE_LISTING} says {shas[name]}")
+    lengths, _, _ = read_table(folder)
+    if not rows == len(lengths) == manifest.get("vocab_size"):
+        raise ValueError(f"byte table {folder}: {TABLE_LISTING} says {rows} rows, the files have {len(lengths)}, the "
+                         f"dictionary's vocab_size is {manifest.get('vocab_size')!r}")
+    if manifest.get("eos_token_id") != eos_id:
+        raise ValueError(f"{man_path}: eos_token_id {manifest.get('eos_token_id')!r}, the shards use {eos_id}")
+    return lengths.astype(np.int64), {"name": folder.name, "sha256": pin, "dictionary_sha256": digest,
+                                      "rows": rows, "files": shas}
+
+
+def read_byte_table(path, base: Path, tokenizer_sha256: str, dictionary_sha256: str, eos_id: int):
+    """(UTF-8 bytes per token id, identity). `byte_table` is either a dictionary's plain byte table folder
+    ({folder, sha256, dictionary_manifest}, see read_plain_byte_table; the final dictionary's form) or the path of
+    Team 4's raw .npz (`lengths`, `tokenizer_sha256`; the p1536 form), whose tokenizer must be the shards'."""
     if not path:
-        raise ValueError("config needs byte_table: Team 4's raw byte table for the tokenizer (byte_lengths field)")
+        raise ValueError("config needs byte_table: the dictionary's plain byte table {folder, sha256, "
+                         "dictionary_manifest}, or Team 4's raw .npz for p1536")
+    if isinstance(path, dict):
+        return read_plain_byte_table(path, base, dictionary_sha256, eos_id)
     path = resolve_path(path, base, "byte_table")
     raw = path.read_bytes()
     with np.load(path, allow_pickle=False) as z:

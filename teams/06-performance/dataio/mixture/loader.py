@@ -255,7 +255,8 @@ class MixtureLoader:
         if cfg.get("drop_list") is not None:          # per-document drop list (dedup remove list): docs left out
             self.tables, drop_sha, self.drop_list, drop_notes = apply_drop_list(
                 self.tables, cfg["drop_list"], base, self.cache, resolve_path)
-        self.byte_len, self.byte_table = read_byte_table(cfg["byte_table"], base, tok_sha)
+        self.byte_len, self.byte_table = read_byte_table(cfg["byte_table"], base, tok_sha, self.dictionary_sha256,
+                                                         self.eos)
         self.bos, self.pad = int(shard_cfg["bos_id"]), int(shard_cfg["pad_id"])
         if max(self.eos, self.bos, self.pad) >= len(self.byte_len):
             raise ValueError(f"special id {max(self.eos, self.bos, self.pad)} is outside the byte table "

@@ -24,6 +24,9 @@ weights:
   file: weights_equal.yaml           # PLACEHOLDER until the 5 Dec decisions; weights_skewed.yaml is the second test set
 
 byte_table: ../../../04-ke2/results/tables/p1536-s0/raw_table_P32.npz   # Team 4: bytes per token (byte_lengths)
+# The final dictionary's form (indic3; sha256 of #1510's byte_table.sha256 when the folder's copy is byte-identical):
+# byte_table: {folder: <plain byte table folder>, sha256: 5e8ba0108010c3c75944ad357e0763da610daf3d7240885ed3a0f08db58b1edb,
+#              dictionary_manifest: <dictionary package>/MANIFEST.json}
 packing:                             # changes the batches (in config_sha256): a resume needs the same values
   pool: 16                           # windows a row can choose from for the rest (Team 5's run.pack_pool)
   always_on:                         # per always-on entry (weights file)
