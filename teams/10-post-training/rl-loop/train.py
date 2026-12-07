@@ -126,6 +126,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import grpo  # noqa: E402
+import rl_guards  # noqa: E402
 import heldout  # noqa: E402
 import lora_sync_guard  # noqa: E402
 import quant_objective  # noqa: E402
@@ -1670,6 +1671,7 @@ def train(cfg: dict) -> dict:
         if route_replay and sampler_kind == "quant":
             rr_copy["want"] = True
         rolls = sampler.sample(batch, k, max_new, temperature, gen)
+        rl_guards.check_rollouts(rolls, batch, k)
         if rr_copy.get("want"):  # the copy's routes from its rollout_lp forwards: one per prompt, in prompt order
             rr_copy["want"] = False
             got_ = rr_copy.pop("routes", [])

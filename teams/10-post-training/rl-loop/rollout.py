@@ -22,6 +22,7 @@ temperature 1 with top_p 1 and no top_k, so use those settings when the correcti
 """
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass
 from typing import Iterable
@@ -30,7 +31,7 @@ import torch
 
 import grpo
 from policy import neutral_generate_kwargs
-from rl_guards import finish_rollout
+from rl_guards import RolloutIntegrityError, finish_rollout
 
 
 @dataclass
@@ -189,22 +190,53 @@ class VLLMSampler:
 
     @torch.no_grad()
     def sample(self, prompts, k, max_new, temperature, generator=None) -> list[Rollout]:
+        """k completions per prompt from the engine. The stop id (policy.eos_id, e.g. <|im_end|>) is passed to the engine as
+        stop_token_ids; with no stop id the engine's default EOS is switched off. Everything the engine returns is checked against
+        what was asked (prompt count and order, k completions each, one finite log-probability per sampled id, no empty
+        completion): a violation raises RolloutIntegrityError for the whole call, nothing is padded or truncated. The action
+        extent ends at the first stop id (kept once); ids returned after it are not actions."""
         from vllm import SamplingParams  # noqa: PLC0415
         seed = int(torch.randint(0, 2**31 - 1, (1,), generator=generator)) if generator is not None else None
+        stop = [] if self.eos_id is None else [int(self.eos_id)]
         sp = SamplingParams(n=k, max_tokens=max_new, temperature=temperature, top_p=1.0, logprobs=0, seed=seed,
-                            ignore_eos=self.eos_id is None, detokenize=False)
-        outs = self.llm.generate([{"prompt_token_ids": list(p)} for p in prompts], sp, use_tqdm=False)
+                            stop_token_ids=stop, ignore_eos=self.eos_id is None, detokenize=False)
+        outs = list(self.llm.generate([{"prompt_token_ids": list(p)} for p in prompts], sp, use_tqdm=False))
+        if len(outs) != len(prompts):
+            raise RolloutIntegrityError(f"engine returned {len(outs)} results for {len(prompts)} prompts")
         result = []
-        for p, o in zip(prompts, outs):
+        for pi, (p, o) in enumerate(zip(prompts, outs)):
+            echoed = getattr(o, "prompt_token_ids", None)
+            if echoed is not None and list(echoed) != list(p):
+                raise RolloutIntegrityError(f"result {pi} is for another prompt than the request (results reordered or substituted)")
+            if len(o.outputs) != k:
+                raise RolloutIntegrityError(f"prompt {pi}: engine returned {len(o.outputs)} completions, {k} were requested")
             comp = torch.full((k, max_new), self.pad_id, dtype=torch.long)
             lp = torch.zeros(k, max_new)
             cmask = torch.zeros(k, max_new, dtype=torch.bool)
             for j, c in enumerate(o.outputs):
-                ids = list(c.token_ids)[:max_new]
-                comp[j, :len(ids)] = torch.tensor(ids, dtype=torch.long)
-                cmask[j, :len(ids)] = True
-                for t, (tok, d) in enumerate(zip(ids, c.logprobs or [])):
-                    lp[j, t] = d[tok].logprob
+                ids = [int(t) for t in c.token_ids]
+                if not ids:
+                    raise RolloutIntegrityError(f"prompt {pi} completion {j}: empty output")
+                if len(ids) > max_new:
+                    raise RolloutIntegrityError(f"prompt {pi} completion {j}: {len(ids)} ids exceed max_new {max_new}")
+                lps = c.logprobs
+                if lps is None or len(lps) != len(ids):
+                    raise RolloutIntegrityError(f"prompt {pi} completion {j}: {None if lps is None else len(lps)} log-probabilities "
+                                                f"for {len(ids)} sampled ids")
+                vals = []
+                for t, (tok, d) in enumerate(zip(ids, lps)):
+                    if tok not in d:
+                        raise RolloutIntegrityError(f"prompt {pi} completion {j} position {t}: no log-probability entry for sampled id {tok}")
+                    v = float(d[tok].logprob)
+                    if not math.isfinite(v):
+                        raise RolloutIntegrityError(f"prompt {pi} completion {j} position {t}: non-finite log-probability {v}")
+                    vals.append(v)
+                n = len(ids)
+                if stop and stop[0] in ids:
+                    n = ids.index(stop[0]) + 1                       # the stop id once; later ids are not actions
+                comp[j, :n] = torch.tensor(ids[:n], dtype=torch.long)
+                cmask[j, :n] = True
+                lp[j, :n] = torch.tensor(vals[:n])
             prompt = torch.tensor([list(p)] * k, dtype=torch.long)
             result.append(Rollout(torch.cat([prompt, comp], 1).to(self.device), cmask.to(self.device),
                                   lp.to(self.device)))

@@ -14,6 +14,11 @@ class PartialGroupError(ValueError):
     pass
 
 
+class RolloutIntegrityError(RuntimeError):
+    """The sampling backend returned something other than exactly what was asked for. An infrastructure failure of the whole call:
+    never turned into zero-filled rows, never scored as a model outcome."""
+
+
 def refuse_partial_groups(groups: dict, k: int) -> None:
     """groups: {prompt_id: [rewards or rows]}. Raises PartialGroupError naming every prompt whose group size is not k."""
     bad = {p: len(g) for p, g in groups.items() if len(g) != k}
@@ -46,3 +51,13 @@ def finish_rollout(comp, *, stop_ids=(), handoff_ids=(), stop_strings=(), decode
         if stop_strings and decode is not None and any(s in decode(head[:i + 1]) for s in stop_strings):
             return {"reason": "stop_string", "n_action": i + 1}
     return {"reason": cap_reason, "n_action": n_cap}
+
+
+def check_rollouts(rolls, prompts, k: int) -> None:
+    """The trainer's own check on what a sampler returned: one Rollout per requested prompt, k rows each. A shorter list would be
+    silently truncated by zip(); a group of another size would reach the advantages as if it were complete."""
+    if len(rolls) != len(prompts):
+        raise RolloutIntegrityError(f"sampler returned {len(rolls)} rollouts for {len(prompts)} prompts")
+    for i, r in enumerate(rolls):
+        if r.seq.shape[0] != k or r.cmask.shape[0] != k:
+            raise RolloutIntegrityError(f"prompt {i}: sampler returned {r.seq.shape[0]} rows, {k} were requested")
