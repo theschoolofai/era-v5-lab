@@ -381,6 +381,7 @@ def read_plain_byte_table(spec: dict, base: Path, dictionary_sha256: str, eos_id
     if hashlib.sha256(raw).hexdigest() != pin:
         raise ValueError(f"{listing}: sha256 {hashlib.sha256(raw).hexdigest()}, byte_table.sha256 pins {pin}")
     rows, shas = read_listing(raw.decode("ascii"), files, str(listing))
+    check_pin_pair(digest, pin, rows, manifest)                     # before any table file is hashed or read
     for name in files:
         if not (folder / name).is_file():
             raise ValueError(f"byte_table.folder {folder}: no {name}")
@@ -396,21 +397,44 @@ def read_plain_byte_table(spec: dict, base: Path, dictionary_sha256: str, eos_id
                          f"dictionary's vocab_size is {manifest.get('vocab_size')!r}")
     if manifest.get("eos_token_id") != eos_id:
         raise ValueError(f"{man_path}: eos_token_id {manifest.get('eos_token_id')!r}, the shards use {eos_id}")
-    listed = read_byte_table_pins().get(digest)
-    if listed is None:
-        raise ValueError(f"dictionary {digest} has no byte table pin in {BYTE_TABLE_PINS.name}: add the pair from the "
-                         "dictionary package's docs/byte_table.sha256")
-    if listed != pin:
-        raise ValueError(f"byte_table.sha256 {pin} is not the byte table of dictionary {digest}: "
-                         f"{BYTE_TABLE_PINS.name} lists {listed}")
     return lengths.astype(np.int64), {"name": folder.name, "sha256": pin, "dictionary_sha256": digest,
                                       "rows": rows, "files": shas}
 
 
+PIN_FIELDS = {"byte_table_sha256", "rows", "dictionary_version", "source"}   # byte_table_sha256 required; source is a note
+
+
 def read_byte_table_pins(path=None) -> dict:
-    """{dictionary_sha256: byte table pin} from the committed pins file (keys starting with '_' are notes)."""
+    """{dictionary_sha256: entry} from the committed pins file (keys starting with '_' are notes). Each entry needs
+    byte_table_sha256; `rows` and `dictionary_version`, when present, are checked against the table and the manifest."""
     pins = json.loads(Path(path or BYTE_TABLE_PINS).read_text())
-    return {k: str(v["byte_table_sha256"]) for k, v in pins.items() if not k.startswith("_")}
+    out = {}
+    for key, entry in pins.items():
+        if key.startswith("_"):
+            continue
+        unknown = sorted(set(entry) - PIN_FIELDS)
+        if "byte_table_sha256" not in entry or unknown:
+            raise ValueError(f"{Path(path or BYTE_TABLE_PINS).name}: entry {key} needs byte_table_sha256"
+                             + (f" and has unknown keys {unknown}" if unknown else ""))
+        out[key] = entry
+    return out
+
+
+def check_pin_pair(digest: str, pin: str, rows: int, manifest: dict) -> None:
+    """The committed pair for this dictionary: its table pin, and the rows and dictionary_version written beside it."""
+    entry = read_byte_table_pins().get(digest)
+    if entry is None:
+        raise ValueError(f"dictionary {digest} has no byte table pin in {BYTE_TABLE_PINS.name}: add the pair from the "
+                         "dictionary package's docs/byte_table.sha256")
+    if str(entry["byte_table_sha256"]) != pin:
+        raise ValueError(f"byte_table.sha256 {pin} is not the byte table of dictionary {digest}: "
+                         f"{BYTE_TABLE_PINS.name} lists {entry['byte_table_sha256']}")
+    if "rows" in entry and entry["rows"] != rows:
+        raise ValueError(f"{BYTE_TABLE_PINS.name}: dictionary {digest} lists rows {entry['rows']}, its {TABLE_LISTING} "
+                         f"says {rows}")
+    if "dictionary_version" in entry and entry["dictionary_version"] != manifest.get("dictionary_version"):
+        raise ValueError(f"{BYTE_TABLE_PINS.name}: dictionary {digest} lists dictionary_version "
+                         f"{entry['dictionary_version']!r}, its MANIFEST.json says {manifest.get('dictionary_version')!r}")
 
 
 def read_byte_table(path, base: Path, tokenizer_sha256: str, dictionary_sha256: str, eos_id: int):

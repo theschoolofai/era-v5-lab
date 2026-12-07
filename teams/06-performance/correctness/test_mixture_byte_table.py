@@ -64,9 +64,9 @@ def pin_corpus(c: Corpus, dictionary_sha256: str) -> None:
         path.write_text(json.dumps(dict(m, dictionary_sha256=dictionary_sha256, payload_sha256=_sha(bytes(raw)))))
 
 
-def write_pins(path: Path, pairs: dict) -> None:
-    """A byte_table_pins.json with these {dictionary_sha256: table pin} pairs."""
-    path.write_text(json.dumps({d: {"byte_table_sha256": p} for d, p in pairs.items()}))
+def write_pins(path: Path, pairs: dict, **fields) -> None:
+    """A byte_table_pins.json with these {dictionary_sha256: table pin} pairs (and the same extra fields in each)."""
+    path.write_text(json.dumps({d: {"byte_table_sha256": p, **fields} for d, p in pairs.items()}))
 
 
 @pytest.fixture
@@ -123,7 +123,7 @@ def test_files_must_match_the_listing(plain):
 
 def test_offsets_must_agree_with_lengths(plain):
     """A listing that matches broken files: Team 5's reader still refuses the offsets."""
-    _, _, _, config, tmp = plain
+    _, dsha, _, config, tmp = plain
     lengths = byte_lengths(np.arange(V)).astype(np.uint8)
     pin = write_table(tmp / "bt", lengths)
     off = np.fromfile(tmp / "bt" / FILES[2], dtype="<u4")
@@ -134,6 +134,7 @@ def test_offsets_must_agree_with_lengths(plain):
     cfg = config()
     cfg["byte_table"]["sha256"] = _sha(listing.encode())
     assert pin != cfg["byte_table"]["sha256"]
+    write_pins(tmp / "pins.json", {dsha: cfg["byte_table"]["sha256"]})   # the pair is listed: the reader's check is reached
     with pytest.raises(ValueError, match="offsets do not agree"):
         ml.MixtureLoader(cfg)
 
@@ -158,10 +159,11 @@ def test_table_of_another_dictionary_is_refused(plain):
 @pytest.mark.parametrize("field, value, match", [("vocab_size", V + 7, "the dictionary's vocab_size is"),
                                                   ("eos_token_id", EOS_ID + 1, "eos_token_id")])
 def test_rows_and_eos_must_match_the_dictionary(plain, field, value, match):
-    c, _, _, config, tmp = plain
+    c, _, pin, config, tmp = plain
     kw = {"vocab_size": V, "eos": EOS_ID, field.replace("eos_token_id", "eos"): value}
     dsha = write_manifest(tmp / "MANIFEST.json", **kw)
     pin_corpus(c, dsha)
+    write_pins(tmp / "pins.json", {dsha: pin})               # the pair is listed: the rows / EOS check is reached
     cfg = config()
     cfg["shards"]["dictionary_sha256"] = dsha
     with pytest.raises(ValueError, match=match):
@@ -246,7 +248,7 @@ def test_committed_pins_match_the_dictionary_files_on_main():
     pins = mc.read_byte_table_pins(mc.BYTE_TABLE_PINS)
     listing = mc.TEAM5.parent / "04-ke2" / "tests" / "data" / "byte_table_1510_indic3.sha256"
     indic3 = "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"
-    assert pins[indic3] == _sha(listing.read_bytes())
+    assert pins[indic3]["byte_table_sha256"] == _sha(listing.read_bytes())
     assert listing.read_text().splitlines()[0] == "rows 1287967"
 
 
@@ -272,3 +274,39 @@ def test_main_listing_is_team5s_text():
     listing = mc.TEAM5.parent / "04-ke2" / "tests" / "data" / "byte_table_1510_indic3.sha256"
     rows, shas = mc.read_listing(listing.read_text(), FILES, str(listing))
     assert listing.read_text() == format_listing(rows, shas)
+
+
+def test_pin_entry_rows_and_version_are_checked(plain):
+    """Review of #1559: rows and dictionary_version written beside a pin are checked, not only kept as notes."""
+    _, dsha, pin, config, tmp = plain
+    write_pins(tmp / "pins.json", {dsha: pin}, rows=V, dictionary_version="g6-test")
+    ml.MixtureLoader(config()).next()                         # the fixture's values: accepted
+    write_pins(tmp / "pins.json", {dsha: pin}, rows=V + 1)
+    with pytest.raises(ValueError, match=f"lists rows {V + 1}, its byte_table.sha256 says {V}"):
+        ml.MixtureLoader(config())
+    write_pins(tmp / "pins.json", {dsha: pin}, dictionary_version="another")
+    with pytest.raises(ValueError, match="lists dictionary_version 'another', its MANIFEST.json says 'g6-test'"):
+        ml.MixtureLoader(config())
+    write_pins(tmp / "pins.json", {dsha: pin}, row=V)          # a misspelt field is refused, not ignored
+    with pytest.raises(ValueError, match=r"unknown keys \['row'\]"):
+        ml.MixtureLoader(config())
+
+
+def test_pin_pair_is_checked_before_the_files_are_read(plain):
+    """Review of #1559: a pin that is not the dictionary's is refused before any table file is hashed, so a broken
+    file of the wrong table gives the pin error."""
+    _, dsha, _, config, tmp = plain
+    other_pin = write_table(tmp / "bt2", byte_lengths(np.arange(V)).astype(np.uint8)[::-1].copy())
+    (tmp / "bt2" / "byte_table_bytes.bin").write_bytes(b"broken")
+    cfg = config()
+    cfg["byte_table"].update(folder=str(tmp / "bt2"), sha256=other_pin)
+    with pytest.raises(ValueError, match=f"is not the byte table of dictionary {dsha}"):
+        ml.MixtureLoader(cfg)
+
+
+def test_committed_pins_entry_matches_the_dictionary_manifest():
+    """The committed indic3 entry's rows and dictionary_version are #1510's (main's copy of its MANIFEST.json)."""
+    entry = mc.read_byte_table_pins(mc.BYTE_TABLE_PINS)["12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"]
+    manifest = json.loads((mc.TEAM5.parent / "04-ke2" / "tests" / "data" / "manifest_1510_indic3.json").read_text())
+    assert manifest_digest(manifest) == "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"
+    assert (entry["rows"], entry["dictionary_version"]) == (manifest["vocab_size"], manifest["dictionary_version"])
