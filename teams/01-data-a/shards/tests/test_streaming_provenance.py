@@ -626,8 +626,17 @@ def test_a_config_without_minhash_is_refused_for_streaming(work, cfg):
     data = json.loads(cfg.read_text(encoding="utf-8"))
     data.pop("minhash")
     cfg.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(provenance.Stop, match=r'no "minhash": true \(R2\)'):
+    with pytest.raises(provenance.Stop, match=r'no "minhash" key \(R2\)'):
         load(work, cfg)
+
+
+def test_minhash_off_by_decision_needs_no_signature_files(tmp_path, cfg):
+    data = json.loads(cfg.read_text(encoding="utf-8"))
+    data["minhash"] = False
+    cfg.write_text(json.dumps(data), encoding="utf-8")
+    work = tmp_path / "work" / "pk-a-00000"
+    stream_part(work, cfg, "train", "pk-a/part-00000.parquet", rows("pk-a", "a"), minhash=False)
+    load(work, cfg)  # no Stop: the config says minhash is off
 
 
 def test_a_part_whose_clean_job_signed_nothing_is_refused(tmp_path, cfg):
