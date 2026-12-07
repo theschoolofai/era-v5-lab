@@ -81,6 +81,16 @@ SHARD_KEYS = ("tokenizer", "tokenizer_sha256", "vocab_size", "eos_id", "special_
 FORCED = ("forced_rows", "forced_start", "forced_placeholders")
 NULLABLE = ("special_start", "special_end") + FORCED
 STEPS = ("store_check", "r2b", "reconcile_check", "reconcile_stamp", "stamped_check", "verify_shards")
+DEDUP_STEPS = ("r2b", "reconcile_check", "reconcile_stamp", "stamped_check")   # need the MinHash signature files: skipped when the run of record has minhash off
+
+
+def minhash_off(cfg):
+    """True when the run of record's cfg/clean.json says "minhash": false (decision of 7 Dec 2026): no signature files, no global dedup drop list."""
+    clean = path_of(cfg["run_of_record"]) / "cfg" / "clean.json"
+    try:
+        return json.loads(clean.read_text(encoding="utf-8")).get("minhash") is False
+    except (OSError, ValueError):
+        return False
 RECEIPT = "finish_receipt.json"
 
 
@@ -320,7 +330,13 @@ def finish(config_path):
                "verify_sample": {"rule": vs.RULE, "file_sha256": sha256(path_of(cfg["verify_sample"])), "parts": sample},
                "status": "running", "steps": {}, "failed_step": None, "reason": None}
     state = {"sample": sample}
+    off = minhash_off(cfg)
     for step in STEPS:
+        if off and step in DEDUP_STEPS:
+            receipt["steps"][step] = {"status": "skipped", "reason": "the run of record has minhash off: no signature files, no global dedup drop list"}
+            write_receipt(out, receipt)
+            print(f"finish_data_a: {step} skipped (minhash off)", flush=True)
+            continue
         t0 = time.time()
         log = out / "logs" / f"{step}.log"
         log.write_text("", encoding="utf-8")
@@ -378,6 +394,9 @@ def main(argv=None):
     if r["status"] != "complete":
         print(f"finish_data_a: FAILED at {r['failed_step']}: {r['reason']}", file=sys.stderr)
         return 1
+    if r["steps"]["r2b"].get("status") == "skipped":
+        print(f"finish_data_a: complete; minhash off, no drop list, {r['queue_parts']} parts; receipt {path_of(r['config']['out']) / RECEIPT}")
+        return 0
     print(f"finish_data_a: complete; drop list {r['steps']['r2b']['checked']['drop_list_sha256']}, "
           f"{r['steps']['r2b']['checked']['documents_dropped']} documents dropped, {r['queue_parts']} parts; "
           f"receipt {path_of(r['config']['out']) / RECEIPT}")
