@@ -394,8 +394,39 @@ def _file_or_value(v):
     return v
 
 
+def _hash_files(v):
+    """v with every string that names a file replaced by that file's sha256 (recursively through dicts and lists)."""
+    if isinstance(v, dict):
+        return {k: _hash_files(x) for k, x in sorted(v.items())}
+    if isinstance(v, (list, tuple)):
+        return [_hash_files(x) for x in v]
+    return _file_or_value(v)
+
+
+def _tokenizer_sha256(tok) -> str | None:
+    """Content identity of a tokenizer object: vocabulary (token -> id), chat template, special-token map and eos id."""
+    if tok is None:
+        return None
+    vocab = tok.get_vocab() if hasattr(tok, "get_vocab") else None
+    payload = {"class": type(tok).__name__, "vocab": sorted(vocab.items()) if vocab else None,
+               "chat_template": getattr(tok, "chat_template", None), "special": getattr(tok, "special_tokens_map", None),
+               "eos": getattr(tok, "eos_token_id", None)}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def protocol_identity(mcfg: dict, policy, tok, adapter) -> dict:
+    """The resolved protocol a rollout and its log-probabilities depend on: the whole model block (stop_token, stop_token_id,
+    stop_at_eos, effort, adapter_config with its files hashed), the stop id actually used, the tokenizer's content hash and,
+    for a Team 5 adapter, the tokenizer sha256 in its manifest. A saved state is continued only when all of it is equal."""
+    out = {"model_config": _hash_files(mcfg), "stop_id": policy.eos_id, "tokenizer_sha256": _tokenizer_sha256(tok)}
+    if adapter is not None:
+        out["adapter_tokenizer_sha256"] = adapter.manifest["tokenizer"]["sha256"]
+        out["adapter_status"] = getattr(adapter, "status", None)
+    return out
+
+
 def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None = None,
-                   keep_zero_identity: dict | None = None) -> dict:
+                   keep_zero_identity: dict | None = None, protocol: dict | None = None) -> dict:
     """What must match for a saved state to be continued. `steps`, deadlines and paths may differ between calls."""
     t = cfg["train"]
     keys = ("algo", "k", "max_new", "temperature", "lr", "prompts_per_step", "ppo_epochs", "trainable", "tr_epsilon",
@@ -420,6 +451,8 @@ def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None 
         keys += ("optimizer", "muon_lr")
     if t.get("algo") == DECOUPLED_V1:  # its IS weight is part of the objective (train() resolves the defaults into t)
         keys += ("tis_clip", "tis_mode")
+    if t.get("tis_clip") is not None and t.get("algo") != DECOUPLED_V1:  # the sampling correction of the ordinary algorithms
+        keys += ("tis_clip", "tis_mode")
     if t.get("route_replay"):  # opt-in; false or absent keeps the identities runs had before the option existed
         keys += ("route_replay",)
     model = {k_: cfg["model"].get(k_) for k_ in ("kind", "path", "dtype", "config")}
@@ -431,10 +464,13 @@ def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None 
     if keep_zero_identity is not None:
         train["keep_zero"] = keep_zero_identity
     names = "\n".join(f"{n}:{tuple(p_.shape)}" for n, p_ in trainable_named)
-    return {"version": STATE_VERSION, "seed": int(cfg.get("seed", 1234)), "model": model,
-            "task": {k_: _file_or_value(v) for k_, v in sorted(cfg["task"].items())},
-            "train": train,
-            "trainable_sha256": hashlib.sha256(names.encode()).hexdigest()}
+    ident = {"version": STATE_VERSION, "seed": int(cfg.get("seed", 1234)), "model": model,
+             "task": {k_: _file_or_value(v) for k_, v in sorted(cfg["task"].items())},
+             "train": train,
+             "trainable_sha256": hashlib.sha256(names.encode()).hexdigest()}
+    if protocol is not None:  # a state saved before the protocol was recorded has no such key and is refused by load_state
+        ident["protocol"] = protocol
+    return ident
 
 
 def save_state(state_dir: Path, step: int, payload: dict, keep: int = 2) -> dict:
@@ -1412,7 +1448,7 @@ def train(cfg: dict) -> dict:
     if state_dir is not None:
         identity = state_identity(
             cfg, trainable_named, init_state_sha256=init_state_info["sha256"] if init_state_info else None,
-            keep_zero_identity=kz_identity,
+            keep_zero_identity=kz_identity, protocol=protocol_identity(cfg["model"], policy, tok, adapter),
         )
         resumed = load_state(state_dir, identity)
     quant_stop = resumed.get("quant_stop") if resumed is not None else None  # a stop stays after a restart
