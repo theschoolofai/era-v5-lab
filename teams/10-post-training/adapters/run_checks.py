@@ -261,9 +261,10 @@ def _():
     prompt = "<|im_start|>user\nq<|im_end|>\n<|im_start|>assistant\n"
     p, b, joint, same = pa.encode_pair(s, prompt, "ANSWER<|im_end|>")
     split = np.concatenate([p, b])
-    ok = (not same) and np.array_equal(split[: len(p)], p) and not np.array_equal(joint[: len(p)], p)
-    return ("PASS", "prompt and branch are encoded separately: both branches start with the same prompt ids. A joint encode merges across the assistant header "
-            "and breaks that (real When2Call train_pref, 9,000 pairs: joint differs from split in 14,664 of 18,000 branches; split gives 9,000 of 9,000 pairs sharing prompt ids)") if ok else ("FAIL", "split encode does not keep the shared prompt ids")
+    # since #1589 the splicer cuts at the structural header/body boundary, so a joint encode no longer merges across the assistant header: joint == split is the contract now
+    ok = same and np.array_equal(split[: len(p)], p) and np.array_equal(joint[: len(p)], p)
+    return ("PASS", "prompt and branch are encoded separately and both branches start with the same prompt ids; since #1589 the joint encode equals the split encode even with a tokenizer that merges across a newline "
+            "(before #1589 the joint encode differed from the split in 14,664 of 18,000 When2Call branches)") if ok else ("FAIL", "split encode does not keep the shared prompt ids, or the joint encode differs from it")
 
 
 @check("OPS-02")
