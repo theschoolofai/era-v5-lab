@@ -97,3 +97,26 @@ def test_a_missing_mask_or_metadata_fails_closed():
 def test_zero_one_integers_are_accepted_as_booleans():
     msgs = convert.nemotron_chat_v4(golden(mask=(0, 0, 0, 0, 1, 0)))
     assert [m.get("train") for m in msgs if m["role"] == "assistant"] == [False, True]
+
+
+def test_a_turn_count_mismatch_is_a_counted_skip_not_an_assertion(monkeypatch):
+    real = convert.nemotron_chat
+    monkeypatch.setattr(convert, "nemotron_chat", lambda row: real(row)[:-1])         # the base adapter lost a turn
+    with pytest.raises(convert.Skip, match="adapter and source turns disagree"):
+        convert.nemotron_chat_v4(golden())
+
+
+def test_train_spans_with_the_wrong_number_of_assistant_messages_is_a_skip():
+    msgs = convert.nemotron_chat_v4(golden())
+    text = convert.render.render(msgs, "4k")
+    with pytest.raises(convert.Skip, match="assistant spans do not match"):
+        convert.train_spans(text, msgs + [{"role": "assistant", "content": "ghost", "train": True}])
+
+
+def test_convert_counts_the_mismatching_row(monkeypatch):
+    real = convert.nemotron_chat
+    monkeypatch.setattr(convert, "nemotron_chat", lambda row: real(row)[:-1])
+    monkeypatch.setitem(convert.ADAPTERS, "sft-chat-nemotron-if-v2", (convert.nemotron_chat_v4,) + convert.ADAPTERS["sft-chat-nemotron-if-v2"][1:])
+    lines, manifest = convert.convert("sft-chat-nemotron-if-v2", [golden()], None, None)
+    assert lines == [] and manifest["rows"] == 0 and manifest["rows_in"] == 1
+    assert manifest["skipped"] == {"adapter and source turns disagree": 1}

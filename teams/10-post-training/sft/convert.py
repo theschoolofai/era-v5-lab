@@ -297,7 +297,7 @@ def nemotron_chat_v4(row: dict) -> list[dict]:
     # nemotron_chat drops empty system turns only, so the kept originals are the others in order
     originals = [i for i, m in enumerate(source) if not (m["role"] == "system" and not _text(m.get("content")).strip())]
     if len(originals) != len(messages):
-        raise AssertionError("adapter and source turns disagree")
+        raise Skip("adapter and source turns disagree")
     for i, m in zip(originals, messages):
         m["turn"] = i
         if m["role"] == "assistant":
@@ -697,7 +697,7 @@ def train_spans(text: str, messages: list[dict] | None = None) -> list[tuple[int
     if messages is not None:
         owners = [m for m in messages if m.get("role") == "assistant"]
         if len(owners) != len(spans):
-            raise AssertionError(f"{len(spans)} assistant spans for {len(owners)} assistant messages")
+            raise Skip("assistant spans do not match the assistant messages")
         spans = [sp for sp, m in zip(spans, owners) if m.get("train", True)]
     return spans
 
