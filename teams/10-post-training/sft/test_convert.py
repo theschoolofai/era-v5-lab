@@ -374,7 +374,8 @@ def test_nemotron_chat_keeps_an_empty_tool_turn_empty():
     row["messages"][3]["content"] = ""
     sample, _ = one("sft-code-nemotron-cuda", row)
     assert "(no output)" not in sample["text"]
-    assert "<|tool_result|>\n\n<|/tool_result|>" in sample["text"]
+    import re
+    assert re.search(r"<\|tool_result\|>\n(\[tool_call_id: [^\]]*\]\n)?\n<\|/tool_result\|>", sample["text"])   # id line (if any), nothing else
 
 
 def test_cascade_and_opencode_think_blocks_go_to_think_span():
