@@ -16,9 +16,9 @@ Run the CPU checks from the repository root:
 python -m pytest -q teams/06-performance/head_v5/bag_fastpath/test_bags.py
 ```
 
-The Colab notebook contains the exact reference, proposal and benchmark used for `bag-finished-results.json`. The checked-in implementation subsequently received a comment about non-finite weights; its executable code is unchanged. Select a CUDA runtime and run all cells. It compares synthetic bags with an identity or changed codec, checks exact output and projection-gradient parity, alternates execution order and records ten samples after three warm-ups. The stored JSON substitutes generic hardware and CUDA-version descriptions. The codec check was already cached before timing; these are component forward-and-backward times, not full model steps. BF16 denotes parameter storage; the lookup calculation is FP32.
+The Colab notebook contains the reference, proposal and benchmark used for `bag-finished-results.json`, with subsequent output anonymization. The checked-in implementation subsequently received a comment about non-finite weights; its executable code is unchanged. Select a CUDA runtime and run all cells. It compares synthetic bags with an identity or changed codec, checks exact output and projection-gradient parity, alternates execution order and records ten samples after three warm-ups. The stored JSON substitutes generic hardware and CUDA-version descriptions. The codec check was already cached before timing; these are component forward-and-backward times, not full model steps. BF16 denotes parameter storage; the lookup calculation is FP32.
 
-The original run's script remains embedded in `bag_finished_colab.ipynb` and is identified by the JSON hash. The separately committed `colab_finished.py` was subsequently updated to write generic hardware and CUDA-version descriptions; its benchmark computation is unchanged.
+The original run's script is embedded in `bag_finished_colab.ipynb` at the PR #1551 merge commit and is identified by the JSON hash. The current notebook and `colab_finished.py` were subsequently updated to write generic hardware and CUDA-version descriptions; their benchmark computation is unchanged. New runs record the updated script hash.
 
 On a GPU, with torch 2.14.1, the identity cases were:
 
