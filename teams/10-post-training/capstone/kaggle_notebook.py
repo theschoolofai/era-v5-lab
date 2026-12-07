@@ -7,7 +7,7 @@ Run in a Kaggle notebook (two 16 GB GPUs, internet on), one cell:
 
     !python /kaggle/input/<g10-bundle>/teams/10-post-training/capstone/kaggle_notebook.py \
         --bundle /kaggle/input/<g10-bundle> --tokenizer /kaggle/input/<private p1536 dataset>/tokenizer.json \
-        --out /kaggle/working/g10
+        --eval-batch-tokens <n> --out /kaggle/working/g10
 
 Inputs
 - `<g10-bundle>`: a PRIVATE Kaggle dataset made by `capstone/make_kaggle_bundle.sh` (pinned Team 4/5 code, G10 code,

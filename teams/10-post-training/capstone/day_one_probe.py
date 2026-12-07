@@ -2,7 +2,7 @@
 
     python capstone/day_one_probe.py --g5-root <lab checkout> --run-folder <dir with manifest.json/checkpoint.pt/summary.json> \
         --tokenizer tokenizer.json --byte-table raw_table_P32.npz --heldout H.jsonl --heldout-sources S.jsonl \
-        --sft-eval dolly_eval.jsonl [--rl-tasks cc.jsonl --rl-ids easy_rung_ids.txt] --device cuda --out out/
+        --eval-batch-tokens <n> --sft-eval dolly_eval.jsonl [--rl-tasks cc.jsonl --rl-ids easy_rung_ids.txt] --device cuda --out out/
 
     --sft-dolly databricks-dolly-15k.jsonl replaces --sft-train/--sft-eval: the SFT rows are built at start with the
     run's own tokenizer and table (capstone/probe_inputs.py) under out/_inputs/, which is removed at exit.

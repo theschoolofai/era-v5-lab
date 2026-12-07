@@ -3,7 +3,7 @@
     python capstone/sft_job_v1.py --g5-root <lab checkout> --run-folder <dir with manifest.json/checkpoint.pt/summary.json> \
         --tokenizer tokenizer.json --byte-table raw_table_P32.npz --heldout H.jsonl --heldout-sources S.jsonl \
         --packs <shard-00000>/pack.firewalled.jsonl ... --rl-tasks cc.jsonl --rl-ids capstone/probe_rl_easy_ids.txt \
-        --device cuda --out out/
+        --eval-batch-tokens <n> --device cuda --out out/
 
 One question: on this checkpoint, which shape of the same code SFT rows gives more RL-usable output within the model's
 context, full reasoning traces (A2) or the same rows with the reasoning deleted (A4, the E9 short-answer rule), and at

@@ -8,7 +8,7 @@ under the watcher's dtype rule (bfloat16 autocast on a native-bf16 GPU, float32 
 
     python capstone/forget_bpb_kept.py --adapter-config adapter.yaml --heldout <heldout.jsonl> \\
         --heldout-sources <sources.jsonl> --kept keep_t7/g10-dr2-full --kept keep_t7/g10-dr2-lora \\
-        --kept keep_t7/g10-dr2-dt --device cuda --dtype auto --out-dir out/forget
+        --kept keep_t7/g10-dr2-dt --eval-batch-tokens <n> --device cuda --dtype auto --out-dir out/forget
 
 It writes forget_base.json and one forget_<run id>.json per kept folder. Then, per arm, with Team 9's rows:
 
