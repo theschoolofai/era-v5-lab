@@ -34,3 +34,5 @@ The direct lookup can differ from the einsum path if projection weights contain 
 ## Width 4096 follow-up
 
 `bag_width4096_colab.ipynb` and `bag-width4096-results.json` contain a separate run on a GPU at width 4096 and 64 synthetic bags of up to 16 tokens. With FP32 storage, the reference and fast path took 38.40 and 25.55 ms, with peak allocations of 658.64 and 547.97 MiB. With BF16 storage, they took 39.38 and 27.25 ms, with peaks of 658.13 and 418.06 MiB. Identity and nonidentity cases matched outputs and projection gradients bitwise. These are warmed-cache component measurements, not full-step results; the BF16 lookup calculation is FP32. The stored JSON substitutes generic hardware and CUDA-version descriptions.
+
+The JSON's `script_sha256` identifies the original run script at commit `81af307`. The checked-in script and notebook were subsequently updated to write `a GPU` in place of device and CUDA-version details; the measured computation is unchanged. New runs record the updated script hash.
