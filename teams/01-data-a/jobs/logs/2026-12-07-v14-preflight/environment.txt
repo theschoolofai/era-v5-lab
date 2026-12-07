@@ -1,4 +1,4 @@
-commit:   c001dd11136d75f7ad03afe2b415c361fca2f0e5 (the checked-out commit; the README names the upstream main commit it is based on)
+commit:   9bfe0ac025aa5ee73ea4c680d1f40c42044a587e (the checked-out commit; the README names the upstream main commit it is based on)
 tree:     0 changed files outside this folder
 python:   3.12.16
 tree-sitter:               0.26.0
