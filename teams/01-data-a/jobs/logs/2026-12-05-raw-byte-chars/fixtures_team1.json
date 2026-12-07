@@ -20,9 +20,9 @@
    "C1R math-finemath ZWJ": 5
   },
   "labels": {
-   "right": 70,
+   "right": 86,
    "unsure": 8,
-   "not read": 58
+   "not read": 42
   },
   "seconds": 23.8,
   "reviews": [
@@ -130,6 +130,35 @@
     "labels": {
      "right": 36,
      "unsure": 6
+    }
+   },
+   {
+    "sheet": "fixtures_team1_sheet_science.csv",
+    "reviewer": "smitasasindran",
+    "review_date": "2026-12-07",
+    "sent_sha256": "38f588d8c478852774f02e9d9198ef655de2060d9dcddf538aff1f3a9898c34f",
+    "returned_sha256": "7f57fb895a747a8b54b662f98965a873d24e523369693049932d278ec50debc5",
+    "fixtures_rows_sha256": "beaf0149ac6a79507829f4807d38497008fbb570e2869a57882b571266c24632",
+    "rows": [
+     "R116",
+     "R117",
+     "R118",
+     "R119",
+     "R120",
+     "R121",
+     "R122",
+     "R123",
+     "R124",
+     "R125",
+     "R126",
+     "R127",
+     "R128",
+     "R129",
+     "R130",
+     "R131"
+    ],
+    "labels": {
+     "right": 16
     }
    }
   ]
@@ -2105,7 +2134,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R117",
@@ -2122,7 +2151,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "keep",
    "rule_then_v13_action": "keep",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R118",
@@ -2139,7 +2168,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "keep",
    "rule_then_v13_action": "keep",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R119",
@@ -2156,7 +2185,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R120",
@@ -2173,7 +2202,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "keep",
    "rule_then_v13_action": "keep",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R121",
@@ -2190,7 +2219,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R122",
@@ -2207,7 +2236,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R123",
@@ -2224,7 +2253,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R124",
@@ -2241,7 +2270,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R125",
@@ -2258,7 +2287,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "keep",
    "rule_then_v13_action": "keep",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R126",
@@ -2275,7 +2304,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R127",
@@ -2292,7 +2321,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "keep",
    "rule_then_v13_action": "keep",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R128",
@@ -2309,7 +2338,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "keep",
    "rule_then_v13_action": "keep",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R129",
@@ -2326,7 +2355,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R130",
@@ -2343,7 +2372,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "keep",
    "rule_then_v13_action": "keep",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R131",
@@ -2360,7 +2389,7 @@
    "after_sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
    "v13_action": "fix",
    "rule_then_v13_action": "fix",
-   "label": null
+   "label": "right"
   },
   {
    "row": "R132",
