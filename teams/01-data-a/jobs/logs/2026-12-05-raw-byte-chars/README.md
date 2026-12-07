@@ -7,8 +7,9 @@ not words:
 - C1 controls (`U+0080`–`U+009F`) from Windows-1252 text;
 - Vedic signs in Sanskrit.
 
-This folder measures them, before and after cleaner v1.3, and records TSAI's answers on how to treat each one (#1463).
-No cleaner, pipeline or pack-table file changes here; the rules go into cleaner v1.4 (#1450).
+This folder measures them, before and after cleaner v1.3, records TSAI's answers on how to treat each one (#1463), and
+checks the read fixtures against cleaner v1.4. No cleaner, pipeline or pack-table file changes here; the rules go into
+cleaner v1.4 (#1450).
 
 ## Inputs
 
@@ -19,7 +20,8 @@ No cleaner, pipeline or pack-table file changes here; the rules go into cleaner 
 | Nepali | FineWeb-2 `data/npi_Deva/train/000_00000.parquet` at `af9c1333` (row groups 0 and 1748 of 3,496, read by HTTP range); IndicCorpV2 `data/ne.txt` at `2d7285e6` (eight 1 MiB ranges, cut to whole lines). These are `ind-ne-fw2` and `ind-ne-indiccorp` in `source_list_v1_files*.csv` |
 | New IndicCorp packs | IndicCorpV2 at `2d7285e6`, the files `source_list_v1_files.csv` lists: `pa.txt`, `ne.txt`, `as.txt`, `mai.txt`, `gom.txt`, `bd.txt` (brx), eight 1 MiB ranges each, cut to whole lines (one `gom.txt` range lies inside a line longer than 1 MiB and is read on to 2 MiB); `dg.txt` (doi), the whole file (1.4 MB) |
 | Cleaner v1.3 | `teams/01-data-a/spec_v1_3/clean.py`, sha256 `5136c82d1fdd663f…`. The runs loaded a copy with the same sha256. Cleaner v1.4 (#1450) adds the `U+202F` cards (on sample v0's 38 packs they change 34 documents in en-dclm, 7 in math-finemath, 16 in sci-finepdfs) and, from its commit `733c7399` (`clean.py` `82346075…`), the C1 repair cards `DA-A3-003` and `DA-A3-004` from `C1RP` |
-| Code | main `26d9855d`; scripts `count_raw_byte_chars.py` (`c2a8eb27…`), `count_after_clean.py` (`5df4f6b6…`), `c1_vedic_gold.py` (`e9e352eb…`), `gold_exposure.py` (`75cc4cd8…`), `nepali_sample.py` (`5a943375…`), `nepali_nnbsp_context.py` (`6c8ba310…`), `zwsp_contexts.py` (`84658fcd…`), `range_read.py` (`8a447c94…`; the range runs were made with `3267684a…`, before the end check below, and rerun with `8a447c94…`), `joiner_trace.py` (`53ba9a31…`), `candidate_rules.py` (`7e2b3ede…`), `harm_candidates.py` (`ba6002b4…`), `c1r_option2_count.py` (`74f217b0…`), `joiner_check_candidates.py` (`3e1af155…`), `c1_controls.py` (`654ec8ef…`), `fixtures_team1.py` (`73504fc5…`), `c1_repair_option1.py` (`ab335ac2…`), `c1r_protection_check.py` (`15493dfb…`); `teams/01-data-a/harmtest/harm_test.py` (`4dcc04bf…`), imported, not changed |
+| Cleaner v1.4 | main's `teams/01-data-a/spec_v1_4/clean.py`, sha256 `5589d8f43a147443…` (`CLEANER_VERSION` 1.4), the pin on main since #1558 (`9488e098`). This branch does not hold it; the v1.4 check loaded a copy with the same sha256 |
+| Code | main `26d9855d`; scripts `count_raw_byte_chars.py` (`c2a8eb27…`), `count_after_clean.py` (`5df4f6b6…`), `c1_vedic_gold.py` (`e9e352eb…`), `gold_exposure.py` (`75cc4cd8…`), `nepali_sample.py` (`5a943375…`), `nepali_nnbsp_context.py` (`6c8ba310…`), `zwsp_contexts.py` (`84658fcd…`), `range_read.py` (`8a447c94…`; the range runs were made with `3267684a…`, before the end check below, and rerun with `8a447c94…`), `joiner_trace.py` (`53ba9a31…`), `candidate_rules.py` (`7e2b3ede…`), `harm_candidates.py` (`ba6002b4…`), `c1r_option2_count.py` (`74f217b0…`), `joiner_check_candidates.py` (`3e1af155…`), `c1_controls.py` (`654ec8ef…`), `fixtures_team1.py` (`73504fc5…`), `c1_repair_option1.py` (`ab335ac2…`), `c1r_protection_check.py` (`15493dfb…`), `v14_check.py` (`d61b7abb…`); `teams/01-data-a/harmtest/harm_test.py` (`4dcc04bf…`), imported, not changed |
 
 **Range reads.** `nepali_sample.py`, `nepali_nnbsp_context.py` and `zwsp_contexts.py` read the HTTP ranges through
 `range_read.py`, as in #1491:
@@ -380,8 +382,66 @@ so the `C1R` rows show `C1RP`'s output. Rebuilt with the ZWJ rows, R001 to R131 
     labels; no label changed. A replay of both imports on copies (`labels_second_replay.log`, `compare` after each step)
     shows the first step changes only the meta's `reviews`, with the rows' sha256 still `beaf0149…` and by card the same
     86 right, 8 unsure, 0 harm, and the second step leaves R021 unsure and makes the 7 other rows right; the replay's
-    file equals this one. Labels now: 93 right, 1 unsure (R021), 42 not read. A further blind reading of the 8 rows is
-    under way. Under the pass rule, TSAI's second-reader labels stand.
+    file equals this one. `labels_second_replay.log` names the fixtures file's commit `db527612`, its SHA before the
+    Co-Authored-By lines were removed (TSAI, comment 7476128494); the same tree is `dbe180aa`. Labels now: 93 right,
+    1 unsure (R021), 42 not read. A further blind reading of the 8 rows is under way. Under the pass rule, TSAI's
+    second-reader labels stand.
+
+## The fixtures under cleaner v1.4
+
+`v14_check.py` checks each of the 136 fixture rows against main's cleaner v1.4 (`clean.py` `5589d8f4…`). For each row it
+compares, by sha256, v1.4's output on the row's document (the text kept, or a drop) with the reviewed output: the row's
+rule, then v1.3, which is what the readers labelled. The `C1R2` rows (not read) are checked as `C1R` rows, the rule
+TSAI chose. First the 136 rows are checked against sample v0 under v1.3, as `fixtures_team1.py check` does, and on
+each of the 110 documents `clean()` must give the result of the rules as run here.
+
+Each row is in one class:
+- **same:** v1.4's output equals the reviewed output.
+- **still broken:** TSAI's still broken rule (answer 10) stops the C1 repair, so the row's change does not happen, and
+  v1.4's output equals v1.3's on the document as it came in (after the `U+202F` card where the document holds a
+  `U+202F`).
+- **other card:** v1.4 also runs another of #1463's cards on the document, and its output equals v1.3's after all the
+  document's reviewed rules.
+- **v1.4 change:** the rest of v1.4 differs from v1.3 on the text. The rules are named whose v1.4 version, put in place
+  of v1.3's one at a time in run order, makes v1.3's run give v1.4's output; a rule both cleaners run alike is not
+  named.
+
+Every row must also pass three checks:
+- **cards:** #1463's cards in v1.4, run alone in v1.4's order, give the same text as the reviewed rules run in that
+  order, with `C1R` under the still broken rule as `DA-A3-003` and `DA-A3-004` run it. The cards run first on their
+  packs and are not in v1.3.
+- **span:** the row's change, followed through each card, gives the reviewed after text (by sha256), and every other
+  card leaves it as it is. Where the still broken rule stops the repair, the span stays as it came in.
+- **explained:** the named rules account for the whole difference.
+
+**Result: PASS, 136 of 136 rows** (`v14_check.json`, `v14_check_run.log`), on the fixtures file `2be3fc06…` (rows
+`beaf0149…`).
+
+| Card | Rows | Pass |
+|---|---:|---:|
+| `DA-A1-007` | 20 | 20 |
+| `DA-A1-008` | 11 | 11 |
+| `DA-A1-009` | 16 | 16 |
+| `DA-A3-003` | 22 | 22 |
+| `DA-A3-004` | 25 | 25 |
+| `C1R2` rows, checked as `C1R` | 42 | 42 |
+
+Classes: same 122, still broken 7, other card 0, v1.4 change 7.
+- **The still broken rule stops the C1 repair in 9 rows of 5 documents.**
+  - R012 (`C1R`) and R048 (`C1R2`), en-dclm `a07f094e110e812d`: v1.3 drops the document with or without the repair, so
+    they are "same".
+  - In the other 7 the reviewed repair does not happen, and v1.4 gives v1.3's output: R015 and R050 (en-dclm
+    `610201431e8ed457`), R021 and R063 (en-dclm `fb9ef791d9f8f1ae`), R061 (en-dclm `0563d90c498965c4`, the document
+    encoded twice), R040 and R072 (math-finemath `7f58e75e82cd91dd`).
+- **R021 and R063, the two action rows, go from kept to drop:** v1.3's drop stands, as TSAI ruled (answers 10 and 11).
+  No other row's action changes.
+- **R015 and R040 are labelled right, and v1.4 no longer makes their repair.** The other rows of their documents, R050
+  and R072, are `C1R2` rows, which were not read.
+- **The 7 v1.4 change rows** are science `NNBSP` rows (R116, R119, R121, R122, R124, R129, R131, all labelled right).
+  The `U+202F` card gives the reviewed text, and on the text after it v1.4's `DA-F1-007` (option A, #1450) alone
+  accounts for the difference from v1.3.
+- **Only the 110 fixture documents are checked here.** #1557's counts on sample v0 (15 en-dclm and 11 math-finemath
+  documents the still broken rule leaves as they came in) are not checked again.
 
 ## Nepali
 
@@ -461,13 +521,15 @@ Each question as it was asked, then TSAI's answer.
     math-finemath documents as they came in: R021 goes back from fix to drop, and 3 math-finemath documents from fix
     to keep. #1557 also moves the pin to cleaner v1.4, `clean.py` sha256 `6af615c1…`. #1558 (merged in `9488e098`)
     then registers 27 more packs in v1.4; the pin on main is now `clean.py` sha256 `5589d8f4…`.
+11. **Ready to leave draft** (comment 7476128494, after #1557 and #1558). **Answer:** before this leaves draft,
+    rewrite the 10 commit messages that carry a Co-Authored-By line; the pin to check against is `5589d8f4…` (the v1.4
+    check above). The 5 restored ZWJ rows are confirmed, R021 is settled by the ruling of answer 10 (a document still
+    broken after the C1 repair keeps v1.3's drop), and this PR can then be marked ready.
 
 Not in TSAI's answers: a lone `U+200B` between two letters stays, as Team 2's `DB-A1-003` (#1529) keeps it, and
 Sanskrit's Vedic signs stay as they are.
 
 **Still open:**
-- **The final v1.4 check:** each fixture row against main's `clean.py` (`5589d8f4…`). It also shows which rows the
-  still broken rule (answer 10) turns back to v1.3.
 - **Team 2's cards:** `DB-A1-003` and `DB-A1-004` are not in v1.4: the pin moved without them. Team 1's question on
   #1557 (comment 7474579741), whether they go into v1.4 before the pin moves, is unanswered.
 - **Nepali reader:** the harm test for deleting `U+202F` before the danda needs one, and Team 2 has none yet.
@@ -496,8 +558,8 @@ Sanskrit's Vedic signs stay as they are.
    `DA-A3-003` 16 right, 6 unsure; `DA-A3-004` 24 right, 1 unsure (R040). TSAI confirms the 5 ZWJ rows (answer 8).
    **Second, blind reading** (TSAI, answer 9): 23 right, R021 unsure. By card after it: `DA-A1-007` 20 right,
    `DA-A1-008` 11 right and `DA-A1-009` 16 right, with no harm or unsure row; `DA-A3-003` 21 right and R021 unsure
-   (counted as harm), `DA-A3-004` 25 right. TSAI changed both C1 cards in #1557 (answer 10); whether they pass after
-   the change is TSAI's call.
+   (counted as harm), `DA-A3-004` 25 right. TSAI changed both C1 cards in #1557 (answer 10) and settled R021 by that
+   ruling (answer 11). **v1.4 check:** all 136 rows pass against main's `clean.py` (`5589d8f4…`).
 3. Run the full sample v0: the output changes only where these characters are, and is byte-identical everywhere else.
 4. The `clean.py` pin moved to v1.4 (#1557, then #1558: `5589d8f4…`), so the #1449 preflight reruns once.
 5. Add tests, the speed-rule timings and logs.
@@ -520,6 +582,7 @@ Sanskrit's Vedic signs stay as they are.
 | `c1_controls.py` | `build`: candidate documents of three packs selected with pyarrow, the rules and `clean()` on each; `check`: the 19 documents read again by doc_id | 6.8 s; 2.0 s |
 | `fixtures_team1.py` | `build`: the same selection, each rule and `clean()` before and after it on each changed document, and `C1RP` on each document with a C1 control for the ZWJ rows; `check`: the rows' documents read again by doc_id; `labels`: each returned sheet checked against the sheet as sent and the fixtures, no pack files | 24.3 s; 4.6 s; 0.25 s (the 3 sheets as sent); 0.82 s, 0.46 s and 2.39 s (the math, English and science sheets), each then check 3.7 s, 3.5 s and 3.8 s; 0.27 s and 0.27 s (the first-round sheets again, then the second reading), then check 3.4 s; the replay of those two imports on copies, 0.43 s and 0.37 s, with `compare` 0.35 s and 0.38 s |
 | `c1r_protection_check.py` | the 517 documents with a C1 control, selected with pyarrow; `C1R` pass by pass and `C1RP` on each, then `clean()` rule by rule on `C1RP`'s output (one document at a time, as they work), checked against `clean()`; difflib (lines, then words, then characters) only where a rule changes a document with a repair | 60.4 s |
+| `v14_check.py` | `fixtures_team1.py check` on the 136 rows; the 110 documents selected with pyarrow; on each, v1.3, v1.4 and the reviewed rules (one document at a time, as they work); difflib lines up the two cleaners' rule lists (rule ids, no text) only for a v1.4 change row. Stages: load 0.17 s, fixtures check 3.43 s, read documents 0.47 s, check rows 6.13 s, write 0.01 s | 10.7 s |
 
 From the repository root (`<sample v0>` is the folder holding the 86 parts as `<pack>/<split folder>/part-*.parquet`;
 `<week-1 packs>` holds `<pack>.parquet`):
@@ -543,21 +606,22 @@ python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py labels fixtures_team1.json --sheet <sent sheet.csv> <returned sheet.csv> <reviewer> <YYYY-MM-DD>
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.py compare <fixtures file before.json> <fixtures file after.json>
 python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/c1r_protection_check.py teams/01-data-a/spec_v1_3/clean.py <sample v0> c1r_protection_check.json
+python3 -I -B teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/v14_check.py teams/01-data-a/spec_v1_3/clean.py <v1.4 clean.py> <sample v0> teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/fixtures_team1.json teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/v14_check.json
 ```
 
-`<sci-finepdfs.parquet>` is sci-finepdfs' week-1 pack file, which is not in `<week-1 packs>`. `<reading sheet.csv>` is a
-path outside the repository. `labels` takes one `--sheet` per reading sheet; `<reviewer>` is the reader's GitHub handle;
-`--record-only` records the sheets and changes no label. `compare` reads two copies of the fixtures file.
+`<sci-finepdfs.parquet>` is sci-finepdfs' week-1 pack file, which is not in `<week-1 packs>`. `<v1.4 clean.py>` is a
+copy of main's `teams/01-data-a/spec_v1_4/clean.py` (sha256 `5589d8f4…`). `<reading sheet.csv>` is a path outside the
+repository. `labels` takes one `--sheet` per reading sheet; `<reviewer>` is the reader's GitHub handle; `--record-only`
+records the sheets and changes no label. `compare` reads two copies of the fixtures file.
 
 The logs are `count_run.log`, `after_clean_run.log`, `c1_vedic_gold_run.log`, `gold_exposure_run.log`,
 `nepali_sample_run.log`, `nepali_nnbsp_context_run.log`, `zwsp_contexts_run.log`, `joiner_trace_run.log`,
 `harm_candidates_run.log`, `c1r_option2_count_run.log`, `joiner_check_candidates_run.log`, `c1_controls_build_run.log`,
 `c1_controls_check_run.log`, `fixtures_build_run.log`, `fixtures_check_run.log`, `c1r_protection_check_run.log`,
 `range_rerun_run.log` (the three range scripts again, with `8a447c94…`), `labels_sent_sheets_run.log`,
-`labels_math_run.log`, `labels_english_run.log`, `labels_science_run.log`, `labels_second_run.log` and
-`labels_second_replay.log`. No
-document text is printed or written, apart from the reading sheet `fixtures_team1.py build` writes outside the
-repository.
+`labels_math_run.log`, `labels_english_run.log`, `labels_science_run.log`, `labels_second_run.log`,
+`labels_second_replay.log` and `v14_check_run.log`. No document text is printed or written, apart from the reading
+sheet `fixtures_team1.py build` writes outside the repository.
 
 Tests of the range reader and of the three range scripts through it, with stand-in HTTP answers (no network):
 
@@ -584,13 +648,20 @@ python3 -I -B -m pytest -q -p no:cacheprovider teams/01-data-a/jobs/logs/2026-12
 
 Output in `tests_c1r_protection.txt`: 11 passed.
 
+Tests of `v14_check.py`, on a small made-up sample v0 and stand-in v1.3 and v1.4 cleaners (no pack files):
+
+```
+python3 -I -B -m pytest -q -p no:cacheprovider teams/01-data-a/jobs/logs/2026-12-05-raw-byte-chars/test_v14_check.py
+```
+
+Output in `tests_v14_check.txt`: 10 passed.
+
+**Audit of `v14_check.py`** (the speed rule's three `grep` patterns): no hits. Its loops are over the 136 rows, the 110
+documents (one at a time, as `clean()` works) and the rule lists.
+
 ## Not done
 
 Open:
-- **The final v1.4 check** against main's `clean.py` (`5589d8f4…`): every fixture row against v1.4's output, and the
-  rows the still broken rule (answer 10) turns back to v1.3. After the second reading, `DA-A1-007`, `DA-A1-008` and
-  `DA-A1-009` have no harm or unsure row. `DA-A3-003` and `DA-A3-004` are changed by the still broken rule; whether
-  they pass after it is TSAI's call.
 - **Team 2's cards:** `DB-A1-003` and `DB-A1-004` (#1529) are not in v1.4; asked on #1557 (comment 7474579741),
   unanswered.
 - **Nepali reader:** Team 2 has none yet for the harm test of deleting `U+202F` before the danda.
@@ -604,4 +675,5 @@ Limits of these measurements:
 - **The IndicCorp samples are small:** eight 1 MiB ranges per file; Dogri's is the whole file.
 - **No tests** for `count_raw_byte_chars.py`, `count_after_clean.py`, `c1_vedic_gold.py`, `gold_exposure.py` and
   `joiner_trace.py`, which are measurement scripts.
-- **Sync check:** TODO on CUDA. There is no GPU code.
+- **The v1.4 check covers the 110 fixture documents only,** not #1557's counts on sample v0.
+- **Sync check:** TODO on CUDA. There is no GPU code: every script here, `v14_check.py` included, runs on the CPU.
