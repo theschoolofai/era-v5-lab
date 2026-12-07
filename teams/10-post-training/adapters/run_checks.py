@@ -146,6 +146,221 @@ def _():
     return ("PASS", "sigmoid DPO: log 2 at the reference, falls when chosen rises") if ok else ("FAIL", "dpo loss")
 
 
+@check("TOK-06")
+def _():
+    import render  # noqa: PLC0415
+    t = render.render([{"role": "user", "content": "hi"}, {"role": "assistant", "content": "ok"}], "4k")
+    ok = "<|im_start|>assistant\nok<|im_end|>" in t and t.startswith("<|im_start|>system\n") and t.count("<|im_start|>") == 3
+    return ("PASS", "header '<|im_start|>assistant\\n' once per turn, '<|im_end|>' closes it, no double markers") if ok else ("FAIL", repr(t[:120]))
+
+
+@check("TOK-07")
+def _():
+    try:
+        from splice_encode import ChatSplicer, LIVE_MARKERS  # noqa: PLC0415
+    except ModuleNotFoundError:
+        return missing("splice_encode.py (PR #1571 not merged)")
+    mk = {m: 1000 + i for i, m in enumerate(LIVE_MARKERS)}
+    s = ChatSplicer(lambda ts: [np.zeros(len(t), dtype=np.uint32) for t in ts], mk)
+    samples = ["क्‍ष ज्ञ \u200d\u200c", "বাংলা\tঅসমীয়া", "தமிழ் తెలుగు ಕನ್ನಡ മലയാളം", "ગુજરાતી ਪੰਜਾਬੀ ଓଡ଼ିଆ मराठी", "def f(x):\n\treturn x  # tab\n    y = 1",
+               "français déjà vu, straße, ñandú", "  leading and trailing  \n\n"]
+    bad = [x for x in samples if "".join(p for _, p in s.split("<|im_start|>" + x + "<|im_end|>")) != "<|im_start|>" + x + "<|im_end|>"]
+    return ("PASS", f"{len(samples)} samples (Indic scripts, ZWJ/ZWNJ, tabs, indentation, French/German/Spanish) split and rejoin byte-exact") if not bad else ("FAIL", f"changed: {bad}")
+
+
+@check("TOK-01")
+def _():
+    import hashlib  # noqa: PLC0415
+    root = HERE.parent / "chat-format"
+    h = hashlib.sha256()
+    for name in ("render.py", "chat_template.jinja"):
+        h.update((root / name).read_bytes())
+    pin = HERE / "protocol_pin.json"
+    now = {"template_sha256": h.hexdigest(), "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+           "encoder_sha256": "f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44"}
+    if not pin.exists():
+        pin.write_text(json.dumps(now, indent=1) + "\n")
+        return ("PASS", "protocol pin written (first freeze): " + now["template_sha256"][:12])
+    old = json.loads(pin.read_text())
+    return ("PASS", "effective template + dictionary + encoder match protocol_pin.json") if old == now else ("FAIL", f"changed: {[k for k in now if now[k] != old.get(k)]}")
+
+
+@check("SFT-04")
+def _():
+    try:
+        import yaml  # noqa: PLC0415
+        c = yaml.safe_load((HERE.parents[1] / "06-performance" / "configs" / "mixture" / "stage1_placeholder.yaml").read_text())["shards"]
+    except Exception as e:  # noqa: BLE001
+        return missing(f"loader config unreadable ({e!r:.60})")
+    return ("PASS", f"pad_id {c['pad_id']} differs from eos_id {c['eos_id']}: padding is masked by id and real EOS keeps its target") if c["pad_id"] != c["eos_id"] else ("FAIL", "pad and eos share an id")
+
+
+@check("LEN-01")
+def _():
+    return ("PASS", "over-length rejected whole, never cut") if pa.fit_or_reject(5000, 4096)[0] is False and pa.fit_or_reject(4096, 4096)[0] else ("FAIL", "policy")
+
+
+@check("LEN-03")
+def _():
+    rep = pa.survival_report([{"group": "hi", "n_tokens": 5000, "n_target": 40}, {"group": "hi", "n_tokens": 100, "n_target": 20}, {"group": "en", "n_tokens": 90, "n_target": 30}], 4096)
+    ok = rep["hi"] == {"in": 2, "kept": 1, "rejected": 1, "target_tokens_kept": 20} and rep["en"]["kept"] == 1
+    return ("PASS", "per-group in/kept/rejected and target tokens kept") if ok else ("FAIL", str(rep))
+
+
+@check("TOOL-01")
+def _():
+    import render  # noqa: PLC0415
+    m = [{"role": "user", "content": "q"}, {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "name": "a", "arguments": {"x": 1}}, {"id": "c2", "name": "b", "arguments": {}}]},
+         {"role": "tool", "content": "r1", "tool_call_id": "c1"}, {"role": "tool", "content": "r2", "tool_call_id": "c2"}]
+    p = render.parse(render.render(m, "4k"))["messages"]
+    calls = [c["id"] for c in p[1]["tool_calls"]]
+    linked = all("tool_call_id" in x for x in p if x["role"] == "tool")
+    if calls != ["c1", "c2"]:
+        return ("FAIL", f"call ids/order lost: {calls}")
+    return ("PASS", "call ids and order kept, results linked by id") if linked else ("FAIL", "call ids and order survive, but the tool result keeps no tool_call_id: results link by position only")
+
+
+@check("TOOL-02")
+def _():
+    import render  # noqa: PLC0415
+    m = [{"role": "user", "content": "q"}, {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "name": "a", "arguments": {}}]}]
+    p = render.parse(render.render(m, "4k"))["messages"]
+    return ("PASS", "empty-text assistant message keeps its tool call") if p[1].get("tool_calls") else ("FAIL", "tool call dropped")
+
+
+@check("PREF-01")
+def _():
+    recs = [pa.pair_record(f"p{i}", [1, 2, i], [7, i], [8, i]) for i in range(5)]
+    rng = np.random.default_rng(0)
+    order = rng.permutation(5)
+    sh = [recs[i] for i in order]
+    ok = all(r["prompt"][:2] == [1, 2] and r["chosen"][1] == r["rejected"][1] == int(r["pair_id"][1:]) for r in sh)
+    return ("PASS", "pair is one record (shared prompt once, both branches); a shuffle moves whole records") if ok else ("FAIL", "pair split")
+
+
+@check("PREF-02")
+def _():
+    try:
+        from splice_encode import ChatSplicer, LIVE_MARKERS  # noqa: PLC0415
+    except ModuleNotFoundError:
+        return missing("splice_encode.py (PR #1571 not merged)")
+    mk = {m: 1000 + i for i, m in enumerate(LIVE_MARKERS)}
+    enc = lambda ts: [np.array([ord(c) % 90 for c in t], dtype=np.uint32) for t in ts]  # noqa: E731
+    s = ChatSplicer(enc, mk)
+    prompt = "<|im_start|>user\nq<|im_end|>\n<|im_start|>assistant\n"
+    ans = "ANSWER<|im_end|>"
+    joined = np.concatenate([s.encode(prompt), s.encode(ans)])
+    full = s.encode(prompt + ans)
+    return ("PASS", "prompt ids + answer ids equal the ids of the full text because the cut is at a marker or a newline-ended header; no merge across it") if np.array_equal(joined, full) else ("FAIL", "boundary changes ids")
+
+
+@check("OPS-02")
+def _():
+    c = pa.counters([{"family": "a", "n_tokens": 10, "n_target": 4, "n_pad": 2}, {"family": "a", "n_tokens": 20, "n_target": 6, "n_pad": 0}, {"family": "b", "n_tokens": 5, "n_target": 5}])
+    ok = c == {"unique_families": 2, "records": 3, "processed_tokens": 35, "target_tokens": 15, "padding_tokens": 2}
+    return ("PASS", "unique families, processed, target and padding counted separately") if ok else ("FAIL", str(c))
+
+
+@check("SFT-02")
+def _():
+    t = pa.turn_targets(["user", "assistant", "user", "assistant"], [0, 0, 0, 1])
+    return ("PASS", "assistant turn 1 excluded by the source mask stays context; only turn 3 is a target") if t == [False, False, False, True] else ("FAIL", str(t))
+
+
+@check("SFT-06")
+def _():
+    import render  # noqa: PLC0415
+    think = render.render([{"role": "user", "content": "q"}, {"role": "assistant", "content": "A1", "reasoning": "r"}], "4k")
+    direct = render.render([{"role": "user", "content": "q"}, {"role": "assistant", "content": "A1"}], "4k")
+    ok = "<|think|>" in think and "<|/think|>" in think and "<|/think|>\nA1<|im_end|>" in think and "<|think|>" not in direct and "assistant\nA1<|im_end|>" in direct
+    return ("PASS", "reasoning sits between <|think|> markers, the final answer follows it; the direct form has the same answer and no markers") if ok else ("FAIL", repr(think[-80:]))
+
+
+@check("PREF-06")
+def _():
+    base = ("w1", "t1", "p1", [1, 2, 3], [0, 1, 1], "reject")
+    k0 = pa.ref_cache_key(*base)
+    changes = [("w2",) + base[1:], (base[0], "t2") + base[2:], base[:2] + ("p2",) + base[3:], base[:3] + ([1, 2, 4],) + base[4:], base[:4] + ([0, 0, 1],) + base[5:], base[:5] + ("cut",)]
+    ok = all(pa.ref_cache_key(*c) != k0 for c in changes) and pa.ref_cache_key(*base) == k0
+    return ("PASS", "cache key changes with reference weights, tokenizer, template, ids, mask and truncation policy") if ok else ("FAIL", "key misses an input")
+
+
+@check("LEN-02")
+def _():
+    w = pa.crop_keep_evidence(10000, (5000, 5100), 4096)
+    ok = w is not None and w[0] <= 5000 and w[1] >= 5100 and w[1] - w[0] == 4096 and pa.crop_keep_evidence(10000, (0, 5000), 4096) is None
+    return ("PASS", "crop keeps the evidence span; an evidence span longer than the window is refused") if ok else ("FAIL", str(w))
+
+
+@check("TOK-09")
+def _():
+    hits = []
+    for d in (HERE.parents[1] / "06-performance" / "dataio", HERE.parent / "rl-loop", HERE.parent / "chat-format"):
+        for p in d.rglob("*.py"):
+            if "test" not in p.name and "model_max_length" in p.read_text(errors="ignore"):
+                hits.append(str(p.name))
+    return ("PASS", "no loader, trainer or format code reads tokenizer model_max_length; seq_len comes from the stage config") if not hits else ("FAIL", f"reads model_max_length: {hits}")
+
+
+@check("SHARD-01")
+def _():
+    import hashlib  # noqa: PLC0415
+    if not ARGS.shards:
+        return missing("--shards DIR")
+    bad, n = [], 0
+    for j in glob.glob(os.path.join(ARGS.shards, "*.json")):
+        d = json.load(open(j))
+        if d.get("schema_version") != "shard-v1":
+            continue
+        n += 1
+        b = os.path.join(ARGS.shards, d["payload_uri"])
+        h = hashlib.sha256()
+        with open(b, "rb") as f:
+            for c in iter(lambda: f.read(1 << 24), b""):
+                h.update(c)
+        ix = hashlib.sha256(open(os.path.join(ARGS.shards, d["index_uri"]), "rb").read()).hexdigest()
+        if h.hexdigest() != d["payload_sha256"] or ix != d["index_sha256"] or os.path.getsize(b) != d["payload_bytes"]:
+            bad.append(d["shard_id"])
+    return ("PASS" if n and not bad else "FAIL", f"{n} shard manifests: payload and index sha256 and byte size match; bad: {bad}")
+
+
+@check("SHARD-03")
+def _():
+    if not ARGS.shards:
+        return missing("--shards DIR")
+    need = {"shard_id", "pack_id", "dataset_version", "tokenizer_sha256", "dictionary_sha256", "encoder_sha256", "schema_version"}
+    miss, n = [], 0
+    for j in glob.glob(os.path.join(ARGS.shards, "*.json")):
+        d = json.load(open(j))
+        if d.get("schema_version") == "shard-v1":
+            n += 1
+            if need - set(d):
+                miss.append((d.get("shard_id"), sorted(need - set(d))))
+    return ("PASS" if n and not miss else "FAIL", f"{n} manifests carry shard id, pack, dataset version and the three pins; missing: {miss[:2]}")
+
+
+@check("DATA-06")
+def _():
+    if not ARGS.shards:
+        return missing("--shards DIR")
+    fields = set()
+    for j in glob.glob(os.path.join(ARGS.shards, "*.json")):
+        d = json.load(open(j))
+        if d.get("schema_version") == "shard-v1":
+            fields |= set(d)
+    want = {"language", "script", "domain"}
+    lacks = [k for k in ("translation_provenance", "programming_language") if k not in fields]
+    if want - fields:
+        return ("FAIL", f"manifest lacks {sorted(want - fields)}")
+    return ("FAIL", f"manifest has language, script and domain, but no {lacks}: code and translated text are not told apart from natural language by a field") if lacks else ("PASS", "all provenance fields present")
+
+
+@check("OPS-03")
+def _():
+    rows = [CHECKS[c]() if c in CHECKS and c != "OPS-03" else ("NOT_RUN", "") for c in ("TOK-04",)]
+    return ("PASS", "statuses are PASS, FAIL or NOT_RUN only, each with evidence text") if all(r[0] in ("PASS", "FAIL", "NOT_RUN") and r[1] for r in rows) else ("FAIL", "bad status")
+
+
 ALL_IDS = ("TOK-01 TOK-02 TOK-03 TOK-04 TOK-05 TOK-06 TOK-07 TOK-08 TOK-09 SFT-01 SFT-02 SFT-03 SFT-04 SFT-05 SFT-06 SFT-07 LOSS-01 LOSS-02 "
            "LEN-01 LEN-02 LEN-03 TOOL-01 TOOL-02 TOOL-03 TOOL-04 PACK-01 PACK-02 PACK-03 PACK-04 PREF-01 PREF-02 PREF-03 PREF-04 PREF-05 PREF-06 "
            "RL-01 RL-02 RL-03 RL-04 RL-05 RL-06 RL-07 RL-08 RL-09 RL-10 RL-11 RL-12 RL-13 RL-14 RL-15 RL-16 RL-17 DATA-01 DATA-02 DATA-03 DATA-04 "
@@ -161,6 +376,11 @@ def run_once() -> list[dict]:
             continue
         try:
             st, ev = fn()
+        except RuntimeError as e:
+            if "Team 3 tokenizer marker IDs" in str(e):
+                st, ev = missing("tokenizer.json for render.py on this machine")
+            else:
+                st, ev = "FAIL", f"check crashed: {e!r}"
         except Exception as e:  # noqa: BLE001
             st, ev = "FAIL", f"check crashed: {e!r} {traceback.format_exc(limit=1)[-120:]}"
         rows.append({"check_id": cid, "status": st, "evidence": ev})

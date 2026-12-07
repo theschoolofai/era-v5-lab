@@ -68,3 +68,59 @@ def sft_step_loss(microbatches: Sequence[tuple[np.ndarray, np.ndarray]]) -> tupl
         total += float(loss[m].sum())
         n += int(m.sum())
     return (total / n if n else 0.0), n
+
+
+# LEN-01: an overlength example is rejected whole (or routed to a longer profile), never cut in the middle.
+def fit_or_reject(n_tokens: int, max_len: int) -> tuple[bool, str]:
+    return (True, "fits") if n_tokens <= max_len else (False, f"overlength {n_tokens} > {max_len}")
+
+
+# LEN-03 / OPS-02: counts per group, so length filtering and target survival are visible.
+def survival_report(rows: Sequence[dict], max_len: int) -> dict:
+    """rows: dicts with group (language/source/task), n_tokens, n_target. Returns per group in/kept/rejected and target tokens kept."""
+    out: dict = {}
+    for r in rows:
+        g = out.setdefault(r["group"], {"in": 0, "kept": 0, "rejected": 0, "target_tokens_kept": 0})
+        g["in"] += 1
+        ok, _ = fit_or_reject(r["n_tokens"], max_len)
+        g["kept" if ok else "rejected"] += 1
+        g["target_tokens_kept"] += r["n_target"] if ok else 0
+    return out
+
+
+# PREF-01: a pair is one record: the shared prompt ids once, both branches after it. Shuffling moves whole records.
+def pair_record(pair_id: str, prompt_ids, chosen_ids, rejected_ids) -> dict:
+    return {"pair_id": pair_id, "prompt": [int(x) for x in prompt_ids], "chosen": [int(x) for x in chosen_ids], "rejected": [int(x) for x in rejected_ids]}
+
+
+def counters(records: Sequence[dict]) -> dict:
+    """OPS-02: separate counters. records: family, n_tokens (serialized, non-padding), n_target, n_pad."""
+    fam = {r["family"] for r in records}
+    return {"unique_families": len(fam), "records": len(records), "processed_tokens": sum(r["n_tokens"] for r in records),
+            "target_tokens": sum(r["n_target"] for r in records), "padding_tokens": sum(r.get("n_pad", 0) for r in records)}
+
+
+# SFT-02: source turn mask (Nemotron Chat v4 metadata.train_turns_mask) intersected with assistant spans; excluded turns stay as context.
+def turn_targets(roles: Sequence[str], train_turns_mask: Sequence[int]) -> list[bool]:
+    if len(roles) != len(train_turns_mask):
+        raise ValueError("train_turns_mask must have one entry per turn")
+    return [r == "assistant" and bool(m) for r, m in zip(roles, train_turns_mask)]
+
+
+# PREF-06: a reference-score cache key names everything the score depends on.
+def ref_cache_key(ref_weights_sha: str, tokenizer_sha: str, template_sha: str, ids, mask, trunc_policy: str) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    for part in (ref_weights_sha, tokenizer_sha, template_sha, trunc_policy):
+        h.update(part.encode() + b"\x00")
+    h.update(np.asarray(ids, dtype=np.uint32).tobytes() + b"\x00" + np.asarray(mask, dtype=np.uint8).tobytes())
+    return h.hexdigest()
+
+
+# LEN-02: crop a long document around its evidence; refuse when the evidence cannot fit.
+def crop_keep_evidence(n_tokens: int, evidence: tuple[int, int], max_len: int) -> tuple[int, int] | None:
+    a, b = evidence
+    if b - a > max_len:
+        return None
+    start = max(0, min(a - (max_len - (b - a)) // 2, n_tokens - max_len))
+    return start, min(n_tokens, start + max_len)
