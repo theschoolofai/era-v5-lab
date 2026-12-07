@@ -68,26 +68,50 @@ def scored_ids(record: dict, which: str) -> list[int]:
     return [i for i, m in zip(ids, mask) if m]
 
 
+def _is_int(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def _int_list(x, what: str, allow_empty: bool = True) -> None:
+    if not isinstance(x, list) or not all(_is_int(v) for v in x) or (not allow_empty and not x):
+        raise PreferenceRecordError(f"{what} must be a list of integers" + ("" if allow_empty else " (not empty)"))
+
+
+_REQUIRED = ("schema", "pair_id", "prompt", "stop_id", "chosen_actions", "chosen_suffix", "chosen_mask", "rejected_actions",
+             "rejected_suffix", "rejected_mask", "provenance")
+
+
 def validate(record: dict) -> None:
-    if record.get("schema") != SCHEMA:
-        raise PreferenceRecordError(f"schema {record.get('schema')!r} is not {SCHEMA}")
-    stop = record.get("stop_id")
+    """Raises PreferenceRecordError for anything wrong: not an object, a missing key, a field of the wrong type, inconsistent masks."""
+    if not isinstance(record, dict):
+        raise PreferenceRecordError("a record must be a JSON object")
+    missing = [k for k in _REQUIRED if k not in record]
+    if missing:
+        raise PreferenceRecordError(f"record is missing {missing}")
+    if record["schema"] != SCHEMA:
+        raise PreferenceRecordError(f"schema {record['schema']!r} is not {SCHEMA}")
+    if not isinstance(record["pair_id"], str) or not record["pair_id"]:
+        raise PreferenceRecordError("pair_id must be a non-empty string")
+    _int_list(record["prompt"], "prompt", allow_empty=False)
+    if not _is_int(record["stop_id"]):
+        raise PreferenceRecordError("stop_id must be an integer")
+    stop = record["stop_id"]
     for which in ("chosen", "rejected"):
-        a, s, m = record.get(f"{which}_actions"), record.get(f"{which}_suffix"), record.get(f"{which}_mask")
-        if not (isinstance(a, list) and isinstance(s, list) and isinstance(m, list)):
-            raise PreferenceRecordError(f"{which}: actions, suffix and mask must be lists")
+        a, s, m = record[f"{which}_actions"], record[f"{which}_suffix"], record[f"{which}_mask"]
+        _int_list(a, f"{which}_actions", allow_empty=False)
+        _int_list(s, f"{which}_suffix")
+        _int_list(m, f"{which}_mask")
         if m != [1] * len(a) + [0] * len(s):
             raise PreferenceRecordError(f"{which}: mask must be 1 on every action and 0 on every suffix id")
-        if not a or a[-1] != stop or a.count(stop) != 1:
+        if a[-1] != stop or a.count(stop) != 1:
             raise PreferenceRecordError(f"{which}: actions must end at the one stop id")
         if stop in s:
             raise PreferenceRecordError(f"{which}: a stop id after the stop")
     if record["chosen_actions"] == record["rejected_actions"]:
         raise PreferenceRecordError("chosen and rejected actions are identical")
-    if any(not record.get("provenance", {}).get(k) for k in PROVENANCE_KEYS):
-        raise PreferenceRecordError("provenance incomplete")
-    if not record.get("prompt"):
-        raise PreferenceRecordError("empty prompt")
+    prov = record["provenance"]
+    if not isinstance(prov, dict) or any(not prov.get(k) for k in PROVENANCE_KEYS):
+        raise PreferenceRecordError("provenance must be an object with " + ", ".join(PROVENANCE_KEYS))
 
 
 def write_records(path, records: Sequence[dict]) -> str:
@@ -105,10 +129,16 @@ def write_records(path, records: Sequence[dict]) -> str:
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".")
     try:
         with os.fdopen(fd, "wb") as f:
+            os.fchmod(f.fileno(), 0o600)          # private to the owner: records hold training data
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)
+        dfd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(dfd)                          # the rename itself must survive a crash
+        finally:
+            os.close(dfd)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)

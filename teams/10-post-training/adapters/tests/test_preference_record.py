@@ -129,3 +129,68 @@ def test_the_reference_cache_key_binds_masks_position_policy_and_normalisation()
 def test_the_old_cache_key_signature_without_position_and_normalisation_is_refused():
     with pytest.raises(TypeError):
         pa.ref_cache_key("w1", "t1", "p1", [1, 2, 3], [0, 1, 1], "reject")
+
+
+# ---------------------------------------------------------------- review nits: typed validation, file mode, directory fsync
+
+REQUIRED = ["schema", "pair_id", "prompt", "stop_id", "chosen_actions", "chosen_suffix", "chosen_mask", "rejected_actions",
+            "rejected_suffix", "rejected_mask", "provenance"]
+
+
+@pytest.mark.parametrize("key", REQUIRED)
+def test_a_missing_required_key_is_a_preference_record_error_not_a_key_error(key):
+    r = rec()
+    del r[key]
+    with pytest.raises(pr.PreferenceRecordError):
+        pr.validate(r)
+
+
+@pytest.mark.parametrize("key,bad", [
+    ("pair_id", 5), ("pair_id", ""), ("prompt", "abc"), ("prompt", [1, "2"]), ("prompt", [1, True]), ("prompt", [1.5]),
+    ("stop_id", "130816"), ("stop_id", True), ("chosen_actions", [7, "x", STOP]), ("chosen_actions", None),
+    ("rejected_suffix", [NL, "a"]), ("chosen_mask", [1, 1, True]), ("provenance", "x"), ("provenance", None), ("schema", 1),
+])
+def test_wrongly_typed_fields_are_a_preference_record_error(key, bad):
+    r = rec()
+    r[key] = bad
+    with pytest.raises(pr.PreferenceRecordError):
+        pr.validate(r)
+
+
+@pytest.mark.parametrize("line", ["[]", "5", "null", '"x"', "{}"])
+def test_a_line_that_is_not_a_record_object_is_a_preference_record_error(tmp_path, line):
+    p = tmp_path / "x.jsonl"
+    p.write_text(line + "\n")
+    with pytest.raises(pr.PreferenceRecordError):
+        pr.read_records(p)
+
+
+def test_write_refuses_a_record_missing_a_key_with_the_same_error(tmp_path):
+    r = rec()
+    del r["rejected_mask"]
+    with pytest.raises(pr.PreferenceRecordError):
+        pr.write_records(tmp_path / "x.jsonl", [r])
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_final_file_is_private_0600(tmp_path):
+    import os
+    import stat
+    path = tmp_path / "pairs.jsonl"
+    pr.write_records(path, [rec()])
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+
+
+def test_the_directory_is_fsynced_after_the_atomic_rename(tmp_path, monkeypatch):
+    import os
+    import stat
+    events = []
+    real_replace, real_fsync = os.replace, os.fsync
+    monkeypatch.setattr(os, "replace", lambda a, b: (events.append("replace"), real_replace(a, b))[1])
+
+    def fsync(fd):
+        events.append("fsync-dir" if stat.S_ISDIR(os.fstat(fd).st_mode) else "fsync-file")
+        return real_fsync(fd)
+    monkeypatch.setattr(os, "fsync", fsync)
+    pr.write_records(tmp_path / "pairs.jsonl", [rec()])
+    assert events == ["fsync-file", "replace", "fsync-dir"]
