@@ -76,7 +76,16 @@ def RUN(*a, **kw):
     kw.setdefault("upload", UP)
     kw.setdefault("skip", SKIP)
     kw.setdefault("record", NO_PINS)
+    kw.setdefault("accept_unfingerprinted_done", True)  # a few tests write a done marker by hand; test_stream_publication.py tests the refusal
     return _run(*a, **kw)
+
+
+ATTEMPT = re.compile(r"^(out/[^/]+)/[0-9a-f]{12}-\d{3}/")
+
+
+def plain(key):
+    """out/<part>/<attempt>/<rel> as out/<part>/<rel>: the attempt is unique to a process and a try (LD-001)."""
+    return ATTEMPT.sub(r"\1/", key)
 
 
 def write_shard(folder, sid, docs):
@@ -208,11 +217,14 @@ class Loop(Base):
             return RUN(self.queue, store, stages, work, upload=["*.rev", "*.json"], skip=[], fetcher=fetcher,
                        record=lambda out: _done_record(out, COMMIT, PINS), idle_shutdown=0, poll=0, log=lambda msg: None)
 
-        def stored(store, fake):  # {key: bytes} under out/, and {key: done marker without "at"}
+        def stored(store, fake):  # {key without the attempt: bytes} of the objects the done markers list, and {key: done marker without "at", attempt, worker}
             objs = ({k[len(store.prefix) + 1:]: v[0] for k, v in fake.objects.items()} if fake else
                     {p.relative_to(store.root).as_posix(): p.read_bytes() for p in store.root.rglob("*") if p.is_file()})
-            return ({k: v for k, v in objs.items() if k.startswith("out/")},
-                    {k: dict(json.loads(v), at=None) for k, v in objs.items() if k.startswith("done/")})
+            marks = {k: json.loads(v) for k, v in objs.items() if k.startswith("done/")}
+            listed = {o["key"] for m in marks.values() for o in m["outputs"]}  # objects of a killed attempt that no marker lists are orphans, not output
+            return ({plain(k): v for k, v in objs.items() if k in listed},
+                    {k: dict(m, at=None, attempt=None, worker=None, outputs=[dict(o, key=plain(o["key"])) for o in m["outputs"]])
+                     for k, m in marks.items()})
 
         def stop_at(point, store, work):  # (patch, fetcher) that stop the worker at `point` of part pid
             def acquire(claims, p):
@@ -245,11 +257,13 @@ class Loop(Base):
                         raise KeyboardInterrupt
                 real_put_file(key, path, sha)
 
-            def put_json(key, obj):
+            real_put_if_absent = store.put_json_if_absent
+
+            def put_json_if_absent(key, obj):  # the done marker is created with put-if-absent
                 if key == f"done/{pid}.json":
                     self.assertFalse((work / pid).exists())  # the raw files are gone, the done marker not yet written
                     raise KeyboardInterrupt
-                real_put_json(key, obj)
+                return real_put_if_absent(key, obj)
             if point == "after the claim":
                 return unittest.mock.patch.object(sv.Claims, "acquire", acquire), sv.fetch
             if point == "during the download":
@@ -258,7 +272,7 @@ class Loop(Base):
                 return unittest.mock.patch.object(sv.subprocess, "run", stage), sv.fetch
             if point == "during the upload":
                 return unittest.mock.patch.object(store, "put_file", put_file), sv.fetch
-            return unittest.mock.patch.object(store, "put_json", put_json), sv.fetch
+            return unittest.mock.patch.object(store, "put_json_if_absent", put_json_if_absent), sv.fetch
         for kind in ("local", "s3"):
             def new_store(name):
                 fake = FakeS3() if kind == "s3" else None
@@ -318,8 +332,8 @@ class Loop(Base):
                                            "'n.json').write_text(json.dumps({'part': sys.argv[2]}))",
                                            "{out}", "{part}"]}]
         self.assertEqual(self.run_once(stages=braces, upload=["n.json"])["done"], 3)
-        key = f"out/{self.parts[0]['part']}/n.json"
-        self.assertEqual(json.loads((self.tmp / "corpus" / "shared" / key).read_text()), {"part": self.parts[0]["part"]})
+        (found,) = (self.tmp / "corpus" / "shared" / "out" / self.parts[0]["part"]).glob("*/n.json")  # out/<part>/<attempt>/n.json
+        self.assertEqual(json.loads(found.read_text()), {"part": self.parts[0]["part"]})
 
     def test_idle_shutdown_runs_on_idle(self):
         self.write_queue([])
@@ -584,23 +598,22 @@ class SubParts(Base):
         flag = self.tmp / "died-once"
         stage = [{"name": "c", "cmd": ["{python}", "-c",
                                        "import os, pathlib, sys\n"
-                                       "if '--rg0003-0005' in sys.argv[1] and not os.path.exists(sys.argv[4]):\n"
-                                       "    open(sys.argv[4], 'w').close(); sys.exit(9)\n"
+                                       "if '--rg0003-0005' in sys.argv[1] and not os.path.exists(sys.argv[4][1:]):\n"
+                                       "    open(sys.argv[4][1:], 'w').close(); sys.exit(9)\n"
                                        + REV,
-                                       "{in}", "{out}", "die", str(flag)]}]
+                                       "{in}", "{out}", "die", "@" + str(flag)]}]  # "@": a path that does not exist yet must not change the stages' identity once it does
         first = self.run_once(stages=stage)                # the second sub-part's stage dies (killed in the middle): the first is done and uploaded
         self.assertEqual(first["done"], 1)
         self.assertEqual(self.done(), [f"{q[0]['part']}.json"])
         uploaded = sorted(str(p.relative_to(self.tmp / "corpus" / "shared")) for p in (self.tmp / "corpus" / "shared" / "out").rglob("*") if p.is_file())
-        self.assertEqual(uploaded, [f"out/{q[0]['part']}/{q[0]['files'][0]['name']}.rev"])
+        self.assertEqual([plain(u) for u in uploaded], [f"out/{q[0]['part']}/{q[0]['files'][0]['name']}.rev"])
         flag.write_text("")                                 # the next try is not killed
-        stage[0]["cmd"][2] = "import pathlib, sys; " + REV
         second = self.run_once(stages=stage)
         self.assertEqual(second["done"], 1)                 # only the interrupted sub-part is done now; the finished one was not touched again
         self.assertEqual(second["skipped"] if "skipped" in second else 1, 1)
         self.assertEqual(self.done(), sorted(f"{x['part']}.json" for x in q))
         uploaded = sorted(str(p.relative_to(self.tmp / "corpus" / "shared")) for p in (self.tmp / "corpus" / "shared" / "out").rglob("*") if p.is_file())
-        self.assertEqual(uploaded, sorted(f"out/{x['part']}/{x['files'][0]['name']}.rev" for x in q))   # one object per sub-part: no duplicate, no temp file
+        self.assertEqual(sorted(plain(u) for u in uploaded), sorted(f"out/{x['part']}/{x['files'][0]['name']}.rev" for x in q))   # one object per sub-part: no duplicate, no temp file
 
 
 class Pieces(SubParts):
@@ -1276,9 +1289,11 @@ class ClaimsTests:
     def test_renewals_before_the_stages_and_one_right_before_the_done_marker(self):
         parts, q = self.shard_parts(2)
         ops = []
-        real_replace, real_put = self.store.replace_json_if, self.store.put_json
+        real_replace, real_put, real_pia = self.store.replace_json_if, self.store.put_json, self.store.put_json_if_absent
         self.store.replace_json_if = lambda key, obj, etag: ops.append(("claim", key)) or real_replace(key, obj, etag)
         self.store.put_json = lambda key, obj: ops.append(("put", key)) or real_put(key, obj)
+        # the done marker is created with put-if-absent (LD-001): one winner
+        self.store.put_json_if_absent = lambda key, obj: (ops.append(("put", key)) if key.startswith("done/") else None) or real_pia(key, obj)
         RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
         for p in parts:
             mine = [o for o in ops if p["part"] in o[1]]
@@ -1459,7 +1474,7 @@ class ClaimsTests:
 
     def test_the_default_ttl_is_240_s_and_below_the_default_idle_shutdown(self):
         import inspect
-        params = inspect.signature(sv.run).parameters
+        params = inspect.signature(sv._run_locked).parameters
         self.assertEqual(params["claim_ttl"].default, 240)  # the heartbeat then beats every 60 s
         self.assertEqual(params["idle_shutdown"].default, 300)  # an existing interface: unchanged
         self.assertLess(params["claim_ttl"].default, params["idle_shutdown"].default)  # the defaults do not warn
@@ -2124,7 +2139,7 @@ class WorkerClass(unittest.TestCase):
             rc, o, err = self.cli(q, self.tmp / "s3" / "corpus" / seg, cls, "--worker-id", "w")
             self.assertEqual(rc, 0, err)
             self.assertEqual(len(list((self.tmp / "s3" / "corpus" / seg / "done").glob("*.json"))), n)
-        self.assertTrue((self.tmp / "s3/corpus/private/out/code-go-train-000000/code-go-train-000000.check.json").exists())
+        self.assertEqual(len(list((self.tmp / "s3/corpus/private/out/code-go-train-000000").glob("*/code-go-train-000000.check.json"))), 1)
 
     def sums_folder(self, ids):
         """A --sha256sums folder (the shape of sample-1pct) with one shard per id."""
@@ -2262,7 +2277,7 @@ class UploadGuard(unittest.TestCase):
     def run_(self, stages, upload, skip=None):
         logs = []
         c = sv.run(self.q, self.store, stages, self.work, worker_class="shared", record=NO_PINS, upload=upload, skip=skip,
-                   idle_shutdown=0, poll=0, log=logs.append, worker_id="w")
+                   idle_shutdown=0, poll=0, log=logs.append, worker_id="w", accept_unfingerprinted_done=True)
         return c, logs
 
     def left_local(self):
@@ -2271,7 +2286,7 @@ class UploadGuard(unittest.TestCase):
         return sorted(x.relative_to(d).as_posix() for x in d.rglob("*")) if d.exists() else []
 
     def keys(self):
-        return sorted(p.relative_to(self.store.root).as_posix() for p in (self.store.root / "out").rglob("*")
+        return sorted(plain(p.relative_to(self.store.root).as_posix()) for p in (self.store.root / "out").rglob("*")
                       if p.is_file()) if (self.store.root / "out").exists() else []
 
     def test_tsai_case_a_stage_that_copies_its_input_uploads_nothing(self):
@@ -2356,7 +2371,7 @@ class UploadGuard(unittest.TestCase):
         self.assertEqual(self.store.get_json("state/ind-xx-fw2--p1.json")["left_out"], ["debug.log"])
         self.assertIn("ind-xx-fw2--p1: not uploaded (on the skip list): debug.log", logs)
         self.assertFalse((self.work / "ind-xx-fw2--p1").exists())  # done: everything local deleted
-        self.assertEqual([o["key"] for o in self.store.get_json("done/ind-xx-fw2--p1.json")["outputs"]], self.keys())
+        self.assertEqual([plain(o["key"]) for o in self.store.get_json("done/ind-xx-fw2--p1.json")["outputs"]], self.keys())
 
     def test_the_upload_list_is_checked(self):
         for ok in (["*.bin"], ["*.idx.npy", "manifest.json"]):

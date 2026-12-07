@@ -19,9 +19,18 @@ A part is one or more files with known bytes and sha256 (one raw Hub file, or on
             part claimed by another worker is skipped and looked at again later. One --work folder per worker: its
             .worker-id is the default worker id, so a restart on the same folder takes back its own claims.
   state     state/<part>.json in the store: status (downloaded, processed, uploaded, failed), attempt, outputs, error.
-            done/<part>.json is written last, after every output is uploaded and verified. A part with a done marker is
-            skipped, so a restart, or a second run over the same queue, redoes nothing that finished: idempotent. A part
-            without one is done again from the download on.
+            done/<part>.json is written last, after every output is uploaded and verified, with put-if-absent: one
+            attempt wins, a stale worker's attempt stays unreferenced. A part with a done marker is skipped, so a
+            restart, or a second run over the same queue, redoes nothing that finished: idempotent. A part without one is
+            done again from the download on.
+  identity  (LD-002) the done marker carries the part's fingerprint: the queue entry (source URL with its revision, sha256,
+            row groups), the stages (commands, and the content of the scripts, configs and dictionary folders they name;
+            speed-only flags such as --threads do not count), the upload lists and the pins. A marker is reused only
+            with the same fingerprint and with every listed object present at its size and sha256; otherwise the run stops
+            (StoreIdentityRefused, exit 2: use a new store). Markers written before this have no fingerprint and are
+            refused unless --accept-unfingerprinted-done.
+  lock      (LD-001) one live process per --work folder (<work>/.worker.lock; WorkerBusy, exit 2), and a claim whose
+            worker id is a live process's on this host is not taken over before it expires.
   pins      (T02 R1, TSAI's condition 2 on #1297) the done marker also holds the part's pins (the cleaner and its
             config, the cleaning record, the F2 set or "not run by decision", the tokenizer, the commit of the code)
             and counts (rows into and out of the cleaner, shards, documents, tokens). done_record() reads them from the
@@ -38,7 +47,8 @@ A part is one or more files with known bytes and sha256 (one raw Hub file, or on
             {python} and {here} (this folder) filled in. Team 1's stages are commands like any other
             (stages_team1_template.json).
   upload    the files of the last stage's output whose names match the stages file's `upload` list (T02 R9) go to
-            out/<part>/<relative path> in the store, then are read back: the upload counts only when the stored
+            out/<part>/<attempt>/<relative path> in the store (the attempt is unique to this process and try: nothing an
+            earlier completion refers to is ever overwritten), then are read back: the upload counts only when the stored
             object's bytes and sha256 are the file's. A file that matches the `skip` list instead is left out (listed
             in the log and the state); any other file, a symlink, or a file to upload with the sha256 of one of the
             part's downloaded files fails the part before anything is uploaded: no downloaded file reaches the store
@@ -63,6 +73,7 @@ Usage:
     (run from a clean git checkout: the done marker pins its commit; --script-commit names it where there is no .git)
 """
 import argparse
+import contextlib
 import csv
 import fnmatch
 import hashlib
@@ -73,6 +84,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -1080,13 +1092,15 @@ def input_sha256s(part, raw):
     return {f["sha256"] or sha256_file(Path(raw) / f["name"]) for f in part["files"]}
 
 
-def upload_verified(part, out, store, keep_going=None, *, allow, inputs, skip=()):
+def upload_verified(part, out, store, keep_going=None, *, allow, inputs, skip=(), prefix=None):
     """Upload the files of out whose names match `allow`, then read each back from the store; returns (outputs, left
     out). A file that matches `skip` and not `allow` is left out (listed); a file that matches neither, a symlink or
     anything that is not a regular file, no file to upload, or a file to upload with a sha256 in `inputs` (the
     downloaded files': raw bytes) fails the part before anything is uploaded (ValueError; RawBytesRefused for the
     last). `keep_going()` is asked before each upload: when it says False (the part's claim is lost), ClaimLost stops
-    the upload."""
+    the upload. Objects go to <prefix>/<relative path>; the run passes a prefix that is unique to this attempt
+    (out/<part>/<attempt>), so no attempt writes a key that another attempt's completion refers to (LD-001); the
+    default is out/<part>."""
     entries = sorted(out.rglob("*"))
     odd = [x.relative_to(out).as_posix() for x in entries if x.is_symlink() or not (x.is_file() or x.is_dir())]
     if odd:
@@ -1113,7 +1127,7 @@ def upload_verified(part, out, store, keep_going=None, *, allow, inputs, skip=()
     for p in chosen:
         rel = p.relative_to(out).as_posix()
         size = p.stat().st_size
-        key = f"out/{part['part']}/{rel}"
+        key = f"{prefix or 'out/' + part['part']}/{rel}"
         if keep_going is not None and not keep_going():
             raise ClaimLost(f"the claim on {part['part']} was lost before the upload of {key}")
         store.put_file(key, p, sha[p])
@@ -1273,6 +1287,143 @@ def done_record(out, script_commit, expected=None):
     return {"pins": pins, "counts": counts, **extra}
 
 
+# ---- completion identity (LD-002) ---------------------------------------------------------------------------------
+IDENTITY_SCHEMA = "part-identity-v1"
+PERF_FLAGS = ("--threads", "--workers", "--jobs", "--num-workers", "--processes")  # change the speed, not the output
+IDENTITY_FILE_LIMIT = 64 << 20  # a script or config is hashed; a bigger file (the encoder binary) is named by its size, and its pin is in `pins`
+
+
+class StoreIdentityRefused(ValueError):
+    """A done marker in the store was made from another source, stages, stage code or pins than this run's, or its output
+    objects are missing or changed. Its output cannot be reused: give this run a new store (or the same inputs back)."""
+
+
+def _canon(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def _sha_obj(obj):
+    return hashlib.sha256(_canon(obj).encode("utf-8")).hexdigest()
+
+
+def _token_identity(token, cache):
+    """What a stage argument stands for when it names a file: "file:<sha256>" of a script or config (up to
+    IDENTITY_FILE_LIMIT), "dir:<sha256 of its MANIFEST.json>" for a dictionary folder, "big:<name>:<bytes>" for a larger
+    file; None when it names none. {here} is this folder; any other {placeholder} is a work path, not a file."""
+    t = token.split("=", 1)[1] if token.startswith("--") and "=" in token else token
+    t = t.replace("{here}", str(HERE))
+    if not t or "{" in t or t.startswith("-") or "\n" in t or len(t) > 1024:
+        return None
+    try:
+        p = Path(t)
+        if not p.is_absolute():
+            p = Path.cwd() / p
+        if p in cache:
+            return cache[p]
+        r = None
+        if p.is_file():
+            n = p.stat().st_size
+            r = f"file:{sha256_file(p)}" if n <= IDENTITY_FILE_LIMIT else f"big:{p.name}:{n}"
+        elif p.is_dir() and (p / "MANIFEST.json").is_file():
+            r = f"dir:{sha256_file(p / 'MANIFEST.json')}"
+        cache[p] = r
+        return r
+    except (OSError, ValueError):
+        return None
+
+
+def _stage_identity(st, cache):
+    """A stage as it counts for identity: its name and command, with the value of a speed-only flag blanked and every
+    argument that names a file replaced by that file's content hash (so the same dictionary or script on another path is
+    the same identity)."""
+    out, blank = [], False
+    for a in st["cmd"]:
+        if blank:
+            out.append("<speed>")
+            blank = False
+            continue
+        flag = a.split("=", 1)[0]
+        if flag in PERF_FLAGS:
+            out.append(flag + "=<speed>" if "=" in a else a)
+            blank = "=" not in a
+            continue
+        h = _token_identity(a, cache)
+        out.append(a if h is None else (f"{a.split('=', 1)[0]}={h}" if a.startswith("--") and "=" in a else h))
+    return {"name": st["name"], "cmd": out}
+
+
+def part_identity(part, stages, upload, skip=(), pins=None, cache=None):
+    """(fingerprint, components) of the work a done marker stands for (LD-002). components: the queue entry (source URL with
+    its revision, file bytes and sha256, row groups or byte piece, pack, split, claim file, shard block), the stages (names
+    and commands, with the content hash of every script, config and dictionary they name), the upload and skip lists, and
+    the run's pins. The fingerprint is the sha256 of the canonical JSON of the components, each component also kept as its
+    own digest so a refusal can name what changed."""
+    cache = {} if cache is None else cache
+    comp = {"schema": IDENTITY_SCHEMA, "part": _sha_obj(part),
+            "stages": _sha_obj([_stage_identity(st, cache) for st in stages]),
+            "upload": _sha_obj(sorted(upload)), "skip": _sha_obj(sorted(skip or ())),
+            "pins": _sha_obj(dict(sorted((pins or {}).items())))}
+    return _sha_obj(comp), comp
+
+
+def done_problems(store, marker, fingerprint, components, accept_unfingerprinted=False):
+    """Why a done marker cannot be reused by this run, as a list of texts (empty: reuse it). A marker needs the same
+    fingerprint, and every object it lists must be in the store with the listed size and sha256 (the store's own
+    checksum when it keeps one)."""
+    bad = []
+    if not isinstance(marker, dict) or "fingerprint" not in marker:
+        if not accept_unfingerprinted:
+            bad.append("no fingerprint (written before completion identity was recorded; --accept-unfingerprinted-done reuses it unverified)")
+    elif marker["fingerprint"] != fingerprint:
+        old = marker.get("identity") or {}
+        names = sorted(k for k in components if old.get(k) != components[k]) or ["identity"]
+        bad.append("fingerprint differs: " + ", ".join(names) + " changed")
+    for o in (marker.get("outputs") or []) if isinstance(marker, dict) else []:
+        try:
+            size, sha = store.stat(o["key"])
+        except Exception as e:  # missing object (S3 404 or a missing local file) or a store error: not reusable
+            bad.append(f"output {o.get('key')} cannot be read back ({type(e).__name__})")
+            continue
+        if size != o.get("bytes") or (sha and sha != o.get("sha256")):
+            bad.append(f"output {o.get('key')} is {size} bytes, sha256 {sha[:12]}; the marker lists {o.get('bytes')}, {str(o.get('sha256'))[:12]}")
+    return bad
+
+
+@contextlib.contextmanager
+def work_lock(work, run_id):
+    """One live process per work folder (LD-001): <work>/.worker.lock holds {pid, host, run}. A lock whose writer is gone
+    (a dead pid on this host, or a lock from another host, which cannot be checked) is replaced."""
+    work = Path(work)
+    work.mkdir(parents=True, exist_ok=True)
+    path = work / ".worker.lock"
+    mine = json.dumps({"pid": os.getpid(), "host": HOST, "run": run_id})
+    for _ in range(3):
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                cur = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                cur = None
+            if isinstance(cur, dict) and _alive(cur.get("pid"), cur.get("run"), cur.get("host")):
+                raise WorkerBusy(f"{work} is in use by a live process (pid {cur.get('pid')}); one --work folder per worker, "
+                                 "and never two live workers on one folder") from None
+            with contextlib.suppress(FileNotFoundError):
+                path.unlink()
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(mine)
+        break
+    else:
+        raise WorkerBusy(f"could not take the work lock {path}")
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            if path.read_text(encoding="utf-8") == mine:
+                path.unlink()
+
+
 def script_commit_of(folder=HERE):
     """The commit of the git checkout that holds `folder`, for the done marker. ScriptCommitError when it is not a git
     checkout, or when a tracked file has changes that are not committed: the commit would not name the code that ran."""
@@ -1310,6 +1461,10 @@ class PartDone(Exception):
     """The part's done marker appeared while it was being claimed."""
 
 
+class PartCommitted(ClaimLost):
+    """Another attempt committed this part's completion first: this attempt's objects stay unreferenced."""
+
+
 class Counts(dict):
     """The run's counts (done, failed, skipped, claimed_elsewhere), plus `.held`: {part: (worker, expires)} for the parts
     left held by other workers when the run stopped."""
@@ -1318,21 +1473,47 @@ class Counts(dict):
         self.held = {}
 
 
+HOST = socket.gethostname()
+_LIVE_RUNS = set()  # run ids of the Claims objects whose run() is still going in this process (tests and threads)
+
+
+def _alive(pid, run, host):
+    """Is the process that wrote a claim or a lock still running? Only known for this host: another host's is unknown
+    (False), so the ttl alone decides there."""
+    if host != HOST:
+        return False
+    if pid == os.getpid():
+        return run in _LIVE_RUNS
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except (PermissionError, ValueError, TypeError, OverflowError):
+        return True  # exists, or cannot tell: do not take it over
+    return True
+
+
+class WorkerBusy(RuntimeError):
+    """Another live process is using this work folder (or this worker id on this host)."""
+
+
 class Claims:
     """Claims by conditional put: claims/<part>.json = {"part", "worker", "run", "at", "expires" (epoch seconds),
     "status": "claimed" | "released"}. `run` is a random id of this process, so a claim can be told to be ours even if
     the worker id is shared. A part is taken with put-if-absent. An existing claim is taken over, with a put that
     carries its etag (so one contender wins), when it is released, expired, or this worker's own id (a restarted
-    worker). The claim is renewed between the phases of a part, and by a Heartbeat every ttl/4 seconds, so it stays live
+    worker, unless its writer is a live process on this host: a second process with the same worker id must not shorten
+    the ttl of a live worker's claims, LD-001). The claim is renewed between the phases of a part, and by a Heartbeat every ttl/4 seconds, so it stays live
     while this process runs. One lock per part keeps the Heartbeat's and the loop's renewals, and forget(), from
     racing; the lock order is always the part's lock, then self.lock.
 
     The store's put_json_if_absent and replace_json_if return the new etag (a string), or True when the store cannot
     say it (then the claim is read back), or False when the condition failed."""
 
-    def __init__(self, store, worker, ttl, wall=time.time, log=None):
+    def __init__(self, store, worker, ttl, wall=time.time, log=None, run=None):
         self.store, self.worker, self.ttl, self.wall, self.log = store, worker, float(ttl), wall, log or (lambda m: None)
-        self.run = uuid.uuid4().hex
+        self.run = run or uuid.uuid4().hex
+        self.fingerprints = {}  # part -> the identity fingerprint of the work (LD-002), written into the claim
         self.held = {}  # part -> etag of this worker's claim object
         self.lock = threading.Lock()
         self.plocks = {}
@@ -1346,8 +1527,11 @@ class Claims:
             return self.plocks.setdefault(pid, threading.Lock())
 
     def _obj(self, pid, status="claimed"):
-        return {"part": pid, "worker": self.worker, "run": self.run, "at": now(), "status": status,
-                "expires": self.wall() + self.ttl if status == "claimed" else 0}
+        obj = {"part": pid, "worker": self.worker, "run": self.run, "at": now(), "status": status, "host": HOST,
+               "pid": os.getpid(), "expires": self.wall() + self.ttl if status == "claimed" else 0}
+        if pid in self.fingerprints:
+            obj["fingerprint"] = self.fingerprints[pid]
+        return obj
 
     def _mine(self, cur):
         return bool(cur) and cur.get("worker") == self.worker and cur.get("run") == self.run \
@@ -1380,6 +1564,11 @@ class Claims:
                     continue
                 live = cur.get("status") != "released" and float(cur.get("expires", 0)) >= self.wall()
                 if live and cur.get("worker") != self.worker:
+                    return False
+                if live and pid not in self.held and cur.get("run") != self.run \
+                        and _alive(cur.get("pid"), cur.get("run"), cur.get("host")):
+                    self.log(f"the claim on {pid} has this worker's id ({self.worker[:8]}...) and its writer is a live process "
+                             f"(pid {cur.get('pid')}): not taken over; two live workers must not share an id")
                     return False
                 if live and pid not in self.held:
                     self.log(f"warning: taking over a live claim on {pid} that has this worker's own id "
@@ -1474,10 +1663,22 @@ DEFAULT_IDLE_SHUTDOWN = 300  # s
 CLAIM_ERROR_LIMIT = 3  # passes in which the claim step of one part may fail before the run stops asking for it
 
 
-def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=None, fetcher=fetch,
-        idle_shutdown=DEFAULT_IDLE_SHUTDOWN, poll=30, on_idle=None, clock=time.monotonic, sleep=time.sleep, log=print,
-        worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None,
-        expected=None):
+def run(queue_path, store, stages, work, **kw):
+    """_run_locked under the work folder's lock (LD-001): a second live process on one --work folder is refused
+    (WorkerBusy). See _run_locked for the arguments."""
+    run_id = uuid.uuid4().hex
+    _LIVE_RUNS.add(run_id)
+    try:
+        with contextlib.ExitStack() as locks:  # the lock is taken after the queue and class checks (_run_locked), so a refused run leaves no work folder
+            return _run_locked(queue_path, store, stages, work, _run_id=run_id, _locks=locks, **kw)
+    finally:
+        _LIVE_RUNS.discard(run_id)
+
+
+def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record, skip=None, fetcher=fetch,
+                idle_shutdown=DEFAULT_IDLE_SHUTDOWN, poll=30, on_idle=None, clock=time.monotonic, sleep=time.sleep, log=print,
+                worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None,
+                expected=None, accept_unfingerprinted_done=False, _run_id=None, _locks=None):
     """Process every part of the queue that has no done marker, then wait for new parts; stop after idle_shutdown
     seconds with nothing to do. A part is claimed (claims/<part>.json) before its download; a part claimed by another
     worker is skipped and looked at again on the next pass. A part whose download fails is put back and tried again
@@ -1501,7 +1702,15 @@ def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=N
     #1502 follow-up: with `expected` ({pin: value}, main() passes pins_v1.json's), a part with a done marker is skipped
     only when the marker records the same value for each of those pins. A marker with another value, or none, stops the
     run (StorePinsRefused; main() exits 2) before this pass claims anything, its held claims released: a store holds
-    the parts of one pinned configuration, so a new cleaner or tokenizer needs a new store."""
+    the parts of one pinned configuration, so a new cleaner or tokenizer needs a new store.
+
+    LD-001/LD-002: a part's objects go to out/<part>/<attempt>/..., where the attempt is this process's run id plus the
+    part's attempt number, so no attempt writes a key another attempt's completion refers to; the done marker is created
+    with put-if-absent (one winner; a stale worker's attempt stays unreferenced, PartCommitted) and carries the part's
+    fingerprint (part_identity: source, stages and the code and configs they name, upload lists, pins), its identity
+    components and the attempt. A done marker is reused only with the same fingerprint and every listed object present
+    with its bytes and sha256, checked once per part and run (StoreIdentityRefused otherwise); a marker with no
+    fingerprint (written before this) is refused unless `accept_unfingerprinted_done`, which reuses it unverified."""
     work = Path(work)
     missing = [m for m in ("get_json_etag", "put_json_if_absent", "replace_json_if") if not hasattr(store, m)]
     if missing:
@@ -1518,13 +1727,16 @@ def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=N
     if not known:
         log(f"warning: {DEFAULT_SOURCES} is not there: the parts' worker class is checked against the queue tag only")
     check_worker_class(read_queue(queue_path), worker_class, spec, known)  # before the store is read or written
-    claims = Claims(store, worker_id or _work_worker_id(work), claim_ttl, log=log)
+    if _locks is not None:
+        _locks.enter_context(work_lock(work, _run_id))  # LD-001: one live process per work folder (WorkerBusy)
+    claims = Claims(store, worker_id or _work_worker_id(work), claim_ttl, log=log, run=_run_id)
+    fp_cache = {}
     dl = dict(download_opts or {}, attempts=download_attempts)
     dl.setdefault("log", log)
     counts = Counts(done=0, failed=0, claimed_elsewhere=0,
                     skipped=sum(1 for p in read_queue(queue_path) if store.exists(f"done/{p['part']}.json")))
     failed, tries, claim_errors = set(), {}, {}
-    pins_ok = set()  # parts whose done marker has the expected pins (read once)
+    reusable = set()  # parts whose done marker has the expected pins and this run's fingerprint, objects checked (once)
     idle_since = None
     with Heartbeat(claims, claims.ttl / 4, log), ThreadPoolExecutor(max_workers=1) as pool:
         while True:
@@ -1535,20 +1747,36 @@ def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=N
                 for held in list(claims.held):  # parts waiting for a download retry: free them for other workers
                     _release(claims, held, log)
                 raise
-            todo, stale = [], []
+            todo, stale, unusable = [], [], []
+            ident = {}  # part -> (fingerprint, components), this pass
+            for p in queue:
+                ident[p["part"]] = part_identity(p, stages, upload, skip, expected, fp_cache)
+                claims.fingerprints[p["part"]] = ident[p["part"]][0]
             for p in queue:
                 if p["part"] in failed:
                     continue
                 if store.exists(f"done/{p['part']}.json"):
-                    if expected and p["part"] not in pins_ok:  # #1502 follow-up: done with this run's pins?
-                        bad = done_pins_differ(store.get_json(f"done/{p['part']}.json"), expected)
+                    if p["part"] not in reusable:
+                        marker = store.get_json(f"done/{p['part']}.json")
+                        bad = done_pins_differ(marker, expected) if expected else ""  # #1502 follow-up: done with this run's pins?
                         if bad:
                             stale.append(f"{p['part']} ({bad})")
                         else:
-                            pins_ok.add(p["part"])
+                            why = done_problems(store, marker, *ident[p["part"]], accept_unfingerprinted_done)  # LD-002
+                            if why:
+                                unusable.append(f"{p['part']} ({'; '.join(why)})")
+                            else:
+                                reusable.add(p["part"])
                     shutil.rmtree(work / p["part"], ignore_errors=True)  # done by any worker: a leftover raw goes
                     continue
                 todo.append(p)
+            if unusable and not stale:
+                for held in list(claims.held):
+                    _release(claims, held, log)
+                raise StoreIdentityRefused(
+                    f"{len(unusable)} done marker(s) this run cannot reuse: {'; '.join(unusable[:3])}"
+                    + (f"; and {len(unusable) - 3} more" if len(unusable) > 3 else "")
+                    + ". Give this run a new store, or restore the inputs the marker was made with")
             if stale:
                 for held in list(claims.held):  # parts waiting for a download retry: free them for other workers
                     _release(claims, held, log)
@@ -1600,8 +1828,9 @@ def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=N
                     pins = record(out)  # condition 2: a part whose outputs lack a pin fails here, before any upload
                     _renew(claims, pid, "processed, before upload")
                     store.put_json(f"state/{pid}.json", dict(state, status="processed", updated=now()))
+                    attempt = f"{claims.run[:12]}-{int(state.get('attempt', 0)):03d}"
                     outputs, left = upload_verified(part, out, store, lambda: pid in claims.held, allow=upload,
-                                                    inputs=inputs, skip=skip)
+                                                    inputs=inputs, skip=skip, prefix=f"out/{pid}/{attempt}")
                     if left:
                         log(f"{pid}: not uploaded (on the skip list): {', '.join(left[:10])}"
                             + (f" and {len(left) - 10} more" if len(left) > 10 else ""))
@@ -1609,12 +1838,18 @@ def run(queue_path, store, stages, work, *, worker_class, upload, record, skip=N
                                                              updated=now()))
                     shutil.rmtree(pwork)  # raw data and local outputs go only after every upload is verified
                     _renew(claims, pid, "uploaded")
-                    store.put_json(f"done/{pid}.json", {"part": pid, "outputs": outputs, "at": now(), **pins})
+                    fp, comp = ident[pid]
+                    won = store.put_json_if_absent(f"done/{pid}.json", {"part": pid, "outputs": outputs, "at": now(), "attempt": attempt,
+                                                                       "worker": claims.worker, "fingerprint": fp, "identity": comp, **pins})
+                    if not won:  # the one conditional publication: another attempt's completion is committed, ours stays unreferenced
+                        raise PartCommitted(f"{pid}: another attempt committed its completion first; this attempt's objects "
+                                            f"(out/{pid}/{attempt}/) stay unreferenced")
+                    reusable.add(pid)
                     claims.forget(pid)
                     counts["done"] += 1
                     log(f"done {pid}: {len(outputs)} files uploaded and verified")
-                except ClaimLost as e:  # no done marker: the part is the other worker's now (its outputs, if any were
-                    # uploaded, are the same bytes that the other worker will write)
+                except ClaimLost as e:  # no done marker of ours: the part is the other worker's now (this attempt's objects, if any
+                    # were uploaded, sit under their own attempt prefix and nothing refers to them)
                     shutil.rmtree(pwork, ignore_errors=True)
                     log(f"stopped {pid}: {e}")
                 except Exception as e:
@@ -1822,6 +2057,8 @@ def main(argv=None):
                    "other parts, before it counts as failed (default 2)")
     r.add_argument("--script-commit", help="the commit of the code that runs (40 hex), pinned in each done marker "
                    "(default: this git checkout's HEAD; refused when a tracked file has changes that are not committed)")
+    r.add_argument("--accept-unfingerprinted-done", action="store_true", help="reuse done markers that carry no fingerprint (written "
+                   "before completion identity was recorded) without checking their source and stages; their output objects are still read back and checked")
     r.add_argument("--dry-run", action="store_true")
     r.add_argument("--show-commands", action="store_true", help="with --dry-run: also print every stage command for every part, with the folders filled in")
     a = ap.parse_args(argv)
@@ -1890,8 +2127,8 @@ def main(argv=None):
         c = run(a.queue, open_store(a.store), stages, a.work, worker_class=a.worker_class, upload=upload, skip=skip,
                 record=lambda out: done_record(out, commit, expected), idle_shutdown=a.idle_shutdown, poll=a.poll, on_idle=a.on_idle, worker_id=a.worker_id,
                 claim_ttl=a.claim_ttl, part_retries=a.part_retries, download_attempts=a.download_attempts,
-                expected=expected)
-    except (QueueRefused, StorePinsRefused) as e:  # a queue line of another class, or a done marker of other pins
+                expected=expected, accept_unfingerprinted_done=a.accept_unfingerprinted_done)
+    except (QueueRefused, StorePinsRefused, StoreIdentityRefused, WorkerBusy) as e:  # a queue line of another class, a done marker of other pins or identity, or a busy work folder
         print(f"refused: {e}", file=sys.stderr)
         return 2
     held = ""
