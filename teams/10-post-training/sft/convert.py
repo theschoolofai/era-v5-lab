@@ -902,7 +902,16 @@ def convert(
             except Skip as exc:
                 outcomes.append((index, row, None, str(exc)))
         if codec is not None:
-            encodings = iter([codec.encode(o[2][1], o[2][2], msgs_of[o[0]]) for o in outcomes if o[2]])
+            def encode_one(o):
+                try:
+                    return codec.encode(o[2][1], o[2][2], msgs_of[o[0]])
+                except ValueError as exc:
+                    reason = getattr(exc, "skip_reason", None)               # a codec error that is a counted refusal (TurnMismatch)
+                    if reason is None:
+                        raise
+                    return reason
+
+            encodings = iter([encode_one(o) for o in outcomes if o[2]])
         else:
             encodings = iter(count_encodings(tok, [o[2][1] for o in outcomes if o[2]]) if tok else [])
         for index, row, done, reason in outcomes:
@@ -911,6 +920,9 @@ def convert(
                 continue
             effort, text, spans = done
             enc = next(encodings) if (tok or codec is not None) else None
+            if isinstance(enc, str):
+                skipped[enc] += 1
+                continue
             if enc is not None:                      # final encoding first, then admission (PT-010)
                 row_mask = enc.mask if codec is not None else token_mask(spans, enc.offsets)
                 try:

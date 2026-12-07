@@ -191,3 +191,64 @@ def test_real_final_dictionary_record_matches_the_structure():
         assert all(mask[i] == 0 for i in range(last["start"] + 1 + h)) and all(mask[i] == 1 for i in range(last["start"] + 1 + h, last["end"]))
         assert ids[last["end"] - 1] == codec.markers["<|im_end|>"] and sum(mask) == last["end"] - last["start"] - 1 - h
         assert rec["provenance"]["codec"]["dictionary_sha256"] == "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"
+
+
+# ---- the turn table must account for every rendered turn: a count check, with a counted reason in convert
+
+def _record_for(row, codec=None):
+    codec = codec or stub_codec()
+    return make_records(codec, rows=[row])[0]
+
+
+def test_tools_turn_row_maps_the_injected_system_turn_and_every_source_turn():
+    row = dict(ROW, tools=[{"type": "function", "function": {"name": "get_weather", "parameters": {"type": "object"}}}])
+    rec = _record_for(row)
+    assert [(t["role"], t["source_turn"], t["train"]) for t in rec["turns"]] == [
+        ("system", None, False), ("user", 0, False), ("assistant", 1, False), ("user", 2, False), ("assistant", 3, True)]
+
+
+def test_dropped_empty_system_turn_keeps_original_indices_and_render_adds_the_effort_turn():
+    row = {"uuid": "e", "tools": None, "metadata": {"train_turns_mask": [False, False, True]},
+           "messages": [{"role": "system", "content": ""}, {"role": "user", "content": "q"}, {"role": "assistant", "content": "A"}]}
+    rec = _record_for(row)
+    assert [(t["role"], t["source_turn"], t["train"]) for t in rec["turns"]] == [
+        ("system", None, False), ("user", 1, False), ("assistant", 2, True)]
+
+
+def test_reasoning_turn_is_one_trained_turn_with_its_think_markers():
+    row = {"uuid": "r", "tools": None, "metadata": {"train_turns_mask": [False, True]},
+           "messages": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "ANS", "reasoning_content": "why"}]}
+    rec = _record_for(row)
+    ids, mask = rec["input_ids"], rec["loss_mask"]
+    last = rec["turns"][-1]
+    assert (last["role"], last["source_turn"], last["train"]) == ("assistant", 1, True)
+    body = ids[last["start"]: last["end"]]
+    assert MK["<|think|>"] in body and MK["<|/think|>"] in body
+    assert all(mask[i] for i in range(last["end"] - len(body) + 1 + len(stub_codec().splicer.encode("assistant\n")), last["end"]))
+
+
+def test_a_turn_count_that_does_not_match_the_messages_is_an_error():
+    codec = stub_codec()
+    row = ROW
+    msgs = convert.nemotron_chat_v4(row)
+    effort, text, spans = convert.finish_row(msgs, [1] * len(convert.prepare_row(msgs)))
+    ids, mask, segs = codec.splicer.encode_with_layout(text, spans)
+    with pytest.raises(native.TurnMismatch, match="rendered turns"):
+        native.turn_table(segs, msgs[:-1])                       # one message fewer than the text has turns
+    with pytest.raises(native.TurnMismatch, match="rendered turns"):
+        native.turn_table(segs, msgs + [{"role": "user", "content": "extra"}])
+
+
+def test_convert_counts_a_row_whose_turns_do_not_match(monkeypatch):
+    codec = stub_codec()
+    real = codec.splicer.encode_with_layout
+
+    def drop_a_turn(text, spans):
+        ids, mask, segs = real(text, spans)
+        cut = [i for i, s in enumerate(segs) if s[0] == "marker" and s[1] == "<|im_end|>"][0]
+        return ids, mask, [s for i, s in enumerate(segs) if i != cut]      # the first turn loses its end marker
+    monkeypatch.setattr(codec.splicer, "encode_with_layout", drop_a_turn)
+    rows = [{"commit": "c", "instruction": "Write add(a, b).", "response": "def add(a, b):\n    return a + b\n"}]
+    lines, manifest = convert.convert("sft-code-commitpackft", rows, None, None, codec=codec, max_len=400)
+    assert lines == [] and manifest["rows"] == 0 and manifest["rows_in"] == 1
+    assert manifest["skipped"] == {"rendered turns do not match the source messages": 1}

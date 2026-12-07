@@ -26,6 +26,11 @@ def _splicer_module():
     return splice_encode
 
 
+class TurnMismatch(ValueError):
+    """The rendered text has a different number of turns than the source messages plus render's own effort system turn."""
+    skip_reason = "rendered turns do not match the source messages"
+
+
 @dataclass
 class NativeEncoding:
     ids: list
@@ -85,6 +90,8 @@ def turn_table(segs, messages) -> list[dict]:
             turns.append(cur)
             cur = None
     lead = 0 if messages and messages[0].get("role") == "system" else 1      # render() adds an effort system turn first otherwise
+    if len(turns) != len(messages) + lead:
+        raise TurnMismatch(f"rendered turns ({len(turns)}) do not match the source messages ({len(messages)}) plus the effort turn ({lead})")
     for k, t in enumerate(turns):
         m = messages[k - lead] if 0 <= k - lead < len(messages) else None
         t["source_turn"] = None if m is None else m.get("turn", k - lead)
