@@ -15,7 +15,9 @@ What this folder tree is: the code a streaming worker runs for the top-1M tokeni
 - the dictionary archive `top1m-v5p-top1m-indic3-forced6-2026-12-06.tar.gz`: 6a97af187e332ba5f6a24a97c372bf62fc88524001cac106c6ee3d6a0de00714 (dictionary_sha256 12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584)
 - the encoder `supertok_enc` (v2, decode round-trip check): f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44
 
+- the plain byte table folder of the dictionary (`byte_table_lengths.u8`, `byte_table_bytes.bin`, `byte_table_offsets.u32`, `byte_table.sha256`; #1510), as a `.tar.gz` at `BYTE_TABLE_URI`. Its pin is the sha256 of its `byte_table.sha256` (`BYTE_TABLE_SHA256`; the pair for the dictionary is in `teams/06-performance/configs/mixture/byte_table_pins.json`, for indic3 `5e8ba010…`). `worker_bootstrap_top1m.sh` unpacks it to `$DEST/byte_table` and checks the pin and the three files; the shards stage gets `--byte-table <folder> --byte-table-sha256 <pin>` (both required, no defaults).
+
 ## Start
 1. `teams/01-data-a/pipeline/worker_bootstrap_top1m.sh` (fetch, verify, golden check, index warm-up; needs DICT_URI and ENC_URI).
-2. `teams/02-data-b/pipeline/start_workers.sh` (env: QUEUE STORE WORK_ROOT STAGES_TEMPLATE DICT_DIR ENCODER DATASET_VERSION; RUN and DICTIONARY_SHA256 default to the run of record and the frozen dictionary; WORK_ROOT must be below out/).
+2. `teams/02-data-b/pipeline/start_workers.sh` (env: QUEUE STORE WORK_ROOT STAGES_TEMPLATE DICT_DIR ENCODER DATASET_VERSION BYTE_TABLE_DIR BYTE_TABLE_SHA256; RUN and DICTIONARY_SHA256 default to the run of record and the frozen dictionary; WORK_ROOT must be below out/).
 3. The stage template is `teams/02-data-b/pipeline/stages_top1m.json`: clean (`--claim {claim}`), shards (`--no-f2 --rt-check`; no F2 by decision). The queue must come from this `stream_v1.py` (entries carry pack, split and claim_file) and have ONE file per part (`--part-bytes 0`, the default).

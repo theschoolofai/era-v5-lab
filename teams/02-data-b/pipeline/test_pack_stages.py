@@ -128,6 +128,54 @@ class PackStages(unittest.TestCase):
         self.assertEqual(shards[shards.index("--pack-table") + 1], "teams/01-data-a/shards/pack_table.json")
         self.assertIn("jobs/2026-12-07-corpus-v1-stream-v14/run_of_record", (HERE / "start_workers.sh").read_text(encoding="utf-8"))
 
+    def test_every_dictionary_shards_stage_passes_the_byte_table_as_template_variables_and_the_pin_is_the_committed_pair(self):
+        """--byte-table and --byte-table-sha256 are required in dictionary mode (#1536): no default anywhere, the pair of the
+        dictionary is the one in teams/06-performance/configs/mixture/byte_table_pins.json."""
+        files = [*HERE.glob("stages_top1m*.json"), *mk.OUT.glob("*.json"), REPO / "teams/04-ke2/txt_pieces/stages_txt_part_dictionary_nof2.json"]
+        self.assertGreater(len(files), 50)
+        for f in files:
+            shards = next(s for s in json.loads(f.read_text(encoding="utf-8"))["stages"] if s["name"] == "shards")["cmd"]
+            self.assertEqual(shards[shards.index("--byte-table") + 1], "<BYTE_TABLE_DIR>", f.name)
+            self.assertEqual(shards[shards.index("--byte-table-sha256") + 1], "<BYTE_TABLE_SHA256>", f.name)
+        pins = json.loads((REPO / "teams/06-performance/configs/mixture/byte_table_pins.json").read_text(encoding="utf-8"))
+        pair = pins["12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"]["byte_table_sha256"]
+        self.assertTrue(pair.startswith("5e8ba010"))
+        for name in ("teams/01-data-a/pipeline/WORKER_README_top1m.md",):
+            self.assertIn(pair[:8], (REPO / name).read_text(encoding="utf-8"))
+        script = (HERE / "start_workers.sh").read_text(encoding="utf-8")
+        self.assertIn('"${BYTE_TABLE_DIR:?', script)
+        self.assertIn('"${BYTE_TABLE_SHA256:?', script)
+        self.assertNotIn(pair, script)  # no default
+        boot = (REPO / "teams/01-data-a/pipeline/worker_bootstrap_top1m.sh").read_text(encoding="utf-8")
+        self.assertIn('"${BYTE_TABLE_URI:?}" "${BYTE_TABLE_SHA256:?}"', boot)
+        self.assertNotIn(pair, boot)
+
+    def test_start_workers_fills_the_byte_table_values_and_refuses_without_them(self):
+        import os
+        import shutil
+        import subprocess
+        work = REPO / "out" / f"test_bt_{os.getpid()}"
+        try:
+            work.mkdir(parents=True)
+            queue = work / "q.jsonl"
+            subprocess.run([sys.executable, "-I", "teams/02-data-b/pipeline/stream_v1.py", "make-queue", "--source-list", "teams/02-data-b/supply/source_list_v1_files.csv",
+                            "--pack", "ind-brx-sangraha-v", "--out", str(queue)], cwd=REPO, check=True, capture_output=True)
+            env = dict(os.environ, QUEUE=str(queue), STORE=str(work / "corpus/shared"), WORK_ROOT=str(work / "w"),
+                       STAGES_TEMPLATE="teams/02-data-b/pipeline/stages_packs/stages_top1m_ind-brx-sangraha-v.json", DICT_DIR="/d", ENCODER="/e",
+                       DATASET_VERSION="corpus-v1", SCRIPT_COMMIT="a" * 40, PREFIX="t", DRY="1", VCPU="2")
+            bad = subprocess.run(["bash", "teams/02-data-b/pipeline/start_workers.sh", "start", "1"], cwd=REPO, env=env, capture_output=True, text=True)
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("BYTE_TABLE_DIR", bad.stderr)
+            env.update(BYTE_TABLE_DIR="/bt", BYTE_TABLE_SHA256="b" * 64)
+            ok = subprocess.run(["bash", "teams/02-data-b/pipeline/start_workers.sh", "start", "1"], cwd=REPO, env=env, capture_output=True, text=True)
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            filled = json.loads((work / "w" / "stages_t.json").read_text(encoding="utf-8"))
+            shards = next(s for s in filled["stages"] if s["name"] == "shards")["cmd"]
+            self.assertEqual((shards[shards.index("--byte-table") + 1], shards[shards.index("--byte-table-sha256") + 1]), ("/bt", "b" * 64))
+        finally:
+            subprocess.run(["pkill", "-f", f"test_bt_{os.getpid()}"], capture_output=True)
+            shutil.rmtree(work, ignore_errors=True)
+
     def test_a_blocked_pack_has_no_stages_file_and_the_reason_names_the_column(self):
         for pack, row in TABLE.items():
             exists = (mk.OUT / f"stages_top1m_{pack}.json").exists()
