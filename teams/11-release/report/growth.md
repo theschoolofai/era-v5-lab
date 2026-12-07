@@ -162,7 +162,7 @@ Other study scores are not republished.
 | Transfer, depth and early findings | Architecture | [Study](../../05-architecture/lab5/growth/GROWTH_STUDY.md); [delivery record](../../05-architecture/lab5/growth/DT3_DELIVERY.md); #897; #1137 | Draft |
 | Loss and recovery checks | Architecture | [Recovery record](../../05-architecture/lab5/readiness_r2/README.md); [evidence](../../05-architecture/lab5/readiness_r2/cpu_report.json); #1299 | Draft |
 | Carried expert expansion | Architecture, KE2 | [Carry record](../../05-architecture/lab5/readiness_r2/EXPERT_96_384.md); [evidence](../../05-architecture/lab5/readiness_r2/expert_96_384_cpu.json); #1396; #1423; #1431 | Draft |
-| Warm-up and native restart | Architecture | [Warm-up](../../05-architecture/lab5/growth/RUN3_LR_RESULTS.md); [qualification](../../05-architecture/lab5/growth/RECOVERY_EVIDENCE.md) | Draft |
+| Learning-rate reset, warm-up and native restart | Architecture | [Reset handoff](../../05-architecture/lab5/growth/LR_RESET_HANDOFF.md); [warm-up results](../../05-architecture/lab5/growth/RUN3_LR_RESULTS.md); [qualification](../../05-architecture/lab5/growth/RECOVERY_EVIDENCE.md); [#897](https://github.com/theschoolofai/era-v5-lab/pull/897) | Draft |
 | Supporting router and context evidence | Architecture | [Router comparison](../../05-architecture/lab5/router_adamw/README.md); [sequence study](../../05-architecture/lab5/sequence_length/README.md); [context tests](../../05-architecture/lab5/long_context/README.md) | Draft; separate scope |
 | Production stages and execution | Architecture | [text: waiting for TSAI] | Placeholder |
 
