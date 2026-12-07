@@ -19,6 +19,7 @@ LIVE_MARKERS = (
     "<|im_start|>", "<|im_end|>", "<|think|>", "<|/think|>", "<|tool_call|>", "<|/tool_call|>", "<|tool_result|>", "<|/tool_result|>",
     "<|endoftext|>", "<|fim_prefix|>", "<|fim_middle|>", "<|fim_suffix|>", "<|fim_pad|>", "<|file_sep|>", "<|repo_name|>",
 )
+_HEADER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\n")   # the role line that follows <|im_start|>
 RESERVED_PLAIN = ("<|subagent_call|>", "<|subagent_return|>")
 
 
@@ -65,11 +66,28 @@ class ChatSplicer:
             out.append(("marker", part) if part in self.markers else ("text", part))
         return out
 
+    def segments(self, text: str) -> list[tuple[str, str]]:
+        """The structural segmentation of a text: marker pieces, and text pieces cut at the end of every turn header.
+        [("marker", "<|im_start|>"), ("text", "assistant\\n"), ("text", "body"), ("marker", "<|im_end|>"), ...].
+        It depends on the text alone, never on which turns are loss targets (PT-003): the ids of a text are one fixed sequence and a
+        mask is applied to them afterwards. The header cut is also the cut a rollout has (prompt ids, then sampled ids)."""
+        out, after_start = [], False
+        for kind, p in self.split(text):
+            if kind == "text" and after_start:
+                m = _HEADER.match(p)
+                if m and m.end() < len(p):
+                    out += [("text", p[: m.end()]), ("text", p[m.end():])]
+                    after_start = False
+                    continue
+            out.append((kind, p))
+            after_start = kind == "marker" and p == "<|im_start|>"
+        return out
+
     def encode(self, text: str) -> np.ndarray:
         return self.encode_batch([text])[0]
 
     def encode_batch(self, texts: Sequence[str]) -> list[np.ndarray]:
-        pieces = [self.split(t) for t in texts]
+        pieces = [self.segments(t) for t in texts]
         flat = [p for ps in pieces for kind, p in ps if kind == "text"]
         enc = iter(self.encode_fn(flat) if flat else [])
         out = []
@@ -98,23 +116,22 @@ class ChatSplicer:
         return "".join(out)
 
     def encode_with_mask(self, text: str, spans: Sequence[tuple[int, int]]) -> tuple[np.ndarray, np.ndarray]:
-        """ids and a 0/1 mask. spans are character ranges of the train spans in text (convert.train_spans). A text piece that
-        straddles a span edge ('assistant\\n' + body) is cut at the edge first, so the mask is exact; an RL rollout has the same cut
-        (prompt ids, then sampled ids). Same rule as convert.token_mask: 1 only if the piece lies fully inside one span.
-        Found by KE2's GPU smoke: without the cut, the straddling piece comes out all 0 and the answer is not trained."""
+        """ids and a 0/1 mask. The ids are exactly encode(text): the segmentation is structural (segments), and the mask is applied
+        afterwards. spans are character ranges of the train spans in text (convert.train_spans: an assistant body plus its <|im_end|>);
+        both edges of every span must lie on a segment boundary, else ValueError (a span edge inside a segment would need a cut that
+        changes the ids). A token is 1 only if its segment lies fully inside one span (the rule of convert.token_mask)."""
         import bisect
         spans = sorted((int(a), int(b)) for a, b in spans)
         starts = [a for a, _ in spans]
-        cuts = sorted({c for a, b in spans for c in (a, b)})
         pieces, pos = [], 0
-        for kind, p in self.split(text):
-            a, b = pos, pos + len(p)
-            pos = b
-            if kind == "marker":
-                pieces.append((kind, p, a, b))
-                continue
-            edges = [a] + [c for c in cuts if a < c < b] + [b]
-            pieces.extend(("text", text[x:y], x, y) for x, y in zip(edges, edges[1:]))
+        for kind, p in self.segments(text):
+            pieces.append((kind, p, pos, pos + len(p)))
+            pos += len(p)
+        edges = {a for _, _, a, _ in pieces} | {b for _, _, _, b in pieces}
+        for a, b in spans:
+            for e in (a, b):
+                if e not in edges:
+                    raise ValueError(f"span edge {e} is not on a structural boundary of the text; selecting it would change the ids")
         texts = [p for k, p, _, _ in pieces if k == "text"]
         enc = iter(self.encode_fn(texts) if texts else [])
         ids: list[int] = []

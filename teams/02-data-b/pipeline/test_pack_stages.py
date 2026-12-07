@@ -24,7 +24,7 @@ import pyarrow.parquet as pq  # noqa: E402
 TABLE = json.loads(mk.TABLE.read_text(encoding="utf-8"))["packs"]
 SOURCE_LIST = {r["pack_id"]: r for r in csv.DictReader((HERE.parent / "supply" / "source_list_v1.csv").open(encoding="utf-8", newline=""))}
 PACK_TABLE = json.loads((REPO / "teams/01-data-a/shards/pack_table.json").read_text(encoding="utf-8"))["packs"]
-spec = importlib.util.spec_from_file_location("clean_v14", REPO / "teams/01-data-a/spec_v1_4/clean.py")
+spec = importlib.util.spec_from_file_location("clean_v15", REPO / "teams/01-data-a/spec_v1_5/clean.py")
 clean = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(clean)
 
@@ -109,10 +109,10 @@ class PackStages(unittest.TestCase):
         """teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record: what provenance.load_streamed reads next to --manifest."""
         import hashlib
         run = REPO / "teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record"
-        clean_sha = hashlib.sha256((REPO / "teams/01-data-a/spec_v1_4/clean.py").read_bytes()).hexdigest()
+        clean_sha = hashlib.sha256((REPO / "teams/01-data-a/spec_v1_5/clean.py").read_bytes()).hexdigest()
         pins = json.loads((HERE / "pins_v1.json").read_text(encoding="utf-8"))["pins"]
         cfg = json.loads((run / "cfg" / "clean.json").read_text(encoding="utf-8"))
-        self.assertEqual((cfg["clean"], cfg["clean_sha256"], cfg["minhash"]), ("teams/01-data-a/spec_v1_4/clean.py", clean_sha, True))
+        self.assertEqual((cfg["clean"], cfg["clean_sha256"], cfg["minhash"]), ("teams/01-data-a/spec_v1_5/clean.py", clean_sha, False))
         self.assertEqual(pins["cleaner_sha256"], clean_sha)
         manifest = json.loads((run / "pipeline_manifest.json").read_text(encoding="utf-8"))
         self.assertEqual((manifest["tool"], manifest["stages"], manifest["checks"]), ("run_pipeline.py", [], []))

@@ -263,6 +263,54 @@ def nemotron_chat(row: dict) -> list[dict]:
     return messages
 
 
+def _literal_turn_mask(row: dict, n_turns: int, roles: list[str]) -> list[bool]:
+    """metadata.train_turns_mask of a Chat-v4 row as booleans, one per ORIGINAL message. Fails closed (Skip): missing, not a list,
+    wrong length, an entry that is not a literal boolean (True/False, or the integers 1/0), or a non-assistant turn marked as a target."""
+    meta = row.get("metadata")
+    mask = meta.get("train_turns_mask") if isinstance(meta, dict) else None
+    if not isinstance(mask, list):
+        raise Skip("train_turns_mask missing or not a list")
+    if len(mask) != n_turns:
+        raise Skip(f"train_turns_mask has {len(mask)} entries for {n_turns} messages")
+    out = []
+    for i, (m, role) in enumerate(zip(mask, roles)):
+        if m is True or m is False:
+            flag = m
+        elif type(m) is int and m in (0, 1):
+            flag = bool(m)
+        else:
+            raise Skip(f"train_turns_mask[{i}] is not a boolean ({m!r})")
+        if flag and role != "assistant":
+            raise Skip(f"train_turns_mask[{i}] marks a {role} turn as a target")
+        out.append(flag)
+    return out
+
+
+def nemotron_chat_v4(row: dict) -> list[dict]:
+    """Nemotron Chat-v4: nemotron_chat plus the source turn mask. Every message keeps `turn`, its ORIGINAL index in row["messages"]
+    (None for a message the adapter injects: the tools system turn); every assistant message carries `train`, the source mask value.
+    The empty-system drop and the tools insert shift the rendered position of a turn, never its identity."""
+    source = row["messages"]
+    flags = _literal_turn_mask(row, len(source), [m["role"] for m in source])
+    kept: list[tuple[int, dict]] = []
+    messages = nemotron_chat({**row, "messages": source, "tools": None})
+    # nemotron_chat drops empty system turns only, so the kept originals are the others in order
+    originals = [i for i, m in enumerate(source) if not (m["role"] == "system" and not _text(m.get("content")).strip())]
+    if len(originals) != len(messages):
+        raise Skip("adapter and source turns disagree")
+    for i, m in zip(originals, messages):
+        m["turn"] = i
+        if m["role"] == "assistant":
+            m["train"] = flags[i]
+    if row.get("tools"):
+        tools = tools_json(row["tools"])
+        if messages and messages[0]["role"] == "system":
+            messages[0] = {**messages[0], "content": f"{messages[0]['content']}\n\nTools:\n{tools}"}
+        else:
+            messages.insert(0, {"role": "system", "content": f"Tools:\n{tools}", "turn": None})
+    return messages
+
+
 def xlam_function_calling(row: dict) -> list[dict]:
     """Salesforce xLAM: `query`, `tools` and `answers` (the last two are JSON text). One user turn, one assistant turn of tool calls."""
     try:
@@ -605,6 +653,12 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-dolly-15k": (dolly, "", ("file", "databricks-dolly-15k.jsonl"), None, ""),
 }
 
+CHAT_V4_SET = "sft-chat-nemotron-chat-v4"
+CHAT_V4_ENTRY = (nemotron_chat_v4, "uuid", ("file", "data/train.jsonl"), None,
+                 "rows with metadata.train_turns_mask only; a missing or malformed mask refuses the row")
+if LICENCE_TABLE.exists() and f"| {CHAT_V4_SET} |" in LICENCE_TABLE.read_text(encoding="utf-8"):
+    ADAPTERS[CHAT_V4_SET] = CHAT_V4_ENTRY   # registered only once its Stage 1 licence row exists (convert refuses a set without one)
+
 
 # --- licence table ---------------------------------------------------------------------------
 
@@ -627,10 +681,12 @@ def check_allowed(row: dict) -> None:
 
 # --- one row -> one sample -------------------------------------------------------------------
 
-def train_spans(text: str) -> list[tuple[int, int]]:
+def train_spans(text: str, messages: list[dict] | None = None) -> list[tuple[int, int]]:
     """Character spans SFT trains on: each assistant body plus its <|im_end|>.
 
-    Content can never hold a chat marker (render rejects it), so the markers are unambiguous.
+    Content can never hold a chat marker (render rejects it), so the markers are unambiguous. With `messages`, an assistant message
+    whose `train` is False (a Chat-v4 source turn the mask excludes) stays in the text as context and gets no span; the i-th span
+    belongs to the i-th assistant message, whatever the system turns the adapter dropped or injected.
     """
     spans, pos = [], 0
     while (start := text.find(ASSISTANT_HEAD, pos)) >= 0:
@@ -638,6 +694,11 @@ def train_spans(text: str) -> list[tuple[int, int]]:
         end = text.index(T["im_end"], start) + len(T["im_end"])
         spans.append((start, end))
         pos = end
+    if messages is not None:
+        owners = [m for m in messages if m.get("role") == "assistant"]
+        if len(owners) != len(spans):
+            raise Skip("assistant spans do not match the assistant messages")
+        spans = [sp for sp, m in zip(spans, owners) if m.get("train", True)]
     return spans
 
 
@@ -653,6 +714,34 @@ def token_mask(spans: list[tuple[int, int]], offsets: list[tuple[int, int]]) -> 
         i = bisect.bisect_right(starts, start) - 1
         mask.append(int(start < end and i >= 0 and end <= spans[i][1]))
     return mask
+
+
+OVERLENGTH = "overlength: more tokens than the profile"
+
+
+def admit_structure(messages: list[dict], spans: list[tuple[int, int]]) -> None:
+    """Admission before encoding (PT-010): the row must have an assistant turn, at least one selected target, and every selected
+    assistant turn must be complete: a body, or tool calls (a closed reasoning block alone, with an empty final answer, is not an answer).
+    Raises Skip with one stable reason per case, so the manifest counts them."""
+    assistants = [m for m in messages if m.get("role") == "assistant"]
+    if not assistants:
+        raise Skip("no assistant turn")
+    if not spans:
+        raise Skip("no eligible target")
+    if any(end - start == len(T["im_end"]) for start, end in spans):
+        raise Skip("empty assistant turn")
+    for m in assistants:
+        if m.get("train", True) and not (str(m.get("content") or "").strip() or m.get("tool_calls")):
+            raise Skip("reasoning without a final answer" if m.get("think") else "empty assistant turn")
+
+
+def admit_encoded(n_tokens: int, n_target: int, max_len: int | None) -> None:
+    """Admission after final encoding (PT-010): positive target tokens, and the whole sequence inside the profile length. An
+    overlength example is refused whole, never cut. max_len None means the caller declared no profile (no length gate)."""
+    if n_target <= 0:
+        raise Skip("no target tokens after encoding")
+    if max_len is not None and n_tokens > max_len:
+        raise Skip(OVERLENGTH)
 
 
 def pick_effort(trace_tokens: int) -> str:
@@ -687,9 +776,8 @@ def finish_row(messages: list[dict], segment_tokens: Iterable[int]) -> tuple[str
         text.encode("utf-8")
     except UnicodeEncodeError:
         raise Skip("text has a lone surrogate (not valid UTF-8)") from None
-    spans = train_spans(text)
-    if any(end - start == len(T["im_end"]) for start, end in spans):
-        raise Skip("empty assistant turn")
+    spans = train_spans(text, messages)
+    admit_structure(messages, spans)
     return effort, text, spans
 
 
@@ -702,7 +790,8 @@ CHUNK_ROWS = 32  # rows tokenised per `encode_batch` call (the Rust tokenizer sp
 
 
 def convert(
-    set_id: str, rows: Iterable[dict], limit: int | None, tokenizer_path: str | None, first_index: int = 0, sink=None, progress=None
+    set_id: str, rows: Iterable[dict], limit: int | None, tokenizer_path: str | None, first_index: int = 0, sink=None, progress=None,
+    max_len: int | None = None, no_length_gate: bool = False,
 ) -> tuple[list[str], dict]:
     """Convert up to `limit` selected rows. Returns (JSONL lines, manifest).
 
@@ -721,6 +810,15 @@ def convert(
     check_allowed(meta)
     adapter, id_field, _, select, select_note = ADAPTERS[set_id]
     drop = team1_drop_ids(set_id)
+    encoding_route = bool(tokenizer_path)
+    if no_length_gate and max_len is not None:
+        raise ValueError("give max_len or no_length_gate, not both")
+    if no_length_gate and not encoding_route:
+        raise ValueError("no_length_gate has no meaning without a tokenizer or a codec")
+    if max_len is not None and not encoding_route:
+        raise ValueError("max_len needs a tokenizer or a codec to count tokens (admission runs on the final ids)")
+    if encoding_route and max_len is None and not no_length_gate:
+        raise ValueError("max_len is required when ids are produced: give the profile length, or no_length_gate=True to declare none")
     if tokenizer_path:
         from tokenizers import Tokenizer
 
@@ -746,6 +844,7 @@ def convert(
     scanned = taken = tokens = trained = 0
     last_report = time.monotonic()
     source = iter(enumerate(rows))
+    turn_ids: dict[int, list | None] = {}   # row index -> ORIGINAL source indices of the assistant turns that are targets (Chat-v4)
     finished = False
     while not finished:
         chunk: list[tuple[int, dict]] = []
@@ -776,6 +875,7 @@ def convert(
                     messages = adapter(row)
                 except (KeyError, TypeError, AttributeError) as exc:
                     raise Skip(f"missing or malformed field ({type(exc).__name__})") from None
+                turn_ids[index] = [m.get("turn") for m in messages if m["role"] == "assistant" and m.get("train", True)] if any("turn" in m for m in messages) else None
                 prepared.append((index, row, messages, prepare_row(messages), None))
             except Skip as exc:
                 prepared.append((index, row, None, [], str(exc)))
@@ -796,15 +896,24 @@ def convert(
                 skipped[reason] += 1
                 continue
             effort, text, spans = done
+            enc = next(encodings) if tok else None
+            if enc is not None:                      # final encoding first, then admission (PT-010)
+                row_mask = token_mask(spans, enc.offsets)
+                try:
+                    admit_encoded(len(enc.ids), sum(row_mask), max_len)
+                except Skip as exc:
+                    skipped[str(exc)] += 1
+                    continue
             efforts[effort] += 1
             sample = {"id": f"{set_id}/{first_index + index}", "set": set_id}
             if id_field:
                 sample["source_id"] = row.get(id_field)
             sample.update(effort=effort, text=text, train_spans=[list(s) for s in spans])
+            if turn_ids.get(index) is not None:
+                sample["train_turns"] = turn_ids[index]
             if tok:
-                enc = next(encodings)
                 sample["input_ids"] = enc.ids
-                sample["loss_mask"] = token_mask(spans, enc.offsets)
+                sample["loss_mask"] = row_mask
                 tokens += len(enc.ids)
                 trained += sum(sample["loss_mask"])
             line = json.dumps(sample, ensure_ascii=False) + "\n"
@@ -825,6 +934,7 @@ def convert(
         "content_sha256": digest.hexdigest(),
         "effort_counter": counter,
         "selection": select_note or "all rows",
+        "max_len": max_len,
     }
     if tok:
         manifest["tokens"], manifest["trained_tokens"] = tokens, trained
@@ -1103,6 +1213,8 @@ def main() -> None:
     ap.add_argument("--hf-offset", type=int, default=0)
     ap.add_argument("--limit", type=int, help="stop after this many selected rows")
     ap.add_argument("--tokenizer", help="tokenizer.json for real token counts, input_ids and loss_mask")
+    ap.add_argument("--max-len", type=int, default=None, help="profile length: a row with more tokens after final encoding is refused whole (required with --tokenizer unless --no-length-gate; refused without one)")
+    ap.add_argument("--no-length-gate", action="store_true", help="declare that no profile length applies (with --tokenizer)")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--file-spec", help="with --hf-file: read this file (or `a|b` list) instead of the set's whole source")
     ap.add_argument("--index-base", type=int, help="ids start at <set>/<this number> (for parallel runs on file groups)")
@@ -1143,13 +1255,13 @@ def main() -> None:
 
     if a.roll_mb:
         sink = RollingSink(a.out, a.roll_mb)
-        _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report)
+        _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate)
         sink.close()
         manifest["parts"] = [p.name for p in sink.parts]
         manifest_path = Path(f"{a.out}.manifest.json")
     else:
         with open(a.out, "w", encoding="utf-8", newline="") as sink:
-            _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report)
+            _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate)
         manifest_path = Path(f"{a.out}.manifest.json")
     report(manifest["rows_scanned"], manifest["rows"])
     manifest["input"] = where

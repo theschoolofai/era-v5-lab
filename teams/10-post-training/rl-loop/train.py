@@ -125,7 +125,9 @@ from torch import no_grad  # decorator without a dot: pr-guard reads '+@a.b' as 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import capability_gate  # noqa: E402
 import grpo  # noqa: E402
+import rl_guards  # noqa: E402
 import heldout  # noqa: E402
 import lora_sync_guard  # noqa: E402
 import quant_objective  # noqa: E402
@@ -281,7 +283,7 @@ def stdio_task(tcfg: dict, tokenizer, pool=None):
     rl-data/stdio_check.py (Docker, or G10_STDIO_RUNNER=local where Docker is absent, e.g. Modal).
 
     task: {kind: stdio, tasks: <jsonl>, train_ids: <file>, heldout_ids: <file>}
-    require_verifier runs known-answer checks and treats runner failures as errors for the job.
+    The known-answer preflight and the runner-failure errors are always on (an infrastructure outcome is never a reward).
     The prompt is the record's human-written statement as the user message. No instruction text is added: the team
     has not written one, and assistant-written text may not become RL prompts (TSAI 3 Nov rule).
     """
@@ -305,15 +307,17 @@ def stdio_task(tcfg: dict, tokenizer, pool=None):
         return [(i, by_id[i]["statement"]) for i in ids]
 
     reasons, lock = collections.Counter(), threading.Lock()
-    require_verifier = bool(tcfg.get("require_verifier", False))
+    if tcfg.get("require_verifier", True) is not True:  # known-answer preflight and runner-failure errors are not optional (audit PT-015)
+        raise ValueError("task.require_verifier cannot be turned off: an infrastructure failure must never be scored as a wrong answer")
+    require_verifier = True
 
     def score_stdio(samples):
         results = pool.score(samples) if pool is not None else [sc.score(record, text) for record, text in samples]
         buckets = [reason_bucket(result) for result in results]
         if require_verifier:
             for result, bucket in zip(results, buckets):
-                # "timeout on a test" is a candidate timeout; "timeout" is the outer runner deadline.
-                if bucket == "runner_failure" or result.get("reason") == "timeout":
+                # "timeout on a test" is a candidate timeout (a model outcome); exactly "timeout" is the outer runner deadline.
+                if bucket in ("runner_failure", "outer_timeout"):
                     raise RuntimeError(f"stdio verifier runner failed: {result.get('reason', 'unknown reason')}")
         return results, buckets
 
@@ -350,6 +354,8 @@ def reason_bucket(r: dict) -> str:
     if r.get("reward") == 1:
         return "pass"
     why = str(r.get("reason", ""))
+    if why == "timeout":
+        return "outer_timeout"  # the runner's own deadline: infrastructure, not the candidate
     if why.startswith("wrong answer"):
         return "wrong_answer"
     if why.startswith("timeout"):
@@ -394,8 +400,39 @@ def _file_or_value(v):
     return v
 
 
+def _hash_files(v):
+    """v with every string that names a file replaced by that file's sha256 (recursively through dicts and lists)."""
+    if isinstance(v, dict):
+        return {k: _hash_files(x) for k, x in sorted(v.items())}
+    if isinstance(v, (list, tuple)):
+        return [_hash_files(x) for x in v]
+    return _file_or_value(v)
+
+
+def _tokenizer_sha256(tok) -> str | None:
+    """Content identity of a tokenizer object: vocabulary (token -> id), chat template, special-token map and eos id."""
+    if tok is None:
+        return None
+    vocab = tok.get_vocab() if hasattr(tok, "get_vocab") else None
+    payload = {"class": type(tok).__name__, "vocab": sorted(vocab.items()) if vocab else None,
+               "chat_template": getattr(tok, "chat_template", None), "special": getattr(tok, "special_tokens_map", None),
+               "eos": getattr(tok, "eos_token_id", None)}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def protocol_identity(mcfg: dict, policy, tok, adapter) -> dict:
+    """The resolved protocol a rollout and its log-probabilities depend on: the whole model block (stop_token, stop_token_id,
+    stop_at_eos, effort, adapter_config with its files hashed), the stop id actually used, the tokenizer's content hash and,
+    for a Team 5 adapter, the tokenizer sha256 in its manifest. A saved state is continued only when all of it is equal."""
+    out = {"model_config": _hash_files(mcfg), "stop_id": policy.eos_id, "tokenizer_sha256": _tokenizer_sha256(tok)}
+    if adapter is not None:
+        out["adapter_tokenizer_sha256"] = adapter.manifest["tokenizer"]["sha256"]
+        out["adapter_status"] = getattr(adapter, "status", None)
+    return out
+
+
 def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None = None,
-                   keep_zero_identity: dict | None = None) -> dict:
+                   keep_zero_identity: dict | None = None, protocol: dict | None = None) -> dict:
     """What must match for a saved state to be continued. `steps`, deadlines and paths may differ between calls."""
     t = cfg["train"]
     keys = ("algo", "k", "max_new", "temperature", "lr", "prompts_per_step", "ppo_epochs", "trainable", "tr_epsilon",
@@ -420,6 +457,8 @@ def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None 
         keys += ("optimizer", "muon_lr")
     if t.get("algo") == DECOUPLED_V1:  # its IS weight is part of the objective (train() resolves the defaults into t)
         keys += ("tis_clip", "tis_mode")
+    if t.get("tis_clip") is not None and t.get("algo") != DECOUPLED_V1:  # the sampling correction of the ordinary algorithms
+        keys += ("tis_clip", "tis_mode")
     if t.get("route_replay"):  # opt-in; false or absent keeps the identities runs had before the option existed
         keys += ("route_replay",)
     model = {k_: cfg["model"].get(k_) for k_ in ("kind", "path", "dtype", "config")}
@@ -431,10 +470,13 @@ def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None 
     if keep_zero_identity is not None:
         train["keep_zero"] = keep_zero_identity
     names = "\n".join(f"{n}:{tuple(p_.shape)}" for n, p_ in trainable_named)
-    return {"version": STATE_VERSION, "seed": int(cfg.get("seed", 1234)), "model": model,
-            "task": {k_: _file_or_value(v) for k_, v in sorted(cfg["task"].items())},
-            "train": train,
-            "trainable_sha256": hashlib.sha256(names.encode()).hexdigest()}
+    ident = {"version": STATE_VERSION, "seed": int(cfg.get("seed", 1234)), "model": model,
+             "task": {k_: _file_or_value(v) for k_, v in sorted(cfg["task"].items())},
+             "train": train,
+             "trainable_sha256": hashlib.sha256(names.encode()).hexdigest()}
+    if protocol is not None:  # a state saved before the protocol was recorded has no such key and is refused by load_state
+        ident["protocol"] = protocol
+    return ident
 
 
 def save_state(state_dir: Path, step: int, payload: dict, keep: int = 2) -> dict:
@@ -1085,6 +1127,7 @@ def check_vllm_sync_dt(policy, vllm, prompts, dtmask, model, max_new: int = 16) 
 
 
 def train(cfg: dict) -> dict:
+    capability_gate.check_capabilities(cfg)  # single-turn synchronous only; refused before anything is created
     seed = int(cfg.get("seed", 1234))
     random.seed(seed)
     torch.manual_seed(seed)
@@ -1195,6 +1238,7 @@ def train(cfg: dict) -> dict:
         vllm = rollout.VLLMSampler(cfg["model"]["path"], seed=seed, **t.get("vllm", {}))
     policy, tok = build_model(cfg["model"], device)
     init_state_info = None
+    behavior_sha = capability_gate.behavior_identity(cfg, policy.eos_id, sampler_kind)  # frozen for the run (synchronous: one version per step)
     if cfg["model"].get("init_state"):  # a trained state dict (e.g. SFT output) for the same architecture
         from safetensors.torch import load  # noqa: PLC0415
         ip = Path(cfg["model"]["init_state"])
@@ -1412,7 +1456,7 @@ def train(cfg: dict) -> dict:
     if state_dir is not None:
         identity = state_identity(
             cfg, trainable_named, init_state_sha256=init_state_info["sha256"] if init_state_info else None,
-            keep_zero_identity=kz_identity,
+            keep_zero_identity=kz_identity, protocol=protocol_identity(cfg["model"], policy, tok, adapter),
         )
         resumed = load_state(state_dir, identity)
     quant_stop = resumed.get("quant_stop") if resumed is not None else None  # a stop stays after a restart
@@ -1670,6 +1714,7 @@ def train(cfg: dict) -> dict:
         if route_replay and sampler_kind == "quant":
             rr_copy["want"] = True
         rolls = sampler.sample(batch, k, max_new, temperature, gen)
+        rl_guards.check_rollouts(rolls, batch, k)
         if rr_copy.get("want"):  # the copy's routes from its rollout_lp forwards: one per prompt, in prompt order
             rr_copy["want"] = False
             got_ = rr_copy.pop("routes", [])
@@ -1681,6 +1726,7 @@ def train(cfg: dict) -> dict:
                 if getattr(r_, "routes", None) is None:
                     r_.routes = g_
         times["rollout"] = clock() - c0
+        step_ids_sha = capability_gate.sampled_ids_sha256(batch, rolls)  # the exact sampled ids of this step, before anything can touch them
         quant_rec = {}
         if quant_cfg is not None:  # of this step's training rollout (evaluations sample again later)
             quant_rec = {"quant_scheme": quant_cfg["scheme"], "quant_refresh_s": round(sampler.last["refresh_s"], 4),
@@ -1789,6 +1835,13 @@ def train(cfg: dict) -> dict:
         step_flip = step_top1 = step_mass = None
         grad_norm = None
         v1_rec = {}
+        n_real = 0
+        if not v1:  # every ordinary algorithm: finite old/reference log-probabilities on real tokens, and a step needs real tokens
+            n_real = int(sum(g_[1].sum() for g_ in groups)) if groups else 0
+            for g_ in groups:
+                for lp_ in (g_[3], g_[4]):
+                    if lp_ is not None and not bool(torch.isfinite(torch.where(g_[1], lp_, 0.0)).all()):
+                        raise ValueError("non-finite old or reference log-probability on a real action token")
         if v1:
             stats = {}
             n_tok = int(sum(g_[1].sum() for g_ in groups)) if groups else 0  # batch-global T (one host sync)
@@ -1873,7 +1926,7 @@ def train(cfg: dict) -> dict:
                 v1_rec["epochs"] = epochs
         elif v1:
             pass  # every group dropped, or kept groups without a real token: no zero_grad, no step, no state
-        elif groups:
+        elif groups and n_real > 0:  # no real action token in the kept groups: no backward, no optimizer step
             if log_routing:
                 g = groups[0]
                 fmask = routing.completion_positions(g[5], g[1])
@@ -1940,7 +1993,9 @@ def train(cfg: dict) -> dict:
                                              f"(floor {lora_floor:.0%}): most of it is below W's bf16 rounding step, "
                                              "and the trainer's bf16 forward rounds a small update too, so raise the "
                                              "lr", "step": step}), flush=True)
-        rec = {"step": step, "train_reward": sum(rewards_all) / len(rewards_all), "groups_used": len(groups),
+        rec = {"step": step, "policy_version": step - 1, "behavior_sha256": behavior_sha,
+               "rollout_ids_sha256": step_ids_sha,
+               "train_reward": sum(rewards_all) / len(rewards_all), "groups_used": len(groups),
                "groups_dropped": dropped, "loss": loss_val, **stats, **v1_rec, **kz_rec,
                "sampled_tokens": sampled_tokens,
                "rollout_tokens_per_s": round(sampled_tokens / max(times["rollout"], 1e-9), 1),

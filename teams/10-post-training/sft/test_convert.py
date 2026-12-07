@@ -316,7 +316,7 @@ def test_tokenizer_path_writes_ids_and_mask(tmp_path):
     tok.train_from_iterator(["def add(a, b): return a + b", "Write add."], trainer)
     path = tmp_path / "tokenizer.json"
     tok.save(str(path))
-    lines, manifest = convert.convert("sft-code-swe-rebench-openhands", [SWE], None, str(path))
+    lines, manifest = convert.convert("sft-code-swe-rebench-openhands", [SWE], None, str(path), no_length_gate=True)
     sample = json.loads(lines[0])
     assert tok.decode(sample["input_ids"], skip_special_tokens=False) == sample["text"]
     assert len(sample["loss_mask"]) == len(sample["input_ids"]) == manifest["tokens"]

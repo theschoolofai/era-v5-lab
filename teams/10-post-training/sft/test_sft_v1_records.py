@@ -72,7 +72,7 @@ AGENT = {"uuid": "u1", "tools": [{"name": "f", "parameters": {}}], "messages": [
 def _write_rows(toy, set_id, rows, tmp_path, limit=None):
     out = tmp_path / "o.jsonl"
     with open(out, "w", encoding="utf-8") as sink:
-        _, manifest = convert.convert(set_id, rows, limit, toy, 0, sink)
+        _, manifest = convert.convert(set_id, rows, limit, toy, 0, sink, no_length_gate=True)
     return out, manifest
 
 
@@ -349,7 +349,7 @@ def _make_full_output(toy, tmp_path, n_rows=7, rows_per_part=3):
 
     set_id, repo = "sft-code-commitpackft", "bigcode/commitpackft"
     rows = [dict(COMMIT, commit=f"c{i}", response=f"def f{i}(a):\n    return a + {i}\n") for i in range(n_rows)]
-    lines, manifest = convert.convert(set_id, rows, None, toy)
+    lines, manifest = convert.convert(set_id, rows, None, toy, no_length_gate=True)
     out_dir = tmp_path / "full" / set_id
     out_dir.mkdir(parents=True)
     names = []

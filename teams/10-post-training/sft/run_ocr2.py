@@ -305,7 +305,7 @@ def _work_rendered(cfg, shard_id, shard_dir, tmp, entry_path, done):
     joined = shard_dir / "join" / "joined.jsonl"
     out = tmp / "rendered.jsonl"
     _tool([sys.executable, HERE / "convert.py", "--set", SET_ID, "--input", joined, "--index-base",
-           done["joined"]["counts"]["index_base"], "--tokenizer", cfg["tokenizer_path"], "--out", out], "convert.py")
+           done["joined"]["counts"]["index_base"], "--tokenizer", cfg["tokenizer_path"], "--no-length-gate", "--out", out], "convert.py")
     manifest = json.loads(Path(f"{out}.manifest.json").read_text(encoding="utf-8"))
     eligible = done["joined"]["counts"]["eligible_joined"]
     ids = _ids(out, _sidecar(shard_dir / "join" / "joined.sidecar.jsonl"), "rendered file")
