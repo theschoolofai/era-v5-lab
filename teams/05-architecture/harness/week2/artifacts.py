@@ -217,25 +217,18 @@ class Artifacts:
         listed = read_duplicate_rows(duplicate_rows)
         repeats = repeated_rows(data, offsets)
         if listed != repeats:
-            name = Path(duplicate_rows).name
+            # Every message starts with the two counts: Team 9's val_bpb test matches that phrase.
+            counts = f"{Path(duplicate_rows).name} lists {len(listed):,} repeated rows, the table has {len(repeats):,}"
             for (lid, lf), (rid, rf) in zip(listed, repeats):
                 if (lid, lf) != (rid, rf):
-                    raise ValueError(
-                        f"{name} disagrees with the table at id {lid} "
-                        f"(listed first_id {lf}, table first_id {rf}); "
-                        f"lists {len(listed):,} repeated rows, the table has {len(repeats):,}"
-                    )
+                    if lid == rid:
+                        raise ValueError(
+                            f"{counts}; it disagrees with the table at id {lid} (listed first_id {lf}, table first_id {rf})"
+                        )
+                    raise ValueError(f"{counts}; it lists id {lid} where the table's next repeated row is id {rid}")
             if len(listed) < len(repeats):
-                mid, _ = repeats[len(listed)]
-                raise ValueError(
-                    f"{name} lists {len(listed):,} repeated rows, the table has {len(repeats):,}; "
-                    f"missing id {mid}"
-                )
-            mid, _ = listed[len(repeats)]
-            raise ValueError(
-                f"{name} lists {len(listed):,} repeated rows, the table has {len(repeats):,}; "
-                f"extra id {mid}"
-            )
+                raise ValueError(f"{counts}; missing id {repeats[len(listed)][0]}")
+            raise ValueError(f"{counts}; extra id {listed[len(repeats)][0]}")
         listing_sha = check_plain_table_listing(folder, len(lengths))
         # The same (V, pos_dim) uint8 rows and int16 lengths as Team 4's raw .npz of this table.
         self.pos_dim = pos_dim

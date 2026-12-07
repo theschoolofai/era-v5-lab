@@ -200,6 +200,7 @@ class PlainByteTableTests(unittest.TestCase):
             "one missing": ([(5, 0)], r"lists 1 repeated rows, the table has 2; missing id 9"),
             "one extra": (REPEATS + [(8, 0)], r"lists 3 repeated rows, the table has 2; extra id 8"),
             "wrong first id": ([(5, 0), (9, 0)], r"disagrees with the table at id 9 \(listed first_id 0, table first_id 1\)"),
+            "first repeat missing": ([(9, 1)], r"lists 1 repeated rows, the table has 2; it lists id 9 where the table's next repeated row is id 5"),
         }
         for name, (pairs, message) in cases.items():
             with self.subTest(name):
