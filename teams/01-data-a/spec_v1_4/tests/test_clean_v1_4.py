@@ -74,12 +74,14 @@ def test_spec_v1_3_and_its_cleaner_are_untouched():
     assert sha256(V13 / "clean.py") == V13_PIN
 
 
-def test_the_pipeline_settings_keep_v1_3_until_the_pin_transition():
-    """pipeline/clean.json keeps cleaner v1.3 until G1 and G2 move it together with cleaner_sha256 in
-    teams/02-data-b/pipeline/pins_v1.json (#1502); this test changes with them."""
+def test_the_pipeline_settings_and_the_stream_pin_name_this_cleaner():
+    """The pin moved from v1.3 to v1.4 (TSAI, #1463): pipeline/clean.json and cleaner_sha256 in
+    teams/02-data-b/pipeline/pins_v1.json both name this clean.py by its sha256. v1.3's file is not changed."""
     settings = json.loads((TEAM / "pipeline" / "clean.json").read_text(encoding="utf-8"))
-    assert (REPO / settings["clean"]).resolve() == (V13 / "clean.py").resolve()
-    assert settings["clean_sha256"] == V13_PIN
+    assert (REPO / settings["clean"]).resolve() == (V14 / "clean.py").resolve()
+    assert settings["clean_sha256"] == sha256(V14 / "clean.py") != V13_PIN
+    pins = json.loads((REPO / "teams" / "02-data-b" / "pipeline" / "pins_v1.json").read_text(encoding="utf-8"))["pins"]
+    assert pins["cleaner_sha256"] == settings["clean_sha256"]
 
 
 def test_the_eleven_are_in_the_shards_pack_table_with_their_family_as_domain():
