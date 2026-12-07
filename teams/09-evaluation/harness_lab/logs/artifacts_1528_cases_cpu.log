@@ -1,6 +1,9 @@
 Team 9's 40 plain-byte-table loader cases, run against Team 5's Artifacts (#1528)
 =================================================================================
 
+This log is the run before Team 5's #1576, kept as the record. #1576 fixed the 9 cases listed below as XFAIL, and this
+PR removes their xfail markers; the run after #1576 is in artifacts_1528_cases_after_1576_cpu.log (53 passed).
+
 Checkout: era-v5-lab main 32825968 (#1528 merged as 55fc1403). Machine: a CPU machine.
 Python 3.12.10, numpy 2.5.4, tokenizers 0.23.3, torch 2.14.1+cpu, pytest 9.2.0.
 

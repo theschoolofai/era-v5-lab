@@ -14,8 +14,9 @@ units, the 12 forced rows, then extra rows. Some rows repeat an earlier row's by
 (<EMAIL>, <NAME>, " <EMAIL>", " <NAME>", as in indic3). A repeated row has no tokenizer.json entry and is listed in
 duplicate_rows.tsv; every other row above the base is a vocab piece at its own id ("Ġ<PHONE>"), no added token.
 
-Where Artifacts does not do what the Team 9 loader did, the test is marked xfail(strict=True) with the reason: the
-test passes while the difference is there and fails once it is fixed. CPU only, a few seconds.
+The 9 cases where Artifacts did not do what the Team 9 loader did (#1528) were fixed by Team 5's #1576 (byte_table.sha256
+is read, a missing duplicate_rows.tsv stops with ValueError, and the stops name the id or row), so every case here must
+pass; none is marked xfail. CPU only, a few seconds.
 """
 import hashlib
 import json
@@ -226,8 +227,6 @@ def test_no_layout_value_is_fixed_in_the_loader(tmp_path):
     assert rows_of(art) == b["rows"] and b["forced"][b"<NAME>"] in b["dups"]
 
 
-@pytest.mark.xfail(strict=True, raises=FileNotFoundError,
-                   reason="a missing duplicate_rows.tsv raises FileNotFoundError, not ValueError like every other stop")
 def test_duplicate_list_elsewhere_is_given_by_path(dic, tmp_path):
     docs = tmp_path / "docs"
     docs.mkdir()
@@ -358,35 +357,14 @@ CASES = {
         lambda b: b.__setitem__("sha", "0" * 64), None),
 }
 
-# Inputs Team 9's loader stopped on and Artifacts loads: it never reads byte_table.sha256 (identity() recomputes the
-# listing from the three files), so a wrong byte_table.sha256 beside the table goes unnoticed.
-LOADS = {
-    "rows in the sha file differ from the vocabulary": "byte_table.sha256 is not read: its row count is not checked",
-    "sha file names another file": "byte_table.sha256 is not read: its file names and hashes are not checked",
-}
-# Stops whose message does not name the id or row Team 9's loader named.
-UNNAMED = {
-    "duplicate list misses a line": "the message gives the entry number in the list, not the id",
-    "duplicate list has an extra line": "the message gives the entry number in the list, not the id",
-    "duplicate list has a wrong first id": "the message gives the entry number in the list, not the id",
-    "a forced repeat listed twice": "the message gives the entry number in the list, not the id",
-    "an id beyond the table in tokenizer.json": "'Vocabulary mismatch' gives no id and no counts",
-    "offsets do not match lengths": "'offsets do not agree with its lengths and bytes' gives no row",
-}
-
-
-def mark(case, table):
-    return pytest.param(case, marks=pytest.mark.xfail(strict=True, reason=table[case])) if case in table else case
-
-
-@pytest.mark.parametrize("case", [mark(c, LOADS) for c in sorted(CASES)])
+@pytest.mark.parametrize("case", sorted(CASES))
 def test_bad_input_stops_and_names_the_id(dic, case):
     CASES[case][0](dic)
     with pytest.raises(ValueError):
         load(dic)
 
 
-@pytest.mark.parametrize("case", [mark(c, UNNAMED) for c in sorted(c for c in CASES if CASES[c][1] is not None)])
+@pytest.mark.parametrize("case", sorted(c for c in CASES if CASES[c][1] is not None))
 def test_the_stop_names_the_id_or_row(dic, case):
     """The second half of each case above: the message names what Team 9's loader named (#1528's body: each failure
     names the file, the row or the id)."""
