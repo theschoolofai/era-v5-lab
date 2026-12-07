@@ -603,6 +603,8 @@ class MixtureLoader:
                     if best is None or key < best[0]:
                         best = (key, kids, leaf)
                 if best is None:
+                    if g >= 0 and capped:   # an always-on group has no source left below its caps: its share cannot hold, so the run stops (it must not go on with the share silently at zero)
+                        raise CapReached(self._cap_hit)
                     return False
                 nodes, i = best[1], best[2]
             x = plan.pulled_tokens[i]
