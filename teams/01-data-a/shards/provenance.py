@@ -361,9 +361,9 @@ def streaming_record(clean_config, no_f2=False):
     cfg = read_json(clean_config, "the clean job's config (cfg/clean.json)")
     if not cfg.get("clean_sha256"):
         raise Stop(f"{clean_config}: no clean_sha256 (the cleaner pin)")
-    if not cfg.get("minhash"):
-        raise Stop(f"{clean_config}: no \"minhash\": true (R2). A streamed part must keep its MinHash signature files, the "
-                   "global dedup's only input; set it in the config of record")
+    if "minhash" not in cfg:
+        raise Stop(f"{clean_config}: no \"minhash\" key (R2). Set it true (the part keeps its MinHash signature files, the global "
+                   "dedup's only input) or false (MinHash off by decision of 7 Dec 2026: no global dedup drop list)")
     return {"mode": "streaming", "clean_py_sha256": cfg["clean_sha256"], "clean_config_sha256": sha256(clean_config),
             "f2_set_sha256": "" if no_f2 else f2_pin(), **({"f2": F2_NOT_RUN} if no_f2 else {}),
             "dedup": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED, "drop_list_sha256": ""}}
@@ -493,7 +493,7 @@ def _clean_job(clean_dir, clean_config, record, split, part):
     cleaned = one([p for p in job.get("parts", []) if p.get("part") == f"{split}/{part}"], f"{job_path} for {split}/{part}")
     if not cleaned.get("input_sha256"):
         raise Stop(f"{job_path}: no input_sha256 (the raw part's) for {split}/{part}")
-    if not (cleaned.get("minhash") or {}).get("files"):
+    if read_json(clean_config, "the clean job's config").get("minhash") and not (cleaned.get("minhash") or {}).get("files"):
         raise Stop(f"{job_path}: the clean job recorded no MinHash signature files for {split}/{part}, though "
                    f"{clean_config.name} has minhash on")
     report = clean_dir / "reports" / split / f"{part}.json"

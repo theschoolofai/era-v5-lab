@@ -148,9 +148,16 @@ def stop_id(tok, mcfg: dict) -> int | None:
     """The token that ends a rollout: model.stop_token when set (e.g. "<|im_end|>", the end of a G10 ChatML turn, which
     SmolLM2's tokenizer does not use as its eos), else the tokenizer's eos; None with stop_at_eos: false."""
     if tok is None or not mcfg.get("stop_at_eos", True):
-        if mcfg.get("stop_token"):
+        if mcfg.get("stop_token") or mcfg.get("stop_token_id") is not None:
             raise ValueError("model.stop_token needs a tokenizer and stop_at_eos: true")
         return None
+    sid = mcfg.get("stop_token_id")
+    if sid is not None:  # the id itself, for a unit encoder that cannot encode a marker string to one id (the final dictionary)
+        if mcfg.get("stop_token") is not None:
+            raise ValueError("set model.stop_token or model.stop_token_id, not both")
+        if isinstance(sid, bool) or not isinstance(sid, int) or sid < 0:
+            raise TypeError("model.stop_token_id must be a non-negative integer")
+        return sid
     name = mcfg.get("stop_token")
     if name is None:
         return tok.eos_token_id

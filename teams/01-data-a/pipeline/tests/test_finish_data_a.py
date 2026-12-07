@@ -407,3 +407,23 @@ def test_the_receipt_is_written_again_when_windows_holds_the_old_one_for_a_momen
     fin.write_receipt(tmp_path, {"status": "complete"})
     assert len(calls) == 3 and json.loads((tmp_path / fin.RECEIPT).read_text()) == {"status": "complete"}
     assert [p.name for p in tmp_path.iterdir()] == [fin.RECEIPT]
+
+
+@pytest.fixture
+def minhash_off(cfg):
+    """The run of record says minhash false BEFORE any part is made (a part records its config's sha256)."""
+    clean = json.loads(cfg.read_text(encoding="utf-8"))
+    clean["minhash"] = False
+    cfg.write_text(json.dumps(clean), encoding="utf-8")
+    return cfg
+
+
+def test_minhash_off_skips_the_dedup_steps_and_keeps_the_store_check_and_the_shard_check(minhash_off, setup, capsys):
+    path, config = setup
+    assert fin.main(["--config", str(path)]) == 0
+    r = receipt(config)
+    assert r["status"] == "complete" and list(r["steps"]) == list(fin.STEPS)
+    for step in fin.DEDUP_STEPS:
+        assert r["steps"][step]["status"] == "skipped" and "minhash off" in r["steps"][step]["reason"]
+    assert r["steps"]["store_check"]["status"] == "passed" and r["steps"]["verify_shards"]["status"] == "passed"
+    assert "r2b skipped (minhash off)" in capsys.readouterr().out
