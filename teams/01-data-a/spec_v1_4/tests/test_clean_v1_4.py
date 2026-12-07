@@ -268,24 +268,44 @@ def test_a_c1_card_repairs_each_broken_sequence_as_a_whole_and_leaves_the_rest(c
             assert rule(doc(pack, f"a {text} b")) == ("fix", f"a {want} b"), (rid, ascii(text))
         for text in LEFT_AS_IT_IS:
             assert rule(doc(pack, f"a {text} b")) == ("keep", f"a {text} b"), (rid, ascii(text))
-        mixed = f"{REPAIRED[0][0]} {LEFT_AS_IT_IS[1]} {KSSA} {chr(0x0930)}{ZWNJ}{chr(0x0941)} {REPAIRED[2][0]}"
+        mixed = f"{REPAIRED[0][0]} {LEFT_AS_IT_IS[0]} {KSSA} {chr(0x0930)}{ZWNJ}{chr(0x0941)} {REPAIRED[2][0]}"
         action, out = rule(doc(pack, mixed))
-        assert out == f"{REPAIRED[0][1]} {LEFT_AS_IT_IS[1]} {KSSA} {chr(0x0930)}{ZWNJ}{chr(0x0941)} {REPAIRED[2][1]}", rid
+        assert out == f"{REPAIRED[0][1]} {LEFT_AS_IT_IS[0]} {KSSA} {chr(0x0930)}{ZWNJ}{chr(0x0941)} {REPAIRED[2][1]}", rid
         assert (out.count(ZWNJ), out.count(ZWJ)) == (mixed.count(ZWNJ), mixed.count(ZWJ)) == (1, 1), rid
         assert rule(doc(pack, out)) == ("keep", out), rid
         for other in ("code-python", "sci-finepdfs", "math-swallow-math-v2", "cadj-commits"):
             assert rule(doc(other, mixed)) == ("keep", mixed), (rid, other)
 
 
-def test_a_later_pass_does_not_read_a_repair_but_a_second_run_can(c):
-    """#1463's example: the cp1252 pass repairs C3 9D into U+00DD and leaves U+0081; cp874 leaves the byte DD undefined, so
-    its pass would read U+00DD and U+0081 as one sequence (U+0741). Protected, the repair stays; run again, it does not."""
-    text = chr(0xC3) + chr(0x9D) + chr(0x81)
+# R021 of #1463's fixtures (sample v0, en-dclm, document fb9ef791d9f8f1ae): a text garbled more than once. The repair reads the first
+# layer only and leaves a lead pair behind, so the document is not repaired and v1.3's action (drop) stands.
+R021 = (chr(0xC3) + chr(0x83) + chr(0xE2) + chr(0x80) + chr(0x9A) + chr(0xC3) + chr(0x82) + chr(0xC2) + chr(0xA0) + "...")
+
+
+def test_a_document_still_broken_after_the_repair_keeps_v1_3s_action_r021(c, old):
+    """TSAI's ruling on #1463 (R021): a C1 control or a mojibake lead pair (U+00C3 or U+00C2 and then a C1 control or U+00A0) left
+    after the repair: the card repairs nothing in that document. A document v1.3 drops is dropped, as in v1.3."""
     for rid in C1_CARDS:
         rule = c._RULE[rid]()
         pack = sorted(c.SCOPE[rid])[0]
-        assert rule(doc(pack, text)) == ("fix", chr(0xDD) + chr(0x81)), rid
-        assert rule(doc(pack, chr(0xDD) + chr(0x81))) == ("fix", chr(0x0741)), rid
+        for text in (R021, R021 + " " + REPAIRED[0][0],  # a repairable sequence next to the leftover: still not repaired
+                     chr(0xC3) + chr(0x9D) + chr(0x81),  # the repair leaves U+0081 (#1463's second-run example)
+                     REPAIRED[0][0] + " don" + chr(0x92) + "t"):  # a C1 control with no lead byte elsewhere in the text
+            assert rule(doc(pack, text)) == ("keep", text), (rid, ascii(text))
+    # the whole cleaner: v1.4 gives the answer v1.3 gives on the text as it came in, for the fixture's document and for a
+    # longer one in which v1.3 drops it
+    filler = " The school sent a note and the fee covers books and meals, and parents can pay in two parts. " * 3
+    for pack in sorted(c.SCOPE["DA-A3-003"]) + sorted(c.SCOPE["DA-A3-004"]):
+        for text in (R021 + filler, REPAIRED[0][0] + R021 + filler):
+            assert c.clean(doc(pack, text)) == old.clean(doc(pack, text)), (pack, ascii(text))
+
+
+def test_a_single_layer_garble_is_repaired_and_kept(c, old):
+    for rid in C1_CARDS:
+        rule = c._RULE[rid]()
+        pack = sorted(c.SCOPE[rid])[0]
+        text = "word " + broken(RIGHT, "cp1252") + " and " + broken(MATH_X, "iso8859_7") + " end"
+        assert rule(doc(pack, text)) == ("fix", f"word {RIGHT} and {MATH_X} end"), rid
 
 
 C1_TEXT = ("The school sent a note: " + broken(f"{LEFT}the term starts in June{RIGHT}", "latin-1") + ", and the fee covers"

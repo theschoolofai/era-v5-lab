@@ -1845,6 +1845,8 @@ def _english_a3_003():
     # #1463's C1RP (c1_repair_option1.py, with candidate_rules.py's readings, sequences and checks), at 27764dff.
     READINGS = ("cp1252", "iso8859_7", "cp874")  # one pass each, in this order
     C1 = re.compile("[\u0080-\u009f]")
+    # What is still broken after a repair (TSAI, #1463, R021): a C1 control, or a mojibake lead pair: Ã or Â and then a C1 control or U+00A0.
+    STILL_BROKEN = re.compile("[\u0080-\u009f]|[\u00c3\u00c2][\u0080-\u009f\u00a0]")
 
 
     def _table(reading):
@@ -1904,6 +1906,8 @@ def _english_a3_003():
                 new.append((piece[pos:], False))
             parts = [part for part in new if part[0]]
         out = "".join(piece for piece, _ in parts)
+        if out != text and STILL_BROKEN.search(out):  # still broken after the repair: not repaired, v1.3's action stands
+            return ("keep", text)
         return ("fix" if out != text else "keep", out)
     return medicine
 
@@ -3338,6 +3342,8 @@ def _math_a3_004():
     # #1463's C1RP (c1_repair_option1.py, with candidate_rules.py's readings, sequences and checks), at 27764dff.
     READINGS = ("cp1252", "iso8859_7", "cp874")  # one pass each, in this order
     C1 = re.compile("[\u0080-\u009f]")
+    # What is still broken after a repair (TSAI, #1463, R021): a C1 control, or a mojibake lead pair: Ã or Â and then a C1 control or U+00A0.
+    STILL_BROKEN = re.compile("[\u0080-\u009f]|[\u00c3\u00c2][\u0080-\u009f\u00a0]")
 
 
     def _table(reading):
@@ -3397,6 +3403,8 @@ def _math_a3_004():
                 new.append((piece[pos:], False))
             parts = [part for part in new if part[0]]
         out = "".join(piece for piece, _ in parts)
+        if out != text and STILL_BROKEN.search(out):  # still broken after the repair: not repaired, v1.3's action stands
+            return ("keep", text)
         return ("fix" if out != text else "keep", out)
     return medicine
 
