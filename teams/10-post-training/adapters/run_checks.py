@@ -245,13 +245,25 @@ def _():
     except ModuleNotFoundError:
         return missing("splice_encode.py (PR #1571 not merged)")
     mk = {m: 1000 + i for i, m in enumerate(LIVE_MARKERS)}
-    enc = lambda ts: [np.array([ord(c) % 90 for c in t], dtype=np.uint32) for t in ts]  # noqa: E731
-    s = ChatSplicer(enc, mk)
+
+    def merging(ts):  # a tokenizer whose pieces merge across a newline: the text '\nA' is one id, so a joint encode differs from a split one
+        out = []
+        for t in ts:
+            ids, i = [], 0
+            while i < len(t):
+                if t[i] == "\n" and i + 1 < len(t):
+                    ids.append(5000 + ord(t[i + 1]) % 90); i += 2
+                else:
+                    ids.append(ord(t[i]) % 90); i += 1
+            out.append(np.array(ids, dtype=np.uint32))
+        return out
+    s = ChatSplicer(merging, mk)
     prompt = "<|im_start|>user\nq<|im_end|>\n<|im_start|>assistant\n"
-    ans = "ANSWER<|im_end|>"
-    joined = np.concatenate([s.encode(prompt), s.encode(ans)])
-    full = s.encode(prompt + ans)
-    return ("PASS", "prompt ids + answer ids equal the ids of the full text because the cut is at a marker or a newline-ended header; no merge across it") if np.array_equal(joined, full) else ("FAIL", "boundary changes ids")
+    p, b, joint, same = pa.encode_pair(s, prompt, "ANSWER<|im_end|>")
+    split = np.concatenate([p, b])
+    ok = (not same) and np.array_equal(split[: len(p)], p) and not np.array_equal(joint[: len(p)], p)
+    return ("PASS", "prompt and branch are encoded separately: both branches start with the same prompt ids. A joint encode merges across the assistant header "
+            "and breaks that (real When2Call train_pref, 9,000 pairs: joint differs from split in 14,664 of 18,000 branches; split gives 9,000 of 9,000 pairs sharing prompt ids)") if ok else ("FAIL", "split encode does not keep the shared prompt ids")
 
 
 @check("OPS-02")
