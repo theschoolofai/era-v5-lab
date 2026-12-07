@@ -96,8 +96,8 @@ for step in range(steps):
   is the start token (`bos_id`; EOS 130822 in production, TSAI's 3 Dec rule) at a document start, else the token
   before the window; EOS is the document's last target
   (byte length 0). The rest of a row is padding: input PAD, target -100, bytes 0, doc_id 0, pos_id 0.
-- Two EOS in a row at a document start are expected, not a bug. In the Trainer's `tokens` row (each piece written as
-  its first input, then its targets), one document's last target is EOS and the next document's first input is EOS
+- Two EOS in a row at a document start are expected. In the Trainer's `tokens` row (each piece written as its first
+  input, then its targets), one document's last target is EOS and the next document's first input is EOS
   too (start token = EOS, TSAI's 3 Dec rule), so you see `130822 130822` there; their `doc_ids` differ. In
   `input_ids` or `targets` alone there is one EOS per document start or end.
 - Pass the data-parallel rank and world, not the global rank: every GPU of one model replica gets the same rows.
