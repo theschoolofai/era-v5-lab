@@ -35,3 +35,10 @@ fix to drop; three math-finemath documents go back from fix to keep.
 
 Not run here: the corpus-scale preflight of #1449 (it needs the lab's packs). A store holds one pinned configuration, so the first run with
 v1.4 needs a new store (`stream_v1.md`).
+
+## Registration PR (7 Dec 2026)
+The registration PR adds 27 packs to the cleaner's table and the shards pack table (the eight FineWeb-2 and fourteen Sangraha packs of
+the new Indic languages, code-ling-coder-sqa, code-stack-v3, en-finephrase, en-smollm-cosmopedia-v2, math-open-web-math). Like the 11
+packs of #1450 they have no medicine of their own: only the shared cards (keys, e-mail addresses) run on them. `clean.py` changes
+with the table, so the pin moves with it: sha256 `5589d8f43a147443217f4fc0eb866cbafa01f2ca23fe3fd38747c7ec13fd68d9`
+(`preflight_v14.txt` is the check for that file).

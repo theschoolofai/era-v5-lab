@@ -17,8 +17,11 @@ import pack_table  # noqa: E402
 
 SCRIPT = {"bn": "Beng", "gu": "Gujr", "hi": "Deva", "kn": "Knda", "ml": "Mlym", "mr": "Deva", "or": "Orya", "sa": "Deva",
           "ta": "Taml", "te": "Telu", "pa": "Guru", "as": "Beng", "ne": "Deva", "mai": "Deva", "gom": "Deva", "doi": "Deva",
-          "brx": "Deva"}
+          "brx": "Deva", "mni": "Beng"}
 # The 11 non-parquet packs added on 5 Dec 2026 (TSAI; teams/02-data-b/supply/non_parquet_v1.csv, #1402), with their family
+# The five registered packs outside the new Indic languages (7 Dec 2026, the registration PR): licence columns of the source list too
+SOURCE_LIST_PACKS = {"code-ling-coder-sqa", "code-stack-v3", "en-finephrase", "en-smollm-cosmopedia-v2", "math-open-web-math"}
+NEW_LANGS_SOURCE = re.compile(r"https://huggingface\.co/datasets/[\w./-]+@[0-9a-f]{40} \(card license: [\w.-]+\); same dataset as .*")
 NON_PARQUET = {"ind-pa-indiccorp": "indic", "ind-as-indiccorp": "indic", "ind-ne-indiccorp": "indic", "ind-mai-indiccorp": "indic",
                "ind-gom-indiccorp": "indic", "ind-doi-indiccorp": "indic", "ind-brx-indiccorp": "indic",
                "code-swallow-code-v2": "code", "code-opc-annealing": "code", "math-swallow-math-v2": "math", "sci-pes2o": "sci"}
@@ -29,10 +32,10 @@ def table():
     return pack_table.load()
 
 
-def test_table_has_the_38_week2_packs_and_the_11_non_parquet_packs(table):
+def test_table_has_the_38_week2_packs_the_11_non_parquet_packs_and_the_27_registered(table):
     kinds = {k: sorted(p for p in table if p.startswith(k + "-")) for k in ("cadj", "code", "en", "ind", "math", "sci")}
-    assert [len(v) for v in kinds.values()] == [3, 8, 4, 29, 3, 2]
-    assert sum(len(v) for v in kinds.values()) == len(table) == 49
+    assert [len(v) for v in kinds.values()] == [3, 10, 6, 51, 4, 2]
+    assert sum(len(v) for v in kinds.values()) == len(table) == 76
     assert set(NON_PARQUET) <= set(table) and {p: table[p]["domain"] for p in NON_PARQUET} == NON_PARQUET
 
 
@@ -51,7 +54,7 @@ def test_indic_rows_follow_the_pack_name(table):
 
 def test_code_rows_follow_the_pack_name(table):
     # the two non-parquet code packs are not named after a language: swallow-code-v2 is Python only, opc-annealing mixes them
-    language = {"code-swallow-code-v2": "python", "code-opc-annealing": "code"}
+    language = {"code-swallow-code-v2": "python", "code-opc-annealing": "code", "code-ling-coder-sqa": "code", "code-stack-v3": "code"}
     for pack, r in table.items():
         if pack.startswith("code-"):
             assert {k: r[k] for k in pack_table.FIELDS} == {"language": language.get(pack, pack[5:]), "script": "Latn",
@@ -80,10 +83,12 @@ def test_every_pack_has_a_licence_and_where_it_is_recorded(table):
     for pack, r in table.items():
         assert set(pack_table.LICENCE) <= set(r), pack
         assert isinstance(r["license"], str) and r["license"].strip(), pack
-        if pack in NON_PARQUET:
+        if pack in SOURCE_LIST_PACKS or pack in NON_PARQUET:
             match = SOURCE_LIST_SOURCE.fullmatch(r["license_source"])
             assert match and match.group(1) == source_list[pack]["licence_source"], (pack, r["license_source"])
             assert r["license"] == source_list[pack]["licence"], pack
+        elif NEW_LANGS_SOURCE.fullmatch(r["license_source"]):  # the new Indic languages (new_langs_v1_pack_table.json): the card at a revision
+            assert pack.startswith("ind-"), pack
         else:
             assert LICENCE_SOURCE.fullmatch(r["license_source"]), (pack, r["license_source"])
         assert pack_table.row(pack, table)["license"] == r["license"], pack
@@ -99,7 +104,7 @@ def test_lane_counts_and_rule(table):
     for pack, r in table.items():
         assert r["lane"] == lane_of[pack.split("-")[0]], pack
     counts = {lane: sum(r["lane"] == lane for r in table.values()) for lane in pack_table.LANES}
-    assert counts == {"code": 8, "code-adjacent": 3, "english": 4, "indic": 29, "math": 3, "science": 2}
+    assert counts == {"code": 10, "code-adjacent": 3, "english": 6, "indic": 51, "math": 4, "science": 2}
 
 
 def test_a_null_lane_is_refused(tmp_path):

@@ -28,6 +28,15 @@ ELEVEN = {
     "ind-gom-indiccorp": "indic", "ind-doi-indiccorp": "indic", "ind-brx-indiccorp": "indic",
     "code-swallow-code-v2": "code", "code-opc-annealing": "code", "math-swallow-math-v2": "math", "sci-pes2o": "sci",
 }
+REGISTERED = {  # the 27 packs of the registration PR (7 Dec 2026): the new Indic languages' FineWeb-2 and Sangraha packs, and five more
+    **{f"ind-{lang}-fw2": "indic" for lang in ("as", "brx", "doi", "gom", "mai", "mni", "ne", "pa")},
+    **{f"ind-{lang}-sangraha-{kind}": "indic" for lang, kind in (
+        ("as", "s"), ("as", "u"), ("as", "v"), ("brx", "v"), ("doi", "v"), ("gom", "v"), ("mai", "v"), ("mni", "v"),
+        ("ne", "s"), ("ne", "u"), ("ne", "v"), ("pa", "s"), ("pa", "u"), ("pa", "v"))},
+    "code-ling-coder-sqa": "code", "code-stack-v3": "code", "en-finephrase": "english", "en-smollm-cosmopedia-v2": "english",
+    "math-open-web-math": "math",
+}
+ADDED = {**ELEVEN, **REGISTERED}  # every pack v1.4 knows and v1.3 does not
 SHARED_CARDS = ("DA-E3-005", "DA-F1-007")  # keys, e-mail addresses: every pack of the table
 NNBSP_CARDS = {"DA-A1-007": "english", "DA-A1-008": "math", "DA-A1-009": "sci"}  # U+202F to a plain space, and their family
 C1_CARDS = {"DA-A3-003": "english", "DA-A3-004": "math"}  # the C1 repair (#1463, option 1, protected), and their family
@@ -86,7 +95,7 @@ def test_the_pipeline_settings_and_the_stream_pin_name_this_cleaner():
 
 def test_the_eleven_are_in_the_shards_pack_table_with_their_family_as_domain():
     packs = json.loads((TEAM / "shards" / "pack_table.json").read_text(encoding="utf-8"))["packs"]
-    assert {p: packs[p]["domain"] for p in ELEVEN} == ELEVEN
+    assert {p: packs[p]["domain"] for p in ADDED} == ADDED
 
 
 def test_the_version_is_1_4(c):
@@ -124,23 +133,24 @@ def test_the_eleven_are_the_non_parquet_rows_that_v1_3_does_not_know(old):
     assert [p for p in non_parquet if p not in old._FAMILY] == list(ELEVEN)
 
 
-def test_the_table_is_v1_3s_38_packs_and_the_eleven(c, old):
-    assert set(c._FAMILY) == set(old._FAMILY) | set(ELEVEN) and len(c._FAMILY) == 49 and not set(ELEVEN) & set(old._FAMILY)
+def test_the_table_is_v1_3s_38_packs_the_eleven_and_the_registered(c, old):
+    assert set(c._FAMILY) == set(old._FAMILY) | set(ADDED) and len(c._FAMILY) == 76 and not set(ADDED) & set(old._FAMILY)
+    assert len(ADDED) == 38 and not set(ELEVEN) & set(REGISTERED)
     assert all(c._FAMILY[p] == old._FAMILY[p] for p in old._FAMILY)  # no pack changed family
-    assert {p: c._FAMILY[p] for p in ELEVEN} == ELEVEN
+    assert {p: c._FAMILY[p] for p in ADDED} == ADDED
 
 
-def test_only_the_shared_cards_run_on_the_eleven(c):
+def test_only_the_shared_cards_run_on_the_added_packs(c):
     for rid, packs in c.SCOPE.items():
         if rid in SHARED_CARDS:
             assert packs == frozenset(c._FAMILY), rid
         else:
-            assert not set(ELEVEN) & packs, rid
+            assert not set(ADDED) & packs, rid
 
 
 def test_every_rule_and_pipeline_is_as_in_v1_3_apart_from_the_eleven_and_the_cards(c, old):
     assert [rid for rid in c.SCOPE if rid not in CARDS] == list(old.SCOPE)
-    assert {rid: packs - set(ELEVEN) for rid, packs in c.SCOPE.items() if rid not in CARDS} == old.SCOPE
+    assert {rid: packs - set(ADDED) for rid, packs in c.SCOPE.items() if rid not in CARDS} == old.SCOPE
     names = lambda m: {f: [r.__name__ for r in rules if m._ID[r] not in CARDS] for f, rules in m._PIPELINES.items()}  # noqa: E731
     assert names(c) == names(old)
     assert [f.__name__ for f in c._SHARED] == [f.__name__ for f in old._SHARED] == ["_shared_e3_005", "_shared_f1_007"]
@@ -148,7 +158,7 @@ def test_every_rule_and_pipeline_is_as_in_v1_3_apart_from_the_eleven_and_the_car
 
 
 # --- the eleven are cleaned, not refused --------------------------------------------------------------------------------
-@pytest.mark.parametrize("pack", sorted(ELEVEN))
+@pytest.mark.parametrize("pack", sorted(ADDED))
 def test_v1_3_refuses_the_pack_and_v1_4_cleans_it(c, old, pack):
     with pytest.raises(old.UnknownPackError):
         old.clean(doc(pack, "Some text."))
@@ -156,8 +166,8 @@ def test_v1_3_refuses_the_pack_and_v1_4_cleans_it(c, old, pack):
     assert c.clean(doc(pack, "Some text.")) == ("keep", "Some text.")
 
 
-@pytest.mark.parametrize("pack", sorted(ELEVEN))
-def test_a_key_and_an_address_are_masked_on_each_of_the_eleven(c, pack):
+@pytest.mark.parametrize("pack", sorted(ADDED))
+def test_a_key_and_an_address_are_masked_on_each_added_pack(c, pack):
     key = "AK" + "IA" + "A1B2C3D4E5F6G7H8"
     address = "info" + "@" + "acme-corp.com"
     action, out = c.clean(doc(pack, f"Some text here.\n{key}\nWrite to {address} today.\nEnd of the document."))
@@ -404,7 +414,7 @@ def test_on_every_pack_v1_3_knew_any_other_address_is_cleaned_as_in_v1_3(c, old,
         assert c.clean(doc(pack, text)) == old.clean(doc(pack, text)), pack
 
 
-@pytest.mark.parametrize("pack", sorted(ELEVEN))
+@pytest.mark.parametrize("pack", sorted(ADDED))
 def test_on_each_of_the_eleven_a_kept_address_stays_and_any_other_is_masked(c, pack):
     text = f"Some text here.\nWrite to {KEPT[0]} or {MASKED[3]} today.\nEnd of the document."
     assert c.clean(doc(pack, text)) == ("fix", text.replace(MASKED[3], "<EMAIL>")), pack

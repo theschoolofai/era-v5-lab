@@ -39,11 +39,17 @@ CLEANER_VERSION = "1.4"
 REPLACED = ("DA-F1-007",)  # cards that take the place of the sheet's card with the same ID (TSAI's option A on #1449)
 FIRST = ("DA-A3-003", "DA-A3-004")  # cards that run before the family's other cards: the C1 repair, then U+202F (#1463)
 HEADING = r"^## Medicine \d+ — \w+ / \w+ / `{}`\n"  # a medicine's heading line, as v1.3's SECTION reads it
-# pack_id -> family, in non_parquet_v1.csv's order. A family is a key of _PIPELINES: indic, code, math or sci.
+# pack_id -> family: the 11 of non_parquet_v1.csv's order first, then the 27 of the registration PR. A family is a key of _PIPELINES: indic, code, math or sci.
 NEW_PACKS = {
     "ind-pa-indiccorp": "indic", "ind-as-indiccorp": "indic", "ind-ne-indiccorp": "indic", "ind-mai-indiccorp": "indic",
     "ind-gom-indiccorp": "indic", "ind-doi-indiccorp": "indic", "ind-brx-indiccorp": "indic",
     "code-swallow-code-v2": "code", "code-opc-annealing": "code", "math-swallow-math-v2": "math", "sci-pes2o": "sci",
+    # registered with the registration PR (TSAI, 7 Dec 2026): the packs of PACK_COVERAGE_7Dec.md that the cleaner did not know
+    "ind-as-fw2": "indic", "ind-brx-fw2": "indic", "ind-doi-fw2": "indic", "ind-gom-fw2": "indic", "ind-mai-fw2": "indic", "ind-mni-fw2": "indic", "ind-ne-fw2": "indic", "ind-pa-fw2": "indic",
+    "ind-as-sangraha-s": "indic", "ind-as-sangraha-u": "indic", "ind-as-sangraha-v": "indic", "ind-brx-sangraha-v": "indic", "ind-doi-sangraha-v": "indic", "ind-gom-sangraha-v": "indic", "ind-mai-sangraha-v": "indic",
+    "ind-mni-sangraha-v": "indic", "ind-ne-sangraha-s": "indic", "ind-ne-sangraha-u": "indic", "ind-ne-sangraha-v": "indic", "ind-pa-sangraha-s": "indic", "ind-pa-sangraha-u": "indic", "ind-pa-sangraha-v": "indic",
+    "code-ling-coder-sqa": "code", "code-stack-v3": "code", "en-finephrase": "english", "en-smollm-cosmopedia-v2": "english",
+    "math-open-web-math": "math",
 }
 
 
