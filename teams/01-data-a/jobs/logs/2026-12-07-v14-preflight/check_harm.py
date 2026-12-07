@@ -5,7 +5,10 @@
 1. Cleaner v1.3 equals the R6 baseline (jobs/logs/2026-12-04-r6-cleaner-v1-3/harm.txt): every pack's status and gold count, and the
    two shared cards alone (packs tested, changed, dropped, errors). The engines, packs and gold sets are then the R6 ones.
 2. Cleaner v1.4 against harm_expected_v1_4.json: v1.3's status and gold count on every pack apart from the listed changes; the
-   shared cards alone change exactly the listed documents; no card new in v1.4 fails on any pack; no pack is ERROR.
+   shared cards alone change exactly the listed documents; no pack is ERROR.
+3. No new failing rule, also in a pack that already fails: on every pack v1.4's failing rules (both engines) are v1.3's, and clean()
+   changes or drops the same gold documents as in v1.3 apart from the listed changes.
+4. Each card new in v1.4 runs on at least one gold pack and changes 0, drops 0 and errors on 0 gold documents on every pack.
 Prints every difference; exit 0 when there is none, 1 otherwise.
 """
 import json
@@ -71,11 +74,43 @@ for card, want in expected["cards_alone_v1_4"].items():
           f"errors {errors}" + (f" | {'; '.join(f'{p}: {', '.join(i)}' for p, i in got.items())}" if got else "") + ("" if ok else "  DIFFERS"))
     if not ok:
         bad.append(f"v1.4 {card} alone: expected {want}, now {got}, errors {errors}")
+
+# 3. no new failing rule, also in packs that already fail
+rules_same = clean_same = 0
+want_clean = expected["clean_affected_changes_from_v1_3"]
+for p, r in sorted(packs.items()):
+    a, b = r["v1.3"], r["v1.4"]
+    new_rules, gone_rules = sorted(set(b["rules_not_passing"]) - set(a["rules_not_passing"])), sorted(set(a["rules_not_passing"]) - set(b["rules_not_passing"]))
+    if new_rules or gone_rules:
+        bad.append(f"v1.4 {p} ({a['status']} in v1.3): failing rules differ from v1.3: new {new_rules}, gone {gone_rules}")
+    else:
+        rules_same += 1
+    if a["gold"]:
+        ca, cb = set(a["clean_affected_ids"] or []), set(b["clean_affected_ids"] or [])
+        w = want_clean.get(p, {"removed": [], "added": []})
+        if sorted(ca - cb) != sorted(w["removed"]) or sorted(cb - ca) != sorted(w["added"]):
+            bad.append(f"v1.4 {p} ({a['status']} in v1.3): clean() affects other gold documents than expected: "
+                       f"removed {sorted(ca - cb)}, added {sorted(cb - ca)}, expected {w}")
+        else:
+            clean_same += 1
+tested = sum(bool(r["v1.3"]["gold"]) for r in packs.values())
+print(f"failing rules: {rules_same} of {len(packs)} packs with v1.3's failing rules in v1.4 "
+      f"(already failing in v1.3: {', '.join(p for p, r in sorted(packs.items()) if r['v1.3']['status'] == 'FAIL')})")
+print(f"clean() on gold: {clean_same} of {tested} packs change or drop the same documents as v1.3, apart from the expected "
+      f"({'; '.join(f'{p}: removed {', '.join(w['removed'])}' for p, w in want_clean.items())})")
+
+# 4. the cards new in v1.4: zero changed, dropped and errors on every gold pack they run on
 for card in expected["new_cards_v1_4"]:
     rows = {p: r["v1.4"]["cards_alone"][card] for p, r in packs.items() if card in r["v1.4"]["cards_alone"]}
-    hit = {p: x["affected_ids"] for p, x in rows.items() if x["affected_ids"]}
-    print(f"- {card} alone (v1.4, new): tested on {len(rows)} packs, {sum(map(len, hit.values()))} gold documents changed or dropped, "
-          f"errors {sum(x['errors'] for x in rows.values())}" + (f" | {'; '.join(f'{p}: {len(i)}' for p, i in hit.items())}" if hit else ""))
+    totals = {k: sum(x[k] for x in rows.values()) for k in ("changed", "dropped", "errors")}
+    ok = bool(rows) and all(x["changed"] == 0 and x["dropped"] == 0 and x["errors"] == 0 for x in rows.values())
+    print(f"- {card} alone (v1.4, new): tested on {len(rows)} packs ({', '.join(sorted(rows))}), changed {totals['changed']}, "
+          f"dropped {totals['dropped']}, errors {totals['errors']}" + ("" if ok else "  DIFFERS"))
+    if not rows:
+        bad.append(f"v1.4 {card}: not tested on any gold pack")
+    for p, x in sorted(rows.items()):
+        if x["changed"] or x["dropped"] or x["errors"]:
+            bad.append(f"v1.4 {card} on {p}: changed {x['changed']}, dropped {x['dropped']}, errors {x['errors']} (expected 0, 0, 0)")
 
 print("\n".join(bad))
 print("harm against the baselines: " + ("SAME" if not bad else "DIFFERS"))

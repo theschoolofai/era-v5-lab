@@ -4,9 +4,14 @@
 #   PY=<python with tree-sitter 0.26.0 and tree-sitter-language-pack 1.22.1> PACKS=<folder with the 38 sample pack Parquets> \
 #     bash teams/01-data-a/jobs/logs/2026-12-07-v14-preflight/run_preflight.sh
 # Writes into this folder. Local paths in the outputs are replaced by <repo>, <packs>, <python> and <tmp>.
+# ONLY=config reruns only the configuration checks (pin_and_config.txt) and check_harm.py on the stored harm_v1_3_v1_4.json
+# (harm_check.txt), for a configuration change that needs no harm rerun (#1582); PACKS is not needed then, and the other outputs stay.
 # Exits non-zero when any check fails: pipefail makes a pipe through scrub carry the exit status of the check, not of sed.
 set -u -o pipefail
-: "${PY:?set PY}" "${PACKS:?set PACKS}"
+: "${PY:?set PY}"
+ONLY=${ONLY:-}
+[ "$ONLY" = config ] || : "${PACKS:?set PACKS}"
+PACKS=${PACKS:-/nonexistent-packs}
 REPO=$(git rev-parse --show-toplevel)
 REL=teams/01-data-a/jobs/logs/2026-12-07-v14-preflight
 OUT="$REPO/$REL"
@@ -16,6 +21,7 @@ cd "$REPO"
 scrub() { sed -e "s|$REPO|<repo>|g" -e "s|$PACKS|<packs>|g" -e "s|$PYDIR|<python>|g" -e "s|$TMP|<tmp>|g"; }
 status=0
 
+if [ "$ONLY" != config ]; then
 {
   echo "commit:   $(git rev-parse HEAD) (the checked-out commit; the README names the upstream main commit it is based on)"
   echo "tree:     $(git status --porcelain -- . ":!$REL" | wc -l | tr -d ' ') changed files outside this folder"
@@ -40,6 +46,7 @@ if cmp -s <(sort "$OUT/input_packs.sha256") <(sort teams/01-data-a/jobs/logs/202
 else
   echo "packs: DIFFER from the v1.3 preflight's input_packs.sha256"; status=1
 fi
+fi
 
 {
   echo "################ python -I $REL/config_check.py"
@@ -55,6 +62,15 @@ fi
     && echo "rebuild: byte-identical (two builds)" || { echo "rebuild: DIFFERS"; exit 1; }
 } 2>&1 | scrub > "$OUT/pin_and_config.txt" || status=1
 grep -E "checks pass|^rebuild:" "$OUT/pin_and_config.txt"
+
+if [ "$ONLY" = config ]; then
+  "$PY" -I "$REL/check_harm.py" "$OUT/harm_v1_3_v1_4.json" 2>&1 | scrub > "$OUT/harm_check.txt" || status=1
+  grep -E "^v1\.[34] against|^failing rules|^clean\(\) on gold|^harm against" "$OUT/harm_check.txt"
+  echo "config-only rerun on commit $(git rev-parse HEAD), python $("$PY" -c 'import sys; print(sys.version.split()[0])'), $(uname -sm); exit $status" \
+    | tee "$OUT/config_rerun.txt"
+  rm -rf "$TMP"
+  exit $status
+fi
 
 "$PY" -I "$REL/harm_v1_3_v1_4.py" --packs "$PACKS" --records "$TMP/harm" --out "$OUT" 2>&1 | scrub > "$OUT/harm.txt" || status=1
 "$PY" -I "$REL/check_harm.py" "$OUT/harm_v1_3_v1_4.json" 2>&1 | scrub > "$OUT/harm_check.txt" || status=1

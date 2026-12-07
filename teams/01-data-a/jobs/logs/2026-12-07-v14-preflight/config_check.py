@@ -9,8 +9,9 @@ The successor of jobs/logs/2026-12-05-r6-preflight/config_check.py (cleaner v1.3
    (clean and clean_sha256) and the cleaner_sha256 of its pipeline_manifest.json.
 3. clean.py says CLEANER_VERSION = "1.4"; spec_v1_3/clean.py is unchanged (5136c82d, the pin of the corpus-v1 v1.3 run of record).
 4. The run configs read pipeline/clean.json: prepare_run.py and pipeline/pipeline.json; the run of record's manifest does too.
-5. clean.json has unsupported_policy "refuse" and minhash true; the run of record's cfg/clean.json has every setting of clean.json
-   with the same value (it adds the run's own paths).
+5. clean.json has unsupported_policy "refuse" and minhash true. The run of record's cfg/clean.json has every setting of clean.json
+   with the same value (it adds the run's own paths), apart from the authorized differences in RECORD_AUTHORIZED: minhash false
+   (#1582, TSAI 7 Dec 2026: no signatures and no global dedup drop list for the v1.4 run of record). Any other difference fails.
 6. clean_job.load_clean() accepts the pinned file and refuses a wrong pin. The cleaner's table has the 76 packs of the shards pack
    table (shards/pack_table.json), no more and no fewer; it holds every pack of approved_inputs.json (the 38 sample packs).
    refuse_unknown_packs() passes them and refuses an unregistered pack; clean() raises UnknownPackError on it.
@@ -32,6 +33,8 @@ FROZEN_V14_CLEANER_SHA256 = "5589d8f43a147443217f4fc0eb866cbafa01f2ca23fe3fd3874
 FROZEN_V13_CLEANER_SHA256 = "5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a"
 V14 = "teams/01-data-a/spec_v1_4/clean.py"
 RECORD = A / "jobs/2026-12-07-corpus-v1-stream-v14/run_of_record"
+# settings the run of record may set differently from pipeline/clean.json, each with the value it must have and the PR that authorized it
+RECORD_AUTHORIZED = {"minhash": (False, "#1582")}
 
 results = []
 
@@ -88,11 +91,15 @@ check("the run of record's manifest takes the clean settings from pipeline/clean
 # 5. settings
 check('unsupported_policy is "refuse"', settings.get("unsupported_policy") == "refuse")
 check("minhash is true", settings.get("minhash") is True)
-# the run of record's config adds the run's own paths (input_root, manifest, output_root, ...); every setting of clean.json must be equal
+# the run of record's config adds the run's own paths (input_root, manifest, output_root, ...); every setting of clean.json must be
+# equal, apart from the authorized differences of RECORD_AUTHORIZED
 rest = {k: v for k, v in settings.items() if k not in ("clean", "clean_sha256") and not k.startswith("_")}
-differ = sorted(k for k in rest if record_cfg.get(k) != rest[k])
-check("the run of record's cfg/clean.json has clean.json's settings apart from the cleaner", not differ,
-      ", ".join(differ) if differ else ", ".join(sorted(rest)))
+differ = sorted(k for k in rest if k not in RECORD_AUTHORIZED and record_cfg.get(k) != rest[k])
+check("the run of record's cfg/clean.json has clean.json's settings apart from the cleaner and the authorized ones", not differ,
+      ", ".join(differ) if differ else ", ".join(sorted(k for k in rest if k not in RECORD_AUTHORIZED)))
+for key, (value, source) in RECORD_AUTHORIZED.items():
+    check(f"the run of record's {key} is {json.dumps(value)}, as authorized by {source}",
+          key in record_cfg and record_cfg[key] is value, f"{key} = {json.dumps(record_cfg.get(key))}")
 
 # 6. the loader and the pack table
 clean_job.load_clean(cleaner, pin)
