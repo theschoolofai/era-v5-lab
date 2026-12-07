@@ -287,6 +287,7 @@ def stdio_task(tcfg: dict, tokenizer, pool=None):
     has not written one, and assistant-written text may not become RL prompts (TSAI 3 Nov rule).
     """
     import importlib.util  # noqa: PLC0415
+    require_docker_runner()
     if tokenizer is None:
         raise ValueError("stdio tasks need model.kind hf (a tokenizer)")
     spec = importlib.util.spec_from_file_location("g10_stdio_check", HERE.parent / "rl-data" / "stdio_check.py")
@@ -399,6 +400,16 @@ def _file_or_value(v):
     return v
 
 
+ALLOW_UNISOLATED_RUNNER_FOR_TESTS = False  # set only by tests that run trusted fixture programs; never in a run
+
+
+def require_docker_runner() -> None:
+    """Rewards from code are checked in Docker only, as the report scripts already insist (eval/stage_*_report.py): any other
+    G10_STDIO_RUNNER (local, local_unisolated) is refused."""
+    if os.environ.get("G10_STDIO_RUNNER", "docker") != "docker" and not ALLOW_UNISOLATED_RUNNER_FOR_TESTS:
+        raise SystemExit("refusing: code must be checked in Docker (G10_STDIO_RUNNER=docker)")
+
+
 def _hash_files(v):
     """v with every string that names a file replaced by that file's sha256 (recursively through dicts and lists)."""
     if isinstance(v, dict):
@@ -424,6 +435,11 @@ def protocol_identity(mcfg: dict, policy, tok, adapter) -> dict:
     stop_at_eos, effort, adapter_config with its files hashed), the stop id actually used, the tokenizer's content hash and,
     for a Team 5 adapter, the tokenizer sha256 in its manifest. A saved state is continued only when all of it is equal."""
     out = {"model_config": _hash_files(mcfg), "stop_id": policy.eos_id, "tokenizer_sha256": _tokenizer_sha256(tok)}
+    for key in ("dictionary_sha256", "encoder_sha256"):  # declared in the model block; a different dictionary or encoder is another protocol
+        v = mcfg.get(key)
+        if v is not None and not (isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v)):
+            raise ValueError(f"model.{key} must be a lower-case hex sha256")
+        out[key] = v
     if adapter is not None:
         out["adapter_tokenizer_sha256"] = adapter.manifest["tokenizer"]["sha256"]
         out["adapter_status"] = getattr(adapter, "status", None)
@@ -431,8 +447,10 @@ def protocol_identity(mcfg: dict, policy, tok, adapter) -> dict:
 
 
 def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None = None,
-                   keep_zero_identity: dict | None = None, protocol: dict | None = None) -> dict:
+                   keep_zero_identity: dict | None = None, protocol: dict) -> dict:
     """What must match for a saved state to be continued. `steps`, deadlines and paths may differ between calls."""
+    if not protocol:  # the resolved protocol (protocol_identity) is part of every identity; there is no identity without it
+        raise ValueError("state_identity needs the resolved protocol (train.protocol_identity)")
     t = cfg["train"]
     keys = ("algo", "k", "max_new", "temperature", "lr", "prompts_per_step", "ppo_epochs", "trainable", "tr_epsilon",
             "micro_rows", "weight_decay", "fp32_master", "sampler", "clip_eps", "kl_coef", "grad_clip", "screen")
@@ -473,8 +491,7 @@ def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None 
              "task": {k_: _file_or_value(v) for k_, v in sorted(cfg["task"].items())},
              "train": train,
              "trainable_sha256": hashlib.sha256(names.encode()).hexdigest()}
-    if protocol is not None:  # a state saved before the protocol was recorded has no such key and is refused by load_state
-        ident["protocol"] = protocol
+    ident["protocol"] = protocol  # a state saved before the protocol was recorded has no such key and is refused by load_state
     return ident
 
 
@@ -1127,6 +1144,8 @@ def check_vllm_sync_dt(policy, vllm, prompts, dtmask, model, max_new: int = 16) 
 
 def train(cfg: dict) -> dict:
     capability_gate.check_capabilities(cfg)  # single-turn synchronous only; refused before anything is created
+    if cfg["task"].get("kind") == "stdio":
+        require_docker_runner()  # before any model, folder or state exists
     seed = int(cfg.get("seed", 1234))
     random.seed(seed)
     torch.manual_seed(seed)

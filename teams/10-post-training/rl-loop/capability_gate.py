@@ -2,7 +2,7 @@
 
 The implemented route is single-turn and synchronous: the trainer samples one completion per prompt with the current policy, scores
 it and updates once per step. There is no per-turn environment loop, no observation/prefill action-mask builder, no context-compaction
-history, no replay or off-policy consumption ledger. A configuration that asks for any of those is refused before a model is loaded,
+history, no replay or off-policy consumption ledger. A configuration with a setting the trainer does not read (so, any request for those) is refused before a model is loaded,
 so a PASS claim for the single-turn route is never read as a claim for multi-turn or asynchronous RL. Enable one of those only
 together with its own trajectory/environment/behaviour-consumption code and tests.
 
@@ -19,45 +19,42 @@ class CapabilityError(ValueError):
     pass
 
 
-def _on(v) -> bool:
-    return bool(v)
-
-
-def _gt(n):
-    return lambda v: v is not None and float(v) > n
-
-
-# section -> {key: (enabled predicate, what it asks for)}
-REFUSED = {
-    "train": {
-        "multi_turn": (_on, "multi-turn rollouts"), "max_turns": (_gt(1), "more than one turn per rollout"),
-        "async": (_on, "asynchronous rollouts"), "async_rollouts": (_on, "asynchronous rollouts"),
-        "replay": (_on, "replayed trajectories"), "replay_buffer": (_on, "a replay buffer"),
-        "off_policy_steps": (_gt(0), "off-policy consumption"), "max_policy_lag": (_gt(0), "stale-policy consumption"),
-        "context_compaction": (_on, "context compaction between turns"),
-    },
-    "task": {
-        "multi_turn": (_on, "a multi-turn task"), "max_turns": (_gt(1), "more than one turn per task"),
-        "environment_loop": (_on, "a per-turn environment loop"),
-    },
+# The keys the trainer reads, per config section: an ALLOW-list. Anything else (a multi-turn, async, replay or any other setting nothing in
+# the single-turn synchronous loop reads) is refused, whatever it is called. test_followups.py derives the same sets from train.py's source
+# (train() reads cfg["train"]; the task builders read the task block; the toy task takes its constructor arguments) and requires equality,
+# so a key added to the trainer fails that test until it is listed here on purpose.
+ALLOWED = {
+    "train": frozenset({
+        "algo", "autocast", "clip_eps", "cohort_eval_k", "deadline_unix", "dt", "dt_gate_optim", "eval_every", "eval_k",
+        "extra_eval_max_new", "fail_on_lost_update", "fp32_master", "grad_clip", "head_checkpoint", "heldout_max_new", "k",
+        "keep_zero", "kl_coef", "kl_to_start", "log_zero_share", "logprob_gate", "lora", "lr", "max_new", "max_steps_this_call",
+        "max_train_seconds", "micro_rows", "min_stored_update_ratio", "muon_lr", "optimizer", "ppo_epochs", "prompts_per_step",
+        "quant", "reward_pool", "reward_workers", "rollout_check", "route_replay", "router_trainable", "routing_log",
+        "routing_probe", "sampler", "sampler_max_rows", "save_trainable", "save_trainable_dtype", "screen", "state_dir",
+        "state_every", "steps", "temperature", "time_sync", "tis_clip", "tis_mode", "tr_epsilon", "trainable", "update_mode",
+        "verify_sync", "vllm", "weight_decay"}),
+    "task": frozenset({
+        "kind", "seed", "chat_template_kwargs", "heldout", "heldout_ids", "instruction_file", "require_verifier", "subgroup_key",
+        "tasks", "train", "train_ids",                                   # stdio / math / code_tasks
+        "vocab", "prompt_len", "offset", "n_train", "n_heldout", "low", "rule"}),   # toy task constructor
 }
 
 
 def check_capabilities(cfg: dict) -> str:
-    """Returns the supported mode, or raises CapabilityError naming every setting that asks for something not implemented."""
+    """Returns the supported mode, or raises CapabilityError naming every setting that is not one the single-turn synchronous
+    trainer reads (and any capabilities.mode other than single_turn_sync)."""
     problems = []
     caps = cfg.get("capabilities")
     if caps is not None:
         mode = caps.get("mode") if isinstance(caps, dict) else caps
         if mode != SUPPORTED_MODE:
             problems.append(f"capabilities.mode {mode!r}")
-    for section, keys in REFUSED.items():
-        block = cfg.get(section) or {}
-        for key, (enabled, what) in keys.items():
-            if key in block and enabled(block[key]):
-                problems.append(f"{section}.{key}={block[key]!r} ({what})")
+    for section, allowed in ALLOWED.items():
+        unknown = sorted(k for k in (cfg.get(section) or {}) if k not in allowed)
+        problems += [f"{section}.{k}" for k in unknown]
     if problems:
-        raise CapabilityError("only the single-turn synchronous RL route is implemented; refused: " + "; ".join(problems))
+        raise CapabilityError("only the single-turn synchronous RL route is implemented, and only the settings its trainer reads are "
+                              "allowed; refused: " + "; ".join(problems))
     return SUPPORTED_MODE
 
 

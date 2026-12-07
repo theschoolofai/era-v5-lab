@@ -47,8 +47,6 @@ def test_other_capability_modes_are_refused_and_the_supported_one_passes(tmp_pat
     for mode in ("multi_turn", "async", "replay"):
         with pytest.raises(g.CapabilityError):
             g.check_capabilities({**cfg, "capabilities": {"mode": mode}})
-    cfg["train"]["max_turns"] = 1                                          # one turn is the implemented case
-    assert g.check_capabilities(cfg) == "single_turn_sync"
 
 
 def test_a_real_step_records_the_exact_sampled_ids_and_a_frozen_behaviour_identity(monkeypatch, tmp_path):

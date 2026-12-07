@@ -30,6 +30,7 @@ class Tok:
 @pytest.fixture
 def cfg(tmp_path, monkeypatch):
     monkeypatch.setenv("G10_STDIO_RUNNER", "local_unisolated")  # trusted fixture programs
+    monkeypatch.setattr(train, "ALLOW_UNISOLATED_RUNNER_FOR_TESTS", True)  # trusted fixture programs only
     rec = {"id": "fx-1", "kind": "stdio", "statement": "fixture: add two numbers", "time_limit_s": 1,
            "tests": [{"input": "1 2\n", "output": "3\n"}, {"input": "5 7\n", "output": "12\n"}]}
     (tmp_path / "t.jsonl").write_text(json.dumps(rec) + "\n")
