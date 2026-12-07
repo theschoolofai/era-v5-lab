@@ -102,17 +102,50 @@ def test_convert_counts_every_outcome_with_a_profile(tokenizer_path):
     long_prompt = {"messages": [{"role": "user", "content": "word " * 3000}, {"role": "assistant", "content": "ok"}]}
     rows = [ok, user_only, reasoning_only, huge, long_prompt]
     lines, manifest = convert.convert("sft-code-nemotron-cuda", rows, None, tokenizer_path, max_len=2048)
-    sk = manifest["skipped"]
-    assert manifest["rows"] == 1 and len(lines) == 1
-    assert sk.get("no assistant turn") == 1
-    assert sk.get("assistant turn is empty") == 1 or sk.get("reasoning without a final answer") == 1
-    assert sk.get("overlength: more tokens than the profile") == 2
-    assert manifest["max_len"] == 2048
+    assert manifest["skipped"] == {"no assistant turn": 1, "reasoning without a final answer": 1,
+                                   "overlength: more tokens than the profile": 2}
+    assert manifest["rows"] == 1 and len(lines) == 1 and manifest["max_len"] == 2048
+    assert manifest["rows_in"] == manifest["rows"] + sum(manifest["skipped"].values()) == 5
     rec = json.loads(lines[0])
     assert sum(rec["loss_mask"]) > 0 and len(rec["input_ids"]) <= 2048
     # exact boundary: the admitted row's own length as the profile is admitted, one less refuses it
     n = len(rec["input_ids"])
-    again, m2 = convert.convert("sft-code-nemotron-cuda", [ok], None, tokenizer_path, max_len=n)
-    assert m2["rows"] == 1
+    _, m2 = convert.convert("sft-code-nemotron-cuda", [ok], None, tokenizer_path, max_len=n)
+    assert m2["rows"] == 1 and m2["skipped"] == {}
     _, m3 = convert.convert("sft-code-nemotron-cuda", [ok], None, tokenizer_path, max_len=n - 1)
-    assert m3["rows"] == 0 and m3["skipped"] == {"overlength: more tokens than the profile": 1}
+    assert m3["rows"] == 0 and m3["skipped"] == {"overlength: more tokens than the profile": 1} and m3["rows_in"] == 1
+
+
+def test_no_target_tokens_after_encoding_is_counted_through_convert(tmp_path, monkeypatch):
+    """A tokenizer whose single token spans the whole text leaves no token fully inside a loss span: zero targets after encoding."""
+    tokenizers = pytest.importorskip("tokenizers")
+    path = tmp_path / "tok.json"
+    path.write_text("{}")
+
+    class Enc:
+        def __init__(self, text):
+            self.ids, self.offsets = [7], [(0, len(text))]
+
+    class OneToken:
+        def encode_batch(self, texts, add_special_tokens=False):
+            return [Enc(t) for t in texts]
+
+    monkeypatch.setattr(tokenizers.Tokenizer, "from_file", staticmethod(lambda p: OneToken()))
+    ok = {"messages": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "answer"}]}
+    lines, manifest = convert.convert("sft-code-nemotron-cuda", [ok], None, str(path), max_len=100)
+    assert lines == [] and manifest["rows"] == 0 and manifest["rows_in"] == 1
+    assert manifest["skipped"] == {"no target tokens after encoding": 1}
+
+
+def test_max_len_is_required_with_a_tokenizer_and_refused_without_one(tokenizer_path):
+    ok = {"messages": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]}
+    with pytest.raises(ValueError, match="max_len is required"):
+        convert.convert("sft-code-nemotron-cuda", [ok], None, tokenizer_path)                    # no profile given, no explicit opt-out
+    _, m = convert.convert("sft-code-nemotron-cuda", [ok], None, tokenizer_path, no_length_gate=True)
+    assert m["rows"] == 1 and m["max_len"] is None
+    with pytest.raises(ValueError, match="needs a tokenizer or a codec"):
+        convert.convert("sft-code-nemotron-cuda", [ok], None, None, max_len=100)               # nothing to count tokens with
+    with pytest.raises(ValueError, match="not both"):
+        convert.convert("sft-code-nemotron-cuda", [ok], None, tokenizer_path, max_len=100, no_length_gate=True)
+    with pytest.raises(ValueError, match="no_length_gate"):
+        convert.convert("sft-code-nemotron-cuda", [ok], None, None, no_length_gate=True)

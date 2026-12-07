@@ -791,7 +791,7 @@ CHUNK_ROWS = 32  # rows tokenised per `encode_batch` call (the Rust tokenizer sp
 
 def convert(
     set_id: str, rows: Iterable[dict], limit: int | None, tokenizer_path: str | None, first_index: int = 0, sink=None, progress=None,
-    max_len: int | None = None,
+    max_len: int | None = None, no_length_gate: bool = False,
 ) -> tuple[list[str], dict]:
     """Convert up to `limit` selected rows. Returns (JSONL lines, manifest).
 
@@ -810,6 +810,15 @@ def convert(
     check_allowed(meta)
     adapter, id_field, _, select, select_note = ADAPTERS[set_id]
     drop = team1_drop_ids(set_id)
+    encoding_route = bool(tokenizer_path)
+    if no_length_gate and max_len is not None:
+        raise ValueError("give max_len or no_length_gate, not both")
+    if no_length_gate and not encoding_route:
+        raise ValueError("no_length_gate has no meaning without a tokenizer or a codec")
+    if max_len is not None and not encoding_route:
+        raise ValueError("max_len needs a tokenizer or a codec to count tokens (admission runs on the final ids)")
+    if encoding_route and max_len is None and not no_length_gate:
+        raise ValueError("max_len is required when ids are produced: give the profile length, or no_length_gate=True to declare none")
     if tokenizer_path:
         from tokenizers import Tokenizer
 
@@ -1204,7 +1213,8 @@ def main() -> None:
     ap.add_argument("--hf-offset", type=int, default=0)
     ap.add_argument("--limit", type=int, help="stop after this many selected rows")
     ap.add_argument("--tokenizer", help="tokenizer.json for real token counts, input_ids and loss_mask")
-    ap.add_argument("--max-len", type=int, default=None, help="profile length: a row with more tokens after final encoding is refused whole (needs --tokenizer)")
+    ap.add_argument("--max-len", type=int, default=None, help="profile length: a row with more tokens after final encoding is refused whole (required with --tokenizer unless --no-length-gate; refused without one)")
+    ap.add_argument("--no-length-gate", action="store_true", help="declare that no profile length applies (with --tokenizer)")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--file-spec", help="with --hf-file: read this file (or `a|b` list) instead of the set's whole source")
     ap.add_argument("--index-base", type=int, help="ids start at <set>/<this number> (for parallel runs on file groups)")
@@ -1245,13 +1255,13 @@ def main() -> None:
 
     if a.roll_mb:
         sink = RollingSink(a.out, a.roll_mb)
-        _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len)
+        _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate)
         sink.close()
         manifest["parts"] = [p.name for p in sink.parts]
         manifest_path = Path(f"{a.out}.manifest.json")
     else:
         with open(a.out, "w", encoding="utf-8", newline="") as sink:
-            _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len)
+            _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate)
         manifest_path = Path(f"{a.out}.manifest.json")
     report(manifest["rows_scanned"], manifest["rows"])
     manifest["input"] = where
