@@ -1,0 +1,69 @@
+"""Cleaner v1.5 = v1.4 with five rules switched off (audit of 7 Dec 2026, PA-002, PA-003, PA-004, PA-008). Each fixture is a case where a rule removed or
+rewrote valid content; v1.5 must keep it. Plus: v1.5 differs from v1.4 only in the version line, the DISABLED_RULES block and one line of _run."""
+import importlib.util
+import pathlib
+
+import pytest
+
+TEAM = pathlib.Path(__file__).resolve().parents[2]
+
+
+def load(rel, name):
+    spec = importlib.util.spec_from_file_location(name, TEAM / rel)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+@pytest.fixture(scope="module")
+def c15():
+    return load("spec_v1_5/clean.py", "clean15")
+
+
+@pytest.fixture(scope="module")
+def c14():
+    return load("spec_v1_4/clean.py", "clean14")
+
+
+def run(c, pack, lang, text):
+    return c.clean({"doc_id": "x", "pack_id": pack, "lang_label": lang, "url": "https://example.org/main.py", "text": text})
+
+
+CODE = "pay = 1\npаy = 2\nprint(pay, pаy)\n"   # the second identifier holds a Cyrillic small a
+SETS = "Let S = {{ x }} denote a set containing the singleton set { x }. The set S has one element and that element is a set."
+BN = ("আজকের বিজ্ঞান পাঠের পাঁচটি বিষয় নিচে দেওয়া হলো\n- জল বিভিন্ন তাপে বাষ্প হয়\n- উদ্ভিদ সূর্যের আলো থেকে খাদ্য পায়\n- পৃথিবী সূর্যের চারদিকে ঘুরে চলে\n"
+      "- চুম্বক লোহার ছোট কণাকে টেনে নেয়\n- শব্দ বাতাসের মধ্যে ছড়িয়ে পড়ে\nএই বিষয়গুলি নিয়ে আমরা আলোচনা করব")
+BIL = ("The following exercise asks you to translate a short word problem and solve it using elementary algebra. Keep all quantities from the original statement.\n"
+       "এক বাসে কুড়ি জন যাত্রী ছিল এবং পাঁচ জন নেমে গেল। এখন কত জন যাত্রী রইল?\n"
+       "The solution follows by subtraction: twenty minus five equals fifteen. Check the answer against the question and explain the reasoning in English.")
+FAQ = ("# Frequently Asked Questions\nWhat is a prime number?\nA prime is an integer greater than one with exactly two positive divisors.\n# Conclusion\n"
+       "Prime factorization provides a useful way to represent every positive integer greater than one.")
+
+
+@pytest.mark.parametrize("pack,lang,text", [("code-python", "python", CODE), ("math-finemath", "en", SETS), ("math-megamath", "en", SETS), ("ind-bn-fw2", "ben_Beng", BN),
+                                            ("math-finemath", "en", BIL), ("math-finemath", "en", FAQ)])
+def test_the_audit_fixtures_keep_their_meaning(c15, pack, lang, text):
+    action, after = run(c15, pack, lang, text)
+    assert action == "keep" and after == text
+
+
+def test_v1_4_did_damage_these_cases(c14):   # the fixtures are real: v1.4 changes or drops each one
+    assert run(c14, "code-python", "python", CODE)[1] != CODE
+    assert run(c14, "math-finemath", "en", SETS)[1] != SETS
+    assert run(c14, "ind-bn-fw2", "ben_Beng", BN)[1] != BN
+    assert run(c14, "math-finemath", "en", FAQ)[0] == "drop"
+
+
+def test_a_harmless_snippet_and_a_real_secret_rule_still_work(c15):
+    assert run(c15, "code-swallow-code-v2", "python", 'x = "hello"\n') == ("keep", 'x = "hello"\n')
+
+
+def test_v1_5_differs_from_v1_4_only_in_the_version_the_disabled_block_and_the_run_line(c15, c14):
+    a = (TEAM / "spec_v1_4/clean.py").read_text(encoding="utf-8").split("\n")
+    b = (TEAM / "spec_v1_5/clean.py").read_text(encoding="utf-8").split("\n")
+    import difflib
+    changed = [l for l in difflib.unified_diff(a, b, lineterm="", n=0) if l[:1] in "+-" and l[:3] not in ("+++", "---")]
+    removed = [l for l in changed if l[0] == "-"]
+    assert [r.split("#")[0].rstrip() for r in removed] == ['-CLEANER_VERSION = "1.4"', '-        if doc.get("pack_id") not in SCOPE[_ID[make]]:'], removed
+    assert c15._FAMILY == c14._FAMILY and c15.RULES.keys() == c14.RULES.keys()
+    assert c15.DISABLED_RULES == {"DA-A6-001", "DA-B4-001", "DA-D3-005", "DA-D6-001", "DB-C5-007"}

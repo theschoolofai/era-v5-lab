@@ -25,7 +25,7 @@
     },
     "to": "clean"
   },
-  "cleaner_sha256": "5589d8f43a147443217f4fc0eb866cbafa01f2ca23fe3fd38747c7ec13fd68d9",
+  "cleaner_sha256": "987be0b20f30d19d286f8defbf682b6222e817398f1bee461be015c5f82a5523",
   "git_commit": "9488e09842dd8e1fa4c1b23ff724864e3a2ad78f",
   "stages": [],
   "checks": [],
