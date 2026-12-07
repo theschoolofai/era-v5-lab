@@ -18,7 +18,7 @@ The experiments established bounded findings, not a completed production trainin
 
 ### Inheriting trained computation
 
-The team used the [LightningLM growth report](https://arxiv.org/pdf/2606.07404) as prior work.
+The team used the [run report of the ERA V4 lab](https://lightninglm.theschoolofai.in/) as prior work.
 Its growth and failure-mode sections describe preserving learned interfaces and checking each transformation.
 Our experiments tested those principles in the lab code; they did not reproduce the earlier project's full training run.
 
@@ -75,13 +75,14 @@ The [recovery record](../../05-architecture/lab5/readiness_r2/README.md) preserv
 
 ### Expert expansion with optimizer carry
 
-Architecture and KE2 checked expansion from 96 to 384 routed experts in a small proxy.
+Architecture and KE2 checked expert expansion in a small proxy.
 Each child inherited its parent's expert weights, router row and optimizer momentum.
 The gate required populated, independent momentum for every expert and left the parent model and optimizer unchanged.
 KE2 supplied the expansion and child-router perturbation in [#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423) and [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431).
 Architecture bound these functions to the gate in [#1396](https://github.com/theschoolofai/era-v5-lab/pull/1396).
 
 The matched arms used exact copies or seeded perturbation of new router rows, controlled by epsilon.
+The settings below identify the proxy comparison, not a published production plan.
 Both used identical parents, training order and evaluation inputs from a synthetic learnable token process.
 Loss is mean negative log likelihood, abbreviated NLL; lower is better.
 
@@ -108,7 +109,7 @@ There was no capacity dropping or normalisation over every grown expert.
 | epsilon 0.01 | 100% | 18.75% | 2 of 12 reached families |
 
 Perturbation broke some routing symmetry, without establishing useful specialisation of every expert or a quality advantage.
-TSAI recorded epsilon 0.01 as provisional for the first growth, subject to the production-scale proxy.
+[text: waiting for TSAI. The published production growth settings belong here]
 The [evidence](../../05-architecture/lab5/readiness_r2/expert_96_384_cpu.json) records configuration, seeds, data hashes, full loss traces and routing observations.
 
 ### Stage state and restart checks
@@ -134,7 +135,7 @@ The [long-context toy study](../../05-architecture/lab5/long_context/README.md) 
 That toy trained directly on retrieval from scratch; it did not test DroPE recalibration.
 DroPE removes rotary position information before recalibration.
 Its [tested switch and config reader](../../05-architecture/lab5/long_context/recalibration.py) do not establish a completed recalibration run.
-These separate studies do not supply a measured production context-growth stage.
+These studies remain separate from the structural-growth experiments reported here.
 
 ### Evidence limits
 
@@ -145,7 +146,8 @@ TSAI accepted its evidence with the wording PARTIAL.
 
 The screens and carry gate use different configurations and optimizer policies; they are not one continuous production run.
 They establish neither production memory fit nor distributed placement or production throughput.
-The recorded growth screens did not use a reversible stack, quantised expert training or a changing data curriculum.
+Reversible computation, quantised expert training and changing data curricula appear in the ERA V4 run report.
+They were outside these recorded growth screens.
 
 [text: waiting for TSAI. Evidence from the published production growth lineage belongs here]
 
@@ -154,14 +156,14 @@ The recorded growth screens did not use a reversible stack, quantised expert tra
 ## Review record (remove before publishing)
 
 The section names teams only. Architecture, Release and TSAI approval of this text remain pending.
-The numerical tables cite the public evidence and explicit TSAI rulings on #1396.
+The numerical tables cite the public evidence and explicit TSAI rulings on [#1396](https://github.com/theschoolofai/era-v5-lab/pull/1396).
 Other study scores are not republished.
 
 | Part | Owner team | Evidence | Review state |
 | --- | --- | --- | --- |
-| Transfer, depth and early findings | Architecture | [Study](../../05-architecture/lab5/growth/GROWTH_STUDY.md); [delivery record](../../05-architecture/lab5/growth/DT3_DELIVERY.md); #897; #1137 | Draft |
-| Loss and recovery checks | Architecture | [Recovery record](../../05-architecture/lab5/readiness_r2/README.md); [evidence](../../05-architecture/lab5/readiness_r2/cpu_report.json); #1299 | Draft |
-| Carried expert expansion | Architecture, KE2 | [Carry record](../../05-architecture/lab5/readiness_r2/EXPERT_96_384.md); [evidence](../../05-architecture/lab5/readiness_r2/expert_96_384_cpu.json); #1396; #1423; #1431 | Draft |
+| Transfer, depth and early findings | Architecture | [Study](../../05-architecture/lab5/growth/GROWTH_STUDY.md); [delivery record](../../05-architecture/lab5/growth/DT3_DELIVERY.md); [#897](https://github.com/theschoolofai/era-v5-lab/pull/897); [#1137](https://github.com/theschoolofai/era-v5-lab/pull/1137) | Draft |
+| Loss and recovery checks | Architecture | [Recovery record](../../05-architecture/lab5/readiness_r2/README.md); [evidence](../../05-architecture/lab5/readiness_r2/cpu_report.json); [#1299](https://github.com/theschoolofai/era-v5-lab/pull/1299) | Draft |
+| Carried expert expansion | Architecture, KE2 | [Carry record](../../05-architecture/lab5/readiness_r2/EXPERT_96_384.md); [evidence](../../05-architecture/lab5/readiness_r2/expert_96_384_cpu.json); [#1396](https://github.com/theschoolofai/era-v5-lab/pull/1396); [#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423); [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431) | Draft |
 | Learning-rate reset, warm-up and native restart | Architecture | [Reset handoff](../../05-architecture/lab5/growth/LR_RESET_HANDOFF.md); [warm-up results](../../05-architecture/lab5/growth/RUN3_LR_RESULTS.md); [qualification](../../05-architecture/lab5/growth/RECOVERY_EVIDENCE.md); [#897](https://github.com/theschoolofai/era-v5-lab/pull/897) | Draft |
 | Supporting router and context evidence | Architecture | [Router comparison](../../05-architecture/lab5/router_adamw/README.md); [sequence study](../../05-architecture/lab5/sequence_length/README.md); [context tests](../../05-architecture/lab5/long_context/README.md) | Draft; separate scope |
 | Production stages and execution | Architecture | [text: waiting for TSAI] | Placeholder |
