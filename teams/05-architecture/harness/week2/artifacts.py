@@ -190,6 +190,12 @@ class Artifacts:
             actual = self.bytes[i, : int(self.lengths[i])].tobytes()
             if expected != actual:
                 raise ValueError(f"Raw table/tokenizer row mismatch at ID {i}")
+        if Path(table_path).is_dir():
+            # byte_table.sha256 is checked after the rows, so a changed byte stops above with its row id.
+            listing_sha = check_plain_table_listing(table_path, len(self.lengths))
+            self.table_file_sha = listing_sha or hashlib.sha256(
+                plain_table_listing(table_path, len(self.lengths)).encode("ascii")
+            ).hexdigest()
         self.bos_id = self.tokenizer.token_to_id("<|begin_of_text|>")
         self.pad_id = self.tokenizer.token_to_id("<|pad|>")
         # End of document, as the G1 shards store it (130822 in p1536); used only by packed rows.
@@ -223,13 +229,13 @@ class Artifacts:
                 if (lid, lf) != (rid, rf):
                     if lid == rid:
                         raise ValueError(
-                            f"{counts}; it disagrees with the table at id {lid} (listed first_id {lf}, table first_id {rf})"
+                            f"{counts}; it disagrees with the table at id {lid} "
+                            f"(listed first_id {lf}, table first_id {rf})"
                         )
                     raise ValueError(f"{counts}; it lists id {lid} where the table's next repeated row is id {rid}")
             if len(listed) < len(repeats):
                 raise ValueError(f"{counts}; missing id {repeats[len(listed)][0]}")
             raise ValueError(f"{counts}; extra id {listed[len(repeats)][0]}")
-        listing_sha = check_plain_table_listing(folder, len(lengths))
         # The same (V, pos_dim) uint8 rows and int16 lengths as Team 4's raw .npz of this table.
         self.pos_dim = pos_dim
         self.lengths = lengths.astype(np.int16)
@@ -243,12 +249,6 @@ class Artifacts:
         h.update(self.bytes.tobytes())
         h.update(self.lengths.tobytes())
         self.table_content_sha = h.hexdigest()
-        if listing_sha is not None:
-            self.table_file_sha = listing_sha
-        else:
-            self.table_file_sha = hashlib.sha256(
-                plain_table_listing(folder, len(lengths)).encode("ascii")
-            ).hexdigest()
         self.duplicate_rows_sha = sha256(duplicate_rows)
         return dict(listed)
 

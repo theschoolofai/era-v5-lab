@@ -200,7 +200,10 @@ class PlainByteTableTests(unittest.TestCase):
             "one missing": ([(5, 0)], r"lists 1 repeated rows, the table has 2; missing id 9"),
             "one extra": (REPEATS + [(8, 0)], r"lists 3 repeated rows, the table has 2; extra id 8"),
             "wrong first id": ([(5, 0), (9, 0)], r"disagrees with the table at id 9 \(listed first_id 0, table first_id 1\)"),
-            "first repeat missing": ([(9, 1)], r"lists 1 repeated rows, the table has 2; it lists id 9 where the table's next repeated row is id 5"),
+            "first repeat missing": (
+                [(9, 1)],
+                r"lists 1 repeated rows, the table has 2; it lists id 9 where the table's next repeated row is id 5",
+            ),
         }
         for name, (pairs, message) in cases.items():
             with self.subTest(name):
@@ -228,6 +231,21 @@ class PlainByteTableTests(unittest.TestCase):
 
         listing.write_text(good.replace("byte_table_bytes.bin", "bytes.bin"))
         with self.assertRaisesRegex(ValueError, r"byte_table\.sha256"):
+            self.load()
+
+        stale = good.replace(file_sha(self.folder / "byte_table_bytes.bin"), "0" * 64)
+        listing.write_text(stale, encoding="ascii")
+        stale_message = r"byte_table_bytes\.bin: sha256 [0-9a-f]{64}, byte_table\.sha256 says 0{64}"
+        with self.assertRaisesRegex(ValueError, stale_message):
+            self.load()
+
+        # A changed byte is named by its row: the rows are checked before the listing's hashes.
+        listing.write_text(good, encoding="ascii")
+        data = self.folder / "byte_table_bytes.bin"
+        raw = bytearray(data.read_bytes())
+        raw[sum(map(len, ROWS[:6])) + 1] = ord("x")  # row 6: "ab" becomes "ax"
+        data.write_bytes(bytes(raw))
+        with self.assertRaisesRegex(ValueError, "row mismatch at ID 6"):
             self.load()
 
     def test_duplicate_rows_file_format_is_checked(self):
