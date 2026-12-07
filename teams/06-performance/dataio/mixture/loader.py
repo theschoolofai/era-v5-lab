@@ -796,7 +796,10 @@ class MixtureLoader:
     @_locked
     def _init_fim(self, fcfg, run_seed) -> str:
         """Fill-in-the-middle at load time (fim.py): documents of the chosen packs are chosen once by (seed, pack, doc index),
-        their table length grows by 3 (the marker ids), and rows() reads such a document whole and rewrites it. Returns the
+        their table length grows by 3 (the marker ids), and rows() reads such a document whole and rewrites it. The document number is its
+        index in the pack's table AFTER the drop list: the same document gets the same result only under the same drop list (both are in
+        config_sha256, so a resume with another list is refused). The pack's table key includes the seed and rate, so cache files of
+        other FIM settings are never read. Returns the
         fingerprint of the setting (in config_sha256: a resume needs the same setting)."""
         if not isinstance(fcfg, dict) or set(fcfg) - FIM_KEYS:
             raise ValueError(f"fim: keys {sorted(FIM_KEYS)}, got {fcfg!r}")
@@ -817,7 +820,9 @@ class MixtureLoader:
             t = self.tables[p]
             sel = fim_mod.selected_mask(seed, p, t.docs, self.fim["rate"])
             self._fim_sel[p] = sel
-            self.tables[p] = dataclasses.replace(t, length=t.length + fim_mod.EXTRA * sel.astype(t.length.dtype))
+            # the table key names its cache files (epoch orders and prefix sums): it must change with the FIM seed and rate
+            key = hashlib.sha256(f"{t.key}|fim|{seed}|{self.fim['rate']}".encode()).hexdigest()
+            self.tables[p] = dataclasses.replace(t, length=t.length + fim_mod.EXTRA * sel.astype(t.length.dtype), key=key)
         self._fim_note = (f"fim on {len(chosen)} pack(s), rate {self.fim['rate']}, {sum(int(s.sum()) for s in self._fim_sel.values())} documents rewritten")
         return hashlib.sha256(_canon({**self.fim, "packs": sorted(chosen)}).encode()).hexdigest()
 

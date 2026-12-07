@@ -80,3 +80,35 @@ def test_resume_with_another_fim_setting_is_refused(c):
     b = ml.MixtureLoader(cfg(c, rate=0.5))
     with pytest.raises(Exception):
         b.load_state_dict(st)
+
+
+def _same_count_different_docs(n_docs, rate=0.5):
+    """Two FIM seeds that select the same NUMBER of documents but not the same documents: the stale-cache case."""
+    masks = {s: fim_mod.selected_mask(s, "code-py", n_docs, rate) for s in range(1, 200)}
+    for a in masks:
+        for b in masks:
+            if a < b and masks[a].sum() == masks[b].sum() and (masks[a] != masks[b]).any():
+                return a, b
+    raise AssertionError("no seed pair found")
+
+
+def test_two_seeds_on_one_cache_dir_do_not_share_cache_files(c, tmp_path):
+    base = ml.MixtureLoader(c.config())
+    s1, s2 = _same_count_different_docs(base.tables["code-py"].docs)
+    cache = tmp_path / "cache"
+
+    def make(seed, use_cache):
+        out = cfg(c, rate=0.5, seed=seed)
+        if use_cache:
+            out["runtime"]["index_cache_dir"] = str(cache)
+        return ml.MixtureLoader(out)
+
+    def run(seed, use_cache):
+        L = make(seed, use_cache)
+        return [ml.batch_sha256(L.global_batch(n)) for n in range(6)]
+    fresh = {s: run(s, False) for s in (s1, s2)}
+    first = run(s1, True)
+    second = run(s2, True)          # same selected count, other documents, same cache folder
+    assert first == fresh[s1]
+    assert second == fresh[s2]
+    assert fresh[s1] != fresh[s2]
