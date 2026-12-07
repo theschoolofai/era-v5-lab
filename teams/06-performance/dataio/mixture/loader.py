@@ -226,6 +226,7 @@ class MixtureLoader:
         self.packing, self.runtime = read_packing(cfg)
         always_on_cfg = self.packing["always_on"]
         self.pool_size = self.packing["pool"]          # rest pool, windows (Team 5's run.pack_pool)
+        self._cap_hit = None                          # the cap a pull last skipped (LD-004), for the CapReached message
         self._rest_wait_rows = self.pool_size         # rows a rest window may wait before it opens a row
         self.always_min, self.always_max = always_on_cfg["min_windows"], always_on_cfg["max_windows"]
         self.max_wait = always_on_cfg["max_wait_batches"]
@@ -589,27 +590,32 @@ class MixtureLoader:
             if w.start // self._supply_of[w.pack] < plan.pulled_tokens[w.pack] // self._supply_of[w.pack]:
                 older.setdefault(w.pack, set()).add(w.doc)
         waiting = {p for p, docs in older.items() if self._locate(p, plan.pulled_tokens[p])[0] in docs}
-        nodes, i = (self._group_nodes[g] if g >= 0 else self._nodes_rest), None
-        while i is None:
-            best = None
-            for share, packs, kids, leaf in nodes:
-                if all(k in waiting for k in packs):
-                    continue
-                key = sum(plan.pulled_tokens[k] for k in packs) / share
-                if best is None or key < best[0]:
-                    best = (key, kids, leaf)
-            if best is None:
-                return False
-            nodes, i = best[1], best[2]
-        x = plan.pulled_tokens[i]
-        d, off, dl = self._locate(i, x)
-        m = min(L, dl - off)
-        cap, name = self._cap_of[i]
-        if x + m > cap:
-            raise CapReached(f"batch {plan.n}: {name}")
-        plan.pulled_tokens[i] = x + m
-        pool.append(Window(i, x, m, d, off, plan.rows))
-        return True
+        top = self._group_nodes[g] if g >= 0 else self._nodes_rest
+        capped = set()          # LD-004: a pack whose next window would pass its cap is not pulled from again (it is not an error: its buffered windows are still served)
+        while True:
+            nodes, i = top, None
+            while i is None:
+                best = None
+                for share, packs, kids, leaf in nodes:
+                    if all(k in waiting or k in capped for k in packs):
+                        continue
+                    key = sum(plan.pulled_tokens[k] for k in packs) / share
+                    if best is None or key < best[0]:
+                        best = (key, kids, leaf)
+                if best is None:
+                    return False
+                nodes, i = best[1], best[2]
+            x = plan.pulled_tokens[i]
+            d, off, dl = self._locate(i, x)
+            m = min(L, dl - off)
+            cap, name = self._cap_of[i]
+            if x + m > cap:
+                capped.add(i)
+                self._cap_hit = self._cap_hit or f"batch {plan.n}: {name}"
+                continue
+            plan.pulled_tokens[i] = x + m
+            pool.append(Window(i, x, m, d, off, plan.rows))
+            return True
 
     def _fill(self, plan: Plan, L: int, g: int, tokens: int = 0) -> None:
         """Top up a pool: the rest to `pool` windows. Always-on entry g: at least 2 batches of its budget (share x
@@ -713,6 +719,7 @@ class MixtureLoader:
                 col += m
             rest = plan.pools[-1]
             while True:
+                self._cap_hit = None
                 self._fill(plan, L, -1)
                 best = -1
                 if col == 0 and rest and plan.rows - rest[0].pooled_at >= self._rest_wait_rows:
@@ -723,6 +730,8 @@ class MixtureLoader:
                         if m <= L - col and (best < 0 or m > min(rest[best].length, L)):
                             best = k
                 if best < 0:
+                    if col == 0 and not rest and self._cap_hit:   # LD-004: stop only when this row cannot be filled at all because a source is at its cap
+                        raise CapReached(self._cap_hit)
                     break
                 i, d, off, m = self._take(rest, best, L)
                 out.append((i, d, off, m, r, col))

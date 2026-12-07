@@ -1157,3 +1157,27 @@ def test_windows_refuses_the_cache_and_the_log_at_start(corpus, tmp_path, monkey
         ml.MixtureLoader(corpus.config(), log_path=tmp_path / "comp.jsonl")
     assert not list(tmp_path.glob("comp.jsonl*"))
     assert ml.MixtureLoader(corpus.config()).global_batch(0).shape[1] == 5
+
+
+def _stop_with_pool(corpus, pool, caps):
+    cfg = corpus.config(caps=caps)
+    cfg["packing"]["pool"] = pool
+    loader = ml.MixtureLoader(cfg)
+    why = []
+    stop = run_to_cap(loader, why)
+    return stop, loader, why
+
+
+def test_ld004_the_cap_is_not_hit_by_lookahead_alone(corpus):
+    """LD-004: a source at its cap is not pulled from again, its buffered windows are still served, and the run stops only when a row cannot be filled.
+    Never more than max_source_passes of any source is placed, and the stop does not move earlier as the pool grows."""
+    caps = {"max_source_passes": 2, "max_dataset_epochs": 4}
+    stops = {}
+    for pool in (4, 16, 64):
+        stop, loader, why = _stop_with_pool(corpus, pool, caps)
+        assert why and "2 passes" in why[0] or "epochs" in why[0]
+        assert max(loader.passes(stop).values()) <= 2
+        stops[pool] = stop
+    old = {4: 42, 16: 37, 64: 32}   # the stops before LD-004, when the lookahead alone raised CapReached (the pool held the cap)
+    assert all(stops[p] >= old[p] + 10 for p in stops), (stops, old)
+    assert max(stops.values()) - min(stops.values()) <= 8, stops   # what is left of the pool-size effect is packing (a window waits for a row), not the cap
