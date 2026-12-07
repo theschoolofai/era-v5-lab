@@ -461,6 +461,14 @@ def _():
     return ("PASS", f"audit_samples.md written with {len(kinds)} rendered kinds: " + ", ".join(kinds))
 
 
+@check("TOOL-04")
+def _():
+    p = HERE.parents[1] / "10-post-training" / "sft" / "convert.py"
+    txt = p.read_text(errors="ignore") if p.exists() else ""
+    has = any(k in txt for k in ("environment_id", "env_image", "container_image", "repo_commit"))
+    return ("PASS", "sft/convert.py records an environment identity field") if has else ("FAIL", "missing: records for SWE and terminal data carry no environment identity (image digest, repo commit, task id) and no flag that tells a recorded transcript from a runnable backend")
+
+
 ALL_IDS = ("TOK-01 TOK-02 TOK-03 TOK-04 TOK-05 TOK-06 TOK-07 TOK-08 TOK-09 SFT-01 SFT-02 SFT-03 SFT-04 SFT-05 SFT-06 SFT-07 LOSS-01 LOSS-02 "
            "LEN-01 LEN-02 LEN-03 TOOL-01 TOOL-02 TOOL-03 TOOL-04 PACK-01 PACK-02 PACK-03 PACK-04 PREF-01 PREF-02 PREF-03 PREF-04 PREF-05 PREF-06 "
            "RL-01 RL-02 RL-03 RL-04 RL-05 RL-06 RL-07 RL-08 RL-09 RL-10 RL-11 RL-12 RL-13 RL-14 RL-15 RL-16 RL-17 DATA-01 DATA-02 DATA-03 DATA-04 "
