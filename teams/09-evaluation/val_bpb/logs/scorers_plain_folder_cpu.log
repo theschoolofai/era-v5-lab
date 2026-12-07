@@ -109,3 +109,16 @@ $ python teams/09-evaluation/results/step0_dryrun2/step0_model_hash.py --repo . 
     --manifest teams/05-architecture/results/dryrun2-1234/manifest.json --tokenizer teams/03-tokenizer/release/tokenizer.json
 parameters 176,398,881 (run manifest 176,398,881)
 model_hash 9764d691ae7dc850ca56948c061973c1c55317fb2b99abd67de7217015941829          (base and branch: the same)
+
+== 4. Re-run after the rebase (7 Dec): #1518 rebased on main 660e4da0 (after Team 5's #1535), this branch on top of it
+
+#1535 removed our EVAL_BATCH_TOKENS import on main, so this branch's own commit for it was dropped. Same commands as
+section 2, same counts:
+teams/09-evaluation/val_bpb/tests                                  46 passed
+teams/09-evaluation/harness_lab/tests                              1 failed, 279 passed, 14 skip (the same HTTP test)
+teams/09-evaluation/in_run_eval/tests                              30 passed, 1 skip
+teams/05-architecture test_week2_artifacts_plain_table, kas_v2     26 passed
+teams/12-quantization run_loop, w8a16/test_minibench_vllm          18 passed
+teams/10-post-training/capstone keep_weights, watcher_rows         4 failed, 23 passed (the same 4, Windows paths)
+test_scorers_plain_folder.py::test_verify_provenance_names_the_table_as_team5_does now uses fixed paths, so the
+sanitised command is the same on Linux and Windows (it compared a Windows path before; review on #1538).
