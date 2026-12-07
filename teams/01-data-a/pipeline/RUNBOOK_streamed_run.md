@@ -29,7 +29,7 @@ result are written in the receipt (steps 2, 3 and 8).
 
 ## 0. Before the run: everything pinned
 
-- Cleaner: `pins_v1.json` and `clean.json` at the approved version: v1.4, `spec_v1_4/clean.py` sha256 `5589d8f4…` (#1557, #1558; run of record `jobs/2026-12-07-corpus-v1-stream-v14/`, #1561).
+- Cleaner: `pins_v1.json` and `clean.json` at the approved version: v1.5, `spec_v1_5/clean.py` (#1590: v1.4 with five rules off; #1605), at the sha256 `pipeline/clean.json` gives (run of record `jobs/2026-12-07-corpus-v1-stream-v14/`, #1561).
 - Tokenizer, dictionary and encoder: the shards stage's values above (indic3 integration: #1519 part 2).
 - Stages file: filled from `teams/02-data-b/pipeline/stages_team1_template.json` (#1534: every tokenizer value is a placeholder;
   #1546: its last stage, `keep_sample`, keeps one cleaned part per pack, the first part by id).

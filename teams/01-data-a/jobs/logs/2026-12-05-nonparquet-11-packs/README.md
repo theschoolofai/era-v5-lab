@@ -42,6 +42,9 @@ and are not in this PR.
 11. The card records of medicines 366 to 371 (prose; `clean.py` builds the same, `5589d8f4…`), the cleaner line of
     `pipeline/RUNBOOK_streamed_run.md`, this README on main's cleaner and lexers, and the harm test and full-sample clean
     job on main's cleaner (`v14_main/`).
+12. Main's cleaner v1.5 (#1590, `3bb52cd5`; #1605, `e442be20`): the cleaner line of `pipeline/RUNBOOK_streamed_run.md`
+    names it, and this README says that every cleaner run here is on v1.3 or v1.4 (section "Main's cleaner v1.4"
+    below). Prose only.
 
 Commits 1 to 8 were reworded on 7 Dec 2026 to remove their Co-Authored-By lines (TSAI on #1463, comment 7476128494);
 commit 9 had none, and its SHA changed with its parent's. Trees, authors and dates are unchanged.
@@ -54,7 +57,7 @@ Against main at `d5eb73a6`:
 |---|---|
 | `dedup/tests/test_code_lexers.py` (new) | Every code pack of the pack table has a lexer Pygments knows (`CODE_LEXERS` may name more packs), the 6 week-2 lexers unchanged, the six mixed-language code packs `python` (TSAI, #1577), a code pack without a lexer refused |
 | `spec_v1_4/sheets/specv1_4_cards.md` | The card records of medicines 366 to 371: readers, review dates and the v1.4 check (#1463, `7b7ebfee`) in item 4, which item 6 now points to; R021's document in medicine 370's item 5; 76 packs in medicine 366's item 3; prose only, so `clean.py` builds the same (`5589d8f4…`) |
-| `pipeline/RUNBOOK_streamed_run.md` | The cleaner line of section 0 (line 32 at `d5eb73a6`, 33 since #1572) names the approved cleaner: v1.4 at `5589d8f4…` (#1557, #1558, run of record #1561) |
+| `pipeline/RUNBOOK_streamed_run.md` | The cleaner line of section 0 (line 32 at `d5eb73a6`, 33 since #1572) names the approved cleaner: v1.5, `spec_v1_5/clean.py` (#1590: v1.4 at `5589d8f4…`, #1557 and #1558, with five rules off; #1605), at the sha256 `pipeline/clean.json` gives (run of record #1561) |
 | this folder (new) | the 11-pack runs, the comparisons, the counts and their logs |
 
 ### The files as commits 1 to 9 made them
@@ -77,10 +80,11 @@ evidence is for the cleaner each section names (commit 9's is `82346075…`).
 | `dedup/overlap_rules.py` | `"code-swallow-code-v2": "python"` and `"code-opc-annealing": "java"` in `CODE_LEXERS` (TSAI in G1, 5 Dec 2026, 10:49 IST); main's since commit 10 (#1577) |
 | `dedup/tests/test_code_lexers.py` (new) | Every code pack of the pack table has a lexer Pygments knows, the 6 week-2 lexers unchanged, swallow-code-v2 `python`, opc-annealing `java`, a code pack without a lexer refused; rewritten in commit 10 on #1577's lexers |
 
-**`pipeline/clean.json` is on cleaner v1.4 on main** (`5589d8f4…`, with the same `cleaner_sha256` in
-`teams/02-data-b/pipeline/pins_v1.json`; #1557, #1558). Commits 1 to 4 had moved it to v1.4 and commit 5 put it back
-on v1.3; this PR does not change it. #1449 (open) reran the preflight on v1.4 (`0138c809`; TSAI, comment 7475772454):
-its 22 configuration checks pass with the 76 packs, and the gold harm (29 PASS, 4 FAIL) matches its expectations.
+**`pipeline/clean.json` is on cleaner v1.5 on main** (#1590, #1605; before them v1.4, `5589d8f4…`, from #1557 and
+#1558), with the same `cleaner_sha256` in `teams/02-data-b/pipeline/pins_v1.json`. Commits 1 to 4 had moved it to
+v1.4 and commit 5 put it back on v1.3; this PR does not change it. #1449 (open) reran the preflight on v1.4
+(`0138c809`; TSAI, comment 7475772454): its 22 configuration checks pass with the 76 packs, and the gold harm (29 PASS,
+4 FAIL) matches its expectations.
 
 The 11 rows:
 
@@ -575,6 +579,12 @@ this run: cleaner 5589d8f4 runner a8930a2a manifest c3de2a55 workers 4 in 144476
 end to end: 1983 s wall
 ```
 
+Since #1590 (`3bb52cd5`), main's cleaner is v1.5, `spec_v1_5/clean.py`: v1.4 (`5589d8f4…`) with `DA-A6-001`,
+`DA-B4-001`, `DA-D3-005`, `DA-D6-001` and `DB-C5-007` switched off (`987be0b2…`). #1605 (`e442be20`) added two packs
+to its cleaner table (`2cac1622…`). Every cleaner run in this folder is on v1.3 or v1.4 (this PR's builds and main's
+`5589d8f4…`), and their counts describe that cleaner, for example `DA-D3-005` in the C1 repair section. No run here is
+on v1.5.
+
 ## Speed
 
 - Hardware: one laptop, CPU only.
@@ -630,12 +640,17 @@ end to end: 1983 s wall
 
 `tests.txt`. Commits 10 and 11, after the merge with main (`d5eb73a6`), commit 9's command: 1 failed, 1,060 passed. The
 failure is main's `spec_v1_3/tests/test_clean_v1_3.py::test_the_pipeline_settings_pin_this_cleaner`, which fails on main
-without this PR: it asserts that `pipeline/clean.json` names `spec_v1_3/clean.py`, and since #1557 and #1558 it names
-`spec_v1_4/clean.py` (`5589d8f4…`); this PR changes neither file (asked on this PR, comment 7477119216). #1449
-(`9bfe0ac0`, open) replaces it with `test_spec_v1_3_cleaner_is_frozen`, which checks cleaner v1.3 by its frozen sha256
-(`5136c82d…`). `dedup/tests/test_code_lexers.py` passes on #1577's lexers, and every test of this folder (`u202f/`,
-`f1_007/`, `c1_repair/`) passes on main's cleaner. `clean.py` built from the cards with their records is byte-identical
-to main's. Commit 9: commit 7's tests and `c1_repair/`'s: 950 passed. Commit 8 changes card text that is not copied
+without this PR: it asserts that `pipeline/clean.json` names `spec_v1_3/clean.py`, and at `d5eb73a6` it names
+`spec_v1_4/clean.py` (`5589d8f4…`, #1557, #1558); this PR changes neither file (asked on this PR, comment 7477119216).
+#1449 (`9bfe0ac0`, open) replaces it with `test_spec_v1_3_cleaner_is_frozen`, which checks cleaner v1.3 by its frozen
+sha256 (`5136c82d…`). Since #1590 (`3bb52cd5`), main's
+`spec_v1_4/tests/test_clean_v1_4.py::test_the_pipeline_settings_and_the_stream_pin_name_this_cleaner` asserts a pin
+main no longer holds: that `pipeline/clean.json` and `pins_v1.json` name `spec_v1_4/clean.py` (`pins_v1.json` by its
+sha256), where main's name `spec_v1_5/clean.py`. It passes in the run of commits 10 and 11, which is on `d5eb73a6`,
+before #1590; this PR does not change it. Commit 12 changes prose that no test reads; the tests were not rerun on it.
+`dedup/tests/test_code_lexers.py` passes on #1577's lexers, and every test of this folder (`u202f/`, `f1_007/`,
+`c1_repair/`) passes on main's cleaner v1.4. `clean.py` built from the cards with their records is byte-identical to
+main's v1.4. Commit 9: commit 7's tests and `c1_repair/`'s: 950 passed. Commit 8 changes card text that is not copied
 into `clean.py`; commit 9's run is on it. Commit 7: commit 6's tests and `f1_007/`'s: 939 passed. Commit 6: commit 5's
 tests and `u202f/test_compare_u202f.py`: 871 passed. Commit 5: the tests of commits 2 and 3 (below) and
 `spec_v1_3/tests/test_clean_v1_3.py`: 855 passed. Commit 4 adds only this folder's count script and its results, which
@@ -649,11 +664,14 @@ same as on main; `tests.txt` gives each and its run alone.
 - `spec_v1_3/tests/test_clean_v1_3.py::test_the_pipeline_settings_pin_this_cleaner` fails on main since #1557, without
   this PR: asked on this PR (comment 7477119216). #1449 (`9bfe0ac0`, open) replaces it with
   `test_spec_v1_3_cleaner_is_frozen`, which checks cleaner v1.3 by its frozen sha256 (`5136c82d…`).
-- Team 2's `DB-A1-003` and `DB-A1-004` (#1529) are not in cleaner v1.4: #1557 moved the pin without them (asked on
-  #1557, comment 7474579741). On #1529 the Team 2 lead (comment 7479185807) and Team 1 (comment 7481724492) ask TSAI
-  whether they go into v1.4, which PR builds them, and builder option A or B for the 33 Indic packs in
-  `NO_MEDICINE_PACKS`; either option changes `spec_v1_4/clean.py` and moves the pin. ind-ne-indiccorp, a pack of
-  `DB-A1-004`, has no gold set, so it has no harm test yet: Team 2's Nepali reader is needed.
+- `spec_v1_4/tests/test_clean_v1_4.py::test_the_pipeline_settings_and_the_stream_pin_name_this_cleaner` asserts the
+  v1.4 pin, which main has not held since #1590.
+- The harm test and the full-sample clean job on cleaner v1.5.
+- Team 2's `DB-A1-003` and `DB-A1-004` (#1529) are not in cleaner v1.4 or v1.5: #1557, #1590 and #1605 moved the pin
+  without them (asked on #1557, comment 7474579741). On #1529 the Team 2 lead (comment 7479185807) and Team 1 (comment
+  7481724492) ask TSAI whether they go into v1.4, which PR builds them, and builder option A or B for the 33 Indic packs
+  in `NO_MEDICINE_PACKS`; either option changes the cleaner TSAI names (v1.5 or later) and moves the pin.
+  ind-ne-indiccorp, a pack of `DB-A1-004`, has no gold set, so it has no harm test yet: Team 2's Nepali reader is needed.
 - The `STATUS` line of medicines 366 to 371 reads `CANDIDATE`, as on main; a change there changes `clean.py`.
 - en-nemotroncc's 2 gold documents that `DA-F1-007` still masks: TSAI's gold waiver, recorded in #1449, with the second
   reader's check (comment 7473233321).
