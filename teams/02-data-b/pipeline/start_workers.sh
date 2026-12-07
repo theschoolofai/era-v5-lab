@@ -1,7 +1,7 @@
 #!/bin/bash
 # Start N stream_v1 workers on one node, each with its own --work folder and a distinct --worker-id (part claims keep them off each other's parts). KE2, 4 Dec 2026.
 # usage:  start_workers.sh start N | stop | status       (run from the repository root)
-# env (required for start): QUEUE STORE WORK_ROOT STAGES_TEMPLATE  DICT_DIR  ENCODER  DATASET_VERSION   (RUN and DICTIONARY_SHA256 default to the run of record and the frozen dictionary sha; an env value overrides)
+# env (required for start): QUEUE STORE WORK_ROOT STAGES_TEMPLATE  DICT_DIR  ENCODER  DATASET_VERSION   (RUN and DICTIONARY_SHA256 default to the run of record and the final indic3 dictionary sha (12940dda); an env value overrides)
 # STORE must hold /corpus/shared/ (public sources, WORKER_CLASS=shared, the default) or /corpus/private/ (tsai-only, WORKER_CLASS=tsai-only) in its path: the R9 store guard refuses a queue part of the other class. make-queue --source-list takes each pack's class from source_list_v1.csv.
 # env (optional):  WORKER_CLASS (shared|tsai-only, default shared)  VCPU (default: nproc)  PREFIX (worker id prefix, default the host name)  LOG_DIR (default $WORK_ROOT/logs)  CLAIM_TTL  IDLE_SHUTDOWN  DRY=1 (pass --dry-run --show-commands: nothing runs)
 # The encoder threads per worker are VCPU / N (at least 1). The stages file is written once per node from STAGES_TEMPLATE with the <...> values filled.
@@ -14,7 +14,7 @@ LOG_DIR=${LOG_DIR:-$WORK_ROOT/logs}; mkdir -p "$LOG_DIR"
 case $cmd in
   start)
     N=${2:?usage: start_workers.sh start N}
-    : "${RUN:=teams/01-data-a/jobs/2026-12-04-corpus-v1-stream-v13/run_of_record}" "${DICTIONARY_SHA256:=457fea398341791d70a8f4907ad2cdbef49229ee043d9f5ccd8fa265dd415bd4}"   # defaults: the run of record (Team 1, #1382: cfg/clean.json v1.3 with minhash, next to pipeline_manifest.json) and the frozen dictionary sha
+    : "${RUN:=teams/01-data-a/jobs/2026-12-04-corpus-v1-stream-v13/run_of_record}" "${DICTIONARY_SHA256:=12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584}"   # defaults: the run of record (Team 1, #1382: cfg/clean.json v1.3 with minhash, next to pipeline_manifest.json) and the final indic3 dictionary sha (12940dda)
 : "${QUEUE:?}" "${STORE:?}" "${STAGES_TEMPLATE:?}" "${RUN:?}" "${DICT_DIR:?}" "${ENCODER:?}" "${DICTIONARY_SHA256:?}" "${DATASET_VERSION:?}"
     WORKER_CLASS=${WORKER_CLASS:-shared}
     # the done markers pin the commit of the code that runs; a bundle has no .git, so teams/BUNDLE_COMMIT (written by the bundle build) is used, or SCRIPT_COMMIT (40 hex) from the environment

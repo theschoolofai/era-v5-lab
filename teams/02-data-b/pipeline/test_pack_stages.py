@@ -55,7 +55,9 @@ class PackStages(unittest.TestCase):
             a, ev = row["args"], row["evidence"]
             have = {c.split(":")[0] for c in ev["columns"]}
             self.assertTrue(ev["file"] and ev["bytes"] > 0 and ev["columns"], pack)
-            wanted = [a["text_column"]] + ([a["id_column"]] if a["id_column"] != gp.NO_ID else []) + ([a["url_column"]] if a.get("url_column") else [])
+            if a["text_column"] == gp.COMMIT_MODE:  # the named mode reads these columns
+                self.assertTrue({"subject", "message", "old_file", "new_file", "old_contents", "new_contents"} <= have, pack)
+            wanted = ([] if a["text_column"] == gp.COMMIT_MODE else [a["text_column"]]) + ([a["id_column"]] if a["id_column"] != gp.NO_ID else []) + ([a["url_column"]] if a.get("url_column") else [])
             for path in wanted:
                 self.assertIn(top(path), have, (pack, path))
             for name in a.get("meta_drop", []):
@@ -92,6 +94,16 @@ class PackStages(unittest.TestCase):
                 claim = json.loads((out / "claim.json").read_text())
                 self.assertGreaterEqual(claim["rows"], 1, pack)
                 self.assertTrue(claim["part"].startswith(("train/", "heldout/")) and f"/{pack}/" in claim["part"], pack)
+
+    def test_no_template_or_start_script_names_the_old_dictionary(self):
+        """TSAI, 7 Dec 2026: the dictionary of the run is the final indic3 one (12940dda); the first dictionary (457fea39) must not be a default."""
+        old, new = "457fea39", "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"
+        files = [*HERE.glob("stages_*.json"), *mk.OUT.glob("*.json"), HERE / "start_workers.sh", HERE / "pins_v1.json",
+                 REPO / "teams/01-data-a/pipeline/worker_bootstrap_top1m.sh"]
+        for f in files:
+            self.assertNotIn(old, f.read_text(encoding="utf-8"), f.name)
+        self.assertIn(new, (HERE / "start_workers.sh").read_text(encoding="utf-8"))
+        self.assertIn(new, (REPO / "teams/01-data-a/pipeline/worker_bootstrap_top1m.sh").read_text(encoding="utf-8"))
 
     def test_a_blocked_pack_has_no_stages_file_and_the_reason_names_the_column(self):
         for pack, row in TABLE.items():

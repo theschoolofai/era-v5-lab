@@ -13,7 +13,7 @@ value below is a required argument with no default, so a stages file states what
 Formats, taken from the file name: .parquet, .jsonl, .jsonl.zst, .jsonl.gz, .json.gz (the last is one JSON object per line,
 as allenai/peS2o ships it). A .jsonl.zst needs the `zstandard` package.
 
-  --text-column   the document text. A column ("text"), a path into nested values ("repo.readme": dict keys joined by dots), or a
+  --text-column   the document text (or the named mode @commit: one document per commitpackft row, see below). A column ("text"), a path into nested values ("repo.readme": dict keys joined by dots), or a
                   path with ONE list in it ("files[].content"): then every element of the list is a document (stack-v3 holds a
                   repository's files that way). Must be a string in every row; a row without one stops the stage.
   --id-column     the source's own id, kept in the row's meta as "_id". The path rules are the same; "files[].content_id" pairs each
@@ -26,7 +26,13 @@ as allenai/peS2o ships it). A .jsonl.zst needs the `zstandard` package.
                   swallow-code's rewrites). The text column itself is never in meta. The names are kept in the claim's settings.
   --heldout-name  optional, repeatable: a file whose name holds this text goes to heldout, whatever --split says (peS2o ships
                   validation-*.json.gz next to train-*.json.gz).
+  --max-text-bytes  optional: a document whose UTF-8 text is longer is left out and counted in the claim (too_long_rows); 0 = no cap.
   --split         train or heldout: the folder of the part (hub_to_part_v1 takes it from the Hub path).
+
+@commit (bigcode/commitpackft, one commit per row): the document is the commit message (the subject once: if the message already starts
+with the subject, the message alone, else the subject, a blank line and the message), a blank line, then the header line
+"--- old_file -> new_file" and the unified diff (3 lines of context) of old_contents to new_contents. Use --id-column commit,
+--meta-drop old_contents --meta-drop new_contents and --max-text-bytes 65536.
 
 Written:
 
@@ -66,6 +72,7 @@ COLUMNS = ["doc_id", "pack_id", "source", "lang_label", "url", "text", "meta"]
 SCHEMA = pa.schema([(c, pa.string()) for c in COLUMNS])
 BATCH_ROWS = 10_000  # documents written at a time
 NO_ID = "-"
+COMMIT_MODE = "@commit"  # a named text mode: one document per commit row (bigcode/commitpackft)
 
 
 class Stop(ValueError):
@@ -123,6 +130,20 @@ def fan_out(steps):
         if many:
             return i
     return None
+
+
+def commit_text(row, where):
+    """The document of one commitpackft row: the commit message (the subject first, once: commitpackft's message already starts with
+    its subject), then a header line '--- old_file -> new_file' and the unified diff of old_contents to new_contents."""
+    import difflib
+    for k in ("subject", "message", "old_file", "new_file", "old_contents", "new_contents"):
+        if not isinstance(row.get(k), str):
+            raise Stop(f"{where}: commit mode needs a string {k!r}")
+    subject, message = row["subject"].strip(), row["message"].strip()
+    head = message if message.startswith(subject) else (subject + "\n\n" + message).strip()
+    diff = list(difflib.unified_diff(row["old_contents"].splitlines(), row["new_contents"].splitlines(), lineterm="", n=3))
+    body = "\n".join(diff[2:])  # the first two lines name the files: the header line below does that
+    return f"{head}\n\n--- {row['old_file']} -> {row['new_file']}\n{body}\n"
 
 
 def parse_filter(text):
@@ -191,8 +212,11 @@ def iter_rows(path, suffix):
 
 def documents(row, n, text_steps, text_spec, id_steps, id_spec, url_steps, url_spec, where):
     """(text, id, url, element) of every document of one row: one, or one per element of the text path's list."""
-    texts = _walk(row, text_steps, text_spec, where)
-    cut = fan_out(text_steps)
+    if text_spec == COMMIT_MODE:
+        texts, cut = [commit_text(row, where)], None
+    else:
+        texts = _walk(row, text_steps, text_spec, where)
+        cut = fan_out(text_steps)
 
     def paired(steps, spec):
         got = _walk(row, steps, spec, where)
@@ -215,7 +239,7 @@ def documents(row, n, text_steps, text_spec, id_steps, id_spec, url_steps, url_s
         yield t, ids[k], urls[k], (elements[k] if cut is not None and k < len(elements) else None)
 
 
-def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column, lang_label, url_column=None, filters=(), meta_drop=(), heldout_names=()):
+def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column, lang_label, url_column=None, filters=(), meta_drop=(), heldout_names=(), max_text_bytes=0):
     """Write the part and its claim; returns the claim."""
     if split not in SPLITS:
         raise Stop(f"--split must be one of {', '.join(SPLITS)}")
@@ -232,14 +256,14 @@ def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column,
     src = Path(src_dir) / file_name
     if not src.is_file():
         raise Stop(f"{src}: not there")
-    text_steps = parse_path(text_column)
+    text_steps = [] if text_column == COMMIT_MODE else parse_path(text_column)
     id_steps = None if id_column == NO_ID else parse_path(id_column)
     url_steps = parse_path(url_column) if url_column else None
     flt = [parse_filter(f) for f in filters]
-    top_text = text_steps[0][0]
+    top_text = text_steps[0][0] if text_steps else None
     dest = Path(out_dir) / rel
     dest.parent.mkdir(parents=True, exist_ok=True)
-    seen, n_rows, n_read, n_filtered, n_repeated = set(), 0, 0, 0, 0
+    seen, n_rows, n_read, n_filtered, n_repeated, n_long = set(), 0, 0, 0, 0, 0
     try:
         with pq.ParquetWriter(dest, SCHEMA) as writer:
             cols = {c: [] for c in COLUMNS}
@@ -257,6 +281,9 @@ def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column,
                     continue
                 base = {k: v for k, v in row.items() if k != top_text and k not in meta_drop}
                 for text, ident, url, element in documents(row, i, text_steps, text_column, id_steps, id_column, url_steps, url_column, where):
+                    if max_text_bytes and len(text.encode("utf-8")) > max_text_bytes:
+                        n_long += 1
+                        continue
                     doc_id = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
                     if doc_id in seen:
                         n_repeated += 1
@@ -280,9 +307,9 @@ def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column,
         dest.unlink(missing_ok=True)  # no half-written part
         raise
     claim = {"schema": "part-claim-v1", "part": rel, "sha256": sha256_of(dest), "bytes": dest.stat().st_size, "rows": n_rows,
-             "source_rows": n_read, "filtered_rows": n_filtered, "repeated_rows": n_repeated,
+             "source_rows": n_read, "filtered_rows": n_filtered, "repeated_rows": n_repeated, "too_long_rows": n_long,
              "settings": {"format": suffix, "split": split, "text_column": text_column, "id_column": id_column, "lang_label": lang_label,
-                          "url_column": url_column, "filters": list(filters), "meta_drop": list(meta_drop), "heldout_names": list(heldout_names)}}
+                          "url_column": url_column, "filters": list(filters), "meta_drop": list(meta_drop), "heldout_names": list(heldout_names), "max_text_bytes": max_text_bytes}}
     (Path(out_dir) / "claim.json").write_text(json.dumps(claim, indent=1) + "\n", encoding="utf-8")
     return claim
 
@@ -299,12 +326,13 @@ def main(argv=None):
     ap.add_argument("--filter", dest="filters", action="append", default=[], help="optional, repeatable: COLUMN=VALUE or COLUMN!=VALUE")
     ap.add_argument("--meta-drop", dest="meta_drop", action="append", default=[], help="optional, repeatable: a top-level column left out of meta")
     ap.add_argument("--heldout-name", dest="heldout_names", action="append", default=[], help="optional, repeatable: a file name holding this text goes to heldout")
+    ap.add_argument("--max-text-bytes", dest="max_text_bytes", type=int, default=0, help="optional: leave out a longer document, counted in the claim")
     ap.add_argument("--in", dest="src", required=True, help="the folder with the downloaded file")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     try:
         claim = convert(a.part, a.hub_id, a.src, a.out, split=a.split, text_column=a.text_column, id_column=a.id_column,
-                        lang_label=a.lang_label, url_column=a.url_column, filters=a.filters, meta_drop=a.meta_drop, heldout_names=a.heldout_names)
+                        lang_label=a.lang_label, url_column=a.url_column, filters=a.filters, meta_drop=a.meta_drop, heldout_names=a.heldout_names, max_text_bytes=a.max_text_bytes)
     except (ValueError, OSError) as e:
         print(f"general_to_part_v1: {e}", file=sys.stderr)
         return 1

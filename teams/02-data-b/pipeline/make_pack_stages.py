@@ -38,6 +38,8 @@ def part_command(pack, row):
         for flag, key in (("--filter", "filters"), ("--meta-drop", "meta_drop"), ("--heldout-name", "heldout_names")):
             for v in a.get(key, []):
                 extra += [flag, v]
+        if a.get("max_text_bytes"):
+            extra += ["--max-text-bytes", str(a["max_text_bytes"])]
     else:
         raise ValueError(f"{pack}: converter {kind!r} is not one of {CONVERTERS}")
     return base + extra + ["--in", "{in}", "--out", "{out}"]

@@ -5,7 +5,16 @@
    "lane": "code-adjacent",
    "converter": "general_to_part_v1",
    "args": {
-    "hub_id": "bigcode/commitpackft"
+    "hub_id": "bigcode/commitpackft",
+    "split": "train",
+    "text_column": "@commit",
+    "id_column": "commit",
+    "lang_label": "code",
+    "meta_drop": [
+     "old_contents",
+     "new_contents"
+    ],
+    "max_text_bytes": 65536
    },
    "evidence": {
     "file": "data/pure-data/data.jsonl",
@@ -22,9 +31,9 @@
      "lang:str",
      "license:str",
      "repos:str"
-    ]
-   },
-   "blocked": "No single text column: a commitpackft row has commit, old_file, new_file, old_contents, new_contents, subject, message, lang, license and repos. What one document is (the subject and message with the new file, or a diff) is not decided, so no text column is confirmed."
+    ],
+    "note": "no single text column: the named mode @commit builds one document per row (TSAI, 7 Dec 2026): the message, then \"--- old_file -> new_file\" and the unified diff of old_contents to new_contents, up to 64 KB; a longer commit is left out and counted. In 1,466 rows of data/batchfile no commit has more than one row."
+   }
   },
   "cadj-notebooks": {
    "lane": "code-adjacent",
