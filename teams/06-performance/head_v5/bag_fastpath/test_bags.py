@@ -40,3 +40,12 @@ def test_buffer_replacement_invalidates_cache():
     assert model._bag_identity_codec()
     model.codec.G = torch.zeros_like(model.codec.G)
     assert not model._bag_identity_codec()
+
+
+def test_one_token_bag_matches_forward():
+    torch.manual_seed(1)
+    rows = torch.randint(0, 256, (20, 32), dtype=torch.uint8)
+    lengths = torch.randint(1, 33, (20,))
+    model = module.KASInput(rows, lengths, 16, module.KASCodec.onehot8192())
+    ids = torch.tensor([[1, 7, 19]])
+    torch.testing.assert_close(model.forward_bags(ids.unsqueeze(-1), torch.ones_like(ids)), model(ids), rtol=0, atol=0)
