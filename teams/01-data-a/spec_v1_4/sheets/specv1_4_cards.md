@@ -81,7 +81,7 @@ def medicine(doc):
     return medicine_f1(doc)
 ```
 
-3. **Action:** fix. **Runs on:** every pack in the cleaner's table (49 at v1.4), last (after the family's rules, the
+3. **Action:** fix. **Runs on:** every pack in the cleaner's table (76 at v1.4), last (after the family's rules, the
    shared F1 and `DA-E3-005`), as in v1.3. **Docs it touches:** 25 of the 19,000 sample documents, #1449's count for
    option A (v1.3's card: 165; the 112 of sci-finepdfs and the 23 of the Indic FineWeb-2 packs held only FineWeb's
    placeholders); none of the 19,000 holds an address at `test.com`, `domain.com` or `email.com`. On tokenizer sample v0,
@@ -90,14 +90,19 @@ def medicine(doc):
 4. **Harm test:** gold documents changed or dropped by this rule alone: 3 of 4,768 (33 packs with a gold set; v1.3's
    card: 4): cadj-commits 1 of 413 (a role mailbox) and en-nemotroncc 2 of 129 (two organisations' contact addresses,
    on no role list). ind-bn-fw2's one is spared (a FineWeb placeholder), so ind-bn-fw2 goes back to 2 changed or dropped
-   of 227, within the 1% limit. en-nemotroncc's 2 are under TSAI's gold waiver (#1449).
+   of 227, within the 1% limit. en-nemotroncc's 2 are under TSAI's gold waiver (#1449). A second reader, `aneeshads`,
+   read both on 7 Dec 2026 against cleaner v1.3 (`5136c82d`; #1449, comment 7473233321): each is clean apart from the
+   address, the address is the only change, it is a real organisation's contact, and the text reads naturally after
+   masking. On #1463's fixture rows, the v1.4 check against `5589d8f4` (`7b7ebfee`) finds 7 of the 16 science rows
+   (R116, R119, R121, R122, R124, R129, R131) whose text differs from the reviewed text only by this card; their action
+   is unchanged.
 5. **Side effects:** An address at a reserved example name is kept, where v1.3 masked it: FineWeb's placeholders, an
    example address in documentation or code (`user@example.com`, or an address at a name under it, such as
    `gitlab.example.com`), and a GitHub no-reply address in a commit, which names a GitHub account. An address at a
    registered look-alike (`test.com`, `domain.com`, `email.com`) is masked, as in v1.3. Every other address is masked as
    in v1.3, and no phone, address or drop decision changes.
-6. **Spec v1.4:** status CANDIDATE, reviewer pending. Idempotent: `<EMAIL>` holds no `@`, and a kept address is kept
-   again.
+6. **Spec v1.4:** status CANDIDATE; second reader in item 4. Idempotent: `<EMAIL>` holds no `@`, and a kept address is
+   kept again.
 
 
 ## Medicine 367 — english / A1 / `DA-A1-007`
@@ -124,10 +129,12 @@ def medicine(doc):
 
 3. **Action:** fix. **Runs on:** the four English packs, after `DA-A3-003` and before the family's other rules.
 4. **Harm test:** a second reader's before-and-after review of changed sample documents, with ZWNJ and ZWJ counts
-   unchanged (#1463, question 6). The 20 en-dclm rows of #1463's `fixtures_team1.json` are not read yet. The documents the
-   card changes hold no joiner. The four gold sets pass and hold no `U+202F` (#1463).
+   unchanged (#1463, question 6). The 20 en-dclm rows of #1463's `fixtures_team1.json` (`7b7ebfee`) are read on the
+   English sheet by `smitasasindran` (7 Dec 2026): 20 right, no harm or unsure row. #1463's v1.4 check against
+   `5589d8f4` gives 20/20 rows for this card. The documents the card changes hold no joiner. The four gold sets pass and
+   hold no `U+202F` (#1463).
 5. **Side effects:** where `U+202F` grouped digits or kept a mark next to a word, a line can now break there.
-6. **Spec v1.4:** status CANDIDATE, reviewer pending. Idempotent: the output holds no `U+202F`.
+6. **Spec v1.4:** status CANDIDATE; readers in item 4. Idempotent: the output holds no `U+202F`.
 
 
 ## Medicine 368 — math / A1 / `DA-A1-008`
@@ -154,10 +161,13 @@ def medicine(doc):
 
 3. **Action:** fix. **Runs on:** the two math packs, after `DA-A3-004` and before the family's other rules.
 4. **Harm test:** a second reader's before-and-after review of changed sample documents, with ZWNJ and ZWJ counts
-   unchanged (#1463, question 6). The 11 math-finemath rows of #1463's `fixtures_team1.json` are not read yet. The
-   documents the card changes hold no joiner. The two gold sets pass and hold no `U+202F` (#1463).
+   unchanged (#1463, question 6). The 11 math-finemath rows of #1463's `fixtures_team1.json` (`7b7ebfee`) are read on
+   the math sheet by `patilvijay23` (7 Dec 2026): 10 right, R114 unsure; the second, blind reading by `ke2-tsai` (TSAI,
+   7 Dec 2026, comment 7473981860) labels R114 right. No harm or unsure row is left. #1463's v1.4 check against
+   `5589d8f4` gives 11/11 rows for this card. The documents the card changes hold no joiner. The two gold sets pass and
+   hold no `U+202F` (#1463).
 5. **Side effects:** where `U+202F` grouped digits or kept a mark next to a word, a line can now break there.
-6. **Spec v1.4:** status CANDIDATE, reviewer pending. Idempotent: the output holds no `U+202F`.
+6. **Spec v1.4:** status CANDIDATE; readers in item 4. Idempotent: the output holds no `U+202F`.
 
 
 ## Medicine 369 — sci / A1 / `DA-A1-009`
@@ -184,10 +194,12 @@ def medicine(doc):
 
 3. **Action:** fix. **Runs on:** sci-finepdfs, first.
 4. **Harm test:** a second reader's before-and-after review of changed sample documents, with ZWNJ and ZWJ counts
-   unchanged (#1463, question 6). The 16 sci-finepdfs rows of #1463's `fixtures_team1.json` are not read yet. The
-   documents the card changes hold no joiner. The gold set (202 documents) passes and holds no `U+202F` (#1463).
+   unchanged (#1463, question 6). The 16 sci-finepdfs rows of #1463's `fixtures_team1.json` (`7b7ebfee`) are read on
+   the science sheet by `smitasasindran` and, blind, by `ke2-tsai` (7 Dec 2026): 16 right each, no harm or unsure row.
+   #1463's v1.4 check against `5589d8f4` gives 16/16 rows for this card. The documents the card changes hold no joiner.
+   The gold set (202 documents) passes and holds no `U+202F` (#1463).
 5. **Side effects:** where `U+202F` grouped digits or kept a mark next to a word, a line can now break there.
-6. **Spec v1.4:** status CANDIDATE, reviewer pending. Idempotent: the output holds no `U+202F`.
+6. **Spec v1.4:** status CANDIDATE; readers in item 4. Idempotent: the output holds no `U+202F`.
 
 
 ## Medicine 370 — english / A3 / `DA-A3-003`
@@ -292,14 +304,20 @@ def medicine(doc):
 3. **Action:** fix. **Runs on:** the four English packs, first: before `DA-A1-007`, so a `U+202F` a repair restores is
    mapped too, and before `DA-A2-008` deletes the C1 controls.
 4. **Harm test:** a second reader's before-and-after review of changed sample documents, with ZWNJ and ZWJ counts
-   unchanged (#1463, question 6). The 22 English `C1R` rows of #1463's `fixtures_team1.json` (en-dclm 21, one of them
-   the action row, en-nemotroncc 1) are not read yet; the card gives each row's repair. The gold sets hold no C1 control
-   (#1463), so they pass without testing the card.
+   unchanged (#1463, question 6). The 22 English `C1R` rows of #1463's `fixtures_team1.json` (`7b7ebfee`; en-dclm 21,
+   one of them the action row, en-nemotroncc 1) are read on the English sheet by `smitasasindran` (7 Dec 2026): 16
+   right, 6 unsure (R003, R010, R012, R013, R021, R022). The second, blind reading by `ke2-tsai` (TSAI, 7 Dec 2026,
+   comment 7473981860) labels five right and R021 unsure again, which counts as harm. TSAI settled R021 with the still
+   broken rule (#1557, `4939ffa6`; comment 7476128494: a document still broken after the C1 repair keeps the v1.3 drop).
+   #1463's v1.4 check against `5589d8f4` gives 22/22 rows for this card, with R021's document dropped, as in v1.3; the
+   still broken rule leaves R015's document unrepaired, with v1.3's action. The card gives each row's repair. The gold
+   sets hold no C1 control (#1463), so they pass without testing the card.
 5. **Side effects:** a repair restores what the text held before it broke: quotes, dashes, `€`, `™`, accented letters
    and words of other scripts. ftfy (`DA-A3-002`) still runs where it finds a mojibake marker, and makes every quote of
    such a document straight. A C1 control the card cannot repair (in en-dclm 1,314 of 2,193) is left for `DA-A2-008`, as
-   in v1.3. One en-dclm document v1.3 drops (`fb9ef791d9f8f1ae`) is kept with its repairs (#1463).
-6. **Spec v1.4:** status CANDIDATE, reviewer pending. A second run can read a first run's repairs, which the passes of
+   in v1.3. One en-dclm document v1.3 drops (`fb9ef791d9f8f1ae`, row R021) is still broken after the repair, so the
+   card repairs nothing in it and v1.3's drop stands (TSAI, #1463, comment 7476128494).
+6. **Spec v1.4:** status CANDIDATE; readers in item 4. A second run can read a first run's repairs, which the passes of
    one run do not: in `Ã`, `U+009D`, `U+0081`, the cp1252 pass repairs `Ý` and leaves `U+0081`, and a second run's
    cp874 pass reads the two as one sequence (#1463). On sample v0, a second run changes no document
    (`jobs/logs/2026-12-05-nonparquet-11-packs/c1_repair/`).
@@ -408,14 +426,18 @@ def medicine(doc):
 3. **Action:** fix. **Runs on:** the two math packs, first: before `DA-A1-008`, so a `U+202F` a repair restores is
    mapped too, and before `DA-A3-001`.
 4. **Harm test:** a second reader's before-and-after review of changed sample documents, with ZWNJ and ZWJ counts
-   unchanged (#1463, question 6). The 20 math-finemath `C1R` rows of #1463's `fixtures_team1.json` are not read yet;
-   the card gives each row's repair. The repair restores 5 broken ZWJ in 3 math-finemath documents, which v1.3 keeps:
-   whether "counts unchanged" allows them is open with TSAI (#1463). The gold sets hold no C1 control (#1463).
+   unchanged (#1463, question 6). The 20 math-finemath `C1R` rows and the 5 ZWJ rows (R132 to R136) of #1463's
+   `fixtures_team1.json` (`7b7ebfee`) are read on the math sheet by `patilvijay23` (7 Dec 2026): 24 right, R040 unsure;
+   the second, blind reading by `ke2-tsai` (TSAI, 7 Dec 2026, comment 7473981860) labels R040 right. No harm or unsure
+   row is left. The repair restores 5 broken ZWJ in 3 math-finemath documents, which v1.3 keeps: confirmed by TSAI
+   (#1463, comments 7473288398 and 7476128494). #1463's v1.4 check against `5589d8f4` gives 25/25 rows for this card;
+   the still broken rule leaves R040's document unrepaired, with v1.3's action. The card gives each row's repair. The
+   gold sets hold no C1 control (#1463).
 5. **Side effects:** a repair restores the math letter or symbol the text held before it broke. In the math-finemath
    documents v1.3 keeps, 24 of 7,357 repaired characters go with what a later rule removes (`DA-C2-001` 14 in repeated
    passages, `DA-D3-005` 7 in lines of other scripts, `DA-A1-005` 3 `U+200B`). A C1 control the card cannot repair is
    left as in v1.3 (#1463: 17,188 after v1.3, 680 after the card and v1.3).
-6. **Spec v1.4:** status CANDIDATE, reviewer pending. A second run can read a first run's repairs, which the passes of
+6. **Spec v1.4:** status CANDIDATE; readers in item 4. A second run can read a first run's repairs, which the passes of
    one run do not: in `Ã`, `U+009D`, `U+0081`, the cp1252 pass repairs `Ý` and leaves `U+0081`, and a second run's
    cp874 pass reads the two as one sequence (#1463). On sample v0, a second run changes no document
    (`jobs/logs/2026-12-05-nonparquet-11-packs/c1_repair/`).

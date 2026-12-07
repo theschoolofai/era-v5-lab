@@ -7,7 +7,7 @@
 #   2. main's clean_job.py runs v1.4 with the settings of the v1.3 run that compare_v13_v14.sh made (out/np11-cfg/clean_v13.json),
 #      apart from the cleaner, its pin and the output folder, as run_f1_007.sh did.
 #   3. compare_c1.py compares its output with run_f1_007.sh's (out/np11-v14-f1007/clean), reading the input, the earlier
-#      clean.py (from commit 84e4431e, where it is f9c44091) and #1463's c1_repair_option1.py.
+#      clean.py (from commit bc1e3301, where it is f9c44091) and #1463's c1_repair_option1.py.
 #
 #   bash teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/c1_repair/run_c1.sh <sample packs dir> \
 #       <#1463's c1_repair_option1.py> <log dir>
@@ -24,7 +24,7 @@ cd "$(git rev-parse --show-toplevel)"
 V13_CFG=out/np11-cfg/clean_v13.json
 V13_OUT=out/np11-v13/clean
 BEFORE=out/np11-v14-f1007/clean
-BEFORE_COMMIT=84e4431e
+BEFORE_COMMIT=bc1e3301
 CFG=out/np11-cfg-c1
 OUT=out/np11-v14-c1
 HARM=out/np11-c1-harm

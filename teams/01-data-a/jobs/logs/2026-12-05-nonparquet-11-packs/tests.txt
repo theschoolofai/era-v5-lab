@@ -1,3 +1,19 @@
+Commits 10 and 11 (the merge of main d5eb73a6: cleaner v1.4 5589d8f4 from #1557 and #1558, the code lexers from #1577;
+test_code_lexers.py on #1577's lexers; the card records), commit 9's command, one laptop, CPU only:
+
+$ python3 -m pytest teams/01-data-a/spec_v1_4/tests teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/u202f teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/f1_007 teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/c1_repair teams/01-data-a/spec_v1_3/tests/test_clean_v1_3.py teams/01-data-a/dedup/tests teams/01-data-a/shards/tests/test_pack_table.py teams/01-data-a/pipeline/tests/test_clean_job.py -q -p no:cacheprovider
+FAILED teams/01-data-a/spec_v1_3/tests/test_clean_v1_3.py::test_the_pipeline_settings_pin_this_cleaner
+1 failed, 1060 passed, 10 warnings in 164.34s (0:02:44)
+
+test_the_pipeline_settings_pin_this_cleaner (spec_v1_3/tests/test_clean_v1_3.py:93) is main's test, and it fails on main
+without this PR: pipeline/clean.json names spec_v1_4/clean.py since #1557 and #1558 (asked on this PR, comment
+7477119216). #1449 (9bfe0ac0, open) replaces it with test_spec_v1_3_cleaner_is_frozen, which checks cleaner v1.3 by its
+frozen sha256 (5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a).
+E       AssertionError: assert PosixPath('teams/01-data-a/spec_v1_4/clean.py') == PosixPath('teams/01-data-a/spec_v1_3/clean.py')
+
+The build of spec_v1_4/clean.py from the cards with the card records (spec_v1_4/build/build_clean.py, its --out outside
+the repository) gives sha256 5589d8f43a147443217f4fc0eb866cbafa01f2ca23fe3fd38747c7ec13fd68d9, byte-identical to main's.
+
 Commit 9 (cleaner v1.4's C1 repair cards, DA-A3-003 and DA-A3-004, #1463's C1RP, TSAI's option 1, protected: the cards,
 the builder's FIRST, the cards' tests; c1_repair/compare_c1.py and its tests), on the eighth commit 49eb9285 plus the ninth
 commit's changes, one laptop, CPU only:
