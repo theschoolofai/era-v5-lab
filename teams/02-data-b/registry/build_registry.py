@@ -32,6 +32,15 @@ def load_cleaner():
     return m
 
 
+def adapter_exists(text):
+    """Every dotted name 'module.function' in the adapter text must be a def in teams/10-post-training; a text with 'no ... yet' is not an adapter."""
+    if " yet" in text:
+        return False
+    names = re.findall(r"post_adapters\.(\w+)", text)
+    src = (TEAMS / "10-post-training" / "adapters" / "post_adapters.py").read_text(encoding="utf-8")
+    return bool(names) and all(re.search(rf"^def {n}\b", src, re.M) for n in names)
+
+
 def file_manifest_packs():
     """{hub_id lower: {pack_id}} from the per-file source lists."""
     out = {}
@@ -66,6 +75,9 @@ def build():
                     if p not in stages and p not in converters and not p.startswith("ind-"):
                         problems.append(f"pack {p} has no converter row or stage file")
             adapter = ADAPTERS.get(key, "")
+            if adapter and not adapter_exists(adapter):
+                problems.append(f"adapter {adapter!r} does not resolve to code")
+                adapter = ""
             if not packs and not adapter:
                 problems.append("no pack in the file manifests and no post-training adapter")
             if not active:

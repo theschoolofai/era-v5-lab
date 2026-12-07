@@ -1,7 +1,7 @@
 """Preflight: refuse to start a download when an ACTIVE source is not READY, or when a required local file, pin or artifact is missing.
 
-  python3 preflight.py [--artifacts] [--dict-dir D --encoder E --byte-table-dir B]
-Exit 0 only when: every ACTIVE row of source_registry_v1.csv is READY; no non-training row (HOLD, DEFER, UTILITY, EVAL) is active; every PILOT has ceilings;
+  python3 preflight.py [--registry CSV] [--dict-dir D --encoder E --byte-table-dir B]
+Without the artifact flags the artifacts are NOT checked (the output says so). Exit 0 only when: every ACTIVE row of source_registry_v1.csv is READY; no non-training row (HOLD, DEFER, UTILITY, EVAL) is active; every PILOT has ceilings;
 the repo-local imports of the pipeline resolve; the pins file matches the cleaner on disk; and, with the artifact flags, the dictionary, encoder and byte table match their hashes.
 """
 import argparse
@@ -33,10 +33,20 @@ def sha256(p):
     return h.hexdigest()
 
 
-def registry_problems():
+def registry_problems(path=None):
     out = []
-    with (HERE / "source_registry_v1.csv").open(encoding="utf-8", newline="") as f:
+    with (path or HERE / "source_registry_v1.csv").open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
+            r = {k: (v or "").strip() for k, v in r.items()}
+            r["decision"] = r["decision"].upper()
+            r["active"] = r["active"].lower()
+            if r["decision"] not in ("CORE", "PILOT", "RESERVE", "HOLD", "DEFER", "UTILITY", "EVAL"):
+                out.append(f"{r['dataset_id']}: unknown decision {r['decision']!r}")
+                continue
+            if r["active"] not in ("yes", "no"):
+                out.append(f"{r['dataset_id']}: active must be yes or no, got {r['active']!r}")
+            if r["active"] == "yes" and r["decision"] not in ("CORE", "PILOT"):
+                out.append(f"{r['dataset_id']}: {r['decision']} source is active")
             if r["decision"] in ("HOLD", "DEFER", "UTILITY", "EVAL") and r["active"] == "yes":
                 out.append(f"{r['dataset_id']}: {r['decision']} source is active")
             if r["decision"] in ("CORE", "PILOT") and r["status"] not in ("READY", "HELD_NO_ROUTE"):
@@ -94,13 +104,15 @@ def artifact_problems(dict_dir, encoder, bt_dir):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
+    ap.add_argument("--registry", type=pathlib.Path)
     ap.add_argument("--dict-dir")
     ap.add_argument("--encoder")
     ap.add_argument("--byte-table-dir")
     a = ap.parse_args(argv)
-    problems = {"registry": registry_problems(), "imports": import_problems(), "pins": pin_problems(), "artifacts": artifact_problems(a.dict_dir, a.encoder, a.byte_table_dir)}
+    problems = {"registry": registry_problems(a.registry), "imports": import_problems(), "pins": pin_problems(), "artifacts": artifact_problems(a.dict_dir, a.encoder, a.byte_table_dir)}
     ok = not any(problems.values())
-    print(json.dumps({"ok": ok, **{k: v for k, v in problems.items()}}, indent=1))
+    checked = {"artifacts_checked": bool(a.dict_dir or a.encoder or a.byte_table_dir)}
+    print(json.dumps({"ok": ok, **checked, **{k: v for k, v in problems.items()}}, indent=1))
     return 0 if ok else 1
 
 
