@@ -80,17 +80,20 @@ signature files under `minhash/`) and `done/`, plus `queue.jsonl`.
 python -I teams/01-data-a/pipeline/finish_data_a.py --config $FINISH_CONFIG --plan   # check the config, print the commands
 python -I teams/01-data-a/pipeline/finish_data_a.py --config $FINISH_CONFIG
 ```
-It runs the store check (step 5's `part_invariants.py`), R2b, the reconcile check and stamp, the stamped check and
-`verify_shards.py --final` on the sampled parts, in that order. It stops at the first failure, checks that each step follows
+It runs the store check (step 5's `part_invariants.py`), R2b, the reconcile check and stamp, the stamped check,
+`verify_shards.py --final` on the sampled parts, and last the sync of the stamped part manifests back up with the S3
+read-back of the whole store (`s3_readback.py --sync-stamped`, steps 7 and 8), in that order. It stops at the first failure, checks that each step follows
 from the one before (the parts count, the queue's sha256, the drop list's sha256 in every report), and writes one receipt,
 `<out>/finish_receipt.json`, for the run record (rewritten after every step; `status` `complete` or `failed` with the step
-and the reason). Resume: run the same command again. `s3_readback.py` (step 5) and the sync of `parts/**` back up (step 7)
-are not in it: they need the bucket. The config (every key required, no defaults; a relative path is from the repository
-root):
+and the reason). Resume: run the same command again (the sync uploads only the stamped manifests, whose bytes differ
+from the upload list; a second run uploads the same bytes again). The bucket's credentials come from boto3's own chain. With `"s3": null` the
+last step does not run (the receipt records it as `skipped`): then sync `parts/**` up and run step 8's `s3_readback.py` by
+hand. Step 5's read-back before dedup is not in it. The config (every key required, no defaults; a relative path is from
+the repository root):
 
 ```json
 {"store": "$STORE", "queue": "$QUEUE", "r2b_config": "$R2B_CONFIG", "run_of_record": "$RUN_OF_RECORD",
- "expect_pins": "$PINS", "pack_table": "$PACK_TABLE", "verify_sample": "$SAMPLE", "out": "$CHECKS",
+ "expect_pins": "$PINS", "pack_table": "$PACK_TABLE", "verify_sample": "$SAMPLE", "out": "$CHECKS", "s3": "$S3_STORE",
  "shards": {"tokenizer": "$TOKENIZER", "tokenizer_sha256": "$TOKENIZER_SHA256", "vocab_size": $VOCAB_SIZE,
             "eos_id": $EOS_ID, "special_start": $SPECIAL_START, "special_end": $SPECIAL_END,
             "forced_rows": $FORCED_ROWS, "forced_start": $FORCED_START, "forced_placeholders": "$FORCED_PLACEHOLDERS"}}
@@ -134,7 +137,9 @@ python -I teams/01-data-a/shards/reconcile_drop_list.py --parts $STORE/out --dro
     --global-summary $R2B_OUT/global_dedup_summary.json --out $R2B_OUT/reconcile.json --stamp
 ```
 The first run only checks; the second writes the drop list's sha256 (and the rows it drops in that part) into every
-part manifest. Then sync `parts/**` back up to `$S3_STORE` (nothing else changes).
+part manifest. Then the stamped part manifests go back up to `$S3_STORE`, nothing else: `finish_data_a.py`'s last step
+does it (`s3_readback.py --sync-stamped` uploads only the manifests whose bytes the stamp changed, then reads everything
+back, step 8). By hand, only with `"s3": null`: sync `parts/**` up.
 **Check:** both exit 0. Exit 1 means the drop list and the parts disagree (a part the drop list did not read, a part
 with no shards, a cleaned sha256 the drop list did not sign, another drop list already named): stop and report, do not
 stamp.
@@ -152,11 +157,20 @@ for p in <the sample's parts>; do
       --pack-table $PACK_TABLE
 done
 ```
+Then, after the stamped manifests are synced up (`finish_data_a.py` does both in its last step):
+```bash
+python -I teams/01-data-a/pipeline/s3_readback.py --store $STORE --queue $QUEUE --s3 $S3_STORE --sync-stamped     --out $CHECKS/s3_readback/receipt.json
+```
 **Check:** `part_invariants.py --stamped`: every part manifest names this drop list, applied, and every listed copy is a
 written document of its part (the loader can match every row). `verify_shards.py`, on the sampled parts: 0 problems (files and
 their sha256, the `.bin` header with the tokenizer sha256, ids below the vocabulary, the only special id the EOS at each
 document's end, the forced rows, the pack fields, the settings recorded in the summary, and each shard's first and last
 document against the part's cleaned output).
+
+`s3_readback.py`: `verified` true, every queued part covered, and `counts.restamped` equal to the queue's part count, so
+every stamped part manifest is in S3 with its new bytes. It reads every object on each done marker's upload list, and the
+marker, back from S3. `stream_v1.py`'s read-back checks each object once, at upload; this one catches a later overwrite or
+delete.
 
 **Why a sample (TSAI on #1546, 7 Dec).** A streamed shard folder is checked against the data it was made from (`--final`),
 and `stream_v1.py` deletes a part's local folders after the upload, so the cleaned parts are not in the store. The full
@@ -182,5 +196,6 @@ includes the drop list's sha256, so a resumed run with another list is refused.
 | 6, `failed_invariants` | the drop list breaks an invariant | report it with the summary; do not reconcile |
 | 7, exit 1 | the drop list and the parts disagree | report; do not stamp |
 | 8, `part_invariants --stamped` | a stamped manifest not synced up | sync `parts/**` up again |
+| 8, `s3_readback` after the sync | an object in S3 differs from the upload list, is missing, or a stamped manifest is not there with its stamped bytes (`restamped` below the part count) | rerun `finish_data_a.py` (the sync uploads the stamped manifests again); an object other than a part manifest that differs: re-upload that part's object from the worker's record, and report |
 | 8, `verify_shards` on the sample | a sampled part's shards do not match its kept part, or a sampled part has no `final_sample/` | stop; tell the team channel which part (the receipt's `reason`); do not hand over |
 | `finish_data_a.py` refuses the config | the sample is not the rule's choice for the queue (the queue changed after step 2) | make the sample again from this queue only if no part has streamed yet; otherwise report |

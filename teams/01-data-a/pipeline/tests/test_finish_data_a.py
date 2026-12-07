@@ -122,7 +122,7 @@ def setup(area, tmp_path, cfg, dictionary):
     spec = dict(zip(spec_argv(dictionary)[0::2], spec_argv(dictionary)[1::2]))
     config = {"_comment": "test", "store": rel(store), "queue": rel(store / "queue.jsonl"), "r2b_config": rel(r2b),
               "run_of_record": str(cfg.parent.parent), "expect_pins": str(pins), "pack_table": str(table),
-              "verify_sample": rel(sample), "out": rel(area / "finish"),
+              "verify_sample": rel(sample), "out": rel(area / "finish"), "s3": None,
               "shards": {"tokenizer": str(dictionary), "tokenizer_sha256": spec["--tokenizer-sha256"],
                          "vocab_size": int(spec["--vocab-size"]), "eos_id": int(spec["--eos-id"]), "special_start": None,
                          "special_end": None, "forced_rows": None, "forced_start": None, "forced_placeholders": None}}
@@ -145,8 +145,10 @@ def test_every_step_runs_in_order_and_the_receipt_links_them(setup, capsys):
     assert fin.main(["--config", str(path)]) == 0
     r = receipt(config)
     assert r["status"] == "complete" and list(r["steps"]) == list(fin.STEPS)
-    assert all(s["status"] == "passed" and set(s["exit"]) == {0} for s in r["steps"].values())
-    s = {k: v["checked"] for k, v in r["steps"].items()}
+    assert r["steps"]["s3_readback"] == {"status": "skipped", "reason": "s3 is null: the S3 read-back did not run"}
+    ran = {k: v for k, v in r["steps"].items() if k != "s3_readback"}
+    assert all(s["status"] == "passed" and set(s["exit"]) == {0} for s in ran.values())
+    s = {k: v["checked"] for k, v in ran.items()}
     dl = REPO / json.loads((REPO / config["r2b_config"]).read_text())["out"] / "drop_list.csv"
     assert s["r2b"]["drop_list_sha256"] == sha(dl) and s["r2b"]["documents_dropped"] == 6 == s["r2b"]["drop_list_rows"]
     assert sorted((row["pack_id"], row["part"]) for row in csv.DictReader(open(dl, encoding="utf-8"))) == \
@@ -254,6 +256,10 @@ def test_another_drop_list_in_r2b_out_is_caught_by_the_link(setup, monkeypatch):
     (lambda c: c["shards"].update(forced_rows=12), "all null or all set"),
     (lambda c: c.update(verify_sample=""), "verify_sample must be a non-empty string"),
     (lambda c: c.update(queue=c["store"] + "/other.jsonl"), "queue: .* does not exist"),
+    (lambda c: c.pop("s3"), "missing keys \\['s3'\\]"),
+    (lambda c: c.update(s3="made-up-bucket/store"), "s3 must be s3://"),
+    (lambda c: c.update(s3="s3://made-up-bucket"), "s3 must be s3://"),
+    (lambda c: c.update(s3=""), "s3 must be s3://"),
 ])
 def test_the_config_is_checked_before_anything_runs(setup, change, message, capsys):
     path, config = setup
@@ -290,6 +296,11 @@ def test_plan_prints_every_command_and_writes_nothing(setup, capsys):
     assert [line[3:] for line in out.splitlines() if line.startswith("== ")] == list(fin.STEPS)
     assert out.count("verify_shards.py") == 2 and "--stamp" in out and "--stamped" in out
     assert "--special-start" not in out and "--forced-rows" not in out
+    assert "(does not run: s3 is null)" in out and "s3_readback.py" not in out
+    write(path, {**config, "s3": "s3://made-up-bucket/corpus/shared/run"})
+    assert fin.main(["--config", str(path), "--plan"]) == 0
+    out = capsys.readouterr().out
+    assert "s3_readback.py" in out and "--sync-stamped" in out and "--s3 s3://made-up-bucket/corpus/shared/run" in out
     assert not (REPO / config["out"]).exists()
 
 
@@ -307,8 +318,10 @@ def test_every_flag_the_steps_get_is_one_their_scripts_take(setup, monkeypatch):
     import argparse
     path, config = setup
     cfg, r2b = fin.load_config(path)
+    cfg["s3"] = "s3://made-up-bucket/corpus/shared/run"  # so step 7 has its command too
     parts = fin.queue_parts(cfg["queue"])
     cmds = fin.commands(cfg, r2b, parts, fin.sample_of(cfg, parts))
+    assert set(cmds) == set(fin.STEPS) and all(cmds.values())
     seen = {}
 
     class Stop(Exception):
@@ -407,3 +420,84 @@ def test_the_receipt_is_written_again_when_windows_holds_the_old_one_for_a_momen
     fin.write_receipt(tmp_path, {"status": "complete"})
     assert len(calls) == 3 and json.loads((tmp_path / fin.RECEIPT).read_text()) == {"status": "complete"}
     assert [p.name for p in tmp_path.iterdir()] == [fin.RECEIPT]
+
+
+
+# --- step 7: the stamped part manifests synced up, then the S3 read-back (Kunal on #1546, 7 Dec) ------------------------------
+
+S3 = "s3://made-up-bucket/corpus/shared/run"
+
+
+def s3_report(config, **change):
+    """A read-back receipt as s3_readback.py --store writes it, for the link checks."""
+    queue = REPO / config["queue"]
+    rep = {"mode": "store", "s3": S3, "queue_sha256": sha(queue), "queue_parts": 3, "verified": True, "problems": [],
+           "counts": {"parts": 3, "objects": 60, "ok": 60, "failed": 0, "restamped": 3, "bytes": 1, "synced": 3}}
+    for k, v in change.items():
+        (rep["counts"] if k in rep["counts"] else rep)[k] = v
+    f = REPO / config["out"] / "s3_readback" / "receipt.json"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(rep), encoding="utf-8")
+
+
+@pytest.mark.parametrize("change, message", [
+    ({}, None),
+    ({"verified": False, "problems": ["x: sha256 mismatch"]}, "not verified"),
+    ({"s3": "s3://made-up-bucket/other"}, "not this run's"),
+    ({"queue_sha256": "0" * 64}, "another queue"),
+    ({"parts": 2}, "covers 2 of 3"),
+    ({"restamped": 2}, "2 stamped part manifests read back"),
+])
+def test_the_read_back_links(setup, change, message):
+    path, config = setup
+    config = {**config, "s3": S3}
+    write(path, config)
+    cfg, r2b = fin.load_config(path)
+    s3_report(config, **change)
+    parts = fin.queue_parts(cfg["queue"])
+    if message is None:
+        got = fin.check_step("s3_readback", cfg, r2b, parts, {})
+        assert got["restamped"] == 3 and got["synced"] == 3
+    else:
+        with pytest.raises(fin.Failed, match=message):
+            fin.check_step("s3_readback", cfg, r2b, parts, {})
+
+
+def test_the_whole_phase_against_s3_syncs_the_stamped_manifests_and_reads_everything_back(setup, monkeypatch):
+    """Every step for real, step 7 against moto's S3 server (the subprocess reaches it through AWS_ENDPOINT_URL): S3 holds
+    the store as the workers uploaded it, before the stamp. Step 7 uploads the 3 stamped part manifests, and only those,
+    then reads every object back: 3 restamped, every part covered."""
+    server = pytest.importorskip("moto.server")
+    boto3 = pytest.importorskip("boto3")
+    path, config = setup
+    srv = server.ThreadedMotoServer(port=0, verbose=False)
+    srv.start()
+    try:
+        host, port = srv.get_host_and_port()
+        url = f"http://{host}:{port}"
+        for k, v in (("AWS_ACCESS_KEY_ID", "testing"), ("AWS_SECRET_ACCESS_KEY", "testing"), ("AWS_DEFAULT_REGION", "us-east-1"),
+                     ("AWS_ENDPOINT_URL", url)):
+            monkeypatch.setenv(k, v)  # moto's made-up credentials and its local server
+        c = boto3.client("s3", endpoint_url=url, region_name="us-east-1")
+        c.create_bucket(Bucket="made-up-bucket")
+        store = REPO / config["store"]
+        for p in store.rglob("*"):
+            if p.is_file():
+                c.upload_file(str(p), "made-up-bucket", f"corpus/shared/run/{p.relative_to(store).as_posix()}")
+        write(path, {**config, "s3": S3})
+        assert fin.main(["--config", str(path)]) == 0
+        r = receipt(config)
+        step = r["steps"]["s3_readback"]
+        assert r["status"] == "complete" and step["status"] == "passed" and step["exit"] == [0]
+        assert step["checked"]["restamped"] == 3 and step["checked"]["synced"] == 3
+        rb = json.loads((REPO / config["out"] / "s3_readback" / "receipt.json").read_text(encoding="utf-8"))
+        assert sorted(o["key"].rsplit("/", 1)[-1] for o in rb["sync"]["objects"]) == \
+            ["part-00000.parquet.json", "part-00000.parquet.json", "part-00001.parquet.json"]
+        for pack, n, *_ in PARTS:   # S3 now holds each stamped manifest
+            key = f"corpus/shared/run/out/{part_id(pack, n)}/parts/train/{pack}/part-{n:05d}.parquet.json"
+            assert json.loads(c.get_object(Bucket="made-up-bucket", Key=key)["Body"].read())["drop_list"]["status"] == "applied"
+        assert fin.main(["--config", str(path)]) == 0   # a resume uploads the same stamped bytes again and reads back the same
+        rb = json.loads((REPO / config["out"] / "s3_readback" / "receipt.json").read_text(encoding="utf-8"))
+        assert rb["counts"]["synced"] == 3 and rb["verified"]  # the stamped bytes still differ from the upload list
+    finally:
+        srv.stop()

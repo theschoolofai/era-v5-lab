@@ -3,7 +3,7 @@
   python -I teams/01-data-a/pipeline/s3_readback.py --shards <run>/shards --s3 s3://<bucket>/<prefix> --out <receipt.json>
          [--dry-run] [--layout flat|pack-split] [--workers 8] [--no-check-local]
   python -I teams/01-data-a/pipeline/s3_readback.py --store <local store> --queue <queue.jsonl> --s3 s3://<bucket>/<store prefix>
-         --out <receipt.json> [--dry-run] [--workers 8]   # a streamed run: each part's done-marker upload list (Capstone 6)
+         --out <receipt.json> [--sync-stamped] [--dry-run] [--workers 8]   # a streamed run: each part's upload list (Capstone 6)
   python -I teams/01-data-a/pipeline/s3_readback.py --gate <receipt.json> --invariants <part_invariants.json>
          --inventory <expected_inventory.json> --shards <run>/shards --s3 s3://<bucket>/<prefix> [--layout ...]
          [--cleared-out <cleared.json>]                                                               # before deleting raw
@@ -258,12 +258,57 @@ def store_plan(store, queue, s3, check_local=True):
     return objects, problems, ids
 
 
-def verify_store(store, queue, s3, *, client=None, dry_run=False, workers=8, check_local=True):
+def stamped_changes(store, queue):
+    """[(part id, its key under the store prefix, local path)] of the part manifests the reconcile stamped after the upload:
+    out/<part id>/parts/**.json whose drop_list status is "applied" and whose bytes are not the done marker's upload list's.
+    These, and nothing else, go back up after the stamp (the runbook's parts/** sync)."""
+    changes = []
+    for pid in [json.loads(line)["part"] for line in Path(queue).read_text(encoding="utf-8").splitlines() if line.strip()]:
+        up, done = Path(store) / "out" / pid, Path(store) / "done" / f"{pid}.json"
+        if not done.is_file():
+            continue
+        listed = {o.get("key"): o.get("sha256") for o in json.loads(done.read_text(encoding="utf-8")).get("outputs") or []
+                  if isinstance(o, dict)}
+        for f in sorted((up / "parts").rglob("*.json")):
+            rel = f"out/{pid}/{f.relative_to(up).as_posix()}"
+            if rel in listed and sha256_file(f) != listed[rel] and                     (json.loads(f.read_text(encoding="utf-8")).get("drop_list") or {}).get("status") == "applied":
+                changes.append((pid, rel, f))
+    return changes
+
+
+def sync_stamped(store, queue, s3, client):
+    """Upload the part manifests stamped_changes names to <s3>/<key>, each with its sha256 given to S3 to check
+    (ChecksumSHA256). Returns ([{key, sha256, bytes}], problems)."""
+    import base64
+    parsed = urlparse(s3)
+    bucket, prefix = parsed.netloc, parsed.path.strip("/")
+    synced, problems = [], []
+    for pid, rel, f in stamped_changes(store, queue):
+        data, key = f.read_bytes(), "/".join(x for x in (prefix, rel) if x)
+        digest = hashlib.sha256(data)
+        try:
+            client.put_object(Bucket=bucket, Key=key, Body=data, ChecksumSHA256=base64.b64encode(digest.digest()).decode())
+            synced.append({"key": key, "sha256": digest.hexdigest(), "bytes": len(data)})
+        except Exception as e:  # recorded; the read-back then finds the manifest not synced
+            problems.append(f"{bucket}/{key}: upload failed: {type(e).__name__}: {str(e)[:160]}")
+    return synced, problems
+
+
+def verify_store(store, queue, s3, *, client=None, dry_run=False, workers=8, check_local=True, sync=False):
     """A streamed run (stream_v1.py, Capstone 6): every queued part's uploads read back from the store prefix `s3`: each
     object of its done marker's upload list (shards, shards_summary.json, cleaning_pipeline.json, quality reports, part
     manifests, MinHash files) and the done marker itself, against the sha256 store_plan expects. "verified" only when
-    every object of every queued part reads back as expected and store_plan found nothing wrong."""
+    every object of every queued part reads back as expected and store_plan found nothing wrong.
+    sync: first upload the part manifests the reconcile stamped (sync_stamped), so the read-back checks that they reached
+    S3; with dry_run they are only listed."""
+    synced, sync_problems = [], []
+    if sync and not dry_run:
+        client = client or _client(workers)
+        synced, sync_problems = sync_stamped(store, queue, s3, client)
+    elif sync:
+        synced = [{"key": rel, "would_sync": True} for _, rel, _ in stamped_changes(store, queue)]
     objects, problems, ids = store_plan(store, queue, s3, check_local)
+    problems = sync_problems + problems
     if dry_run:
         results = [dict(o, read_sha256=None, read_bytes=None, status="planned") for o in objects]
     else:
@@ -277,7 +322,9 @@ def verify_store(store, queue, s3, *, client=None, dry_run=False, workers=8, che
             "counts": {"parts": len({o["part"] for o in objects}), "objects": len(results),
                        "ok": sum(r["status"] == "ok" for r in results),
                        "failed": sum(r["status"] not in ("ok", "planned") for r in results),
-                       "restamped": sum(bool(r.get("restamped")) for r in results), "bytes": sum(r["bytes"] or 0 for r in results)},
+                       "restamped": sum(bool(r.get("restamped")) for r in results), "bytes": sum(r["bytes"] or 0 for r in results),
+                       "synced": len(synced)},
+            "sync": {"asked": bool(sync), "objects": synced},
             "verified": not dry_run and not problems and bool(results) and all(r["status"] == "ok" for r in results),
             "raw_deletion_allowed": False,  # a streamed run's raw files are the Hub's; stream_v1.py deletes the worker's copy
             "problems": problems, "objects": results}
@@ -394,6 +441,9 @@ def main(argv=None):
                                                "--queue, and --s3 the store prefix: every object on each part's done-marker "
                                                "upload list, and the done marker, is read back (verify_store)")
     ap.add_argument("--queue", type=Path, help="with --store: the stream's queue.jsonl")
+    ap.add_argument("--sync-stamped", action="store_true",
+                    help="with --store: first upload the part manifests the reconcile stamped after the upload (only those), "
+                         "then read everything back; with --dry-run they are only listed")
     ap.add_argument("--s3", help="s3://<bucket>/<prefix> the shards were uploaded to")
     ap.add_argument("--out", type=Path, help="the receipt (JSON)")
     ap.add_argument("--dry-run", action="store_true")
@@ -409,7 +459,8 @@ def main(argv=None):
     if a.store or a.queue:
         if not (a.store and a.queue and a.s3 and a.out) or a.shards or a.gate:
             ap.error("--store needs --queue, --s3 and --out, and goes with neither --shards nor --gate")
-        receipt = verify_store(a.store, a.queue, a.s3, dry_run=a.dry_run, workers=a.workers, check_local=a.check_local)
+        receipt = verify_store(a.store, a.queue, a.s3, dry_run=a.dry_run, workers=a.workers, check_local=a.check_local,
+                               sync=a.sync_stamped)
         write_receipt(receipt, a.out)
         print(json.dumps({k: receipt[k] for k in ("s3", "queue_parts", "dry_run", "counts", "verified")}, indent=1))
         for p in receipt["problems"][:50]:
