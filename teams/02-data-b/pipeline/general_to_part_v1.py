@@ -22,6 +22,10 @@ as allenai/peS2o ships it). A .jsonl.zst needs the `zstandard` package.
   --url-column    optional: the column that holds the url (same path rules); else the url column is empty.
   --filter        optional, repeatable: COLUMN=VALUE keeps rows whose column, as a string, equals VALUE; COLUMN!=VALUE keeps the
                   others. All filters must hold. Rows left out are counted in the claim (filtered_rows), never silently.
+  --meta-drop     optional, repeatable: a top-level column that is left out of meta (a large copy of the text, such as HPLT's xml or
+                  swallow-code's rewrites). The text column itself is never in meta. The names are kept in the claim's settings.
+  --heldout-name  optional, repeatable: a file whose name holds this text goes to heldout, whatever --split says (peS2o ships
+                  validation-*.json.gz next to train-*.json.gz).
   --split         train or heldout: the folder of the part (hub_to_part_v1 takes it from the Hub path).
 
 Written:
@@ -211,7 +215,7 @@ def documents(row, n, text_steps, text_spec, id_steps, id_spec, url_steps, url_s
         yield t, ids[k], urls[k], (elements[k] if cut is not None and k < len(elements) else None)
 
 
-def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column, lang_label, url_column=None, filters=()):
+def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column, lang_label, url_column=None, filters=(), meta_drop=(), heldout_names=()):
     """Write the part and its claim; returns the claim."""
     if split not in SPLITS:
         raise Stop(f"--split must be one of {', '.join(SPLITS)}")
@@ -222,6 +226,8 @@ def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column,
     file_name = hub_path.rsplit("/", 1)[-1]
     suffix, _ = file_format(file_name)
     _, flat = file_format(name)
+    if any(h and h in file_name for h in heldout_names):
+        split = "heldout"
     rel = f"{split}/{pack}/part-{flat}.parquet"
     src = Path(src_dir) / file_name
     if not src.is_file():
@@ -249,7 +255,7 @@ def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column,
                 if not keeps(row, flt, where):
                     n_filtered += 1
                     continue
-                base = {k: v for k, v in row.items() if k != top_text}
+                base = {k: v for k, v in row.items() if k != top_text and k not in meta_drop}
                 for text, ident, url, element in documents(row, i, text_steps, text_column, id_steps, id_column, url_steps, url_column, where):
                     doc_id = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
                     if doc_id in seen:
@@ -276,7 +282,7 @@ def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column,
     claim = {"schema": "part-claim-v1", "part": rel, "sha256": sha256_of(dest), "bytes": dest.stat().st_size, "rows": n_rows,
              "source_rows": n_read, "filtered_rows": n_filtered, "repeated_rows": n_repeated,
              "settings": {"format": suffix, "split": split, "text_column": text_column, "id_column": id_column, "lang_label": lang_label,
-                          "url_column": url_column, "filters": list(filters)}}
+                          "url_column": url_column, "filters": list(filters), "meta_drop": list(meta_drop), "heldout_names": list(heldout_names)}}
     (Path(out_dir) / "claim.json").write_text(json.dumps(claim, indent=1) + "\n", encoding="utf-8")
     return claim
 
@@ -291,12 +297,14 @@ def main(argv=None):
     ap.add_argument("--lang-label", required=True, help="the lang_label column (en, python, ...)")
     ap.add_argument("--url-column", help="optional: the url column; else the url is empty")
     ap.add_argument("--filter", dest="filters", action="append", default=[], help="optional, repeatable: COLUMN=VALUE or COLUMN!=VALUE")
+    ap.add_argument("--meta-drop", dest="meta_drop", action="append", default=[], help="optional, repeatable: a top-level column left out of meta")
+    ap.add_argument("--heldout-name", dest="heldout_names", action="append", default=[], help="optional, repeatable: a file name holding this text goes to heldout")
     ap.add_argument("--in", dest="src", required=True, help="the folder with the downloaded file")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     try:
         claim = convert(a.part, a.hub_id, a.src, a.out, split=a.split, text_column=a.text_column, id_column=a.id_column,
-                        lang_label=a.lang_label, url_column=a.url_column, filters=a.filters)
+                        lang_label=a.lang_label, url_column=a.url_column, filters=a.filters, meta_drop=a.meta_drop, heldout_names=a.heldout_names)
     except (ValueError, OSError) as e:
         print(f"general_to_part_v1: {e}", file=sys.stderr)
         return 1

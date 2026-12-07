@@ -131,6 +131,20 @@ class General(unittest.TestCase):
         _, rows = self.go("p--d__n.jsonl", "h")
         self.assertEqual(rows[0]["text"], text)
 
+    def test_meta_drop_leaves_a_large_column_out_of_meta(self):
+        (self.raw / "h.jsonl").write_bytes(jsonl([{"text": "t1", "id": "1", "xml": "<doc>t1</doc>", "keep": 7}]))
+        claim, rows = self.go("p--d__h.jsonl", "h", "--meta-drop", "xml")
+        meta = json.loads(rows[0]["meta"])
+        self.assertEqual((meta["keep"], "xml" in meta, "text" in meta), (7, False, False))
+        self.assertEqual(claim["settings"]["meta_drop"], ["xml"])
+
+    def test_a_file_name_can_send_the_part_to_heldout(self):
+        (self.raw / "validation-00000-of-00002.json.gz").write_bytes(gzip.compress(jsonl(PES2O)))
+        (self.raw / "train-00000-of-00020.json.gz").write_bytes(gzip.compress(jsonl(PES2O)))
+        for name, folder in (("validation-00000-of-00002.json.gz", "heldout"), ("train-00000-of-00020.json.gz", "train")):
+            claim, _ = self.go(f"sci-pes2o--data__v2__{name}", "allenai/peS2o", "--heldout-name", "validation")
+            self.assertTrue(claim["part"].startswith(f"{folder}/sci-pes2o/"), claim["part"])
+
     def test_stops_leave_no_part(self):
         pq.write_table(pa.Table.from_pylist(EDU), self.raw / "f.parquet")
         (self.raw / "bad.jsonl").write_bytes(b'{"text": "ok"}\n{"text": 5}\n')
