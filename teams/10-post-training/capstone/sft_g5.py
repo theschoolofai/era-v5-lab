@@ -305,8 +305,10 @@ def eval_loss(wrapper: G5ForBench, rows: list[dict], device: str, micro_tokens: 
     return {"nll_per_target": total / max(count, 1), "targets": count, "rows": len(rows)}
 
 
-def forgetting_bpb(bundle, heldout: Path, sources: Path | None, device: str) -> dict:
+def forgetting_bpb(bundle, heldout: Path, sources: Path | None, device: str, max_batch_tokens: int) -> dict:
     """Team 5's own evaluate() on Team 5's DocumentWindows: the pre-training held-out bpb, same code as train_week2."""
+    if max_batch_tokens < 1:
+        raise ValueError("max_batch_tokens must be at least 1; there is no default")
     g5 = sys.modules["week2.evaluation"] if "week2.evaluation" in sys.modules else __import__("week2.evaluation").evaluation
     data = sys.modules["week2.data"] if "week2.data" in sys.modules else __import__("week2.data").data
     if device == "mps":
@@ -314,7 +316,7 @@ def forgetting_bpb(bundle, heldout: Path, sources: Path | None, device: str) -> 
     val = data.DocumentWindows(heldout, bundle.artifacts, bundle.spec["block_size"], require_ids=False,
                                sources_path=sources)
     t0 = time.perf_counter()
-    res = g5.evaluate(bundle.model, val, 1, torch.device(device), contextlib.nullcontext, max_batch_tokens=g5.EVAL_BATCH_TOKENS)
+    res = g5.evaluate(bundle.model, val, 1, torch.device(device), contextlib.nullcontext, max_batch_tokens=max_batch_tokens)
     keep = {k: v for k, v in res.items() if k in ("val/bpb", "val/three_group_bpb") or k.startswith("val/groups/")
             or (k.startswith("val/slices/") and k.endswith("/bpb"))}
     keep["seconds"] = round(time.perf_counter() - t0, 1)
@@ -557,7 +559,9 @@ def _train(args) -> dict:
     if not args.no_before:  # --no-before: another arm of the same job already measured this base model
         pre = {"eval_loss": eval_loss(wrapper, eval_rows, device, args.micro_tokens)}
         if args.heldout:
-            pre["forgetting"] = forgetting_bpb(bundle, args.heldout, args.heldout_sources, device)
+            pre["forgetting"] = forgetting_bpb(
+                bundle, args.heldout, args.heldout_sources, device, args.eval_batch_tokens
+            )
         pre["generation"], pre_recs = generate_and_judge(bundle, eval_rows, args.gen_max_new, args.gen_limit,
                                                          args.gen_seconds)
         if args.rl_tasks and args.rl_ids:
@@ -800,7 +804,9 @@ def _train(args) -> dict:
                                                 report["im_end_at_targets"]["before"])
     post = {"eval_loss": eval_loss(wrapper, eval_rows, device, args.micro_tokens)}
     if args.heldout:
-        post["forgetting"] = forgetting_bpb(bundle, args.heldout, args.heldout_sources, device)
+        post["forgetting"] = forgetting_bpb(
+            bundle, args.heldout, args.heldout_sources, device, args.eval_batch_tokens
+        )
     post["generation"], post_recs = generate_and_judge(bundle, eval_rows, args.gen_max_new, args.gen_limit,
                                                          args.gen_seconds)
     if args.rl_tasks and args.rl_ids:  # does SFT give the RL prompts any signal? base vs trained, same prompts
@@ -1223,6 +1229,11 @@ def parse_args(argv=None):
                         "(0 = off): in <out>/train_state.pt, or with --team7-ckpt-remote through Team 7's Checkpointer")
     p.add_argument("--heldout", type=Path)
     p.add_argument("--heldout-sources", type=Path)
+    p.add_argument(
+        "--eval-batch-tokens",
+        type=int,
+        help="Token budget for Team 5 evaluate() when --heldout is set (required with --heldout; no default)",
+    )
     p.add_argument("--gen-limit", type=int, default=32)
     p.add_argument("--gen-max-new", type=int, default=48)
     p.add_argument("--device", default="cpu")
@@ -1243,7 +1254,13 @@ def parse_args(argv=None):
     p.add_argument("--keep-run-id", "--keep-weights-id", dest="keep_run_id", default="g10-sft",
                    help="run id (folder name) of the kept weights; --keep-weights-id is the spelling dryrun2_dt_compare.py passes")
     p.add_argument("--out", type=Path, required=True)
-    return p.parse_args(argv)
+    a = p.parse_args(argv)
+    if a.heldout is not None:
+        if a.eval_batch_tokens is None or a.eval_batch_tokens < 1:
+            p.error("--eval-batch-tokens is required with --heldout and must be at least 1; there is no default")
+    elif a.eval_batch_tokens is not None and a.eval_batch_tokens < 1:
+        p.error("--eval-batch-tokens must be at least 1; there is no default")
+    return a
 
 
 def main(argv=None) -> int:

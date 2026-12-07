@@ -44,6 +44,10 @@ summation order over ~550k terms, so the honest tolerance is **1e-6 relative**, 
 Usage
 -----
     python verify_bpb_scorer.py --run /tmp/ckptdata/out3 [--tol 1e-6]
+
+    # the final dictionary (#1510): a plain byte table folder, read by Team 5's Artifacts (#1528)
+    python verify_bpb_scorer.py --run <run> --config <config> --tokenizer <tokenizer.json> --table <byte table folder> \\
+        --duplicate-rows <duplicate_rows.tsv> --pos-dim <the model's ke_max_pos>
 """
 from __future__ import annotations
 
@@ -62,7 +66,8 @@ P1536_VOCAB = 131072  # ids at or above this are the Lab 6 dictionary and forced
 
 
 def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="cpu",
-                    config_path=None, tokenizer_path=None, table_path=None, encode=None):
+                    config_path=None, tokenizer_path=None, table_path=None, encode=None,
+                    duplicate_rows=None, pos_dim=None):
     """Recompute the held-out bpb from the definition, per slice and pooled.
 
     No Team 5 evaluation code is imported. The slice assignment comes from `sources_path`, the same
@@ -70,6 +75,9 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
 
     `encode` (text -> list of ids) replaces the tokenizer.json encoding. A model with a vocabulary above
     p1536 needs it: the tokenizer.json reaches no dictionary unit, so its ids are not what that model saw.
+
+    `table_path` is Team 4's .npz or a plain byte table folder (the final dictionary, #1510); a folder is read by
+    Team 5's Artifacts (#1528) with `duplicate_rows` (its duplicate_rows.tsv) and `pos_dim` (the head's bytes per row).
     """
     import torch
     import unicodedata
@@ -90,9 +98,11 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
     from week2.scoring import source_slices
     cfg = load_runtime(config_path)
 
+    folder = {"duplicate_rows": duplicate_rows, "pos_dim": pos_dim}  # only those given: an .npz call is unchanged
     art = Artifacts(tokenizer_path, table_path,
                     expected_tokenizer_sha=_sha256(tokenizer_path),
-                    expected_vocab=cfg["model"]["vocab_size"])
+                    expected_vocab=cfg["model"]["vocab_size"],
+                    **{k: v for k, v in folder.items() if v is not None})
     model = LanguageModel(cfg["model"], art.bytes, art.lengths).to(device)
     model.load_state_dict(state)
     model.eval()
@@ -185,7 +195,13 @@ def main():
                     help="relative tolerance; 1e-6 is right for float32 sums over ~550k tokens")
     ap.add_argument("--config", type=Path, required=True, help="the config the run used")
     ap.add_argument("--tokenizer", type=Path, required=True)
-    ap.add_argument("--table", type=Path, required=True, help="the raw byte table the run used")
+    ap.add_argument("--table", type=Path, required=True,
+                    help="the byte table the run used: Team 4's raw .npz, or a plain byte table folder (the final "
+                         "dictionary, #1510) with --duplicate-rows and --pos-dim")
+    ap.add_argument("--duplicate-rows", type=Path,
+                    help="with a plain byte table folder: its duplicate_rows.tsv; no default")
+    ap.add_argument("--pos-dim", type=int,
+                    help="with a plain byte table folder: the head's bytes per row (the model's ke_max_pos); no default")
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
 
@@ -202,7 +218,7 @@ def main():
     mine = independent_bpb(ckpt, args.heldout, args.sources,
                            block_size=_block_size(args.config),
                            config_path=args.config, tokenizer_path=args.tokenizer,
-                           table_path=args.table)
+                           table_path=args.table, duplicate_rows=args.duplicate_rows, pos_dim=args.pos_dim)
 
     trainer_bpb = trainer["val/bpb"]
     rel = abs(trainer_bpb - mine["bpb"]) / abs(trainer_bpb)
@@ -288,7 +304,8 @@ def main():
         "command": _sanitise_command(),
         "config_sha256": _sha256(args.config),
         "tokenizer_sha256": _sha256(args.tokenizer),
-        "table_sha256": _sha256(args.table),
+        "table_sha256": _table_sha256(args.table),
+        **({"duplicate_rows_sha256": _sha256(args.duplicate_rows)} if args.table.is_dir() else {}),
         "heldout_sha256": _sha256(args.heldout),
         "heldout_sources_sha256": _sha256(args.sources) if args.sources.is_file() else None,
     }
@@ -388,7 +405,7 @@ def _sanitise_command():
     for a in argv:
         if a.startswith("/"):
             out.append(Path(a).name)
-        elif re.match(r"^--?(run|config|tokenizer|table|heldout|sources|out)$", a):
+        elif re.match(r"^--?(run|config|tokenizer|table|duplicate-rows|heldout|sources|out)$", a):
             out.append(a)
         else:
             out.append(a)
@@ -400,7 +417,7 @@ def _sanitise_command():
             cleaned.append(f"<{Path(argv[i]).name if argv[i].startswith('/') else 'value'}>")
             continue
         cleaned.append(a)
-        if re.match(r"^--?(run|config|tokenizer|table|heldout|sources|out)$", a):
+        if re.match(r"^--?(run|config|tokenizer|table|duplicate-rows|heldout|sources|out)$", a):
             skip = True
     return " ".join(cleaned)
 
@@ -409,6 +426,22 @@ def _sha256(path):
     import hashlib
 
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _table_sha256(table):
+    """The table's sha256 as Team 5's identity() names it (table_file_sha256): an .npz file's own; for a plain byte table
+    folder (#1528), the sha256 of its byte_table.sha256 text, rebuilt from the three files by Team 5's own function."""
+    import hashlib
+
+    table = Path(table)
+    if not table.is_dir():
+        return _sha256(table)
+    if str(TEAM5 / "harness") not in sys.path:
+        sys.path.insert(0, str(TEAM5 / "harness"))
+    from week2.artifacts import PLAIN_TABLE_FILES, plain_table_listing
+
+    rows = (table / PLAIN_TABLE_FILES[0]).stat().st_size  # one length byte per row
+    return hashlib.sha256(plain_table_listing(table, rows).encode("ascii")).hexdigest()
 
 
 if __name__ == "__main__":

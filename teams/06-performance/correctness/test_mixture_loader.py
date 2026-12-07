@@ -43,7 +43,9 @@ EOS_ID = 130822
 PACKING = {"pool": 16, "always_on": {"min_windows": 64, "max_windows": 256, "span_batches": [2, 8],
                                     "max_wait_batches": 2}}
 RUNTIME = {"snapshot_every": 64, "max_open_shards": 256, "resume_check_batches": 2, "index_cache_dir": None}
-SPECIALS = {"tokenizer_sha256": P1536_SHA256, "eos_id": EOS_ID, "bos_id": EOS_ID, "pad_id": 130726}
+DICT_SHA256 = hashlib.sha256(b"g6 test dictionary").hexdigest()          # the fixture's dictionary (pin)
+ENCODER_SHA256 = hashlib.sha256(b"g6 test encoder").hexdigest()           # the fixture's encoder binary
+SPECIALS = {"tokenizer_sha256": P1536_SHA256, "dictionary_sha256": DICT_SHA256, "eos_id": EOS_ID, "bos_id": EOS_ID, "pad_id": 130726}
 LANES = {"code": 0.4, "code-adjacent": 0.1, "english": 0.3, "math": 0.1, "science": 0.1}
 SPLIT = [("hi", "ind-hi-fw2 ind-hi-hplt ind-hi-sangraha-s", 5.0), ("ta", "ind-ta-sangraha-v", 3.0),
          ("ml", "no shard", 0.0)]
@@ -109,7 +111,7 @@ class Corpus:
 
     def _write(self, pack, lane, lang, num, tokens, idx, split):
         sid = f"{pack}-{split}-{num:06d}"
-        write_shard(self.root / f"{sid}.bin", tokens)
+        write_shard(self.root / f"{sid}.bin", tokens, header_sha256=DICT_SHA256)
         np.save(self.root / f"{sid}.idx.npy", idx)
         sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
         m = {"schema_version": "shard-v1", "dataset_version": "test", "shard_id": sid,
@@ -117,7 +119,8 @@ class Corpus:
              "payload_sha256": sha(self.root / f"{sid}.bin"), "payload_bytes": 1024 + 4 * len(tokens),
              "index_uri": f"{sid}.idx.npy", "index_sha256": sha(self.root / f"{sid}.idx.npy"),
              "doc_count": len(idx) - 1, "token_count": len(tokens), "eos_token_id": EOS_ID,
-             "tokenizer_sha256": P1536_SHA256, "pack_id": pack, "language": lang, "script": "Latn",
+             "tokenizer_sha256": P1536_SHA256, "dictionary_sha256": DICT_SHA256, "encoder_sha256": ENCODER_SHA256,
+             "pack_id": pack, "language": lang, "script": "Latn",
              "domain": lane, "capability_lane": lane, "split": split}
         if pack in self.sources:
             m["source_id"] = self.sources[pack]
@@ -873,26 +876,26 @@ def test_sources_from_the_manifest_and_the_sources_file(tmp_path):
 
 def test_shard_checks(tmp_path):
     Corpus(tmp_path, extra_split="en-web")
-    shards = read_shards(tmp_path, P1536_SHA256, EOS_ID)
+    shards = read_shards(tmp_path, P1536_SHA256, EOS_ID, dictionary_sha256=DICT_SHA256)
     assert all(s.split == "train" for s in shards)
     sha = manifest_sha256(shards)
     path = tmp_path / "en-web-train-000000.json"
     m = json.loads(path.read_text())
     path.write_text(json.dumps(dict(m, payload_bytes=m["payload_bytes"] + 4)))
     with pytest.raises(ValueError, match="payload_bytes"):
-        read_shard(path, P1536_SHA256, EOS_ID)
+        read_shard(path, P1536_SHA256, EOS_ID, dictionary_sha256=DICT_SHA256)
     path.write_text(json.dumps(dict(m, tokenizer_sha256="0" * 64)))
     with pytest.raises(ValueError, match="tokenizer"):
-        read_shard(path, P1536_SHA256, EOS_ID)
+        read_shard(path, P1536_SHA256, EOS_ID, dictionary_sha256=DICT_SHA256)
     path.write_text(json.dumps(dict(m, payload_sha256="f" * 64)))
-    assert manifest_sha256(read_shards(tmp_path, P1536_SHA256, EOS_ID)) != sha
+    assert manifest_sha256(read_shards(tmp_path, P1536_SHA256, EOS_ID, dictionary_sha256=DICT_SHA256)) != sha
     with pytest.raises(ValueError, match="payload_sha256"):
-        read_shard(path, P1536_SHA256, EOS_ID, verify="full")
+        read_shard(path, P1536_SHA256, EOS_ID, verify="full", dictionary_sha256=DICT_SHA256)
     path.write_text(json.dumps(dict(m, payload_uri="renamed.bin")))           # a wrong local name: no fallback
     with pytest.raises(ValueError, match="is not next to the manifest"):
-        read_shard(path, P1536_SHA256, EOS_ID)
+        read_shard(path, P1536_SHA256, EOS_ID, dictionary_sha256=DICT_SHA256)
     path.write_text(json.dumps(dict(m, payload_uri="s3://bucket/en-web-train-000000.bin")))   # remote: local copy
-    assert read_shard(path, P1536_SHA256, EOS_ID).bin_path.name == "en-web-train-000000.bin"
+    assert read_shard(path, P1536_SHA256, EOS_ID, dictionary_sha256=DICT_SHA256).bin_path.name == "en-web-train-000000.bin"
     path.write_text(json.dumps(m))
     bad = np.load(tmp_path / "en-web-train-000000.idx.npy")
     bad[1] -= 1                                                     # a doc boundary off by one: no EOS there
@@ -900,7 +903,7 @@ def test_shard_checks(tmp_path):
     path.write_text(json.dumps(dict(m, index_sha256=hashlib.sha256(
         (tmp_path / "en-web-train-000000.idx.npy").read_bytes()).hexdigest())))
     with pytest.raises(ValueError, match="EOS"):
-        read_shard(path, P1536_SHA256, EOS_ID)
+        read_shard(path, P1536_SHA256, EOS_ID, dictionary_sha256=DICT_SHA256)
 
 
 def test_composition_log(corpus, tmp_path):

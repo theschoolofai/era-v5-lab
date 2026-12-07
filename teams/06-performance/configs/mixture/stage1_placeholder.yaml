@@ -6,6 +6,8 @@ shards:
   roots: [$G6_SHARD_ROOT]            # PLACEHOLDER: Team 3's shard-v1 release (or synthetic shards for the proofs)
   split: train
   tokenizer_sha256: e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b   # p1536
+  dictionary_sha256: e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b  # PLACEHOLDER: p1536, as the
+                                     # synthetic proof shards use; the run sets the final dictionary's sha (indic3)
   eos_id: 130822
   bos_id: 130822                     # first input of each doc: EOS (TSAI 3 Dec rule; old p1536 BOS was 130725)
   pad_id: 130726                     # p1536 pad: input on padding positions

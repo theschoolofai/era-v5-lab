@@ -4,6 +4,12 @@ Format: teams/01-data-a/shards/shard_format_v1.md. One shard is `<shard_id>.json
 (1,024-byte header, then uint32 tokens; the same layout dataio.loader.open_shard reads) and `<shard_id>.idx.npy`
 (int64, doc_count + 1 start offsets, the last one = token_count). Every document ends with one EOS.
 
+Dictionary pin (TSAI, 7 Dec): every shard must name the run's dictionary, `dictionary_sha256`, twice: in the
+manifest and in the .bin header slots 3-10 (bytes 12-43, the 32 bytes of the sha256; Team 1's R5 layout,
+teams/01-data-a/shards/shard_format_v1.md). A shard made with another dictionary is refused even when it names the
+same base tokenizer (p1536). The manifest's `encoder_sha256` (the encoder binary that made the ids) must be there,
+and every shard of a run must name the same one.
+
 The shard list is one `<payload_sha256>  <shard_id>` line per shard, sorted by shard_id; its sha256 is the loader
 state's `manifest` (shard format "Dataset level"; ADR 0001 section 7), so a resume on another shard set is refused.
 """
@@ -23,6 +29,8 @@ from dataio.loader import HEADER_BYTES, open_shard
 
 SCHEMA = "shard-v1"
 SHARD_NAME = re.compile(r"^(?P<pack>.+)-(?P<split>train|validation)-(?P<num>\d{6})\.json$")
+HEADER_SHA_SLOTS = slice(3, 11)      # header slots 3-10: the dictionary's sha256 (32 bytes, little-endian int32 slots)
+SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 VERIFY = ("size", "full")            # size: header, sizes and index checks; full: also the sha256 of every .bin
 
 
@@ -40,6 +48,8 @@ class Shard:
     idx_path: Path
     manifest: dict = field(repr=False, compare=False, hash=False)
     source_id: str | None = None       # manifest `source_id` (one Hub ID or URL); not in shard-v1 yet
+    dictionary_sha256: str = ""        # the dictionary that made the ids (manifest and header slots 3-10 agree)
+    encoder_sha256: str = ""           # the encoder binary that made the ids (manifest)
 
 
 @dataclass
@@ -143,13 +153,31 @@ def mapped(files: dict, arrays: dict) -> dict:
         return arrays
 
 
+def check_sha256(value, what: str) -> str:
+    """`value` as a sha256 in 64 lowercase hex digits, or ValueError naming `what`."""
+    if not isinstance(value, str) or not SHA256_HEX.match(value):
+        raise ValueError(f"{what} must be a sha256 in 64 lowercase hex digits, got {value!r}")
+    return value
+
+
+def header_sha256(bin_path: Path) -> str | None:
+    """The sha256 in a .bin header's slots 3-10 as 64 hex digits, or None when the slots are all zero (a shard
+    written before Team 1's R5)."""
+    with Path(bin_path).open("rb") as f:
+        slots = np.frombuffer(f.read(HEADER_BYTES), dtype="<i4")[HEADER_SHA_SLOTS]
+    return slots.tobytes().hex() if slots.any() else None
+
+
 def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "size",
-               cache: Path | None = None) -> Shard:
+               cache: Path | None = None, *, dictionary_sha256: str) -> Shard:
     """One shard-v1 manifest and its files, checked. Raises ValueError naming the shard and the check that failed.
+    `dictionary_sha256` is required: the manifest and the .bin header slots 3-10 must both name it.
     With a cache folder, the costly checks (every doc ends with EOS; with verify full, the .bin sha256) run once per
-    shard: a marker keyed by the manifest, the .bin size and mtime, the tokenizer, EOS and verify skips them later."""
+    shard: a marker keyed by the manifest, the .bin size and mtime, the pins, EOS and verify skips them later. The
+    dictionary checks are cheap (the manifest and the 1,024-byte header) and run at every start."""
     if verify not in VERIFY:
         raise ValueError(f"verify={verify!r}: one of {VERIFY}")
+    check_sha256(dictionary_sha256, "shards.dictionary_sha256")
     m = json.loads(Path(path).read_text())
     sid = m.get("shard_id", Path(path).stem)
 
@@ -158,6 +186,13 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
 
     if m.get("schema_version") != SCHEMA:
         raise bad(f"schema_version {m.get('schema_version')!r}, expected {SCHEMA!r}")
+    if m.get("dictionary_sha256") != dictionary_sha256:
+        raise bad(f"made with dictionary {m.get('dictionary_sha256')!r} (manifest dictionary_sha256), "
+                  f"expected {dictionary_sha256}")
+    try:
+        encoder = check_sha256(m.get("encoder_sha256"), "manifest encoder_sha256")
+    except ValueError as e:
+        raise bad(str(e)) from None
     if m.get("tokenizer_sha256") != tokenizer_sha256:
         raise bad(f"tokenizer_sha256 {m.get('tokenizer_sha256')!r}, expected {tokenizer_sha256}")
     if m.get("eos_token_id") != eos_id:
@@ -176,13 +211,19 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
             raise bad(f"missing {p.name}")
     if bin_path.stat().st_size != int(m["payload_bytes"]):
         raise bad(f"{bin_path.name} is {bin_path.stat().st_size} bytes, manifest says {m['payload_bytes']}")
+    in_header = header_sha256(bin_path)
+    if in_header is None:
+        raise bad(f"{bin_path.name}: header slots 3-10 are zero (no dictionary sha256; written before R5), "
+                  f"expected {dictionary_sha256}")
+    if in_header != dictionary_sha256:
+        raise bad(f"{bin_path.name}: header slots 3-10 hold dictionary {in_header}, expected {dictionary_sha256}")
     if _sha256_file(idx_path) != m.get("index_sha256"):
         raise bad(f"{idx_path.name} sha256 differs from index_sha256")
     st = bin_path.stat()
     marker = None
     if cache is not None and TRUST_MARKERS:  # ctime and inode change on any write, even if mtime is put back
         key = cache_key(str(bin_path.resolve()), m.get("payload_sha256"), m.get("index_sha256"), st.st_size,
-                        st.st_mtime_ns, st.st_ctime_ns, st.st_ino, tokenizer_sha256, eos_id, verify)
+                        st.st_mtime_ns, st.st_ctime_ns, st.st_ino, tokenizer_sha256, dictionary_sha256, eos_id, verify)
         marker = Path(cache) / "verified" / f"{sid}-{key}"
     checked = marker is not None and marker.exists()
     if verify == "full" and not checked and _sha256_file(bin_path) != m.get("payload_sha256"):
@@ -208,7 +249,8 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
             warnings.warn(f"index cache: cannot write {marker} ({e}); going on without it")
     return Shard(shard_id=sid, pack_id=m["pack_id"], lane=m["capability_lane"], language=m["language"],
                  split=m["split"], token_count=n_tok, doc_count=n_doc, payload_sha256=m["payload_sha256"],
-                 bin_path=bin_path, idx_path=idx_path, manifest=m, source_id=m.get("source_id") or None)
+                 bin_path=bin_path, idx_path=idx_path, manifest=m, source_id=m.get("source_id") or None,
+                 dictionary_sha256=dictionary_sha256, encoder_sha256=encoder)
 
 
 def find_manifests(roots) -> list:
@@ -223,9 +265,16 @@ def find_manifests(roots) -> list:
 
 
 def read_shards(roots, tokenizer_sha256: str, eos_id: int, split: str = "train", verify: str = "size",
-                cache: Path | None = None) -> list:
-    """The checked shards of one split under the roots, sorted by shard_id. Other splits are left out."""
-    shards = [read_shard(p, tokenizer_sha256, eos_id, verify, cache) for p in find_manifests(roots)]
+                cache: Path | None = None, *, dictionary_sha256: str) -> list:
+    """The checked shards of one split under the roots, sorted by shard_id. Other splits are left out. Every shard
+    (of every split) must name `dictionary_sha256` and one shared `encoder_sha256`."""
+    shards = [read_shard(p, tokenizer_sha256, eos_id, verify, cache, dictionary_sha256=dictionary_sha256)
+              for p in find_manifests(roots)]
+    encoders = sorted({s.encoder_sha256 for s in shards})
+    if len(encoders) > 1:
+        names = {e: next(s.shard_id for s in shards if s.encoder_sha256 == e) for e in encoders}
+        raise ValueError(f"shards name {len(encoders)} encoders (encoder_sha256), one run needs one: "
+                         + ", ".join(f"{e[:12]}... in {names[e]}" for e in encoders))
     shards = sorted((s for s in shards if s.split == split), key=lambda s: s.shard_id)
     if not shards:
         raise FileNotFoundError(f"no {split} shard-v1 manifests under {roots}")

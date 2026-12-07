@@ -2125,7 +2125,8 @@ class UploadGuard(unittest.TestCase):
     def test_the_team1_template_uploads_every_file_of_a_streamed_part(self):
         """Team 1's streamed part of record (2026-12-04 stream v13, its 02-shards folder, without the binary files that
         are not in git) and the shard and MinHash files shard_writer.py and part_signature.py name: each is uploaded,
-        except <shard>.dump.md (skip); none would fail its part."""
+        <shard>.dump.md too (verify_shards.py requires it; #1546), and so is a sampled part's kept Parquet
+        (final_sample/, verify_sample.py keep); none would fail its part."""
         spec = json.loads((HERE / "stages_team1_template.json").read_text(encoding="utf-8"))
         up = lambda n: any(fnmatch.fnmatchcase(n, x) for x in spec["upload"])  # noqa: E731
         skip = lambda n: any(fnmatch.fnmatchcase(n, x) for x in spec["skip"])  # noqa: E731
@@ -2139,7 +2140,7 @@ class UploadGuard(unittest.TestCase):
         names += [f"{sid}{e}" for e in (".bin", ".idx.npy", ".docs.parquet", ".json", ".quality_report.json")]
         names += [f"part-00000{e}" for e in suffixes + (".json",)]
         self.assertEqual([n for n in names if not up(n)], [])
-        self.assertTrue(skip(f"{sid}.dump.md") and not up(f"{sid}.dump.md"))
+        self.assertTrue(up(f"{sid}.dump.md") and up("part-00000.parquet") and not skip(f"{sid}.dump.md"))
 
     def test_raw_files_are_kept_while_a_download_may_be_retried_and_deleted_when_given_up(self):
         seen = []

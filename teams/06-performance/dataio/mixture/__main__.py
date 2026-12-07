@@ -73,7 +73,8 @@ def build_config(a, work: Path) -> Path:
             print("synthetic shards (reused):", done.read_text().strip())
         else:
             sc = cfg["shards"]
-            info = proofs.write_synthetic(data, sc["tokenizer_sha256"], int(sc["eos_id"]))
+            info = proofs.write_synthetic(data, sc["tokenizer_sha256"], int(sc["eos_id"]),
+                                          dictionary_sha256=sc["dictionary_sha256"])
             done.write_text(json.dumps(info))
             print("synthetic shards:", json.dumps(info))
     else:

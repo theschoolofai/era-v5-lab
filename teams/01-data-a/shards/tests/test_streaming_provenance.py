@@ -570,6 +570,39 @@ def test_the_stage_template_runs_f2_part_not_run_f2_v3():
     assert "teams/01-data-a/pipeline/f2_part.py" in f2["cmd"] and not any("run_f2_v3" in a for a in f2["cmd"])
 
 
+def test_the_stage_template_passes_every_shard_spec_value_as_a_variable(monkeypatch):
+    """TSAI's priority list (6 Dec), item 3: the stage files pass --forced-rows, --forced-start and --forced-placeholders
+    (#1522), and stage values stay variables. The template's shards command must use only run_shards.py's own options, give
+    every required one, and pass every ShardSpec value (verify_shards.add_spec_arguments) as a <...> placeholder that TSAI
+    fills at run time, never a literal."""
+    import argparse
+    import verify_shards
+    template = json.loads((HERE.parents[2] / "02-data-b/pipeline/stages_team1_template.json").read_text(encoding="utf-8"))
+    cmd = next(s for s in template["stages"] if s["name"] == "shards")["cmd"]
+
+    class Parser(Exception):
+        pass
+
+    def capture(self, *args, **kwargs):
+        raise Parser(self)
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", capture)
+    with pytest.raises(Parser) as got:
+        rs.main([])
+    actions = got.value.args[0]._actions
+    known = {s for act in actions for s in act.option_strings}
+    required = {act.option_strings[0] for act in actions if act.required}
+    flags = [x for x in cmd if x.startswith("--")]
+    assert set(flags) <= known, sorted(set(flags) - known)
+    assert required <= set(flags), sorted(required - set(flags))
+    spec = argparse.ArgumentParser(add_help=False)
+    verify_shards.add_spec_arguments(spec)
+    spec_flags = {s for act in spec._actions for s in act.option_strings}
+    assert {"--forced-rows", "--forced-start", "--forced-placeholders"} <= spec_flags <= set(flags)
+    for flag in sorted(spec_flags):
+        value = cmd[cmd.index(flag) + 1]
+        assert value.startswith("<") and value.endswith(">"), (flag, value)
+
+
 # --- TSAI, second note on #1373: the config of record, and dictionary mode --------------------------------------------------
 
 def test_a_streamed_part_made_with_the_config_of_record_keeps_its_signatures(tmp_path, run, table, dictionary):

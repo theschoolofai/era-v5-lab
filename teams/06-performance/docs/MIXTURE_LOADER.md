@@ -96,6 +96,10 @@ for step in range(steps):
   is the start token (`bos_id`; EOS 130822 in production, TSAI's 3 Dec rule) at a document start, else the token
   before the window; EOS is the document's last target
   (byte length 0). The rest of a row is padding: input PAD, target -100, bytes 0, doc_id 0, pos_id 0.
+- Two EOS in a row at a document start are expected. In the Trainer's `tokens` row (each piece written as its first
+  input, then its targets), one document's last target is EOS and the next document's first input is EOS
+  too (start token = EOS, TSAI's 3 Dec rule), so you see `130822 130822` there; their `doc_ids` differ. In
+  `input_ids` or `targets` alone there is one EOS per document start or end.
 - Pass the data-parallel rank and world, not the global rank: every GPU of one model replica gets the same rows.
   The rows of a batch must divide by the world size.
 - `state_dict()` is the same on every rank (one global ledger); a resume at another world size continues the same
@@ -137,7 +141,7 @@ unknown key is refused.
 | Section | Keys | Changes the batches |
 |---|---|---|
 | `seed` | | yes |
-| `shards` | `roots`, `split`, `tokenizer_sha256`, `eos_id`, `bos_id`, `pad_id`, `verify` (`size` / `full`), `missing` (`error` / `renormalise`) | ids yes; the rest select and check |
+| `shards` | `roots`, `split`, `tokenizer_sha256`, `dictionary_sha256` (required: the run's dictionary; every shard's manifest and `.bin` header slots 3-10 must name it), `eos_id`, `bos_id`, `pad_id`, `verify` (`size` / `full`), `missing` (`error` / `renormalise`) | ids yes; the rest select and check |
 | `stages` | `[{from_batch, seq_len, rows}]`; a later stage may be added on resume | yes |
 | `weights` | `{file: ...}` or inline `{lanes, always_on}` | yes |
 | `byte_table` | Team 4's raw byte table (bytes per token id) | yes (byte_lengths) |
@@ -198,6 +202,8 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 | A split CSV that files a pack under another language than its manifests | `ValueError: always_on indic: indic_share_v2.csv lists pack ... under hi, but its manifests say language ta` |
 | A pack an always-on entry selects but its split CSV does not list | `ValueError: always_on indic: packs [...] match select ... but are not in indic_share_v2.csv` (unless `missing: renormalise`, which leaves them out with a note) |
 | A shard whose doc does not end with EOS, wrong sizes, wrong sha (with `verify: full`) | `ValueError: shard ...: <the check that failed>` |
+| A shard made with another dictionary (even on the same p1536 base), or with no dictionary sha in its header (written before R5) | `ValueError: shard ...: made with dictionary ... (manifest dictionary_sha256), expected ...` or `...: header slots 3-10 hold dictionary ..., expected ...` / `... are zero` |
+| Shards that name more than one encoder binary (`encoder_sha256`), or none | `ValueError: shards name 2 encoders (encoder_sha256), one run needs one: ...` or `... encoder_sha256 must be a sha256 ...` |
 | A second process writing the same composition log | `ValueError: ... another process (pid@host) writes this log` |
 | World size that does not divide the rows | `AssertionError` (Team 7's contract skips such a world size) |
 
@@ -219,7 +225,7 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 
 ## 7. Tests
 
-`correctness/test_mixture_loader.py`, `test_mixture_determinism.py`, `test_mixture_cli.py`, `test_mixture_prefetch.py`
+`correctness/test_mixture_loader.py`, `test_mixture_dictionary_pin.py` (dictionary and encoder pins), `test_mixture_determinism.py`, `test_mixture_cli.py`, `test_mixture_prefetch.py`
 (prefetch, worker errors, per-rank log hashes on 2 gloo processes), `test_mixture_droplist.py` (needs pyarrow)
 (synthetic shards, CPU, about 20 s). Random access to a batch from a fresh loader replays the plan from batch 0 (about 2 ms per batch);
 training resumes from the state and does not replay.

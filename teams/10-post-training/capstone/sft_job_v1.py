@@ -143,6 +143,7 @@ def sft_cmd(a, cfg: Path, rows: Path, dev: Path, arm_out: Path, steps: int, no_b
             "--max-train-seconds", str(a.max_train_seconds), "--device", a.device, "--seed", str(a.seed),
             "--gen-limit", str(a.gen_limit), "--gen-max-new", str(a.gen_max_new), "--gen-seconds", str(a.gen_seconds),
             "--heldout", str(a.heldout),
+            "--eval-batch-tokens", str(a.eval_batch_tokens),
             *(["--heldout-sources", str(a.heldout_sources)] if a.heldout_sources else []),
             *(["--rl-tasks", str(a.rl_tasks), "--rl-ids", str(a.rl_ids), "--rl-max-new", str(a.rl_max_new),
                "--rl-limit", str(a.rl_limit), "--rl-k", str(a.rl_k),
@@ -269,6 +270,12 @@ def parse_args(argv=None):
     ap.add_argument("--byte-table", type=Path, required=True)
     ap.add_argument("--heldout", type=Path, required=True)
     ap.add_argument("--heldout-sources", type=Path)
+    ap.add_argument(
+        "--eval-batch-tokens",
+        type=int,
+        required=True,
+        help="Token budget for Team 5 evaluate() when scoring held-out (no default)",
+    )
     ap.add_argument("--packs", type=Path, nargs="+", required=True, help="firewalled OCR-2 pack shards (sha256-checked)")
     ap.add_argument("--no-pack-check", action="store_true", help="tests only: accept packs not in the firewall record and an RL pool other than the pin")
     ap.add_argument("--max-tokens", type=int, default=2048, help="row length limit (dropped, never cut); = block size")
@@ -324,6 +331,8 @@ def parse_args(argv=None):
         ap.error("--keep-weights-dir or --keep-canary-state-dir and --keep-arm go together: name the one arm whose weights leave the job")
     if a.keep_canary_state_dir and a.method != "dt_markers":
         ap.error("--keep-canary-state-dir needs --method dt_markers: only a DT run writes the mask files")
+    if a.eval_batch_tokens < 1:
+        ap.error("--eval-batch-tokens must be at least 1; there is no default")
     return a
 
 
