@@ -512,15 +512,16 @@ def main() -> int:
     ap.add_argument("--loop", type=int, default=0)
     ap.add_argument("--shards")
     ap.add_argument("--loader-config")
-    ap.add_argument("--out", default=str(HERE / "checks_live.csv"))
+    ap.add_argument("--out", default=None, help="write the table here (default: print only; nothing is written into the repository)")
     a = ap.parse_args()
     ARGS.shards = a.shards
     ARGS.loader_config = a.loader_config
     while True:
         rows = run_once()
-        with open(a.out, "w", newline="") as f:
-            w = csv.DictWriter(f, ["check_id", "status", "evidence"])
-            w.writeheader(); w.writerows(rows)
+        if a.out:
+            with open(a.out, "w", newline="") as f:
+                w = csv.DictWriter(f, ["check_id", "status", "evidence"])
+                w.writeheader(); w.writerows(rows)
         c = {s: sum(r["status"] == s for r in rows) for s in ("PASS", "FAIL", "NOT_RUN")}
         print(time.strftime("%H:%M:%S"), json.dumps(c), flush=True)
         for r in rows:
