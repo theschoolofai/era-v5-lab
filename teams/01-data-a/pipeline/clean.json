@@ -2,7 +2,7 @@
   "schema_version": 1,
   "_comment": "Settings of the clean stage (stages.clean.settings): which cleaner the pipeline runs and how. Paths and the input set come from the run config.",
   "clean": "teams/01-data-a/spec_v1_5/clean.py",
-  "clean_sha256": "987be0b20f30d19d286f8defbf682b6222e817398f1bee461be015c5f82a5523",
+  "clean_sha256": "2cac16221740604c830c5e68d63c803d243d5b5acd8fec6fe2bf6ff2f9cb4b25",
   "batch_size": 128,
   "workers": 4,
   "_workers": "parts cleaned at once, one process each (default 1 when the key is missing); the output is the same for any number. About 250 MB of memory per worker (measured on 38 real parts).",

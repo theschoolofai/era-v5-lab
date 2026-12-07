@@ -20,7 +20,7 @@ SCRIPT = {"bn": "Beng", "gu": "Gujr", "hi": "Deva", "kn": "Knda", "ml": "Mlym", 
           "brx": "Deva", "mni": "Beng"}
 # The 11 non-parquet packs added on 5 Dec 2026 (TSAI; teams/02-data-b/supply/non_parquet_v1.csv, #1402), with their family
 # The five registered packs outside the new Indic languages (7 Dec 2026, the registration PR): licence columns of the source list too
-SOURCE_LIST_PACKS = {"code-ling-coder-sqa", "code-stack-v3", "en-finephrase", "en-smollm-cosmopedia-v2", "math-open-web-math"}
+SOURCE_LIST_PACKS = {"code-ling-coder-sqa", "code-stack-v3", "en-finephrase", "en-smollm-cosmopedia-v2", "math-open-web-math", "math-nemotron-cc-math", "en-finepdfs-edu"}
 NEW_LANGS_SOURCE = re.compile(r"https://huggingface\.co/datasets/[\w./-]+@[0-9a-f]{40} \(card license: [\w.-]+\); same dataset as .*")
 NON_PARQUET = {"ind-pa-indiccorp": "indic", "ind-as-indiccorp": "indic", "ind-ne-indiccorp": "indic", "ind-mai-indiccorp": "indic",
                "ind-gom-indiccorp": "indic", "ind-doi-indiccorp": "indic", "ind-brx-indiccorp": "indic",
@@ -34,8 +34,8 @@ def table():
 
 def test_table_has_the_38_week2_packs_the_11_non_parquet_packs_and_the_27_registered(table):
     kinds = {k: sorted(p for p in table if p.startswith(k + "-")) for k in ("cadj", "code", "en", "ind", "math", "sci")}
-    assert [len(v) for v in kinds.values()] == [3, 10, 6, 51, 4, 2]
-    assert sum(len(v) for v in kinds.values()) == len(table) == 76
+    assert [len(v) for v in kinds.values()] == [3, 10, 7, 51, 5, 2]
+    assert sum(len(v) for v in kinds.values()) == len(table) == 78
     assert set(NON_PARQUET) <= set(table) and {p: table[p]["domain"] for p in NON_PARQUET} == NON_PARQUET
 
 
@@ -104,7 +104,7 @@ def test_lane_counts_and_rule(table):
     for pack, r in table.items():
         assert r["lane"] == lane_of[pack.split("-")[0]], pack
     counts = {lane: sum(r["lane"] == lane for r in table.values()) for lane in pack_table.LANES}
-    assert counts == {"code": 10, "code-adjacent": 3, "english": 6, "indic": 51, "math": 4, "science": 2}
+    assert counts == {"code": 10, "code-adjacent": 3, "english": 7, "indic": 51, "math": 5, "science": 2}
 
 
 def test_a_null_lane_is_refused(tmp_path):

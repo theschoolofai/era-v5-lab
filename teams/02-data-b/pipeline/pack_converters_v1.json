@@ -1111,6 +1111,65 @@
     ],
     "rows_read": 20
    }
+  },
+  "math-nemotron-cc-math": {
+   "lane": "math",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "nvidia/Nemotron-CC-Math-v1",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "id",
+    "lang_label": "en"
+   },
+   "evidence": {
+    "file": "4plus/part_000000.parquet",
+    "columns": [
+     "id:string",
+     "text:string",
+     "metadata:struct(warc_filename,warc_id,finemath_scores,nemocurator_scores,category,models_used)"
+    ],
+    "note": "schema read with DuckDB on the Hub parquet footer, 7 Dec 2026; no url column, warc_id is in metadata",
+    "bytes": 1899869110,
+    "files_in_pack": 103
+   }
+  },
+  "en-finepdfs-edu": {
+   "lane": "english",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/finepdfs-edu",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "id",
+    "lang_label": "en",
+    "url_column": "url"
+   },
+   "evidence": {
+    "file": "data/eng_Latn/train/000_00000.parquet",
+    "columns": [
+     "text",
+     "id",
+     "dump",
+     "url",
+     "date",
+     "file_path",
+     "offset",
+     "token_count",
+     "language",
+     "page_average_lid",
+     "full_doc_lid",
+     "is_truncated",
+     "extractor",
+     "page_ends",
+     "fw_edu_scores",
+     "minhash_cluster_size",
+     "duplicate_count"
+    ],
+    "note": "English subset only (eng_Latn); other languages are not registered",
+    "bytes": 3081370704,
+    "files_in_pack": 100
+   }
   }
  }
 }
