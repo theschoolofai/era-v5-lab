@@ -890,6 +890,25 @@ class StandInEncoder:
         pass
 
 
+def _byte_table_of(tok_json, folder):
+    """The plain byte table of the test BPE (the files and pin of #1510's export_byte_table.py): row i = the bytes of token i under GPT-2's byte-to-character map; the EOS gets its text."""
+    from tokenizers import Tokenizer
+    import dictionary_stand_in as si
+    to_char = {}   # byte -> the character the byte-level pre-tokenizer shows it as: ByteLevel.alphabet() is those 256 characters in byte order of GPT-2's map
+    printable = list(range(33, 127)) + list(range(161, 173)) + list(range(174, 256))
+    n = 0
+    for b in range(256):
+        to_char[b] = chr(b) if b in printable else chr(256 + n)
+        n += 0 if b in printable else 1
+    from_char = {c: b for b, c in to_char.items()}
+    tok = Tokenizer.from_file(str(tok_json))
+    vocab = tok.get_vocab(with_added_tokens=True)
+    rows = [b""] * len(vocab)
+    for token, i in vocab.items():
+        rows[i] = token.encode("utf-8") if token == "<|endoftext|>" else bytes(from_char[c] for c in token)
+    return folder, si.write_byte_table(folder, rows)
+
+
 def _dictionary_run(monkeypatch, work, cfg, table, tmp_path, tok_json, *extra):
     import shard_writer
     import tokenize_stage
@@ -903,15 +922,16 @@ def _dictionary_run(monkeypatch, work, cfg, table, tmp_path, tok_json, *extra):
     encoder = tmp_path / "supertok_enc"
     encoder.write_bytes(b"stand-in for the encoder binary")
     out = tmp_path / "02-shards-dictionary"
+    btable, bpin = _byte_table_of(tok_json, tmp_path / "byte_table")   # #1536: the ids are decoded through the pinned plain byte table, never the encoder's word
     code = rs.main(["--input", str(work / "01-f2"), "--manifest", str(cfg.parent.parent / "pipeline_manifest.json"), "--dictionary", str(droot), "--encoder", str(encoder),
-                    "--threads", "1", "--vocab-size", str(vocab), "--eos-id", str(eos), "--tokenizer-sha256", dsha, "--dataset-version", "corpus-v1",
+                    "--byte-table", str(btable), "--byte-table-sha256", bpin, "--threads", "1", "--vocab-size", str(vocab), "--eos-id", str(eos), "--tokenizer-sha256", dsha, "--dataset-version", "corpus-v1",
                     "--pack-table", str(table), "--out", str(out), "--in-process", *extra])
-    return code, out, droot, dsha, sha(encoder), encoder
+    return code, out, droot, dsha, sha(encoder), encoder, btable, bpin
 
 
 def test_a_dictionary_mode_summary_verifies_and_keeps_the_three_pins_apart(work, cfg, table, tmp_path, dictionary, monkeypatch):
     import verify_shards
-    code, out, droot, dsha, esha, encoder = _dictionary_run(monkeypatch, work, cfg, table, tmp_path, dictionary)
+    code, out, droot, dsha, esha, encoder, btable, bpin = _dictionary_run(monkeypatch, work, cfg, table, tmp_path, dictionary)
     assert code == 0
     summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
     assert summary["verified"] is True and summary["problems"] == []          # the runner verified its own summary
@@ -928,11 +948,11 @@ def test_a_dictionary_mode_summary_verifies_and_keeps_the_three_pins_apart(work,
     assert header[3:11].astype("<i4").tobytes().hex() == dsha and not header[11:].any()   # header slots 3-10: the dictionary
     # the verifier on the finished folder, from the summary file, as verify_shards.py's command line does
     spec = rs.verify_shards.make_spec(summary["settings"]["vocab_size"], summary["settings"]["eos_id"], dsha, summary["settings"]["special_start"])
-    problems, _ = verify_shards.verify(out, None, None, table, summary, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1)
+    problems, _ = verify_shards.verify(out, None, None, table, summary, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1, byte_table_folder=btable, byte_table_sha256=bpin)
     assert problems == []
     # one pin changed in the summary: named, with its field
     for key, other in (("tokenizer_sha256", "1" * 64), ("dictionary_sha256", "2" * 64), ("encoder_sha256", "3" * 64)):
         bad = json.loads(json.dumps(summary))
         bad["settings"][key] = other
-        problems, _ = verify_shards.verify(out, None, None, table, bad, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1)
+        problems, _ = verify_shards.verify(out, None, None, table, bad, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1, byte_table_folder=btable, byte_table_sha256=bpin)
         assert any(f"summary's {key} is {other!r}" in p for p in problems), (key, problems)

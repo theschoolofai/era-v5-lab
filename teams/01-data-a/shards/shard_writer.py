@@ -85,6 +85,7 @@ import pyarrow.parquet as pq
 from tokenizers import Tokenizer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
+import byte_table  # noqa: E402  (top-1M dictionary mode: the pinned plain byte table the ids are decoded with)
 from tokenize_stage import Dictionary, DictionaryError, UnitTokenizer  # noqa: E402  (top-1M dictionary mode)
 
 REPO = Path(__file__).resolve().parents[3]
@@ -167,6 +168,7 @@ def main(argv=None):
     ap.add_argument("--dictionary", type=Path, help="top-1M dictionary directory (MANIFEST.json, tokenizer_p1536.json, tables/); --tokenizer-sha256 is then its dictionary_sha256; ids = dictionary order, the EOS is appended here")
     ap.add_argument("--encoder", type=Path, help="supertok_enc binary (dictionary mode; default $SUPERTOK_ENC or supertok_enc on PATH)")
     ap.add_argument("--threads", type=int, default=8, help="encoder threads (dictionary mode)")
+    byte_table.add_arguments(ap)
     ap.add_argument("--no-f2", action="store_true", help="streaming mode: F2 (the benchmark check) was not run, by decision; --input is the clean job's output folder and the part manifest records F2 as not run")
     ap.add_argument("--rt-check", action="store_true", help="dictionary mode, encoder v2: the Rust encoder checks the decode round trip (row bytes = normalised text) itself; needs the v2 binary")
     add_spec_arguments(ap)
@@ -217,7 +219,10 @@ def main(argv=None):
     spec = spec_from_args(a)
     if bool(a.tokenizer) == bool(a.dictionary):
         sys.exit("shard_writer: give exactly one of --tokenizer and --dictionary")
-    tk, enc_sha, base_sha = None, None, None
+    problem = byte_table.arguments_problem(a)
+    if problem:
+        sys.exit(f"shard_writer: {problem}")
+    tk, enc_sha, base_sha, table = None, None, None, None
     if a.dictionary:
         if a.any_tokenizer:
             sys.exit("shard_writer: --any-tokenizer is for tokenizer.json test runs; a dictionary is pinned by its sha256")
@@ -227,6 +232,10 @@ def main(argv=None):
             sys.exit(f"shard_writer: {e}")
         if dic.vocab_size != spec.vocab_size or dic.eos_id != spec.eos_id:
             sys.exit(f"shard_writer: the dictionary has vocab {dic.vocab_size}, EOS {dic.eos_id}; --vocab-size {spec.vocab_size} --eos-id {spec.eos_id}")
+        try:   # the ids are decoded with this table, never with the pickle or a tokenizer.json: it is pinned, and it is not the encoder's file
+            table = byte_table.ByteTable.load(a.byte_table, a.byte_table_sha256, dic.vocab_size)
+        except byte_table.ByteTableError as e:
+            sys.exit(f"shard_writer: {e}")
         tok = Tokenizer.from_file(str(dic.tokenizer_path))   # the p1536 file inside the dictionary: its normalizer and its specials
         tok_sha, specials = dic.sha, special_ids(tok, spec)
         base_sha = sha(dic.tokenizer_path)   # the p1536 file inside the dictionary: the manifest's tokenizer_sha256 (a pin of its own); tok_sha is the dictionary's (header slots 3-10)
@@ -299,7 +308,11 @@ def main(argv=None):
                 left_out["special"].append({"doc_id": doc_id, "ids": inside})
                 continue
             normed = norm(text)
-            if (not tk.roundtrip_ok(ids, text, doc=encoded[k])) if tk is not None else (tok.decode(ids, skip_special_tokens=False) != normed):
+            if tk is not None:   # the ids are the text only if the byte table, the encoder's byte count and (with --rt-check) its own flag all say so
+                lost = byte_table.roundtrip_problem(table, ids, normed.encode("utf-8"), encoded[k].n_bytes_nfc, encoded[k].rt_ok if a.rt_check else None)
+            else:
+                lost = tok.decode(ids, skip_special_tokens=False) != normed
+            if lost:
                 left_out["roundtrip"].append(doc_id)
                 continue
             n = len(ids) + 1

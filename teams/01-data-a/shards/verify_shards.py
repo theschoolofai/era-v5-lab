@@ -50,6 +50,8 @@ import pyarrow.parquet as pq
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import pack_table  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "pipeline"))
+import byte_table  # noqa: E402  (top-1M dictionary mode: the pinned plain byte table)
 
 MAGIC, VERSION, HEADER_BYTES = 20261025, 2, 1024  # G6's .bin header: magic, version, token count (256 little-endian int32)
 SHA_SLOTS = slice(3, 11)  # header slots 3-10 (bytes 12-43): the tokenizer's sha256, written by shard_writer.py (R5); 11-255 stay zero
@@ -222,16 +224,15 @@ def forced_row_problems(tok, spec):
     return problems
 
 
-def forced_row_problems_dictionary(dic, tk, spec):
-    """The same check as forced_row_problems for a dictionary (top-1M): the bytes of each forced row come from the dictionary's byte table (not from the tokenizers library, which does not
-    know the unit rows), and the placeholder text must encode back to that row alone through the Rust encoder."""
+def forced_row_problems_dictionary(table, tk, spec):
+    """The same check as forced_row_problems for a dictionary (top-1M): the bytes of each forced row come from the pinned plain byte table (not from the tokenizers library, which does not
+    know the unit rows, and not from the pickle), and the placeholder text must encode back to that row alone through the Rust encoder."""
     problems = []
     if not spec.forced_rows:
         return problems
-    rows = dic.rows
     words = forced_placeholders(spec.forced_file)
     for i, want in zip(range(spec.forced_start or 0, (spec.forced_start or 0) + spec.forced_rows), words):
-        got = rows[i].decode("utf-8", errors="replace") if i < len(rows) else None
+        got = table.row(i).decode("utf-8", errors="replace") if i < table.rows else None
         if got != want:
             problems.append(f"forced row {i} has the bytes {got!r} in the dictionary, forced_placeholders has {want!r}")
         elif [int(x) for x in tk.encode_batch([want])[0].ids][:len(tk.encode_batch([want])[0].ids) - (1 if tk.eos else 0)] != [i]:
@@ -421,7 +422,8 @@ def check_document(sid, k, meta, tokens, idx, ctx, bad):
     if got is None or got[0] != doc_id:
         return bad(sid, f"document {k}: row {row} of {part} is {got[0] if got else 'not there'}, the metadata says {doc_id}")
     if ctx.get("tk") is not None:   # top-1M dictionary: the Rust encoder (EOS already appended), the rows' bytes for the decode check
-        full = ctx["tk"].encode_batch([got[1]])[0].ids.tolist(); ids = full[:-1]; decoded_ok = ctx["tk"].roundtrip_ok(ids, got[1])
+        doc = ctx["tk"].encode_batch([got[1]])[0]; full = doc.ids.tolist(); ids = full[:-1]
+        decoded_ok = byte_table.roundtrip_problem(ctx["byte_table"], ids, ctx["norm"](got[1]).encode("utf-8"), doc.n_bytes_nfc) is None   # the pinned byte table, not the encoder's word
     else:
         ids = ctx["tok"].encode_batch([got[1]], add_special_tokens=False)[0].ids; full = ids + [ctx["spec"].eos_id]
         decoded_ok = ctx["tok"].decode(ids, skip_special_tokens=False) == ctx["norm"](got[1])
@@ -437,7 +439,7 @@ def check_document(sid, k, meta, tokens, idx, ctx, bad):
 
 
 def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, spec, allow_no_header_sha=False,
-           final=None, f2_set=None, dictionary=None, encoder=None, threads=4):
+           final=None, f2_set=None, dictionary=None, encoder=None, threads=4, byte_table_folder=None, byte_table_sha256=None):
     """(problems, hashes). out: the shard folder; manifest: the run's pipeline_manifest.json (its final/ folder and F2 set);
     tokenizer: tokenizer.json; table: pack_table.json; summary: shards_summary.json as a dict, or None;
     spec: the ShardSpec (vocab size, EOS id, tokenizer sha256, optional special start) the shards must have;
@@ -457,7 +459,7 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
 
     run = Path(manifest).resolve().parent if manifest is not None else None
     pm = json.loads(Path(manifest).read_text(encoding="utf-8")) if manifest is not None else {}
-    tk, dictionary_pins = None, None
+    tk, dictionary_pins, byte_tab = None, None, None
     if dictionary:   # top-1M: the dictionary (one sha256 over every file) stands for the tokenizer; its p1536 file gives the normalizer and the specials; ids come from the Rust encoder
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
         from tokenize_stage import Dictionary, UnitTokenizer
@@ -466,9 +468,12 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
         base_sha = sha256(dic.tokenizer_path)
         if dic.vocab_size != spec.vocab_size or dic.eos_id != spec.eos_id:
             bad(None, f"the dictionary has vocab {dic.vocab_size}, EOS {dic.eos_id}; the spec says {spec.vocab_size}, {spec.eos_id}")
+        if byte_table_folder is None or byte_table_sha256 is None:
+            raise ValueError("verify: a dictionary needs byte_table_folder and byte_table_sha256 (the pinned plain byte table the ids are decoded with)")
+        byte_tab = byte_table.ByteTable.load(byte_table_folder, byte_table_sha256, dic.vocab_size)
         tk = UnitTokenizer(dic, threads=threads, binary=encoder)
         dictionary_pins = {"tokenizer_sha256": base_sha, "dictionary_sha256": tok_sha, "encoder_sha256": encoder_binary_sha(tk.binary)}
-        for p in forced_row_problems_dictionary(dic, tk, spec):
+        for p in forced_row_problems_dictionary(byte_tab, tk, spec):
             bad(None, p)
     else:
         tok = Tokenizer.from_file(str(tokenizer))
@@ -485,7 +490,7 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
     r5_summary = isinstance(summary, dict) and "header_sha256_slots" in (summary.get("settings") or {})
     ctx = {"r5_summary": r5_summary, "keys": set(json.loads(TEMPLATE.read_text(encoding="utf-8"))) - set(pack_table.LICENCE),  # the licence fields are optional
            "table": pack_table.load(table), "tok": tok,
-           "tok_sha": tok_sha, "base_sha": base_sha if dictionary else tok_sha, "dictionary": bool(dictionary), "spec": spec, "tk": tk, "special": special, "final": Path(final) if final is not None else run / "final",
+           "tok_sha": tok_sha, "base_sha": base_sha if dictionary else tok_sha, "dictionary": bool(dictionary), "spec": spec, "tk": tk, "byte_table": byte_tab, "special": special, "final": Path(final) if final is not None else run / "final",
            "norm": tok.normalizer.normalize_str if tok.normalizer is not None else (lambda t: t),
            "f2_set": f2_set if f2_set is not None else next((s.get("set_sha256") for s in pm.get("stages", []) if s.get("stage") == "f2"), None),
            "record_sha": sha256(record) if record.is_file() else None, "content": True, "allow_no_header_sha": allow_no_header_sha}
@@ -558,6 +563,7 @@ def main(argv=None):
     ap.add_argument("--dictionary", type=Path, help="top-1M dictionary directory the shards were made with; --tokenizer-sha256 is then its dictionary_sha256")
     ap.add_argument("--encoder", type=Path, help="supertok_enc binary (dictionary mode)")
     ap.add_argument("--threads", type=int, default=4)
+    byte_table.add_arguments(ap)
     add_spec_arguments(ap)
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
     ap.add_argument("--allow-no-header-sha", action="store_true",
@@ -566,6 +572,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if bool(a.tokenizer) == bool(a.dictionary):
         sys.exit("verify_shards: give exactly one of --tokenizer and --dictionary")
+    problem = byte_table.arguments_problem(a)
+    if problem:
+        sys.exit(f"verify_shards: {problem}")
     summary = a.out / SUMMARY
     data = json.loads(summary.read_text(encoding="utf-8")) if summary.is_file() else None
     streamed = ((data or {}).get("settings") or {}).get("provenance") == "streaming"
@@ -576,8 +585,12 @@ def main(argv=None):
         sys.exit("verify_shards: --manifest is required (the folder is not a streamed one)")
     no_f2 = ((data or {}).get("settings") or {}).get("f2") == provenance.F2_NOT_RUN  # the mode is read from the settings
     stream = {"final": a.final, "f2_set": "" if no_f2 else provenance.f2_pin()} if streamed else {}
-    problems, _ = verify(a.out, None if streamed else a.manifest, a.tokenizer, a.pack_table, data, spec=spec_from_args(a),
-                         allow_no_header_sha=a.allow_no_header_sha, dictionary=a.dictionary, encoder=a.encoder, threads=a.threads, **stream)
+    try:
+        problems, _ = verify(a.out, None if streamed else a.manifest, a.tokenizer, a.pack_table, data, spec=spec_from_args(a),
+                             allow_no_header_sha=a.allow_no_header_sha, dictionary=a.dictionary, encoder=a.encoder, threads=a.threads,
+                             byte_table_folder=a.byte_table, byte_table_sha256=a.byte_table_sha256, **stream)
+    except byte_table.ByteTableError as e:   # a wrong pin or a changed table: no shard is read
+        sys.exit(f"verify_shards: {e}")
     for p in problems:
         print(p, file=sys.stderr)
     print(f"verify_shards: {len(problems)} problem(s) in {a.out}")

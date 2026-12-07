@@ -102,6 +102,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import pack_table  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "pipeline"))
+import byte_table  # noqa: E402
 import provenance  # noqa: E402
 import shard_writer  # noqa: E402
 import verify_shards  # noqa: E402
@@ -262,7 +264,7 @@ def child_context():
 def write_one(path, a, row, index):
     """Run shard_writer on one part, its first shard numbered index, in a process of its own (in this one with
     a.in_process). Returns ([manifest, ...], None, peak MiB), (NoShard, None, peak MiB) or (None, why it stopped, peak MiB)."""
-    argv = ["--input", str(path), "--manifest", str(a.manifest), *(["--dictionary", str(a.dictionary), "--threads", str(a.threads)] + (["--encoder", str(a.encoder)] if a.encoder else []) + (["--rt-check"] if a.rt_check else []) if a.dictionary else ["--tokenizer", str(a.tokenizer)]), *(["--no-f2"] if a.no_f2 else []), "--out", str(a.out),
+    argv = ["--input", str(path), "--manifest", str(a.manifest), *(["--dictionary", str(a.dictionary), "--threads", str(a.threads)] + (["--encoder", str(a.encoder)] if a.encoder else []) + (["--rt-check"] if a.rt_check else []) + byte_table.argv(a) if a.dictionary else ["--tokenizer", str(a.tokenizer)]), *(["--no-f2"] if a.no_f2 else []), "--out", str(a.out),
             "--language", row["language"], "--script", row["script"], "--domain", row["domain"], "--lane", row["lane"],
             "--index", str(index), *(["--max-shards", str(a.max_shards)] if a.max_shards else []), *verify_shards.spec_argv(a.spec)]
     if "license" in row:  # a table with licences (pack_table.LICENCE): both go into the manifest
@@ -325,9 +327,11 @@ def verify_written(a, summary):
         return []
     if a.provenance == "streaming":  # no run manifest: the parts are under --input, and F2's set is the pinned one
         problems, _ = verify_shards.verify(a.out, None, a.tokenizer, a.pack_table, summary, spec=a.spec,
-                                           final=a.input, f2_set="" if a.no_f2 else provenance.f2_pin(), dictionary=a.dictionary, encoder=a.encoder, threads=a.threads)
+                                           final=a.input, f2_set="" if a.no_f2 else provenance.f2_pin(), dictionary=a.dictionary, encoder=a.encoder, threads=a.threads,
+                                           byte_table_folder=a.byte_table, byte_table_sha256=a.byte_table_sha256)
     else:
-        problems, _ = verify_shards.verify(a.out, a.manifest, a.tokenizer, a.pack_table, summary, spec=a.spec, dictionary=a.dictionary, encoder=a.encoder, threads=a.threads)
+        problems, _ = verify_shards.verify(a.out, a.manifest, a.tokenizer, a.pack_table, summary, spec=a.spec, dictionary=a.dictionary, encoder=a.encoder, threads=a.threads,
+                                           byte_table_folder=a.byte_table, byte_table_sha256=a.byte_table_sha256)
     by_part = {}
     for problem in problems:
         name = next((n for sid, n in written.items() if problem.startswith(sid + ": ")), None)
@@ -353,6 +357,7 @@ def main(argv=None):
     ap.add_argument("--dictionary", type=Path, help="top-1M dictionary directory; --tokenizer-sha256 is then its dictionary_sha256")
     ap.add_argument("--encoder", type=Path, help="supertok_enc binary (dictionary mode)")
     ap.add_argument("--threads", type=int, default=8, help="encoder threads per writer process (dictionary mode)")
+    byte_table.add_arguments(ap)
     ap.add_argument("--no-f2", action="store_true", help="streaming mode: F2 was not run, by decision; --input is the clean job's output folder")
     ap.add_argument("--rt-check", action="store_true", help="dictionary mode, encoder v2: the Rust encoder checks the decode round trip itself (needs the v2 binary)")
     verify_shards.add_spec_arguments(ap)
@@ -384,6 +389,14 @@ def main(argv=None):
     a.spec = verify_shards.spec_from_args(a)
     if bool(a.tokenizer) == bool(a.dictionary):
         sys.exit("run_shards: give exactly one of --tokenizer and --dictionary")
+    problem = byte_table.arguments_problem(a)
+    if problem:
+        sys.exit(f"run_shards: {problem}. Nothing was written")
+    if a.dictionary:   # a wrong pin or a changed table fails here, once, not in every part
+        try:
+            byte_table.ByteTable.load(a.byte_table, a.byte_table_sha256, a.spec.vocab_size)
+        except byte_table.ByteTableError as e:
+            sys.exit(f"run_shards: {e}. Nothing was written")
     a.provenance = provenance.mode_of(a.input, a.manifest)  # streaming when --input is not <run>/final
     if a.no_f2 and a.provenance != "streaming":
         sys.exit(f"run_shards: --no-f2 works only in streaming mode; {a.input} is the run's final folder. Nothing was written")
