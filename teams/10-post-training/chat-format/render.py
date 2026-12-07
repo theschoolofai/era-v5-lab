@@ -278,10 +278,17 @@ def _canonical_call(call: object) -> dict:
     out = {"arguments": arguments, "name": name}
     cid = call.get("id")
     if cid is not None:
-        if not isinstance(cid, str) or cid == "":
-            raise RenderError("tool call id must be a non-empty string when given")
-        out["id"] = cid
+        out["id"] = _check_id(cid, "tool call id")
     return out
+
+
+ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,64}")   # call ids: a closed alphabet, so the id can sit on one line of the result text
+
+
+def _check_id(value: object, where: str) -> str:
+    if not isinstance(value, str) or not ID_RE.fullmatch(value):
+        raise RenderError(f"{where} must match [A-Za-z0-9_.:-]{{1,64}}")
+    return value
 
 
 TOOL_ID_PREFIX = "[tool_call_id: "   # first line of a tool result that carries the id of the call it answers
@@ -343,8 +350,8 @@ def normalize_messages(messages: list[dict]) -> list[dict]:
                 pending[cid] = index
         elif role == "tool":
             tid = message.get("tool_call_id")
-            if tid is not None and (not isinstance(tid, str) or tid == ""):
-                raise RenderError(f"message {index} tool_call_id must be a non-empty string when given")
+            if tid is not None:
+                _check_id(tid, f"message {index} tool_call_id")
             if content.startswith(TOOL_ID_PREFIX):
                 raise RenderError(f"message {index} tool result starts with the reserved prefix {TOOL_ID_PREFIX!r}")
             if result_ids:
