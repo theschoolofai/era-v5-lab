@@ -123,6 +123,11 @@ for step in range(steps):
   unchanged; asking again builds it again. The re-raised error keeps its type and message, with a note
   saying it was raised while building that batch in the prefetch thread. `load_state_dict` and `add_skip` drop the batch built ahead. Call
   `loader.close()` (or use `with MixtureLoader(...) as loader`) to stop the thread.
+- Trainer batch (KE2's format, #1543): give each stage `mtp_depths`, the model's number of MTP depths, and the
+  Trainer reads from `loader.trainer()`. Each row then holds the stage's `seq_len` plus 1 + `mtp_depths` tokens,
+  with a mask and document ids. Plain `next()` stays as it was, and both read the same batches, so a run can save
+  and resume either way. Rows are built exactly as in KE2's reference adapter. A very small share of targets is cut
+  at the row end (0.004% on sample-v0), and `stats` counts them.
 
 Before a main run (part of the job request's preflight):
 
@@ -142,7 +147,7 @@ unknown key is refused.
 |---|---|---|
 | `seed` | | yes |
 | `shards` | `roots`, `split`, `tokenizer_sha256`, `dictionary_sha256` (required: the run's dictionary; every shard's manifest and `.bin` header slots 3-10 must name it), `eos_id`, `bos_id`, `pad_id`, `verify` (`size` / `full`), `missing` (`error` / `renormalise`) | ids yes; the rest select and check |
-| `stages` | `[{from_batch, seq_len, rows}]`; a later stage may be added on resume | yes |
+| `stages` | `[{from_batch, seq_len, rows}]`, or `[{from_batch, seq_len, rows, mtp_depths}]` for the Trainer batch (mtp_depths on every stage or none; it changes no batch); a later stage may be added on resume | yes |
 | `weights` | `{file: ...}` or inline `{lanes, always_on}` | yes |
 | `byte_table` | Team 4's raw byte table (bytes per token id) | yes (byte_lengths) |
 | `packing` | `pool`, `always_on: {min_windows, max_windows, span_batches, max_wait_batches}` | yes |

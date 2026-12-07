@@ -15,7 +15,8 @@ shards:
   missing: error                     # error | renormalise (renormalise only for partial sample sets; logged)
 
 stages:                              # one stage; seq_len from config (V4: 4096 x 32; 8k planned)
-  - {from_batch: 0, seq_len: 4096, rows: 32}
+  - {from_batch: 0, seq_len: 4096, rows: 32, mtp_depths: 3}   # mtp_depths: the model's MTP depths D (Trainer batch
+                                     # [rows, seq_len + 1 + D], KE2 #1543); on every stage or none
 
 total_batches: null                  # set for a real run: start-up warns from an estimate (no replay) if a cap may
                                      # stop it sooner; exact check before a long run: python -m dataio.mixture ... caps
