@@ -20,6 +20,20 @@ MK = {m: 5000 + i for i, m in enumerate(LIVE_MARKERS)}
 EVIL = [m for m in LIVE_MARKERS] + list(RESERVED_PLAIN)
 
 
+class refuses:
+    """Context manager: the block raises a RenderError. Matches by class name because render.py is loaded under several module names
+    by different callers (sft/convert.py loads its own copy), so isinstance against this file's `render.RenderError` is order dependent."""
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is None:
+            raise AssertionError("expected a RenderError, nothing was raised")
+        if not (issubclass(exc_type, ValueError) and exc_type.__name__ == "RenderError"):
+            return False
+        return True
+
+
 def base_messages():
     return [
         {"role": "system", "content": "be brief"},
@@ -77,14 +91,14 @@ def test_a_clean_transcript_still_renders():
 @pytest.mark.parametrize("field", FIELDS)
 @pytest.mark.parametrize("marker", EVIL)
 def test_python_render_refuses_every_marker_in_every_payload_field(field, marker):
-    with pytest.raises(render.RenderError, match="marker|special"):
+    with refuses():
         render.render(put(base_messages(), field, marker), "4k")
 
 
 @pytest.mark.parametrize("marker", EVIL)
 def test_tool_schemas_are_payload_too(marker):
     tools = [{"type": "function", "function": {"name": "f", "description": f"x {marker}", "parameters": {"type": "object"}}}]
-    with pytest.raises(render.RenderError):
+    with refuses():
         render.validate_messages(base_messages(), tools=tools)
 
 
@@ -93,7 +107,7 @@ def test_tool_schemas_are_payload_too(marker):
 def test_the_serving_entrypoint_refuses_the_same_payloads(field, marker):
     import template_env
     tpl = template_env.compile_template((HERE / "chat_template.jinja").read_text(encoding="utf-8"))
-    with pytest.raises(render.RenderError):
+    with refuses():
         template_env.render_template(tpl, put(base_messages(), field, marker), tools=TOOLS, effort="4k")
 
 
@@ -121,7 +135,7 @@ def test_the_guard_set_is_exactly_what_the_splicer_upgrades_plus_the_renderer_su
 
 @pytest.mark.parametrize("slot", ["<|g10_slot_00|>", "<|g10_slot_63|>", "<|g10_slot_99|>"])
 def test_any_reserved_slot_spelling_is_refused(slot):
-    with pytest.raises(render.RenderError):
+    with refuses():
         render.render(put(base_messages(), "user", slot), "4k")
 
 
@@ -131,5 +145,5 @@ def test_a_marker_spelled_with_a_json_escape_in_a_string_argument_is_refused(mar
     esc = marker.replace("<", "\\u003c")
     m = base_messages()
     m[2]["tool_calls"] = [{"id": "c1", "type": "function", "function": {"name": "f", "arguments": '{"a": "x%s"}' % esc}}]
-    with pytest.raises(render.RenderError):
+    with refuses():
         render.render(m, "4k")

@@ -241,8 +241,11 @@ def validate_messages(messages: list[dict], tools: list | None = None) -> None:
     reasoning_content, tool-call names and arguments, results, call ids, tool schemas). Raises RenderError. Called by render() and by
     template_env.render_template (the serving path), so both renderers see the same check."""
     for i, message in enumerate(messages or []):
+        # "message N <field> contains ...": convert's prepare_row strips the leading "message N " so the skip reason (a manifest counter
+        # key) does not depend on the message position.
         if isinstance(message, dict):
-            _scan_payload(message, f"message {i}")
+            for k, v in message.items():
+                _scan_payload(v, f"message {i} {k}")
         else:
             _scan_payload(message, f"message {i}")
     if tools:

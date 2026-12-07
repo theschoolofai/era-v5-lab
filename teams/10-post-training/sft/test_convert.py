@@ -176,6 +176,23 @@ def test_codeforces_unfinished_or_unsplittable_rows_are_skipped_with_reason():
     }
 
 
+def test_a_marker_in_different_message_indexes_and_fields_lands_in_one_counter_key_per_field():
+    """PT-004: the skip reason never carries the message index, so the manifest counter does not split per position."""
+    def row(n_before, marker):
+        msgs = [{"role": "user", "content": "q"}]
+        for _ in range(n_before):
+            msgs += [{"role": "assistant", "content": "<think>t</think> a"}, {"role": "user", "content": "q2"}]
+        msgs.append({"role": "assistant", "content": f"<think>t</think> a {marker} b"})
+        return dict(CODEFORCES, messages=msgs)
+    rows = [row(0, "<|fim_prefix|>"), row(1, "<|fim_prefix|>"), row(3, "<|fim_prefix|>"), row(2, "<|file_sep|>")]
+    lines, manifest = convert.convert("sft-code-codeforces-cots", rows, None, None)
+    assert lines == []
+    keys = manifest["skipped"]
+    assert len(keys) == 2, keys                       # one key per marker, whatever the message index
+    assert sorted(keys.values()) == [1, 3]
+    assert not any(k.startswith("message ") for k in keys)
+
+
 def test_swe_unresolved_trajectory_is_skipped():
     lines, manifest = convert.convert("sft-code-swe-rebench-openhands", [dict(SWE, resolved=0)], None, None)
     assert lines == [] and manifest["skipped"] == {"trajectory did not resolve the issue (resolved != 1)": 1}
