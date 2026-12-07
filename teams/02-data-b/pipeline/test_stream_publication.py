@@ -274,6 +274,62 @@ class Identity(T.Base):
             with self.assertRaises(getattr(sv, "StageFileMissing", Exception), msg=name):
                 T.RUN(self.queue, self.store, st, self.work, poll=0, idle_shutdown=0, log=self.log)
 
+    def test_an_output_file_name_that_does_not_exist_yet_is_not_an_input(self):
+        """--out/--report/--log style flags name files the stage writes: they are not hashed and cannot raise StageFileMissing."""
+        d = self.tmp / "o"
+        d.mkdir()
+        for cmd in (["--report", str(d / "report.json")], [f"--summary={d / 'summary.json'}"], ["--json-out", str(d / "o.json")],
+                    ["--log", str(d / "run.sh")], ["--output", str(d / "result.py")]):
+            st = [{"name": "w", "cmd": ["{python}", "-I", "-c", WRITE, "{in}", "{out}", "x", "y"] + cmd}]
+            ident = sv._stage_identity(st[0], {})
+            self.assertEqual(ident["cmd"][-len(cmd):], cmd, cmd)          # kept as written, no file hash, no refusal
+
+    def test_the_same_name_in_an_input_flag_is_still_refused(self):
+        d = self.tmp / "o2"
+        d.mkdir()
+        st = {"name": "w", "cmd": ["{python}", "-I", "x", "--config", str(d / "missing.json")]}
+        with self.assertRaises(sv.StageFileMissing):
+            sv._stage_identity(st, {})
+
+    def test_every_shipped_stage_file_has_only_existing_inputs_and_no_checked_output(self):
+        """All stages_*.json shipped under teams/: with <TEMPLATE> values filled in, every token that is checked as an input
+        exists (a repo script from the repository root, a run-folder file created here), and no token in output position
+        is checked."""
+        root = HERE.parents[2]
+        run = self.tmp / "shipped_run"
+        files = sorted({p for pat in ("teams/02-data-b/pipeline/stages_*.json", "teams/02-data-b/pipeline/stages_packs/*.json",
+                                       "teams/04-ke2/txt_pieces/stages_*.json") for p in root.glob(pat)})
+        self.assertGreater(len(files), 30)
+        checked = 0
+        here = Path.cwd()
+        try:
+            os.chdir(root)
+            for f in files:
+                d = json.loads(f.read_text(encoding="utf-8"))
+                stages = d if isinstance(d, list) else d.get("stages")
+                if not isinstance(stages, list):
+                    continue
+                for st in stages:
+                    cmd = []
+                    for a in st["cmd"]:
+                        a = sv.re.sub(r"<[A-Z_ a-z.]+>", str(run), a) if a.startswith(("<", "--")) or "<" in a else a
+                        cmd.append(a)
+                    for i, a in enumerate(cmd):                       # run-folder inputs exist in a real run: create them here
+                        v = a.split("=", 1)[-1]
+                        if v.startswith(str(run)) and v.endswith(sv.FILE_SUFFIXES) and not sv.is_output_arg(cmd, i):
+                            Path(v).parent.mkdir(parents=True, exist_ok=True)
+                            Path(v).write_text("{}", encoding="utf-8")
+                    ident = sv._stage_identity({"name": st["name"], "cmd": cmd}, {})
+                    for i, a in enumerate(cmd):
+                        if sv.is_output_arg(cmd, i):
+                            self.assertEqual(ident["cmd"][i], a, (f.name, a))
+                        elif a.split("=", 1)[-1].endswith(sv.FILE_SUFFIXES) and "{" not in a:
+                            checked += 1
+                            self.assertNotEqual(ident["cmd"][i], a, (f.name, a))     # replaced by its content hash
+        finally:
+            os.chdir(here)
+        self.assertGreater(checked, 300)
+
     def test_a_changed_thread_count_is_not_a_semantic_change(self):
         st = lambda n: [{"name": "w", "cmd": ["{python}", "-I", "-c", WRITE, "{in}", "{out}", "x", "--threads", str(n)]}]
         self.assertEqual(T.RUN(self.queue, self.store, st(4), self.work, poll=0, idle_shutdown=0, log=self.log)["done"], 1)

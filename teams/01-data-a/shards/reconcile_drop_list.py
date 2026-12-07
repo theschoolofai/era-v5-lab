@@ -209,6 +209,9 @@ def main(argv=None):
     ap.add_argument("--out", type=Path, required=True, help="the report (JSON)")
     ap.add_argument("--stamp", action="store_true", help="write the drop list into every part manifest that names none yet")
     a = ap.parse_args(argv)
+    if a.parts and (a.parts / "done").is_dir():
+        ap.error(f"{a.parts} has a done/ folder, so it is a stream store: --parts would read every .json under it, including a stale "
+                 "attempt's folders next to the committed ones. Use --store instead")
     result = (reconcile(store_roots(a.store), a.drop_list, a.global_summary, a.stamp, base=a.store / "out") if a.store
               else reconcile(a.parts, a.drop_list, a.global_summary, a.stamp))
     a.out.parent.mkdir(parents=True, exist_ok=True)

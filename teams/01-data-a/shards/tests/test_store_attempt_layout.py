@@ -85,3 +85,18 @@ def test_a_marker_that_lists_two_prefixes_is_a_problem(legacy_store):
     _, problems, _ = s3r.store_plan(legacy_store, legacy_store / "queue.jsonl", PREFIX)
     assert any("more than one prefix" in p for p in problems)
     assert any("more than one prefix" in p for p in check(legacy_store)["problems"])
+
+
+def test_reconcile_refuses_a_store_given_as_parts(legacy_store, tmp_path, capsys):
+    """--parts walks every .json under the folder, stale attempts included; a folder that looks like a store (has done/) must go
+    through --store."""
+    import reconcile_drop_list as rd
+    to_attempt_layout(legacy_store)
+    argv = ["--parts", str(legacy_store), "--drop-list", str(tmp_path / "d.csv"), "--global-summary", str(tmp_path / "s.json"),
+            "--out", str(tmp_path / "r.json")]
+    with pytest.raises(SystemExit) as e:
+        rd.main(argv)
+    assert e.value.code == 2
+    err = capsys.readouterr().err
+    assert "done/" in err and "--store" in err
+    assert not (tmp_path / "r.json").exists()

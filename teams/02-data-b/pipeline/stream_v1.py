@@ -1307,6 +1307,22 @@ class StageFileMissing(StoreIdentityRefused):
 FILE_SUFFIXES = (".py", ".json", ".sh")
 
 
+# An output is told apart from an input by position: the value of a flag whose name says it is written (--out, --output,
+# --report, --log, --summary, --results, --save*, --write*, --dest*, anything --*-out or --*-output), whether given as
+# `--flag value` or `--flag=value`, is an output. It is neither hashed nor checked, so a path the stage will create cannot
+# stop the run. Everything else that ends in .py, .json or .sh is an input. Paths under {out} hold a placeholder and are
+# never checked either way.
+OUTPUT_FLAG = re.compile(r"^--(out|output|report|log|summary|results?|(save|write|dest)[\w-]*|output-[\w-]+|[\w-]+-(out|output))$")
+
+
+def is_output_arg(cmd, i):
+    """True when cmd[i] is (or is the value of) an output flag."""
+    a = cmd[i]
+    if a.startswith("--"):
+        return "=" in a and bool(OUTPUT_FLAG.match(a.split("=", 1)[0]))
+    return i > 0 and bool(OUTPUT_FLAG.match(cmd[i - 1])) and "=" not in cmd[i - 1]
+
+
 def _canon(obj):
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
@@ -1353,10 +1369,13 @@ def _stage_identity(st, cache):
     argument that names a file replaced by that file's content hash (so the same dictionary or script on another path is
     the same identity)."""
     out, blank = [], False
-    for a in st["cmd"]:
+    for i, a in enumerate(st["cmd"]):
         if blank:
             out.append("<speed>")
             blank = False
+            continue
+        if is_output_arg(st["cmd"], i):
+            out.append(a)
             continue
         flag = a.split("=", 1)[0]
         if flag in PERF_FLAGS:
