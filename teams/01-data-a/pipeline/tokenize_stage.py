@@ -19,8 +19,7 @@ import hashlib
 import json
 import os
 import pickle
-import struct
-import subprocess
+import sys
 import tempfile
 import unicodedata
 from dataclasses import dataclass
@@ -28,8 +27,9 @@ from pathlib import Path
 
 import numpy as np
 
-MAGIC = 0x53544B31
-MAGIC_RT = 0x53544B32   # encoder v2 reply with the per-document decode round-trip flag
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from supertok_serve import ServeWorker  # noqa: E402  (the one serve worker)
+
 EOS_ID = 130_822
 
 
@@ -116,18 +116,28 @@ class Doc:
     rt_ok: bool | None = None   # encoder v2 (rt_check): the rows' bytes of ids[:-1] equal the normalised text; None when the encoder did not check
 
 
+class EncoderError(RuntimeError):
+    """The encoder process could not be started, stopped or understood (the shared worker's error, a RuntimeError as before)."""
+
+
+STOP_TIMEOUT = 60   # seconds to wait for the encoder to stop at close(); one more value that should be the caller's (G1 review of #1540)
+
+
 class UnitTokenizer:
+    """KE2's tokenize stage on the shared serve worker (supertok_serve.ServeWorker): one subprocess and protocol implementation for every caller.
+    What this class adds is the dictionary's: the command from the dictionary, the golden-ID conformance test, Doc, decode and roundtrip_ok."""
+
     def __init__(self, dictionary: Dictionary, threads: int = 8, binary: str | os.PathLike | None = None, eos: bool = True, log_path: str | None = None,
                  max_batch_bytes: int = 64 << 20, selfcheck: bool = True, rt_check: bool = False):
         self.d = dictionary
         self.rt_check = rt_check   # encoder v2: the Rust process checks the decode round trip itself (needs the v2 binary); roundtrip_ok(..., doc=) then uses its answer
         self.binary = str(binary or os.environ.get("SUPERTOK_ENC") or "supertok_enc")
         self.threads, self.eos, self.max_batch_bytes = threads, eos, max_batch_bytes
-        self._log = open(log_path or os.path.join(tempfile.gettempdir(), f"supertok_serve_{os.getpid()}.log"), "wb")
-        args = [self.binary, "serve", "unit", str(dictionary.tokenizer_path), str(dictionary.tables), str(threads), str(dictionary.eos_id if eos else -1)]
-        if rt_check:
-            args += ["text", "check"]
-        self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._log)
+        log = log_path or os.path.join(tempfile.gettempdir(), f"supertok_serve_{os.getpid()}.log")
+        command = [self.binary, "serve", "unit", str(dictionary.tokenizer_path), str(dictionary.tables), str(threads), str(dictionary.eos_id if eos else -1), "text"]
+        self._w = ServeWorker(command + (["check"] if rt_check else []), field="text", eos_id=dictionary.eos_id if eos else None, check=rt_check,
+                              error=EncoderError, vocab_size=dictionary.vocab_size, max_batch_bytes=max_batch_bytes, log_path=log)
+        self.p, self._log = self._w.proc, self._w._err
         if selfcheck:
             self.selfcheck()
 
@@ -139,7 +149,7 @@ class UnitTokenizer:
         want = (g / "golden_ids.sha256").read_text().split()[0]
         texts = [json.loads(line)["text"] for line in open(g / "golden_in.jsonl", encoding="utf-8") if line.strip()]
         h = hashlib.sha256()
-        for dc in self._encode_one_batch(texts):
+        for dc in self.encode_batch(texts):
             h.update((dc.ids[:-1] if self.eos else dc.ids).astype("<u4").tobytes())
         if h.hexdigest() != want:
             self.close()
@@ -149,61 +159,17 @@ class UnitTokenizer:
         return self
 
     def __exit__(self, *exc):
-        self.close()
+        if exc[0] is None:
+            self.close()
+        else:   # an error is already on its way: stop the encoder, do not hide it with another
+            self._w.abort()
 
     def close(self):
-        if self.p.poll() is None:
-            try:
-                self.p.stdin.close()
-            except Exception:
-                pass
-            self.p.wait(timeout=60)
-        self._log.close()
-
-    def _read(self, n: int) -> bytes:
-        b = self.p.stdout.read(n)
-        if len(b) != n:
-            rc = self.p.wait()
-            raise RuntimeError(f"supertok_enc serve ended (exit {rc}) before the batch result; its stderr is in {self._log.name}")
-        return b
-
-    def _encode_one_batch(self, texts: list[str]) -> list[Doc]:
-        lines = [json.dumps({"id": i, "text": t}, ensure_ascii=False).encode("utf-8") + b"\n" for i, t in enumerate(texts)]
-        try:
-            self.p.stdin.write(b"".join(lines) + b"\n")
-            self.p.stdin.flush()
-        except BrokenPipeError:
-            rc = self.p.wait()
-            raise RuntimeError(f"supertok_enc serve is gone (exit {rc}); stderr in {self._log.name}")
-        magic, n = struct.unpack("<II", self._read(8))
-        if magic != (MAGIC_RT if self.rt_check else MAGIC) or n != len(texts):
-            raise RuntimeError(f"bad batch header (magic {magic:#x}, docs {n}, sent {len(texts)})")
-        fields = [("n", "<u4"), ("nfc", "<u8"), ("raw", "<u8")] + ([("rt", "<u4")] if self.rt_check else [])
-        meta = np.frombuffer(self._read((24 if self.rt_check else 20) * n), dtype=np.dtype(fields))
-        tot = int(meta["n"].sum())
-        ids = np.frombuffer(self._read(4 * tot), dtype="<u4")
-        if tot and int(ids.max()) >= self.d.vocab_size:
-            raise RuntimeError("an id outside the vocabulary came back")
-        out, a = [], 0
-        for r in meta:
-            k = int(r["n"])
-            out.append(Doc(ids[a:a + k].copy(), int(r["nfc"]), int(r["raw"]), bool(r["rt"]) if self.rt_check else None))
-            a += k
-        return out
+        self._w.close(timeout=STOP_TIMEOUT)
 
     def encode_batch(self, texts: list[str]) -> list[Doc]:
         """Documents in, Docs out, same order. Large inputs are cut into batches of at most max_batch_bytes of text (a document is never split)."""
-        res, cur, size = [], [], 0
-        for t in texts:
-            tb = len(t.encode("utf-8", "surrogatepass")) if not t.isascii() else len(t)
-            if cur and size + tb > self.max_batch_bytes:
-                res += self._encode_one_batch(cur)
-                cur, size = [], 0
-            cur.append(t)
-            size += tb
-        if cur:
-            res += self._encode_one_batch(cur)
-        return res
+        return [Doc(e.ids, e.n_bytes_nfc, e.n_bytes_raw, e.round_trip) for e in self._w.encode_batch(texts)]
 
     # --- the checks tokenizers.decode used to give ---------------------------------------------------------------
     def decode(self, ids) -> bytes:
