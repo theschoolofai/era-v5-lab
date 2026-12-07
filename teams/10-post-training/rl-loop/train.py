@@ -125,6 +125,7 @@ from torch import no_grad  # decorator without a dot: pr-guard reads '+@a.b' as 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import capability_gate  # noqa: E402
 import grpo  # noqa: E402
 import heldout  # noqa: E402
 import lora_sync_guard  # noqa: E402
@@ -1085,6 +1086,7 @@ def check_vllm_sync_dt(policy, vllm, prompts, dtmask, model, max_new: int = 16) 
 
 
 def train(cfg: dict) -> dict:
+    capability_gate.check_capabilities(cfg)  # single-turn synchronous only; refused before anything is created
     seed = int(cfg.get("seed", 1234))
     random.seed(seed)
     torch.manual_seed(seed)
@@ -1195,6 +1197,7 @@ def train(cfg: dict) -> dict:
         vllm = rollout.VLLMSampler(cfg["model"]["path"], seed=seed, **t.get("vllm", {}))
     policy, tok = build_model(cfg["model"], device)
     init_state_info = None
+    behavior_sha = capability_gate.behavior_identity(cfg, policy.eos_id, sampler_kind)  # frozen for the run (synchronous: one version per step)
     if cfg["model"].get("init_state"):  # a trained state dict (e.g. SFT output) for the same architecture
         from safetensors.torch import load  # noqa: PLC0415
         ip = Path(cfg["model"]["init_state"])
@@ -1681,6 +1684,7 @@ def train(cfg: dict) -> dict:
                 if getattr(r_, "routes", None) is None:
                     r_.routes = g_
         times["rollout"] = clock() - c0
+        step_ids_sha = capability_gate.sampled_ids_sha256(batch, rolls)  # the exact sampled ids of this step, before anything can touch them
         quant_rec = {}
         if quant_cfg is not None:  # of this step's training rollout (evaluations sample again later)
             quant_rec = {"quant_scheme": quant_cfg["scheme"], "quant_refresh_s": round(sampler.last["refresh_s"], 4),
@@ -1940,7 +1944,9 @@ def train(cfg: dict) -> dict:
                                              f"(floor {lora_floor:.0%}): most of it is below W's bf16 rounding step, "
                                              "and the trainer's bf16 forward rounds a small update too, so raise the "
                                              "lr", "step": step}), flush=True)
-        rec = {"step": step, "train_reward": sum(rewards_all) / len(rewards_all), "groups_used": len(groups),
+        rec = {"step": step, "policy_version": step - 1, "behavior_sha256": behavior_sha,
+               "rollout_ids_sha256": step_ids_sha,
+               "train_reward": sum(rewards_all) / len(rewards_all), "groups_used": len(groups),
                "groups_dropped": dropped, "loss": loss_val, **stats, **v1_rec, **kz_rec,
                "sampled_tokens": sampled_tokens,
                "rollout_tokens_per_s": round(sampled_tokens / max(times["rollout"], 1e-9), 1),
