@@ -437,7 +437,7 @@ def check_document(sid, k, meta, tokens, idx, ctx, bad):
 
 
 def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, spec, allow_no_header_sha=False,
-           final=None, f2_set=None, dictionary=None, encoder=None, threads=4):
+           final=None, f2_set=None, dictionary=None, encoder=None, threads=4, byte_table=None, byte_table_sha256=None):
     """(problems, hashes). out: the shard folder; manifest: the run's pipeline_manifest.json (its final/ folder and F2 set);
     tokenizer: tokenizer.json; table: pack_table.json; summary: shards_summary.json as a dict, or None;
     spec: the ShardSpec (vocab size, EOS id, tokenizer sha256, optional special start) the shards must have;
@@ -461,13 +461,16 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
     if dictionary:   # top-1M: the dictionary (one sha256 over every file) stands for the tokenizer; its p1536 file gives the normalizer and the specials; ids come from the Rust encoder
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
         from tokenize_stage import Dictionary, UnitTokenizer
-        dic = Dictionary(dictionary, expect_sha=spec.tokenizer_sha256)
+        dic = Dictionary(dictionary, expect_sha=spec.tokenizer_sha256, byte_table_dir=byte_table, byte_table_sha256=byte_table_sha256)
+        if dic.byte_table_dir is not None:
+            dic.rows  # the forced rows and the re-encoded documents are read through the pinned plain byte table, not the pickle
         tok, tok_sha = Tokenizer.from_file(str(dic.tokenizer_path)), dic.sha
         base_sha = sha256(dic.tokenizer_path)
         if dic.vocab_size != spec.vocab_size or dic.eos_id != spec.eos_id:
             bad(None, f"the dictionary has vocab {dic.vocab_size}, EOS {dic.eos_id}; the spec says {spec.vocab_size}, {spec.eos_id}")
         tk = UnitTokenizer(dic, threads=threads, binary=encoder)
-        dictionary_pins = {"tokenizer_sha256": base_sha, "dictionary_sha256": tok_sha, "encoder_sha256": encoder_binary_sha(tk.binary)}
+        dictionary_pins = {"tokenizer_sha256": base_sha, "dictionary_sha256": tok_sha, "encoder_sha256": encoder_binary_sha(tk.binary),
+                           **({"byte_table_sha256": byte_table_sha256} if dic.byte_table_dir is not None else {})}
         for p in forced_row_problems_dictionary(dic, tk, spec):
             bad(None, p)
     else:
@@ -558,6 +561,8 @@ def main(argv=None):
     ap.add_argument("--dictionary", type=Path, help="top-1M dictionary directory the shards were made with; --tokenizer-sha256 is then its dictionary_sha256")
     ap.add_argument("--encoder", type=Path, help="supertok_enc binary (dictionary mode)")
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--byte-table", type=Path, help="dictionary mode: the plain byte table folder; the forced rows and the first and last document of each shard are read through it")
+    ap.add_argument("--byte-table-sha256", help="the pin of the byte table: sha256 of its byte_table.sha256 file (given with --byte-table)")
     add_spec_arguments(ap)
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
     ap.add_argument("--allow-no-header-sha", action="store_true",
@@ -566,6 +571,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if bool(a.tokenizer) == bool(a.dictionary):
         sys.exit("verify_shards: give exactly one of --tokenizer and --dictionary")
+    if a.tokenizer and (a.byte_table or a.byte_table_sha256):
+        sys.exit("verify_shards: --byte-table and --byte-table-sha256 belong to --dictionary mode")
     summary = a.out / SUMMARY
     data = json.loads(summary.read_text(encoding="utf-8")) if summary.is_file() else None
     streamed = ((data or {}).get("settings") or {}).get("provenance") == "streaming"
@@ -577,7 +584,8 @@ def main(argv=None):
     no_f2 = ((data or {}).get("settings") or {}).get("f2") == provenance.F2_NOT_RUN  # the mode is read from the settings
     stream = {"final": a.final, "f2_set": "" if no_f2 else provenance.f2_pin()} if streamed else {}
     problems, _ = verify(a.out, None if streamed else a.manifest, a.tokenizer, a.pack_table, data, spec=spec_from_args(a),
-                         allow_no_header_sha=a.allow_no_header_sha, dictionary=a.dictionary, encoder=a.encoder, threads=a.threads, **stream)
+                         allow_no_header_sha=a.allow_no_header_sha, dictionary=a.dictionary, encoder=a.encoder, threads=a.threads,
+                         byte_table=a.byte_table, byte_table_sha256=a.byte_table_sha256, **stream)
     for p in problems:
         print(p, file=sys.stderr)
     print(f"verify_shards: {len(problems)} problem(s) in {a.out}")

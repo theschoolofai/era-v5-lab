@@ -866,6 +866,10 @@ def _fake_dictionary(root, tok_json, vocab, eos):
     return m["dictionary_sha256"]
 
 
+import tokenize_stage as _tokenize_stage  # noqa: E402  (before a test replaces its UnitTokenizer)
+REAL_UNIT_TOKENIZER = _tokenize_stage.UnitTokenizer
+
+
 class StandInEncoder:
     """tokenize_stage.UnitTokenizer without the Rust process: the ids of the test BPE and the EOS, the same call surface the writer and the verifier use."""
     def __init__(self, dictionary, threads=8, binary=None, eos=True, log_path=None, max_batch_bytes=64 << 20, selfcheck=True, rt_check=False):
@@ -883,8 +887,16 @@ class StandInEncoder:
             out.append(Doc(ids=np.array(ids, dtype=np.uint32), n_bytes_nfc=len(normed.encode("utf-8")), n_bytes_raw=len(t.encode("utf-8")), rt_ok=True))
         return out
 
-    def roundtrip_ok(self, ids, text, doc=None):
-        return True
+    def roundtrip_ok(self, ids, text, doc=None):  # a stand-in with no table says yes; with the plain byte table it decodes through it, as the real one does
+        return True if self.d.byte_table_dir is None else REAL_UNIT_TOKENIZER.roundtrip_ok(self, ids, text, doc)
+
+    rt_check = False
+
+    def decode(self, ids):  # the real UnitTokenizer's decode and three-way check, on the stand-in's rows
+        return REAL_UNIT_TOKENIZER.decode(self, ids)
+
+    def problems(self, ids, text, doc):
+        return REAL_UNIT_TOKENIZER.problems(self, ids, text, doc)
 
     def close(self):
         pass
@@ -936,3 +948,110 @@ def test_a_dictionary_mode_summary_verifies_and_keeps_the_three_pins_apart(work,
         bad["settings"][key] = other
         problems, _ = verify_shards.verify(out, None, None, table, bad, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1)
         assert any(f"summary's {key} is {other!r}" in p for p in problems), (key, problems)
+
+
+# --- the plain byte table: --byte-table and its pin reach the writer, the verifier and the runner --------------------------------
+
+def _byte_table(folder, tok_json, vocab):
+    """The plain byte table of the test BPE: row i is the bytes of token i (the byte-level alphabet inverted), the EOS and any added token its text.
+    Returns (pin, rows) with the files written the way export_byte_table.py writes them."""
+    import numpy as np
+    from tokenizers import Tokenizer
+    tok = Tokenizer.from_file(str(tok_json))
+    bs = list(range(33, 127)) + list(range(161, 173)) + list(range(174, 256))
+    cs, n = bs[:], 0
+    for b in range(256):
+        if b not in bs:
+            bs.append(b)
+            cs.append(256 + n)
+            n += 1
+    inv = {chr(c): b for b, c in zip(bs, cs)}
+    rows = [b""] * vocab
+    for token, i in tok.get_vocab(with_added_tokens=True).items():
+        rows[i] = bytes(inv[ch] for ch in token) if all(ch in inv for ch in token) else token.encode("utf-8")
+    return _write_byte_table(folder, rows), rows
+
+
+def _write_byte_table(folder, rows):
+    import numpy as np
+    import tokenize_stage as ts
+    folder.mkdir(exist_ok=True)
+    lengths = np.array([len(r) for r in rows], np.uint8)
+    (folder / "byte_table_lengths.u8").write_bytes(lengths.tobytes())
+    (folder / "byte_table_bytes.bin").write_bytes(b"".join(rows))
+    (folder / "byte_table_offsets.u32").write_bytes(np.concatenate([[0], np.cumsum(lengths)]).astype("<u4").tobytes())
+    names = ("byte_table_lengths.u8", "byte_table_bytes.bin", "byte_table_offsets.u32")
+    (folder / "byte_table.sha256").write_text(f"rows {len(rows)}\n" + "".join(f"{ts.sha256_file(folder / n)}  {n}\n" for n in names))
+    return ts.sha256_file(folder / "byte_table.sha256")
+
+
+def _vocab_eos(tok_json):
+    from tokenizers import Tokenizer
+    tok = Tokenizer.from_file(str(tok_json))
+    return tok.get_vocab_size(with_added_tokens=True), tok.token_to_id("<|endoftext|>")
+
+
+def test_a_byte_table_without_its_pin_or_the_pin_alone_is_refused_by_the_runner(work, cfg, table, tmp_path, dictionary, monkeypatch):
+    for n, extra in enumerate((("--byte-table", str(tmp_path / "bt")), ("--byte-table-sha256", "1" * 64))):
+        (tmp_path / f"x{n}").mkdir()
+        with pytest.raises(SystemExit, match="together"):
+            _dictionary_run(monkeypatch, work, cfg, table, tmp_path / f"x{n}", dictionary, *extra)
+
+
+def test_the_runner_decodes_through_the_pinned_byte_table_and_records_its_pin(work, cfg, table, tmp_path, dictionary, monkeypatch):
+    vocab, _ = _vocab_eos(dictionary)
+    pin, rows = _byte_table(tmp_path / "bt", dictionary, vocab)
+    code, out, droot, dsha, esha, encoder = _dictionary_run(monkeypatch, work, cfg, table, tmp_path, dictionary,
+                                                            "--byte-table", str(tmp_path / "bt"), "--byte-table-sha256", pin)
+    assert code == 0
+    summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
+    assert summary["verified"] is True and summary["problems"] == []
+    assert summary["settings"]["byte_table_sha256"] == pin
+    assert summary["parts"]["train/pk-a/part-00000.parquet"]["status"] == "written"      # nothing left out: the table agrees with the encoder
+
+
+def test_a_byte_table_that_disagrees_with_the_encoder_leaves_the_document_out_and_a_wrong_pin_stops_the_run(work, cfg, table, tmp_path, dictionary, monkeypatch):
+    """Two deliberate breakages. (1) The table's row for the most used id of the first text is changed and the table is re-pinned: the encoder's ids
+    no longer decode to the text, so every document that uses the id is left out as a round-trip failure. (2) The right table with another pin."""
+    from tokenizers import Tokenizer
+    vocab, _ = _vocab_eos(dictionary)
+    tok = Tokenizer.from_file(str(dictionary))
+    pin, rows = _byte_table(tmp_path / "bt", dictionary, vocab)
+    victim = tok.encode(TEXTS[0]).ids[0]
+    rows[victim] = rows[victim] + b"?"
+    pin_bad = _write_byte_table(tmp_path / "bt_bad", rows)
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    _, out, *_ = _dictionary_run(monkeypatch, work, cfg, table, tmp_path / "a", dictionary, "--byte-table", str(tmp_path / "bt_bad"), "--byte-table-sha256", pin_bad)
+    summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
+    entry = summary["parts"]["train/pk-a/part-00000.parquet"]
+    assert entry["status"] in ("all_left_out", "written")
+    left = entry["left_out"]["roundtrip"] if entry["status"] == "all_left_out" else json.loads((out / "pk-a-train-000000.json").read_text(encoding="utf-8"))["left_out_docs"]["roundtrip"]
+    assert left                                                    # the encoder's ids and the table disagree: those documents are not in a shard
+    code, out_b, *_ = _dictionary_run(monkeypatch, work, cfg, table, tmp_path / "b", dictionary, "--byte-table", str(tmp_path / "bt"), "--byte-table-sha256", "0" * 64)
+    assert code != 0 and not list(out_b.glob("*.bin"))             # the pin does not match the table: nothing is written
+    entry = json.loads((out_b / "shards_summary.json").read_text(encoding="utf-8"))["parts"]["train/pk-a/part-00000.parquet"]
+    assert entry["status"] == "failed" and "is not the pin" in json.dumps(entry)
+
+
+def test_the_verifier_reads_through_the_byte_table_it_is_given_and_compares_its_pin_with_the_summary(work, cfg, table, tmp_path, dictionary, monkeypatch):
+    """The folder is written with the right table. The verifier given a table whose row for a used id differs (a consistent list, its own pin) names the
+    pin and the document that no longer decodes; given the right table it finds nothing."""
+    import verify_shards
+    from tokenizers import Tokenizer
+    vocab, _ = _vocab_eos(dictionary)
+    pin, rows = _byte_table(tmp_path / "bt", dictionary, vocab)
+    code, out, droot, dsha, esha, encoder = _dictionary_run(monkeypatch, work, cfg, table, tmp_path, dictionary,
+                                                            "--byte-table", str(tmp_path / "bt"), "--byte-table-sha256", pin)
+    assert code == 0
+    summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
+    spec = rs.verify_shards.make_spec(summary["settings"]["vocab_size"], summary["settings"]["eos_id"], dsha, summary["settings"]["special_start"])
+    common = dict(spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1)
+    problems, _ = verify_shards.verify(out, None, None, table, summary, byte_table=tmp_path / "bt", byte_table_sha256=pin, **common)
+    assert problems == []
+    victim = Tokenizer.from_file(str(dictionary)).encode(TEXTS[0]).ids[0]
+    rows[victim] += b"?"
+    pin_bad = _write_byte_table(tmp_path / "bt_bad", rows)
+    problems, _ = verify_shards.verify(out, None, None, table, summary, byte_table=tmp_path / "bt_bad", byte_table_sha256=pin_bad, **common)
+    assert any(f"summary's byte_table_sha256 is {pin!r}, the spec given says {pin_bad!r}" in p for p in problems), problems
+    assert any("does not decode to its normalized text" in p for p in problems), problems

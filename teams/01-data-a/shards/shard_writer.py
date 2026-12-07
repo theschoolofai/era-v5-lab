@@ -168,6 +168,9 @@ def main(argv=None):
     ap.add_argument("--encoder", type=Path, help="supertok_enc binary (dictionary mode; default $SUPERTOK_ENC or supertok_enc on PATH)")
     ap.add_argument("--threads", type=int, default=8, help="encoder threads (dictionary mode)")
     ap.add_argument("--no-f2", action="store_true", help="streaming mode: F2 (the benchmark check) was not run, by decision; --input is the clean job's output folder and the part manifest records F2 as not run")
+    ap.add_argument("--byte-table", type=Path, help="dictionary mode: the plain byte table folder (byte_table_lengths.u8, byte_table_bytes.bin, byte_table_offsets.u32, byte_table.sha256); with --byte-table-sha256 "
+                                                    "a document is kept only if the table's bytes of its ids, the encoder's byte count and (--rt-check) its flag all agree with the normalised text")
+    ap.add_argument("--byte-table-sha256", help="the pin of the byte table: sha256 of its byte_table.sha256 file (given with --byte-table)")
     ap.add_argument("--rt-check", action="store_true", help="dictionary mode, encoder v2: the Rust encoder checks the decode round trip (row bytes = normalised text) itself; needs the v2 binary")
     add_spec_arguments(ap)
     ap.add_argument("--language", required=True)
@@ -217,12 +220,16 @@ def main(argv=None):
     spec = spec_from_args(a)
     if bool(a.tokenizer) == bool(a.dictionary):
         sys.exit("shard_writer: give exactly one of --tokenizer and --dictionary")
+    if a.tokenizer and (a.byte_table or a.byte_table_sha256):
+        sys.exit("shard_writer: --byte-table and --byte-table-sha256 belong to --dictionary mode")
     tk, enc_sha, base_sha = None, None, None
     if a.dictionary:
         if a.any_tokenizer:
             sys.exit("shard_writer: --any-tokenizer is for tokenizer.json test runs; a dictionary is pinned by its sha256")
         try:
-            dic = Dictionary(a.dictionary, expect_sha=spec.tokenizer_sha256)
+            dic = Dictionary(a.dictionary, expect_sha=spec.tokenizer_sha256, byte_table_dir=a.byte_table, byte_table_sha256=a.byte_table_sha256)
+            if dic.byte_table_dir is not None:
+                dic.rows  # the table is read and checked now, before any shard is written
         except DictionaryError as e:
             sys.exit(f"shard_writer: {e}")
         if dic.vocab_size != spec.vocab_size or dic.eos_id != spec.eos_id:
@@ -299,7 +306,12 @@ def main(argv=None):
                 left_out["special"].append({"doc_id": doc_id, "ids": inside})
                 continue
             normed = norm(text)
-            if (not tk.roundtrip_ok(ids, text, doc=encoded[k])) if tk is not None else (tok.decode(ids, skip_special_tokens=False) != normed):
+            if tk is not None and tk.d.byte_table_dir is not None:  # the byte table, our own byte count and the encoder's flag must all agree
+                bad = tk.problems(ids, text, encoded[k])
+                if bad:
+                    left_out["roundtrip"].append(doc_id)
+                    continue
+            elif (not tk.roundtrip_ok(ids, text, doc=encoded[k])) if tk is not None else (tok.decode(ids, skip_special_tokens=False) != normed):
                 left_out["roundtrip"].append(doc_id)
                 continue
             n = len(ids) + 1
