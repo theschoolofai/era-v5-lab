@@ -1698,7 +1698,7 @@ def train(cfg: dict) -> dict:
             else:
                 rewards = torch.tensor([task.reward(p, row[m].tolist()) for row, m in zip(r.seq[:, len(p):], r.cmask)])
             rewards_all += rewards.tolist()
-            scored.append((p, r, grpo.advantages(rewards, adv_algo)))
+            scored.append((p, r, grpo.advantages(rewards, adv_algo, k=k)))
             if sub_fn is not None:  # input mixture vs what survives group dropping, per subgroup
                 sg = subgroups.setdefault(sub_fn(p), {"groups": 0, "kept": 0, "tokens": 0, "kept_tokens": 0,
                                                       "rollouts": 0, "passes": 0})

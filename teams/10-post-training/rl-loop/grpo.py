@@ -32,6 +32,8 @@ import warnings
 
 import torch
 
+from rl_guards import PartialGroupError
+
 ALGOS = ("grpo", "dr_grpo", "rloo", "gspo")
 OBJECTIVE_V1 = "objective_v1"  # the lead's Session 18 contract (rl/objective_v1.md, commit ff19ce2); see below
 ALL_ALGOS = ALGOS + (OBJECTIVE_V1,)
@@ -79,7 +81,11 @@ def gspo_ratio_stats(seq_ratio: torch.Tensor) -> dict:
             "seq_ratio_max_dev": max(abs(xs[0] - 1.0), abs(xs[-1] - 1.0))}
 
 
-def advantages(rewards: torch.Tensor, algo: str, eps: float = 1e-4) -> torch.Tensor | None:
+def advantages(rewards: torch.Tensor, algo: str, eps: float = 1e-4, k: int | None = None) -> torch.Tensor | None:
+    """k: the requested group size. With k given, a group of any other size is refused (PartialGroupError) before any
+    advantage is computed; without it the old behaviour (any size) stays."""
+    if k is not None and rewards.numel() != k:
+        raise PartialGroupError(f"group has {rewards.numel()} rewards, requested k={k}")
     if algo not in ALL_ALGOS:
         raise ValueError(f"unknown algo {algo!r}; choose from {ALL_ALGOS}")
     r = rewards.float()

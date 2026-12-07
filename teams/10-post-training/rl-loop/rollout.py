@@ -30,6 +30,7 @@ import torch
 
 import grpo
 from policy import neutral_generate_kwargs
+from rl_guards import finish_rollout
 
 
 @dataclass
@@ -37,6 +38,17 @@ class Rollout:
     seq: torch.Tensor
     cmask: torch.Tensor
     rollout_lp: torch.Tensor | None = None
+    reasons: list | None = None   # per row: why the completion ended (rl_guards.finish_rollout): stop or length
+
+
+def tag_reasons(rolls: list, prompts, eos_id: int | None, max_new: int) -> list:
+    """Store the termination reason of every completion on its Rollout (RL-10). A row that sampled the stop id ends
+    with reason 'stop'; one that used all max_new ids without it ends with 'length'."""
+    for r, p in zip(rolls, prompts):
+        plen = len(p)
+        r.reasons = [finish_rollout(row[plen:][m].tolist(), stop_ids=() if eos_id is None else (eos_id,), max_new=max_new)["reason"]
+                     for row, m in zip(r.seq, r.cmask)]
+    return rolls
 
 
 def completion_mask(comp: torch.Tensor, eos_id: int | None) -> torch.Tensor:
@@ -74,7 +86,8 @@ class PolicySampler:
         self.policy = policy
 
     def sample(self, prompts, k, max_new, temperature, generator=None) -> list[Rollout]:
-        return [Rollout(*self.policy.sample(p, k, max_new, temperature, generator)) for p in prompts]
+        return tag_reasons([Rollout(*self.policy.sample(p, k, max_new, temperature, generator)) for p in prompts],
+                           prompts, self.policy.eos_id, max_new)
 
 
 class G5BatchSampler:
@@ -92,7 +105,7 @@ class G5BatchSampler:
         out = []
         for i in range(0, len(prompts), per):
             out += [Rollout(s, m) for s, m in self.policy.sample_many(prompts[i:i + per], k, max_new, temperature, generator)]
-        return out
+        return tag_reasons(out, prompts, self.policy.eos_id, max_new)
 
 
 class HFBatchSampler:
@@ -147,7 +160,7 @@ class HFBatchSampler:
             c, m = comp[i * k:(i + 1) * k], cmask[i * k:(i + 1) * k]
             prompt = torch.tensor([list(p)] * k, dtype=torch.long, device=dev)
             result.append(Rollout(torch.cat([prompt, c], 1), m))
-        return result
+        return tag_reasons(result, prompts, pol.eos_id, max_new)
 
 
 class VLLMSampler:
@@ -195,7 +208,7 @@ class VLLMSampler:
             prompt = torch.tensor([list(p)] * k, dtype=torch.long)
             result.append(Rollout(torch.cat([prompt, comp], 1).to(self.device), cmask.to(self.device),
                                   lp.to(self.device)))
-        return result
+        return tag_reasons(result, prompts, self.eos_id, max_new)
 
     def _load(self, weights: list[tuple[str, torch.Tensor]]) -> None:
         def load_on_worker(worker, w):  # runs inside the vLLM worker (same process here)
