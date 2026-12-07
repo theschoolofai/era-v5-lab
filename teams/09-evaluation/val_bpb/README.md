@@ -141,6 +141,10 @@ python $S/val_bpb.py --shards <production-encoded shards> --model-config manifes
   --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_dictionary
 ```
 
+- The folder gives every id its bytes (the bits per byte). It does not give the ids. Only `--shards`
+  (production-encoded ids) takes the ids without tokenizer.json. Text mode (`--jsonl`, `--packs`) encodes with
+  tokenizer.json, and so do `minibench_lab.py`, `lm_eval_lab.py`, `rollout_scorer.py` and `verify_bpb_scorer.py` (unless
+  a caller passes its own `encode`). Every mode still loads tokenizer.json and checks its sha256 (Team 5's Artifacts).
 - `--duplicate-rows` and `--pos-dim` have no default (TSAI's rule of 6 Dec). A folder needs both; an `.npz` takes neither
   (Team 5's Artifacts stops the run and says which). `--pos-dim` must equal the model config's `ke_max_pos`.
 - The same flags in `harness_lab/`: `minibench_lab.py` (and `minibench_gguf.py`), `lm_eval_lab.py` (through
