@@ -295,6 +295,19 @@ def manifest_sha256(shards) -> str:
     return hashlib.sha256(shard_list(shards).encode()).hexdigest()
 
 
+def catalog_sha256(shards) -> str:
+    """LD-005: sha256 of the full shard catalog, one canonical JSON line per shard sorted by shard_id: payload and index sha256, token and
+    document counts, the dictionary and encoder that made the ids, and the pack, lane, language, split and source the scheduler groups by.
+    The shard list (manifest_sha256) names only payload and id, so changed document boundaries (index) or labels with the same payload bytes
+    left it unchanged; this catches them at resume, without the next-batches comparison having to see them."""
+    lines = []
+    for s in sorted(shards, key=lambda s: s.shard_id):
+        lines.append(json.dumps({"id": s.shard_id, "payload": s.payload_sha256, "index": s.manifest.get("index_sha256"), "tokens": s.token_count,
+                                 "docs": s.doc_count, "dictionary": s.dictionary_sha256, "encoder": s.encoder_sha256, "pack": s.pack_id,
+                                 "lane": s.lane, "language": s.language, "split": s.split, "source": s.source_id}, sort_keys=True, separators=(",", ":")))
+    return hashlib.sha256(("\n".join(lines) + "\n").encode()).hexdigest()
+
+
 def doc_tables(shards, cache: Path | None = None) -> dict:
     """pack_id -> DocTable. A pack's shards must agree on lane, language and source_id. With a cache folder, each
     pack's arrays are built once, saved, and memory-mapped, so the ranks on a node share one copy."""

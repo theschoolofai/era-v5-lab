@@ -62,9 +62,9 @@ from dataio.mixture.config import (refuse_sft_records, BOUND_KEYS, CAP_KEYS, CON
                                    read_packing, read_sources_file, read_weights, resolve_path)
 from dataio.mixture import fim as fim_mod
 from dataio.mixture.droplist import apply_drop_list
-from dataio.mixture.shards import cache_key, doc_tables, load_cached, manifest_sha256, mapped, read_shards
+from dataio.mixture.shards import cache_key, catalog_sha256, doc_tables, load_cached, manifest_sha256, mapped, read_shards
 
-STATE_KEYS = {"position", "skip", "manifest", "config_sha256", "config", "stages", "plan", "next_layouts", "caps"}
+STATE_KEYS = {"position", "skip", "manifest", "catalog", "config_sha256", "config", "stages", "plan", "next_layouts", "caps"}
 IGNORE = -100
 FIELDS = ("input_ids", "targets", "byte_lengths", "doc_ids", "pos_ids")
 
@@ -253,6 +253,7 @@ class MixtureLoader:
                              verify=shard_cfg["verify"], cache=self.cache, dictionary_sha256=self.dictionary_sha256)
         self.encoder_sha256 = shards[0].encoder_sha256       # one for the run (read_shards checks)
         self.manifest = manifest_sha256(shards)
+        self.catalog = catalog_sha256(shards)     # LD-005: payload, index, counts, ids and labels of every shard
         self.tables = doc_tables(shards, self.cache)
         self.drop_list, drop_sha, drop_notes = None, None, []
         if cfg.get("drop_list") is not None:          # per-document drop list (dedup remove list): docs left out
@@ -1059,7 +1060,7 @@ class MixtureLoader:
         the layouts of the next batches (the resume check)."""
         plan = self._plan_at(self.position)
         return {"position": self.position, "skip": list(self.skip),
-                "manifest": self.manifest, "config_sha256": self.config_sha256, "config": self.config,
+                "manifest": self.manifest, "catalog": self.catalog, "config_sha256": self.config_sha256, "config": self.config,
                 "stages": [asdict(s) for s in self.stages], "plan": plan.to_json(),
                 "next_layouts": self._next_layouts(plan),
                 "caps": dict(self.cap_config, prior_epochs=dict(self.cap_config["prior_epochs"]))}
@@ -1072,6 +1073,9 @@ class MixtureLoader:
         check_keys(d, STATE_KEYS - {"caps", "skip"}, "state", {"caps", "skip"})          # caps: absent in states saved before them
         if d.get("manifest") != self.manifest:
             raise ValueError(f"state manifest {d.get('manifest')!r} is not this loader's shard list {self.manifest}")
+        if d.get("catalog") != self.catalog:
+            raise ValueError(f"state catalog {d.get('catalog')!r} is not this loader's shard catalog {self.catalog} (same payloads, but another index, count, "
+                             "dictionary, encoder or label: the documents would be laid out differently)")
         if d.get("config_sha256") != self.config_sha256:
             raise ValueError("the saved run's config differs from this loader's: "
                              + ("; ".join(_diff(d.get("config") or {}, self.config)) or "config_sha256 differs"))
@@ -1143,7 +1147,7 @@ class MixtureLoader:
     # ---- composition log --------------------------------------------------------------------------------------
 
     def header(self) -> dict:
-        return {"manifest": self.manifest, "config_sha256": self.config_sha256,
+        return {"manifest": self.manifest, "catalog": self.catalog, "config_sha256": self.config_sha256,
                 "seed": self.seed,
                 "packing": self.packing, "runtime": self.runtime,
                 "specials": {"bos_id": self.bos, "pad_id": self.pad, "eos_id": self.eos}, "always_on": self.always_on,

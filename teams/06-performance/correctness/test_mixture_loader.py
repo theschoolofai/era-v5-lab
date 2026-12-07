@@ -570,7 +570,7 @@ def test_state_random_access_peek_skip_and_refusals(corpus):
     peek = loader.next_batch_id()
     assert loader.next_batch_id() == peek and peek["position"] == 3 and peek["sha256"] == ml.batch_sha256(ref[3])
     st = json.loads(json.dumps(loader.state_dict()))
-    assert set(st) == ml.STATE_KEYS == {"position", "skip", "manifest", "config_sha256", "config", "stages", "plan",
+    assert set(st) == ml.STATE_KEYS == {"position", "skip", "manifest", "catalog", "config_sha256", "config", "stages", "plan",
                                         "next_layouts", "caps"}
     assert [x["n"] for x in st["next_layouts"]] == [3, 4]
     assert st["plan"]["n"] == 3
@@ -1199,3 +1199,32 @@ def test_ld004_an_always_on_group_with_every_source_at_its_cap_stops_the_run(cor
     for a in range(0, stop - 9):   # any 10 consecutive batches carry about the configured share; before the fix the last 15 batches carried none
         got = sum(inside[a:a + 10]) / sum(total[a:a + 10])
         assert got >= 0.5 * want, (a, round(float(got), 3), want)
+
+
+def test_ld005_the_catalog_refuses_a_resume_when_only_a_shard_label_or_index_hash_changed(corpus):
+    """LD-005: payload bytes (and so the shard list) are unchanged, but the shard's labels or index identity differ: the saved state is refused at load, not only
+    when the next batches happen to differ."""
+    cfg = corpus.config()
+    loader = ml.MixtureLoader(cfg)
+    for _ in range(3):
+        loader.next()
+    state = json.loads(json.dumps(loader.state_dict()))
+    assert ml.MixtureLoader(cfg).load_state_dict(state) is None          # unchanged corpus: accepted (and a different dp world has the same catalog)
+    assert ml.MixtureLoader(cfg, dp_rank=1, dp_world=2).catalog == loader.catalog
+    manifests = sorted(corpus.root.glob("*.json"))
+    manifests = [m for m in manifests if "payload_sha256" in json.loads(m.read_text())]
+    for field, value in (("language", "zz"), ("index_sha256", "0" * 64)):
+        m = manifests[0]
+        original = m.read_text()
+        data = json.loads(original)
+        data[field] = value
+        m.write_text(json.dumps(data))
+        try:
+            other = ml.MixtureLoader(cfg)
+        except ValueError:
+            other = None                                                   # a bad index hash is refused while reading: also a refusal
+        if other is not None:
+            assert other.manifest == loader.manifest and other.catalog != loader.catalog, field
+            with pytest.raises(ValueError, match="catalog"):
+                other.load_state_dict(state)
+        m.write_text(original)
