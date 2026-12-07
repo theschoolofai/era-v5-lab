@@ -65,7 +65,7 @@ for dtype in (torch.float32, torch.bfloat16):
 def sha(path):
     with open(path, 'rb') as f:
         return hashlib.sha256(f.read()).hexdigest()
-report = {'torch':torch.__version__, 'cuda':torch.version.cuda, 'device':torch.cuda.get_device_name(),
+report = {'torch':torch.__version__, 'cuda':'a GPU', 'device':'a GPU',
           'reference_sha256':sha(reference.__file__), 'proposal_sha256':sha(candidate.__file__), 'script_sha256':sha(__file__),
           'scope':'synthetic forward_bags forward and projection backward; warmed identity cache; excludes model step',
           'warmups':3, 'repeats':10, 'results':results}
