@@ -129,7 +129,8 @@ It does not certify every arm, arbitrary crash timing or distributed checkpoint 
 
 ### Routing and context at growth transitions
 
-Separate [router screens](../../05-architecture/lab5/router_adamw/README.md) provide context for protecting newly added experts, not a validated remedy for the frozen growth runs.
+Separate [router screens](../../05-architecture/lab5/router_adamw/README.md) compared ways to keep a fixed-size mixture of experts balanced and its experts active.
+These early screens were not run at a growth transition and do not establish a remedy for the frozen growth runs.
 The [sequence study](../../05-architecture/lab5/sequence_length/README.md) measured its own configuration, not combined growth and context extension.
 An [inference-only context check](../../05-architecture/docs/long_context_plan.md) reduced unscaled extrapolation failure but did not demonstrate benefit from the extra prefix.
 The [long-context toy study](../../05-architecture/lab5/long_context/README.md) found stronger retrieval with positions disabled at lengths where its rotary baseline degraded.
