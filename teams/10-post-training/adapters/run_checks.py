@@ -392,7 +392,7 @@ def _():
     warnings.simplefilter("ignore")
     import dataio.mixture.loader as ml  # noqa: PLC0415
     b = ml.MixtureLoader(ARGS.loader_config).next()
-    t, i, real = b[:, 1, :-1], b[:, 0, 1:], b[:, 2, 1:] > 0  # real: the next input belongs to a document (not padding)
+    t, i, real = b[:, 1, :-1], b[:, 0, 1:], b[:, 3, 1:] > 0  # channel 3 = doc ids; real: the next input belongs to a document (not padding)
     sel = (t != -100) & real
     ok = bool((t[sel] == i[sel]).all()) and int(sel.sum()) > 0
     return ("PASS", "the loader builds targets as inputs shifted by one (channel 1 = channel 0 left by one); the trainer must not shift again") if ok else ("FAIL", "channel 1 is not channel 0 shifted by one")
