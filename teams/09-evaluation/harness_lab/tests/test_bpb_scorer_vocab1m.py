@@ -104,3 +104,49 @@ def test_text_from_the_tokenizer_json_is_not_scored_at_a_larger_vocabulary(big, 
 def test_an_id_outside_the_vocabulary_is_named(big, monkeypatch):
     with pytest.raises(SystemExit, match=f"id {VOCAB}"):
         independent(big, monkeypatch, encode=lambda text: [BASE, VOCAB])
+
+
+def test_a_forced_row_that_is_a_vocab_piece_counts_as_a_dictionary_id(big, monkeypatch):
+    """TSAI's follow-up on #1514: a forced row that is a vocab piece, not an added token.
+
+    In indic3, `<EMAIL>` is the learned id 915243 in tokenizer.json, so a text holding only that placeholder encodes
+    to one id above p1536 that is not an added token. It must therefore pass the stop: it is a dictionary id like any
+    other, and it is the case the added-token exclusion must not swallow.
+
+    The synthetic vocabulary has both forms. The six rows written without a leading space are added tokens and do not
+    count; the six with one are plain vocab pieces with no added token, and they do count.
+    """
+    added = verify_bpb_scorer._added_token_ids(big.tokenizer)
+    leading = {raw: i for raw, i in FORCED.items() if raw.startswith(b" ")}
+    bare = {raw: i for raw, i in FORCED.items() if not raw.startswith(b" ")}
+    assert leading and bare, "the synthetic vocabulary should carry both forms of a forced row"
+    assert not (set(leading.values()) & added), "the leading-space rows are vocab pieces, not added tokens"
+    assert set(bare.values()) <= added, "the rows without a leading space are added tokens"
+
+    raw, forced_id = next(iter(leading.items()))
+    added_raw, added_id = next(iter(bare.items()))
+    text = raw.decode()
+
+    # _check_ids: the vocab-piece row counts; a text of only added-token rows is refused.
+    assert verify_bpb_scorer._check_ids([[forced_id]], VOCAB, added) == 1
+    with pytest.raises(SystemExit, match="no id above p1536"):
+        verify_bpb_scorer._check_ids([[added_id]], VOCAB, added)
+    dictionary = 0
+    for i in [forced_id]:
+        if i >= verify_bpb_scorer.P1536_VOCAB:
+            dictionary += i not in added
+    assert dictionary == 1, "a forced row that is a vocab piece is a dictionary id"
+    added_dictionary = 0
+    for i in [added_id]:
+        if i >= verify_bpb_scorer.P1536_VOCAB:
+            added_dictionary += i not in added
+    assert added_dictionary == 0, "an added-token forced row is not a dictionary id"
+
+    # End to end: text holding only that placeholder is scored, so the stop does not fire on it.
+    heldout = big.root / "forced_only.jsonl"
+    heldout.write_text(json.dumps({"text": text}, ensure_ascii=False) + "\n", encoding="utf-8")
+    monkeypatch.setattr(big, "heldout", heldout)
+    mine = independent(big, monkeypatch, encode=big.encoder.encode)
+    assert mine["ids_above_p1536"] >= 1
+    assert mine["scored_tokens"] == len(big.encoder.encode(text))
+
