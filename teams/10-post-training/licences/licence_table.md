@@ -855,7 +855,7 @@ Eighty-eight sets in the two stage tables are `excluded` (62 in Stage 1, 26 in S
 - **Source:** [nvidia/Nemotron-SFT-Instruction-Following-Chat-v4](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Instruction-Following-Chat-v4)
 - **Licence:** OpenMDW-1.1 (card, 7 Dec 2026); prompts derived from WildChat-1M (ODC-By v1.0) and LMArena human-preference data
 - **Generator model:** Kimi-K2.6, Gemma4-E4B-it, Qwen3.5-397B-A17B; no per-split model mapping
-- **Decision:** `TSAI reserves` (Rohan, 7 Dec 2026)
+- **Decision:** `TSAI reserves` (TSAI, 7 Dec 2026)
 - **Our opinion:** Training purpose: general chat and multi-turn instruction following. Records carry `metadata.train_turns_mask`, which selects the assistant turns to train on. 3,848,369 records, 80.69 GB. The Gemma4 terms on generated outputs have not been read. The release model card needs the OpenMDW-1.1 and ODC-By attribution lines.
 ### `sft-science-nemotron-science-v2` — Nemotron-SFT-Science-v2
 
