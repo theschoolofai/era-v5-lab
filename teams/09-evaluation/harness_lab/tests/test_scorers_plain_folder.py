@@ -241,10 +241,15 @@ def test_verify_provenance_names_the_table_as_team5_does(dic, monkeypatch):
     assert verify_bpb_scorer._table_sha256(dic.table) == listing_sha256(dic.table)
     npz = REPO / val_bpb.BYTE_TABLE
     assert verify_bpb_scorer._table_sha256(npz) == sha256_bytes(npz.read_bytes())
-    monkeypatch.setattr(sys, "argv", ["verify_bpb_scorer.py", "--table", str(dic.table), "--duplicate-rows",
-                                      str(dic.duplicates), "--pos-dim", str(POS)])
+    # fixed strings, so the result is the same on every OS: an absolute path keeps only its file name, a relative one
+    # becomes <value>, and the folder never appears
+    monkeypatch.setattr(sys, "argv", ["verify_bpb_scorer.py", "--table", "/data/dictionary/byte_table", "--duplicate-rows",
+                                      "/data/dictionary/docs/duplicate_rows.tsv", "--pos-dim", str(POS)])
     command = verify_bpb_scorer._sanitise_command()
-    assert str(dic.root) not in command and "--duplicate-rows <value>" in command and "--pos-dim 32" in command
+    assert "/data/dictionary" not in command
+    assert "--table <byte_table> --duplicate-rows <duplicate_rows.tsv> --pos-dim 32" in command
+    monkeypatch.setattr(sys, "argv", ["verify_bpb_scorer.py", "--duplicate-rows", "docs/duplicate_rows.tsv"])
+    assert verify_bpb_scorer._sanitise_command() == "verify_bpb_scorer.py --duplicate-rows <value>"
 
 
 # --- in_run_eval/lab_factory.py ------------------------------------------------------------------------------------------
