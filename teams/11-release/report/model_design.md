@@ -27,8 +27,8 @@ A lower score is better.
 The score is the mean of the scores for English, for code and for the Indian languages.
 A change won only when its score was lower than the baseline's by more than the larger of the two seed spreads.
 It also could not be worse than the runner-up on code, or on the Indian languages, by more than the seed spread.
-[#197](https://github.com/theschoolofai/era-v5-lab/pull/197) records this rule.
 Otherwise the earlier setting stayed.
+[#180](https://github.com/theschoolofai/era-v5-lab/pull/180) and [#197](https://github.com/theschoolofai/era-v5-lab/pull/197) record this rule.
 The team also wrote down the tests in which no change won.
 
 ### What the tests decided
@@ -40,10 +40,10 @@ At Gate 2 and Gate 3, the proposals and test results of the team were part of th
 
 The evidence is in the public repository:
 
-- the rule for scoring the tests ([#197](https://github.com/theschoolofai/era-v5-lab/pull/197))
+- the rule for scoring the tests ([#180](https://github.com/theschoolofai/era-v5-lab/pull/180) and [#197](https://github.com/theschoolofai/era-v5-lab/pull/197))
 - the proposal for Gate 2, which named no winner ([#374](https://github.com/theschoolofai/era-v5-lab/pull/374))
 - the settings signed at Gate 2 ([#447](https://github.com/theschoolofai/era-v5-lab/pull/447))
-- a rotation check that re-ran one test with a new seed ([#659](https://github.com/theschoolofai/era-v5-lab/pull/659) and [#668](https://github.com/theschoolofai/era-v5-lab/pull/668))
+- a re-run of one test with a new seed, by a student from another team ([#659](https://github.com/theschoolofai/era-v5-lab/pull/659) and [#668](https://github.com/theschoolofai/era-v5-lab/pull/668))
 
 ### What the small tests cannot tell
 
