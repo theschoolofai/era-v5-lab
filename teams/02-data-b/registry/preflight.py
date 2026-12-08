@@ -35,29 +35,59 @@ ROLES = {
     "cpu-worker": {"entries": ["02-data-b/pipeline/stream_v1.py", "02-data-b/pipeline/general_to_part_v1.py", "02-data-b/pipeline/hub_to_part_v1.py",
                                "01-data-a/pipeline/clean_job.py", "01-data-a/shards/shard_writer.py", "01-data-a/pipeline/finish_data_a.py"],
                    "artifacts": ("dictionary", "encoder", "byte_table")},
+    # sft and rl run the native route (the encoder splices every prompt and record): they need the encoder as well (V3-PK-007)
     "sft": {"entries": ["10-post-training/chat-format/render.py", "10-post-training/chat-format/splice_encode.py", "10-post-training/sft/convert.py"],
-            "artifacts": ("dictionary", "byte_table")},
-    "rl": {"entries": ["10-post-training/rl-loop/train.py"], "artifacts": ("dictionary", "byte_table")},
+            "artifacts": ("dictionary", "encoder", "byte_table")},
+    "rl": {"entries": ["10-post-training/rl-loop/train.py"], "artifacts": ("dictionary", "encoder", "byte_table")},
     "trainer": {"entries": ["06-performance/dataio/mixture/loader.py"], "artifacts": ("dictionary", "byte_table")},
 }
 BYTE_TABLE_PIN = "5e8ba0108010c3c75944ad357e0763da610daf3d7240885ed3a0f08db58b1edb"
 
 
+def _local_modules():
+    """{stem: [paths]} of every .py under teams/ (a flat script folder is searched like sys.path would)."""
+    out = {}
+    for p in TEAMS.rglob("*.py"):
+        out.setdefault(p.stem, []).append(p)
+    return out
+
+
+def _module_level_imports(path):
+    names = []
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Import):
+            names += [a.name.split(".")[0] for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            names.append(node.module.split(".")[0])
+    return names
+
+
 def role_import_problems(role):
-    """Third-party packages imported at module level by the role's entry files that this interpreter cannot find."""
+    """Third-party packages imported at module level by the role's entry files AND by every repo-local module they import (the closure), that this
+    interpreter cannot find (V3-PK-007). Function-level and optional imports are not counted."""
     import importlib.util
-    out = []
+    local = _local_modules()
+    out, seen, todo = [], set(), []
     for rel in ROLES[role]["entries"]:
         path = TEAMS / rel
         if not path.exists():
             out.append(f"{rel}: file missing")
+        else:
+            todo.append(path)
+    while todo:
+        path = todo.pop()
+        if path in seen:
             continue
-        for node in ast.parse(path.read_text(encoding="utf-8")).body:
-            names = [a.name.split(".")[0] for a in node.names] if isinstance(node, ast.Import) else [node.module.split(".")[0]] if isinstance(node, ast.ImportFrom) and node.module and node.level == 0 else []
-            for n in names:
-                if n in THIRD_PARTY and importlib.util.find_spec(n) is None:
-                    out.append(f"{rel}: needs {n}, which is not installed here (role {role})")
+        seen.add(path)
+        for n in _module_level_imports(path):
+            if n in THIRD_PARTY:
+                if importlib.util.find_spec(n) is None:
+                    out.append(f"{path.relative_to(TEAMS)}: needs {n}, which is not installed here (role {role})")
+            elif n in local:
+                same = [q for q in local[n] if q.parent == path.parent]
+                todo += same or local[n][:1]       # the sibling file first, as sys.path would find it; otherwise the first match
     return sorted(set(out))
+
 
 
 def sha256(p):
@@ -86,6 +116,8 @@ def registry_problems(path=None):
                 out.append(f"{r['dataset_id']}: {r['decision']} source is active")
             if r["decision"] in ("CORE", "PILOT") and r["status"] not in ("READY", "HELD_NO_ROUTE"):
                 out.append(f"{r['dataset_id']}: unknown status {r['status']}")
+            if r["active"] == "yes" and "admitted_packs" in r and r["packs"] and not r["admitted_packs"]:
+                out.append(f"{r['dataset_id']}: active but no pack passes the admission gate ({r.get('admission_blockers', '')[:160]})")
             if r["active"] == "yes" and r["status"] != "READY":
                 out.append(f"{r['dataset_id']} ({r['decision']}): {r['blockers']}")
             if r["decision"] == "PILOT" and not (r["pilot_ceiling_bytes"] and r["pilot_ceiling_tokens"]):

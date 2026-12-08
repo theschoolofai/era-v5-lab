@@ -184,6 +184,27 @@ def _peak_mem_gb(rec: dict) -> float:
     return 0.0
 
 
+def _resolved_shape(cfg_overrides, extra, batch_size, block_size):
+    """V3-PF-001: the batch and block the bench really ran. Later overrides win (the job appends --seq and --batch-size after the
+    config's own), so the summary uses these, not the fixed CONFIGS table."""
+    b, t = batch_size, block_size
+    for x in list(cfg_overrides) + list(extra or []):
+        if x.startswith("run.batch_size="):
+            b = int(x.split("=", 1)[1])
+        elif x.startswith("model.block_size="):
+            t = int(x.split("=", 1)[1])
+    return b, t
+
+
+def _work_check(tokens_per_s, step_ms_clean, batch_size, block_size, tol=0.05):
+    """Raw tokens/s x step time must equal B x T. Returns a warning string when it does not (the summary rate would be wrong)."""
+    if not tokens_per_s or not step_ms_clean:
+        return ""
+    implied = tokens_per_s * step_ms_clean / 1000.0
+    want = batch_size * block_size
+    return "" if abs(implied - want) <= tol * want else f"raw rate implies {implied:.0f} positions per step, shape says {want}"
+
+
 def _rates(step_ms_clean: float, batch_size: int, block_size: int,
            dtype: str = "bf16") -> dict:
     """Compute throughput rates from clean step time and batch dimensions.
@@ -298,14 +319,19 @@ def main() -> int:
                 ns_calls = (rec.get("layer", {}).get("regions", {})
                             .get("opt:opt.muon.ns", {}).get("calls_per_step", 0))
                 peak_mem = _peak_mem_gb(rec)
-                rates = _rates(step_ms_clean, batch_size, block_size)
+                eff_b, eff_t = _resolved_shape(cfg_overrides, extra, batch_size, block_size)   # V3-PF-001
+                rates = _rates(step_ms_clean, eff_b, eff_t)
+                mismatch = _work_check(tps, step_ms_clean, eff_b, eff_t)
+                if mismatch:
+                    print(f"[muon_ns] WARNING {cfg_label} {impl}: {mismatch}", file=sys.stderr, flush=True)
 
                 row = {
                     "seed": seed,
                     "config": cfg_label,
                     "impl": impl,
-                    "batch_size": batch_size,
-                    "block_size": block_size,
+                    "batch_size": eff_b,
+                    "block_size": eff_t,
+                    "shape_check": mismatch or "ok",
                     "step_ms_clean": round(step_ms_clean, 2),
                     "tokens_per_s": round(tps, 0),
                     "positions_per_s": rates["positions_per_s"],

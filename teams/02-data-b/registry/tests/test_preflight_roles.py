@@ -78,3 +78,13 @@ def test_a_missing_third_party_package_fails_the_role(monkeypatch):
     real = importlib.util.find_spec
     monkeypatch.setattr(importlib.util, "find_spec", lambda n, *a, **k: None if n == "pyarrow" else real(n, *a, **k))
     assert any("needs pyarrow" in p for p in pf.role_import_problems("cpu-worker"))
+
+
+def test_v3_pk007_sft_and_rl_need_the_encoder_and_the_import_scan_follows_local_modules(monkeypatch):
+    assert "encoder" in pf.ROLES["sft"]["artifacts"] and "encoder" in pf.ROLES["rl"]["artifacts"]
+    import importlib.util
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda n, *a, **k: None if n == "torch" else real(n, *a, **k))
+    problems = pf.role_import_problems("rl")
+    assert any("needs torch" in p for p in problems)
+    assert len({p.split(":")[0] for p in problems}) > 1       # reported from more than the one entry file: the closure is scanned

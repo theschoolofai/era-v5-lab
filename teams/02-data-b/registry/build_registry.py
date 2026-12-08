@@ -58,6 +58,44 @@ def file_manifest_packs():
     return out
 
 
+H40, H64 = re.compile(r"[0-9a-f]{40}"), re.compile(r"[0-9a-f]{64}")
+
+
+def pack_admission(packs):
+    """V3-PK-008: per pack, can the real admission gate (registry/admission.py) pass it on its file list and caps row? {pack: [reasons]}; an empty
+    list means admitted-source-ready. Route-ready (status READY) says the code exists; this says the data prerequisites do. Nothing is downloaded."""
+    caps = {}
+    with (TEAMS / "02-data-b" / "supply" / "source_list_v1_caps_1t.csv").open(encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            if r.get("pack_id"):
+                caps[r["pack_id"]] = r
+    files = {}
+    for f in sorted((TEAMS / "02-data-b" / "supply").glob("source_list_v1_files*.csv")):
+        with f.open(encoding="utf-8", newline="") as s:
+            for r in csv.DictReader(s):
+                if r.get("pack_id"):
+                    files.setdefault(r["pack_id"], []).append(r)
+    out = {}
+    for p in packs:
+        why, c = [], caps.get(p)
+        try:
+            cap = float((c or {}).get("cap_tokens_b", "") or "x")
+        except ValueError:
+            cap = None
+        if not c or (c.get("queued") or "").strip().lower() != "yes":
+            why.append("caps row not queued")
+        if cap is None or cap <= 0:
+            why.append("no positive cap")
+        rows = files.get(p, [])
+        bad = sum(1 for x in rows if not H64.fullmatch((x.get("sha256") or "").strip()) or not H40.fullmatch((x.get("revision") or "").strip()))
+        if not rows:
+            why.append("no file rows")
+        elif bad:
+            why.append(f"{bad} of {len(rows)} files lack a 64-hex sha256 or 40-hex revision")
+        out[p] = why
+    return out
+
+
 def build():
     cleaner = load_cleaner()
     converters = json.loads((TEAMS / "02-data-b" / "pipeline" / "pack_converters_v1.json").read_text())["packs"]
@@ -90,11 +128,15 @@ def build():
                 status = "INACTIVE" if dec == "RESERVE" else "NOT_FOR_TRAINING"
             else:
                 status = "READY" if not problems else "HELD_NO_ROUTE"
+            adm = pack_admission(packs) if status == "READY" else {}
+            admitted = [p for p, w in adm.items() if not w]
+            adm_block = " | ".join(f"{p}: {'; '.join(w)}" for p, w in adm.items() if w)
             rows.append({
-                "dataset_id": ds, "decision": dec, "active": "yes" if status == "READY" else "no", "recommended_stage": r.get("recommended_stage", ""),
+                "dataset_id": ds, "decision": dec, "active": "yes" if status == "READY" and (admitted or not packs) else "no", "recommended_stage": r.get("recommended_stage", ""),
                 "packs": ";".join(packs), "adapter": adapter, "status": status, "blockers": " | ".join(problems) if active else "",
                 "pilot_ceiling_bytes": PILOT_CEILING["bytes"] if dec == "PILOT" else "", "pilot_ceiling_tokens": PILOT_CEILING["tokens"] if dec == "PILOT" else "",
                 "revision_pin": r.get("revision_pin", ""), "licence_note": r.get("reviewed_license_note", ""),
+                "admitted_packs": ";".join(admitted), "admission_blockers": adm_block,
             })
     return rows
 
