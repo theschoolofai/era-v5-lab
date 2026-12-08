@@ -2959,12 +2959,18 @@ class WorkerLoss(Base):
         raw = self.tmp / "raw"
         raw.mkdir()
         ok = [{"name": "ok", "cmd": ["{python}", "-I", "-c", "print('hi')"]}]
-        def guardians():
-            return subprocess.run(["ps", "-ax", "-o", "command="], capture_output=True, text=True).stdout.count(sv.GUARDIAN_MARK)
-        before = guardians()
-        sv.run_stages(self.parts[0], raw, self.tmp / "w", ok, limits={"stall_s": 1, "min_s": 3600, "grace": 1, "poll": 0.05})
-        time.sleep(1.0)
-        self.assertEqual(guardians(), before)
+        started = []
+        real = sv._start_guardian
+
+        def spy(*a, **kw):
+            g = real(*a, **kw)
+            started.append(g)
+            return g
+        with unittest.mock.patch.object(sv, "_start_guardian", spy):
+            sv.run_stages(self.parts[0], raw, self.tmp / "w", ok, limits={"stall_s": 1, "min_s": 3600, "grace": 1, "poll": 0.05})
+        self.assertEqual(len(started), 1)
+        self.assertIsNotNone(started[0].poll(), "the guardian of a finished stage is still running")
+        self.assertEqual(started[0].returncode, 0)                    # it left because it was told "done", it did not end a group
 
     def test_a_timeout_still_ends_the_group_with_the_guardian_in_place(self):
         raw = self.tmp / "raw"
