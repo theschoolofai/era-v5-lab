@@ -2,9 +2,9 @@
 
 **Status:** draft. Production measurements and contributor review are pending.
 
-**Owner:** Team 01 / Data A — @patilvijay23.
+**Owner:** Team 01 / Data A.
 
-**Configuration baseline:** repository commit `7f60971d` (8 December 2026).
+**Configuration baseline of this draft:** repository commit `7f60971d` (8 December 2026).
 
 This card describes Data A's streamed corpus-v1 preparation for foundation-model
 pretraining. The stream introduced as v1.4 still uses the
@@ -36,9 +36,9 @@ converted Parquet to its row count, byte count and SHA256. Pack language and
 domain labels describe the source and can differ from an individual document's
 content.
 
-**Pending — VP / TSAI:** record the executed run ID and code revision, queue
-and admission hashes, selected packs and splits, upstream revisions and
-subsets, and per-pack raw part, row and byte counts.
+**Pending — Data A lead / TSAI:** record the executed run ID and code
+revision, queue and admission hashes, selected packs and splits, upstream
+revisions and subsets, and per-pack raw part, row and byte counts.
 
 ## Licences and attribution
 
@@ -48,8 +48,9 @@ source eligibility and restrictions. Apply those restrictions to the packs in
 the executed queue, including per-file upstream licensing and attribution for
 code. Licence and redistribution terms vary by source.
 
-**Pending — VP / G10:** review Data A's attribution and the selected sources'
-licences, subsets and restrictions against the admission record.
+**Pending — Data A lead / G10 licence owner:** review Data A's attribution and
+the selected sources' licences, subsets and restrictions against the admission
+record.
 
 ## Processing and split policy
 
@@ -92,7 +93,7 @@ The [v1.5 preflight](jobs/logs/2026-12-07-v15-preflight/README.md) tested an
 earlier v1.5 pin (`2cac1622…`) on 38 sample packs and recorded 29 passing,
 4 failing and 5 untestable packs in the gold harm checks. Production
 keep/fix/drop/error counts and harm findings for the executed pin remain
-pending for AD's review.
+pending for the cleaner owner to review.
 
 ## Overlap, H3, deduplication and apply
 
@@ -157,16 +158,16 @@ store without a `drop_list` setting for this configuration.
 
 | Required evidence | Owner | Completion condition |
 |---|---|---|
-| Production identity and sources | VP / TSAI | Executed code, effective configuration, queue and admission hashes, pack selection and revisions recorded |
-| Licence and attribution | VP / G10 | Selected-pack licence, source restrictions and attribution reviewed |
-| Cleaner | AD | Executed pins, pack-level counts and available quality and harm evidence linked |
-| Disabled stages | KS / AD / SD | Manifests and receipt confirm the overlap, H3, dedup, apply, F2 and survivor-loss statuses applicable to this configuration |
-| Store and totals | SD / SS / VP | Committed manifests and store-check report support document, token and byte totals by pack and split, with lane and language aggregates |
-| Validation and mixture | SS / VP | Actual split coverage, independent B4 leakage evidence and D4 mixture status recorded |
-| Delivery and acceptance | VP | Store location, artifact hashes and access instructions recorded with the complete S3-verified finish receipt |
+| Production identity and sources | Data A lead / TSAI | Executed code, effective configuration, queue and admission hashes, pack selection and revisions recorded |
+| Licence and attribution | Data A lead / G10 licence owner | Selected-pack licence, source restrictions and attribution reviewed |
+| Cleaner | Cleaner owner | Executed pins, pack-level counts and available quality and harm evidence linked |
+| Disabled stages | Dedup owner / Cleaner owner / Pipeline owner | Manifests and receipt confirm the overlap, H3, dedup, apply, F2 and survivor-loss statuses applicable to this configuration |
+| Store and totals | Pipeline owner / Validation reviewer / Data A lead | Committed manifests and store-check report support document, token and byte totals by pack and split, with lane and language aggregates |
+| Validation and mixture | Validation reviewer / Data A lead | Actual split coverage, independent B4 leakage evidence and D4 mixture status recorded |
+| Delivery and acceptance | Data A lead | Store location, artifact hashes and access instructions recorded with the complete S3-verified finish receipt |
 
-The [November batch-run evidence from AD](data_card_v1_sections_aneeshads.md)
-was recorded in #1262. Its measurements belong to the November batch job.
+The [historical November batch-run evidence](data_card_v1_sections_aneeshads.md)
+records measurements from that batch job.
 Keep sample, preflight and rehearsal measurements tied to their own runs.
 The card carries paths, IDs, counts and hashes. Document text, Parquet,
 token binaries and model weights stay in job storage. Final readiness
