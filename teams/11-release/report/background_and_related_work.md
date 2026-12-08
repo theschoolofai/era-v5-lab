@@ -22,8 +22,30 @@ differently, after TSAI approves the comparison]
 
 ### Training data
 
-[text: Data A writes this. The published methods behind the cleaning, the duplicate removal and the shard writer, in
-general terms, with the papers or tools they come from]
+#### Source preparation and onboarding
+
+Data A catalogued candidate sources with their access terms, stated licences and estimated supply.
+For selected candidates, Data A mapped source fields and tested conversion on bounded samples.
+The trials used [Apache Parquet](https://parquet.apache.org/docs/file-format/) for converted parts.
+
+#### Cleaning and normalisation
+
+[text: waiting for Data A]
+
+#### Exact and near-duplicate detection
+
+Data A implemented exact matching on hashed, normalised text.
+It also implemented MinHash sketches for document similarity and locality-sensitive hashing (LSH) to find candidate pairs.
+See [On the Resemblance and Containment of Documents](https://www.cs.princeton.edu/courses/archive/spring13/cos598C/broder97resemblance.pdf) and [Approximate Nearest Neighbors](https://dspace.mit.edu/entities/publication/5351a372-aa4f-46f1-946a-7eb422f243cf).
+Training Data records which stages the streamed run used.
+
+#### Tokenisation and shard writing
+
+[text: waiting for Data A]
+
+#### Streaming, provenance and verification
+
+[text: waiting for Data A]
 
 The public data sources and their licences are in Training Data and in Licence and Attribution.
 
@@ -67,7 +89,7 @@ How to fill it:
 | Part | Owner team | Source | Lead OK |
 |---|---|---|---|
 | Opening and the previous lab | Release | `report/report_outline.md` (the V4 run report as the model for the shape) | Release: yes |
-| Training data | Data A | [text: waiting for Data A] | Data A: no |
+| Training data | Data A | [Source inventory](../../01-data-a/supply/README.md), [onboarding](../../01-data-a/onboarding/README.md) and [deduplication design](../../01-data-a/dedup/dedup_design_v1.md) | Data A: no |
 | Tokenizer | Tokenizer | `report/report_outline.md` (claim table: the frozen tokenizer p1536, approved at Gate 3) | Tokenizer: no |
 | The model | Architecture, KE2 | Waits until TSAI publishes the model design ([TSAI review on #1023](https://github.com/theschoolofai/era-v5-lab/pull/1023#pullrequestreview-6103258935)) | Architecture: yes (placeholder only); KE2: no |
 | Post-training | Post-training | `release/public_repo/PLAN.md` (what the Post-training folder holds) | Post-training: no |
