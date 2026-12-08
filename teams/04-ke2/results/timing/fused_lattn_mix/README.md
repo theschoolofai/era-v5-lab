@@ -8,7 +8,7 @@ This experiment evaluates a stack-free Triton implementation of the single-head,
 - The updated CUDA run passed fused-BF16 versus reference-BF16 output and gradient parity in all six cases; each repeated fused result was bit-equal. The new run directly compares fused BF16 and reference BF16 against the FP32 reference for the output and every input gradient.
 - The reported maxima below are absolute errors. Zero tolerance failures can coexist with a maximum above 0.02 because `torch.isclose` allows `atol + rtol * abs(reference)`; the allowed error grows with the reference magnitude.
 - Parity compares the output and every input gradient: `grad_x`, `grad_y`, and `grad_delta_i` for each earlier-layer delta. These checks run in the parity jobs; the timing runs measure speed and memory.
-- The native reference OOMed at s8192, so both s8192 parity cases use the chunked reference with checkpointing, once at chunk size 128 and once at the timed chunk size 512. Other parity cases use the native reference. Outputs and gradients are moved to CPU between evaluations to stay under the allocator cap.
+- The native reference OOMed at s8192, so both s8192 parity cases use the chunked reference with checkpointing, once at chunk size 128 and once at the timed chunk size 512. The s8192 FP32 comparisons use the same chunked reference path. Other parity cases use the native reference. Outputs and gradients are moved to CPU between evaluations to stay under the allocator cap.
 
 Direct FP32 comparison summary (output max error / maximum over input-gradient errors):
 
@@ -19,11 +19,12 @@ Direct FP32 comparison summary (output max error / maximum over input-gradient e
 | w2048_s2048_r4 | 512 | 0.01866 / 0.03517 | 0.01866 / 0.02809 | 0 / 0 |
 
 At s8192, the six reference and two fused tolerance failures are in `grad_delta_19`. They are the total failed elements in that tensor under the combined `rtol=0.02, atol=0.02` check; the recorded maximum absolute error is equal for the two BF16 paths. These are diagnostics against FP32, separate from the passing fused-BF16/reference-BF16 parity gate.
-- CUDA timings use synthetic BF16 inputs, 40 warm-ups and 20 measured steps, with a 90% allocator cap. Compilation is excluded. The native s8192 reference OOMed at block 15; the chunked and fused arms completed.
 
 ## Timing and memory
 
 Times are sums of per-block medians for the full sequence of blocks. Peak values are peak allocated memory. Speed and memory comparisons use the chunked reference as baseline.
+
+The CUDA run used synthetic BF16 inputs, seed 0 (the default in benchmark source SHA `636b949b`), 40 warm-ups and 20 measured steps, with a 90% allocator cap. Compilation is excluded. The native s8192 reference OOMed at block 15; the chunked and fused arms completed.
 
 | Shape | Arm | Time (ms) | Speed vs chunked | Peak allocated (MiB) | Peak vs chunked | Coverage |
 |---|---|---:|---:|---:|---:|---|
@@ -31,7 +32,7 @@ Times are sums of per-block medians for the full sequence of blocks. Peak values
 | s4096 | Chunked reference | 2681.28 | 1.00x | 5917.10 | baseline | 23/23 |
 | s4096 | Fused chunked | 792.89 | 3.38x | 2496.18 | 57.8% less | 23/23 |
 | s4096 | Fused chunked + recompute | 978.85 | 2.74x | 2496.18 | 57.8% less | 23/23 |
-| s8192 | Native reference | 2224.09 partial | - | 11088.72 at OOM | - | OOM at block 15; 14/23 |
+| s8192 | Native reference | 2224.09 partial | - | 11088.72 (block 14; block 15 OOM) | - | OOM at block 15; 14/23 |
 | s8192 | Chunked reference | 5365.32 | 1.00x | 11474.11 | baseline | 23/23 |
 | s8192 | Fused chunked | 1581.22 | 3.39x | 4992.18 | 56.5% less | 23/23 |
 | s8192 | Fused chunked + recompute | 1935.44 | 2.77x | 4992.18 | 56.5% less | 23/23 |
@@ -60,4 +61,4 @@ The CUDA run checks repeatability twice within one process. It does not establis
 
 Open `teams/04-ke2/jobs/fused_lattn_cuda.ipynb` in a CUDA notebook runtime and run all cells from the top. The notebook installs its embedded benchmark helper into the pinned checkout before collecting the oracle tests. The sanitized output is `teams/04-ke2/results/timing/fused_lattn_mix/cuda_summary.json`.
 
-The CUDA summary's source hashes match the embedded benchmark, Triton kernel, oracle and tests in the notebook. The CPU oracle suite passes locally: `11 passed` with PyTorch 2.14.0. The summary contains the refreshed CUDA comparisons and timings; its JSON omits temporary logs, local paths and device-capacity details.
+The CUDA summary records the hashes of the exact sources used for that run, including benchmark SHA `636b949b`. The notebook now embeds the current benchmark, which requires explicit `--warmup`, `--steps` and `--seed` values and records the seed in each result. The CPU oracle suite passes locally: `11 passed` with PyTorch 2.14.0. The summary contains the refreshed CUDA comparisons and timings; its JSON omits temporary logs, local paths and device-capacity details.

@@ -55,9 +55,9 @@ def parse_args():
     p.add_argument("--profile-kernels", action="store_true",
                    help="capture CUDA-event time per fused forward/backward launch stage")
     p.add_argument("--block", type=int, help="one block index; omit to time all blocks")
-    p.add_argument("--warmup", type=int, default=10)
-    p.add_argument("--steps", type=int, default=30)
-    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--warmup", type=int, required=True)
+    p.add_argument("--steps", type=int, required=True)
+    p.add_argument("--seed", type=int, required=True)
     p.add_argument("--json", type=Path, required=True)
     a = p.parse_args()
     if a.width < 1 or a.seq_len < 1 or a.rows < 1 or a.layers < 2 or a.heads < 1:
@@ -190,7 +190,8 @@ def main() -> int:
         deterministic = torch.equal(got_out, out2_device.cpu()) and all(
             torch.equal(u, v.cpu()) for u, v in zip(got_grads, grads2_device, strict=True)
         )
-        result = {"mode": "parity", "arm": a.arm, "reference": "chunked" if a.reference_chunked else "native",
+        result = {"mode": "parity", "arm": a.arm, "seed": a.seed,
+                  "reference": "chunked" if a.reference_chunked else "native",
                   "block": k, "chunk_size": a.chunk_size,
                   "checkpoint": a.checkpoint, "bf16_rtol": 2e-2, "bf16_atol": 2e-2,
                   "max_output_abs_error": out_abs, "max_gradient_abs_error": grad_abs,
@@ -251,7 +252,8 @@ def main() -> int:
             torch.cuda.empty_cache()
             break
 
-    result = {"mode": "time", "arm": a.arm, "device_type": "GPU", "torch": torch.__version__,
+    result = {"mode": "time", "arm": a.arm, "seed": a.seed,
+              "device_type": "GPU", "torch": torch.__version__,
               "dtype": "bf16", "scope": "layer-attention forward and backward only",
               "reference_rn_eps_configured": configured_rn_eps,
               "effective_rn_eps": fused_rn_eps,
