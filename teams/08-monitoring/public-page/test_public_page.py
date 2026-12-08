@@ -376,3 +376,34 @@ def test_bucket_query_reads_raw_metrics():
     assert 'bucket_average AS value' in sql
     assert 'GROUP BY run_id, bucket_step' in sql
     assert queries.BUCKET_LOSS == sql
+
+
+def test_page_assets_are_local():
+    from html.parser import HTMLParser
+    from urllib.parse import urlsplit
+
+    class Assets(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.urls = []
+        def handle_starttag(self, tag, attrs):
+            self.urls.extend(value for name, value in attrs if name in ('src', 'href') and value)
+
+    text = (HERE / 'site/index.html').read_text(encoding='utf8')
+    parser = Assets()
+    parser.feed(text)
+    urls = parser.urls + re.findall(r'url\(\s*[\'"]?([^\s)\'"]+)', text, re.I)
+    assert not re.search(r'@import\b', text, re.I)
+    assert all(not urlsplit(url).netloc and not urlsplit(url).scheme for url in urls)
+    for name in ('inter-latin.woff2', 'source-serif-4-latin-600.woff2'):
+        assert (HERE / 'site/fonts' / name).read_bytes().startswith(b'wOF2')
+        assert f'fonts/{name}' in text
+    assert (HERE / 'site/fonts/OFL.txt').is_file()
+
+
+def test_pinning_only_replaces_complete_run_variable():
+    from pin_public import pin_dashboard
+    source = {'uid': 'dashboard', 'title': 'Test', 'templating': {'list': []},
+              'panels': [{'targets': [{'rawSql': 'run_id IN ($run) AND label = $run_label'}]}]}
+    result = pin_dashboard(source, 'run-1')
+    assert result['panels'][0]['targets'][0]['rawSql'] == "run_id IN ('run-1') AND label = $run_label"

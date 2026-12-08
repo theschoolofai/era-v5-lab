@@ -170,7 +170,7 @@ Report the deployed commit, image versions, service status, datasource test, loa
 
 ## 6. Deploy the custom public training page
 
-This is a separate HTML page, not the Grafana public dashboard. Its exporter reads ClickHouse and writes `data.json` and `status.json`; the page and both files must be served from the same origin. Complete sections 1 to 3 and load the intended run first. Confirm the public run ID, label, hostname, approved wording and hosting arrangements before exposing it. The project notes that multi-rank logging, run-to-dataset mapping and font delivery remain open decisions for public release.
+This is a separate HTML page, not the Grafana public dashboard. Its exporter reads ClickHouse and writes `data.json` and `status.json`; the page and both files must be served from the same origin. Complete sections 1 to 3 and load the intended run first. Confirm the public run ID, label, hostname, approved wording and hosting arrangements before exposing it. The project notes that multi-rank logging, and run-to-dataset mapping remain open decisions for public release.
 
 ### Create a read-only ClickHouse account
 
@@ -180,11 +180,12 @@ Store the user and password in a mode-600 environment file readable only by the 
 
 ### Prepare and test the exporter
 
-Create a new empty serving directory owned by the exporter account and copy only the committed page into it:
+Create a new empty serving directory owned by the exporter account and copy the committed page and fonts into it:
 
 ```bash
 mkdir -p ~/era-monitoring/public-site
 cp ~/era-v5-lab/teams/08-monitoring/public-page/site/index.html ~/era-monitoring/public-site/index.html
+cp -R ~/era-v5-lab/teams/08-monitoring/public-page/site/fonts ~/era-monitoring/public-site/fonts
 ```
 
 For a fresh deployment verify the directory is empty before copying; do not publish leftover preview data. Load the credentials into the exporter's environment using the host's secure secret mechanism. Then generate a snapshot with the agreed run ID and public label:

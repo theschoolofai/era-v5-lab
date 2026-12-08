@@ -15,7 +15,7 @@ GRANT SELECT ON default.shard_composition TO public_page;
 
 ## Run locally
 
-The committed `site/index.html` contains the page. The exporter creates `site/data.json` and `site/status.json`; these generated files do not need to be committed. Start ClickHouse and load the run's data first. From the repository root in PowerShell:
+The committed `site/index.html` contains the page. Its Latin-subset Inter and Source Serif 4 fonts are self-hosted in `site/fonts/`; their OFL notices are in `site/fonts/OFL.txt`. Inter is a variable font covering weights 400, 500 and 600. The exporter creates `site/data.json` and `site/status.json`; these generated files do not need to be committed. Start ClickHouse and load the run's data first. From the repository root in PowerShell:
 
 ```powershell
 cd teams/08-monitoring/public-page
@@ -49,17 +49,18 @@ For the local design preview, add `--sample-preview --rehearsal-composition` to 
 
 ## Prepare for deployment
 
-TSAI should start with a new, empty serving directory, copy only `index.html` into it, and generate fresh data without the preview flags. For example, from `teams/08-monitoring/public-page` in PowerShell, after setting the ClickHouse environment variables:
+TSAI should start with a new, empty serving directory, copy `index.html` and the `fonts/` directory into it, and generate fresh data without the preview flags. For example, from `teams/08-monitoring/public-page` in PowerShell, after setting the ClickHouse environment variables:
 
 ```powershell
 New-Item -ItemType Directory -Path ../../../out/public-dashboard-serving -ErrorAction Stop
 Copy-Item site/index.html ../../../out/public-dashboard-serving/index.html
+Copy-Item -Recurse site/fonts ../../../out/public-dashboard-serving/fonts
 python exporter.py --run "<run-id>" --label "<public run label>" --out ../../../out/public-dashboard-serving/data.json --once
 ```
 
 Replace `<run-id>` and `<public run label>` with the actual values. After the initial export succeeds, run the same command with `--every 10` in place of `--once` as a background service, and serve the directory with a web server. The exporter creates both JSON files there. This avoids publishing illustrative run details or rehearsal composition as live data.
 
-Serve the page and JSON files from the same origin, and configure the server to revalidate `status.json` and `data.json`. The exporter must run continuously where it can reach ClickHouse; a static hosting deploy alone does not update the files. A multi-rank logging contract, run to dataset mapping, public wording, hosting and font delivery remain open decisions before public release.
+Serve the page and JSON files from the same origin, and configure the server to revalidate `status.json` and `data.json`. The exporter must run continuously where it can reach ClickHouse; a static hosting deploy alone does not update the files. A multi-rank logging contract, run to dataset mapping, public wording and hosting remain open decisions before public release.
 
 ## Run header and job events
 

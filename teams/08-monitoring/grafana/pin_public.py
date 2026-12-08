@@ -19,9 +19,9 @@ def pin_dashboard(source, run_id, datasource='era-v5-clickhouse', bucket='100', 
         if isinstance(obj, dict):
             for key, val in list(obj.items()):
                 if isinstance(val, str) and key in ('rawSql', 'uid'):
-                    obj[key] = (val.replace('${dataset_version:singlequote}', "'" + dataset_version + "'")
-                                .replace('${bucket}', bucket).replace('${ds}', datasource)
-                                .replace('$run', "'" + run_id + "'"))
+                    substituted = (val.replace('${dataset_version:singlequote}', "'" + dataset_version + "'")
+                                   .replace('${bucket}', bucket).replace('${ds}', datasource))
+                    obj[key] = re.sub(r'\$run\b', lambda _: "'" + run_id + "'", substituted)
                 else:
                     visit(val)
         elif isinstance(obj, list):
