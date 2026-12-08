@@ -93,7 +93,8 @@ def test_batched_convert_equals_row_by_row(toy_tokenizer, tmp_path):
             continue
         enc = tok.encode(text, add_special_tokens=False)
         sample = {"id": f"sft-code-codeforces-cots/{i}", "set": "sft-code-codeforces-cots", "source_id": row["id"], "effort": effort,
-                  "text": text, "train_spans": [list(s) for s in spans], "input_ids": enc.ids,
+                  "text": text, "train_spans": [list(s) for s in spans],
+                  "problem_family": convert.problem_family_of(convert.codeforces_cots(row)), "input_ids": enc.ids,
                   "loss_mask": convert.token_mask(spans, enc.offsets)}
         digest.update((json.dumps(sample, ensure_ascii=False) + "\n").encode("utf-8"))
         lines += 1
