@@ -116,6 +116,20 @@ class _ValidHead:
         return getattr(self._head, name)
 
 
+class _ValidLM:
+    """Team 5's language model as `week2.evaluation.evaluate` calls it (`hidden`, `head`, eval/train), with the head's padded-only columns cut."""
+
+    def __init__(self, lm, valid_vocab: int):
+        self._lm = lm
+        self.head = _ValidHead(lm.head, valid_vocab)
+
+    def hidden(self, *args, **kwargs):
+        return self._lm.hidden(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._lm, name)
+
+
 class G5ForBench(nn.Module):
     """G5 LanguageModel with the Hugging Face-like calls the bench loss and DT calibration use. Right padding only."""
 
@@ -335,7 +349,9 @@ def forgetting_bpb(bundle, heldout: Path, sources: Path | None, device: str, max
     val = data.DocumentWindows(heldout, bundle.artifacts, bundle.spec["block_size"], require_ids=False,
                                sources_path=sources)
     t0 = time.perf_counter()
-    res = g5.evaluate(bundle.model, val, 1, torch.device(device), contextlib.nullcontext, max_batch_tokens=max_batch_tokens)
+    native = getattr(bundle, "native", None)    # native route: the padded-only head columns are not tokens, here as in the SFT loss
+    model = bundle.model if native is None else _ValidLM(bundle.model, native.valid_vocab_size)
+    res = g5.evaluate(model, val, 1, torch.device(device), contextlib.nullcontext, max_batch_tokens=max_batch_tokens)
     keep = {k: v for k, v in res.items() if k in ("val/bpb", "val/three_group_bpb") or k.startswith("val/groups/")
             or (k.startswith("val/slices/") and k.endswith("/bpb"))}
     keep["seconds"] = round(time.perf_counter() - t0, 1)
@@ -615,6 +631,9 @@ def _train(args) -> dict:
     native = getattr(bundle, "native", None)
     run_key = resume_key(args, bundle.spec, lm, native) if save_every else None  # the untouched base model, before any forward
     wrapper = G5ForBench(lm, None if native is None else native.valid_vocab_size)
+    if native is not None and not getattr(args, "slice_receipt", None):
+        raise SystemExit("native rows need --slice-receipt (the slice.json the rows came with): without it nothing binds their codec, length "
+                         "profile and file bytes to this run")
     train_rows = read_rows(args.train, "train", native)
     eval_rows = read_rows(args.eval, "eval", native)
     receipt = None

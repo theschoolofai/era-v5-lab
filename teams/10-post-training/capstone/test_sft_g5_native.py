@@ -20,7 +20,7 @@ for p in (HERE, TEAM10 / "rl-loop", TEAM10 / "sft", TEAM10 / "chat-format"):
     sys.path.insert(0, str(p))
 try:
     import test_sft_g5_resume as base
-    from test_sft_g5_resume import _argv, _die_in_update, _losses, _run, deterministic, standin  # noqa: F401  (fixtures)
+    from test_sft_g5_resume import _argv, _die_in_update, _losses, deterministic, standin  # noqa: F401  (fixtures)
 except ImportError as exc:       # Team 5's harness is not in this checkout
     pytest.skip(f"Team 5 harness not available: {exc}", allow_module_level=True)
 import convert as g10  # noqa: E402
@@ -64,6 +64,20 @@ def records(codec, n, split):
 
 def write(path, rows):
     Path(path).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def write_receipt(d, **kw):
+    files = {n: {"sha256": hashlib.sha256((d / n).read_bytes()).hexdigest()} for n in ("train.jsonl", "eval.jsonl")}
+    rec = {"route": "native", "codec": dict(PINS), "max_tokens": 512, "files": files, "firewall_record_sha256": "f" * 64, **kw}
+    (d / "slice.json").write_text(json.dumps(rec))
+    return d / "slice.json"
+
+
+def _run(d, out, method, *extra, receipt=True, **kwargs):
+    """The trainer's own run; a native run needs its slice receipt (the job gives every arm one), made here from the files as they are now."""
+    if receipt and "--slice-receipt" not in extra:
+        extra = (*extra, "--slice-receipt", str(write_receipt(d)))
+    return sft_g5.run(sft_g5.parse_args(_argv(d, out, method, *extra, **kwargs)))
 
 
 @pytest.fixture
@@ -135,7 +149,7 @@ def test_a_state_saved_for_another_dictionary_is_refused_on_resume(native_standi
     write(d / "train.jsonl", records(codec, 8, "train"))
     write(d / "eval.jsonl", records(codec, 3, "eval"))
     with pytest.raises(SystemExit, match="belongs to a different run"):
-        _run(d, "crashed", "full", "--save-every", "2", steps=5)
+        _run(d, "crashed", "full", "--save-every", "2", "--slice-receipt", str(write_receipt(d, codec=other)), steps=5)
 
 
 def test_rows_of_another_dictionary_or_a_wrong_valid_vocabulary_are_refused_before_any_training(native_standin):
@@ -229,3 +243,39 @@ def test_a_tool_call_only_assistant_response_survives_collation_with_exact_targe
     assert batch.labels[0].tolist() == [ids[t + 1] if mask[t + 1] else bench.IGNORE for t in range(len(ids) - 1)]
     assert int((batch.labels != bench.IGNORE).sum()) == sum(mask[1:]) == turn["end"] - turn["body"]
     assert ids[turn["end"] - 1] == MK["<|im_end|>"] and all(mask[i] == 0 for i in range(turn["body"]))        # no header, no context
+
+
+def test_native_rows_run_by_hand_need_the_slice_receipt(native_standin):
+    d, _ = native_standin
+    with pytest.raises(SystemExit, match="--slice-receipt"):
+        _run(d, "noreceipt", "full", steps=2, receipt=False)
+    assert not (d / "noreceipt" / "model.safetensors").exists()
+
+
+def test_the_heldout_bpb_never_sees_the_padded_head_columns(native_standin, monkeypatch):
+    d, _ = native_standin
+    import types
+    import week2.data as w2data
+    import week2.evaluation as w2eval
+    bundle = ta.build(None).require_bundle()
+    assert bundle.native is not None and bundle.model.head(torch.ones(1, 1, bundle.spec["n_embd"])).shape[-1] == VOCAB > VALID
+    rows = [([1, 2, 3, 4, 5], [2, 3, 4, 5, 6], [1, 1, 1, 1, 1]), ([7, 8, 9], [8, 9, 10], [1, 1, 1])]
+
+    class Windows:
+        pad_id = 0
+        window_slices = [None, None]
+        raw_bytes = 8
+        windows = rows
+
+        def __init__(self, *a, **kw):
+            pass
+    monkeypatch.setattr(w2data, "DocumentWindows", Windows)
+    widths = []
+    real = w2eval.token_nll
+    monkeypatch.setattr(w2eval, "token_nll", lambda logits, targets: (widths.append(logits.shape[-1]), real(logits, targets))[1])
+    cut = sft_g5.forgetting_bpb(bundle, d / "h.jsonl", None, "cpu", 64)
+    assert widths and set(widths) == {VALID}
+    widths.clear()
+    legacy = types.SimpleNamespace(model=bundle.model, spec=bundle.spec, artifacts=bundle.artifacts)      # no native block: the head as it is
+    sft_g5.forgetting_bpb(legacy, d / "h.jsonl", None, "cpu", 64)
+    assert set(widths) == {VOCAB} and cut["val/bpb"] > 0
