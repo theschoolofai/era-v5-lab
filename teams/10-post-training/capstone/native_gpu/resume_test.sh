@@ -1,10 +1,10 @@
 #!/bin/bash
 # resume_test.sh: run A uninterrupted; run B killed (SIGKILL) right after step 1's state is committed, then run again with the same command.
 # State files are hard-linked into keep*/ as they appear (the job deletes its own at the end), only to compare them afterwards.
-export PATH=$HOME/native3090_work/bin:$PATH
-cd ~/native3090_work
+export PATH=$HOME/gpu_work/bin:$PATH
+cd ~/gpu_work
 PY=~/v5bench/.venv-fresh/bin/python
-ARGS="--duplicate-rows $HOME/native3090_work/duplicate_rows.tsv --pos-dim 32 --max-truncated 1.0 --tricks-limit 2"
+ARGS="--duplicate-rows $HOME/gpu_work/duplicate_rows.tsv --pos-dim 32 --max-truncated 1.0 --tricks-limit 2 --min-mixed 2"
 keep() {  # keep OUTDIR KEEPDIR : hard-link states until a stop file appears
   mkdir -p $2
   while [ ! -e $2/.stop ]; do

@@ -16,8 +16,8 @@ import torch
 import yaml
 
 HOME = Path.home()
-REPO = HOME / "native3090"
-W = HOME / "native3090_work"
+REPO = HOME / "gpu_native"
+W = HOME / "gpu_work"
 sys.path[:0] = [str(REPO / "teams/10-post-training/rl-loop"), str(REPO / "teams/10-post-training/capstone")]
 import make_adapter_config as mac  # noqa: E402
 import team5_adapter as ta  # noqa: E402

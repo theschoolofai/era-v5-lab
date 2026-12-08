@@ -30,7 +30,7 @@
   "decoder": "policy",
   "verifier": "stand-in coin (docker stdio runner probed, not used for reward)",
   "optimizer": "adamw fp32 master, objective_v1",
-  "device": "NVIDIA GeForce RTX 3090 24 GB",
+  "device": "one 24 GB GPU",
   "phases_s": {
    "warmup": 139.044,
    "sample": 85.931,

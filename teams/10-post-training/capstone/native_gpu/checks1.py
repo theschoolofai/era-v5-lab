@@ -1,4 +1,4 @@
-"""V3-PT-002 on the RTX 3090: adapter config from the final assets, model construction at the padded width, the checkpoint probe, byte decode
+"""V3-PT-002 on one 24 GB GPU: adapter config from the final assets, model construction at the padded width, the checkpoint probe, byte decode
 and the native valid-vocabulary restriction. Random-init fixture model (see build_run_folder.py); real dictionary, encoder and byte table."""
 import hashlib
 import json
@@ -10,8 +10,8 @@ import torch
 import yaml
 
 HOME = Path.home()
-REPO = HOME / "native3090"
-W = HOME / "native3090_work"
+REPO = HOME / "gpu_native"
+W = HOME / "gpu_work"
 sys.path[:0] = [str(REPO / "teams/10-post-training/rl-loop"), str(REPO / "teams/10-post-training/capstone"), str(REPO / "teams/10-post-training/sft")]
 import make_adapter_config as mac  # noqa: E402
 import team5_adapter as ta  # noqa: E402

@@ -1,4 +1,4 @@
-"""Drive capstone/rl_job_v1.py with --native-config on the 3090: a random-init fixture model at the padded head width, the real final dictionary,
+"""Drive capstone/rl_job_v1.py with --native-config on one 24 GB GPU: a random-init fixture model at the padded head width, the real final dictionary,
 encoder and byte table, fixture tasks with a STAND-IN reward in the training step (a seeded coin: nothing is a result). The docker verifier runner
 (guard, known-answer probe) is the real one.
 
@@ -10,13 +10,13 @@ import sys
 from pathlib import Path
 
 HOME = Path.home()
-REPO = HOME / "native3090"
-W = HOME / "native3090_work"
+REPO = HOME / "gpu_native"
+W = HOME / "gpu_work"
 sys.path[:0] = [str(REPO / "teams/10-post-training/capstone"), str(REPO / "teams/10-post-training/rl-loop"), str(REPO / "teams/10-post-training/rl-data"),
                 str(REPO / "teams/10-post-training/sft")]
 os.environ["G10_STDIO_SECRET_PATHS"] = str(W / "fixture/cc.jsonl")
 import rl_job_v1 as job  # noqa: E402
-# the docker daemon here refuses --memory-swap equal to --memory: ~/native3090_work/bin/docker (first on PATH) passes -1 for it, nothing else changed
+# the docker daemon here refuses --memory-swap equal to --memory: ~/gpu_work/bin/docker (first on PATH) passes -1 for it, nothing else changed
 
 
 out = Path(sys.argv[1])

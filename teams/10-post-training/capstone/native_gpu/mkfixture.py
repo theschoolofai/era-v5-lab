@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-W = Path.home() / "native3090_work" / "fixture"
+W = Path.home() / "gpu_work" / "fixture"
 W.mkdir(parents=True, exist_ok=True)
 STATEMENTS = [
     "Read an integer n and print n + 1.", "Read two integers and print their sum.", "Read a word and print it twice, separated by a space.",

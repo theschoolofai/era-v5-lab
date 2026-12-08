@@ -6,10 +6,10 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path.home() / "native3090/teams/05-architecture/harness"))
+sys.path.insert(0, str(Path.home() / "gpu_native/teams/05-architecture/harness"))
 from week2.artifacts import read_plain_byte_table  # noqa: E402
 
-W = Path.home() / "native3090_work"
+W = Path.home() / "gpu_work"
 T = Path.home() / "e2e/work/out/bt"
 t0 = time.time()
 lengths, data, offsets = read_plain_byte_table(T)
@@ -26,7 +26,7 @@ for b in range(256):
         chars.append(256 + extra)
         extra += 1
 to_char = {b: chr(c) for b, c in zip(alphabet, chars)}
-spec = json.loads((Path.home() / "native3090/teams/03-tokenizer/release/tokenizer.json").read_text(encoding="utf-8"))
+spec = json.loads((Path.home() / "gpu_native/teams/03-tokenizer/release/tokenizer.json").read_text(encoding="utf-8"))
 base = len(spec["model"]["vocab"])
 first, dups = {}, []
 for i, r in enumerate(rows):

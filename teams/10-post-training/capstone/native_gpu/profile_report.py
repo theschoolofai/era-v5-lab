@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 HOME = Path.home()
-REPO = HOME / "native3090"
+REPO = HOME / "gpu_native"
 sys.path.insert(0, str(REPO / "teams/10-post-training/capstone"))
 import native_profile as npf  # noqa: E402
 
@@ -17,15 +17,15 @@ out, label, decoder = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 rows = [json.loads(l) for l in (out / "rl" / "metrics.jsonl").read_text().splitlines() if l.strip()]
 steps = [r for r in rows if "times_s" in r]
 cfg = json.loads(json.dumps(__import__("yaml").safe_load((out / "rl_config.yaml").read_text())))
-man = json.loads((HOME / "native3090_work/run/manifest.json").read_text())
+man = json.loads((HOME / "gpu_work/run/manifest.json").read_text())
 model = man["config"]["model"]
 res = {n: json.loads((out / f"{n}.json").read_text()) for n in ("env", "guard", "pins", "pool", "tricks", "rl") if (out / f"{n}.json").exists()}
 sys.path[:0] = [str(REPO / "teams/10-post-training/rl-loop"), str(REPO / "teams/10-post-training/rl-data"), str(REPO / "teams/10-post-training/sft")]
 import rl_job_v1 as job  # noqa: E402
 from native_protocol import NativeProtocol  # noqa: E402
-nat = NativeProtocol.from_config(__import__("yaml").safe_load((HOME / "native3090_work/native.yaml").read_text()), Path("/"))
+nat = NativeProtocol.from_config(__import__("yaml").safe_load((HOME / "gpu_work/native.yaml").read_text()), Path("/"))
 ids = (out / "train_ids.txt").read_text().split() + (out / "heldout_ids.txt").read_text().split()
-plen = job.prompt_lengths(None, HOME / "native3090_work/fixture/cc.jsonl", ids, native=nat)
+plen = job.prompt_lengths(None, HOME / "gpu_work/fixture/cc.jsonl", ids, native=nat)
 step_s = [r["step_s"] for r in steps]
 q = lambda xs, p: sorted(xs)[min(len(xs) - 1, max(0, round(p * (len(xs) - 1))))]  # nearest rank over the measured steps
 upd = [r for r in steps if r.get("optimizer_stepped")]
@@ -44,7 +44,7 @@ profile_in = {
     "compute_dtype": cfg["train"].get("autocast", "fp32"), "storage_dtype": "float32", "context": model["block_size"],
     "prompt_tokens": max(plen.values()), "action_tokens": cfg["train"]["max_new"], "groups": cfg["train"]["prompts_per_step"], "k": cfg["train"]["k"],
     "decoder": decoder, "verifier": "stand-in coin (docker stdio runner probed, not used for reward)", "optimizer": "adamw fp32 master, objective_v1",
-    "device": "NVIDIA GeForce RTX 3090 24 GB",
+    "device": "one 24 GB GPU",
     "phases_s": {"warmup": round(fixed + max(0.0, rl_total - steps_total - state_s), 3), "sample": sum_t("rollout"), "verify": sum_t("reward"),
                  "rescore": sum_t("old_logprobs"), "update": sum_t("train"), "restart": round(state_s, 3)},
     "accepted_target_tokens": max(trained, 1), "updates": max(len(upd), 1),

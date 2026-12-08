@@ -1,18 +1,18 @@
 # Native RL route on a 24 GB GPU: PT-002 closure run and PT-010 profile (8 Dec 2026)
 
-What this is: the first run of the native RL handoff (V3-PT-002) and the smallest matched throughput profile (V3-PT-010) on one RTX 3090 (24 GB), with the **real** final dictionary (12940dda, 1,287,967 rows), encoder (f88045b1) and plain byte table, and a **randomly initialised small model** at the final padded head width (1,288,064 columns; 97 padded-only). Files: `native_3090/` (scripts, raw results).
+What this is: the first run of the native RL handoff (V3-PT-002) and the smallest matched throughput profile (V3-PT-010) on one 24 GB GPU, with the **real** final dictionary (12940dda, 1,287,967 rows), encoder (f88045b1) and plain byte table, and a **randomly initialised small model** at the final padded head width (1,288,064 columns; 97 padded-only). Files: `native_gpu/` (scripts, raw results).
 
 ## Honest limits (read first)
 - The model is a fixture: random weights (167.6M parameters: 2 layers, n_embd 128, 4 MoE experts, head 1,288,064 x 128), not a trained checkpoint. Its run folder carries a delivery label (`AGREED_BASELINE_RUN`, smoke false), as `test_rl_job_v1.py::_delivery` does, because origin `g5_delivery` is what the native route requires. Nothing here says anything about quality.
 - The `tokenizer.json` is **derived** from the real byte table by the #1510 form-A rule (p1536's entries plus one byte-level piece per new distinct row; 85,488 duplicate rows listed in `duplicate_rows.tsv`), because the delivered one is not on the box. The dictionary, encoder and byte table are the real files.
-- The reward in the training steps is a **stand-in coin** (`--stand-in-reward 0.5`; a hash of seed, prompt ids and completion ids). The docker verifier runner is real (guard known-answer and secret-read attack, no-skill programs) but no task code is scored for reward. The 16 tasks are made up. The verifier phase in the profile is therefore about 0.1 s and says nothing about the real verifier cost.
+- The reward in the training steps is a **stand-in coin** (`--stand-in-reward 0.5`): it hashes (seed, prompt ids, completion ids), so identical samples (also within one group) get identical rewards, and a resumed run sees the same rewards for the same samples. The docker verifier runner is real (guard known-answer and secret-read attack, no-skill programs) but no task code is scored for reward. The 16 tasks are made up. The verifier phase in the profile is therefore about 0.1 s and says nothing about the real verifier cost.
 - A random model never emits a stop token, so every sample runs to `max_new` (truncated share 1.0; `--max-truncated 1.0` lets the job continue). Action lengths are the cap, not a natural length.
-- The docker daemon on the box refuses `--memory-swap` equal to `--memory` once a host wrapper has raised `--memory`; `native_3090/docker_wrapper.sh` (first on PATH) passes `-1` for it. Nothing else of the runner changed.
+- The docker daemon on the box refuses `--memory-swap` equal to `--memory` once a host wrapper has raised `--memory`; `native_gpu/docker_wrapper.sh` (first on PATH) passes `-1` for it. Nothing else of the runner changed.
 - Sampler parity (distribution, gradient, stop) between `policy` and `g5_batch` is **not established**: their sampled ids differ (0 of 10 steps identical) because they consume the random stream differently.
 - One GPU, shared host; the GPU was otherwise idle (about 2.4 GB display memory).
 
 ## PT-002: what ran and what it showed
-Commands (from `native_3090/`): `mkassets.py` (derived tokenizer.json and duplicate_rows.tsv from the real byte table), `build_run_folder.py --out run` (model construction at the padded width, checkpoint, manifest, summary), `checks1.py`, `run_rl.py` (drives `capstone/rl_job_v1.py main()` with `--native-config`), `resume_test.sh`, `compare_states.py`.
+Commands (from `native_gpu/`): `mkassets.py` (derived tokenizer.json and duplicate_rows.tsv from the real byte table), `build_run_folder.py --out run` (model construction at the padded width, checkpoint, manifest, summary), `checks1.py`, `run_rl.py` (drives `capstone/rl_job_v1.py main()` with `--native-config`), `resume_test.sh`, `compare_states.py`.
 
 | check | result |
 |---|---|
@@ -26,6 +26,8 @@ Commands (from `native_3090/`): `mkassets.py` (derived tokenizer.json and duplic
 | one bounded native RL group, update | `rl_job_v1.py` run to the end: guard, pins, pool, tricks, plan, logprob gate (max abs diff 0.0 over 192 tokens), screen, 2 updates with optimizer steps |
 
 **Resume.** Uninterrupted run (A) versus a run killed with SIGKILL right after step 1's state was committed and then started again with the same command (B, "resumed_from state.step000001.pt"): the saved states at step 1 and at step 2 are **identical** (every tensor, optimizer state, python and torch random state, generators, cohort order; only `elapsed_s` differs), and the step records (sampled-ids hash, reward, loss, groups, tokens, optimizer_stepped) are equal at steps 1 and 2:
+
+Raw output: `native_gpu/resume_compare.json`, recovered from the printed output of `compare_states.py` (the 2 GB state files were deleted afterwards, so it was not re-run; the file says so).
 
 ```
 state.step000001: identical true  tensor-hash b4122ccd...   (A == B)
@@ -43,7 +45,7 @@ GPU decoding was repeatable run to run here (two uninterrupted policy runs: 10 o
 Not touched: `sft_job_v1.py` and `dryrun2_dt_compare.py` call `write_config` the old way (no duplicate rows), so they still cannot take a plain byte table folder.
 
 ## PT-010: smallest matched profile
-Record fields per `native_profile.build_profile`: valid/head vocabulary 1,287,967 / 1,288,064; model above; compute dtype bf16 autocast over fp32 weights (fp32 master); context 512; prompt 22 to 27 tokens (mean 23); action cap 64; groups 4 prompts x k 4 per step; verifier stand-in; optimizer AdamW, objective_v1; 10 updates (the job's cap), `--time-sync` on (every phase second is device-synchronised). Raw records: `native_3090/profile_*.json`.
+Record fields per `native_profile.build_profile`: valid/head vocabulary 1,287,967 / 1,288,064; model above; compute dtype bf16 autocast over fp32 weights (fp32 master); context 512; prompt 22 to 27 tokens (mean 23); action cap 64; groups 4 prompts x k 4 per step; verifier stand-in; optimizer AdamW, objective_v1; 10 updates (the job's cap), `--time-sync` on (every phase second is device-synchronised). Raw records: `native_gpu/profile_*.json`.
 
 | cell | decoder | step p50 | step p95 | first step | action tokens/s (steps) | trained targets/s (steps) | per paid second (action / targets) | peak torch / GPU used |
 |---|---|---|---|---|---|---|---|---|
@@ -60,4 +62,4 @@ Phase seconds (sum over the run): policy P1 warmup 139.0 (guard, pins, pool, tri
 **What it implies.** On this model and device the sampler is the cost: 86 of 110 step seconds under `policy` against 23 of 36 under `g5_batch` (3.7x faster sampling, 3.7x faster median step), with 2.8 GiB more peak memory. The head is not the limit at this size (peak 6.6 GiB of 24); the 4.9 GiB logits arithmetic for 1024 positions of the 1,288,064-column head is why `micro_rows` and `head_checkpoint` exist for a larger model. No extrapolation to the real model is made: its width, depth, natural action lengths, real verifier and stop behaviour are all different. The matrix of `native_profile.matrix()` has 8 cells; two were measured here.
 
 ## Reproduce
-On a box with the final assets: `mkassets.py`, `build_run_folder.py --out run`, `mkfixture.py`, then `checks1.py`, `resume_test.sh`, and the profile cells by `run_rl.py OUT --max-truncated 1.0 --tricks-limit 2 --min-mixed 2 --updates 10 --prompts-per-step 4 --max-new 64 --state-every 5 --time-sync [--sampler g5_batch --sampler-max-rows 32 --micro-rows 4]` followed by `profile_report.py OUT LABEL DECODER`. Paths in the scripts are relative to the home folder (`native3090/`: a repo-shaped copy, `native3090_work/`: assets and outputs). Temporary files and checkpoints were deleted afterwards.
+On a box with the final assets: `mkassets.py`, `build_run_folder.py --out run`, `mkfixture.py`, then `checks1.py`, `resume_test.sh`, and the profile cells by `run_rl.py OUT --max-truncated 1.0 --tricks-limit 2 --min-mixed 2 --updates 10 --prompts-per-step 4 --max-new 64 --state-every 5 --time-sync [--sampler g5_batch --sampler-max-rows 32 --micro-rows 4]` followed by `profile_report.py OUT LABEL DECODER`. Paths in the scripts are relative to the home folder (`gpu_native/`: a repo-shaped copy, `gpu_work/`: assets and outputs). Temporary files and checkpoints were deleted afterwards.
