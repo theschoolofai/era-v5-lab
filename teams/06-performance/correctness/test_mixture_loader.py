@@ -1260,3 +1260,8 @@ def test_ld002_an_always_on_group_at_its_cap_drains_its_buffered_windows_before_
     group = sorted({i for g in range(len(loader.always_on)) for i in loader._group_ix[g]})
     last = loader.layout(stop - 1)
     assert last.length[np.isin(last.pack, group)].sum() > 0       # the last legal batch still carries the group's share
+
+
+def test_ld003_a_default_config_keeps_the_config_sha256_of_main(corpus):
+    """The default caps (no on_exhausted) must not move the run identity of existing runs: this hash is the one main computes for the same fixture."""
+    assert ml.MixtureLoader(corpus.config()).config_sha256 == "ac352f62ba57a65ca6cf8807db6cbc725410ee407bea976dd04681333769a743"
