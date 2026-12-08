@@ -961,7 +961,9 @@ class MixtureLoader:
             i = at.get(int(lay.row[j]))
             if i is not None:
                 packs[i].append(self.packs[int(lay.pack[j])])
-        return trainer_batch(batch, T, D, packs)
+        tb = trainer_batch(batch, T, D, packs)
+        tb.stats["global"] = global_cut_counts(lay, self.packs, D)    # all rows of all ranks: the same on every rank
+        return tb
 
     def trainer(self):
         """The Trainer's loader (B, T, extra, rank, world, next, next_batch_id, state_dict, load_state_dict,
@@ -1418,6 +1420,37 @@ def to_trainer_rows(batch, seq_len: int, mtp_depths: int, piece_packs=None):
     return tokens, mask, doc_ids, stats
 
 
+def global_cut_counts(lay, pack_names, mtp_depths: int) -> dict:
+    """{"total": COUNTER_KEYS counts, "by_pack": {pack: PACK_KEYS counts}} of the whole global batch (every row of every
+    rank), from its layout alone. It repeats the cut of to_trainer_rows piece by piece, so on one rank it equals that
+    rank's stats, and on a world its ranks' stats add up to it."""
+    W = lay.stage.seq_len + 1 + mtp_depths
+    total = dict.fromkeys(COUNTER_KEYS, 0)
+    by_pack = {}
+    pos = {}                                           # row -> positions used so far
+    for j in range(len(lay.length)):                   # pieces are in row order, then column order
+        r, n = int(lay.row[j]), int(lay.length[j])
+        at = pos.get(r, 0)
+        c = by_pack.setdefault(pack_names[int(lay.pack[j])], dict.fromkeys(PACK_KEYS, 0))
+        kept, cut_piece = 0, 0
+        if at >= W:
+            cut_piece, take = 1, 0
+        else:
+            take = min(n + 1, W - at)
+            kept = take - 1
+            cut_piece = int(kept < n)
+        pos[r] = at + take
+        for d in (total, c):
+            d["targets_placed"] += n
+            d["targets_kept"] += kept
+            d["targets_cut"] += n - kept
+            d["pieces"] += 1
+            d["pieces_cut"] += cut_piece
+        total["real_positions"] += take
+    total["positions"] = lay.stage.rows * W
+    return {"total": total, "by_pack": by_pack}
+
+
 def trainer_batch(batch, seq_len: int, mtp_depths: int, piece_packs=None) -> TrainerBatch:
     """A TrainerBatch from a mixture batch [rows, 5, seq_len] (this rank's rows). piece_packs: see to_trainer_rows."""
     tokens, mask, doc_ids, stats = to_trainer_rows(batch, seq_len, mtp_depths, piece_packs)
@@ -1432,7 +1465,7 @@ class TrainerView:
     def __init__(self, loader):
         self.loader = loader
         self.rank, self.world = loader.dp_rank, loader.dp_world
-        self.stats = dict.fromkeys(COUNTER_KEYS, 0)      # running totals of this rank's batches (LD-006); saved in state_dict()["trainer"]["counters"]
+        self.stats = dict.fromkeys(COUNTER_KEYS, 0)      # running totals of the global batches (all ranks, LD-006); saved in state_dict()["trainer"]["counters"]
         self.by_pack = {}                                # pack -> its PACK_KEYS totals
 
     def by_language(self) -> dict:
@@ -1461,9 +1494,10 @@ class TrainerView:
 
     def next(self) -> TrainerBatch:
         b = self.loader.next_trainer()
+        g = b.stats["global"]                            # the whole global batch, so every rank holds the same totals (LD-006)
         for k in COUNTER_KEYS:
-            self.stats[k] += b.stats[k]
-        for p, c in b.stats.get("by_pack", {}).items():
+            self.stats[k] += g["total"][k]
+        for p, c in g["by_pack"].items():
             t = self.by_pack.setdefault(p, dict.fromkeys(PACK_KEYS, 0))
             for k in PACK_KEYS:
                 t[k] += c[k]

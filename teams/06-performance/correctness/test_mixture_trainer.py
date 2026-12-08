@@ -397,3 +397,48 @@ def test_ld006_a_state_without_counters_starts_from_zero(tmp_path):
     b = _short_view(c)
     b.load_state_dict(saved)
     assert all(v == 0 for v in b.stats.values()) and b.by_pack == {}
+
+
+def _world_view(c, rank, world):
+    return ml.MixtureLoader(_cfg(c, (0, 8, 6, 0)), dp_rank=rank, dp_world=world).trainer()
+
+
+def _counters(t):
+    return t.state_dict()["trainer"]["counters"]
+
+
+def test_ld006_counters_are_global_and_the_same_on_every_rank(tmp_path):
+    """The counters count the whole global batch: every rank holds the same dict, equal to the world-1 dict, and a world-1 state
+    loaded on both ranks of world 2 resumes to the uninterrupted totals. (An uneven row split is refused by the loader, so it has no case.)"""
+    c = _corpus(tmp_path, (1, 2, 3, 9))
+    one = _world_view(c, 0, 1)
+    for _ in range(8):
+        one.next()
+    ranks = [_world_view(c, r, 2) for r in range(2)]
+    for _ in range(8):
+        for t in ranks:
+            t.next()
+    assert _counters(ranks[0]) == _counters(ranks[1]) == _counters(one)             # (a) and (b)
+    assert _counters(one)["total"]["targets_cut"] > 0
+    first = _world_view(c, 0, 1)
+    for _ in range(4):
+        first.next()
+    saved = json.loads(json.dumps(first.state_dict()))
+    resumed = [_world_view(c, r, 2) for r in range(2)]
+    for t in resumed:
+        t.load_state_dict(saved)
+        assert _counters(t) == _counters(first)
+    for _ in range(4):
+        for t in resumed:
+            t.next()
+    assert _counters(resumed[0]) == _counters(resumed[1]) == _counters(one)         # (c)
+    _check_counts(_counters(resumed[1]))
+
+
+def test_ld006_the_global_counts_equal_the_sum_of_the_rank_counts(tmp_path):
+    c = _corpus(tmp_path, (1, 2, 3, 9))
+    ranks = [_world_view(c, r, 2) for r in range(2)]
+    for _ in range(5):
+        bs = [t.next() for t in ranks]
+        for k in ml.COUNTER_KEYS:
+            assert sum(b.stats[k] for b in bs) == bs[0].stats["global"]["total"][k]
