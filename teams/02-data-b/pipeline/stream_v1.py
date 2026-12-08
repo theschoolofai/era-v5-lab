@@ -852,12 +852,28 @@ def _pilot_attempt(admission, pilot_ledger, part):
             pl.attempt(pilot_ledger, pk["dataset_id"], f"{f.get('name')}:{f.get('sha256')}")
 
 
-def _charge_pilot(admission, pilot_ledger, pid, pins):
+def _pilot_identity(part, pins):
+    """What a charge is for: the source files and the pins (cleaner, dictionary, encoder, tokenizer) the tokens were made with."""
+    return hashlib.sha256(json.dumps({"pins": pins.get("pins"), "files": sorted(str(f.get("sha256")) for f in part["files"])}, sort_keys=True).encode()).hexdigest()
+
+
+def _charge_pilot(admission, pilot_ledger, part, pins):
+    pid = part["part"]
     pk = _pilot_info(admission, pilot_ledger, pid)
     if pk:
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
         import pilot_ledger as pl
-        pl.charge_tokens(pilot_ledger, pk["dataset_id"], pid, pins["counts"].get("tokens", 0), pk.get("ceiling_tokens"))
+        pl.charge_tokens(pilot_ledger, pk["dataset_id"], pid, pins["counts"].get("tokens", 0), pk.get("ceiling_tokens"), _pilot_identity(part, pins))
+
+
+def _pilot_exhausted(admission, pilot_ledger, pid):
+    """True when this part belongs to a PILOT dataset whose token ceiling is already used: it is not downloaded or encoded (V3-PK-004)."""
+    pk = _pilot_info(admission, pilot_ledger, pid)
+    if not pk or pk.get("ceiling_tokens") is None:
+        return False
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+    import pilot_ledger as pl
+    return pl.exhausted(pilot_ledger, pk["dataset_id"], pk["ceiling_tokens"])
 
 
 def check_admission(queue, manifest):
@@ -2123,6 +2139,9 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                                 reusable.add(p["part"])
                     shutil.rmtree(work / p["part"], ignore_errors=True)  # done by any worker: a leftover raw goes
                     continue
+                if _pilot_exhausted(admission, pilot_ledger, p["part"]):
+                    log(f"pilot token ceiling reached: {p['part']} is not downloaded")   # V3-PK-004: no paid work for a part whose publication would be refused
+                    continue
                 todo.append(p)
             if unusable and not stale:
                 for held in list(claims.held):
@@ -2148,7 +2167,10 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                 except Exception as e:
                     raw = e
                 if i + 1 < len(todo):  # part N+1 downloads while part N is processed
-                    nxt = pool.submit(_download_state, todo[i + 1], work, store, fetcher, claims, dl)
+                    if _pilot_exhausted(admission, pilot_ledger, todo[i + 1]["part"]):
+                        nxt = pool.submit(lambda: ClaimedElsewhere("pilot token ceiling reached"))   # not downloaded; the loop skips it
+                    else:
+                        nxt = pool.submit(_download_state, todo[i + 1], work, store, fetcher, claims, dl)
                 if isinstance(raw, (ClaimedElsewhere, ClaimLost, PartDone)):
                     if isinstance(raw, PartDone):
                         counts["skipped"] += 1
@@ -2171,6 +2193,11 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     else:
                         log(f"could not claim {pid} (try {claim_errors[pid]} of {CLAIM_ERROR_LIMIT}): {raw}")
                     continue
+                if not isinstance(raw, Exception) and _pilot_exhausted(admission, pilot_ledger, pid):
+                    shutil.rmtree(pwork, ignore_errors=True)   # V3-PK-004: the prefetched part is dropped before any encoding (the overshoot is at most this one part)
+                    _release(claims, pid, log)
+                    log(f"pilot token ceiling reached: {pid} is dropped before processing")
+                    continue
                 worked = True
                 state = _state(store, pid)
                 try:
@@ -2181,7 +2208,7 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     inputs = input_sha256s(part, raw)  # before the stages, which could change their {in}
                     out = run_stages(part, raw, pwork, stages, limits=stage_limits_cfg)
                     pins = record(out)  # condition 2: a part whose outputs lack a pin fails here, before any upload
-                    _charge_pilot(admission, pilot_ledger, pid, pins)  # V2-PK-006: kept native tokens against the pilot's token ceiling
+                    _charge_pilot(admission, pilot_ledger, part, pins)  # V2-PK-006: kept native tokens against the pilot's token ceiling
                     _renew(claims, pid, "processed, before upload")
                     store.put_json(f"state/{pid}.json", dict(state, status="processed", updated=now()))
                     attempt = f"{claims.run[:12]}-{int(state.get('attempt', 0)):03d}"

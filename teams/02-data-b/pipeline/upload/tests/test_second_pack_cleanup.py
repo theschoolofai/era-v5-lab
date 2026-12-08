@@ -140,3 +140,34 @@ def test_a_run_is_refused_when_the_free_space_minus_the_reserve_cannot_hold_it(t
     r = sh(f'require_headroom "{tmp_path}" 1000; echo rc=$?', RESERVE_KB=10**12)
     assert "refused" in r.stdout
     assert sh(f'require_headroom "{tmp_path}" 1000', RESERVE_KB=0).returncode == 0
+
+
+def test_v3_pk006_a_second_live_owner_is_refused_and_the_first_lease_is_unchanged(tmp_path):
+    d = tmp_path / "run"
+    first = subprocess.Popen(["sleep", "30"])
+    try:
+        r = sh(f'acquire_run_lease "{d}" {first.pid}; cat "{d}/LEASE" > "{tmp_path}/before"; (acquire_run_lease "{d}"; echo second_rc=$?) || true; cat "{d}/LEASE" > "{tmp_path}/after"; test -f "{d}/STATE" && echo state_written_by_second || echo no_state_from_second')
+        assert "second_rc=1" in r.stdout and "owned by a live run" in r.stdout and "no_state_from_second" in r.stdout
+        assert (tmp_path / "before").read_text() == (tmp_path / "after").read_text()
+    finally:
+        first.kill()
+
+
+def test_v3_pk006_a_stale_owner_is_recovered_once_and_an_old_owner_cannot_remove_the_new_lease(tmp_path):
+    d = tmp_path / "run"
+    d.mkdir()
+    (d / "LEASE").write_text(f"999999 {os.uname().nodename} {NOW} oldtoken\n")        # a dead pid on this host
+    r = sh(f'acquire_run_lease "{d}" && echo acquired; OLD_TOKEN=$RUN_LEASE_TOKEN; '
+           f'printf "%s %s %s %s\\n" 4242 "$(hostname)" 1 othertoken > "{d}/LEASE"; _release_lease; test -f "{d}/LEASE" && echo kept_new_owner_lease')
+    assert "acquired" in r.stdout and "kept_new_owner_lease" in r.stdout
+    assert any(p.name.startswith("LEASE.stale.") for p in d.iterdir())
+
+
+def test_v3_pk006_an_early_exit_after_acquisition_records_a_terminal_state_and_keeps_the_work(tmp_path):
+    d = tmp_path / "run"
+    (d / "work").mkdir(parents=True)
+    (d / "work" / "raw.bin").write_bytes(b"x")
+    r = sh(f'acquire_run_lease "{d}"; exit 7')
+    assert r.returncode == 7
+    assert (d / "STATE").read_text().split()[0] == "failed" and (d / "STATE").read_text().split()[2] == "7"
+    assert (d / "work" / "raw.bin").exists() and not (d / "LEASE").exists()

@@ -25,12 +25,33 @@ lease_live() {  # lease_live RUN_DIR -> 0 when the run may still be working (or 
   kill -0 "$pid" 2>/dev/null
 }
 
-acquire_run_lease() {  # acquire_run_lease RUN_DIR [PID]: call at the start of a run; fails when a pruner holds the folder
-  local d=$1 pid=${2:-$$}
+acquire_run_lease() {  # acquire_run_lease RUN_DIR [PID]: exclusive. Fails (and changes nothing) when another live owner holds LEASE or a pruner holds the folder.
+  # V3-PK-006: LEASE is created with noclobber (atomic create-if-absent) and carries an owner token; only that token may release it.
+  local d=$1 pid=${2:-$$} token tmp
   mkdir -p "$d"
-  printf '%s %s %s\n' "$pid" "$(hostname)" "$(_now)" > "$d/LEASE.tmp.$$" && mv -f "$d/LEASE.tmp.$$" "$d/LEASE"
-  rm -f "$d/STATE"                                   # a run that starts again is no longer finished
+  token="$$.$(_now).$RANDOM$RANDOM"
+  if [ -e "$d/LEASE" ]; then
+    if lease_live "$d"; then log "refused: $d is owned by a live run (LEASE: $(cat "$d/LEASE" 2>/dev/null)); not changed"; return 1; fi
+    # a stale owner (dead pid on this host): fenced recovery. The first process to move the stale LEASE aside wins; a second one finds no LEASE to move and then loses the create below.
+    tmp="$d/LEASE.stale.$token"
+    if ! mv "$d/LEASE" "$tmp" 2>/dev/null; then log "refused: $d lease changed while recovering"; return 1; fi
+    log "recovered a stale lease of $d (kept as $(basename "$tmp"))"
+  fi
+  if ! ( set -o noclobber; printf '%s %s %s %s\n' "$pid" "$(hostname)" "$(_now)" "$token" > "$d/LEASE" ) 2>/dev/null; then
+    log "refused: $d was taken by another run first"; return 1
+  fi
   if [ -d "$d/.prune.lock" ]; then rm -f "$d/LEASE"; log "refused: $d is being pruned by another process"; return 1; fi
+  RUN_LEASE_TOKEN=$token; RUN_LEASE_DIR=$d
+  rm -f "$d/STATE"                                   # a run that starts again is no longer finished
+  trap '_lease_exit_trap $?' EXIT                    # an early failure after acquisition still records a terminal state
+}
+
+_lease_owned() { [ -n "${RUN_LEASE_DIR:-}" ] && [ -f "$RUN_LEASE_DIR/LEASE" ] && [ "$(awk '{print $4}' "$RUN_LEASE_DIR/LEASE" 2>/dev/null)" = "${RUN_LEASE_TOKEN:-none}" ]; }
+_release_lease() { if _lease_owned; then rm -f "$RUN_LEASE_DIR/LEASE"; fi; }   # an old or losing owner never removes a new owner's lease
+_lease_exit_trap() {  # the process ends while it still owns the lease and wrote no terminal state: record failure, keep every recoverable output
+  local rc=$1
+  if _lease_owned && [ -z "$(_state_word "$RUN_LEASE_DIR")" ]; then _write_state "$RUN_LEASE_DIR" failed "${rc:-1}"; fi
+  _release_lease
 }
 
 require_headroom() {  # require_headroom DIR NEED_KB: refuse to start when free space minus RESERVE_KB cannot hold the run
@@ -53,10 +74,10 @@ cleanup_run() {  # cleanup_run RC WORK_ROOT QUEUE_ALL OUT_BASE
   local rc=$1 work=$2 queue_all=$3 out_base=${4%/} keep=${KEEP_FAILED_RUNS:-2} ttl=${RETENTION_SECS:-604800} maxkb=${MAX_FAILED_KB:-209715200}
   if [ "$rc" -eq 0 ]; then
     rm -rf "$work" "$queue_all"
-    _write_state "$out_base" done 0; rm -f "$out_base/LEASE"
+    _write_state "$out_base" done 0; RUN_LEASE_DIR=${RUN_LEASE_DIR:-$out_base}; _release_lease
     return 0
   fi
-  _write_state "$out_base" failed "$rc"; rm -f "$out_base/LEASE"
+  _write_state "$out_base" failed "$rc"; RUN_LEASE_DIR=${RUN_LEASE_DIR:-$out_base}; _release_lease
   log "exit code $rc: kept $work and $queue_all for recovery (bounded: $keep failed runs, $((maxkb / 1024 / 1024)) GB, retention ${ttl}s)"
   local runs_dir; runs_dir=$(dirname "$out_base")
   local d n=0 now total_kb=0 kb; now=$(_now)
