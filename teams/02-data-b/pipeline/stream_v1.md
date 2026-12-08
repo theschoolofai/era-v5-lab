@@ -247,7 +247,7 @@ are not in the file: no part manifest records them yet. The file's `to_add` line
 `done_record()` called without the expected pins (Team 1's store checks) checks only the format, as before.
 A part that already has a done marker is skipped only when the marker records the same two pins. A marker with another
 value, or none (a store of a rehearsal before Lab 6), stops the run with exit 2 before it claims anything: a store
-holds one pinned configuration, so a run with cleaner v1.4 (#1450) needs a new store (patilvijay23 on #1502). `pins_v1.json` names cleaner v1.4 (`6af615c1…`) from the pin move on; the cleaner v1.3 values in the examples below are the corpus-v1 run of record.
+holds one pinned configuration, so a run with cleaner v1.4 (#1450) needs a new store (patilvijay23 on #1502).
 
 The piece's sha256 of a `.txt` part (TSAI on #1511): Team 4's converter (`teams/04-ke2/txt_pieces/txt_to_part.py`) writes
 `piece_sha256`, the sha256 of the byte-range piece's own bytes as downloaded, into its claim; `clean_job.py` keeps it in
@@ -277,6 +277,12 @@ the repository root, on a laptop CPU, with Team 1's code on main:
 measurement): its peak memory stays flat at 0.5 to 0.6 GB, where the whole-file read peaked at 2.6 to 10.3 GB on 0.1
 to 0.5 GB synthetic files (`mem_check_hub_to_part.py`). The part has the same columns, rows and `doc_id` in the same
 order, but more row groups, so a different sha256 from the run below, which used the whole-file read.
+
+A batch is also capped at 64 MiB of uncompressed rows, by the file's row-group sizes (`batch_rows_for`): a file with
+long rows is read in fewer rows per batch, and a file with short rows is read as before, with the same part sha256.
+On synthetic 46 KB texts the peak was 2.3 GB at 9,000 rows per batch and 0.7 GB with the cap (1,455 rows per batch),
+with the same columns, rows and `doc_id` (`mem_check_long_docs.py`). The part is written to `<part>.tmp` and renamed
+when it is complete, so a kill mid-write leaves no part without a footer under its own name.
 
 ```bash
 python3 -I teams/02-data-b/pipeline/stream_v1.py make-queue --source-list teams/02-data-b/supply/source_list_v1_files.csv \
@@ -412,10 +418,12 @@ folder (no network except a server on 127.0.0.1, no AWS). They cover:
   and a pack in two lanes are refused, with no queue written; the queue passes the sharded global dedup's own
   `read_lanes` (#1456), which refuses a queue made without `--lanes`.
 
-`python3 test_hub_to_part_v1.py`: 3 tests of the first stage of a real part: the week-1 columns, the text byte for
+`python3 test_hub_to_part_v1.py`: 8 tests of the first stage of a real part: the week-1 columns, the text byte for
 byte (with a ZWJ and a ZWNJ), the claim's sha256, bytes and rows; a Hub `test` folder becomes `heldout`; a bad part id
 and a row without text stop the stage and leave no part file; read in batches, with row groups larger and smaller than
-a batch, the part has the columns, rows and `doc_id` of a whole-file read.
+a batch, the part has the columns, rows and `doc_id` of a whole-file read; long rows are read in fewer rows per
+batch and give the same rows, and a file of short rows keeps the row limit; the part is written whole or not at all (a
+failed rename, an interrupt and a SIGKILL mid-write leave no part under its own name).
 
 ## Files
 
@@ -430,8 +438,9 @@ a batch, the part has the columns, rows and `doc_id` of a whole-file read.
 | `stages_fw2_part_f2.json` | the same with Team 1's per-part F2 (set v3.2) between clean and shards |
 | `hub_to_part_v1.py` | the first of those stages: a raw Hub file to one week-1-schema part and its part claim |
 | `test_stream_v1.py` | 198 tests |
-| `test_hub_to_part_v1.py` | 3 tests |
+| `test_hub_to_part_v1.py` | 8 tests |
 | `mem_check_hub_to_part.py` | the peak memory of `hub_to_part_v1.py` before and after the batches, on synthetic files |
+| `mem_check_long_docs.py` | the peak memory of `hub_to_part_v1.py` with and without the byte cap on a batch, on synthetic files with long texts |
 
 
 ## Shard numbers (TSAI decision, 4 Dec; revised 5 Dec after Team 2 and Team 6 review)
