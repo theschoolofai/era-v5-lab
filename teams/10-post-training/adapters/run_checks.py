@@ -1138,7 +1138,37 @@ def _():
 
 @check("LOAD-03")
 def _():
-    return missing("epoch_accounting and rank_step_check: a per-epoch report of repeated and pending windows at the end of a finite dataset and a rank step-count equality check (MixtureLoader stops with CapReached but no report counts repeats or drops)")
+    if (m := _need_loader()):
+        return m
+    n = 20
+    l = _make_loader()
+    if not (hasattr(l, "epoch_accounting") and hasattr(l, "rank_step_check")):
+        return missing("MixtureLoader.epoch_accounting and rank_step_check (per-epoch repeated and pending windows, rank step-count equality)")
+    for _ in range(n):
+        l.next()
+    acc = l.epoch_accounting(n)
+    placed = np.zeros(len(l.packs), dtype=np.int64)
+    capacity = 0
+    for b in range(n):                                    # an independent count from the laid-out pieces
+        lay = l.layout(b)
+        placed += np.bincount(lay.pack, weights=lay.length, minlength=len(l.packs)).astype(np.int64)
+        capacity += lay.stage.tokens
+    tot = sum(v["placed"] for v in acc["packs"].values())
+    consistent = ([acc["packs"][p]["placed"] for p in l.packs] == placed.tolist() and tot == acc["real_tokens"] == int(placed.sum())
+                  and acc["capacity_tokens"] == capacity and acc["padding_tokens"] == capacity - tot >= 0)
+    repeats = all(v["repeated"] == max(0, v["placed"] - v["supply"]) for v in acc["packs"].values())
+    steps = {w: l.rank_step_check(w, 5) for w in (2, 4)}
+    real = {}
+    for w in (2, 4):
+        shapes = [[tuple(_make_loader(dp_rank=r, dp_world=w).batch(b).shape) for b in range(5)] for r in range(w)]
+        real[w] = all(s_ == shapes[0] for s_ in shapes) == steps[w]["equal_shapes"] and steps[w]["rows_per_rank"] == shapes[0][0][0]
+    worst = max(v["passes"] for v in acc["packs"].values())
+    rep, pend = sum(v["repeated"] for v in acc["packs"].values()), acc["pending_tokens"]
+    ok = consistent and repeats and all(real.values()) and all(s_["equal_shapes"] for s_ in steps.values())
+    return ("PASS" if ok else "FAIL", f"MixtureLoader.epoch_accounting after {n} batches: capacity {acc['capacity_tokens']} tokens = real {acc['real_tokens']} + padding {acc['padding_tokens']}, "
+                                      f"per-pack placed tokens equal an independent count from the layouts ({consistent}); highest pass count {worst:.4f} of a pack, repeated tokens beyond one pass {rep}; "
+                                      f"pending windows (pulled, not placed: the tail dropped if the run stopped now) {pend} tokens. rank_step_check agrees with real per-rank loaders: world 2 {real[2]}, world 4 {real[4]}. "
+                                      f"Scope: the lane shards are far from one epoch, so a repeat is exercised by the loader's own test (linked proof)")
 
 
 @check("LOAD-04")
@@ -1240,6 +1270,7 @@ LINKED_PROOF: dict[str, tuple[str, str]] = {
     "DATA-01": ("small-model-cpu", "sft/test_when2call.py::test_pinned_rows_through_record_readback_collator_and_one_optimizer_step"),
     "RL-02": ("fake-backend", "rl-loop/test_reason_bucket.py::test_reason_bucket_uses_the_classifier"),
     "RL-14": ("small-model-cpu", "rl-loop/test_retry_ledger.py::test_the_trainer_rescored_infrastructure_failures_and_wrote_the_audit"),
+    "LOAD-03": ("small-model-cpu", "../06-performance/correctness/test_mixture_epoch_accounting.py::test_a_tiny_pack_is_repeated_and_the_repeat_is_counted"),
 }
 
 
