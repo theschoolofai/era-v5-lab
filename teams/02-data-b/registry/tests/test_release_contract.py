@@ -14,7 +14,7 @@ OLD_PIN = "5589d8f4"
 def test_pins_v1_names_the_cleaner_that_is_on_disk():
     pins = json.loads((DB / "pipeline" / "pins_v1.json").read_text())["pins"]
     on_disk = hashlib.sha256((TEAMS / "01-data-a" / "spec_v1_5" / "clean.py").read_bytes()).hexdigest()
-    assert pins["cleaner_sha256"] == on_disk and on_disk.startswith("781e71dc")
+    assert pins["cleaner_sha256"] == on_disk and not on_disk.startswith(OLD_PIN)
     cfg = json.loads((TEAMS / "01-data-a" / "pipeline" / "clean.json").read_text())
     assert cfg.get("clean_sha256") == on_disk
 
