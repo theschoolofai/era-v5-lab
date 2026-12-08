@@ -1138,9 +1138,119 @@ def stage_env(part):
     return env
 
 
-def run_stages(part, raw, work, stages, python=sys.executable):
-    """Run the stages in order; returns the last stage's output folder."""
+class StageTimeout(RuntimeError):
+    """A stage ran past its deadline, or made no progress for the stall limit. Its whole process group was ended."""
+
+
+DEFAULT_STAGE_MIN_S = 7200          # a stage may always run this long (V2-LD-009)
+DEFAULT_STAGE_MIN_BYTES_PER_S = 20_000   # the slowest rate a healthy stage keeps: the deadline grows with the part's input bytes
+DEFAULT_STAGE_STALL_S = 1800        # no growth of the stage's log or output folder for this long: the stage is blocked
+STAGE_GRACE_S = 10                  # SIGTERM first, SIGKILL after this many seconds
+_LIVE_GROUPS = set()                # process groups of running stages: the worker's SIGTERM handler ends them
+_LIVE_GROUPS_LOCK = threading.Lock()
+
+
+def _pdeathsig():
+    """In the child: if the worker dies (even by SIGKILL) the kernel ends the stage (Linux only)."""
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 15)  # PR_SET_PDEATHSIG, SIGTERM
+    except Exception:
+        pass
+
+
+def kill_group(pgid, grace=STAGE_GRACE_S):
+    """End every process of a process group: SIGTERM, wait up to `grace` s, then SIGKILL. Returns when the group is gone."""
+    import signal
+    for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5)):
+        try:
+            os.killpg(pgid, sig)
+        except (ProcessLookupError, PermissionError):
+            return
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
+            try:
+                os.killpg(pgid, 0)
+            except (ProcessLookupError, PermissionError):
+                return
+            time.sleep(0.05)
+
+
+def kill_live_groups():
+    with _LIVE_GROUPS_LOCK:
+        groups = list(_LIVE_GROUPS)
+    for g in groups:
+        kill_group(g, grace=3)
+
+
+def _tree_bytes(path):
+    n = 0
+    for root, _dirs, files in os.walk(path):
+        for f in files:
+            try:
+                n += os.lstat(os.path.join(root, f)).st_size
+            except OSError:
+                pass
+    return n
+
+
+def _input_bytes(raw):
+    raw = Path(raw)
+    return raw.stat().st_size if raw.is_file() else _tree_bytes(raw) if raw.exists() else 0
+
+
+def stage_limits(stage, input_bytes, limits=None):
+    """(deadline_s, stall_s) of one stage. A stage entry may set timeout_s and stall_s; else `limits` ({min_s, min_bytes_per_s, stall_s}),
+    else the defaults: max(min_s, input_bytes / min_bytes_per_s) and the stall limit."""
+    lim = {**dict(min_s=DEFAULT_STAGE_MIN_S, min_bytes_per_s=DEFAULT_STAGE_MIN_BYTES_PER_S, stall_s=DEFAULT_STAGE_STALL_S), **(limits or {})}
+    deadline = float(stage["timeout_s"]) if stage.get("timeout_s") else max(float(lim["min_s"]), input_bytes / float(lim["min_bytes_per_s"]))
+    return deadline, float(stage.get("stall_s") or lim["stall_s"])
+
+
+def run_stage_process(cmd, log_path, out, env, deadline_s, stall_s, name="stage", poll=0.2, grace=STAGE_GRACE_S):
+    """Run one stage command in its own process group, with a deadline and a no-progress watchdog. On a timeout the whole
+    group (the stage and every descendant) is ended, SIGTERM then SIGKILL, and StageTimeout is raised. Returns the exit code."""
+    with open(log_path, "w", encoding="utf-8") as log:
+        proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True, preexec_fn=_pdeathsig)
+        pgid = proc.pid
+        with _LIVE_GROUPS_LOCK:
+            _LIVE_GROUPS.add(pgid)
+        try:
+            t0 = last_change = time.monotonic()
+            last_sig, next_probe = None, t0
+            while True:
+                try:
+                    return proc.wait(timeout=poll)
+                except subprocess.TimeoutExpired:
+                    pass
+                now_ = time.monotonic()
+                if now_ >= next_probe:
+                    next_probe = now_ + max(min(stall_s / 4, 5.0), poll)
+                    sig = (os.path.getsize(log_path), _tree_bytes(out))
+                    if sig != last_sig:
+                        last_sig, last_change = sig, now_
+                why = (f"ran past its deadline of {deadline_s:g} s" if now_ - t0 > deadline_s else
+                       f"made no progress for {stall_s:g} s (log and output folder did not grow)" if now_ - last_change > stall_s else None)
+                if why:
+                    kill_group(pgid, grace)
+                    proc.wait()
+                    raise StageTimeout(f"stage {name} {why}; its process group was ended (log {Path(log_path).name})")
+        finally:
+            with _LIVE_GROUPS_LOCK:
+                _LIVE_GROUPS.discard(pgid)
+            try:  # a stage that exited but left descendants: end them too
+                os.killpg(pgid, 0)
+                kill_group(pgid, grace=2)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+
+def run_stages(part, raw, work, stages, python=sys.executable, limits=None):
+    """Run the stages in order; returns the last stage's output folder. Each stage runs in its own process group with a
+    deadline (size-aware) and a no-progress watchdog (V2-LD-009): a blocked stage is ended with all its descendants and
+    StageTimeout (a RuntimeError) is raised, so the part fails and its claim is released by the caller."""
     src = raw
+    nbytes = _input_bytes(raw)
     claim = str(make_claim(part, raw, work)) if any("{claim}" in a for st in stages for a in st["cmd"]) else ""
     for i, st in enumerate(stages):
         out = work / f"{i:02d}-{st['name']}"
@@ -1149,10 +1259,13 @@ def run_stages(part, raw, work, stages, python=sys.executable):
             raise QueueRefused(f"{part['part']} has no first_shard: this queue was made before shard-number blocks. Make the queue again.")
         cmd = [fill(a, {"{in}": str(src), "{out}": str(out), "{part}": part["part"], "{python}": python,
                         "{claim}": claim, "{first_shard}": str(part["first_shard"]) if "first_shard" in part else "0", "{max_shards}": str(part.get("max_shards", SHARD_BLOCK)), "{here}": str(HERE)}) for a in st["cmd"]]
-        with open(work / f"{i:02d}-{st['name']}.log", "w", encoding="utf-8") as log:
-            r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=stage_env(part))
-        if r.returncode != 0:
-            raise RuntimeError(f"{part['part']}: stage {st['name']} exited {r.returncode} (log {log.name})")
+        deadline, stall = stage_limits(st, nbytes, limits)
+        lp = work / f"{i:02d}-{st['name']}.log"
+        rc = run_stage_process(cmd, lp, out, stage_env(part), deadline, stall, name=f"{part['part']}:{st['name']}",
+                               **({"poll": limits["poll"]} if limits and "poll" in limits else {}),
+                               **({"grace": limits["grace"]} if limits and "grace" in limits else {}))
+        if rc != 0:
+            raise RuntimeError(f"{part['part']}: stage {st['name']} exited {rc} (log {lp.name})")
         src = out
     return src
 
@@ -1915,7 +2028,7 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                 idle_shutdown=DEFAULT_IDLE_SHUTDOWN, poll=30, on_idle=None, clock=time.monotonic, sleep=time.sleep, log=print,
                 worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None,
                 expected=None, accept_unfingerprinted_done=False, admission=None, pilot_ledger=None, code=None, verify_dir=None,
-                verify_ttl=DEFAULT_VERIFY_TTL, _run_id=None, _locks=None):
+                verify_ttl=DEFAULT_VERIFY_TTL, stage_limits_cfg=None, _run_id=None, _locks=None):
     """Process every part of the queue that has no done marker, then wait for new parts; stop after idle_shutdown
     seconds with nothing to do. A part is claimed (claims/<part>.json) before its download; a part claimed by another
     worker is skipped and looked at again on the next pass. A part whose download fails is put back and tried again
@@ -2066,7 +2179,7 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     _renew(claims, pid, "start")  # the part may have waited in the prefetch slot behind another
                     _pilot_attempt(admission, pilot_ledger, part)  # V2-PK-006: a retry is cost, never new supply
                     inputs = input_sha256s(part, raw)  # before the stages, which could change their {in}
-                    out = run_stages(part, raw, pwork, stages)
+                    out = run_stages(part, raw, pwork, stages, limits=stage_limits_cfg)
                     pins = record(out)  # condition 2: a part whose outputs lack a pin fails here, before any upload
                     _charge_pilot(admission, pilot_ledger, pid, pins)  # V2-PK-006: kept native tokens against the pilot's token ceiling
                     _renew(claims, pid, "processed, before upload")
@@ -2096,6 +2209,10 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     shutil.rmtree(pwork, ignore_errors=True)
                     log(f"stopped {pid}: {e}")
                 except Exception as e:
+                    if isinstance(e, StageTimeout):  # recorded before the lease is released: the cost ledger is the work folder's stage_timeouts.jsonl
+                        counts["timed_out"] = counts.get("timed_out", 0) + 1
+                        with open(work / "stage_timeouts.jsonl", "a", encoding="utf-8") as led:
+                            led.write(json.dumps({"part": pid, "at": now(), "worker": claims.worker, "try": tries.get(pid, 0) + 1, "error": str(e)[:300]}, sort_keys=True) + "\n")
                     store.put_json(f"state/{pid}.json", dict(state, status="failed", error=str(e)[:500], updated=now()))
                     tries[pid] = tries.get(pid, 0) + 1
                     if not isinstance(raw, Exception) or tries[pid] > part_retries:
@@ -2315,6 +2432,9 @@ def main(argv=None):
                    "trusted at restart (default 3600): workers on a node check each completed part's objects once, not once per worker")
     r.add_argument("--reverify", action="store_true", help="ignore the verification receipts: read every completed object back at start")
     r.add_argument("--dry-run", action="store_true")
+    r.add_argument("--stage-min-seconds", type=float, default=DEFAULT_STAGE_MIN_S, help="every stage may run at least this long (default 7200); the deadline is max(this, input bytes / --stage-min-bytes-per-s)")
+    r.add_argument("--stage-min-bytes-per-s", type=float, default=DEFAULT_STAGE_MIN_BYTES_PER_S, help="the slowest input rate a healthy stage keeps (default 20000): sets the size-aware deadline")
+    r.add_argument("--stage-stall-seconds", type=float, default=DEFAULT_STAGE_STALL_S, help="a stage whose log and output folder do not grow for this long is ended with its process group (default 1800)")
     r.add_argument("--show-commands", action="store_true", help="with --dry-run: also print every stage command for every part, with the folders filled in")
     a = ap.parse_args(argv)
     if a.cmd == "make-queue":
@@ -2369,6 +2489,8 @@ def main(argv=None):
         return 0
     if a.claim_ttl <= 0:
         ap.error("--claim-ttl must be more than 0 seconds")
+    if min(a.stage_min_seconds, a.stage_min_bytes_per_s, a.stage_stall_seconds) <= 0:
+        ap.error("--stage-min-seconds, --stage-min-bytes-per-s and --stage-stall-seconds must be more than 0")
     spec_file = json.loads(Path(a.stages).read_text(encoding="utf-8"))
     stages = spec_file["stages"]
     try:
@@ -2398,6 +2520,13 @@ def main(argv=None):
               "can be taken over. (A longer idle shutdown is needed but not enough: if the last holder dies late in this "
               "worker's idle window, its parts are listed in the summary as claimed by another worker, and a worker "
               "must be run again.)", file=sys.stderr)
+    import signal
+
+    def _on_term(signum, _frame):  # `stop`: end every stage's process group first, then leave (the claims expire, or the next worker takes them)
+        kill_live_groups()
+        raise SystemExit(128 + signum)
+    for sg in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sg, _on_term)
     t0 = time.time()
     try:
         code = {"commit": commit, "bundle": code_bundle_digest()}  # once per worker (V2-LD-001)
@@ -2405,7 +2534,8 @@ def main(argv=None):
                 verify_ttl=0 if a.reverify else a.verify_ttl,
                 record=lambda out: done_record(out, commit, expected), idle_shutdown=a.idle_shutdown, poll=a.poll, on_idle=a.on_idle, worker_id=a.worker_id,
                 claim_ttl=a.claim_ttl, part_retries=a.part_retries, download_attempts=a.download_attempts,
-                expected=expected, accept_unfingerprinted_done=a.accept_unfingerprinted_done, admission=manifest, pilot_ledger=a.pilot_ledger)
+                expected=expected, accept_unfingerprinted_done=a.accept_unfingerprinted_done, admission=manifest, pilot_ledger=a.pilot_ledger,
+                stage_limits_cfg={"min_s": a.stage_min_seconds, "min_bytes_per_s": a.stage_min_bytes_per_s, "stall_s": a.stage_stall_seconds})
     except (QueueRefused, StorePinsRefused, StoreIdentityRefused, WorkerBusy) as e:  # a queue line of another class, a done marker of other pins or identity, or a busy work folder
         print(f"refused: {e}", file=sys.stderr)
         return 2
@@ -2414,7 +2544,7 @@ def main(argv=None):
         first = min(exp for _, exp in c.held.values())
         held = f" (the first claim expires {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(first))})"
     print(f"done {c['done']}, failed {c['failed']}, skipped (already done) {c['skipped']}, claimed by another worker "
-          f"{c['claimed_elsewhere']}{held}; {time.time() - t0:.1f} s")
+          f"{c['claimed_elsewhere']}{held}; stage timeouts {c.get('timed_out', 0)}; {time.time() - t0:.1f} s")
     return 1 if c["failed"] else 0
 
 

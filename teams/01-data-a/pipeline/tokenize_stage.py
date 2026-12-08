@@ -128,7 +128,7 @@ class UnitTokenizer:
     What this class adds is the dictionary's: the command from the dictionary, the golden-ID conformance test, Doc, decode and roundtrip_ok."""
 
     def __init__(self, dictionary: Dictionary, threads: int = 8, binary: str | os.PathLike | None = None, eos: bool = True, log_path: str | None = None,
-                 max_batch_bytes: int = 64 << 20, selfcheck: bool = True, rt_check: bool = False):
+                 max_batch_bytes: int = 64 << 20, selfcheck: bool = True, rt_check: bool = False, max_doc_bytes: int | None = None):
         self.d = dictionary
         self.rt_check = rt_check   # encoder v2: the Rust process checks the decode round trip itself (needs the v2 binary); roundtrip_ok(..., doc=) then uses its answer
         self.binary = str(binary or os.environ.get("SUPERTOK_ENC") or "supertok_enc")
@@ -136,7 +136,7 @@ class UnitTokenizer:
         log = log_path or os.path.join(tempfile.gettempdir(), f"supertok_serve_{os.getpid()}.log")
         command = [self.binary, "serve", "unit", str(dictionary.tokenizer_path), str(dictionary.tables), str(threads), str(dictionary.eos_id if eos else -1), "text"]
         self._w = ServeWorker(command + (["check"] if rt_check else []), field="text", eos_id=dictionary.eos_id if eos else None, check=rt_check,
-                              error=EncoderError, vocab_size=dictionary.vocab_size, max_batch_bytes=max_batch_bytes, log_path=log)
+                              error=EncoderError, vocab_size=dictionary.vocab_size, max_batch_bytes=max_batch_bytes, max_doc_bytes=max_doc_bytes, log_path=log)
         self.p, self._log = self._w.proc, self._w._err
         if selfcheck:
             self.selfcheck()

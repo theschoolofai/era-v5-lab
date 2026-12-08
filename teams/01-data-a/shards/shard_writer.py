@@ -49,7 +49,8 @@ A doc is left out, counted, and listed by doc_id in the quality report when:
   - special:    a special id appears inside it (tokenizers turns a literal "<|im_start|>" in the text into a special id; the
                 cleaner should have removed the string, so this is the backstop: the id cannot go into a shard);
   - roundtrip:  decode(ids) is not the tokenizer-normalized text;
-  - oversize:   it alone (with its EOS) is more than --tokens, so it fits in no shard (listed with its n_tokens);
+  - oversize:   it alone (with its EOS) is more than --tokens, so it fits in no shard (listed with its n_tokens); or its text is more than
+                --max-doc-bytes UTF-8 bytes (decided before encoding, listed with n_bytes; V2-PA-005);
   - not_in_slice: a heldout doc outside the validation slice (only with --validation-fraction below 1; checked first;
                 counted, not listed).
 A left-out doc is in the report of the shard whose rows it is in. A part with no doc to write (empty, or every row
@@ -98,6 +99,7 @@ from verify_shards import EOS_NAME, SHA_SLOTS, encoder_binary_sha, add_spec_argu
 from dataio.loader import HEADER_BYTES, MAGIC, VERSION, open_shard  # noqa: E402
 
 BATCH = 256
+DEFAULT_MAX_DOC_BYTES = 32 << 20   # V2-PA-005: a document of more bytes is left out before it is encoded
 LEFT_OUT = ("secret", "empty", "special", "roundtrip", "oversize")
 SHARD_SPLIT = {"train": "train", "heldout": "validation"}  # the pipeline's split folder -> the manifest's split
 
@@ -182,6 +184,8 @@ def main(argv=None):
     ap.add_argument("--index", type=int, default=0, help="number of the part's first shard within the pack and split")
     ap.add_argument("--max-shards", type=int, default=0,
                     help="refuse a part that needs more than this many shards (0: no limit). Streaming runs give each queue part a block of 64 shard numbers (TSAI, 4 Dec): --index first_shard, --max-shards the block")
+    ap.add_argument("--max-doc-bytes", type=int, default=DEFAULT_MAX_DOC_BYTES, help="leave out, before any encoding, a document of more UTF-8 bytes than this (reason oversize, listed with n_bytes); 0 turns the guard off. "
+                    f"Default {DEFAULT_MAX_DOC_BYTES} (32 MiB): above the longest document a 2**26-token shard admits, so it bounds the encoder and decoder memory and drops nothing a shard could hold")
     ap.add_argument("--tokens", type=int, default=2 ** 26, help="fill each shard up to this many tokens, then roll over")
     ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer whose sha256 is not --tokenizer-sha256")
     ap.add_argument("--dataset-version", help="the manifest's dataset_version (e.g. sample, corpus-v1); required unless --any-tokenizer")
@@ -240,7 +244,7 @@ def main(argv=None):
         tok = Tokenizer.from_file(str(dic.tokenizer_path))   # the p1536 file inside the dictionary: its normalizer and its specials
         tok_sha, specials = dic.sha, special_ids(tok, spec)
         base_sha = sha(dic.tokenizer_path)   # the p1536 file inside the dictionary: the manifest's tokenizer_sha256 (a pin of its own); tok_sha is the dictionary's (header slots 3-10)
-        tk = UnitTokenizer(dic, threads=a.threads, binary=a.encoder, rt_check=a.rt_check)
+        tk = UnitTokenizer(dic, threads=a.threads, binary=a.encoder, rt_check=a.rt_check, max_doc_bytes=a.max_doc_bytes or None)
         enc_sha = encoder_binary_sha(tk.binary)   # the encoder binary that makes the ids, recorded in the part manifest
     else:
         tok, tok_sha, specials = load_tokenizer(a.tokenizer, spec, a.any_tokenizer)
@@ -287,6 +291,15 @@ def main(argv=None):
         source_col = batch.column("source").to_pylist() if "source" in have else [None] * len(texts)
         del batch
         chosen = [k for k in range(len(texts)) if not sliced or in_slice(a.validation_seed, pack_id, ids_col[k], a.validation_fraction)]
+        pre = {}   # cheap guards that need no encoder: a secret, an empty text, a text over --max-doc-bytes (V2-PA-005)
+        for k in chosen:
+            if KEY_PATTERN.search(texts[k]):
+                pre[k] = "secret"
+            elif not texts[k]:
+                pre[k] = "empty"
+            elif a.max_doc_bytes and (len(texts[k]) * 4 > a.max_doc_bytes) and (len(texts[k]) > a.max_doc_bytes or len(texts[k].encode("utf-8", "surrogatepass")) > a.max_doc_bytes):
+                pre[k] = "oversize"
+        chosen = [k for k in chosen if k not in pre]
         if tk is not None:   # top-1M: one long-lived encoder process; each Doc.ids already ends with the EOS
             encoded = dict(zip(chosen, tk.encode_batch([texts[k] for k in chosen])))
         else:
@@ -294,11 +307,11 @@ def main(argv=None):
         for k in range(len(texts)):
             row, text = first_of_batch + k, texts[k]
             doc_id, left_out = ids_col[k], cur["left_out"]
+            if k in pre:
+                left_out[pre[k]].append(doc_id if pre[k] != "oversize" else {"doc_id": doc_id, "n_bytes": len(text.encode("utf-8", "surrogatepass"))})
+                continue
             if k not in encoded:
                 cur["not_in_slice"] += 1  # counted, not listed: reconcile_shards.py recomputes them
-                continue
-            if KEY_PATTERN.search(text):
-                left_out["secret"].append(doc_id)
                 continue
             ids = encoded[k].ids[:-1] if tk is not None else encoded[k].ids
             if len(ids) == 0:

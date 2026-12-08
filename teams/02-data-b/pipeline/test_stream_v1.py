@@ -220,7 +220,7 @@ class Loop(Base):
                   {"name": "rev", "cmd": ["{python}", "-I", "-c", "import pathlib, shutil, sys; " + REV + "; shutil."
                                           "copytree(sys.argv[3], sys.argv[2], dirs_exist_ok=True)", "{in}", "{out}", str(m)]}]
         pid = self.parts[1]["part"]
-        real_acquire, real_run = sv.Claims.acquire, subprocess.run
+        real_acquire, real_run = sv.Claims.acquire, sv.run_stage_process
 
         def run(store, work, fetcher=sv.fetch):
             return RUN(self.queue, store, stages, work, upload=["*.rev", "*.json"], skip=[], fetcher=fetcher,
@@ -248,12 +248,12 @@ class Loop(Base):
                     raise KeyboardInterrupt
                 sv.fetch(url, dest)
 
-            def stage(cmd, *a, **kw):
+            def stage(cmd, log_path, stage_out, *a, **kw):
                 out = work / pid / point.rsplit(" ", 1)[1]
-                if str(out) in cmd[5:6]:  # {out} of this part's stage: it dies with half its output written
+                if str(out) == str(stage_out):  # {out} of this part's stage: it dies with half its output written
                     (out / "half.rev").write_bytes(b"half")
                     raise KeyboardInterrupt
-                return real_run(cmd, *a, **kw)
+                return real_run(cmd, log_path, stage_out, *a, **kw)
             uploads, real_put_file, real_put_json = [], store.put_file, store.put_json
 
             def put_file(key, path, sha):
@@ -278,7 +278,7 @@ class Loop(Base):
             if point == "during the download":
                 return contextlib.nullcontext(), fetcher
             if point.startswith("during stage"):
-                return unittest.mock.patch.object(sv.subprocess, "run", stage), sv.fetch
+                return unittest.mock.patch.object(sv, "run_stage_process", stage), sv.fetch
             if point == "during the upload":
                 return unittest.mock.patch.object(store, "put_file", put_file), sv.fetch
             return unittest.mock.patch.object(store, "put_json_if_absent", put_json_if_absent), sv.fetch
@@ -2815,6 +2815,95 @@ class Lanes(unittest.TestCase):
             q2 = self.tmp / "q2.jsonl"
             q2.write_text("".join(json.dumps(p) + "\n" for p in sv.queue_from_source_list(self.files)), encoding="utf-8")
             gds.read_lanes(q2)
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:  # a zombie is gone for our purposes
+        return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z" if Path(f"/proc/{pid}").exists() else subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()[:1] not in ("", "Z")
+    except OSError:
+        return True
+
+
+# a stage that starts a descendant, writes its pid, and blocks (V2-LD-009)
+BLOCKED = [{"name": "blocked", "cmd": ["{python}", "-I", "-c",
+            "import subprocess, sys, time; c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)']); "
+            "open(sys.argv[1] + '/child.pid', 'w').write(str(c.pid)); time.sleep(600)", "{out}"]}]
+
+
+class StageLimits(Base):
+    FAST = {"stall_s": 1, "min_s": 3600, "grace": 1, "poll": 0.05}
+
+    def test_deadline_is_size_aware_and_a_stage_can_override_it(self):
+        self.assertEqual(sv.stage_limits({}, 0)[0], sv.DEFAULT_STAGE_MIN_S)
+        big = sv.DEFAULT_STAGE_MIN_BYTES_PER_S * 100_000
+        self.assertEqual(sv.stage_limits({}, big)[0], 100_000)
+        self.assertEqual(sv.stage_limits({"timeout_s": 5, "stall_s": 2}, big), (5.0, 2.0))
+
+    def test_blocked_stage_is_ended_with_its_descendants(self):
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        t0 = time.monotonic()
+        with self.assertRaisesRegex(sv.StageTimeout, "no progress"):
+            sv.run_stages(self.parts[0], raw, self.tmp / "w", BLOCKED, limits=self.FAST)
+        self.assertLess(time.monotonic() - t0, 30)
+        child = int((self.tmp / "w" / "00-blocked" / "child.pid").read_text())
+        time.sleep(0.2)
+        self.assertFalse(_alive(child), "the descendant of the blocked stage is still running")
+
+    def test_deadline_ends_a_stage_that_keeps_writing(self):
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        busy = [{"name": "busy", "timeout_s": 1, "cmd": ["{python}", "-I", "-c", "import sys, time\nwhile True:\n    open(sys.argv[1] + '/x', 'a').write('y'); time.sleep(0.05)", "{out}"]}]
+        with self.assertRaisesRegex(sv.StageTimeout, "deadline"):
+            sv.run_stages(self.parts[0], raw, self.tmp / "w", busy, limits=self.FAST)
+
+    def test_a_stage_that_finishes_is_unaffected(self):
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        ok = [{"name": "ok", "cmd": ["{python}", "-I", "-c", "print('hi')"]}]
+        self.assertEqual(sv.run_stages(self.parts[0], raw, self.tmp / "w", ok, limits=self.FAST), self.tmp / "w" / "00-ok")
+
+    def test_run_counts_the_timeout_records_it_releases_the_claim_and_other_parts_go_on(self):
+        blocked_first = [{"name": "s", "timeout_s": 1, "stall_s": 1, "cmd": ["{python}", "-I", "-c",
+                          "import sys, time\nif '000000' in sys.argv[3]:\n    time.sleep(600)\nimport pathlib; " + REV, "{in}", "{out}", "{part}"]}]
+        c = self.run_once(stages=blocked_first, stage_limits_cfg={"grace": 1, "poll": 0.05})
+        self.assertEqual((c["done"], c["failed"], c["timed_out"]), (2, 1, 1))
+        first = self.parts[0]["part"]
+        self.assertEqual(self.store.get_json(f"state/{first}.json")["status"], "failed")
+        self.assertIn("process group was ended", self.store.get_json(f"state/{first}.json")["error"])
+        rows = [json.loads(x) for x in (self.work / "stage_timeouts.jsonl").read_text().splitlines()]
+        self.assertEqual([r["part"] for r in rows], [first])
+        self.assertFalse(self.store.exists(f"done/{first}.json"))
+        claim = self.store.get_json(f"claims/{first}.json")  # released: another worker can take it at once
+        self.assertTrue(claim.get("released") or claim.get("expires", 1) <= time.time() or claim.get("worker") in (None, ""), claim)
+
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("pgrep"), "needs bash and pgrep")
+    def test_stop_leaves_no_descendant(self):
+        """start_workers.sh stop, and a SIGTERM to the worker, end the stage's process group."""
+        import signal
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        script = self.tmp / "w.py"
+        script.write_text(f"import sys, signal\nsys.path.insert(0, {str(HERE)!r})\nimport stream_v1 as sv\n"
+                          "signal.signal(signal.SIGTERM, lambda *a: (sv.kill_live_groups(), sys.exit(1)))\n"
+                          f"sv.run_stages({self.parts[0]!r}, __import__('pathlib').Path({str(raw)!r}), __import__('pathlib').Path({str(self.tmp / 'w')!r}), {BLOCKED!r})\n")
+        p = subprocess.Popen([sys.executable, str(script)])
+        pidfile = self.tmp / "w" / "00-blocked" / "child.pid"
+        for _ in range(100):
+            if pidfile.exists() and pidfile.read_text():
+                break
+            time.sleep(0.1)
+        child = int(pidfile.read_text())
+        self.assertTrue(_alive(child))
+        p.send_signal(signal.SIGTERM)
+        p.wait(timeout=30)
+        time.sleep(0.5)
+        self.assertFalse(_alive(child), "stop left the stage's descendant running")
 
 
 if __name__ == "__main__":

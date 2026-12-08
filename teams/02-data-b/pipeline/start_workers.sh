@@ -3,7 +3,7 @@
 # usage:  start_workers.sh start N | stop | status       (run from the repository root)
 # env (required for start): QUEUE STORE WORK_ROOT STAGES_TEMPLATE  VERIFY_SAMPLE (the file teams/01-data-a/pipeline/verify_sample.py plan wrote from QUEUE before the stream: the parts whose cleaned output keep_sample keeps, TSAI on #1546)  DICT_DIR  ENCODER  DATASET_VERSION  BYTE_TABLE_DIR  BYTE_TABLE_SHA256 (the plain byte table folder of the dictionary and the sha256 of its byte_table.sha256, the pair in teams/06-performance/configs/mixture/byte_table_pins.json: no defaults)   (RUN and DICTIONARY_SHA256 default to the run of record and the final indic3 dictionary sha (12940dda); an env value overrides)
 # STORE must hold /corpus/shared/ (public sources, WORKER_CLASS=shared, the default) or /corpus/private/ (tsai-only, WORKER_CLASS=tsai-only) in its path: the R9 store guard refuses a queue part of the other class. make-queue --source-list takes each pack's class from source_list_v1.csv.
-# env (optional):  WORKER_CLASS (shared|tsai-only, default shared)  VCPU (default: nproc)  PREFIX (worker id prefix, default the host name)  LOG_DIR (default $WORK_ROOT/logs)  CLAIM_TTL  IDLE_SHUTDOWN  DRY=1 (pass --dry-run --show-commands: nothing runs)
+# env (optional):  STOP_GRACE (seconds `stop` waits for a worker, default 30)  WORKER_CLASS (shared|tsai-only, default shared)  VCPU (default: nproc)  PREFIX (worker id prefix, default the host name)  LOG_DIR (default $WORK_ROOT/logs)  CLAIM_TTL  IDLE_SHUTDOWN  DRY=1 (pass --dry-run --show-commands: nothing runs)
 # The encoder threads per worker are VCPU / N (at least 1). The stages file is written once per node from STAGES_TEMPLATE with the <...> values filled.
 set -euo pipefail
 cmd=${1:?usage: start_workers.sh start N | stop | status}
@@ -52,7 +52,22 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
       nohup python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue "$QUEUE" --stages "$STAGES" --store "$STORE" --worker-class "$WORKER_CLASS" ${SCRIPT_COMMIT:+--script-commit "$SCRIPT_COMMIT"} ${PILOT_LEDGER:+--pilot-ledger "$PILOT_LEDGER"} ${ALLOW_UNADMITTED:+--allow-unadmitted} --work "$work" --worker-id "$id" "${extra[@]}" > "$LOG_DIR/$id.log" 2>&1 &
       echo $! > "$LOG_DIR/$id.pid"; echo "started $id pid $! (encoder threads $T)"
     done ;;
-  stop)   for f in "$LOG_DIR"/*.pid; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null && echo "stopped $(basename "$f" .pid)" || true; done ;;
+  stop)   # the worker ends its stage process groups on SIGTERM; whatever still lives below the worker after the grace time is killed (V2-LD-009)
+    tree() { local p=$1 c; for c in $(pgrep -P "$p" 2>/dev/null); do echo "$c"; tree "$c"; done; }
+    for f in "$LOG_DIR"/*.pid; do
+      [ -f "$f" ] || continue
+      p=$(cat "$f"); id=$(basename "$f" .pid)
+      if kill -0 "$p" 2>/dev/null; then
+        kids=$(tree "$p"); kill "$p" 2>/dev/null
+        for _ in $(seq 1 "${STOP_GRACE:-30}"); do kill -0 "$p" 2>/dev/null || break; sleep 1; done
+        kill -9 "$p" 2>/dev/null || true
+        [ -n "$kids" ] && for k in $kids; do kill -9 "$k" 2>/dev/null || true; done
+        # a stage runs in its own process group: end any group left behind
+        [ -n "$kids" ] && for k in $kids; do kill -9 -- "-$k" 2>/dev/null || true; done
+        echo "stopped $id"
+      fi
+      rm -f "$f"
+    done ;;
   status) for f in "$LOG_DIR"/*.pid; do [ -f "$f" ] && { p=$(cat "$f"); if kill -0 "$p" 2>/dev/null; then echo "$(basename "$f" .pid) pid $p RSS_MB $(( $(awk '/VmRSS/{print $2}' /proc/$p/status) / 1024 ))"; else echo "$(basename "$f" .pid) not running"; fi; } || true; done ;;
   *) echo "usage: start_workers.sh start N | stop | status" >&2; exit 2 ;;
 esac

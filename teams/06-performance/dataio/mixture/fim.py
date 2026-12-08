@@ -58,3 +58,49 @@ def apply(doc_ids: np.ndarray, *, seed: int, pack: str, doc: int, prefix_id: int
     P, S, M = (np.array([x], dtype=np.int64) for x in (prefix_id, suffix_id, middle_id))
     out = np.concatenate([P, S, suf, M, pre, mid]) if spm else np.concatenate([P, pre, S, suf, M, mid])
     return np.concatenate([out, doc_ids[-1:]])
+
+
+def apply_window(read, n_ids: int, lo: int, hi: int, *, seed: int, pack: str, doc: int, prefix_id: int, suffix_id: int, middle_id: int, spm_rate: float, eos_id: int, counter: list | None = None) -> np.ndarray:
+    """Exactly apply(doc_ids, ...)[lo:hi], without building the whole rewritten document (V2-LD-007).
+
+    read(a, b) returns the stored ids doc_ids[a:b] (the document including its final EOS); n_ids is len(doc_ids).
+    The cut points and the mode come from the same RNG draws as apply. The output interval is cut from the few source
+    segments, so the source ids read and copied are about hi - lo, not the document length. counter, if given, is a
+    one-item list that gains the number of source ids read."""
+    if n_ids < 1:
+        raise ValueError(f"{pack} doc {doc}: a document must end with EOS {eos_id}")
+    total = n_ids + EXTRA
+    lo, hi = max(0, int(lo)), min(total, int(hi))
+    out = np.empty(max(hi - lo, 0), dtype=np.int64)
+    if hi <= lo:
+        return out
+    last = np.asarray(read(n_ids - 1, n_ids), dtype=np.int64)
+    if counter is not None:
+        counter[0] += 1
+    if int(last[0]) != eos_id:
+        raise ValueError(f"{pack} doc {doc}: a document must end with EOS {eos_id}")
+    n = n_ids - 1
+    g = _rng(seed, pack, doc)
+    a, b = sorted(int(x) for x in g.integers(0, n + 1, size=2))
+    spm = bool(g.random() < spm_rate)
+    # segments of the output: ("lit", id) or ("src", start, end)
+    if spm:
+        segs = [("lit", prefix_id), ("lit", suffix_id), ("src", b, n), ("lit", middle_id), ("src", 0, a), ("src", a, b), ("lit", eos_id)]
+    else:
+        segs = [("lit", prefix_id), ("src", 0, a), ("lit", suffix_id), ("src", b, n), ("lit", middle_id), ("src", a, b), ("lit", eos_id)]
+    pos = 0
+    for sg in segs:
+        ln = 1 if sg[0] == "lit" else sg[2] - sg[1]
+        s0, s1 = max(lo, pos), min(hi, pos + ln)
+        if s1 > s0:
+            if sg[0] == "lit":
+                out[s0 - lo] = sg[1]
+            else:
+                x = sg[1] + (s0 - pos)
+                out[s0 - lo:s1 - lo] = read(x, x + (s1 - s0))
+                if counter is not None:
+                    counter[0] += s1 - s0
+        pos += ln
+        if pos >= hi:
+            break
+    return out

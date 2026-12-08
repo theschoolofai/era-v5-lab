@@ -633,3 +633,34 @@ def test_without_a_licence_the_manifest_has_no_licence_fields(tmp_path, monkeypa
 def test_a_licence_and_where_it_is_recorded_go_together(tmp_path, monkeypatch, extra):
     with pytest.raises(SystemExit, match="--license and --license-source go together"):
         write(tmp_path, monkeypatch, DOCS, "--any-tokenizer", *extra)
+
+
+def test_a_doc_over_max_doc_bytes_is_left_out_before_it_reaches_the_encoder_and_recorded(tmp_path, monkeypatch):
+    """V2-PA-005: the byte policy is decided on the text, before encoding, and the doc is listed with its n_bytes (never cut)."""
+    big_text = "word " * 400                      # 2000 bytes
+    docs = DOCS + [("big1", big_text, "en"), ("sec1", "key AKIA" + "ABCDEFGHIJKLMNOP" + " " * 3000, "en"), ("emp1", "", "en")]
+    seen = []
+    real = sw.Tokenizer.encode_batch_fast
+
+    def spy(self, texts, *a, **kw):
+        seen.extend(texts)
+        return real(self, texts, *a, **kw)
+    monkeypatch.setattr(sw.Tokenizer, "encode_batch_fast", spy)
+    m, out, q = write(tmp_path, monkeypatch, docs, "--any-tokenizer", "--max-doc-bytes", "1000")
+    assert big_text not in seen and "" not in seen and not any("AKIA" in t for t in seen)   # rejected, secret and empty: none reached the encoder
+    assert q["left_out_docs"]["oversize"] == [{"doc_id": "big1", "n_bytes": 2000}]
+    assert q["left_out_docs"]["secret"] == ["sec1"] and q["left_out_docs"]["empty"] == ["emp1"]
+    assert m["doc_count"] == 5
+
+
+def test_a_doc_just_under_max_doc_bytes_is_admitted_whole_and_exact(tmp_path, monkeypatch):
+    text = "word " * 200                          # 1000 bytes: not over the limit of 1000
+    m, out, q = write(tmp_path, monkeypatch, DOCS + [("edge", text, "en")], "--any-tokenizer", "--max-doc-bytes", "1000")
+    assert q["left_out_docs"]["oversize"] == [] and m["doc_count"] == 6
+
+
+def test_max_doc_bytes_counts_utf8_bytes_not_characters(tmp_path, monkeypatch):
+    text = "पानी " * 100                          # 500 characters, 1400 bytes in UTF-8
+    assert len(text) < 1000 < len(text.encode("utf-8"))
+    m, out, q = write(tmp_path, monkeypatch, DOCS + [("hi-big", text, "hi")], "--any-tokenizer", "--max-doc-bytes", "1000")
+    assert q["left_out_docs"]["oversize"] == [{"doc_id": "hi-big", "n_bytes": len(text.encode("utf-8"))}]

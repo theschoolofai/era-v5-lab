@@ -82,7 +82,7 @@ def command_problem(words, field, eos_id, check):
 class ServeWorker:
     """`supertok_enc serve` as a long-lived worker: the tables load once, then batches go over its stdin and stdout (see the module text)."""
 
-    def __init__(self, command, *, field, eos_id, check, binary=None, env=None, error=ServeError, vocab_size=None, max_batch_bytes=None, log_path=None):
+    def __init__(self, command, *, field, eos_id, check, binary=None, env=None, error=ServeError, vocab_size=None, max_batch_bytes=None, max_doc_bytes=None, log_path=None):
         self.error = error
         words = shlex.split(command) if isinstance(command, str) else [str(w) for w in command]
         if not isinstance(field, str) or not field:
@@ -91,13 +91,13 @@ class ServeWorker:
             raise error(f"the EOS id {eos_id!r} is not an id (None for no EOS)")
         if not isinstance(check, bool):
             raise error(f"check {check!r} is not True or False")
-        for name, value in (("vocab_size", vocab_size), ("max_batch_bytes", max_batch_bytes)):
+        for name, value in (("vocab_size", vocab_size), ("max_batch_bytes", max_batch_bytes), ("max_doc_bytes", max_doc_bytes)):
             if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 1):
                 raise error(f"{name} {value!r} is not a whole number of 1 or more (None: no limit)")
         problem = command_problem(words, field, eos_id, check)
         if problem:
             raise error(problem)
-        self.vocab_size, self.max_batch_bytes, self.log_path = vocab_size, max_batch_bytes, log_path
+        self.vocab_size, self.max_batch_bytes, self.max_doc_bytes, self.log_path = vocab_size, max_batch_bytes, max_doc_bytes, log_path
         self.command, self.field, self.eos_id, self.check = words, field, eos_id, check
         self.binary = Path(binary) if binary is not None else None
         self.sha256 = sha256_file(self.binary) if self.binary is not None else None
@@ -125,10 +125,13 @@ class ServeWorker:
 
     def encode_batch(self, texts):
         """[Encoded] for the texts, in order, each document alone (no context across documents). With max_batch_bytes a long list is sent
-        as several batches, each of at most that many bytes of text (a document is never split); the result is the same."""
+        as several batches, each of at most that many bytes of text (a document is never split); the result is the same. A document alone over
+        max_doc_bytes (when set) is refused with the worker's error before any batch is sent."""
         out, cur, size = [], [], 0
         for text in texts:
             n = len(text) if text.isascii() else len(text.encode("utf-8", "surrogatepass"))
+            if self.max_doc_bytes is not None and n > self.max_doc_bytes:   # refused before anything is sent: no encoder work, no silent cut (V2-PA-005)
+                raise self.error(f"a document of {n} UTF-8 bytes is over max_doc_bytes {self.max_doc_bytes}: the caller must leave it out before encoding")
             if cur and self.max_batch_bytes is not None and size + n > self.max_batch_bytes:
                 out += self._one_batch(cur)
                 cur, size = [], 0

@@ -112,3 +112,15 @@ def test_two_seeds_on_one_cache_dir_do_not_share_cache_files(c, tmp_path):
     assert first == fresh[s1]
     assert second == fresh[s2]
     assert fresh[s1] != fresh[s2]
+
+
+def test_loader_reads_source_ids_linear_in_the_emitted_fim_tokens(c):
+    """V2-LD-007: the loader no longer reads and rewrites the whole document for each window."""
+    L = ml.MixtureLoader(cfg(c))
+    emitted = 0
+    for n in range(6):
+        lay = L.layout(n)
+        L.rows(lay, range(lay.stage.rows))
+        emitted += sum(int(lay.length[j]) for j in range(len(lay.length)) if L.packs[int(lay.pack[j])] == "code-py")
+    pieces = sum(1 for n in range(6) for j in range(len(L.layout(n).length)) if L.packs[int(L.layout(n).pack[j])] == "code-py")
+    assert 0 < L.fim_src_ids[0] <= emitted + 2 * pieces   # window ids + one previous id + one EOS probe per piece

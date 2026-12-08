@@ -263,6 +263,7 @@ class MixtureLoader:
                                                          self.eos)
         self.bos, self.pad = int(shard_cfg["bos_id"]), int(shard_cfg["pad_id"])
         self.fim, self._fim_sel, fim_cfg_sha = None, {}, None
+        self.fim_src_ids = [0]   # source ids read for FIM windows (V2-LD-007): linear in the emitted tokens
         if cfg.get("fim") is not None:
             fim_cfg_sha = self._init_fim(cfg["fim"], cfg["seed"])
         if max(self.eos, self.bos, self.pad) >= len(self.byte_len):
@@ -860,11 +861,13 @@ class MixtureLoader:
             sel = self._fim_sel.get(pack)
             if sel is not None and sel[d]:   # a rewritten document: read it whole, rewrite it, cut the window
                 s0, n0 = int(t.start[d]), int(t.length[d]) - fim_mod.EXTRA
-                full = fim_mod.apply(np.asarray(shard_map[s0:s0 + n0], dtype=np.int64), seed=self.fim["seed"], pack=pack, doc=d,
-                                     prefix_id=self.fim["ids"][0], suffix_id=self.fim["ids"][1], middle_id=self.fim["ids"][2],
-                                     spm_rate=self.fim["spm_rate"], eos_id=self.eos)
-                targets = full[off:off + m]
-                prev = self.bos if off == 0 else int(full[off - 1])
+                kw = dict(seed=self.fim["seed"], pack=pack, doc=d, prefix_id=self.fim["ids"][0], suffix_id=self.fim["ids"][1],
+                          middle_id=self.fim["ids"][2], spm_rate=self.fim["spm_rate"], eos_id=self.eos, counter=self.fim_src_ids)
+                read = lambda a, b: np.asarray(shard_map[s0 + a:s0 + b], dtype=np.int64)   # noqa: E731
+                lo = max(off - 1, 0)   # one id before the window gives its first input id
+                win = fim_mod.apply_window(read, n0, lo, off + m, **kw)
+                targets = win[off - lo:]
+                prev = self.bos if off == 0 else int(win[0])
             else:
                 targets = np.asarray(shard_map[s:s + m], dtype=np.int64)
                 prev = self.bos if off == 0 else int(shard_map[s - 1])
