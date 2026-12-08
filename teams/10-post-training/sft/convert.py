@@ -78,6 +78,9 @@ def _load(name: str, path: Path):
 render = _load("g10_render", TEAM / "chat-format" / "render.py")
 text_prep = _load("g10_text_prep", TEAM / "swe-task" / "hindi_text_prep.py")
 env_identity = _load("g10_env_identity", Path(__file__).resolve().parent / "env_identity.py")
+post_adapters = _load("g10_post_adapters", TEAM / "adapters" / "post_adapters.py")
+FAMILY_RE = re.compile(r"pf:[0-9a-f]{20}")
+HELDOUT_FAMILY_REASON = "held-out problem family"
 T = render.T
 EFFORTS = sorted(render.EFFORT_BUDGETS, key=render.EFFORT_BUDGETS.get)
 ASSISTANT_HEAD = f"{T['im_start']}assistant\n"
@@ -814,6 +817,12 @@ def finish_row(messages: list[dict], segment_tokens: Iterable[int]) -> tuple[str
     return effort, text, spans
 
 
+def problem_family_of(messages: list[dict]) -> str:
+    """The problem family of a transcript: post_adapters.problem_family of its first user message (the question), never an invented parent id."""
+    first = next((m["content"] for m in messages if m["role"] == "user"), "")
+    return post_adapters.problem_family(first if isinstance(first, str) else json.dumps(first, ensure_ascii=False, sort_keys=True))
+
+
 def convert_row(messages: list[dict], count: Callable[[str], int]) -> tuple[str, str, list[tuple[int, int]]]:
     """Render one transcript; return (effort, text, train spans). Raises Skip if it does not fit."""
     return finish_row(messages, [count(segment) for segment in prepare_row(messages)])
@@ -825,6 +834,7 @@ CHUNK_ROWS = 32  # rows tokenised per `encode_batch` call (the Rust tokenizer sp
 def convert(
     set_id: str, rows: Iterable[dict], limit: int | None, tokenizer_path: str | None, first_index: int = 0, sink=None, progress=None,
     max_len: int | None = None, no_length_gate: bool = False, codec=None, allow_identity_skips: int | None = None,
+    heldout_families=None,
 ) -> tuple[list[str], dict]:
     """Convert up to `limit` selected rows. Returns (JSONL lines, manifest).
 
@@ -846,6 +856,10 @@ def convert(
     except UnpinnedSourceError as exc:
         raise UnpinnedSourceError(f"{set_id}: {exc}; pass --revisions-json (datasets.<hub id>.sha, see sft_v1_worklist.py fetch-hf)") from None
     adapter, id_field, _, select, select_note = ADAPTERS[set_id]
+    heldout = frozenset(heldout_families or ())
+    for fam in heldout:
+        if not isinstance(fam, str) or not FAMILY_RE.fullmatch(fam):
+            raise ValueError(f"held-out family {fam!r} is not a problem family (pf:<20 lowercase hex>, see post_adapters.problem_family)")
     drop = team1_drop_ids(set_id)
     if codec is not None and tokenizer_path:
         raise SystemExit("give either a native codec or a legacy tokenizer file, not both")
@@ -965,6 +979,12 @@ def convert(
                         next(encodings)                  # keep the encodings aligned with the rows
                     skipped[f"environment identity: {exc}"] += 1
                     continue
+            family = problem_family_of(msgs_of[index])
+            if heldout and post_adapters.exclude_families([{"family": family}], heldout)[1]:   # DATA-04, the existing helper
+                if tok or codec is not None:
+                    next(encodings)                      # keep the encodings aligned with the rows
+                skipped[HELDOUT_FAMILY_REASON] += 1
+                continue
             enc = next(encodings) if (tok or codec is not None) else None
             if isinstance(enc, str):
                 skipped[enc] += 1
@@ -980,7 +1000,7 @@ def convert(
             sample = {"id": f"{set_id}/{first_index + index}", "set": set_id}
             if id_field:
                 sample["source_id"] = row.get(id_field)
-            sample.update(effort=effort, text=text, train_spans=[list(s) for s in spans])
+            sample.update(effort=effort, text=text, train_spans=[list(s) for s in spans], problem_family=family)
             if env is not None:
                 sample["environment"] = env
             if turn_ids.get(index) is not None:
@@ -1315,6 +1335,8 @@ def main() -> None:
     ap.add_argument("--index-base", type=int, help="ids start at <set>/<this number> (for parallel runs on file groups)")
     ap.add_argument("--roll-mb", type=float, help="write <out>.partNNNN.jsonl parts of about this size instead of one file")
     ap.add_argument("--progress", type=Path, help="rewrite this JSON file every few seconds with rows and bytes read")
+    ap.add_argument("--heldout-families", type=Path,
+                    help="file with one held-out problem family (pf:<20 hex>, post_adapters.problem_family) per line: their rows are skipped and counted")
     ap.add_argument("--revisions-json", type=Path,
                     help="JSON with datasets.<hub id>.sha (see sft_v1_worklist.py fetch-hf): Hub reads use these commits, not main")
     a = ap.parse_args()
@@ -1324,6 +1346,7 @@ def main() -> None:
         REVISIONS.update({repo: v["sha"] for repo, v in json.loads(a.revisions_json.read_text(encoding="utf-8"))["datasets"].items()
                           if v.get("sha")})
 
+    heldout = ([l.strip() for l in a.heldout_families.read_text(encoding="utf-8").splitlines() if l.strip()] if a.heldout_families else None)
     meta = licence_row(a.set)
     check_allowed(meta)
     if a.input:
@@ -1351,14 +1374,14 @@ def main() -> None:
     if a.roll_mb:
         sink = RollingSink(a.out, a.roll_mb)
         _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate,
-                               allow_identity_skips=a.allow_identity_skips)
+                               allow_identity_skips=a.allow_identity_skips, heldout_families=heldout)
         sink.close()
         manifest["parts"] = [p.name for p in sink.parts]
         manifest_path = Path(f"{a.out}.manifest.json")
     else:
         with open(a.out, "w", encoding="utf-8", newline="") as sink:
             _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate,
-                               allow_identity_skips=a.allow_identity_skips)
+                               allow_identity_skips=a.allow_identity_skips, heldout_families=heldout)
         manifest_path = Path(f"{a.out}.manifest.json")
     report(manifest["rows_scanned"], manifest["rows"])
     manifest["input"] = where
