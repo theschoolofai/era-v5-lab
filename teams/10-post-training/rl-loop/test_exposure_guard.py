@@ -62,14 +62,17 @@ def test_a_failed_step_frees_its_hold_abandons_pending_attempts_and_keeps_them_s
     g.reserve(3, 100)                                    # in flight when the step fails
     g.fail()
     t = g.totals()
-    assert t["reserved"] == 0 and t["processed"] == 190 and t["accepted_lineage"] == 100 and t["frontier"].startswith("run:state1.a")
+    assert t["reserved"] == 0 and t["processed"] == 290 and t["accepted_lineage"] == 100 and t["frontier"].startswith("run:state1.a")
 
 
 def test_a_failure_before_any_checkpoint_still_releases_the_hold(tmp_path):
     g = eg.from_config(block(tmp_path), "run")
     g.reserve(1, 100)
-    g.fail()
-    assert g.totals()["reserved"] == 0 and g.totals()["processed"] == 0
+    g.fail()                                             # unknown work: the whole reservation is charged, never zero (V4-PK-004)
+    assert g.totals()["reserved"] == 0 and g.totals()["processed"] == 100
+    g.reserve(2, 100)
+    g.fail(charged=0)                                    # the caller knows that no optimizer pass ran
+    assert g.totals()["reserved"] == 0 and g.totals()["processed"] == 100
 
 
 def test_checkpoint_names_the_state_and_a_repeated_tag_is_a_new_attempt(tmp_path):
@@ -96,8 +99,16 @@ def test_a_restart_imports_an_old_jsonl_log_when_the_database_is_gone(tmp_path):
     g.reserve(1, 300); g.record(processed=300)
     del g
     (tmp_path / "ledger.jsonl.db").unlink()
-    g2 = eg.from_config(block(tmp_path, cap=500), "run")
-    assert g2.totals()["processed"] == 300
+    with pytest.raises(eg.ExposureRefused, match="cannot recover"):       # V4-PK-006: a modern audit log is not a recoverable ledger
+        eg.from_config(block(tmp_path, cap=500), "run")
+
+
+def test_an_older_log_without_seq_lines_is_still_imported(tmp_path):
+    import json
+    ev = {"event_id": "old:1", "stage": "rl", "source": "s", "language": "en", "loaded": 300, "processed": 300, "padding": 0,
+          "supervised_targets": 0, "tst_members": 0, "aux_targets": 0, "event": True}
+    (tmp_path / "ledger.jsonl").write_text(json.dumps(ev) + "\n")
+    assert eg.from_config(block(tmp_path, cap=500), "run").totals()["processed"] == 300
 
 
 def test_a_different_contract_is_refused_on_reopen(tmp_path):
@@ -125,11 +136,12 @@ def test_a_hard_kill_leaves_no_stale_hold_after_reopen(tmp_path):
     g.reserve(1, 300)                                   # in flight when the process dies: no fail(), no record()
     del g
     g2 = eg.from_config(block(tmp_path), "run")
-    assert g2.totals()["reserved"] == 0 and _headroom(g2) == before
-    g2.reserve(1, 300)                                  # the retry holds its own 300, not 600
+    assert g2.totals()["reserved"] == 0 and g2.totals()["processed"] == 300     # unknown work is charged at its reservation, not zero
     assert _headroom(g2) == before - 300
+    g2.reserve(1, 300)                                  # the retry holds its own 300, not 600
+    assert _headroom(g2) == before - 600
     g2.record(processed=300)
-    assert g2.totals()["processed"] == 300 and g2.totals()["reserved"] == 0
+    assert g2.totals()["processed"] == 600 and g2.totals()["reserved"] == 0
 
 
 def test_a_killed_process_leaves_no_stale_hold_either(tmp_path):
@@ -138,7 +150,7 @@ def test_a_killed_process_leaves_no_stale_hold_either(tmp_path):
             "g = eg.from_config(%r, 'run'); g.reserve(1, 300); os._exit(9)\n") % (str(HERE), block(tmp_path))
     assert subprocess.run([sys.executable, "-c", code]).returncode == 9
     g = eg.from_config(block(tmp_path), "run")
-    assert g.totals()["reserved"] == 0 and _headroom(g) == 1000
+    assert g.totals()["reserved"] == 0 and g.totals()["processed"] == 300 and _headroom(g) == 700
 
 
 def test_reopening_releases_only_this_runs_holds(tmp_path):
@@ -188,7 +200,7 @@ def test_checkpoint_ids_are_unique_per_attempt_and_survive_a_restart(tmp_path):
 def test_exposure_means_trained_tokens_and_the_docs_say_so():
     import exposure_guard
     doc = (exposure_guard.__doc__ or "") + (eg.ExposureGuard.record.__doc__ or "")
-    assert "TRAINED" in doc and "dropped" in doc
+    assert "learner input exposures" in doc and "dropped" in doc and "never recorded as zero" in doc
 
 
 def test_fail_cannot_hide_the_original_error(tmp_path, monkeypatch):

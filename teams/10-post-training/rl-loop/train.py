@@ -1892,7 +1892,7 @@ def _train(cfg: dict, exposure=None) -> dict:
             break
         if exposure is not None:       # hold the step's allowance before any work is dispatched (and before the shuffle draws from the generator)
             try:
-                exposure.reserve(step, int(t["prompts_per_step"]) * k * (exposure_prompt_max + max_new))
+                exposure.reserve(step, int(t["prompts_per_step"]) * k * (exposure_prompt_max + max_new), repeats=max(1, int(t.get("ppo_epochs", 1))))
             except exposure_guard.ExposureRefused as exc_:
                 exposure_stop = str(exc_)
                 break
@@ -2192,7 +2192,8 @@ def _train(cfg: dict, exposure=None) -> dict:
         if exposure is not None:       # what the update really processed: prompt and trained completion tokens of the groups that were used
             kept_ = [(p_, r_) for p_, r_, adv_ in scored if adv_ is not None]
             sup_ = sum(int(r_.cmask.sum()) for _, r_ in kept_)
-            exposure.record(processed=sum(k * len(p_) for p_, _ in kept_) + sup_, supervised=sup_)
+            # every optimizer pass (ppo_epochs) is a learner exposure of the same groups (V4-PK-004)
+            exposure.record(processed=sum(k * len(p_) for p_, _ in kept_) + sup_, supervised=sup_, repeats=max(1, int(t.get("ppo_epochs", 1))))
         rec = {"step": step, "policy_version": step - 1, "behavior_sha256": behavior_sha,
                "rollout_ids_sha256": step_ids_sha,
                "train_reward": sum(rewards_all) / len(rewards_all), "groups_used": len(groups),

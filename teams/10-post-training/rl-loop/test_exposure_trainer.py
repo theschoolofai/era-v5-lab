@@ -79,7 +79,7 @@ def test_the_saved_state_names_its_ledger_checkpoint_and_the_identity_carries_th
 
 def test_resuming_with_another_budget_declaration_is_refused(tmp_path):
     train.train(cfg(tmp_path, steps=1, exposure_budget=budget(tmp_path)))
-    with pytest.raises(Exception, match="identity|differs|another"):
+    with pytest.raises(Exception, match="identity|differs|another|budget was created"):
         train.train(cfg(tmp_path, steps=2, exposure_budget=budget(tmp_path, cap=999)))
 
 
@@ -105,10 +105,11 @@ def test_a_failed_step_frees_its_hold_and_rolls_the_lineage_back(tmp_path, monke
 def test_a_restart_reads_the_old_ledger_and_never_resets_the_budget(tmp_path):
     train.train(cfg(tmp_path, "first", steps=1, exposure_budget=budget(tmp_path)))
     spent = eg.from_config(budget(tmp_path), "first").totals()["processed"]
-    (tmp_path / "ledger.jsonl.db").unlink()                                                    # only the JSONL log survives
-    out = train.train(cfg(tmp_path, "second", steps=1, exposure_budget=budget(tmp_path, cap=spent + 5)))
-    assert out["status"] == "EXPOSURE_REFUSED"                                                 # the earlier spend still counts against the cap
-    assert eg.from_config(budget(tmp_path, cap=spent + 5), "second").totals()["processed"] == spent
+    out = train.train(cfg(tmp_path, "second", steps=1, exposure_budget=budget(tmp_path)))     # same database: spent is read back
+    assert eg.from_config(budget(tmp_path), "second").totals()["processed"] >= spent
+    (tmp_path / "ledger.jsonl.db").unlink()                                                    # only the audit log survives: refused (V4-PK-006)
+    with pytest.raises(eg.ExposureRefused, match="cannot recover"):
+        train.train(cfg(tmp_path, "third", steps=1, exposure_budget=budget(tmp_path)))
 
 
 def test_groups_dropped_by_the_policy_are_not_counted_as_trained_tokens(tmp_path, monkeypatch):
@@ -148,3 +149,28 @@ def test_a_hard_kill_mid_run_does_not_cost_a_step_of_headroom_on_the_restart(tmp
     monkeypatch.setattr(eg.ExposureGuard, "fail", real_fail)
     train.train(cfg(tmp_path, "first", steps=2, exposure_budget=budget(tmp_path)))       # the same run restarts: its own stale hold is released
     assert eg.from_config(budget(tmp_path), "first").totals()["reserved"] == 0
+
+
+def test_ppo_epochs_2_counts_twice_the_exposure_and_the_optimizer_passes_V4_PK_004(tmp_path, monkeypatch):
+    import tasks
+    monkeypatch.setattr(tasks.ToyTask, "reward", lambda self, p, c: float(sum(int(x) for x in c) % 3))   # rewards differ inside a group: groups are kept
+    passes = []
+    sys.path.insert(0, str(HERE.parent / "capstone"))
+    import hybrid_optim as ho
+    real = ho.HybridOptimizer.step
+
+    def counting(self, *x, **y):
+        passes.append(1)
+        return real(self, *x, **y)
+    ho.HybridOptimizer.step = counting
+    try:
+        train.train(cfg(tmp_path, "e1", steps=1, ppo_epochs=1, exposure_budget=budget(tmp_path / "l1")))
+        n1, passes[:] = len(passes), []
+        train.train(cfg(tmp_path, "e2", steps=1, ppo_epochs=2, exposure_budget=budget(tmp_path / "l2")))
+        n2 = len(passes)
+    finally:
+        ho.HybridOptimizer.step = real
+    s1 = eg.from_config(budget(tmp_path / "l1"), "e1").totals()
+    s2 = eg.from_config(budget(tmp_path / "l2"), "e2").totals()
+    assert n2 == 2 * n1 > 0
+    assert s1["processed"] > 0 and s2["processed"] == 2 * s1["processed"] and s2["supervised_targets"] == 2 * s1["supervised_targets"]

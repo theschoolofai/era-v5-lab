@@ -85,10 +85,11 @@ def test_a_restart_reads_the_old_log_when_the_database_is_gone(standin):
     first = _run(standin, "one", "full", *with_budget(standin, cap=200))       # the cap stops it after a few updates
     spent = totals(standin, "one", cap=200)["processed"]
     assert first["stopped_early"]["exposure_refused"] and 0 < spent <= 200 and len(first["log"]) >= 1
-    (standin / "ledger.jsonl.db").unlink()                                        # only the JSONL log survives
-    second = _run(standin, "two", "full", *with_budget(standin, cap=200))
-    assert second["log"] == [] and second["stopped_early"]["after_step"] == 0     # the earlier spend still counts: a restart never resets it
-    assert totals(standin, "two", cap=200)["processed"] == spent
+    again = _run(standin, "two", "full", *with_budget(standin, cap=200))           # the same database: the earlier spend still counts
+    assert again["log"] == [] and totals(standin, "two", cap=200)["processed"] >= spent
+    (standin / "ledger.jsonl.db").unlink()                                        # only the audit log survives: refused, never a lossy rebuild (V4-PK-006)
+    with pytest.raises(Exception, match="cannot recover"):
+        _run(standin, "three", "full", *with_budget(standin, cap=200))
 
 
 def test_a_refused_reservation_stops_cleanly_before_the_update(standin):
@@ -102,7 +103,7 @@ def test_resuming_with_another_budget_declaration_is_refused(standin, monkeypatc
     with pytest.raises(KeyboardInterrupt):
         _run(standin, "a", "full", "--save-every", "2", *with_budget(standin))
     restore()
-    with pytest.raises(SystemExit, match="belongs to a different run"):
+    with pytest.raises(Exception, match="belongs to a different run|budget was created"):     # V4-PK-005 refuses at the ledger already
         _run(standin, "a", "full", "--save-every", "2", *with_budget(standin, name="exp2.json", cap=999))
 
 

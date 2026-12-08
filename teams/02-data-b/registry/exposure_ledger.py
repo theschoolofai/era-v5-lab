@@ -4,6 +4,14 @@ State is a small SQLite database (<path>.db): one row of maintained totals plus 
 O(log N) however many events came before (the old design replayed the whole file for every record). <path> itself is an append-only JSONL audit log of
 every accepted event, checkpoint and rollback; `replay(path)` rebuilds the totals from it off the hot path and `verify()` compares them.
 
+SQLite is the canonical state (V4-PK-006). The JSONL file is an AUDIT export, written from a transactional outbox: every log line is first stored in the
+same SQLite transaction as the state change, then appended to the file with a gap-free sequence number (`seq`). A crash between COMMIT and the append
+loses nothing: the next transaction or the next open appends the missing lines, so a retry repairs the export and never double charges. The log does not
+hold reservations or checkpoint accepted totals, so LOG-ONLY RECOVERY OF A MODERN LEDGER IS REFUSED: restore the database (see `snapshot()`), not the log.
+Only an older log without `seq` lines is imported when its database is missing.
+The budget identity (meter version, total cap, stage caps) is stored at creation and compared on every open (V4-PK-005): a ledger reopened with another
+cap or other stage caps is refused, whatever the contract string says. A legitimate change of budget needs a new ledger.
+
 Unit (the proposed meter of TOKEN_BUDGET_AND_LANGUAGE_CONTRACT.md): native, non-padding input tokens a learner update attempt processed, before TST merging.
 `contract` (any string: unit, stage shares, model/run id) is bound at creation; a ledger opened with another contract is refused.
 
@@ -25,6 +33,7 @@ import fcntl
 from collections import defaultdict
 from pathlib import Path
 
+METER_VERSION = 1
 FIELDS = ("loaded", "processed", "padding", "supervised_targets", "tst_members", "aux_targets")
 
 
@@ -34,7 +43,15 @@ class ExposureRefused(ValueError):
 
 class ExposureLedger:
     def __init__(self, path, cap, stage_caps=None, contract=None):
-        self.path, self.cap, self.stage_caps = Path(path), int(cap), dict(stage_caps or {})
+        if isinstance(cap, bool) or not isinstance(cap, int) or cap < 0:
+            raise ExposureRefused(f"cap must be a whole number >= 0, not {cap!r}")
+        stage_caps = dict(stage_caps or {})
+        for k, v in stage_caps.items():
+            if not isinstance(k, str) or not k or isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                raise ExposureRefused(f"stage cap {k!r}: {v!r} must be a whole number >= 0 for a named stage")
+        self.path, self.cap, self.stage_caps = Path(path), cap, stage_caps
+        self._budget = json.dumps({"meter": METER_VERSION, "cap": cap, "stage_caps": dict(sorted(stage_caps.items()))}, sort_keys=True)
+        self._recovering = True                       # while opening, an append that a crash cut off is finished (the tail of the log tells which)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(self.path) + ".db", timeout=60, isolation_level=None)
         self.db.executescript("""
@@ -44,6 +61,8 @@ class ExposureLedger:
             CREATE TABLE IF NOT EXISTS dim (kind TEXT, name TEXT, processed INT, PRIMARY KEY (kind, name));
             CREATE TABLE IF NOT EXISTS reservations (rid TEXT PRIMARY KEY, stage TEXT, tokens INT);
             CREATE TABLE IF NOT EXISTS checkpoints (ckpt TEXT PRIMARY KEY, parent TEXT, accepted INT);
+            CREATE TABLE IF NOT EXISTS outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, obj TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS ev_pending ON events(processed) WHERE pending=1;
         """)
         fresh = self.db.execute("SELECT 1 FROM sqlite_master WHERE name='meta'").fetchone() is not None and self.db.execute("SELECT 1 FROM meta WHERE k='contract'").fetchone() is None
         with self._txn():
@@ -52,10 +71,20 @@ class ExposureLedger:
                 for k in FIELDS + ("reserved", "events"):
                     self.db.execute("INSERT OR IGNORE INTO meta VALUES (?, '0')", (k,))
                 self.db.execute("INSERT OR IGNORE INTO meta VALUES ('frontier', '')")
+                self.db.execute("INSERT OR IGNORE INTO meta VALUES ('exported', '0')")
                 if fresh and self.path.exists() and self.path.stat().st_size:
                     self._import_log()                # V3-PK-005 review: an older JSONL log is the history; never start from zero
             elif contract is not None and self._meta("contract") != contract:
                 raise ExposureRefused(f"the budget was created with contract {self._meta('contract')!r}, not {contract!r}")
+            stored = self._meta("budget")
+            if stored is None:                        # a new ledger, or one made before the identity was stored: bind it now
+                self.db.execute("INSERT INTO meta VALUES ('budget', ?)", (self._budget,))
+                self.db.execute("INSERT OR IGNORE INTO meta VALUES ('exported', '0')")
+            elif stored != self._budget:
+                raise ExposureRefused(f"the budget was created as {stored}, not {self._budget}: a changed cap or stage cap needs a new ledger")
+        with self._txn():                             # finishes an append that a crash cut off
+            pass
+        self._recovering = False
 
     # -- plumbing ------------------------------------------------------------------------------------------------
     def _txn(self):
@@ -67,7 +96,6 @@ class ExposureLedger:
                 try:
                     fcntl.flock(self.fd, fcntl.LOCK_EX)
                     ledger.db.execute("BEGIN IMMEDIATE")
-                    ledger._pending_log = []
                 except BaseException:
                     os.close(self.fd)                  # a failed BEGIN must not leak the lock
                     raise
@@ -76,11 +104,9 @@ class ExposureLedger:
                 try:
                     ledger.db.execute("ROLLBACK" if et else "COMMIT")
                     if not et:
-                        for obj in ledger._pending_log:   # the audit log is written only after the commit: a failed commit leaves no log line
-                            ledger._write_log(obj)
+                        ledger._flush()                   # the audit log is written only after the commit; what a crash cut off is appended next time
                 finally:
-                    ledger._pending_log = []
-                    os.close(self.fd)                  # also when COMMIT raised
+                    os.close(self.fd)                  # also when COMMIT raised or the append failed
         return T()
 
     def _meta(self, k):
@@ -91,7 +117,36 @@ class ExposureLedger:
         self.db.execute("UPDATE meta SET v = CAST(v AS INTEGER) + ? WHERE k=?", (n, k))
 
     def _log(self, obj):
-        self._pending_log.append(obj)
+        self.db.execute("INSERT INTO outbox (obj) VALUES (?)", (json.dumps(obj, sort_keys=True),))   # same transaction as the state change
+
+    def _tail_seq(self):
+        if not self.path.exists() or not self.path.stat().st_size:
+            return 0
+        with open(self.path, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 65536))
+            lines = [x for x in f.read().splitlines() if x.strip()]
+        for line in reversed(lines):
+            try:
+                seq = json.loads(line).get("seq")
+            except ValueError:
+                continue                                  # a half-written first line of the window
+            if seq is not None:
+                return int(seq)
+        return 0
+
+    def _flush(self):
+        """Append the outbox rows the log does not hold yet, in order, advancing the cursor per line. The caller holds the lock."""
+        done = int(self._meta("exported"))
+        rows = self.db.execute("SELECT seq, obj FROM outbox WHERE seq > ? ORDER BY seq", (done,)).fetchall()
+        if not rows:
+            return
+        tail = self._tail_seq() if self._recovering else 0
+        for seq, obj in rows:
+            if seq > tail:
+                self._write_log(dict(json.loads(obj), seq=seq))
+            self.db.execute("UPDATE meta SET v=? WHERE k='exported'", (str(seq),))
+        self.db.execute("DELETE FROM outbox WHERE seq <= ?", (rows[-1][0],))
 
     def _write_log(self, obj):
         with open(self.path, "a", encoding="utf-8") as f:
@@ -100,7 +155,11 @@ class ExposureLedger:
     def _import_log(self):
         """Rebuild the state from an older JSONL log that has no database yet (events without the audit marker, and the old commit lines)."""
         committed = set()
-        for line in self.path.read_text(encoding="utf-8").splitlines():
+        lines = self.path.read_text(encoding="utf-8").splitlines()
+        if any('"seq"' in line for line in lines):
+            raise ExposureRefused(f"{self.path} is the audit log of a ledger whose database is gone. It holds no reservations and no checkpoint "
+                                  "totals, so it cannot recover the budget. Restore the database from a snapshot.")
+        for line in lines:
             if not line.strip():
                 continue
             e = json.loads(line)
@@ -133,7 +192,10 @@ class ExposureLedger:
 
     def reserve(self, reservation_id, stage, tokens):
         """Hold `tokens` of allowance before dispatching work. Idempotent per reservation id; refused when spent + reserved would pass the cap."""
-        tokens = int(tokens)
+        if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens < 0:
+            raise ExposureRefused(f"reservation {reservation_id}: tokens must be a whole number >= 0, not {tokens!r}")
+        if not reservation_id or not isinstance(reservation_id, str) or not isinstance(stage, str) or not stage:
+            raise ExposureRefused("a reservation needs a reservation id and a stage name")
         with self._txn():
             old = self.db.execute("SELECT stage, tokens FROM reservations WHERE rid=?", (reservation_id,)).fetchone()
             if old:
@@ -148,7 +210,7 @@ class ExposureLedger:
     def record(self, reservation_id=None, **ev):
         for k in FIELDS:
             ev.setdefault(k, 0)
-            if not isinstance(ev[k], int) or ev[k] < 0:
+            if isinstance(ev[k], bool) or not isinstance(ev[k], int) or ev[k] < 0:
                 raise ExposureRefused(f"{k} must be a whole number >= 0, not {ev[k]!r}")
         for k in ("event_id", "stage", "source", "language"):
             if not ev.get(k):
@@ -165,8 +227,10 @@ class ExposureLedger:
                 raise ExposureRefused(f"event id {ev['event_id']} came again with other numbers")
             held = 0
             if reservation_id:
-                r = self.db.execute("SELECT tokens FROM reservations WHERE rid=?", (reservation_id,)).fetchone()
+                r = self.db.execute("SELECT tokens, stage FROM reservations WHERE rid=?", (reservation_id,)).fetchone()
                 if r:
+                    if r[1] != ev["stage"]:
+                        raise ExposureRefused(f"reservation {reservation_id} was held for stage {r[1]}, not {ev['stage']}")
                     held = r[0]
                     self.db.execute("DELETE FROM reservations WHERE rid=?", (reservation_id,))
                     self._add("reserved", -held)
@@ -234,9 +298,44 @@ class ExposureLedger:
         out["events"] = int(self._meta("events"))
         return out
 
+    def summary(self):
+        """The cheap hot-path report: a few indexed reads, never a scan of the event history (V4-PF-002)."""
+        fr = self._meta("frontier")
+        acc = (self.db.execute("SELECT accepted FROM checkpoints WHERE ckpt=?", (fr,)).fetchone() or (0,))[0] if fr else 0
+        return {"processed": int(self._meta("processed")), "reserved": int(self._meta("reserved")), "accepted_lineage": acc, "cap": self.cap,
+                "events": int(self._meta("events")), "frontier": fr}
+
+    def ids_with_prefix(self, table, column, prefix):
+        """Ids of `table` that start with `prefix`: an index range read on the primary key, cost grows with the matches, not with the history."""
+        if table not in ("events", "reservations", "checkpoints") or column not in ("event_id", "rid", "ckpt"):
+            raise ValueError("unknown table")
+        rows = self.db.execute(f"SELECT {column} FROM {table} WHERE {column} >= ? AND {column} < ?", (prefix, prefix + "\U0010ffff")).fetchall()
+        return [r for (r,) in rows if r.startswith(prefix)]
+
+    def snapshot(self, dest):
+        """A consistent copy of the canonical state (database) and its audit log at `dest` (+ '.db'): restore by opening a ledger at `dest`."""
+        dest = Path(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(self.path) + ".lock", os.O_CREAT | os.O_RDWR)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)               # no writer runs while the copy is made; the export is brought up to date first
+            self._flush()
+            out = sqlite3.connect(str(dest) + ".db")
+            try:
+                self.db.backup(out)
+            finally:
+                out.close()
+            if self.path.exists():
+                dest.write_bytes(self.path.read_bytes())
+        finally:
+            os.close(fd)
+
     def verify(self):
         """Replay the audit log off the hot path and compare it with the maintained totals: [] when they agree."""
         got, problems = replay(self.path), []
+        problems += audit_sequence(self.path, int(self._meta("exported")))
+        if self.db.execute("SELECT 1 FROM outbox LIMIT 1").fetchone():
+            problems.append("the audit export is behind the state (the next transaction or open appends the rest)")
         want = self.totals()
         for k in FIELDS:
             if got[k] != want[k]:
@@ -246,12 +345,34 @@ class ExposureLedger:
         return problems
 
 
+def audit_sequence(path, exported=None):
+    """Gap or order errors in the `seq` numbers of the audit log (fail closed): [] when they run 1, 2, 3 ... with no repeat."""
+    last, problems = 0, []
+    for line in Path(path).read_text(encoding="utf-8").splitlines() if Path(path).exists() else []:
+        if not line.strip():
+            continue
+        seq = json.loads(line).get("seq")
+        if seq is None:
+            continue
+        if seq != last + 1:
+            problems.append(f"audit log sequence: {seq} after {last}")
+        last = max(last, seq)
+    if exported is not None and last != exported:
+        problems.append(f"audit log ends at seq {last}, the state exported {exported}")
+    return problems
+
+
 def replay(path):
     """Totals from the JSONL audit log alone (no database): spent counters and the accepted lineage."""
     tot = defaultdict(int)
     seen, pending, ckpts, frontier = set(), [], {}, ""
+    last_seq = 0
     for line in Path(path).read_text(encoding="utf-8").splitlines() if Path(path).exists() else []:
         e = json.loads(line)
+        if e.get("seq") is not None:
+            if e["seq"] <= last_seq:
+                continue                                  # a line appended twice by a crash
+            last_seq = e["seq"]
         if e.get("event") or ("event_id" in e and "commit" not in e):
             if e["event_id"] in seen:
                 continue
