@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE.parent / "chat-format"))
 import post_adapters as pa  # noqa: E402
 
 CHECKS: dict = {}
-ARGS = argparse.Namespace(shards=None, loader_config=None)
+ARGS = argparse.Namespace(shards=None, loader_config=None, dict_dir=None, encoder=None, init_pin=False, audit_out=None)
 
 
 def check(cid):
@@ -45,11 +45,11 @@ def _():
 def _():
     if not ARGS.shards:
         return missing("--shards DIR")
-    V, mx, n = 1288064, 0, 0
+    V_VALID, V_PADDED, mx, n = 1287967, 1288064, 0, 0   # ids below V_VALID are dictionary entries; the 97 ids from V_VALID up to V_PADDED exist only as padding rows of the head (PT-018)
     for b in glob.glob(os.path.join(ARGS.shards, "*.bin")):
         t = np.memmap(b, dtype="<u4", mode="r", offset=1024)
         mx, n = max(mx, int(t.max())), n + 1
-    return ("PASS" if n and mx < V else "FAIL", f"{n} shards, max id {mx}, V {V}")
+    return ("PASS" if n and mx < V_VALID else "FAIL", f"{n} shards, max id {mx}, valid dictionary entries {V_VALID} (padded head {V_PADDED}: a padded-only id is refused)")
 
 
 @check("TOK-04")
@@ -170,19 +170,38 @@ def _():
 
 @check("TOK-01")
 def _():
+    """Template: sha256 of render.py + chat_template.jinja against protocol_pin.json. Dictionary and encoder: the pinned values are compared with the real files when
+    ARGS.dict_dir (MANIFEST.json dictionary_sha256) and ARGS.encoder (file sha256) are given; without them those two are not inspected and the check says so.
+    A missing pin is NOT_RUN (create it with --init-pin, an explicit action); verification never writes."""
     import hashlib  # noqa: PLC0415
     root = HERE.parent / "chat-format"
     h = hashlib.sha256()
     for name in ("render.py", "chat_template.jinja"):
         h.update((root / name).read_bytes())
     pin = HERE / "protocol_pin.json"
-    now = {"template_sha256": h.hexdigest(), "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
-           "encoder_sha256": "f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44"}
     if not pin.exists():
-        pin.write_text(json.dumps(now, indent=1) + "\n")
-        return ("PASS", "protocol pin written (first freeze): " + now["template_sha256"][:12])
+        if getattr(ARGS, "init_pin", False):
+            pin.write_text(json.dumps({"template_sha256": h.hexdigest(), "dictionary_sha256": "", "encoder_sha256": ""}, indent=1) + "\n")
+            return ("NOT_RUN", "protocol_pin.json created by --init-pin with the template hash only; fill the dictionary and encoder hashes from the approved artifacts")
+        return missing("protocol_pin.json (no pin: run with --init-pin once, then review and commit it)")
     old = json.loads(pin.read_text())
-    return ("PASS", "effective template + dictionary + encoder match protocol_pin.json") if old == now else ("FAIL", f"changed: {[k for k in now if now[k] != old.get(k)]}")
+    bad = [] if old.get("template_sha256") == h.hexdigest() else ["template_sha256"]
+    inspected = ["template"]
+    if getattr(ARGS, "dict_dir", None):
+        m = Path(ARGS.dict_dir) / "MANIFEST.json"
+        got = json.loads(m.read_text()).get("dictionary_sha256") if m.is_file() else None
+        inspected.append("dictionary")
+        if got != old.get("dictionary_sha256"):
+            bad.append("dictionary_sha256")
+    if getattr(ARGS, "encoder", None):
+        e = Path(ARGS.encoder)
+        inspected.append("encoder")
+        if not e.is_file() or hashlib.sha256(e.read_bytes()).hexdigest() != old.get("encoder_sha256"):
+            bad.append("encoder_sha256")
+    if bad:
+        return ("FAIL", f"changed: {bad}")
+    note = "" if len(inspected) == 3 else " (dictionary and encoder values are the pinned ones, the artifacts were not inspected: pass --dict-dir and --encoder)"
+    return ("PASS", f"inspected {', '.join(inspected)}: match protocol_pin.json{note}")
 
 
 @check("SFT-04")
@@ -472,8 +491,10 @@ def _():
     out = ["# Rendered audit samples (one per source kind)\n"]
     for k, m in kinds.items():
         out.append(f"## {k}\n```\n{render.render(m, '4k')}\n```\n")
-    (HERE / "audit_samples.md").write_text("\n".join(out))
-    return ("PASS", f"audit_samples.md written with {len(kinds)} rendered kinds: " + ", ".join(kinds))
+    if getattr(ARGS, "audit_out", None):
+        Path(ARGS.audit_out).write_text("\n".join(out))
+        return ("PASS", f"{len(kinds)} rendered kinds written to the path given with --audit-out: " + ", ".join(kinds))
+    return ("PASS", f"{len(kinds)} rendered kinds render without error: " + ", ".join(kinds) + " (nothing written; pass --audit-out PATH to keep the samples)")
 
 
 @check("TOOL-04")
@@ -557,9 +578,14 @@ def main() -> int:
     ap.add_argument("--loop", type=int, default=0)
     ap.add_argument("--shards")
     ap.add_argument("--loader-config")
+    ap.add_argument("--dict-dir", help="folder with the dictionary MANIFEST.json (TOK-01 compares its dictionary_sha256 with the pin)")
+    ap.add_argument("--encoder", help="the encoder binary (TOK-01 compares its sha256 with the pin)")
+    ap.add_argument("--init-pin", action="store_true", help="create protocol_pin.json when it is missing (explicit; verification never writes)")
+    ap.add_argument("--audit-out", help="write the rendered audit samples to this path")
     ap.add_argument("--out", default=None, help="write the table here (default: print only; nothing is written into the repository)")
     a = ap.parse_args()
     ARGS.shards = a.shards
+    ARGS.dict_dir, ARGS.encoder, ARGS.init_pin, ARGS.audit_out = a.dict_dir, a.encoder, a.init_pin, a.audit_out
     ARGS.loader_config = a.loader_config
     while True:
         rows = run_once()
