@@ -95,7 +95,7 @@ def phases_from_run(out, rows: list[dict], state_write_s: float) -> dict:
     """phases_s of one rl_job_v1 run from its own files: each job step's seconds (start-up: env, guard, pins, pool, tricks, rate, plan; the timed
     adapter_config build), the RL step's inner phases from its step records, the saved-state writes, and the model load, gate, screen and evaluation
     inside the RL step as warmup. `overhead` is the residual against summary.json's outer_wall_seconds (the job's monotonic clock over everything);
-    phases that already exceed it are an error, so no cost can go missing or be counted twice."""
+    phases that already exceed it are an error, so no phase can go missing or be counted twice."""
     out = Path(out)
 
     def seconds(name):

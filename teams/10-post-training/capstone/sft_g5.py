@@ -735,7 +735,7 @@ def _train(args) -> dict:
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = args.device
-    for path, split in ((args.train, "train"), (args.eval, "eval")):      # cheap row checks first: a bad file must not cost a model load
+    for path, split in ((args.train, "train"), (args.eval, "eval")):      # cheap row checks first: a bad file must not trigger a model load
         preflight_rows(path, split)
     result = ta.build(args.adapter_config, device=device)
     bundle = result.require_bundle()
