@@ -240,7 +240,8 @@ V_PAD, V_VALID = 6000, 5800
 
 def _codec():
     import native_codec
-    return native_codec.NativeCodec.from_encoder(lambda ts: _enc(ts, True), MARKERS, provenance=dict(PIN))
+    return native_codec.NativeCodec.from_encoder(lambda ts: _enc(ts, True), MARKERS, provenance=dict(PIN),
+                                              vocab_size=V_VALID)  # #1653: the VALID vocabulary is required
 
 
 def _bundle(native=True):
@@ -293,7 +294,7 @@ def test_pt002_attach_refuses_marker_pin_and_vocab_mismatches():
         NP.NativeProtocol(_codec(), V_VALID, {**PIN, "encoder_sha256": "f" * 64})
     bad = dict(MARKERS, **{"<|im_end|>": 901 + 50})
     import native_codec
-    codec = native_codec.NativeCodec.from_encoder(lambda ts: _enc(ts, True), bad, provenance=dict(PIN))
+    codec = native_codec.NativeCodec.from_encoder(lambda ts: _enc(ts, True), bad, provenance=dict(PIN), vocab_size=V_VALID)
     with pytest.raises(ta.ArtifactError, match="native marker"):
         b.attach_native(NP.NativeProtocol(codec, V_VALID, PIN))
     with pytest.raises(ta.ArtifactError, match="exceeds the head width"):
