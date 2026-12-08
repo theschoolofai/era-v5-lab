@@ -1,60 +1,49 @@
 # Fused layer-attention mix prototype
 
-This experiment evaluates a stack-free Triton implementation of the single-head, full-width RMS `lattn_mix` path. The pinned reference stacks earlier deltas as `[B,T,K,D]`; the candidate reads deltas directly through a device pointer table and fuses normalization, score, softmax and weighted-mix work. It runs through the sequence-chunking adapter and does not change the surrounding residual or training model.
+This experiment evaluates a stack-free Triton implementation of the single-head, full-width RMS `lattn_mix` path. The pinned reference stacks earlier deltas as `[B,T,K,D]`; the candidate reads deltas directly through a device pointer table and fuses normalization, score, softmax and weighted mixing. It runs through the sequence-chunking adapter and does not change the surrounding residual or training model.
 
-## Review fixes and current validation
+## Validation
 
-- The CPU oracle now preserves fp64 throughout. Its manual backward is checked against autograd, and `torch.autograd.gradcheck` exercises the reference formula. A separate test compares the oracle directly with the pinned public `lattn_mix` implementation.
-- The s8192 parity case uses chunk size 128 and checkpointing. The reference BF16 and FP32 outputs/gradients, and then the fused outputs/gradients, are moved to CPU between arms so only one result set stays on the GPU. An initial checkpoint-off attempt and a checkpoint-on attempt at chunk size 512 hit the 90% cap.
-- N is passed as a runtime kernel argument. T, K and D remain compile-time specializations. Compilation is excluded from timed samples; the benchmark warms every measured specialization first.
-- The prototype supports a single width block only, with `D <= 4096`. It rejects tensors whose maximum element offsets exceed signed int32.
-- `--profile-kernels` adds CUDA-event timing for the four Triton launches plus pointer-table setup/copy in each direction. The pointer-table operation is reported separately from Triton kernels; each stage includes its call count, total event time and mean time per call. The notebook profiles one representative block at each R1 shape.
-- The optional fused+recompute arm is retained as a negative control. In the prior run it added 17–21% time and saved no additional memory; it is not recommended by these measurements.
+- The CPU oracle keeps computations in fp64. Its manually derived backward is checked against autograd, `torch.autograd.gradcheck` checks the reference formula, and a separate test compares with pinned `lattn_mix`.
+- CUDA output and gradient parity passed for all five notebook parity cases; each repeated fused result was bit-equal. The reported fused-vs-reference maximum absolute error was 0.03125. The pinned reference's own BF16-vs-FP32 maximum absolute error was 0.02763 at s4096, 0.03426 at s8192, and 0.03517 at w2048_s2048_r4. No compared elements failed the stated `rtol=0.02, atol=0.02` check.
+- The s8192 parity case uses chunk size 128 and checkpointing. Its arm outputs and gradients are moved to CPU between evaluations to stay under the allocator cap.
+- CUDA timings use synthetic BF16 inputs, 40 warm-ups and 20 measured steps, with a 90% allocator cap. Compilation is excluded. The native s8192 reference OOMed at block 15; the chunked and fused arms completed.
 
-CPU validation command:
+## Timing and memory
 
-```bash
-cd teams/04-ke2
-PYTHONPATH=src python -B -m pytest -q -p no:cacheprovider tests/test_fused_lattn_oracle.py
-```
+Times are sums of per-block medians for the full sequence of blocks. Peak values are peak allocated memory. Speed and memory comparisons use the chunked reference as baseline.
 
-Result: `3 passed in 1.44s` (PyTorch 2.14.0).
+| Shape | Arm | Time (ms) | Speed vs chunked | Peak allocated (MiB) | Peak vs chunked | Coverage |
+|---|---|---:|---:|---:|---:|---|
+| s4096 | Native reference | 2602.80 | 1.02x | 8432.63 | 42.5% more | 23/23 |
+| s4096 | Chunked reference | 2643.37 | 1.00x | 5917.10 | baseline | 23/23 |
+| s4096 | Fused chunked | 791.63 | 3.34x | 2496.18 | 57.8% less | 23/23 |
+| s4096 | Fused chunked + recompute | 964.01 | 2.74x | 2496.18 | 57.8% less | 23/23 |
+| s8192 | Native reference | 2185.69 partial | - | 11088.72 at OOM | - | OOM at block 15; 14/23 |
+| s8192 | Chunked reference | 5280.70 | 1.00x | 11474.11 | baseline | 23/23 |
+| s8192 | Fused chunked | 1577.82 | 3.35x | 4992.18 | 56.5% less | 23/23 |
+| s8192 | Fused chunked + recompute | 1931.04 | 2.74x | 4992.18 | 56.5% less | 23/23 |
+| w2048_s2048_r4 | Native reference | 1215.39 | 1.03x | 5616.75 | 32.7% more | 15/15 |
+| w2048_s2048_r4 | Chunked reference | 1251.17 | 1.00x | 4233.28 | baseline | 15/15 |
+| w2048_s2048_r4 | Fused chunked | 387.08 | 3.23x | 1736.48 | 59.0% less | 15/15 |
+| w2048_s2048_r4 | Fused chunked + recompute | 450.96 | 2.77x | 1736.48 | 59.0% less | 15/15 |
 
-## Prior CUDA results (superseded pending rerun)
+The recompute arm was 16.5% to 22.4% slower than fused chunking and did not reduce peak allocation further. It is retained as a negative control, not recommended by these measurements.
 
-The table below records the earlier CUDA run against the preceding source revision. It is retained as historical evidence and does not validate the review changes above. Run the updated notebook before using these as current measurements. The current committed JSON is marked historical and records that rerun requirement.
+## Per-chunk launch profile
 
-| Shape | Arm | Sum of block medians (ms) | Peak allocated (MiB) | Coverage |
-|---|---|---:|---:|---|
-| s4096 | Reference | 2614.31 | 8432.63 | 23/23 blocks |
-| s4096 | Chunked reference | 2656.49 | 5917.10 | 23/23 blocks |
-| s4096 | Fused chunked | 787.50 | 2496.18 | 23/23 blocks |
-| s4096 | Fused chunked + recompute | 955.87 | 2496.18 | 23/23 blocks |
-| s8192 | Reference | 2201.84 partial | 11088.72 | OOM at block 15; 14/23 |
-| s8192 | Chunked reference | 5311.49 | 11474.11 | 23/23 blocks |
-| s8192 | Fused chunked | 1569.61 | 4992.18 | 23/23 blocks |
-| s8192 | Fused chunked + recompute | 1902.68 | 4992.18 | 23/23 blocks |
-| w2048_s2048_r4 | Reference | 1220.50 | 5616.75 | 15/15 blocks |
-| w2048_s2048_r4 | Chunked reference | 1263.40 | 4233.28 | 15/15 blocks |
-| w2048_s2048_r4 | Fused chunked | 387.51 | 1736.48 | 15/15 blocks |
-| w2048_s2048_r4 | Fused chunked + recompute | 453.20 | 1736.48 | 15/15 blocks |
+CUDA-event mean time per invocation in milliseconds, profiled at the deepest block for each shape. Each kernel stage runs once per chunk; the call count is shown. Pointer-table setup/copy is reported separately from the four Triton kernels in each direction.
 
-In that prior run, fused chunking was 3.26–3.38× faster than the chunked reference and used 56.5–59.0% less peak allocated memory across complete runs. At s8192 the unchunked reference OOMed, so its partial time is not a complete comparison. Fused+recompute was 17–21% slower and had no additional peak-memory reduction.
+| Shape | Calls | Fwd pointer | Fwd inv_rms | Fwd scores | Fwd softmax | Fwd mix | Bwd pointer | Bwd grad_p | Bwd grad_scores | Bwd grad_delta | Bwd grad_x |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| s4096 | 8 | 0.0414 | 0.0660 | 0.7513 | 0.0064 | 0.4943 | 0.0446 | 0.7770 | 0.0057 | 1.5332 | 0.4175 |
+| s8192 | 16 | 0.0428 | 0.0700 | 0.7553 | 0.0067 | 0.4931 | 0.0460 | 0.7769 | 0.0068 | 1.5295 | 0.4237 |
+| w2048_s2048_r4 | 4 | 0.0479 | 0.0815 | 0.9536 | 0.0112 | 0.6254 | 0.0453 | 0.9467 | 0.0101 | 1.9405 | 0.5691 |
 
 ## Scope and reproduction
 
-This is a synthetic-input CUDA implementation and performance-parity prototype, not a quality measurement. The prior run used BF16, seed 0, chunk size 512, 40 warm-ups, 20 measured steps, and a 90% allocator cap. The updated notebook reports reference BF16-vs-FP32 numerical error next to fused-vs-reference parity and records a per-stage launch profile. No model-quality or held-out loss result is claimed.
+This is a synthetic-input CUDA implementation and parity prototype, not a model-quality measurement. No held-out loss result is claimed. The run used PyTorch 2.11.0+cu130, generic CUDA GPU hardware, pinned public lab commit `e07341f6b6f5ddbf78a3dc6f54acd38071e9ebc5`, and chunk size 512 for timing arms. The s8192 parity gate uses a smaller chunk size as noted above. The JSON summary contains per-case comparisons, per-kernel event times and exact run source hashes; hardware model and memory size are omitted.
 
-Pinned public reference commit: `e07341f6b6f5ddbf78a3dc6f54acd38071e9ebc5`. The benchmark reads its `lattn_mix` directly. The experiment remains scoped to one head and full-width normalization; it is not yet validated on a compatible trained checkpoint. The lab's 49M `layerattn` arm uses another module and is not a substitute.
+Open `teams/04-ke2/jobs/fused_lattn_cuda.ipynb` in a CUDA notebook runtime and run all cells from the top. The sanitized output is `teams/04-ke2/results/timing/fused_lattn_mix/cuda_summary.json`.
 
-Open `teams/04-ke2/jobs/fused_lattn_cuda.ipynb` in a CUDA notebook runtime and run every cell from the top. It stops on a failed CPU derivation, CUDA parity or repeatability gate. Download the new `/kaggle/working/lattn-fused-cuda-summary.json` after the run. The summary omits device model and memory size.
-
-Source hashes for the prior CUDA run (the implementation and benchmark hashes will change after the updated notebook is rerun):
-
-| File | SHA-256 |
-|---|---|
-| `src/timing/fused_lattn_triton.py` | `8be5aea3b81d711c6bc3dbebb6b9c34048b609303a50ef1810177d109ed3ec2b` |
-| `src/timing/bench_fused_lattn.py` | `132cf7368fa3f6fd6ef976972d26122e983bb50b49ac28225507122ab215342f` |
-| `src/timing/fused_lattn_oracle.py` | `dff787b234140bc54cfce6d38dd864199b1675dd450a8b3e820718100f927138` |
-
-The exact source hashes for the new run are emitted by the notebook into its JSON summary.
+The test-only D=37 and K=1 oracle expansion was completed after this CUDA run and passed locally: `8 passed in 1.58s` with PyTorch 2.14.0. Its updated source hash and command are recorded in `cuda_summary.json`; notebook hashes preserve the exact source snapshot used for the CUDA run.

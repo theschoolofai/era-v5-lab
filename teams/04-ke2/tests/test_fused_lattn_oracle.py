@@ -15,32 +15,33 @@ sys.path.insert(0, str(TEAM_ROOT / "kegram_gate"))
 from lattn_gate import load_lattn  # noqa: E402
 
 
-def _fp64_inputs():
+def _fp64_inputs(width=3, k=3):
     torch.manual_seed(817)
-    x = torch.randn(1, 2, 3, dtype=torch.float64, requires_grad=True)
+    x = torch.randn(1, 2, width, dtype=torch.float64, requires_grad=True)
     deltas = [
-        torch.randn_like(x, requires_grad=True) * 0.3
-        for _ in range(3)
+        (torch.randn_like(x) * 0.3).requires_grad_()
+        for _ in range(k)
     ]
     upstream = torch.randn_like(x)
     return x, deltas, upstream
 
 
-def test_manual_backward_matches_autograd_in_fp64():
-    x, deltas, upstream = _fp64_inputs()
+@pytest.mark.parametrize("width,k", [(3, 3), (37, 3), (3, 1), (37, 1)])
+def test_manual_backward_matches_autograd_in_fp64(width, k):
+    x, deltas, upstream = _fp64_inputs(width, k)
     eps = 1e-12
     output = reference_mix(x, deltas, eps)
     autograd_grads = torch.autograd.grad(output, (x, *deltas), upstream)
     manual_grads = manual_backward(x, deltas, upstream, eps)
 
     assert output.dtype == torch.float64
-    torch.testing.assert_close(output, reference_mix(x, deltas, eps), rtol=0, atol=0)
     for actual, expected in zip(manual_grads, autograd_grads, strict=True):
         torch.testing.assert_close(actual, expected, rtol=1e-11, atol=1e-12)
 
 
-def test_reference_mix_passes_fp64_gradcheck():
-    x, deltas, _ = _fp64_inputs()
+@pytest.mark.parametrize("width,k", [(3, 3), (37, 1)])
+def test_reference_mix_passes_fp64_gradcheck(width, k):
+    x, deltas, _ = _fp64_inputs(width, k)
     eps = 1e-12
     assert torch.autograd.gradcheck(
         lambda query, *past: reference_mix(query, past, eps),
@@ -51,9 +52,10 @@ def test_reference_mix_passes_fp64_gradcheck():
     )
 
 
-def test_fp32_oracle_matches_pinned_lattn_mix():
+@pytest.mark.parametrize("width,k", [(3, 3), (37, 1)])
+def test_fp32_oracle_matches_pinned_lattn_mix(width, k):
     pinned, _ = load_lattn(TEAM_ROOT / "kegram_gate/v5_pin")
-    x, deltas, upstream = _fp64_inputs()
+    x, deltas, upstream = _fp64_inputs(width, k)
     x = x.float().requires_grad_(True)
     deltas = [delta.detach().float().requires_grad_(True) for delta in deltas]
     upstream = upstream.float()
