@@ -239,7 +239,7 @@ def main(argv=None) -> int:
             ap.error(f"--set {item!r}: expected key=value")
         given[key] = value
     stages = r1.stages_from(a.stages, given)
-    review = a.review_root.resolve()
+    review, a.out = a.review_root.resolve(), a.out.resolve()  # absolute, so the report shows <out>/... (r1_rerun.shown)
     print("R1 layer attention in chunks, shape values used:")
     for st in stages:
         print("  " + ", ".join(f"{k}={st[k]}" for k in ("name", *r1.REQUIRED)), flush=True)
