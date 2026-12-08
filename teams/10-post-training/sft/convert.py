@@ -1151,7 +1151,7 @@ def convert(
     }
     if tok or codec is not None:
         manifest["tokens"], manifest["trained_tokens"] = tokens, trained
-    manifest["route"] = "native-codec" if codec is not None else ("legacy-tokenizer" if tok else "estimate")
+    manifest["route"] = "native" if codec is not None else ("legacy-tokenizer" if tok else "estimate")
     if codec is not None:
         manifest["codec"] = codec.provenance
     if heldout:

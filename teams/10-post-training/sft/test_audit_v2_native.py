@@ -376,7 +376,7 @@ def test_the_cli_writes_valid_records_manifest_with_provenance_and_the_exclusion
     recs = native.read_records(tmp_path / "out.jsonl", expect_codec=codec.expectation())
     assert [r["id"] for r in recs] == [f"{SET}/1", f"{SET}/2"]
     m = json.loads((tmp_path / "out.jsonl.manifest.json").read_text())
-    assert m["route"] == "native-codec" and m["codec"] == codec.provenance
+    assert m["route"] == "native" and m["codec"] == codec.provenance
     assert m["heldout_registry"]["excluded"] == 1 and m["rows_in"] == 3 and m["rows"] == 2
 
 
