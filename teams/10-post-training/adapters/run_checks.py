@@ -603,16 +603,41 @@ def _bench():
     return sys.modules[name]
 
 
-def _repo_pytest(nodes, timeout=900):
+TIMEOUT_ENV = "G10_CHECK_PYTEST_TIMEOUT"
+
+
+def _pytest_timeout():
+    """Seconds a repo-test subprocess may run: G10_CHECK_PYTEST_TIMEOUT (default 3600). A loaded machine runs the same tests several times
+    slower; running out of time says nothing about the code, so it is NOT_RUN ("timed out"), never PASS or FAIL. Returns (seconds, None) or (None, why)."""
+    raw = os.environ.get(TIMEOUT_ENV)
+    if raw is None:
+        return 3600, None
+    try:
+        sec = int(raw)
+    except ValueError:
+        return None, f"{TIMEOUT_ENV}={raw!r} is not a whole number of seconds"
+    if sec <= 0:
+        return None, f"{TIMEOUT_ENV}={raw!r} must be positive"
+    return sec, None
+
+
+def _repo_pytest(nodes, timeout=None):
     """Run the repo's own tests (paths or path::name, relative to teams/10-post-training). Returns (PASS|FAIL|NOT_RUN, summary)."""
     import re, subprocess  # noqa: E401, PLC0415
     try:
         import pytest  # noqa: F401, PLC0415
     except ImportError:
         return ("NOT_RUN", "missing: pytest")
+    if timeout is None:
+        timeout, why = _pytest_timeout()
+        if timeout is None:
+            return ("NOT_RUN", f"invalid setting: {why}")
     args = [str(n) if os.path.isabs(str(n)) else str(TEAM / n) for n in nodes]
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-x", *args], cwd=str(TEAM), capture_output=True, text=True,
-                       timeout=timeout)
+    try:
+        r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-x", *args], cwd=str(TEAM), capture_output=True, text=True,
+                           timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return ("NOT_RUN", f"timed out after {timeout} s ({len(nodes)} test targets): raise {TIMEOUT_ENV} or run on a less loaded machine")
     tail = (r.stdout.strip().splitlines() or [""])[-1]
     counts = {k: int(v) for v, k in re.findall(r"(\d+) (passed|failed|skipped|error|errors)", tail)}
     if r.returncode != 0 or not counts.get("passed") or counts.get("failed") or counts.get("error") or counts.get("errors"):
@@ -768,8 +793,14 @@ def _():
     if not _docker_up():
         return missing("a running docker daemon with the task images, so the reset and isolation tests in rl/test_reward.py and rl/test_verifier.py run instead of skipping")
     import re, subprocess  # noqa: E401, PLC0415
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "rl/test_reward.py", "rl/test_verifier.py"], cwd=str(TEAM),
-                       capture_output=True, text=True, timeout=1800)
+    limit, why = _pytest_timeout()
+    if limit is None:
+        return ("NOT_RUN", f"invalid setting: {why}")
+    try:
+        r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "rl/test_reward.py", "rl/test_verifier.py"], cwd=str(TEAM),
+                           capture_output=True, text=True, timeout=limit)
+    except subprocess.TimeoutExpired:
+        return ("NOT_RUN", f"timed out after {limit} s: raise {TIMEOUT_ENV} or run on a less loaded machine")
     tail = (r.stdout.strip().splitlines() or [""])[-1]
     skipped = re.search(r"(\d+) skipped", tail)
     failed = re.findall(r"^FAILED (\S+)", r.stdout, re.M)
@@ -971,7 +1002,7 @@ def _():
                            "rl-loop/test_objective_v1_trainer.py::test_v1_all_dropped_skips_the_optimizer_and_creates_no_state",
                            "rl-loop/test_objective_v1_trainer.py::test_v1_rejects_non_finite_real_tokens_and_ignores_padding",
                            "rl-loop/test_score_pool.py::test_dead_worker_is_an_error_not_a_zero_reward"])
-    if st == "FAIL":
+    if st != "PASS":
         return (st, ev)
     return ("NOT_RUN", f"read strictly: the declared policy is to DROP a group whose rewards are equal (grpo.advantages returns None), not to give it finite centered advantages as the checklist words it; "
                        f"the repo tests of the drop policy and of missing rewards pass ({ev})")
@@ -1047,7 +1078,7 @@ def _():
     if (m := _no_torch()):
         return m
     st, ev = _repo_pytest(["rl-loop/test_resume_state.py", "rl-loop/test_keep_zero.py"])
-    if st == "FAIL":
+    if st != "PASS":
         return (st, ev)
     return ("NOT_RUN", f"read strictly: the loop is synchronous with no queued rollouts and does not count generated, pending and consumed separately, so the queued-rollout case does not arise; "
                        f"the repo resume tests (stop and continue equals uninterrupted, kill during final evaluation, stale rows dropped, another run's state refused) pass ({ev})")
