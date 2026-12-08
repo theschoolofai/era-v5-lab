@@ -188,7 +188,78 @@ def build(packs: list[Path], tokenizer: Path | None, table: Path | None, max_tok
     return summary
 
 
+def write_native_receipt(files: dict, codec: dict, max_tokens: int, out: Path) -> dict:
+    """The receipt of native rows that did not come from the OCR2 slice: any validated sft-record-v1 files (chat, selected-turn, Indic, math, tool-call
+    data), keyed by split name ({"train": path, "eval": path}). Every row is validated against the pinned codec (`codec`: dictionary_sha256 and
+    encoder_sha256), must have a trained assistant turn and fit `max_tokens` (a row over it is a refusal naming the counts, never a silent crop or
+    drop). The receipt binds each file by sha256 and reports kept rows, rejected rows and trained targets per source (the record's `set`), which is
+    what sft_g5.py's `--slice-receipt` checks. The OCR2 A2/A4 comparison above stays its own named experiment."""
+    import native_route  # noqa: PLC0415
+    nc = native_route.native_codec_module()
+    expect = dict(codec)
+    sources: dict = {}
+    entries: dict = {}
+    rejected: dict = {}
+    for split, path in files.items():
+        path = Path(path)
+        n, tokens, targets = 0, 0, 0
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            src = str(r.get("set") or str(r.get("id", "")).split("/")[0])
+            cell = sources.setdefault(src, {}).setdefault(split, {"kept": 0, "rejected": 0, "targets": 0})
+            try:
+                nc.validate_record(r, expect_codec=expect)
+            except ValueError as exc:
+                raise ValueError(f"{path.name}: row {r.get('id')}: {exc}") from None
+            if not any(t["train"] for t in r["turns"]):
+                raise ValueError(f"{path.name}: row {r.get('id')}: no trained assistant turn, so no supervised target")
+            if len(r["input_ids"]) > max_tokens:
+                cell["rejected"] += 1
+                rejected[src] = rejected.get(src, 0) + 1
+                continue
+            cell["kept"] += 1
+            cell["targets"] += int(sum(r["loss_mask"]))
+            n += 1
+            tokens += len(r["input_ids"])
+            targets += int(sum(r["loss_mask"]))
+        data = path.read_bytes()
+        entries[path.name] = {"split": split, "rows": n, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "tokens": tokens,
+                              "trained_tokens": targets}
+    if rejected:
+        raise ValueError(f"rows exceed max_tokens {max_tokens} (rejected rows by source: {rejected}): re-render them with a larger profile or "
+                         "remove them; a row is never cropped")
+    rec = {"schema": "g10-sft-slice/1", "kind": "native-files", "route": "native", "codec": expect, "max_tokens": max_tokens,
+           "files": entries, "sources": sources, "firewall_record_sha256": None}
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    return rec
+
+
+def main_native_files(argv) -> int:
+    p = argparse.ArgumentParser(prog="sft_slice_v1.py native-files", description="receipt for native sft-record-v1 files of any source (not the OCR2 slice)")
+    p.add_argument("--train", type=Path, required=True)
+    p.add_argument("--eval", type=Path, required=True)
+    p.add_argument("--expect-dictionary-sha", required=True)
+    p.add_argument("--expect-encoder-sha", required=True)
+    p.add_argument("--max-tokens", type=int, required=True)
+    p.add_argument("--out", type=Path, required=True, help="the slice.json that sft_g5.py --slice-receipt takes")
+    a = p.parse_args(argv)
+    try:
+        rec = write_native_receipt({"train": a.train, "eval": a.eval}, {"dictionary_sha256": a.expect_dictionary_sha, "encoder_sha256": a.expect_encoder_sha},
+                                   a.max_tokens, a.out)
+    except ValueError as exc:
+        p.error(str(exc))
+    print(json.dumps({"files": {k: {x: v[x] for x in ("rows", "trained_tokens")} for k, v in rec["files"].items()}, "sources": rec["sources"]}))
+    return 0
+
+
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "native-files":
+        return main_native_files(argv[1:])
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--packs", type=Path, nargs="+", required=True)
     p.add_argument("--tokenizer", type=Path, help="LEGACY route: tokenizer.json (with --byte-table)")

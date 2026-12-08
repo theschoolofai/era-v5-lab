@@ -338,6 +338,32 @@ def eval_loss(wrapper: G5ForBench, rows: list[dict], device: str, micro_tokens: 
     return {"nll_per_target": total / max(count, 1), "targets": count, "rows": len(rows)}
 
 
+class _NativeArtifacts:
+    """Team 5's Artifacts as `DocumentWindows` reads them (byte lengths, pad and bos ids, identity), with `encode` replaced by the run's native
+    encoder: the held-out text becomes the ids the pretraining and SFT rows use, not the tokenizer JSON's. Nothing is normalised here, so
+    DocumentWindows' byte-conservation check refuses a text the native ids do not reproduce. Its identity names the dictionary, the encoder and the
+    segmentation, so another codec never reuses a cached window file."""
+    normalize_input = False
+
+    def __init__(self, artifacts, native):
+        self._artifacts, self._native = artifacts, native
+
+    def encode(self, text: str) -> list[int]:
+        return self._native.encode(text)
+
+    def identity(self) -> dict:
+        return {**self._artifacts.identity(), "native_encoder": {**dict(self._native.pins), "valid_vocab_size": self._native.valid_vocab_size,
+                                                                 "segmentation": "NativeProtocol.encode (ChatSplicer plain text, no normalisation)"}}
+
+    def __getattr__(self, name):
+        return getattr(self._artifacts, name)
+
+
+def native_artifacts(artifacts, native):
+    """`artifacts` for the held-out windows: itself on the legacy route, the native-encoded view when a native protocol is attached."""
+    return artifacts if native is None else _NativeArtifacts(artifacts, native)
+
+
 def forgetting_bpb(bundle, heldout: Path, sources: Path | None, device: str, max_batch_tokens: int) -> dict:
     """Team 5's own evaluate() on Team 5's DocumentWindows: the pre-training held-out bpb, same code as train_week2."""
     if max_batch_tokens < 1:
@@ -346,10 +372,11 @@ def forgetting_bpb(bundle, heldout: Path, sources: Path | None, device: str, max
     data = sys.modules["week2.data"] if "week2.data" in sys.modules else __import__("week2.data").data
     if device == "mps":
         launch.install_mps_double_patch()
-    val = data.DocumentWindows(heldout, bundle.artifacts, bundle.spec["block_size"], require_ids=False,
+    native = getattr(bundle, "native", None)
+    val = data.DocumentWindows(heldout, native_artifacts(bundle.artifacts, native), bundle.spec["block_size"], require_ids=False,
                                sources_path=sources)
     t0 = time.perf_counter()
-    native = getattr(bundle, "native", None)    # native route: the padded-only head columns are not tokens, here as in the SFT loss
+    # native route: the padded-only head columns are not tokens, here as in the SFT loss
     model = bundle.model if native is None else _ValidLM(bundle.model, native.valid_vocab_size)
     res = g5.evaluate(model, val, 1, torch.device(device), contextlib.nullcontext, max_batch_tokens=max_batch_tokens)
     keep = {k: v for k, v in res.items() if k in ("val/bpb", "val/three_group_bpb") or k.startswith("val/groups/")
@@ -358,11 +385,17 @@ def forgetting_bpb(bundle, heldout: Path, sources: Path | None, device: str, max
     return keep
 
 
+# positions whose logits exist at once in the mask diagnostic: one chunk is a few [positions, vocabulary] float32 tensors, so the diagnostic's
+# peak is set by this number and the head width, never by rows x length (4 rows of 2048 at the final head width would be 39 GiB per tensor)
+MASK_CHECK_POSITIONS = 64
+
+
 def mask_checks(wrapper: G5ForBench, rows: list[dict], device: str, bundle) -> dict:
     """On real rows: (1) every unsupervised shifted position has label IGNORE and every supervised one the next id;
-    (2) the training loss equals the sum of per-position NLL over loss_mask==1 targets computed from full logits;
-    (3) moving a context token's target into or out of supervision is the only thing that changes the loss: the
-    loss is invariant to the logits at masked positions (adding noise there leaves it bit-identical)."""
+    (2) the training loss equals the sum of per-position NLL over loss_mask==1 targets;
+    (3) the loss is invariant to the logits at masked positions (noise there leaves it bit-identical), and perturbing the supervised logits
+    does change it (the control that shows the check can fail).
+    The head is applied to MASK_CHECK_POSITIONS positions at a time on the hidden states, so no [rows, positions, vocabulary] tensor exists."""
     out = {"rows": len(rows)}
     b = bench.collate(rows, 0)
     lab, ids, m = b.labels, b.input_ids, b.attention_mask
@@ -374,20 +407,36 @@ def mask_checks(wrapper: G5ForBench, rows: list[dict], device: str, bundle) -> d
                 want[i, t] = r["input_ids"][t + 1]
     out["labels_match_mask"] = bool(torch.equal(lab, want))
     db = probe.Batch(*(t.to(device) for t in (b.input_ids, b.attention_mask, b.labels, b.kinds)))
+    cap = int(MASK_CHECK_POSITIONS)
+    gen = torch.Generator(device=device).manual_seed(0)      # not the global generator: the diagnostic must not move the training stream
+    train_nll = manual = clean = noisy_sum = pert_sum = 0.0
+    n_sup = 0
     with torch.no_grad():
-        s, n = bench.target_nll_sum(wrapper, db)
-        logits = wrapper(db.input_ids, db.attention_mask).logits[:, :-1].float()
-        per = torch.nn.functional.cross_entropy(logits.reshape(-1, logits.shape[-1]), db.input_ids[:, 1:].reshape(-1),
-                                                reduction="none").reshape(lab.shape)
-        sup = (db.labels != probe.IGNORE)
-        manual = float(per[sup].sum())
-        noisy = logits.clone()
-        noisy[~sup] += torch.randn_like(noisy[~sup]) * 10
-        s_noisy, _ = probe.masked_nll_sum(noisy, db.labels)
-        s_clean, _ = probe.masked_nll_sum(logits, db.labels)
-    out["loss_equals_manual_masked_sum"] = abs(float(s) - manual) <= 1e-3 * max(1.0, abs(manual))
-    out["loss_invariant_to_masked_logits"] = float(s_noisy) == float(s_clean)
-    out["supervised_targets"], out["context_positions"] = int(n), int(((m[:, 1:] == 1) & (lab == probe.IGNORE)).sum())
+        hidden = wrapper.model(db.input_ids, db.attention_mask).last_hidden_state[:, :-1, :]
+        valid = db.attention_mask[:, 1:] == 1
+        flat_h, flat_t, flat_l = hidden[valid], db.input_ids[:, 1:][valid], db.labels[valid]
+        for a in range(0, flat_h.shape[0], cap):
+            logits = wrapper.lm_head(flat_h[a:a + cap]).float()
+            tgt, lbl = flat_t[a:a + cap], flat_l[a:a + cap]
+            sup = lbl != probe.IGNORE
+            s_c, n_c = probe.masked_nll_sum(logits[None], lbl[None])
+            per = torch.nn.functional.cross_entropy(logits, tgt, reduction="none")
+            train_nll += float(s_c)
+            n_sup += n_c
+            manual += float(per[sup].sum())
+            clean += float(s_c)
+            noisy = logits.clone()
+            noisy[~sup] += torch.randn(int((~sup).sum()), logits.shape[-1], generator=gen, device=logits.device) * 10
+            noisy_sum += float(probe.masked_nll_sum(noisy[None], lbl[None])[0])
+            noisy = logits.clone()
+            noisy[sup] += torch.randn(int(sup.sum()), logits.shape[-1], generator=gen, device=logits.device) * 10
+            pert_sum += float(probe.masked_nll_sum(noisy[None], lbl[None])[0])
+            del logits, per, noisy
+    out["loss_equals_manual_masked_sum"] = abs(train_nll - manual) <= 1e-3 * max(1.0, abs(manual))
+    out["loss_invariant_to_masked_logits"] = noisy_sum == clean
+    out["supervised_perturbation_changes_loss"] = bool(n_sup) and pert_sum != clean
+    out["logits_positions_per_chunk"] = cap
+    out["supervised_targets"], out["context_positions"] = int(n_sup), int(((m[:, 1:] == 1) & (lab == probe.IGNORE)).sum())
     im_end = bundle.special["tokens"]["end_of_turn"]["id"]
     out["im_end_targets_supervised"] = int(((lab == im_end)).sum())
     out["assistant_header_supervised"] = any(r["loss_mask"][r["prompt_len"] - 1] == 1 for r in rows)
@@ -491,7 +540,44 @@ def read_rows(path: Path, split: str, native=None) -> list[dict]:
             nc.validate_record(r, expect_codec=expect)
         except ValueError as exc:
             raise SystemExit(f"{path}: row {r.get('id')}: {exc}") from None
+        _derive_prompt_len(r, path)
     return rows
+
+
+def _derive_prompt_len(r: dict, path) -> int:
+    """The generation prefix of a validated native record: it ends where its first trained turn's body begins (the mask is exactly the bodies of the
+    trained turns, so that is also the index of the first 1). Set on the row. A prompt_len the record carries is not sealed by its content hash:
+    it is checked against the derivation and refused when they differ, never trusted. A record with no trained turn has no target."""
+    trained = [t for t in r["turns"] if t["train"]]
+    if not trained:
+        raise SystemExit(f"{path}: row {r.get('id')}: no trained assistant turn, so no supervised target")
+    first = trained[0]["body"]
+    if r["loss_mask"][first] != 1 or (first and r["loss_mask"][first - 1] == 1):
+        raise SystemExit(f"{path}: row {r.get('id')}: the loss mask does not start at the first trained turn's body ({first})")
+    if "prompt_len" in r and r["prompt_len"] != first:
+        raise SystemExit(f"{path}: row {r.get('id')}: prompt_len {r['prompt_len']!r} is not the {first} its turn table and mask give")
+    r["prompt_len"] = first
+    return first
+
+
+def preflight_rows(path: Path, split: str) -> int:
+    """Before the model is built: every native row of a file must be a self-consistent sft-record-v1 record with a derivable generation prefix
+    (codec pins are checked once the bundle's protocol exists). Legacy rows are left to read_rows. Returns the native rows seen."""
+    nc, seen = None, 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        if r.get("schema") != NATIVE_SCHEMA:
+            continue
+        nc = nc or _native_codec_module()
+        try:
+            nc.validate_record(r)
+        except ValueError as exc:
+            raise SystemExit(f"{path}: row {r.get('id')}: {exc}") from None
+        _derive_prompt_len(r, path)
+        seen += 1
+    return seen
 
 
 NATIVE_SCHEMA = "sft-record-v1"
@@ -624,6 +710,8 @@ def _train(args) -> dict:
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = args.device
+    for path, split in ((args.train, "train"), (args.eval, "eval")):      # cheap row checks first: a bad file must not cost a model load
+        preflight_rows(path, split)
     result = ta.build(args.adapter_config, device=device)
     bundle = result.require_bundle()
     lm = bundle.model

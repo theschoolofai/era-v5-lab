@@ -157,8 +157,9 @@ def test_the_receipt_writer_refuses_a_row_over_the_length_profile_or_with_anothe
 def test_the_rows_are_checked_before_the_model_is_built(generic, monkeypatch):
     d, codec, proto = generic
     built = []
-    real = sft_g5.ta.build
-    monkeypatch.setattr(sft_g5.ta, "build", lambda *a, **kw: built.append(1) or real(*a, **kw))
+    import team5_adapter as ta  # noqa: PLC0415
+    real = ta.build
+    monkeypatch.setattr(ta, "build", lambda *a, **kw: built.append(1) or real(*a, **kw))
     raw = [json.loads(x) for x in (d / "train.jsonl").read_text(encoding="utf-8").splitlines()]
     raw[1]["prompt_len"] = 1
     write(d / "train.jsonl", raw)
@@ -243,7 +244,7 @@ def forgetting_inputs(tmp_path, monkeypatch, native):
     seen = {}
     g5 = sys.modules.get("week2.evaluation") or __import__("week2.evaluation").evaluation
     monkeypatch.setattr(g5, "evaluate", lambda model, val, *a, **kw: seen.setdefault("windows", [w[1] for w in val.windows]) and {"val/bpb": 1.0})
-    bundle = types.SimpleNamespace(artifacts=JsonArtifacts(), spec={"block_size": 16}, model=object(), native=native)
+    bundle = types.SimpleNamespace(artifacts=JsonArtifacts(), spec={"block_size": 16}, model=types.SimpleNamespace(head=object()), native=native)
     return bundle, held, seen
 
 
