@@ -791,6 +791,30 @@ def queue_from_source_list(csv_path, packs=None, sources=None, split_bytes=0, fo
     return assign_first_shards(out, _pack_places(csv_path, packs, split_bytes, footers, plans, piece_bytes))
 
 
+def apply_registry(source_list, registry_csv, packs, sources, out):
+    """PK-009: write the source list cut to the registry's pilot ceilings next to `out` (<out>.cut.csv), print one line per
+    pack, and return (the cut list, the sources list). A pack that is not READY, or not in the registry, is refused."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+    import limits
+    with open(source_list, encoding="utf-8", newline="") as f:
+        rd = csv.DictReader(f)
+        head, rows = rd.fieldnames, [r for r in rd if not packs or r["pack_id"] in packs]
+    try:
+        kept, report = limits.cut_rows(rows, registry_csv)
+    except limits.PackRefused as e:
+        raise QueueRefused(str(e))
+    for p, v in report.items():
+        print(f"registry: pack {p}: kept {v['files']} file(s), {v['bytes']:,} bytes, ceiling "
+              + (f"{v['ceiling']:,} bytes" if v["ceiling"] is not None else "none (CORE)"))
+    cut = Path(str(out) + ".cut.csv")
+    cut.parent.mkdir(parents=True, exist_ok=True)
+    with open(cut, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=head)
+        w.writeheader()
+        w.writerows(kept)
+    return cut, sources or Path(source_list).with_name("source_list_v1.csv")
+
+
 # ---- lanes (TSAI's follow-up on #1456: the sharded global dedup reads each part's lane, and the lane's cap, from the
 # queue, and refuses a queue entry without a lane) ------------------------------------------------------------------
 def source_lanes(csv_path):
@@ -2068,6 +2092,8 @@ def main(argv=None):
     q.add_argument("--lanes", help="a source list with `lane` and `lane_cap_b` columns (#1406's first-1T caps file): "
                    "every part gets its pack's lane and cap, and a pack with no lane there is refused. Without it the "
                    "entries have no lane (the sharded global dedup refuses such a queue)")
+    q.add_argument("--registry", help="with --source-list: source_registry_v1.csv. A PILOT dataset's files are taken in list order until its "
+                   "pilot_ceiling_bytes, a CORE pack is not cut, a pack whose status is not READY is refused (PK-009)")
     q.add_argument("--out", required=True)
     r = sub.add_parser("run")
     r.add_argument("--queue", required=True)
@@ -2111,8 +2137,13 @@ def main(argv=None):
                 return 0
         try:
             other = []
+            src_list, src_sources = a.source_list, a.sources
+            if a.registry:
+                if not a.source_list:
+                    ap.error("--registry needs --source-list")
+                src_list, src_sources = apply_registry(a.source_list, a.registry, a.pack, a.sources, a.out)
             parts = (queue_from_sha256sums(a.sha256sums, a.worker_class, other) if a.sha256sums else
-                     queue_from_source_list(a.source_list, a.pack, a.sources, a.split_bytes, None, a.piece_bytes))
+                     queue_from_source_list(src_list, a.pack, src_sources, a.split_bytes, None, a.piece_bytes))
             if a.lanes:
                 add_lanes(parts, source_lanes(a.lanes))
         except QueueRefused as e:
