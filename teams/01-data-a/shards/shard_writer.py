@@ -285,13 +285,13 @@ def main(argv=None):
     # at its end), not a Python list of ints (about 36 bytes a token): a full shard held 2.4 GB of ints, plus the part's text.
     pf = pq.ParquetFile(a.input)
     n_rows = pf.metadata.num_rows
-    batch_rows = rows_per_batch(pf)
+    batch_rows = rows_per_batch(pf, BATCH_TEXT_BYTES)
     special_ids_sorted = np.array(sorted(specials), dtype=np.uint32)
     manifests, index = [], a.index
     cur = new_shard(0)
     first_of_batch = 0
     have = set(pf.schema_arrow.names)
-    for batch in pf.iter_batches(batch_size=batch_rows, columns=["doc_id", "text", "lang_label", *(c for c in ("meta", "source") if c in have)]):
+    for batch in bounded_batches(pf.iter_batches(batch_size=batch_rows, columns=["doc_id", "text", "lang_label", *(c for c in ("meta", "source") if c in have)]), BATCH_TEXT_BYTES):
         ids_col, texts, lang_col = (batch.column(i).to_pylist() for i in range(3))
         meta_col = batch.column("meta").to_pylist() if "meta" in have else [None] * len(texts)
         source_col = batch.column("source").to_pylist() if "source" in have else [None] * len(texts)
@@ -469,13 +469,36 @@ def write_payload(path, tokens, vocab_size):
 def rows_per_batch(pf, budget=BATCH_TEXT_BYTES):
     """Rows to read at once: BATCH, or fewer when the part's text column averages so many bytes per row that BATCH rows would pass `budget`
     bytes (from the parquet metadata: no data is read). At least 1."""
-    n = max(pf.metadata.num_rows, 1)
     try:
         j = pf.schema_arrow.names.index("text")
-        size = sum(pf.metadata.row_group(i).column(j).total_uncompressed_size for i in range(pf.metadata.num_row_groups))
+        # V4-PA-001: the DENSEST row group decides, not the file mean: rows are read across groups, so BATCH rows of the densest group is the
+        # worst case the metadata can promise (a skewed part with the long rows in one group no longer averages out)
+        dens = max((pf.metadata.row_group(i).column(j).total_uncompressed_size / max(pf.metadata.row_group(i).num_rows, 1)
+                    for i in range(pf.metadata.num_row_groups)), default=0)
     except (ValueError, IndexError):
         return BATCH
-    return max(1, min(BATCH, budget // max(size // n, 1)))
+    return max(1, min(BATCH, int(budget // max(dens, 1))))
+
+
+def bounded_batches(batches, budget=BATCH_TEXT_BYTES):
+    """V4-PA-001: the record batches of a part, each cut so that its text column holds at most `budget` bytes (a single row over it is a batch
+    of its own: a document is never split; it is left out later by --max-doc-bytes). Order and content are unchanged, so the shards are the same
+    whatever the budget; only the texts held at once are bounded. This covers the skew inside a row group that the metadata cannot show."""
+    import pyarrow.compute as pc
+    for batch in batches:
+        col = batch.column("text")
+        if batch.num_rows <= 1 or col.nbytes <= budget:
+            yield batch
+            continue
+        lengths = pc.binary_length(col).to_numpy(zero_copy_only=False)
+        start, size = 0, 0
+        for i, n in enumerate(lengths):
+            n = int(n or 0)
+            if i > start and size + n > budget:
+                yield batch.slice(start, i - start)
+                start, size = i, 0
+            size += n
+        yield batch.slice(start, batch.num_rows - start)
 
 
 def byte_batches(texts, chosen, limit):
@@ -484,7 +507,7 @@ def byte_batches(texts, chosen, limit):
     out, cur, size = [], [], 0
     for k in chosen:
         t = texts[k]
-        n = len(t) if t.isascii() else 3 * len(t)
+        n = len(t) if t.isascii() else 4 * len(t)   # V4-PA-001: UTF-8 is at most 4 bytes a character (astral), so this never under-counts
         if cur and size + n > limit:
             out.append(cur)
             cur, size = [], 0
