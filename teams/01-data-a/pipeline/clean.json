@@ -9,6 +9,6 @@
   "audit_samples": 5,
   "unsupported_policy": "refuse",
   "minhash": true,
-  "_minhash": "R2: the clean job writes each part's MinHash signature files (dedup/part_signature.py), the only input of dedup/global_dedup.py's drop list. The streaming shards stage (R7) refuses a config without it and keeps the files next to the shards, so they are uploaded before the worker deletes its folder.",
+  "_minhash": "R2: the clean job writes each part's MinHash signature files (dedup/part_signature.py), the only input of dedup/global_dedup.py's drop list; the streaming shards stage (R7) keeps them next to the shards, so they are uploaded before the worker deletes its folder. The streaming stage refuses a config without the key; false is accepted. This template stays on; the v1.4 run of record (jobs/2026-12-07-corpus-v1-stream-v14/run_of_record/cfg/clean.json), which the production stages files clean with, has it off by the decision of 7 Dec 2026 (#1582): no signature files, no global dedup, no drop list.",
   "_unsupported_policy": "refuse: the job stops before it writes anything when a part's pack is not in the cleaner's table (cleaner v1.3 also raises on it); the older value passthrough_with_explicit_status is still accepted"
 }

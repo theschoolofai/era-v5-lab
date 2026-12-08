@@ -205,9 +205,13 @@ team channel which part and why** (the receipt's `reason`, `logs/verify_shards.l
 
 ## 9. Hand over to Team 6
 
-`drop_list.csv` and its sha256, `global_dedup_summary.json`, `reconcile.json`, and the two `part_invariants` reports.
-Team 6's loader applies the drop list at read time by `(pack_id, split, part, doc_id)` (#1322); its `config_sha256`
-includes the drop list's sha256, so a resumed run with another list is refused.
+In both modes: `finish_receipt.json` with `status` `complete` and `completion` `s3_verified` (step 8), and the
+`store_check` report.
+
+| MinHash (run of record) | Also handed over | Team 6's loader |
+|---|---|---|
+| on | `drop_list.csv` and its sha256, `global_dedup_summary.json`, `reconcile.json`, the `stamped_check` report, and the receipt's `stamped_manifests` (the stamped keys, bound to each part's original manifest, its done marker and the drop list) | applies the drop list at read time by `(pack_id, split, part, doc_id)` (#1322); its `config_sha256` includes the drop list's sha256, so a resumed run with another list is refused |
+| off (#1582, the v1.4 run) | nothing more: there is no drop list. The receipt lists `r2b`, `reconcile_check`, `reconcile_stamp` and `stamped_check` as `skipped` with the reason | runs with no `drop_list` in its config (the key is optional, `dataio/mixture/loader.py`): every document of the store is read |
 
 ## If something fails
 
