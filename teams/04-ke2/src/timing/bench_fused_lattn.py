@@ -113,12 +113,10 @@ def main() -> int:
         if a.arm != "fused_chunked":
             raise SystemExit("parity mode is for fused_chunked")
         k = a.block if a.block is not None else a.layers - 1
-        lattn.lattn_mix = make_chunked_mix(reference_mix) if a.reference_chunked else reference_mix
-        ref_out, ref_grads = call_block(k, capture=True, dtype=torch.bfloat16)
-        ref_fp32_out, ref_fp32_grads = call_block(k, capture=True, dtype=torch.float32)
         def compare(name, got, ref):
-            diff = (got.float() - ref.float()).abs()
-            close = torch.isclose(got, ref, rtol=2e-2, atol=2e-2)
+            got_f, ref_f = got.float(), ref.float()
+            diff = (got_f - ref_f).abs()
+            close = torch.isclose(got_f, ref_f, rtol=2e-2, atol=2e-2)
             worst = torch.unravel_index(diff.argmax(), diff.shape)
             worst_index = tuple(int(v) for v in worst)
             return {
@@ -127,23 +125,41 @@ def main() -> int:
                 "bad_elements": int((~close).sum()),
                 "numel": got.numel(),
                 "worst_index": list(worst_index),
-                "got_at_worst": float(got[worst_index]),
-                "ref_at_worst": float(ref[worst_index]),
+                "got_at_worst": float(got_f[worst_index]),
+                "ref_at_worst": float(ref_f[worst_index]),
             }
 
-        reference_precision = [compare("output_bf16_vs_fp32", ref_out.float(), ref_fp32_out.float())]
+        # Offload each reference result before evaluating the next arm. For the
+        # largest shape, keeping all reference gradients on-device can exhaust
+        # the allocator cap even when the chunked/checkpointed operator fits.
+        lattn.lattn_mix = make_chunked_mix(reference_mix) if a.reference_chunked else reference_mix
+        ref_out_device, ref_grads_device = call_block(k, capture=True, dtype=torch.bfloat16)
+        torch.cuda.synchronize()
+        ref_out = ref_out_device.cpu()
+        ref_grads = tuple(grad.cpu() for grad in ref_grads_device)
+        del ref_out_device, ref_grads_device
+        torch.cuda.empty_cache()
+
+        ref_fp32_out_device, ref_fp32_grads_device = call_block(k, capture=True, dtype=torch.float32)
+        torch.cuda.synchronize()
+        ref_fp32_out = ref_fp32_out_device.cpu()
+        ref_fp32_grads = tuple(grad.cpu() for grad in ref_fp32_grads_device)
+        del ref_fp32_out_device, ref_fp32_grads_device
+        torch.cuda.empty_cache()
+        reference_precision = [compare("output_bf16_vs_fp32", ref_out, ref_fp32_out)]
         reference_precision.extend(compare(f"grad_{name}_bf16_vs_fp32", bf.float(), fp.float())
                                    for name, bf, fp in zip(
                                        ["x", "y", *(f"delta_{i}" for i in range(k))],
                                        ref_grads, ref_fp32_grads, strict=True))
-        # The FP32 reference gradients are diagnostic only. Release them before
-        # candidate parity so the two large gradient sets do not overlap.
         del ref_fp32_out, ref_fp32_grads
-        torch.cuda.empty_cache()
         # Reinstall the candidate wrapper after evaluating the reference.
         lattn.lattn_mix = make_chunked_mix(fused_operation)
-        got_out, got_grads = call_block(k, capture=True)
+        got_out_device, got_grads_device = call_block(k, capture=True)
         torch.cuda.synchronize()
+        got_out = got_out_device.cpu()
+        got_grads = tuple(grad.cpu() for grad in got_grads_device)
+        del got_out_device, got_grads_device
+        torch.cuda.empty_cache()
         comparisons = [compare("output", got_out, ref_out)]
         comparisons.extend(compare(name, got, ref) for name, got, ref in zip(
             ["grad_x", "grad_y", *(f"grad_delta_{i}" for i in range(k))],
@@ -152,9 +168,11 @@ def main() -> int:
         parity_pass = all(item["bad_elements"] == 0 for item in comparisons)
         out_abs = comparisons[0]["max_abs_error"]
         grad_abs = max(item["max_abs_error"] for item in comparisons[1:])
-        out2, grads2 = call_block(k, capture=True)
+        out2_device, grads2_device = call_block(k, capture=True)
         torch.cuda.synchronize()
-        deterministic = torch.equal(got_out, out2) and all(torch.equal(u, v) for u, v in zip(got_grads, grads2, strict=True))
+        deterministic = torch.equal(got_out, out2_device.cpu()) and all(
+            torch.equal(u, v.cpu()) for u, v in zip(got_grads, grads2_device, strict=True)
+        )
         result = {"mode": "parity", "arm": a.arm, "reference": "chunked" if a.reference_chunked else "native",
                   "block": k, "chunk_size": a.chunk_size,
                   "checkpoint": a.checkpoint, "bf16_rtol": 2e-2, "bf16_atol": 2e-2,
