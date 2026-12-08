@@ -69,6 +69,7 @@ def _load(name: str, path: Path):
 
 render = _load("g10_render", TEAM / "chat-format" / "render.py")
 text_prep = _load("g10_text_prep", TEAM / "swe-task" / "hindi_text_prep.py")
+env_identity = _load("g10_env_identity", Path(__file__).resolve().parent / "env_identity.py")
 T = render.T
 EFFORTS = sorted(render.EFFORT_BUDGETS, key=render.EFFORT_BUDGETS.get)
 ASSISTANT_HEAD = f"{T['im_start']}assistant\n"
@@ -126,6 +127,16 @@ def codeforces_cots(row: dict) -> list[dict]:
             raise Skip("assistant turn does not start with one <think>...</think> block")
         messages.append({"role": "assistant", "think": hit[1].strip(), "content": hit[2]})
     return messages
+
+
+# TOOL-04: sets whose records are bound to an execution environment. Each record of these sets carries {image_digest, repo_commit,
+# task_id, backend_kind} (env_identity.py); a row without a valid identity is skipped with a counted reason. All three are stored
+# transcripts of past runs, so the flag is recorded_transcript; a set that a backend can re-run would be listed as runnable_backend.
+ENV_SET_KINDS = {
+    "sft-code-swe-rebench-openhands": "recorded_transcript",
+    "sft-code-swe-zero-openhands": "recorded_transcript",
+    "sft-code-nemotron-terminal": "recorded_transcript",
+}
 
 
 def swe_rebench_openhands(row: dict) -> list[dict]:
@@ -928,6 +939,15 @@ def convert(
                 skipped[reason] += 1
                 continue
             effort, text, spans = done
+            env = None
+            if set_id in ENV_SET_KINDS:
+                try:
+                    env = env_identity.from_row(row, ENV_SET_KINDS[set_id])
+                except env_identity.EnvIdentityError as exc:
+                    if tok or codec is not None:
+                        next(encodings)                  # keep the encodings aligned with the rows
+                    skipped[f"environment identity: {exc}"] += 1
+                    continue
             enc = next(encodings) if (tok or codec is not None) else None
             if isinstance(enc, str):
                 skipped[enc] += 1
@@ -944,6 +964,8 @@ def convert(
             if id_field:
                 sample["source_id"] = row.get(id_field)
             sample.update(effort=effort, text=text, train_spans=[list(s) for s in spans])
+            if env is not None:
+                sample["environment"] = env
             if turn_ids.get(index) is not None:
                 sample["train_turns"] = turn_ids[index]
             if tok or codec is not None:

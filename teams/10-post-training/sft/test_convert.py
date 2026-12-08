@@ -28,8 +28,10 @@ CODEFORCES = {
         {"role": "assistant", "content": "<think>\nRead two ints, print a+b.\n</think>\n\nprint(sum(map(int, input().split())))"},
     ],
 }
+ENV_ID = {"instance_id": "o__r-1", "base_commit": "0123456789abcdef0123456789abcdef01234567",
+          "image_name": "reg/img@sha256:" + "cd" * 32}   # TOOL-04: environment-bound sets need an identity on every row
 SWE = {
-    "trajectory_id": "t1", "resolved": 1,
+    **ENV_ID, "trajectory_id": "t1", "resolved": 1,
     "tools": [{"type": "function", "function": {"name": "bash", "parameters": {"type": "object"}}}],
     "trajectory": [
         {"role": "system", "content": "You are an agent.", "tool_calls": None},
@@ -85,9 +87,9 @@ OPENR1 = {"uuid": "r1", "messages": CASCADE["messages"]}
 BESPOKE = {"system": "Think first.", "conversations": [
     {"from": "user", "value": "2+2?"},
     {"from": "assistant", "value": "<|begin_of_thought|>\n\nAdd.\n\n<|end_of_thought|>\n\n<|begin_of_solution|>\n\n4\n\n<|end_of_solution|>"}]}
-SWE_ZERO = {"trajectory_id": "z1", "model_patch": "diff --git a/x b/x",
+SWE_ZERO = {**ENV_ID, "trajectory_id": "z1", "model_patch": "diff --git a/x b/x",
             "trajectory": [dict(m, tool_calls=m.get("tool_calls")) for m in SWE["trajectory"]]}
-TERMINAL = {"conversations": [{"role": "user", "content": "ls?"},
+TERMINAL = {**ENV_ID, "conversations": [{"role": "user", "content": "ls?"},
                               {"role": "assistant", "content": "<think>\nList.\n</think>\nls -la"}]}
 
 
