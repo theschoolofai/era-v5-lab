@@ -24,7 +24,7 @@ Means of the two runs: 1 thread 198k tokens/s, 2 threads 226k, 4 threads 246k, 8
 **What it says.**
 - The stage costs about **26 CPU seconds per 6.85M tokens, whatever the thread count: about 265k tokens per CPU-second (3.8 µs of CPU per token)**. Threads only move the same work to other cores. They do not add work, and they do not help much: 8 threads is 1.5 times faster than 1, and the stage keeps about one core busy (0.8 at 1 thread, 1.1 at 8). Most of the wall time is the single-threaded Python side (reading, provenance, writing, the round-trip check, the verify), not the encoder.
 - For cores per worker, plan **1 core per worker for the shards stage** (encoder threads 1 to 2); more threads buy little. The run's 20 threads were mostly idle.
-- Peak memory is about 0.5 GB for this slice at any thread count (the first-pack part's shards stage is larger).
+- Peak memory is about 0.5 GB for this slice at any thread count.
 
 **1T tokens in 3 days = 3.86M tokens/s aggregate.** CPU needed if every core is busy all the time:
 
@@ -37,7 +37,7 @@ Means of the two runs: 1 thread 198k tokens/s, 2 threads 226k, 4 threads 246k, 8
 | **sum, MinHash off** | | **about 27** |
 | **sum, MinHash on** | | **about 47** |
 
-Per worker (one part at a time, stages in sequence), tokens per second of wall time: with 1 encoder thread about 120k (0.53 + 2.75 + 5.05 µs per token), with 4 threads about 136k, with 8 threads about 151k. So 3.86M tokens/s is **about 26 to 32 workers of one core each** with MinHash off (more than 60 with it on), plus the headroom the box load costs. Fewer, wider workers are not cheaper: a wide worker leaves its extra threads idle in every stage except a short part of the shards stage.
+Per worker (one part at a time, stages in sequence), tokens per second of wall time: with 1 encoder thread about 120k (0.53 + 2.75 + 5.05 µs per token), with 4 threads about 136k, with 8 threads about 151k. So 3.86M tokens/s is **about 26 to 32 workers of one core each** with MinHash off (about 46 to 52 with it on), plus the headroom the box load costs. Fewer, wider workers are not cheaper: a wide worker leaves its extra threads idle in every stage except a short part of the shards stage.
 
 **Limits.** One 6.85M-token slice, so the fixed costs of a run (imports about 4 s, first read, final verify) are a share of every number; the first-pack run did 214.8k tokens/s at 20 threads on 1.06B tokens, below this table's 8-thread figure, so read the table as an upper bound for big parts until a large part is measured per thread count. The box was shared (load 6 to 11.6); the two runs per setting differ by up to 15% at 1 thread. The CPU time is user+sys of the stage process tree from `/usr/bin/time -v` (the encoder is a child that is waited for, so it is counted).
 
