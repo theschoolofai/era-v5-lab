@@ -132,6 +132,7 @@ import grpo  # noqa: E402
 import rl_guards  # noqa: E402
 import heldout  # noqa: E402
 import lora_sync_guard  # noqa: E402
+import exposure_guard  # noqa: E402
 import quant_objective  # noqa: E402
 import retry_ledger  # noqa: E402
 import quant_rollout  # noqa: E402
@@ -1240,6 +1241,19 @@ def check_vllm_sync_dt(policy, vllm, prompts, dtmask, model, max_new: int = 16) 
 
 
 def train(cfg: dict) -> dict:
+    """train._train behind the global exposure budget (train.exposure_budget, OFF by default; V3-PK-005): a step that fails frees its hold and
+    rolls the ledger's accepted lineage back to the last checkpoint (the attempt stays spent), then the error propagates."""
+    t = cfg["train"]
+    guard = exposure_guard.from_config(t.get("exposure_budget"), Path(cfg.get("out_dir", "out")).name)
+    try:
+        return _train(cfg, guard)
+    except BaseException:
+        if guard is not None:
+            guard.fail()
+        raise
+
+
+def _train(cfg: dict, exposure=None) -> dict:
     capability_gate.check_capabilities(cfg)  # single-turn synchronous only; refused before anything is created
     if cfg["task"].get("kind") == "stdio":
         require_docker_runner()  # before any model, folder or state exists
@@ -1595,7 +1609,11 @@ def train(cfg: dict) -> dict:
             cfg, trainable_named, init_state_sha256=init_state_info["sha256"] if init_state_info else None,
             keep_zero_identity=kz_identity, protocol=protocol_identity(cfg["model"], policy, tok, adapter, sampler_kind),
         )
+        if exposure is not None:       # the budget declaration is part of what a resume must share; off adds no key
+            identity["exposure"] = exposure.identity()
         resumed = load_state(state_dir, identity)
+        if exposure is not None and resumed is not None:
+            exposure.restore(resumed.get("exposure"))
     quant_stop = resumed.get("quant_stop") if resumed is not None else None  # a stop stays after a restart
     if check is not None:
         check.start(state_dir, int(resumed["step"]) if resumed is not None else 0)
@@ -1643,7 +1661,10 @@ def train(cfg: dict) -> dict:
     def write_state(step, evaluated=False):
         # evaluated: the step's evaluations (which draw on gen) are done and logged; a state saved before them makes
         # the resumed run drop and redo them, so the generators stay where an uninterrupted run has them
+        if exposure is not None:       # the ledger checkpoint and this state are made together; the state names it
+            exposure.checkpoint(f"state{step}{'e' if evaluated else ''}")
         payload = {"identity": identity, "step": step, "order": list(order), "cohort_ids": cohort_ids,
+                   **({"exposure": exposure.state()} if exposure is not None else {}),
                    "evaluated": evaluated,
                    "elapsed_s": prior_s + time.time() - start,
                    "trainable": {n_: p_.detach().to("cpu", copy=True) for n_, p_ in trainable_named},
@@ -1831,6 +1852,8 @@ def train(cfg: dict) -> dict:
             write_state(start_step, evaluated=True)
     steps_done, paused, last_step_s = start_step, False, 0.0
     opt_sync = (lambda: torch.cuda.synchronize(device)) if time_sync else None  # so optim_step_s times the step itself
+    exposure_stop = None
+    exposure_prompt_max = max((len(p_) for p_ in task.train), default=0) if exposure is not None else 0
     for step in range(start_step + 1, int(t["steps"]) + 1):
         if quant_stop:  # restored: no further training, only the final evaluation and summary
             break
@@ -1843,6 +1866,12 @@ def train(cfg: dict) -> dict:
             print(json.dumps({"paused": f"deadline or max_steps_this_call reached before step {step}"}), flush=True)
             paused = True
             break
+        if exposure is not None:       # hold the step's allowance before any work is dispatched (and before the shuffle draws from the generator)
+            try:
+                exposure.reserve(step, int(t["prompts_per_step"]) * k * (exposure_prompt_max + max_new))
+            except exposure_guard.ExposureRefused as exc_:
+                exposure_stop = str(exc_)
+                break
         steps_done = step
         times = {}
         random.shuffle(order)
@@ -2136,6 +2165,10 @@ def train(cfg: dict) -> dict:
                                              f"(floor {lora_floor:.0%}): most of it is below W's bf16 rounding step, "
                                              "and the trainer's bf16 forward rounds a small update too, so raise the "
                                              "lr", "step": step}), flush=True)
+        if exposure is not None:       # what the update really processed: prompt and trained completion tokens of the groups that were used
+            kept_ = [(p_, r_) for p_, r_, adv_ in scored if adv_ is not None]
+            sup_ = sum(int(r_.cmask.sum()) for _, r_ in kept_)
+            exposure.record(processed=sum(k * len(p_) for p_, _ in kept_) + sup_, supervised=sup_)
         rec = {"step": step, "policy_version": step - 1, "behavior_sha256": behavior_sha,
                "rollout_ids_sha256": step_ids_sha,
                "train_reward": sum(rewards_all) / len(rewards_all), "groups_used": len(groups),
@@ -2146,6 +2179,8 @@ def train(cfg: dict) -> dict:
                "sync_mb": round(sync_bytes / 2**20, 1), **lora_rec, **gpu_memory(device),
                **({"times_synced": True} if time_sync else {}),
                "seconds": round(prior_s + time.time() - start, 1)}
+        if exposure is not None:
+            rec["exposure"] = exposure.summary()
         if step_reasons is not None:
             rec["reasons"] = step_reasons
         if retry_cap > 1:   # the audit by (source, language): attempts, retries, failures and capped tasks so far
@@ -2208,6 +2243,13 @@ def train(cfg: dict) -> dict:
             break
     metrics_f.close()
     planned_steps = int(t["steps"])
+    if exposure_stop is not None:   # the budget refused the next step: stop cleanly, state on disk, nothing dispatched
+        if steps_done > start_step and steps_done % state_every and steps_done % int(t.get("eval_every", 10)) and state_dir is not None:
+            write_state(steps_done)
+        status = {"status": "EXPOSURE_REFUSED", "steps_done": steps_done, "steps_planned": planned_steps, "reason": exposure_stop,
+                  "exposure": exposure.summary()}
+        (out / "status.json").write_text(json.dumps(status))
+        return status
     if paused:  # out of time for this invocation: the state is on disk, the next call continues from it
         if steps_done > start_step and steps_done % state_every and steps_done % int(t.get("eval_every", 10)):
             write_state(steps_done)

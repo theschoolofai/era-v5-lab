@@ -61,7 +61,7 @@ def test_a_malformed_dictionary_or_encoder_sha_is_refused(tmp_path, bad):
 
 # ---------------------------------------------------------------- (b)
 def _reads():
-    """The config keys train.py reads, found from its source: train() reads cfg['train'] as `t`; the task builders read `tcfg`; the toy task
+    """The config keys train.py reads, found from its source: train() and _train() read cfg['train'] as `t`; the task builders read `tcfg`; the toy task
     takes its constructor arguments straight from the task block."""
     tree = ast.parse((HERE / "train.py").read_text(encoding="utf-8"))
 
@@ -77,7 +77,7 @@ def _reads():
                 out.add(n.args[0].value)
         return out
     fns = {f.name: f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef)}
-    train_keys = keys_of(fns["train"], "t") | keys_of(fns["state_identity"], "t")   # state_identity names some keys itself
+    train_keys = keys_of(fns["train"], "t") | keys_of(fns["_train"], "t") | keys_of(fns["state_identity"], "t")   # state_identity names some keys itself
     task_keys = set()
     for name in ("build_task", "math_task", "stdio_task"):
         task_keys |= keys_of(fns[name], "tcfg")
