@@ -666,17 +666,31 @@ _RESUME_FREE = ("out", "log_every", "save_every", "max_train_seconds", "optim_st
                 "slice_receipt")  # the receipt is bound by its own hash (consumer_receipt), and a run without one keeps its old key
 
 
-def resume_key(args, spec: dict, base_model: nn.Module, native=None) -> str:
+# on the native route these name files whose bytes are bound by their own hash in the key (training rows, evaluation rows, held-out text and
+# its source map), so moving byte-identical files does not change the run; the legacy route keeps its key as it was
+_NATIVE_PATH_ARGS = ("train", "eval", "heldout", "heldout_sources")
+
+
+def _file_sha(path) -> str | None:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if path else None
+
+
+def resume_key(args, spec: dict, base_model: nn.Module, native=None, receipt: dict | None = None) -> str:
     """What a resumed run must share with the run that saved the state: the arguments, the training rows, the model
-    spec and every tensor of the base checkpoint (`base_model` before a method is applied)."""
+    spec and every tensor of the base checkpoint (`base_model` before a method is applied). On the native route also the validated slice receipt
+    (its content digest and what it admitted: codec, length profile, firewall record, files) and the bytes of every evaluation input that shapes the
+    report, so an admission, length profile or evaluation population that changed at an unchanged path is a different run."""
     h = hashlib.sha256()
     for name, t in sorted(base_model.state_dict().items()):
         h.update(name.encode())
         h.update(t.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes())
-    return json.dumps({"args": {k: str(v) for k, v in sorted(vars(args).items()) if k not in _RESUME_FREE},
+    free = _RESUME_FREE + (_NATIVE_PATH_ARGS if native is not None else ())
+    return json.dumps({"args": {k: str(v) for k, v in sorted(vars(args).items()) if k not in free},
                        "train_sha256": hashlib.sha256(args.train.read_bytes()).hexdigest(),
                        "spec": spec, "base_state_sha256": h.hexdigest(),
-                       **({"native": native.identity()} if native is not None else {}),
+                       **({"native": native.identity(), "receipt": receipt,
+                           "eval_sha256": _file_sha(getattr(args, "eval", None)), "heldout_sha256": _file_sha(getattr(args, "heldout", None)),
+                           "heldout_sources_sha256": _file_sha(getattr(args, "heldout_sources", None))} if native is not None else {}),
                        **({"exposure": _EXPOSURE.identity()} if _EXPOSURE is not None else {})}, sort_keys=True, default=str)
 
 
@@ -717,7 +731,6 @@ def _train(args) -> dict:
     lm = bundle.model
     save_every = getattr(args, "save_every", 0)
     native = getattr(bundle, "native", None)
-    run_key = resume_key(args, bundle.spec, lm, native) if save_every else None  # the untouched base model, before any forward
     wrapper = G5ForBench(lm, None if native is None else native.valid_vocab_size)
     if native is not None and not getattr(args, "slice_receipt", None):
         raise SystemExit("native rows need --slice-receipt (the slice.json the rows came with): without it nothing binds their codec, length "
@@ -727,6 +740,8 @@ def _train(args) -> dict:
     receipt = None
     if getattr(args, "slice_receipt", None):
         receipt = check_receipt(args.slice_receipt, native, bundle.spec["block_size"], {"train": args.train, "eval": args.eval})
+    # the inputs are validated first (the receipt's codec, length profile and file hashes), then they are part of the key; still before any forward
+    run_key = resume_key(args, bundle.spec, lm, native, receipt) if save_every else None
     over = [r["id"] for r in train_rows + eval_rows if len(r["input_ids"]) > bundle.spec["block_size"]]
     if over and not args.drop_over_block:
         raise SystemExit(f"{len(over)} rows exceed block_size {bundle.spec['block_size']}; re-render with --max-tokens")
