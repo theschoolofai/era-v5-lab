@@ -33,7 +33,7 @@ def test_all_27_checks_are_registered():
     assert [i for i in IDS if i not in rc.CHECKS] == [] and len(IDS) == 27
 
 
-REAL = ["PACK-01", "PACK-02", "PACK-04", "RL-01", "RL-05", "RL-08", "RL-09", "RL-10", "RL-12", "RL-15", "RL-17"]
+REAL = ["PACK-01", "PACK-02", "PACK-04", "RL-01", "RL-02", "RL-05", "RL-08", "RL-09", "RL-10", "RL-12", "RL-15", "RL-17"]
 
 
 @pytest.mark.parametrize("cid", REAL)
@@ -43,7 +43,7 @@ def test_real_repo_checks_pass_without_any_flag(cid):
     assert "/Users/" not in ev and "/home/" not in ev and "dswork" not in ev
 
 
-MISSING = {"PACK-03": "state-reset", "RL-02": "classify_outcome", "RL-03": "Math-v2", "RL-06": "per-segment", "RL-07": "observation span",
+MISSING = {"PACK-03": "state-reset", "RL-03": "Math-v2", "RL-06": "per-segment", "RL-07": "observation span",
            "RL-14": "RetryLedger", "LOAD-03": "epoch_accounting"}
 
 
@@ -202,3 +202,23 @@ def test_no_check_needs_a_flag_to_be_importable_and_the_run_has_no_crash():
     rows = rc.run_once()
     ours = {r["check_id"]: r for r in rows if r["check_id"] in IDS}
     assert len(ours) == 27 and not [c for c, r in ours.items() if "crashed" in r["evidence"]]
+
+
+def test_rl_02_fails_when_the_classifier_scores_infrastructure_or_loses_an_outcome(monkeypatch):
+    import importlib.util
+    real = importlib.util.spec_from_file_location
+
+    def patched(name, path, *a, **k):
+        spec = real(name, path, *a, **k)
+        if name == "ke2_reward_outcomes":
+            orig = spec.loader.exec_module
+
+            def exec_module(mod):
+                orig(mod)
+                mod.classify_outcome = lambda info=None, output=None, error=None: "incorrect"   # infrastructure folded into a wrong answer
+            spec.loader.exec_module = exec_module
+        return spec
+
+    monkeypatch.setattr(importlib.util, "spec_from_file_location", patched)
+    st, ev = run("RL-02")
+    assert st == "FAIL" and "infrastructure" in ev

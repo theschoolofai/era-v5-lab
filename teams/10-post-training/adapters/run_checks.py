@@ -716,7 +716,34 @@ def _():
 
 @check("RL-02")
 def _():
-    return missing("classify_outcome and a versioned reward-outcome table (correct, incorrect, malformed, abstain, timeout, infrastructure) in rl/reward.py; today failures are score 0 or an exception")
+    import importlib.util  # noqa: PLC0415
+    spec = importlib.util.spec_from_file_location("ke2_reward_outcomes", TEAM / "rl" / "reward.py")
+    rw = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rw)
+    if not hasattr(rw, "classify_outcome") or not hasattr(rw, "OUTCOMES"):
+        return missing("classify_outcome and the reward-outcome table in rl/reward.py")
+    env = next(e for e in rw.list_envs() if e.startswith("indic"))
+    good, bad = rw.known_outputs(env)
+    cases = {"correct": (dict(info=rw.reward(env, good)[1]), "correct"), "incorrect": (dict(info=rw.reward(env, bad)[1]), "incorrect"),
+             "malformed": (dict(info={"reward": 0, "reason": "no code block"}, output="here you go"), "malformed"),
+             "abstain": (dict(info={"reward": 0, "reason": "no code block"}, output="I don't know how to solve this."), "abstain"),
+             "timeout": (dict(info={"reward": 0, "reason": "timeout on a test", "total": 3}), "timeout"),
+             "infrastructure (runner)": (dict(info={"reward": 0, "reason": "runner failed: container missing"}), "infrastructure"),
+             "infrastructure (outer deadline)": (dict(info={"reward": 0, "reason": "timeout"}), "infrastructure"),
+             "infrastructure (exception)": (dict(error=RuntimeError("worker died")), "infrastructure")}
+    got = {name: rw.classify_outcome(**kw) for name, (kw, _) in cases.items()}
+    wrong = {n: g for n, g in got.items() if g != cases[n][1]}
+    six = set(rw.OUTCOMES) == {"correct", "incorrect", "malformed", "abstain", "timeout", "infrastructure"}
+    try:
+        rw.outcome_reward(error=OSError("down")); never_zero = False
+    except rw.InfrastructureError:
+        never_zero = True
+    ok = not wrong and six and never_zero and rw.OUTCOMES["infrastructure"][:2] == (None, False)
+    if not ok:
+        return ("FAIL", f"outcome classifier: wrong {wrong}; six outcomes {six}; infrastructure refuses a score {never_zero}")
+    return ("PASS", f"rl/reward.py {rw.OUTCOME_VERSION}: six outcomes with score, group-statistics membership and meaning; classify_outcome on {len(cases)} cases (the first two are real {env} checker results): "
+                    f"{', '.join(f'{n}->{g}' for n, g in got.items())}; infrastructure has no score and outcome_reward raises instead of returning 0, so it never enters group statistics. "
+                    f"train.reason_bucket delegates to this classifier (linked proof)")
 
 
 @check("RL-03")
@@ -1169,6 +1196,7 @@ OWN_LEVEL: dict[str, str] = {}
 LINKED_PROOF: dict[str, tuple[str, str]] = {
     "SFT-01": ("small-model-cpu", "sft/test_native_path.py::test_a_persisted_record_goes_through_the_collator_and_one_optimizer_step"),
     "DATA-01": ("small-model-cpu", "sft/test_when2call.py::test_pinned_rows_through_record_readback_collator_and_one_optimizer_step"),
+    "RL-02": ("fake-backend", "rl-loop/test_reason_bucket.py::test_reason_bucket_uses_the_classifier"),
 }
 
 

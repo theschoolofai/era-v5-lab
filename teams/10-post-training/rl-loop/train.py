@@ -315,7 +315,7 @@ def stdio_task(tcfg: dict, tokenizer, pool=None):
 
     def score_stdio(samples):
         results = pool.score(samples) if pool is not None else [sc.score(record, text) for record, text in samples]
-        buckets = [reason_bucket(result) for result in results]
+        buckets = [reason_bucket(result, text) for result, (_, text) in zip(results, samples)]
         if require_verifier:
             for result, bucket in zip(results, buckets):
                 # "timeout on a test" is a candidate timeout (a model outcome); exactly "timeout" is the outer runner deadline.
@@ -351,22 +351,33 @@ def stdio_task(tcfg: dict, tokenizer, pool=None):
     return task
 
 
-def reason_bucket(r: dict) -> str:
-    """Why a completion scored what it did: separates format failures from wrong programs (observer metric)."""
-    if r.get("reward") == 1:
-        return "pass"
+_REWARD_MODULE = None
+
+
+def _reward_module():
+    """rl/reward.py (the outcome taxonomy lives there), loaded by path once."""
+    global _REWARD_MODULE
+    if _REWARD_MODULE is None:
+        import importlib.util  # noqa: PLC0415
+        spec = importlib.util.spec_from_file_location("g10_train_reward", HERE.parent / "rl" / "reward.py")
+        _REWARD_MODULE = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_REWARD_MODULE)
+    return _REWARD_MODULE
+
+
+def reason_bucket(r: dict, output: str | None = None) -> str:
+    """Why a completion scored what it did (observer metric), from rl/reward.py's six-way outcome classifier. The legacy names stay:
+    pass, wrong_answer, runtime_error, timeout, no_code, outer_timeout (the runner's own deadline) and runner_failure (infrastructure);
+    abstain is new and only appears when the actor's text is given."""
+    outcome = _reward_module().classify_outcome(r, output)
     why = str(r.get("reason", ""))
-    if why == "timeout":
-        return "outer_timeout"  # the runner's own deadline: infrastructure, not the candidate
-    if why.startswith("wrong answer"):
-        return "wrong_answer"
-    if why.startswith("timeout"):
-        return "timeout"
-    if why.startswith("error on a test"):
-        return "runtime_error"
-    if "total" not in r and not why.startswith(("runner", "no readable", "output file")):
-        return "no_code"  # extract_code found no program in the completion
-    return "runner_failure"
+    if outcome == "correct":
+        return "pass"
+    if outcome == "infrastructure":
+        return "outer_timeout" if why == "timeout" else "runner_failure"
+    if outcome == "incorrect":
+        return "wrong_answer" if why.startswith("wrong answer") else "runtime_error"
+    return {"timeout": "timeout", "malformed": "no_code", "abstain": "abstain"}[outcome]
 
 
 def pop_reasons(task) -> dict | None:
