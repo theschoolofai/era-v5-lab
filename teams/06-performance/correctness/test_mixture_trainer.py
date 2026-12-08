@@ -318,3 +318,19 @@ def test_ld007_the_trainer_state_holds_the_mtp_depths_and_the_representation(tmp
         ml.MixtureLoader(_cfg(c, (0, 16, 4, 3))).trainer().load_state_dict(dict(saved, trainer={"representation": "other", "mtp_depths": [3]}))
     two = ml.MixtureLoader(_cfg(c, (0, 16, 4, 3)), dp_rank=1, dp_world=2).trainer()   # another world size: same identity
     two.load_state_dict(saved)
+
+
+def test_ld007_a_stage_declared_exactly_at_the_saved_position_may_carry_its_own_depth(tmp_path):
+    """Review of #1625: a stage that starts at the saved position has produced no batch yet, so a new stage there (same or other D) is accepted, as the loader does;
+    a changed D on a stage with a batch already produced is still refused."""
+    c = _corpus(tmp_path)
+    a = ml.MixtureLoader(_cfg(c, (0, 16, 4, 3))).trainer()
+    for _ in range(5):
+        a.next()
+    saved = a.state_dict()
+    for d in (3, 1):                                                   # a new stage at batch 5, same D and other D
+        b = ml.MixtureLoader(_cfg(c, (0, 16, 4, 3), (5, 16, 4, d))).trainer()
+        b.load_state_dict(saved)
+        assert b.extra == d + 1
+    with pytest.raises(ValueError, match="MTP depths"):                # stage 0 has produced batches: its D may not change
+        ml.MixtureLoader(_cfg(c, (0, 16, 4, 2), (5, 16, 4, 3))).trainer().load_state_dict(saved)

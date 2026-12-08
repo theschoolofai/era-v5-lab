@@ -1433,8 +1433,8 @@ class TrainerView:
             raise ValueError(f"the saved state has no trainer record of representation {self.TRAINER_REPRESENTATION!r} (saved by the loader alone, "
                              "or by another trainer view): the T + 1 + D layout cannot be shown to be the same")
         now = list(self.loader._mtp_depths or [])
-        started = bisect.bisect_right(self.loader._stage_starts, int(state.get("position", 0)))
-        if t["mtp_depths"][:started] != now[:started]:
+        started = bisect.bisect_left(self.loader._stage_starts, int(state.get("position", 0)))   # stages with from_batch < position: a stage that starts exactly at the saved position has produced no batch yet (the loader's own rule)
+        if len(t["mtp_depths"]) < started or t["mtp_depths"][:started] != now[:started]:
             raise ValueError(f"the saved run's MTP depths {t['mtp_depths'][:started]} differ from this loader's {now[:started]} on a stage already started: "
                              "the trainer batch width and cut would change")
         self.loader.load_state_dict(state)
