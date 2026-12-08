@@ -455,10 +455,11 @@ def read_rows(path: Path, split: str, native=None) -> list[dict]:
     sft-record-v1 record of exactly that dictionary and encoder with ids below the valid vocabulary (PT-010 validator), else the run
     stops before training; without one, a native record is refused (a legacy bundle's embedding does not match its ids)."""
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    bad = [r["id"] for r in rows if r.get("split") != split]
+    schema = [r.get("schema") == NATIVE_SCHEMA for r in rows]
+    # a native record has no `split` of its own: the file named by --train/--eval is the membership. A split it does carry must agree.
+    bad = [r["id"] for r, is_native in zip(rows, schema) if (r.get("split") != split if not (native is not None and is_native) else r.get("split", split) != split)]
     if bad:
         raise SystemExit(f"{path}: {len(bad)} rows are not split={split!r}, e.g. {bad[:2]}")
-    schema = [r.get("schema") == NATIVE_SCHEMA for r in rows]
     if native is None:
         if any(schema):
             raise SystemExit(f"{path}: {sum(schema)} rows are sft-record-v1 records but the adapter config has no `native` block: "

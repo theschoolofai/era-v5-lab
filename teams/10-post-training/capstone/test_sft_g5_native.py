@@ -102,6 +102,20 @@ def test_native_records_train_one_finite_update_and_resume_equals_uninterrupted(
     assert done["resumed_from_step"] == 2 and _losses(done) == _losses(whole)
 
 
+def test_native_records_need_no_split_field_the_file_is_the_membership_and_a_wrong_one_is_refused(native_standin):
+    d, codec = native_standin
+    for name, split in (("train", "train"), ("eval", "eval")):
+        rows = records(codec, 4, split)
+        for r in rows:
+            r.pop("split")
+        write(d / f"{name}.jsonl", rows)
+    assert _run(d, "nosplit", "full", steps=2)["route"] == "native"
+    rows = records(codec, 4, "eval")                      # an eval-labelled row in the train file
+    write(d / "train.jsonl", rows)
+    with pytest.raises(SystemExit, match="not split='train'"):
+        _run(d, "wrongsplit", "full", steps=2)
+
+
 def test_a_state_saved_for_another_dictionary_is_refused_on_resume(native_standin, monkeypatch):
     d, _ = native_standin
     restore = _die_in_update(monkeypatch, 4)
