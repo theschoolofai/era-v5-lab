@@ -129,16 +129,28 @@ def build(registry_csv, caps_csv, rows, ceilings=None, pilot_ledger_id=None):
         if why:
             problems.append(f"pack {p}: " + "; ".join(why))
             continue
+        pilot_cap = None   # V4-PK-001: an explicit ingestion bound in the caps file (native tokens), separate from the training allocation cap_tokens_b
+        if (lane.get("pilot_cap_tokens") or "").strip():
+            try:
+                pilot_cap = int((lane.get("pilot_cap_tokens") or "").strip().replace("_", ""))
+            except ValueError:
+                pilot_cap = -1
+            if pilot_cap <= 0:
+                problems.append(f"pack {p}: pilot_cap_tokens is {lane.get('pilot_cap_tokens')!r} (a positive whole number of tokens, or empty)")
+                continue
+        reg_ceiling = int(reg["pilot_ceiling_tokens"]) if reg["decision"] == "PILOT" and (reg.get("pilot_ceiling_tokens") or "").isdigit() else None
+        eff = [c for c in (reg_ceiling, pilot_cap) if c is not None]
         packs[p] = {"dataset_id": reg["dataset_id"], "decision": reg["decision"], "stage": reg["recommended_stage"],
                     "cap_tokens_b": float(lane["cap_tokens_b"]), "lane": lane.get("lane", ""),
                     "ceiling_bytes": (ceilings or {}).get(p),
-                    "ceiling_tokens": int(reg["pilot_ceiling_tokens"]) if reg["decision"] == "PILOT" and (reg.get("pilot_ceiling_tokens") or "").isdigit() else None,
+                    "ceiling_tokens": min(eff) if eff else None,   # the smaller of the registry pilot ceiling and the caps file's pilot_cap_tokens (CORE too)
+                    **({"pilot_cap_tokens": pilot_cap} if pilot_cap is not None else {}),
                     "files": len(files), "file_list_sha256": hashlib.sha256(_canon(sorted((f["path"], f["sha256"], f["revision"]) for f in files)).encode()).hexdigest()}
     if problems:
         raise AdmissionRefused("admission refused: " + " | ".join(problems))
     if not packs:
         raise AdmissionRefused("admission refused: no pack in the queue request (an empty plan downloads nothing)")
-    pilot = any(v["decision"] == "PILOT" for v in packs.values())
+    pilot = any(v["decision"] == "PILOT" or v.get("ceiling_tokens") is not None for v in packs.values())   # V4-PK-001: an explicit pilot cap needs the ledger too
     if pilot and not pilot_ledger_id:
         raise AdmissionRefused("admission refused: a PILOT pack needs the shared pilot ledger (--pilot-ledger): the manifest binds the ledger's id")
     m = {"schema": SCHEMA, "packs": packs, "parts": {}, "allocation": None, "inputs": {}, "parent": None,

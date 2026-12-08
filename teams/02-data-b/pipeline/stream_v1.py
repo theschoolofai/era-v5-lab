@@ -906,10 +906,10 @@ def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None
 
 def _pilot_info(admission, pilot_ledger, pid):
     pk = (admission or {}).get("packs", {}).get(_pack_of(pid))
-    if not pk or pk.get("decision") != "PILOT":
+    if not pk or (pk.get("decision") != "PILOT" and pk.get("ceiling_tokens") is None):   # V4-PK-001: a CORE pack with an explicit pilot cap is bounded too
         return None
     if not pilot_ledger:
-        raise QueueRefused(f"part {pid} is a PILOT part: run it with --pilot-ledger (its ceilings are shared)")
+        raise QueueRefused(f"part {pid} is a {pk.get('decision')} part with a pilot token ceiling: run it with --pilot-ledger (its ceilings are shared)")
     return pk
 
 
@@ -975,7 +975,7 @@ def write_queue_with_manifest(out, parts, manifest=None):
 
 def bind_pilot_ledger(manifest, pilot_ledger):
     """V3-PK-004: a manifest with a PILOT pack names the shared pilot ledger by id; the worker's --pilot-ledger must be that ledger (before any download)."""
-    pilots = [p for p, v in manifest["packs"].items() if v.get("decision") == "PILOT"]
+    pilots = [p for p, v in manifest["packs"].items() if v.get("decision") == "PILOT" or v.get("ceiling_tokens") is not None]
     if not pilots:
         return
     if not manifest.get("pilot_ledger_id"):

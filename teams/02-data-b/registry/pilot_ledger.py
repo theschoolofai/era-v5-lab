@@ -5,6 +5,8 @@ A JSON file under an exclusive file lock. It holds, per dataset:
                                 (idempotent), so repeated or concurrent queue builds never double-reserve content
   attempts  {file key: n}       every tried part adds one here; a retry is cost, never new supply
   tokens    {part id: n}        kept native tokens of finished parts, charged once per part, after encoding
+  stopped   {part, tokens, ...}  set by the FIRST cap rejection of the dataset (V4-PK-002): no further part of it is downloaded or
+                                encoded until `clear_stop` is called on purpose (an explicit smaller remaining slice)
 Byte reservations stop at the dataset's byte ceiling; token charges stop at its token ceiling. Promotion of a pilot is an
 explicit edit of the registry ceilings, never a side effect.
 """
@@ -105,8 +107,25 @@ def charged_total(path, dataset):
 
 
 def exhausted(path, dataset, ceiling_tokens):
-    """True when the dataset's kept native tokens already reach its token ceiling: no further part may start (V3-PK-004)."""
-    return ceiling_tokens is not None and charged_total(path, dataset) >= int(ceiling_tokens)
+    """True when the dataset's kept native tokens already reach its token ceiling, or a part was already refused for the ceiling
+    (V4-PK-002: the stop is persisted): no further part may start (V3-PK-004)."""
+    if ceiling_tokens is None:
+        return False
+    with _locked(path) as data:
+        d = _ds(data, dataset)
+        return bool(d.get("stopped")) or sum(_tok(v) for v in d["tokens"].values()) >= int(ceiling_tokens)
+
+
+def stop_reason(path, dataset):
+    """The record of the first cap rejection, or None."""
+    with _locked(path) as data:
+        return _ds(data, dataset).get("stopped")
+
+
+def clear_stop(path, dataset):
+    """Explicitly reopen dispatch after a cap rejection (the caller has chosen a smaller remaining slice). Never called by the worker."""
+    with _locked(path) as data:
+        _ds(data, dataset).pop("stopped", None)
 
 
 def charge_tokens(path, dataset, part, tokens, ceiling_tokens, identity=None):
@@ -127,7 +146,12 @@ def charge_tokens(path, dataset, part, tokens, ceiling_tokens, identity=None):
                                       f"it is now {int(tokens):,} under {str(identity)[:12]}. A changed source, cleaner or codec is a new part id or an explicit promotion")
         total = sum(_tok(v) for v in d["tokens"].values()) + int(tokens)
         if ceiling_tokens is not None and total > ceiling_tokens:
-            raise PilotExhausted(f"pilot {dataset}: part {part} has {int(tokens):,} tokens; {total - int(tokens):,} are already charged "
-                                 f"and the token ceiling is {ceiling_tokens:,}")
-        d["tokens"][part] = {"tokens": int(tokens), "identity": identity}
-        return total
+            # V4-PK-002: the rejection is written down BEFORE it is raised (an exception inside the lock would skip the write), so every
+            # worker sees the stop and no later part is downloaded or encoded. The rejected tokens are never charged as supply.
+            d.setdefault("stopped", {"part": part, "tokens": int(tokens), "charged": total - int(tokens), "ceiling": int(ceiling_tokens)})
+            refused = (f"pilot {dataset}: part {part} has {int(tokens):,} tokens; {total - int(tokens):,} are already charged "
+                       f"and the token ceiling is {ceiling_tokens:,}; dispatch of this dataset is stopped (clear_stop reopens it)")
+        else:
+            d["tokens"][part] = {"tokens": int(tokens), "identity": identity}
+            return total
+    raise PilotExhausted(refused)
