@@ -90,6 +90,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from collections import defaultdict
@@ -495,12 +496,43 @@ def split_row_groups(groups, max_bytes):
     return out
 
 
+# ---- Hugging Face token for gated datasets (V3-PK-008 pilot) ---------------------------------------------------------
+_HF_HOSTS = ("huggingface.co", "hf.co")
+
+
+def hf_auth_headers(url, env=None):
+    """{"Authorization": "Bearer <token>"} for a huggingface.co / hf.co url when HF_TOKEN is set, else {}. The token goes to those hosts only
+    (never to a mirror, a local path or a CDN) and is never logged."""
+    token = (os.environ if env is None else env).get("HF_TOKEN", "").strip()
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    if token and (host in _HF_HOSTS or host.endswith(".huggingface.co")) and url.startswith("https://"):
+        return {"Authorization": f"Bearer {token}"}
+    return {}
+
+
+class _DropAuthOnOtherHost(urllib.request.HTTPRedirectHandler):
+    """A redirect to another host (the signed CDN url of a Hub file) must not carry the Hub token."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlparse(newurl).hostname != urllib.parse.urlparse(req.full_url).hostname:
+            new.remove_header("Authorization")
+        return new
+
+
+_HF_OPENER = urllib.request.build_opener(_DropAuthOnOtherHost)
+
+
+def hf_urlopen(req, timeout=120):
+    """urllib.request.urlopen with the redirect rule above (the default opener of the downloads)."""
+    return _HF_OPENER.open(req, timeout=timeout)
+
+
 class RangeFile(io.RawIOBase):
     """A read-only seekable view of an http(s) file that reads only the byte ranges asked for (HTTP Range), with a small block cache:
     pyarrow reads a parquet footer and then only the row groups it needs. A local path uses open_source() instead."""
     BLOCK = 1 << 20
 
-    def __init__(self, url, size, opener=urllib.request.urlopen, timeout=120):
+    def __init__(self, url, size, opener=hf_urlopen, timeout=120):
         self.url, self.size, self.pos, self.opener, self.timeout, self.cache = url, int(size), 0, opener, timeout, {}
 
     def readable(self): return True
@@ -514,7 +546,7 @@ class RangeFile(io.RawIOBase):
     def _range(self, a, b):
         for attempt in range(6):
             try:
-                req = urllib.request.Request(self.url, headers={"Range": f"bytes={a}-{b}", "User-Agent": USER_AGENT})
+                req = urllib.request.Request(self.url, headers={"Range": f"bytes={a}-{b}", "User-Agent": USER_AGENT, **hf_auth_headers(self.url)})
                 with self.opener(req, timeout=self.timeout) as r:
                     data = r.read()
                 if len(data) == b - a + 1:
@@ -1041,8 +1073,8 @@ USER_AGENT = "era-v5-data-b-stream"
 def fetch(url, dest):
     """Copy a local path, or download an http(s) url, to dest (one request, no resume: see fetch_resumable)."""
     if url.startswith(("http://", "https://")):
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as f:
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **hf_auth_headers(url)})
+        with hf_urlopen(req, timeout=120) as r, open(dest, "wb") as f:
             shutil.copyfileobj(r, f, CHUNK)
     else:
         shutil.copyfile(url[len("file://"):] if url.startswith("file://") else url, dest)
@@ -1060,7 +1092,7 @@ def _http_attempt(url, dest, size, expected, timeout, opener):
     """One request: from byte `size` on (a Range request), appended to dest. Returns when the body ends or dest holds
     `expected` bytes; True if the server says the file on disk is the whole file. Network errors propagate; so do disk
     errors (they are not retried)."""
-    headers = {"User-Agent": USER_AGENT}
+    headers = {"User-Agent": USER_AGENT, **hf_auth_headers(url)}
     if size:
         headers["Range"] = f"bytes={size}-"
     try:
@@ -1110,7 +1142,7 @@ def _http_attempt(url, dest, size, expected, timeout, opener):
 
 
 def fetch_resumable(url, dest, expected_bytes, *, attempts=8, backoff=2.0, max_backoff=60, timeout=120,
-                    sleep=time.sleep, opener=urllib.request.urlopen, log=None):
+                    sleep=time.sleep, opener=hf_urlopen, log=None):
     """Download an http(s) url to dest, resuming from the bytes already in dest with an HTTP Range request (a partial
     file from an earlier attempt or process is continued, not restarted). Any network error, a 5xx or 429, or a short
     body is retried after a wait that doubles from `backoff` up to `max_backoff` seconds. `attempts` counts only
