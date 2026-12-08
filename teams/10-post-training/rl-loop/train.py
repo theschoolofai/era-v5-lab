@@ -183,9 +183,20 @@ def build_model(mcfg: dict, device: str):
     if kind == "hf":
         from transformers import AutoModelForCausalLM, AutoTokenizer  # noqa: PLC0415
         dtype = getattr(torch, mcfg.get("dtype", "float32"))
-        model = AutoModelForCausalLM.from_pretrained(mcfg["path"], dtype=dtype, local_files_only=True)
+        # V3-PT-009: a local snapshot directory (its files are hashed into the protocol identity), or a Hub id with an IMMUTABLE revision
+        # (40-hex commit) that reaches both loaders; a Hub alias (no revision, or a branch name) is mutable and is refused before any load.
+        local = os.path.isdir(str(mcfg["path"]))
+        rev = mcfg.get("revision")
+        if not local and not (isinstance(rev, str) and re.fullmatch(r"[0-9a-f]{40}", rev)):
+            raise ValueError(f"model.path {mcfg['path']!r} is not a local snapshot directory: a Hub model needs model.revision as a 40-hex commit "
+                             f"(got {rev!r}); a branch or alias would resolve mutable cached files")
+        extra = {} if local else {"revision": rev}
+        model = AutoModelForCausalLM.from_pretrained(mcfg["path"], dtype=dtype, local_files_only=True, **extra)
+        resolved = getattr(getattr(model, "config", None), "_commit_hash", None)
+        if not local and resolved is not None and resolved != rev:
+            raise ValueError(f"the loaded snapshot resolved to {resolved}, not the declared model.revision {rev}")
         try:
-            tok = AutoTokenizer.from_pretrained(mcfg["path"], local_files_only=True)
+            tok = AutoTokenizer.from_pretrained(mcfg["path"], local_files_only=True, **extra)
         except (OSError, ValueError):
             tok = None  # the toy task needs no tokenizer
         if mcfg.get("gradient_checkpointing"):
@@ -508,6 +519,8 @@ def protocol_identity(mcfg: dict, policy, tok, adapter, sampler: str | None = No
     manifest = _checkpoint_manifest(mcfg.get("path"))  # the frozen base weights and config, not just the path string
     if manifest is not None:
         out["base_checkpoint"] = manifest
+    elif mcfg.get("kind") == "hf":
+        out["hub_revision"] = mcfg.get("revision")      # a Hub id: the immutable revision build_model required and passed to the loaders
     if sampler == "vllm":  # the stop set is explicit (the engine's default EOS is off); older states used the implicit one
         out["vllm_stop_contract"] = "explicit-stop-set-v1"
     for key in ("dictionary_sha256", "encoder_sha256"):  # declared in the model block; a different dictionary or encoder is another protocol
@@ -764,14 +777,16 @@ def evaluate(sampler, task, prompts, k: int, max_new: int, temperature: float, g
 
 
 def length_stats(rolls, max_new: int, eos_id) -> dict:
-    """Share of completions that hit the token cap without ending (a cut answer scores 0), and mean length."""
+    """Share of completions that hit the token cap without ending (a cut answer scores 0), and mean length. eos_id is the whole declared
+    stop set (None, one id or several, see rollout.policy_stops): a row whose last token is any of them ended."""
     n = cut = toks = 0
+    stops = rollout.stop_set(eos_id)
     for r in rolls:
         lens = r.cmask.sum(1)
         last = r.seq[torch.arange(r.seq.shape[0]), r.seq.shape[1] - r.cmask.shape[1] + lens.clamp_min(1) - 1]
         hit = lens == max_new
-        if eos_id is not None:
-            hit = hit & (last != eos_id)
+        if stops:
+            hit = hit & ~torch.isin(last, torch.tensor(stops, dtype=last.dtype, device=last.device))
         cut += int(hit.sum())
         toks += int(lens.sum())
         n += lens.numel()
@@ -1669,7 +1684,7 @@ def train(cfg: dict) -> dict:
         cohort_scores[step] = scores
         rec_ = {"name": "train_cohort", "step": step, "k": cohort_k, "problems": len(scores),
                 "prompt_order_sha256": prompt_order_sha256(task, task.train),
-                "pass": sum(scores) / len(scores), "scores": scores, **length_stats(rolls, max_new, policy.eos_id),
+                "pass": sum(scores) / len(scores), "scores": scores, **length_stats(rolls, max_new, rollout.policy_stops(policy)),
                 "reasons": pop_reasons(task), "seconds": round(time.time() - c0_, 1)}
         append_jsonl(evals_path, rec_)
         print(json.dumps({k_: v for k_, v in rec_.items() if k_ != "scores"}), flush=True)
@@ -1683,7 +1698,7 @@ def train(cfg: dict) -> dict:
         scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, extra_max_new, temperature, gen_extra,
                                  reward_workers)
         extra_evals[step] = {"pass": sum(scores) / len(scores), "scores": scores,
-                             **length_stats(rolls, extra_max_new, policy.eos_id)}
+                             **length_stats(rolls, extra_max_new, rollout.policy_stops(policy))}
         print(json.dumps({"extra_eval_step": step, "max_new": extra_max_new,
                           **{k_: v for k_, v in extra_evals[step].items() if k_ != "scores"}}), flush=True)
 
@@ -1694,7 +1709,7 @@ def train(cfg: dict) -> dict:
         r = sum(scores) / len(scores)
         heldout_curve.append((step, r))
         heldout_scores[step] = scores
-        extra = dict(length_stats(rolls, heldout_max_new, policy.eos_id))
+        extra = dict(length_stats(rolls, heldout_max_new, rollout.policy_stops(policy)))
         append_jsonl(evals_path, {"name": "heldout", "step": step, "k": eval_k, "problems": len(scores), "pass": r,
                                   "prompt_order_sha256": prompt_order_sha256(task, task.heldout),
                                   "scores": scores, **extra, "reasons": pop_reasons(task),
@@ -1791,7 +1806,7 @@ def train(cfg: dict) -> dict:
                  "mixed_ids": [i for i, c in zip(ids, passes) if 0 < c < k_s],
                  "sampled_tokens": s_tok, "rollout_s": round(s_time, 2), "score_s": round(time.time() - c0 - s_time, 2),
                  "reasons": pop_reasons(task), "reward_workers": reward_workers,
-                 **length_stats(s_rolls, max_new, policy.eos_id), **gpu_memory(device)}
+                 **length_stats(s_rolls, max_new, rollout.policy_stops(policy)), **gpu_memory(device)}
         (out / "screen.json").write_text(json.dumps(rec_s, indent=1))
         print(json.dumps({"screen": {k_: v for k_, v in rec_s.items() if k_ not in ("per_task", "mixed_ids")}}),
               flush=True)
@@ -1871,7 +1886,7 @@ def train(cfg: dict) -> dict:
         optim_s0 = opt.optim_seconds
         sampled_tokens = int(sum(int(r.cmask.sum()) for r in rolls))
         lab5_rec = {"completion_length": {k_: round(v, 4) for k_, v in
-                                          rollout.completion_length_stats(rolls, max_new, policy.eos_id).items() if k_ != "n"}}
+                                          rollout.completion_length_stats(rolls, max_new, rollout.policy_stops(policy)).items() if k_ != "n"}}
         c0 = clock()
         groups, rewards_all, dropped, mism = [], [], 0, []
         scored = []

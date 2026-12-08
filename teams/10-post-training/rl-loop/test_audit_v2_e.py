@@ -297,8 +297,12 @@ def test_pt002_attach_refuses_marker_pin_and_vocab_mismatches():
     codec = native_codec.NativeCodec.from_encoder(lambda ts: _enc(ts, True), bad, provenance=dict(PIN), vocab_size=V_VALID)
     with pytest.raises(ta.ArtifactError, match="native marker"):
         b.attach_native(NP.NativeProtocol(codec, V_VALID, PIN))
-    with pytest.raises(ta.ArtifactError, match="exceeds the head width"):
-        _bundle(False).attach_native(NP.NativeProtocol(_codec(), V_PAD + 1, PIN))
+    with pytest.raises(NP.NativeProtocolError, match="valid_vocab_size"):        # V3-PT-003: a bound that is not the loaded dictionary's
+        NP.NativeProtocol(_codec(), V_PAD + 1, PIN)
+    import native_codec as _nc
+    wide = _nc.NativeCodec.from_encoder(lambda ts: _enc(ts, True), MARKERS, provenance=dict(PIN), vocab_size=V_PAD + 1)
+    with pytest.raises(ta.ArtifactError, match="exceeds the head width"):          # a dictionary wider than the model head
+        _bundle(False).attach_native(NP.NativeProtocol(wide, V_PAD + 1, PIN))
     with pytest.raises(NP.NativeProtocolError, match="outside the valid vocabulary"):
         NP.NativeProtocol(_codec(), 905, PIN)
 
