@@ -17,10 +17,9 @@ ROLE_NO_TRAIN = {"HOLD", "DEFER", "UTILITY", "EVAL"}
 PILOT_CEILING = {"bytes": 5_000_000_000, "tokens": 500_000_000}   # a PILOT is a bounded trial until a promotion is recorded
 # post-training adapters that exist in teams/10-post-training (adapters/post_adapters.py, sft/convert.py): dataset id (lower case) -> adapter
 ADAPTERS = {
-    "nvidia/when2call": "post_adapters.when2call_config + sft/convert.py (train_sft) and encode_pair (train_pref)",
-    "nvidia/helpsteer3": "post_adapters.helpsteer3_pair",
-    "nvidia/rstar-coder": "post_adapters.rstar_seed_sft_positive (seed_sft only)",
-    "open-thoughts/openthoughts3-1.2m": "post_adapters.problem_family (family identity only; no SFT converter yet)",
+    "nvidia/nemotron-sft-instruction-following-chat-v4": "convert.ADAPTERS sft-chat-nemotron-chat-v4 (registered once its licence row exists, #1608)",
+    # Only a REGISTERED converter counts (sft/convert.py ADAPTERS). Helper functions in post_adapters.py (when2call_config, helpsteer3_pair,
+    # rstar_seed_sft_positive, problem_family) are not adapters: a source that has only a helper stays HELD_NO_ROUTE (audit PT-009).
 }
 
 
@@ -36,6 +35,11 @@ def adapter_exists(text):
     """Every dotted name 'module.function' in the adapter text must be a def in teams/10-post-training; a text with 'no ... yet' is not an adapter."""
     if " yet" in text:
         return False
+    m = re.search(r"convert\.ADAPTERS ([\w.-]+)", text)
+    if m:   # a registered SFT converter: its set id is in the licence table (that is what registers it) and in sft/convert.py
+        lic = (TEAMS / "10-post-training" / "licences" / "licence_table.md").read_text(encoding="utf-8")
+        conv = (TEAMS / "10-post-training" / "sft" / "convert.py").read_text(encoding="utf-8")
+        return f"| {m.group(1)} |" in lic and m.group(1) in conv
     names = re.findall(r"post_adapters\.(\w+)", text)
     src = (TEAMS / "10-post-training" / "adapters" / "post_adapters.py").read_text(encoding="utf-8")
     return bool(names) and all(re.search(rf"^def {n}\b", src, re.M) for n in names)

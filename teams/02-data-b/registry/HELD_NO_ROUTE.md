@@ -3,11 +3,12 @@
 | Decision | Dataset | Missing |
 |---|---|---|
 | CORE | coherelabs/aya_dataset | no pack in the file manifests and no post-training adapter |
+| CORE | nvidia/helpsteer3 | no pack in the file manifests and no post-training adapter |
 | CORE | nvidia/nemotron-sft-agentic-v4 | no pack in the file manifests and no post-training adapter |
 | CORE | nvidia/nemotron-sft-competitive-programming-v2 | no pack in the file manifests and no post-training adapter |
-| CORE | nvidia/nemotron-sft-instruction-following-chat-v4 | no pack in the file manifests and no post-training adapter |
 | CORE | nvidia/nemotron-sft-safety-v2 | no pack in the file manifests and no post-training adapter |
-| CORE | open-thoughts/openthoughts3-1.2m | adapter 'post_adapters.problem_family (family identity only; no SFT converter yet)' does not resolve to code | no pack in the file manifests |
+| CORE | nvidia/when2call | no pack in the file manifests and no post-training adapter |
+| CORE | open-thoughts/openthoughts3-1.2m | no pack in the file manifests and no post-training adapter |
 | PILOT | ai-mo/numinamath-tir | no pack in the file manifests and no post-training adapter |
 | PILOT | ai4bharat/indic-align | no pack in the file manifests and no post-training adapter |
 | PILOT | allenai/dolma3_longmino_pool | no pack in the file manifests and no post-training adapter |
