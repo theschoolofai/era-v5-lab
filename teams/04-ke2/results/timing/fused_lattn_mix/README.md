@@ -61,6 +61,11 @@ chunk size 512, and a 90% memory cap. The raw Kaggle summary is intentionally
 not committed; `cuda_summary.json` is the sanitized result. The notebook is
 `teams/04-ke2/jobs/fused_lattn_cuda.ipynb`.
 
+This PR branch is based on current public `main` at
+`6916942ff90e02a3f960c1b96e403686ba4ec7d7`. The benchmark's pinned reference
+files (`kegram_gate/`, `src/timing/chunked_lattn.py`, and `src/run_capped.py`)
+are unchanged between that base and the measured commit `e07341f`.
+
 Source hashes recorded by the run:
 
 | File | SHA-256 |
