@@ -116,10 +116,6 @@ def main() -> int:
         lattn.lattn_mix = make_chunked_mix(reference_mix) if a.reference_chunked else reference_mix
         ref_out, ref_grads = call_block(k, capture=True, dtype=torch.bfloat16)
         ref_fp32_out, ref_fp32_grads = call_block(k, capture=True, dtype=torch.float32)
-        # Reinstall the candidate wrapper after evaluating the reference.
-        lattn.lattn_mix = make_chunked_mix(fused_operation)
-        got_out, got_grads = call_block(k, capture=True)
-        torch.cuda.synchronize()
         def compare(name, got, ref):
             diff = (got.float() - ref.float()).abs()
             close = torch.isclose(got, ref, rtol=2e-2, atol=2e-2)
@@ -146,6 +142,14 @@ def main() -> int:
                                    for name, bf, fp in zip(
                                        ["x", "y", *(f"delta_{i}" for i in range(k))],
                                        ref_grads, ref_fp32_grads, strict=True))
+        # The FP32 reference gradients are diagnostic only. Release them before
+        # candidate parity so the two large gradient sets do not overlap.
+        del ref_fp32_out, ref_fp32_grads
+        torch.cuda.empty_cache()
+        # Reinstall the candidate wrapper after evaluating the reference.
+        lattn.lattn_mix = make_chunked_mix(fused_operation)
+        got_out, got_grads = call_block(k, capture=True)
+        torch.cuda.synchronize()
         out_abs = comparisons[0]["max_abs_error"]
         grad_abs = max(item["max_abs_error"] for item in comparisons[1:])
         out2, grads2 = call_block(k, capture=True)

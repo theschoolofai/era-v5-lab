@@ -5,6 +5,7 @@ This experiment evaluates a stack-free Triton implementation of the single-head,
 ## Review fixes and current validation
 
 - The CPU oracle now preserves fp64 throughout. Its manual backward is checked against autograd, and `torch.autograd.gradcheck` exercises the reference formula. A separate test compares the oracle directly with the pinned public `lattn_mix` implementation.
+- The s8192 parity case uses chunk checkpointing. An initial checkpoint-off attempt hit the 90% cap while comparing reference precision; the benchmark now also releases the FP32 reference gradients before fused parity.
 - N is passed as a runtime kernel argument. T, K and D remain compile-time specializations. Compilation is excluded from timed samples; the benchmark warms every measured specialization first.
 - The prototype supports a single width block only, with `D <= 4096`. It rejects tensors whose maximum element offsets exceed signed int32.
 - `--profile-kernels` adds CUDA-event timing for the four Triton launches plus pointer-table setup/copy in each direction. The pointer-table operation is reported separately from Triton kernels; each stage includes its call count, total event time and mean time per call. The notebook profiles one representative block at each R1 shape.
