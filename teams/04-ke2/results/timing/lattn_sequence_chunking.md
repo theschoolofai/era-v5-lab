@@ -65,6 +65,7 @@ On that card and at those shapes:
 - checkpointing each chunk lowered the peak further (s8192, chunk 512: 6,416
   MiB) and added 28% to 30% to the summed time;
 - the output and every gradient of the deepest block were bit-equal to the
-  unchunked arm's wherever the unchunked arm fits.
+  unchunked arm's at s4096 and w2048_s2048_r4. At s8192 the unchunked arm
+  fits up to block 17, and there they were bit-equal too (26458f63).
 
 The #1526 results remain the baseline.

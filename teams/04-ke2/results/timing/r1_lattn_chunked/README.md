@@ -84,8 +84,22 @@ unchunked arm on the same inputs. It compares the output and every input gradien
 
 - s4096 and w2048_s2048_r4, every chunk size: **the output and every gradient are bit-equal** to the unchunked arm's,
   with and without checkpointing.
-- s8192: the unchunked arm does not fit, so there is no unchunked reference on this card. The chunked arm, its rerun and
-  the checkpointed arm are bit-equal to each other.
+- s8192, deepest block (23): the unchunked arm does not fit, so there is no unchunked reference at that block on this
+  card. The chunked arm, its rerun and the checkpointed arm are bit-equal to each other.
+- s8192, block 17, the deepest block where the unchunked arm fits: **the output and every gradient are bit-equal** to the
+  unchunked arm's, for every chunk size, with and without checkpointing.
+
+The s8192 block-17 check is `src/r1_lattn_parity_fit.py`, run at 26458f63 (report: `parity_fit.md` and `.json`; logs
+in `s8192/`):
+
+```
+python -B teams/04-ke2/src/r1_lattn_parity_fit.py --review-root <review checkout at 402885f> --out teams/04-ke2/results/timing/r1_lattn_chunked --stages teams/04-ke2/results/timing/r1_rerun/stages_used.json --only s8192 --dtype bf16 --chunk-sizes 512 1024 2048 --seed 0
+```
+
+It bisects the blocks with one untimed step of the unchunked arm per probe, each in its own process under the cap:
+block 23 runs out of memory, 11 fits, 17 fits, 20 and 18 run out of memory, so block 17 (17 deltas) is the deepest that
+fits. A probe that runs out of memory records what was allocated when the next allocation failed, so its peak can read
+lower than a probe that fits. Parity then runs at block 17 for every chunk size, in its own process under the cap.
 
 Bit-equality is what these shapes gave. It is not guaranteed for every shape: the GPU library may choose a different
 matrix kernel for a smaller chunk, which can change the last bits. The parity check reports the largest difference when
