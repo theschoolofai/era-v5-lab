@@ -82,8 +82,7 @@ def completion_length_stats(rollouts: list[Rollout], max_new: int, eos_id=None) 
     """Completion lengths (real tokens per row, EOS included) over every row of every rollout: n, mean, median, p95
     (linear interpolation, numpy's default), and at_cap_share, the share of rows that used all max_new tokens without
     ending. A row whose EOS lands exactly on the last slot ended, so it is not at the cap; with eos_id None nothing
-    can end and every full row counts (same rule as train.length_stats). eos_id may be one id or the policy's whole stop set
-    (rollout.policy_stops: Team 5's second stop id also ends a row). Vectorised over rows; one host transfer."""
+    can end and every full row counts (same rule as train.length_stats). Vectorised over rows; one host transfer."""
     if not rollouts:
         return {"n": 0, "mean_tokens": 0.0, "median_tokens": 0.0, "p95_tokens": 0.0, "at_cap_share": 0.0}
     cm = torch.cat([r.cmask for r in rollouts]).bool()
