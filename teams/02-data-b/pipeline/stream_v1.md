@@ -247,7 +247,7 @@ are not in the file: no part manifest records them yet. The file's `to_add` line
 `done_record()` called without the expected pins (Team 1's store checks) checks only the format, as before.
 A part that already has a done marker is skipped only when the marker records the same two pins. A marker with another
 value, or none (a store of a rehearsal before Lab 6), stops the run with exit 2 before it claims anything: a store
-holds one pinned configuration, so a run with cleaner v1.4 (#1450) needs a new store (patilvijay23 on #1502). `pins_v1.json` names cleaner v1.4 (`6af615c1…`) from the pin move on; the cleaner v1.3 values in the examples below are the corpus-v1 run of record.
+holds one pinned configuration, so a run with cleaner v1.4 (#1450) needs a new store (Team 1 on #1502). `pins_v1.json` names the current cleaner in `cleaner_sha256` from the pin move on; the cleaner v1.3 values in the examples below are the corpus-v1 run of record.
 
 The piece's sha256 of a `.txt` part (TSAI on #1511): Team 4's converter (`teams/04-ke2/txt_pieces/txt_to_part.py`) writes
 `piece_sha256`, the sha256 of the byte-range piece's own bytes as downloaded, into its claim; `clean_job.py` keeps it in

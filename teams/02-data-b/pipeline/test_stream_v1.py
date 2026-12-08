@@ -2628,7 +2628,7 @@ class DoneRecord(Base):
 
 
 class PinsFollowUp(Base):
-    """#1502 follow-up (patilvijay23): pins_v1.json must hold both pins, and a store's done markers must have the run's
+    """#1502 follow-up (Team 1): pins_v1.json must hold both pins, and a store's done markers must have the run's
     pins, so that parts made with cleaner 1.3 are not skipped as done by a run pinned to another cleaner."""
 
     def args(self):
