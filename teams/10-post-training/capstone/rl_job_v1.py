@@ -970,6 +970,9 @@ def parse_args(argv=None):
         ap.error("--canary-sha256s needs --keep-mask")
     if a.sft_arm != "none" and not (a.packs and a.heldout) and not a.start_weights:
         ap.error("--sft-arm a2|a4 needs --packs and --heldout (or --start-weights)")
+    if a.sft_arm != "none" and not a.start_weights and a.byte_table.is_dir():   # sft_rebuild makes #587's rows with the legacy .npz row maker
+        ap.error("--sft-arm a2|a4 rebuilds #587's rows from an .npz byte table; with the plain byte table folder give --start-weights "
+                 "or --sft-arm none")
     if a.sft_arm != "none" and a.heldout and not a.start_weights and (a.eval_batch_tokens or 0) < 1:
         ap.error("--sft-arm a2|a4 with --heldout needs --eval-batch-tokens (at least 1; there is no default)")
     return a
