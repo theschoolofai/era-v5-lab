@@ -59,6 +59,30 @@ class AllocationStore(qt.Fixture):
         a, b = sv.read_queue(q1), sv.read_queue(q2)
         self.assertEqual(len({p["first_shard"] for p in a + b}), 3)                # three distinct canonical ranges
 
+    def test_a_store_from_before_the_fence_with_finished_parts_and_no_record_is_refused_unless_adopted(self):
+        store = self.tmp / "s" / "corpus" / "shared"
+        staged = self.tmp / "staged.txt"
+        q1 = self.tmp / "a" / "q.jsonl"
+        self.assertEqual(self.make(q1, packs=("ind-hi-fw2",))[0], 0)
+        (store / "done").mkdir(parents=True)
+        (store / "done" / "ind-hi-fw2--ind-hi-fw2__f0.txt.json").write_text("{}")          # a part finished before the record existed
+        with self.assertRaises(sv.StoreAllocationRefused) as cm:
+            self.run_queue(q1, store, staged, self.tmp / "w1")
+        self.assertIn("--adopt-allocation", str(cm.exception))
+        self.assertFalse(staged.exists())                                                  # no stage started
+        self.assertFalse((store / "allocation").exists())                                  # and no record was written by the refused run
+        adm = sv.load_admission(str(q1) + ".admission.json")
+        sv.bind_allocation_namespace(sv.LocalStore(store), adm, adopt=True)                # explicit adoption writes the record
+        self.assertTrue((store / "allocation" / "ind-hi-fw2.json").exists())
+        sv.bind_allocation_namespace(sv.LocalStore(store), adm)                            # and then the same identity passes
+
+    def test_an_empty_store_gets_its_record_without_the_flag(self):
+        store = self.tmp / "s2" / "corpus" / "shared"
+        q1 = self.tmp / "a" / "q.jsonl"
+        self.assertEqual(self.make(q1, packs=("ind-hi-fw2",))[0], 0)
+        sv.bind_allocation_namespace(sv.LocalStore(store), sv.load_admission(str(q1) + ".admission.json"))
+        self.assertTrue((store / "allocation" / "ind-hi-fw2.json").exists())
+
     def test_the_identity_is_per_pack_and_independent_of_the_other_packs(self):
         a = sv.allocation_identity({"x--f0.txt": (0, 2), "x--f1.txt": (1, 2), "y--f0.txt": (0, 1)}, ["x", "y"], 0, 0)
         b = sv.allocation_identity({"x--f0.txt": (0, 2), "x--f1.txt": (1, 2)}, ["x"], 0, 0)
