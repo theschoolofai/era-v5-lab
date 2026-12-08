@@ -1215,6 +1215,27 @@
     "bytes": 3375595531,
     "files_in_pack": 167
    }
+  },
+  "fr-fw2": {
+   "lane": "english",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
+  },
+  "de-fw2": {
+   "lane": "english",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
+  },
+  "es-fw2": {
+   "lane": "english",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
   }
  }
 }

@@ -66,6 +66,7 @@ def test_v1_5_differs_from_v1_4_only_in_the_version_the_disabled_block_and_the_r
     removed = [l for l in changed if l[0] == "-"]
     assert [r.split("#")[0].rstrip() for r in removed if not r.startswith("-_FAMILY.update(")] == ['-CLEANER_VERSION = "1.4"', '-        if doc.get("pack_id") not in SCOPE[_ID[make]]:'], removed
     added = {k: c15._FAMILY[k] for k in c15._FAMILY if k not in c14._FAMILY}   # packs registered after v1.4 (no rules of their own)
-    assert added == {"math-nemotron-cc-math": "math", "en-finepdfs-edu": "english", "code-nemotron-code-v2": "code", "code-nemotron-cc-code": "code"}
+    assert added == {"math-nemotron-cc-math": "math", "en-finepdfs-edu": "english", "code-nemotron-code-v2": "code", "code-nemotron-cc-code": "code",
+                     "fr-fw2": "english", "de-fw2": "english", "es-fw2": "english"}
     assert {k: v for k, v in c15._FAMILY.items() if k in c14._FAMILY} == c14._FAMILY and c15.RULES.keys() == c14.RULES.keys()
     assert c15.DISABLED_RULES == {"DA-A6-001", "DA-B4-001", "DA-D3-005", "DA-D6-001", "DB-C5-007"}

@@ -7,7 +7,7 @@
     "encoder_sha256": "the supertok_enc v2 binary (Linux x86-64, decode round-trip check); built_with_encoder_sha256 in the dictionary MANIFEST.json"
   },
   "pins": {
-    "cleaner_sha256": "4e932f6b038119e5307293a33a6ca9414b6350a5e334eaf66c41b2e9fc47081b",
+    "cleaner_sha256": "781e71dcb38993589a5a245ddb981823e81eb81db21ceac37a7d54c60829b2fd",
     "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
     "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
     "encoder_sha256": "f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44"
