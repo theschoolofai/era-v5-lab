@@ -31,6 +31,13 @@ def compare_tensors(name: str, got: torch.Tensor, ref: torch.Tensor,
     }
 
 
+def effective_rn_eps(configured_eps: float | None) -> float:
+    """Resolve the pinned FP32 RMSNorm default or preserve its configured epsilon."""
+    if configured_eps is None:
+        return float(torch.finfo(torch.float32).eps)
+    return float(configured_eps)
+
+
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--lab-root", type=Path, required=True)
@@ -87,6 +94,8 @@ def main() -> int:
     source_root = team / "kegram_gate/v5_pin"
     lattn, _ = load_lattn(source_root)
     reference_mix = lattn.lattn_mix
+    configured_rn_eps = lattn.RN_EPS[0]
+    fused_rn_eps = effective_rn_eps(configured_rn_eps)
     n, d, k_all = a.rows * a.seq_len, a.width, a.layers - 1
     device, dtype = torch.device("cuda"), torch.bfloat16
     g = torch.Generator().manual_seed(a.seed)
@@ -108,7 +117,8 @@ def main() -> int:
 
     def fused_operation(query, past, n_heads, per_slice_norm):
         return fused_lattn_mix(
-            query, past, n_heads=n_heads, per_slice_norm=per_slice_norm
+            query, past, n_heads=n_heads, per_slice_norm=per_slice_norm,
+            eps=fused_rn_eps,
         )
 
     lattn.lattn_mix = reference_mix if a.arm == "native" else make_chunked_mix(
@@ -187,6 +197,8 @@ def main() -> int:
                   "parity_pass": parity_pass, "comparisons": comparisons,
                   "reference_bf16_vs_fp32": reference_precision,
                   "fused_bf16_vs_fp32": fused_vs_fp32,
+                  "reference_rn_eps_configured": configured_rn_eps,
+                  "effective_rn_eps": fused_rn_eps,
                   "repeat_bit_equal": deterministic}
         print(json.dumps(result, indent=2))
         a.json.parent.mkdir(parents=True, exist_ok=True)
@@ -241,6 +253,8 @@ def main() -> int:
 
     result = {"mode": "time", "arm": a.arm, "device_type": "GPU", "torch": torch.__version__,
               "dtype": "bf16", "scope": "layer-attention forward and backward only",
+              "reference_rn_eps_configured": configured_rn_eps,
+              "effective_rn_eps": fused_rn_eps,
               "config": {"width": d, "seq_len": a.seq_len, "rows": a.rows, "layers": a.layers,
                          "heads": a.heads, "chunk_size": a.chunk_size, "checkpoint": a.checkpoint},
               "warmup": a.warmup, "steps": a.steps, "blocks_requested": blocks,

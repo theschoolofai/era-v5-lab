@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import torch
 
-from timing.bench_fused_lattn import compare_tensors
+from timing.bench_fused_lattn import compare_tensors, effective_rn_eps
 from timing.fused_lattn_oracle import manual_backward, reference_mix
 
 pytestmark = pytest.mark.no_kronecker
@@ -86,3 +86,11 @@ def test_error_report_uses_combined_absolute_and_relative_tolerance():
     # At magnitude 2, atol + rtol * |reference| is 0.06, so 0.03125 passes.
     # At zero, the allowed error is only atol (0.02), so 0.03 fails.
     assert report["bad_elements"] == 1
+
+
+@pytest.mark.parametrize(
+    "configured,expected",
+    [(None, torch.finfo(torch.float32).eps), (1e-12, 1e-12)],
+)
+def test_fused_epsilon_tracks_pinned_reference_setting(configured, expected):
+    assert effective_rn_eps(configured) == expected
