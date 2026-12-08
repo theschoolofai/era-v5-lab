@@ -45,7 +45,9 @@ from typing import Callable, Iterable, Iterator
 TEAM = Path(__file__).resolve().parents[1]
 LICENCE_TABLE = TEAM / "licences" / "licence_table.md"
 BYTES_READ = 0  # bytes fetched from the Hub by this process (progress reporting)
-REVISIONS: dict[str, str] = {}  # Hub dataset id -> commit sha to read (set by --revisions-json); an unlisted id is an error, never `main`
+REVISIONS: dict[str, str] = {  # Hub dataset id -> commit sha to read (--revisions-json adds to this); an unlisted id is an error, never `main`
+    "nvidia/When2Call": "0582f7749df63a96fdc3070932e83e72396ace53",
+}
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 
 
@@ -341,6 +343,62 @@ def nemotron_chat_v4(row: dict) -> list[dict]:
             messages[0] = {**messages[0], "content": f"{messages[0]['content']}\n\nTools:\n{tools}"}
         else:
             messages.insert(0, {"role": "system", "content": f"Tools:\n{tools}", "turn": None})
+    return messages
+
+
+_TOOLCALL_TEXT = re.compile(r"\s*<TOOLCALL>(.*)</TOOLCALL>\s*", re.S)
+
+
+def when2call_sft(row: dict) -> list[dict]:
+    """nvidia/When2Call train_sft: `tools` (each a JSON string with name, description, parameters, required) and `messages`.
+
+    Keeps the full tool schemas in the system turn (not just names), turns an assistant `<TOOLCALL>[{"name", "arguments"}]</TOOLCALL>`
+    text, or an already structured `tool_calls` list, into structured calls with empty text, and refuses (counted Skip) a tool schema or
+    call that is not valid JSON, a call to a tool that was not offered, and an assistant turn with neither text nor a call."""
+    tools: list[dict] = []
+    for tool in row.get("tools") or []:
+        if isinstance(tool, str):
+            try:
+                tool = json.loads(tool)
+            except ValueError:
+                raise Skip("tool schema is not valid JSON") from None
+        if not isinstance(tool, dict) or not isinstance(tool.get("name"), str):
+            raise Skip("tool schema has no name")
+        tools.append(tool)
+    offered = {t["name"] for t in tools}
+    messages: list[dict] = []
+    for message in row["messages"]:
+        role, content = message["role"], _text(message.get("content"))
+        if role != "assistant":
+            messages.append({"role": role, "content": content})
+            continue
+        calls = [{"function": c["function"] if isinstance(c.get("function"), dict) else {"name": c.get("name"), "arguments": c.get("arguments", {})},
+                  "id": c.get("id")} for c in message.get("tool_calls") or []]
+        hit = _TOOLCALL_TEXT.fullmatch(content)
+        if hit:
+            try:
+                parsed = json.loads(hit[1])
+            except ValueError:
+                raise Skip("tool call is not valid JSON") from None
+            if not isinstance(parsed, list) or not parsed or not all(isinstance(c, dict) and isinstance(c.get("name"), str)
+                                                                      and isinstance(c.get("arguments", {}), dict) for c in parsed):
+                raise Skip("tool call is not valid JSON")
+            calls += [{"function": {"name": c["name"], "arguments": c.get("arguments", {})}, "id": None} for c in parsed]
+            content = ""
+        if any(c["function"].get("name") not in offered for c in calls):
+            raise Skip("tool call names a tool that is not offered")
+        if not content.strip() and not calls:
+            raise Skip("assistant turn is empty")
+        out: dict = {"role": "assistant", "content": content}
+        if calls:
+            out["tool_calls"] = calls
+        messages.append(out)
+    if tools:
+        text = f"Tools:\n{tools_json(tools)}"
+        if messages and messages[0]["role"] == "system":
+            messages[0] = {"role": "system", "content": f"{messages[0]['content']}\n\n{text}"}
+        else:
+            messages.insert(0, {"role": "system", "content": text})
     return messages
 
 
@@ -661,6 +719,7 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-stem-code-openthoughts3": (sharegpt_think, "", ("file", "glob:data/*.parquet"), None, "all 120 parquet shards"),
     "sft-code-opencodereasoning-2": (opencodereasoning_2, "id", ("file", "train/python/train-00000-of-00070.parquet"), None, "python, first shard"),
     "sft-science-nemotron-science": (nemotron_chat, "uuid", ("file", "data/MCQ.jsonl"), None, "MCQ file"),
+    "sft-agentic-when2call": (when2call_sft, "", ("file", "train/when2call_train_sft.jsonl"), None, "train_sft config (15,000 rows at the pinned revision)"),
     "sft-chat-nemotron-if-v1": (nemotron_chat, "uuid", ("file", "data/structured_outputs.jsonl"), None, "structured_outputs file"),
     "sft-chat-nemotron-if-v2": (nemotron_chat, "uuid", ("file", "data/reasoning_on.jsonl"), None, "reasoning_on file"),
     "sft-math-nemotron-proofs": (nemotron_chat_nonempty, "uuid", ("file", "data/lean.jsonl"), None, "whole lean file"),
