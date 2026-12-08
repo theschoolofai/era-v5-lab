@@ -196,7 +196,7 @@ def test_a_marker_in_different_message_indexes_and_fields_lands_in_one_counter_k
 
 
 def test_swe_unresolved_trajectory_is_skipped():
-    lines, manifest = convert.convert("sft-code-swe-rebench-openhands", [dict(SWE, resolved=0)], None, None)
+    lines, manifest = convert.convert("sft-code-swe-rebench-openhands", [dict(SWE, resolved=0)], None, None, allow_identity_skips=0)   # nothing converts on purpose: stated
     assert lines == [] and manifest["skipped"] == {"trajectory did not resolve the issue (resolved != 1)": 1}
 
 
@@ -445,7 +445,7 @@ def test_bespoke_thought_and_solution_blocks_split():
 
 
 def test_swe_zero_without_patch_is_skipped():
-    lines, manifest = convert.convert("sft-code-swe-zero-openhands", [dict(SWE_ZERO, model_patch="")], None, None)
+    lines, manifest = convert.convert("sft-code-swe-zero-openhands", [dict(SWE_ZERO, model_patch="")], None, None, allow_identity_skips=0)
     assert lines == [] and manifest["skipped"] == {"trajectory has no model_patch": 1}
 
 

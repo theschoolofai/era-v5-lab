@@ -82,6 +82,10 @@ TRACE = re.compile(
 )
 
 
+class IdentityGateError(RuntimeError):
+    """An environment-bound set lost too many rows to the environment-identity rule (see convert.ENV_SET_KINDS)."""
+
+
 class Skip(Exception):
     """The row is left out; the message is the reason counted in the manifest."""
 
@@ -811,7 +815,7 @@ CHUNK_ROWS = 32  # rows tokenised per `encode_batch` call (the Rust tokenizer sp
 
 def convert(
     set_id: str, rows: Iterable[dict], limit: int | None, tokenizer_path: str | None, first_index: int = 0, sink=None, progress=None,
-    max_len: int | None = None, no_length_gate: bool = False, codec=None,
+    max_len: int | None = None, no_length_gate: bool = False, codec=None, allow_identity_skips: int | None = None,
 ) -> tuple[list[str], dict]:
     """Convert up to `limit` selected rows. Returns (JSONL lines, manifest).
 
@@ -982,6 +986,19 @@ def convert(
                 sink.write(line)
             else:
                 lines.append(line)
+
+    if set_id in ENV_SET_KINDS:
+        identity_skips = sum(n for reason, n in skipped.items() if reason.startswith("environment identity:"))
+        allowed = allow_identity_skips if allow_identity_skips is not None else int(0.05 * taken)
+        if identity_skips > allowed:
+            raise IdentityGateError(
+                f"{set_id}: {identity_skips} of {taken} rows were skipped for the environment-identity rule "
+                + (f"(allowance {allowed})" if allow_identity_skips is not None else "(more than 5%)")
+                + f"; the source columns are probably not the ones env_identity.COLUMNS looks for. Counted reasons: "
+                + "; ".join(f"{r} x{n}" for r, n in skipped.items() if r.startswith("environment identity:"))
+                + ". Pin the right columns, or pass allow_identity_skips=N (CLI --allow-identity-skips N) to accept N such rows on purpose.")
+        if taken > 0 and written == 0 and allow_identity_skips is None:
+            raise IdentityGateError(f"{set_id}: no row converted out of {taken}; pass allow_identity_skips=N (CLI --allow-identity-skips N) only if that is intended")
 
     manifest = {
         **meta,
@@ -1275,6 +1292,9 @@ def main() -> None:
     ap.add_argument("--limit", type=int, help="stop after this many selected rows")
     ap.add_argument("--tokenizer", help="tokenizer.json for real token counts, input_ids and loss_mask")
     ap.add_argument("--max-len", type=int, default=None, help="profile length: a row with more tokens after final encoding is refused whole (required with --tokenizer unless --no-length-gate; refused without one)")
+    ap.add_argument("--allow-identity-skips", type=int, default=None, metavar="N",
+                    help="environment-bound sets (SWE, terminal): accept up to N rows skipped for a missing/malformed environment identity; "
+                         "without it more than 5%% skipped, or no row converted, is an error")
     ap.add_argument("--no-length-gate", action="store_true", help="declare that no profile length applies (with --tokenizer)")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--file-spec", help="with --hf-file: read this file (or `a|b` list) instead of the set's whole source")
@@ -1316,13 +1336,15 @@ def main() -> None:
 
     if a.roll_mb:
         sink = RollingSink(a.out, a.roll_mb)
-        _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate)
+        _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate,
+                               allow_identity_skips=a.allow_identity_skips)
         sink.close()
         manifest["parts"] = [p.name for p in sink.parts]
         manifest_path = Path(f"{a.out}.manifest.json")
     else:
         with open(a.out, "w", encoding="utf-8", newline="") as sink:
-            _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate)
+            _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate,
+                               allow_identity_skips=a.allow_identity_skips)
         manifest_path = Path(f"{a.out}.manifest.json")
     report(manifest["rows_scanned"], manifest["rows"])
     manifest["input"] = where

@@ -25,8 +25,9 @@ SET_SWE = "sft-code-swe-zero-openhands"
 SET_TERM = "sft-code-nemotron-terminal"
 
 
-def conv(set_id, rows):
-    return convert.convert(set_id, rows, None, None)
+def conv(set_id, rows, allow=None):
+    """allow: the caller's explicit allowance for rows skipped on purpose (tests of the skip itself state it)."""
+    return convert.convert(set_id, rows, None, None, allow_identity_skips=allow)
 
 
 # ---------------------------------------------------------------- the record carries the identity
@@ -47,7 +48,7 @@ def test_the_manifest_declares_which_sets_must_carry_an_identity():
 @pytest.mark.parametrize("drop,reason", [("instance_id", "task_id"), ("base_commit", "repo_commit"), ("image_name", "image_digest")])
 def test_a_row_missing_one_identity_field_is_skipped_with_a_counted_reason(drop, reason):
     row = {k: v for k, v in SWE_ROW.items() if k != drop}
-    lines, manifest = conv(SET_SWE, [row, SWE_ROW])
+    lines, manifest = conv(SET_SWE, [row, SWE_ROW], allow=1)
     assert len(lines) == 1 and manifest["rows_in"] == 2
     assert list(manifest["skipped"].values()) == [1]
     (key,) = manifest["skipped"]
@@ -62,14 +63,14 @@ def test_a_row_missing_one_identity_field_is_skipped_with_a_counted_reason(drop,
 ])
 def test_a_malformed_identity_value_fails_closed(field, bad):
     row = dict(SWE_ROW, **{field: bad})
-    lines, manifest = conv(SET_SWE, [row])
+    lines, manifest = conv(SET_SWE, [row], allow=1)
     assert lines == [] and sum(manifest["skipped"].values()) == 1
     assert next(iter(manifest["skipped"])).startswith("environment identity:")
 
 
 def test_terminal_rows_need_the_same_identity():
     term = {"conversations": [{"role": "user", "content": "ls?"}, {"role": "assistant", "content": "<think>\nList.\n</think>\nls -la"}]}
-    lines, manifest = conv(SET_TERM, [term])
+    lines, manifest = conv(SET_TERM, [term], allow=1)
     assert lines == [] and next(iter(manifest["skipped"])).startswith("environment identity:")
     ok = dict(term, instance_id="term-001", base_commit=COMMIT, image_name=f"img@{DIGEST}")
     lines, manifest = conv(SET_TERM, [ok])
@@ -118,3 +119,53 @@ def test_a_swe_env_folder_without_a_pinned_digest_is_refused(tmp_path):
     (tmp_path / "Dockerfile").write_text("FROM python:3.9-slim\n")
     with pytest.raises(ei.EnvIdentityError, match="digest"):
         ei.from_swe_env_dir(tmp_path)
+
+
+# ---------------------------------------------------------------- the identity gate: a real run cannot silently lose its rows
+
+def rows_with_bad(n_total, n_bad):
+    bad = {k: v for k, v in SWE_ROW.items() if k != "instance_id"}
+    return [bad] * n_bad + [SWE_ROW] * (n_total - n_bad)
+
+
+def test_zero_converted_rows_is_an_error_not_a_counted_skip():
+    with pytest.raises(convert.IdentityGateError, match="no row"):
+        convert.convert(SET_SWE, [dict(SWE_ROW, model_patch="")] * 10, None, None)     # every row skipped for another reason
+    with pytest.raises(convert.IdentityGateError, match="5%"):
+        convert.convert(SET_SWE, rows_with_bad(10, 10), None, None)                    # every row lacks the identity
+
+
+def test_six_percent_identity_skips_is_an_error():
+    with pytest.raises(convert.IdentityGateError, match="5%"):
+        convert.convert(SET_SWE, rows_with_bad(100, 6), None, None)
+
+
+def test_four_percent_identity_skips_pass_and_stay_counted():
+    lines, manifest = convert.convert(SET_SWE, rows_with_bad(100, 4), None, None)
+    assert manifest["rows"] == 96 and sum(v for k, v in manifest["skipped"].items() if k.startswith("environment identity:")) == 4
+
+
+def test_exactly_five_percent_passes_and_the_gate_only_counts_the_identity_reason():
+    other = dict(SWE_ROW, model_patch="")                              # skipped for another reason: does not count against the gate
+    rows = rows_with_bad(100, 5) + [other] * 20
+    lines, manifest = convert.convert(SET_SWE, rows, None, None)
+    assert manifest["rows"] == 95
+
+
+def test_an_explicit_allowance_lets_a_known_bad_source_through():
+    lines, manifest = convert.convert(SET_SWE, rows_with_bad(100, 40), None, None, allow_identity_skips=40)
+    assert manifest["rows"] == 60
+    with pytest.raises(convert.IdentityGateError):
+        convert.convert(SET_SWE, rows_with_bad(100, 41), None, None, allow_identity_skips=40)   # one over the stated allowance
+    lines, manifest = convert.convert(SET_SWE, rows_with_bad(10, 10), None, None, allow_identity_skips=10)
+    assert lines == [] and manifest["skipped"]                         # even all rows, when the caller said so explicitly
+
+
+def test_sets_without_an_identity_requirement_are_not_gated():
+    lines, manifest = convert.convert("sft-oasst2", [{"id": "t", "lang": "en", "messages": [{"role": "user", "text": "Hi"}]}], None, None)
+    assert lines == [] and manifest["skipped"]                         # converted nothing, no gate error
+
+
+def test_the_cli_has_the_allowance_flag():
+    import re
+    assert re.search(r'add_argument\("--allow-identity-skips", type=int', (HERE / "convert.py").read_text())

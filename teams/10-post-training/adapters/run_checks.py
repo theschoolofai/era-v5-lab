@@ -505,9 +505,14 @@ def _():
     bad = {"task id": {k: v for k, v in row.items() if k != "instance_id"}, "repo commit": dict(row, base_commit="main"),
            "image digest": dict(row, image_name="python:3.9-slim"), "missing digest": {k: v for k, v in row.items() if k != "image_name"}}
     for name, r in bad.items():
-        out, m = conv.convert("sft-code-swe-zero-openhands", [r], None, None)
+        out, m = conv.convert("sft-code-swe-zero-openhands", [r], None, None, allow_identity_skips=1)   # the skip itself, allowance stated
         if out or not any(k.startswith("environment identity:") for k in m["skipped"]):
             return ("FAIL", f"a row with a bad {name} was not refused with a counted reason: {m['skipped']}")
+        try:
+            conv.convert("sft-code-swe-zero-openhands", [r], None, None)
+            return ("FAIL", f"a run whose only row has a bad {name} did not stop (no identity gate)")
+        except conv.IdentityGateError:
+            pass
     try:
         ei.make(digest, commit, "t")
         return ("FAIL", "the backend flag has a default")
