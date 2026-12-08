@@ -305,11 +305,23 @@ def catalog_of_roots(roots):
 
 
 def find_manifests(roots) -> list:
-    """Every `<pack>-<split>-<6 digits>.json` under the roots (quality reports and summaries are not matched). A synced store is read
-    through its committed folders only (committed_roots), a raw attempt tree is refused."""
-    out = []
-    for root in committed_roots(roots):
-        out += [p for p in root.rglob("*.json") if SHARD_NAME.match(p.name)]
+    """Every `<pack>-<split>-<6 digits>.json` of the roots (quality reports and summaries are not matched). A synced store is read through
+    its done markers only (V3-LD-002): the manifests are the ones the markers list as outputs, each checked against the listed size and
+    sha256, so an unlisted file in a committed folder is never read and a malformed marker refuses. A raw attempt tree is refused; any other
+    folder is searched as it is."""
+    out, sl = [], None
+    for root in [roots] if isinstance(roots, (str, Path)) else roots:
+        root = Path(root).expanduser()
+        if not root.is_dir():
+            raise FileNotFoundError(f"shard root {root} is not a directory")
+        sl = sl or _store_layout()
+        if sl.is_store(root):
+            try:
+                out += sl.committed_manifests(root, lambda name: bool(SHARD_NAME.match(name)))
+            except sl.StoreLayoutError as e:
+                raise ValueError(f"store {root}: {e}") from e
+        else:
+            out += [p for r in committed_roots([root]) for p in r.rglob("*.json") if SHARD_NAME.match(p.name)]
     return sorted(out)
 
 
