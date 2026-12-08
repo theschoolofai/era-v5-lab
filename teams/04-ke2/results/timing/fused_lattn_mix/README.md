@@ -13,7 +13,8 @@ This experiment evaluates a stack-free Triton implementation of the single-head,
 CPU validation command:
 
 ```bash
-PYTHONPATH=teams/04-ke2/src /Users/ai/ERAV5/.eraenv/bin/python -B -m pytest -q -p no:cacheprovider teams/04-ke2/tests/test_fused_lattn_oracle.py
+cd teams/04-ke2
+PYTHONPATH=src python -B -m pytest -q -p no:cacheprovider tests/test_fused_lattn_oracle.py
 ```
 
 Result: `3 passed in 1.44s` (PyTorch 2.14.0).
