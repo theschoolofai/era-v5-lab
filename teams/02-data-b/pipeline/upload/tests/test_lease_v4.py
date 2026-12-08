@@ -160,5 +160,41 @@ class WrapperShape(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
 
 
+
+class LockRecovery(unittest.TestCase):
+    def test_a_lock_with_no_pid_that_is_old_is_reaped(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td) / "run"
+            (d / ".runlock").mkdir(parents=True)                         # its creator died between mkdir and the pid write
+            old = time.time() - 60
+            os.utime(d / ".runlock", (old, old))
+            r = sh('RUN_LOCK_TRIES=40\nacquire_run_lease "$2"', str(d))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertFalse((d / ".runlock").exists())                  # acquired, then released by the exit trap of that short shell
+
+    def test_a_young_pid_less_lock_is_a_holder_still_starting_and_is_waited_for(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td) / "run"
+            (d / ".runlock").mkdir(parents=True)
+            r = sh('RUN_LOCK_TRIES=10\nacquire_run_lease "$2"', str(d))
+            self.assertNotEqual(r.returncode, 0)
+            self.assertTrue((d / ".runlock").exists())                   # not removed
+
+    def test_many_waiters_on_one_dead_lock_and_one_stale_lease_give_exactly_one_owner(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td) / "run"
+            d.mkdir()
+            (d / ".runlock").mkdir()
+            (d / ".runlock" / "pid").write_text("99999998\n")           # a dead holder
+            (d / "LEASE").write_text(f"99999999 {os.uname().nodename} 1 stale\n")
+            body = 'RUN_LOCK_TRIES=2000\nif acquire_run_lease "$2"; then echo "$RUN_LEASE_TOKEN" > "$2/won.$$"; sleep 1.5; fi'
+            procs = [subprocess.Popen(["bash", "-c", "set -uo pipefail\nlog() { :; }\nsource \"$1\"\n" + body, "p", str(SCRIPT), str(d)],
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(8)]
+            for p in procs:
+                p.communicate(timeout=60)
+            self.assertEqual(len(list(d.glob("won.*"))), 1, sorted(x.name for x in d.iterdir()))
+            self.assertFalse((d / ".runlock").exists() or (d / ".runlock.reap").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

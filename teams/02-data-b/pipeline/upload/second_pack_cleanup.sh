@@ -25,14 +25,23 @@ lease_live() {  # lease_live RUN_DIR -> 0 when the run may still be working (or 
   kill -0 "$pid" 2>/dev/null
 }
 
+_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }
 _run_lock() {  # _run_lock RUN_DIR: V4-PK-003, one run-scoped critical section for acquire, recovery, terminal state and prune checks. mkdir is atomic.
-  local d=$1 i=0 holder
+  local d=$1 i=0 holder age
   mkdir -p "$d"
   while ! mkdir "$d/.runlock" 2>/dev/null; do
-    # a holder that died (same host, pid gone) is moved aside by exactly one process; a lock with no pid yet is a holder still starting
-    if read -r holder < "$d/.runlock/pid" 2>/dev/null && [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
-      mv "$d/.runlock" "$d/.runlock.dead.$$.$RANDOM" 2>/dev/null && rm -rf "$d"/.runlock.dead.* 2>/dev/null
-      continue
+    # A dead holder (same host, pid gone) or a lock that never got a pid (its creator died between mkdir and the pid write, older than 5 s) is removed by ONE
+    # reaper at a time (.runlock.reap, itself reaped when older than 30 s). The reaper re-reads the holder under the reap lock, so it cannot remove a new live lock.
+    holder=; read -r holder < "$d/.runlock/pid" 2>/dev/null || true
+    age=$(( $(_now) - $(_mtime "$d/.runlock") ))
+    if { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } || { [ -z "$holder" ] && [ -d "$d/.runlock" ] && [ "$age" -gt 5 ]; }; then
+      if [ -d "$d/.runlock.reap" ] && [ $(( $(_now) - $(_mtime "$d/.runlock.reap") )) -gt 30 ]; then rmdir "$d/.runlock.reap" 2>/dev/null || true; fi
+      if mkdir "$d/.runlock.reap" 2>/dev/null; then
+        local again=; read -r again < "$d/.runlock/pid" 2>/dev/null || true
+        if [ "$again" = "$holder" ] && { [ -z "$holder" ] || ! kill -0 "$holder" 2>/dev/null; }; then rm -rf "$d/.runlock"; fi
+        rmdir "$d/.runlock.reap" 2>/dev/null || true
+        continue
+      fi
     fi
     i=$((i + 1)); [ "$i" -le "${RUN_LOCK_TRIES:-400}" ] || return 1
     sleep 0.05
