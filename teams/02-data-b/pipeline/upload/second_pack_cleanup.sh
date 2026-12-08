@@ -38,7 +38,9 @@ _run_lock() {  # _run_lock RUN_DIR: V4-PK-003, one run-scoped critical section f
       if [ -d "$d/.runlock.reap" ] && [ $(( $(_now) - $(_mtime "$d/.runlock.reap") )) -gt 30 ]; then rmdir "$d/.runlock.reap" 2>/dev/null || true; fi
       if mkdir "$d/.runlock.reap" 2>/dev/null; then
         local again=; read -r again < "$d/.runlock/pid" 2>/dev/null || true
-        if [ "$again" = "$holder" ] && { [ -z "$holder" ] || ! kill -0 "$holder" 2>/dev/null; }; then rm -rf "$d/.runlock"; fi
+        # a pid-less lock is reaped only if it is STILL old here (it may be a fresh lock made after another reaper) and its age is known
+        local again_age=0; [ -n "$again" ] || { local mt; mt=$(_mtime "$d/.runlock"); [ "$mt" -gt 0 ] && again_age=$(( $(_now) - mt )); }
+        if [ "$again" = "$holder" ] && { { [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; } || { [ -z "$holder" ] && [ "$again_age" -gt 5 ]; }; }; then rm -rf "$d/.runlock"; fi
         rmdir "$d/.runlock.reap" 2>/dev/null || true
         continue
       fi
