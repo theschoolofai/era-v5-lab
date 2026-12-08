@@ -12,3 +12,5 @@ This file says what is measured on the final configuration and what is not. It d
 | Multi-GPU, long profiles, sampled head inside a trainer | Not tested | n/a | Only the topology and lengths we will run |
 
 Rule: no speedup number from a different vocabulary, hardware or workload goes into a plan. One matched benchmark on the final configuration freezes the launch settings.
+
+Correction (V3-PF-001): the positions_per_s and bytes_per_s columns of the d4096 Muon summaries (results/r5_muon_step_speed.md and its JSON) were computed from the fixed CONFIGS shape (8 x 2048) while the job ran another shape (--seq, --batch-size), so they are about 4x the raw tokens_per_s. Read the raw tokens_per_s and step_ms columns only. run_dryrun2_muon_ns.py now takes the shape from the resolved overrides and writes a shape_check column; no capacity forecast uses the old derived columns. The 1.328x head-on-AdamW gain is a proxy; the current measurement is 1.038x whole step, 1.107x Newton-Schulz.

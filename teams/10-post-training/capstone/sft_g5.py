@@ -52,6 +52,7 @@ HERE = Path(__file__).resolve().parent
 TEAM10 = HERE.parent
 sys.path.insert(0, str(TEAM10 / "rl-loop"))
 sys.path.insert(0, str(HERE))
+import exposure_guard  # noqa: E402  rl-loop/exposure_guard.py
 
 
 def _load(name: str, path: Path):
@@ -488,7 +489,7 @@ def save_state(lm: nn.Module, path: Path, meta: dict) -> str:
 # arguments that only say where outputs go or how often to log and save: they may differ between a run and its resume
 _RESUME_FREE = ("out", "log_every", "save_every", "max_train_seconds", "optim_state_out", "keep_weights_dir",
                 "keep_run_id", "team7_ckpt_remote", "team7_run_id", "team7_local_root", "team7_export_path",
-                "team7_allow_unchecked_env")
+                "team7_allow_unchecked_env", "exposure_budget")
 
 
 def resume_key(args, spec: dict, base_model: nn.Module) -> str:
@@ -500,14 +501,26 @@ def resume_key(args, spec: dict, base_model: nn.Module) -> str:
         h.update(t.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes())
     return json.dumps({"args": {k: str(v) for k, v in sorted(vars(args).items()) if k not in _RESUME_FREE},
                        "train_sha256": hashlib.sha256(args.train.read_bytes()).hexdigest(),
-                       "spec": spec, "base_state_sha256": h.hexdigest()}, sort_keys=True, default=str)
+                       "spec": spec, "base_state_sha256": h.hexdigest(),
+                       **({"exposure": _EXPOSURE.identity()} if _EXPOSURE is not None else {})}, sort_keys=True, default=str)
+
+
+_EXPOSURE = None   # the run's ExposureGuard (--exposure-budget, V3-PK-005); None = the budget is off
 
 
 def run(args) -> dict:
+    global _EXPOSURE
     tokenizer_sha = os.environ.get("TOKENIZER_SHA")
+    block = json.loads(args.exposure_budget.read_text(encoding="utf-8")) if getattr(args, "exposure_budget", None) else None
+    _EXPOSURE = exposure_guard.from_config(block, Path(args.out).name)
     try:
         return _train(args)
+    except BaseException as exc:    # a failed update frees its hold and rolls the ledger back to the last checkpoint; the attempt stays spent
+        if _EXPOSURE is not None:
+            _EXPOSURE.fail_quietly(exc)   # a failing ledger must not hide the error that is propagating
+        raise
     finally:  # a Team 7 run may name its tokenizer in the environment: leave the caller's as it was
+        _EXPOSURE = None
         if tokenizer_sha is None:
             os.environ.pop("TOKENIZER_SHA", None)
         else:
@@ -657,6 +670,9 @@ def _train(args) -> dict:
             st["dt_steps"] = [layer.current_step for _, layer in dtmask.masked_layers(lm)]
         if "writeback_step1" in report:
             st["writeback_step1"] = report["writeback_step1"]
+        if _EXPOSURE is not None:   # the ledger checkpoint and this state are made together; the state names it
+            _EXPOSURE.checkpoint(f"state{done}")
+            st["exposure"] = _EXPOSURE.state()
         return st
 
     def apply_trainer_state(st: dict) -> None:
@@ -666,6 +682,8 @@ def _train(args) -> dict:
         opt.optim_seconds, opt.steps = st["optim_seconds"], st["optim_steps"]  # plain AdamW states carry neither
         rng.setstate(st["rng"])
         order[:], log[:] = st["order"], st["log"]
+        if _EXPOSURE is not None:
+            _EXPOSURE.restore(st.get("exposure"))
         if "writeback_step1" in st:
             report["writeback_step1"] = st["writeback_step1"]
 
@@ -700,7 +718,15 @@ def _train(args) -> dict:
     cap_t0 = time.perf_counter() if team7 is not None else t0
     with block_recompute(lm, getattr(args, "grad_checkpointing", False)) as recompute_blocks:
         report["grad_checkpointing_blocks"] = recompute_blocks
+        longest = max((len(r["input_ids"]) for r in train_rows), default=0)
         for step in range(start_step, args.steps):
+            if _EXPOSURE is not None:   # hold the update's allowance before the batch is drawn or anything is dispatched
+                try:
+                    _EXPOSURE.reserve(step + 1, args.batch * longest)
+                except exposure_guard.ExposureRefused as exc:
+                    report["stopped_early"] = {"exposure_refused": str(exc), "after_step": step}
+                    print(json.dumps({"stopped_early": report["stopped_early"]}), flush=True)
+                    break
             if len(order) < args.batch:
                 perm = list(range(len(train_rows)))
                 rng.shuffle(perm)
@@ -733,6 +759,9 @@ def _train(args) -> dict:
                 report["writeback_step1"] = {"tensor": watch_name, "storage_dtype": str(watch.dtype), "lr": wlr,
                                              **bench.writeback_check(p0.cpu(), g0.cpu(), sel(watch.detach()).cpu(), wlr,
                                                                      args.wd, 1e-8)}
+            if _EXPOSURE is not None:   # what the update really processed: the real (non-padding) tokens of its batch
+                real = sum(len(train_rows[i]["input_ids"]) for i in take)
+                _EXPOSURE.record(processed=real, supervised=int(count))
             rec = {"step": step + 1, "loss": loss, "targets": count, "lr": lr, "grad_norm": float(gn)}
             if reg_val is not None:
                 rec["reg"] = reg_val
@@ -862,7 +891,10 @@ def _train(args) -> dict:
         report["kept_weights"] = keep_weights.save_run_folder(lm, args.keep_weights_dir, args.keep_run_id, step=len(log),
                                                               probe_fn=keep_weights.team5_probe)
     report["log"] = log
-    report["first_loss"], report["last_loss"] = log[0]["loss"], log[-1]["loss"]
+    if log:
+        report["first_loss"], report["last_loss"] = log[0]["loss"], log[-1]["loss"]
+    if _EXPOSURE is not None:
+        report["exposure"] = _EXPOSURE.summary()
     (out / "sft_report.json").write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
     priv = out / "generations.jsonl"
     with priv.open("w", encoding="utf-8") as f:
@@ -1229,6 +1261,9 @@ def parse_args(argv=None):
     p.add_argument("--max-train-seconds", type=float, default=0.0,
                    help="stop training after this long (0 = off); a resumed run counts the earlier sessions. With "
                         "--save-every and --team7-ckpt-remote it is the limit of one session, which then exits 75")
+    p.add_argument("--exposure-budget", type=Path, default=None,
+                   help="JSON {ledger_path, cap, contract, stage, source, language[, stage_caps]}: pass every update through the global exposure budget "
+                        "(registry/exposure_ledger.py). Off by default; the declaration joins the resume key when on.")
     p.add_argument("--save-every", type=int, default=0,
                    help="write resumable state every N updates (and at a --max-train-seconds stop) and resume from it "
                         "(0 = off): in <out>/train_state.pt, or with --team7-ckpt-remote through Team 7's Checkpointer")

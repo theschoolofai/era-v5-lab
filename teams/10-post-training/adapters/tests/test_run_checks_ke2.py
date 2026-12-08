@@ -33,7 +33,7 @@ def test_all_27_checks_are_registered():
     assert [i for i in IDS if i not in rc.CHECKS] == [] and len(IDS) == 27
 
 
-REAL = ["PACK-01", "PACK-02", "PACK-04", "RL-01", "RL-05", "RL-08", "RL-09", "RL-10", "RL-12", "RL-15", "RL-17"]
+REAL = ["PACK-01", "PACK-02", "PACK-04", "RL-01", "RL-02", "RL-05", "RL-08", "RL-09", "RL-10", "RL-12", "RL-14", "RL-15", "RL-17"]
 
 
 @pytest.mark.parametrize("cid", REAL)
@@ -43,8 +43,7 @@ def test_real_repo_checks_pass_without_any_flag(cid):
     assert "/Users/" not in ev and "/home/" not in ev and "dswork" not in ev
 
 
-MISSING = {"PACK-03": "state-reset", "RL-02": "classify_outcome", "RL-03": "Math-v2", "RL-06": "per-segment", "RL-07": "observation span",
-           "RL-14": "RetryLedger", "LOAD-03": "epoch_accounting"}
+MISSING = {"PACK-03": "state-reset", "RL-03": "Math-v2", "RL-06": "per-segment", "RL-07": "observation span"}
 
 
 @pytest.mark.parametrize("cid,piece", sorted(MISSING.items()))
@@ -78,7 +77,7 @@ def test_rl_04_is_not_run_without_a_docker_daemon(monkeypatch):
     assert st == "NOT_RUN" and "docker" in ev
 
 
-@pytest.mark.parametrize("cid", [f"LOAD-{i:02d}" for i in (1, 2, 4, 5, 6)])
+@pytest.mark.parametrize("cid", [f"LOAD-{i:02d}" for i in (1, 2, 3, 4, 5, 6)])
 def test_loader_checks_name_the_missing_flag(cid):
     st, ev = run(cid)
     assert st == "NOT_RUN" and "--loader-config" in ev, ev
@@ -180,6 +179,23 @@ class FakeLoader:
         b = self.global_batch(self.position); self.position += 1
         return b
 
+    def layout(self, n):
+        import types
+        return types.SimpleNamespace(pack=__import__("numpy").array([0, 1]), length=__import__("numpy").array([30, 20]),
+                                     stage=types.SimpleNamespace(tokens=64))
+
+    packs = ["a", "b"]
+
+    def epoch_accounting(self, n):
+        pk = {"a": {"supply": 100, "placed": 30 * n, "passes": 0.3 * n, "repeated": max(0, 30 * n - 100), "pending": 3},
+              "b": {"supply": 100, "placed": 20 * n, "passes": 0.2 * n, "repeated": max(0, 20 * n - 100), "pending": 2}}
+        real = 50 * n
+        return {"packs": pk, "capacity_tokens": 64 * n, "real_tokens": real if not self.broken else real + 1, "padding_tokens": 64 * n - real,
+                "pending_tokens": 5}
+
+    def rank_step_check(self, world, n):
+        return {"equal_shapes": 8 % world == 0, "rows_per_rank": 8 // world}
+
     def state_dict(self):
         return {"position": self.position, "config_sha256": "a" * 64}
 
@@ -190,7 +206,7 @@ class FakeLoader:
             self.position = st["position"]
 
 
-@pytest.mark.parametrize("cid", ["LOAD-01", "LOAD-02", "LOAD-06"])
+@pytest.mark.parametrize("cid", ["LOAD-01", "LOAD-02", "LOAD-03", "LOAD-06"])
 def test_loader_checks_pass_on_a_correct_loader_and_fail_on_a_broken_one(cid, monkeypatch):
     monkeypatch.setattr(rc, "_make_loader", lambda **kw: FakeLoader(**kw))
     assert run(cid, loader_config="x.yaml")[0] == "PASS"
@@ -202,3 +218,29 @@ def test_no_check_needs_a_flag_to_be_importable_and_the_run_has_no_crash():
     rows = rc.run_once()
     ours = {r["check_id"]: r for r in rows if r["check_id"] in IDS}
     assert len(ours) == 27 and not [c for c, r in ours.items() if "crashed" in r["evidence"]]
+
+
+def test_rl_02_fails_when_the_classifier_scores_infrastructure_or_loses_an_outcome(monkeypatch):
+    import importlib.util
+    real = importlib.util.spec_from_file_location
+
+    def patched(name, path, *a, **k):
+        spec = real(name, path, *a, **k)
+        if name == "ke2_reward_outcomes":
+            orig = spec.loader.exec_module
+
+            def exec_module(mod):
+                orig(mod)
+                mod.classify_outcome = lambda info=None, output=None, error=None: "incorrect"   # infrastructure folded into a wrong answer
+            spec.loader.exec_module = exec_module
+        return spec
+
+    monkeypatch.setattr(importlib.util, "spec_from_file_location", patched)
+    st, ev = run("RL-02")
+    assert st == "FAIL" and "infrastructure" in ev
+
+
+def test_rl_14_fails_when_retries_rewrite_the_original_group(monkeypatch):
+    import retry_ledger
+    monkeypatch.setattr(retry_ledger.RetryLedger, "original_group", lambda self, task: [r["reward"] for r in self.rows if r["task"] == task and r["reward"] is not None][-4:])
+    assert run("RL-14")[0] == "FAIL"

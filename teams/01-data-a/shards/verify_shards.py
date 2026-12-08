@@ -445,12 +445,24 @@ LINEAGE_VERSION = 1   # shard_writer.LINEAGE_VERSION: the sidecar's lineage cont
 LINEAGE_COLUMNS = ("source_file", "source_row", "source_element", "source_id", "source_attrs", "source_family", "lineage_version")
 
 
-def lineage_problems(meta, required=False):
+# V3-PA-001: what the release profile (--require-lineage) needs in source_attrs of every document of a source, from the source's real columns
+# (pack_converters_v1.json evidence). A source not listed needs none beyond the generic columns. An absent key refuses the shard.
+REQUIRED_ATTRS = {
+    "HuggingFaceCode/stack-v3-train": ("file_path", "language", "license_type", "detected_licenses", "repo_id", "repo_path", "commit_id", "source_parent"),
+    "tokyotech-llm/swallow-code-v2": ("path", "language", "license_type", "detected_licenses", "repo_name", "source_parent"),
+    "nvidia/Nemotron-Pretraining-Code-v2": ("language", "seed_source"),
+    "OpenCoder-LLM/opc-annealing-corpus": ("lang",),
+}
+
+
+def lineage_problems(meta, required=False, required_attrs=None):
     """What is wrong with a sidecar's lineage columns, as texts (at most a few per kind). A sidecar with no lineage_version column is a
     legacy one: it passes, unless `required` (the release profile, --require-lineage), which also needs every column and, in every row,
     a source_file, a source_row and a source_family. A sidecar that has the column is checked whether required or not: the version
     must be LINEAGE_VERSION, source_file a non-empty text, source_row and source_element null or whole numbers of 0 or more,
-    source_id and source_family null or texts, source_attrs null or the JSON of an object."""
+    source_id and source_family null or texts, source_attrs null or the JSON of an object. Under `required`, a document of a source in
+    `required_attrs` (default REQUIRED_ATTRS, keyed by source_family) also needs every attribute that source's schema names (V3-PA-001)."""
+    required_attrs = REQUIRED_ATTRS if required_attrs is None else required_attrs
     names = set(meta.column_names)
     if "lineage_version" not in names:
         return ["the sidecar has no lineage columns (a legacy sidecar), and the release profile requires them"] if required else []
@@ -481,6 +493,16 @@ def lineage_problems(meta, required=False):
                 found.append("source_attrs is not the JSON of an object")
         if required:
             found += [f"no {c}" for c in ("source_row", "source_family") if cols[c][k] is None]
+            need = required_attrs.get(cols["source_family"][k]) or ()
+            if need:
+                try:
+                    have = json.loads(attrs) if attrs is not None else {}
+                except (TypeError, ValueError):
+                    have = {}
+                have = have if isinstance(have, dict) else {}
+                absent = [a for a in need if a not in have]
+                if absent:
+                    found.append(f"source_attrs of {cols['source_family'][k]} lacks {', '.join(absent)}")
         if found:
             out.append(f"row {k}: " + "; ".join(found))
             if len(out) >= 3:

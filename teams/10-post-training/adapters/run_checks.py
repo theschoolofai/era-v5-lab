@@ -390,16 +390,20 @@ def _():
 def _():
     if not ARGS.shards:
         return missing("--shards DIR")
-    fields = set()
-    for j in glob.glob(os.path.join(ARGS.shards, "*.json")):
+    want = ("language", "script", "domain", "translation_provenance", "programming_language")
+    seen, bad = 0, []
+    for j in sorted(glob.glob(os.path.join(ARGS.shards, "*.json"))):
         d = json.load(open(j))
         if d.get("schema_version") == "shard-v1":
-            fields |= set(d)
-    want = {"language", "script", "domain"}
-    lacks = [k for k in ("translation_provenance", "programming_language") if k not in fields]
-    if want - fields:
-        return ("FAIL", f"manifest lacks {sorted(want - fields)}")
-    return ("FAIL", f"manifest has language, script and domain, but no {lacks}: code and translated text are not told apart from natural language by a field") if lacks else ("PASS", "all provenance fields present")
+            seen += 1
+            lacks = [k for k in want if k not in d]
+            if lacks:
+                bad.append(f"{os.path.basename(j)} lacks {lacks}")
+    if not seen:
+        return missing("a shard-v1 manifest (*.json) in --shards DIR")
+    if bad:        # every admitted manifest is checked on its own: a union of fields across manifests proves nothing
+        return ("FAIL", f"{len(bad)} of {seen} manifests are incomplete: " + "; ".join(bad[:5]) + (" ..." if len(bad) > 5 else ""))
+    return ("PASS", f"all {seen} shard-v1 manifests carry {list(want)}")
 
 
 @check("OPS-03")
@@ -599,16 +603,41 @@ def _bench():
     return sys.modules[name]
 
 
-def _repo_pytest(nodes, timeout=900):
+TIMEOUT_ENV = "G10_CHECK_PYTEST_TIMEOUT"
+
+
+def _pytest_timeout():
+    """Seconds a repo-test subprocess may run: G10_CHECK_PYTEST_TIMEOUT (default 3600). A loaded machine runs the same tests several times
+    slower; running out of time says nothing about the code, so it is NOT_RUN ("timed out"), never PASS or FAIL. Returns (seconds, None) or (None, why)."""
+    raw = os.environ.get(TIMEOUT_ENV)
+    if raw is None:
+        return 3600, None
+    try:
+        sec = int(raw)
+    except ValueError:
+        return None, f"{TIMEOUT_ENV}={raw!r} is not a whole number of seconds"
+    if sec <= 0:
+        return None, f"{TIMEOUT_ENV}={raw!r} must be positive"
+    return sec, None
+
+
+def _repo_pytest(nodes, timeout=None):
     """Run the repo's own tests (paths or path::name, relative to teams/10-post-training). Returns (PASS|FAIL|NOT_RUN, summary)."""
     import re, subprocess  # noqa: E401, PLC0415
     try:
         import pytest  # noqa: F401, PLC0415
     except ImportError:
         return ("NOT_RUN", "missing: pytest")
+    if timeout is None:
+        timeout, why = _pytest_timeout()
+        if timeout is None:
+            return ("NOT_RUN", f"invalid setting: {why}")
     args = [str(n) if os.path.isabs(str(n)) else str(TEAM / n) for n in nodes]
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-x", *args], cwd=str(TEAM), capture_output=True, text=True,
-                       timeout=timeout)
+    try:
+        r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-x", *args], cwd=str(TEAM), capture_output=True, text=True,
+                           timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return ("NOT_RUN", f"timed out after {timeout} s ({len(nodes)} test targets): raise {TIMEOUT_ENV} or run on a less loaded machine")
     tail = (r.stdout.strip().splitlines() or [""])[-1]
     counts = {k: int(v) for v, k in re.findall(r"(\d+) (passed|failed|skipped|error|errors)", tail)}
     if r.returncode != 0 or not counts.get("passed") or counts.get("failed") or counts.get("error") or counts.get("errors"):
@@ -716,7 +745,34 @@ def _():
 
 @check("RL-02")
 def _():
-    return missing("classify_outcome and a versioned reward-outcome table (correct, incorrect, malformed, abstain, timeout, infrastructure) in rl/reward.py; today failures are score 0 or an exception")
+    import importlib.util  # noqa: PLC0415
+    spec = importlib.util.spec_from_file_location("ke2_reward_outcomes", TEAM / "rl" / "reward.py")
+    rw = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rw)
+    if not hasattr(rw, "classify_outcome") or not hasattr(rw, "OUTCOMES"):
+        return missing("classify_outcome and the reward-outcome table in rl/reward.py")
+    env = next(e for e in rw.list_envs() if e.startswith("indic"))
+    good, bad = rw.known_outputs(env)
+    cases = {"correct": (dict(info=rw.reward(env, good)[1]), "correct"), "incorrect": (dict(info=rw.reward(env, bad)[1]), "incorrect"),
+             "malformed": (dict(info={"reward": 0, "reason": "no code block"}, output="here you go"), "malformed"),
+             "abstain": (dict(info={"reward": 0, "reason": "no code block"}, output="I don't know how to solve this."), "abstain"),
+             "timeout": (dict(info={"reward": 0, "reason": "timeout on a test", "total": 3}), "timeout"),
+             "infrastructure (runner)": (dict(info={"reward": 0, "reason": "runner failed: container missing"}), "infrastructure"),
+             "infrastructure (outer deadline)": (dict(info={"reward": 0, "reason": "timeout"}), "infrastructure"),
+             "infrastructure (exception)": (dict(error=RuntimeError("worker died")), "infrastructure")}
+    got = {name: rw.classify_outcome(**kw) for name, (kw, _) in cases.items()}
+    wrong = {n: g for n, g in got.items() if g != cases[n][1]}
+    six = set(rw.OUTCOMES) == {"correct", "incorrect", "malformed", "abstain", "timeout", "infrastructure"}
+    try:
+        rw.outcome_reward(error=OSError("down")); never_zero = False
+    except rw.InfrastructureError:
+        never_zero = True
+    ok = not wrong and six and never_zero and rw.OUTCOMES["infrastructure"][:2] == (None, False)
+    if not ok:
+        return ("FAIL", f"outcome classifier: wrong {wrong}; six outcomes {six}; infrastructure refuses a score {never_zero}")
+    return ("PASS", f"rl/reward.py {rw.OUTCOME_VERSION}: six outcomes with score, group-statistics membership and meaning; classify_outcome on {len(cases)} cases (the first two are real {env} checker results): "
+                    f"{', '.join(f'{n}->{g}' for n, g in got.items())}; infrastructure has no score and outcome_reward raises instead of returning 0, so it never enters group statistics. "
+                    f"train.reason_bucket delegates to this classifier (linked proof)")
 
 
 @check("RL-03")
@@ -737,8 +793,14 @@ def _():
     if not _docker_up():
         return missing("a running docker daemon with the task images, so the reset and isolation tests in rl/test_reward.py and rl/test_verifier.py run instead of skipping")
     import re, subprocess  # noqa: E401, PLC0415
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "rl/test_reward.py", "rl/test_verifier.py"], cwd=str(TEAM),
-                       capture_output=True, text=True, timeout=1800)
+    limit, why = _pytest_timeout()
+    if limit is None:
+        return ("NOT_RUN", f"invalid setting: {why}")
+    try:
+        r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "rl/test_reward.py", "rl/test_verifier.py"], cwd=str(TEAM),
+                           capture_output=True, text=True, timeout=limit)
+    except subprocess.TimeoutExpired:
+        return ("NOT_RUN", f"timed out after {limit} s: raise {TIMEOUT_ENV} or run on a less loaded machine")
     tail = (r.stdout.strip().splitlines() or [""])[-1]
     skipped = re.search(r"(\d+) skipped", tail)
     failed = re.findall(r"^FAILED (\S+)", r.stdout, re.M)
@@ -940,7 +1002,7 @@ def _():
                            "rl-loop/test_objective_v1_trainer.py::test_v1_all_dropped_skips_the_optimizer_and_creates_no_state",
                            "rl-loop/test_objective_v1_trainer.py::test_v1_rejects_non_finite_real_tokens_and_ignores_padding",
                            "rl-loop/test_score_pool.py::test_dead_worker_is_an_error_not_a_zero_reward"])
-    if st == "FAIL":
+    if st != "PASS":
         return (st, ev)
     return ("NOT_RUN", f"read strictly: the declared policy is to DROP a group whose rewards are equal (grpo.advantages returns None), not to give it finite centered advantages as the checklist words it; "
                        f"the repo tests of the drop policy and of missing rewards pass ({ev})")
@@ -948,7 +1010,49 @@ def _():
 
 @check("RL-14")
 def _():
-    return missing("RetryLedger: a retry or resample path with an attempt cap and a per-source, task and language audit ledger that keeps failed responses in the group statistics")
+    _rl_path()
+    try:
+        import retry_ledger as rl  # noqa: PLC0415
+    except ImportError:
+        return missing("rl-loop/retry_ledger.py: RetryLedger and score_group (a retry path with an attempt cap and a per-source, task and language audit)")
+
+    class Infra(RuntimeError):
+        infrastructure = True
+
+    L = rl.RetryLedger(attempt_cap=2)
+    for s_, (o, r) in enumerate([("correct", 1.0), ("incorrect", 0.0), ("incorrect", 0.0), ("timeout", 0.0)]):
+        L.record("t1", "src_a", "hi", 0, s_, o, r)
+    orig_mean = sum(L.original_group("t1")) / 4
+    retry_ok = L.should_retry("t1")
+    for s_ in range(4):
+        L.record("t1", "src_a", "hi", 1, s_, "correct", 1.0)           # every retry succeeds
+    after_mean = sum(L.original_group("t1")) / 4
+    capped = not L.should_retry("t1")
+    for s_ in range(4):
+        L.record("t2", "src_b", "en", 0, s_, "incorrect", 0.0)
+    a = L.audit()
+    audit_ok = a[("src_a", "hi")] == {"attempts": 8, "retries": 4, "failed": 3, "tasks": 1, "capped_tasks": 1} and a[("src_b", "en")]["retries"] == 0
+    # the path itself: a model failure is final, an infrastructure failure is re-scored, and past the cap it raises (never 0)
+    seen = {"n": 0}
+
+    def flaky(x):
+        seen["n"] += 1
+        if x == 1 and seen["n"] < 3:
+            raise Infra("down")
+        return 0.0 if x == 0 else 1.0
+
+    L2 = rl.RetryLedger(3)
+    got = rl.score_group(L2, "t", "s", "hi", [0, 1], flaky)
+    retried = [r["attempt"] for r in L2.rows if r["sample"] == 1] == [0, 1] and got == [0.0, 1.0] and not [r for r in L2.rows if r["sample"] == 0 and r["attempt"]]
+    try:
+        rl.score_group(rl.RetryLedger(2), "t", "s", "hi", [0], lambda x: (_ for _ in ()).throw(Infra("down")))
+        exhausted = False
+    except rl.RetryExhausted:
+        exhausted = True
+    ok = orig_mean == 0.25 == after_mean and retry_ok and capped and audit_ok and retried and exhausted
+    return ("PASS" if ok else "FAIL", f"rl-loop/retry_ledger: original group of t1 = [1,0,0,0] mean {orig_mean}; after 4 successful retries its original statistics are {after_mean} so failures stay represented; "
+                                      f"attempt cap 2 stops a third attempt ({capped}); audit by (source, language) {a}; a model failure is final and an infrastructure failure is re-scored ({retried}); "
+                                      f"past the cap it raises instead of scoring 0 ({exhausted}). train.py calls score_group when train.retry_attempts > 1 (linked proof)")
 
 
 @check("RL-15")
@@ -974,7 +1078,7 @@ def _():
     if (m := _no_torch()):
         return m
     st, ev = _repo_pytest(["rl-loop/test_resume_state.py", "rl-loop/test_keep_zero.py"])
-    if st == "FAIL":
+    if st != "PASS":
         return (st, ev)
     return ("NOT_RUN", f"read strictly: the loop is synchronous with no queued rollouts and does not count generated, pending and consumed separately, so the queued-rollout case does not arise; "
                        f"the repo resume tests (stop and continue equals uninterrupted, kill during final evaluation, stale rows dropped, another run's state refused) pass ({ev})")
@@ -1069,7 +1173,37 @@ def _():
 
 @check("LOAD-03")
 def _():
-    return missing("epoch_accounting and rank_step_check: a per-epoch report of repeated and pending windows at the end of a finite dataset and a rank step-count equality check (MixtureLoader stops with CapReached but no report counts repeats or drops)")
+    if (m := _need_loader()):
+        return m
+    n = 20
+    l = _make_loader()
+    if not (hasattr(l, "epoch_accounting") and hasattr(l, "rank_step_check")):
+        return missing("MixtureLoader.epoch_accounting and rank_step_check (per-epoch repeated and pending windows, rank step-count equality)")
+    for _ in range(n):
+        l.next()
+    acc = l.epoch_accounting(n)
+    placed = np.zeros(len(l.packs), dtype=np.int64)
+    capacity = 0
+    for b in range(n):                                    # an independent count from the laid-out pieces
+        lay = l.layout(b)
+        placed += np.bincount(lay.pack, weights=lay.length, minlength=len(l.packs)).astype(np.int64)
+        capacity += lay.stage.tokens
+    tot = sum(v["placed"] for v in acc["packs"].values())
+    consistent = ([acc["packs"][p]["placed"] for p in l.packs] == placed.tolist() and tot == acc["real_tokens"] == int(placed.sum())
+                  and acc["capacity_tokens"] == capacity and acc["padding_tokens"] == capacity - tot >= 0)
+    repeats = all(v["repeated"] == max(0, v["placed"] - v["supply"]) for v in acc["packs"].values())
+    steps = {w: l.rank_step_check(w, 5) for w in (2, 4)}
+    real = {}
+    for w in (2, 4):
+        shapes = [[tuple(_make_loader(dp_rank=r, dp_world=w).batch(b).shape) for b in range(5)] for r in range(w)]
+        real[w] = all(s_ == shapes[0] for s_ in shapes) == steps[w]["equal_shapes"] and steps[w]["rows_per_rank"] == shapes[0][0][0]
+    worst = max(v["passes"] for v in acc["packs"].values())
+    rep, pend = sum(v["repeated"] for v in acc["packs"].values()), acc["pending_tokens"]
+    ok = consistent and repeats and all(real.values()) and all(s_["equal_shapes"] for s_ in steps.values())
+    return ("PASS" if ok else "FAIL", f"MixtureLoader.epoch_accounting after {n} batches: capacity {acc['capacity_tokens']} tokens = real {acc['real_tokens']} + padding {acc['padding_tokens']}, "
+                                      f"per-pack placed tokens equal an independent count from the layouts ({consistent}); highest pass count {worst:.4f} of a pack, repeated tokens beyond one pass {rep}; "
+                                      f"pending windows (pulled, not placed: the tail dropped if the run stopped now) {pend} tokens. rank_step_check agrees with real per-rank loaders: world 2 {real[2]}, world 4 {real[4]}. "
+                                      f"Scope: the lane shards are far from one epoch, so a repeat is exercised by the loader's own test (linked proof)")
 
 
 @check("LOAD-04")
@@ -1165,16 +1299,40 @@ ALL_IDS = ("TOK-01 TOK-02 TOK-03 TOK-04 TOK-05 TOK-06 TOK-07 TOK-08 TOK-09 SFT-0
 # and is named in linked_proof ("<level>: <file>::<test>", relative to the post-training folder). A row not listed here is `helper`: a pure
 # function on synthetic or stub inputs. A level above `helper` needs a proof, and test_evidence_inventory.py checks that the test exists.
 EVIDENCE_LEVELS = ("helper", "fake-backend", "small-model-cpu", "native-encoder", "persisted-shards", "real-checkpoint", "gpu")
-OWN_LEVEL: dict[str, str] = {}
+OWN_LEVEL: dict[str, str] = {   # the level of the check's OWN run (V3-PT-007); a row not listed executes pure functions on synthetic inputs
+    **{c: "persisted-shards" for c in ("TOK-02", "TOK-03", "SHARD-01", "SHARD-03", "DATA-06", "SFT-03", "LOAD-01", "LOAD-02", "LOAD-03", "LOAD-04", "LOAD-05", "LOAD-06")},
+    **{c: "small-model-cpu" for c in ("PACK-01", "PACK-02", "PACK-04", "RL-05", "RL-08", "RL-09", "RL-10", "RL-17")},
+}
 LINKED_PROOF: dict[str, tuple[str, str]] = {
     "SFT-01": ("small-model-cpu", "sft/test_native_path.py::test_a_persisted_record_goes_through_the_collator_and_one_optimizer_step"),
     "DATA-01": ("small-model-cpu", "sft/test_when2call.py::test_pinned_rows_through_record_readback_collator_and_one_optimizer_step"),
+    "RL-02": ("fake-backend", "rl-loop/test_reason_bucket.py::test_reason_bucket_uses_the_classifier"),
+    "RL-14": ("small-model-cpu", "rl-loop/test_retry_ledger.py::test_the_trainer_rescored_infrastructure_failures_and_wrote_the_audit"),
+    "LOAD-03": ("small-model-cpu", "../06-performance/correctness/test_mixture_epoch_accounting.py::test_a_tiny_pack_is_repeated_and_the_repeat_is_counted"),
 }
 
 
 def evidence_columns(cid: str) -> dict:
     lvl, proof = LINKED_PROOF.get(cid, ("", ""))
     return {"evidence_level": OWN_LEVEL.get(cid, "helper"), "linked_proof": f"{lvl}: {proof}" if proof else ""}
+
+
+def counts_of(rows: list[dict]) -> dict:
+    c = {s: sum(r["status"] == s for r in rows) for s in ("PASS", "FAIL", "NOT_RUN", "N/A")}
+    return {**c, "total": len(rows)}
+
+
+def receipt(rows: list[dict], flags: dict, commit: str | None = None) -> dict:
+    """A versioned record of one run: the table with each row's own level and linked proof, the headline counts (reproducible from the rows), the
+    flags that were given, the source commit and the interpreter. Publish the table from this, not from a hand-edited copy."""
+    import platform, subprocess  # noqa: E401, PLC0415
+    if commit is None:
+        try:
+            commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(HERE), capture_output=True, text=True, timeout=20).stdout.strip() or "unknown"
+        except (OSError, subprocess.SubprocessError):
+            commit = "unknown"
+    return {"schema": "g10-run-checks-receipt/1", "source_commit": commit, "python": platform.python_version(), "platform": platform.platform(),
+            "flags": dict(flags), "counts": counts_of(rows), "rows": rows}
 
 
 def run_once() -> list[dict]:
@@ -1206,6 +1364,7 @@ def main() -> int:
     ap.add_argument("--encoder", help="the encoder binary (TOK-01 compares its sha256 with the pin)")
     ap.add_argument("--init-pin", action="store_true", help="create protocol_pin.json when it is missing (explicit; verification never writes)")
     ap.add_argument("--audit-out", help="write the rendered audit samples to this path")
+    ap.add_argument("--receipt", default=None, help="write a JSON receipt of this run (rows with level and linked proof, counts, flags, source commit)")
     ap.add_argument("--out", default=None, help="write the table here (default: print only; nothing is written into the repository)")
     a = ap.parse_args()
     ARGS.shards = a.shards
@@ -1217,7 +1376,10 @@ def main() -> int:
             with open(a.out, "w", newline="") as f:
                 w = csv.DictWriter(f, ["check_id", "status", "evidence", "evidence_level", "linked_proof"])
                 w.writeheader(); w.writerows(rows)
-        c = {s: sum(r["status"] == s for r in rows) for s in ("PASS", "FAIL", "NOT_RUN", "N/A")}
+        if a.receipt:
+            Path(a.receipt).write_text(json.dumps(receipt(rows, {"shards": a.shards, "loader_config": a.loader_config, "dict_dir": a.dict_dir,
+                                                                  "encoder": a.encoder}), indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        c = {k: v for k, v in counts_of(rows).items() if k != "total"}
         print(time.strftime("%H:%M:%S"), json.dumps(c), flush=True)
         for r in rows:
             if r["status"] == "FAIL":

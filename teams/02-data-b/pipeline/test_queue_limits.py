@@ -84,6 +84,8 @@ class QueueLimits(unittest.TestCase):
             args += ["--lanes", str(self.caps)]
         if ledger:
             args += ["--pilot-ledger", str(self.ledger)]
+        if registry:
+            args += ["--allocation-catalog", str(self.files)]
         o, e = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
             rc = sv.main(args + list(extra))
@@ -234,15 +236,25 @@ class QueueLimits(unittest.TestCase):
         self.assertEqual(pl.attempt(self.ledger, "d", "k"), 1)
         self.assertEqual(pl.attempt(self.ledger, "d", "k"), 2)                               # attempts are counted, supply is not
         data = json.loads(self.ledger.read_text())["d"]
-        self.assertEqual((sum(data["tokens"].values()), data["attempts"]["k"], data["reserved"]), (600, 2, {}))
+        self.assertEqual((sum(v["tokens"] for v in data["tokens"].values()), data["attempts"]["k"], data["reserved"]), (600, 2, {}))
 
     def test_sv_charges_a_pilot_part_against_its_token_ceiling(self):
         man = {"packs": {"pk-pilot": {"dataset_id": "a/pilot", "decision": "PILOT", "ceiling_tokens": 1000}}}
-        sv._charge_pilot(man, str(self.ledger), "pk-pilot--f0.txt", {"counts": {"tokens": 900}})
+        sv._charge_pilot(man, str(self.ledger), {"part": "pk-pilot--f0.txt", "files": [{"sha256": "x"}]}, {"counts": {"tokens": 900}})
         with self.assertRaises(pl.PilotExhausted):
-            sv._charge_pilot(man, str(self.ledger), "pk-pilot--f1.txt", {"counts": {"tokens": 200}})
+            sv._charge_pilot(man, str(self.ledger), {"part": "pk-pilot--f1.txt", "files": [{"sha256": "x"}]}, {"counts": {"tokens": 200}})
         with self.assertRaises(sv.QueueRefused):                                             # a PILOT part with no ledger
-            sv._charge_pilot(man, None, "pk-pilot--f2.txt", {"counts": {"tokens": 1}})
+            sv._charge_pilot(man, None, {"part": "pk-pilot--f2.txt", "files": [{"sha256": "x"}]}, {"counts": {"tokens": 1}})
+
+    def test_v3_an_exhausted_pilot_ceiling_stops_the_next_part_before_any_work(self):
+        man = {"packs": {"pk-pilot": {"dataset_id": "a/pilot", "decision": "PILOT", "ceiling_tokens": 1000}, "pk-core": {"dataset_id": "a/core", "decision": "CORE"}}}
+        part = {"part": "pk-pilot--f0.txt", "files": [{"sha256": "x"}]}
+        self.assertFalse(sv._pilot_exhausted(man, str(self.ledger), "pk-pilot--f0.txt"))
+        sv._charge_pilot(man, str(self.ledger), part, {"counts": {"tokens": 1000}})
+        self.assertTrue(sv._pilot_exhausted(man, str(self.ledger), "pk-pilot--f1.txt"))      # the scheduler skips it: no download, no encoding
+        self.assertFalse(sv._pilot_exhausted(man, str(self.ledger), "pk-core--f0.txt"))      # a CORE pack has no pilot ceiling
+        with self.assertRaises(pl.PilotChargeConflict):                                       # the same part under another identity or count
+            sv._charge_pilot(man, str(self.ledger), part, {"counts": {"tokens": 999}})
 
     def test_without_the_flag_nothing_changes(self):
         rc, out, _, q = self.queue(["pk-pilot", "pk-held"], registry=False, caps=False, ledger=False, extra=["--allow-unadmitted"])

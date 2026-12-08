@@ -117,3 +117,113 @@ def test_the_catalog_digest_changes_when_a_committed_object_changes(tmp_path):
     d["outputs"][0]["sha256"] = "1" * 64
     m.write_text(json.dumps(d))
     assert sh.catalog_of_roots(store) != before
+
+
+# ---- V3-LD-002: the committed store resolver is strict -----------------------------------------------------------------------------
+
+def _marker(store):
+    return store / "done" / f"{PART}.json"
+
+
+def _rewrite(store, fn):
+    d = json.loads(_marker(store).read_text())
+    fn(d)
+    _marker(store).write_text(json.dumps(d))
+
+
+@pytest.mark.parametrize("case", ["invalid_json", "missing_outputs", "empty_outputs", "outputs_not_a_list", "output_without_sha"])
+def test_v3_ld002_a_malformed_done_marker_refuses_and_never_reopens_the_attempts(tmp_path, case):
+    store, _ = make_store(tmp_path)                                  # winner and loser both under out/<part>/
+    if case == "invalid_json":
+        _marker(store).write_text("{not json")
+    elif case == "missing_outputs":
+        _rewrite(store, lambda d: d.pop("outputs"))
+    elif case == "empty_outputs":
+        _rewrite(store, lambda d: d.update(outputs=[]))
+    elif case == "outputs_not_a_list":
+        _rewrite(store, lambda d: d.update(outputs="x"))
+    else:
+        _rewrite(store, lambda d: d["outputs"][0].pop("sha256"))
+    with pytest.raises(ValueError):
+        sh.find_manifests(store)
+    with pytest.raises(ValueError):
+        read(store)
+    with pytest.raises(ValueError):
+        sh.catalog_of_roots(store)                                   # not the digest of zero entries
+
+
+def test_v3_ld002_the_ledger_and_the_helpers_refuse_the_same_markers(tmp_path):
+    store, _ = make_store(tmp_path)
+    _rewrite(store, lambda d: d.update(outputs=[]))
+    sl = sh._store_layout()
+    with pytest.raises(sl.StoreLayoutError):
+        sl.upload_dir_strict(store, PART)
+    assert sl.upload_dir(store, PART)[2]                              # the permissive form reports problems and gives no layout
+    with pytest.raises(sl.StoreLayoutError):
+        sl.committed_catalog_sha256(store)
+
+
+def test_v3_ld002_a_valid_legacy_layout_is_recognised_from_its_keys(tmp_path):
+    store = tmp_path / "store"
+    Corpus(store / "out" / PART, seed=1)
+    (store / "done").mkdir()
+    folder = store / "out" / PART
+    outs = [{"key": f"out/{PART}/{p.name}", "bytes": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(folder.iterdir()) if p.is_file()]
+    _marker(store).write_text(json.dumps({"part": PART, "outputs": outs}))
+    sl = sh._store_layout()
+    assert sl.upload_dir(store, PART)[1] == "legacy" and read(store)
+
+
+def test_v3_ld002_an_unlisted_manifest_in_the_winning_folder_is_not_admitted(tmp_path):
+    store, win = make_store(tmp_path)
+    listed = sorted(sh.find_manifests(store))
+    extra = win / "zz-train-000009.json"
+    extra.write_text(json.dumps({"shard_id": "zz-train-000009"}))
+    assert sorted(sh.find_manifests(store)) == listed and extra not in listed
+    assert all(s.bin_path.parent == win and s.shard_id != "zz-train-000009" for s in read(store))
+
+
+def test_v3_ld002_missing_object_wrong_size_and_manifest_digest_refuse(tmp_path):
+    store, win = make_store(tmp_path)
+    man = sorted(win.glob("*-train-*.json"))[0]
+    raw = man.read_bytes()
+    man.write_bytes(raw.replace(b"shard-v1", b"shard-v2", 1))        # same size, other content: the receipt's sha256 no longer matches
+    with pytest.raises(ValueError, match="sha256"):
+        sh.find_manifests(store)
+    man.write_bytes(raw)
+    assert sh.find_manifests(store)
+    idx = sorted(win.glob("*.idx.npy"))[0]
+    idx_raw = idx.read_bytes()
+    idx.write_bytes(idx_raw + b"x")
+    with pytest.raises(ValueError, match="bytes"):
+        sh.find_manifests(store)
+    idx.unlink()
+    with pytest.raises(ValueError, match="not in the store"):
+        sh.find_manifests(store)
+
+
+def test_v3_ld002_a_manifest_payload_digest_that_the_marker_does_not_list_refuses(tmp_path):
+    store, win = make_store(tmp_path)
+    man = sorted(win.glob("*-train-*.json"))[0]
+    m = json.loads(man.read_text())
+    m["payload_sha256"] = "0" * 64
+    man.write_text(json.dumps(m))
+    _rewrite(store, lambda d: [o.update(bytes=man.stat().st_size, sha256=hashlib.sha256(man.read_bytes()).hexdigest()) for o in d["outputs"] if o["key"].endswith(man.name)])
+    with pytest.raises(ValueError, match="payload"):
+        sh.find_manifests(store)
+
+
+def test_v3_ld002_mixed_prefixes_refuse(tmp_path):
+    store, win = make_store(tmp_path)
+    _rewrite(store, lambda d: d["outputs"][0].update(key=d["outputs"][0]["key"].replace(WIN, LOSE)))
+    with pytest.raises(ValueError, match="more than one prefix"):
+        sh.find_manifests(store)
+
+
+def test_v3_ld002_loader_and_ledger_resolve_the_same_manifests(tmp_path):
+    store, win = make_store(tmp_path)
+    (win / "zz-train-000009.json").write_text(json.dumps({"shard_id": "zz-train-000009", "pack_id": "zz", "token_count": 1}))   # unlisted
+    tl = _ledger()
+    ledger_ids = sorted(m["shard_id"] for m in tl.read_manifests(store))
+    loader_ids = sorted(json.loads(p.read_text())["shard_id"] for p in sh.find_manifests(store))
+    assert ledger_ids == loader_ids and "zz-train-000009" not in loader_ids

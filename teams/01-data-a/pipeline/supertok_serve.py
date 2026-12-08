@@ -126,7 +126,9 @@ class ServeWorker:
     def encode_batch(self, texts):
         """[Encoded] for the texts, in order, each document alone (no context across documents). With max_batch_bytes a long list is sent
         as several batches, each of at most that many bytes of text (a document is never split); the result is the same. A document alone over
-        max_doc_bytes (when set) is refused with the worker's error before any batch is sent."""
+        max_doc_bytes (when set) is refused with the worker's error before any batch is sent.
+        The result holds the ids of every text of the call, so the caller bounds a call by bytes (shard_writer.ENCODE_BATCH_BYTES, V3-PA-003): max_batch_bytes
+        only splits what goes over the wire."""
         out, cur, size = [], [], 0
         for text in texts:
             n = len(text) if text.isascii() else len(text.encode("utf-8", "surrogatepass"))

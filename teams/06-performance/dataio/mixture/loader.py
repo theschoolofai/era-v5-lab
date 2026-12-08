@@ -524,6 +524,33 @@ class MixtureLoader:
         used = self._plan_at(n).placed_tokens
         return {p: used[i] / self._supply_of[i] for i, p in enumerate(self.packs)}
 
+    @_locked
+    def epoch_accounting(self, n: int) -> dict:
+        """After batches 0..n-1 (read from the plan; nothing moves, nothing is read): per pack {supply, placed, passes, repeated (tokens
+        placed beyond one full pass of the pack), pending (pulled into the window pool but not yet placed in a row: the tail that is
+        dropped if the run stops here)}, epochs_completed per pack, and batch capacity against real tokens (the rest is padding)."""
+        plan = self._plan_at(n)
+        packs = {}
+        for i, p in enumerate(self.packs):
+            supply, placed, pulled = self._supply_of[i], plan.placed_tokens[i], plan.pulled_tokens[i]
+            packs[p] = {"supply": supply, "placed": placed, "passes": placed / supply, "repeated": max(0, placed - supply),
+                        "pending": pulled - placed}
+        capacity = sum(self.stage(b).tokens for b in range(n))
+        real = sum(v["placed"] for v in packs.values())
+        return {"batches": n, "packs": packs, "capacity_tokens": capacity, "real_tokens": real, "padding_tokens": capacity - real,
+                "pending_tokens": sum(v["pending"] for v in packs.values()),
+                "epochs_completed": {p: int(v["placed"] // v["supply"]) for p, v in packs.items()}}
+
+    def rank_step_check(self, world: int, n: int) -> dict:
+        """Whether every data-parallel rank of `world` sees the same number of steps with the same shape over batches 0..n-1: each
+        stage's rows must divide by the world size (a rank takes rows [r::world]). bad_stages lists the stages that do not."""
+        if world < 1:
+            raise ValueError(f"world {world} must be at least 1")
+        used = [st for st in self.stages if st.from_batch < n] or [self.stages[0]]
+        bad = [{"from_batch": st.from_batch, "rows": st.rows} for st in used if st.rows % world]
+        return {"world": world, "steps": n, "ranks": world, "equal_shapes": not bad, "bad_stages": bad,
+                "rows_per_rank": used[0].rows // world}
+
     # ---- streams, windows and the plan ------------------------------------------------------------------------
 
     def stage(self, n: int) -> Stage:
@@ -745,7 +772,10 @@ class MixtureLoader:
                         if m <= L - col and (best < 0 or m > min(rest[best].length, L)):
                             best = k
                 if best < 0:
-                    if col == 0 and not rest and self._cap_hit:   # LD-004: stop only when this row cannot be filled at all because a source is at its cap
+                    if not rest and self._cap_hit and (col == 0 or (col < L and self._on_exhausted == "stop")):
+                        # LD-004: a row that cannot be filled at all because a source is at its cap stops the run. V3-LD-001: under the
+                        # default "stop" the same holds for a row the always-on pieces only part-filled: no ordinary window is left, so the
+                        # batch would carry a changed mixture. The raise is before the plan is committed (layout() steps a copy).
                         raise CapReached(self._cap_hit)
                     break
                 i, d, off, m = self._take(rest, best, L)

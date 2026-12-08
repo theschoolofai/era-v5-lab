@@ -66,7 +66,7 @@ def store_roots(store):
     """The committed upload folder of every done part of a synced store (store_layout.upload_dir), so a stale attempt's folder
     next to it is not read, counted or stamped."""
     store = Path(store)
-    return [store_layout.upload_dir(store, p.stem)[0] for p in sorted((store / "done").glob("*.json"))]
+    return [store_layout.upload_dir_strict(store, p.stem) for p in sorted((store / "done").glob("*.json"))]
 
 
 def read_part_manifests(folder):

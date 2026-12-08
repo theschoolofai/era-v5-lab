@@ -10,15 +10,20 @@ A pack is admitted only when ALL of these hold; anything else is refused (there 
 Zero rows, a zero cap, active=no, HELD, reserve, evaluation-only and unknown packs are refused.
 
 The manifest lists, per admitted pack, the dataset, ceilings and the file-list digest; `digest` is the sha256 of the
-canonical JSON of that table. make-queue writes it next to the queue and puts the digest in every queue entry; a worker
-refuses an entry whose digest is missing or differs, or whose pack is not in the manifest (check_queue).
+canonical JSON of the whole manifest. make-queue writes it next to the queue and puts the digest in every queue entry.
+
+V3-PK-002: the manifest is SEALED after the queue is compiled (seal): it carries, per queue part, the sha256 of the part's
+canonical record (url, size, sha256, split, worker class, row groups or piece, claim file, first_shard, max_shards, lane),
+and the allocation (splitter policy and the canonical shard-numbering catalog). A worker (check_queue) refuses an entry
+that is not in the manifest, whose record differs in any byte, or whose pack is not admitted. A subset of a sealed queue
+(select_subset) gets its own sealed manifest naming the parent digest; a part outside the parent is refused.
 """
 import csv
 import hashlib
 import json
 import re
 
-SCHEMA = "admission-v1"
+SCHEMA = "admission-v2"
 PLACEHOLDER = "REQUIRED_BEFORE_INGESTION"
 HEX40, HEX64 = re.compile(r"[0-9a-f]{40}"), re.compile(r"[0-9a-f]{64}")
 
@@ -31,8 +36,26 @@ def _canon(obj):
     return json.dumps(obj, sort_keys=True, separators=(",", ":"))
 
 
-def digest_of(packs):
-    return hashlib.sha256(_canon(packs).encode("utf-8")).hexdigest()
+def digest_of(obj):
+    return hashlib.sha256(_canon(obj).encode("utf-8")).hexdigest()
+
+
+def manifest_digest(m):
+    """The digest covers every field of the manifest except `digest` itself."""
+    return digest_of({k: v for k, v in m.items() if k != "digest"})
+
+
+def record_of(entry):
+    """sha256 of one queue entry as the worker would run it: every field except the `admission` label."""
+    return digest_of({k: v for k, v in entry.items() if k != "admission"})
+
+
+def file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
 
 
 def _csv(path):
@@ -53,9 +76,10 @@ def _owners(registry_csv):
     return out
 
 
-def build(registry_csv, caps_csv, rows, ceilings=None):
+def build(registry_csv, caps_csv, rows, ceilings=None, pilot_ledger_id=None):
     """The admission manifest for the file-list `rows` (dicts with pack_id, revision, sha256, url, path, bytes).
-    `ceilings` {pack: byte ceiling or None} comes from the pilot cut. Raises AdmissionRefused naming every problem."""
+    `ceilings` {pack: byte ceiling or None} comes from the pilot cut. `pilot_ledger_id` (pilot_ledger.ledger_id of the shared
+    ledger) is written into the manifest and required when any pack is PILOT (V3-PK-004). Raises AdmissionRefused naming every problem."""
     owners, lanes = _owners(registry_csv), _lanes(caps_csv)
     by_pack = {}
     for r in rows:
@@ -114,13 +138,42 @@ def build(registry_csv, caps_csv, rows, ceilings=None):
         raise AdmissionRefused("admission refused: " + " | ".join(problems))
     if not packs:
         raise AdmissionRefused("admission refused: no pack in the queue request (an empty plan downloads nothing)")
-    return {"schema": SCHEMA, "packs": packs, "digest": digest_of(packs)}
+    pilot = any(v["decision"] == "PILOT" for v in packs.values())
+    if pilot and not pilot_ledger_id:
+        raise AdmissionRefused("admission refused: a PILOT pack needs the shared pilot ledger (--pilot-ledger): the manifest binds the ledger's id")
+    m = {"schema": SCHEMA, "packs": packs, "parts": {}, "allocation": None, "inputs": {}, "parent": None,
+         "pilot_ledger_id": pilot_ledger_id if pilot else None}
+    m["digest"] = manifest_digest(m)
+    return m
+
+
+def seal(manifest, queue, allocation, inputs=None):
+    """The manifest of the compiled `queue` (list of entries, before their `admission` label is set): one record hash per part,
+    the allocation identity, the input hashes. Returns a new manifest; set entry['admission'] = its digest."""
+    names = [p["part"] for p in queue]
+    if len(set(names)) != len(names) or not names:
+        raise AdmissionRefused("seal: the queue is empty or lists a part twice")
+    m = dict(manifest, parts={p["part"]: record_of(p) for p in queue}, allocation=allocation,
+             inputs=dict(manifest.get("inputs") or {}, **(inputs or {})))
+    m["digest"] = manifest_digest(m)
+    return m
+
+
+def select_subset(manifest, queue):
+    """The sealed manifest of a SUBSET of a sealed queue (a bounded queue chosen after make-queue). Every entry must be a
+    part of `manifest` with an unchanged record; the new manifest names the parent digest."""
+    check_queue(queue, manifest, lambda part: part.split("--", 1)[0])
+    m = dict(manifest, parts={p["part"]: record_of(p) for p in queue}, parent=manifest["digest"])
+    m["digest"] = manifest_digest(m)
+    return m
 
 
 def load(path):
     m = json.loads(open(path, encoding="utf-8").read())
-    if not isinstance(m, dict) or m.get("schema") != SCHEMA or digest_of(m.get("packs")) != m.get("digest"):
+    if not isinstance(m, dict) or m.get("schema") != SCHEMA or manifest_digest(m) != m.get("digest"):
         raise AdmissionRefused(f"{path} is not an admission manifest with a matching digest")
+    if not m.get("parts"):
+        raise AdmissionRefused(f"{path} is not sealed: it lists no queue part (make the queue again with make-queue)")
     return m
 
 
@@ -133,3 +186,9 @@ def check_queue(queue, manifest, pack_of):
         pack = pack_of(p["part"])
         if pack not in manifest["packs"]:
             raise AdmissionRefused(f"part {p['part']}: pack {pack} is not admitted by the manifest")
+        want = (manifest.get("parts") or {}).get(p["part"])
+        if want is None:
+            raise AdmissionRefused(f"part {p['part']}: the manifest has no admitted record of this part (a part that make-queue did not compile is never run)")
+        if record_of(p) != want:
+            raise AdmissionRefused(f"part {p['part']}: its url, size, hash, split, worker class, row groups or shard range differ from the admitted "
+                                   "record; make the queue again with make-queue")

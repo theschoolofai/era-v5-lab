@@ -10,8 +10,8 @@ def test_every_row_has_a_valid_level_and_helper_rows_carry_no_model_or_shard_lab
     for cid in rc.ALL_IDS:
         cols = rc.evidence_columns(cid)
         assert cols["evidence_level"] in rc.EVIDENCE_LEVELS, cid
-        if cols["evidence_level"] != "helper":
-            assert cid in rc.LINKED_PROOF or cols["linked_proof"], f"{cid} claims {cols['evidence_level']} without a linked proof"
+        if cols["evidence_level"] != "helper":   # its own run reached that level (OWN_LEVEL), or a separate test is linked
+            assert cid in rc.OWN_LEVEL or cid in rc.LINKED_PROOF or cols["linked_proof"], f"{cid} claims {cols['evidence_level']} with no basis"
     assert set(rc.OWN_LEVEL) | set(rc.LINKED_PROOF) <= set(rc.ALL_IDS)
 
 
