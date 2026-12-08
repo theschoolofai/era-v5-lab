@@ -28,8 +28,8 @@ CODEFORCES = {
         {"role": "assistant", "content": "<think>\nRead two ints, print a+b.\n</think>\n\nprint(sum(map(int, input().split())))"},
     ],
 }
-ENV_ID = {"instance_id": "o__r-1", "base_commit": "0123456789abcdef0123456789abcdef01234567",
-          "image_name": "reg/img@sha256:" + "cd" * 32}   # TOOL-04: environment-bound sets need an identity on every row
+ENV_ID = {"instance_id": "o__r-1", "repo": "o/r"}   # TOOL-04: real SWE identity columns (no image or commit column exists in the source)
+TERMINAL_ID = {"task": "t-1", "run_id": "run-7", "trial_name": "trial-a", "episode": 0}
 SWE = {
     **ENV_ID, "trajectory_id": "t1", "resolved": 1,
     "tools": [{"type": "function", "function": {"name": "bash", "parameters": {"type": "object"}}}],
@@ -89,7 +89,7 @@ BESPOKE = {"system": "Think first.", "conversations": [
     {"from": "assistant", "value": "<|begin_of_thought|>\n\nAdd.\n\n<|end_of_thought|>\n\n<|begin_of_solution|>\n\n4\n\n<|end_of_solution|>"}]}
 SWE_ZERO = {**ENV_ID, "trajectory_id": "z1", "model_patch": "diff --git a/x b/x",
             "trajectory": [dict(m, tool_calls=m.get("tool_calls")) for m in SWE["trajectory"]]}
-TERMINAL = {**ENV_ID, "conversations": [{"role": "user", "content": "ls?"},
+TERMINAL = {**TERMINAL_ID, "conversations": [{"role": "user", "content": "ls?"},
                               {"role": "assistant", "content": "<think>\nList.\n</think>\nls -la"}]}
 
 

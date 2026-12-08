@@ -1,5 +1,10 @@
-"""TOOL-04: SWE and terminal records carry an environment identity (image digest, repo commit, task id) and an explicit flag that tells a
-recorded transcript from a runnable backend. Missing or malformed values fail closed; the flag has no default."""
+"""TOOL-04: SWE and terminal records carry an environment identity and an explicit flag that tells a recorded transcript from a runnable
+backend. The three sets are RECORDED TRANSCRIPTS whose real columns (read from the parquet footers) hold no image and no commit, so a
+transcript carries the source dataset id, the task id and the context it has (repo, or run_id/trial_name/episode) and the literal string
+"unavailable" for the image digest and the repo commit. A runnable backend must have a pinned digest and a 40-hex commit.
+
+Fixture rows below use exactly the column names of the real schemas.
+"""
 import importlib.util
 import json
 import pathlib
@@ -17,64 +22,76 @@ import env_identity as ei  # noqa: E402
 
 DIGEST = "sha256:" + "ab" * 32
 COMMIT = "da2b658e6185b5ae69abcefe755077336024a5e6"
-SWE_ROW = {"trajectory_id": "z1", "instance_id": "pallets__click-1934", "base_commit": COMMIT,
-           "image_name": f"docker.io/swerebench/sweb.eval.x86_64.pallets_1776_click-1934@{DIGEST}",
-           "model_patch": "diff --git a/x b/x",
-           "trajectory": [{"role": "user", "content": "fix it"}, {"role": "assistant", "content": "ok"}]}
-SET_SWE = "sft-code-swe-zero-openhands"
-SET_TERM = "sft-code-nemotron-terminal"
+TRAJ = [{"role": "system", "content": "agent", "tool_calls": None}, {"role": "user", "content": "fix it", "tool_calls": None},
+        {"role": "assistant", "content": "ok", "tool_calls": None}]
+TOOLS = [{"type": "function", "function": {"name": "bash", "parameters": {"type": "object"}}}]
+# nebius/SWE-rebench-openhands-trajectories, trajectories.parquet
+REBENCH = {"trajectory_id": "t1", "instance_id": "pallets__click-1934", "repo": "pallets/click", "trajectory": TRAJ, "tools": TOOLS,
+           "model_patch": "diff", "exit_status": "submitted", "resolved": 1, "gen_tests_correct": 1, "pred_passes_gen_tests": 1}
+# nvidia/SWE-Zero-openhands-trajectories, data/train-*.parquet
+ZERO = {"instance_id": "pallets__click-1934", "repo": "pallets/click", "license": "BSD-3-Clause", "trajectory_id": "z1",
+        "model_patch": "diff", "dataset": "swe-zero", "trajectory": TRAJ}
+# nvidia/Nemotron-Terminal-Corpus, dataset_adapters/code.parquet
+TERMINAL = {"conversations": [{"role": "user", "content": "ls?"}, {"role": "assistant", "content": "<think>\nList.\n</think>\nls -la"}],
+            "agent": "terminus", "model": "m", "model_provider": "p", "date": "2026-01-01", "task": "count-files", "episode": 3,
+            "run_id": "run-77", "trial_name": "count-files__abc", "enable_thinking": True, "source": "synthetic"}
+SETS = {"sft-code-swe-rebench-openhands": (REBENCH, "nebius/SWE-rebench-openhands-trajectories"),
+        "sft-code-swe-zero-openhands": (ZERO, "nvidia/SWE-Zero-openhands-trajectories"),
+        "sft-code-nemotron-terminal": (TERMINAL, "nvidia/Nemotron-Terminal-Corpus")}
 
 
 def conv(set_id, rows, allow=None):
-    """allow: the caller's explicit allowance for rows skipped on purpose (tests of the skip itself state it)."""
     return convert.convert(set_id, rows, None, None, allow_identity_skips=allow)
 
 
-# ---------------------------------------------------------------- the record carries the identity
+# ---------------------------------------------------------------- each set, from its real columns
 
-def test_a_swe_record_carries_image_digest_commit_task_id_and_the_transcript_flag():
-    lines, manifest = conv(SET_SWE, [SWE_ROW])
-    assert manifest["rows"] == 1
+@pytest.mark.parametrize("set_id", list(SETS))
+def test_every_environment_bound_set_yields_a_transcript_identity_from_its_real_columns(set_id):
+    row, source = SETS[set_id]
+    lines, manifest = conv(set_id, [row])
+    assert manifest["rows"] == 1, manifest["skipped"]
     env = json.loads(lines[0])["environment"]
-    assert env == {"image_digest": DIGEST, "repo_commit": COMMIT, "task_id": "pallets__click-1934", "backend_kind": "recorded_transcript"}
+    assert env["backend_kind"] == "recorded_transcript" and env["source_dataset"] == source
+    assert env["image_digest"] == "unavailable" and env["repo_commit"] == "unavailable"          # honest, never empty or invented
+    ei.validate(env)
 
 
-def test_the_manifest_declares_which_sets_must_carry_an_identity():
-    assert convert.ENV_SET_KINDS[SET_SWE] == "recorded_transcript"
-    assert convert.ENV_SET_KINDS["sft-code-swe-rebench-openhands"] == "recorded_transcript"
-    assert convert.ENV_SET_KINDS[SET_TERM] == "recorded_transcript"
+def test_swe_identity_is_instance_id_with_repo_and_terminal_identity_is_task_with_run_context():
+    swe = json.loads(conv("sft-code-swe-zero-openhands", [ZERO])[0][0])["environment"]
+    assert swe["task_id"] == "pallets__click-1934" and swe["context"] == {"repo": "pallets/click"}
+    term = json.loads(conv("sft-code-nemotron-terminal", [TERMINAL])[0][0])["environment"]
+    assert term["task_id"] == "count-files" and term["context"] == {"run_id": "run-77", "trial_name": "count-files__abc", "episode": 3}
 
 
-@pytest.mark.parametrize("drop,reason", [("instance_id", "task_id"), ("base_commit", "repo_commit"), ("image_name", "image_digest")])
-def test_a_row_missing_one_identity_field_is_skipped_with_a_counted_reason(drop, reason):
-    row = {k: v for k, v in SWE_ROW.items() if k != drop}
-    lines, manifest = conv(SET_SWE, [row, SWE_ROW], allow=1)
-    assert len(lines) == 1 and manifest["rows_in"] == 2
-    assert list(manifest["skipped"].values()) == [1]
+def test_a_transcript_row_that_does_carry_a_pinned_image_and_commit_records_them():
+    row = dict(ZERO, image_name=f"reg/img@{DIGEST}", base_commit=COMMIT)
+    env = json.loads(conv("sft-code-swe-zero-openhands", [row])[0][0])["environment"]
+    assert env["image_digest"] == DIGEST and env["repo_commit"] == COMMIT and env["backend_kind"] == "recorded_transcript"
+
+
+@pytest.mark.parametrize("extra", [{"image_name": "python:3.9-slim"}, {"image_name": "x@sha256:abc"}, {"base_commit": "main"}, {"base_commit": "da2b658"}])
+def test_a_present_but_malformed_image_or_commit_fails_closed_not_replaced_by_unavailable(extra):
+    lines, manifest = conv("sft-code-swe-zero-openhands", [dict(ZERO, **extra), ZERO] * 1, allow=1)
+    assert len(lines) == 1 and next(iter(manifest["skipped"])).startswith("environment identity:")
+
+
+@pytest.mark.parametrize("set_id,drop", [("sft-code-swe-rebench-openhands", "instance_id"), ("sft-code-swe-rebench-openhands", "repo"),
+                                         ("sft-code-swe-zero-openhands", "instance_id"), ("sft-code-swe-zero-openhands", "repo"),
+                                         ("sft-code-nemotron-terminal", "task"), ("sft-code-nemotron-terminal", "run_id"),
+                                         ("sft-code-nemotron-terminal", "trial_name")])
+def test_a_missing_task_or_context_field_is_skipped_with_a_counted_reason(set_id, drop):
+    row, _ = SETS[set_id]
+    lines, manifest = conv(set_id, [{k: v for k, v in row.items() if k != drop}, row], allow=1)
+    assert len(lines) == 1
     (key,) = manifest["skipped"]
-    assert key.startswith("environment identity:") and reason in key
+    assert key.startswith("environment identity:") and drop in key
 
 
-@pytest.mark.parametrize("field,bad", [
-    ("base_commit", "da2b658"), ("base_commit", "main"), ("base_commit", COMMIT.upper()), ("base_commit", COMMIT + "0"),
-    ("instance_id", ""), ("instance_id", "a b"), ("instance_id", "x\ny"), ("instance_id", 5),
-    ("image_name", "python:3.9-slim"), ("image_name", "python:latest"), ("image_name", "x@sha256:abc"), ("image_name", "x@sha256:" + "AB" * 32),
-    ("image_name", ""),
-])
-def test_a_malformed_identity_value_fails_closed(field, bad):
-    row = dict(SWE_ROW, **{field: bad})
-    lines, manifest = conv(SET_SWE, [row], allow=1)
-    assert lines == [] and sum(manifest["skipped"].values()) == 1
-    assert next(iter(manifest["skipped"])).startswith("environment identity:")
-
-
-def test_terminal_rows_need_the_same_identity():
-    term = {"conversations": [{"role": "user", "content": "ls?"}, {"role": "assistant", "content": "<think>\nList.\n</think>\nls -la"}]}
-    lines, manifest = conv(SET_TERM, [term], allow=1)
-    assert lines == [] and next(iter(manifest["skipped"])).startswith("environment identity:")
-    ok = dict(term, instance_id="term-001", base_commit=COMMIT, image_name=f"img@{DIGEST}")
-    lines, manifest = conv(SET_TERM, [ok])
-    assert json.loads(lines[0])["environment"]["task_id"] == "term-001"
+@pytest.mark.parametrize("field,bad", [("instance_id", ""), ("instance_id", "a b"), ("instance_id", 5), ("repo", ""), ("repo", None)])
+def test_malformed_task_ids_and_repos_fail_closed(field, bad):
+    lines, manifest = conv("sft-code-swe-zero-openhands", [dict(ZERO, **{field: bad}), ZERO], allow=1)
+    assert len(lines) == 1 and next(iter(manifest["skipped"])).startswith("environment identity:")
 
 
 def test_sets_that_are_not_environment_data_get_no_environment_field():
@@ -82,21 +99,39 @@ def test_sets_that_are_not_environment_data_get_no_environment_field():
     assert "environment" not in json.loads(lines[0])
 
 
-# ---------------------------------------------------------------- the module itself
+# ---------------------------------------------------------------- the module
 
-def test_the_backend_flag_has_no_default_and_only_two_values():
+def test_the_flag_has_no_default_and_only_two_values():
     assert set(ei.KINDS) == {"recorded_transcript", "runnable_backend"}
     with pytest.raises(TypeError):
-        ei.make(DIGEST, COMMIT, "t1")                                   # no kind: refused, no default
-    for bad in ("", "recorded", "RUNNABLE_BACKEND", None, True, "runnable"):
+        ei.make(source_dataset="d", task_id="t", image_digest=DIGEST, repo_commit=COMMIT)          # no backend_kind: refused
+    for bad in ("", "recorded", "RUNNABLE_BACKEND", None, True):
         with pytest.raises(ei.EnvIdentityError):
-            ei.make(DIGEST, COMMIT, "t1", bad)
+            ei.make(bad, "d", "t", DIGEST, COMMIT)
+
+
+def test_a_runnable_backend_needs_a_pinned_digest_and_a_40_hex_commit_and_refuses_unavailable():
+    ok = ei.make("runnable_backend", "swe-envs", "t1", DIGEST, COMMIT, {"repo": "a/b"})
+    assert ok["backend_kind"] == "runnable_backend"
+    for digest, commit in (("unavailable", COMMIT), (DIGEST, "unavailable"), ("python:3.9", COMMIT), (DIGEST, "main"), ("", COMMIT), (DIGEST, "")):
+        with pytest.raises(ei.EnvIdentityError):
+            ei.make("runnable_backend", "swe-envs", "t1", digest, commit)
+
+
+def test_a_transcript_takes_unavailable_or_real_values_and_nothing_else():
+    ei.make("recorded_transcript", "d", "t", "unavailable", "unavailable")
+    ei.make("recorded_transcript", "d", "t", DIGEST, COMMIT)
+    ei.make("recorded_transcript", "d", "t", "unavailable", COMMIT)
+    for digest, commit in (("", "unavailable"), (None, "unavailable"), ("unavailable", ""), ("n/a", "unavailable"), ("latest", COMMIT)):
+        with pytest.raises(ei.EnvIdentityError):
+            ei.make("recorded_transcript", "d", "t", digest, commit)
 
 
 def test_validate_is_closed_over_keys_and_types():
-    good = ei.make(DIGEST, COMMIT, "t1", "runnable_backend")
+    good = ei.make("recorded_transcript", "d", "t1", "unavailable", "unavailable", {"repo": "a/b"})
     assert ei.validate(dict(good)) == good
-    for mutate in ({"extra": 1}, {"task_id": None}, {"image_digest": "sha256:xyz"}, {"repo_commit": 12}, {"backend_kind": "x"}):
+    for mutate in ({"extra": 1}, {"task_id": None}, {"source_dataset": ""}, {"image_digest": "sha256:xyz"}, {"backend_kind": "x"},
+                   {"context": {"nope": 1}}, {"context": {"repo": 5}}, {"context": "x"}):
         with pytest.raises(ei.EnvIdentityError):
             ei.validate({**good, **mutate})
     for key in good:
@@ -109,13 +144,13 @@ def test_validate_is_closed_over_keys_and_types():
 def test_a_runnable_backend_identity_comes_from_a_real_swe_env_folder():
     folder = HERE.parent / "swe-envs" / "pallets__click-1934"
     env = ei.from_swe_env_dir(folder)
-    assert env["backend_kind"] == "runnable_backend" and env["task_id"] == "pallets__click-1934"
+    assert env["backend_kind"] == "runnable_backend" and env["task_id"] == "pallets__click-1934" and env["context"] == {"repo": "pallets/click"}
     assert env["repo_commit"] == json.loads((folder / "env.json").read_text())["base_commit"]
     assert env["image_digest"] == "sha256:2d97f6910b16bd338d3060f261f53f144965f755599aab1acda1e13cf1731b1b"
 
 
 def test_a_swe_env_folder_without_a_pinned_digest_is_refused(tmp_path):
-    (tmp_path / "env.json").write_text(json.dumps({"instance_id": "a__b-1", "base_commit": COMMIT}))
+    (tmp_path / "env.json").write_text(json.dumps({"instance_id": "a__b-1", "repo": "a/b", "base_commit": COMMIT}))
     (tmp_path / "Dockerfile").write_text("FROM python:3.9-slim\n")
     with pytest.raises(ei.EnvIdentityError, match="digest"):
         ei.from_swe_env_dir(tmp_path)
@@ -124,46 +159,40 @@ def test_a_swe_env_folder_without_a_pinned_digest_is_refused(tmp_path):
 # ---------------------------------------------------------------- the identity gate: a real run cannot silently lose its rows
 
 def rows_with_bad(n_total, n_bad):
-    bad = {k: v for k, v in SWE_ROW.items() if k != "instance_id"}
-    return [bad] * n_bad + [SWE_ROW] * (n_total - n_bad)
+    bad = {k: v for k, v in ZERO.items() if k != "instance_id"}
+    return [bad] * n_bad + [ZERO] * (n_total - n_bad)
 
 
 def test_zero_converted_rows_is_an_error_not_a_counted_skip():
     with pytest.raises(convert.IdentityGateError, match="no row"):
-        convert.convert(SET_SWE, [dict(SWE_ROW, model_patch="")] * 10, None, None)     # every row skipped for another reason
+        convert.convert("sft-code-swe-zero-openhands", [dict(ZERO, model_patch="")] * 10, None, None)
     with pytest.raises(convert.IdentityGateError, match="5%"):
-        convert.convert(SET_SWE, rows_with_bad(10, 10), None, None)                    # every row lacks the identity
+        convert.convert("sft-code-swe-zero-openhands", rows_with_bad(10, 10), None, None)
 
 
 def test_six_percent_identity_skips_is_an_error():
     with pytest.raises(convert.IdentityGateError, match="5%"):
-        convert.convert(SET_SWE, rows_with_bad(100, 6), None, None)
+        convert.convert("sft-code-swe-zero-openhands", rows_with_bad(100, 6), None, None)
 
 
-def test_four_percent_identity_skips_pass_and_stay_counted():
-    lines, manifest = convert.convert(SET_SWE, rows_with_bad(100, 4), None, None)
+def test_four_percent_pass_and_stay_counted_and_only_the_identity_reason_counts():
+    lines, manifest = convert.convert("sft-code-swe-zero-openhands", rows_with_bad(100, 4), None, None)
     assert manifest["rows"] == 96 and sum(v for k, v in manifest["skipped"].items() if k.startswith("environment identity:")) == 4
+    rows = rows_with_bad(100, 5) + [dict(ZERO, model_patch="")] * 20           # exactly 5% identity skips, plus other skips: passes
+    assert convert.convert("sft-code-swe-zero-openhands", rows, None, None)[1]["rows"] == 95
 
 
-def test_exactly_five_percent_passes_and_the_gate_only_counts_the_identity_reason():
-    other = dict(SWE_ROW, model_patch="")                              # skipped for another reason: does not count against the gate
-    rows = rows_with_bad(100, 5) + [other] * 20
-    lines, manifest = convert.convert(SET_SWE, rows, None, None)
-    assert manifest["rows"] == 95
-
-
-def test_an_explicit_allowance_lets_a_known_bad_source_through():
-    lines, manifest = convert.convert(SET_SWE, rows_with_bad(100, 40), None, None, allow_identity_skips=40)
-    assert manifest["rows"] == 60
+def test_an_explicit_allowance_lets_a_known_bad_source_through_and_is_exact():
+    assert convert.convert("sft-code-swe-zero-openhands", rows_with_bad(100, 40), None, None, allow_identity_skips=40)[1]["rows"] == 60
     with pytest.raises(convert.IdentityGateError):
-        convert.convert(SET_SWE, rows_with_bad(100, 41), None, None, allow_identity_skips=40)   # one over the stated allowance
-    lines, manifest = convert.convert(SET_SWE, rows_with_bad(10, 10), None, None, allow_identity_skips=10)
-    assert lines == [] and manifest["skipped"]                         # even all rows, when the caller said so explicitly
+        convert.convert("sft-code-swe-zero-openhands", rows_with_bad(100, 41), None, None, allow_identity_skips=40)
+    lines, manifest = convert.convert("sft-code-swe-zero-openhands", rows_with_bad(10, 10), None, None, allow_identity_skips=10)
+    assert lines == [] and manifest["skipped"]
 
 
 def test_sets_without_an_identity_requirement_are_not_gated():
     lines, manifest = convert.convert("sft-oasst2", [{"id": "t", "lang": "en", "messages": [{"role": "user", "text": "Hi"}]}], None, None)
-    assert lines == [] and manifest["skipped"]                         # converted nothing, no gate error
+    assert lines == [] and manifest["skipped"]
 
 
 def test_the_cli_has_the_allowance_flag():

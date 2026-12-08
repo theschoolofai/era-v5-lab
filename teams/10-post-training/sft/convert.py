@@ -135,7 +135,8 @@ def codeforces_cots(row: dict) -> list[dict]:
 
 # TOOL-04: sets whose records are bound to an execution environment. Each record of these sets carries {image_digest, repo_commit,
 # task_id, backend_kind} (env_identity.py); a row without a valid identity is skipped with a counted reason. All three are stored
-# transcripts of past runs, so the flag is recorded_transcript; a set that a backend can re-run would be listed as runnable_backend.
+# transcripts of past runs (their real columns hold no image and no commit: "unavailable" is recorded explicitly), so the flag is
+# recorded_transcript; a set that a backend can re-run would be listed as runnable_backend and then needs a real digest and commit.
 ENV_SET_KINDS = {
     "sft-code-swe-rebench-openhands": "recorded_transcript",
     "sft-code-swe-zero-openhands": "recorded_transcript",
@@ -946,7 +947,7 @@ def convert(
             env = None
             if set_id in ENV_SET_KINDS:
                 try:
-                    env = env_identity.from_row(row, ENV_SET_KINDS[set_id])
+                    env = env_identity.from_row(row, set_id, meta["source"], ENV_SET_KINDS[set_id])
                 except env_identity.EnvIdentityError as exc:
                     if tok or codec is not None:
                         next(encodings)                  # keep the encodings aligned with the rows
