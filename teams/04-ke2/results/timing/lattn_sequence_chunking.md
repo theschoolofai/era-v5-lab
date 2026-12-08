@@ -19,10 +19,16 @@ memory and speed effect can be measured separately from chunking.
 ## Interface
 
 `teams/04-ke2/src/timing/chunked_lattn.py` provides
-`chunked_lattn_mix(x, deltas, reference_mix, chunk_size, n_heads,
+`chunked_lattn_mix(x, deltas, reference_mix, chunk_size, *, n_heads,
 per_slice_norm, recompute)`. It accepts the reference mix as a callback and
 does not copy or alter the production `lattn.py` implementation. The callback
 must be sequence-position independent.
+
+Follow-up (b89488af): `n_heads`, `per_slice_norm` and `recompute` are
+keyword-only with no default (TSAI, 6 Dec). Each tensor is split once with
+`torch.split` instead of sliced per chunk: a slice per chunk gave a
+`SliceBackward0` per chunk and delta, each building a full-size zero gradient
+in the backward.
 
 ## CPU correctness checks
 
@@ -46,10 +52,19 @@ python -m ruff check teams/04-ke2/src/timing/chunked_lattn.py teams/04-ke2/tests
 
 Result: `All checks passed!`.
 
-## Pending CUDA comparison
+## CUDA comparison
 
-No memory reduction or speedup is claimed yet. The next run should add separate
-arms for unchunked, chunked without checkpointing, and chunked with
-checkpointing to the #1526 R1 runner, then measure peak memory and timing at
-its three stages under the same memory cap. Record the chunk size and all
-shape values in the result. The existing #1526 results remain the baseline.
+Measured at the three #1526 R1 stages, bf16, chunk sizes 512, 1024 and 2048,
+every arm in its own process under the 90% cap: see
+[`r1_lattn_chunked/README.md`](r1_lattn_chunked/README.md) (code b89488af).
+On that card and at those shapes:
+
+- chunking alone lowered the peak (s4096: 8,433 to 5,917 MiB at chunk 512)
+  with the summed time within 5% of the unchunked arm, and made s8192 fit,
+  where the unchunked arm runs out of memory;
+- checkpointing each chunk lowered the peak further (s8192, chunk 512: 6,416
+  MiB) and added 28% to 30% to the summed time;
+- the output and every gradient of the deepest block were bit-equal to the
+  unchunked arm's wherever the unchunked arm fits.
+
+The #1526 results remain the baseline.
