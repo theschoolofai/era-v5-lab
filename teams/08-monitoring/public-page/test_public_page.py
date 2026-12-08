@@ -45,7 +45,7 @@ def test_clickhouse_endpoint_is_configurable_and_run_is_encoded(monkeypatch):
     assert requests[0].full_url == 'https://clickhouse.example:8443/?param_run=run+1'
 
 
-@pytest.mark.parametrize('endpoint', ['file:///etc/passwd', 'http://user:secret@example.com/',
+@pytest.mark.parametrize('endpoint', ['file:///etc/passwd', 'http://user:secret@localhost/',
                                       'http://example.com/?x=1', 'http://example.com/#fragment'])
 def test_clickhouse_endpoint_rejects_invalid_urls(monkeypatch, endpoint):
     monkeypatch.setenv('PUBLIC_CH_USER', 'reader')

@@ -7,7 +7,7 @@ This runbook is for an agent deploying the Team 08 monitoring stack on `<host>` 
 - Obtain SSH access and a user with sudo access. Confirm the intended repository branch or commit and whether the dry run or another run should be loaded.
 - Check `cat /etc/os-release`, `df -h`, and `free -h`. The kernel version alone does not identify the Ubuntu release. Ensure the host has adequate disk space for the actual metrics and backups.
 - Inspect any existing Docker containers, ports, volumes, and deployment before making changes. Do not overwrite an existing deployment or load data under an existing run ID without checking with its owner.
-- The repository remote in the source checkout is `git@github.com:rajiviyer/era-v5-lab.git`. The host needs authorized GitHub SSH access, or an alternative authorized clone URL. A clone does not include uncommitted files, ignored data, or existing database contents.
+- Clone the repository over HTTPS from `https://github.com/theschoolofai/era-v5-lab.git`. The host needs access to the repository. A clone does not include uncommitted files, ignored data, or existing database contents.
 - This is a private initial setup: Grafana and the ClickHouse HTTP interface bind to server loopback. The ClickHouse default user has no password in this example; host users and containers on the Compose network must therefore be trusted. Do not expose these services publicly. For wider access, configure authenticated, least-privilege ClickHouse users and a secured HTTPS endpoint.
 
 ## 1. Install prerequisites and obtain the code
@@ -23,7 +23,7 @@ python3 --version
 Clone or update an appropriate checkout without overwriting local work:
 
 ```bash
-git clone git@github.com:rajiviyer/era-v5-lab.git ~/era-v5-lab
+git clone https://github.com/theschoolofai/era-v5-lab.git ~/era-v5-lab
 cd ~/era-v5-lab
 git checkout <branch-or-commit>
 git rev-parse HEAD
