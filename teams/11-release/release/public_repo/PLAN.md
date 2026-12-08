@@ -15,16 +15,16 @@ The public repository is built from the lab repository, `era-v5-lab`, branch `ma
 
 ## What is taken and what is left out
 
-The counts are from main `448d0348`.
+The counts are from main `f0b4f4fd`.
 
 | Group | Files | Where the reason is |
 |---|---:|---|
-| Taken: the paths in `layout.json` | 3,946 | What each team folder becomes, below |
+| Taken: the paths in `layout.json` | 3,966 | What each team folder becomes, below |
 | Left out: a hardware name | 43 | `left_out` in `layout.json`, and What stays out for now, below |
 | Left out: held back until TSAI decides | 88 | The same |
 | Left out: a person's name | 35 | The same |
 | Left out: not needed, as the owner team says | 45 | The same |
-| Not on the take list | the rest of the 10,826 files in `teams/` | They stay in the lab repository |
+| Not on the take list | the rest of the 10,847 files in `teams/` | They stay in the lab repository |
 
 The paths outside `teams/` stay in the lab repository:
 
@@ -114,6 +114,7 @@ Release found these by a search for licence words. Each team confirms that its f
 | Data A's data card, when it is approved, and `onboarding`, after #974 | Data A, Release |
 | Tests that fail in the built folder: see below | Data B, Monitoring, Evaluation, Post-training, Release |
 | Paths that kept code names and the list leaves out: take them in, or say that they are not needed | Each owner team |
+| Kept code that imports a module that stays out: bring the module in, or leave the file out. See below | Each owner team |
 | The placeholders of the README | The teams that the README names |
 
 Run `public_repo.py --list` for the file names. The tool does not judge the text of a file.
@@ -124,6 +125,7 @@ The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each
 
 - Every file comes from one commit, so a change that is not committed never goes in. `SOURCE_COMMIT` records the commit and the sha256 of the list.
 - `public_repo.py --list` checks main and writes nothing. It fails unless these are 0: layout problems, hardware names, held-back files, large files, and keys, signed links and e-mail addresses.
+- `--list` also lists each kept Python file that imports a module that stays out. Such a file stops with an import error in the public repository. This list does not make the checker fail, because the owner team decides each file.
 - `--out` builds only when the check passes. Otherwise it prints "not built".
 - `--smoke` runs on a copy of the built folder. Every Python file must compile, and the commands in `layout.json` must pass.
 - Release also ran tests of four other folders in the built folder on 3 Dec 2026. Some fail there:
@@ -136,3 +138,20 @@ The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each
 | `10-post-training/tests`, two files | 10 | 5 |
 
 The first three pass in full on main, so they need files that stay out. They join the smoke tests when those files come in.
+
+On main `f0b4f4fd`, 159 kept Python files import a module that stays out:
+
+| Team folder | Files |
+|---|---:|
+| `10-post-training` | 56 |
+| `05-architecture` | 39 |
+| `06-performance` | 25 |
+| `04-ke2` | 20 |
+| `09-evaluation` | 7 |
+| `12-quantization` | 4 |
+| `02-data-b` | 3 |
+| `01-data-a` | 2 |
+| `07-infrastructure` | 2 |
+| `08-monitoring` | 1 |
+
+Most of them import held-back code, such as `train_week2.py`, or a folder that the take list leaves out, such as Performance's `perfkit`. The check matches the names of modules, so the owner team confirms each file. It skips an import in a try block that goes on without the module.
