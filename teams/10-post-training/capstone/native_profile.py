@@ -16,6 +16,9 @@ import sys
 from pathlib import Path
 
 PHASES = ("warmup", "sample", "verify", "rescore", "update", "restart")
+OPTIONAL_PHASES = ("config", "overhead")   # the adapter-config build, and whatever the outer run spent outside every named phase
+PRE_RL_STEPS = ("env", "guard", "g5_source", "pins", "pool", "tricks", "sft", "rate", "plan")   # job steps before the RL step: start-up, not training
+OUTER_TOLERANCE = 0.05
 REQUIRED = ("valid_vocab_size", "head_vocab_size", "model", "compute_dtype", "storage_dtype", "context", "prompt_tokens", "action_tokens", "groups", "k",
             "decoder", "verifier", "optimizer", "device", "phases_s", "accepted_target_tokens", "updates", "peak_memory_gib")
 DECODERS = ("policy", "g5_batch")
@@ -53,12 +56,69 @@ def build_profile(raw: dict) -> dict:
             raise ProfileError(f"phases_s.{ph} is required: warmup, verifier, rescoring and restart costs stay visible")
         if not isinstance(phases[ph], (int, float)) or phases[ph] < 0:
             raise ProfileError(f"phases_s.{ph} must be a non-negative number of seconds")
-    paid = float(sum(phases[p] for p in PHASES))
+    for ph in OPTIONAL_PHASES:
+        if ph in phases and (not isinstance(phases[ph], (int, float)) or phases[ph] < 0):
+            raise ProfileError(f"phases_s.{ph} must be a non-negative number of seconds")
+    paid = float(sum(phases[p] for p in (*PHASES, *(q for q in OPTIONAL_PHASES if q in phases))))
     if paid <= 0:
         raise ProfileError("no paid seconds were measured")
+    outer = raw.get("outer_wall_s")
+    if outer is not None and (not isinstance(outer, (int, float)) or outer <= 0 or abs(paid - outer) > OUTER_TOLERANCE * outer):
+        raise ProfileError(f"the phases add up to {paid:.1f} s but the outer wall clock is {outer} s (tolerance {OUTER_TOLERANCE:.0%}): "
+                           "a phase is missing from the profile")
     return {**raw, "measured": True, "paid_seconds": paid, "accepted_tokens_per_paid_second": raw["accepted_target_tokens"] / paid,
             "updates_per_paid_second": raw["updates"] / paid,
             "head_logits_gib_1024": head_logits_gib(1024, raw["head_vocab_size"], 4)}
+
+
+def counts_from_steps(rows: list[dict]) -> dict:
+    """updates, trained target tokens and peak memory of a run's step records. A run with no step, no optimizer update, no trained target or no measured
+    memory is incomplete: it raises instead of returning an invented positive number (the collector used to coerce them to 1, 1 and 0.01)."""
+    if not rows:
+        raise ProfileError("no step was measured")
+    updated = [r for r in rows if r.get("optimizer_stepped")]
+    if not updated:
+        raise ProfileError("no optimizer update was measured: the run is incomplete, not a profile")
+    targets = sum(int(r.get("tokens") or 0) for r in updated)
+    if targets <= 0:
+        raise ProfileError("no trained target token was measured: the run is incomplete, not a profile")
+    peaks = [r["peak_torch_gb"] for r in rows if isinstance(r.get("peak_torch_gb"), (int, float)) and not isinstance(r.get("peak_torch_gb"), bool)]
+    if not peaks or max(peaks) <= 0:
+        raise ProfileError("no peak memory was measured: the run is incomplete, not a profile")
+    return {"updates": len(updated), "accepted_target_tokens": targets, "peak_memory_gib": max(peaks)}
+
+
+def phases_from_run(out, rows: list[dict], state_write_s: float) -> dict:
+    """phases_s of one rl_job_v1 run from its own files: each job step's seconds (start-up: env, guard, pins, pool, tricks, rate, plan; the timed
+    adapter_config build), the RL step's inner phases from its step records, the saved-state writes, and the model load, gate, screen and evaluation
+    inside the RL step as warmup. `overhead` is the residual against summary.json's outer_wall_seconds (the job's monotonic clock over everything);
+    phases that already exceed it are an error, so no cost can go missing or be counted twice."""
+    out = Path(out)
+
+    def seconds(name):
+        f = out / f"{name}.json"
+        if not f.is_file():
+            return None
+        return float(json.loads(f.read_text())["seconds"])
+    summary = json.loads((out / "summary.json").read_text()) if (out / "summary.json").is_file() else {}
+    outer = summary.get("outer_wall_seconds")
+    if not isinstance(outer, (int, float)) or outer <= 0:
+        raise ProfileError("summary.json has no outer_wall_seconds: run the job that records its outer wall clock")
+    cfg, rl = seconds("adapter_config"), seconds("rl")
+    if cfg is None:
+        raise ProfileError("adapter_config.json is missing: the configuration build was not timed as its own step")
+    if rl is None:
+        raise ProfileError("rl.json is missing")
+    inner = sum(float(r["step_s"]) for r in rows)
+    start = sum(v for v in (seconds(n) for n in PRE_RL_STEPS) if v is not None)
+    got = lambda k: round(sum(float(r["times_s"].get(k, 0.0)) for r in rows), 3)  # noqa: E731
+    phases = {"warmup": round(start + max(0.0, rl - inner - state_write_s), 3), "config": round(cfg, 3), "sample": got("rollout"), "verify": got("reward"),
+              "rescore": got("old_logprobs"), "update": got("train"), "restart": round(float(state_write_s), 3)}
+    rest = outer - sum(phases.values())
+    if rest < -OUTER_TOLERANCE * outer:
+        raise ProfileError(f"the named phases add up to {sum(phases.values()):.1f} s, more than the outer wall clock {outer} s")
+    phases["overhead"] = round(max(0.0, rest), 3)
+    return phases
 
 
 def matrix() -> list[dict]:
