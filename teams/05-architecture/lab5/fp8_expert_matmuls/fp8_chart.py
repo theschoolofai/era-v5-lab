@@ -1,5 +1,5 @@
 """Chart for README.md: speedup of one whole expert (gate + up + down, forward + backward) in fp8 over bf16,
-against the tokens routed to the expert (M), one panel per expert shape and one row per GPU.
+against the tokens routed to the expert (M), one panel per expert shape and one group per run.
 
   python fp8_chart.py raw/<run-a>.jsonl raw/<run-b>.jsonl --out fp8_speedup
 
@@ -79,7 +79,7 @@ def svg(data, block_kernel, theme: str) -> str:
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
          f'font-family=\'{FONT}\' role="img" aria-labelledby="t d">',
          '<title id="t">fp8 speedup over bf16 for one MoE expert, forward and backward</title>',
-         '<desc id="d">Small multiples: one panel per expert shape, one row per GPU; x is tokens per expert on a '
+         '<desc id="d">Small multiples: one panel per expert shape, one group per run; x is tokens per expert on a '
          'log scale, y is bf16 time divided by fp8 time on a log scale; above 1 means fp8 is faster.</desc>',
          f'<rect width="{width}" height="{height}" fill="{th["surface"]}"/>',
          f'<text x="{left}" y="28" font-size="16" font-weight="600" fill="{th["ink"]}">fp8 speedup over bf16, one '

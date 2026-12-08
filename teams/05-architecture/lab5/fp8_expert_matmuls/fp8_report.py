@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fp8_bench import ARMS, REFERENCE_SHAPES, ROLES, WIN, crossover_m  # noqa: E402
+from fp8_diagnostics import public_diagnostic  # noqa: E402
 
 FP8_ARMS = [a for a in ARMS if a != "bf16"]
 
@@ -28,6 +29,7 @@ def load(paths, skip=(), labels=()):
     if unknown:
         raise SystemExit(f"--label names files not given: {sorted(unknown)}")
     used, rows, seen = set(), [], defaultdict(list)
+    legacy_labels = {}
     for p in paths:
         for line in Path(p).read_text().splitlines():
             if line.strip():
@@ -35,6 +37,9 @@ def load(paths, skip=(), labels=()):
                 r["_file"] = Path(p).name
                 if r["_file"] in names:
                     r["_label"] = names[r["_file"]]
+                elif "cc" in r:
+                    device = (r.get("gpu"), r["cc"])
+                    r["_label"] = legacy_labels.setdefault(device, f"one cloud GPU (device {len(legacy_labels) + 1})")
                 if (r["_file"], r.get("shape")) in drop:
                     used.add((r["_file"], r.get("shape")))
                     continue
@@ -53,8 +58,8 @@ def load(paths, skip=(), labels=()):
 
 
 def gpu_label(r):
-    """'<GPU> (sm_XY)', or the --label given for the row's file (e.g. to tell two compile modes apart)."""
-    return r.get("_label") or f"{r.get('gpu')} (sm_{str(r.get('cc', '')).replace('.', '')})"
+    """The neutral GPU label, or the explicit label for the row's file."""
+    return r.get("_label") or r.get("gpu") or "one cloud GPU"
 
 
 def fmt(v, nd=2):
@@ -66,19 +71,15 @@ def fmt(v, nd=2):
 
 
 def smi_without_name(line):
-    """The first nvidia-smi line (query order: name, driver, clocks, power, temperature) without the leading card name,
-    so the tables say the hardware class (from --label) and not the card model. The raw rows keep the full line."""
+    """Read the first device's telemetry from a legacy row."""
     if not isinstance(line, str) or line.startswith("unavailable") or not line.strip():
         return line
-    first = line.splitlines()[0]  # a node with several GPUs prints one line per card; keep the first only
-    if ", " not in first:
-        return first
-    return first.split(", ", 1)[1]
+    first = line.splitlines()[0]
+    return first.partition(", ")[2] or first
 
 
 def env_table(rows):
-    """One line per file (a file holds one process per shape): versions, the first nvidia-smi line (card name left
-    out), total time."""
+    """One line per file with software versions, first-device telemetry and total time."""
     out = ["| file | GPU | torch | CUDA | torchao | triton | driver, clocks, power, temperature at the first start | "
            "processes | bench time | GPU time of GEMM / linear rows |", "|---|---|---|---|---|---|---|---:|---:|---|"]
     first, n, secs = {}, defaultdict(int), defaultdict(float)
@@ -94,8 +95,12 @@ def env_table(rows):
             src[r["_file"]][r["level"]].add(f"{r['gpu_ms_source']} x{rounds}")
     for f, r in first.items():
         timer = " / ".join(", ".join(sorted(src[f][lv])) or "-" for lv in ("gemm", "linear"))
+        telemetry = r.get("gpu_telemetry")
+        if telemetry is None:
+            telemetry = smi_without_name(r.get("nvidia_smi"))
+        first_device = (telemetry or "").partition("\n")[0] or "-"
         out.append(f"| `{f}` | {gpu_label(r)} | {r.get('torch')} | {r.get('cuda')} | {r.get('torchao')} | "
-                   f"{r.get('triton')} | {smi_without_name(r.get('nvidia_smi'))} | {n[f]} | {secs[f]:.0f} s | "
+                   f"{r.get('triton')} | {first_device} | {n[f]} | {secs[f]:.0f} s | "
                    f"{timer} |")
     return ("`cuda_graph xN`: each arm captured in its own CUDA graph and replayed in N interleaved rounds; "
             "`profiler x1`: the profiler's sum of kernel durations (an earlier method; it leaves out the GPU's own "
@@ -124,7 +129,7 @@ def support_table(rows):
             a, b = stat[(g, "gemm", arm)], stat[(g, "linear", arm)]
             if not (a["ok"] or a["err"] or b["ok"] or b["err"]):
                 continue
-            msg = (a["msg"] or b["msg"] or "").replace("|", "/").replace("\n", " ")[:160]
+            msg = public_diagnostic(a["msg"] or b["msg"] or "").replace("|", "/").replace("\n", " ")[:160]
             out.append(f"| {g} | {arm} | {a['ok']} / {a['err']} | {b['ok']} / {b['err']} | {msg} |")
     return "\n".join(out)
 
@@ -219,7 +224,7 @@ def expert_times(rows, level="linear", field="gpu_ms"):
     level "linear": the forward + backward step of each linear (rows with non-finite outputs left out).
     level "gemm": the sum of its three GEMMs with operands already in fp8, use_fast_accum off.
     level "gemm_torchao": the same GEMMs with use_fast_accum as torchao runs them (on in the per-tensor and
-    per-row forward GEMM); where those rows were not measured (the sm_89 runs), the use_fast_accum-off row is used.
+    per-row forward GEMM); where those rows were not measured (some historical runs), the use_fast_accum-off row is used.
     """
     rows = [r for r in rows if r.get("status") == "ok" and r.get(field) and r.get("linear") in ("up", "down")]
     src = "gemm" if level.startswith("gemm") else "linear"

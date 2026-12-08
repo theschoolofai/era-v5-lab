@@ -5,15 +5,15 @@ process starts with a fresh compile cache. Each process writes its own JSONL und
 at the end the parts are joined into raw/<run_id>.jsonl (shapes in order) and the per-process log (return code, seconds,
 the tail of stdout and stderr) goes to raw/<run_id>.log. raw/ is not tracked (see .gitignore).
 
-  python run_fp8_bench.py --smoke --prefix gpu80            # check the install and every arm, a few minutes
-  python run_fp8_bench.py --tag full --prefix gpu80   # full sweep, dynamic compile (add --fast-accum-both on sm_90)
-  python run_fp8_bench.py --tag static --prefix gpu80 --compile-mode static --skip-gemm --skip-numerics \\
+  python run_fp8_bench.py --smoke --prefix class-a            # check the install and every arm, a few minutes
+  python run_fp8_bench.py --tag full --prefix class-a   # full sweep, dynamic compile (add --fast-accum-both where supported)
+  python run_fp8_bench.py --tag static --prefix class-a --compile-mode static --skip-gemm --skip-numerics \\
       --ms-each 512,2048,4096,8192,16384 --only T2-dryrun2,Qwen3-30B-A3B     # one process per shape and M
-  python run_fp8_bench.py --nan-repro --prefix gpu48        # nan_repro.py: non-finite dW from poisoned memory
+  python run_fp8_bench.py --nan-repro --prefix class-c        # nan_repro.py: non-finite dW from poisoned memory
 
---prefix is the start of the run id and of the raw file name (default `gpu`): give the memory size of the card, for example
-`gpu80`, so the file name carries no GPU model. The plain command for one process on any fp8 GPU (sm_89 or newer) is
-`python fp8_bench.py --out raw/<run>.jsonl`; this file only splits the sweep into processes and names the files.
+--prefix is the start of the run id and of the raw file name (default `gpu`): use a neutral label, for example
+`class-a`. The plain command for one process on one cloud GPU with FP8 support is
+`python fp8_bench.py --out raw/class-a-run.jsonl`; this file only splits the sweep into processes and names the files.
 Pins: torch 2.14.1+cu130 (the dry run 2 manifest's torch), torchao 0.18.0, Python 3.12.
 """
 
@@ -23,6 +23,8 @@ import pathlib
 import subprocess
 import sys
 import time
+
+from fp8_diagnostics import public_diagnostic
 
 HERE = pathlib.Path(__file__).resolve().parent
 SHAPES = ["T2-dryrun2", "Qwen3-30B-A3B", "MiniMax-M2", "Qwen3-235B-A22B", "DeepSeek-V3", "A1-design", "B3-design",
@@ -90,7 +92,7 @@ def bench(argv: list, run_id: str, shapes: list, ms_each: list = None, raw: path
         r = subprocess.run([sys.executable, str(script), "--out", str(out), "--only", shape, *argv, *extra],
                            capture_output=True, text=True)
         entry = {"shape": shape, "M": m, "rc": r.returncode, "seconds": round(time.time() - ts, 1),
-                 "stdout": r.stdout[-3000:], "stderr": r.stderr[-6000:]}
+                 "stdout": public_diagnostic(r.stdout)[-3000:], "stderr": public_diagnostic(r.stderr)[-6000:]}
         log.append(entry)
         (parts / "log.json").write_text(json.dumps(log, indent=1))
         print(f"[{time.time() - t0:7.0f}s] {shape} M {m}: rc {r.returncode}, {entry['seconds']} s", flush=True)
@@ -110,7 +112,7 @@ def run_nan_repro(prefix: str, raw: pathlib.Path = None, script: pathlib.Path = 
     raw = pathlib.Path(raw) if raw else HERE / "raw"
     script = pathlib.Path(script) if script else HERE / "nan_repro.py"
     r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
-    text = r.stdout + (f"\nrc {r.returncode}\n{r.stderr[-3000:]}" if r.returncode else "")
+    text = r.stdout + (f"\nrc {r.returncode}\n{public_diagnostic(r.stderr)[-3000:]}" if r.returncode else "")
     raw.mkdir(exist_ok=True)
     path = raw / f"nan-repro-{prefix}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
     path.write_text(text)
@@ -121,7 +123,7 @@ def run_nan_repro(prefix: str, raw: pathlib.Path = None, script: pathlib.Path = 
 
 def parse(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--prefix", default="gpu", help="start of the run id and of the raw file name, e.g. gpu80")
+    p.add_argument("--prefix", default="gpu", help="start of the run id and of the raw file name, e.g. class-a")
     p.add_argument("--smoke", action="store_true")
     p.add_argument("--arms", default="")
     p.add_argument("--shapes", default="", help="extra shapes, name:d:h comma-separated (passed to fp8_bench.py --shapes)")

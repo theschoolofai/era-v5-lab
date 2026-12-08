@@ -246,16 +246,16 @@ class InputAndRuleTests(unittest.TestCase):
 
         import fp8_report as report
 
-        env = {"level": "env", "gpu": "FakeGPU", "cc": "8.9", "torch": "x", "cuda": "y"}
+        env = {"level": "env", "gpu": "class A", "torch": "x", "cuda": "y"}
         rows = [env]
-        key = {"shape": "S", "linear": "up", "d_in": 512, "d_out": 768, "gpu": "FakeGPU", "cc": "8.9"}
+        key = {"shape": "S", "linear": "up", "d_in": 512, "d_out": 768, "gpu": "class A"}
         for m, fp8_ms in ((128, 2.0), (256, 1.2), (512, 0.8), (1024, 0.6)):
             rows.append({**key, "level": "linear", "arm": "bf16", "M": m, "status": "ok", "ms": 9.0,
                          "gpu_ms": 1.0, "peak_mb": 4})
             rows.append({**key, "level": "linear", "arm": "fp8_block", "M": m, "status": "ok", "ms": 9.0 * 4,
                          "gpu_ms": fp8_ms, "peak_mb": 3})
         rows.append({**key, "level": "linear", "arm": "fp8_row", "M": 128, "status": "error",
-                     "error": "RuntimeError: rowwise needs sm_90"})
+                     "error": "RuntimeError: rowwise requires compatible hardware"})
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "fake.jsonl"
             p.write_text("\n".join(json.dumps(r) for r in rows))
@@ -263,7 +263,7 @@ class InputAndRuleTests(unittest.TestCase):
             with contextlib.redirect_stdout(buf):
                 report.main([str(p)])
         text = buf.getvalue()
-        lines = [ln for ln in text.splitlines() if ln.startswith("| FakeGPU (sm_89) | S | up")]
+        lines = [ln for ln in text.splitlines() if ln.startswith("| class A | S | up")]
         # Order: GPU-time fp8 table, its bf16 reference, eager fp8 table, its bf16 reference.
         self.assertEqual(len(lines), 4, lines)
         kernel, eager = lines[0], lines[2]
@@ -271,7 +271,7 @@ class InputAndRuleTests(unittest.TestCase):
         self.assertIn("1.25", kernel)
         self.assertIn("0.25", eager)  # eager fp8 is 4x slower here
         self.assertIn("not within 1024", eager)
-        self.assertIn("rowwise needs sm_90", text)
+        self.assertIn("rowwise requires compatible hardware", text)
 
     def test_chart_combines_gate_up_down(self):
         import json
@@ -279,26 +279,26 @@ class InputAndRuleTests(unittest.TestCase):
         import fp8_chart
 
         rows = []
-        for gpu, cc in (("GPU-A", "8.9"), ("GPU-B", "9.0")):
+        for gpu in ("class A", "class B"):
             for m in (128, 1024, 16384):
                 for lin, t_bf16 in (("up", 1.0), ("down", 2.0)):
                     key = {"level": "linear", "status": "ok", "shape": "T2-dryrun2", "linear": lin, "M": m,
-                           "gpu": gpu, "cc": cc, "finite_first": True, "finite_last": True}
+                           "gpu": gpu, "finite_first": True, "finite_last": True}
                     rows.append({**key, "arm": "bf16", "gpu_ms": t_bf16})
                     rows.append({**key, "arm": "fp8_tensor", "gpu_ms": t_bf16 / 2})
-                    if gpu == "GPU-B":
+                    if gpu == "class B":
                         rows.append({**key, "arm": "fp8_block", "gpu_ms": t_bf16})
                     rows.append({**key, "arm": "fp8_block_triton", "gpu_ms": t_bf16 * 2})
                     rows.append({**key, "arm": "fp8_row", "gpu_ms": t_bf16, "finite_last": False})
         data, kern = fp8_chart.expert_speedups(rows)
-        a, b = "GPU-A (sm_89)", "GPU-B (sm_90)"
+        a, b = "class A", "class B"
         self.assertEqual(data[a]["T2-dryrun2"]["fp8_tensor"], [(128, 2.0), (1024, 2.0), (16384, 2.0)])
         self.assertEqual(data[a]["T2-dryrun2"]["fp8_block"][0], (128, 0.5))  # Triton where cuBLAS is absent
         self.assertEqual(data[b]["T2-dryrun2"]["fp8_block"][0], (128, 1.0))  # cuBLAS where it runs
         self.assertEqual(kern, {a: "Triton kernel", b: "cuBLAS kernel"})
         self.assertNotIn("fp8_row", data[a]["T2-dryrun2"])  # non-finite rows are left out
         # A GPU whose full step was timed by the profiler's kernel sum (the earlier method) is flagged.
-        flagged = [dict(r, gpu_ms_source="profiler") if r["gpu"] == "GPU-A" else r for r in rows]
+        flagged = [dict(r, gpu_ms_source="profiler") if r["gpu"] == "class A" else r for r in rows]
         _, kern2 = fp8_chart.expert_speedups(flagged)
         self.assertIn("profiler kernel sum", kern2[a])
         self.assertEqual(kern2[b], "cuBLAS kernel")
@@ -322,14 +322,14 @@ class InputAndRuleTests(unittest.TestCase):
         import fp8_report as report
 
         rows = []
-        key = {"status": "ok", "shape": "S", "M": 1024, "gpu": "G", "cc": "9.0"}
+        key = {"status": "ok", "shape": "S", "M": 1024, "gpu": "G"}
         # Linear level, deliberately not proportional: an expert is 2 x up + 1 x down.
         for arm, up, down in (("bf16", 1.0, 10.0), ("fp8_tensor", 2.0, 1.0)):
             rows.append({**key, "level": "linear", "arm": arm, "linear": "up", "gpu_ms": up,
                          "gpu_ms_rounds": [up, up * 1.1], "finite_first": True, "finite_last": True})
             rows.append({**key, "level": "linear", "arm": arm, "linear": "down", "gpu_ms": down,
                          "gpu_ms_rounds": [down, down], "finite_first": True, "finite_last": True})
-        t = report.expert_times(rows, "linear")[("G (sm_90)", "S", 1024)]
+        t = report.expert_times(rows, "linear")[("G", "S", 1024)]
         self.assertAlmostEqual(t["bf16"][0], 12.0)
         self.assertAlmostEqual(t["fp8_tensor"][0], 5.0)
         self.assertEqual(t["bf16"][1], [12.0, 12.2])
@@ -343,8 +343,8 @@ class InputAndRuleTests(unittest.TestCase):
                 rows.append({**g, "arm": "fp8_tensor", "fast_accum": False, "gpu_ms": 1.0})
                 rows.append({**g, "arm": "fp8_tensor", "fast_accum": True, "gpu_ms": 0.5})
                 rows.append({**g, "arm": "fp8_block", "fast_accum": False, "gpu_ms": 2.0})
-        off = report.expert_times(rows, "gemm")[("G (sm_90)", "S", 1024)]
-        asto = report.expert_times(rows, "gemm_torchao")[("G (sm_90)", "S", 1024)]
+        off = report.expert_times(rows, "gemm")[("G", "S", 1024)]
+        asto = report.expert_times(rows, "gemm_torchao")[("G", "S", 1024)]
         self.assertAlmostEqual(off["fp8_tensor"][0], 9.0)   # 3 GEMMs x (2 up + 1 down), all off
         self.assertAlmostEqual(asto["fp8_tensor"][0], 7.5)  # the 3 forward GEMMs at 0.5
         self.assertAlmostEqual(asto["fp8_block"][0], 18.0)  # blockwise: off everywhere
@@ -353,7 +353,7 @@ class InputAndRuleTests(unittest.TestCase):
     def test_numerics_table_drops_nan_rows(self):
         import fp8_report as report
 
-        base = {"level": "numerics", "status": "ok", "gpu": "G", "cc": "8.9", "dist": "gauss", "arm": "fp8_tensor",
+        base = {"level": "numerics", "status": "ok", "gpu": "G", "dist": "gauss", "arm": "fp8_tensor",
                 "relfro_y": 0.04, "relfro_dx": 0.06, "worstrow_y": 0.05, "worstrow_dx": 0.07}
         text = report.numerics_table([{**base, "relfro_dw": float("nan")}, {**base, "relfro_dw": 0.059}])
         line = next(ln for ln in text.splitlines() if "| fp8_tensor |" in ln)
@@ -401,9 +401,9 @@ class InputAndRuleTests(unittest.TestCase):
     def test_coverage_table_reports_uncovered_and_coverage_rows(self):
         import fp8_report as report
         rows = [
-            {"level": "linear", "status": "ok", "gpu": "G", "cc": "9.0", "arm": "bf16", "shape": "S", "M": 128,
+            {"level": "linear", "status": "ok", "gpu": "G", "arm": "bf16", "shape": "S", "M": 128,
              "grad_coverage": {"weight": "covered", "input": "covered"}},
-            {"level": "coverage", "status": "ok", "gpu": "G", "cc": "9.0", "arm": "fp8_tensor", "shape": "S",
+            {"level": "coverage", "status": "ok", "gpu": "G", "arm": "fp8_tensor", "shape": "S",
              "M": 2048, "grad_coverage": {"weight": "zero", "input": "covered"}},
         ]
         text = report.coverage_table(rows)
@@ -428,27 +428,27 @@ class ReportGuardTests(unittest.TestCase):
     def test_no_ratio_across_timing_methods(self):
         import fp8_report as report
 
-        key = {"level": "linear", "status": "ok", "gpu": "G", "cc": "9.0", "shape": "S", "linear": "up",
+        key = {"level": "linear", "status": "ok", "gpu": "G", "shape": "S", "linear": "up",
                "d_in": 512, "d_out": 768, "M": 128}
         rows = [{**key, "arm": "bf16", "gpu_ms": 1.0, "gpu_ms_source": "cuda_graph"},
                 {**key, "arm": "fp8_tensor", "gpu_ms": 0.5, "gpu_ms_source": "profiler"},
                 {**key, "M": 256, "arm": "bf16", "gpu_ms": 1.0, "gpu_ms_source": "cuda_graph"},
                 {**key, "M": 256, "arm": "fp8_tensor", "gpu_ms": 0.5, "gpu_ms_source": "cuda_graph"}]
         sp, _ = report._speedups(rows, "linear", ("shape", "linear", "d_in", "d_out"))
-        self.assertEqual(sp[("G (sm_90)", "S", "up", 512, 768, "fp8_tensor")], {128: None, 256: 2.0})
+        self.assertEqual(sp[("G", "S", "up", 512, 768, "fp8_tensor")], {128: None, 256: 2.0})
 
     def test_whole_expert_needs_one_timer_for_bf16_and_fp8(self):
         import fp8_report as report
 
         def row(arm, linear, src):
-            return {"level": "linear", "status": "ok", "gpu": "G", "cc": "9.0", "shape": "X", "M": 128,
+            return {"level": "linear", "status": "ok", "gpu": "G", "shape": "X", "M": 128,
                     "arm": arm, "linear": linear, "gpu_ms": 1.0, "gpu_ms_source": src}
 
         rows = [row("bf16", l, "cuda_graph") for l in ("up", "down")]
         rows += [row("fp8_tensor", l, "cuda_graph") for l in ("up", "down")]
         rows += [row("fp8_block", l, "profiler_kernel_sum") for l in ("up", "down")]
         t = report.expert_times(rows, "linear")
-        self.assertEqual(sorted(t[("G (sm_90)", "X", 128)]), ["bf16", "fp8_tensor"])
+        self.assertEqual(sorted(t[("G", "X", 128)]), ["bf16", "fp8_tensor"])
 
     def test_label_separates_files(self):
         import json
@@ -457,7 +457,7 @@ class ReportGuardTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             a, b = Path(d) / "a.jsonl", Path(d) / "b.jsonl"
-            row = {"level": "linear", "gpu": "G", "cc": "9.0", "shape": "X"}
+            row = {"level": "linear", "gpu": "G", "shape": "X"}
             a.write_text(json.dumps(row))
             b.write_text(json.dumps(row))
             rows = report.load([a, b], labels=["a.jsonl:G dynamic", "b.jsonl:G static"])
@@ -468,28 +468,31 @@ class ReportGuardTests(unittest.TestCase):
     def test_env_table_leaves_out_the_card_name(self):
         import fp8_report as report
 
-        smi = "FakeCard 80GB, 600.1, 345 MHz, 1980 MHz, 67.70 W, 700.00 W, 24.22"
-        row = {"level": "env", "_file": "f.jsonl", "_label": "Class-X (sm_90), run", "gpu": "FakeCard 80GB",
-               "cc": "9.0", "torch": "t", "cuda": "c", "torchao": "a", "triton": "r", "nvidia_smi": smi}
+        smi = "FixtureCard, 600.1, 345 MHz, 1980 MHz, 67.70 W, 700.00 W, 24.22"
+        row = {"level": "env", "_file": "f.jsonl", "_label": "class A, run", "gpu": "FixtureCard",
+               "torch": "t", "cuda": "c", "torchao": "a", "triton": "r", "nvidia_smi": smi}
         text = report.env_table([row])
-        self.assertIn("Class-X (sm_90), run", text)
+        self.assertIn("class A, run", text)
         self.assertIn("| 600.1, 345 MHz, 1980 MHz, 67.70 W, 700.00 W, 24.22 |", text)
-        self.assertNotIn("FakeCard", text)
+        self.assertNotIn("FixtureCard", text)
         self.assertEqual(report.smi_without_name("unavailable: boom"), "unavailable: boom")
         self.assertIsNone(report.smi_without_name(None))
+        telemetry = report.smi_without_name(row.pop("nvidia_smi"))
+        row.update(gpu="one cloud GPU (class A)", gpu_telemetry=telemetry)
+        self.assertEqual(report.env_table([row]), text)
 
     def test_env_table_keeps_only_the_first_gpu_line(self):
         import fp8_report as report
 
-        two = ("FakeCard 80GB, 600.1, 345 MHz, 1980 MHz, 67.70 W, 700.00 W, 24.22\n"
-               "OtherCard 40GB, 601.2, 210 MHz, 1410 MHz, 55.00 W, 400.00 W, 30.00")
+        two = ("FixtureCard, 600.1, 345 MHz, 1980 MHz, 67.70 W, 700.00 W, 24.22\n"
+               "OtherFixtureCard, 601.2, 210 MHz, 1410 MHz, 55.00 W, 400.00 W, 30.00")
         self.assertEqual(report.smi_without_name(two), "600.1, 345 MHz, 1980 MHz, 67.70 W, 700.00 W, 24.22")
-        row = {"level": "env", "_file": "f.jsonl", "_label": "Class-X (sm_90), run", "gpu": "FakeCard 80GB",
-               "cc": "9.0", "torch": "t", "cuda": "c", "torchao": "a", "triton": "r", "nvidia_smi": two}
+        row = {"level": "env", "_file": "f.jsonl", "_label": "class A, run", "gpu": "FixtureCard",
+               "torch": "t", "cuda": "c", "torchao": "a", "triton": "r", "nvidia_smi": two}
         text = report.env_table([row])
         self.assertIn("| 600.1, 345 MHz, 1980 MHz, 67.70 W, 700.00 W, 24.22 |", text)
-        self.assertNotIn("FakeCard", text)
-        self.assertNotIn("OtherCard", text)
+        self.assertNotIn("FixtureCard", text)
+        self.assertNotIn("OtherFixtureCard", text)
         self.assertNotIn("601.2", text)
 
     def test_ratio_format_near_threshold(self):
@@ -520,7 +523,8 @@ class RunScriptTests(unittest.TestCase):
         out, shape = cmd[cmd.index("--out") + 1], cmd[cmd.index("--only") + 1]
         m = cmd[cmd.index("--ms") + 1] if "--ms" in cmd else None
         Path(out).write_text(json.dumps({"shape": shape, "M": m}) + "\n")
-        return types.SimpleNamespace(returncode=1 if shape in self.fail_shapes else 0, stdout="out", stderr="err")
+        return types.SimpleNamespace(returncode=1 if shape in self.fail_shapes else 0, stdout="out",
+                                     stderr="kernel.py uses sm_" + "123 at /fixture-private/worker.py:123")
 
     def run_main(self, argv):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(self.rb.subprocess, "run", self.fake_run):
@@ -545,29 +549,29 @@ class RunScriptTests(unittest.TestCase):
                 self.rb.parse(bad)
             self.assertEqual(cm.exception.code, 2)
 
-    def test_run_id_starts_with_the_memory_size_prefix_and_has_no_gpu_option(self):
+    def test_run_id_uses_the_neutral_prefix_and_has_no_gpu_option(self):
         a = self.rb.parse([])
         self.assertEqual(a.prefix, "gpu")
-        self.assertFalse(hasattr(a, "gpu"))  # the card is named by memory size in --prefix, never by a model
-        self.assertEqual(self.rb.run_id_for(self.rb.parse(["--prefix", "gpu80", "--smoke"]), "S"), "gpu80-smoke-S")
-        self.assertEqual(self.rb.run_id_for(self.rb.parse(["--prefix", "gpu80", "--tag", "full"]), "S"), "gpu80-full-S")
+        self.assertFalse(hasattr(a, "gpu"))
+        self.assertEqual(self.rb.run_id_for(self.rb.parse(["--prefix", "class-a", "--smoke"]), "S"), "class-a-smoke-S")
+        self.assertEqual(self.rb.run_id_for(self.rb.parse(["--prefix", "class-a", "--tag", "full"]), "S"), "class-a-full-S")
         self.assertEqual(self.rb.run_shapes_for(self.rb.parse(["--smoke"])), ["T2-dryrun2", "Qwen3-30B-A3B"])
         self.assertEqual(self.rb.run_shapes_for(self.rb.parse(["--only", "A1-design,B3-design"])), ["A1-design", "B3-design"])
         self.assertEqual(self.rb.run_shapes_for(self.rb.parse(["--shapes", "x:1:2"])), self.rb.SHAPES + ["x"])
 
     def test_one_process_per_shape_and_the_parts_are_joined_in_order(self):
-        rc, files = self.run_main(["--prefix", "gpu80", "--tag", "t", "--only", "B3-design,A1-design"])
+        rc, files = self.run_main(["--prefix", "class-a", "--tag", "t", "--only", "B3-design,A1-design"])
         self.assertEqual(rc, 0)
         self.assertEqual([c[c.index("--only") + 1] for c in self.calls], ["B3-design", "A1-design"])
         (name,) = [n for n in files if n.endswith(".jsonl")]
-        self.assertTrue(name.startswith("gpu80-t-"))
+        self.assertTrue(name.startswith("class-a-t-"))
         self.assertEqual([json.loads(l)["shape"] for l in files[name].splitlines()], ["B3-design", "A1-design"])
         log = json.loads(files[name[:-len(".jsonl")] + ".log"])
         self.assertEqual([e["shape"] for e in log], ["B3-design", "A1-design"])
         self.assertEqual([e["rc"] for e in log], [0, 0])
 
     def test_ms_each_runs_one_process_per_shape_and_m_in_order(self):
-        rc, files = self.run_main(["--prefix", "gpu80", "--only", "A1-design,B3-design", "--ms-each", "512,2048"])
+        rc, files = self.run_main(["--prefix", "class-a", "--only", "A1-design,B3-design", "--ms-each", "512,2048"])
         self.assertEqual(rc, 0)
         seen = [(c[c.index("--only") + 1], c[c.index("--ms") + 1]) for c in self.calls]
         self.assertEqual(seen, [("A1-design", "512"), ("A1-design", "2048"), ("B3-design", "512"), ("B3-design", "2048")])
@@ -580,17 +584,19 @@ class RunScriptTests(unittest.TestCase):
         rc, files = self.run_main(["--only", "A1-design,B3-design"])
         self.assertEqual(rc, 1)
         (logname,) = [n for n in files if n.endswith(".log")]
-        self.assertEqual([e["rc"] for e in json.loads(files[logname])], [1, 0])
+        entries = json.loads(files[logname])
+        self.assertEqual([e["rc"] for e in entries], [1, 0])
+        self.assertEqual(entries[0]["stderr"], "kernel.py uses a compatible GPU at worker.py:123")
         self.assertEqual(len(self.calls), 2)  # the next shape still ran
 
     def test_nan_repro_writes_a_prefixed_file(self):
-        rc, files = self.run_main(["--nan-repro", "--prefix", "gpu48"])
+        rc, files = self.run_main(["--nan-repro", "--prefix", "class-c"])
         self.assertEqual(rc, 0)
         (name,) = files
-        self.assertRegex(name, r"^nan-repro-gpu48-\d{8}-\d{6}\.jsonl$")
+        self.assertRegex(name, r"^nan-repro-class-c-\d{8}-\d{6}\.jsonl$")
         self.assertTrue(self.calls[0][1].endswith("nan_repro.py"))
         self.nan_rc = 2  # a failing nan_repro.py: main returns nonzero and the file records the return code
-        rc, files = self.run_main(["--nan-repro", "--prefix", "gpu48"])
+        rc, files = self.run_main(["--nan-repro", "--prefix", "class-c"])
         self.assertEqual(rc, 1)
         self.assertIn("rc 2", list(files.values())[0])
 
@@ -601,19 +607,20 @@ class RunScriptTests(unittest.TestCase):
                             "a = sys.argv[1:]\n"
                             "open(a[a.index('--out') + 1], 'w').write(json.dumps(a) + '\\n')\n"
                             "sys.exit(3 if 'B3-design' in a else 0)\n")
-            res = self.rb.bench(["--compile", "static"], "gpu80-t-S", ["A1-design", "B3-design"], [512],
+            res = self.rb.bench(["--compile", "static"], "class-a-t-S", ["A1-design", "B3-design"], [512],
                                 raw=Path(d) / "raw", script=stub)
             self.assertEqual([e["rc"] for e in res["log"]], [0, 3])
             argvs = [json.loads(l) for l in self.rb.assemble(res, ["A1-design", "B3-design"], [512]).splitlines()]
             self.assertEqual([a[2:] for a in argvs], [["--only", s, "--compile", "static", "--ms", "512"]
                                                      for s in ("A1-design", "B3-design")])
-            self.assertTrue(argvs[0][1].endswith("gpu80-t-S.parts/A1-design__M512.jsonl"))
+            self.assertTrue(argvs[0][1].endswith("class-a-t-S.parts/A1-design__M512.jsonl"))
 
     def test_the_file_has_no_cloud_code_no_gpu_model_and_no_money(self):
         text = self.PATH.read_text()
         imported = {n.names[0].name.split(".")[0] for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Import)}
         imported |= {n.module.split(".")[0] for n in ast.walk(ast.parse(text)) if isinstance(n, ast.ImportFrom)}
-        self.assertLessEqual(imported, {"argparse", "json", "pathlib", "subprocess", "sys", "time"})  # standard library only
+        self.assertLessEqual(imported, {"argparse", "json", "pathlib", "subprocess", "sys", "time",
+                                       "fp8_diagnostics"})  # standard library and local diagnostics
         self.assertIsNone(re.search(r"\b[HAB]\d{2,3}\b|\bL\d{1,2}(?:0S)?\b", text))  # card model names
         self.assertIsNone(re.search(r"\$\s?\d|\bUSD\b|pricing|0\.000\d", text, re.I))  # amounts, a price table
         self.assertNotIn("GPU_CLASS", text)  # no GPU class is chosen here: the script runs on the GPU it is started on

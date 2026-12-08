@@ -18,9 +18,9 @@ Three measurements (rows of the JSONL output, field "level"):
   numerics  error of y, dx and dW against an fp32 reference computed from the same bf16 inputs (TF32 off).
 
 The reference quantizers below run on any device (CPU tests use them); the GPU arms use torchao's kernels.
-Run on a GPU with fp8 tensor cores (compute capability 8.9 or 9.0):
+Run on one cloud GPU with FP8 tensor cores:
 
-  python fp8_bench.py --out raw/<gpu>.jsonl            # full sweep
+  python fp8_bench.py --out raw/class-a-run.jsonl     # full sweep
   python fp8_bench.py --out raw/smoke.jsonl --smoke    # two shapes, a few seconds
 """
 
@@ -39,6 +39,8 @@ import traceback
 import torch
 import torch.nn.functional as F
 
+from fp8_diagnostics import public_diagnostic
+
 E4M3 = torch.float8_e4m3fn
 E5M2 = torch.float8_e5m2
 FP8_MAX = float(torch.finfo(E4M3).max)  # 448
@@ -53,7 +55,7 @@ BLOCK = 128
 REFERENCE_SHAPES = {  # ordered by expert width, then model width
     "T2-dryrun2": (512, 768),          # teams/05-architecture/configs/arms/t2.yaml (dry run 2 model)
     "Qwen3-30B-A3B": (2048, 768),      # Qwen/Qwen3-30B-A3B: hidden 2048, moe_intermediate 768, 128 experts, top-8
-    # Team 5's design proposals for TSAI's review (#906, Tanmay Sharma, 28 Nov; provisional):
+    # Team 5's design proposals for TSAI's review (#906, 28 Nov; provisional):
     "A1-design": (3072, 768),          # design A1: 32 layers, d 3072, 128 experts, top-8, expert width 768
     "B3-design": (4096, 768),          # design B3: 40 layers, d 4096, 256 experts, top-6, expert width 768
     "MiniMax-M2": (3072, 1536),        # MiniMaxAI/MiniMax-M2: hidden 3072, expert 1536, 256 experts, top-8
@@ -146,7 +148,7 @@ def emulated_gemm(a: torch.Tensor, bt: torch.Tensor, kind_a: str, kind_b: str, d
     """C = A @ Bt.T with both operands quantized as fp8 and the product taken in fp32.
 
     This is the exact value an fp8 GEMM with fp32 accumulation computes (up to summation order). Hardware
-    "fast accumulation" (compute capability 9.0) can add error on top of this; the GPU numerics rows measure that.
+    "fast accumulation" on supported GPUs can add error on top of this; the GPU numerics rows measure that.
     pow2 rounds row scales to powers of 2 (only used with kind "row").
     """
     qa, sa = quant_rowwise(a, dtype_a, pow2) if kind_a == "row" else QUANT[kind_a](a, dtype_a)
@@ -474,7 +476,7 @@ def gemm_calls(arm: str, role: str, a: torch.Tensor, bt: torch.Tensor, fast_accu
 # Linear level: forward + backward of one expert linear, every cast included.
 # --------------------------------------------------------------------------------------------------------------
 class _BlockwiseLinear(torch.nn.Module):
-    """torchao's fp8_blockwise_mm (the DeepSeek-V3 recipe) without Float8BlockwiseLinear's SM90 assert."""
+    """torchao's fp8_blockwise_mm (the DeepSeek-V3 recipe) without Float8BlockwiseLinear's hardware assertion."""
 
     def __init__(self, weight: torch.nn.Parameter, use_triton: bool):
         super().__init__()
@@ -580,23 +582,24 @@ def env_info() -> dict:
         import torchao
         info["torchao"] = torchao.__version__
     except Exception as e:  # noqa: BLE001
-        info["torchao"] = f"unavailable: {e}"
+        info["torchao"] = f"unavailable: {public_diagnostic(str(e))}"
     try:
         import triton
         info["triton"] = triton.__version__
     except Exception:  # noqa: BLE001
         info["triton"] = None
-    if torch.cuda.is_available():
-        p = torch.cuda.get_device_properties(0)
-        info.update(gpu=p.name, cc=f"{p.major}.{p.minor}", sm_count=p.multi_processor_count,
-                    total_mem_gb=round(p.total_memory / 2**30, 1))
-        try:
-            q = "name,driver_version,clocks.sm,clocks.max.sm,power.draw,power.limit,temperature.gpu"
-            info["nvidia_smi"] = subprocess.run(["nvidia-smi", f"--query-gpu={q}", "--format=csv,noheader"],
-                                                capture_output=True, text=True, timeout=20).stdout.strip()
-        except Exception as e:  # noqa: BLE001
-            info["nvidia_smi"] = f"unavailable: {e}"
+    info["gpu_telemetry"] = gpu_telemetry()
     return info
+
+
+def gpu_telemetry():
+    """Driver, clocks, power and temperature without the device inventory."""
+    q = "driver_version,clocks.sm,clocks.max.sm,power.draw,power.limit,temperature.gpu"
+    try:
+        return subprocess.run(["nvidia-smi", f"--query-gpu={q}", "--format=csv,noheader"],
+                              capture_output=True, text=True, timeout=20).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"unavailable: {type(e).__name__}"
 
 
 def linear_shapes(args):
@@ -626,7 +629,7 @@ def linear_shapes(args):
 
 def run(args) -> int:
     if not torch.cuda.is_available():
-        print("no CUDA device: the GPU arms need an fp8-capable NVIDIA GPU (sm_89 or newer)", file=sys.stderr)
+        print("no CUDA device: the GPU arms need one cloud GPU with FP8 support", file=sys.stderr)
         return 2
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
@@ -636,7 +639,10 @@ def run(args) -> int:
     t0 = time.time()
 
     def emit(row):
-        row = {**row, "gpu": env.get("gpu"), "cc": env.get("cc")}
+        for key in ("error", "graph_error", "trace"):
+            if key in row:
+                row[key] = public_diagnostic(row[key])
+        row = {**row, "gpu": "one cloud GPU"}
         out.write(json.dumps(row) + "\n")
         out.flush()
 
@@ -677,7 +683,7 @@ def run(args) -> int:
                         row.update(status="error", error=f"{type(e).__name__}: {str(e)[:300]}")
                     emit(row)
             print(f"[{time.time() - t0:7.1f}s] {shape_name} {kind} coverage done", flush=True)
-        emit({"level": "env_end", "elapsed_s": time.time() - t0, "nvidia_smi_end": env_info().get("nvidia_smi")})
+        emit({"level": "env_end", "elapsed_s": time.time() - t0, "gpu_telemetry_end": gpu_telemetry()})
         out.close()
         return 0
 
@@ -861,7 +867,7 @@ def run(args) -> int:
             del x, w, g
             torch.cuda.empty_cache()
         print(f"[{time.time() - t0:7.1f}s] {shape_name} {kind} done", flush=True)
-    emit({"level": "env_end", "elapsed_s": time.time() - t0, "nvidia_smi_end": env_info().get("nvidia_smi")})
+    emit({"level": "env_end", "elapsed_s": time.time() - t0, "gpu_telemetry_end": gpu_telemetry()})
     out.close()
     return 0
 
