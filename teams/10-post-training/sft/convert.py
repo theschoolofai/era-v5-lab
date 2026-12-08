@@ -17,9 +17,10 @@ Licence, source, generator model and decision come from the Stage 1 table in
 Rows that do not fit the chat format are skipped and counted by reason, never patched.
 
 Usage:
-    python convert.py --set sft-code-codeforces-cots --hf-rows 1000 --out out/codeforces.jsonl
+    python convert.py --set sft-code-codeforces-cots --hf-file 1000 --revisions-json results/sft_v1_hf_pins.json \
+        --out out/codeforces.jsonl
     python convert.py --set sft-indic-aya-dataset --input aya_train.parquet --limit 1000 \
-        --out out/aya.jsonl --tokenizer tokenizer.json
+        --out out/aya.jsonl --tokenizer tokenizer.json --max-len N --revisions-json results/sft_v1_hf_pins.json
 
 Writes `<out>` and `<out>.manifest.json`. Data files are never committed.
 """
@@ -1428,7 +1429,7 @@ def main() -> None:
     ap.add_argument("--set", required=True, choices=sorted(ADAPTERS))
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--input", type=Path, help="local .parquet or .jsonl with the set's own columns")
-    src.add_argument("--hf-rows", type=int, help="fetch this many rows from the Hugging Face datasets-server")
+    src.add_argument("--hf-rows", type=int, help="refused: the datasets-server serves main, not a pinned commit (use --hf-file with --revisions-json)")
     src.add_argument("--hf-file", type=int, metavar="N",
                      help="read N rows from the set's own file in the Hub repo (ranged download, no row-size limit)")
     ap.add_argument("--hf-offset", type=int, default=0)
@@ -1458,9 +1459,10 @@ def main() -> None:
     ap.add_argument("--revisions-json", type=Path,
                     help="JSON with datasets.<hub id>.sha (see sft_v1_worklist.py fetch-hf): Hub reads use these commits, not main")
     a = ap.parse_args()
+    if a.hf_rows is not None:   # PT-009: an unpinned read has no default to main, and the datasets-server cannot be pinned
+        ap.error("--hf-rows is refused: the datasets-server serves main, not a pinned commit; "
+                 "use --hf-file N with --revisions-json, or --input with a local copy")
     if a.revisions_json:
-        if a.hf_rows:
-            raise SystemExit("--revisions-json pins the file reads of --hf-file/--input; the datasets-server (--hf-rows) cannot be pinned")
         REVISIONS.update({repo: v["sha"] for repo, v in json.loads(a.revisions_json.read_text(encoding="utf-8"))["datasets"].items()
                           if v.get("sha")})
 

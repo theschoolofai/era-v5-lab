@@ -12,7 +12,8 @@ request PREREG and its amendments; the request is jobs/2026-11-19-g10-rl-dryrun1
 Steps (each writes out/<step>.json; summary.json last; exit 1 if a step failed; NO_GO is a result, not a failure):
   env      the verifier runner and versions, printed first
   guard    BEFORE the model loads: G10_STDIO_SECRET_PATHS must name the task file given (every path must exist);
-           runner local also runs stdio_check.preflight_isolation(); a known pass/wrong check, and a secret-read attack
+           any runner but docker is refused (rl-loop/train.py require_docker_runner would stop the rl step after SFT);
+           a known pass/wrong check, and a secret-read attack
            (a program that opens the task file and prints the expected output of the test it is given) must score 0
   pins     tokenizer, byte table, run folder, G5 sources, RL pool and the three id files against their pins
   pool     ids: trained pool = train pool - free-reward ids - effort-suite ids (ordered: the probe's easy ids first),
@@ -237,6 +238,9 @@ def guard(a, out: Path) -> dict:
     if os.path.realpath(a.rl_tasks) not in {os.path.realpath(p) for p in paths}:
         raise RuntimeError(f"guard refused: G10_STDIO_SECRET_PATHS does not name the task file given as --rl-tasks ({a.rl_tasks})")
     res: dict = {"runner": sc.RUNNER_KIND, "secret_paths": len(paths)}
+    import train  # noqa: PLC0415  (rl-loop/train.py: its require_docker_runner refuses every other runner at the rl step)
+    if sc.RUNNER_KIND != "docker" and not train.ALLOW_UNISOLATED_RUNNER_FOR_TESTS:
+        raise RuntimeError(f"guard refused: runner {sc.RUNNER_KIND!r} is not for rewards; rl-loop/train.py checks code in docker only (G10_STDIO_RUNNER=docker)")
     if sc.RUNNER_KIND == "local":
         sc.preflight_isolation()
         res["preflight_isolation"] = "passed"
@@ -346,11 +350,8 @@ def adapter_native(a) -> dict | None:
     without it: its prompts must go through the SFT codec and the padded head columns must be cut."""
     p = getattr(a, "native_config", None)
     if p:
-        import yaml  # noqa: PLC0415
-        block = yaml.safe_load(Path(p).read_text(encoding="utf-8"))
-        if not isinstance(block, dict):
-            raise ValueError("--native-config must hold a mapping")
-        return block
+        from make_adapter_config import load_native  # noqa: PLC0415  (relative paths resolved against the --native-config file)
+        return load_native(Path(p))
     if a.origin == "g5_delivery" and not getattr(a, "allow_fixture_smoke", False):
         raise ValueError("--origin g5_delivery needs --native-config (dictionary_dir, encoder, dictionary_sha256, encoder_sha256, "
                          "valid_vocab_size): RL prompts must use the SFT codec, not tokenizer JSON. Nothing was built.")
@@ -921,7 +922,7 @@ def parse_args(argv=None):
     ap.add_argument("--origin", default="g5_delivery", choices=("g10_rehearsal", "g5_delivery"),
                     help="g5_delivery: Team 5's delivered run folder (non-smoke manifest); g10_rehearsal is a stand-in and train.py refuses it without --allow-fixture-smoke")
     ap.add_argument("--native-config", type=Path, help="json/yaml {dictionary_dir, encoder, dictionary_sha256, encoder_sha256, valid_vocab_size}: "
-                    "the SFT codec the RL prompts go through; required for --origin g5_delivery (PT-002)")
+                    "the SFT codec the RL prompts go through; required for --origin g5_delivery (PT-002). Relative paths are relative to this file")
     ap.add_argument("--probe-file", type=Path, help="json {ids, expected_mean_nll[, atol]} supplied with Team 5's checkpoint; required for --origin g5_delivery")
     ap.add_argument("--allow-fixture-smoke", action="store_true", help="DRY RUN ONLY: let train.py load a rehearsal adapter; its output is never a result")
     ap.add_argument("--sampler", choices=("policy", "g5_batch"), default="policy",

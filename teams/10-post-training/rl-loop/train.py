@@ -149,9 +149,11 @@ TRAIN_ALGOS = grpo.ALL_ALGOS + (DECOUPLED_V1,)
 
 # --- building the model and the task --------------------------------------------------------------
 
-def stop_id(tok, mcfg: dict) -> int | None:
+def stop_id(tok, mcfg: dict, head_width: int | None = None) -> int | None:
     """The token that ends a rollout: model.stop_token when set (e.g. "<|im_end|>", the end of a G10 ChatML turn, which
-    SmolLM2's tokenizer does not use as its eos), else the tokenizer's eos; None with stop_at_eos: false."""
+    SmolLM2's tokenizer does not use as its eos), else the tokenizer's eos; None with stop_at_eos: false.
+    head_width (the loaded model's output rows, when known): a model.stop_token_id at or past it can never be sampled, so
+    the run would never stop; it is refused at launch."""
     if tok is None or not mcfg.get("stop_at_eos", True):
         if mcfg.get("stop_token") or mcfg.get("stop_token_id") is not None:
             raise ValueError("model.stop_token needs a tokenizer and stop_at_eos: true")
@@ -162,6 +164,8 @@ def stop_id(tok, mcfg: dict) -> int | None:
             raise ValueError("set model.stop_token or model.stop_token_id, not both")
         if isinstance(sid, bool) or not isinstance(sid, int) or sid < 0:
             raise TypeError("model.stop_token_id must be a non-negative integer")
+        if head_width is not None and sid >= head_width:
+            raise ValueError(f"model.stop_token_id {sid} is not below the model's head width {head_width}")
         return sid
     name = mcfg.get("stop_token")
     if name is None:
@@ -190,7 +194,8 @@ def build_model(mcfg: dict, device: str):
             tok = None  # the toy task needs no tokenizer
         if mcfg.get("gradient_checkpointing"):
             model.gradient_checkpointing_enable()
-        return hf_policy(model, stop_id(tok, mcfg), device), tok
+        head = model.get_output_embeddings()
+        return hf_policy(model, stop_id(tok, mcfg, None if head is None else int(head.weight.shape[0])), device), tok
     if kind == "team5":
         import numpy as np  # noqa: PLC0415
         sys.path.insert(0, str(TEAM5_HARNESS))
@@ -283,7 +288,7 @@ def math_task(tcfg: dict, tokenizer):
 
 def stdio_task(tcfg: dict, tokenizer, pool=None):
     """stdin/stdout program tasks (rl-data/build.py records, e.g. RL data v1 code_contests) scored by
-    rl-data/stdio_check.py (Docker, or G10_STDIO_RUNNER=local where Docker is absent, e.g. Modal).
+    rl-data/stdio_check.py in Docker only (require_docker_runner refuses G10_STDIO_RUNNER=local and local_unisolated).
 
     task: {kind: stdio, tasks: <jsonl>, train_ids: <file>, heldout_ids: <file>}
     The known-answer preflight and the runner-failure errors are always on (an infrastructure outcome is never a reward).
@@ -764,14 +769,17 @@ def evaluate(sampler, task, prompts, k: int, max_new: int, temperature: float, g
 
 
 def length_stats(rolls, max_new: int, eos_id) -> dict:
-    """Share of completions that hit the token cap without ending (a cut answer scores 0), and mean length."""
+    """Share of completions that hit the token cap without ending (a cut answer scores 0), and mean length.
+    eos_id: one stop id, None, or every id the sampler stops on (rollout.policy_stops: G5 ends on end_of_turn AND
+    end_of_sequence); a full row whose last token is any of them ended."""
     n = cut = toks = 0
+    stops = rollout.stop_set(eos_id)
     for r in rolls:
         lens = r.cmask.sum(1)
         last = r.seq[torch.arange(r.seq.shape[0]), r.seq.shape[1] - r.cmask.shape[1] + lens.clamp_min(1) - 1]
         hit = lens == max_new
-        if eos_id is not None:
-            hit = hit & (last != eos_id)
+        if stops:
+            hit = hit & ~torch.isin(last, torch.tensor(stops, dtype=last.dtype, device=last.device))
         cut += int(hit.sum())
         toks += int(lens.sum())
         n += lens.numel()
@@ -1669,7 +1677,7 @@ def train(cfg: dict) -> dict:
         cohort_scores[step] = scores
         rec_ = {"name": "train_cohort", "step": step, "k": cohort_k, "problems": len(scores),
                 "prompt_order_sha256": prompt_order_sha256(task, task.train),
-                "pass": sum(scores) / len(scores), "scores": scores, **length_stats(rolls, max_new, policy.eos_id),
+                "pass": sum(scores) / len(scores), "scores": scores, **length_stats(rolls, max_new, rollout.policy_stops(policy)),
                 "reasons": pop_reasons(task), "seconds": round(time.time() - c0_, 1)}
         append_jsonl(evals_path, rec_)
         print(json.dumps({k_: v for k_, v in rec_.items() if k_ != "scores"}), flush=True)
@@ -1683,7 +1691,7 @@ def train(cfg: dict) -> dict:
         scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, extra_max_new, temperature, gen_extra,
                                  reward_workers)
         extra_evals[step] = {"pass": sum(scores) / len(scores), "scores": scores,
-                             **length_stats(rolls, extra_max_new, policy.eos_id)}
+                             **length_stats(rolls, extra_max_new, rollout.policy_stops(policy))}
         print(json.dumps({"extra_eval_step": step, "max_new": extra_max_new,
                           **{k_: v for k_, v in extra_evals[step].items() if k_ != "scores"}}), flush=True)
 
@@ -1694,7 +1702,7 @@ def train(cfg: dict) -> dict:
         r = sum(scores) / len(scores)
         heldout_curve.append((step, r))
         heldout_scores[step] = scores
-        extra = dict(length_stats(rolls, heldout_max_new, policy.eos_id))
+        extra = dict(length_stats(rolls, heldout_max_new, rollout.policy_stops(policy)))
         append_jsonl(evals_path, {"name": "heldout", "step": step, "k": eval_k, "problems": len(scores), "pass": r,
                                   "prompt_order_sha256": prompt_order_sha256(task, task.heldout),
                                   "scores": scores, **extra, "reasons": pop_reasons(task),
@@ -1791,7 +1799,7 @@ def train(cfg: dict) -> dict:
                  "mixed_ids": [i for i, c in zip(ids, passes) if 0 < c < k_s],
                  "sampled_tokens": s_tok, "rollout_s": round(s_time, 2), "score_s": round(time.time() - c0 - s_time, 2),
                  "reasons": pop_reasons(task), "reward_workers": reward_workers,
-                 **length_stats(s_rolls, max_new, policy.eos_id), **gpu_memory(device)}
+                 **length_stats(s_rolls, max_new, rollout.policy_stops(policy)), **gpu_memory(device)}
         (out / "screen.json").write_text(json.dumps(rec_s, indent=1))
         print(json.dumps({"screen": {k_: v for k_, v in rec_s.items() if k_ not in ("per_task", "mixed_ids")}}),
               flush=True)
@@ -1871,7 +1879,7 @@ def train(cfg: dict) -> dict:
         optim_s0 = opt.optim_seconds
         sampled_tokens = int(sum(int(r.cmask.sum()) for r in rolls))
         lab5_rec = {"completion_length": {k_: round(v, 4) for k_, v in
-                                          rollout.completion_length_stats(rolls, max_new, policy.eos_id).items() if k_ != "n"}}
+                                          rollout.completion_length_stats(rolls, max_new, rollout.policy_stops(policy)).items() if k_ != "n"}}
         c0 = clock()
         groups, rewards_all, dropped, mism = [], [], 0, []
         scored = []

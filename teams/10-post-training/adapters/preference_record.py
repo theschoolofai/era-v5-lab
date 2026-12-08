@@ -115,7 +115,7 @@ def validate(record: dict) -> None:
 
 
 def write_records(path, records: Sequence[dict]) -> str:
-    """Atomically write one JSON line per record; returns the sha256 of the file."""
+    """Atomically write one JSON line per record; returns the sha256 of the file. Zero records write an empty file, which reads back as []."""
     path = Path(path)
     seen = set()
     lines = []
@@ -125,7 +125,7 @@ def write_records(path, records: Sequence[dict]) -> str:
             raise PreferenceRecordError(f"duplicate pair_id {r['pair_id']!r}")
         seen.add(r["pair_id"])
         lines.append(json.dumps(r, sort_keys=True, separators=(",", ":")))
-    data = ("\n".join(lines) + "\n").encode("utf-8")
+    data = "".join(line + "\n" for line in lines).encode("utf-8")
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".")
     try:
         with os.fdopen(fd, "wb") as f:
@@ -147,6 +147,7 @@ def write_records(path, records: Sequence[dict]) -> str:
 
 
 def read_records(path, expect_sha256: str | None = None) -> list[dict]:
+    """One validated record per line; an empty file is zero records. A blank line is not JSON and is refused."""
     data = Path(path).read_bytes()
     if expect_sha256 is not None and hashlib.sha256(data).hexdigest() != expect_sha256:
         raise PreferenceRecordError("file sha256 differs from the pinned value")

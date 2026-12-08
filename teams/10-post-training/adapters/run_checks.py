@@ -1,5 +1,5 @@
 """Post-training acceptance checks as code. Each check is a function returning (status, evidence); status is PASS, FAIL or NOT_RUN.
-  python3 run_checks.py                      run once, print the table, write checks_live.csv next to this file
+  python3 run_checks.py                      run once, print the status counts and every FAIL; the CSV table is written only with --out PATH
   python3 run_checks.py --loop 300           rerun every 300 s (a cron-free watcher); exit code 1 if any FAIL (once mode)
   python3 run_checks.py --shards DIR         also run the shard checks on the .bin/.json files in DIR
 A check with no code behind it is NOT_RUN with the missing piece named; it turns into a real check when the code lands."""

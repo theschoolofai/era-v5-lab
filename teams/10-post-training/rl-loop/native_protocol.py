@@ -71,8 +71,12 @@ class NativeProtocol:
         if not d.is_dir() or not enc.is_file():
             raise NativeProtocolError(f"native dictionary or encoder not present: {d} / {enc}")
         codec = _sft_native_codec().NativeCodec.from_dirs(str(d), str(enc), threads=int(ncfg.get("threads", 2)))
-        return cls(codec, int(ncfg["valid_vocab_size"]),
-                   {"dictionary_sha256": ncfg["dictionary_sha256"], "encoder_sha256": ncfg["encoder_sha256"]})
+        proto = cls(codec, int(ncfg["valid_vocab_size"]),
+                    {"dictionary_sha256": ncfg["dictionary_sha256"], "encoder_sha256": ncfg["encoder_sha256"]})
+        loaded = (getattr(codec, "provenance", {}) or {}).get("vocab_size")  # #1653: the dictionary's own valid vocabulary
+        if loaded is not None and int(loaded) != proto.valid_vocab_size:
+            raise NativeProtocolError(f"native.valid_vocab_size {proto.valid_vocab_size} is not the loaded dictionary's vocab_size {loaded}")
+        return proto
 
     # prompts -----------------------------------------------------------------------------------
     def encode(self, text: str) -> list[int]:
