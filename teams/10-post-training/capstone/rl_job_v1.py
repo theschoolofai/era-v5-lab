@@ -477,6 +477,8 @@ def sft_rebuild(a, out: Path) -> dict:
     import subprocess  # noqa: PLC0415
     import sft_job_v1 as sj  # noqa: PLC0415
     import sft_slice_v1  # noqa: PLC0415
+    if getattr(a, "native_config", None):   # parse_args refuses it; this keeps a caller that builds the arguments itself from the legacy route
+        raise ValueError("the in-job SFT rebuild makes legacy rows; with a native config use a native SFT export as --start-weights")
     work = out / "_work"
     cfg = write_adapter_config(a, out)
     sl = sft_slice_v1.build(a.packs, a.tokenizer, a.byte_table, a.max_tokens, work / "_inputs", a.dev_rows, check_hashes=not a.no_pack_check)
@@ -973,6 +975,9 @@ def parse_args(argv=None):
     if a.sft_arm != "none" and not a.start_weights and a.byte_table.is_dir():   # sft_rebuild makes #587's rows with the legacy .npz row maker
         ap.error("--sft-arm a2|a4 rebuilds #587's rows from an .npz byte table; with the plain byte table folder give --start-weights "
                  "or --sft-arm none")
+    if a.sft_arm != "none" and not a.start_weights and a.native_config:      # sft_rebuild picks the legacy slice route and its legacy rows
+        ap.error("--sft-arm a2|a4 rebuilds #587's rows through the tokenizer file (legacy rows), which the native consumer refuses; with "
+                 "--native-config give the separately produced native SFT export as --start-weights, or use --sft-arm none")
     if a.sft_arm != "none" and a.heldout and not a.start_weights and (a.eval_batch_tokens or 0) < 1:
         ap.error("--sft-arm a2|a4 with --heldout needs --eval-batch-tokens (at least 1; there is no default)")
     return a
