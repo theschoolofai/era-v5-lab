@@ -65,3 +65,20 @@ def test_v3_pk008_the_preflight_refuses_an_active_row_with_no_admitted_pack(tmp_
         w.writeheader()
         w.writerows(rd)
     assert any("no pack passes the admission gate" in x for x in preflight.registry_problems(p))
+
+
+def test_v3_the_registry_admission_columns_agree_with_the_real_admission_gate():
+    """pack_admission in build_registry re-states four data tests; admission.build is the authority. A READY pack the registry calls admitted must pass
+    the data tests of admission.build on the committed file lists and caps."""
+    import csv
+    import admission
+    import build_registry as br
+    caps = H.parent / "supply" / "source_list_v1_caps_1t.csv"
+    rows = {r["dataset_id"]: r for r in csv.DictReader((H / "source_registry_v1.csv").open(encoding="utf-8", newline=""))}
+    files = {}
+    for f in sorted((H.parent / "supply").glob("source_list_v1_files*.csv")):
+        for r in csv.DictReader(f.open(encoding="utf-8", newline="")):
+            files.setdefault(r["pack_id"], []).append(r)
+    for ds, r in rows.items():
+        for p in filter(None, r["admitted_packs"].split(";")):
+            admission.build(H / "source_registry_v1.csv", caps, files[p])           # raises AdmissionRefused if the two disagree

@@ -64,3 +64,45 @@ def test_the_work_per_record_does_not_grow_with_the_history(tmp_path):
     before = L.db.total_changes
     L.record(**ev("last2"))
     assert L.db.total_changes - before == first                               # the same number of row updates with 5x the history
+
+
+def test_an_older_jsonl_log_is_imported_and_never_resets_the_budget(tmp_path):
+    p = tmp_path / "old.jsonl"
+    import json
+    p.write_text("".join(json.dumps(dict(event_id=f"e{i}", stage="D1", source="s", language="en", attempt=0, loaded=500, processed=500, padding=0,
+                                         supervised_targets=0, tst_members=0, aux_targets=0)) + "\n" for i in range(3)) + json.dumps({"commit": ["e0"]}) + "\n")
+    L = ExposureLedger(p, cap=2000)
+    t = L.totals()
+    assert (t["processed"], t["events"], t["committed"]) == (1500, 3, 500)
+    with pytest.raises(ExposureRefused, match="pass the cap"):
+        L.record(**ev("x", processed=501))                                       # the old 1500 still count against the cap
+    assert L.verify() == []
+
+
+def test_a_failed_commit_leaves_no_leaked_lock_and_no_log_line(tmp_path, monkeypatch):
+    L = ExposureLedger(tmp_path / "b.jsonl", cap=1000)
+    real = L.db
+
+    class Flaky:
+        def __init__(self): self.armed = True
+        def execute(self, sql, *a):
+            if sql == "COMMIT" and self.armed:
+                self.armed = False
+                real.execute("ROLLBACK")
+                raise RuntimeError("disk full")
+            return real.execute(sql, *a)
+        def __getattr__(self, n): return getattr(real, n)
+    L.db = Flaky()
+    with pytest.raises(RuntimeError):
+        L.record(**ev("a"))
+    assert not (tmp_path / "b.jsonl").exists() or "e" not in (tmp_path / "b.jsonl").read_text() or '"a"' not in (tmp_path / "b.jsonl").read_text()
+    assert L.record(**ev("a")) is True                                          # the lock was released: the same process can go on, and the event counts once
+    assert L.totals()["processed"] == 10 and L.verify() == []
+
+
+def test_the_committed_counter_leaves_out_an_abandoned_branch(tmp_path):
+    L = ExposureLedger(tmp_path / "b.jsonl", cap=1000)
+    L.record(**ev("a", processed=100)); L.checkpoint("c1")
+    L.record(**ev("b", processed=300)); L.commit(["b"])
+    L.rollback("c1")
+    assert L.totals()["committed"] == 0 and L.totals()["processed"] == 400

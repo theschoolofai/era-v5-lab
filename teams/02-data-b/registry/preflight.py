@@ -85,7 +85,11 @@ def role_import_problems(role):
                     out.append(f"{path.relative_to(TEAMS)}: needs {n}, which is not installed here (role {role})")
             elif n in local:
                 same = [q for q in local[n] if q.parent == path.parent]
-                todo += same or local[n][:1]       # the sibling file first, as sys.path would find it; otherwise the first match
+                if same:
+                    todo += same                    # the sibling file, as sys.path finds it first
+                elif len(local[n]) == 1:
+                    todo += local[n]                # a unique module elsewhere under teams/
+                # several files share the name and none is a sibling: not guessed (a wrong guess would report a package of an unrelated file)
     return sorted(set(out))
 
 

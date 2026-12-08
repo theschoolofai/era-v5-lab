@@ -63,7 +63,9 @@ H40, H64 = re.compile(r"[0-9a-f]{40}"), re.compile(r"[0-9a-f]{64}")
 
 def pack_admission(packs):
     """V3-PK-008: per pack, can the real admission gate (registry/admission.py) pass it on its file list and caps row? {pack: [reasons]}; an empty
-    list means admitted-source-ready. Route-ready (status READY) says the code exists; this says the data prerequisites do. Nothing is downloaded."""
+    list means admitted-source-ready. These are the same four data tests admission.build applies (caps row queued=yes, positive cap, 64-hex sha256, 40-hex
+    revision); tests/test_registry.py checks that both agree on the committed registry. Note limits.py (make-queue --registry) admits by status READY and
+    admission.build then refuses the rest, so `active` here is the planning view, the gate is the authority. Route-ready (status READY) says the code exists; this says the data prerequisites do. Nothing is downloaded."""
     caps = {}
     with (TEAMS / "02-data-b" / "supply" / "source_list_v1_caps_1t.csv").open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):

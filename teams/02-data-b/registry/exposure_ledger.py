@@ -7,7 +7,7 @@ every accepted event, checkpoint and rollback; `replay(path)` rebuilds the total
 Unit (the proposed meter of TOKEN_BUDGET_AND_LANGUAGE_CONTRACT.md): native, non-padding input tokens a learner update attempt processed, before TST merging.
 `contract` (any string: unit, stage shares, model/run id) is bound at creation; a ledger opened with another contract is refused.
 
-Two counters are kept apart:
+Lineage assumes ONE training branch is writing at a time (a single pending set); parallel branches need separate ledgers. Two counters are kept apart:
   spent      every real attempt, monotonic, never reduced by a rollback (this is what the cap protects);
   accepted   the attempts inside the active checkpoint lineage: checkpoint(ckpt, parent) adds the pending attempts of the current branch to the parent's
              accepted total; rollback(ckpt) moves the frontier to an earlier checkpoint and abandons the pending attempts (they stay spent).
@@ -45,12 +45,15 @@ class ExposureLedger:
             CREATE TABLE IF NOT EXISTS reservations (rid TEXT PRIMARY KEY, stage TEXT, tokens INT);
             CREATE TABLE IF NOT EXISTS checkpoints (ckpt TEXT PRIMARY KEY, parent TEXT, accepted INT);
         """)
+        fresh = self.db.execute("SELECT 1 FROM sqlite_master WHERE name='meta'").fetchone() is not None and self.db.execute("SELECT 1 FROM meta WHERE k='contract'").fetchone() is None
         with self._txn():
             if self.db.execute("SELECT 1 FROM meta WHERE k='contract'").fetchone() is None:
                 self.db.execute("INSERT INTO meta VALUES ('contract', ?)", (contract or "",))
                 for k in FIELDS + ("reserved", "events"):
                     self.db.execute("INSERT OR IGNORE INTO meta VALUES (?, '0')", (k,))
                 self.db.execute("INSERT OR IGNORE INTO meta VALUES ('frontier', '')")
+                if fresh and self.path.exists() and self.path.stat().st_size:
+                    self._import_log()                # V3-PK-005 review: an older JSONL log is the history; never start from zero
             elif contract is not None and self._meta("contract") != contract:
                 raise ExposureRefused(f"the budget was created with contract {self._meta('contract')!r}, not {contract!r}")
 
@@ -61,12 +64,23 @@ class ExposureLedger:
         class T:
             def __enter__(self):
                 self.fd = os.open(str(ledger.path) + ".lock", os.O_CREAT | os.O_RDWR)
-                fcntl.flock(self.fd, fcntl.LOCK_EX)
-                ledger.db.execute("BEGIN IMMEDIATE")
+                try:
+                    fcntl.flock(self.fd, fcntl.LOCK_EX)
+                    ledger.db.execute("BEGIN IMMEDIATE")
+                    ledger._pending_log = []
+                except BaseException:
+                    os.close(self.fd)                  # a failed BEGIN must not leak the lock
+                    raise
 
             def __exit__(self, et, ev, tb):
-                ledger.db.execute("ROLLBACK" if et else "COMMIT")
-                os.close(self.fd)
+                try:
+                    ledger.db.execute("ROLLBACK" if et else "COMMIT")
+                    if not et:
+                        for obj in ledger._pending_log:   # the audit log is written only after the commit: a failed commit leaves no log line
+                            ledger._write_log(obj)
+                finally:
+                    ledger._pending_log = []
+                    os.close(self.fd)                  # also when COMMIT raised
         return T()
 
     def _meta(self, k):
@@ -77,8 +91,30 @@ class ExposureLedger:
         self.db.execute("UPDATE meta SET v = CAST(v AS INTEGER) + ? WHERE k=?", (n, k))
 
     def _log(self, obj):
+        self._pending_log.append(obj)
+
+    def _write_log(self, obj):
         with open(self.path, "a", encoding="utf-8") as f:
             f.write(json.dumps(obj, sort_keys=True) + "\n")
+
+    def _import_log(self):
+        """Rebuild the state from an older JSONL log that has no database yet (events without the audit marker, and the old commit lines)."""
+        committed = set()
+        for line in self.path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            e = json.loads(line)
+            if "commit" in e:
+                committed.update(e["commit"])
+            elif "event_id" in e and self.db.execute("SELECT 1 FROM events WHERE event_id=?", (e["event_id"],)).fetchone() is None:
+                self.db.execute("INSERT INTO events (event_id,stage,source,language,loaded,processed,padding,supervised_targets,tst_members,aux_targets,pending) VALUES (?,?,?,?,?,?,?,?,?,?,0)",
+                                (e["event_id"], e["stage"], e["source"], e["language"]) + tuple(e.get(k, 0) for k in FIELDS))
+                for k in FIELDS:
+                    self._add(k, e.get(k, 0))
+                self._add("events", 1)
+                for kind in ("stage", "source", "language"):
+                    self._dim(kind, e[kind], e.get("processed", 0))
+        self.db.executemany("UPDATE events SET committed=1 WHERE event_id=?", [(i,) for i in committed])
 
     def _dim(self, kind, name, n):
         self.db.execute("INSERT INTO dim VALUES (?,?,?) ON CONFLICT(kind, name) DO UPDATE SET processed = processed + ?", (kind, name, n, n))
@@ -187,7 +223,7 @@ class ExposureLedger:
     def totals(self):
         """{"processed" (spent), "accepted_lineage", "committed", counters, "reserved", "by_stage", "by_source", "by_language", "cap", "events"}."""
         out = {k: int(self._meta(k)) for k in FIELDS}
-        out["committed"] = self.db.execute("SELECT COALESCE(SUM(processed),0) FROM events WHERE committed=1").fetchone()[0]
+        out["committed"] = self.db.execute("SELECT COALESCE(SUM(processed),0) FROM events WHERE committed=1 AND abandoned=0").fetchone()[0]
         fr = self._meta("frontier")
         out["accepted_lineage"] = (self.db.execute("SELECT accepted FROM checkpoints WHERE ckpt=?", (fr,)).fetchone() or (0,))[0] if fr else 0
         out["frontier"] = fr
@@ -216,13 +252,13 @@ def replay(path):
     seen, pending, ckpts, frontier = set(), [], {}, ""
     for line in Path(path).read_text(encoding="utf-8").splitlines() if Path(path).exists() else []:
         e = json.loads(line)
-        if e.get("event"):
+        if e.get("event") or ("event_id" in e and "commit" not in e):
             if e["event_id"] in seen:
                 continue
             seen.add(e["event_id"])
             for k in FIELDS:
-                tot[k] += e[k]
-            pending.append(e["processed"])
+                tot[k] += e.get(k, 0)
+            pending.append(e.get("processed", 0))
         elif "checkpoint" in e:
             parent = e["parent"] or ""
             ckpts[e["checkpoint"]] = (ckpts[parent] if parent else 0) + sum(pending)
