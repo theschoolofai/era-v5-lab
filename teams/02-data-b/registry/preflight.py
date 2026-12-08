@@ -1,7 +1,11 @@
 """Preflight: refuse to start a download when an ACTIVE source is not READY, or when a required local file, pin or artifact is missing.
 
-  python3 preflight.py [--registry CSV] [--dict-dir D --encoder E --byte-table-dir B]
-Without the artifact flags the artifacts are NOT checked (the output says so). Exit 0 only when: every ACTIVE row of source_registry_v1.csv is READY; no non-training row (HOLD, DEFER, UTILITY, EVAL) is active; every PILOT has ceilings;
+  python3 preflight.py [--registry CSV] [--role cpu-worker|sft|rl|trainer] [--dict-dir D --encoder E --byte-table-dir B]
+The registry, pin and repo-local-import checks are a SOURCE scan only (the output says "scope": "source-scan"). With --role the third-party
+packages that role's entry files import at module level must also be importable here (find_spec; V2-PK-004), and the output reports each artifact on its
+own line (dictionary, encoder, byte_table: status ok, missing, changed or not_checked) instead of one flag. A role that needs an artifact (cpu-worker:
+dictionary, encoder, byte table; sft, rl, trainer: dictionary and byte table) fails when it was not given. Without --role the artifacts are NOT checked
+(the output says so). Exit 0 only when: every ACTIVE row of source_registry_v1.csv is READY; no non-training row (HOLD, DEFER, UTILITY, EVAL) is active; every PILOT has ceilings;
 the repo-local imports of the pipeline resolve; the pins file matches the cleaner on disk; and, with the artifact flags, the dictionary, encoder and byte table match their hashes.
 """
 import argparse
@@ -9,6 +13,7 @@ import ast
 import csv
 import hashlib
 import json
+import os
 import pathlib
 import sys
 
@@ -23,6 +28,36 @@ ENTRY_FILES = [
 ]
 THIRD_PARTY = {"numpy", "pandas", "pyarrow", "scipy", "torch", "tokenizers", "ftfy", "pygments", "yaml", "transformers", "jinja2", "zstandard", "requests", "boto3", "botocore", "tqdm",
                "huggingface_hub", "datasets", "tree_sitter", "tree_sitter_language_pack", "vllm", "peft", "triton", "psutil", "pytest", "fsspec", "orjson", "xxhash", "regex", "sentencepiece", "safetensors"}
+
+
+# V2-PK-004: one profile per role: the entry files it starts, and the artifacts it needs before it may start paid work
+ROLES = {
+    "cpu-worker": {"entries": ["02-data-b/pipeline/stream_v1.py", "02-data-b/pipeline/general_to_part_v1.py", "02-data-b/pipeline/hub_to_part_v1.py",
+                               "01-data-a/pipeline/clean_job.py", "01-data-a/shards/shard_writer.py", "01-data-a/pipeline/finish_data_a.py"],
+                   "artifacts": ("dictionary", "encoder", "byte_table")},
+    "sft": {"entries": ["10-post-training/chat-format/render.py", "10-post-training/chat-format/splice_encode.py", "10-post-training/sft/convert.py"],
+            "artifacts": ("dictionary", "byte_table")},
+    "rl": {"entries": ["10-post-training/rl-loop/train.py"], "artifacts": ("dictionary", "byte_table")},
+    "trainer": {"entries": ["06-performance/dataio/mixture/loader.py"], "artifacts": ("dictionary", "byte_table")},
+}
+BYTE_TABLE_PIN = "5e8ba0108010c3c75944ad357e0763da610daf3d7240885ed3a0f08db58b1edb"
+
+
+def role_import_problems(role):
+    """Third-party packages imported at module level by the role's entry files that this interpreter cannot find."""
+    import importlib.util
+    out = []
+    for rel in ROLES[role]["entries"]:
+        path = TEAMS / rel
+        if not path.exists():
+            out.append(f"{rel}: file missing")
+            continue
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+            names = [a.name.split(".")[0] for a in node.names] if isinstance(node, ast.Import) else [node.module.split(".")[0]] if isinstance(node, ast.ImportFrom) and node.module and node.level == 0 else []
+            for n in names:
+                if n in THIRD_PARTY and importlib.util.find_spec(n) is None:
+                    out.append(f"{rel}: needs {n}, which is not installed here (role {role})")
+    return sorted(set(out))
 
 
 def sha256(p):
@@ -82,38 +117,110 @@ def pin_problems():
     return [] if pins["cleaner_sha256"] == got else [f"pins_v1.json cleaner_sha256 {pins['cleaner_sha256'][:12]} is not spec_v1_5/clean.py {got[:12]}"]
 
 
-def artifact_problems(dict_dir, encoder, bt_dir):
+def _digest(manifest):
+    body = {k: v for k, v in manifest.items() if k not in ("dictionary_sha256", "built_with_encoder_sha256")}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def dictionary_status(dict_dir, pin):
+    """The manifest's digest is recomputed from its body and every payload file it lists is hashed; a manifest alone is not a dictionary."""
+    if not dict_dir:
+        return "not_checked", []
+    root = pathlib.Path(dict_dir)
+    m = root / "MANIFEST.json"
+    if not m.is_file():
+        return "missing", ["no MANIFEST.json"]
+    manifest = json.loads(m.read_text())
+    problems = []
+    if _digest(manifest) != manifest.get("dictionary_sha256"):
+        problems.append("MANIFEST.json dictionary_sha256 is not the digest of its body")
+    if manifest.get("dictionary_sha256") != pin:
+        problems.append(f"dictionary_sha256 {str(manifest.get('dictionary_sha256'))[:12]}, pin {pin[:12]}")
+    files = manifest.get("files") or {}
+    if not files:
+        problems.append("the manifest lists no payload files: bytes cannot be verified")
+    for name, meta in sorted(files.items()):
+        f = root / name
+        if not f.is_file():
+            problems.append(f"payload {name} is missing")
+        elif sha256(f) != meta.get("sha256"):
+            problems.append(f"payload {name}: sha256 differs from the manifest")
+    return ("ok" if not problems else "changed"), problems
+
+
+def encoder_status(encoder, pin):
+    if not encoder:
+        return "not_checked", []
+    f = pathlib.Path(encoder)
+    if not f.is_file():
+        return "missing", [f"{encoder} is not a file"]
+    problems = []
+    got = sha256(f)
+    if got != pin:
+        problems.append(f"encoder sha256 {got[:12]}, pin {pin[:12]}")
+    if not os.access(f, os.X_OK):
+        problems.append("encoder is not executable")
+    magic = f.read_bytes()[:4]
+    want = {"darwin": [b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"], "linux": [b"\x7fELF"]}.get(sys.platform, [])
+    if want and magic not in want:
+        problems.append(f"encoder is not a {sys.platform} executable (magic {magic.hex()})")
+    return ("ok" if not problems else "changed"), problems
+
+
+def byte_table_status(bt_dir):
+    """The listing's own hash, then every table file the listing names, hashed (the checksum list alone is not the table)."""
+    if not bt_dir:
+        return "not_checked", []
+    listing = pathlib.Path(bt_dir) / "byte_table.sha256"
+    if not listing.is_file():
+        return "missing", ["no byte_table.sha256"]
+    problems = []
+    if sha256(listing) != BYTE_TABLE_PIN:
+        problems.append(f"byte_table.sha256 {sha256(listing)[:12]} is not the pin {BYTE_TABLE_PIN[:8]}")
+    named = 0
+    for ln in listing.read_text().splitlines():
+        parts = ln.split()
+        if len(parts) == 2 and len(parts[0]) == 64:
+            named += 1
+            f = listing.parent / parts[1]
+            if not f.is_file():
+                problems.append(f"table file {parts[1]} is missing")
+            elif sha256(f) != parts[0]:
+                problems.append(f"table file {parts[1]}: sha256 differs from the listing")
+    if not named:
+        problems.append("the listing names no table files")
+    return ("ok" if not problems else "changed"), problems
+
+
+def artifact_report(dict_dir, encoder, bt_dir):
     pins = json.loads((TEAMS / "02-data-b" / "pipeline" / "pins_v1.json").read_text())["pins"]
-    out = []
-    if encoder:
-        got = sha256(encoder) if pathlib.Path(encoder).is_file() else "missing"
-        if got != pins["encoder_sha256"]:
-            out.append(f"encoder sha256 {got[:12]}, pin {pins['encoder_sha256'][:12]}")
-    if dict_dir:
-        m = pathlib.Path(dict_dir) / "MANIFEST.json"
-        got = json.loads(m.read_text()).get("dictionary_sha256") if m.is_file() else "missing"
-        if got != pins["dictionary_sha256"]:
-            out.append(f"dictionary_sha256 {str(got)[:12]}, pin {pins['dictionary_sha256'][:12]}")
-    if bt_dir:
-        f = pathlib.Path(bt_dir) / "byte_table.sha256"
-        got = sha256(f) if f.is_file() else "missing"
-        if got != "5e8ba0108010c3c75944ad357e0763da610daf3d7240885ed3a0f08db58b1edb":
-            out.append(f"byte_table.sha256 {got[:12]} is not the pin 5e8ba010")
-    return out
+    return {"dictionary": dictionary_status(dict_dir, pins["dictionary_sha256"]), "encoder": encoder_status(encoder, pins["encoder_sha256"]),
+            "byte_table": byte_table_status(bt_dir)}
+
+
+def artifact_problems(dict_dir, encoder, bt_dir):
+    return [f"{k}: {p}" for k, (_, ps) in artifact_report(dict_dir, encoder, bt_dir).items() for p in ps]
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--registry", type=pathlib.Path)
+    ap.add_argument("--role", choices=sorted(ROLES))
     ap.add_argument("--dict-dir")
     ap.add_argument("--encoder")
     ap.add_argument("--byte-table-dir")
     a = ap.parse_args(argv)
-    problems = {"registry": registry_problems(a.registry), "imports": import_problems(), "pins": pin_problems(), "artifacts": artifact_problems(a.dict_dir, a.encoder, a.byte_table_dir)}
+    report = artifact_report(a.dict_dir, a.encoder, a.byte_table_dir)
+    problems = {"registry": registry_problems(a.registry), "imports": import_problems(), "pins": pin_problems(),
+                "artifacts": [f"{k}: {p}" for k, (_, ps) in report.items() for p in ps]}
+    if a.role:
+        problems["runtime"] = role_import_problems(a.role)
+        problems["artifacts"] += [f"{k}: required by role {a.role} and not given" for k in ROLES[a.role]["artifacts"] if report[k][0] == "not_checked"]
     held = sum(1 for r in csv.DictReader((a.registry or HERE / "source_registry_v1.csv").open(encoding="utf-8", newline="")) if r["status"] == "HELD_NO_ROUTE")
     ok = not any(problems.values())
-    checked = {"artifacts_checked": bool(a.dict_dir or a.encoder or a.byte_table_dir)}
-    print(json.dumps({"ok": ok, "held_no_route": held, **checked, **{k: v for k, v in problems.items()}}, indent=1))
+    scope = "source-scan" if not a.role else f"role:{a.role}"
+    print(json.dumps({"ok": ok, "scope": scope, "held_no_route": held, "artifacts": {k: v[0] for k, v in report.items()},
+                      **{k: v for k, v in problems.items() if k != "artifacts"}, "artifact_problems": problems["artifacts"]}, indent=1))
     return 0 if ok else 1
 
 
