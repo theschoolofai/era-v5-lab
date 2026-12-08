@@ -344,8 +344,8 @@ def main(argv=None):
                 index += 1
                 cur = new_shard(row)
             cur["docs"].append(doc)
-            src_file, src_row = source_identity(meta_col[k], source_col[k], part_path, row)
-            cur["rows"].append({"doc_id": doc_id, "input_part": part_path, "input_row": row, "source_file": src_file, "source_row": src_row, "n_tokens": n,
+            lineage = source_lineage(meta_col[k], source_col[k], part_path, row)
+            cur["rows"].append({"doc_id": doc_id, "input_part": part_path, "input_row": row, **lineage, "n_tokens": n,
                                 "n_chars": len(text), "n_bytes": len(normed.encode("utf-8")), "n_raw_bytes": len(text.encode("utf-8")),
                                 "lang_label": lang_col[k]})
             cur["total"] += n
@@ -460,22 +460,50 @@ def programming_language_of(pack_id, lane, language):
     return language if lane == "code" and language not in pack_table.CODE_LANGUAGE_NOT_ONE else None
 
 
-def source_identity(meta_json, source, part_path, row):
-    """(source_file, source_row) of a kept doc, from the part's own columns (PA-005): meta's "_part" (the file in the source
-    dataset) and "_row" (the doc's row in that file as the converter read it). A byte piece or a row-group sub-part adds
-    its piece to the file name, so the row is the row within the piece. A part without them (older converters) has
-    source_row None and the source column, else the input part, as its file."""
+LINEAGE_VERSION = 1   # the sidecar's lineage contract (audit V2, PA-003); a sidecar without a lineage_version column is a legacy one
+ATTR_KEYS = ("language", "license", "licenses", "path", "file_path", "content_id", "blob_id", "repo_name")   # an element's own fields kept per document
+
+
+def source_lineage(meta_json, source, part_path, row):
+    """The durable source locator of a kept doc, from the part's own columns (PA-005, PA-003 of audit V2). A dict with
+      source_file    the file in the source dataset (meta "_part"), with "#rgAAAA-BBBB" (row-group sub-part, "_row_groups") or "#pcNNNNNN"
+                     (byte piece, "_piece") added: the row restarts in every piece, so (source_file, source_row) names one source row
+      source_row     the doc's row in that file or piece as the converter read it (meta "_row"); None for a part without it
+      source_element the doc's place in the row's list when one row gives several docs (meta "_element_index"), else None
+      source_id      the source's own id (meta "_id"), else None
+      source_attrs   JSON of the element's own language, license, path and ids (ATTR_KEYS of meta "_element"), else None
+      source_family  the Hub dataset the part came from (the source column's "<hub_id> | <path>"), else None
+      lineage_version  LINEAGE_VERSION
+    A part without these (older converters) has source_row None and the source column, else the input part, as its file."""
     try:
         m = json.loads(meta_json) if meta_json else {}
     except ValueError:
         m = {}
     m = m if isinstance(m, dict) else {}
+
+    def whole(v):
+        return int(v) if isinstance(v, int) and not isinstance(v, bool) else None
     f = m.get("_part") or source or part_path
     rg = m.get("_row_groups")
     if isinstance(rg, list) and len(rg) == 2:
         f = f"{f}#rg{int(rg[0]):04d}-{int(rg[1]):04d}"
-    r = m.get("_row")
-    return f, (int(r) if isinstance(r, int) and not isinstance(r, bool) else None)
+    elif isinstance(m.get("_piece"), str) and m["_piece"]:
+        f = f"{f}#{m['_piece']}"
+    element = m.get("_element")
+    attrs = {k: element[k] for k in ATTR_KEYS if isinstance(element, dict) and k in element
+             and (isinstance(element[k], (str, int, float, bool)) or (isinstance(element[k], list) and all(isinstance(x, str) for x in element[k])))}
+    ident = m.get("_id")
+    return {"source_file": f, "source_row": whole(m.get("_row")), "source_element": whole(m.get("_element_index")),
+            "source_id": None if ident is None else str(ident),
+            "source_attrs": json.dumps(attrs, sort_keys=True, ensure_ascii=False) if attrs else None,
+            "source_family": source.split(" | ", 1)[0] if isinstance(source, str) and " | " in source else None,
+            "lineage_version": LINEAGE_VERSION}
+
+
+def source_identity(meta_json, source, part_path, row):
+    """(source_file, source_row) of a kept doc: the first two fields of source_lineage."""
+    lineage = source_lineage(meta_json, source, part_path, row)
+    return lineage["source_file"], lineage["source_row"]
 
 
 def finish(a, ctx, shard_id, cur, rows_end):
@@ -487,8 +515,10 @@ def finish(a, ctx, shard_id, cur, rows_end):
     write_payload(bin_path, np.concatenate(docs), ctx["spec"].vocab_size)
     stamp_tokenizer_sha(bin_path, ctx["tok_sha"])  # the file's own sha256, as in the manifest (also for --any-tokenizer; for a dictionary: its dictionary_sha256)
     np.save(idx_path, starts)
-    sidecar = pa.Table.from_pylist(rows)  # source_file and source_row (PA-005): small, no text; source_row is null when the part has none
-    sidecar = sidecar.set_column(sidecar.schema.get_field_index("source_row"), "source_row", sidecar["source_row"].cast(pa.int64()))
+    sidecar = pa.Table.from_pylist(rows)  # the source locator (PA-005, lineage v1): small, no text; a field is null when the part has none
+    for name, kind in (("source_row", pa.int64()), ("source_element", pa.int64()), ("source_id", pa.string()), ("source_attrs", pa.string()),
+                       ("source_family", pa.string()), ("lineage_version", pa.int32())):
+        sidecar = sidecar.set_column(sidecar.schema.get_field_index(name), name, sidecar[name].cast(kind))
     pq.write_table(sidecar, meta_path)
     publish_pipeline_record(ctx["run_file"], pipeline)  # the run's file, byte for byte: its sha256 is the manifest's cleaning_pipeline_sha256
     tpc = np.array([r["n_tokens"] / max(r["n_chars"], 1) for r in rows])

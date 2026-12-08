@@ -44,7 +44,9 @@ Written:
     url         the url column, or null
     text        the text, byte for byte (no normalisation)
     meta        JSON of the row's other top-level columns, "_id", "_row" (the row's place in the file), "_part": the Hub path and,
-                for a list element, "_element": its other fields
+                for a list element, "_element": its other fields and "_element_index": its place in the list; for a sub-part or a byte
+                piece of a big file, "_row_groups" ([first, last], as hub_to_part_v1) or "_piece" (pcNNNNNN): _row restarts in every piece
+                (the shard sidecar's lineage columns, audit V2 PA-003)
   {out}/claim.json, the part-claim-v1 clean_job.py --claim checks the part against: part, sha256, bytes, rows, plus source_rows
   (rows read), filtered_rows, repeated_rows (a text that is already in the part: clean_job refuses a doc_id twice, so the first
   copy is the row and later copies are counted here), and the settings the part was made with.
@@ -212,7 +214,8 @@ def iter_rows(path, suffix):
 # ---- the part ----------------------------------------------------------------------------------------------------------
 
 def documents(row, n, text_steps, text_spec, id_steps, id_spec, url_steps, url_spec, where):
-    """(text, id, url, element) of every document of one row: one, or one per element of the text path's list."""
+    """(text, id, url, element, index) of every document of one row: one, or one per element of the text path's list.
+    index is the element's place in that list (None when the text path has no list), kept in meta as _element_index (lineage, audit V2 PA-003)."""
     if text_spec == COMMIT_MODE:
         texts, cut = [commit_text(row, where)], None
     else:
@@ -237,7 +240,7 @@ def documents(row, n, text_steps, text_spec, id_steps, id_spec, url_steps, url_s
     for k, t in enumerate(texts):
         if not isinstance(t, str):
             raise Stop(f"{where}: the text ({text_spec}) is not a string")
-        yield t, ids[k], urls[k], (elements[k] if cut is not None and k < len(elements) else None)
+        yield t, ids[k], urls[k], (elements[k] if cut is not None and k < len(elements) else None), (k if cut is not None else None)
 
 
 def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column, lang_label, url_column=None, filters=(), meta_drop=(), heldout_names=(), max_text_bytes=0, revision=None):
@@ -292,7 +295,7 @@ def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column,
                     n_filtered += 1
                     continue
                 base = {k: v for k, v in row.items() if k != top_text and k not in meta_drop}
-                for text, ident, url, element in documents(row, i, text_steps, text_column, id_steps, id_column, url_steps, url_column, where):
+                for text, ident, url, element, element_index in documents(row, i, text_steps, text_column, id_steps, id_column, url_steps, url_column, where):
                     if max_text_bytes and len(text.encode("utf-8")) > max_text_bytes:
                         n_long += 1
                         continue
@@ -302,6 +305,13 @@ def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column,
                         continue
                     seen.add(doc_id)
                     meta = dict(base, _id=ident, _row=i, _part=hub_path)
+                    if mark:  # the piece this row was read from: _row restarts in every piece, so (_part, piece, _row) is the source row (audit V2, PA-003)
+                        if mark.group(1).startswith("rg"):
+                            meta["_row_groups"] = [int(mark.group(1)[2:6]), int(mark.group(1)[7:11])]   # the key hub_to_part_v1 writes
+                        else:
+                            meta["_piece"] = mark.group(1)
+                    if element_index is not None:   # the element of the row's list: with _row it names the source element
+                        meta["_element_index"] = element_index
                     if isinstance(element, dict):
                         meta["_element"] = {k: v for k, v in element.items() if text_steps[-1][0] != k}
                     cols["doc_id"].append(doc_id)

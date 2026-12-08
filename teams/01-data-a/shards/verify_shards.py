@@ -391,6 +391,9 @@ def check_shard(out, sid, m, ctx, bad, hashes):
             elif meta.num_rows != docs:
                 bad(sid, f"{files['sample_metadata_uri'].name}: {meta.num_rows:,} rows, doc_count is {docs:,}")
                 meta = None
+            else:
+                for problem in lineage_problems(meta, ctx["require_lineage"]):
+                    bad(sid, f"{files['sample_metadata_uri'].name}: lineage: {problem}")
         except Exception as e:  # not Parquet
             bad(sid, f"{files['sample_metadata_uri'].name} cannot be read ({type(e).__name__})")
     if meta is not None and idx is not None and meta.column("n_tokens").to_pylist() != np.diff(idx).tolist():
@@ -438,8 +441,56 @@ def check_document(sid, k, meta, tokens, idx, ctx, bad):
             bad(sid, f"document {k} ({doc_id}): n_bytes, n_raw_bytes are {have}, its text gives {want}")
 
 
+LINEAGE_VERSION = 1   # shard_writer.LINEAGE_VERSION: the sidecar's lineage contract (audit V2, PA-003)
+LINEAGE_COLUMNS = ("source_file", "source_row", "source_element", "source_id", "source_attrs", "source_family", "lineage_version")
+
+
+def lineage_problems(meta, required=False):
+    """What is wrong with a sidecar's lineage columns, as texts (at most a few per kind). A sidecar with no lineage_version column is a
+    legacy one: it passes, unless `required` (the release profile, --require-lineage), which also needs every column and, in every row,
+    a source_file, a source_row and a source_family. A sidecar that has the column is checked whether required or not: the version
+    must be LINEAGE_VERSION, source_file a non-empty text, source_row and source_element null or whole numbers of 0 or more,
+    source_id and source_family null or texts, source_attrs null or the JSON of an object."""
+    names = set(meta.column_names)
+    if "lineage_version" not in names:
+        return ["the sidecar has no lineage columns (a legacy sidecar), and the release profile requires them"] if required else []
+    out = [f"no {c} column" for c in LINEAGE_COLUMNS if c not in names]
+    if out:
+        return out
+    cols = {c: meta.column(c).to_pylist() for c in LINEAGE_COLUMNS}
+    for k in range(meta.num_rows):
+        found = []
+        if cols["lineage_version"][k] != LINEAGE_VERSION:
+            found.append(f"lineage_version {cols['lineage_version'][k]!r}, not {LINEAGE_VERSION}")
+        if not (isinstance(cols["source_file"][k], str) and cols["source_file"][k]):
+            found.append("source_file is not a non-empty text")
+        for c in ("source_row", "source_element"):
+            v = cols[c][k]
+            if v is not None and not (isinstance(v, int) and not isinstance(v, bool) and v >= 0):
+                found.append(f"{c} {v!r} is not a whole number of 0 or more")
+        for c in ("source_id", "source_family"):
+            if cols[c][k] is not None and not isinstance(cols[c][k], str):
+                found.append(f"{c} is not a text")
+        attrs = cols["source_attrs"][k]
+        if attrs is not None:
+            try:
+                good = isinstance(json.loads(attrs), dict)
+            except (TypeError, ValueError):
+                good = False
+            if not good:
+                found.append("source_attrs is not the JSON of an object")
+        if required:
+            found += [f"no {c}" for c in ("source_row", "source_family") if cols[c][k] is None]
+        if found:
+            out.append(f"row {k}: " + "; ".join(found))
+            if len(out) >= 3:
+                break
+    return out
+
+
 def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, spec, allow_no_header_sha=False,
-           final=None, f2_set=None, dictionary=None, encoder=None, threads=4, byte_table_folder=None, byte_table_sha256=None):
+           final=None, f2_set=None, dictionary=None, encoder=None, threads=4, byte_table_folder=None, byte_table_sha256=None,
+           require_lineage=False):
     """(problems, hashes). out: the shard folder; manifest: the run's pipeline_manifest.json (its final/ folder and F2 set);
     tokenizer: tokenizer.json; table: pack_table.json; summary: shards_summary.json as a dict, or None;
     spec: the ShardSpec (vocab size, EOS id, tokenizer sha256, optional special start) the shards must have;
@@ -447,7 +498,8 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
     folder whose summary was written with R5 (its settings record header_sha256_slots), where zeros are always named.
     hashes: {file name: sha256} of every .bin, .idx.npy and .docs.parquet it read.
     Streaming provenance (R7): manifest None, with final (the folder the parts are under) and f2_set (the pinned set the
-    shards must name) given instead; there is no run-level cleaning_pipeline.json to compare the shard folder's with."""
+    shards must name) given instead; there is no run-level cleaning_pipeline.json to compare the shard folder's with.
+    require_lineage: the release profile (audit V2, PA-003): every sidecar must carry the lineage columns of lineage_problems()."""
     from tokenizers import Tokenizer
     if manifest is None and (final is None or f2_set is None):
         raise ValueError("verify: give the run's manifest, or final and f2_set (streaming provenance)")
@@ -493,7 +545,8 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
            "tok_sha": tok_sha, "base_sha": base_sha if dictionary else tok_sha, "dictionary": bool(dictionary), "spec": spec, "tk": tk, "byte_table": byte_tab, "special": special, "final": Path(final) if final is not None else run / "final",
            "norm": tok.normalizer.normalize_str if tok.normalizer is not None else (lambda t: t),
            "f2_set": f2_set if f2_set is not None else next((s.get("set_sha256") for s in pm.get("stages", []) if s.get("stage") == "f2"), None),
-           "record_sha": sha256(record) if record.is_file() else None, "content": True, "allow_no_header_sha": allow_no_header_sha}
+           "record_sha": sha256(record) if record.is_file() else None, "content": True, "allow_no_header_sha": allow_no_header_sha,
+           "require_lineage": require_lineage}
     if ctx["record_sha"] is None:
         bad(None, f"{RECORD} is missing in {out}")
     elif run is not None and (run / RECORD).is_file() and sha256(run / RECORD) != ctx["record_sha"]:
@@ -566,6 +619,9 @@ def main(argv=None):
     byte_table.add_arguments(ap)
     add_spec_arguments(ap)
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
+    ap.add_argument("--require-lineage", action="store_true",
+                    help="the release profile: every sample metadata file must carry the lineage columns (source_file, source_row, source_family, ...); "
+                         "without it a legacy file passes, and a file that has them is checked either way")
     ap.add_argument("--allow-no-header-sha", action="store_true",
                     help="accept shards whose .bin header has no tokenizer sha256 in slots 3-10 (written before R5); "
                          "not in a folder whose summary was written with R5")
@@ -588,7 +644,7 @@ def main(argv=None):
     try:
         problems, _ = verify(a.out, None if streamed else a.manifest, a.tokenizer, a.pack_table, data, spec=spec_from_args(a),
                              allow_no_header_sha=a.allow_no_header_sha, dictionary=a.dictionary, encoder=a.encoder, threads=a.threads,
-                             byte_table_folder=a.byte_table, byte_table_sha256=a.byte_table_sha256, **stream)
+                             byte_table_folder=a.byte_table, byte_table_sha256=a.byte_table_sha256, require_lineage=a.require_lineage, **stream)
     except byte_table.ByteTableError as e:   # a wrong pin or a changed table: no shard is read
         sys.exit(f"verify_shards: {e}")
     for p in problems:

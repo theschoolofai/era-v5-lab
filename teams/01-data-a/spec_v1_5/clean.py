@@ -263,8 +263,8 @@ SCOPE = {
     "DB-B4-007": frozenset({"ind-ta-sangraha-v"}),  # indic B4, medicine 340
     "DB-B4-006": frozenset({"ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v"}),  # indic B4, medicine 342
     "DB-C6-001": frozenset({"ind-te-sangraha-v"}),  # indic C6, medicine 364
-    "DA-E3-005": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-java", "code-js-ts", "code-ling-coder-sqa", "code-opc-annealing", "code-python", "code-rust", "code-stack-v3", "code-swallow-code-v2", "en-dclm", "en-finephrase", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth", "en-smollm-cosmopedia-v2", "ind-as-fw2", "ind-as-indiccorp", "ind-as-sangraha-s", "ind-as-sangraha-u", "ind-as-sangraha-v", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-brx-fw2", "ind-brx-indiccorp", "ind-brx-sangraha-v", "ind-doi-fw2", "ind-doi-indiccorp", "ind-doi-sangraha-v", "ind-gom-fw2", "ind-gom-indiccorp", "ind-gom-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mai-fw2", "ind-mai-indiccorp", "ind-mai-sangraha-v", "ind-ml-fw2", "ind-mni-fw2", "ind-mni-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-ne-fw2", "ind-ne-indiccorp", "ind-ne-sangraha-s", "ind-ne-sangraha-u", "ind-ne-sangraha-v", "ind-or-fw2", "ind-pa-fw2", "ind-pa-indiccorp", "ind-pa-sangraha-s", "ind-pa-sangraha-u", "ind-pa-sangraha-v", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "math-open-web-math", "math-swallow-math-v2", "sci-finepdfs", "sci-pes2o"}),  # shared E3, medicine 365
-    "DA-F1-007": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-java", "code-js-ts", "code-ling-coder-sqa", "code-opc-annealing", "code-python", "code-rust", "code-stack-v3", "code-swallow-code-v2", "en-dclm", "en-finephrase", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth", "en-smollm-cosmopedia-v2", "ind-as-fw2", "ind-as-indiccorp", "ind-as-sangraha-s", "ind-as-sangraha-u", "ind-as-sangraha-v", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-brx-fw2", "ind-brx-indiccorp", "ind-brx-sangraha-v", "ind-doi-fw2", "ind-doi-indiccorp", "ind-doi-sangraha-v", "ind-gom-fw2", "ind-gom-indiccorp", "ind-gom-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mai-fw2", "ind-mai-indiccorp", "ind-mai-sangraha-v", "ind-ml-fw2", "ind-mni-fw2", "ind-mni-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-ne-fw2", "ind-ne-indiccorp", "ind-ne-sangraha-s", "ind-ne-sangraha-u", "ind-ne-sangraha-v", "ind-or-fw2", "ind-pa-fw2", "ind-pa-indiccorp", "ind-pa-sangraha-s", "ind-pa-sangraha-u", "ind-pa-sangraha-v", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "math-open-web-math", "math-swallow-math-v2", "sci-finepdfs", "sci-pes2o"}),  # shared F1, medicine 366
+    "DA-E3-005": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-java", "code-js-ts", "code-ling-coder-sqa", "code-nemotron-cc-code", "code-nemotron-code-v2", "code-opc-annealing", "code-python", "code-rust", "code-stack-v3", "code-swallow-code-v2", "de-fw2", "en-dclm", "en-finepdfs-edu", "en-finephrase", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth", "en-smollm-cosmopedia-v2", "es-fw2", "fr-fw2", "ind-as-fw2", "ind-as-indiccorp", "ind-as-sangraha-s", "ind-as-sangraha-u", "ind-as-sangraha-v", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-brx-fw2", "ind-brx-indiccorp", "ind-brx-sangraha-v", "ind-doi-fw2", "ind-doi-indiccorp", "ind-doi-sangraha-v", "ind-gom-fw2", "ind-gom-indiccorp", "ind-gom-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mai-fw2", "ind-mai-indiccorp", "ind-mai-sangraha-v", "ind-ml-fw2", "ind-mni-fw2", "ind-mni-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-ne-fw2", "ind-ne-indiccorp", "ind-ne-sangraha-s", "ind-ne-sangraha-u", "ind-ne-sangraha-v", "ind-or-fw2", "ind-pa-fw2", "ind-pa-indiccorp", "ind-pa-sangraha-s", "ind-pa-sangraha-u", "ind-pa-sangraha-v", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "math-nemotron-cc-math", "math-open-web-math", "math-swallow-math-v2", "sci-finepdfs", "sci-pes2o"}),  # shared E3, medicine 365
+    "DA-F1-007": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-java", "code-js-ts", "code-ling-coder-sqa", "code-nemotron-cc-code", "code-nemotron-code-v2", "code-opc-annealing", "code-python", "code-rust", "code-stack-v3", "code-swallow-code-v2", "de-fw2", "en-dclm", "en-finepdfs-edu", "en-finephrase", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth", "en-smollm-cosmopedia-v2", "es-fw2", "fr-fw2", "ind-as-fw2", "ind-as-indiccorp", "ind-as-sangraha-s", "ind-as-sangraha-u", "ind-as-sangraha-v", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-brx-fw2", "ind-brx-indiccorp", "ind-brx-sangraha-v", "ind-doi-fw2", "ind-doi-indiccorp", "ind-doi-sangraha-v", "ind-gom-fw2", "ind-gom-indiccorp", "ind-gom-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mai-fw2", "ind-mai-indiccorp", "ind-mai-sangraha-v", "ind-ml-fw2", "ind-mni-fw2", "ind-mni-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-ne-fw2", "ind-ne-indiccorp", "ind-ne-sangraha-s", "ind-ne-sangraha-u", "ind-ne-sangraha-v", "ind-or-fw2", "ind-pa-fw2", "ind-pa-indiccorp", "ind-pa-sangraha-s", "ind-pa-sangraha-u", "ind-pa-sangraha-v", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "math-nemotron-cc-math", "math-open-web-math", "math-swallow-math-v2", "sci-finepdfs", "sci-pes2o"}),  # shared F1, medicine 366
     "f1_rule.py": frozenset({"cadj-commits", "code-cpp", "code-go", "code-java", "code-js-ts", "code-python", "code-rust", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-sa-fw2", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "sci-finepdfs"}),  # the shared F1, spec_v1/tools/f1_rule.py: code, math, sci, indic packs, and e-mail addresses only on cadj-commits, last
 }
 
@@ -287,7 +287,8 @@ def _code_a1_001():
     import re
 
     def remove_bom_characters(text: str) -> str:
-        return text.replace("\ufeff", "")
+        # audit V2, PA-002: only a BOM that starts the file is a byte-order mark; one inside a string literal is content and stays
+        return text.lstrip("\ufeff")
 
 
     def _std(out, text):
@@ -331,10 +332,10 @@ def _code_a2_007():
     SOURCE = "code-go"  # pack whose medicine this came from
     import re
 
-    CTRL = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f]")
-
+    # audit V2, PA-002: a control character (a vertical tab, say) can sit inside a valid string literal, so removing it changes the program.
+    # Only the line ends are normalised (the Python tokenizer reads CR and CRLF as LF as well); control characters stay.
     def medicine_a2(doc):
-        t = CTRL.sub("", doc["text"].replace("\r\n", "\n").replace("\r", "\n"))
+        t = doc["text"].replace("\r\n", "\n").replace("\r", "\n")
         return ("fix" if t != doc["text"] else "keep", t)
 
 
@@ -14441,6 +14442,7 @@ _ID = {make: rid for rid, make in _RULE.items()}
 # Rules switched off by decision (audit of 7 Dec 2026, findings PA-002, PA-003, PA-004, PA-008): each one removed or rewrote valid content
 # in a reproducible case. The sources are clean and the cleanup budget is small, so ambiguous text is kept, not repaired.
 DISABLED_RULES = frozenset({
+    "DA-A4-002",  # code (audit V2, PA-002): the // plus U+FFFD strip removed the closing quote of a Python string; no way to tell a comment from a literal
     "DA-A6-001",  # code: homoglyph repair merged two distinct identifiers (a Cyrillic 'a' in one of them) and changed program output
     "DA-B4-001",  # math: double-brace template cleanup deleted the set {{ x }} from a nested-set sentence
     "DA-D3-005",  # math: line surgery removed a non-Latin problem premise and kept the English solution
@@ -14646,11 +14648,29 @@ class UnknownPackError(ValueError):
     """A document's pack_id, or a pack in a list, is not in the cleaner's table (_FAMILY)."""
 
 
+# Admission (audit V2, PA-001): a pack in the table must also run the shared cards, not only be a family member. Every pack runs the shared
+# secret mask (DA-E3-005) and the shared e-mail mask (DA-F1-007); a pack outside both SCOPE sets would be "cleaned" with zero rules.
+REQUIRED_SHARED_RULES = ("DA-E3-005", "DA-F1-007")
+NO_CLEAN_PACKS = frozenset()  # an explicit, approved no-clean policy would list its packs here; none is approved
+
+
+def packs_missing_required_rules(packs=None):
+    """The packs of the table (or of `packs`) that some REQUIRED_SHARED_RULES scope does not hold, and that no no-clean policy covers."""
+    return sorted((p for p in (_FAMILY if packs is None else packs) if p in _FAMILY and p not in NO_CLEAN_PACKS
+                   and not all(p in SCOPE[r] for r in REQUIRED_SHARED_RULES)), key=str)
+
+
 def check_packs(packs):
-    """Raise UnknownPackError if any pack is missing from the cleaner's table; a runner calls this before it starts."""
+    """Raise UnknownPackError if any pack is missing from the cleaner's table, or is in it without the required shared rules;
+    a runner calls this before it starts."""
+    packs = list(packs)
     unknown = sorted({p for p in packs if p not in _FAMILY}, key=str)
     if unknown:
         raise UnknownPackError(f"{len(unknown)} pack(s) not in the cleaner's table: {', '.join(map(str, unknown))}")
+    bare = packs_missing_required_rules(packs)
+    if bare:
+        raise UnknownPackError(f"{len(bare)} pack(s) in the cleaner's table run no shared rule ({', '.join(REQUIRED_SHARED_RULES)} are not scoped to them): "
+                               f"{', '.join(map(str, bare))}")
 
 
 def clean(doc):

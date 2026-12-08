@@ -167,6 +167,11 @@ def refuse_unknown_packs(shards):
         raise JobError(f"{len(unknown)} pack(s) of the manifest are not in the cleaner's table ({clean.__file__}): "
                        + '; '.join(f'{pack} ({len(parts)} part(s))' for pack, parts in sorted(unknown.items()))
                        + ". Register them in the cleaner and pin its new sha256, or take them out of the manifest.")
+    # a pack in the table must also run the shared cards (audit V2, PA-001); a cleaner without the check is an older one
+    bare = set(getattr(clean, 'packs_missing_required_rules', lambda packs: [])({shard['pack_id'] for shard in shards}))
+    if bare:
+        raise JobError(f"{len(bare)} pack(s) of the manifest are in the cleaner's table ({clean.__file__}) but run none of its shared rules "
+                       f"({', '.join(clean.REQUIRED_SHARED_RULES)}): {', '.join(sorted(bare))}. Scope them in the cleaner and pin its new sha256.")
 
 
 @cache

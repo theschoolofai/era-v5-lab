@@ -2565,7 +2565,7 @@ class DoneRecord(Base):
         """Lab 6, section 4: "A part whose manifest names a different pin is refused." pins_v1.json holds the full values
         of cleaner 1.3 and the frozen p1536 tokenizer; main() gives done_record() them, so another value, or a cleaner
         that is not recorded, leaves the part without a done marker (exit 1), with nothing uploaded."""
-        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "781e71dc", "tokenizer_sha256": "e6b93a93", "dictionary_sha256": "12940dda", "encoder_sha256": "f88045b1"})
+        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "caabce25", "tokenizer_sha256": "e6b93a93", "dictionary_sha256": "12940dda", "encoder_sha256": "f88045b1"})
         m = self.tmp / "m"
 
         def manifests(cleaner=CLEANER, tokenizer=TOK):
@@ -2578,12 +2578,12 @@ class DoneRecord(Base):
                 p.write_text(json.dumps(d))
             return m
         self.assertEqual(_done_record(manifests(), COMMIT, PINS)["pins"]["cleaner_sha256"], CLEANER)
-        with self.assertRaisesRegex(sv.PinsMissing, r"cleaner_sha256 cccccccccccc, but the run pins 781e71dcb389 \(pins_v1"):
+        with self.assertRaisesRegex(sv.PinsMissing, r"cleaner_sha256 cccccccccccc, but the run pins caabce257478 \(pins_v1"):
             _done_record(manifests(cleaner="c" * 64), COMMIT, PINS)
         with self.assertRaisesRegex(sv.PinsMissing, r"tokenizer_sha256 aaaaaaaaaaaa, but the run pins e6b93a93a605"):
             _done_record(manifests(tokenizer="a" * 64), COMMIT, PINS)
         (manifests() / self.PART).unlink()  # shard manifests only: no cleaner recorded
-        with self.assertRaisesRegex(sv.PinsMissing, "cleaner_sha256: not recorded, the run pins 781e71dcb389"):
+        with self.assertRaisesRegex(sv.PinsMissing, "cleaner_sha256: not recorded, the run pins caabce257478"):
             _done_record(m, COMMIT, PINS)
         self.assertEqual(_done_record(manifests(cleaner="c" * 64), COMMIT)["pins"]["cleaner_sha256"], "c" * 64)  # no `expected`
         st = self.tmp / "stages.json"
@@ -2593,7 +2593,7 @@ class DoneRecord(Base):
                 "--script-commit", COMMIT]
         bad_file = self.tmp / "bad" / "pins_v1.json"
         bad_file.parent.mkdir()
-        bad_file.write_text(json.dumps({"pins": dict(PINS, cleaner_sha256="781e71dc")}))  # a prefix, not a full sha256
+        bad_file.write_text(json.dumps({"pins": dict(PINS, cleaner_sha256="caabce25")}))  # a prefix, not a full sha256
         err = io.StringIO()
         with unittest.mock.patch.object(sv, "done_record", _done_record), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
@@ -2604,7 +2604,7 @@ class DoneRecord(Base):
             self.assertEqual(_main(args), 1)  # the run: every part fails
         self.assertEqual(self.done(), [])
         self.assertFalse((self.tmp / "corpus" / "shared" / "out").exists())
-        self.assertIn("cleaner_sha256 cccccccccccc, but the run pins 781e71dcb389",
+        self.assertIn("cleaner_sha256 cccccccccccc, but the run pins caabce257478",
                       self.store.get_json(f"state/{self.parts[0]['part']}.json")["error"])
 
     @unittest.skipUnless(subprocess.run(["git", "--version"], capture_output=True).returncode == 0
@@ -2664,10 +2664,10 @@ class PinsFollowUp(Base):
     def test_a_done_marker_with_other_pins_stops_the_run_before_any_claim(self):
         self.mark_done(dict(PINS, cleaner_sha256="c" * 64))  # done under another cleaner (say v1.3, the run pins v1.4)
         with self.assertRaisesRegex(sv.StorePinsRefused, r"3 done marker\(s\) made with other pins than pins_v1.json: "
-                                    r"ind-xx-fw2.* \(cleaner_sha256 cccccccccccc, the run pins 781e71dcb389\).*new store"):
+                                    r"ind-xx-fw2.* \(cleaner_sha256 cccccccccccc, the run pins caabce257478\).*new store"):
             self.run_once(expected=PINS)
         self.mark_done({})  # a marker without pins (a rehearsal before Lab 6)
-        with self.assertRaisesRegex(sv.StorePinsRefused, "cleaner_sha256 not recorded, the run pins 781e71dcb389; "
+        with self.assertRaisesRegex(sv.StorePinsRefused, "cleaner_sha256 not recorded, the run pins caabce257478; "
                                     "dictionary_sha256 not recorded, the run pins 12940ddad79d; "
                                     "encoder_sha256 not recorded, the run pins f88045b11fb7; tokenizer_sha256 not recorded"):
             self.run_once(expected=PINS)
