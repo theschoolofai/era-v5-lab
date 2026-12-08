@@ -1,6 +1,6 @@
 # Run report: Background and Related Work (first draft)
 
-**Date:** 7 Dec 2026
+**Date:** 9 Dec 2026
 **Owner of this section:** Release, with Data A, Tokenizer, KE2, Architecture and Post-training
 **Outline:** `report/report_outline.md`
 
@@ -34,10 +34,45 @@ The trials used [Apache Parquet](https://parquet.apache.org/docs/file-format/) f
 
 #### Exact and near-duplicate detection
 
+Training text can hold the same document more than once. A page can be copied to several sites, or a source can be released in several versions.
+This part describes the methods that Data A built and tested to find such copies.
+Training Data records which of them the streamed run applies.
+
 Data A implemented exact matching on hashed, normalised text.
-It also implemented MinHash sketches for document similarity and locality-sensitive hashing (LSH) to find candidate pairs.
-See [On the Resemblance and Containment of Documents](https://www.cs.princeton.edu/courses/archive/spring13/cos598C/broder97resemblance.pdf) and [Approximate Nearest Neighbors](https://dspace.mit.edu/entities/publication/5351a372-aa4f-46f1-946a-7eb422f243cf).
-Training Data records which stages the streamed run used.
+Documents are exact copies when a standard cryptographic hash of their normalised text is equal.
+The normalisation removes control characters and folds case, [Unicode compatibility forms](https://www.unicode.org/reports/tr15/) and white space.
+It is used for matching only, and the stored text does not change.
+
+For near copies, Data A compared the sets of overlapping word windows, called shingles, of the documents in a pair.
+The Jaccard similarity of a pair is the number of shingles in both documents, divided by the number of shingles in either.
+Broder introduced this resemblance measure and the MinHash sketch that estimates it.
+Data A set a threshold for each family of documents: prose, code and mathematics.
+Code is compared on lexer tokens. Mathematics must also match its numbers. A pair that mixes families must pass the rules of both.
+Prose below a minimum length is matched exactly only.
+
+Comparing every pair of documents exactly is too slow at corpus scale. Data A therefore also implemented MinHash sketches and locality-sensitive hashing (LSH).
+LSH splits each sketch into bands. A pair becomes a candidate when any band of their sketches is equal.
+See [On the Resemblance and Containment of Documents](https://www.cs.princeton.edu/courses/archive/spring13/cos598C/broder97resemblance.pdf), [Approximate Nearest Neighbors](https://dspace.mit.edu/entities/publication/5351a372-aa4f-46f1-946a-7eb422f243cf) and [Mining of Massive Datasets](http://www.mmds.org/).
+MinHash and LSH only choose candidates. The exact Jaccard similarity and the rules above decide every pair.
+On a cleaned sample, the first band setting found every qualifying pair that the exact method found. The count of pairs is [number: waiting for TSAI].
+A later setting that cut the number of candidates missed a qualifying pair, and the document of that pair was still removed through its cluster.
+
+Qualifying pairs are joined into clusters, and a priority list picks the survivor of each cluster.
+The list prefers a held-out copy first. Then it prefers a copy in a pack with a usable licence, a copy with a source address and the longer copy.
+The pack order breaks any tie that remains.
+Data A's code never rewrites the data. It writes a remove list and a log, so each removal can be reversed.
+
+Data A later moved the sketches into the cleaning pass. Each part writes its signature files, and one global job reads only those files and writes one drop list.
+No shard is rewritten. The loader leaves out the listed documents when it reads the shards.
+A sharded version of the global job splits the work by signature bucket and by lane, so no step holds the whole corpus in memory.
+It removes near copies within each lane and exact copies across all lanes. In the form built, its jobs run on one machine.
+Data A tested these jobs on parts of a sample, on the full sample and on small rehearsal stores.
+The sizes for a full first run are estimates and not measurements at scale.
+
+A translation shares no hash and almost no word windows with its source, so these methods cannot find it.
+Data A built a separate cross-language method. It finds candidates with the multilingual sentence encoder [LaBSE](https://arxiv.org/abs/2007.01852) and confirms a pair by aligning sentences.
+Data A checked the encoder on known translation pairs before it used the method.
+For the November batch corpus, removal was switched on for the Hindi and English pair only, where a train document translates a held-out one.
 
 #### Tokenisation and shard writing
 
