@@ -17,7 +17,7 @@ This section records the model licence, the lab's dataset licence policy and att
 
 The Post-training team maintains the shared licence table in the public repository (`teams/10-post-training/licences/licence_table.md`).
 The table covers foundation pre-training data, supervised fine-tuning data, reinforcement learning data and evaluation-only datasets.
-It also lists helper models that run inside the data pipeline (`#625`).
+It also lists helper models that run inside the data pipeline (`#634`).
 Every dataset row records the source, the language, the stated licence, any generator model and the current decision.
 
 A platform licence tag on its own does not clear a dataset for training.
@@ -43,8 +43,9 @@ Each upstream repository or web page keeps its own terms where noted in the lice
 ### Post-training data attribution and share-alike obligations
 
 The Post-training team tracks attribution and share-alike terms for every admitted instruction, reasoning, tool-use and code dataset.
-Datasets under CC-BY-SA require attribution and share-alike compliance when used in training.
-The licence table records each candidate source, its generator model and its share-alike or attribution notice.
+The licence table records CC-BY-SA datasets as allowed, CC-BY-SA with attribution.
+TSAI decides what each notice means for the model licence.
+The licence table also records each candidate source, its generator model and its share-alike or attribution notice.
 [text: waiting for TSAI. The final list of admitted post-training datasets and required attribution notices goes here after TSAI freezes the post-training mix]
 
 ### Limits of the licence record
@@ -71,9 +72,9 @@ How to fill it:
 
 | Part | Owner team | Source | Lead OK |
 |---|---|---|---|
-| Licence policy, post-training attribution and limits | Post-training | `teams/10-post-training/licences/licence_table.md`, `teams/10-post-training/licences/README.md`, `#625`, `#1506` | Post-training: no |
+| Licence policy, post-training attribution and limits | Post-training | `teams/10-post-training/licences/licence_table.md`, `teams/10-post-training/licences/README.md`, `#634`, `#1506` | Post-training: no |
 | Pre-training general text and code attribution | Data A | `teams/01-data-a/data_card_v1.md` (placeholder pending final staged corpus) | Data A: no |
-| Indian-language and code-adjacent attribution | Data B | `teams/02-data-b/model_card/licence_attribution.md` (`#525`, `#782`) | Data B: no |
+| Indian-language and code-adjacent attribution | Data B | `teams/02-data-b/model_card/licence_attribution.md` (`#866`) | Data B: no |
 | Model release licence | Release, TSAI | Waits for TSAI approval | Release: no |
 
 - [ ] The text names teams only, and no person

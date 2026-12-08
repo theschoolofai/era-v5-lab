@@ -43,17 +43,18 @@ The Post-training team's code covers supervised fine-tuning (SFT), reinforcement
 Others published each of these methods before this lab began.
 
 Supervised fine-tuning adapts a base language model to follow instructions and structured chat formats by training on prompt and response examples.
-Published instruction-tuning work such as FLAN and InstructGPT established this stage as the standard bridge from pre-training to assistant behaviour.
+Published instruction-tuning work established this stage as the standard bridge from pre-training to assistant behaviour: [FLAN](https://arxiv.org/abs/2109.01652) and [InstructGPT](https://arxiv.org/abs/2203.02155).
 In this lab, SFT also tests forgetting on held-out pre-training slices alongside chat turn closure.
 
 Reinforcement learning with verifiable rewards (RLVR) updates a model using automated checks, such as unit tests for code or exact graders for maths.
-Group-relative policy optimisation methods, including GRPO, Dr. GRPO, RLOO and GSPO, score multiple completions per prompt without a separate critic network.
+Group-relative policy optimisation scores multiple completions per prompt without a separate critic network.
+The lab's loop implements [GRPO](https://arxiv.org/abs/2402.03300), [Dr. GRPO](https://arxiv.org/abs/2503.20783), [RLOO](https://arxiv.org/abs/2402.14740) and [GSPO](https://arxiv.org/abs/2507.18071).
 Each method normalises rewards across completions from the same prompt and updates the policy toward higher-scoring responses.
 Published RL reports also study stability controls, such as keeping routing parameters fixed or replaying rollout paths during policy updates.
 
-Deletion Tuning adapts a pretrained model by learning binary weight masks over targeted linear layers instead of changing raw weights.
+Deletion Tuning ([The Surprising Effectiveness of Deleting Weights in LLM Post-Training](https://arxiv.org/abs/2611.10866)) adapts a pretrained model by learning binary weight masks over linear layers.
 During training, continuous gate logits modulate weights smoothly, and at evaluation time the hard mask bakes directly into standard linear layers.
-This lab implements Deletion Tuning from the published open-source reference alongside full-parameter fine-tuning so both methods can be compared directly.
+This lab ports the official code repository ([agentic-learning-ai-lab/deleting-weights](https://github.com/agentic-learning-ai-lab/deleting-weights), pinned commit `94f0340e`) alongside full-parameter fine-tuning so both methods can be compared directly.
 
 ### Position of this work
 
