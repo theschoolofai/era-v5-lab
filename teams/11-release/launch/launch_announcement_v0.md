@@ -44,7 +44,7 @@ public pull requests. Never link to the CAP chat. Chat links are internal.
 
 How to fill it:
 
-1. Each team lead gives an OK on the line about their team in a pull request comment (`OK @handle`), or sends a
+1. Each team lead gives an OK on the line about their team in a pull request comment (`lead OK`), or sends a
    new line.
 2. Edit each new line only for style, and send the edit back to the writer.
 3. Monitoring sends the dashboard link after TSAI approves the dashboard.

@@ -51,7 +51,7 @@ public pull requests. Never link to the CAP chat. Chat links are internal.
 How to fill it:
 
 1. The lead of each team in the Source column gives an OK on the sentences in a pull request comment
-   (`OK @handle`), or sends a new sentence.
+   (`lead OK`), or sends a new sentence.
 2. Edit each new sentence only for style, and send the edit back to the writer.
 3. TSAI names the run for the explaining panel and says what kind of run it is. For example: "the second dry run,
    a short test of the whole training setup before the main training run".

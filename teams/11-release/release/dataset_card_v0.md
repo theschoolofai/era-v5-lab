@@ -113,7 +113,7 @@ pretty_name: "[waiting for TSAI, the name]"
 ## Review record (remove this section before publishing)
 
 This record is public, like the rest of the pull request. Put only public facts in it. The lead of each owner team
-gives an OK on its section in a pull request comment (`OK @handle`).
+gives an OK on its section in a pull request comment (`lead OK`).
 
 | Section | Owner team | Source | Lead OK |
 |---|---|---|---|

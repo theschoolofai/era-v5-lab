@@ -601,7 +601,7 @@ How to fill it:
 
 1. The owner team writes the text of its section, in its own folder or in a pull request comment.
 2. Release pastes the text into its section and edits it only for style. Release sends the edit back to the writer.
-3. The lead of each owner team gives an OK on the text in a pull request comment (`OK @handle`).
+3. The lead of each owner team gives an OK on the text in a pull request comment (`lead OK`).
 4. Write `[number: waiting for TSAI]` for any number that TSAI has not approved yet.
 5. Run `python teams/11-release/style/check_style.py <this file> --numbers` and clear every error.
 6. Update the status of the section in `model_card_outline.md`.
