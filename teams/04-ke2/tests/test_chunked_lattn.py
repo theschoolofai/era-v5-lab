@@ -81,19 +81,55 @@ def test_chunked_mix_preserves_outputs_and_gradients(dtype, n_heads, per_slice_n
         torch.testing.assert_close(actual_grad, expected_grad, rtol=tolerance, atol=tolerance)
 
 
+SETTINGS = {"n_heads": 1, "per_slice_norm": False, "recompute": False}  # test values; the function has no defaults
+
+
 def test_chunked_mix_rejects_invalid_inputs():
     x = torch.randn(1, 4, 8)
     delta = torch.randn_like(x)
     with pytest.raises(ValueError, match="positive"):
-        chunked_lattn_mix(x, [delta], _reference_mix, 0)
+        chunked_lattn_mix(x, [delta], _reference_mix, 0, **SETTINGS)
     with pytest.raises(ValueError, match="at least one"):
-        chunked_lattn_mix(x, [], _reference_mix, 2)
+        chunked_lattn_mix(x, [], _reference_mix, 2, **SETTINGS)
     with pytest.raises(ValueError, match="same shape"):
-        chunked_lattn_mix(x, [delta[:, :-1]], _reference_mix, 2)
+        chunked_lattn_mix(x, [delta[:, :-1]], _reference_mix, 2, **SETTINGS)
+
+
+@pytest.mark.parametrize("missing", sorted(SETTINGS))
+def test_heads_norm_and_recompute_have_no_default(missing):
+    """TSAI's rule (6 Dec): n_heads is a stage value, given by the caller; recompute is the switch R1 measures."""
+    x = torch.randn(1, 4, 8)
+    given = {k: v for k, v in SETTINGS.items() if k != missing}
+    with pytest.raises(TypeError, match=missing):
+        chunked_lattn_mix(x, [x], _reference_mix, 2, **given)
+
+
+def _backward_nodes(output):
+    names, seen, todo = [], set(), [output.grad_fn]
+    while todo:
+        node = todo.pop()
+        if node is None or node in seen:
+            continue
+        seen.add(node)
+        names.append(type(node).__name__)
+        todo.extend(fn for fn, _ in node.next_functions)
+    return names
+
+
+@pytest.mark.parametrize("recompute", [False, True])
+def test_each_tensor_is_split_once_not_sliced_per_chunk(recompute):
+    """A slice per chunk costs a full-size zero gradient per chunk and delta in the backward; one split per tensor
+    concatenates the chunk gradients once."""
+    base = [torch.randn(1, 13, 8, requires_grad=True) for _ in range(4)]
+    output = chunked_lattn_mix(base[0], base[1:], _reference_mix, 4, n_heads=1, per_slice_norm=False,
+                               recompute=recompute)
+    names = _backward_nodes(output)
+    assert "SliceBackward0" not in names
+    assert names.count("SplitBackward0") == len(base)
 
 
 def test_chunked_mix_handles_empty_sequence():
     x = torch.empty(2, 0, 8, requires_grad=True)
-    result = chunked_lattn_mix(x, [x], _reference_mix, 4)
+    result = chunked_lattn_mix(x, [x], _reference_mix, 4, **SETTINGS)
     assert result.shape == x.shape
     assert result.numel() == 0
