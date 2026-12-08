@@ -170,6 +170,19 @@ def committed_manifests(store, is_manifest):
         if want is None or want[1] != payload[1]:
             problems.append(f"{part}: {key} names a payload the done marker does not list with the same sha256")
             continue
+        # V4-LD-002: the index the loader reads (index_uri, default <shard_id>.idx.npy) is a required dependency: it must be listed by the same
+        # committed attempt folder, with the manifest's own index_sha256. A file the receipt does not list is never part of the dataset.
+        index_uri = m.get("index_uri") or f"{m.get('shard_id') or Path(key).stem}.idx.npy"
+        if Path(index_uri).name != index_uri:
+            problems.append(f"{part}: {key} names an index outside its committed attempt folder ({index_uri})")
+            continue
+        iwant = listed.get(f"{Path(key).parent.as_posix()}/{index_uri}")
+        if iwant is None:
+            problems.append(f"{part}: {key} names an index ({index_uri}) the done marker does not list")
+            continue
+        if not m.get("index_sha256") or iwant[1] != m.get("index_sha256"):
+            problems.append(f"{part}: {key} names an index whose sha256 differs from the one the done marker lists")
+            continue
         found.append(path)
     if problems:
         raise StoreLayoutError("; ".join(problems[:5]) + (f"; and {len(problems) - 5} more" if len(problems) > 5 else ""))

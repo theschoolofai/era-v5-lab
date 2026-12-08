@@ -227,3 +227,55 @@ def test_v3_ld002_loader_and_ledger_resolve_the_same_manifests(tmp_path):
     ledger_ids = sorted(m["shard_id"] for m in tl.read_manifests(store))
     loader_ids = sorted(json.loads(p.read_text())["shard_id"] for p in sh.find_manifests(store))
     assert ledger_ids == loader_ids and "zz-train-000009" not in loader_ids
+
+
+# ---- V4-LD-002: the index of a shard is a required, listed dependency of its manifest ---------------------------------------------------
+def _marker(store):
+    return store / "done" / f"{PART}.json"
+
+
+def test_v4_ld002_a_valid_receipt_with_binary_manifest_and_index_loads(tmp_path):
+    store, win = make_store(tmp_path)
+    assert read(store)
+
+
+def test_v4_ld002_an_index_the_receipt_does_not_list_refuses_before_the_loader(tmp_path):
+    store, win = make_store(tmp_path)
+    _rewrite(store, lambda d: d.update(outputs=[o for o in d["outputs"] if not o["key"].endswith(".idx.npy")]))
+    with pytest.raises(ValueError, match="index"):
+        sh.find_manifests(store)
+    with pytest.raises(ValueError, match="index"):
+        read(store)
+
+
+def test_v4_ld002_a_conflicting_index_hash_refuses(tmp_path):
+    store, win = make_store(tmp_path)
+    _rewrite(store, lambda d: [o.update(sha256="0" * 64) for o in d["outputs"] if o["key"].endswith(".idx.npy")])
+    with pytest.raises(ValueError, match="sha256"):
+        sh.find_manifests(store)
+
+
+def test_v4_ld002_an_index_outside_the_committed_attempt_refuses(tmp_path):
+    store, win = make_store(tmp_path)
+    man = sorted(win.glob("*-train-*.json"))[0]
+    m = json.loads(man.read_text())
+    m["index_uri"] = f"../{LOSE}/{m['shard_id']}.idx.npy"
+    man.write_text(json.dumps(m))
+    _rewrite(store, lambda d: [o.update(bytes=man.stat().st_size, sha256=hashlib.sha256(man.read_bytes()).hexdigest()) for o in d["outputs"] if o["key"].endswith(man.name)])
+    with pytest.raises(ValueError, match="outside"):
+        sh.find_manifests(store)
+
+
+def test_v4_ld002_a_fresh_mirror_copied_only_from_the_receipt_objects_loads_the_same_documents(tmp_path):
+    import shutil
+    store, win = make_store(tmp_path)
+    mirror = tmp_path / "mirror"
+    (mirror / "done").mkdir(parents=True)
+    shutil.copy(_marker(store), mirror / "done" / _marker(store).name)
+    for o in json.loads(_marker(store).read_text())["outputs"]:      # only what the receipt lists
+        dst = mirror / o["key"]
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(store / o["key"], dst)
+    a, b = read(store), read(mirror)
+    assert [s.shard_id for s in a] == [s.shard_id for s in b] and a
+    assert [(s.token_count, s.doc_count) for s in a] == [(s.token_count, s.doc_count) for s in b]
