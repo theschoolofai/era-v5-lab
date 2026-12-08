@@ -19,7 +19,8 @@ ROWS = [{"step": i, "optimizer_stepped": True, "tokens": 100, "sampled_tokens": 
 
 
 def test_no_update_no_target_or_no_memory_is_an_incomplete_run_not_a_profile():
-    assert np_.counts_from_steps(ROWS) == {"updates": 3, "accepted_target_tokens": 300, "peak_memory_gib": 3.5}
+    assert np_.counts_from_steps(ROWS) == {"updates": 3, "accepted_target_tokens": 300, "peak_memory_gib": 3.5,
+                                                    "peak_memory_kind": "device allocator"}
     with pytest.raises(np_.ProfileError, match="update"):
         np_.counts_from_steps([{**r, "optimizer_stepped": False, "tokens": 0} for r in ROWS])
     with pytest.raises(np_.ProfileError, match="target"):
@@ -28,6 +29,15 @@ def test_no_update_no_target_or_no_memory_is_an_incomplete_run_not_a_profile():
         np_.counts_from_steps([{k: v for k, v in r.items() if k != "peak_torch_gb"} for r in ROWS])
     with pytest.raises(np_.ProfileError, match="step"):
         np_.counts_from_steps([])
+
+
+def test_a_run_without_device_memory_may_use_a_measured_process_peak_and_says_so():
+    no_dev = [{k: v for k, v in r.items() if k != "peak_torch_gb"} for r in ROWS]
+    c = np_.counts_from_steps(no_dev, process_peak_gib=7.25)
+    assert c["peak_memory_gib"] == 7.25 and c["peak_memory_kind"] == "process resident set"
+    assert np_.counts_from_steps(ROWS, process_peak_gib=7.25)["peak_memory_kind"] == "device allocator"
+    with pytest.raises(np_.ProfileError, match="memory"):
+        np_.counts_from_steps(no_dev, process_peak_gib=0)
 
 
 def write_run(out: Path, outer: float, config_s: float = 36.0):
@@ -91,7 +101,8 @@ def test_the_job_times_the_adapter_config_build_as_a_step_and_records_the_outer_
     assert job.run(a, out) == 0
     assert json.loads((out / "adapter_config.json").read_text())["ok"] is True
     summary = json.loads((out / "summary.json").read_text())
-    assert summary["outer_wall_seconds"] >= sum(json.loads((out / f"{n}.json").read_text())["seconds"] for n in ("env", "guard", "adapter_config", "rl"))
+    steps = [json.loads((out / f"{n}.json").read_text())["seconds"] for n in ("env", "guard", "adapter_config", "rl")]
+    assert summary["outer_wall_seconds"] >= sum(steps) - 0.05 * len(steps)        # each step's seconds are rounded to 0.1
 
 
 def test_the_evidence_names_the_real_size_of_the_matrix():

@@ -1,6 +1,6 @@
-# Native RL route on a 24 GB GPU: PT-002 closure run and PT-010 profile (8 Dec 2026)
+# Native RL route on a 24 GB device: PT-002 closure run and PT-010 profile
 
-What this is: the first run of the native RL handoff (V3-PT-002) and the smallest matched throughput profile (V3-PT-010) on one 24 GB GPU, with the **real** final dictionary (12940dda, 1,287,967 rows), encoder (f88045b1) and plain byte table, and a **randomly initialised small model** at the final padded head width (1,288,064 columns; 97 padded-only). Files: `native_gpu/` (scripts, raw results).
+What this is: the first run of the native RL handoff (V3-PT-002) and the smallest matched throughput profile (V3-PT-010) on one 24 GB device, with the **real** final dictionary (12940dda, 1,287,967 rows), encoder (f88045b1) and plain byte table, and a **randomly initialised small model** at the final padded head width (1,288,064 columns; 97 padded-only). Files: `native_gpu/` (scripts, raw results).
 
 ## Honest limits (read first)
 - The model is a fixture: random weights (167.6M parameters: 2 layers, n_embd 128, 4 MoE experts, head 1,288,064 x 128), not a trained checkpoint. Its run folder carries a delivery label (`AGREED_BASELINE_RUN`, smoke false), as `test_rl_job_v1.py::_delivery` does, because origin `g5_delivery` is what the native route requires. Nothing here says anything about quality.
@@ -9,7 +9,7 @@ What this is: the first run of the native RL handoff (V3-PT-002) and the smalles
 - A random model never emits a stop token, so every sample runs to `max_new` (truncated share 1.0; `--max-truncated 1.0` lets the job continue). Action lengths are the cap, not a natural length.
 - The docker daemon on the box refuses `--memory-swap` equal to `--memory` once a host wrapper has raised `--memory`; `native_gpu/docker_wrapper.sh` (first on PATH) passes `-1` for it. Nothing else of the runner changed.
 - Sampler parity (distribution, gradient, stop) between `policy` and `g5_batch` is **not established**: their sampled ids differ (0 of 10 steps identical) because they consume the random stream differently.
-- One GPU, shared host; the GPU was otherwise idle (about 2.4 GB display memory).
+- One device, shared host; otherwise idle (about 2.4 GB display memory).
 
 ## PT-002: what ran and what it showed
 Commands (from `native_gpu/`): `mkassets.py` (derived tokenizer.json and duplicate_rows.tsv from the real byte table), `build_run_folder.py --out run` (model construction at the padded width, checkpoint, manifest, summary), `checks1.py`, `run_rl.py` (drives `capstone/rl_job_v1.py main()` with `--native-config`), `resume_test.sh`, `compare_states.py`.
@@ -18,7 +18,7 @@ Commands (from `native_gpu/`): `mkassets.py` (derived tokenizer.json and duplica
 |---|---|
 | adapter config written from the final assets, no manual repair | ke2.vocab_size 1,287,967, pos_dim 32, native.valid_vocab_size 1,287,967 (35.6 s: every row checked) |
 | model construction at the padded width | head out_features 1,288,064, table rows 1,287,967, 167,593,600 parameters, 1.8 s on CPU |
-| checkpoint probe | probe ids' mean NLL 14.0230 from the rehearsal-origin build; the `g5_delivery` build verifies against it (atol 1e-3): READY, 72 s, GPU peak 1.47 GiB. (A random model's NLL is about ln(1.29M) = 14.07, as expected.) |
+| checkpoint probe | probe ids' mean NLL 14.0230 from the rehearsal-origin build; the `g5_delivery` build verifies against it (atol 1e-3): READY, 72 s, device peak 1.47 GiB. (A random model's NLL is about ln(1.29M) = 14.07, as expected.) |
 | byte decode | 4 texts (Devanagari, Gujarati, code, markers) -> native ids -> exact bytes from the KE2 table -> identical text |
 | valid-vocabulary restriction | a padded-only column with the largest logit loses after the native restriction (97 columns) |
 | wrong valid sizes 1,287,966 / 1,287,968 / 1,288,064 | all refused before anything is written |
@@ -34,7 +34,7 @@ state.step000001: identical true  tensor-hash b4122ccd...   (A == B)
 state.step000002: identical true  tensor-hash f9a19d58...   (A == B)
 parts equal: identity step order cohort_ids evaluated trainable dt_steps opt py_random torch_rng gens
 ```
-GPU decoding was repeatable run to run here (two uninterrupted policy runs: 10 of 10 steps with equal sampled-ids hash and equal loss), but that is not guaranteed on other hardware or kernels.
+device decoding was repeatable run to run here (two uninterrupted policy runs: 10 of 10 steps with equal sampled-ids hash and equal loss), but that is not guaranteed on other hardware or kernels.
 
 ### Bugs this run found (each fixed with a failing test first; separate commits)
 1. `rl_job_v1.py` could not take the plain byte table folder: no `--duplicate-rows`/`--pos-dim`, and the three adapter-config call sites did not pass them (the writer raised). One helper `write_adapter_config` now passes them.
@@ -47,7 +47,7 @@ Not touched: `sft_job_v1.py` and `dryrun2_dt_compare.py` call `write_config` the
 ## PT-010: smallest matched profile
 Record fields per `native_profile.build_profile`: valid/head vocabulary 1,287,967 / 1,288,064; model above; compute dtype bf16 autocast over fp32 weights (fp32 master); context 512; prompt 22 to 27 tokens (mean 23); action cap 64; groups 4 prompts x k 4 per step; verifier stand-in; optimizer AdamW, objective_v1; 10 updates (the job's cap), `--time-sync` on (every phase second is device-synchronised). Raw records: `native_gpu/profile_*.json`.
 
-| cell | decoder | step p50 | step p95 | first step | action tokens/s (steps) | trained targets/s (steps) | per paid second (action / targets) | peak torch / GPU used |
+| cell | decoder | step p50 | step p95 | first step | action tokens/s (steps) | trained targets/s (steps) | per paid second (action / targets) | peak torch / device used |
 |---|---|---|---|---|---|---|---|---|
 | P1 (first launch) | policy, micro_rows 1 | 9.51 s | 14.73 s | 14.73 s | 93.4 | 74.7 | 36.4 / 29.1 | 3.84 / 6.04 GiB |
 | P2 (immediate repeat) | policy, micro_rows 1 | 9.97 s | 15.61 s | 15.61 s | 92.3 | 73.8 | 37.1 / 29.7 | 3.84 / 6.04 GiB |
@@ -59,7 +59,7 @@ Phase seconds (sum over the run): policy P1 warmup 139.0 (guard, pins, pool, tri
 
 **Cold and warm start.** The first launch (P1) and an immediate repeat (P2) differ little: fixed start 63.4 s versus 69.0 s before the model, 218 s versus 207 s for the whole RL step. The OS page cache cannot be dropped without root, so "cold" here is only a first launch, not a cold disk. The first step costs about 5 s more than the later ones in every run.
 
-**What it implies.** On this model and device the sampler is the cost: 86 of 110 step seconds under `policy` against 23 of 36 under `g5_batch` (3.7x faster sampling, 3.7x faster median step), with 2.8 GiB more peak memory. The head is not the limit at this size (peak 6.6 GiB of 24); the 4.9 GiB logits arithmetic for 1024 positions of the 1,288,064-column head is why `micro_rows` and `head_checkpoint` exist for a larger model. No extrapolation to the real model is made: its width, depth, natural action lengths, real verifier and stop behaviour are all different. The matrix of `native_profile.matrix()` has 8 cells; two were measured here.
+**What it implies.** On this model and device the sampler is the cost: 86 of 110 step seconds under `policy` against 23 of 36 under `g5_batch` (3.7x faster sampling, 3.7x faster median step), with 2.8 GiB more peak memory. The head is not the limit at this size (peak 6.6 GiB of 24); the 4.9 GiB logits arithmetic for 1024 positions of the 1,288,064-column head is why `micro_rows` and `head_checkpoint` exist for a larger model. No extrapolation to the real model is made: its width, depth, natural action lengths, real verifier and stop behaviour are all different. The matrix of `native_profile.matrix()` has 12 cells; two were measured here.
 
 ## Reproduce
 On a box with the final assets: `mkassets.py`, `build_run_folder.py --out run`, `mkfixture.py`, then `checks1.py`, `resume_test.sh`, and the profile cells by `run_rl.py OUT --max-truncated 1.0 --tricks-limit 2 --min-mixed 2 --updates 10 --prompts-per-step 4 --max-new 64 --state-every 5 --time-sync [--sampler g5_batch --sampler-max-rows 32 --micro-rows 4]` followed by `profile_report.py OUT LABEL DECODER`. Paths in the scripts are relative to the home folder (`gpu_native/`: a repo-shaped copy, `gpu_work/`: assets and outputs). Temporary files and checkpoints were deleted afterwards.

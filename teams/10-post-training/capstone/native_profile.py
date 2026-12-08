@@ -71,7 +71,7 @@ def build_profile(raw: dict) -> dict:
             "head_logits_gib_1024": head_logits_gib(1024, raw["head_vocab_size"], 4)}
 
 
-def counts_from_steps(rows: list[dict]) -> dict:
+def counts_from_steps(rows: list[dict], process_peak_gib: float | None = None) -> dict:
     """updates, trained target tokens and peak memory of a run's step records. A run with no step, no optimizer update, no trained target or no measured
     memory is incomplete: it raises instead of returning an invented positive number (the collector used to coerce them to 1, 1 and 0.01)."""
     if not rows:
@@ -83,9 +83,12 @@ def counts_from_steps(rows: list[dict]) -> dict:
     if targets <= 0:
         raise ProfileError("no trained target token was measured: the run is incomplete, not a profile")
     peaks = [r["peak_torch_gb"] for r in rows if isinstance(r.get("peak_torch_gb"), (int, float)) and not isinstance(r.get("peak_torch_gb"), bool)]
-    if not peaks or max(peaks) <= 0:
-        raise ProfileError("no peak memory was measured: the run is incomplete, not a profile")
-    return {"updates": len(updated), "accepted_target_tokens": targets, "peak_memory_gib": max(peaks)}
+    if peaks and max(peaks) > 0:
+        return {"updates": len(updated), "accepted_target_tokens": targets, "peak_memory_gib": max(peaks), "peak_memory_kind": "device allocator"}
+    if isinstance(process_peak_gib, (int, float)) and not isinstance(process_peak_gib, bool) and process_peak_gib > 0:   # a run with no device (the trainer
+        return {"updates": len(updated), "accepted_target_tokens": targets, "peak_memory_gib": float(process_peak_gib),   # records none): the process peak
+                "peak_memory_kind": "process resident set"}
+    raise ProfileError("no peak memory was measured: the run is incomplete, not a profile")
 
 
 def phases_from_run(out, rows: list[dict], state_write_s: float) -> dict:

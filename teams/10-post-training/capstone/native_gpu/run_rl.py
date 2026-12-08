@@ -28,4 +28,13 @@ argv = ["--g5-root", str(REPO), "--run-folder", str(W / "run"), "--tokenizer", s
         "--native-config", str(W / "native.yaml"), "--probe-file", str(W / "probe.json"), "--max-tokens", "512", "--k", "4", "--prompts-per-step", "2",
         "--max-new", "48", "--updates", "2", "--stand-in-reward", "0.5", "--screen-n", "4", "--heldout-n", "2", "--eval-k", "2", "--state-every", "1",
         "--reward-pool", "1", "--decode-seconds-per-prompt", "1.0", "--time-sync", *extra]
+import atexit  # noqa: E402
+import resource  # noqa: E402
+
+
+def _write_peak_rss():     # the process peak resident set (kilobytes on Linux), for a run whose trainer records no device allocator peak
+    (out / "peak_rss.json").write_text(json.dumps({"peak_gib": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, 3)}))
+
+
+atexit.register(_write_peak_rss)
 sys.exit(job.main(argv))
