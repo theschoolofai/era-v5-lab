@@ -63,7 +63,7 @@ def _good(prompts, kw, k=2, n=4):
 def test_the_configured_stop_id_reaches_sampling_params(monkeypatch):
     s, seen = _sampler(monkeypatch, lambda p, kw: _good(p, kw))
     s.sample(PROMPTS, 2, 4, 1.0)
-    assert seen["stop_token_ids"] == [IM_END] and seen["ignore_eos"] is False
+    assert seen["stop_token_ids"] == [IM_END] and seen["ignore_eos"] is True  # engine default EOS is off (PT-008)
 
 
 def test_no_stop_id_means_ignore_eos_and_no_stop_ids(monkeypatch):

@@ -40,7 +40,7 @@ def load_probe(path: Path) -> dict:
 
 def write_config(out: Path, g5_root: Path, run_folder: Path, tokenizer: Path, table: Path, team10: Path,
                  origin: str = "g10_rehearsal", require_git: bool = True, source_commit: str | None = None,
-                 probe: dict | None = None) -> Path:
+                 probe: dict | None = None, native: dict | None = None) -> Path:
     import numpy as np  # noqa: PLC0415
     team5 = Path(g5_root) / "teams" / "05-architecture"
     files = {f"harness/week2/{p.name}": sha(p) for p in sorted((team5 / "harness" / "week2").glob("*.py"))}
@@ -66,6 +66,8 @@ def write_config(out: Path, g5_root: Path, run_folder: Path, tokenizer: Path, ta
                          "trainable_patterns": [r"^(?!.*\.moe\.router\.).*"]}}
     if probe is not None:
         cfg["probe"] = probe
+    if native is not None:  # PT-002: final dictionary + encoder + pins + valid vocabulary; the adapter loads the SFT codec from it
+        cfg["native"] = native
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return out

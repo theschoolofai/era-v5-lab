@@ -157,9 +157,13 @@ def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, m
     new_lp, old_lp = real_only("log-probability", new_lp), real_only("old log-probability", old_lp)
     ref_lp, is_weight = real_only("reference log-probability", ref_lp), real_only("importance weight", is_weight)
     n_tok = m.sum(-1).clamp_min(1)
-    log_ratio = (new_lp - old_lp) * m
+    log_ratio = (new_lp - old_lp) * m  # padding is already 0 here (real_only), so no NaN * 0
+    if not bool(torch.isfinite(log_ratio).all()):
+        raise ValueError("non-finite log-ratio on a real action token")
     if algo == "gspo":
         seq_ratio = torch.exp(log_ratio.sum(-1) / n_tok)
+        if not bool(torch.isfinite(seq_ratio).all()):  # finite log-probabilities whose difference overflows exp
+            raise ValueError("non-finite sequence ratio (log-ratio overflows exp)")
         surr = torch.minimum(seq_ratio * adv, seq_ratio.clamp(1 - clip_eps, 1 + clip_eps) * adv)
         if is_weight is not None:
             surr = surr * is_weight
@@ -169,6 +173,8 @@ def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, m
         extra = gspo_ratio_stats(seq_ratio)
     else:
         ratio = torch.exp(log_ratio)
+        if not bool(torch.isfinite(ratio).all()):  # finite log-probabilities whose difference overflows exp
+            raise ValueError("non-finite token ratio (log-ratio overflows exp)")
         a = adv[:, None]
         surr = torch.minimum(ratio * a, ratio.clamp(1 - clip_eps, 1 + clip_eps) * a) * m
         if is_weight is not None:
@@ -183,8 +189,13 @@ def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, m
     kl = torch.zeros((), device=new_lp.device)
     if ref_lp is not None and kl_coef > 0:
         d = (ref_lp - new_lp) * m
-        kl = ((torch.exp(d) - d - 1) * m).sum() / m.sum().clamp_min(1)
+        e = torch.exp(d)
+        if not bool(torch.isfinite(e).all()):
+            raise ValueError("non-finite reference-KL term (log-ratio overflows exp)")
+        kl = ((e - d - 1) * m).sum() / m.sum().clamp_min(1)
         loss = loss + kl_coef * kl
+    if not bool(torch.isfinite(loss.detach())):
+        raise ValueError("non-finite policy loss")
     stats = {"clip_frac": float(clipped.detach()), "ratio_mean": float(ratio_mean.detach()), "kl": float(kl.detach())}
     return loss, {**stats, **extra}
 

@@ -711,10 +711,17 @@ def _train(args) -> dict:
             opt.scale_lr(lr / args.lr if args.lr > 0 else 1.0)
             opt.zero_grad(set_to_none=True)
             loss, count = bench.accumulate(wrapper, mbs, device)
+            if not math.isfinite(loss):  # before clip and before opt.step: weights and optimizer state stay untouched
+                raise SystemExit(f"non-finite loss at step {step + 1}")
             reg_val = None
             if args.method == "dt" and args.dt_lambda > 0:
                 reg_val = dtmask.regulariser_backward_(lm, dtmask.lambda_at(step, args.steps, args.dt_lambda))
-            gn = torch.nn.utils.clip_grad_norm_(params, args.clip)
+                if not math.isfinite(reg_val):
+                    raise SystemExit(f"non-finite DT regulariser at step {step + 1}")
+            try:
+                gn = torch.nn.utils.clip_grad_norm_(params, args.clip, error_if_nonfinite=True)
+            except RuntimeError as exc:
+                raise SystemExit(f"non-finite gradient norm at step {step + 1}: {exc}") from exc
             sel = (lambda t: t[marker_ids]) if args.method == "markers" else (lambda t: t)
             if step == 0:
                 p0, g0 = sel(watch.detach()).clone(), sel(watch.grad.detach()).clone()
@@ -734,8 +741,6 @@ def _train(args) -> dict:
                 rec["elapsed_s"] = round(time.perf_counter() - t0, 1)
                 print(json.dumps(rec), flush=True)
             log.append(rec)
-            if not math.isfinite(loss):
-                raise SystemExit(f"non-finite loss at step {step + 1}")
             capped = bool(args.max_train_seconds) and step + 1 < args.steps \
                 and time.perf_counter() - cap_t0 > args.max_train_seconds
             if save_every and step + 1 < args.steps and (capped or (step + 1) % save_every == 0):
