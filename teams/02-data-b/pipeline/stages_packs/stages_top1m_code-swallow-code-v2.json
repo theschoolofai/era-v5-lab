@@ -93,6 +93,7 @@
         "--rt-check",
         "--dataset-version",
         "<corpus version, e.g. corpus-v1>",
+        "--require-lineage",
         "--pack-table",
         "teams/01-data-a/shards/pack_table.json",
         "--out",

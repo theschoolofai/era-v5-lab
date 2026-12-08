@@ -37,6 +37,18 @@ class PackStages(unittest.TestCase):
     def test_the_stages_files_are_what_the_table_gives(self):
         self.assertEqual(mk.main(["--check"]), 0)
 
+    def test_a_pack_with_heldout_files_shards_the_heldout_folder_too(self):
+        """Audit V2, PA-004: run_shards.py shards train only by default, so a converter that writes heldout/ needs --split all."""
+        for pack, row in TABLE.items():
+            if row.get("blocked"):
+                continue
+            stages = json.loads((mk.OUT / f"stages_top1m_{pack}.json").read_text(encoding="utf-8"))["stages"]
+            cmd = next(s["cmd"] for s in stages if s["name"] == "shards")
+            has_split = "--split" in cmd
+            self.assertEqual(has_split, bool(row["args"].get("heldout_names")), pack)
+            if has_split:
+                self.assertEqual(cmd[cmd.index("--split") + 1], "all", pack)
+
     def test_every_pack_is_in_the_source_list_and_a_pack_without_a_block_is_in_the_cleaner_and_the_shards_table(self):
         for pack, row in TABLE.items():
             self.assertIn(pack, SOURCE_LIST, pack)
@@ -159,7 +171,7 @@ class PackStages(unittest.TestCase):
             work.mkdir(parents=True)
             queue = work / "q.jsonl"
             subprocess.run([sys.executable, "-I", "teams/02-data-b/pipeline/stream_v1.py", "make-queue", "--source-list", "teams/02-data-b/supply/source_list_v1_files.csv",
-                            "--pack", "ind-brx-sangraha-v", "--out", str(queue)], cwd=REPO, check=True, capture_output=True)
+                            "--pack", "ind-brx-sangraha-v", "--allow-unadmitted", "--out", str(queue)], cwd=REPO, check=True, capture_output=True)
             sample = work / "run#2 & co \\ \"x\"" / "verify_sample.json"   # characters a sed fill would break on
             sample.parent.mkdir()
             subprocess.run([sys.executable, "-I", "teams/01-data-a/pipeline/verify_sample.py", "plan", "--queue", str(queue), "--out", str(sample)],

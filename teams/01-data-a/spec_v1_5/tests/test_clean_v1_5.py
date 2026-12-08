@@ -64,9 +64,19 @@ def test_v1_5_differs_from_v1_4_only_in_the_version_the_disabled_block_and_the_r
     import difflib
     changed = [l for l in difflib.unified_diff(a, b, lineterm="", n=0) if l[:1] in "+-" and l[:3] not in ("+++", "---")]
     removed = [l for l in changed if l[0] == "-"]
-    assert [r.split("#")[0].rstrip() for r in removed if not r.startswith("-_FAMILY.update(")] == ['-CLEANER_VERSION = "1.4"', '-        if doc.get("pack_id") not in SCOPE[_ID[make]]:'], removed
+    # audit V2 (PA-001, PA-002) also changed: the two shared SCOPE entries (seven packs added), the BOM and control-character code of two code rules, check_packs
+    def short(r):
+        r = r.split("#")[0].rstrip()
+        return r[:16] if r.startswith(('-    "DA-E3-005"', '-    "DA-F1-007"')) else r[:60]
+    assert [short(r) for r in removed if not r.startswith("-_FAMILY.update(")] == [
+        '-CLEANER_VERSION = "1.4"', '-    "DA-E3-005"', '-    "DA-F1-007"',
+        '-        return text.replace("\\ufeff", "")', '-    CTRL = re.compile(r"[\\x00-\\x08\\x0b\\x0e-\\x1f\\x7f]")', '-',
+        '-        t = CTRL.sub("", doc["text"].replace("\\r\\n", "\\n").replace("\\r", "\\n"))'[:60],
+        '-        if doc.get("pack_id") not in SCOPE[_ID[make]]:',
+        '-    """Raise UnknownPackError if any pack is missing from the cleaner\'s table; a runner c'[:60],
+        ], removed
     added = {k: c15._FAMILY[k] for k in c15._FAMILY if k not in c14._FAMILY}   # packs registered after v1.4 (no rules of their own)
     assert added == {"math-nemotron-cc-math": "math", "en-finepdfs-edu": "english", "code-nemotron-code-v2": "code", "code-nemotron-cc-code": "code",
                      "fr-fw2": "english", "de-fw2": "english", "es-fw2": "english"}
     assert {k: v for k, v in c15._FAMILY.items() if k in c14._FAMILY} == c14._FAMILY and c15.RULES.keys() == c14.RULES.keys()
-    assert c15.DISABLED_RULES == {"DA-A6-001", "DA-B4-001", "DA-D3-005", "DA-D6-001", "DB-C5-007"}
+    assert c15.DISABLED_RULES == {"DA-A4-002", "DA-A6-001", "DA-B4-001", "DA-D3-005", "DA-D6-001", "DB-C5-007"}

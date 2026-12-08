@@ -109,43 +109,91 @@ artifacts() {
   log "artifacts done"
 }
 
+now() { python3 -c 'import time; print(time.time())'; }
+lap() { python3 -c 'import sys; print(round(float(sys.argv[2]) - float(sys.argv[1]), 3))' "$1" "$(now)"; }
+
+# par_each FUNC < catalog.tsv: FUNC REL BYTES SHA for each line, at most $JOBS at a time (UPLOAD_JOBS, default 4; 1 = serial).
+# Fails when any job failed; exit code 3 (denied) wins over 1, so a denied write is never reported as a plain failure. bash 3.2 safe (no wait -n).
+par_each() {
+  local fn=$1 rel size sha pids=() p worst=0 rc running
+  while IFS=$'\t' read -r rel size sha; do
+    while :; do running=$(jobs -rp | wc -l | tr -d ' '); [ "$running" -lt "${UPLOAD_JOBS:-4}" ] && break; sleep 0.2; done
+    ( "$fn" "$rel" "$size" "$sha" ) </dev/null &
+    pids+=($!)
+  done
+  for p in ${pids[@]+"${pids[@]}"}; do
+    if wait "$p"; then rc=0; else rc=$?; fi
+    if [ "$rc" -eq 3 ]; then worst=3; elif [ "$rc" -ne 0 ] && [ "$worst" -eq 0 ]; then worst=1; fi
+  done
+  return "$worst"
+}
+
+xfer_up() {  # REL BYTES SHA: one conditional put (or a same-content skip), timed
+  local rel=$1 size=$2 t0 oc op=skip b=0
+  oc=$(mktemp "$TMP/oc.XXXXXX"); t0=$(now)
+  PUT_OUTCOME_FILE=$oc put "$LOCAL_STORE/$rel" "$KEYBASE/$rel"
+  if [ "$(cat "$oc")" = uploaded ]; then op=put; b=$size; fi
+  printf '%s\t%s\t%s\n' "$op" "$b" "$(lap "$t0")" >> "$TMP/metrics.tsv"
+}
+
+xfer_down() {  # REL BYTES SHA: read the object back and compare its sha256 with the catalog; a verified object is not fetched again on a retry
+  local rel=$1 size=$2 sha=$3 t0 got
+  if grep -qxF "$rel"$'\t'"$sha" "$VERIFIED" && [ -f "$DOWN/$rel" ] && [ "$(wc -c < "$DOWN/$rel" | tr -d ' ')" = "$size" ]; then
+    printf 'get_skipped\t0\t0\n' >> "$TMP/metrics.tsv"; return 0
+  fi
+  mkdir -p "$DOWN/$(dirname "$rel")"; t0=$(now)
+  "${AWS[@]}" s3 cp --only-show-errors "s3://$S3_BUCKET/$KEYBASE/$rel" "$DOWN/$rel" || die "read back of $rel failed"
+  got=$(sha "$DOWN/$rel")
+  [ "$got" = "$sha" ] || die "$rel: read back from S3 differs ($got, expected $sha)"
+  printf '%s\t%s\n' "$rel" "$sha" >> "$VERIFIED"
+  printf 'get\t%s\t%s\n' "$size" "$(lap "$t0")" >> "$TMP/metrics.tsv"
+}
+
+# readback RUN_ID. Policy (V2-PK-009): first publication reads back and hashes every object. A retry reuses what is already verified:
+#  - $VERIFIED (next to the recovery copy) lists "path<TAB>sha256" of every object whose read-back matched; those are not downloaded again
+#  - when every object is already in S3 with the right checksum (HEAD) and the stored UPLOAD_COMPLETE.json equals the receipt computed from the
+#    local catalog, the run is already complete: nothing is downloaded and nothing is written
 readback() {
   local run=${1:?usage: readback RUN_ID}
   check
   local recovery=${RECOVERY_DIR:-$HOME/runfirst_recovery}
-  local local_store="$recovery/$run" down="$TMP/down/$run"
-  mkdir -p "$local_store" "$down"
-  rsync -a --partial -e "ssh -o ConnectTimeout=15 -o BatchMode=yes" "$BOX_HOST:${REMOTE_REPO:-$BOX_REPO}/out/${RUN_KIND:-first_pack}/$run/" "$local_store/" --exclude work --exclude logs
-  [ -f "$local_store/RESULT.json" ] || die "no RESULT.json in the pulled store"
-  python3 -I - "$local_store" <<'PYEOF' || die "RESULT.json lists problems or a file differs from its sha256"
+  LOCAL_STORE="$recovery/$run"; DOWN="$recovery/$run.readback"; VERIFIED="$recovery/$run.verified.tsv"
+  KEYBASE="$S3_PREFIX/${RUN_KIND:-first_pack}/$run"
+  mkdir -p "$LOCAL_STORE" "$DOWN"; touch "$VERIFIED"; : > "$TMP/metrics.tsv"
+  rsync -a --partial -e "ssh -o ConnectTimeout=15 -o BatchMode=yes" "$BOX_HOST:${REMOTE_REPO:-$BOX_REPO}/out/${RUN_KIND:-first_pack}/$run/" "$LOCAL_STORE/" --exclude work --exclude logs
+  [ -f "$LOCAL_STORE/RESULT.json" ] || die "no RESULT.json in the pulled store"
+  python3 -I - "$LOCAL_STORE" <<'PYEOF' || die "RESULT.json lists problems or a file differs from its sha256"
 import hashlib, json, os, sys
 root = sys.argv[1]
 res = json.load(open(os.path.join(root, "RESULT.json")))
 if res["problems"]:
     sys.exit(res["problems"])
 for f in res["files"]:
-    h = hashlib.sha256(open(os.path.join(root, f["path"]), "rb").read()).hexdigest()
-    if h != f["sha256"]:
-        sys.exit(f"{f['path']}: {h} != {f['sha256']}")
+    h = hashlib.sha256()
+    with open(os.path.join(root, f["path"]), "rb") as fh:
+        for c in iter(lambda: fh.read(1 << 24), b""):
+            h.update(c)
+    if h.hexdigest() != f["sha256"]:
+        sys.exit(f"{f['path']}: {h.hexdigest()} != {f['sha256']}")
 print("pulled store matches RESULT.json:", len(res["files"]), "files")
 PYEOF
-  local rel
-  (cd "$local_store" && find . -type f ! -name '.writable' | sed 's#^\./##' | sort) > "$TMP/files.txt"
-  while read -r rel; do put "$local_store/$rel" "$S3_PREFIX/${RUN_KIND:-first_pack}/$run/$rel"; done < "$TMP/files.txt"
+  # the catalog (path, bytes, sha256 of every file) is the manifest: an empty or odd store is refused here, before any upload
+  python3 -I "$HERE/transfer_tools.py" catalog --root "$LOCAL_STORE" --out "$TMP/catalog.tsv" || die "the pulled store has no valid catalog"
+  python3 -I "$HERE/transfer_tools.py" receipt --root "$LOCAL_STORE" --catalog "$TMP/catalog.tsv" --run "$run" --dictionary-sha256 "$DICT_SHA" --out "$TMP/UPLOAD_COMPLETE.json" \
+    || die "the receipt cannot be built from the catalog"
+  par_each xfer_up < "$TMP/catalog.tsv"
+  if ! grep -q '^put' "$TMP/metrics.tsv" && same_remote "$TMP/UPLOAD_COMPLETE.json" "$KEYBASE/UPLOAD_COMPLETE.json"; then
+    log "already complete: every object is in S3 with its checksum and the stored receipt equals this catalog's (no download, nothing written)"
+    return 0
+  fi
   log "read back from S3"
-  while read -r rel; do
-    mkdir -p "$down/$(dirname "$rel")"
-    "${AWS[@]}" s3 cp --only-show-errors "s3://$S3_BUCKET/$S3_PREFIX/${RUN_KIND:-first_pack}/$run/$rel" "$down/$rel"
-  done < "$TMP/files.txt"
-  python3 -I "$HERE/readback_check.py" --root "$down" --lab-repo "${LAB_REPO:?set LAB_REPO}" --dictionary-sha256 "$DICT_SHA" --tokenizer-sha256 "$P1536_SHA" --eos-id 130822
+  par_each xfer_down < "$TMP/catalog.tsv"
+  python3 -I "$HERE/readback_check.py" --root "$DOWN" --lab-repo "${LAB_REPO:?set LAB_REPO}" --dictionary-sha256 "$DICT_SHA" --tokenizer-sha256 "$P1536_SHA" --eos-id 130822
   # the receipt: only now is the upload complete (a worker-local done marker is not this)
-  local nfiles nbytes
-  nfiles=$(wc -l < "$TMP/files.txt" | tr -d ' ')
-  nbytes=$(cd "$local_store" && xargs -I{} wc -c < {} < "$TMP/files.txt" | paste -sd+ - | bc)
-  printf '{"run_id": "%s", "files": %s, "bytes": %s, "dictionary_sha256": "%s", "verified_by": "readback_check.py", "result_json_sha256": "%s"}\n' \
-    "$run" "$nfiles" "$nbytes" "$DICT_SHA" "$(sha "$local_store/RESULT.json")" > "$TMP/UPLOAD_COMPLETE.json"
-  put "$TMP/UPLOAD_COMPLETE.json" "$S3_PREFIX/${RUN_KIND:-first_pack}/$run/UPLOAD_COMPLETE.json"
-  log "readback done: s3://$S3_BUCKET/$S3_PREFIX/${RUN_KIND:-first_pack}/$run/ (receipt written; recovery copy kept in $local_store, delete it by hand when you no longer need it)"
+  put "$TMP/UPLOAD_COMPLETE.json" "$KEYBASE/UPLOAD_COMPLETE.json"
+  python3 -I "$HERE/transfer_tools.py" metrics --log "$TMP/metrics.tsv" --out "$LOG_DIR/transfer_metrics.json" >/dev/null
+  rm -rf "$DOWN" "$VERIFIED"
+  log "readback done: s3://$S3_BUCKET/$KEYBASE/ (receipt written; recovery copy kept in $LOCAL_STORE, delete it by hand when you no longer need it; metrics in $LOG_DIR/transfer_metrics.json)"
 }
 
 case "${1:-}" in

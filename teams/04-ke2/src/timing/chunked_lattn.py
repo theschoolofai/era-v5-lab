@@ -21,11 +21,19 @@ def chunked_lattn_mix(
     deltas: Sequence[torch.Tensor],
     reference_mix: LayerMix,
     chunk_size: int,
-    n_heads: int = 1,
-    per_slice_norm: bool = False,
-    recompute: bool = True,
+    *,
+    n_heads: int,
+    per_slice_norm: bool,
+    recompute: bool,
 ) -> torch.Tensor:
     """Apply a position-wise reference mix in sequence chunks.
+
+    ``n_heads``, ``per_slice_norm`` and ``recompute`` have no default: ``n_heads`` is a stage value, and every stage value
+    is given by the caller (TSAI, 6 Dec). ``recompute`` is the switch the R1 comparison measures.
+
+    The sequence is split once per tensor with ``torch.split``. Slicing each chunk out of a tensor would cost a
+    full-size zero gradient for every chunk of every delta in the backward (``SliceBackward0``); one ``SplitBackward0``
+    per tensor concatenates the chunk gradients once.
 
     Args:
         x: Query tensor with shape ``[batch, sequence, width]``.
@@ -62,10 +70,11 @@ def chunked_lattn_mix(
     def mix_chunk(query: torch.Tensor, *past: torch.Tensor) -> torch.Tensor:
         return reference_mix(query, past, n_heads, per_slice_norm)
 
+    queries = torch.split(x, chunk_size, dim=1)
+    pasts = [torch.split(delta, chunk_size, dim=1) for delta in deltas]
     outputs = []
-    for start in range(0, x.shape[1], chunk_size):
-        stop = min(start + chunk_size, x.shape[1])
-        chunk_args = (x[:, start:stop], *(delta[:, start:stop] for delta in deltas))
+    for i, query in enumerate(queries):
+        chunk_args = (query, *(pieces[i] for pieces in pasts))
         if recompute and torch.is_grad_enabled():
             out = checkpoint(mix_chunk, *chunk_args, use_reentrant=False)
         else:

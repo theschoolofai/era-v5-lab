@@ -75,7 +75,7 @@ def test_a_real_step_records_the_exact_sampled_ids_and_a_frozen_behaviour_identi
     assert len({r["rollout_ids_sha256"] for r in recs}) == len(recs)         # different steps sample different ids
     assert len({r["behavior_sha256"] for r in recs}) == 1                    # frozen for the run
     cfg2 = R.base_cfg(tmp_path / "run2", 1)
-    cfg2["train"]["temperature"] = cfg2["train"]["temperature"] * 2
+    cfg2["train"]["max_new"] = cfg2["train"]["max_new"] + 1  # temperature other than 1 is refused (PT-005); another sampler setting changes the identity
     train.train(cfg2)
     other = json.loads((tmp_path / "run2" / "metrics.jsonl").read_text().splitlines()[0])
     assert other["behavior_sha256"] != recs[0]["behavior_sha256"]

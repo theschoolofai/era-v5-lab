@@ -35,6 +35,7 @@ import importlib.util
 import json
 import os
 import re
+import sys
 import time
 import urllib.parse
 import urllib.request
@@ -81,7 +82,24 @@ render = _load("g10_render", TEAM / "chat-format" / "render.py")
 text_prep = _load("g10_text_prep", TEAM / "swe-task" / "hindi_text_prep.py")
 env_identity = _load("g10_env_identity", Path(__file__).resolve().parent / "env_identity.py")
 post_adapters = _load("g10_post_adapters", TEAM / "adapters" / "post_adapters.py")
-FAMILY_RE = re.compile(r"pf:[0-9a-f]{20}")
+FAMILY_RE = re.compile(r"pf:[0-9a-f]{20}|sha256:[0-9a-f]{64}")   # two registered key forms, see problem_family_keys_of
+_NATIVE = None
+
+
+def _native():
+    """sft/native_codec.py, loaded once by path (the codec route's record contract: seal, validate, NativeCodec)."""
+    global _NATIVE
+    if _NATIVE is None:
+        name = "g10_native_codec_for_convert"
+        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent / "native_codec.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module            # a dataclass in the module looks itself up here
+        spec.loader.exec_module(module)
+        _NATIVE = module
+    return _NATIVE
+
+
+source_index = _load("g10_source_index_for_convert", Path(__file__).resolve().parent / "source_index.py")
 HELDOUT_FAMILY_REASON = "held-out problem family"
 T = render.T
 EFFORTS = sorted(render.EFFORT_BUDGETS, key=render.EFFORT_BUDGETS.get)
@@ -483,6 +501,15 @@ def openr1_math_raw(row: dict) -> list[dict]:
 _SHAREGPT_ROLE = {"human": "user", "gpt": "assistant", "system": "system"}
 
 
+def first_user_turn_id(row: dict) -> str:
+    """OpenThoughts3 has no id column (difficulty, source, domain, conversations): the source id is a content id, the first 32 hex characters
+    of the sha256 of the first user turn (PT-009). `source` is a sub-dataset label, not unique per row, and is kept as its own field."""
+    for turn in row["conversations"]:
+        if _SHAREGPT_ROLE[turn["from"]] == "user":
+            return hashlib.sha256(turn["value"].encode("utf-8")).hexdigest()[:32]
+    raise Skip("no user turn to derive the source id from")
+
+
 def sharegpt_think(row: dict) -> list[dict]:
     """OpenThoughts3: `conversations` of from/value; the gpt turn opens with <think> ... </think>."""
     messages = []
@@ -719,7 +746,7 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-math-openr1-math": (think_tag_messages, "uuid", ("file", "glob:all/train-"), None, "config all, 20 shards"),
     "sft-math-openr1-math-raw": (openr1_math_raw, "", ("file", "glob:data/"), _raw_verified,
         "all 39 shards; first generation, rows whose first generation passes llama_verification"),
-    "sft-stem-code-openthoughts3": (sharegpt_think, "", ("file", "glob:data/*.parquet"), None, "all 120 parquet shards"),
+    "sft-stem-code-openthoughts3": (sharegpt_think, first_user_turn_id, ("file", "glob:data/*.parquet"), None, "all 120 parquet shards"),
     "sft-code-opencodereasoning-2": (opencodereasoning_2, "id", ("file", "train/python/train-00000-of-00070.parquet"), None, "python, first shard"),
     "sft-science-nemotron-science": (nemotron_chat, "uuid", ("file", "data/MCQ.jsonl"), None, "MCQ file"),
     "sft-agentic-when2call": (when2call_sft, "", ("file", "train/when2call_train_sft.jsonl"), None, "train_sft config (15,000 rows at the pinned revision)"),
@@ -882,6 +909,15 @@ def problem_family_of(messages: list[dict]) -> str:
     return post_adapters.problem_family(first if isinstance(first, str) else json.dumps(first, ensure_ascii=False, sort_keys=True))
 
 
+def problem_family_keys_of(messages: list[dict]) -> list[str]:
+    """Every registered key of a transcript's problem family: the converter's pf:<20 hex> (problem_family_of) and the OCR2 handoff's
+    sha256:<64 hex> (source_index.family_sha256 of the same question text). A heldout registry may hold either form (PT-006).
+    Near duplicates and paraphrases are NOT found by either key; that needs a reviewed mapping, not a hash."""
+    first = next((m["content"] for m in messages if m["role"] == "user"), "")
+    text = first if isinstance(first, str) else json.dumps(first, ensure_ascii=False, sort_keys=True)
+    return [problem_family_of(messages), "sha256:" + source_index.family_sha256(text)]
+
+
 def convert_row(messages: list[dict], count: Callable[[str], int]) -> tuple[str, str, list[tuple[int, int]]]:
     """Render one transcript; return (effort, text, train spans). Raises Skip if it does not fit."""
     return finish_row(messages, [count(segment) for segment in prepare_row(messages)])
@@ -893,7 +929,7 @@ CHUNK_ROWS = 32  # rows tokenised per `encode_batch` call (the Rust tokenizer sp
 def convert(
     set_id: str, rows: Iterable[dict], limit: int | None, tokenizer_path: str | None, first_index: int = 0, sink=None, progress=None,
     max_len: int | None = None, no_length_gate: bool = False, codec=None, allow_identity_skips: int | None = None,
-    heldout_families=None,
+    heldout_families=None, no_heldout_registry: bool = False, heldout_registry_sha256: str | None = None,
 ) -> tuple[list[str], dict]:
     """Convert up to `limit` selected rows. Returns (JSONL lines, manifest).
 
@@ -918,7 +954,12 @@ def convert(
     heldout = frozenset(heldout_families or ())
     for fam in heldout:
         if not isinstance(fam, str) or not FAMILY_RE.fullmatch(fam):
-            raise ValueError(f"held-out family {fam!r} is not a problem family (pf:<20 lowercase hex>, see post_adapters.problem_family)")
+            raise ValueError(f"held-out family {fam!r} is not a problem family (pf:<20 lowercase hex> or sha256:<64 lowercase hex>, see problem_family_keys_of)")
+    if codec is not None and not heldout and not no_heldout_registry:
+        raise ValueError("the native codec route needs a heldout family registry (heldout_families, CLI --heldout-families); "
+                         "no_heldout_registry=True (CLI --no-heldout-registry) declares that none applies")
+    heldout_hash = hashlib.sha256("\n".join(sorted(heldout)).encode("utf-8")).hexdigest() if heldout else None
+    heldout_excluded = 0
     drop = team1_drop_ids(set_id)
     if codec is not None and tokenizer_path:
         raise SystemExit("give either a native codec or a legacy tokenizer file, not both")
@@ -963,10 +1004,11 @@ def convert(
     scanned = taken = tokens = trained = 0
     last_report = time.monotonic()
     source = iter(enumerate(rows))
-    msgs_of: dict[int, list] = {}
-    turn_ids: dict[int, list | None] = {}   # row index -> ORIGINAL source indices of the assistant turns that are targets (Chat-v4)
     finished = False
     while not finished:
+        msgs_of: dict[int, list] = {}              # PT-009: adapted state lives for one chunk only (CHUNK_ROWS rows), never the whole source
+        source_ids: dict[int, str] = {}
+        turn_ids: dict[int, list | None] = {}      # row index -> ORIGINAL source indices of the assistant turns that are targets (Chat-v4)
         chunk: list[tuple[int, dict]] = []
         while len(chunk) < CHUNK_ROWS:
             try:
@@ -989,7 +1031,7 @@ def convert(
         prepared: list[tuple[int, dict, list[dict] | None, list[str], str | None]] = []
         for index, row in chunk:
             try:
-                if drop and str(row.get(id_field)) in drop:
+                if drop and isinstance(id_field, str) and str(row.get(id_field)) in drop:
                     raise Skip(TEAM1_V3_DROP_REASON)
                 try:
                     messages = adapter(row)
@@ -997,6 +1039,8 @@ def convert(
                     raise Skip(f"missing or malformed field ({type(exc).__name__})") from None
                 turn_ids[index] = [m.get("turn") for m in messages if m["role"] == "assistant" and m.get("train", True)] if any("turn" in m for m in messages) else None
                 msgs_of[index] = messages
+                if callable(id_field):
+                    source_ids[index] = id_field(row)
                 prepared.append((index, row, messages, prepare_row(messages), None))
             except Skip as exc:
                 prepared.append((index, row, None, [], str(exc)))
@@ -1012,16 +1056,8 @@ def convert(
             except Skip as exc:
                 outcomes.append((index, row, None, str(exc)))
         if codec is not None:
-            def encode_one(o):
-                try:
-                    return codec.encode(o[2][1], o[2][2], msgs_of[o[0]])
-                except ValueError as exc:
-                    reason = getattr(exc, "skip_reason", None)               # a codec error that is a counted refusal (TurnMismatch)
-                    if reason is None:
-                        raise
-                    return reason
-
-            encodings = iter([encode_one(o) for o in outcomes if o[2]])
+            todo = [o for o in outcomes if o[2]]
+            encodings = iter(codec.encode_many([(o[2][1], o[2][2], msgs_of[o[0]]) for o in todo]))      # one encoder call for the chunk
         else:
             encodings = iter(count_encodings(tok, [o[2][1] for o in outcomes if o[2]]) if tok else [])
         for index, row, done, reason in outcomes:
@@ -1038,11 +1074,13 @@ def convert(
                         next(encodings)                  # keep the encodings aligned with the rows
                     skipped[f"environment identity: {exc}"] += 1
                     continue
-            family = problem_family_of(msgs_of[index])
-            if heldout and post_adapters.exclude_families([{"family": family}], heldout)[1]:   # DATA-04, the existing helper
+            keys = problem_family_keys_of(msgs_of[index])
+            family = keys[0]
+            if heldout and any(post_adapters.exclude_families([{"family": k}], heldout)[1] for k in keys):   # DATA-04, the existing helper, per key form
                 if tok or codec is not None:
                     next(encodings)                      # keep the encodings aligned with the rows
                 skipped[HELDOUT_FAMILY_REASON] += 1
+                heldout_excluded += 1
                 continue
             enc = next(encodings) if (tok or codec is not None) else None
             if isinstance(enc, str):
@@ -1057,8 +1095,12 @@ def convert(
                     continue
             efforts[effort] += 1
             sample = {"id": f"{set_id}/{first_index + index}", "set": set_id}
-            if id_field:
+            if callable(id_field):
+                sample["source_id"] = source_ids[index]
+            elif id_field:
                 sample["source_id"] = row.get(id_field)
+            if set_id == "sft-stem-code-openthoughts3":
+                sample["source"] = row.get("source")
             sample.update(effort=effort, text=text, train_spans=[list(s) for s in spans], problem_family=family)
             if env is not None:
                 sample["environment"] = env
@@ -1071,6 +1113,8 @@ def convert(
                     sample["turns"] = enc.turns
                 tokens += len(enc.ids)
                 trained += sum(sample["loss_mask"])
+            if codec is not None:
+                codec.seal(sample)                   # a converter row IS an sft-record-v1 record (PT-001)
             line = json.dumps(sample, ensure_ascii=False) + "\n"
             written += 1
             digest.update(line.encode("utf-8"))
@@ -1107,8 +1151,14 @@ def convert(
     }
     if tok or codec is not None:
         manifest["tokens"], manifest["trained_tokens"] = tokens, trained
+    manifest["route"] = "native" if codec is not None else ("legacy-tokenizer" if tok else "estimate")
     if codec is not None:
         manifest["codec"] = codec.provenance
+    if heldout:
+        manifest["heldout_registry"] = {"keys": len(heldout), "sha256": heldout_hash, "excluded": heldout_excluded,
+                                        **({"registry_sha256": heldout_registry_sha256} if heldout_registry_sha256 else {})}
+    elif codec is not None:
+        manifest["heldout_registry"] = {"keys": 0, "sha256": None, "excluded": 0, "opt_out": True}
     return lines, manifest
 
 
@@ -1383,7 +1433,13 @@ def main() -> None:
                      help="read N rows from the set's own file in the Hub repo (ranged download, no row-size limit)")
     ap.add_argument("--hf-offset", type=int, default=0)
     ap.add_argument("--limit", type=int, help="stop after this many selected rows")
-    ap.add_argument("--tokenizer", help="tokenizer.json for real token counts, input_ids and loss_mask")
+    ap.add_argument("--dictionary-dir", type=Path,
+                    help="PRODUCTION route: the final dictionary folder (verified in full before any row is read); with --encoder. Rows are persisted as sft-record-v1 records")
+    ap.add_argument("--encoder", type=Path, help="PRODUCTION route: the encoder binary that goes with --dictionary-dir")
+    ap.add_argument("--expect-dictionary-sha", help="the dictionary_sha256 this run is pinned to; a different dictionary is refused")
+    ap.add_argument("--no-heldout-registry", action="store_true",
+                    help="native route only: declare that no heldout registry applies (recorded in the manifest); otherwise --heldout-families is required")
+    ap.add_argument("--tokenizer", help="LEGACY route: tokenizer.json for token counts, input_ids and loss_mask (tokenizers file, not the final dictionary; its rows are not sft-record-v1)")
     ap.add_argument("--max-len", type=int, default=None, help="profile length: a row with more tokens after final encoding is refused whole (required with --tokenizer unless --no-length-gate; refused without one)")
     ap.add_argument("--allow-identity-skips", type=int, default=None, metavar="N",
                     help="environment-bound sets (SWE, terminal): accept up to N rows skipped for a missing/malformed environment identity; "
@@ -1395,7 +1451,10 @@ def main() -> None:
     ap.add_argument("--roll-mb", type=float, help="write <out>.partNNNN.jsonl parts of about this size instead of one file")
     ap.add_argument("--progress", type=Path, help="rewrite this JSON file every few seconds with rows and bytes read")
     ap.add_argument("--heldout-families", type=Path,
-                    help="file with one held-out problem family (pf:<20 hex>, post_adapters.problem_family) per line: their rows are skipped and counted")
+                    help="file with one held-out problem family key per line, pf:<20 hex> (post_adapters.problem_family) or sha256:<64 hex> (the OCR2 handoff's problem_family_key): their rows are skipped and counted")
+    ap.add_argument("--heldout-registry", type=Path,
+                    help="a reviewed held-out family registry built by heldout_registry.py (OCR2 sha256 keys mapped to the converter's pf: keys); needs --heldout-registry-sha256")
+    ap.add_argument("--heldout-registry-sha256", help="the sha256 of --heldout-registry that a reviewer pinned; a different file is refused")
     ap.add_argument("--revisions-json", type=Path,
                     help="JSON with datasets.<hub id>.sha (see sft_v1_worklist.py fetch-hf): Hub reads use these commits, not main")
     a = ap.parse_args()
@@ -1406,8 +1465,32 @@ def main() -> None:
                           if v.get("sha")})
 
     heldout = ([l.strip() for l in a.heldout_families.read_text(encoding="utf-8").splitlines() if l.strip()] if a.heldout_families else None)
+    if a.heldout_registry_sha256 and not a.heldout_registry:
+        raise SystemExit("--heldout-registry-sha256 needs --heldout-registry")
+    if a.heldout_registry:
+        registry = _load("g10_heldout_registry", Path(__file__).resolve().parent / "heldout_registry.py")
+        try:
+            heldout = sorted(set(heldout or ()) | registry.load(a.heldout_registry, a.heldout_registry_sha256))
+        except registry.RegistryError as exc:
+            raise SystemExit(f"--heldout-registry: {exc}" + ("" if a.heldout_registry_sha256 else " (give --heldout-registry-sha256)")) from None
     meta = licence_row(a.set)
     check_allowed(meta)
+    codec = None
+    if a.dictionary_dir or a.encoder:
+        if not (a.dictionary_dir and a.encoder):
+            raise SystemExit("the native route needs both --dictionary-dir and --encoder" + ("" if a.encoder else " (--encoder is missing)") + ("" if a.dictionary_dir else " (--dictionary-dir is missing)"))
+        if a.tokenizer:
+            raise SystemExit("give either the native route (--dictionary-dir and --encoder) or the legacy --tokenizer, not both")
+        if not heldout and not a.no_heldout_registry:
+            raise SystemExit("the native route needs a heldout registry (--heldout-families FILE), or --no-heldout-registry to declare that none applies")
+        if a.max_len is None and not a.no_length_gate:
+            raise SystemExit("--max-len is required on the native route (or --no-length-gate)")
+        try:   # verified here, before any row is read
+            codec = _native().NativeCodec.from_dirs(str(a.dictionary_dir), str(a.encoder), expect_sha=a.expect_dictionary_sha)
+        except (FileNotFoundError, ImportError, RuntimeError, ValueError) as exc:     # RuntimeError: tokenize_stage.DictionaryError
+            raise SystemExit(f"native route refused: {type(exc).__name__}: {exc}") from None
+    elif a.no_heldout_registry or a.expect_dictionary_sha:
+        raise SystemExit("--no-heldout-registry and --expect-dictionary-sha belong to the native route (--dictionary-dir and --encoder)")
     if a.input:
         rows, where = read_rows(a.input), f"file {a.input.name}"
     elif a.hf_file:
@@ -1432,15 +1515,17 @@ def main() -> None:
 
     if a.roll_mb:
         sink = RollingSink(a.out, a.roll_mb)
-        _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate,
-                               allow_identity_skips=a.allow_identity_skips, heldout_families=heldout)
+        _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate, codec=codec,
+                               allow_identity_skips=a.allow_identity_skips, heldout_families=heldout, no_heldout_registry=a.no_heldout_registry,
+                               heldout_registry_sha256=a.heldout_registry_sha256)
         sink.close()
         manifest["parts"] = [p.name for p in sink.parts]
         manifest_path = Path(f"{a.out}.manifest.json")
     else:
         with open(a.out, "w", encoding="utf-8", newline="") as sink:
-            _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate,
-                               allow_identity_skips=a.allow_identity_skips, heldout_families=heldout)
+            _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate, codec=codec,
+                               allow_identity_skips=a.allow_identity_skips, heldout_families=heldout, no_heldout_registry=a.no_heldout_registry,
+                               heldout_registry_sha256=a.heldout_registry_sha256)
         manifest_path = Path(f"{a.out}.manifest.json")
     report(manifest["rows_scanned"], manifest["rows"])
     manifest["input"] = where

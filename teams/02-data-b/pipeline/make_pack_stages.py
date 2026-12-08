@@ -65,6 +65,14 @@ def stages_for(pack, row, template):
     first = spec["stages"][0]
     assert first["name"] == "part", "the template's first stage is not the part stage"
     first["cmd"] = part_command(pack, row)
+    shards = next(s for s in spec["stages"] if s["name"] == "shards")
+    extra = []
+    if row["args"].get("heldout_names"):   # the converter sends these files to heldout/: the shards stage must shard that folder too (audit V2, PA-004)
+        assert "--split" not in shards["cmd"], "the template's shards stage already picks a split"
+        extra += ["--split", "all"]
+    if row["converter"] == "general_to_part_v1":   # this converter writes the lineage fields of the sidecar: the release profile requires them (audit V2, PA-003)
+        extra += ["--require-lineage"]
+    shards["cmd"][shards["cmd"].index("--pack-table"):shards["cmd"].index("--pack-table")] = extra
     spec["_note"] = (f"{pack}: stages_top1m.json with the part stage of {row['converter']} (pack_converters_v1.json, made by "
                      f"make_pack_stages.py; do not edit by hand). " + template.get("_note", ""))
     return verify_sample.with_keep_sample(spec)   # the keep stage last, even if the template lost it (TSAI on #1546)

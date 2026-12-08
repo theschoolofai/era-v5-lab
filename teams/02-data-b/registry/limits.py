@@ -35,6 +35,8 @@ def registry_limits(registry_csv, pack_ids):
         r = owners.get(p)
         if r is None:
             raise PackRefused(f"pack {p} is not in the registry {registry_csv}")
+        if (r.get("active") or "").strip().lower() != "yes":
+            raise PackRefused(f"pack {p} is refused: dataset {r['dataset_id']} has active={r.get('active')!r}")
         if r["status"] != "READY":
             raise PackRefused(f"pack {p} is refused: dataset {r['dataset_id']} has registry status {r['status']}, not READY"
                               + (f" ({r['blockers']})" if r.get("blockers") else ""))
@@ -56,24 +58,30 @@ def dataset_of(registry_csv, pack_ids):
     return {p: owners[p]["dataset_id"] for p in pack_ids}
 
 
-def cut_rows(rows, registry_csv):
-    """Cut file-list rows (dicts with pack_id and bytes, in list order). Files are taken in order until adding the next
-    one would pass the ceiling of its PILOT dataset (the sum is shared by the dataset's packs). CORE is not cut.
+def cut_rows(rows, registry_csv, pilot_ledger=None):
+    """Cut file-list rows (dicts with pack_id and bytes, in list order). A PILOT dataset's files are reserved in the durable
+    pilot ledger (pilot_ledger.py, V2-PK-006) in list order until its byte ceiling: the ledger is shared by every queue
+    build, a file already reserved costs nothing again, and a PILOT pack with no `pilot_ledger` is refused. A PILOT dataset
+    whose first file does not fit gives no data, which is refused (PackRefused) instead of an empty queue. CORE is not cut.
     Returns (kept rows, report {pack: {"files", "bytes", "ceiling"}})."""
+    import pilot_ledger as pl
     packs = list(dict.fromkeys(r["pack_id"] for r in rows))
     ceil = registry_limits(registry_csv, packs)
     ds = dataset_of(registry_csv, packs)
-    used, full, kept = {}, set(), []
+    keep = set()
+    for d in dict.fromkeys(ds[p] for p in packs if ceil[p] is not None):
+        mine = [r for r in rows if ds[r["pack_id"]] == d]
+        if pilot_ledger is None:
+            raise PackRefused(f"dataset {d} is a PILOT: give a durable pilot ledger (--pilot-ledger) so its ceiling is shared by every queue build")
+        got = pl.reserve(pilot_ledger, d, ceil[mine[0]["pack_id"]], mine)
+        if mine and not got:
+            raise PackRefused(f"pilot {d}: its first file ({mine[0]['path']}, {int(mine[0]['bytes']):,} bytes) does not fit the byte "
+                              f"ceiling {ceil[mine[0]['pack_id']]:,} or the ceiling is used up: no pilot data (split the file into "
+                              "pieces with a source list of pieces, or raise the ceiling in the registry as an explicit decision)")
+        keep.update(id(r) for r in got)
+    kept = [r for r in rows if ceil[r["pack_id"]] is None or id(r) in keep]
     report = {p: {"files": 0, "bytes": 0, "ceiling": ceil[p]} for p in packs}
-    for r in rows:
-        p, n = r["pack_id"], int(r["bytes"])
-        if ceil[p] is not None:
-            d = ds[p]
-            if d in full or used.get(d, 0) + n > ceil[p]:
-                full.add(d)   # the cut is a prefix of the list: nothing after the first file that does not fit
-                continue
-            used[d] = used.get(d, 0) + n
-        kept.append(r)
-        report[p]["files"] += 1
-        report[p]["bytes"] += n
+    for r in kept:
+        report[r["pack_id"]]["files"] += 1
+        report[r["pack_id"]]["bytes"] += int(r["bytes"])
     return kept, report

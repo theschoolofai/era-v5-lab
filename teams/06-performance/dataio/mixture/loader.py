@@ -57,7 +57,7 @@ import numpy as np
 import torch
 
 from dataio.loader import open_shard
-from dataio.mixture.config import (refuse_sft_records, BOUND_KEYS, CAP_KEYS, CONFIG_KEYS, FIM_KEYS, CONFIG_REQUIRED, ON_VIOLATION, SHARD_KEYS, _leaves,
+from dataio.mixture.config import (ON_EXHAUSTED, refuse_sft_records, BOUND_KEYS, CAP_KEYS, CONFIG_KEYS, FIM_KEYS, CONFIG_REQUIRED, ON_VIOLATION, SHARD_KEYS, _leaves,
                                    check_keys, load_config, mix_tree, pack_sources, pack_weights, read_byte_table,
                                    read_packing, read_sources_file, read_weights, resolve_path)
 from dataio.mixture import fim as fim_mod
@@ -226,6 +226,7 @@ class MixtureLoader:
         self.packing, self.runtime = read_packing(cfg)
         always_on_cfg = self.packing["always_on"]
         self.pool_size = self.packing["pool"]          # rest pool, windows (Team 5's run.pack_pool)
+        self._capped_groups = set()                   # V2-LD-002: always-on groups whose sources are all at their caps (this batch)
         self._cap_hit = None                          # the cap a pull last skipped (LD-004), for the CapReached message
         self._rest_wait_rows = self.pool_size         # rows a rest window may wait before it opens a row
         self.always_min, self.always_max = always_on_cfg["min_windows"], always_on_cfg["max_windows"]
@@ -263,6 +264,7 @@ class MixtureLoader:
                                                          self.eos)
         self.bos, self.pad = int(shard_cfg["bos_id"]), int(shard_cfg["pad_id"])
         self.fim, self._fim_sel, fim_cfg_sha = None, {}, None
+        self.fim_src_ids = [0]   # source ids read for FIM windows (V2-LD-007): linear in the emitted tokens
         if cfg.get("fim") is not None:
             fim_cfg_sha = self._init_fim(cfg["fim"], cfg["seed"])
         if max(self.eos, self.bos, self.pad) >= len(self.byte_len):
@@ -300,6 +302,11 @@ class MixtureLoader:
             self.config["drop_list_sha256"] = drop_sha
         if fim_cfg_sha:                               # only with fim on: the rewritten docs change the batches
             self.config["fim_sha256"] = fim_cfg_sha
+        self._on_exhausted = (cfg.get("caps") or {}).get("on_exhausted", "stop")
+        if self._on_exhausted not in ON_EXHAUSTED:
+            raise ValueError(f"caps.on_exhausted: {self._on_exhausted!r}, one of {list(ON_EXHAUSTED)}")
+        if self._on_exhausted == "redistribute":      # V2-LD-003: the mix changes after a cap, so the run identity says so
+            self.config["on_exhausted"] = "redistribute"
         self.config_sha256 = hashlib.sha256(_canon(self.config).encode()).hexdigest()   # stages: by position
 
         file_map, self.sources_file = read_sources_file(cfg.get("sources_file"), base)
@@ -517,6 +524,33 @@ class MixtureLoader:
         used = self._plan_at(n).placed_tokens
         return {p: used[i] / self._supply_of[i] for i, p in enumerate(self.packs)}
 
+    @_locked
+    def epoch_accounting(self, n: int) -> dict:
+        """After batches 0..n-1 (read from the plan; nothing moves, nothing is read): per pack {supply, placed, passes, repeated (tokens
+        placed beyond one full pass of the pack), pending (pulled into the window pool but not yet placed in a row: the tail that is
+        dropped if the run stops here)}, epochs_completed per pack, and batch capacity against real tokens (the rest is padding)."""
+        plan = self._plan_at(n)
+        packs = {}
+        for i, p in enumerate(self.packs):
+            supply, placed, pulled = self._supply_of[i], plan.placed_tokens[i], plan.pulled_tokens[i]
+            packs[p] = {"supply": supply, "placed": placed, "passes": placed / supply, "repeated": max(0, placed - supply),
+                        "pending": pulled - placed}
+        capacity = sum(self.stage(b).tokens for b in range(n))
+        real = sum(v["placed"] for v in packs.values())
+        return {"batches": n, "packs": packs, "capacity_tokens": capacity, "real_tokens": real, "padding_tokens": capacity - real,
+                "pending_tokens": sum(v["pending"] for v in packs.values()),
+                "epochs_completed": {p: int(v["placed"] // v["supply"]) for p, v in packs.items()}}
+
+    def rank_step_check(self, world: int, n: int) -> dict:
+        """Whether every data-parallel rank of `world` sees the same number of steps with the same shape over batches 0..n-1: each
+        stage's rows must divide by the world size (a rank takes rows [r::world]). bad_stages lists the stages that do not."""
+        if world < 1:
+            raise ValueError(f"world {world} must be at least 1")
+        used = [st for st in self.stages if st.from_batch < n] or [self.stages[0]]
+        bad = [{"from_batch": st.from_batch, "rows": st.rows} for st in used if st.rows % world]
+        return {"world": world, "steps": n, "ranks": world, "equal_shapes": not bad, "bad_stages": bad,
+                "rows_per_rank": used[0].rows // world}
+
     # ---- streams, windows and the plan ------------------------------------------------------------------------
 
     def stage(self, n: int) -> Stage:
@@ -604,8 +638,8 @@ class MixtureLoader:
                     if best is None or key < best[0]:
                         best = (key, kids, leaf)
                 if best is None:
-                    if g >= 0 and capped:   # an always-on group has no source left below its caps: its share cannot hold, so the run stops (it must not go on with the share silently at zero)
-                        raise CapReached(self._cap_hit)
+                    if g >= 0 and capped:   # V2-LD-002: its buffered windows are still served; _choose stops the run only when a batch gets none (share silently at zero)
+                        self._capped_groups.add(g)
                     return False
                 nodes, i = best[1], best[2]
             x = plan.pulled_tokens[i]
@@ -615,6 +649,8 @@ class MixtureLoader:
             if x + m > cap:
                 capped.add(i)
                 self._cap_hit = self._cap_hit or f"batch {plan.n}: {name}"
+                if g < 0 and self._on_exhausted == "stop":
+                    return False                      # V2-LD-003: no other pack takes its place; buffered windows drain, then CapReached
                 continue
             plan.pulled_tokens[i] = x + m
             pool.append(Window(i, x, m, d, off, plan.rows))
@@ -692,6 +728,8 @@ class MixtureLoader:
                 if not (reach[j - 1] >> t) & 1:
                     chosen.append(free[j - 1])
                     t -= size[free[j - 1]]
+        if g in self._capped_groups and not chosen and not pool:
+            raise CapReached(self._cap_hit)           # nothing buffered and no source below its cap: this batch would carry the group's share at zero
         return chosen
 
     def _step(self, plan: Plan, snapshot: bool = True) -> Layout:
@@ -700,6 +738,7 @@ class MixtureLoader:
         if snapshot and n % self.snap_every == 0 and n not in self._snapshots:
             self._snapshots[n] = plan.copy()
         stage = self.stage(n)
+        self._capped_groups = set()
         L, R = stage.seq_len, stage.rows
         rows, free, where = [[] for _ in range(R)], [L] * R, {}
         size = lambda slot: min(plan.pools[slot[0]][slot[1]].length, L)
@@ -860,11 +899,13 @@ class MixtureLoader:
             sel = self._fim_sel.get(pack)
             if sel is not None and sel[d]:   # a rewritten document: read it whole, rewrite it, cut the window
                 s0, n0 = int(t.start[d]), int(t.length[d]) - fim_mod.EXTRA
-                full = fim_mod.apply(np.asarray(shard_map[s0:s0 + n0], dtype=np.int64), seed=self.fim["seed"], pack=pack, doc=d,
-                                     prefix_id=self.fim["ids"][0], suffix_id=self.fim["ids"][1], middle_id=self.fim["ids"][2],
-                                     spm_rate=self.fim["spm_rate"], eos_id=self.eos)
-                targets = full[off:off + m]
-                prev = self.bos if off == 0 else int(full[off - 1])
+                kw = dict(seed=self.fim["seed"], pack=pack, doc=d, prefix_id=self.fim["ids"][0], suffix_id=self.fim["ids"][1],
+                          middle_id=self.fim["ids"][2], spm_rate=self.fim["spm_rate"], eos_id=self.eos, counter=self.fim_src_ids)
+                read = lambda a, b: np.asarray(shard_map[s0 + a:s0 + b], dtype=np.int64)   # noqa: E731
+                lo = max(off - 1, 0)   # one id before the window gives its first input id
+                win = fim_mod.apply_window(read, n0, lo, off + m, **kw)
+                targets = win[off - lo:]
+                prev = self.bos if off == 0 else int(win[0])
             else:
                 targets = np.asarray(shard_map[s:s + m], dtype=np.int64)
                 prev = self.bos if off == 0 else int(shard_map[s - 1])

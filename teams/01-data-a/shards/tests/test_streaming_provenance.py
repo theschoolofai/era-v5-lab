@@ -916,7 +916,7 @@ def _fake_dictionary(root, tok_json, vocab, eos):
 
 class StandInEncoder:
     """tokenize_stage.UnitTokenizer without the Rust process: the ids of the test BPE and the EOS, the same call surface the writer and the verifier use."""
-    def __init__(self, dictionary, threads=8, binary=None, eos=True, log_path=None, max_batch_bytes=64 << 20, selfcheck=True, rt_check=False):
+    def __init__(self, dictionary, threads=8, binary=None, eos=True, log_path=None, max_batch_bytes=64 << 20, selfcheck=True, rt_check=False, max_doc_bytes=None):
         from tokenizers import Tokenizer
         self.d, self.binary, self.eos = dictionary, str(binary), eos
         self.tok = Tokenizer.from_file(str(dictionary.tokenizer_path))
@@ -1004,3 +1004,165 @@ def test_a_dictionary_mode_summary_verifies_and_keeps_the_three_pins_apart(work,
         bad["settings"][key] = other
         problems, _ = verify_shards.verify(out, None, None, table, bad, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1, byte_table_folder=btable, byte_table_sha256=bpin)
         assert any(f"summary's {key} is {other!r}" in p for p in problems), (key, problems)
+
+
+# --- PA-005: a kept document traces back to its source file and row after the scratch folder is gone -------------------------
+def traced_rows():
+    metas = [{"_id": "x7", "_row": 7, "_part": "data/en/train/000.parquet"}, {"_id": "x11", "_row": 11, "_part": "data/en/train/000.parquet"},
+             {"_id": "x13", "_row": 13, "_part": "data/en/train/000.parquet"}]
+    return [dict(d, source="hub/set | en", meta=json.dumps(m)) for d, m in zip(rows("pk-a", "a"), metas)]
+
+
+def test_a_kept_doc_traces_to_its_source_row_and_the_part_manifest_keeps_the_extraction(cfg, table, tmp_path, dictionary):
+    work = tmp_path / "work" / "pk-a-00000"
+    stream_part(work, cfg, "train", "pk-a/part-00000.parquet", traced_rows(), f2_drop=("a1",))
+    settings = {"format": ".jsonl", "split": "train", "filters": ["lang=en"], "max_text_bytes": 0}
+    claim = {**claim_of(work), "hub_id": "hub/set", "revision": "r" * 40, "settings": settings,
+             "source_rows": 20, "filtered_rows": 5, "repeated_rows": 1, "too_long_rows": 0}
+    edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)", claim=claim)
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    shutil.rmtree(tmp_path / "work")  # the scratch folder is gone
+    manifest = json.loads((out / "pk-a-train-000000.json").read_text(encoding="utf-8"))
+    docs = pq.read_table(out / manifest["sample_metadata_uri"]).to_pylist()
+    assert [(d["doc_id"], d["source_file"], d["source_row"]) for d in docs] == [
+        ("a0", "data/en/train/000.parquet", 7), ("a2", "data/en/train/000.parquet", 13)]  # a1 was dropped by F2, so input_row is not the source row
+    assert set(pq.read_table(out / manifest["sample_metadata_uri"]).column_names) >= {"source_file", "source_row"}
+    assert "water" not in json.dumps(docs)
+    part = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert part["source"] == {"hub_id": "hub/set", "revision": "r" * 40}
+    assert part["extraction_settings"] == settings
+    want = hashlib.sha256(json.dumps(settings, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert part["extraction_settings_sha256"] == want
+    assert part["filter_counters"] == {"source_rows": 20, "rows": claim["rows"], "filtered_rows": 5, "repeated_rows": 1, "too_long_rows": 0}
+    assert manifest["programming_language"] == "go" and manifest["translation_provenance"] == "native"
+
+
+def test_a_part_without_source_columns_has_a_null_source_row(work, cfg, table, tmp_path, dictionary):
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    docs = pq.read_table(out / "pk-a-train-000000.docs.parquet").to_pylist()
+    assert [d["source_row"] for d in docs] == [None, None] and docs[0]["source_file"] == "train/pk-a/part-00000.parquet"
+
+
+def test_programming_language_and_translation_provenance_come_from_the_pack():
+    import pack_table
+    assert pack_table.programming_language("code-go") == "go" and pack_table.programming_language("code-stack-v3") is None
+    assert pack_table.programming_language("en-dclm") is None
+    assert pack_table.translation_provenance("ind-hi-sangraha-s") == "translated"
+    assert pack_table.translation_provenance("ind-hi-hplt") == "native" and pack_table.translation_provenance("x", "corpus v1 (translated)") == "translated"
+
+
+# --- audit V2, PA-004: a peS2o validation file goes through the shards stage and gets a done record ---------------------------------
+def stage_split(pack):
+    """The --split the pack's generated shards stage passes to run_shards.py (None: the stage gives none, so the default train)."""
+    stage = json.loads((HERE.parents[2] / "02-data-b/pipeline/stages_packs" / f"stages_top1m_{pack}.json").read_text(encoding="utf-8"))
+    cmd = next(s["cmd"] for s in stage["stages"] if s["name"] == "shards")
+    return cmd[cmd.index("--split") + 1] if "--split" in cmd else None
+
+
+def done_record(out):
+    sys.path.insert(0, str(HERE.parents[2] / "02-data-b/pipeline"))
+    import stream_v1 as sv
+    return sv.done_record(out, "a" * 40)
+
+
+def one_part(tmp_path, cfg, folder):
+    work = tmp_path / f"work-{folder}"
+    stream_part(work, cfg, folder, "pk-b/part-00000.parquet", rows("pk-b", f"{folder}_"))
+    return work
+
+
+def test_pes2o_stage_shards_the_heldout_folder_its_converter_writes():
+    from run_shards import SPLITS
+    split = stage_split("sci-pes2o")
+    assert split is not None and {"train", "heldout"} <= set(SPLITS[split])
+    assert stage_split("cadj-notebooks") is None   # a pack with no heldout file keeps the train default
+
+
+def test_pes2o_train_and_validation_parts_both_reach_a_done_record(tmp_path, cfg, table, dictionary):
+    split = stage_split("sci-pes2o")
+    for folder, kind in (("train", "train"), ("heldout", "validation")):
+        work, out = one_part(tmp_path, cfg, folder), tmp_path / f"out-{folder}"
+        assert shards(work, cfg, table, out, dictionary, "--split", split) == 0
+        entry = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))["parts"][f"{folder}/pk-b/part-00000.parquet"]
+        assert entry["status"] == "written" and entry["shards"][0]["shard_id"] == f"pk-b-{kind}-000000"
+        assert (out / f"parts/{folder}/pk-b/part-00000.parquet.json").is_file()
+        record = done_record(out)
+        assert record["counts"]["shards"] == 1 and record["counts"]["docs"] == 3 and record["pins"]["tokenizer_sha256"] == sha(dictionary)
+
+
+def test_a_validation_part_with_the_train_default_is_the_failure_the_audit_found(tmp_path, cfg, table, dictionary):
+    work, out = one_part(tmp_path, cfg, "heldout"), tmp_path / "out"
+    assert shards(work, cfg, table, out, dictionary) == 0   # exit 0, nothing written
+    assert not list(out.glob("*.bin")) and not (out / "parts").exists()
+    with pytest.raises(Exception, match="no shard manifest"):
+        done_record(out)
+
+
+# --- audit V2, PA-003: the sidecar names the source element of every doc, for sub-parts and list rows ------------------------------------
+def convert_pieces(tmp_path):
+    """The real general_to_part_v1 on two row-group sub-parts of one file; each source row holds a list of two files (two elements)."""
+    sys.path.insert(0, str(HERE.parents[2] / "02-data-b/pipeline"))
+    import general_to_part_v1 as gp
+    raw, out = tmp_path / "raw", tmp_path / "conv"
+    raw.mkdir()
+    docs = []
+    for piece, tag in (("rg0000-0000", "p0"), ("rg0001-0001", "p1")):
+        src = [{"repo_id": 7, "files": [{"content_id": f"{tag}c{e}", "content": f"print('{tag} {e}')\n", "file_path": f"{e}.py", "language": "Python",
+                                         "license": "mit"} for e in (0, 1)]}]
+        pq.write_table(pa.Table.from_pylist(src), raw / f"s__{piece}.parquet")
+        gp.convert(f"pk-b--data__s.parquet--{piece}", "o/stack", raw, out / piece, split="train", text_column="files[].content",
+                   id_column="files[].content_id", lang_label="en", revision="r" * 40)
+        docs += [d for f in sorted((out / piece / "train/pk-b").glob("*.parquet")) for d in pq.read_table(f).to_pylist()]
+    return docs
+
+
+def test_two_subparts_and_two_elements_are_all_recovered_from_the_sidecar_alone(cfg, table, tmp_path, dictionary):
+    docs = convert_pieces(tmp_path)
+    assert len(docs) == 4
+    work = tmp_path / "work" / "pk-b-00000"
+    stream_part(work, cfg, "train", "pk-b/part-00000.parquet", docs)
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary, "--require-lineage") == 0
+    shutil.rmtree(tmp_path / "work"); shutil.rmtree(tmp_path / "conv"); shutil.rmtree(tmp_path / "raw")   # every temporary folder is gone
+    side = pq.read_table(out / "pk-b-train-000000.docs.parquet").to_pylist()
+    got = sorted((r["source_file"], r["source_row"], r["source_element"], r["source_id"]) for r in side)
+    want = sorted((f"data/s.parquet#{p}", 0, e, f"{t}c{e}") for p, t in (("rg0000-0000", "p0"), ("rg0001-0001", "p1")) for e in (0, 1))
+    assert got == want
+    assert all(r["lineage_version"] == 1 and r["source_family"] == "o/stack" for r in side)
+    assert {json.loads(r["source_attrs"])["file_path"] for r in side} == {"0.py", "1.py"}
+    assert {json.loads(r["source_attrs"])["license"] for r in side} == {"mit"} and {json.loads(r["source_attrs"])["language"] for r in side} == {"Python"}
+
+
+def sidecar_with(tmp_path, **change):
+    import verify_shards as vs
+    base = {"doc_id": ["a"], "input_part": ["p"], "input_row": [0], "n_tokens": [3], "n_chars": [2], "lang_label": ["en"], "source_file": ["f#rg0000-0000"],
+            "source_row": [0], "source_element": [1], "source_id": ["x"], "source_attrs": ['{"license": "mit"}'], "source_family": ["o/d"], "lineage_version": [1]}
+    base.update(change)
+    return vs, pa.table({k: pa.array(v) for k, v in base.items()})
+
+
+def test_verify_accepts_good_lineage_and_a_legacy_sidecar_unless_the_release_profile_asks(tmp_path):
+    vs, good = sidecar_with(tmp_path)
+    assert vs.lineage_problems(good, True) == []
+    legacy = good.select(["doc_id", "input_part", "input_row", "n_tokens", "n_chars", "lang_label"])
+    assert vs.lineage_problems(legacy) == []
+    assert "legacy" in vs.lineage_problems(legacy, True)[0]
+
+
+@pytest.mark.parametrize("change,text", [({"lineage_version": [2]}, "lineage_version 2"), ({"source_file": [""]}, "source_file"),
+                                         ({"source_row": [-1]}, "source_row"), ({"source_element": [-3]}, "source_element"),
+                                         ({"source_attrs": ["[1]"]}, "source_attrs"), ({"source_attrs": ["{nope"]}, "source_attrs"),
+                                         ({"source_id": [5]}, "source_id")])
+def test_verify_names_a_malformed_lineage_field(tmp_path, change, text):
+    vs, bad = sidecar_with(tmp_path, **change)
+    assert any(text in p for p in vs.lineage_problems(bad)), vs.lineage_problems(bad)
+
+
+def test_the_release_profile_needs_row_and_family_and_every_column(tmp_path):
+    vs, t = sidecar_with(tmp_path, source_row=pa.array([None], pa.int64()), source_family=pa.array([None], pa.string()))
+    assert any("no source_row" in p and "no source_family" in p for p in vs.lineage_problems(t, True))
+    assert vs.lineage_problems(t) == []
+    vs, full = sidecar_with(tmp_path)
+    assert any("no source_family column" in p for p in vs.lineage_problems(full.drop(["source_family"])))

@@ -45,3 +45,47 @@ def test_deterministic_and_selection_rate():
 def test_refuses_a_document_without_eos():
     with pytest.raises(ValueError):
         fim.apply(np.arange(5), doc=1, **KW)
+
+
+# ---- V2-LD-007: a window of a long rewritten document costs the window, not the document ------------------------------
+def _kw(**o):
+    return dict(seed=11, pack="p", doc=3, prefix_id=900, suffix_id=901, middle_id=902, spm_rate=0.5, eos_id=1, **o)
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 10, 257])
+@pytest.mark.parametrize("doc", range(8))
+def test_apply_window_is_bitwise_apply_for_every_window(n, doc):
+    ids = np.concatenate([np.arange(5, 5 + n - 1, dtype=np.int64), [1]])   # n ids, the last is EOS (n=1: empty body)
+    kw = dict(_kw(), doc=doc)
+    full = fim.apply(ids, **kw)
+    modes = set()
+    for lo in range(0, len(full) + 1, 7):
+        for hi in (lo, lo + 1, lo + 5, lo + 64, len(full) + 9):
+            got = fim.apply_window(lambda a, b: ids[a:b], n, lo, hi, **kw)
+            assert got.tolist() == full[lo:hi].tolist()
+    modes.add(bool(full[1] == 901))
+    assert fim.apply_window(lambda a, b: ids[a:b], n, 0, len(full), **kw).tolist() == full.tolist()
+
+
+def test_apply_window_covers_both_modes_and_checks_eos():
+    ids = np.arange(5, 60, dtype=np.int64)
+    ids[-1] = 1
+    seen = {fim.apply(ids, **dict(_kw(), doc=d))[1] == 901 for d in range(40)}
+    assert seen == {True, False}
+    bad = np.arange(5, 20, dtype=np.int64)
+    with pytest.raises(ValueError, match="EOS"):
+        fim.apply_window(lambda a, b: bad[a:b], len(bad), 0, 4, **_kw())
+
+
+def test_long_document_source_work_is_linear_in_emitted_tokens():
+    n, L = 65_533, 4096
+    ids = np.concatenate([np.arange(5, 5 + n - 1, dtype=np.int64) % 800 + 5, [1]])
+    full = fim.apply(ids, **_kw())
+    c, out = [0], []
+    total = len(full)
+    for lo in range(0, total, L):
+        out.append(fim.apply_window(lambda a, b: ids[a:b], n, lo, lo + L, counter=c, **_kw()))
+    assert np.concatenate(out).tolist() == full.tolist()
+    windows = -(-total // L)
+    assert c[0] <= total + windows   # one EOS probe per window, otherwise each emitted id is read once
+    assert c[0] * 4 < windows * n    # the old path read the whole document per window

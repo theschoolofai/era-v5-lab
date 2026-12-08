@@ -143,6 +143,12 @@ class LocalStore:
         p = self._p(key)
         return p.stat().st_size, sha256_file(p)
 
+    def identity(self, key):
+        """A cheap strong identity of the stored file (no read of its bytes): it changes when the file is replaced or touched
+        (V2-LD-010 receipts). FileNotFoundError when the key is gone."""
+        st = self._p(key).stat()
+        return [st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino]
+
     # conditional writes, for the part claims. The etag of an object is the sha256 of its stored bytes. put_json_if_absent
     # and replace_json_if return the new etag (a non-empty string) when they wrote, and False when the condition failed.
     def get_json_etag(self, key):
@@ -253,6 +259,11 @@ class S3Store:
         h = self.s3.head_object(Bucket=self.bucket, Key=self._k(key), ChecksumMode="ENABLED")
         checksum = h.get("ChecksumSHA256") or ""
         return int(h["ContentLength"]), (base64.b64decode(checksum).hex() if checksum else "")
+
+    def identity(self, key):
+        """None: S3 has no free identity (a HEAD is the request stat() makes). Objects are written once under their own attempt prefix and
+        never replaced, so a receipt is trusted for its ttl (V2-LD-010)."""
+        return None
 
     # conditional writes, for the part claims (S3 conditional writes: If-None-Match and If-Match on a PUT)
     @staticmethod
@@ -708,7 +719,13 @@ def _split_plan(r, split_bytes, footers, plans):
     return plans[url] if len(plans[url]) > 1 else None
 
 
-def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, piece_bytes=0):
+def canonical_lists(catalog):
+    """The canonical source catalog as a list of file lists: a folder (every source_list_v1_files*.csv in it, in name order) or one csv file."""
+    catalog = Path(catalog)
+    return sorted(catalog.glob("source_list_v1_files*.csv")) if catalog.is_dir() else [catalog]
+
+
+def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, piece_bytes=0, lists=None):
     """(position in the pack, parts in the pack) of every part of every sibling source_list_v1_files*.csv, in file-name order
     and then row order: a pack that spans several lists (en-dclm over five) is numbered once, not from 0 in each list. With
     split_bytes a big parquet file counts as its sub-parts (each its own place, so its own block of shard numbers): the footers of every
@@ -716,7 +733,7 @@ def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, 
     footers = footers or parquet_row_groups
     plans = {} if plans is None else plans
     order, sizes = {}, {}
-    for f in sorted({*Path(csv_path).parent.glob("source_list_v1_files*.csv"), Path(csv_path)}):
+    for f in (sorted(lists) if lists is not None else sorted({*Path(csv_path).parent.glob("source_list_v1_files*.csv"), Path(csv_path)})):
         with open(f, encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
                 pack, name = r["pack_id"], f"{r['pack_id']}--{r['path'].replace('/', '__')}"
@@ -731,7 +748,7 @@ def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, 
     return {name: (pos, sizes[name.split("--", 1)[0]]) for name, pos in order.items()}
 
 
-def queue_from_source_list(csv_path, packs=None, sources=None, split_bytes=0, footers=None, piece_bytes=0):
+def queue_from_source_list(csv_path, packs=None, sources=None, split_bytes=0, footers=None, piece_bytes=0, places=None):
     """One part per file of a T02 R2 file list (source_list_v1_files*.csv), downloaded from the row's `url` (a Hub file
     at its pinned revision, or a file of a source that is not on the Hub, such as HPLT). A list without `url` (#1295)
     gives the Hub URL from hub_id, revision and path. Each part's worker class is its pack's `worker` in `sources`
@@ -744,7 +761,11 @@ def queue_from_source_list(csv_path, packs=None, sources=None, split_bytes=0, fo
     split_bytes of compressed data (SUBPART_RULE), so that an interrupted worker loses at most one sub-part. The footer of such a file is read
     with footers(url, bytes) (default parquet_row_groups: a few HTTP Range requests; tests pass a local reader). A file at or below split_bytes, a
     file that is not parquet and a file with one row group stay one part with the ids they always had. A sub-part's id is the file's id plus
-    `--rg<first>-<last>`; its claim_file is the flat source name with `__rg<first>-<last>` before `.parquet`; it gets its own block of shard numbers."""
+    `--rg<first>-<last>`; its claim_file is the flat source name with `__rg<first>-<last>` before `.parquet`; it gets its own block of shard numbers.
+
+    places (V3-PK-003): {part: (position, parts in pack)} from the CANONICAL catalog (canonical_places), so a queue cut from the catalog (a
+    registry cut, a bounded subset, another output folder or file name) keeps the shard range of every part. A part that the catalog does not
+    number is refused. Default (None): number from the sibling lists of csv_path (samples and tests only)."""
     workers = source_workers(sources or Path(csv_path).with_name("source_list_v1.csv"))
     footers = footers or parquet_row_groups
     plans = {}
@@ -788,20 +809,55 @@ def queue_from_source_list(csv_path, packs=None, sources=None, split_bytes=0, fo
             if split:
                 entry["split"] = split
             out.append(entry)
-    return assign_first_shards(out, _pack_places(csv_path, packs, split_bytes, footers, plans, piece_bytes))
+    if places is None:
+        places = _pack_places(csv_path, packs, split_bytes, footers, plans, piece_bytes)
+    missing = [p["part"] for p in out if p["part"] not in places]
+    if missing:
+        raise QueueRefused(f"{len(missing)} part(s) are not in the canonical allocation catalog, so they have no stable shard range (first: {missing[0]}); "
+                           "the catalog is the committed source_list_v1_files*.csv (or --allocation-catalog), and the splitter policy must be the one it was numbered with")
+    return assign_first_shards(out, places)
 
 
-def apply_registry(source_list, registry_csv, packs, sources, out):
-    """PK-009: write the source list cut to the registry's pilot ceilings next to `out` (<out>.cut.csv), print one line per
-    pack, and return (the cut list, the sources list). A pack that is not READY, or not in the registry, is refused."""
+def canonical_places(catalog, packs, split_bytes=0, piece_bytes=0, footers=None):
+    """{part: (position in its pack, parts in the pack)} over the whole canonical catalog (a folder or file), for `packs`. It does not depend on
+    the queue's folder, file name, selection or order."""
+    return _pack_places(None, packs, split_bytes, footers, None, piece_bytes, lists=canonical_lists(catalog))
+
+
+ALLOCATION_RULE = "alloc-v1: position of the part in its pack over the canonical catalog files in name order; block = pack_block(parts in pack)"
+
+
+def allocation_identity(places, packs, split_bytes, piece_bytes):
+    """The allocation record that admission binds: the splitter policy and the sha256 of every canonical (part, position, parts in pack) of the queue's packs.
+    A changed splitter policy or catalog gives another identity before anything is encoded."""
+    import hashlib
+    packs = set(packs)
+    rows = sorted((n, pos, tot) for n, (pos, tot) in places.items() if _pack_of(n) in packs)
+    return {"rule": ALLOCATION_RULE, "split_bytes": split_bytes, "piece_bytes": piece_bytes, "shard_block": SHARD_BLOCK,
+            "subpart_rule": SUBPART_RULE, "piece_rule": PIECE_RULE, "packs": sorted(packs), "parts_in_catalog": len(rows),
+            "catalog_sha256": hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()}
+
+
+def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None, pilot_ledger=None):
+    """PK-009/V2-PK-005/V2-PK-006: write the source list cut to the registry's pilot ceilings next to `out` (<out>.cut.csv),
+    print one line per pack and return (the cut list, the sources list, the UNSEALED admission manifest, registry/admission.py); make-queue seals it
+    over the compiled queue and writes <out>.admission.json (V3-PK-002). A pack that is not admitted (registry, caps file, file pins) is refused;
+    a PILOT dataset is reserved in the durable `pilot_ledger`, shared by every queue build."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+    import admission
     import limits
+    if not caps_csv:
+        raise QueueRefused("admission needs the caps file (--lanes source_list_v1_caps_1t.csv): a pack with no queued=yes row and a nonzero cap is not admitted")
     with open(source_list, encoding="utf-8", newline="") as f:
         rd = csv.DictReader(f)
         head, rows = rd.fieldnames, [r for r in rd if not packs or r["pack_id"] in packs]
     try:
-        kept, report = limits.cut_rows(rows, registry_csv)
-    except limits.PackRefused as e:
+        admission.build(registry_csv, caps_csv, rows, pilot_ledger_id="precheck")  # refuse before anything is reserved in the pilot ledger
+        kept, report = limits.cut_rows(rows, registry_csv, pilot_ledger)
+        import pilot_ledger as pl
+        manifest = admission.build(registry_csv, caps_csv, kept, {p: v["ceiling"] for p, v in report.items()},
+                                   pilot_ledger_id=pl.ledger_id(pilot_ledger) if pilot_ledger else None)
+    except (limits.PackRefused, admission.AdmissionRefused) as e:
         raise QueueRefused(str(e))
     for p, v in report.items():
         print(f"registry: pack {p}: kept {v['files']} file(s), {v['bytes']:,} bytes, ceiling "
@@ -812,7 +868,126 @@ def apply_registry(source_list, registry_csv, packs, sources, out):
         w = csv.DictWriter(f, fieldnames=head)
         w.writeheader()
         w.writerows(kept)
-    return cut, sources or Path(source_list).with_name("source_list_v1.csv")
+    return cut, sources or Path(source_list).with_name("source_list_v1.csv"), manifest
+
+
+def _pilot_info(admission, pilot_ledger, pid):
+    pk = (admission or {}).get("packs", {}).get(_pack_of(pid))
+    if not pk or pk.get("decision") != "PILOT":
+        return None
+    if not pilot_ledger:
+        raise QueueRefused(f"part {pid} is a PILOT part: run it with --pilot-ledger (its ceilings are shared)")
+    return pk
+
+
+def _pilot_attempt(admission, pilot_ledger, part):
+    pk = _pilot_info(admission, pilot_ledger, part["part"])
+    if pk:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+        import pilot_ledger as pl
+        for f in part["files"]:
+            pl.attempt(pilot_ledger, pk["dataset_id"], f"{f.get('name')}:{f.get('sha256')}")
+
+
+def _pilot_identity(part, pins):
+    """What a charge is for: the source files and the pins (cleaner, dictionary, encoder, tokenizer) the tokens were made with."""
+    return hashlib.sha256(json.dumps({"pins": pins.get("pins"), "files": sorted(str(f.get("sha256")) for f in part["files"])}, sort_keys=True).encode()).hexdigest()
+
+
+def _charge_pilot(admission, pilot_ledger, part, pins):
+    pid = part["part"]
+    pk = _pilot_info(admission, pilot_ledger, pid)
+    if pk:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+        import pilot_ledger as pl
+        pl.charge_tokens(pilot_ledger, pk["dataset_id"], pid, pins["counts"].get("tokens", 0), pk.get("ceiling_tokens"), _pilot_identity(part, pins))
+
+
+def _pilot_exhausted(admission, pilot_ledger, pid):
+    """True when this part belongs to a PILOT dataset whose token ceiling is already used: it is not downloaded or encoded (V3-PK-004)."""
+    pk = _pilot_info(admission, pilot_ledger, pid)
+    if not pk or pk.get("ceiling_tokens") is None:
+        return False
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+    import pilot_ledger as pl
+    return pl.exhausted(pilot_ledger, pk["dataset_id"], pk["ceiling_tokens"])
+
+
+def check_admission(queue, manifest):
+    """V2-PK-005: every queue entry carries the manifest's digest and names an admitted pack (QueueRefused otherwise)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+    import admission
+    try:
+        admission.check_queue(queue, manifest, _pack_of)
+    except admission.AdmissionRefused as e:
+        raise QueueRefused(str(e))
+
+
+def write_queue_with_manifest(out, parts, manifest=None):
+    """Write the queue and its admission sidecar (<out>.admission.json) together: the sidecar first, each by a temp file and a rename; a queue made without a
+    manifest (--allow-unadmitted) removes any sidecar left by an older queue of the same name."""
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    side = Path(str(out) + ".admission.json")
+    def put(path, text):
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    if manifest is not None:
+        put(side, json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+    else:
+        side.unlink(missing_ok=True)
+    put(out, "".join(json.dumps(p, sort_keys=True) + "\n" for p in parts))
+
+
+def bind_pilot_ledger(manifest, pilot_ledger):
+    """V3-PK-004: a manifest with a PILOT pack names the shared pilot ledger by id; the worker's --pilot-ledger must be that ledger (before any download)."""
+    pilots = [p for p, v in manifest["packs"].items() if v.get("decision") == "PILOT"]
+    if not pilots:
+        return
+    if not manifest.get("pilot_ledger_id"):
+        raise QueueRefused(f"PILOT pack(s) {', '.join(sorted(pilots))} but the manifest names no pilot ledger id: make the queue again")
+    if not pilot_ledger:
+        raise QueueRefused(f"PILOT pack(s) {', '.join(sorted(pilots))}: run with --pilot-ledger (the ledger the queue was made with)")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+    import pilot_ledger as pl
+    try:
+        pl.bind(pilot_ledger, manifest["pilot_ledger_id"])
+    except pl.PilotNamespaceMismatch as e:
+        raise QueueRefused(f"--pilot-ledger {pilot_ledger}: {e}")
+
+
+DEFAULT_ALLOCATION_CATALOG = HERE.parent / "supply"
+DISK_BYTES_FACTOR = 9  # per part: raw + part + clean + text + tokens in the store, about 9 bytes per parquet byte (second pack estimate, 7 Dec)
+
+
+def select_parts(parts, free_kb=None, headroom_gb=10.0, max_parts=0, min_bytes=0, pick_smallest=False, factor=DISK_BYTES_FACTOR):
+    """The bounded queue: (kept parts, message). Parts below min_bytes are dropped; pick_smallest sorts by size first; parts are kept in order
+    while factor * bytes fits free space minus the headroom (a text piece counts as at most its piece size) and max_parts is not reached."""
+    size = lambda r: sum(f["bytes"] for f in r["files"])
+    rows = [r for r in parts if size(r) >= min_bytes]
+    if pick_smallest:
+        rows.sort(key=size)
+    budget = None if free_kb is None else free_kb * 1024 - headroom_gb * 1024 ** 3
+    keep, used = [], 0
+    for r in rows:
+        need = factor * sum(min(f["bytes"], f.get("piece_max_bytes", f["bytes"])) for f in r["files"])
+        if (budget is not None and used + need > budget) or (max_parts and len(keep) >= max_parts):
+            break
+        keep.append(r)
+        used += need
+    msg = (f"disk: free {'unbounded' if free_kb is None else f'{free_kb * 1024 / 1e9:.1f} GB'}, headroom {headroom_gb} GB, parts in queue {len(rows)}, "
+           f"parts that fit {len(keep)}, estimated need {used / 1e9:.1f} GB")
+    return keep, msg
+
+
+def load_admission(path):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+    import admission
+    try:
+        return admission.load(path)
+    except (admission.AdmissionRefused, OSError, ValueError) as e:
+        raise QueueRefused(f"admission manifest {path}: {e}")
 
 
 # ---- lanes (TSAI's follow-up on #1456: the sharded global dedup reads each part's lane, and the lane's cap, from the
@@ -1064,9 +1239,129 @@ def make_claim(part, raw, work):
     return path
 
 
-def run_stages(part, raw, work, stages, python=sys.executable):
-    """Run the stages in order; returns the last stage's output folder."""
+def stage_env(part):
+    """The environment of a stage: the source revision of the part's file (the Hub URL's /resolve/<revision>/), which the
+    converters keep in their claim (PA-005), so the part manifest names the revision after the raw file is deleted."""
+    env = dict(os.environ)
+    m = re.search(r"/resolve/([^/]+)/", (part.get("files") or [{}])[0].get("url") or "")
+    if m:
+        env["AXIOM_SOURCE_REVISION"] = m.group(1)
+    return env
+
+
+class StageTimeout(RuntimeError):
+    """A stage ran past its deadline, or made no progress for the stall limit. Its whole process group was ended."""
+
+
+DEFAULT_STAGE_MIN_S = 7200          # a stage may always run this long (V2-LD-009)
+DEFAULT_STAGE_MIN_BYTES_PER_S = 20_000   # the slowest rate a healthy stage keeps: the deadline grows with the part's input bytes
+DEFAULT_STAGE_STALL_S = 1800        # no growth of the stage's log or output folder for this long: the stage is blocked
+STAGE_GRACE_S = 10                  # SIGTERM first, SIGKILL after this many seconds
+_LIVE_GROUPS = set()                # process groups of running stages: the worker's SIGTERM handler ends them
+_LIVE_GROUPS_LOCK = threading.Lock()
+
+
+def _pdeathsig():
+    """In the child: if the worker dies (even by SIGKILL) the kernel ends the stage (Linux only)."""
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 15)  # PR_SET_PDEATHSIG, SIGTERM
+    except Exception:
+        pass
+
+
+def kill_group(pgid, grace=STAGE_GRACE_S):
+    """End every process of a process group: SIGTERM, wait up to `grace` s, then SIGKILL. Returns when the group is gone."""
+    import signal
+    for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5)):
+        try:
+            os.killpg(pgid, sig)
+        except (ProcessLookupError, PermissionError):
+            return
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
+            try:
+                os.killpg(pgid, 0)
+            except (ProcessLookupError, PermissionError):
+                return
+            time.sleep(0.05)
+
+
+def kill_live_groups():
+    with _LIVE_GROUPS_LOCK:
+        groups = list(_LIVE_GROUPS)
+    for g in groups:
+        kill_group(g, grace=3)
+
+
+def _tree_bytes(path):
+    n = 0
+    for root, _dirs, files in os.walk(path):
+        for f in files:
+            try:
+                n += os.lstat(os.path.join(root, f)).st_size
+            except OSError:
+                pass
+    return n
+
+
+def _input_bytes(raw):
+    raw = Path(raw)
+    return raw.stat().st_size if raw.is_file() else _tree_bytes(raw) if raw.exists() else 0
+
+
+def stage_limits(stage, input_bytes, limits=None):
+    """(deadline_s, stall_s) of one stage. A stage entry may set timeout_s and stall_s; else `limits` ({min_s, min_bytes_per_s, stall_s}),
+    else the defaults: max(min_s, input_bytes / min_bytes_per_s) and the stall limit."""
+    lim = {**dict(min_s=DEFAULT_STAGE_MIN_S, min_bytes_per_s=DEFAULT_STAGE_MIN_BYTES_PER_S, stall_s=DEFAULT_STAGE_STALL_S), **(limits or {})}
+    deadline = float(stage["timeout_s"]) if stage.get("timeout_s") else max(float(lim["min_s"]), input_bytes / float(lim["min_bytes_per_s"]))
+    return deadline, float(stage.get("stall_s") or lim["stall_s"])
+
+
+def run_stage_process(cmd, log_path, out, env, deadline_s, stall_s, name="stage", poll=0.2, grace=STAGE_GRACE_S):
+    """Run one stage command in its own process group, with a deadline and a no-progress watchdog. On a timeout the whole
+    group (the stage and every descendant) is ended, SIGTERM then SIGKILL, and StageTimeout is raised. Returns the exit code."""
+    with open(log_path, "w", encoding="utf-8") as log:
+        proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True, preexec_fn=_pdeathsig)
+        pgid = proc.pid
+        with _LIVE_GROUPS_LOCK:
+            _LIVE_GROUPS.add(pgid)
+        try:
+            t0 = last_change = time.monotonic()
+            last_sig, next_probe = None, t0
+            while True:
+                try:
+                    return proc.wait(timeout=poll)
+                except subprocess.TimeoutExpired:
+                    pass
+                now_ = time.monotonic()
+                if now_ >= next_probe:
+                    next_probe = now_ + max(min(stall_s / 4, 5.0), poll)
+                    sig = (os.path.getsize(log_path), _tree_bytes(out))
+                    if sig != last_sig:
+                        last_sig, last_change = sig, now_
+                why = (f"ran past its deadline of {deadline_s:g} s" if now_ - t0 > deadline_s else
+                       f"made no progress for {stall_s:g} s (log and output folder did not grow)" if now_ - last_change > stall_s else None)
+                if why:
+                    kill_group(pgid, grace)
+                    proc.wait()
+                    raise StageTimeout(f"stage {name} {why}; its process group was ended (log {Path(log_path).name})")
+        finally:
+            with _LIVE_GROUPS_LOCK:
+                _LIVE_GROUPS.discard(pgid)
+            try:  # a stage that exited but left descendants: end them too
+                os.killpg(pgid, 0)
+                kill_group(pgid, grace=2)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+
+def run_stages(part, raw, work, stages, python=sys.executable, limits=None):
+    """Run the stages in order; returns the last stage's output folder. Each stage runs in its own process group with a
+    deadline (size-aware) and a no-progress watchdog (V2-LD-009): a blocked stage is ended with all its descendants and
+    StageTimeout (a RuntimeError) is raised, so the part fails and its claim is released by the caller."""
     src = raw
+    nbytes = _input_bytes(raw)
     claim = str(make_claim(part, raw, work)) if any("{claim}" in a for st in stages for a in st["cmd"]) else ""
     for i, st in enumerate(stages):
         out = work / f"{i:02d}-{st['name']}"
@@ -1075,10 +1370,13 @@ def run_stages(part, raw, work, stages, python=sys.executable):
             raise QueueRefused(f"{part['part']} has no first_shard: this queue was made before shard-number blocks. Make the queue again.")
         cmd = [fill(a, {"{in}": str(src), "{out}": str(out), "{part}": part["part"], "{python}": python,
                         "{claim}": claim, "{first_shard}": str(part["first_shard"]) if "first_shard" in part else "0", "{max_shards}": str(part.get("max_shards", SHARD_BLOCK)), "{here}": str(HERE)}) for a in st["cmd"]]
-        with open(work / f"{i:02d}-{st['name']}.log", "w", encoding="utf-8") as log:
-            r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
-        if r.returncode != 0:
-            raise RuntimeError(f"{part['part']}: stage {st['name']} exited {r.returncode} (log {log.name})")
+        deadline, stall = stage_limits(st, nbytes, limits)
+        lp = work / f"{i:02d}-{st['name']}.log"
+        rc = run_stage_process(cmd, lp, out, stage_env(part), deadline, stall, name=f"{part['part']}:{st['name']}",
+                               **({"poll": limits["poll"]} if limits and "poll" in limits else {}),
+                               **({"grace": limits["grace"]} if limits and "grace" in limits else {}))
+        if rc != 0:
+            raise RuntimeError(f"{part['part']}: stage {st['name']} exited {rc} (log {lp.name})")
         src = out
     return src
 
@@ -1312,7 +1610,7 @@ def done_record(out, script_commit, expected=None):
 
 
 # ---- completion identity (LD-002) ---------------------------------------------------------------------------------
-IDENTITY_SCHEMA = "part-identity-v1"
+IDENTITY_SCHEMA = "part-identity-v2"  # v2 (V2-LD-001): the code that ran is a component
 PERF_FLAGS = ("--threads", "--workers", "--jobs", "--num-workers", "--processes")  # change the speed, not the output
 IDENTITY_FILE_LIMIT = 64 << 20  # a script or config is hashed; a bigger file (the encoder binary) is named by its size, and its pin is in `pins`
 
@@ -1411,24 +1709,110 @@ def _stage_identity(st, cache):
     return {"name": st["name"], "cmd": out}
 
 
-def part_identity(part, stages, upload, skip=(), pins=None, cache=None):
+BUNDLE_SUFFIXES = (".py", ".sh", ".json")
+
+
+def code_bundle_digest(root=HERE):
+    """sha256 over the relative path and content hash of every .py, .sh and .json file under `root`, except tests (test_*.py,
+    tests/), stage lists (stages_*.json, named on the command line and hashed there) and caches. The same code at another path
+    gives the same digest. A worker computes it ONCE at start, not per part (V2-LD-001)."""
+    root = Path(root).resolve()
+    rows = []
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root)
+        if (not p.is_file() or p.suffix not in BUNDLE_SUFFIXES or "__pycache__" in rel.parts or "tests" in rel.parts
+                or p.name.startswith(("test_", "stages_"))):
+            continue
+        rows.append([rel.as_posix(), sha256_file(p)])
+    return _sha_obj(rows)
+
+
+def part_identity(part, stages, upload, skip=(), pins=None, cache=None, code=None):
     """(fingerprint, components) of the work a done marker stands for (LD-002). components: the queue entry (source URL with
     its revision, file bytes and sha256, row groups or byte piece, pack, split, claim file, shard block), the stages (names
     and commands, with the content hash of every script, config and dictionary they name), the upload and skip lists, and
-    the run's pins. The fingerprint is the sha256 of the canonical JSON of the components, each component also kept as its
-    own digest so a refusal can name what changed."""
+    the run's pins, and `code` (V2-LD-001): what names the code that ran beyond the files on the command line, i.e. the
+    verified script commit and the digest of this folder's code bundle (code_bundle_digest), so a change in a module a stage
+    imports changes the identity. The fingerprint is the sha256 of the canonical JSON of the components, each component
+    also kept as its own digest so a refusal can name what changed."""
     cache = {} if cache is None else cache
     comp = {"schema": IDENTITY_SCHEMA, "part": _sha_obj(part),
             "stages": _sha_obj([_stage_identity(st, cache) for st in stages]),
             "upload": _sha_obj(sorted(upload)), "skip": _sha_obj(sorted(skip or ())),
-            "pins": _sha_obj(dict(sorted((pins or {}).items())))}
+            "pins": _sha_obj(dict(sorted((pins or {}).items()))), "code": _sha_obj(code)}
     return _sha_obj(comp), comp
 
 
-def done_problems(store, marker, fingerprint, components, accept_unfingerprinted=False):
+DEFAULT_VERIFY_TTL = 3600  # s a node-local verification receipt is trusted (V2-LD-010)
+
+
+class VerifiedReceipts:
+    """Node-local receipts of verified completions (V2-LD-010). Every worker used to read back every completed object at
+    restart: W workers and N objects cost W*N stat() calls and, for a local store, W full hashes of every byte. A receipt
+    <dir>/<store hash>/<part>.json is written by the first worker that verifies a part and holds {fingerprint, the marker's
+    outputs, the store's identity of each object, the time}. Workers on a node share the folder (default: next to the work
+    folders); one process verifies a part at a time (an flock), the others wait and then read the receipt. A receipt is used only
+    when the part's fingerprint and listed outputs are the same, it is younger than `ttl`, and the store's identity of every
+    object is unchanged (a local file: size, mtime, ctime, inode; S3 gives none, so only the ttl bounds the trust there).
+    A changed or missing object, an expired receipt or ttl 0 (--reverify) means the full read-back, as before. Integrity checks
+    are not removed: they run once per node and ttl, and again on every change the store can show."""
+
+    def __init__(self, folder, store, ttl=DEFAULT_VERIFY_TTL, clock=time.time):
+        self.store, self.ttl, self.clock = store, float(ttl), clock
+        self.dir = Path(folder) / hashlib.sha256(str(getattr(store, "spec", "")).encode()).hexdigest()[:16]
+
+    @contextlib.contextmanager
+    def guard(self, part):
+        """One verifier per part on this node. Without flock (not POSIX) there is no coordination, only the receipts."""
+        self.dir.mkdir(parents=True, exist_ok=True)
+        try:
+            import fcntl
+        except ImportError:
+            yield
+            return
+        with open(self.dir / f"{part}.lock", "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(f, fcntl.LOCK_UN)
+
+    @staticmethod
+    def _outs(marker):
+        return [[o.get("key"), o.get("bytes"), o.get("sha256")] for o in (marker.get("outputs") or [])]
+
+    def valid(self, part, marker, fingerprint):
+        if self.ttl <= 0:
+            return False
+        try:
+            r = json.loads((self.dir / f"{part}.json").read_text(encoding="utf-8"))
+            if r.get("fingerprint") != fingerprint or r.get("outputs") != self._outs(marker) or self.clock() - r["at"] >= self.ttl:
+                return False
+            ident = getattr(self.store, "identity", None)
+            for (key, _, _), have in zip(r["outputs"], r["identity"]):
+                if ident is not None and ident(key) != have:
+                    return False
+            return len(r["identity"]) == len(r["outputs"])
+        except Exception:  # no receipt, a damaged one, or an object that is gone: verify in full
+            return False
+
+    def write(self, part, marker, fingerprint):
+        ident = getattr(self.store, "identity", None)
+        try:
+            r = {"part": part, "fingerprint": fingerprint, "outputs": self._outs(marker), "at": self.clock(),
+                 "identity": [ident(o[0]) if ident is not None else None for o in self._outs(marker)]}
+            tmp = self.dir / f"{part}.json.tmp{os.getpid()}"
+            tmp.write_text(json.dumps(r, sort_keys=True), encoding="utf-8")
+            tmp.replace(self.dir / f"{part}.json")  # a reader sees the old or the new receipt, never half of one
+        except OSError:
+            pass  # no receipt: the next worker verifies again; nothing else depends on it
+
+
+def done_problems(store, marker, fingerprint, components, accept_unfingerprinted=False, receipts=None):
     """Why a done marker cannot be reused by this run, as a list of texts (empty: reuse it). A marker needs the same
     fingerprint, and every object it lists must be in the store with the listed size and sha256 (the store's own
-    checksum when it keeps one)."""
+    checksum when it keeps one). With `receipts` (VerifiedReceipts), the read-back of the outputs is done once per node and
+    ttl: the first caller verifies under the part's lock and writes the receipt, the others reuse it (V2-LD-010)."""
     bad = []
     if not isinstance(marker, dict) or "fingerprint" not in marker:
         if not accept_unfingerprinted:
@@ -1437,6 +1821,23 @@ def done_problems(store, marker, fingerprint, components, accept_unfingerprinted
         old = marker.get("identity") or {}
         names = sorted(k for k in components if old.get(k) != components[k]) or ["identity"]
         bad.append("fingerprint differs: " + ", ".join(names) + " changed")
+    if bad or receipts is None or not isinstance(marker, dict):
+        return bad + _output_problems(store, marker)
+    part = marker.get("part")
+    if not isinstance(part, str):
+        return _output_problems(store, marker)
+    with receipts.guard(part):
+        if receipts.valid(part, marker, fingerprint):
+            return []
+        bad = _output_problems(store, marker)
+        if not bad:
+            receipts.write(part, marker, fingerprint)
+    return bad
+
+
+def _output_problems(store, marker):
+    """Why an output of a done marker cannot be read back as listed: the full per-object check (store.stat)."""
+    bad = []
     for o in (marker.get("outputs") or []) if isinstance(marker, dict) else []:
         try:
             size, sha = store.stat(o["key"])
@@ -1737,7 +2138,8 @@ def run(queue_path, store, stages, work, **kw):
 def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record, skip=None, fetcher=fetch,
                 idle_shutdown=DEFAULT_IDLE_SHUTDOWN, poll=30, on_idle=None, clock=time.monotonic, sleep=time.sleep, log=print,
                 worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None,
-                expected=None, accept_unfingerprinted_done=False, _run_id=None, _locks=None):
+                expected=None, accept_unfingerprinted_done=False, admission=None, pilot_ledger=None, code=None, verify_dir=None,
+                verify_ttl=DEFAULT_VERIFY_TTL, stage_limits_cfg=None, _run_id=None, _locks=None):
     """Process every part of the queue that has no done marker, then wait for new parts; stop after idle_shutdown
     seconds with nothing to do. A part is claimed (claims/<part>.json) before its download; a part claimed by another
     worker is skipped and looked at again on the next pass. A part whose download fails is put back and tried again
@@ -1766,7 +2168,8 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
     LD-001/LD-002: a part's objects go to out/<part>/<attempt>/..., where the attempt is this process's run id plus the
     part's attempt number, so no attempt writes a key another attempt's completion refers to; the done marker is created
     with put-if-absent (one winner; a stale worker's attempt stays unreferenced, PartCommitted) and carries the part's
-    fingerprint (part_identity: source, stages and the code and configs they name, upload lists, pins), its identity
+    fingerprint (part_identity: source, stages and the code and configs they name, upload lists, pins, and `code`: the script
+    commit and the code bundle digest main() passes, V2-LD-001), its identity
     components and the attempt. A done marker is reused only with the same fingerprint and every listed object present
     with its bytes and sha256, checked once per part and run (StoreIdentityRefused otherwise); a marker with no
     fingerprint (written before this) is refused unless `accept_unfingerprinted_done`, which reuses it unverified."""
@@ -1795,6 +2198,7 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
     counts = Counts(done=0, failed=0, claimed_elsewhere=0,
                     skipped=sum(1 for p in read_queue(queue_path) if store.exists(f"done/{p['part']}.json")))
     failed, tries, claim_errors = set(), {}, {}
+    receipts = VerifiedReceipts(verify_dir if verify_dir is not None else work.parent / ".verified", store, verify_ttl)
     reusable = set()  # parts whose done marker has the expected pins and this run's fingerprint, objects checked (once)
     idle_since = None
     with Heartbeat(claims, claims.ttl / 4, log), ThreadPoolExecutor(max_workers=1) as pool:
@@ -1802,6 +2206,8 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
             queue = read_queue(queue_path)
             try:
                 check_worker_class(queue, worker_class, spec, known)  # a line added while the run goes on, too
+                if admission is not None:
+                    check_admission(queue, admission)  # V2-PK-005: so is the admission digest
             except QueueRefused:
                 for held in list(claims.held):  # parts waiting for a download retry: free them for other workers
                     _release(claims, held, log)
@@ -1809,7 +2215,7 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
             todo, stale, unusable = [], [], []
             ident = {}  # part -> (fingerprint, components), this pass
             for p in queue:
-                ident[p["part"]] = part_identity(p, stages, upload, skip, expected, fp_cache)
+                ident[p["part"]] = part_identity(p, stages, upload, skip, expected, fp_cache, code)
                 claims.fingerprints[p["part"]] = ident[p["part"]][0]
             for p in queue:
                 if p["part"] in failed:
@@ -1821,12 +2227,15 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                         if bad:
                             stale.append(f"{p['part']} ({bad})")
                         else:
-                            why = done_problems(store, marker, *ident[p["part"]], accept_unfingerprinted_done)  # LD-002
+                            why = done_problems(store, marker, *ident[p["part"]], accept_unfingerprinted_done, receipts)  # LD-002, V2-LD-010
                             if why:
                                 unusable.append(f"{p['part']} ({'; '.join(why)})")
                             else:
                                 reusable.add(p["part"])
                     shutil.rmtree(work / p["part"], ignore_errors=True)  # done by any worker: a leftover raw goes
+                    continue
+                if _pilot_exhausted(admission, pilot_ledger, p["part"]):
+                    log(f"pilot token ceiling reached: {p['part']} is not downloaded")   # V3-PK-004: no paid work for a part whose publication would be refused
                     continue
                 todo.append(p)
             if unusable and not stale:
@@ -1853,7 +2262,10 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                 except Exception as e:
                     raw = e
                 if i + 1 < len(todo):  # part N+1 downloads while part N is processed
-                    nxt = pool.submit(_download_state, todo[i + 1], work, store, fetcher, claims, dl)
+                    if _pilot_exhausted(admission, pilot_ledger, todo[i + 1]["part"]):
+                        nxt = pool.submit(lambda: ClaimedElsewhere("pilot token ceiling reached"))   # not downloaded; the loop skips it
+                    else:
+                        nxt = pool.submit(_download_state, todo[i + 1], work, store, fetcher, claims, dl)
                 if isinstance(raw, (ClaimedElsewhere, ClaimLost, PartDone)):
                     if isinstance(raw, PartDone):
                         counts["skipped"] += 1
@@ -1876,15 +2288,22 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     else:
                         log(f"could not claim {pid} (try {claim_errors[pid]} of {CLAIM_ERROR_LIMIT}): {raw}")
                     continue
+                if not isinstance(raw, Exception) and _pilot_exhausted(admission, pilot_ledger, pid):
+                    shutil.rmtree(pwork, ignore_errors=True)   # V3-PK-004: the prefetched part is dropped before any encoding. The charge is not atomic with this check, so with W workers the overshoot is bounded by about W parts in flight
+                    _release(claims, pid, log)
+                    log(f"pilot token ceiling reached: {pid} is dropped before processing")
+                    continue
                 worked = True
                 state = _state(store, pid)
                 try:
                     if isinstance(raw, Exception):
                         raise raw
                     _renew(claims, pid, "start")  # the part may have waited in the prefetch slot behind another
+                    _pilot_attempt(admission, pilot_ledger, part)  # V2-PK-006: a retry is cost, never new supply
                     inputs = input_sha256s(part, raw)  # before the stages, which could change their {in}
-                    out = run_stages(part, raw, pwork, stages)
+                    out = run_stages(part, raw, pwork, stages, limits=stage_limits_cfg)
                     pins = record(out)  # condition 2: a part whose outputs lack a pin fails here, before any upload
+                    _charge_pilot(admission, pilot_ledger, part, pins)  # V2-PK-006: kept native tokens against the pilot's token ceiling
                     _renew(claims, pid, "processed, before upload")
                     store.put_json(f"state/{pid}.json", dict(state, status="processed", updated=now()))
                     attempt = f"{claims.run[:12]}-{int(state.get('attempt', 0)):03d}"
@@ -1912,6 +2331,10 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     shutil.rmtree(pwork, ignore_errors=True)
                     log(f"stopped {pid}: {e}")
                 except Exception as e:
+                    if isinstance(e, StageTimeout):  # recorded before the lease is released: the cost ledger is the work folder's stage_timeouts.jsonl
+                        counts["timed_out"] = counts.get("timed_out", 0) + 1
+                        with open(work / "stage_timeouts.jsonl", "a", encoding="utf-8") as led:
+                            led.write(json.dumps({"part": pid, "at": now(), "worker": claims.worker, "try": tries.get(pid, 0) + 1, "error": str(e)[:300]}, sort_keys=True) + "\n")
                     store.put_json(f"state/{pid}.json", dict(state, status="failed", error=str(e)[:500], updated=now()))
                     tries[pid] = tries.get(pid, 0) + 1
                     if not isinstance(raw, Exception) or tries[pid] > part_retries:
@@ -2094,7 +2517,25 @@ def main(argv=None):
                    "entries have no lane (the sharded global dedup refuses such a queue)")
     q.add_argument("--registry", help="with --source-list: source_registry_v1.csv. A PILOT dataset's files are taken in list order until its "
                    "pilot_ceiling_bytes, a CORE pack is not cut, a pack whose status is not READY is refused (PK-009)")
+    q.add_argument("--pilot-ledger", help="the durable pilot ledger (JSON, shared by every queue build): a PILOT dataset's files are reserved in it once, "
+                   "so a second queue build cannot take the same ceiling again (V2-PK-006)")
+    q.add_argument("--allow-unadmitted", action="store_true", help="TEST AND SAMPLE ONLY: build a queue with no registry and no caps file, so with no admission "
+                   "digest. A worker refuses such a queue unless it is also given --allow-unadmitted")
+    q.add_argument("--allocation-catalog", help="the canonical catalog the shard ranges are numbered from (a folder of source_list_v1_files*.csv, or one file; default "
+                   "teams/02-data-b/supply): a part keeps its range whatever the queue's folder, name or selection (V3-PK-003)")
+    q.add_argument("--release-profile", action="store_true", help="the production profile: --allow-unadmitted is refused")
     q.add_argument("--out", required=True)
+    sq = sub.add_parser("select-queue", help="the bounded queue of a made queue, with its own sealed admission manifest (V3-PK-001)")
+    sq.add_argument("--queue", required=True, help="a queue made with make-queue (its <queue>.admission.json is read)")
+    sq.add_argument("--out", required=True)
+    sq.add_argument("--free-kb", type=int, help="free disk in KB: parts are kept while 9 x their bytes fit free space minus --headroom-gb")
+    sq.add_argument("--headroom-gb", type=float, default=10.0)
+    sq.add_argument("--max-parts", type=int, default=0)
+    sq.add_argument("--min-bytes", type=int, default=0)
+    sq.add_argument("--pick-smallest", action="store_true", help="a proof run: the smallest parts first")
+    cq = sub.add_parser("check-queue", help="the worker's admission check alone (the queue against <queue>.admission.json), no store, no download")
+    cq.add_argument("--queue", required=True)
+    cq.add_argument("--admission")
     r = sub.add_parser("run")
     r.add_argument("--queue", required=True)
     r.add_argument("--stages", required=True)
@@ -2103,6 +2544,10 @@ def main(argv=None):
     r.add_argument("--worker-class", required=True, choices=sorted(WORKER_CLASSES), help="the class of this worker "
                    "and store: every queue part must have it, or the run is refused")
     r.add_argument("--work", required=True, help="local scratch folder for downloads and stage outputs")
+    r.add_argument("--admission", help="the admission manifest made with the queue (default: <queue>.admission.json): every queue entry must carry its digest (V2-PK-005)")
+    r.add_argument("--pilot-ledger", help="the durable pilot ledger; kept native tokens of a PILOT part are charged in it against the dataset's token ceiling (V2-PK-006)")
+    r.add_argument("--allow-unadmitted", action="store_true", help="TEST AND SAMPLE ONLY: run a queue with no admission digest")
+    r.add_argument("--release-profile", action="store_true", help="the production profile: --allow-unadmitted is refused")
     r.add_argument("--idle-shutdown", type=float, default=DEFAULT_IDLE_SHUTDOWN)
     r.add_argument("--poll", type=float, default=30)
     r.add_argument("--on-idle", help="command to run when the run stops idle, e.g. a shutdown command")
@@ -2120,9 +2565,48 @@ def main(argv=None):
                    "(default: this git checkout's HEAD; refused when a tracked file has changes that are not committed)")
     r.add_argument("--accept-unfingerprinted-done", action="store_true", help="reuse done markers that carry no fingerprint (written "
                    "before completion identity was recorded) without checking their source and stages; their output objects are still read back and checked")
+    r.add_argument("--verify-ttl", type=float, default=DEFAULT_VERIFY_TTL, help="seconds a node-local verification receipt of a completed part is "
+                   "trusted at restart (default 3600): workers on a node check each completed part's objects once, not once per worker")
+    r.add_argument("--reverify", action="store_true", help="ignore the verification receipts: read every completed object back at start")
     r.add_argument("--dry-run", action="store_true")
+    r.add_argument("--stage-min-seconds", type=float, default=DEFAULT_STAGE_MIN_S, help="every stage may run at least this long (default 7200); the deadline is max(this, input bytes / --stage-min-bytes-per-s)")
+    r.add_argument("--stage-min-bytes-per-s", type=float, default=DEFAULT_STAGE_MIN_BYTES_PER_S, help="the slowest input rate a healthy stage keeps (default 20000): sets the size-aware deadline")
+    r.add_argument("--stage-stall-seconds", type=float, default=DEFAULT_STAGE_STALL_S, help="a stage whose log and output folder do not grow for this long is ended with its process group (default 1800)")
     r.add_argument("--show-commands", action="store_true", help="with --dry-run: also print every stage command for every part, with the folders filled in")
     a = ap.parse_args(argv)
+    if a.cmd in ("make-queue", "run") and a.allow_unadmitted and a.release_profile:
+        print("refused: --allow-unadmitted is refused under --release-profile (tests and samples only)", file=sys.stderr)
+        return 2
+    if a.cmd == "check-queue":
+        try:
+            manifest = load_admission(a.admission or str(a.queue) + ".admission.json")
+            check_admission(read_queue(a.queue), manifest)
+        except QueueRefused as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
+        print(f"{a.queue}: {len(read_queue(a.queue))} parts match admission {manifest['digest'][:12]}")
+        return 0
+    if a.cmd == "select-queue":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+        import admission
+        try:
+            manifest = load_admission(str(a.queue) + ".admission.json")
+            parts = read_queue(a.queue)
+            check_admission(parts, manifest)
+            keep, msg = select_parts(parts, a.free_kb, a.headroom_gb, a.max_parts, a.min_bytes, a.pick_smallest)
+            print(msg)
+            if not keep:
+                raise QueueRefused("not enough free disk (or no part) for one part: numbers above")
+            sub_m = admission.select_subset(manifest, keep)
+            for p in keep:
+                p["admission"] = sub_m["digest"]
+            check_admission(keep, sub_m)
+        except (QueueRefused, admission.AdmissionRefused) as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
+        write_queue_with_manifest(a.out, keep, sub_m)
+        print(f"wrote {a.out}: {len(keep)} of {len(parts)} parts, admission {sub_m['digest'][:12]} (parent {manifest['digest'][:12]})")
+        return 0
     if a.cmd == "make-queue":
         if a.sha256sums and not a.worker_class:
             ap.error("--sha256sums needs --worker-class")
@@ -2137,21 +2621,39 @@ def main(argv=None):
                 return 0
         try:
             other = []
-            src_list, src_sources = a.source_list, a.sources
+            src_list, src_sources, manifest = a.source_list, a.sources, None
+            if a.registry and not a.source_list:
+                ap.error("--registry needs --source-list")
+            if a.source_list and not a.allow_unadmitted:
+                if not a.registry or not a.lanes:
+                    raise QueueRefused("make-queue --source-list needs --registry and --lanes (the caps file): no admission, no queue "
+                                       "(V2-PK-005; --allow-unadmitted is for tests and samples only)")
             if a.registry:
-                if not a.source_list:
-                    ap.error("--registry needs --source-list")
-                src_list, src_sources = apply_registry(a.source_list, a.registry, a.pack, a.sources, a.out)
+                src_list, src_sources, manifest = apply_registry(a.source_list, a.registry, a.pack, a.sources, a.out, a.lanes, a.pilot_ledger)
+            elif a.sha256sums and not a.allow_unadmitted:
+                raise QueueRefused("make-queue --sha256sums has no registry to admit its shards: it needs --allow-unadmitted (samples only)")
+            places = None
+            if manifest:
+                places = canonical_places(a.allocation_catalog or DEFAULT_ALLOCATION_CATALOG, set(manifest["packs"]), a.split_bytes, a.piece_bytes)
             parts = (queue_from_sha256sums(a.sha256sums, a.worker_class, other) if a.sha256sums else
-                     queue_from_source_list(src_list, a.pack, src_sources, a.split_bytes, None, a.piece_bytes))
+                     queue_from_source_list(src_list, a.pack, src_sources, a.split_bytes, None, a.piece_bytes, places=places))
             if a.lanes:
                 add_lanes(parts, source_lanes(a.lanes))
+            if manifest:
+                sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+                import admission
+                manifest = admission.seal(manifest, parts, allocation_identity(places, manifest["packs"], a.split_bytes, a.piece_bytes),
+                                          {"registry_sha256": admission.file_sha256(a.registry), "caps_sha256": admission.file_sha256(a.lanes),
+                                           "source_list_sha256": admission.file_sha256(a.source_list)})
+                for p in parts:
+                    p["admission"] = manifest["digest"]
+                check_admission(parts, manifest)
+            else:
+                print("warning: --allow-unadmitted: this queue has no admission digest; a worker needs --allow-unadmitted too", file=sys.stderr)
         except QueueRefused as e:
             print(f"refused: {e}", file=sys.stderr)
             return 2
-        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-        with open(a.out, "w", encoding="utf-8") as f:
-            f.writelines(json.dumps(p, sort_keys=True) + "\n" for p in parts)
+        write_queue_with_manifest(a.out, parts, manifest)
         by = defaultdict(int)
         for p in parts:
             by[p["worker"]] += 1
@@ -2163,12 +2665,19 @@ def main(argv=None):
         return 0
     if a.claim_ttl <= 0:
         ap.error("--claim-ttl must be more than 0 seconds")
+    if min(a.stage_min_seconds, a.stage_min_bytes_per_s, a.stage_stall_seconds) <= 0:
+        ap.error("--stage-min-seconds, --stage-min-bytes-per-s and --stage-stall-seconds must be more than 0")
     spec_file = json.loads(Path(a.stages).read_text(encoding="utf-8"))
     stages = spec_file["stages"]
     try:
         upload = check_upload_allow(spec_file.get("upload"))
         skip = check_upload_allow(spec_file.get("skip"), "skip", required=False)
         check_worker_class(read_queue(a.queue), a.worker_class, a.store, known_workers())  # before the store is opened
+        manifest = None
+        if not a.allow_unadmitted:
+            manifest = load_admission(a.admission or str(a.queue) + ".admission.json")
+            check_admission(read_queue(a.queue), manifest)  # V2-PK-005: the worker's own check, before anything is claimed
+            bind_pilot_ledger(manifest, a.pilot_ledger)  # V3-PK-004: the ledger is the one the queue was made with
         commit = a.script_commit or script_commit_of()  # the done markers pin it (T02 R1 condition 2)
         if not HEX40.fullmatch(commit):
             raise ScriptCommitError(f"--script-commit {commit!r} is not a 40-character lowercase hex commit")
@@ -2188,12 +2697,22 @@ def main(argv=None):
               "can be taken over. (A longer idle shutdown is needed but not enough: if the last holder dies late in this "
               "worker's idle window, its parts are listed in the summary as claimed by another worker, and a worker "
               "must be run again.)", file=sys.stderr)
+    import signal
+
+    def _on_term(signum, _frame):  # `stop`: end every stage's process group first, then leave (the claims expire, or the next worker takes them)
+        kill_live_groups()
+        raise SystemExit(128 + signum)
+    for sg in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sg, _on_term)
     t0 = time.time()
     try:
-        c = run(a.queue, open_store(a.store), stages, a.work, worker_class=a.worker_class, upload=upload, skip=skip,
+        code = {"commit": commit, "bundle": code_bundle_digest()}  # once per worker (V2-LD-001)
+        c = run(a.queue, open_store(a.store), stages, a.work, worker_class=a.worker_class, upload=upload, skip=skip, code=code,
+                verify_ttl=0 if a.reverify else a.verify_ttl,
                 record=lambda out: done_record(out, commit, expected), idle_shutdown=a.idle_shutdown, poll=a.poll, on_idle=a.on_idle, worker_id=a.worker_id,
                 claim_ttl=a.claim_ttl, part_retries=a.part_retries, download_attempts=a.download_attempts,
-                expected=expected, accept_unfingerprinted_done=a.accept_unfingerprinted_done)
+                expected=expected, accept_unfingerprinted_done=a.accept_unfingerprinted_done, admission=manifest, pilot_ledger=a.pilot_ledger,
+                stage_limits_cfg={"min_s": a.stage_min_seconds, "min_bytes_per_s": a.stage_min_bytes_per_s, "stall_s": a.stage_stall_seconds})
     except (QueueRefused, StorePinsRefused, StoreIdentityRefused, WorkerBusy) as e:  # a queue line of another class, a done marker of other pins or identity, or a busy work folder
         print(f"refused: {e}", file=sys.stderr)
         return 2
@@ -2202,7 +2721,7 @@ def main(argv=None):
         first = min(exp for _, exp in c.held.values())
         held = f" (the first claim expires {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(first))})"
     print(f"done {c['done']}, failed {c['failed']}, skipped (already done) {c['skipped']}, claimed by another worker "
-          f"{c['claimed_elsewhere']}{held}; {time.time() - t0:.1f} s")
+          f"{c['claimed_elsewhere']}{held}; stage timeouts {c.get('timed_out', 0)}; {time.time() - t0:.1f} s")
     return 1 if c["failed"] else 0
 
 

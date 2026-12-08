@@ -328,10 +328,11 @@ def verify_written(a, summary):
     if a.provenance == "streaming":  # no run manifest: the parts are under --input, and F2's set is the pinned one
         problems, _ = verify_shards.verify(a.out, None, a.tokenizer, a.pack_table, summary, spec=a.spec,
                                            final=a.input, f2_set="" if a.no_f2 else provenance.f2_pin(), dictionary=a.dictionary, encoder=a.encoder, threads=a.threads,
-                                           byte_table_folder=a.byte_table, byte_table_sha256=a.byte_table_sha256)
+                                           byte_table_folder=a.byte_table, byte_table_sha256=a.byte_table_sha256,
+                                           require_lineage=a.require_lineage)
     else:
         problems, _ = verify_shards.verify(a.out, a.manifest, a.tokenizer, a.pack_table, summary, spec=a.spec, dictionary=a.dictionary, encoder=a.encoder, threads=a.threads,
-                                           byte_table_folder=a.byte_table, byte_table_sha256=a.byte_table_sha256)
+                                           byte_table_folder=a.byte_table, byte_table_sha256=a.byte_table_sha256, require_lineage=a.require_lineage)
     by_part = {}
     for problem in problems:
         name = next((n for sid, n in written.items() if problem.startswith(sid + ": ")), None)
@@ -374,6 +375,8 @@ def main(argv=None):
                     help="the share of each heldout part's docs in its validation shards, a fixed-seed slice (default 1: all)")
     ap.add_argument("--validation-seed", type=int, default=shard_writer.VALIDATION_SEED,
                     help=f"the seed of that slice (default {shard_writer.VALIDATION_SEED})")
+    ap.add_argument("--require-lineage", action="store_true",
+                    help="the release profile: verify_shards.py refuses a sample metadata file without the lineage columns (audit V2, PA-003); not part of the run's settings")
     ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer whose sha256 is not --tokenizer-sha256")
     ap.add_argument("--dataset-version", help="every manifest's dataset_version (e.g. sample, corpus-v1); required unless --any-tokenizer")
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)

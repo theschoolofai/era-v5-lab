@@ -178,8 +178,10 @@ def parity(lm, ids: torch.Tensor, split: int) -> float:
     return float((torch.cat(outs, 1) - full).abs().max())
 
 
-def _next_token(lm, h, temperature, generator):
+def _next_token(lm, h, temperature, generator, valid_vocab=None):
     logits = lm.head(h).float()
+    if valid_vocab is not None and valid_vocab < logits.shape[-1]:
+        logits = logits[..., :valid_vocab]  # padded-only head columns are not tokens: never sampled, never normalised
     if temperature <= 0:
         return logits.argmax(-1)
     return torch.multinomial(torch.softmax(logits / temperature, -1), 1, generator=generator).squeeze(-1)
@@ -195,7 +197,7 @@ def _stop_reasons(comp, cmask, alive, stop_t):
 
 @no_grad()
 def sample(lm, prompt: list[int], k: int, max_new: int, temperature: float, generator, stop_ids: list[int],
-           pad_id: int, device: str):
+           pad_id: int, device: str, valid_vocab: int | None = None):
     """Same contract as team5_adapter.Bundle.sample: (seq [k, P+max_new], completion_mask [k, max_new], reasons)."""
     check_supported(lm)
     was = lm.training
@@ -211,7 +213,7 @@ def sample(lm, prompt: list[int], k: int, max_new: int, temperature: float, gene
     alive = torch.ones(k, dtype=torch.bool, device=device)
     cmask = torch.full((k, max_new), stop_t is None, dtype=torch.bool, device=device)
     for t in range(max_new):
-        nxt = _next_token(lm, h, temperature, generator)
+        nxt = _next_token(lm, h, temperature, generator, valid_vocab)
         if stop_t is not None:
             nxt = nxt.masked_fill(~alive, pad_id)
             cmask[:, t] = alive
@@ -315,7 +317,7 @@ def parity_many(lm, rows: list[list[int]], steps: int) -> float:
 
 @no_grad()
 def sample_many(lm, prompts: list[list[int]], k: int, max_new: int, temperature: float, generator, stop_ids: list[int],
-                pad_id: int, device: str):
+                pad_id: int, device: str, valid_vocab: int | None = None):
     """k completions of EVERY prompt in one decode (rows = len(prompts) x k, prompt-major). Returns one
     (seq [k, len(prompt)+max_new], completion_mask [k, max_new], reasons) per prompt, the contract of sample().
 
@@ -347,7 +349,7 @@ def sample_many(lm, prompts: list[list[int]], k: int, max_new: int, temperature:
     stop_t = torch.tensor(stop_ids, dtype=torch.long, device=device) if len(stop_ids) else None
     cmask = torch.full((rows, max_new), stop_t is None, dtype=torch.bool, device=device)
     for t in range(max_new):
-        nxt = _next_token(lm, h, temperature, generator)
+        nxt = _next_token(lm, h, temperature, generator, valid_vocab)
         if stop_t is not None:
             nxt = nxt.masked_fill(~alive, pad_id)
             cmask[:, t] = alive

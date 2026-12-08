@@ -340,16 +340,35 @@ def adapter_probe(a) -> dict | None:
     return None
 
 
+def adapter_native(a) -> dict | None:
+    """The `native` block of the adapter config (PT-002): the final dictionary directory, the encoder binary, their sha256 pins and
+    valid_vocab_size, from --native-config (json or yaml). A delivered run (origin g5_delivery, not a labelled smoke) cannot start
+    without it: its prompts must go through the SFT codec and the padded head columns must be cut."""
+    p = getattr(a, "native_config", None)
+    if p:
+        import yaml  # noqa: PLC0415
+        block = yaml.safe_load(Path(p).read_text(encoding="utf-8"))
+        if not isinstance(block, dict):
+            raise ValueError("--native-config must hold a mapping")
+        return block
+    if a.origin == "g5_delivery" and not getattr(a, "allow_fixture_smoke", False):
+        raise ValueError("--origin g5_delivery needs --native-config (dictionary_dir, encoder, dictionary_sha256, encoder_sha256, "
+                         "valid_vocab_size): RL prompts must use the SFT codec, not tokenizer JSON. Nothing was built.")
+    return None
+
+
 def pins(a, out: Path) -> dict:
     import sft_job_v1 as sj  # noqa: PLC0415
-    adapter_probe(a)  # raises before the pool and the scorer if a delivered run folder comes without its probe
+    adapter_probe(a)
+    adapter_native(a)  # raises before the pool and the scorer if a delivered run folder comes without its probe
     return {**probe.check_pins(a.run_folder, a.tokenizer, a.byte_table), **check_inputs(a), **sj.check_g5_sources(a)}
 
 
-def prompt_lengths(tokenizer_path: Path, tasks: Path, ids: list[str]) -> dict[str, int]:
-    """Lengths of the same 4k ChatML generation prefixes encoded by the trainer, without loading model weights."""
+def prompt_lengths(tokenizer_path: Path | None, tasks: Path, ids: list[str], native=None) -> dict[str, int]:
+    """Lengths of the same 4k ChatML generation prefixes encoded by the trainer, without loading model weights.
+    native: the trainer's NativeProtocol (rl-loop/native_protocol.py); with it the ids are the ones the trainer samples from (same dictionary,
+    encoder and splicer), without it the tokenizer-JSON route is measured (labelled fixtures and rehearsals only)."""
     import importlib.util  # noqa: PLC0415
-    from tokenizers import Tokenizer  # noqa: PLC0415
 
     wanted = set(ids)
     statements = {}
@@ -368,9 +387,12 @@ def prompt_lengths(tokenizer_path: Path, tasks: Path, ids: list[str]) -> dict[st
     template_env = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(template_env)
     template = template_env.compile_template((TEAM10 / "chat-format" / "chat_template.jinja").read_text(encoding="utf-8"))
-    tokenizer = Tokenizer.from_file(str(tokenizer_path))
     prefixes = [template_env.render_template(template, [{"role": "user", "content": statements[i]}],
                                              effort="4k", add_generation_prompt=True) for i in ids]   # PT-004: marker guard first
+    if native is not None:
+        return {i: len(native.encode(p)) for i, p in zip(ids, prefixes)}
+    from tokenizers import Tokenizer  # noqa: PLC0415
+    tokenizer = Tokenizer.from_file(str(tokenizer_path))
     return dict(zip(ids, map(len, tokenizer.encode_batch(prefixes, add_special_tokens=False))))
 
 
@@ -381,7 +403,12 @@ def pool_step(a, out: Path) -> dict:
     train, held = p["train_ids"], p["heldout_ids"]
     block_size = a.max_tokens  # pins() already checked it against the delivered model
     budget = block_size - a.max_new
-    lengths = prompt_lengths(a.tokenizer, a.rl_tasks, train + held)
+    block = adapter_native(a) if getattr(a, "native_config", None) else None   # pins() already refused a delivered run without it
+    native = None
+    if block is not None:   # the same codec the trainer encodes with: pool admission and the heldout budget count its ids (V3-PT-002)
+        from native_protocol import NativeProtocol  # noqa: PLC0415
+        native = NativeProtocol.from_config(block, Path("/"))
+    lengths = prompt_lengths(a.tokenizer, a.rl_tasks, train + held, native=native)
     eligible = [i for i in train if lengths[i] <= budget]
     longest_heldout = max((lengths[i] for i in held), default=0)
     # One uniform budget preserves the entire cohort and its batched decode, with matched before/after limits.
@@ -441,7 +468,7 @@ def sft_rebuild(a, out: Path) -> dict:
     import sft_slice_v1  # noqa: PLC0415
     from make_adapter_config import write_config  # noqa: PLC0415
     work = out / "_work"
-    cfg = write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin, not a.no_git, probe=adapter_probe(a))
+    cfg = write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin, not a.no_git, probe=adapter_probe(a), native=adapter_native(a))
     sl = sft_slice_v1.build(a.packs, a.tokenizer, a.byte_table, a.max_tokens, work / "_inputs", a.dev_rows, check_hashes=not a.no_pack_check)
     rows = work / "_inputs" / f"{a.sft_arm}_train.jsonl"
     ns = argparse.Namespace(method="full", lr=a.sft_lr, marker_lr=1e-3, batch=a.sft_batch, max_train_seconds=a.sft_max_train_seconds,
@@ -790,7 +817,7 @@ def run(a, out: Path) -> int:
     if a.start_weights:
         init_state, init_sha = a.start_weights, probe.sha256_file(a.start_weights)
         from make_adapter_config import write_config  # noqa: PLC0415
-        write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin, not a.no_git, probe=adapter_probe(a))
+        write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin, not a.no_git, probe=adapter_probe(a), native=adapter_native(a))
     elif a.sft_arm != "none":
         results["sft"] = probe.step(out, "sft", lambda: sft_rebuild(a, out))
         if not results["sft"]["ok"]:
@@ -801,7 +828,7 @@ def run(a, out: Path) -> int:
         sft_s = results["sft"]["seconds"]
     else:
         from make_adapter_config import write_config  # noqa: PLC0415
-        write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin, not a.no_git, probe=adapter_probe(a))
+        write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin, not a.no_git, probe=adapter_probe(a), native=adapter_native(a))
 
     if rate is None:  # raw checkpoint or --start-weights without a given rate: measure it before choosing sizes
         results["rate"] = probe.step(out, "rate", lambda: rate_probe(a, out, init_state))
@@ -893,6 +920,8 @@ def parse_args(argv=None):
     ap.add_argument("--no-git", action="store_true")
     ap.add_argument("--origin", default="g5_delivery", choices=("g10_rehearsal", "g5_delivery"),
                     help="g5_delivery: Team 5's delivered run folder (non-smoke manifest); g10_rehearsal is a stand-in and train.py refuses it without --allow-fixture-smoke")
+    ap.add_argument("--native-config", type=Path, help="json/yaml {dictionary_dir, encoder, dictionary_sha256, encoder_sha256, valid_vocab_size}: "
+                    "the SFT codec the RL prompts go through; required for --origin g5_delivery (PT-002)")
     ap.add_argument("--probe-file", type=Path, help="json {ids, expected_mean_nll[, atol]} supplied with Team 5's checkpoint; required for --origin g5_delivery")
     ap.add_argument("--allow-fixture-smoke", action="store_true", help="DRY RUN ONLY: let train.py load a rehearsal adapter; its output is never a result")
     ap.add_argument("--sampler", choices=("policy", "g5_batch"), default="policy",

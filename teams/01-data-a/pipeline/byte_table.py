@@ -97,7 +97,7 @@ class ByteTable:
     def row(self, i):
         return self.data[self.offsets[i]:self.offsets[i + 1]].tobytes()
 
-    def decode(self, ids):
+    def decode(self, ids, chunk_bytes=1 << 20):
         """The bytes of the rows `ids`, back to back (numpy, no per-id loop). An id that is no row is an error, never skipped."""
         ids = np.asarray(ids)
         if ids.size == 0:
@@ -106,8 +106,46 @@ class ByteTable:
             raise ByteTableError(f"id {int(ids.max()) if ids.max() >= self.rows else int(ids.min())} is not a row of the byte table ({self.rows} rows)")
         lens = self.lengths[ids].astype(np.int64)
         ends = np.cumsum(lens)
-        at = np.arange(int(ends[-1]), dtype=np.int64) + np.repeat(self.offsets[ids] - (ends - lens), lens)  # each id's run of positions
-        return self.data[at].tobytes()
+        out = np.empty(int(ends[-1]), dtype=np.uint8)
+        for a, b in self._chunks(ends, chunk_bytes):
+            self._fill(out[(ends[a - 1] if a else 0):ends[b - 1]], ids[a:b], lens[a:b])
+        return out.tobytes()
+
+    @staticmethod
+    def _chunks(ends, chunk_bytes):
+        """[(a, b)) id ranges whose output is about chunk_bytes each (a single id is at most 255 bytes): the index arrays of a range, not of the whole document, are what decode allocates (V2-PA-005)."""
+        a, n = 0, len(ends)
+        while a < n:
+            base = int(ends[a - 1]) if a else 0
+            b = max(int(np.searchsorted(ends, base + chunk_bytes, side="right")), a + 1)
+            yield a, min(b, n)
+            a = min(b, n)
+
+    def _fill(self, out, ids, lens):
+        e = np.cumsum(lens)
+        at = np.arange(len(out), dtype=np.int64) + np.repeat(self.offsets[ids] - (e - lens), lens)
+        out[:] = self.data[at]
+
+    def matches(self, ids, text_bytes, chunk_bytes=1 << 20):
+        """True when the rows of `ids` back to back are exactly text_bytes. The byte count is compared first (no decode when it differs),
+        then chunk by chunk, so the working memory is bounded by chunk_bytes however long the document is (V2-PA-005)."""
+        ids = np.asarray(ids)
+        if ids.size == 0:
+            return len(text_bytes) == 0
+        if ids.min() < 0 or ids.max() >= self.rows:
+            raise ByteTableError(f"id {int(ids.max()) if ids.max() >= self.rows else int(ids.min())} is not a row of the byte table ({self.rows} rows)")
+        lens = self.lengths[ids].astype(np.int64)
+        ends = np.cumsum(lens)
+        if int(ends[-1]) != len(text_bytes):
+            return False
+        view = memoryview(text_bytes)
+        for a, b in self._chunks(ends, chunk_bytes):
+            lo, hi = (int(ends[a - 1]) if a else 0), int(ends[b - 1])
+            part = np.empty(hi - lo, dtype=np.uint8)
+            self._fill(part, ids[a:b], lens[a:b])
+            if part.tobytes() != view[lo:hi]:
+                return False
+        return True
 
 
 def roundtrip_problem(table, ids, text_bytes, n_bytes_nfc=None, flag=None):
@@ -118,7 +156,7 @@ def roundtrip_problem(table, ids, text_bytes, n_bytes_nfc=None, flag=None):
         return "the encoder's own round-trip check failed"
     if n_bytes_nfc is not None and n_bytes_nfc != len(text_bytes):
         return f"the encoder counts {n_bytes_nfc} bytes of the normalized text, it has {len(text_bytes)}"
-    if table.decode(ids) != text_bytes:
+    if not table.matches(ids, text_bytes):
         return "the bytes of its ids in the byte table are not the normalized text"
     return None
 

@@ -1171,7 +1171,7 @@ def _stop_with_pool(corpus, pool, caps):
 def test_ld004_the_cap_is_not_hit_by_lookahead_alone(corpus):
     """LD-004: a source at its cap is not pulled from again, its buffered windows are still served, and the run stops only when a row cannot be filled.
     Never more than max_source_passes of any source is placed, and the stop does not move earlier as the pool grows."""
-    caps = {"max_source_passes": 2, "max_dataset_epochs": 4}
+    caps = {"max_source_passes": 2, "max_dataset_epochs": 4, "on_exhausted": "redistribute"}   # LD-003: the lookahead property is for the explicit fallback mode
     stops = {}
     for pool in (4, 16, 64):
         stop, loader, why = _stop_with_pool(corpus, pool, caps)
@@ -1228,3 +1228,40 @@ def test_ld005_the_catalog_refuses_a_resume_when_only_a_shard_label_or_index_has
             with pytest.raises(ValueError, match="catalog"):
                 other.load_state_dict(state)
         m.write_text(original)
+
+
+def _lane_share(loader, lay):
+    lane_of = {i: loader.lane_of[p] if hasattr(loader, "lane_of") else None for i, p in enumerate(loader.packs)}
+    out = {}
+    for pk, ln in zip(lay.pack, lay.length):
+        out[lane_of[int(pk)]] = out.get(lane_of[int(pk)], 0) + int(ln)
+    return out
+
+
+def test_ld003_the_default_stops_at_a_cap_and_does_not_redistribute_the_mix(corpus):
+    """V2-LD-003: with a pack at its cap the run stops (default on_exhausted: stop); only the explicit fallback keeps going, and it is part of the run identity."""
+    caps = {"max_source_passes": 2}
+    stop_loader = ml.MixtureLoader(corpus.config(caps=caps))
+    redis_loader = ml.MixtureLoader(corpus.config(caps=dict(caps, on_exhausted="redistribute")))
+    stop, redis = run_to_cap(stop_loader), run_to_cap(redis_loader)
+    assert stop < redis                                           # the fallback spends the remaining budget on another mix
+    assert stop_loader.config_sha256 != redis_loader.config_sha256   # redistribute changes the batches: the identity says so
+    assert ml.MixtureLoader(corpus.config(caps=dict(caps, on_exhausted="stop"))).config_sha256 == stop_loader.config_sha256
+    with pytest.raises(ValueError, match="on_exhausted"):
+        ml.MixtureLoader(corpus.config(caps={"on_exhausted": "ignore"}))
+
+
+def test_ld002_an_always_on_group_at_its_cap_drains_its_buffered_windows_before_the_stop(corpus):
+    """V2-LD-002: the stop comes at the first batch that would carry the always-on share at zero, not before its buffered windows are served.
+    Share 0.3, one pass: the old code raised at batch 19 with windows still buffered; now every legal batch is served (29)."""
+    loader = ml.MixtureLoader(corpus.config(caps={"max_source_passes": 1, "on_exhausted": "redistribute"}, always_on=corpus.always_on(0.3)))
+    stop = run_to_cap(loader)
+    assert stop >= 25, stop
+    group = sorted({i for g in range(len(loader.always_on)) for i in loader._group_ix[g]})
+    last = loader.layout(stop - 1)
+    assert last.length[np.isin(last.pack, group)].sum() > 0       # the last legal batch still carries the group's share
+
+
+def test_ld003_a_default_config_keeps_the_config_sha256_of_main(corpus):
+    """The default caps (no on_exhausted) must not move the run identity of existing runs: this hash is the one main computes for the same fixture."""
+    assert ml.MixtureLoader(corpus.config()).config_sha256 == "ac352f62ba57a65ca6cf8807db6cbc725410ee407bea976dd04681333769a743"

@@ -118,31 +118,43 @@ class ChatSplicer:
     def encode_with_layout(self, text: str, spans: Sequence[tuple[int, int]]):
         """encode_with_mask plus the layout: (ids, mask, segments) with segments = [(kind, text, char_start, char_end, tok_start, tok_end)],
         one per structural segment, so a caller can place turn boundaries in token positions."""
+        return self.encode_layouts([(text, spans)])[0]
+
+    def encode_layouts(self, items: Sequence[tuple[str, Sequence[tuple[int, int]]]]):
+        """encode_with_layout for many (text, spans) at once: every text piece of every item goes through ONE encode_fn call (PT-009), and
+        each item keeps its own layout and mask. The ids of an item are those of encode_with_layout alone (the encoder reads each text
+        on its own, so batching changes the call pattern, not the ids)."""
         import bisect
-        spans = sorted((int(a), int(b)) for a, b in spans)
-        starts = [a for a, _ in spans]
-        pieces, pos = [], 0
-        for kind, p in self.segments(text):
-            pieces.append((kind, p, pos, pos + len(p)))
-            pos += len(p)
-        edges = {a for _, _, a, _ in pieces} | {b for _, _, _, b in pieces}
-        for a, b in spans:
-            for e in (a, b):
-                if e not in edges:
-                    raise ValueError(f"span edge {e} is not on a structural boundary of the text; selecting it would change the ids")
-        texts = [p for k, p, _, _ in pieces if k == "text"]
-        enc = iter(self.encode_fn(texts) if texts else [])
-        ids: list[int] = []
-        mask: list[int] = []
-        segs = []
-        for kind, p, a, b in pieces:
-            i = bisect.bisect_right(starts, a) - 1
-            inside = int(i >= 0 and b <= spans[i][1])
-            piece = [self.markers[p]] if kind == "marker" else [int(x) for x in np.asarray(next(enc))]
-            segs.append((kind, p, a, b, len(ids), len(ids) + len(piece)))
-            ids += piece
-            mask += [inside] * len(piece)
-        return np.array(ids, dtype=np.uint32), np.array(mask, dtype=np.uint8), segs
+        planned = []
+        for text, spans in items:
+            spans = sorted((int(a), int(b)) for a, b in spans)
+            pieces, pos = [], 0
+            for kind, p in self.segments(text):
+                pieces.append((kind, p, pos, pos + len(p)))
+                pos += len(p)
+            edges = {a for _, _, a, _ in pieces} | {b for _, _, _, b in pieces}
+            for a, b in spans:
+                for e in (a, b):
+                    if e not in edges:
+                        raise ValueError(f"span edge {e} is not on a structural boundary of the text; selecting it would change the ids")
+            planned.append((spans, pieces))
+        flat = [p for _, pieces in planned for k, p, _, _ in pieces if k == "text"]
+        enc = iter(self.encode_fn(flat) if flat else [])
+        out = []
+        for spans, pieces in planned:
+            starts = [a for a, _ in spans]
+            ids: list[int] = []
+            mask: list[int] = []
+            segs = []
+            for kind, p, a, b in pieces:
+                i = bisect.bisect_right(starts, a) - 1
+                inside = int(i >= 0 and b <= spans[i][1])
+                piece = [self.markers[p]] if kind == "marker" else [int(x) for x in np.asarray(next(enc))]
+                segs.append((kind, p, a, b, len(ids), len(ids) + len(piece)))
+                ids += piece
+                mask += [inside] * len(piece)
+            out.append((np.array(ids, dtype=np.uint32), np.array(mask, dtype=np.uint8), segs))
+        return out
 
     def encode_with_mask(self, text: str, spans: Sequence[tuple[int, int]]) -> tuple[np.ndarray, np.ndarray]:
         """ids and a 0/1 mask. The ids are exactly encode(text): the segmentation is structural (segments), and the mask is applied

@@ -49,7 +49,8 @@ A doc is left out, counted, and listed by doc_id in the quality report when:
   - special:    a special id appears inside it (tokenizers turns a literal "<|im_start|>" in the text into a special id; the
                 cleaner should have removed the string, so this is the backstop: the id cannot go into a shard);
   - roundtrip:  decode(ids) is not the tokenizer-normalized text;
-  - oversize:   it alone (with its EOS) is more than --tokens, so it fits in no shard (listed with its n_tokens);
+  - oversize:   it alone (with its EOS) is more than --tokens, so it fits in no shard (listed with its n_tokens); or its text is more than
+                --max-doc-bytes UTF-8 bytes (decided before encoding, listed with n_bytes; V2-PA-005);
   - not_in_slice: a heldout doc outside the validation slice (only with --validation-fraction below 1; checked first;
                 counted, not listed).
 A left-out doc is in the report of the shard whose rows it is in. A part with no doc to write (empty, or every row
@@ -91,12 +92,14 @@ from tokenize_stage import Dictionary, DictionaryError, UnitTokenizer  # noqa: E
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "teams" / "06-performance"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pack_table  # noqa: E402
 import provenance  # noqa: E402
 from validation_slice import SLICE_RULE, VALIDATION_SEED, in_slice, slice_problem  # noqa: E402,F401  (run_shards.py uses them from here)
 from verify_shards import EOS_NAME, SHA_SLOTS, encoder_binary_sha, add_spec_arguments, forced_row_problems, header_sha, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
 from dataio.loader import HEADER_BYTES, MAGIC, VERSION, open_shard  # noqa: E402
 
 BATCH = 256
+DEFAULT_MAX_DOC_BYTES = 32 << 20   # V2-PA-005: a document of more bytes is left out before it is encoded
 LEFT_OUT = ("secret", "empty", "special", "roundtrip", "oversize")
 SHARD_SPLIT = {"train": "train", "heldout": "validation"}  # the pipeline's split folder -> the manifest's split
 
@@ -181,6 +184,8 @@ def main(argv=None):
     ap.add_argument("--index", type=int, default=0, help="number of the part's first shard within the pack and split")
     ap.add_argument("--max-shards", type=int, default=0,
                     help="refuse a part that needs more than this many shards (0: no limit). Streaming runs give each queue part a block of 64 shard numbers (TSAI, 4 Dec): --index first_shard, --max-shards the block")
+    ap.add_argument("--max-doc-bytes", type=int, default=DEFAULT_MAX_DOC_BYTES, help="leave out, before any encoding, a document of more UTF-8 bytes than this (reason oversize, listed with n_bytes); 0 turns the guard off. "
+                    f"Default {DEFAULT_MAX_DOC_BYTES} (32 MiB): above the longest document a 2**26-token shard admits, so it bounds the encoder and decoder memory and drops nothing a shard could hold")
     ap.add_argument("--tokens", type=int, default=2 ** 26, help="fill each shard up to this many tokens, then roll over")
     ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer whose sha256 is not --tokenizer-sha256")
     ap.add_argument("--dataset-version", help="the manifest's dataset_version (e.g. sample, corpus-v1); required unless --any-tokenizer")
@@ -239,7 +244,7 @@ def main(argv=None):
         tok = Tokenizer.from_file(str(dic.tokenizer_path))   # the p1536 file inside the dictionary: its normalizer and its specials
         tok_sha, specials = dic.sha, special_ids(tok, spec)
         base_sha = sha(dic.tokenizer_path)   # the p1536 file inside the dictionary: the manifest's tokenizer_sha256 (a pin of its own); tok_sha is the dictionary's (header slots 3-10)
-        tk = UnitTokenizer(dic, threads=a.threads, binary=a.encoder, rt_check=a.rt_check)
+        tk = UnitTokenizer(dic, threads=a.threads, binary=a.encoder, rt_check=a.rt_check, max_doc_bytes=a.max_doc_bytes or None)
         enc_sha = encoder_binary_sha(tk.binary)   # the encoder binary that makes the ids, recorded in the part manifest
     else:
         tok, tok_sha, specials = load_tokenizer(a.tokenizer, spec, a.any_tokenizer)
@@ -279,10 +284,22 @@ def main(argv=None):
     manifests, index = [], a.index
     cur = new_shard(0)
     first_of_batch = 0
-    for batch in pf.iter_batches(batch_size=BATCH, columns=["doc_id", "text", "lang_label"]):
+    have = set(pf.schema_arrow.names)
+    for batch in pf.iter_batches(batch_size=BATCH, columns=["doc_id", "text", "lang_label", *(c for c in ("meta", "source") if c in have)]):
         ids_col, texts, lang_col = (batch.column(i).to_pylist() for i in range(3))
+        meta_col = batch.column("meta").to_pylist() if "meta" in have else [None] * len(texts)
+        source_col = batch.column("source").to_pylist() if "source" in have else [None] * len(texts)
         del batch
         chosen = [k for k in range(len(texts)) if not sliced or in_slice(a.validation_seed, pack_id, ids_col[k], a.validation_fraction)]
+        pre = {}   # cheap guards that need no encoder: a secret, an empty text, a text over --max-doc-bytes (V2-PA-005)
+        for k in chosen:
+            if KEY_PATTERN.search(texts[k]):
+                pre[k] = "secret"
+            elif not texts[k]:
+                pre[k] = "empty"
+            elif a.max_doc_bytes and (len(texts[k]) * 4 > a.max_doc_bytes) and (len(texts[k]) > a.max_doc_bytes or len(texts[k].encode("utf-8", "surrogatepass")) > a.max_doc_bytes):
+                pre[k] = "oversize"
+        chosen = [k for k in chosen if k not in pre]
         if tk is not None:   # top-1M: one long-lived encoder process; each Doc.ids already ends with the EOS
             encoded = dict(zip(chosen, tk.encode_batch([texts[k] for k in chosen])))
         else:
@@ -290,11 +307,11 @@ def main(argv=None):
         for k in range(len(texts)):
             row, text = first_of_batch + k, texts[k]
             doc_id, left_out = ids_col[k], cur["left_out"]
+            if k in pre:
+                left_out[pre[k]].append(doc_id if pre[k] != "oversize" else {"doc_id": doc_id, "n_bytes": len(text.encode("utf-8", "surrogatepass"))})
+                continue
             if k not in encoded:
                 cur["not_in_slice"] += 1  # counted, not listed: reconcile_shards.py recomputes them
-                continue
-            if KEY_PATTERN.search(text):
-                left_out["secret"].append(doc_id)
                 continue
             ids = encoded[k].ids[:-1] if tk is not None else encoded[k].ids
             if len(ids) == 0:
@@ -327,7 +344,8 @@ def main(argv=None):
                 index += 1
                 cur = new_shard(row)
             cur["docs"].append(doc)
-            cur["rows"].append({"doc_id": doc_id, "input_part": part_path, "input_row": row, "n_tokens": n,
+            lineage = source_lineage(meta_col[k], source_col[k], part_path, row)
+            cur["rows"].append({"doc_id": doc_id, "input_part": part_path, "input_row": row, **lineage, "n_tokens": n,
                                 "n_chars": len(text), "n_bytes": len(normed.encode("utf-8")), "n_raw_bytes": len(text.encode("utf-8")),
                                 "lang_label": lang_col[k]})
             cur["total"] += n
@@ -436,6 +454,58 @@ def write_payload(path, tokens, vocab_size):
         tokens.astype("<u4", copy=False).tofile(f)
 
 
+def programming_language_of(pack_id, lane, language):
+    """The pack's programming language (python, go, ...) for a code pack, else None (DATA-06). The job's own --lane and
+    --language are used, as in the rest of the manifest; a code pack that mixes languages (language "code") has none."""
+    return language if lane == "code" and language not in pack_table.CODE_LANGUAGE_NOT_ONE else None
+
+
+LINEAGE_VERSION = 1   # the sidecar's lineage contract (audit V2, PA-003); a sidecar without a lineage_version column is a legacy one
+ATTR_KEYS = ("language", "license", "licenses", "path", "file_path", "content_id", "blob_id", "repo_name")   # an element's own fields kept per document
+
+
+def source_lineage(meta_json, source, part_path, row):
+    """The durable source locator of a kept doc, from the part's own columns (PA-005, PA-003 of audit V2). A dict with
+      source_file    the file in the source dataset (meta "_part"), with "#rgAAAA-BBBB" (row-group sub-part, "_row_groups") or "#pcNNNNNN"
+                     (byte piece, "_piece") added: the row restarts in every piece, so (source_file, source_row) names one source row
+      source_row     the doc's row in that file or piece as the converter read it (meta "_row"); None for a part without it
+      source_element the doc's place in the row's list when one row gives several docs (meta "_element_index"), else None
+      source_id      the source's own id (meta "_id"), else None
+      source_attrs   JSON of the element's own language, license, path and ids (ATTR_KEYS of meta "_element"), else None
+      source_family  the Hub dataset the part came from (the source column's "<hub_id> | <path>"), else None
+      lineage_version  LINEAGE_VERSION
+    A part without these (older converters) has source_row None and the source column, else the input part, as its file."""
+    try:
+        m = json.loads(meta_json) if meta_json else {}
+    except ValueError:
+        m = {}
+    m = m if isinstance(m, dict) else {}
+
+    def whole(v):
+        return int(v) if isinstance(v, int) and not isinstance(v, bool) else None
+    f = m.get("_part") or source or part_path
+    rg = m.get("_row_groups")
+    if isinstance(rg, list) and len(rg) == 2:
+        f = f"{f}#rg{int(rg[0]):04d}-{int(rg[1]):04d}"
+    elif isinstance(m.get("_piece"), str) and m["_piece"]:
+        f = f"{f}#{m['_piece']}"
+    element = m.get("_element")
+    attrs = {k: element[k] for k in ATTR_KEYS if isinstance(element, dict) and k in element
+             and (isinstance(element[k], (str, int, float, bool)) or (isinstance(element[k], list) and all(isinstance(x, str) for x in element[k])))}
+    ident = m.get("_id")
+    return {"source_file": f, "source_row": whole(m.get("_row")), "source_element": whole(m.get("_element_index")),
+            "source_id": None if ident is None else str(ident),
+            "source_attrs": json.dumps(attrs, sort_keys=True, ensure_ascii=False) if attrs else None,
+            "source_family": source.split(" | ", 1)[0] if isinstance(source, str) and " | " in source else None,
+            "lineage_version": LINEAGE_VERSION}
+
+
+def source_identity(meta_json, source, part_path, row):
+    """(source_file, source_row) of a kept doc: the first two fields of source_lineage."""
+    lineage = source_lineage(meta_json, source, part_path, row)
+    return lineage["source_file"], lineage["source_row"]
+
+
 def finish(a, ctx, shard_id, cur, rows_end):
     """Write one shard (rows first_row..rows_end-1 of the part), its report, manifest and dump; check it; return the manifest."""
     info, specials, pipeline, part_path = ctx["info"], ctx["specials"], ctx["pipeline"], ctx["part_path"]
@@ -445,7 +515,11 @@ def finish(a, ctx, shard_id, cur, rows_end):
     write_payload(bin_path, np.concatenate(docs), ctx["spec"].vocab_size)
     stamp_tokenizer_sha(bin_path, ctx["tok_sha"])  # the file's own sha256, as in the manifest (also for --any-tokenizer; for a dictionary: its dictionary_sha256)
     np.save(idx_path, starts)
-    pq.write_table(pa.Table.from_pylist(rows), meta_path)
+    sidecar = pa.Table.from_pylist(rows)  # the source locator (PA-005, lineage v1): small, no text; a field is null when the part has none
+    for name, kind in (("source_row", pa.int64()), ("source_element", pa.int64()), ("source_id", pa.string()), ("source_attrs", pa.string()),
+                       ("source_family", pa.string()), ("lineage_version", pa.int32())):
+        sidecar = sidecar.set_column(sidecar.schema.get_field_index(name), name, sidecar[name].cast(kind))
+    pq.write_table(sidecar, meta_path)
     publish_pipeline_record(ctx["run_file"], pipeline)  # the run's file, byte for byte: its sha256 is the manifest's cleaning_pipeline_sha256
     tpc = np.array([r["n_tokens"] / max(r["n_chars"], 1) for r in rows])
     worst = sorted(rows, key=lambda r: -r["n_tokens"] / max(r["n_chars"], 1))[:5]
@@ -477,6 +551,8 @@ def finish(a, ctx, shard_id, cur, rows_end):
         "pack_id": ctx["pack_id"], "language": a.language, "script": a.script, "domain": ctx["domain"], "capability_lane": a.lane,
         **({"license": a.license, "license_source": a.license_source} if a.license else {}),  # from the job's pack table
         "split": ctx["split"],
+        "programming_language": programming_language_of(ctx["pack_id"], a.lane, a.language),
+        "translation_provenance": pack_table.translation_provenance(ctx["pack_id"]),
         "inputs_sha256": hashlib.sha256(f"{info['raw_input']['sha256']} {info['raw_input']['part']}\n".encode("utf-8")).hexdigest(),
         "cleaning_pipeline_sha256": sha(pipeline), "decontam_set_sha256": info["f2"]["set_sha256"],
         "sample_metadata_uri": meta_path.name, "sample_metadata_sha256": sha(meta_path),

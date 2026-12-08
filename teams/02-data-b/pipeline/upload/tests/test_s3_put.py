@@ -1,44 +1,16 @@
-"""s3_put.sh against a stub `aws` (a folder is the bucket): negative controls of the audit (PK-005, PK-006)."""
+"""s3_put.sh against a stub `aws` (a folder is the bucket), run under the caller's own `set -euo pipefail` (V2-PK-002): negative controls of the audit."""
 import base64
 import hashlib
 import json
 import os
 import pathlib
 import subprocess
-import textwrap
 
 import pytest
 
+from aws_stub import STUB
+
 HERE = pathlib.Path(__file__).resolve().parents[1]
-
-STUB = textwrap.dedent('''\
-    #!/usr/bin/env python3
-    import base64, hashlib, json, os, pathlib, sys
-    a = sys.argv[1:]
-    if a[:2] == ["--profile", "p"]: a = a[2:]
-    store = pathlib.Path(os.environ["STUB_BUCKET"]); store.mkdir(exist_ok=True)
-    mode = os.environ.get("STUB_MODE", "")
-    def opt(name): return a[a.index(name) + 1]
-    def obj(key): return store / key.replace("/", "__")
-    if a[:2] == ["s3api", "head-object"]:
-        if mode == "head403": print("An error occurred (403) when calling the HeadObject operation: Forbidden", file=sys.stderr); sys.exit(254)
-        if mode == "neterr": print("Could not connect to the endpoint URL", file=sys.stderr); sys.exit(255)
-        o = obj(opt("--key"))
-        if not o.exists(): print("An error occurred (404) when calling the HeadObject operation: Not Found", file=sys.stderr); sys.exit(254)
-        d = o.read_bytes(); out = {"ContentLength": len(d)}
-        if mode != "nochecksum": out["ChecksumSHA256"] = base64.b64encode(hashlib.sha256(d).digest()).decode()
-        print(json.dumps(out)); sys.exit(0)
-    if a[:2] == ["s3api", "put-object"]:
-        if mode == "deny": print("An error occurred (AccessDenied) when calling the PutObject operation: Access Denied", file=sys.stderr); sys.exit(1)
-        o = obj(opt("--key"))
-        if o.exists(): print("An error occurred (PreconditionFailed) (412)", file=sys.stderr); sys.exit(1)
-        o.write_bytes(pathlib.Path(opt("--body")).read_bytes()); sys.exit(0)
-    if a[:2] == ["s3", "cp"]:
-        src, dst = [x for x in a[2:] if not x.startswith("--")][:2]
-        pathlib.Path(dst).write_bytes(obj(src.split("/", 3)[3]).read_bytes()); sys.exit(0)
-    sys.exit(2)
-''')
-
 
 @pytest.fixture
 def env(tmp_path):
@@ -54,7 +26,7 @@ def env(tmp_path):
 def run_put(env, key="k/x.bin", mode="", file=None):
     tmp, stub, f, e = env
     e = dict(e, STUB_MODE=mode)
-    script = f'AWS=({stub} --profile p); S3_BUCKET=b; log() {{ echo "$*"; }}; die() {{ echo "DIE $*"; exit 1; }}; die_denied() {{ echo "DENIED $*"; exit 3; }}; source {HERE}/s3_put.sh; put {file or f} {key}'
+    script = f'set -euo pipefail; AWS=({stub} --profile p); S3_BUCKET=b; log() {{ echo "$*"; }}; die() {{ echo "DIE $*"; exit 1; }}; die_denied() {{ echo "DENIED $*"; exit 3; }}; source {HERE}/s3_put.sh; put {file or f} {key}'
     return subprocess.run(["bash", "-c", script], env=e, capture_output=True, text=True)
 
 
@@ -99,3 +71,52 @@ def test_a_head_error_that_is_not_absence_stops_instead_of_uploading(env, mode):
     r = run_put(env, mode=mode)
     assert r.returncode == 1 and "not an absent key" in r.stdout
     assert not (env[0] / "bucket" / "k__x.bin").exists()
+
+
+def test_the_harness_runs_under_errexit_like_the_real_caller(env):
+    # V2-PK-002: the first test below failed before the fix because a normal 404 killed the script before the absent-key branch
+    r = run_put(env)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_denied_put_keeps_the_object_absent_and_the_message(env):
+    r = run_put(env, mode="deny")
+    assert r.returncode == 3 and "Nothing is marked done" in r.stdout
+
+
+def test_a_lost_race_with_the_same_content_succeeds(env):
+    tmp, stub, f, e = env
+    e["STUB_RACE_FILE"] = str(f)
+    r = run_put(env, mode="race_same")
+    assert r.returncode == 0 and "another writer with the same content" in r.stdout
+
+
+def test_a_lost_race_with_other_content_fails_and_never_overwrites(env):
+    tmp, stub, f, e = env
+    other = tmp / "other.bin"
+    other.write_bytes(b"someone else!")
+    e["STUB_RACE_FILE"] = str(other)
+    r = run_put(env, mode="race_diff")
+    assert r.returncode == 1 and "other content" in r.stdout
+    assert (tmp / "bucket" / "k__x.bin").read_bytes() == b"someone else!"
+
+
+def test_the_same_size_race_loser_with_other_bytes_is_not_taken_as_same(env):
+    tmp, stub, f, e = env
+    other = tmp / "other.bin"
+    other.write_bytes(b"hello SHARD")                     # same size as the local file
+    e["STUB_RACE_FILE"] = str(other)
+    r = run_put(env, mode="race_diff")
+    assert r.returncode == 1 and "other content" in r.stdout
+
+
+def test_a_nochecksum_object_with_the_same_bytes_passes_under_errexit(env):
+    run_put(env)
+    assert run_put(env, mode="nochecksum").returncode == 0
+
+
+def test_a_file_over_the_declared_object_size_is_refused_before_any_request(env):
+    tmp, stub, f, e = env
+    e["MAX_PUT_BYTES"] = "5"
+    r = run_put(env)
+    assert r.returncode == 1 and "MAX_PUT_BYTES" in r.stdout and not (tmp / "bucket" / "k__x.bin").exists()

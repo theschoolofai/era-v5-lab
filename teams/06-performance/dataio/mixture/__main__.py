@@ -98,9 +98,19 @@ def build_config(a, work: Path) -> Path:
         if cfg.pop("bounds", None) is not None:                # measured at the config's shape, not this one
             print("note: bounds dropped: they are set for the config's batch shape, not --seq-len / --rows")
     cfg["weights"] = {"file": str(weights)}
-    for key in ("sources_file", "byte_table"):
-        if cfg.get(key):
-            cfg[key] = str(resolve_path(cfg[key], base, key))
+    if cfg.get("sources_file"):
+        cfg["sources_file"] = str(resolve_path(cfg["sources_file"], base, "sources_file"))
+    bt = cfg.get("byte_table")
+    if isinstance(bt, dict):                                   # the final dictionary's plain byte table {folder, sha256, dictionary_manifest}
+        need = {"folder", "sha256", "dictionary_manifest"}
+        if not need <= set(bt) or not all(bt[k] for k in need):
+            raise SystemExit(f"byte_table mapping needs folder, sha256 and dictionary_manifest (got {sorted(bt)})")
+        bt = dict(bt)
+        for k in ("folder", "dictionary_manifest"):
+            bt[k] = str(resolve_path(bt[k], base, f"byte_table.{k}"))
+        cfg["byte_table"] = bt                                 # sha256 and any other key are kept as written
+    elif bt:                                                   # the legacy p1536 .npz path
+        cfg["byte_table"] = str(resolve_path(bt, base, "byte_table"))
     path = work / "config.yaml"
     path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return path

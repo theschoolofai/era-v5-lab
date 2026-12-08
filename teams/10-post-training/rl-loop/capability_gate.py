@@ -29,7 +29,7 @@ ALLOWED = {
         "extra_eval_max_new", "fail_on_lost_update", "fp32_master", "grad_clip", "head_checkpoint", "heldout_max_new", "k",
         "keep_zero", "kl_coef", "kl_to_start", "log_zero_share", "logprob_gate", "lora", "lr", "max_new", "max_steps_this_call",
         "max_train_seconds", "micro_rows", "min_stored_update_ratio", "muon_lr", "optimizer", "ppo_epochs", "prompts_per_step",
-        "quant", "reward_pool", "reward_workers", "rollout_check", "route_replay", "router_trainable", "routing_log",
+        "quant", "retry_attempts", "reward_pool", "reward_workers", "rollout_check", "route_replay", "router_trainable", "routing_log",
         "routing_probe", "sampler", "sampler_max_rows", "save_trainable", "save_trainable_dtype", "screen", "state_dir",
         "state_every", "steps", "temperature", "time_sync", "tis_clip", "tis_mode", "tr_epsilon", "trainable", "update_mode",
         "verify_sync", "vllm", "weight_decay"}),

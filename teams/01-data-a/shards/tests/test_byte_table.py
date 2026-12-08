@@ -163,3 +163,36 @@ def test_the_words_are_what_the_arguments_read_back():
     bt.add_arguments(ap)
     a = ap.parse_args(bt.argv(args(byte_table=Path("t"), byte_table_sha256="0" * 64)))
     assert a.byte_table == Path("t") and a.byte_table_sha256 == "0" * 64
+
+
+def test_chunked_decode_and_matches_equal_the_plain_decode_for_every_chunk_size(dic):
+    """V2-PA-005: the working memory is bounded by the chunk, the answer is not changed."""
+    t, rng = table(dic), np.random.default_rng(3)
+    ids = rng.integers(0, t.rows, 5000).astype(np.uint32)
+    want = b"".join(dic.rows[i] for i in ids)
+    for chunk in (1, 7, 255, 4096, 1 << 20):
+        assert t.decode(ids, chunk_bytes=chunk) == want
+        assert t.matches(ids, want, chunk_bytes=chunk)
+    bad = bytearray(want)
+    bad[-1] ^= 1
+    assert not t.matches(ids, bytes(bad), chunk_bytes=64)
+    bad = bytearray(want)
+    bad[len(want) // 2] ^= 1
+    assert not t.matches(ids, bytes(bad), chunk_bytes=64)
+    assert not t.matches(ids, want + b"x") and not t.matches(ids, want[:-1])
+    assert t.matches([], b"") and not t.matches([], b"x")
+    with pytest.raises(bt.ByteTableError):
+        t.matches([0, t.rows], b"x")
+
+
+def test_matches_does_not_allocate_the_per_output_byte_index_arrays_of_the_whole_document(dic):
+    import tracemalloc
+    t = table(dic)
+    ids = np.full(300_000, int(np.argmax(t.lengths)), dtype=np.uint32)   # a long document of the longest row
+    text = b"".join([t.row(int(ids[0]))] * len(ids))
+    tracemalloc.start()
+    assert t.matches(ids, text, chunk_bytes=1 << 16)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert peak < 20 * len(ids) + 8 * (1 << 16) * 8 + (1 << 20), (peak, len(text))   # the old path held 8 bytes x 2 arrays per output byte
+    assert peak < 8 * len(text) / 2 or len(text) < 1 << 20

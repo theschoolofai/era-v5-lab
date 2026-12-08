@@ -35,6 +35,15 @@ sys.path.insert(0, str(HERE))
 import check_shard_v1 as cs  # noqa: E402
 import stream_v1 as sv  # noqa: E402
 
+def _main(args):
+    """sv.main with --allow-unadmitted on make-queue and run: these tests are about queue and run mechanics, with no registry
+    (admission is tested in test_admission.py)."""
+    args = list(args)
+    if args and args[0] in ("make-queue", "run") and "--allow-unadmitted" not in args:
+        args.append("--allow-unadmitted")
+    return sv.main(args)
+
+
 EOS = 130822
 CHECK = [{"name": "check", "cmd": ["{python}", "-I", "{here}/check_shard_v1.py", "--in", "{in}", "--out", "{out}"]}]
 # T02 R9: what the test stages may upload. check_shard_v1 copies its input shard to its output (those copies are refused,
@@ -211,7 +220,7 @@ class Loop(Base):
                   {"name": "rev", "cmd": ["{python}", "-I", "-c", "import pathlib, shutil, sys; " + REV + "; shutil."
                                           "copytree(sys.argv[3], sys.argv[2], dirs_exist_ok=True)", "{in}", "{out}", str(m)]}]
         pid = self.parts[1]["part"]
-        real_acquire, real_run = sv.Claims.acquire, subprocess.run
+        real_acquire, real_run = sv.Claims.acquire, sv.run_stage_process
 
         def run(store, work, fetcher=sv.fetch):
             return RUN(self.queue, store, stages, work, upload=["*.rev", "*.json"], skip=[], fetcher=fetcher,
@@ -239,12 +248,12 @@ class Loop(Base):
                     raise KeyboardInterrupt
                 sv.fetch(url, dest)
 
-            def stage(cmd, *a, **kw):
+            def stage(cmd, log_path, stage_out, *a, **kw):
                 out = work / pid / point.rsplit(" ", 1)[1]
-                if str(out) in cmd[5:6]:  # {out} of this part's stage: it dies with half its output written
+                if str(out) == str(stage_out):  # {out} of this part's stage: it dies with half its output written
                     (out / "half.rev").write_bytes(b"half")
                     raise KeyboardInterrupt
-                return real_run(cmd, *a, **kw)
+                return real_run(cmd, log_path, stage_out, *a, **kw)
             uploads, real_put_file, real_put_json = [], store.put_file, store.put_json
 
             def put_file(key, path, sha):
@@ -269,7 +278,7 @@ class Loop(Base):
             if point == "during the download":
                 return contextlib.nullcontext(), fetcher
             if point.startswith("during stage"):
-                return unittest.mock.patch.object(sv.subprocess, "run", stage), sv.fetch
+                return unittest.mock.patch.object(sv, "run_stage_process", stage), sv.fetch
             if point == "during the upload":
                 return unittest.mock.patch.object(store, "put_file", put_file), sv.fetch
             return unittest.mock.patch.object(store, "put_json_if_absent", put_json_if_absent), sv.fetch
@@ -373,12 +382,12 @@ class Plan(Base):
         q = self.tmp / "q.jsonl"
         sources = write_sources(self.tmp, KNOWN)  # the tests' own pack is not in the repository's source list
         with unittest.mock.patch.object(sv, "DEFAULT_SOURCES", sources):
-            self.assertEqual(sv.main(["make-queue", "--sha256sums", str(self.tmp / "src"), "--worker-class", "shared",
+            self.assertEqual(_main(["make-queue", "--sha256sums", str(self.tmp / "src"), "--worker-class", "shared",
                                       "--out", str(q)]), 0)
         self.assertEqual(len(sv.read_queue(q)), 3)
         st = self.tmp / "stages.json"
         st.write_text(json.dumps({"stages": CHECK, "upload": UP, "skip": SKIP}), encoding="utf-8")
-        self.assertEqual(sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", "s3://b/corpus/shared/p", "--worker-class", "shared",
+        self.assertEqual(_main(["run", "--queue", str(q), "--stages", str(st), "--store", "s3://b/corpus/shared/p", "--worker-class", "shared",
                                   "--work", str(self.work), "--dry-run"]), 0)
         self.assertFalse(self.work.exists())
 
@@ -1510,7 +1519,7 @@ class ClaimsTests:
                 orig = sv.open_store
                 sv.open_store = lambda spec: self.store
                 try:
-                    rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", str(self.tmp / "corpus" / "shared"),
+                    rc = _main(["run", "--queue", str(q), "--stages", str(st), "--store", str(self.tmp / "corpus" / "shared"),
                                   "--worker-class", "shared", "--work", str(self.tmp / "w2"), "--idle-shutdown", "1", "--poll", "0", "--part-retries", "0"])
                 finally:
                     sv.open_store = orig
@@ -1674,7 +1683,7 @@ class ClaimsLocal(ClaimsTests, unittest.TestCase):
         st.write_text(json.dumps({"stages": CHECK, "upload": UP, "skip": SKIP}), encoding="utf-8")
         spec = str(self.store.root)
         with contextlib.redirect_stderr(io.StringIO()):  # the idle-shutdown warning
-            rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", spec, "--work", str(self.tmp / "w"),
+            rc = _main(["run", "--queue", str(q), "--stages", str(st), "--store", spec, "--work", str(self.tmp / "w"),
                           "--worker-class", "shared", "--idle-shutdown", "0", "--poll", "0", "--worker-id", "w-cli", "--claim-ttl", "60",
                           "--download-attempts", "3", "--part-retries", "0"])
         self.assertEqual(rc, 0)
@@ -1690,7 +1699,7 @@ class ClaimsLocal(ClaimsTests, unittest.TestCase):
         st.write_text(json.dumps({"stages": CHECK, "upload": UP, "skip": SKIP}), encoding="utf-8")
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", str(self.store.root), "--work",
+            rc = _main(["run", "--queue", str(q), "--stages", str(st), "--store", str(self.store.root), "--work",
                           str(self.tmp / "w"), "--worker-class", "shared", "--poll", "0", *extra])
         return rc, out.getvalue(), err.getvalue(), parts
 
@@ -1914,13 +1923,13 @@ class WorkerClass(unittest.TestCase):
         for p in packs:
             args += ["--pack", p]
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(sv.main(args), 0)
+            self.assertEqual(_main(args), 0)
         return q
 
     def cli(self, q, store, worker_class, *extra):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = sv.main(["run", "--queue", str(q), "--stages", str(self.stages), "--store", str(store),
+            rc = _main(["run", "--queue", str(q), "--stages", str(self.stages), "--store", str(store),
                           "--worker-class", worker_class, "--work", str(self.tmp / "work"), "--idle-shutdown", "0",
                           "--poll", "0", *extra])
         return rc, out.getvalue(), err.getvalue()
@@ -1936,7 +1945,7 @@ class WorkerClass(unittest.TestCase):
             sv.queue_from_source_list(self.files)
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            rc = sv.main(["make-queue", "--source-list", str(self.files), "--out", str(self.tmp / "q.jsonl")])
+            rc = _main(["make-queue", "--source-list", str(self.files), "--out", str(self.tmp / "q.jsonl")])
         self.assertEqual(rc, 2)
         self.assertIn("refused", err.getvalue())
         self.assertFalse((self.tmp / "q.jsonl").exists())
@@ -1952,9 +1961,9 @@ class WorkerClass(unittest.TestCase):
 
     def test_make_queue_sha256sums_needs_a_worker_class(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            sv.main(["make-queue", "--sha256sums", str(self.tmp), "--out", str(self.tmp / "q.jsonl")])
+            _main(["make-queue", "--sha256sums", str(self.tmp), "--out", str(self.tmp / "q.jsonl")])
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            sv.main(["make-queue", "--source-list", str(self.files), "--worker-class", "shared",
+            _main(["make-queue", "--source-list", str(self.files), "--worker-class", "shared",
                      "--out", str(self.tmp / "q.jsonl")])
         with self.assertRaises(sv.WorkerClassError):
             sv.queue_from_sha256sums(self.tmp, "everyone")
@@ -2043,7 +2052,7 @@ class WorkerClass(unittest.TestCase):
         with open(q, "a", encoding="utf-8") as f:
             f.write(json.dumps(tsai) + "\n")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            rc = sv.main(["run", "--queue", str(q), "--stages", str(self.stages), "--store", str(store.root),
+            rc = _main(["run", "--queue", str(q), "--stages", str(self.stages), "--store", str(store.root),
                           "--worker-class", "shared", "--work", str(self.tmp / "work"), "--idle-shutdown", "0"])
         self.assertEqual(rc, 2)
         self.assertIn("refused", err.getvalue())
@@ -2068,7 +2077,7 @@ class WorkerClass(unittest.TestCase):
         other = write_sources(self.tmp, {"code-go": "shared", "ind-pa-fw2": "shared"}, name="other.csv")
         q = self.tmp / "relabelled.jsonl"
         with contextlib.redirect_stdout(io.StringIO()):
-            sv.main(["make-queue", "--source-list", str(self.files), "--sources", str(other), "--pack", "code-go",
+            _main(["make-queue", "--source-list", str(self.files), "--sources", str(other), "--pack", "code-go",
                      "--out", str(q)])
         self.assertEqual(sv.read_queue(q)[0]["worker"], "shared")
         rc, out, err = self.cli(q, self.tmp / "s3" / "corpus" / "shared", "shared")
@@ -2132,7 +2141,7 @@ class WorkerClass(unittest.TestCase):
             q = self.tmp / f"sample-{cls}.jsonl"
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                self.assertEqual(sv.main(["make-queue", "--sha256sums", str(src), "--worker-class", cls,
+                self.assertEqual(_main(["make-queue", "--sha256sums", str(src), "--worker-class", cls,
                                           "--out", str(q)]), 0)
             self.assertIn(f"worker class: {cls} {n}; left out {3 - n} shards of the other class", out.getvalue())
             self.stages = stages
@@ -2154,7 +2163,7 @@ class WorkerClass(unittest.TestCase):
     def make_queue_sums(self, src, worker_class="shared"):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = sv.main(["make-queue", "--sha256sums", str(src), "--worker-class", worker_class,
+            rc = _main(["make-queue", "--sha256sums", str(src), "--worker-class", worker_class,
                           "--out", str(self.tmp / "sums.jsonl")])
         return rc, out.getvalue(), err.getvalue()
 
@@ -2196,7 +2205,7 @@ class WorkerClass(unittest.TestCase):
             sv.source_workers(dup)
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            rc = sv.main(["make-queue", "--source-list", str(self.files), "--sources", str(dup),
+            rc = _main(["make-queue", "--source-list", str(self.files), "--sources", str(dup),
                           "--out", str(self.tmp / "q.jsonl")])
         self.assertEqual(rc, 2)
         self.assertIn("refused: ", err.getvalue())
@@ -2242,7 +2251,7 @@ class WorkerClass(unittest.TestCase):
         q = self.tmp / "code-go.jsonl"
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.assertEqual(sv.main(["make-queue", "--source-list", str(SUPPLY / "source_list_v1_files_code.csv"),
+            self.assertEqual(_main(["make-queue", "--source-list", str(SUPPLY / "source_list_v1_files_code.csv"),
                                       "--pack", "code-go", "--out", str(q)]), 0)
         self.assertIn("24 parts", out.getvalue())
         self.assertIn("worker class: tsai-only 24", out.getvalue())
@@ -2385,7 +2394,7 @@ class UploadGuard(unittest.TestCase):
         st.write_text(json.dumps({"stages": []}), encoding="utf-8")  # a stages file of before T02 R9
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            rc = sv.main(["run", "--queue", str(self.q), "--stages", str(st), "--store", str(self.store.root),
+            rc = _main(["run", "--queue", str(self.q), "--stages", str(st), "--store", str(self.store.root),
                           "--worker-class", "shared", "--work", str(self.work), "--dry-run"])
         self.assertEqual(rc, 2)
         self.assertIn('the stages file needs "upload"', err.getvalue())
@@ -2546,9 +2555,9 @@ class DoneRecord(Base):
         err = io.StringIO()
         with unittest.mock.patch.object(sv, "done_record", _done_record), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            self.assertEqual(sv.main(args + ["--script-commit", "abc123"]), 2)
+            self.assertEqual(_main(args + ["--script-commit", "abc123"]), 2)
             self.assertFalse((self.tmp / "corpus").exists())  # refused before the store is opened
-            self.assertEqual(sv.main(args + ["--script-commit", "f" * 40]), 0)
+            self.assertEqual(_main(args + ["--script-commit", "f" * 40]), 0)
         self.assertIn("refused: --script-commit 'abc123' is not a 40-character", err.getvalue())
         self.assertEqual(self.store.get_json(f"done/{self.parts[0]['part']}.json")["pins"]["script_commit"], "f" * 40)
 
@@ -2556,7 +2565,7 @@ class DoneRecord(Base):
         """Lab 6, section 4: "A part whose manifest names a different pin is refused." pins_v1.json holds the full values
         of cleaner 1.3 and the frozen p1536 tokenizer; main() gives done_record() them, so another value, or a cleaner
         that is not recorded, leaves the part without a done marker (exit 1), with nothing uploaded."""
-        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "781e71dc", "tokenizer_sha256": "e6b93a93", "dictionary_sha256": "12940dda", "encoder_sha256": "f88045b1"})
+        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "caabce25", "tokenizer_sha256": "e6b93a93", "dictionary_sha256": "12940dda", "encoder_sha256": "f88045b1"})
         m = self.tmp / "m"
 
         def manifests(cleaner=CLEANER, tokenizer=TOK):
@@ -2569,12 +2578,12 @@ class DoneRecord(Base):
                 p.write_text(json.dumps(d))
             return m
         self.assertEqual(_done_record(manifests(), COMMIT, PINS)["pins"]["cleaner_sha256"], CLEANER)
-        with self.assertRaisesRegex(sv.PinsMissing, r"cleaner_sha256 cccccccccccc, but the run pins 781e71dcb389 \(pins_v1"):
+        with self.assertRaisesRegex(sv.PinsMissing, r"cleaner_sha256 cccccccccccc, but the run pins caabce257478 \(pins_v1"):
             _done_record(manifests(cleaner="c" * 64), COMMIT, PINS)
         with self.assertRaisesRegex(sv.PinsMissing, r"tokenizer_sha256 aaaaaaaaaaaa, but the run pins e6b93a93a605"):
             _done_record(manifests(tokenizer="a" * 64), COMMIT, PINS)
         (manifests() / self.PART).unlink()  # shard manifests only: no cleaner recorded
-        with self.assertRaisesRegex(sv.PinsMissing, "cleaner_sha256: not recorded, the run pins 781e71dcb389"):
+        with self.assertRaisesRegex(sv.PinsMissing, "cleaner_sha256: not recorded, the run pins caabce257478"):
             _done_record(m, COMMIT, PINS)
         self.assertEqual(_done_record(manifests(cleaner="c" * 64), COMMIT)["pins"]["cleaner_sha256"], "c" * 64)  # no `expected`
         st = self.tmp / "stages.json"
@@ -2584,18 +2593,18 @@ class DoneRecord(Base):
                 "--script-commit", COMMIT]
         bad_file = self.tmp / "bad" / "pins_v1.json"
         bad_file.parent.mkdir()
-        bad_file.write_text(json.dumps({"pins": dict(PINS, cleaner_sha256="781e71dc")}))  # a prefix, not a full sha256
+        bad_file.write_text(json.dumps({"pins": dict(PINS, cleaner_sha256="caabce25")}))  # a prefix, not a full sha256
         err = io.StringIO()
         with unittest.mock.patch.object(sv, "done_record", _done_record), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             with unittest.mock.patch.object(sv, "PINS_FILE", bad_file):
-                self.assertEqual(sv.main(args), 2)
+                self.assertEqual(_main(args), 2)
             self.assertIn("refused: pins_v1.json: cleaner_sha256 must be a full sha256", err.getvalue())
             self.assertFalse((self.tmp / "corpus").exists())  # refused before the store is opened
-            self.assertEqual(sv.main(args), 1)  # the run: every part fails
+            self.assertEqual(_main(args), 1)  # the run: every part fails
         self.assertEqual(self.done(), [])
         self.assertFalse((self.tmp / "corpus" / "shared" / "out").exists())
-        self.assertIn("cleaner_sha256 cccccccccccc, but the run pins 781e71dcb389",
+        self.assertIn("cleaner_sha256 cccccccccccc, but the run pins caabce257478",
                       self.store.get_json(f"state/{self.parts[0]['part']}.json")["error"])
 
     @unittest.skipUnless(subprocess.run(["git", "--version"], capture_output=True).returncode == 0
@@ -2619,7 +2628,7 @@ class DoneRecord(Base):
 
 
 class PinsFollowUp(Base):
-    """#1502 follow-up (patilvijay23): pins_v1.json must hold both pins, and a store's done markers must have the run's
+    """#1502 follow-up (Team 1): pins_v1.json must hold both pins, and a store's done markers must have the run's
     pins, so that parts made with cleaner 1.3 are not skipped as done by a run pinned to another cleaner."""
 
     def args(self):
@@ -2647,7 +2656,7 @@ class PinsFollowUp(Base):
             err = io.StringIO()
             with unittest.mock.patch.object(sv, "PINS_FILE", bad_file), \
                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-                self.assertEqual(sv.main(self.args()), 2, msg=data)
+                self.assertEqual(_main(self.args()), 2, msg=data)
             self.assertIn("refused: pins_v1.json: ", err.getvalue())
             self.assertFalse((self.tmp / "corpus").exists())  # refused before the store is opened
         self.assertEqual(sv.expected_pins(sv.PINS_FILE), PINS)  # the repository's file has both
@@ -2655,16 +2664,16 @@ class PinsFollowUp(Base):
     def test_a_done_marker_with_other_pins_stops_the_run_before_any_claim(self):
         self.mark_done(dict(PINS, cleaner_sha256="c" * 64))  # done under another cleaner (say v1.3, the run pins v1.4)
         with self.assertRaisesRegex(sv.StorePinsRefused, r"3 done marker\(s\) made with other pins than pins_v1.json: "
-                                    r"ind-xx-fw2.* \(cleaner_sha256 cccccccccccc, the run pins 781e71dcb389\).*new store"):
+                                    r"ind-xx-fw2.* \(cleaner_sha256 cccccccccccc, the run pins caabce257478\).*new store"):
             self.run_once(expected=PINS)
         self.mark_done({})  # a marker without pins (a rehearsal before Lab 6)
-        with self.assertRaisesRegex(sv.StorePinsRefused, "cleaner_sha256 not recorded, the run pins 781e71dcb389; "
+        with self.assertRaisesRegex(sv.StorePinsRefused, "cleaner_sha256 not recorded, the run pins caabce257478; "
                                     "dictionary_sha256 not recorded, the run pins 12940ddad79d; "
                                     "encoder_sha256 not recorded, the run pins f88045b11fb7; tokenizer_sha256 not recorded"):
             self.run_once(expected=PINS)
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            self.assertEqual(sv.main(self.args()), 2)  # main() passes pins_v1.json's pins to run()
+            self.assertEqual(_main(self.args()), 2)  # main() passes pins_v1.json's pins to run()
         self.assertIn("refused: 3 done marker(s) made with other pins", err.getvalue())
         store = self.tmp / "corpus" / "shared"
         self.assertEqual(sorted(p.name for p in store.iterdir()), ["done"])  # no claim, state or upload
@@ -2757,7 +2766,7 @@ class Lanes(unittest.TestCase):
     def make_queue(self, lanes):
         q, err = self.tmp / "q.jsonl", io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            rc = sv.main(["make-queue", "--source-list", str(self.files), "--lanes", str(lanes), "--out", str(q)])
+            rc = _main(["make-queue", "--source-list", str(self.files), "--lanes", str(lanes), "--out", str(q)])
         return rc, q, err.getvalue()
 
     def test_every_entry_gets_its_pack_lane_and_cap(self):
@@ -2806,6 +2815,95 @@ class Lanes(unittest.TestCase):
             q2 = self.tmp / "q2.jsonl"
             q2.write_text("".join(json.dumps(p) + "\n" for p in sv.queue_from_source_list(self.files)), encoding="utf-8")
             gds.read_lanes(q2)
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:  # a zombie is gone for our purposes
+        return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z" if Path(f"/proc/{pid}").exists() else subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()[:1] not in ("", "Z")
+    except OSError:
+        return True
+
+
+# a stage that starts a descendant, writes its pid, and blocks (V2-LD-009)
+BLOCKED = [{"name": "blocked", "cmd": ["{python}", "-I", "-c",
+            "import subprocess, sys, time; c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)']); "
+            "open(sys.argv[1] + '/child.pid', 'w').write(str(c.pid)); time.sleep(600)", "{out}"]}]
+
+
+class StageLimits(Base):
+    FAST = {"stall_s": 1, "min_s": 3600, "grace": 1, "poll": 0.05}
+
+    def test_deadline_is_size_aware_and_a_stage_can_override_it(self):
+        self.assertEqual(sv.stage_limits({}, 0)[0], sv.DEFAULT_STAGE_MIN_S)
+        big = sv.DEFAULT_STAGE_MIN_BYTES_PER_S * 100_000
+        self.assertEqual(sv.stage_limits({}, big)[0], 100_000)
+        self.assertEqual(sv.stage_limits({"timeout_s": 5, "stall_s": 2}, big), (5.0, 2.0))
+
+    def test_blocked_stage_is_ended_with_its_descendants(self):
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        t0 = time.monotonic()
+        with self.assertRaisesRegex(sv.StageTimeout, "no progress"):
+            sv.run_stages(self.parts[0], raw, self.tmp / "w", BLOCKED, limits=self.FAST)
+        self.assertLess(time.monotonic() - t0, 30)
+        child = int((self.tmp / "w" / "00-blocked" / "child.pid").read_text())
+        time.sleep(0.2)
+        self.assertFalse(_alive(child), "the descendant of the blocked stage is still running")
+
+    def test_deadline_ends_a_stage_that_keeps_writing(self):
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        busy = [{"name": "busy", "timeout_s": 1, "cmd": ["{python}", "-I", "-c", "import sys, time\nwhile True:\n    open(sys.argv[1] + '/x', 'a').write('y'); time.sleep(0.05)", "{out}"]}]
+        with self.assertRaisesRegex(sv.StageTimeout, "deadline"):
+            sv.run_stages(self.parts[0], raw, self.tmp / "w", busy, limits=self.FAST)
+
+    def test_a_stage_that_finishes_is_unaffected(self):
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        ok = [{"name": "ok", "cmd": ["{python}", "-I", "-c", "print('hi')"]}]
+        self.assertEqual(sv.run_stages(self.parts[0], raw, self.tmp / "w", ok, limits=self.FAST), self.tmp / "w" / "00-ok")
+
+    def test_run_counts_the_timeout_records_it_releases_the_claim_and_other_parts_go_on(self):
+        blocked_first = [{"name": "s", "timeout_s": 1, "stall_s": 1, "cmd": ["{python}", "-I", "-c",
+                          "import sys, time\nif '000000' in sys.argv[3]:\n    time.sleep(600)\nimport pathlib; " + REV, "{in}", "{out}", "{part}"]}]
+        c = self.run_once(stages=blocked_first, stage_limits_cfg={"grace": 1, "poll": 0.05})
+        self.assertEqual((c["done"], c["failed"], c["timed_out"]), (2, 1, 1))
+        first = self.parts[0]["part"]
+        self.assertEqual(self.store.get_json(f"state/{first}.json")["status"], "failed")
+        self.assertIn("process group was ended", self.store.get_json(f"state/{first}.json")["error"])
+        rows = [json.loads(x) for x in (self.work / "stage_timeouts.jsonl").read_text().splitlines()]
+        self.assertEqual([r["part"] for r in rows], [first])
+        self.assertFalse(self.store.exists(f"done/{first}.json"))
+        claim = self.store.get_json(f"claims/{first}.json")  # released: another worker can take it at once
+        self.assertTrue(claim.get("released") or claim.get("expires", 1) <= time.time() or claim.get("worker") in (None, ""), claim)
+
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("pgrep"), "needs bash and pgrep")
+    def test_stop_leaves_no_descendant(self):
+        """start_workers.sh stop, and a SIGTERM to the worker, end the stage's process group."""
+        import signal
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        script = self.tmp / "w.py"
+        script.write_text(f"import sys, signal\nsys.path.insert(0, {str(HERE)!r})\nimport stream_v1 as sv\n"
+                          "signal.signal(signal.SIGTERM, lambda *a: (sv.kill_live_groups(), sys.exit(1)))\n"
+                          f"sv.run_stages({self.parts[0]!r}, __import__('pathlib').Path({str(raw)!r}), __import__('pathlib').Path({str(self.tmp / 'w')!r}), {BLOCKED!r})\n")
+        p = subprocess.Popen([sys.executable, str(script)])
+        pidfile = self.tmp / "w" / "00-blocked" / "child.pid"
+        for _ in range(100):
+            if pidfile.exists() and pidfile.read_text():
+                break
+            time.sleep(0.1)
+        child = int(pidfile.read_text())
+        self.assertTrue(_alive(child))
+        p.send_signal(signal.SIGTERM)
+        p.wait(timeout=30)
+        time.sleep(0.5)
+        self.assertFalse(_alive(child), "stop left the stage's descendant running")
 
 
 if __name__ == "__main__":

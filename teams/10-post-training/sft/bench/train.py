@@ -80,14 +80,23 @@ def retok_markers() -> list[tuple[str, int]]:
 # ---------------------------------------------------------------- rows and batches
 
 
-def load_train_rows(path: str | Path, max_tokens: int, vocab_size: int | None = None) -> tuple[list[dict], dict]:
+def load_train_rows(path: str | Path, max_tokens: int, vocab_size: int | None = None, expect_codec: dict | None = None) -> tuple[list[dict], dict]:
+    """Rows of a train file. A native `sft-record-v1` record (convert.py on the dictionary route) is validated whole (ids inside the valid
+    vocabulary, exact loss mask, codec provenance equal to expect_codec when the run pins one) and has no `split` (the file is the split);
+    a legacy row keeps its `split == "train"` rule."""
+    native = sys.modules.get("g10_native_codec_bench") or _load("g10_native_codec_bench", HERE.parent / "native_codec.py")
     rows, rejected = [], {}
     with open(path, encoding="utf-8") as f:
         for line in f:
             if not line.strip():
                 continue
             raw = json.loads(line)
-            if raw.get("split") != "train":
+            if raw.get("schema") == native.SCHEMA:
+                try:
+                    native.validate_record(raw, expect_codec)
+                except ValueError as exc:
+                    raise SystemExit(f"{path}: record {raw.get('id')}: {exc}") from None
+            elif raw.get("split") != "train":
                 raise SystemExit(f"{path}: row {raw.get('id')} has split {raw.get('split')!r}; train.py reads train rows only")
             try:
                 row = probe.truncate(probe.validate_example({"input_ids": raw["input_ids"], "loss_mask": raw["loss_mask"]},
@@ -597,7 +606,8 @@ def train(args) -> dict:
         torch.backends.cudnn.allow_tf32 = False
     model = load_model(args.model, args.revision, device)
     vocab = model.config.vocab_size
-    rows, rejected = load_train_rows(args.train, args.max_tokens, vocab)
+    pin = {k: v for k, v in (("dictionary_sha256", args.expect_dictionary_sha), ("encoder_sha256", args.expect_encoder_sha)) if v}
+    rows, rejected = load_train_rows(args.train, args.max_tokens, vocab, pin or None)
     method_info = apply_method(model, args.method, args)
     if args.untie_head:
         untie_head(model, trainable=args.method == "full")  # frozen like every other weight unless full FT
@@ -882,6 +892,8 @@ def train(args) -> dict:
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--train", required=True)
+    ap.add_argument("--expect-dictionary-sha", help="native records only: refuse a record written with another dictionary_sha256")
+    ap.add_argument("--expect-encoder-sha", help="native records only: refuse a record written with another encoder_sha256")
     ap.add_argument("--model", default="HuggingFaceTB/SmolLM2-135M")
     ap.add_argument("--revision", default="93efa2f097d58c2a74874c7e644dbc9b0cee75a2")
     ap.add_argument("--tokenizer-dir", help="folder with tokenizer.json etc. to copy into the saved model")
