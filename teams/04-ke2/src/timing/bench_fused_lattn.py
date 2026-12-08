@@ -26,6 +26,8 @@ def parse_args():
     p.add_argument("--reference-chunked", action="store_true",
                    help="compare parity against the public chunked reference adapter")
     p.add_argument("--checkpoint", action="store_true")
+    p.add_argument("--profile-kernels", action="store_true",
+                   help="capture CUDA-event time per fused forward/backward launch stage")
     p.add_argument("--block", type=int, help="one block index; omit to time all blocks")
     p.add_argument("--warmup", type=int, default=10)
     p.add_argument("--steps", type=int, default=30)
@@ -38,6 +40,10 @@ def parse_args():
         p.error("width must be divisible by heads")
     if a.mode == "time" and (a.warmup < 0 or a.steps < 1):
         p.error("timing needs warmup >= 0 and steps >= 1")
+    if a.mode == "time" and a.arm == "fused_chunked" and a.warmup < 1:
+        p.error("fused timing requires at least one warm-up so compilation is excluded")
+    if a.profile_kernels and (a.mode != "time" or a.arm != "fused_chunked"):
+        p.error("--profile-kernels requires --mode time --arm fused_chunked")
     if a.arm != "native" and (a.chunk_size is None or a.chunk_size < 1):
         p.error("chunked arms require a positive --chunk-size")
     if a.arm == "fused_chunked" and (a.heads != 1):
@@ -57,7 +63,7 @@ def main() -> int:
     sys.path[:0] = [str(team / "kegram_gate"), str(team / "src"), str(team / "kegram_gate")]
     from lattn_gate import load_lattn
     from timing.chunked_lattn import chunked_lattn_mix
-    from fused_lattn_triton import fused_lattn_mix
+    from fused_lattn_triton import capture_kernel_events, fused_lattn_mix
 
     source_root = team / "kegram_gate/v5_pin"
     lattn, _ = load_lattn(source_root)
@@ -81,18 +87,23 @@ def main() -> int:
                                      per_slice_norm=per_slice_norm, recompute=a.checkpoint)
         return mix
 
+    def fused_operation(query, past, n_heads, per_slice_norm):
+        return fused_lattn_mix(
+            query, past, n_heads=n_heads, per_slice_norm=per_slice_norm
+        )
+
     lattn.lattn_mix = reference_mix if a.arm == "native" else make_chunked_mix(
-        fused_lattn_mix if a.arm == "fused_chunked" else reference_mix
+        fused_operation if a.arm == "fused_chunked" else reference_mix
     )
 
     module = lattn.LayerAttention(a.layers, a.heads)
 
-    def call_block(k: int, capture: bool = False):
-        xs = x.detach().clone().requires_grad_(True)
-        ys = y.detach().clone().requires_grad_(True)
-        ds = [v.detach().clone().requires_grad_(True) for v in deltas[:k]]
+    def call_block(k: int, capture: bool = False, dtype=torch.bfloat16):
+        xs = x.detach().to(dtype).clone().requires_grad_(True)
+        ys = y.detach().to(dtype).clone().requires_grad_(True)
+        ds = [v.detach().to(dtype).clone().requires_grad_(True) for v in deltas[:k]]
         out = module(ys, xs, ds)
-        loss = (out.float() * upstream.float()).sum()
+        loss = (out.float() * upstream.to(dtype).float()).sum()
         if capture:
             grads = torch.autograd.grad(loss, (xs, ys, *ds))
             return out.detach(), tuple(t.detach() for t in grads)
@@ -103,9 +114,10 @@ def main() -> int:
             raise SystemExit("parity mode is for fused_chunked")
         k = a.block if a.block is not None else a.layers - 1
         lattn.lattn_mix = make_chunked_mix(reference_mix) if a.reference_chunked else reference_mix
-        ref_out, ref_grads = call_block(k, capture=True)
+        ref_out, ref_grads = call_block(k, capture=True, dtype=torch.bfloat16)
+        ref_fp32_out, ref_fp32_grads = call_block(k, capture=True, dtype=torch.float32)
         # Reinstall the candidate wrapper after evaluating the reference.
-        lattn.lattn_mix = make_chunked_mix(fused_lattn_mix)
+        lattn.lattn_mix = make_chunked_mix(fused_operation)
         got_out, got_grads = call_block(k, capture=True)
         torch.cuda.synchronize()
         def compare(name, got, ref):
@@ -129,6 +141,11 @@ def main() -> int:
             got_grads, ref_grads, strict=True,
         ))
         parity_pass = all(item["bad_elements"] == 0 for item in comparisons)
+        reference_precision = [compare("output_bf16_vs_fp32", ref_out.float(), ref_fp32_out.float())]
+        reference_precision.extend(compare(f"grad_{name}_bf16_vs_fp32", bf.float(), fp.float())
+                                   for name, bf, fp in zip(
+                                       ["x", "y", *(f"delta_{i}" for i in range(k))],
+                                       ref_grads, ref_fp32_grads, strict=True))
         out_abs = comparisons[0]["max_abs_error"]
         grad_abs = max(item["max_abs_error"] for item in comparisons[1:])
         out2, grads2 = call_block(k, capture=True)
@@ -139,6 +156,7 @@ def main() -> int:
                   "checkpoint": a.checkpoint, "bf16_rtol": 2e-2, "bf16_atol": 2e-2,
                   "max_output_abs_error": out_abs, "max_gradient_abs_error": grad_abs,
                   "parity_pass": parity_pass, "comparisons": comparisons,
+                  "reference_bf16_vs_fp32": reference_precision,
                   "repeat_bit_equal": deterministic}
         print(json.dumps(result, indent=2))
         a.json.parent.mkdir(parents=True, exist_ok=True)
@@ -151,6 +169,7 @@ def main() -> int:
 
     blocks = [a.block] if a.block is not None else list(range(1, a.layers))
     per_block, peaks, block_status = {}, {}, {}
+    kernel_profile = None
     for k in blocks:
         torch.cuda.reset_peak_memory_stats(device)
         try:
@@ -163,6 +182,21 @@ def main() -> int:
                 call_block(k)
                 torch.cuda.synchronize(device)
                 samples.append((time.perf_counter() - t0) * 1000)
+            if a.profile_kernels and k == blocks[-1]:
+                # Warm-up above compiles every specialization; CUDA event timing below
+                # excludes first-call compilation and profiles one additional step.
+                torch.cuda.synchronize(device)
+                with capture_kernel_events() as events:
+                    call_block(k)
+                torch.cuda.synchronize(device)
+                grouped = {}
+                for name, start, end in events:
+                    grouped.setdefault(name, []).append(float(start.elapsed_time(end)))
+                kernel_profile = {
+                    name: {"calls": len(values), "device_ms_total": sum(values),
+                           "device_ms_per_call": sum(values) / len(values)}
+                    for name, values in sorted(grouped.items())
+                }
             per_block[str(k)] = statistics.median(samples)
             peaks[str(k)] = torch.cuda.max_memory_allocated(device) / 2**20
             block_status[str(k)] = "ok"
@@ -179,6 +213,9 @@ def main() -> int:
               "config": {"width": d, "seq_len": a.seq_len, "rows": a.rows, "layers": a.layers,
                          "heads": a.heads, "chunk_size": a.chunk_size, "checkpoint": a.checkpoint},
               "warmup": a.warmup, "steps": a.steps, "blocks_requested": blocks,
+              "compile_time_included": False,
+              "kernel_profile_note": ("CUDA event time for 4 Triton launches plus pointer-table transfer per direction, per chunk; event-captured extra step, excluded from wall-time samples" if a.profile_kernels else None),
+              "kernel_profile": kernel_profile,
               "block_status": block_status,
               "ms_per_block_median": per_block, "sum_block_medians_ms": sum(per_block.values()),
               "peak_mib_per_block": peaks, "peak_mib": max(peaks.values())}

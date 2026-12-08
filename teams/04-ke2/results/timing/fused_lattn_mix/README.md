@@ -1,28 +1,26 @@
 # Fused layer-attention mix prototype
 
-This experiment evaluates a stack-free Triton implementation of the
-single-head, full-width RMS `lattn_mix` path. The reference stacks earlier
-deltas as `[B,T,K,D]`; the candidate reads them directly through a device-side
-pointer table and fuses normalization, scoring, softmax, and weighted mixing.
-It is called through the existing sequence-chunking adapter. It does not alter
-the surrounding layer-attention residual or the training model.
+This experiment evaluates a stack-free Triton implementation of the single-head, full-width RMS `lattn_mix` path. The pinned reference stacks earlier deltas as `[B,T,K,D]`; the candidate reads deltas directly through a device pointer table and fuses normalization, score, softmax and weighted-mix work. It runs through the sequence-chunking adapter and does not change the surrounding residual or training model.
 
-## Validation
+## Review fixes and current validation
 
-- CPU oracle: manual backward equations compared with PyTorch autograd in
-  fp32 and bf16 (`tests/test_fused_lattn_oracle.py`). This checks the gradient
-  derivation, not the Triton kernel.
-- CUDA: the notebook runs output and every-input-gradient parity against the
-  pinned reference, then repeats the fused calls to check bit-repeatability.
-  All six parity cases passed with zero elements outside `rtol=0.02,
-  atol=0.02`.
-- CUDA timing: each arm ran in a fresh process with a 90% allocator cap,
-  40 warm-ups, and 20 measured forward/backward calls per block. Results are
-  sums of per-block medians and peak allocated memory is the maximum across
-  timed blocks. Inputs are synthetic bf16 tensors; this is not a full model
-  training-step measurement.
+- The CPU oracle now preserves fp64 throughout. Its manual backward is checked against autograd, and `torch.autograd.gradcheck` exercises the reference formula. A separate test compares the oracle directly with the pinned public `lattn_mix` implementation.
+- N is passed as a runtime kernel argument. T, K and D remain compile-time specializations. Compilation is excluded from timed samples; the benchmark warms every measured specialization first.
+- The prototype supports a single width block only, with `D <= 4096`. It rejects tensors whose maximum element offsets exceed signed int32.
+- `--profile-kernels` adds CUDA-event timing for the four Triton launches plus pointer-table setup/copy in each direction. The pointer-table operation is reported separately from Triton kernels; each stage includes its call count, total event time and mean time per call. The notebook profiles one representative block at each R1 shape.
+- The optional fused+recompute arm is retained as a negative control. In the prior run it added 17–21% time and saved no additional memory; it is not recommended by these measurements.
 
-## Results
+CPU validation command:
+
+```bash
+PYTHONPATH=teams/04-ke2/src /Users/ai/ERAV5/.eraenv/bin/python -B -m pytest -q -p no:cacheprovider teams/04-ke2/tests/test_fused_lattn_oracle.py
+```
+
+Result: `3 passed in 1.44s` (PyTorch 2.14.0).
+
+## Prior CUDA results (superseded pending rerun)
+
+The table below records the earlier CUDA run against the preceding source revision. It is retained as historical evidence and does not validate the review changes above. Run the updated notebook before using these as current measurements. The current committed JSON is marked historical and records that rerun requirement.
 
 | Shape | Arm | Sum of block medians (ms) | Peak allocated (MiB) | Coverage |
 |---|---|---:|---:|---|
@@ -39,54 +37,22 @@ the surrounding layer-attention residual or the training model.
 | w2048_s2048_r4 | Fused chunked | 387.51 | 1736.48 | 15/15 blocks |
 | w2048_s2048_r4 | Fused chunked + recompute | 453.20 | 1736.48 | 15/15 blocks |
 
-Against the chunked reference, the fused path was 3.26–3.38× faster and used
-56.5–59.0% less peak allocated memory across all three complete runs. At
-s8192, the unchunked reference OOMed, so its partial time is not a complete
-comparison. Recompute added 16.9–21.4% time without lowering peak allocation
-in these runs.
+In that prior run, fused chunking was 3.26–3.38× faster than the chunked reference and used 56.5–59.0% less peak allocated memory across complete runs. At s8192 the unchunked reference OOMed, so its partial time is not a complete comparison. Fused+recompute was 17–21% slower and had no additional peak-memory reduction.
 
-## Scope and limitation
+## Scope and reproduction
 
-This is a CUDA performance and implementation-parity prototype for synthetic
-inputs. It supports one attention head, full-width RMS normalization, and
-fp32/bf16 tensors, but the reported runs cover bf16 only. It is not yet
-validated for model quality: the repository has no compatible trained
-checkpoint using this exact layer-attention implementation. No held-out loss
-or bits-per-byte result is claimed. The 49M `layerattn` arm uses a different
-module and is not a valid substitute.
+This is a synthetic-input CUDA implementation and performance-parity prototype, not a quality measurement. The prior run used BF16, seed 0, chunk size 512, 40 warm-ups, 20 measured steps, and a 90% allocator cap. The updated notebook reports reference BF16-vs-FP32 numerical error next to fused-vs-reference parity and records a per-stage launch profile. No model-quality or held-out loss result is claimed.
 
-The run used public lab commit
-`e07341f6b6f5ddbf78a3dc6f54acd38071e9ebc5`, PyTorch 2.11.0, a CUDA GPU,
-chunk size 512, and a 90% memory cap. The raw Kaggle summary is intentionally
-not committed; `cuda_summary.json` is the sanitized result. The notebook is
-`teams/04-ke2/jobs/fused_lattn_cuda.ipynb`.
+Pinned public reference commit: `e07341f6b6f5ddbf78a3dc6f54acd38071e9ebc5`. The benchmark reads its `lattn_mix` directly. The experiment remains scoped to one head and full-width normalization; it is not yet validated on a compatible trained checkpoint. The lab's 49M `layerattn` arm uses another module and is not a substitute.
 
-This PR branch is based on current public `main` at
-`6916942ff90e02a3f960c1b96e403686ba4ec7d7`. The benchmark's pinned reference
-files (`kegram_gate/`, `src/timing/chunked_lattn.py`, and `src/run_capped.py`)
-are unchanged between that base and the measured commit `e07341f`.
+Open `teams/04-ke2/jobs/fused_lattn_cuda.ipynb` in a CUDA notebook runtime and run every cell from the top. It stops on a failed CPU derivation, CUDA parity or repeatability gate. Download the new `/kaggle/working/lattn-fused-cuda-summary.json` after the run. The summary omits device model and memory size.
 
-Source hashes recorded by the run:
+Source hashes for the prior CUDA run (the implementation and benchmark hashes will change after the updated notebook is rerun):
 
 | File | SHA-256 |
 |---|---|
 | `src/timing/fused_lattn_triton.py` | `8be5aea3b81d711c6bc3dbebb6b9c34048b609303a50ef1810177d109ed3ec2b` |
 | `src/timing/bench_fused_lattn.py` | `132cf7368fa3f6fd6ef976972d26122e983bb50b49ac28225507122ab215342f` |
-| `src/timing/manual_oracle.py` | `dff787b234140bc54cfce6d38dd864199b1675dd450a8b3e820718100f927138` |
+| `src/timing/fused_lattn_oracle.py` | `dff787b234140bc54cfce6d38dd864199b1675dd450a8b3e820718100f927138` |
 
-To run the CPU oracle and its pytest coverage:
-
-```bash
-cd teams/04-ke2
-PYTHONPATH=src pytest -q -p no:cacheprovider tests/test_fused_lattn_oracle.py
-```
-
-Validated locally with PyTorch 2.14.0: `2 passed in 1.62s`.
-
-To reproduce the CUDA run, open the notebook in a CUDA notebook runtime and
-run every cell from the top. It stops before timing if the smoke or parity
-gate fails.
-
-Artifact hashes: `cuda_summary.json` SHA-256
-`0f23a42140572d2c4737c466f04aa9a43228cde639e6be503943af2b37fd96d0`; the
-executed notebook SHA-256 is `d41a8b4ba8c4021abc04a3288b7a466fb300ce85311a2fdec63af7f5dfe7830c`.
+The exact source hashes for the new run are emitted by the notebook into its JSON summary.

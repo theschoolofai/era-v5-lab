@@ -8,6 +8,7 @@ claimed until the accompanying Kaggle notebook completes its gates.
 from __future__ import annotations
 
 import math
+from contextlib import contextmanager
 from collections.abc import Sequence
 
 import torch
@@ -21,12 +22,46 @@ except ImportError:  # allows the CPU-only oracle and benchmark file to import
 
 
 RN_EPS = torch.finfo(torch.float32).eps
+MAX_D = 4096
+MAX_INT32_OFFSET = 2**31 - 1
+_PROFILE_EVENTS = None
+
+
+@contextmanager
+def capture_kernel_events():
+    """Collect CUDA-event timings for each launch stage in one call."""
+    global _PROFILE_EVENTS
+    if _PROFILE_EVENTS is not None:
+        raise RuntimeError("nested kernel profiling is not supported")
+    _PROFILE_EVENTS = []
+    try:
+        yield _PROFILE_EVENTS
+    finally:
+        _PROFILE_EVENTS = None
+
+
+def _profiled(name, fn):
+    if _PROFILE_EVENTS is None:
+        return fn()
+    start = torch.cuda.Event(enable_timing=True)
+    end = torch.cuda.Event(enable_timing=True)
+    start.record()
+    result = fn()
+    end.record()
+    _PROFILE_EVENTS.append((name, start, end))
+    return result
+
+
+def _check_int32_span(shape, strides, label):
+    span = sum((size - 1) * stride for size, stride in zip(shape, strides, strict=True))
+    if span > MAX_INT32_OFFSET:
+        raise ValueError(f"{label} element offset exceeds signed int32 addressing")
 
 
 if triton is not None:
 
     @triton.jit
-    def _inv_rms(X, INV, N: tl.constexpr, T: tl.constexpr, D: tl.constexpr,
+    def _inv_rms(X, INV, N, T: tl.constexpr, D: tl.constexpr,
                  SB: tl.constexpr, ST: tl.constexpr, SD: tl.constexpr,
                  EPS: tl.constexpr, BD: tl.constexpr):
         n = tl.program_id(0)
@@ -40,7 +75,7 @@ if triton is not None:
 
     @triton.jit
     def _scores(X, DELTA_PTRS, XINV, DINV, SCORES,
-                N: tl.constexpr, T: tl.constexpr, K: tl.constexpr, D: tl.constexpr,
+                N, T: tl.constexpr, K: tl.constexpr, D: tl.constexpr,
                 XSB: tl.constexpr, XST: tl.constexpr, XSD: tl.constexpr,
                 DSB: tl.constexpr, DST: tl.constexpr, DSD: tl.constexpr,
                 BD: tl.constexpr, SQRT_D: tl.constexpr, EPS: tl.constexpr):
@@ -63,7 +98,7 @@ if triton is not None:
 
 
     @triton.jit
-    def _softmax(SCORES, PROBS, N: tl.constexpr, K: tl.constexpr,
+    def _softmax(SCORES, PROBS, N, K: tl.constexpr,
                  BK: tl.constexpr):
         n = tl.program_id(0)
         k = tl.arange(0, BK)
@@ -74,7 +109,7 @@ if triton is not None:
 
     @triton.jit
     def _mix(DELTA_PTRS, PROBS, OUT,
-             N: tl.constexpr, T: tl.constexpr, K: tl.constexpr, D: tl.constexpr,
+             N, T: tl.constexpr, K: tl.constexpr, D: tl.constexpr,
              DSB: tl.constexpr, DST: tl.constexpr, DSD: tl.constexpr,
              BD: tl.constexpr, BK: tl.constexpr):
         n = tl.program_id(0)
@@ -93,7 +128,7 @@ if triton is not None:
 
     @triton.jit
     def _grad_p(G, DELTA_PTRS, GP,
-                N: tl.constexpr, T: tl.constexpr, K: tl.constexpr, D: tl.constexpr,
+                N, T: tl.constexpr, K: tl.constexpr, D: tl.constexpr,
                 DSB: tl.constexpr, DST: tl.constexpr, DSD: tl.constexpr,
                 BD: tl.constexpr):
         n = tl.program_id(0)
@@ -111,7 +146,7 @@ if triton is not None:
 
     @triton.jit
     def _grad_scores(PROBS, GP, GS,
-                     N: tl.constexpr, K: tl.constexpr, BK: tl.constexpr):
+                     N, K: tl.constexpr, BK: tl.constexpr):
         n = tl.program_id(0)
         k = tl.arange(0, BK)
         p = tl.load(PROBS + n * K + k, k < K, 0)
@@ -122,7 +157,7 @@ if triton is not None:
 
     @triton.jit
     def _grad_delta(X, G, DELTA_PTRS, GRAD_PTRS, XINV, DINV, PROBS, GS,
-                    N: tl.constexpr, T: tl.constexpr, K: tl.constexpr, D: tl.constexpr,
+                    N, T: tl.constexpr, K: tl.constexpr, D: tl.constexpr,
                     XSB: tl.constexpr, XST: tl.constexpr, XSD: tl.constexpr,
                     DSB: tl.constexpr, DST: tl.constexpr, DSD: tl.constexpr,
                     BD: tl.constexpr, SQRT_D: tl.constexpr):
@@ -153,7 +188,7 @@ if triton is not None:
 
     @triton.jit
     def _grad_x(X, DELTA_PTRS, XINV, DINV, GS, GX,
-                N: tl.constexpr, T: tl.constexpr, K: tl.constexpr, D: tl.constexpr,
+                N, T: tl.constexpr, K: tl.constexpr, D: tl.constexpr,
                 XSB: tl.constexpr, XST: tl.constexpr, XSD: tl.constexpr,
                 DSB: tl.constexpr, DST: tl.constexpr, DSD: tl.constexpr,
                 BD: tl.constexpr, SQRT_D: tl.constexpr):
@@ -190,6 +225,8 @@ class _FusedMix(torch.autograd.Function):
             raise TypeError("prototype supports matching fp32 or bf16 inputs only")
         if x.ndim != 3 or any(d.shape != x.shape for d in deltas):
             raise ValueError("expected x and every delta to have shape [B,T,D]")
+        if any(size < 1 for size in x.shape):
+            raise ValueError("batch, sequence length, and width must be positive")
         if x.stride(-1) != 1 or any(d.stride(-1) != 1 for d in deltas):
             raise ValueError("last dimension must be contiguous")
         if len({d.stride() for d in deltas}) != 1:
@@ -199,19 +236,31 @@ class _FusedMix(torch.autograd.Function):
         xsb, xst, xsd = x.stride()
         dsb, dst, dsd = deltas[0].stride()
         xf = x
-        delta_ptrs = torch.tensor([v.data_ptr() for v in deltas], dtype=torch.int64, device=x.device)
+        if d > MAX_D:
+            raise ValueError(f"D={d} exceeds the single-block limit of {MAX_D}")
+        _check_int32_span(x.shape, x.stride(), "x")
+        _check_int32_span(deltas[0].shape, deltas[0].stride(), "delta")
+        if n * d - 1 > MAX_INT32_OFFSET:
+            raise ValueError("flattened output offset exceeds signed int32 addressing")
+        delta_ptrs = _profiled(
+            "forward.pointer_table",
+            lambda: torch.tensor([v.data_ptr() for v in deltas], dtype=torch.int64, device=x.device),
+        )
         x_inv = torch.empty((n,), device=x.device, dtype=torch.float32)
         d_inv = torch.empty((n, k), device=x.device, dtype=torch.float32)
         scores = torch.empty((n, k), device=x.device, dtype=torch.float32)
         probs = torch.empty_like(scores)
         out = torch.empty((n, d), device=x.device, dtype=x.dtype)
         bd, bk = triton.next_power_of_2(d), triton.next_power_of_2(k)
-        _inv_rms[(n,)](xf, x_inv, n, t, d, xsb, xst, xsd, eps, bd, num_warps=8)
-        _scores[(n, k)](xf, delta_ptrs, x_inv, d_inv, scores, n, t, k, d,
-                        xsb, xst, xsd, dsb, dst, dsd, bd, math.sqrt(d), eps, num_warps=8)
-        _softmax[(n,)](scores, probs, n, k, bk, num_warps=4)
-        _mix[(n, triton.cdiv(d, 128))](delta_ptrs, probs, out, n, t, k, d,
-                                       dsb, dst, dsd, 128, bk, num_warps=4)
+        _profiled("forward.inv_rms", lambda: _inv_rms[(n,)](
+            xf, x_inv, n, t, d, xsb, xst, xsd, eps, bd, num_warps=8))
+        _profiled("forward.scores", lambda: _scores[(n, k)](
+            xf, delta_ptrs, x_inv, d_inv, scores, n, t, k, d,
+            xsb, xst, xsd, dsb, dst, dsd, bd, math.sqrt(d), eps, num_warps=8))
+        _profiled("forward.softmax", lambda: _softmax[(n,)](
+            scores, probs, n, k, bk, num_warps=4))
+        _profiled("forward.mix", lambda: _mix[(n, triton.cdiv(d, 128))](
+            delta_ptrs, probs, out, n, t, k, d, dsb, dst, dsd, 128, bk, num_warps=4))
         ctx.save_for_backward(x, *deltas, x_inv, d_inv, probs, delta_ptrs)
         ctx.k = k
         ctx.shape = (b, t, d)
@@ -230,27 +279,34 @@ class _FusedMix(torch.autograd.Function):
         n = b * t
         grad_out = grad_out.contiguous().view(n, d)
         grad_ptrs = [torch.empty((n, d), device=x.device, dtype=x.dtype) for _ in range(k)]
-        grad_ptr_table = torch.tensor([v.data_ptr() for v in grad_ptrs], dtype=torch.int64, device=x.device)
+        grad_ptr_table = _profiled(
+            "backward.pointer_table",
+            lambda: torch.tensor([v.data_ptr() for v in grad_ptrs], dtype=torch.int64, device=x.device),
+        )
         gp = torch.empty((n, k), device=x.device, dtype=torch.float32)
         gs = torch.empty_like(gp)
         grad_x = torch.empty((n, d), device=x.device, dtype=x.dtype)
         bd, bk = triton.next_power_of_2(d), triton.next_power_of_2(k)
-        _grad_p[(n, k)](grad_out, delta_ptrs, gp, n, t, k, d,
-                        dsb, dst, dsd, bd, num_warps=8)
-        _grad_scores[(n,)](probs, gp, gs, n, k, bk, num_warps=4)
-        _grad_delta[(n, k)](x, grad_out, delta_ptrs, grad_ptr_table, x_inv, d_inv,
-                            probs, gs, n, t, k, d, xsb, xst, xsd,
-                            dsb, dst, dsd, bd, math.sqrt(d), num_warps=8)
-        _grad_x[(n,)](x, delta_ptrs, x_inv, d_inv, gs, grad_x, n, t, k, d,
-                      xsb, xst, xsd, dsb, dst, dsd, bd, math.sqrt(d), num_warps=8)
+        _profiled("backward.grad_p", lambda: _grad_p[(n, k)](
+            grad_out, delta_ptrs, gp, n, t, k, d, dsb, dst, dsd, bd, num_warps=8))
+        _profiled("backward.grad_scores", lambda: _grad_scores[(n,)](
+            probs, gp, gs, n, k, bk, num_warps=4))
+        _profiled("backward.grad_delta", lambda: _grad_delta[(n, k)](
+            x, grad_out, delta_ptrs, grad_ptr_table, x_inv, d_inv,
+            probs, gs, n, t, k, d, xsb, xst, xsd,
+            dsb, dst, dsd, bd, math.sqrt(d), num_warps=8))
+        _profiled("backward.grad_x", lambda: _grad_x[(n,)](
+            x, delta_ptrs, x_inv, d_inv, gs, grad_x, n, t, k, d,
+            xsb, xst, xsd, dsb, dst, dsd, bd, math.sqrt(d), num_warps=8))
         return (grad_x.view(b, t, d), None, *(g.view(b, t, d) for g in grad_ptrs))
 
 
 def fused_lattn_mix(
     x: torch.Tensor,
     deltas: Sequence[torch.Tensor] | torch.Tensor,
-    n_heads: int = 1,
-    per_slice_norm: bool = False,
+    *,
+    n_heads: int,
+    per_slice_norm: bool,
     eps: float = RN_EPS,
 ) -> torch.Tensor:
     """Mix deltas without stacking them into a depth-major activation tensor.
@@ -258,6 +314,9 @@ def fused_lattn_mix(
     Supports the production single-head, full-width normalization path only.
     Each delta is passed as a separate autograd input; the Triton kernels use
     a small device-side pointer table to read inputs and write their gradients.
+    Width is limited to 4096 (one block), and computed element offsets must fit
+    signed int32. ``n_heads`` and ``per_slice_norm`` are required to make the
+    supported architecture explicit at the call site.
     """
     if n_heads != 1 or per_slice_norm:
         raise NotImplementedError("prototype supports the production one-head norm path only")

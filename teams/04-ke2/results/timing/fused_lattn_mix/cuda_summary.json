@@ -3398,6 +3398,12 @@
   "source_sha256": {
     "fused_lattn_triton.py": "8be5aea3b81d711c6bc3dbebb6b9c34048b609303a50ef1810177d109ed3ec2b",
     "bench_fused_lattn.py": "132cf7368fa3f6fd6ef976972d26122e983bb50b49ac28225507122ab215342f",
-    "manual_oracle.py": "dff787b234140bc54cfce6d38dd864199b1675dd450a8b3e820718100f927138"
-  }
+    "fused_lattn_oracle.py": "dff787b234140bc54cfce6d38dd864199b1675dd450a8b3e820718100f927138"
+  },
+  "result_status": "historical_pre_review_revision; rerun required for current sources",
+  "review_followup_pending": [
+    "reference BF16-vs-FP32 error",
+    "per-kernel CUDA-event breakdown",
+    "timing after runtime-N and source updates"
+  ]
 }
