@@ -112,7 +112,7 @@ class CodeIdentity(T.Base):
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 rc = sv.main(["run", "--queue", str(self.queue), "--stages", str(st), "--store", str(self.store.root), "--work", str(self.work),
-                              "--worker-class", "shared", "--idle-shutdown", "0", "--poll", "0", "--script-commit", commit])
+                              "--worker-class", "shared", "--idle-shutdown", "0", "--poll", "0", "--script-commit", commit, "--allow-unadmitted"])
             return rc, err.getvalue()
         self.assertEqual(cli("a" * 40)[0], 0)
         rc, err = cli("b" * 40)
