@@ -291,6 +291,24 @@ def test_swe_env_scores_gold_one_and_noop_zero_from_parallel_workers():
     assert scores == [1.0, 0.0, 1.0, 0.0]
 
 
+def test_swap_flag_is_dropped_with_a_note_when_the_daemon_refuses_it_and_other_limits_stay(monkeypatch, capsys):
+    v = pool.verifier_module()
+    monkeypatch.setattr(v, "_SWAP_OK", {})
+    monkeypatch.setattr(v.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 125, "", "Minimum memoryswap limit should be larger than memory limit; --memory-swap"))
+    out = v.without_swap_if_refused(pool.CODE_FLAGS, "img")
+    assert "--memory-swap" not in out and "512m" in out and out.count("512m") == 1
+    assert "--memory" in out and "--pids-limit" in out and "--cap-drop" in out and "--network=none" in out
+    assert "refuses --memory-swap" in capsys.readouterr().err
+
+
+def test_swap_flag_stays_when_the_probe_passes_or_fails_for_another_reason(monkeypatch):
+    v = pool.verifier_module()
+    for rc, err in ((0, ""), (125, "Unable to find image locally")):
+        monkeypatch.setattr(v, "_SWAP_OK", {})
+        monkeypatch.setattr(v.subprocess, "run", lambda *a, rc=rc, err=err, **k: subprocess.CompletedProcess(a, rc, "", err))
+        assert v.without_swap_if_refused(pool.CODE_FLAGS, "img") == list(pool.CODE_FLAGS)
+
+
 def test_code_pool_refuses_to_start_when_docker_cannot_see_the_temp_folder(monkeypatch):
     monkeypatch.setattr(pool, "mount_visible", lambda image=pool.CODE_IMAGE: False)
     with pytest.raises(RuntimeError, match="TMPDIR"):

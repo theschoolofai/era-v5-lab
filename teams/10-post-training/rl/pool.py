@@ -119,7 +119,7 @@ class _CodeWorker:
     def start(self) -> None:
         self.stop()
         self.name = f"g10pool-{uuid.uuid4().hex[:12]}"
-        r = _docker("run", "-d", "--name", self.name, *CODE_FLAGS, "-v", f"{self.dir}:/pool", "-w", "/pool",
+        r = _docker("run", "-d", "--name", self.name, *verifier_module().without_swap_if_refused(CODE_FLAGS, self.image), "-v", f"{self.dir}:/pool", "-w", "/pool",
                     self.image, "python", "-B", "-c", REAPER)
         if r.returncode != 0:
             raise RuntimeError(f"could not start pool container: {r.stderr.strip()}")
