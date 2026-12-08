@@ -64,11 +64,6 @@ def without_initial_training(sql):
 
 def chart_query(key, sql):
     """Select at most roughly 400 samples per series, retaining endpoints."""
-    if key == 'bucket_loss':
-        sql = ("SELECT intDiv(step, 100) * 100 AS bucket_step, run_id, avg(value) AS bucket_average "
-               "FROM metrics_raw WHERE name = 'loss_ntp' AND run_id = {run:String} "
-               "AND value IS NOT NULL GROUP BY run_id, rank, bucket_step ORDER BY bucket_step")
-        sql = "SELECT bucket_step AS step, run_id, bucket_average AS value FROM (" + sql + ")"
     sql = without_initial_training(sql)
     series = 'series' if key in ('heldout_bpb', 'heldout_loss', 'tokens_per_byte') else 'run_id'
     val = 'smooth_value' if key.endswith('_smooth') else 'value'

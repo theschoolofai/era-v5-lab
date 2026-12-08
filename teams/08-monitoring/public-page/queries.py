@@ -64,7 +64,7 @@ LEARNING_RATE = ("SELECT step, run_id, value FROM metrics_raw WHERE name = 'lr' 
  'value IS NOT NULL ORDER BY step')
 
 NOTICES = ("SELECT if(event_time IS NULL, '', formatDateTime(event_time, '%Y-%m-%d %H:%i', 'Asia/Kolkata')) "
- "AS `Time IST`, step AS Step, multiIf(kind = 'restart', concat('Restart at step ', "
+ "AS `Time IST`, step AS Step, kind, multiIf(kind = 'restart', concat('Restart at step ', "
  "toString(step), ': ', multiIf(JSONExtractString(detail, 'cause') = 'done', 'finished', "
  "JSONExtractString(detail, 'cause') = 'saved_and_stopped', 'saved and stopped', "
  "JSONExtractString(detail, 'cause') = 'hang_watchdog', 'hang: watchdog restart', "
@@ -104,9 +104,6 @@ NOTICES = ("SELECT if(event_time IS NULL, '', formatDateTime(event_time, '%Y-%m-
  'metric_time FROM metrics_raw WHERE run_id = {run:String} GROUP BY run_id, step) AS m ON e.run_id '
  '= m.metric_run_id AND e.step = m.metric_step ORDER BY step DESC')
 
-BUCKET_LOSS = ('SELECT step_bucket AS step, run_id, mean AS value FROM metrics_rollup_100 WHERE name = '
- "'loss_ntp' AND run_id = {run:String} ORDER BY step_bucket")
-
 TOKENS_PER_BYTE = ("SELECT step, concat(run_id, ' ', series) AS series, v AS value FROM (SELECT run_id, step, "
  "if(name = 'tokens_per_byte', 'all', replaceOne(name, 'tokens_per_byte_by_lang.', '')) AS series, "
  "value AS v FROM metrics_raw WHERE (name = 'tokens_per_byte' OR name LIKE "
@@ -134,6 +131,11 @@ STEP_TIME = ('SELECT step, run_id, pace_value AS value FROM (SELECT step, run_id
 COMPOSITION = ('SELECT dataset_version, stage, pack_id, domain, language, docs_in, docs_kept AS '
  'docs_after_clean, token_count, drop_rate_pct FROM shard_composition FINAL WHERE 0 ORDER BY '
  'stage, pack_id')
+
+BUCKET_LOSS = ("SELECT bucket_step AS step, run_id, bucket_average AS value FROM "
+                    "(SELECT intDiv(step, 100) * 100 AS bucket_step, run_id, avg(value) AS bucket_average "
+                    "FROM metrics_raw WHERE name = 'loss_ntp' AND run_id = {run:String} "
+                    "AND value IS NOT NULL GROUP BY run_id, bucket_step ORDER BY bucket_step)")
 
 JOB_EVENTS = ("SELECT event, event_time, detail FROM run_events FINAL WHERE run_id = {run:String} "
               "AND source = 'v5-event' AND event IN "

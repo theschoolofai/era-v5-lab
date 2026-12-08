@@ -1,14 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ERA V5 training progress</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet"><style>
-/* VOICE: calm, exact, public. A school showing its work, not a monitoring console.
-   IDEA: a printed lab report that updates itself: ruled cards, one ink, one accent.
-   PICTURE: the held-out bits per byte curve, large, falling, with its latest value marked.
-   COLOUR and TYPE: white and near black, indigo accent, red only for live and alarms; Source Serif 4 title, Inter for all else.
-   LAYOUT: header band, status strip, four figures, one hero chart wide, four charts in a grid, notices, details, theme spec. */
 :root{color-scheme:light dark;
  --bg:light-dark(#f6f6f4,#0f1114);--surface:light-dark(#ffffff,#16181d);--surface-2:light-dark(#f1f1ee,#1d2026);
- --border:light-dark(#e3e3df,#272a31);--grid:light-dark(#ececE8,#22252b);
+ --border:light-dark(#e3e3df,#272a31);--grid:light-dark(#ecece8,#22252b);
  --ink:light-dark(#16181d,#ecebe6);--ink-2:light-dark(#4f535c,#a9abb2);--ink-3:light-dark(#6e727b,#868a93);
  --accent:light-dark(#3b5bdb,#6b86f0);--accent-soft:light-dark(#3b5bdb22,#6b86f02e);
  --s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);
@@ -34,9 +29,6 @@ header{background:light-dark(var(--surface),#08090b);border-bottom:1px solid lig
 .mark svg{flex:none}
 .mark small{font-weight:400;color:var(--ink-2);font-size:14px}
 .pill{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2);border:1px solid var(--border);border-radius:99px;padding:4px 12px;white-space:nowrap}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--live);box-shadow:0 0 0 0 var(--live);animation:pulse 2s infinite}
-@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--live) 50%,transparent)}70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
-@media(prefers-reduced-motion:reduce){.dot{animation:none}}
 .hero{padding:clamp(20px,4vw,40px) 0 clamp(18px,3vw,28px)}
 h1{font:600 clamp(30px,5vw,46px)/1.06 var(--serif);letter-spacing:-.01em;text-wrap:balance;max-width:20ch}
 .lede{margin-top:12px;color:var(--ink-2);font-size:16px;max-width:62ch}
@@ -65,6 +57,7 @@ main{padding:clamp(16px,2.4vw,28px) 0 48px}
 .tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12.5px;box-shadow:0 4px 16px #0000001a;white-space:nowrap;display:none;z-index:2}
 .tip b{font-weight:600}
 .legend{display:flex;gap:16px;font-size:12.5px;color:var(--ink-2);margin-top:8px;flex-wrap:wrap}
+.legend[hidden]{display:none}
 .legend i{display:inline-block;width:14px;height:2px;border-radius:2px;vertical-align:middle;margin-right:6px}
 /* notices */
 .notice{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;padding:10px 0;border-top:1px solid var(--border);font-size:14px}
@@ -78,50 +71,13 @@ details.sec>summary{cursor:pointer;list-style:none;display:flex;justify-content:
 details.sec>summary::after{content:"+";font-weight:400;font-size:22px;color:var(--ink-3)}
 details.sec[open]>summary::after{content:"\2212"}
 summary:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
-/* spec */
-.spec{border-top:1px solid var(--border);margin-top:48px;padding-top:32px}
-.spec h2{font:600 clamp(24px,3vw,32px)/1.1 var(--serif)}
-.spec h4{font-size:14px;font-weight:600;margin:24px 0 10px}
-.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.sw div{border:1px solid var(--border);border-radius:10px;overflow:hidden;font-size:12.5px;background:var(--surface)}
-.sw i{display:block;height:44px}
-.sw p{padding:6px 10px;line-height:1.35}
-.sw p span{display:block;font-family:var(--mono);font-size:11.5px;color:var(--ink-3)}
-.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
-.pane{background:var(--bg);color:var(--ink);border:1px solid var(--border);border-radius:16px;padding:16px}
-.pane .cap{font-size:12.5px;color:var(--ink-3);margin-bottom:10px}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top}
 th{font-weight:600;color:var(--ink-2);font-size:13px}
 td:first-child{font-weight:500;white-space:nowrap}
 .scroll{overflow-x:auto}
 footer{border-top:1px solid var(--border);color:var(--ink-3);font-size:13px;padding:20px 0 88px}
-/* background options: A is the default in :root */
-body[data-bg=b]{--bg:light-dark(#ffffff,#111111);--surface:light-dark(#ffffff,#161616);--surface-2:light-dark(#f4f4f2,#1e1e1e);--border:light-dark(#e4e4e1,#2a2a29);--grid:light-dark(#ececea,#242423);--shadow:none}
-body[data-bg=c]{--bg:light-dark(#f3f0e8,#15130f);--surface:light-dark(#fbfaf6,#1d1a16);--surface-2:light-dark(#efebe1,#25221d);--border:light-dark(#e2ddd1,#2e2a24);--grid:light-dark(#ebe6db,#27231e);--ink-3:light-dark(#646871,#8a8780)}
-body[data-bg=d]{--bg:light-dark(#f2f3f8,#0b0d18);--surface:light-dark(#ffffff,#13162a);--surface-2:light-dark(#eceef6,#1a1e36);--border:light-dark(#e0e3ee,#252a45);--grid:light-dark(#eaecf3,#1f2440);--ink-3:light-dark(#646871,#8a8fa3)}
-body[data-bg=e] header{color-scheme:dark;color:var(--ink);border-bottom-color:transparent}
-body[data-bg=f] header{background:light-dark(var(--surface),#08090b)}
-body[data-bg=a] header,body[data-bg=b] header,body[data-bg=c] header,body[data-bg=d] header{background:var(--surface)}
-.bgbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:99px;padding:4px;box-shadow:0 6px 24px #0000002a;font-size:13px}
-.bgbar span{padding:0 8px 0 10px;color:var(--ink-2);white-space:nowrap}
-.bgbar .sep{width:1px;align-self:stretch;margin:6px 4px;background:var(--border)}
-@media(max-width:600px){.bgbar{left:8px;right:8px;transform:none;justify-content:center;flex-wrap:wrap;border-radius:16px}.bgbar span{display:none}.bgbar button{min-width:38px}}
-.bgbar button,.opt{font:inherit;color:inherit;cursor:pointer}
-.bgbar button{min-width:44px;min-height:36px;border:0;border-radius:99px;background:none;font-weight:600}
-.bgbar button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
-.bgbar button:focus-visible,.opt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
-.opt{text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:0;overflow:hidden}
-.opt[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.opt .mini{display:grid;grid-template-columns:1fr 1fr}
-.opt .m{padding:10px;display:flex;flex-direction:column;gap:6px}
-.opt .m i{display:block;height:6px;border-radius:3px}
-.opt .m b{display:block;height:34px;border-radius:6px;border:1px solid}
-.opt p{padding:10px 12px;font-size:13px;line-height:1.4}
-.opt p strong{display:block;font-size:14px}
-.opt p span{color:var(--ink-2)}
-@media(max-width:900px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.c8,.c4,.c6{grid-column:span 12}.pair{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.c8,.c4,.c6{grid-column:span 12}}
 @media(max-width:600px){.fig{height:180px}.fig.big{height:230px}.strip{gap:8px 20px}.mark small{display:none}table{font-size:13px}}
 </style><style>.theme-toggle{min-width:44px;min-height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);font:500 13px var(--sans);cursor:pointer;white-space:nowrap}.theme-toggle svg[hidden],.strip [hidden],.preview-note[hidden]{display:none}.theme-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(min-width:1400px){.fig{height:240px}.fig.big{height:360px}}.section-nav{background:var(--surface);border-bottom:1px solid var(--border);z-index:5}.section-links{display:flex;align-items:center;gap:8px;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}.section-links a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 14px;color:var(--ink-2);text-decoration:none;border-bottom:2px solid transparent;flex:none}.section-links a[aria-current="location"]{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}.section-links a:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:4px}@media(min-width:901px){.section-nav{position:sticky;top:0}}#overview,#details,#about{scroll-margin-top:56px}main.wrap{padding-top:clamp(16px,2.4vw,28px)}.chart-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink-3)}.legend span{white-space:normal}.notice-list{max-height:325px;overflow:auto}.stale{color:var(--live)}@media(max-width:600px){.mark small{display:inline}.mark{font-size:13px}.pill{font-size:11px;padding:4px 8px}.fig.big{height:230px}}</style></head><body>
 <header><div class="wrap"><div class="top"><div class="mark"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="var(--ink)"/><path d="M7 17.5 11 12l3.2 3L19 8.5" fill="none" stroke="var(--accent)" stroke-width="2.2"/></svg>The School of AI <small>&#183; ERA V5 Lab</small></div><span id="updated" class="pill">Waiting for data</span><button type="button" id="theme-toggle" class="theme-toggle" aria-label="Switch to dark theme"><svg id="theme-moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13.1A8.5 8.5 0 0 1 10.9 3.1 8.5 8.5 0 1 0 20.9 13.1Z"/></svg><svg id="theme-sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></button></div><div class="hero"><h1>Watch our model learn, step by step</h1><p class="lede">Explore the progress of the ERA V5 training run through its recorded metrics.</p></div><div class="strip"><div><span>Run</span><b id="run">Not available</b></div><div id="preview-status-wrap" hidden><span>Status</span><b id="preview-status"></b></div><div><span>Step</span><b id="step" class="num">Not available</b></div><div id="preview-elapsed-wrap" hidden><span>Elapsed</span><b id="preview-elapsed" class="num"></b></div><div id="preview-started-wrap" hidden><span>Started (IST)</span><b id="preview-started" class="num"></b></div></div><p id="preview-note" class="sample preview-note" hidden>Example status, elapsed and start time for the design preview.</p></div></header>
@@ -171,11 +127,11 @@ function drawChart(key,chart){
  const ordered=[...groups.entries()].sort((a,b)=>{const o={'Each step':0,'Smoothed':1};return (o[a[0]]??2)-(o[b[0]]??2)||a[0].localeCompare(b[0])});
  const palette=key==='tokens_per_byte'?['var(--s2)','var(--s3)','var(--s4)','var(--accent)']:['var(--accent)','var(--s2)','var(--s3)','var(--s4)'];
  const colors=new Map(ordered.map(([name],i)=>[name,(groups.size===1||['training_loss','tokens_per_second'].includes(key)?'var(--accent)':palette[i%palette.length])]));
- if(groups.size>1){const legend=el('div','legend');for(const [name] of ordered){let entry=el('span'),sw=el('i');sw.style.background=colors.get(name);if(name==='Each step')sw.style.opacity='.3';entry.append(sw,document.createTextNode(name));legend.append(entry)}card.append(legend)}
+ let legend=null;if(groups.size>1){legend=el('div','legend');for(const [name] of ordered){let entry=el('span'),sw=el('i');sw.style.background=colors.get(name);if(name==='Each step')sw.style.opacity='.3';entry.append(sw,document.createTextNode(name));legend.append(entry)}card.append(legend)}
  if(key==='tokens_per_second')card.append(el('p','desc','Counts all tokens processed, including padding. The tile above counts scored tokens only.'));
  const tip=el('div','tip');fig.append(tip);let graph,cross,marker,x,y,xmin,xmax;
  function paint(){const W=fig.clientWidth,H=fig.clientHeight;if(W<80||H<80)return;fig.querySelector('svg')?.remove();
-  const labelRoom=groups.size>1&&W>=600?100:0,L=54,R=14+labelRoom,T=12,B=26;
+  const distinctColors=new Set(colors.values()).size===groups.size;const labelRoom=groups.size>1&&distinctColors&&W>=600?100:0,L=54,R=14+labelRoom,T=12,B=26;
   let xs=points.map(p=>p.step),ys=points.map(p=>p.value);xmin=Math.min(...xs);xmax=Math.max(...xs);let ymin=Math.min(...ys),ymax=Math.max(...ys);if(xmax===xmin)xmax++;if(ymax===ymin){ymax++;ymin--}
   const nt=W<520?3:4, yStride=niceStep((ymax-ymin)/(nt-1));ymin=Math.floor(ymin/yStride)*yStride;ymax=Math.ceil(ymax/yStride)*yStride;if(ymax===ymin)ymax+=yStride;
   x=v=>L+(v-xmin)/(xmax-xmin)*(W-L-R);y=v=>T+(ymax-v)/(ymax-ymin)*(H-T-B);
@@ -191,13 +147,14 @@ function drawChart(key,chart){
    if(key==='heldout_bpb')for(const p of rows)graph.append(svg('circle',{cx:x(p.step),cy:y(p.value),r:2.5,fill:col}));
   }
   direct.sort((a,b)=>a.pos-b.pos);for(let i=1;i<direct.length;i++)direct[i].pos=Math.max(direct[i].pos,direct[i-1].pos+15);
-  if(direct.length&&direct.at(-1).pos<=H-B-3&&direct.every(d=>d.name.length<=13)){for(const d of direct){let t=svg('text',{x:W-8,y:d.pos+4,'text-anchor':'end',fill:d.color,'font-size':11});t.textContent=d.name;graph.append(t)}}
+  const showDirect=direct.length>1&&direct[0].pos>=T&&direct.at(-1).pos<=H-B-3&&direct.every(d=>d.name.length<=13);if(legend)legend.hidden=showDirect;
+  if(showDirect){for(const d of direct){let t=svg('text',{x:W-8,y:d.pos+4,'text-anchor':'end',fill:d.color,'font-size':11});t.textContent=d.name;graph.append(t)}}
   cross=svg('line',{y1:T,y2:H-B,stroke:'var(--ink-3)','stroke-width':1,visibility:'hidden'});marker=svg('circle',{r:4,fill:'var(--accent)',stroke:'var(--surface)','stroke-width':2,visibility:'hidden'});graph.append(cross,marker);
  }
  const observer=new ResizeObserver(paint);chartObservers.set(key,observer);observer.observe(fig);paint();
- fig.addEventListener('pointermove',e=>{if(!graph)return;hovering=true;let rect=fig.getBoundingClientRect(),target=xmin+(e.clientX-rect.left-54)/Math.max(1,rect.width-68)*(xmax-xmin);let p=points.reduce((a,b)=>Math.abs(b.step-target)<Math.abs(a.step-target)?b:a);cross.setAttribute('x1',x(p.step));cross.setAttribute('x2',x(p.step));cross.setAttribute('visibility','visible');marker.setAttribute('cx',x(p.step));marker.setAttribute('cy',y(p.value));marker.setAttribute('visibility','visible');tip.textContent=`Step ${number(p.step)}: ${chartValue(key,p.value)}`;tip.style.display='block';tip.style.left=Math.min(rect.width-120,Math.max(0,e.clientX-rect.left))+'px';tip.style.top='8px'});
+ fig.addEventListener('pointermove',e=>{if(!graph)return;hovering=true;let rect=fig.getBoundingClientRect(),px=e.clientX-rect.left,py=e.clientY-rect.top,target=xmin+(px-x(xmin))/Math.max(1,x(xmax)-x(xmin))*(xmax-xmin);let candidates=ordered.map(([,rows])=>rows.reduce((a,b)=>Math.abs(b.step-target)<Math.abs(a.step-target)?b:a));let p=candidates.reduce((a,b)=>Math.abs(y(b.value)-py)<Math.abs(y(a.value)-py)?b:a);cross.setAttribute('x1',x(p.step));cross.setAttribute('x2',x(p.step));cross.setAttribute('visibility','visible');marker.setAttribute('fill',colors.get(p.series));marker.setAttribute('cx',x(p.step));marker.setAttribute('cy',y(p.value));marker.setAttribute('visibility','visible');tip.textContent=`${p.series}: Step ${number(p.step)}: ${chartValue(key,p.value)}`;tip.style.display='block';tip.style.left=Math.min(rect.width-120,Math.max(0,e.clientX-rect.left))+'px';tip.style.top='8px'});
  fig.addEventListener('pointerleave',()=>{hovering=false;tip.style.display='none';if(cross)cross.setAttribute('visibility','hidden');if(marker)marker.setAttribute('visibility','hidden');if(pending){let p=pending;pending=null;render(p)}})
 }
-function render(data){current=data;const preview=data.run.illustrative;const details=preview||data.run;for(const key of ['status','elapsed','started']){byId('preview-'+key+'-wrap').hidden=!details[key];if(details[key])set('preview-'+key,details[key])}byId('preview-note').hidden=!preview;set('run',data.run.label);set('step',number(data.run.step));set('training-step',number(data.run.step));set('bpb',data.tiles.bpb==null?'Not available':Number(data.tiles.bpb).toFixed(3));set('change',data.tiles.bpb_change==null?'':(Number(data.tiles.bpb_change)<0?'\u25bc ':'\u25b2 ')+Math.abs(Number(data.tiles.bpb_change)).toFixed(3)+' vs previous eval');set('tokens',compact(data.tiles.tokens));set('throughput',number(data.tiles.throughput));age();let list=byId('notices');list.replaceChildren();for(let n of data.notices){let row=el('div','notice');row.append(el('span','k cp'),el('span',null,n.Notice),el('span','t',n['Time IST']?n['Time IST']+' IST':''));list.append(row)}if(!data.notices.length)list.append(el('p','desc','No notices recorded'));const sig=JSON.stringify([data.charts,data.composition]);if(sig===lastChart)return;if(hovering){pending=data;return}lastChart=sig;for(const [key,chart] of Object.entries(data.charts)){drawChart(key,chart);if(key==='heldout_bpb'&&!performance.getEntriesByName('first-chart').length)performance.mark('first-chart')}if(initialAnchorPending){initialAnchorPending=false;openSection(location.hash.slice(1),true)}const c=byId('composition');c.replaceChildren(el('h3',null,data.composition.title),el('p','desc',data.composition.description));if(!data.composition.rows.length)c.append(el('p','desc','No composition data recorded for this run'));else{if(data.composition.source)c.append(el('p','sample',data.composition.source));let wrap=el('div','scroll'),table=el('table'),head=el('thead'),header=el('tr'),body=el('tbody');const columns=[['dataset_version','Dataset version'],['stage','Stage'],['pack_id','Pack'],['domain','Subject'],['language','Language'],['docs_in','Documents in'],['docs_after_clean','Documents after cleaning'],['token_count','Tokens'],['drop_rate_pct','Drop rate (%)']];for(const [,label] of columns)header.append(el('th',null,label));head.append(header);for(const row of data.composition.rows){let tr=el('tr');for(const [key] of columns){let value=row[key];tr.append(el('td',null,typeof value==='number'?value.toLocaleString('en-US',{maximumFractionDigits:2}):String(value??'')))}body.append(tr)}table.append(head,body);wrap.append(table);c.append(wrap)}}
+function render(data){current=data;const preview=data.run.illustrative;const details=preview||data.run;for(const key of ['status','elapsed','started']){byId('preview-'+key+'-wrap').hidden=!details[key];if(details[key])set('preview-'+key,details[key])}byId('preview-note').hidden=!preview;set('run',data.run.label);set('step',number(data.run.step));set('training-step',number(data.run.step));set('bpb',data.tiles.bpb==null?'Not available':Number(data.tiles.bpb).toFixed(3));set('change',data.tiles.bpb_change==null?'':(Number(data.tiles.bpb_change)<0?'\u25bc ':'\u25b2 ')+Math.abs(Number(data.tiles.bpb_change)).toFixed(3)+' vs previous eval');set('tokens',compact(data.tiles.tokens));set('throughput',number(data.tiles.throughput));age();let list=byId('notices');list.replaceChildren();for(let n of data.notices){let row=el('div','notice');row.append(el('span','k '+({checkpoint:'cp',alarm:'al',restart:'restart'}[n.kind]||'')),el('span',null,n.Notice),el('span','t',n['Time IST']?n['Time IST']+' IST':''));list.append(row)}if(!data.notices.length)list.append(el('p','desc','No notices recorded'));const sig=JSON.stringify([data.charts,data.composition]);if(sig===lastChart)return;if(hovering){pending=data;return}lastChart=sig;for(const [key,chart] of Object.entries(data.charts)){drawChart(key,chart);if(key==='heldout_bpb'&&!performance.getEntriesByName('first-chart').length)performance.mark('first-chart')}if(initialAnchorPending){initialAnchorPending=false;openSection(location.hash.slice(1),true)}const c=byId('composition');c.replaceChildren(el('h3',null,data.composition.title),el('p','desc',data.composition.description));if(!data.composition.rows.length)c.append(el('p','desc','No composition data recorded for this run'));else{if(data.composition.source)c.append(el('p','sample',data.composition.source));let wrap=el('div','scroll'),table=el('table'),head=el('thead'),header=el('tr'),body=el('tbody');const columns=[['dataset_version','Dataset version'],['stage','Stage'],['pack_id','Pack'],['domain','Subject'],['language','Language'],['docs_in','Documents in'],['docs_after_clean','Documents after cleaning'],['token_count','Tokens'],['drop_rate_pct','Drop rate (%)']];for(const [,label] of columns)header.append(el('th',null,label));head.append(header);for(const row of data.composition.rows){let tr=el('tr');for(const [key] of columns){let value=row[key];tr.append(el('td',null,typeof value==='number'?value.toLocaleString('en-US',{maximumFractionDigits:2}):String(value??'')))}body.append(tr)}table.append(head,body);wrap.append(table);c.append(wrap)}}
 async function refresh(){try{let res=await fetch('status.json',{cache:'no-cache'});if(!res.ok)throw Error('status unavailable');let status=await res.json();if(!current||status.data_hash!==loadedHash){let data=await fetch('data.json',{cache:'no-cache'});if(!data.ok)throw Error('data unavailable');render(await data.json());loadedHash=status.data_hash}latestStatus=status;age()}catch(e){age()}}refresh();setInterval(refresh,10000);setInterval(age,1000);
 </script></body></html>

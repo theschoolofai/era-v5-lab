@@ -13,3 +13,7 @@ __pycache__/
 .coverage.*
 coverage.xml
 htmlcov/
+
+# Generated public dashboard snapshots
+/teams/08-monitoring/public-page/site/data.json
+/teams/08-monitoring/public-page/site/status.json

@@ -4,18 +4,13 @@ The page reads a data snapshot and a small status file. The exporter refreshes s
 
 ## ClickHouse access
 
-Create a dedicated user with a securely generated secret supplied outside the repository. Run the following statements using an authorised ClickHouse administrator. ClickHouse 24.8 requires separate grants for the existing rollup tables.
+Create a dedicated user with a securely generated secret supplied outside the repository. Run the following statements using an authorised ClickHouse administrator.
 
 ```sql
 CREATE USER public_page IDENTIFIED WITH sha256_password BY '<secret>' SETTINGS readonly = 1;
 GRANT SELECT ON default.metrics_raw TO public_page;
-GRANT SELECT ON default.metrics_rollup_10 TO public_page;
-GRANT SELECT ON default.metrics_rollup_100 TO public_page;
-GRANT SELECT ON default.metrics_rollup_1000 TO public_page;
-GRANT SELECT ON default.metrics_rollup_10000 TO public_page;
 GRANT SELECT ON default.run_events TO public_page;
 GRANT SELECT ON default.shard_composition TO public_page;
-GRANT SELECT ON default.eval_mini TO public_page;
 ```
 
 ## Run locally

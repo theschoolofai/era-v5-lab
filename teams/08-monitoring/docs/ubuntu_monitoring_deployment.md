@@ -1,6 +1,6 @@
 ﻿# Deploy the monitoring dashboard on an Ubuntu host
 
-This runbook is for an agent deploying the Team 08 monitoring stack on `vmi1844840.contaboserver.net` (Linux x86_64). It installs ClickHouse and Grafana in Docker, loads an example run, and exposes Grafana through an SSH tunnel. The repository contains many independent projects; this runbook deploys the monitoring stack, not training or all other projects.
+This runbook is for an agent deploying the Team 08 monitoring stack on `<host>` (Linux x86_64). It installs ClickHouse and Grafana in Docker, loads an example run, and exposes Grafana through an SSH tunnel. The repository contains many independent projects; this runbook deploys the monitoring stack, not training or all other projects.
 
 ## Before starting
 
@@ -143,7 +143,7 @@ The loader uses `http://127.0.0.1:8123` by default and replaces existing rows fo
 On the user's computer, create an SSH tunnel and keep it open:
 
 ```bash
-ssh -L 3000:127.0.0.1:3000 <user>@vmi1844840.contaboserver.net
+ssh -L 3000:127.0.0.1:3000 <user>@<host>
 ```
 
 Open `http://localhost:3000`, sign in as `admin` with the password in the server's private `~/era-monitoring/.env` file, and change or securely store it. Convey credentials through an approved secure channel, not chat or logs.
@@ -170,7 +170,7 @@ Report the deployed commit, image versions, service status, datasource test, loa
 
 ## 6. Deploy the custom public training page
 
-This is a separate HTML page, not the Grafana public dashboard. Its exporter reads ClickHouse and writes `data.json` and `status.json`; the page and both files must be served from the same origin. Complete sections 1–3 and load the intended run first. Confirm the public run ID, label, hostname, approved wording and hosting arrangements before exposing it. The project notes that multi-rank logging, run-to-dataset mapping and font delivery remain open decisions for public release.
+This is a separate HTML page, not the Grafana public dashboard. Its exporter reads ClickHouse and writes `data.json` and `status.json`; the page and both files must be served from the same origin. Complete sections 1 to 3 and load the intended run first. Confirm the public run ID, label, hostname, approved wording and hosting arrangements before exposing it. The project notes that multi-rank logging, run-to-dataset mapping and font delivery remain open decisions for public release.
 
 ### Create a read-only ClickHouse account
 
@@ -208,6 +208,6 @@ cd ~/era-monitoring/public-site
 python3 -m http.server 8080 --bind 127.0.0.1
 ```
 
-From the user's computer, forward it with `ssh -L 8080:127.0.0.1:8080 <user>@vmi1844840.contaboserver.net`, then open `http://localhost:8080/`. This temporary server is for checking, not the long-running public server.
+From the user's computer, forward it with `ssh -L 8080:127.0.0.1:8080 <user>@<host>`, then open `http://localhost:8080/`. This temporary server is for checking, not the long-running public server.
 
 For public hosting, configure the agreed web server and HTTPS hostname to serve only the prepared directory. Make `data.json` and `status.json` revalidate rather than serve stale cached copies. Keep Grafana, ClickHouse, the credentials file and repository outside the publicly served directory. Confirm the hostname, TLS, firewall, public wording and exposure are approved before enabling access. Verify the page in a browser, both JSON requests, fresh status over successive cycles, and recovery after restarting the exporter and web server. A static upload by itself does not keep the dashboard current.

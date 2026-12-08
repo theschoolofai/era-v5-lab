@@ -362,3 +362,17 @@ def test_run_details_exported_individually():
     assert 'status' not in data['run'] and 'elapsed' not in data['run']
     page = (HERE / 'site/index.html').read_text(encoding='utf8')
     assert "byId('preview-'+key+'-wrap').hidden=!details[key]" in page
+
+
+def test_notices_include_event_kind_for_public_marker():
+    assert 'step AS Step, kind, multiIf' in queries.NOTICES
+    page = (HERE / 'site/index.html').read_text(encoding='utf8')
+    assert "checkpoint:'cp',alarm:'al',restart:'restart'" in page
+
+
+def test_bucket_query_reads_raw_metrics():
+    sql = queries.QUERIES['bucket_loss']
+    assert 'metrics_raw' in sql and 'metrics_rollup' not in sql
+    assert 'bucket_average AS value' in sql
+    assert 'GROUP BY run_id, bucket_step' in sql
+    assert queries.BUCKET_LOSS == sql
