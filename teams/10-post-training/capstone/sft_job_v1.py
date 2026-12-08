@@ -9,14 +9,15 @@ Data route: the rows are encoded either with the legacy tokenizer file and KE2 t
 g10_rehearsal) or with the final dictionary's codec (--native-dictionary-dir --native-encoder --native-dictionary-sha --native-encoder-sha:
 the rows are sft-record-v1 records, the adapter config gets its `native` block, and the pins step checks the dictionary files and that the
 run folder's model head is wide enough for the dictionary's ids). --origin g5_delivery on the legacy route prints a warning (the adapter refuses a delivered model without the native block). --tokenizer and
---byte-table stay required on both: the adapter's artifacts still use them for completion bytes.
+--byte-table stay required on both: the adapter's artifacts still use them for completion bytes. A native run using a plain byte-table
+folder also needs --duplicate-rows and --pos-dim.
 
 One question: on this checkpoint, which shape of the same code SFT rows gives more RL-usable output within the model's
 context, full reasoning traces (A2) or the same rows with the reasoning deleted (A4, the E9 short-answer rule), and at
 what forgetting cost?
 
 Steps (each writes out/<step>.json; summary.json last; exit 1 if any step failed):
-  pins        tokenizer sha256 and byte-table content hash against the run manifest (day_one_probe.check_pins), then
+  pins        verified tokenizer sha256 and byte-table content hash against the run manifest, plus
               every input present (run folder checkpoint and manifest, the four pack shards, the RL pool and ids), the
               run's block size equal to --max-tokens, the RL pool's sha256, and the four Team 5 source files of the
               run folder's manifest (train_week2.py, model.py, config.py, artifacts.py) against --g5-root (the same
@@ -268,15 +269,34 @@ def run(a, out: Path) -> int:
     def keep_id(arm: str) -> str | None:
         return f"g10-sft-{arm}" if a.keep_weights_dir and a.keep_arm == arm else None
 
-    results = {"pins": probe.step(out, "pins", lambda: {**probe.check_pins(a.run_folder, a.tokenizer, a.byte_table),
-                                                        **check_run_and_inputs(a), **check_g5_sources(a),
-                                                        **({"native": check_native_pins(a)} if native_block(a) else {"route": native_route.LEGACY_ROUTE})})}
+    from make_adapter_config import build_config, load_probe, save_config, write_config  # noqa: PLC0415
+
+    cfg = out / "adapter.yaml"
+    native = native_block(a)
+
+    def pins():
+        if not native:
+            return {**probe.check_pins(a.run_folder, a.tokenizer, a.byte_table),
+                    **check_run_and_inputs(a), **check_g5_sources(a), "route": native_route.LEGACY_ROUTE}
+
+        inputs = check_run_and_inputs(a)
+        sources = check_g5_sources(a)
+        native_pins = check_native_pins(a)
+        adapter = build_config(a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin, not a.no_git,
+                               probe=load_probe(a.probe_file) if a.probe_file else None, native=adapter_native_block(a),
+                               duplicate_rows=a.duplicate_rows, pos_dim=a.pos_dim)
+        identity = {"tokenizer_sha256": adapter["tokenizer"]["sha256"],
+                    **{k: adapter["ke2"][k] for k in ("table_content_sha256", "table_file_sha256")}}
+        checks = probe.check_artifact_pins(a.run_folder, identity)
+        save_config(cfg, adapter)
+        return {**checks, **inputs, **sources, "native": native_pins}
+
+    results = {"pins": probe.step(out, "pins", pins)}
     if not results["pins"]["ok"]:
         return probe.finish(out, results)
-    from make_adapter_config import load_probe, write_config  # noqa: PLC0415
-    cfg = write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin,
-                       not a.no_git, **({"probe": load_probe(a.probe_file)} if a.probe_file else {}),
-                       **({"native": adapter_native_block(a)} if native_block(a) else {}))
+    if not native:
+        cfg = write_config(cfg, a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin,
+                           not a.no_git, **({"probe": load_probe(a.probe_file)} if a.probe_file else {}))
     inp = out / "_inputs"
 
     def inputs():
@@ -328,6 +348,8 @@ def parse_args(argv=None):
     ap.add_argument("--run-folder", type=Path, required=True)
     ap.add_argument("--tokenizer", type=Path, required=True)
     ap.add_argument("--byte-table", type=Path, required=True)
+    ap.add_argument("--duplicate-rows", type=Path, help="plain byte table folder: its duplicate_rows.tsv")
+    ap.add_argument("--pos-dim", type=int, help="plain byte table folder: the head's bytes per row")
     ap.add_argument("--heldout", type=Path, required=True)
     ap.add_argument("--heldout-sources", type=Path)
     ap.add_argument(

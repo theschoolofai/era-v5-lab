@@ -69,11 +69,16 @@ def check_pins(run_folder: Path, tokenizer: Path, table: Path) -> dict:
     manifest does not record is reported as used (match None). The table file hash is informational: the model saw
     the table's content, so the content hash is the one checked."""
     import numpy as np  # noqa: PLC0415
-    recorded = json.loads((run_folder / "manifest.json").read_text(encoding="utf-8")).get("artifacts") or {}
     with np.load(table, allow_pickle=False) as z:
         content = str(z["table_sha256"]) if "table_sha256" in z.files else None
     used = {"tokenizer_sha256": sha256_file(tokenizer), "table_content_sha256": content,
             "table_file_sha256": sha256_file(table)}
+    return check_artifact_pins(run_folder, used)
+
+
+def check_artifact_pins(run_folder: Path, used: dict) -> dict:
+    """Compare an artifact identity with the run's manifest, and report any missing pins."""
+    recorded = json.loads((run_folder / "manifest.json").read_text(encoding="utf-8")).get("artifacts") or {}
     checks = {k: {"given": v, "run_manifest": recorded.get(k),
                   "match": None if recorded.get(k) is None else recorded.get(k) == v} for k, v in used.items()}
     print(json.dumps({"pins": {k: [c["given"], c["run_manifest"]] for k, c in checks.items()}}), flush=True)

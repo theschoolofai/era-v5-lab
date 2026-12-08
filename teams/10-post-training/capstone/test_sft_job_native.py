@@ -151,6 +151,80 @@ def test_the_adapter_config_carries_the_native_block(tmp_path):
     assert job.adapter_native_block(job_args(tmp_path)) is None
 
 
+@pytest.mark.parametrize("matching_pin", [True, False])
+def test_native_job_verifies_and_writes_the_plain_table_config(tmp_path, monkeypatch, matching_pin):
+    import yaml
+    from tokenizers import Tokenizer, models
+    from team5_adapter import RUN_FOLDER_SOURCE_FILES
+
+    block = tiny_native_block(tmp_path)
+    from tokenize_stage import manifest_digest
+
+    manifest_path = Path(block["dictionary_dir"]) / "MANIFEST.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest.update(vocab_size=4, eos_token_id=2)
+    block["dictionary_sha256"] = manifest["dictionary_sha256"] = manifest_digest(manifest)
+    manifest_path.write_text(json.dumps(manifest))
+
+    labels = ["<|begin_of_text|>", "<|pad|>", "<|endoftext|>"]
+    tokenizer = Tokenizer(models.BPE({text: n for n, text in enumerate(labels)}, []))
+    tokenizer.add_special_tokens(labels)
+    tok = tmp_path / "t.json"
+    tokenizer.save(str(tok))
+    table = tmp_path / "plain"
+    table.mkdir()
+    raw = [text.encode() for text in labels] + [labels[0].encode()]
+    lengths = np.array([len(row) for row in raw], dtype=np.uint8)
+    offsets = np.array([0, *np.cumsum(lengths)], dtype="<u4")
+    for name, data in {
+        "byte_table_lengths.u8": lengths.tobytes(),
+        "byte_table_bytes.bin": b"".join(raw),
+        "byte_table_offsets.u32": offsets.tobytes(),
+    }.items():
+        (table / name).write_bytes(data)
+    duplicates = table / "duplicate_rows.tsv"
+    duplicates.write_text("id\tfirst_id_with_same_bytes\n3\t0\n")
+    padded = np.zeros((len(raw), 32), dtype=np.uint8)
+    for i, row in enumerate(raw):
+        padded[i, :len(row)] = np.frombuffer(row, dtype=np.uint8)
+    expected = hashlib.sha256(b"ke2-table-v2|raw|32|" + padded.tobytes() + lengths.astype(np.int16).tobytes()).hexdigest()
+
+    repo = HERE.parents[2]
+    sources = {name: job.probe.sha256_file(repo / "teams/05-architecture" / rel) for name, rel in RUN_FOLDER_SOURCE_FILES.items()}
+    (tmp_path / "manifest.json").write_text(json.dumps({
+        "config": {"model": {"block_size": 2048, "vocab_size": 8}},
+        "artifacts": {"tokenizer_sha256": job.probe.sha256_file(tok),
+                      "table_content_sha256": expected if matching_pin else "0" * 64},
+        "sources": sources,
+    }))
+    (tmp_path / "checkpoint.pt").write_bytes(b"test checkpoint")
+    (tmp_path / "p.jsonl").touch()
+    out = tmp_path / "out"
+    out.mkdir()
+
+    def stop_after_pins(_block):
+        raise RuntimeError("fixture stops before encoding and training")
+
+    monkeypatch.setattr(nr, "open_codec", stop_after_pins)
+    a = job_args(tmp_path, *native_flags(block), "--g5-root", str(repo), "--byte-table", str(table),
+                 "--duplicate-rows", str(duplicates), "--pos-dim", "32", "--no-git")
+    assert job.run(a, out) == 1
+    report = json.loads((out / "pins.json").read_text())
+    adapter = out / "adapter.yaml"
+    if matching_pin:
+        assert report["ok"] and report["checks"]["table_content_sha256"]["match"] is True
+        cfg = yaml.safe_load(adapter.read_text())
+        assert cfg["ke2"]["table"] == str(table)
+        assert cfg["ke2"]["duplicate_rows"] == str(duplicates)
+        assert cfg["ke2"]["pos_dim"] == 32
+        assert cfg["ke2"]["table_content_sha256"] == expected
+        assert cfg["native"]["valid_vocab_size"] == cfg["ke2"]["vocab_size"] == len(raw)
+        assert json.loads((out / "summary.json").read_text())["failed_steps"] == ["inputs"]
+    else:
+        assert not report["ok"] and "table_content_sha256" in report["error"]
+        assert not adapter.exists()
+
+
 def test_real_encoder_slice(tmp_path):
     d, enc = os.environ.get("V5_DICT_DIR"), os.environ.get("V5_ENCODER")
     if not d or not enc or not os.path.exists(enc):

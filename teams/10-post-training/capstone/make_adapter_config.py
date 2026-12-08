@@ -61,13 +61,13 @@ def _ke2_block(g5_root: Path, tokenizer: Path, table: Path, duplicate_rows, pos_
     return {"table": str(table.resolve()), "table_file_sha256": sha(table), "table_content_sha256": content, "vocab_size": rows, "pos_dim": width}
 
 
-def write_config(out: Path, g5_root: Path, run_folder: Path, tokenizer: Path, table: Path, team10: Path,
+def build_config(g5_root: Path, run_folder: Path, tokenizer: Path, table: Path, team10: Path,
                  origin: str = "g10_rehearsal", require_git: bool = True, source_commit: str | None = None,
-                 probe: dict | None = None, native: dict | None = None, duplicate_rows: Path | None = None, pos_dim: int | None = None) -> Path:
+                 probe: dict | None = None, native: dict | None = None, duplicate_rows: Path | None = None,
+                 pos_dim: int | None = None) -> dict:
     """table: a .npz raw table, or a plain byte table folder (the final dictionary's form; then duplicate_rows and pos_dim are required).
     The ke2 block (vocab_size, pos_dim, hashes) is read from the table after Team 5's own Artifacts loader has verified it against the
     tokenizer, never written from a constant; native.valid_vocab_size must be that verified row count."""
-    import numpy as np  # noqa: PLC0415
     team5 = Path(g5_root) / "teams" / "05-architecture"
     files = {f"harness/week2/{p.name}": sha(p) for p in sorted((team5 / "harness" / "week2").glob("*.py"))}
     files["harness/train_week2.py"] = sha(team5 / "harness" / "train_week2.py")
@@ -95,9 +95,22 @@ def write_config(out: Path, g5_root: Path, run_folder: Path, tokenizer: Path, ta
         cfg["probe"] = probe
     if native is not None:  # PT-002: final dictionary + encoder + pins + valid vocabulary; the adapter loads the SFT codec from it
         cfg["native"] = native
+    return cfg
+
+
+def save_config(out: Path, cfg: dict) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return out
+
+
+def write_config(out: Path, g5_root: Path, run_folder: Path, tokenizer: Path, table: Path, team10: Path,
+                 origin: str = "g10_rehearsal", require_git: bool = True, source_commit: str | None = None,
+                 probe: dict | None = None, native: dict | None = None, duplicate_rows: Path | None = None,
+                 pos_dim: int | None = None) -> Path:
+    cfg = build_config(g5_root, run_folder, tokenizer, table, team10, origin, require_git, source_commit,
+                       probe=probe, native=native, duplicate_rows=duplicate_rows, pos_dim=pos_dim)
+    return save_config(out, cfg)
 
 
 def main() -> int:
