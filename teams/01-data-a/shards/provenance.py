@@ -72,6 +72,7 @@ REPO = Path(__file__).resolve().parents[3]  # teams/01-data-a/shards/provenance.
 SPLITS = ("train", "heldout")
 NEEDED_STAGES = ("clean", "overlap", "dedup", "apply", "f2")
 DEFERRED = "deferred to the global drop list"
+MINHASH_DISABLED = "minhash_disabled"  # cleaner config "minhash": false (decision of 7 Dec 2026): no signatures, no global dedup, no drop list
 F2_NOT_RUN = "not run by decision"  # NO-F2 MODE: the production data run has no benchmark check (TSAI, 4 Dec)
 PART_SCHEMA = "part-provenance-v1"
 CLAIM_SCOPE = "streaming (claim)"  # clean_job.py --claim: the part was checked against its claim, not the run's manifest
@@ -357,16 +358,23 @@ def where_streamed(input_part):
 
 def streaming_record(clean_config, no_f2=False):
     """cleaning_pipeline.json in streaming mode: the same for every part made with one cleaner config and F2 set, so every
-    shard of a streamed run names one processing record. Dedup is deferred: the drop list is named later, per part."""
+    shard of a streamed run names one processing record. Dedup is deferred: the drop list is named later, per part.
+    With "minhash": false in the config nothing is deferred: overlap, dedup and apply are recorded as MINHASH_DISABLED."""
     cfg = read_json(clean_config, "the clean job's config (cfg/clean.json)")
     if not cfg.get("clean_sha256"):
         raise Stop(f"{clean_config}: no clean_sha256 (the cleaner pin)")
     if "minhash" not in cfg:
         raise Stop(f"{clean_config}: no \"minhash\" key (R2). Set it true (the part keeps its MinHash signature files, the global "
                    "dedup's only input) or false (MinHash off by decision of 7 Dec 2026: no global dedup drop list)")
+    state = MINHASH_DISABLED if cfg["minhash"] is False else DEFERRED
     return {"mode": "streaming", "clean_py_sha256": cfg["clean_sha256"], "clean_config_sha256": sha256(clean_config),
             "f2_set_sha256": "" if no_f2 else f2_pin(), **({"f2": F2_NOT_RUN} if no_f2 else {}),
-            "dedup": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED, "drop_list_sha256": ""}}
+            "dedup": {"overlap": state, "dedup": state, "apply": state, "drop_list_sha256": ""}}
+
+
+def dedup_state(record):
+    """DEFERRED, or MINHASH_DISABLED when the run's cleaner config has "minhash": false. Read from the streaming record."""
+    return MINHASH_DISABLED if record["dedup"]["dedup"] == MINHASH_DISABLED else DEFERRED
 
 
 def load_streamed(input_part, manifest, no_f2=False):
@@ -434,8 +442,8 @@ def load_streamed(input_part, manifest, no_f2=False):
         "final": {"sha256": final_sha, "rows": rows},
         "raw_input": {"sha256": cleaned["input_sha256"], "part": f"{split}/{part}"},
         "clean": clean_record,
-        "dedup": {"status": DEFERRED, "drop_list_sha256": "", "removed_by_dedup": None, "removed": None},  # not known yet
-        "deferred": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED},
+        "dedup": {"status": dedup_state(record), "drop_list_sha256": "", "removed_by_dedup": None, "removed": None},  # not known yet
+        "deferred": {s: dedup_state(record) for s in ("overlap", "dedup", "apply")},
         "local": {"clean_dir": clean_dir.as_posix()},  # for the shard stage only; never written to a manifest
         "f2": {"set_sha256": f2["set_sha256"], "run_f2_py_sha256": f2.get("run_f2_py_sha256"), "dropped": f2.get("dropped", []),
                "report_sha256": sha256(report_path), "input_sha256": f2["input_sha256"], "output_sha256": f2["output_sha256"],
@@ -464,8 +472,8 @@ def _no_f2(input_part, manifest, m, split, pack_id, part, rows, final_sha, repor
         "final": {"sha256": final_sha, "rows": rows},
         "raw_input": {"sha256": cleaned["input_sha256"], "part": f"{split}/{part}"},
         "clean": _clean_record(job, job_path, cleaned, clean_config, split, part),
-        "dedup": {"status": DEFERRED, "drop_list_sha256": "", "removed_by_dedup": None, "removed": None},
-        "deferred": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED},
+        "dedup": {"status": dedup_state(record), "drop_list_sha256": "", "removed_by_dedup": None, "removed": None},
+        "deferred": {s: dedup_state(record) for s in ("overlap", "dedup", "apply")},
         "local": {"clean_dir": clean_dir.as_posix()},
         "f2": {"status": F2_NOT_RUN, "set_sha256": "", "report_sha256": None, "dropped": None, "dropped_by_f2": None},
         "counts": {"cleaned": rows, "removed_by_dedup": None, "dropped_by_f2": None, "final": rows},
@@ -538,7 +546,9 @@ def part_manifest(info, tokenizer_sha256, cleaning_pipeline_sha256, minhash=None
             "f2": {k: v for k, v in info["f2"].items() if k != "dropped"}, "final": info["final"],
             "tokenizer_sha256": tokenizer_sha256, "cleaning_pipeline_sha256": cleaning_pipeline_sha256,
             "deferred": dict(info["deferred"]), "minhash": minhash or {"files": {}},
-            "drop_list": {"sha256": "", "status": DEFERRED}}
+            "drop_list": {"sha256": "", "status": info["dedup"]["status"]}}
+    if info["dedup"]["status"] == MINHASH_DISABLED:  # said plainly: nothing is pending, MinHash dedup was switched off by decision
+        out["dedup"] = MINHASH_DISABLED
     if dictionary_sha256 is not None:  # dictionary mode: the dictionary and the encoder binary that made the ids (tokenizer_sha256 is then the dictionary's too)
         out["dictionary_sha256"], out["encoder_sha256"] = dictionary_sha256, encoder_sha256
     return out

@@ -179,6 +179,45 @@ def test_a_streamed_part_passes_with_dedup_deferred(work, cfg):
                                      "apply": provenance.DEFERRED, "drop_list_sha256": ""}}
 
 
+@pytest.fixture
+def work_off(tmp_path, cfg):
+    """Like work, with the run's cleaner config set to "minhash": false first (the clean job's summary pins the config's sha256)."""
+    edit_json(cfg, minhash=False)
+    work = tmp_path / "work" / "pk-a-00000"
+    stream_part(work, cfg, "train", "pk-a/part-00000.parquet", rows("pk-a", "a"), f2_drop=("a1",), minhash=False)
+    return work
+
+
+def test_minhash_off_says_disabled_by_decision_and_never_deferred(work_off, cfg):
+    """PA-006: with "minhash": false nothing is pending. The record and the part say so, in a field value of its own."""
+    p = load(work_off, cfg)
+    off = provenance.MINHASH_DISABLED
+    assert off == "minhash_disabled"
+    assert p["record"]["dedup"] == {"overlap": off, "dedup": off, "apply": off, "drop_list_sha256": ""}
+    assert p["dedup"]["status"] == off and p["dedup"]["drop_list_sha256"] == ""
+    assert p["deferred"] == {"overlap": off, "dedup": off, "apply": off}
+    assert "deferred" not in json.dumps(p["record"]) and provenance.DEFERRED not in json.dumps(p["record"])
+
+
+def test_minhash_on_still_says_deferred(work, cfg):
+    p = load(work, cfg)
+    assert p["dedup"]["status"] == provenance.DEFERRED
+    assert set(p["record"]["dedup"].values()) == {provenance.DEFERRED, ""}
+
+
+def test_minhash_off_part_manifest_and_shard_say_disabled(work_off, cfg, table, tmp_path, dictionary):
+    out = tmp_path / "02-shards"
+    assert shards(work_off, cfg, table, out, dictionary) == 0
+    record = json.loads((out / "cleaning_pipeline.json").read_text(encoding="utf-8"))
+    assert record["dedup"]["dedup"] == provenance.MINHASH_DISABLED
+    part = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert part["dedup"] == provenance.MINHASH_DISABLED
+    assert part["drop_list"] == {"sha256": "", "status": provenance.MINHASH_DISABLED}
+    assert part["deferred"] == {s: provenance.MINHASH_DISABLED for s in ("overlap", "dedup", "apply")}
+    for f in out.glob("*.md"):
+        assert "deferred to the global drop list" not in f.read_text(encoding="utf-8")
+
+
 def test_a_streamed_part_needs_its_f2_report(work, cfg):
     (work / "01-f2/train/pk-a/part-00000.parquet.f2.json").unlink()
     with pytest.raises(provenance.Stop, match="the F2 report of train/pk-a/part-00000.parquet not found"):

@@ -503,7 +503,9 @@ def finish(a, ctx, shard_id, cur, rows_end):
     assert header_sha(header) == tok_sha and not header[SHA_SLOTS.stop:].any(), "the header's tokenizer sha256 (slots 3-10)"
     lines = [f"# Shard `{shard_id}`\n\n",
              f"Written by `shard_writer.py` from `{part_path}`, after `clean.py`, "
-             + (f"overlap, dedup and apply deferred to the global drop list (streaming; {info['counts']['cleaned']:,} docs cleaned)"
+             + ((f"MinHash dedup disabled by decision for this run ({provenance.MINHASH_DISABLED}; streaming; {info['counts']['cleaned']:,} docs cleaned)"
+                  if info["dedup"].get("status") == provenance.MINHASH_DISABLED else
+                  f"overlap, dedup and apply deferred to the global drop list (streaming; {info['counts']['cleaned']:,} docs cleaned)")
                 if info["pipeline"].get("mode") == "streaming" else
                 f"dedup ({info['counts']['removed_by_dedup']:,} of this part's {info['counts']['cleaned']:,} docs removed)") +
              (f" and no F2 ({provenance.F2_NOT_RUN}; empty decontam set)" if info["f2"].get("status") == provenance.F2_NOT_RUN else
