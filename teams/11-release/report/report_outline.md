@@ -22,8 +22,8 @@ Each section has an owner team, a status and a lead confirmation.
 - **approved:** TSAI approved the text.
 
 **Lead OK** tracks whether the lead of each owner team confirmed the section and its scope.
-Write `pending` until they confirm. Then write `OK` and the GitHub handle of each lead who confirmed.
-For a shared section, name each owner team, for example `Data A OK @handle; Data B pending`.
+Record confirmation by team name. Use `Data A lead OK` after confirmation or `Data A pending` before confirmation.
+For a shared section, record each team's status.
 This confirms the outline only. TSAI still approves the final text.
 
 **First draft due** is a date that Release proposes and TSAI confirms. Sections on work that is done before the main
@@ -47,7 +47,7 @@ it ends.
 | Training Infrastructure | Infrastructure | empty | pending | 12 Dec 2026 |
 | Monitoring the Training Run | Monitoring | empty | OK @sandeepkunkunuru | 12 Dec 2026 |
 | Evaluation | Evaluation | empty | OK @rahulni | 12 Dec 2026 |
-| [The Training Run](the_training_run.md) | Infrastructure, Data A, Architecture, Monitoring | in progress | Infrastructure pending. Data A, Architecture and Monitoring leads OK. | 7 days after the main run |
+| [The Training Run](the_training_run.md) | Infrastructure, Data A, Architecture, Monitoring | in progress | Infrastructure pending. Data A lead OK. Architecture lead OK. Monitoring lead OK. | 7 days after the main run |
 | What Went Wrong and How We Fixed It | Monitoring, Infrastructure | empty | Monitoring OK @sandeepkunkunuru; Infrastructure pending | 7 days after the main run |
 | Post-training | Post-training | empty | pending | 7 days after the main run |
 | Quantization and Serving | Quantization | empty | OK @SreekanthZipsy | 7 days after the main run |
