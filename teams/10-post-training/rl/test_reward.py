@@ -54,9 +54,16 @@ def _node_v26_ready() -> bool:
 
 
 needs_node_v26 = pytest.mark.skipif(not _node_v26_ready(), reason="node 26+ is not available")
-needs_code_image = pytest.mark.skipif(not _has_image(pool.CODE_IMAGE), reason="docker or python:3.12-slim missing")
+def _code_pool_ready() -> bool:
+    return _has_image(pool.CODE_IMAGE) and pool.mount_visible(pool.CODE_IMAGE)
+
+
+needs_code_image = pytest.mark.skipif(
+    not _code_pool_ready(), reason="docker, the code image, or a docker-visible TMPDIR is missing (" + pool.MOUNT_HINT + ")")
 SWE_ENV = "python-validators__validators-191"
-needs_swe_image = pytest.mark.skipif(not _has_image(f"g10-swe/{SWE_ENV}:v1"), reason="SWE env image missing")
+needs_swe_image = pytest.mark.skipif(
+    not (_has_image(f"g10-swe/{SWE_ENV}:v1") and pool.mount_visible(f"g10-swe/{SWE_ENV}:v1")),
+    reason="SWE env image missing or docker cannot see the host temp folder (" + pool.MOUNT_HINT + ")")
 
 
 def setup_function(function):
@@ -282,6 +289,17 @@ def test_swe_env_scores_gold_one_and_noop_zero_from_parallel_workers():
     with ThreadPoolExecutor(4) as ex:
         scores = list(ex.map(lambda out: reward.reward(f"swe/{SWE_ENV}", out)[0], [good, bad, good, bad]))
     assert scores == [1.0, 0.0, 1.0, 0.0]
+
+
+def test_code_pool_refuses_to_start_when_docker_cannot_see_the_temp_folder(monkeypatch):
+    monkeypatch.setattr(pool, "mount_visible", lambda image=pool.CODE_IMAGE: False)
+    with pytest.raises(RuntimeError, match="TMPDIR"):
+        pool.CodePool(workers=1)
+
+
+def test_mount_probe_is_false_when_docker_fails(monkeypatch):
+    monkeypatch.setattr(pool, "_docker", lambda *a, timeout=60: subprocess.CompletedProcess(a, 2, "", "x"))
+    assert pool.mount_visible() is False
 
 
 def test_pool_does_not_copy_a_symlinked_results_file(monkeypatch, tmp_path):

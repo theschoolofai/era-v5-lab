@@ -805,9 +805,16 @@ def _():
     skipped = re.search(r"(\d+) skipped", tail)
     failed = re.findall(r"^FAILED (\S+)", r.stdout, re.M)
     if failed or (r.returncode and not skipped):
-        return ("FAIL", f"{tail}; failing: {failed[:3]} (a docker daemon is up; if the task images are not pulled the SWE tests fail here)")
+        swe = [f for f in failed if "swe" in f]
+        other = [f for f in failed if f not in swe]
+        return ("FAIL", f"{tail}; failing (all {len(failed)}): {failed}; needing the SWE task image: {swe}; "
+                        f"other failures (check that docker can see TMPDIR, see rl/pool.py MOUNT_HINT, then read the traceback): {other}")
     if skipped:
-        return ("NOT_RUN", f"{tail}: the reset and isolation tests must run, not skip (missing: the task images or tools the skipped tests name)")
+        import importlib.util as _ilu  # noqa: PLC0415
+        _sp = _ilu.spec_from_file_location("g10_rl_pool_chk", str(TEAM / "rl" / "pool.py"))
+        _pool = _ilu.module_from_spec(_sp); _sp.loader.exec_module(_pool)
+        mount = "docker can see the temp folder" if _pool.mount_visible() else "docker CANNOT see the temp folder: " + _pool.MOUNT_HINT
+        return ("NOT_RUN", f"{tail}: the reset and isolation tests must run, not skip ({mount}; also missing: the images or tools the skipped tests name, see pytest -rs)")
     return ("PASS", f"rl/test_reward.py and rl/test_verifier.py with docker up: {tail}")
 
 

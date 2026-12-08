@@ -88,3 +88,32 @@ def test_v3_pk007_sft_and_rl_need_the_encoder_and_the_import_scan_follows_local_
     problems = pf.role_import_problems("rl")
     assert any("needs torch" in p for p in problems)
     assert len({p.split(":")[0] for p in problems}) > 1       # reported from more than the one entry file: the closure is scanned
+
+
+# --- V4-PK-008: the sft role holds its learner, and every role has an environment file that names its imports ---
+
+def test_the_sft_role_includes_the_native_learner_and_fails_without_torch(monkeypatch):
+    assert "10-post-training/capstone/sft_job_v1.py" in pf.ROLES["sft"]["entries"]
+    assert "10-post-training/capstone/sft_g5.py" in pf.ROLES["sft"]["entries"]
+    assert "torch" in pf.role_closure("sft")[0]
+    import importlib.util as iu
+    real = iu.find_spec
+    monkeypatch.setattr(iu, "find_spec", lambda n, *a, **k: None if n == "torch" else real(n, *a, **k))
+    assert any("needs torch" in p for p in pf.role_import_problems("sft"))
+
+
+@pytest.mark.parametrize("role", sorted(pf.ROLES))
+def test_every_role_has_a_requirements_file_that_names_all_its_imports(role):
+    assert pf.requirement_names(role) is not None
+    assert pf.role_environment_problems(role) == []
+
+
+def test_a_role_without_a_requirements_file_is_refused(monkeypatch, tmp_path):
+    monkeypatch.setattr(pf, "ENV_DIR", tmp_path)
+    assert "not defined" in pf.role_environment_problems("sft")[0]
+
+
+def test_a_requirements_file_that_omits_an_import_is_reported(monkeypatch, tmp_path):
+    (tmp_path / "requirements-sft.txt").write_text("numpy\n")
+    monkeypatch.setattr(pf, "ENV_DIR", tmp_path)
+    assert any("torch" in p for p in pf.role_environment_problems("sft"))
