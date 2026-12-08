@@ -15,16 +15,16 @@ The public repository is built from the lab repository, `era-v5-lab`, branch `ma
 
 ## What is taken and what is left out
 
-The counts are from main `c7d5fdb6`.
+The counts are from main `448d0348`.
 
 | Group | Files | Where the reason is |
 |---|---:|---|
-| Taken: the paths in `layout.json` | 3,663 | What each team folder becomes, below |
+| Taken: the paths in `layout.json` | 3,946 | What each team folder becomes, below |
 | Left out: a hardware name | 43 | `left_out` in `layout.json`, and What stays out for now, below |
 | Left out: held back until TSAI decides | 88 | The same |
 | Left out: a person's name | 35 | The same |
 | Left out: not needed, as the owner team says | 45 | The same |
-| Not on the take list | the rest of the 10,243 files in `teams/` | They stay in the lab repository |
+| Not on the take list | the rest of the 10,826 files in `teams/` | They stay in the lab repository |
 
 The paths outside `teams/` stay in the lab repository:
 
@@ -47,12 +47,12 @@ The paths outside `teams/` stay in the lab repository:
 
 | Team folder | Becomes | What goes in |
 |---|---|---|
-| `01-data-a` | Cleaning, duplicate removal and the shard writer | `pipeline`, `spec_v1`, `spec_v1_1`, `dedup`, `shards`, `tests`, `mix`, `supply`, `quality`, `harmtest`, `rules`, `data_kinds`, and five tools |
-| `02-data-b` | Indian-language rules and the share of each language | `indic_rules`, `mix`, `romanised`, `filters`, `audit`, `supply`, `quality`, `waste`, `pipeline` |
+| `01-data-a` | Cleaning, duplicate removal and the shard writer | `pipeline`, `spec_v1`, `spec_v1_1`, `spec_v1_3`, `spec_v1_4`, `spec_v1_5`, `dedup`, `shards`, `tests`, `mix`, `supply`, `quality`, `harmtest`, `rules`, `data_kinds`, and five tools |
+| `02-data-b` | Indian-language rules and the share of each language | `indic_rules`, `mix`, `romanised`, `filters`, `audit`, `supply`, `quality`, `waste`, `pipeline`, `registry` |
 | `03-tokenizer` | The frozen tokenizer and its checks | `release`, `harness`, `train`, `v0`, `v1`, `jobs`, `results`, `counts`, `COMPARE.md` |
-| `04-ke2` | The output head with its tests | `src`, `tests`, `fixtures`, `handoff/kas_v2_fold` |
+| `04-ke2` | The output head with its tests, and the converter of .txt sources | `src`, `tests`, `fixtures`, `handoff/kas_v2_fold`, `txt_pieces` |
 | `05-architecture` | The model configuration and the training code | `configs`, `harness`, `tests` |
-| `06-performance` | The loader and the fast training parts with their tests | `dataio`, `models`, `kernels`, `correctness` |
+| `06-performance` | The loader and the fast training parts with their tests | `dataio`, `models`, `kernels`, `correctness`, and one job script |
 | `07-infrastructure` | Checkpoints, job queue and health checks | `ckpt`, `common`, `queue`, `health`, `launch`, `slurm`, `metrics`, `adr`, `jobs/restore_test` |
 | `08-monitoring` | Dashboards and alarms | `alarms`, `clickhouse`, `grafana`, `metrics_logger`, `metrics` |
 | `09-evaluation` | The benchmark check of the training text and the checkpoint scorer | `decontam`, `fingerprints`, `harness_lab`, `harness`, `val_bpb` |
@@ -60,7 +60,7 @@ The paths outside `teams/` stay in the lab repository:
 | `11-release` | Style checker and the public texts | `style`, `checks`, `model_card`, `release` |
 | `12-quantization` | Quantization, export and the Ollama path | `scripts`, `ollama`, `tokenizer`, `quantize` |
 
-`layout.json` also takes seven single files that the README names, and names the five tools. Each team lead confirms the row of the team, or sends a change. Main is the code base that TSAI maintains, so these rows are the build.
+`layout.json` also takes seven single files that the README names, and names the five tools and the job script of Performance. Each team lead confirms the row of the team, or sends a change. Main is the code base that TSAI maintains, so these rows are the build.
 
 ## What stays out for now
 
