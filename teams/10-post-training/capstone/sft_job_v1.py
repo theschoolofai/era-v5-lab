@@ -5,6 +5,12 @@
         --packs <shard-00000>/pack.firewalled.jsonl ... --rl-tasks cc.jsonl --rl-ids capstone/probe_rl_easy_ids.txt \
         --eval-batch-tokens <n> --device cuda --out out/
 
+Data route: the rows are encoded either with the legacy tokenizer file and KE2 table (default, `route: legacy-tokenizer`, for --origin
+g10_rehearsal) or with the final dictionary's codec (--native-dictionary-dir --native-encoder --native-dictionary-sha --native-encoder-sha:
+the rows are sft-record-v1 records, the adapter config gets its `native` block, and the pins step checks the dictionary files and that the
+run folder's model head is wide enough for the dictionary's ids). --origin g5_delivery on the legacy route prints a warning (the adapter refuses a delivered model without the native block). --tokenizer and
+--byte-table stay required on both: the adapter's artifacts still use them for completion bytes.
+
 One question: on this checkpoint, which shape of the same code SFT rows gives more RL-usable output within the model's
 context, full reasoning traces (A2) or the same rows with the reasoning deleted (A4, the E9 short-answer rule), and at
 what forgetting cost?
@@ -46,11 +52,17 @@ TEAM10 = HERE.parent
 sys.path.insert(0, str(TEAM10 / "rl-loop"))
 sys.path.insert(0, str(HERE))
 
+sys.path.insert(0, str(TEAM10 / "sft"))
 import day_one_probe as probe  # noqa: E402
+import native_route  # noqa: E402
 
 RL_POOL_SHA256 = "91ee99512f0411aea2de4ca5eaf10b87b2d8f785ca73747bf8deb45dd6ea9be0"  # out/v1/cc.jsonl, RL data v1
 FORGET_LIMIT_BPB = 0.05  # the team's forgetting limit (E9 RESULTS, PREREG)
 MIXED_MIN = 2            # decision rule: an arm "gives RL signal" with at least this many mixed groups
+
+
+def sft_slice_firewall_record() -> Path:
+    return TEAM10 / "sft" / "results" / "ocr2_eval_firewall_v1.json"
 
 
 def common_prefix(screens: list[dict | None], key: str) -> list[str] | None:
@@ -149,6 +161,7 @@ def sft_cmd(a, cfg: Path, rows: Path, dev: Path, arm_out: Path, steps: int, no_b
                "--rl-limit", str(a.rl_limit), "--rl-k", str(a.rl_k),
                "--rl-seconds", str(a.rl_seconds)] if a.rl_tasks and a.rl_ids else []),
             *(["--no-before"] if no_before else []),
+            *(["--slice-receipt", str(rows.parent / "slice.json")] if native_block(a) else []),
             *(["--keep-weights-dir", str(a.keep_weights_dir), "--keep-run-id", keep_run_id] if keep_run_id else []),
             "--out", str(arm_out)]
 
@@ -182,6 +195,44 @@ def check_run_and_inputs(a) -> dict:
     if rl_sha is not None and rl_sha != RL_POOL_SHA256 and not a.no_pack_check:
         raise ValueError(f"RL pool sha256 {rl_sha} is not the pinned RL data v1 cc.jsonl {RL_POOL_SHA256}")
     return {"block_size": block, "rl_pool_sha256": rl_sha, "inputs_present": sorted(need)}
+
+
+NATIVE_FLAGS = ("native_dictionary_dir", "native_encoder", "native_dictionary_sha", "native_encoder_sha")
+
+
+def native_block(a) -> dict | None:
+    """The job's native block {dictionary_dir, encoder, dictionary_sha256, encoder_sha256}, or None on the legacy route."""
+    if not any(getattr(a, f, None) for f in NATIVE_FLAGS):
+        return None
+    return {"dictionary_dir": str(a.native_dictionary_dir), "encoder": str(a.native_encoder),
+            "dictionary_sha256": a.native_dictionary_sha, "encoder_sha256": a.native_encoder_sha}
+
+
+def check_native_pins(a) -> dict:
+    """The native route's pins: the dictionary payload files, the dictionary and encoder hashes, and that the run folder's model head is wide
+    enough for the dictionary's ids (a head of 131,072 columns cannot hold ids up to 1,287,966). Raises ValueError naming the problem."""
+    try:
+        block = native_route.check_block(native_block(a))
+    except native_route.NativeRouteError as exc:
+        raise ValueError(str(exc)) from None
+    valid = native_route.native_codec_module().verify_dictionary(block["dictionary_dir"])["vocab_size"]
+    model = json.loads((a.run_folder / "manifest.json").read_text(encoding="utf-8"))["config"]["model"]
+    head = model.get("vocab_size")
+    if not isinstance(head, int) or head < valid:
+        raise ValueError(f"the run folder's model head is {head} columns, the dictionary has {valid} valid ids: "
+                         "the model cannot hold the native ids (the native route needs a head at least as wide)")
+    return {"route": "native", "dictionary_sha256": block["dictionary_sha256"], "encoder_sha256": block["encoder_sha256"],
+            "valid_vocab_size": valid, "head_width": head}
+
+
+def adapter_native_block(a) -> dict | None:
+    """The `native` block of the adapter config (PT-002): final dictionary, encoder, pins and the valid vocabulary."""
+    block = native_block(a)
+    if block is None:
+        return None
+    block = native_route.check_block(block)
+    valid = native_route.native_codec_module().verify_dictionary(block["dictionary_dir"])["vocab_size"]
+    return {**{k: block[k] for k in ("dictionary_dir", "encoder", "dictionary_sha256", "encoder_sha256")}, "valid_vocab_size": valid}
 
 
 def check_g5_sources(a) -> dict:
@@ -218,18 +269,27 @@ def run(a, out: Path) -> int:
         return f"g10-sft-{arm}" if a.keep_weights_dir and a.keep_arm == arm else None
 
     results = {"pins": probe.step(out, "pins", lambda: {**probe.check_pins(a.run_folder, a.tokenizer, a.byte_table),
-                                                        **check_run_and_inputs(a), **check_g5_sources(a)})}
+                                                        **check_run_and_inputs(a), **check_g5_sources(a),
+                                                        **({"native": check_native_pins(a)} if native_block(a) else {"route": native_route.LEGACY_ROUTE})})}
     if not results["pins"]["ok"]:
         return probe.finish(out, results)
     from make_adapter_config import load_probe, write_config  # noqa: PLC0415
     cfg = write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin,
-                       not a.no_git, **({"probe": load_probe(a.probe_file)} if a.probe_file else {}))
+                       not a.no_git, **({"probe": load_probe(a.probe_file)} if a.probe_file else {}),
+                       **({"native": adapter_native_block(a)} if native_block(a) else {}))
     inp = out / "_inputs"
 
     def inputs():
+        import sft_rows  # noqa: PLC0415
         import sft_slice_v1  # noqa: PLC0415
+        extra = {}
+        if native_block(a):
+            extra["retok"] = sft_rows.NativeRetok(native_route.open_codec(native_block(a)))
+        record = getattr(a, "firewall_record", None)
+        if record and Path(record) != sft_slice_firewall_record():
+            extra["record"] = record
         return sft_slice_v1.build(a.packs, a.tokenizer, a.byte_table, a.max_tokens, inp, a.dev_rows,
-                                  check_hashes=not a.no_pack_check)
+                                  check_hashes=not a.no_pack_check, **extra)
     results["inputs"] = probe.step(out, "inputs", inputs)
     if not results["inputs"]["ok"]:
         return probe.finish(out, results)
@@ -277,6 +337,12 @@ def parse_args(argv=None):
         help="Token budget for Team 5 evaluate() when scoring held-out (no default)",
     )
     ap.add_argument("--packs", type=Path, nargs="+", required=True, help="firewalled OCR-2 pack shards (sha256-checked)")
+    ap.add_argument("--native-dictionary-dir", type=Path, help="NATIVE data route: the final dictionary folder (the rows are encoded with its codec)")
+    ap.add_argument("--native-encoder", type=Path, help="NATIVE data route: the encoder binary")
+    ap.add_argument("--native-dictionary-sha", help="NATIVE data route: the pinned dictionary_sha256")
+    ap.add_argument("--native-encoder-sha", help="NATIVE data route: the pinned encoder sha256")
+    ap.add_argument("--firewall-record", type=Path, default=sft_slice_firewall_record(),
+                    help="the firewall record that lists the measured pack shards (a native pack needs the record written for its own bytes)")
     ap.add_argument("--no-pack-check", action="store_true", help="tests only: accept packs not in the firewall record and an RL pool other than the pin")
     ap.add_argument("--max-tokens", type=int, default=2048, help="row length limit (dropped, never cut); = block size")
     ap.add_argument("--dev-rows", type=int, default=256)
@@ -324,6 +390,12 @@ def parse_args(argv=None):
                          "dt_keep_masks.bin.json to <dir>/<arm>/ with SHA256SUMS (the inputs of the Task 11 canary); summary.json records the paths and sha256")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
+    given = [f for f in NATIVE_FLAGS if getattr(a, f)]
+    if given and len(given) != len(NATIVE_FLAGS):
+        ap.error("the native data route needs --native-dictionary-dir, --native-encoder, --native-dictionary-sha and --native-encoder-sha together")
+    if a.origin == "g5_delivery" and not given:
+        print("warning: --origin g5_delivery on the legacy tokenizer route: team5_adapter refuses a delivered model without the native block "
+              "(PT-002), so the arms will not start; pass --native-* (route: native)", file=sys.stderr)
     if a.origin == "g5_delivery" and a.probe_file is None:
         ap.error("--origin g5_delivery needs --probe-file: team5_adapter refuses a delivered run folder without "
                  "probe.ids and probe.expected_mean_nll (make one with capstone/make_probe_file.py)")

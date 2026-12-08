@@ -1,7 +1,9 @@
 """Length-bucketed SFT slice of the firewalled OCR-2 pack for a 2,048-token Team 5 model, in two forms of the same rows.
 
     python capstone/sft_slice_v1.py --packs <shard-00000>/pack.firewalled.jsonl ... --tokenizer tokenizer.json \
-        --byte-table raw_table_P32.npz --max-tokens 2048 --out DIR
+        --byte-table raw_table_P32.npz --max-tokens 2048 --out DIR                      (LEGACY route)
+    python capstone/sft_slice_v1.py --packs ... --dictionary-dir D --encoder E --expect-dictionary-sha S --expect-encoder-sha S2 \
+        --firewall-record R --max-tokens 2048 --out DIR                                (NATIVE route: rows are sft-record-v1 records)
 
 Input: firewalled OCR-2 pack shards (`sft/eval_firewall.py apply` output; the training pack TSAI stores from the pack
 job). Each file's sha256 must equal the measured value in `sft/results/ocr2_eval_firewall_v1.json` (`applied_locally`),
@@ -37,6 +39,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TEAM10 = HERE.parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(TEAM10 / "sft"))
 FIREWALL_RECORD = TEAM10 / "sft" / "results" / "ocr2_eval_firewall_v1.json"
 DEV_SALT = b"g10-q3-dev-v1\0"
 BUCKETS = (512, 1024)
@@ -94,8 +97,17 @@ def strip_reasoning(text: str, T: dict) -> str | None:
     return new if "```" in new[a:] else None
 
 
-def build(packs: list[Path], tokenizer: Path, table: Path, max_tokens: int, out: Path, dev_rows: int = 256,
-          check_hashes: bool = True, record: Path = FIREWALL_RECORD) -> dict:
+def route_fields(retok) -> dict:
+    """The route of a slice: legacy (tokenizer file and KE2 table) or native (the codec's dictionary and encoder pins)."""
+    if getattr(retok, "route", None) == "native":
+        prov = retok.codec.provenance
+        return {"route": "native", "codec": {k: prov[k] for k in ("dictionary_sha256", "encoder_sha256")}}
+    return {"route": "legacy-tokenizer"}
+
+
+def build(packs: list[Path], tokenizer: Path | None, table: Path | None, max_tokens: int, out: Path, dev_rows: int = 256,
+          check_hashes: bool = True, record: Path = FIREWALL_RECORD, retok=None) -> dict:
+    """`retok` is a row maker with `.row(r)`: the legacy `sft_rows.Retok(tokenizer, table)` when None, or `sft_rows.NativeRetok(codec)`."""
     import sft_rows  # noqa: PLC0415
     t0 = time.perf_counter()
     out.mkdir(parents=True, exist_ok=True)
@@ -107,7 +119,7 @@ def build(packs: list[Path], tokenizer: Path, table: Path, max_tokens: int, out:
             raise ValueError(f"{p.name}: sha256 {h} is not a measured firewalled shard in {record.name}")
         inputs.append({"file": p.name, "shard": known.get(h), "sha256": h, "bytes": p.stat().st_size})
     t_hash = time.perf_counter() - t0
-    rt = sft_rows.Retok(tokenizer, table)
+    rt = retok if retok is not None else sft_rows.Retok(tokenizer, table)
     T = rt.convert.render.T
     stats: dict[str, int] = {}
     train, dev = [], []
@@ -168,7 +180,8 @@ def build(packs: list[Path], tokenizer: Path, table: Path, max_tokens: int, out:
                "train_rows": len(train), "dev_rows": len(dev), "dev_rows_not_used": dev_dropped,
                "train_buckets": by(train, "bucket"), "dev_buckets": by(dev, "bucket"), "train_effort": by(train, "effort"),
                "tokens_p50_p90_p99": {"a2": tok_q(train, "a2"), "a4": tok_q(train, "a4")}, "files": files,
-               "tokenizer_sha256": sha256_file(tokenizer),
+               "tokenizer_sha256": sha256_file(tokenizer) if tokenizer else None, **route_fields(retok),
+               "firewall_record_sha256": sha256_file(record) if check_hashes else None,
                "seconds": {"hash_inputs": round(t_hash, 1), "scan": round(t_scan, 1),
                            "total": round(time.perf_counter() - t0, 1)}}
     (out / "slice.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
@@ -178,13 +191,33 @@ def build(packs: list[Path], tokenizer: Path, table: Path, max_tokens: int, out:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--packs", type=Path, nargs="+", required=True)
-    p.add_argument("--tokenizer", type=Path, required=True)
-    p.add_argument("--byte-table", type=Path, required=True)
+    p.add_argument("--tokenizer", type=Path, help="LEGACY route: tokenizer.json (with --byte-table)")
+    p.add_argument("--byte-table", type=Path, help="LEGACY route: the KE2 raw table")
+    for flag in ("dictionary-dir", "encoder", "expect-dictionary-sha", "expect-encoder-sha"):
+        p.add_argument(f"--{flag}", help="NATIVE route: the final dictionary folder, its encoder, and their pinned sha256 (all four)")
+    p.add_argument("--firewall-record", type=Path, default=FIREWALL_RECORD,
+                   help="the firewall record listing the measured shards (a native pack needs the record written for ITS firewalled bytes)")
     p.add_argument("--max-tokens", type=int, default=2048)
     p.add_argument("--dev-rows", type=int, default=256)
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args(argv)
-    s = build(a.packs, a.tokenizer, a.byte_table, a.max_tokens, a.out, a.dev_rows)
+    native = [a.dictionary_dir, a.encoder, a.expect_dictionary_sha, a.expect_encoder_sha]
+    if any(native) and not all(native):
+        p.error("the native route needs --dictionary-dir, --encoder, --expect-dictionary-sha and --expect-encoder-sha together")
+    if any(native) == bool(a.tokenizer or a.byte_table):
+        p.error("give one route: the native flags, or the legacy --tokenizer and --byte-table")
+    retok = None
+    if any(native):
+        import native_route  # noqa: PLC0415
+        import sft_rows  # noqa: PLC0415
+        try:
+            retok = sft_rows.NativeRetok(native_route.open_codec({"dictionary_dir": a.dictionary_dir, "encoder": a.encoder,
+                                                                   "dictionary_sha256": a.expect_dictionary_sha, "encoder_sha256": a.expect_encoder_sha}))
+        except (native_route.NativeRouteError, RuntimeError, OSError) as exc:
+            p.error(f"native route refused: {exc}")
+    elif not (a.tokenizer and a.byte_table):
+        p.error("the legacy route needs both --tokenizer and --byte-table")
+    s = build(a.packs, a.tokenizer, a.byte_table, a.max_tokens, a.out, a.dev_rows, record=a.firewall_record, retok=retok)
     print(json.dumps({k: s[k] for k in ("train_rows", "dev_rows", "stats", "train_buckets", "seconds")}))
     return 0
 

@@ -102,23 +102,41 @@ class _Body(nn.Module):
         return _Hidden(self._owner.lm.hidden(input_ids, valid))
 
 
+class _ValidHead:
+    """The G5 head with its padded-only output columns cut (the same rule as the RL native protocol's restrict): a call returns
+    logits[..., :valid]; every other attribute is the head's own."""
+
+    def __init__(self, head, valid_vocab: int):
+        self._head, self._valid = head, int(valid_vocab)
+
+    def __call__(self, h):
+        return self._head(h)[..., :self._valid]
+
+    def __getattr__(self, name):
+        return getattr(self._head, name)
+
+
 class G5ForBench(nn.Module):
     """G5 LanguageModel with the Hugging Face-like calls the bench loss and DT calibration use. Right padding only."""
 
-    def __init__(self, lm: nn.Module):
+    def __init__(self, lm: nn.Module, valid_vocab: int | None = None):
         super().__init__()
         self.lm = lm
+        self.valid_vocab = valid_vocab      # native route (V3-PT-001): the head's padded-only columns are not tokens: cut before every loss
         object.__setattr__(self, "model", _Body(self))
 
     @property
     def lm_head(self):
-        return self.lm.head
+        return self.lm.head if self.valid_vocab is None else _ValidHead(self.lm.head, self.valid_vocab)
 
     def forward(self, input_ids, attention_mask=None):
         valid = torch.ones_like(input_ids, dtype=torch.bool) if attention_mask is None else attention_mask.bool()
         if bool((valid[:, 1:] & ~valid[:, :-1]).any()):
             raise ValueError("G5 attention has no padding mask: right padding only")
-        return _Out(self.lm(input_ids, valid))
+        out = _Out(self.lm(input_ids, valid))
+        if self.valid_vocab is not None:
+            out = _Out(out.logits[..., :self.valid_vocab])
+        return out
 
 
 # ---------------------------------------------------------------- methods
@@ -432,12 +450,64 @@ def marker_budget(marker_lr: float, multipliers: list[float], stats: dict) -> di
             "flag": "marker budget under the preregistered margin" if budget < need else None}
 
 
-def read_rows(path: Path, split: str) -> list[dict]:
+def read_rows(path: Path, split: str, native=None) -> list[dict]:
+    """Rows of a file, all of one split. With a native protocol (the bundle's codec pins and valid vocabulary) every row must be a valid
+    sft-record-v1 record of exactly that dictionary and encoder with ids below the valid vocabulary (PT-010 validator), else the run
+    stops before training; without one, a native record is refused (a legacy bundle's embedding does not match its ids)."""
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     bad = [r["id"] for r in rows if r.get("split") != split]
     if bad:
         raise SystemExit(f"{path}: {len(bad)} rows are not split={split!r}, e.g. {bad[:2]}")
+    schema = [r.get("schema") == NATIVE_SCHEMA for r in rows]
+    if native is None:
+        if any(schema):
+            raise SystemExit(f"{path}: {sum(schema)} rows are sft-record-v1 records but the adapter config has no `native` block: "
+                             "the model would train on ids its embedding was not built for")
+        return rows
+    if not all(schema):
+        raise SystemExit(f"{path}: {len(rows) - sum(schema)} rows are not sft-record-v1 records (legacy re-tokenised rows) but the adapter "
+                         "config is native, e.g. " + str([r["id"] for r, ok in zip(rows, schema) if not ok][:2]))
+    nc = _native_codec_module()
+    expect = {**native.pins, "vocab_size": native.valid_vocab_size}
+    for r in rows:
+        try:
+            nc.validate_record(r, expect_codec=expect)
+        except ValueError as exc:
+            raise SystemExit(f"{path}: row {r.get('id')}: {exc}") from None
     return rows
+
+
+NATIVE_SCHEMA = "sft-record-v1"
+
+
+def _native_codec_module():
+    p = str(HERE.parent / "sft")
+    if p not in sys.path:
+        sys.path.insert(0, p)
+    import native_route  # noqa: PLC0415
+    return native_route.native_codec_module()
+
+
+def check_receipt(path: Path, native, block_size: int, files: dict) -> dict:
+    """The slice receipt (slice.json) the rows came with: its route, codec pins and length profile must be this run's, and each row file must
+    be the bytes it names. Returns what the consumer saw (the consumer receipt). Raises SystemExit naming the mismatch."""
+    rec = json.loads(Path(path).read_text(encoding="utf-8"))
+    if native is None or rec.get("route") != "native":
+        raise SystemExit(f"{path}: the slice receipt route is {rec.get('route')!r}; a receipt needs a native slice and a native adapter config")
+    for key, want in native.pins.items():
+        if (rec.get("codec") or {}).get(key) != want:
+            raise SystemExit(f"{path}: slice codec {key} {(rec.get('codec') or {}).get(key)} is not this run's {want}")
+    if not isinstance(rec.get("max_tokens"), int) or rec["max_tokens"] > block_size:
+        raise SystemExit(f"{path}: slice length profile {rec.get('max_tokens')} is above the model's block size {block_size}")
+    seen = {}
+    for name, file in files.items():
+        sha = hashlib.sha256(Path(file).read_bytes()).hexdigest()
+        want = (rec.get("files") or {}).get(Path(file).name, {}).get("sha256")
+        if want != sha:
+            raise SystemExit(f"{file}: sha256 {sha} is not the one the slice receipt names for {Path(file).name} ({want})")
+        seen[name] = {"file": Path(file).name, "sha256": sha}
+    return {"slice_receipt_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(), "max_tokens": rec["max_tokens"],
+            "firewall_record_sha256": rec.get("firewall_record_sha256"), "codec": rec["codec"], "files": seen}
 
 
 def routing_probe(lm: nn.Module, rows: list[dict], device: str, micro_tokens: int) -> torch.Tensor | None:
@@ -492,7 +562,7 @@ _RESUME_FREE = ("out", "log_every", "save_every", "max_train_seconds", "optim_st
                 "team7_allow_unchecked_env", "exposure_budget")
 
 
-def resume_key(args, spec: dict, base_model: nn.Module) -> str:
+def resume_key(args, spec: dict, base_model: nn.Module, native=None) -> str:
     """What a resumed run must share with the run that saved the state: the arguments, the training rows, the model
     spec and every tensor of the base checkpoint (`base_model` before a method is applied)."""
     h = hashlib.sha256()
@@ -502,6 +572,7 @@ def resume_key(args, spec: dict, base_model: nn.Module) -> str:
     return json.dumps({"args": {k: str(v) for k, v in sorted(vars(args).items()) if k not in _RESUME_FREE},
                        "train_sha256": hashlib.sha256(args.train.read_bytes()).hexdigest(),
                        "spec": spec, "base_state_sha256": h.hexdigest(),
+                       **({"native": native.identity()} if native is not None else {}),
                        **({"exposure": _EXPOSURE.identity()} if _EXPOSURE is not None else {})}, sort_keys=True, default=str)
 
 
@@ -539,10 +610,14 @@ def _train(args) -> dict:
     bundle = result.require_bundle()
     lm = bundle.model
     save_every = getattr(args, "save_every", 0)
-    run_key = resume_key(args, bundle.spec, lm) if save_every else None  # the untouched base model, before any forward
-    wrapper = G5ForBench(lm)
-    train_rows = read_rows(args.train, "train")
-    eval_rows = read_rows(args.eval, "eval")
+    native = getattr(bundle, "native", None)
+    run_key = resume_key(args, bundle.spec, lm, native) if save_every else None  # the untouched base model, before any forward
+    wrapper = G5ForBench(lm, None if native is None else native.valid_vocab_size)
+    train_rows = read_rows(args.train, "train", native)
+    eval_rows = read_rows(args.eval, "eval", native)
+    receipt = None
+    if getattr(args, "slice_receipt", None):
+        receipt = check_receipt(args.slice_receipt, native, bundle.spec["block_size"], {"train": args.train, "eval": args.eval})
     over = [r["id"] for r in train_rows + eval_rows if len(r["input_ids"]) > bundle.spec["block_size"]]
     if over and not args.drop_over_block:
         raise SystemExit(f"{len(over)} rows exceed block_size {bundle.spec['block_size']}; re-render with --max-tokens")
@@ -563,7 +638,9 @@ def _train(args) -> dict:
     report = {"schema": "g10-capstone-sft/1", "args": {k: str(v) for k, v in vars(args).items()},
               "adapter_status": result.status, "model_spec": bundle.spec, "train_rows": len(train_rows),
               "rows_dropped_over_block": len(over),
-              "eval_rows": len(eval_rows), "hardware": bench.hardware_label(device), "torch": torch.__version__}
+              "eval_rows": len(eval_rows), "route": "legacy-tokenizer" if native is None else "native",
+              **({"native": native.identity()} if native is not None else {}), **({"consumer_receipt": receipt} if receipt else {}),
+              "hardware": bench.hardware_label(device), "torch": torch.__version__}
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     lm.eval()
@@ -1210,6 +1287,8 @@ def save_and_export_team7(
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--adapter-config", type=Path, required=True)
+    p.add_argument("--slice-receipt", type=Path,
+                   help="native route: the slice.json the rows came with; its codec pins, length profile and file hashes must be this run's")
     p.add_argument("--train", type=Path, required=True)
     p.add_argument("--eval", type=Path, required=True)
     p.add_argument("--method", choices=("full", "lora", "dt", "markers"), required=True)
