@@ -268,3 +268,102 @@ def test_the_runner_writes_the_report_and_an_oom_arm_does_not_stop_the_others(tm
 def test_times_keep_every_digit_and_one_decimal():
     assert runner._ms(1381.6) == "1,381.6" and runner._ms(8433) == "8,433" and runner._ms(None) == ""
     assert runner._num(0.000244140625) == "0.000244" and runner._num(5.53125) == "5.53"
+
+
+# ---------------------------------------------------------------------------- the deepest block where unchunked fits
+import r1_lattn_parity_fit as fit  # noqa: E402
+
+FIVE = dict(STAGE, layers=5)  # blocks 1..4
+
+
+def fit_argv(tmp_path: Path) -> list[str]:
+    p = tmp_path / "stages.json"
+    p.write_text(json.dumps({"stages": [FIVE, dict(STAGE, name="other")]}), encoding="utf-8")
+    return ["--review-root", str(PIN), "--out", str(tmp_path / "out"), "--stages", str(p), "--only", "tiny", "--dtype", "fp32",
+            "--chunk-sizes", "4", "6", "--seed", "0"]
+
+
+def unchunked_fits_up_to(limit: int, parity_drops_unchunked_at: tuple[int, ...] = ()):
+    """subprocess.run for the fit script: probes above `limit` run out of memory; parity runs here on the CPU, and at the
+    blocks in `parity_drops_unchunked_at` it reports the unchunked arm out of memory."""
+    calls = []
+
+    def fake(cmd, **kwargs):
+        argv = list(cmd[cmd.index(str(runner.TIMER)) + 1:])
+        argv[argv.index("--device") + 1] = "cpu"
+        block = int(argv[argv.index("--block") + 1])
+        calls.append((argv[0], block))
+        if argv[0] == "time" and block > limit:
+            return SimpleNamespace(returncode=3, stdout="", stderr="run_capped: out of memory under the 90% cap\n" + CAP)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = bench.main(argv)
+        if argv[0] == "parity" and block in parity_drops_unchunked_at:
+            js = Path(argv[argv.index("--json") + 1])
+            r = json.loads(js.read_text(encoding="utf-8"))
+            r["arms_run"].remove("unchunked")
+            r["not_run"] = {"unchunked": "out of memory (this arm does not fit at this shape)"}
+            r["comparisons"] = {k: v for k, v in r["comparisons"].items() if not k.startswith("unchunked")}
+            js.write_text(json.dumps(r), encoding="utf-8")
+        return SimpleNamespace(returncode=code, stdout=out.getvalue(), stderr=CAP)
+    return fake, calls
+
+
+@pytest.fixture
+def quiet_env(monkeypatch):
+    monkeypatch.setattr(r1_rerun, "gpu_type", lambda: "one CUDA GPU, 16 GiB (hardware type only)")
+    monkeypatch.setattr(r1_rerun, "code_commit", lambda: "89abcdef")
+
+
+def test_the_deepest_fitting_block_is_bisected_and_parity_runs_there(tmp_path, monkeypatch, quiet_env):
+    fake, calls = unchunked_fits_up_to(2)
+    monkeypatch.setattr(subprocess, "run", fake)
+    assert fit.main(fit_argv(tmp_path)) == 0
+    assert [c for c in calls if c[0] == "time"] == [("time", 4), ("time", 2), ("time", 3)]  # L-1 first, then bisection
+    assert [c for c in calls if c[0] == "parity"] == [("parity", 2), ("parity", 2)]  # one per chunk size
+    rep = json.loads((tmp_path / "out" / "parity_fit.json").read_text(encoding="utf-8"))
+    (st,) = rep["stages"]  # --only: the other stage of the list is not run
+    assert st["deepest_fitting_block"] == 2 and st["parity_block"] == 2
+    assert {b: p["status"] for b, p in st["probes"].items()} == {"2": "ok", "3": "OOM", "4": "OOM"}
+    assert {(r["chunk_size"], r["compared"]) for r in st["parity_rows"]} >= {(4, "unchunked vs chunked"), (6, "unchunked vs chunked_ckpt")}
+    md = (tmp_path / "out" / "parity_fit.md").read_text(encoding="utf-8")
+    assert "Code: 89abcdef." in md and "Deepest block where the unchunked arm fits: 2. Parity block: 2." in md
+    for name in ("fit_probe_block3", "parity_block2_c6"):
+        assert (tmp_path / "out" / "tiny" / f"{name}.log").read_text(encoding="utf-8").splitlines()[1] == "# code: 89abcdef"
+
+
+def test_parity_steps_down_a_block_when_the_unchunked_arm_runs_out_inside_it(tmp_path, monkeypatch, quiet_env):
+    fake, calls = unchunked_fits_up_to(3, parity_drops_unchunked_at=(3,))
+    monkeypatch.setattr(subprocess, "run", fake)
+    assert fit.main(fit_argv(tmp_path)) == 0
+    st = json.loads((tmp_path / "out" / "parity_fit.json").read_text(encoding="utf-8"))["stages"][0]
+    assert st["deepest_fitting_block"] == 3 and st["parity_block"] == 2 and set(st["parity"]) == {"3", "2"}
+    assert [c for c in calls if c[0] == "parity"] == [("parity", 3), ("parity", 3), ("parity", 2), ("parity", 2)]
+
+
+def test_no_fitting_block_is_reported_and_fails_the_run(tmp_path, monkeypatch, quiet_env):
+    fake, calls = unchunked_fits_up_to(0)
+    monkeypatch.setattr(subprocess, "run", fake)
+    assert fit.main(fit_argv(tmp_path)) == 1
+    st = json.loads((tmp_path / "out" / "parity_fit.json").read_text(encoding="utf-8"))["stages"][0]
+    assert st["deepest_fitting_block"] is None and st["parity_rows"] == [] and not any(c[0] == "parity" for c in calls)
+    assert "did not fit at any block tried" in (tmp_path / "out" / "parity_fit.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("drop", ["--review-root", "--out", "--stages", "--only", "--dtype", "--chunk-sizes", "--seed"])
+def test_the_fit_script_has_no_default_for_any_setting(tmp_path, drop):
+    argv = fit_argv(tmp_path)
+    i = argv.index(drop)
+    j = i + 1
+    while j < len(argv) and not argv[j].startswith("--"):
+        j += 1
+    with pytest.raises(SystemExit):
+        fit.main(argv[:i] + argv[j:])
+
+
+def test_an_unknown_stage_name_is_refused(tmp_path, capsys):
+    argv = fit_argv(tmp_path)
+    argv[argv.index("--only") + 1] = "nope"
+    with pytest.raises(SystemExit):
+        fit.main(argv)
+    assert "not in the stage list" in capsys.readouterr().err
