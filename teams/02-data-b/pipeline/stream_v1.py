@@ -719,7 +719,13 @@ def _split_plan(r, split_bytes, footers, plans):
     return plans[url] if len(plans[url]) > 1 else None
 
 
-def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, piece_bytes=0):
+def canonical_lists(catalog):
+    """The canonical source catalog as a list of file lists: a folder (every source_list_v1_files*.csv in it, in name order) or one csv file."""
+    catalog = Path(catalog)
+    return sorted(catalog.glob("source_list_v1_files*.csv")) if catalog.is_dir() else [catalog]
+
+
+def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, piece_bytes=0, lists=None):
     """(position in the pack, parts in the pack) of every part of every sibling source_list_v1_files*.csv, in file-name order
     and then row order: a pack that spans several lists (en-dclm over five) is numbered once, not from 0 in each list. With
     split_bytes a big parquet file counts as its sub-parts (each its own place, so its own block of shard numbers): the footers of every
@@ -727,7 +733,7 @@ def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, 
     footers = footers or parquet_row_groups
     plans = {} if plans is None else plans
     order, sizes = {}, {}
-    for f in sorted({*Path(csv_path).parent.glob("source_list_v1_files*.csv"), Path(csv_path)}):
+    for f in (sorted(lists) if lists is not None else sorted({*Path(csv_path).parent.glob("source_list_v1_files*.csv"), Path(csv_path)})):
         with open(f, encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
                 pack, name = r["pack_id"], f"{r['pack_id']}--{r['path'].replace('/', '__')}"
@@ -742,7 +748,7 @@ def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, 
     return {name: (pos, sizes[name.split("--", 1)[0]]) for name, pos in order.items()}
 
 
-def queue_from_source_list(csv_path, packs=None, sources=None, split_bytes=0, footers=None, piece_bytes=0):
+def queue_from_source_list(csv_path, packs=None, sources=None, split_bytes=0, footers=None, piece_bytes=0, places=None):
     """One part per file of a T02 R2 file list (source_list_v1_files*.csv), downloaded from the row's `url` (a Hub file
     at its pinned revision, or a file of a source that is not on the Hub, such as HPLT). A list without `url` (#1295)
     gives the Hub URL from hub_id, revision and path. Each part's worker class is its pack's `worker` in `sources`
@@ -755,7 +761,11 @@ def queue_from_source_list(csv_path, packs=None, sources=None, split_bytes=0, fo
     split_bytes of compressed data (SUBPART_RULE), so that an interrupted worker loses at most one sub-part. The footer of such a file is read
     with footers(url, bytes) (default parquet_row_groups: a few HTTP Range requests; tests pass a local reader). A file at or below split_bytes, a
     file that is not parquet and a file with one row group stay one part with the ids they always had. A sub-part's id is the file's id plus
-    `--rg<first>-<last>`; its claim_file is the flat source name with `__rg<first>-<last>` before `.parquet`; it gets its own block of shard numbers."""
+    `--rg<first>-<last>`; its claim_file is the flat source name with `__rg<first>-<last>` before `.parquet`; it gets its own block of shard numbers.
+
+    places (V3-PK-003): {part: (position, parts in pack)} from the CANONICAL catalog (canonical_places), so a queue cut from the catalog (a
+    registry cut, a bounded subset, another output folder or file name) keeps the shard range of every part. A part that the catalog does not
+    number is refused. Default (None): number from the sibling lists of csv_path (samples and tests only)."""
     workers = source_workers(sources or Path(csv_path).with_name("source_list_v1.csv"))
     footers = footers or parquet_row_groups
     plans = {}
@@ -799,13 +809,39 @@ def queue_from_source_list(csv_path, packs=None, sources=None, split_bytes=0, fo
             if split:
                 entry["split"] = split
             out.append(entry)
-    return assign_first_shards(out, _pack_places(csv_path, packs, split_bytes, footers, plans, piece_bytes))
+    if places is None:
+        places = _pack_places(csv_path, packs, split_bytes, footers, plans, piece_bytes)
+    missing = [p["part"] for p in out if p["part"] not in places]
+    if missing:
+        raise QueueRefused(f"{len(missing)} part(s) are not in the canonical allocation catalog, so they have no stable shard range (first: {missing[0]}); "
+                           "the catalog is the committed source_list_v1_files*.csv (or --allocation-catalog), and the splitter policy must be the one it was numbered with")
+    return assign_first_shards(out, places)
+
+
+def canonical_places(catalog, packs, split_bytes=0, piece_bytes=0, footers=None):
+    """{part: (position in its pack, parts in the pack)} over the whole canonical catalog (a folder or file), for `packs`. It does not depend on
+    the queue's folder, file name, selection or order."""
+    return _pack_places(None, packs, split_bytes, footers, None, piece_bytes, lists=canonical_lists(catalog))
+
+
+ALLOCATION_RULE = "alloc-v1: position of the part in its pack over the canonical catalog files in name order; block = pack_block(parts in pack)"
+
+
+def allocation_identity(places, packs, split_bytes, piece_bytes):
+    """The allocation record that admission binds: the splitter policy and the sha256 of every canonical (part, position, parts in pack) of the queue's packs.
+    A changed splitter policy or catalog gives another identity before anything is encoded."""
+    import hashlib
+    packs = set(packs)
+    rows = sorted((n, pos, tot) for n, (pos, tot) in places.items() if _pack_of(n) in packs)
+    return {"rule": ALLOCATION_RULE, "split_bytes": split_bytes, "piece_bytes": piece_bytes, "shard_block": SHARD_BLOCK,
+            "subpart_rule": SUBPART_RULE, "piece_rule": PIECE_RULE, "packs": sorted(packs), "parts_in_catalog": len(rows),
+            "catalog_sha256": hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()}
 
 
 def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None, pilot_ledger=None):
     """PK-009/V2-PK-005/V2-PK-006: write the source list cut to the registry's pilot ceilings next to `out` (<out>.cut.csv),
-    print one line per pack, write the admission manifest (<out>.admission.json, registry/admission.py) and return
-    (the cut list, the sources list, the manifest). A pack that is not admitted (registry, caps file, file pins) is refused;
+    print one line per pack and return (the cut list, the sources list, the UNSEALED admission manifest, registry/admission.py); make-queue seals it
+    over the compiled queue and writes <out>.admission.json (V3-PK-002). A pack that is not admitted (registry, caps file, file pins) is refused;
     a PILOT dataset is reserved in the durable `pilot_ledger`, shared by every queue build."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
     import admission
@@ -816,9 +852,11 @@ def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None
         rd = csv.DictReader(f)
         head, rows = rd.fieldnames, [r for r in rd if not packs or r["pack_id"] in packs]
     try:
-        admission.build(registry_csv, caps_csv, rows)  # refuse before anything is reserved in the pilot ledger
+        admission.build(registry_csv, caps_csv, rows, pilot_ledger_id="precheck")  # refuse before anything is reserved in the pilot ledger
         kept, report = limits.cut_rows(rows, registry_csv, pilot_ledger)
-        manifest = admission.build(registry_csv, caps_csv, kept, {p: v["ceiling"] for p, v in report.items()})
+        import pilot_ledger as pl
+        manifest = admission.build(registry_csv, caps_csv, kept, {p: v["ceiling"] for p, v in report.items()},
+                                   pilot_ledger_id=pl.ledger_id(pilot_ledger) if pilot_ledger else None)
     except (limits.PackRefused, admission.AdmissionRefused) as e:
         raise QueueRefused(str(e))
     for p, v in report.items():
@@ -830,7 +868,6 @@ def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None
         w = csv.DictWriter(f, fieldnames=head)
         w.writeheader()
         w.writerows(kept)
-    Path(str(out) + ".admission.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return cut, sources or Path(source_list).with_name("source_list_v1.csv"), manifest
 
 
@@ -868,6 +905,64 @@ def check_admission(queue, manifest):
         admission.check_queue(queue, manifest, _pack_of)
     except admission.AdmissionRefused as e:
         raise QueueRefused(str(e))
+
+
+def write_queue_with_manifest(out, parts, manifest=None):
+    """Write the queue and its admission sidecar (<out>.admission.json) together: the sidecar first, each by a temp file and a rename; a queue made without a
+    manifest (--allow-unadmitted) removes any sidecar left by an older queue of the same name."""
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    side = Path(str(out) + ".admission.json")
+    def put(path, text):
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    if manifest is not None:
+        put(side, json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+    else:
+        side.unlink(missing_ok=True)
+    put(out, "".join(json.dumps(p, sort_keys=True) + "\n" for p in parts))
+
+
+def bind_pilot_ledger(manifest, pilot_ledger):
+    """V3-PK-004: a manifest with a PILOT pack names the shared pilot ledger by id; the worker's --pilot-ledger must be that ledger (before any download)."""
+    pilots = [p for p, v in manifest["packs"].items() if v.get("decision") == "PILOT"]
+    if not pilots:
+        return
+    if not manifest.get("pilot_ledger_id"):
+        raise QueueRefused(f"PILOT pack(s) {', '.join(sorted(pilots))} but the manifest names no pilot ledger id: make the queue again")
+    if not pilot_ledger:
+        raise QueueRefused(f"PILOT pack(s) {', '.join(sorted(pilots))}: run with --pilot-ledger (the ledger the queue was made with)")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+    import pilot_ledger as pl
+    try:
+        pl.bind(pilot_ledger, manifest["pilot_ledger_id"])
+    except pl.PilotNamespaceMismatch as e:
+        raise QueueRefused(f"--pilot-ledger {pilot_ledger}: {e}")
+
+
+DEFAULT_ALLOCATION_CATALOG = HERE.parent / "supply"
+DISK_BYTES_FACTOR = 9  # per part: raw + part + clean + text + tokens in the store, about 9 bytes per parquet byte (second pack estimate, 7 Dec)
+
+
+def select_parts(parts, free_kb=None, headroom_gb=10.0, max_parts=0, min_bytes=0, pick_smallest=False, factor=DISK_BYTES_FACTOR):
+    """The bounded queue: (kept parts, message). Parts below min_bytes are dropped; pick_smallest sorts by size first; parts are kept in order
+    while factor * bytes fits free space minus the headroom (a text piece counts as at most its piece size) and max_parts is not reached."""
+    size = lambda r: sum(f["bytes"] for f in r["files"])
+    rows = [r for r in parts if size(r) >= min_bytes]
+    if pick_smallest:
+        rows.sort(key=size)
+    budget = None if free_kb is None else free_kb * 1024 - headroom_gb * 1024 ** 3
+    keep, used = [], 0
+    for r in rows:
+        need = factor * sum(min(f["bytes"], f.get("piece_max_bytes", f["bytes"])) for f in r["files"])
+        if (budget is not None and used + need > budget) or (max_parts and len(keep) >= max_parts):
+            break
+        keep.append(r)
+        used += need
+    msg = (f"disk: free {'unbounded' if free_kb is None else f'{free_kb * 1024 / 1e9:.1f} GB'}, headroom {headroom_gb} GB, parts in queue {len(rows)}, "
+           f"parts that fit {len(keep)}, estimated need {used / 1e9:.1f} GB")
+    return keep, msg
 
 
 def load_admission(path):
@@ -2399,7 +2494,21 @@ def main(argv=None):
                    "so a second queue build cannot take the same ceiling again (V2-PK-006)")
     q.add_argument("--allow-unadmitted", action="store_true", help="TEST AND SAMPLE ONLY: build a queue with no registry and no caps file, so with no admission "
                    "digest. A worker refuses such a queue unless it is also given --allow-unadmitted")
+    q.add_argument("--allocation-catalog", help="the canonical catalog the shard ranges are numbered from (a folder of source_list_v1_files*.csv, or one file; default "
+                   "teams/02-data-b/supply): a part keeps its range whatever the queue's folder, name or selection (V3-PK-003)")
+    q.add_argument("--release-profile", action="store_true", help="the production profile: --allow-unadmitted is refused")
     q.add_argument("--out", required=True)
+    sq = sub.add_parser("select-queue", help="the bounded queue of a made queue, with its own sealed admission manifest (V3-PK-001)")
+    sq.add_argument("--queue", required=True, help="a queue made with make-queue (its <queue>.admission.json is read)")
+    sq.add_argument("--out", required=True)
+    sq.add_argument("--free-kb", type=int, help="free disk in KB: parts are kept while 9 x their bytes fit free space minus --headroom-gb")
+    sq.add_argument("--headroom-gb", type=float, default=10.0)
+    sq.add_argument("--max-parts", type=int, default=0)
+    sq.add_argument("--min-bytes", type=int, default=0)
+    sq.add_argument("--pick-smallest", action="store_true", help="a proof run: the smallest parts first")
+    cq = sub.add_parser("check-queue", help="the worker's admission check alone (the queue against <queue>.admission.json), no store, no download")
+    cq.add_argument("--queue", required=True)
+    cq.add_argument("--admission")
     r = sub.add_parser("run")
     r.add_argument("--queue", required=True)
     r.add_argument("--stages", required=True)
@@ -2411,6 +2520,7 @@ def main(argv=None):
     r.add_argument("--admission", help="the admission manifest made with the queue (default: <queue>.admission.json): every queue entry must carry its digest (V2-PK-005)")
     r.add_argument("--pilot-ledger", help="the durable pilot ledger; kept native tokens of a PILOT part are charged in it against the dataset's token ceiling (V2-PK-006)")
     r.add_argument("--allow-unadmitted", action="store_true", help="TEST AND SAMPLE ONLY: run a queue with no admission digest")
+    r.add_argument("--release-profile", action="store_true", help="the production profile: --allow-unadmitted is refused")
     r.add_argument("--idle-shutdown", type=float, default=DEFAULT_IDLE_SHUTDOWN)
     r.add_argument("--poll", type=float, default=30)
     r.add_argument("--on-idle", help="command to run when the run stops idle, e.g. a shutdown command")
@@ -2437,6 +2547,39 @@ def main(argv=None):
     r.add_argument("--stage-stall-seconds", type=float, default=DEFAULT_STAGE_STALL_S, help="a stage whose log and output folder do not grow for this long is ended with its process group (default 1800)")
     r.add_argument("--show-commands", action="store_true", help="with --dry-run: also print every stage command for every part, with the folders filled in")
     a = ap.parse_args(argv)
+    if a.cmd in ("make-queue", "run") and a.allow_unadmitted and a.release_profile:
+        print("refused: --allow-unadmitted is refused under --release-profile (tests and samples only)", file=sys.stderr)
+        return 2
+    if a.cmd == "check-queue":
+        try:
+            manifest = load_admission(a.admission or str(a.queue) + ".admission.json")
+            check_admission(read_queue(a.queue), manifest)
+        except QueueRefused as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
+        print(f"{a.queue}: {len(read_queue(a.queue))} parts match admission {manifest['digest'][:12]}")
+        return 0
+    if a.cmd == "select-queue":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+        import admission
+        try:
+            manifest = load_admission(str(a.queue) + ".admission.json")
+            parts = read_queue(a.queue)
+            check_admission(parts, manifest)
+            keep, msg = select_parts(parts, a.free_kb, a.headroom_gb, a.max_parts, a.min_bytes, a.pick_smallest)
+            print(msg)
+            if not keep:
+                raise QueueRefused("not enough free disk (or no part) for one part: numbers above")
+            sub_m = admission.select_subset(manifest, keep)
+            for p in keep:
+                p["admission"] = sub_m["digest"]
+            check_admission(keep, sub_m)
+        except (QueueRefused, admission.AdmissionRefused) as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
+        write_queue_with_manifest(a.out, keep, sub_m)
+        print(f"wrote {a.out}: {len(keep)} of {len(parts)} parts, admission {sub_m['digest'][:12]} (parent {manifest['digest'][:12]})")
+        return 0
     if a.cmd == "make-queue":
         if a.sha256sums and not a.worker_class:
             ap.error("--sha256sums needs --worker-class")
@@ -2462,11 +2605,19 @@ def main(argv=None):
                 src_list, src_sources, manifest = apply_registry(a.source_list, a.registry, a.pack, a.sources, a.out, a.lanes, a.pilot_ledger)
             elif a.sha256sums and not a.allow_unadmitted:
                 raise QueueRefused("make-queue --sha256sums has no registry to admit its shards: it needs --allow-unadmitted (samples only)")
+            places = None
+            if manifest:
+                places = canonical_places(a.allocation_catalog or DEFAULT_ALLOCATION_CATALOG, set(manifest["packs"]), a.split_bytes, a.piece_bytes)
             parts = (queue_from_sha256sums(a.sha256sums, a.worker_class, other) if a.sha256sums else
-                     queue_from_source_list(src_list, a.pack, src_sources, a.split_bytes, None, a.piece_bytes))
+                     queue_from_source_list(src_list, a.pack, src_sources, a.split_bytes, None, a.piece_bytes, places=places))
             if a.lanes:
                 add_lanes(parts, source_lanes(a.lanes))
             if manifest:
+                sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+                import admission
+                manifest = admission.seal(manifest, parts, allocation_identity(places, manifest["packs"], a.split_bytes, a.piece_bytes),
+                                          {"registry_sha256": admission.file_sha256(a.registry), "caps_sha256": admission.file_sha256(a.lanes),
+                                           "source_list_sha256": admission.file_sha256(a.source_list)})
                 for p in parts:
                     p["admission"] = manifest["digest"]
                 check_admission(parts, manifest)
@@ -2475,9 +2626,7 @@ def main(argv=None):
         except QueueRefused as e:
             print(f"refused: {e}", file=sys.stderr)
             return 2
-        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-        with open(a.out, "w", encoding="utf-8") as f:
-            f.writelines(json.dumps(p, sort_keys=True) + "\n" for p in parts)
+        write_queue_with_manifest(a.out, parts, manifest)
         by = defaultdict(int)
         for p in parts:
             by[p["worker"]] += 1
@@ -2501,6 +2650,7 @@ def main(argv=None):
         if not a.allow_unadmitted:
             manifest = load_admission(a.admission or str(a.queue) + ".admission.json")
             check_admission(read_queue(a.queue), manifest)  # V2-PK-005: the worker's own check, before anything is claimed
+            bind_pilot_ledger(manifest, a.pilot_ledger)  # V3-PK-004: the ledger is the one the queue was made with
         commit = a.script_commit or script_commit_of()  # the done markers pin it (T02 R1 condition 2)
         if not HEX40.fullmatch(commit):
             raise ScriptCommitError(f"--script-commit {commit!r} is not a 40-character lowercase hex commit")

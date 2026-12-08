@@ -84,6 +84,8 @@ class QueueLimits(unittest.TestCase):
             args += ["--lanes", str(self.caps)]
         if ledger:
             args += ["--pilot-ledger", str(self.ledger)]
+        if registry:
+            args += ["--allocation-catalog", str(self.files)]
         o, e = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
             rc = sv.main(args + list(extra))

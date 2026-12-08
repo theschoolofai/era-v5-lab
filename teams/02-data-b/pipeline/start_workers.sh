@@ -3,7 +3,7 @@
 # usage:  start_workers.sh start N | stop | status       (run from the repository root)
 # env (required for start): QUEUE STORE WORK_ROOT STAGES_TEMPLATE  VERIFY_SAMPLE (the file teams/01-data-a/pipeline/verify_sample.py plan wrote from QUEUE before the stream: the parts whose cleaned output keep_sample keeps, TSAI on #1546)  DICT_DIR  ENCODER  DATASET_VERSION  BYTE_TABLE_DIR  BYTE_TABLE_SHA256 (the plain byte table folder of the dictionary and the sha256 of its byte_table.sha256, the pair in teams/06-performance/configs/mixture/byte_table_pins.json: no defaults)   (RUN and DICTIONARY_SHA256 default to the run of record and the final indic3 dictionary sha (12940dda); an env value overrides)
 # STORE must hold /corpus/shared/ (public sources, WORKER_CLASS=shared, the default) or /corpus/private/ (tsai-only, WORKER_CLASS=tsai-only) in its path: the R9 store guard refuses a queue part of the other class. make-queue --source-list takes each pack's class from source_list_v1.csv.
-# env (optional):  STOP_GRACE (seconds `stop` waits for a worker, default 30)  WORKER_CLASS (shared|tsai-only, default shared)  VCPU (default: nproc)  PREFIX (worker id prefix, default the host name)  LOG_DIR (default $WORK_ROOT/logs)  CLAIM_TTL  IDLE_SHUTDOWN  DRY=1 (pass --dry-run --show-commands: nothing runs)
+# env (optional):  ALLOW_UNADMITTED (a boolean: 1/true/yes pass --allow-unadmitted, 0/false/no/unset do not; anything else is refused; TEST AND SAMPLE ONLY, refused when RELEASE_PROFILE=1)  RELEASE_PROFILE (1: the production profile, passes --release-profile)  PILOT_LEDGER (the shared pilot ledger; a queue with a PILOT pack needs it, and the worker checks it is the ledger the queue was made with)  STOP_GRACE (seconds `stop` waits for a worker, default 30)  WORKER_CLASS (shared|tsai-only, default shared)  VCPU (default: nproc)  PREFIX (worker id prefix, default the host name)  LOG_DIR (default $WORK_ROOT/logs)  CLAIM_TTL  IDLE_SHUTDOWN  DRY=1 (pass --dry-run --show-commands: nothing runs)
 # The encoder threads per worker are VCPU / N (at least 1). The stages file is written once per node from STAGES_TEMPLATE with the <...> values filled.
 set -euo pipefail
 cmd=${1:?usage: start_workers.sh start N | stop | status}
@@ -17,6 +17,18 @@ case $cmd in
     : "${RUN:=teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record}" "${DICTIONARY_SHA256:=12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584}"   # defaults: the v1.4 run of record (7 Dec 2026; the v1.3 one is Team 1, #1382: cfg/clean.json v1.3 with minhash, next to pipeline_manifest.json) and the final indic3 dictionary sha (12940dda)
 : "${QUEUE:?}" "${STORE:?}" "${STAGES_TEMPLATE:?}" "${VERIFY_SAMPLE:?set VERIFY_SAMPLE (verify_sample.py plan --queue \$QUEUE --out FILE, before the stream)}" "${RUN:?}" "${DICT_DIR:?}" "${ENCODER:?}" "${DICTIONARY_SHA256:?}" "${DATASET_VERSION:?}" "${BYTE_TABLE_DIR:?set BYTE_TABLE_DIR (the plain byte table folder)}" "${BYTE_TABLE_SHA256:?set BYTE_TABLE_SHA256 (the pin of its byte_table.sha256)}"
     WORKER_CLASS=${WORKER_CLASS:-shared}
+    # V3-PK-002: the bypass is a boolean, not "set or not": ALLOW_UNADMITTED=0 must not enable it
+    case "$(printf %s "${ALLOW_UNADMITTED:-0}" | tr 'A-Z' 'a-z')" in
+      1|true|yes) UNADMITTED_FLAG=--allow-unadmitted ;;
+      0|false|no|"") UNADMITTED_FLAG= ;;
+      *) echo "ALLOW_UNADMITTED=${ALLOW_UNADMITTED} is not a boolean (1/true/yes or 0/false/no)" >&2; exit 2 ;;
+    esac
+    case "$(printf %s "${RELEASE_PROFILE:-0}" | tr 'A-Z' 'a-z')" in
+      1|true|yes) RELEASE_FLAG=--release-profile ;;
+      0|false|no|"") RELEASE_FLAG= ;;
+      *) echo "RELEASE_PROFILE=${RELEASE_PROFILE} is not a boolean (1/true/yes or 0/false/no)" >&2; exit 2 ;;
+    esac
+    [ -n "$UNADMITTED_FLAG" ] && [ -n "$RELEASE_FLAG" ] && { echo "ALLOW_UNADMITTED is refused under RELEASE_PROFILE=1" >&2; exit 2; }
     # the done markers pin the commit of the code that runs; a bundle has no .git, so teams/BUNDLE_COMMIT (written by the bundle build) is used, or SCRIPT_COMMIT (40 hex) from the environment
     [ -z "${SCRIPT_COMMIT:-}" ] && [ -f teams/BUNDLE_COMMIT ] && SCRIPT_COMMIT=$(cat teams/BUNDLE_COMMIT)
     VCPU=${VCPU:-$(nproc)}; T=$(( VCPU / N )); [ "$T" -ge 1 ] || T=1
@@ -49,7 +61,7 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
       # one live process per worker id and work folder: a second one would share the claims and the folder (LD-001); stream_v1 also refuses it
       if [ -f "$LOG_DIR/$id.pid" ] && kill -0 "$(cat "$LOG_DIR/$id.pid")" 2>/dev/null; then echo "worker $id is already running (pid $(cat "$LOG_DIR/$id.pid")): not starting a second one; run '$0 stop' first" >&2; exit 2; fi
       extra=(); [ -n "${CLAIM_TTL:-}" ] && extra+=(--claim-ttl "$CLAIM_TTL"); [ -n "${IDLE_SHUTDOWN:-}" ] && extra+=(--idle-shutdown "$IDLE_SHUTDOWN"); [ "${DRY:-0}" = 1 ] && extra+=(--dry-run --show-commands)
-      nohup python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue "$QUEUE" --stages "$STAGES" --store "$STORE" --worker-class "$WORKER_CLASS" ${SCRIPT_COMMIT:+--script-commit "$SCRIPT_COMMIT"} ${PILOT_LEDGER:+--pilot-ledger "$PILOT_LEDGER"} ${ALLOW_UNADMITTED:+--allow-unadmitted} --work "$work" --worker-id "$id" "${extra[@]}" > "$LOG_DIR/$id.log" 2>&1 &
+      nohup python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue "$QUEUE" --stages "$STAGES" --store "$STORE" --worker-class "$WORKER_CLASS" ${SCRIPT_COMMIT:+--script-commit "$SCRIPT_COMMIT"} ${PILOT_LEDGER:+--pilot-ledger "$PILOT_LEDGER"} ${UNADMITTED_FLAG:+$UNADMITTED_FLAG} ${RELEASE_FLAG:+$RELEASE_FLAG} --work "$work" --worker-id "$id" "${extra[@]}" > "$LOG_DIR/$id.log" 2>&1 &
       echo $! > "$LOG_DIR/$id.pid"; echo "started $id pid $! (encoder threads $T)"
     done ;;
   stop)   # the worker ends its stage process groups on SIGTERM; whatever still lives below the worker after the grace time is killed (V2-LD-009)
