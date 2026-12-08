@@ -25,6 +25,8 @@ def test_redirect_to_another_host_drops_the_token():
     assert other is not None and not other.has_header("Authorization") and other.has_header("User-agent")
     same = h.redirect_request(req, None, 302, "Found", {}, "https://huggingface.co/other/path")
     assert same.has_header("Authorization")
+    for url in ("http://huggingface.co/x", "https://huggingface.co:8443/x"):   # downgrade or another port: no token
+        assert not h.redirect_request(req, None, 302, "Found", {}, url).has_header("Authorization")
 
 
 def test_fetch_resumable_sends_the_header(monkeypatch, tmp_path):

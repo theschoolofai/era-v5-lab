@@ -514,7 +514,8 @@ class _DropAuthOnOtherHost(urllib.request.HTTPRedirectHandler):
     """A redirect to another host (the signed CDN url of a Hub file) must not carry the Hub token."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if new is not None and urllib.parse.urlparse(newurl).hostname != urllib.parse.urlparse(req.full_url).hostname:
+        a, b = urllib.parse.urlparse(req.full_url), urllib.parse.urlparse(newurl)
+        if new is not None and (b.scheme, b.hostname, b.port) != (a.scheme, a.hostname, a.port):   # https, same host, same port only
             new.remove_header("Authorization")
         return new
 
