@@ -1170,6 +1170,51 @@
     "bytes": 3081370704,
     "files_in_pack": 100
    }
+  },
+  "code-nemotron-code-v2": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "nvidia/Nemotron-Pretraining-Code-v2",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "nemotron_pretraining_id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "Synthetic-Code/synthetic-code-review/part_00000.parquet",
+    "columns": [
+     "content:string",
+     "language:string",
+     "seed_source:string",
+     "nemotron_pretraining_id:string"
+    ],
+    "note": "schema read with DuckDB on the Hub parquet footer at the pinned revision; the five Synthetic-Code subsets share content, language, seed_source and nemotron_pretraining_id (rewriting adds prompts, transpilation adds seed_language)",
+    "bytes": 2390692279,
+    "files_in_pack": 320
+   }
+  },
+  "code-nemotron-cc-code": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "nvidia/Nemotron-CC-Code-v1",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "uuid",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "data/part_000000.parquet",
+    "columns": [
+     "text:string",
+     "metadata:struct(warc_filename,warc_id,category,models_used)",
+     "uuid:string"
+    ],
+    "note": "schema read with DuckDB on the Hub parquet footer at the pinned revision",
+    "bytes": 3375595531,
+    "files_in_pack": 167
+   }
   }
  }
 }

@@ -20,7 +20,7 @@ SCRIPT = {"bn": "Beng", "gu": "Gujr", "hi": "Deva", "kn": "Knda", "ml": "Mlym", 
           "brx": "Deva", "mni": "Beng"}
 # The 11 non-parquet packs added on 5 Dec 2026 (TSAI; teams/02-data-b/supply/non_parquet_v1.csv, #1402), with their family
 # The five registered packs outside the new Indic languages (7 Dec 2026, the registration PR): licence columns of the source list too
-SOURCE_LIST_PACKS = {"code-ling-coder-sqa", "code-stack-v3", "en-finephrase", "en-smollm-cosmopedia-v2", "math-open-web-math", "math-nemotron-cc-math", "en-finepdfs-edu"}
+SOURCE_LIST_PACKS = {"code-ling-coder-sqa", "code-stack-v3", "en-finephrase", "en-smollm-cosmopedia-v2", "math-open-web-math", "math-nemotron-cc-math", "en-finepdfs-edu", "code-nemotron-code-v2", "code-nemotron-cc-code"}
 NEW_LANGS_SOURCE = re.compile(r"https://huggingface\.co/datasets/[\w./-]+@[0-9a-f]{40} \(card license: [\w.-]+\); same dataset as .*")
 NON_PARQUET = {"ind-pa-indiccorp": "indic", "ind-as-indiccorp": "indic", "ind-ne-indiccorp": "indic", "ind-mai-indiccorp": "indic",
                "ind-gom-indiccorp": "indic", "ind-doi-indiccorp": "indic", "ind-brx-indiccorp": "indic",
@@ -34,8 +34,8 @@ def table():
 
 def test_table_has_the_38_week2_packs_the_11_non_parquet_packs_and_the_27_registered(table):
     kinds = {k: sorted(p for p in table if p.startswith(k + "-")) for k in ("cadj", "code", "en", "ind", "math", "sci")}
-    assert [len(v) for v in kinds.values()] == [3, 10, 7, 51, 5, 2]
-    assert sum(len(v) for v in kinds.values()) == len(table) == 78
+    assert [len(v) for v in kinds.values()] == [3, 12, 7, 51, 5, 2]
+    assert sum(len(v) for v in kinds.values()) == len(table) == 80
     assert set(NON_PARQUET) <= set(table) and {p: table[p]["domain"] for p in NON_PARQUET} == NON_PARQUET
 
 
@@ -54,7 +54,8 @@ def test_indic_rows_follow_the_pack_name(table):
 
 def test_code_rows_follow_the_pack_name(table):
     # the two non-parquet code packs are not named after a language: swallow-code-v2 is Python only, opc-annealing mixes them
-    language = {"code-swallow-code-v2": "python", "code-opc-annealing": "code", "code-ling-coder-sqa": "code", "code-stack-v3": "code"}
+    language = {"code-swallow-code-v2": "python", "code-opc-annealing": "code", "code-ling-coder-sqa": "code", "code-stack-v3": "code",
+                "code-nemotron-code-v2": "code", "code-nemotron-cc-code": "code"}
     for pack, r in table.items():
         if pack.startswith("code-"):
             assert {k: r[k] for k in pack_table.FIELDS} == {"language": language.get(pack, pack[5:]), "script": "Latn",
@@ -104,7 +105,7 @@ def test_lane_counts_and_rule(table):
     for pack, r in table.items():
         assert r["lane"] == lane_of[pack.split("-")[0]], pack
     counts = {lane: sum(r["lane"] == lane for r in table.values()) for lane in pack_table.LANES}
-    assert counts == {"code": 10, "code-adjacent": 3, "english": 7, "indic": 51, "math": 5, "science": 2}
+    assert counts == {"code": 12, "code-adjacent": 3, "english": 7, "indic": 51, "math": 5, "science": 2}
 
 
 def test_a_null_lane_is_refused(tmp_path):
