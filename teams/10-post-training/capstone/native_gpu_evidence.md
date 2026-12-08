@@ -63,3 +63,17 @@ Phase seconds (sum over the run): policy P1 warmup 139.0 (guard, pins, pool, tri
 
 ## Reproduce
 On a box with the final assets: `mkassets.py`, `build_run_folder.py --out run`, `mkfixture.py`, then `checks1.py`, `resume_test.sh`, and the profile cells by `run_rl.py OUT --max-truncated 1.0 --tricks-limit 2 --min-mixed 2 --updates 10 --prompts-per-step 4 --max-new 64 --state-every 5 --time-sync [--sampler g5_batch --sampler-max-rows 32 --micro-rows 4]` followed by `profile_report.py OUT LABEL DECODER`. Paths in the scripts are relative to the home folder (`gpu_native/`: a repo-shaped copy, `gpu_work/`: assets and outputs). Temporary files and checkpoints were deleted afterwards.
+
+## V4-PT-008: the whole paid clock, and one matched comparison with the real assets
+The collector (`native_gpu/profile_report.py`, now on `native_profile.counts_from_steps`, `phases_from_run`, `build_profile(outer_wall_s=...)`) changed in three ways. The job times the adapter-config build as its own step (`adapter_config.json`; it verifies every table row and the dictionary), `rl_job_v1.run` writes one monotonic `outer_wall_seconds` into `summary.json`, and the profile's phases (warmup, config, sample, verify, rescore, update, restart, overhead) must add up to it within 5 percent; a phase that is missing or counted twice is an error. A run with no optimizer update, no trained target token or no measured memory raises instead of becoming a profile (the old collector turned them into 1, 1 and 0.01). A device without an allocator record uses the process's measured peak resident set and the profile says which kind it is.
+
+Matched comparison, final-width model (head 1,288,064 columns, valid 1,287,967), real dictionary, encoder and byte table, CPU only on a shared host (no accelerator), 3 updates, 4 prompts x k 4, action cap 32, stand-in reward, one control changed (the sampler), same seeds and fixture tasks. Raw records: `native_gpu/profile_cpu_P.json` and `profile_cpu_G.json`.
+
+| cell | outer wall | of which config build | state writes | step p50 | useful action tokens | trained targets | trained targets per paid second | peak (process) |
+|---|---|---|---|---|---|---|---|---|
+| incumbent: `policy`, micro_rows 1 | 743.3 s | 27.3 s | 21.9 s | 145.5 s | 1536 | 1280 | 1.7 | 5.73 GiB |
+| challenger: `g5_batch`, rows 32, micro_rows 1 | 518.5 s | 28.5 s | 23.5 s | 88.8 s | 1152 | 1024 | 2.0 | 5.69 GiB |
+
+Phases (seconds) for the incumbent: warmup 245.3, config 27.3, sample 283.8, verify 0.0, rescore 44.4, update 120.5, restart 21.9, overhead 0.0. For the challenger: warmup 206.8, config 28.5, sample 126.6, verify 0.0, rescore 31.5, update 101.6, restart 23.5, overhead 0.0. Warmup is everything before the first step (guard, pins, pool, no-skill programs, model load, logprob gate, screen, evaluation); the residual against the outer clock is within rounding.
+
+What it says: the configuration build is 4 to 5 percent of the outer clock here and was invisible before; the complete outer clock for the challenger is 1.43 times shorter, not the 3.7 times of its sampling phase alone, and it trains 1.2 times as many targets per paid second. The two cells did not train the same number of targets (the sampled ids differ, so some groups were not mixed): sampling, gradient and stop parity between the two decoders is still not established, so this is a measurement of the matched fixture, not a reason to promote the challenger. No global-fastest claim; the stand-in reward and random weights make quality and verifier cost unknowable here.
