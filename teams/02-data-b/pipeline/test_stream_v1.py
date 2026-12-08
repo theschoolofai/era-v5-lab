@@ -35,6 +35,15 @@ sys.path.insert(0, str(HERE))
 import check_shard_v1 as cs  # noqa: E402
 import stream_v1 as sv  # noqa: E402
 
+def _main(args):
+    """sv.main with --allow-unadmitted on make-queue and run: these tests are about queue and run mechanics, with no registry
+    (admission is tested in test_admission.py)."""
+    args = list(args)
+    if args and args[0] in ("make-queue", "run") and "--allow-unadmitted" not in args:
+        args.append("--allow-unadmitted")
+    return sv.main(args)
+
+
 EOS = 130822
 CHECK = [{"name": "check", "cmd": ["{python}", "-I", "{here}/check_shard_v1.py", "--in", "{in}", "--out", "{out}"]}]
 # T02 R9: what the test stages may upload. check_shard_v1 copies its input shard to its output (those copies are refused,
@@ -373,12 +382,12 @@ class Plan(Base):
         q = self.tmp / "q.jsonl"
         sources = write_sources(self.tmp, KNOWN)  # the tests' own pack is not in the repository's source list
         with unittest.mock.patch.object(sv, "DEFAULT_SOURCES", sources):
-            self.assertEqual(sv.main(["make-queue", "--sha256sums", str(self.tmp / "src"), "--worker-class", "shared",
+            self.assertEqual(_main(["make-queue", "--sha256sums", str(self.tmp / "src"), "--worker-class", "shared",
                                       "--out", str(q)]), 0)
         self.assertEqual(len(sv.read_queue(q)), 3)
         st = self.tmp / "stages.json"
         st.write_text(json.dumps({"stages": CHECK, "upload": UP, "skip": SKIP}), encoding="utf-8")
-        self.assertEqual(sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", "s3://b/corpus/shared/p", "--worker-class", "shared",
+        self.assertEqual(_main(["run", "--queue", str(q), "--stages", str(st), "--store", "s3://b/corpus/shared/p", "--worker-class", "shared",
                                   "--work", str(self.work), "--dry-run"]), 0)
         self.assertFalse(self.work.exists())
 
@@ -1510,7 +1519,7 @@ class ClaimsTests:
                 orig = sv.open_store
                 sv.open_store = lambda spec: self.store
                 try:
-                    rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", str(self.tmp / "corpus" / "shared"),
+                    rc = _main(["run", "--queue", str(q), "--stages", str(st), "--store", str(self.tmp / "corpus" / "shared"),
                                   "--worker-class", "shared", "--work", str(self.tmp / "w2"), "--idle-shutdown", "1", "--poll", "0", "--part-retries", "0"])
                 finally:
                     sv.open_store = orig
@@ -1674,7 +1683,7 @@ class ClaimsLocal(ClaimsTests, unittest.TestCase):
         st.write_text(json.dumps({"stages": CHECK, "upload": UP, "skip": SKIP}), encoding="utf-8")
         spec = str(self.store.root)
         with contextlib.redirect_stderr(io.StringIO()):  # the idle-shutdown warning
-            rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", spec, "--work", str(self.tmp / "w"),
+            rc = _main(["run", "--queue", str(q), "--stages", str(st), "--store", spec, "--work", str(self.tmp / "w"),
                           "--worker-class", "shared", "--idle-shutdown", "0", "--poll", "0", "--worker-id", "w-cli", "--claim-ttl", "60",
                           "--download-attempts", "3", "--part-retries", "0"])
         self.assertEqual(rc, 0)
@@ -1690,7 +1699,7 @@ class ClaimsLocal(ClaimsTests, unittest.TestCase):
         st.write_text(json.dumps({"stages": CHECK, "upload": UP, "skip": SKIP}), encoding="utf-8")
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", str(self.store.root), "--work",
+            rc = _main(["run", "--queue", str(q), "--stages", str(st), "--store", str(self.store.root), "--work",
                           str(self.tmp / "w"), "--worker-class", "shared", "--poll", "0", *extra])
         return rc, out.getvalue(), err.getvalue(), parts
 
@@ -1914,13 +1923,13 @@ class WorkerClass(unittest.TestCase):
         for p in packs:
             args += ["--pack", p]
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(sv.main(args), 0)
+            self.assertEqual(_main(args), 0)
         return q
 
     def cli(self, q, store, worker_class, *extra):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = sv.main(["run", "--queue", str(q), "--stages", str(self.stages), "--store", str(store),
+            rc = _main(["run", "--queue", str(q), "--stages", str(self.stages), "--store", str(store),
                           "--worker-class", worker_class, "--work", str(self.tmp / "work"), "--idle-shutdown", "0",
                           "--poll", "0", *extra])
         return rc, out.getvalue(), err.getvalue()
@@ -1936,7 +1945,7 @@ class WorkerClass(unittest.TestCase):
             sv.queue_from_source_list(self.files)
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            rc = sv.main(["make-queue", "--source-list", str(self.files), "--out", str(self.tmp / "q.jsonl")])
+            rc = _main(["make-queue", "--source-list", str(self.files), "--out", str(self.tmp / "q.jsonl")])
         self.assertEqual(rc, 2)
         self.assertIn("refused", err.getvalue())
         self.assertFalse((self.tmp / "q.jsonl").exists())
@@ -1952,9 +1961,9 @@ class WorkerClass(unittest.TestCase):
 
     def test_make_queue_sha256sums_needs_a_worker_class(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            sv.main(["make-queue", "--sha256sums", str(self.tmp), "--out", str(self.tmp / "q.jsonl")])
+            _main(["make-queue", "--sha256sums", str(self.tmp), "--out", str(self.tmp / "q.jsonl")])
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            sv.main(["make-queue", "--source-list", str(self.files), "--worker-class", "shared",
+            _main(["make-queue", "--source-list", str(self.files), "--worker-class", "shared",
                      "--out", str(self.tmp / "q.jsonl")])
         with self.assertRaises(sv.WorkerClassError):
             sv.queue_from_sha256sums(self.tmp, "everyone")
@@ -2043,7 +2052,7 @@ class WorkerClass(unittest.TestCase):
         with open(q, "a", encoding="utf-8") as f:
             f.write(json.dumps(tsai) + "\n")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            rc = sv.main(["run", "--queue", str(q), "--stages", str(self.stages), "--store", str(store.root),
+            rc = _main(["run", "--queue", str(q), "--stages", str(self.stages), "--store", str(store.root),
                           "--worker-class", "shared", "--work", str(self.tmp / "work"), "--idle-shutdown", "0"])
         self.assertEqual(rc, 2)
         self.assertIn("refused", err.getvalue())
@@ -2068,7 +2077,7 @@ class WorkerClass(unittest.TestCase):
         other = write_sources(self.tmp, {"code-go": "shared", "ind-pa-fw2": "shared"}, name="other.csv")
         q = self.tmp / "relabelled.jsonl"
         with contextlib.redirect_stdout(io.StringIO()):
-            sv.main(["make-queue", "--source-list", str(self.files), "--sources", str(other), "--pack", "code-go",
+            _main(["make-queue", "--source-list", str(self.files), "--sources", str(other), "--pack", "code-go",
                      "--out", str(q)])
         self.assertEqual(sv.read_queue(q)[0]["worker"], "shared")
         rc, out, err = self.cli(q, self.tmp / "s3" / "corpus" / "shared", "shared")
@@ -2132,7 +2141,7 @@ class WorkerClass(unittest.TestCase):
             q = self.tmp / f"sample-{cls}.jsonl"
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                self.assertEqual(sv.main(["make-queue", "--sha256sums", str(src), "--worker-class", cls,
+                self.assertEqual(_main(["make-queue", "--sha256sums", str(src), "--worker-class", cls,
                                           "--out", str(q)]), 0)
             self.assertIn(f"worker class: {cls} {n}; left out {3 - n} shards of the other class", out.getvalue())
             self.stages = stages
@@ -2154,7 +2163,7 @@ class WorkerClass(unittest.TestCase):
     def make_queue_sums(self, src, worker_class="shared"):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = sv.main(["make-queue", "--sha256sums", str(src), "--worker-class", worker_class,
+            rc = _main(["make-queue", "--sha256sums", str(src), "--worker-class", worker_class,
                           "--out", str(self.tmp / "sums.jsonl")])
         return rc, out.getvalue(), err.getvalue()
 
@@ -2196,7 +2205,7 @@ class WorkerClass(unittest.TestCase):
             sv.source_workers(dup)
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            rc = sv.main(["make-queue", "--source-list", str(self.files), "--sources", str(dup),
+            rc = _main(["make-queue", "--source-list", str(self.files), "--sources", str(dup),
                           "--out", str(self.tmp / "q.jsonl")])
         self.assertEqual(rc, 2)
         self.assertIn("refused: ", err.getvalue())
@@ -2242,7 +2251,7 @@ class WorkerClass(unittest.TestCase):
         q = self.tmp / "code-go.jsonl"
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.assertEqual(sv.main(["make-queue", "--source-list", str(SUPPLY / "source_list_v1_files_code.csv"),
+            self.assertEqual(_main(["make-queue", "--source-list", str(SUPPLY / "source_list_v1_files_code.csv"),
                                       "--pack", "code-go", "--out", str(q)]), 0)
         self.assertIn("24 parts", out.getvalue())
         self.assertIn("worker class: tsai-only 24", out.getvalue())
@@ -2385,7 +2394,7 @@ class UploadGuard(unittest.TestCase):
         st.write_text(json.dumps({"stages": []}), encoding="utf-8")  # a stages file of before T02 R9
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            rc = sv.main(["run", "--queue", str(self.q), "--stages", str(st), "--store", str(self.store.root),
+            rc = _main(["run", "--queue", str(self.q), "--stages", str(st), "--store", str(self.store.root),
                           "--worker-class", "shared", "--work", str(self.work), "--dry-run"])
         self.assertEqual(rc, 2)
         self.assertIn('the stages file needs "upload"', err.getvalue())
@@ -2546,9 +2555,9 @@ class DoneRecord(Base):
         err = io.StringIO()
         with unittest.mock.patch.object(sv, "done_record", _done_record), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            self.assertEqual(sv.main(args + ["--script-commit", "abc123"]), 2)
+            self.assertEqual(_main(args + ["--script-commit", "abc123"]), 2)
             self.assertFalse((self.tmp / "corpus").exists())  # refused before the store is opened
-            self.assertEqual(sv.main(args + ["--script-commit", "f" * 40]), 0)
+            self.assertEqual(_main(args + ["--script-commit", "f" * 40]), 0)
         self.assertIn("refused: --script-commit 'abc123' is not a 40-character", err.getvalue())
         self.assertEqual(self.store.get_json(f"done/{self.parts[0]['part']}.json")["pins"]["script_commit"], "f" * 40)
 
@@ -2589,10 +2598,10 @@ class DoneRecord(Base):
         with unittest.mock.patch.object(sv, "done_record", _done_record), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             with unittest.mock.patch.object(sv, "PINS_FILE", bad_file):
-                self.assertEqual(sv.main(args), 2)
+                self.assertEqual(_main(args), 2)
             self.assertIn("refused: pins_v1.json: cleaner_sha256 must be a full sha256", err.getvalue())
             self.assertFalse((self.tmp / "corpus").exists())  # refused before the store is opened
-            self.assertEqual(sv.main(args), 1)  # the run: every part fails
+            self.assertEqual(_main(args), 1)  # the run: every part fails
         self.assertEqual(self.done(), [])
         self.assertFalse((self.tmp / "corpus" / "shared" / "out").exists())
         self.assertIn("cleaner_sha256 cccccccccccc, but the run pins 781e71dcb389",
@@ -2647,7 +2656,7 @@ class PinsFollowUp(Base):
             err = io.StringIO()
             with unittest.mock.patch.object(sv, "PINS_FILE", bad_file), \
                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-                self.assertEqual(sv.main(self.args()), 2, msg=data)
+                self.assertEqual(_main(self.args()), 2, msg=data)
             self.assertIn("refused: pins_v1.json: ", err.getvalue())
             self.assertFalse((self.tmp / "corpus").exists())  # refused before the store is opened
         self.assertEqual(sv.expected_pins(sv.PINS_FILE), PINS)  # the repository's file has both
@@ -2664,7 +2673,7 @@ class PinsFollowUp(Base):
             self.run_once(expected=PINS)
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            self.assertEqual(sv.main(self.args()), 2)  # main() passes pins_v1.json's pins to run()
+            self.assertEqual(_main(self.args()), 2)  # main() passes pins_v1.json's pins to run()
         self.assertIn("refused: 3 done marker(s) made with other pins", err.getvalue())
         store = self.tmp / "corpus" / "shared"
         self.assertEqual(sorted(p.name for p in store.iterdir()), ["done"])  # no claim, state or upload
@@ -2757,7 +2766,7 @@ class Lanes(unittest.TestCase):
     def make_queue(self, lanes):
         q, err = self.tmp / "q.jsonl", io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            rc = sv.main(["make-queue", "--source-list", str(self.files), "--lanes", str(lanes), "--out", str(q)])
+            rc = _main(["make-queue", "--source-list", str(self.files), "--lanes", str(lanes), "--out", str(q)])
         return rc, q, err.getvalue()
 
     def test_every_entry_gets_its_pack_lane_and_cap(self):

@@ -791,17 +791,24 @@ def queue_from_source_list(csv_path, packs=None, sources=None, split_bytes=0, fo
     return assign_first_shards(out, _pack_places(csv_path, packs, split_bytes, footers, plans, piece_bytes))
 
 
-def apply_registry(source_list, registry_csv, packs, sources, out):
-    """PK-009: write the source list cut to the registry's pilot ceilings next to `out` (<out>.cut.csv), print one line per
-    pack, and return (the cut list, the sources list). A pack that is not READY, or not in the registry, is refused."""
+def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None, pilot_ledger=None):
+    """PK-009/V2-PK-005/V2-PK-006: write the source list cut to the registry's pilot ceilings next to `out` (<out>.cut.csv),
+    print one line per pack, write the admission manifest (<out>.admission.json, registry/admission.py) and return
+    (the cut list, the sources list, the manifest). A pack that is not admitted (registry, caps file, file pins) is refused;
+    a PILOT dataset is reserved in the durable `pilot_ledger`, shared by every queue build."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+    import admission
     import limits
+    if not caps_csv:
+        raise QueueRefused("admission needs the caps file (--lanes source_list_v1_caps_1t.csv): a pack with no queued=yes row and a nonzero cap is not admitted")
     with open(source_list, encoding="utf-8", newline="") as f:
         rd = csv.DictReader(f)
         head, rows = rd.fieldnames, [r for r in rd if not packs or r["pack_id"] in packs]
     try:
-        kept, report = limits.cut_rows(rows, registry_csv)
-    except limits.PackRefused as e:
+        admission.build(registry_csv, caps_csv, rows)  # refuse before anything is reserved in the pilot ledger
+        kept, report = limits.cut_rows(rows, registry_csv, pilot_ledger)
+        manifest = admission.build(registry_csv, caps_csv, kept, {p: v["ceiling"] for p, v in report.items()})
+    except (limits.PackRefused, admission.AdmissionRefused) as e:
         raise QueueRefused(str(e))
     for p, v in report.items():
         print(f"registry: pack {p}: kept {v['files']} file(s), {v['bytes']:,} bytes, ceiling "
@@ -812,7 +819,53 @@ def apply_registry(source_list, registry_csv, packs, sources, out):
         w = csv.DictWriter(f, fieldnames=head)
         w.writeheader()
         w.writerows(kept)
-    return cut, sources or Path(source_list).with_name("source_list_v1.csv")
+    Path(str(out) + ".admission.json").write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    return cut, sources or Path(source_list).with_name("source_list_v1.csv"), manifest
+
+
+def _pilot_info(admission, pilot_ledger, pid):
+    pk = (admission or {}).get("packs", {}).get(_pack_of(pid))
+    if not pk or pk.get("decision") != "PILOT":
+        return None
+    if not pilot_ledger:
+        raise QueueRefused(f"part {pid} is a PILOT part: run it with --pilot-ledger (its ceilings are shared)")
+    return pk
+
+
+def _pilot_attempt(admission, pilot_ledger, part):
+    pk = _pilot_info(admission, pilot_ledger, part["part"])
+    if pk:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+        import pilot_ledger as pl
+        for f in part["files"]:
+            pl.attempt(pilot_ledger, pk["dataset_id"], f"{f.get('name')}:{f.get('sha256')}")
+
+
+def _charge_pilot(admission, pilot_ledger, pid, pins):
+    pk = _pilot_info(admission, pilot_ledger, pid)
+    if pk:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+        import pilot_ledger as pl
+        pl.charge_tokens(pilot_ledger, pk["dataset_id"], pid, pins["counts"].get("tokens", 0), pk.get("ceiling_tokens"))
+
+
+def check_admission(queue, manifest):
+    """V2-PK-005: every queue entry carries the manifest's digest and names an admitted pack (QueueRefused otherwise)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+    import admission
+    try:
+        admission.check_queue(queue, manifest, _pack_of)
+    except admission.AdmissionRefused as e:
+        raise QueueRefused(str(e))
+
+
+def load_admission(path):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
+    import admission
+    try:
+        return admission.load(path)
+    except (admission.AdmissionRefused, OSError, ValueError) as e:
+        raise QueueRefused(f"admission manifest {path}: {e}")
 
 
 # ---- lanes (TSAI's follow-up on #1456: the sharded global dedup reads each part's lane, and the lane's cap, from the
@@ -1747,7 +1800,7 @@ def run(queue_path, store, stages, work, **kw):
 def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record, skip=None, fetcher=fetch,
                 idle_shutdown=DEFAULT_IDLE_SHUTDOWN, poll=30, on_idle=None, clock=time.monotonic, sleep=time.sleep, log=print,
                 worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None,
-                expected=None, accept_unfingerprinted_done=False, _run_id=None, _locks=None):
+                expected=None, accept_unfingerprinted_done=False, admission=None, pilot_ledger=None, _run_id=None, _locks=None):
     """Process every part of the queue that has no done marker, then wait for new parts; stop after idle_shutdown
     seconds with nothing to do. A part is claimed (claims/<part>.json) before its download; a part claimed by another
     worker is skipped and looked at again on the next pass. A part whose download fails is put back and tried again
@@ -1812,6 +1865,8 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
             queue = read_queue(queue_path)
             try:
                 check_worker_class(queue, worker_class, spec, known)  # a line added while the run goes on, too
+                if admission is not None:
+                    check_admission(queue, admission)  # V2-PK-005: so is the admission digest
             except QueueRefused:
                 for held in list(claims.held):  # parts waiting for a download retry: free them for other workers
                     _release(claims, held, log)
@@ -1892,9 +1947,11 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     if isinstance(raw, Exception):
                         raise raw
                     _renew(claims, pid, "start")  # the part may have waited in the prefetch slot behind another
+                    _pilot_attempt(admission, pilot_ledger, part)  # V2-PK-006: a retry is cost, never new supply
                     inputs = input_sha256s(part, raw)  # before the stages, which could change their {in}
                     out = run_stages(part, raw, pwork, stages)
                     pins = record(out)  # condition 2: a part whose outputs lack a pin fails here, before any upload
+                    _charge_pilot(admission, pilot_ledger, pid, pins)  # V2-PK-006: kept native tokens against the pilot's token ceiling
                     _renew(claims, pid, "processed, before upload")
                     store.put_json(f"state/{pid}.json", dict(state, status="processed", updated=now()))
                     attempt = f"{claims.run[:12]}-{int(state.get('attempt', 0)):03d}"
@@ -2104,6 +2161,10 @@ def main(argv=None):
                    "entries have no lane (the sharded global dedup refuses such a queue)")
     q.add_argument("--registry", help="with --source-list: source_registry_v1.csv. A PILOT dataset's files are taken in list order until its "
                    "pilot_ceiling_bytes, a CORE pack is not cut, a pack whose status is not READY is refused (PK-009)")
+    q.add_argument("--pilot-ledger", help="the durable pilot ledger (JSON, shared by every queue build): a PILOT dataset's files are reserved in it once, "
+                   "so a second queue build cannot take the same ceiling again (V2-PK-006)")
+    q.add_argument("--allow-unadmitted", action="store_true", help="TEST AND SAMPLE ONLY: build a queue with no registry and no caps file, so with no admission "
+                   "digest. A worker refuses such a queue unless it is also given --allow-unadmitted")
     q.add_argument("--out", required=True)
     r = sub.add_parser("run")
     r.add_argument("--queue", required=True)
@@ -2113,6 +2174,9 @@ def main(argv=None):
     r.add_argument("--worker-class", required=True, choices=sorted(WORKER_CLASSES), help="the class of this worker "
                    "and store: every queue part must have it, or the run is refused")
     r.add_argument("--work", required=True, help="local scratch folder for downloads and stage outputs")
+    r.add_argument("--admission", help="the admission manifest made with the queue (default: <queue>.admission.json): every queue entry must carry its digest (V2-PK-005)")
+    r.add_argument("--pilot-ledger", help="the durable pilot ledger; kept native tokens of a PILOT part are charged in it against the dataset's token ceiling (V2-PK-006)")
+    r.add_argument("--allow-unadmitted", action="store_true", help="TEST AND SAMPLE ONLY: run a queue with no admission digest")
     r.add_argument("--idle-shutdown", type=float, default=DEFAULT_IDLE_SHUTDOWN)
     r.add_argument("--poll", type=float, default=30)
     r.add_argument("--on-idle", help="command to run when the run stops idle, e.g. a shutdown command")
@@ -2147,15 +2211,27 @@ def main(argv=None):
                 return 0
         try:
             other = []
-            src_list, src_sources = a.source_list, a.sources
+            src_list, src_sources, manifest = a.source_list, a.sources, None
+            if a.registry and not a.source_list:
+                ap.error("--registry needs --source-list")
+            if a.source_list and not a.allow_unadmitted:
+                if not a.registry or not a.lanes:
+                    raise QueueRefused("make-queue --source-list needs --registry and --lanes (the caps file): no admission, no queue "
+                                       "(V2-PK-005; --allow-unadmitted is for tests and samples only)")
             if a.registry:
-                if not a.source_list:
-                    ap.error("--registry needs --source-list")
-                src_list, src_sources = apply_registry(a.source_list, a.registry, a.pack, a.sources, a.out)
+                src_list, src_sources, manifest = apply_registry(a.source_list, a.registry, a.pack, a.sources, a.out, a.lanes, a.pilot_ledger)
+            elif a.sha256sums and not a.allow_unadmitted:
+                raise QueueRefused("make-queue --sha256sums has no registry to admit its shards: it needs --allow-unadmitted (samples only)")
             parts = (queue_from_sha256sums(a.sha256sums, a.worker_class, other) if a.sha256sums else
                      queue_from_source_list(src_list, a.pack, src_sources, a.split_bytes, None, a.piece_bytes))
             if a.lanes:
                 add_lanes(parts, source_lanes(a.lanes))
+            if manifest:
+                for p in parts:
+                    p["admission"] = manifest["digest"]
+                check_admission(parts, manifest)
+            else:
+                print("warning: --allow-unadmitted: this queue has no admission digest; a worker needs --allow-unadmitted too", file=sys.stderr)
         except QueueRefused as e:
             print(f"refused: {e}", file=sys.stderr)
             return 2
@@ -2179,6 +2255,10 @@ def main(argv=None):
         upload = check_upload_allow(spec_file.get("upload"))
         skip = check_upload_allow(spec_file.get("skip"), "skip", required=False)
         check_worker_class(read_queue(a.queue), a.worker_class, a.store, known_workers())  # before the store is opened
+        manifest = None
+        if not a.allow_unadmitted:
+            manifest = load_admission(a.admission or str(a.queue) + ".admission.json")
+            check_admission(read_queue(a.queue), manifest)  # V2-PK-005: the worker's own check, before anything is claimed
         commit = a.script_commit or script_commit_of()  # the done markers pin it (T02 R1 condition 2)
         if not HEX40.fullmatch(commit):
             raise ScriptCommitError(f"--script-commit {commit!r} is not a 40-character lowercase hex commit")
@@ -2203,7 +2283,7 @@ def main(argv=None):
         c = run(a.queue, open_store(a.store), stages, a.work, worker_class=a.worker_class, upload=upload, skip=skip,
                 record=lambda out: done_record(out, commit, expected), idle_shutdown=a.idle_shutdown, poll=a.poll, on_idle=a.on_idle, worker_id=a.worker_id,
                 claim_ttl=a.claim_ttl, part_retries=a.part_retries, download_attempts=a.download_attempts,
-                expected=expected, accept_unfingerprinted_done=a.accept_unfingerprinted_done)
+                expected=expected, accept_unfingerprinted_done=a.accept_unfingerprinted_done, admission=manifest, pilot_ledger=a.pilot_ledger)
     except (QueueRefused, StorePinsRefused, StoreIdentityRefused, WorkerBusy) as e:  # a queue line of another class, a done marker of other pins or identity, or a busy work folder
         print(f"refused: {e}", file=sys.stderr)
         return 2

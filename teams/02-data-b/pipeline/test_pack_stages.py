@@ -159,7 +159,7 @@ class PackStages(unittest.TestCase):
             work.mkdir(parents=True)
             queue = work / "q.jsonl"
             subprocess.run([sys.executable, "-I", "teams/02-data-b/pipeline/stream_v1.py", "make-queue", "--source-list", "teams/02-data-b/supply/source_list_v1_files.csv",
-                            "--pack", "ind-brx-sangraha-v", "--out", str(queue)], cwd=REPO, check=True, capture_output=True)
+                            "--pack", "ind-brx-sangraha-v", "--allow-unadmitted", "--out", str(queue)], cwd=REPO, check=True, capture_output=True)
             sample = work / "run#2 & co \\ \"x\"" / "verify_sample.json"   # characters a sed fill would break on
             sample.parent.mkdir()
             subprocess.run([sys.executable, "-I", "teams/01-data-a/pipeline/verify_sample.py", "plan", "--queue", str(queue), "--out", str(sample)],

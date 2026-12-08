@@ -280,7 +280,9 @@ order, but more row groups, so a different sha256 from the run below, which used
 
 ```bash
 python3 -I teams/02-data-b/pipeline/stream_v1.py make-queue --source-list teams/02-data-b/supply/source_list_v1_files.csv \
-    --pack ind-sa-fw2 --out out/r1/queue.jsonl
+    --pack ind-sa-fw2 --registry teams/02-data-b/registry/source_registry_v1.csv \
+    --lanes teams/02-data-b/supply/source_list_v1_caps_1t.csv --pilot-ledger out/r1/pilot_ledger.json --out out/r1/queue.jsonl
+# make-queue refuses a pack that is not admitted (V2-PK-005) and writes out/r1/queue.jsonl.admission.json; run checks its digest
 python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue out/r1/queue.jsonl --worker-class shared \
     --stages teams/02-data-b/pipeline/stages_fw2_part_nof2.json --store out/r1/corpus/shared --work out/r1/work \
     --worker-id r1-w1 --claim-ttl 20 --idle-shutdown 21 --poll 5

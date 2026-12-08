@@ -49,7 +49,7 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
       # one live process per worker id and work folder: a second one would share the claims and the folder (LD-001); stream_v1 also refuses it
       if [ -f "$LOG_DIR/$id.pid" ] && kill -0 "$(cat "$LOG_DIR/$id.pid")" 2>/dev/null; then echo "worker $id is already running (pid $(cat "$LOG_DIR/$id.pid")): not starting a second one; run '$0 stop' first" >&2; exit 2; fi
       extra=(); [ -n "${CLAIM_TTL:-}" ] && extra+=(--claim-ttl "$CLAIM_TTL"); [ -n "${IDLE_SHUTDOWN:-}" ] && extra+=(--idle-shutdown "$IDLE_SHUTDOWN"); [ "${DRY:-0}" = 1 ] && extra+=(--dry-run --show-commands)
-      nohup python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue "$QUEUE" --stages "$STAGES" --store "$STORE" --worker-class "$WORKER_CLASS" ${SCRIPT_COMMIT:+--script-commit "$SCRIPT_COMMIT"} --work "$work" --worker-id "$id" "${extra[@]}" > "$LOG_DIR/$id.log" 2>&1 &
+      nohup python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue "$QUEUE" --stages "$STAGES" --store "$STORE" --worker-class "$WORKER_CLASS" ${SCRIPT_COMMIT:+--script-commit "$SCRIPT_COMMIT"} ${PILOT_LEDGER:+--pilot-ledger "$PILOT_LEDGER"} ${ALLOW_UNADMITTED:+--allow-unadmitted} --work "$work" --worker-id "$id" "${extra[@]}" > "$LOG_DIR/$id.log" 2>&1 &
       echo $! > "$LOG_DIR/$id.pid"; echo "started $id pid $! (encoder threads $T)"
     done ;;
   stop)   for f in "$LOG_DIR"/*.pid; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null && echo "stopped $(basename "$f" .pid)" || true; done ;;
