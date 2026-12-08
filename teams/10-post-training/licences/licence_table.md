@@ -116,6 +116,7 @@ Three stages. Sets marked `excluded` stay in the table with the reason and are n
 | sft-chat-nemotron-if-v1 | [nvidia/Nemotron-Instruction-Following-Chat-v1](https://huggingface.co/datasets/nvidia/Nemotron-Instruction-Following-Chat-v1) | English / Chat, instruction following, JSON | GPT-OSS-120B (Apache-2.0), Qwen3-235B-A22B-Thinking-2507 (Apache-2.0), Qwen3-235B-A22B-Instruct-2507 (Apache-2.0) for chat split; structured-outputs split has unknown generator (exclude structured-outputs split) | ODC-By-1.0 (chat); CC-BY-4.0 (structured outputs) | TSAI reserves |
 | sft-chat-nemotron-if-v2 | [nvidia/Nemotron-SFT-Instruction-Following-Chat-v2](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Instruction-Following-Chat-v2) | English / Chat, instruction following | Kimi-K2-Thinking (Modified MIT), GLM-4.6 (MIT), Qwen3-235B-A22B-Thinking-2507 (Apache-2.0), GPT-OSS-120b (Apache-2.0), Kimi-K2-Instruct-0905 (Modified MIT), Qwen3-235B-A22B-Instruct-2507 (Apache-2.0) | ODC-By (card does not specify version) | TSAI reserves |
 | sft-chat-nemotron-chat-v4 | [nvidia/Nemotron-SFT-Instruction-Following-Chat-v4](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Instruction-Following-Chat-v4) | English / Chat, multi-turn instruction following, response-length control | Kimi-K2.6, Gemma4-E4B-it, Qwen3.5-397B-A17B (card; no per-split mapping) | OpenMDW-1.1 (card); prompts derived from WildChat-1M (ODC-By v1.0) and LMArena human-preference data | TSAI reserves |
+| sft-agentic-when2call | [nvidia/When2Call](https://huggingface.co/datasets/nvidia/When2Call) | English / Tool-calling decisions (call, ask a follow-up, decline, no tool) | Not stated on the card (synthetic; generation scripts in the NVIDIA/When2Call GitHub repo) | CC-BY-4.0 (card) | TSAI reserves |
 | sft-science-nemotron-science-v2 | [nvidia/Nemotron-SFT-Science-v2](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Science-v2) | English / Physics, biology, chemistry | GPT-OSS (Apache-2.0), Kimi-K2-Instruct (Modified MIT), DeepSeek-V3.2 (MIT), DeepSeek-V4-Pro (MIT) | CC-BY-SA-4.0 (attribution and share-alike obligations) | allowed (CC-BY-SA, attribution needed) |
 | sft-safety-indicguard | [l3cube-pune/IndicGuard](https://huggingface.co/datasets/l3cube-pune/IndicGuard) | 10 Indic languages + English reference | Google Translate API (Google, closed) + unnamed LLMs (unknown generator) | CC-BY-4.0 | excluded |
 | sft-safety-nemotron-guard-v3 | [nvidia/Nemotron-Safety-Guard-Dataset-v3](https://huggingface.co/datasets/nvidia/Nemotron-Safety-Guard-Dataset-v3) | English, Hindi + 10 other languages | Mixtral-8x22B (Apache-2.0) and Mixtral-8x7B (Apache-2.0), but uses Google Translate (Google, closed) and Llama/Nemotron jury (Llama licence) | CC-BY-4.0 | excluded |
@@ -857,6 +858,17 @@ Eighty-eight sets in the two stage tables are `excluded` (62 in Stage 1, 26 in S
 - **Generator model:** Kimi-K2.6, Gemma4-E4B-it, Qwen3.5-397B-A17B; no per-split model mapping
 - **Decision:** `TSAI reserves` (TSAI, 7 Dec 2026)
 - **Our opinion:** Training purpose: general chat and multi-turn instruction following. Records carry `metadata.train_turns_mask`, which selects the assistant turns to train on. 3,848,369 records, 80.69 GB. The Gemma4 terms on generated outputs have not been read. The release model card needs the OpenMDW-1.1 and ODC-By attribution lines.
+### `sft-agentic-when2call` — When2Call (train_sft)
+
+- **Stage:** SFT
+- **Set:** `sft-agentic-when2call`
+- **Language:** English / Tool-calling decisions (call, ask a follow-up, decline, no tool)
+- **Source:** [nvidia/When2Call](https://huggingface.co/datasets/nvidia/When2Call), `train/when2call_train_sft.jsonl` (15,000 rows; revision `0582f7749df63a96fdc3070932e83e72396ace53`, sha256 `3eb20258557513579995ff55c09fcc33fabf2cd2004dea49dc3a0ba9880e631c`)
+- **Licence:** CC-BY-4.0 (card, 8 Dec 2026), attribution needed
+- **Generator model:** not stated on the card (synthetic data; the generation scripts are in the NVIDIA/When2Call GitHub repository)
+- **Decision:** `TSAI reserves` (TSAI, 8 Dec 2026)
+- **Our opinion:** Training purpose: when to call a tool, ask for a missing input, say the tools cannot answer, or answer without tools. Rows are `tools` (JSON strings with description and parameter schema) and `messages`; in 1,043 sampled rows every answer is plain text, tool calls appear as `<TOOLCALL>[...]</TOOLCALL>` text in the preference file. The adapter keeps full schemas and turns such text into structured calls. The preference split is not used.
+
 ### `sft-science-nemotron-science-v2` — Nemotron-SFT-Science-v2
 
 - **Stage:** SFT
