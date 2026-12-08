@@ -929,7 +929,7 @@ CHUNK_ROWS = 32  # rows tokenised per `encode_batch` call (the Rust tokenizer sp
 def convert(
     set_id: str, rows: Iterable[dict], limit: int | None, tokenizer_path: str | None, first_index: int = 0, sink=None, progress=None,
     max_len: int | None = None, no_length_gate: bool = False, codec=None, allow_identity_skips: int | None = None,
-    heldout_families=None, no_heldout_registry: bool = False,
+    heldout_families=None, no_heldout_registry: bool = False, heldout_registry_sha256: str | None = None,
 ) -> tuple[list[str], dict]:
     """Convert up to `limit` selected rows. Returns (JSONL lines, manifest).
 
@@ -1155,7 +1155,8 @@ def convert(
     if codec is not None:
         manifest["codec"] = codec.provenance
     if heldout:
-        manifest["heldout_registry"] = {"keys": len(heldout), "sha256": heldout_hash, "excluded": heldout_excluded}
+        manifest["heldout_registry"] = {"keys": len(heldout), "sha256": heldout_hash, "excluded": heldout_excluded,
+                                        **({"registry_sha256": heldout_registry_sha256} if heldout_registry_sha256 else {})}
     elif codec is not None:
         manifest["heldout_registry"] = {"keys": 0, "sha256": None, "excluded": 0, "opt_out": True}
     return lines, manifest
@@ -1451,6 +1452,9 @@ def main() -> None:
     ap.add_argument("--progress", type=Path, help="rewrite this JSON file every few seconds with rows and bytes read")
     ap.add_argument("--heldout-families", type=Path,
                     help="file with one held-out problem family key per line, pf:<20 hex> (post_adapters.problem_family) or sha256:<64 hex> (the OCR2 handoff's problem_family_key): their rows are skipped and counted")
+    ap.add_argument("--heldout-registry", type=Path,
+                    help="a reviewed held-out family registry built by heldout_registry.py (OCR2 sha256 keys mapped to the converter's pf: keys); needs --heldout-registry-sha256")
+    ap.add_argument("--heldout-registry-sha256", help="the sha256 of --heldout-registry that a reviewer pinned; a different file is refused")
     ap.add_argument("--revisions-json", type=Path,
                     help="JSON with datasets.<hub id>.sha (see sft_v1_worklist.py fetch-hf): Hub reads use these commits, not main")
     a = ap.parse_args()
@@ -1461,6 +1465,14 @@ def main() -> None:
                           if v.get("sha")})
 
     heldout = ([l.strip() for l in a.heldout_families.read_text(encoding="utf-8").splitlines() if l.strip()] if a.heldout_families else None)
+    if a.heldout_registry_sha256 and not a.heldout_registry:
+        raise SystemExit("--heldout-registry-sha256 needs --heldout-registry")
+    if a.heldout_registry:
+        registry = _load("g10_heldout_registry", Path(__file__).resolve().parent / "heldout_registry.py")
+        try:
+            heldout = sorted(set(heldout or ()) | registry.load(a.heldout_registry, a.heldout_registry_sha256))
+        except registry.RegistryError as exc:
+            raise SystemExit(f"--heldout-registry: {exc}" + ("" if a.heldout_registry_sha256 else " (give --heldout-registry-sha256)")) from None
     meta = licence_row(a.set)
     check_allowed(meta)
     codec = None
@@ -1504,14 +1516,16 @@ def main() -> None:
     if a.roll_mb:
         sink = RollingSink(a.out, a.roll_mb)
         _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate, codec=codec,
-                               allow_identity_skips=a.allow_identity_skips, heldout_families=heldout, no_heldout_registry=a.no_heldout_registry)
+                               allow_identity_skips=a.allow_identity_skips, heldout_families=heldout, no_heldout_registry=a.no_heldout_registry,
+                               heldout_registry_sha256=a.heldout_registry_sha256)
         sink.close()
         manifest["parts"] = [p.name for p in sink.parts]
         manifest_path = Path(f"{a.out}.manifest.json")
     else:
         with open(a.out, "w", encoding="utf-8", newline="") as sink:
             _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate, codec=codec,
-                               allow_identity_skips=a.allow_identity_skips, heldout_families=heldout, no_heldout_registry=a.no_heldout_registry)
+                               allow_identity_skips=a.allow_identity_skips, heldout_families=heldout, no_heldout_registry=a.no_heldout_registry,
+                               heldout_registry_sha256=a.heldout_registry_sha256)
         manifest_path = Path(f"{a.out}.manifest.json")
     report(manifest["rows_scanned"], manifest["rows"])
     manifest["input"] = where
