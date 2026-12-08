@@ -24,8 +24,10 @@ describe the November batch job. For the streamed run, Team 2 builds the queue
 from the source file lists, [source registry](../02-data-b/registry/source_registry_v1.csv)
 and [lane caps](../02-data-b/supply/source_list_v1_caps_1t.csv). The sealed
 `queue.jsonl.admission.json` binds the admitted part records to the queue.
-The [shard pack table](shards/pack_table.json) supplies pack metadata. Actual
-pack selection, splits and source proportions come from the executed queue and
+The [shard pack table](shards/pack_table.json) supplies pack metadata.
+Registration in the cleaner and shard pack table alone is insufficient for
+production source admission or cleaning-quality acceptance. Actual pack
+selection, splits and source proportions come from the executed queue and
 committed store. See the [stream admission workflow](../02-data-b/pipeline/stream_v1.md#one-launch-makes-queue-admission-and-sample-audit-v3-pk-001-pk-002).
 
 Source converters write parts under `<train|heldout>/<pack_id>/` with
@@ -123,10 +125,13 @@ produces no drop report to join against them.
 
 [Shard-v1](shards/shard_format_v1.md) uses document-boundary shards with uint32
 token IDs and one appended EOS per document. The streamed template uses the
-top-1M indic3 dictionary and `supertok_enc` v2 in dictionary mode. Record the
-executed dictionary, encoder and byte-table hashes alongside the frozen p1536
-tokenizer identity. The expected tokenizer, dictionary and encoder hashes
-are in the [worker pins](../02-data-b/pipeline/pins_v1.json).
+top-1M indic3 dictionary and `supertok_enc` v2 in dictionary mode.
+The [production shard stage](../02-data-b/pipeline/stages_top1m_v14.json)
+configures a vocabulary size of 1,287,967, EOS ID `130822` and 12 forced
+placeholder rows starting at ID `1131072`. Record the executed dictionary,
+encoder and byte-table hashes alongside the frozen p1536 tokenizer identity.
+The expected tokenizer, dictionary and encoder hashes are in the
+[worker pins](../02-data-b/pipeline/pins_v1.json).
 
 Manifest token totals include EOS. Report content tokens separately when
 available. G9 bits-per-byte uses `n_raw_bytes`, the UTF-8 byte length of the
@@ -160,6 +165,8 @@ store without a `drop_list` setting for this configuration.
 | Validation and mixture | SS / VP | Actual split coverage, independent B4 leakage evidence and D4 mixture status recorded |
 | Delivery and acceptance | VP | Store location, artifact hashes and access instructions recorded with the complete S3-verified finish receipt |
 
+The [November batch-run evidence from AD](data_card_v1_sections_aneeshads.md)
+was recorded in #1262. Its measurements belong to the November batch job.
 Keep sample, preflight and rehearsal measurements tied to their own runs.
 The card carries paths, IDs, counts and hashes. Document text, Parquet,
 token binaries and model weights stay in job storage. Final readiness
