@@ -866,9 +866,36 @@ def allocation_identity(places, packs, split_bytes, piece_bytes):
     import hashlib
     packs = set(packs)
     rows = sorted((n, pos, tot) for n, (pos, tot) in places.items() if _pack_of(n) in packs)
-    return {"rule": ALLOCATION_RULE, "split_bytes": split_bytes, "piece_bytes": piece_bytes, "shard_block": SHARD_BLOCK,
-            "subpart_rule": SUBPART_RULE, "piece_rule": PIECE_RULE, "packs": sorted(packs), "parts_in_catalog": len(rows),
-            "catalog_sha256": hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()}
+    policy = {"rule": ALLOCATION_RULE, "split_bytes": split_bytes, "piece_bytes": piece_bytes, "shard_block": SHARD_BLOCK,
+              "subpart_rule": SUBPART_RULE, "piece_rule": PIECE_RULE}
+    per_pack = {}
+    for pk in sorted(packs):   # V4-PK-009: one identity per pack, independent of which other packs or files the queue holds
+        prows = [r for r in rows if _pack_of(r[0]) == pk]
+        per_pack[pk] = dict(policy, pack=pk, parts_in_catalog=len(prows),
+                            catalog_sha256=hashlib.sha256(json.dumps(prows, separators=(",", ":")).encode()).hexdigest())
+    return dict(policy, packs=sorted(packs), parts_in_catalog=len(rows), per_pack=per_pack,
+                catalog_sha256=hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest())
+
+
+class StoreAllocationRefused(ValueError):
+    """The store already holds parts numbered under another allocation (splitter policy or catalog) for the same pack (V4-PK-009)."""
+
+
+def bind_allocation_namespace(store, manifest):
+    """V4-PK-009: bind each pack's immutable allocation identity to the OUTPUT STORE before any claim or stage. The first run writes
+    allocation/<pack>.json (put-if-absent); a later run with another identity for that pack is refused, because the two numberings would
+    put different parts on the same canonical shard ids. Same policy and catalog, any queue subset, share the record and resume as before."""
+    per_pack = ((manifest or {}).get("allocation") or {}).get("per_pack") or {}
+    for pack in sorted(per_pack):
+        key = f"allocation/{pack}.json"
+        mine = per_pack[pack]
+        if store.put_json_if_absent(key, mine):
+            continue
+        got = store.get_json(key)
+        if got != mine:
+            diff = sorted(k for k in set(got) | set(mine) if got.get(k) != mine.get(k))
+            raise StoreAllocationRefused(f"the store already numbers pack {pack} under another allocation (differs in: {', '.join(diff)}): "
+                                         "a changed splitter policy or catalog needs a NEW store (corpus generation), or the original policy")
 
 
 def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None, pilot_ledger=None):
@@ -2316,6 +2343,8 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
     check_worker_class(read_queue(queue_path), worker_class, spec, known)  # before the store is read or written
     if _locks is not None:
         _locks.enter_context(work_lock(work, _run_id))  # LD-001: one live process per work folder (WorkerBusy)
+    if admission is not None:
+        bind_allocation_namespace(store, admission)   # V4-PK-009: before any claim, download or stage
     claims = Claims(store, worker_id or _work_worker_id(work), claim_ttl, log=log, run=_run_id)
     fp_cache = {}
     dl = dict(download_opts or {}, attempts=download_attempts)
