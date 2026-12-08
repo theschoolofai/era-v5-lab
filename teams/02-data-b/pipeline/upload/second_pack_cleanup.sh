@@ -1,0 +1,98 @@
+# Step 5 of run_second_pack.sh as functions (PK-007, rewritten for V2-PK-008). Sourced; needs log(). Works on bash 3.2.
+# Cleanup is governed by an explicit record in each run folder, never by folder order or mtime alone:
+#   LEASE   "pid host epoch", written by acquire_run_lease at the start of a run, removed when the run ends. A run is ACTIVE while its LEASE
+#           names a live process here (or another host: unknown, so kept). A legacy RUNNING file also means ACTIVE. An unreadable LEASE is ACTIVE.
+#   STATE   "done <epoch>" or "failed <epoch> <rc>", written when the run ends. A folder with no STATE is UNKNOWN and is never touched.
+# Only a run whose STATE is failed, whose retention interval has expired and that holds no live lease can be pruned, and only its work/ and
+# queue.jsonl.all (the store and logs stay). The current run is never pruned. The count (KEEP_FAILED_RUNS) and the byte ceiling
+# (MAX_FAILED_KB) both apply to eligible runs only: a young or active run is never deleted to meet them (a warning is logged instead).
+# Fencing: the pruner takes <run>/.prune.lock (mkdir is atomic), checks the lease again under the lock, and moves work/ aside before deleting;
+# acquire_run_lease writes its LEASE first and then refuses if a .prune.lock exists, so one of the two always sees the other.
+#   KEEP_FAILED_RUNS (default 2)  RETENTION_SECS (default 604800 = 7 days)  MAX_FAILED_KB (default 209715200 = 200 GB)  RESERVE_KB (default 104857600 = 100 GB)
+_now() { date +%s; }
+_state_word() { local w; if [ -f "$1/STATE" ]; then read -r w _ < "$1/STATE" || true; fi; echo "${w:-}"; }
+_state_epoch() { local w e; if [ -f "$1/STATE" ]; then read -r w e _ < "$1/STATE" || true; fi; echo "${e:-0}"; }
+_write_state() {  # _write_state RUN_DIR WORD [RC]: atomic
+  printf '%s %s %s\n' "$2" "$(_now)" "${3:-0}" > "$1/STATE.tmp.$$" && mv -f "$1/STATE.tmp.$$" "$1/STATE"
+}
+
+lease_live() {  # lease_live RUN_DIR -> 0 when the run may still be working (or we cannot tell)
+  local d=$1 pid host
+  if [ -e "$d/RUNNING" ]; then return 0; fi
+  if [ ! -e "$d/LEASE" ]; then return 1; fi
+  if ! read -r pid host _ < "$d/LEASE" || [ -z "$pid" ] || [ -z "$host" ]; then return 0; fi
+  if [ "$host" != "$(hostname)" ]; then return 0; fi
+  kill -0 "$pid" 2>/dev/null
+}
+
+acquire_run_lease() {  # acquire_run_lease RUN_DIR [PID]: call at the start of a run; fails when a pruner holds the folder
+  local d=$1 pid=${2:-$$}
+  mkdir -p "$d"
+  printf '%s %s %s\n' "$pid" "$(hostname)" "$(_now)" > "$d/LEASE.tmp.$$" && mv -f "$d/LEASE.tmp.$$" "$d/LEASE"
+  rm -f "$d/STATE"                                   # a run that starts again is no longer finished
+  if [ -d "$d/.prune.lock" ]; then rm -f "$d/LEASE"; log "refused: $d is being pruned by another process"; return 1; fi
+}
+
+require_headroom() {  # require_headroom DIR NEED_KB: refuse to start when free space minus RESERVE_KB cannot hold the run
+  local free; free=$(df -Pk "$1" | awk 'NR==2{print $4}')
+  if [ "$free" -lt $(( $2 + ${RESERVE_KB:-104857600} )) ]; then log "refused: $((free / 1024 / 1024)) GB free in $1, need $(( $2 / 1024 / 1024 )) GB plus the reserve"; return 1; fi
+}
+
+_prune_one() {  # _prune_one RUN_DIR -> 0 when pruned, 1 when skipped under the lock
+  local d=$1
+  if ! mkdir "$d/.prune.lock" 2>/dev/null; then return 1; fi
+  if [ -n "${CLEANUP_TEST_HOOK_AFTER_LOCK:-}" ]; then eval "$CLEANUP_TEST_HOOK_AFTER_LOCK" "$d"; fi   # test seam: a run starts between check and delete
+  if lease_live "$d" || [ "$(_state_word "$d")" != failed ]; then rmdir "$d/.prune.lock"; log "kept $d: it became active or is no longer failed"; return 1; fi
+  mv "$d/work" "$d/work.pruning.$$" 2>/dev/null || true
+  rm -rf "$d/work.pruning.$$" "$d/queue.jsonl.all"
+  rmdir "$d/.prune.lock"
+  log "pruned recovery inputs of failed run $d"
+}
+
+cleanup_run() {  # cleanup_run RC WORK_ROOT QUEUE_ALL OUT_BASE
+  local rc=$1 work=$2 queue_all=$3 out_base=${4%/} keep=${KEEP_FAILED_RUNS:-2} ttl=${RETENTION_SECS:-604800} maxkb=${MAX_FAILED_KB:-209715200}
+  if [ "$rc" -eq 0 ]; then
+    rm -rf "$work" "$queue_all"
+    _write_state "$out_base" done 0; rm -f "$out_base/LEASE"
+    return 0
+  fi
+  _write_state "$out_base" failed "$rc"; rm -f "$out_base/LEASE"
+  log "exit code $rc: kept $work and $queue_all for recovery (bounded: $keep failed runs, $((maxkb / 1024 / 1024)) GB, retention ${ttl}s)"
+  local runs_dir; runs_dir=$(dirname "$out_base")
+  local d n=0 now total_kb=0 kb; now=$(_now)
+  # failed runs with no live lease, newest failure first (by the epoch in STATE); the current run is rank 1 and is never pruned
+  local list; list=$(for d in "$runs_dir"/*/; do
+      d=${d%/}
+      if [ "$(_state_word "$d")" = failed ] && [ -d "$d/work" ] && ! lease_live "$d"; then echo "$(_state_epoch "$d") $d"; fi
+    done | sort -rn)
+  local epoch
+  # pass 1: oldest eligible first, to apply the byte ceiling afterwards
+  local victims=() all=()
+  while read -r epoch d; do
+    [ -n "$d" ] || continue
+    n=$((n + 1)); kb=$(du -sk "$d/work" | cut -f1); total_kb=$((total_kb + kb)); all+=("$epoch $d $kb")
+    [ "$d" = "$out_base" ] && continue
+    [ $((now - epoch)) -ge "$ttl" ] || continue
+    if [ "$n" -gt "$keep" ]; then victims+=("$d"); fi
+  done <<EOF
+$list
+EOF
+  local v
+  for v in ${victims[@]+"${victims[@]}"}; do
+    _prune_one "$v" || continue
+    total_kb=$((total_kb - $(printf '%s\n' "${all[@]}" | awk -v d="$v" '$2==d{print $3}')))
+  done
+  # byte ceiling: expired failed runs, oldest first, beyond the count budget too
+  if [ "$total_kb" -gt "$maxkb" ]; then
+    local i x
+    for ((i=${#all[@]}-1; i>=0; i--)); do
+      [ "$total_kb" -gt "$maxkb" ] || break
+      set -- ${all[$i]}; epoch=$1; d=$2; kb=$3
+      [ "$d" = "$out_base" ] && continue
+      [ -d "$d/work" ] || continue
+      [ $((now - epoch)) -ge "$ttl" ] || continue
+      if _prune_one "$d"; then total_kb=$((total_kb - kb)); fi
+    done
+    if [ "$total_kb" -gt "$maxkb" ]; then log "WARNING: failed-run inputs hold $((total_kb / 1024 / 1024)) GB, over the ceiling; none of the rest is eligible yet (young, active or the current run)"; fi
+  fi
+}

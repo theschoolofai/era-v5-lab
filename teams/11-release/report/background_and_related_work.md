@@ -69,7 +69,7 @@ How to fill it:
 | Opening and the previous lab | Release | `report/report_outline.md` (the V4 run report as the model for the shape) | Release: yes |
 | Training data | Data A | [text: waiting for Data A] | Data A: no |
 | Tokenizer | Tokenizer | `report/report_outline.md` (claim table: the frozen tokenizer p1536, approved at Gate 3) | Tokenizer: no |
-| The model | Architecture, KE2 | Waits until TSAI publishes the model design ([TSAI review on #1023](https://github.com/theschoolofai/era-v5-lab/pull/1023#pullrequestreview-6103258935)) | Architecture: no; KE2: no |
+| The model | Architecture, KE2 | Waits until TSAI publishes the model design ([TSAI review on #1023](https://github.com/theschoolofai/era-v5-lab/pull/1023#pullrequestreview-6103258935)) | Architecture: yes (placeholder only); KE2: no |
 | Post-training | Post-training | `release/public_repo/PLAN.md` (what the Post-training folder holds) | Post-training: no |
 | Position of this work | Release | Written last | Release: no |
 

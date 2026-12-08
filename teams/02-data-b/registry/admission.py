@@ -1,0 +1,135 @@
+"""Source admission (V2-PK-005): one per-pack manifest, made at queue time and checked again by every worker.
+
+A pack is admitted only when ALL of these hold; anything else is refused (there is no default-allow):
+  registry   the dataset row is active=yes, status READY (route registered), decision CORE or PILOT, with a licence note
+             (the terms receipt already accepted for the source is reused, never asked for again);
+  lanes      the pack has a row in the caps file (source_list_v1_caps_1t.csv) with queued=yes and cap_tokens_b > 0;
+  files      every file row has a 40-hex revision, a 64-hex sha256 and a url; a concrete registry revision_pin must be
+             the file's revision (the placeholder REQUIRED_BEFORE_INGESTION is satisfied by the file list's own pin);
+  stage      the registry names a stage.
+Zero rows, a zero cap, active=no, HELD, reserve, evaluation-only and unknown packs are refused.
+
+The manifest lists, per admitted pack, the dataset, ceilings and the file-list digest; `digest` is the sha256 of the
+canonical JSON of that table. make-queue writes it next to the queue and puts the digest in every queue entry; a worker
+refuses an entry whose digest is missing or differs, or whose pack is not in the manifest (check_queue).
+"""
+import csv
+import hashlib
+import json
+import re
+
+SCHEMA = "admission-v1"
+PLACEHOLDER = "REQUIRED_BEFORE_INGESTION"
+HEX40, HEX64 = re.compile(r"[0-9a-f]{40}"), re.compile(r"[0-9a-f]{64}")
+
+
+class AdmissionRefused(ValueError):
+    pass
+
+
+def _canon(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"))
+
+
+def digest_of(packs):
+    return hashlib.sha256(_canon(packs).encode("utf-8")).hexdigest()
+
+
+def _csv(path):
+    with open(path, encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def _lanes(caps_csv):
+    return {r["pack_id"]: r for r in _csv(caps_csv) if r.get("pack_id")}
+
+
+def _owners(registry_csv):
+    out = {}
+    for r in _csv(registry_csv):
+        for p in (x.strip() for x in (r.get("packs") or "").split(";")):
+            if p:
+                out[p] = r
+    return out
+
+
+def build(registry_csv, caps_csv, rows, ceilings=None):
+    """The admission manifest for the file-list `rows` (dicts with pack_id, revision, sha256, url, path, bytes).
+    `ceilings` {pack: byte ceiling or None} comes from the pilot cut. Raises AdmissionRefused naming every problem."""
+    owners, lanes = _owners(registry_csv), _lanes(caps_csv)
+    by_pack = {}
+    for r in rows:
+        by_pack.setdefault(r["pack_id"], []).append(r)
+    problems, packs = [], {}
+    for p, files in sorted(by_pack.items()):
+        reg, lane = owners.get(p), lanes.get(p)
+        why = []
+        if reg is None:
+            why.append("not in the registry")
+        else:
+            if (reg.get("active") or "").strip().lower() != "yes":
+                why.append(f"dataset {reg['dataset_id']} is active={reg.get('active')!r}")
+            if reg.get("status") != "READY":
+                why.append(f"registry status {reg.get('status')}")
+            if reg.get("decision") not in ("CORE", "PILOT"):
+                why.append(f"decision {reg.get('decision')} is not CORE or PILOT")
+            if not (reg.get("licence_note") or "").strip():
+                why.append("no licence note (terms receipt)")
+            if not (reg.get("recommended_stage") or "").strip():
+                why.append("no stage")
+        if lane is None:
+            why.append("no row in the caps file")
+        else:
+            if (lane.get("queued") or "").strip().lower() != "yes":
+                why.append(f"caps file says queued={lane.get('queued')!r}")
+            try:
+                cap = float((lane.get("cap_tokens_b") or "").strip())
+            except ValueError:
+                cap = None
+            if cap is None or not cap > 0:
+                why.append(f"cap_tokens_b is {lane.get('cap_tokens_b')!r} (a nonzero cap is required)")
+        pin = (reg or {}).get("revision_pin", "").strip()
+        for f in files:
+            if not HEX40.fullmatch(f.get("revision") or ""):
+                why.append(f"file {f.get('path')}: revision is not 40 hex")
+                break
+            if not HEX64.fullmatch(f.get("sha256") or ""):
+                why.append(f"file {f.get('path')}: sha256 is not 64 hex")
+                break
+            if not (f.get("url") or "").strip():
+                why.append(f"file {f.get('path')}: no url")
+                break
+            if pin and pin != PLACEHOLDER and pin != f["revision"]:
+                why.append(f"file {f.get('path')}: revision {f['revision'][:12]} is not the registry pin {pin[:12]}")
+                break
+        if why:
+            problems.append(f"pack {p}: " + "; ".join(why))
+            continue
+        packs[p] = {"dataset_id": reg["dataset_id"], "decision": reg["decision"], "stage": reg["recommended_stage"],
+                    "cap_tokens_b": float(lane["cap_tokens_b"]), "lane": lane.get("lane", ""),
+                    "ceiling_bytes": (ceilings or {}).get(p),
+                    "ceiling_tokens": int(reg["pilot_ceiling_tokens"]) if reg["decision"] == "PILOT" and (reg.get("pilot_ceiling_tokens") or "").isdigit() else None,
+                    "files": len(files), "file_list_sha256": hashlib.sha256(_canon(sorted((f["path"], f["sha256"], f["revision"]) for f in files)).encode()).hexdigest()}
+    if problems:
+        raise AdmissionRefused("admission refused: " + " | ".join(problems))
+    if not packs:
+        raise AdmissionRefused("admission refused: no pack in the queue request (an empty plan downloads nothing)")
+    return {"schema": SCHEMA, "packs": packs, "digest": digest_of(packs)}
+
+
+def load(path):
+    m = json.loads(open(path, encoding="utf-8").read())
+    if not isinstance(m, dict) or m.get("schema") != SCHEMA or digest_of(m.get("packs")) != m.get("digest"):
+        raise AdmissionRefused(f"{path} is not an admission manifest with a matching digest")
+    return m
+
+
+def check_queue(queue, manifest, pack_of):
+    """Every queue entry carries manifest['digest'] and names an admitted pack; `pack_of(part_id)` gives the pack."""
+    for p in queue:
+        if p.get("admission") != manifest["digest"]:
+            raise AdmissionRefused(f"part {p.get('part')}: admission digest {str(p.get('admission'))[:12]!r} is not the manifest's "
+                                   f"{manifest['digest'][:12]}; make the queue again with make-queue (a queue with no digest is refused)")
+        pack = pack_of(p["part"])
+        if pack not in manifest["packs"]:
+            raise AdmissionRefused(f"part {p['part']}: pack {pack} is not admitted by the manifest")

@@ -102,6 +102,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import pack_table  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "pipeline"))
+import byte_table  # noqa: E402
 import provenance  # noqa: E402
 import shard_writer  # noqa: E402
 import verify_shards  # noqa: E402
@@ -134,8 +136,9 @@ FILE = re.compile(r"(?P<pack>.+)-(?P<split>[^-]+)-(?P<n>\d{6})\.(bin|idx\.npy|do
 def settings_of(a):
     """What every shard of one --out must share; a rerun with other settings is refused."""
     return {"tokens": a.tokens or 2 ** 26, "dataset_version": a.dataset_version or "test",
-            "tokenizer_sha256": shard_writer.sha(a.tokenizer), "split": a.split, "provenance": a.provenance,
-            "f2": provenance.F2_NOT_RUN if a.no_f2 else "run",
+            "tokenizer_sha256": shard_writer.sha(Path(a.dictionary) / "tokenizer_p1536.json") if a.dictionary else shard_writer.sha(a.tokenizer),
+            # dictionary mode: the dictionary and the encoder binary are pins of their own (tokenizer_sha256 above is the p1536 file inside the dictionary)
+            **({"dictionary_sha256": a.spec.tokenizer_sha256, "encoder_sha256": verify_shards.encoder_binary_sha(a.encoder)} if a.dictionary else {}), "split": a.split, "provenance": a.provenance, "f2": "not run by decision" if a.no_f2 else "run",
             "validation_fraction": a.validation_fraction, "validation_seed": a.validation_seed,
             "first_shard": a.first_shard, "max_shards": a.max_shards,
             "vocab_size": a.spec.vocab_size, "eos_id": a.spec.eos_id, "special_start": a.spec.special_start,
@@ -261,8 +264,7 @@ def child_context():
 def write_one(path, a, row, index):
     """Run shard_writer on one part, its first shard numbered index, in a process of its own (in this one with
     a.in_process). Returns ([manifest, ...], None, peak MiB), (NoShard, None, peak MiB) or (None, why it stopped, peak MiB)."""
-    argv = ["--input", str(path), "--manifest", str(a.manifest), *(["--no-f2"] if a.no_f2 else []),
-            "--tokenizer", str(a.tokenizer), "--out", str(a.out),
+    argv = ["--input", str(path), "--manifest", str(a.manifest), *(["--dictionary", str(a.dictionary), "--threads", str(a.threads)] + (["--encoder", str(a.encoder)] if a.encoder else []) + (["--rt-check"] if a.rt_check else []) + byte_table.argv(a) if a.dictionary else ["--tokenizer", str(a.tokenizer)]), *(["--no-f2"] if a.no_f2 else []), "--out", str(a.out),
             "--language", row["language"], "--script", row["script"], "--domain", row["domain"], "--lane", row["lane"],
             "--index", str(index), *(["--max-shards", str(a.max_shards)] if a.max_shards else []), *verify_shards.spec_argv(a.spec)]
     if "license" in row:  # a table with licences (pack_table.LICENCE): both go into the manifest
@@ -325,9 +327,12 @@ def verify_written(a, summary):
         return []
     if a.provenance == "streaming":  # no run manifest: the parts are under --input, and F2's set is the pinned one
         problems, _ = verify_shards.verify(a.out, None, a.tokenizer, a.pack_table, summary, spec=a.spec,
-                                           final=a.input, f2_set="" if a.no_f2 else provenance.f2_pin())
+                                           final=a.input, f2_set="" if a.no_f2 else provenance.f2_pin(), dictionary=a.dictionary, encoder=a.encoder, threads=a.threads,
+                                           byte_table_folder=a.byte_table, byte_table_sha256=a.byte_table_sha256,
+                                           require_lineage=a.require_lineage)
     else:
-        problems, _ = verify_shards.verify(a.out, a.manifest, a.tokenizer, a.pack_table, summary, spec=a.spec)
+        problems, _ = verify_shards.verify(a.out, a.manifest, a.tokenizer, a.pack_table, summary, spec=a.spec, dictionary=a.dictionary, encoder=a.encoder, threads=a.threads,
+                                           byte_table_folder=a.byte_table, byte_table_sha256=a.byte_table_sha256, require_lineage=a.require_lineage)
     by_part = {}
     for problem in problems:
         name = next((n for sid, n in written.items() if problem.startswith(sid + ": ")), None)
@@ -349,9 +354,13 @@ def main(argv=None):
     ap.add_argument("--input", type=Path, required=True, help="<input>/<split>/<pack>/<part>.parquet: the run's final folder (full chain), a streaming worker's F2 output, or with "
                          "--no-f2 its clean job's output")
     ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
-    ap.add_argument("--no-f2", action="store_true",
-                    help="streaming only: --input is the clean job's output (F2 not run by decision); the folder records it")
-    ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json (production: G3's frozen p1536)")
+    ap.add_argument("--tokenizer", type=Path, help="the tokenizer.json (production p1536: G3's frozen file); exactly one of --tokenizer and --dictionary")
+    ap.add_argument("--dictionary", type=Path, help="top-1M dictionary directory; --tokenizer-sha256 is then its dictionary_sha256")
+    ap.add_argument("--encoder", type=Path, help="supertok_enc binary (dictionary mode)")
+    ap.add_argument("--threads", type=int, default=8, help="encoder threads per writer process (dictionary mode)")
+    byte_table.add_arguments(ap)
+    ap.add_argument("--no-f2", action="store_true", help="streaming mode: F2 was not run, by decision; --input is the clean job's output folder")
+    ap.add_argument("--rt-check", action="store_true", help="dictionary mode, encoder v2: the Rust encoder checks the decode round trip itself (needs the v2 binary)")
     verify_shards.add_spec_arguments(ap)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--pack", action="append", default=[], help="only this pack (repeatable)")
@@ -366,6 +375,8 @@ def main(argv=None):
                     help="the share of each heldout part's docs in its validation shards, a fixed-seed slice (default 1: all)")
     ap.add_argument("--validation-seed", type=int, default=shard_writer.VALIDATION_SEED,
                     help=f"the seed of that slice (default {shard_writer.VALIDATION_SEED})")
+    ap.add_argument("--require-lineage", action="store_true",
+                    help="the release profile: verify_shards.py refuses a sample metadata file without the lineage columns (audit V2, PA-003); not part of the run's settings")
     ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer whose sha256 is not --tokenizer-sha256")
     ap.add_argument("--dataset-version", help="every manifest's dataset_version (e.g. sample, corpus-v1); required unless --any-tokenizer")
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
@@ -379,6 +390,16 @@ def main(argv=None):
                          "'verified' in the summary is then null")
     a = ap.parse_args(argv)
     a.spec = verify_shards.spec_from_args(a)
+    if bool(a.tokenizer) == bool(a.dictionary):
+        sys.exit("run_shards: give exactly one of --tokenizer and --dictionary")
+    problem = byte_table.arguments_problem(a)
+    if problem:
+        sys.exit(f"run_shards: {problem}. Nothing was written")
+    if a.dictionary:   # a wrong pin or a changed table fails here, once, not in every part
+        try:
+            byte_table.ByteTable.load(a.byte_table, a.byte_table_sha256, a.spec.vocab_size)
+        except byte_table.ByteTableError as e:
+            sys.exit(f"run_shards: {e}. Nothing was written")
     a.provenance = provenance.mode_of(a.input, a.manifest)  # streaming when --input is not <run>/final
     if a.no_f2 and a.provenance != "streaming":
         sys.exit(f"run_shards: --no-f2 works only in streaming mode; {a.input} is the run's final folder. Nothing was written")

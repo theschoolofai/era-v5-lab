@@ -40,6 +40,7 @@ Config keys (paths are relative to the config file):
 from __future__ import annotations
 
 import copy
+import functools
 import hashlib
 import importlib
 import inspect
@@ -76,7 +77,7 @@ FIXTURE_MARKER_VALUE = "FIXTURE_NOT_A_G5_ARTIFACT"
 CHECKPOINT_FORMATS = ("g5_train_week2_pt", "state_dict_safetensors")
 SPECIAL_NAMES = ("pad", "end_of_turn", "end_of_sequence", "im_start")
 TOP_KEYS = {"mode", "g5", "checkpoint", "run_folder", "ke2", "tokenizer", "special_tokens", "trainable", "probe",
-            "fixture_overrides", "notes"}
+            "fixture_overrides", "notes", "native"}
 G5_FILES_REQUIRED = ("harness/week2/model.py", "harness/week2/config.py", "harness/week2/artifacts.py",
                      "harness/train_week2.py")
 
@@ -442,7 +443,33 @@ class Bundle:
     render_mod: Any
     device: str = "cpu"
     kv_cache: bool = False  # sample() through g5_decode (KV cache) instead of re-forwarding the whole sequence
+    native: Any = None  # native_protocol.NativeProtocol: prompts through the SFT codec, padded head columns cut (PT-002)
     _template: Any = field(default=None, repr=False)
+
+    @property
+    def valid_vocab(self) -> int | None:
+        """Width of the real vocabulary when a native protocol is attached (the head has more, padded-only, columns)."""
+        return None if self.native is None else self.native.valid_vocab_size
+
+    def _restrict(self, logits: torch.Tensor) -> torch.Tensor:
+        return logits if self.native is None else self.native.restrict(logits)
+
+    def attach_native(self, protocol) -> "Bundle":
+        """Make the native protocol this bundle's prompt encoder and vocabulary. Every marker and stop id must be the
+        id the model's special-token map names, and every special id must be a real (not padded-only) id."""
+        sp = self.special["tokens"]
+        want = {"end_of_turn": "<|im_end|>", "end_of_sequence": "<|endoftext|>", "im_start": "<|im_start|>"}
+        for name, marker in want.items():
+            if protocol.markers.get(marker) != sp[name]["id"]:
+                raise ArtifactError(f"native marker {marker} is id {protocol.markers.get(marker)}, "
+                                    f"special_tokens.{name} is {sp[name]['id']}")
+        if protocol.valid_vocab_size > self.spec["vocab_size"]:
+            raise ArtifactError(f"native valid vocabulary {protocol.valid_vocab_size} exceeds the head width {self.spec['vocab_size']}")
+        if any(i >= protocol.valid_vocab_size for i in [self.special["pad_id"], *self.special["stop_ids"]]):
+            raise ArtifactError("a special id lies in the padded-only part of the vocabulary")
+        self.native = protocol
+        self.manifest["native"] = protocol.identity()
+        return self
 
     # forward -------------------------------------------------------------------------------------
     def check_batch(self, ids: torch.Tensor, valid: torch.Tensor):
@@ -465,7 +492,7 @@ class Bundle:
         out = self.model(ids.to(self.device), valid.to(self.device))  # return_mtp=False -> main head tensor
         if not isinstance(out, torch.Tensor) or out.shape != (*ids.shape, self.spec["vocab_size"]):
             raise RuntimeError(f"G5 forward returned {type(out)} {getattr(out, 'shape', None)}, expected [B,T,V]")
-        return out
+        return self._restrict(out)
 
     __call__ = forward
 
@@ -480,7 +507,7 @@ class Bundle:
         out = head_logits(self.model, h)
         if not isinstance(out, torch.Tensor) or out.shape != (*h.shape[:-1], self.spec["vocab_size"]):
             raise RuntimeError(f"G5 head returned {type(out)} {getattr(out, 'shape', None)}, expected [..., V]")
-        return out
+        return self._restrict(out)
 
     # labels --------------------------------------------------------------------------------------
     @staticmethod
@@ -502,16 +529,20 @@ class Bundle:
     # chat format ---------------------------------------------------------------------------------
     def encode_generation_prefix(self, messages: list[dict], effort: str = "4k") -> list[int]:
         """G10 chat_template.jinja with add_generation_prompt=True, encoded with marker IDs kept."""
+        env = _load_template_env(Path(self.render_mod.__file__).parent)
         if self._template is None:
             # the serving environment (transformers / vLLM): plain jinja2 cannot render tool-call history
-            self._template = _load_template_env(Path(self.render_mod.__file__).parent).compile_template(
-                self.template_path.read_text(encoding="utf-8"))
-        # render.py rejects marker text inside content and must agree with the template on the closed transcript.
+            self._template = env.compile_template(self.template_path.read_text(encoding="utf-8"))
+        # PT-012: every render goes through render_template, the canonical wrapper (payload-marker check, normalised arguments and tool
+        # results), never the raw template. render.py must agree with it on the closed transcript.
         closed = self.render_mod.render(messages, effort=effort)
-        if self._template.render(messages=messages, effort=effort, add_generation_prompt=False) != closed:
+        if env.render_template(self._template, messages, effort=effort, add_generation_prompt=False) != closed:
             raise ValueError("chat_template.jinja and render.py disagree on this transcript")
-        text = self._template.render(messages=messages, effort=effort, add_generation_prompt=True)
-        ids = self.artifacts.encode(text)  # G5: refuses any encoding that does not reproduce the UTF-8 exactly
+        text = env.render_template(self._template, messages, effort=effort, add_generation_prompt=True)
+        if self.native is not None:  # the SFT codec: same dictionary, encoder and splicer as training data
+            ids = self.native.encode(text)
+        else:  # fixture and legacy route only: tokenizer JSON (build_policy_and_codec refuses it for a real run)
+            ids = self.artifacts.encode(text)  # G5: refuses any encoding that does not reproduce the UTF-8 exactly
         im_start = self.special["tokens"]["im_start"]["id"]
         if ids.count(im_start) != text.count(self.special["tokens"]["im_start"]["token"]):
             raise ValueError("im_start marker did not encode atomically")
@@ -522,7 +553,8 @@ class Bundle:
         return ids
 
     def _assistant_tail(self) -> list[int]:
-        return self.artifacts.encode("<|im_start|>assistant\n")
+        return self.native.encode("<|im_start|>assistant\n") if self.native is not None \
+            else self.artifacts.encode("<|im_start|>assistant\n")
 
     def completion_bytes(self, ids: list[int]) -> bytes:
         """Exact bytes from the KE2 raw table; markers are kept (no skip_special_tokens)."""
@@ -563,7 +595,7 @@ class Bundle:
         if self.kv_cache:
             import g5_decode  # noqa: PLC0415  rl-loop/g5_decode.py
             return g5_decode.sample(self.model, list(prompt), k, max_new, temperature, generator, stop,
-                                    self.special["pad_id"], self.device)
+                                    self.special["pad_id"], self.device, self.valid_vocab)
         was = self.model.training
         self.model.eval()
         dev = self.device
@@ -578,7 +610,7 @@ class Bundle:
             self.check_batch(seq, valid)
             # only the last position is sampled: project it alone through the 131,072-row head (same values as
             # forward()[:, -1]; the full-sequence head was L times the work and memory at every step)
-            logits = head_logits(self.model, self.model.hidden(seq, valid)[:, -1]).float()
+            logits = self._restrict(head_logits(self.model, self.model.hidden(seq, valid)[:, -1]).float())
             if temperature <= 0:
                 nxt = logits.argmax(-1)
             else:
@@ -614,7 +646,7 @@ class Bundle:
                 raise ValueError(f"generator on {generator.device}, model on {self.device}")
         import g5_decode  # noqa: PLC0415  rl-loop/g5_decode.py
         return g5_decode.sample_many(self.model, [list(p) for p in prompts], k, max_new, temperature, generator, stop,
-                                     self.special["pad_id"], self.device)
+                                     self.special["pad_id"], self.device, self.valid_vocab)
 
     def policy(self):
         """A rl-loop Policy whose forward is the checked bundle.forward and whose sampling stops at every stop id."""
@@ -647,9 +679,11 @@ class Bundle:
                 twin.amp_dtype, twin.head_checkpoint = self.amp_dtype, self.head_checkpoint
                 return twin
 
-        return Team5Policy(self.model, lambda m, ids, mask: bundle.forward(ids, mask),
-                           self.special["tokens"]["end_of_turn"]["id"], self.device,
-                           hidden=lambda m, ids, mask: bundle.hidden(ids, mask), head=lambda m, h: bundle.head(h))
+        pol = Team5Policy(self.model, lambda m, ids, mask: bundle.forward(ids, mask),
+                          self.special["tokens"]["end_of_turn"]["id"], self.device,
+                          hidden=lambda m, ids, mask: bundle.hidden(ids, mask), head=lambda m, h: bundle.head(h))
+        pol.stop_ids = tuple(int(i) for i in self.special["stop_ids"])  # reason accounting sees both stops, as the sampler does
+        return pol
 
     def codec(self, effort: str = "4k") -> "G10Codec":
         return G10Codec(self, effort)
@@ -704,6 +738,11 @@ def build_policy_and_codec(adapter_config, device: str = "cpu", effort: str = "4
         raise ArtifactError(f"adapter status is {result.status} (not a G5 delivery); set model.allow_fixture_smoke: "
                             "true for a smoke or rehearsal run (its output is never a result)")
     bundle = result.require_bundle()
+    if result.status == READY and bundle.native is None:
+        # PT-002: a delivered model is trained on native ids (SFT codec). Prompts built from tokenizer JSON would not be
+        # the ids SFT used, and the padded head columns would stay open. No native block, no run.
+        raise ArtifactError("a real G5 delivery needs the adapter config block `native` (final dictionary, encoder, their "
+                            "sha256 pins and valid_vocab_size): RL prompts must go through the SFT codec, not tokenizer JSON")
     bundle.kv_cache = bool(kv_cache)
     codec = bundle.codec(effort)
     codec.adapter_result = result
@@ -733,6 +772,7 @@ def require_learning_ready(result: Result) -> Bundle:
     return result.bundle
 
 
+@functools.lru_cache(maxsize=None)
 def _load_template_env(chat_format_dir: Path):
     import importlib.util  # noqa: PLC0415
     spec = importlib.util.spec_from_file_location("g10_template_env_adapter", chat_format_dir / "template_env.py")
@@ -823,8 +863,24 @@ def build(config, device: str = "cpu") -> Result:
     if mode == "fixture" and not is_fixture_ckpt:
         raise ArtifactError("fixture mode only loads checkpoints carrying the fixture marker")
 
-    return _finish(mode, cfg, g5src, spec, tok, art, special, sd, is_fixture_ckpt, ck_extra,
-                   {"path_name": ck_path.name, "sha256": ck_sha, "format": ck["format"]}, manifest, device)
+    return _attach_native(_finish(mode, cfg, g5src, spec, tok, art, special, sd, is_fixture_ckpt, ck_extra,
+                                  {"path_name": ck_path.name, "sha256": ck_sha, "format": ck["format"]}, manifest, device),
+                          cfg, base)
+
+
+def _attach_native(result: "Result", cfg: dict, base: Path) -> "Result":
+    """PT-002: when the config has a `native` block, load the SFT codec (final dictionary + encoder, pins checked) and make it
+    the bundle's prompt encoder and vocabulary. Without the block the bundle keeps the tokenizer-JSON route, which
+    build_policy_and_codec refuses for anything but a labelled fixture or rehearsal."""
+    if cfg.get("native") is None or result.bundle is None:
+        return result
+    from native_protocol import NativeProtocol, NativeProtocolError  # noqa: PLC0415
+    try:
+        result.bundle.attach_native(NativeProtocol.from_config(cfg["native"], base))
+    except NativeProtocolError as e:
+        raise ArtifactError(f"native protocol refused: {e}") from e
+    result.manifest["native"] = result.bundle.manifest["native"]
+    return result
 
 
 def check_keys(model, sd: dict) -> set:
@@ -1005,7 +1061,7 @@ def _build_run_folder(cfg: dict, base: Path, device: str) -> Result:
     if result.manifest["model_hash_g5"] != summary.get("final_model_sha256"):
         raise ArtifactError("G5 model_hash of the loaded model differs from summary.json final_model_sha256")
     result.manifest["learning_report_allowed"] = status == READY
-    return result
+    return _attach_native(result, cfg, base)
 
 
 # --- export / reload ----------------------------------------------------------------------------------
