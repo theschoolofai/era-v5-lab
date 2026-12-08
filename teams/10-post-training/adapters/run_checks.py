@@ -390,16 +390,20 @@ def _():
 def _():
     if not ARGS.shards:
         return missing("--shards DIR")
-    fields = set()
-    for j in glob.glob(os.path.join(ARGS.shards, "*.json")):
+    want = ("language", "script", "domain", "translation_provenance", "programming_language")
+    seen, bad = 0, []
+    for j in sorted(glob.glob(os.path.join(ARGS.shards, "*.json"))):
         d = json.load(open(j))
         if d.get("schema_version") == "shard-v1":
-            fields |= set(d)
-    want = {"language", "script", "domain"}
-    lacks = [k for k in ("translation_provenance", "programming_language") if k not in fields]
-    if want - fields:
-        return ("FAIL", f"manifest lacks {sorted(want - fields)}")
-    return ("FAIL", f"manifest has language, script and domain, but no {lacks}: code and translated text are not told apart from natural language by a field") if lacks else ("PASS", "all provenance fields present")
+            seen += 1
+            lacks = [k for k in want if k not in d]
+            if lacks:
+                bad.append(f"{os.path.basename(j)} lacks {lacks}")
+    if not seen:
+        return missing("a shard-v1 manifest (*.json) in --shards DIR")
+    if bad:        # every admitted manifest is checked on its own: a union of fields across manifests proves nothing
+        return ("FAIL", f"{len(bad)} of {seen} manifests are incomplete: " + "; ".join(bad[:5]) + (" ..." if len(bad) > 5 else ""))
+    return ("PASS", f"all {seen} shard-v1 manifests carry {list(want)}")
 
 
 @check("OPS-03")
@@ -1192,7 +1196,10 @@ ALL_IDS = ("TOK-01 TOK-02 TOK-03 TOK-04 TOK-05 TOK-06 TOK-07 TOK-08 TOK-09 SFT-0
 # and is named in linked_proof ("<level>: <file>::<test>", relative to the post-training folder). A row not listed here is `helper`: a pure
 # function on synthetic or stub inputs. A level above `helper` needs a proof, and test_evidence_inventory.py checks that the test exists.
 EVIDENCE_LEVELS = ("helper", "fake-backend", "small-model-cpu", "native-encoder", "persisted-shards", "real-checkpoint", "gpu")
-OWN_LEVEL: dict[str, str] = {}
+OWN_LEVEL: dict[str, str] = {   # the level of the check's OWN run (V3-PT-007); a row not listed executes pure functions on synthetic inputs
+    **{c: "persisted-shards" for c in ("TOK-02", "TOK-03", "SHARD-01", "SHARD-03", "DATA-06", "SFT-03", "LOAD-01", "LOAD-02", "LOAD-03", "LOAD-04", "LOAD-05", "LOAD-06")},
+    **{c: "small-model-cpu" for c in ("PACK-01", "PACK-02", "PACK-04", "RL-05", "RL-08", "RL-09", "RL-10", "RL-17")},
+}
 LINKED_PROOF: dict[str, tuple[str, str]] = {
     "SFT-01": ("small-model-cpu", "sft/test_native_path.py::test_a_persisted_record_goes_through_the_collator_and_one_optimizer_step"),
     "DATA-01": ("small-model-cpu", "sft/test_when2call.py::test_pinned_rows_through_record_readback_collator_and_one_optimizer_step"),
@@ -1203,6 +1210,24 @@ LINKED_PROOF: dict[str, tuple[str, str]] = {
 def evidence_columns(cid: str) -> dict:
     lvl, proof = LINKED_PROOF.get(cid, ("", ""))
     return {"evidence_level": OWN_LEVEL.get(cid, "helper"), "linked_proof": f"{lvl}: {proof}" if proof else ""}
+
+
+def counts_of(rows: list[dict]) -> dict:
+    c = {s: sum(r["status"] == s for r in rows) for s in ("PASS", "FAIL", "NOT_RUN", "N/A")}
+    return {**c, "total": len(rows)}
+
+
+def receipt(rows: list[dict], flags: dict, commit: str | None = None) -> dict:
+    """A versioned record of one run: the table with each row's own level and linked proof, the headline counts (reproducible from the rows), the
+    flags that were given, the source commit and the interpreter. Publish the table from this, not from a hand-edited copy."""
+    import platform, subprocess  # noqa: E401, PLC0415
+    if commit is None:
+        try:
+            commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(HERE), capture_output=True, text=True, timeout=20).stdout.strip() or "unknown"
+        except (OSError, subprocess.SubprocessError):
+            commit = "unknown"
+    return {"schema": "g10-run-checks-receipt/1", "source_commit": commit, "python": platform.python_version(), "platform": platform.platform(),
+            "flags": dict(flags), "counts": counts_of(rows), "rows": rows}
 
 
 def run_once() -> list[dict]:
@@ -1234,6 +1259,7 @@ def main() -> int:
     ap.add_argument("--encoder", help="the encoder binary (TOK-01 compares its sha256 with the pin)")
     ap.add_argument("--init-pin", action="store_true", help="create protocol_pin.json when it is missing (explicit; verification never writes)")
     ap.add_argument("--audit-out", help="write the rendered audit samples to this path")
+    ap.add_argument("--receipt", default=None, help="write a JSON receipt of this run (rows with level and linked proof, counts, flags, source commit)")
     ap.add_argument("--out", default=None, help="write the table here (default: print only; nothing is written into the repository)")
     a = ap.parse_args()
     ARGS.shards = a.shards
@@ -1245,7 +1271,10 @@ def main() -> int:
             with open(a.out, "w", newline="") as f:
                 w = csv.DictWriter(f, ["check_id", "status", "evidence", "evidence_level", "linked_proof"])
                 w.writeheader(); w.writerows(rows)
-        c = {s: sum(r["status"] == s for r in rows) for s in ("PASS", "FAIL", "NOT_RUN", "N/A")}
+        if a.receipt:
+            Path(a.receipt).write_text(json.dumps(receipt(rows, {"shards": a.shards, "loader_config": a.loader_config, "dict_dir": a.dict_dir,
+                                                                  "encoder": a.encoder}), indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        c = {k: v for k, v in counts_of(rows).items() if k != "total"}
         print(time.strftime("%H:%M:%S"), json.dumps(c), flush=True)
         for r in rows:
             if r["status"] == "FAIL":
