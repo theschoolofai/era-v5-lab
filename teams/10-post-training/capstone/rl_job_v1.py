@@ -364,10 +364,11 @@ def pins(a, out: Path) -> dict:
     return {**probe.check_pins(a.run_folder, a.tokenizer, a.byte_table), **check_inputs(a), **sj.check_g5_sources(a)}
 
 
-def prompt_lengths(tokenizer_path: Path, tasks: Path, ids: list[str]) -> dict[str, int]:
-    """Lengths of the same 4k ChatML generation prefixes encoded by the trainer, without loading model weights."""
+def prompt_lengths(tokenizer_path: Path | None, tasks: Path, ids: list[str], native=None) -> dict[str, int]:
+    """Lengths of the same 4k ChatML generation prefixes encoded by the trainer, without loading model weights.
+    native: the trainer's NativeProtocol (rl-loop/native_protocol.py); with it the ids are the ones the trainer samples from (same dictionary,
+    encoder and splicer), without it the tokenizer-JSON route is measured (labelled fixtures and rehearsals only)."""
     import importlib.util  # noqa: PLC0415
-    from tokenizers import Tokenizer  # noqa: PLC0415
 
     wanted = set(ids)
     statements = {}
@@ -386,9 +387,12 @@ def prompt_lengths(tokenizer_path: Path, tasks: Path, ids: list[str]) -> dict[st
     template_env = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(template_env)
     template = template_env.compile_template((TEAM10 / "chat-format" / "chat_template.jinja").read_text(encoding="utf-8"))
-    tokenizer = Tokenizer.from_file(str(tokenizer_path))
     prefixes = [template_env.render_template(template, [{"role": "user", "content": statements[i]}],
                                              effort="4k", add_generation_prompt=True) for i in ids]   # PT-004: marker guard first
+    if native is not None:
+        return {i: len(native.encode(p)) for i, p in zip(ids, prefixes)}
+    from tokenizers import Tokenizer  # noqa: PLC0415
+    tokenizer = Tokenizer.from_file(str(tokenizer_path))
     return dict(zip(ids, map(len, tokenizer.encode_batch(prefixes, add_special_tokens=False))))
 
 
@@ -399,7 +403,12 @@ def pool_step(a, out: Path) -> dict:
     train, held = p["train_ids"], p["heldout_ids"]
     block_size = a.max_tokens  # pins() already checked it against the delivered model
     budget = block_size - a.max_new
-    lengths = prompt_lengths(a.tokenizer, a.rl_tasks, train + held)
+    block = adapter_native(a) if getattr(a, "native_config", None) else None   # pins() already refused a delivered run without it
+    native = None
+    if block is not None:   # the same codec the trainer encodes with: pool admission and the heldout budget count its ids (V3-PT-002)
+        from native_protocol import NativeProtocol  # noqa: PLC0415
+        native = NativeProtocol.from_config(block, Path("/"))
+    lengths = prompt_lengths(a.tokenizer, a.rl_tasks, train + held, native=native)
     eligible = [i for i in train if lengths[i] <= budget]
     longest_heldout = max((lengths[i] for i in held), default=0)
     # One uniform budget preserves the entire cohort and its batched decode, with matched before/after limits.

@@ -224,22 +224,50 @@ def _load_tokenizer(tcfg: dict, base: Path) -> dict:
 
 def _load_ke2(kcfg: dict, base: Path, tok: dict, g5src: dict):
     table = base / _need(kcfg, "table", "ke2")
-    if not table.is_file():
+    plain = table.is_dir()                       # the final dictionary's plain byte table folder (G5 Artifacts supports it with these two inputs)
+    if not (table.is_file() or plain):
         raise ArtifactError(f"KE2 table missing: {table}")
-    file_sha = sha256_file(table)
-    if file_sha != _hex(_need(kcfg, "table_file_sha256", "ke2"), 64, "ke2.table_file_sha256"):
-        raise ArtifactError(f"KE2 table file hash mismatch: {file_sha}")
+    extra = {}
+    if plain:
+        if kcfg.get("duplicate_rows") is None or kcfg.get("pos_dim") is None:
+            raise ArtifactError("ke2: a plain byte table folder needs ke2.duplicate_rows and ke2.pos_dim")
+        extra = {"duplicate_rows": base / kcfg["duplicate_rows"], "pos_dim": kcfg["pos_dim"]}
+    else:
+        file_sha = sha256_file(table)
+        if file_sha != _hex(_need(kcfg, "table_file_sha256", "ke2"), 64, "ke2.table_file_sha256"):
+            raise ArtifactError(f"KE2 table file hash mismatch: {file_sha}")
     vocab = _need(kcfg, "vocab_size", "ke2")
     try:  # G5's own check: tokenizer identity, v2 RAW format, content hash, every row against tokenizer.json
         art = g5src["mods"]["week2.artifacts"].Artifacts(tok["path"], table, expected_tokenizer_sha=tok["sha256"],
-                                                         expected_vocab=vocab)
+                                                         expected_vocab=vocab, **extra)
     except ValueError as e:
         raise ArtifactError(f"G5 Artifacts rejected tokenizer/KE2: {e}") from e
+    if plain and art.table_file_sha != _hex(_need(kcfg, "table_file_sha256", "ke2"), 64, "ke2.table_file_sha256"):
+        raise ArtifactError(f"KE2 table listing hash mismatch: {art.table_file_sha}")
     if art.table_content_sha != _hex(_need(kcfg, "table_content_sha256", "ke2"), 64, "ke2.table_content_sha256"):
         raise ArtifactError("KE2 table content hash differs from the config")
     if art.pos_dim != _need(kcfg, "pos_dim", "ke2"):
         raise ArtifactError(f"KE2 pos_dim {art.pos_dim} != config {kcfg['pos_dim']}")
     return art
+
+
+def _check_vocabulary(spec: dict, art, kcfg: dict, cfg: dict) -> None:
+    """Model head width, table rows and (with a native block) the valid vocabulary. Without a native block the head width is the
+    table's row count, as before. With one, the table has exactly the valid vocabulary's rows and the head may be wider (padded-only
+    columns, cut off by the native protocol); a narrower head or any other valid size is refused."""
+    rows, head, declared = len(art.lengths), spec["vocab_size"], kcfg["vocab_size"]
+    native = cfg.get("native")
+    if rows != declared:
+        raise ArtifactError(f"vocabulary mismatch: KE2/tokenizer {rows}, config {declared}")
+    if native is None:
+        if head != rows:
+            raise ArtifactError(f"vocabulary mismatch: model {head}, KE2/tokenizer {rows}, config {declared}")
+        return
+    valid = native.get("valid_vocab_size")
+    if isinstance(valid, bool) or not isinstance(valid, int) or valid != rows:
+        raise ArtifactError(f"vocabulary mismatch: native.valid_vocab_size {valid!r} is not the KE2 table's {rows} rows")
+    if head < valid:
+        raise ArtifactError(f"vocabulary mismatch: model head {head} is narrower than the valid vocabulary {valid}")
 
 
 def _special_map(scfg: dict, art) -> dict:
@@ -850,12 +878,11 @@ def build(config, device: str = "cpu") -> Result:
         raise ArtifactError(f"checkpoint hash mismatch: {ck_sha}")
 
     art = _load_ke2(kcfg, base, tok, g5src)
-    if spec["vocab_size"] != len(art.lengths) or spec["vocab_size"] != kcfg["vocab_size"]:
-        raise ArtifactError(f"vocabulary mismatch: model {spec['vocab_size']}, KE2/tokenizer {len(art.lengths)}, "
-                            f"config {kcfg['vocab_size']}")
+    _check_vocabulary(spec, art, kcfg, cfg)
     if spec["ke_max_pos"] != art.pos_dim:
         raise ArtifactError(f"model ke_max_pos {spec['ke_max_pos']} != KE2 pos_dim {art.pos_dim}")
     special = _special_map(_need(cfg, "special_tokens", "config"), art)
+    proto = _native_preflight(cfg, base, art)                      # pins and vocabulary are checked before the model is built
 
     sd, is_fixture_ckpt, ck_extra = _read_checkpoint(ck_path, ck["format"])
     if mode == "real" and is_fixture_ckpt:
@@ -865,10 +892,25 @@ def build(config, device: str = "cpu") -> Result:
 
     return _attach_native(_finish(mode, cfg, g5src, spec, tok, art, special, sd, is_fixture_ckpt, ck_extra,
                                   {"path_name": ck_path.name, "sha256": ck_sha, "format": ck["format"]}, manifest, device),
-                          cfg, base)
+                          cfg, base, proto)
 
 
-def _attach_native(result: "Result", cfg: dict, base: Path) -> "Result":
+def _native_preflight(cfg: dict, base: Path, art):
+    """The native protocol, built and checked BEFORE the model is allocated: pins match the loaded dictionary and encoder, and its valid
+    vocabulary is exactly the verified table's row count. None when the config has no native block."""
+    if cfg.get("native") is None:
+        return None
+    from native_protocol import NativeProtocol, NativeProtocolError  # noqa: PLC0415
+    try:
+        proto = NativeProtocol.from_config(cfg["native"], base)
+    except NativeProtocolError as e:
+        raise ArtifactError(f"native protocol refused: {e}") from e
+    if proto.valid_vocab_size != len(art.lengths):
+        raise ArtifactError(f"vocabulary mismatch: native valid vocabulary {proto.valid_vocab_size}, KE2 table rows {len(art.lengths)}")
+    return proto
+
+
+def _attach_native(result: "Result", cfg: dict, base: Path, protocol=None) -> "Result":
     """PT-002: when the config has a `native` block, load the SFT codec (final dictionary + encoder, pins checked) and make it
     the bundle's prompt encoder and vocabulary. Without the block the bundle keeps the tokenizer-JSON route, which
     build_policy_and_codec refuses for anything but a labelled fixture or rehearsal."""
@@ -876,7 +918,7 @@ def _attach_native(result: "Result", cfg: dict, base: Path) -> "Result":
         return result
     from native_protocol import NativeProtocol, NativeProtocolError  # noqa: PLC0415
     try:
-        result.bundle.attach_native(NativeProtocol.from_config(cfg["native"], base))
+        result.bundle.attach_native(protocol if protocol is not None else NativeProtocol.from_config(cfg["native"], base))
     except NativeProtocolError as e:
         raise ArtifactError(f"native protocol refused: {e}") from e
     result.manifest["native"] = result.bundle.manifest["native"]
@@ -1035,8 +1077,10 @@ def _build_run_folder(cfg: dict, base: Path, device: str) -> Result:
     art = _load_ke2(kcfg, base, tok, g5src)
     if want_art.get("table_content_sha256") != art.table_content_sha:
         raise ArtifactError("run folder used a different KE2 table content")
-    if spec["vocab_size"] != len(art.lengths) or spec["ke_max_pos"] != art.pos_dim:
+    _check_vocabulary(spec, art, kcfg, cfg)
+    if spec["ke_max_pos"] != art.pos_dim:
         raise ArtifactError("run folder spec disagrees with the tokenizer / KE2 table")
+    proto = _native_preflight(cfg, base, art)                      # pins and vocabulary are checked before the model is built
     special = _special_map(_need(cfg, "special_tokens", "config"), art)
     sd, is_fixture_ckpt, ck_extra = _read_checkpoint(ck_path, "g5_train_week2_pt")
     if is_fixture_ckpt:
@@ -1061,7 +1105,7 @@ def _build_run_folder(cfg: dict, base: Path, device: str) -> Result:
     if result.manifest["model_hash_g5"] != summary.get("final_model_sha256"):
         raise ArtifactError("G5 model_hash of the loaded model differs from summary.json final_model_sha256")
     result.manifest["learning_report_allowed"] = status == READY
-    return _attach_native(result, cfg, base)
+    return _attach_native(result, cfg, base, proto)
 
 
 # --- export / reload ----------------------------------------------------------------------------------
