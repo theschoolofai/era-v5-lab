@@ -52,3 +52,10 @@ def test_unknown_level_is_refused(tmp_path):
         bt.build(cl, [a]); raise AssertionError("accepted")
     except ValueError:
         pass
+
+
+def test_the_committed_rebuilt_table_is_what_the_builder_makes_from_the_committed_raw_rows(tmp_path):
+    d = pathlib.Path(__file__).resolve().parents[2] / "results" / "check_table_70"
+    out = tmp_path / "o.csv"
+    bt.main([str(d / "ERA_V5_POSTTRAINING_ACCEPTANCE_CHECKLIST_2026-12-07.csv"), str(out), *(str(d / f"checks_{n}_9dec.csv") for n in ("mac", "box", "pilot"))])
+    assert out.read_bytes() == (d / "CHECK_TABLE_70_REBUILT.csv").read_bytes()

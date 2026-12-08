@@ -54,16 +54,21 @@ def _node_v26_ready() -> bool:
 
 
 needs_node_v26 = pytest.mark.skipif(not _node_v26_ready(), reason="node 26+ is not available")
-def _code_pool_ready() -> bool:
-    return _has_image(pool.CODE_IMAGE) and pool.mount_visible(pool.CODE_IMAGE)
+needs_code_image = pytest.mark.skipif(not _has_image(pool.CODE_IMAGE), reason="docker or python:3.12-slim missing")
 
 
-needs_code_image = pytest.mark.skipif(
-    not _code_pool_ready(), reason="docker, the code image, or a docker-visible TMPDIR is missing (" + pool.MOUNT_HINT + ")")
+@pytest.fixture(autouse=True)
+def _docker_mount_must_work(request):
+    """Docker is up and the image exists, so a failed bind-mount probe is a real failure, not a skip."""
+    if request.node.name in _DOCKER_MOUNT_TESTS:
+        image = pool.CODE_IMAGE if request.node.name != "test_swe_env_scores_gold_one_and_noop_zero_from_parallel_workers" else f"g10-swe/{SWE_ENV}:v1"
+        assert pool.mount_visible(image), pool.MOUNT_HINT
+    yield
 SWE_ENV = "python-validators__validators-191"
-needs_swe_image = pytest.mark.skipif(
-    not (_has_image(f"g10-swe/{SWE_ENV}:v1") and pool.mount_visible(f"g10-swe/{SWE_ENV}:v1")),
-    reason="SWE env image missing or docker cannot see the host temp folder (" + pool.MOUNT_HINT + ")")
+needs_swe_image = pytest.mark.skipif(not _has_image(f"g10-swe/{SWE_ENV}:v1"), reason="SWE env image missing")
+_DOCKER_MOUNT_TESTS = {"test_code_pool_gives_the_same_verdicts_as_one_container_per_call", "test_a_reused_container_carries_nothing_into_the_next_rollout",
+                       "test_a_forged_results_file_still_scores_zero_through_the_pool", "test_a_timeout_recycles_the_container",
+                       "test_swe_env_scores_gold_one_and_noop_zero_from_parallel_workers"}
 
 
 def setup_function(function):
@@ -454,3 +459,30 @@ def test_js_env_scores_known_good_and_bad_through_reward_entry_point_in_process_
     assert info_bad["env_id"] == "js/camel_to_snake"
     assert info_good["reward"] == score_good
     assert info_bad["reward"] == score_bad
+
+
+def test_swap_filter_is_used_by_the_go_js_and_stdio_runners(monkeypatch, tmp_path):
+    """The go, js and stdio runners build their docker command through without_swap_if_refused: a daemon that refuses swap gets no --memory-swap."""
+    import importlib.util as iu
+
+    def load(name, rel):
+        spec = iu.spec_from_file_location(name, str(HERE / rel)); m = iu.module_from_spec(spec); spec.loader.exec_module(m); return m
+    (tmp_path / "_entry").write_text("f"); (tmp_path / "_case_timeout").write_text("1")
+    cmds = []
+
+    def fake_run(cmd, *a, **k):
+        if "--memory-swap" in cmd and "true" in cmd:      # the probe: this daemon refuses swap
+            return subprocess.CompletedProcess(cmd, 125, "", "invalid --memory-swap")
+        cmds.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(shutil, "which", lambda *_: "docker")
+    go, js = load("g10_go_t", "go/go_verifier.py"), load("g10_js_t", "js/js_verifier.py")
+    for mod in (go, js):
+        mod._run_docker(tmp_path, 5.0)
+    swap_src = (HERE.parent / "rl-data" / "stdio_check.py").read_text()
+    assert "without_swap_if_refused(DOCKER_FLAGS" in swap_src
+    runs = [c for c in cmds if c[:2] == ["docker", "run"]]
+    assert len(runs) == 2
+    for c in runs:
+        assert "--memory-swap" not in c and "768m" in c and "--memory" in c and "--cap-drop" in c and "--pids-limit" in c
