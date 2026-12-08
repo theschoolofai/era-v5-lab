@@ -2,4 +2,4 @@ $ python -B teams/04-ke2/src/run_capped.py teams/04-ke2/src/timing/bench_lattn_c
 # code: b89488af033de694708c2080e6f4115b7e5d68f9
 # exit code 3, 96.6 s
 run_capped: out of memory under the 90% cap (this shape does not fit)
-run_capped {"cap_fraction": 0.9, "device_total_gib": 15.99, "peak_allocated_gib": 10.77, "peak_reserved_gib": 13.9}
+run_capped {"cap_fraction": 0.9, "device_total_gib": "not stated", "peak_allocated_gib": 10.77, "peak_reserved_gib": 13.9}

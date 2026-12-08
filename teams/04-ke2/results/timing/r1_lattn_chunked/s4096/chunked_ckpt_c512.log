@@ -2,7 +2,7 @@ $ python -B teams/04-ke2/src/run_capped.py teams/04-ke2/src/timing/bench_lattn_c
 # code: b89488af033de694708c2080e6f4115b7e5d68f9
 # exit code 0, 108.8 s
 {
- "hardware_type": "cuda gpu, 16 GiB",
+ "hardware_type": "cuda gpu",
  "torch": "2.14.1+cu130",
  "dtype": "bf16",
  "device": "cuda",
@@ -104,4 +104,4 @@ $ python -B teams/04-ke2/src/run_capped.py teams/04-ke2/src/timing/bench_lattn_c
  },
  "peak_memory_mib": 3224.2978515625
 }
-run_capped {"cap_fraction": 0.9, "device_total_gib": 15.99, "peak_allocated_gib": 3.15, "peak_reserved_gib": 9.49}
+run_capped {"cap_fraction": 0.9, "device_total_gib": "not stated", "peak_allocated_gib": 3.15, "peak_reserved_gib": 9.49}

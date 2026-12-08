@@ -172,7 +172,7 @@ def test_compare_sees_a_one_bit_difference():
 # -------------------------------------------------------------------------------------------------------- the runner
 STAGE = {"name": "tiny", "width": 32, "seq_len": 13, "rows": 2, "layers": 5, "lattn_heads": 1, "kegram_n": 3,
          "hash_slots": 0}
-CAP = 'run_capped {"cap_fraction": 0.9, "device_total_gib": 16.0, "peak_allocated_gib": 1.0, "peak_reserved_gib": 1.5}'
+CAP = 'run_capped {"cap_fraction": 0.9, "device_total_gib": "not stated", "peak_allocated_gib": 1.0, "peak_reserved_gib": 1.5}'
 
 
 def on_cpu(oom: tuple[str, ...] = ()):
@@ -240,7 +240,7 @@ def test_a_stage_without_every_value_is_refused(tmp_path):
 
 def test_the_runner_writes_the_report_and_an_oom_arm_does_not_stop_the_others(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(subprocess, "run", on_cpu(oom=("unchunked",)))
-    monkeypatch.setattr(r1_rerun, "gpu_type", lambda: "one CUDA GPU, 16 GiB (hardware type only)")
+    monkeypatch.setattr(r1_rerun, "gpu_type", lambda: "one GPU (hardware type only)")
     monkeypatch.setattr(r1_rerun, "code_commit", lambda: "0123abcd")
     assert runner.main(runner_argv(tmp_path, stage_file(tmp_path))) == 0
     rep = json.loads((tmp_path / "out" / "r1_lattn_chunked.json").read_text(encoding="utf-8"))
@@ -311,7 +311,7 @@ def unchunked_fits_up_to(limit: int, parity_drops_unchunked_at: tuple[int, ...] 
 
 @pytest.fixture
 def quiet_env(monkeypatch):
-    monkeypatch.setattr(r1_rerun, "gpu_type", lambda: "one CUDA GPU, 16 GiB (hardware type only)")
+    monkeypatch.setattr(r1_rerun, "gpu_type", lambda: "one GPU (hardware type only)")
     monkeypatch.setattr(r1_rerun, "code_commit", lambda: "89abcdef")
 
 

@@ -1,6 +1,6 @@
 # R1: layer attention unchunked, chunked, and chunked with checkpointing (#1627)
 
-Code: b89488af033de694708c2080e6f4115b7e5d68f9. one CUDA GPU, 16 GiB (hardware type only); torch 2.14.1+cu130. dtype bf16. Warm-up 40, timed steps 20, seed 0. Every process ran under the 90% cap.
+Code: b89488af033de694708c2080e6f4115b7e5d68f9. one GPU (hardware type only); torch 2.14.1+cu130. dtype bf16. Warm-up 40, timed steps 20, seed 0. Every process ran under the 90% cap.
 
 These tables were rebuilt from r1_lattn_chunked.json by the code at 17cd6d613a7a3c47820b66972c9fd19cf3003a7a (number format only). Every measurement is from the run at b89488af033de694708c2080e6f4115b7e5d68f9.
 

@@ -1,5 +1,5 @@
 {
- "hardware_type": "cuda gpu, 16 GiB",
+ "hardware_type": "cuda gpu",
  "torch": "2.14.1+cu130",
  "dtype": "bf16",
  "device": "cuda",

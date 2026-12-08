@@ -1,6 +1,6 @@
 # R1: chunked layer attention against the unchunked arm at the deepest block that fits (#1637)
 
-Code: 26458f6306aee826763b89c4ff25e70394e5d3c6. one CUDA GPU, 16 GiB (hardware type only); torch 2.14.1+cu130. dtype bf16, seed 0. Every process ran under the 90% cap. Chunk sizes: 512, 1024, 2048.
+Code: 26458f6306aee826763b89c4ff25e70394e5d3c6. one GPU (hardware type only); torch 2.14.1+cu130. dtype bf16, seed 0. Every process ran under the 90% cap. Chunk sizes: 512, 1024, 2048.
 
 ## s8192: width 4096, seq_len 8192, rows 1, layers 24, lattn_heads 1
 

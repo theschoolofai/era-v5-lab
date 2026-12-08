@@ -26,7 +26,8 @@ computes what the whole sequence computes for those positions.
 | Command | `python -B teams/04-ke2/src/r1_lattn_chunked.py --review-root <review checkout at 402885f> --out teams/04-ke2/results/timing/r1_lattn_chunked --stages teams/04-ke2/results/timing/r1_rerun/stages_used.json --dtype bf16 --chunk-sizes 512 1024 2048 --warmup 40 --steps 20 --seed 0` |
 | Stages | `r1_rerun/stages_used.json`, #1526's stage list, unchanged |
 | Sources | review repo 402885f: `lattn.py` 7d32fb36, which matches the pin in `kegram_gate/v5_pin`; `chunked_lattn.py` 10e9e904 (the file at b89488af) |
-| Hardware type | one CUDA GPU, 16 GiB; torch 2.14.1+cu130 |
+| Hardware type | one GPU; torch 2.14.1+cu130 |
+| GPU description | at TSAI's request (#1637 review), these files do not state the GPU's memory size. After the run, the GPU description was edited in every JSON, log and report here: `one GPU` and `cuda gpu`, and run_capped's `device_total_gib` reads `not stated`. No measurement changed |
 | Cap | every process ran under `src/run_capped.py`, PyTorch's allocator capped at 90% of the card, as in #1526 |
 | Scope | the layer attention of each block, forward and backward, in bf16. Not the block's own compute, not a model step |
 | Report | `r1_lattn_chunked.md` and `.json`. The `.md` was rebuilt from the `.json` at 17cd6d61, which changed the number format only |
@@ -71,7 +72,7 @@ The unchunked s8192 arm ran out of memory under the cap at 10.8 GiB allocated, a
 - **Chunking alone lowers the peak at no extra time.** At s4096 the peak falls from 8,433 to 5,917 MiB (chunk 512). The
   summed time stays within 5% of the unchunked arm, and the deepest block within 0.5 ms.
 - **Chunking alone makes s8192 fit.** Every chunked arm runs where the unchunked arm stops, at 11.2 to 12.2 GiB
-  allocated under the 14.4 GiB cap.
+  allocated under the 90% cap.
 - **Checkpointing each chunk lowers the peak further and adds time.** Against chunking alone at the same chunk size, it
   adds 28% to 30% to the summed time at every stage. At s8192, chunk 512, the peak falls from 11,474 to 6,416 MiB.
 - **Smaller chunks give lower peaks, and 512 was not slower than 1024 or 2048.** With one chunk for the whole sequence
@@ -131,6 +132,6 @@ it stays alive anyway. All three arms carry the same 32 MiB.
   tensors and temporaries only.
 - The deltas and their gradients still span the full sequence: chunking bounds the stacked tensor inside one mix call,
   not the inputs. At s8192, the 23 deltas alone are 1.44 GiB in bf16.
-- The out-of-memory result is about this 16 GiB card. A larger card could run the unchunked s8192 arm.
+- The out-of-memory result is about this GPU. A GPU with more memory could run the unchunked s8192 arm.
 - It does not choose a chunk size or a recompute setting for the trainer. Both would be run-time values, given with the
   stage (TSAI, 6 Dec).

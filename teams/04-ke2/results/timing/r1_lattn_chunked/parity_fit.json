@@ -1,7 +1,7 @@
 {
  "check": "R1: chunked layer attention against the unchunked arm at the deepest block where it fits (#1637)",
  "code_commit": "26458f6306aee826763b89c4ff25e70394e5d3c6",
- "gpu": "one CUDA GPU, 16 GiB (hardware type only)",
+ "gpu": "one GPU (hardware type only)",
  "torch": "2.14.1+cu130",
  "dtype": "bf16",
  "chunk_sizes": [
@@ -31,12 +31,12 @@
      "status": "ok",
      "run_capped": {
       "cap_fraction": 0.9,
-      "device_total_gib": 15.99,
+      "device_total_gib": "not stated",
       "peak_allocated_gib": 8.95,
       "peak_reserved_gib": 10.4
      },
      "result": {
-      "hardware_type": "cuda gpu, 16 GiB",
+      "hardware_type": "cuda gpu",
       "torch": "2.14.1+cu130",
       "dtype": "bf16",
       "device": "cuda",
@@ -78,12 +78,12 @@
      "status": "ok",
      "run_capped": {
       "cap_fraction": 0.9,
-      "device_total_gib": 15.99,
+      "device_total_gib": "not stated",
       "peak_allocated_gib": 12.7,
       "peak_reserved_gib": 13.71
      },
      "result": {
-      "hardware_type": "cuda gpu, 16 GiB",
+      "hardware_type": "cuda gpu",
       "torch": "2.14.1+cu130",
       "dtype": "bf16",
       "device": "cuda",
@@ -125,7 +125,7 @@
      "status": "OOM",
      "run_capped": {
       "cap_fraction": 0.9,
-      "device_total_gib": 15.99,
+      "device_total_gib": "not stated",
       "peak_allocated_gib": 11.27,
       "peak_reserved_gib": 13.4
      },
@@ -136,7 +136,7 @@
      "status": "OOM",
      "run_capped": {
       "cap_fraction": 0.9,
-      "device_total_gib": 15.99,
+      "device_total_gib": "not stated",
       "peak_allocated_gib": 12.27,
       "peak_reserved_gib": 13.34
      },
@@ -147,7 +147,7 @@
      "status": "OOM",
      "run_capped": {
       "cap_fraction": 0.9,
-      "device_total_gib": 15.99,
+      "device_total_gib": "not stated",
       "peak_allocated_gib": 12.27,
       "peak_reserved_gib": 13.65
      },
@@ -163,12 +163,12 @@
       "status": "ok",
       "run_capped": {
        "cap_fraction": 0.9,
-       "device_total_gib": 15.99,
+       "device_total_gib": "not stated",
        "peak_allocated_gib": 12.7,
        "peak_reserved_gib": 13.71
       },
       "result": {
-       "hardware_type": "cuda gpu, 16 GiB",
+       "hardware_type": "cuda gpu",
        "torch": "2.14.1+cu130",
        "dtype": "bf16",
        "device": "cuda",
@@ -302,12 +302,12 @@
       "status": "ok",
       "run_capped": {
        "cap_fraction": 0.9,
-       "device_total_gib": 15.99,
+       "device_total_gib": "not stated",
        "peak_allocated_gib": 12.7,
        "peak_reserved_gib": 13.73
       },
       "result": {
-       "hardware_type": "cuda gpu, 16 GiB",
+       "hardware_type": "cuda gpu",
        "torch": "2.14.1+cu130",
        "dtype": "bf16",
        "device": "cuda",
@@ -441,12 +441,12 @@
       "status": "ok",
       "run_capped": {
        "cap_fraction": 0.9,
-       "device_total_gib": 15.99,
+       "device_total_gib": "not stated",
        "peak_allocated_gib": 12.7,
        "peak_reserved_gib": 13.71
       },
       "result": {
-       "hardware_type": "cuda gpu, 16 GiB",
+       "hardware_type": "cuda gpu",
        "torch": "2.14.1+cu130",
        "dtype": "bf16",
        "device": "cuda",
