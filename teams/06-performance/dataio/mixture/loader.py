@@ -1415,10 +1415,28 @@ class TrainerView:
     def next_batch_id(self) -> dict:
         return self.loader.next_trainer_batch_id()
 
+    TRAINER_REPRESENTATION = "trainer-rows-v1"   # rows of T + 1 + D positions: the first input token of each piece, then its targets, cut at the row end (to_trainer_rows)
+
     def state_dict(self) -> dict:
-        return self.loader.state_dict()
+        """The loader's state plus the trainer representation (LD-007): its version and the MTP depths D of every stage. The loader's own identity does not
+        hold D (the five-field batches do not depend on it), so without this a changed D would resume with another trainer width and cut."""
+        d = self.loader.state_dict()
+        d["trainer"] = {"representation": self.TRAINER_REPRESENTATION, "mtp_depths": list(self.loader._mtp_depths or [])}
+        return d
 
     def load_state_dict(self, state: dict) -> None:
+        """Refuses a state without the trainer record, another representation, or other MTP depths on any stage already started (up to and including the
+        stage of the saved position); a stage after it may carry another D: that is a declared new stage."""
+        state = dict(state)
+        t = state.pop("trainer", None)
+        if not isinstance(t, dict) or t.get("representation") != self.TRAINER_REPRESENTATION or not isinstance(t.get("mtp_depths"), list):
+            raise ValueError(f"the saved state has no trainer record of representation {self.TRAINER_REPRESENTATION!r} (saved by the loader alone, "
+                             "or by another trainer view): the T + 1 + D layout cannot be shown to be the same")
+        now = list(self.loader._mtp_depths or [])
+        started = bisect.bisect_right(self.loader._stage_starts, int(state.get("position", 0)))
+        if t["mtp_depths"][:started] != now[:started]:
+            raise ValueError(f"the saved run's MTP depths {t['mtp_depths'][:started]} differ from this loader's {now[:started]} on a stage already started: "
+                             "the trainer batch width and cut would change")
         self.loader.load_state_dict(state)
 
     def add_skip(self, k: int) -> None:

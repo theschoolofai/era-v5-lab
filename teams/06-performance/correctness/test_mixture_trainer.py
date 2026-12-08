@@ -291,3 +291,30 @@ def test_edge_rows():
     bad[1, 1] = -100
     with pytest.raises(ValueError, match="real position .* has target -100"):
         to_trainer_rows(bad[None], 4, 2)
+
+
+def test_ld007_the_trainer_state_holds_the_mtp_depths_and_the_representation(tmp_path):
+    """LD-007: a changed D on a stage already started is refused at load; an unchanged D resumes to the same next batch; a later stage may carry another D; a
+    state saved by the loader alone (no trainer record) or by another representation is refused; the dp world size is not in the identity."""
+    c = _corpus(tmp_path)
+    a = ml.MixtureLoader(_cfg(c, (0, 16, 4, 3))).trainer()
+    for _ in range(2):
+        a.next()
+    saved = a.state_dict()
+    assert saved["trainer"] == {"representation": "trainer-rows-v1", "mtp_depths": [3]}
+    ref = a.next().hash
+    same = ml.MixtureLoader(_cfg(c, (0, 16, 4, 3))).trainer()
+    same.load_state_dict(saved)
+    assert same.next().hash == ref
+    changed = ml.MixtureLoader(_cfg(c, (0, 16, 4, 2))).trainer()
+    with pytest.raises(ValueError, match="MTP depths"):
+        changed.load_state_dict(saved)
+    later = ml.MixtureLoader(_cfg(c, (0, 16, 4, 3), (5, 16, 4, 1))).trainer()   # a stage after the saved position may differ
+    later.load_state_dict(saved)
+    assert later.next().hash == ref
+    with pytest.raises(ValueError, match="no trainer record"):
+        ml.MixtureLoader(_cfg(c, (0, 16, 4, 3))).trainer().load_state_dict({k: v for k, v in saved.items() if k != "trainer"})
+    with pytest.raises(ValueError, match="no trainer record"):
+        ml.MixtureLoader(_cfg(c, (0, 16, 4, 3))).trainer().load_state_dict(dict(saved, trainer={"representation": "other", "mtp_depths": [3]}))
+    two = ml.MixtureLoader(_cfg(c, (0, 16, 4, 3)), dp_rank=1, dp_world=2).trainer()   # another world size: same identity
+    two.load_state_dict(saved)
