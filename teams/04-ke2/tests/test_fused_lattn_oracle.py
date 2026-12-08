@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 import torch
 
+from timing.bench_fused_lattn import compare_tensors
 from timing.fused_lattn_oracle import manual_backward, reference_mix
 
 pytestmark = pytest.mark.no_kronecker
@@ -73,3 +74,15 @@ def test_fp32_oracle_matches_pinned_lattn_mix(width, k):
     )
     for actual, expected in zip(pinned_grads, oracle_grads, strict=True):
         torch.testing.assert_close(actual, expected, rtol=2e-5, atol=2e-6)
+
+
+def test_error_report_uses_combined_absolute_and_relative_tolerance():
+    reference = torch.tensor([2.0, 0.0], dtype=torch.float32)
+    candidate = torch.tensor([2.03125, 0.03], dtype=torch.bfloat16)
+
+    report = compare_tensors("candidate_vs_fp32", candidate, reference)
+
+    assert report["max_abs_error"] == pytest.approx(0.03125)
+    # At magnitude 2, atol + rtol * |reference| is 0.06, so 0.03125 passes.
+    # At zero, the allowed error is only atol (0.02), so 0.03 fails.
+    assert report["bad_elements"] == 1

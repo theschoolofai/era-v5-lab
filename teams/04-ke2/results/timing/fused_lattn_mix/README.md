@@ -5,8 +5,11 @@ This experiment evaluates a stack-free Triton implementation of the single-head,
 ## Validation
 
 - The CPU oracle keeps computations in fp64. Its manually derived backward is checked against autograd, `torch.autograd.gradcheck` checks the reference formula, and a separate test compares with pinned `lattn_mix`.
-- CUDA output and gradient parity passed for all five notebook parity cases; each repeated fused result was bit-equal. The reported fused-vs-reference maximum absolute error was 0.03125. The pinned reference's own BF16-vs-FP32 maximum absolute error was 0.02763 at s4096, 0.03426 at s8192, and 0.03517 at w2048_s2048_r4. No compared elements failed the stated `rtol=0.02, atol=0.02` check.
-- The s8192 parity case uses chunk size 128 and checkpointing. Its arm outputs and gradients are moved to CPU between evaluations to stay under the allocator cap.
+- The recorded CUDA run passed fused-BF16 versus reference-BF16 output and gradient parity in all five cases; each repeated fused result was bit-equal. It also recorded the reference's BF16-vs-FP32 errors. The direct fused-BF16-vs-FP32 comparison was added to the benchmark after that run and still needs a CUDA rerun; no result for that comparison is claimed here.
+- The recorded fused-vs-reference maximum absolute error was 0.03125. Zero failures under `rtol=0.02, atol=0.02` is consistent with that maximum: `torch.isclose` allows `atol + rtol * abs(reference)`, so the permitted error grows with the reference magnitude.
+- Parity compares the output and every input gradient: `grad_x`, `grad_y`, and `grad_delta_i` for each earlier-layer delta. These checks run in the parity jobs; the timing runs measure speed and memory.
+- The s8192 parity case uses the chunked reference with chunk size 128 and checkpointing because the native reference OOMed. Its outputs and gradients are moved to CPU between evaluations to stay under the allocator cap. The other parity cases use the native reference.
+- The pinned reference's own BF16-vs-FP32 maximum absolute errors were 0.02763 at s4096, 0.03426 at s8192, and 0.03517 at w2048_s2048_r4.
 - CUDA timings use synthetic BF16 inputs, 40 warm-ups and 20 measured steps, with a 90% allocator cap. Compilation is excluded. The native s8192 reference OOMed at block 15; the chunked and fused arms completed.
 
 ## Timing and memory
@@ -42,8 +45,10 @@ CUDA-event mean time per invocation in milliseconds, profiled at the deepest blo
 
 ## Scope and reproduction
 
-This is a synthetic-input CUDA implementation and parity prototype, not a model-quality measurement. No held-out loss result is claimed. The run used PyTorch 2.11.0+cu130, generic CUDA GPU hardware, pinned public lab commit `e07341f6b6f5ddbf78a3dc6f54acd38071e9ebc5`, and chunk size 512 for timing arms. The s8192 parity gate uses a smaller chunk size as noted above. The JSON summary contains per-case comparisons, per-kernel event times and exact run source hashes; hardware model and memory size are omitted.
+This is a synthetic-input CUDA prototype of one layer-attention mix, not a model-quality measurement or the fused KAS v2 output head. No held-out loss result is claimed. The run used PyTorch 2.11.0+cu130, generic CUDA GPU hardware, pinned public lab commit `e07341f6b6f5ddbf78a3dc6f54acd38071e9ebc5`, and chunk size 512 for timing arms.
+
+The CUDA run checks repeatability twice within one process. It does not establish cross-process determinism, cover a sequence shorter than a Triton tile, or provide a proof mapping the experimental backward kernel to the production KAS v2 head. Those production-kernel checks are outside this prototype's scope. The per-case JSON reports output and all input-gradient comparisons plus per-kernel event times. Local log paths and device-capacity details are omitted from the shareable JSON.
 
 Open `teams/04-ke2/jobs/fused_lattn_cuda.ipynb` in a CUDA notebook runtime and run all cells from the top. The sanitized output is `teams/04-ke2/results/timing/fused_lattn_mix/cuda_summary.json`.
 
-The test-only D=37 and K=1 oracle expansion was completed after this CUDA run and passed locally: `8 passed in 1.58s` with PyTorch 2.14.0. Its updated source hash and command are recorded in `cuda_summary.json`; notebook hashes preserve the exact source snapshot used for the CUDA run.
+The CUDA run's source hashes identify the exact files used for that run, including the then-current test file (`8b0d9692…`). Afterward, the CPU oracle suite was expanded with D=37 and K=1 cases and passed locally: `8 passed in 1.58s` with PyTorch 2.14.0; that updated test file has hash `835e4245…`, recorded separately under `post_cuda_cpu_test_update` in `cuda_summary.json`. The notebook embeds the updated test source for a fresh run; it is not an exact snapshot of the earlier CUDA run's test file. The benchmark change adding direct fused-vs-FP32 reporting also requires a CUDA rerun before that comparison can be reported.

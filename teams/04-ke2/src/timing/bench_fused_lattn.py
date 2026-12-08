@@ -12,6 +12,25 @@ from pathlib import Path
 import torch
 
 
+def compare_tensors(name: str, got: torch.Tensor, ref: torch.Tensor,
+                    rtol: float = 2e-2, atol: float = 2e-2) -> dict:
+    """Summarize absolute error and elementwise tolerance failures on CPU or device."""
+    got_f, ref_f = got.float(), ref.float()
+    diff = (got_f - ref_f).abs()
+    close = torch.isclose(got_f, ref_f, rtol=rtol, atol=atol)
+    worst = torch.unravel_index(diff.argmax(), diff.shape)
+    worst_index = tuple(int(v) for v in worst)
+    return {
+        "name": name,
+        "max_abs_error": float(diff.max()),
+        "bad_elements": int((~close).sum()),
+        "numel": got.numel(),
+        "worst_index": list(worst_index),
+        "got_at_worst": float(got_f[worst_index]),
+        "ref_at_worst": float(ref_f[worst_index]),
+    }
+
+
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--lab-root", type=Path, required=True)
@@ -113,22 +132,6 @@ def main() -> int:
         if a.arm != "fused_chunked":
             raise SystemExit("parity mode is for fused_chunked")
         k = a.block if a.block is not None else a.layers - 1
-        def compare(name, got, ref):
-            got_f, ref_f = got.float(), ref.float()
-            diff = (got_f - ref_f).abs()
-            close = torch.isclose(got_f, ref_f, rtol=2e-2, atol=2e-2)
-            worst = torch.unravel_index(diff.argmax(), diff.shape)
-            worst_index = tuple(int(v) for v in worst)
-            return {
-                "name": name,
-                "max_abs_error": float(diff.max()),
-                "bad_elements": int((~close).sum()),
-                "numel": got.numel(),
-                "worst_index": list(worst_index),
-                "got_at_worst": float(got_f[worst_index]),
-                "ref_at_worst": float(ref_f[worst_index]),
-            }
-
         # Offload each reference result before evaluating the next arm. For the
         # largest shape, keeping all reference gradients on-device can exhaust
         # the allocator cap even when the chunked/checkpointed operator fits.
@@ -146,12 +149,11 @@ def main() -> int:
         ref_fp32_grads = tuple(grad.cpu() for grad in ref_fp32_grads_device)
         del ref_fp32_out_device, ref_fp32_grads_device
         torch.cuda.empty_cache()
-        reference_precision = [compare("output_bf16_vs_fp32", ref_out, ref_fp32_out)]
-        reference_precision.extend(compare(f"grad_{name}_bf16_vs_fp32", bf.float(), fp.float())
+        reference_precision = [compare_tensors("output_bf16_vs_fp32", ref_out, ref_fp32_out)]
+        reference_precision.extend(compare_tensors(f"grad_{name}_bf16_vs_fp32", bf, fp)
                                    for name, bf, fp in zip(
                                        ["x", "y", *(f"delta_{i}" for i in range(k))],
                                        ref_grads, ref_fp32_grads, strict=True))
-        del ref_fp32_out, ref_fp32_grads
         # Reinstall the candidate wrapper after evaluating the reference.
         lattn.lattn_mix = make_chunked_mix(fused_operation)
         got_out_device, got_grads_device = call_block(k, capture=True)
@@ -160,11 +162,16 @@ def main() -> int:
         got_grads = tuple(grad.cpu() for grad in got_grads_device)
         del got_out_device, got_grads_device
         torch.cuda.empty_cache()
-        comparisons = [compare("output", got_out, ref_out)]
-        comparisons.extend(compare(name, got, ref) for name, got, ref in zip(
+        comparisons = [compare_tensors("output", got_out, ref_out)]
+        comparisons.extend(compare_tensors(name, got, ref) for name, got, ref in zip(
             ["grad_x", "grad_y", *(f"grad_delta_{i}" for i in range(k))],
             got_grads, ref_grads, strict=True,
         ))
+        fused_vs_fp32 = [compare_tensors("output_bf16_vs_fp32", got_out, ref_fp32_out)]
+        fused_vs_fp32.extend(compare_tensors(f"grad_{name}_bf16_vs_fp32", got, ref)
+                             for name, got, ref in zip(
+                                 ["x", "y", *(f"delta_{i}" for i in range(k))],
+                                 got_grads, ref_fp32_grads, strict=True))
         parity_pass = all(item["bad_elements"] == 0 for item in comparisons)
         out_abs = comparisons[0]["max_abs_error"]
         grad_abs = max(item["max_abs_error"] for item in comparisons[1:])
@@ -179,6 +186,7 @@ def main() -> int:
                   "max_output_abs_error": out_abs, "max_gradient_abs_error": grad_abs,
                   "parity_pass": parity_pass, "comparisons": comparisons,
                   "reference_bf16_vs_fp32": reference_precision,
+                  "fused_bf16_vs_fp32": fused_vs_fp32,
                   "repeat_bit_equal": deterministic}
         print(json.dumps(result, indent=2))
         a.json.parent.mkdir(parents=True, exist_ok=True)
@@ -187,6 +195,7 @@ def main() -> int:
             raise AssertionError("fused/reference parity failed; see per-tensor comparisons in JSON above")
         if not deterministic:
             raise AssertionError("fused output or gradients were not bit-repeatable")
+        del ref_fp32_out, ref_fp32_grads
         return 0
 
     blocks = [a.block] if a.block is not None else list(range(1, a.layers))
