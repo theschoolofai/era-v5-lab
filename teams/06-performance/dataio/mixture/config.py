@@ -22,7 +22,8 @@ ALWAYS_KEYS = {"min_windows", "max_windows", "span_batches", "max_wait_batches"}
 RUNTIME_KEYS = {"snapshot_every", "max_open_shards", "resume_check_batches", "index_cache_dir"}   # no effect on batches
 SHARD_KEYS = {"roots", "split", "tokenizer_sha256", "dictionary_sha256", "eos_id", "bos_id", "pad_id", "verify",
               "missing"}
-CAP_KEYS = {"max_source_passes", "max_dataset_epochs", "prior_epochs", "allow_change_on_resume"}
+CAP_KEYS = {"max_source_passes", "max_dataset_epochs", "prior_epochs", "allow_change_on_resume", "on_exhausted"}
+ON_EXHAUSTED = ("stop", "redistribute")                # V2-LD-003: stop is the default; redistribute changes the mix and is part of the run identity
 BOUND_KEYS = {"on_violation", "lanes", "always_on"}     # per-batch share bounds; no effect on batches
 ON_VIOLATION = ("warn", "error")
 WEIGHT_KEYS = {"lanes", "always_on"}

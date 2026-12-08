@@ -60,12 +60,17 @@ def check_shard(bin_path, dictionary, vocab, eos):
     if not os.path.isfile(idx_path):
         problems.append("no .idx.npy")
     else:
-        idx = np.load(idx_path)
+        idx = np.load(idx_path, allow_pickle=False)
         idx_sha = sha256(idx_path)
-        if len(idx) != docs + 1:
+        if idx.ndim != 1 or idx.dtype != np.dtype("<i8"):         # V2-LD-005: signed int64, one-dimensional (no unsigned wrap, no float offsets)
+            problems.append(f"idx must be a 1-D signed int64 array, got {idx.dtype} with shape {idx.shape}")
+        elif len(idx) != docs + 1:
             problems.append(f"idx has {len(idx)} offsets for {docs} EOS tokens (need docs + 1)")
         elif len(idx) and (int(idx[0]) != 0 or int(idx[-1]) != n or not bool((np.diff(idx) > 0).all())):
             problems.append("idx offsets do not start at 0, end at the token count and rise")
+        elif n and not bool((np.asarray(tok[idx[1:] - 1]) == eos).all()):
+            # every document ends exactly at its EOS, and with one EOS per document there is none inside a document
+            problems.append("a document boundary in idx does not end on EOS (misaligned index or an EOS inside a document)")
     man = base + ".json"
     if not os.path.isfile(man):
         problems.append("no manifest json")
