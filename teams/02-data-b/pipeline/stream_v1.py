@@ -1307,8 +1307,10 @@ def _pdeathsig():
 GUARDIAN_MARK = "axiom-stage-guardian"
 # V3-LD-003. The guardian is a small process of its own session that the worker holds a pipe to. When the worker ends by any means
 # (SIGKILL, OOM kill, crash) the pipe closes without the "done" line, and the guardian ends the stage's whole process group and every process
-# of its session (SIGTERM, then SIGKILL after the grace time), the encoder child included. On a normal end the worker writes "done" and the
-# guardian leaves. It also leaves when its group is gone. It does not depend on a signal reaching the stage.
+# of its session (SIGTERM, then SIGKILL after the grace time), the encoder child included. V4-LD-001: a normal end and a timeout do the same:
+# the worker writes "done" and the guardian still ends every group or session member that is alive (a child that changed its process group stays
+# in the session), and acknowledges by leaving only when none is left. It also leaves when its group is gone. It does not depend on a signal
+# reaching the stage. A descendant that starts a NEW session (setsid) is still out of reach: that needs a host cgroup (stated, not claimed).
 _GUARDIAN_SRC = """
 import os, signal, sys, threading, time
 pgid, grace = int(sys.argv[1]), float(sys.argv[2])
@@ -1356,33 +1358,36 @@ def watch():
             os._exit(0)
 threading.Thread(target=watch, daemon=True).start()
 data = sys.stdin.buffer.read()
-if data.endswith(b'done\\n'):
-    sys.exit(0)
+# V4-LD-001: a normal end ("done"), a timeout and the loss of the worker all end the same way: every member of the stage's group AND session still
+# alive is ended (TERM, then KILL), and only when none is left does the guardian leave. "done" is not proof that no descendant remains.
 for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5)):
+    if not alive():
+        break
     send(sig)
     end = time.monotonic() + wait
     while time.monotonic() < end and alive():
         time.sleep(0.05)
-    if not alive():
-        break
 """
 
 
 def _start_guardian(pgid, grace):
     """The guardian of a stage's process group (see _GUARDIAN_SRC); the returned Popen's stdin is the worker's end of the pipe."""
-    return subprocess.Popen([sys.executable, "-I", "-c", _GUARDIAN_SRC, str(pgid), str(grace), GUARDIAN_MARK], stdin=subprocess.PIPE,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+    g = subprocess.Popen([sys.executable, "-I", "-c", _GUARDIAN_SRC, str(pgid), str(grace), GUARDIAN_MARK], stdin=subprocess.PIPE,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+    g.grace = float(grace)
+    return g
 
 
 def _release_guardian(g):
-    """A normal end: tell the guardian it need not act, and wait for it."""
+    """The stage ended (normally, by timeout or by an error): tell the guardian, which then ends any group or session member still alive (V4-LD-001),
+    and wait for its acknowledgement that none is left."""
     try:
         g.stdin.write(b"done\n")
         g.stdin.close()
     except OSError:
         pass
     try:
-        g.wait(timeout=10)
+        g.wait(timeout=getattr(g, "grace", 0) + 15)
     except subprocess.TimeoutExpired:
         g.kill()
         g.wait()
