@@ -483,6 +483,15 @@ def openr1_math_raw(row: dict) -> list[dict]:
 _SHAREGPT_ROLE = {"human": "user", "gpt": "assistant", "system": "system"}
 
 
+def first_user_turn_id(row: dict) -> str:
+    """OpenThoughts3 has no id column (difficulty, source, domain, conversations): the source id is a content id, the first 32 hex characters
+    of the sha256 of the first user turn (PT-009). `source` is a sub-dataset label, not unique per row, and is kept as its own field."""
+    for turn in row["conversations"]:
+        if _SHAREGPT_ROLE[turn["from"]] == "user":
+            return hashlib.sha256(turn["value"].encode("utf-8")).hexdigest()[:32]
+    raise Skip("no user turn to derive the source id from")
+
+
 def sharegpt_think(row: dict) -> list[dict]:
     """OpenThoughts3: `conversations` of from/value; the gpt turn opens with <think> ... </think>."""
     messages = []
@@ -719,7 +728,7 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-math-openr1-math": (think_tag_messages, "uuid", ("file", "glob:all/train-"), None, "config all, 20 shards"),
     "sft-math-openr1-math-raw": (openr1_math_raw, "", ("file", "glob:data/"), _raw_verified,
         "all 39 shards; first generation, rows whose first generation passes llama_verification"),
-    "sft-stem-code-openthoughts3": (sharegpt_think, "", ("file", "glob:data/*.parquet"), None, "all 120 parquet shards"),
+    "sft-stem-code-openthoughts3": (sharegpt_think, first_user_turn_id, ("file", "glob:data/*.parquet"), None, "all 120 parquet shards"),
     "sft-code-opencodereasoning-2": (opencodereasoning_2, "id", ("file", "train/python/train-00000-of-00070.parquet"), None, "python, first shard"),
     "sft-science-nemotron-science": (nemotron_chat, "uuid", ("file", "data/MCQ.jsonl"), None, "MCQ file"),
     "sft-agentic-when2call": (when2call_sft, "", ("file", "train/when2call_train_sft.jsonl"), None, "train_sft config (15,000 rows at the pinned revision)"),
@@ -964,6 +973,7 @@ def convert(
     last_report = time.monotonic()
     source = iter(enumerate(rows))
     msgs_of: dict[int, list] = {}
+    source_ids: dict[int, str] = {}
     turn_ids: dict[int, list | None] = {}   # row index -> ORIGINAL source indices of the assistant turns that are targets (Chat-v4)
     finished = False
     while not finished:
@@ -989,7 +999,7 @@ def convert(
         prepared: list[tuple[int, dict, list[dict] | None, list[str], str | None]] = []
         for index, row in chunk:
             try:
-                if drop and str(row.get(id_field)) in drop:
+                if drop and isinstance(id_field, str) and str(row.get(id_field)) in drop:
                     raise Skip(TEAM1_V3_DROP_REASON)
                 try:
                     messages = adapter(row)
@@ -997,6 +1007,8 @@ def convert(
                     raise Skip(f"missing or malformed field ({type(exc).__name__})") from None
                 turn_ids[index] = [m.get("turn") for m in messages if m["role"] == "assistant" and m.get("train", True)] if any("turn" in m for m in messages) else None
                 msgs_of[index] = messages
+                if callable(id_field):
+                    source_ids[index] = id_field(row)
                 prepared.append((index, row, messages, prepare_row(messages), None))
             except Skip as exc:
                 prepared.append((index, row, None, [], str(exc)))
@@ -1057,8 +1069,12 @@ def convert(
                     continue
             efforts[effort] += 1
             sample = {"id": f"{set_id}/{first_index + index}", "set": set_id}
-            if id_field:
+            if callable(id_field):
+                sample["source_id"] = source_ids[index]
+            elif id_field:
                 sample["source_id"] = row.get(id_field)
+            if set_id == "sft-stem-code-openthoughts3":
+                sample["source"] = row.get("source")
             sample.update(effort=effort, text=text, train_spans=[list(s) for s in spans], problem_family=family)
             if env is not None:
                 sample["environment"] = env
