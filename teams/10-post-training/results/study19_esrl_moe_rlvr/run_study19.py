@@ -24,10 +24,15 @@ PINNED_INPUTS = {
     "batch_order_sha256": "1f8f2afc60c8bbf216902208581e96bb62371d323921dea57dab4318e4353f27",
 }
 
-HARNESS_SHA256 = {
-    "train_s19.py": "a4f8d7959d023d19d78371db2bee27e560bbb5e0594f0571c109941677de018d",
+IN_REPO_SHA256 = {
     "esrl.py": "968f4213d49dbeb0517f2976eaadc2ca6258b80aac7125ab87660e2bcf2ed54a",
-    "verify_s19.py": "2978d822ec27d965a0c1e41d02e9ab002d6bf265664713c3719c12fbb37ca98a",
+    "verify_study19.py": "df465097a92cef5166afe8d17f11bc41257f719e8508b3db1f88c38086094a24",
+    "bench_s19.py": "012226a228417270c742638ca256d3d9955b1c0a31ea21293ccd976a1be53a3c",
+}
+
+EXTERNAL_HARNESS_SHA256 = {
+    "train_s19.py (external surrogate trainer, not in repo)": "a4f8d7959d023d19d78371db2bee27e560bbb5e0594f0571c109941677de018d",
+    "verify_s19.py (external code-execution worker, not in repo)": "2978d822ec27d965a0c1e41d02e9ab002d6bf265664713c3719c12fbb37ca98a",
 }
 
 SHARED_CONFIG = {
@@ -188,12 +193,14 @@ def main() -> None:
         payload = {
             "shared": SHARED_CONFIG,
             "pinned_inputs": PINNED_INPUTS,
-            "harness_sha256": HARNESS_SHA256,
+            "in_repo_sha256": IN_REPO_SHA256,
+            "external_harness_sha256": EXTERNAL_HARNESS_SHA256,
             "arms": ARMS,
-            "entry_point": (
-                "train_s19.execute(mount, weights, commit, started, hourly, reserve_usd) "
-                "on top of Study 15/17 surrogate stack at repo commit 7f60971d "
-                "(iterates ARMS=('Base','R3_TIS','R3_TIS_HighTemp','ESRL_TIS','ESRL_NoAnchor_TIS'))"
+            "reproducibility_note": (
+                "The five-arm surrogate trainer (train_s19.py) is external to this repository, "
+                "so the surrogate training arms cannot be rerun directly from era-v5-lab. "
+                "esrl.py, bench_s19.py, verify_study19.py, and --verify-gradient-parity (stand-in _TinyRouter) "
+                "are runnable in-repo."
             ),
         }
         print(json.dumps(payload, indent=2, sort_keys=True))
