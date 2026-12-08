@@ -2,6 +2,7 @@
 
 import re
 
+# These are redaction patterns for diagnostic text, not the hardware that was used.
 _DEVICE = re.compile(
     r"\b(?:NVIDIA\s+)?(?:GeForce\s+|Tesla\s+|Quadro\s+)?"
     r"(?:[HALB]\d{2,3}(?:\s+PCIe|NVL|S|i)?|L[4-9]|RTX\s+(?:A|PRO\s+)?\d{3,4}(?:\s+Ti|\s+SUPER)?)"
