@@ -113,7 +113,7 @@ Routed counts vary per expert (dry run 2 had experts at 0 tokens and others near
 
 The [lab release](https://github.com/theschoolofai/era-v5-lab/releases/tag/fp8-expert-matmuls-evidence) is the distribution point for `fp8_expert_matmuls_raw.tar.gz`. The sanitized archive is 950,781 bytes and contains nine JSONL files (10,441 records) and seven logs. The archive was sanitized after measurement. Class labels replace the device names, the files use neutral class prefixes, and hardware identifiers and machine paths were removed from diagnostic text. Numerical benchmark evidence is unchanged, including timings, gradients, finiteness, and error outcomes. Driver version and numerical telemetry are preserved.
 
-After the sanitized asset is published, download, verify and unpack from `teams/05-architecture/lab5/fp8_expert_matmuls/`. The asset extracts to `raw/`.
+To download, verify and unpack the sanitized asset, run the following commands from `teams/05-architecture/lab5/fp8_expert_matmuls/`. The asset extracts to `raw/`.
 
 ```bash
 curl -fL -o fp8_expert_matmuls_raw.tar.gz "https://github.com/theschoolofai/era-v5-lab/releases/download/fp8-expert-matmuls-evidence/fp8_expert_matmuls_raw.tar.gz" && \
