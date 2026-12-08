@@ -43,6 +43,10 @@ sys.path.insert(0, str(TEAM10 / "sft"))
 FIREWALL_RECORD = TEAM10 / "sft" / "results" / "ocr2_eval_firewall_v1.json"
 DEV_SALT = b"g10-q3-dev-v1\0"
 BUCKETS = (512, 1024)
+SLICE_BATCH_ROWS = 64          # rows per encoder call (one call per batch and form: a2, then a4)
+# This route is a bounded pilot: it holds the accepted rows of both forms in memory to sort them and writes each file once. A larger source is
+# prepared as shards with an index and a bounded shuffle, which this capstone does not wire; the gate says so instead of growing without bound.
+MAX_SLICE_ROWS = 100_000
 
 
 def expected_pack_hashes(record: Path = FIREWALL_RECORD) -> dict[str, str]:
@@ -123,33 +127,50 @@ def build(packs: list[Path], tokenizer: Path | None, table: Path | None, max_tok
     T = rt.convert.render.T
     stats: dict[str, int] = {}
     train, dev = [], []
+
+    def count(key: str) -> None:
+        stats[key] = stats.get(key, 0) + 1
+
+    def flush(batch: list[dict]) -> None:
+        """The a2 form of every row of the batch with one encoder call, then the a4 form of the survivors with one more."""
+        survivors = []
+        for r, (row, why) in zip(batch, rt.rows(batch)):
+            if row is None or row["input_ids"] != r["input_ids"] or row["loss_mask"] != r["loss_mask"]:
+                count("retok_mismatch" if row is not None else why)
+                continue
+            short = strip_reasoning(r["text"], T)
+            if short is None:
+                count("no_reasoning_block_or_code")
+                continue
+            survivors.append((r, row, short))
+        a4s = rt.rows([{"id": r["id"], "text": short, "train_spans": rt.convert.train_spans(short)} for r, _, short in survivors])
+        for (r, row, short), (a4, why4) in zip(survivors, a4s):
+            if a4 is None:
+                count("a4_" + why4)
+                continue
+            d = dev_digest(user_turn(r["text"], T))
+            rec = {"a2": row, "a4": a4, "digest": d.hex(), "effort": r.get("effort"), "bucket": bucket_of(row["n_tokens"])}
+            (dev if d[0] % 20 == 0 else train).append(rec)
+            if len(train) + len(dev) > MAX_SLICE_ROWS:
+                raise ValueError(f"more than {MAX_SLICE_ROWS} accepted rows: this slice route is a bounded pilot (it sorts the accepted rows in memory); "
+                                 "a larger source needs shard files with an index and a bounded shuffle")
+
+    pending: list[dict] = []
     for p in packs:
         with open(p, encoding="utf-8") as f:
             for line in f:
                 if not line.strip():
                     continue
-                stats["rows_read"] = stats.get("rows_read", 0) + 1
+                count("rows_read")
                 if n_ids_raw(line) > max_tokens:
-                    stats["over_max_tokens"] = stats.get("over_max_tokens", 0) + 1
+                    count("over_max_tokens")
                     continue
-                r = json.loads(line)
-                row, why = rt.row(r)
-                if row is None or row["input_ids"] != r["input_ids"] or row["loss_mask"] != r["loss_mask"]:
-                    stats["retok_mismatch" if row is not None else why] = stats.get(
-                        "retok_mismatch" if row is not None else why, 0) + 1
-                    continue
-                short = strip_reasoning(r["text"], T)
-                if short is None:
-                    stats["no_reasoning_block_or_code"] = stats.get("no_reasoning_block_or_code", 0) + 1
-                    continue
-                a4, why4 = rt.row({"id": r["id"], "text": short, "train_spans": rt.convert.train_spans(short)})
-                if a4 is None:
-                    stats["a4_" + why4] = stats.get("a4_" + why4, 0) + 1
-                    continue
-                d = dev_digest(user_turn(r["text"], T))
-                rec = {"a2": row, "a4": a4, "digest": d.hex(), "effort": r.get("effort"),
-                       "bucket": bucket_of(row["n_tokens"])}
-                (dev if d[0] % 20 == 0 else train).append(rec)
+                pending.append(json.loads(line))
+                if len(pending) >= SLICE_BATCH_ROWS:
+                    flush(pending)
+                    pending = []
+    if pending:
+        flush(pending)
     t_scan = time.perf_counter() - t0 - t_hash
     train.sort(key=lambda x: x["a2"]["id"])
     dev.sort(key=lambda x: x["digest"])
@@ -157,9 +178,14 @@ def build(packs: list[Path], tokenizer: Path | None, table: Path | None, max_tok
     dev = dev[:dev_rows]
 
     def write(name: str, rows: list[dict], form: str, split: str) -> dict:
-        blob = "".join(json.dumps({**x[form], "split": split}) + "\n" for x in rows).encode("utf-8")
-        (out / name).write_bytes(blob)
-        return {"rows": len(rows), "bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest(),
+        h, size = hashlib.sha256(), 0
+        with open(out / name, "wb") as fh:                       # streamed row by row: no joined copy of the whole file
+            for x in rows:
+                b = (json.dumps({**x[form], "split": split}) + "\n").encode("utf-8")
+                fh.write(b)
+                h.update(b)
+                size += len(b)
+        return {"rows": len(rows), "bytes": size, "sha256": h.hexdigest(),
                 "tokens": sum(x[form]["n_tokens"] for x in rows), "trained_tokens": sum(x[form]["n_trained"] for x in rows)}
 
     files = {"a2_train.jsonl": write("a2_train.jsonl", train, "a2", "train"),

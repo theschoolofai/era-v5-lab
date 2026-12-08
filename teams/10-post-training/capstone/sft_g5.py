@@ -519,7 +519,14 @@ def read_rows(path: Path, split: str, native=None) -> list[dict]:
     """Rows of a file, all of one split. With a native protocol (the bundle's codec pins and valid vocabulary) every row must be a valid
     sft-record-v1 record of exactly that dictionary and encoder with ids below the valid vocabulary (PT-010 validator), else the run
     stops before training; without one, a native record is refused (a legacy bundle's embedding does not match its ids)."""
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = []
+    with open(path, encoding="utf-8") as f:                 # a stream: no second copy of the whole file as one string and one list of lines
+        for line in f:
+            if line.strip():
+                rows.append(json.loads(line))
+                if len(rows) > MAX_ROWS_PER_FILE:
+                    raise SystemExit(f"{path}: more than {MAX_ROWS_PER_FILE} rows: this consumer holds a file's rows in memory (a bounded pilot); "
+                                     "a larger source needs shard files with an index and a bounded shuffle, which is not wired here")
     schema = [r.get("schema") == NATIVE_SCHEMA for r in rows]
     # a native record has no `split` of its own: the file named by --train/--eval is the membership. A split it does carry must agree.
     bad = [r["id"] for r, is_native in zip(rows, schema) if (r.get("split") != split if not (native is not None and is_native) else r.get("split", split) != split)]
@@ -564,23 +571,27 @@ def preflight_rows(path: Path, split: str) -> int:
     """Before the model is built: every native row of a file must be a self-consistent sft-record-v1 record with a derivable generation prefix
     (codec pins are checked once the bundle's protocol exists). Legacy rows are left to read_rows. Returns the native rows seen."""
     nc, seen = None, 0
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        r = json.loads(line)
-        if r.get("schema") != NATIVE_SCHEMA:
-            continue
-        nc = nc or _native_codec_module()
-        try:
-            nc.validate_record(r)
-        except ValueError as exc:
-            raise SystemExit(f"{path}: row {r.get('id')}: {exc}") from None
-        _derive_prompt_len(r, path)
-        seen += 1
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            if r.get("schema") != NATIVE_SCHEMA:
+                continue
+            nc = nc or _native_codec_module()
+            try:
+                nc.validate_record(r)
+            except ValueError as exc:
+                raise SystemExit(f"{path}: row {r.get('id')}: {exc}") from None
+            _derive_prompt_len(r, path)
+            seen += 1
+            if seen > MAX_ROWS_PER_FILE:
+                raise SystemExit(f"{path}: more than {MAX_ROWS_PER_FILE} rows: this consumer holds a file's rows in memory (a bounded pilot)")
     return seen
 
 
 NATIVE_SCHEMA = "sft-record-v1"
+MAX_ROWS_PER_FILE = 100_000     # pilot size: the rows of a file are held in memory (see sft_slice_v1.MAX_SLICE_ROWS)
 
 
 def _native_codec_module():
