@@ -124,10 +124,10 @@ Text in Indian languages, in their own scripts, is 8% of every training batch.
 Data A built and rehearsed a pipeline that cleans text, removes selected duplicates and writes tokenised training
 files. It can also check the text against Evaluation's benchmark fingerprints before tokenisation.
 
-The main run uses fewer steps. Its data is cleaned, tokenised and uploaded as it streams. TSAI decided that it skips
-the duplicate check and the benchmark check. Exact copies, near copies and translations can stay in the data,
-including copies shared by the training and held-out splits. The overlap of the training text with the benchmarks
-was not measured.
+In the main run, the data is cleaned, tokenised, written as shards and uploaded as it streams. TSAI decided that the
+main run skips the duplicate check and the benchmark check. Exact copies, near copies and translations can stay in the
+data, including copies shared by the training and held-out splits. The overlap of the training text with the
+benchmarks was not measured.
 
 Data A optimised cleaning rules and added parallel processing across input files. Checks confirmed that parallel and
 sequential cleaning produced identical outputs on the tested inputs.
