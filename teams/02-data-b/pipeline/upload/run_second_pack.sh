@@ -67,7 +67,7 @@ WORK_ROOT=$OUT_BASE/work
 mkdir -p "$OUT_BASE"; acquire_run_lease "$OUT_BASE" || refuse "another run or a pruner holds $OUT_BASE"   # V2-PK-008: the cleanup of an older failed run never touches this run
 # V3-PK-001: from here on, ANY exit that is not the normal end (a refusal, a failed step, a signal) records "failed" and releases the lease
 FINISHED=
-on_exit() { local rc=$?; if [ -z "$FINISHED" ]; then _write_state "$OUT_BASE" failed "$rc"; rm -f "$OUT_BASE/LEASE"; fi; }
+on_exit() { local rc=$?; if [ -z "$FINISHED" ]; then _lease_exit_trap "$rc"; fi; }   # V4-PK-003: owner-fenced; never writes state or removes a lease that is not ours
 trap on_exit EXIT
 trap 'exit 143' TERM; trap 'exit 130' INT
 require_headroom "$OUT_BASE" "${NEED_KB:-52428800}" || refuse "not enough free disk (see second_pack_cleanup.sh require_headroom)"

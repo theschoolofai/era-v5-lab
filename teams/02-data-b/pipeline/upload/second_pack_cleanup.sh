@@ -25,35 +25,65 @@ lease_live() {  # lease_live RUN_DIR -> 0 when the run may still be working (or 
   kill -0 "$pid" 2>/dev/null
 }
 
+_run_lock() {  # _run_lock RUN_DIR: V4-PK-003, one run-scoped critical section for acquire, recovery, terminal state and prune checks. mkdir is atomic.
+  local d=$1 i=0 holder
+  mkdir -p "$d"
+  while ! mkdir "$d/.runlock" 2>/dev/null; do
+    # a holder that died (same host, pid gone) is moved aside by exactly one process; a lock with no pid yet is a holder still starting
+    if read -r holder < "$d/.runlock/pid" 2>/dev/null && [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
+      mv "$d/.runlock" "$d/.runlock.dead.$$.$RANDOM" 2>/dev/null && rm -rf "$d"/.runlock.dead.* 2>/dev/null
+      continue
+    fi
+    i=$((i + 1)); [ "$i" -le "${RUN_LOCK_TRIES:-400}" ] || return 1
+    sleep 0.05
+  done
+  printf '%s\n' "$$" > "$d/.runlock/pid"
+}
+_run_unlock() { rm -rf "$1/.runlock"; }
+
 acquire_run_lease() {  # acquire_run_lease RUN_DIR [PID]: exclusive. Fails (and changes nothing) when another live owner holds LEASE or a pruner holds the folder.
   # V3-PK-006: LEASE is created with noclobber (atomic create-if-absent) and carries an owner token; only that token may release it.
-  local d=$1 pid=${2:-$$} token tmp
+  # V4-PK-003: the whole check, stale recovery and create happen under the run lock, so two recoverers cannot both succeed.
+  local d=$1 pid=${2:-$$} token tmp rc=0
   mkdir -p "$d"
   token="$$.$(_now).$RANDOM$RANDOM"
+  if ! _run_lock "$d"; then log "refused: $d is busy (run lock held by another process)"; return 1; fi
   if [ -e "$d/LEASE" ]; then
-    if lease_live "$d"; then log "refused: $d is owned by a live run (LEASE: $(cat "$d/LEASE" 2>/dev/null)); not changed"; return 1; fi
-    # a stale owner (dead pid on this host): fenced recovery. The first process to move the stale LEASE aside wins; a second one finds no LEASE to move and then loses the create below.
+    if lease_live "$d"; then log "refused: $d is owned by a live run (LEASE: $(cat "$d/LEASE" 2>/dev/null)); not changed"; _run_unlock "$d"; return 1; fi
     tmp="$d/LEASE.stale.$token"
-    if ! mv "$d/LEASE" "$tmp" 2>/dev/null; then log "refused: $d lease changed while recovering"; return 1; fi
+    if ! mv "$d/LEASE" "$tmp" 2>/dev/null; then log "refused: $d lease changed while recovering"; _run_unlock "$d"; return 1; fi
     log "recovered a stale lease of $d (kept as $(basename "$tmp"))"
   fi
   if ! ( set -o noclobber; printf '%s %s %s %s\n' "$pid" "$(hostname)" "$(_now)" "$token" > "$d/LEASE" ) 2>/dev/null; then
-    log "refused: $d was taken by another run first"; return 1
+    log "refused: $d was taken by another run first"; _run_unlock "$d"; return 1
   fi
-  if [ -d "$d/.prune.lock" ]; then rm -f "$d/LEASE"; log "refused: $d is being pruned by another process"; return 1; fi
+  if [ -d "$d/.prune.lock" ]; then rm -f "$d/LEASE"; log "refused: $d is being pruned by another process"; _run_unlock "$d"; return 1; fi
   RUN_LEASE_TOKEN=$token; RUN_LEASE_DIR=$d
   rm -f "$d/STATE"                                   # a run that starts again is no longer finished
+  _run_unlock "$d"
   # an early failure after acquisition still records a terminal state. This replaces an EXIT trap the sourcing script set before; call acquire_run_lease
   # in the main shell (not in $(...), which would lose RUN_LEASE_TOKEN) and set your own EXIT trap after it, calling _lease_exit_trap from it.
   trap '_lease_exit_trap $?' EXIT
+  return $rc
 }
 
 _lease_owned() { [ -n "${RUN_LEASE_DIR:-}" ] && [ -f "$RUN_LEASE_DIR/LEASE" ] && [ "$(awk '{print $4}' "$RUN_LEASE_DIR/LEASE" 2>/dev/null)" = "${RUN_LEASE_TOKEN:-none}" ]; }
 _release_lease() { if _lease_owned; then rm -f "$RUN_LEASE_DIR/LEASE"; fi; }   # an old or losing owner never removes a new owner's lease
 _lease_exit_trap() {  # the process ends while it still owns the lease and wrote no terminal state: record failure, keep every recoverable output
   local rc=$1
-  if _lease_owned && [ -z "$(_state_word "$RUN_LEASE_DIR")" ]; then _write_state "$RUN_LEASE_DIR" failed "${rc:-1}"; fi
-  _release_lease
+  [ -n "${RUN_LEASE_DIR:-}" ] || return 0
+  if _run_lock "$RUN_LEASE_DIR"; then
+    if _lease_owned && [ -z "$(_state_word "$RUN_LEASE_DIR")" ]; then _write_state "$RUN_LEASE_DIR" failed "${rc:-1}"; fi
+    _release_lease
+    _run_unlock "$RUN_LEASE_DIR"
+  fi
+}
+
+_may_mutate() {  # _may_mutate OUT_BASE: V4-PK-003, may this process delete the run's work or write its state? Only the owner of the lease.
+  # With a lease token (the normal wrapper): only if LEASE still carries that token. Without one (a caller that never took a lease): only if no live run holds the folder.
+  local d=${1%/}
+  if [ -n "${RUN_LEASE_TOKEN:-}" ]; then RUN_LEASE_DIR=${RUN_LEASE_DIR:-$d}; _lease_owned; return; fi
+  ! lease_live "$d"
 }
 
 require_headroom() {  # require_headroom DIR NEED_KB: refuse to start when free space minus RESERVE_KB cannot hold the run
@@ -63,10 +93,12 @@ require_headroom() {  # require_headroom DIR NEED_KB: refuse to start when free 
 
 _prune_one() {  # _prune_one RUN_DIR -> 0 when pruned, 1 when skipped under the lock
   local d=$1
-  if ! mkdir "$d/.prune.lock" 2>/dev/null; then return 1; fi
+  if ! _run_lock "$d"; then return 1; fi
+  if ! mkdir "$d/.prune.lock" 2>/dev/null; then _run_unlock "$d"; return 1; fi
   if [ -n "${CLEANUP_TEST_HOOK_AFTER_LOCK:-}" ]; then eval "$CLEANUP_TEST_HOOK_AFTER_LOCK" "$d"; fi   # test seam: a run starts between check and delete
-  if lease_live "$d" || [ "$(_state_word "$d")" != failed ]; then rmdir "$d/.prune.lock"; log "kept $d: it became active or is no longer failed"; return 1; fi
+  if lease_live "$d" || [ "$(_state_word "$d")" != failed ]; then rmdir "$d/.prune.lock"; _run_unlock "$d"; log "kept $d: it became active or is no longer failed"; return 1; fi
   mv "$d/work" "$d/work.pruning.$$" 2>/dev/null || true
+  _run_unlock "$d"                                   # the folder is fenced by .prune.lock from here: an acquirer refuses; the slow delete holds no run lock
   rm -rf "$d/work.pruning.$$" "$d/queue.jsonl.all"
   rmdir "$d/.prune.lock"
   log "pruned recovery inputs of failed run $d"
@@ -74,6 +106,7 @@ _prune_one() {  # _prune_one RUN_DIR -> 0 when pruned, 1 when skipped under the 
 
 cleanup_run() {  # cleanup_run RC WORK_ROOT QUEUE_ALL OUT_BASE
   local rc=$1 work=$2 queue_all=$3 out_base=${4%/} keep=${KEEP_FAILED_RUNS:-2} ttl=${RETENTION_SECS:-604800} maxkb=${MAX_FAILED_KB:-209715200}
+  if ! _may_mutate "$out_base"; then log "refused: this process does not own $out_base (its lease belongs to another run); nothing deleted, no state written"; return 1; fi
   if [ "$rc" -eq 0 ]; then
     rm -rf "$work" "$queue_all"
     _write_state "$out_base" done 0; RUN_LEASE_DIR=${RUN_LEASE_DIR:-$out_base}; _release_lease
