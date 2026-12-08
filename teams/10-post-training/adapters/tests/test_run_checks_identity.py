@@ -56,7 +56,10 @@ def test_changed_dictionary_or_encoder_fails_and_matching_artifacts_pass(tmp_pat
     (d / "MANIFEST.json").write_text(json.dumps({"dictionary_sha256": "e" * 64}))
     assert "dictionary_sha256" in _run("TOK-01", dict_dir=str(d))[1]
     st, ev = _run("TOK-01")                                                              # no artifacts given: the pinned values only, and the text says so
-    assert st == "PASS" and "not inspected" in ev
+    assert st == "NOT_RUN" and "not inspected" in ev
+    pin["dictionary_sha256"] = ""; (rc.HERE / "protocol_pin.json").write_text(json.dumps(pin))
+    (d / "MANIFEST.json").write_text(json.dumps({"dictionary_sha256": ""})); enc.write_bytes(b"encoder-bytes")
+    assert _run("TOK-01", dict_dir=str(d), encoder=str(enc))[0] == "NOT_RUN"           # an empty pinned hash never passes
 
 
 def test_the_audit_samples_are_written_only_to_an_explicit_path(tmp_path):

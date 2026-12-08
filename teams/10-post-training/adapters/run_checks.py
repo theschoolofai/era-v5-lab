@@ -200,8 +200,11 @@ def _():
             bad.append("encoder_sha256")
     if bad:
         return ("FAIL", f"changed: {bad}")
-    note = "" if len(inspected) == 3 else " (dictionary and encoder values are the pinned ones, the artifacts were not inspected: pass --dict-dir and --encoder)"
-    return ("PASS", f"inspected {', '.join(inspected)}: match protocol_pin.json{note}")
+    if len(inspected) < 3:
+        return ("NOT_RUN", f"template matches the pin; not inspected: {[x for x in ('dictionary', 'encoder') if x not in inspected]} (pass --dict-dir and --encoder)")
+    if not old.get("dictionary_sha256") or not old.get("encoder_sha256"):
+        return ("NOT_RUN", "protocol_pin.json has an empty dictionary or encoder hash; fill it from the approved artifacts")
+    return ("PASS", "template, dictionary and encoder match protocol_pin.json")
 
 
 @check("SFT-04")
