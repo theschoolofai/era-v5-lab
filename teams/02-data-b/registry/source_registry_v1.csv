@@ -63,7 +63,7 @@ nvidia/nemotron-math-proofs-v1,PILOT,no,SFT specialist math,,,HELD_NO_ROUTE,no p
 agent-ark/toucan-1.5m,RESERVE,no,SFT tools,,,INACTIVE,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
 jackrong/glm-5.1-reasoning-1m-cleaned,RESERVE,no,SFT (pending schema audit),,,INACTIVE,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
 open-r1/mixture-of-thoughts,RESERVE,no,D2/SFT reasoning,,,INACTIVE,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
-open-thoughts/openthoughts3-1.2m,CORE,no,D2/SFT reasoning,,,HELD_NO_ROUTE,no pack in the file manifests and no post-training adapter,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
+open-thoughts/openthoughts3-1.2m,CORE,yes,D2/SFT reasoning,,convert.ADAPTERS sft-stem-code-openthoughts3,READY,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
 microsoft/updesh_beta,HOLD,no,SFT (pending schema audit),,,NOT_FOR_TRAINING,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
 primeintellect/synthetic-1,RESERVE,no,D2/SFT reasoning,,,INACTIVE,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
 nvidia/nemotron-sft-agentic-v2,RESERVE,no,SFT tools,,,INACTIVE,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
@@ -130,7 +130,7 @@ simplescaling/s1k-1.1,RESERVE,no,D2/SFT reasoning,,,INACTIVE,,,,REQUIRED_BEFORE_
 salesforce/apigen-mt-5k,HOLD,no,SFT (pending schema audit),,,NOT_FOR_TRAINING,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
 databricks/databricks-dolly-15k,RESERVE,no,SFT (pending schema audit),,,INACTIVE,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
 bespokelabs/bespoke-stratos-17k,RESERVE,no,D2/SFT reasoning,,,INACTIVE,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
-nvidia/when2call,CORE,no,SFT / preference; test held out,,,HELD_NO_ROUTE,no pack in the file manifests and no post-training adapter,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
+nvidia/when2call,CORE,yes,SFT / preference; test held out,,convert.ADAPTERS sft-agentic-when2call (#1635),READY,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
 genvradmin/aryabhatta-orca-maths-hindi,RESERVE,no,SFT (pending schema audit),,,INACTIVE,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
 nvidia/nemotron-rl-math-v2,PILOT,no,RLVR math,,,HELD_NO_ROUTE,no pack in the file manifests and no post-training adapter,5000000000,500000000,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
 nvidia/nemotron-rl-instruction_following,PILOT,no,RLVR,,,HELD_NO_ROUTE,no pack in the file manifests and no post-training adapter,5000000000,500000000,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.
