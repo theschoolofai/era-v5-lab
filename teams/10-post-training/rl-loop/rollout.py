@@ -90,7 +90,7 @@ def completion_length_stats(rollouts: list[Rollout], max_new: int, eos_id=None) 
     comp = torch.cat([r.seq[:, r.seq.shape[1] - r.cmask.shape[1]:] for r in rollouts])
     lens = cm.sum(1)
     hit = lens == max_new
-    stops = stop_set(eos_id)
+    stops = stop_set(eos_id)             # every declared stop id: a row that ends on any of them ended (V3-PT-008)
     if stops:
         last = comp.gather(1, (lens.clamp_min(1) - 1)[:, None]).squeeze(1)
         hit = hit & ~torch.isin(last, torch.tensor(stops, dtype=last.dtype, device=last.device))

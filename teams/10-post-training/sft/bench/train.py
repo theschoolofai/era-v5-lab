@@ -82,8 +82,8 @@ def retok_markers() -> list[tuple[str, int]]:
 
 def load_train_rows(path: str | Path, max_tokens: int, vocab_size: int | None = None, expect_codec: dict | None = None) -> tuple[list[dict], dict]:
     """Rows of a train file. A native `sft-record-v1` record (convert.py on the dictionary route) is validated whole (ids inside the valid
-    vocabulary, exact loss mask, codec provenance equal to expect_codec when the run pins one) and has no `split` (the file is the split);
-    a legacy row keeps its `split == "train"` rule."""
+    vocabulary, exact loss mask, codec provenance equal to expect_codec when the run pins one) and has no `split` (the file is the split) and is never cropped: one longer than
+    max_tokens is refused whole and counted as `over_max_tokens`; a legacy row keeps its `split == "train"` rule and its crop."""
     native = sys.modules.get("g10_native_codec_bench") or _load("g10_native_codec_bench", HERE.parent / "native_codec.py")
     rows, rejected = [], {}
     with open(path, encoding="utf-8") as f:
@@ -99,8 +99,15 @@ def load_train_rows(path: str | Path, max_tokens: int, vocab_size: int | None = 
             elif raw.get("split") != "train":
                 raise SystemExit(f"{path}: row {raw.get('id')} has split {raw.get('split')!r}; train.py reads train rows only")
             try:
-                row = probe.truncate(probe.validate_example({"input_ids": raw["input_ids"], "loss_mask": raw["loss_mask"]},
-                                                            vocab_size), max_tokens)
+                row = probe.validate_example({"input_ids": raw["input_ids"], "loss_mask": raw["loss_mask"]}, vocab_size)
+                if raw.get("schema") == native.SCHEMA:
+                    # V3-PT-004: a native record is whole or not used. Cropping would keep a prefix of an assistant answer and lose its
+                    # closing marker while the row is reported accepted; the length policy is the converter's (refuse whole).
+                    if len(row["input_ids"]) > max_tokens:
+                        rejected["over_max_tokens"] = rejected.get("over_max_tokens", 0) + 1
+                        continue
+                else:
+                    row = probe.truncate(row, max_tokens)
             except ZeroTargetError:
                 rejected["zero_targets"] = rejected.get("zero_targets", 0) + 1
                 continue
@@ -738,13 +745,20 @@ def train(args) -> dict:
             g["lr"] = g["base_lr"] * lr / args.lr
         opt.zero_grad(set_to_none=True)
         loss, count = accumulate(model, mbs, device)
+        if not math.isfinite(loss):  # V3-PT-005: every rejection is before clip and opt.step; weights and optimizer state stay untouched
+            raise SystemExit(f"non-finite loss at step {step + 1}: no update was made")
         reg_val = None
         if args.method == "dt" and args.dt_lambda > 0:
             lam = dtmask.lambda_at(step, args.steps, args.dt_lambda)
             # once per optimizer step (the official per-microbatch term averaged over accumulation); same gradient as
             # (-lam * regulariser(model)).backward() bit for bit, without holding 8 B per masked weight for it
             reg_val = dtmask.regulariser_backward_(model, lam)
-        gn = torch.nn.utils.clip_grad_norm_(params, args.clip)
+            if not math.isfinite(reg_val):
+                raise SystemExit(f"non-finite DT regulariser at step {step + 1}: no update was made")
+        try:
+            gn = torch.nn.utils.clip_grad_norm_(params, args.clip, error_if_nonfinite=True)
+        except RuntimeError as exc:
+            raise SystemExit(f"non-finite gradient norm at step {step + 1}: no update was made ({exc})") from exc
         if step == 0:
             p0, g0 = watch.detach().clone(), watch.grad.detach().clone()
         sync(device)  # queued backward work must not be counted as optimizer time

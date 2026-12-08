@@ -82,6 +82,41 @@ class Retok:
                 "n_tokens": len(enc.ids), "n_trained": int(sum(mask))}, "ok"
 
 
+class NativeRetok:
+    """Retok on the native route: the final dictionary's codec instead of the tokenizer file and KE2 table. `row` returns the G5 fields
+    (id, input_ids, loss_mask, prompt_len, n_tokens, n_trained) on a valid sft-record-v1 record (schema, codec provenance, turn table,
+    content hash), so the job's rows are the same records `convert.py` writes. Same reasons as Retok where they apply: the text must decode
+    exactly from the ids (`no_exact_roundtrip`) and something must be trained (`empty_mask`)."""
+    route = "native"
+
+    def __init__(self, codec):
+        self.convert = _load("g10_convert_for_capstone", HERE.parent / "sft" / "convert.py")
+        self.native = self.convert._native()
+        self.codec = codec
+
+    def row(self, r: dict) -> tuple[dict | None, str]:
+        spans = [tuple(s) for s in r["train_spans"]]
+        try:
+            ids, mask, segs = self.codec.splicer.encode_layouts([(r["text"], spans)])[0]
+        except ValueError:
+            return None, "span_not_on_boundary"
+        ids, mask = [int(i) for i in ids], [int(m) for m in mask]
+        if self.codec.splicer.decode(ids) != r["text"]:
+            return None, "no_exact_roundtrip"
+        if not any(mask):
+            return None, "empty_mask"
+        try:
+            parsed = self.convert.render.parse(r["text"])
+            turns = self.native.turn_table(segs, parsed["messages"])
+            rec = {"id": r["id"], "set": r.get("set") or r["id"].split("/")[0], "effort": parsed["effort"], "input_ids": ids, "loss_mask": mask,
+                   "turns": turns, "train_turns": [t["source_turn"] for t in turns if t["train"]]}
+            self.codec.seal(rec)
+        except (self.convert.render.RenderError, ValueError):       # a turn table that does not fit, or a record the codec would not write
+            return None, "invalid_record"
+        rec.update(prompt_len=mask.index(1), n_tokens=len(ids), n_trained=int(sum(mask)))
+        return rec, "ok"
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--rows", type=Path, nargs="+", required=True)

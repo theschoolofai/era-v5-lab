@@ -1262,12 +1262,97 @@ _LIVE_GROUPS_LOCK = threading.Lock()
 
 
 def _pdeathsig():
-    """In the child: if the worker dies (even by SIGKILL) the kernel ends the stage (Linux only)."""
+    """In the child: if the worker dies (even by SIGKILL) the kernel ends the stage (Linux only). It reaches the stage process alone, so
+    the guardian (below) is what ends the stage's descendants (V3-LD-003)."""
     try:
         import ctypes
         ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 15)  # PR_SET_PDEATHSIG, SIGTERM
     except Exception:
         pass
+
+
+GUARDIAN_MARK = "axiom-stage-guardian"
+# V3-LD-003. The guardian is a small process of its own session that the worker holds a pipe to. When the worker ends by any means
+# (SIGKILL, OOM kill, crash) the pipe closes without the "done" line, and the guardian ends the stage's whole process group and every process
+# of its session (SIGTERM, then SIGKILL after the grace time), the encoder child included. On a normal end the worker writes "done" and the
+# guardian leaves. It also leaves when its group is gone. It does not depend on a signal reaching the stage.
+_GUARDIAN_SRC = """
+import os, signal, sys, threading, time
+pgid, grace = int(sys.argv[1]), float(sys.argv[2])
+def members():
+    out = set()
+    try:
+        names = os.listdir('/proc')
+    except OSError:
+        names = []
+    for d in names:
+        if d.isdigit():
+            try:
+                st = open('/proc/%s/stat' % d).read()
+                f = st[st.rindex(')') + 2:].split()
+                if int(f[2]) == pgid or int(f[3]) == pgid:
+                    out.add(int(d))
+            except (OSError, ValueError, IndexError):
+                pass
+    return out
+def group_alive():
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+def alive():
+    return group_alive() or any(m != os.getpid() for m in members())
+def send(sig):
+    try:
+        os.killpg(pgid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+    for m in members():
+        if m != os.getpid():
+            try:
+                os.kill(m, sig)
+            except (ProcessLookupError, PermissionError):
+                pass
+def watch():
+    while True:
+        time.sleep(0.5)
+        if not alive():
+            os._exit(0)
+threading.Thread(target=watch, daemon=True).start()
+data = sys.stdin.buffer.read()
+if data.endswith(b'done\\n'):
+    sys.exit(0)
+for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5)):
+    send(sig)
+    end = time.monotonic() + wait
+    while time.monotonic() < end and alive():
+        time.sleep(0.05)
+    if not alive():
+        break
+"""
+
+
+def _start_guardian(pgid, grace):
+    """The guardian of a stage's process group (see _GUARDIAN_SRC); the returned Popen's stdin is the worker's end of the pipe."""
+    return subprocess.Popen([sys.executable, "-I", "-c", _GUARDIAN_SRC, str(pgid), str(grace), GUARDIAN_MARK], stdin=subprocess.PIPE,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+
+
+def _release_guardian(g):
+    """A normal end: tell the guardian it need not act, and wait for it."""
+    try:
+        g.stdin.write(b"done\n")
+        g.stdin.close()
+    except OSError:
+        pass
+    try:
+        g.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        g.kill()
+        g.wait()
 
 
 def kill_group(pgid, grace=STAGE_GRACE_S):
@@ -1324,6 +1409,7 @@ def run_stage_process(cmd, log_path, out, env, deadline_s, stall_s, name="stage"
     with open(log_path, "w", encoding="utf-8") as log:
         proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True, preexec_fn=_pdeathsig)
         pgid = proc.pid
+        guardian = _start_guardian(pgid, grace)   # V3-LD-003: ends the whole group if this worker dies without cleaning up
         with _LIVE_GROUPS_LOCK:
             _LIVE_GROUPS.add(pgid)
         try:
@@ -1354,6 +1440,7 @@ def run_stage_process(cmd, log_path, out, env, deadline_s, stall_s, name="stage"
                 kill_group(pgid, grace=2)
             except (ProcessLookupError, PermissionError):
                 pass
+            _release_guardian(guardian)
 
 
 def run_stages(part, raw, work, stages, python=sys.executable, limits=None):

@@ -2906,5 +2906,80 @@ class StageLimits(Base):
         self.assertFalse(_alive(child), "stop left the stage's descendant running")
 
 
+# V3-LD-003: a stage and an encoder-like descendant that both keep writing into the work folder
+WRITER = [{"name": "writer", "cmd": ["{python}", "-I", "-c",
+           "import os, subprocess, sys, time\n"
+           "d = sys.argv[1]\n"
+           "loop = 'import sys, time\\nwhile True:\\n    open(sys.argv[1], \"a\").write(\"x\"); time.sleep(0.05)'\n"
+           "c = subprocess.Popen([sys.executable, '-c', loop, d + '/child.log'])\n"
+           "open(d + '/child.pid', 'w').write(str(c.pid)); open(d + '/stage.pid', 'w').write(str(os.getpid()))\n"
+           "while True:\n    open(d + '/stage.log', 'a').write('y'); time.sleep(0.05)", "{out}"]}]
+
+
+class WorkerLoss(Base):
+    """V3-LD-003: SIGKILL of the worker (an OOM kill) must not leave the stage or its descendants running."""
+
+    def _start_worker(self):
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        script = self.tmp / "w.py"
+        script.write_text(f"import sys\nsys.path.insert(0, {str(HERE)!r})\nimport stream_v1 as sv\n"
+                          f"sv.run_stages({self.parts[0]!r}, __import__('pathlib').Path({str(raw)!r}), __import__('pathlib').Path({str(self.tmp / 'w')!r}), {WRITER!r})\n")
+        p = subprocess.Popen([sys.executable, str(script)])
+        out = self.tmp / "w" / "00-writer"
+        for _ in range(100):
+            if (out / "child.pid").exists() and (out / "child.pid").read_text() and (out / "stage.pid").exists() and (out / "stage.pid").read_text():
+                break
+            time.sleep(0.1)
+        return p, out, int((out / "stage.pid").read_text()), int((out / "child.pid").read_text())
+
+    def test_sigkill_of_the_worker_ends_the_stage_and_its_descendant_and_stops_all_writes(self):
+        import signal
+        p, out, stage, child = self._start_worker()
+        try:
+            self.assertTrue(_alive(stage) and _alive(child))
+            p.send_signal(signal.SIGKILL)
+            p.wait(timeout=30)
+            end = time.monotonic() + 30
+            while time.monotonic() < end and (_alive(stage) or _alive(child)):
+                time.sleep(0.2)
+            self.assertFalse(_alive(stage), "the stage survived the loss of its worker")
+            self.assertFalse(_alive(child), "the stage's descendant survived the loss of its worker")
+            sizes = [(out / n).stat().st_size for n in ("child.log", "stage.log")]
+            time.sleep(0.5)
+            self.assertEqual(sizes, [(out / n).stat().st_size for n in ("child.log", "stage.log")], "an old process still writes the work folder")
+        finally:
+            for pid in (stage, child):
+                try:
+                    os.kill(pid, 9)
+                except OSError:
+                    pass
+
+    def test_a_worker_that_ends_the_stage_normally_leaves_nothing_and_no_guardian(self):
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        ok = [{"name": "ok", "cmd": ["{python}", "-I", "-c", "print('hi')"]}]
+        started = []
+        real = sv._start_guardian
+
+        def spy(*a, **kw):
+            g = real(*a, **kw)
+            started.append(g)
+            return g
+        with unittest.mock.patch.object(sv, "_start_guardian", spy):
+            sv.run_stages(self.parts[0], raw, self.tmp / "w", ok, limits={"stall_s": 1, "min_s": 3600, "grace": 1, "poll": 0.05})
+        self.assertEqual(len(started), 1)
+        self.assertIsNotNone(started[0].poll(), "the guardian of a finished stage is still running")
+        self.assertEqual(started[0].returncode, 0)                    # it left because it was told "done", it did not end a group
+
+    def test_a_timeout_still_ends_the_group_with_the_guardian_in_place(self):
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        with self.assertRaisesRegex(sv.StageTimeout, "no progress"):
+            sv.run_stages(self.parts[0], raw, self.tmp / "w", BLOCKED, limits={"stall_s": 1, "min_s": 3600, "grace": 1, "poll": 0.05})
+        time.sleep(0.3)
+        self.assertFalse(_alive(int((self.tmp / "w" / "00-blocked" / "child.pid").read_text())))
+
+
 if __name__ == "__main__":
     unittest.main()

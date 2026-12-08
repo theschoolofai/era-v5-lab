@@ -772,7 +772,10 @@ class MixtureLoader:
                         if m <= L - col and (best < 0 or m > min(rest[best].length, L)):
                             best = k
                 if best < 0:
-                    if col == 0 and not rest and self._cap_hit:   # LD-004: stop only when this row cannot be filled at all because a source is at its cap
+                    if not rest and self._cap_hit and (col == 0 or (col < L and self._on_exhausted == "stop")):
+                        # LD-004: a row that cannot be filled at all because a source is at its cap stops the run. V3-LD-001: under the
+                        # default "stop" the same holds for a row the always-on pieces only part-filled: no ordinary window is left, so the
+                        # batch would carry a changed mixture. The raise is before the plan is committed (layout() steps a copy).
                         raise CapReached(self._cap_hit)
                     break
                 i, d, off, m = self._take(rest, best, L)

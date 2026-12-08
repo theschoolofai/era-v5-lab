@@ -45,11 +45,19 @@ class NativeProtocol:
         self.codec = codec
         self.splicer = codec.splicer
         self.markers = dict(codec.markers)
-        self.valid_vocab_size = int(valid_vocab_size)
+        if isinstance(valid_vocab_size, bool) or not isinstance(valid_vocab_size, int):
+            raise NativeProtocolError(f"valid_vocab_size must be an exact integer, got {valid_vocab_size!r}")
+        self.valid_vocab_size = valid_vocab_size
         if self.valid_vocab_size <= 0:
             raise NativeProtocolError("valid_vocab_size must be positive")
         if max(self.markers.values()) >= self.valid_vocab_size:
             raise NativeProtocolError("a marker id lies outside the valid vocabulary")
+        loaded = (getattr(codec, "provenance", {}) or {}).get("vocab_size")
+        if isinstance(loaded, bool) or not isinstance(loaded, int) or loaded <= 0:
+            raise NativeProtocolError(f"the loaded codec declares no valid vocabulary size (vocab_size {loaded!r})")
+        if self.valid_vocab_size != loaded:      # V3-PT-003: the bound is the verified dictionary's, never a free configuration value
+            raise NativeProtocolError(f"valid_vocab_size {self.valid_vocab_size} is not the loaded dictionary's vocab_size {loaded} "
+                                      "(the padded head width is a different number)")
         self.pins = {"dictionary_sha256": _hex(pins.get("dictionary_sha256"), "dictionary_sha256"),
                      "encoder_sha256": _hex(pins.get("encoder_sha256"), "encoder_sha256")}
         prov = getattr(codec, "provenance", {}) or {}
@@ -59,24 +67,22 @@ class NativeProtocol:
 
     @classmethod
     def from_config(cls, ncfg: dict, base: Path) -> "NativeProtocol":
-        """ncfg: {dictionary_dir, encoder, dictionary_sha256, encoder_sha256, valid_vocab_size}. Loads the real dictionary and
+        """ncfg: {dictionary_dir, encoder, dictionary_sha256, encoder_sha256[, valid_vocab_size]}; valid_vocab_size is the loaded dictionary's and may be omitted. Loads the real dictionary and
         encoder through NativeCodec.from_dirs; needs the final assets (ImportError / missing files refuse the build)."""
         unknown = set(ncfg) - {"dictionary_dir", "encoder", "dictionary_sha256", "encoder_sha256", "valid_vocab_size", "threads"}
         if unknown:
             raise NativeProtocolError(f"unknown native keys {sorted(unknown)}")
-        for key in ("dictionary_dir", "encoder", "dictionary_sha256", "encoder_sha256", "valid_vocab_size"):
+        for key in ("dictionary_dir", "encoder", "dictionary_sha256", "encoder_sha256"):
             if ncfg.get(key) is None:
                 raise NativeProtocolError(f"native.{key} is required")
         d, enc = (base / ncfg["dictionary_dir"]).resolve(), (base / ncfg["encoder"]).resolve()
         if not d.is_dir() or not enc.is_file():
             raise NativeProtocolError(f"native dictionary or encoder not present: {d} / {enc}")
         codec = _sft_native_codec().NativeCodec.from_dirs(str(d), str(enc), threads=int(ncfg.get("threads", 2)))
-        proto = cls(codec, int(ncfg["valid_vocab_size"]),
-                    {"dictionary_sha256": ncfg["dictionary_sha256"], "encoder_sha256": ncfg["encoder_sha256"]})
-        loaded = (getattr(codec, "provenance", {}) or {}).get("vocab_size")  # #1653: the dictionary's own valid vocabulary
-        if loaded is not None and int(loaded) != proto.valid_vocab_size:
-            raise NativeProtocolError(f"native.valid_vocab_size {proto.valid_vocab_size} is not the loaded dictionary's vocab_size {loaded}")
-        return proto
+        # the bound comes from the loaded dictionary; a config that repeats it must repeat it exactly (no coercion)
+        declared = codec.provenance.get("vocab_size") if ncfg.get("valid_vocab_size") is None else ncfg["valid_vocab_size"]
+        return cls(codec, declared,
+                   {"dictionary_sha256": ncfg["dictionary_sha256"], "encoder_sha256": ncfg["encoder_sha256"]})
 
     # prompts -----------------------------------------------------------------------------------
     def encode(self, text: str) -> list[int]:

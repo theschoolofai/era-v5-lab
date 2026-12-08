@@ -52,6 +52,7 @@ HERE = Path(__file__).resolve().parent
 TEAM10 = HERE.parent
 sys.path.insert(0, str(TEAM10 / "rl-loop"))
 sys.path.insert(0, str(HERE))
+import exposure_guard  # noqa: E402  rl-loop/exposure_guard.py
 
 
 def _load(name: str, path: Path):
@@ -101,23 +102,55 @@ class _Body(nn.Module):
         return _Hidden(self._owner.lm.hidden(input_ids, valid))
 
 
+class _ValidHead:
+    """The G5 head with its padded-only output columns cut (the same rule as the RL native protocol's restrict): a call returns
+    logits[..., :valid]; every other attribute is the head's own."""
+
+    def __init__(self, head, valid_vocab: int):
+        self._head, self._valid = head, int(valid_vocab)
+
+    def __call__(self, h):
+        return self._head(h)[..., :self._valid]
+
+    def __getattr__(self, name):
+        return getattr(self._head, name)
+
+
+class _ValidLM:
+    """Team 5's language model as `week2.evaluation.evaluate` calls it (`hidden`, `head`, eval/train), with the head's padded-only columns cut."""
+
+    def __init__(self, lm, valid_vocab: int):
+        self._lm = lm
+        self.head = _ValidHead(lm.head, valid_vocab)
+
+    def hidden(self, *args, **kwargs):
+        return self._lm.hidden(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._lm, name)
+
+
 class G5ForBench(nn.Module):
     """G5 LanguageModel with the Hugging Face-like calls the bench loss and DT calibration use. Right padding only."""
 
-    def __init__(self, lm: nn.Module):
+    def __init__(self, lm: nn.Module, valid_vocab: int | None = None):
         super().__init__()
         self.lm = lm
+        self.valid_vocab = valid_vocab      # native route (V3-PT-001): the head's padded-only columns are not tokens: cut before every loss
         object.__setattr__(self, "model", _Body(self))
 
     @property
     def lm_head(self):
-        return self.lm.head
+        return self.lm.head if self.valid_vocab is None else _ValidHead(self.lm.head, self.valid_vocab)
 
     def forward(self, input_ids, attention_mask=None):
         valid = torch.ones_like(input_ids, dtype=torch.bool) if attention_mask is None else attention_mask.bool()
         if bool((valid[:, 1:] & ~valid[:, :-1]).any()):
             raise ValueError("G5 attention has no padding mask: right padding only")
-        return _Out(self.lm(input_ids, valid))
+        out = _Out(self.lm(input_ids, valid))
+        if self.valid_vocab is not None:
+            out = _Out(out.logits[..., :self.valid_vocab])
+        return out
 
 
 # ---------------------------------------------------------------- methods
@@ -316,7 +349,9 @@ def forgetting_bpb(bundle, heldout: Path, sources: Path | None, device: str, max
     val = data.DocumentWindows(heldout, bundle.artifacts, bundle.spec["block_size"], require_ids=False,
                                sources_path=sources)
     t0 = time.perf_counter()
-    res = g5.evaluate(bundle.model, val, 1, torch.device(device), contextlib.nullcontext, max_batch_tokens=max_batch_tokens)
+    native = getattr(bundle, "native", None)    # native route: the padded-only head columns are not tokens, here as in the SFT loss
+    model = bundle.model if native is None else _ValidLM(bundle.model, native.valid_vocab_size)
+    res = g5.evaluate(model, val, 1, torch.device(device), contextlib.nullcontext, max_batch_tokens=max_batch_tokens)
     keep = {k: v for k, v in res.items() if k in ("val/bpb", "val/three_group_bpb") or k.startswith("val/groups/")
             or (k.startswith("val/slices/") and k.endswith("/bpb"))}
     keep["seconds"] = round(time.perf_counter() - t0, 1)
@@ -431,12 +466,65 @@ def marker_budget(marker_lr: float, multipliers: list[float], stats: dict) -> di
             "flag": "marker budget under the preregistered margin" if budget < need else None}
 
 
-def read_rows(path: Path, split: str) -> list[dict]:
+def read_rows(path: Path, split: str, native=None) -> list[dict]:
+    """Rows of a file, all of one split. With a native protocol (the bundle's codec pins and valid vocabulary) every row must be a valid
+    sft-record-v1 record of exactly that dictionary and encoder with ids below the valid vocabulary (PT-010 validator), else the run
+    stops before training; without one, a native record is refused (a legacy bundle's embedding does not match its ids)."""
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    bad = [r["id"] for r in rows if r.get("split") != split]
+    schema = [r.get("schema") == NATIVE_SCHEMA for r in rows]
+    # a native record has no `split` of its own: the file named by --train/--eval is the membership. A split it does carry must agree.
+    bad = [r["id"] for r, is_native in zip(rows, schema) if (r.get("split") != split if not (native is not None and is_native) else r.get("split", split) != split)]
     if bad:
         raise SystemExit(f"{path}: {len(bad)} rows are not split={split!r}, e.g. {bad[:2]}")
+    if native is None:
+        if any(schema):
+            raise SystemExit(f"{path}: {sum(schema)} rows are sft-record-v1 records but the adapter config has no `native` block: "
+                             "the model would train on ids its embedding was not built for")
+        return rows
+    if not all(schema):
+        raise SystemExit(f"{path}: {len(rows) - sum(schema)} rows are not sft-record-v1 records (legacy re-tokenised rows) but the adapter "
+                         "config is native, e.g. " + str([r["id"] for r, ok in zip(rows, schema) if not ok][:2]))
+    nc = _native_codec_module()
+    expect = {**native.pins, "vocab_size": native.valid_vocab_size}
+    for r in rows:
+        try:
+            nc.validate_record(r, expect_codec=expect)
+        except ValueError as exc:
+            raise SystemExit(f"{path}: row {r.get('id')}: {exc}") from None
     return rows
+
+
+NATIVE_SCHEMA = "sft-record-v1"
+
+
+def _native_codec_module():
+    p = str(HERE.parent / "sft")
+    if p not in sys.path:
+        sys.path.insert(0, p)
+    import native_route  # noqa: PLC0415
+    return native_route.native_codec_module()
+
+
+def check_receipt(path: Path, native, block_size: int, files: dict) -> dict:
+    """The slice receipt (slice.json) the rows came with: its route, codec pins and length profile must be this run's, and each row file must
+    be the bytes it names. Returns what the consumer saw (the consumer receipt). Raises SystemExit naming the mismatch."""
+    rec = json.loads(Path(path).read_text(encoding="utf-8"))
+    if native is None or rec.get("route") != "native":
+        raise SystemExit(f"{path}: the slice receipt route is {rec.get('route')!r}; a receipt needs a native slice and a native adapter config")
+    for key, want in native.pins.items():
+        if (rec.get("codec") or {}).get(key) != want:
+            raise SystemExit(f"{path}: slice codec {key} {(rec.get('codec') or {}).get(key)} is not this run's {want}")
+    if not isinstance(rec.get("max_tokens"), int) or rec["max_tokens"] > block_size:
+        raise SystemExit(f"{path}: slice length profile {rec.get('max_tokens')} is above the model's block size {block_size}")
+    seen = {}
+    for name, file in files.items():
+        sha = hashlib.sha256(Path(file).read_bytes()).hexdigest()
+        want = (rec.get("files") or {}).get(Path(file).name, {}).get("sha256")
+        if want != sha:
+            raise SystemExit(f"{file}: sha256 {sha} is not the one the slice receipt names for {Path(file).name} ({want})")
+        seen[name] = {"file": Path(file).name, "sha256": sha}
+    return {"slice_receipt_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(), "max_tokens": rec["max_tokens"],
+            "firewall_record_sha256": rec.get("firewall_record_sha256"), "codec": rec["codec"], "files": seen}
 
 
 def routing_probe(lm: nn.Module, rows: list[dict], device: str, micro_tokens: int) -> torch.Tensor | None:
@@ -488,10 +576,11 @@ def save_state(lm: nn.Module, path: Path, meta: dict) -> str:
 # arguments that only say where outputs go or how often to log and save: they may differ between a run and its resume
 _RESUME_FREE = ("out", "log_every", "save_every", "max_train_seconds", "optim_state_out", "keep_weights_dir",
                 "keep_run_id", "team7_ckpt_remote", "team7_run_id", "team7_local_root", "team7_export_path",
-                "team7_allow_unchecked_env")
+                "team7_allow_unchecked_env", "exposure_budget",
+                "slice_receipt")  # the receipt is bound by its own hash (consumer_receipt), and a run without one keeps its old key
 
 
-def resume_key(args, spec: dict, base_model: nn.Module) -> str:
+def resume_key(args, spec: dict, base_model: nn.Module, native=None) -> str:
     """What a resumed run must share with the run that saved the state: the arguments, the training rows, the model
     spec and every tensor of the base checkpoint (`base_model` before a method is applied)."""
     h = hashlib.sha256()
@@ -500,14 +589,27 @@ def resume_key(args, spec: dict, base_model: nn.Module) -> str:
         h.update(t.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes())
     return json.dumps({"args": {k: str(v) for k, v in sorted(vars(args).items()) if k not in _RESUME_FREE},
                        "train_sha256": hashlib.sha256(args.train.read_bytes()).hexdigest(),
-                       "spec": spec, "base_state_sha256": h.hexdigest()}, sort_keys=True, default=str)
+                       "spec": spec, "base_state_sha256": h.hexdigest(),
+                       **({"native": native.identity()} if native is not None else {}),
+                       **({"exposure": _EXPOSURE.identity()} if _EXPOSURE is not None else {})}, sort_keys=True, default=str)
+
+
+_EXPOSURE = None   # the run's ExposureGuard (--exposure-budget, V3-PK-005); None = the budget is off
 
 
 def run(args) -> dict:
+    global _EXPOSURE
     tokenizer_sha = os.environ.get("TOKENIZER_SHA")
+    block = json.loads(args.exposure_budget.read_text(encoding="utf-8")) if getattr(args, "exposure_budget", None) else None
+    _EXPOSURE = exposure_guard.from_config(block, Path(args.out).name)
     try:
         return _train(args)
+    except BaseException as exc:    # a failed update frees its hold and rolls the ledger back to the last checkpoint; the attempt stays spent
+        if _EXPOSURE is not None:
+            _EXPOSURE.fail_quietly(exc)   # a failing ledger must not hide the error that is propagating
+        raise
     finally:  # a Team 7 run may name its tokenizer in the environment: leave the caller's as it was
+        _EXPOSURE = None
         if tokenizer_sha is None:
             os.environ.pop("TOKENIZER_SHA", None)
         else:
@@ -526,10 +628,17 @@ def _train(args) -> dict:
     bundle = result.require_bundle()
     lm = bundle.model
     save_every = getattr(args, "save_every", 0)
-    run_key = resume_key(args, bundle.spec, lm) if save_every else None  # the untouched base model, before any forward
-    wrapper = G5ForBench(lm)
-    train_rows = read_rows(args.train, "train")
-    eval_rows = read_rows(args.eval, "eval")
+    native = getattr(bundle, "native", None)
+    run_key = resume_key(args, bundle.spec, lm, native) if save_every else None  # the untouched base model, before any forward
+    wrapper = G5ForBench(lm, None if native is None else native.valid_vocab_size)
+    if native is not None and not getattr(args, "slice_receipt", None):
+        raise SystemExit("native rows need --slice-receipt (the slice.json the rows came with): without it nothing binds their codec, length "
+                         "profile and file bytes to this run")
+    train_rows = read_rows(args.train, "train", native)
+    eval_rows = read_rows(args.eval, "eval", native)
+    receipt = None
+    if getattr(args, "slice_receipt", None):
+        receipt = check_receipt(args.slice_receipt, native, bundle.spec["block_size"], {"train": args.train, "eval": args.eval})
     over = [r["id"] for r in train_rows + eval_rows if len(r["input_ids"]) > bundle.spec["block_size"]]
     if over and not args.drop_over_block:
         raise SystemExit(f"{len(over)} rows exceed block_size {bundle.spec['block_size']}; re-render with --max-tokens")
@@ -550,7 +659,9 @@ def _train(args) -> dict:
     report = {"schema": "g10-capstone-sft/1", "args": {k: str(v) for k, v in vars(args).items()},
               "adapter_status": result.status, "model_spec": bundle.spec, "train_rows": len(train_rows),
               "rows_dropped_over_block": len(over),
-              "eval_rows": len(eval_rows), "hardware": bench.hardware_label(device), "torch": torch.__version__}
+              "eval_rows": len(eval_rows), "route": "legacy-tokenizer" if native is None else "native",
+              **({"native": native.identity()} if native is not None else {}), **({"consumer_receipt": receipt} if receipt else {}),
+              "hardware": bench.hardware_label(device), "torch": torch.__version__}
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     lm.eval()
@@ -657,6 +768,9 @@ def _train(args) -> dict:
             st["dt_steps"] = [layer.current_step for _, layer in dtmask.masked_layers(lm)]
         if "writeback_step1" in report:
             st["writeback_step1"] = report["writeback_step1"]
+        if _EXPOSURE is not None:   # the ledger checkpoint and this state are made together; the state names it
+            _EXPOSURE.checkpoint(f"state{done}")
+            st["exposure"] = _EXPOSURE.state()
         return st
 
     def apply_trainer_state(st: dict) -> None:
@@ -666,6 +780,8 @@ def _train(args) -> dict:
         opt.optim_seconds, opt.steps = st["optim_seconds"], st["optim_steps"]  # plain AdamW states carry neither
         rng.setstate(st["rng"])
         order[:], log[:] = st["order"], st["log"]
+        if _EXPOSURE is not None:
+            _EXPOSURE.restore(st.get("exposure"))
         if "writeback_step1" in st:
             report["writeback_step1"] = st["writeback_step1"]
 
@@ -700,7 +816,15 @@ def _train(args) -> dict:
     cap_t0 = time.perf_counter() if team7 is not None else t0
     with block_recompute(lm, getattr(args, "grad_checkpointing", False)) as recompute_blocks:
         report["grad_checkpointing_blocks"] = recompute_blocks
+        longest = max((len(r["input_ids"]) for r in train_rows), default=0)
         for step in range(start_step, args.steps):
+            if _EXPOSURE is not None:   # hold the update's allowance before the batch is drawn or anything is dispatched
+                try:
+                    _EXPOSURE.reserve(step + 1, args.batch * longest)
+                except exposure_guard.ExposureRefused as exc:
+                    report["stopped_early"] = {"exposure_refused": str(exc), "after_step": step}
+                    print(json.dumps({"stopped_early": report["stopped_early"]}), flush=True)
+                    break
             if len(order) < args.batch:
                 perm = list(range(len(train_rows)))
                 rng.shuffle(perm)
@@ -733,6 +857,9 @@ def _train(args) -> dict:
                 report["writeback_step1"] = {"tensor": watch_name, "storage_dtype": str(watch.dtype), "lr": wlr,
                                              **bench.writeback_check(p0.cpu(), g0.cpu(), sel(watch.detach()).cpu(), wlr,
                                                                      args.wd, 1e-8)}
+            if _EXPOSURE is not None:   # what the update really processed: the real (non-padding) tokens of its batch
+                real = sum(len(train_rows[i]["input_ids"]) for i in take)
+                _EXPOSURE.record(processed=real, supervised=int(count))
             rec = {"step": step + 1, "loss": loss, "targets": count, "lr": lr, "grad_norm": float(gn)}
             if reg_val is not None:
                 rec["reg"] = reg_val
@@ -862,7 +989,10 @@ def _train(args) -> dict:
         report["kept_weights"] = keep_weights.save_run_folder(lm, args.keep_weights_dir, args.keep_run_id, step=len(log),
                                                               probe_fn=keep_weights.team5_probe)
     report["log"] = log
-    report["first_loss"], report["last_loss"] = log[0]["loss"], log[-1]["loss"]
+    if log:
+        report["first_loss"], report["last_loss"] = log[0]["loss"], log[-1]["loss"]
+    if _EXPOSURE is not None:
+        report["exposure"] = _EXPOSURE.summary()
     (out / "sft_report.json").write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
     priv = out / "generations.jsonl"
     with priv.open("w", encoding="utf-8") as f:
@@ -1178,6 +1308,8 @@ def save_and_export_team7(
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--adapter-config", type=Path, required=True)
+    p.add_argument("--slice-receipt", type=Path,
+                   help="native route: the slice.json the rows came with; its codec pins, length profile and file hashes must be this run's")
     p.add_argument("--train", type=Path, required=True)
     p.add_argument("--eval", type=Path, required=True)
     p.add_argument("--method", choices=("full", "lora", "dt", "markers"), required=True)
@@ -1229,6 +1361,9 @@ def parse_args(argv=None):
     p.add_argument("--max-train-seconds", type=float, default=0.0,
                    help="stop training after this long (0 = off); a resumed run counts the earlier sessions. With "
                         "--save-every and --team7-ckpt-remote it is the limit of one session, which then exits 75")
+    p.add_argument("--exposure-budget", type=Path, default=None,
+                   help="JSON {ledger_path, cap, contract, stage, source, language[, stage_caps]}: pass every update through the global exposure budget "
+                        "(registry/exposure_ledger.py). Off by default; the declaration joins the resume key when on.")
     p.add_argument("--save-every", type=int, default=0,
                    help="write resumable state every N updates (and at a --max-train-seconds stop) and resume from it "
                         "(0 = off): in <out>/train_state.pt, or with --team7-ckpt-remote through Team 7's Checkpointer")
