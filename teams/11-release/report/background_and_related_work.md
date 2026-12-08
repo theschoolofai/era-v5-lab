@@ -40,8 +40,20 @@ related work points to the design]
 ### Post-training
 
 The Post-training team's code covers supervised fine-tuning (SFT), reinforcement learning (RL) and Deletion Tuning.
-Others published each of these methods. [text: Post-training writes this. Each method in general terms, with the
-paper it comes from]
+Others published each of these methods before this lab began.
+
+Supervised fine-tuning adapts a base language model to follow instructions and structured chat formats by training on prompt and response examples.
+Published instruction-tuning work such as FLAN and InstructGPT established this stage as the standard bridge from pre-training to assistant behaviour.
+In this lab, SFT also tests forgetting on held-out pre-training slices alongside chat turn closure.
+
+Reinforcement learning with verifiable rewards (RLVR) updates a model using automated checks, such as unit tests for code or exact graders for maths.
+Group-relative policy optimisation methods, including GRPO, Dr. GRPO, RLOO and GSPO, score multiple completions per prompt without a separate critic network.
+Each method normalises rewards across completions from the same prompt and updates the policy toward higher-scoring responses.
+Published RL reports also study stability controls, such as keeping routing parameters fixed or replaying rollout paths during policy updates.
+
+Deletion Tuning adapts a pretrained model by learning binary weight masks over targeted linear layers instead of changing raw weights.
+During training, continuous gate logits modulate weights smoothly, and at evaluation time the hard mask bakes directly into standard linear layers.
+This lab implements Deletion Tuning from the published open-source reference alongside full-parameter fine-tuning so both methods can be compared directly.
 
 ### Position of this work
 
@@ -70,7 +82,7 @@ How to fill it:
 | Training data | Data A | [text: waiting for Data A] | Data A: no |
 | Tokenizer | Tokenizer | `report/report_outline.md` (claim table: the frozen tokenizer p1536, approved at Gate 3) | Tokenizer: no |
 | The model | Architecture, KE2 | Waits until TSAI publishes the model design ([TSAI review on #1023](https://github.com/theschoolofai/era-v5-lab/pull/1023#pullrequestreview-6103258935)) | Architecture: yes (placeholder only); KE2: no |
-| Post-training | Post-training | `release/public_repo/PLAN.md` (what the Post-training folder holds) | Post-training: no |
+| Post-training | Post-training | `teams/10-post-training/README.md`, `teams/10-post-training/rl-loop/README.md`, `teams/10-post-training/dt/README.md` | Post-training: no |
 | Position of this work | Release | Written last | Release: no |
 
 - [ ] The text names teams only, and no person

@@ -54,7 +54,7 @@ it ends.
 | Results | Evaluation, Quantization | empty | Evaluation OK @rahulni; Quantization OK @SreekanthZipsy | 7 days after the main run |
 | Limitations | Evaluation, Release | empty | Evaluation OK @rahulni; Release OK @pyru | 7 days after the main run |
 | Reproducibility | Release, Architecture, Infrastructure | empty | Release OK @pyru; Architecture OK @shivman; Infrastructure pending | 7 days after the main run |
-| Licence and Attribution | Post-training, Data A, Data B | empty | Post-training pending; Data A OK @patilvijay23; Data B OK @shankarpandala | 12 Dec 2026 |
+| Licence and Attribution | Post-training, Data A, Data B | in progress | Post-training pending; Data A OK @patilvijay23; Data B OK @shankarpandala | 12 Dec 2026 |
 | Conclusion | Release | empty | Release OK @pyru | 7 days after the main run |
 | Contributors and Acknowledgments | Release | in progress | Release OK @pyru | 12 Dec 2026 |
 | Resources and Citation | Release | empty | Release OK @pyru | 7 days after the main run |
