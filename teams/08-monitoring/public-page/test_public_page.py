@@ -329,3 +329,36 @@ def test_rehearsal_composition_is_opt_in_and_labelled():
     assert preview['composition']['source'] == 'Team 01 rehearsal, not this run'
     assert preview['run']['illustrative']['elapsed'] == '1 h 01 m'
     exporter.validate_public(preview)
+
+
+def test_run_details_require_trustworthy_events():
+    import datetime as dt
+    now = dt.datetime(2026, 12, 5, tzinfo=dt.timezone.utc)
+    def event(name, timestamp, cause=None):
+        return {'event': name, 'event_time': timestamp, 'detail': json.dumps({'cause': cause})}
+    start = event('job.started', '2026-12-04 00:00:00')
+    assert exporter.run_details([], now) == {}
+    assert exporter.run_details([start], now) == {'started': '04 Dec 2026, 05:30'}
+    ended = event('job.ended', '2026-12-04 02:15:00', 'done')
+    assert exporter.run_details([start, ended], now) == {
+        'started': '04 Dec 2026, 05:30', 'status': 'Finished', 'elapsed': '2 h 15 m'}
+    held = event('job.held', '2026-12-04 02:16:00')
+    assert exporter.run_details([start, ended, held], now)['status'] == 'Held'
+    queued = event('job.requeued', '2026-12-04 02:17:00')
+    assert exporter.run_details([start, held, queued], now)['status'] == 'Restarting'
+    assert 'status' not in exporter.run_details([start, queued, event('job.started', '2026-12-04 02:18:00')], now)
+    assert 'status' not in exporter.run_details([start, ended, event('job.held', '2026-12-04 02:15:00')], now)
+    assert exporter.run_details([start, event('job.ended', None)], now) == {}
+    assert exporter.run_details([event('job.started', '2027-01-01 00:00:00')], now) == {}
+
+
+def test_run_details_exported_individually():
+    def query(sql, run):
+        if sql == queries.JOB_EVENTS:
+            return [{'event': 'job.started', 'event_time': '2026-01-01 00:00:00', 'detail': '{}'}]
+        return []
+    data = exporter.build_data('run', 'Test run', query=query)
+    assert data['run']['started'] == '01 Jan 2026, 05:30'
+    assert 'status' not in data['run'] and 'elapsed' not in data['run']
+    page = (HERE / 'site/index.html').read_text(encoding='utf8')
+    assert "byId('preview-'+key+'-wrap').hidden=!details[key]" in page

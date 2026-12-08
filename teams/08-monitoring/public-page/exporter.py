@@ -128,6 +128,53 @@ def rounded(value):
     return None if value is None else float(format(float(value), '.5g'))
 
 
+def run_details(rows, now=None):
+    """Expose only fields supported by unambiguous, timestamped job events.
+
+    No heartbeat contract exists here, so a start alone never proves a job is
+    still running. Elapsed is wall time including pauses, shown after completion.
+    """
+    now = now or dt.datetime.now(dt.timezone.utc)
+    events = []
+    for row in rows:
+        try:
+            stamp = dt.datetime.fromisoformat(str(row['event_time']).replace('Z', '+00:00'))
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=dt.timezone.utc)
+            stamp = stamp.astimezone(dt.timezone.utc)
+            if stamp > now:
+                return {}
+            detail = json.loads(row.get('detail') or '{}')
+            if not isinstance(detail, dict):
+                return {}
+            events.append((stamp, row['event'], detail))
+        except (KeyError, TypeError, ValueError):
+            return {}
+    if not events:
+        return {}
+    events.sort(key=lambda item: item[0])
+    starts = [t for t, event, _ in events if event == 'job.started']
+    result = {}
+    if starts:
+        ist = starts[0].astimezone(dt.timezone(dt.timedelta(hours=5, minutes=30)))
+        result['started'] = ist.strftime('%d %b %Y, %H:%M')
+    # Simultaneous distinct events have no trustworthy order.
+    latest_time = events[-1][0]
+    latest = [event for event in events if event[0] == latest_time]
+    if len(latest) != 1:
+        return result
+    end, name, detail = latest[0]
+    status = {'job.held': 'Held', 'job.requeued': 'Restarting'}.get(name)
+    if name == 'job.ended' and detail.get('cause') == 'done':
+        status = 'Finished'
+        if starts and end >= starts[0]:
+            minutes = int((end - starts[0]).total_seconds() // 60)
+            result['elapsed'] = f'{minutes // 60} h {minutes % 60:02d} m'
+    if status:
+        result['status'] = status
+    return result
+
+
 def build_data(run, label, query=read_query, sample_preview=False, rehearsal_composition=False):
     """Collect a complete snapshot before writing."""
     approved = descriptions()
@@ -165,6 +212,7 @@ def build_data(run, label, query=read_query, sample_preview=False, rehearsal_com
               'charts': charts, 'notices': notices,
               'composition': {'title': TITLES['composition'], 'description': approved[TITLES['composition']],
                               'rows': composition, 'source': 'Team 01 rehearsal, not this run' if rehearsal_composition else None}}
+    result['run'].update(run_details(query(QUERIES['job_events'], run)))
     if sample_preview:
         result['run']['illustrative'] = {'status': 'Finished', 'elapsed': '1 h 01 m', 'started': '4 Dec, 10:30'}
     validate_public(result)

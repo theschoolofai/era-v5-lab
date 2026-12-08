@@ -135,7 +135,13 @@ COMPOSITION = ('SELECT dataset_version, stage, pack_id, domain, language, docs_i
  'docs_after_clean, token_count, drop_rate_pct FROM shard_composition FINAL WHERE 0 ORDER BY '
  'stage, pack_id')
 
+JOB_EVENTS = ("SELECT event, event_time, detail FROM run_events FINAL WHERE run_id = {run:String} "
+              "AND source = 'v5-event' AND event IN "
+              "('job.started', 'job.ended', 'job.requeued', 'job.held') "
+              "ORDER BY event_time ASC NULLS LAST, event_key")
+
 QUERIES = {
+    'job_events': JOB_EVENTS,
     'tile_bpb': TILE_BPB,
     'tile_tokens': TILE_TOKENS,
     'tile_step': TILE_STEP,
