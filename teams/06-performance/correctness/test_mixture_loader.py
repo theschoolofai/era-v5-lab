@@ -1265,3 +1265,78 @@ def test_ld002_an_always_on_group_at_its_cap_drains_its_buffered_windows_before_
 def test_ld003_a_default_config_keeps_the_config_sha256_of_main(corpus):
     """The default caps (no on_exhausted) must not move the run identity of existing runs: this hash is the one main computes for the same fixture."""
     assert ml.MixtureLoader(corpus.config()).config_sha256 == "ac352f62ba57a65ca6cf8807db6cbc725410ee407bea976dd04681333769a743"
+
+
+def _ld001_loader(tmp_path, on_exhausted, stages=None, always=True, name="c"):
+    """V3-LD-001 fixture: every document is 2 tokens (1 id + EOS). en-web (ordinary) holds 4 tokens, so one pass is its cap; the always-on
+    indic pack holds 200. One row of 4 tokens: a batch is 2 ordinary + 2 always-on tokens until en-web is spent."""
+    c = Corpus(tmp_path / name, packs={"en-web": ("english", "en", [2]), "ind-hi-fw2": ("indic", "hi", [100])}, rng=Fixed([1]),
+               split_rows=[("hi", "ind-hi-fw2", 5.0)])
+    caps = {"max_source_passes": 1, **({"on_exhausted": on_exhausted} if on_exhausted else {})}
+    cfg = c.config(rows=1, seq_len=4, lanes={"english": 1.0}, caps=caps, stages=stages, always_on=c.always_on(0.5) if always else [])
+    return c, cfg, ml.MixtureLoader(cfg)
+
+
+def _ld001_batches(loader):
+    out, n = [], 0
+    while True:
+        try:
+            lay = loader.layout(n)
+        except ml.CapReached:
+            return out, n
+        out.append((sorted(set(int(p) for p in lay.pack)), int(lay.length.sum())))
+        n += 1
+
+
+def test_v3_ld001_default_stop_does_not_return_always_on_only_batches(tmp_path):
+    """V3-LD-001: the ordinary pack is spent after 2 batches. The old default stop went on with 2 batches of always-on tokens only (half-empty rows)."""
+    _, _, loader = _ld001_loader(tmp_path, None)
+    batches, stop = _ld001_batches(loader)
+    assert stop == 2 and batches == [([0, 1], 4), ([0, 1], 4)]
+    en = loader.pack_ix["en-web"]
+    assert all(en in lay for lay, _ in batches)
+
+
+def test_v3_ld001_a_rejected_batch_leaves_the_committed_plan_unchanged(tmp_path):
+    _, _, loader = _ld001_loader(tmp_path, "stop")
+    loader.layout(1)
+    before = loader._plan_next.copy()
+    for _ in range(2):                                              # the same refusal every time, nothing advanced
+        with pytest.raises(ml.CapReached) as e:
+            loader.layout(2)
+        assert "en-web" in str(e.value)
+    after = loader._plan_next
+    assert (after.n, after.rows, list(after.pulled_tokens), list(after.placed_tokens)) == (before.n, before.rows, list(before.pulled_tokens), list(before.placed_tokens))
+    assert loader.layout(1).length.sum() == 4                       # earlier batches still replay
+
+
+def test_v3_ld001_ordinary_only_and_no_always_on_still_stop_at_the_cap(tmp_path):
+    _, _, loader = _ld001_loader(tmp_path, None, always=False, name="o")
+    batches, stop = _ld001_batches(loader)
+    assert stop == 1 and batches == [([0], 4)]                      # 4 ordinary tokens fill one row of 4; the next batch has none
+
+
+def test_v3_ld001_redistribute_is_the_declared_drain_and_replays_identically(tmp_path):
+    c, cfg, loader = _ld001_loader(tmp_path, "redistribute", name="r")
+    batches, stop = _ld001_batches(loader)
+    assert stop == 4 and batches[2:] == [([1], 2), ([1], 2)]        # explicit policy: the always-on tail is allowed
+    again = ml.MixtureLoader(cfg)
+    assert _ld001_batches(again) == (batches, stop) and again.config_sha256 == loader.config_sha256
+    default = ml.MixtureLoader(_ld001_loader(tmp_path, None, name="d")[1])
+    assert default.config_sha256 != loader.config_sha256            # the drain is part of the run identity
+
+
+def test_v3_ld001_stop_at_a_stage_boundary_and_on_resume(tmp_path):
+    stages = [{"from_batch": 0, "seq_len": 4, "rows": 1}, {"from_batch": 1, "seq_len": 2, "rows": 2}]
+    c, cfg, loader = _ld001_loader(tmp_path, None, stages=stages, name="s")
+    batches, stop = _ld001_batches(loader)
+    assert all(0 in lay and 1 in lay for lay, _ in batches) and 1 <= stop <= 3
+    resumed = ml.MixtureLoader(cfg)
+    resumed.load_state_dict(_state_at(cfg, stop))
+    with pytest.raises(ml.CapReached):
+        resumed.next()
+    mid = ml.MixtureLoader(cfg)
+    mid.load_state_dict(_state_at(cfg, stop - 1))
+    assert mid.next() is not None
+    with pytest.raises(ml.CapReached):
+        mid.next()

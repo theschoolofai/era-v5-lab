@@ -101,10 +101,19 @@ def counters(records: Sequence[dict]) -> dict:
 
 
 # SFT-02: source turn mask (Nemotron Chat v4 metadata.train_turns_mask) intersected with assistant spans; excluded turns stay as context.
+# An entry must be a literal boolean (True/False, or the integers 1/0), as in sft/convert.py _literal_turn_mask; "false", None or 2 raise.
 def turn_targets(roles: Sequence[str], train_turns_mask: Sequence[int]) -> list[bool]:
     if len(roles) != len(train_turns_mask):
         raise ValueError("train_turns_mask must have one entry per turn")
-    return [r == "assistant" and bool(m) for r, m in zip(roles, train_turns_mask)]
+    flags = []
+    for i, m in enumerate(train_turns_mask):
+        if m is True or m is False:
+            flags.append(m)
+        elif type(m) is int and m in (0, 1):
+            flags.append(bool(m))
+        else:
+            raise ValueError(f"train_turns_mask[{i}] is not a boolean ({m!r})")
+    return [r == "assistant" and m for r, m in zip(roles, flags)]
 
 
 # PREF-06: a reference-score cache key names everything the score depends on, including the position policy and the loss normalisation

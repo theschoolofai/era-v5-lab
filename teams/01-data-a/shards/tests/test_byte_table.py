@@ -196,3 +196,57 @@ def test_matches_does_not_allocate_the_per_output_byte_index_arrays_of_the_whole
     tracemalloc.stop()
     assert peak < 20 * len(ids) + 8 * (1 << 16) * 8 + (1 << 20), (peak, len(text))   # the old path held 8 bytes x 2 arrays per output byte
     assert peak < 8 * len(text) / 2 or len(text) < 1 << 20
+
+
+def _synthetic_one_byte_table(rows=256):
+    """A table of 256 one-byte rows (id i is the byte i): a document of n ids is n bytes, so memory grows with n alone."""
+    lengths = np.ones(rows, dtype=np.uint8)
+    offsets = np.arange(rows + 1, dtype=np.int64)
+    data = np.arange(rows, dtype=np.uint8)
+    return bt.ByteTable(lengths, offsets, data, "0" * 64)
+
+
+def _peak_extra(t, ids, text, chunk):
+    import tracemalloc
+    tracemalloc.start()
+    try:
+        assert t.matches(ids, text, chunk_bytes=chunk)
+        return tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+
+def test_v3_pa003_the_extra_memory_of_matches_does_not_grow_with_the_document():
+    """V3-PA-003: the reviewer measured about 18 MiB for 1 MiB of ids and 66 MiB for 4 MiB (int64 lengths and sums of the whole document)."""
+    t, chunk = _synthetic_one_byte_table(), 1 << 16
+    peaks = {}
+    for mib in (1, 4, 16):
+        ids = (np.arange(mib << 20) % 256).astype(np.uint32)
+        peaks[mib] = _peak_extra(t, ids, ids.astype(np.uint8).tobytes(), chunk)
+        del ids
+    assert peaks[16] < 8 * chunk * 12                               # a small multiple of the chunk, not of the document
+    assert peaks[16] < 1.5 * peaks[1] + chunk, peaks                # 16 times the document, about the same extra memory
+
+
+def test_v3_pa003_matches_still_says_no_for_a_different_byte_or_length_or_unknown_id():
+    t = _synthetic_one_byte_table()
+    ids = (np.arange(3000) % 256).astype(np.uint32)
+    good = ids.astype(np.uint8).tobytes()
+    for chunk in (1 << 8, 1 << 12, 1 << 20):
+        assert t.matches(ids, good, chunk_bytes=chunk)
+        bad = bytearray(good)
+        bad[-1] ^= 1
+        assert not t.matches(ids, bytes(bad), chunk_bytes=chunk)                       # last byte of the last slice
+        bad = bytearray(good)
+        bad[1500] ^= 1
+        assert not t.matches(ids, bytes(bad), chunk_bytes=chunk)                       # a byte in the middle
+        assert not t.matches(ids, good[:-1], chunk_bytes=chunk) and not t.matches(ids, good + b"x", chunk_bytes=chunk)
+    with pytest.raises(bt.ByteTableError):
+        t.matches(np.array([1, 999], dtype=np.uint32), b"ab")
+
+
+def test_v3_pa003_matches_on_the_real_stand_in_table_across_slice_sizes(dic):
+    t, rng = table(dic), np.random.default_rng(3)
+    ids = rng.integers(0, t.rows, 5000).astype(np.uint32)
+    text = b"".join(dic.rows[i] for i in ids)
+    assert all(t.matches(ids, text, chunk_bytes=c) for c in (256, 1000, 1 << 20)) and not t.matches(ids, text[:-1] + b"\xff")

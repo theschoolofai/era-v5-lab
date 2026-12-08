@@ -135,7 +135,7 @@ FILE = re.compile(r"(?P<pack>.+)-(?P<split>[^-]+)-(?P<n>\d{6})\.(bin|idx\.npy|do
 
 def settings_of(a):
     """What every shard of one --out must share; a rerun with other settings is refused."""
-    return {"tokens": a.tokens or 2 ** 26, "dataset_version": a.dataset_version or "test",
+    return {"tokens": a.tokens or 2 ** 26, "max_doc_bytes": a.max_doc_bytes, "dataset_version": a.dataset_version or "test",
             "tokenizer_sha256": shard_writer.sha(Path(a.dictionary) / "tokenizer_p1536.json") if a.dictionary else shard_writer.sha(a.tokenizer),
             # dictionary mode: the dictionary and the encoder binary are pins of their own (tokenizer_sha256 above is the p1536 file inside the dictionary)
             **({"dictionary_sha256": a.spec.tokenizer_sha256, "encoder_sha256": verify_shards.encoder_binary_sha(a.encoder)} if a.dictionary else {}), "split": a.split, "provenance": a.provenance, "f2": "not run by decision" if a.no_f2 else "run",
@@ -149,7 +149,7 @@ def settings_of(a):
 
 
 # What a summary written before a setting existed was made with: train parts only, and every held-out doc
-OLD_SETTINGS = {"split": "train", "validation_fraction": 1.0, "validation_seed": shard_writer.VALIDATION_SEED, "provenance": "full", "f2": "run", "first_shard": 0, "max_shards": 0,
+OLD_SETTINGS = {"max_doc_bytes": shard_writer.DEFAULT_MAX_DOC_BYTES, "split": "train", "validation_fraction": 1.0, "validation_seed": shard_writer.VALIDATION_SEED, "provenance": "full", "f2": "run", "first_shard": 0, "max_shards": 0,
                 "special_end": None, "forced_rows": 0,
                 "forced_start": None, "forced_placeholders_sha256": None}  # before special_end existed, a reserved block ran to the end of the vocabulary
 SPEC_SETTINGS = ("vocab_size", "eos_id", "special_start")  # a summary from before these were recorded has none: it is not refused for it
@@ -271,6 +271,7 @@ def write_one(path, a, row, index):
         argv += ["--license", row["license"], "--license-source", row["license_source"]]
     if a.tokens:
         argv += ["--tokens", str(a.tokens)]
+    argv += ["--max-doc-bytes", str(a.max_doc_bytes)]   # V3-PA-002: the writer applies the value the settings record
     if path.parent.parent.name == "heldout":  # the slice is the writer's to apply, to heldout parts only
         argv += ["--validation-fraction", repr(a.validation_fraction), "--validation-seed", str(a.validation_seed)]
     if a.any_tokenizer:
@@ -365,6 +366,10 @@ def main(argv=None):
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--pack", action="append", default=[], help="only this pack (repeatable)")
     ap.add_argument("--tokens", type=int, help="fill each shard up to this many tokens (shard_writer's default: 2^26)")
+    ap.add_argument("--max-doc-bytes", type=int, default=shard_writer.DEFAULT_MAX_DOC_BYTES,
+                    help=f"the byte budget of one document (default {shard_writer.DEFAULT_MAX_DOC_BYTES}, 32 MiB): a longer document is left out before it reaches the encoder (reason oversize, listed with n_bytes). "
+                         "It bounds encoder memory and is not implied by --tokens: a document over it may fit a shard. It is part of the run's settings (a rerun with another value is refused) "
+                         "and of each quality report; it must be a whole number of 1 or more (the guard cannot be turned off here)")
     ap.add_argument("--first-shard", type=int, default=0,
                     help="the number of the first shard of each pack (default 0). A streaming part gets a block of 64 numbers from the queue: first_shard = part place in its pack * the block (64, or 32 for a pack of more than 15,625 parts)")
     ap.add_argument("--max-shards", type=int, default=0,
@@ -406,6 +411,8 @@ def main(argv=None):
     problem = shard_writer.tokenizer_file_problem(a.tokenizer, a.spec.tokenizer_sha256, a.any_tokenizer)
     if problem:  # before anything is hashed or written; no --tokenizer (dictionary mode) is not checked here
         sys.exit(f"run_shards: {problem}. Nothing was written")
+    if a.max_doc_bytes < 1:
+        sys.exit("run_shards: --max-doc-bytes must be a whole number of 1 or more: the document guard is a finite safety bound and is not turned off here")
     if a.workers < 1:
         sys.exit("run_shards: --workers must be a whole number >= 1")
     if a.workers > 1 and a.in_process:

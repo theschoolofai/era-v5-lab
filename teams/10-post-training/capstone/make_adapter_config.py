@@ -38,13 +38,30 @@ def load_probe(path: Path) -> dict:
     return {"ids": ids, "expected_mean_nll": float(nll), **({"atol": float(p["atol"])} if p.get("atol") is not None else {})}
 
 
+NATIVE_PATH_KEYS = ("dictionary_dir", "encoder")
+
+
+def load_native(path: Path) -> dict:
+    """The `native` block (PT-002) from a json/yaml file: {dictionary_dir, encoder, dictionary_sha256, encoder_sha256,
+    valid_vocab_size}. A relative dictionary_dir or encoder is relative to the file itself; both are written back absolute, because
+    team5_adapter resolves the block against the folder of the adapter config it is copied into (native_protocol.from_config)."""
+    path = Path(path)
+    block = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(block, dict):
+        raise ValueError("--native-config must hold a mapping")
+    for key in NATIVE_PATH_KEYS:
+        if isinstance(block.get(key), str):
+            block[key] = str((path.resolve().parent / block[key]).resolve())
+    return block
+
+
 def _ke2_block(g5_root: Path, tokenizer: Path, table: Path, duplicate_rows, pos_dim) -> dict:
     """The adapter config's ke2 block, from the verified table (G5's Artifacts checks tokenizer identity, rows and hashes)."""
     import sys  # noqa: PLC0415
     import numpy as np  # noqa: PLC0415
     harness = str(g5_root / "teams" / "05-architecture" / "harness")
     if harness not in sys.path:
-        sys.path.insert(0, harness)
+        sys.path.append(harness)    # after rl-loop: G5's harness has its own train.py, which must not shadow rl-loop/train.py (the job imports it by name)
     from week2.artifacts import Artifacts  # noqa: PLC0415
     if table.is_dir():
         if duplicate_rows is None or pos_dim is None:
@@ -61,13 +78,13 @@ def _ke2_block(g5_root: Path, tokenizer: Path, table: Path, duplicate_rows, pos_
     return {"table": str(table.resolve()), "table_file_sha256": sha(table), "table_content_sha256": content, "vocab_size": rows, "pos_dim": width}
 
 
-def write_config(out: Path, g5_root: Path, run_folder: Path, tokenizer: Path, table: Path, team10: Path,
+def build_config(g5_root: Path, run_folder: Path, tokenizer: Path, table: Path, team10: Path,
                  origin: str = "g10_rehearsal", require_git: bool = True, source_commit: str | None = None,
-                 probe: dict | None = None, native: dict | None = None, duplicate_rows: Path | None = None, pos_dim: int | None = None) -> Path:
+                 probe: dict | None = None, native: dict | None = None, duplicate_rows: Path | None = None,
+                 pos_dim: int | None = None) -> dict:
     """table: a .npz raw table, or a plain byte table folder (the final dictionary's form; then duplicate_rows and pos_dim are required).
     The ke2 block (vocab_size, pos_dim, hashes) is read from the table after Team 5's own Artifacts loader has verified it against the
     tokenizer, never written from a constant; native.valid_vocab_size must be that verified row count."""
-    import numpy as np  # noqa: PLC0415
     team5 = Path(g5_root) / "teams" / "05-architecture"
     files = {f"harness/week2/{p.name}": sha(p) for p in sorted((team5 / "harness" / "week2").glob("*.py"))}
     files["harness/train_week2.py"] = sha(team5 / "harness" / "train_week2.py")
@@ -95,9 +112,22 @@ def write_config(out: Path, g5_root: Path, run_folder: Path, tokenizer: Path, ta
         cfg["probe"] = probe
     if native is not None:  # PT-002: final dictionary + encoder + pins + valid vocabulary; the adapter loads the SFT codec from it
         cfg["native"] = native
+    return cfg
+
+
+def save_config(out: Path, cfg: dict) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return out
+
+
+def write_config(out: Path, g5_root: Path, run_folder: Path, tokenizer: Path, table: Path, team10: Path,
+                 origin: str = "g10_rehearsal", require_git: bool = True, source_commit: str | None = None,
+                 probe: dict | None = None, native: dict | None = None, duplicate_rows: Path | None = None,
+                 pos_dim: int | None = None) -> Path:
+    cfg = build_config(g5_root, run_folder, tokenizer, table, team10, origin, require_git, source_commit,
+                       probe=probe, native=native, duplicate_rows=duplicate_rows, pos_dim=pos_dim)
+    return save_config(out, cfg)
 
 
 def main() -> int:
@@ -110,12 +140,15 @@ def main() -> int:
     ap.add_argument("--no-git", action="store_true")
     ap.add_argument("--source-commit")
     ap.add_argument("--probe-file", type=Path, help="json {ids, expected_mean_nll[, atol]} from Team 5; needed for --origin g5_delivery")
+    ap.add_argument("--native-config", type=Path, help="json/yaml {dictionary_dir, encoder, dictionary_sha256, encoder_sha256, valid_vocab_size} "
+                    "(PT-002); relative paths are relative to this file. team5_adapter refuses a --origin g5_delivery config without it")
     ap.add_argument("--duplicate-rows", type=Path, help="plain byte table folder: its duplicate_rows.tsv")
     ap.add_argument("--pos-dim", type=int, help="plain byte table folder: the head's bytes per row")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
     write_config(a.out, a.g5_root, a.run_folder, a.tokenizer, a.byte_table, Path(__file__).resolve().parents[1],
                  a.origin, not a.no_git, a.source_commit, load_probe(a.probe_file) if a.probe_file else None,
+                 native=load_native(a.native_config) if a.native_config else None,
                  duplicate_rows=a.duplicate_rows, pos_dim=a.pos_dim)
     print(a.out)
     return 0

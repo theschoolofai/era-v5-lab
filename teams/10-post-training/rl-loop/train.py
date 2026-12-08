@@ -132,6 +132,7 @@ import grpo  # noqa: E402
 import rl_guards  # noqa: E402
 import heldout  # noqa: E402
 import lora_sync_guard  # noqa: E402
+import exposure_guard  # noqa: E402
 import quant_objective  # noqa: E402
 import retry_ledger  # noqa: E402
 import quant_rollout  # noqa: E402
@@ -174,6 +175,15 @@ def stop_id(tok, mcfg: dict) -> int | None:
     return ids[0]
 
 
+def stop_below_head(sid: int | None, model) -> int | None:
+    """A stop id at or past the loaded model's head width can never be sampled, so the run would never stop: refused at
+    launch. A model without an output-embedding accessor (a loader stand-in) is not checked."""
+    head = model.get_output_embeddings() if hasattr(model, "get_output_embeddings") else None
+    if sid is not None and head is not None and sid >= int(head.weight.shape[0]):
+        raise ValueError(f"model.stop_token_id {sid} is not below the model's head width {int(head.weight.shape[0])}")
+    return sid
+
+
 def build_model(mcfg: dict, device: str):
     kind = mcfg["kind"]
     if kind == "tiny_olmoe":
@@ -183,14 +193,25 @@ def build_model(mcfg: dict, device: str):
     if kind == "hf":
         from transformers import AutoModelForCausalLM, AutoTokenizer  # noqa: PLC0415
         dtype = getattr(torch, mcfg.get("dtype", "float32"))
-        model = AutoModelForCausalLM.from_pretrained(mcfg["path"], dtype=dtype, local_files_only=True)
+        # V3-PT-009: a local snapshot directory (its files are hashed into the protocol identity), or a Hub id with an IMMUTABLE revision
+        # (40-hex commit) that reaches both loaders; a Hub alias (no revision, or a branch name) is mutable and is refused before any load.
+        local = os.path.isdir(str(mcfg["path"]))
+        rev = mcfg.get("revision")
+        if not local and not (isinstance(rev, str) and re.fullmatch(r"[0-9a-f]{40}", rev)):
+            raise ValueError(f"model.path {mcfg['path']!r} is not a local snapshot directory: a Hub model needs model.revision as a 40-hex commit "
+                             f"(got {rev!r}); a branch or alias would resolve mutable cached files")
+        extra = {} if local else {"revision": rev}
+        model = AutoModelForCausalLM.from_pretrained(mcfg["path"], dtype=dtype, local_files_only=True, **extra)
+        resolved = getattr(getattr(model, "config", None), "_commit_hash", None)
+        if not local and resolved is not None and resolved != rev:
+            raise ValueError(f"the loaded snapshot resolved to {resolved}, not the declared model.revision {rev}")
         try:
-            tok = AutoTokenizer.from_pretrained(mcfg["path"], local_files_only=True)
+            tok = AutoTokenizer.from_pretrained(mcfg["path"], local_files_only=True, **extra)
         except (OSError, ValueError):
             tok = None  # the toy task needs no tokenizer
         if mcfg.get("gradient_checkpointing"):
             model.gradient_checkpointing_enable()
-        return hf_policy(model, stop_id(tok, mcfg), device), tok
+        return hf_policy(model, stop_below_head(stop_id(tok, mcfg), model), device), tok
     if kind == "team5":
         import numpy as np  # noqa: PLC0415
         sys.path.insert(0, str(TEAM5_HARNESS))
@@ -283,7 +304,7 @@ def math_task(tcfg: dict, tokenizer):
 
 def stdio_task(tcfg: dict, tokenizer, pool=None):
     """stdin/stdout program tasks (rl-data/build.py records, e.g. RL data v1 code_contests) scored by
-    rl-data/stdio_check.py (Docker, or G10_STDIO_RUNNER=local where Docker is absent, e.g. Modal).
+    rl-data/stdio_check.py in Docker only (require_docker_runner refuses G10_STDIO_RUNNER=local and local_unisolated).
 
     task: {kind: stdio, tasks: <jsonl>, train_ids: <file>, heldout_ids: <file>}
     The known-answer preflight and the runner-failure errors are always on (an infrastructure outcome is never a reward).
@@ -508,6 +529,8 @@ def protocol_identity(mcfg: dict, policy, tok, adapter, sampler: str | None = No
     manifest = _checkpoint_manifest(mcfg.get("path"))  # the frozen base weights and config, not just the path string
     if manifest is not None:
         out["base_checkpoint"] = manifest
+    elif mcfg.get("kind") == "hf":
+        out["hub_revision"] = mcfg.get("revision")      # a Hub id: the immutable revision build_model required and passed to the loaders
     if sampler == "vllm":  # the stop set is explicit (the engine's default EOS is off); older states used the implicit one
         out["vllm_stop_contract"] = "explicit-stop-set-v1"
     for key in ("dictionary_sha256", "encoder_sha256"):  # declared in the model block; a different dictionary or encoder is another protocol
@@ -764,14 +787,16 @@ def evaluate(sampler, task, prompts, k: int, max_new: int, temperature: float, g
 
 
 def length_stats(rolls, max_new: int, eos_id) -> dict:
-    """Share of completions that hit the token cap without ending (a cut answer scores 0), and mean length."""
+    """Share of completions that hit the token cap without ending (a cut answer scores 0), and mean length. eos_id is the whole declared
+    stop set (None, one id or several, see rollout.policy_stops): a row whose last token is any of them ended."""
     n = cut = toks = 0
+    stops = rollout.stop_set(eos_id)
     for r in rolls:
         lens = r.cmask.sum(1)
         last = r.seq[torch.arange(r.seq.shape[0]), r.seq.shape[1] - r.cmask.shape[1] + lens.clamp_min(1) - 1]
         hit = lens == max_new
-        if eos_id is not None:
-            hit = hit & (last != eos_id)
+        if stops:
+            hit = hit & ~torch.isin(last, torch.tensor(stops, dtype=last.dtype, device=last.device))
         cut += int(hit.sum())
         toks += int(lens.sum())
         n += lens.numel()
@@ -1240,6 +1265,19 @@ def check_vllm_sync_dt(policy, vllm, prompts, dtmask, model, max_new: int = 16) 
 
 
 def train(cfg: dict) -> dict:
+    """train._train behind the global exposure budget (train.exposure_budget, OFF by default; V3-PK-005): a step that fails frees its hold and
+    rolls the ledger's accepted lineage back to the last checkpoint (the attempt stays spent), then the error propagates."""
+    t = cfg["train"]
+    guard = exposure_guard.from_config(t.get("exposure_budget"), Path(cfg.get("out_dir", "out")).name)
+    try:
+        return _train(cfg, guard)
+    except BaseException as exc:
+        if guard is not None:
+            guard.fail_quietly(exc)       # a failing ledger must not hide the error that is propagating
+        raise
+
+
+def _train(cfg: dict, exposure=None) -> dict:
     capability_gate.check_capabilities(cfg)  # single-turn synchronous only; refused before anything is created
     if cfg["task"].get("kind") == "stdio":
         require_docker_runner()  # before any model, folder or state exists
@@ -1595,7 +1633,11 @@ def train(cfg: dict) -> dict:
             cfg, trainable_named, init_state_sha256=init_state_info["sha256"] if init_state_info else None,
             keep_zero_identity=kz_identity, protocol=protocol_identity(cfg["model"], policy, tok, adapter, sampler_kind),
         )
+        if exposure is not None:       # the budget declaration is part of what a resume must share; off adds no key
+            identity["exposure"] = exposure.identity()
         resumed = load_state(state_dir, identity)
+        if exposure is not None and resumed is not None:
+            exposure.restore(resumed.get("exposure"))
     quant_stop = resumed.get("quant_stop") if resumed is not None else None  # a stop stays after a restart
     if check is not None:
         check.start(state_dir, int(resumed["step"]) if resumed is not None else 0)
@@ -1643,7 +1685,10 @@ def train(cfg: dict) -> dict:
     def write_state(step, evaluated=False):
         # evaluated: the step's evaluations (which draw on gen) are done and logged; a state saved before them makes
         # the resumed run drop and redo them, so the generators stay where an uninterrupted run has them
+        if exposure is not None:       # the ledger checkpoint and this state are made together; the state names it
+            exposure.checkpoint(f"state{step}{'e' if evaluated else ''}")
         payload = {"identity": identity, "step": step, "order": list(order), "cohort_ids": cohort_ids,
+                   **({"exposure": exposure.state()} if exposure is not None else {}),
                    "evaluated": evaluated,
                    "elapsed_s": prior_s + time.time() - start,
                    "trainable": {n_: p_.detach().to("cpu", copy=True) for n_, p_ in trainable_named},
@@ -1669,7 +1714,7 @@ def train(cfg: dict) -> dict:
         cohort_scores[step] = scores
         rec_ = {"name": "train_cohort", "step": step, "k": cohort_k, "problems": len(scores),
                 "prompt_order_sha256": prompt_order_sha256(task, task.train),
-                "pass": sum(scores) / len(scores), "scores": scores, **length_stats(rolls, max_new, policy.eos_id),
+                "pass": sum(scores) / len(scores), "scores": scores, **length_stats(rolls, max_new, rollout.policy_stops(policy)),
                 "reasons": pop_reasons(task), "seconds": round(time.time() - c0_, 1)}
         append_jsonl(evals_path, rec_)
         print(json.dumps({k_: v for k_, v in rec_.items() if k_ != "scores"}), flush=True)
@@ -1683,7 +1728,7 @@ def train(cfg: dict) -> dict:
         scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, extra_max_new, temperature, gen_extra,
                                  reward_workers)
         extra_evals[step] = {"pass": sum(scores) / len(scores), "scores": scores,
-                             **length_stats(rolls, extra_max_new, policy.eos_id)}
+                             **length_stats(rolls, extra_max_new, rollout.policy_stops(policy))}
         print(json.dumps({"extra_eval_step": step, "max_new": extra_max_new,
                           **{k_: v for k_, v in extra_evals[step].items() if k_ != "scores"}}), flush=True)
 
@@ -1694,7 +1739,7 @@ def train(cfg: dict) -> dict:
         r = sum(scores) / len(scores)
         heldout_curve.append((step, r))
         heldout_scores[step] = scores
-        extra = dict(length_stats(rolls, heldout_max_new, policy.eos_id))
+        extra = dict(length_stats(rolls, heldout_max_new, rollout.policy_stops(policy)))
         append_jsonl(evals_path, {"name": "heldout", "step": step, "k": eval_k, "problems": len(scores), "pass": r,
                                   "prompt_order_sha256": prompt_order_sha256(task, task.heldout),
                                   "scores": scores, **extra, "reasons": pop_reasons(task),
@@ -1791,7 +1836,7 @@ def train(cfg: dict) -> dict:
                  "mixed_ids": [i for i, c in zip(ids, passes) if 0 < c < k_s],
                  "sampled_tokens": s_tok, "rollout_s": round(s_time, 2), "score_s": round(time.time() - c0 - s_time, 2),
                  "reasons": pop_reasons(task), "reward_workers": reward_workers,
-                 **length_stats(s_rolls, max_new, policy.eos_id), **gpu_memory(device)}
+                 **length_stats(s_rolls, max_new, rollout.policy_stops(policy)), **gpu_memory(device)}
         (out / "screen.json").write_text(json.dumps(rec_s, indent=1))
         print(json.dumps({"screen": {k_: v for k_, v in rec_s.items() if k_ not in ("per_task", "mixed_ids")}}),
               flush=True)
@@ -1831,6 +1876,8 @@ def train(cfg: dict) -> dict:
             write_state(start_step, evaluated=True)
     steps_done, paused, last_step_s = start_step, False, 0.0
     opt_sync = (lambda: torch.cuda.synchronize(device)) if time_sync else None  # so optim_step_s times the step itself
+    exposure_stop = None
+    exposure_prompt_max = max((len(p_) for p_ in task.train), default=0) if exposure is not None else 0
     for step in range(start_step + 1, int(t["steps"]) + 1):
         if quant_stop:  # restored: no further training, only the final evaluation and summary
             break
@@ -1843,6 +1890,12 @@ def train(cfg: dict) -> dict:
             print(json.dumps({"paused": f"deadline or max_steps_this_call reached before step {step}"}), flush=True)
             paused = True
             break
+        if exposure is not None:       # hold the step's allowance before any work is dispatched (and before the shuffle draws from the generator)
+            try:
+                exposure.reserve(step, int(t["prompts_per_step"]) * k * (exposure_prompt_max + max_new))
+            except exposure_guard.ExposureRefused as exc_:
+                exposure_stop = str(exc_)
+                break
         steps_done = step
         times = {}
         random.shuffle(order)
@@ -1871,7 +1924,7 @@ def train(cfg: dict) -> dict:
         optim_s0 = opt.optim_seconds
         sampled_tokens = int(sum(int(r.cmask.sum()) for r in rolls))
         lab5_rec = {"completion_length": {k_: round(v, 4) for k_, v in
-                                          rollout.completion_length_stats(rolls, max_new, policy.eos_id).items() if k_ != "n"}}
+                                          rollout.completion_length_stats(rolls, max_new, rollout.policy_stops(policy)).items() if k_ != "n"}}
         c0 = clock()
         groups, rewards_all, dropped, mism = [], [], 0, []
         scored = []
@@ -2136,6 +2189,10 @@ def train(cfg: dict) -> dict:
                                              f"(floor {lora_floor:.0%}): most of it is below W's bf16 rounding step, "
                                              "and the trainer's bf16 forward rounds a small update too, so raise the "
                                              "lr", "step": step}), flush=True)
+        if exposure is not None:       # what the update really processed: prompt and trained completion tokens of the groups that were used
+            kept_ = [(p_, r_) for p_, r_, adv_ in scored if adv_ is not None]
+            sup_ = sum(int(r_.cmask.sum()) for _, r_ in kept_)
+            exposure.record(processed=sum(k * len(p_) for p_, _ in kept_) + sup_, supervised=sup_)
         rec = {"step": step, "policy_version": step - 1, "behavior_sha256": behavior_sha,
                "rollout_ids_sha256": step_ids_sha,
                "train_reward": sum(rewards_all) / len(rewards_all), "groups_used": len(groups),
@@ -2146,6 +2203,8 @@ def train(cfg: dict) -> dict:
                "sync_mb": round(sync_bytes / 2**20, 1), **lora_rec, **gpu_memory(device),
                **({"times_synced": True} if time_sync else {}),
                "seconds": round(prior_s + time.time() - start, 1)}
+        if exposure is not None:
+            rec["exposure"] = exposure.summary()
         if step_reasons is not None:
             rec["reasons"] = step_reasons
         if retry_cap > 1:   # the audit by (source, language): attempts, retries, failures and capped tasks so far
@@ -2208,6 +2267,13 @@ def train(cfg: dict) -> dict:
             break
     metrics_f.close()
     planned_steps = int(t["steps"])
+    if exposure_stop is not None:   # the budget refused the next step: stop cleanly, state on disk, nothing dispatched
+        if steps_done > start_step and steps_done % state_every and steps_done % int(t.get("eval_every", 10)) and state_dir is not None:
+            write_state(steps_done)
+        status = {"status": "EXPOSURE_REFUSED", "steps_done": steps_done, "steps_planned": planned_steps, "reason": exposure_stop,
+                  "exposure": exposure.summary()}
+        (out / "status.json").write_text(json.dumps(status))
+        return status
     if paused:  # out of time for this invocation: the state is on disk, the next call continues from it
         if steps_done > start_step and steps_done % state_every and steps_done % int(t.get("eval_every", 10)):
             write_state(steps_done)

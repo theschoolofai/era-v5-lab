@@ -78,7 +78,7 @@ def completion_mask(comp: torch.Tensor, eos_id: int | None) -> torch.Tensor:
     return ~((torch.cumsum(is_eos, 1) - is_eos) > 0)
 
 
-def completion_length_stats(rollouts: list[Rollout], max_new: int, eos_id: int | None = None) -> dict:
+def completion_length_stats(rollouts: list[Rollout], max_new: int, eos_id=None) -> dict:
     """Completion lengths (real tokens per row, EOS included) over every row of every rollout: n, mean, median, p95
     (linear interpolation, numpy's default), and at_cap_share, the share of rows that used all max_new tokens without
     ending. A row whose EOS lands exactly on the last slot ended, so it is not at the cap; with eos_id None nothing
@@ -89,9 +89,10 @@ def completion_length_stats(rollouts: list[Rollout], max_new: int, eos_id: int |
     comp = torch.cat([r.seq[:, r.seq.shape[1] - r.cmask.shape[1]:] for r in rollouts])
     lens = cm.sum(1)
     hit = lens == max_new
-    if eos_id is not None:
+    stops = stop_set(eos_id)             # every declared stop id: a row that ends on any of them ended (V3-PT-008)
+    if stops:
         last = comp.gather(1, (lens.clamp_min(1) - 1)[:, None]).squeeze(1)
-        hit = hit & (last != eos_id)
+        hit = hit & ~torch.isin(last, torch.tensor(stops, dtype=last.dtype, device=last.device))
     x = grpo.f64(lens)
     q = torch.quantile(x, torch.tensor([0.5, 0.95], dtype=x.dtype, device=x.device))
     mean, med, p95, cap = torch.stack([x.mean(), q[0], q[1], grpo.f64(hit).mean()]).tolist()

@@ -21,7 +21,6 @@ except ImportError:  # allows the CPU-only oracle and benchmark file to import
     tl = None
 
 
-RN_EPS = torch.finfo(torch.float32).eps
 MAX_D = 4096
 MAX_INT32_OFFSET = 2**31 - 1
 _PROFILE_EVENTS = None
@@ -307,7 +306,7 @@ def fused_lattn_mix(
     *,
     n_heads: int,
     per_slice_norm: bool,
-    eps: float = RN_EPS,
+    eps: float,
 ) -> torch.Tensor:
     """Mix deltas without stacking them into a depth-major activation tensor.
 
@@ -320,6 +319,8 @@ def fused_lattn_mix(
     """
     if n_heads != 1 or per_slice_norm:
         raise NotImplementedError("prototype supports the production one-head norm path only")
+    if eps is None:
+        raise ValueError("eps must be resolved from the pinned reference before calling")
     values = (deltas,) if isinstance(deltas, torch.Tensor) else tuple(deltas)
     if not values:
         return x.clone()

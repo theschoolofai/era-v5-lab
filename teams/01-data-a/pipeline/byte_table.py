@@ -128,23 +128,29 @@ class ByteTable:
 
     def matches(self, ids, text_bytes, chunk_bytes=1 << 20):
         """True when the rows of `ids` back to back are exactly text_bytes. The byte count is compared first (no decode when it differs),
-        then chunk by chunk, so the working memory is bounded by chunk_bytes however long the document is (V2-PA-005)."""
+        then slice by slice. The ids are taken in slices of chunk_bytes // 256 ids (at most chunk_bytes output bytes), and every auxiliary array
+        (lengths, running sums, the byte index) belongs to one slice, with a running byte offset between slices. The extra memory is therefore
+        bounded by chunk_bytes however long the document is: it does not grow with the number of ids (V3-PA-003; V2-PA-005 left int64
+        lengths and sums of the whole document)."""
         ids = np.asarray(ids)
         if ids.size == 0:
             return len(text_bytes) == 0
         if ids.min() < 0 or ids.max() >= self.rows:
             raise ByteTableError(f"id {int(ids.max()) if ids.max() >= self.rows else int(ids.min())} is not a row of the byte table ({self.rows} rows)")
-        lens = self.lengths[ids].astype(np.int64)
-        ends = np.cumsum(lens)
-        if int(ends[-1]) != len(text_bytes):
+        step = max(int(chunk_bytes) // 256, 1)
+        if sum(int(self.lengths[ids[s:s + step]].sum(dtype=np.int64)) for s in range(0, len(ids), step)) != len(text_bytes):
             return False
         view = memoryview(text_bytes)
-        for a, b in self._chunks(ends, chunk_bytes):
-            lo, hi = (int(ends[a - 1]) if a else 0), int(ends[b - 1])
-            part = np.empty(hi - lo, dtype=np.uint8)
-            self._fill(part, ids[a:b], lens[a:b])
-            if part.tobytes() != view[lo:hi]:
+        pos = 0
+        for s in range(0, len(ids), step):
+            part_ids = ids[s:s + step]
+            lens = self.lengths[part_ids].astype(np.int64)
+            n = int(lens.sum())
+            part = np.empty(n, dtype=np.uint8)
+            self._fill(part, part_ids, lens)
+            if part.tobytes() != view[pos:pos + n]:
                 return False
+            pos += n
         return True
 
 

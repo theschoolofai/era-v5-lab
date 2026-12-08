@@ -69,13 +69,23 @@ def check_pins(run_folder: Path, tokenizer: Path, table: Path) -> dict:
     manifest does not record is reported as used (match None). The table file hash is informational: the model saw
     the table's content, so the content hash is the one checked."""
     import numpy as np  # noqa: PLC0415
-    recorded = json.loads((run_folder / "manifest.json").read_text(encoding="utf-8")).get("artifacts") or {}
-    with np.load(table, allow_pickle=False) as z:
-        content = str(z["table_sha256"]) if "table_sha256" in z.files else None
+    if Path(table).is_dir():   # the final dictionary's plain byte table folder: its name is the hash of its byte_table.sha256 listing; the content
+        content, table_file = None, sha256_file(Path(table) / "byte_table.sha256")   # hash needs every row read, which the adapter load does and checks
+    else:
+        with np.load(table, allow_pickle=False) as z:
+            content = str(z["table_sha256"]) if "table_sha256" in z.files else None
+        table_file = sha256_file(table)
     used = {"tokenizer_sha256": sha256_file(tokenizer), "table_content_sha256": content,
-            "table_file_sha256": sha256_file(table)}
+            "table_file_sha256": table_file}
+    return check_artifact_pins(run_folder, used)
+
+
+def check_artifact_pins(run_folder: Path, used: dict) -> dict:
+    """Compare an artifact identity with the run's manifest, and report any missing pins."""
+    recorded = json.loads((run_folder / "manifest.json").read_text(encoding="utf-8")).get("artifacts") or {}
     checks = {k: {"given": v, "run_manifest": recorded.get(k),
-                  "match": None if recorded.get(k) is None else recorded.get(k) == v} for k, v in used.items()}
+                  "match": None if recorded.get(k) is None or (v is None and k == "table_content_sha256")   # a folder table: left to the adapter load
+                  else recorded.get(k) == v} for k, v in used.items()}
     print(json.dumps({"pins": {k: [c["given"], c["run_manifest"]] for k, c in checks.items()}}), flush=True)
     bad = [k for k in ("tokenizer_sha256", "table_content_sha256") if checks[k]["match"] is False]
     if bad:

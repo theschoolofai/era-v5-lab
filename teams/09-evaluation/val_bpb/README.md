@@ -126,6 +126,15 @@ layout (`tests/test_val_bpb_vocab1m.py`, `logs/vocab_indic3_cpu.log`; #1503's ru
   outside the vocabulary. It still computes a full window of logits at once: at 2,048 tokens and 1,131,084 ids that is
   8.6 GiB of float32 logits before the log-softmax copy (arithmetic, not measured), so a real production checkpoint
   needs a GPU or a shorter window there.
+- Duplicate ids: the final `tokenizer.json` holds 1,202,479 distinct strings for 1,287,967 ids, because 85,488 ids repeat
+  the bytes of a lower id and have no entry (`docs/duplicate_rows.tsv` of #1510, counted there; the 37 MB file itself is
+  not in the repo, so its entry count is the difference, not a count of the file). Four of them are forced rows: the
+  string `<EMAIL>` is the learned vocab piece 915,243, not an added token, and the forced row 1,131,072 that the production
+  encoder writes has no entry. So the file cannot give a text's production ids, and `verify_bpb_scorer.py` no longer scores
+  its ids at a vocabulary above p1536 at all (`independent_bpb(encode=...)` is required). #1514's rule, any id above
+  p1536 that is not an added token, was not enough in this form: p1536's file sets `ignore_merges`, so a learned piece
+  that is a whole pre-token (` monsoon` in the test) does come out, next to placeholders split into p1536 pieces
+  (`harness_lab/tests/test_scorers_plain_folder.py`, 4 tests on a small made-up dictionary in #1510's form).
 
 ### The final dictionary's files: a plain byte table folder (#1510, read through #1528)
 

@@ -255,7 +255,7 @@ def commands(cfg, r2b, parts, sample):
            "--run-of-record", cfg["run_of_record"], "--expect-pins", cfg["expect_pins"]]
     rec = [py, "-I", SCRIPTS["reconcile"], "--store", str(path_of(cfg["store"])), "--drop-list", dl,
            "--global-summary", gs]
-    up = {p: store_layout.upload_dir(path_of(cfg["store"]), p)[0] for p in sample.values()}  # each sampled part's committed folder
+    up = {p: store_layout.upload_dir_strict(path_of(cfg["store"]), p) for p in sample.values()}  # each sampled part's committed folder
     verify = [[py, "-I", SCRIPTS["verify_shards"], "--out", str(up[p]), "--final", str(up[p] / vs.SAMPLE_DIR),
                *spec_argv(cfg["shards"]), "--pack-table", cfg["pack_table"]] for p in sample.values()]
     # with minhash off there is no stamp: the read-back is strictly read-only, no --sync-stamped (no S3 write can happen)
@@ -426,7 +426,7 @@ def finish(config_path):
         log = out / "logs" / f"{step}.log"
         log.write_text("", encoding="utf-8")
         (out / step).mkdir(exist_ok=True)
-        missing = [p for p in sample.values() if not (store_layout.upload_dir(path_of(cfg["store"]), p)[0] / vs.SAMPLE_DIR).is_dir()] \
+        missing = [p for p in sample.values() if not (store_layout.upload_dir_strict(path_of(cfg["store"]), p) / vs.SAMPLE_DIR).is_dir()] \
             if step == "verify_shards" else []
         codes = [] if missing else [run_command(c, log) for c in cmds[step]]
         entry = {"commands": cmds[step] if step != "verify_shards" else len(cmds[step]), "exit": codes,

@@ -76,6 +76,8 @@ MINHASH_DISABLED = "minhash_disabled"  # cleaner config "minhash": false (decisi
 F2_NOT_RUN = "not run by decision"  # NO-F2 MODE: the production data run has no benchmark check (TSAI, 4 Dec)
 PART_SCHEMA = "part-provenance-v1"
 CLAIM_EXTRA = ("hub_id", "revision", "settings", "source_rows", "filtered_rows", "repeated_rows", "too_long_rows")  # optional claim keys the part manifest keeps (clean_job.CLAIM_EXTRA)
+CLAIM_PIECE_KEYS = ("id", "hub_id", "revision", "file", "file_bytes", "file_sha256", "piece_bytes", "start", "end", "sha256", "stream_start",
+                    "stream_end", "owned", "owned_sha256")  # the parts of a KE2 piece record the part manifest keeps (V3-PA-001)
 CLAIM_SCOPE = "streaming (claim)"  # clean_job.py --claim: the part was checked against its claim, not the run's manifest
 
 
@@ -539,6 +541,8 @@ def _clean_record(job, job_path, cleaned, clean_config, split, part):
         for k in CLAIM_EXTRA:  # where the part came from and how it was extracted (PA-005); absent for older claims
             if k in claim:
                 clean_record["claim"][k] = claim[k]
+        if isinstance(claim.get("piece"), dict):  # a .txt piece's own record (KE2 txt_to_part): revision, source file hash and byte ranges (V3-PA-001)
+            clean_record["claim"]["piece"] = {k: claim["piece"][k] for k in CLAIM_PIECE_KEYS if k in claim["piece"]}
     return clean_record
 
 

@@ -491,6 +491,9 @@ class Bundle:
             if protocol.markers.get(marker) != sp[name]["id"]:
                 raise ArtifactError(f"native marker {marker} is id {protocol.markers.get(marker)}, "
                                     f"special_tokens.{name} is {sp[name]['id']}")
+        loaded = (getattr(getattr(protocol, "codec", None), "provenance", None) or {}).get("vocab_size")
+        if protocol.valid_vocab_size != loaded:      # V3-PT-003: bound to the loaded dictionary, whatever built the protocol
+            raise ArtifactError(f"native valid vocabulary {protocol.valid_vocab_size} is not the loaded dictionary's vocab_size {loaded}")
         if protocol.valid_vocab_size > self.spec["vocab_size"]:
             raise ArtifactError(f"native valid vocabulary {protocol.valid_vocab_size} exceeds the head width {self.spec['vocab_size']}")
         if any(i >= protocol.valid_vocab_size for i in [self.special["pad_id"], *self.special["stop_ids"]]):

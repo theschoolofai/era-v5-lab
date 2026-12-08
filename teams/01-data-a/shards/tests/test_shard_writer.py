@@ -664,3 +664,70 @@ def test_max_doc_bytes_counts_utf8_bytes_not_characters(tmp_path, monkeypatch):
     assert len(text) < 1000 < len(text.encode("utf-8"))
     m, out, q = write(tmp_path, monkeypatch, DOCS + [("hi-big", text, "hi")], "--any-tokenizer", "--max-doc-bytes", "1000")
     assert q["left_out_docs"]["oversize"] == [{"doc_id": "hi-big", "n_bytes": len(text.encode("utf-8"))}]
+
+
+def test_v3_pa002_a_doc_can_fit_the_token_cap_and_still_exceed_the_byte_budget(tmp_path, monkeypatch):
+    """V3-PA-002: the byte budget is its own reason. A 2000-byte text of about 400 tokens fits a shard of 2**26 tokens and is left out by bytes alone."""
+    big = "word " * 400
+    m, out, q = write(tmp_path, monkeypatch, DOCS + [("big1", big, "en")], "--any-tokenizer", "--max-doc-bytes", "1000")
+    assert q["left_out_docs"]["oversize"] == [{"doc_id": "big1", "n_bytes": 2000}]
+    assert q["oversize_by_reason"] == {"max_doc_bytes": 1, "shard_tokens": 0}
+    assert q["policy"] == {"max_doc_bytes": 1000, "tokens_per_shard": 2 ** 26}
+    assert "over the byte budget (--max-doc-bytes 1,000)" in (out / f"{m['shard_id']}.dump.md").read_text(encoding="utf-8")
+    assert "1 over the byte budget, 0 longer" not in (out / f"{m['shard_id']}.dump.md").read_text(encoding="utf-8")
+
+
+def test_v3_pa002_a_doc_over_the_token_cap_is_counted_apart_from_the_byte_budget(tmp_path, monkeypatch):
+    m, out, q = write(tmp_path, monkeypatch, DOCS + [("long", "word " * 400, "en")], "--any-tokenizer", "--tokens", "100")
+    assert [e["doc_id"] for e in q["left_out_docs"]["oversize"]] == ["long"] and "n_tokens" in q["left_out_docs"]["oversize"][0]
+    assert q["oversize_by_reason"] == {"max_doc_bytes": 0, "shard_tokens": 1} and q["policy"]["max_doc_bytes"] == sw.DEFAULT_MAX_DOC_BYTES
+
+
+def test_v3_pa002_the_help_does_not_claim_that_nothing_a_shard_could_hold_is_dropped():
+    src = Path(sw.__file__).read_text(encoding="utf-8")
+    assert "drops nothing a shard could hold" not in src and "NOT implied by --tokens" in src
+
+
+def test_v3_pa003_the_encoder_gets_bounded_sub_batches_and_the_shard_is_the_same(tmp_path, monkeypatch):
+    """V3-PA-003: the writer used to hold the ids of every row it had read (256) at once. It now encodes sub-batches of about ENCODE_BATCH_BYTES,
+    never splitting a document, and the shard is byte for byte the one made with a single batch."""
+    docs = DOCS + [(f"e{i}", f"word {i} " * 30, "en") for i in range(12)]
+    calls = []
+    real = sw.Tokenizer.encode_batch_fast
+
+    def spy(self, texts, *a, **kw):
+        calls.append([len(t) for t in texts])
+        return real(self, texts, *a, **kw)
+    monkeypatch.setattr(sw.Tokenizer, "encode_batch_fast", spy)
+    m1, out1, _ = write(tmp_path / "one", monkeypatch, docs, "--any-tokenizer")
+    one_call_rows = max(len(c) for c in calls)
+    assert len(calls) == 1 and one_call_rows == len(docs)
+    calls.clear()
+    monkeypatch.setattr(sw, "ENCODE_BATCH_BYTES", 600)
+    m2, out2, _ = write(tmp_path / "small", monkeypatch, docs, "--any-tokenizer")
+    assert len(calls) > 3 and sum(len(c) for c in calls) == len(docs)                       # every document encoded once, none split
+    assert all(sum(c) <= 600 or len(c) == 1 for c in calls), calls                          # each call within the budget, or one document alone
+    assert m1["payload_sha256"] == m2["payload_sha256"] and m1["doc_count"] == m2["doc_count"] == len(docs)
+    assert (out1 / m1["index_uri"]).read_bytes() == (out2 / m2["index_uri"]).read_bytes()
+
+
+def test_v3_pa003_left_out_rows_between_sub_batches_keep_their_places(tmp_path, monkeypatch):
+    monkeypatch.setattr(sw, "ENCODE_BATCH_BYTES", 200)
+    docs = [("a", "alpha beta " * 10, "en"), ("sec", "key AKIA" + "ABCDEFGHIJKLMNOP", "en"), ("b", "gamma " * 40, "en"), ("emp", "", "en"), ("c", "delta " * 20, "en")]
+    m, out, q = write(tmp_path, monkeypatch, docs, "--any-tokenizer")
+    meta = pq.read_table(out / m["sample_metadata_uri"]).to_pylist()
+    assert [r["doc_id"] for r in meta] == ["a", "b", "c"] and [r["input_row"] for r in meta] == [0, 2, 4]
+    assert q["left_out_docs"]["secret"] == ["sec"] and q["left_out_docs"]["empty"] == ["emp"]
+
+
+def test_v3_pa003_rows_per_batch_follows_the_bytes_of_the_text_column(tmp_path):
+    rng = np.random.default_rng(0)
+    p = tmp_path / "x.parquet"
+    pq.write_table(pa.table({"text": [rng.bytes(100_000).hex() for _ in range(8)], "doc_id": [str(i) for i in range(8)]}), p, row_group_size=4)
+    pf = pq.ParquetFile(p)
+    avg = sum(pf.metadata.row_group(i).column(0).total_uncompressed_size for i in range(2)) // 8       # the text column is the first
+    assert avg >= 200_000
+    assert sw.rows_per_batch(pf, budget=3 * avg + 5) == 3 and sw.rows_per_batch(pf, budget=1) == 1 and sw.rows_per_batch(pf, budget=10 ** 12) == sw.BATCH
+    small = tmp_path / "s.parquet"
+    pq.write_table(pa.table({"text": [rng.bytes(50).hex() for _ in range(1000)]}), small)
+    assert sw.rows_per_batch(pq.ParquetFile(small)) == sw.BATCH

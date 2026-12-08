@@ -1166,3 +1166,131 @@ def test_the_release_profile_needs_row_and_family_and_every_column(tmp_path):
     assert vs.lineage_problems(t) == []
     vs, full = sidecar_with(tmp_path)
     assert any("no source_family column" in p for p in vs.lineage_problems(full.drop(["source_family"])))
+
+
+# --- V3-PA-001: the sidecar keeps the real license, repository and parent fields of the source schema ---------------------------------------
+STACK = "HuggingFaceCode/stack-v3-train"
+SWALLOW = "tokyotech-llm/swallow-code-v2"
+
+
+def convert_stack(tmp_path, drop=()):
+    """The real general_to_part_v1 on rows shaped like stack-v3-train (pack_converters_v1.json evidence): repository fields on the row, the file's own
+    fields (file_path, language, license_type, detected_licenses) on each element of `files`."""
+    sys.path.insert(0, str(HERE.parents[2] / "02-data-b/pipeline"))
+    import general_to_part_v1 as gp
+    raw, out = tmp_path / "raw", tmp_path / "conv"
+    raw.mkdir(exist_ok=True)
+    src = [{"repo_path": "acme/tool", "repo_id": 4242, "commit_id": "c" * 40, "num_files": 2,
+            "github_metadata": {"branch": "main", "stars": 3},
+            "files": [{"content_id": f"id{e}", "content": f"print({e})\n", "size_bytes": 9, "file_path": f"src/f{e}.py", "language": "Python",
+                       "is_vendor": False, "license_type": "permissive", "detected_licenses": ["mit", "apache-2.0"]} for e in (0, 1)]}]
+    for e in src[0]["files"]:
+        for k in drop:
+            e.pop(k, None)
+    pq.write_table(pa.Table.from_pylist(src), raw / "s.parquet")
+    gp.convert("pk-b--data__s.parquet", STACK, raw, out, split="train", text_column="files[].content", id_column="files[].content_id", lang_label="python",
+               revision="r" * 40)
+    return [d for f in sorted((out / "train/pk-b").glob("*.parquet")) for d in pq.read_table(f).to_pylist()]
+
+
+def convert_swallow(tmp_path):
+    """Scalar rows (no list element) shaped like swallow-code-v2: every field is on the row."""
+    sys.path.insert(0, str(HERE.parents[2] / "02-data-b/pipeline"))
+    import general_to_part_v1 as gp
+    raw, out = tmp_path / "rawj", tmp_path / "convj"
+    raw.mkdir(exist_ok=True)
+    rows_ = [{"blob_id": f"b{i}", "path": f"lib/m{i}.py", "content_id": f"cid{i}", "detected_licenses": ["bsd-3-clause"], "license_type": "permissive",
+              "repo_name": "org/lib", "snapshot_id": "snap", "revision_id": "rev", "github_id": 99, "language": "Python", "extension": "py",
+              "text": f"def f{i}():\n    return {i}\n", "improved_text": "x"} for i in range(2)]
+    (raw / "t.jsonl").write_text("\n".join(json.dumps(r) for r in rows_) + "\n", encoding="utf-8")
+    gp.convert("pk-b--data__t.jsonl", SWALLOW, raw, out, split="train", text_column="text", id_column="content_id", lang_label="python",
+               meta_drop=("improved_text",), revision="r" * 40)
+    return [d for f in sorted((out / "train/pk-b").glob("*.parquet")) for d in pq.read_table(f).to_pylist()]
+
+
+def written_sidecar(tmp_path, cfg, table, dictionary, docs):
+    work = tmp_path / "work" / "pk-b-00000"
+    stream_part(work, cfg, "train", "pk-b/part-00000.parquet", docs)
+    out = tmp_path / "02-shards"
+    rc = shards(work, cfg, table, out, dictionary, "--require-lineage")
+    return rc, out
+
+
+def test_v3_pa001_stack_v3_license_repository_and_commit_survive_without_the_raw_files(cfg, table, tmp_path, dictionary):
+    docs = convert_stack(tmp_path)
+    rc, out = written_sidecar(tmp_path, cfg, table, dictionary, docs)
+    assert rc == 0
+    shutil.rmtree(tmp_path / "work"); shutil.rmtree(tmp_path / "conv"); shutil.rmtree(tmp_path / "raw")
+    side = pq.read_table(out / "pk-b-train-000000.docs.parquet").to_pylist()
+    assert len(side) == 2 and {r["source_family"] for r in side} == {STACK}
+    attrs = [json.loads(r["source_attrs"]) for r in side]
+    assert {a["file_path"] for a in attrs} == {"src/f0.py", "src/f1.py"}
+    for a in attrs:
+        assert a["license_type"] == "permissive" and a["detected_licenses"] == ["mit", "apache-2.0"] and a["language"] == "Python"
+        assert (a["repo_id"], a["repo_path"], a["commit_id"]) == (4242, "acme/tool", "c" * 40)
+        assert a["source_parent"] == "repo_id:4242"                      # the repository, which is not the dataset in source_family
+
+
+def test_v3_pa001_scalar_swallow_rows_keep_their_attributes(cfg, table, tmp_path, dictionary):
+    docs = convert_swallow(tmp_path)
+    rc, out = written_sidecar(tmp_path, cfg, table, dictionary, docs)
+    assert rc == 0
+    side = pq.read_table(out / "pk-b-train-000000.docs.parquet").to_pylist()
+    attrs = [json.loads(r["source_attrs"]) for r in side]
+    assert len(attrs) == 2 and all(a["license_type"] == "permissive" and a["detected_licenses"] == ["bsd-3-clause"] and a["repo_name"] == "org/lib"
+                                   and a["language"] == "Python" and a["path"].startswith("lib/") and a["source_parent"] == "repo_name:org/lib" for a in attrs)
+    assert {r["source_family"] for r in side} == {SWALLOW} and {r["source_id"] for r in side} == {"cid0", "cid1"}
+
+
+@pytest.mark.parametrize("drop", ["license_type", "detected_licenses", "file_path", "language"])
+def test_v3_pa001_a_missing_required_source_attribute_fails_admission(cfg, table, tmp_path, dictionary, drop):
+    docs = convert_stack(tmp_path, drop=(drop,))
+    rc, out = written_sidecar(tmp_path, cfg, table, dictionary, docs)
+    assert rc != 0
+
+
+def test_v3_pa001_the_release_validator_needs_the_attributes_of_the_selected_source():
+    import verify_shards as vs
+    import pyarrow as pa_
+    base = {"doc_id": ["a"], "input_part": ["p"], "input_row": [0], "n_tokens": [3], "n_chars": [2], "lang_label": ["en"], "source_file": ["f"],
+            "source_row": [0], "source_element": [None], "source_id": ["x"], "source_family": [STACK], "lineage_version": [1]}
+    full = {"file_path": "a.py", "language": "Python", "license_type": "p", "detected_licenses": [], "repo_id": 1, "repo_path": "o/r", "commit_id": "c",
+            "source_parent": "repo_id:1"}
+
+    def check(attrs, required=True):
+        meta = pa_.table({k: pa_.array(v) for k, v in dict(base, source_attrs=[json.dumps(attrs) if attrs is not None else None]).items()})
+        return vs.lineage_problems(meta, required)
+    assert check(full) == [] and check(None) and check({k: v for k, v in full.items() if k != "commit_id"})
+    assert check(None, required=False) == []                              # not the release profile: unchanged
+    assert vs.lineage_problems(pa_.table({k: pa_.array(v) for k, v in dict(base, source_attrs=['{"x": 1}'], source_family=["other/ds"]).items()}), True) == []
+
+
+def test_v3_pa001_required_attributes_are_columns_of_the_converter_evidence():
+    import verify_shards as vs
+    conv = json.loads((HERE.parents[2] / "02-data-b/pipeline/pack_converters_v1.json").read_text(encoding="utf-8"))["packs"]
+    for pack, row in conv.items():
+        need = vs.REQUIRED_ATTRS.get(row["args"].get("hub_id"))
+        if not need:
+            continue
+        cols = " ".join(row["evidence"]["columns"])
+        for attr in need:
+            assert attr == "source_parent" or attr.replace("lang", "lang") in cols or f"{attr}:" in cols or attr in cols, (pack, attr)
+        assert row["converter"] == "general_to_part_v1"                    # the converter that stamps --require-lineage
+
+
+def test_v3_pa001_text_piece_locator_is_kept():
+    import shard_writer as sw
+    meta = json.dumps({"_part": "IndicCorpV2/hi.txt", "_piece": 3, "_line": 5, "_offset": 1234})
+    lin = sw.source_lineage(meta, "ai4bharat/IndicCorpV2 | hi.txt", "p", 0)
+    assert lin["source_file"] == "IndicCorpV2/hi.txt#pc000003" and lin["source_row"] == 4
+    assert json.loads(lin["source_attrs"]) == {"line": 5, "byte_offset": 1234}
+
+
+def test_v3_pa001_a_ke2_piece_record_is_kept_in_the_part_manifest():
+    import provenance as pv
+    piece = {"id": "p1", "hub_id": "h", "revision": "r" * 40, "file": "f.txt", "file_sha256": "a" * 64, "start": 0, "end": 9, "code_sha256": {"x": "y"}}
+    job = {"clean_sha256": "c" * 64, "config_sha256": "d" * 64, "scope": pv.CLAIM_SCOPE}
+    cleaned = {"status": "cleaned", "output_sha256": "e" * 64, "input_sha256": "f" * 64, "input_rows": 1}
+    claim = {"schema": "part-claim-v1", "part": "train/pk/x.parquet", "sha256": "f" * 64, "bytes": 1, "rows": 1, "piece_sha256": "a" * 64, "piece": piece}
+    rec = pv._clean_record(dict(job, claim=claim), "j.json", cleaned, {}, "train", "pk/x.parquet")
+    assert rec["claim"]["piece"]["revision"] == "r" * 40 and "code_sha256" not in rec["claim"]["piece"]

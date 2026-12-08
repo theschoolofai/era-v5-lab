@@ -12,6 +12,32 @@ from pathlib import Path
 import torch
 
 
+def compare_tensors(name: str, got: torch.Tensor, ref: torch.Tensor,
+                    rtol: float = 2e-2, atol: float = 2e-2) -> dict:
+    """Summarize absolute error and elementwise tolerance failures on CPU or device."""
+    got_f, ref_f = got.float(), ref.float()
+    diff = (got_f - ref_f).abs()
+    close = torch.isclose(got_f, ref_f, rtol=rtol, atol=atol)
+    worst = torch.unravel_index(diff.argmax(), diff.shape)
+    worst_index = tuple(int(v) for v in worst)
+    return {
+        "name": name,
+        "max_abs_error": float(diff.max()),
+        "bad_elements": int((~close).sum()),
+        "numel": got.numel(),
+        "worst_index": list(worst_index),
+        "got_at_worst": float(got_f[worst_index]),
+        "ref_at_worst": float(ref_f[worst_index]),
+    }
+
+
+def effective_rn_eps(configured_eps: float | None) -> float:
+    """Resolve the pinned FP32 RMSNorm default or preserve its configured epsilon."""
+    if configured_eps is None:
+        return float(torch.finfo(torch.float32).eps)
+    return float(configured_eps)
+
+
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--lab-root", type=Path, required=True)
@@ -29,9 +55,9 @@ def parse_args():
     p.add_argument("--profile-kernels", action="store_true",
                    help="capture CUDA-event time per fused forward/backward launch stage")
     p.add_argument("--block", type=int, help="one block index; omit to time all blocks")
-    p.add_argument("--warmup", type=int, default=10)
-    p.add_argument("--steps", type=int, default=30)
-    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--warmup", type=int, required=True)
+    p.add_argument("--steps", type=int, required=True)
+    p.add_argument("--seed", type=int, required=True)
     p.add_argument("--json", type=Path, required=True)
     a = p.parse_args()
     if a.width < 1 or a.seq_len < 1 or a.rows < 1 or a.layers < 2 or a.heads < 1:
@@ -68,6 +94,8 @@ def main() -> int:
     source_root = team / "kegram_gate/v5_pin"
     lattn, _ = load_lattn(source_root)
     reference_mix = lattn.lattn_mix
+    configured_rn_eps = lattn.RN_EPS[0]
+    fused_rn_eps = effective_rn_eps(configured_rn_eps)
     n, d, k_all = a.rows * a.seq_len, a.width, a.layers - 1
     device, dtype = torch.device("cuda"), torch.bfloat16
     g = torch.Generator().manual_seed(a.seed)
@@ -89,7 +117,8 @@ def main() -> int:
 
     def fused_operation(query, past, n_heads, per_slice_norm):
         return fused_lattn_mix(
-            query, past, n_heads=n_heads, per_slice_norm=per_slice_norm
+            query, past, n_heads=n_heads, per_slice_norm=per_slice_norm,
+            eps=fused_rn_eps,
         )
 
     lattn.lattn_mix = reference_mix if a.arm == "native" else make_chunked_mix(
@@ -113,50 +142,64 @@ def main() -> int:
         if a.arm != "fused_chunked":
             raise SystemExit("parity mode is for fused_chunked")
         k = a.block if a.block is not None else a.layers - 1
+        # Offload each reference result before evaluating the next arm. For the
+        # largest shape, keeping all reference gradients on-device can exhaust
+        # the allocator cap even when the chunked/checkpointed operator fits.
         lattn.lattn_mix = make_chunked_mix(reference_mix) if a.reference_chunked else reference_mix
-        ref_out, ref_grads = call_block(k, capture=True, dtype=torch.bfloat16)
-        ref_fp32_out, ref_fp32_grads = call_block(k, capture=True, dtype=torch.float32)
-        # Reinstall the candidate wrapper after evaluating the reference.
-        lattn.lattn_mix = make_chunked_mix(fused_operation)
-        got_out, got_grads = call_block(k, capture=True)
+        ref_out_device, ref_grads_device = call_block(k, capture=True, dtype=torch.bfloat16)
         torch.cuda.synchronize()
-        def compare(name, got, ref):
-            diff = (got.float() - ref.float()).abs()
-            close = torch.isclose(got, ref, rtol=2e-2, atol=2e-2)
-            worst = torch.unravel_index(diff.argmax(), diff.shape)
-            worst_index = tuple(int(v) for v in worst)
-            return {
-                "name": name,
-                "max_abs_error": float(diff.max()),
-                "bad_elements": int((~close).sum()),
-                "numel": got.numel(),
-                "worst_index": list(worst_index),
-                "got_at_worst": float(got[worst_index]),
-                "ref_at_worst": float(ref[worst_index]),
-            }
+        ref_out = ref_out_device.cpu()
+        ref_grads = tuple(grad.cpu() for grad in ref_grads_device)
+        del ref_out_device, ref_grads_device
+        torch.cuda.empty_cache()
 
-        comparisons = [compare("output", got_out, ref_out)]
-        comparisons.extend(compare(name, got, ref) for name, got, ref in zip(
-            ["grad_x", "grad_y", *(f"grad_delta_{i}" for i in range(k))],
-            got_grads, ref_grads, strict=True,
-        ))
-        parity_pass = all(item["bad_elements"] == 0 for item in comparisons)
-        reference_precision = [compare("output_bf16_vs_fp32", ref_out.float(), ref_fp32_out.float())]
-        reference_precision.extend(compare(f"grad_{name}_bf16_vs_fp32", bf.float(), fp.float())
+        ref_fp32_out_device, ref_fp32_grads_device = call_block(k, capture=True, dtype=torch.float32)
+        torch.cuda.synchronize()
+        ref_fp32_out = ref_fp32_out_device.cpu()
+        ref_fp32_grads = tuple(grad.cpu() for grad in ref_fp32_grads_device)
+        del ref_fp32_out_device, ref_fp32_grads_device
+        torch.cuda.empty_cache()
+        reference_precision = [compare_tensors("output_bf16_vs_fp32", ref_out, ref_fp32_out)]
+        reference_precision.extend(compare_tensors(f"grad_{name}_bf16_vs_fp32", bf, fp)
                                    for name, bf, fp in zip(
                                        ["x", "y", *(f"delta_{i}" for i in range(k))],
                                        ref_grads, ref_fp32_grads, strict=True))
+        # Reinstall the candidate wrapper after evaluating the reference.
+        lattn.lattn_mix = make_chunked_mix(fused_operation)
+        got_out_device, got_grads_device = call_block(k, capture=True)
+        torch.cuda.synchronize()
+        got_out = got_out_device.cpu()
+        got_grads = tuple(grad.cpu() for grad in got_grads_device)
+        del got_out_device, got_grads_device
+        torch.cuda.empty_cache()
+        comparisons = [compare_tensors("output", got_out, ref_out)]
+        comparisons.extend(compare_tensors(name, got, ref) for name, got, ref in zip(
+            ["grad_x", "grad_y", *(f"grad_delta_{i}" for i in range(k))],
+            got_grads, ref_grads, strict=True,
+        ))
+        fused_vs_fp32 = [compare_tensors("output_bf16_vs_fp32", got_out, ref_fp32_out)]
+        fused_vs_fp32.extend(compare_tensors(f"grad_{name}_bf16_vs_fp32", got, ref)
+                             for name, got, ref in zip(
+                                 ["x", "y", *(f"delta_{i}" for i in range(k))],
+                                 got_grads, ref_fp32_grads, strict=True))
+        parity_pass = all(item["bad_elements"] == 0 for item in comparisons)
         out_abs = comparisons[0]["max_abs_error"]
         grad_abs = max(item["max_abs_error"] for item in comparisons[1:])
-        out2, grads2 = call_block(k, capture=True)
+        out2_device, grads2_device = call_block(k, capture=True)
         torch.cuda.synchronize()
-        deterministic = torch.equal(got_out, out2) and all(torch.equal(u, v) for u, v in zip(got_grads, grads2, strict=True))
-        result = {"mode": "parity", "arm": a.arm, "reference": "chunked" if a.reference_chunked else "native",
+        deterministic = torch.equal(got_out, out2_device.cpu()) and all(
+            torch.equal(u, v.cpu()) for u, v in zip(got_grads, grads2_device, strict=True)
+        )
+        result = {"mode": "parity", "arm": a.arm, "seed": a.seed,
+                  "reference": "chunked" if a.reference_chunked else "native",
                   "block": k, "chunk_size": a.chunk_size,
                   "checkpoint": a.checkpoint, "bf16_rtol": 2e-2, "bf16_atol": 2e-2,
                   "max_output_abs_error": out_abs, "max_gradient_abs_error": grad_abs,
                   "parity_pass": parity_pass, "comparisons": comparisons,
                   "reference_bf16_vs_fp32": reference_precision,
+                  "fused_bf16_vs_fp32": fused_vs_fp32,
+                  "reference_rn_eps_configured": configured_rn_eps,
+                  "effective_rn_eps": fused_rn_eps,
                   "repeat_bit_equal": deterministic}
         print(json.dumps(result, indent=2))
         a.json.parent.mkdir(parents=True, exist_ok=True)
@@ -165,6 +208,7 @@ def main() -> int:
             raise AssertionError("fused/reference parity failed; see per-tensor comparisons in JSON above")
         if not deterministic:
             raise AssertionError("fused output or gradients were not bit-repeatable")
+        del ref_fp32_out, ref_fp32_grads
         return 0
 
     blocks = [a.block] if a.block is not None else list(range(1, a.layers))
@@ -208,8 +252,11 @@ def main() -> int:
             torch.cuda.empty_cache()
             break
 
-    result = {"mode": "time", "arm": a.arm, "device_type": "GPU", "torch": torch.__version__,
+    result = {"mode": "time", "arm": a.arm, "seed": a.seed,
+              "device_type": "GPU", "torch": torch.__version__,
               "dtype": "bf16", "scope": "layer-attention forward and backward only",
+              "reference_rn_eps_configured": configured_rn_eps,
+              "effective_rn_eps": fused_rn_eps,
               "config": {"width": d, "seq_len": a.seq_len, "rows": a.rows, "layers": a.layers,
                          "heads": a.heads, "chunk_size": a.chunk_size, "checkpoint": a.checkpoint},
               "warmup": a.warmup, "steps": a.steps, "blocks_requested": blocks,

@@ -11,7 +11,9 @@ is not an arm file) are replaced.
 - lm_eval_lab.py: the same flags; the run manifest's duplicate_rows_sha256 is checked, or listed as not checked.
 - rollout_scorer.py: the flags go on to minibench_lab.py only when given.
 - verify_bpb_scorer.py: the independent scorer gives val_bpb.py's bits on the folder; its provenance names the table
-  by Team 5's table_file_sha256 and keeps local paths out of the command.
+  by Team 5's table_file_sha256 and keeps local paths out of the command. A forced row that is a vocab piece and not an
+  added token (indic3: the string <EMAIL> is the learned piece 915243, and its forced row has no entry) is not scored
+  from the tokenizer.json, and is scored from the production encoder's ids (TSAI's follow-up on #1514).
 - in_run_eval/lab_factory.py: the dictionary from the environment.
 
 CPU only, about a minute.
@@ -232,6 +234,74 @@ def test_the_independent_scorer_folder_needs_both_keywords(dic, monkeypatch):
         verify_bpb_scorer.independent_bpb(dic.checkpoint, dic.heldout, None, block_size=TINY["block_size"],
                                           config_path="tiny", tokenizer_path=dic.tok, table_path=dic.table,
                                           encode=dic.encoder.encode, pos_dim=POS)
+
+
+def independent(d, monkeypatch, heldout, **kwargs):
+    import verify_bpb_scorer
+    import week2.config
+
+    monkeypatch.setattr(week2.config, "load_runtime", lambda path: {"model": d.model})
+    monkeypatch.setattr(sys, "path", list(sys.path))  # the scorer inserts into sys.path; undo that after the test
+    return verify_bpb_scorer.independent_bpb(d.checkpoint, heldout, None, block_size=TINY["block_size"], config_path="tiny",
+                                             tokenizer_path=d.tok, table_path=d.table, duplicate_rows=d.duplicates,
+                                             pos_dim=POS, **kwargs)
+
+
+def placeholder_only(d, name="placeholders.jsonl"):
+    """Held-out text made only of the four placeholders whose forced row repeats a learned row."""
+    path = d.root / name
+    path.write_text("".join(json.dumps({"text": r.decode()}) + "\n" for r in REPEATED_FORCED), encoding="utf-8")
+    return path
+
+
+def test_the_fixture_has_indic3s_case_a_forced_string_that_is_a_learned_vocab_piece(dic):
+    """What the next two tests stand on: no forced string is an added token, and the string of a repeated forced row is
+    the vocab piece of a lower, learned id, so the tokenizer.json has no entry for the forced row itself."""
+    spec = json.loads(dic.tok.read_text(encoding="utf-8"))
+    vocab, added = spec["model"]["vocab"], {t["content"] for t in spec["added_tokens"]}
+    by_id = set(vocab.values())
+    for raw, forced_id in dic.forced.items():
+        piece = raw.decode().replace(" ", "\u0120")
+        assert raw.decode() not in added and piece not in added
+        if raw in REPEATED_FORCED:
+            assert val_bpb.P1536_VOCAB <= vocab[piece] == dic.dups[forced_id] < min(dic.forced.values())
+            assert forced_id not in by_id
+        else:
+            assert vocab[piece] == forced_id and forced_id not in dic.dups
+
+
+@pytest.mark.parametrize("texts", ["placeholders only", "all texts"])
+def test_a_forced_row_that_is_a_vocab_piece_is_not_scored_from_the_tokenizer_json(dic, monkeypatch, texts):
+    """The tokenizer.json splits a placeholder into p1536 pieces and never gives its vocab piece. It does give a learned
+    piece that is a whole pre-token (p1536's file sets ignore_merges), so "some id above p1536" does not show production
+    ids: with all the texts #1514's rule scored them. Above p1536 the tokenizer.json is refused, whatever it gives."""
+    from tokenizers import Tokenizer
+
+    tok = Tokenizer.from_file(str(dic.tok))
+    added = set(tok.get_added_tokens_decoder())
+    for raw in dic.forced:
+        assert max(tok.encode(raw.decode(), add_special_tokens=False).ids) < val_bpb.P1536_VOCAB
+    heldout = placeholder_only(dic) if texts == "placeholders only" else dic.heldout
+    docs = [json.loads(line)["text"] for line in heldout.read_text(encoding="utf-8").splitlines()]
+    reached = {i for t in docs for i in tok.encode(t, add_special_tokens=False).ids if i >= val_bpb.P1536_VOCAB}
+    assert not reached & added and not reached & set(dic.forced.values()) and not reached & set(dic.dups)
+    assert bool(reached) == (texts == "all texts")  # e.g. " monsoon": a learned piece and a whole pre-token
+    with pytest.raises(SystemExit, match="does not encode text as the production encoder does"):
+        independent(dic, monkeypatch, heldout)
+
+
+def test_a_document_of_forced_rows_alone_is_scored_from_the_production_ids(dic, monkeypatch):
+    """With added tokens (#1503's form) a forced id did not count as a dictionary id. Here it is a row like any other, so
+    production-encoded text of placeholders alone is scored: one id per placeholder, the forced id, never the learned
+    id with the same bytes."""
+    heldout = placeholder_only(dic, "placeholders_production.jsonl")
+    ids = [dic.encoder.encode(r.decode()) for r in REPEATED_FORCED]
+    assert ids == [[dic.forced[r]] for r in REPEATED_FORCED]
+    assert not {dic.dups[dic.forced[r]] for r in REPEATED_FORCED} & {i for doc in ids for i in doc}
+    mine = independent(dic, monkeypatch, heldout, encode=dic.encoder.encode)
+    assert mine["scored_tokens"] == mine["ids_above_p1536"] == len(REPEATED_FORCED)
+    assert mine["raw_utf8_bytes"] == sum(len(r) for r in REPEATED_FORCED)
+    assert math.isfinite(mine["bpb"]) and mine["bpb"] > 0
 
 
 def test_verify_provenance_names_the_table_as_team5_does(dic, monkeypatch):

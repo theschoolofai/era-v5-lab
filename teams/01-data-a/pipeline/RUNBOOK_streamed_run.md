@@ -161,7 +161,7 @@ stamp.
 python -I teams/01-data-a/pipeline/part_invariants.py --store $STORE --queue $QUEUE --drop-list $R2B_OUT/drop_list.csv \
     --stamped --run-of-record $RUN_OF_RECORD --expect-pins $PINS --out $CHECKS/invariants_after
 for p in <the sample's parts>; do
-  up=$(python -I -c 'import sys; sys.path.insert(0, "teams/01-data-a/pipeline"); import store_layout; print(store_layout.upload_dir(sys.argv[1], sys.argv[2])[0])' "$STORE" "$p")
+  up=$(python -I -c 'import sys; sys.path.insert(0, "teams/01-data-a/pipeline"); import store_layout; print(store_layout.upload_dir_strict(sys.argv[1], sys.argv[2]))' "$STORE" "$p")
   python -I teams/01-data-a/shards/verify_shards.py --out "$up" --final "$up/final_sample" \
       --dictionary $DICT_DIR --encoder $ENCODER_BINARY --threads $THREADS \
       --byte-table $BYTE_TABLE_DIR --byte-table-sha256 $BYTE_TABLE_SHA256 --tokenizer-sha256 $DICTIONARY_SHA256 \
