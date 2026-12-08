@@ -56,7 +56,7 @@ def test_the_ledger_is_checkpointed_with_the_saved_state_and_the_key_carries_the
         _run(standin, "crashed", "full", "--save-every", "2", *with_budget(standin))
     restore()
     state = torch.load(standin / "crashed" / "train_state.pt", map_location="cpu", weights_only=False)
-    assert state["step"] == 4 and state["exposure"]["checkpoint"] == "crashed:state4"
+    assert state["step"] == 4 and state["exposure"]["checkpoint"].startswith("crashed:state4.a")
     assert json.loads(state["key"])["exposure"]["cap"] == 10**7
 
 
@@ -66,7 +66,7 @@ def test_a_failed_update_frees_its_hold_and_rolls_the_lineage_back_but_stays_spe
         _run(standin, "crashed", "full", "--save-every", "2", *with_budget(standin))
     restore()
     t = totals(standin, "crashed")
-    assert t["reserved"] == 0 and t["frontier"] == "crashed:state4"
+    assert t["reserved"] == 0 and t["frontier"].startswith("crashed:state4.a")
     assert t["accepted_lineage"] < t["processed"]                # update 5 (after the checkpoint) is spent but not accepted
 
 
@@ -104,3 +104,27 @@ def test_resuming_with_another_budget_declaration_is_refused(standin, monkeypatc
     restore()
     with pytest.raises(SystemExit, match="belongs to a different run"):
         _run(standin, "a", "full", "--save-every", "2", *with_budget(standin, name="exp2.json", cap=999))
+
+
+def test_the_original_error_survives_a_failing_fail_in_the_sft_job(standin, monkeypatch):
+    restore = _die_in_update(monkeypatch, 3)
+    monkeypatch.setattr(eg.ExposureGuard, "fail", lambda self: (_ for _ in ()).throw(OSError("ledger is locked")))
+    with pytest.raises(KeyboardInterrupt) as e:
+        _run(standin, "crashed", "full", *with_budget(standin))
+    restore()
+    assert isinstance(e.value.exposure_fail_error, OSError)
+
+
+def test_a_hard_killed_sft_run_does_not_cost_headroom_on_the_restart(standin, monkeypatch):
+    real_fail = eg.ExposureGuard.fail
+    monkeypatch.setattr(eg.ExposureGuard, "fail", lambda self: None)                    # no fail(): the process is gone
+    restore = _die_in_update(monkeypatch, 3)
+    with pytest.raises(KeyboardInterrupt):
+        _run(standin, "crashed", "full", "--save-every", "2", *with_budget(standin))
+    restore()
+    raw = eg._ledger_module().ExposureLedger(standin / "ledger.jsonl", 10**7, None, "unit-v1")   # the ledger itself, no guard (opening one releases)
+    assert raw.totals()["reserved"] > 0                                                  # the stale hold of the killed update is still in the ledger
+    raw.db.close()
+    monkeypatch.setattr(eg.ExposureGuard, "fail", real_fail)
+    _run(standin, "crashed", "full", "--save-every", "2", *with_budget(standin))
+    assert totals(standin, "crashed")["reserved"] == 0

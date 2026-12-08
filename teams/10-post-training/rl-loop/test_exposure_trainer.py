@@ -109,3 +109,42 @@ def test_a_restart_reads_the_old_ledger_and_never_resets_the_budget(tmp_path):
     out = train.train(cfg(tmp_path, "second", steps=1, exposure_budget=budget(tmp_path, cap=spent + 5)))
     assert out["status"] == "EXPOSURE_REFUSED"                                                 # the earlier spend still counts against the cap
     assert eg.from_config(budget(tmp_path, cap=spent + 5), "second").totals()["processed"] == spent
+
+
+def test_groups_dropped_by_the_policy_are_not_counted_as_trained_tokens(tmp_path, monkeypatch):
+    import tasks
+    monkeypatch.setattr(tasks.ToyTask, "reward", lambda self, p, c: 0.0)             # every group ties: all dropped, no update
+    train.train(cfg(tmp_path, exposure_budget=budget(tmp_path)))
+    t = eg.from_config(budget(tmp_path), "run").totals()
+    assert t["events"] == 2 and t["processed"] == 0 and t["reserved"] == 0
+
+
+def test_the_original_error_survives_a_failing_fail(tmp_path, monkeypatch):
+    import tasks
+    monkeypatch.setattr(tasks.ToyTask, "reward", lambda self, p, c: (_ for _ in ()).throw(RuntimeError("scorer died")))
+    monkeypatch.setattr(eg.ExposureGuard, "fail", lambda self: (_ for _ in ()).throw(OSError("ledger is locked")))
+    with pytest.raises(RuntimeError, match="scorer died") as e:
+        train.train(cfg(tmp_path, exposure_budget=budget(tmp_path)))
+    assert isinstance(e.value.exposure_fail_error, OSError)
+
+
+def test_a_hard_kill_mid_run_does_not_cost_a_step_of_headroom_on_the_restart(tmp_path, monkeypatch):
+    import tasks
+    real, real_fail, calls = tasks.ToyTask.reward, eg.ExposureGuard.fail, {"n": 0}
+
+    def reward(self, p, c):
+        calls["n"] += 1
+        if calls["n"] == 40:
+            raise SystemExit("simulated hard kill")
+        return real(self, p, c)
+
+    monkeypatch.setattr(tasks.ToyTask, "reward", reward)
+    monkeypatch.setattr(eg.ExposureGuard, "fail", lambda self: None)                    # the kill gives fail() no chance to run
+    with pytest.raises(SystemExit):
+        train.train(cfg(tmp_path, "first", exposure_budget=budget(tmp_path)))
+    stale = eg.from_config(budget(tmp_path), "other_run").totals()["reserved"]           # another run id reopening does not release it
+    assert stale > 0
+    monkeypatch.setattr(tasks.ToyTask, "reward", real)
+    monkeypatch.setattr(eg.ExposureGuard, "fail", real_fail)
+    train.train(cfg(tmp_path, "first", steps=2, exposure_budget=budget(tmp_path)))       # the same run restarts: its own stale hold is released
+    assert eg.from_config(budget(tmp_path), "first").totals()["reserved"] == 0

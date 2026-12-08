@@ -62,7 +62,7 @@ def test_a_failed_step_frees_its_hold_abandons_pending_attempts_and_keeps_them_s
     g.reserve(3, 100)                                    # in flight when the step fails
     g.fail()
     t = g.totals()
-    assert t["reserved"] == 0 and t["processed"] == 190 and t["accepted_lineage"] == 100 and t["frontier"] == "run:state1"
+    assert t["reserved"] == 0 and t["processed"] == 190 and t["accepted_lineage"] == 100 and t["frontier"].startswith("run:state1.a")
 
 
 def test_a_failure_before_any_checkpoint_still_releases_the_hold(tmp_path):
@@ -72,11 +72,13 @@ def test_a_failure_before_any_checkpoint_still_releases_the_hold(tmp_path):
     assert g.totals()["reserved"] == 0 and g.totals()["processed"] == 0
 
 
-def test_checkpoint_names_the_state_and_is_idempotent(tmp_path):
+def test_checkpoint_names_the_state_and_a_repeated_tag_is_a_new_attempt(tmp_path):
     g = eg.from_config(block(tmp_path), "run")
     g.reserve(1, 100); g.record(processed=100)
-    assert g.checkpoint("state1") is True and g.checkpoint("state1") is False
-    assert g.totals()["accepted_lineage"] == 100 and g.state() == {"checkpoint": "run:state1"}
+    assert g.checkpoint("state1") is True
+    first = g.state()["checkpoint"]
+    assert g.checkpoint("state1") is True and g.state()["checkpoint"] != first         # not idempotent by tag any more: every attempt is its own id
+    assert g.totals()["accepted_lineage"] == 100 and first.startswith("run:state1.a")
 
 
 def test_a_restart_on_the_same_ledger_never_resets_the_budget(tmp_path):
@@ -109,3 +111,89 @@ def test_identity_is_the_budget_declaration_and_changes_with_it(tmp_path):
     b = eg.from_config(block(tmp_path), "run").identity()
     assert a == b and set(a) == {"contract", "cap", "stage", "source", "language", "stage_caps"}
     assert eg.identity_of(block(tmp_path, cap=999)) != a
+
+
+# ---------------------------------------------------------------- review of #1674: hard kills, reused checkpoint ids, the meaning of exposure
+def _headroom(g):
+    t = g.totals()
+    return t["cap"] - t["processed"] - t["reserved"]
+
+
+def test_a_hard_kill_leaves_no_stale_hold_after_reopen(tmp_path):
+    g = eg.from_config(block(tmp_path), "run")
+    before = _headroom(g)
+    g.reserve(1, 300)                                   # in flight when the process dies: no fail(), no record()
+    del g
+    g2 = eg.from_config(block(tmp_path), "run")
+    assert g2.totals()["reserved"] == 0 and _headroom(g2) == before
+    g2.reserve(1, 300)                                  # the retry holds its own 300, not 600
+    assert _headroom(g2) == before - 300
+    g2.record(processed=300)
+    assert g2.totals()["processed"] == 300 and g2.totals()["reserved"] == 0
+
+
+def test_a_killed_process_leaves_no_stale_hold_either(tmp_path):
+    import subprocess
+    code = ("import sys, os; sys.path.insert(0, %r); import exposure_guard as eg\n"
+            "g = eg.from_config(%r, 'run'); g.reserve(1, 300); os._exit(9)\n") % (str(HERE), block(tmp_path))
+    assert subprocess.run([sys.executable, "-c", code]).returncode == 9
+    g = eg.from_config(block(tmp_path), "run")
+    assert g.totals()["reserved"] == 0 and _headroom(g) == 1000
+
+
+def test_reopening_releases_only_this_runs_holds(tmp_path):
+    other = eg.from_config(block(tmp_path), "other")
+    other.reserve(1, 200)
+    mine = eg.from_config(block(tmp_path), "run")
+    mine.reserve(1, 100)
+    del mine
+    eg.from_config(block(tmp_path), "run")
+    assert other.totals()["reserved"] == 200                # the other run's hold is not ours to release
+    assert eg.from_config(block(tmp_path), "other").totals()["reserved"] == 0   # but a reopen by that run releases its own
+
+
+def test_a_run_id_with_like_wildcards_cannot_release_another_runs_hold(tmp_path):
+    other = eg.from_config(block(tmp_path), "run_a")
+    other.reserve(1, 100)
+    eg.from_config(block(tmp_path), "run%")                  # '%' and '_' are not wildcards here
+    assert other.totals()["reserved"] == 100
+
+
+def test_a_checkpoint_made_for_a_lost_state_does_not_freeze_the_lineage(tmp_path):
+    g = eg.from_config(block(tmp_path), "run")
+    g.reserve(1, 100); g.record(processed=100)
+    g.checkpoint("state1"); kept = g.state()
+    g.reserve(2, 90); g.record(processed=90)
+    g.checkpoint("state2")                               # made, but the state file was never written: the process died
+    del g
+    g2 = eg.from_config(block(tmp_path), "run")
+    g2.restore(kept)                                      # the run resumes from state1
+    g2.reserve(2, 90); g2.record(processed=90)            # step 2 is done again
+    g2.checkpoint("state2")                               # the same tag again
+    t = g2.totals()
+    assert t["accepted_lineage"] == 190 and t["processed"] == 280 and t["frontier"] != kept["checkpoint"]
+    assert g2.state()["checkpoint"] != "run:state2"       # every attempt has its own id
+
+
+def test_checkpoint_ids_are_unique_per_attempt_and_survive_a_restart(tmp_path):
+    g = eg.from_config(block(tmp_path), "run")
+    ids = []
+    for _ in range(3):
+        g.reserve(1, 10); g.record(processed=10)
+        g.checkpoint("state1"); ids.append(g.state()["checkpoint"])
+        g = eg.from_config(block(tmp_path), "run")        # a restart between every attempt
+    assert len(set(ids)) == 3 and all(i.startswith("run:state1") for i in ids)
+
+
+def test_exposure_means_trained_tokens_and_the_docs_say_so():
+    import exposure_guard
+    doc = (exposure_guard.__doc__ or "") + (eg.ExposureGuard.record.__doc__ or "")
+    assert "TRAINED" in doc and "dropped" in doc
+
+
+def test_fail_cannot_hide_the_original_error(tmp_path, monkeypatch):
+    g = eg.from_config(block(tmp_path), "run")
+    monkeypatch.setattr(g, "fail", lambda: (_ for _ in ()).throw(RuntimeError("ledger is locked")))
+    original = ValueError("scorer died")
+    g.fail_quietly(original)                              # does not raise
+    assert "ledger is locked" in "".join(getattr(original, "__notes__", [])) and isinstance(original.exposure_fail_error, RuntimeError)

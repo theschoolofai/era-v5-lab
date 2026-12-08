@@ -1247,9 +1247,9 @@ def train(cfg: dict) -> dict:
     guard = exposure_guard.from_config(t.get("exposure_budget"), Path(cfg.get("out_dir", "out")).name)
     try:
         return _train(cfg, guard)
-    except BaseException:
+    except BaseException as exc:
         if guard is not None:
-            guard.fail()
+            guard.fail_quietly(exc)       # a failing ledger must not hide the error that is propagating
         raise
 
 

@@ -4,7 +4,16 @@ Block (`train.exposure_budget` in the RL trainer, `--exposure-budget FILE.json` 
     {ledger_path, cap, contract, stage, source, language[, stage_caps]}
 Absent or empty: no guard, nothing changes. Present: the trainer reserves the tokens of a step before dispatching it, records what the update really
 processed, checkpoints the ledger with its own saved state (the checkpoint id is stored in that state), and rolls the ledger back to the last
-checkpoint when a step fails (the attempt stays spent). A restart opens the same ledger path: the spent total, the open reservations and an older JSONL log are
+checkpoint when a step fails (the attempt stays spent).
+
+What is counted: TRAINED tokens. A step's reservation is an upper bound taken before the step (every prompt of the step times its longest prompt plus the
+completion limit). What is recorded afterwards is what the update really trained on: the prompt and trained-completion tokens of the groups the
+policy kept. Groups dropped by the policy (equal rewards, too few members) are NOT counted, and a step that drops every group records zero.
+
+A hard kill (SIGKILL, out of memory, spot loss) leaves its open reservation in the ledger; opening the guard releases this run's own stale reservations
+(a zero-token event, so the attempt stays visible) before the first reserve, so a crash never costs headroom for ever. Another run's holds are never touched.
+Ledger checkpoint ids carry an attempt counter (`<run>:<tag>.a<N>`, N counted from the ledger so it survives restarts): a checkpoint made for a state
+file that was lost can never be mistaken for the one the rerun makes, so the accepted lineage always follows the state that is really on disk. A restart opens the same ledger path: the spent total, the open reservations and an older JSONL log are
 read back, so a restart never resets the budget. A refused reservation raises ExposureRefused before any work is dispatched.
 """
 from __future__ import annotations
@@ -75,12 +84,23 @@ class ExposureGuard:
         self._last_ckpt = None
         row = self.ledger.db.execute("SELECT v FROM meta WHERE k='frontier'").fetchone()
         self._last_ckpt = row[0] if row and row[0] else None
+        self._release_stale()
 
     # -- one step ------------------------------------------------------------------------------------------------
+    def _ids(self, table: str, column: str, prefix: str) -> list:
+        """Ids of a ledger table that start with `prefix`, compared as text (a run id is never a LIKE pattern)."""
+        return [r for (r,) in self.ledger.db.execute(f"SELECT {column} FROM {table}") if r.startswith(prefix)]
+
+    def _release_stale(self) -> None:
+        """A process that died after reserve() left its reservation open. This run's own open reservations are released before anything else is
+        reserved (a zero-token event under the same id, so the attempt stays visible and the next attempt gets a new id)."""
+        for rid in self._ids("reservations", "rid", f"{self.run_id}:step"):
+            self.ledger.record(reservation_id=rid, event_id=rid, stage=self.block["stage"], source=self.block["source"], language=self.block["language"],
+                               attempt=int(rid.rsplit(":a", 1)[1]), loaded=0, processed=0, padding=0, supervised_targets=0)
+
     def _attempt(self, step: int) -> int:
-        like = f"{self.run_id}:step{step}:a%"
-        n = self.ledger.db.execute("SELECT COUNT(*) FROM events WHERE event_id LIKE ?", (like,)).fetchone()[0]
-        return n + self.ledger.db.execute("SELECT COUNT(*) FROM reservations WHERE rid LIKE ?", (like,)).fetchone()[0]
+        prefix = f"{self.run_id}:step{step}:a"
+        return len(self._ids("events", "event_id", prefix)) + len(self._ids("reservations", "rid", prefix))
 
     def reserve(self, step: int, tokens: int) -> str:
         """Hold `tokens` before the step is dispatched; raises ExposureRefused when the cap would be passed (nothing is held then)."""
@@ -92,11 +112,22 @@ class ExposureGuard:
         return rid
 
     def record(self, processed: int, padding: int = 0, supervised: int = 0) -> None:
+        """`processed` is TRAINED tokens: what the update really trained on (groups dropped by the policy are not counted); `supervised` is its target part."""
         rid, eid = self._open
         self.ledger.record(reservation_id=rid, event_id=eid, stage=self.block["stage"], source=self.block["source"], language=self.block["language"],
                            attempt=int(eid.rsplit(":a", 1)[1]), loaded=int(processed) + int(padding), processed=int(processed), padding=int(padding),
                            supervised_targets=int(supervised))
         self._open = None
+
+    def fail_quietly(self, original: BaseException) -> None:
+        """fail() for use while `original` is propagating: if the ledger itself fails here, that error is attached to `original` (attribute
+        exposure_fail_error and a note) and never replaces it."""
+        try:
+            self.fail()
+        except Exception as exc:  # noqa: BLE001
+            original.exposure_fail_error = exc
+            if hasattr(original, "add_note"):
+                original.add_note(f"the exposure ledger's fail() also failed: {exc!r}")
 
     def fail(self) -> None:
         """A step failed: free the in-flight hold (a zero-token event, so the attempt is visible) and roll the ledger back to the last checkpoint:
@@ -111,7 +142,7 @@ class ExposureGuard:
 
     # -- with the trainer's state ----------------------------------------------------------------------------------
     def checkpoint(self, tag: str) -> bool:
-        ck = f"{self.run_id}:{tag}"
+        ck = f"{self.run_id}:{tag}.a{len(self._ids('checkpoints', 'ckpt', f'{self.run_id}:{tag}.a'))}"   # unique per attempt, counted from the ledger
         made = self.ledger.checkpoint(ck, self._last_ckpt)
         self._last_ckpt = ck
         return made

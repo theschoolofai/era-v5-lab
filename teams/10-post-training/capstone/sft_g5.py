@@ -515,9 +515,9 @@ def run(args) -> dict:
     _EXPOSURE = exposure_guard.from_config(block, Path(args.out).name)
     try:
         return _train(args)
-    except BaseException:    # a failed update frees its hold and rolls the ledger back to the last checkpoint; the attempt stays spent
+    except BaseException as exc:    # a failed update frees its hold and rolls the ledger back to the last checkpoint; the attempt stays spent
         if _EXPOSURE is not None:
-            _EXPOSURE.fail()
+            _EXPOSURE.fail_quietly(exc)   # a failing ledger must not hide the error that is propagating
         raise
     finally:  # a Team 7 run may name its tokenizer in the environment: leave the caller's as it was
         _EXPOSURE = None
