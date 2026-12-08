@@ -131,12 +131,6 @@ def main() -> int:
                 "ref_at_worst": float(ref[worst_index]),
             }
 
-        comparisons = [compare("output", got_out, ref_out)]
-        comparisons.extend(compare(name, got, ref) for name, got, ref in zip(
-            ["grad_x", "grad_y", *(f"grad_delta_{i}" for i in range(k))],
-            got_grads, ref_grads, strict=True,
-        ))
-        parity_pass = all(item["bad_elements"] == 0 for item in comparisons)
         reference_precision = [compare("output_bf16_vs_fp32", ref_out.float(), ref_fp32_out.float())]
         reference_precision.extend(compare(f"grad_{name}_bf16_vs_fp32", bf.float(), fp.float())
                                    for name, bf, fp in zip(
@@ -150,6 +144,12 @@ def main() -> int:
         lattn.lattn_mix = make_chunked_mix(fused_operation)
         got_out, got_grads = call_block(k, capture=True)
         torch.cuda.synchronize()
+        comparisons = [compare("output", got_out, ref_out)]
+        comparisons.extend(compare(name, got, ref) for name, got, ref in zip(
+            ["grad_x", "grad_y", *(f"grad_delta_{i}" for i in range(k))],
+            got_grads, ref_grads, strict=True,
+        ))
+        parity_pass = all(item["bad_elements"] == 0 for item in comparisons)
         out_abs = comparisons[0]["max_abs_error"]
         grad_abs = max(item["max_abs_error"] for item in comparisons[1:])
         out2, grads2 = call_block(k, capture=True)
