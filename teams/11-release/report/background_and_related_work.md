@@ -71,6 +71,12 @@ So no step holds the whole corpus in memory. The sharded job removes near copies
 Data A tested these jobs on parts of a sample, on the full sample and on small rehearsal stores.
 The sizes for a full first run are estimates and not measurements at scale.
 
+Other published pipelines also remove repeated text across documents.
+CCNet hashes each normalised paragraph. It drops the paragraphs that the shards it compares against already hold ([CCNet: Extracting High Quality Monolingual Datasets from Web Crawl Data](https://arxiv.org/abs/1911.00359), Deduplication section).
+The third Llama generation removes lines that repeat more often than a set limit within large buckets of documents.
+It also applies global MinHash to remove near-duplicate documents ([the Llama technical report, The Herd of Models](https://arxiv.org/abs/2407.21783), Web Data Curation section).
+Data A's global job works at the level of whole documents.
+
 A translation shares no hash and almost no word windows with its source, so these methods cannot find it.
 Data A built a separate cross-language method. It finds candidates with the multilingual sentence encoder [LaBSE](https://arxiv.org/abs/2007.01852) and confirms a pair by aligning sentences.
 Data A checked the encoder on known translation pairs before it used the method.
@@ -104,6 +110,7 @@ For each part, Data A's shard stage writes a part manifest. It holds the hash of
 It also holds the rows in and out, the drops by rule and the hashes of the tokenizer files. These hashes are the part's pins.
 The done marker repeats the pins and the counts, and it holds a fingerprint of the part, the stage commands and the code that ran.
 A run refuses a part whose manifest names a pin other than the approved one.
+Every streamed part is cleaned with the configuration pinned for the run of record, so each part manifest holds the same configuration hash.
 The manifest also records each stage that did not run. A benchmark check that was not run is recorded as `not run by decision`.
 A completed part is published under a key that names its attempt, and the marker is created only if none exists.
 So a worker that lost its claim cannot change a completed part. The loader reads only the objects that the marker lists.
@@ -118,7 +125,8 @@ One script runs these steps in order and stops at the first failure. It writes o
 The receipt records `s3_verified` only when the read-back passed on object storage. Only that state counts as a handover.
 
 These checks show that what was uploaded matches what each stage recorded. They do not show that the text is right or that the sources are the intended ones.
-Data A tested them on small rehearsal stores, and the object-storage read-back against a local stand-in for object storage. Training Data states which of them ran on the executed run.
+Data A tested them on small rehearsal stores, and the object-storage read-back against a local stand-in for object storage.
+The stream rehearsal used a different configuration from the run of record. Training Data states which of them ran on the executed run.
 
 The public data sources and their licences are in Training Data and in Licence and Attribution.
 

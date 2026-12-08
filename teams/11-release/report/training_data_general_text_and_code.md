@@ -76,7 +76,7 @@ In the table, a lane is a data category, such as web text or code.
 | Global drop list | One drop list from signature files, with no shard rewritten | Parts of sample v0 and a rehearsal store | No signatures, so no list |
 | Sharded global job | Near copies within a lane and exact copies across lanes | The full sample and rehearsal stores | Not run |
 | Cross-language matching | Sentence encoder candidates, confirmed by sentence alignment | Known translation pairs and the batch corpus | Not applied |
-| Benchmark check | A runner for Evaluation's fingerprint check, one part at a time | The batch corpus and sample parts | Not run by decision |
+| Benchmark check | A runner for Evaluation's fingerprint check, one part at a time. It reuses an earlier output only when the input, set, code and output hashes match ([#1323](https://github.com/theschoolofai/era-v5-lab/pull/1323)) | The batch corpus and sample parts | Not run by decision |
 
 On sample v0, the exact and near methods removed [number: waiting for TSAI] documents.
 On the train parts of an earlier cleaning of sample v0, the MinHash version gave the same remove list as the exact version.
@@ -95,7 +95,7 @@ They are [text: waiting for TSAI].
 
 The run reads each source part, writes its shards and uploads them. A queue lists the parts.
 For each part, the stages are these: convert the source file, clean it, write and verify the shards, keep a sample, and upload.
-The converter writes the part with a claim that records its row count, byte count and hash. The clean stage checks the part against that claim.
+The converter writes the part with a claim that records its row count, byte count and hash. The clean stage checks the part against that claim. It cleans every part with the one configuration pinned for the run of record, so the configuration hash is the same for all parts ([#1385](https://github.com/theschoolofai/era-v5-lab/pull/1385)).
 Data B's converter for Hugging Face Hub files reads and writes Parquet in batches of rows. In a memory check, its peak did not grow with the file size ([#1490](https://github.com/theschoolofai/era-v5-lab/pull/1490)).
 Before this change, reading one large file at once peaked at [number: waiting for TSAI] of memory.
 A large file can also be split by row groups into several parts, and each part is named by its range.
@@ -129,7 +129,8 @@ The loader runs with no drop-list setting, so it leaves out no document of the c
 The full check of every shard against its cleaned part is skipped, by the decision of 7 Dec 2026 ([#1546](https://github.com/theschoolofai/era-v5-lab/pull/1546)).
 Each worker already verifies its shards before the upload. The sample check covers one part per pack.
 
-The rehearsals ran on small stores with earlier configurations. The rehearsal of 4 Dec 2026 ran with MinHash on.
+The rehearsals ran on small stores with earlier configurations. The stream rehearsal of 4 Dec 2026 ([#1405](https://github.com/theschoolofai/era-v5-lab/pull/1405)) ran with the earlier cleaner and with MinHash on.
+That is a different configuration from the run of record, which has MinHash off ([#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582)).
 They show that the steps work. They do not show the outcome of the executed run.
 The executed queue, the committed manifests, the store-check report, the sample-check result and the finish receipt are [text: waiting for TSAI].
 
