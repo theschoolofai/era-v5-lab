@@ -5,6 +5,7 @@ loader at the store root used to find both attempts and stop on a duplicate shar
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import sys
@@ -38,7 +39,7 @@ def make_store(tmp_path, with_loser=True, partial_loser=False):
             for p in sorted(lose.glob("*.bin"))[1:]:
                 p.unlink()
     (store / "done").mkdir()
-    outs = [{"key": f"out/{PART}/{WIN}/{p.name}", "bytes": p.stat().st_size, "sha256": "0" * 64} for p in sorted(win.iterdir()) if p.is_file()]
+    outs = [{"key": f"out/{PART}/{WIN}/{p.name}", "bytes": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(win.iterdir()) if p.is_file()]
     (store / "done" / f"{PART}.json").write_text(json.dumps({"part": PART, "outputs": outs}))
     return store, win
 
@@ -97,16 +98,15 @@ def test_the_loader_and_the_ledger_use_the_same_catalog_digest_and_the_same_shar
     assert led["catalog_sha256"] == sh.catalog_of_roots(store) and len(led["catalog_sha256"]) == 64
 
 
-def test_the_ledger_ignores_the_losing_attempt_and_refuses_a_raw_tree(tmp_path, capsys):
+def test_the_ledger_counts_only_the_committed_winner_and_nothing_from_a_raw_tree(tmp_path):
     store, win = make_store(tmp_path)
     tl = _ledger()
-    with_loser = tl.build(store, TEAMS / "02-data-b" / "registry" / "TEN_T_LEDGER.md")["total_tokens"]
-    only_winner = tl.build(win, TEAMS / "02-data-b" / "registry" / "TEN_T_LEDGER.md")["total_tokens"]
-    assert with_loser == only_winner
+    led = tl.build(store, TEAMS / "02-data-b" / "registry" / "TEN_T_LEDGER.md")
+    assert led["total_tokens"] == sum(s.token_count for s in read(win)) and led["total_tokens"] > 0
     for p in (store / "done").glob("*.json"):
         p.unlink()
-    assert tl.main(["--store", str(store), "--json-out", str(tmp_path / "o.json")]) == 2
-    assert "attempt folders" in capsys.readouterr().err
+    raw = tl.build(store, TEAMS / "02-data-b" / "registry" / "TEN_T_LEDGER.md")
+    assert raw["total_tokens"] == 0 and raw["catalog_sha256"] is None      # the losing and the winning attempt are both unselected
 
 
 def test_the_catalog_digest_changes_when_a_committed_object_changes(tmp_path):
