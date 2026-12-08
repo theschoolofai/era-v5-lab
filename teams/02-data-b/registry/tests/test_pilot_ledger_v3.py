@@ -39,3 +39,15 @@ def test_an_exhausted_ceiling_is_visible_before_the_next_part_and_an_old_ledger_
     old = tmp_path / "old.json"
     old.write_text('{"ds": {"reserved": {}, "attempts": {}, "tokens": {"part-0": 7}}}')
     assert pl.charged_total(old, "ds") == 7
+
+
+def test_an_old_ledger_entry_with_the_same_count_adopts_the_identity_and_a_different_count_conflicts(tmp_path):
+    old = tmp_path / "old.json"
+    old.write_text('{"ds": {"reserved": {}, "attempts": {}, "tokens": {"part-0": 7}}}')
+    assert pl.charge_tokens(old, "ds", "part-0", 7, 100, "id-A") == 7                # a rerun after the upgrade is a no-op, not a conflict
+    with pytest.raises(pl.PilotChargeConflict):
+        pl.charge_tokens(old, "ds", "part-0", 7, 100, "id-B")                        # the identity is now fixed
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text('{"ds": {"reserved": {}, "attempts": {}, "tokens": {"part-0": 7}}}')
+    with pytest.raises(pl.PilotChargeConflict):
+        pl.charge_tokens(legacy, "ds", "part-0", 8, 100, "id-A")

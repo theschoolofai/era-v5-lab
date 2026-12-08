@@ -43,7 +43,9 @@ acquire_run_lease() {  # acquire_run_lease RUN_DIR [PID]: exclusive. Fails (and 
   if [ -d "$d/.prune.lock" ]; then rm -f "$d/LEASE"; log "refused: $d is being pruned by another process"; return 1; fi
   RUN_LEASE_TOKEN=$token; RUN_LEASE_DIR=$d
   rm -f "$d/STATE"                                   # a run that starts again is no longer finished
-  trap '_lease_exit_trap $?' EXIT                    # an early failure after acquisition still records a terminal state
+  # an early failure after acquisition still records a terminal state. This replaces an EXIT trap the sourcing script set before; call acquire_run_lease
+  # in the main shell (not in $(...), which would lose RUN_LEASE_TOKEN) and set your own EXIT trap after it, calling _lease_exit_trap from it.
+  trap '_lease_exit_trap $?' EXIT
 }
 
 _lease_owned() { [ -n "${RUN_LEASE_DIR:-}" ] && [ -f "$RUN_LEASE_DIR/LEASE" ] && [ "$(awk '{print $4}' "$RUN_LEASE_DIR/LEASE" 2>/dev/null)" = "${RUN_LEASE_TOKEN:-none}" ]; }

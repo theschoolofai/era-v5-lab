@@ -118,6 +118,9 @@ def charge_tokens(path, dataset, part, tokens, ceiling_tokens, identity=None):
         if part in d["tokens"]:
             old = d["tokens"][part]
             old_tokens, old_id = _tok(old), (old.get("identity") if isinstance(old, dict) else None)
+            if old_id is None and old_tokens == int(tokens):    # an entry of an older ledger has a count and no identity: adopt the identity
+                d["tokens"][part] = {"tokens": old_tokens, "identity": identity}
+                return sum(_tok(v) for v in d["tokens"].values())
             if old_id == identity and old_tokens == int(tokens):
                 return sum(_tok(v) for v in d["tokens"].values())
             raise PilotChargeConflict(f"pilot {dataset}: part {part} was charged {old_tokens:,} tokens under identity {str(old_id)[:12]}; "

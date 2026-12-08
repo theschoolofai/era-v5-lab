@@ -2194,7 +2194,7 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                         log(f"could not claim {pid} (try {claim_errors[pid]} of {CLAIM_ERROR_LIMIT}): {raw}")
                     continue
                 if not isinstance(raw, Exception) and _pilot_exhausted(admission, pilot_ledger, pid):
-                    shutil.rmtree(pwork, ignore_errors=True)   # V3-PK-004: the prefetched part is dropped before any encoding (the overshoot is at most this one part)
+                    shutil.rmtree(pwork, ignore_errors=True)   # V3-PK-004: the prefetched part is dropped before any encoding. The charge is not atomic with this check, so with W workers the overshoot is bounded by about W parts in flight
                     _release(claims, pid, log)
                     log(f"pilot token ceiling reached: {pid} is dropped before processing")
                     continue
