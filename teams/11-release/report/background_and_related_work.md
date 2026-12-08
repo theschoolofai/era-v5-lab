@@ -80,7 +80,41 @@ For the November batch corpus, removal was switched on for the Hindi and English
 
 #### Streaming, provenance and verification
 
-[text: waiting for Data A]
+The training corpus is too large to keep on one disk at once. Data A and Data B therefore process it as a stream of parts.
+A part is one source file, or a range of row groups of a large [Apache Parquet](https://parquet.apache.org/docs/file-format/) file.
+A queue lists the parts. A worker downloads a part, converts it, cleans it, writes its shards and uploads the result to object storage.
+Then the worker deletes its local copy. Data B built the stream orchestrator. Data A built the per-part cleaning and shard stages and the checks that follow the stream.
+
+The orchestrator records the state of each part.
+A worker claims a part with a claim that expires, and renews the claim while it works.
+A part is finished only when its done marker exists, and the worker writes the marker last, after the upload is read back.
+A part without a marker starts again from its download, and an interrupted download resumes with an HTTP range request.
+A worker deletes the raw files of a part only after each uploaded object, read back from the store, matches its recorded checksum.
+
+A store guard keeps data from reaching the wrong place.
+Each queue line carries a worker class, and the store path must match that class.
+The stages file lists the output names that may be uploaded. A part fails if it has any other file, or a file with the same hash as a raw download.
+
+Provenance means that every output can be traced to its input.
+For each part, Data A's shard stage writes a part manifest. It holds the hash of the raw part and the hashes of the cleaner and its configuration.
+It also holds the rows in and out, the drops by rule and the hashes of the tokenizer files.
+The done marker repeats the pins and the counts, and it holds a fingerprint of the part, the stage commands and the code that ran.
+A run refuses a part whose manifest names a pin other than the approved one.
+The manifest also records each stage that did not run. A benchmark check that was not run is recorded as `not run by decision`.
+A completed part is published under a key that names its attempt, and the marker is created only if none exists.
+So a worker that lost its claim cannot change a completed part. The loader reads only the objects that the marker lists.
+
+After the stream, Data A checks the store as a whole.
+A store check reads the queue and the done markers. It confirms that every queued part is done and uploaded, and that nothing extra is uploaded.
+It confirms that the pins are the approved ones and that row and token counts balance.
+It also confirms that every uploaded file has its recorded hash.
+A read-back from object storage compares the hash of every uploaded object and of each done marker.
+One cleaned part per pack is kept, and its shards are checked again against it.
+One script runs these steps in order and stops at the first failure. It writes one receipt.
+The receipt records `s3_verified` only when the read-back passed on object storage. Only that state counts as a handover.
+
+These checks show that what was uploaded matches what each stage recorded. They do not show that the text is right or that the sources are the intended ones.
+Data A tested them on rehearsal stores and small runs. Training Data states which of them ran on the executed run.
 
 The public data sources and their licences are in Training Data and in Licence and Attribution.
 

@@ -89,7 +89,44 @@ They also show that no signature file and no drop list exist. They are [text: wa
 
 ### Streaming and committed artefacts
 
-[text: waiting for Data A]
+The run reads each source part, writes its shards and uploads them. A queue lists the parts.
+For each part, the stages are these: convert the source file, clean it, write and verify the shards, keep a sample, and upload.
+The converter writes the part with a claim that records its row count, byte count and hash. The clean stage checks the part against that claim.
+The Hub converter reads and writes Parquet in batches of rows, so memory stays flat whatever the size of the source file ([#1490](https://github.com/theschoolofai/era-v5-lab/pull/1490)).
+Before this change, reading one large file at once peaked at [number: waiting for TSAI] of memory.
+A large file can also be split by row groups into several parts, and each part is named by its range.
+
+The shard stage uses `--no-f2`. Each streamed part gets a block of shard numbers, so parts of one pack never write the same shard id ([#1422](https://github.com/theschoolofai/era-v5-lab/pull/1422)).
+The upload comes last. The worker writes the done marker only after every uploaded object reads back with its recorded checksum.
+
+A committed part is what its done marker lists. The marker names each object by key, size and hash, and it records the pins and the counts of the part.
+The objects of a part are its shard files, shard manifests, quality reports, shard summary, processing record and part manifest.
+A file that no marker lists is not read. The loader and the token ledger take their object keys from the markers, as the [stream guide](../../02-data-b/pipeline/stream_v1.md) describes.
+With MinHash off, no signature file is written, so none is committed.
+
+The stream and the checks after it cover the following. Each check is merged and tested.
+
+| Check | Where it runs | What it covers |
+|---|---|---|
+| Part claim | Clean stage | The converted part matches its recorded rows, bytes and hash |
+| Shard verification | Worker, before upload | Shard files, headers, indexes and hashes, and the first and last document of each shard |
+| Upload read-back | Worker, after upload | Each uploaded object matches its checksum before the raw files are deleted |
+| Pins | Worker and store check | The cleaner, configuration, tokenizer, dictionary and encoder hashes are the approved ones |
+| Store check | After the stream | Every queued part is done and uploaded, and nothing extra. Counts balance and file hashes match |
+| Sample check | After the stream | The shards of one cleaned part per pack match that part |
+| Object storage read-back | After the stream | Every uploaded object and done marker is read back and compared. It writes nothing here |
+| Finish receipt | After the stream | One record of the steps, with `status` and `completion` |
+
+The finish script runs the store check, the sample check and the read-back in order, and it stops at the first failure.
+With MinHash off, it skips the global dedup, the reconcile, the stamp and the stamped check. The receipt records each as skipped, with the reason.
+Only a receipt with `status` `complete` and `completion` `s3_verified` counts as a handover to the loader.
+The loader runs with no drop-list setting, so it reads every document of the committed store.
+The full check of every shard against its cleaned part is skipped, by the decision of 7 Dec 2026 ([#1546](https://github.com/theschoolofai/era-v5-lab/pull/1546)).
+Each worker already verifies its shards before the upload. The sample check covers one part per pack.
+
+The rehearsals ran on small stores with earlier configurations. The rehearsal of 4 Dec 2026 ran with MinHash on.
+They show that the steps work. They do not show the outcome of the executed run.
+The executed queue, the committed manifests, the store-check report, the sample-check result and the finish receipt are [text: waiting for TSAI].
 
 ### Evaluation contamination checks
 
