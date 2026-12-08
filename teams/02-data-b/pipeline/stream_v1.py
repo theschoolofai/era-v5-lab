@@ -1040,6 +1040,16 @@ def make_claim(part, raw, work):
     return path
 
 
+def stage_env(part):
+    """The environment of a stage: the source revision of the part's file (the Hub URL's /resolve/<revision>/), which the
+    converters keep in their claim (PA-005), so the part manifest names the revision after the raw file is deleted."""
+    env = dict(os.environ)
+    m = re.search(r"/resolve/([^/]+)/", (part.get("files") or [{}])[0].get("url") or "")
+    if m:
+        env["AXIOM_SOURCE_REVISION"] = m.group(1)
+    return env
+
+
 def run_stages(part, raw, work, stages, python=sys.executable):
     """Run the stages in order; returns the last stage's output folder."""
     src = raw
@@ -1052,7 +1062,7 @@ def run_stages(part, raw, work, stages, python=sys.executable):
         cmd = [fill(a, {"{in}": str(src), "{out}": str(out), "{part}": part["part"], "{python}": python,
                         "{claim}": claim, "{first_shard}": str(part["first_shard"]) if "first_shard" in part else "0", "{max_shards}": str(part.get("max_shards", SHARD_BLOCK)), "{here}": str(HERE)}) for a in st["cmd"]]
         with open(work / f"{i:02d}-{st['name']}.log", "w", encoding="utf-8") as log:
-            r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
+            r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=stage_env(part))
         if r.returncode != 0:
             raise RuntimeError(f"{part['part']}: stage {st['name']} exited {r.returncode} (log {log.name})")
         src = out

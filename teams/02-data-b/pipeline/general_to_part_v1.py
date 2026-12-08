@@ -240,7 +240,7 @@ def documents(row, n, text_steps, text_spec, id_steps, id_spec, url_steps, url_s
         yield t, ids[k], urls[k], (elements[k] if cut is not None and k < len(elements) else None)
 
 
-def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column, lang_label, url_column=None, filters=(), meta_drop=(), heldout_names=(), max_text_bytes=0):
+def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column, lang_label, url_column=None, filters=(), meta_drop=(), heldout_names=(), max_text_bytes=0, revision=None):
     """Write the part and its claim; returns the claim."""
     if split not in SPLITS:
         raise Stop(f"--split must be one of {', '.join(SPLITS)}")
@@ -320,6 +320,7 @@ def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column,
         raise
     claim = {"schema": "part-claim-v1", "part": rel, "sha256": sha256_of(dest), "bytes": dest.stat().st_size, "rows": n_rows,
              "source_rows": n_read, "filtered_rows": n_filtered, "repeated_rows": n_repeated, "too_long_rows": n_long,
+             "hub_id": hub_id, "revision": revision or os.environ.get("AXIOM_SOURCE_REVISION") or None,
              "settings": {"format": suffix, "split": split, "text_column": text_column, "id_column": id_column, "lang_label": lang_label,
                           "url_column": url_column, "filters": list(filters), "meta_drop": list(meta_drop), "heldout_names": list(heldout_names), "max_text_bytes": max_text_bytes}}
     (Path(out_dir) / "claim.json").write_text(json.dumps(claim, indent=1) + "\n", encoding="utf-8")
@@ -341,10 +342,11 @@ def main(argv=None):
     ap.add_argument("--max-text-bytes", dest="max_text_bytes", type=int, default=0, help="optional: leave out a longer document, counted in the claim")
     ap.add_argument("--in", dest="src", required=True, help="the folder with the downloaded file")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--revision", help="the Hub revision of the file (default: $AXIOM_SOURCE_REVISION, which stream_v1 sets), kept in the claim")
     a = ap.parse_args(argv)
     try:
         claim = convert(a.part, a.hub_id, a.src, a.out, split=a.split, text_column=a.text_column, id_column=a.id_column,
-                        lang_label=a.lang_label, url_column=a.url_column, filters=a.filters, meta_drop=a.meta_drop, heldout_names=a.heldout_names, max_text_bytes=a.max_text_bytes)
+                        lang_label=a.lang_label, url_column=a.url_column, filters=a.filters, meta_drop=a.meta_drop, heldout_names=a.heldout_names, max_text_bytes=a.max_text_bytes, revision=a.revision)
     except (ValueError, OSError) as e:
         print(f"general_to_part_v1: {e}", file=sys.stderr)
         return 1

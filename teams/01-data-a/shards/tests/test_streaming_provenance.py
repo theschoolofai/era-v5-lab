@@ -1004,3 +1004,50 @@ def test_a_dictionary_mode_summary_verifies_and_keeps_the_three_pins_apart(work,
         bad["settings"][key] = other
         problems, _ = verify_shards.verify(out, None, None, table, bad, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1, byte_table_folder=btable, byte_table_sha256=bpin)
         assert any(f"summary's {key} is {other!r}" in p for p in problems), (key, problems)
+
+
+# --- PA-005: a kept document traces back to its source file and row after the scratch folder is gone -------------------------
+def traced_rows():
+    metas = [{"_id": "x7", "_row": 7, "_part": "data/en/train/000.parquet"}, {"_id": "x11", "_row": 11, "_part": "data/en/train/000.parquet"},
+             {"_id": "x13", "_row": 13, "_part": "data/en/train/000.parquet"}]
+    return [dict(d, source="hub/set | en", meta=json.dumps(m)) for d, m in zip(rows("pk-a", "a"), metas)]
+
+
+def test_a_kept_doc_traces_to_its_source_row_and_the_part_manifest_keeps_the_extraction(cfg, table, tmp_path, dictionary):
+    work = tmp_path / "work" / "pk-a-00000"
+    stream_part(work, cfg, "train", "pk-a/part-00000.parquet", traced_rows(), f2_drop=("a1",))
+    settings = {"format": ".jsonl", "split": "train", "filters": ["lang=en"], "max_text_bytes": 0}
+    claim = {**claim_of(work), "hub_id": "hub/set", "revision": "r" * 40, "settings": settings,
+             "source_rows": 20, "filtered_rows": 5, "repeated_rows": 1, "too_long_rows": 0}
+    edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)", claim=claim)
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    shutil.rmtree(tmp_path / "work")  # the scratch folder is gone
+    manifest = json.loads((out / "pk-a-train-000000.json").read_text(encoding="utf-8"))
+    docs = pq.read_table(out / manifest["sample_metadata_uri"]).to_pylist()
+    assert [(d["doc_id"], d["source_file"], d["source_row"]) for d in docs] == [
+        ("a0", "data/en/train/000.parquet", 7), ("a2", "data/en/train/000.parquet", 13)]  # a1 was dropped by F2, so input_row is not the source row
+    assert set(pq.read_table(out / manifest["sample_metadata_uri"]).column_names) >= {"source_file", "source_row"}
+    assert "water" not in json.dumps(docs)
+    part = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert part["source"] == {"hub_id": "hub/set", "revision": "r" * 40}
+    assert part["extraction_settings"] == settings
+    want = hashlib.sha256(json.dumps(settings, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert part["extraction_settings_sha256"] == want
+    assert part["filter_counters"] == {"source_rows": 20, "rows": claim["rows"], "filtered_rows": 5, "repeated_rows": 1, "too_long_rows": 0}
+    assert manifest["programming_language"] == "go" and manifest["translation_provenance"] == "native"
+
+
+def test_a_part_without_source_columns_has_a_null_source_row(work, cfg, table, tmp_path, dictionary):
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    docs = pq.read_table(out / "pk-a-train-000000.docs.parquet").to_pylist()
+    assert [d["source_row"] for d in docs] == [None, None] and docs[0]["source_file"] == "train/pk-a/part-00000.parquet"
+
+
+def test_programming_language_and_translation_provenance_come_from_the_pack():
+    import pack_table
+    assert pack_table.programming_language("code-go") == "go" and pack_table.programming_language("code-stack-v3") is None
+    assert pack_table.programming_language("en-dclm") is None
+    assert pack_table.translation_provenance("ind-hi-sangraha-s") == "translated"
+    assert pack_table.translation_provenance("ind-hi-hplt") == "native" and pack_table.translation_provenance("x", "corpus v1 (translated)") == "translated"

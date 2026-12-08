@@ -91,6 +91,7 @@ from tokenize_stage import Dictionary, DictionaryError, UnitTokenizer  # noqa: E
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "teams" / "06-performance"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pack_table  # noqa: E402
 import provenance  # noqa: E402
 from validation_slice import SLICE_RULE, VALIDATION_SEED, in_slice, slice_problem  # noqa: E402,F401  (run_shards.py uses them from here)
 from verify_shards import EOS_NAME, SHA_SLOTS, encoder_binary_sha, add_spec_arguments, forced_row_problems, header_sha, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
@@ -279,8 +280,11 @@ def main(argv=None):
     manifests, index = [], a.index
     cur = new_shard(0)
     first_of_batch = 0
-    for batch in pf.iter_batches(batch_size=BATCH, columns=["doc_id", "text", "lang_label"]):
+    have = set(pf.schema_arrow.names)
+    for batch in pf.iter_batches(batch_size=BATCH, columns=["doc_id", "text", "lang_label", *(c for c in ("meta", "source") if c in have)]):
         ids_col, texts, lang_col = (batch.column(i).to_pylist() for i in range(3))
+        meta_col = batch.column("meta").to_pylist() if "meta" in have else [None] * len(texts)
+        source_col = batch.column("source").to_pylist() if "source" in have else [None] * len(texts)
         del batch
         chosen = [k for k in range(len(texts)) if not sliced or in_slice(a.validation_seed, pack_id, ids_col[k], a.validation_fraction)]
         if tk is not None:   # top-1M: one long-lived encoder process; each Doc.ids already ends with the EOS
@@ -327,7 +331,8 @@ def main(argv=None):
                 index += 1
                 cur = new_shard(row)
             cur["docs"].append(doc)
-            cur["rows"].append({"doc_id": doc_id, "input_part": part_path, "input_row": row, "n_tokens": n,
+            src_file, src_row = source_identity(meta_col[k], source_col[k], part_path, row)
+            cur["rows"].append({"doc_id": doc_id, "input_part": part_path, "input_row": row, "source_file": src_file, "source_row": src_row, "n_tokens": n,
                                 "n_chars": len(text), "n_bytes": len(normed.encode("utf-8")), "n_raw_bytes": len(text.encode("utf-8")),
                                 "lang_label": lang_col[k]})
             cur["total"] += n
@@ -436,6 +441,30 @@ def write_payload(path, tokens, vocab_size):
         tokens.astype("<u4", copy=False).tofile(f)
 
 
+def programming_language_of(pack_id, lane, language):
+    """The pack's programming language (python, go, ...) for a code pack, else None (DATA-06). The job's own --lane and
+    --language are used, as in the rest of the manifest; a code pack that mixes languages (language "code") has none."""
+    return language if lane == "code" and language not in pack_table.CODE_LANGUAGE_NOT_ONE else None
+
+
+def source_identity(meta_json, source, part_path, row):
+    """(source_file, source_row) of a kept doc, from the part's own columns (PA-005): meta's "_part" (the file in the source
+    dataset) and "_row" (the doc's row in that file as the converter read it). A byte piece or a row-group sub-part adds
+    its piece to the file name, so the row is the row within the piece. A part without them (older converters) has
+    source_row None and the source column, else the input part, as its file."""
+    try:
+        m = json.loads(meta_json) if meta_json else {}
+    except ValueError:
+        m = {}
+    m = m if isinstance(m, dict) else {}
+    f = m.get("_part") or source or part_path
+    rg = m.get("_row_groups")
+    if isinstance(rg, list) and len(rg) == 2:
+        f = f"{f}#rg{int(rg[0]):04d}-{int(rg[1]):04d}"
+    r = m.get("_row")
+    return f, (int(r) if isinstance(r, int) and not isinstance(r, bool) else None)
+
+
 def finish(a, ctx, shard_id, cur, rows_end):
     """Write one shard (rows first_row..rows_end-1 of the part), its report, manifest and dump; check it; return the manifest."""
     info, specials, pipeline, part_path = ctx["info"], ctx["specials"], ctx["pipeline"], ctx["part_path"]
@@ -445,7 +474,9 @@ def finish(a, ctx, shard_id, cur, rows_end):
     write_payload(bin_path, np.concatenate(docs), ctx["spec"].vocab_size)
     stamp_tokenizer_sha(bin_path, ctx["tok_sha"])  # the file's own sha256, as in the manifest (also for --any-tokenizer; for a dictionary: its dictionary_sha256)
     np.save(idx_path, starts)
-    pq.write_table(pa.Table.from_pylist(rows), meta_path)
+    sidecar = pa.Table.from_pylist(rows)  # source_file and source_row (PA-005): small, no text; source_row is null when the part has none
+    sidecar = sidecar.set_column(sidecar.schema.get_field_index("source_row"), "source_row", sidecar["source_row"].cast(pa.int64()))
+    pq.write_table(sidecar, meta_path)
     publish_pipeline_record(ctx["run_file"], pipeline)  # the run's file, byte for byte: its sha256 is the manifest's cleaning_pipeline_sha256
     tpc = np.array([r["n_tokens"] / max(r["n_chars"], 1) for r in rows])
     worst = sorted(rows, key=lambda r: -r["n_tokens"] / max(r["n_chars"], 1))[:5]
@@ -477,6 +508,8 @@ def finish(a, ctx, shard_id, cur, rows_end):
         "pack_id": ctx["pack_id"], "language": a.language, "script": a.script, "domain": ctx["domain"], "capability_lane": a.lane,
         **({"license": a.license, "license_source": a.license_source} if a.license else {}),  # from the job's pack table
         "split": ctx["split"],
+        "programming_language": programming_language_of(ctx["pack_id"], a.lane, a.language),
+        "translation_provenance": pack_table.translation_provenance(ctx["pack_id"]),
         "inputs_sha256": hashlib.sha256(f"{info['raw_input']['sha256']} {info['raw_input']['part']}\n".encode("utf-8")).hexdigest(),
         "cleaning_pipeline_sha256": sha(pipeline), "decontam_set_sha256": info["f2"]["set_sha256"],
         "sample_metadata_uri": meta_path.name, "sample_metadata_sha256": sha(meta_path),

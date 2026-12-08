@@ -42,7 +42,9 @@ class HubToPart(unittest.TestCase):
         part = self.tmp / "out" / "train" / "ind-sa-fw2" / "part-000_00000.parquet"
         self.assertEqual(claim, {"schema": "part-claim-v1", "part": "train/ind-sa-fw2/part-000_00000.parquet",
                                  "sha256": hashlib.sha256(part.read_bytes()).hexdigest(), "bytes": part.stat().st_size,
-                                 "rows": 3})
+                                 "rows": 3, "hub_id": "HuggingFaceFW/fineweb-2", "revision": None, "source_rows": 3,
+                                 "filtered_rows": 0, "repeated_rows": 0,
+                                 "settings": {"converter": "hub_to_part_v1", "hub_path": "data/san_Deva/train/000_00000.parquet", "row_groups": None}})
         t = pq.read_table(part)
         self.assertEqual(t.column_names, hp.COLUMNS)
         rows = t.to_pylist()
@@ -53,7 +55,7 @@ class HubToPart(unittest.TestCase):
                          {("ind-sa-fw2", "HuggingFaceFW/fineweb-2 | san_Deva", "san_Deva")})
         self.assertEqual([r["url"] for r in rows], ["u1", None, "u3"])
         self.assertEqual(json.loads(rows[1]["meta"]), {"id": "b", "url": None, "language_score": 0.8,
-                                                       "_part": "data/san_Deva/train/000_00000.parquet"})
+                                                       "_row": 1, "_part": "data/san_Deva/train/000_00000.parquet"})
 
     def test_a_sub_part_reads_its_own_file_and_names_the_part_without_a_dot_before_rg(self):
         shutil.copy(self.tmp / "raw" / "000_00000.parquet", self.tmp / "raw" / "000_00000__rg0003-0007.parquet")
@@ -105,7 +107,7 @@ class HubToPart(unittest.TestCase):
                 self.assertEqual(got.column("url").to_pylist(), [r["url"] for r in whole])
                 hub_path = "data/san_Deva/train/000_00000.parquet"
                 self.assertEqual([json.loads(m) for m in got.column("meta").to_pylist()],
-                                 [dict({k: v for k, v in r.items() if k != "text"}, _part=hub_path) for r in whole])
+                                 [dict({k: v for k, v in r.items() if k != "text"}, _row=i, _part=hub_path) for i, r in enumerate(whole)])
                 self.assertEqual(set(zip(*(got.column(c).to_pylist() for c in ("pack_id", "source", "lang_label")))),
                                  {("ind-sa-fw2", "HuggingFaceFW/fineweb-2 | san_Deva", "san_Deva")})
 

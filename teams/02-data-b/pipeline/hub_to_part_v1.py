@@ -53,7 +53,7 @@ def sha256_of(path):
     return h.hexdigest()
 
 
-def convert(part_id, hub_id, src_dir, out_dir):
+def convert(part_id, hub_id, src_dir, out_dir, revision=None):
     """Write the part and its claim; returns the claim."""
     pack, sep, name = part_id.partition("--")
     rg = re.search(r"--rg(\d{4})-(\d{4})$", name)   # a sub-part of a big file (stream_v1 make-queue --split-bytes): the rows of those row groups, in a file named <stem>__rg<first>-<last>.parquet
@@ -81,7 +81,7 @@ def convert(part_id, hub_id, src_dir, out_dir):
                         if not isinstance(r.get("text"), str):
                             raise ValueError(f"{file_name}: row {i} has no text")
                     cols = {c: [] for c in COLUMNS}
-                    for r in rows:
+                    for j, r in enumerate(rows, start=n_rows):
                         cols["doc_id"].append(hashlib.sha256(r["text"].encode("utf-8")).hexdigest()[:16])
                         cols["pack_id"].append(pack)
                         cols["source"].append(f"{hub_id} | {config}")
@@ -89,14 +89,17 @@ def convert(part_id, hub_id, src_dir, out_dir):
                         cols["url"].append(r.get("url"))
                         cols["text"].append(r["text"])
                         meta = {k: v for k, v in r.items() if k != "text"}
-                        cols["meta"].append(json.dumps(dict(meta, _part=hub_path, **({"_row_groups": [int(rg.group(1)), int(rg.group(2))]} if rg else {})), ensure_ascii=False, default=str))
+                        cols["meta"].append(json.dumps(dict(meta, _row=j, _part=hub_path, **({"_row_groups": [int(rg.group(1)), int(rg.group(2))]} if rg else {})), ensure_ascii=False, default=str))
                     writer.write_table(pa.table({c: pa.array(cols[c], pa.string()) for c in COLUMNS}))
                     n_rows += len(rows)
         except BaseException:
             dest.unlink(missing_ok=True)  # no half-written part
             raise
     claim = {"schema": "part-claim-v1", "part": rel, "sha256": sha256_of(dest),
-             "bytes": dest.stat().st_size, "rows": n_rows}
+             "bytes": dest.stat().st_size, "rows": n_rows,
+             "hub_id": hub_id, "revision": revision or os.environ.get("AXIOM_SOURCE_REVISION") or None,
+             "source_rows": n_rows, "filtered_rows": 0, "repeated_rows": 0,
+             "settings": {"converter": "hub_to_part_v1", "hub_path": hub_path, "row_groups": [int(rg.group(1)), int(rg.group(2))] if rg else None}}
     (Path(out_dir) / "claim.json").write_text(json.dumps(claim, indent=1) + "\n", encoding="utf-8")
     return claim
 
@@ -107,9 +110,10 @@ def main(argv=None):
     ap.add_argument("--hub-id", required=True, help="the Hub dataset, for the source column (HuggingFaceFW/fineweb-2)")
     ap.add_argument("--in", dest="src", required=True, help="the folder with the downloaded file")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--revision", help="the Hub revision of the file (default: $AXIOM_SOURCE_REVISION, which stream_v1 sets), kept in the claim")
     a = ap.parse_args(argv)
     try:
-        claim = convert(a.part, a.hub_id, a.src, a.out)
+        claim = convert(a.part, a.hub_id, a.src, a.out, revision=a.revision)
     except (ValueError, OSError) as e:
         print(f"hub_to_part_v1: {e}", file=sys.stderr)
         return 1

@@ -112,6 +112,7 @@ POLICIES = ('passthrough_with_explicit_status', 'refuse')  # what to do with a p
 REQUIRED = ('clean', 'clean_sha256', 'manifest', 'manifest_sha256', 'expected_parts', 'batch_size', 'unsupported_policy', 'audit_samples')
 CLAIM_SCHEMA = 'part-claim-v1'  # --claim: one streamed part, checked in place of the manifest
 CLAIM_SCOPE = 'streaming (claim)'
+CLAIM_EXTRA = ('hub_id', 'revision', 'settings', 'source_rows', 'filtered_rows', 'repeated_rows', 'too_long_rows')  # optional claim keys kept as they are
 HASH_FIELDS = (pa.field('text_hash', pa.string()), pa.field('key_words', pa.int32()))  # added with "text_hash": true
 clean = None  # the cleaner module, set by load_clean()
 
@@ -266,6 +267,9 @@ def claimed(path):
         raise JobError(f'the claim {path} has a piece_sha256 that is not a lowercase hex sha256')
     shard = {'path': p.as_posix(), 'split': p.parts[0], 'pack_id': p.parts[1], 'rows': rows, 'bytes': size, 'sha256': sha}
     kept = {k: claim[k] for k in ('schema', 'part', 'sha256', 'bytes', 'rows')}
+    for k in CLAIM_EXTRA:  # the converter's source revision, extraction settings and filter counters (PA-005)
+        if k in claim:
+            kept[k] = claim[k]
     if has_piece:
         kept['piece_sha256'] = piece  # recorded with the claim, so it reaches the part manifest and the done marker
     return {'name': f'claim {p.as_posix()}', 'shards': [shard], 'total_docs': rows}, kept
