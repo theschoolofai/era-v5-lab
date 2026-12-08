@@ -156,3 +156,64 @@ def test_the_native_protocol_is_built_and_bound_to_the_table_before_the_model_is
     monkeypatch.setattr(npr.NativeProtocol, "from_config", classmethod(refuse))
     with pytest.raises(ta.ArtifactError, match="native protocol refused"):
         ta._native_preflight({"native": {}}, Path("/"), _Art(1000))
+
+
+# ---------------------------------------------------------------- the job's own steps accept the final form of the byte table (found on a GPU run)
+def _job_args(assets, tmp_path, *extra):
+    import rl_job_v1 as job
+    native = tmp_path / "native.yaml"
+    native.write_text(yaml.safe_dump(_native(assets)))
+    return job.parse_args(["--g5-root", str(REPO), "--run-folder", str(assets["run"]), "--tokenizer", str(assets["tok"]), "--byte-table", str(assets["table"]),
+                           "--rl-tasks", "cc.jsonl", "--train-pool", "tp", "--heldout-pool", "hp", "--device", "cpu", "--out", str(tmp_path / "out"),
+                           "--origin", "g10_rehearsal", "--no-git", "--native-config", str(native), *extra])
+
+
+def test_the_pins_step_reads_a_plain_byte_table_folder(assets):
+    import day_one_probe as dop
+    res = dop.check_pins(assets["run"], assets["tok"], assets["table"])          # np.load on a folder raised IsADirectoryError
+    assert res["checks"]["table_file_sha256"]["given"] == pf.listing_sha256(assets["table"])
+    assert "table_content_sha256" in res["not_recorded"]                            # the content hash is the adapter load's (it reads every row)
+
+
+def test_the_job_writes_the_adapter_config_for_a_plain_byte_table_folder_without_manual_repair(assets, tmp_path):
+    import rl_job_v1 as job
+    a = _job_args(assets, tmp_path, "--duplicate-rows", str(assets["dups"]), "--pos-dim", str(pf.POS))
+    (tmp_path / "out").mkdir()
+    job.write_adapter_config(a, tmp_path / "out")
+    cfg = yaml.safe_load((tmp_path / "out" / "adapter.yaml").read_text())
+    assert cfg["ke2"]["vocab_size"] == assets["rows"] and cfg["ke2"]["duplicate_rows"] == str(assets["dups"].resolve())
+    assert cfg["native"]["valid_vocab_size"] == assets["rows"] and cfg["ke2"]["pos_dim"] == pf.POS
+
+
+def test_a_plain_byte_table_folder_without_its_duplicate_rows_is_refused_by_name(assets, tmp_path):
+    import rl_job_v1 as job
+    a = _job_args(assets, tmp_path)
+    (tmp_path / "out").mkdir()
+    with pytest.raises(ValueError, match="duplicate_rows"):
+        job.write_adapter_config(a, tmp_path / "out")
+
+
+def test_the_pins_step_does_not_fail_a_plain_byte_table_folder_on_the_content_hash_it_leaves_to_the_adapter_load(assets, tmp_path):
+    import day_one_probe as dop
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "manifest.json").write_text(json.dumps({"artifacts": {"table_content_sha256": "c" * 64}}))
+    res = dop.check_pins(run, assets["tok"], assets["table"])        # recorded content hash, folder given: not compared here (ValueError before)
+    assert res["checks"]["table_content_sha256"]["match"] is None
+
+
+def test_writing_the_adapter_config_does_not_let_g5s_train_py_shadow_the_trainer(assets, tmp_path):
+    """The job writes the config, then imports rl-loop/train.py by name. make_adapter_config put G5's harness at sys.path[0], and G5 has its own
+    train.py: `import train` then loaded G5's file (ModuleNotFoundError: kronecker_embeddings) on the first run with the final assets."""
+    import importlib
+    saved_path, saved_train = list(sys.path), sys.modules.pop("train", None)
+    try:
+        sys.path[:] = [p for p in sys.path if "05-architecture" not in p]
+        sys.path.insert(0, str(TEAM10 / "rl-loop"))                        # as rl_job_v1 does at import
+        _write(assets, tmp_path, _native(assets))
+        assert Path(importlib.import_module("train").__file__).resolve().parent == (TEAM10 / "rl-loop").resolve()
+    finally:
+        sys.path[:] = saved_path
+        sys.modules.pop("train", None)
+        if saved_train is not None:
+            sys.modules["train"] = saved_train
