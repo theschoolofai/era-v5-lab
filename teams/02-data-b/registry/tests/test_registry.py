@@ -48,7 +48,8 @@ def test_v3_pk008_route_ready_and_admitted_source_ready_are_separate_and_a_sourc
     for ds in ("nvidia/nemotron-cc-code-v1", "nvidia/nemotron-pretraining-code-v2", "nvidia/nemotron-cc-math-v1"):
         r = rows[ds]
         assert r["status"] == "READY" and r["active"] == "no" and not r["admitted_packs"]      # the route exists, the data prerequisites do not
-        assert "no positive cap" in r["admission_blockers"] and "sha256" in r["admission_blockers"]
+        assert "no positive cap" in r["admission_blockers"]          # the cap is TSAI's decision; the file checksums are filled from the Hub's own metadata
+        assert "sha256" not in r["admission_blockers"]
     assert rows["huggingfacefw/fineweb-edu"]["active"] == "yes" and rows["huggingfacefw/fineweb-edu"]["admitted_packs"] == "en-fineweb-edu"
 
 
