@@ -4,6 +4,7 @@
     python -B teams/04-ke2/src/r1_lattn_chunked.py --review-root <review checkout at 402885f> --out <folder> \
         --dtype bf16 --chunk-sizes <C> [<C> ...] --warmup <W> --steps <S> --seed <N> \
         [--stages <stage list .json>] [--set width=<W> seq_len=<T> ...]
+    python -B teams/04-ke2/src/r1_lattn_chunked.py --rebuild-report <out>   (the .md again from the .json; no GPU)
 
 The stages are read as src/r1_rerun.py (#1526) reads them: a stage list, --set, or both, with all seven stage values in
 every stage and no default in the code (TSAI, 6 Dec). This comparison uses width, seq_len, rows, layers and lattn_heads;
@@ -134,15 +135,24 @@ def sources(report: dict) -> dict:
 
 
 def _num(v) -> str:
+    """A difference or a magnitude: 3 significant figures."""
     return "" if v is None else (f"{v:.3g}" if isinstance(v, float) else str(v))
 
 
-def markdown(report: dict) -> str:
+def _ms(v) -> str:
+    """A time in ms, or a size in MiB: every digit before the point, one after it for a time."""
+    return "" if v is None else (f"{v:,.1f}" if isinstance(v, float) else f"{v:,}")
+
+
+def markdown(report: dict, rebuilt_by: str | None = None) -> str:
     src = sources(report)
     lines = ["# R1: layer attention unchunked, chunked, and chunked with checkpointing (#1627)", "",
              f"Code: {report['code_commit']}. {report['gpu']}; torch {report['torch']}. dtype {report['dtype']}. Warm-up "
-             f"{report['warmup']}, timed steps {report['steps']}, seed {report['seed']}. Every process ran under the 90% cap.",
-             "", "Chunk sizes: " + ", ".join(str(c) for c in report["chunk_sizes"]) + ". Fixed settings (not stage values): "
+             f"{report['warmup']}, timed steps {report['steps']}, seed {report['seed']}. Every process ran under the 90% cap."]
+    if rebuilt_by:
+        lines += ["", f"These tables were rebuilt from r1_lattn_chunked.json by the code at {rebuilt_by} (number format "
+                  f"only). Every measurement is from the run at {report['code_commit']}."]
+    lines += ["", "Chunk sizes: " + ", ".join(str(c) for c in report["chunk_sizes"]) + ". Fixed settings (not stage values): "
              + ", ".join(f"{k} {json.dumps(v)}" for k, v in report["fixed_config"].items()) + "."]
     if src:
         lines += ["", "Source files read (sha256, first 8): " + ", ".join(f"{k} {v}" for k, v in src.items()) + "."]
@@ -158,8 +168,8 @@ def markdown(report: dict) -> str:
               "|---|---|---:|---:|---:|---:|---:|---|"]
     for st in report["stages"]:
         for r in st["timing"]:
-            lines.append(f"| {st['shape']['name']} | {r['arm']} | {_num(r['chunk_size'])} | {_num(r.get('sum_ms'))} | "
-                         f"{_num(r.get('deepest_ms'))} | {_num(r.get('peak_mib'))} | {_num(r['peak_allocated_gib_under_cap'])} | "
+            lines.append(f"| {st['shape']['name']} | {r['arm']} | {_num(r['chunk_size'])} | {_ms(r.get('sum_ms'))} | "
+                         f"{_ms(r.get('deepest_ms'))} | {_ms(r.get('peak_mib'))} | {_num(r['peak_allocated_gib_under_cap'])} | "
                          f"{r['status']} |")
     lines += ["", "## Parity, deepest block (output and every input gradient)", "",
               "Each cell: bit-equal or not, the largest absolute difference, and in brackets the largest absolute value of "
@@ -191,7 +201,22 @@ def markdown(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def rebuild(out: Path) -> int:
+    """Rewrite <out>/r1_lattn_chunked.md from <out>/r1_lattn_chunked.json, with no GPU and no timer run. The report says
+    which code rebuilt it and which run made the measurements."""
+    report = json.loads((out / "r1_lattn_chunked.json").read_text(encoding="utf-8"))
+    text = markdown(report, rebuilt_by=r1.code_commit())
+    (out / "r1_lattn_chunked.md").write_text(text, encoding="utf-8", newline="\n")
+    print(text)
+    return 0
+
+
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["--rebuild-report"]:
+        if len(argv) != 2:
+            raise SystemExit("usage: r1_lattn_chunked.py --rebuild-report <out folder of an earlier run>")
+        return rebuild(Path(argv[1]))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--review-root", type=Path, required=True, help="the review repo checkout at 402885f (LF endings)")
     ap.add_argument("--out", type=Path, required=True)

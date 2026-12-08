@@ -256,3 +256,15 @@ def test_the_runner_writes_the_report_and_an_oom_arm_does_not_stop_the_others(tm
         assert log.splitlines()[1] == "# code: 0123abcd"
         assert str(tmp_path) not in log and str(PIN) not in log
     assert "tiny: parity_c6 ok" in capsys.readouterr().out
+    # the report again from the JSON alone: no timer runs, and it names both commits
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("rebuilding the report runs nothing"))
+    monkeypatch.setattr(r1_rerun, "code_commit", lambda: "4567cdef")
+    assert runner.main(["--rebuild-report", str(tmp_path / "out")]) == 0
+    again = (tmp_path / "out" / "r1_lattn_chunked.md").read_text(encoding="utf-8")
+    assert "rebuilt from r1_lattn_chunked.json by the code at 4567cdef" in again and "run at 0123abcd" in again
+    assert again.replace(again.split("\n\n")[2] + "\n\n", "", 1) == md  # only the rebuilt line is new
+
+
+def test_times_keep_every_digit_and_one_decimal():
+    assert runner._ms(1381.6) == "1,381.6" and runner._ms(8433) == "8,433" and runner._ms(None) == ""
+    assert runner._num(0.000244140625) == "0.000244" and runner._num(5.53125) == "5.53"
