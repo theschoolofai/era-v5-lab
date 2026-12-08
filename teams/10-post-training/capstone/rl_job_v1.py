@@ -358,6 +358,16 @@ def adapter_native(a) -> dict | None:
     return None
 
 
+def write_adapter_config(a, out: Path) -> Path:
+    """out/adapter.yaml for the trainer. One place, so every route passes the same inputs: with the final dictionary's plain byte table
+    folder (--byte-table is a directory) the adapter also needs --duplicate-rows and --pos-dim (G5's Artifacts input), and the ke2 block is
+    derived from the verified table, never from constants."""
+    from make_adapter_config import write_config  # noqa: PLC0415
+    return write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin, not a.no_git,
+                        probe=adapter_probe(a), native=adapter_native(a),
+                        duplicate_rows=getattr(a, "duplicate_rows", None), pos_dim=getattr(a, "pos_dim", None))
+
+
 def pins(a, out: Path) -> dict:
     import sft_job_v1 as sj  # noqa: PLC0415
     adapter_probe(a)
@@ -467,9 +477,8 @@ def sft_rebuild(a, out: Path) -> dict:
     import subprocess  # noqa: PLC0415
     import sft_job_v1 as sj  # noqa: PLC0415
     import sft_slice_v1  # noqa: PLC0415
-    from make_adapter_config import write_config  # noqa: PLC0415
     work = out / "_work"
-    cfg = write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin, not a.no_git, probe=adapter_probe(a), native=adapter_native(a))
+    cfg = write_adapter_config(a, out)
     sl = sft_slice_v1.build(a.packs, a.tokenizer, a.byte_table, a.max_tokens, work / "_inputs", a.dev_rows, check_hashes=not a.no_pack_check)
     rows = work / "_inputs" / f"{a.sft_arm}_train.jsonl"
     ns = argparse.Namespace(method="full", lr=a.sft_lr, marker_lr=1e-3, batch=a.sft_batch, max_train_seconds=a.sft_max_train_seconds,
@@ -562,10 +571,12 @@ def install_detector(train, tasks_by_id: dict, log: list, stand_in_reward: float
     import stdio_check as sc  # noqa: PLC0415
     orig_eval, orig_score = train.evaluate, train.score_completions
     state = {"on": False}
-    rng = random.Random(seed)
+    def coin(p, c) -> float:   # a function of (seed, prompt ids, completion ids), not of how many rewards came before: a killed and resumed dry run
+        h = hashlib.sha256(json.dumps([seed, list(p), list(c)], default=str).encode()).digest()   # sees the same reward for the same sample
+        return float(int.from_bytes(h[:8], "big") / 2**64 < stand_in_reward)
 
     def score(task, pairs, workers=1):
-        flat = orig_score(task, pairs, workers) if stand_in_reward is None else [float(rng.random() < stand_in_reward) for _ in pairs]
+        flat = orig_score(task, pairs, workers) if stand_in_reward is None else [coin(p, c) for p, c in pairs]
         if state["on"]:
             rec = log[-1]
             for (p, c), rw in zip(pairs, flat):
@@ -817,8 +828,7 @@ def run(a, out: Path) -> int:
     sft_s = 0.0
     if a.start_weights:
         init_state, init_sha = a.start_weights, probe.sha256_file(a.start_weights)
-        from make_adapter_config import write_config  # noqa: PLC0415
-        write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin, not a.no_git, probe=adapter_probe(a), native=adapter_native(a))
+        write_adapter_config(a, out)
     elif a.sft_arm != "none":
         results["sft"] = probe.step(out, "sft", lambda: sft_rebuild(a, out))
         if not results["sft"]["ok"]:
@@ -828,8 +838,7 @@ def run(a, out: Path) -> int:
             rate = rate or results["sft"].get("decode_seconds_per_prompt")
         sft_s = results["sft"]["seconds"]
     else:
-        from make_adapter_config import write_config  # noqa: PLC0415
-        write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin, not a.no_git, probe=adapter_probe(a), native=adapter_native(a))
+        write_adapter_config(a, out)
 
     if rate is None:  # raw checkpoint or --start-weights without a given rate: measure it before choosing sizes
         results["rate"] = probe.step(out, "rate", lambda: rate_probe(a, out, init_state))
@@ -921,6 +930,8 @@ def parse_args(argv=None):
     ap.add_argument("--no-git", action="store_true")
     ap.add_argument("--origin", default="g5_delivery", choices=("g10_rehearsal", "g5_delivery"),
                     help="g5_delivery: Team 5's delivered run folder (non-smoke manifest); g10_rehearsal is a stand-in and train.py refuses it without --allow-fixture-smoke")
+    ap.add_argument("--duplicate-rows", type=Path, help="with a plain byte table folder as --byte-table: the dictionary's duplicate_rows.tsv")
+    ap.add_argument("--pos-dim", type=int, help="with a plain byte table folder as --byte-table: the head's bytes per row (32)")
     ap.add_argument("--native-config", type=Path, help="json/yaml {dictionary_dir, encoder, dictionary_sha256, encoder_sha256, valid_vocab_size}: "
                     "the SFT codec the RL prompts go through; required for --origin g5_delivery (PT-002). Relative paths are relative to this file")
     ap.add_argument("--probe-file", type=Path, help="json {ids, expected_mean_nll[, atol]} supplied with Team 5's checkpoint; required for --origin g5_delivery")

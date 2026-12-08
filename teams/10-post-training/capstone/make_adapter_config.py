@@ -61,7 +61,7 @@ def _ke2_block(g5_root: Path, tokenizer: Path, table: Path, duplicate_rows, pos_
     import numpy as np  # noqa: PLC0415
     harness = str(g5_root / "teams" / "05-architecture" / "harness")
     if harness not in sys.path:
-        sys.path.insert(0, harness)
+        sys.path.append(harness)    # after rl-loop: G5's harness has its own train.py, which must not shadow rl-loop/train.py (the job imports it by name)
     from week2.artifacts import Artifacts  # noqa: PLC0415
     if table.is_dir():
         if duplicate_rows is None or pos_dim is None:
