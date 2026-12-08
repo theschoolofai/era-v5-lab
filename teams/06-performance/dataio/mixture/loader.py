@@ -953,7 +953,15 @@ class MixtureLoader:
         D its mtp_depths. Same ledger as next(): it consumes the batch next() would have given."""
         n = self._resolve()
         T, D = self.stage(n).seq_len, self.mtp_depths(n)       # checked before the batch is consumed
-        return trainer_batch(self.next(), T, D)
+        batch = self.next()
+        lay = self.layout(n)                                    # the layout of the batch just consumed (cached, or replayed)
+        packs = [[] for _ in range(len(batch))]                 # per local row: the pack of each piece, in piece (doc_id) order
+        at = {r: i for i, r in enumerate(range(self.dp_rank, lay.stage.rows, self.dp_world))}
+        for j in range(len(lay.length)):
+            i = at.get(int(lay.row[j]))
+            if i is not None:
+                packs[i].append(self.packs[int(lay.pack[j])])
+        return trainer_batch(batch, T, D, packs)
 
     def trainer(self):
         """The Trainer's loader (B, T, extra, rank, world, next, next_batch_id, state_dict, load_state_dict,
@@ -1346,9 +1354,15 @@ def trainer_sha256(tokens, mask, doc_ids) -> str:
     return h.hexdigest()
 
 
-def to_trainer_rows(batch, seq_len: int, mtp_depths: int):
+COUNTER_KEYS = ("targets_placed", "targets_kept", "targets_cut", "pieces", "pieces_cut", "positions", "real_positions")
+PACK_KEYS = COUNTER_KEYS[:5]                  # the counters that belong to a piece, so they can be split by pack
+
+
+def to_trainer_rows(batch, seq_len: int, mtp_depths: int, piece_packs=None):
     """(tokens, mask, doc_ids, stats) from a mixture batch [rows, 5, L]. Pieces in doc_id order (the row order),
-    each [first input, targets...], cut at seq_len + 1 + mtp_depths."""
+    each [first input, targets...], cut at seq_len + 1 + mtp_depths. piece_packs (optional): per row, the pack name of
+    each piece in doc_id order; then stats["by_pack"] is {pack: {targets_placed, targets_kept, targets_cut, pieces,
+    pieces_cut}} and its sums equal the totals (padding positions belong to no pack)."""
     seq_len, mtp_depths = _whole(seq_len, "seq_len", 1), _whole(mtp_depths, "mtp_depths", 0)
     b = np.asarray(batch)
     if b.ndim != 3 or b.shape[1] != len(FIELDS):
@@ -1361,6 +1375,7 @@ def to_trainer_rows(batch, seq_len: int, mtp_depths: int):
     mask = np.zeros((R, W), bool)
     doc_ids = np.zeros((R, W), np.int32)
     placed = kept = pieces = cut_pieces = 0
+    by_pack = {}
     for r in range(R):
         ids = did[r]
         real = np.nonzero(ids > 0)[0]
@@ -1373,8 +1388,16 @@ def to_trainer_rows(batch, seq_len: int, mtp_depths: int):
             n_t = int(e - s)
             placed += n_t
             pieces += 1
+            c = None
+            if piece_packs is not None:
+                c = by_pack.setdefault(piece_packs[r][int(ids[s]) - 1], dict.fromkeys(PACK_KEYS, 0))
+                c["targets_placed"] += n_t
+                c["pieces"] += 1
             if pos >= W:
                 cut_pieces += 1
+                if c is not None:
+                    c["pieces_cut"] += 1
+                    c["targets_cut"] += n_t
                 continue
             seq = np.concatenate([inp[r, s:s + 1], tgt[r, s:e]])[:W - pos]
             tokens[r, pos:pos + len(seq)] = seq
@@ -1383,15 +1406,21 @@ def to_trainer_rows(batch, seq_len: int, mtp_depths: int):
             kept += len(seq) - 1
             if len(seq) - 1 < n_t:
                 cut_pieces += 1
+            if c is not None:
+                c["targets_kept"] += len(seq) - 1
+                c["targets_cut"] += n_t - (len(seq) - 1)
+                c["pieces_cut"] += int(len(seq) - 1 < n_t)
             pos += len(seq)
     stats = {"targets_placed": placed, "targets_kept": kept, "targets_cut": placed - kept, "pieces": pieces,
              "pieces_cut": cut_pieces, "positions": R * W, "real_positions": int(mask.sum())}
+    if piece_packs is not None:
+        stats["by_pack"] = by_pack
     return tokens, mask, doc_ids, stats
 
 
-def trainer_batch(batch, seq_len: int, mtp_depths: int) -> TrainerBatch:
-    """A TrainerBatch from a mixture batch [rows, 5, seq_len] (this rank's rows)."""
-    tokens, mask, doc_ids, stats = to_trainer_rows(batch, seq_len, mtp_depths)
+def trainer_batch(batch, seq_len: int, mtp_depths: int, piece_packs=None) -> TrainerBatch:
+    """A TrainerBatch from a mixture batch [rows, 5, seq_len] (this rank's rows). piece_packs: see to_trainer_rows."""
+    tokens, mask, doc_ids, stats = to_trainer_rows(batch, seq_len, mtp_depths, piece_packs)
     return TrainerBatch(tokens=tokens, mask=mask, doc_ids=doc_ids, prev_slot=np.full(len(tokens), -1, np.int32),
                         group=["mix"] * len(tokens), hash=trainer_sha256(tokens, mask, doc_ids), stats=stats)
 
@@ -1403,8 +1432,17 @@ class TrainerView:
     def __init__(self, loader):
         self.loader = loader
         self.rank, self.world = loader.dp_rank, loader.dp_world
-        self.stats = {"targets_placed": 0, "targets_kept": 0, "targets_cut": 0, "pieces": 0, "pieces_cut": 0,
-                      "positions": 0, "real_positions": 0}
+        self.stats = dict.fromkeys(COUNTER_KEYS, 0)      # running totals of this rank's batches (LD-006); saved in state_dict()["trainer"]["counters"]
+        self.by_pack = {}                                # pack -> its PACK_KEYS totals
+
+    def by_language(self) -> dict:
+        """language -> PACK_KEYS totals, summed from by_pack with the language of each pack."""
+        out = {}
+        for p, c in self.by_pack.items():
+            o = out.setdefault(self.loader.tables[p].language, dict.fromkeys(PACK_KEYS, 0))
+            for k in PACK_KEYS:
+                o[k] += c[k]
+        return out
 
     def _n(self) -> int:
         return self.loader._resolve()
@@ -1423,8 +1461,12 @@ class TrainerView:
 
     def next(self) -> TrainerBatch:
         b = self.loader.next_trainer()
-        for k, v in b.stats.items():
-            self.stats[k] += v
+        for k in COUNTER_KEYS:
+            self.stats[k] += b.stats[k]
+        for p, c in b.stats.get("by_pack", {}).items():
+            t = self.by_pack.setdefault(p, dict.fromkeys(PACK_KEYS, 0))
+            for k in PACK_KEYS:
+                t[k] += c[k]
         return b
 
     def next_batch_id(self) -> dict:
@@ -1436,7 +1478,9 @@ class TrainerView:
         """The loader's state plus the trainer representation (LD-007): its version and the MTP depths D of every stage. The loader's own identity does not
         hold D (the five-field batches do not depend on it), so without this a changed D would resume with another trainer width and cut."""
         d = self.loader.state_dict()
-        d["trainer"] = {"representation": self.TRAINER_REPRESENTATION, "mtp_depths": list(self.loader._mtp_depths or [])}
+        d["trainer"] = {"representation": self.TRAINER_REPRESENTATION, "mtp_depths": list(self.loader._mtp_depths or []),
+                    "counters": {"total": dict(self.stats), "by_pack": {p: dict(c) for p, c in sorted(self.by_pack.items())},
+                                 "by_language": self.by_language()}}   # LD-006: cut targets are a policy, their running counts are saved
         return d
 
     def load_state_dict(self, state: dict) -> None:
@@ -1453,6 +1497,10 @@ class TrainerView:
             raise ValueError(f"the saved run's MTP depths {t['mtp_depths'][:started]} differ from this loader's {now[:started]} on a stage already started: "
                              "the trainer batch width and cut would change")
         self.loader.load_state_dict(state)
+        # A trainer record saved before LD-006 has no "counters": the totals then start from zero (the cut is not lost, only its past count).
+        c = t.get("counters") or {}
+        self.stats = {k: int(c.get("total", {}).get(k, 0)) for k in COUNTER_KEYS}
+        self.by_pack = {p: {k: int(v.get(k, 0)) for k in PACK_KEYS} for p, v in c.get("by_pack", {}).items()}
 
     def add_skip(self, k: int) -> None:
         self.loader.add_skip(k)
