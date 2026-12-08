@@ -560,7 +560,8 @@ def save_state(lm: nn.Module, path: Path, meta: dict) -> str:
 # arguments that only say where outputs go or how often to log and save: they may differ between a run and its resume
 _RESUME_FREE = ("out", "log_every", "save_every", "max_train_seconds", "optim_state_out", "keep_weights_dir",
                 "keep_run_id", "team7_ckpt_remote", "team7_run_id", "team7_local_root", "team7_export_path",
-                "team7_allow_unchecked_env", "exposure_budget")
+                "team7_allow_unchecked_env", "exposure_budget",
+                "slice_receipt")  # the receipt is bound by its own hash (consumer_receipt), and a run without one keeps its old key
 
 
 def resume_key(args, spec: dict, base_model: nn.Module, native=None) -> str:
