@@ -59,7 +59,7 @@ How to fill it:
    title.
 5. If a final panel title uses a term that is not in `glossary.md`, such as Eval-Mini, add the term to the glossary.
 6. Run `python teams/11-release/style/check_style.py <this file> --numbers` and clear every error.
-7. TSAI approves this pull request before the G11 lead merges it.
+7. TSAI approves and merges this pull request.
 
 | Panel | Source | Lead OK |
 |---|---|---|

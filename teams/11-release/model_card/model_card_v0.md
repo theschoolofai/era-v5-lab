@@ -605,7 +605,7 @@ How to fill it:
 4. Write `[number: waiting for TSAI]` for any number that TSAI has not approved yet.
 5. Run `python teams/11-release/style/check_style.py <this file> --numbers` and clear every error.
 6. Update the status of the section in `model_card_outline.md`.
-7. TSAI approves this pull request before the G11 lead merges it.
+7. TSAI approves and merges this pull request.
 
 | Section | Owner team | Text in this draft | Source | Lead OK |
 |---|---|---|---|---|
