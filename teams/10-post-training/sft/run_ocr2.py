@@ -304,8 +304,13 @@ def _work_joined(cfg, shard_id, shard_dir, tmp, entry_path, done):
 def _work_rendered(cfg, shard_id, shard_dir, tmp, entry_path, done):
     joined = shard_dir / "join" / "joined.jsonl"
     out = tmp / "rendered.jsonl"
+    ocr2, _, _ = si.load_manifest(cfg["manifest_path"])
+    ocr2 = ocr2["ocr2"]
+    pins = tmp / "revisions.json"        # PT-009: convert reads no source without a pinned revision; the manifest pins the OCR2 repo
+    pins.write_text(json.dumps({"datasets": {ocr2["repo"]: {"sha": ocr2["revision"]}}}), encoding="utf-8")
     _tool([sys.executable, HERE / "convert.py", "--set", SET_ID, "--input", joined, "--index-base",
-           done["joined"]["counts"]["index_base"], "--tokenizer", cfg["tokenizer_path"], "--no-length-gate", "--out", out], "convert.py")
+           done["joined"]["counts"]["index_base"], "--tokenizer", cfg["tokenizer_path"], "--no-length-gate", "--revisions-json", pins,
+           "--out", out], "convert.py")
     manifest = json.loads(Path(f"{out}.manifest.json").read_text(encoding="utf-8"))
     eligible = done["joined"]["counts"]["eligible_joined"]
     ids = _ids(out, _sidecar(shard_dir / "join" / "joined.sidecar.jsonl"), "rendered file")

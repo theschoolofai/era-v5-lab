@@ -27,6 +27,7 @@ def _load(name, path):
 
 
 convert = _load("g10_convert_native", HERE / "convert.py")
+convert.REVISIONS.update({convert.licence_row(s)["source"]: "1" * 40 for s in convert.ADAPTERS})  # PT-009: every source is pinned explicitly (no default to main)
 native = _load("g10_native_codec", HERE / "native_codec.py")
 from splice_encode import LIVE_MARKERS  # noqa: E402
 

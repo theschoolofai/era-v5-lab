@@ -13,6 +13,7 @@ spec = importlib.util.spec_from_file_location("g10_convert", HERE / "convert.py"
 assert spec is not None and spec.loader is not None
 convert = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(convert)
+convert.REVISIONS.update({convert.licence_row(s)["source"]: "1" * 40 for s in convert.ADAPTERS})  # PT-009: every source is pinned explicitly (no default to main)
 render, T = convert.render, convert.T
 
 # A named decorator: pr-guard takes a dotted decorator line of a diff for an email address.
@@ -606,6 +607,7 @@ def test_full_set_sources_of_the_three_downloaded_math_sets():
 
 
 def test_local_copy_of_a_repo_is_read_instead_of_the_hub(tmp_path, monkeypatch):
+    monkeypatch.setitem(convert.REVISIONS, "org/repo", "1" * 40)  # PT-009: pinned explicitly
     pq = pytest.importorskip("pyarrow.parquet")
     import pyarrow as pa
 
@@ -680,6 +682,7 @@ def test_commitpackft_reads_every_language_file_so_the_pipeline_can_run_it():
 
 
 def test_a_json_array_file_needs_a_local_copy(tmp_path, monkeypatch):
+    monkeypatch.setitem(convert.REVISIONS, "org/repo", "1" * 40)  # PT-009: pinned explicitly
     monkeypatch.setenv("G10_LOCAL_ROOT", str(tmp_path))
     with pytest.raises(SystemExit, match="G10_LOCAL_ROOT"):
         list(convert._one_file_rows("org/repo", "x.json", 0, 5))

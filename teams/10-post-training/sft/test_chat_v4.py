@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("g10_convert_v4", HERE / "convert.py")
 convert = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(convert)
+convert.REVISIONS.update({convert.licence_row(s)["source"]: "1" * 40 for s in convert.ADAPTERS})  # PT-009: every source is pinned explicitly (no default to main)
 T = convert.T
 
 TOOLS = [{"type": "function", "function": {"name": "get_weather", "parameters": {"type": "object"}}}]

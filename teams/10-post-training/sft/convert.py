@@ -45,11 +45,19 @@ from typing import Callable, Iterable, Iterator
 TEAM = Path(__file__).resolve().parents[1]
 LICENCE_TABLE = TEAM / "licences" / "licence_table.md"
 BYTES_READ = 0  # bytes fetched from the Hub by this process (progress reporting)
-REVISIONS: dict[str, str] = {}  # Hub dataset id -> commit sha to read (set by --revisions-json); unlisted ids read `main`
+REVISIONS: dict[str, str] = {}  # Hub dataset id -> commit sha to read (set by --revisions-json); an unlisted id is an error, never `main`
+SHA_RE = re.compile(r"[0-9a-f]{40}")
+
+
+class UnpinnedSourceError(ValueError):
+    """A source has no pinned Hub revision (PT-009): there is no default to main."""
 
 
 def hub_revision(dataset: str) -> str:
-    return REVISIONS.get(dataset, "main")
+    sha = REVISIONS.get(dataset)
+    if sha is None or not SHA_RE.fullmatch(sha):
+        raise UnpinnedSourceError(f"{dataset} has no pinned Hub revision (a 40-hex commit sha is required, not {sha!r}); there is no default to main")
+    return sha
 
 
 def _guard_bytes() -> None:
@@ -833,6 +841,10 @@ def convert(
     """
     meta = licence_row(set_id)
     check_allowed(meta)
+    try:
+        revision = hub_revision(meta["source"])
+    except UnpinnedSourceError as exc:
+        raise UnpinnedSourceError(f"{set_id}: {exc}; pass --revisions-json (datasets.<hub id>.sha, see sft_v1_worklist.py fetch-hf)") from None
     adapter, id_field, _, select, select_note = ADAPTERS[set_id]
     drop = team1_drop_ids(set_id)
     if codec is not None and tokenizer_path:
@@ -1003,6 +1015,7 @@ def convert(
 
     manifest = {
         **meta,
+        "hub_revision": revision,
         "rows_scanned": scanned,
         "rows_in": taken,
         "rows": written,
@@ -1351,7 +1364,7 @@ def main() -> None:
     manifest["input"] = where
     manifest["index_base"] = first
     if a.hf_file:
-        manifest["hub_revision"] = hub_revision(meta["source"]) if meta["source"] in REVISIONS else "unpinned (main at read time)"
+        manifest["hub_revision"] = hub_revision(meta["source"])
     manifest_path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({k: manifest[k] for k in ("set", "rows_in", "rows", "skipped", "effort", "content_sha256")}, ensure_ascii=False))
 

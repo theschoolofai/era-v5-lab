@@ -34,6 +34,7 @@ def _load(name: str, file: str):
 
 
 convert = _load("g10_convert_t", "convert.py")
+convert.REVISIONS.update({convert.licence_row(s)["source"]: "1" * 40 for s in convert.ADAPTERS})  # PT-009: every source is pinned explicitly (no default to main)
 records = _load("g10_records_t", "sft_v1_records.py")
 worklist = _load("g10_worklist_t", "sft_v1_worklist.py")
 T = convert.T
@@ -213,10 +214,9 @@ def test_convert_reads_the_pinned_revision(monkeypatch):
     monkeypatch.setattr(convert, "REVISIONS", {"org/repo": "a" * 40})
     with pytest.raises(Boom):
         list(convert._one_file_rows("org/repo", "data/x.jsonl", 0, 1))
-    with pytest.raises(Boom):
+    with pytest.raises(convert.UnpinnedSourceError):   # PT-009: an unlisted id is an error, it does not read main
         list(convert._one_file_rows("other/repo", "data/x.jsonl", 0, 1))
-    assert seen[0] == f"https://huggingface.co/datasets/org/repo/resolve/{'a' * 40}/data/x.jsonl"
-    assert seen[1].endswith("/other/repo/resolve/main/data/x.jsonl")
+    assert seen == [f"https://huggingface.co/datasets/org/repo/resolve/{'a' * 40}/data/x.jsonl"]
 
 
 def test_hub_byte_guard_stops_a_run(monkeypatch):

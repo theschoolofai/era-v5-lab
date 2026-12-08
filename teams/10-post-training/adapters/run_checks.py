@@ -491,6 +491,7 @@ def _():
         conv = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(conv)
         import env_identity as ei
+        conv.REVISIONS.update({conv.licence_row(s_)["source"]: "1" * 40 for s_ in conv.ADAPTERS})   # PT-009: pinned explicitly
     finally:
         sys.path.remove(str(d))
     traj = [{"role": "user", "content": "fix"}, {"role": "assistant", "content": "ok"}]
