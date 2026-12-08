@@ -916,7 +916,7 @@ def _fake_dictionary(root, tok_json, vocab, eos):
 
 class StandInEncoder:
     """tokenize_stage.UnitTokenizer without the Rust process: the ids of the test BPE and the EOS, the same call surface the writer and the verifier use."""
-    def __init__(self, dictionary, threads=8, binary=None, eos=True, log_path=None, max_batch_bytes=64 << 20, selfcheck=True, rt_check=False):
+    def __init__(self, dictionary, threads=8, binary=None, eos=True, log_path=None, max_batch_bytes=64 << 20, selfcheck=True, rt_check=False, max_doc_bytes=None):
         from tokenizers import Tokenizer
         self.d, self.binary, self.eos = dictionary, str(binary), eos
         self.tok = Tokenizer.from_file(str(dictionary.tokenizer_path))
