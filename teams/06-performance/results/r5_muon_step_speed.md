@@ -83,7 +83,7 @@ Re-time with `optim.muon_no_head=true`: `head.weight` routed to AdamW, same as t
 
 Config: n_embd=4096, 8 layers, 12 experts, bf16, `optim.name=muon`, `optim.muon_no_head=true`.  
 Seeds: 1234, 4321.  
-Result sha256: `ff29ba7f772c6ac6c561c26ae77d7d8608942477109dabbb511f3d2b0697a703`
+Result sha256: `a55396e86d72c260976a11641e3d67a40251e330c66934594a1ed9fbb1b1e42f`
 
 ## Reproduce
 
