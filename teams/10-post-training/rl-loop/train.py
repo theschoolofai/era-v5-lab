@@ -108,6 +108,7 @@ import collections
 import contextlib
 import copy
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -132,6 +133,7 @@ import rl_guards  # noqa: E402
 import heldout  # noqa: E402
 import lora_sync_guard  # noqa: E402
 import quant_objective  # noqa: E402
+import retry_ledger  # noqa: E402
 import quant_rollout  # noqa: E402
 import rollout  # noqa: E402
 import rollout_check  # noqa: E402
@@ -320,7 +322,7 @@ def stdio_task(tcfg: dict, tokenizer, pool=None):
             for result, bucket in zip(results, buckets):
                 # "timeout on a test" is a candidate timeout (a model outcome); exactly "timeout" is the outer runner deadline.
                 if bucket in ("runner_failure", "outer_timeout"):
-                    raise RuntimeError(f"stdio verifier runner failed: {result.get('reason', 'unknown reason')}")
+                    raise StdioRunnerFailure(f"stdio verifier runner failed: {result.get('reason', 'unknown reason')}")
         return results, buckets
 
     if require_verifier:
@@ -349,6 +351,11 @@ def stdio_task(tcfg: dict, tokenizer, pool=None):
             return [float(r["reward"]) for r in res]
         task.batch_reward = batch_reward
     return task
+
+
+class StdioRunnerFailure(RuntimeError):
+    """The scorer failed, not the model: the one failure the retry path re-scores (RL-14)."""
+    infrastructure = True
 
 
 _REWARD_MODULE = None
@@ -1530,6 +1537,18 @@ def train(cfg: dict) -> dict:
     fail_on_lost = bool(t.get("fail_on_lost_update", not dt_cfg))
     min_stored = float(t.get("min_stored_update_ratio", 0.5))
     reward_workers = int(t.get("reward_workers", 1))
+    retry_cap = int(t.get("retry_attempts", 1))          # RL-14: attempts per sample when the scorer (not the model) fails; 1 = no retry
+    ledger = retry_ledger.RetryLedger(retry_cap)
+    if retry_cap > 1 and reward_workers > 1:
+        raise ValueError("train.retry_attempts > 1 is wired for reward_workers 1 only (the pooled scorer is retried by its own pool)")
+    raw_reward = task.reward                              # the training groups retry through score_group; evaluation and screening through this wrapper
+    if retry_cap > 1:
+        eval_calls = itertools.count()
+
+        def task_reward_with_retry(p, c):
+            return retry_ledger.score_group(ledger, f"eval:{next(eval_calls)}", "eval", "unknown", [c], lambda c_: raw_reward(p, c_))[0]
+
+        task.reward = task_reward_with_retry
     log_routing = bool(t.get("routing_log", False)) and bool(routing.router_modules(model))
     t5rr, rr_copy = None, {}
     if route_replay:
@@ -1866,6 +1885,11 @@ def train(cfg: dict) -> dict:
         for gi, (p, r) in enumerate(zip(batch, rolls)):
             if reward_workers > 1:
                 rewards = torch.tensor(flat[gi * k:(gi + 1) * k])
+            elif retry_cap > 1:   # RL-14: an infrastructure failure is re-scored up to the cap; model failures are final
+                rewards = torch.tensor(retry_ledger.score_group(
+                    ledger, str(getattr(task, "_items", {}).get(tuple(p), gi)), sub_fn(p) if sub_fn is not None else "unknown",
+                    getattr(task, "language_of", lambda _p: "unknown")(p),
+                    [row[m].tolist() for row, m in zip(r.seq[:, len(p):], r.cmask)], lambda c, p=p: raw_reward(p, c)))
             else:
                 rewards = torch.tensor([task.reward(p, row[m].tolist()) for row, m in zip(r.seq[:, len(p):], r.cmask)])
             rewards_all += rewards.tolist()
@@ -2124,6 +2148,8 @@ def train(cfg: dict) -> dict:
                "seconds": round(prior_s + time.time() - start, 1)}
         if step_reasons is not None:
             rec["reasons"] = step_reasons
+        if retry_cap > 1:   # the audit by (source, language): attempts, retries, failures and capped tasks so far
+            rec["retry_audit"] = {f"{s}|{l}": v for (s, l), v in sorted(ledger.audit().items())}
         if subgroups:
             rec["subgroups"] = dict(sorted(subgroups.items()))
         rec.update(quant_rec)

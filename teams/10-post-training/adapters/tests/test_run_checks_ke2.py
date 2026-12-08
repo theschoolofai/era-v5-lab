@@ -33,7 +33,7 @@ def test_all_27_checks_are_registered():
     assert [i for i in IDS if i not in rc.CHECKS] == [] and len(IDS) == 27
 
 
-REAL = ["PACK-01", "PACK-02", "PACK-04", "RL-01", "RL-02", "RL-05", "RL-08", "RL-09", "RL-10", "RL-12", "RL-15", "RL-17"]
+REAL = ["PACK-01", "PACK-02", "PACK-04", "RL-01", "RL-02", "RL-05", "RL-08", "RL-09", "RL-10", "RL-12", "RL-14", "RL-15", "RL-17"]
 
 
 @pytest.mark.parametrize("cid", REAL)
@@ -44,7 +44,7 @@ def test_real_repo_checks_pass_without_any_flag(cid):
 
 
 MISSING = {"PACK-03": "state-reset", "RL-03": "Math-v2", "RL-06": "per-segment", "RL-07": "observation span",
-           "RL-14": "RetryLedger", "LOAD-03": "epoch_accounting"}
+           "LOAD-03": "epoch_accounting"}
 
 
 @pytest.mark.parametrize("cid,piece", sorted(MISSING.items()))
@@ -222,3 +222,9 @@ def test_rl_02_fails_when_the_classifier_scores_infrastructure_or_loses_an_outco
     monkeypatch.setattr(importlib.util, "spec_from_file_location", patched)
     st, ev = run("RL-02")
     assert st == "FAIL" and "infrastructure" in ev
+
+
+def test_rl_14_fails_when_retries_rewrite_the_original_group(monkeypatch):
+    import retry_ledger
+    monkeypatch.setattr(retry_ledger.RetryLedger, "original_group", lambda self, task: [r["reward"] for r in self.rows if r["task"] == task and r["reward"] is not None][-4:])
+    assert run("RL-14")[0] == "FAIL"

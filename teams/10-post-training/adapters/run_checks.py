@@ -975,7 +975,49 @@ def _():
 
 @check("RL-14")
 def _():
-    return missing("RetryLedger: a retry or resample path with an attempt cap and a per-source, task and language audit ledger that keeps failed responses in the group statistics")
+    _rl_path()
+    try:
+        import retry_ledger as rl  # noqa: PLC0415
+    except ImportError:
+        return missing("rl-loop/retry_ledger.py: RetryLedger and score_group (a retry path with an attempt cap and a per-source, task and language audit)")
+
+    class Infra(RuntimeError):
+        infrastructure = True
+
+    L = rl.RetryLedger(attempt_cap=2)
+    for s_, (o, r) in enumerate([("correct", 1.0), ("incorrect", 0.0), ("incorrect", 0.0), ("timeout", 0.0)]):
+        L.record("t1", "src_a", "hi", 0, s_, o, r)
+    orig_mean = sum(L.original_group("t1")) / 4
+    retry_ok = L.should_retry("t1")
+    for s_ in range(4):
+        L.record("t1", "src_a", "hi", 1, s_, "correct", 1.0)           # every retry succeeds
+    after_mean = sum(L.original_group("t1")) / 4
+    capped = not L.should_retry("t1")
+    for s_ in range(4):
+        L.record("t2", "src_b", "en", 0, s_, "incorrect", 0.0)
+    a = L.audit()
+    audit_ok = a[("src_a", "hi")] == {"attempts": 8, "retries": 4, "failed": 3, "tasks": 1, "capped_tasks": 1} and a[("src_b", "en")]["retries"] == 0
+    # the path itself: a model failure is final, an infrastructure failure is re-scored, and past the cap it raises (never 0)
+    seen = {"n": 0}
+
+    def flaky(x):
+        seen["n"] += 1
+        if x == 1 and seen["n"] < 3:
+            raise Infra("down")
+        return 0.0 if x == 0 else 1.0
+
+    L2 = rl.RetryLedger(3)
+    got = rl.score_group(L2, "t", "s", "hi", [0, 1], flaky)
+    retried = [r["attempt"] for r in L2.rows if r["sample"] == 1] == [0, 1] and got == [0.0, 1.0] and not [r for r in L2.rows if r["sample"] == 0 and r["attempt"]]
+    try:
+        rl.score_group(rl.RetryLedger(2), "t", "s", "hi", [0], lambda x: (_ for _ in ()).throw(Infra("down")))
+        exhausted = False
+    except rl.RetryExhausted:
+        exhausted = True
+    ok = orig_mean == 0.25 == after_mean and retry_ok and capped and audit_ok and retried and exhausted
+    return ("PASS" if ok else "FAIL", f"rl-loop/retry_ledger: original group of t1 = [1,0,0,0] mean {orig_mean}; after 4 successful retries its original statistics are {after_mean} so failures stay represented; "
+                                      f"attempt cap 2 stops a third attempt ({capped}); audit by (source, language) {a}; a model failure is final and an infrastructure failure is re-scored ({retried}); "
+                                      f"past the cap it raises instead of scoring 0 ({exhausted}). train.py calls score_group when train.retry_attempts > 1 (linked proof)")
 
 
 @check("RL-15")
@@ -1197,6 +1239,7 @@ LINKED_PROOF: dict[str, tuple[str, str]] = {
     "SFT-01": ("small-model-cpu", "sft/test_native_path.py::test_a_persisted_record_goes_through_the_collator_and_one_optimizer_step"),
     "DATA-01": ("small-model-cpu", "sft/test_when2call.py::test_pinned_rows_through_record_readback_collator_and_one_optimizer_step"),
     "RL-02": ("fake-backend", "rl-loop/test_reason_bucket.py::test_reason_bucket_uses_the_classifier"),
+    "RL-14": ("small-model-cpu", "rl-loop/test_retry_ledger.py::test_the_trainer_rescored_infrastructure_failures_and_wrote_the_audit"),
 }
 
 
