@@ -143,6 +143,12 @@ class LocalStore:
         p = self._p(key)
         return p.stat().st_size, sha256_file(p)
 
+    def identity(self, key):
+        """A cheap strong identity of the stored file (no read of its bytes): it changes when the file is replaced or touched
+        (V2-LD-010 receipts). FileNotFoundError when the key is gone."""
+        st = self._p(key).stat()
+        return [st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino]
+
     # conditional writes, for the part claims. The etag of an object is the sha256 of its stored bytes. put_json_if_absent
     # and replace_json_if return the new etag (a non-empty string) when they wrote, and False when the condition failed.
     def get_json_etag(self, key):
@@ -253,6 +259,11 @@ class S3Store:
         h = self.s3.head_object(Bucket=self.bucket, Key=self._k(key), ChecksumMode="ENABLED")
         checksum = h.get("ChecksumSHA256") or ""
         return int(h["ContentLength"]), (base64.b64decode(checksum).hex() if checksum else "")
+
+    def identity(self, key):
+        """None: S3 has no free identity (a HEAD is the request stat() makes). Objects are written once under their own attempt prefix and
+        never replaced, so a receipt is trusted for its ttl (V2-LD-010)."""
+        return None
 
     # conditional writes, for the part claims (S3 conditional writes: If-None-Match and If-Match on a PUT)
     @staticmethod
@@ -1375,7 +1386,7 @@ def done_record(out, script_commit, expected=None):
 
 
 # ---- completion identity (LD-002) ---------------------------------------------------------------------------------
-IDENTITY_SCHEMA = "part-identity-v1"
+IDENTITY_SCHEMA = "part-identity-v2"  # v2 (V2-LD-001): the code that ran is a component
 PERF_FLAGS = ("--threads", "--workers", "--jobs", "--num-workers", "--processes")  # change the speed, not the output
 IDENTITY_FILE_LIMIT = 64 << 20  # a script or config is hashed; a bigger file (the encoder binary) is named by its size, and its pin is in `pins`
 
@@ -1474,24 +1485,110 @@ def _stage_identity(st, cache):
     return {"name": st["name"], "cmd": out}
 
 
-def part_identity(part, stages, upload, skip=(), pins=None, cache=None):
+BUNDLE_SUFFIXES = (".py", ".sh", ".json")
+
+
+def code_bundle_digest(root=HERE):
+    """sha256 over the relative path and content hash of every .py, .sh and .json file under `root`, except tests (test_*.py,
+    tests/), stage lists (stages_*.json, named on the command line and hashed there) and caches. The same code at another path
+    gives the same digest. A worker computes it ONCE at start, not per part (V2-LD-001)."""
+    root = Path(root).resolve()
+    rows = []
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root)
+        if (not p.is_file() or p.suffix not in BUNDLE_SUFFIXES or "__pycache__" in rel.parts or "tests" in rel.parts
+                or p.name.startswith(("test_", "stages_"))):
+            continue
+        rows.append([rel.as_posix(), sha256_file(p)])
+    return _sha_obj(rows)
+
+
+def part_identity(part, stages, upload, skip=(), pins=None, cache=None, code=None):
     """(fingerprint, components) of the work a done marker stands for (LD-002). components: the queue entry (source URL with
     its revision, file bytes and sha256, row groups or byte piece, pack, split, claim file, shard block), the stages (names
     and commands, with the content hash of every script, config and dictionary they name), the upload and skip lists, and
-    the run's pins. The fingerprint is the sha256 of the canonical JSON of the components, each component also kept as its
-    own digest so a refusal can name what changed."""
+    the run's pins, and `code` (V2-LD-001): what names the code that ran beyond the files on the command line, i.e. the
+    verified script commit and the digest of this folder's code bundle (code_bundle_digest), so a change in a module a stage
+    imports changes the identity. The fingerprint is the sha256 of the canonical JSON of the components, each component
+    also kept as its own digest so a refusal can name what changed."""
     cache = {} if cache is None else cache
     comp = {"schema": IDENTITY_SCHEMA, "part": _sha_obj(part),
             "stages": _sha_obj([_stage_identity(st, cache) for st in stages]),
             "upload": _sha_obj(sorted(upload)), "skip": _sha_obj(sorted(skip or ())),
-            "pins": _sha_obj(dict(sorted((pins or {}).items())))}
+            "pins": _sha_obj(dict(sorted((pins or {}).items()))), "code": _sha_obj(code)}
     return _sha_obj(comp), comp
 
 
-def done_problems(store, marker, fingerprint, components, accept_unfingerprinted=False):
+DEFAULT_VERIFY_TTL = 3600  # s a node-local verification receipt is trusted (V2-LD-010)
+
+
+class VerifiedReceipts:
+    """Node-local receipts of verified completions (V2-LD-010). Every worker used to read back every completed object at
+    restart: W workers and N objects cost W*N stat() calls and, for a local store, W full hashes of every byte. A receipt
+    <dir>/<store hash>/<part>.json is written by the first worker that verifies a part and holds {fingerprint, the marker's
+    outputs, the store's identity of each object, the time}. Workers on a node share the folder (default: next to the work
+    folders); one process verifies a part at a time (an flock), the others wait and then read the receipt. A receipt is used only
+    when the part's fingerprint and listed outputs are the same, it is younger than `ttl`, and the store's identity of every
+    object is unchanged (a local file: size, mtime, ctime, inode; S3 gives none, so only the ttl bounds the trust there).
+    A changed or missing object, an expired receipt or ttl 0 (--reverify) means the full read-back, as before. Integrity checks
+    are not removed: they run once per node and ttl, and again on every change the store can show."""
+
+    def __init__(self, folder, store, ttl=DEFAULT_VERIFY_TTL, clock=time.time):
+        self.store, self.ttl, self.clock = store, float(ttl), clock
+        self.dir = Path(folder) / hashlib.sha256(str(getattr(store, "spec", "")).encode()).hexdigest()[:16]
+
+    @contextlib.contextmanager
+    def guard(self, part):
+        """One verifier per part on this node. Without flock (not POSIX) there is no coordination, only the receipts."""
+        self.dir.mkdir(parents=True, exist_ok=True)
+        try:
+            import fcntl
+        except ImportError:
+            yield
+            return
+        with open(self.dir / f"{part}.lock", "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(f, fcntl.LOCK_UN)
+
+    @staticmethod
+    def _outs(marker):
+        return [[o.get("key"), o.get("bytes"), o.get("sha256")] for o in (marker.get("outputs") or [])]
+
+    def valid(self, part, marker, fingerprint):
+        if self.ttl <= 0:
+            return False
+        try:
+            r = json.loads((self.dir / f"{part}.json").read_text(encoding="utf-8"))
+            if r.get("fingerprint") != fingerprint or r.get("outputs") != self._outs(marker) or self.clock() - r["at"] >= self.ttl:
+                return False
+            ident = getattr(self.store, "identity", None)
+            for (key, _, _), have in zip(r["outputs"], r["identity"]):
+                if ident is not None and ident(key) != have:
+                    return False
+            return len(r["identity"]) == len(r["outputs"])
+        except Exception:  # no receipt, a damaged one, or an object that is gone: verify in full
+            return False
+
+    def write(self, part, marker, fingerprint):
+        ident = getattr(self.store, "identity", None)
+        try:
+            r = {"part": part, "fingerprint": fingerprint, "outputs": self._outs(marker), "at": self.clock(),
+                 "identity": [ident(o[0]) if ident is not None else None for o in self._outs(marker)]}
+            tmp = self.dir / f"{part}.json.tmp{os.getpid()}"
+            tmp.write_text(json.dumps(r, sort_keys=True), encoding="utf-8")
+            tmp.replace(self.dir / f"{part}.json")  # a reader sees the old or the new receipt, never half of one
+        except OSError:
+            pass  # no receipt: the next worker verifies again; nothing else depends on it
+
+
+def done_problems(store, marker, fingerprint, components, accept_unfingerprinted=False, receipts=None):
     """Why a done marker cannot be reused by this run, as a list of texts (empty: reuse it). A marker needs the same
     fingerprint, and every object it lists must be in the store with the listed size and sha256 (the store's own
-    checksum when it keeps one)."""
+    checksum when it keeps one). With `receipts` (VerifiedReceipts), the read-back of the outputs is done once per node and
+    ttl: the first caller verifies under the part's lock and writes the receipt, the others reuse it (V2-LD-010)."""
     bad = []
     if not isinstance(marker, dict) or "fingerprint" not in marker:
         if not accept_unfingerprinted:
@@ -1500,6 +1597,23 @@ def done_problems(store, marker, fingerprint, components, accept_unfingerprinted
         old = marker.get("identity") or {}
         names = sorted(k for k in components if old.get(k) != components[k]) or ["identity"]
         bad.append("fingerprint differs: " + ", ".join(names) + " changed")
+    if bad or receipts is None or not isinstance(marker, dict):
+        return bad + _output_problems(store, marker)
+    part = marker.get("part")
+    if not isinstance(part, str):
+        return _output_problems(store, marker)
+    with receipts.guard(part):
+        if receipts.valid(part, marker, fingerprint):
+            return []
+        bad = _output_problems(store, marker)
+        if not bad:
+            receipts.write(part, marker, fingerprint)
+    return bad
+
+
+def _output_problems(store, marker):
+    """Why an output of a done marker cannot be read back as listed: the full per-object check (store.stat)."""
+    bad = []
     for o in (marker.get("outputs") or []) if isinstance(marker, dict) else []:
         try:
             size, sha = store.stat(o["key"])
@@ -1800,7 +1914,8 @@ def run(queue_path, store, stages, work, **kw):
 def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record, skip=None, fetcher=fetch,
                 idle_shutdown=DEFAULT_IDLE_SHUTDOWN, poll=30, on_idle=None, clock=time.monotonic, sleep=time.sleep, log=print,
                 worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None,
-                expected=None, accept_unfingerprinted_done=False, admission=None, pilot_ledger=None, _run_id=None, _locks=None):
+                expected=None, accept_unfingerprinted_done=False, admission=None, pilot_ledger=None, code=None, verify_dir=None,
+                verify_ttl=DEFAULT_VERIFY_TTL, _run_id=None, _locks=None):
     """Process every part of the queue that has no done marker, then wait for new parts; stop after idle_shutdown
     seconds with nothing to do. A part is claimed (claims/<part>.json) before its download; a part claimed by another
     worker is skipped and looked at again on the next pass. A part whose download fails is put back and tried again
@@ -1829,7 +1944,8 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
     LD-001/LD-002: a part's objects go to out/<part>/<attempt>/..., where the attempt is this process's run id plus the
     part's attempt number, so no attempt writes a key another attempt's completion refers to; the done marker is created
     with put-if-absent (one winner; a stale worker's attempt stays unreferenced, PartCommitted) and carries the part's
-    fingerprint (part_identity: source, stages and the code and configs they name, upload lists, pins), its identity
+    fingerprint (part_identity: source, stages and the code and configs they name, upload lists, pins, and `code`: the script
+    commit and the code bundle digest main() passes, V2-LD-001), its identity
     components and the attempt. A done marker is reused only with the same fingerprint and every listed object present
     with its bytes and sha256, checked once per part and run (StoreIdentityRefused otherwise); a marker with no
     fingerprint (written before this) is refused unless `accept_unfingerprinted_done`, which reuses it unverified."""
@@ -1858,6 +1974,7 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
     counts = Counts(done=0, failed=0, claimed_elsewhere=0,
                     skipped=sum(1 for p in read_queue(queue_path) if store.exists(f"done/{p['part']}.json")))
     failed, tries, claim_errors = set(), {}, {}
+    receipts = VerifiedReceipts(verify_dir if verify_dir is not None else work.parent / ".verified", store, verify_ttl)
     reusable = set()  # parts whose done marker has the expected pins and this run's fingerprint, objects checked (once)
     idle_since = None
     with Heartbeat(claims, claims.ttl / 4, log), ThreadPoolExecutor(max_workers=1) as pool:
@@ -1874,7 +1991,7 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
             todo, stale, unusable = [], [], []
             ident = {}  # part -> (fingerprint, components), this pass
             for p in queue:
-                ident[p["part"]] = part_identity(p, stages, upload, skip, expected, fp_cache)
+                ident[p["part"]] = part_identity(p, stages, upload, skip, expected, fp_cache, code)
                 claims.fingerprints[p["part"]] = ident[p["part"]][0]
             for p in queue:
                 if p["part"] in failed:
@@ -1886,7 +2003,7 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                         if bad:
                             stale.append(f"{p['part']} ({bad})")
                         else:
-                            why = done_problems(store, marker, *ident[p["part"]], accept_unfingerprinted_done)  # LD-002
+                            why = done_problems(store, marker, *ident[p["part"]], accept_unfingerprinted_done, receipts)  # LD-002, V2-LD-010
                             if why:
                                 unusable.append(f"{p['part']} ({'; '.join(why)})")
                             else:
@@ -2194,6 +2311,9 @@ def main(argv=None):
                    "(default: this git checkout's HEAD; refused when a tracked file has changes that are not committed)")
     r.add_argument("--accept-unfingerprinted-done", action="store_true", help="reuse done markers that carry no fingerprint (written "
                    "before completion identity was recorded) without checking their source and stages; their output objects are still read back and checked")
+    r.add_argument("--verify-ttl", type=float, default=DEFAULT_VERIFY_TTL, help="seconds a node-local verification receipt of a completed part is "
+                   "trusted at restart (default 3600): workers on a node check each completed part's objects once, not once per worker")
+    r.add_argument("--reverify", action="store_true", help="ignore the verification receipts: read every completed object back at start")
     r.add_argument("--dry-run", action="store_true")
     r.add_argument("--show-commands", action="store_true", help="with --dry-run: also print every stage command for every part, with the folders filled in")
     a = ap.parse_args(argv)
@@ -2280,7 +2400,9 @@ def main(argv=None):
               "must be run again.)", file=sys.stderr)
     t0 = time.time()
     try:
-        c = run(a.queue, open_store(a.store), stages, a.work, worker_class=a.worker_class, upload=upload, skip=skip,
+        code = {"commit": commit, "bundle": code_bundle_digest()}  # once per worker (V2-LD-001)
+        c = run(a.queue, open_store(a.store), stages, a.work, worker_class=a.worker_class, upload=upload, skip=skip, code=code,
+                verify_ttl=0 if a.reverify else a.verify_ttl,
                 record=lambda out: done_record(out, commit, expected), idle_shutdown=a.idle_shutdown, poll=a.poll, on_idle=a.on_idle, worker_id=a.worker_id,
                 claim_ttl=a.claim_ttl, part_retries=a.part_retries, download_attempts=a.download_attempts,
                 expected=expected, accept_unfingerprinted_done=a.accept_unfingerprinted_done, admission=manifest, pilot_ledger=a.pilot_ledger)

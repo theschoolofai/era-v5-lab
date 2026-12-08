@@ -253,13 +253,62 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
                  dictionary_sha256=dictionary_sha256, encoder_sha256=encoder)
 
 
-def find_manifests(roots) -> list:
-    """Every `<pack>-<split>-<6 digits>.json` under the roots (quality reports and summaries are not matched)."""
+def _store_layout():
+    """01-data-a/pipeline/store_layout.py: how a synced store says which attempt folder of a part is committed (done/<part>.json). The loader
+    loads that one module by path, so it takes the committed view from the same code as reconcile_drop_list.store_roots (V2-LD-004)."""
+    import importlib.util
+    path = Path(__file__).resolve().parents[3] / "01-data-a" / "pipeline" / "store_layout.py"
+    spec = importlib.util.spec_from_file_location("_axiom_store_layout", path)
+    if not path.is_file() or spec is None:
+        raise FileNotFoundError(f"{path} is missing: the loader cannot tell which attempt folders of a store are committed")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def committed_roots(roots) -> list:
+    """The folders to read for `roots`. A synced store (done/ with markers) becomes the committed upload folder of each done part, so a
+    partial or losing attempt next to it is never read. A raw out/ tree with several attempt folders and no done/ is refused (it cannot be
+    told which attempt won). Any other folder is read as it is. V2-LD-004."""
+    sl = None
     out = []
     for root in [roots] if isinstance(roots, (str, Path)) else roots:
         root = Path(root).expanduser()
         if not root.is_dir():
             raise FileNotFoundError(f"shard root {root} is not a directory")
+        sl = sl or _store_layout()
+        if sl.is_store(root):
+            found, problems = sl.committed_roots(root)
+            if problems:
+                raise ValueError(f"store {root}: " + "; ".join(problems[:5]) + (f"; and {len(problems) - 5} more" if len(problems) > 5 else ""))
+            out += found
+            continue
+        attempts = sl.attempt_folders(root)
+        if attempts:
+            raise ValueError(
+                f"{root} holds attempt folders ({', '.join(str(a.relative_to(root)) for a in attempts[:3])}, ...) and no done/ markers, so it cannot be "
+                "told which attempt is committed: an orphan or losing attempt would be read next to the winner. Point at the synced store root (the "
+                "folder with done/ and out/), or at the committed folders from reconcile_drop_list.store_roots(store)")
+        out.append(root)
+    return out
+
+
+def catalog_of_roots(roots):
+    """sha256 of the committed catalog (done markers' outputs) when `roots` is one synced store, the sha256 of the sorted list of those
+    digests for several stores, None when no root is a store. The token ledger prints the same value for the same store."""
+    sl = _store_layout()
+    digests = sorted(sl.committed_catalog_sha256(r) for r in ([roots] if isinstance(roots, (str, Path)) else roots)
+                     if sl.is_store(Path(r).expanduser()))
+    if not digests:
+        return None
+    return digests[0] if len(digests) == 1 else hashlib.sha256("\n".join(digests).encode()).hexdigest()
+
+
+def find_manifests(roots) -> list:
+    """Every `<pack>-<split>-<6 digits>.json` under the roots (quality reports and summaries are not matched). A synced store is read
+    through its committed folders only (committed_roots), a raw attempt tree is refused."""
+    out = []
+    for root in committed_roots(roots):
         out += [p for p in root.rglob("*.json") if SHARD_NAME.match(p.name)]
     return sorted(out)
 

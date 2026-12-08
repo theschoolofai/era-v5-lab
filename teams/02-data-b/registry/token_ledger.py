@@ -114,6 +114,18 @@ def read_manifests(store):
     return out
 
 
+def catalog_sha256(store):
+    """The committed catalog digest of a synced store, from the same function the training loader uses (01-data-a/pipeline/store_layout.py:
+    sha256 of every done marker's output keys, bytes and sha256), so a ledger number and a loader run name the same set of objects
+    (V2-LD-004). None when the folder has no done markers."""
+    import importlib.util
+    path = HERE.parent.parent / "01-data-a" / "pipeline" / "store_layout.py"
+    spec = importlib.util.spec_from_file_location("_axiom_store_layout", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.committed_catalog_sha256(store) if mod.is_store(store) else None
+
+
 def build(store, ledger_md, registry_csv=None, consumed=None, exposure=None):
     """The ledger of what the store holds. Splits stay apart: `total_tokens` is the TRAIN supply; validation and other splits
     are in `splits`. Supply is not consumption: `fraction_of_10T_supply` says how much of the cap the published train
@@ -155,7 +167,7 @@ def build(store, ledger_md, registry_csv=None, consumed=None, exposure=None):
            "stages": {s: {"tokens": t, "ceiling": ceil.get(s), "fraction_of_ceiling": (t / ceil[s]) if ceil.get(s) else None}
                       for s, t in sorted(by_stage.items())},
            "ceiling_total": total_cap, "fraction_of_10T_supply": total / total_cap if total_cap else None,
-           "padding_tokens_counted": 0}
+           "padding_tokens_counted": 0, "catalog_sha256": catalog_sha256(store)}
     if exposure is not None:
         led["exposure"] = exposure.totals()
         led["fraction_of_10T_processed"] = led["exposure"]["processed"] / total_cap if total_cap else None

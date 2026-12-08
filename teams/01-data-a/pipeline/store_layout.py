@@ -45,3 +45,55 @@ def upload_dir(store, pid):
         outputs = None
     prefix, layout, problems = committed_prefix(pid, outputs)
     return store / (prefix or f"out/{pid}"), layout, problems
+
+
+def is_store(folder):
+    """True for the root of a synced store: it has done/ with at least one done marker (V2-LD-004)."""
+    d = Path(folder) / "done"
+    return d.is_dir() and any(d.glob("*.json"))
+
+
+def committed_roots(store):
+    """(roots, problems): the committed upload folder of every done part of a synced store, sorted. problems are the done markers'
+    keys that name no single folder, and committed folders that are not in the store (an incomplete sync)."""
+    store = Path(store)
+    roots, problems = [], []
+    for marker in sorted((store / "done").glob("*.json")):
+        folder, _, p = upload_dir(store, marker.stem)
+        problems += p
+        if not folder.is_dir():
+            problems.append(f"{marker.stem}: the committed folder {folder.relative_to(store)} is not in the store")
+        else:
+            roots.append(folder)
+    return sorted(set(roots)), problems
+
+
+def committed_catalog_sha256(store):
+    """sha256 of the committed catalog of a synced store: one canonical JSON line per output object of every done marker (part, key,
+    bytes, sha256), sorted. The loader and the token ledger both print it, so a number can be traced to the same set of objects."""
+    import hashlib
+    lines = []
+    for marker in sorted((Path(store) / "done").glob("*.json")):
+        try:
+            outs = json.loads(marker.read_text(encoding="utf-8")).get("outputs") or []
+        except (OSError, ValueError, AttributeError):
+            outs = []
+        for o in outs:
+            lines.append(json.dumps({"part": marker.stem, "key": o.get("key"), "bytes": o.get("bytes"), "sha256": o.get("sha256")},
+                                    sort_keys=True, separators=(",", ":")))
+    return hashlib.sha256(("\n".join(sorted(lines)) + "\n").encode()).hexdigest()
+
+
+def attempt_folders(folder, limit=5):
+    """Attempt folders (out/<part>/<attempt>/) found directly in a raw, unsynced `out/` tree, with or without the leading out/: folders
+    no done marker has chosen between. [] for a committed folder or an ordinary shard folder."""
+    folder = Path(folder)
+    found = []
+    for base in (folder / "out", folder):
+        if not base.is_dir():
+            continue
+        for part in sorted(p for p in base.iterdir() if p.is_dir()):
+            found += [a for a in sorted(part.iterdir()) if a.is_dir() and ATTEMPT_DIR.fullmatch(a.name)]
+        if found:
+            break
+    return found[:limit] if limit else found
