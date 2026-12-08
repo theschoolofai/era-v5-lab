@@ -159,14 +159,53 @@ class G5ForBench(nn.Module):
 
 def apply_method(lm: nn.Module, method: str, args) -> dict:
     if method == "full":
+        import re  # noqa: PLC0415
         import router as g10_router  # noqa: PLC0415  rl-loop/router.py
         train_router = bool(getattr(args, "train_router", False))
-        for p in lm.parameters():
-            p.requires_grad_(True)
-        # the adapter froze the routers; full FT keeps them frozen unless --train-router asks (raises on no router)
-        frozen = [] if train_router else g10_router.freeze_router(lm)
-        return {"method": "full", "train_router": train_router, "frozen_router_params": frozen,
-                "trainable": sum(p.numel() for p in lm.parameters() if p.requires_grad)}
+        full_targets = getattr(args, "full_targets", None)
+        freeze_shared = bool(getattr(args, "freeze_shared_experts", False))
+        if full_targets is not None:
+            if train_router:
+                raise SystemExit("--train-router cannot be combined with --full-targets")
+            for p in lm.parameters():
+                p.requires_grad_(False)
+            matched_modules: list[str] = []
+            patterns = dtmask.TARGET_SETS[full_targets]
+            for mod_name, module in lm.named_modules():
+                if isinstance(module, nn.Linear) and dtmask.target_match(mod_name, patterns):
+                    module.weight.requires_grad_(True)
+                    if module.bias is not None:
+                        module.bias.requires_grad_(True)
+                    matched_modules.append(mod_name)
+            if not matched_modules:
+                raise ValueError(f"--full-targets {full_targets!r} matched 0 Linear modules")
+            frozen = g10_router.freeze_router(lm)
+        else:
+            for p in lm.parameters():
+                p.requires_grad_(True)
+            # the adapter froze the routers; full FT keeps them frozen unless --train-router asks (raises on no router)
+            frozen = [] if train_router else g10_router.freeze_router(lm)
+        frozen_shared: list[str] = []
+        if freeze_shared:
+            shared_re = re.compile(r"(?:^|\.)blocks\.\d+\.moe\.shared\.\d+\.")
+            for name, p in lm.named_parameters():
+                if shared_re.search(name):
+                    p.requires_grad_(False)
+                    frozen_shared.append(name)
+            if not frozen_shared:
+                raise ValueError("--freeze-shared-experts matched 0 shared-expert parameters")
+        trainable = sum(p.numel() for p in lm.parameters() if p.requires_grad)
+        if trainable == 0:
+            raise ValueError("apply_method('full') left 0 trainable parameters")
+        info = {"method": "full", "train_router": train_router, "frozen_router_params": frozen,
+                "trainable": trainable}
+        if full_targets is not None:
+            info["full_targets"] = full_targets
+            info["target_modules"] = len(matched_modules)
+        if freeze_shared:
+            info["freeze_shared_experts"] = True
+            info["frozen_shared_params"] = len(frozen_shared)
+        return info
     if method == "markers":
         for p in lm.parameters():
             p.requires_grad_(False)
@@ -722,6 +761,13 @@ _RESUME_FREE = ("out", "log_every", "save_every", "max_train_seconds", "optim_st
 # on the native route these name files whose bytes are bound by their own hash in the key (training rows, evaluation rows, held-out text and
 # its source map), so moving byte-identical files does not change the run; the legacy route keeps its key as it was
 _NATIVE_PATH_ARGS = ("train", "eval", "heldout", "heldout_sources")
+_RESUME_DEFAULT_OMIT = {
+    "muon_wd": 0.0,
+    "muon_ns_steps": 5,
+    "full_targets": None,
+    "freeze_shared_experts": False,
+    "shared_muon_lr": None,
+}
 
 
 def _file_sha(path) -> str | None:
@@ -738,7 +784,12 @@ def resume_key(args, spec: dict, base_model: nn.Module, native=None, receipt: di
         h.update(name.encode())
         h.update(t.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes())
     free = _RESUME_FREE + (_NATIVE_PATH_ARGS if native is not None else ())
-    return json.dumps({"args": {k: str(v) for k, v in sorted(vars(args).items()) if k not in free},
+    kept_args = {
+        k: str(v)
+        for k, v in sorted(vars(args).items())
+        if k not in free and not (k in _RESUME_DEFAULT_OMIT and v == _RESUME_DEFAULT_OMIT[k])
+    }
+    return json.dumps({"args": kept_args,
                        "train_sha256": stream_sha256(args.train),
                        "spec": spec, "base_state_sha256": h.hexdigest(),
                        **({"native": native.identity(), "receipt": receipt,
@@ -846,12 +897,21 @@ def _train(args) -> dict:
     marker_ids = [bundle.artifacts.tokenizer.token_to_id(render.T[n]) for n in MARKER_NAMES]
     if args.train_router and args.method != "full":
         raise SystemExit("--train-router applies to --method full only (LoRA, DT and markers never train the router)")
+    if getattr(args, "full_targets", None) is not None and args.method != "full":
+        raise SystemExit("--full-targets applies to --method full only")
+    if getattr(args, "freeze_shared_experts", False) and args.method != "full":
+        raise SystemExit("--freeze-shared-experts applies to --method full only")
+    if getattr(args, "shared_muon_lr", None) is not None:
+        if getattr(args, "optimizer", "adamw") != "hybrid_muon":
+            raise SystemExit("--shared-muon-lr requires --optimizer hybrid_muon")
+        if getattr(args, "freeze_shared_experts", False):
+            raise SystemExit("--shared-muon-lr cannot be combined with --freeze-shared-experts")
     method_info = apply_method(lm, args.method, args)
     marker_param = enable_head_rows(lm, marker_ids) if args.marker_rows else None
     if args.method == "markers" and marker_param is None:
         raise SystemExit("--method markers needs --marker-rows")
     if marker_param is not None:
-        if args.method == "full":
+        if args.method == "full" and getattr(args, "full_targets", None) is None:
             raise SystemExit("--marker-rows is a control for frozen methods; full FT already trains the head")
         if args.wd != 0:
             raise SystemExit("--marker-rows needs --wd 0")
@@ -888,6 +948,9 @@ def _train(args) -> dict:
         kind=opt_kind,
         lr=args.lr,
         muon_lr=getattr(args, "muon_lr", 6e-3),
+        muon_wd=getattr(args, "muon_wd", 0.0),
+        muon_ns_steps=getattr(args, "muon_ns_steps", 5),
+        shared_muon_lr=getattr(args, "shared_muon_lr", None),
         wd=args.wd,
         betas=(0.9, 0.95),
         eps=1e-8,
@@ -903,8 +966,12 @@ def _train(args) -> dict:
         watch_name, watch = "blocks.0.attn.q.lora_B", lm.blocks[0].attn.q.lora_B
     elif args.method == "markers":
         watch_name, watch = f"{ta.head_access(lm)['per_token_name']} (marker rows)", marker_param
-    else:
+    elif lm.blocks[0].attn.q.weight.requires_grad:
         watch_name, watch = "blocks.0.attn.q.weight", lm.blocks[0].attn.q.weight
+    else:
+        watch_name, watch = next(
+            (n, p) for n, p in lm.named_parameters() if p.requires_grad and p is not marker_param
+        )
     lm.train()
     rng = random.Random(args.seed)
     order: list[int] = []
@@ -1476,6 +1543,11 @@ def parse_args(argv=None):
     p.add_argument("--marker-rows", action="store_true")
     p.add_argument("--train-router", action="store_true",
                    help="full only: also train the MoE router weights (default: frozen, as in LoRA and DT)")
+    p.add_argument("--full-targets", default=None,
+                   choices=sorted(k for k in dtmask.TARGET_SETS if k.startswith("g5_")),
+                   help="full only: restrict trainable Linear matrices to a named G5 target set (e.g. g5_mlp or g5_routed_mlp)")
+    p.add_argument("--freeze-shared-experts", action="store_true",
+                   help="full only: freeze MoE shared-expert projections (blocks.*.moe.shared.*)")
     p.add_argument("--log-routing", action="store_true",
                    help="record per-layer routing on the eval probe before and after training (default off)")
     p.add_argument("--routing-rows", type=int, default=8, help="eval rows (first by id) for --log-routing")
@@ -1488,6 +1560,10 @@ def parse_args(argv=None):
     p.add_argument("--optimizer", default="adamw", choices=("adamw", "hybrid_muon"),
                    help="optimizer: adamw (default for dry run 2 parity) or shape-based hybrid_muon (TSAI 28 Nov)")
     p.add_argument("--muon-lr", type=float, default=6e-3, help="Muon peak lr when --optimizer hybrid_muon")
+    p.add_argument("--muon-wd", type=float, default=0.0, help="Decoupled Muon weight decay when --optimizer hybrid_muon")
+    p.add_argument("--muon-ns-steps", type=int, default=5, help="Newton-Schulz iterations when --optimizer hybrid_muon")
+    p.add_argument("--shared-muon-lr", type=float, default=None,
+                   help="optional Muon peak lr for MoE shared-expert 2D matrices when --optimizer hybrid_muon (zero extra state)")
     p.add_argument("--dt-gate-optim", default="adamw", choices=("shape", "adamw"),
                    help="for DT under hybrid_muon: shape routes 2D gates to Muon; adamw keeps gates on AdamW")
     p.add_argument("--optim-state-out", type=Path, default=None,
