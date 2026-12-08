@@ -99,12 +99,20 @@ def build_sft_g5_command(
     out_dir: str,
     device: str = "cuda",
 ) -> list[str]:
-    """Build the native capstone/sft_g5.py Muon command for one arm.
+    """Build the native capstone/sft_g5.py Muon command for standard LR-sweep arms (muon_wd=0.0, ns_steps=5).
 
-    All arms restrict trainable weights to the 408 g5_mlp 2D matrices on Muon (skip_zero_grad=True)
-    plus 9 --marker-rows at marker_lr=0.01, wd=0.0, evaluated at steps 61, 122, 183, 243.
-    Arms with muon_wd > 0 or ns_steps != 5 set those parameters on the Muon param group only.
+    The study ran against pinned sft_g5.py at commit 87666af3 (#1151, SHA-256 70d931fa...).
+    On current main (since #1535), --heldout also requires --eval-batch-tokens (included below).
+    Arms with muon_wd > 0 or ns_steps != 5 are NOT directly runnable from sft_g5.py CLI alone because
+    sft_g5.py exposes no --muon-wd or --muon-ns-steps flags and hybrid_optim.py:273 hardcodes
+    weight_decay=0.0 and ns_steps=5; those two ablations require an external wrapper calling
+    hybrid_optim.Muon(..., weight_decay=muon_wd, ns_steps=ns_steps, skip_zero_grad=True).
     """
+    if cfg["muon_wd"] != 0.0 or cfg["ns_steps"] != 5:
+        raise ValueError(
+            f"{arm_name} requires Muon(weight_decay={cfg['muon_wd']}, ns_steps={cfg['ns_steps']}) "
+            "via an external wrapper and cannot be reproduced from sft_g5.py CLI alone"
+        )
     return [
         sys.executable,
         "teams/10-post-training/capstone/sft_g5.py",
@@ -113,6 +121,7 @@ def build_sft_g5_command(
         "--eval", eval_path,
         "--heldout", heldout_path,
         "--heldout-sources", heldout_sources,
+        "--eval-batch-tokens", "16384",
         "--out", str(Path(out_dir) / arm_name),
         "--device", device,
         "--method", "full",
@@ -155,6 +164,19 @@ def main() -> None:
     targets = [args.arm] if args.arm else list(MUON_ARMS.keys())
     for name in targets:
         cfg = MUON_ARMS[name]
+        print(
+            f"# {name} (muon_lr={cfg['muon_lr']}, muon_wd={cfg['muon_wd']}, "
+            f"ns_steps={cfg['ns_steps']}, seed={cfg['seed']}, checkpoints={list(CHECKPOINTS)})"
+        )
+        if cfg["muon_wd"] != 0.0 or cfg["ns_steps"] != 5:
+            print(
+                f"# NOT directly reproducible from sft_g5.py CLI alone: requires external wrapper calling "
+                f"hybrid_optim.Muon(lr={cfg['muon_lr']}, weight_decay={cfg['muon_wd']}, "
+                f"ns_steps={cfg['ns_steps']}, skip_zero_grad=True)"
+            )
+            if args.execute:
+                raise SystemExit(f"{name} cannot be executed via sft_g5.py CLI alone")
+            continue
         cmd = build_sft_g5_command(
             name,
             cfg,
@@ -165,10 +187,6 @@ def main() -> None:
             heldout_sources=args.heldout_sources,
             out_dir=args.out_dir,
             device=args.device,
-        )
-        print(
-            f"# {name} (muon_lr={cfg['muon_lr']}, muon_wd={cfg['muon_wd']}, "
-            f"ns_steps={cfg['ns_steps']}, seed={cfg['seed']}, checkpoints={list(CHECKPOINTS)})"
         )
         print(" ".join(shlex.quote(tok) for tok in cmd))
         if args.execute:
