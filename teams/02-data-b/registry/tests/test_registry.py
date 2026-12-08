@@ -81,4 +81,4 @@ def test_v3_the_registry_admission_columns_agree_with_the_real_admission_gate():
             files.setdefault(r["pack_id"], []).append(r)
     for ds, r in rows.items():
         for p in filter(None, r["admitted_packs"].split(";")):
-            admission.build(H / "source_registry_v1.csv", caps, files[p])           # raises AdmissionRefused if the two disagree
+            admission.build(H / "source_registry_v1.csv", caps, files[p], pilot_ledger_id="0" * 32)   # raises AdmissionRefused if the two disagree (a PILOT pack needs a ledger id since #1667)
