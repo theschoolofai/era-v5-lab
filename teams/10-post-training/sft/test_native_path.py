@@ -50,7 +50,7 @@ def ctx_encode(texts):
 
 
 def stub_codec():
-    return native.NativeCodec.from_encoder(ctx_encode, MK, provenance={"dictionary_sha256": "stub", "encoder_sha256": "stub"})
+    return native.NativeCodec.from_encoder(ctx_encode, MK, provenance={"dictionary_sha256": "stub", "encoder_sha256": "stub"}, vocab_size=2048)
 
 
 ROW = {"uuid": "r1", "tools": None,
@@ -125,7 +125,7 @@ def test_convert_uses_the_codec_and_never_loads_the_legacy_tokenizer(monkeypatch
     monkeypatch.setattr(tokenizers.Tokenizer, "from_file", staticmethod(lambda *a, **k: (_ for _ in ()).throw(AssertionError("legacy tokenizer loaded"))))
     codec = stub_codec()
     rows = [{"commit": "c7", "instruction": "Write add(a, b).", "response": "def add(a, b):\n    return a + b\n"}]
-    lines, manifest = convert.convert("sft-code-commitpackft", rows, None, None, codec=codec, max_len=400)
+    lines, manifest = convert.convert("sft-code-commitpackft", rows, None, None, codec=codec, max_len=400, no_heldout_registry=True)
     rec = json.loads(lines[0])
     text = rec["text"]
     assert rec["input_ids"] == [int(x) for x in codec.splicer.encode(text)]
@@ -242,14 +242,16 @@ def test_a_turn_count_that_does_not_match_the_messages_is_an_error():
 
 def test_convert_counts_a_row_whose_turns_do_not_match(monkeypatch):
     codec = stub_codec()
-    real = codec.splicer.encode_with_layout
+    real = codec.splicer.encode_layouts
 
-    def drop_a_turn(text, spans):
-        ids, mask, segs = real(text, spans)
-        cut = [i for i, s in enumerate(segs) if s[0] == "marker" and s[1] == "<|im_end|>"][0]
-        return ids, mask, [s for i, s in enumerate(segs) if i != cut]      # the first turn loses its end marker
-    monkeypatch.setattr(codec.splicer, "encode_with_layout", drop_a_turn)
+    def drop_a_turn(items):
+        out = []
+        for ids, mask, segs in real(items):
+            cut = [i for i, s in enumerate(segs) if s[0] == "marker" and s[1] == "<|im_end|>"][0]
+            out.append((ids, mask, [s for i, s in enumerate(segs) if i != cut]))      # the first turn loses its end marker
+        return out
+    monkeypatch.setattr(codec.splicer, "encode_layouts", drop_a_turn)
     rows = [{"commit": "c", "instruction": "Write add(a, b).", "response": "def add(a, b):\n    return a + b\n"}]
-    lines, manifest = convert.convert("sft-code-commitpackft", rows, None, None, codec=codec, max_len=400)
+    lines, manifest = convert.convert("sft-code-commitpackft", rows, None, None, codec=codec, max_len=400, no_heldout_registry=True)
     assert lines == [] and manifest["rows"] == 0 and manifest["rows_in"] == 1
     assert manifest["skipped"] == {"rendered turns do not match the source messages": 1}

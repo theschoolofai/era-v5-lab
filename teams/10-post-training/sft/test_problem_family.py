@@ -54,7 +54,7 @@ def test_no_heldout_list_excludes_nothing_but_still_persists_the_family():
     assert len(lines) == 1 and manifest["skipped"] == {}
 
 
-@pytest.mark.parametrize("bad", ["pf:abc", "sha256:" + "a" * 64, "", 5, "pf:" + "A" * 20])
+@pytest.mark.parametrize("bad", ["pf:abc", "sha256:abc", "sha256:" + "A" * 64, "", 5, "pf:" + "A" * 20])
 def test_a_malformed_heldout_family_is_refused(bad):
     with pytest.raises(ValueError, match="held-out famil"):
         convert.convert("sft-code-commitpackft", [row(A)], None, None, heldout_families={bad})

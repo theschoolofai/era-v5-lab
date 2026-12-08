@@ -40,6 +40,7 @@ Config keys (paths are relative to the config file):
 from __future__ import annotations
 
 import copy
+import functools
 import hashlib
 import importlib
 import inspect
@@ -528,15 +529,16 @@ class Bundle:
     # chat format ---------------------------------------------------------------------------------
     def encode_generation_prefix(self, messages: list[dict], effort: str = "4k") -> list[int]:
         """G10 chat_template.jinja with add_generation_prompt=True, encoded with marker IDs kept."""
+        env = _load_template_env(Path(self.render_mod.__file__).parent)
         if self._template is None:
             # the serving environment (transformers / vLLM): plain jinja2 cannot render tool-call history
-            self._template = _load_template_env(Path(self.render_mod.__file__).parent).compile_template(
-                self.template_path.read_text(encoding="utf-8"))
-        # render.py rejects marker text inside content and must agree with the template on the closed transcript.
+            self._template = env.compile_template(self.template_path.read_text(encoding="utf-8"))
+        # PT-012: every render goes through render_template, the canonical wrapper (payload-marker check, normalised arguments and tool
+        # results), never the raw template. render.py must agree with it on the closed transcript.
         closed = self.render_mod.render(messages, effort=effort)
-        if self._template.render(messages=messages, effort=effort, add_generation_prompt=False) != closed:
+        if env.render_template(self._template, messages, effort=effort, add_generation_prompt=False) != closed:
             raise ValueError("chat_template.jinja and render.py disagree on this transcript")
-        text = self._template.render(messages=messages, effort=effort, add_generation_prompt=True)
+        text = env.render_template(self._template, messages, effort=effort, add_generation_prompt=True)
         if self.native is not None:  # the SFT codec: same dictionary, encoder and splicer as training data
             ids = self.native.encode(text)
         else:  # fixture and legacy route only: tokenizer JSON (build_policy_and_codec refuses it for a real run)
@@ -770,6 +772,7 @@ def require_learning_ready(result: Result) -> Bundle:
     return result.bundle
 
 
+@functools.lru_cache(maxsize=None)
 def _load_template_env(chat_format_dir: Path):
     import importlib.util  # noqa: PLC0415
     spec = importlib.util.spec_from_file_location("g10_template_env_adapter", chat_format_dir / "template_env.py")

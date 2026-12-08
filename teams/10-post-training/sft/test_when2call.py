@@ -60,7 +60,7 @@ def ctx_encode(texts):
 
 
 def codec():
-    return native.NativeCodec.from_encoder(ctx_encode, MK, provenance={"dictionary_sha256": "stub", "encoder_sha256": "stub"})
+    return native.NativeCodec.from_encoder(ctx_encode, MK, provenance={"dictionary_sha256": "stub", "encoder_sha256": "stub"}, vocab_size=2048)
 
 
 def test_the_fixture_header_pins_the_revision_and_the_rows_sha256():

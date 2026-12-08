@@ -84,7 +84,8 @@ def _():
     a = text.index(head) + len(head)
     ids, mask = s.encode_with_mask(text, [(a, a + len("ANS<|im_end|>"))])
     trained = int(mask.sum())
-    return ("PASS", f"trained {trained} tokens (ANS + im_end), context 0") if trained == 4 and mask[-1] == 0 else ("FAIL", f"trained {trained}")
+    return (("PASS", f"helper level: trained {trained} tokens (ANS + im_end), context 0, on a stub encoder (ids are positions); the native-codec, collator and optimizer-step proofs are separate tests, see linked_proof")
+            if trained == 4 and mask[-1] == 0 else ("FAIL", f"trained {trained}"))
 
 
 @check("SFT-05")
@@ -110,7 +111,7 @@ def _():
     try:
         pa.when2call_config("sft", "test", None)
     except ValueError:
-        return ("PASS", "When2Call refuses the default 'test' config; train_sft/train and train_pref/train only")
+        return ("PASS", "helper level: the When2Call config helper refuses the default 'test' config (train_sft/train and train_pref/train only); no shard, loader or training run is part of this check, see linked_proof")
     return ("FAIL", "accepted test config")
 
 
@@ -171,7 +172,7 @@ def _():
 @check("TOK-01")
 def _():
     """Template: sha256 of render.py + chat_template.jinja against protocol_pin.json. Dictionary and encoder: the pinned values are compared with the real files when
-    ARGS.dict_dir (MANIFEST.json dictionary_sha256) and ARGS.encoder (file sha256) are given; without them those two are not inspected and the check says so.
+    ARGS.dict_dir (Dictionary(verify=True): manifest digest plus every payload file) and ARGS.encoder (file sha256) are given; without them those two are not inspected and the check says so.
     A missing pin is NOT_RUN (create it with --init-pin, an explicit action); verification never writes."""
     import hashlib  # noqa: PLC0415
     root = HERE.parent / "chat-format"
@@ -188,9 +189,18 @@ def _():
     bad = [] if old.get("template_sha256") == h.hexdigest() else ["template_sha256"]
     inspected = ["template"]
     if getattr(ARGS, "dict_dir", None):
-        m = Path(ARGS.dict_dir) / "MANIFEST.json"
-        got = json.loads(m.read_text()).get("dictionary_sha256") if m.is_file() else None
         inspected.append("dictionary")
+        pipe = str(Path(__file__).resolve().parents[2] / "01-data-a" / "pipeline")
+        if pipe not in sys.path:
+            sys.path.insert(0, pipe)
+        try:
+            import tokenize_stage  # noqa: PLC0415
+        except ImportError as e:
+            return missing(f"tokenize_stage.py (needed to verify the dictionary payload files): {e}")
+        try:   # PT-011: the manifest digest AND the size and sha256 of every payload file, not the manifest's claim alone
+            got = tokenize_stage.Dictionary(str(ARGS.dict_dir), verify=True).sha
+        except tokenize_stage.DictionaryError as e:
+            return ("FAIL", f"dictionary not verified: {e}")
         if got != old.get("dictionary_sha256"):
             bad.append("dictionary_sha256")
     if getattr(ARGS, "encoder", None):
@@ -204,7 +214,7 @@ def _():
         return ("NOT_RUN", f"template matches the pin; not inspected: {[x for x in ('dictionary', 'encoder') if x not in inspected]} (pass --dict-dir and --encoder)")
     if not old.get("dictionary_sha256") or not old.get("encoder_sha256"):
         return ("NOT_RUN", "protocol_pin.json has an empty dictionary or encoder hash; fill it from the approved artifacts")
-    return ("PASS", "template, dictionary and encoder match protocol_pin.json")
+    return ("PASS", "template matches protocol_pin.json; dictionary verified file by file (manifest digest and every payload sha256) and matches; encoder file matches")
 
 
 @check("SFT-04")
@@ -1151,12 +1161,28 @@ ALL_IDS = ("TOK-01 TOK-02 TOK-03 TOK-04 TOK-05 TOK-06 TOK-07 TOK-08 TOK-09 SFT-0
            "DATA-05 DATA-06 SHARD-01 SHARD-02 SHARD-03 LOAD-01 LOAD-02 LOAD-03 LOAD-04 LOAD-05 LOAD-06 OPS-01 OPS-02 OPS-03").split()
 
 
+# PT-013: what each row actually executed. evidence_level is the level of the check's OWN run; a higher-level proof lives in a separate test
+# and is named in linked_proof ("<level>: <file>::<test>", relative to the post-training folder). A row not listed here is `helper`: a pure
+# function on synthetic or stub inputs. A level above `helper` needs a proof, and test_evidence_inventory.py checks that the test exists.
+EVIDENCE_LEVELS = ("helper", "fake-backend", "small-model-cpu", "native-encoder", "persisted-shards", "real-checkpoint", "gpu")
+OWN_LEVEL: dict[str, str] = {}
+LINKED_PROOF: dict[str, tuple[str, str]] = {
+    "SFT-01": ("small-model-cpu", "sft/test_native_path.py::test_a_persisted_record_goes_through_the_collator_and_one_optimizer_step"),
+    "DATA-01": ("small-model-cpu", "sft/test_when2call.py::test_pinned_rows_through_record_readback_collator_and_one_optimizer_step"),
+}
+
+
+def evidence_columns(cid: str) -> dict:
+    lvl, proof = LINKED_PROOF.get(cid, ("", ""))
+    return {"evidence_level": OWN_LEVEL.get(cid, "helper"), "linked_proof": f"{lvl}: {proof}" if proof else ""}
+
+
 def run_once() -> list[dict]:
     rows = []
     for cid in ALL_IDS:
         fn = CHECKS.get(cid)
         if fn is None:
-            rows.append({"check_id": cid, "status": "NOT_RUN", "evidence": "missing: no check script yet"})
+            rows.append({"check_id": cid, "status": "NOT_RUN", "evidence": "missing: no check script yet", **evidence_columns(cid)})
             continue
         try:
             st, ev = fn()
@@ -1167,7 +1193,7 @@ def run_once() -> list[dict]:
                 st, ev = "FAIL", f"check crashed: {e!r}"
         except Exception as e:  # noqa: BLE001
             st, ev = "FAIL", f"check crashed: {e!r} {traceback.format_exc(limit=1)[-120:]}"
-        rows.append({"check_id": cid, "status": st, "evidence": ev})
+        rows.append({"check_id": cid, "status": st, "evidence": ev, **evidence_columns(cid)})
     return rows
 
 
@@ -1189,7 +1215,7 @@ def main() -> int:
         rows = run_once()
         if a.out:
             with open(a.out, "w", newline="") as f:
-                w = csv.DictWriter(f, ["check_id", "status", "evidence"])
+                w = csv.DictWriter(f, ["check_id", "status", "evidence", "evidence_level", "linked_proof"])
                 w.writeheader(); w.writerows(rows)
         c = {s: sum(r["status"] == s for r in rows) for s in ("PASS", "FAIL", "NOT_RUN", "N/A")}
         print(time.strftime("%H:%M:%S"), json.dumps(c), flush=True)
