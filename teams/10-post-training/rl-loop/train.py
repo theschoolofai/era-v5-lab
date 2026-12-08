@@ -149,11 +149,9 @@ TRAIN_ALGOS = grpo.ALL_ALGOS + (DECOUPLED_V1,)
 
 # --- building the model and the task --------------------------------------------------------------
 
-def stop_id(tok, mcfg: dict, head_width: int | None = None) -> int | None:
+def stop_id(tok, mcfg: dict) -> int | None:
     """The token that ends a rollout: model.stop_token when set (e.g. "<|im_end|>", the end of a G10 ChatML turn, which
-    SmolLM2's tokenizer does not use as its eos), else the tokenizer's eos; None with stop_at_eos: false.
-    head_width (the loaded model's output rows, when known): a model.stop_token_id at or past it can never be sampled, so
-    the run would never stop; it is refused at launch."""
+    SmolLM2's tokenizer does not use as its eos), else the tokenizer's eos; None with stop_at_eos: false."""
     if tok is None or not mcfg.get("stop_at_eos", True):
         if mcfg.get("stop_token") or mcfg.get("stop_token_id") is not None:
             raise ValueError("model.stop_token needs a tokenizer and stop_at_eos: true")
@@ -164,8 +162,6 @@ def stop_id(tok, mcfg: dict, head_width: int | None = None) -> int | None:
             raise ValueError("set model.stop_token or model.stop_token_id, not both")
         if isinstance(sid, bool) or not isinstance(sid, int) or sid < 0:
             raise TypeError("model.stop_token_id must be a non-negative integer")
-        if head_width is not None and sid >= head_width:
-            raise ValueError(f"model.stop_token_id {sid} is not below the model's head width {head_width}")
         return sid
     name = mcfg.get("stop_token")
     if name is None:
@@ -176,6 +172,15 @@ def stop_id(tok, mcfg: dict, head_width: int | None = None) -> int | None:
     if len(ids) != 1 or ids[0] == getattr(tok, "unk_token_id", None):
         raise ValueError(f"model.stop_token {name!r} is not a single token of this tokenizer (got {ids})")
     return ids[0]
+
+
+def stop_below_head(sid: int | None, model) -> int | None:
+    """A stop id at or past the loaded model's head width can never be sampled, so the run would never stop: refused at
+    launch. A model without an output-embedding accessor (a loader stand-in) is not checked."""
+    head = model.get_output_embeddings() if hasattr(model, "get_output_embeddings") else None
+    if sid is not None and head is not None and sid >= int(head.weight.shape[0]):
+        raise ValueError(f"model.stop_token_id {sid} is not below the model's head width {int(head.weight.shape[0])}")
+    return sid
 
 
 def build_model(mcfg: dict, device: str):
@@ -194,8 +199,7 @@ def build_model(mcfg: dict, device: str):
             tok = None  # the toy task needs no tokenizer
         if mcfg.get("gradient_checkpointing"):
             model.gradient_checkpointing_enable()
-        head = model.get_output_embeddings()
-        return hf_policy(model, stop_id(tok, mcfg, None if head is None else int(head.weight.shape[0])), device), tok
+        return hf_policy(model, stop_below_head(stop_id(tok, mcfg), model), device), tok
     if kind == "team5":
         import numpy as np  # noqa: PLC0415
         sys.path.insert(0, str(TEAM5_HARNESS))

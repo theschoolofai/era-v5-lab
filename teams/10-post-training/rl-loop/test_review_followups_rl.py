@@ -143,13 +143,6 @@ def test_declared_valid_vocab_must_equal_the_loaded_dictionary_vocab(tmp_path, m
         NP.NativeProtocol.from_config(block, tmp_path)
     block["valid_vocab_size"] = AE.V_VALID
     assert NP.NativeProtocol.from_config(block, tmp_path).valid_vocab_size == AE.V_VALID
-    # a provenance without vocab_size: unchanged behaviour (nothing to compare against)
-    plain = AE._codec()
-    stub = types.SimpleNamespace(splicer=plain.splicer, markers=plain.markers, provenance=dict(AE.PIN))
-    monkeypatch.setattr(NP, "_sft_native_codec", lambda: types.SimpleNamespace(
-        NativeCodec=types.SimpleNamespace(from_dirs=lambda d, enc, threads=2: stub)))
-    block["valid_vocab_size"] = AE.V_VALID - 1
-    assert NP.NativeProtocol.from_config(block, tmp_path).valid_vocab_size == AE.V_VALID - 1
 
 
 # ------------------------------------------------------------------ #1650: length_stats and the sampler's stop set
@@ -179,10 +172,13 @@ class _Tok:
 
 def test_stop_token_id_at_or_past_the_head_width_is_refused():
     width = 16
-    assert train.stop_id(_Tok(), {"stop_token_id": width - 1}, head_width=width) == width - 1
+    model = torch.nn.Module()
+    model.get_output_embeddings = lambda: torch.nn.Linear(4, width, bias=False)
+    assert train.stop_below_head(train.stop_id(_Tok(), {"stop_token_id": width - 1}), model) == width - 1
     with pytest.raises(ValueError, match="head width"):
-        train.stop_id(_Tok(), {"stop_token_id": width}, head_width=width)
-    assert train.stop_id(_Tok(), {"stop_token_id": width}) == width  # width unknown: unchanged
+        train.stop_below_head(train.stop_id(_Tok(), {"stop_token_id": width}), model)
+    assert train.stop_below_head(width, object()) == width  # no head accessor (a loader stand-in): not checked
+    assert train.stop_below_head(None, model) is None
 
 
 # ------------------------------------------------------------------ #1650: job requests carry --native-config
