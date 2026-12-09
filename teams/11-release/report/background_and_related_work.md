@@ -86,7 +86,29 @@ Other language pairs were reported, not removed.
 
 #### Tokenisation and shard writing
 
-[text: waiting for Data A]
+Data A stores the training text as token ids in binary shards. Published projects use similar layouts.
+This part describes them and says where the lab's shard format differs.
+
+The Tokenizer part of this section covers the tokenizer methods. The shard writer takes the ids from the tokenizer or, in dictionary mode, from the dictionary encoder.
+
+Open projects store token ids in flat binary files with an index of the sequences.
+The [indexed dataset of Megatron-LM](https://github.com/NVIDIA/Megatron-LM/blob/main/megatron/core/datasets/indexed_dataset.py) keeps a data file and an index file.
+That index holds the number of tokens per sequence, the byte offsets of the sequences and the document boundaries.
+The lab's shards use the same general plan: a flat file of ids and a separate index of document starts.
+The index uses the [NumPy `.npy` format](https://numpy.org/doc/stable/reference/generated/numpy.lib.format.html).
+The lab keeps one metadata row per document in an [Apache Parquet](https://parquet.apache.org/docs/file-format/) file. These rows hold ids and counts and no text.
+
+Training can join documents into fixed-length sequences in more than one way.
+[Ding and others (2024)](https://arxiv.org/abs/2404.10830) study the truncation that this joining causes and propose best-fit packing.
+[Zhao and others (2024)](https://arxiv.org/abs/2402.13991) study causal masking across joined documents and propose intra-document masking.
+The shard writer chooses neither method. It keeps whole documents and their boundaries, so the loader can apply either one.
+The method of the main run is **[text: waiting for TSAI]**.
+
+The lab's shards also carry records that let a reader check how they were made.
+Each shard header holds the hash of the tokenizer or dictionary that made its ids. Each shard has a manifest with file hashes.
+The manifest also holds the hash of the raw input part and of the cleaning record, which names the cleaner.
+The writer lists the id of every document it leaves out. A verifier checks the shards against these records.
+Training Data describes these checks.
 
 #### Streaming, provenance and verification
 
@@ -171,6 +193,7 @@ How to fill it:
 |---|---|---|---|
 | Opening and the previous lab | Release | `report/report_outline.md` (the V4 run report as the model for the shape) | Release: yes |
 | Training data | Data A | [Source inventory](../../01-data-a/supply/README.md), [onboarding](../../01-data-a/onboarding/README.md) and [deduplication design](../../01-data-a/dedup/dedup_design_v1.md) | Data A: no |
+| Tokenisation and shard writing | Data A | [Shard format](../../01-data-a/shards/shard_format_v1.md), [shard writer](../../01-data-a/shards/shard_writer.py), and the published sources linked in the text | Data A: no |
 | Tokenizer | Tokenizer | `report/report_outline.md` (claim table: the frozen tokenizer p1536, approved at Gate 3) | Tokenizer: no |
 | The model | Architecture, KE2 | Waits until TSAI publishes the model design ([TSAI review on #1023](https://github.com/theschoolofai/era-v5-lab/pull/1023#pullrequestreview-6103258935)) | Architecture: yes (placeholder only); KE2: no |
 | Post-training | Post-training | `release/public_repo/PLAN.md` (what the Post-training folder holds) | Post-training: no |
