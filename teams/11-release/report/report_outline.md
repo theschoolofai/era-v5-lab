@@ -36,14 +36,14 @@ it ends.
 |---|---|---|---|---|
 | [Abstract](abstract.md) | Release | in progress | Release lead OK | 7 days after the main run |
 | [Introduction](introduction.md) | Release, Data B, Evaluation | in progress | Release lead OK; Data B lead OK; Evaluation lead OK | 7 days after the main run |
-| [Background and Related Work](background_and_related_work.md) | Release, Data A, Tokenizer, KE2, Architecture, Post-training | in progress | Release lead OK; Data A lead OK; Tokenizer lead OK; KE2 pending; Architecture lead OK; Post-training pending | 12 Dec 2026 |
+| [Background and Related Work](background_and_related_work.md) | Release, Data A, Tokenizer, KE2, Architecture, Post-training | in progress | Release lead OK; Data A lead OK; Tokenizer lead OK; KE2 lead OK (placeholder only); Architecture lead OK; Post-training pending | 12 Dec 2026 |
 | [Training Data: General Text and Code](training_data_general_text_and_code.md) | Data A, Evaluation | in progress | Data A lead OK; Evaluation lead OK | 12 Dec 2026 |
 | Training Data: Indian-language and Code-adjacent Text | Data B, Evaluation | empty | Data B pending; Evaluation lead OK | 12 Dec 2026 |
 | Tokenizer | Tokenizer | empty | Tokenizer lead OK | 12 Dec 2026 |
-| [KE2](ke2.md) | KE2 | in progress | pending | 12 Dec 2026 |
+| [KE2](ke2.md) | KE2 | in progress | KE2 lead OK | 12 Dec 2026 |
 | [Model Design](model_design.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
 | [Growth](growth.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
-| [Training Speed and Correctness](training_speed_and_correctness.md) | Performance, KE2 | in progress | Performance lead OK; KE2 pending | 12 Dec 2026 |
+| [Training Speed and Correctness](training_speed_and_correctness.md) | Performance, KE2 | in progress | Performance lead OK; KE2 lead OK | 12 Dec 2026 |
 | Training Infrastructure | Infrastructure | empty | pending | 12 Dec 2026 |
 | Monitoring the Training Run | Monitoring | empty | Monitoring lead OK | 12 Dec 2026 |
 | Evaluation | Evaluation | empty | Evaluation lead OK | 12 Dec 2026 |
