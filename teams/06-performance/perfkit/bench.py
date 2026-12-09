@@ -186,9 +186,17 @@ def build(cfg: dict, device: torch.device) -> Setup:
     run["batch_size"] = resolve_batch(run["batch_size"])
     seed_everything(run["seed"])
     dtype = choose_dtype(run["dtype"], device, notes)
-    loader = Loader(data["source"], run["batch_size"], mcfg.block_size, device, data_dir=data["dir"],
-                    vocab_size=mcfg.vocab_size, seed=run["seed"], tokenizer_path=data["tokenizer_path"],
-                    prefetch=data["prefetch"])
+    if data["source"] == "mixture":            # the production loader inside the timed step (perfkit/mixture_source.py)
+        from perfkit.mixture_source import MixtureSource
+        if mcfg.embedding == "ke1":
+            raise ValueError("data.source=mixture: model.embedding=ke1 needs the tokenizer's byte strings; use ke2 or table")
+        loader = MixtureSource(data.get("mixture_config"), run["batch_size"], mcfg.block_size, device, mcfg.vocab_size)
+        notes.append("data.source=mixture: the mixture loader's own prefetch thread (its runtime.prefetch) replaces "
+                     "data.prefetch; models.gpt takes no doc_ids, so attention is not split per document")
+    else:
+        loader = Loader(data["source"], run["batch_size"], mcfg.block_size, device, data_dir=data["dir"],
+                        vocab_size=mcfg.vocab_size, seed=run["seed"], tokenizer_path=data["tokenizer_path"],
+                        prefetch=data["prefetch"])
     schedule = cfg["optim"]["schedule"]
     if schedule != "constant":
         notes.append(f"optim.schedule={schedule} is ignored: bench times every step at the base learning rate")
@@ -560,6 +568,7 @@ def run_metadata(s: Setup, config_file: str, overrides: list, tag: str,
         "dtype": s.dtype, "dtype_requested": s.cfg["run"]["dtype"], "notes": list(s.notes),
         "batch_size": s.loader.B, "seq_len": s.loader.T, "tokens_per_step": s.loader.B * s.loader.T,
         "vocab_size": s.mcfg.vocab_size, "data_source": s.cfg["data"]["source"],
+        **({"mixture": s.loader.identity()} if hasattr(s.loader, "identity") else {}),
         "tokenizer": {"name": TOKENIZER_NAME, "revision": TOKENIZER_REVISION, "sha256": TOKENIZER_SHA256,
                       "vocab_size": s.loader.vocab_size},
         "lr_schedule": s.cfg["optim"]["schedule"],
@@ -996,7 +1005,10 @@ def run_once(a, overrides):
     peak_reason = M.peak_unavailable_reason(meta["gpu"], s.dtype, peak)
     if peak_reason == "invalid_peak_tflops":
         peak = None
-    run["metrics"] = compute_metrics(s, run["clean"]["step_ms"]["median"], peak, peak_reason)
+    scored = getattr(s.loader, "scored_tokens_per_step", None)   # data.source=mixture: real counts of the batches handed out
+    run["metrics"] = compute_metrics(s, run["clean"]["step_ms"]["median"], peak, peak_reason,
+                                     scored_tokens_per_step=scored() if scored else None,
+                                     scored_bytes_per_step=s.loader.scored_bytes_per_step() if scored else None)
     if peak_reason and device.type == "cuda":
         warns.append(f"MFU/HFU unavailable for {meta['gpu']} / {s.dtype} ({peak_reason}); "
                      "set bench.peak_tflops to provide a positive peak")

@@ -138,6 +138,13 @@ Before a main run (part of the job request's preflight):
    FAIL (exit 1) names the batch and the cap that stop the run. Without it, a run that reaches a cap stops there:
    `next()` raises `CapReached` at that batch, and a restart stops at the same batch again.
 
+Timing the loader inside the step (bench, matched benchmark): `python -m perfkit.bench data.source=mixture
+data.mixture_config=<mixture config> run.batch_size=<stage rows> model.block_size=<stage seq_len>
+model.vocab_size=<dictionary size>`. `train_step` then reads `MixtureLoader.next()` (its own `runtime.prefetch`
+thread, FIM, drop list, committed store), and the run records `scored_tokens_per_s` and `bytes_per_s` from the
+real targets (padding is -100 and is not scored) next to `positions_per_s`, plus the loader's `config_sha256` and
+manifest. One stage per run (a stage change stops it); the model gets no `doc_ids`; `model.embedding=ke1` is refused.
+
 ## 4. Config
 
 `configs/mixture/stage1_placeholder.yaml` is the full example; every key is required (no defaults in code) and an
