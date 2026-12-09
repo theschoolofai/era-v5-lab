@@ -146,16 +146,18 @@ class Commit(unittest.TestCase):
             self.run_main(cfg, artifacts, common, root / "plain", "--smoke-steps", "2")          # a checkpoint exported without a budget: no exposure state
             exported = torch.load(root / "plain" / "checkpoint.pt", weights_only=False)
             self.assertNotIn("exposure", exported)
-            with self.assertRaises(Exception) as cm:
+            import contextlib, io
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
                 self.run_main(cfg, artifacts, common, root / "o", "--resume", str(root / "plain" / "checkpoint.pt"), *self.budget(root))
-            self.assertIn("exposure parent", str(cm.exception))
+            self.assertIn("exposure parent", err.getvalue())
 
     def test_a_local_initializer_with_a_parent_on_the_same_ledger_continues_its_accepted_lineage(self):
         with TemporaryDirectory() as t:
             root = Path(t)
             cfg, artifacts, common = self.setup_run(root)
             budget = self.budget(root)
-            self.run_main(cfg, artifacts, common, root / "first", *budget)
+            self.run_main(cfg, artifacts, common, root / "first", *(budget + self.ckpt_args(root, "1000")))
             parent = torch.load(root / "first" / "checkpoint.pt", weights_only=False)["exposure"]
             self.assertTrue(parent["checkpoint"])
             self.run_main(cfg, artifacts, common, root / "second", "--resume", str(root / "first" / "checkpoint.pt"), *budget)

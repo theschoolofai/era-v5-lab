@@ -273,10 +273,13 @@ class ExposureGuard:
     def durable_parent(self) -> str | None:
         return self._last_ckpt
 
+    def prepared(self) -> list:
+        return list(self._prepared)
+
     def state(self) -> dict:
         """Goes into the trainer's saved state next to the model: this state's ledger checkpoint, its parent, and the ledger and campaign it belongs to."""
         out = {"checkpoint": self._prepared[-1] if self._prepared else self._last_ckpt, "parent": self._last_ckpt, "ledger_id": self.ledger.ledger_id,
-               "identity": self.identity()}
+               "identity": self.identity(), "authority": {"ledger_id": self.ledger.ledger_id, "cap": self.block["cap"], "verified": self._auth is not None}}
         if self._foreign_parent:
             out["foreign_parent"] = dict(self._foreign_parent)
         return out
