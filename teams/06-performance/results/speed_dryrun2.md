@@ -237,11 +237,9 @@ see #856 comment and #1059 pin_1b rows I2). The numbers above are worst-case for
 ### Reproduce
 
 ```bash
-# Smoke (3 steps, ~$0.07):
-modal run teams/06-performance/jobs/job_muon_ns.py --smoke
+# Smoke (3 steps): the job script jobs/job_muon_ns.py, run with a GPU argument and --smoke
 
-# Full run (20 steps, 2 seeds, B8T2048 only):
-modal run teams/06-performance/jobs/job_muon_ns.py --batch B8T2048
+# Full run (20 steps, 2 seeds, B8T2048 only): the same script, run with a GPU argument and --batch B8T2048
 ```
 
 
