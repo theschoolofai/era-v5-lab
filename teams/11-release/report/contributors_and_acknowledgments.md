@@ -75,7 +75,7 @@ How to fill it:
 | Whether the report lists the students | `public_internal.md` (Rule 3) and `report/report_outline.md` (Rules for every section) | TSAI: no |
 | TSAI and the training compute | [text: waiting for TSAI] | TSAI: no |
 | Code of others | `release/public_repo/PLAN.md` (Licence): the notices in `06-performance/kernels/triton_cce.py`, `06-performance/kernels/triton_liger.py`, `06-performance/models/optim.py` and `10-post-training/dt/mask.py` | Performance: no; Post-training: no |
-| Data A code notices | [Release plan](../release/public_repo/PLAN.md) and [historical rule registry](../../01-data-a/rules/README.md). Source provenance and notice review remain open. | Data A: no |
+| Data A code notices | [Data A's review of its folder](../../01-data-a/release/code_of_others_review.md): no code of other projects in `teams/01-data-a`, so Data A adds no notice. Outside libraries are installed dependencies, listed there with their licences. Short quotes from source documents are data, not code. Checked as in the [Release plan](../release/public_repo/PLAN.md) (Licence), and with further checks | Data A: no |
 | Data sources | `release/release_checklist.md` (Licences): TSAI decides how the release credits them | TSAI: no |
 
 - [ ] The text names teams only, and no person

@@ -235,6 +235,25 @@ It reports the train and validation splits separately. Token totals include end-
 Source labels describe the collection. An individual document can differ from its source label.
 The onboarding trials cover bounded samples. Coverage and findings for the executed run are [text: waiting for TSAI].
 
+The streamed run removes no duplicates across documents.
+Its configuration turns MinHash off and skips the global deduplication ([#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582)).
+Exact copies, near-duplicates and translations can remain, also across the train and validation splits.
+The cleaner works on one document at a time.
+
+The streamed run skips benchmark fingerprint filtering (F2) by decision ([#1392](https://github.com/theschoolofai/era-v5-lab/pull/1392)).
+So F2 does not measure benchmark text in the training data. Evaluation contamination checks describes the other checks.
+
+The cleaner masks the personal data and secrets that its rules find.
+The shard writer leaves out documents that match its secret patterns.
+Other personal data can remain ([data card](../../01-data-a/data_card_v1.md), Cleaner, privacy and quality limitations).
+
+The cleaner preflight found packs that fail their gold harm checks ([#1609](https://github.com/theschoolofai/era-v5-lab/pull/1609)).
+What happens to those packs is [text: waiting for TSAI].
+The harm findings for the executed cleaner are [text: waiting for TSAI].
+
+Each worker verifies its shards before the upload.
+The comparison of the shards with their cleaned part runs on one part per pack only ([#1546](https://github.com/theschoolofai/era-v5-lab/pull/1546)).
+
 ---
 
 ## Review record (remove before publishing)
