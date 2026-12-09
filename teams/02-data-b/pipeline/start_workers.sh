@@ -62,13 +62,17 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
       if [ -f "$LOG_DIR/$id.pid" ] && kill -0 "$(cat "$LOG_DIR/$id.pid")" 2>/dev/null; then echo "worker $id is already running (pid $(cat "$LOG_DIR/$id.pid")): not starting a second one; run '$0 stop' first" >&2; exit 2; fi
       extra=(); [ -n "${CLAIM_TTL:-}" ] && extra+=(--claim-ttl "$CLAIM_TTL"); [ -n "${IDLE_SHUTDOWN:-}" ] && extra+=(--idle-shutdown "$IDLE_SHUTDOWN"); [ "${DRY:-0}" = 1 ] && extra+=(--dry-run --show-commands)
       nohup python3 -I teams/02-data-b/pipeline/stream_v1.py run --queue "$QUEUE" --stages "$STAGES" --store "$STORE" --worker-class "$WORKER_CLASS" ${SCRIPT_COMMIT:+--script-commit "$SCRIPT_COMMIT"} ${PILOT_LEDGER:+--pilot-ledger "$PILOT_LEDGER"} ${UNADMITTED_FLAG:+$UNADMITTED_FLAG} ${RELEASE_FLAG:+$RELEASE_FLAG} --work "$work" --worker-id "$id" "${extra[@]}" > "$LOG_DIR/$id.log" 2>&1 &
-      echo $! > "$LOG_DIR/$id.pid"; echo "started $id pid $! (encoder threads $T)"
+      echo $! > "$LOG_DIR/$id.pid"; ps -o lstart= -p "$!" 2>/dev/null | tr -s ' ' > "$LOG_DIR/$id.pid.start" || true   # V5-LD-001: the start time makes the pid an identity
+      echo "started $id pid $! (encoder threads $T)"
     done ;;
   stop)   # the worker ends its stage process groups on SIGTERM; whatever still lives below the worker after the grace time is killed (V2-LD-009)
     tree() { local p=$1 c; for c in $(pgrep -P "$p" 2>/dev/null); do echo "$c"; tree "$c"; done; }
     for f in "$LOG_DIR"/*.pid; do
       [ -f "$f" ] || continue
       p=$(cat "$f"); id=$(basename "$f" .pid)
+      # V5-LD-001: a pid whose start time is not the recorded one is a reused pid, not our worker: never signal it
+      want=$(cat "$f.start" 2>/dev/null || true); have=$(ps -o lstart= -p "$p" 2>/dev/null | tr -s ' ' || true)
+      if [ -n "$want" ] && [ "$want" != "$have" ]; then echo "pid $p of $id is not the recorded worker (start time differs): not signalled"; rm -f "$f" "$f.start"; continue; fi
       if kill -0 "$p" 2>/dev/null; then
         kids=$(tree "$p"); kill "$p" 2>/dev/null
         for _ in $(seq 1 "${STOP_GRACE:-30}"); do kill -0 "$p" 2>/dev/null || break; sleep 1; done
@@ -78,7 +82,7 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
         [ -n "$kids" ] && for k in $kids; do kill -9 -- "-$k" 2>/dev/null || true; done
         echo "stopped $id"
       fi
-      rm -f "$f"
+      rm -f "$f" "$f.start"
     done ;;
   status) for f in "$LOG_DIR"/*.pid; do [ -f "$f" ] && { p=$(cat "$f"); if kill -0 "$p" 2>/dev/null; then echo "$(basename "$f" .pid) pid $p RSS_MB $(( $(awk '/VmRSS/{print $2}' /proc/$p/status) / 1024 ))"; else echo "$(basename "$f" .pid) not running"; fi; } || true; done ;;
   *) echo "usage: start_workers.sh start N | stop | status" >&2; exit 2 ;;

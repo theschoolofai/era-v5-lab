@@ -80,9 +80,28 @@ acquire_run_lease() {  # acquire_run_lease RUN_DIR [PID]: exclusive. Fails (and 
 
 _lease_owned() { [ -n "${RUN_LEASE_DIR:-}" ] && [ -f "$RUN_LEASE_DIR/LEASE" ] && [ "$(awk '{print $4}' "$RUN_LEASE_DIR/LEASE" 2>/dev/null)" = "${RUN_LEASE_TOKEN:-none}" ]; }
 _release_lease() { if _lease_owned; then rm -f "$RUN_LEASE_DIR/LEASE"; fi; }   # an old or losing owner never removes a new owner's lease
+stop_owned_workers() {  # V5-LD-001: stop_owned_workers LOG_DIR: end and drain every worker this run started (TERM, grace, KILL of the exact recorded process and its stages);
+  # return 0 only when none of the recorded pids is alive afterwards. Called on every exit after launch, BEFORE the lease is released or a terminal state is written.
+  local ld=$1 f p alive=0 pids=""
+  [ -d "$ld" ] || return 0
+  for f in "$ld"/*.pid; do [ -f "$f" ] && pids="$pids $(cat "$f" 2>/dev/null)"; done
+  LOG_DIR=$ld bash "${START_WORKERS:-teams/02-data-b/pipeline/start_workers.sh}" stop >/dev/null 2>&1 || true
+  for p in $pids; do
+    [ -n "$p" ] || continue
+    kill -0 "$p" 2>/dev/null || continue
+    # an alive pid is ours only when no start time was recorded, or it still equals it; the stop above already removed the pid files
+    alive=1
+  done
+  [ "$alive" = 0 ]
+}
 _lease_exit_trap() {  # the process ends while it still owns the lease and wrote no terminal state: record failure, keep every recoverable output
   local rc=$1
   [ -n "${RUN_LEASE_DIR:-}" ] || return 0
+  # V5-LD-001: the owned worker and its stages stop first. If one cannot be stopped the lease stays, so no later run starts beside a live worker
+  if [ -n "${WORKER_LOG_DIR:-}" ] && ! stop_owned_workers "$WORKER_LOG_DIR"; then
+    log "the worker of this run did not stop: the run lease is kept"
+    return 0
+  fi
   if _run_lock "$RUN_LEASE_DIR"; then
     if _lease_owned && [ -z "$(_state_word "$RUN_LEASE_DIR")" ]; then _write_state "$RUN_LEASE_DIR" failed "${rc:-1}"; fi
     _release_lease

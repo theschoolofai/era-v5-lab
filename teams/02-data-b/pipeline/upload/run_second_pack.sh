@@ -95,6 +95,7 @@ case "$STORE" in */corpus/shared*) ;; *) refuse "store $STORE has no /corpus/sha
 mkdir -p "$LOG_DIR"
 # start_workers.sh starts "python3" from PATH: put the chosen interpreter first
 PYDIR=$(dirname "$(command -v "$PY")"); export PATH="$PYDIR:$PATH"
+WORKER_LOG_DIR=$LOG_DIR; export WORKER_LOG_DIR   # V5-LD-001: every exit from here on stops and drains this run's worker before the lease is released
 bash teams/02-data-b/pipeline/start_workers.sh start 1
 PID=$(cat "$LOG_DIR/ke2-w1.pid")
 NPARTS=$(wc -l < "$QUEUE")
@@ -103,11 +104,11 @@ while :; do
   DONE=$(ls "$STORE"/done/*.json 2>/dev/null | wc -l || true)
   [ "$DONE" -ge "$NPARTS" ] && { log "all $NPARTS part(s) have a done marker"; break; }
   if ! kill -0 "$PID" 2>/dev/null; then log "worker exited with $DONE of $NPARTS done markers"; break; fi
-  touch "$OUT_BASE/.writable" 2>/dev/null || { log "filesystem not writable: stopping"; kill "$PID" 2>/dev/null || true; break; }
-  [ $(( $(date +%s) - T0 )) -lt "$WAIT_MAX_S" ] || { log "hard timeout $WAIT_MAX_S s: stopping the worker"; kill "$PID" 2>/dev/null || true; break; }
-  sleep 30
+  touch "$OUT_BASE/.writable" 2>/dev/null || { log "filesystem not writable: stopping"; stop_owned_workers "$LOG_DIR" || true; break; }
+  [ $(( $(date +%s) - T0 )) -lt "$WAIT_MAX_S" ] || { log "hard timeout $WAIT_MAX_S s: stopping the worker"; stop_owned_workers "$LOG_DIR" || true; break; }
+  sleep 30 & wait $!   # V5-LD-001: a TERM or INT ends the wait at once
 done
-sleep 5; kill "$PID" 2>/dev/null || true
+sleep 5; stop_owned_workers "$LOG_DIR" || refuse "the worker did not stop: not verifying a store that may still change"   # V5-LD-001: verify only a quiescent catalog
 DONE=$(ls "$STORE"/done/*.json 2>/dev/null | wc -l || true)
 
 # ---- 4. verify and the result file -------------------------------------------------------------------------------------------
