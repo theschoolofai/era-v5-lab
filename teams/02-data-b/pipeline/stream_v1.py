@@ -815,6 +815,22 @@ def _flush_disk_plans():
             tmp.unlink(missing_ok=True)
 
 
+PLAN_POLICY = "plan-v2"   # bump when split_row_groups changes: older cached plans are then a different key and are read again
+
+
+def _valid_plan(plan):
+    """A cached plan [(first, last, compressed_bytes, rows)] as tuples, or None when it is malformed (the footers are then read again)."""
+    try:
+        out = [tuple(int(v) for v in x) for x in plan]
+    except (TypeError, ValueError):
+        return None
+    if not out or any(len(x) != 4 or x[0] < 0 or x[1] < x[0] or x[2] < 0 or x[3] < 0 for x in out):
+        return None
+    if any(out[i][0] != out[i - 1][1] + 1 for i in range(1, len(out))):
+        return None
+    return out
+
+
 def _split_plan(r, split_bytes, footers, plans):
     """The sub-part plan [(first, last, compressed_bytes, rows)] of the source row r when it is a parquet file above split_bytes and has more
     than one run of row groups, else None. The footers are read once per file: `plans` caches them by url and split policy for the process, and
@@ -822,15 +838,17 @@ def _split_plan(r, split_bytes, footers, plans):
     if not (split_bytes and r["path"].endswith(".parquet") and int(r["bytes"]) > split_bytes):
         return None
     url = _hub_url(r)
-    key = (url, int(r["bytes"]), int(split_bytes))
+    sha = r.get("sha256") or ""
+    key = (url, int(r["bytes"]), sha, int(split_bytes), PLAN_POLICY)   # V7-PF-001: the same identity in memory and on disk, the source hash included
     if key not in plans:
-        dkey = f"{url}|{int(r['bytes'])}|{r.get('sha256', '')}|{int(split_bytes)}"
+        dkey = f"{PLAN_POLICY}|{url}|{int(r['bytes'])}|{sha}|{int(split_bytes)}"
         path, disk = _disk_plans()
-        if dkey in disk and r.get("sha256"):
-            plans[key] = [tuple(x) for x in disk[dkey]]
+        cached = _valid_plan(disk.get(dkey)) if sha else None
+        if cached is not None:
+            plans[key] = cached
         else:
             plans[key] = split_row_groups(footers(url, int(r["bytes"])), split_bytes)
-            if path and r.get("sha256"):
+            if path and sha:
                 disk[dkey] = [list(x) for x in plans[key]]
                 _DISK[path][1] = True
     return plans[key] if len(plans[key]) > 1 else None

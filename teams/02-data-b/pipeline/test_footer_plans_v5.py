@@ -79,6 +79,29 @@ class Plans(unittest.TestCase):
         sv.canonical_places(self.root, {"pk"}, split_bytes=300, footers=self.footers)      # another source hash
         self.assertEqual(len(self.calls), n + 8)
 
+    def test_v7_a_changed_source_hash_is_read_again_in_the_same_process_without_clearing_any_cache(self):
+        os.environ["FOOTER_PLAN_CACHE"] = str(self.root / "plans.json")
+        sv.canonical_places(self.root, {"pk"}, split_bytes=300, footers=self.footers)
+        n = len(self.calls)
+        sv.canonical_places(self.root, {"pk"}, split_bytes=300, footers=self.footers)      # same sources: no call
+        self.assertEqual(len(self.calls), n)
+        self.write_rows([("pk", f"d/f{i}.parquet", 1000, f"CHANGED{i}", f"https://example.test/f{i}.parquet", "shared") for i in range(4)])
+        sv.canonical_places(self.root, {"pk"}, split_bytes=300, footers=self.footers)      # same url, bytes and policy; only the hash changed
+        self.assertEqual(len(self.calls), n + 4)
+
+    def test_v7_a_malformed_cached_plan_is_not_used(self):
+        os.environ["FOOTER_PLAN_CACHE"] = str(self.root / "plans.json")
+        sv.canonical_places(self.root, {"pk"}, split_bytes=300, footers=self.footers)
+        data = json.loads((self.root / "plans.json").read_text())
+        for k in data:
+            data[k] = [[5, 2, 100, 10]]                                  # last before first
+        (self.root / "plans.json").write_text(json.dumps(data))
+        sv._SHARED_PLANS.clear()
+        sv._DISK.clear()
+        n = len(self.calls)
+        sv.canonical_places(self.root, {"pk"}, split_bytes=300, footers=self.footers)
+        self.assertEqual(len(self.calls), n + 4)
+
     def test_a_corrupt_cache_file_is_ignored(self):
         (self.root / "plans.json").write_text("{not json")
         os.environ["FOOTER_PLAN_CACHE"] = str(self.root / "plans.json")
