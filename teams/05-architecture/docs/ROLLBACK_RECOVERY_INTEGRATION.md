@@ -51,7 +51,7 @@ Any subsequent trainer fix changes the source identity and needs the agreed pre-
 - With this G5 fix + #1744 + an **isolated, uncommitted G7 interface prototype** returning the active record on resume/fallback: **74 passed, 2 skipped, 40 warnings, 36 subtests passed in 219.23s (0:03:39)**. This run includes the new helper/recovery tests, four existing G5 checkpoint/attempt/rollback files, G7 monitoring tests and G8 adapter tests.
 - The G7 prototype is not in this PR, not merged, and not an approved distributed contract. Repeat joint validation against the actual G7 revision before marking ready.
 
-## Actual published interface validation — 9 December 2026
+## Actual published interface validation: 9 December 2026
 
 Current main `2d06ead74c6aed06d53de978e9199d5500dceaea`, G5 code `13543c01dd6bfa3a33c3399c092db61196720df4`, and actual G7 #1755 `88ca7a3d5e8969475a0cf19c95b10575cf4f1ac0` combined cleanly in a fresh isolated checkout. No prototype was applied. Result: **74 passed, 2 skipped, 40 warnings, 36 subtests passed in 135.09s (0:02:15)**, no failures; the two skips are CUDA-only. Coverage is the nine new helper/recovery tests, four existing G5 checkpoint/attempt/rollback test files, G7 monitoring tests and G8 adapter tests. The existing real G5/G7/G9/G8 metadata-handoff test is included. This is focused validation, not the complete team suites.
 
@@ -61,7 +61,7 @@ Explicit rollback step/token values are equivalent to the previous code: immedia
 
 Runtime remains Windows, one CPU process, PyTorch 2.14.1+cpu. GPU/distributed/S3/Slurm/live ClickHouse paths and production acceptance were not tested. G7's separate multi-rank tests are reported on #1755, not claimed as our local result. No compatibility bypass or change to the agreed rollout boundary is introduced.
 
-## Rebased merged-main validation — 9 December 2026
+## Rebased merged-main validation: 9 December 2026
 
 Rebased code `6b0f20eece8af4acad8061f9948b73ad6ec74e92` on merged main `90a51169723f6ba3ef0f992d453798145929cce5`: **74 passed, 2 skipped, 40 warnings, 36 subtests passed in 114.96s (0:01:54)**, no failures. Both skips are CUDA-only. Same focused helper/recovery, existing G5 checkpoint/attempt/rollback, G7 monitoring and G8 adapter files as the actual-interface run above, including the G9 metadata handoff. All five recovery cases pass. No separately applied G7 changes or prototype is present.
 
