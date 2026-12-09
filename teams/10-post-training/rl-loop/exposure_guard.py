@@ -147,7 +147,9 @@ class ExposureGuard:
                                                                  adopt_legacy_budget=bool(block.get("adopt_legacy_budget", False)))   # V6-PK-006: a deliberate migration only
         self._auth = self._auth_mod = None   # the campaign authority of a paid launch (V8-PK-001): told the committed total after every change
         self._open = None            # (reservation id, event id, reserved tokens) of the step in flight
-        self._last_ckpt = None
+        self._last_ckpt = None       # the last DURABLY committed model's ledger checkpoint (V8-PK-003): failure rolls back to it
+        self._prepared: list = []    # ledger checkpoints made for saves that were requested and not yet confirmed (oldest first)
+        self._foreign_parent = None  # a parent from another ledger, carried explicitly (a growth or stage initializer)
         row = self.ledger.db.execute("SELECT v FROM meta WHERE k='frontier'").fetchone()
         self._last_ckpt = row[0] if row and row[0] else None
         self._release_stale()
@@ -238,26 +240,78 @@ class ExposureGuard:
                                attempt=int(eid.rsplit(":a", 1)[1]), loaded=n, processed=n, padding=0, supervised_targets=0)
             self._open = None
         self._authority_note()
+        self._prepared = []   # a save that was requested but is not confirmed never becomes the parent (V8-PK-003)
         self.ledger.rollback(self._last_ckpt or None)   # V5-PK-009: with no checkpoint yet, the origin: the failed attempt never joins the retry's accepted lineage
 
     # -- with the trainer's state ----------------------------------------------------------------------------------
     def checkpoint(self, tag: str) -> bool:
+        """PREPARE the ledger checkpoint of a save that is being requested. The accepted frontier does not become durable here: the last confirmed
+        model's checkpoint stays the parent that a failure rolls back to until confirm() says the model commit happened (V8-PK-003)."""
         ck = f"{self.run_id}:{tag}.a{len(self._ids('checkpoints', 'ckpt', f'{self.run_id}:{tag}.a'))}"   # unique per attempt, counted from the ledger
-        made = self.ledger.checkpoint(ck, self._last_ckpt)
-        self._last_ckpt = ck
+        made = self.ledger.checkpoint(ck, self._prepared[-1] if self._prepared else self._last_ckpt)       # a second save in flight chains on the first
+        self._prepared.append(ck)
         return made
 
+    def confirm(self, ck: str | None = None) -> None:
+        """The model commit of the prepared checkpoint `ck` (default: the newest) is confirmed: it, and every earlier prepared one, becomes the durable
+        parent and the accepted frontier. Called from the confirmed-commit callback or by reconciliation, never merely because a save was requested."""
+        if not self._prepared:
+            raise RuntimeError("confirm() without a prepared checkpoint: no save was requested since the last confirmation")
+        ck = ck or self._prepared[-1]
+        if ck not in self._prepared:
+            raise RuntimeError(f"confirm({ck!r}): not a prepared checkpoint of this run {self._prepared}")
+        self._prepared = self._prepared[self._prepared.index(ck) + 1:]
+        self._last_ckpt = ck
+        self.ledger.rollback(ck)           # the frontier is the confirmed model's: work after it stays pending until the next checkpoint
+
+    def abandon(self) -> None:
+        """Every save in flight failed (returned false, threw, or its commit later failed): none becomes the parent, the accepted frontier returns to
+        the last confirmed one, and the attempts stay spent."""
+        self._prepared = []
+        self.ledger.rollback(self._last_ckpt or None)
+
+    def durable_parent(self) -> str | None:
+        return self._last_ckpt
+
     def state(self) -> dict:
-        """Goes into the trainer's saved state next to the model: which ledger checkpoint this state belongs to."""
-        return {"checkpoint": self._last_ckpt}
+        """Goes into the trainer's saved state next to the model: this state's ledger checkpoint, its parent, and the ledger and campaign it belongs to."""
+        out = {"checkpoint": self._prepared[-1] if self._prepared else self._last_ckpt, "parent": self._last_ckpt, "ledger_id": self.ledger.ledger_id,
+               "identity": self.identity()}
+        if self._foreign_parent:
+            out["foreign_parent"] = dict(self._foreign_parent)
+        return out
 
     def restore(self, state: dict | None) -> None:
-        """A state was loaded: move the ledger's accepted lineage to the checkpoint that state belongs to. Spent never goes down."""
-        ck = (state or {}).get("checkpoint") or None
+        """A state was loaded: move the ledger's accepted lineage to the checkpoint that state belongs to. Spent never goes down. A state of another
+        ledger or of another campaign identity is refused: a foreign checkpoint id is never restored into this store."""
+        state = state or {}
+        if state.get("ledger_id") not in (None, self.ledger.ledger_id):
+            raise _ledger_module().ExposureRefused(f"the state belongs to ledger {state.get('ledger_id')}, not this one ({self.ledger.ledger_id}): carry it as an explicit "
+                                                   "foreign parent (accept_foreign_parent), never restore its checkpoint id here")
+        if state.get("identity") not in (None, self.identity()):
+            raise _ledger_module().ExposureRefused("the state's campaign identity differs from this run's budget declaration (identity)")
+        ck = state.get("checkpoint") or None
         # V6-PK-007: the accepted lineage always follows the model that is actually loaded. With no checkpoint in the state (or no state: a fresh start
         # after a hard stop) that model is the ORIGIN, so work that was completed but never saved leaves the lineage. Spent never goes down.
         self.ledger.rollback(ck)
-        self._last_ckpt = ck
+        self._last_ckpt, self._prepared = ck, []
+        if state.get("foreign_parent"):
+            self._foreign_parent = dict(state["foreign_parent"])
+
+    def accept_foreign_parent(self, state: dict) -> None:
+        """Compose cross-ledger ancestry explicitly: the dense or previous-stage ledger's reference is carried in this run's states as data. Nothing is
+        written into this ledger and the foreign checkpoint id is never restored here."""
+        self.require_parent(state, foreign_ok=True)
+        self._foreign_parent = {"ledger_id": state["ledger_id"], "checkpoint": state["checkpoint"], "identity": state["identity"]}
+
+    def require_parent(self, state: dict | None, foreign_ok: bool = False) -> None:
+        """A paid initializer must supply a verifiable exposure parent: the ledger it came from, the checkpoint and the campaign identity. This
+        ledger's own state is verifiable; another ledger's only when carried explicitly (`foreign_ok`)."""
+        ref = _ledger_module().ExposureRefused
+        if not state or not all(state.get(k) for k in ("checkpoint", "ledger_id", "identity")):
+            raise ref("the initializer has no verifiable exposure parent (checkpoint, ledger_id and identity are required): refused rather than started from an unknown ancestry")
+        if state["ledger_id"] != self.ledger.ledger_id and not foreign_ok:
+            raise ref(f"the initializer's parent is on a foreign ledger {state['ledger_id']}: compose it explicitly with accept_foreign_parent")
 
     def identity(self) -> dict:
         return identity_of(self.block)

@@ -160,9 +160,37 @@ def test_an_initializer_without_a_verifiable_parent_is_refused_for_a_paid_stage(
         run.require_parent({"checkpoint": "x"})                       # no ledger id, no identity: not verifiable
     s = run.state()
     run.require_parent(s)                                             # this ledger's own state is verifiable
-    other = eg.from_config(block(run.block["ledger_path"] + "_2" if False else Path(run.block["ledger_path"]).parent / "o", stage="pretrain"), "o")
+    other = eg.from_config(block(Path(run.block["ledger_path"]).parent / "o", stage="pretrain"), "o")
     other.checkpoint("final")
     other.confirm()
     run.require_parent(other.state(), foreign_ok=True)                # a foreign one is verifiable only when carried explicitly
     with pytest.raises(eg.ExposureRefused, match="foreign"):
         run.require_parent(other.state())
+
+
+# ---------------------------------------------------------------------------------------------------- the RL trainer's own state saves
+def test_the_rl_trainer_confirms_a_state_that_committed_and_abandons_one_that_did_not(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    import train
+    sys.path.insert(0, str(HERE))
+    from test_exposure_trainer import budget, cfg
+    c = cfg(tmp_path, "ok", steps=2, exposure_budget=budget(tmp_path))
+    train.train(c)
+    g = eg.from_config(budget(tmp_path), "ok")
+    assert g.durable_parent() and g._prepared == [] and accepted(g) == spent(g) > 0     # every state the run saved was confirmed
+
+    calls = {"n": 0}
+    real = train.save_state
+
+    def failing(*a, **kw):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError("disk full")
+        return real(*a, **kw)
+    monkeypatch.setattr(train, "save_state", failing)
+    c2 = cfg(tmp_path / "b", "bad", steps=3, exposure_budget=budget(tmp_path / "b"))
+    with pytest.raises(OSError):
+        train.train(c2)
+    g2 = eg.from_config(budget(tmp_path / "b"), "bad")
+    first = g2.ledger.db.execute("SELECT ckpt FROM checkpoints ORDER BY rowid LIMIT 1").fetchone()[0]
+    assert accepted(g2) <= spent(g2) and (g2.totals()["frontier"] in (first, "", None) or g2.totals()["frontier"] == first)
