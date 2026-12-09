@@ -607,6 +607,11 @@ def main():
             )
         except (RuntimeError, ValueError) as error:
             p.error(f"--mixture-config: {error}")
+        # The exposure meter counts non-padding tokens with the trainer's pad id; the loader pads with its own config's pad id. They must be equal, or the
+        # count is wrong without any error (Team 5's review of #1747).
+        if mixture.pad_id() is not None and mixture.pad_id() != artifacts.pad_id:
+            p.error(f"--mixture-config: the loader pads rows with id {mixture.pad_id()} but the trainer's artifacts use pad id {artifacts.pad_id}; "
+                    "the non-padding token count would be wrong. Make the stage config's pad_id equal to the tokenizer's")
         # Held-out guard (TSAI's review of #1006): the exact-document overlap check below reads a JSONL file and
         # cannot see shards, so a leak check that covers the loader's shards is required instead.
         if args.leak_check is None:
