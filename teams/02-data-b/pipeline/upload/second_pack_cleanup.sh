@@ -89,7 +89,8 @@ stop_owned_workers() {  # V5-LD-001: stop_owned_workers LOG_DIR: end and drain e
   for p in $pids; do
     [ -n "$p" ] || continue
     kill -0 "$p" 2>/dev/null || continue
-    # an alive pid is ours only when no start time was recorded, or it still equals it; the stop above already removed the pid files
+    # any recorded pid still alive after the stop counts, fail-safe: the lease is kept. (start_workers.sh already skipped a pid whose start time differs and removed its files,
+    # so a reused pid does not reach this loop through a pid file; a pid read before the stop that was reused meanwhile only keeps the lease longer.)
     alive=1
   done
   [ "$alive" = 0 ]

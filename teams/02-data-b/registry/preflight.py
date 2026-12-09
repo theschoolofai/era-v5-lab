@@ -66,7 +66,7 @@ def _module_level_imports(path):
             for h in n.handlers:
                 t = h.type
                 ts = t.elts if isinstance(t, ast.Tuple) else [t]
-                if t is None or any(getattr(x, "id", "") in ("ImportError", "ModuleNotFoundError", "Exception") for x in ts):
+                if any(getattr(x, "id", "") in ("ImportError", "ModuleNotFoundError") for x in ts):
                     return True
         if isinstance(n, ast.If) and "TYPE_CHECKING" in ast.dump(n.test):
             return True

@@ -240,7 +240,7 @@ def target_nll_sum(model: nn.Module, batch: probe.Batch) -> tuple[torch.Tensor, 
 # V5-PT-001: the head is applied to a bounded number of supervised positions at a time, and each chunk's logits are recomputed in the backward pass
 # (checkpoint), so only ONE chunk of [positions, vocabulary] logits (and its float32 copy) is alive at any moment: at 1,287,967 valid entries a
 # 2,047-target row would otherwise need about 9.8 GiB for one float32 logits buffer. The value and the gradient are those of the unchunked sum.
-HEAD_CHUNK_BYTES = 1 << 30   # float32 bytes of one chunk's logits; a test seam and a launch-profile knob
+HEAD_CHUNK_BYTES = 1 << 30   # float32 bytes of ONE chunk's logits only (the real peak adds the bf16 copy and the backward gradient of that chunk: a small multiple of it); a test seam and a launch-profile knob
 
 
 def head_chunk_positions(vocab: int, budget_bytes: int | None = None) -> int:
