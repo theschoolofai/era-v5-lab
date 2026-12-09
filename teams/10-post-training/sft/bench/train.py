@@ -234,8 +234,41 @@ def target_nll_sum(model: nn.Module, batch: probe.Batch) -> tuple[torch.Tensor, 
         out = model.model(input_ids=batch.input_ids, attention_mask=attn)
     hidden = out.last_hidden_state[:, :-1, :]
     sel = batch.labels != IGNORE
-    logits = model.lm_head(hidden[sel])  # (N, V)
-    return masked_nll_sum(logits[None], batch.labels[sel][None])
+    return chunked_head_nll(model.lm_head, hidden[sel], batch.labels[sel])
+
+
+# V5-PT-001: the head is applied to a bounded number of supervised positions at a time, and each chunk's logits are recomputed in the backward pass
+# (checkpoint), so only ONE chunk of [positions, vocabulary] logits (and its float32 copy) is alive at any moment: at 1,287,967 valid entries a
+# 2,047-target row would otherwise need about 9.8 GiB for one float32 logits buffer. The value and the gradient are those of the unchunked sum.
+HEAD_CHUNK_BYTES = 1 << 30   # float32 bytes of one chunk's logits; a test seam and a launch-profile knob
+
+
+def head_chunk_positions(vocab: int, budget_bytes: int | None = None) -> int:
+    return max(1, int(budget_bytes or HEAD_CHUNK_BYTES) // (4 * max(1, int(vocab))))
+
+
+def _chunk_nll_sum(head, h, lbl):
+    return masked_nll_sum(head(h)[None], lbl[None])[0]
+
+
+def chunked_head_nll(head, hidden, labels, budget_bytes: int | None = None) -> tuple[torch.Tensor, int]:
+    """(sum NLL, number of targets) of `head(hidden)` against `labels` ([N, d] and [N]), in bounded chunks with recomputation in the backward pass."""
+    from torch.utils.checkpoint import checkpoint
+    n = int(hidden.size(0))
+    if n == 0:
+        return hidden.sum() * 0.0, 0
+    w = getattr(head, "weight", None)
+    if w is not None and w.dim() == 2:
+        vocab = int(w.size(0))
+    else:
+        with torch.no_grad():
+            vocab = int(head(hidden[:1].detach()).size(-1))
+    cap = head_chunk_positions(vocab, budget_bytes)
+    total = None
+    for a in range(0, n, cap):
+        part = checkpoint(_chunk_nll_sum, head, hidden[a:a + cap], labels[a:a + cap], use_reentrant=False)
+        total = part if total is None else total + part
+    return total, int((labels != IGNORE).sum())
 
 
 # "device": a test seam (the CPU tests run the bf16 path on CPU autocast).
