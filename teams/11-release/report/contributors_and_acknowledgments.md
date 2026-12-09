@@ -75,7 +75,7 @@ How to fill it:
 | Whether the report lists the students | `public_internal.md` (Rule 3) and `report/report_outline.md` (Rules for every section) | TSAI: no |
 | TSAI and the training compute | [text: waiting for TSAI] | TSAI: no |
 | Code of others | `release/public_repo/PLAN.md` (Licence): the notices in `06-performance/kernels/triton_cce.py`, `06-performance/kernels/triton_liger.py`, `06-performance/models/optim.py` and `10-post-training/dt/mask.py` | Performance: no; Post-training: no |
-| Data A code notices | [Release plan](../release/public_repo/PLAN.md) and [historical rule registry](../../01-data-a/rules/README.md). Source provenance and notice review remain open. | Data A: no |
+| Data A code notices | The review found no third-party code requiring a notice in the files checked. It searched `teams/01-data-a` for licence and notice words, links to other code projects, names of known data pipelines and bundled files. It cannot rule out adaptations copied without any mark. [rules/registry.html](../../01-data-a/rules/registry.html) embeds historical submissions whose source files are not in this checkout. Release makes the final notice decision ([Release plan](../release/public_repo/PLAN.md), Licence) | Data A: no |
 | Data sources | `release/release_checklist.md` (Licences): TSAI decides how the release credits them | TSAI: no |
 
 - [ ] The text names teams only, and no person

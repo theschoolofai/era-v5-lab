@@ -313,6 +313,22 @@ It reports the train and validation splits separately. Token totals include end-
 Source labels describe the collection. An individual document can differ from its source label.
 The onboarding trials cover bounded samples. Coverage and findings for the executed run are [text: waiting for TSAI].
 
+The streamed run removes no duplicates across documents ([#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582)).
+Exact copies, near-duplicates and translations can remain, also across the train and validation splits. Deduplication gives the configuration.
+
+Benchmark fingerprint filtering (F2) is skipped by decision, so F2 does not measure benchmark text in the training data.
+Evaluation contamination checks gives the decision and the other checks.
+
+Privacy masking covers only the patterns that the cleaner's rules match, so other personal data can remain.
+Cleaning and quality validation and the [data card](../../01-data-a/data_card_v1.md) give the details.
+
+The waiver for the shared e-mail rule on the Nemotron-CC web source is recorded in Cleaning and quality validation.
+The FineMath and FinePDFs science sources remain outside the stage mix pending a second-reader check and TSAI's decision.
+The harm findings for the executed cleaner are [text: waiting for TSAI].
+
+The full comparison of every shard with its cleaned part is skipped ([#1546](https://github.com/theschoolofai/era-v5-lab/pull/1546)).
+The sample check covers one part per pack, as Shard-level validation and Streaming and committed artefacts describe.
+
 ---
 
 ## Review record (remove before publishing)
