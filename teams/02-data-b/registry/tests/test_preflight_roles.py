@@ -156,3 +156,27 @@ def test_v6_pk003_the_environment_receipt_records_versions_platform_and_entry_ha
     r = pf.environment_receipt("cpu-worker")
     assert r["schema"] == "environment-receipt/1" and r["python"] and r["platform"] and r["entry_sha256"]
     assert not set(r["packages"]) & {"pandas", "scipy", "pygments"}
+
+
+def test_v7_pk003_a_typo_or_a_role_mismatch_in_a_capability_is_refused():
+    import preflight as pf
+    assert pf.capability_problems("cpu-worker", ["dedup"]) == []
+    assert any("unknown capability" in p for p in pf.capability_problems("cpu-worker", ["dedupp"]))
+    assert any("not available for role" in p for p in pf.capability_problems("cpu-worker", ["vllm"]))
+    assert pf.capability_problems("rl", ["vllm"]) == []
+
+
+def test_v7_pk003_qualification_executes_a_tiny_route_and_the_receipt_says_so():
+    import json
+    import tempfile
+    from pathlib import Path
+    import preflight as pf
+    ran = pf.qualify("cpu-worker", [])
+    assert [n for n, _, _ in ran] == ["parquet write and read", "text fix"]
+    assert all(ok for _, ok, _ in ran) or any("ModuleNotFoundError" in d for _, ok, d in ran if not ok)   # a missing package is reported, not hidden
+    assert any(n.startswith("dedup") for n, _, _ in pf.qualify("cpu-worker", ["dedup"]))
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "r.json"
+        pf.main(["--role", "cpu-worker", "--qualify", "--receipt", str(out)])
+        rec = json.loads(out.read_text())
+        assert rec["discovery"] and "executed" in rec["qualification"]

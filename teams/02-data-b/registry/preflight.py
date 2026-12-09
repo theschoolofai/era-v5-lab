@@ -126,6 +126,60 @@ ENV_DIR = HERE / "env"
 CAPABILITY_PACKAGES = {"cpu-worker": {"dedup": {"pandas", "scipy", "pygments"}}, "rl": {"vllm": {"vllm"}}}
 
 
+def capability_problems(role, capabilities=()):
+    """V7-PK-003: a capability name must exist and belong to the role it is selected for. A typo or a role mismatch is refused, not ignored."""
+    known = {c for tbl in CAPABILITY_PACKAGES.values() for c in tbl}
+    out = []
+    for cap in capabilities:
+        if cap not in known:
+            out.append(f"unknown capability {cap!r} (known: {sorted(known)})")
+        elif cap not in CAPABILITY_PACKAGES.get(role, {}):
+            out.append(f"capability {cap!r} is not available for role {role} (it belongs to {sorted(r for r, t in CAPABILITY_PACKAGES.items() if cap in t)})")
+    return out
+
+
+def qualify(role, capabilities=()):
+    """V7-PK-003: EXECUTE a tiny selected route in this interpreter, so the receipt says more than 'the packages are installed'. Returns [(name, ok, detail)].
+    cpu-worker: a Parquet write and read and a text fix (and a pandas/scipy step when dedup is selected). sft, rl and trainer: one forward, backward and
+    optimizer step of a tiny model. A capability is qualified by really using it (dedup: pandas and scipy; vllm: the import of the engine class)."""
+    import tempfile
+    out = []
+
+    def attempt(name, fn):
+        try:
+            out.append((name, True, str(fn())))
+        except BaseException as e:  # noqa: BLE001
+            out.append((name, False, f"{type(e).__name__}: {e}"[:300]))
+    if role == "cpu-worker":
+        def parquet():
+            import pyarrow as pa
+            import pyarrow.parquet as pq
+            with tempfile.TemporaryDirectory() as d:
+                pq.write_table(pa.table({"text": ["a", "b", "c"]}), f"{d}/t.parquet")
+                return pq.read_table(f"{d}/t.parquet").num_rows
+        attempt("parquet write and read", parquet)
+        attempt("text fix", lambda: __import__("ftfy").fix_text("caf\u00c3\u00a9"))
+        if "dedup" in capabilities:
+            def dedup():
+                import pandas as pd
+                import scipy.sparse as sp
+                return int(pd.DataFrame({"a": [1, 2, 3]}).a.sum()) + int(sp.eye(3).sum())
+            attempt("dedup: pandas and scipy step", dedup)
+    else:
+        def step():
+            import torch
+            m = torch.nn.Linear(4, 2)
+            o = torch.optim.SGD(m.parameters(), lr=0.1)
+            loss = m(torch.ones(3, 4)).pow(2).mean()
+            loss.backward()
+            o.step()
+            return f"loss {float(loss):.4f}"
+        attempt("tiny forward, backward, optimizer step", step)
+        if "vllm" in capabilities:
+            attempt("vllm: engine class imports", lambda: __import__("vllm").LLM.__name__)
+    return out
+
+
 def optional_packages(role, capabilities=()):
     """The packages of `role` that are NOT required with these capabilities selected."""
     out = set()
@@ -349,6 +403,7 @@ def main(argv=None):
     ap.add_argument("--role", choices=sorted(ROLES))
     ap.add_argument("--receipt", help="V6-PK-003: write the environment receipt of the role (versions, platform, entry hashes) to this file")
     ap.add_argument("--capability", action="append", default=[], help="V6-PK-003: an optional capability the role uses (dedup for cpu-worker, vllm for rl); its packages are then required")
+    ap.add_argument("--qualify", action="store_true", help="V7-PK-003: also run a tiny selected route in this interpreter; the receipt then records the qualification beside the package discovery")
     ap.add_argument("--dict-dir")
     ap.add_argument("--encoder")
     ap.add_argument("--byte-table-dir")
@@ -357,10 +412,18 @@ def main(argv=None):
     problems = {"registry": registry_problems(a.registry), "imports": import_problems(), "pins": pin_problems(),
                 "artifacts": [f"{k}: {p}" for k, (_, ps) in report.items() for p in ps]}
     if a.role:
+        problems["capability"] = capability_problems(a.role, a.capability)
         problems["runtime"] = role_import_problems(a.role, a.capability)
         problems["environment"] = role_environment_problems(a.role, a.capability)
+        executed = qualify(a.role, a.capability) if a.qualify and not problems["capability"] else None
+        if executed is not None:
+            problems["qualification"] = [f"{n}: {d}" for n, ok, d in executed if not ok]
         if a.receipt:
-            pathlib.Path(a.receipt).write_text(json.dumps(environment_receipt(a.role, a.capability), indent=1, sort_keys=True), encoding="utf-8")
+            rec = environment_receipt(a.role, a.capability)
+            rec["discovery"] = "packages found by name and version only"
+            rec["qualification"] = ({"executed": [{"check": n, "ok": ok, "detail": d} for n, ok, d in executed]} if executed is not None
+                                    else "not executed (run with --qualify in the deployed image)")
+            pathlib.Path(a.receipt).write_text(json.dumps(rec, indent=1, sort_keys=True), encoding="utf-8")
         problems["artifacts"] += [f"{k}: required by role {a.role} and not given" for k in ROLES[a.role]["artifacts"] if report[k][0] == "not_checked"]
     held = sum(1 for r in csv.DictReader((a.registry or HERE / "source_registry_v1.csv").open(encoding="utf-8", newline="")) if r["status"] == "HELD_NO_ROUTE")
     ok = not any(problems.values())
