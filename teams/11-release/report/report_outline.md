@@ -34,16 +34,16 @@ it ends.
 
 | Section | Owner team | Status | Lead OK | First draft due (proposed) |
 |---|---|---|---|---|
-| Abstract | Release | empty | Release lead OK | 7 days after the main run |
-| Introduction | Release, Data B, Evaluation | empty | Release lead OK; Data B lead OK; Evaluation lead OK | 7 days after the main run |
+| [Abstract](abstract.md) | Release | in progress | Release lead OK | 7 days after the main run |
+| [Introduction](introduction.md) | Release, Data B, Evaluation | in progress | Release lead OK; Data B lead OK; Evaluation lead OK | 7 days after the main run |
 | Background and Related Work | Release, Data A, Tokenizer, KE2, Architecture, Post-training | in progress | Release lead OK; Data A lead OK; Tokenizer lead OK; KE2 pending; Architecture lead OK; Post-training pending | 12 Dec 2026 |
 | [Training Data: General Text and Code](training_data_general_text_and_code.md) | Data A, Evaluation | in progress | Data A lead OK; Evaluation lead OK | 12 Dec 2026 |
 | Training Data: Indian-language and Code-adjacent Text | Data B, Evaluation | empty | Data B pending; Evaluation lead OK | 12 Dec 2026 |
 | Tokenizer | Tokenizer | empty | Tokenizer lead OK | 12 Dec 2026 |
-| KE2 | KE2 | empty | pending | 12 Dec 2026 |
-| Model Design | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
-| Growth | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
-| Training Speed and Correctness | Performance, KE2 | empty | Performance lead OK; KE2 pending | 12 Dec 2026 |
+| [KE2](ke2.md) | KE2 | in progress | pending | 12 Dec 2026 |
+| [Model Design](model_design.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
+| [Growth](growth.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
+| [Training Speed and Correctness](training_speed_and_correctness.md) | Performance, KE2 | in progress | Performance lead OK; KE2 pending | 12 Dec 2026 |
 | Training Infrastructure | Infrastructure | empty | pending | 12 Dec 2026 |
 | Monitoring the Training Run | Monitoring | empty | Monitoring lead OK | 12 Dec 2026 |
 | Evaluation | Evaluation | empty | Evaluation lead OK | 12 Dec 2026 |
@@ -52,12 +52,12 @@ it ends.
 | Post-training | Post-training | empty | pending | 7 days after the main run |
 | Quantization and Serving | Quantization | empty | Quantization lead OK | 7 days after the main run |
 | Results | Evaluation, Quantization | empty | Evaluation lead OK; Quantization lead OK | 7 days after the main run |
-| Limitations | Evaluation, Release | empty | Evaluation lead OK; Release lead OK | 7 days after the main run |
-| Reproducibility | Release, Architecture, Infrastructure | empty | Release lead OK; Architecture lead OK; Infrastructure pending | 7 days after the main run |
-| Licence and Attribution | Post-training, Data A, Data B | in progress | Post-training pending; Data A lead OK; Data B lead OK | 12 Dec 2026 |
-| Conclusion | Release | empty | Release lead OK | 7 days after the main run |
-| Contributors and Acknowledgments | Release | in progress | Release lead OK | 12 Dec 2026 |
-| Resources and Citation | Release | empty | Release lead OK | 7 days after the main run |
+| [Limitations](limitations.md) | Evaluation, Release | in progress | Evaluation lead OK; Release lead OK | 7 days after the main run |
+| [Reproducibility](reproducibility.md) | Release, Architecture, Infrastructure | in progress | Release lead OK; Architecture lead OK; Infrastructure pending | 7 days after the main run |
+| [Licence and Attribution](licence_and_attribution.md) | Post-training, Data A, Data B | in progress | Post-training pending; Data A lead OK; Data B lead OK | 12 Dec 2026 |
+| [Conclusion](conclusion.md) | Release | in progress | Release lead OK | 7 days after the main run |
+| [Contributors and Acknowledgments](contributors_and_acknowledgments.md) | Release | in progress | Release lead OK | 12 Dec 2026 |
+| [Resources and Citation](resources_and_citation.md) | Release | in progress | Release lead OK | 7 days after the main run |
 
 ## Claim table
 
@@ -88,6 +88,17 @@ of the report. The owner team of the section adds its claims. Release checks eac
 | The tested DroPE switch and config reader do not establish a completed recalibration run. | Growth | [Config reader](../../05-architecture/lab5/long_context/recalibration.py), [tests](../../05-architecture/tests/test_lab5_recalibration.py), [#1438](https://github.com/theschoolofai/era-v5-lab/pull/1438) | Code and tests; report text pending |
 | The separate context-extension check used fixed pretrained weights and identical scored targets; it did not demonstrate a benefit from the extra prefix. | Growth | [Experiment record](../../05-architecture/docs/long_context_plan.md), [measurements](../../05-architecture/results/context_extension/approved_document_results.csv), [#825](https://github.com/theschoolofai/era-v5-lab/pull/825) | Inference-only evidence; report text pending |
 | Native checkpoint interruption checks matched resumed and uninterrupted runs in their tested configurations. | Growth | [Qualification record](../../05-architecture/lab5/growth/RECOVERY_EVIDENCE.md), [receipts](../../05-architecture/lab5/growth/evidence/current-runtime-gpu/verification.json), [#897](https://github.com/theschoolofai/era-v5-lab/pull/897) | Bounded qualification; report text pending |
+| At Gate 2, TSAI accepted the KE2 team's check of the tokenizer candidate C3. | KE2 | `updates/gate2.md`, [#372](https://github.com/theschoolofai/era-v5-lab/pull/372) | Approved at Gate 2 |
+| The KE2 team gave Architecture reference values for the KE2 layers, so the training code can be checked against them. | KE2 | `updates/gate4.md`, [#765](https://github.com/theschoolofai/era-v5-lab/pull/765) | Approved in the Gate 4 update |
+| Some token IDs of p1536 hold only part of a character. The KE2 team listed them and counted, per language, the words split inside a character. | KE2 | [Study](../../04-ke2/raw_bytes/README.md), [#1444](https://github.com/theschoolofai/era-v5-lab/pull/1444), [#1448](https://github.com/theschoolofai/era-v5-lab/pull/1448) | Draft text; report approval pending |
+| The KE2 team wrote and tested a converter for the IndicCorpV2 text files that follows TSAI's rulings on what a document is. | KE2 | [Converter record](../../04-ke2/txt_pieces/README.md), [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489), [#1511](https://github.com/theschoolofai/era-v5-lab/pull/1511) | Draft text; report approval pending |
+| A time for a fast version of the KE2 output head counted only after the referee passed that version. | Training Speed and Correctness | [#1130](https://github.com/theschoolofai/era-v5-lab/pull/1130), [#1139](https://github.com/theschoolofai/era-v5-lab/pull/1139), [#1163](https://github.com/theschoolofai/era-v5-lab/pull/1163), [#1174](https://github.com/theschoolofai/era-v5-lab/pull/1174), [#1191](https://github.com/theschoolofai/era-v5-lab/pull/1191), [#1210](https://github.com/theschoolofai/era-v5-lab/pull/1210), [#1266](https://github.com/theschoolofai/era-v5-lab/pull/1266) | Draft text; report approval pending |
+| The test on every token ID runs under the deterministic algorithms of PyTorch, as the trainer does. | Training Speed and Correctness | [#499](https://github.com/theschoolofai/era-v5-lab/pull/499), [#1115](https://github.com/theschoolofai/era-v5-lab/pull/1115) | Draft text; report approval pending |
+| On a small model with the KE2 output head, a restart after SIGKILL repeated the loss of an unstopped run bit for bit. | Training Speed and Correctness | [#1197](https://github.com/theschoolofai/era-v5-lab/pull/1197) | Draft text; report approval pending |
+| Each KE2 timer runs in its own process under a memory cap, and takes the shape as an input with no default in the code. | Training Speed and Correctness | [#1329](https://github.com/theschoolofai/era-v5-lab/pull/1329), [#1526](https://github.com/theschoolofai/era-v5-lab/pull/1526), [#1531](https://github.com/theschoolofai/era-v5-lab/pull/1531) | Draft text; report approval pending |
+| Computed in pieces of the sequence, the part gave bit-equal output and gradients at the shapes tested. | Training Speed and Correctness | [Results](../../04-ke2/results/timing/r1_lattn_chunked/README.md), [#1637](https://github.com/theschoolofai/era-v5-lab/pull/1637) | Draft text; report approval pending |
+| The fused kernel prototype matched the bf16 reference within the tolerance at every shape tested. | Training Speed and Correctness | [Results](../../04-ke2/results/timing/fused_lattn_mix/README.md), [#1684](https://github.com/theschoolofai/era-v5-lab/pull/1684), [#1692](https://github.com/theschoolofai/era-v5-lab/pull/1692) | Draft text; report approval pending |
+| The faster input path was bit-equal to the earlier path in every tested case. | Training Speed and Correctness | [#1551](https://github.com/theschoolofai/era-v5-lab/pull/1551), [#1560](https://github.com/theschoolofai/era-v5-lab/pull/1560) | Draft text; report approval pending |
 | Data A inventoried candidate sources and tested conversion on bounded samples. | Training Data: General Text and Code | [B1 inventory](../../01-data-a/supply/README.md), [B2 evidence](../../01-data-a/onboarding/results/README.md), [#959](https://github.com/theschoolofai/era-v5-lab/pull/959), [#974](https://github.com/theschoolofai/era-v5-lab/pull/974) | Inventory and pilot evidence. Report approval pending. |
 | The shard writer takes the vocabulary size, EOS id and tokenizer sha256 as arguments, and refuses a tokenizer file or dictionary that does not match. | Training Data: General Text and Code | [Writer](../../01-data-a/shards/shard_writer.py), [shard format](../../01-data-a/shards/shard_format_v1.md), [#1300](https://github.com/theschoolofai/era-v5-lab/pull/1300), [#1314](https://github.com/theschoolofai/era-v5-lab/pull/1314) | Implementation evidence. The values of the main run wait for TSAI. |
 | A shard holds whole documents, each ending with one EOS id, with an index of document starts. The writer never splits a document across shards. | Training Data: General Text and Code | [Shard format](../../01-data-a/shards/shard_format_v1.md), [writer](../../01-data-a/shards/shard_writer.py), [tests](../../01-data-a/shards/tests/test_shard_writer.py) | Implementation evidence. |

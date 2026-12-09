@@ -24,6 +24,7 @@ read back, so a restart never resets the budget. A refused reservation raises Ex
 from __future__ import annotations
 
 import importlib.util
+import os
 from pathlib import Path
 
 TEAM = Path(__file__).resolve().parents[1]
@@ -74,9 +75,20 @@ def identity_of(block: dict) -> dict:
             "stage_caps": dict(sorted((b.get("stage_caps") or {}).items()))}
 
 
-def from_config(block, run_id: str):
-    """None when the block is absent or empty (the budget is off)."""
+def paid_launch_requested(flag=None) -> bool:
+    """V5-PK-004: a paid launch is requested by the flag (CLI or config) or by the environment (AXIOM_PAID_LAUNCH=1/true/yes)."""
+    if flag:
+        return True
+    return os.environ.get("AXIOM_PAID_LAUNCH", "").strip().lower() in ("1", "true", "yes")
+
+
+def from_config(block, run_id: str, paid_launch=None):
+    """None when the block is absent or empty (the budget is off), EXCEPT for a paid launch: then a missing budget is refused (V5-PK-004), so
+    no paid trainer can spend outside the one campaign contract."""
     if not block:
+        if paid_launch_requested(paid_launch):
+            raise _ledger_module().ExposureRefused("a paid launch needs the campaign exposure budget (--exposure-budget / train.exposure_budget with ledger_path, cap, contract, "
+                                  "stage, source, language): without it this run would spend outside the 10T campaign contract")
         return None
     return ExposureGuard(_check(dict(block)), run_id)
 
@@ -104,6 +116,8 @@ class ExposureGuard:
             held = self.ledger.db.execute("SELECT tokens FROM reservations WHERE rid=?", (rid,)).fetchone()[0]
             self.ledger.record(reservation_id=rid, event_id=rid, stage=self.block["stage"], source=self.block["source"], language=self.block["language"],
                                attempt=int(rid.rsplit(":a", 1)[1]), loaded=held, processed=held, padding=0, supervised_targets=0)
+            if not self._last_ckpt:   # V5-PK-009: a crash before the first checkpoint: the stale attempt leaves the lineage the retry will start
+                self.ledger.rollback(None)
 
     def _attempt(self, step: int) -> int:
         prefix = f"{self.run_id}:step{step}:a"
@@ -153,8 +167,7 @@ class ExposureGuard:
             self.ledger.record(reservation_id=rid, event_id=eid, stage=self.block["stage"], source=self.block["source"], language=self.block["language"],
                                attempt=int(eid.rsplit(":a", 1)[1]), loaded=n, processed=n, padding=0, supervised_targets=0)
             self._open = None
-        if self._last_ckpt:
-            self.ledger.rollback(self._last_ckpt)
+        self.ledger.rollback(self._last_ckpt or None)   # V5-PK-009: with no checkpoint yet, the origin: the failed attempt never joins the retry's accepted lineage
 
     # -- with the trainer's state ----------------------------------------------------------------------------------
     def checkpoint(self, tag: str) -> bool:
