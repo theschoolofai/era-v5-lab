@@ -26,8 +26,8 @@ def box(tmp_path):
     _exe(bin_ / "aws", STUB)
     # rsync stub: copy $STUB_REMOTE/ to the destination (last two non-option args are SRC DEST)
     _exe(bin_ / "rsync", "#!/bin/bash\nargs=(); skip=0\nfor a in \"$@\"; do if [ $skip = 1 ]; then skip=0; continue; fi\n"
-                         "case \"$a\" in -e|--exclude) skip=1;; -*) ;; *) args+=(\"$a\");; esac; done\n"
-                         "src=${args[0]#*:}; cp -R \"$src\"/. \"${args[1]}\"/\n")
+                         "case \"$a\" in -e|--exclude|-f) skip=1;; -*) ;; *) args+=(\"$a\");; esac; done\n"
+                         "src=${args[0]#*:}; if [ -f \"$src\" ]; then cp \"$src\" \"${args[1]}\"/; else cp -R \"$src\"/. \"${args[1]}\"/; fi\n")
     remote = tmp_path / "remote"
     files = []
     for rel, data in FILES.items():
