@@ -72,9 +72,9 @@ The audits also found cleaning mistakes, including removal of useful text and te
 numbers. Data A added scoped fixes and recorded the remaining findings.
 
 Corpus-v1 is the first version of the lab's production training dataset, prepared through cleaning and tokenisation.
-The main run skips duplicate removal and the benchmark check (Data cleaning). The current corpus-v1 job selects
-FineWeb-Edu, StarCoderData, the web part of MegaMath and FinePDFs from these sources. The DCLM, Nemotron-CC and
-FineMath packs were audited but are excluded from this job's current input selection.
+The main run skips duplicate removal and the benchmark check (Data cleaning). The November batch job of corpus-v1
+selected FineWeb-Edu, StarCoderData, the web part of MegaMath and FinePDFs from these sources. The DCLM, Nemotron-CC
+and FineMath packs were audited but were left out of that job. [text: waiting for Data A and TSAI, the sources that the main run selected]
 
 ### The Indian-language and code-adjacent text
 
@@ -149,7 +149,8 @@ report-only.
 The benchmark check, called F2, uses Evaluation's fixed set of text fingerprints. It drops documents that match the
 check and records the matches. This does not establish that every possible benchmark copy has been found.
 
-The pipeline uses the frozen tokenizer p1536 and writes token IDs into shards, the files that training reads. Each
+The sample shards used the frozen tokenizer p1536. [text: waiting for TSAI, the tokenizer of the main run]
+The pipeline writes token IDs into shards, the files that training reads. Each
 shard preserves whole documents and marks where each document ends. A manifest and quality report record its contents
 and processing history. Checks compare decoded tokens with the normalised input and reconcile the shards with the
 pipeline's document records.
@@ -494,11 +495,11 @@ The Indian-language and code-adjacent text comes from these public datasets, und
 
 The lab's licence table lists each source with its link.
 
-The general text and code selected for the current corpus-v1 job come from Hugging Face's FineWeb-Edu and FinePDFs,
+The November batch job took its general text and code from Hugging Face's FineWeb-Edu and FinePDFs,
 LLM360's MegaMath (`megamath-web` subset only), and BigCode's StarCoderData. FineWeb-Edu, FinePDFs and MegaMath are
 listed under ODC-By 1.0. StarCoderData files retain their upstream licences and attribution requirements. The lab's
 licence table records the source links and licence details. Final dataset release and retention decisions remain with
-TSAI.
+TSAI. [text: waiting for Data A and TSAI, the sources that the main run selected]
 
 Evaluation uses the MILU benchmark of AI4Bharat, which is under the CC BY 4.0 licence. The MILU paper:
 https://arxiv.org/abs/2411.02538. Evaluation also uses the MMLU benchmark, which is under the MIT licence. The MMLU
@@ -576,7 +577,7 @@ The datasets that the card names, with the links in the licence table:
 - **The general text and code:** FineWeb-Edu, https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu. FinePDFs,
   https://huggingface.co/datasets/HuggingFaceFW/finepdfs. MegaMath, https://huggingface.co/datasets/LLM360/MegaMath.
   StarCoderData, https://huggingface.co/datasets/bigcode/starcoderdata.
-- **Audited, but not in the current corpus-v1 job:** DCLM,
+- **Audited, but not in the November batch job of corpus-v1:** DCLM,
   https://huggingface.co/datasets/mlfoundations/dclm-baseline-1.0-parquet. Nemotron-CC,
   https://huggingface.co/datasets/nvidia/Nemotron-CC. FineMath, https://huggingface.co/datasets/HuggingFaceTB/finemath.
 - **The Indian-language text:** FineWeb-2, https://huggingface.co/datasets/HuggingFaceFW/fineweb-2. Sangraha,

@@ -43,11 +43,11 @@ The table that builds the training files records both for each set ([#966](https
 | Hindi | [IndicCorp v2](https://huggingface.co/datasets/ai4bharat/IndicCorpV2) | CC-BY-4.0 |
 | Telugu | [chandassu](https://huggingface.co/datasets/BodduSriPavan111/chandassu) | MIT |
 
-Five of these sources are not in the 33 packs staged for training today
+Five of these sources are not in the 33 packs staged for the November batch job
 (`teams/01-data-a/jobs/2026-11-19-first-training/staged_packs_33.json`): DCLM, Nemotron-CC (both packs), FineMath,
-HPLT and chandassu. The current corpus-v1 job does not select them. chandassu is a Stage 0 candidate in the licence
+HPLT and chandassu. That job did not select them. chandassu is a Stage 0 candidate in the licence
 table, not a pre-training pack. If corpus v1 leaves a source out, its row goes. The Data A and Data B leads noted this
-([comment on #866](https://github.com/theschoolofai/era-v5-lab/pull/866#issuecomment-7241405764), [comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259084106), [comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). TSAI decides.
+([comment on #866](https://github.com/theschoolofai/era-v5-lab/pull/866#issuecomment-7241405764), [comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259084106), [comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). TSAI decides. [text: waiting for Data A and TSAI, the sources that the main run selected]
 
 Two sources carry share-alike terms: the question-and-answer posts, and the rewrites of Wikipedia in Nemotron-CC. A
 release that includes them keeps those terms.
@@ -69,8 +69,9 @@ release that includes them keeps those terms.
   (the model card, section Data cleaning). The 41 sample-v0 shards of Gate 3 were checked against set v2: 19
   benchmarks and Team 5's held-out set ([#641](https://github.com/theschoolofai/era-v5-lab/pull/641)). The main run skips this check by TSAI's decision
   ([#1392](https://github.com/theschoolofai/era-v5-lab/pull/1392)), so the overlap of its data with the benchmarks was not measured.
-- **Format:** the shards follow `teams/01-data-a/shards/shard_format_v1.md`. They are tokenised with the frozen tokenizer
-  p1536, sha256 `e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b`.
+- **Format:** the shards follow `teams/01-data-a/shards/shard_format_v1.md`. The sample shards are tokenised with the
+  frozen tokenizer p1536, sha256 `e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b`.
+  [text: waiting for TSAI, the tokenizer of the main run]
 
 ## Personal data
 
