@@ -66,7 +66,7 @@ New test files on CUDA:
 - **Compile:** the largest gain, 1.60x with no extra memory, 0 graph breaks, run-to-run bitwise repeatable. First step 13 to 19 s cold, 3 to 5 s with a warm inductor cache; count it outside step time.
 - **Microbatch size:** 1.19x at 2 (16.8 GB, fits a 24 GB card), 1.30x at 4 (29.7 GB, does not). Changes only the summation order.
 - **Fused RMSNorm + Triton SwiGLU:** 1.04x and 0.5 GB less; likely redundant once blocks are compiled (inductor fuses the same ops).
-- **grouped_mm:** slower, and synchronises with the host. On CUDA devices below SM90, torch 2.14's `torch._grouped_mm` runs `_grouped_mm_fallback`, a host loop over experts (inductor's Triton grouped GEMM is also gated to SM90+). A100 (SM80) and the lab's 24 GB cards (SM86) both take this path. The routing code is not the cause. Options: H100-only, or a Triton grouped GEMM for SM80/86 (the ScatterMoE / MegaBlocks approach).
+- **grouped_mm:** slower, and synchronises with the host. On CUDA devices below SM90, torch 2.14's `torch._grouped_mm` runs `_grouped_mm_fallback`, a host loop over experts (inductor's Triton grouped GEMM is also gated to SM90+). SM80 cards and the lab's 24 GB cards (SM86) both take this path. The routing code is not the cause. Options: SM90+-only, or a Triton grouped GEMM for SM80/86 (the ScatterMoE / MegaBlocks approach).
 
 ## Full per-branch run (20 timed steps + 3 warm-up, full G5 suite)
 
@@ -95,7 +95,7 @@ Micro-batch 4 logged one allocator OOM-and-retry (4 GB request with 2 GB free on
 ## Merged run, first pass (before the SwiGLU compile fix)
 
 Branch `g6/w4-g5-merged @ b578bbc2`: the five branches merged (six conflicts resolved, CPU compile check recorded in `results/merged_g5_compile_check.md`) plus the step-cache compile fix. CPU: 236 passed, 14 skipped; a block with every switch on traces as 1 graph, 0 breaks (15 graphs, 14 breaks before the fix).
-"All on" = `attn_impl: sdpa`, `norm_impl: fused`, `swiglu_impl: triton` (grouped_mm left out, see Findings). One A100-80GB container, 20 timed steps + 3 warm-up; raw results in volume folder `20261123-203952/`. This container's base was slower (773 ms) than the per-branch run (662 to 687 ms); compare within the table.
+"All on" = `attn_impl: sdpa`, `norm_impl: fused`, `swiglu_impl: triton` (grouped_mm left out, see Findings). One cloud GPU container, 20 timed steps + 3 warm-up; raw results in volume folder `20261123-203952/`. This container's base was slower (773 ms) than the per-branch run (662 to 687 ms); compare within the table.
 
 | Case | Median ms | vs base | Peak GB | First step ms | Graph breaks | Check |
 |---|---|---|---|---|---|---|
@@ -118,7 +118,7 @@ Fix: the SwiGLU wrapper uses the torch ops while compiling (`torch.compiler.is_c
 
 ## Merged run (all switches together)
 
-Branch `g6/w4-g5-merged @ 1467a652` (first pass plus the SwiGLU fix). CPU: 237 passed, 15 skipped. Same cases, one A100-80GB container, 20 timed steps + 3 warm-up; raw results in volume folder `20261123-220836/`.
+Branch `g6/w4-g5-merged @ 1467a652` (first pass plus the SwiGLU fix). CPU: 237 passed, 15 skipped. Same cases, one cloud GPU container, 20 timed steps + 3 warm-up; raw results in volume folder `20261123-220836/`.
 
 | Case | Median ms | vs base | Peak GB | First step ms | Graph breaks | Check |
 |---|---|---|---|---|---|---|
@@ -140,7 +140,7 @@ Reading:
 
 ## SDPA on the current dry run 2 config (24 Nov)
 
-Class main changed `dryrun2.yaml` after the runs above: KAS V2 output head (#717), Muon lr 0.006 (#725), router default (#736, #740). SDPA rerun on class main `eef1834d` plus the SDPA commits (the same G5 code as `g6/dev`), one A100-80GB container, 20 timed steps + 3 warm-up; raw results in run `20261124-104204`.
+Class main changed `dryrun2.yaml` after the runs above: KAS V2 output head (#717), Muon lr 0.006 (#725), router default (#736, #740). SDPA rerun on class main `eef1834d` plus the SDPA commits (the same G5 code as `g6/dev`), one cloud GPU container, 20 timed steps + 3 warm-up; raw results in run `20261124-104204`.
 
 | Case | Median ms | vs base | Peak GB | First step ms | Check |
 |---|---|---|---|---|---|
@@ -241,9 +241,9 @@ see #856 comment and #1059 pin_1b rows I2). The numbers above are worst-case for
 
 ## Recommendation for the main run
 
-1. `model.attn_impl: sdpa`, `run.compile: true`, step caches (always on), `run.micro_batch_size: 2` on 24 GB cards: about 2x the dry run 2 step on A100, same model and data. Each changes the numeric trace except the caches, so it needs TSAI's agreement before the main run.
+1. `model.attn_impl: sdpa`, `run.compile: true`, step caches (always on), `run.micro_batch_size: 2` on 24 GB cards: about 2x the dry run 2 step on the single cloud GPU, same model and data. Each changes the numeric trace except the caches, so it needs TSAI's agreement before the main run.
 2. `model.norm_impl: fused` and `model.swiglu_impl: triton` matter only for eager runs; under compile inductor does the same fusion. Keep them for eager fallbacks or drop them.
-3. grouped_mm: off. It needs SM90+ (H100) for a fused kernel in torch 2.14; on A100 and the lab's SM86 cards it is slower. A Triton grouped GEMM for SM80/86 is the follow-up if the dense path's 8x expert FLOPs become the bottleneck.
+3. grouped_mm: off. It needs SM90+ for a fused kernel in torch 2.14; on pre-SM90 cards (including the lab's SM86 cards) it is slower. A Triton grouped GEMM for SM80/86 is the follow-up if the dense path's 8x expert FLOPs become the bottleneck.
 
 ## Reproduce
 
@@ -254,4 +254,4 @@ see #856 comment and #1059 pin_1b rows I2). The numbers above are worst-case for
 --stage all --merged <branch>     # merged run
 ```
 
-Raw results (every run's summary, per-case JSON and logs, plus the bench and Modal scripts): https://gist.github.com/vaibh27/87b8ba41c1abb3a092edd29e26e07bdf . Files are named `<run>__<branch>__...`; runs `20261123-201227` (smoke), `20261123-202419` (full per-branch run), `20261123-203952` (merged run, first pass), `20261123-220836` (merged run) and `20261124-104204` (SDPA on the current config). Same files on the Modal volume `g6-g5-speed`.
+Raw results (every run's summary, per-case JSON and logs, plus the bench and job scripts): https://gist.github.com/vaibh27/87b8ba41c1abb3a092edd29e26e07bdf . Files are named `<run>__<branch>__...`; runs `20261123-201227` (smoke), `20261123-202419` (full per-branch run), `20261123-203952` (merged run, first pass), `20261123-220836` (merged run) and `20261124-104204` (SDPA on the current config). Same files on the cloud volume `g6-g5-speed`.
