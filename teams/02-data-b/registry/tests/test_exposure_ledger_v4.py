@@ -121,3 +121,21 @@ def test_a_snapshot_restores_spent_lineage_and_holds_in_a_fresh_directory(tmp_pa
     assert want["processed"] == 30 and want["accepted_lineage"] == 10 and want["reserved"] == 5
     with pytest.raises(el.ExposureRefused):
         r.reserve("too-much", "rl", 40)                                # the restored stage cap still holds
+
+
+def test_v5_pk006_a_legacy_ledger_without_a_stored_budget_is_not_adopted_by_its_first_opener(tmp_path):
+    p = tmp_path / "legacy.jsonl"
+    l = el.ExposureLedger(p, 10, {"rl": 10}, "same")
+    l.record(**ev("a", 5))
+    l.db.execute("DELETE FROM meta WHERE k='budget'")            # a ledger made before the identity was stored
+    l.db.close()
+    with pytest.raises(el.ExposureRefused):                          # no cap chosen by whoever opens it first
+        el.ExposureLedger(p, 10**12, {"rl": 10**12}, "same")
+    with pytest.raises(el.ExposureRefused):
+        el.ExposureLedger(p, 10, {"rl": 10}, "same")                 # even the right cap needs the explicit step
+    m = el.ExposureLedger(p, 10, {"rl": 10}, "same", adopt_legacy_budget=True)   # the migration, on purpose
+    assert m.totals()["processed"] == 5
+    assert "legacy migration" in m._meta("budget_adopted")
+    with pytest.raises(el.ExposureRefused):                          # and from then on the identity is fixed
+        el.ExposureLedger(p, 99, {"rl": 99}, "same", adopt_legacy_budget=True)
+    assert el.ExposureLedger(p, 10, {"rl": 10}, "same").totals()["processed"] == 5

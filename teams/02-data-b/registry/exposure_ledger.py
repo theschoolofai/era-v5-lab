@@ -42,7 +42,7 @@ class ExposureRefused(ValueError):
 
 
 class ExposureLedger:
-    def __init__(self, path, cap, stage_caps=None, contract=None):
+    def __init__(self, path, cap, stage_caps=None, contract=None, adopt_legacy_budget=False):
         if isinstance(cap, bool) or not isinstance(cap, int) or cap < 0:
             raise ExposureRefused(f"cap must be a whole number >= 0, not {cap!r}")
         stage_caps = dict(stage_caps or {})
@@ -66,7 +66,8 @@ class ExposureLedger:
         """)
         fresh = self.db.execute("SELECT 1 FROM sqlite_master WHERE name='meta'").fetchone() is not None and self.db.execute("SELECT 1 FROM meta WHERE k='contract'").fetchone() is None
         with self._txn():
-            if self.db.execute("SELECT 1 FROM meta WHERE k='contract'").fetchone() is None:
+            existed = self.db.execute("SELECT 1 FROM meta WHERE k='contract'").fetchone() is not None
+            if not existed:
                 self.db.execute("INSERT INTO meta VALUES ('contract', ?)", (contract or "",))
                 for k in FIELDS + ("reserved", "events"):
                     self.db.execute("INSERT OR IGNORE INTO meta VALUES (?, '0')", (k,))
@@ -77,8 +78,14 @@ class ExposureLedger:
             elif contract is not None and self._meta("contract") != contract:
                 raise ExposureRefused(f"the budget was created with contract {self._meta('contract')!r}, not {contract!r}")
             stored = self._meta("budget")
-            if stored is None:                        # a new ledger, or one made before the identity was stored: bind it now
+            if stored is None:                        # a new ledger, or one made before the identity was stored
+                if existed and not adopt_legacy_budget:
+                    # V5-PK-006: a ledger that already holds history but no stored budget identity must not adopt whoever opens it first
+                    raise ExposureRefused("this ledger was made before the budget identity was stored, so its cap was never recorded. Opening it with a cap would let "
+                                          "the first opener choose the ceiling. Migrate it on purpose: open it once with adopt_legacy_budget=True and the intended cap and stage caps")
                 self.db.execute("INSERT INTO meta VALUES ('budget', ?)", (self._budget,))
+                if existed:
+                    self.db.execute("INSERT OR REPLACE INTO meta VALUES ('budget_adopted', ?)", ("legacy migration: " + self._budget,))
                 self.db.execute("INSERT OR IGNORE INTO meta VALUES ('exported', '0')")
             elif stored != self._budget:
                 raise ExposureRefused(f"the budget was created as {stored}, not {self._budget}: a changed cap or stage cap needs a new ledger")
