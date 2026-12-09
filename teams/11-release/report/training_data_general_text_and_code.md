@@ -64,9 +64,7 @@ The cleaner should leave gold documents unchanged.
 A rule fails when it changes or drops more gold documents than a small limit.
 Data A also tested an earlier build of cleaner v1.5 as a whole on every gold set.
 Packs that passed, failed or had no gold set: [number: waiting for TSAI].
-On the Nemotron-CC web source, the shared e-mail rule changes gold documents.
-A waiver allows it, after a second reader checked each changed document by hand ([#1449](https://github.com/theschoolofai/era-v5-lab/pull/1449)).
-TSAI keeps this waiver for the run.
+The [v1.5 preflight](../../01-data-a/jobs/logs/2026-12-07-v15-preflight/README.md) found that the shared e-mail rule changed gold documents from the Nemotron-CC web source.
 On the FineMath source and the FinePDFs science source, the cleaner changes or drops more gold documents than the limit.
 The test record attributes these failures to disputed gold labels ([#1609](https://github.com/theschoolofai/era-v5-lab/pull/1609)).
 TSAI has not waived these failures.
