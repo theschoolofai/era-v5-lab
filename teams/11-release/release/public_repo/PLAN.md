@@ -1,6 +1,6 @@
 # Release plan for the combined public repository
 
-**Date:** 5 Dec 2026
+**Date:** 9 Dec 2026
 **Owner of this file:** Release
 
 This plan says what the public repository holds: its layout, its licence, its README, and what each team folder becomes. The tool `public_repo.py` checks the plan against main and builds the repository. The list of paths is `layout.json`.
@@ -139,19 +139,23 @@ The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each
 
 The first three pass in full on main, so they need files that stay out. They join the smoke tests when those files come in.
 
-On main `f0b4f4fd`, 159 kept Python files import a module that stays out:
+On main `5fc85624`, 206 kept Python files import a module that stays out:
 
 | Team folder | Files |
 |---|---:|
-| `10-post-training` | 56 |
-| `05-architecture` | 39 |
-| `06-performance` | 25 |
-| `04-ke2` | 20 |
-| `09-evaluation` | 7 |
+| `05-architecture` | 67 |
+| `10-post-training` | 64 |
+| `06-performance` | 30 |
+| `04-ke2` | 25 |
+| `09-evaluation` | 8 |
 | `12-quantization` | 4 |
 | `02-data-b` | 3 |
 | `01-data-a` | 2 |
 | `07-infrastructure` | 2 |
 | `08-monitoring` | 1 |
 
-Most of them import held-back code, such as `train_week2.py`, or a folder that the take list leaves out, such as Performance's `perfkit`. The check matches the names of modules, so the owner team confirms each file. It skips an import in a try block that goes on without the module.
+Most of them import held-back code, such as `train_week2.py`, `week2/model.py` or Performance's `models/gpt.py`. Others import a folder that the take list leaves out, such as most of Performance's `perfkit`. The check matches the names of modules, so the owner team confirms each file. It skips an import in a try block that goes on without the module.
+
+When a kept package is there, the check also looks for each module under it that the import names, such as `models.gpt`. Before 9 Dec 2026 it looked only at the package, so the old count of 159 left out such files.
+
+Performance keeps three files of `perfkit`: `__init__.py`, `regions.py` and `timer.py`. The eight runtime files in `models` and `kernels` that import `perfkit` need only these ([#1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7544146852)). TSAI decides whether the rest of `perfkit`, the benchmark harness, goes in.
