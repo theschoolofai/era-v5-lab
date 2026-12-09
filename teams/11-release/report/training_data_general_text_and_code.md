@@ -283,7 +283,8 @@ Data A built a per-part version of F2 for the stream ([#1313](https://github.com
 It checks one part against fingerprint set v3.2, the set that Evaluation pinned for production ([#1307](https://github.com/theschoolofai/era-v5-lab/pull/1307)).
 An earlier result for a part is reused only when the input, the set and the code have the same hashes.
 The output must also still have its recorded hash. Otherwise the part is checked again.
-On the uncleaned parts of sample v0 and on the diagnosis packs, its output matched the existing F2 check byte for byte.
+On the uncleaned parts of sample v0 and on the diagnosis packs, its filtered data matched the existing F2 check's byte for byte.
+Their reports differed only in the run time and the code's hash.
 The diagnosis packs are the samples of each source that readers labelled for defects, before the cleaning rules were written.
 On the gold sets, set v3.2 passed the harm test.
 The streamed run does not run it, by the decision above.
