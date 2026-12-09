@@ -108,9 +108,14 @@ def _check_authority(block: dict, ledger) -> None:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     try:
-        mod.CampaignAuthority(path).require(ledger.ledger_id, block["cap"])
+        auth = mod.CampaignAuthority(path)
+        auth.require(ledger.ledger_id, block["cap"])
+        t = ledger.totals()
+        auth.check_resume(ledger.ledger_id, int(t["processed"]))   # V8-PK-001: an older snapshot or older copy is refused
+        auth.note(ledger.ledger_id, int(t["processed"]), int(t["reserved"]))
     except mod.AuthorityRefused as e:
         raise ref(str(e)) from e
+    return auth, mod
 
 
 def from_config(block, run_id: str, paid_launch=None):
@@ -128,7 +133,7 @@ def from_config(block, run_id: str, paid_launch=None):
     guard = ExposureGuard(blk, run_id)
     if paid:
         try:
-            _check_authority(blk, guard.ledger)
+            guard._auth, guard._auth_mod = _check_authority(blk, guard.ledger)
         except BaseException:
             guard.ledger.db.close()
             raise
@@ -140,6 +145,7 @@ class ExposureGuard:
         self.block, self.run_id = block, run_id
         self.ledger = _ledger_module().ExposureLedger(block["ledger_path"], block["cap"], block.get("stage_caps"), block["contract"],
                                                                  adopt_legacy_budget=bool(block.get("adopt_legacy_budget", False)))   # V6-PK-006: a deliberate migration only
+        self._auth = self._auth_mod = None   # the campaign authority of a paid launch (V8-PK-001): told the committed total after every change
         self._open = None            # (reservation id, event id, reserved tokens) of the step in flight
         self._last_ckpt = None
         row = self.ledger.db.execute("SELECT v FROM meta WHERE k='frontier'").fetchone()
@@ -174,9 +180,29 @@ class ExposureGuard:
         if self._open is not None:
             raise RuntimeError("a step is already in flight: record() or fail() it first")
         rid = f"{self.run_id}:step{step}:a{self._attempt(step)}"
+        self._authority_check()     # V8-PK-001: a stale incarnation (older snapshot, older copy) is refused before it can hold anything
         self.ledger.reserve(rid, self.block["stage"], tokens * repeats)
         self._open = (rid, rid, tokens * repeats)
+        self._authority_note()
         return rid
+
+    def _spent_reserved(self):
+        t = self.ledger.totals()
+        return int(t["processed"]), int(t["reserved"])
+
+    def _authority_check(self) -> None:
+        if self._auth is not None:
+            try:
+                self._auth.check_resume(self.ledger.ledger_id, self._spent_reserved()[0])
+            except self._auth_mod.AuthorityRefused as e:
+                raise _ledger_module().ExposureRefused(str(e)) from e
+
+    def _authority_note(self) -> None:
+        if self._auth is not None:
+            try:
+                self._auth.note(self.ledger.ledger_id, *self._spent_reserved())
+            except self._auth_mod.AuthorityRefused as e:
+                raise _ledger_module().ExposureRefused(str(e)) from e
 
     def record(self, processed: int, padding: int = 0, supervised: int = 0, repeats: int = 1) -> None:
         """`processed` is what ONE pass of the update really trained on (groups dropped by the policy are not counted); `repeats` is the number of passes
@@ -189,6 +215,7 @@ class ExposureGuard:
                            attempt=int(eid.rsplit(":a", 1)[1]), loaded=processed + int(padding), processed=processed, padding=int(padding),
                            supervised_targets=supervised)
         self._open = None
+        self._authority_note()
 
     def fail_quietly(self, original: BaseException) -> None:
         """fail() for use while `original` is propagating: if the ledger itself fails here, that error is attached to `original` (attribute
@@ -210,6 +237,7 @@ class ExposureGuard:
             self.ledger.record(reservation_id=rid, event_id=eid, stage=self.block["stage"], source=self.block["source"], language=self.block["language"],
                                attempt=int(eid.rsplit(":a", 1)[1]), loaded=n, processed=n, padding=0, supervised_targets=0)
             self._open = None
+        self._authority_note()
         self.ledger.rollback(self._last_ckpt or None)   # V5-PK-009: with no checkpoint yet, the origin: the failed attempt never joins the retry's accepted lineage
 
     # -- with the trainer's state ----------------------------------------------------------------------------------
