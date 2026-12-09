@@ -82,6 +82,29 @@ class Launch(unittest.TestCase):
             self.assertEqual(set(sv._LIVE_GROUPS), before)                      # no group nobody supervises is registered
             (d / "l.log").unlink()                                              # the log is closed: nothing holds it
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "needs /proc")
+    def test_v7_ld001_a_child_in_another_process_group_of_the_same_session_is_ended_too(self):
+        from unittest import mock
+        child = ("import os,time,sys\nos.setpgid(0,0)\nwhile True:\n    open(sys.argv[1],'a').write('c')\n    time.sleep(0.05)\n")
+        parent = ("import subprocess,sys,time\nsubprocess.Popen([sys.executable,'-c',sys.argv[2],sys.argv[1]])\n"
+                  "while True:\n    time.sleep(0.05)\n")
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            out = d / "out"
+            out.mkdir()
+            beat = d / "beat.txt"
+            def late_failure(*a, **k):
+                time.sleep(1.5)          # the stage and its child are running when the guardian fails
+                raise OSError("injected guardian failure")
+            with mock.patch.object(sv, "_start_guardian", side_effect=late_failure):
+                with self.assertRaises(OSError):
+                    sv.run_stage_process([sys.executable, "-c", parent, str(beat), child], d / "l.log", out, {}, 60, 60, grace=1)
+            time.sleep(0.5)
+            size = beat.stat().st_size if beat.exists() else 0
+            time.sleep(0.7)
+            self.assertGreater(size, 0, "the child never started, the test proves nothing")
+            self.assertEqual(beat.stat().st_size, size, "a same-session child in another process group kept running")
+
 
 if __name__ == "__main__":
     unittest.main()

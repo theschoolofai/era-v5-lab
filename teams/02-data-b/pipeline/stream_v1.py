@@ -1569,6 +1569,55 @@ for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5)):
 """
 
 
+def _owned_pids(pgid):
+    """Pids whose process group or session is pgid (the stage's own), found through /proc; empty where /proc is missing. A child that moved to
+    another process group keeps the stage's session and is found here (V7-LD-001). One that starts a new session needs a host cgroup."""
+    out = set()
+    try:
+        names = os.listdir("/proc")
+    except OSError:
+        return out
+    for d in names:
+        if d.isdigit():
+            try:
+                st = open(f"/proc/{d}/stat").read()
+                f = st[st.rindex(")") + 2:].split()
+                if int(f[2]) == pgid or int(f[3]) == pgid:
+                    out.add(int(d))
+            except (OSError, ValueError, IndexError):
+                pass
+    out.discard(os.getpid())
+    return out
+
+
+def end_owned(pgid, grace=STAGE_GRACE_S):
+    """End every process of the stage's group AND session: SIGTERM, wait up to `grace` s, then SIGKILL. Returns when none is left (or after the
+    KILL wait). This is the guardian's rule, used when the guardian itself cannot be created (V7-LD-001)."""
+    import signal
+
+    def alive():
+        try:
+            os.killpg(pgid, 0)
+            return True
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            return True
+        return bool(_owned_pids(pgid))
+
+    for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5)):
+        if not alive():
+            return
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(pgid, sig)
+        for m in _owned_pids(pgid):
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(m, sig)
+        end = time.monotonic() + wait
+        while time.monotonic() < end and alive():
+            time.sleep(0.05)
+
+
 def _start_guardian(pgid, grace):
     """The guardian of a stage's process group (see _GUARDIAN_SRC); the returned Popen's stdin is the worker's end of the pipe."""
     g = subprocess.Popen([sys.executable, "-I", "-c", _GUARDIAN_SRC, str(pgid), str(grace), GUARDIAN_MARK], stdin=subprocess.PIPE,
@@ -1653,7 +1702,7 @@ def run_stage_process(cmd, log_path, out, env, deadline_s, stall_s, name="stage"
             guardian = _start_guardian(pgid, grace)   # V3-LD-003: ends the whole group if this worker dies without cleaning up
         except BaseException:
             with contextlib.suppress(Exception):
-                kill_group(pgid, grace=min(grace, 2))
+                end_owned(pgid, grace=min(grace, 2))   # V7-LD-001: the group AND the session, as the guardian does
             with contextlib.suppress(Exception):
                 proc.wait(timeout=grace + 5)
             raise
