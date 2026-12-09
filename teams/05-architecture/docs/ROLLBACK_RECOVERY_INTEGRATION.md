@@ -48,3 +48,13 @@ Any subsequent trainer fix changes the source identity and needs the agreed pre-
 - With this G5 fix + unchanged #1744 head `8fee2f2a`: **5 passed, 4 failed** across the helper and recovery tests. Missing public metadata now causes exit 78; the recovery dependency is intentionally unresolved, not presented as green.
 - With this G5 fix + #1744 + an **isolated, uncommitted G7 interface prototype** returning the active record on resume/fallback: **74 passed, 2 skipped, 40 warnings, 36 subtests passed in 219.23s (0:03:39)**. This run includes the new helper/recovery tests, four existing G5 checkpoint/attempt/rollback files, G7 monitoring tests and G8 adapter tests.
 - The G7 prototype is not in this PR, not merged, and not an approved distributed contract. Repeat joint validation against the actual G7 revision before marking ready.
+
+## Actual published interface validation — 9 December 2026
+
+Current main `2d06ead74c6aed06d53de978e9199d5500dceaea`, G5 code `13543c01dd6bfa3a33c3399c092db61196720df4`, and actual G7 #1755 `88ca7a3d5e8969475a0cf19c95b10575cf4f1ac0` combined cleanly in a fresh isolated checkout. No prototype was applied. Result: **74 passed, 2 skipped, 40 warnings, 36 subtests passed in 135.09s (0:02:15)**, no failures; the two skips are CUDA-only. Coverage is the nine new helper/recovery tests, four existing G5 checkpoint/attempt/rollback test files, G7 monitoring tests and G8 adapter tests. The existing real G5/G7/G9/G8 metadata-handoff test is included. This is focused validation, not the complete team suites.
+
+All five recovery cases now pass with the published interface, including the subsequent committed/native resume checks and refusal to open the external writer. This supersedes the prototype for joint-interface evidence. #1755 was open, not merged at this update; keep this PR draft pending the actual dependency landing and remaining G5/G8 reviews. The logger hold remains.
+
+Explicit rollback step/token values are equivalent to the previous code: immediately after restore, `completed = info["step"]` and `tokens = info["tokens"]`, before the event is created. Existing AdamW/Muon rollback integration tests compare the source path and event token count to restored history. No extra trainer change was required for this review point.
+
+Runtime remains Windows, one CPU process, PyTorch 2.14.1+cpu. GPU/distributed/S3/Slurm/live ClickHouse paths and production acceptance were not tested. G7's separate multi-rank tests are reported on #1755, not claimed as our local result. No compatibility bypass or change to the agreed rollout boundary is introduced.
