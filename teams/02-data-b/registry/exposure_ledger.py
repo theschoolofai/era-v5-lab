@@ -27,6 +27,7 @@ An event: {event_id, stage, source, language, attempt, loaded, processed, paddin
   once); with other numbers it is refused; a rerun after a rollback has a new attempt id and counts again.
 """
 import json
+import uuid
 import os
 import sqlite3
 import fcntl
@@ -69,6 +70,7 @@ class ExposureLedger:
         fresh = self.db.execute("SELECT 1 FROM sqlite_master WHERE name='meta'").fetchone() is not None and self.db.execute("SELECT 1 FROM meta WHERE k='contract'").fetchone() is None
         with self._txn():
             existed = self.db.execute("SELECT 1 FROM meta WHERE k='contract'").fetchone() is not None
+            self.db.execute("INSERT OR IGNORE INTO meta VALUES ('ledger_id', ?)", (uuid.uuid4().hex,))   # V7-PK-004: the id the campaign authority grants to
             if not existed:
                 self.db.execute("INSERT INTO meta VALUES ('contract', ?)", (contract or "",))
                 for k in FIELDS + ("reserved", "events"):
@@ -118,6 +120,11 @@ class ExposureLedger:
                 finally:
                     os.close(self.fd)                  # also when COMMIT raised or the append failed
         return T()
+
+    @property
+    def ledger_id(self) -> str:
+        """The id written into this ledger when it was made. The campaign authority grants an allowance to this id, not to a path."""
+        return self._meta("ledger_id")
 
     def _meta(self, k):
         row = self.db.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()

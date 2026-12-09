@@ -29,7 +29,7 @@ from pathlib import Path
 
 TEAM = Path(__file__).resolve().parents[1]
 _LEDGER = None
-KEYS = {"ledger_path", "cap", "contract", "stage", "source", "language", "stage_caps", "adopt_legacy_budget"}
+KEYS = {"ledger_path", "cap", "contract", "stage", "source", "language", "stage_caps", "adopt_legacy_budget", "authority_path"}
 REQUIRED = ("ledger_path", "cap", "contract", "stage", "source", "language")
 
 
@@ -83,18 +83,34 @@ def paid_launch_requested(flag=None) -> bool:
 
 
 def _check_campaign_contract(block: dict) -> None:
-    """V6-PK-004: a paid launch spends from the ONE versioned campaign contract (registry/campaign_contract_v1.json): its contract id and its total cap. The
-    debug profile (no paid flag) keeps its own small caps."""
+    """V6-PK-004: a paid launch uses the ONE versioned campaign contract (registry/campaign_contract_v1.json): its contract id, and a cap that is at most
+    the campaign total. V7-PK-004: the cap is only a ceiling for this ledger. The spending authority is the campaign authority (see _check_authority)."""
     import json
     c = json.loads((TEAM.parent / "02-data-b" / "registry" / "campaign_contract_v1.json").read_text(encoding="utf-8"))
     ref = _ledger_module().ExposureRefused
     if block["contract"] != c["contract"]:
         raise ref(f"a paid launch must use the campaign contract {c['contract']!r}, not {block['contract']!r}")
-    if block["cap"] != c["total_cap"]:
-        raise ref(f"a paid launch must use the campaign total cap {c['total_cap']:,}, not {block['cap']:,}: one budget for every stage")
+    if block["cap"] > c["total_cap"]:
+        raise ref(f"a paid launch cap {block['cap']:,} is above the campaign total {c['total_cap']:,}")
     over = {k: v for k, v in (block.get("stage_caps") or {}).items() if v > c["total_cap"]}
     if over:
         raise ref(f"stage cap(s) above the campaign total: {over}")
+
+
+def _check_authority(block: dict, ledger) -> None:
+    """V7-PK-004: the ledger must hold a grant from the campaign authority (block `authority_path`, or $AXIOM_CAMPAIGN_AUTHORITY) that covers its cap.
+    Two ledger files that carry the same contract label then share one 10T: their grants add up to at most the total."""
+    ref = _ledger_module().ExposureRefused
+    path = block.get("authority_path") or os.environ.get("AXIOM_CAMPAIGN_AUTHORITY")
+    if not path:
+        raise ref("a paid launch needs the campaign authority (authority_path in the budget block, or $AXIOM_CAMPAIGN_AUTHORITY): a ledger path alone is not the 10T authority")
+    spec = importlib.util.spec_from_file_location("campaign_authority", TEAM.parent / "02-data-b" / "registry" / "campaign_authority.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    try:
+        mod.CampaignAuthority(path).require(ledger.ledger_id, block["cap"])
+    except mod.AuthorityRefused as e:
+        raise ref(str(e)) from e
 
 
 def from_config(block, run_id: str, paid_launch=None):
@@ -106,9 +122,17 @@ def from_config(block, run_id: str, paid_launch=None):
                                   "stage, source, language): without it this run would spend outside the 10T campaign contract")
         return None
     blk = _check(dict(block))
-    if paid_launch_requested(paid_launch):
+    paid = paid_launch_requested(paid_launch)
+    if paid:
         _check_campaign_contract(blk)
-    return ExposureGuard(blk, run_id)
+    guard = ExposureGuard(blk, run_id)
+    if paid:
+        try:
+            _check_authority(blk, guard.ledger)
+        except BaseException:
+            guard.ledger.db.close()
+            raise
+    return guard
 
 
 class ExposureGuard:
