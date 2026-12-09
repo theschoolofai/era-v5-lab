@@ -163,7 +163,11 @@ manifest. One stage per run (a stage change stops it); the model gets no `doc_id
 ## 4. Config
 
 `configs/mixture/stage1_placeholder.yaml` is the full example; every key is required (no defaults in code) and an
-unknown key is refused.
+unknown key is refused. It is on the final indic3 dictionary (`dictionary_sha256` `12940dda...`, byte table pin
+`5e8ba010...`). Its byte table names deployment paths through two environment variables, set before the loader starts:
+`G6_BYTE_TABLE_DIR` (the archive's `byte_table/` folder) and `G6_DICTIONARY_DIR` (the dictionary package that holds
+`MANIFEST.json`). An unset variable is refused with its name. Synthetic proofs whose ids are p1536-range may set
+`byte_table` to Team 4's p1536 `.npz` instead (the config's comment names it).
 
 | Section | Keys | Changes the batches |
 |---|---|---|
