@@ -113,64 +113,7 @@ DONE=$(ls "$STORE"/done/*.json 2>/dev/null | wc -l || true)
 
 # ---- 4. verify and the result file -------------------------------------------------------------------------------------------
 rc=0
-"$PY" - "$STORE" "$OUT_BASE" "$RUN_ID" "$PACK" "$SCRIPT_COMMIT" "$NPARTS" <<'PYEOF' || rc=4
-import hashlib, json, os, subprocess, sys, tempfile
-store, base, run_id, pack, commit, nparts = sys.argv[1:6] + [int(sys.argv[6])]
-def sha(p):
-    h = hashlib.sha256()
-    with open(p, "rb") as f:
-        for c in iter(lambda: f.read(1 << 24), b""):
-            h.update(c)
-    return h.hexdigest()
-PINNED_CLEANER = json.load(open("teams/02-data-b/pipeline/pins_v1.json"))["pins"]["cleaner_sha256"]
-problems, files, checks = [], [], []
-done = sorted(f for f in os.listdir(os.path.join(store, "done")) if f.endswith(".json")) if os.path.isdir(os.path.join(store, "done")) else []
-if len(done) != nparts:
-    problems.append(f"{len(done)} done markers for {nparts} parts")
-shard_dirs = set()
-for root, _, names in os.walk(store):
-    for n in sorted(names):
-        p = os.path.join(root, n)
-        rel = os.path.relpath(p, base)
-        files.append({"path": rel, "bytes": os.path.getsize(p), "sha256": sha(p)})
-        if n.endswith(".idx.npy"):
-            shard_dirs.add(root)
-n_shards = 0
-import shutil
-for d in sorted(shard_dirs):
-    # a shard folder also holds the summary, the pipeline record and the quality reports: check_shard_v1 wants ONE manifest in its --in,
-    # so each shard's three files (<id>.json, .bin, .idx.npy) are copied to a folder of their own first
-    for n in sorted(os.listdir(d)):
-        if not n.endswith(".idx.npy"):
-            continue
-        sid = n[: -len(".idx.npy")]
-        with tempfile.TemporaryDirectory(dir=base) as inp, tempfile.TemporaryDirectory(dir=base) as out:
-            for ext in (".json", ".bin", ".idx.npy"):
-                shutil.copy(os.path.join(d, sid + ext), inp)
-            r = subprocess.run([sys.executable, "-I", "teams/02-data-b/pipeline/check_shard_v1.py", "--in", inp, "--out", out], capture_output=True, text=True)
-            if r.returncode:
-                problems.append(f"check_shard_v1 {sid}: {(r.stdout + r.stderr)[-300:]}")
-            else:
-                checks.append(json.load(open(os.path.join(out, sid + ".check.json"))))
-        n_shards += 1
-markers = {}
-for f in done:
-    m = json.load(open(os.path.join(store, "done", f)))
-    markers[f] = {k: m.get(k) for k in ("pins", "counts", "script_commit", "at") if k in m}
-    pins = m.get("pins", {})
-    for k in ("cleaner_sha256", "dictionary_sha256", "encoder_sha256", "tokenizer_sha256"):
-        if not pins.get(k):
-            problems.append(f"{f}: no {k} in the done marker")
-    if pins.get("cleaner_sha256") != PINNED_CLEANER:
-        problems.append(f"{f}: the cleaner in the done marker is not the pinned v1.5 cleaner {PINNED_CLEANER[:8]}")
-if n_shards == 0:
-    problems.append("no shard written")
-res = {"run_id": run_id, "pack": pack, "script_commit": commit, "parts": nparts, "done_markers": len(done), "shards": n_shards,
-       "problems": problems, "shard_checks": checks, "done_markers_summary": markers, "files": files}
-json.dump(res, open(os.path.join(base, "RESULT.json"), "w"), indent=1, sort_keys=True)
-print(f"verify: {n_shards} shard(s), {len(files)} file(s), problems: {problems or 'none'}")
-sys.exit(1 if problems else 0)
-PYEOF
+"$PY" teams/02-data-b/pipeline/upload/verify_second_pack.py "$STORE" "$OUT_BASE" "$RUN_ID" "$PACK" "$SCRIPT_COMMIT" "$NPARTS" || rc=4
 if [ "$DONE" -lt "$NPARTS" ]; then rc=3; fi
 
 # ---- 5. delete this run's raw and work folders only after a clean run (rc 0); a failed or incomplete run keeps them (second_pack_cleanup.sh, PK-007) ----------------------------------------
