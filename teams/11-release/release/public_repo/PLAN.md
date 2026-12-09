@@ -113,6 +113,7 @@ Release found these by a search for licence words. Each team confirms that its f
 | Names of people: remove them, or leave the files out | The owner teams in `layout.json` |
 | Hardware names: write the type only | The owner teams in `layout.json` |
 | The held-back head: which files come in | TSAI, KE2 |
+| KE2's `results/tables`, the frozen byte table that the kept tests read. The checker finds a hardware name in three of its `.npz` files, a false match in compressed bytes. Take it after the checker allows these files by name, pinned to the sha256 of each file | TSAI, Release |
 | Data A's data card, when it is approved, and `onboarding`, after #974 | Data A, Release |
 | Tests that fail in the built folder: see below | Data B, Monitoring, Evaluation, Post-training, Release |
 | Paths that kept code names and the list leaves out: take them in, or say that they are not needed | Each owner team |
@@ -162,4 +163,4 @@ When a kept package is there, the check also looks for each module under it that
 
 Performance keeps three files of `perfkit`: `__init__.py`, `regions.py` and `timer.py`. Nine runtime files in `models` and `kernels` import `perfkit`. The eight that go in need only these ([#1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7544146852)). The ninth, `models/gpt.py`, is held back until TSAI decides. TSAI decides whether the rest of `perfkit`, the benchmark harness, goes in.
 
-KE2 answered for each of its files ([comment on #1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7561583082)). `src/bench_arch_step.py` goes in as it is, because its `v5` is the review checkout given with `--review-root`, not a lab module.
+KE2 answered for each of its files ([comment on #1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7561583082)). `src/bench_arch_step.py` goes in as it is, because its `v5` is the review checkout given with `--review-root`, not a lab module. KE2's `results/tables` waits for a by-name allowance in the checker, as Before TSAI publishes says.
