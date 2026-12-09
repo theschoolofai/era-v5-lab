@@ -998,6 +998,37 @@ def _charge_pilot(admission, pilot_ledger, part, pins):
         pl.charge_tokens(pilot_ledger, pk["dataset_id"], pid, pins["counts"].get("tokens", 0), pk.get("ceiling_tokens"), _pilot_identity(part, pins))
 
 
+CHARGED_MARK = ".charged.json"
+
+
+def _mark_charged(pwork, out, inputs, pins):
+    """V5-PK-001: after the pilot charge, record which verified output folder carries it (and the input hashes and pins it was made with)."""
+    tmp = pwork / (CHARGED_MARK + ".tmp")
+    tmp.write_text(json.dumps({"out": str(out), "inputs": inputs, "pins": pins}, sort_keys=True, default=str), encoding="utf-8")
+    os.replace(tmp, pwork / CHARGED_MARK)
+
+
+def _reuse_charged_output(pwork, record, inputs):
+    """(out, pins) of a charged output that survived a publication-only failure, when its folder is still there, the part's inputs are the same and
+    the pins read from the files equal the recorded ones; else (None, None) and the stages run as usual."""
+    mark = pwork / CHARGED_MARK
+    if not mark.is_file():
+        return None, None
+    try:
+        m = json.loads(mark.read_text(encoding="utf-8"))
+        out = Path(m["out"])
+        if out.is_dir() and m["inputs"] == json.loads(json.dumps(inputs, default=str)):
+            pins = record(out)
+            if json.loads(json.dumps(pins, sort_keys=True, default=str)) == m["pins"]:
+                return out, pins
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    for child in list(pwork.iterdir()):   # not reusable: the stages run again from a clean folder (raw and the stage logs stay)
+        if child.name != "raw" and child.suffix != ".log":
+            shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink()
+    return None, None
+
+
 def _pilot_exhausted(admission, pilot_ledger, pid):
     """True when this part belongs to a PILOT dataset whose token ceiling is already used: it is not downloaded or encoded (V3-PK-004)."""
     pk = _pilot_info(admission, pilot_ledger, pid)
@@ -1005,6 +1036,8 @@ def _pilot_exhausted(admission, pilot_ledger, pid):
         return False
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
     import pilot_ledger as pl
+    if pl.owns_charge(pilot_ledger, pk["dataset_id"], pid):
+        return False   # V5-PK-001: the part that already owns a charge may finish its publication; new work stays stopped
     return pl.exhausted(pilot_ledger, pk["dataset_id"], pk["ceiling_tokens"])
 
 
@@ -2490,9 +2523,13 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     _renew(claims, pid, "start")  # the part may have waited in the prefetch slot behind another
                     _pilot_attempt(admission, pilot_ledger, part)  # V2-PK-006: a retry is cost, never new supply
                     inputs = input_sha256s(part, raw)  # before the stages, which could change their {in}
-                    out = run_stages(part, raw, pwork, stages, limits=stage_limits_cfg)
-                    pins = record(out)  # condition 2: a part whose outputs lack a pin fails here, before any upload
-                    _charge_pilot(admission, pilot_ledger, part, pins)  # V2-PK-006: kept native tokens against the pilot's token ceiling
+                    out, pins = _reuse_charged_output(pwork, record, inputs)   # V5-PK-001: a charged part's verified output survives a publication failure
+                    if out is None:
+                        out = run_stages(part, raw, pwork, stages, limits=stage_limits_cfg)
+                        pins = record(out)  # condition 2: a part whose outputs lack a pin fails here, before any upload
+                    _charge_pilot(admission, pilot_ledger, part, pins)  # V2-PK-006: kept native tokens against the pilot's token ceiling (idempotent for the same identity)
+                    if _pilot_info(admission, pilot_ledger, pid):
+                        _mark_charged(pwork, out, inputs, pins)
                     _renew(claims, pid, "processed, before upload")
                     store.put_json(f"state/{pid}.json", dict(state, status="processed", updated=now()))
                     attempt = f"{claims.run[:12]}-{int(state.get('attempt', 0)):03d}"
@@ -2530,10 +2567,12 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                         # a failing stage or upload is not tried again in this run; a failing download is, part_retries times
                         failed.add(pid)
                         counts["failed"] += 1
-                        _give_up(pwork)  # given up: its raw files and outputs go (kept only while the part may
-                        # be retried: a download retry resumes from them); the stage logs stay
+                        keep = (pwork / CHARGED_MARK).is_file()   # V5-PK-001: charged, not yet published: keep the verified output for the restart
+                        if not keep:
+                            _give_up(pwork)  # given up: its raw files and outputs go (kept only while the part may
+                            # be retried: a download retry resumes from them); the stage logs stay
                         _release(claims, pid, log)
-                        log(f"FAILED {pid}: {e} (its raw files and outputs are deleted)")
+                        log(f"FAILED {pid}: {e} (" + ("its charged output is kept for the restart)" if keep else "its raw files and outputs are deleted)"))
                     else:
                         log(f"failed {pid} (try {tries[pid]} of {part_retries + 1}), will retry after the other parts: {e}")
             if worked:
@@ -2645,7 +2684,7 @@ def _download_state(part, work, store, fetcher, claims=None, dl=None):
     pwork = work / pid
     if pwork.exists():  # a leftover of an interrupted attempt: keep raw/ (a partial download resumes), drop the rest
         for child in pwork.iterdir():
-            if child.name != "raw":
+            if child.name != "raw" and not (pwork / CHARGED_MARK).is_file():   # V5-PK-001: a charged, unpublished output survives the restart
                 shutil.rmtree(child) if child.is_dir() else child.unlink()
     keep = {f["name"] for f in part["files"]}
     if (pwork / "raw").is_dir():  # a file of an earlier queue entry for this part id must not reach the stages
