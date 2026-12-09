@@ -119,9 +119,9 @@ Then the worker deletes its local copy. Data B built the stream orchestrator. Da
 
 The orchestrator records the state of each part.
 A worker claims a part with a claim that expires, and renews the claim while it works.
-A part is finished only when its done marker exists, and the worker writes the marker last, after the upload is read back.
+A part is finished only when its done marker exists, and the worker writes the marker last, after the worker checks the stored checksums.
 A part without a marker starts again from its download, and an interrupted download resumes with an HTTP range request.
-For a finished part, a worker deletes the raw files only after each uploaded object, read back from the store, matches its recorded checksum.
+For a finished part, the worker checks each stored checksum against its upload record before deleting the raw files.
 
 A store guard keeps data from reaching the wrong place.
 Each queue line carries a worker class, and the store path must match that class.
@@ -138,13 +138,13 @@ A completed part is published under a key that names its attempt, and the marker
 So a worker that lost its claim cannot change a completed part. The loader reads only the objects that the marker lists.
 
 After the stream, Data A's checks cover the store as a whole.
-A store check reads the queue and the done markers. It confirms that every queued part is done and uploaded, and that nothing extra is uploaded.
+A store check reads the queue and the done markers. It checks that the done markers cover the queue and that the committed files match those markers.
 It confirms that the pins are the approved ones and that row and token counts balance.
-It also confirms that every uploaded file has its recorded hash.
-A read-back from object storage compares the hash of every uploaded object and of each done marker.
+It also confirms that each committed file has its recorded hash.
+The finisher reads back each done marker and its listed objects from object storage to verify their hashes.
 One cleaned part per pack is kept, and its shards are checked again against it.
 One script runs these steps in order and stops at the first failure. It writes one receipt.
-The receipt records `s3_verified` only when the read-back passed on object storage. Only that state counts as a handover.
+Handover requires a complete receipt that confirms verification in object storage.
 
 These checks show that what was uploaded matches what each stage recorded. They do not show that the text is right or that the sources are the intended ones.
 Data A tested them on small rehearsal stores, and the object-storage read-back against a local stand-in for object storage.

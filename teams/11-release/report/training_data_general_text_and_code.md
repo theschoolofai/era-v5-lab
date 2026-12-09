@@ -53,18 +53,6 @@ A validation document with a copy in training can make the validation loss look 
 The per-source caps allow a source to be read more than once in training ([#1406](https://github.com/theschoolofai/era-v5-lab/pull/1406)).
 Those repeat reads come from the caps. They are not copies that a matching step found.
 
-A related check is also off. The shard stage runs with `--no-f2`, which switches off the benchmark check (F2), under a separate decision of 4 Dec 2026 ([#1392](https://github.com/theschoolofai/era-v5-lab/pull/1392)).
-In this mode the shard writer records the benchmark check as `not run by decision` in each part manifest, with an empty fingerprint-set hash.
-So this pipeline does not measure benchmark hits. The report marks them as unmeasured, not as zero.
-Any check that Evaluation runs on the training data is reported with its own scope [text: waiting for Evaluation].
-Survivor loss is a kept copy that the benchmark check later removes.
-It does not apply, because the run forms no duplicate groups and writes no benchmark drop report.
-
-Data A's leak check (task B4) compares the train shards with the validation shards.
-It looks for the same document, the same token ids and the same normalised text. It does not look for near copies.
-On a small test corpus it found no leak, and it found a leak that Data A planted.
-Whether B4 ran on the executed shards is [text: waiting for TSAI].
-
 Data A built and tested the following methods. The streamed run applies none of them.
 In the table, a lane is a data category, such as web text or code.
 
@@ -76,7 +64,6 @@ In the table, a lane is a data category, such as web text or code.
 | Global drop list | One drop list from signature files, with no shard rewritten | Parts of sample v0 and a rehearsal store | No signatures, so no list |
 | Sharded global job | Near copies within a lane and exact copies across lanes | The full sample and rehearsal stores | Not run |
 | Cross-language matching | Sentence encoder candidates, confirmed by sentence alignment | Known translation pairs and the batch corpus | Not applied |
-| Benchmark check | A runner for Evaluation's fingerprint check, one part at a time. It reuses an earlier output only when the input, set, code and output hashes match ([#1323](https://github.com/theschoolofai/era-v5-lab/pull/1323)) | The batch corpus and sample parts | Not run by decision |
 
 On sample v0, the exact and near methods removed [number: waiting for TSAI] documents.
 On the train parts of an earlier cleaning of sample v0, the MinHash version gave the same remove list as the exact version.
@@ -90,9 +77,9 @@ They are [text: waiting for TSAI].
 ### Tokenisation and sharding
 
 The shard writer turns one cleaned part into token shards that the training loader reads.
-In the streamed run the benchmark check (F2) does not run, by decision, so the writer reads the cleaner's output.
-F2 is the Evaluation team's check that drops a document when it shares a run of words with a benchmark item. The Deduplication part records which duplicate removal the run applies. The writer removes no duplicates.
-It reads each part in batches that are bounded by the bytes of text, so the memory it needs stays bounded.
+The streamed configuration sends the cleaner's output directly to the shard writer.
+The writer sizes Parquet reads using the densest row group and limits the text bytes per batch.
+Peak memory with concurrent production workers remains unmeasured. See [#1711](https://github.com/theschoolofai/era-v5-lab/pull/1711).
 Before it writes, the writer checks the chain from the part back to its raw file. The streaming part describes that chain.
 
 #### Tokenizer settings
@@ -142,7 +129,8 @@ Shard ids run on across the parts of a pack. The writer writes each manifest las
 
 #### Documents the writer leaves out
 
-The writer leaves out a document for one of these reasons. It counts each one and lists the document ids in the quality report.
+The writer counts documents it leaves out. The quality report lists document IDs for writer exclusions.
+The writer records validation documents outside the configured slice as a count.
 A part with no document to write gets no shard, so there is no empty shard.
 
 | Reason | Meaning |
@@ -172,10 +160,6 @@ It also names a part record whose hash differs from its shards' hash.
 In the streamed run, each worker verifies its shards before it uploads them. It also re-encodes the first and last document of each shard.
 The full comparison of every shard with its cleaned part is skipped. It runs on one part per pack, the first part by id.
 
-Data A also built two further checks. The reconcile step accounts for every document of the final data as written or left out. The streamed run with MinHash off skips it.
-The leak check reads only the shards and fails if a validation document also appears in a train shard. Whether it ran on the executed shards is **[text: waiting for TSAI]**.
-The leak check does not replace the benchmark contamination checks, which the contamination section describes.
-
 ### Streaming and committed artefacts
 
 The run reads each source part, writes its shards and uploads them. A queue lists the parts.
@@ -185,8 +169,8 @@ Data B's converter for Hugging Face Hub files reads and writes Parquet in batche
 Before this change, reading one large file at once peaked at [number: waiting for TSAI] of memory.
 A large file can also be split by row groups into several parts, and each part is named by its range.
 
-The shard stage uses `--no-f2`. Each streamed part gets a block of shard numbers, so parts of one pack never write the same shard id ([#1422](https://github.com/theschoolofai/era-v5-lab/pull/1422)).
-The upload comes last. The worker writes the done marker only after every uploaded object reads back with its recorded checksum.
+Each streamed part gets a block of shard numbers, so parts of one pack never write the same shard id ([#1422](https://github.com/theschoolofai/era-v5-lab/pull/1422)).
+The upload comes last. The worker writes the done marker after verifying the stored checksum of each uploaded object.
 
 A committed part is what its done marker lists. The marker names each object by key, size and hash, and it records the pins and the counts of the part.
 The objects of a part are its shard files, shard manifests, quality reports, shard summary, processing record and part manifest.
@@ -200,16 +184,16 @@ The stream and the checks after it cover the following. Each check is merged and
 |---|---|---|
 | Part claim | Clean stage | The converted part matches its recorded rows, bytes and hash |
 | Shard verification | Worker, before upload | Shard files, headers, indexes and hashes, and the first and last document of each shard |
-| Upload read-back | Worker, after upload | Each uploaded object matches its checksum before the raw files are deleted |
+| Upload checksum | Worker, after upload | The stored checksums match the checksums recorded for the upload |
 | Pins | Worker and store check | The cleaner, configuration, tokenizer, dictionary and encoder hashes are the approved ones |
-| Store check | After the stream | Every queued part is done and uploaded, and nothing extra. Counts balance and file hashes match |
+| Store check | After the stream | Done markers cover the queue. Committed file hashes match and counts balance |
 | Sample check | After the stream | The shards of one cleaned part per pack match that part |
-| Object storage read-back | After the stream | Every uploaded object and done marker is read back and compared. With MinHash off, it writes nothing to object storage. |
+| Object storage read-back | After the stream | The finisher reads back the done markers and the committed objects they list. With MinHash off, the check is read-only. |
 | Finish receipt | After the stream | One record of the steps, with `status` and `completion` |
 
 The finish script runs the store check, the sample check and the read-back in order, and it stops at the first failure.
 With MinHash off, it skips the global dedup, the reconcile, the stamp and the stamped check. The receipt records each as skipped, with the reason.
-Only a receipt with `status` `complete` and `completion` `s3_verified` counts as a handover to Performance, the team that runs the loader.
+Handover to Performance requires a complete receipt that confirms verification in object storage.
 The loader runs with no drop-list setting, so it leaves out no document of the committed store.
 The full check of every shard against its cleaned part is skipped, by the decision of 7 Dec 2026 ([#1546](https://github.com/theschoolofai/era-v5-lab/pull/1546)).
 Each worker already verifies its shards before the upload. The sample check covers one part per pack.
@@ -221,7 +205,15 @@ The executed queue, the committed manifests, the store-check report, the sample-
 
 ### Evaluation contamination checks
 
-[text: waiting for Data A and Evaluation]
+TSAI decided to skip benchmark fingerprint filtering (F2) in the streamed configuration. See [#1392](https://github.com/theschoolofai/era-v5-lab/pull/1392) and [#1721](https://github.com/theschoolofai/era-v5-lab/pull/1721).
+The configured shard stage records the check as skipped, so benchmark overlap is unmeasured by F2.
+Independent benchmark checks and their coverage are [text: waiting for TSAI].
+
+The configuration forms no duplicate groups and produces no F2 drop report.
+Survivor loss, where F2 removes the copy chosen by deduplication, is inapplicable.
+
+Data A's B4 check compares training and validation shards for shared document IDs, exact token sequences and exact normalised text.
+A sample test found a planted leak. Whether B4 covered the executed shards is [text: waiting for TSAI].
 
 ### Corpus composition
 
