@@ -612,15 +612,17 @@ def compute_metrics(s: Setup, step_ms: float, peak, peak_reason: str | None = No
                     scored_bytes_per_step: float | None = None) -> dict:
     """Tokens/s from the clean step time; MFU and HFU from perfkit.metrics (method: docs/METRICS.md).
 
-    Also records positions_per_s / scored_tokens_per_s / bytes_per_s. ``tokens_per_s`` stays
-    positions-based (batch x sequence) so Gate-4 and G8 comparisons keep working. With no mask,
-    scored tokens default to positions. Bytes default to mean token length x scored tokens when
-    ``loader.token_bytes`` exists; pass ``scored_bytes_per_step`` for an exact batch sum.
+    MFU, HFU and model_tflops_per_s use scored target positions, so padding does not inflate them.
+    ``tokens_per_s`` remains positions-based for existing comparisons. The positions_mfu,
+    positions_hfu and positions_model_tflops_per_s fields retain the positions-based values for a
+    same-run, same-shape comparison. With no mask, scored tokens default to positions. Bytes default
+    to mean token length x scored tokens when ``loader.token_bytes`` exists; pass
+    ``scored_bytes_per_step`` for an exact batch sum.
     """
     tokens = s.loader.B * s.loader.T
-    f = M.flops_per_token(s.core, s.loader.T, s.opt.flops(), tokens)
-    tps = tokens / (step_ms / 1e3)
-    scored = tokens if scored_tokens_per_step is None else scored_tokens_per_step
+    scored = float(tokens if scored_tokens_per_step is None else scored_tokens_per_step)
+    sec = step_ms / 1e3
+    tps, scored_tps = tokens / sec, scored / sec
     if scored_bytes_per_step is None:
         tb = getattr(s.loader, "token_bytes", None)
         if callable(tb):
@@ -631,9 +633,18 @@ def compute_metrics(s: Setup, step_ms: float, peak, peak_reason: str | None = No
             scored_bytes_per_step = float(scored)   # 1 byte/token when no length table (unit tests)
     rates = throughput_rates(step_ms, positions_per_step=tokens, scored_tokens_per_step=scored,
                              scored_bytes_per_step=scored_bytes_per_step)
-    return {"tokens_per_step": tokens, "tokens_per_s": tps, **rates, **f, "peak_tflops": peak,
-            "mfu_method": M.DEFAULT_METHOD, "mfu_scope": "selected_gpu",   # local tokens/s over this GPU's peak
-            **M.mfu(f, tps, peak, peak_reason)}
+    f = M.flops_per_token(s.core, s.loader.T, s.opt.flops(), scored)
+    m = M.mfu(f, scored_tps, peak, peak_reason)
+    if scored == tokens:
+        pos = {k: m[k] for k in ("model_tflops_per_s", "mfu", "hfu")}
+    else:
+        f_pos = M.flops_per_token(s.core, s.loader.T, s.opt.flops(), tokens)
+        pos = M.mfu(f_pos, tps, peak, peak_reason)
+    return {"tokens_per_step": tokens, "tokens_per_s": tps, "scored_tokens_per_step": scored,
+            "scored_fraction": scored / tokens, **rates, **f, "peak_tflops": peak,
+            "mfu_method": M.DEFAULT_METHOD, "mfu_scope": "selected_gpu", "mfu_token_basis": "scored",
+            **m, "positions_model_tflops_per_s": pos["model_tflops_per_s"],
+            "positions_mfu": pos["mfu"], "positions_hfu": pos["hfu"]}
 
 
 # ------------------------------------------------------------------------------ output

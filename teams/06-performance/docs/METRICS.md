@@ -15,7 +15,7 @@ model_flops_per_token = 6 * N_active + 12 * L * d * T
 hw_flops_per_token    = model_flops_per_token
                       + 2 forwards of the stack when reversible (invert + recompute)
                       + 2 * head again when ce_impl=chunked or triton_cce (they recompute the head)
-                      + optimizer FLOPs per step (Muon Newton-Schulz) / tokens per step
+                      + optimizer FLOPs per step (Muon Newton-Schulz) / scored targets per step
 ```
 
 - `head` = the LM head's parameters, plus the MTP head's when `model.mtp=true`. With MTP on, `N_active` also
@@ -41,12 +41,16 @@ with no `mfu_method` counts as `g6-v1`.
 ## 2. MFU and HFU
 
 ```text
-model_tflops_per_s = tokens_per_s * model_flops_per_token / 1e12
+model_tflops_per_s = scored_tokens_per_s * model_flops_per_token / 1e12
 MFU                = model_tflops_per_s / peak_tflops
-HFU                = tokens_per_s * hw_flops_per_token / 1e12 / peak_tflops
+HFU                = scored_tokens_per_s * hw_flops_per_token / 1e12 / peak_tflops
 ```
 
 - **MFU** counts the model's FLOPs; **HFU** counts what the hardware actually computes (MFU plus the extra work above).
+- MFU and HFU use scored target positions, so padding does not inflate them. `tokens_per_s` remains positions-based
+  for existing comparisons. `positions_mfu`, `positions_hfu` and `positions_model_tflops_per_s` retain the
+  positions-based values for a before / after comparison on the same run and shape.
+- With no loss mask, scored targets equal positions and the scored-token values match the previous values.
 - Both divide by the **dense** vendor peak for the dtype the run used (`metrics.peak_tflops`).
 - `metrics.mfu` and `metrics.hfu` are **per GPU**: the tokens/s and the peak are for the one GPU the benchmark process uses. They are not
   node-wide or whole-run totals; G8 can combine per-GPU values from separate processes where that makes sense.
@@ -112,7 +116,9 @@ MFU_run = global_tokens_per_s * model_flops_per_token / (sum of participating pe
 ### Fields in `run["metrics"]`
 
 `mfu`, `hfu`, `model_tflops_per_s`, `model_flops_per_token`, `hw_flops_per_token`, `params_total`,
-`params_active`, `peak_tflops`, `mfu_method`, `mfu_scope`, and one reason field per metric: `mfu_unavailable_reason`,
+`params_active`, `peak_tflops`, `mfu_method`, `mfu_scope`, `mfu_token_basis` (`"scored"`),
+`scored_tokens_per_step`, `scored_fraction`, `positions_mfu`, `positions_hfu`,
+`positions_model_tflops_per_s`, and one reason field per metric: `mfu_unavailable_reason`,
 `hfu_unavailable_reason`. A `run` scope value also has `global_tokens_per_s` and `participants` (`world_size`,
 `peak_tflops_sum`, `devices`, optional `topology`).
 

@@ -669,6 +669,42 @@ def test_run_json_has_mean_and_std_for_the_step(tmp_path):
     assert step["mean"] > 0 and step["std"] >= 0 and step["median"] > 0
 
 
+def test_compute_metrics_padding_does_not_inflate_mfu():
+    """Compare a fully scored and half-padded batch at the same shape and step time."""
+    s = bench.build(tiny_cfg(), torch.device("cpu"))
+    positions = s.loader.B * s.loader.T
+    full = bench.compute_metrics(s, 10.0, 100.0)
+    half = bench.compute_metrics(s, 10.0, 100.0, scored_tokens_per_step=positions / 2)
+
+    assert full["scored_tokens_per_step"] == positions
+    assert full["scored_fraction"] == 1.0
+    assert full["mfu"] == pytest.approx(full["positions_mfu"])
+    assert full["hfu"] == pytest.approx(full["positions_hfu"])
+    assert full["model_tflops_per_s"] == pytest.approx(full["positions_model_tflops_per_s"])
+    assert full["scored_tokens_per_s"] == pytest.approx(full["tokens_per_s"])
+
+    assert half["scored_fraction"] == pytest.approx(0.5)
+    assert half["scored_tokens_per_s"] == pytest.approx(full["tokens_per_s"] / 2)
+    assert half["mfu"] == pytest.approx(full["mfu"] / 2)
+    assert half["positions_mfu"] == pytest.approx(full["mfu"])
+    assert half["positions_hfu"] == pytest.approx(full["hfu"])
+    assert half["tokens_per_s"] == pytest.approx(full["tokens_per_s"])
+    assert half["positions_model_tflops_per_s"] == pytest.approx(full["positions_model_tflops_per_s"])
+    assert half["mfu_token_basis"] == "scored"
+
+
+def test_compute_metrics_spreads_optimizer_flops_over_scored_tokens():
+    """The model FLOPs per token stay fixed; per-token optimizer work reflects scored targets."""
+    s = bench.build(tiny_cfg(), torch.device("cpu"))
+    positions = s.loader.B * s.loader.T
+    full = bench.compute_metrics(s, 10.0, 100.0)
+    half = bench.compute_metrics(s, 10.0, 100.0, scored_tokens_per_step=positions / 2)
+
+    assert half["model_flops_per_token"] == pytest.approx(full["model_flops_per_token"])
+    if full["hw_flops_per_token"] > full["model_flops_per_token"]:
+        assert half["hw_flops_per_token"] > full["hw_flops_per_token"]
+
+
 # ------------------------------------------------------------------------------ slowest parts and their traces
 
 def test_trace_with_layer_writes_one_small_trace_per_slowest_part(tmp_path):
