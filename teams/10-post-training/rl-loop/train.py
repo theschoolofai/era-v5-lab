@@ -146,6 +146,11 @@ from policy import HFPolicy, completion_logprobs, hf_policy, module_policy, use_
 TEAM5_HARNESS = HERE.parents[1] / "05-architecture" / "harness"
 DECOUPLED_V1 = "decoupled_objective_v1"  # quant_objective.decoupled_objective_v1_terms (#204) in objective_v1's trainer
 TRAIN_ALGOS = grpo.ALL_ALGOS + (DECOUPLED_V1,)
+MUON_LR_STALL_WARN_AT = 2e-5  # Studies 24-25: 1e-5 muon_lr stalled while 1e-4..3e-4 learned and 1e-3 collapsed syntax
+
+
+class MuonLRScaleWarning(UserWarning):
+    """optimizer='hybrid_muon'/'muon' with muon_lr omitted or left at an AdamW-scale value (<= 2e-5)."""
 
 
 # --- building the model and the task --------------------------------------------------------------
@@ -581,6 +586,8 @@ def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None 
         keys += ("tis_clip", "tis_mode")
     if t.get("route_replay"):  # opt-in; false or absent keeps the identities runs had before the option existed
         keys += ("route_replay",)
+    if t.get("freeze_shared_experts"):  # opt-in; false or absent preserves older state identities
+        keys += ("freeze_shared_experts",)
     model = {k_: cfg["model"].get(k_) for k_ in ("kind", "path", "dtype", "config")}
     if init_state_sha256 is not None:
         model["init_state_sha256"] = init_state_sha256
@@ -1484,6 +1491,10 @@ def _train(cfg: dict, exposure=None) -> dict:
             lora_r=int(lora_cfg.get("r", 4)), lora_alpha=float(lora_cfg.get("alpha", 8.0)), seed=seed))
         if not lora_info["wrapped_modules"]:
             raise ValueError(f"train.lora wrapped no layer (targets {lora_info['targets']})")
+    freeze_shared = bool(t.get("freeze_shared_experts", False))
+    shared_patterns = tuple(cfg.get("shared_expert_patterns", router.SHARED_EXPERT_PATTERNS))
+    shared_frozen = router.freeze_shared_experts(model, shared_patterns) if freeze_shared else []
+    shared_checksum_before = router.shared_expert_checksum(model, shared_patterns) if freeze_shared else None
     n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     n_fp32 = use_fp32_master(policy) if t.get("fp32_master", True) and not dt_cfg else 0
     if t.get("autocast") is not None:
@@ -1547,6 +1558,19 @@ def _train(cfg: dict, exposure=None) -> dict:
         ref.model.eval()
     start_w = StartWeights(model)  # CPU copy of the trainable weights: weight-change check, and KL to start
     opt_kind = str(t.get("optimizer", "adamw"))
+    lr_val = float(t["lr"])
+    muon_lr_explicit = "muon_lr" in t and t["muon_lr"] is not None
+    muon_lr_val = float(t["muon_lr"]) if muon_lr_explicit else lr_val
+    if opt_kind in ("hybrid_muon", "muon") and (
+        not muon_lr_explicit or (muon_lr_val <= MUON_LR_STALL_WARN_AT and muon_lr_val <= 2.0 * lr_val)
+    ):
+        warnings.warn(
+            f"optimizer={opt_kind!r} with muon_lr={muon_lr_val:g} (lr={lr_val:g}, explicit={muon_lr_explicit}): "
+            f"Muon spectral-norm updates stalled at 1e-5 in Studies 24-25; set an explicit muon_lr "
+            f"(1e-4..3e-4 operating band on external surrogates; 1e-3 collapsed syntax) and calibrate on your model.",
+            MuonLRScaleWarning,
+            stacklevel=2,
+        )
     capstone_dir = str(HERE.parent / "capstone")
     if capstone_dir not in sys.path:
         sys.path.insert(0, capstone_dir)
@@ -1554,8 +1578,8 @@ def _train(cfg: dict, exposure=None) -> dict:
     opt = ho.build_optimizer(
         trainable_named,
         kind=opt_kind,
-        lr=float(t["lr"]),
-        muon_lr=float(t.get("muon_lr", t["lr"])),
+        lr=lr_val,
+        muon_lr=muon_lr_val,
         wd=float(t.get("weight_decay", 0.0)),
         # RL's AdamW has always run torch's default betas; hybrid Muon's AdamW group takes 0.95, as Team 5's does
         betas=(0.9, 0.999) if opt_kind == "adamw" else (0.9, 0.95),
@@ -2307,6 +2331,9 @@ def _train(cfg: dict, exposure=None) -> dict:
                          "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
     checksum_after = "dense model: no router" if dense else router.router_checksum(model, patterns)
+    shared_checksum_after = router.shared_expert_checksum(model, shared_patterns) if freeze_shared else None
+    if freeze_shared and shared_checksum_before != shared_checksum_after:
+        raise RuntimeError("frozen shared-expert parameters changed during RL training")
     router.clear_router_bias_load(model)
     bias_after = router.router_bias_checksum(model)
     # pass False also when the arm's config says a bias exists but no router_bias buffer is found (job BNP)
@@ -2343,6 +2370,12 @@ def _train(cfg: dict, exposure=None) -> dict:
         ks = [r["mismatch_k3"] for r in recs if "mismatch_k3" in r]
         summary["mean_mismatch_k3"] = round(sum(ks) / len(ks), 6)
     summary["router_trainable"] = router_trainable
+    if freeze_shared:
+        summary["freeze_shared_experts"] = True
+        summary["shared_experts_frozen"] = shared_frozen
+        summary["shared_checksum_before"] = shared_checksum_before
+        summary["shared_checksum_after"] = shared_checksum_after
+        summary["shared_unchanged"] = shared_checksum_before == shared_checksum_after
     if planned_steps != summary["steps"]:
         summary["steps_planned"] = planned_steps
     if v1:
