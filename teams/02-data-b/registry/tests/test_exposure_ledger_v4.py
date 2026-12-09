@@ -139,3 +139,48 @@ def test_v5_pk006_a_legacy_ledger_without_a_stored_budget_is_not_adopted_by_its_
     with pytest.raises(el.ExposureRefused):                          # and from then on the identity is fixed
         el.ExposureLedger(p, 99, {"rl": 99}, "same", adopt_legacy_budget=True)
     assert el.ExposureLedger(p, 10, {"rl": 10}, "same").totals()["processed"] == 5
+
+
+def _log_seqs(path):
+    import json
+    seqs = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        seqs.append(json.loads(line)["seq"])          # every line is whole JSON
+    return seqs
+
+
+def test_v5_pk005_a_torn_tail_is_cut_back_and_the_record_is_written_whole(tmp_path):
+    p = tmp_path / "t.jsonl"
+    l = el.ExposureLedger(p, 100, contract="u")
+    l.record(**ev("a", 5))
+    with open(p, "a", encoding="utf-8") as f:
+        f.write('{"event_id": "torn", "seq": 99, "proc')      # a crash cut an append off in the middle of a line
+    l.db.close()
+    m = el.ExposureLedger(p, 100, contract="u")
+    m.record(**ev("b", 7))
+    seqs = _log_seqs(p)
+    assert seqs == sorted(set(seqs)) and 99 not in seqs
+    assert m.totals()["processed"] == 12
+    assert el.audit_sequence(p) == []                # no gap, no repeat
+
+
+def test_v5_pk005_a_failed_append_in_the_same_process_never_repeats_a_seq(tmp_path, monkeypatch):
+    p = tmp_path / "s.jsonl"
+    l = el.ExposureLedger(p, 100, contract="u")
+    l.record(**ev("a", 5))
+    real = l._write_log
+    calls = {"n": 0}
+
+    def flaky(obj):
+        real(obj)                                           # the line reaches the file ...
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OSError("injected failure after the append")   # ... and the step still fails
+    monkeypatch.setattr(l, "_write_log", flaky)
+    with pytest.raises(OSError):
+        l.record(**ev("b", 7))
+    monkeypatch.setattr(l, "_write_log", real)
+    l.record(**ev("c", 3))                                   # the retry in the same process
+    seqs = _log_seqs(p)
+    assert len(seqs) == len(set(seqs)), seqs                 # no seq twice
+    assert seqs == sorted(seqs)

@@ -51,8 +51,10 @@ class ExposureLedger:
                 raise ExposureRefused(f"stage cap {k!r}: {v!r} must be a whole number >= 0 for a named stage")
         self.path, self.cap, self.stage_caps = Path(path), cap, stage_caps
         self._budget = json.dumps({"meter": METER_VERSION, "cap": cap, "stage_caps": dict(sorted(stage_caps.items()))}, sort_keys=True)
+        self._last_logged = None
         self._recovering = True                       # while opening, an append that a crash cut off is finished (the tail of the log tells which)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._repair_tail()                           # V5-PK-005: a torn last line is cut back before anything is appended
         self.db = sqlite3.connect(str(self.path) + ".db", timeout=60, isolation_level=None)
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
@@ -148,12 +150,32 @@ class ExposureLedger:
         rows = self.db.execute("SELECT seq, obj FROM outbox WHERE seq > ? ORDER BY seq", (done,)).fetchall()
         if not rows:
             return
-        tail = self._tail_seq() if self._recovering else 0
-        for seq, obj in rows:
-            if seq > tail:
-                self._write_log(dict(json.loads(obj), seq=seq))
-            self.db.execute("UPDATE meta SET v=? WHERE k='exported'", (str(seq),))
-        self.db.execute("DELETE FROM outbox WHERE seq <= ?", (rows[-1][0],))
+        # V5-PK-005: the last seq already in the log is known on every flush (cached after the first read), not only while opening, so a same-process
+        # retry after a failed append or a failed database step never writes a seq twice
+        tail = self._last_logged if self._last_logged is not None else self._tail_seq()
+        try:
+            for seq, obj in rows:
+                if seq > tail:
+                    self._write_log(dict(json.loads(obj), seq=seq))
+                    tail = seq
+                    self._last_logged = seq
+                self.db.execute("UPDATE meta SET v=? WHERE k='exported'", (str(seq),))
+            self.db.execute("DELETE FROM outbox WHERE seq <= ?", (rows[-1][0],))
+        except BaseException:
+            self._last_logged = None                      # unknown after a failure: the next flush re-reads the file's tail
+            raise
+
+    def _repair_tail(self):
+        """V5-PK-005: a crash can leave a torn last line (no newline). It is cut back to the last complete line; its record is still in the outbox
+        (rows are deleted only after every line is written), so it is written again whole."""
+        if not self.path.exists() or not self.path.stat().st_size:
+            return
+        with open(self.path, "rb+") as f:
+            data = f.read()
+            if data.endswith(b"\n"):
+                return
+            cut = data.rfind(b"\n") + 1
+            f.truncate(cut)
 
     def _write_log(self, obj):
         with open(self.path, "a", encoding="utf-8") as f:
