@@ -901,7 +901,17 @@ def bind_allocation_namespace(store, manifest, adopt=False):
     """V4-PK-009: bind each pack's immutable allocation identity to the OUTPUT STORE before any claim or stage. The first run writes
     allocation/<pack>.json (put-if-absent); a later run with another identity for that pack is refused, because the two numberings would
     put different parts on the same canonical shard ids. Same policy and catalog, any queue subset, share the record and resume as before."""
-    per_pack = ((manifest or {}).get("allocation") or {}).get("per_pack") or {}
+    alloc = (manifest or {}).get("allocation") or {}
+    per_pack = alloc.get("per_pack") or {}
+    # V5-PK-002: an admission record without the complete per-pack allocation identity (an older admission-v2 queue) is refused before any claim or stage
+    need = sorted(set((manifest or {}).get("packs") or alloc.get("packs") or []) | set(per_pack))
+    keys = ("rule", "split_bytes", "piece_bytes", "shard_block", "catalog_sha256", "parts_in_catalog")
+    bad = [p for p in need if not isinstance(per_pack.get(p), dict) or any(k not in per_pack[p] for k in keys)]
+    if bad or not need:
+        raise StoreAllocationRefused(
+            "the queue's admission record has no complete allocation identity for pack(s) " + (", ".join(bad) if bad else "(none listed)") +
+            ": it was sealed before the per-pack allocation fence, so its shard numbering cannot be checked against the store. Rebuild the queue with "
+            "second_pack_queue.sh (it derives the identity from the pinned catalog), or migrate it explicitly against its pinned inputs and the existing store")
     for pack in sorted(per_pack):
         key = f"allocation/{pack}.json"
         mine = per_pack[pack]
