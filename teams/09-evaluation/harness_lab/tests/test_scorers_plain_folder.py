@@ -322,6 +322,90 @@ def test_verify_provenance_names_the_table_as_team5_does(dic, monkeypatch):
     assert verify_bpb_scorer._sanitise_command() == "verify_bpb_scorer.py --duplicate-rows <value>"
 
 
+def test_verify_cli_accepts_shards_and_ids_for_gate_a(tmp_path, dic, monkeypatch):
+    """Gate A CLI: verify_bpb_scorer.py stops on >p1536 without production ids, and accepts --shards or --ids."""
+    import hashlib
+    import shutil
+    import verify_bpb_scorer
+    import week2.config
+    import week2.scoring
+
+    monkeypatch.setattr(week2.config, "load_runtime", lambda path: {"model": dic.model})
+    monkeypatch.setattr(week2.scoring, "INDIC", ("kn",))
+    monkeypatch.setattr(sys, "path", list(sys.path))
+
+    # Build heldout.jsonl and sources.jsonl with doc_ids matching dic.shards ({pack}-{k})
+    slice_for_pack = {"en-dclm": "en", "code-python": "code", "ind-kn-sangraha-v": "kn"}
+    heldout = tmp_path / "heldout.jsonl"
+    sources = tmp_path / "sources.jsonl"
+    ids_jsonl = tmp_path / "ids.jsonl"
+    h_lines, s_lines, i_lines = [], [], []
+    for pack, texts in sorted(TEXTS_PLAIN.items()):
+        for k, text in enumerate(texts):
+            doc_id = f"{pack}-{k}"
+            h_lines.append(json.dumps({"id": doc_id, "text": text}, ensure_ascii=False))
+            s_lines.append(json.dumps({
+                "id": doc_id,
+                "slice": slice_for_pack[pack],
+                "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            }))
+            i_lines.append(json.dumps({"id": doc_id, "ids": dic.encoder.encode(text)}))
+    heldout.write_text("\n".join(h_lines) + "\n", encoding="utf-8")
+    sources.write_text("\n".join(s_lines) + "\n", encoding="utf-8")
+    ids_jsonl.write_text("\n".join(i_lines) + "\n", encoding="utf-8")
+
+    # Compute exact reference metrics from independent_bpb(encode=...) to populate the trainer run folder
+    ref = verify_bpb_scorer.independent_bpb(
+        dic.checkpoint, heldout, sources, block_size=TINY["block_size"], config_path="tiny",
+        tokenizer_path=dic.tok, table_path=dic.table, duplicate_rows=dic.duplicates, pos_dim=POS,
+        encode=dic.encoder.encode)
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    shutil.copy2(dic.checkpoint, run_dir / "checkpoint.pt")
+    (run_dir / "metrics.jsonl").write_text(json.dumps({
+        "step": 0,
+        "val/bpb": ref["bpb"],
+        "val/nll_nats": ref["nll_nats"],
+        "val/utf8_bytes": ref["raw_utf8_bytes"],
+        "val/scored_tokens": ref["scored_tokens"],
+        **ref["groups"],
+    }) + "\n", encoding="utf-8")
+    (run_dir / "summary.json").write_text(json.dumps({"final_model_sha256": ref["final_model_sha256"]}), encoding="utf-8")
+
+    base_argv = [
+        "verify_bpb_scorer.py", "--run", str(run_dir), "--config", str(dic.config),
+        "--tokenizer", str(dic.tok), "--table", str(dic.table),
+        "--duplicate-rows", str(dic.duplicates), "--pos-dim", str(POS),
+        "--heldout", str(heldout), "--sources", str(sources),
+    ]
+
+    # 1. Without --shards or --ids, CLI refuses above p1536
+    monkeypatch.setattr(sys, "argv", base_argv)
+    with pytest.raises(SystemExit, match="does not encode text as the production encoder does"):
+        verify_bpb_scorer.main()
+
+    # 2. With --shards, CLI passes Gate A and records shards_sha256
+    out_shards = tmp_path / "proof_shards.json"
+    monkeypatch.setattr(sys, "argv", [*base_argv, "--shards", str(dic.shards), "--out", str(out_shards)])
+    assert verify_bpb_scorer.main() == 0
+    proof_s = json.loads(out_shards.read_text(encoding="utf-8"))
+    assert proof_s["match"] is True and proof_s["groups_match"] is True
+    assert proof_s["independent"]["scored_tokens"] == ref["scored_tokens"]
+    assert proof_s["independent"]["ids_above_p1536"] == ref["ids_above_p1536"]
+    assert "shards_sha256" in proof_s["provenance"]
+    assert "--shards <shards>" in proof_s["provenance"]["command"]
+
+    # 3. With --ids, CLI passes Gate A with identical bpb and records ids_sha256
+    out_ids = tmp_path / "proof_ids.json"
+    monkeypatch.setattr(sys, "argv", [*base_argv, "--ids", str(ids_jsonl), "--out", str(out_ids)])
+    assert verify_bpb_scorer.main() == 0
+    proof_i = json.loads(out_ids.read_text(encoding="utf-8"))
+    assert proof_i["match"] is True and proof_i["groups_match"] is True
+    assert proof_i["independent"]["bpb"] == pytest.approx(proof_s["independent"]["bpb"], rel=1e-12)
+    assert "ids_sha256" in proof_i["provenance"]
+    assert "--ids <ids.jsonl>" in proof_i["provenance"]["command"]
+
+
 # --- in_run_eval/lab_factory.py ------------------------------------------------------------------------------------------
 
 def test_lab_factory_reads_the_dictionary_from_the_environment(dic, monkeypatch):
