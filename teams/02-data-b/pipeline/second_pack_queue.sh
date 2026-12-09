@@ -51,7 +51,9 @@ if [ -f "$QUEUE" ] && [ -f "$QUEUE.admission.json" ] && [ -f "$VERIFY_SAMPLE" ] 
     [ "${RESUME_FROZEN:-}" = 1 ] || refuse "the request changed since this queue was made (differs in: $diff_keys). Use a new run id, or RESUME_FROZEN=1 to resume the frozen queue ($qp, $(wc -l < "$QUEUE" | tr -d ' ') part(s))"
     echo "FROZEN RESUME: the request differs in $diff_keys; the queue keeps its original admission"
   elif [ -z "$old_req" ]; then
-    echo "note: this queue has no request record (made before V4-PK-007); it is resumed as it is"
+    # V5-PK-008: a queue with no request record cannot show that the request is unchanged, so resuming it is a deliberate act
+    [ "${RESUME_FROZEN:-}" = 1 ] || refuse "this queue has no request record (made before V4-PK-007), so it cannot show that the request is unchanged. Use a new run id, or RESUME_FROZEN=1 to adopt the frozen queue ($qp, $(wc -l < "$QUEUE" | tr -d ' ') part(s))"
+    echo "FROZEN RESUME: this queue has no request record; it is adopted as it is"
   fi
   echo "frozen queue: packs $qp, $(wc -l < "$QUEUE" | tr -d ' ') part(s), admission $($PY -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["digest"][:12])' "$QUEUE.admission.json")"
   echo "reusing the queue, sidecar and sample already in place"
