@@ -82,7 +82,7 @@ For keys only, the shard writer adds a backstop, as Documents the writer leaves 
 
 ### Deduplication
 
-As configured, the streamed run applies no deduplication. This section states what the configuration applies, what it leaves out and what follows.
+The streamed configuration skips corpus-wide deduplication. Some converters still drop repeated text within a part.
 
 The cleaning step is set to run with MinHash switched off. The decision of 7 Dec 2026 records this ([#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582)).
 The cleaner writes no MinHash signature files, and the batch overlap job is skipped.
@@ -281,8 +281,8 @@ Data A built a per-part version of F2 for the stream ([#1313](https://github.com
 It checks one part against fingerprint set v3.2, the set that Evaluation pinned for production ([#1307](https://github.com/theschoolofai/era-v5-lab/pull/1307)).
 An earlier result for a part is reused only when the input, the set and the code have the same hashes.
 The output must also still have its recorded hash. Otherwise the part is checked again.
-On the uncleaned parts of sample v0 and on the diagnosis packs, its filtered data matched the existing F2 check's byte for byte.
-Their reports differed only in the run time and the code's hash.
+On the uncleaned parts of sample v0 and on the diagnosis packs, the filtered data matched the reference F2 output byte for byte.
+The reports differed only in run time and the code hash.
 The diagnosis packs are the samples of each source that readers labelled for defects, before the cleaning rules were written.
 On the gold sets, set v3.2 passed the harm test.
 The streamed run does not run it, by the decision above.
@@ -313,8 +313,8 @@ It reports the train and validation splits separately. Token totals include end-
 Source labels describe the collection. An individual document can differ from its source label.
 The onboarding trials cover bounded samples. Coverage and findings for the executed run are [text: waiting for TSAI].
 
-The streamed run removes no duplicates across documents ([#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582)).
-Exact copies, near-duplicates and translations can remain, also across the train and validation splits. Deduplication gives the configuration.
+The streamed configuration skips corpus-wide deduplication ([#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582)).
+Exact copies, near-duplicates and translations can remain, including across the train and validation splits. See [Deduplication](#deduplication).
 
 Benchmark fingerprint filtering (F2) is skipped by decision, so F2 does not measure benchmark text in the training data.
 Evaluation contamination checks gives the decision and the other checks.
@@ -322,7 +322,6 @@ Evaluation contamination checks gives the decision and the other checks.
 Privacy masking covers only the patterns that the cleaner's rules match, so other personal data can remain.
 Cleaning and quality validation and the [data card](../../01-data-a/data_card_v1.md) give the details.
 
-The waiver for the shared e-mail rule on the Nemotron-CC web source is recorded in Cleaning and quality validation.
 The FineMath and FinePDFs science sources remain outside the stage mix pending a second-reader check and TSAI's decision.
 The harm findings for the executed cleaner are [text: waiting for TSAI].
 
