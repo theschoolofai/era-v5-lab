@@ -43,6 +43,7 @@ sys.path.insert(0, str(TEAM10 / "sft"))
 FIREWALL_RECORD = TEAM10 / "sft" / "results" / "ocr2_eval_firewall_v1.json"
 DEV_SALT = b"g10-q3-dev-v1\0"
 BUCKETS = (512, 1024)
+ROLES = ("train", "eval")        # the roles a receipt can bind a file to
 SLICE_BATCH_ROWS = 64          # rows per encoder call (one call per batch and form: a2, then a4)
 # This route is a bounded pilot: it holds the accepted rows of both forms in memory to sort them and writes each file once. A larger source is
 # prepared as shards with an index and a bounded shuffle, which this capstone does not wire; the gate says so instead of growing without bound.
@@ -189,7 +190,7 @@ def build(packs: list[Path], tokenizer: Path | None, table: Path | None, max_tok
                 fh.write(b)
                 h.update(b)
                 size += len(b)
-        return {"rows": len(rows), "bytes": size, "sha256": h.hexdigest(),
+        return {"split": split, "rows": len(rows), "bytes": size, "sha256": h.hexdigest(),
                 "tokens": sum(x[form]["n_tokens"] for x in rows), "trained_tokens": sum(x[form]["n_trained"] for x in rows)}
 
     files = {"a2_train.jsonl": write("a2_train.jsonl", train, "a2", "train"),
@@ -231,6 +232,15 @@ def write_native_receipt(files: dict, codec: dict, max_tokens: int, out: Path) -
     entries: dict = {}
     rejected: dict = {}
     retained = 0
+    for role in files:
+        if role not in ROLES:
+            raise ValueError(f"role {role!r} must be one of {ROLES}: the receipt binds each file to the role it is prepared for")
+    names = [Path(p).name for p in files.values()]
+    if len(set(names)) != len(names):
+        raise ValueError(f"ambiguous basenames {names}: the receipt names files by basename, so two roles cannot share one")
+    digests = {role: stream_sha256(p) for role, p in files.items()}
+    if len(set(digests.values())) != len(digests):
+        raise ValueError("the same content is given for both roles: a file cannot be the training and the evaluation population")
     for split, path in files.items():
         path = Path(path)
         n, tokens, targets = 0, 0, 0
@@ -272,7 +282,7 @@ def write_native_receipt(files: dict, codec: dict, max_tokens: int, out: Path) -
         raise ValueError(f"rows exceed max_tokens {max_tokens} (rejected rows by source: {rejected}): re-render them with a larger profile or "
                          "remove them; a row is never cropped")
     rec = {"schema": "g10-sft-slice/1", "kind": "native-files", "route": "native", "codec": expect, "max_tokens": max_tokens,
-           "files": entries, "sources": sources, "firewall_record_sha256": None}
+           "roles": {role: Path(p).name for role, p in files.items()}, "files": entries, "sources": sources, "firewall_record_sha256": None}
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(rec, indent=1), encoding="utf-8")

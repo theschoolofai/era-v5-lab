@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import argparse
 import itertools
+import hashlib
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -51,6 +53,39 @@ def head_logits_gib(positions: int, head_vocab: int, bytes_per: int) -> float:
     return positions * head_vocab * bytes_per / 2**30
 
 
+WORKLOAD_VERSION = "native-workload/1"
+WORKLOAD_HASHES = ("checkpoint_sha256", "dictionary_sha256", "encoder_sha256", "template_sha256", "task_split_sha256")
+WORKLOAD_TEXT = ("verifier_version", "stop_protocol")
+WORKLOAD_RECORDS = ("update_schedule", "thresholds")
+ALLOWED_CONTROLS = ("sampler_max_rows", "micro_rows", "head_checkpoint")   # the performance controls two comparable profiles may differ in (plus the decoder)
+DIMENSIONS = ("valid_vocab_size", "head_vocab_size", "context", "prompt_tokens", "action_tokens", "groups", "k")
+
+
+def workload_digest(w: dict) -> str:
+    return hashlib.sha256(json.dumps(w, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def validate_workload(w, raw: dict) -> str:
+    """The versioned work contract a promotion comparison needs: the checkpoint, dictionary, encoder and template identities, the ordered task split, the
+    verifier and stop protocol, the prompt and action profile, the update schedule and the quality thresholds. Returns its digest."""
+    if not isinstance(w, dict) or w.get("version") != WORKLOAD_VERSION:
+        raise ProfileError(f"workload.version must be {WORKLOAD_VERSION!r}")
+    for k in WORKLOAD_HASHES:
+        if not isinstance(w.get(k), str) or not re.fullmatch(r"[0-9a-f]{64}", w[k]):
+            raise ProfileError(f"workload.{k} must be a lowercase sha256 hex digest, not {w.get(k)!r}")
+    for k in WORKLOAD_TEXT:
+        if not isinstance(w.get(k), str) or not w[k].strip():
+            raise ProfileError(f"workload.{k} is required")
+    for k in WORKLOAD_RECORDS:
+        if not isinstance(w.get(k), dict) or not w[k]:
+            raise ProfileError(f"workload.{k} is required and must be a non-empty record")
+    for k in ("prompt_tokens", "action_tokens"):
+        need_count(f"workload.{k}", w.get(k))
+        if w[k] != raw[k]:
+            raise ProfileError(f"workload.{k} {w[k]} is not the profile's {k} {raw[k]}")
+    return workload_digest(w)
+
+
 def work_counters(raw: dict) -> dict:
     """The optional trainer counters: optimizer steps, rollout rounds, unique target tokens and learner target exposures (every optimizer pass over a
     target). All or none; they must agree with each other and with `updates`, so a repeated-epoch run cannot be reported as one update per round."""
@@ -79,6 +114,8 @@ def build_profile(raw: dict) -> dict:
             raise ProfileError(f"{key} is required")
     if "extrapolated_from" in raw or raw.get("measured") is False:
         raise ProfileError("a profile is measured on the chosen model and device; an extrapolation (for example from the B5 proxy) is not one")
+    for key in DIMENSIONS:
+        need_count(key, raw[key])
     if not 0 < raw["valid_vocab_size"] <= raw["head_vocab_size"] or raw["valid_vocab_size"] == raw["head_vocab_size"]:
         raise ProfileError("valid_vocab_size must be below head_vocab_size (the padded-only columns exist) and positive")
     if raw["decoder"] not in DECODERS:
@@ -97,6 +134,12 @@ def build_profile(raw: dict) -> dict:
         if ph in phases:
             need_measure(f"phases_s.{ph}", phases[ph])
     counters = work_counters(raw)
+    extra = {}
+    if raw.get("workload") is not None:
+        extra["workload_sha256"] = validate_workload(raw["workload"], raw)
+    bad = sorted(set(raw.get("controls") or {}) - set(ALLOWED_CONTROLS))
+    if bad:
+        raise ProfileError(f"control {bad[0]!r} is not an allowed performance control {ALLOWED_CONTROLS}: it changes the work, not its speed")
     paid = float(sum(phases[p] for p in (*PHASES, *(q for q in OPTIONAL_PHASES if q in phases))))
     if paid <= 0:
         raise ProfileError("no paid seconds were measured")
@@ -108,7 +151,7 @@ def build_profile(raw: dict) -> dict:
                            "a phase is missing from the profile")
     return {**raw, "measured": True, "paid_seconds": paid, "accepted_tokens_per_paid_second": raw["accepted_target_tokens"] / paid,
             "updates_per_paid_second": raw["updates"] / paid, **{f"{k}_per_paid_second": v / paid for k, v in counters.items() if k != "rollout_rounds"},
-            "head_logits_gib_1024": head_logits_gib(1024, raw["head_vocab_size"], 4)}
+            "head_logits_gib_1024": head_logits_gib(1024, raw["head_vocab_size"], 4), **extra}
 
 
 def _check_rows(rows: list[dict]) -> None:
@@ -138,7 +181,10 @@ def counts_from_steps(rows: list[dict], process_peak_gib: float | None = None) -
         e = r.get("epochs")
         if e is not None and (not isinstance(e, list) or not e):
             raise ProfileError(f"epochs of step {r.get('step')} must be a non-empty list, not {e!r}")
-        epochs.append(1 if e is None else len(e))
+        n = 1 if e is None else len(e)
+        if "optimizer_steps" in r and r["optimizer_steps"] != n:
+            raise ProfileError(f"optimizer_steps {r['optimizer_steps']!r} of step {r.get('step')} contradicts its {n} recorded optimizer epoch(s)")
+        epochs.append(n)
     tokens = [need_measure(f"tokens of step {r.get('step')}", r.get("tokens") or 0) for r in updated]
     targets = int(sum(tokens))
     if targets <= 0:
@@ -157,17 +203,42 @@ def counts_from_steps(rows: list[dict], process_peak_gib: float | None = None) -
 _COMPARE_KEYS = ("valid_vocab_size", "head_vocab_size", "model", "compute_dtype", "storage_dtype", "context", "groups", "k", "verifier", "optimizer", "device")
 
 
-def compare_profiles(a: dict, b: dict) -> dict:
-    """A comparison of two profiles of the same hardware, model, route and verifier. Equal accepted work compares the whole-job rate; unequal work is
-    labelled and compared per learner exposure only, never as a whole-job speedup."""
-    for k in _COMPARE_KEYS:
+def _differs(a: dict, b: dict) -> list[str]:
+    return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+
+
+def compare_profiles(a: dict, b: dict, exploratory: bool = False) -> dict:
+    """A comparison of two profiles of the same hardware, model, route and verifier. Promotion needs both profiles to carry the same workload contract
+    (`workload`, see validate_workload): the decoder and the controls in ALLOWED_CONTROLS may differ, nothing else about the work. Without a matching
+    contract the comparison is refused, or with `exploratory=True` returned labelled unmatched. Equal accepted work compares the whole-job rate;
+    unequal work is labelled and compared per learner exposure only, never as a whole-job speedup."""
+    notes = []
+    wa, wb = a.get("workload"), b.get("workload")
+    differs_in = None
+    if wa is None or wb is None:
+        if not exploratory:
+            raise ProfileError("a comparison needs the workload contract on both profiles (workload): without it the work is not shown to be the same")
+        notes.append("exploratory: no workload contract on one or both profiles, the work is unmatched")
+    elif a.get("workload_sha256") != b.get("workload_sha256"):
+        differs_in = _differs(wa, wb)
+        if not exploratory:
+            raise ProfileError(f"the profiles differ in workload ({', '.join(differs_in)}): a matched comparison needs one workload contract")
+        notes.append(f"exploratory: unmatched work, the workload differs in {', '.join(differs_in)}")
+    for k in _COMPARE_KEYS + (() if exploratory else ("prompt_tokens", "action_tokens")):
         if a.get(k) != b.get(k):
             raise ProfileError(f"the profiles differ in {k}: a comparison needs the same model, device, route and verifier")
-    same = a["accepted_target_tokens"] == b["accepted_target_tokens"] and a.get("learner_target_exposures") == b.get("learner_target_exposures")
-    out = {"same_work": same, "outer_time_ratio": a["paid_seconds"] / b["paid_seconds"]}
-    if not same:
-        out["note"] = ("unequal accepted work: the outer-time ratio is not a whole-job speedup; compare the per-exposure rates "
-                       f"({a['accepted_target_tokens']} versus {b['accepted_target_tokens']} unique targets)")
+    same = not notes and a["accepted_target_tokens"] == b["accepted_target_tokens"] and a.get("learner_target_exposures") == b.get("learner_target_exposures")
+    out = {"same_work": same, "outer_time_ratio": a["paid_seconds"] / b["paid_seconds"], "workload_sha256": a.get("workload_sha256") if not notes else None,
+           "cold_restart_s": {"a": a["phases_s"]["warmup"] + a["phases_s"]["restart"], "b": b["phases_s"]["warmup"] + b["phases_s"]["restart"]}}
+    if wa is not None and not notes:
+        out["thresholds"] = wa["thresholds"]
+    if differs_in is not None:
+        out["workload_differs_in"] = differs_in
+    if not same and not notes:
+        notes.append("unequal accepted work: the outer-time ratio is not a whole-job speedup; compare the per-exposure rates "
+                     f"({a['accepted_target_tokens']} versus {b['accepted_target_tokens']} unique targets)")
+    if notes:
+        out["note"] = "; ".join(notes)
     ka, kb = "learner_target_exposures_per_paid_second", "learner_target_exposures_per_paid_second"
     if ka in a and kb in b:
         out["per_exposure_rate_ratio"] = b[kb] / a[ka]

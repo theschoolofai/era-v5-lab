@@ -110,8 +110,15 @@ class _ValidHead:
     def __init__(self, head, valid_vocab: int):
         self._head, self._valid = head, int(valid_vocab)
 
-    def __call__(self, h):
-        return self._head(h)[..., :self._valid]
+    def __call__(self, h, correction=None):
+        out = self._head(h) if correction is None else self._head(h, correction)     # a head with a dropped correction is given the one shared by every chunk
+        return out[..., :self._valid]
+
+    @property
+    def physical_vocab(self):
+        """The padded output width the head computes per position (the logits are cut to the valid vocabulary only afterwards)."""
+        v = getattr(self._head, "out_features", None)
+        return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
 
     def __getattr__(self, name):
         return getattr(self._head, name)
@@ -547,7 +554,7 @@ def marker_budget(marker_lr: float, multipliers: list[float], stats: dict) -> di
             "flag": "marker budget under the preregistered margin" if budget < need else None}
 
 
-def read_rows(path: Path, split: str, native=None) -> list[dict]:
+def read_rows(path: Path, split: str, native=None, require_split: bool = False) -> list[dict]:
     """Rows of a file, all of one split. With a native protocol (the bundle's codec pins and valid vocabulary) every row must be a valid
     sft-record-v1 record of exactly that dictionary and encoder with ids below the valid vocabulary (PT-010 validator), else the run
     stops before training; without one, a native record is refused (a legacy bundle's embedding does not match its ids)."""
@@ -559,6 +566,9 @@ def read_rows(path: Path, split: str, native=None) -> list[dict]:
                 if len(rows) > MAX_ROWS_PER_FILE:
                     raise SystemExit(f"{path}: more than {MAX_ROWS_PER_FILE} rows: this consumer holds a file's rows in memory (a bounded pilot); "
                                      "a larger source needs shard files with an index and a bounded shuffle, which is not wired here")
+    if require_split and any("split" not in r for r in rows):
+        raise SystemExit(f"{path}: the receipt binds no role to this file, so every row must name its own split ({split!r}); "
+                         f"{sum('split' not in r for r in rows)} rows do not")
     schema = [r.get("schema") == NATIVE_SCHEMA for r in rows]
     # a native record has no `split` of its own: the file named by --train/--eval is the membership. A split it does carry must agree.
     bad = [r["id"] for r, is_native in zip(rows, schema) if (r.get("split") != split if not (native is not None and is_native) else r.get("split", split) != split)]
@@ -599,7 +609,7 @@ def _derive_prompt_len(r: dict, path) -> int:
     return first
 
 
-def preflight_rows(path: Path, split: str) -> tuple[int, int]:
+def preflight_rows(path: Path, split: str, require_split: bool = False) -> tuple[int, int]:
     """Before the model is built: the file is inside the byte limit and every native row of it is inside the record limit, is a self-consistent
     sft-record-v1 record with a derivable generation prefix (codec pins are checked once the bundle's protocol exists), and the rows and tokens
     this consumer would hold are inside the pilot envelope. Legacy rows are left to read_rows. Returns (native rows, tokens) seen."""
@@ -614,6 +624,10 @@ def preflight_rows(path: Path, split: str) -> tuple[int, int]:
             if len(raw) > MAX_RECORD_BYTES:
                 raise SystemExit(f"{path}: a record of {len(raw)} bytes is over the {MAX_RECORD_BYTES}-byte record limit")
             r = json.loads(raw)
+            if "split" in r and r["split"] != split:
+                raise SystemExit(f"{path}: row {r.get('id')} is not split={split!r} (it names {r['split']!r}); this file is given as the {split!r} role")
+            if require_split and "split" not in r:
+                raise SystemExit(f"{path}: the receipt binds no role to this file, so row {r.get('id')} must name its own split ({split!r})")
             if r.get("schema") != NATIVE_SCHEMA:
                 continue
             nc = nc or _native_codec_module()
@@ -644,9 +658,52 @@ def _native_codec_module():
     return native_route.native_codec_module()
 
 
-def check_receipt(path: Path, native, block_size: int, files: dict) -> dict:
-    """The slice receipt (slice.json) the rows came with: its route, codec pins and length profile must be this run's, and each row file must
-    be the bytes it names. Returns what the consumer saw (the consumer receipt). Raises SystemExit naming the mismatch."""
+ROLES = ("train", "eval")
+
+
+def bind_roles(path: Path, files: dict) -> dict:
+    """The roles of a slice receipt checked against the files the run was given, before any model is built: each file is the one the receipt names
+    for exactly that role, the same artifact is never in both roles (same path, same bytes, or two directories sharing a basename), and the content
+    hash matches. A native-files receipt must bind every file to a role; an older receipt without a binding is usable only when every row names its
+    own split (`split_bound` False tells the row readers to require it). Returns what was validated, including the digests, so they are hashed once."""
+    rec = json.loads(Path(path).read_text(encoding="utf-8"))
+    entries, kind = rec.get("files") or {}, rec.get("kind")
+    unknown = sorted(set(files) - set(ROLES))
+    if unknown:
+        raise SystemExit(f"{path}: role {unknown[0]!r} is not one of {ROLES}")
+    names = {role: Path(f).name for role, f in files.items()}
+    if len({Path(f).resolve() for f in files.values()}) != len(files):
+        raise SystemExit(f"{path}: the same file is given in both roles ({names}): a file cannot be the training and the evaluation population")
+    if len(set(names.values())) != len(names):
+        raise SystemExit(f"{path}: ambiguous basenames {names}: a receipt names its files by basename, so two roles cannot share one")
+    digests = {role: stream_sha256(f) for role, f in files.items()}
+    if len(set(digests.values())) != len(digests):
+        raise SystemExit(f"{path}: the same content is given in both roles ({names}): a file cannot be the training and the evaluation population")
+    bound = {}
+    for role, file in files.items():
+        name = names[role]
+        want = (entries.get(name) or {})
+        if digests[role] != want.get("sha256"):
+            raise SystemExit(f"{file}: sha256 {digests[role]} is not the one the slice receipt names for {name} ({want.get('sha256')})")
+        split = want.get("split")
+        if kind == "native-files" and split not in ROLES:
+            raise SystemExit(f"{path}: the receipt binds no valid role to {name} (split {split!r}); regenerate it with the native-files writer")
+        if split is not None and split not in ROLES:
+            raise SystemExit(f"{path}: the receipt binds {name} to role {split!r}, which is not one of {ROLES}")
+        if split is not None and split != role:
+            raise SystemExit(f"{path}: the receipt binds {name} to the {split!r} role but it was given as the {role!r} role: the roles are swapped or mistaken")
+        if "roles" in rec and rec["roles"].get(role) != name:
+            raise SystemExit(f"{path}: the receipt names {rec['roles'].get(role)!r} for the {role!r} role, not {name}")
+        bound[role] = {"file": name, "sha256": digests[role], "role": role, "split_bound": split is not None}
+    if kind == "native-files" and (not isinstance(rec.get("roles"), dict) or set(rec["roles"]) != set(files)):
+        raise SystemExit(f"{path}: a native-files receipt must name the file of each role ({sorted(files)}) in `roles`; regenerate it")
+    return bound
+
+
+def check_receipt(path: Path, native, block_size: int, files: dict, bound: dict | None = None) -> dict:
+    """The slice receipt (slice.json) the rows came with: its route, codec pins and length profile must be this run's, each row file must be the
+    bytes it names, and each must be bound to the role it is given as (`bind_roles`, run earlier by the trainer so a swap fails before the model is
+    built). Returns what the consumer saw (the consumer receipt, which the resume identity includes), role bindings among it. Raises SystemExit."""
     rec = json.loads(Path(path).read_text(encoding="utf-8"))
     if native is None or rec.get("route") != "native":
         raise SystemExit(f"{path}: the slice receipt route is {rec.get('route')!r}; a receipt needs a native slice and a native adapter config")
@@ -655,15 +712,11 @@ def check_receipt(path: Path, native, block_size: int, files: dict) -> dict:
             raise SystemExit(f"{path}: slice codec {key} {(rec.get('codec') or {}).get(key)} is not this run's {want}")
     if not isinstance(rec.get("max_tokens"), int) or rec["max_tokens"] > block_size:
         raise SystemExit(f"{path}: slice length profile {rec.get('max_tokens')} is above the model's block size {block_size}")
-    seen = {}
-    for name, file in files.items():
-        sha = stream_sha256(file)
-        want = (rec.get("files") or {}).get(Path(file).name, {}).get("sha256")
-        if want != sha:
-            raise SystemExit(f"{file}: sha256 {sha} is not the one the slice receipt names for {Path(file).name} ({want})")
-        seen[name] = {"file": Path(file).name, "sha256": sha}
+    bound = bound or bind_roles(path, files)
+    seen = {role: {"file": b["file"], "sha256": b["sha256"], "role": b["role"]} for role, b in bound.items()}
     return {"slice_receipt_sha256": stream_sha256(path), "max_tokens": rec["max_tokens"],
-            "firewall_record_sha256": rec.get("firewall_record_sha256"), "codec": rec["codec"], "files": seen}
+            "firewall_record_sha256": rec.get("firewall_record_sha256"), "codec": rec["codec"], "files": seen,
+            "roles": {role: b["file"] for role, b in bound.items()}}
 
 
 def routing_probe(lm: nn.Module, rows: list[dict], device: str, micro_tokens: int) -> torch.Tensor | None:
@@ -777,9 +830,10 @@ def _train(args) -> dict:
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = args.device
+    bound = bind_roles(args.slice_receipt, {"train": args.train, "eval": args.eval}) if getattr(args, "slice_receipt", None) else None
     held = 0
     for path, split in ((args.train, "train"), (args.eval, "eval")):      # cheap row checks first: a bad file must not trigger a model load
-        held += preflight_rows(path, split)[1]
+        held += preflight_rows(path, split, bool(bound) and not bound[split]["split_bound"])[1]
         if held > MAX_RETAINED_TOKENS:
             raise SystemExit(f"{path}: the train and eval rows together are more than {MAX_RETAINED_TOKENS} tokens: this consumer holds every row in "
                              f"memory (a bounded pilot); {SHARD_ROUTE}")
@@ -792,11 +846,12 @@ def _train(args) -> dict:
     if native is not None and not getattr(args, "slice_receipt", None):
         raise SystemExit("native rows need --slice-receipt (the slice.json the rows came with): without it nothing binds their codec, length "
                          "profile and file bytes to this run")
-    train_rows = read_rows(args.train, "train", native)
-    eval_rows = read_rows(args.eval, "eval", native)
+    need = {role: bool(bound) and not bound[role]["split_bound"] for role in ROLES}
+    train_rows = read_rows(args.train, "train", native, need["train"])
+    eval_rows = read_rows(args.eval, "eval", native, need["eval"])
     receipt = None
     if getattr(args, "slice_receipt", None):
-        receipt = check_receipt(args.slice_receipt, native, bundle.spec["block_size"], {"train": args.train, "eval": args.eval})
+        receipt = check_receipt(args.slice_receipt, native, bundle.spec["block_size"], {"train": args.train, "eval": args.eval}, bound)
     # the inputs are validated first (the receipt's codec, length profile and file hashes), then they are part of the key; still before any forward
     run_key = resume_key(args, bundle.spec, lm, native, receipt) if save_every else None
     over = [r["id"] for r in train_rows + eval_rows if len(r["input_ids"]) > bundle.spec["block_size"]]
