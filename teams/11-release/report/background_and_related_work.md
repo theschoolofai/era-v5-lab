@@ -30,7 +30,54 @@ The trials used [Apache Parquet](https://parquet.apache.org/docs/file-format/) f
 
 #### Cleaning and normalisation
 
-[text: waiting for Data A]
+Most public sources in this corpus were filtered by their publishers before release.
+Data A's cleaner repairs the defects that remain, rather than filtering the sources again.
+Each rule targets one defect, and it fixes a line, rewrites a span or drops a document.
+Each rule runs only on the sources where its defect was seen.
+[C4](https://arxiv.org/abs/1910.10683) used heuristic rules at the line level and the page level.
+It removed lines with the word "Javascript", and pages with the placeholder text "lorem ipsum".
+
+The character rules follow published standards and tools.
+They remove invisible format characters, such as byte order marks, zero width spaces and direction marks.
+The Unicode Character Database defines this category ([UAX #44](https://www.unicode.org/reports/tr44/)).
+On the English web sources, the cleaner puts text in the NFC normal form defined in [UAX #15](https://www.unicode.org/reports/tr15/).
+Data A's rules use no other normal form.
+The cleaner leaves the other Data A sources in their stored form.
+On the English web and math sources, the cleaner repairs mojibake, text decoded with the wrong character encoding.
+It uses [ftfy](https://doi.org/10.5281/zenodo.2591652) on the English web sources, and decodes the broken byte sequences again on both.
+On the English web sources, HTML entities are decoded with [Python's `html.unescape`](https://docs.python.org/3/library/html.html), which follows the [HTML named character references](https://html.spec.whatwg.org/multipage/named-characters.html).
+
+Web pages also carry residue from their templates.
+[C4](https://arxiv.org/abs/1910.10683) removed lines with boilerplate policy notices, such as cookie and privacy policy lines.
+[RefinedWeb](https://arxiv.org/abs/2306.01116) removes lines such as calls to action, navigation buttons and social counters.
+Data A's rules remove known menu and widget lines in the same way.
+[The Llama 3 Herd of Models](https://arxiv.org/abs/2407.21783) removed lines repeated across many documents, and notes that this also removes some good text.
+[Gopher](https://arxiv.org/abs/2112.11446) measures repeated lines and paragraphs inside a document, and drops documents with too much repetition.
+[FineWeb](https://arxiv.org/abs/2406.17557) also drops documents in which repeated lines make up too large a share of the characters.
+Data A's rule keeps the first copy of a repeated line or passage, and removes the later copies instead.
+The rules for tag lists and keyword markers are Data A's own.
+
+[Codex](https://arxiv.org/abs/2107.03374) filtered out files that were likely auto-generated, had very long lines, or had few alphanumeric characters.
+[StarCoder](https://arxiv.org/abs/2305.06161) also filtered out files with very long lines.
+Data A's code rules drop generated files, found by generator markers, build folder paths or very long lines.
+The rules for embedded data blobs and licence headers are Data A's own.
+
+Published pipelines treat personal data in different ways.
+[StarCoder](https://arxiv.org/abs/2305.06161) found names, e-mail addresses, keys and passwords with a trained model, and replaced them with placeholder tokens.
+[Dolma](https://arxiv.org/abs/2402.00159) finds e-mail addresses, IP addresses and phone numbers with regular expressions.
+It masks each one in documents with few of them, and removes documents with many.
+[SantaCoder](https://arxiv.org/abs/2301.03988) found secret keys with [detect-secrets](https://github.com/Yelp/detect-secrets), which looks for known key formats and random-looking strings.
+Data A's cleaner uses regular expressions for both.
+On every source, it turns e-mail addresses into `<EMAIL>`, and keys in known provider formats into `<SECRET>`.
+On the English web sources, it also masks phone numbers and street addresses, except an organisation's public contact details.
+It removes no document for personal data.
+
+The cleaning method also has steps of its own.
+[Quality at a Glance](https://arxiv.org/abs/2103.12028) audited web corpora by having people read random samples of each one.
+Data A's readers also read samples of each source, and each rule answers a defect they found.
+[Documenting Large Webtext Corpora](https://arxiv.org/abs/2104.08758) found that a word blocklist in C4 removed text from and about some groups more often.
+Before a rule runs, it is checked on hand-labelled gold sets for damage to valid text.
+The cleaner is generated from a single rule sheet, and each run records the cleaner's hash.
 
 #### Exact and near-duplicate detection
 
