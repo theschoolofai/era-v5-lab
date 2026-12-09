@@ -334,25 +334,34 @@ def test_team5_artifacts_stops_on_the_same_dictionary(tmp_path, dic):
             tok_sha=dic["sha"], table=tmp_path / "table.npz")
 
 
-def test_text_mode_scores_with_hf_ids_that_equal_the_json(tmp_path, dic):
-    """Form A: the HF tokenizer's ids are the file's, so text mode runs. p1536's ignore_merges gives a word that is a
-    whole learned piece that piece's id (" monsoon"); a placeholder is split by the pre-tokenizer, so HF never gives a
-    forced id. A pack where HF reaches no dictionary id still stops (val_bpb's own guard)."""
+def test_text_mode_refuses_above_p1536_even_when_hf_reaches_a_learned_piece(tmp_path, dic):
+    """Form A: p1536's ignore_merges gives a word that is a whole learned piece (" monsoon") its dictionary id, while
+    splitting placeholders into p1536 pieces. Above p1536 both text modes (--packs and --jsonl) refuse tokenizer.json
+    ids outright and point to --shards, even when HF reaches a learned piece above p1536."""
     kw = dict(config=dic["config"], tokenizer=dic["tok"], tok_sha=dic["sha"], table=dic["table"])
-    reach = {pack: TEXTS_PLAIN[pack] for pack in ("en-dclm", "ind-kn-sangraha-v")}
-    write_packs(tmp_path / "packs", reach)
-    doc = run(tmp_path / "out", "--packs", str(tmp_path / "packs"), **kw)
-    rows = doc["result"]["packs"]
-    assert {row["pack"] for row in rows} == set(reach)
-    assert all(math.isfinite(row["bpb"]) and row["bpb"] > 0 and row["ids_above_p1536"] > 0 for row in rows)
-    write_packs(tmp_path / "code", {"code-python": TEXTS_PLAIN["code-python"]})
-    with pytest.raises(SystemExit, match="code-python.jsonl: .* gave none above p1536's"):
-        run(tmp_path / "out2", "--packs", str(tmp_path / "code"), **kw)
     art = load(dic)
     spec = json.loads(dic["tok"].read_text(encoding="utf-8"))
     assert all(art.tokenizer.token_to_id(p) == i for p, i in spec["model"]["vocab"].items())
     ids = {t for texts in TEXTS_PLAIN.values() for text in texts for t in art.encode(text)}
     assert dic["rows"].index(b" monsoon") in ids and not ids & set(dic["forced"].values())
+
+    reach = {pack: TEXTS_PLAIN[pack] for pack in ("en-dclm", "ind-kn-sangraha-v")}
+    write_packs(tmp_path / "packs", reach)
+    with pytest.raises(SystemExit, match="above p1536's .* Score production-encoded shards with --shards"):
+        run(tmp_path / "out", "--packs", str(tmp_path / "packs"), **kw)
+
+    write_packs(tmp_path / "code", {"code-python": TEXTS_PLAIN["code-python"]})
+    with pytest.raises(SystemExit, match="code-python.jsonl: .* above p1536's .* Score production-encoded shards with --shards"):
+        run(tmp_path / "out2", "--packs", str(tmp_path / "code"), **kw)
+
+    jsonl = tmp_path / "heldout.jsonl"
+    jsonl.write_text("".join(json.dumps({"id": f"d{i}", "text": t}) + "\n"
+                             for i, t in enumerate(TEXTS_PLAIN["en-dclm"])), encoding="utf-8")
+    sources = tmp_path / "sources.jsonl"
+    sources.write_text("".join(json.dumps({"id": f"d{i}", "slice": "en-dclm"}) + "\n"
+                               for i in range(len(TEXTS_PLAIN["en-dclm"]))), encoding="utf-8")
+    with pytest.raises(SystemExit, match="heldout.jsonl: .* above p1536's .* Score production-encoded shards with --shards"):
+        run(tmp_path / "out3", "--jsonl", str(jsonl), "--sources", str(sources), **kw)
 
 
 def test_a_bad_duplicate_list_stops_the_run(tmp_path, dic):

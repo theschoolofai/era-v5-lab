@@ -459,16 +459,14 @@ def test_a_model_of_another_vocabulary_needs_its_own_unigram_prior(tmp_path, big
 
 @pytest.mark.parametrize("texts", ["plain", "with placeholders"])
 def test_text_mode_refuses_a_tokenizer_that_gives_no_dictionary_ids(tmp_path, big, monkeypatch, loaded, texts):
-    """The HF tokenizer.json cannot reach the joined units (no merges lead to them), so text would be scored in a
-    segmentation the model never saw. val_bpb stops and points to production-encoded shards. With placeholder text the
-    tokenizer.json does give ids above p1536, the forced rows without a space (its added tokens, matched first); they
-    are not dictionary ids, and the scorer still stops."""
+    """Above p1536 the HF tokenizer.json cannot give the production encoder's ids, so text modes refuse it and point
+    to production-encoded shards (--shards), even when placeholder text produces added-token ids above p1536."""
     cached(monkeypatch, loaded)
     packs = {"en-dclm": TEXTS_1M["en-dclm"]} if texts == "with placeholders" else TEXTS  # the guard works per pack
     if texts == "with placeholders" and EXTRA:
         assert loaded.encode(TEXTS_1M["en-dclm"][-1])[0] == FORCED[b"<EMAIL>"]
     write_packs(tmp_path, packs)
-    with pytest.raises(SystemExit, match="does not encode as the production encoder does. Score production-encoded"):
+    with pytest.raises(SystemExit, match="does not give the production encoder's ids.*Score production-encoded shards with --shards"):
         run(tmp_path, big, "--packs", str(tmp_path / "Cap1-packs"), *BATCH)
 
 
