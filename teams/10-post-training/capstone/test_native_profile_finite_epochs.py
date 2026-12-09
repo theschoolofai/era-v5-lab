@@ -128,24 +128,24 @@ def test_a_profile_built_from_two_epoch_counts_rates_optimizer_steps_and_exposur
 
 def test_inconsistent_counters_are_refused():
     with pytest.raises(np_.ProfileError, match="learner_target_exposures"):
-        np_.build_profile(raw(optimizer_steps=2, rollout_rounds=1, unique_target_tokens=100, learner_target_exposures=100))
+        np_.build_profile(raw(updates=2, optimizer_steps=2, rollout_rounds=1, unique_target_tokens=100, learner_target_exposures=100))
     with pytest.raises(np_.ProfileError, match="optimizer_steps"):
-        np_.build_profile(raw(optimizer_steps=0, rollout_rounds=1, unique_target_tokens=100, learner_target_exposures=100))
+        np_.build_profile(raw(updates=1, optimizer_steps=0, rollout_rounds=1, unique_target_tokens=100, learner_target_exposures=100))
     with pytest.raises(np_.ProfileError, match="rollout_rounds"):
         np_.build_profile(raw(optimizer_steps=1, rollout_rounds=NAN, unique_target_tokens=100, learner_target_exposures=100))
 
 
 def test_a_comparison_of_unequal_accepted_work_is_labelled_not_a_whole_job_speedup():
-    a = np_.build_profile(raw(accepted_target_tokens=1280, unique_target_tokens=1280, learner_target_exposures=1280, optimizer_steps=3, rollout_rounds=3))
-    b = np_.build_profile(raw(decoder="g5_batch", accepted_target_tokens=1024, unique_target_tokens=1024, learner_target_exposures=1024,
+    a = np_.build_profile(raw(updates=3, accepted_target_tokens=1280, unique_target_tokens=1280, learner_target_exposures=1280, optimizer_steps=3, rollout_rounds=3))
+    b = np_.build_profile(raw(decoder="g5_batch", updates=3, accepted_target_tokens=1024, unique_target_tokens=1024, learner_target_exposures=1024,
                               optimizer_steps=3, rollout_rounds=3))
     cmp_ = np_.compare_profiles(a, b)
     assert cmp_["same_work"] is False and "unequal accepted work" in cmp_["note"]
     assert cmp_["per_exposure_rate_ratio"] == pytest.approx(
         (b["learner_target_exposures_per_paid_second"] / a["learner_target_exposures_per_paid_second"]))
-    c = np_.build_profile(raw(decoder="g5_batch", accepted_target_tokens=1280, unique_target_tokens=1280, learner_target_exposures=1280,
+    c = np_.build_profile(raw(decoder="g5_batch", updates=3, accepted_target_tokens=1280, unique_target_tokens=1280, learner_target_exposures=1280,
                               optimizer_steps=3, rollout_rounds=3))
     assert np_.compare_profiles(a, c)["same_work"] is True
     with pytest.raises(np_.ProfileError, match="model|device|verifier"):
-        np_.compare_profiles(a, np_.build_profile(raw(device="gpu", accepted_target_tokens=1280, unique_target_tokens=1280,
+        np_.compare_profiles(a, np_.build_profile(raw(device="gpu", updates=3, accepted_target_tokens=1280, unique_target_tokens=1280,
                                                       learner_target_exposures=1280, optimizer_steps=3, rollout_rounds=3)))
