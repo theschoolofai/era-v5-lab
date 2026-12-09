@@ -66,7 +66,8 @@ The cleaner should leave these documents unchanged.
 A rule fails when it changes or drops more gold documents than a small limit.
 An earlier build of cleaner v1.5 was also tested as a whole on each source's gold set.
 Packs that passed, failed or had no gold set: [number: waiting for TSAI].
-On one English web source, the shared e-mail rule changes gold documents, and a recorded waiver allows it.
+On one English web source, the shared e-mail rule changes gold documents.
+A waiver, recorded with a second reader's check, allows it ([#1449](https://github.com/theschoolofai/era-v5-lab/pull/1449)).
 On a math source and a science source, the cleaner changes or drops more gold documents than the limit.
 The test record attributes these failures to disputed gold labels ([#1609](https://github.com/theschoolofai/era-v5-lab/pull/1609)).
 [text: waiting for TSAI: the ruling on these failures]
