@@ -36,7 +36,9 @@ ROLES = {
                                "01-data-a/pipeline/clean_job.py", "01-data-a/shards/shard_writer.py", "01-data-a/pipeline/finish_data_a.py"],
                    "artifacts": ("dictionary", "encoder", "byte_table")},
     # sft and rl run the native route (the encoder splices every prompt and record): they need the encoder as well (V3-PK-007)
-    "sft": {"entries": ["10-post-training/chat-format/render.py", "10-post-training/chat-format/splice_encode.py", "10-post-training/sft/convert.py"],
+    # V4-PK-008: the role also holds the learner it feeds (sft_job_v1.py and sft_g5.py), so a missing torch fails here, not on the paid machine
+    "sft": {"entries": ["10-post-training/chat-format/render.py", "10-post-training/chat-format/splice_encode.py", "10-post-training/sft/convert.py",
+                        "10-post-training/capstone/sft_job_v1.py", "10-post-training/capstone/sft_g5.py"],
             "artifacts": ("dictionary", "encoder", "byte_table")},
     "rl": {"entries": ["10-post-training/rl-loop/train.py"], "artifacts": ("dictionary", "encoder", "byte_table")},
     "trainer": {"entries": ["06-performance/dataio/mixture/loader.py"], "artifacts": ("dictionary", "byte_table")},
@@ -62,12 +64,11 @@ def _module_level_imports(path):
     return names
 
 
-def role_import_problems(role):
-    """Third-party packages imported at module level by the role's entry files AND by every repo-local module they import (the closure), that this
-    interpreter cannot find (V3-PK-007). Function-level and optional imports are not counted."""
-    import importlib.util
+def role_closure(role):
+    """(packages, problems): the third-party packages imported at module level by the role's entry files and by every repo-local module they
+    import (the closure), and the entry files that are missing. Function-level and optional imports are not counted."""
     local = _local_modules()
-    out, seen, todo = [], set(), []
+    pkgs, out, seen, todo = {}, [], set(), []
     for rel in ROLES[role]["entries"]:
         path = TEAMS / rel
         if not path.exists():
@@ -81,8 +82,7 @@ def role_import_problems(role):
         seen.add(path)
         for n in _module_level_imports(path):
             if n in THIRD_PARTY:
-                if importlib.util.find_spec(n) is None:
-                    out.append(f"{path.relative_to(TEAMS)}: needs {n}, which is not installed here (role {role})")
+                pkgs.setdefault(n, []).append(str(path.relative_to(TEAMS)))
             elif n in local:
                 same = [q for q in local[n] if q.parent == path.parent]
                 if same:
@@ -90,8 +90,53 @@ def role_import_problems(role):
                 elif len(local[n]) == 1:
                     todo += local[n]                # a unique module elsewhere under teams/
                 # several files share the name and none is a sibling: not guessed (a wrong guess would report a package of an unrelated file)
-    return sorted(set(out))
+    return pkgs, out
 
+
+# import name -> distribution name in a requirements file
+DIST = {"yaml": "pyyaml", "tree_sitter_language_pack": "tree-sitter-language-pack", "tree_sitter": "tree-sitter", "huggingface_hub": "huggingface-hub",
+        "pygments": "pygments", "jinja2": "jinja2"}
+ENV_DIR = HERE / "env"
+
+
+def requirements_file(role):
+    return ENV_DIR / f"requirements-{role}.txt"
+
+
+def requirement_names(role):
+    """Distribution names a role's requirements file lists (None when the file is absent)."""
+    f = requirements_file(role)
+    if not f.is_file():
+        return None
+    names = set()
+    for ln in f.read_text(encoding="utf-8").splitlines():
+        ln = ln.split("#")[0].strip()
+        if ln and not ln.startswith("-"):
+            for sep in ("==", ">=", "<=", "~=", ">", "<", "["):
+                ln = ln.split(sep)[0]
+            names.add(ln.strip().lower().replace("_", "-"))
+    return names
+
+
+def role_environment_problems(role):
+    """V4-PK-008: the role must have its own requirements file and it must name every package the role's closure imports. A role with no file is refused."""
+    names = requirement_names(role)
+    if names is None:
+        return [f"role {role}: no env/requirements-{role}.txt: the environment for this role is not defined, so it cannot be reproduced"]
+    pkgs, _ = role_closure(role)
+    return sorted(f"role {role}: requirements file does not name {DIST.get(n, n).lower().replace('_', '-')} (imported by {pkgs[n][0]})"
+                  for n in pkgs if DIST.get(n, n).lower().replace("_", "-") not in names)
+
+
+def role_import_problems(role):
+    """Third-party packages imported at module level by the role's entry files AND by every repo-local module they import (the closure), that this
+    interpreter cannot find (V3-PK-007)."""
+    import importlib.util
+    pkgs, out = role_closure(role)
+    for n, files in pkgs.items():
+        if importlib.util.find_spec(n) is None:
+            out += [f"{f}: needs {n}, which is not installed here (role {role})" for f in sorted(set(files))]
+    return sorted(set(out))
 
 
 def sha256(p):
@@ -251,6 +296,7 @@ def main(argv=None):
                 "artifacts": [f"{k}: {p}" for k, (_, ps) in report.items() for p in ps]}
     if a.role:
         problems["runtime"] = role_import_problems(a.role)
+        problems["environment"] = role_environment_problems(a.role)
         problems["artifacts"] += [f"{k}: required by role {a.role} and not given" for k in ROLES[a.role]["artifacts"] if report[k][0] == "not_checked"]
     held = sum(1 for r in csv.DictReader((a.registry or HERE / "source_registry_v1.csv").open(encoding="utf-8", newline="")) if r["status"] == "HELD_NO_ROUTE")
     ok = not any(problems.values())

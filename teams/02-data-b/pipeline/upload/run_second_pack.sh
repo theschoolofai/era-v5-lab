@@ -1,11 +1,11 @@
 #!/bin/bash
 # run_second_pack.sh - the SECOND run, on cleaner v1.5 (the pin in teams/02-data-b/pipeline/pins_v1.json) and a NEW store: one small pack end to end on the worker box:
 # download, convert (general_to_part_v1 columns of the pack's stages file), clean, tokenize (four pins, forced rows), shard, verify.
-# Pack: ind-brx-sangraha-v (registered by #1558, stages file from #1561). Run it ON the box, from the repository root of the unpacked worker bundle
+# Pack: PACK is REQUIRED (V4-PK-010: there is no default pack; a disabled historical pack is never selected silently). Run it ON the box, from the repository root of the unpacked worker bundle
 # tree (or set BOX_TREE). No cloud credentials are used or needed: the store is a local folder; mac_upload_and_readback.sh moves it.
 #
 # env:  DICT_DIR (required: the unpacked dictionary folder, with MANIFEST.json)   ENCODER (required: supertok_enc)
-#       PY (python with the pinned packages, default python3)   BOX_TREE (default .)   PACK (default ind-gu-fw2)
+#       PY (python with the pinned packages, default python3)   BOX_TREE (default .)   PACK (required)
 #       RUN_ID (default ke2-first-<pack>-<UTC time>)   SCRIPT_COMMIT (40 hex; default teams/BUNDLE_COMMIT)
 #       STOP_FILE (refuse to run if it exists; default $HOME/v5bench/queue/STOP)   HEADROOM_GB (default 10)
 #       WAIT_MAX_S (hard limit of the run, default 21600)   VCPU (default nproc)   MAX_PARTS (default: as many as fit)
@@ -16,7 +16,7 @@ set -euo pipefail
 BOX_TREE=${BOX_TREE:-.}
 cd "$BOX_TREE"
 PY=${PY:-python3}
-PACK=${PACK:-ind-brx-sangraha-v}
+PACK=${PACK:?set PACK to the pack of this run (no default: V4-PK-010)}
 STOP_FILE=${STOP_FILE:-$HOME/v5bench/queue/STOP}
 HEADROOM_GB=${HEADROOM_GB:-10}
 WAIT_MAX_S=${WAIT_MAX_S:-21600}
@@ -67,7 +67,7 @@ WORK_ROOT=$OUT_BASE/work
 mkdir -p "$OUT_BASE"; acquire_run_lease "$OUT_BASE" || refuse "another run or a pruner holds $OUT_BASE"   # V2-PK-008: the cleanup of an older failed run never touches this run
 # V3-PK-001: from here on, ANY exit that is not the normal end (a refusal, a failed step, a signal) records "failed" and releases the lease
 FINISHED=
-on_exit() { local rc=$?; if [ -z "$FINISHED" ]; then _write_state "$OUT_BASE" failed "$rc"; rm -f "$OUT_BASE/LEASE"; fi; }
+on_exit() { local rc=$?; if [ -z "$FINISHED" ]; then _lease_exit_trap "$rc"; fi; }   # V4-PK-003: owner-fenced; never writes state or removes a lease that is not ours
 trap on_exit EXIT
 trap 'exit 143' TERM; trap 'exit 130' INT
 require_headroom "$OUT_BASE" "${NEED_KB:-52428800}" || refuse "not enough free disk (see second_pack_cleanup.sh require_headroom)"

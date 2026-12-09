@@ -81,6 +81,9 @@ class Retok:
         return {"id": r["id"], "input_ids": list(enc.ids), "loss_mask": list(mask), "prompt_len": first,
                 "n_tokens": len(enc.ids), "n_trained": int(sum(mask))}, "ok"
 
+    def rows(self, rs: list[dict]) -> list[tuple[dict | None, str]]:
+        return [self.row(r) for r in rs]
+
 
 class NativeRetok:
     """Retok on the native route: the final dictionary's codec instead of the tokenizer file and KE2 table. `row` returns the G5 fields
@@ -95,11 +98,22 @@ class NativeRetok:
         self.codec = codec
 
     def row(self, r: dict) -> tuple[dict | None, str]:
-        spans = [tuple(s) for s in r["train_spans"]]
+        return self.rows([r])[0]
+
+    def rows(self, rs: list[dict]) -> list[tuple[dict | None, str]]:
+        """`row` for many rows with ONE encoder call (the same result for each row as one call per row). A batch with a span that does not lie on a
+        token boundary falls back to one call per row, so only that row is refused."""
+        if not rs:
+            return []
         try:
-            ids, mask, segs = self.codec.splicer.encode_layouts([(r["text"], spans)])[0]
+            enc = self.codec.splicer.encode_layouts([(r["text"], [tuple(s) for s in r["train_spans"]]) for r in rs])
         except ValueError:
-            return None, "span_not_on_boundary"
+            if len(rs) == 1:
+                return [(None, "span_not_on_boundary")]
+            return [x for r in rs for x in self.rows([r])]
+        return [self._finish(r, ids, mask, segs) for r, (ids, mask, segs) in zip(rs, enc)]
+
+    def _finish(self, r: dict, ids, mask, segs) -> tuple[dict | None, str]:
         ids, mask = [int(i) for i in ids], [int(m) for m in mask]
         if self.codec.splicer.decode(ids) != r["text"]:
             return None, "no_exact_roundtrip"

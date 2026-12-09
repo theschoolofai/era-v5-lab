@@ -67,7 +67,7 @@ How to fill it:
 2. Each team reports its checks for code from other projects. Release adds any required notice.
 3. TSAI fills each `[text: waiting for TSAI]` line, or says what to write.
 4. Run `python teams/11-release/style/check_style.py <this file> --numbers` and clear every error.
-5. TSAI approves this pull request before the G11 lead merges it.
+5. TSAI approves and merges this pull request.
 
 | Part | Source | Lead OK |
 |---|---|---|

@@ -127,6 +127,11 @@ class LocalStore:
     def get_json(self, key):
         return json.loads(self._p(key).read_text(encoding="utf-8"))
 
+    def names(self, prefix):
+        """The file names directly under `prefix` (a folder key such as 'done/'); [] if there is none."""
+        d = self._p(prefix)
+        return sorted(p.name for p in d.iterdir() if p.is_file()) if d.is_dir() else []
+
     def put_json(self, key, obj):
         p = self._p(key)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -242,6 +247,17 @@ class S3Store:
 
     def get_json(self, key):
         return json.loads(self.s3.get_object(Bucket=self.bucket, Key=self._k(key))["Body"].read().decode("utf-8"))
+
+    def names(self, prefix):
+        """The object names directly under `prefix` (a folder key such as 'done/')."""
+        out, token = [], None
+        while True:
+            kw = dict(Bucket=self.bucket, Prefix=self._k(prefix), Delimiter="/", **({"ContinuationToken": token} if token else {}))
+            r = self.s3.list_objects_v2(**kw)
+            out += [o["Key"].rsplit("/", 1)[-1] for o in r.get("Contents", [])]
+            token = r.get("NextContinuationToken")
+            if not token:
+                return sorted(out)
 
     def put_json(self, key, obj):
         self.s3.put_object(Bucket=self.bucket, Key=self._k(key), Body=json.dumps(obj, sort_keys=True).encode("utf-8"))
@@ -866,9 +882,45 @@ def allocation_identity(places, packs, split_bytes, piece_bytes):
     import hashlib
     packs = set(packs)
     rows = sorted((n, pos, tot) for n, (pos, tot) in places.items() if _pack_of(n) in packs)
-    return {"rule": ALLOCATION_RULE, "split_bytes": split_bytes, "piece_bytes": piece_bytes, "shard_block": SHARD_BLOCK,
-            "subpart_rule": SUBPART_RULE, "piece_rule": PIECE_RULE, "packs": sorted(packs), "parts_in_catalog": len(rows),
-            "catalog_sha256": hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()}
+    policy = {"rule": ALLOCATION_RULE, "split_bytes": split_bytes, "piece_bytes": piece_bytes, "shard_block": SHARD_BLOCK,
+              "subpart_rule": SUBPART_RULE, "piece_rule": PIECE_RULE}
+    per_pack = {}
+    for pk in sorted(packs):   # V4-PK-009: one identity per pack, independent of which other packs or files the queue holds
+        prows = [r for r in rows if _pack_of(r[0]) == pk]
+        per_pack[pk] = dict(policy, pack=pk, parts_in_catalog=len(prows),
+                            catalog_sha256=hashlib.sha256(json.dumps(prows, separators=(",", ":")).encode()).hexdigest())
+    return dict(policy, packs=sorted(packs), parts_in_catalog=len(rows), per_pack=per_pack,
+                catalog_sha256=hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest())
+
+
+class StoreAllocationRefused(ValueError):
+    """The store already holds parts numbered under another allocation (splitter policy or catalog) for the same pack (V4-PK-009)."""
+
+
+def bind_allocation_namespace(store, manifest, adopt=False):
+    """V4-PK-009: bind each pack's immutable allocation identity to the OUTPUT STORE before any claim or stage. The first run writes
+    allocation/<pack>.json (put-if-absent); a later run with another identity for that pack is refused, because the two numberings would
+    put different parts on the same canonical shard ids. Same policy and catalog, any queue subset, share the record and resume as before."""
+    per_pack = ((manifest or {}).get("allocation") or {}).get("per_pack") or {}
+    for pack in sorted(per_pack):
+        key = f"allocation/{pack}.json"
+        mine = per_pack[pack]
+        names = getattr(store, "names", None)
+        if names is not None and not store.exists(key) and not adopt:
+            # a store from before this fence: its parts were numbered under an unknown policy, so the first run must not just write its own identity
+            old = [n for n in names("done/") if n.startswith(f"{pack}--") and n.endswith(".json")]
+            if old:
+                raise StoreAllocationRefused(
+                    f"the store holds {len(old)} finished part(s) of pack {pack} (first: {old[0][:-5]}) but no allocation record: it was made before the allocation "
+                    "fence, so the policy that numbered those parts is not known. Use a new store, or, when the operator has checked that they were numbered "
+                    "with this queue's splitter policy and catalog, run once with --adopt-allocation")
+        if store.put_json_if_absent(key, mine):
+            continue
+        got = store.get_json(key)
+        if got != mine:
+            diff = sorted(k for k in set(got) | set(mine) if got.get(k) != mine.get(k))
+            raise StoreAllocationRefused(f"the store already numbers pack {pack} under another allocation (differs in: {', '.join(diff)}): "
+                                         "a changed splitter policy or catalog needs a NEW store (corpus generation), or the original policy")
 
 
 def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None, pilot_ledger=None):
@@ -2263,7 +2315,7 @@ def run(queue_path, store, stages, work, **kw):
 def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record, skip=None, fetcher=fetch,
                 idle_shutdown=DEFAULT_IDLE_SHUTDOWN, poll=30, on_idle=None, clock=time.monotonic, sleep=time.sleep, log=print,
                 worker_id=None, claim_ttl=DEFAULT_CLAIM_TTL, part_retries=2, download_attempts=8, download_opts=None,
-                expected=None, accept_unfingerprinted_done=False, admission=None, pilot_ledger=None, code=None, verify_dir=None,
+                expected=None, accept_unfingerprinted_done=False, adopt_allocation=False, admission=None, pilot_ledger=None, code=None, verify_dir=None,
                 verify_ttl=DEFAULT_VERIFY_TTL, stage_limits_cfg=None, _run_id=None, _locks=None):
     """Process every part of the queue that has no done marker, then wait for new parts; stop after idle_shutdown
     seconds with nothing to do. A part is claimed (claims/<part>.json) before its download; a part claimed by another
@@ -2316,6 +2368,8 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
     check_worker_class(read_queue(queue_path), worker_class, spec, known)  # before the store is read or written
     if _locks is not None:
         _locks.enter_context(work_lock(work, _run_id))  # LD-001: one live process per work folder (WorkerBusy)
+    if admission is not None:   # without an admission manifest (tests, samples, --allow-unadmitted) a run is NOT fenced
+        bind_allocation_namespace(store, admission, adopt_allocation)   # V4-PK-009: before any claim, download or stage
     claims = Claims(store, worker_id or _work_worker_id(work), claim_ttl, log=log, run=_run_id)
     fp_cache = {}
     dl = dict(download_opts or {}, attempts=download_attempts)
@@ -2688,6 +2742,8 @@ def main(argv=None):
                    "other parts, before it counts as failed (default 2)")
     r.add_argument("--script-commit", help="the commit of the code that runs (40 hex), pinned in each done marker "
                    "(default: this git checkout's HEAD; refused when a tracked file has changes that are not committed)")
+    r.add_argument("--adopt-allocation", action="store_true", help="V4-PK-009: write this queue's allocation record into a store that already holds finished "
+                   "parts of the pack but no record (made before the fence). Only after checking they were numbered with this splitter policy and catalog")
     r.add_argument("--accept-unfingerprinted-done", action="store_true", help="reuse done markers that carry no fingerprint (written "
                    "before completion identity was recorded) without checking their source and stages; their output objects are still read back and checked")
     r.add_argument("--verify-ttl", type=float, default=DEFAULT_VERIFY_TTL, help="seconds a node-local verification receipt of a completed part is "
@@ -2836,7 +2892,7 @@ def main(argv=None):
                 verify_ttl=0 if a.reverify else a.verify_ttl,
                 record=lambda out: done_record(out, commit, expected), idle_shutdown=a.idle_shutdown, poll=a.poll, on_idle=a.on_idle, worker_id=a.worker_id,
                 claim_ttl=a.claim_ttl, part_retries=a.part_retries, download_attempts=a.download_attempts,
-                expected=expected, accept_unfingerprinted_done=a.accept_unfingerprinted_done, admission=manifest, pilot_ledger=a.pilot_ledger,
+                expected=expected, accept_unfingerprinted_done=a.accept_unfingerprinted_done, adopt_allocation=a.adopt_allocation, admission=manifest, pilot_ledger=a.pilot_ledger,
                 stage_limits_cfg={"min_s": a.stage_min_seconds, "min_bytes_per_s": a.stage_min_bytes_per_s, "stall_s": a.stage_stall_seconds})
     except (QueueRefused, StorePinsRefused, StoreIdentityRefused, WorkerBusy) as e:  # a queue line of another class, a done marker of other pins or identity, or a busy work folder
         print(f"refused: {e}", file=sys.stderr)

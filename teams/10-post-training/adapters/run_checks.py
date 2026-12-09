@@ -805,9 +805,16 @@ def _():
     skipped = re.search(r"(\d+) skipped", tail)
     failed = re.findall(r"^FAILED (\S+)", r.stdout, re.M)
     if failed or (r.returncode and not skipped):
-        return ("FAIL", f"{tail}; failing: {failed[:3]} (a docker daemon is up; if the task images are not pulled the SWE tests fail here)")
+        swe = [f for f in failed if "swe" in f]
+        other = [f for f in failed if f not in swe]
+        return ("FAIL", f"{tail}; failing (all {len(failed)}): {failed}; needing the SWE task image: {swe}; "
+                        f"other failures are real results, not missing images (docker temp-folder visibility: rl/pool.py MOUNT_HINT; daemon refusing --memory-swap: now probed and logged by rl/verifier.py): {other}")
     if skipped:
-        return ("NOT_RUN", f"{tail}: the reset and isolation tests must run, not skip (missing: the task images or tools the skipped tests name)")
+        import importlib.util as _ilu  # noqa: PLC0415
+        _sp = _ilu.spec_from_file_location("g10_rl_pool_chk", str(TEAM / "rl" / "pool.py"))
+        _pool = _ilu.module_from_spec(_sp); _sp.loader.exec_module(_pool)
+        mount = "docker can see the temp folder" if _pool.mount_visible() else "docker CANNOT see the temp folder: " + _pool.MOUNT_HINT
+        return ("NOT_RUN", f"{tail}: the reset and isolation tests must run, not skip ({mount}; only the SWE test needs the g10-swe task image, the Go and JS tests need g10-go-rl:1 and g10-js-rl:1, one test needs node 26; see pytest -rs for each)")
     return ("PASS", f"rl/test_reward.py and rl/test_verifier.py with docker up: {tail}")
 
 

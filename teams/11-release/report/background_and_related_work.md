@@ -165,8 +165,21 @@ related work points to the design]
 ### Post-training
 
 The Post-training team's code covers supervised fine-tuning (SFT), reinforcement learning (RL) and Deletion Tuning.
-Others published each of these methods. [text: Post-training writes this. Each method in general terms, with the
-paper it comes from]
+Others published each of these methods before this lab began.
+
+Supervised fine-tuning adapts a base language model to follow instructions and structured chat formats by training on prompt and response examples.
+Published instruction-tuning work established this stage as the standard bridge from pre-training to assistant behaviour: [FLAN](https://arxiv.org/abs/2109.01652) and [InstructGPT](https://arxiv.org/abs/2203.02155).
+In this lab, SFT also tests forgetting on held-out pre-training slices alongside chat turn closure.
+
+Reinforcement learning with verifiable rewards (RLVR) updates a model using automated checks, such as unit tests for code or exact graders for maths.
+Group-relative policy optimisation scores multiple completions per prompt without a separate critic network.
+The lab's loop implements [GRPO](https://arxiv.org/abs/2402.03300), [Dr. GRPO](https://arxiv.org/abs/2503.20783), [RLOO](https://arxiv.org/abs/2402.14740) and [GSPO](https://arxiv.org/abs/2507.18071).
+Each method normalises rewards across completions from the same prompt and updates the policy toward higher-scoring responses.
+Published RL reports also study stability controls, such as keeping routing parameters fixed or replaying rollout paths during policy updates.
+
+Deletion Tuning ([The Surprising Effectiveness of Deleting Weights in LLM Post-Training](https://arxiv.org/abs/2611.10866)) adapts a pretrained model by learning binary weight masks over linear layers.
+During training, continuous gate logits modulate weights smoothly, and at evaluation time the hard mask bakes directly into standard linear layers.
+This lab ports the official code repository ([agentic-learning-ai-lab/deleting-weights](https://github.com/agentic-learning-ai-lab/deleting-weights), pinned commit `94f0340e`) alongside full-parameter fine-tuning so both methods can be compared directly.
 
 ### Position of this work
 
@@ -187,7 +200,7 @@ How to fill it:
 3. The lead of each owner team gives an OK on its part in a pull request comment.
 4. Write `[number: waiting for TSAI]` for any number that TSAI has not approved.
 5. Run `python teams/11-release/style/check_style.py <this file> --numbers` and clear every error.
-6. TSAI approves this pull request before the G11 lead merges it.
+6. TSAI approves and merges this pull request.
 
 | Part | Owner team | Source | Lead OK |
 |---|---|---|---|
@@ -196,7 +209,7 @@ How to fill it:
 | Tokenisation and shard writing | Data A | [Shard format](../../01-data-a/shards/shard_format_v1.md), [shard writer](../../01-data-a/shards/shard_writer.py), and the published sources linked in the text | Data A: no |
 | Tokenizer | Tokenizer | `report/report_outline.md` (claim table: the frozen tokenizer p1536, approved at Gate 3) | Tokenizer: no |
 | The model | Architecture, KE2 | Waits until TSAI publishes the model design ([TSAI review on #1023](https://github.com/theschoolofai/era-v5-lab/pull/1023#pullrequestreview-6103258935)) | Architecture: yes (placeholder only); KE2: no |
-| Post-training | Post-training | `release/public_repo/PLAN.md` (what the Post-training folder holds) | Post-training: no |
+| Post-training | Post-training | `teams/10-post-training/README.md`, `teams/10-post-training/rl-loop/README.md`, `teams/10-post-training/dt/README.md` | Post-training: no |
 | Position of this work | Release | Written last | Release: no |
 
 - [ ] The text names teams only, and no person

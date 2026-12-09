@@ -22,8 +22,8 @@ Each section has an owner team, a status and a lead confirmation.
 - **approved:** TSAI approved the text.
 
 **Lead OK** tracks whether the lead of each owner team confirmed the section and its scope.
-Record confirmation by team name. Use `Data A lead OK` after confirmation or `Data A pending` before confirmation.
-For a shared section, record each team's status.
+Write `pending` until they confirm. Then write `lead OK`. The table names the team, not the lead.
+For a shared section, name each owner team, for example `Data A lead OK; Data B pending`.
 This confirms the outline only. TSAI still approves the final text.
 
 **First draft due** is a date that Release proposes and TSAI confirms. Sections on work that is done before the main
@@ -34,30 +34,30 @@ it ends.
 
 | Section | Owner team | Status | Lead OK | First draft due (proposed) |
 |---|---|---|---|---|
-| Abstract | Release | empty | Release OK @pyru | 7 days after the main run |
-| Introduction | Release, Data B, Evaluation | empty | Release OK @pyru; Data B OK @shankarpandala; Evaluation OK @rahulni | 7 days after the main run |
-| Background and Related Work | Release, Data A, Tokenizer, KE2, Architecture, Post-training | in progress | Release OK @pyru; Data A OK @patilvijay23; Tokenizer OK @rjvim; KE2 pending; Architecture OK @shivman; Post-training pending | 12 Dec 2026 |
-| [Training Data: General Text and Code](training_data_general_text_and_code.md) | Data A, Evaluation | in progress | Data A lead OK. Evaluation lead OK. | 12 Dec 2026 |
-| Training Data: Indian-language and Code-adjacent Text | Data B, Evaluation | empty | Data B pending; Evaluation OK @rahulni | 12 Dec 2026 |
-| Tokenizer | Tokenizer | empty | OK @rjvim | 12 Dec 2026 |
+| Abstract | Release | empty | Release lead OK | 7 days after the main run |
+| Introduction | Release, Data B, Evaluation | empty | Release lead OK; Data B lead OK; Evaluation lead OK | 7 days after the main run |
+| Background and Related Work | Release, Data A, Tokenizer, KE2, Architecture, Post-training | in progress | Release lead OK; Data A lead OK; Tokenizer lead OK; KE2 pending; Architecture lead OK; Post-training pending | 12 Dec 2026 |
+| [Training Data: General Text and Code](training_data_general_text_and_code.md) | Data A, Evaluation | in progress | Data A lead OK; Evaluation lead OK | 12 Dec 2026 |
+| Training Data: Indian-language and Code-adjacent Text | Data B, Evaluation | empty | Data B pending; Evaluation lead OK | 12 Dec 2026 |
+| Tokenizer | Tokenizer | empty | Tokenizer lead OK | 12 Dec 2026 |
 | KE2 | KE2 | empty | pending | 12 Dec 2026 |
-| Model Design | Architecture | in progress | OK @shivman | 12 Dec 2026 |
-| Growth | Architecture | in progress | OK @shivman | 12 Dec 2026 |
-| Training Speed and Correctness | Performance, KE2 | empty | Performance OK @raj-harit-v2; KE2 pending | 12 Dec 2026 |
+| Model Design | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
+| Growth | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
+| Training Speed and Correctness | Performance, KE2 | empty | Performance lead OK; KE2 pending | 12 Dec 2026 |
 | Training Infrastructure | Infrastructure | empty | pending | 12 Dec 2026 |
-| Monitoring the Training Run | Monitoring | empty | OK @sandeepkunkunuru | 12 Dec 2026 |
-| Evaluation | Evaluation | empty | OK @rahulni | 12 Dec 2026 |
-| [The Training Run](the_training_run.md) | Infrastructure, Data A, Architecture, Monitoring | in progress | Infrastructure pending. Data A lead OK. Architecture lead OK. Monitoring lead OK. | 7 days after the main run |
-| What Went Wrong and How We Fixed It | Monitoring, Infrastructure | empty | Monitoring OK @sandeepkunkunuru; Infrastructure pending | 7 days after the main run |
+| Monitoring the Training Run | Monitoring | empty | Monitoring lead OK | 12 Dec 2026 |
+| Evaluation | Evaluation | empty | Evaluation lead OK | 12 Dec 2026 |
+| [The Training Run](the_training_run.md) | Infrastructure, Data A, Architecture, Monitoring | in progress | Infrastructure pending; Data A lead OK; Architecture lead OK; Monitoring lead OK | 7 days after the main run |
+| What Went Wrong and How We Fixed It | Monitoring, Infrastructure | empty | Monitoring lead OK; Infrastructure pending | 7 days after the main run |
 | Post-training | Post-training | empty | pending | 7 days after the main run |
-| Quantization and Serving | Quantization | empty | OK @SreekanthZipsy | 7 days after the main run |
-| Results | Evaluation, Quantization | empty | Evaluation OK @rahulni; Quantization OK @SreekanthZipsy | 7 days after the main run |
-| Limitations | Evaluation, Release | empty | Evaluation OK @rahulni; Release OK @pyru | 7 days after the main run |
-| Reproducibility | Release, Architecture, Infrastructure | empty | Release OK @pyru; Architecture OK @shivman; Infrastructure pending | 7 days after the main run |
-| Licence and Attribution | Post-training, Data A, Data B | empty | Post-training pending; Data A OK @patilvijay23; Data B OK @shankarpandala | 12 Dec 2026 |
-| Conclusion | Release | empty | Release OK @pyru | 7 days after the main run |
-| Contributors and Acknowledgments | Release | in progress | Release OK @pyru | 12 Dec 2026 |
-| Resources and Citation | Release | empty | Release OK @pyru | 7 days after the main run |
+| Quantization and Serving | Quantization | empty | Quantization lead OK | 7 days after the main run |
+| Results | Evaluation, Quantization | empty | Evaluation lead OK; Quantization lead OK | 7 days after the main run |
+| Limitations | Evaluation, Release | empty | Evaluation lead OK; Release lead OK | 7 days after the main run |
+| Reproducibility | Release, Architecture, Infrastructure | empty | Release lead OK; Architecture lead OK; Infrastructure pending | 7 days after the main run |
+| Licence and Attribution | Post-training, Data A, Data B | in progress | Post-training pending; Data A lead OK; Data B lead OK | 12 Dec 2026 |
+| Conclusion | Release | empty | Release lead OK | 7 days after the main run |
+| Contributors and Acknowledgments | Release | in progress | Release lead OK | 12 Dec 2026 |
+| Resources and Citation | Release | empty | Release lead OK | 7 days after the main run |
 
 ## Claim table
 

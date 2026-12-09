@@ -477,6 +477,8 @@ def sft_rebuild(a, out: Path) -> dict:
     import subprocess  # noqa: PLC0415
     import sft_job_v1 as sj  # noqa: PLC0415
     import sft_slice_v1  # noqa: PLC0415
+    if getattr(a, "native_config", None):   # parse_args refuses it; this keeps a caller that builds the arguments itself from the legacy route
+        raise ValueError("the in-job SFT rebuild makes legacy rows; with a native config use a native SFT export as --start-weights")
     work = out / "_work"
     cfg = write_adapter_config(a, out)
     sl = sft_slice_v1.build(a.packs, a.tokenizer, a.byte_table, a.max_tokens, work / "_inputs", a.dev_rows, check_hashes=not a.no_pack_check)
@@ -790,6 +792,17 @@ def g5_source_step(a, out: Path) -> dict:
 
 
 def run(a, out: Path) -> int:
+    """The job, with one monotonic outer clock over all of it: summary.json gets `outer_wall_seconds`, which a profile's phases must account for."""
+    start = time.monotonic()
+    rc = _run(a, out)
+    wall = round(time.monotonic() - start, 3)
+    f = Path(out) / "summary.json"
+    summary = json.loads(f.read_text()) if f.is_file() else {}
+    f.write_text(json.dumps({**summary, "outer_wall_seconds": wall}, indent=1))
+    return rc
+
+
+def _run(a, out: Path) -> int:
     t0 = time.time()
     deadline_unix = t0 + a.deadline_minutes * 60
     results: dict = {}
@@ -826,9 +839,13 @@ def run(a, out: Path) -> int:
             a.heldout_max_new = results[name]["counts"]["heldout_max_new"]
     init_state, init_sha, rate = None, None, a.decode_seconds_per_prompt
     sft_s = 0.0
+    def config_step():   # the configuration build verifies every table row and the dictionary: it is a timed step, not free outer work
+        results["adapter_config"] = probe.step(out, "adapter_config", lambda: {"path": str(write_adapter_config(a, out))})
+        return results["adapter_config"]["ok"]
     if a.start_weights:
         init_state, init_sha = a.start_weights, probe.sha256_file(a.start_weights)
-        write_adapter_config(a, out)
+        if not config_step():
+            return probe.finish(out, results)
     elif a.sft_arm != "none":
         results["sft"] = probe.step(out, "sft", lambda: sft_rebuild(a, out))
         if not results["sft"]["ok"]:
@@ -838,7 +855,8 @@ def run(a, out: Path) -> int:
             rate = rate or results["sft"].get("decode_seconds_per_prompt")
         sft_s = results["sft"]["seconds"]
     else:
-        write_adapter_config(a, out)
+        if not config_step():
+            return probe.finish(out, results)
 
     if rate is None:  # raw checkpoint or --start-weights without a given rate: measure it before choosing sizes
         results["rate"] = probe.step(out, "rate", lambda: rate_probe(a, out, init_state))
@@ -973,6 +991,9 @@ def parse_args(argv=None):
     if a.sft_arm != "none" and not a.start_weights and a.byte_table.is_dir():   # sft_rebuild makes #587's rows with the legacy .npz row maker
         ap.error("--sft-arm a2|a4 rebuilds #587's rows from an .npz byte table; with the plain byte table folder give --start-weights "
                  "or --sft-arm none")
+    if a.sft_arm != "none" and not a.start_weights and a.native_config:      # sft_rebuild picks the legacy slice route and its legacy rows
+        ap.error("--sft-arm a2|a4 rebuilds #587's rows through the tokenizer file (legacy rows), which the native consumer refuses; with "
+                 "--native-config give the separately produced native SFT export as --start-weights, or use --sft-arm none")
     if a.sft_arm != "none" and a.heldout and not a.start_weights and (a.eval_batch_tokens or 0) < 1:
         ap.error("--sft-arm a2|a4 with --heldout needs --eval-batch-tokens (at least 1; there is no default)")
     return a

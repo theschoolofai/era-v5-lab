@@ -731,3 +731,43 @@ def test_v3_pa003_rows_per_batch_follows_the_bytes_of_the_text_column(tmp_path):
     small = tmp_path / "s.parquet"
     pq.write_table(pa.table({"text": [rng.bytes(50).hex() for _ in range(1000)]}), small)
     assert sw.rows_per_batch(pq.ParquetFile(small)) == sw.BATCH
+
+
+# ---- V4-PA-001: the read-side batch is bounded by the densest row group and by the bytes actually read ----------------------------------
+def test_v4_pa001_the_densest_row_group_decides_not_the_file_mean(tmp_path):
+    p = tmp_path / "skew.parquet"
+    long_rows = ["x" * 100_000] * 4                                     # one row group of long rows ...
+    short_rows = ["y" * 10] * 400                                       # ... and one of short rows: the file mean is tiny
+    pq.write_table(pa.table({"text": long_rows + short_rows, "doc_id": [str(i) for i in range(404)]}), p, row_group_size=4)
+    pf = pq.ParquetFile(p)
+    mean = sum(pf.metadata.row_group(i).column(0).total_uncompressed_size for i in range(pf.metadata.num_row_groups)) // 404
+    budget = 1_000_000
+    assert min(sw.BATCH, budget // max(mean, 1)) == sw.BATCH            # the old rule: 256 rows, up to 256 x 100 KB in one batch
+    n = sw.rows_per_batch(pf, budget)
+    dens = max(pf.metadata.row_group(i).column(0).total_uncompressed_size / pf.metadata.row_group(i).num_rows for i in range(pf.metadata.num_row_groups))
+    assert n < sw.BATCH and n * dens <= budget
+
+
+def test_v4_pa001_a_skewed_batch_is_cut_by_bytes_in_order_and_a_lone_long_row_stays_whole():
+    rows = ["a" * 10] * 50 + ["B" * 5000] + ["c" * 10] * 50
+    batch = pa.record_batch([pa.array(rows), pa.array([str(i) for i in range(len(rows))])], names=["text", "doc_id"])
+    cuts = list(sw.bounded_batches([batch], budget=300))
+    got = [t for b in cuts for t in b.column("text").to_pylist()]
+    assert got == rows and [i for b in cuts for i in b.column("doc_id").to_pylist()] == [str(i) for i in range(len(rows))]
+    assert all(sum(len(t) for t in b.column("text").to_pylist()) <= 300 or b.num_rows == 1 for b in cuts)
+    assert any(b.num_rows == 1 and len(b.column("text")[0].as_py()) == 5000 for b in cuts)
+
+
+def test_v4_pa001_byte_batches_never_under_count_utf8():
+    texts = ["\U0001d518" * 100, "ab", "\U0001d518" * 100, "ह" * 50]            # astral (4 bytes a character) and Devanagari (3)
+    for batch in sw.byte_batches(texts, list(range(len(texts))), 450):
+        assert sum(len(texts[k].encode("utf-8")) for k in batch) <= 450 or len(batch) == 1
+
+
+def test_v4_pa001_the_shard_is_byte_identical_whatever_the_read_budget(tmp_path, monkeypatch):
+    docs = DOCS + [("long", "lorem ipsum dolor " * 400, "en")] + [(f"e{i}", f"word {i} " * 12, "en") for i in range(20)]
+    m1, out1, _ = write(tmp_path / "wide", monkeypatch, docs, "--any-tokenizer")
+    monkeypatch.setattr(sw, "BATCH_TEXT_BYTES", 400)
+    m2, out2, _ = write(tmp_path / "tight", monkeypatch, docs, "--any-tokenizer")
+    assert m1["payload_sha256"] == m2["payload_sha256"] and m1["index_sha256"] == m2["index_sha256"] and m1["doc_count"] == m2["doc_count"]
+    assert (out1 / m1["index_uri"]).read_bytes() == (out2 / m2["index_uri"]).read_bytes()
