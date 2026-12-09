@@ -64,6 +64,43 @@ def rsync_rules(result_json, out):
     print(f"rules: {len(committed)} committed files, {len(META_PREFIXES)} metadata entries")
 
 
+def bind(root, run, lab_repo):
+    """V8-LD-002: refuse unless RESULT.json in `root` is a successful verification of THIS run whose recorded authority still matches the pulled files: the done markers
+    hash to the recorded marker_digest, the committed listing hashes to the recorded authority_digest, and the committed-store resolver at the recorded store root
+    accepts every manifest (a missing winner, a malformed marker, a duplicate or an omitted dependency refuses). Exits 1 on any gap, before any upload."""
+    try:
+        res = json.load(open(os.path.join(root, "RESULT.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        sys.exit("bind: RESULT.json is missing or unreadable")
+    if res.get("state") != "verified" or res.get("problems"):
+        sys.exit(f"bind: RESULT.json is not a successful verification (state {res.get('state')!r}, problems {res.get('problems')!r})")
+    if res.get("run_id") != run:
+        sys.exit(f"bind: RESULT.json is for run {res.get('run_id')!r}, not {run!r}")
+    store_rel = res.get("store")
+    if not store_rel or os.path.isabs(store_rel) or ".." in store_rel.split("/"):
+        sys.exit("bind: RESULT.json records no valid committed-store folder")
+    store = os.path.join(root, store_rel)
+    done_dir = os.path.join(store, "done")
+    names = sorted(f for f in os.listdir(done_dir) if f.endswith(".json")) if os.path.isdir(done_dir) else []
+    digest = hashlib.sha256("\n".join(f"{f} {sha_file(os.path.join(done_dir, f))}" for f in names).encode()).hexdigest()
+    if not names or digest != res.get("marker_digest"):
+        sys.exit("bind: the done markers in the pulled store are not the ones RESULT.json verified (a marker changed, is missing or is extra)")
+    sys.path.insert(0, os.path.join(lab_repo, "teams", "01-data-a", "pipeline"))
+    import store_layout
+    try:
+        objs = store_layout.committed_objects(store)
+        store_layout.committed_manifests(store, store_layout.is_shard_manifest)
+    except store_layout.StoreLayoutError as e:
+        sys.exit(f"bind: the committed store at {store_rel} is not consistent: {e}")
+    if len({k for _, k, _, _ in objs}) != len(objs):
+        sys.exit("bind: the committed set lists a key twice")
+    auth = hashlib.sha256(json.dumps({"run_id": run, "store": store_rel, "marker_digest": digest, "objects": sorted([k, b, h] for _, k, b, h in objs)},
+                                      sort_keys=True).encode()).hexdigest()
+    if auth != res.get("authority_digest"):
+        sys.exit("bind: the committed object listing differs from the authority RESULT.json recorded")
+    print(f"bind: run {run} verified, {len(objs)} committed objects, authority {auth[:12]}")
+
+
 def catalog(root, out):
     if not os.path.isfile(os.path.join(root, "RESULT.json")):
         sys.exit("catalog: no RESULT.json in " + root)
@@ -148,6 +185,7 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("catalog"); c.add_argument("--root", required=True); c.add_argument("--out", required=True)
+    b = sub.add_parser("bind"); b.add_argument("--root", required=True); b.add_argument("--run", required=True); b.add_argument("--lab-repo", required=True)
     u = sub.add_parser("rules"); u.add_argument("--result", required=True); u.add_argument("--out", required=True)
     r = sub.add_parser("receipt")
     for k in ("root", "catalog", "run", "dictionary-sha256", "out"):
@@ -156,6 +194,8 @@ def main():
     a = ap.parse_args()
     if a.cmd == "catalog":
         catalog(a.root, a.out)
+    elif a.cmd == "bind":
+        bind(a.root, a.run, a.lab_repo)
     elif a.cmd == "rules":
         rsync_rules(a.result, a.out)
     elif a.cmd == "receipt":
