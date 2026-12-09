@@ -30,7 +30,7 @@ from week2.optim import Optimizers, build_optimizer, describe, lr_scale, router_
 from week2 import tst as tst_mod
 from week2.team7_checkpoints import CheckpointProgress, write_native_checkpoint
 from week2.precommit import claim_for_start
-from week2.attempt import attempt_record
+from week2.attempt import attempt_record, new_attempt_id
 from week2 import mixture_source
 
 
@@ -944,6 +944,7 @@ def main():
     tokens = 0
     rollback_events = []
     source_attempt = None
+    rollback_attempt_id = None
 
     def checkpoint_exit(code, cause, detail):
         print(detail, file=sys.stderr)
@@ -991,9 +992,14 @@ def main():
                         f"The checkpoint has the router on {saved}; this run puts it on {now} "
                         "(optim.router_adamw_ablation). Its optimizer state cannot carry across: start a fresh run.",
                     )
+        # Rollback destination identity must be chosen before restore. Finalize
+        # parent/step/reason only after restore, reusing this same invocation ID.
+        if rollback_requested:
+            rollback_attempt_id = new_attempt_id()
         try:
             info = checkpointer.restore(
-                model, optimizers, progress, probe, from_step=args.from_step, allow_env_change=args.resume_allow_change
+                model, optimizers, progress, probe, from_step=args.from_step, allow_env_change=args.resume_allow_change,
+                **({"new_branch": f"rollback-{rollback_attempt_id}"} if rollback_requested else {}),
             )
             if info is None:
                 checkpoint_exit(EXIT_FATAL, "CheckpointError", "No committed Team 7 checkpoint for this run ID")
@@ -1057,6 +1063,7 @@ def main():
         rows, completed,
         "rollback" if rollback_requested else "resume" if checkpoint is not None or args.resume_committed else "fresh",
         source_attempt, stage_initializer=bool(args.growth_initial or args.puzzle_initial),
+        attempt_id=rollback_attempt_id,
     )
     manifest["attempt"] = attempt
     (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")

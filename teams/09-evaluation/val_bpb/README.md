@@ -100,10 +100,13 @@ layout (`tests/test_val_bpb_vocab1m.py`, `logs/vocab_indic3_cpu.log`; #1503's ru
 - A forced row's bytes are its text (`" <EMAIL>"` is 8 bytes). Team 5's row check accepts a leading-space row when the
   `tokenizer.json` stores it as an added token or as a ByteLevel piece (`Ġ<EMAIL>`). It stops the run when the row is a
   vocab piece with a literal space ("non-ByteLevel character").
-- Score the production vocabulary with `--shards` on production-encoded shards. Text modes encode with the
-  `tokenizer.json`, not the production encoder; if it gives no id above 131,072 other than its added tokens (the forced
-  rows without a space are added tokens, so `<EMAIL>` in a text does not count; the HF tokenizer has no merges that reach
-  the leading-space rows), the scorer stops.
+- Score the production vocabulary with `--shards` on production-encoded shards. Text modes (`--packs`, `--jsonl`)
+  encode with the `tokenizer.json`, not the production encoder; at any vocabulary above p1536's `131,072` ids, both text
+  modes refuse `tokenizer.json` ids outright and point to `--shards` (the same rule as `verify_bpb_scorer.py`, #1563),
+  even when a whole pre-token (`ignore_merges`) produces a learned piece above p1536.
+- For the Gate A check on a vocabulary above p1536, `harness_lab/verify_bpb_scorer.py` accepts `--shards <folder>`
+  (Team 1's shard format, same as `val_bpb.py --shards`) or `--ids <jsonl>` (`{"id": ..., "ids": [...]}` per line) to
+  score production-encoded ids against the trainer's `heldout_v1` metrics.
 - A KAS model of another size needs its own unigram counts: `model.kas_prior` (path, sha256, tokenizer_sha256) in the
   model config. Without it the scorer stops and says so (Team 5's default is p1536's 131,072-id file).
 - Memory: Team 5 scores the exact head 512 tokens at a time. At 1,287,967 ids that peaks at 9.9 GiB on CPU in float32

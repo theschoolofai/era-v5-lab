@@ -23,8 +23,17 @@ file. Hub folder "test" becomes "heldout", the pipeline's name for it.
 
 The Hub file is read and the part written in batches of BATCH_ROWS rows, and the claim's sha256 is read in 1 MiB
 chunks, so memory stays flat whatever the file's size or row-group size (reading a whole 1.46 GB file peaked at 13 GB;
-Sourav's measurement, TSAI 5 Dec; mem_check_hub_to_part.py measures it). The part has a row group per batch; its rows
+a lead's measurement, TSAI 5 Dec; mem_check_hub_to_part.py measures it). The part has a row group per batch; its rows
 are the same as a whole-file read's.
+
+A batch is also capped by bytes: a file whose rows are long (its row groups hold more than BATCH_BYTES / BATCH_ROWS
+bytes per row, uncompressed) is read in fewer rows per batch, so a language with long documents does not raise the
+peak (46 KB documents: 2.3 GB at 9,000 rows per batch, 0.7 GB with the cap; a lead measured 4.7 GB at 10,000 rows;
+mem_check_long_docs.py measures it). The cap uses the
+file's row-group sizes, read from its footer, before any row is read; files with short rows are unchanged.
+
+The part is written to <part>.tmp and renamed (os.replace) when it is complete, so a part under its own name always has
+its footer; a stage killed mid-write leaves only the .tmp, which the next run overwrites.
 """
 import argparse
 import hashlib
@@ -41,7 +50,18 @@ import pyarrow.parquet as pq  # noqa: E402
 SPLITS = {"train": "train", "test": "heldout"}
 COLUMNS = ["doc_id", "pack_id", "source", "lang_label", "url", "text", "meta"]
 SCHEMA = pa.schema([(c, pa.string()) for c in COLUMNS])
-BATCH_ROWS = 10_000  # rows read and written at a time
+BATCH_ROWS = 10_000  # rows read and written at a time, at most
+BATCH_BYTES = 64 << 20  # uncompressed bytes read at a time, at most (10,000 rows of 3.1 KB are 31 MB: not reached)
+
+
+def batch_rows_for(meta):
+    """Rows per batch for a file with this footer: BATCH_ROWS, or fewer when the file's longest row group has more
+    than BATCH_BYTES / BATCH_ROWS uncompressed bytes per row (at least 1 row)."""
+    per_row = max((meta.row_group(g).total_byte_size / meta.row_group(g).num_rows
+                   for g in range(meta.num_row_groups) if meta.row_group(g).num_rows), default=0)
+    if per_row <= 0:
+        return BATCH_ROWS
+    return max(1, min(BATCH_ROWS, int(BATCH_BYTES // per_row)))
 
 
 def sha256_of(path):
@@ -71,11 +91,12 @@ def convert(part_id, hub_id, src_dir, out_dir, revision=None):
     n_rows = 0
     # pre_buffer=False and a buffer_size read a column chunk 1 MiB at a time, not whole: a big row group (400k rows)
     # would otherwise raise the peak
+    tmp = dest.with_name(dest.name + ".tmp")  # the part is written here and renamed when complete
     with pq.ParquetFile(Path(src_dir) / file_name, pre_buffer=False, buffer_size=1 << 20) as src:
         dest.parent.mkdir(parents=True, exist_ok=True)
         try:
-            with pq.ParquetWriter(dest, SCHEMA) as writer:
-                for batch in src.iter_batches(batch_size=BATCH_ROWS):  # every column: meta keeps the others
+            with pq.ParquetWriter(tmp, SCHEMA) as writer:
+                for batch in src.iter_batches(batch_size=batch_rows_for(src.metadata)):  # every column: meta keeps the others
                     rows = batch.to_pylist()
                     for i, r in enumerate(rows, start=n_rows):
                         if not isinstance(r.get("text"), str):
@@ -92,8 +113,9 @@ def convert(part_id, hub_id, src_dir, out_dir, revision=None):
                         cols["meta"].append(json.dumps(dict(meta, _row=j, _part=hub_path, **({"_row_groups": [int(rg.group(1)), int(rg.group(2))]} if rg else {})), ensure_ascii=False, default=str))
                     writer.write_table(pa.table({c: pa.array(cols[c], pa.string()) for c in COLUMNS}))
                     n_rows += len(rows)
+            os.replace(tmp, dest)  # atomic: dest is whole or absent
         except BaseException:
-            dest.unlink(missing_ok=True)  # no half-written part
+            tmp.unlink(missing_ok=True)  # no half-written part
             raise
     claim = {"schema": "part-claim-v1", "part": rel, "sha256": sha256_of(dest),
              "bytes": dest.stat().st_size, "rows": n_rows,

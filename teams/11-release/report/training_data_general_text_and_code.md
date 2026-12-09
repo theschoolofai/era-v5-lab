@@ -30,7 +30,57 @@ The list of sources, revisions and subsets admitted for the main run is [text: w
 
 ### Cleaning and quality validation
 
-[text: waiting for Data A]
+The clean stage cleans each streamed part with cleaner v1.5, the cleaner that the run of record pins.
+Cleaner v1.5 switched off rules that TSAI's audit found changing valid text ([#1590](https://github.com/theschoolofai/era-v5-lab/pull/1590), [#1652](https://github.com/theschoolofai/era-v5-lab/pull/1652)).
+The clean stage refuses a cleaner whose hash differs from the pin, and a part from a source the cleaner does not support.
+The streamed stages apply no quality score filter.
+
+Unicode normalisation happens in the cleaner and in the tokenizer.
+Of the sources in this section, only the English web sources go through the cleaner's NFC rule.
+The tokenizer's normaliser, which also applies NFC, runs at encoding, as Tokenisation and sharding describes.
+
+Their publishers selected the English web sources with quality classifiers, and some also with heuristic rules ([FineWeb-Edu](https://arxiv.org/abs/2406.17557), [DataComp-LM](https://arxiv.org/abs/2406.11794), [Nemotron-CC](https://arxiv.org/abs/2412.02595)).
+Their publishers selected the math web sources with math classifiers, and extracted them again with the formulas kept ([FineMath](https://arxiv.org/abs/2502.02737), [MegaMath](https://arxiv.org/abs/2504.02807)).
+Within the cleaner, drop rules remove whole documents.
+Across the sources, they remove truncated or joined documents and keyword or link lists.
+On code sources, they also remove minified or generated files and files with embedded data blobs.
+On math and science sources, they remove pages made for search traffic, and documents whose content was lost in extraction.
+Other drop rules target badly machine-translated English web text, blank science forms and synthetic rewrites that got facts wrong.
+Sources added after the reading of samples ended get only the shared e-mail and key rules.
+
+Each part records the hashes of the cleaner and of its configuration.
+It counts the documents kept, fixed and dropped, the errors, and the actions of each rule.
+For each rule, it also records the IDs of a small sample of documents that the rule fixed or dropped.
+A hash of the rule ID and document ID selects the sample, so a rerun selects the same documents.
+
+| Measure | Value |
+|---|---|
+| Executed cleaner and configuration hashes | [text: waiting for TSAI] |
+| Documents kept, fixed and dropped, by source | [number: waiting for TSAI] |
+| Documents with a cleaning error | [number: waiting for TSAI] |
+
+Before a rule enters the cleaner, a harm test runs it on the gold set of each source it covers.
+The cleaner should leave gold documents unchanged.
+A rule fails when it changes or drops more gold documents than a small limit.
+Data A also tested an earlier build of cleaner v1.5 as a whole on every gold set.
+Packs that passed, failed or had no gold set: [number: waiting for TSAI].
+On the Nemotron-CC web source, the shared e-mail rule changes gold documents.
+A waiver allows it, after a second reader checked each changed document by hand ([#1449](https://github.com/theschoolofai/era-v5-lab/pull/1449)).
+TSAI keeps this waiver for the run.
+On the FineMath source and the FinePDFs science source, the cleaner changes or drops more gold documents than the limit.
+The test record attributes these failures to disputed gold labels ([#1609](https://github.com/theschoolofai/era-v5-lab/pull/1609)).
+TSAI has not waived these failures.
+The FineMath and FinePDFs science sources remain outside the stage mix pending a second-reader check and TSAI's decision.
+Some sources have no gold set, so the harm test could not check their rules.
+Team readers also compared raw and cleaned text for random samples of changed or dropped documents.
+
+These checks have limits.
+A gold harm test sees damage only on the documents in its gold set.
+A rule that touches no gold document passes without evidence either way.
+A random audit sample can also miss a rule that acts on few documents.
+The per-rule samples that each part records allow a check of each rule's own fixes and drops.
+Privacy masking covers only the patterns that the cleaner's rules match.
+For keys only, the shard writer adds a backstop, as Documents the writer leaves out describes.
 
 ### Deduplication
 
@@ -38,10 +88,14 @@ As configured, the streamed run applies no deduplication. This section states wh
 
 The cleaning step is set to run with MinHash switched off. The decision of 7 Dec 2026 records this ([#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582)).
 The cleaner writes no MinHash signature files, and the batch overlap job is skipped.
-The decision record gives its reasons: it judges the corpus sources clean, and the signatures cost time and memory in the clean stage.
-It also names the cost. Without signatures there is no global drop list.
+The decision record gives its reasons: it judges the corpus sources clean, and signatures cost the clean stage time and memory.
+On a test slice, the clean stage took [number: waiting for TSAI] times as long with signatures.
+On one full part, the memory peak was [number: waiting for TSAI] with signatures and [number: waiting for TSAI] without.
+The record also names the cost of switching them off. Without signatures there is no global drop list.
 The shard writer reads the cleaned parts directly. There is no remove list, and the loader gets no drop list.
 Provenance records overlap, deduplication and apply as `minhash_disabled`, with an empty drop-list hash.
+The dedup rules that write a drop list also drop the train documents of any pack whose licence is marked unusable.
+Without a drop list, that rule does not run, so licence eligibility rests on which packs the queue admits.
 
 The streamed run also applies no cross-language matching.
 TSAI decided on 4 Dec 2026 that the global drop list covers exact and near copies only ([#1415](https://github.com/theschoolofai/era-v5-lab/pull/1415)).
@@ -70,6 +124,9 @@ On the train parts of an earlier cleaning of sample v0, the MinHash version gave
 The sharded job gave the same drop list as the single-machine job on the full sample.
 These are tests of the methods on a sample. They are not results on the corpus.
 The sizes of a sharded run at full corpus scale are estimates and not measurements at scale.
+
+If a later run switches MinHash on, each part manifest names the drop list through a stamped copy under its own key.
+The committed manifest and its done marker stay unchanged, so a resumed run still reuses the part ([#1588](https://github.com/theschoolofai/era-v5-lab/pull/1588)).
 
 Which stages ran, and whether any signature file or drop list exists, is in the executed manifests and the finish receipt.
 They are [text: waiting for TSAI].
@@ -191,9 +248,9 @@ The stream and the checks after it cover the following. Each check is merged and
 | Upload checksum | Worker, after upload | The stored checksums match the checksums recorded for the upload |
 | Pins | Worker and store check | The cleaner, configuration, tokenizer, dictionary and encoder hashes are the approved ones |
 | Store check | After the stream | Done markers cover the queue. Committed file hashes match and counts balance |
-| Sample check | After the stream | The shards of one cleaned part per pack match that part |
-| Object storage read-back | After the stream | The finisher reads back the done markers and the committed objects they list. With MinHash off, the check is read-only. |
-| Finish receipt | After the stream | One record of the steps, with `status` and `completion` |
+| Sample check | After the stream | For each pack's first part id in sorted order, the shards match the kept cleaned part |
+| Object storage read-back | After the stream | The finisher reads back the done markers and the committed objects they list. It compares each object's size and hash with its marker. With MinHash off, the check is read-only. |
+| Finish receipt | After the stream | One record of the steps, with `status` and `completion`. It records verification in object storage only after the read-back passes. |
 
 The finish script runs the store check, the sample check and the read-back in order, and it stops at the first failure.
 With MinHash off, it skips the global dedup, the reconcile, the stamp and the stamped check. The receipt records each as skipped, with the reason.
@@ -201,6 +258,8 @@ Handover to Performance requires a complete receipt that confirms verification i
 The loader runs with no drop-list setting, so it leaves out no document of the committed store.
 The full check of every shard against its cleaned part is skipped, by the decision of 7 Dec 2026 ([#1546](https://github.com/theschoolofai/era-v5-lab/pull/1546)).
 Each worker already verifies its shards before the upload. The sample check covers one part per pack.
+The sample plan names each pack's first part id in sorted order, and the worker launcher refuses a plan made for another queue ([#1606](https://github.com/theschoolofai/era-v5-lab/pull/1606)).
+A retried part can leave an earlier attempt in the store. The checks read only the attempt that the done marker commits ([#1604](https://github.com/theschoolofai/era-v5-lab/pull/1604)).
 
 The rehearsals ran on small stores with earlier configurations. The stream rehearsal of 4 Dec 2026 ([#1405](https://github.com/theschoolofai/era-v5-lab/pull/1405)) ran with the earlier cleaner and with MinHash on.
 That is a different configuration from the run of record, which has MinHash off ([#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582)).
