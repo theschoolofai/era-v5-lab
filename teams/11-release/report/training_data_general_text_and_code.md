@@ -66,10 +66,12 @@ A rule fails when it changes or drops more gold documents than a small limit.
 Data A also tested an earlier build of cleaner v1.5 as a whole on every gold set.
 Packs that passed, failed or had no gold set: [number: waiting for TSAI].
 On the Nemotron-CC web source, the shared e-mail rule changes gold documents.
-A waiver, recorded with a second reader's check, allows it ([#1449](https://github.com/theschoolofai/era-v5-lab/pull/1449)).
+A waiver allows it, after a second reader checked each changed document by hand ([#1449](https://github.com/theschoolofai/era-v5-lab/pull/1449)).
+TSAI keeps this waiver for the run.
 On the FineMath source and the FinePDFs science source, the cleaner changes or drops more gold documents than the limit.
 The test record attributes these failures to disputed gold labels ([#1609](https://github.com/theschoolofai/era-v5-lab/pull/1609)).
-[text: waiting for TSAI: the ruling on these failures]
+TSAI has not waived these failures, and asked for the same check by a second reader.
+Until the second reader has finished and TSAI has decided, the FineMath and FinePDFs science sources stay out of the training mixture.
 Some sources have no gold set, so the harm test could not check their rules.
 Team readers also compared raw and cleaned text for random samples of changed or dropped documents.
 
