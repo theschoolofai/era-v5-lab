@@ -309,11 +309,12 @@ class ShardWindows:
     """
 
     def __init__(self, manifests: list[Path], artifacts, seq_len: int, limit: int | None = None,
-                 rule: str = "production", binding: dict | None = None):
+                 rule: str = "production", profile=None):
         import numpy as np
         import pyarrow.parquet as pq
         import shard_contract
-        binding = binding or {}
+        profile = profile or shard_contract.Profile(artifacts.tokenizer_sha, eos_id=getattr(artifacts, "eos_id", None), vocab=len(artifacts.lengths),
+                                                    fixture=True)   # a direct caller that builds no profile is a fixture, and says so
 
         self.windows, self.window_slices = [], []
         self.raw_bytes = self.encoded_bytes = self.tokens = self.document_count = 0
@@ -329,14 +330,12 @@ class ShardWindows:
                     raise ValueError(f"{mpath.name}: {key} file sha256 differs from its manifest")
             raw = (root / j["payload_uri"]).read_bytes()
             head = np.frombuffer(raw[:SHARD_HEADER], dtype="<i4")
-            shard_contract.check_binding(
-                mpath.name, j, head, tokenizer_sha=artifacts.tokenizer_sha, eos_id=binding.get("eos_id"),
-                vocab=len(artifacts.lengths), dictionary_sha=binding.get("dictionary_sha"),
-                encoder_sha=binding.get("encoder_sha"), strict=binding.get("strict", True))
+            shard_contract.check_binding(mpath.name, j, head, profile)
             toks = np.frombuffer(raw[SHARD_HEADER:], dtype="<u4")
-            idx = np.load(root / j["index_uri"])
+            idx = np.load(root / j["index_uri"], allow_pickle=False)
             docs = pq.read_table(root / j["sample_metadata_uri"],
                                  columns=["doc_id", "n_tokens", "n_bytes", "n_raw_bytes"]).to_pydict()
+            shard_contract.check_structure(mpath.name, j, len(raw), idx, docs, vocab=profile.vocab, tokens=toks)   # before any window
             if len(toks) != j["token_count"] or len(idx) != j["doc_count"] + 1 or len(docs["doc_id"]) != j["doc_count"]:
                 raise ValueError(f"{mpath.name}: token, index or doc counts differ from the manifest")
             eos = j["eos_token_id"]
@@ -478,13 +477,17 @@ def run_shards(t5, model, art, a, seq_len, amp) -> dict:
         sys.exit(f"shard set refused: {e}")
     if not shards:
         sys.exit(f"no {a.split} shard manifests under {a.shards}")
-    a.shard_catalog = catalog.identity()
-    binding = {"dictionary_sha": a.dictionary_sha256, "encoder_sha": a.encoder_sha256, "strict": catalog.mode != "flat"}
+    try:
+        profile = shard_contract.Profile(art.tokenizer_sha, eos_id=getattr(art, "eos_id", None), vocab=len(art.lengths),
+                                         dictionary_sha=a.dictionary_sha256, encoder_sha=a.encoder_sha256, fixture=a.allow_flat_shards)
+    except shard_contract.ShardContractError as e:
+        sys.exit(f"shard set refused: {e}")
+    a.shard_catalog = {**catalog.identity(), "profile": profile.identity()}
     lane_of = lane_table(a)
     packs = []
     for i, pack in enumerate(sorted(shards), 1):
         lane = check_lanes(pack, shards[pack], lane_of.get(pack))
-        ds = ShardWindows(shards[pack], art, seq_len, a.max_docs_per_pack, rule=a.rule, binding=binding)
+        ds = ShardWindows(shards[pack], art, seq_len, a.max_docs_per_pack, rule=a.rule, profile=profile)
         t0 = time.perf_counter()
         result = t5.evaluate(model, ds, 1, a.device, amp, max_batch_tokens=a.max_batch_tokens)
         seconds = time.perf_counter() - t0

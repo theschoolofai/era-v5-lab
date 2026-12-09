@@ -97,6 +97,11 @@ def _load_shard_ids(shards_path, art, split="validation", manifest_list=None, al
     manifests = catalog.items
     if not manifests:
         raise SystemExit(f"no {split} shard manifests under {shards_path}")
+    try:
+        profile = sc.Profile(art.tokenizer_sha, eos_id=getattr(art, "eos_id", None), vocab=len(art.lengths), dictionary_sha=dictionary_sha,
+                             encoder_sha=encoder_sha, fixture=allow_flat)
+    except sc.ShardContractError as e:
+        raise SystemExit(f"shard set refused: {e}")
 
     records, manifest_hashes = [], []
     for mpath, j in manifests:
@@ -106,12 +111,12 @@ def _load_shard_ids(shards_path, art, split="validation", manifest_list=None, al
                 raise ValueError(f"{mpath.name}: {key} file sha256 differs from its manifest")
         raw = (root / j["payload_uri"]).read_bytes()
         head = np.frombuffer(raw[:SHARD_HEADER], dtype="<i4")
-        sc.check_binding(mpath.name, j, head, tokenizer_sha=art.tokenizer_sha, vocab=len(art.lengths),
-                         dictionary_sha=dictionary_sha, encoder_sha=encoder_sha, strict=catalog.mode != "flat")
+        sc.check_binding(mpath.name, j, head, profile)
         toks = np.frombuffer(raw[SHARD_HEADER:], dtype="<u4")
-        idx = np.load(root / j["index_uri"])
+        idx = np.load(root / j["index_uri"], allow_pickle=False)
         docs = pq.read_table(root / j["sample_metadata_uri"],
                              columns=["doc_id", "n_tokens", "n_bytes", "n_raw_bytes"]).to_pydict()
+        sc.check_structure(mpath.name, j, len(raw), idx, docs, vocab=profile.vocab, tokens=toks)   # before any document is read
         if len(toks) != j["token_count"] or len(idx) != j["doc_count"] + 1 or len(docs["doc_id"]) != j["doc_count"]:
             raise ValueError(f"{mpath.name}: token, index or doc counts differ from the manifest")
         eos = j["eos_token_id"]
@@ -130,7 +135,7 @@ def _load_shard_ids(shards_path, art, split="validation", manifest_list=None, al
                                  f"{docs['n_bytes'][i]}")
             records.append((str(docs["doc_id"][i]), text_ids, int(docs["n_raw_bytes"][i])))
         manifest_hashes.append(_sha256(mpath))
-    return records, manifest_hashes, catalog.identity()
+    return records, manifest_hashes, {**catalog.identity(), "profile": profile.identity()}
 
 
 def _load_jsonl_ids(ids_path, docs):
