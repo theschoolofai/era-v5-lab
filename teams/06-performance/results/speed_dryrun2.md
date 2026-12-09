@@ -3,7 +3,7 @@
 **In PR #97:** only the SDPA switch. The other rows (step caches, grouped_mm, compile, micro-batch, fused, and the combined runs) come from separate branches that are not merged; their PRs follow.
 
 **Status:** GPU smoke, full per-branch run and merged run done. All switches on (except grouped_mm) plus compile: 1.66x at micro-batch 1, 2.02x at micro-batch 2, 0 graph breaks. Open: grouped_mm on pre-SM90 GPUs.
-**Raw results:** https://gist.github.com/vaibh27/87b8ba41c1abb3a092edd29e26e07bdf
+**Raw results:** recorded in the run summaries and per-case JSONs below.
 **Target:** `teams/05-architecture/harness/train_week2.py` with `configs/arms/dryrun2.yaml` (dry run 2 and the main run).
 **Not ours:** the KE2 input embedding and the KAS output head (Team 4 owns their kernels).
 
@@ -154,7 +154,7 @@ Class main changed `dryrun2.yaml` after the runs above: KAS V2 output head (#717
 
 ## Muon Newton-Schulz cost (W5 Design Task 5)
 
-**Owner:** @adinathauti  
+**Owner:** G6 Performance  
 **GPU:** one cloud GPU (40 GB) · torch 2.5.1+cu124  
 **Branch:** `g6/w5-muon-ns-cost` (shape-based Muon rule, post-G5-#913)  
 **Method:** `perfkit.bench --modes clean,layer --level 3`, 20 timed steps + 5 warmup,
@@ -241,9 +241,9 @@ see #856 comment and #1059 pin_1b rows I2). The numbers above are worst-case for
 
 ## Recommendation for the main run
 
-1. `model.attn_impl: sdpa`, `run.compile: true`, step caches (always on), `run.micro_batch_size: 2` on 24 GB cards: about 2x the dry run 2 step on the single cloud GPU, same model and data. Each changes the numeric trace except the caches, so it needs TSAI's agreement before the main run.
+1. `model.attn_impl: sdpa`, `run.compile: true`, step caches (always on), `run.micro_batch_size: 2` on the GPU class: about 2x the dry run 2 step on the GPU class, same model and data. Each changes the numeric trace except the caches, so it needs TSAI's agreement before the main run.
 2. `model.norm_impl: fused` and `model.swiglu_impl: triton` matter only for eager runs; under compile inductor does the same fusion. Keep them for eager fallbacks or drop them.
-3. grouped_mm: off. It needs SM90+ for a fused kernel in torch 2.14; on pre-SM90 cards (including the lab's SM86 cards) it is slower. A Triton grouped GEMM for SM80/86 is the follow-up if the dense path's 8x expert FLOPs become the bottleneck.
+3. grouped_mm: off. It needs SM90+ for a fused kernel in torch 2.14; on pre-SM90 cards (including the GPU class) it is slower. A Triton grouped GEMM for SM80/86 is the follow-up if the dense path's 8x expert FLOPs become the bottleneck.
 
 ## Reproduce
 
@@ -254,4 +254,4 @@ see #856 comment and #1059 pin_1b rows I2). The numbers above are worst-case for
 --stage all --merged <branch>     # merged run
 ```
 
-Raw results (every run's summary, per-case JSON and logs, plus the bench and job scripts): https://gist.github.com/vaibh27/87b8ba41c1abb3a092edd29e26e07bdf . Files are named `<run>__<branch>__...`; runs `20261123-201227` (smoke), `20261123-202419` (full per-branch run), `20261123-203952` (merged run, first pass), `20261123-220836` (merged run) and `20261124-104204` (SDPA on the current config). Same files on the cloud volume `g6-g5-speed`.
+Raw results (every run's summary, per-case JSON and logs, plus the bench and job scripts) are stored on the cloud volume `g6-g5-speed`; files are named `<run>__<branch>__...` for runs `20261123-201227` (smoke), `20261123-202419` (full per-branch run), `20261123-203952` (merged run, first pass), `20261123-220836` (merged run) and `20261124-104204` (SDPA on the current config).

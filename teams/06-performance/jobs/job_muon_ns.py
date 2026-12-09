@@ -23,16 +23,16 @@ import modal
 REPO_URL = "https://github.com/theschoolofai/era-v5-lab.git"
 DEFAULT_REF = "main"
 
-app = modal.App("g6-muon-ns-cost")
+app = modal.App("muon-ns-bench")
 
-image = (
+env_image = (
     modal.Image.from_registry("pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime")
     .apt_install("git")
     .pip_install("triton==3.1.0", "pyyaml")
 )
 
 
-@app.function(image=image, timeout=1800)
+@app.function(image=env_image, timeout=1800)
 def bench(
     steps: int = 20,
     warmup: int = 5,
