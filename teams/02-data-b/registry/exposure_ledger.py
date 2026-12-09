@@ -283,12 +283,13 @@ class ExposureLedger:
 
     def rollback(self, ckpt_id):
         """Move the frontier to an earlier accepted checkpoint. Attempts since then stay spent; they leave the accepted lineage."""
+        ckpt_id = ckpt_id or ""    # V5-PK-009: "" / None is the ORIGIN (no accepted checkpoint yet): a failure before the first checkpoint abandons its attempts too
         with self._txn():
-            if self.db.execute("SELECT 1 FROM checkpoints WHERE ckpt=?", (ckpt_id,)).fetchone() is None:
+            if ckpt_id and self.db.execute("SELECT 1 FROM checkpoints WHERE ckpt=?", (ckpt_id,)).fetchone() is None:
                 raise ExposureRefused(f"rollback to unknown checkpoint {ckpt_id}")
             self.db.execute("UPDATE events SET pending=0, abandoned=1 WHERE pending=1")
             self.db.execute("UPDATE meta SET v=? WHERE k='frontier'", (ckpt_id,))
-            self._log({"rollback": ckpt_id})
+            self._log({"rollback": ckpt_id or None})
 
     # -- reports -------------------------------------------------------------------------------------------------
     def totals(self):

@@ -116,6 +116,8 @@ class ExposureGuard:
             held = self.ledger.db.execute("SELECT tokens FROM reservations WHERE rid=?", (rid,)).fetchone()[0]
             self.ledger.record(reservation_id=rid, event_id=rid, stage=self.block["stage"], source=self.block["source"], language=self.block["language"],
                                attempt=int(rid.rsplit(":a", 1)[1]), loaded=held, processed=held, padding=0, supervised_targets=0)
+            if not self._last_ckpt:   # V5-PK-009: a crash before the first checkpoint: the stale attempt leaves the lineage the retry will start
+                self.ledger.rollback(None)
 
     def _attempt(self, step: int) -> int:
         prefix = f"{self.run_id}:step{step}:a"
@@ -165,8 +167,7 @@ class ExposureGuard:
             self.ledger.record(reservation_id=rid, event_id=eid, stage=self.block["stage"], source=self.block["source"], language=self.block["language"],
                                attempt=int(eid.rsplit(":a", 1)[1]), loaded=n, processed=n, padding=0, supervised_targets=0)
             self._open = None
-        if self._last_ckpt:
-            self.ledger.rollback(self._last_ckpt)
+        self.ledger.rollback(self._last_ckpt or None)   # V5-PK-009: with no checkpoint yet, the origin: the failed attempt never joins the retry's accepted lineage
 
     # -- with the trainer's state ----------------------------------------------------------------------------------
     def checkpoint(self, tag: str) -> bool:

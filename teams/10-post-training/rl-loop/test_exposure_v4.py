@@ -93,3 +93,27 @@ def test_v5_pk004_a_paid_launch_without_the_campaign_budget_is_refused(monkeypat
     monkeypatch.setenv("AXIOM_PAID_LAUNCH", "1")                            # the launch profile sets it once for every trainer
     with pytest.raises(eg.ExposureRefused):
         eg.from_config(None, "run")
+
+
+def test_v5_pk009_a_failed_attempt_before_the_first_checkpoint_stays_spent_but_not_in_the_accepted_lineage(tmp_path):
+    g = eg.from_config(block(tmp_path), "run")
+    g.reserve(1, 30)
+    g.fail()                                              # fails with no checkpoint yet: 30 tokens spent, none accepted
+    g.reserve(1, 10)                                      # the retry (a new attempt id)
+    g.record(processed=10, supervised=4)
+    g.checkpoint("c1")
+    t = g.totals()
+    assert t["processed"] == 40                           # both attempts were spent
+    assert t["accepted_lineage"] == 10                    # only the retry is in the model's lineage
+    assert t["frontier"].startswith("run:c1.a")
+
+
+def test_v5_pk009_a_crash_before_the_first_checkpoint_does_not_enter_the_retry_lineage(tmp_path):
+    g = eg.from_config(block(tmp_path), "run")
+    g.reserve(1, 30)
+    g.ledger.db.close()                                   # the process dies mid step
+    g2 = eg.from_config(block(tmp_path), "run")
+    g2.reserve(1, 10)
+    g2.record(processed=10, supervised=4)
+    g2.checkpoint("c1")
+    assert g2.totals()["processed"] == 40 and g2.totals()["accepted_lineage"] == 10
