@@ -1,7 +1,9 @@
 """Build the V3-PT-010 profile of one rl_job_v1 run from its own files (rl/metrics.jsonl, step jsons, the run folder manifest), through
 capstone/native_profile.build_profile; add p50/p95 step time, useful-token and trained-target rates, peak memory, and the start costs.
 
-    python profile_report.py OUTDIR LABEL DECODER DEVICE_LABEL > profile_LABEL.json
+    python profile_report.py OUTDIR LABEL DECODER DEVICE_LABEL [WORKLOAD.json] > profile_LABEL.json
+
+WORKLOAD.json is the committed work contract (see native_profile.validate_workload); without it the profile can only be compared exploratorily.
 """
 import json
 import statistics
@@ -43,6 +45,7 @@ profile_in = {
     "prompt_tokens": max(plen.values()), "action_tokens": cfg["train"]["max_new"], "groups": cfg["train"]["prompts_per_step"], "k": cfg["train"]["k"],
     "decoder": decoder, "verifier": "stand-in coin (docker stdio runner probed, not used for reward)", "optimizer": "adamw fp32 master, objective_v1",
     "device": device_label, "phases_s": phases, "outer_wall_s": outer, **{k: v for k, v in counts.items() if k != "peak_memory_kind"},
+    **npf.profile_extras(sys.argv[5] if len(sys.argv) > 5 else None, cfg["train"]),
 }
 prof = npf.build_profile(profile_in)
 extra = {"label": label, "prompt_tokens_min_max_mean": [min(plen.values()), max(plen.values()), round(statistics.mean(plen.values()), 1)],
