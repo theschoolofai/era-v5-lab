@@ -38,7 +38,9 @@ As configured, the streamed run applies no deduplication. This section states wh
 
 The cleaning step is set to run with MinHash switched off. The decision of 7 Dec 2026 records this ([#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582)).
 The cleaner writes no MinHash signature files, and the batch overlap job is skipped.
-The decision record gives its reasons: it judges the corpus sources clean, and the clean stage ran [number: waiting for TSAI] times slower with signatures.
+The decision record gives its reasons: it judges the corpus sources clean, and signatures cost the clean stage time and memory.
+With signatures, the clean stage ran [number: waiting for TSAI] times slower.
+One part's memory peak rose from [number: waiting for TSAI] to [number: waiting for TSAI].
 It also names the cost. Without signatures there is no global drop list.
 The shard writer reads the cleaned parts directly. There is no remove list, and the loader gets no drop list.
 Provenance records overlap, deduplication and apply as `minhash_disabled`, with an empty drop-list hash.
