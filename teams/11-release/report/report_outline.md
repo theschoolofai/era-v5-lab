@@ -1,6 +1,6 @@
 # ERA V5 Lab: run report outline
 
-**Date:** 28 Nov 2026
+**Date:** 9 Dec 2026
 **Owner of this outline:** Release
 
 The run report is the long public document that explains how the lab built and trained the model.
@@ -34,15 +34,15 @@ it ends.
 
 | Section | Owner team | Status | Lead OK | First draft due (proposed) |
 |---|---|---|---|---|
-| Abstract | Release | empty | Release lead OK | 7 days after the main run |
-| Introduction | Release, Data B, Evaluation | empty | Release lead OK; Data B lead OK; Evaluation lead OK | 7 days after the main run |
+| [Abstract](abstract.md) | Release | in progress | Release lead OK | 7 days after the main run |
+| [Introduction](introduction.md) | Release, Data B, Evaluation | in progress | Release lead OK; Data B lead OK; Evaluation lead OK | 7 days after the main run |
 | Background and Related Work | Release, Data A, Tokenizer, KE2, Architecture, Post-training | in progress | Release lead OK; Data A lead OK; Tokenizer lead OK; KE2 pending; Architecture lead OK; Post-training pending | 12 Dec 2026 |
 | Training Data: General Text and Code | Data A, Evaluation | empty | Data A pending; Evaluation lead OK | 12 Dec 2026 |
 | Training Data: Indian-language and Code-adjacent Text | Data B, Evaluation | empty | Data B pending; Evaluation lead OK | 12 Dec 2026 |
 | Tokenizer | Tokenizer | empty | Tokenizer lead OK | 12 Dec 2026 |
 | KE2 | KE2 | empty | pending | 12 Dec 2026 |
-| Model Design | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
-| Growth | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
+| [Model Design](model_design.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
+| [Growth](growth.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
 | Training Speed and Correctness | Performance, KE2 | empty | Performance lead OK; KE2 pending | 12 Dec 2026 |
 | Training Infrastructure | Infrastructure | empty | pending | 12 Dec 2026 |
 | Monitoring the Training Run | Monitoring | empty | Monitoring lead OK | 12 Dec 2026 |
@@ -52,12 +52,12 @@ it ends.
 | Post-training | Post-training | empty | pending | 7 days after the main run |
 | Quantization and Serving | Quantization | empty | Quantization lead OK | 7 days after the main run |
 | Results | Evaluation, Quantization | empty | Evaluation lead OK; Quantization lead OK | 7 days after the main run |
-| Limitations | Evaluation, Release | empty | Evaluation lead OK; Release lead OK | 7 days after the main run |
-| Reproducibility | Release, Architecture, Infrastructure | empty | Release lead OK; Architecture lead OK; Infrastructure pending | 7 days after the main run |
-| Licence and Attribution | Post-training, Data A, Data B | in progress | Post-training pending; Data A lead OK; Data B lead OK | 12 Dec 2026 |
-| Conclusion | Release | empty | Release lead OK | 7 days after the main run |
-| Contributors and Acknowledgments | Release | in progress | Release lead OK | 12 Dec 2026 |
-| Resources and Citation | Release | empty | Release lead OK | 7 days after the main run |
+| [Limitations](limitations.md) | Evaluation, Release | in progress | Evaluation lead OK; Release lead OK | 7 days after the main run |
+| [Reproducibility](reproducibility.md) | Release, Architecture, Infrastructure | in progress | Release lead OK; Architecture lead OK; Infrastructure pending | 7 days after the main run |
+| [Licence and Attribution](licence_and_attribution.md) | Post-training, Data A, Data B | in progress | Post-training pending; Data A lead OK; Data B lead OK | 12 Dec 2026 |
+| [Conclusion](conclusion.md) | Release | in progress | Release lead OK | 7 days after the main run |
+| [Contributors and Acknowledgments](contributors_and_acknowledgments.md) | Release | in progress | Release lead OK | 12 Dec 2026 |
+| [Resources and Citation](resources_and_citation.md) | Release | in progress | Release lead OK | 7 days after the main run |
 
 ## Claim table
 
