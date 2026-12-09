@@ -68,7 +68,7 @@ def _committed(folder: Path, split):
     sys.path.insert(0, str(PIPELINE))
     try:
         import store_layout
-        paths = store_layout.committed_manifests(folder, _is_manifest)
+        paths = store_layout.committed_manifests(folder, store_layout.is_shard_manifest)
     except store_layout.StoreLayoutError as e:
         raise ShardContractError(f"the committed store is not consistent: {e}") from e
     finally:

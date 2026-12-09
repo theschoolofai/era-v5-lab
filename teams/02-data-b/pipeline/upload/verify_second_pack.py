@@ -36,38 +36,32 @@ for part, key, nbytes, want in committed:
     if size != nbytes or got != want:
         problems.append(f"{part}: {key} differs from the done marker (bytes {size} vs {nbytes}, sha256 {got[:12]} vs {str(want)[:12]})")
     files.append({"path": rel, "bytes": size, "sha256": got})
+# V7-LD-002: the shards are driven from EVERY committed manifest (the loader's own predicate and committed dependency resolver), not from the index files that
+# happen to be listed. A manifest whose index is not listed, or is listed with another sha256, is a problem even when another shard is valid.
 n_shards = 0
-for part, key, _, _ in committed:
-    if not key.endswith(".idx.npy"):
-        continue
-    stem = key[: -len(".idx.npy")]
-    mkey = stem + ".json"
-    if mkey not in keys:
-        problems.append(f"{part}: {key} has no committed manifest {mkey}")
-        continue
-    mpath = os.path.join(store, mkey)
-    try:
-        man = json.load(open(mpath, encoding="utf-8"))
-        folder = os.path.dirname(mkey)
-        for field in ("payload_uri", "index_uri"):
-            want_key = (folder + "/" if folder else "") + man[field]
-            if want_key not in keys:
-                problems.append(f"{part}: the manifest {mkey} names {man[field]}, which is not a committed object of this store")
-    except (OSError, ValueError, KeyError) as e:
-        problems.append(f"{part}: {mkey} is not a readable shard manifest ({e})")
-        continue
-    if any(pr.startswith(f"{part}: the manifest {mkey}") for pr in problems):
-        continue
+try:
+    manifest_paths = store_layout.committed_manifests(store, store_layout.is_shard_manifest)
+except store_layout.StoreLayoutError as e:
+    manifest_paths = []
+    problems.append(f"committed manifests: {e}")
+n_manifest_keys = sum(1 for _, key, _, _ in committed if store_layout.is_shard_manifest(os.path.basename(key)))
+if not problems and len(manifest_paths) != n_manifest_keys:
+    problems.append(f"{n_manifest_keys} committed manifest(s) are listed but the resolver returned {len(manifest_paths)}")
+for mpath in manifest_paths:
+    mpath = str(mpath)
+    stem = mpath[: -len(".json")]
     try:
         _, rep = check_shard_v1.check_manifest(mpath)
     except Exception as e:                                           # a bad file must be a reported problem, not a crash with no result file
-        problems.append(f"check_shard_v1 {stem}: {e}")
+        problems.append(f"check_shard_v1 {os.path.basename(stem)}: {e}")
         continue
     if rep["problems"]:
-        problems.append(f"check_shard_v1 {stem}: {rep['problems']}")
+        problems.append(f"check_shard_v1 {os.path.basename(stem)}: {rep['problems']}")
     else:
         checks.append(rep)
     n_shards += 1
+if len(checks) + len([p for p in problems if p.startswith("check_shard_v1")]) != len(manifest_paths):
+    problems.append("the semantic checks do not cover every committed manifest")
 markers = {}
 for f in done:
     m = json.load(open(os.path.join(store, "done", f)))
