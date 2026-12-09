@@ -35,6 +35,17 @@ class CommittedMetadata(unittest.TestCase):
             self.assertEqual(m["packs"][pack]["pilot_cap_tokens"], 50_000_000, pack)
 
 
+class _Putting(sv.LocalStore):
+    """A LocalStore that records the files put to it (the uploads), to count transfers."""
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.files = []
+
+    def put_file(self, key, *a, **k):
+        self.files.append(key)
+        return super().put_file(key, *a, **k)
+
+
 class _Counter:
     """How often each part's stage ran: one file per part in a folder (a folder, not a file the stage appends to, because a file named on the stage's command line is part of the stage identity)."""
     def __init__(self, d):
@@ -262,10 +273,35 @@ class Cap(qt.Fixture):
         before = staged.count()
         self.assertTrue(any((self.tmp / "work" / part).rglob("fixture.json")), "the verified output was deleted before the completion was published")
         fail["on"] = False
-        go(sv.LocalStore(store_dir))
+        counting = _Putting(store_dir)
+        go(counting)
         self.assertTrue((store_dir / "done" / f"{part}.json").exists())
         self.assertEqual(staged.count(), before, "the part was encoded again")
         self.assertEqual(pl.charged_total(self.ledger, ds), 6)
+        self.assertEqual(counting.files, [], "V7-PK-002: the verified objects were uploaded again")      # the publish-pending record is reused
+        marker = json.loads((store_dir / "done" / f"{part}.json").read_text())
+        self.assertTrue(all((store_dir / o["key"]).exists() for o in marker["outputs"]))
+
+    def test_v7_pk002_a_pending_record_is_reused_only_for_the_same_identity_and_bytes(self):
+        store_dir = self.tmp / "u" / "store"
+        store = sv.LocalStore(store_dir)
+        out = self.tmp / "u" / "out"
+        out.mkdir(parents=True)
+        (out / "a.json").write_text('{"a": 1}')
+        data = (out / "a.json").read_bytes()
+        digest = sv.sha256_file(out / "a.json")
+        store.put_file("out/p/att-000/a.json", out / "a.json", digest)
+        rec = {"outputs": [{"key": "out/p/att-000/a.json", "bytes": len(data), "sha256": digest}], "attempt_prefix": "att-000",
+               "fingerprint": "F", "identity": {"c": 1}}
+        got = sv._reuse_published(store, rec, "F", {"c": 1}, out, ["*.json"], [])
+        self.assertEqual(got[2], "att-000")
+        self.assertIsNone(sv._reuse_published(store, rec, "OTHER", {"c": 1}, out, ["*.json"], []))        # another computation
+        self.assertIsNone(sv._reuse_published(store, rec, "F", {"c": 2}, out, ["*.json"], []))
+        (out / "a.json").write_text('{"a": 2}')                                                            # local bytes changed
+        self.assertIsNone(sv._reuse_published(store, rec, "F", {"c": 1}, out, ["*.json"], []))
+        (out / "a.json").write_bytes(data)
+        (store_dir / "out/p/att-000/a.json").write_text("damaged")                                         # stored object changed
+        self.assertIsNone(sv._reuse_published(store, rec, "F", {"c": 1}, out, ["*.json"], []))
 
 
 if __name__ == "__main__":

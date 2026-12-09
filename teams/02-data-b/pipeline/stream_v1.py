@@ -1815,6 +1815,40 @@ def input_sha256s(part, raw):
     return {f["sha256"] or sha256_file(Path(raw) / f["name"]) for f in part["files"]}
 
 
+def _reuse_published(store, state, fingerprint, components, out, allow, skip):
+    """V7-PK-002: (outputs, left_out, attempt) of an earlier attempt of THIS computation whose objects are already uploaded and verified, or None. The state
+    record must be a publish-pending one (status "uploaded" or the "processed" record that kept its outputs), carry the same fingerprint and components, and
+    every listed object must exist in the store with the listed size and sha256 AND equal the local output file of the same name (the charged output that is
+    bound to this fingerprint). Any difference means a new upload under a new attempt prefix; an attempt of another identity is never taken over."""
+    try:
+        listed, attempt = state.get("outputs"), state.get("attempt_prefix")
+        if not listed or not attempt or state.get("fingerprint") != fingerprint or state.get("identity") != components:
+            return None
+        local = {}
+        for p in Path(out).rglob("*"):
+            if p.is_file():
+                local[p.relative_to(out).as_posix()] = p
+        chosen = {r for r, p in local.items() if any(fnmatch.fnmatchcase(p.name, pat) for pat in allow)}
+        seen = set()
+        prefix = f"out/"
+        for o in listed:
+            key = o["key"]
+            rel = key.split("/", 3)[3] if key.count("/") >= 3 else None
+            if rel is None or rel not in local or not key.startswith(f"out/") or f"/{attempt}/" not in key:
+                return None
+            if store.stat(key) != (int(o["bytes"]), o["sha256"]):
+                return None
+            if local[rel].stat().st_size != int(o["bytes"]) or sha256_file(local[rel]) != o["sha256"]:
+                return None
+            seen.add(rel)
+        if seen != chosen:
+            return None
+        left = sorted(r for r in local if r not in chosen)
+        return listed, left, attempt
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
 def upload_verified(part, out, store, keep_going=None, *, allow, inputs, skip=(), prefix=None):
     """Upload the files of out whose names match `allow`, then read each back from the store; returns (outputs, left
     out). A file that matches `skip` and not `allow` is left out (listed); a file that matches neither, a symlink or
@@ -2714,15 +2748,20 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     _renew(claims, pid, "processed, before upload")
                     store.put_json(f"state/{pid}.json", dict(state, status="processed", updated=now()))
                     attempt = f"{claims.run[:12]}-{int(state.get('attempt', 0)):03d}"
-                    outputs, left = upload_verified(part, out, store, lambda: pid in claims.held, allow=upload,
-                                                    inputs=inputs, skip=skip, prefix=f"out/{pid}/{attempt}")
+                    fp, comp = ident[pid]
+                    pending = _reuse_published(store, state, fp, comp, out, upload, skip)   # V7-PK-002: verified objects of this very computation are referenced, not sent again
+                    if pending is not None:
+                        outputs, left, attempt = pending
+                        log(f"{pid}: the verified objects of an earlier attempt ({attempt}) are reused; nothing is uploaded again")
+                    else:
+                        outputs, left = upload_verified(part, out, store, lambda: pid in claims.held, allow=upload,
+                                                        inputs=inputs, skip=skip, prefix=f"out/{pid}/{attempt}")
                     if left:
                         log(f"{pid}: not uploaded (on the skip list): {', '.join(left[:10])}"
                             + (f" and {len(left) - 10} more" if len(left) > 10 else ""))
-                    store.put_json(f"state/{pid}.json", dict(state, status="uploaded", outputs=outputs, left_out=left,
-                                                             updated=now()))
+                    store.put_json(f"state/{pid}.json", dict(state, status="uploaded", outputs=outputs, left_out=left, attempt_prefix=attempt,
+                                                             fingerprint=fp, identity=comp, updated=now()))   # V7-PK-002: the publish-pending record
                     _renew(claims, pid, "uploaded")   # V6-PK-002: raw data and local outputs go only after the completion is PUBLISHED (below), not before
-                    fp, comp = ident[pid]
                     won = store.put_json_if_absent(f"done/{pid}.json", {"part": pid, "outputs": outputs, "at": now(), "attempt": attempt,
                                                                        "worker": claims.worker, "fingerprint": fp, "identity": comp, **pins})
                     shutil.rmtree(pwork, ignore_errors=True)   # published (or lost the race): the local copy is no longer needed
@@ -2742,7 +2781,12 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                         counts["timed_out"] = counts.get("timed_out", 0) + 1
                         with open(work / "stage_timeouts.jsonl", "a", encoding="utf-8") as led:
                             led.write(json.dumps({"part": pid, "at": now(), "worker": claims.worker, "try": tries.get(pid, 0) + 1, "error": str(e)[:300]}, sort_keys=True) + "\n")
-                    store.put_json(f"state/{pid}.json", dict(state, status="failed", error=str(e)[:500], updated=now()))
+                    try:   # V7-PK-002: a failure after the upload keeps the publish-pending record (verified outputs, attempt, identity) for the retry
+                        latest = _state(store, pid)
+                    except Exception:  # noqa: BLE001
+                        latest = {}
+                    keep_pending = {k: latest[k] for k in ("outputs", "left_out", "attempt_prefix", "fingerprint", "identity") if k in latest}
+                    store.put_json(f"state/{pid}.json", dict(state, status="failed", error=str(e)[:500], updated=now(), **keep_pending))
                     tries[pid] = tries.get(pid, 0) + 1
                     if not isinstance(raw, Exception) or tries[pid] > part_retries:
                         # a failing stage or upload is not tried again in this run; a failing download is, part_retries times
