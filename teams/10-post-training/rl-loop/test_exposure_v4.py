@@ -80,3 +80,16 @@ def test_per_step_guard_work_does_not_grow_with_the_history(tmp_path):
                       _vm_steps(g.ledger.db, lambda: g.checkpoint("t")), _vm_steps(g.ledger.db, lambda: g._release_stale())))
     for small, big in zip(*costs):
         assert big <= small * 1.5 + 50, costs
+
+
+def test_v5_pk004_a_paid_launch_without_the_campaign_budget_is_refused(monkeypatch):
+    import exposure_guard as eg
+    monkeypatch.delenv("AXIOM_PAID_LAUNCH", raising=False)
+    assert eg.from_config(None, "run") is None                              # a test or sample run keeps the budget off
+    with pytest.raises(eg.ExposureRefused):
+        eg.from_config(None, "run", paid_launch=True)
+    with pytest.raises(eg.ExposureRefused):
+        eg.from_config({}, "run", paid_launch=True)
+    monkeypatch.setenv("AXIOM_PAID_LAUNCH", "1")                            # the launch profile sets it once for every trainer
+    with pytest.raises(eg.ExposureRefused):
+        eg.from_config(None, "run")

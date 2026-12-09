@@ -1268,7 +1268,7 @@ def train(cfg: dict) -> dict:
     """train._train behind the global exposure budget (train.exposure_budget, OFF by default; V3-PK-005): a step that fails frees its hold and
     rolls the ledger's accepted lineage back to the last checkpoint (the attempt stays spent), then the error propagates."""
     t = cfg["train"]
-    guard = exposure_guard.from_config(t.get("exposure_budget"), Path(cfg.get("out_dir", "out")).name)
+    guard = exposure_guard.from_config(t.get("exposure_budget"), Path(cfg.get("out_dir", "out")).name, paid_launch=t.get("paid_launch"))
     try:
         return _train(cfg, guard)
     except BaseException as exc:

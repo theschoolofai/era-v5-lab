@@ -712,7 +712,7 @@ def run(args) -> dict:
     global _EXPOSURE
     tokenizer_sha = os.environ.get("TOKENIZER_SHA")
     block = json.loads(args.exposure_budget.read_text(encoding="utf-8")) if getattr(args, "exposure_budget", None) else None
-    _EXPOSURE = exposure_guard.from_config(block, Path(args.out).name)
+    _EXPOSURE = exposure_guard.from_config(block, Path(args.out).name, paid_launch=getattr(args, "paid_launch", False))
     try:
         return _train(args)
     except BaseException as exc:    # a failed update frees its hold and rolls the ledger back to the last checkpoint; the attempt stays spent
@@ -1475,6 +1475,7 @@ def parse_args(argv=None):
     p.add_argument("--max-train-seconds", type=float, default=0.0,
                    help="stop training after this long (0 = off); a resumed run counts the earlier sessions. With "
                         "--save-every and --team7-ckpt-remote it is the limit of one session, which then exits 75")
+    p.add_argument("--paid-launch", action="store_true", help="V5-PK-004: a paid run: refuse to start without --exposure-budget (also AXIOM_PAID_LAUNCH=1)")
     p.add_argument("--exposure-budget", type=Path, default=None,
                    help="JSON {ledger_path, cap, contract, stage, source, language[, stage_caps]}: pass every update through the global exposure budget "
                         "(registry/exposure_ledger.py). Off by default; the declaration joins the resume key when on.")
