@@ -179,6 +179,8 @@ Spread: loop p10 592 ms · p90 607 ms, batched p10 450 ms · p90 455 ms.
 **Step speedup loop → batched: 1.328x**  
 **NS time speedup loop → batched: 4.736x**
 
+> **Correction (V3-PF-001):** this is the d=512 proxy, with `head.weight` among the Muon chains. In the production harness the head's 2D parameters go to AdamW. The current figures are **1.038x step, 1.107x NS** at d=4096 with the head on AdamW; see `results/r5_muon_step_speed.md`. Do not quote 1.328x or 4.736x as the production speedup.
+
 Modal run: https://modal.com/apps/adinathauti/main/ap-7KGv7QOKbHb4smYbXydkXI
 
 ### Pre-#913 baseline (name-based rule, 296 chains, seed 1234)
@@ -204,6 +206,8 @@ Modal run: https://modal.com/apps/adinathauti/main/ap-PwErQEVFMz4cZ9nPsUlw7W
 | delta | +2.6% | +13.7% | +2.8% | +103% | ≈same | ↓ |
 
 **NS calls:** loop 296→299 (+3 non-block chains), batched 4→7 (+3 new singleton shape groups).
+
+The post-#913 row is the proxy value superseded by the correction note above.
 
 **Why NS speedup halved:** `head.weight` (131072×512) has a unique shape; in the batched
 impl it forms its own singleton group that cannot be stacked. Its NS chain alone accounts
