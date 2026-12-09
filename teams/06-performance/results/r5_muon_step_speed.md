@@ -67,7 +67,7 @@ Bench at d=4096, 8L, 12 routed experts with `head.weight` still in Muon (shape-b
 **NS time speedup loop->batched: 1.052x**
 
 Config: n_embd=4096, 8 layers, 12 experts, bf16, `optim.name=muon`. Seeds: 1234, 4321.  
-Result sha256: `05cb5f610d78d6073757666ef8cbf66955d5df6fc180a259058a7576986e4389`
+Result sha256: `00266d37ff723d69502096d490520f6de8b6de959e2d4c0013753d0a13f92c36`
 
 ### d=4096, head on AdamW (corrected, matches production)
 
@@ -83,11 +83,11 @@ Re-time with `optim.muon_no_head=true`: `head.weight` routed to AdamW, same as t
 
 Config: n_embd=4096, 8 layers, 12 experts, bf16, `optim.name=muon`, `optim.muon_no_head=true`.  
 Seeds: 1234, 4321.  
-Result sha256: `fa75243f6dd73a65b5c10439605948043631ca17fda404a07e25ff47df72fd84`
+Result sha256: `344602d627bc484e1ef7b70b34f68c0c0f25d62298590c3c513f3b54084e49dd`
 
 ### Result files and the V3-PF-001 correction
 
-The two d=4096 JSONs record `batch_size` 8 and `block_size` 2048 (the dryrun2 T2 labels), but the runs used B=1, T=4096. `positions_per_s`, `scored_tokens_per_s` and `bytes_per_s` were derived from the labels and are 4x high. `step_ms_clean`, `tokens_per_s` and the `opt_muon_ns` fields are measured and hold (`tokens_per_s` x step time = 4096 in every case). Each result JSON now carries a `correction` key with this note; no measured value was changed. The sha256 values above are of the committed files with that key. `results/result_muon_ns.json` (d=512 proxy, head in Muon) carries a `correction` key too, pointing to the 1.038x / 1.107x figures.
+The two d=4096 JSONs record `batch_size` 8 and `block_size` 2048 (the dryrun2 T2 labels), but the runs used B=1, T=4096. `positions_per_s`, `scored_tokens_per_s` and `bytes_per_s` were derived from the labels and are 4x high. `step_ms_clean`, `tokens_per_s` and the `opt_muon_ns` fields are measured and hold (`tokens_per_s` x step time = 4096 in every case). Each result JSON now carries a `correction` key with this note and names the team as owner; no measured value was changed. The sha256 values above are of the committed files with that key. `results/result_muon_ns.json` (d=512 proxy, head in Muon) carries a `correction` key too, pointing to the 1.038x / 1.107x figures.
 
 ## Reproduce
 

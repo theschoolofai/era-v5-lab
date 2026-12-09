@@ -1,6 +1,6 @@
 {
   "job": "dryrun2_muon_ns",
-  "owner": "adinathauti",
+  "owner": "G6 Performance",
   "config": "dryrun2 T2 (8L d512, 16+1 experts, B8\u00d72048 + B16\u00d72048, bf16, Muon)",
   "seeds": [
     1234,

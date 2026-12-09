@@ -238,10 +238,10 @@ see #856 comment and #1059 pin_1b rows I2). The numbers above are worst-case for
 
 ```bash
 # Smoke (3 steps, ~$0.07):
-modal run teams/06-performance/jobs/modal_muon_ns.py --smoke
+modal run teams/06-performance/jobs/job_muon_ns.py --smoke
 
 # Full run (20 steps, 2 seeds, B8T2048 only):
-modal run teams/06-performance/jobs/modal_muon_ns.py --batch B8T2048
+modal run teams/06-performance/jobs/job_muon_ns.py --batch B8T2048
 ```
 
 
