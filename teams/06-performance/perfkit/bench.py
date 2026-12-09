@@ -642,7 +642,20 @@ def compute_metrics(s: Setup, step_ms: float, peak, peak_reason: str | None = No
                              scored_bytes_per_step=scored_bytes_per_step)
     return {"tokens_per_step": tokens, "tokens_per_s": tps, **rates, **f, "peak_tflops": peak,
             "mfu_method": M.DEFAULT_METHOD, "mfu_scope": "selected_gpu",   # local tokens/s over this GPU's peak
-            **M.mfu(f, tps, peak, peak_reason)}
+            **M.mfu(f, tps, peak, peak_reason),
+            **scored_mfu(f, rates["scored_tokens_per_s"], peak, peak_reason)}
+
+
+def scored_mfu(flops: dict, scored_tokens_per_s: float, peak, peak_reason: str | None = None) -> dict:
+    """MFU on scored tokens (docs/METRICS.md section 2.3), next to the positions-based ``mfu``.
+
+    Same model FLOPs per token and peak as ``mfu``, but counted only over the target positions the loss scores, so
+    padding the loader adds is not counted as model work. There is no scored HFU: the hardware does run the padded
+    positions, so ``hfu`` stays positions-based. With no mask (scored == positions) the value equals ``mfu``.
+    """
+    out = M.mfu(flops, scored_tokens_per_s, peak, peak_reason)
+    return {"scored_model_tflops_per_s": out["model_tflops_per_s"], "mfu_scored": out["mfu"],
+            "mfu_scored_unavailable_reason": out["mfu_unavailable_reason"]}
 
 
 # ------------------------------------------------------------------------------ output
@@ -656,6 +669,8 @@ def summary(run: dict, gate_level: int) -> str:
     """The console summary printed after a run."""
     m, c, me = run["metrics"], run["clean"], run["meta"]
     st = c["step_ms"]
+    padded = m.get("mfu_scored") is not None and m.get("scored_tokens_per_s") != m.get("positions_per_s")
+    scored_mfu_text = f" (scored {_f(100 * m['mfu_scored'], 1)}%)" if padded else ""   # METRICS.md 2.3
     lines = [
         "",
         f"{me['gpu']} | {me['dtype']} | B={me['batch_size']} T={me['seq_len']} V={me['vocab_size']} | "
@@ -663,7 +678,8 @@ def summary(run: dict, gate_level: int) -> str:
         f"step  median {_f(st['median'])} ms  p10 {_f(st['p10'])}  p90 {_f(st['p90'])}  spread {_f(st['spread_pct'], 1)}%"
         f"   data {_f(c['data_ms']['median'], 3)} ms",
         f"      {m['tokens_per_s']:,.0f} tokens/s   MFU {_f(100 * m['mfu'], 1) + '%' if m['mfu'] else 'n/a'}"
-        f"   HFU {_f(100 * m['hfu'], 1) + '%' if m['hfu'] else 'n/a'}"
+        + scored_mfu_text
+        + f"   HFU {_f(100 * m['hfu'], 1) + '%' if m['hfu'] else 'n/a'}"
         + (f"   peak mem {run['memory']['peak_allocated_gb']:.2f} GB" if run.get("memory") else ""),
     ]
     lay = run.get("layer")
