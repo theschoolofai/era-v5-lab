@@ -1,6 +1,6 @@
 # Run report: Background and Related Work (first draft)
 
-**Date:** 7 Dec 2026
+**Date:** 9 Dec 2026
 **Owner of this section:** Release, with Data A, Tokenizer, KE2, Architecture and Post-training
 **Outline:** `report/report_outline.md`
 
@@ -34,10 +34,55 @@ The trials used [Apache Parquet](https://parquet.apache.org/docs/file-format/) f
 
 #### Exact and near-duplicate detection
 
+Training text can hold the same document more than once. A page can be copied to several sites, or a source can be released in several versions.
+This part describes the methods that Data A built and tested to find such copies.
+Training Data records which of them the streamed run applies.
+
 Data A implemented exact matching on hashed, normalised text.
-It also implemented MinHash sketches for document similarity and locality-sensitive hashing (LSH) to find candidate pairs.
-See [On the Resemblance and Containment of Documents](https://www.cs.princeton.edu/courses/archive/spring13/cos598C/broder97resemblance.pdf) and [Approximate Nearest Neighbors](https://dspace.mit.edu/entities/publication/5351a372-aa4f-46f1-946a-7eb422f243cf).
-Training Data records which stages the streamed run used.
+Documents are exact copies when a standard cryptographic hash of their normalised text is equal.
+The normalisation removes control characters and folds case, [Unicode compatibility forms](https://www.unicode.org/reports/tr15/) and white space.
+It is used for matching only, and the stored text does not change.
+
+For near copies, Data A compared the sets of overlapping word windows, called shingles, of the documents in a pair.
+The Jaccard similarity of a pair is the number of shingles in both documents, divided by the number of shingles in either.
+Broder defined the resemblance of a pair of documents in this way, and introduced the MinHash sketch that estimates it.
+Data A set a threshold for each family of documents: prose, code and mathematics.
+Code is compared on lexer tokens. Mathematics must also match its numbers. A pair that mixes families must pass the rules of both.
+Prose below a minimum length is matched exactly only.
+
+Comparing every pair of documents exactly does not scale to the full corpus. TSAI ruled on 23 Nov 2026 that it is not to be run at that scale. Data A therefore also implemented MinHash sketches and locality-sensitive hashing (LSH).
+LSH splits each sketch into bands. A pair becomes a candidate when any band of their sketches is equal.
+See [On the Resemblance and Containment of Documents](https://www.cs.princeton.edu/courses/archive/spring13/cos598C/broder97resemblance.pdf), [Approximate Nearest Neighbor: Towards Removing the Curse of Dimensionality](https://dspace.mit.edu/entities/publication/5351a372-aa4f-46f1-946a-7eb422f243cf) and [Mining of Massive Datasets](http://www.mmds.org/).
+MinHash and LSH only choose candidates. The exact Jaccard similarity and the rules above decide every pair.
+On a cleaned sample, the first band setting found every qualifying pair that the exact method found. The count of pairs is [number: waiting for TSAI].
+A later setting that cut the number of candidates missed a qualifying pair, and the document of that pair was still removed through its cluster. The drop list was the same.
+
+Qualifying pairs are joined into clusters, and a priority list picks the survivor of each cluster.
+The list prefers a held-out copy first.
+Then it prefers a copy in a pack, the set of files from one source dataset, with a usable licence.
+After that it prefers a copy with a source address and the longer copy.
+The pack order breaks any tie that remains.
+Data A's code never rewrites the data. It writes a remove list and a log, so each removal can be reversed.
+
+Data A later moved the sketches into the cleaning pass. Each part writes its signature files, and one global job reads only those files and writes one drop list.
+No shard is rewritten. The shard step or the loader leaves out the listed documents.
+A sharded version of the global job splits the work by signature bucket and by lane, a data category such as web text or code.
+So no step holds the whole corpus in memory. The sharded job removes near copies within each lane and exact copies across all lanes. In the form built, its jobs run on one machine.
+Data A tested these jobs on parts of a sample, on the full sample and on small rehearsal stores.
+The sizes for a full first run are estimates and not measurements at scale.
+
+Other published pipelines also remove repeated text across documents.
+CCNet hashes each normalised paragraph. It drops the paragraphs that the shards it compares against already hold ([CCNet: Extracting High Quality Monolingual Datasets from Web Crawl Data](https://arxiv.org/abs/1911.00359), Deduplication section).
+The third Llama generation removes lines that repeat more often than a set limit within large buckets of documents.
+It also applies global MinHash to remove near-duplicate documents ([the Llama technical report, The Herd of Models](https://arxiv.org/abs/2407.21783), Web Data Curation section).
+Data A's global job works at the level of whole documents.
+
+A translation shares no hash and almost no word windows with its source, so these methods cannot find it.
+Data A built a separate cross-language method. It finds candidates with the multilingual sentence encoder [LaBSE](https://arxiv.org/abs/2007.01852) and confirms a pair by aligning sentences.
+Data A checked the encoder on known translation pairs before it used the method.
+The November batch corpus is an earlier corpus that the lab built in one batch job in November.
+There, removal was switched on for the Hindi and English pair only, where a train document translates a held-out one.
+Other language pairs were reported, not removed.
 
 #### Tokenisation and shard writing
 
@@ -67,7 +112,43 @@ Training Data describes these checks.
 
 #### Streaming, provenance and verification
 
-[text: waiting for Data A]
+The pipeline that Data A and Data B built processes the training data as a stream of parts. Each worker keeps on its local disk only the part it processes and the next part.
+A part is one source file, or a range of row groups of a large [Apache Parquet](https://parquet.apache.org/docs/file-format/) file.
+A queue lists the parts. A worker downloads a part, converts it, cleans it, writes its shards and uploads the result to object storage.
+Then the worker deletes its local copy. Data B built the stream orchestrator. Data A built the per-part cleaning and shard stages and the checks that follow the stream.
+
+The orchestrator records the state of each part.
+A worker claims a part with a claim that expires, and renews the claim while it works.
+A part is finished only when its done marker exists, and the worker writes the marker last, after the upload is read back.
+A part without a marker starts again from its download, and an interrupted download resumes with an HTTP range request.
+For a finished part, a worker deletes the raw files only after each uploaded object, read back from the store, matches its recorded checksum.
+
+A store guard keeps data from reaching the wrong place.
+Each queue line carries a worker class, and the store path must match that class.
+The stages file lists the output names that may be uploaded. A part fails if it has any other file, or a file with the same hash as a raw download.
+
+Provenance means that every output can be traced to its input.
+For each part, Data A's shard stage writes a part manifest. It holds the hash of the raw part and the hashes of the cleaner and its configuration.
+It also holds the rows in and out, the drops by rule and the hashes of the tokenizer files. These hashes are the part's pins.
+The done marker repeats the pins and the counts, and it holds a fingerprint of the part, the stage commands and the code that ran.
+A run refuses a part whose manifest names a pin other than the approved one.
+Every streamed part is cleaned with the configuration pinned for the run of record, so each part manifest holds the same configuration hash.
+The manifest also records each stage that did not run. A benchmark check that was not run is recorded as `not run by decision`.
+A completed part is published under a key that names its attempt, and the marker is created only if none exists.
+So a worker that lost its claim cannot change a completed part. The loader reads only the objects that the marker lists.
+
+After the stream, Data A's checks cover the store as a whole.
+A store check reads the queue and the done markers. It confirms that every queued part is done and uploaded, and that nothing extra is uploaded.
+It confirms that the pins are the approved ones and that row and token counts balance.
+It also confirms that every uploaded file has its recorded hash.
+A read-back from object storage compares the hash of every uploaded object and of each done marker.
+One cleaned part per pack is kept, and its shards are checked again against it.
+One script runs these steps in order and stops at the first failure. It writes one receipt.
+The receipt records `s3_verified` only when the read-back passed on object storage. Only that state counts as a handover.
+
+These checks show that what was uploaded matches what each stage recorded. They do not show that the text is right or that the sources are the intended ones.
+Data A tested them on small rehearsal stores, and the object-storage read-back against a local stand-in for object storage.
+The stream rehearsal used a different configuration from the run of record. Training Data states which of them ran on the executed run.
 
 The public data sources and their licences are in Training Data and in Licence and Attribution.
 
