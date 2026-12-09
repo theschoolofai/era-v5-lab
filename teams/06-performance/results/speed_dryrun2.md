@@ -23,7 +23,7 @@ Per-branch write-ups: `teams/05-architecture/results/{sdpa_global_attention,step
 
 ## Method
 
-- Modal, one NVIDIA A100-SXM4-80GB container per branch, torch 2.14.1+cu130, Python 3.13. Code under test is a `git archive` of each branch's committed tip.
+- One cloud GPU container per branch, torch 2.14.1+cu130, Python 3.13. Code under test is a `git archive` of each branch's committed tip.
 - Per container: the branch's new test file (CUDA-only tests included), the full G5 suite (full run only), then the bench cases. Every A/B is against a baseline run in the same container.
 - Bench (`g5_speed_bench.py`): the trainer's step on the resolved dry run 2 config (T2: 8 layers, d 512, 16 experts top-2, vocab 131,072, batch 8 x 2048, Muon + AdamW, WSD, bf16 autocast) with the trainer's deterministic settings. Microbatch loop with `scored_ntp_loss` / scored count, clip, lr scale, optimizer step, CUDA sync around the timed region.
 - Data is synthetic (uniform token ids, about 10% right padding per row): the real trainer needs the TSAI tokenizer, byte table and shards. Loss values are not quality numbers; traces are compared only between cases on the same data.
@@ -181,8 +181,6 @@ Spread: loop p10 592 ms · p90 607 ms, batched p10 450 ms · p90 455 ms.
 
 > **Correction (V3-PF-001):** this is the d=512 proxy, with `head.weight` among the Muon chains. In the production harness the head's 2D parameters go to AdamW. The current figures are **1.038x step, 1.107x NS** at d=4096 with the head on AdamW; see `results/r5_muon_step_speed.md`. Do not quote 1.328x or 4.736x as the production speedup.
 
-Modal run: https://modal.com/apps/adinathauti/main/ap-7KGv7QOKbHb4smYbXydkXI
-
 ### Pre-#913 baseline (name-based rule, 296 chains, seed 1234)
 
 For comparison, the original measurement under the old `blocks.*.weight` name filter
@@ -194,8 +192,6 @@ For comparison, the original measurement under the old `blocks.*.weight` name fi
 | batched | 439.2 | 37,307 | 19.3 | **4.3%** | **75.0%** | 4 |
 
 Step speedup 1.330x, NS speedup 8.444x.
-
-Modal run: https://modal.com/apps/adinathauti/main/ap-PwErQEVFMz4cZ9nPsUlw7W
 
 ### Pre/post comparison
 
@@ -252,9 +248,10 @@ see #856 comment and #1059 pin_1b rows I2). The numbers above are worst-case for
 ## Reproduce
 
 ```
-modal run benchmarking/modal_g5_speed.py --stage parts --smoke             # this smoke
-modal run benchmarking/modal_g5_speed.py --stage parts                     # full per-branch run
-modal run benchmarking/modal_g5_speed.py --stage all --merged <branch>     # merged run
+# the job script, run with a GPU argument and:
+--stage parts --smoke             # this smoke
+--stage parts                     # full per-branch run
+--stage all --merged <branch>     # merged run
 ```
 
 Raw results (every run's summary, per-case JSON and logs, plus the bench and Modal scripts): https://gist.github.com/vaibh27/87b8ba41c1abb3a092edd29e26e07bdf . Files are named `<run>__<branch>__...`; runs `20261123-201227` (smoke), `20261123-202419` (full per-branch run), `20261123-203952` (merged run, first pass), `20261123-220836` (merged run) and `20261124-104204` (SDPA on the current config). Same files on the Modal volume `g6-g5-speed`.
