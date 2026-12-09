@@ -19,9 +19,9 @@ The counts are from main `6ed977c8`.
 
 | Group | Files | Where the reason is |
 |---|---:|---|
-| Taken: the paths in `layout.json` | 4,008 | What each team folder becomes, below |
+| Taken: the paths in `layout.json` | 4,007 | What each team folder becomes, below |
 | Left out: a hardware name | 40 | `left_out` in `layout.json`, and What stays out for now, below |
-| Left out: held back until TSAI decides | 88 | The same |
+| Left out: held back until TSAI decides | 89 | The same |
 | Left out: a person's name | 35 | The same |
 | Left out: not needed, as the owner team says | 45 | The same |
 | Not on the take list | the rest of the 10,994 files in `teams/` | They stay in the lab repository |
@@ -73,7 +73,7 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 
 The checker also finds a short GPU name without a word such as GPU next to it. 15 files use the same short word for a test or a task. `layout.json` lists them under `short_words`, and the checker still looks for every other hardware name in them.
 
-Three files of KE2 came back on 9 Dec 2026, because KE2 now writes the hardware type only ([#1734](https://github.com/theschoolofai/era-v5-lab/pull/1734)).
+Two files of KE2 came back on 9 Dec 2026, because KE2 now writes the hardware type only ([#1734](https://github.com/theschoolofai/era-v5-lab/pull/1734)). The third, `src/arch/screen_arch.py`, gives details of the model design, so it is held back until TSAI decides ([TSAI review](https://github.com/theschoolofai/era-v5-lab/pull/1754#issuecomment-7556150607)). The head rule does not catch it, so 89 files are held back in all.
 
 `layout.json` lists each file. A new file that breaks a rule makes the checker fail until it is fixed or listed. The second rule also holds back code that only uses the head, such as `train_week2.py`. So the public repository does not train a model before the decision. TSAI may narrow the rule in `layout.json`.
 
@@ -141,14 +141,14 @@ The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each
 
 The first three pass in full on main, so they need files that stay out. They join the smoke tests when those files come in.
 
-On main `6ed977c8`, 204 kept Python files import a module that stays out:
+On main `6ed977c8`, 205 kept Python files import a module that stays out:
 
 | Team folder | Files |
 |---|---:|
 | `05-architecture` | 67 |
 | `10-post-training` | 66 |
 | `06-performance` | 30 |
-| `04-ke2` | 21 |
+| `04-ke2` | 22 |
 | `09-evaluation` | 8 |
 | `12-quantization` | 4 |
 | `02-data-b` | 3 |

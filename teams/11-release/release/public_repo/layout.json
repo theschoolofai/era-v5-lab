@@ -59,6 +59,7 @@
    "teams/04-ke2/handoff/kas_v2_fold/results/fold_exactness_cpu_shared_fold.json",
    "teams/04-ke2/handoff/kas_v2_fold/results/fold_exactness_cuda.json",
    "teams/04-ke2/handoff/kas_v2_fold/results/fold_exactness_cuda.log",
+   "teams/04-ke2/src/arch/screen_arch.py",
    "teams/04-ke2/src/arch49m/arms.py",
    "teams/04-ke2/src/arch49m/install.py",
    "teams/04-ke2/src/check_rank_mask.py",
