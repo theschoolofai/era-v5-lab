@@ -15,16 +15,16 @@ The public repository is built from the lab repository, `era-v5-lab`, branch `ma
 
 ## What is taken and what is left out
 
-The counts are from main `6ed977c8`.
+The counts are from main `e1beda17`.
 
 | Group | Files | Where the reason is |
 |---|---:|---|
-| Taken: the paths in `layout.json` | 4,007 | What each team folder becomes, below |
+| Taken: the paths in `layout.json` | 4,022 | What each team folder becomes, below |
 | Left out: a hardware name | 40 | `left_out` in `layout.json`, and What stays out for now, below |
-| Left out: held back until TSAI decides | 89 | The same |
+| Left out: held back until TSAI decides | 92 | The same |
 | Left out: a person's name | 35 | The same |
 | Left out: not needed, as the owner team says | 45 | The same |
-| Not on the take list | the rest of the 10,994 files in `teams/` | They stay in the lab repository |
+| Not on the take list | the rest of the 11,019 files in `teams/` | They stay in the lab repository |
 
 The paths outside `teams/` stay in the lab repository:
 
@@ -69,11 +69,11 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 | Rule | What the checker looks for | Files left out | They come back when |
 |---|---|---|---|
 | No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 40 | The owner team writes the hardware type only |
-| The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 88 | TSAI decides |
+| The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 91 | TSAI decides |
 
 The checker also finds a short GPU name without a word such as GPU next to it. 15 files use the same short word for a test or a task. `layout.json` lists them under `short_words`, and the checker still looks for every other hardware name in them.
 
-Two files of KE2 came back on 9 Dec 2026, because KE2 now writes the hardware type only ([#1734](https://github.com/theschoolofai/era-v5-lab/pull/1734)). The third, `src/arch/screen_arch.py`, gives details of the model design, so it is held back until TSAI decides ([TSAI review](https://github.com/theschoolofai/era-v5-lab/pull/1754#issuecomment-7556150607)). The head rule does not catch it, so 89 files are held back in all.
+Two files of KE2 came back on 9 Dec 2026, because KE2 now writes the hardware type only ([#1734](https://github.com/theschoolofai/era-v5-lab/pull/1734)). The third, `src/arch/screen_arch.py`, gives details of the model design, so it is held back until TSAI decides ([TSAI review](https://github.com/theschoolofai/era-v5-lab/pull/1754#issuecomment-7556150607)). The head rule does not catch it. On the same day, [#1746](https://github.com/theschoolofai/era-v5-lab/pull/1746) brought three Post-training files that use the head, so `layout.json` holds them back. So 92 files are held back in all.
 
 `layout.json` lists each file. A new file that breaks a rule makes the checker fail until it is fixed or listed. The second rule also holds back code that only uses the head, such as `train_week2.py`. So the public repository does not train a model before the decision. TSAI may narrow the rule in `layout.json`.
 
@@ -141,13 +141,13 @@ The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each
 
 The first three pass in full on main, so they need files that stay out. They join the smoke tests when those files come in.
 
-On main `6ed977c8`, 205 kept Python files import a module that stays out:
+On main `e1beda17`, 239 kept Python files import a module that stays out:
 
 | Team folder | Files |
 |---|---:|
-| `05-architecture` | 67 |
-| `10-post-training` | 66 |
-| `06-performance` | 30 |
+| `10-post-training` | 98 |
+| `05-architecture` | 68 |
+| `06-performance` | 31 |
 | `04-ke2` | 22 |
 | `09-evaluation` | 8 |
 | `12-quantization` | 4 |
@@ -156,7 +156,7 @@ On main `6ed977c8`, 205 kept Python files import a module that stays out:
 | `07-infrastructure` | 2 |
 | `08-monitoring` | 1 |
 
-Most of them import held-back code, such as `train_week2.py`, `week2/model.py` or Performance's `models/gpt.py`. Others import a folder that the take list leaves out, such as most of Performance's `perfkit`. The check matches the names of modules, so the owner team confirms each file. It skips an import in a try block that goes on without the module.
+Most of them import held-back code, such as `train_week2.py`, `week2/model.py`, Performance's `models/gpt.py` or Post-training's `sft/bench/train.py`. Others import a folder that the take list leaves out, such as most of Performance's `perfkit`. The check matches the names of modules, so the owner team confirms each file. It skips an import in a try block that goes on without the module.
 
 When a kept package is there, the check also looks for each module under it that the import names, such as `models.gpt`. Before 9 Dec 2026 it looked only at the package, so the old count of 159 left out such files.
 

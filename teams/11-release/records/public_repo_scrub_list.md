@@ -3,7 +3,7 @@
 **Date:** 9 Dec 2026
 **Owner of this file:** Release
 
-`public_repo.py --scrub` wrote this list from main `6ed977c8`. Run it again for the current list.
+`public_repo.py --scrub` wrote this list from main `e1beda17`. Run it again for the current list.
 
 ## What to clean, and how
 
@@ -46,10 +46,10 @@ file. The rule:
 | `07-infrastructure` | 0 | 12 | 9 | 1 | 0 | 0 | 1 | 0 |
 | `08-monitoring` | 6 | 15 | 3 | 0 | 3 | 0 | 3 | 0 |
 | `09-evaluation` | 0 | 0 | 0 | 0 | 0 | 0 | 55 | 1 |
-| `10-post-training` | 11 | 69 | 1 | 0 | 5 | 0 | 80 | 11 |
+| `10-post-training` | 11 | 69 | 1 | 0 | 5 | 0 | 80 | 14 |
 | `11-release` | 0 | 7 | 1 | 0 | 2 | 0 | 0 | 0 |
 | `12-quantization` | 3 | 0 | 0 | 0 | 0 | 1 | 2 | 5 |
-| **All** | 40 | 275 | 21 | 1 | 28 | 1 | 384 | 89 |
+| **All** | 40 | 275 | 21 | 1 | 28 | 1 | 384 | 92 |
 
 Each count is a number of files. The line in the lists below is the first one found, so check the whole file.
 Held-back files wait for TSAI's decision, not for a clean-up, so they are only counted here.
