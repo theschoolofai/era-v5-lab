@@ -15,16 +15,16 @@ The public repository is built from the lab repository, `era-v5-lab`, branch `ma
 
 ## What is taken and what is left out
 
-The counts are from main `f0b4f4fd`.
+The counts are from main `6ed977c8`.
 
 | Group | Files | Where the reason is |
 |---|---:|---|
-| Taken: the paths in `layout.json` | 3,966 | What each team folder becomes, below |
-| Left out: a hardware name | 43 | `left_out` in `layout.json`, and What stays out for now, below |
+| Taken: the paths in `layout.json` | 4,008 | What each team folder becomes, below |
+| Left out: a hardware name | 40 | `left_out` in `layout.json`, and What stays out for now, below |
 | Left out: held back until TSAI decides | 88 | The same |
 | Left out: a person's name | 35 | The same |
 | Left out: not needed, as the owner team says | 45 | The same |
-| Not on the take list | the rest of the 10,847 files in `teams/` | They stay in the lab repository |
+| Not on the take list | the rest of the 10,994 files in `teams/` | They stay in the lab repository |
 
 The paths outside `teams/` stay in the lab repository:
 
@@ -68,10 +68,12 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 
 | Rule | What the checker looks for | Files left out | They come back when |
 |---|---|---|---|
-| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 43 | The owner team writes the hardware type only |
+| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 40 | The owner team writes the hardware type only |
 | The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 88 | TSAI decides |
 
 The checker also finds a short GPU name without a word such as GPU next to it. 15 files use the same short word for a test or a task. `layout.json` lists them under `short_words`, and the checker still looks for every other hardware name in them.
+
+Three files of KE2 came back on 9 Dec 2026, because KE2 now writes the hardware type only ([#1734](https://github.com/theschoolofai/era-v5-lab/pull/1734)).
 
 `layout.json` lists each file. A new file that breaks a rule makes the checker fail until it is fixed or listed. The second rule also holds back code that only uses the head, such as `train_week2.py`. So the public repository does not train a model before the decision. TSAI may narrow the rule in `layout.json`.
 
@@ -139,14 +141,14 @@ The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each
 
 The first three pass in full on main, so they need files that stay out. They join the smoke tests when those files come in.
 
-On main `5fc85624`, 206 kept Python files import a module that stays out:
+On main `6ed977c8`, 204 kept Python files import a module that stays out:
 
 | Team folder | Files |
 |---|---:|
 | `05-architecture` | 67 |
-| `10-post-training` | 64 |
+| `10-post-training` | 66 |
 | `06-performance` | 30 |
-| `04-ke2` | 25 |
+| `04-ke2` | 21 |
 | `09-evaluation` | 8 |
 | `12-quantization` | 4 |
 | `02-data-b` | 3 |
