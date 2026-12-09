@@ -1389,14 +1389,28 @@ _LIVE_GROUPS = set()                # process groups of running stages: the work
 _LIVE_GROUPS_LOCK = threading.Lock()
 
 
-def _pdeathsig():
-    """In the child: if the worker dies (even by SIGKILL) the kernel ends the stage (Linux only). It reaches the stage process alone, so
-    the guardian (below) is what ends the stage's descendants (V3-LD-003)."""
-    try:
-        import ctypes
-        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 15)  # PR_SET_PDEATHSIG, SIGTERM
-    except Exception:
-        pass
+# V5-LD-002: no Python callback runs between fork and exec (a `preexec_fn` in a multithreaded worker can block on a lock another thread holds, before the
+# watchdog and the guardian exist). On Linux the stage is started through a tiny EXECUTED launcher: a fresh interpreter, so no inherited lock, that sets
+# PR_SET_PDEATHSIG (SIGTERM) and then execs the real command. Popen itself returns as soon as the launcher is executed, so the guardian and the deadline
+# start at once. If the worker died before the launcher ran, the launcher leaves without starting the stage. It reaches the stage process alone; the
+# guardian (below) is what ends the stage's descendants (V3-LD-003).
+_LAUNCHER_SRC = (
+    "import os, sys\n"
+    "try:\n"
+    "    import ctypes\n"
+    "    ctypes.CDLL('libc.so.6', use_errno=True).prctl(1, 15)\n"
+    "except Exception:\n"
+    "    pass\n"
+    "if os.getppid() != int(sys.argv[1]):\n"
+    "    sys.exit(97)\n"
+    "os.execvp(sys.argv[2], sys.argv[2:])\n")
+
+
+def _launch_cmd(cmd):
+    """The command to Popen: on Linux the launcher in front of `cmd`; elsewhere `cmd` itself."""
+    if sys.platform.startswith("linux"):
+        return [sys.executable, "-I", "-c", _LAUNCHER_SRC, str(os.getpid())] + list(cmd)
+    return list(cmd)
 
 
 GUARDIAN_MARK = "axiom-stage-guardian"
@@ -1540,7 +1554,7 @@ def run_stage_process(cmd, log_path, out, env, deadline_s, stall_s, name="stage"
     """Run one stage command in its own process group, with a deadline and a no-progress watchdog. On a timeout the whole
     group (the stage and every descendant) is ended, SIGTERM then SIGKILL, and StageTimeout is raised. Returns the exit code."""
     with open(log_path, "w", encoding="utf-8") as log:
-        proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True, preexec_fn=_pdeathsig)
+        proc = subprocess.Popen(_launch_cmd(cmd), stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
         pgid = proc.pid
         guardian = _start_guardian(pgid, grace)   # V3-LD-003: ends the whole group if this worker dies without cleaning up
         with _LIVE_GROUPS_LOCK:
