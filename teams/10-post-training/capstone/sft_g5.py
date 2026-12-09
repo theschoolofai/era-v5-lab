@@ -53,6 +53,7 @@ TEAM10 = HERE.parent
 sys.path.insert(0, str(TEAM10 / "rl-loop"))
 sys.path.insert(0, str(HERE))
 import exposure_guard  # noqa: E402  rl-loop/exposure_guard.py
+from sft_limits import MAX_FILE_BYTES, MAX_RECORD_BYTES, MAX_RETAINED_TOKENS, SHARD_ROUTE, stream_sha256  # noqa: E402
 
 
 def _load(name: str, path: Path):
@@ -246,6 +247,16 @@ def enable_head_rows(lm: nn.Module, ids: list[int]) -> nn.Parameter:
 # ---------------------------------------------------------------- evaluation
 
 
+def _tool_calls_valid(calls: list) -> bool:
+    """Every call has the canonical payload: an object with a non-empty name and object arguments (render.py's own rule)."""
+    try:
+        for c in calls:
+            render._canonical_call(c)
+    except render.RenderError:
+        return False
+    return True
+
+
 def judge(bundle, prompt_ids: list[int], gen_ids: list[int]) -> dict:
     """The bench's format judge on native ids: decode through the KE2 raw table, parse with render.py."""
     im_end = bundle.special["tokens"]["end_of_turn"]["id"]
@@ -261,7 +272,7 @@ def judge(bundle, prompt_ids: list[int], gen_ids: list[int]) -> dict:
     marker_ids = {bundle.artifacts.tokenizer.token_to_id(render.T[n]): n for n in MARKER_NAMES}
     rec = {"gen_tokens": len(body), "closed_im_end": closed, "stopped_eos_first": stop is not None and gen_ids[stop] == eos,
            "hit_budget": stop is None, "markers_emitted": sorted({marker_ids[t] for t in body if t in marker_ids}),
-           "valid": False, "has_think": False, "content": None}
+           "valid": False, "has_think": False, "content": None, "tool_calls": 0, "tool_call_valid": None, "visible_response": False}
     gen_text = bundle.completion_bytes(body).decode("utf-8", errors="replace")
     if not closed:
         rec["reason"] = "no_im_end" if stop is None else "eos_before_im_end"
@@ -270,15 +281,26 @@ def judge(bundle, prompt_ids: list[int], gen_ids: list[int]) -> dict:
             msgs = render.parse(prompt_text + gen_text + "\n" + render.T["endoftext"])["messages"]
         except render.RenderError as exc:
             rec["reason"] = "parse_error: " + str(exc).split(" at offset")[0][:60]
+            if "tool call" in str(exc):
+                rec["tool_call_valid"] = False
         else:
             last = msgs[-1]
             if len(msgs) != n_prompt + 1 or last.get("role") != "assistant":
                 rec["reason"] = "wrong_turn_structure"
-            elif not last.get("content"):
-                rec["reason"] = "empty_visible_reply"
-                rec["has_think"] = "think" in last
             else:
-                rec.update(valid=True, reason="ok", has_think="think" in last)
+                # Separate facts: message structure (above), tool-call payload validity, visible-answer presence. Task success is
+                # never decided here: a well-formed call is not a correct one.
+                calls = last.get("tool_calls") or []
+                visible = bool(last.get("content"))
+                rec.update(tool_calls=len(calls), visible_response=visible, has_think="think" in last)
+                if calls:
+                    rec["tool_call_valid"] = _tool_calls_valid(calls)
+                if calls and not rec["tool_call_valid"]:
+                    rec["reason"] = "bad_tool_call"
+                elif not calls and not visible:
+                    rec["reason"] = "empty_assistant"
+                else:
+                    rec.update(valid=True, reason="ok" if visible else "ok_tool_call")
             rec["content"] = last.get("content")
     rec["text"] = gen_text
     rec["rep_loop"] = gen_diag.tail_repetition_loop(rec["content"] if rec["content"] is not None else gen_text)["is_loop"]
@@ -308,7 +330,13 @@ def generate_and_judge(bundle, rows: list[dict], max_new: int, limit: int,
         gen_tokens += rec["gen_tokens"]
         recs.append(rec)
     bundle.kv_cache = kv
-    secs = time.perf_counter() - t0
+    return summarize_judgements(recs, max_new, time.perf_counter() - t0, seconds, stopped), recs
+
+
+def summarize_judgements(recs: list[dict], max_new: int, secs: float, seconds: float, stopped: bool) -> dict:
+    """The generation summary. format_validity is message structure only; tool-call schema validity and visible-answer presence are reported
+    on their own, and task success is None because nothing here scores a call's meaning."""
+    gen_tokens = sum(x["gen_tokens"] for x in recs)
     n = max(len(recs), 1)
     reasons: dict[str, int] = {}
     markers: dict[str, int] = {}
@@ -316,13 +344,17 @@ def generate_and_judge(bundle, rows: list[dict], max_new: int, limit: int,
         reasons[x["reason"]] = reasons.get(x["reason"], 0) + 1
         for m in x["markers_emitted"]:
             markers[m] = markers.get(m, 0) + 1
+    with_calls = [x for x in recs if x.get("tool_call_valid") is not None]
     return {"prompts": len(recs), "format_validity": sum(x["valid"] for x in recs) / n,
+            "tool_call_rate": sum(x.get("tool_calls", 0) > 0 or x.get("tool_call_valid") is False for x in recs) / n,
+            "tool_call_validity": (sum(bool(x["tool_call_valid"]) for x in with_calls) / len(with_calls)) if with_calls else None,
+            "visible_response_rate": sum(bool(x.get("visible_response")) for x in recs) / n, "task_success": None,
             "closed_im_end": sum(x["closed_im_end"] for x in recs) / n, "hit_budget": sum(x["hit_budget"] for x in recs) / n,
             **gen_diag.loop_summary(recs), "rows_emitting_marker": markers, "mean_gen_tokens": gen_tokens / n, "reasons": dict(sorted(reasons.items())),
             "decoding": "greedy, KV cache (g5_decode)", "max_new": max_new, "seconds": round(secs, 1),
             "gen_tokens_per_s": round(gen_tokens / max(secs, 1e-9), 1), "budget_seconds": seconds,
             "stopped_at_budget": stopped, "per_row": [[x["row_id"], int(bool(x["valid"])), int(bool(x["closed_im_end"])),
-                                                   int(bool(x["hit_budget"])), int(x["gen_tokens"])] for x in recs]}, recs
+                                                   int(bool(x["hit_budget"])), int(x["gen_tokens"])] for x in recs]}
 
 
 def eval_loss(wrapper: G5ForBench, rows: list[dict], device: str, micro_tokens: int) -> dict:
@@ -567,15 +599,21 @@ def _derive_prompt_len(r: dict, path) -> int:
     return first
 
 
-def preflight_rows(path: Path, split: str) -> int:
-    """Before the model is built: every native row of a file must be a self-consistent sft-record-v1 record with a derivable generation prefix
-    (codec pins are checked once the bundle's protocol exists). Legacy rows are left to read_rows. Returns the native rows seen."""
-    nc, seen = None, 0
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            if not line.strip():
+def preflight_rows(path: Path, split: str) -> tuple[int, int]:
+    """Before the model is built: the file is inside the byte limit and every native row of it is inside the record limit, is a self-consistent
+    sft-record-v1 record with a derivable generation prefix (codec pins are checked once the bundle's protocol exists), and the rows and tokens
+    this consumer would hold are inside the pilot envelope. Legacy rows are left to read_rows. Returns (native rows, tokens) seen."""
+    nc, seen, tokens = None, 0, 0
+    size = Path(path).stat().st_size
+    if size > MAX_FILE_BYTES:
+        raise SystemExit(f"{path}: {size} bytes is over the {MAX_FILE_BYTES}-byte limit of this bounded pilot; {SHARD_ROUTE}")
+    with open(path, "rb") as f:
+        for raw in f:
+            if not raw.strip():
                 continue
-            r = json.loads(line)
+            if len(raw) > MAX_RECORD_BYTES:
+                raise SystemExit(f"{path}: a record of {len(raw)} bytes is over the {MAX_RECORD_BYTES}-byte record limit")
+            r = json.loads(raw)
             if r.get("schema") != NATIVE_SCHEMA:
                 continue
             nc = nc or _native_codec_module()
@@ -585,13 +623,17 @@ def preflight_rows(path: Path, split: str) -> int:
                 raise SystemExit(f"{path}: row {r.get('id')}: {exc}") from None
             _derive_prompt_len(r, path)
             seen += 1
+            tokens += len(r["input_ids"])
             if seen > MAX_ROWS_PER_FILE:
-                raise SystemExit(f"{path}: more than {MAX_ROWS_PER_FILE} rows: this consumer holds a file's rows in memory (a bounded pilot)")
-    return seen
+                raise SystemExit(f"{path}: more than {MAX_ROWS_PER_FILE} rows: this consumer holds a file's rows in memory (a bounded pilot); {SHARD_ROUTE}")
+            if tokens > MAX_RETAINED_TOKENS:
+                raise SystemExit(f"{path}: more than {MAX_RETAINED_TOKENS} tokens: this consumer holds every row in memory (a bounded pilot); {SHARD_ROUTE}")
+    return seen, tokens
 
 
 NATIVE_SCHEMA = "sft-record-v1"
 MAX_ROWS_PER_FILE = 100_000     # pilot size: the rows of a file are held in memory (see sft_slice_v1.MAX_SLICE_ROWS)
+# bytes and tokens bound the pilot as rows do (sft_limits.py: the measured envelope shared with the receipt writer)
 
 
 def _native_codec_module():
@@ -615,12 +657,12 @@ def check_receipt(path: Path, native, block_size: int, files: dict) -> dict:
         raise SystemExit(f"{path}: slice length profile {rec.get('max_tokens')} is above the model's block size {block_size}")
     seen = {}
     for name, file in files.items():
-        sha = hashlib.sha256(Path(file).read_bytes()).hexdigest()
+        sha = stream_sha256(file)
         want = (rec.get("files") or {}).get(Path(file).name, {}).get("sha256")
         if want != sha:
             raise SystemExit(f"{file}: sha256 {sha} is not the one the slice receipt names for {Path(file).name} ({want})")
         seen[name] = {"file": Path(file).name, "sha256": sha}
-    return {"slice_receipt_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(), "max_tokens": rec["max_tokens"],
+    return {"slice_receipt_sha256": stream_sha256(path), "max_tokens": rec["max_tokens"],
             "firewall_record_sha256": rec.get("firewall_record_sha256"), "codec": rec["codec"], "files": seen}
 
 
@@ -683,7 +725,7 @@ _NATIVE_PATH_ARGS = ("train", "eval", "heldout", "heldout_sources")
 
 
 def _file_sha(path) -> str | None:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if path else None
+    return stream_sha256(path) if path else None
 
 
 def resume_key(args, spec: dict, base_model: nn.Module, native=None, receipt: dict | None = None) -> str:
@@ -697,7 +739,7 @@ def resume_key(args, spec: dict, base_model: nn.Module, native=None, receipt: di
         h.update(t.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes())
     free = _RESUME_FREE + (_NATIVE_PATH_ARGS if native is not None else ())
     return json.dumps({"args": {k: str(v) for k, v in sorted(vars(args).items()) if k not in free},
-                       "train_sha256": hashlib.sha256(args.train.read_bytes()).hexdigest(),
+                       "train_sha256": stream_sha256(args.train),
                        "spec": spec, "base_state_sha256": h.hexdigest(),
                        **({"native": native.identity(), "receipt": receipt,
                            "eval_sha256": _file_sha(getattr(args, "eval", None)), "heldout_sha256": _file_sha(getattr(args, "heldout", None)),
@@ -712,7 +754,7 @@ def run(args) -> dict:
     global _EXPOSURE
     tokenizer_sha = os.environ.get("TOKENIZER_SHA")
     block = json.loads(args.exposure_budget.read_text(encoding="utf-8")) if getattr(args, "exposure_budget", None) else None
-    _EXPOSURE = exposure_guard.from_config(block, Path(args.out).name)
+    _EXPOSURE = exposure_guard.from_config(block, Path(args.out).name, paid_launch=getattr(args, "paid_launch", False))
     try:
         return _train(args)
     except BaseException as exc:    # a failed update frees its hold and rolls the ledger back to the last checkpoint; the attempt stays spent
@@ -735,8 +777,12 @@ def _train(args) -> dict:
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = args.device
+    held = 0
     for path, split in ((args.train, "train"), (args.eval, "eval")):      # cheap row checks first: a bad file must not trigger a model load
-        preflight_rows(path, split)
+        held += preflight_rows(path, split)[1]
+        if held > MAX_RETAINED_TOKENS:
+            raise SystemExit(f"{path}: the train and eval rows together are more than {MAX_RETAINED_TOKENS} tokens: this consumer holds every row in "
+                             f"memory (a bounded pilot); {SHARD_ROUTE}")
     result = ta.build(args.adapter_config, device=device)
     bundle = result.require_bundle()
     lm = bundle.model
@@ -1475,6 +1521,7 @@ def parse_args(argv=None):
     p.add_argument("--max-train-seconds", type=float, default=0.0,
                    help="stop training after this long (0 = off); a resumed run counts the earlier sessions. With "
                         "--save-every and --team7-ckpt-remote it is the limit of one session, which then exits 75")
+    p.add_argument("--paid-launch", action="store_true", help="V5-PK-004: a paid run: refuse to start without --exposure-budget (also AXIOM_PAID_LAUNCH=1)")
     p.add_argument("--exposure-budget", type=Path, default=None,
                    help="JSON {ledger_path, cap, contract, stage, source, language[, stage_caps]}: pass every update through the global exposure budget "
                         "(registry/exposure_ledger.py). Off by default; the declaration joins the resume key when on.")
