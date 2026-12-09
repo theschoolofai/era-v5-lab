@@ -35,9 +35,8 @@ Cleaner v1.5 switched off rules that TSAI's audit found changing valid text ([#1
 The clean stage refuses a cleaner whose hash differs from the pin, and a part from a source the cleaner does not support.
 The streamed stages apply no quality score filter.
 
-Unicode normalisation happens in the cleaner and again in the tokenizer.
-The cleaner puts the English web sources in the NFC normal form.
-It leaves the other general text and code sources in their stored form.
+Unicode normalisation happens in the cleaner and in the tokenizer.
+Of the sources in this section, only the English web sources go through the cleaner's NFC rule.
 The tokenizer's normaliser, which also applies NFC, runs at encoding, as Tokenisation and sharding describes.
 
 Their publishers selected the English web sources with quality classifiers, and some also with heuristic rules ([FineWeb-Edu](https://arxiv.org/abs/2406.17557), [DataComp-LM](https://arxiv.org/abs/2406.11794), [Nemotron-CC](https://arxiv.org/abs/2412.02595)).
@@ -52,7 +51,7 @@ Sources added after the reading of samples ended get only the shared e-mail and 
 Each part records the hashes of the cleaner and of its configuration.
 It counts the documents kept, fixed and dropped, the errors, and the actions of each rule.
 For each rule, it also records the IDs of a small sample of documents that the rule fixed or dropped.
-A hash of the document ID picks that sample, so a rerun picks the same documents.
+A hash of the rule ID and document ID selects the sample, so a rerun selects the same documents.
 
 | Measure | Value |
 |---|---|
@@ -70,8 +69,8 @@ A waiver allows it, after a second reader checked each changed document by hand 
 TSAI keeps this waiver for the run.
 On the FineMath source and the FinePDFs science source, the cleaner changes or drops more gold documents than the limit.
 The test record attributes these failures to disputed gold labels ([#1609](https://github.com/theschoolofai/era-v5-lab/pull/1609)).
-TSAI has not waived these failures, and asked for the same check by a second reader.
-Until the second reader has finished and TSAI has decided, the FineMath and FinePDFs science sources stay out of the training mixture.
+TSAI has not waived these failures.
+The FineMath and FinePDFs science sources remain outside the stage mix pending a second-reader check and TSAI's decision.
 Some sources have no gold set, so the harm test could not check their rules.
 Team readers also compared raw and cleaned text for random samples of changed or dropped documents.
 
