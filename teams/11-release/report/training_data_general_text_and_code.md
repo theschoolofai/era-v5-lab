@@ -164,7 +164,11 @@ The full comparison of every shard with its cleaned part is skipped. It runs on 
 
 The run reads each source part, writes its shards and uploads them. A queue lists the parts.
 For each part, the stages are these: convert the source file, clean it, write and verify the shards, keep a sample, and upload.
-The converter writes the part with a claim that records its row count, byte count and hash. The clean stage checks the part against that claim. It cleans every part with the one configuration pinned for the run of record, so the configuration hash is the same for all parts ([#1385](https://github.com/theschoolofai/era-v5-lab/pull/1385)).
+The converter writes the part with a claim that records its row count, byte count and hash.
+The clean stage takes that claim as its input in place of a manifest, because the pinned cleaning configuration names only a sample manifest ([#1385](https://github.com/theschoolofai/era-v5-lab/pull/1385)).
+It checks the part's bytes and hash before it writes anything, the row count as it reads, and the hash again at the end.
+The configuration file is the same for every part, so the configuration hash is the same in every part manifest.
+The job records the claim, and a resumed part must have the same claim.
 Data B's converter for Hugging Face Hub files reads and writes Parquet in batches of rows. In a memory check, its peak did not grow with the file size ([#1490](https://github.com/theschoolofai/era-v5-lab/pull/1490)).
 Before this change, reading one large file at once peaked at [number: waiting for TSAI] of memory.
 A large file can also be split by row groups into several parts, and each part is named by its range.
@@ -203,11 +207,26 @@ That is a different configuration from the run of record, which has MinHash off 
 They show that the steps work. They do not show the outcome of the executed run.
 The executed queue, the committed manifests, the store-check report, the sample-check result and the finish receipt are [text: waiting for TSAI].
 
+In the stream rehearsal, a pair of sample v0 parts from different packs went through Data A's stages into one local store.
+The clean stage took a claim, and the shard stage ran without F2.
+Then the global dedup job, the drop-list reconcile and the strict shard check ran on that store, and each passed.
+A control added a byte copy of one part. The dedup job dropped every document of the copy, as expected.
+The reconcile then refused, because parts of one pack used the same shard ids.
+Each part now gets its own block of shard numbers, which closes that gap ([#1422](https://github.com/theschoolofai/era-v5-lab/pull/1422)).
+
 ### Evaluation contamination checks
 
 TSAI decided to skip benchmark fingerprint filtering (F2) in the streamed configuration. See [#1392](https://github.com/theschoolofai/era-v5-lab/pull/1392) and [#1721](https://github.com/theschoolofai/era-v5-lab/pull/1721).
 The configured shard stage records the check as skipped, so benchmark overlap is unmeasured by F2.
 Independent benchmark checks and their coverage are [text: waiting for TSAI].
+
+Data A built a per-part version of F2 for the stream ([#1313](https://github.com/theschoolofai/era-v5-lab/pull/1313), [#1323](https://github.com/theschoolofai/era-v5-lab/pull/1323), [#1332](https://github.com/theschoolofai/era-v5-lab/pull/1332)).
+It checks one part against fingerprint set v3.2, the set that Evaluation pinned for production ([#1307](https://github.com/theschoolofai/era-v5-lab/pull/1307)).
+An earlier result for a part is reused only when the input, the set and the code have the same hashes.
+The output must also still have its recorded hash. Otherwise the part is checked again.
+On the uncleaned parts of sample v0 and on the diagnosis packs, its output matched the existing F2 check byte for byte.
+On the gold sets, set v3.2 passed the harm test.
+The streamed run does not run it, by the decision above.
 
 The configuration forms no duplicate groups and produces no F2 drop report.
 Survivor loss, where F2 removes the copy chosen by deduplication, is inapplicable.
