@@ -187,7 +187,7 @@ class HeadCanary(unittest.TestCase):
 
     def test_a_non_finite_loss_is_refused_not_reported(self):
         h = self.h.clone()
-        h[0, 0] = float("nan")
+        h[1, 0] = float("nan")
         keep = self.y != IGNORE
         with self.assertRaises(ValueError):
             bench.head_canary(self.head, h[keep], self.y[keep])
