@@ -207,12 +207,12 @@ That is a different configuration from the run of record, which has MinHash off 
 They show that the steps work. They do not show the outcome of the executed run.
 The executed queue, the committed manifests, the store-check report, the sample-check result and the finish receipt are [text: waiting for TSAI].
 
-In the stream rehearsal, a pair of sample v0 parts from different packs went through Data A's stages into one local store.
+In the stream rehearsal, sample v0 parts from different packs went through Data A's stages into one local store.
 The clean stage took a claim, and the shard stage ran without F2.
 Then the global dedup job, the drop-list reconcile and the strict shard check ran on that store, and each passed.
 A control added a byte copy of one part. The dedup job dropped every document of the copy, as expected.
 The reconcile then refused, because parts of one pack used the same shard ids.
-Each part now gets its own block of shard numbers, which closes that gap ([#1422](https://github.com/theschoolofai/era-v5-lab/pull/1422)).
+The block of shard numbers per part, described above, closes that gap.
 
 ### Evaluation contamination checks
 
@@ -225,6 +225,7 @@ It checks one part against fingerprint set v3.2, the set that Evaluation pinned 
 An earlier result for a part is reused only when the input, the set and the code have the same hashes.
 The output must also still have its recorded hash. Otherwise the part is checked again.
 On the uncleaned parts of sample v0 and on the diagnosis packs, its output matched the existing F2 check byte for byte.
+The diagnosis packs are the samples of each source that readers labelled for defects, before the cleaning rules were written.
 On the gold sets, set v3.2 passed the harm test.
 The streamed run does not run it, by the decision above.
 
