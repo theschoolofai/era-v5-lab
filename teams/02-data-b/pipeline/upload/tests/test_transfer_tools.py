@@ -75,3 +75,46 @@ def test_v6_ld003_an_unlisted_orphan_attempt_is_never_catalogued_or_transferred(
     cat = (tmp_path / "c.tsv").read_text()
     assert "b-orphan" not in cat and "s9.bin" not in cat                  # the orphan is not transferred
     assert "e f.bin" in cat and "done/p0.json" in cat                      # the committed file and the done marker are
+
+
+def _full_run_tree(tmp_path):
+    """A run folder as run_second_pack.sh leaves it: committed objects, the standard operational files, and an orphan attempt."""
+    r = store(tmp_path)
+    for name in ("queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE", "queue_build.log"):
+        (r / name).write_text(f"{name} bytes")
+    (r / "corpus" / "shared" / "done").mkdir(parents=True)
+    (r / "corpus" / "shared" / "done" / "p0.json").write_text("{}")
+    (r / "logs_keep").mkdir()
+    (r / "logs_keep" / "a.log").write_text("log")
+    orphan = r / "corpus" / "shared" / "out" / "p0" / "b-orphan"
+    orphan.mkdir(parents=True)
+    (orphan / "s9.bin").write_bytes(b"orphan payload")
+    (r / "work").mkdir()
+    (r / "work" / "scratch").write_text("scratch")
+    return r
+
+
+def test_v7_ld003_the_catalog_carries_every_standard_operational_file(tmp_path):
+    r = _full_run_tree(tmp_path)
+    assert run("catalog", "--root", str(r), "--out", str(tmp_path / "c.tsv")).returncode == 0
+    names = {line.split("\t")[0] for line in (tmp_path / "c.tsv").read_text().splitlines()}
+    for want in ("queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE", "RESULT.json",
+                 "corpus/shared/done/p0.json", "logs_keep/a.log", "a b/c d/e f.bin"):
+        assert want in names, want
+    assert not any("orphan" in n or n.startswith("work/") for n in names)
+
+
+@pytest.mark.skipif(__import__("shutil").which("rsync") is None, reason="needs rsync")
+def test_v7_ld003_the_first_hop_pulls_only_the_committed_and_metadata_files_and_restores_from_empty(tmp_path):
+    r = _full_run_tree(tmp_path)
+    rules = tmp_path / "rules.txt"
+    assert run("rules", "--result", str(r / "RESULT.json"), "--out", str(rules)).returncode == 0
+    pulled = tmp_path / "pulled"
+    pulled.mkdir()                                                       # an empty recovery directory
+    subprocess.run(["rsync", "-a", "-f", f"merge {rules}", f"{r}/", f"{pulled}/"], check=True)
+    got = {str(p.relative_to(pulled)) for p in pulled.rglob("*") if p.is_file()}
+    assert "queue.jsonl.admission.json" in got and "a b/c d/e f.bin" in got and "corpus/shared/done/p0.json" in got
+    assert not any("orphan" in g or g.startswith("work/") or g.endswith("s9.bin") for g in got), got      # no orphan payload is selected
+    assert run("catalog", "--root", str(pulled), "--out", str(tmp_path / "c2.tsv")).returncode == 0     # the restore validates on its own
+    for name in ("queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json"):
+        assert (pulled / name).read_bytes() == (r / name).read_bytes()                              # the frozen identity is intact

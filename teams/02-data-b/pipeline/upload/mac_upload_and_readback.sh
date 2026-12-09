@@ -160,7 +160,12 @@ readback() {
   LOCAL_STORE="$recovery/$run"; DOWN="$recovery/$run.readback"; VERIFIED="$recovery/$run.verified.tsv"
   KEYBASE="$S3_PREFIX/${RUN_KIND:-first_pack}/$run"
   mkdir -p "$LOCAL_STORE" "$DOWN"; touch "$VERIFIED"; : > "$TMP/metrics.tsv"
-  rsync -a --partial -e "ssh -o ConnectTimeout=15 -o BatchMode=yes" "$BOX_HOST:${REMOTE_REPO:-$BOX_REPO}/out/${RUN_KIND:-first_pack}/$run/" "$LOCAL_STORE/" --exclude work --exclude logs
+  # V7-LD-003: the first hop carries only what RESULT.json commits plus the metadata list (transfer_tools.META_PREFIXES): an orphan attempt is never pulled.
+  # RESULT.json first (alone), then the filter rules made from it, then the rest.
+  local remote="$BOX_HOST:${REMOTE_REPO:-$BOX_REPO}/out/${RUN_KIND:-first_pack}/$run/"
+  rsync -a --partial -e "ssh -o ConnectTimeout=15 -o BatchMode=yes" "${remote}RESULT.json" "$LOCAL_STORE/" || die "RESULT.json could not be pulled"
+  python3 -I "$HERE/transfer_tools.py" rules --result "$LOCAL_STORE/RESULT.json" --out "$TMP/pull_rules.txt" || die "the pull rules cannot be made from RESULT.json"
+  rsync -a --partial -e "ssh -o ConnectTimeout=15 -o BatchMode=yes" -f "merge $TMP/pull_rules.txt" "$remote" "$LOCAL_STORE/"
   [ -f "$LOCAL_STORE/RESULT.json" ] || die "no RESULT.json in the pulled store"
   python3 -I - "$LOCAL_STORE" <<'PYEOF' || die "RESULT.json lists problems or a file differs from its sha256"
 import hashlib, json, os, sys

@@ -25,6 +25,45 @@ def sha_file(path):
     return h.hexdigest()
 
 
+# V7-LD-003: what a handoff carries besides the committed objects RESULT.json lists: the verification record, the frozen queue with its admission and request
+# records, the verify sample, the terminal state, the build log, kept logs and the done, allocation and state records of the store. One list, used by both
+# transfer hops (the box-side pull and the catalog), so no orphan attempt is carried by either.
+META_PREFIXES = ("RESULT.json", "queue_build.log", "logs_keep/", "corpus/shared/done/", "corpus/shared/allocation/", "corpus/shared/state/",
+                 "queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE")
+
+
+def rsync_rules(result_json, out):
+    """Write rsync filter rules for the FIRST hop (box to recovery copy): include the committed files of RESULT.json and the META_PREFIXES, with their parent
+    folders, and exclude everything else. An orphan attempt or an unlisted sibling is never pulled."""
+    try:
+        committed = [f["path"] for f in json.load(open(result_json, encoding="utf-8"))["files"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        sys.exit("rules: RESULT.json has no committed file list")
+    rules, seen = [], set()
+
+    def add(line):
+        if line not in seen:
+            seen.add(line)
+            rules.append(line)
+    for rel in committed:
+        parts = rel.split("/")
+        for i in range(1, len(parts)):
+            add("+ /" + "/".join(parts[:i]) + "/")
+        add("+ /" + rel)
+    for pref in META_PREFIXES:
+        if pref.endswith("/"):
+            parts = pref.rstrip("/").split("/")
+            for i in range(1, len(parts)):
+                add("+ /" + "/".join(parts[:i]) + "/")
+            add("+ /" + pref + "***")
+        else:
+            add("+ /" + pref)
+    add("- *")
+    with open(out, "w") as f:
+        f.write("\n".join(rules) + "\n")
+    print(f"rules: {len(committed)} committed files, {len(META_PREFIXES)} metadata entries")
+
+
 def catalog(root, out):
     if not os.path.isfile(os.path.join(root, "RESULT.json")):
         sys.exit("catalog: no RESULT.json in " + root)
@@ -34,8 +73,7 @@ def catalog(root, out):
         committed = {f["path"] for f in json.load(open(os.path.join(root, "RESULT.json"), encoding="utf-8"))["files"]}
     except (OSError, ValueError, KeyError, TypeError):
         sys.exit("catalog: RESULT.json has no committed file list")
-    meta_prefixes = ("RESULT.json", "queue_build.log", "logs_keep/", "corpus/shared/done/", "corpus/shared/allocation/", "corpus/shared/state/",
-                     "queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE")
+    meta_prefixes = META_PREFIXES
     rows = []
     for d, _, names in os.walk(root):
         for n in names:
@@ -110,6 +148,7 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("catalog"); c.add_argument("--root", required=True); c.add_argument("--out", required=True)
+    u = sub.add_parser("rules"); u.add_argument("--result", required=True); u.add_argument("--out", required=True)
     r = sub.add_parser("receipt")
     for k in ("root", "catalog", "run", "dictionary-sha256", "out"):
         r.add_argument("--" + k, required=True)
@@ -117,6 +156,8 @@ def main():
     a = ap.parse_args()
     if a.cmd == "catalog":
         catalog(a.root, a.out)
+    elif a.cmd == "rules":
+        rsync_rules(a.result, a.out)
     elif a.cmd == "receipt":
         receipt(a.root, a.catalog, a.run, a.dictionary_sha256, a.out)
     else:
