@@ -53,6 +53,7 @@ TEAM10 = HERE.parent
 sys.path.insert(0, str(TEAM10 / "rl-loop"))
 sys.path.insert(0, str(HERE))
 import exposure_guard  # noqa: E402  rl-loop/exposure_guard.py
+from sft_limits import MAX_FILE_BYTES, MAX_RECORD_BYTES, MAX_RETAINED_TOKENS, SHARD_ROUTE, stream_sha256  # noqa: E402
 
 
 def _load(name: str, path: Path):
@@ -598,15 +599,21 @@ def _derive_prompt_len(r: dict, path) -> int:
     return first
 
 
-def preflight_rows(path: Path, split: str) -> int:
-    """Before the model is built: every native row of a file must be a self-consistent sft-record-v1 record with a derivable generation prefix
-    (codec pins are checked once the bundle's protocol exists). Legacy rows are left to read_rows. Returns the native rows seen."""
-    nc, seen = None, 0
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            if not line.strip():
+def preflight_rows(path: Path, split: str) -> tuple[int, int]:
+    """Before the model is built: the file is inside the byte limit and every native row of it is inside the record limit, is a self-consistent
+    sft-record-v1 record with a derivable generation prefix (codec pins are checked once the bundle's protocol exists), and the rows and tokens
+    this consumer would hold are inside the pilot envelope. Legacy rows are left to read_rows. Returns (native rows, tokens) seen."""
+    nc, seen, tokens = None, 0, 0
+    size = Path(path).stat().st_size
+    if size > MAX_FILE_BYTES:
+        raise SystemExit(f"{path}: {size} bytes is over the {MAX_FILE_BYTES}-byte limit of this bounded pilot; {SHARD_ROUTE}")
+    with open(path, "rb") as f:
+        for raw in f:
+            if not raw.strip():
                 continue
-            r = json.loads(line)
+            if len(raw) > MAX_RECORD_BYTES:
+                raise SystemExit(f"{path}: a record of {len(raw)} bytes is over the {MAX_RECORD_BYTES}-byte record limit")
+            r = json.loads(raw)
             if r.get("schema") != NATIVE_SCHEMA:
                 continue
             nc = nc or _native_codec_module()
@@ -616,13 +623,17 @@ def preflight_rows(path: Path, split: str) -> int:
                 raise SystemExit(f"{path}: row {r.get('id')}: {exc}") from None
             _derive_prompt_len(r, path)
             seen += 1
+            tokens += len(r["input_ids"])
             if seen > MAX_ROWS_PER_FILE:
-                raise SystemExit(f"{path}: more than {MAX_ROWS_PER_FILE} rows: this consumer holds a file's rows in memory (a bounded pilot)")
-    return seen
+                raise SystemExit(f"{path}: more than {MAX_ROWS_PER_FILE} rows: this consumer holds a file's rows in memory (a bounded pilot); {SHARD_ROUTE}")
+            if tokens > MAX_RETAINED_TOKENS:
+                raise SystemExit(f"{path}: more than {MAX_RETAINED_TOKENS} tokens: this consumer holds every row in memory (a bounded pilot); {SHARD_ROUTE}")
+    return seen, tokens
 
 
 NATIVE_SCHEMA = "sft-record-v1"
 MAX_ROWS_PER_FILE = 100_000     # pilot size: the rows of a file are held in memory (see sft_slice_v1.MAX_SLICE_ROWS)
+# bytes and tokens bound the pilot as rows do (sft_limits.py: the measured envelope shared with the receipt writer)
 
 
 def _native_codec_module():
@@ -646,12 +657,12 @@ def check_receipt(path: Path, native, block_size: int, files: dict) -> dict:
         raise SystemExit(f"{path}: slice length profile {rec.get('max_tokens')} is above the model's block size {block_size}")
     seen = {}
     for name, file in files.items():
-        sha = hashlib.sha256(Path(file).read_bytes()).hexdigest()
+        sha = stream_sha256(file)
         want = (rec.get("files") or {}).get(Path(file).name, {}).get("sha256")
         if want != sha:
             raise SystemExit(f"{file}: sha256 {sha} is not the one the slice receipt names for {Path(file).name} ({want})")
         seen[name] = {"file": Path(file).name, "sha256": sha}
-    return {"slice_receipt_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(), "max_tokens": rec["max_tokens"],
+    return {"slice_receipt_sha256": stream_sha256(path), "max_tokens": rec["max_tokens"],
             "firewall_record_sha256": rec.get("firewall_record_sha256"), "codec": rec["codec"], "files": seen}
 
 
@@ -714,7 +725,7 @@ _NATIVE_PATH_ARGS = ("train", "eval", "heldout", "heldout_sources")
 
 
 def _file_sha(path) -> str | None:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if path else None
+    return stream_sha256(path) if path else None
 
 
 def resume_key(args, spec: dict, base_model: nn.Module, native=None, receipt: dict | None = None) -> str:
@@ -728,7 +739,7 @@ def resume_key(args, spec: dict, base_model: nn.Module, native=None, receipt: di
         h.update(t.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes())
     free = _RESUME_FREE + (_NATIVE_PATH_ARGS if native is not None else ())
     return json.dumps({"args": {k: str(v) for k, v in sorted(vars(args).items()) if k not in free},
-                       "train_sha256": hashlib.sha256(args.train.read_bytes()).hexdigest(),
+                       "train_sha256": stream_sha256(args.train),
                        "spec": spec, "base_state_sha256": h.hexdigest(),
                        **({"native": native.identity(), "receipt": receipt,
                            "eval_sha256": _file_sha(getattr(args, "eval", None)), "heldout_sha256": _file_sha(getattr(args, "heldout", None)),
@@ -766,8 +777,12 @@ def _train(args) -> dict:
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = args.device
+    held = 0
     for path, split in ((args.train, "train"), (args.eval, "eval")):      # cheap row checks first: a bad file must not trigger a model load
-        preflight_rows(path, split)
+        held += preflight_rows(path, split)[1]
+        if held > MAX_RETAINED_TOKENS:
+            raise SystemExit(f"{path}: the train and eval rows together are more than {MAX_RETAINED_TOKENS} tokens: this consumer holds every row in "
+                             f"memory (a bounded pilot); {SHARD_ROUTE}")
     result = ta.build(args.adapter_config, device=device)
     bundle = result.require_bundle()
     lm = bundle.model
