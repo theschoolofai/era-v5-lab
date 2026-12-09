@@ -38,10 +38,14 @@ As configured, the streamed run applies no deduplication. This section states wh
 
 The cleaning step is set to run with MinHash switched off. The decision of 7 Dec 2026 records this ([#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582)).
 The cleaner writes no MinHash signature files, and the batch overlap job is skipped.
-The decision record gives its reasons: it judges the corpus sources clean, and the signatures cost time and memory in the clean stage.
-It also names the cost. Without signatures there is no global drop list.
+The decision record gives its reasons: it judges the corpus sources clean, and signatures cost the clean stage time and memory.
+On a test slice, the clean stage took [number: waiting for TSAI] times as long with signatures.
+On one full part, the memory peak was [number: waiting for TSAI] with signatures and [number: waiting for TSAI] without.
+The record also names the cost of switching them off. Without signatures there is no global drop list.
 The shard writer reads the cleaned parts directly. There is no remove list, and the loader gets no drop list.
 Provenance records overlap, deduplication and apply as `minhash_disabled`, with an empty drop-list hash.
+The dedup rules that write a drop list also drop the train documents of any pack whose licence is marked unusable.
+Without a drop list, that rule does not run, so licence eligibility rests on which packs the queue admits.
 
 The streamed run also applies no cross-language matching.
 TSAI decided on 4 Dec 2026 that the global drop list covers exact and near copies only ([#1415](https://github.com/theschoolofai/era-v5-lab/pull/1415)).
@@ -70,6 +74,9 @@ On the train parts of an earlier cleaning of sample v0, the MinHash version gave
 The sharded job gave the same drop list as the single-machine job on the full sample.
 These are tests of the methods on a sample. They are not results on the corpus.
 The sizes of a sharded run at full corpus scale are estimates and not measurements at scale.
+
+If a later run switches MinHash on, each part manifest names the drop list through a stamped copy under its own key.
+The committed manifest and its done marker stay unchanged, so a resumed run still reuses the part ([#1588](https://github.com/theschoolofai/era-v5-lab/pull/1588)).
 
 Which stages ran, and whether any signature file or drop list exists, is in the executed manifests and the finish receipt.
 They are [text: waiting for TSAI].
@@ -187,9 +194,9 @@ The stream and the checks after it cover the following. Each check is merged and
 | Upload checksum | Worker, after upload | The stored checksums match the checksums recorded for the upload |
 | Pins | Worker and store check | The cleaner, configuration, tokenizer, dictionary and encoder hashes are the approved ones |
 | Store check | After the stream | Done markers cover the queue. Committed file hashes match and counts balance |
-| Sample check | After the stream | The shards of one cleaned part per pack match that part |
-| Object storage read-back | After the stream | The finisher reads back the done markers and the committed objects they list. With MinHash off, the check is read-only. |
-| Finish receipt | After the stream | One record of the steps, with `status` and `completion` |
+| Sample check | After the stream | For each pack's first part id in sorted order, the shards match the kept cleaned part |
+| Object storage read-back | After the stream | The finisher reads back the done markers and the committed objects they list. It compares each object's size and hash with its marker. With MinHash off, the check is read-only. |
+| Finish receipt | After the stream | One record of the steps, with `status` and `completion`. It records verification in object storage only after the read-back passes. |
 
 The finish script runs the store check, the sample check and the read-back in order, and it stops at the first failure.
 With MinHash off, it skips the global dedup, the reconcile, the stamp and the stamped check. The receipt records each as skipped, with the reason.
@@ -197,6 +204,8 @@ Handover to Performance requires a complete receipt that confirms verification i
 The loader runs with no drop-list setting, so it leaves out no document of the committed store.
 The full check of every shard against its cleaned part is skipped, by the decision of 7 Dec 2026 ([#1546](https://github.com/theschoolofai/era-v5-lab/pull/1546)).
 Each worker already verifies its shards before the upload. The sample check covers one part per pack.
+The sample plan names each pack's first part id in sorted order, and the worker launcher refuses a plan made for another queue ([#1606](https://github.com/theschoolofai/era-v5-lab/pull/1606)).
+A retried part can leave an earlier attempt in the store. The checks read only the attempt that the done marker commits ([#1604](https://github.com/theschoolofai/era-v5-lab/pull/1604)).
 
 The rehearsals ran on small stores with earlier configurations. The stream rehearsal of 4 Dec 2026 ([#1405](https://github.com/theschoolofai/era-v5-lab/pull/1405)) ran with the earlier cleaner and with MinHash on.
 That is a different configuration from the run of record, which has MinHash off ([#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582)).
