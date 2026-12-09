@@ -23,12 +23,12 @@ file. Hub folder "test" becomes "heldout", the pipeline's name for it.
 
 The Hub file is read and the part written in batches of BATCH_ROWS rows, and the claim's sha256 is read in 1 MiB
 chunks, so memory stays flat whatever the file's size or row-group size (reading a whole 1.46 GB file peaked at 13 GB;
-Sourav's measurement, TSAI 5 Dec; mem_check_hub_to_part.py measures it). The part has a row group per batch; its rows
+a lead's measurement, TSAI 5 Dec; mem_check_hub_to_part.py measures it). The part has a row group per batch; its rows
 are the same as a whole-file read's.
 
 A batch is also capped by bytes: a file whose rows are long (its row groups hold more than BATCH_BYTES / BATCH_ROWS
 bytes per row, uncompressed) is read in fewer rows per batch, so a language with long documents does not raise the
-peak (46 KB documents: 2.3 GB at 9,000 rows per batch, 0.7 GB with the cap; Sourav measured 4.7 GB at 10,000 rows;
+peak (46 KB documents: 2.3 GB at 9,000 rows per batch, 0.7 GB with the cap; a lead measured 4.7 GB at 10,000 rows;
 mem_check_long_docs.py measures it). The cap uses the
 file's row-group sizes, read from its footer, before any row is read; files with short rows are unchanged.
 
