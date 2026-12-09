@@ -815,20 +815,45 @@ def _flush_disk_plans():
             tmp.unlink(missing_ok=True)
 
 
-PLAN_POLICY = "plan-v2"   # bump when split_row_groups changes: older cached plans are then a different key and are read again
+PLAN_POLICY = "plan-v3"   # bump when split_row_groups or the envelope changes: older cached plans are then a different key and are read again
 
 
-def _valid_plan(plan):
-    """A cached plan [(first, last, compressed_bytes, rows)] as tuples, or None when it is malformed (the footers are then read again)."""
+def _plan_envelope(plan):
+    """The disk form of a plan: the ranges plus what a truncated or shifted plan cannot match (row group count, total rows, total compressed bytes) and a digest of
+    all of it (V8-PF-001)."""
+    body = {"v": PLAN_POLICY, "ranges": [list(map(int, x)) for x in plan], "groups": int(plan[-1][1]) + 1, "rows": sum(int(x[3]) for x in plan),
+            "bytes": sum(int(x[2]) for x in plan)}
+    body["digest"] = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+    return body
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _valid_plan(entry):
+    """The plan [(first, last, compressed_bytes, rows)] of a cached envelope, or None when it cannot be proven whole (the footer is then read again): exact integer
+    fields, a first range that starts at row group 0, contiguous ranges with no gap or overlap, the last range ending at the recorded group count, rows and bytes
+    adding up to the recorded totals, and a matching digest. A legacy list entry has no envelope and is read again once."""
     try:
-        out = [tuple(int(v) for v in x) for x in plan]
-    except (TypeError, ValueError):
+        if not isinstance(entry, dict) or entry.get("v") != PLAN_POLICY:
+            return None
+        body = {k: entry[k] for k in ("v", "ranges", "groups", "rows", "bytes")}
+        if hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest() != entry.get("digest"):
+            return None
+        ranges = entry["ranges"]
+        if not ranges or not all(isinstance(x, list) and len(x) == 4 and all(_is_int(v) for v in x) for x in ranges):
+            return None
+        out = [tuple(x) for x in ranges]
+        if out[0][0] != 0 or any(x[1] < x[0] or x[2] < 0 or x[3] < 0 for x in out):
+            return None
+        if any(out[i][0] != out[i - 1][1] + 1 for i in range(1, len(out))):
+            return None
+        if not (_is_int(entry["groups"]) and out[-1][1] + 1 == entry["groups"] and sum(x[3] for x in out) == entry["rows"] and sum(x[2] for x in out) == entry["bytes"]):
+            return None
+        return out
+    except (KeyError, TypeError, ValueError):
         return None
-    if not out or any(len(x) != 4 or x[0] < 0 or x[1] < x[0] or x[2] < 0 or x[3] < 0 for x in out):
-        return None
-    if any(out[i][0] != out[i - 1][1] + 1 for i in range(1, len(out))):
-        return None
-    return out
 
 
 def _split_plan(r, split_bytes, footers, plans):
@@ -849,7 +874,7 @@ def _split_plan(r, split_bytes, footers, plans):
         else:
             plans[key] = split_row_groups(footers(url, int(r["bytes"])), split_bytes)
             if path and sha:
-                disk[dkey] = [list(x) for x in plans[key]]
+                disk[dkey] = _plan_envelope(plans[key])
                 _DISK[path][1] = True
     return plans[key] if len(plans[key]) > 1 else None
 
