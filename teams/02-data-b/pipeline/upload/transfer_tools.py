@@ -25,16 +25,41 @@ def sha_file(path):
     return h.hexdigest()
 
 
-# V7-LD-003: what a handoff carries besides the committed objects RESULT.json lists: the verification record, the frozen queue with its admission and request
-# records, the verify sample, the terminal state, the build log, kept logs and the done, allocation and state records of the store. One list, used by both
-# transfer hops (the box-side pull and the catalog), so no orphan attempt is carried by either.
-META_PREFIXES = ("RESULT.json", "queue_build.log", "logs_keep/", "corpus/shared/done/", "corpus/shared/allocation/", "corpus/shared/state/",
-                 "queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE")
+# V7-LD-003, V8-LD-003: what a handoff carries besides the committed objects RESULT.json lists. REQUIRED_FILES are exact names: each must exist (the transfer is refused
+# before any upload when one is missing) and only that exact name is taken, never a name that merely starts with it (STATE.old, queue.jsonl.orphan.bin). OPTIONAL_FILES
+# are exact names that may be absent. ALLOWED_DIRS are folders whose files are all taken; the store folders come from the store RESULT.json recorded (the shared or the
+# private route), so the private store's done, allocation and state records travel too. One definition, used by the first-hop rules and the catalog.
+REQUIRED_FILES = ("RESULT.json", "queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE")
+OPTIONAL_FILES = ("queue_build.log",)
+STORE_DIRS = ("done", "allocation", "state")
+DEFAULT_STORE = "corpus/shared"
+
+
+def store_of(result):
+    """The committed-store folder a RESULT.json records (relative, no .. and no absolute path), or the default shared one."""
+    try:
+        rel = json.load(open(result, encoding="utf-8")).get("store") or DEFAULT_STORE
+    except (OSError, ValueError, AttributeError):
+        rel = DEFAULT_STORE
+    if os.path.isabs(rel) or ".." in rel.split("/") or "\n" in rel or "\t" in rel:
+        sys.exit(f"transfer: RESULT.json records an unusable store folder {rel!r}")
+    return rel.rstrip("/")
+
+
+def allowed_dirs(store):
+    return ("logs_keep/",) + tuple(f"{store}/{d}/" for d in STORE_DIRS)
+
+
+def _glob_escape(name):
+    """An rsync filter pattern for exactly this name: * ? [ and backslash escaped. A control character or newline in a name is refused."""
+    if any(ord(c) < 32 or ord(c) == 127 for c in name):
+        sys.exit(f"transfer: a control character in the name {name!r}")
+    return "".join("\\" + c if c in "*?[\\" else c for c in name)
 
 
 def rsync_rules(result_json, out):
-    """Write rsync filter rules for the FIRST hop (box to recovery copy): include the committed files of RESULT.json and the META_PREFIXES, with their parent
-    folders, and exclude everything else. An orphan attempt or an unlisted sibling is never pulled."""
+    """Write rsync filter rules for the FIRST hop (box to recovery copy): include the committed files of RESULT.json, the exact required and optional files and the
+    allowed folders, with their parent folders, and exclude everything else. An orphan attempt or an unlisted sibling is never pulled; names are matched literally."""
     try:
         committed = [f["path"] for f in json.load(open(result_json, encoding="utf-8"))["files"]]
     except (OSError, ValueError, KeyError, TypeError):
@@ -45,23 +70,23 @@ def rsync_rules(result_json, out):
         if line not in seen:
             seen.add(line)
             rules.append(line)
-    for rel in committed:
-        parts = rel.split("/")
+
+    def parents(rel):
+        parts = rel.rstrip("/").split("/")
         for i in range(1, len(parts)):
-            add("+ /" + "/".join(parts[:i]) + "/")
-        add("+ /" + rel)
-    for pref in META_PREFIXES:
-        if pref.endswith("/"):
-            parts = pref.rstrip("/").split("/")
-            for i in range(1, len(parts)):
-                add("+ /" + "/".join(parts[:i]) + "/")
-            add("+ /" + pref + "***")
-        else:
-            add("+ /" + pref)
+            add("+ /" + "/".join(_glob_escape(x) for x in parts[:i]) + "/")
+    for rel in committed:
+        parents(rel)
+        add("+ /" + "/".join(_glob_escape(x) for x in rel.split("/")))
+    for name in REQUIRED_FILES + OPTIONAL_FILES:
+        add("+ /" + _glob_escape(name))
+    for d in allowed_dirs(store_of(result_json)):
+        parents(d)
+        add("+ /" + "/".join(_glob_escape(x) for x in d.rstrip("/").split("/")) + "/***")
     add("- *")
     with open(out, "w") as f:
         f.write("\n".join(rules) + "\n")
-    print(f"rules: {len(committed)} committed files, {len(META_PREFIXES)} metadata entries")
+    print(f"rules: {len(committed)} committed files, {len(REQUIRED_FILES) + len(OPTIONAL_FILES)} named files, {len(allowed_dirs(store_of(result_json)))} folders")
 
 
 def bind(root, run, lab_repo):
@@ -110,14 +135,18 @@ def catalog(root, out):
         committed = {f["path"] for f in json.load(open(os.path.join(root, "RESULT.json"), encoding="utf-8"))["files"]}
     except (OSError, ValueError, KeyError, TypeError):
         sys.exit("catalog: RESULT.json has no committed file list")
-    meta_prefixes = META_PREFIXES
+    missing = [n for n in REQUIRED_FILES if not os.path.isfile(os.path.join(root, n))]
+    if missing:
+        sys.exit(f"catalog: required recovery record(s) missing: {', '.join(missing)}; nothing is transferred")
+    dirs = allowed_dirs(store_of(os.path.join(root, "RESULT.json")))
+    exact = set(REQUIRED_FILES) | set(OPTIONAL_FILES)
     rows = []
     for d, _, names in os.walk(root):
         for n in names:
             rel = os.path.relpath(os.path.join(d, n), root)
             if rel == ".writable":
                 continue
-            if rel not in committed and not rel.startswith(meta_prefixes):
+            if rel not in committed and rel not in exact and not rel.startswith(dirs):
                 continue
             if "\t" in rel or "\n" in rel:
                 sys.exit(f"catalog: a tab or newline in the name {rel!r}")
