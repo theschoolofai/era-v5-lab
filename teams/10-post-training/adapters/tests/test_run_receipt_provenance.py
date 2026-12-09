@@ -100,7 +100,7 @@ def test_a_dirty_source_is_refused_for_a_table(tmp_path):
 def test_receipt_levels_must_match_the_csv_rows(tmp_path):
     out, receipt = raw_run(tmp_path)
     r = json.loads(receipt.read_text())
-    r["rows"][0]["evidence_level"] = "gpu"
+    r["rows"][0]["evidence_level"] = "real-checkpoint"
     receipt.write_text(json.dumps(r))
     with pytest.raises(ValueError, match="evidence_level"):
         bt.build(checklist(tmp_path), [out], receipts=True)
