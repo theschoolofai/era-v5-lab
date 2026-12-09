@@ -1431,3 +1431,32 @@ def test_t57_rollback_with_a_world_change_keeps_the_given_branch(env):
     latest = env.latest("rw")
     assert latest["branch"] == "rbw" and latest["path"].startswith("rbw/")
     assert env.store("rw").get_json(latest["path"] + "/MANIFEST.json")["world_size"] == 1
+
+
+def test_t58_restore_result_carries_the_active_rollback_record(env):
+    """Team 5's request on #1744: restore's result (restore.done) carries the active rollback record on the
+    explicit rollback, on the ordinary resume after it and on a fallback; None when there was no rollback."""
+    env.run("--run-id", "ri", "--steps", 20, "--interval-s", 0, "--step-sleep", 0.01, check=0)
+    env.run("--run-id", "ri", "--steps", 22, "--interval-s", 999, check=0)          # plain resume, no rollback
+    assert env.events_named("restore.done")[-1]["rollback"] is None
+    k = Checkpointer("ri", env.local, env.remote).commits()[1]["step"]
+    env.run("--run-id", "ri", "--steps", k + 10, "--from-step", k, "--branch", "rb1",
+            "--interval-s", 999, "--crash-at", k + 2, check=1)
+    explicit = env.events_named("restore.done")[-1]["rollback"]
+    assert explicit["from_step"] == k and explicit["branch"] == "rb1" and explicit["source_branch"] == "main"
+    env.run("--run-id", "ri", "--steps", k + 4, "--interval-s", 999, check=0)       # ordinary resume after it
+    assert env.events_named("restore.done")[-1]["rollback"] == explicit
+    env.store("ri").corrupt_for_test(f"{env.latest('ri')['path']}/__0_0.distcp")
+    env.run("--run-id", "ri", "--steps", k + 6, "--interval-s", 999, check=0)       # fallback
+    assert env.events_named("restore.done")[-1]["rollback"] == explicit
+
+
+@needs(2)
+def test_t59_rollback_record_is_the_same_on_every_rank(env, tmp_path):
+    """The rollback record comes from rank 0 (broadcast), so every rank returns the same one."""
+    env.run("--run-id", "rk", "--steps", 12, "--interval-s", 0, "--step-sleep", 0.01, world=2, check=0)
+    k = Checkpointer("rk", env.local, env.remote).commits()[1]["step"]
+    env.run("--run-id", "rk", "--steps", k + 2, "--from-step", k, "--branch", "rb2", "--interval-s", 999,
+            world=2, check=0, env_extra={"V5_TEST_DUMP_RESTORE": str(tmp_path)})
+    dumps = [json.loads(p.read_text()) for p in sorted(tmp_path.glob("restore_rank*.json"))]
+    assert len(dumps) == 2 and dumps[0]["rollback"] == dumps[1]["rollback"] and dumps[0]["rollback"]["branch"] == "rb2"

@@ -896,7 +896,8 @@ class Checkpointer:
         records the rollback in latest.json (the restored commit, the new branch and a "rollback" record),
         written only if latest.json is still this attempt's claim. So an attempt that dies before its first
         save is resumed from the rollback, not from the abandoned commits, and later fallbacks never return
-        to them (ckpt/candidates.py). Every later commit carries the record forward.
+        to them (ckpt/candidates.py). Every later commit carries the record forward. The returned dict's
+        "rollback" is the active record (None if there is none) on every restore, identical on every rank.
 
         Branch after a restore: new_branch when given, used exactly as given: no "-resharded-wN" suffix
         even when the world size changed (Team 7 decision on #1694; the change stays visible in restore.done
@@ -907,7 +908,7 @@ class Checkpointer:
         """
         check_pins(env_manifest(self.config_path, self.code_paths))  # before the claim: a refusal changes nothing
         self.claim()             # before reading anything: from here on an older attempt cannot commit
-        latest = None if from_step is not None else self._latest()
+        latest = None if from_step is not None else broadcast_obj(self._latest())  # one reading for all ranks
         rollback = (latest or {}).get("rollback") if from_step is None else None
         cands = self.candidates(from_step, latest=latest)
         if not cands:
@@ -932,7 +933,9 @@ class Checkpointer:
                 self._rollback = rollback
                 if from_step is not None:
                     self._record_rollback(c)
-                    info["rollback"] = self._rollback
+                # The active rollback record (None if none), on every restore and the same on every rank:
+                # an explicit rollback, the ordinary resume after it and any fallback (Team 5 on #1744).
+                info["rollback"] = dict(self._rollback) if self._rollback else None
                 if rank() == 0:
                     emit("restore.done", **info)
                 return info
@@ -951,8 +954,8 @@ class Checkpointer:
         every rank after the restore: all_true waits until every rank got here, then rank 0 writes, only if
         latest.json is still the version this attempt's claim wrote. A newer attempt's claim wins: FencedError."""
         all_true(True)
-        record = {"from_step": c["step"], "source_branch": c["branch"], "source_path": c["path"],
-                  "branch": self.branch, "epoch": self.epoch, "at": time.time()}
+        record = broadcast_obj({"from_step": c["step"], "source_branch": c["branch"], "source_path": c["path"],
+                                "branch": self.branch, "epoch": self.epoch, "at": time.time()})
         err = None
         if rank() == 0:
             st = self.store
