@@ -78,7 +78,7 @@ def _contract():
 
 
 def _load_shard_ids(shards_path, art, split="validation", manifest_list=None, allow_flat=False, dictionary_sha=None,
-                    encoder_sha=None):
+                    encoder_sha=None, eval_profile=None, checkpoint=None, legacy_profile=False):
     """Read production-encoded document token ids from Team 1's shard format (same as val_bpb.py --shards).
 
     The manifests come from the committed store or the pinned list (a flat folder only with allow_flat), and each is bound to
@@ -98,8 +98,8 @@ def _load_shard_ids(shards_path, art, split="validation", manifest_list=None, al
     if not manifests:
         raise SystemExit(f"no {split} shard manifests under {shards_path}")
     try:
-        profile = sc.Profile(art.tokenizer_sha, eos_id=getattr(art, "eos_id", None), vocab=len(art.lengths), dictionary_sha=dictionary_sha,
-                             encoder_sha=encoder_sha, fixture=allow_flat)
+        profile, profile_source = sc.resolve_profile(art, dictionary_sha, encoder_sha, eval_profile=eval_profile, checkpoint=checkpoint,
+                                                     fixture=allow_flat, legacy=legacy_profile)
     except sc.ShardContractError as e:
         raise SystemExit(f"shard set refused: {e}")
 
@@ -135,7 +135,7 @@ def _load_shard_ids(shards_path, art, split="validation", manifest_list=None, al
                                  f"{docs['n_bytes'][i]}")
             records.append((str(docs["doc_id"][i]), text_ids, int(docs["n_raw_bytes"][i])))
         manifest_hashes.append(_sha256(mpath))
-    return records, manifest_hashes, {**catalog.identity(), "profile": profile.identity()}
+    return records, manifest_hashes, {**catalog.identity(), "profile": profile.identity(), "profile_source": profile_source}
 
 
 def _load_jsonl_ids(ids_path, docs):
@@ -167,7 +167,7 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
                     config_path=None, tokenizer_path=None, table_path=None, encode=None,
                     duplicate_rows=None, pos_dim=None, ids_path=None, shards_path=None,
                     split="validation", manifest_list=None, allow_flat_shards=False, dictionary_sha256=None,
-                    encoder_sha256=None, heldout_subset=False, positional_fixture=False):
+                    encoder_sha256=None, heldout_subset=False, positional_fixture=False, eval_profile=None, legacy_eval_profile=False):
     """Recompute the held-out bpb from the definition, per slice and pooled.
 
     No Team 5 evaluation code is imported. The slice assignment comes from `sources_path`, the same
@@ -220,7 +220,7 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
     if shards_path is not None:
         shard_records, _, shard_catalog = _load_shard_ids(
             shards_path, art, split=split, manifest_list=manifest_list, allow_flat=allow_flat_shards,
-            dictionary_sha=dictionary_sha256, encoder_sha=encoder_sha256)
+            dictionary_sha=dictionary_sha256, encoder_sha=encoder_sha256, eval_profile=eval_profile, checkpoint=ckpt_path, legacy_profile=legacy_eval_profile)
         by_id = {doc_id: (ids, n_raw) for doc_id, ids, n_raw in shard_records}
         if len(by_id) != len(shard_records):
             raise SystemExit(f"{shards_path}: a document id appears twice among the shards; refusing")
@@ -368,6 +368,8 @@ def main():
                     help="with --shards: shard split to score (default: validation)")
     ap.add_argument("--manifest-list", type=Path, default=None,
                     help="with --shards: a JSON list of {path, sha256}; exactly these manifests are scored")
+    ap.add_argument("--eval-profile", type=Path, default=None, help="with --shards: the eval profile pinned for this checkpoint (val_bpb/shard_contract.py make-profile)")
+    ap.add_argument("--legacy-eval-profile", action="store_true", help="with --shards: a historical checkpoint without an eval profile (recorded as legacy-unbound)")
     ap.add_argument("--heldout-subset", action="store_true", help="with --shards and --heldout: score only the ids the held-out file lists (otherwise it must list every shard document)")
     ap.add_argument("--positional-fixture", action="store_true", help="with --shards and --heldout without ids: pair by position (a labeled fixture mode)")
     ap.add_argument("--allow-flat-shards", action="store_true",
@@ -394,7 +396,8 @@ def main():
                            ids_path=args.ids, shards_path=args.shards, split=args.split,
                            manifest_list=args.manifest_list, allow_flat_shards=args.allow_flat_shards,
                            dictionary_sha256=args.dictionary_sha256, encoder_sha256=args.encoder_sha256,
-                           heldout_subset=args.heldout_subset, positional_fixture=args.positional_fixture)
+                           heldout_subset=args.heldout_subset, positional_fixture=args.positional_fixture,
+                           eval_profile=args.eval_profile, legacy_eval_profile=args.legacy_eval_profile)
 
     trainer_bpb = trainer["val/bpb"]
     rel = abs(trainer_bpb - mine["bpb"]) / abs(trainer_bpb)
