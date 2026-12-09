@@ -1401,16 +1401,23 @@ def main() -> int:
     ap.add_argument("--init-pin", action="store_true", help="create protocol_pin.json when it is missing (explicit; verification never writes)")
     ap.add_argument("--audit-out", help="write the rendered audit samples to this path")
     ap.add_argument("--archive-sha256", default=None, help="sha256 of the source archive this tree was extracted from (recorded in the receipt)")
+    ap.add_argument("--source-commit", default=None, help="the 40-hex commit the extracted source tree was made from (only with --archive-sha256: an extracted archive has no .git)")
+    ap.add_argument("--source-tree", default=None, help="the 40-hex tree id of that commit (with --source-commit)")
     ap.add_argument("--receipt", default=None, help="write a JSON receipt of this run (rows with level and linked proof, counts, flags, source commit)")
     ap.add_argument("--out", default=None, help="write the table here (default: print only; nothing is written into the repository)")
     a = ap.parse_args()
     ARGS.shards = a.shards
     ARGS.dict_dir, ARGS.encoder, ARGS.init_pin, ARGS.audit_out = a.dict_dir, a.encoder, a.init_pin, a.audit_out
     ARGS.loader_config = a.loader_config
+    identity = {}
+    if a.source_commit or a.source_tree:
+        if not a.archive_sha256 or not (a.source_commit and a.source_tree):
+            ap.error("--source-commit and --source-tree go together and need --archive-sha256 (an extracted archive; a git checkout names itself)")
+        identity = {"commit": a.source_commit, "tree": a.source_tree, "dirty": False}   # a freshly extracted archive has no local changes
     while True:
         rows = run_once()
         write_outputs(rows, a.out, a.receipt, {"shards": a.shards, "loader_config": a.loader_config, "dict_dir": a.dict_dir, "encoder": a.encoder},
-                      archive_sha256=a.archive_sha256)
+                      archive_sha256=a.archive_sha256, **identity)
         c = {k: v for k, v in counts_of(rows).items() if k != "total"}
         print(time.strftime("%H:%M:%S"), json.dumps(c), flush=True)
         for r in rows:

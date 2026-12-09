@@ -110,3 +110,13 @@ def test_without_receipts_the_historical_build_is_unchanged(tmp_path):
     out, receipt = raw_run(tmp_path)
     receipt.unlink()
     assert {r["check_id"]: r["status"] for r in bt.build(checklist(tmp_path), [out])} == {"SFT-01": "PASS", "TOK-02": "PASS"}
+
+
+def test_v7_an_archive_run_names_its_commit_and_tree_and_refuses_half_an_identity(tmp_path):
+    import subprocess
+    import sys
+    base = [sys.executable, str(pathlib.Path(__file__).resolve().parents[1] / "run_checks.py")]
+    half = subprocess.run([*base, "--source-commit", "a" * 40], capture_output=True, text=True)
+    assert half.returncode == 2 and "go together" in half.stderr
+    alone = subprocess.run([*base, "--source-commit", "a" * 40, "--source-tree", "b" * 40], capture_output=True, text=True)
+    assert alone.returncode == 2 and "--archive-sha256" in alone.stderr
