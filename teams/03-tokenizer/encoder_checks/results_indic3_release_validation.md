@@ -4,13 +4,13 @@
 was not provided, and these checks cover only p1536 (see section 6).
 
 Release under test: `indic3_share/`, which unpacks `indic3_dictionary_encoder_bytetable.tar`. CPU only, run on
-9 Dec 2026 from branch `G3/nrs/tokeniserreview` at `6ed977c8` (upstream main). macOS arm64 with Python 3.9.6,
+9 Dec 2026 from a review branch at `6ed977c8` (upstream main). macOS arm64 with Python 3.9.6,
 tokenizers 0.22.2, numpy 2.0.2 and pyarrow 21.0.0. Encoder v2 ran unchanged in a `debian:bookworm-slim` linux/amd64
 container (Docker 29.8.1).
 
 ## 1. Branch
 
-The branch is `G3/nrs/tokeniserreview`. It was fast-forwarded to `upstream/main` `6ed977c8` (theschoolofai). The
+The work was done on a review branch. It was fast-forwarded to `upstream/main` `6ed977c8` (theschoolofai). The
 fork's `origin/main` was stale, at #435. Nothing was committed to `main`.
 
 ## 2. Existing validation architecture
