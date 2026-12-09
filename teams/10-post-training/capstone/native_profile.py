@@ -86,6 +86,23 @@ def validate_workload(w, raw: dict) -> str:
     return workload_digest(w)
 
 
+def controls_from_train(train: dict) -> dict:
+    """The performance controls a run's train config sets, limited to the allowlist (anything else it sets changes the work and is not a control)."""
+    return {k: train[k] for k in ALLOWED_CONTROLS if k in train}
+
+
+def profile_extras(workload_path, train: dict) -> dict:
+    """The fields a profile needs to be compared as matched work: the workload contract from its committed file (absent: the profile has none and can
+    only be compared exploratorily) and the run's own controls. An unreadable or invalid workload file is refused, never skipped."""
+    out = {"controls": controls_from_train(train)}
+    if workload_path is not None:
+        try:
+            out["workload"] = json.loads(Path(workload_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ProfileError(f"the workload file {workload_path} is not readable JSON: {exc}") from None
+    return out
+
+
 def work_counters(raw: dict) -> dict:
     """The optional trainer counters: optimizer steps, rollout rounds, unique target tokens and learner target exposures (every optimizer pass over a
     target). All or none; they must agree with each other and with `updates`, so a repeated-epoch run cannot be reported as one update per round."""
