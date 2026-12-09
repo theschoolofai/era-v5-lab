@@ -28,7 +28,7 @@ from week2.model import LanguageModel
 from week2.evaluation import evaluate, token_nll
 from week2.optim import Optimizers, build_optimizer, describe, lr_scale, router_on_adamw, saved_router_optimizer, set_lr_scale
 from week2 import tst as tst_mod
-from week2.team7_checkpoints import CheckpointProgress, write_native_checkpoint
+from week2.team7_checkpoints import CheckpointProgress, restored_rollback_events, write_native_checkpoint
 from week2.precommit import claim_for_start
 from week2.attempt import attempt_record, new_attempt_id
 from week2 import mixture_source
@@ -1063,13 +1063,12 @@ def main():
             model.start_route_sampling(end - start, start)
         if len(trace) != completed or len(ntp_trace) != completed or any(row["step"] > completed for row in rows):
             checkpoint_exit(EXIT_FATAL, "CheckpointError", "G5 checkpoint history does not match its committed step")
-        rollback_events = list(history.get("rollback_events", []))
-        if rollback_requested:
-            rollback_events.append({
-                "from_path": info["from_path"], "step": completed, "tokens": tokens,
-                "branch": checkpointer.branch,
-                "replay_guaranteed": False,
-            })
+        try:
+            rollback_events = restored_rollback_events(
+                history.get("rollback_events", []), info, explicit=rollback_requested,
+            )
+        except ValueError as error:
+            checkpoint_exit(EXIT_FATAL, "CheckpointError", str(error))
         manifest["team7_checkpoint"].update({"branch": checkpointer.branch, "restore": info})
         manifest["rollback_events"] = rollback_events
         (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
