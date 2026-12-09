@@ -147,5 +147,5 @@ def test_a_comparison_of_unequal_accepted_work_is_labelled_not_a_whole_job_speed
                               optimizer_steps=3, rollout_rounds=3))
     assert np_.compare_profiles(a, c)["same_work"] is True
     with pytest.raises(np_.ProfileError, match="model|device|verifier"):
-        np_.compare_profiles(a, np_.build_profile(raw(device="gpu", updates=3, accepted_target_tokens=1280, unique_target_tokens=1280,
+        np_.compare_profiles(a, np_.build_profile(raw(device="accelerator", updates=3, accepted_target_tokens=1280, unique_target_tokens=1280,
                                                       learner_target_exposures=1280, optimizer_steps=3, rollout_rounds=3)))
