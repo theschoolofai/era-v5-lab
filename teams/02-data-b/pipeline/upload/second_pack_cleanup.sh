@@ -136,13 +136,23 @@ _prune_one() {  # _prune_one RUN_DIR -> 0 when pruned, 1 when skipped under the 
 
 cleanup_run() {  # cleanup_run RC WORK_ROOT QUEUE_ALL OUT_BASE
   local rc=$1 work=$2 queue_all=$3 out_base=${4%/} keep=${KEEP_FAILED_RUNS:-2} ttl=${RETENTION_SECS:-604800} maxkb=${MAX_FAILED_KB:-209715200}
-  if ! _may_mutate "$out_base"; then log "refused: this process does not own $out_base (its lease belongs to another run); nothing deleted, no state written"; return 1; fi
+  # V5-PK-007: the ownership check and the mutation are ONE critical section under the run lock. A caller with no lease token (the compatibility path)
+  # passed `! lease_live` and then deleted; a run that acquired in between lost its work. Now an acquirer cannot enter until the check, the move-aside
+  # and the state write are done; the slow delete of the moved-aside copy holds no lock and touches nothing the new run can see.
+  if ! _run_lock "$out_base"; then log "refused: could not take the run lock of $out_base; nothing deleted, no state written"; return 1; fi
+  if ! _may_mutate "$out_base"; then _run_unlock "$out_base"; log "refused: this process does not own $out_base (its lease belongs to another run); nothing deleted, no state written"; return 1; fi
   if [ "$rc" -eq 0 ]; then
-    rm -rf "$work" "$queue_all"
+    local aside="$out_base/.cleaning.$$"
+    mkdir -p "$aside"
+    [ -e "$work" ] && mv "$work" "$aside/work" 2>/dev/null || true
+    [ -e "$queue_all" ] && mv "$queue_all" "$aside/queue_all" 2>/dev/null || true
     _write_state "$out_base" done 0; RUN_LEASE_DIR=${RUN_LEASE_DIR:-$out_base}; _release_lease
+    _run_unlock "$out_base"
+    rm -rf "$aside"
     return 0
   fi
   _write_state "$out_base" failed "$rc"; RUN_LEASE_DIR=${RUN_LEASE_DIR:-$out_base}; _release_lease
+  _run_unlock "$out_base"
   log "exit code $rc: kept $work and $queue_all for recovery (bounded: $keep failed runs, $((maxkb / 1024 / 1024)) GB, retention ${ttl}s)"
   local runs_dir; runs_dir=$(dirname "$out_base")
   local d n=0 now total_kb=0 kb; now=$(_now)
