@@ -158,4 +158,4 @@ Most of them import held-back code, such as `train_week2.py`, `week2/model.py` o
 
 When a kept package is there, the check also looks for each module under it that the import names, such as `models.gpt`. Before 9 Dec 2026 it looked only at the package, so the old count of 159 left out such files.
 
-Performance keeps three files of `perfkit`: `__init__.py`, `regions.py` and `timer.py`. The eight runtime files in `models` and `kernels` that import `perfkit` need only these ([#1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7544146852)). TSAI decides whether the rest of `perfkit`, the benchmark harness, goes in.
+Performance keeps three files of `perfkit`: `__init__.py`, `regions.py` and `timer.py`. Nine runtime files in `models` and `kernels` import `perfkit`. The eight that go in need only these ([#1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7544146852)). The ninth, `models/gpt.py`, is held back until TSAI decides. TSAI decides whether the rest of `perfkit`, the benchmark harness, goes in.
