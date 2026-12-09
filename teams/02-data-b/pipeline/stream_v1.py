@@ -1574,6 +1574,8 @@ def watch():
         if not alive():
             os._exit(0)
 threading.Thread(target=watch, daemon=True).start()
+sys.stdout.write("ready\\n")      # V8-LD-001: the worker waits for this line before it trusts the guardian
+sys.stdout.flush()
 data = sys.stdin.buffer.read()
 # V4-LD-001: a normal end ("done"), a timeout and the loss of the worker all end the same way: every member of the stage's group AND session still
 # alive is ended (TERM, then KILL), and only when none is left does the guardian leave. "done" is not proof that no descendant remains.
@@ -1636,11 +1638,28 @@ def end_owned(pgid, grace=STAGE_GRACE_S):
             time.sleep(0.05)
 
 
+GUARDIAN_READY_S = 15.0   # how long a new guardian may take to say it is ready
+
+
+class GuardianLost(RuntimeError):
+    """The guardian of a live stage ended before the stage did: nothing supervises the stage any more."""
+
+
 def _start_guardian(pgid, grace):
-    """The guardian of a stage's process group (see _GUARDIAN_SRC); the returned Popen's stdin is the worker's end of the pipe."""
+    """The guardian of a stage's process group (see _GUARDIAN_SRC); the returned Popen's stdin is the worker's end of the pipe. V8-LD-001: it is returned only
+    after it has said "ready" (bounded wait); one that exits or stays silent is ended and an OSError is raised, and the caller ends the stage."""
     g = subprocess.Popen([sys.executable, "-I", "-c", _GUARDIAN_SRC, str(pgid), str(grace), GUARDIAN_MARK], stdin=subprocess.PIPE,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
     g.grace = float(grace)
+    line = []
+    reader = threading.Thread(target=lambda: line.append(g.stdout.readline()), daemon=True)
+    reader.start()
+    reader.join(GUARDIAN_READY_S)
+    if not line or line[0].strip() != b"ready":
+        with contextlib.suppress(Exception):
+            g.kill()
+            g.wait(timeout=5)
+        raise OSError(f"the guardian of group {pgid} did not become ready (exit {g.poll()})")
     return g
 
 
@@ -1734,6 +1753,10 @@ def run_stage_process(cmd, log_path, out, env, deadline_s, stall_s, name="stage"
                     return proc.wait(timeout=poll)
                 except subprocess.TimeoutExpired:
                     pass
+                if guardian.poll() is not None:   # V8-LD-001: the guardian died while the stage is live: nothing supervises it. End it and fail.
+                    end_owned(pgid, grace=min(grace, 2))
+                    proc.wait()
+                    raise GuardianLost(f"stage {name}: its guardian ended (exit {guardian.returncode}) before the stage; the stage and its descendants were ended")
                 now_ = time.monotonic()
                 if now_ >= next_probe:
                     next_probe = now_ + max(min(stall_s / 4, 5.0), poll)
