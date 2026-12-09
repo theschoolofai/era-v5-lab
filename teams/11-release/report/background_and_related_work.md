@@ -30,22 +30,21 @@ The trials used [Apache Parquet](https://parquet.apache.org/docs/file-format/) f
 
 #### Cleaning and normalisation
 
-Most public sources in this corpus were filtered by their publishers before release.
+Their publishers filtered most public sources in this corpus before release.
 Data A's cleaner repairs the defects that remain, rather than filtering the sources again.
 Each rule targets one defect, and it fixes a line, rewrites a span or drops a document.
-Each rule runs only on the sources where its defect was seen.
-[C4](https://arxiv.org/abs/1910.10683) used heuristic rules at the line level and the page level.
+Each rule runs only on the sources where readers saw its defect, except the e-mail and key rules, which run on every source.
+[C4](https://arxiv.org/abs/1910.10683) (the Colossal Clean Crawled Corpus) used heuristic rules at the line level and the page level.
 It removed lines with the word "Javascript", and pages with the placeholder text "lorem ipsum".
 
 The character rules follow published standards and tools.
 They remove invisible format characters, such as byte order marks, zero width spaces and direction marks.
-The Unicode Character Database defines this category ([UAX #44](https://www.unicode.org/reports/tr44/)).
-On the English web sources, the cleaner puts text in the NFC normal form defined in [UAX #15](https://www.unicode.org/reports/tr15/).
+The Unicode Character Database defines this category ([Unicode Standard Annex (UAX) #44](https://www.unicode.org/reports/tr44/)).
+For Unicode normalisation, the cleaner uses NFC, the composed normal form defined in [UAX #15](https://www.unicode.org/reports/tr15/).
 Data A's rules use no other normal form.
-The cleaner leaves the other Data A sources in their stored form.
 On the English web and math sources, the cleaner repairs mojibake, text decoded with the wrong character encoding.
-It uses [ftfy](https://doi.org/10.5281/zenodo.2591652) on the English web sources, and decodes the broken byte sequences again on both.
-On the English web sources, HTML entities are decoded with [Python's `html.unescape`](https://docs.python.org/3/library/html.html), which follows the [HTML named character references](https://html.spec.whatwg.org/multipage/named-characters.html).
+It uses the [ftfy](https://doi.org/10.5281/zenodo.2591652) library on the English web sources, and decodes the broken byte sequences again on both.
+On the English web sources, the cleaner decodes HTML entities with [Python's `html.unescape`](https://docs.python.org/3/library/html.html), which follows the [HTML named character references](https://html.spec.whatwg.org/multipage/named-characters.html).
 
 Web pages also carry residue from their templates.
 [C4](https://arxiv.org/abs/1910.10683) removed lines with boilerplate policy notices, such as cookie and privacy policy lines.
@@ -74,10 +73,11 @@ It removes no document for personal data.
 
 The cleaning method also has steps of its own.
 [Quality at a Glance](https://arxiv.org/abs/2103.12028) audited web corpora by having people read random samples of each one.
-Data A's readers also read samples of each source, and each rule answers a defect they found.
+Data A's readers also read samples of each source in the reading rounds, and each rule answers a defect they found.
 [Documenting Large Webtext Corpora](https://arxiv.org/abs/2104.08758) found that a word blocklist in C4 removed text from and about some groups more often.
-Before a rule runs, it is checked on hand-labelled gold sets for damage to valid text.
-The cleaner is generated from a single rule sheet, and each run records the cleaner's hash.
+Data A checks each rule for damage to valid text on gold sets, samples of documents that readers labelled by hand.
+Each rule in the cleaner comes from a card in Data A's rule sheet, which records the rule's evidence and scope.
+Each run records the cleaner's hash.
 
 #### Exact and near-duplicate detection
 
