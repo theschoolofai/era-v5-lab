@@ -15,16 +15,16 @@ The public repository is built from the lab repository, `era-v5-lab`, branch `ma
 
 ## What is taken and what is left out
 
-The counts are from main `e1beda17`.
+The counts are from main `5f0d2a99`.
 
 | Group | Files | Where the reason is |
 |---|---:|---|
-| Taken: the paths in `layout.json` | 4,022 | What each team folder becomes, below |
+| Taken: the paths in `layout.json` | 4,028 | What each team folder becomes, below |
 | Left out: a hardware name | 40 | `left_out` in `layout.json`, and What stays out for now, below |
-| Left out: held back until TSAI decides | 92 | The same |
+| Left out: held back until TSAI decides | 108 | The same |
 | Left out: a person's name | 35 | The same |
-| Left out: not needed, as the owner team says | 45 | The same |
-| Not on the take list | the rest of the 11,019 files in `teams/` | They stay in the lab repository |
+| Left out: not needed, as the owner team says | 46 | The same |
+| Not on the take list | the rest of the 11,042 files in `teams/` | They stay in the lab repository |
 
 The paths outside `teams/` stay in the lab repository:
 
@@ -50,7 +50,7 @@ The paths outside `teams/` stay in the lab repository:
 | `01-data-a` | Cleaning, duplicate removal and the shard writer | `pipeline`, `spec_v1`, `spec_v1_1`, `spec_v1_3`, `spec_v1_4`, `spec_v1_5`, `dedup`, `shards`, `tests`, `mix`, `supply`, `quality`, `harmtest`, `rules`, `data_kinds`, and five tools |
 | `02-data-b` | Indian-language rules and the share of each language | `indic_rules`, `mix`, `romanised`, `filters`, `audit`, `supply`, `quality`, `waste`, `pipeline`, `registry` |
 | `03-tokenizer` | The frozen tokenizer and its checks | `release`, `harness`, `train`, `v0`, `v1`, `jobs`, `results`, `counts`, `COMPARE.md` |
-| `04-ke2` | The output head with its tests, and the converter of .txt sources | `src`, `tests`, `fixtures`, `handoff/kas_v2_fold`, `txt_pieces` |
+| `04-ke2` | The output head with its tests, the converter of .txt sources, the raw-bytes study and the records that the tests check | `src`, `tests`, `fixtures`, `handoff/kas_v2_fold`, `txt_pieces`, `raw_bytes`, `output_shape.md`, `results/bf16`, `results/collisions_summary.csv`, `results/decode_ref/summary.json`, `results/proof_checks.json` |
 | `05-architecture` | The model configuration and the training code | `configs`, `harness`, `tests` |
 | `06-performance` | The loader and the fast training parts with their tests | `dataio`, `models`, `kernels`, `correctness`, and one job script |
 | `07-infrastructure` | Checkpoints, job queue and health checks | `ckpt`, `common`, `queue`, `health`, `launch`, `slurm`, `metrics`, `adr`, `jobs/restore_test` |
@@ -73,7 +73,7 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 
 The checker also finds a short GPU name without a word such as GPU next to it. 15 files use the same short word for a test or a task. `layout.json` lists them under `short_words`, and the checker still looks for every other hardware name in them.
 
-Two files of KE2 came back on 9 Dec 2026, because KE2 now writes the hardware type only ([#1734](https://github.com/theschoolofai/era-v5-lab/pull/1734)). The third, `src/arch/screen_arch.py`, gives details of the model design, so it is held back until TSAI decides ([TSAI review](https://github.com/theschoolofai/era-v5-lab/pull/1754#issuecomment-7556150607)). The head rule does not catch it. On the same day, [#1746](https://github.com/theschoolofai/era-v5-lab/pull/1746) brought three Post-training files that use the head, so `layout.json` holds them back. So 92 files are held back in all.
+Two files of KE2 came back on 9 Dec 2026, because KE2 now writes the hardware type only ([#1734](https://github.com/theschoolofai/era-v5-lab/pull/1734)). The third, `src/arch/screen_arch.py`, gives details of the model design, so it is held back until TSAI decides ([TSAI review](https://github.com/theschoolofai/era-v5-lab/pull/1754#issuecomment-7556150607)). The head rule does not catch it. On the same day, [#1746](https://github.com/theschoolofai/era-v5-lab/pull/1746) brought three Post-training files that use the head, so `layout.json` holds them back. KE2's answer on #1700 holds back 16 more files that use code waiting for TSAI's decision ([comment on #1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7561583082)). So 108 files are held back in all.
 
 `layout.json` lists each file. A new file that breaks a rule makes the checker fail until it is fixed or listed. The second rule also holds back code that only uses the head, such as `train_week2.py`. So the public repository does not train a model before the decision. TSAI may narrow the rule in `layout.json`.
 
@@ -141,15 +141,15 @@ The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each
 
 The first three pass in full on main, so they need files that stay out. They join the smoke tests when those files come in.
 
-On main `e1beda17`, 239 kept Python files import a module that stays out:
+On main `5f0d2a99`, 224 kept Python files import a module that stays out:
 
 | Team folder | Files |
 |---|---:|
 | `10-post-training` | 98 |
 | `05-architecture` | 68 |
 | `06-performance` | 31 |
-| `04-ke2` | 22 |
 | `09-evaluation` | 8 |
+| `04-ke2` | 7 |
 | `12-quantization` | 4 |
 | `02-data-b` | 3 |
 | `01-data-a` | 2 |
@@ -161,3 +161,5 @@ Most of them import held-back code, such as `train_week2.py`, `week2/model.py`, 
 When a kept package is there, the check also looks for each module under it that the import names, such as `models.gpt`. Before 9 Dec 2026 it looked only at the package, so the old count of 159 left out such files.
 
 Performance keeps three files of `perfkit`: `__init__.py`, `regions.py` and `timer.py`. Nine runtime files in `models` and `kernels` import `perfkit`. The eight that go in need only these ([#1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7544146852)). The ninth, `models/gpt.py`, is held back until TSAI decides. TSAI decides whether the rest of `perfkit`, the benchmark harness, goes in.
+
+KE2 answered for each of its files ([comment on #1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7561583082)). `src/bench_arch_step.py` goes in as it is, because its `v5` is the review checkout given with `--review-root`, not a lab module.
