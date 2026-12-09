@@ -1,4 +1,6 @@
-# G5 rollback recovery integration: draft follow-up
+# G5 rollback recovery integration
+
+Current status (9 December 2026): rebased onto main `90a51169` with #1744 and #1755 merged. The focused rerun passes; the ready-for-review conditions requested by TSAI are met. Historical findings and intermediate dependency states below are retained for traceability. The logger hold and pending G5/G8 reviews remain.
 
 Checked on 9 December 2026 with local main `bbf49f7c` (includes merged #1694), combined in an isolated checkout with #1744 head `8fee2f2a5ac889f2d361b675e9aecd78260885ca`. Runtime: Windows, Python 3.10, PyTorch 2.14.1+cpu, one CPU process. No GPU, distributed, Slurm, live ClickHouse or production validation is claimed.
 
@@ -58,3 +60,9 @@ All five recovery cases now pass with the published interface, including the sub
 Explicit rollback step/token values are equivalent to the previous code: immediately after restore, `completed = info["step"]` and `tokens = info["tokens"]`, before the event is created. Existing AdamW/Muon rollback integration tests compare the source path and event token count to restored history. No extra trainer change was required for this review point.
 
 Runtime remains Windows, one CPU process, PyTorch 2.14.1+cpu. GPU/distributed/S3/Slurm/live ClickHouse paths and production acceptance were not tested. G7's separate multi-rank tests are reported on #1755, not claimed as our local result. No compatibility bypass or change to the agreed rollout boundary is introduced.
+
+## Rebased merged-main validation — 9 December 2026
+
+Rebased code `6b0f20eece8af4acad8061f9948b73ad6ec74e92` on merged main `90a51169723f6ba3ef0f992d453798145929cce5`: **74 passed, 2 skipped, 40 warnings, 36 subtests passed in 114.96s (0:01:54)**, no failures. Both skips are CUDA-only. Same focused helper/recovery, existing G5 checkpoint/attempt/rollback, G7 monitoring and G8 adapter files as the actual-interface run above, including the G9 metadata handoff. All five recovery cases pass. No separately applied G7 changes or prototype is present.
+
+This supersedes the pre-merge dependency state: #1755 is now in main. Following TSAI's request on #1750, the dependency and rerun conditions for ready-for-review are met. Permanent quality exclusion, the logger hold, the strict source-hash rollout boundary and the remaining G5/G8 review requests are unchanged. This one-CPU-process validation does not establish GPU, distributed or production acceptance.
