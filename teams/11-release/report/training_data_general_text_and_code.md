@@ -30,7 +30,56 @@ The list of sources, revisions and subsets admitted for the main run is [text: w
 
 ### Cleaning and quality validation
 
-[text: waiting for Data A]
+Each streamed part is cleaned with the cleaner that the run of record pins, cleaner v1.5.
+Cleaner v1.5 disabled rules after the harm audit.
+The clean stage refuses a cleaner whose hash differs from the pin, and a part from a source the cleaner does not support.
+The streamed stages apply no quality score filter.
+
+Unicode normalisation happens in the cleaner and again in the tokenizer.
+The cleaner puts the English web sources in the NFC normal form.
+It leaves the other general text and code sources in their stored form.
+The tokenizer's normaliser, which also applies NFC, runs at encoding, as Tokenisation and sharding describes.
+
+The English web sources were selected by their publishers with quality classifiers, and some also with heuristic rules ([FineWeb-Edu](https://arxiv.org/abs/2406.17557), [DataComp-LM](https://arxiv.org/abs/2406.11794), [Nemotron-CC](https://arxiv.org/abs/2412.02595)).
+The math web sources were selected with math classifiers and re-extracted with their formulas kept ([FineMath](https://arxiv.org/abs/2502.02737), [MegaMath](https://arxiv.org/abs/2504.02807)).
+Within the cleaner, drop rules remove whole documents, each on the sources where its defect was found.
+Across the sources, they remove truncated or joined documents and keyword or link lists.
+On code sources, they also remove minified or generated files and files with embedded data blobs.
+On math and science sources, they remove pages made for search traffic, and documents whose content was lost in extraction.
+Other drop rules target machine-spun web text, blank science forms and synthetic rewrites that got facts wrong.
+Sources added after the reading rounds get only the shared e-mail and key rules.
+
+Each part records the hashes of the cleaner and of its configuration.
+It counts the documents kept, fixed and dropped, the errors, and the actions of each rule.
+For each rule, it also records the IDs of a small sample of documents that the rule fixed or dropped.
+A hash of the document ID picks that sample, so a rerun picks the same documents.
+
+| Measure | Value |
+|---|---|
+| Executed cleaner and configuration hashes | [text: waiting for TSAI] |
+| Documents kept, fixed and dropped, by source | [number: waiting for TSAI] |
+| Documents with a cleaning error | [number: waiting for TSAI] |
+
+Before a rule enters the cleaner, a harm test runs it on the gold set of each source it covers.
+A gold set is a sample of documents from one source, each read by a pair of readers.
+The cleaner should leave these documents unchanged.
+A rule fails when it changes or drops more gold documents than a small limit.
+An earlier build of cleaner v1.5 was also tested as a whole on each source's gold set.
+Packs that passed, failed or had no gold set: [number: waiting for TSAI].
+On one English web source, the shared e-mail rule changes gold documents, and a recorded waiver allows it.
+On a math source and a science source, the cleaner changes or drops more gold documents than the limit.
+The test record attributes these failures to disputed gold labels ([#1609](https://github.com/theschoolofai/era-v5-lab/pull/1609)).
+[text: waiting for TSAI: the ruling on these failures]
+Some sources have no gold set, so their rules could not be tested this way.
+Team readers also compared raw and cleaned text for random samples of changed or dropped documents.
+
+These checks have limits.
+A gold harm test sees damage only on the documents in its gold set.
+A rule that touches no gold document passes without evidence either way.
+A random audit sample can also miss a rule that acts on few documents.
+The per-rule samples that each part records allow a check of each rule's own fixes and drops.
+Privacy masking covers only the patterns that the cleaner's rules match.
+The shard writer also leaves out any document that still matches a known key pattern.
 
 ### Deduplication
 
