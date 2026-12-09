@@ -403,7 +403,9 @@ def main():
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "10-post-training" / "rl-loop"))
         import exposure_guard
         _block = json.loads(args.exposure_budget.read_text(encoding="utf-8")) if args.exposure_budget else None
-        exposure = exposure_guard.from_config(_block, Path(args.out).name, paid_launch=args.paid_launch)   # refuses a paid launch without the budget
+        # The guard's run id is --run-id, so every attempt of one run shares it and the next attempt frees a killed attempt's hold. Quality runs
+        # always have it (the Team 7 store requires it); without it, the id is the --out folder name, which is new for every attempt.
+        exposure = exposure_guard.from_config(_block, args.run_id or Path(args.out).name, paid_launch=args.paid_launch)   # refuses a paid launch without the budget
     if args.eval_batch_tokens < 1:
         p.error("--eval-batch-tokens must be at least 1; there is no default")
     rollback_requested = args.from_step is not None
