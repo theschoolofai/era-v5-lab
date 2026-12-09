@@ -33,7 +33,8 @@ THIRD_PARTY = {"numpy", "pandas", "pyarrow", "scipy", "torch", "tokenizers", "ft
 # V2-PK-004: one profile per role: the entry files it starts, and the artifacts it needs before it may start paid work
 ROLES = {
     "cpu-worker": {"entries": ["02-data-b/pipeline/stream_v1.py", "02-data-b/pipeline/general_to_part_v1.py", "02-data-b/pipeline/hub_to_part_v1.py",
-                               "01-data-a/pipeline/clean_job.py", "01-data-a/shards/shard_writer.py", "01-data-a/pipeline/finish_data_a.py"],
+                               "01-data-a/pipeline/clean_job.py", "01-data-a/shards/shard_writer.py", "01-data-a/pipeline/finish_data_a.py",
+                               "01-data-a/spec_v1_5/clean.py"],   # V5-PK-003: the active English cleaner imports ftfy inside a function
                    "artifacts": ("dictionary", "encoder", "byte_table")},
     # sft and rl run the native route (the encoder splices every prompt and record): they need the encoder as well (V3-PK-007)
     # V4-PK-008: the role also holds the learner it feeds (sft_job_v1.py and sft_g5.py), so a missing torch fails here, not on the paid machine
@@ -55,12 +56,34 @@ def _local_modules():
 
 
 def _module_level_imports(path):
+    """Third-party and local import names of a file. V5-PK-003: also the imports inside functions (the active English cleaner imports ftfy inside
+    a function). An import under a try block that catches ImportError, or under `if TYPE_CHECKING`, is optional and is not counted."""
     names = []
-    for node in ast.parse(path.read_text(encoding="utf-8")).body:
-        if isinstance(node, ast.Import):
-            names += [a.name.split(".")[0] for a in node.names]
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            names.append(node.module.split(".")[0])
+    tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+
+    def optional(n):
+        if isinstance(n, ast.Try):
+            for h in n.handlers:
+                t = h.type
+                ts = t.elts if isinstance(t, ast.Tuple) else [t]
+                if t is None or any(getattr(x, "id", "") in ("ImportError", "ModuleNotFoundError", "Exception") for x in ts):
+                    return True
+        if isinstance(n, ast.If) and "TYPE_CHECKING" in ast.dump(n.test):
+            return True
+        return False
+
+    def walk(node):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.Import):
+                names.extend(a.name.split(".")[0] for a in child.names)
+            elif isinstance(child, ast.ImportFrom) and child.module and child.level == 0:
+                names.append(child.module.split(".")[0])
+            elif optional(child):
+                continue
+            else:
+                walk(child)
+
+    walk(tree)
     return names
 
 
@@ -97,6 +120,8 @@ def role_closure(role):
 DIST = {"yaml": "pyyaml", "tree_sitter_language_pack": "tree-sitter-language-pack", "tree_sitter": "tree-sitter", "huggingface_hub": "huggingface-hub",
         "pygments": "pygments", "jinja2": "jinja2"}
 ENV_DIR = HERE / "env"
+# Packages only a route that is OFF in the main run imports (deduplication is off: #1392, #1582). They are not required in the role file.
+ROLE_OPTIONAL = {"cpu-worker": {"pandas", "scipy", "pygments"}}
 
 
 def requirements_file(role):
@@ -125,7 +150,7 @@ def role_environment_problems(role):
         return [f"role {role}: no env/requirements-{role}.txt: the environment for this role is not defined, so it cannot be reproduced"]
     pkgs, _ = role_closure(role)
     return sorted(f"role {role}: requirements file does not name {DIST.get(n, n).lower().replace('_', '-')} (imported by {pkgs[n][0]})"
-                  for n in pkgs if DIST.get(n, n).lower().replace("_", "-") not in names)
+                  for n in pkgs if n not in ROLE_OPTIONAL.get(role, ()) and DIST.get(n, n).lower().replace("_", "-") not in names)
 
 
 def role_import_problems(role):
