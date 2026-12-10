@@ -8,7 +8,7 @@ the head), with zero Muon weight decay. AdamW takes the remaining trainable para
 with configured weight_decay. The pure AdamW option retains its matrix-only decay policy. A parameter with grad=None is skipped.
 muon: momentum 0.95 nesterov, NS5 (3.4445, -4.7750, 2.0315) in bf16 (fp32 without bf16), scaled by
 max(1, rows / cols) ** 0.5. muon_impl loop | batched (same-shaped matrices stacked); adamw_impl loop | foreach.
-EXPERIMENTAL (off unless a parameter carries the flag): a 2D parameter with logical_transpose = True is stored transposed (KASInput layout="d_width": table_dw [D, width] holds
+EXPERIMENTAL (off unless a parameter carries the flag): a 2D parameter with logical_transpose = True is stored transposed (input layout "d_width": table_dw [D, width] holds
 the logical [width, D] matrix). Both Muon optimizers then work on p.mT, so rows / cols, the row equalization and the
 iterations follow the logical matrix and the update matches the default layout after the transpose. Momentum buffers
 stay in the stored layout.
@@ -45,7 +45,7 @@ def _native_bf16():
 
 
 def logical_transpose(p) -> bool:
-    """True when p is stored as the transpose of its logical matrix (attribute set by KASInput layout="d_width")."""
+    """True when p is stored as the transpose of its logical matrix (attribute set by the input layout "d_width")."""
     flag = bool(getattr(p, "logical_transpose", False))
     if flag and p.ndim != 2:
         raise ValueError(f"logical_transpose needs a 2D parameter, got shape {tuple(p.shape)}")
@@ -407,11 +407,11 @@ def _flagged_by_optimizer(named) -> dict:
 
 
 def convert_optimizer_layout(state_dict: dict, optimizers: "Optimizers") -> dict:
-    """EXPERIMENTAL (KASInput layout, TSAI 10 Dec, item 2). An Optimizers.state_dict() saved with the other KASInput layout, made
+    """EXPERIMENTAL (input layout d_width, TSAI 10 Dec, item 2). An Optimizers.state_dict() saved with the other input layout, made
     loadable into `optimizers`: for each param whose logical_transpose differs between the checkpoint and `optimizers`, every
     state tensor kept in the param's stored shape (Muon buf, polar momentum_buffer, AdamW exp_avg / exp_avg_sq) is transposed;
     tensors kept in the logical shape (polar second_momentum_buffer) and scalars are left as they are. Returns a new dict;
-    the input is not changed. Pair it with head_v5.embedding_head.convert_input_layout for the model state."""
+    the input is not changed. Pair it with convert_input_layout (the model-state converter of the input layout) for the model state."""
     out = {k: v for k, v in state_dict.items() if k != LAYOUT_KEY}
     saved = state_dict.get(LAYOUT_KEY, {})
     for name, optimizer in optimizers.named:
@@ -455,20 +455,20 @@ class Optimizers:
 
     def state_dict(self):
         """Return checkpoint state for every optimizer managed by this wrapper. EXPERIMENTAL: when a param carries
-        logical_transpose (KASInput layout d_width), LAYOUT_KEY records which; without one the dict is as on main."""
+        logical_transpose (input layout d_width), LAYOUT_KEY records which; without one the dict is as on main."""
         out = {name: optimizer.state_dict() for name, optimizer in self.named}
         if flagged := _flagged_by_optimizer(self.named):
             out[LAYOUT_KEY] = flagged
         return out
 
     def load_state_dict(self, state_dict):
-        """Restore optimizer states, requiring the same named optimizer set. A state saved with the other KASInput layout
+        """Restore optimizer states, requiring the same named optimizer set. A state saved with the other input layout
         (LAYOUT_KEY differs from this optimizer's logical_transpose params) is refused: convert it with convert_optimizer_layout."""
         saved = {k: list(v) for k, v in state_dict.get(LAYOUT_KEY, {}).items()}
         current = _flagged_by_optimizer(self.named)
         if saved != current:
             raise RuntimeError(f"optimizer state was saved with logical_transpose params {saved}, this optimizer has {current} "
-                               "(KASInput layout changed): convert it with models.optim.convert_optimizer_layout, never load it as is")
+                               "(input layout changed): convert it with models.optim.convert_optimizer_layout, never load it as is")
         state_dict = {k: v for k, v in state_dict.items() if k != LAYOUT_KEY}
         expected = {name for name, _ in self.named}
         received = set(state_dict)

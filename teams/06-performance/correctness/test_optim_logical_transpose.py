@@ -1,10 +1,10 @@
-"""Muon on a parameter stored transposed (logical_transpose = True), for the KASInput layout="d_width" table.
+"""Muon on a parameter stored transposed (logical_transpose = True), for the input layout "d_width" table.
 
-TSAI item 3 of the KASInput layout decision: one Muon step must give the same update after the transpose. A matrix W
+TSAI item 3 of the input layout decision: one Muon step must give the same update after the transpose. A matrix W
 [rows, cols] and its stored transpose Q = W.T with Q.logical_transpose = True get the same gradient (G and G.T); after
 every step Q.T must equal W within REL_TOL of the update (bit for bit on Linux torch 2.15 CPU). Covers muon and polar_muon_adamw, loop and batched, with momentum and weight decay.
 Also: without the flag the two layouts differ (the case the flag exists for), a flagged and an unflagged matrix of the
-same stored shape do not share a batched stack. EXPERIMENTAL: opt-in through the flag, which only KASInput
+same stored shape do not share a batched stack. EXPERIMENTAL: opt-in through the flag, which only the input
 layout="d_width" sets; with no flagged parameter the optimizers take main's path. The group routing of table_dw
 against projection.weight is tested with the layout (test in the layout commit).
 """

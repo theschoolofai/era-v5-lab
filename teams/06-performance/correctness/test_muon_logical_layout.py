@@ -1,4 +1,4 @@
-"""Muon on a parameter stored transposed: one step equals the step on the default layout (KASInput d_width, TSAI item 3).
+"""Muon on a parameter stored transposed: one step equals the step on the default layout (input layout d_width, TSAI item 3).
 
 A logical matrix W [rows, cols] and its stored transpose Q = W.T with Q.logical_transpose = True get the same gradient
 (G and G.T). After every step Q.T must equal W. Tolerance, stated: the relative difference of the two updates
