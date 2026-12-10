@@ -1,12 +1,16 @@
 # KASInput opt-in layout `d_width`: evidence for TSAI's five items (10 Dec 16:24)
 
+**Experimental** (TSAI 10 Dec): opt-in and off by default until TSAI has reproduced the tests and the matched bench. No speed or
+quality claim, and no change to a production config or to Team 5's optimizer.
+
 `KASInput(..., layout="d_width")` (or `KAS(..., input_layout="d_width")`) stores the input weight as one contiguous
 `[D, width]` parameter, `table_dw`, so the identity codec reads it in place (row `byte*32 + pos`) and the `[L*256, width]`
 lookup table is not rebuilt on every call. The default, `layout="width_d"`, is main's code path unchanged and
 `projection.weight` keeps its name. Nothing selects `d_width` yet; no config or Trainer path is changed by this PR.
 
 Code: class main `fed6faa57222457d384336973867e893d88911ef` plus the files listed in `SHA256SUMS.txt`
-(`head_v5/embedding_head.py` sha256 `20d46fc1…`). Run on one cloud GPU, torch 2.14.1, Python 3.12.
+(`head_v5/embedding_head.py` sha256 `20d46fc1…`); these files are the ones in commit `15d8ea12` on `g6/w5-kasinput-layout`.
+Run on one cloud GPU, torch 2.14.1, Python 3.12. Command: first line of `layout_fp32.log`.
 
 ## Status of the five items
 
@@ -40,7 +44,8 @@ fp32, and bf16 gradients are rounded). `test_default_layout_is_main_bit_for_bit`
 from git and checks with `torch.equal` that the default layout gives the same outputs and gradients as main.
 `test_init_keeps_the_global_rng` checks that both layouts leave the global RNG in the same state, so every parameter built after the input keeps its init.
 
-Module forward + backward time from the same run (not a step time, not item 5):
+Module forward + backward time from the same run and command (commit `15d8ea12`). A measurement, not a speed claim: it is not a
+step time and not item 5.
 
 | Tokens per call | width_d (main) | d_width |
 |---|---|---|
