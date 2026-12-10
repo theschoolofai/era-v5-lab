@@ -1,0 +1,5 @@
+models/optim.py sha256 8f9982e251e7da9989278c07107eb747e8420a2d2e312039df02857e3612096b  torch 2.15.0+cpu  CPU fp32
+muon              loop     sha256 f516bf5f7d839982f49f84b54138d42887f3ab7a7074ebd7c4280bd71a3fe3ef
+muon              batched  sha256 f516bf5f7d839982f49f84b54138d42887f3ab7a7074ebd7c4280bd71a3fe3ef
+polar_muon_adamw  loop     sha256 13f2faa229597e1119a4e4fc0857fc5c6e380ef1c5ebf539a12f64676c85c201
+polar_muon_adamw  batched  sha256 f188bc91834d8b52832d9636d90cbf3ca86d60f7a7bcf1c6087b480d943c4e3c

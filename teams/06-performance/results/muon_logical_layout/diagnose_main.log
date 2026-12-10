@@ -1,0 +1,13 @@
+models/optim.py sha256 146d01d3b75b539adce40b3885b42812d5e2400486359b518c9db5610127e80f  torch 2.15.0+cpu  CPU fp32
+[16, 32] seed 0 equalization on : step ratio 1.41421  direction diff 1.49e-01
+[16, 32] seed 0 equalization off: step ratio 1.41421  direction diff 8.99e-06
+[16, 32] seed 1 equalization on : step ratio 1.41421  direction diff 1.54e-01
+[16, 32] seed 1 equalization off: step ratio 1.41421  direction diff 9.67e-06
+[16, 32] seed 2 equalization on : step ratio 1.41421  direction diff 1.39e-01
+[16, 32] seed 2 equalization off: step ratio 1.41421  direction diff 7.82e-06
+[4096, 8192] seed 0 equalization on : step ratio 1.41422  direction diff 9.85e-03
+[4096, 8192] seed 0 equalization off: step ratio 1.41421  direction diff 1.40e-04
+[4096, 8192] seed 1 equalization on : step ratio 1.41423  direction diff 9.75e-03
+[4096, 8192] seed 1 equalization off: step ratio 1.41423  direction diff 1.41e-04
+[4096, 8192] seed 2 equalization on : step ratio 1.41424  direction diff 9.85e-03
+[4096, 8192] seed 2 equalization off: step ratio 1.41424  direction diff 1.42e-04
