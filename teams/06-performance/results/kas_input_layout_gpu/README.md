@@ -1,8 +1,7 @@
 # KASInput layout PR: GPU pass (EXPERIMENTAL)
 
-One cloud GPU (24 GB), torch 2.14.1, Python 3.12, at commit `6a223a23aea213d9b10439e3f870cc01e0075971` of
-`shank343/era-v5-lab` (branch `g6/w5-kasinput-layout`; checkout of `teams/06-performance` and Team 5's pinned optimizer,
-read only). Commands: the first two lines of each log. `SHA256SUMS.txt` first line names the commit.
+One cloud GPU (24 GB), torch 2.14.1, Python 3.12, at commit `6a223a23aea213d9b10439e3f870cc01e0075971` (checkout of
+`teams/06-performance` and Team 5's pinned optimizer, read only). Commands: the first two lines of each log. `SHA256SUMS.txt` first line names the commit.
 
 - `tests_cuda.log`: the PR's tests with CUDA, so the GPU-only cases run: **276 passed, 0 failed, 0 skipped.**
   - item 3, real shape [4096, 8192] (`test_muon_logical_layout.py::test_real_shape_on_a_gpu`): muon loop, polar loop and
