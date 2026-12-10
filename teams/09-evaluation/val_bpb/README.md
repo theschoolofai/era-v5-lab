@@ -57,9 +57,10 @@ python $S/val_bpb.py --packs heldout_v0 --model-config manifest.json --tokenizer
 python $S/nfc_effect.py --packs heldout_v0 --out out_nfc
 
 # corpus-v1 validation shards: download and check against the manifests, check the shard files, score
+# (a downloaded flat folder needs --manifest-list <manifest_list.json>, or --allow-flat-shards for a test pack)
 python $S/get_corpus_v1.py --tsv corpus_v1_links.tsv --out corpus_v1_validation
 python $S/check_test_pack.py corpus_v1_validation --tokenizer tokenizer.json
-python $S/val_bpb.py --shards corpus_v1_validation --model-config manifest.json --tokenizer tokenizer.json \
+python $S/val_bpb.py --shards corpus_v1_validation --manifest-list <manifest_list.json> --model-config manifest.json --tokenizer tokenizer.json \
   --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_shards
 
 # reference check: heldout_v1 against a run's metrics.jsonl, with PASS/FAIL (ALL ±0.001, groups ±0.002, counts equal)
@@ -147,8 +148,8 @@ every id its bytes (TSAI, G3 6 Dec). The table comes as a folder instead (`byte_
 Artifacts reads that folder since #1528. Every Team 9 scorer passes it on:
 
 ```bash
-python $S/val_bpb.py --shards <production-encoded shards> --model-config manifest.json \
-  --tokenizer <dictionary tokenizer.json> --tokenizer-sha256 <its sha256> \
+python $S/val_bpb.py --shards <production-encoded shards> --manifest-list <manifest_list.json> --model-config manifest.json \
+  --tokenizer <dictionary tokenizer.json> --tokenizer-sha256 <its sha256> --dictionary-sha256 <dictionary sha256> \
   --byte-table <dictionary>/byte_table --duplicate-rows <dictionary>/docs/duplicate_rows.tsv --pos-dim <ke_max_pos> \
   --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_dictionary
 ```
