@@ -213,5 +213,5 @@ Each placeholder in the text stands for a number in the repository. TSAI approve
 - [x] The text names teams only, and no person
 - [x] The text states no model design detail
 - [x] Every number is approved by TSAI, or reads `[number: waiting for TSAI]`
-- [ ] A team member commented on this pull request
+- [x] A team member commented on this pull request
 - [ ] TSAI approved this pull request
