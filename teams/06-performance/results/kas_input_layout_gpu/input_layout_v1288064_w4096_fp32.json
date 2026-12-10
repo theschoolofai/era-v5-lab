@@ -1,0 +1,127 @@
+{
+ "values_used": {
+  "V": 1288064,
+  "width": 4096,
+  "tokens": "8192,16384,32768",
+  "bag_size": 16,
+  "param_dtype": "float32",
+  "iters": 20,
+  "warm": 5,
+  "seed": 0,
+  "codec": "onehot8192",
+  "rows": "random"
+ },
+ "tolerance": {
+  "rtol": 1e-05,
+  "atol": 1e-06
+ },
+ "all_pass": true,
+ "env": {
+  "device": "cuda",
+  "torch": "2.14.1+cu130",
+  "python": "3.12.16",
+  "gpu": "one cloud GPU (22 GB)",
+  "embedding_head_sha256": "20d46fc1348f92b503d17a310e2042f9a94e31cb6fe0b3b194014ea612ce58e1"
+ },
+ "results": [
+  {
+   "tokens": 8192,
+   "forward": {
+    "output": {
+     "max_abs": 0.0,
+     "max_rel": 0.0,
+     "bit_equal": true
+    },
+    "grad": {
+     "max_abs": 0.0,
+     "max_rel": 0.0,
+     "bit_equal": true
+    },
+    "pass": true
+   },
+   "forward_bags": {
+    "output": {
+     "max_abs": 0.0,
+     "max_rel": 0.0,
+     "bit_equal": true
+    },
+    "grad": {
+     "max_abs": 0.0,
+     "max_rel": 0.0,
+     "bit_equal": true
+    },
+    "pass": true
+   },
+   "fwd_bwd_ms": {
+    "width_d": 42.811,
+    "d_width": 17.6
+   }
+  },
+  {
+   "tokens": 16384,
+   "forward": {
+    "output": {
+     "max_abs": 0.0,
+     "max_rel": 0.0,
+     "bit_equal": true
+    },
+    "grad": {
+     "max_abs": 0.0,
+     "max_rel": 0.0,
+     "bit_equal": true
+    },
+    "pass": true
+   },
+   "forward_bags": {
+    "output": {
+     "max_abs": 0.0,
+     "max_rel": 0.0,
+     "bit_equal": true
+    },
+    "grad": {
+     "max_abs": 0.0,
+     "max_rel": 0.0,
+     "bit_equal": true
+    },
+    "pass": true
+   },
+   "fwd_bwd_ms": {
+    "width_d": 60.387,
+    "d_width": 34.428
+   }
+  },
+  {
+   "tokens": 32768,
+   "forward": {
+    "output": {
+     "max_abs": 0.0,
+     "max_rel": 0.0,
+     "bit_equal": true
+    },
+    "grad": {
+     "max_abs": 0.0,
+     "max_rel": 0.0,
+     "bit_equal": true
+    },
+    "pass": true
+   },
+   "forward_bags": {
+    "output": {
+     "max_abs": 0.0,
+     "max_rel": 0.0,
+     "bit_equal": true
+    },
+    "grad": {
+     "max_abs": 0.0,
+     "max_rel": 0.0,
+     "bit_equal": true
+    },
+    "pass": true
+   },
+   "fwd_bwd_ms": {
+    "width_d": 95.066,
+    "d_width": 68.444
+   }
+  }
+ ]
+}

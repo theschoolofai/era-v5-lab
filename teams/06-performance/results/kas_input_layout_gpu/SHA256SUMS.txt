@@ -1,0 +1,4 @@
+# commit 6a223a23aea213d9b10439e3f870cc01e0075971 of https://github.com/shank343/era-v5-lab
+fbbf74c26c5c4ef00c65dc2455cad9ae7319437e53923853083438818c19ad26  input_layout_v1288064_w4096_fp32.json
+478b855e1cccc264831ecfd6bc8c8c14dbfbbd8c50c36987a18005ba359ca013  layout_fp32.log
+2d7482fbcd220dc1fcbb659125e88e4c170ee4079cdc8bccbd023fc51e462bfc  tests_cuda.log

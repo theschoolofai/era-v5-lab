@@ -95,6 +95,11 @@ no such key, so each of them stops with a KeyError or its own "no embedding.proj
 the wrong layout. The path for them is `convert_input_layout(sd, "embedding.", to="width_d")` before export.
 KE2's `check_docs_vs_code.py` imports Team 5's pinned `v5.model.embedding_head`, not this file.
 
+## GPU pass on the final code
+
+`results/kas_input_layout_gpu/`: every test of this PR with CUDA at commit `6a223a23` (276 passed, none skipped,
+including item 3 at [4096, 8192] and Team 5's pinned optimizer), and item 1 again on that commit (bit-equal at all three sizes).
+
 ## Files
 
 - `tests.log`: 38 passed (`test_kas_input_layout.py`, `test_kas_input_rebuild.py`, `bag_fastpath/test_bags.py`) in the GPU run. Tests added after it (optimizer groups, optimizer state, path taken, torch.compile, width == D both ways) are CPU only.
