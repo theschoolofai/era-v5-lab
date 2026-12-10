@@ -70,8 +70,11 @@ class LossTests(unittest.TestCase):
 
     def test_matches_a_slow_reference(self):
         s = 3
-        got = tst.tst_loss(self.m, self.x, self.y, s)
-        # reference: average each bag's embeddings by hand, run the blocks, score each target separately
+        y = self.y.clone()
+        y[:, 10] = -100  # the final target bag now contains one ignored target
+        got = tst.tst_loss(self.m, self.x, y, s)
+        # reference: average each bag's embeddings by hand, run the blocks, and normalize its weighted loss
+        # over the targets that exist (including the partial final target bag).
         n = tst.bag_count(12, s)
         emb = self.m.embedding(self.x[:, : s * n]).float()
         h = torch.stack([emb[:, s * j : s * j + s].mean(1) for j in range(n)], 1)
@@ -83,10 +86,15 @@ class LossTests(unittest.TestCase):
         want = 0.0
         for b in range(2):
             for j in range(n):
+                bag_nll = 0.0
+                weight_mass = 0.0
                 for i in range(s):
-                    t = int(self.y[b, s * (j + 1) + i - 1])
+                    t = int(y[b, s * (j + 1) + i - 1])
                     if t != -100:
-                        want += float(w[i]) * -float(logp[b, j, t].detach())
+                        bag_nll += float(w[i]) * -float(logp[b, j, t].detach())
+                        weight_mass += float(w[i])
+                if weight_mass:
+                    want += bag_nll / weight_mass
         self.assertAlmostEqual(float(got), want, places=4)
 
     def test_gradient_reaches_every_part(self):

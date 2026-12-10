@@ -53,7 +53,11 @@ def scored_bags(y, s):
 
 
 def tst_loss(model, x, y, s):
-    """Sum over scored bags of the power-weighted next-bag NLL (one log-softmax per bag)."""
+    """Sum scored bags of power-weighted next-bag NLL, normalized over each bag's valid targets.
+
+    Full bags retain the existing power weights. On a partial final target bag, renormalize the
+    remaining weights so its loss remains an average over the targets that exist.
+    """
     inputs, valid, targets = tst_batch(x, y, s)
     b, n = valid.shape
     emb = model.embedding(inputs)
@@ -63,5 +67,11 @@ def tst_loss(model, x, y, s):
     logp = F.log_softmax(model.head(h[valid]).float(), dim=-1)
     t = targets[valid]
     keep = t != -100
-    nll = -logp.gather(1, t.clamp_min(0)) * keep
-    return (nll * power_weights(s).to(nll.device)).sum()
+    nll = -logp.gather(1, t.clamp_min(0)).masked_fill(~keep, 0.0)
+    weights = power_weights(s).to(device=nll.device, dtype=nll.dtype)
+    valid_weights = keep.to(nll.dtype) * weights
+    weight_mass = valid_weights.sum(-1)
+    # Keep the complete-bag path numerically unchanged; only partial bags need renormalization.
+    denominator = torch.where(keep.all(-1), torch.ones_like(weight_mass), weight_mass)
+    per_bag = (nll * valid_weights).sum(-1) / denominator
+    return per_bag.sum()
