@@ -150,9 +150,22 @@ Artifacts reads that folder since #1528. Every Team 9 scorer passes it on:
 ```bash
 python $S/val_bpb.py --shards <production-encoded shards> --manifest-list <manifest_list.json> --model-config manifest.json \
   --tokenizer <dictionary tokenizer.json> --tokenizer-sha256 <its sha256> --dictionary-sha256 <dictionary sha256> \
+  --encoder-sha256 <encoder sha256> --shard-tokenizer-sha256 <sha256 of the dictionary's tokenizer_p1536.json> \
   --byte-table <dictionary>/byte_table --duplicate-rows <dictionary>/docs/duplicate_rows.tsv --pos-dim <ke_max_pos> \
   --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_dictionary
 ```
+
+Checked on the real files (10 Dec, `logs/vocab_indic3_real_cpu.log`, `tests/test_val_bpb_indic3_real.py`): TSAI's indic3
+package and plain byte table, the dictionary's `tokenizer.json` and `duplicate_rows.tsv` as #1510's
+`package/export_tokenizer_json.py` writes them (sha256 `6d1970ef…` and `adf36a81…`, #1510's pins), and validation shards
+written by Team 1's `shard_writer.py` with encoder v2 from held-out text. Team 5's loader takes the real files, and
+`val_bpb.py` scores every block of the dictionary with the stored bytes. #1512's open question is closed: no forced row is
+an added token. Eight are vocab pieces at their own ids (four with the leading space, such as `Ġ<PHONE>`); `<EMAIL>`,
+`<NAME>` and their leading-space forms repeat learned rows, so they are duplicate rows. One fix was needed: Team 1's
+writer records the dictionary's own `tokenizer_p1536.json` as the shards' `tokenizer_sha256` (`e6b93a93…`), not the
+`tokenizer.json` the scorers load, so both readers refused every real shard. `--shard-tokenizer-sha256` (also in
+`harness_lab/verify_bpb_scorer.py`) names it. It is accepted only for dictionary shards and has no default; without it a
+refusal names the flag.
 
 - The folder gives every id its bytes (the bits per byte). It does not give the ids. Only `--shards`
   (production-encoded ids) takes the ids without tokenizer.json. Text mode (`--jsonl`, `--packs`) encodes with
