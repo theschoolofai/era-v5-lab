@@ -1137,6 +1137,15 @@ def _mark_charged(pwork, out, inputs, pins, fingerprint=None, components=None):
     os.replace(tmp, pwork / CHARGED_MARK)
 
 
+RETAIN_MAX_BYTES = int(os.environ.get("STREAM_RETAIN_MAX_BYTES", str(64 << 30)))   # V8-PK-005: a completed output kept for a publication retry may not exceed this
+
+
+def _retain_ok(pwork, limit=None):
+    """V8-PK-005: bounded disk retention. A completed, not yet published output stays for the restart only while its folder is within the bound."""
+    total = sum(f.stat().st_size for f in Path(pwork).rglob("*") if f.is_file())
+    return total <= (RETAIN_MAX_BYTES if limit is None else limit)
+
+
 def _reuse_charged_output(pwork, record, inputs, fingerprint=None, components=None):
     """(out, pins) of a charged output that survived a publication-only failure, when its folder is still there, the part's inputs are the same, the
     COMPLETE processing identity (fingerprint and components) is the current one, the output bytes still have the recorded digest and the pins read
@@ -2789,10 +2798,12 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     out, pins = _reuse_charged_output(pwork, record, inputs, *ident[pid])   # V5-PK-001, V6-PK-001: a charged part's verified output survives a publication failure
                     if out is None:
                         out = run_stages(part, raw, pwork, stages, limits=stage_limits_cfg)
+                        counts["stage_executions"] = counts.get("stage_executions", 0) + 1   # V8-PK-005: how many times the expensive stages ran
                         pins = record(out)  # condition 2: a part whose outputs lack a pin fails here, before any upload
+                    else:
+                        counts["completed_outputs_reused"] = counts.get("completed_outputs_reused", 0) + 1
                     _charge_pilot(admission, pilot_ledger, part, pins)  # V2-PK-006: kept native tokens against the pilot's token ceiling (idempotent for the same identity)
-                    if _pilot_info(admission, pilot_ledger, pid):
-                        _mark_charged(pwork, out, inputs, pins, *ident[pid])
+                    _mark_charged(pwork, out, inputs, pins, *ident[pid])   # V8-PK-005: the completed-output record does not depend on a pilot ceiling: CORE and PILOT alike
                     _renew(claims, pid, "processed, before upload")
                     store.put_json(f"state/{pid}.json", dict(state, status="processed", updated=now()))
                     attempt = f"{claims.run[:12]}-{int(state.get('attempt', 0)):03d}"
@@ -2840,7 +2851,7 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                         # a failing stage or upload is not tried again in this run; a failing download is, part_retries times
                         failed.add(pid)
                         counts["failed"] += 1
-                        keep = (pwork / CHARGED_MARK).is_file()   # V5-PK-001: charged, not yet published: keep the verified output for the restart
+                        keep = (pwork / CHARGED_MARK).is_file() and _retain_ok(pwork)   # V5-PK-001, V8-PK-005: completed, not yet published: keep the verified output for the restart, within the disk bound
                         if not keep:
                             _give_up(pwork)  # given up: its raw files and outputs go (kept only while the part may
                             # be retried: a download retry resumes from them); the stage logs stay
