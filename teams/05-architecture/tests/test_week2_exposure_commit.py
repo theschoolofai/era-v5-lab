@@ -149,6 +149,24 @@ class Commit(unittest.TestCase):
             b = self.totals(root)
             self.assertLessEqual(b["accepted"] - a["accepted"], b["processed"] - a["processed"])   # B's own steps only, never A's again
 
+    def test_v8_team5_a_third_run_from_step_zero_keeps_only_its_own_accepted_lineage(self):
+        """Team 5 review of #1767 (TSAI ask): the A/B check above is smoke for the step-0 parent; run C resumes B at step 0 with --resume-committed
+        --from-step 0. Accepted must equal only C's own processed steps. Before the initializer moved above the start save, C re-accepted A's steps too."""
+        with TemporaryDirectory() as t:
+            root = Path(t)
+            cfg, artifacts, common = self.setup_run(root)
+            store = ["--checkpoint-store", str(root / "store"), "--checkpoint-at-start", "--checkpoint-interval-s", "1000"]
+            self.run_main(cfg, artifacts, common, root / "a", *(self.budget(root) + store + ["--run-id", "runA"]))
+            self.run_main(cfg, artifacts, common, root / "b", *(self.budget(root) + store + ["--run-id", "runB", "--stop-after", "1"]))
+            b = self.totals(root)
+            self.run_main(cfg, artifacts, common, root / "c", *(self.budget(root) + [
+                "--checkpoint-store", str(root / "store"), "--checkpoint-interval-s", "1000",
+                "--run-id", "runB", "--resume-committed", "--from-step", "0"]))
+            c = self.totals(root)
+            c_own = c["processed"] - b["processed"]
+            self.assertGreater(c_own, 0)
+            self.assertEqual(c["accepted"], c_own)
+
     def test_resuming_a_committed_checkpoint_restores_the_lineage_of_the_loaded_model(self):
         with TemporaryDirectory() as t:
             root = Path(t)
