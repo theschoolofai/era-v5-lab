@@ -1,7 +1,8 @@
 # val_bpb.py on the REAL final dictionary indic3 (V = 1,287,967): #1453's production-vocabulary check, rerun on the real
 # files. Thu 10 Dec 2026, IST. A CPU machine (16 logical cores, 16 GB RAM, Windows), float32; Python 3.12.10, torch
 # 2.14.1+cpu, tokenizers 0.23.3, numpy 2.5.4. Sections 1-8: lab main fc371c41 plus this branch. Section 9: rerun after
-# rebasing on main a48b5df8 (#1786, and #1795's eval profile in the same three readers).
+# rebasing on main a48b5df8 (#1786, and #1795's eval profile in the same three readers). Section 10: the eval profile
+# pins the shards' own tokenizer sha256 (TSAI's second review on #1788), same main.
 # Since #1795 a --shards run without --eval-profile must be labeled: the commands of sections 4-7 now also need
 # --legacy-eval-profile (random weights have no checkpoint, so no eval profile).
 # #1453 (1,131,084 ids), #1503 and #1512 (indic3's layout) used a synthetic dictionary; logs/vocab1m_cpu.log and
@@ -176,3 +177,21 @@ python -m pytest -q teams/09-evaluation/harness_lab/tests
 # fc371c41 too; #1786 fixed it.)
 python -m pytest -q teams/05-architecture/tests/test_week2_artifacts_plain_table.py   (Team 5's loader, unchanged)
 19 passed, 13 subtests passed in 43.46s
+
+## 10. The eval profile pins the shards' own tokenizer sha256 (TSAI's second review on #1788, same main a48b5df8)
+# make_eval_profile / make-profile --shard-tokenizer-sha write shard_tokenizer_sha256; load_eval_profile takes it as
+# optional (empty or 64 hex); profile_from_eval passes it to the Profile and refuses it on a base profile; with
+# --eval-profile, --shard-tokenizer-sha256 must be left out or equal the profile's. The 5th test of section 9 (the flag
+# refused with --eval-profile) is replaced by one that checks the field: an old profile without it loads, a value that
+# is not 64 hex is refused, a base profile refuses it.
+python -m pytest -q teams/09-evaluation/val_bpb/tests/test_shard_contract_v6.py
+39 passed in 16.85s
+# TSAI's two tests, both readers, shards laid out like Team 1's writer:
+#   test_writer_layout_shards_load_with_an_eval_profile_that_pins_the_p1536_sha   (profile made with make-profile)
+#   test_a_wrong_shard_tokenizer_sha_is_refused_with_an_eval_profile              (4 cases)
+# With the earlier refusal put back in resolve_profile, both fail. Without the comparison, the 2nd fails. With
+# profile_from_eval not passing the pin, both fail.
+python -m pytest -q teams/09-evaluation/val_bpb/tests
+95 passed, 9 skipped in 117.13s (0:01:57)          (the 9: test_val_bpb_indic3_real.py without its variables)
+python -m pytest -q teams/09-evaluation/harness_lab/tests
+333 passed, 14 skipped, 40 warnings in 124.42s (0:02:04)
