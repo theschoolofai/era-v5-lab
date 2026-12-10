@@ -99,6 +99,37 @@ def test_four_collectives_exact_on_gloo(tmp_path):
         assert all(o["status"] == "pass" and all(s["busbw_gbps"] > 0 for s in o["metrics"]["sizes"]) for o in r["ops"])
 
 
+def test_gpu_node_rejects_gloo_fallback_from_full_collective_check(tmp_path, monkeypatch):
+    """A GPU inventory can see devices while PyTorch falls back to Gloo; that must fail the NCCL gate."""
+    monkeypatch.setattr(health_check, "STATE_DIR", str(tmp_path))
+    report = {
+        "backend": "gloo",
+        "ranks": 8,
+        "ops": [{
+            "name": "nccl_all_reduce",
+            "op": "all_reduce",
+            "status": "pass",
+            "detail": "exact values",
+            "metrics": {"sizes": [{"bytes": 1 << 20, "busbw_gbps": 1.0,
+                                     "max_error": 0.0, "all_ranks_correct": True}]},
+        }],
+    }
+
+    def fake_run(cmd, timeout=60):
+        (tmp_path / "allreduce.json").write_text(json.dumps(report))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(health_check, "run", fake_run)
+    checks = health_check.allreduce_check(TH, 8)
+    assert checks[0]["status"] == "fail"
+    assert "expected NCCL" in checks[0]["detail"]
+    assert health_check.verdict(checks) == "fail"
+
+    # A real NCCL result on the same GPU-node policy must remain accepted.
+    nccl_checks = health_check.collective_checks(dict(report, backend="nccl"), expected_gpus=8)
+    assert nccl_checks[0]["status"] == "pass"
+
+
 def test_a_wrong_collective_value_fails(tmp_path):
     rc, r = collectives(tmp_path, 2, {"V5_COLL_CORRUPT": "all_to_all"})
     st = {o["op"]: o["status"] for o in r["ops"]}
