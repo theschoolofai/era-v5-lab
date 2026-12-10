@@ -173,7 +173,7 @@ def test_the_independent_scorer_uses_the_same_contract(tmp_path, art, monkeypatc
     assert records and ident["selection"] == "flat" and len(ident["catalog_sha256"]) == 64
     # a committed store whose shards carry no header stamp is refused by the same binding check
     with pytest.raises(sc.ShardContractError, match="no tokenizer or dictionary stamp"):
-        v._load_shard_ids(store, art)
+        v._load_shard_ids(store, art, legacy_profile=True)
 
 
 # ---- V7: both live entry points, native shards, one bounded real-Parquet run -----------------------------------------
@@ -217,12 +217,12 @@ def _both(tmp_path, art, monkeypatch, root, pin, dictionary=DICT, encoder=ENC, e
         flags += ["--encoder-sha256", encoder]
     out = []
     try:
-        run(tmp_path, art, monkeypatch, "--shards", str(root), "--manifest-list", str(pin), *flags)
+        run(tmp_path, art, monkeypatch, "--shards", str(root), "--manifest-list", str(pin), "--legacy-eval-profile", *flags)
         out.append(None)
     except (SystemExit, ValueError) as e:
         out.append(e)
     try:
-        v._load_shard_ids(root, art, manifest_list=pin, dictionary_sha=dictionary, encoder_sha=encoder)
+        v._load_shard_ids(root, art, manifest_list=pin, dictionary_sha=dictionary, encoder_sha=encoder, legacy_profile=True)
         out.append(None)
     except (SystemExit, ValueError) as e:
         out.append(e)
@@ -272,3 +272,98 @@ def test_v7_duplicate_pins_are_refused(tmp_path, art):
     pin.write_text(json.dumps([row, row]), encoding="utf-8")
     with pytest.raises(sc.ShardContractError, match="twice"):
         sc.discover(tmp_path / "flat", manifest_list=pin)
+
+
+# ---- V8-PA-002: the evaluation profile is bound to the checkpoint -----------------------------------------------------
+def _ckpt(tmp_path, art, name="checkpoint.pt"):
+    import torch
+    t5 = sc_val.Team5(base.REPO)
+    __import__("importlib").import_module("week2.kas_v2")
+    torch.manual_seed(0)
+    model = t5.LanguageModel(base.TINY, art.bytes, art.lengths)
+    p = tmp_path / name
+    torch.save({"model": model.state_dict()}, p)
+    return p
+
+
+def _profile_file(tmp_path, art, ckpt, native=True, name="eval_profile.json", **over):
+    kw = dict(checkpoint=ckpt, run_id="run-a", tokenizer_sha=art.tokenizer_sha, valid_vocab=len(art.lengths), eos_id=EOS,
+              dictionary_sha=DICT if native else None, encoder_sha=ENC if native else None)
+    kw.update(over)
+    path = tmp_path / name
+    path.write_text(json.dumps(sc.make_eval_profile(**kw)), encoding="utf-8")
+    return path
+
+
+import val_bpb as sc_val  # noqa: E402
+
+
+def _scorer():
+    sys.path.insert(0, str(HERE.parents[1] / "harness_lab"))
+    import verify_bpb_scorer as v
+    return v
+
+
+def test_v8_no_profile_and_no_label_refuses_a_committed_store_in_both_readers(tmp_path, art, monkeypatch):
+    root, pin = _native(tmp_path, art)
+    monkeypatch.setattr(art, "eos_id", EOS, raising=False)
+    with pytest.raises(SystemExit, match="no eval profile"):
+        run(tmp_path, art, monkeypatch, "--shards", str(root), "--manifest-list", str(pin), "--dictionary-sha256", DICT, "--encoder-sha256", ENC)
+    with pytest.raises(SystemExit, match="no eval profile"):
+        _scorer()._load_shard_ids(root, art, manifest_list=pin, dictionary_sha=DICT, encoder_sha=ENC)
+
+
+def test_v8_the_correct_profile_loads_in_both_readers_and_is_recorded(tmp_path, art, monkeypatch):
+    root, pin = _native(tmp_path, art)
+    monkeypatch.setattr(art, "eos_id", EOS, raising=False)
+    ckpt = _ckpt(tmp_path, art)
+    ep = _profile_file(tmp_path, art, ckpt)
+    out = run(tmp_path, art, monkeypatch, "--shards", str(root), "--manifest-list", str(pin), "--dictionary-sha256", DICT, "--encoder-sha256", ENC,
+              "--eval-profile", str(ep), weights=("--checkpoint", str(ckpt)))
+    assert json.dumps(out).count("eval-profile:run-a") >= 1
+    _, _, ident = _scorer()._load_shard_ids(root, art, manifest_list=pin, dictionary_sha=DICT, encoder_sha=ENC, eval_profile=ep, checkpoint=ckpt)
+    assert ident["profile_source"] == "eval-profile:run-a"
+
+
+def test_v8_a_profile_of_another_run_is_refused_in_both_readers(tmp_path, art, monkeypatch):
+    root, pin = _native(tmp_path, art)
+    monkeypatch.setattr(art, "eos_id", EOS, raising=False)
+    mine = _ckpt(tmp_path, art)
+    other = tmp_path / "other.pt"
+    other.write_bytes(mine.read_bytes() + b"x")   # same shape, different bytes: another run's checkpoint
+    foreign = _profile_file(tmp_path, art, other, name="foreign.json", run_id="run-b")
+    with pytest.raises(SystemExit, match="names checkpoint"):
+        run(tmp_path, art, monkeypatch, "--shards", str(root), "--manifest-list", str(pin), "--dictionary-sha256", DICT, "--encoder-sha256", ENC,
+            "--eval-profile", str(foreign), weights=("--checkpoint", str(mine)))
+    with pytest.raises(SystemExit, match="names checkpoint"):
+        _scorer()._load_shard_ids(root, art, manifest_list=pin, dictionary_sha=DICT, encoder_sha=ENC, eval_profile=foreign, checkpoint=mine)
+
+
+def test_v8_a_native_profile_with_omitted_pins_refuses_before_scoring(tmp_path, art, monkeypatch):
+    root, pin = _native(tmp_path, art)
+    monkeypatch.setattr(art, "eos_id", EOS, raising=False)
+    ckpt = _ckpt(tmp_path, art)
+    ep = _profile_file(tmp_path, art, ckpt)
+    with pytest.raises(SystemExit, match="native"):
+        run(tmp_path, art, monkeypatch, "--shards", str(root), "--manifest-list", str(pin), "--eval-profile", str(ep), weights=("--checkpoint", str(ckpt)))
+    with pytest.raises(SystemExit, match="native"):
+        _scorer()._load_shard_ids(root, art, manifest_list=pin, eval_profile=ep, checkpoint=ckpt)
+
+
+def test_v8_a_profile_with_the_wrong_vocabulary_or_eos_is_refused(tmp_path, art, monkeypatch):
+    monkeypatch.setattr(art, "eos_id", EOS, raising=False)
+    ckpt = _ckpt(tmp_path, art)
+    for over, match in (({"valid_vocab": len(art.lengths) + 1}, "valid vocabulary"), ({"eos_id": EOS - 1}, "EOS"), ({"tokenizer_sha": "f" * 64}, "tokenizer")):
+        ep = sc.load_eval_profile(_profile_file(tmp_path, art, ckpt, **over), ckpt)
+        with pytest.raises(sc.ShardContractError, match=match):
+            sc.profile_from_eval(ep, art, DICT, ENC)
+
+
+def test_v8_a_profile_needs_its_checkpoint_and_a_fixture_or_legacy_label_still_loads(tmp_path, art, monkeypatch):
+    monkeypatch.setattr(art, "eos_id", EOS, raising=False)
+    ckpt = _ckpt(tmp_path, art)
+    ep = _profile_file(tmp_path, art, ckpt)
+    with pytest.raises(sc.ShardContractError, match="give the checkpoint"):
+        sc.resolve_profile(art, DICT, ENC, eval_profile=ep, checkpoint=None)
+    assert sc.resolve_profile(art, None, None, fixture=True)[1] == "fixture"
+    assert sc.resolve_profile(art, None, None, legacy=True)[1] == "legacy-unbound"

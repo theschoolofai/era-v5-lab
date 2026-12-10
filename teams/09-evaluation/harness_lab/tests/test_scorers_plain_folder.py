@@ -427,3 +427,61 @@ def test_lab_factory_reads_the_dictionary_from_the_environment(dic, monkeypatch)
     monkeypatch.setenv("POS_DIM", str(POS + 8))
     with pytest.raises(SystemExit, match=f"POS_DIM {POS + 8} differs from the model config's ke_max_pos {POS}"):
         lab_factory.score_fn_for("random-init", "cpu")
+
+
+# ---- V8-PA-003: the verified shard record is the authority for identity and the byte denominator ----------------
+def shard_docs():
+    return [(f"{pack}-{k}", text) for pack, texts in TEXTS_PLAIN.items() for k, text in enumerate(texts)]
+
+
+def write_heldout(d, rows, name):
+    p = d.root / name
+    p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    return p
+
+
+def by_shards(d, monkeypatch, heldout=None, **kw):
+    return independent(d, monkeypatch, heldout, shards_path=d.shards, allow_flat_shards=True, **kw)
+
+
+def test_v8_pa003_scoring_directly_from_the_shards_and_with_a_matching_id_file_agree(dic, monkeypatch):
+    direct = by_shards(dic, monkeypatch)
+    rows = [{"id": i, "text": t} for i, t in shard_docs()]
+    joined = by_shards(dic, monkeypatch, write_heldout(dic, rows, "ok.jsonl"))
+    reordered = by_shards(dic, monkeypatch, write_heldout(dic, rows[::-1], "reordered.jsonl"))
+    for r in (joined, reordered):
+        assert (r["scored_tokens"], r["raw_utf8_bytes"]) == (direct["scored_tokens"], direct["raw_utf8_bytes"])
+        assert r["nll_nats"] == pytest.approx(direct["nll_nats"], rel=1e-9)
+    assert direct["heldout_join"] == "shards-only" and joined["heldout_join"] == "by-id"
+
+
+def test_v8_pa003_unrelated_ids_of_the_same_count_are_refused_before_any_scoring(dic, monkeypatch):
+    rows = [{"id": f"unrelated-{k}", "text": "x" * 200} for k, _ in enumerate(shard_docs())]
+    with pytest.raises(SystemExit, match="not in the shards"):
+        by_shards(dic, monkeypatch, write_heldout(dic, rows, "unrelated.jsonl"))
+
+
+def test_v8_pa003_the_same_id_with_other_text_is_refused_because_its_bytes_differ(dic, monkeypatch):
+    rows = [{"id": i, "text": t} for i, t in shard_docs()]
+    rows[0] = {"id": rows[0]["id"], "text": rows[0]["text"] + "x" * 198}                # the same id, a longer text: a different denominator
+    with pytest.raises(SystemExit, match="bytes but the shard records"):
+        by_shards(dic, monkeypatch, write_heldout(dic, rows, "changed.jsonl"))
+
+
+def test_v8_pa003_missing_extra_and_duplicate_ids_follow_an_explicit_policy(dic, monkeypatch):
+    rows = [{"id": i, "text": t} for i, t in shard_docs()]
+    with pytest.raises(SystemExit, match="not in the held-out file"):
+        by_shards(dic, monkeypatch, write_heldout(dic, rows[1:], "missing.jsonl"))
+    subset = by_shards(dic, monkeypatch, write_heldout(dic, rows[1:], "subset.jsonl"), heldout_subset=True)
+    assert subset["heldout_join"] == "by-id-subset" and subset["documents"] == len(rows) - 1
+    with pytest.raises(SystemExit, match="appears twice"):
+        by_shards(dic, monkeypatch, write_heldout(dic, rows + rows[:1], "dup.jsonl"), heldout_subset=True)
+    with pytest.raises(SystemExit, match="not in the shards"):
+        by_shards(dic, monkeypatch, write_heldout(dic, rows + [{"id": "extra-1", "text": "e"}], "extra.jsonl"), heldout_subset=True)
+
+
+def test_v8_pa003_positional_pairing_is_only_a_labeled_fixture_mode(dic, monkeypatch):
+    with pytest.raises(SystemExit, match="positional pairing is a fixture mode"):
+        by_shards(dic, monkeypatch, dic.heldout)                                              # a held-out file with no ids
+    fx = by_shards(dic, monkeypatch, dic.heldout, positional_fixture=True)
+    assert fx["heldout_join"] == "positional-fixture"

@@ -204,3 +204,91 @@ def check_structure(name: str, j: dict, payload_len: int, idx, docs: dict, vocab
         raise ShardContractError(f"{name}: the metadata n_tokens differ from the index")
     if tokens is not None and vocab is not None and len(tokens) and int(tokens.max()) >= vocab:
         raise ShardContractError(f"{name}: token id {int(tokens.max())} is not below the table's {vocab:,} rows (the valid vocabulary)")
+
+
+# ---- V8-PA-002: the selected evaluation profile is linked to the checkpoint ----------------------------------------------------------------------
+EVAL_PROFILE_SCHEMA = "eval-profile/1"
+
+
+def make_eval_profile(checkpoint, run_id, tokenizer_sha, valid_vocab, eos_id, dictionary_sha=None, encoder_sha=None) -> dict:
+    """The profile a training run (or the lead, for a finished run) pins for evaluation: bound to ONE checkpoint file by its sha256."""
+    if (dictionary_sha is None) != (encoder_sha is None):
+        raise ShardContractError("a native profile needs the dictionary sha256 and the encoder sha256 together")
+    return {"schema": EVAL_PROFILE_SCHEMA, "run_id": run_id, "checkpoint_sha256": _sha(Path(checkpoint)), "tokenizer_sha256": tokenizer_sha,
+            "valid_vocab": int(valid_vocab), "eos_id": int(eos_id), "native": dictionary_sha is not None, "dictionary_sha256": dictionary_sha, "encoder_sha256": encoder_sha}
+
+
+def load_eval_profile(path, checkpoint) -> dict:
+    """A pinned eval profile, accepted only for the checkpoint it names: the profile's checkpoint_sha256 must equal the sha256 of the checkpoint file given, and
+    its fields must be complete and well formed. A same-shaped checkpoint from another run, or a profile copied from another run, is refused here."""
+    try:
+        ep = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ShardContractError(f"the eval profile {path} cannot be read: {e}") from e
+    need = ("schema", "run_id", "checkpoint_sha256", "tokenizer_sha256", "valid_vocab", "eos_id", "native", "dictionary_sha256", "encoder_sha256")
+    if not isinstance(ep, dict) or ep.get("schema") != EVAL_PROFILE_SCHEMA or any(k not in ep for k in need):
+        raise ShardContractError(f"{path} is not an {EVAL_PROFILE_SCHEMA} profile (it needs {', '.join(need)})")
+    if ep["checkpoint_sha256"] != _sha(Path(checkpoint)):
+        raise ShardContractError(f"the eval profile of run {str(ep['run_id'])[:20]} names checkpoint {str(ep['checkpoint_sha256'])[:12]}, not the checkpoint given: "
+                                 "a profile from another run, or a checkpoint that changed since it was pinned")
+    if bool(ep["native"]) != (ep["dictionary_sha256"] is not None) or (ep["dictionary_sha256"] is None) != (ep["encoder_sha256"] is None):
+        raise ShardContractError(f"{path}: the native flag, the dictionary pin and the encoder pin disagree")
+    return ep
+
+
+def profile_from_eval(ep, artifacts, dictionary_sha=None, encoder_sha=None) -> "Profile":
+    """The scoring Profile for a loaded eval profile: the loaded artifacts (tokenizer sha, valid vocabulary, EOS) must equal the profile's, and the caller's native
+    pins must equal it too. A native profile whose caller omits a pin, or gives a pin to a base profile, is refused before any scoring. Native or base mode comes from
+    the profile, not from which flags happen to be present."""
+    if artifacts.tokenizer_sha != ep["tokenizer_sha256"]:
+        raise ShardContractError(f"the loaded tokenizer {str(artifacts.tokenizer_sha)[:12]} is not the profile's {str(ep['tokenizer_sha256'])[:12]}")
+    if len(artifacts.lengths) != ep["valid_vocab"]:
+        raise ShardContractError(f"the loaded byte table has {len(artifacts.lengths):,} rows; the profile's valid vocabulary is {ep['valid_vocab']:,}")
+    eos = getattr(artifacts, "eos_id", None)
+    if eos != ep["eos_id"]:
+        raise ShardContractError(f"the loaded artifacts' EOS id {eos} is not the profile's {ep['eos_id']}")
+    if ep["native"]:
+        if dictionary_sha != ep["dictionary_sha256"] or encoder_sha != ep["encoder_sha256"]:
+            raise ShardContractError("the profile is native: pass its dictionary sha256 and encoder sha256 (both, equal to the profile's); a missing or other pin is refused")
+    elif dictionary_sha is not None or encoder_sha is not None:
+        raise ShardContractError("the profile is a base profile: a dictionary or encoder pin does not belong to it")
+    return Profile(ep["tokenizer_sha256"], eos_id=ep["eos_id"], vocab=ep["valid_vocab"], dictionary_sha=ep["dictionary_sha256"], encoder_sha=ep["encoder_sha256"])
+
+
+def resolve_profile(artifacts, dictionary_sha, encoder_sha, *, eval_profile=None, checkpoint=None, fixture=False, legacy=False):
+    """Choose the scoring profile. With --eval-profile: linked to the checkpoint and compared with the loaded artifacts. Without it: only an explicitly labeled
+    fixture (a flat test pack) or legacy run is accepted, and the label is recorded in the result; otherwise refused. Returns (Profile, source)."""
+    if eval_profile is not None:
+        if checkpoint is None:
+            raise ShardContractError("an eval profile is linked to a checkpoint: give the checkpoint")
+        ep = load_eval_profile(eval_profile, checkpoint)
+        return profile_from_eval(ep, artifacts, dictionary_sha, encoder_sha), f"eval-profile:{ep['run_id']}"
+    if fixture:
+        return Profile(artifacts.tokenizer_sha, eos_id=getattr(artifacts, "eos_id", None), vocab=len(artifacts.lengths), dictionary_sha=dictionary_sha,
+                       encoder_sha=encoder_sha, fixture=True), "fixture"
+    if legacy:
+        return Profile(artifacts.tokenizer_sha, eos_id=getattr(artifacts, "eos_id", None), vocab=len(artifacts.lengths), dictionary_sha=dictionary_sha,
+                       encoder_sha=encoder_sha), "legacy-unbound"
+    raise ShardContractError("no eval profile: pass --eval-profile (pinned for this checkpoint), or label the run --legacy-eval-profile (a historical checkpoint without one) "
+                             "or use a flat test pack with --allow-flat-shards")
+
+
+if __name__ == "__main__":   # python3 shard_contract.py make-profile --checkpoint F --run-id ID --tokenizer-sha H --valid-vocab N --eos-id N [--dictionary-sha H --encoder-sha H] --out FILE
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["make-profile"])
+    ap.add_argument("--checkpoint", required=True)
+    ap.add_argument("--run-id", required=True)
+    ap.add_argument("--tokenizer-sha", required=True)
+    ap.add_argument("--valid-vocab", type=int, required=True)
+    ap.add_argument("--eos-id", type=int, required=True)
+    ap.add_argument("--dictionary-sha")
+    ap.add_argument("--encoder-sha")
+    ap.add_argument("--out", required=True)
+    x = ap.parse_args()
+    try:
+        prof = make_eval_profile(x.checkpoint, x.run_id, x.tokenizer_sha, x.valid_vocab, x.eos_id, x.dictionary_sha, x.encoder_sha)
+    except ShardContractError as e:
+        sys.exit(f"refused: {e}")
+    Path(x.out).write_text(json.dumps(prof, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"eval profile for run {x.run_id}: checkpoint {prof['checkpoint_sha256'][:12]}")

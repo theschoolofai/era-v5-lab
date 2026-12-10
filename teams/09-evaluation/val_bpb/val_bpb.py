@@ -478,11 +478,11 @@ def run_shards(t5, model, art, a, seq_len, amp) -> dict:
     if not shards:
         sys.exit(f"no {a.split} shard manifests under {a.shards}")
     try:
-        profile = shard_contract.Profile(art.tokenizer_sha, eos_id=getattr(art, "eos_id", None), vocab=len(art.lengths),
-                                         dictionary_sha=a.dictionary_sha256, encoder_sha=a.encoder_sha256, fixture=a.allow_flat_shards)
+        profile, profile_source = shard_contract.resolve_profile(art, a.dictionary_sha256, a.encoder_sha256, eval_profile=a.eval_profile, checkpoint=a.checkpoint,
+                                                                 fixture=a.allow_flat_shards, legacy=a.legacy_eval_profile)
     except shard_contract.ShardContractError as e:
         sys.exit(f"shard set refused: {e}")
-    a.shard_catalog = {**catalog.identity(), "profile": profile.identity()}
+    a.shard_catalog = {**catalog.identity(), "profile": profile.identity(), "profile_source": profile_source}
     lane_of = lane_table(a)
     packs = []
     for i, pack in enumerate(sorted(shards), 1):
@@ -658,6 +658,9 @@ def parse(argv=None):
                     "scored (a synced store with done/ is read through its done markers instead)")
     ap.add_argument("--allow-flat-shards", action="store_true", help="--shards: accept a flat folder of manifests (test packs); "
                     "the result records selection=flat")
+    ap.add_argument("--eval-profile", type=Path, help="--shards: the eval profile pinned for this checkpoint (shard_contract.py make-profile); native or base mode, the valid vocabulary, "
+                    "the EOS id and the pins come from it and are compared with the loaded artifacts")
+    ap.add_argument("--legacy-eval-profile", action="store_true", help="--shards: a historical checkpoint with no eval profile: score without the checkpoint link (recorded as legacy-unbound)")
     ap.add_argument("--dictionary-sha256", help="--shards: the run's dictionary sha256 (required when the shards carry one)")
     ap.add_argument("--encoder-sha256", help="--shards: the run's encoder binary sha256")
     ap.add_argument("--split", default="validation", help="--shards: the manifests' split to score (default validation)")

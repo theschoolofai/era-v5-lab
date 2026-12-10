@@ -53,8 +53,8 @@ def head_logits_gib(positions: int, head_vocab: int, bytes_per: int) -> float:
     return positions * head_vocab * bytes_per / 2**30
 
 
-WORKLOAD_VERSION = "native-workload/1"
-WORKLOAD_HASHES = ("checkpoint_sha256", "dictionary_sha256", "encoder_sha256", "template_sha256", "task_split_sha256")
+WORKLOAD_VERSION = "native-workload/2"
+WORKLOAD_HASHES = ("checkpoint_sha256", "dictionary_sha256", "encoder_sha256", "template_sha256", "task_split_sha256", "semantic_config_sha256")
 WORKLOAD_TEXT = ("verifier_version", "stop_protocol")
 WORKLOAD_RECORDS = ("update_schedule", "thresholds")
 ALLOWED_CONTROLS = ("sampler_max_rows", "micro_rows", "head_checkpoint")   # the performance controls two comparable profiles may differ in (plus the decoder)
@@ -86,21 +86,165 @@ def validate_workload(w, raw: dict) -> str:
     return workload_digest(w)
 
 
+NONSEMANTIC_TRAIN = ("state_dir", "out_dir", "verbose")        # where outputs go; nothing here changes the work
+STOP_KEYS = ("max_new", "temperature", "top_p", "top_k", "stop", "stop_tokens", "eos")
+SCHEDULE_KEYS = ("steps", "ppo_epochs", "prompts_per_step", "k", "lr", "algo", "kl_coef", "clip_eps", "grad_clip", "warmup", "weight_decay", "seed")
+
+
+def _canon(obj) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _sha_bytes(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def _file_sha(path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _scrub_paths(obj):
+    """The same config with every where-it-lives key removed (paths and directories): identity is content, not location."""
+    if isinstance(obj, dict):
+        return {k: _scrub_paths(v) for k, v in obj.items() if not (k.endswith("path") or k.endswith("dir") or k.endswith("_dir") or k.endswith("_file"))}
+    if isinstance(obj, list):
+        return [_scrub_paths(v) for v in obj]
+    return obj
+
+
+def _checkpoint_identity(cfg: dict) -> tuple[str, dict]:
+    """The admitted checkpoint's CONTENT: the init state file and the adapter's checkpoint file, each checked against the hash its config records."""
+    model = cfg.get("model") or {}
+    found = {}
+    if model.get("init_state"):
+        found["init_state"] = (Path(model["init_state"]), model.get("init_state_sha256"))
+    adapter = model.get("adapter_config")
+    if adapter and Path(adapter).is_file():
+        try:
+            ac = json.loads(Path(adapter).read_text(encoding="utf-8"))
+        except ValueError:
+            ac = {}
+        if isinstance(ac, dict) and ac.get("checkpoint_path"):
+            found["adapter_checkpoint"] = (Path(ac["checkpoint_path"]), ac.get("checkpoint_sha256"))
+    if not found:
+        raise ProfileError("no checkpoint identity: the run config names neither an init_state nor an adapter checkpoint file")
+    digests = {}
+    for name, (path, recorded) in sorted(found.items()):
+        if not path.is_file():
+            raise ProfileError(f"checkpoint file for {name} is missing ({path.name}): the identity of the model that ran cannot be established")
+        actual = _file_sha(path)
+        if recorded is not None and recorded != actual:
+            raise ProfileError(f"checkpoint {name}: the config records sha256 {recorded} but the file's content is {actual}")
+        digests[name] = actual
+    return _sha_bytes(_canon(digests).encode()), digests
+
+
+def _cohort_identity(cfg: dict, pool) -> tuple[str, dict]:
+    """The ordered train and heldout ids and the content of each task row (its whole line), so a reordered, replaced or edited task changes it."""
+    task = cfg.get("task") or {}
+    lines = {}
+    wanted = {}
+    for role in ("train", "heldout"):
+        f = task.get(f"{role}_ids")
+        if not f or not Path(f).is_file():
+            raise ProfileError(f"the {role} id list is missing: the ordered task cohort cannot be established")
+        wanted[role] = Path(f).read_text(encoding="utf-8").split()
+    need = {i for ids in wanted.values() for i in ids}
+    with open(pool, encoding="utf-8") as rows:
+        for line in rows:
+            if line.strip():
+                row = json.loads(line)
+                if row.get("id") in need:
+                    lines[row["id"]] = _sha_bytes(line.strip().encode())
+    missing = sorted(need - set(lines))
+    if missing:
+        raise ProfileError(f"task ids absent from the task pool, e.g. {missing[:3]}: the cohort's prompt content cannot be established")
+    ordered = [[role, i, lines[i]] for role in ("train", "heldout") for i in wanted[role]]
+    return _sha_bytes(_canon(ordered).encode()), {"train": len(wanted["train"]), "heldout": len(wanted["heldout"])}
+
+
+def _template_identity(team_root: Path) -> str:
+    h = hashlib.sha256()
+    for name in ("render.py", "chat_template.jinja"):
+        f = Path(team_root) / "chat-format" / name
+        if f.is_file():
+            h.update(f.read_bytes())
+    return h.hexdigest()
+
+
+def derive_run_identity(out, cfg: dict, pins: dict, pool, prompt_tokens: int, thresholds, declaration: dict | None = None,
+                        team_root: Path | None = None) -> dict:
+    """The workload identity of ONE run from its own artifacts: checkpoint content, dictionary and encoder pins, template code, the ordered task cohort
+    with its prompt content, the verifier and stop protocol, the update schedule and the full semantic config (everything except the allowlisted
+    performance controls and output locations). An operator declaration, when given, is only verified against it; any field that differs refuses.
+    Returns {workload, labels, artifacts}."""
+    team_root = Path(team_root) if team_root else Path(__file__).resolve().parents[1]
+    train = dict(cfg.get("train") or {})
+    task = cfg.get("task") or {}
+    for k in ("dictionary_sha256", "encoder_sha256"):
+        if not re.fullmatch(r"[0-9a-f]{64}", str((pins or {}).get(k) or "")):
+            raise ProfileError(f"the run's native protocol carries no {k}: the codec identity cannot be established")
+    ckpt, ckpt_parts = _checkpoint_identity(cfg)
+    cohort, cohort_sizes = _cohort_identity(cfg, pool)
+    sem = _scrub_paths({k: v for k, v in cfg.items() if k != "out_dir"})
+    sem["train"] = {k: v for k, v in sem.get("train", {}).items() if k not in ALLOWED_CONTROLS and k not in NONSEMANTIC_TRAIN}
+    sem["model"] = {k: v for k, v in sem.get("model", {}).items() if k not in ("init_state_sha256", "init_state", "adapter_config")}
+    sem["model"]["checkpoint_sha256"] = ckpt
+    if isinstance((cfg.get("model") or {}).get("adapter_config"), str) and Path(cfg["model"]["adapter_config"]).is_file():
+        try:
+            sem["model"]["adapter"] = _scrub_paths(json.loads(Path(cfg["model"]["adapter_config"]).read_text(encoding="utf-8")))
+        except ValueError:
+            sem["model"]["adapter"] = _file_sha(cfg["model"]["adapter_config"])
+    sem["task"] = {k: v for k, v in sem.get("task", {}).items() if k not in ("tasks", "train_ids", "heldout_ids")}
+    sem["task"]["cohort_sha256"] = cohort
+    thresholds = thresholds if thresholds is not None else train.get("thresholds")
+    if not isinstance(thresholds, dict) or not thresholds:
+        raise ProfileError("thresholds are required: the quality and retention thresholds a speed comparison is held to are policy, not derivable from the run")
+    workload = {"version": WORKLOAD_VERSION, "checkpoint_sha256": ckpt, "dictionary_sha256": pins["dictionary_sha256"], "encoder_sha256": pins["encoder_sha256"],
+                "template_sha256": _template_identity(team_root), "task_split_sha256": cohort,
+                "verifier_version": f"{task.get('kind', 'unknown')}:{_sha_bytes(_canon(_scrub_paths({k: v for k, v in task.items() if k not in ('tasks', 'train_ids', 'heldout_ids')})).encode())[:16]}",
+                "stop_protocol": _canon({k: train[k] for k in STOP_KEYS if k in train}),
+                "prompt_tokens": int(prompt_tokens), "action_tokens": int(train["max_new"]),
+                "update_schedule": {k: train[k] for k in SCHEDULE_KEYS if k in train}, "thresholds": thresholds,
+                "semantic_config_sha256": _sha_bytes(_canon(sem).encode())}
+    source = "derived"
+    if declaration:
+        wrong = sorted(k for k, v in declaration.items() if k != "thresholds" and k in workload and workload[k] != v)
+        if wrong:
+            raise ProfileError("the operator's declaration disagrees with the run's own artifacts in " + ", ".join(
+                f"{k} (declared {declaration[k]!r}, derived {workload[k]!r})" for k in wrong))
+        if any(k != "thresholds" for k in declaration):
+            source = "derived, declaration checked"
+    labels = {"optimizer": f"{train.get('optimizer', 'adamw')} lr={train.get('lr')} algo={train.get('algo')} ppo_epochs={train.get('ppo_epochs', 1)}",
+              "storage_dtype": str((cfg.get("model") or {}).get("dtype") or train.get("storage_dtype") or "unrecorded"),
+              "verifier": f"{task.get('kind', 'unknown')} verifier ({workload['verifier_version']})"}
+    return {"workload": workload, "labels": labels, "workload_source": source,
+            "artifacts": {"checkpoint": ckpt_parts, "cohort": cohort_sizes}}
+
+
+def persist_run_identity(out, identity: dict) -> dict:
+    """out/run_identity.json: written once from the derived identity; a later run of the same folder must derive the same one. Returns {receipt_sha256,
+    workload_sha256} for the profile."""
+    f = Path(out) / "run_identity.json"
+    doc = {"schema": "native-run-identity/1", "workload": identity["workload"], "workload_sha256": workload_digest(identity["workload"]),
+           "labels": identity["labels"], "artifacts": identity["artifacts"]}
+    text = json.dumps(doc, indent=1, sort_keys=True) + "\n"
+    if f.exists():
+        if f.read_text(encoding="utf-8") != text:
+            raise ProfileError(f"run_identity.json of {Path(out).name} exists with another identity: a run's identity is immutable, so this folder's "
+                               "artifacts changed after it was recorded")
+    else:
+        f.write_text(text, encoding="utf-8")
+    return {"receipt_sha256": _sha_bytes(text.encode()), "workload_sha256": doc["workload_sha256"]}
+
+
 def controls_from_train(train: dict) -> dict:
     """The performance controls a run's train config sets, limited to the allowlist (anything else it sets changes the work and is not a control)."""
     return {k: train[k] for k in ALLOWED_CONTROLS if k in train}
-
-
-def profile_extras(workload_path, train: dict) -> dict:
-    """The fields a profile needs to be compared as matched work: the workload contract from its committed file (absent: the profile has none and can
-    only be compared exploratorily) and the run's own controls. An unreadable or invalid workload file is refused, never skipped."""
-    out = {"controls": controls_from_train(train)}
-    if workload_path is not None:
-        try:
-            out["workload"] = json.loads(Path(workload_path).read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            raise ProfileError(f"the workload file {workload_path} is not readable JSON: {exc}") from None
-    return out
 
 
 def work_counters(raw: dict) -> dict:
@@ -154,6 +298,12 @@ def build_profile(raw: dict) -> dict:
     extra = {}
     if raw.get("workload") is not None:
         extra["workload_sha256"] = validate_workload(raw["workload"], raw)
+    if raw.get("run_identity") is not None:
+        ri = raw["run_identity"]
+        if raw.get("workload") is None or not isinstance(ri, dict) or ri.get("workload_sha256") != extra["workload_sha256"] \
+                or not re.fullmatch(r"[0-9a-f]{64}", str(ri.get("receipt_sha256") or "")):
+            raise ProfileError("run_identity must carry the receipt's sha256 and the digest of this profile's own workload: the workload was not derived "
+                               "from the run that produced these measurements")
     bad = sorted(set(raw.get("controls") or {}) - set(ALLOWED_CONTROLS))
     if bad:
         raise ProfileError(f"control {bad[0]!r} is not an allowed performance control {ALLOWED_CONTROLS}: it changes the work, not its speed")
@@ -217,7 +367,8 @@ def counts_from_steps(rows: list[dict], process_peak_gib: float | None = None) -
     raise ProfileError("no peak memory was measured: the run is incomplete, not a profile")
 
 
-_COMPARE_KEYS = ("valid_vocab_size", "head_vocab_size", "model", "compute_dtype", "storage_dtype", "context", "groups", "k", "verifier", "optimizer", "device")
+_COMPARE_KEYS = ("valid_vocab_size", "head_vocab_size", "model", "compute_dtype", "storage_dtype", "context", "device")      # an exploratory comparison needs at least these
+_MATCHED_KEYS = ("groups", "k", "verifier", "optimizer", "prompt_tokens", "action_tokens")      # a matched one also needs the work labels derived from the run
 
 
 def _differs(a: dict, b: dict) -> list[str]:
@@ -236,12 +387,17 @@ def compare_profiles(a: dict, b: dict, exploratory: bool = False) -> dict:
         if not exploratory:
             raise ProfileError("a comparison needs the workload contract on both profiles (workload): without it the work is not shown to be the same")
         notes.append("exploratory: no workload contract on one or both profiles, the work is unmatched")
+    elif (a.get("run_identity") is None or b.get("run_identity") is None) and not exploratory:
+        raise ProfileError("a matched comparison needs the run identity receipt on both profiles (run identity): a workload attached by hand is not "
+                           "shown to be the one the run executed")
     elif a.get("workload_sha256") != b.get("workload_sha256"):
         differs_in = _differs(wa, wb)
         if not exploratory:
             raise ProfileError(f"the profiles differ in workload ({', '.join(differs_in)}): a matched comparison needs one workload contract")
         notes.append(f"exploratory: unmatched work, the workload differs in {', '.join(differs_in)}")
-    for k in _COMPARE_KEYS + (() if exploratory else ("prompt_tokens", "action_tokens")):
+    if not notes and (a.get("run_identity") is None or b.get("run_identity") is None):
+        notes.append("exploratory: no run identity receipt on one or both profiles, the work is unmatched")
+    for k in _COMPARE_KEYS + (() if exploratory else _MATCHED_KEYS):
         if a.get(k) != b.get(k):
             raise ProfileError(f"the profiles differ in {k}: a comparison needs the same model, device, route and verifier")
     same = not notes and a["accepted_target_tokens"] == b["accepted_target_tokens"] and a.get("learner_target_exposures") == b.get("learner_target_exposures")

@@ -37,6 +37,7 @@ class CampaignAuthority:
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
             CREATE TABLE IF NOT EXISTS grants (ledger_id TEXT PRIMARY KEY, stage TEXT NOT NULL, allowance INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS watermarks (ledger_id TEXT PRIMARY KEY, high_water INTEGER NOT NULL);
         """)
         self.db.execute("BEGIN IMMEDIATE")
         try:
@@ -88,6 +89,39 @@ class CampaignAuthority:
         return a
 
 
+    # -- V8-PK-001: spending is monotonic across a restore ---------------------------------------------------------------------------------------
+    def watermark(self, ledger_id: str) -> int:
+        """The most this authority has ever seen a ledger hold (spent plus open reservations). It never goes down."""
+        row = self.db.execute("SELECT high_water FROM watermarks WHERE ledger_id=?", (ledger_id,)).fetchone()
+        return 0 if row is None else int(row[0])
+
+    def check_resume(self, ledger_id: str, committed: int) -> None:
+        """Refuse a ledger that shows LESS committed work than this authority has seen for it: it was restored from an older snapshot (or a second copy of an
+        older incarnation is running). Letting it run would spend the same allowance again. Reconcile it first (`reconcile`), which burns the difference."""
+        seen = self.watermark(ledger_id)
+        if committed < seen:
+            raise AuthorityRefused(f"ledger {ledger_id[:12]} shows {committed:,} committed tokens but the authority has seen {seen:,}: it is an older snapshot or an older copy. "
+                                   f"Run `campaign_authority.py reconcile` on it (the difference is burned, never refunded)")
+
+    def note(self, ledger_id: str, committed: int, reserved: int = 0) -> None:
+        """Record that the ledger has SPENT `committed` tokens (spent never goes down; an open reservation is not spent and may shrink when it is recorded) and holds
+        `reserved` more. A ledger BEHIND the watermark is refused; the watermark only rises; spent plus reserved may not pass the grant."""
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            seen = self.watermark(ledger_id)
+            if committed < seen:
+                raise AuthorityRefused(f"ledger {ledger_id[:12]} shows {committed:,} committed tokens but the authority has seen {seen:,}: a stale incarnation is refused")
+            allowance = self.allowance_of(ledger_id)
+            if allowance is not None and committed + reserved > allowance:
+                raise AuthorityRefused(f"ledger {ledger_id[:12]} holds {committed + reserved:,} tokens, above its grant of {allowance:,}")
+            if committed > seen:
+                self.db.execute("INSERT INTO watermarks VALUES (?,?) ON CONFLICT(ledger_id) DO UPDATE SET high_water=excluded.high_water", (ledger_id, committed))
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--authority", required=True, type=Path)
@@ -96,6 +130,8 @@ def main(argv=None):
     g.add_argument("--ledger", required=True, type=Path)
     g.add_argument("--stage", required=True)
     g.add_argument("--allowance", required=True, type=int)
+    r = sub.add_parser("reconcile", help="burn the difference between the authority's watermark and a restored ledger, so it cannot spend the same allowance again")
+    r.add_argument("--ledger", required=True, type=Path)
     sub.add_parser("show")
     a = ap.parse_args(argv)
     auth = CampaignAuthority(a.authority)
@@ -104,12 +140,41 @@ def main(argv=None):
         return 0
     sys.path.insert(0, str(HERE))
     import exposure_ledger as el
-    led = el.ExposureLedger(a.ledger, a.allowance)
+    if a.cmd == "grant":
+        if isinstance(a.allowance, bool) or a.allowance <= 0 or a.allowance > auth.total_cap:
+            sys.exit(f"refused: allowance must be between 1 and the campaign total {auth.total_cap:,}")
+    if a.cmd == "grant":
+        # the ledger is made with the authority's own contract and the allowance as its immutable cap (V8-PK-002); a ledger that already exists must match
+        try:
+            led = el.ExposureLedger(a.ledger, a.allowance, None, auth.contract)
+            auth.grant(led.ledger_id, a.stage, a.allowance)
+        except (AuthorityRefused, el.ExposureRefused) as e:
+            sys.exit(f"refused: {e}")
+        print(json.dumps({"ledger_id": led.ledger_id, "stage": a.stage, "allowance": a.allowance, "granted": auth.granted(), "contract": auth.contract}))
+        return 0
+    # reconcile
     try:
-        auth.grant(led.ledger_id, a.stage, a.allowance)
-    except AuthorityRefused as e:
+        import sqlite3
+        db = sqlite3.connect(str(a.ledger) + ".db")
+        row = db.execute("SELECT v FROM meta WHERE k='ledger_id'").fetchone()
+        db.close()
+        if row is None:
+            sys.exit("refused: that is not an exposure ledger")
+        lid = row[0]
+        allowance = auth.allowance_of(lid)
+        if allowance is None:
+            sys.exit(f"refused: ledger {lid[:12]} holds no grant")
+        led = el.ExposureLedger(a.ledger, allowance, None, auth.contract)
+        t = led.totals()
+        committed = int(t["processed"])
+        seen = auth.watermark(lid)
+        burn = max(0, seen - committed)
+        if burn:
+            led.record(event_id=f"reconcile:{lid[:12]}:{seen}", stage="reconcile", source="burn", language="n/a", loaded=burn, processed=burn)
+        auth.note(lid, committed + burn, int(t["reserved"]))
+    except (AuthorityRefused, el.ExposureRefused) as e:
         sys.exit(f"refused: {e}")
-    print(json.dumps({"ledger_id": led.ledger_id, "stage": a.stage, "allowance": a.allowance, "granted": auth.granted()}))
+    print(json.dumps({"ledger_id": lid, "burned": burn, "committed": committed + burn}))
     return 0
 
 

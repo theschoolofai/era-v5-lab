@@ -78,7 +78,7 @@ def _contract():
 
 
 def _load_shard_ids(shards_path, art, split="validation", manifest_list=None, allow_flat=False, dictionary_sha=None,
-                    encoder_sha=None):
+                    encoder_sha=None, eval_profile=None, checkpoint=None, legacy_profile=False):
     """Read production-encoded document token ids from Team 1's shard format (same as val_bpb.py --shards).
 
     The manifests come from the committed store or the pinned list (a flat folder only with allow_flat), and each is bound to
@@ -98,8 +98,8 @@ def _load_shard_ids(shards_path, art, split="validation", manifest_list=None, al
     if not manifests:
         raise SystemExit(f"no {split} shard manifests under {shards_path}")
     try:
-        profile = sc.Profile(art.tokenizer_sha, eos_id=getattr(art, "eos_id", None), vocab=len(art.lengths), dictionary_sha=dictionary_sha,
-                             encoder_sha=encoder_sha, fixture=allow_flat)
+        profile, profile_source = sc.resolve_profile(art, dictionary_sha, encoder_sha, eval_profile=eval_profile, checkpoint=checkpoint,
+                                                     fixture=allow_flat, legacy=legacy_profile)
     except sc.ShardContractError as e:
         raise SystemExit(f"shard set refused: {e}")
 
@@ -135,7 +135,7 @@ def _load_shard_ids(shards_path, art, split="validation", manifest_list=None, al
                                  f"{docs['n_bytes'][i]}")
             records.append((str(docs["doc_id"][i]), text_ids, int(docs["n_raw_bytes"][i])))
         manifest_hashes.append(_sha256(mpath))
-    return records, manifest_hashes, {**catalog.identity(), "profile": profile.identity()}
+    return records, manifest_hashes, {**catalog.identity(), "profile": profile.identity(), "profile_source": profile_source}
 
 
 def _load_jsonl_ids(ids_path, docs):
@@ -167,7 +167,7 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
                     config_path=None, tokenizer_path=None, table_path=None, encode=None,
                     duplicate_rows=None, pos_dim=None, ids_path=None, shards_path=None,
                     split="validation", manifest_list=None, allow_flat_shards=False, dictionary_sha256=None,
-                    encoder_sha256=None):
+                    encoder_sha256=None, heldout_subset=False, positional_fixture=False, eval_profile=None, legacy_eval_profile=False):
     """Recompute the held-out bpb from the definition, per slice and pooled.
 
     No Team 5 evaluation code is imported. The slice assignment comes from `sources_path`, the same
@@ -220,17 +220,40 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
     if shards_path is not None:
         shard_records, _, shard_catalog = _load_shard_ids(
             shards_path, art, split=split, manifest_list=manifest_list, allow_flat=allow_flat_shards,
-            dictionary_sha=dictionary_sha256, encoder_sha=encoder_sha256)
+            dictionary_sha=dictionary_sha256, encoder_sha=encoder_sha256, eval_profile=eval_profile, checkpoint=ckpt_path, legacy_profile=legacy_eval_profile)
+        by_id = {doc_id: (ids, n_raw) for doc_id, ids, n_raw in shard_records}
+        if len(by_id) != len(shard_records):
+            raise SystemExit(f"{shards_path}: a document id appears twice among the shards; refusing")
+        heldout_join = "shards-only"
         if heldout_path is not None and Path(heldout_path).is_file():
-            docs = [json.loads(l) for l in Path(heldout_path).read_text(encoding="utf-8").splitlines() if l.strip()]
-            by_id = {doc_id: ids for doc_id, ids, _ in shard_records}
-            if all("id" in d for d in docs) and all(str(d["id"]) in by_id for d in docs):
-                doc_ids = [by_id[str(d["id"])] for d in docs]
-            elif len(shard_records) == len(docs):
-                doc_ids = [ids for _, ids, _ in shard_records]
+            # V8-PA-003: the VERIFIED shard record is the authority for document identity and the raw-byte denominator. An external held-out file only labels slices or
+            # selects a subset: it is joined by unique id, and its text must have the shard's raw byte count.
+            ext = [json.loads(l) for l in Path(heldout_path).read_text(encoding="utf-8").splitlines() if l.strip()]
+            if all("id" in d for d in ext):
+                ext_ids = [str(d["id"]) for d in ext]
+                if len(set(ext_ids)) != len(ext_ids):
+                    raise SystemExit(f"{heldout_path}: a held-out id appears twice; refusing")
+                unknown = [i for i in ext_ids if i not in by_id]
+                if unknown:
+                    raise SystemExit(f"{heldout_path}: {len(unknown)} held-out id(s) are not in the shards (first: {unknown[0]!r}); refusing")
+                missing = [i for i in by_id if i not in set(ext_ids)]
+                if missing and not heldout_subset:
+                    raise SystemExit(f"{heldout_path}: {len(missing)} shard document(s) are not in the held-out file (first: {missing[0]!r}); "
+                                     "pass heldout_subset=True / --heldout-subset to score only the listed ids")
+                for d in ext:
+                    n_raw = by_id[str(d["id"])][1]
+                    if d.get("text") is not None and len(d["text"].encode("utf-8")) != n_raw:
+                        raise SystemExit(f"{heldout_path}: document {d['id']!r} has {len(d['text'].encode('utf-8'))} bytes but the shard records {n_raw}; refusing")
+                    if d.get("text") is None:
+                        d["n_raw_bytes"] = n_raw
+                docs, doc_ids = ext, [by_id[str(d["id"])][0] for d in ext]
+                heldout_join = "by-id-subset" if heldout_subset else "by-id"
+            elif positional_fixture and len(shard_records) == len(ext):
+                docs, doc_ids = ext, [ids for _, ids, _ in shard_records]    # a labeled fixture mode: no ids, same count
+                heldout_join = "positional-fixture"
             else:
-                raise SystemExit(f"{shards_path}: {len(shard_records)} shard documents do not match "
-                                 f"{heldout_path} ({len(docs)} documents)")
+                raise SystemExit(f"{heldout_path}: the held-out documents carry no ids, so they cannot be joined to the shards (positional pairing is a fixture mode: "
+                                 "--positional-fixture)")
         else:
             docs = [{"id": doc_id, "n_raw_bytes": n_raw} for doc_id, _, n_raw in shard_records]
             doc_ids = [ids for _, ids, _ in shard_records]
@@ -308,7 +331,7 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
         "slice_bpb": {k: round(v, 12) for k, v in sorted(slice_bpb.items())},
         "groups": {k: round(v, 12) if isinstance(v, float) else v for k, v in sorted(groups.items())},
         "documents": len(docs),
-        **({"shard_catalog": shard_catalog} if shards_path is not None else {}),
+        **({"shard_catalog": shard_catalog, "heldout_join": heldout_join} if shards_path is not None else {}),
         "documents_not_nfc": non_nfc,
         "vocab_size": vocab_size,
         "ids_above_p1536": above_p1536,
@@ -345,6 +368,10 @@ def main():
                     help="with --shards: shard split to score (default: validation)")
     ap.add_argument("--manifest-list", type=Path, default=None,
                     help="with --shards: a JSON list of {path, sha256}; exactly these manifests are scored")
+    ap.add_argument("--eval-profile", type=Path, default=None, help="with --shards: the eval profile pinned for this checkpoint (val_bpb/shard_contract.py make-profile)")
+    ap.add_argument("--legacy-eval-profile", action="store_true", help="with --shards: a historical checkpoint without an eval profile (recorded as legacy-unbound)")
+    ap.add_argument("--heldout-subset", action="store_true", help="with --shards and --heldout: score only the ids the held-out file lists (otherwise it must list every shard document)")
+    ap.add_argument("--positional-fixture", action="store_true", help="with --shards and --heldout without ids: pair by position (a labeled fixture mode)")
     ap.add_argument("--allow-flat-shards", action="store_true",
                     help="with --shards: accept a flat folder of manifests (test packs); recorded as selection=flat")
     ap.add_argument("--dictionary-sha256", default=None, help="with --shards: the run's dictionary sha256")
@@ -368,7 +395,9 @@ def main():
                            table_path=args.table, duplicate_rows=args.duplicate_rows, pos_dim=args.pos_dim,
                            ids_path=args.ids, shards_path=args.shards, split=args.split,
                            manifest_list=args.manifest_list, allow_flat_shards=args.allow_flat_shards,
-                           dictionary_sha256=args.dictionary_sha256, encoder_sha256=args.encoder_sha256)
+                           dictionary_sha256=args.dictionary_sha256, encoder_sha256=args.encoder_sha256,
+                           heldout_subset=args.heldout_subset, positional_fixture=args.positional_fixture,
+                           eval_profile=args.eval_profile, legacy_eval_profile=args.legacy_eval_profile)
 
     trainer_bpb = trainer["val/bpb"]
     rel = abs(trainer_bpb - mine["bpb"]) / abs(trainer_bpb)

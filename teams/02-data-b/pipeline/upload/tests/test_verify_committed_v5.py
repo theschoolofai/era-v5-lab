@@ -82,6 +82,54 @@ class Verify(unittest.TestCase):
             self.assertNotEqual(r.returncode, 0)
             self.assertTrue(any("index" in p for p in res["problems"]), res["problems"])     # the valid first shard does not hide it
 
+    def bind(self, base, run="r"):
+        tool = REPO / "teams" / "02-data-b" / "pipeline" / "upload" / "transfer_tools.py"
+        return subprocess.run([sys.executable, "-I", str(tool), "bind", "--root", str(base), "--run", run, "--lab-repo", str(REPO)], capture_output=True, text=True)
+
+    def test_v8_ld002_a_verification_that_fails_leaves_no_current_success_for_the_transfer(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            store, base = self.make_store(root)
+            self.assertEqual(self.run_verify(store, base).returncode, 0)
+            res = json.loads((base / "RESULT.json").read_text())
+            self.assertEqual(res["state"], "verified")
+            self.assertEqual(self.bind(base).returncode, 0)                                   # the real caller accepts the good result
+            (store / "done" / "p0.json").write_text("{ not json")                              # a malformed marker, then verify again
+            r = self.run_verify(store, base)
+            self.assertNotEqual(r.returncode, 0)
+            res = json.loads((base / "RESULT.json").read_text())
+            self.assertNotEqual(res["state"], "verified")                                       # the old success is gone
+            b = self.bind(base)
+            self.assertNotEqual(b.returncode, 0)
+            self.assertIn("not a successful verification", b.stderr + b.stdout)
+
+    def test_v8_ld002_an_interrupted_verification_does_not_keep_the_old_success(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            store, base = self.make_store(root)
+            self.assertEqual(self.run_verify(store, base).returncode, 0)
+            for f in (store / "out" / "p0" / "a-000").glob("*.idx.npy"):
+                f.unlink()                                                                       # a listed object is missing
+            self.run_verify(store, base)
+            self.assertNotEqual(json.loads((base / "RESULT.json").read_text())["state"], "verified")
+
+    def test_v8_ld002_bind_refuses_a_changed_run_a_changed_marker_and_a_changed_object_listing(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            store, base = self.make_store(root)
+            self.assertEqual(self.run_verify(store, base).returncode, 0)
+            self.assertNotEqual(self.bind(base, run="other").returncode, 0)                    # another run id
+            marker = store / "done" / "p0.json"
+            original = marker.read_text()
+            m = json.loads(original)
+            m["counts"] = {"tokens": 2}
+            marker.write_text(json.dumps(m))                                                   # a changed done marker: its digest differs
+            b = self.bind(base)
+            self.assertNotEqual(b.returncode, 0)
+            self.assertIn("done markers", b.stderr + b.stdout)
+            marker.write_text(original)
+            self.assertEqual(self.bind(base).returncode, 0)
+
     def test_an_orphan_attempt_is_not_hashed_or_counted_and_the_shard_is_checked_in_place(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

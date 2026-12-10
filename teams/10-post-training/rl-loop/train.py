@@ -1720,7 +1720,14 @@ def _train(cfg: dict, exposure=None) -> dict:
                    "opt": opt.state_dict(), "py_random": random.getstate(), "torch_rng": torch.get_rng_state(),
                    "gens": {name_: g_.get_state() for name_, g_ in gens.items()},
                    **({"quant_stop": quant_stop} if quant_stop else {})}
-        rec_ = save_state(state_dir, step, payload)
+        try:
+            rec_ = save_state(state_dir, step, payload)
+        except BaseException:
+            if exposure is not None:
+                exposure.abandon()      # the state did not commit: its ledger checkpoint never becomes the accepted parent (V8-PK-003)
+            raise
+        if exposure is not None:
+            exposure.confirm()          # the state is on disk: the prepared ledger checkpoint is now the durable parent
         print(json.dumps({"state_saved": rec_}), flush=True)
         return rec_
 

@@ -25,16 +25,41 @@ def sha_file(path):
     return h.hexdigest()
 
 
-# V7-LD-003: what a handoff carries besides the committed objects RESULT.json lists: the verification record, the frozen queue with its admission and request
-# records, the verify sample, the terminal state, the build log, kept logs and the done, allocation and state records of the store. One list, used by both
-# transfer hops (the box-side pull and the catalog), so no orphan attempt is carried by either.
-META_PREFIXES = ("RESULT.json", "queue_build.log", "logs_keep/", "corpus/shared/done/", "corpus/shared/allocation/", "corpus/shared/state/",
-                 "queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE")
+# V7-LD-003, V8-LD-003: what a handoff carries besides the committed objects RESULT.json lists. REQUIRED_FILES are exact names: each must exist (the transfer is refused
+# before any upload when one is missing) and only that exact name is taken, never a name that merely starts with it (STATE.old, queue.jsonl.orphan.bin). OPTIONAL_FILES
+# are exact names that may be absent. ALLOWED_DIRS are folders whose files are all taken; the store folders come from the store RESULT.json recorded (the shared or the
+# private route), so the private store's done, allocation and state records travel too. One definition, used by the first-hop rules and the catalog.
+REQUIRED_FILES = ("RESULT.json", "queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE")
+OPTIONAL_FILES = ("queue_build.log",)
+STORE_DIRS = ("done", "allocation", "state")
+DEFAULT_STORE = "corpus/shared"
+
+
+def store_of(result):
+    """The committed-store folder a RESULT.json records (relative, no .. and no absolute path), or the default shared one."""
+    try:
+        rel = json.load(open(result, encoding="utf-8")).get("store") or DEFAULT_STORE
+    except (OSError, ValueError, AttributeError):
+        rel = DEFAULT_STORE
+    if os.path.isabs(rel) or ".." in rel.split("/") or "\n" in rel or "\t" in rel:
+        sys.exit(f"transfer: RESULT.json records an unusable store folder {rel!r}")
+    return rel.rstrip("/")
+
+
+def allowed_dirs(store):
+    return ("logs_keep/",) + tuple(f"{store}/{d}/" for d in STORE_DIRS)
+
+
+def _glob_escape(name):
+    """An rsync filter pattern for exactly this name: * ? [ and backslash escaped. A control character or newline in a name is refused."""
+    if any(ord(c) < 32 or ord(c) == 127 for c in name):
+        sys.exit(f"transfer: a control character in the name {name!r}")
+    return "".join("\\" + c if c in "*?[\\" else c for c in name)
 
 
 def rsync_rules(result_json, out):
-    """Write rsync filter rules for the FIRST hop (box to recovery copy): include the committed files of RESULT.json and the META_PREFIXES, with their parent
-    folders, and exclude everything else. An orphan attempt or an unlisted sibling is never pulled."""
+    """Write rsync filter rules for the FIRST hop (box to recovery copy): include the committed files of RESULT.json, the exact required and optional files and the
+    allowed folders, with their parent folders, and exclude everything else. An orphan attempt or an unlisted sibling is never pulled; names are matched literally."""
     try:
         committed = [f["path"] for f in json.load(open(result_json, encoding="utf-8"))["files"]]
     except (OSError, ValueError, KeyError, TypeError):
@@ -45,23 +70,60 @@ def rsync_rules(result_json, out):
         if line not in seen:
             seen.add(line)
             rules.append(line)
-    for rel in committed:
-        parts = rel.split("/")
+
+    def parents(rel):
+        parts = rel.rstrip("/").split("/")
         for i in range(1, len(parts)):
-            add("+ /" + "/".join(parts[:i]) + "/")
-        add("+ /" + rel)
-    for pref in META_PREFIXES:
-        if pref.endswith("/"):
-            parts = pref.rstrip("/").split("/")
-            for i in range(1, len(parts)):
-                add("+ /" + "/".join(parts[:i]) + "/")
-            add("+ /" + pref + "***")
-        else:
-            add("+ /" + pref)
+            add("+ /" + "/".join(_glob_escape(x) for x in parts[:i]) + "/")
+    for rel in committed:
+        parents(rel)
+        add("+ /" + "/".join(_glob_escape(x) for x in rel.split("/")))
+    for name in REQUIRED_FILES + OPTIONAL_FILES:
+        add("+ /" + _glob_escape(name))
+    for d in allowed_dirs(store_of(result_json)):
+        parents(d)
+        add("+ /" + "/".join(_glob_escape(x) for x in d.rstrip("/").split("/")) + "/***")
     add("- *")
     with open(out, "w") as f:
         f.write("\n".join(rules) + "\n")
-    print(f"rules: {len(committed)} committed files, {len(META_PREFIXES)} metadata entries")
+    print(f"rules: {len(committed)} committed files, {len(REQUIRED_FILES) + len(OPTIONAL_FILES)} named files, {len(allowed_dirs(store_of(result_json)))} folders")
+
+
+def bind(root, run, lab_repo):
+    """V8-LD-002: refuse unless RESULT.json in `root` is a successful verification of THIS run whose recorded authority still matches the pulled files: the done markers
+    hash to the recorded marker_digest, the committed listing hashes to the recorded authority_digest, and the committed-store resolver at the recorded store root
+    accepts every manifest (a missing winner, a malformed marker, a duplicate or an omitted dependency refuses). Exits 1 on any gap, before any upload."""
+    try:
+        res = json.load(open(os.path.join(root, "RESULT.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        sys.exit("bind: RESULT.json is missing or unreadable")
+    if res.get("state") != "verified" or res.get("problems"):
+        sys.exit(f"bind: RESULT.json is not a successful verification (state {res.get('state')!r}, problems {res.get('problems')!r})")
+    if res.get("run_id") != run:
+        sys.exit(f"bind: RESULT.json is for run {res.get('run_id')!r}, not {run!r}")
+    store_rel = res.get("store")
+    if not store_rel or os.path.isabs(store_rel) or ".." in store_rel.split("/"):
+        sys.exit("bind: RESULT.json records no valid committed-store folder")
+    store = os.path.join(root, store_rel)
+    done_dir = os.path.join(store, "done")
+    names = sorted(f for f in os.listdir(done_dir) if f.endswith(".json")) if os.path.isdir(done_dir) else []
+    digest = hashlib.sha256("\n".join(f"{f} {sha_file(os.path.join(done_dir, f))}" for f in names).encode()).hexdigest()
+    if not names or digest != res.get("marker_digest"):
+        sys.exit("bind: the done markers in the pulled store are not the ones RESULT.json verified (a marker changed, is missing or is extra)")
+    sys.path.insert(0, os.path.join(lab_repo, "teams", "01-data-a", "pipeline"))
+    import store_layout
+    try:
+        objs = store_layout.committed_objects(store)
+        store_layout.committed_manifests(store, store_layout.is_shard_manifest)
+    except store_layout.StoreLayoutError as e:
+        sys.exit(f"bind: the committed store at {store_rel} is not consistent: {e}")
+    if len({k for _, k, _, _ in objs}) != len(objs):
+        sys.exit("bind: the committed set lists a key twice")
+    auth = hashlib.sha256(json.dumps({"run_id": run, "store": store_rel, "marker_digest": digest, "objects": sorted([k, b, h] for _, k, b, h in objs)},
+                                      sort_keys=True).encode()).hexdigest()
+    if auth != res.get("authority_digest"):
+        sys.exit("bind: the committed object listing differs from the authority RESULT.json recorded")
+    print(f"bind: run {run} verified, {len(objs)} committed objects, authority {auth[:12]}")
 
 
 def catalog(root, out):
@@ -73,14 +135,18 @@ def catalog(root, out):
         committed = {f["path"] for f in json.load(open(os.path.join(root, "RESULT.json"), encoding="utf-8"))["files"]}
     except (OSError, ValueError, KeyError, TypeError):
         sys.exit("catalog: RESULT.json has no committed file list")
-    meta_prefixes = META_PREFIXES
+    missing = [n for n in REQUIRED_FILES if not os.path.isfile(os.path.join(root, n))]
+    if missing:
+        sys.exit(f"catalog: required recovery record(s) missing: {', '.join(missing)}; nothing is transferred")
+    dirs = allowed_dirs(store_of(os.path.join(root, "RESULT.json")))
+    exact = set(REQUIRED_FILES) | set(OPTIONAL_FILES)
     rows = []
     for d, _, names in os.walk(root):
         for n in names:
             rel = os.path.relpath(os.path.join(d, n), root)
             if rel == ".writable":
                 continue
-            if rel not in committed and not rel.startswith(meta_prefixes):
+            if rel not in committed and rel not in exact and not rel.startswith(dirs):
                 continue
             if "\t" in rel or "\n" in rel:
                 sys.exit(f"catalog: a tab or newline in the name {rel!r}")
@@ -148,6 +214,7 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("catalog"); c.add_argument("--root", required=True); c.add_argument("--out", required=True)
+    b = sub.add_parser("bind"); b.add_argument("--root", required=True); b.add_argument("--run", required=True); b.add_argument("--lab-repo", required=True)
     u = sub.add_parser("rules"); u.add_argument("--result", required=True); u.add_argument("--out", required=True)
     r = sub.add_parser("receipt")
     for k in ("root", "catalog", "run", "dictionary-sha256", "out"):
@@ -156,6 +223,8 @@ def main():
     a = ap.parse_args()
     if a.cmd == "catalog":
         catalog(a.root, a.out)
+    elif a.cmd == "bind":
+        bind(a.root, a.run, a.lab_repo)
     elif a.cmd == "rules":
         rsync_rules(a.result, a.out)
     elif a.cmd == "receipt":

@@ -10,6 +10,15 @@ def sha(p):
         for c in iter(lambda: f.read(1 << 24), b""):
             h.update(c)
     return h.hexdigest()
+def _write_atomic(path, obj):
+    tmp = f"{path}.tmp{os.getpid()}"
+    with open(tmp, "w") as f:
+        json.dump(obj, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+# V8-LD-002: a verification that starts REPLACES the current result with a failure record, so an interrupted or crashing verification can never leave an
+# older success for the transfer to trust. The real result below replaces this record.
+os.makedirs(base, exist_ok=True)
+_write_atomic(os.path.join(base, "RESULT.json"), {"run_id": run_id, "state": "verification_not_finished", "problems": ["verification did not finish"], "files": []})
 PINNED_CLEANER = json.load(open("teams/02-data-b/pipeline/pins_v1.json"))["pins"]["cleaner_sha256"]
 problems, files, checks = [], [], []
 done = sorted(f for f in os.listdir(os.path.join(store, "done")) if f.endswith(".json")) if os.path.isdir(os.path.join(store, "done")) else []
@@ -74,8 +83,15 @@ for f in done:
         problems.append(f"{f}: the cleaner in the done marker is not the pinned v1.5 cleaner {PINNED_CLEANER[:8]}")
 if n_shards == 0:
     problems.append("no shard written")
+if len(keys) != len(committed):
+    problems.append(f"the committed set lists {len(committed)} objects but {len(keys)} distinct keys: a key is listed twice")
+marker_digest = hashlib.sha256("\n".join(f"{f} {sha(os.path.join(store, 'done', f))}" for f in done).encode()).hexdigest()
+store_rel = os.path.relpath(store, base)
+authority = hashlib.sha256(json.dumps({"run_id": run_id, "store": store_rel, "marker_digest": marker_digest,
+                                       "objects": sorted([k, b, h] for _, k, b, h in committed)}, sort_keys=True).encode()).hexdigest()
 res = {"run_id": run_id, "pack": pack, "script_commit": commit, "parts": nparts, "done_markers": len(done), "shards": n_shards,
+       "state": "verified" if not problems else "verification_failed", "store": store_rel, "marker_digest": marker_digest, "authority_digest": authority,
        "problems": problems, "shard_checks": checks, "done_markers_summary": markers, "files": files}
-json.dump(res, open(os.path.join(base, "RESULT.json"), "w"), indent=1, sort_keys=True)
+_write_atomic(os.path.join(base, "RESULT.json"), res)
 print(f"verify: {n_shards} shard(s), {len(files)} file(s), problems: {problems or 'none'}")
 sys.exit(1 if problems else 0)

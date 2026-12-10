@@ -11,7 +11,7 @@ import pytest
 from aws_stub import STUB
 
 HERE = pathlib.Path(__file__).resolve().parents[1]
-FILES = {"RESULT.json": None, "corpus/shared/part 1/shard a.bin": b"alpha" * 100, "corpus/shared/part2/b.bin": b"beta" * 50, "META/x y.json": b"{}"}
+FILES = {"RESULT.json": None, "corpus/shared/out/p0/a-000/shard a.bin": b"alpha" * 100, "corpus/shared/out/p0/a-000/b.bin": b"beta" * 50, "META/x y.json": b"{}"}
 
 
 def _exe(path, text):
@@ -37,11 +37,25 @@ def box(tmp_path):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
         files.append({"path": rel, "sha256": hashlib.sha256(data).hexdigest()})
-    (remote / "RESULT.json").write_text(json.dumps({"problems": [], "files": files}))
+    # V8-LD-002: a verified RESULT.json as verify_second_pack.py writes it: state, store, the done-marker digest and the authority digest, with a done marker
+    outs = [{"key": f["path"][len("corpus/shared/"):], "bytes": (remote / f["path"]).stat().st_size, "sha256": f["sha256"]} for f in files if f["path"].startswith("corpus/shared/out/")]
+    for name in ("queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE"):   # V8-LD-003: the required recovery records
+        (remote / name).write_text(f"{name} bytes")
+    (remote / "corpus/shared/done").mkdir(parents=True, exist_ok=True)
+    (remote / "corpus/shared/done/p0.json").write_text(json.dumps({"part": "p0", "outputs": outs}))
+    marker_digest = hashlib.sha256(f"p0.json {hashlib.sha256((remote / 'corpus/shared/done/p0.json').read_bytes()).hexdigest()}".encode()).hexdigest()
+    objects = sorted([o["key"], o["bytes"], o["sha256"]] for o in outs)
+    authority = hashlib.sha256(json.dumps({"run_id": "run1", "store": "corpus/shared", "marker_digest": marker_digest, "objects": objects}, sort_keys=True).encode()).hexdigest()
+    files.append({"path": "corpus/shared/done/p0.json", "sha256": hashlib.sha256((remote / "corpus/shared/done/p0.json").read_bytes()).hexdigest()})
+    (remote / "RESULT.json").write_text(json.dumps({"run_id": "run1", "state": "verified", "store": "corpus/shared", "marker_digest": marker_digest,
+                                                    "authority_digest": authority, "problems": [], "files": files}))
     lab = tmp_path / "lab" / "teams" / "06-performance" / "dataio" / "mixture"
     lab.mkdir(parents=True)
     (lab.parent / "__init__.py").write_text("")
     (lab / "__init__.py").write_text("")
+    sl = tmp_path / "lab" / "teams" / "01-data-a" / "pipeline"
+    sl.mkdir(parents=True)
+    (sl / "store_layout.py").write_text((HERE.parents[2] / "01-data-a" / "pipeline" / "store_layout.py").read_text())
     (lab / "shards.py").write_text("import types\ndef read_shards(*a, **k):\n    return [types.SimpleNamespace(doc_count=1, token_count=2, encoder_sha256='e'*64)]\n")
     env_file = tmp_path / "runfirst.env"
     env_file.write_text(f"BOX_HOST=box\nBOX_REPO=/r\nS3_BUCKET=b\nS3_PREFIX=pre\nAWS_PROFILE_NAME=p\nREMOTE_REPO={tmp_path}\nRECOVERY_DIR={tmp_path}/rec\n"
@@ -74,10 +88,10 @@ def test_a_new_run_uploads_reads_back_and_writes_the_receipt(box):
     tmp = box[0]
     r = run_wrapper(box)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "pre__first_pack__run1__corpus__shared__part 1__shard a.bin" in keys(tmp)
+    assert "pre__first_pack__run1__corpus__shared__out__p0__a-000__shard a.bin" in keys(tmp)
     rec = json.loads((tmp / "bucket" / "pre__first_pack__run1__UPLOAD_COMPLETE.json").read_text())
-    total = sum(len(d) for d in FILES.values() if d) + (tmp / "remote" / "RESULT.json").stat().st_size
-    assert rec["files"] == 4 and rec["bytes"] == total
+    total = sum(len(d) for d in FILES.values() if d) + (tmp / "remote" / "RESULT.json").stat().st_size + (tmp / "remote" / "corpus/shared/done/p0.json").stat().st_size + sum((tmp / "remote" / n).stat().st_size for n in ("queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE"))
+    assert rec["files"] == 10 and rec["bytes"] == total
     assert len(rec["catalog_sha256"]) == 64
 
 
@@ -160,5 +174,5 @@ def test_the_transfer_metrics_are_written(box):
     tmp = box[0]
     assert run_wrapper(box).returncode == 0
     m = json.loads((tmp / "logs" / "transfer_metrics.json").read_text())
-    assert m["objects"] == 4 and m["put_requests"] == 4 and m["uploaded_bytes"] > 0 and m["downloaded_bytes"] == m["uploaded_bytes"]
+    assert m["objects"] == 10 and m["put_requests"] == 10 and m["uploaded_bytes"] > 0 and m["downloaded_bytes"] == m["uploaded_bytes"]
     assert "p50_s" in m and "p95_s" in m

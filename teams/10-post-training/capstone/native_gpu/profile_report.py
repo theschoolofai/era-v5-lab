@@ -1,9 +1,12 @@
 """Build the V3-PT-010 profile of one rl_job_v1 run from its own files (rl/metrics.jsonl, step jsons, the run folder manifest), through
 capstone/native_profile.build_profile; add p50/p95 step time, useful-token and trained-target rates, peak memory, and the start costs.
 
-    python profile_report.py OUTDIR LABEL DECODER DEVICE_LABEL [WORKLOAD.json] > profile_LABEL.json
+    python profile_report.py OUTDIR LABEL DECODER DEVICE_LABEL [DECLARATION.json] > profile_LABEL.json
 
-WORKLOAD.json is the committed work contract (see native_profile.validate_workload); without it the profile can only be compared exploratorily.
+The workload identity is DERIVED from the run's own artifacts (checkpoint content, codec and template pins, the ordered task cohort and its prompt
+content, the verifier and stop protocol, the full semantic config) and recorded in OUTDIR/run_identity.json. DECLARATION.json is optional: its
+`thresholds` are the quality and retention thresholds (policy, required there or in the train config), and any identity field it also states is only
+CHECKED against the derived one; a disagreement refuses before a profile is made.
 """
 import json
 import statistics
@@ -28,6 +31,8 @@ from native_protocol import NativeProtocol  # noqa: E402
 nat = NativeProtocol.from_config(__import__("yaml").safe_load((HOME / "gpu_work/native.yaml").read_text()), Path("/"))
 ids = (out / "train_ids.txt").read_text().split() + (out / "heldout_ids.txt").read_text().split()
 plen = job.prompt_lengths(None, HOME / "gpu_work/fixture/cc.jsonl", ids, native=nat)
+declaration = json.loads(Path(sys.argv[5]).read_text()) if len(sys.argv) > 5 else {}
+ident = npf.derive_run_identity(out, cfg, nat.pins, HOME / "gpu_work/fixture/cc.jsonl", max(plen.values()), declaration.get("thresholds"), declaration)
 step_s = [r["step_s"] for r in steps]
 q = lambda xs, p: sorted(xs)[min(len(xs) - 1, max(0, round(p * (len(xs) - 1))))]  # nearest rank over the measured steps
 rss = out / "peak_rss.json"        # written by run_rl.py at exit: the process's peak resident set, for a run on a device without an allocator record
@@ -41,11 +46,12 @@ steps_total = sum(step_s)
 profile_in = {
     "valid_vocab_size": 1287967, "head_vocab_size": model["vocab_size"],
     "model": {k: model[k] for k in ("n_layer", "n_embd", "n_head", "n_kv_head", "block_size", "ke_max_pos")} | {"moe": model["moe"]},
-    "compute_dtype": cfg["train"].get("autocast", "fp32"), "storage_dtype": "float32", "context": model["block_size"],
+    "compute_dtype": cfg["train"].get("autocast", "fp32"), "storage_dtype": ident["labels"]["storage_dtype"], "context": model["block_size"],
     "prompt_tokens": max(plen.values()), "action_tokens": cfg["train"]["max_new"], "groups": cfg["train"]["prompts_per_step"], "k": cfg["train"]["k"],
-    "decoder": decoder, "verifier": "stand-in coin (docker stdio runner probed, not used for reward)", "optimizer": "adamw fp32 master, objective_v1",
+    "decoder": decoder, "verifier": ident["labels"]["verifier"], "optimizer": ident["labels"]["optimizer"],
     "device": device_label, "phases_s": phases, "outer_wall_s": outer, **{k: v for k, v in counts.items() if k != "peak_memory_kind"},
-    **npf.profile_extras(sys.argv[5] if len(sys.argv) > 5 else None, cfg["train"]),
+    "workload": ident["workload"], "workload_source": ident["workload_source"], "run_identity": npf.persist_run_identity(out, ident),
+    "controls": npf.controls_from_train(cfg["train"]),
 }
 prof = npf.build_profile(profile_in)
 extra = {"label": label, "prompt_tokens_min_max_mean": [min(plen.values()), max(plen.values()), round(statistics.mean(plen.values()), 1)],
