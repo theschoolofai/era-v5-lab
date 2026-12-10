@@ -1,4 +1,4 @@
-# Run report: Training Speed and Correctness (first draft of KE2's part)
+# Run report: Training Speed and Correctness (first draft of the Performance and KE2 parts)
 
 **Date:** 10 Dec 2026
 **Owner of this section:** Performance, with KE2
@@ -10,7 +10,104 @@ The text between the horizontal lines below is the section. The review record af
 
 ## Training Speed and Correctness
 
-[text: Performance writes the opening and its own part. Performance leads this section]
+This section asks how fast training ran, and whether the faster code still computed the right thing.
+The Performance and KE2 teams answer here.
+Performance is the lab team that measures training speed and makes training faster.
+It also wrote the data loader, the code that feeds each training step its batch.
+KE2 is the lab team that tests its embedding method, and it checked the output head.
+
+Both teams worked to one rule.
+A faster version counts only after a check shows that it computes the same thing as the code it replaces.
+Every time in this section names the command that measured it and the commit of the code that ran.
+Times measured on different GPUs are not compared.
+
+### What Performance checked
+
+#### How the lab measures speed
+
+The Performance team wrote the benchmark that times a training step, and the rules for reading its output.
+The main measure is MFU (model FLOPs utilisation).
+A FLOP is one arithmetic operation, such as one multiplication.
+MFU is the work the model needs per second, divided by the most work the GPU can do per second.
+It shows how much of the GPU the training run turns into useful work.
+The benchmark divides by the GPU maker's dense peak for the number format of the run.
+It reports MFU for one GPU, not for the whole cluster.
+
+The benchmark also reports HFU (hardware FLOPs utilisation).
+HFU counts the work that the GPU really does, including parts it computes again to save memory.
+So HFU is never lower than MFU.
+
+The data loader fills the end of some rows with padding.
+The GPU still computes those positions, but the loss does not score them.
+So the benchmark also reports MFU on scored tokens, which leaves the padding out ([#1735](https://github.com/theschoolofai/era-v5-lab/pull/1735)).
+It is never higher than MFU, and it equals MFU when a batch has no padding.
+The first MFU keeps its meaning, so earlier results can still be compared with new ones.
+
+Each result records its run, its machine and the commit of the code.
+It also records whether the code had changes that were not committed.
+
+The MFU of the main run is [number: waiting for TSAI].
+
+#### The data loader
+
+The Performance team wrote the lab's data loader ([#991](https://github.com/theschoolofai/era-v5-lab/pull/991), [#1265](https://github.com/theschoolofai/era-v5-lab/pull/1265)).
+It reads the token files that the data teams write, called shards.
+It packs whole documents into the rows of each batch.
+It holds native Indic text at a set share of every batch.
+The share is [number: waiting for TSAI].
+
+A run that stops must restart on exactly the data it would have read.
+The loader keeps its place in a small state that the checkpoint saves.
+From that state it rebuilds the same batches, bit for bit.
+This holds when the restarted run uses a different number of GPUs ([#1435](https://github.com/theschoolofai/era-v5-lab/pull/1435), [#1662](https://github.com/theschoolofai/era-v5-lab/pull/1662)).
+It also checks that every GPU in the run takes the same number of steps.
+
+The loader refuses input that does not match the run.
+It refuses a shard made with another dictionary of tokens ([#1547](https://github.com/theschoolofai/era-v5-lab/pull/1547)).
+It counts the bytes of each token from a table tied to that dictionary ([#1549](https://github.com/theschoolofai/era-v5-lab/pull/1549), [#1559](https://github.com/theschoolofai/era-v5-lab/pull/1559), [#1568](https://github.com/theschoolofai/era-v5-lab/pull/1568)).
+Those byte counts let the lab score text in bits per byte, which stays comparable when the tokenizer changes.
+It reads only files that a finished write has listed ([#1649](https://github.com/theschoolofai/era-v5-lab/pull/1649), [#1709](https://github.com/theschoolofai/era-v5-lab/pull/1709)).
+
+The run can cap how many times the loader reads each source.
+When a cap is reached, the default is to stop the run.
+The loader does not quietly change the mixture of the data ([#1620](https://github.com/theschoolofai/era-v5-lab/pull/1620), [#1672](https://github.com/theschoolofai/era-v5-lab/pull/1672), [#1740](https://github.com/theschoolofai/era-v5-lab/pull/1740)).
+A run that wants another rule has to name it in its settings.
+
+The team also tried reading the next batch in the background.
+It hid the read, but slowed the work right after it, so the net gain was small.
+So the loader reads the next batch in the foreground ([#1455](https://github.com/theschoolofai/era-v5-lab/pull/1455)).
+The wait for data per step was [number: waiting for TSAI].
+
+#### The optimiser step
+
+The optimiser updates the weights after each step.
+The main run uses [text: waiting for TSAI, the optimiser].
+Its update for each matrix of weights runs a short chain of matrix products.
+The Performance team ran the matrices of one shape together, in one batch ([#1302](https://github.com/theschoolofai/era-v5-lab/pull/1302)).
+
+The first timing counted one matrix that the main run updates with another optimiser.
+The team timed the step again at a shape closer to production, and corrected the result ([#1516](https://github.com/theschoolofai/era-v5-lab/pull/1516)).
+The corrected speed-up of the training step is [number: waiting for TSAI].
+A later check compares the update at each matrix shape with the same maths in float64, which has very small rounding error ([#1732](https://github.com/theschoolofai/era-v5-lab/pull/1732)).
+
+The team also tested the optimiser state.
+Its saved state loads back exactly, so a restart continues the same update ([#1319](https://github.com/theschoolofai/era-v5-lab/pull/1319)).
+When a matrix gets an all-zero gradient in a step, the optimiser skips it, on every code path ([#1569](https://github.com/theschoolofai/era-v5-lab/pull/1569)).
+
+#### Number formats
+
+Most of the training step runs in bf16 (bfloat16, a half-size number format).
+Some operations must stay in float32, the full-size format, to keep their accuracy.
+The Performance team listed every operation in the step that runs in float32, with its share of the step time ([#1317](https://github.com/theschoolofai/era-v5-lab/pull/1317), [#1348](https://github.com/theschoolofai/era-v5-lab/pull/1348)).
+The list shows where a change of format could save time, and what each change would risk.
+The share of the step in float32 is [number: waiting for TSAI].
+
+#### What these checks cannot tell
+
+The timings ran at the shapes and on the GPUs that the lab had at the time.
+The main run's shapes are [text: waiting for TSAI, the shapes of the main run].
+The loader proofs ran on synthetic shards and on a sample of the data, not on the full data.
+The stage values of the loader, such as its weights and caps, are [text: waiting for TSAI, the stage values of the main run].
 
 ### What KE2 checked
 
@@ -178,7 +275,11 @@ How to fill it:
 
 | Part | Owner team | Source | Lead OK |
 |---|---|---|---|
-| Opening and Performance's part | Performance | [text: waiting for Performance] | Performance: no |
+| Opening | Performance | this section's rule, shared with KE2 | Performance: no; KE2: no |
+| How the lab measures speed | Performance | `teams/06-performance/docs/METRICS.md`, [#1735](https://github.com/theschoolofai/era-v5-lab/pull/1735) | Performance: no |
+| The data loader | Performance | `teams/06-performance/docs/MIXTURE_LOADER.md`, [#991](https://github.com/theschoolofai/era-v5-lab/pull/991), [#1265](https://github.com/theschoolofai/era-v5-lab/pull/1265), [#1435](https://github.com/theschoolofai/era-v5-lab/pull/1435), [#1662](https://github.com/theschoolofai/era-v5-lab/pull/1662), [#1547](https://github.com/theschoolofai/era-v5-lab/pull/1547), [#1549](https://github.com/theschoolofai/era-v5-lab/pull/1549), [#1559](https://github.com/theschoolofai/era-v5-lab/pull/1559), [#1568](https://github.com/theschoolofai/era-v5-lab/pull/1568), [#1649](https://github.com/theschoolofai/era-v5-lab/pull/1649), [#1709](https://github.com/theschoolofai/era-v5-lab/pull/1709), [#1620](https://github.com/theschoolofai/era-v5-lab/pull/1620), [#1672](https://github.com/theschoolofai/era-v5-lab/pull/1672), [#1740](https://github.com/theschoolofai/era-v5-lab/pull/1740), [#1455](https://github.com/theschoolofai/era-v5-lab/pull/1455) | Performance: no |
+| The optimiser step | Performance | `teams/06-performance/results/r5_muon_step_speed.md`, [#1302](https://github.com/theschoolofai/era-v5-lab/pull/1302), [#1516](https://github.com/theschoolofai/era-v5-lab/pull/1516), [#1732](https://github.com/theschoolofai/era-v5-lab/pull/1732), [#1319](https://github.com/theschoolofai/era-v5-lab/pull/1319), [#1569](https://github.com/theschoolofai/era-v5-lab/pull/1569) | Performance: no |
+| Number formats | Performance | `teams/06-performance/results/dtype_audit/README.md`, [#1317](https://github.com/theschoolofai/era-v5-lab/pull/1317), [#1348](https://github.com/theschoolofai/era-v5-lab/pull/1348) | Performance: no |
 | What KE2 checked (the opening, from the approved Gate 3 and Gate 4 updates) | KE2 | `updates/gate3.md`, `updates/gate4.md` | KE2: no |
 | A time counts only after the referee passes | KE2, with Performance | [#1130](https://github.com/theschoolofai/era-v5-lab/pull/1130), [#1139](https://github.com/theschoolofai/era-v5-lab/pull/1139), [#1163](https://github.com/theschoolofai/era-v5-lab/pull/1163), [#1174](https://github.com/theschoolofai/era-v5-lab/pull/1174), [#1191](https://github.com/theschoolofai/era-v5-lab/pull/1191), [#1210](https://github.com/theschoolofai/era-v5-lab/pull/1210), [#1266](https://github.com/theschoolofai/era-v5-lab/pull/1266) | KE2: no; Performance: no |
 | Every token ID | KE2 | [#499](https://github.com/theschoolofai/era-v5-lab/pull/499), [#1115](https://github.com/theschoolofai/era-v5-lab/pull/1115) | KE2: no |
