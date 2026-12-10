@@ -69,8 +69,11 @@ On the FineMath source and the FinePDFs science source, the cleaner changes or d
 The test record attributes these failures to disputed gold labels ([#1609](https://github.com/theschoolofai/era-v5-lab/pull/1609)).
 TSAI kept both sources out of the stage mix until second readers had checked these gold documents ([#1752](https://github.com/theschoolofai/era-v5-lab/pull/1752)).
 The second readers labelled no change as harm and one change as unsure, and TSAI lifted the exclusion ([#1763](https://github.com/theschoolofai/era-v5-lab/pull/1763)).
-The source registry now admits the FineMath source.
-It keeps the FinePDFs science source in reserve, so that source stays out of the stage mix.
+The source registry now admits both sources ([#1796](https://github.com/theschoolofai/era-v5-lab/pull/1796)).
+The FineMath source is active, and the FinePDFs science source is a core source with its own route.
+The cap of the FinePDFs science source stays as in the [caps table](../../02-data-b/supply/source_list_v1_caps_1t.csv).
+Admission in the registry alone does not show that the executed run included a source.
+Source onboarding and admission gives the sources of the main run.
 Some sources have no gold set, so the harm test could not check their rules.
 Team readers also compared raw and cleaned text for random samples of changed or dropped documents.
 
