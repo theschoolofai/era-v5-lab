@@ -131,20 +131,28 @@ def discover(folder, split: str | None = "validation", manifest_list=None, allow
 class Profile:
     """The immutable selected profile a shard set is scored against (V7-PA-002): built from the run and its validated assets, never from the manifests.
     native: the shards are native dictionary shards, so the dictionary AND the encoder sha256 are both required. A profile that is not native refuses a
-    manifest that declares a dictionary. eos_id and vocab come from the loaded artifacts. fixture=True labels a test pack: header stamp and EOS may be absent."""
+    manifest that declares a dictionary. eos_id and vocab come from the loaded artifacts. fixture=True labels a test pack: header stamp and EOS may be absent.
+    shard_tokenizer_sha (native only): the tokenizer_sha256 the shards' manifests record, when it is not the loaded tokenizer.json. Team 1's writer in
+    dictionary mode records the dictionary's own tokenizer_p1536.json there (shard_writer.py), while the scorers load the dictionary's tokenizer.json
+    (the plain byte table's 1,202,479 strings), so the two differ on every real indic3 shard. Not given: the loaded tokenizer.json, as before."""
 
-    def __init__(self, tokenizer_sha, eos_id=None, vocab=None, dictionary_sha=None, encoder_sha=None, fixture=False):
+    def __init__(self, tokenizer_sha, eos_id=None, vocab=None, dictionary_sha=None, encoder_sha=None, fixture=False, shard_tokenizer_sha=None):
         if (dictionary_sha is None) != (encoder_sha is None):
             raise ShardContractError("a native profile needs the dictionary sha256 and the encoder sha256 together")
+        if shard_tokenizer_sha is not None and dictionary_sha is None:
+            raise ShardContractError("the shards' own tokenizer sha256 is for native dictionary shards: give it with the dictionary and encoder sha256")
         if eos_id is None and not fixture:
             raise ShardContractError("the selected profile has no EOS id: pass the loaded artifacts' eos_id (or label the run a fixture)")
         self.tokenizer_sha, self.eos_id, self.vocab = tokenizer_sha, eos_id, vocab
         self.dictionary_sha, self.encoder_sha, self.fixture = dictionary_sha, encoder_sha, bool(fixture)
         self.native = dictionary_sha is not None
+        self.shard_tokenizer_sha = shard_tokenizer_sha
 
     def identity(self) -> dict:
         d = {"native": self.native, "tokenizer_sha256": self.tokenizer_sha, "dictionary_sha256": self.dictionary_sha, "encoder_sha256": self.encoder_sha,
              "eos_id": self.eos_id, "valid_vocab": self.vocab, "fixture": self.fixture}
+        if self.shard_tokenizer_sha is not None:   # only when given, so every other profile keeps its profile_sha256
+            d["shard_tokenizer_sha256"] = self.shard_tokenizer_sha
         return {**d, "profile_sha256": hashlib.sha256(json.dumps(d, sort_keys=True).encode("utf-8")).hexdigest()}
 
 
@@ -154,8 +162,12 @@ def check_binding(name: str, j: dict, head, profile: Profile) -> None:
     import numpy as np
     if (int(head[0]), int(head[1]), int(head[2])) != (SHARD_MAGIC, SHARD_VERSION, j["token_count"]):
         raise ShardContractError(f"{name}: unexpected .bin header {[int(x) for x in head[:3]]}")
-    if j.get("tokenizer_sha256") != profile.tokenizer_sha:
-        raise ShardContractError(f"{name}: tokenizer {str(j.get('tokenizer_sha256'))[:12]} is not the one loaded ({str(profile.tokenizer_sha)[:12]})")
+    shard_tok = profile.shard_tokenizer_sha or profile.tokenizer_sha
+    if j.get("tokenizer_sha256") != shard_tok:
+        hint = (" (native dictionary shards record the dictionary's tokenizer_p1536.json: give its sha256 as the shards' tokenizer sha256, "
+                "--shard-tokenizer-sha256)" if profile.native and profile.shard_tokenizer_sha is None else "")
+        which = "the shards' tokenizer pinned for this run" if profile.shard_tokenizer_sha else "the one loaded"
+        raise ShardContractError(f"{name}: tokenizer {str(j.get('tokenizer_sha256'))[:12]} is not {which} ({str(shard_tok)[:12]}){hint}")
     if profile.native:
         if j.get("dictionary_sha256") != profile.dictionary_sha:
             raise ShardContractError(f"{name}: dictionary {str(j.get('dictionary_sha256'))[:12]} is not the run's {profile.dictionary_sha[:12]}")
@@ -255,20 +267,23 @@ def profile_from_eval(ep, artifacts, dictionary_sha=None, encoder_sha=None) -> "
     return Profile(ep["tokenizer_sha256"], eos_id=ep["eos_id"], vocab=ep["valid_vocab"], dictionary_sha=ep["dictionary_sha256"], encoder_sha=ep["encoder_sha256"])
 
 
-def resolve_profile(artifacts, dictionary_sha, encoder_sha, *, eval_profile=None, checkpoint=None, fixture=False, legacy=False):
+def resolve_profile(artifacts, dictionary_sha, encoder_sha, *, eval_profile=None, checkpoint=None, fixture=False, legacy=False, shard_tokenizer_sha=None):
     """Choose the scoring profile. With --eval-profile: linked to the checkpoint and compared with the loaded artifacts. Without it: only an explicitly labeled
-    fixture (a flat test pack) or legacy run is accepted, and the label is recorded in the result; otherwise refused. Returns (Profile, source)."""
+    fixture (a flat test pack) or legacy run is accepted, and the label is recorded in the result; otherwise refused. Returns (Profile, source).
+    shard_tokenizer_sha (--shard-tokenizer-sha256, see Profile): an eval profile cannot pin it yet, so with one it is refused, not ignored."""
     if eval_profile is not None:
+        if shard_tokenizer_sha is not None:
+            raise ShardContractError("--shard-tokenizer-sha256 is not taken with --eval-profile yet: an eval profile does not pin the shards' own tokenizer")
         if checkpoint is None:
             raise ShardContractError("an eval profile is linked to a checkpoint: give the checkpoint")
         ep = load_eval_profile(eval_profile, checkpoint)
         return profile_from_eval(ep, artifacts, dictionary_sha, encoder_sha), f"eval-profile:{ep['run_id']}"
     if fixture:
         return Profile(artifacts.tokenizer_sha, eos_id=getattr(artifacts, "eos_id", None), vocab=len(artifacts.lengths), dictionary_sha=dictionary_sha,
-                       encoder_sha=encoder_sha, fixture=True), "fixture"
+                       encoder_sha=encoder_sha, fixture=True, shard_tokenizer_sha=shard_tokenizer_sha), "fixture"
     if legacy:
         return Profile(artifacts.tokenizer_sha, eos_id=getattr(artifacts, "eos_id", None), vocab=len(artifacts.lengths), dictionary_sha=dictionary_sha,
-                       encoder_sha=encoder_sha), "legacy-unbound"
+                       encoder_sha=encoder_sha, shard_tokenizer_sha=shard_tokenizer_sha), "legacy-unbound"
     raise ShardContractError("no eval profile: pass --eval-profile (pinned for this checkpoint), or label the run --legacy-eval-profile (a historical checkpoint without one) "
                              "or use a flat test pack with --allow-flat-shards")
 
