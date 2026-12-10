@@ -157,6 +157,7 @@ A test with stand-ins says nothing about the files that the stand-ins replace.
 The referee checked the head code at the commits that it names. A later change to that code needs its own run.
 The fused kernel is a prototype. Its times are for one part on synthetic inputs, not for a training step.
 The check across separate processes ran on a CPU at small shapes. It has not run on a GPU yet.
+Every process ran on the same machine, with the same thread count and PyTorch version. A restart on another machine is not covered.
 [text: waiting for TSAI. The shapes of the main run, and the checks at those shapes, go here]
 
 ---
