@@ -18,7 +18,7 @@ Run on one cloud GPU, torch 2.14.1, Python 3.12. Command: first line of `layout_
 |---|---|---|
 | 1. Same result, CPU and one GPU, 8k/16k/32k | Done: bit-equal on the GPU | `layout_fp32.log`, `input_layout_*.json`, CPU tests |
 | 2. Checkpoint converter, bit-equal both ways; refused by name | Done (CPU): model state and optimizer state | `test_checkpoint_conversion_is_bit_equal_both_ways`, refusal tests, `test_resume_in_the_other_layout_with_converted_model_and_optimizer_state` |
-| 3. Muon and polar_muon_adamw after the transpose; every shape-dependent scale | Sunil's commits `605badc8`, `4c425043` (`results/muon_logical_layout/`) | the flag it reads: `table_dw.logical_transpose = True` |
+| 3. Muon and polar_muon_adamw after the transpose; every shape-dependent scale | commits `605badc8`, `4c425043`, `6a223a23` (`results/muon_logical_layout/`) | the flag it reads: `table_dw.logical_transpose = True` |
 | 4. Every reader of the weight, each tested | Done: list below | CPU tests named below |
 | 5. Matched bench on the final config, total step time | Waits on the final config; will be added to this PR | none yet; no speed claim is made here |
 
@@ -63,7 +63,7 @@ A checkpoint in the other layout is never loaded silently: `KASInput._load_from_
 names `convert_input_layout`, with `strict=True` and `strict=False`, in both directions, and also at width == D where both
 shapes are the same. Tested directly and through `KAS(input_layout="d_width")`.
 
-Optimizer state (Sunil and Raj, 10 Dec). The momentum of the input weight is kept in its stored shape (Muon `buf`, polar
+Optimizer state (review, 10 Dec). The momentum of the input weight is kept in its stored shape (Muon `buf`, polar
 `momentum_buffer`, AdamW `exp_avg` / `exp_avg_sq`), so it changes with the layout; polar's `second_momentum_buffer` is kept in
 the logical shape and does not. When a param carries `logical_transpose`, `Optimizers.state_dict()` records which
 (`logical_transpose_params`); without one the dict is as on main. `Optimizers.load_state_dict` refuses a state whose record
@@ -71,7 +71,7 @@ differs from the optimizer it is loaded into, naming `models.optim.convert_optim
 where the shapes match. `convert_optimizer_layout(state_dict, optimizers)` transposes the stored-shape tensors of exactly those
 params. Test: 3 steps in one layout, save through `torch.save`, then 2 more steps in the same layout or, converted, in the
 other one: same weights after the transpose (fp32 rtol 1e-5 / atol 1e-6), for adamw, muon and polar_muon_adamw, both
-directions. Default layout: Sunil's probe gives the same weight hashes on main and on this branch (same torch, CPU fp32).
+directions. Default layout: the Muon probe (`perfkit/muon_layout_probe.py hash`) gives the same weight hashes on main and on this branch (same torch, CPU fp32).
 
 ## Item 4: every reader of the weight
 

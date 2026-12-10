@@ -59,7 +59,7 @@ def test_transposed_storage_gives_the_same_update(kind, impl, shape, weight_deca
     w0, w, q_logical = _run_pair(kind, shape, impl, weight_decay, flag=True)
     assert not torch.equal(w, w0)
     # Stated tolerance on the update, not bit-equality: bit-equal on Linux torch 2.15 CPU, one ulp apart on other
-    # builds (Adinath, Windows torch 2.5.1). Muon's Newton-Schulz runs in bf16 on CPU, as on main.
+    # builds (Windows torch 2.5.1). Muon's Newton-Schulz runs in bf16 on CPU, as on main.
     step, diff = (w - w0).norm(), (q_logical - w).norm()
     assert diff <= REL_TOL * step, (diff / step).item()
 

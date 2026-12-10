@@ -5,12 +5,12 @@
   another embedding_bag row order; bit-equal is not guaranteed); bf16 weights at bf16 resolution. Equal init: bit-equal, RNG unchanged.
   The default layout is bit-identical to main's embedding_head.py (same inputs, same outputs and gradients).
 2 Checkpoints: convert_input_layout both ways is bit-equal; loading the other layout's key raises, strict or not, both
-  directions, also at width == D; a converted checkpoint loads and gives the same output. Optimizer state (Sunil / Raj 10 Dec):
+  directions, also at width == D; a converted checkpoint loads and gives the same output. Optimizer state (review, 10 Dec):
   Optimizers.load_state_dict refuses a state saved with the other layout (also at width == D, where the shapes match);
   convert_optimizer_layout moves it, and resuming in the other layout matches resuming in the same one (adamw, muon, polar).
 4 Readers of the input weight: forward, forward_bags (identity and einsum), the path taken (in place only for the identity codec
   outside compile; real torch.compile takes the einsums), KAS(input_layout=...) and its state_dict, the identity-cache rule, and the optimizer group table_dw lands in (Team 6 build_optimizer, Team 5's pinned V5 groups).
-  (Item 3, Muon after the transpose, is Sunil's commits; item 5, the matched bench, waits on the final config.)
+  (Item 3, Muon after the transpose, is commits 605badc8, 4c425043 and 6a223a23; item 5, the matched bench, waits on the final config.)
 """
 import importlib.util
 import io
@@ -234,7 +234,7 @@ def _where(opts, p):
 
 @pytest.mark.parametrize("name", ["adamw", "muon", "polar_muon_adamw"])
 def test_table_dw_gets_the_same_optimizer_group_as_projection_weight(name):
-    """Raj 10 Dec: table_dw must land in the same optimizer and weight-decay group as projection.weight (no name-suffix miss).
+    """Review, 10 Dec: table_dw must land in the same optimizer and weight-decay group as projection.weight (no name-suffix miss).
     Team 6 build_optimizer routes by dim (and `.bias` for decay); the two layouts must give identical group settings."""
     from models.optim import build_optimizer
     ocfg = {"name": name, "lr": 3e-4, "muon_lr": 0.02, "weight_decay": 0.1}
@@ -265,7 +265,7 @@ def test_table_dw_gets_the_same_group_in_team5_v5_optimizer():
     assert kinds[0] == kinds[1] == [("muon", "muon", True, 1.0, False)]
 
 
-# ---- item 2, optimizer state (Sunil / Raj 10 Dec): the momentum kept in the stored shape moves with the layout -------------
+# ---- item 2, optimizer state (review, 10 Dec): the momentum kept in the stored shape moves with the layout -------------
 
 def _model(layout, width=W, identity=True, residual=False, seed=11):
     rows, lens = _rows()
@@ -374,7 +374,7 @@ def test_input_weight_has_the_same_parameter_position_in_both_layouts():
     assert [n.replace("projection.weight", "table_dw") for n in names[0]] == names[1]
 
 
-# ---- Avnish 10 Dec: strict load in both directions at width == D; the einsum fallback is the path taken --------------------
+# ---- KE2 review, 10 Dec: strict load in both directions at width == D; the einsum fallback is the path taken --------------------
 
 @pytest.mark.parametrize("strict", [True, False])
 @pytest.mark.parametrize("src,dst", [("width_d", "d_width"), ("d_width", "width_d")])
