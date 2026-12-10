@@ -95,6 +95,12 @@ no such key, so each of them stops with a KeyError or its own "no embedding.proj
 the wrong layout. The path for them is `convert_input_layout(sd, "embedding.", to="width_d")` before export.
 KE2's `check_docs_vs_code.py` imports Team 5's pinned `v5.model.embedding_head`, not this file.
 
+## Default layout hash against main (TSAI on #1799)
+
+`results/kas_input_default_hash/`: `head_v5/kas_input_hash_probe.py` gives the same sha256 for every default-layout output and
+gradient (forward and forward_bags; identity and random codec; residual off and on) on class main and on this branch, fp32 and bf16,
+also at V 1,288,064 and width 4096.
+
 ## GPU pass on the final code
 
 `results/kas_input_layout_gpu/`: every test of this PR with CUDA at commit `6a223a23` (276 passed, none skipped,

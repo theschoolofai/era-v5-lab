@@ -420,3 +420,30 @@ def test_torch_compile_takes_the_einsum_fallback_and_matches_eager():
     yb.sum().backward()
     assert seen and all(seen)                                         # every lookup under compile was pos_major: the einsum path
     assert _close(ya, yb, torch.float32) and _close(*_grads(a, b), torch.float32)
+
+
+# ---- TSAI on #1799: a hash probe for the KASInput default (forward and forward_bags, fixed seed), main vs this branch ------
+
+def test_default_layout_hash_probe_equals_main(tmp_path):
+    """head_v5/kas_input_hash_probe.py on main's embedding_head.py (class main MAIN_BEFORE) and on this branch's: the same
+    sha256 for every output and parameter gradient (identity and random codec, input residual off and on), fp32 and bf16."""
+    import argparse
+    from head_v5 import kas_input_hash_probe as probe
+    try:
+        src = subprocess.check_output(["git", "-C", str(ROOT), "show", f"{MAIN_BEFORE}:teams/06-performance/head_v5/embedding_head.py"],
+                                      stderr=subprocess.DEVNULL)
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        pytest.skip(f"no git checkout with commit {MAIN_BEFORE[:8]} to read main's embedding_head.py from")
+    (tmp_path / "head_v5").mkdir()
+    (tmp_path / "head_v5" / "embedding_head.py").write_bytes(src)
+    hashes = {}
+    for root in (tmp_path, ROOT):
+        eh_mod, _ = probe.load_embedding_head(root)
+        for dtype in ("float32", "bfloat16"):
+            args = argparse.Namespace(V=300, width=24, tokens=64, bag_size=8, seed=0, random_codec_c=4, param_dtype=dtype)
+            for identity in (True, False):
+                for residual in (False, True):
+                    hashes.setdefault((dtype, identity, residual), []).append(
+                        probe.run_case(eh_mod, args, identity, residual, torch.device("cpu"), getattr(torch, dtype)))
+    for case, (main_hashes, branch_hashes) in hashes.items():
+        assert main_hashes == branch_hashes, case
