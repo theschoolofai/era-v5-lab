@@ -7,10 +7,12 @@
 2 Checkpoints: convert_input_layout both ways is bit-equal; loading the other layout's key raises, strict or not; a converted
   checkpoint loads and gives the same output.
 4 Readers of the input weight: forward, forward_bags (identity and einsum), KAS(input_layout=...) and its state_dict, the
-  identity-cache rule. (Item 3, Muon, is Sunil's; item 5, the matched bench, waits on the final config.)
+  identity-cache rule, and the optimizer group table_dw lands in (Team 6 build_optimizer, Team 5's pinned V5 groups).
+  (Item 3, Muon after the transpose, comes in as Sunil's commits; item 5, the matched bench, waits on the final config.)
 """
 import importlib.util
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -19,6 +21,7 @@ import torch
 from head_v5 import embedding_head as eh
 
 ROOT = Path(__file__).resolve().parents[1]
+MAIN_BEFORE = "fed6faa57222457d384336973867e893d88911ef"   # class main just before the layout change
 V, W = 40, 24
 
 
@@ -113,13 +116,13 @@ def test_init_keeps_the_global_rng():
 
 
 def test_default_layout_is_main_bit_for_bit(tmp_path):
-    """The default (width_d) path is the code on main: same outputs and gradients, bit-equal."""
+    """The default (width_d) path is the code on main before this change (class main MAIN_BEFORE): same outputs and gradients, bit-equal."""
     try:
-        src = subprocess.check_output(["git", "-C", str(ROOT), "show", "HEAD:teams/06-performance/head_v5/embedding_head.py"])
+        src = subprocess.check_output(["git", "-C", str(ROOT), "show", f"{MAIN_BEFORE}:teams/06-performance/head_v5/embedding_head.py"],
+                                      stderr=subprocess.DEVNULL)
     except (subprocess.CalledProcessError, FileNotFoundError):
-        pytest.skip("no git checkout to read main's embedding_head.py from")
-    if b"table_dw" in src:
-        pytest.skip("HEAD already has the layout change; nothing to compare against")
+        pytest.skip(f"no git checkout with commit {MAIN_BEFORE[:8]} to read main's embedding_head.py from")
+    assert b"table_dw" not in src
     (tmp_path / "eh_main.py").write_bytes(src)
     spec = importlib.util.spec_from_file_location("eh_main", tmp_path / "eh_main.py")
     old = importlib.util.module_from_spec(spec)
@@ -208,3 +211,52 @@ def test_optimizer_hook_logical_transpose_survives_casts_and_moves():
     assert dict(b.named_parameters())["table_dw"].logical_transpose is True
     a = eh.KASInput(*_rows(), W, eh.KASCodec.onehot8192())
     assert not hasattr(a.projection.weight, "logical_transpose")                  # the default layout is untouched
+
+
+def _named_model(layout):
+    """KASInput under the attribute name `embedding`, as in a model: names embedding.projection.weight / embedding.table_dw."""
+    m = torch.nn.Module()
+    m.embedding = eh.KASInput(*_rows(), W, eh.KASCodec.onehot8192(), layout=layout)
+    m.norm = torch.nn.LayerNorm(W)                    # a 1D parameter and a bias next to it, so every optimizer has two kinds
+    return m, m.embedding.input_weight
+
+
+def _where(opts, p):
+    """(optimizer name, group settings without params) for the group that holds p; exactly one."""
+    found = [(name, {k: v for k, v in g.items() if k != "params"})
+             for name, o in opts.named for g in o.param_groups if any(q is p for q in g["params"])]
+    assert len(found) == 1, found
+    return found[0]
+
+
+@pytest.mark.parametrize("name", ["adamw", "muon", "polar_muon_adamw"])
+def test_table_dw_gets_the_same_optimizer_group_as_projection_weight(name):
+    """Raj 10 Dec: table_dw must land in the same optimizer and weight-decay group as projection.weight (no name-suffix miss).
+    Team 6 build_optimizer routes by dim (and `.bias` for decay); the two layouts must give identical group settings."""
+    from models.optim import build_optimizer
+    ocfg = {"name": name, "lr": 3e-4, "muon_lr": 0.02, "weight_decay": 0.1}
+    where = [_where(build_optimizer(m, ocfg), p) for m, p in (_named_model("width_d"), _named_model("d_width"))]
+    assert where[0] == where[1]
+    if name == "adamw":
+        assert where[1][1]["weight_decay"] == 0.1     # the decay group, not the no-decay group
+
+
+def test_table_dw_gets_the_same_group_in_team5_v5_optimizer():
+    """Team 5's pinned V5 groups (teams/04-ke2/expert_growth/v5_pin/v5/optim/groups.py, read only): classify routes by name
+    suffix for a few named matrices and by ndim otherwise; table_dw must fall in the same group as projection.weight."""
+    path = ROOT.parent / "04-ke2/expert_growth/v5_pin/v5/optim/groups.py"
+    spec = importlib.util.spec_from_file_location("v5_pin_groups", path)
+    groups = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = groups                   # dataclasses look the module up by name
+    try:
+        spec.loader.exec_module(groups)
+    finally:
+        sys.modules.pop(spec.name, None)
+    kinds = []
+    for layout in ("width_d", "d_width"):
+        m, p = _named_model(layout)
+        built = groups.build_groups(m)
+        groups.check_partition(m, built)
+        kinds.append([(g.name, g.optimizer, g.weight_decay, g.lr_mult, g.batched)
+                      for g in built.values() if any(q is p for _, q in g.params)])
+    assert kinds[0] == kinds[1] == [("muon", "muon", True, 1.0, False)]

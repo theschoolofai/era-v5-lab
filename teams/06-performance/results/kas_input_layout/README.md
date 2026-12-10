@@ -70,7 +70,8 @@ Readers of this module's weight:
 | `KASInput.forward_bags` | same | `test_forward_bags_same_output_and_gradient` |
 | identity check under compile | einsum path on `table_dw.t()` | `test_einsum_path_of_d_width_as_under_compile` |
 | `state_dict` / `load_state_dict` (also via `KAS`) | key `table_dw`; other layout refused by name | refusal and `KAS` wrapper tests |
-| optimizer grouping and scaling | `table_dw` carries `logical_transpose = True`; it is the same Parameter after a dtype cast and is listed by `named_parameters()`; the default layout has no flag | `test_optimizer_hook_logical_transpose_survives_casts_and_moves`; the update itself is item 3 |
+| optimizer grouping | `table_dw` lands in the same optimizer and weight-decay group as `projection.weight`: Team 6 `build_optimizer` (adamw, muon, polar_muon_adamw) and Team 5's pinned V5 `groups.py` route by shape, not by a `.weight` suffix | `test_table_dw_gets_the_same_optimizer_group_as_projection_weight`, `test_table_dw_gets_the_same_group_in_team5_v5_optimizer` (a `.weight`-suffix decay rule makes the first fail) |
+| optimizer scaling | `table_dw` carries `logical_transpose = True`; it is the same Parameter after a dtype cast and is listed by `named_parameters()`; the default layout has no flag | `test_optimizer_hook_logical_transpose_survives_casts_and_moves`; the update itself is item 3 |
 | `head_v5` tools: `smoke_cpu.py`, `bag_fastpath/test_bags.py`, `gradient_coverage.py`, `colab_finished.py`, `colab_width4096.py` | build the default layout only, unchanged | `test_bags.py` in this run; `smoke_cpu.py` passes |
 
 Readers of the checkpoint key `embedding.projection.weight` in other teams (KE2 `src/export/fold_check.py`, Team 10
@@ -81,7 +82,7 @@ KE2's `check_docs_vs_code.py` imports Team 5's pinned `v5.model.embedding_head`,
 
 ## Files
 
-- `tests.log`: 38 passed (`test_kas_input_layout.py`, `test_kas_input_rebuild.py`, `bag_fastpath/test_bags.py`).
+- `tests.log`: 38 passed (`test_kas_input_layout.py`, `test_kas_input_rebuild.py`, `bag_fastpath/test_bags.py`) in the GPU run. The four optimizer-group tests were added after it (CPU only, no GPU path); with them the files give 42 passed.
 - `layout_fp32.log`, `input_layout_v1288064_w4096_fp32.json`: the GPU parity run.
 - `SHA256SUMS.txt`: first line is the code (class main SHA plus each added file's sha256), then each result file.
 
