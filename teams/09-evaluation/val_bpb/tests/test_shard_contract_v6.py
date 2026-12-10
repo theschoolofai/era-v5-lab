@@ -422,10 +422,28 @@ def test_val_bpb_records_the_shards_own_tokenizer_in_the_profile(tmp_path, art, 
     assert profile["native"] and profile["shard_tokenizer_sha256"] == P1536_FILE
 
 
-def test_the_shards_own_tokenizer_is_refused_with_an_eval_profile_until_one_can_pin_it(tmp_path, art, monkeypatch):
+def test_the_eval_profile_field_is_optional_64_hex_and_native_only(tmp_path, art, monkeypatch):
+    """shard_tokenizer_sha256 in the eval profile: a profile pinned before the field existed still loads; a value must be 64 hex; a base profile refuses it."""
     monkeypatch.setattr(art, "eos_id", EOS, raising=False)
     ckpt = _ckpt(tmp_path, art)
-    ep = _profile_file(tmp_path, art, ckpt)
-    with pytest.raises(sc.ShardContractError, match="not taken with --eval-profile"):
-        sc.resolve_profile(art, DICT, ENC, eval_profile=ep, checkpoint=ckpt, shard_tokenizer_sha=P1536_FILE)
+    old = _profile_file(tmp_path, art, ckpt, name="old.json")
+    doc = json.loads(old.read_text(encoding="utf-8"))
+    del doc["shard_tokenizer_sha256"]
+    old.write_text(json.dumps(doc), encoding="utf-8")
+    assert sc.profile_from_eval(sc.load_eval_profile(old, ckpt), art, DICT, ENC).shard_tokenizer_sha is None
+    for bad in ("xyz", "f" * 63, ""):
+        doc["shard_tokenizer_sha256"] = bad
+        old.write_text(json.dumps(doc), encoding="utf-8")
+        with pytest.raises(sc.ShardContractError, match="64-character hex"):
+            sc.load_eval_profile(old, ckpt)
+        with pytest.raises(sc.ShardContractError, match="64-character hex"):
+            sc.make_eval_profile(ckpt, "run-a", art.tokenizer_sha, len(art.lengths), EOS, DICT, ENC, shard_tokenizer_sha=bad)
+    base = _profile_file(tmp_path, art, ckpt, native=False, name="base.json")
+    doc = json.loads(base.read_text(encoding="utf-8"))
+    doc["shard_tokenizer_sha256"] = P1536_FILE   # by hand: make_eval_profile refuses it on a base profile too
+    base.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(sc.ShardContractError, match="base profile"):
+        sc.profile_from_eval(sc.load_eval_profile(base, ckpt), art)
+    with pytest.raises(sc.ShardContractError, match="native dictionary shards"):
+        sc.make_eval_profile(ckpt, "run-a", art.tokenizer_sha, len(art.lengths), EOS, shard_tokenizer_sha=P1536_FILE)
     assert sc.resolve_profile(art, DICT, ENC, legacy=True, shard_tokenizer_sha=P1536_FILE)[0].shard_tokenizer_sha == P1536_FILE

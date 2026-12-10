@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -134,7 +135,8 @@ class Profile:
     manifest that declares a dictionary. eos_id and vocab come from the loaded artifacts. fixture=True labels a test pack: header stamp and EOS may be absent.
     shard_tokenizer_sha (native only): the tokenizer_sha256 the shards' manifests record, when it is not the loaded tokenizer.json. Team 1's writer in
     dictionary mode records the dictionary's own tokenizer_p1536.json there (shard_writer.py), while the scorers load the dictionary's tokenizer.json
-    (the plain byte table's 1,202,479 strings), so the two differ on every real indic3 shard. Not given: the loaded tokenizer.json, as before."""
+    (the plain byte table's 1,202,479 strings), so the two differ on every real indic3 shard. Not given: the loaded tokenizer.json, as before.
+    It comes from --shard-tokenizer-sha256, or from the eval profile's shard_tokenizer_sha256 (make-profile --shard-tokenizer-sha)."""
 
     def __init__(self, tokenizer_sha, eos_id=None, vocab=None, dictionary_sha=None, encoder_sha=None, fixture=False, shard_tokenizer_sha=None):
         if (dictionary_sha is None) != (encoder_sha is None):
@@ -165,7 +167,7 @@ def check_binding(name: str, j: dict, head, profile: Profile) -> None:
     shard_tok = profile.shard_tokenizer_sha or profile.tokenizer_sha
     if j.get("tokenizer_sha256") != shard_tok:
         hint = (" (native dictionary shards record the dictionary's tokenizer_p1536.json: give its sha256 as the shards' tokenizer sha256, "
-                "--shard-tokenizer-sha256)" if profile.native and profile.shard_tokenizer_sha is None else "")
+                "--shard-tokenizer-sha256, or the eval profile's shard_tokenizer_sha256)" if profile.native and profile.shard_tokenizer_sha is None else "")
         which = "the shards' tokenizer pinned for this run" if profile.shard_tokenizer_sha else "the one loaded"
         raise ShardContractError(f"{name}: tokenizer {str(j.get('tokenizer_sha256'))[:12]} is not {which} ({str(shard_tok)[:12]}){hint}")
     if profile.native:
@@ -220,14 +222,26 @@ def check_structure(name: str, j: dict, payload_len: int, idx, docs: dict, vocab
 
 # ---- V8-PA-002: the selected evaluation profile is linked to the checkpoint ----------------------------------------------------------------------
 EVAL_PROFILE_SCHEMA = "eval-profile/1"
+HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
-def make_eval_profile(checkpoint, run_id, tokenizer_sha, valid_vocab, eos_id, dictionary_sha=None, encoder_sha=None) -> dict:
-    """The profile a training run (or the lead, for a finished run) pins for evaluation: bound to ONE checkpoint file by its sha256."""
+def _shard_tok_ok(v) -> bool:
+    """The optional shard_tokenizer_sha256 field: missing or null, or a 64-character lowercase hex sha256."""
+    return v is None or (isinstance(v, str) and HEX64.fullmatch(v) is not None)
+
+
+def make_eval_profile(checkpoint, run_id, tokenizer_sha, valid_vocab, eos_id, dictionary_sha=None, encoder_sha=None, shard_tokenizer_sha=None) -> dict:
+    """The profile a training run (or the lead, for a finished run) pins for evaluation: bound to ONE checkpoint file by its sha256.
+    shard_tokenizer_sha (native only, see Profile): the tokenizer_sha256 the run's dictionary shards record, when it is not tokenizer_sha."""
     if (dictionary_sha is None) != (encoder_sha is None):
         raise ShardContractError("a native profile needs the dictionary sha256 and the encoder sha256 together")
+    if not _shard_tok_ok(shard_tokenizer_sha):
+        raise ShardContractError("the shards' own tokenizer sha256 must be a 64-character hex sha256")
+    if shard_tokenizer_sha is not None and dictionary_sha is None:
+        raise ShardContractError("the shards' own tokenizer sha256 is for native dictionary shards: give it with the dictionary and encoder sha256")
     return {"schema": EVAL_PROFILE_SCHEMA, "run_id": run_id, "checkpoint_sha256": _sha(Path(checkpoint)), "tokenizer_sha256": tokenizer_sha,
-            "valid_vocab": int(valid_vocab), "eos_id": int(eos_id), "native": dictionary_sha is not None, "dictionary_sha256": dictionary_sha, "encoder_sha256": encoder_sha}
+            "valid_vocab": int(valid_vocab), "eos_id": int(eos_id), "native": dictionary_sha is not None, "dictionary_sha256": dictionary_sha, "encoder_sha256": encoder_sha,
+            "shard_tokenizer_sha256": shard_tokenizer_sha}
 
 
 def load_eval_profile(path, checkpoint) -> dict:
@@ -245,13 +259,16 @@ def load_eval_profile(path, checkpoint) -> dict:
                                  "a profile from another run, or a checkpoint that changed since it was pinned")
     if bool(ep["native"]) != (ep["dictionary_sha256"] is not None) or (ep["dictionary_sha256"] is None) != (ep["encoder_sha256"] is None):
         raise ShardContractError(f"{path}: the native flag, the dictionary pin and the encoder pin disagree")
+    if not _shard_tok_ok(ep.get("shard_tokenizer_sha256")):   # optional: a profile pinned before the field existed has no key
+        raise ShardContractError(f"{path}: shard_tokenizer_sha256 must be empty or a 64-character hex sha256")
     return ep
 
 
 def profile_from_eval(ep, artifacts, dictionary_sha=None, encoder_sha=None) -> "Profile":
     """The scoring Profile for a loaded eval profile: the loaded artifacts (tokenizer sha, valid vocabulary, EOS) must equal the profile's, and the caller's native
     pins must equal it too. A native profile whose caller omits a pin, or gives a pin to a base profile, is refused before any scoring. Native or base mode comes from
-    the profile, not from which flags happen to be present."""
+    the profile, not from which flags happen to be present. The profile's shard_tokenizer_sha256 (native only) is passed on to the Profile."""
+    shard_tok = ep.get("shard_tokenizer_sha256")
     if artifacts.tokenizer_sha != ep["tokenizer_sha256"]:
         raise ShardContractError(f"the loaded tokenizer {str(artifacts.tokenizer_sha)[:12]} is not the profile's {str(ep['tokenizer_sha256'])[:12]}")
     if len(artifacts.lengths) != ep["valid_vocab"]:
@@ -264,19 +281,27 @@ def profile_from_eval(ep, artifacts, dictionary_sha=None, encoder_sha=None) -> "
             raise ShardContractError("the profile is native: pass its dictionary sha256 and encoder sha256 (both, equal to the profile's); a missing or other pin is refused")
     elif dictionary_sha is not None or encoder_sha is not None:
         raise ShardContractError("the profile is a base profile: a dictionary or encoder pin does not belong to it")
-    return Profile(ep["tokenizer_sha256"], eos_id=ep["eos_id"], vocab=ep["valid_vocab"], dictionary_sha=ep["dictionary_sha256"], encoder_sha=ep["encoder_sha256"])
+    elif shard_tok is not None:
+        raise ShardContractError("the profile is a base profile: a shards' own tokenizer sha256 (shard_tokenizer_sha256) does not belong to it")
+    return Profile(ep["tokenizer_sha256"], eos_id=ep["eos_id"], vocab=ep["valid_vocab"], dictionary_sha=ep["dictionary_sha256"], encoder_sha=ep["encoder_sha256"],
+                   shard_tokenizer_sha=shard_tok)
 
 
 def resolve_profile(artifacts, dictionary_sha, encoder_sha, *, eval_profile=None, checkpoint=None, fixture=False, legacy=False, shard_tokenizer_sha=None):
     """Choose the scoring profile. With --eval-profile: linked to the checkpoint and compared with the loaded artifacts. Without it: only an explicitly labeled
     fixture (a flat test pack) or legacy run is accepted, and the label is recorded in the result; otherwise refused. Returns (Profile, source).
-    shard_tokenizer_sha (--shard-tokenizer-sha256, see Profile): an eval profile cannot pin it yet, so with one it is refused, not ignored."""
+    shard_tokenizer_sha (--shard-tokenizer-sha256, see Profile): with an eval profile the profile's shard_tokenizer_sha256 is used. The caller may leave it
+    out or give the same value; a different one (or one the profile does not pin) is refused, not ignored."""
     if eval_profile is not None:
-        if shard_tokenizer_sha is not None:
-            raise ShardContractError("--shard-tokenizer-sha256 is not taken with --eval-profile yet: an eval profile does not pin the shards' own tokenizer")
         if checkpoint is None:
             raise ShardContractError("an eval profile is linked to a checkpoint: give the checkpoint")
         ep = load_eval_profile(eval_profile, checkpoint)
+        pinned = ep.get("shard_tokenizer_sha256")
+        if shard_tokenizer_sha is not None and shard_tokenizer_sha != pinned:
+            if pinned is None:
+                raise ShardContractError(f"--shard-tokenizer-sha256 {str(shard_tokenizer_sha)[:12]} is given, but the eval profile pins no shards' tokenizer: "
+                                         "pin it in the profile (make-profile --shard-tokenizer-sha)")
+            raise ShardContractError(f"--shard-tokenizer-sha256 {str(shard_tokenizer_sha)[:12]} is not the eval profile's {pinned[:12]}: leave it out or give the same sha256")
         return profile_from_eval(ep, artifacts, dictionary_sha, encoder_sha), f"eval-profile:{ep['run_id']}"
     if fixture:
         return Profile(artifacts.tokenizer_sha, eos_id=getattr(artifacts, "eos_id", None), vocab=len(artifacts.lengths), dictionary_sha=dictionary_sha,
@@ -288,7 +313,7 @@ def resolve_profile(artifacts, dictionary_sha, encoder_sha, *, eval_profile=None
                              "or use a flat test pack with --allow-flat-shards")
 
 
-if __name__ == "__main__":   # python3 shard_contract.py make-profile --checkpoint F --run-id ID --tokenizer-sha H --valid-vocab N --eos-id N [--dictionary-sha H --encoder-sha H] --out FILE
+if __name__ == "__main__":   # python3 shard_contract.py make-profile --checkpoint F --run-id ID --tokenizer-sha H --valid-vocab N --eos-id N [--dictionary-sha H --encoder-sha H [--shard-tokenizer-sha H]] --out FILE
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["make-profile"])
@@ -299,10 +324,11 @@ if __name__ == "__main__":   # python3 shard_contract.py make-profile --checkpoi
     ap.add_argument("--eos-id", type=int, required=True)
     ap.add_argument("--dictionary-sha")
     ap.add_argument("--encoder-sha")
+    ap.add_argument("--shard-tokenizer-sha", help="native only: the tokenizer_sha256 the run's dictionary shards record (the dictionary's tokenizer_p1536.json)")
     ap.add_argument("--out", required=True)
     x = ap.parse_args()
     try:
-        prof = make_eval_profile(x.checkpoint, x.run_id, x.tokenizer_sha, x.valid_vocab, x.eos_id, x.dictionary_sha, x.encoder_sha)
+        prof = make_eval_profile(x.checkpoint, x.run_id, x.tokenizer_sha, x.valid_vocab, x.eos_id, x.dictionary_sha, x.encoder_sha, x.shard_tokenizer_sha)
     except ShardContractError as e:
         sys.exit(f"refused: {e}")
     Path(x.out).write_text(json.dumps(prof, indent=1, sort_keys=True) + "\n", encoding="utf-8")
