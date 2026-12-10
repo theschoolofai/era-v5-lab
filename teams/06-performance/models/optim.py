@@ -392,6 +392,54 @@ class MuonAdamW(torch.optim.Optimizer):
         return loss
 
 
+LAYOUT_KEY = "logical_transpose_params"     # Optimizers.state_dict(): {optimizer name: [state index]} of logical_transpose params
+
+
+def _flagged_indices(optimizer) -> list:
+    """State-dict indices (torch numbers params across param_groups in order) of the params that carry logical_transpose."""
+    params = [p for group in optimizer.param_groups for p in group["params"]]
+    return [i for i, p in enumerate(params) if logical_transpose(p)]
+
+
+def _flagged_by_optimizer(named) -> dict:
+    return {name: idx for name, optimizer in named if (idx := _flagged_indices(optimizer))}
+
+
+def convert_optimizer_layout(state_dict: dict, optimizers: "Optimizers") -> dict:
+    """EXPERIMENTAL (KASInput layout, TSAI 10 Dec, item 2). An Optimizers.state_dict() saved with the other KASInput layout, made
+    loadable into `optimizers`: for each param whose logical_transpose differs between the checkpoint and `optimizers`, every
+    state tensor kept in the param's stored shape (Muon buf, polar momentum_buffer, AdamW exp_avg / exp_avg_sq) is transposed;
+    tensors kept in the logical shape (polar second_momentum_buffer) and scalars are left as they are. Returns a new dict;
+    the input is not changed. Pair it with head_v5.embedding_head.convert_input_layout for the model state."""
+    out = {k: v for k, v in state_dict.items() if k != LAYOUT_KEY}
+    saved = state_dict.get(LAYOUT_KEY, {})
+    for name, optimizer in optimizers.named:
+        if name not in out:
+            raise KeyError(f"optimizer state has no {name!r}")
+        params = [p for group in optimizer.param_groups for p in group["params"]]
+        change = set(saved.get(name, [])) ^ set(_flagged_indices(optimizer))
+        if not change:
+            continue
+        osd = dict(out[name])
+        state = dict(osd["state"])
+        for i in sorted(change):
+            target = tuple(params[i].shape)
+            if i not in state:
+                continue                                          # no step taken for this param yet: nothing to move
+            entry = dict(state[i])
+            for key, value in entry.items():
+                if torch.is_tensor(value) and value.ndim == 2 and tuple(value.shape) in (target, target[::-1]):
+                    entry[key] = value.t().contiguous()
+                    if tuple(entry[key].shape) != target:
+                        raise ValueError(f"{name} state {i} {key}: shape {tuple(value.shape)} does not fit param {target}")
+            state[i] = entry
+        osd["state"] = state
+        out[name] = osd
+    if flagged := _flagged_by_optimizer(optimizers.named):
+        out[LAYOUT_KEY] = flagged
+    return out
+
+
 class Optimizers:
     """One or two torch optimizers behind one zero_grad() / step(), with timed regions."""
 
@@ -405,11 +453,22 @@ class Optimizers:
                 group.setdefault("initial_lr", group["lr"])
 
     def state_dict(self):
-        """Return checkpoint state for every optimizer managed by this wrapper."""
-        return {name: optimizer.state_dict() for name, optimizer in self.named}
+        """Return checkpoint state for every optimizer managed by this wrapper. EXPERIMENTAL: when a param carries
+        logical_transpose (KASInput layout d_width), LAYOUT_KEY records which; without one the dict is as on main."""
+        out = {name: optimizer.state_dict() for name, optimizer in self.named}
+        if flagged := _flagged_by_optimizer(self.named):
+            out[LAYOUT_KEY] = flagged
+        return out
 
     def load_state_dict(self, state_dict):
-        """Restore optimizer states, requiring the same named optimizer set."""
+        """Restore optimizer states, requiring the same named optimizer set. A state saved with the other KASInput layout
+        (LAYOUT_KEY differs from this optimizer's logical_transpose params) is refused: convert it with convert_optimizer_layout."""
+        saved = {k: list(v) for k, v in state_dict.get(LAYOUT_KEY, {}).items()}
+        current = _flagged_by_optimizer(self.named)
+        if saved != current:
+            raise RuntimeError(f"optimizer state was saved with logical_transpose params {saved}, this optimizer has {current} "
+                               "(KASInput layout changed): convert it with models.optim.convert_optimizer_layout, never load it as is")
+        state_dict = {k: v for k, v in state_dict.items() if k != LAYOUT_KEY}
         expected = {name for name, _ in self.named}
         received = set(state_dict)
         if received != expected:

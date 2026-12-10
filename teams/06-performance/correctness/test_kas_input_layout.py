@@ -4,13 +4,16 @@
   and non-identity codec; input residual on and off; the compile-time einsum path). Tolerance: fp32 rtol 1e-5 / atol 1e-6 (same sums,
   another embedding_bag row order; bit-equal is not guaranteed); bf16 weights at bf16 resolution. Equal init: bit-equal, RNG unchanged.
   The default layout is bit-identical to main's embedding_head.py (same inputs, same outputs and gradients).
-2 Checkpoints: convert_input_layout both ways is bit-equal; loading the other layout's key raises, strict or not; a converted
-  checkpoint loads and gives the same output.
-4 Readers of the input weight: forward, forward_bags (identity and einsum), KAS(input_layout=...) and its state_dict, the
-  identity-cache rule, and the optimizer group table_dw lands in (Team 6 build_optimizer, Team 5's pinned V5 groups).
-  (Item 3, Muon after the transpose, comes in as Sunil's commits; item 5, the matched bench, waits on the final config.)
+2 Checkpoints: convert_input_layout both ways is bit-equal; loading the other layout's key raises, strict or not, both
+  directions, also at width == D; a converted checkpoint loads and gives the same output. Optimizer state (Sunil / Raj 10 Dec):
+  Optimizers.load_state_dict refuses a state saved with the other layout (also at width == D, where the shapes match);
+  convert_optimizer_layout moves it, and resuming in the other layout matches resuming in the same one (adamw, muon, polar).
+4 Readers of the input weight: forward, forward_bags (identity and einsum), the path taken (in place only for the identity codec
+  outside compile; real torch.compile takes the einsums), KAS(input_layout=...) and its state_dict, the identity-cache rule, and the optimizer group table_dw lands in (Team 6 build_optimizer, Team 5's pinned V5 groups).
+  (Item 3, Muon after the transpose, is Sunil's commits; item 5, the matched bench, waits on the final config.)
 """
 import importlib.util
+import io
 import subprocess
 import sys
 from pathlib import Path
@@ -260,3 +263,160 @@ def test_table_dw_gets_the_same_group_in_team5_v5_optimizer():
         kinds.append([(g.name, g.optimizer, g.weight_decay, g.lr_mult, g.batched)
                       for g in built.values() if any(q is p for _, q in g.params)])
     assert kinds[0] == kinds[1] == [("muon", "muon", True, 1.0, False)]
+
+
+# ---- item 2, optimizer state (Sunil / Raj 10 Dec): the momentum kept in the stored shape moves with the layout -------------
+
+def _model(layout, width=W, identity=True, residual=False, seed=11):
+    rows, lens = _rows()
+    torch.manual_seed(seed)
+    m = torch.nn.Module()
+    m.embedding = eh.KASInput(rows, lens, width, _codec(identity), input_residual=residual, layout=layout)
+    m.norm = torch.nn.LayerNorm(width)
+    if residual:
+        with torch.no_grad():
+            m.embedding.res_w2.weight.normal_(0, 0.05, generator=torch.Generator().manual_seed(3))
+    return m
+
+
+def _steps(m, opt, first, n):
+    for s in range(first, first + n):
+        g = torch.Generator().manual_seed(100 + s)
+        ids = torch.randint(0, V, (4, 6), generator=g)
+        target = torch.randn(4, 6, m.norm.normalized_shape[0], generator=g)
+        opt.zero_grad()
+        (m.norm(m.embedding(ids)) * target).sum().backward()
+        opt.step()
+
+
+def _saved(state_dict):
+    """Through torch.save / torch.load, as a checkpoint is: an in-process state_dict() shares the live tensors (Adam's step counter)."""
+    buf = io.BytesIO()
+    torch.save(state_dict, buf)
+    buf.seek(0)
+    return torch.load(buf, weights_only=True)
+
+
+def _logical(m):
+    w = m.embedding.input_weight
+    return w.t() if m.embedding.layout == "d_width" else w
+
+
+OCFG = {"lr": 1e-2, "muon_lr": 0.02, "weight_decay": 0.1}
+
+
+@pytest.mark.parametrize("name", ["adamw", "muon", "polar_muon_adamw"])
+@pytest.mark.parametrize("src,dst", [("width_d", "d_width"), ("d_width", "width_d")])
+def test_resume_in_the_other_layout_with_converted_model_and_optimizer_state(name, src, dst):
+    """3 steps in one layout, save; then 2 more steps either in the same layout or, after convert_input_layout and
+    convert_optimizer_layout, in the other one. Same weights after the transpose (fp32 rtol 1e-5 / atol 1e-6)."""
+    from models.optim import build_optimizer, convert_optimizer_layout
+    ocfg = dict(OCFG, name=name)
+    a = _model(src, residual=True)
+    opt_a = build_optimizer(a, ocfg)
+    _steps(a, opt_a, 0, 3)
+    sd_model, sd_opt = _saved(a.state_dict()), _saved(opt_a.state_dict())
+    b = _model(dst, residual=True, seed=99)                           # another init: everything must come from the checkpoint
+    b.load_state_dict(eh.convert_input_layout(sd_model, "embedding.", to=dst))
+    opt_b = build_optimizer(b, ocfg)
+    with pytest.raises(RuntimeError, match="convert_optimizer_layout"):
+        opt_b.load_state_dict(sd_opt)                                 # unconverted: refused
+    opt_b.load_state_dict(convert_optimizer_layout(sd_opt, opt_b))
+    _steps(a, opt_a, 3, 2)
+    _steps(b, opt_b, 3, 2)
+    assert torch.allclose(_logical(a), _logical(b), rtol=1e-5, atol=1e-6)
+    for (na, pa), (nb, pb) in zip(a.named_parameters(), b.named_parameters()):
+        if {na, nb} & {"embedding.projection.weight", "embedding.table_dw"}:
+            continue                                                  # the input weight, compared above after the transpose
+        assert na == nb and torch.allclose(pa, pb, rtol=1e-5, atol=1e-6), na
+
+
+@pytest.mark.parametrize("name", ["adamw", "muon", "polar_muon_adamw"])
+def test_optimizer_state_refused_at_width_equal_d_where_shapes_match(name):
+    """At width == D the stored momentum has the same shape in both layouts: only the recorded flag tells them apart."""
+    from models.optim import build_optimizer, convert_optimizer_layout
+    codec = _codec(False)                                             # D 512
+    ocfg = dict(OCFG, name=name)
+    a, b = _model("d_width", width=codec.D, identity=False), _model("width_d", width=codec.D, identity=False)
+    opt_a, opt_b = build_optimizer(a, ocfg), build_optimizer(b, ocfg)
+    _steps(a, opt_a, 0, 1)
+    sd = _saved(opt_a.state_dict())
+    with pytest.raises(RuntimeError, match="convert_optimizer_layout"):
+        opt_b.load_state_dict(sd)
+    opt_b.load_state_dict(convert_optimizer_layout(sd, opt_b))
+    for (_, oa), (_, ob) in zip(opt_a.named, opt_b.named):           # the stored-shape tensors moved: each is the transpose
+        pa = [p for g in oa.param_groups for p in g["params"]]
+        pb = [p for g in ob.param_groups for p in g["params"]]
+        if pa[0] is a.embedding.table_dw:
+            for key, value in oa.state[pa[0]].items():
+                moved = ob.state[pb[0]][key]
+                same_shape = torch.is_tensor(value) and value.ndim == 2 and value.shape == pa[0].shape
+                assert torch.equal(moved, value.t() if same_shape else value), key
+    with pytest.raises(RuntimeError, match="convert_optimizer_layout"):
+        opt_a.load_state_dict(_saved(opt_b.state_dict()))             # and back the other way
+
+
+@pytest.mark.parametrize("name", ["adamw", "muon", "polar_muon_adamw"])
+def test_default_layout_optimizer_state_is_as_on_main(name):
+    """No param carries the flag: Optimizers.state_dict() has no layout record and loads as before."""
+    from models.optim import LAYOUT_KEY, build_optimizer
+    m = _model("width_d")
+    opt = build_optimizer(m, dict(OCFG, name=name))
+    _steps(m, opt, 0, 1)
+    sd = _saved(opt.state_dict())
+    assert LAYOUT_KEY not in sd
+    opt.load_state_dict(sd)
+
+
+def test_input_weight_has_the_same_parameter_position_in_both_layouts():
+    """Optimizer state is matched by position: the input weight must sit at the same index in both layouts."""
+    names = [[n for n, _ in _model(layout, residual=True).named_parameters()] for layout in ("width_d", "d_width")]
+    assert [n.replace("projection.weight", "table_dw") for n in names[0]] == names[1]
+
+
+# ---- Avnish 10 Dec: strict load in both directions at width == D; the einsum fallback is the path taken --------------------
+
+@pytest.mark.parametrize("strict", [True, False])
+@pytest.mark.parametrize("src,dst", [("width_d", "d_width"), ("d_width", "width_d")])
+def test_width_equal_d_refused_in_both_directions(strict, src, dst):
+    rows, lens = _rows()
+    codec = _codec(False)
+    a = eh.KASInput(rows, lens, codec.D, codec, layout=src)
+    b = eh.KASInput(rows, lens, codec.D, codec, layout=dst)
+    assert a.input_weight.shape == b.input_weight.shape
+    with pytest.raises(RuntimeError, match="convert_input_layout"):
+        b.load_state_dict(a.state_dict(), strict=strict)
+    b.load_state_dict(eh.convert_input_layout(a.state_dict(), "", to=dst), strict=strict)
+    assert torch.equal(a.input_weight.t(), b.input_weight)
+
+
+def test_path_taken_identity_in_place_non_identity_einsum():
+    """d_width reads table_dw in place only for the identity codec outside compile (pos_major False); the non-identity codec
+    takes the einsum path (pos_major True); width_d always rebuilds the table."""
+    rows, lens = _rows()
+    assert eh.KASInput(rows, lens, W, _codec(True), layout="d_width")._lookup()[2] is False
+    assert eh.KASInput(rows, lens, W, _codec(False), layout="d_width")._lookup()[2] is True
+    assert eh.KASInput(rows, lens, W, _codec(True), layout="width_d")._lookup()[2] is True
+
+
+def test_torch_compile_takes_the_einsum_fallback_and_matches_eager():
+    """Under real torch.compile (backend eager: dynamo traces, no codegen; the valid-row mask splits the graph, as on main)
+    the identity check is False, so d_width runs
+    the einsums on table_dw.t(); output and gradients equal the eager width_d module (fp32 rtol 1e-5 / atol 1e-6)."""
+    a, b = _pair(True)
+    seen = []
+    lookup = b._lookup
+
+    def spy():
+        out = lookup()
+        seen.append(out[2])
+        return out
+    b._lookup = spy
+    ids = torch.randint(0, V, (2, 7), generator=torch.Generator().manual_seed(6))
+    torch._dynamo.reset()
+    yb = torch.compile(b, backend="eager")(ids)
+    ya = a(ids)
+    ya.sum().backward()
+    yb.sum().backward()
+    assert seen and all(seen)                                         # every lookup under compile was pos_major: the einsum path
+    assert _close(ya, yb, torch.float32) and _close(*_grads(a, b), torch.float32)
