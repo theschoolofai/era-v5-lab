@@ -1,6 +1,6 @@
 # Run report: Training Speed and Correctness (first draft of KE2's part)
 
-**Date:** 9 Dec 2026
+**Date:** 10 Dec 2026
 **Owner of this section:** Performance, with KE2
 **Outline:** `report/report_outline.md`
 
@@ -81,7 +81,7 @@ The first runs on a GPU led to these rules ([#1329](https://github.com/theschool
   With a short warm-up, the times read high while the clock of the GPU rose.
 
 Times in float32 and in bf16 (bfloat16, a half-size number format) are reported apart and never added.
-The runner that starts the timers takes the shape as an input, with no default in the code.
+The runner that starts the timers, and each timer, take the shape as an input, with no default in the code ([#1531](https://github.com/theschoolofai/era-v5-lab/pull/1531), [#1743](https://github.com/theschoolofai/era-v5-lab/pull/1743)).
 This follows TSAI's rule for all teams: the run passes in every stage value, and every report names the values it used.
 Every log names the commit of the code that wrote it ([#1526](https://github.com/theschoolofai/era-v5-lab/pull/1526), [#1531](https://github.com/theschoolofai/era-v5-lab/pull/1531)).
 The times are [number: waiting for TSAI].
@@ -102,6 +102,10 @@ The memory of [text: waiting for TSAI, a part of the model] grows with the lengt
 The KE2 team computed this part on pieces of the sequence, one piece at a time ([#1627](https://github.com/theschoolofai/era-v5-lab/pull/1627), [#1637](https://github.com/theschoolofai/era-v5-lab/pull/1637)).
 At the shapes tested, the output and every gradient were bit-equal to those of the whole sequence.
 This held with and without recomputing each piece in the backward pass.
+A later check ran the part again in separate processes, under the default and the deterministic algorithms of PyTorch ([#1760](https://github.com/theschoolofai/era-v5-lab/pull/1760)).
+On a CPU, the output and every gradient were bit-equal across the processes.
+This held for the whole sequence, for the pieces, and for the pieces with recomputing.
+A restart runs in a new process, so a restart needs this kind of repeat.
 Bit-equality is what these shapes gave.
 A different shape can change the last bits, so the check reports the largest difference.
 Computing in pieces lowered the peak memory by [number: waiting for TSAI].
@@ -120,6 +124,7 @@ The KE2 team wrote a fused kernel for the same part, as a prototype ([#1655](htt
 On a CPU, the team checked a float64 version of the kernel's maths and gradients against the reference.
 On a GPU, its bf16 output and every gradient matched the reference in bf16 within the tolerance, at every shape tested.
 A second run in the same process gave the same bits.
+The check across separate processes needs a GPU for this kernel, and it has not run yet ([#1760](https://github.com/theschoolofai/era-v5-lab/pull/1760)).
 Against a float32 reference, its largest errors were no larger than those of the reference in bf16.
 For this part alone, it was faster than the version in pieces by [number: waiting for TSAI].
 Its peak memory was lower by [number: waiting for TSAI].
@@ -151,6 +156,7 @@ A timer measures one part of the model, not a full training step.
 A test with stand-ins says nothing about the files that the stand-ins replace.
 The referee checked the head code at the commits that it names. A later change to that code needs its own run.
 The fused kernel is a prototype. Its times are for one part on synthetic inputs, not for a training step.
+The check across separate processes ran on a CPU at small shapes. It has not run on a GPU yet.
 [text: waiting for TSAI. The shapes of the main run, and the checks at those shapes, go here]
 
 ---
@@ -176,10 +182,10 @@ How to fill it:
 | A time counts only after the referee passes | KE2, with Performance | [#1130](https://github.com/theschoolofai/era-v5-lab/pull/1130), [#1139](https://github.com/theschoolofai/era-v5-lab/pull/1139), [#1163](https://github.com/theschoolofai/era-v5-lab/pull/1163), [#1174](https://github.com/theschoolofai/era-v5-lab/pull/1174), [#1191](https://github.com/theschoolofai/era-v5-lab/pull/1191), [#1210](https://github.com/theschoolofai/era-v5-lab/pull/1210), [#1266](https://github.com/theschoolofai/era-v5-lab/pull/1266) | KE2: no; Performance: no |
 | Every token ID | KE2 | [#499](https://github.com/theschoolofai/era-v5-lab/pull/499), [#1115](https://github.com/theschoolofai/era-v5-lab/pull/1115) | KE2: no |
 | A restart gives the same run | KE2, with Infrastructure | [#1197](https://github.com/theschoolofai/era-v5-lab/pull/1197) | KE2: no; Infrastructure: no |
-| Timing one part at a time | KE2 | [#1303](https://github.com/theschoolofai/era-v5-lab/pull/1303), [#1304](https://github.com/theschoolofai/era-v5-lab/pull/1304), [#1321](https://github.com/theschoolofai/era-v5-lab/pull/1321), [#1329](https://github.com/theschoolofai/era-v5-lab/pull/1329), [#1526](https://github.com/theschoolofai/era-v5-lab/pull/1526), [#1531](https://github.com/theschoolofai/era-v5-lab/pull/1531) | KE2: no |
+| Timing one part at a time | KE2 | [#1303](https://github.com/theschoolofai/era-v5-lab/pull/1303), [#1304](https://github.com/theschoolofai/era-v5-lab/pull/1304), [#1321](https://github.com/theschoolofai/era-v5-lab/pull/1321), [#1329](https://github.com/theschoolofai/era-v5-lab/pull/1329), [#1526](https://github.com/theschoolofai/era-v5-lab/pull/1526), [#1531](https://github.com/theschoolofai/era-v5-lab/pull/1531), [#1743](https://github.com/theschoolofai/era-v5-lab/pull/1743) | KE2: no |
 | Where the memory goes | KE2 | [#1439](https://github.com/theschoolofai/era-v5-lab/pull/1439), [#1442](https://github.com/theschoolofai/era-v5-lab/pull/1442) | KE2: no |
-| Computing a part in pieces of the sequence | KE2 | `teams/04-ke2/results/timing/r1_lattn_chunked/README.md`, [#1627](https://github.com/theschoolofai/era-v5-lab/pull/1627), [#1637](https://github.com/theschoolofai/era-v5-lab/pull/1637) | KE2: no |
-| A fused kernel | KE2 | `teams/04-ke2/results/timing/fused_lattn_mix/README.md`, [#1655](https://github.com/theschoolofai/era-v5-lab/pull/1655), [#1684](https://github.com/theschoolofai/era-v5-lab/pull/1684), [#1692](https://github.com/theschoolofai/era-v5-lab/pull/1692) | KE2: no |
+| Computing a part in pieces of the sequence | KE2 | `teams/04-ke2/results/timing/r1_lattn_chunked/README.md`, [#1627](https://github.com/theschoolofai/era-v5-lab/pull/1627), [#1637](https://github.com/theschoolofai/era-v5-lab/pull/1637), `teams/04-ke2/results/timing/lattn_two_process/README.md`, [#1760](https://github.com/theschoolofai/era-v5-lab/pull/1760) | KE2: no |
+| A fused kernel | KE2 | `teams/04-ke2/results/timing/fused_lattn_mix/README.md`, [#1655](https://github.com/theschoolofai/era-v5-lab/pull/1655), [#1684](https://github.com/theschoolofai/era-v5-lab/pull/1684), [#1692](https://github.com/theschoolofai/era-v5-lab/pull/1692), [#1760](https://github.com/theschoolofai/era-v5-lab/pull/1760) | KE2: no |
 | Tests on a stack shaped like production | KE2, with Architecture | [#1327](https://github.com/theschoolofai/era-v5-lab/pull/1327), [#1525](https://github.com/theschoolofai/era-v5-lab/pull/1525) | KE2: no; Architecture: no |
 | A faster input path | KE2, with Performance | [#1551](https://github.com/theschoolofai/era-v5-lab/pull/1551), [#1560](https://github.com/theschoolofai/era-v5-lab/pull/1560) | KE2: no; Performance: no |
 
