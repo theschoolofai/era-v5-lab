@@ -666,7 +666,8 @@ def parse(argv=None):
     ap.add_argument("--encoder-sha256", help="--shards: the run's encoder binary sha256")
     ap.add_argument("--shard-tokenizer-sha256", help="--shards, dictionary shards only: the tokenizer_sha256 their manifests record, "
                     "when it is not --tokenizer's. Team 1's writer records the dictionary's tokenizer_p1536.json there, and "
-                    "--tokenizer is the dictionary's tokenizer.json, so real indic3 shards need it; no default")
+                    "--tokenizer is the dictionary's tokenizer.json, so real indic3 shards need it; no default. With --eval-profile "
+                    "the profile's shard_tokenizer_sha256 is used: leave it out or give the same value")
     ap.add_argument("--split", default="validation", help="--shards: the manifests' split to score (default validation)")
     ap.add_argument("--repo", type=Path, help="your era-v5-lab checkout (Team 5's harness, byte table, pack table)")
     ap.add_argument("--model-config", type=Path, required=True, help="the run's manifest.json (its config.model)")

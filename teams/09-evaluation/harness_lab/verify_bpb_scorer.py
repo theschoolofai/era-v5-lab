@@ -379,7 +379,8 @@ def main():
     ap.add_argument("--dictionary-sha256", default=None, help="with --shards: the run's dictionary sha256")
     ap.add_argument("--shard-tokenizer-sha256", default=None,
                     help="with --shards, dictionary shards only: the tokenizer_sha256 their manifests record, when it is not "
-                         "--tokenizer's (Team 1's writer records the dictionary's tokenizer_p1536.json); no default")
+                         "--tokenizer's (Team 1's writer records the dictionary's tokenizer_p1536.json); no default. With --eval-profile "
+                         "the profile's shard_tokenizer_sha256 is used: leave it out or give the same value")
     ap.add_argument("--encoder-sha256", default=None, help="with --shards: the run's encoder binary sha256")
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
