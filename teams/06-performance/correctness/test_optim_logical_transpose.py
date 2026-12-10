@@ -2,7 +2,7 @@
 
 TSAI item 3 of the KASInput layout decision: one Muon step must give the same update after the transpose. A matrix W
 [rows, cols] and its stored transpose Q = W.T with Q.logical_transpose = True get the same gradient (G and G.T); after
-every step Q.T must equal W, bit for bit on CPU fp32. Covers muon and polar_muon_adamw, loop and batched, with momentum and weight decay.
+every step Q.T must equal W within REL_TOL of the update (bit for bit on Linux torch 2.15 CPU). Covers muon and polar_muon_adamw, loop and batched, with momentum and weight decay.
 Also: without the flag the two layouts differ (the case the flag exists for), a flagged and an unflagged matrix of the
 same stored shape do not share a batched stack. EXPERIMENTAL: opt-in through the flag, which only KASInput
 layout="d_width" sets; with no flagged parameter the optimizers take main's path. The group routing of table_dw
@@ -14,7 +14,8 @@ from torch import nn
 
 from models.optim import Muon, MuonAdamW, logical_transpose
 
-SHAPES = [(16, 32), (32, 16), (7, 12), (12, 7), (9, 9)]
+SHAPES = [(16, 32), (32, 16), (7, 12), (12, 7), (9, 9), (512, 1024)]
+REL_TOL = 1e-5                      # relative to the update norm
 IMPLS = ("loop", "batched")
 STEPS = 3
 
@@ -57,7 +58,10 @@ def _run_pair(kind, shape, impl, weight_decay, flag, seed=5):
 def test_transposed_storage_gives_the_same_update(kind, impl, shape, weight_decay):
     w0, w, q_logical = _run_pair(kind, shape, impl, weight_decay, flag=True)
     assert not torch.equal(w, w0)
-    assert torch.equal(q_logical, w)          # bit-equal: fp32 on CPU, the same operations in the same memory order
+    # Stated tolerance on the update, not bit-equality: bit-equal on Linux torch 2.15 CPU, one ulp apart on other
+    # builds (Adinath, Windows torch 2.5.1). Muon's Newton-Schulz runs in bf16 on CPU, as on main.
+    step, diff = (w - w0).norm(), (q_logical - w).norm()
+    assert diff <= REL_TOL * step, (diff / step).item()
 
 
 @pytest.mark.parametrize("kind", ["muon", "polar"])
@@ -100,3 +104,4 @@ def test_flag_survives_dtype_and_device_moves_of_the_module():
     m.table_dw.logical_transpose = True
     m.to(torch.float64)
     assert logical_transpose(m.table_dw)
+

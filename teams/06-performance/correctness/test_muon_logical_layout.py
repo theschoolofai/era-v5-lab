@@ -81,12 +81,8 @@ def relative_direction_difference(a, b):
 @pytest.mark.parametrize("impl", IMPLS)
 @pytest.mark.parametrize("shape", ODD_SHAPES)
 @pytest.mark.parametrize("steps", [1, 4])
-def test_stored_transpose_matches_the_default_layout(request, kind, impl, shape, steps):
+def test_stored_transpose_matches_the_default_layout(kind, impl, shape, steps):
     """steps=1 is the fresh step (empty momentum); steps=4 runs the momentum and second-moment state."""
-    if (kind, impl, shape) == ("muon", "loop", (512, 1024)):
-        request.applymarker(pytest.mark.xfail(strict=False, reason=(
-            "Muon._update_one hands Newton-Schulz the non-contiguous view g.mT; bf16 rounding then differs by about 1e-2 "
-            "here. g.mT.contiguous() (as the polar path does) brings it to about 5e-7")))
     w0, w, q = pair(shape, seed=11)
     step_both(make(kind, [w], impl), make(kind, [q], impl), w, q,
               [randn(shape, 100 + i) for i in range(steps)])

@@ -127,7 +127,8 @@ class Muon(torch.optim.Optimizer):
         g = p.grad.lerp(buf, group["momentum"]) if group["nesterov"] else buf
         lt = logical_transpose(p)
         with region("opt.muon.ns", 3):
-            u = zeropower_via_newtonschulz5(g.mT if lt else g, group["ns_steps"])
+            # contiguous: the default layout's memory order, so bf16 Newton-Schulz takes the same matmul path
+            u = zeropower_via_newtonschulz5(g.mT.contiguous() if lt else g, group["ns_steps"])
         rows, cols = u.shape                                   # the logical matrix
         if lt:
             u = u.mT
