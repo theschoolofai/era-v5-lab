@@ -165,7 +165,9 @@ an added token. Eight are vocab pieces at their own ids (four with the leading s
 writer records the dictionary's own `tokenizer_p1536.json` as the shards' `tokenizer_sha256` (`e6b93a93…`), not the
 `tokenizer.json` the scorers load, so both readers refused every real shard. `--shard-tokenizer-sha256` (also in
 `harness_lab/verify_bpb_scorer.py`) names it. It is accepted only for dictionary shards and has no default; without it a
-refusal names the flag.
+refusal names the flag. An eval profile pins it too (`shard_contract.py make-profile ... --shard-tokenizer-sha <sha256>`,
+field `shard_tokenizer_sha256`; optional, so older profiles stay valid). With `--eval-profile` the profile's value is used:
+leave `--shard-tokenizer-sha256` out or give the same sha256; another one is refused.
 
 - The folder gives every id its bytes (the bits per byte). It does not give the ids. Only `--shards`
   (production-encoded ids) takes the ids without tokenizer.json. Text mode (`--jsonl`, `--packs`) encodes with
