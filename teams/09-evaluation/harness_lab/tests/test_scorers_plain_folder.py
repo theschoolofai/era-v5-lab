@@ -393,7 +393,9 @@ def test_verify_cli_accepts_shards_and_ids_for_gate_a(tmp_path, dic, monkeypatch
     assert proof_s["independent"]["scored_tokens"] == ref["scored_tokens"]
     assert proof_s["independent"]["ids_above_p1536"] == ref["ids_above_p1536"]
     assert "shards_sha256" in proof_s["provenance"]
-    assert "--shards <shards>" in proof_s["provenance"]["command"]
+    expected_shards = "<shards>" if str(dic.shards).startswith("/") else "<value>"
+    assert f"--shards {expected_shards}" in proof_s["provenance"]["command"]
+    assert str(tmp_path) not in proof_s["provenance"]["command"]
 
     # 3. With --ids, CLI passes Gate A with identical bpb and records ids_sha256
     out_ids = tmp_path / "proof_ids.json"
@@ -403,7 +405,9 @@ def test_verify_cli_accepts_shards_and_ids_for_gate_a(tmp_path, dic, monkeypatch
     assert proof_i["match"] is True and proof_i["groups_match"] is True
     assert proof_i["independent"]["bpb"] == pytest.approx(proof_s["independent"]["bpb"], rel=1e-12)
     assert "ids_sha256" in proof_i["provenance"]
-    assert "--ids <ids.jsonl>" in proof_i["provenance"]["command"]
+    expected_ids = "<ids.jsonl>" if str(ids_jsonl).startswith("/") else "<value>"
+    assert f"--ids {expected_ids}" in proof_i["provenance"]["command"]
+    assert str(tmp_path) not in proof_i["provenance"]["command"]
 
 
 # --- in_run_eval/lab_factory.py ------------------------------------------------------------------------------------------
