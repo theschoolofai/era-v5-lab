@@ -1232,6 +1232,21 @@ def main():
             log(row)
             if device.type == "cuda":
                 torch.cuda.empty_cache()  # execution-only (TSAI)
+        # Team 5 review of #1767 (problem 2): the initializer's lineage is settled BEFORE the step-0 save, so step 0 chains on this run's own parent and a refused paid launch commits nothing.
+        if exposure is not None and not exposure_restored:
+            initial = (checkpoint or {}).get("exposure") if checkpoint is not None else None
+            if checkpoint is not None:    # V8-PK-003: a loaded initializer (--resume, --growth-initial, --puzzle-initial) must say which accepted lineage it continues
+                from exposure_guard import paid_launch_requested
+                if initial is None and paid_launch_requested(args.paid_launch):
+                    p.error("The initializer carries no exposure parent (checkpoint['exposure']): a paid launch cannot continue an unknown ancestry")
+                if initial is not None and initial.get("ledger_id") == exposure.ledger.ledger_id:
+                    exposure.restore(initial)           # the same ledger: the lineage of the model that was loaded
+                else:
+                    if initial is not None:
+                        exposure.accept_foreign_parent(initial)   # another ledger (dense or previous stage): carried as data, never restored here
+                    exposure.restore(None)
+            else:   # V7-PK-004: no saved state was loaded: the model is the origin
+                exposure.restore(None)
         if args.checkpoint_at_start and not args.resume and not args.resume_committed:
             if not save_committed("start"):
                 if checkpointer.any_fenced():
@@ -1257,20 +1272,6 @@ def main():
         z_weight = cfg["run"].get("z_loss_weight")
         if z_weight is not None and model.mtp_head is not None:
             raise ValueError("run.z_loss_weight is wired for the next-token head only; the MTP path is not covered")
-        if exposure is not None and not exposure_restored:
-            initial = (checkpoint or {}).get("exposure") if checkpoint is not None else None
-            if checkpoint is not None:    # V8-PK-003: a loaded initializer (--resume, --growth-initial, --puzzle-initial) must say which accepted lineage it continues
-                from exposure_guard import paid_launch_requested
-                if initial is None and paid_launch_requested(args.paid_launch):
-                    p.error("The initializer carries no exposure parent (checkpoint['exposure']): a paid launch cannot continue an unknown ancestry")
-                if initial is not None and initial.get("ledger_id") == exposure.ledger.ledger_id:
-                    exposure.restore(initial)           # the same ledger: the lineage of the model that was loaded
-                else:
-                    if initial is not None:
-                        exposure.accept_foreign_parent(initial)   # another ledger (dense or previous stage): carried as data, never restored here
-                    exposure.restore(None)
-            else:   # V7-PK-004: no saved state was loaded: the model is the origin
-                exposure.restore(None)
         for step in range(completed + 1, steps + 1):
             if stop_signal is not None:
                 break

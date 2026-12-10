@@ -194,3 +194,20 @@ def test_the_rl_trainer_confirms_a_state_that_committed_and_abandons_one_that_di
     g2 = eg.from_config(budget(tmp_path / "b"), "bad")
     first = g2.ledger.db.execute("SELECT ckpt FROM checkpoints ORDER BY rowid LIMIT 1").fetchone()[0]
     assert accepted(g2) <= spent(g2) and (g2.totals()["frontier"] in (first, "", None) or g2.totals()["frontier"] == first)
+
+
+def test_v8_team5_confirming_a_save_after_later_steps_were_recorded_keeps_those_steps_in_the_lineage(tmp_path):
+    """Team 5 review of #1767, problem 1: the trainer confirms a save at the start of the NEXT save, when the steps since it are already recorded.
+    Confirming must not abandon them: after the next checkpoint every processed token is in the accepted lineage."""
+    g = eg.from_config(block(tmp_path), "runx")
+    step(g, 1, 10)
+    g.checkpoint("s1")
+    step(g, 2, 20)                      # recorded while save s1 is still in flight
+    g.confirm()                         # reconciliation, at the start of the next save
+    step(g, 3, 5)
+    g.checkpoint("s2")
+    g.confirm()
+    assert (accepted(g), spent(g)) == (35, 35)
+    step(g, 4, 7)
+    g.fail()                            # a failure still returns to the last confirmed checkpoint
+    assert accepted(g) == 35 and spent(g) == 42

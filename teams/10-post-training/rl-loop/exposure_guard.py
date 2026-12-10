@@ -261,8 +261,8 @@ class ExposureGuard:
         if ck not in self._prepared:
             raise RuntimeError(f"confirm({ck!r}): not a prepared checkpoint of this run {self._prepared}")
         self._prepared = self._prepared[self._prepared.index(ck) + 1:]
-        self._last_ckpt = ck
-        self.ledger.rollback(ck)           # the frontier is the confirmed model's: work after it stays pending until the next checkpoint
+        self._last_ckpt = ck               # bookkeeping only (Team 5 review of #1767): work recorded after the save is NOT abandoned here. A reconciliation confirms a save at the START of the
+        # next save, when the steps since it are already recorded: rolling back to ck would drop them from the lineage. A failure, not a confirmation, rolls back (abandon, fail).
 
     def abandon(self) -> None:
         """Every save in flight failed (returned false, threw, or its commit later failed): none becomes the parent, the accepted frontier returns to

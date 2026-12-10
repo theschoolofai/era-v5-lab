@@ -126,6 +126,29 @@ class Commit(unittest.TestCase):
             self.assertEqual(exported["exposure"]["parent"], exported["exposure"]["checkpoint"])        # the final one is confirmed: parent == itself
             self.assertTrue(exported["exposure"]["checkpoint"] and exported["exposure"]["ledger_id"])
 
+    def test_v8_team5_saving_after_every_step_keeps_every_trained_step_in_the_accepted_lineage(self):
+        """Team 5 review of #1767, problem 1: with a save after every step (the interval is shorter than a step), reconciliation confirms a save when the
+        steps since it are already recorded. All of them must stay in the lineage: accepted equals processed."""
+        with TemporaryDirectory() as t:
+            root = Path(t)
+            cfg, artifacts, common = self.setup_run(root)
+            self.run_main(cfg, artifacts, common, root / "o", *(self.budget(root) + self.ckpt_args(root, "0.0001")))
+            t1 = self.totals(root)
+            self.assertGreater(t1["processed"], 0)
+            self.assertEqual(t1["accepted"], t1["processed"])
+
+    def test_v8_team5_a_second_run_does_not_inherit_the_lineage_of_another_runs_step_zero(self):
+        """Team 5 review of #1767, problem 2: the step-0 save of run B chains on B's own parent, so a later run that rolls back to B's step 0 does not bring A's
+        steps back into the lineage."""
+        with TemporaryDirectory() as t:
+            root = Path(t)
+            cfg, artifacts, common = self.setup_run(root)
+            self.run_main(cfg, artifacts, common, root / "a", *(self.budget(root) + self.ckpt_args(root, "1000")[:-1] + ["runA"]))
+            a = self.totals(root)
+            self.run_main(cfg, artifacts, common, root / "b", *(self.budget(root) + self.ckpt_args(root, "1000")[:-1] + ["runB", "--stop-after", "1"]))
+            b = self.totals(root)
+            self.assertLessEqual(b["accepted"] - a["accepted"], b["processed"] - a["processed"])   # B's own steps only, never A's again
+
     def test_resuming_a_committed_checkpoint_restores_the_lineage_of_the_loaded_model(self):
         with TemporaryDirectory() as t:
             root = Path(t)
