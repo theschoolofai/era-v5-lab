@@ -25,11 +25,12 @@ from week2.artifacts import Artifacts, TOKENIZER_RELEASES, sha256
 from week2.config import load, load_runtime, merge, validate
 from week2.data import DocumentWindows, BatchStream
 from week2.model import LanguageModel
-from week2.evaluation import EVAL_BATCH_TOKENS, evaluate, token_nll
+from week2.evaluation import evaluate, token_nll
 from week2.optim import Optimizers, build_optimizer, describe, lr_scale, router_on_adamw, saved_router_optimizer, set_lr_scale
 from week2 import tst as tst_mod
-from week2.team7_checkpoints import CheckpointProgress, write_native_checkpoint
+from week2.team7_checkpoints import CheckpointProgress, restored_rollback_events, write_native_checkpoint
 from week2.precommit import claim_for_start
+from week2.attempt import attempt_record, new_attempt_id
 from week2 import mixture_source
 
 
@@ -296,11 +297,19 @@ def main():
         "--tokenizer-release", choices=sorted(TOKENIZER_RELEASES), default="v0",
         help="Select the pinned tokenizer hash and byte-reconstruction policy",
     )
+    p.add_argument("--exposure-budget", type=Path, help="V5-PK-004: JSON {ledger_path, cap, contract, stage, source, language[, stage_caps]}: every optimizer step reserves and records its input positions in the one campaign exposure ledger (registry/exposure_ledger.py)")
+    p.add_argument("--paid-launch", action="store_true", help="V5-PK-004: a paid run: refuse to start without --exposure-budget (also AXIOM_PAID_LAUNCH=1)")
     p.add_argument("--growth-stage", type=Path, help="Frozen growth stage declaration; engineering smoke integration")
     p.add_argument("--growth-study", type=Path, help="Hash-sealed study manifest with input, code and budget pins")
     p.add_argument("--growth-key", help="Stage key in the frozen study")
     p.add_argument("--prepare-only", action="store_true", help="Publish an untrained native step-zero template; no evaluation or updates")
     p.add_argument("--seed", type=int)
+    p.add_argument(
+        "--eval-batch-tokens",
+        type=int,
+        required=True,
+        help="Token budget for each held-out scoring batch (no default; report the value used)",
+    )
     p.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     p.add_argument(
         "--consolidate-step-checks",
@@ -388,6 +397,17 @@ def main():
     p.add_argument("--puzzle-arm", type=Path, help="Sealed A-D arm descriptor, retained on resume")
     p.add_argument("--from-step", type=int, help="Restore exactly this committed step; never fall back")
     args = p.parse_args()
+    exposure = None
+    exposure_restored = False
+    if args.exposure_budget or args.paid_launch or os.environ.get("AXIOM_PAID_LAUNCH", "").strip().lower() in ("1", "true", "yes"):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "10-post-training" / "rl-loop"))
+        import exposure_guard
+        _block = json.loads(args.exposure_budget.read_text(encoding="utf-8")) if args.exposure_budget else None
+        # The guard's run id is --run-id, so every attempt of one run shares it and the next attempt frees a killed attempt's hold. Quality runs
+        # always have it (the Team 7 store requires it); without it, the id is the --out folder name, which is new for every attempt.
+        exposure = exposure_guard.from_config(_block, args.run_id or Path(args.out).name, paid_launch=args.paid_launch)   # refuses a paid launch without the budget
+    if args.eval_batch_tokens < 1:
+        p.error("--eval-batch-tokens must be at least 1; there is no default")
     rollback_requested = args.from_step is not None
     if rollback_requested:
         if args.from_step < 0:
@@ -589,6 +609,11 @@ def main():
             )
         except (RuntimeError, ValueError) as error:
             p.error(f"--mixture-config: {error}")
+        # The exposure meter counts non-padding tokens with the trainer's pad id; the loader pads with its own config's pad id. They must be equal, or the
+        # count is wrong without any error (Team 5's review of #1747).
+        if mixture.pad_id() is not None and mixture.pad_id() != artifacts.pad_id:
+            p.error(f"--mixture-config: the loader pads rows with id {mixture.pad_id()} but the trainer's artifacts use pad id {artifacts.pad_id}; "
+                    "the non-padding token count would be wrong. Make the stage config's pad_id equal to the tokenizer's")
         # Held-out guard (TSAI's review of #1006): the exact-document overlap check below reads a JSONL file and
         # cannot see shards, so a leak check that covers the loader's shards is required instead.
         if args.leak_check is None:
@@ -753,6 +778,7 @@ def main():
         "sources": sources,
         "device": str(device),
         "torch": str(torch.__version__),
+        "eval_batch_tokens": args.eval_batch_tokens,
         "smoke": args.smoke,
         "consolidate_step_checks": args.consolidate_step_checks,
     }
@@ -933,6 +959,8 @@ def main():
     last_requested_step = None
     tokens = 0
     rollback_events = []
+    source_attempt = None
+    rollback_attempt_id = None
 
     def checkpoint_exit(code, cause, detail):
         print(detail, file=sys.stderr)
@@ -952,6 +980,7 @@ def main():
         trace = checkpoint["trace"]
         ntp_trace = checkpoint["ntp_trace"]
         rows = checkpoint["rows"]
+        source_attempt = checkpoint.get("attempt")
         resumed_seconds = checkpoint["wall_seconds"]
         if growth_stage is not None and tuple(checkpoint.get("route_window", (0, 0))) != route_window:
             p.error("Checkpoint protection window differs")
@@ -979,9 +1008,14 @@ def main():
                         f"The checkpoint has the router on {saved}; this run puts it on {now} "
                         "(optim.router_adamw_ablation). Its optimizer state cannot carry across: start a fresh run.",
                     )
+        # Rollback destination identity must be chosen before restore. Finalize
+        # parent/step/reason only after restore, reusing this same invocation ID.
+        if rollback_requested:
+            rollback_attempt_id = new_attempt_id()
         try:
             info = checkpointer.restore(
-                model, optimizers, progress, probe, from_step=args.from_step, allow_env_change=args.resume_allow_change
+                model, optimizers, progress, probe, from_step=args.from_step, allow_env_change=args.resume_allow_change,
+                **({"new_branch": f"rollback-{rollback_attempt_id}"} if rollback_requested else {}),
             )
             if info is None:
                 checkpoint_exit(EXIT_FATAL, "CheckpointError", "No committed Team 7 checkpoint for this run ID")
@@ -1001,6 +1035,9 @@ def main():
         tokens = info["tokens"]
         committed_path = info["from_path"]
         history = progress.history
+        if exposure is not None:   # V7-PK-004: the accepted lineage follows the checkpoint that was loaded; spent never goes down
+            exposure.restore(history.get("exposure"))
+            exposure_restored = True
         if growth_stage is not None and tuple(history.get("route_window", (0, 0))) != route_window:
             p.error("Committed protection window differs")
         if completed == 0:
@@ -1008,6 +1045,7 @@ def main():
         trace = history["trace"]
         ntp_trace = history["ntp_trace"]
         rows = history["rows"]
+        source_attempt = history.get("attempt")
         resumed_seconds = history["wall_seconds"]
         if growth_stage is not None:
             saved_growth = history.get('growth_native')
@@ -1027,16 +1065,26 @@ def main():
             model.start_route_sampling(end - start, start)
         if len(trace) != completed or len(ntp_trace) != completed or any(row["step"] > completed for row in rows):
             checkpoint_exit(EXIT_FATAL, "CheckpointError", "G5 checkpoint history does not match its committed step")
-        rollback_events = list(history.get("rollback_events", []))
-        if rollback_requested:
-            rollback_events.append({
-                "from_path": info["from_path"], "step": completed, "tokens": tokens,
-                "branch": checkpointer.branch,
-                "replay_guaranteed": False,
-            })
+        try:
+            rollback_events = restored_rollback_events(
+                history.get("rollback_events", []), info, explicit=rollback_requested,
+            )
+        except ValueError as error:
+            checkpoint_exit(EXIT_FATAL, "CheckpointError", str(error))
         manifest["team7_checkpoint"].update({"branch": checkpointer.branch, "restore": info})
         manifest["rollback_events"] = rollback_events
         (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
+
+    # Resolve lineage only after restore, before opening writers or training.
+    # Existing rows keep their producer IDs; new rows receive this invocation's ID.
+    attempt = attempt_record(
+        rows, completed,
+        "rollback" if rollback_requested else "resume" if checkpoint is not None or args.resume_committed else "fresh",
+        source_attempt, stage_initializer=bool(args.growth_initial or args.puzzle_initial),
+        attempt_id=rollback_attempt_id,
+    )
+    manifest["attempt"] = attempt
+    (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
 
     if checkpoint is not None:
         tokens = sum(row.get("train/scored_tokens", 0) for row in rows)
@@ -1071,6 +1119,7 @@ def main():
         progress.history = {
             "trace": trace, "ntp_trace": ntp_trace, "rows": rows,
             "rollback_events": rollback_events,
+            "attempt": dict(attempt),
             "wall_seconds": resumed_seconds + time.perf_counter() - started,
         }
         window = getattr(model, "_route_window", None)
@@ -1088,6 +1137,9 @@ def main():
             progress.history["initial_optimizer"] = initial_optimizer
         if inactive_mtp:
             model.mtp_head.requires_grad_(False)
+        if exposure is not None:   # V7-PK-004: the ledger checkpoint is named in the saved state; a save that never commits leaves that name unused
+            exposure.checkpoint(f"step{completed}")
+            progress.history["exposure"] = exposure.state()
         try:
             saved = checkpointer.save(
                 completed, model, optimizers, progress, probe, tokens=tokens, reason=reason
@@ -1158,9 +1210,10 @@ def main():
             row = dict(
                 step=0,
                 **evaluate(
-                    model, val, 1, device, amp, max_batch_tokens=EVAL_BATCH_TOKENS
+                    model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens
                 ),
             )
+            row["attempt_id"] = attempt["id"]
             rows.append(row)
             log(row)
             if device.type == "cuda":
@@ -1186,6 +1239,8 @@ def main():
         z_weight = cfg["run"].get("z_loss_weight")
         if z_weight is not None and model.mtp_head is not None:
             raise ValueError("run.z_loss_weight is wired for the next-token head only; the MTP path is not covered")
+        if exposure is not None and not exposure_restored:   # V7-PK-004: no saved state was loaded: the model is the origin
+            exposure.restore(None)
         for step in range(completed + 1, steps + 1):
             if stop_signal is not None:
                 break
@@ -1209,6 +1264,8 @@ def main():
             # Packed rows add doc_ids and pos_ids; unpacked batches have none (segments stays None).
             doc_ids, pos_ids = batch[3:] if len(batch) == 5 else (None, None)
             batch_fetch_ms = (time.perf_counter() - batch_tick) * 1000
+            if exposure is not None:   # V5-PK-004: hold this step's input positions in the campaign ledger before any work (a refusal ends the run here)
+                exposure.reserve(step, int(x.numel()))
             optimizer.zero_grad(set_to_none=True)
             # TSAI recipe (21 Nov), unconfirmed on KE2: bag training (TST) for the first tst_frac of the steps.
             tst_on = tst_mod.active(step, cfg["run"]["steps"], cfg["run"])
@@ -1321,6 +1378,9 @@ def main():
             if growth_stage is not None and device.type == "cuda":
                 torch.cuda.synchronize()
             optimizer_ms = (time.perf_counter() - optimizer_tick) * 1000
+            if exposure is not None:   # the step ran: its positions are spent (padding counted in `processed`, scored targets in `supervised`)
+                _real = int((x != artifacts.pad_id).sum())   # the unit is NON-padding processed tokens (TEN_T_LEDGER.md); padding is counted apart
+                exposure.record(processed=_real, padding=int(x.numel()) - _real, supervised=int(count))
             if not bool(torch.isfinite(torch.stack(torch._foreach_norm([q.detach() for q in model.parameters()]))).all()):
                 raise NonfiniteTrainingError(nonfinite_error_message("Nonfinite parameter after optimizer step", model))
             if device.type == "cuda":
@@ -1410,13 +1470,14 @@ def main():
             ):
                 row.update(
                     evaluate(
-                        model, val, 1, device, amp, max_batch_tokens=EVAL_BATCH_TOKENS
+                        model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens
                     )
                 )
                 if device.type == "cuda":
                     torch.cuda.empty_cache()  # execution-only (TSAI): free the eval cache so training does not thrash
             if cfg["optim"]["name"] == "muon":
                 row["muon_lr"] = cfg["optim"]["muon_lr"] * scale
+            row["attempt_id"] = attempt["id"]
             rows.append(row)
             log(row)
             if stop_signal is not None:
@@ -1482,6 +1543,7 @@ def main():
                     "identity_sha256": identity_hash,
                     "run_id": run_id,
                     "rollback_events": rollback_events,
+                    "attempt": dict(attempt),
                     "trace": trace,
                     "ntp_trace": ntp_trace,
                     "rows": rows,
@@ -1524,9 +1586,15 @@ def main():
             encoding="utf8",
         )
     except checkpoint_errors as error:
+        if exposure is not None:
+            exposure.fail_quietly(error)   # V7-PK-004: an open hold is charged, the lineage returns to the last checkpoint
         if checkpointer is None:
             raise
         checkpoint_exit(EXIT_FATAL, type(error).__name__, str(error))
+    except BaseException as error:
+        if exposure is not None:
+            exposure.fail_quietly(error)
+        raise
     finally:
         if watchdog is not None:
             watchdog.close()

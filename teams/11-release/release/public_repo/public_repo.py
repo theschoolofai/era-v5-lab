@@ -9,10 +9,12 @@
 
 Every file comes from one commit, so changes that are not committed never go in. The exit code is 1 when the layout has
 a problem, when a smoke test fails, or when a file that goes in names a hardware model, belongs to held-back code, is too
-large, or holds a key, a signed link or an e-mail address. A large file may go in by name, with its sha256. Folder names
-do not change, because code names them (teams/<NN>-<name>/...). Needs Python and git only.
+large, or holds a key, a signed link or an e-mail address. A large file may go in by name, with its sha256. So may a
+binary file whose bytes match a hardware name by chance. Folder names do not change, because code names them
+(teams/<NN>-<name>/...). Needs Python and git only.
 """
 import argparse
+import ast
 import collections
 import datetime
 import hashlib
@@ -121,11 +123,21 @@ def read(root, f):
         return h.read()
 
 
-def hardware(root, kept, short_ok=()):
-    """Files that name a hardware model, with the first line. A file in short_ok uses the short words for something else."""
+def hardware(root, kept, short_ok=(), allow=None):
+    """Files that name a hardware model, with the first line. A file in short_ok uses the short words for something else.
+    A binary file in allow matches a hardware name by chance, in compressed bytes. It goes in only with the sha256 that
+    allow gives, so a changed file is found again."""
+    allow = allow or {}
     out = [f"{f} is listed for a short word and does not go in" for f in sorted(set(short_ok) - set(kept))]
+    out += [f"{f} is allowed and does not go in" for f in sorted(set(allow) - set(kept))]
     for f in kept:
         data = read(root, f)
+        if f in allow:
+            if b"\0" not in data[:8000]:
+                out.append(f"{f} is allowed and is not a binary file")
+            elif hashlib.sha256(data).hexdigest() != allow[f]:
+                out.append(f"{f} does not have the sha256 of the layout")
+            continue
         short = 0 if f in short_ok or b"\0" in data[:8000] else line_of(data, SHORT)
         n = min((n for n in (line_of(data, HARDWARE), short) if n), default=0)
         if n:
@@ -327,6 +339,100 @@ def outside(paths, kept, files):
     return [p for p in paths if p in files and p not in kept]
 
 
+# A try block with one of these handlers, or a bare except, goes on without the module, so its import is not needed.
+GOES_ON = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
+
+
+def goes_on(node):
+    for h in node.handlers:
+        types = h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]
+        if any(t is None or getattr(t, "id", getattr(t, "attr", "")) in GOES_ON for t in types):
+            return True
+    return False
+
+
+def imports(data):
+    """[(line, level, module, names)] of the import statements of Python code, except those in a try block that goes on
+    without the module. Code that does not parse gives []."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            tree = ast.parse(data)
+        except (SyntaxError, ValueError):
+            return []
+    tries, out = tuple(c for c in (getattr(ast, "Try", None), getattr(ast, "TryStar", None)) if c), []
+
+    def walk(node, skip):
+        if not skip and isinstance(node, ast.Import):
+            out.extend((node.lineno, 0, a.name, []) for a in node.names)
+        elif not skip and isinstance(node, ast.ImportFrom):
+            out.append((node.lineno, node.level, node.module or "", [a.name for a in node.names]))
+        guarded = isinstance(node, tries) and goes_on(node)
+        for child in ast.iter_child_nodes(node):
+            walk(child, skip or (guarded and any(child is b for b in node.body)))
+    walk(tree, False)
+    return out
+
+
+def modules(files):
+    """{module name: [files]}. Both x.py and x/__init__.py give the module x."""
+    out = collections.defaultdict(list)
+    for f in files:
+        if f.endswith(".py"):
+            parts = f[:-3].split("/")
+            out[parts[-2] if parts[-1] == "__init__" and len(parts) > 1 else parts[-1]].append(f)
+    return out
+
+
+def submodules(mod, names, found, files):
+    """{dotted name: [files]} for the modules under the packages in found that an import of mod names. The names after
+    "from mod import" can be modules too. A name with no file of its own, such as a function, gives nothing."""
+    top, parts, out = mod.split(".")[0], mod.split(".")[1:], {}
+    for d in [p[:-len("/__init__.py")] for p in found if p.endswith("/__init__.py")]:
+        for w in ([parts] if parts else []) + [parts + [x] for x in names]:
+            base = "/".join([d] + w)
+            there = [p for p in (base + ".py", base + "/__init__.py") if p in files]
+            if there:
+                out.setdefault(".".join([top] + w), []).extend(there)
+    return out
+
+
+def imports_out(src, kept, files):
+    """Kept Python files that import a module of the team folders that stays out: the file, its first such line and the
+    modules. A module is looked for in the team folder of the file, and in each team folder whose name the file holds,
+    such as 06-performance. A module of the standard library, or of no team folder, is not looked for. The module is
+    there when a kept file gives it. When a kept package is there, each module under it that the import names is looked
+    for as well, such as perfkit.bench in perfkit/bench.py."""
+    files, has, out = set(files), set(kept), []
+    mods = modules(files)
+    for f in kept:
+        if not f.endswith(".py") or os.path.getsize(os.path.join(src, f)) > 1e6:
+            continue
+        data, team, here = read(src, f), f.split("/")[1], f.split("/")[:-1]
+        missing = {}
+        for n, level, mod, names in imports(data):
+            for m in [mod] if mod else names:  # from . import a, b: each name can be a module of its own
+                if level:
+                    base = "/".join(here[:len(here) - level + 1] + m.split("."))
+                    found = [p for p in (base + ".py", base + "/__init__.py") if p in files]
+                    name = "." * level + m
+                else:
+                    name = m.split(".")[0]
+                    if name in sys.stdlib_module_names:
+                        continue
+                    found = [p for p in mods.get(name, []) if p.split("/")[1] == team or p.split("/")[1].encode() in data]
+                    if found and any(p in has for p in found):
+                        for sub, there in submodules(m, names, found, files).items():
+                            if not any(p in has for p in there):
+                                missing.setdefault(sub, n)
+                        continue
+                if found and not any(p in has for p in found):
+                    missing.setdefault(name, n)
+        if missing:
+            out.append(f"{f} line {min(missing.values())} imports {', '.join(sorted(missing))}")
+    return out
+
+
 def build(root, kept, out, root_files, source=None):
     if os.path.exists(out) and os.listdir(out):
         raise SystemExit(f"{out} is not empty")
@@ -412,19 +518,26 @@ def main(argv=None):
                 continue  # the list of this tool names every path that stays out
             if f.endswith((".py", ".sh", ".sbatch", ".yaml", ".json")) and size[f] < 1e6:
                 needs.update(outside(named_paths(read(src, f).decode("utf-8", "replace")), has, on_main))
+        out_imports = imports_out(src, kept, size)
         allow = layout.get("allow_large", {})
         big = large(src, kept, layout["max_file_mb"], allow)
         secret = [f"{k}: {r}" for k, rows in sorted(scan(src, kept, SECRETS).items()) for r in rows]
-        names, head = hardware(src, kept, layout.get("short_words", ())), held_back(src, kept, layout.get("held_back"))
+        chance = layout.get("allow_hardware", {})
+        names = hardware(src, kept, layout.get("short_words", ()), chance)
+        head = held_back(src, kept, layout.get("held_back"))
         for f in sorted(allow):
             print(f"allowed by name: {f}" + ("" if any(b.startswith(f + " ") for b in big) else ", sha256 ok"))
+        for f in sorted(chance):
+            ok = "" if any(b.startswith(f + " ") for b in names) else ", sha256 ok"
+            print(f"allowed by name, a hardware name by chance: {f}{ok}")
         for why, rows in sorted(layout.get("left_out", {}).items()):
             print(f"left out, {why}: {len(rows)} file(s)")
         for title, rows in (("layout problems", problems), ("hardware names (must be 0)", names),
                             ("held-back files (must be 0)", head), ("large files (must be 0)", big),
                             ("keys, signed links and e-mail addresses (must be 0)", secret),
                             ("paths that the README names and the public repository lacks", gap),
-                            ("paths that kept code names and the public repository lacks", sorted(needs))):
+                            ("paths that kept code names and the public repository lacks", sorted(needs)),
+                            ("kept Python files that import a module that stays out", out_imports)):
             print(f"{title}: {len(rows)}")
             for r in rows if a.list else rows[:3]:
                 print("   ", r)

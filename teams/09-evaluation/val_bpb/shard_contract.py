@@ -1,0 +1,206 @@
+"""One shard contract for the evaluation readers (V6-PA-002).
+
+val_bpb.py and harness_lab/verify_bpb_scorer.py both read Team 1's shards. Both used to take every *.json under a folder that looked
+like a manifest. A folder that holds a retried attempt, a stale copy or a stray manifest then scored the wrong shards, and nothing
+bound the shards to the tokenizer, dictionary, encoder or end-of-text id the model was trained with. This module is the one place
+that decides which manifests are scored and what each must be bound to. Both readers call it before they build any window.
+
+Three ways to name the shard set, in this order:
+  committed  the folder is a synced store (it has done/): only the outputs the done markers list, through Team 1's strict resolver.
+  pinned     --manifest-list FILE: a JSON list of {"path": ..., "sha256": ...}; every file must exist and match.
+  flat       any other folder. Refused unless the caller passes allow_flat (test packs); the result then says "flat".
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PIPELINE = HERE.parents[1] / "01-data-a" / "pipeline"
+SHA_SLOTS = slice(3, 11)  # header slots 3-10: the tokenizer or dictionary sha256 (verify_shards.SHA_SLOTS)
+SHARD_MAGIC, SHARD_VERSION, SHARD_HEADER = 20261025, 2, 1024
+
+
+class ShardContractError(ValueError):
+    pass
+
+
+def _sha(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _is_manifest(name: str) -> bool:
+    return name.endswith(".json") and not name.startswith("._") and not name.endswith((".quality.json", ".quality_report.json"))
+
+
+def _read(p: Path):
+    try:
+        j = json.loads(p.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return j if isinstance(j, dict) and "payload_uri" in j and "shard_id" in j else None
+
+
+class Catalog:
+    """The manifests to score: [(path, manifest dict)], how they were chosen, and one digest of the chosen set (a canonical form: the authority, then every
+    manifest's shard id and sha256 in order)."""
+
+    def __init__(self, items, mode: str):
+        ids = [j.get("shard_id") for _, j in items]
+        paths = [str(p.resolve()) for p, _ in items]
+        if len(set(paths)) != len(paths) or len(set(ids)) != len(ids):
+            raise ShardContractError("the shard set names the same manifest or shard id twice")
+        self.items, self.mode = items, mode
+        canon = [mode] + [f"{j.get('shard_id')} {_sha(p)}" for p, j in items]
+        self.digest = hashlib.sha256("\n".join(canon).encode("utf-8")).hexdigest()
+
+    def identity(self) -> dict:
+        return {"selection": self.mode, "catalog_sha256": self.digest, "manifests": len(self.items)}
+
+
+def _committed(folder: Path, split):
+    sys.path.insert(0, str(PIPELINE))
+    try:
+        import store_layout
+        paths = store_layout.committed_manifests(folder, store_layout.is_shard_manifest)
+    except store_layout.StoreLayoutError as e:
+        raise ShardContractError(f"the committed store is not consistent: {e}") from e
+    finally:
+        sys.path.remove(str(PIPELINE))
+    items = [(p, j) for p in paths if (j := _read(p)) is not None and (split is None or j.get("split") == split)]
+    if not items:
+        raise ShardContractError(f"the committed store lists no {split} shard")
+    return items
+
+
+def _pinned(folder: Path, manifest_list, split):
+    listed = json.loads(Path(manifest_list).read_text(encoding="utf-8"))
+    items = []
+    for row in listed:
+        p = Path(row["path"])
+        p = p if p.is_absolute() else folder / p
+        if not p.is_file():
+            raise ShardContractError(f"manifest list names {row['path']}, which is not a file")
+        if _sha(p) != row.get("sha256"):
+            raise ShardContractError(f"{p.name} differs from the sha256 the manifest list pins")
+        j = _read(p)
+        if j is None:
+            raise ShardContractError(f"{p.name} is not a shard manifest")
+        if split is None or j.get("split") == split:
+            items.append((p, j))
+    if not items:
+        raise ShardContractError(f"the manifest list names no {split} shard")
+    return sorted(items)
+
+
+def discover(folder, split: str | None = "validation", manifest_list=None, allow_flat: bool = False) -> Catalog:
+    """A root with done/ is a committed store and is validated first. A manifest list over it must be a duplicate-free SUBSET of the committed set
+    (same files, same hashes). A folder with no done/ takes a pinned list as an offline export, or a flat scan only with allow_flat."""
+    folder = Path(folder)
+    if (folder / "done").is_dir():
+        committed = _committed(folder, split)
+        if manifest_list is None:
+            return Catalog(committed, "committed")
+        pinned = _pinned(folder, manifest_list, split)
+        known = {str(p.resolve()): _sha(p) for p, _ in committed}
+        for p, _ in pinned:
+            if known.get(str(p.resolve())) != _sha(p):
+                raise ShardContractError(f"{p.name} is pinned but is not in the committed set of {folder.name}: a manifest list may only choose among committed manifests")
+        return Catalog(pinned, "committed-subset")
+    if manifest_list is not None:
+        return Catalog(_pinned(folder, manifest_list, split), "pinned")
+    if not allow_flat:
+        raise ShardContractError(f"{folder} is a flat folder: give a synced store (with done/) or --manifest-list, "
+                                 f"or --allow-flat-shards for a test pack")
+    items = []
+    for p in sorted(folder.rglob("*.json")):
+        if "__MACOSX" in p.parts or p.name.startswith("._"):
+            continue
+        j = _read(p)
+        if j is not None and (split is None or j.get("split") == split):
+            items.append((p, j))
+    return Catalog(items, "flat")
+
+
+class Profile:
+    """The immutable selected profile a shard set is scored against (V7-PA-002): built from the run and its validated assets, never from the manifests.
+    native: the shards are native dictionary shards, so the dictionary AND the encoder sha256 are both required. A profile that is not native refuses a
+    manifest that declares a dictionary. eos_id and vocab come from the loaded artifacts. fixture=True labels a test pack: header stamp and EOS may be absent."""
+
+    def __init__(self, tokenizer_sha, eos_id=None, vocab=None, dictionary_sha=None, encoder_sha=None, fixture=False):
+        if (dictionary_sha is None) != (encoder_sha is None):
+            raise ShardContractError("a native profile needs the dictionary sha256 and the encoder sha256 together")
+        if eos_id is None and not fixture:
+            raise ShardContractError("the selected profile has no EOS id: pass the loaded artifacts' eos_id (or label the run a fixture)")
+        self.tokenizer_sha, self.eos_id, self.vocab = tokenizer_sha, eos_id, vocab
+        self.dictionary_sha, self.encoder_sha, self.fixture = dictionary_sha, encoder_sha, bool(fixture)
+        self.native = dictionary_sha is not None
+
+    def identity(self) -> dict:
+        d = {"native": self.native, "tokenizer_sha256": self.tokenizer_sha, "dictionary_sha256": self.dictionary_sha, "encoder_sha256": self.encoder_sha,
+             "eos_id": self.eos_id, "valid_vocab": self.vocab, "fixture": self.fixture}
+        return {**d, "profile_sha256": hashlib.sha256(json.dumps(d, sort_keys=True).encode("utf-8")).hexdigest()}
+
+
+def check_binding(name: str, j: dict, head, profile: Profile) -> None:
+    """Raise ShardContractError unless the manifest and the .bin header are bound to the selected profile. head: the header as an int32 array (3 counts, then
+    the sha slots)."""
+    import numpy as np
+    if (int(head[0]), int(head[1]), int(head[2])) != (SHARD_MAGIC, SHARD_VERSION, j["token_count"]):
+        raise ShardContractError(f"{name}: unexpected .bin header {[int(x) for x in head[:3]]}")
+    if j.get("tokenizer_sha256") != profile.tokenizer_sha:
+        raise ShardContractError(f"{name}: tokenizer {str(j.get('tokenizer_sha256'))[:12]} is not the one loaded ({str(profile.tokenizer_sha)[:12]})")
+    if profile.native:
+        if j.get("dictionary_sha256") != profile.dictionary_sha:
+            raise ShardContractError(f"{name}: dictionary {str(j.get('dictionary_sha256'))[:12]} is not the run's {profile.dictionary_sha[:12]}")
+        if j.get("encoder_sha256") != profile.encoder_sha:
+            raise ShardContractError(f"{name}: encoder {str(j.get('encoder_sha256'))[:12]} is not the run's {profile.encoder_sha[:12]}")
+    elif "dictionary_sha256" in j or "encoder_sha256" in j:
+        raise ShardContractError(f"{name}: the shard was written with a dictionary and an encoder; the selected profile is not native "
+                                 f"(give --dictionary-sha256 and --encoder-sha256)")
+    stamp = np.asarray(head[SHA_SLOTS], dtype="<i4")
+    stamped = stamp.tobytes().hex() if stamp.any() else None
+    want = j.get("dictionary_sha256") if profile.native else j.get("tokenizer_sha256")
+    if stamped is None and not profile.fixture:
+        raise ShardContractError(f"{name}: the .bin header carries no tokenizer or dictionary stamp")
+    if stamped is not None and stamped != want:
+        raise ShardContractError(f"{name}: the .bin header stamp {stamped[:12]} differs from the manifest's {str(want)[:12]}")
+    eos = j.get("eos_token_id")
+    if profile.eos_id is not None and eos != profile.eos_id:
+        raise ShardContractError(f"{name}: EOS id {eos} is not the run's {profile.eos_id}")
+    if profile.vocab is not None and not (isinstance(eos, int) and not isinstance(eos, bool) and 0 <= eos < profile.vocab):
+        raise ShardContractError(f"{name}: EOS id {eos} is outside the vocabulary of {profile.vocab:,} ids")
+
+
+def check_structure(name: str, j: dict, payload_len: int, idx, docs: dict, vocab=None, tokens=None) -> None:
+    """V7-PA-004: the cheap structural checks every consumer runs before it builds a window: format and dtype, the whole payload extent, the index (dtype,
+    shape, start 0, end token_count, strictly increasing) and the metadata n_tokens against the index. `tokens` (the uint32 payload) is range-checked
+    against the valid vocabulary when given."""
+    import numpy as np
+    fmt, dt = j.get("format"), j.get("token_dtype")
+    if fmt is not None and fmt != "brahmic_u32_v2+doc_index":
+        raise ShardContractError(f"{name}: unsupported shard format {fmt!r}")
+    if dt is not None and dt != "uint32":
+        raise ShardContractError(f"{name}: unsupported token dtype {dt!r}")
+    n = int(j["token_count"])
+    if payload_len != SHARD_HEADER + 4 * n:
+        raise ShardContractError(f"{name}: the payload has {payload_len} bytes; the header and {n:,} uint32 tokens need {SHARD_HEADER + 4 * n}")
+    idx = np.asarray(idx)
+    if idx.ndim != 1 or idx.dtype.kind not in "iu" or len(idx) != j["doc_count"] + 1:
+        raise ShardContractError(f"{name}: the index must be a 1-D integer array of doc_count + 1 entries (dtype {idx.dtype}, shape {idx.shape})")
+    if int(idx[0]) != 0 or int(idx[-1]) != n:
+        raise ShardContractError(f"{name}: the index runs from {int(idx[0])} to {int(idx[-1])}, not 0 to {n}: some payload tokens are not in any document")
+    step = np.diff(idx.astype(np.int64))
+    if len(step) and not (step > 0).all():
+        raise ShardContractError(f"{name}: the index is not strictly increasing")
+    ntok = np.asarray(docs["n_tokens"], dtype=np.int64)
+    if len(ntok) != len(step) or not (ntok == step).all():
+        raise ShardContractError(f"{name}: the metadata n_tokens differ from the index")
+    if tokens is not None and vocab is not None and len(tokens) and int(tokens.max()) >= vocab:
+        raise ShardContractError(f"{name}: token id {int(tokens.max())} is not below the table's {vocab:,} rows (the valid vocabulary)")

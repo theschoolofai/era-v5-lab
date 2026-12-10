@@ -50,6 +50,56 @@ def test_paths_that_text_names():
                       pr.index(FILES[:1]), pr.index(FILES)) == ["teams/01-a/jobs"]
 
 
+IMPORTING = {
+    "user.py": "import os, json\nimport gone, kept_mod\ntry:\n    import gone2\nexcept (ImportError, OSError):\n    pass\n"
+               "try:\n    import gone3\nexcept ValueError:\n    pass\nfrom .sub import x\nimport numpy\nimport other\n"
+               "def f():\n    import gone.deep\n",
+    "user2.py": "# needs teams/02-b on the path\nimport other\n",
+    "user3.py": "try:\n    import gone\nexcept:\n    pass\nfrom . import kept_mod, sub\n",
+    "pkg_user.py": "from pkg.inner import y\n", "kept_mod.py": "", "broken.py": "def (", "R.md": "import gone\n"}
+STAYS_OUT = ["teams/01-a/jobs/gone.py", "teams/01-a/jobs/gone2.py", "teams/01-a/jobs/gone3.py", "teams/01-a/code/sub.py",
+             "teams/01-a/lib/pkg/__init__.py", "teams/02-b/other.py", "teams/01-a/jobs/json.py", "teams/01-a/jobs/kept_mod.py"]
+
+
+def test_kept_code_that_imports_a_module_that_stays_out():
+    with tempfile.TemporaryDirectory() as d:
+        kept = sorted("teams/01-a/code/" + f for f in IMPORTING)
+        for f in kept:
+            os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
+            with open(os.path.join(d, f), "w") as h:
+                h.write(IMPORTING[f.rsplit("/", 1)[1]])
+        assert pr.imports_out(d, kept, kept + STAYS_OUT) == [
+            "teams/01-a/code/pkg_user.py line 1 imports pkg", "teams/01-a/code/user.py line 2 imports .sub, gone, gone3",
+            "teams/01-a/code/user2.py line 2 imports other", "teams/01-a/code/user3.py line 5 imports .sub"]
+        assert pr.imports_out(d, kept, kept) == [] and pr.imports_out(d, [], STAYS_OUT) == []
+        assert pr.imports("def (") == [] and pr.imports("") == []
+
+
+PKG_USERS = {"a.py": "from perfkit.regions import region\n", "b.py": "import os\nfrom perfkit.bench import run\n",
+             "c.py": "from perfkit import bench, timer\n", "d.py": "import perfkit.timer\nimport perfkit\n",
+             "e.py": "from perfkit.timer import EventRecorder\n"}
+PKG_KEPT = ["teams/06-p/perfkit/__init__.py", "teams/06-p/perfkit/regions.py", "teams/06-p/perfkit/timer.py"]
+
+
+def test_a_kept_package_does_not_hide_its_modules_that_stay_out():
+    with tempfile.TemporaryDirectory() as d:
+        kept = sorted("teams/06-p/code/" + f for f in PKG_USERS) + PKG_KEPT
+        bench = "teams/06-p/perfkit/bench.py"
+        files = kept + [bench]
+        for f in files:
+            os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
+            with open(os.path.join(d, f), "w") as h:
+                h.write(PKG_USERS.get(f.rsplit("/", 1)[1], "") if "/code/" in f else "")
+        assert pr.imports_out(d, kept, files) == [
+            "teams/06-p/code/b.py line 2 imports perfkit.bench", "teams/06-p/code/c.py line 1 imports perfkit.bench"]
+        assert pr.imports_out(d, files, files) == []
+        assert pr.imports_out(d, kept[:5], files) == [
+            f"teams/06-p/code/{x}.py line {2 if x == 'b' else 1} imports perfkit" for x in "abcde"]
+        assert pr.submodules("perfkit", ["region"], PKG_KEPT[:1], files) == {}
+        assert pr.submodules("perfkit", ["bench", "timer"], PKG_KEPT[:1], files) == {
+            "perfkit.bench": [bench], "perfkit.timer": [PKG_KEPT[2]]}
+
+
 def test_scan_finds_each_kind():
     with tempfile.TemporaryDirectory() as d:
         bad = {"mail.txt": "a.person" + "@" + "mail.com", "key.txt": "one\n" + "AKIA" + "A" * 16,
@@ -96,6 +146,31 @@ def test_a_short_model_name_is_found_unless_the_layout_lists_the_file():
         assert pr.hardware(d, files, files) == [f"{files[-2]} line 2"]  # a full name is found in a listed file too
         assert pr.hardware(d, files[-1:], ["gone.txt"]) == ["gone.txt is listed for a short word and does not go in"]
         assert pr.hardware(d, []) == []
+
+
+def test_a_binary_file_with_a_hardware_name_by_chance_goes_in_only_by_name_and_sha256():
+    with tempfile.TemporaryDirectory() as d:
+        files = {"t.npz": b"PK\0\0" + MODELS[0].encode() + b"\0", "u.txt": ("one\n" + MODELS[0]).encode()}
+        for f, data in files.items():
+            with open(os.path.join(d, f), "wb") as h:
+                h.write(data)
+        kept, good = sorted(files), hashlib.sha256(files["t.npz"]).hexdigest()
+        assert pr.hardware(d, kept) == ["t.npz line 1", "u.txt line 2"]
+        assert pr.hardware(d, kept, (), {"t.npz": good}) == ["u.txt line 2"]
+        assert pr.hardware(d, kept, (), {"t.npz": "0" * 64}) == ["t.npz does not have the sha256 of the layout", "u.txt line 2"]
+        u = hashlib.sha256(files["u.txt"]).hexdigest()
+        assert pr.hardware(d, ["u.txt"], (), {"u.txt": u}) == ["u.txt is allowed and is not a binary file"]
+        assert pr.hardware(d, ["u.txt"], (), {"t.npz": good}) == ["t.npz is allowed and does not go in", "u.txt line 2"]
+
+
+def test_the_files_allowed_for_a_hardware_name_by_chance_have_the_sha256_of_the_layout():
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(pr.__file__)), *[".."] * 4))
+    with open(os.path.join(os.path.dirname(os.path.abspath(pr.__file__)), "layout.json"), encoding="utf-8") as h:
+        allow = json.load(h).get("allow_hardware", {})
+    for f, sha in allow.items():
+        assert f.endswith(".npz"), f
+        with open(os.path.join(root, f), "rb") as h:
+            assert hashlib.sha256(h.read()).hexdigest() == sha, f
 
 
 def test_held_back_files_are_found_by_path_and_by_code():
@@ -185,6 +260,16 @@ def test_the_exit_code_and_no_build_on_a_planted_file():
         make_repo(d, {"kas_x.py": "x = 1"}, left_out=["kas_x.py"])
         code, text = run_tool(d, "--out", out)
         assert code == 0 and "PASS" in text and os.path.exists(os.path.join(out, "SHA256SUMS"))
+
+
+def test_a_kept_file_that_imports_a_left_out_file_is_listed_and_does_not_fail_the_check():
+    with tempfile.TemporaryDirectory() as d:
+        make_repo(d, {"x.py": "import gone\n", "gone.py": ""}, left_out=["gone.py"])
+        code, text = run_tool(d, "--list")
+        assert code == 0 and "kept Python files that import a module that stays out: 1\n" in text, text
+        assert "teams/01-a/code/x.py line 1 imports gone" in text
+        make_repo(d, {"x.py": "import gone\n", "gone.py": ""})
+        assert "kept Python files that import a module that stays out: 0\n" in run_tool(d, "--list")[1]
 
 
 def test_the_scrub_list_names_each_file_with_what_to_clean_and_its_line():

@@ -234,6 +234,11 @@ def test_a_claim_that_does_not_match_the_part_is_refused(sample, change, message
     ({"part": "en-dclm/part-00007.parquet"}, "unexpected part path"),
     ({"rows": "3"}, "needs whole-number rows and bytes"),
     ({"sha256": "Z" * 64}, "lowercase hex sha256"),
+    ({"piece_sha256": "A" * 64}, "piece_sha256 that is not a lowercase hex sha256"),
+    ({"piece_sha256": None}, "piece_sha256 that is not a lowercase hex sha256"),  # given means validated (Data A on #1511)
+    ({"piece_sha256": ["a" * 64]}, "piece_sha256 that is not a lowercase hex sha256"),
+    ({"piece_sha256": {"sha256": "a" * 64}}, "piece_sha256 that is not a lowercase hex sha256"),
+    ({"piece_sha256": 7}, "piece_sha256 that is not a lowercase hex sha256"),
 ])
 def test_a_malformed_claim_is_refused_before_anything_is_written(sample, change, message):
     tmp, shards, run = sample
@@ -241,6 +246,30 @@ def test_a_malformed_claim_is_refused_before_anything_is_written(sample, change,
     with pytest.raises(job.JobError, match=message):
         claim_run(stable_config(tmp, run), write_claim(tmp / "claim.json", outside, **change), tmp / "stream")
     assert not (tmp / "out/claimed").exists()
+
+
+def test_a_claim_with_a_piece_sha256_keeps_it_in_the_recorded_claim(sample):
+    """A .txt piece's claim (teams/04-ke2/txt_pieces/txt_to_part.py) carries piece_sha256, the sha256 of the piece's own
+    bytes as downloaded: the job keeps it with the claim it records, so it reaches the part manifest (TSAI on #1511)."""
+    tmp, shards, run = sample
+    outside = write_part(tmp / "stream", "train", "en-dclm", 7)
+    claim = write_claim(tmp / "claim.json", outside, piece_sha256="a" * 64)
+    assert claim_run(stable_config(tmp, run), claim, tmp / "stream") == 0
+    summary = json.loads((tmp / "out/claimed/job_summary.json").read_text())
+    assert summary["claim"] == json.loads(claim.read_text()) and summary["claim"]["piece_sha256"] == "a" * 64
+    plain = write_claim(tmp / "plain.json", outside)  # a parquet part's claim: recorded as before, with no piece_sha256
+    assert claim_run(stable_config(tmp, run), plain, tmp / "stream", "out/plain") == 0
+    assert "piece_sha256" not in json.loads((tmp / "out/plain/job_summary.json").read_text())["claim"]
+
+
+def test_a_claim_keeps_the_source_revision_settings_and_counters(tmp_path):
+    """PA-005: the converter's hub_id, revision, settings and filter counters are kept in the recorded claim; other keys are not."""
+    extra = {"hub_id": "o/d", "revision": "b" * 40, "settings": {"filters": ["a=b"]}, "source_rows": 9, "filtered_rows": 2, "repeated_rows": 0}
+    path = tmp_path / "claim.json"
+    path.write_text(json.dumps({"schema": "part-claim-v1", "part": "train/en-dclm/part-1.parquet", "sha256": "a" * 64, "bytes": 5, "rows": 3,
+                                "unknown_key": 1, **extra}))
+    _, kept = job.claimed(path)
+    assert {k: kept[k] for k in extra} == extra and "unknown_key" not in kept
 
 
 def test_a_claim_does_not_go_with_only(sample):

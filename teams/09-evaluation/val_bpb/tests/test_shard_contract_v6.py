@@ -1,0 +1,274 @@
+"""V6-PA-002: the evaluation readers take only the committed, pinned shard set and bind it to the run."""
+import hashlib
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+np = pytest.importorskip("numpy")
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE))
+import shard_contract as sc  # noqa: E402
+import test_val_bpb as base  # noqa: E402
+from test_val_bpb import art, run, write_shards  # noqa: E402,F401
+
+TOK = "a" * 64
+DICT = "b" * 64
+ENC = "c" * 64
+EOS = base.EOS
+
+
+def _head(token_count=10, sha=None):
+    h = np.zeros(256, dtype="<i4")
+    h[:3] = [sc.SHARD_MAGIC, sc.SHARD_VERSION, token_count]
+    if sha:
+        h[3:11] = np.frombuffer(bytes.fromhex(sha), dtype="<i4")
+    return h
+
+
+def _manifest(**kw):
+    m = {"token_count": 10, "tokenizer_sha256": TOK, "eos_token_id": 5}
+    m.update(kw)
+    return m
+
+
+def _profile(**kw):
+    kw.setdefault("eos_id", 5)
+    return sc.Profile(TOK, vocab=100, **kw)
+
+
+def test_binding_accepts_a_stamped_shard():
+    sc.check_binding("s", _manifest(), _head(sha=TOK), _profile())
+
+
+def test_binding_refuses_a_missing_stamp_unless_fixture():
+    with pytest.raises(sc.ShardContractError, match="no tokenizer or dictionary stamp"):
+        sc.check_binding("s", _manifest(), _head(), _profile())
+    sc.check_binding("s", _manifest(), _head(), _profile(fixture=True))
+
+
+def test_binding_refuses_a_stamp_that_differs_from_the_manifest():
+    with pytest.raises(sc.ShardContractError, match="header stamp"):
+        sc.check_binding("s", _manifest(), _head(sha=DICT), _profile())
+
+
+def test_binding_refuses_wrong_eos_and_eos_outside_the_vocabulary():
+    with pytest.raises(sc.ShardContractError, match="not the run's 7"):
+        sc.check_binding("s", _manifest(), _head(sha=TOK), _profile(eos_id=7))
+    with pytest.raises(sc.ShardContractError, match="outside the vocabulary"):
+        sc.check_binding("s", _manifest(eos_token_id=500), _head(sha=TOK), _profile(eos_id=500))
+
+
+def test_a_profile_needs_an_eos_and_both_native_pins():
+    with pytest.raises(sc.ShardContractError, match="no EOS id"):
+        sc.Profile(TOK, vocab=100)
+    with pytest.raises(sc.ShardContractError, match="together"):
+        sc.Profile(TOK, eos_id=5, dictionary_sha=DICT)
+    with pytest.raises(sc.ShardContractError, match="together"):
+        sc.Profile(TOK, eos_id=5, encoder_sha=ENC)
+
+
+def test_native_binding_needs_the_runs_dictionary_and_encoder_and_a_manifest_that_declares_them():
+    m = _manifest(dictionary_sha256=DICT, encoder_sha256=ENC)
+    sc.check_binding("s", m, _head(sha=DICT), _profile(dictionary_sha=DICT, encoder_sha=ENC))
+    with pytest.raises(sc.ShardContractError, match="not native"):
+        sc.check_binding("s", m, _head(sha=DICT), _profile())
+    with pytest.raises(sc.ShardContractError, match="dictionary"):
+        sc.check_binding("s", m, _head(sha=DICT), _profile(dictionary_sha="d" * 64, encoder_sha=ENC))
+    with pytest.raises(sc.ShardContractError, match="encoder"):
+        sc.check_binding("s", m, _head(sha=DICT), _profile(dictionary_sha=DICT, encoder_sha="e" * 64))
+    with pytest.raises(sc.ShardContractError, match="dictionary"):     # native profile, manifest declares nothing: native mode is not inferred from the keys
+        sc.check_binding("s", _manifest(), _head(sha=TOK), _profile(dictionary_sha=DICT, encoder_sha=ENC))
+
+
+def test_structure_checks_refuse_hidden_tokens_and_a_bad_index():
+    j = {"token_count": 10, "doc_count": 2, "format": "brahmic_u32_v2+doc_index", "token_dtype": "uint32"}
+    docs = {"n_tokens": [4, 6]}
+    ok = np.array([0, 4, 10], dtype=np.int64)
+    sc.check_structure("s", j, 1024 + 40, ok, docs)
+    for idx, what in ((np.array([3, 4, 10]), "not 0 to"), (np.array([0, 4, 8]), "not 0 to"), (np.array([0, 0, 10]), "strictly increasing"),
+                      (np.array([0, 7, 10]), "metadata n_tokens"), (np.array([0.0, 4.0, 10.0]), "1-D integer array"), (np.array([[0, 4, 10]]), "1-D integer array"),
+                      (np.array([0, 10]), "1-D integer array")):
+        with pytest.raises(sc.ShardContractError, match=what):
+            sc.check_structure("s", j, 1024 + 40, idx, docs)
+    with pytest.raises(sc.ShardContractError, match="payload has"):
+        sc.check_structure("s", j, 1024 + 36, ok, docs)
+    with pytest.raises(sc.ShardContractError, match="unsupported shard format"):
+        sc.check_structure("s", dict(j, format="other"), 1024 + 40, ok, docs)
+    with pytest.raises(sc.ShardContractError, match="the valid vocabulary"):
+        sc.check_structure("s", j, 1024 + 40, ok, docs, vocab=5, tokens=np.array([1, 9], dtype=np.uint32))
+
+
+def _store(tmp_path, art):
+    """A synced store: one done marker listing one validation shard; an unlisted retry manifest sits beside it."""
+    store = tmp_path / "store"
+    folder = store / "out" / "p1"
+    write_shards(folder, art, texts_by_pack={"en-dclm": base.TEXTS["en-dclm"][:1]})
+    outputs = []
+    for f in sorted(folder.iterdir()):
+        outputs.append({"key": f"out/p1/{f.name}", "bytes": f.stat().st_size, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()})
+    (store / "done").mkdir()
+    (store / "done" / "p1.json").write_text(json.dumps({"outputs": outputs}), encoding="utf-8")
+    stray = json.loads(next(folder.glob("*.json")).read_text(encoding="utf-8"))
+    stray["shard_id"] = "stray-validation-000009"
+    (folder / "stray-validation-000009.json").write_text(json.dumps(stray), encoding="utf-8")
+    return store
+
+
+def test_a_committed_store_scores_only_what_the_done_markers_list(tmp_path, art):
+    store = _store(tmp_path, art)
+    cat = sc.discover(store)
+    assert cat.mode == "committed"
+    assert [p.name for p, _ in cat.items] == ["en-dclm-validation-000000.json"]
+    assert cat.identity()["catalog_sha256"] == cat.digest and cat.identity()["manifests"] == 1
+
+
+def test_a_flat_folder_is_refused_without_the_flag(tmp_path, art):
+    write_shards(tmp_path / "flat", art)
+    with pytest.raises(sc.ShardContractError, match="flat folder"):
+        sc.discover(tmp_path / "flat")
+    assert sc.discover(tmp_path / "flat", allow_flat=True).mode == "flat"
+
+
+def test_a_pinned_list_scores_exactly_those_manifests(tmp_path, art):
+    write_shards(tmp_path / "flat", art)
+    first = sorted((tmp_path / "flat").glob("*.json"))[0]
+    pin = tmp_path / "pin.json"
+    pin.write_text(json.dumps([{"path": str(first), "sha256": hashlib.sha256(first.read_bytes()).hexdigest()}]), encoding="utf-8")
+    cat = sc.discover(tmp_path / "flat", manifest_list=pin)
+    assert cat.mode == "pinned" and [p for p, _ in cat.items] == [first]
+    first.write_text(first.read_text(encoding="utf-8") + " ", encoding="utf-8")
+    with pytest.raises(sc.ShardContractError, match="differs from the sha256"):
+        sc.discover(tmp_path / "flat", manifest_list=pin)
+
+
+def test_the_result_records_how_the_shards_were_chosen(tmp_path, art, monkeypatch):
+    write_shards(tmp_path / "shards", art)
+    doc = run(tmp_path, art, monkeypatch, "--shards", str(tmp_path / "shards"), "--allow-flat-shards")
+    cat = doc["header"]["shard_catalog"]
+    assert cat["selection"] == "flat" and len(cat["catalog_sha256"]) == 64 and cat["manifests"] >= 1
+
+
+def test_scoring_a_flat_folder_without_the_flag_stops(tmp_path, art, monkeypatch):
+    write_shards(tmp_path / "shards", art)
+    with pytest.raises(SystemExit, match="shard set refused"):
+        run(tmp_path, art, monkeypatch, "--shards", str(tmp_path / "shards"))
+
+
+def test_the_independent_scorer_uses_the_same_contract(tmp_path, art, monkeypatch):
+    pytest.importorskip("torch")
+    monkeypatch.setattr(art, "eos_id", EOS, raising=False)
+    sys.path.insert(0, str(HERE.parents[1] / "harness_lab"))
+    import verify_bpb_scorer as v
+    store = _store(tmp_path, art)
+    with pytest.raises(SystemExit, match="shard set refused"):
+        v._load_shard_ids(tmp_path / "nowhere", art)
+    write_shards(tmp_path / "flat", art)
+    with pytest.raises(SystemExit, match="flat folder"):
+        v._load_shard_ids(tmp_path / "flat", art)
+    records, hashes, ident = v._load_shard_ids(tmp_path / "flat", art, allow_flat=True)
+    assert records and ident["selection"] == "flat" and len(ident["catalog_sha256"]) == 64
+    # a committed store whose shards carry no header stamp is refused by the same binding check
+    with pytest.raises(sc.ShardContractError, match="no tokenizer or dictionary stamp"):
+        v._load_shard_ids(store, art)
+
+
+# ---- V7: both live entry points, native shards, one bounded real-Parquet run -----------------------------------------
+def _native(tmp_path, art, mutate=None, name="native"):
+    """Native shards of one pack: manifest declares the dictionary and encoder, the header carries the dictionary stamp. mutate(root, manifest, head, idx)
+    may change them; every hash is refreshed after. Returns the folder and a pinned manifest list for it."""
+    root = tmp_path / name
+    write_shards(root, art, texts_by_pack={"en-dclm": base.TEXTS["en-dclm"][:2]})
+    mpath = next(root.glob("*.json"))
+    m = json.loads(mpath.read_text(encoding="utf-8"))
+    m.update(dictionary_sha256=DICT, encoder_sha256=ENC)
+    binp = root / m["payload_uri"]
+    raw = bytearray(binp.read_bytes())
+    head = np.frombuffer(bytes(raw[:1024]), dtype="<i4").copy()
+    head[3:11] = np.frombuffer(bytes.fromhex(DICT), dtype="<i4")
+    idxp = root / m["index_uri"]
+    idx = np.load(idxp)
+    if mutate:
+        idx, head = mutate(m, head, idx) or (idx, head)
+    raw[:1024] = head.tobytes()
+    binp.write_bytes(bytes(raw))
+    np.save(idxp, idx)
+    for key in ("payload", "index"):
+        m[f"{key}_sha256"] = hashlib.sha256((root / m[f"{key}_uri"]).read_bytes()).hexdigest()
+    mpath.write_text(json.dumps(m), encoding="utf-8")
+    pin = tmp_path / f"{name}.pin.json"
+    pin.write_text(json.dumps([{"path": str(mpath), "sha256": hashlib.sha256(mpath.read_bytes()).hexdigest()}]), encoding="utf-8")
+    return root, pin
+
+
+def _both(tmp_path, art, monkeypatch, root, pin, dictionary=DICT, encoder=ENC, eos=EOS):
+    """Run the folder through val_bpb (the CLI path) and the scorer; return the two outcomes (None when it loaded)."""
+    pytest.importorskip("torch")
+    monkeypatch.setattr(art, "eos_id", eos, raising=False)
+    sys.path.insert(0, str(HERE.parents[1] / "harness_lab"))
+    import verify_bpb_scorer as v
+    flags = []
+    if dictionary:
+        flags += ["--dictionary-sha256", dictionary]
+    if encoder:
+        flags += ["--encoder-sha256", encoder]
+    out = []
+    try:
+        run(tmp_path, art, monkeypatch, "--shards", str(root), "--manifest-list", str(pin), *flags)
+        out.append(None)
+    except (SystemExit, ValueError) as e:
+        out.append(e)
+    try:
+        v._load_shard_ids(root, art, manifest_list=pin, dictionary_sha=dictionary, encoder_sha=encoder)
+        out.append(None)
+    except (SystemExit, ValueError) as e:
+        out.append(e)
+    return out
+
+
+def test_v7_a_complete_correct_native_profile_loads_in_both_consumers(tmp_path, art, monkeypatch):
+    root, pin = _native(tmp_path, art)
+    assert _both(tmp_path, art, monkeypatch, root, pin) == [None, None]
+
+
+@pytest.mark.parametrize("what,kw,mutate", [
+    ("wrong dictionary", {"dictionary": "d" * 64}, None),
+    ("wrong encoder", {"encoder": "e" * 64}, None),
+    ("missing encoder pin", {"encoder": None}, None),
+    ("missing dictionary pin", {"dictionary": None, "encoder": None}, None),
+    ("wrong in-range EOS", {"eos": EOS - 1}, None),
+    ("changed header stamp", {}, lambda m, h, i: (i, np.where(np.arange(256).reshape(h.shape) == 5, h + 1, h).astype("<i4"))),
+    ("hidden prefix", {}, lambda m, h, i: (np.concatenate([[3], i[1:]]).astype(np.int64), h)),
+    ("hidden suffix", {}, lambda m, h, i: (np.concatenate([i[:-1], [i[-1] - 2]]).astype(np.int64), h)),
+    ("nonmonotone index", {}, lambda m, h, i: (np.array([0, 0, i[-1]], dtype=np.int64), h)),
+    ("float index", {}, lambda m, h, i: (i.astype(np.float64), h)),
+])
+def test_v7_both_consumers_refuse_before_scoring(tmp_path, art, monkeypatch, what, kw, mutate):
+    root, pin = _native(tmp_path, art, mutate)
+    outcomes = _both(tmp_path, art, monkeypatch, root, pin, **kw)
+    assert all(o is not None for o in outcomes), f"{what}: val_bpb and the scorer must both refuse, got {outcomes}"
+
+
+def test_v7_a_manifest_list_cannot_name_an_orphan_under_a_committed_root(tmp_path, art):
+    store = _store(tmp_path, art)
+    stray = store / "out" / "p1" / "stray-validation-000009.json"
+    pin = tmp_path / "pin.json"
+    pin.write_text(json.dumps([{"path": str(stray), "sha256": hashlib.sha256(stray.read_bytes()).hexdigest()}]), encoding="utf-8")
+    with pytest.raises(sc.ShardContractError, match="not in the committed set"):
+        sc.discover(store, manifest_list=pin)
+    good = store / "out" / "p1" / "en-dclm-validation-000000.json"
+    pin.write_text(json.dumps([{"path": str(good), "sha256": hashlib.sha256(good.read_bytes()).hexdigest()}]), encoding="utf-8")
+    assert sc.discover(store, manifest_list=pin).mode == "committed-subset"
+
+
+def test_v7_duplicate_pins_are_refused(tmp_path, art):
+    write_shards(tmp_path / "flat", art)
+    first = sorted((tmp_path / "flat").glob("*.json"))[0]
+    row = {"path": str(first), "sha256": hashlib.sha256(first.read_bytes()).hexdigest()}
+    pin = tmp_path / "pin.json"
+    pin.write_text(json.dumps([row, row]), encoding="utf-8")
+    with pytest.raises(sc.ShardContractError, match="twice"):
+        sc.discover(tmp_path / "flat", manifest_list=pin)

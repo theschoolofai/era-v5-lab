@@ -80,18 +80,34 @@ def retok_markers() -> list[tuple[str, int]]:
 # ---------------------------------------------------------------- rows and batches
 
 
-def load_train_rows(path: str | Path, max_tokens: int, vocab_size: int | None = None) -> tuple[list[dict], dict]:
+def load_train_rows(path: str | Path, max_tokens: int, vocab_size: int | None = None, expect_codec: dict | None = None) -> tuple[list[dict], dict]:
+    """Rows of a train file. A native `sft-record-v1` record (convert.py on the dictionary route) is validated whole (ids inside the valid
+    vocabulary, exact loss mask, codec provenance equal to expect_codec when the run pins one) and has no `split` (the file is the split) and is never cropped: one longer than
+    max_tokens is refused whole and counted as `over_max_tokens`; a legacy row keeps its `split == "train"` rule and its crop."""
+    native = sys.modules.get("g10_native_codec_bench") or _load("g10_native_codec_bench", HERE.parent / "native_codec.py")
     rows, rejected = [], {}
     with open(path, encoding="utf-8") as f:
         for line in f:
             if not line.strip():
                 continue
             raw = json.loads(line)
-            if raw.get("split") != "train":
+            if raw.get("schema") == native.SCHEMA:
+                try:
+                    native.validate_record(raw, expect_codec)
+                except ValueError as exc:
+                    raise SystemExit(f"{path}: record {raw.get('id')}: {exc}") from None
+            elif raw.get("split") != "train":
                 raise SystemExit(f"{path}: row {raw.get('id')} has split {raw.get('split')!r}; train.py reads train rows only")
             try:
-                row = probe.truncate(probe.validate_example({"input_ids": raw["input_ids"], "loss_mask": raw["loss_mask"]},
-                                                            vocab_size), max_tokens)
+                row = probe.validate_example({"input_ids": raw["input_ids"], "loss_mask": raw["loss_mask"]}, vocab_size)
+                if raw.get("schema") == native.SCHEMA:
+                    # V3-PT-004: a native record is whole or not used. Cropping would keep a prefix of an assistant answer and lose its
+                    # closing marker while the row is reported accepted; the length policy is the converter's (refuse whole).
+                    if len(row["input_ids"]) > max_tokens:
+                        rejected["over_max_tokens"] = rejected.get("over_max_tokens", 0) + 1
+                        continue
+                else:
+                    row = probe.truncate(row, max_tokens)
             except ZeroTargetError:
                 rejected["zero_targets"] = rejected.get("zero_targets", 0) + 1
                 continue
@@ -218,8 +234,107 @@ def target_nll_sum(model: nn.Module, batch: probe.Batch) -> tuple[torch.Tensor, 
         out = model.model(input_ids=batch.input_ids, attention_mask=attn)
     hidden = out.last_hidden_state[:, :-1, :]
     sel = batch.labels != IGNORE
-    logits = model.lm_head(hidden[sel])  # (N, V)
-    return masked_nll_sum(logits[None], batch.labels[sel][None])
+    return chunked_head_nll(model.lm_head, hidden[sel], batch.labels[sel])
+
+
+# V5-PT-001: the head is applied to a bounded number of supervised positions at a time, and each chunk's logits are recomputed in the backward pass
+# (checkpoint), so only ONE chunk of [positions, vocabulary] logits (and its float32 copy) is alive at any moment: at 1,287,967 valid entries a
+# 2,047-target row would otherwise need about 9.8 GiB for one float32 logits buffer. The value and the gradient are those of the unchunked sum.
+# V6-PT-002: a head that draws a stochastic correction (KAS tok_u row dropout in training) draws it ONCE per logical forward and every chunk is given
+# that same correction, so the loss is the one-piece loss for any chunk size and the recompute draws nothing; the vocabulary width is read from the head's
+# metadata (a probe forward only for a head that states none).
+HEAD_CHUNK_BYTES = 1 << 30   # float32 bytes of the logits of ONE chunk only. It is not a memory bound: the peak adds the bf16 copy, the backward gradient of that chunk and everything else resident, so report the allocator peak of a final-width run, never this number
+
+
+def head_chunk_positions(vocab: int, budget_bytes: int | None = None) -> int:
+    return max(1, int(budget_bytes or HEAD_CHUNK_BYTES) // (4 * max(1, int(vocab))))
+
+
+def head_width(head) -> int | None:
+    """The physical output width of the head (the memory one position's logits take, padded columns included) from its own metadata, or None."""
+    for name in ("physical_vocab", "out_features"):
+        v = getattr(head, name, None)
+        if isinstance(v, int) and not isinstance(v, bool) and v > 0:
+            return v
+    w = getattr(head, "weight", None)
+    if w is not None and w.dim() == 2:
+        return int(w.size(0))
+    return None
+
+
+def _chunk_nll_sum(head, h, lbl, correction=None):
+    logits = head(h) if correction is None else head(h, correction)
+    return masked_nll_sum(logits[None], lbl[None])[0]
+
+
+def chunked_head_nll(head, hidden, labels, budget_bytes: int | None = None) -> tuple[torch.Tensor, int]:
+    """(sum NLL, number of targets) of `head(hidden)` against `labels` ([N, d] and [N]), in bounded chunks with recomputation in the backward pass."""
+    from torch.utils.checkpoint import checkpoint
+    n = int(hidden.size(0))
+    if n == 0:
+        return hidden.sum() * 0.0, 0
+    vocab = head_width(head)
+    if vocab is None:       # a head that states no width: one probe forward, the only case that pays for one
+        with torch.no_grad():
+            vocab = int(head(hidden[:1].detach()).size(-1))
+    cap = head_chunk_positions(vocab, budget_bytes)
+    correction = head.dropped_correction() if hasattr(head, "dropped_correction") else None     # once per logical forward, shared by every chunk
+    total = None
+    for a in range(0, n, cap):
+        part = checkpoint(_chunk_nll_sum, head, hidden[a:a + cap], labels[a:a + cap], correction, use_reentrant=False)
+        total = part if total is None else total + part
+    return total, int((labels != IGNORE).sum())
+
+
+def head_canary(head, hidden, labels, budget_bytes: int | None = None) -> dict:
+    """One measured run of the chunked head on real hidden states and labels (the final-width canary): the loss and its backward pass, with the memory
+    peak that was measured (the device allocator's when the tensors are on a device, else the process's resident set, and it says which), the forward
+    time, the backward time (which contains the chunks' recompute), the time to re-run the chunk forwards (what the backward repeats), and the paid
+    target throughput. The logits of one chunk are reported as such; they are not a total-memory bound. A non-finite loss or no target is refused."""
+    import resource
+    import time
+    n_targets = int((labels != IGNORE).sum())
+    if n_targets == 0:
+        raise ValueError("the canary needs at least one target")
+    vocab = head_width(head)
+    if vocab is None:
+        with torch.no_grad():
+            vocab = int(head(hidden[:1].detach()).size(-1))
+    cap = head_chunk_positions(vocab, budget_bytes)
+    device = hidden.device
+    on_device = device.type == "cuda"
+    if on_device:
+        torch.cuda.reset_peak_memory_stats(device)
+        torch.cuda.synchronize(device)
+    h = hidden.detach().clone().requires_grad_(True)
+    t0 = time.perf_counter()
+    total, cnt = chunked_head_nll(head, h, labels, budget_bytes)
+    if on_device:
+        torch.cuda.synchronize(device)
+    t1 = time.perf_counter()
+    if not bool(torch.isfinite(total.detach())):
+        raise ValueError("the canary loss is not finite")
+    total.backward()
+    if on_device:
+        torch.cuda.synchronize(device)
+    t2 = time.perf_counter()
+    with torch.no_grad():                                   # the chunk forwards again: the work the backward pass recomputes
+        correction = head.dropped_correction() if hasattr(head, "dropped_correction") else None
+        for a in range(0, int(h.size(0)), cap):
+            _chunk_nll_sum(head, hidden[a:a + cap], labels[a:a + cap], correction)
+    if on_device:
+        torch.cuda.synchronize(device)
+    t3 = time.perf_counter()
+    if on_device:
+        peak, kind = int(torch.cuda.max_memory_allocated(device)), "device allocator"
+    else:
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        peak, kind = int(rss if sys.platform == "darwin" else rss * 1024), "process resident set"
+    head_total = t2 - t0
+    return {"targets": cnt, "vocab": vocab, "chunk_positions": cap, "chunks": -(-int(h.size(0)) // cap), "chunk_logits_bytes": cap * vocab * 4,
+            "peak_memory_bytes": peak, "peak_memory_kind": kind, "forward_s": t1 - t0, "backward_s": t2 - t1, "recompute_forward_s": t3 - t2,
+            "head_total_s": head_total, "targets_per_second": cnt / max(head_total, 1e-12), "chunk_logits_bytes_is_a_memory_bound": False,
+            "note": "chunk_logits_bytes is the float32 logits of one chunk, not a total-memory bound: the peak is the measured one above"}
 
 
 # "device": a test seam (the CPU tests run the bf16 path on CPU autocast).
@@ -597,7 +712,8 @@ def train(args) -> dict:
         torch.backends.cudnn.allow_tf32 = False
     model = load_model(args.model, args.revision, device)
     vocab = model.config.vocab_size
-    rows, rejected = load_train_rows(args.train, args.max_tokens, vocab)
+    pin = {k: v for k, v in (("dictionary_sha256", args.expect_dictionary_sha), ("encoder_sha256", args.expect_encoder_sha)) if v}
+    rows, rejected = load_train_rows(args.train, args.max_tokens, vocab, pin or None)
     method_info = apply_method(model, args.method, args)
     if args.untie_head:
         untie_head(model, trainable=args.method == "full")  # frozen like every other weight unless full FT
@@ -728,13 +844,20 @@ def train(args) -> dict:
             g["lr"] = g["base_lr"] * lr / args.lr
         opt.zero_grad(set_to_none=True)
         loss, count = accumulate(model, mbs, device)
+        if not math.isfinite(loss):  # V3-PT-005: every rejection is before clip and opt.step; weights and optimizer state stay untouched
+            raise SystemExit(f"non-finite loss at step {step + 1}: no update was made")
         reg_val = None
         if args.method == "dt" and args.dt_lambda > 0:
             lam = dtmask.lambda_at(step, args.steps, args.dt_lambda)
             # once per optimizer step (the official per-microbatch term averaged over accumulation); same gradient as
             # (-lam * regulariser(model)).backward() bit for bit, without holding 8 B per masked weight for it
             reg_val = dtmask.regulariser_backward_(model, lam)
-        gn = torch.nn.utils.clip_grad_norm_(params, args.clip)
+            if not math.isfinite(reg_val):
+                raise SystemExit(f"non-finite DT regulariser at step {step + 1}: no update was made")
+        try:
+            gn = torch.nn.utils.clip_grad_norm_(params, args.clip, error_if_nonfinite=True)
+        except RuntimeError as exc:
+            raise SystemExit(f"non-finite gradient norm at step {step + 1}: no update was made ({exc})") from exc
         if step == 0:
             p0, g0 = watch.detach().clone(), watch.grad.detach().clone()
         sync(device)  # queued backward work must not be counted as optimizer time
@@ -882,6 +1005,8 @@ def train(args) -> dict:
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--train", required=True)
+    ap.add_argument("--expect-dictionary-sha", help="native records only: refuse a record written with another dictionary_sha256")
+    ap.add_argument("--expect-encoder-sha", help="native records only: refuse a record written with another encoder_sha256")
     ap.add_argument("--model", default="HuggingFaceTB/SmolLM2-135M")
     ap.add_argument("--revision", default="93efa2f097d58c2a74874c7e644dbc9b0cee75a2")
     ap.add_argument("--tokenizer-dir", help="folder with tokenizer.json etc. to copy into the saved model")

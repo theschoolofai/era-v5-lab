@@ -16,7 +16,10 @@ input set in place of the manifest: the manifest is not read, and the part is ch
 before anything is written, its row count when it is read, its sha256 again after). The config is the same file in both
 modes, so the job summary's config_sha256 is the same for every part. The raw part may sit at <in>/<part> or alone in <in>
 (the stream's download folder). The summary records "scope": "streaming (claim)" and the claim; --claim and --only do not go
-together.
+together. A claim may also carry "piece_sha256" (lowercase hex): the sha256 of a byte-range piece's own bytes as downloaded,
+which the .txt converter writes (teams/04-ke2/txt_pieces/txt_to_part.py). It is kept in the recorded claim, so it reaches the
+part manifest and stream_v1's done marker (TSAI on #1511). It is optional, but a claim that has the key must give 64 lowercase
+hex: null, a number or a list is refused.
 
 Workers. "workers" in the config (pipeline/clean.json, default 1) is how many parts are cleaned at once, each part by one
 process; the biggest parts go first. The reports are put back in manifest order, so the output does not depend on the number
@@ -100,15 +103,18 @@ from concurrent.futures.process import BrokenProcessPool
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))  # python -I does not put the script's folder on sys.path
+import arrowtools as at  # noqa: E402  V7-PA-001: the shared decoded-byte read policy (iter_sized)
 import clean_manifest
 
 POLICIES = ('passthrough_with_explicit_status', 'refuse')  # what to do with a pack the cleaner does not know
 REQUIRED = ('clean', 'clean_sha256', 'manifest', 'manifest_sha256', 'expected_parts', 'batch_size', 'unsupported_policy', 'audit_samples')
 CLAIM_SCHEMA = 'part-claim-v1'  # --claim: one streamed part, checked in place of the manifest
 CLAIM_SCOPE = 'streaming (claim)'
+CLAIM_EXTRA = ('hub_id', 'revision', 'settings', 'source_rows', 'filtered_rows', 'repeated_rows', 'too_long_rows')  # optional claim keys kept as they are
 HASH_FIELDS = (pa.field('text_hash', pa.string()), pa.field('key_words', pa.int32()))  # added with "text_hash": true
 clean = None  # the cleaner module, set by load_clean()
 
@@ -163,6 +169,11 @@ def refuse_unknown_packs(shards):
         raise JobError(f"{len(unknown)} pack(s) of the manifest are not in the cleaner's table ({clean.__file__}): "
                        + '; '.join(f'{pack} ({len(parts)} part(s))' for pack, parts in sorted(unknown.items()))
                        + ". Register them in the cleaner and pin its new sha256, or take them out of the manifest.")
+    # a pack in the table must also run the shared cards (audit V2, PA-001); a cleaner without the check is an older one
+    bare = set(getattr(clean, 'packs_missing_required_rules', lambda packs: [])({shard['pack_id'] for shard in shards}))
+    if bare:
+        raise JobError(f"{len(bare)} pack(s) of the manifest are in the cleaner's table ({clean.__file__}) but run none of its shared rules "
+                       f"({', '.join(clean.REQUIRED_SHARED_RULES)}): {', '.join(sorted(bare))}. Scope them in the cleaner and pin its new sha256.")
 
 
 @cache
@@ -257,9 +268,18 @@ def claimed(path):
     if not (type(rows) is int and rows >= 0 and type(size) is int and size > 0 and isinstance(sha, str) and len(sha) == 64
             and all(c in '0123456789abcdef' for c in sha)):
         raise JobError(f'the claim {path} needs whole-number rows and bytes and a lowercase hex sha256')
+    has_piece = 'piece_sha256' in claim  # a .txt piece's own bytes as downloaded (teams/04-ke2/txt_pieces, TSAI on #1511)
+    piece = claim.get('piece_sha256')  # optional; when the key is there, it must be 64 lowercase hex (null and lists too)
+    if has_piece and not (isinstance(piece, str) and len(piece) == 64 and all(c in '0123456789abcdef' for c in piece)):
+        raise JobError(f'the claim {path} has a piece_sha256 that is not a lowercase hex sha256')
     shard = {'path': p.as_posix(), 'split': p.parts[0], 'pack_id': p.parts[1], 'rows': rows, 'bytes': size, 'sha256': sha}
-    return {'name': f'claim {p.as_posix()}', 'shards': [shard], 'total_docs': rows}, \
-        {k: claim[k] for k in ('schema', 'part', 'sha256', 'bytes', 'rows')}
+    kept = {k: claim[k] for k in ('schema', 'part', 'sha256', 'bytes', 'rows')}
+    for k in CLAIM_EXTRA:  # the converter's source revision, extraction settings and filter counters (PA-005)
+        if k in claim:
+            kept[k] = claim[k]
+    if has_piece:
+        kept['piece_sha256'] = piece  # recorded with the claim, so it reaches the part manifest and the done marker
+    return {'name': f'claim {p.as_posix()}', 'shards': [shard], 'total_docs': rows}, kept
 
 
 def resolve_input(root, shard, hashes, alone=False):
@@ -496,7 +516,7 @@ def process_part(source, shard, output, batch_size, audit_samples=0, write_failu
     written = 0
     try:
         with counter.instrument(), pq.ParquetWriter(temporary, schema, compression='zstd') as writer:
-            for batch in source_file.iter_batches(batch_size=batch_size):
+            for batch in at.iter_sized(source_file, at.READ_TARGET_BYTES, batch_size):
                 kept = []
                 for row in batch.to_pylist():
                     doc_id = row['doc_id']

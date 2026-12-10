@@ -55,11 +55,14 @@ class RanksTests(unittest.TestCase):
         base = TEAM6 / "configs" / "mixture"
         cfg = yaml.safe_load((base / "stage1_placeholder.yaml").read_text(encoding="utf-8"))
         proofs.write_synthetic(root / "shards", cfg["shards"]["tokenizer_sha256"], int(cfg["shards"]["eos_id"]),
-                               tokens_per_pack=20_000, shards_per_pack=1)
+                               tokens_per_pack=20_000, shards_per_pack=1,
+                               dictionary_sha256=cfg["shards"]["dictionary_sha256"])
         cfg["shards"] = dict(cfg["shards"], roots=[str(root / "shards")], missing="renormalise")
         cfg["runtime"]["index_cache_dir"] = None             # no cache folder on Windows (as the T1 runs)
         cfg["stages"] = [{"from_batch": 0, "seq_len": SEQ, "rows": ROWS}]
         cfg["weights"] = {"file": str(base / "weights_equal.yaml")}
+        if isinstance(cfg.get("byte_table"), dict):          # Team 6's stage 1 names the indic3 folder ($G6_...):
+            cfg["byte_table"] = "../../../04-ke2/results/tables/p1536-s0/raw_table_P32.npz"   # synthetic ids are p1536
         for key in ("sources_file", "byte_table"):
             if cfg.get(key):
                 cfg[key] = str((base / cfg[key]).resolve())

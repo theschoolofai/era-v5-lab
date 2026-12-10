@@ -33,12 +33,14 @@ For each shard:
 With a summary (shards_summary.json in --out): the shards it lists as written are the shards in --out, with its docs and
 tokens; a written part's tokenizer_sha256 (R5) is its shards' manifests' and the summary settings'. An entry written
 before R5 has none; in a summary written with R5 (its settings record header_sha256_slots) a written part without one is
-named. Needs numpy, pyarrow and tokenizers (no torch).
+named. The summary's recorded settings (vocab size, EOS id, special start and end, forced rows with their start and strings, tokenizer
+sha256) must be the spec given: a rerun of run_shards.py refuses other settings, and this check does the same later, on its own. A setting
+the summary does not record (a summary from before it existed) is not compared. Needs numpy, pyarrow and tokenizers (no torch).
 """
 import sys
 sys.dont_write_bytecode = True
 
-import argparse, hashlib, json, re
+import argparse, hashlib, json, os, re, shutil
 from pathlib import Path
 from typing import NamedTuple, Optional
 
@@ -48,6 +50,8 @@ import pyarrow.parquet as pq
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import pack_table  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "pipeline"))
+import byte_table  # noqa: E402  (top-1M dictionary mode: the pinned plain byte table)
 
 MAGIC, VERSION, HEADER_BYTES = 20261025, 2, 1024  # G6's .bin header: magic, version, token count (256 little-endian int32)
 SHA_SLOTS = slice(3, 11)  # header slots 3-10 (bytes 12-43): the tokenizer's sha256, written by shard_writer.py (R5); 11-255 stay zero
@@ -78,15 +82,44 @@ class ShardSpec(NamedTuple):
     """What a shard is written and checked against: the tokenizer's vocabulary size, its EOS id and its sha256, and
     (optional) special_start, the first id of a block of reserved ids, and special_end, the id after its last one (None:
     the block runs to the end of the vocabulary). A dictionary whose reserved ids sit inside the vocabulary, with ordinary
-    ids above them, gives both."""
+    ids above them, gives both. forced_rows ids from forced_start on are forced rows, the placeholder text of masked data
+    (TSAI, Lab 6; on indic3: 12 rows at 1,131,072 to 1,131,083, with Indic rows after them). The range is explicit, with no
+    default: forced_start, forced_rows and forced_file (the dictionary's spec.json or MANIFEST.json, whose
+    forced_placeholders list gives each row's text) are given together or not at all. forced_words is that list, read once
+    by make_spec (a file that changes afterwards changes nothing here). They are ordinary ids: a document that holds one is
+    written (forced_row_problems checks the tokenizer agrees)."""
     vocab_size: int
     eos_id: int
     tokenizer_sha256: str
     special_start: Optional[int] = None
     special_end: Optional[int] = None
+    forced_rows: int = 0
+    forced_start: Optional[int] = None
+    forced_file: Optional[str] = None
+    forced_words: tuple = ()
 
 
-def make_spec(vocab_size, eos_id, tokenizer_sha256, special_start=None, special_end=None):
+def forced_placeholders(path):
+    """The strings of a dictionary's spec.json or MANIFEST.json (key forced_placeholders), in id order, or a ValueError."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ValueError(f"forced rows: {path}: {e}") from None
+    words = data.get("forced_placeholders") if isinstance(data, dict) else None
+    if not isinstance(words, list) or not words or not all(isinstance(w, str) and w for w in words) or len(set(words)) != len(words):
+        raise ValueError(f"forced rows: {path}: forced_placeholders is not a list of distinct non-empty strings")
+    return tuple(words)
+
+
+def forced_placeholders_sha256(spec):
+    """The sha256 of the spec's placeholder strings (a list as compact JSON, in order), or None when it has no forced rows. A run
+    records this, not the file's path, so a rerun with other strings is refused."""
+    if not spec.forced_rows:
+        return None
+    return hashlib.sha256(json.dumps(list(spec.forced_words), ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def make_spec(vocab_size, eos_id, tokenizer_sha256, special_start=None, special_end=None, forced_rows=0, forced_start=None, forced_file=None):
     """A ShardSpec, or ValueError saying what is wrong with the values."""
     if not isinstance(vocab_size, int) or isinstance(vocab_size, bool) or vocab_size < 2:
         raise ValueError(f"vocab size {vocab_size!r} is not an integer of at least 2")
@@ -101,7 +134,32 @@ def make_spec(vocab_size, eos_id, tokenizer_sha256, special_start=None, special_
         raise ValueError(f"special end {special_end!r} needs a special start below it and may not pass the vocab size {vocab_size}")
     if special_end == vocab_size:  # the same block as no special_end: one spelling, so settings and summaries agree
         special_end = None
-    return ShardSpec(vocab_size, eos_id, tokenizer_sha256, special_start, special_end)
+    if not isinstance(forced_rows, int) or isinstance(forced_rows, bool) or forced_rows < 0:  # no `or 0`: False, 0.0, "" or [] are not "none"
+        raise ValueError(f"forced rows {forced_rows!r} is not a whole number, 0 or more")
+    if forced_file is not None and (not isinstance(forced_file, (str, Path)) or not str(forced_file).strip()):
+        raise ValueError(f"forced rows: the placeholders file {forced_file!r} is not a path (a non-empty string)")
+    words = ()
+    if not forced_rows:
+        if forced_start is not None or forced_file is not None:
+            raise ValueError("forced rows: --forced-start and --forced-placeholders are given without --forced-rows")
+        forced_start = None
+    else:
+        if forced_start is None or forced_file is None:
+            raise ValueError(f"forced rows {forced_rows}: they need the first id (--forced-start, in a pipeline config forced_start) and the "
+                             "dictionary's spec.json or MANIFEST.json (--forced-placeholders, in a pipeline config forced_placeholders_file): "
+                             "the range has no default, it is not 'the last ids'")
+        if not isinstance(forced_start, int) or isinstance(forced_start, bool) or forced_start < 0 or forced_start + forced_rows > vocab_size:
+            raise ValueError(f"forced rows {forced_rows}: the range from the start {forced_start!r} is not inside the vocabulary {vocab_size}")
+        end = forced_start + forced_rows  # the id after the range
+        block = (special_start, special_end or vocab_size) if special_start is not None else None
+        if forced_start <= eos_id < end or (block and forced_start < block[1] and block[0] < end):
+            raise ValueError(f"forced rows {forced_start} to {end - 1} overlap the EOS {eos_id} or the reserved block "
+                             f"{block[0] if block else 'none'} to {block[1] - 1 if block else 'none'} (give --special-end below them)")
+        words = forced_placeholders(forced_file)  # read once: the spec keeps these strings, whatever the file does afterwards
+        if len(words) != forced_rows:
+            raise ValueError(f"forced rows {forced_rows}: {forced_file} lists {len(words)} forced_placeholders")
+        forced_file = str(forced_file)
+    return ShardSpec(vocab_size, eos_id, tokenizer_sha256, special_start, special_end, forced_rows, forced_start, forced_file, words)
 
 
 def add_spec_arguments(ap):
@@ -115,11 +173,21 @@ def add_spec_arguments(ap):
     ap.add_argument("--special-end", type=int, default=None,
                     help="optional, with --special-start: the id after the block's last one, when ordinary ids follow the block "
                          "(a dictionary with its reserved ids inside the vocabulary); default: the end of the vocabulary")
+    ap.add_argument("--forced-rows", type=int, default=0,
+                    help="optional: how many forced rows there are, the placeholder text of masked data (production: 12); needs "
+                         "--forced-start and --forced-placeholders. Each must be an ordinary id that the tokenizer encodes its own "
+                         "text to, so masked documents are written")
+    ap.add_argument("--forced-start", type=int, default=None,
+                    help="with --forced-rows: the first forced-row id (no default: on indic3 the 12 rows are not the last ids)")
+    ap.add_argument("--forced-placeholders", default=None,
+                    help="with --forced-rows: the dictionary's spec.json or MANIFEST.json, whose forced_placeholders list gives "
+                         "the text of each forced row, in id order")
 
 
 def spec_from_args(a):
     try:
-        return make_spec(a.vocab_size, a.eos_id, a.tokenizer_sha256, a.special_start, a.special_end)
+        return make_spec(a.vocab_size, a.eos_id, a.tokenizer_sha256, a.special_start, a.special_end, a.forced_rows,
+                         a.forced_start, a.forced_placeholders)
     except ValueError as e:
         sys.exit(f"{Path(sys.argv[0]).name}: {e}")
 
@@ -128,7 +196,48 @@ def spec_argv(spec):
     """The command-line form of a ShardSpec (what add_spec_arguments reads): for a caller that starts the writer."""
     return ["--vocab-size", str(spec.vocab_size), "--eos-id", str(spec.eos_id), "--tokenizer-sha256", spec.tokenizer_sha256,
             *(["--special-start", str(spec.special_start)] if spec.special_start is not None else []),
-            *(["--special-end", str(spec.special_end)] if spec.special_end is not None else [])]
+            *(["--special-end", str(spec.special_end)] if spec.special_end is not None else []),
+            *(["--forced-rows", str(spec.forced_rows), "--forced-start", str(spec.forced_start),
+               "--forced-placeholders", spec.forced_file] if spec.forced_rows else [])]
+
+
+def forced_row_problems(tok, spec):
+    """Problems with the tokenizer's forced rows (spec.forced_rows ids from spec.forced_start, the strings of spec.forced_file in
+    order): each must not be special (a document that holds one would be left out), must decode to the dictionary's string for
+    that row (so a range that points at other rows, such as Indic rows, is named), and that text must encode back to the row
+    alone (the encoder writes the row for the placeholder, never merged with a neighbour)."""
+    problems, specials = [], {i for i, t in tok.get_added_tokens_decoder().items() if t.special}
+    words, start = spec.forced_words, spec.forced_start or 0
+    if len(words) != spec.forced_rows:  # make_spec keeps them equal; a spec built another way must not leave rows unchecked
+        return [f"forced rows: the spec has {spec.forced_rows} forced rows and {len(words)} placeholder strings"]
+    for i, want in zip(range(start, start + spec.forced_rows), words, strict=True):
+        text = tok.decode([i], skip_special_tokens=False)
+        if i in specials:
+            problems.append(f"forced row {i} {text!r} is marked special: documents with masked data would be left out")
+        elif not text:
+            problems.append(f"forced row {i} decodes to no text")
+        elif text != want:
+            problems.append(f"forced row {i} decodes to {text!r}, the dictionary's forced_placeholders has {want!r}")
+        elif tok.encode(text, add_special_tokens=False).ids != [i]:
+            problems.append(f"forced row {i} {text!r} does not encode back to itself "
+                            f"({tok.encode(text, add_special_tokens=False).ids[:8]})")
+    return problems
+
+
+def forced_row_problems_dictionary(table, tk, spec):
+    """The same check as forced_row_problems for a dictionary (top-1M): the bytes of each forced row come from the pinned plain byte table (not from the tokenizers library, which does not
+    know the unit rows, and not from the pickle), and the placeholder text must encode back to that row alone through the Rust encoder."""
+    problems = []
+    if not spec.forced_rows:
+        return problems
+    words = forced_placeholders(spec.forced_file)
+    for i, want in zip(range(spec.forced_start or 0, (spec.forced_start or 0) + spec.forced_rows), words):
+        got = table.row(i).decode("utf-8", errors="replace") if i < table.rows else None
+        if got != want:
+            problems.append(f"forced row {i} has the bytes {got!r} in the dictionary, forced_placeholders has {want!r}")
+        elif [int(x) for x in tk.encode_batch([want])[0].ids][:len(tk.encode_batch([want])[0].ids) - (1 if tk.eos else 0)] != [i]:
+            problems.append(f"forced row {i} {want!r} does not encode back to itself through the encoder")
+    return problems
 
 
 def special_ids(tok, spec):
@@ -136,6 +245,27 @@ def special_ids(tok, spec):
     spec.special_start to spec.special_end, or to the end of the vocabulary (when there is one)."""
     block = range(spec.special_start, spec.special_end or spec.vocab_size) if spec.special_start is not None else ()
     return {i for i, t in tok.get_added_tokens_decoder().items() if t.special} | {spec.eos_id} | set(block)
+
+
+RECORDED_SPEC_FIELDS = ("vocab_size", "eos_id", "special_start", "special_end", "forced_rows", "forced_start", "tokenizer_sha256")  # a ShardSpec's fields that run_shards.py records
+
+
+def encoder_binary_sha(binary):
+    """sha256 of the serve binary that makes the ids: --encoder, else $SUPERTOK_ENC, else supertok_enc on the PATH (as tokenize_stage.UnitTokenizer resolves it)."""
+    b = str(binary or os.environ.get("SUPERTOK_ENC") or "supertok_enc")
+    return sha256(Path(shutil.which(b) or b))
+
+
+def settings_problems(summary, spec, dictionary_pins=None):
+    """What the summary's recorded settings (run_shards.py's settings_of) say differently from the spec given, one line each. A
+    setting the summary does not record (a summary from before it existed) is not compared; no summary, or no settings: none."""
+    rec = summary.get("settings") if isinstance(summary, dict) else None
+    if not isinstance(rec, dict):
+        return []
+    have = {**{k: getattr(spec, k) for k in RECORDED_SPEC_FIELDS}, "forced_placeholders_sha256": forced_placeholders_sha256(spec)}
+    if dictionary_pins:  # dictionary mode: spec.tokenizer_sha256 is the dictionary's; the summary keeps the three pins in separate fields
+        have.update(dictionary_pins)
+    return [f"the summary's {k} is {rec[k]!r}, the spec given says {have[k]!r}" for k in have if k in rec and rec[k] != have[k]]
 
 
 def summary_shards(summary):
@@ -179,8 +309,10 @@ def check_shard(out, sid, m, ctx, bad, hashes):
         for field in pack_table.LICENCE:  # both in the manifest when the table gives them, neither when it does not
             if m.get(field) != row.get(field):
                 bad(sid, f"{field} is {m.get(field)!r}, the pack table says {row.get(field)!r} for {m['pack_id']}")
-    if m["tokenizer_sha256"] != ctx["tok_sha"]:
-        bad(sid, f"tokenizer_sha256 {m['tokenizer_sha256'][:12]}…, the tokenizer given has {ctx['tok_sha'][:12]}…")
+    if m["tokenizer_sha256"] != ctx["base_sha"]:
+        bad(sid, f"tokenizer_sha256 {m['tokenizer_sha256'][:12]}…, the tokenizer given has {ctx['base_sha'][:12]}…")
+    if ctx["dictionary"] and m.get("dictionary_sha256") != ctx["tok_sha"]:
+        bad(sid, f"dictionary_sha256 {str(m.get('dictionary_sha256'))[:12]}…, the dictionary given has {ctx['tok_sha'][:12]}…")
     eos_name = ctx["tok"].id_to_token(ctx["spec"].eos_id)
     if m["dataset_version"] != "test" and eos_name != EOS_NAME:  # --any-tokenizer shards are always "test": the writer let them through
         bad(sid, f"the token at the EOS id {ctx['spec'].eos_id} is {eos_name!r}, not {EOS_NAME!r}")
@@ -229,7 +361,7 @@ def check_shard(out, sid, m, ctx, bad, hashes):
                 elif not ctx["allow_no_header_sha"]:
                     bad(sid, f"{path.name}: no tokenizer sha256 in header slots 3-10 (a shard written before R5; "
                              "--allow-no-header-sha accepts it)")
-            elif in_header != m["tokenizer_sha256"]:
+            elif in_header != m.get("dictionary_sha256", m["tokenizer_sha256"]):
                 bad(sid, f"{path.name}: header slots 3-10 hold tokenizer sha256 {in_header[:12]}…, the manifest "
                          f"{str(m['tokenizer_sha256'])[:12]}…")
             if header[SHA_SLOTS.stop:].any():
@@ -259,6 +391,9 @@ def check_shard(out, sid, m, ctx, bad, hashes):
             elif meta.num_rows != docs:
                 bad(sid, f"{files['sample_metadata_uri'].name}: {meta.num_rows:,} rows, doc_count is {docs:,}")
                 meta = None
+            else:
+                for problem in lineage_problems(meta, ctx["require_lineage"]):
+                    bad(sid, f"{files['sample_metadata_uri'].name}: lineage: {problem}")
         except Exception as e:  # not Parquet
             bad(sid, f"{files['sample_metadata_uri'].name} cannot be read ({type(e).__name__})")
     if meta is not None and idx is not None and meta.column("n_tokens").to_pylist() != np.diff(idx).tolist():
@@ -289,10 +424,15 @@ def check_document(sid, k, meta, tokens, idx, ctx, bad):
     got = read_row(src, row)
     if got is None or got[0] != doc_id:
         return bad(sid, f"document {k}: row {row} of {part} is {got[0] if got else 'not there'}, the metadata says {doc_id}")
-    ids = ctx["tok"].encode_batch([got[1]], add_special_tokens=False)[0].ids
-    if tokens[idx[k]:idx[k + 1]].tolist() != ids + [ctx["spec"].eos_id]:
+    if ctx.get("tk") is not None:   # top-1M dictionary: the Rust encoder (EOS already appended), the rows' bytes for the decode check
+        doc = ctx["tk"].encode_batch([got[1]])[0]; full = doc.ids.tolist(); ids = full[:-1]
+        decoded_ok = byte_table.roundtrip_problem(ctx["byte_table"], ids, ctx["norm"](got[1]).encode("utf-8"), doc.n_bytes_nfc) is None   # the pinned byte table, not the encoder's word
+    else:
+        ids = ctx["tok"].encode_batch([got[1]], add_special_tokens=False)[0].ids; full = ids + [ctx["spec"].eos_id]
+        decoded_ok = ctx["tok"].decode(ids, skip_special_tokens=False) == ctx["norm"](got[1])
+    if tokens[idx[k]:idx[k + 1]].tolist() != full:
         bad(sid, f"document {k} ({doc_id}) is not the tokens of its text in {part}")
-    elif ctx["tok"].decode(ids, skip_special_tokens=False) != ctx["norm"](got[1]):
+    elif not decoded_ok:
         bad(sid, f"document {k} ({doc_id}) does not decode to its normalized text")
     elif "n_bytes" in meta.column_names:  # a shard written before n_bytes was added has neither column
         want = (len(ctx["norm"](got[1]).encode("utf-8")), len(got[1].encode("utf-8")))
@@ -301,8 +441,78 @@ def check_document(sid, k, meta, tokens, idx, ctx, bad):
             bad(sid, f"document {k} ({doc_id}): n_bytes, n_raw_bytes are {have}, its text gives {want}")
 
 
+LINEAGE_VERSION = 1   # shard_writer.LINEAGE_VERSION: the sidecar's lineage contract (audit V2, PA-003)
+LINEAGE_COLUMNS = ("source_file", "source_row", "source_element", "source_id", "source_attrs", "source_family", "lineage_version")
+
+
+# V3-PA-001: what the release profile (--require-lineage) needs in source_attrs of every document of a source, from the source's real columns
+# (pack_converters_v1.json evidence). A source not listed needs none beyond the generic columns. An absent key refuses the shard.
+REQUIRED_ATTRS = {
+    "HuggingFaceCode/stack-v3-train": ("file_path", "language", "license_type", "detected_licenses", "repo_id", "repo_path", "commit_id", "source_parent"),
+    "tokyotech-llm/swallow-code-v2": ("path", "language", "license_type", "detected_licenses", "repo_name", "source_parent"),
+    "nvidia/Nemotron-Pretraining-Code-v2": ("language", "seed_source"),
+    "OpenCoder-LLM/opc-annealing-corpus": ("lang",),
+}
+
+
+def lineage_problems(meta, required=False, required_attrs=None):
+    """What is wrong with a sidecar's lineage columns, as texts (at most a few per kind). A sidecar with no lineage_version column is a
+    legacy one: it passes, unless `required` (the release profile, --require-lineage), which also needs every column and, in every row,
+    a source_file, a source_row and a source_family. A sidecar that has the column is checked whether required or not: the version
+    must be LINEAGE_VERSION, source_file a non-empty text, source_row and source_element null or whole numbers of 0 or more,
+    source_id and source_family null or texts, source_attrs null or the JSON of an object. Under `required`, a document of a source in
+    `required_attrs` (default REQUIRED_ATTRS, keyed by source_family) also needs every attribute that source's schema names (V3-PA-001)."""
+    required_attrs = REQUIRED_ATTRS if required_attrs is None else required_attrs
+    names = set(meta.column_names)
+    if "lineage_version" not in names:
+        return ["the sidecar has no lineage columns (a legacy sidecar), and the release profile requires them"] if required else []
+    out = [f"no {c} column" for c in LINEAGE_COLUMNS if c not in names]
+    if out:
+        return out
+    cols = {c: meta.column(c).to_pylist() for c in LINEAGE_COLUMNS}
+    for k in range(meta.num_rows):
+        found = []
+        if cols["lineage_version"][k] != LINEAGE_VERSION:
+            found.append(f"lineage_version {cols['lineage_version'][k]!r}, not {LINEAGE_VERSION}")
+        if not (isinstance(cols["source_file"][k], str) and cols["source_file"][k]):
+            found.append("source_file is not a non-empty text")
+        for c in ("source_row", "source_element"):
+            v = cols[c][k]
+            if v is not None and not (isinstance(v, int) and not isinstance(v, bool) and v >= 0):
+                found.append(f"{c} {v!r} is not a whole number of 0 or more")
+        for c in ("source_id", "source_family"):
+            if cols[c][k] is not None and not isinstance(cols[c][k], str):
+                found.append(f"{c} is not a text")
+        attrs = cols["source_attrs"][k]
+        if attrs is not None:
+            try:
+                good = isinstance(json.loads(attrs), dict)
+            except (TypeError, ValueError):
+                good = False
+            if not good:
+                found.append("source_attrs is not the JSON of an object")
+        if required:
+            found += [f"no {c}" for c in ("source_row", "source_family") if cols[c][k] is None]
+            need = required_attrs.get(cols["source_family"][k]) or ()
+            if need:
+                try:
+                    have = json.loads(attrs) if attrs is not None else {}
+                except (TypeError, ValueError):
+                    have = {}
+                have = have if isinstance(have, dict) else {}
+                absent = [a for a in need if a not in have]
+                if absent:
+                    found.append(f"source_attrs of {cols['source_family'][k]} lacks {', '.join(absent)}")
+        if found:
+            out.append(f"row {k}: " + "; ".join(found))
+            if len(out) >= 3:
+                break
+    return out
+
+
 def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, spec, allow_no_header_sha=False,
-           final=None, f2_set=None):
+           final=None, f2_set=None, dictionary=None, encoder=None, threads=4, byte_table_folder=None, byte_table_sha256=None,
+           require_lineage=False):
     """(problems, hashes). out: the shard folder; manifest: the run's pipeline_manifest.json (its final/ folder and F2 set);
     tokenizer: tokenizer.json; table: pack_table.json; summary: shards_summary.json as a dict, or None;
     spec: the ShardSpec (vocab size, EOS id, tokenizer sha256, optional special start) the shards must have;
@@ -310,7 +520,8 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
     folder whose summary was written with R5 (its settings record header_sha256_slots), where zeros are always named.
     hashes: {file name: sha256} of every .bin, .idx.npy and .docs.parquet it read.
     Streaming provenance (R7): manifest None, with final (the folder the parts are under) and f2_set (the pinned set the
-    shards must name) given instead; there is no run-level cleaning_pipeline.json to compare the shard folder's with."""
+    shards must name) given instead; there is no run-level cleaning_pipeline.json to compare the shard folder's with.
+    require_lineage: the release profile (audit V2, PA-003): every sidecar must carry the lineage columns of lineage_problems()."""
     from tokenizers import Tokenizer
     if manifest is None and (final is None or f2_set is None):
         raise ValueError("verify: give the run's manifest, or final and f2_set (streaming provenance)")
@@ -322,22 +533,42 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
 
     run = Path(manifest).resolve().parent if manifest is not None else None
     pm = json.loads(Path(manifest).read_text(encoding="utf-8")) if manifest is not None else {}
-    tok = Tokenizer.from_file(str(tokenizer))
-    tok_sha = sha256(tokenizer)
-    if tok_sha != spec.tokenizer_sha256:
-        bad(None, f"the tokenizer given has sha256 {tok_sha[:12]}…, the spec says {spec.tokenizer_sha256[:12]}…")
-    if tok.get_vocab_size(with_added_tokens=True) != spec.vocab_size:
-        bad(None, f"the tokenizer given has a vocabulary of {tok.get_vocab_size(with_added_tokens=True)}, the spec says {spec.vocab_size}")
+    tk, dictionary_pins, byte_tab = None, None, None
+    if dictionary:   # top-1M: the dictionary (one sha256 over every file) stands for the tokenizer; its p1536 file gives the normalizer and the specials; ids come from the Rust encoder
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
+        from tokenize_stage import Dictionary, UnitTokenizer
+        dic = Dictionary(dictionary, expect_sha=spec.tokenizer_sha256)
+        tok, tok_sha = Tokenizer.from_file(str(dic.tokenizer_path)), dic.sha
+        base_sha = sha256(dic.tokenizer_path)
+        if dic.vocab_size != spec.vocab_size or dic.eos_id != spec.eos_id:
+            bad(None, f"the dictionary has vocab {dic.vocab_size}, EOS {dic.eos_id}; the spec says {spec.vocab_size}, {spec.eos_id}")
+        if byte_table_folder is None or byte_table_sha256 is None:
+            raise ValueError("verify: a dictionary needs byte_table_folder and byte_table_sha256 (the pinned plain byte table the ids are decoded with)")
+        byte_tab = byte_table.ByteTable.load(byte_table_folder, byte_table_sha256, dic.vocab_size)
+        tk = UnitTokenizer(dic, threads=threads, binary=encoder)
+        dictionary_pins = {"tokenizer_sha256": base_sha, "dictionary_sha256": tok_sha, "encoder_sha256": encoder_binary_sha(tk.binary)}
+        for p in forced_row_problems_dictionary(byte_tab, tk, spec):
+            bad(None, p)
+    else:
+        tok = Tokenizer.from_file(str(tokenizer))
+        tok_sha = sha256(tokenizer)
+        if tok_sha != spec.tokenizer_sha256:
+            bad(None, f"the tokenizer given has sha256 {tok_sha[:12]}…, the spec says {spec.tokenizer_sha256[:12]}…")
+        if tok.get_vocab_size(with_added_tokens=True) != spec.vocab_size:
+            bad(None, f"the tokenizer given has a vocabulary of {tok.get_vocab_size(with_added_tokens=True)}, the spec says {spec.vocab_size}")
+        for p in forced_row_problems(tok, spec):
+            bad(None, p)
     special = np.zeros(spec.vocab_size, dtype=bool)
     special[sorted(i for i in special_ids(tok, spec) if i < spec.vocab_size)] = True
     record = out / RECORD
     r5_summary = isinstance(summary, dict) and "header_sha256_slots" in (summary.get("settings") or {})
     ctx = {"r5_summary": r5_summary, "keys": set(json.loads(TEMPLATE.read_text(encoding="utf-8"))) - set(pack_table.LICENCE),  # the licence fields are optional
            "table": pack_table.load(table), "tok": tok,
-           "tok_sha": tok_sha, "spec": spec, "special": special, "final": Path(final) if final is not None else run / "final",
+           "tok_sha": tok_sha, "base_sha": base_sha if dictionary else tok_sha, "dictionary": bool(dictionary), "spec": spec, "tk": tk, "byte_table": byte_tab, "special": special, "final": Path(final) if final is not None else run / "final",
            "norm": tok.normalizer.normalize_str if tok.normalizer is not None else (lambda t: t),
            "f2_set": f2_set if f2_set is not None else next((s.get("set_sha256") for s in pm.get("stages", []) if s.get("stage") == "f2"), None),
-           "record_sha": sha256(record) if record.is_file() else None, "content": True, "allow_no_header_sha": allow_no_header_sha}
+           "record_sha": sha256(record) if record.is_file() else None, "content": True, "allow_no_header_sha": allow_no_header_sha,
+           "require_lineage": require_lineage}
     if ctx["record_sha"] is None:
         bad(None, f"{RECORD} is missing in {out}")
     elif run is not None and (run / RECORD).is_file() and sha256(run / RECORD) != ctx["record_sha"]:
@@ -364,6 +595,8 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
         check_shard(out, sid, m, ctx, bad, hashes)
 
     if summary is not None:
+        for p in settings_problems(summary, spec, dictionary_pins):
+            bad(None, p)
         listed = summary_shards(summary)
         for sid in sorted(set(listed) - set(manifests)):
             bad(sid, "the summary lists it as written, but there is no shard manifest for it")
@@ -401,13 +634,25 @@ def main(argv=None):
     ap.add_argument("--final", type=Path, help="a streamed folder (summary settings.provenance streaming): the folder the parts "
                                                "are under, the F2 output or, for a no-F2 folder (settings.f2), the clean output; "
                                                "the F2 set is then the pinned one, or empty for no-F2")
-    ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json the shards were made with")
+    ap.add_argument("--tokenizer", type=Path, help="the tokenizer.json the shards were made with (exactly one of --tokenizer and --dictionary)")
+    ap.add_argument("--dictionary", type=Path, help="top-1M dictionary directory the shards were made with; --tokenizer-sha256 is then its dictionary_sha256")
+    ap.add_argument("--encoder", type=Path, help="supertok_enc binary (dictionary mode)")
+    ap.add_argument("--threads", type=int, default=4)
+    byte_table.add_arguments(ap)
     add_spec_arguments(ap)
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
+    ap.add_argument("--require-lineage", action="store_true",
+                    help="the release profile: every sample metadata file must carry the lineage columns (source_file, source_row, source_family, ...); "
+                         "without it a legacy file passes, and a file that has them is checked either way")
     ap.add_argument("--allow-no-header-sha", action="store_true",
                     help="accept shards whose .bin header has no tokenizer sha256 in slots 3-10 (written before R5); "
                          "not in a folder whose summary was written with R5")
     a = ap.parse_args(argv)
+    if bool(a.tokenizer) == bool(a.dictionary):
+        sys.exit("verify_shards: give exactly one of --tokenizer and --dictionary")
+    problem = byte_table.arguments_problem(a)
+    if problem:
+        sys.exit(f"verify_shards: {problem}")
     summary = a.out / SUMMARY
     data = json.loads(summary.read_text(encoding="utf-8")) if summary.is_file() else None
     streamed = ((data or {}).get("settings") or {}).get("provenance") == "streaming"
@@ -418,8 +663,12 @@ def main(argv=None):
         sys.exit("verify_shards: --manifest is required (the folder is not a streamed one)")
     no_f2 = ((data or {}).get("settings") or {}).get("f2") == provenance.F2_NOT_RUN  # the mode is read from the settings
     stream = {"final": a.final, "f2_set": "" if no_f2 else provenance.f2_pin()} if streamed else {}
-    problems, _ = verify(a.out, None if streamed else a.manifest, a.tokenizer, a.pack_table, data, spec=spec_from_args(a),
-                         allow_no_header_sha=a.allow_no_header_sha, **stream)
+    try:
+        problems, _ = verify(a.out, None if streamed else a.manifest, a.tokenizer, a.pack_table, data, spec=spec_from_args(a),
+                             allow_no_header_sha=a.allow_no_header_sha, dictionary=a.dictionary, encoder=a.encoder, threads=a.threads,
+                             byte_table_folder=a.byte_table, byte_table_sha256=a.byte_table_sha256, require_lineage=a.require_lineage, **stream)
+    except byte_table.ByteTableError as e:   # a wrong pin or a changed table: no shard is read
+        sys.exit(f"verify_shards: {e}")
     for p in problems:
         print(p, file=sys.stderr)
     print(f"verify_shards: {len(problems)} problem(s) in {a.out}")
