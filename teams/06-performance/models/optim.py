@@ -8,6 +8,10 @@ the head), with zero Muon weight decay. AdamW takes the remaining trainable para
 with configured weight_decay. The pure AdamW option retains its matrix-only decay policy. A parameter with grad=None is skipped.
 muon: momentum 0.95 nesterov, NS5 (3.4445, -4.7750, 2.0315) in bf16 (fp32 without bf16), scaled by
 max(1, rows / cols) ** 0.5. muon_impl loop | batched (same-shaped matrices stacked); adamw_impl loop | foreach.
+EXPERIMENTAL (off unless a parameter carries the flag): a 2D parameter with logical_transpose = True is stored transposed (KASInput layout="d_width": table_dw [D, width] holds
+the logical [width, D] matrix). Both Muon optimizers then work on p.mT, so rows / cols, the row equalization and the
+iterations follow the logical matrix and the update matches the default layout after the transpose. Momentum buffers
+stay in the stored layout.
 flops(): Newton-Schulz FLOPs per step, sum of 5 * (4 m^2 n + 2 m^3), m <= n.
 Regions: level 2 "opt.muon", "opt.adamw", "opt.polar_muon_adamw"; level 3 "opt.muon.ns", "opt.zero_grad".
 """
@@ -38,6 +42,14 @@ def _native_bf16():
         return torch.cuda.is_bf16_supported(including_emulation=False)
     except TypeError:  # torch < 2.4
         return torch.cuda.get_device_capability()[0] >= 8
+
+
+def logical_transpose(p) -> bool:
+    """True when p is stored as the transpose of its logical matrix (attribute set by KASInput layout="d_width")."""
+    flag = bool(getattr(p, "logical_transpose", False))
+    if flag and p.ndim != 2:
+        raise ValueError(f"logical_transpose needs a 2D parameter, got shape {tuple(p.shape)}")
+    return flag
 
 
 def zeropower_via_newtonschulz5(G: torch.Tensor, steps: int = 5, eps: float = 1e-7) -> torch.Tensor:
@@ -113,11 +125,15 @@ class Muon(torch.optim.Optimizer):
         buf = state["buf"]
         buf.lerp_(p.grad, 1 - group["momentum"])
         g = p.grad.lerp(buf, group["momentum"]) if group["nesterov"] else buf
+        lt = logical_transpose(p)
         with region("opt.muon.ns", 3):
-            u = zeropower_via_newtonschulz5(g, group["ns_steps"])
+            u = zeropower_via_newtonschulz5(g.mT if lt else g, group["ns_steps"])
+        rows, cols = u.shape                                   # the logical matrix
+        if lt:
+            u = u.mT
         if group["weight_decay"]:
             p.mul_(1 - group["lr"] * group["weight_decay"])
-        p.add_(u.to(p.dtype), alpha=-group["lr"] * max(1.0, p.size(0) / p.size(1)) ** 0.5)
+        p.add_(u.to(p.dtype), alpha=-group["lr"] * max(1.0, rows / cols) ** 0.5)
 
     def _update_batched(self, params, group):
         # Momentum buffers remain attached to their parameters; only the transient NS inputs are stacked.
@@ -129,13 +145,15 @@ class Muon(torch.optim.Optimizer):
             buf = state["buf"]
             buf.lerp_(p.grad, 1 - group["momentum"])
             grads.append(p.grad.lerp(buf, group["momentum"]) if group["nesterov"] else buf)
+        lt = logical_transpose(params[0])                      # the bucket key includes the flag
         with region("opt.muon.ns", 3):
-            updates = zeropower_via_newtonschulz5_batched(torch.stack(grads), group["ns_steps"])
+            updates = zeropower_via_newtonschulz5_batched(torch.stack([g.mT if lt else g for g in grads]),
+                                                          group["ns_steps"])
+        rows, cols = updates.shape[1:]                          # the logical matrix
         for p, update in zip(params, updates.unbind(0)):
             if group["weight_decay"]:
                 p.mul_(1 - group["lr"] * group["weight_decay"])
-            scale = group["lr"] * max(1.0, p.size(0) / p.size(1)) ** 0.5
-            p.add_(update.to(p.dtype), alpha=-scale)
+            p.add_((update.mT if lt else update).to(p.dtype), alpha=-group["lr"] * max(1.0, rows / cols) ** 0.5)
 
     @torch.no_grad()
     def step(self, closure=None):
@@ -150,7 +168,7 @@ class Muon(torch.optim.Optimizer):
             # well as shape so the stack operation is always valid for general callers.
             by_shape = {}
             for p in live(group["params"]):
-                key = (tuple(p.shape), p.device, p.dtype)
+                key = (tuple(p.shape), p.device, p.dtype, logical_transpose(p))
                 by_shape.setdefault(key, []).append(p)
             for params in by_shape.values():
                 self._update_batched(params, group)
@@ -185,18 +203,23 @@ class MuonAdamW(torch.optim.Optimizer):
     @staticmethod
     def _muon_step(p, grad, state, group):
         if "momentum_buffer" not in state:
-            state["momentum_buffer"] = torch.zeros_like(p)
+            state["momentum_buffer"] = torch.zeros_like(p)      # stored layout
+        momentum_buffer = state["momentum_buffer"]
+        lt = logical_transpose(p)
+        if lt:                                                   # from here on: the logical matrix (views)
+            p, grad, momentum_buffer = p.mT, grad.mT, momentum_buffer.mT
         if "second_momentum_buffer" not in state:
             rows, cols = p.shape
             state_shape = (rows, 1) if rows >= cols else (1, cols)
             state["second_momentum_buffer"] = torch.zeros(state_shape, device=p.device, dtype=p.dtype)
         momentum = group["momentum"]
-        momentum_buffer = state["momentum_buffer"]
         momentum_buffer.lerp_(grad, 1 - momentum)
         g = grad.lerp(momentum_buffer, momentum)
 
         # Row equilibration: every row to the same norm, then the whole matrix just below norm 1.
         x = g.to(torch.bfloat16 if p.is_cuda and _native_bf16() else torch.float32)
+        if lt:
+            x = x.contiguous()               # same memory order as the default layout, so the same rounding
         rows, cols = x.shape
         target = x.float().norm() / (rows ** 0.5)
         row_norm = x.float().norm(dim=-1, keepdim=True).clamp_min(1e-6)
@@ -237,16 +260,21 @@ class MuonAdamW(torch.optim.Optimizer):
         Fewer launches than the loop (the step is host-bound): each Polar Express iteration is one Gram matmul and
         two baddbmm (scale and add inside the matmul), one fp32 copy feeds both input norms, and the cautious weight
         decay terms are skipped when weight_decay is 0. Same math; rounding differs slightly from the loop."""
-        rows, cols = params[0].shape
         for p, state in zip(params, states):
             if "momentum_buffer" not in state:
-                state["momentum_buffer"] = torch.zeros_like(p)
+                state["momentum_buffer"] = torch.zeros_like(p)  # stored layout
+        momentum_buffers = [s["momentum_buffer"] for s in states]
+        grads = [p.grad for p in params]
+        if logical_transpose(params[0]):                         # the bucket key includes the flag
+            params = [p.mT for p in params]                      # views: the logical matrices
+            grads = [g.mT for g in grads]
+            momentum_buffers = [b.mT for b in momentum_buffers]
+        rows, cols = params[0].shape
+        for p, state in zip(params, states):
             if "second_momentum_buffer" not in state:
                 state_shape = (rows, 1) if rows >= cols else (1, cols)
                 state["second_momentum_buffer"] = torch.zeros(state_shape, device=p.device, dtype=p.dtype)
         momentum = group["momentum"]
-        grads = [p.grad for p in params]
-        momentum_buffers = [s["momentum_buffer"] for s in states]
         torch._foreach_lerp_(momentum_buffers, grads, 1 - momentum)
         g = torch.stack(torch._foreach_lerp(grads, momentum_buffers, momentum))      # [n, rows, cols]
 
@@ -336,7 +364,8 @@ class MuonAdamW(torch.optim.Optimizer):
                 impl = group.get("impl", "loop")
                 if kind == "muon" and impl == "batched":
                     for ps in self._buckets(group["params"], self.state,
-                                            lambda p, s: (tuple(p.shape), p.device, p.dtype), skip_zero=True):
+                                            lambda p, s: (tuple(p.shape), p.device, p.dtype, logical_transpose(p)),
+                                            skip_zero=True):
                         with region("opt.muon.ns", 3):
                             self._muon_step_batched(ps, [self.state[p] for p in ps], group)
                     continue
