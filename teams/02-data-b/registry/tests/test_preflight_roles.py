@@ -180,3 +180,45 @@ def test_v7_pk003_qualification_executes_a_tiny_route_and_the_receipt_says_so():
         pf.main(["--role", "cpu-worker", "--qualify", "--receipt", str(out)])
         rec = json.loads(out.read_text())
         assert rec["discovery"] and "executed" in rec["qualification"]
+
+
+# ---- V8-PK-004: the selected entrypoints and artifacts are executed and the final receipt binds the whole run --------------------------------------------
+def _role_with(monkeypatch, tmp_path, body):
+    import preflight as pf
+    entry = tmp_path / "entry.py"
+    entry.write_text(body)
+    monkeypatch.setitem(pf.ROLES, "cpu-worker", {"entries": [str(entry)], "artifacts": ()})   # an absolute path: TEAMS / absolute is the absolute path
+    return pf
+
+
+def test_v8_pk004_a_deliberately_broken_selected_entrypoint_fails_the_qualification(monkeypatch, tmp_path):
+    pf = _role_with(monkeypatch, tmp_path, "import a_module_that_does_not_exist_v8\n")
+    ran = pf.entrypoint_checks("cpu-worker")
+    assert ran and not ran[0][1] and "a_module_that_does_not_exist_v8" in ran[0][2]
+
+
+def test_v8_pk004_a_good_entrypoint_loads_as_deployed(monkeypatch, tmp_path):
+    pf = _role_with(monkeypatch, tmp_path, "X = 1\nif __name__ == '__main__':\n    raise SystemExit('must not start')\n")
+    ran = pf.entrypoint_checks("cpu-worker")
+    assert ran[0][1], ran
+
+
+def test_v8_pk004_a_missing_native_asset_fails_the_role_check():
+    import preflight as pf
+    checks = pf.artifact_checks("cpu-worker", {"dictionary": ("missing", ["no MANIFEST.json"]), "encoder": ("ok", []), "byte_table": ("not_checked", [])})
+    assert [(n, ok) for n, ok, _ in checks] == [("artifact dictionary", False), ("artifact encoder", True), ("artifact byte_table", False)]
+
+
+def test_v8_pk004_the_final_receipt_of_a_failed_role_says_failed_and_binds_args_and_exit_code(monkeypatch, tmp_path):
+    import json
+    pf = _role_with(monkeypatch, tmp_path, "raise RuntimeError('broken entrypoint')\n")
+    monkeypatch.setattr(pf, "role_import_problems", lambda *a, **k: [])
+    monkeypatch.setattr(pf, "role_environment_problems", lambda *a, **k: [])
+    monkeypatch.setattr(pf, "environment_receipt", lambda role, caps=(): {"schema": "environment-receipt/1", "role": role})
+    out = tmp_path / "receipt.json"
+    code = pf.main(["--role", "cpu-worker", "--qualify", "--receipt", str(out)])
+    rec = json.loads(out.read_text())
+    assert code == 1 and rec["status"] == "failed" and rec["exit_code"] == 1
+    assert rec["args"]["role"] == "cpu-worker" and rec["args"]["qualify"] is True
+    assert any("broken entrypoint" in c["detail"] for c in rec["qualification"]["executed"] if not c["ok"])
+    assert len(rec["receipt_sha256"]) == 64

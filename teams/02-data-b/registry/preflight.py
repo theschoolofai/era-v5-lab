@@ -175,8 +175,66 @@ def qualify(role, capabilities=()):
             o.step()
             return f"loss {float(loss):.4f}"
         attempt("tiny forward, backward, optimizer step", step)
+
+        def checkpoint_round_trip():   # V8-PK-004: the learner's checkpoint and restore, not only one update
+            import io
+            import torch
+            m = torch.nn.Linear(4, 2)
+            o = torch.optim.AdamW(m.parameters(), lr=0.1)
+            m(torch.ones(3, 4)).pow(2).mean().backward()
+            o.step()
+            buf = io.BytesIO()
+            torch.save({"model": m.state_dict(), "optim": o.state_dict()}, buf)
+            buf.seek(0)
+            state = torch.load(buf, weights_only=False)
+            m2 = torch.nn.Linear(4, 2)
+            m2.load_state_dict(state["model"])
+            assert all(torch.equal(a, b) for a, b in zip(m.state_dict().values(), m2.state_dict().values())), "restored weights differ"
+            o2 = torch.optim.AdamW(m2.parameters(), lr=0.1)
+            o2.load_state_dict(state["optim"])
+            return "saved, restored, bit-equal"
+        attempt("checkpoint save and restore round trip", checkpoint_round_trip)
         if "vllm" in capabilities:
             attempt("vllm: engine class imports", lambda: __import__("vllm").LLM.__name__)
+    return out
+
+
+ENTRY_IMPORT = r'''
+import importlib.util, sys
+from pathlib import Path
+f = Path(sys.argv[1])
+sys.path.insert(0, str(f.parent))
+spec = importlib.util.spec_from_file_location("_entry_under_test", f)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)   # runs the module as it is deployed: every module-level import and definition; a __main__ guard keeps it from starting work
+print("entrypoint loaded:", f.name)
+'''
+
+
+def entrypoint_checks(role, timeout=180):
+    """V8-PK-004: EXECUTE every selected entry file of the role in a fresh interpreter (module level, as deployed): a broken entrypoint, a syntax error or a missing
+    module fails here, before launch. Returns [(name, ok, detail)]."""
+    import subprocess
+    out = []
+    for rel in ROLES[role]["entries"]:
+        f = TEAMS / rel
+        if not f.exists():
+            out.append((f"entrypoint {rel}", False, "the file does not exist"))
+            continue
+        try:
+            r = subprocess.run([sys.executable, "-I", "-c", ENTRY_IMPORT, str(f)], capture_output=True, text=True, timeout=timeout, cwd=str(f.parent))
+            out.append((f"entrypoint {rel}", r.returncode == 0, (r.stdout.strip() or r.stderr.strip())[-300:]))
+        except subprocess.TimeoutExpired:
+            out.append((f"entrypoint {rel}", False, f"did not finish in {timeout}s"))
+    return out
+
+
+def artifact_checks(role, report):
+    """V8-PK-004: every artifact the role needs must be present and equal to its pin; a missing native asset fails the role. Returns [(name, ok, detail)]."""
+    out = []
+    for k in ROLES[role]["artifacts"]:
+        status, problems = report[k]
+        out.append((f"artifact {k}", status == "ok", status if status == "ok" else (f"{status}: " + "; ".join(problems[:3]) if problems else status)))
     return out
 
 
@@ -415,18 +473,30 @@ def main(argv=None):
         problems["capability"] = capability_problems(a.role, a.capability)
         problems["runtime"] = role_import_problems(a.role, a.capability)
         problems["environment"] = role_environment_problems(a.role, a.capability)
-        executed = qualify(a.role, a.capability) if a.qualify and not problems["capability"] else None
-        if executed is not None:
+        executed = None
+        if a.qualify and not problems["capability"]:
+            executed = qualify(a.role, a.capability) + entrypoint_checks(a.role) + artifact_checks(a.role, report)   # V8-PK-004: the selected entrypoints and artifacts, executed
             problems["qualification"] = [f"{n}: {d}" for n, ok, d in executed if not ok]
-        if a.receipt:
-            rec = environment_receipt(a.role, a.capability)
-            rec["discovery"] = "packages found by name and version only"
-            rec["qualification"] = ({"executed": [{"check": n, "ok": ok, "detail": d} for n, ok, d in executed]} if executed is not None
-                                    else "not executed (run with --qualify in the deployed image)")
-            pathlib.Path(a.receipt).write_text(json.dumps(rec, indent=1, sort_keys=True), encoding="utf-8")
         problems["artifacts"] += [f"{k}: required by role {a.role} and not given" for k in ROLES[a.role]["artifacts"] if report[k][0] == "not_checked"]
     held = sum(1 for r in csv.DictReader((a.registry or HERE / "source_registry_v1.csv").open(encoding="utf-8", newline="")) if r["status"] == "HELD_NO_ROUTE")
     ok = not any(problems.values())
+    if a.role and a.receipt:   # V8-PK-004: the FINAL receipt is written last, from the whole run: it binds every check, the global status, the arguments, the artifact hashes and the exit code
+        rec = environment_receipt(a.role, a.capability)
+        rec["discovery"] = "packages found by name and version only"
+        rec["qualification"] = ({"executed": [{"check": n, "ok": ok_, "detail": d} for n, ok_, d in executed]} if executed is not None
+                                else "not executed (run with --qualify in the deployed image)")
+        hashes = {}
+        if a.dict_dir and (pathlib.Path(a.dict_dir) / "MANIFEST.json").is_file():
+            hashes["dictionary_manifest_sha256"] = sha256(pathlib.Path(a.dict_dir) / "MANIFEST.json")
+        if a.encoder and pathlib.Path(a.encoder).is_file():
+            hashes["encoder_sha256"] = sha256(pathlib.Path(a.encoder))
+        if a.byte_table_dir and (pathlib.Path(a.byte_table_dir) / "byte_table.sha256").is_file():
+            hashes["byte_table_listing_sha256"] = sha256(pathlib.Path(a.byte_table_dir) / "byte_table.sha256")
+        rec.update({"schema": "environment-receipt/2", "status": "passed" if ok else "failed", "exit_code": 0 if ok else 1,
+                    "args": {"role": a.role, "capabilities": sorted(a.capability), "qualify": bool(a.qualify), "registry": str(a.registry) if a.registry else None},
+                    "artifact_hashes": hashes, "artifact_status": {k: v[0] for k, v in report.items()}, "problems": {k: v for k, v in problems.items() if v}})
+        rec["receipt_sha256"] = hashlib.sha256(json.dumps({k: v for k, v in rec.items() if k != "receipt_sha256"}, sort_keys=True).encode()).hexdigest()
+        pathlib.Path(a.receipt).write_text(json.dumps(rec, indent=1, sort_keys=True), encoding="utf-8")
     scope = "source-scan" if not a.role else f"role:{a.role}"
     print(json.dumps({"ok": ok, "scope": scope, "held_no_route": held, "artifacts": {k: v[0] for k, v in report.items()},
                       **{k: v for k, v in problems.items() if k != "artifacts"}, "artifact_problems": problems["artifacts"]}, indent=1))
