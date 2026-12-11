@@ -157,9 +157,13 @@ every id its bytes (TSAI, G3 6 Dec). The table comes as a folder instead (`byte_
 Artifacts reads that folder since #1528. Every Team 9 scorer passes it on:
 
 ```bash
-python $S/val_bpb.py --shards <production-encoded shards> --manifest-list <manifest_list.json> --model-config manifest.json \
-  --tokenizer <dictionary tokenizer.json> --tokenizer-sha256 <its sha256> --dictionary-sha256 <dictionary sha256> \
-  --encoder-sha256 <encoder sha256> --shard-tokenizer-sha256 <sha256 of the dictionary's tokenizer_p1536.json> \
+# the run's eval profile, pinned once (native: indic3 has 1287967 rows, EOS 130822)
+python $S/shard_contract.py make-profile --checkpoint <checkpoint.pt> --run-id <run id> --tokenizer-sha <dictionary tokenizer.json sha256> \
+  --valid-vocab 1287967 --eos-id 130822 --dictionary-sha <dictionary sha256> --encoder-sha <encoder sha256> \
+  --shard-tokenizer-sha <sha256 of the dictionary's tokenizer_p1536.json> --out eval_profile.json
+python $S/val_bpb.py --shards <production-encoded shards> --manifest-list <manifest_list.json> --eval-profile eval_profile.json \
+  --model-config manifest.json --tokenizer <dictionary tokenizer.json> --tokenizer-sha256 <its sha256> \
+  --dictionary-sha256 <dictionary sha256> --encoder-sha256 <encoder sha256> \
   --byte-table <dictionary>/byte_table --duplicate-rows <dictionary>/docs/duplicate_rows.tsv --pos-dim <ke_max_pos> \
   --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_dictionary
 ```
@@ -176,7 +180,8 @@ writer records the dictionary's own `tokenizer_p1536.json` as the shards' `token
 `harness_lab/verify_bpb_scorer.py`) names it. It is accepted only for dictionary shards and has no default; without it a
 refusal names the flag. An eval profile pins it too (`shard_contract.py make-profile ... --shard-tokenizer-sha <sha256>`,
 field `shard_tokenizer_sha256`; optional, so older profiles stay valid). With `--eval-profile` the profile's value is used:
-leave `--shard-tokenizer-sha256` out or give the same sha256; another one is refused.
+leave `--shard-tokenizer-sha256` out or give the same sha256; another one is refused. The command above leaves it out.
+`--dictionary-sha256` and `--encoder-sha256` stay: a native profile refuses a run whose pins are missing or differ from it.
 
 - The folder gives every id its bytes (the bits per byte). It does not give the ids. Only `--shards`
   (production-encoded ids) takes the ids without tokenizer.json. Text mode (`--jsonl`, `--packs`) encodes with
