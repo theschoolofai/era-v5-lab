@@ -55,7 +55,10 @@ def logical_transpose(p) -> bool:
 def zeropower_via_newtonschulz5(G: torch.Tensor, steps: int = 5, eps: float = 1e-7) -> torch.Tensor:
     """Approximately orthogonalise G (the U V^T of its SVD), in bf16 where the GPU has it."""
     a, b, c = NS_COEFFS
-    X = G.to(torch.bfloat16 if (not G.is_cuda or _native_bf16()) else torch.float32)
+    # Cast into contiguous memory: for a transposed view (logical_transpose) the default layout's memory order, in one copy at
+    # the target dtype. .contiguous() after: .to() returns G itself when the dtype already matches, whatever memory_format says.
+    X = G.to(torch.bfloat16 if (not G.is_cuda or _native_bf16()) else torch.float32, memory_format=torch.contiguous_format)
+    X = X.contiguous()
     transpose = X.size(0) > X.size(1)
     if transpose:
         X = X.T
@@ -127,8 +130,8 @@ class Muon(torch.optim.Optimizer):
         g = p.grad.lerp(buf, group["momentum"]) if group["nesterov"] else buf
         lt = logical_transpose(p)
         with region("opt.muon.ns", 3):
-            # contiguous: the default layout's memory order, so bf16 Newton-Schulz takes the same matmul path
-            u = zeropower_via_newtonschulz5(g.mT.contiguous() if lt else g, group["ns_steps"])
+            # zeropower_via_newtonschulz5 casts into contiguous memory: the default layout's order, the same matmul path
+            u = zeropower_via_newtonschulz5(g.mT if lt else g, group["ns_steps"])
         rows, cols = u.shape                                   # the logical matrix
         if lt:
             u = u.mT
@@ -218,9 +221,10 @@ class MuonAdamW(torch.optim.Optimizer):
         g = grad.lerp(momentum_buffer, momentum)
 
         # Row equilibration: every row to the same norm, then the whole matrix just below norm 1.
-        x = g.to(torch.bfloat16 if p.is_cuda and _native_bf16() else torch.float32)
-        if lt:
-            x = x.contiguous()               # same memory order as the default layout, so the same rounding
+        # cast into contiguous memory: the default layout's order for a logical_transpose view, so the same rounding
+        # (.contiguous(): .to() returns g itself when the dtype already matches, whatever memory_format says)
+        x = g.to(torch.bfloat16 if p.is_cuda and _native_bf16() else torch.float32, memory_format=torch.contiguous_format)
+        x = x.contiguous()
         rows, cols = x.shape
         target = x.float().norm() / (rows ** 0.5)
         row_norm = x.float().norm(dim=-1, keepdim=True).clamp_min(1e-6)
@@ -535,7 +539,9 @@ class Optimizers:
 
 def build_optimizer(model, ocfg: dict):
     """Optimizers for cfg["optim"]: all trainable 2D tensors to Muon with zero decay,
-    0D/1D tensors to AdamW with configured weight_decay. Raises on dim > 2 (G5 #913)."""
+    0D/1D tensors to AdamW with configured weight_decay. Raises on dim > 2 (G5 #913).
+    EXPERIMENTAL: walks model.modules() and sets logical_transpose on the parameters a module declares through
+    logical_transpose_parameters() (input layout d_width), so the flag holds even after a copy dropped the attribute."""
     for module in model.modules():                   # EXPERIMENTAL: the flag follows the module's layout, not only the tensor attribute
         declared = getattr(module, "logical_transpose_parameters", None)   # (copy.deepcopy of a Parameter drops the attribute)
         for p in (declared() if callable(declared) else ()):

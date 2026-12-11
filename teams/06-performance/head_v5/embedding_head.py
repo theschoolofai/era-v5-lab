@@ -199,10 +199,16 @@ class KASInput(nn.Module):
         if "layout" in self.__dict__:
             self._mark_logical_transpose()
 
-    def _apply(self, fn, recurse=True):                 # .to(), .double(), .cuda(): a conversion may hand back new Parameter objects
-        out = super()._apply(fn, recurse=recurse)
-        self._mark_logical_transpose()
+    def _apply(self, fn, recurse=True):                 # .to(), .double(), .cuda(): with torch.__future__'s overwrite or swap
+        out = super()._apply(fn, recurse=recurse)       # conversion modes, a conversion hands back new Parameter objects
+        if "layout" in self.__dict__:
+            self._mark_logical_transpose()
         return out
+
+    def __setattr__(self, name, value):                 # table_dw = nn.Parameter(...), and load_state_dict(..., assign=True)
+        super().__setattr__(name, value)
+        if name == "table_dw" and self.__dict__.get("layout") == "d_width":
+            self._mark_logical_transpose()
 
     @property
     def input_weight(self) -> torch.Tensor:

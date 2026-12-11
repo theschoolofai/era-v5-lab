@@ -471,16 +471,18 @@ def test_flag_follows_the_layout_through_copies():
     assert not any(logical_transpose(p) for p in copy.deepcopy(w).parameters())
 
 
-@pytest.mark.parametrize("name", ["muon", "polar_muon_adamw", "adamw"])
+@pytest.mark.parametrize("impl", ["loop", "batched"])
+@pytest.mark.parametrize("name", ["muon", "polar_muon_adamw"])
 @pytest.mark.parametrize("how", ["deepcopy", "to64", "attribute dropped"])
-def test_copied_d_width_model_steps_like_the_default_layout(name, how):
-    """Build the optimizer on a copied d_width model and step: the same logical weights as the default layout (fp32 rtol 1e-5 /
-    atol 1e-6; to64 in fp64 against the default layout's to64). 'attribute dropped' deletes the flag from table_dw:
-    build_optimizer sets it again from the module's layout."""
+def test_copied_d_width_model_steps_like_the_default_layout(name, how, impl):
+    """Build the optimizer on a copied d_width model and step: the same logical weights as the default layout. Muon is
+    bit-equal (torch.equal); polar_muon_adamw within fp32 rtol 1e-5 / atol 1e-6 (to64: fp64). 'attribute dropped' deletes the
+    flag from table_dw: build_optimizer sets it again from the module's layout. Without the flag, muon is off by sqrt(2)
+    and polar by its row axis (relative 0.34 and 0.16), so both cases discriminate."""
     import copy
     from correctness.framework import to64
     from models.optim import build_optimizer
-    ocfg = dict(OCFG, name=name)
+    ocfg = dict(OCFG, name=name, muon_impl=impl)
     a, b = _model("width_d"), _model("d_width")
     if how == "deepcopy":
         b = copy.deepcopy(b)
@@ -491,20 +493,102 @@ def test_copied_d_width_model_steps_like_the_default_layout(name, how):
     opt_a, opt_b = build_optimizer(a, ocfg), build_optimizer(b, ocfg)
     _steps(a, opt_a, 0, 3)
     _steps(b, opt_b, 0, 3)
-    assert torch.allclose(_logical(a), _logical(b), rtol=1e-5, atol=1e-6)
+    if name == "muon":
+        assert torch.equal(_logical(a), _logical(b))
+    else:
+        assert torch.allclose(_logical(a), _logical(b), rtol=1e-5, atol=1e-6)
 
 
-def test_optimizer_state_converter_refuses_an_unknown_state_key():
-    """convert_optimizer_layout transposes the state keys it names (STORED_SHAPE_STATE) and refuses any other 2D state key."""
+@pytest.mark.parametrize("impl", ["loop", "foreach"])
+@pytest.mark.parametrize("how", ["deepcopy", "to64", "attribute dropped"])
+def test_copied_d_width_model_records_its_layout_in_the_adamw_state(how, impl):
+    """AdamW is elementwise, so the layout cannot change its step; what must hold is that the optimizer of a copied d_width
+    model records the layout, so its checkpoint is refused by the other layout and converted by name."""
+    import copy
+    from correctness.framework import to64
+    from models.optim import LAYOUT_KEY, build_optimizer
+    b = _model("d_width")
+    b = copy.deepcopy(b) if how == "deepcopy" else to64(b) if how == "to64" else b
+    if how == "attribute dropped":
+        del b.embedding.table_dw.logical_transpose
+    opt = build_optimizer(b, dict(OCFG, name="adamw", adamw_impl=impl))
+    _steps(b, opt, 0, 1)
+    record = opt.state_dict().get(LAYOUT_KEY, {})
+    params = [p for _, o in opt.named for g in o.param_groups for p in g["params"]]
+    assert [params[i] for idx in record.values() for i in idx] == [b.embedding.table_dw]
+
+
+@pytest.mark.parametrize("width", ["4096-like", "width == D"])
+def test_optimizer_state_converter_refuses_an_unknown_state_key(width):
+    """convert_optimizer_layout transposes the state keys it names (STORED_SHAPE_STATE) and refuses any other 2D state key,
+    also at width == D where the shapes cannot tell the layouts apart. The input weight's state is found by name."""
     from models.optim import build_optimizer, convert_optimizer_layout
     ocfg = dict(OCFG, name="muon")
-    a, b = _model("width_d"), _model("d_width")
+    kw = {} if width == "4096-like" else dict(width=_codec(False).D, identity=False)
+    a, b = _model("width_d", **kw), _model("d_width", **kw)
     opt_a, opt_b = build_optimizer(a, ocfg), build_optimizer(b, ocfg)
     _steps(a, opt_a, 0, 1)
     sd = _saved(opt_a.state_dict())
-    name, osd = next((n, s) for n, s in sd.items() if isinstance(s, dict) and s.get("state"))
-    index = next(i for i, e in osd["state"].items() if any(torch.is_tensor(v) and v.ndim == 2 for v in e.values()))
-    weird = next(v for v in osd["state"][index].values() if torch.is_tensor(v) and v.ndim == 2)
-    osd["state"][index]["some_new_moment"] = weird.clone()
+    weight = a.embedding.input_weight
+    for name, o in opt_a.named:
+        params = [p for g in o.param_groups for p in g["params"]]
+        if any(p is weight for p in params):
+            index = next(i for i, p in enumerate(params) if p is weight)
+            break
+    entry = sd[name]["state"][index]
+    entry["some_new_moment"] = entry["buf"].clone()
     with pytest.raises(ValueError, match="unknown state key 'some_new_moment'"):
         convert_optimizer_layout(sd, opt_b)
+
+
+@pytest.mark.parametrize("name", ["adamw", "muon", "polar_muon_adamw"])
+def test_optimizer_state_round_trip_is_bit_equal(name):
+    """width_d -> d_width -> width_d through convert_optimizer_layout: every optimizer state tensor comes back bit-equal."""
+    from models.optim import build_optimizer, convert_optimizer_layout
+    ocfg = dict(OCFG, name=name)
+    a, b = _model("width_d", residual=True), _model("d_width", residual=True)
+    opt_a, opt_b = build_optimizer(a, ocfg), build_optimizer(b, ocfg)
+    _steps(a, opt_a, 0, 2)
+    start = _saved(opt_a.state_dict())
+    back = convert_optimizer_layout(convert_optimizer_layout(start, opt_b), opt_a)
+    assert back.keys() == start.keys()
+    for key, osd in start.items():
+        for i, entry in osd["state"].items():
+            for k, v in entry.items():
+                got = back[key]["state"][i][k]
+                assert (torch.equal(got, v) if torch.is_tensor(v) else got == v), (key, i, k)
+
+
+def test_flag_follows_load_state_dict_assign_and_reassignment():
+    """load_state_dict(..., assign=True) and table_dw = nn.Parameter(...) put a new Parameter in place: it is flagged too."""
+    from models.optim import logical_transpose
+    m = _model("d_width")
+    sd = {k: v.clone() for k, v in m.state_dict().items()}
+    m.load_state_dict(sd, assign=True)
+    assert logical_transpose(m.embedding.table_dw)
+    m.embedding.table_dw = torch.nn.Parameter(m.embedding.table_dw.detach().clone())
+    assert logical_transpose(m.embedding.table_dw)
+    w = _model("width_d")
+    w.load_state_dict({k: v.clone() for k, v in w.state_dict().items()}, assign=True)
+    assert not logical_transpose(w.embedding.input_weight)
+
+
+@pytest.mark.parametrize("mode", ["overwrite", "swap"])
+@pytest.mark.parametrize("convert", ["double", "bfloat16"])
+def test_flag_follows_conversions_that_replace_the_parameter(mode, convert):
+    """With torch.__future__'s overwrite or swap conversion modes, .double() and .to(bfloat16) replace the Parameter object:
+    KASInput._apply flags the new one (the default mode keeps the same object, so it never needed this)."""
+    from models.optim import logical_transpose
+    setter = {"overwrite": torch.__future__.set_overwrite_module_params_on_conversion,
+              "swap": torch.__future__.set_swap_module_params_on_conversion}[mode]
+    getter = {"overwrite": torch.__future__.get_overwrite_module_params_on_conversion,
+              "swap": torch.__future__.get_swap_module_params_on_conversion}[mode]
+    before = getter()
+    m = _model("d_width")
+    setter(True)
+    try:
+        m = m.double() if convert == "double" else m.to(torch.bfloat16)
+    finally:
+        setter(before)
+    assert logical_transpose(m.embedding.table_dw)
+    assert m.embedding.table_dw.dtype == (torch.float64 if convert == "double" else torch.bfloat16)
