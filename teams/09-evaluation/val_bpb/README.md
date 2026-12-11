@@ -64,6 +64,14 @@ python $S/check_test_pack.py corpus_v1_validation --tokenizer tokenizer.json
 python $S/val_bpb.py --shards corpus_v1_validation --allow-flat-shards --model-config manifest.json --tokenizer tokenizer.json \
   --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_shards
 
+# a run's shards (stamped by Team 1's shard_writer.py): pin an eval profile for the checkpoint once, then score with it.
+# The profile's vocabulary and EOS must equal the loaded byte table's (p1536: 131072 rows, EOS 130822). A synced store
+# (with done/) needs no --manifest-list. A historical checkpoint without a profile: --legacy-eval-profile instead.
+python $S/shard_contract.py make-profile --checkpoint <checkpoint.pt> --run-id <run id> --tokenizer-sha <tokenizer.json sha256> \
+  --valid-vocab 131072 --eos-id 130822 --out eval_profile.json
+python $S/val_bpb.py --shards <run shards> --manifest-list <manifest_list.json> --eval-profile eval_profile.json --model-config manifest.json \
+  --tokenizer tokenizer.json --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_run_shards
+
 # reference check: heldout_v1 against a run's metrics.jsonl, with PASS/FAIL (ALL ±0.001, groups ±0.002, counts equal)
 python $S/val_bpb.py --jsonl teams/05-architecture/heldout_v1/data/heldout_v1.jsonl \
   --sources teams/05-architecture/heldout_v1/data/heldout_v1_sources.jsonl \
