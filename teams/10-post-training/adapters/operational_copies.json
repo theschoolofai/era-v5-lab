@@ -14,5 +14,5 @@
   "readback_check.py": "teams/02-data-b/pipeline/upload/readback_check.py",
   "s3_put.sh": "teams/02-data-b/pipeline/upload/s3_put.sh"
  },
- "helper_resolution": {"mac_upload_and_readback.sh": ["transfer_tools.py", "readback_check.py", "verify_second_pack.py"]}
+ "helper_resolution": {"mac_upload_and_readback.sh": ["transfer_tools.py", "readback_check.py", "s3_put.sh"]}
 }
