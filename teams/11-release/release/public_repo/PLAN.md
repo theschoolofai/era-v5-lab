@@ -15,16 +15,16 @@ The public repository is built from the lab repository, `era-v5-lab`, branch `ma
 
 ## What is taken and what is left out
 
-The counts are from main `fed6faa5`.
+The counts are from main `44c8ebc4`.
 
 | Group | Files | Where the reason is |
 |---|---:|---|
-| Taken: the paths in `layout.json` | 3,966 | What each team folder becomes, below |
+| Taken: the paths in `layout.json` | 3,970 | What each team folder becomes, below |
 | Left out: a hardware name | 36 | `left_out` in `layout.json`, and What stays out for now, below |
-| Left out: held back until TSAI decides | 186 | The same |
+| Left out: held back until TSAI decides | 191 | The same |
 | Left out: a person's name | 35 | The same |
-| Left out: not needed, as the owner team says | 59 | The same |
-| Not on the take list | the rest of the 11,117 files in `teams/` | They stay in the lab repository |
+| Left out: not needed, as the owner team says | 61 | The same |
+| Not on the take list | the rest of the 11,146 files in `teams/` | They stay in the lab repository |
 
 The paths outside `teams/` stay in the lab repository:
 
@@ -147,14 +147,14 @@ The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each
 
 The first three pass in full on main, so they need files that stay out. They join the smoke tests when those files come in.
 
-On main `fed6faa5`, 158 kept Python files import a module that stays out:
+On main `44c8ebc4`, 155 kept Python files import a module that stays out:
 
 | Team folder | Files |
 |---|---:|
 | `10-post-training` | 100 |
 | `06-performance` | 31 |
 | `09-evaluation` | 8 |
-| `04-ke2` | 7 |
+| `04-ke2` | 4 |
 | `12-quantization` | 4 |
 | `02-data-b` | 3 |
 | `01-data-a` | 2 |
