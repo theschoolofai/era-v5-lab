@@ -65,7 +65,7 @@ python $S/val_bpb.py --shards corpus_v1_validation --allow-flat-shards --model-c
   --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_shards
 
 # a run's shards (stamped by Team 1's shard_writer.py): pin an eval profile for the checkpoint once, then score with it.
-# The profile's vocabulary and EOS must equal the loaded byte table's (p1536: 131072 rows, EOS 130822). A synced store
+# The profile's vocabulary (byte table rows) and EOS must equal the loaded artifacts' (p1536: 131072, 130822). A synced store
 # (with done/) needs no --manifest-list. A historical checkpoint without a profile: --legacy-eval-profile instead.
 python $S/shard_contract.py make-profile --checkpoint <checkpoint.pt> --run-id <run id> --tokenizer-sha <tokenizer.json sha256> \
   --valid-vocab 131072 --eos-id 130822 --out eval_profile.json
