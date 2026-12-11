@@ -116,7 +116,9 @@ layout (`tests/test_val_bpb_vocab1m.py`, `logs/vocab_indic3_cpu.log`; #1503's ru
   even when a whole pre-token (`ignore_merges`) produces a learned piece above p1536.
 - For the Gate A check on a vocabulary above p1536, `harness_lab/verify_bpb_scorer.py` accepts `--shards <folder>`
   (Team 1's shard format, same as `val_bpb.py --shards`) or `--ids <jsonl>` (`{"id": ..., "ids": [...]}` per line) to
-  score production-encoded ids against the trainer's `heldout_v1` metrics.
+  score production-encoded ids against the trainer's `heldout_v1` metrics. Its `--shards` takes the same profile flags
+  as `val_bpb.py` (#1795): `--eval-profile` made by `shard_contract.py make-profile` for the run's `checkpoint.pt`, or
+  `--legacy-eval-profile` for a historical checkpoint, or `--allow-flat-shards` for a test pack.
 - A KAS model of another size needs its own unigram counts: `model.kas_prior` (path, sha256, tokenizer_sha256) in the
   model config. Without it the scorer stops and says so (Team 5's default is p1536's 131,072-id file).
 - Memory: Team 5 scores the exact head 512 tokens at a time. At 1,287,967 ids that peaks at 9.9 GiB on CPU in float32
