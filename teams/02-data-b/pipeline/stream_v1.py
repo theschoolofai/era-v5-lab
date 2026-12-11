@@ -1673,6 +1673,7 @@ def end_owned(pgid, grace=STAGE_GRACE_S):
 
 
 GUARDIAN_READY_S = 15.0   # how long a new guardian may take to say it is ready
+GUARDIAN_RELEASE_S = 15.0   # V9-LD-001: how long past the stage grace a guardian may take to acknowledge the release
 
 
 class GuardianLost(RuntimeError):
@@ -1699,17 +1700,20 @@ def _start_guardian(pgid, grace):
 
 def _release_guardian(g):
     """The stage ended (normally, by timeout or by an error): tell the guardian, which then ends any group or session member still alive (V4-LD-001),
-    and wait for its acknowledgement that none is left."""
+    and wait for its acknowledgement that none is left. V9-LD-001: returns True only when the guardian left with exit code 0 within its bounded wait; a
+    guardian that exited abnormally, did not answer in time or could not be told is not an acknowledgement and returns False (the caller then ends the
+    stage's group and session itself). A guardian that already left with 0 because its group was gone before "done" arrived is an acknowledgement."""
     try:
         g.stdin.write(b"done\n")
         g.stdin.close()
     except OSError:
-        pass
+        pass   # the pipe may be broken because the guardian already left; its exit code below decides
     try:
-        g.wait(timeout=getattr(g, "grace", 0) + 15)
+        return g.wait(timeout=getattr(g, "grace", 0) + GUARDIAN_RELEASE_S) == 0
     except subprocess.TimeoutExpired:
         g.kill()
         g.wait()
+        return False
 
 
 def kill_group(pgid, grace=STAGE_GRACE_S):
@@ -1804,14 +1808,31 @@ def run_stage_process(cmd, log_path, out, env, deadline_s, stall_s, name="stage"
                     proc.wait()
                     raise StageTimeout(f"stage {name} {why}; its process group was ended (log {Path(log_path).name})")
         finally:
-            with _LIVE_GROUPS_LOCK:
-                _LIVE_GROUPS.discard(pgid)
             try:  # a stage that exited but left descendants: end them too
                 os.killpg(pgid, 0)
                 kill_group(pgid, grace=2)
             except (ProcessLookupError, PermissionError):
                 pass
-            _release_guardian(guardian)
+            acknowledged = _release_guardian(guardian)
+            # V9-LD-001: the group is unregistered only after the release is acknowledged AND no process of the stage's group or session is left. If the
+            # guardian failed, timed out or could not be told, the same session-wide rule it applies (end_owned) runs here and the result is verified.
+            left = _owned_pids(pgid)
+            lost = None
+            if not acknowledged or left:
+                with contextlib.suppress(Exception):
+                    end_owned(pgid, grace=min(grace, 2))
+                left = _owned_pids(pgid)
+                lost = GuardianLost(f"stage {name}: its guardian did not acknowledge the release (acknowledged={acknowledged}, exit {guardian.returncode}); "
+                                    "the stage's group and session were ended by the worker" +
+                                    (f", but {len(left)} process(es) are still alive: {sorted(left)}" if left else ""))
+            if not left:
+                with _LIVE_GROUPS_LOCK:
+                    _LIVE_GROUPS.discard(pgid)   # a group that could not be ended stays registered, so the worker's SIGTERM handler still tries
+            if lost is not None:
+                active = sys.exc_info()[1]
+                if active is None:
+                    raise lost   # a stage that returned its exit code is not a success when its cleanup was not acknowledged
+                active.add_note(str(lost))   # the triggering exception (timeout, guardian loss, ...) is kept and reported as is
 
 
 def run_stages(part, raw, work, stages, python=sys.executable, limits=None):
