@@ -149,6 +149,17 @@ xfer_down() {  # REL BYTES SHA: read the object back and compare its sha256 with
   printf 'get\t%s\t%s\n' "$size" "$(lap "$t0")" >> "$TMP/metrics.tsv"
 }
 
+# V9-LD-002: the small operational records are bound to the verification (sha256 in RESULT.json), STATE is a successful terminal record, and the restored records
+# pass the same validators the worker and the verify step use: the queue against its admission sidecar (stream_v1.py check-queue) and the verify sample against the queue.
+# Run before any upload and again right before the receipt is written.
+check_records() {
+  local run=$1 pipe; pipe=$(cd "$HERE/.." && pwd)
+  python3 -I "$HERE/transfer_tools.py" records --root "$LOCAL_STORE" --run "$run" || die "the recovery records are not the successful run's sealed records"
+  python3 -I "$pipe/stream_v1.py" check-queue --queue "$LOCAL_STORE/queue.jsonl" >/dev/null || die "the restored queue does not match its admission record (check-queue refused)"
+  python3 -I "$pipe/../../01-data-a/pipeline/verify_sample.py" check --sample "$LOCAL_STORE/verify_sample.json" --queue "$LOCAL_STORE/queue.jsonl" >/dev/null \
+    || die "the restored verify sample is not this queue's sample (verify_sample.py check refused)"
+}
+
 # readback RUN_ID. Policy (V2-PK-009): first publication reads back and hashes every object. A retry reuses what is already verified:
 #  - $VERIFIED (next to the recovery copy) lists "path<TAB>sha256" of every object whose read-back matched; those are not downloaded again
 #  - when every object is already in S3 with the right checksum (HEAD) and the stored UPLOAD_COMPLETE.json equals the receipt computed from the
@@ -166,11 +177,15 @@ readback() {
   rsync -a --partial -e "ssh -o ConnectTimeout=15 -o BatchMode=yes" "${remote}RESULT.json" "$LOCAL_STORE/" || die "RESULT.json could not be pulled"
   local result_sha; result_sha=$(shasum -a 256 "$LOCAL_STORE/RESULT.json" | cut -d' ' -f1)
   python3 -I "$HERE/transfer_tools.py" rules --result "$LOCAL_STORE/RESULT.json" --out "$TMP/pull_rules.txt" || die "the pull rules cannot be made from RESULT.json"
+  # V9-LD-002: a record of the recovery folder is present only when THIS pull brings it from the source. One left by an earlier recovery copy under the same name
+  # is removed first, so it can never stand in for a record that is absent at the source (the catalog then refuses the missing record).
+  local rec; for rec in $(python3 -I "$HERE/transfer_tools.py" record-names); do rm -f "$LOCAL_STORE/$rec"; done
   rsync -a --partial -e "ssh -o ConnectTimeout=15 -o BatchMode=yes" -f "merge $TMP/pull_rules.txt" "$remote" "$LOCAL_STORE/"
   [ -f "$LOCAL_STORE/RESULT.json" ] || die "no RESULT.json in the pulled store"
   # V8-LD-002: both pulls are of ONE verification: the same RESULT.json, a successful state, this run, and an authority (done markers, committed objects) that still matches
   [ "$(shasum -a 256 "$LOCAL_STORE/RESULT.json" | cut -d' ' -f1)" = "$result_sha" ] || die "RESULT.json changed between the two pulls: the run was verified again; start the readback again"
   python3 -I "$HERE/transfer_tools.py" bind --root "$LOCAL_STORE" --run "$run" --lab-repo "${LAB_REPO:?set LAB_REPO}" || die "the pulled store is not the one the verifier accepted"
+  check_records "$run"
   python3 -I - "$LOCAL_STORE" <<'PYEOF' || die "RESULT.json lists problems or a file differs from its sha256"
 import hashlib, json, os, sys
 root = sys.argv[1]
@@ -198,7 +213,8 @@ PYEOF
   log "read back from S3"
   par_each xfer_down < "$TMP/catalog.tsv"
   python3 -I "$HERE/readback_check.py" --root "$DOWN" --lab-repo "${LAB_REPO:?set LAB_REPO}" --dictionary-sha256 "$DICT_SHA" --tokenizer-sha256 "$P1536_SHA" --eos-id 130822
-  # the receipt: only now is the upload complete (a worker-local done marker is not this)
+  # the receipt: only now is the upload complete (a worker-local done marker is not this). V9-LD-002: the records are checked once more first.
+  check_records "$run"
   put "$TMP/UPLOAD_COMPLETE.json" "$KEYBASE/UPLOAD_COMPLETE.json"
   python3 -I "$HERE/transfer_tools.py" metrics --log "$TMP/metrics.tsv" --out "$LOG_DIR/transfer_metrics.json" >/dev/null
   rm -rf "$DOWN" "$VERIFIED"

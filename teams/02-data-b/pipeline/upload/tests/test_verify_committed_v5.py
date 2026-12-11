@@ -103,6 +103,27 @@ class Verify(unittest.TestCase):
             self.assertNotEqual(b.returncode, 0)
             self.assertIn("not a successful verification", b.stderr + b.stdout)
 
+    def test_v9_ld002_the_result_seals_the_digests_of_the_operational_records_and_the_transfer_checks_them(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            store, base = self.make_store(root)
+            names = ("queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json")
+            for n in names:
+                (base / n).write_text(f"{n} v1")
+            self.assertEqual(self.run_verify(store, base).returncode, 0)
+            res = json.loads((base / "RESULT.json").read_text())
+            self.assertEqual(sorted(res["records"]), sorted(names))
+            tool = REPO / "teams" / "02-data-b" / "pipeline" / "upload" / "transfer_tools.py"
+            def records():
+                return subprocess.run([sys.executable, "-I", str(tool), "records", "--root", str(base), "--run", "r"], capture_output=True, text=True)
+            (base / "STATE").write_text("done 5 0\n")
+            self.assertEqual(records().returncode, 0)
+            (base / "verify_sample.json").write_text("changed")
+            self.assertIn("verify_sample.json", records().stderr)
+            (base / "verify_sample.json").write_text("verify_sample.json v1")
+            (base / "STATE").write_text("failed 5 4\n")
+            self.assertNotEqual(records().returncode, 0)
+
     def test_v8_ld002_an_interrupted_verification_does_not_keep_the_old_success(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

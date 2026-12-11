@@ -86,12 +86,16 @@ if n_shards == 0:
 if len(keys) != len(committed):
     problems.append(f"the committed set lists {len(committed)} objects but {len(keys)} distinct keys: a key is listed twice")
 marker_digest = hashlib.sha256("\n".join(f"{f} {sha(os.path.join(store, 'done', f))}" for f in done).encode()).hexdigest()
+# V9-LD-002: the digests of the small operational records next to the result (queue, its admission and request records, the verify sample) are sealed in the result,
+# so the transfer can refuse a record that changed after this verification. STATE is written after it and is checked for a terminal state, not hashed.
+from transfer_tools import RECORD_FILES
+records = {n: sha(os.path.join(base, n)) for n in RECORD_FILES if os.path.isfile(os.path.join(base, n))}
 store_rel = os.path.relpath(store, base)
 authority = hashlib.sha256(json.dumps({"run_id": run_id, "store": store_rel, "marker_digest": marker_digest,
                                        "objects": sorted([k, b, h] for _, k, b, h in committed)}, sort_keys=True).encode()).hexdigest()
 res = {"run_id": run_id, "pack": pack, "script_commit": commit, "parts": nparts, "done_markers": len(done), "shards": n_shards,
        "state": "verified" if not problems else "verification_failed", "store": store_rel, "marker_digest": marker_digest, "authority_digest": authority,
-       "problems": problems, "shard_checks": checks, "done_markers_summary": markers, "files": files}
+       "problems": problems, "records": records, "shard_checks": checks, "done_markers_summary": markers, "files": files}
 _write_atomic(os.path.join(base, "RESULT.json"), res)
 print(f"verify: {n_shards} shard(s), {len(files)} file(s), problems: {problems or 'none'}")
 sys.exit(1 if problems else 0)

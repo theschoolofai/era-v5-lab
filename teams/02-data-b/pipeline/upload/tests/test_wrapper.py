@@ -9,6 +9,7 @@ import stat
 import pytest
 
 from aws_stub import STUB
+from real_records import RECORDS, make_records
 
 HERE = pathlib.Path(__file__).resolve().parents[1]
 FILES = {"RESULT.json": None, "corpus/shared/out/p0/a-000/shard a.bin": b"alpha" * 100, "corpus/shared/out/p0/a-000/b.bin": b"beta" * 50, "META/x y.json": b"{}"}
@@ -39,8 +40,8 @@ def box(tmp_path):
         files.append({"path": rel, "sha256": hashlib.sha256(data).hexdigest()})
     # V8-LD-002: a verified RESULT.json as verify_second_pack.py writes it: state, store, the done-marker digest and the authority digest, with a done marker
     outs = [{"key": f["path"][len("corpus/shared/"):], "bytes": (remote / f["path"]).stat().st_size, "sha256": f["sha256"]} for f in files if f["path"].startswith("corpus/shared/out/")]
-    for name in ("queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE"):   # V8-LD-003: the required recovery records
-        (remote / name).write_text(f"{name} bytes")
+    make_records(remote)   # V9-LD-002: the required recovery records are the REAL queue wrapper's, with a successful STATE, so the restored-record validators run on genuine files
+    records = {n: hashlib.sha256((remote / n).read_bytes()).hexdigest() for n in RECORDS}
     (remote / "corpus/shared/done").mkdir(parents=True, exist_ok=True)
     (remote / "corpus/shared/done/p0.json").write_text(json.dumps({"part": "p0", "outputs": outs}))
     marker_digest = hashlib.sha256(f"p0.json {hashlib.sha256((remote / 'corpus/shared/done/p0.json').read_bytes()).hexdigest()}".encode()).hexdigest()
@@ -48,7 +49,7 @@ def box(tmp_path):
     authority = hashlib.sha256(json.dumps({"run_id": "run1", "store": "corpus/shared", "marker_digest": marker_digest, "objects": objects}, sort_keys=True).encode()).hexdigest()
     files.append({"path": "corpus/shared/done/p0.json", "sha256": hashlib.sha256((remote / "corpus/shared/done/p0.json").read_bytes()).hexdigest()})
     (remote / "RESULT.json").write_text(json.dumps({"run_id": "run1", "state": "verified", "store": "corpus/shared", "marker_digest": marker_digest,
-                                                    "authority_digest": authority, "problems": [], "files": files}))
+                                                    "authority_digest": authority, "problems": [], "files": files, "records": records}))
     lab = tmp_path / "lab" / "teams" / "06-performance" / "dataio" / "mixture"
     lab.mkdir(parents=True)
     (lab.parent / "__init__.py").write_text("")
@@ -90,8 +91,8 @@ def test_a_new_run_uploads_reads_back_and_writes_the_receipt(box):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "pre__first_pack__run1__corpus__shared__out__p0__a-000__shard a.bin" in keys(tmp)
     rec = json.loads((tmp / "bucket" / "pre__first_pack__run1__UPLOAD_COMPLETE.json").read_text())
-    total = sum(len(d) for d in FILES.values() if d) + (tmp / "remote" / "RESULT.json").stat().st_size + (tmp / "remote" / "corpus/shared/done/p0.json").stat().st_size + sum((tmp / "remote" / n).stat().st_size for n in ("queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE"))
-    assert rec["files"] == 10 and rec["bytes"] == total
+    total = sum(len(d) for d in FILES.values() if d) + (tmp / "remote" / "RESULT.json").stat().st_size + (tmp / "remote" / "corpus/shared/done/p0.json").stat().st_size + sum((tmp / "remote" / n).stat().st_size for n in ("queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE", "queue_build.log"))
+    assert rec["files"] == 11 and rec["bytes"] == total
     assert len(rec["catalog_sha256"]) == 64
 
 
@@ -174,5 +175,75 @@ def test_the_transfer_metrics_are_written(box):
     tmp = box[0]
     assert run_wrapper(box).returncode == 0
     m = json.loads((tmp / "logs" / "transfer_metrics.json").read_text())
-    assert m["objects"] == 10 and m["put_requests"] == 10 and m["uploaded_bytes"] > 0 and m["downloaded_bytes"] == m["uploaded_bytes"]
+    assert m["objects"] == 11 and m["put_requests"] == 11 and m["uploaded_bytes"] > 0 and m["downloaded_bytes"] == m["uploaded_bytes"]
     assert "p50_s" in m and "p95_s" in m
+
+
+# V9-LD-002: the completion of a handoff refuses a run that is not a successful terminal state and records that do not validate or are not the sealed ones.
+def _refused(box, what):
+    r = run_wrapper(box)
+    tmp = box[0]
+    assert r.returncode != 0, f"{what}: the wrapper accepted it\n" + r.stdout + r.stderr
+    assert keys(tmp) == [] and not (tmp / "bucket").exists() or "UPLOAD_COMPLETE" not in " ".join(keys(tmp)), what
+    assert keys(tmp) == [], f"{what}: something was uploaded before the refusal"
+    return r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("state", ["failed 200 4\n", "running 200\n", "done 200 3\n", "", "done soon 0\n"])
+def test_v9_ld002_a_failed_active_or_malformed_state_is_refused_before_any_upload(box, state):
+    (box[0] / "remote" / "STATE").write_text(state)
+    assert "STATE" in _refused(box, f"state {state!r}")
+
+
+def test_v9_ld002_a_missing_state_is_refused(box):
+    (box[0] / "remote" / "STATE").unlink()
+    _refused(box, "no STATE")
+
+
+def test_v9_ld002_a_malformed_admission_record_is_refused(box):
+    (box[0] / "remote" / "queue.jsonl.admission.json").write_text("{broken admission")
+    _refused(box, "malformed admission")
+
+
+def test_v9_ld002_a_malformed_verify_sample_is_refused(box):
+    (box[0] / "remote" / "verify_sample.json").write_text("{broken sample")
+    _refused(box, "malformed sample")
+
+
+@pytest.mark.parametrize("name", list(RECORDS))
+def test_v9_ld002_a_record_that_differs_from_the_sealed_one_is_refused_while_result_and_shards_stay(box, name):
+    p = box[0] / "remote" / name
+    p.write_text(p.read_text() + "\n")   # RESULT.json and every committed object are unchanged
+    assert name in _refused(box, f"changed {name}")
+
+
+def test_v9_ld002_a_missing_source_record_is_not_satisfied_by_a_stale_recovery_file(box):
+    tmp = box[0]
+    (tmp / "remote" / "queue.jsonl.admission.json").unlink()
+    stale = tmp / "rec" / "run1"
+    stale.mkdir(parents=True)
+    (stale / "queue.jsonl.admission.json").write_text("{stale broken admission")
+    _refused(box, "stale admission stands in for a missing source record")
+    assert not (stale / "queue.jsonl.admission.json").exists()   # the stale same-name file was not kept
+
+
+def test_v9_ld002_a_stale_state_in_the_recovery_folder_does_not_replace_a_failed_source_state(box):
+    tmp = box[0]
+    stale = tmp / "rec" / "run1"
+    stale.mkdir(parents=True)
+    (stale / "STATE").write_text("done 1 0\n")
+    (tmp / "remote" / "STATE").unlink()
+    _refused(box, "stale STATE stands in for a missing source STATE")
+
+
+def test_v9_ld002_a_valid_handoff_still_completes_and_a_retry_moves_no_payload(box):
+    tmp = box[0]
+    stale = tmp / "rec" / "run1"
+    stale.mkdir(parents=True)
+    (stale / "queue.jsonl.orphan.bin").write_bytes(b"x")   # an ordinary orphan of an earlier copy is not a record and is not uploaded
+    assert run_wrapper(box).returncode == 0
+    assert not any(k.endswith("queue.jsonl.orphan.bin") for k in keys(tmp))
+    (tmp / "calls.log").unlink()
+    r = run_wrapper(box)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert calls(tmp, "put") == [] and calls(tmp, "get") == []
