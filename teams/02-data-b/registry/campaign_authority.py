@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import socket
 import sqlite3
 import sys
 from pathlib import Path
@@ -38,6 +40,11 @@ class CampaignAuthority:
             CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
             CREATE TABLE IF NOT EXISTS grants (ledger_id TEXT PRIMARY KEY, stage TEXT NOT NULL, allowance INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS watermarks (ledger_id TEXT PRIMARY KEY, high_water INTEGER NOT NULL);
+            -- V9-PK-001: ONE owner per granted ledger (the incarnation that claimed it) and every dispatch as a durable, uniquely identified hold
+            CREATE TABLE IF NOT EXISTS owners (ledger_id TEXT PRIMARY KEY, incarnation TEXT NOT NULL, seq INTEGER NOT NULL, pid INTEGER, host TEXT);
+            CREATE TABLE IF NOT EXISTS holds (hold_id TEXT PRIMARY KEY, ledger_id TEXT NOT NULL, incarnation TEXT NOT NULL, stage TEXT NOT NULL, tokens INTEGER NOT NULL,
+                seq INTEGER NOT NULL, state TEXT NOT NULL, spent INTEGER);
+            CREATE INDEX IF NOT EXISTS holds_open ON holds(ledger_id) WHERE state='open';
         """)
         self.db.execute("BEGIN IMMEDIATE")
         try:
@@ -121,6 +128,131 @@ class CampaignAuthority:
             self.db.execute("ROLLBACK")
             raise
 
+    # -- V9-PK-001: dispatch is a durable reservation before any work, bound to one owner ---------------------------------------------------------
+    def owner_seq(self, ledger_id: str) -> int:
+        row = self.db.execute("SELECT seq FROM owners WHERE ledger_id=?", (ledger_id,)).fetchone()
+        return 0 if row is None else int(row[0])
+
+    def owner_of(self, ledger_id: str):
+        return self.db.execute("SELECT incarnation, seq, pid, host FROM owners WHERE ledger_id=?", (ledger_id,)).fetchone()
+
+    def open_holds(self, ledger_id: str) -> list:
+        rows = self.db.execute("SELECT hold_id, incarnation, stage, tokens, seq FROM holds WHERE ledger_id=? AND state='open' ORDER BY seq", (ledger_id,)).fetchall()
+        return [dict(hold_id=r[0], incarnation=r[1], stage=r[2], tokens=int(r[3]), seq=int(r[4])) for r in rows]
+
+    @staticmethod
+    def _alive(pid) -> bool:
+        if not pid:
+            return False
+        try:
+            os.kill(int(pid), 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+
+    def claim(self, ledger_id: str, incarnation: str, local_seq: int) -> list:
+        """Take (or keep) the one ownership of a granted ledger for `incarnation`, whose own record says it has seen dispatch number `local_seq`. Refused
+        when another incarnation owns the grant (a snapshot restore or copy: reconcile it first), or when the ledger is an older copy (a dispatch it has not seen was already settled). Returns the unresolved holds the ledger has no trace of (a crash between the
+        authority's reservation and the local one): the caller burns them."""
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute("SELECT incarnation, seq, pid, host FROM owners WHERE ledger_id=?", (ledger_id,)).fetchone()
+            recoverable = []
+            if row is None:
+                self.db.execute("INSERT INTO owners VALUES (?,?,?,?,?)", (ledger_id, incarnation, int(local_seq), os.getpid(), socket.gethostname()))
+            else:
+                inc, seq, pid, host = row
+                if inc != incarnation:
+                    raise AuthorityRefused(f"ledger {ledger_id[:12]} is owned by another incarnation: this one is a restored snapshot or a copy. Run `campaign_authority.py reconcile` on it "
+                                           "(its unresolved dispatch is burned, never refunded)")
+                if local_seq > seq:
+                    raise AuthorityRefused(f"ledger {ledger_id[:12]} claims dispatch {local_seq} but the authority has seen {seq}")
+                if local_seq < seq:
+                    later = self.db.execute("SELECT hold_id, stage, tokens, seq, state FROM holds WHERE ledger_id=? AND seq>? ORDER BY seq", (ledger_id, local_seq)).fetchall()
+                    if len(later) < seq - local_seq or any(h[4] != "open" for h in later):
+                        raise AuthorityRefused(f"ledger {ledger_id[:12]} is an older copy: the owner already dispatched and settled work it has not seen")
+                    recoverable = [dict(hold_id=h[0], stage=h[1], tokens=int(h[2]), seq=int(h[3])) for h in later]
+                self.db.execute("UPDATE owners SET pid=?, host=? WHERE ledger_id=?", (os.getpid(), socket.gethostname(), ledger_id))
+            self.db.execute("COMMIT")
+            return recoverable
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+
+    def reserve(self, ledger_id: str, incarnation: str, hold_id: str, stage: str, tokens: int, expected_seq: int) -> int:
+        """Atomically hold `tokens` for one dispatch BEFORE any model work: bound to the ledger id, the owner incarnation, the stage and a token upper bound.
+        The same hold delivered again is a no-op that returns its sequence number. Refused when the caller is not the owner, when its view of the dispatch
+        sequence is behind (a second copy at the same watermark), or when spent plus open holds plus this one would pass the grant."""
+        if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens < 0:
+            raise AuthorityRefused(f"a hold needs a whole number of tokens >= 0, not {tokens!r}")
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            old = self.db.execute("SELECT ledger_id, incarnation, stage, tokens, seq FROM holds WHERE hold_id=?", (hold_id,)).fetchone()
+            if old is not None:
+                if old[:4] != (ledger_id, incarnation, stage, tokens):
+                    raise AuthorityRefused(f"hold {hold_id} came again with other numbers")
+                self.db.execute("COMMIT")
+                return int(old[4])
+            owner = self.db.execute("SELECT incarnation, seq FROM owners WHERE ledger_id=?", (ledger_id,)).fetchone()
+            if owner is None or owner[0] != incarnation:
+                raise AuthorityRefused(f"ledger {ledger_id[:12]} is not owned by this incarnation: claim it before dispatching")
+            if int(owner[1]) != int(expected_seq):
+                raise AuthorityRefused(f"ledger {ledger_id[:12]} is at dispatch {owner[1]} but this copy is at {expected_seq}: another copy dispatched first")
+            allowance = self.allowance_of(ledger_id)
+            if allowance is None:
+                raise AuthorityRefused(f"ledger {ledger_id[:12]} holds no grant")
+            open_total = int(self.db.execute("SELECT COALESCE(SUM(tokens),0) FROM holds WHERE ledger_id=? AND state='open'", (ledger_id,)).fetchone()[0])
+            if self.watermark(ledger_id) + open_total + tokens > allowance:
+                raise AuthorityRefused(f"ledger {ledger_id[:12]}: spent {self.watermark(ledger_id):,} plus open holds {open_total:,} plus {tokens:,} would pass its grant of {allowance:,}")
+            seq = int(owner[1]) + 1
+            self.db.execute("INSERT INTO holds VALUES (?,?,?,?,?,?,'open',NULL)", (hold_id, ledger_id, incarnation, stage, tokens, seq))
+            self.db.execute("UPDATE owners SET seq=? WHERE ledger_id=?", (seq, ledger_id))
+            self.db.execute("COMMIT")
+            return seq
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+
+    def settle(self, ledger_id: str, incarnation: str, hold_id: str, committed: int, reserved: int = 0, burned: bool = False) -> None:
+        """Close a hold after the local record: the ledger has SPENT `committed` (the watermark rises to it). Idempotent: a hold that is no longer open is left
+        alone, so a settlement delivered twice, or after a crash, changes nothing. `burned` marks a hold that was charged whole because its work is unknown."""
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            h = self.db.execute("SELECT incarnation, state FROM holds WHERE hold_id=? AND ledger_id=?", (hold_id, ledger_id)).fetchone()
+            if h is None:
+                raise AuthorityRefused(f"unknown hold {hold_id} for ledger {ledger_id[:12]}")
+            if h[1] != "open":
+                self.db.execute("COMMIT")
+                return
+            seen = self.watermark(ledger_id)
+            if committed < seen:
+                raise AuthorityRefused(f"ledger {ledger_id[:12]} shows {committed:,} committed tokens but the authority has seen {seen:,}: a stale incarnation is refused")
+            allowance = self.allowance_of(ledger_id)
+            if allowance is not None and committed + reserved > allowance:
+                raise AuthorityRefused(f"ledger {ledger_id[:12]} holds {committed + reserved:,} tokens, above its grant of {allowance:,}")
+            if committed > seen:
+                self.db.execute("INSERT INTO watermarks VALUES (?,?) ON CONFLICT(ledger_id) DO UPDATE SET high_water=excluded.high_water", (ledger_id, committed))
+            self.db.execute("UPDATE holds SET state=?, spent=? WHERE hold_id=?", ("burned" if burned else "settled", committed, hold_id))
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+
+    def adopt(self, ledger_id: str, incarnation: str, seq: int) -> None:
+        """Reconcile's last step: this incarnation becomes the one owner (a restored snapshot, once its difference and open holds are burned). The previous
+        owner can no longer dispatch."""
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            cur = self.owner_seq(ledger_id)
+            self.db.execute("INSERT INTO owners VALUES (?,?,?,NULL,NULL) ON CONFLICT(ledger_id) DO UPDATE SET incarnation=excluded.incarnation, seq=excluded.seq, pid=NULL, host=NULL",
+                            (ledger_id, incarnation, max(int(seq), cur)))
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -172,9 +304,18 @@ def main(argv=None):
         if burn:
             led.record(event_id=f"reconcile:{lid[:12]}:{seen}", stage="reconcile", source="burn", language="n/a", loaded=burn, processed=burn)
         auth.note(lid, committed + burn, int(t["reserved"]))
+        committed += burn
+        for h in auth.open_holds(lid):          # V9-PK-001: an unresolved dispatch is uncertainty: it is charged whole, never refunded
+            have = led.db.execute("SELECT processed FROM events WHERE event_id IN (?,?)", (h["hold_id"], f"burn:{h['hold_id']}")).fetchone()
+            if have is None:
+                led.record(event_id=f"burn:{h['hold_id']}", stage=h["stage"], source="burn", language="n/a", loaded=h["tokens"], processed=h["tokens"])
+                committed += h["tokens"]
+            auth.settle(lid, h["incarnation"], h["hold_id"], int(led.totals()["processed"]), 0, burned=True)
+        led.set_auth_seq(max(auth.owner_seq(lid), led.auth_seq))
+        auth.adopt(lid, led.incarnation, led.auth_seq)
     except (AuthorityRefused, el.ExposureRefused) as e:
         sys.exit(f"refused: {e}")
-    print(json.dumps({"ledger_id": lid, "burned": burn, "committed": committed + burn}))
+    print(json.dumps({"ledger_id": lid, "burned": burn, "committed": committed}))
     return 0
 
 

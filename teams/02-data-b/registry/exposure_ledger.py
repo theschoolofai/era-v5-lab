@@ -126,6 +126,25 @@ class ExposureLedger:
         """The id written into this ledger when it was made. The campaign authority grants an allowance to this id, not to a path."""
         return self._meta("ledger_id")
 
+    @property
+    def incarnation(self) -> str:
+        """V9-PK-001: which physical lineage of this ledger this is. Made on first use; a supported snapshot gets its own, so a copy is never the owner."""
+        v = self._meta("incarnation")
+        if v is None:
+            with self._txn():
+                self.db.execute("INSERT OR IGNORE INTO meta VALUES ('incarnation', ?)", (uuid.uuid4().hex,))
+            v = self._meta("incarnation")
+        return v
+
+    @property
+    def auth_seq(self) -> int:
+        """The number of the last dispatch the campaign authority numbered for this ledger, as this copy saw it."""
+        return int(self._meta("auth_seq") or 0)
+
+    def set_auth_seq(self, n: int) -> None:
+        with self._txn():
+            self.db.execute("INSERT INTO meta VALUES ('auth_seq', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (str(int(n)),))
+
     def _meta(self, k):
         row = self.db.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
         return row[0] if row else None
@@ -259,7 +278,7 @@ class ExposureLedger:
             if used + held + extra > sc:
                 raise ExposureRefused(f"stage {stage} would pass its ceiling {sc:,}")
 
-    def reserve(self, reservation_id, stage, tokens):
+    def reserve(self, reservation_id, stage, tokens, auth_seq=None):
         """Hold `tokens` of allowance before dispatching work. Idempotent per reservation id; refused when spent + reserved would pass the cap."""
         if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens < 0:
             raise ExposureRefused(f"reservation {reservation_id}: tokens must be a whole number >= 0, not {tokens!r}")
@@ -274,6 +293,8 @@ class ExposureLedger:
             self._headroom(stage, tokens)
             self.db.execute("INSERT INTO reservations VALUES (?,?,?)", (reservation_id, stage, tokens))
             self._add("reserved", tokens)
+            if auth_seq is not None:      # V9-PK-001: the authority's dispatch number is kept in the same local transaction as the hold it numbers
+                self.db.execute("INSERT INTO meta VALUES ('auth_seq', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (str(int(auth_seq)),))
             return True
 
     def record(self, reservation_id=None, **ev):
@@ -393,6 +414,8 @@ class ExposureLedger:
             out = sqlite3.connect(str(dest) + ".db")
             try:
                 self.db.backup(out)
+                out.execute("INSERT INTO meta VALUES ('incarnation', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (uuid.uuid4().hex,))   # a copy is a new incarnation (V9-PK-001)
+                out.commit()
             finally:
                 out.close()
             if self.path.exists():

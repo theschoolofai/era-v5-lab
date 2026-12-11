@@ -134,6 +134,7 @@ def from_config(block, run_id: str, paid_launch=None):
     if paid:
         try:
             guard._auth, guard._auth_mod = _check_authority(blk, guard.ledger)
+            guard._claim_and_recover()      # V9-PK-001: one owner per grant; unresolved dispatch is resolved before anything new is held
         except BaseException:
             guard.ledger.db.close()
             raise
@@ -183,7 +184,12 @@ class ExposureGuard:
             raise RuntimeError("a step is already in flight: record() or fail() it first")
         rid = f"{self.run_id}:step{step}:a{self._attempt(step)}"
         self._authority_check()     # V8-PK-001: a stale incarnation (older snapshot, older copy) is refused before it can hold anything
-        self.ledger.reserve(rid, self.block["stage"], tokens * repeats)
+        seq = self._authority_hold(rid, tokens * repeats)    # V9-PK-001: the dispatch is a durable hold in the campaign authority BEFORE any local work
+        try:
+            self.ledger.reserve(rid, self.block["stage"], tokens * repeats, auth_seq=seq)
+        except BaseException:
+            self._authority_release(rid)
+            raise
         self._open = (rid, rid, tokens * repeats)
         self._authority_note()
         return rid
@@ -198,6 +204,52 @@ class ExposureGuard:
                 self._auth.check_resume(self.ledger.ledger_id, self._spent_reserved()[0])
             except self._auth_mod.AuthorityRefused as e:
                 raise _ledger_module().ExposureRefused(str(e)) from e
+
+    def _authority_hold(self, rid: str, tokens: int):
+        if self._auth is None:
+            return None
+        try:
+            return self._auth.reserve(self.ledger.ledger_id, self.ledger.incarnation, rid, self.block["stage"], tokens, self.ledger.auth_seq)
+        except self._auth_mod.AuthorityRefused as e:
+            raise _ledger_module().ExposureRefused(str(e)) from e
+
+    def _authority_release(self, rid: str) -> None:
+        """The local reservation was refused after the authority already held the dispatch: nothing was dispatched, so the hold closes with the spend as it is."""
+        if self._auth is not None:
+            try:
+                self._auth.settle(self.ledger.ledger_id, self.ledger.incarnation, rid, self._spent_reserved()[0], 0)
+            except self._auth_mod.AuthorityRefused:
+                pass
+
+    def _authority_settle(self, rid: str, burned: bool = False) -> None:
+        """After the local record committed: close the dispatch's hold (idempotent). A crash before this leaves the hold open for the next open to settle."""
+        if self._auth is not None:
+            try:
+                spent, reserved = self._spent_reserved()
+                self._auth.settle(self.ledger.ledger_id, self.ledger.incarnation, rid, spent, reserved, burned)
+            except self._auth_mod.AuthorityRefused as e:
+                raise _ledger_module().ExposureRefused(str(e)) from e
+
+    def _claim_and_recover(self) -> None:
+        """Paid launch, at open: take the one ownership of this ledger and resolve every unresolved dispatch. A hold whose work is on the ledger is settled
+        from it; a hold the ledger has no trace of (the process died after the authority held it) is charged whole, never refunded."""
+        a, lid = self._auth, self.ledger.ledger_id
+        try:
+            a.claim(lid, self.ledger.incarnation, self.ledger.auth_seq)
+        except self._auth_mod.AuthorityRefused as e:
+            raise _ledger_module().ExposureRefused(str(e)) from e
+        for h in a.open_holds(lid):
+            have = self.ledger.db.execute("SELECT 1 FROM events WHERE event_id IN (?,?)", (h["hold_id"], f"burn:{h['hold_id']}")).fetchone()
+            burned = False
+            if have is None:
+                held = self.ledger.db.execute("SELECT tokens FROM reservations WHERE rid=?", (h["hold_id"],)).fetchone()
+                n = int(held[0]) if held else h["tokens"]
+                kw = dict(reservation_id=h["hold_id"]) if held else {}
+                self.ledger.record(event_id=h["hold_id"] if held else f"burn:{h['hold_id']}", stage=h["stage"], source=self.block["source"] if held else "burn",
+                                   language=self.block["language"] if held else "n/a", loaded=n, processed=n, **kw)
+                burned = True
+            self._authority_settle(h["hold_id"], burned)
+        self.ledger.set_auth_seq(max(a.owner_seq(lid), self.ledger.auth_seq))
 
     def _authority_note(self) -> None:
         if self._auth is not None:
@@ -217,7 +269,7 @@ class ExposureGuard:
                            attempt=int(eid.rsplit(":a", 1)[1]), loaded=processed + int(padding), processed=processed, padding=int(padding),
                            supervised_targets=supervised)
         self._open = None
-        self._authority_note()
+        self._authority_settle(rid)       # V9-PK-001: the hold closes after the local record; a crash before this leaves it open and the next open settles it
 
     def fail_quietly(self, original: BaseException) -> None:
         """fail() for use while `original` is propagating: if the ledger itself fails here, that error is attached to `original` (attribute
@@ -239,6 +291,7 @@ class ExposureGuard:
             self.ledger.record(reservation_id=rid, event_id=eid, stage=self.block["stage"], source=self.block["source"], language=self.block["language"],
                                attempt=int(eid.rsplit(":a", 1)[1]), loaded=n, processed=n, padding=0, supervised_targets=0)
             self._open = None
+            self._authority_settle(rid)
         self._authority_note()
         self._prepared = []   # a save that was requested but is not confirmed never becomes the parent (V8-PK-003)
         self.ledger.rollback(self._last_ckpt or None)   # V5-PK-009: with no checkpoint yet, the origin: the failed attempt never joins the retry's accepted lineage

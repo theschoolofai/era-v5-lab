@@ -52,6 +52,13 @@ def holds(tmp, state="open"):
     return auth(tmp).db.execute("SELECT hold_id, ledger_id, incarnation, stage, tokens, state FROM holds WHERE state=?", (state,)).fetchall()
 
 
+def copy_ledger(src, dst):
+    """A plain file copy of a ledger (its database and, once it exists, its audit log)."""
+    shutil.copyfile(f"{src}.db", f"{dst}.db")
+    if Path(src).exists():
+        shutil.copyfile(src, dst)
+
+
 def child(tmp, body, run="run", name="l"):
     """Run `body` in a real child process holding a paid guard `g` and the authority module `ca`; returns the exit code."""
     code = textwrap.dedent(f"""
@@ -79,13 +86,14 @@ def test_a_hold_counts_against_the_grant_before_any_work_and_partial_settlement_
     grant(tmp_path)
     g = open_guard(tmp_path)
     g.reserve(1, 9_000)
-    with pytest.raises(eg.ExposureRefused):
-        g.ledger.reserve("other", "pretrain", 0) or open_guard(tmp_path, "run2").reserve(1, 2_000)   # a second dispatch would pass the grant while the first is open
+    a = auth(tmp_path)
+    lid, inc = g.ledger.ledger_id, g.ledger.incarnation
+    with pytest.raises(ca.AuthorityRefused):
+        a.reserve(lid, inc, "probe:1", "pretrain", 2_000, a.owner_seq(lid))                    # a second dispatch would pass the grant while the first is open
     g.record(processed=4_000)                                                                  # partial settlement: 4,000 spent, 5,000 released
-    g2 = open_guard(tmp_path, "run3")
-    g2.reserve(1, 5_000)                                                                       # exactly the remainder is available
-    with pytest.raises(eg.ExposureRefused):
-        g2.record(processed=1) or g2.reserve(2, 1_001)
+    a.reserve(lid, inc, "probe:2", "pretrain", 6_000, a.owner_seq(lid))                        # exactly the remainder is available
+    with pytest.raises(ca.AuthorityRefused):
+        a.reserve(lid, inc, "probe:3", "pretrain", 1, a.owner_seq(lid))                        # and nothing more while it is held
 
 
 def test_a_duplicate_reserve_and_a_duplicate_settlement_change_nothing(tmp_path):
@@ -121,7 +129,7 @@ def test_killed_between_the_local_record_and_the_authority_note_the_spend_is_not
         real = ca.CampaignAuthority.settle
         def boom(self, *a, **k):
             os._exit(91)
-        ca.CampaignAuthority.settle = boom
+        type(g._auth).settle = boom
         g.reserve(1, 600)
         g.record(processed=600)
     """
@@ -143,13 +151,12 @@ def test_a_snapshot_taken_before_the_crash_cannot_dispatch_the_grant_again(tmp_p
     g.ledger.snapshot(snap)                                                                      # a supported snapshot at zero spend
     g.ledger.db.close()
     body = """
-        ca.CampaignAuthority.settle = lambda self, *a, **k: os._exit(91)
+        type(g._auth).settle = lambda self, *a, **k: os._exit(91)
         g.reserve(1, 6000)
         g.record(processed=6000)
     """
     assert child(tmp_path, body).returncode == 91
-    shutil.copy(f"{snap}.db", tmp_path / "copy.jsonl.db")
-    shutil.copy(snap, tmp_path / "copy.jsonl")
+    copy_ledger(snap, tmp_path / "copy.jsonl")
     with pytest.raises(eg.ExposureRefused):
         copy = eg.from_config(block(tmp_path, "copy"), "run", paid_launch=True)
         copy.reserve(1, 6000)
@@ -166,8 +173,7 @@ def test_an_outstanding_hold_is_not_erased_by_restoring_an_older_snapshot(tmp_pa
     g.ledger.snapshot(snap)
     g.reserve(1, 6000)                                                                           # an outstanding dispatch the older snapshot has never heard of
     g.ledger.db.close()
-    for ext in ("", ".db"):
-        shutil.copyfile(f"{snap}{ext}", f"{tmp_path / 'l.jsonl'}{ext}")
+    copy_ledger(snap, tmp_path / "l.jsonl")
     assert [h[0] for h in holds(tmp_path)] == ["run:step1:a0"]                                  # still there
     with pytest.raises(eg.ExposureRefused):
         open_guard(tmp_path, "run2")                                                             # the restored copy is not the owner: refused until reconciled
@@ -187,8 +193,7 @@ def test_reconcile_killed_after_the_burn_event_is_finished_by_running_it_again(t
     g.reserve(1, 3000)
     g.record(processed=3000)
     g.ledger.db.close()
-    for ext in ("", ".db"):
-        shutil.copyfile(f"{snap}{ext}", f"{tmp_path / 'l.jsonl'}{ext}")
+    copy_ledger(snap, tmp_path / "l.jsonl")
     code = textwrap.dedent(f"""
         import os, sys
         sys.path[:0] = [{str(REG)!r}]
@@ -212,12 +217,10 @@ def test_two_copies_at_the_same_watermark_cannot_both_dispatch(tmp_path, how):
     if how == "snapshot-api":
         g.ledger.snapshot(snap)
     else:
-        shutil.copyfile(tmp_path / "l.jsonl", snap)
-        shutil.copyfile(tmp_path / "l.jsonl.db", f"{snap}.db")
+        copy_ledger(tmp_path / "l.jsonl", snap)
     twin_dir = tmp_path / "twin"
     twin_dir.mkdir()
-    for ext in ("", ".db"):
-        shutil.copyfile(f"{snap}{ext}", f"{twin_dir / 'l.jsonl'}{ext}")
+    copy_ledger(snap, twin_dir / "l.jsonl")
     outcomes = []
     for owner_dir, run in ((tmp_path, "a"), (twin_dir, "b")):
         blk = block(tmp_path)
@@ -236,8 +239,7 @@ def test_two_copies_at_the_same_watermark_cannot_both_dispatch(tmp_path, how):
 def test_a_copy_that_was_never_opened_before_the_owner_advanced_is_refused_once_a_dispatch_settled(tmp_path):
     grant(tmp_path)
     g = open_guard(tmp_path)
-    shutil.copyfile(tmp_path / "l.jsonl", tmp_path / "c.jsonl")
-    shutil.copyfile(tmp_path / "l.jsonl.db", tmp_path / "c.jsonl.db")
+    copy_ledger(tmp_path / "l.jsonl", tmp_path / "c.jsonl")
     g.reserve(1, 100)
     g.record(processed=100)
     with pytest.raises(eg.ExposureRefused):
@@ -253,8 +255,7 @@ def test_the_successful_note_snapshot_refusal_still_holds(tmp_path):
     g.ledger.snapshot(snap)
     g.reserve(2, 500); g.record(processed=500)
     g.ledger.db.close()
-    for ext in ("", ".db"):
-        shutil.copyfile(f"{snap}{ext}", f"{tmp_path / 'l.jsonl'}{ext}")
+    copy_ledger(snap, tmp_path / "l.jsonl")
     with pytest.raises(eg.ExposureRefused, match="older snapshot"):
         open_guard(tmp_path, "run2")
 
