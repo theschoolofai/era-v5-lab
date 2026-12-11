@@ -1151,13 +1151,18 @@ def main():
             exposure.checkpoint(f"step{completed}")
             progress.history["exposure"] = exposure.state()
         saved = False
+        raised = True
         try:
             saved = checkpointer.save(
                 completed, model, optimizers, progress, probe, tokens=tokens, reason=reason
             )
+            raised = False
         finally:
-            if exposure is not None and not saved:
-                exposure.abandon()   # the save returned false or raised: it is not the parent, the frontier returns to the last confirmed model
+            if exposure is not None and raised:
+                exposure.abandon()   # the save raised: it is not the parent, the frontier returns to the last confirmed model
+            # V9-PK-002: a save that RETURNED false (skipped, e.g. local disk short) does not restore the model: training continues from the updates
+            # already applied. Its prepared ledger checkpoint stays in the chain, so the next successful save names a lineage that holds those
+            # events; the unconfirmed one is never the durable parent. A terminal failure still abandons (final commit failed, exception path).
             if inactive_mtp:
                 model.mtp_head.requires_grad_(True)
             if initial_optimizer is not None:

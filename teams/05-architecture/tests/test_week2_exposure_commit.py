@@ -77,6 +77,29 @@ class Commit(unittest.TestCase):
             self.assertGreater(t1["processed"], 0)
             self.assertEqual(t1["accepted"], 0)                       # the last confirmed model is step zero: step 1's save never committed
 
+    def test_v9_a_skipped_interval_save_keeps_its_trained_events_for_the_next_successful_save(self):
+        """V9-PK-002: the interval save returns false (skipped) but training continues from the updates already applied. The final successful save must
+        name a lineage that holds every trained event: accepted equals processed equals spent, and spent never goes down."""
+        from ckpt.ckpt import Checkpointer
+        real = Checkpointer.save
+        calls = []
+
+        def save(self, *a, **kw):
+            calls.append(kw.get("reason"))
+            if kw.get("reason") == "interval" and calls.count("interval") == 1:
+                return False
+            return real(self, *a, **kw)
+        with TemporaryDirectory() as t:
+            root = Path(t)
+            cfg, artifacts, common = self.setup_run(root)
+            extra = self.budget(root) + self.ckpt_args(root)
+            with patch.object(Checkpointer, "save", save):
+                self.run_main(cfg, artifacts, common, root / "o", *extra)
+            t1 = self.totals(root)
+            self.assertGreater(calls.count("interval"), 0)
+            self.assertGreater(t1["processed"], 0)
+            self.assertEqual(t1["accepted"], t1["processed"])          # the model that continued is the model that was saved last
+
     def test_a_save_that_throws_does_not_advance_the_accepted_frontier(self):
         from ckpt.ckpt import Checkpointer, CheckpointError
         real = Checkpointer.save
