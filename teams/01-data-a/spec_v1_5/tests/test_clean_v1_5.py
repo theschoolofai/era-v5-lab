@@ -72,6 +72,7 @@ def test_v1_5_differs_from_v1_4_only_in_the_version_the_disabled_block_and_the_r
         '-CLEANER_VERSION = "1.4"', '-    "DA-E3-005"', '-    "DA-F1-007"',
         '-        return text.replace("\\ufeff", "")', '-    CTRL = re.compile(r"[\\x00-\\x08\\x0b\\x0e-\\x1f\\x7f]")', '-',
         '-        t = CTRL.sub("", doc["text"].replace("\\r\\n", "\\n").replace("\\r", "\\n"))'[:60],
+        '-        return len(text.strip()) < C7E_MIN',   # DA-C7-005 narrowed to its card (#1779): see test_c7_005_narrowed.py
         '-        if doc.get("pack_id") not in SCOPE[_ID[make]]:',
         '-    """Raise UnknownPackError if any pack is missing from the cleaner\'s table; a runner c'[:60],
         ], removed
