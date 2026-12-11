@@ -5875,7 +5875,8 @@ def _sci_c7_004():
     SOURCE = "sci-finepdfs"  # pack whose reading found it (Utkarsh, Week 2 reading audit)
     import re
 
-    C7I_TARGET = r"\((?:image\d*(?:\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf))?)\)"  # a bare file name, no folder or URL
+    # "image-url" added (#1779): the extraction's placeholder target, in 56 of 6,574 sci-finepdfs documents; Team 1 read all 72 links (right).
+    C7I_TARGET = r"\((?:image(?:\d*(?:\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf))?|-url))\)"  # a bare file name or "image-url", no folder or URL
     C7I_LINK = re.compile(r"!\[([^\]\n]*)\]" + C7I_TARGET, re.I)
     C7I_EMPTY_LINE = re.compile(r"^[ \t]*(?:!\[[ \t]*\]" + C7I_TARGET + r"[ \t]*)+$", re.I)  # links with no caption
 
