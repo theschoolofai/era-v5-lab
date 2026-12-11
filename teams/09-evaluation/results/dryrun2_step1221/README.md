@@ -263,7 +263,7 @@ python compare_shortrun.py $R/metrics.jsonl gateA/val_bpb.json $W/out/checks/ste
 python teams/09-evaluation/val_bpb/get_corpus_v1.py --tsv <TSAI's G1 link table> --out $W/corpus_v1_validation
 python teams/09-evaluation/val_bpb/val_bpb.py --shards $W/corpus_v1_validation --allow-flat-shards --rule lab --repo . --model-config $R/manifest.json \
   --tokenizer $T --checkpoint $R/checkpoint.pt \
-  --weights-sha256 8d1600b278a3d8e15c3d7af408a86e7c47acd987a899bf5eeee6b2c72192eb47 --device cuda --out $W/out/t2
+  --weights-sha256 8d1600b278a3d8e15c3d7af408a86e7c47acd987a899bf5eeee6b2c72192eb47 --device cuda --max-batch-tokens 4096 --out $W/out/t2
 
 # D2 (CPU, 13.5 min); llama.cpp b11669 Windows CPU binaries in $L, a Python 3.12 venv with llama-cpp-python 0.3.36 as $PY
 python teams/12-quantization/scripts/run_loop.py --weights $W/out/checks/step_001221/rollout.safetensors --step 1221 \
