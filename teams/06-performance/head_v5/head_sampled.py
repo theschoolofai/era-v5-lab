@@ -41,6 +41,18 @@ def sample_candidates(q_probs, m, generator=None):
     return torch.multinomial(q_probs, m, replacement=True, generator=generator)
 
 
+def _resolve_candidates(q_probs, m, generator, cand):
+    if m <= 0:
+        raise ValueError("m must be positive")
+    if cand is None:
+        cand = sample_candidates(q_probs, m, generator)
+    if cand.ndim != 1 or cand.numel() != m:
+        raise ValueError("cand must be a 1D tensor with exactly m candidate IDs")
+    if cand.dtype not in (torch.int32, torch.int64):
+        raise TypeError("cand must contain integer token IDs")
+    return cand
+
+
 def logits_rows(head, h, S, rows, lens, cand, B=None):
     """z for candidate rows (shared by all positions): [N, M] (before softcap)."""
     dt = h.dtype
@@ -69,8 +81,7 @@ def sampled_ce(head, rows, lens, h, y, q_probs, m, generator=None, softcap=15.0,
     """
     h = h if h.dtype == torch.float64 else h.float()
     S = h @ head.W_out.to(h.dtype)                                 # [N, 8192]
-    if cand is None:
-        cand = sample_candidates(q_probs, m, generator)
+    cand = _resolve_candidates(q_probs, m, generator, cand)
     zc = softcap * torch.tanh(logits_rows(head, h, S, rows, lens, cand) / softcap)            # [N, M]
     zt = softcap * torch.tanh(target_logit(head, h, S, rows, lens, y) / softcap)              # [N]
     if correct:
@@ -93,8 +104,7 @@ def sampled_ce_sparse(head, rows, lens, h, y, q_probs, m, generator=None, softca
     dt = torch.float64 if h.dtype == torch.float64 else torch.float32
     h = h.to(dt)
     S = h @ head.W_out.to(dt)
-    if cand is None:
-        cand = sample_candidates(q_probs, m, generator)
+    cand = _resolve_candidates(q_probs, m, generator, cand)
     U = torch.unique(torch.cat([cand, y]))
     tu = head.tok_u.data[U].to(dt).clone().requires_grad_(True)
     un = head.unigram.data[U].to(dt).clone().requires_grad_(True)
@@ -175,7 +185,7 @@ def sampled_ce_multi(head, rows, lens, pairs, q_probs, m, generator=None, softca
     """Sampled loss for several weighted heads, sharing the supplied or sampled candidates."""
     h0 = pairs[0][0]
     dt = torch.float64 if h0.dtype == torch.float64 else torch.float32
-    if cand is None: cand = sample_candidates(q_probs, m, generator)
+    cand = _resolve_candidates(q_probs, m, generator, cand)
     valid_targets = [(y, y != ignore_index) for _, y, _ in pairs]
     safe = [torch.where(valid, y, torch.zeros_like(y)) for y, valid in valid_targets]
     U = torch.unique(torch.cat([cand] + safe))

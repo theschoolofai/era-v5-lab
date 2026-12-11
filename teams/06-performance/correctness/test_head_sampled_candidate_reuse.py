@@ -1,5 +1,6 @@
 """Candidate IDs can be shared across sampled-loss microbatches in one step."""
 
+import pytest
 import torch
 from head_v5 import head_sampled
 from head_v5.embedding_head import KASCodec, KASHead
@@ -106,3 +107,13 @@ def test_reused_candidates_preserve_sampled_loss_and_gradients():
     for actual, expected in zip(grads_reused, grads_default):
         torch.testing.assert_close(actual, expected, rtol=0, atol=0)
 
+
+def test_candidate_length_must_match_importance_correction_count():
+    head, rows, lengths = _head()
+    q_probs = torch.full((len(rows),), 1.0 / len(rows))
+    hidden = torch.randn(2, head.in_features)
+    targets = torch.tensor([1, 3])
+    with pytest.raises(ValueError, match="exactly m"):
+        head_sampled.sampled_ce(
+            head, rows, lengths, hidden, targets, q_probs, 4, cand=torch.tensor([0, 2])
+        )
