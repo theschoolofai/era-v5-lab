@@ -152,8 +152,20 @@ xfer_down() {  # REL BYTES SHA: read the object back and compare its sha256 with
 # V9-LD-002: the small operational records are bound to the verification (sha256 in RESULT.json), STATE is a successful terminal record, and the restored records
 # pass the same validators the worker and the verify step use: the queue against its admission sidecar (stream_v1.py check-queue) and the verify sample against the queue.
 # Run before any upload and again right before the receipt is written.
+# V10-LD-001: the two validators (stream_v1.py, verify_sample.py) live in the pinned checkout. In the source tree they sit beside this script; in the delivered
+# package (08_run_scripts) they do not, so they are taken from the pinned LAB_REPO that this wrapper already requires. The wrapper never looks for them beside itself
+# in a layout where they are not.
+validator_pipe() {
+  local beside; beside=$(cd "$HERE/.." && pwd)
+  if [ -f "$beside/stream_v1.py" ] && [ -f "$beside/../../01-data-a/pipeline/verify_sample.py" ]; then echo "$beside"; else echo "${LAB_REPO:?set LAB_REPO}/teams/02-data-b/pipeline"; fi
+}
+require_validators() {   # before any payload is pulled: the helpers this wrapper will run must exist
+  local pipe; pipe=$(validator_pipe)
+  [ -f "$pipe/stream_v1.py" ] || die "stream_v1.py is not at $pipe: set LAB_REPO to the pinned checkout"
+  [ -f "$pipe/../../01-data-a/pipeline/verify_sample.py" ] || die "verify_sample.py is not beside $pipe: set LAB_REPO to the pinned checkout"
+}
 check_records() {
-  local run=$1 pipe; pipe=$(cd "$HERE/.." && pwd)
+  local run=$1 pipe; pipe=$(validator_pipe)
   python3 -I "$HERE/transfer_tools.py" records --root "$LOCAL_STORE" --run "$run" || die "the recovery records are not the successful run's sealed records"
   python3 -I "$pipe/stream_v1.py" check-queue --queue "$LOCAL_STORE/queue.jsonl" >/dev/null || die "the restored queue does not match its admission record (check-queue refused)"
   python3 -I "$pipe/../../01-data-a/pipeline/verify_sample.py" check --sample "$LOCAL_STORE/verify_sample.json" --queue "$LOCAL_STORE/queue.jsonl" >/dev/null \
@@ -167,6 +179,7 @@ check_records() {
 readback() {
   local run=${1:?usage: readback RUN_ID}
   check
+  require_validators
   local recovery=${RECOVERY_DIR:-$HOME/runfirst_recovery}
   LOCAL_STORE="$recovery/$run"; DOWN="$recovery/$run.readback"; VERIFIED="$recovery/$run.verified.tsv"
   KEYBASE="$S3_PREFIX/${RUN_KIND:-first_pack}/$run"

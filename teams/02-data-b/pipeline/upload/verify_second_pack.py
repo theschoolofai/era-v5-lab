@@ -88,8 +88,12 @@ if len(keys) != len(committed):
 marker_digest = hashlib.sha256("\n".join(f"{f} {sha(os.path.join(store, 'done', f))}" for f in done).encode()).hexdigest()
 # V9-LD-002: the digests of the small operational records next to the result (queue, its admission and request records, the verify sample) are sealed in the result,
 # so the transfer can refuse a record that changed after this verification. STATE is written after it and is checked for a terminal state, not hashed.
-from transfer_tools import RECORD_FILES
+from transfer_tools import RECORD_FILES, request_problem
 records = {n: sha(os.path.join(base, n)) for n in RECORD_FILES if os.path.isfile(os.path.join(base, n))}
+if os.path.isfile(os.path.join(base, "queue.jsonl.request.json")):    # V10-LD-002: a request the queue script cannot parse is not sealed as a good recovery record
+    _bad = request_problem(os.path.join(base, "queue.jsonl.request.json"))
+    if _bad:
+        problems.append(_bad)
 store_rel = os.path.relpath(store, base)
 authority = hashlib.sha256(json.dumps({"run_id": run_id, "store": store_rel, "marker_digest": marker_digest,
                                        "objects": sorted([k, b, h] for _, k, b, h in committed)}, sort_keys=True).encode()).hexdigest()
