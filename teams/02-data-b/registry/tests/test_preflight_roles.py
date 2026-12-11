@@ -222,3 +222,30 @@ def test_v8_pk004_the_final_receipt_of_a_failed_role_says_failed_and_binds_args_
     assert rec["args"]["role"] == "cpu-worker" and rec["args"]["qualify"] is True
     assert any("broken entrypoint" in c["detail"] for c in rec["qualification"]["executed"] if not c["ok"])
     assert len(rec["receipt_sha256"]) == 64
+
+
+def test_v9_pk003_a_postponed_annotation_dataclass_entrypoint_loads(monkeypatch, tmp_path):
+    """V9-PK-003: the importer registered no module, so a valid @dataclass under postponed annotations failed with AttributeError on sys.modules."""
+    src = "from __future__ import annotations\nfrom dataclasses import dataclass\n\n@dataclass\nclass Row:\n    a: int\n    b: str = 'x'\n\nROW = Row(1)\n"
+    pf = _role_with(monkeypatch, tmp_path, src)
+    ran = pf.entrypoint_checks("cpu-worker")
+    assert ran[0][1], ran
+
+
+def test_v9_pk003_an_entrypoint_inside_a_package_is_loaded_from_its_package_root(monkeypatch, tmp_path):
+    """The selected loader imports its sibling package (`dataio`) by name. It is loaded by its dotted name from the first directory that is not a package."""
+    top = tmp_path / "proj" / "dataio"
+    (top / "mixture").mkdir(parents=True)
+    (top / "__init__.py").write_text("VALUE = 7\n")
+    (top / "mixture" / "__init__.py").write_text("")
+    (top / "mixture" / "loader.py").write_text("from dataio import VALUE\nfrom . import sibling\nassert VALUE == 7 and sibling.OK\n")
+    (top / "mixture" / "sibling.py").write_text("OK = True\n")
+    entry = top / "mixture" / "loader.py"
+    monkeypatch.setitem(pf.ROLES, "cpu-worker", {"entries": [str(entry)], "artifacts": ()})
+    ran = pf.entrypoint_checks("cpu-worker")
+    assert ran[0][1], ran
+
+
+def test_v9_pk003_the_trainer_role_names_the_learner_as_well_as_the_loader():
+    assert any(e.endswith("train_week2.py") for e in pf.ROLES["trainer"]["entries"])
+    assert any(e.endswith("dataio/mixture/loader.py") for e in pf.ROLES["trainer"]["entries"])

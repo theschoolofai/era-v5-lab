@@ -42,7 +42,8 @@ ROLES = {
                         "10-post-training/capstone/sft_job_v1.py", "10-post-training/capstone/sft_g5.py"],
             "artifacts": ("dictionary", "encoder", "byte_table")},
     "rl": {"entries": ["10-post-training/rl-loop/train.py"], "artifacts": ("dictionary", "encoder", "byte_table")},
-    "trainer": {"entries": ["06-performance/dataio/mixture/loader.py"], "artifacts": ("dictionary", "byte_table")},
+    "trainer": {"entries": ["06-performance/dataio/mixture/loader.py", "05-architecture/harness/train_week2.py"],   # V9-PK-003: the loader AND the learner it feeds
+                "artifacts": ("dictionary", "byte_table")},
 }
 BYTE_TABLE_PIN = "5e8ba0108010c3c75944ad357e0763da610daf3d7240885ed3a0f08db58b1edb"
 
@@ -200,13 +201,25 @@ def qualify(role, capabilities=()):
 
 
 ENTRY_IMPORT = r'''
-import importlib.util, sys
+import importlib, importlib.util, sys
 from pathlib import Path
-f = Path(sys.argv[1])
+f = Path(sys.argv[1]).resolve()
+# V9-PK-003: load the file with its REAL package root and module identity, as the deployed launch does. A file inside a package (every parent up to the
+# root has an __init__.py) is imported by its dotted name from the first directory that is not a package; any other file is registered in sys.modules
+# under its name BEFORE it runs, so a postponed-annotation dataclass (which looks its own module up in sys.modules) loads.
+root, parts = f.parent, [f.stem]
+while (root / "__init__.py").exists() and root.parent != root:
+    parts.insert(0, root.name)
+    root = root.parent
 sys.path.insert(0, str(f.parent))
-spec = importlib.util.spec_from_file_location("_entry_under_test", f)
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)   # runs the module as it is deployed: every module-level import and definition; a __main__ guard keeps it from starting work
+if len(parts) > 1:
+    sys.path.insert(0, str(root))
+    importlib.import_module(".".join(parts))
+else:
+    spec = importlib.util.spec_from_file_location("_entry_under_test", f)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["_entry_under_test"] = mod
+    spec.loader.exec_module(mod)   # runs the module as it is deployed: every module-level import and definition; a __main__ guard keeps it from starting work
 print("entrypoint loaded:", f.name)
 '''
 
