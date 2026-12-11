@@ -21,7 +21,7 @@
   "torch": "2.14.1+cu130",
   "python": "3.12.16",
   "gpu": "one cloud GPU (22 GB)",
-  "embedding_head_sha256": "20d46fc1348f92b503d17a310e2042f9a94e31cb6fe0b3b194014ea612ce58e1"
+  "embedding_head_sha256": "afae6037a720f516e3f51feea617b4a69e8c51d2425577edabdefc7c8c6d59d8"
  },
  "results": [
   {
@@ -53,8 +53,8 @@
     "pass": true
    },
    "fwd_bwd_ms": {
-    "width_d": 42.811,
-    "d_width": 17.6
+    "width_d": 42.847,
+    "d_width": 17.583
    }
   },
   {
@@ -86,8 +86,8 @@
     "pass": true
    },
    "fwd_bwd_ms": {
-    "width_d": 60.387,
-    "d_width": 34.428
+    "width_d": 60.266,
+    "d_width": 34.282
    }
   },
   {
@@ -119,8 +119,8 @@
     "pass": true
    },
    "fwd_bwd_ms": {
-    "width_d": 95.066,
-    "d_width": 68.444
+    "width_d": 94.641,
+    "d_width": 68.171
    }
   }
  ]

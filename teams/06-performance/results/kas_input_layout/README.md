@@ -103,12 +103,13 @@ also at V 1,288,064 and width 4096.
 
 ## GPU pass on the final code
 
-`results/kas_input_layout_gpu/`: every test of this PR with CUDA at commit `6a223a23` (276 passed, none skipped,
-including item 3 at [4096, 8192] and Team 5's pinned optimizer), and item 1 again on that commit (bit-equal at all three sizes).
+`results/kas_input_layout_gpu/`: every test of this PR with CUDA and `--all-configs` at commit `a2d67a7e` (315 passed, none
+skipped or deselected, including item 3 at [4096, 8192] and Team 5's pinned optimizer), and item 1 again on that commit (bit-equal
+at all three sizes).
 
 ## Files
 
-- `tests.log`: 38 passed (`test_kas_input_layout.py`, `test_kas_input_rebuild.py`, `bag_fastpath/test_bags.py`) in the GPU run. Tests added after it (optimizer groups, optimizer state, path taken, torch.compile, width == D both ways) are CPU only.
+- `tests.log`: 38 passed (`test_kas_input_layout.py`, `test_kas_input_rebuild.py`, `bag_fastpath/test_bags.py`) in the GPU run. Tests added after it are in the GPU pass on the final code (`results/kas_input_layout_gpu/`).
 - `layout_fp32.log`, `input_layout_v1288064_w4096_fp32.json`: the GPU parity run.
 - `SHA256SUMS.txt`: first line is the code (class main SHA plus each added file's sha256), then each result file.
 
