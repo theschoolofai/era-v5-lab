@@ -276,7 +276,9 @@ python teams/12-quantization/scripts/run_loop.py --weights $W/out/checks/step_00
 ```
 
 `shortrun_export.py` and `compare_shortrun.py` are small local helpers from the short-run proof (#1051, #1008),
-not in the repo; `compare.md` is their output. The exact command lines, exit codes and wall times are in the logs: [`d6_rollout/logs/d6_rollout.log`](d6_rollout/logs/d6_rollout.log),
+not in the repo; `compare.md` is their output. T2 keeps `--allow-flat-shards` after #1795, not `--legacy-eval-profile`: the
+corpus-v1 validation shards (30 Nov) carry no `.bin` header stamp, and `shard_contract.check_binding` refuses an unstamped
+shard under every profile but a fixture (a rerun records `profile_source: fixture`). The exact command lines, exit codes and wall times are in the logs: [`d6_rollout/logs/d6_rollout.log`](d6_rollout/logs/d6_rollout.log),
 [`../../val_bpb/logs/corpus_v1_validation_dryrun2_gpu_2026-12-03.log`](../../val_bpb/logs/corpus_v1_validation_dryrun2_gpu_2026-12-03.log)
 and [`d2_run_loop/logs/d2_run_loop.log`](d2_run_loop/logs/d2_run_loop.log). Local paths are replaced by placeholders, and
 progress lines are removed.
