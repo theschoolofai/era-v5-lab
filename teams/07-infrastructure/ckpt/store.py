@@ -4,8 +4,8 @@ In simple words: the checkpoint code only talks to this small interface: put a f
 write a small JSON, list, delete. Which store is used depends only on the path, so the same code runs on bare
 metal and on any cloud:
 - a plain path is a folder on a file system that every node mounts (NFS, Lustre, GPFS, CephFS, or one disk in a
-  test). This needs nothing beyond POSIX; fencing uses an exclusive-create lock file, which these file systems
-  make atomic. `ckpt.py probe-store` checks that at launch.
+  test). Fencing uses `flock` on a persistent lock file. For a shared folder, the mounted filesystem must
+  propagate advisory locks between nodes; `ckpt.py probe-store` checks conditional writes at launch.
 - `s3://bucket/prefix` is any S3-compatible object store (a self-hosted one such as MinIO on bare metal, or a
   cloud's), reached with the S3 API.
 Both are tested: every unit test runs on the folder store, the checkpoint tests also against an S3 emulator, and
@@ -32,6 +32,8 @@ S3 specifics handled here:
 """
 import base64
 import contextlib
+import errno
+import fcntl
 import hashlib
 import json
 import os
@@ -119,31 +121,35 @@ class LocalStore:
             return json.load(f)
 
     @contextlib.contextmanager
-    def _lock(self, key: str, stale_s: float = 30.0):
-        """One writer at a time for `key`, also across containers on a shared folder: creating a file with
-        O_EXCL is atomic. A lock older than stale_s belongs to a dead writer and is broken."""
-        lk = self._p(key) + ".lock"
-        os.makedirs(os.path.dirname(lk), exist_ok=True)
-        t0 = time.time()
-        while True:
-            try:
-                os.close(os.open(lk, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-                break
-            except FileExistsError:
-                try:
-                    if time.time() - os.path.getmtime(lk) > stale_s:
-                        os.unlink(lk)
-                        continue
-                except FileNotFoundError:
-                    continue
-                if time.time() - t0 > 2 * stale_s:
-                    raise TimeoutError(f"lock {lk} still held after {2 * stale_s:.0f} s")
-                time.sleep(0.01)
+    def _lock(self, key: str, timeout_s: float = 60.0):
+        """Serialize writers for `key` using an advisory lock on a persistent file.
+
+        The lock is released by the OS when the process closes the descriptor or exits, so no age-based
+        stale-lock deletion is needed. Shared filesystems must support cross-node `flock` semantics.
+        """
+        lock_dir = os.path.join(self.root, ".locks")
+        os.makedirs(lock_dir, exist_ok=True)
+        lock_name = hashlib.sha256(key.encode("utf-8")).hexdigest() + ".lock"
+        lk = os.path.join(lock_dir, lock_name)
+        fd = os.open(lk, os.O_CREAT | os.O_RDWR, 0o666)
+        deadline = time.monotonic() + timeout_s
         try:
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError as exc:
+                    if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                        raise
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError(f"lock {lk} still held after {timeout_s:.0f} s") from exc
+                    time.sleep(min(0.01, remaining))
             yield
         finally:
-            with contextlib.suppress(FileNotFoundError):
-                os.unlink(lk)
+            with contextlib.suppress(OSError):
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
 
     def get_json_ver(self, key: str) -> tuple:
         """(object, version), or (None, None) if it does not exist. The version is the file's sha256."""
@@ -189,8 +195,17 @@ class LocalStore:
         """Every object under prefix: [{key, size, mtime}]."""
         base = self._p(prefix)
         out = []
-        for dp, _, files in os.walk(base):
+        lock_dir = os.path.abspath(os.path.join(self.root, ".locks"))
+        base_abs = os.path.abspath(base)
+        if os.path.commonpath((lock_dir, base_abs)) == lock_dir:
+            return out
+        for dp, dirs, files in os.walk(base):
+            # Persistent flock files are synchronization metadata, not store objects.
+            dirs[:] = [name for name in dirs if os.path.abspath(os.path.join(dp, name)) != lock_dir]
             for n in files:
+                # Ignore abandoned lock markers left by the pre-flock implementation.
+                if n.endswith(".lock"):
+                    continue
                 full = os.path.join(dp, n)
                 out.append({"key": os.path.relpath(full, self.root), "size": os.path.getsize(full),
                             "mtime": os.path.getmtime(full)})

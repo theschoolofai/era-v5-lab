@@ -121,7 +121,8 @@ the cloud; only the node lines differ (`support/simulation/slurm-docker/nodes.co
 
 **The shared store** (`V5_REMOTE_ROOT`):
 - **a folder on a shared file system** (`/shared/ckpt`, the default): the bare-metal case. Writes go to a
-  temporary name and are renamed; fencing uses an exclusive-create lock file (ADR 0001 §2).
+  temporary name and are renamed; fencing uses `flock` on a persistent lock file (ADR 0001 §2). The mount
+  must propagate advisory locks between nodes.
 - **an S3-compatible object store** (`s3://bucket/prefix`): optional, for sites without a shared file system.
 
 Nothing a job needs on its next node may live on a node: state that must survive a move goes to the shared store
