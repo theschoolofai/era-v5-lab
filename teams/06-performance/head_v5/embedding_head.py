@@ -21,7 +21,7 @@ NOTE (R01 N1): the head does NOT rotate by Phi on purpose (lab contract): W_out 
 Everything else (maths, parameter names W_out, beta, unigram, tok_u, tok_c, projection) is the lab's, so lab checkpoints load.
   6. OPT-IN input layout (TSAI 10 Dec 16:24, KASInput lookup rebuild): KASInput(..., layout="d_width") stores the input projection as
      `table_dw` [D, width] (contiguous) instead of `projection.weight` [width, D], and for the identity codec reads it in place (row
-     byte*32 + pos), with no per-call lookup rebuild (measured: a fixed ~25 ms per call at width 4096, one cloud GPU). Default
+     byte*32 + pos), with no per-call lookup rebuild (measured on main's embedding_head.py, sha256 9560967f: about 25 ms per call at width 4096 on one cloud GPU, whatever the token count; results/kas_input_rebuild/). Default
      layout="width_d" is unchanged. Different NAME on purpose: at width == D both layouts have the same shape, so a checkpoint must never
      load silently into the other layout; convert_input_layout() renames + transposes, bit-equal both ways, and loading the other
      layout's key raises (strict or not). Other codecs, and torch.compile (no identity check there), use the einsums on table_dw.t().
@@ -151,7 +151,7 @@ class KASInput(nn.Module):
             self.table_dw = nn.Parameter(projection.weight.detach().t().contiguous())          # [D, width]
             # Optimizer hook: the logical matrix is table_dw.t() = [width, D], as projection.weight. An optimizer that treats rows and
             # columns differently (update scale, Polar row equalization, Team 5's in_out group flag) reads p.t() when this is True.
-            self.table_dw.logical_transpose = True
+            self._mark_logical_transpose()
         # OPTIONAL input residual (X36, from arXiv 2601.22040 'Leviathan': a small nonlinear generator on top of the linear low-rank input was better than the linear input alone):
         #   emb = P(code) + W2 SiLU(W1 RMSNorm(P(code))), hidden = residual_mult x width. W2 is ZERO-initialised, so at init the output is bit-identical to the plain KAS input
         #   (gate: test_embedding_head_residual.py). Off by default: the default model has no extra parameter.
@@ -182,6 +182,27 @@ class KASInput(nn.Module):
                                   include_last_offset=True)
         e = out.reshape(*shape, self.width).to(self.input_weight.dtype)
         return self._residual(e)
+
+    def logical_transpose_parameters(self) -> list:
+        """The parameters stored transposed: [table_dw] for layout d_width, none for width_d. build_optimizer reads this, so the
+        flag follows the layout and not only the attribute on the tensor."""
+        return [self.table_dw] if self.layout == "d_width" else []
+
+    def _mark_logical_transpose(self):
+        # The flag is a plain attribute: copy.deepcopy of a Parameter (and so of the module, as in correctness/framework.py to64)
+        # does not carry it. Set it again wherever the module or its tensors are rebuilt.
+        for p in self.logical_transpose_parameters():
+            p.logical_transpose = True
+
+    def __setstate__(self, state):                      # copy.deepcopy and unpickling come through here
+        super().__setstate__(state)
+        if "layout" in self.__dict__:
+            self._mark_logical_transpose()
+
+    def _apply(self, fn, recurse=True):                 # .to(), .double(), .cuda(): a conversion may hand back new Parameter objects
+        out = super()._apply(fn, recurse=recurse)
+        self._mark_logical_transpose()
+        return out
 
     @property
     def input_weight(self) -> torch.Tensor:

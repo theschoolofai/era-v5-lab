@@ -447,3 +447,64 @@ def test_default_layout_hash_probe_equals_main(tmp_path):
                         probe.run_case(eh_mod, args, identity, residual, torch.device("cpu"), getattr(torch, dtype)))
     for case, (main_hashes, branch_hashes) in hashes.items():
         assert main_hashes == branch_hashes, case
+
+
+# ---- review, 11 Dec: copy.deepcopy drops a plain tensor attribute, so the flag must follow the layout ------------------------
+
+def test_flag_follows_the_layout_through_copies():
+    """copy.deepcopy (module and model), framework.to64 (deepcopy, then .double()) and pickling keep table_dw flagged;
+    the default layout flags nothing."""
+    import copy
+    import pickle
+    from correctness.framework import to64
+    from models.optim import logical_transpose
+    m = _model("d_width")
+    copies = {"deepcopy model": copy.deepcopy(m), "deepcopy module": copy.deepcopy(m.embedding),
+              "to64": to64(m), "pickle": pickle.loads(pickle.dumps(m))}
+    for how, c in copies.items():
+        emb = c.embedding if hasattr(c, "embedding") else c
+        assert logical_transpose(emb.table_dw), how
+        assert emb.logical_transpose_parameters() == [emb.table_dw], how
+    assert to64(m).embedding.table_dw.dtype == torch.float64
+    w = _model("width_d")
+    assert w.embedding.logical_transpose_parameters() == []
+    assert not any(logical_transpose(p) for p in copy.deepcopy(w).parameters())
+
+
+@pytest.mark.parametrize("name", ["muon", "polar_muon_adamw", "adamw"])
+@pytest.mark.parametrize("how", ["deepcopy", "to64", "attribute dropped"])
+def test_copied_d_width_model_steps_like_the_default_layout(name, how):
+    """Build the optimizer on a copied d_width model and step: the same logical weights as the default layout (fp32 rtol 1e-5 /
+    atol 1e-6; to64 in fp64 against the default layout's to64). 'attribute dropped' deletes the flag from table_dw:
+    build_optimizer sets it again from the module's layout."""
+    import copy
+    from correctness.framework import to64
+    from models.optim import build_optimizer
+    ocfg = dict(OCFG, name=name)
+    a, b = _model("width_d"), _model("d_width")
+    if how == "deepcopy":
+        b = copy.deepcopy(b)
+    elif how == "to64":
+        a, b = to64(a), to64(b)
+    else:
+        del b.embedding.table_dw.logical_transpose
+    opt_a, opt_b = build_optimizer(a, ocfg), build_optimizer(b, ocfg)
+    _steps(a, opt_a, 0, 3)
+    _steps(b, opt_b, 0, 3)
+    assert torch.allclose(_logical(a), _logical(b), rtol=1e-5, atol=1e-6)
+
+
+def test_optimizer_state_converter_refuses_an_unknown_state_key():
+    """convert_optimizer_layout transposes the state keys it names (STORED_SHAPE_STATE) and refuses any other 2D state key."""
+    from models.optim import build_optimizer, convert_optimizer_layout
+    ocfg = dict(OCFG, name="muon")
+    a, b = _model("width_d"), _model("d_width")
+    opt_a, opt_b = build_optimizer(a, ocfg), build_optimizer(b, ocfg)
+    _steps(a, opt_a, 0, 1)
+    sd = _saved(opt_a.state_dict())
+    name, osd = next((n, s) for n, s in sd.items() if isinstance(s, dict) and s.get("state"))
+    index = next(i for i, e in osd["state"].items() if any(torch.is_tensor(v) and v.ndim == 2 for v in e.values()))
+    weird = next(v for v in osd["state"][index].values() if torch.is_tensor(v) and v.ndim == 2)
+    osd["state"][index]["some_new_moment"] = weird.clone()
+    with pytest.raises(ValueError, match="unknown state key 'some_new_moment'"):
+        convert_optimizer_layout(sd, opt_b)

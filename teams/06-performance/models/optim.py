@@ -394,6 +394,8 @@ class MuonAdamW(torch.optim.Optimizer):
 
 
 LAYOUT_KEY = "logical_transpose_params"     # Optimizers.state_dict(): {optimizer name: [state index]} of logical_transpose params
+STORED_SHAPE_STATE = ("buf", "momentum_buffer", "exp_avg", "exp_avg_sq", "max_exp_avg_sq")   # kept in the param's stored shape
+LOGICAL_SHAPE_STATE = ("second_momentum_buffer",)                                              # kept in the logical shape
 
 
 def _flagged_indices(optimizer) -> list:
@@ -408,9 +410,9 @@ def _flagged_by_optimizer(named) -> dict:
 
 def convert_optimizer_layout(state_dict: dict, optimizers: "Optimizers") -> dict:
     """EXPERIMENTAL (input layout d_width, TSAI 10 Dec, item 2). An Optimizers.state_dict() saved with the other input layout, made
-    loadable into `optimizers`: for each param whose logical_transpose differs between the checkpoint and `optimizers`, every
-    state tensor kept in the param's stored shape (Muon buf, polar momentum_buffer, AdamW exp_avg / exp_avg_sq) is transposed;
-    tensors kept in the logical shape (polar second_momentum_buffer) and scalars are left as they are. Returns a new dict;
+    loadable into `optimizers`: for each param whose logical_transpose differs between the checkpoint and `optimizers`, the
+    state named in STORED_SHAPE_STATE (Muon buf, polar momentum_buffer, AdamW moments) is transposed; LOGICAL_SHAPE_STATE (polar
+    second_momentum_buffer) and scalars are left as they are; any other 2D state key is refused, not guessed. Returns a new dict;
     the input is not changed. Pair it with convert_input_layout (the model-state converter of the input layout) for the model state."""
     out = {k: v for k, v in state_dict.items() if k != LAYOUT_KEY}
     saved = state_dict.get(LAYOUT_KEY, {})
@@ -429,10 +431,13 @@ def convert_optimizer_layout(state_dict: dict, optimizers: "Optimizers") -> dict
                 continue                                          # no step taken for this param yet: nothing to move
             entry = dict(state[i])
             for key, value in entry.items():
-                if torch.is_tensor(value) and value.ndim == 2 and tuple(value.shape) in (target, target[::-1]):
+                if key in STORED_SHAPE_STATE:
                     entry[key] = value.t().contiguous()
                     if tuple(entry[key].shape) != target:
                         raise ValueError(f"{name} state {i} {key}: shape {tuple(value.shape)} does not fit param {target}")
+                elif key not in LOGICAL_SHAPE_STATE and torch.is_tensor(value) and value.ndim >= 2:
+                    raise ValueError(f"{name} state {i}: unknown state key {key!r} {tuple(value.shape)}; add it to "
+                                     "STORED_SHAPE_STATE or LOGICAL_SHAPE_STATE before converting")
             state[i] = entry
         osd["state"] = state
         out[name] = osd
@@ -531,6 +536,10 @@ class Optimizers:
 def build_optimizer(model, ocfg: dict):
     """Optimizers for cfg["optim"]: all trainable 2D tensors to Muon with zero decay,
     0D/1D tensors to AdamW with configured weight_decay. Raises on dim > 2 (G5 #913)."""
+    for module in model.modules():                   # EXPERIMENTAL: the flag follows the module's layout, not only the tensor attribute
+        declared = getattr(module, "logical_transpose_parameters", None)   # (copy.deepcopy of a Parameter drops the attribute)
+        for p in (declared() if callable(declared) else ()):
+            p.logical_transpose = True
     named_params = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
     params = [p for _, p in named_params]
     fused = params[0].is_cuda
