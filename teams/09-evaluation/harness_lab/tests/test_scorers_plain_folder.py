@@ -484,6 +484,24 @@ def test_v8_pa003_missing_extra_and_duplicate_ids_follow_an_explicit_policy(dic,
         by_shards(dic, monkeypatch, write_heldout(dic, rows + [{"id": "extra-1", "text": "e"}], "extra.jsonl"), heldout_subset=True)
 
 
+def test_v9_pa003_the_held_out_id_set_is_built_once_not_once_per_shard_document(dic, monkeypatch):
+    """V9-PA-003: before, the completeness check built set(ext_ids) for every shard document (N full sets for N documents). The set is now built
+    once and the ordered ids stay separate. Counts every set(...) of at least the number of documents built while joining."""
+    import verify_bpb_scorer as vbs
+    rows = [{"id": i, "text": t} for i, t in shard_docs()]
+    big = []
+
+    def counting_set(*a):
+        out = set(*a)
+        if len(out) >= len(rows):
+            big.append(len(out))
+        return out
+    monkeypatch.setattr(vbs, "set", counting_set, raising=False)
+    joined = by_shards(dic, monkeypatch, write_heldout(dic, rows, "ok.jsonl"))
+    assert joined["heldout_join"] == "by-id"
+    assert len(big) <= 2, big                      # one set of the held-out ids (and at most one more), independent of the document count
+
+
 def test_v8_pa003_positional_pairing_is_only_a_labeled_fixture_mode(dic, monkeypatch):
     with pytest.raises(SystemExit, match="positional pairing is a fixture mode"):
         by_shards(dic, monkeypatch, dic.heldout)                                              # a held-out file with no ids

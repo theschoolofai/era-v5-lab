@@ -233,12 +233,13 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
             ext = [json.loads(l) for l in Path(heldout_path).read_text(encoding="utf-8").splitlines() if l.strip()]
             if all("id" in d for d in ext):
                 ext_ids = [str(d["id"]) for d in ext]
-                if len(set(ext_ids)) != len(ext_ids):
+                ext_id_set = set(ext_ids)    # V9-PA-003: built once; the ordered ext_ids list stays the order of the scored documents
+                if len(ext_id_set) != len(ext_ids):
                     raise SystemExit(f"{heldout_path}: a held-out id appears twice; refusing")
                 unknown = [i for i in ext_ids if i not in by_id]
                 if unknown:
                     raise SystemExit(f"{heldout_path}: {len(unknown)} held-out id(s) are not in the shards (first: {unknown[0]!r}); refusing")
-                missing = [i for i in by_id if i not in set(ext_ids)]
+                missing = [i for i in by_id if i not in ext_id_set]
                 if missing and not heldout_subset:
                     raise SystemExit(f"{heldout_path}: {len(missing)} shard document(s) are not in the held-out file (first: {missing[0]!r}); "
                                      "pass heldout_subset=True / --heldout-subset to score only the listed ids")
