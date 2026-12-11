@@ -458,6 +458,34 @@ def byte_table_status(bt_dir):
     return ("ok" if not problems else "changed"), problems
 
 
+SELECTED_SPECS = {   # the selected route's values per dictionary (the stage command's own): vocab, EOS, special range, forced rows
+    "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584": {
+        "vocab_size": 1287967, "eos_id": 130822, "special_start": 130725, "special_end": 131072, "forced_rows": 12, "forced_start": 1131072}}
+
+
+def native_spec(manifest):
+    """The selected route's values for the dictionary whose manifest this is, or None when no route is pinned for it."""
+    got = SELECTED_SPECS.get(manifest.get("dictionary_sha256"))
+    return None if got is None else {**got, "dictionary_sha256": manifest["dictionary_sha256"], "byte_table_sha256": BYTE_TABLE_PIN}
+
+
+def route_checks(dict_dir, encoder, bt_dir):
+    """V9-PK-003: run the tiny selected route (converter, native encoder through the shard writer, strict reader, byte-table decode, learner step
+    and resume) with the given assets. Returns {"checks": [(name, ok, detail)], "receipt": the route's report, bound to the identities that ran}.
+    Without the assets, or with a dictionary no route is pinned for, every check fails: nothing is skipped."""
+    if str(HERE) not in sys.path:   # run with -I, the script's own folder is not on the path
+        sys.path.insert(0, str(HERE))
+    import native_route
+    if not (dict_dir and encoder and bt_dir):
+        return {"checks": [("native route", False, "needs --dict-dir, --encoder and --byte-table-dir: the route is not run without them")], "receipt": None}
+    manifest_file = pathlib.Path(dict_dir) / "MANIFEST.json"
+    spec = native_spec(json.loads(manifest_file.read_text())) if manifest_file.is_file() else None
+    if spec is None:
+        return {"checks": [("native route", False, "no selected-route spec is pinned for this dictionary (or its MANIFEST.json is missing)")], "receipt": None}
+    report = native_route.run_route(dict_dir, encoder, bt_dir, spec)
+    return {"checks": [(f"route {n}", ok, d) for n, ok, d in report["steps"]], "receipt": report}
+
+
 def artifact_report(dict_dir, encoder, bt_dir):
     pins = json.loads((TEAMS / "02-data-b" / "pipeline" / "pins_v1.json").read_text())["pins"]
     return {"dictionary": dictionary_status(dict_dir, pins["dictionary_sha256"]), "encoder": encoder_status(encoder, pins["encoder_sha256"]),
@@ -475,10 +503,14 @@ def main(argv=None):
     ap.add_argument("--receipt", help="V6-PK-003: write the environment receipt of the role (versions, platform, entry hashes) to this file")
     ap.add_argument("--capability", action="append", default=[], help="V6-PK-003: an optional capability the role uses (dedup for cpu-worker, vllm for rl); its packages are then required")
     ap.add_argument("--qualify", action="store_true", help="V7-PK-003: also run a tiny selected route in this interpreter; the receipt then records the qualification beside the package discovery")
+    ap.add_argument("--native-route", action="store_true", help="V9-PK-003: with --qualify, also run the tiny native route with the given assets (converter, encoder, writer, reader, learner step and resume); the receipt carries its report")
     ap.add_argument("--dict-dir")
     ap.add_argument("--encoder")
     ap.add_argument("--byte-table-dir")
     a = ap.parse_args(argv)
+    if a.native_route and not a.qualify:
+        print("preflight: --native-route needs --qualify: the route is only run as part of the qualification, and is not silently skipped", file=sys.stderr)
+        return 1
     report = artifact_report(a.dict_dir, a.encoder, a.byte_table_dir)
     problems = {"registry": registry_problems(a.registry), "imports": import_problems(), "pins": pin_problems(),
                 "artifacts": [f"{k}: {p}" for k, (_, ps) in report.items() for p in ps]}
@@ -489,6 +521,9 @@ def main(argv=None):
         executed = None
         if a.qualify and not problems["capability"]:
             executed = qualify(a.role, a.capability) + entrypoint_checks(a.role) + artifact_checks(a.role, report)   # V8-PK-004: the selected entrypoints and artifacts, executed
+            if a.native_route:
+                routed = route_checks(a.dict_dir, a.encoder, a.byte_table_dir)
+                executed += routed["checks"]
             problems["qualification"] = [f"{n}: {d}" for n, ok, d in executed if not ok]
         problems["artifacts"] += [f"{k}: required by role {a.role} and not given" for k in ROLES[a.role]["artifacts"] if report[k][0] == "not_checked"]
     held = sum(1 for r in csv.DictReader((a.registry or HERE / "source_registry_v1.csv").open(encoding="utf-8", newline="")) if r["status"] == "HELD_NO_ROUTE")
@@ -498,6 +533,8 @@ def main(argv=None):
         rec["discovery"] = "packages found by name and version only"
         rec["qualification"] = ({"executed": [{"check": n, "ok": ok_, "detail": d} for n, ok_, d in executed]} if executed is not None
                                 else "not executed (run with --qualify in the deployed image)")
+        if a.native_route and executed is not None:
+            rec["native_route"] = routed["receipt"]
         hashes = {}
         if a.dict_dir and (pathlib.Path(a.dict_dir) / "MANIFEST.json").is_file():
             hashes["dictionary_manifest_sha256"] = sha256(pathlib.Path(a.dict_dir) / "MANIFEST.json")
@@ -506,7 +543,7 @@ def main(argv=None):
         if a.byte_table_dir and (pathlib.Path(a.byte_table_dir) / "byte_table.sha256").is_file():
             hashes["byte_table_listing_sha256"] = sha256(pathlib.Path(a.byte_table_dir) / "byte_table.sha256")
         rec.update({"schema": "environment-receipt/2", "status": "passed" if ok else "failed", "exit_code": 0 if ok else 1,
-                    "args": {"role": a.role, "capabilities": sorted(a.capability), "qualify": bool(a.qualify), "registry": str(a.registry) if a.registry else None},
+                    "args": {"role": a.role, "capabilities": sorted(a.capability), "qualify": bool(a.qualify), "native_route": bool(a.native_route), "registry": str(a.registry) if a.registry else None},
                     "artifact_hashes": hashes, "artifact_status": {k: v[0] for k, v in report.items()}, "problems": {k: v for k, v in problems.items() if v}})
         rec["receipt_sha256"] = hashlib.sha256(json.dumps({k: v for k, v in rec.items() if k != "receipt_sha256"}, sort_keys=True).encode()).hexdigest()
         pathlib.Path(a.receipt).write_text(json.dumps(rec, indent=1, sort_keys=True), encoding="utf-8")
