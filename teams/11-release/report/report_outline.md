@@ -45,7 +45,7 @@ it ends.
 | [Growth](growth.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
 | [Training Speed and Correctness](training_speed_and_correctness.md) | Performance, KE2 | in progress | Performance lead OK; KE2 lead OK | 12 Dec 2026 |
 | Training Infrastructure | Infrastructure | empty | pending | 12 Dec 2026 |
-| Monitoring the Training Run | Monitoring | empty | Monitoring lead OK | 12 Dec 2026 |
+| [Monitoring the Training Run](monitoring_the_training_run.md) | Monitoring | in progress | Monitoring lead OK | 12 Dec 2026 |
 | [Evaluation](evaluation.md) | Evaluation | in progress | Evaluation lead OK | 12 Dec 2026 |
 | [The Training Run](the_training_run.md) | Infrastructure, Data A, Architecture, Monitoring | in progress | Infrastructure pending; Data A lead OK; Architecture lead OK; Monitoring lead OK | 7 days after the main run |
 | What Went Wrong and How We Fixed It | Monitoring, Infrastructure | empty | Monitoring lead OK; Infrastructure pending | 7 days after the main run |
@@ -148,6 +148,12 @@ of the report. The owner team of the section adds its claims. Release checks eac
 | On the second dry run's checkpoint, the in-run evaluation stayed within its time budget and matched the validation shard scorer. | Evaluation | [Comment on #1370](https://github.com/theschoolofai/era-v5-lab/pull/1370#issuecomment-7419266546), [#1460](https://github.com/theschoolofai/era-v5-lab/pull/1460) | Measured on one consumer GPU. The numbers wait for TSAI. |
 | The watcher scored each replayed checkpoint once, also after planned and random stops. | Evaluation | [Restart test log](../../09-evaluation/harness_lab/logs/watcher_restart_test.log), [#902](https://github.com/theschoolofai/era-v5-lab/pull/902) | Draft text; report approval pending |
 | Post-training checked its fine-tuning sets with Evaluation's tools and set v3.2, under a removal rule that TSAI set. | Evaluation | [Report](../../10-post-training/sft/decontam_report_v32.md), [#1437](https://github.com/theschoolofai/era-v5-lab/pull/1437), [#1148](https://github.com/theschoolofai/era-v5-lab/pull/1148) | Draft text; report approval pending |
+| `MetricsWriter` buffers ordinary training rows and flushes any row with a non-finite value at once. | Monitoring the Training Run | [Writer](../../08-monitoring/metrics_logger/metrics_writer.py), [adapter](../../08-monitoring/metrics_logger/g5_adapter.py), [#250](https://github.com/theschoolofai/era-v5-lab/pull/250), [#1271](https://github.com/theschoolofai/era-v5-lab/pull/1271), [#1498](https://github.com/theschoolofai/era-v5-lab/pull/1498) | Draft text; report approval pending |
+| On a replay of the first dry run, rows reached ClickHouse and Grafana within the Gate 3 latency target with no missing steps. | Monitoring the Training Run | [Replay evidence](../../08-monitoring/clickhouse/replay_latency.py), [#703](https://github.com/theschoolofai/era-v5-lab/pull/703) | Approved at Gate 3; report approval pending |
+| The live watcher separates surviving steps from abandoned rollback branches using attempt and rollback lineage tags. | Monitoring the Training Run | [Watcher](../../08-monitoring/clickhouse/watch_jsonl.py), [#1480](https://github.com/theschoolofai/era-v5-lab/pull/1480), [#1523](https://github.com/theschoolofai/era-v5-lab/pull/1523), [#1643](https://github.com/theschoolofai/era-v5-lab/pull/1643) | Draft text; report approval pending |
+| Automated tests check that the public dashboard exposes no compute costs, hardware names or private host details. | Monitoring the Training Run | [Public dashboard](../../08-monitoring/grafana/public_v1.json), [decisions](../../08-monitoring/docs/dashboard_content_decisions_w4.md), [#732](https://github.com/theschoolofai/era-v5-lab/pull/732), [#841](https://github.com/theschoolofai/era-v5-lab/pull/841), [#1654](https://github.com/theschoolofai/era-v5-lab/pull/1654) | Draft text; report approval pending |
+| The row rules and the evaluation-lag alarm each fired once on a replay of the second dry run. The clock rules have tests on made-up rows, event lines and part states. | Monitoring the Training Run | [Unified replay](../../08-monitoring/alarms/replay_dryrun2_all_alarms.py), [R1 alarms](../../08-monitoring/alarms/r1_alarms.md), [#839](https://github.com/theschoolofai/era-v5-lab/pull/839), [#990](https://github.com/theschoolofai/era-v5-lab/pull/990), [#1417](https://github.com/theschoolofai/era-v5-lab/pull/1417), [#1497](https://github.com/theschoolofai/era-v5-lab/pull/1497), [#1499](https://github.com/theschoolofai/era-v5-lab/pull/1499) | Draft text; report approval pending |
+| Monitoring confirmed a seven-day IST watch rota with primary and backup roles for the main run. | Monitoring the Training Run | [Lab 5 evidence](../../08-monitoring/EVIDENCE_W5.md), [#1316](https://github.com/theschoolofai/era-v5-lab/pull/1316) | Draft text; report approval pending |
 
 ## A second, shorter paper
 
@@ -165,6 +171,7 @@ paper, with an owner and a date for each section, once TSAI names the result.
 - 8 Dec 2026 and 9 Dec 2026: Data A added claim rows for the source inventory, deduplication, streaming, provenance, verification and contamination checks. It also reworded the Evaluation claim on benchmark checks.
 - 10 Dec 2026: Tokenizer wrote the first draft of its section (`tokenizer.md`) and added its claim rows.
 - 10 Dec 2026: Evaluation linked its first draft. It also added claim rows for the benchmark sets, the benchmark check, the scorers, Gate A and the evaluation during training.
+- 11 Dec 2026: Monitoring wrote the first draft of its section (`monitoring_the_training_run.md`) and added its claim rows.
 
 ## Rules for every section
 
