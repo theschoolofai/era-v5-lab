@@ -161,7 +161,7 @@ On main `fed6faa5`, 158 kept Python files import a module that stays out:
 | `07-infrastructure` | 2 |
 | `08-monitoring` | 1 |
 
-Most of them import held-back code, such as `train_week2.py`, `week2/model.py`, Performance's `models/gpt.py` or Post-training's `sft/bench/train.py`. Others import a folder that the take list leaves out, such as most of Performance's `perfkit`. The check matches the names of modules, so the owner team confirms each file. It skips an import in a try block that goes on without the module.
+Most of them import held-back code, such as `train_week2.py`, `week2/model.py`, Performance's `models/gpt.py` or Post-training's `sft/bench/train.py`. Others import a folder that the take list leaves out, such as most of Performance's `perfkit`. The check matches the names of modules, so the owner team confirms each file. It skips an import in a try block that goes on without the module. It does not know a folder without `__init__.py` as a module, so it misses an import such as `from timing import ...`. KE2 and Architecture checked their own folders for such imports by hand.
 
 When a kept package is there, the check also looks for each module under it that the import names, such as `models.gpt`. Before 9 Dec 2026 it looked only at the package, so the old count of 159 left out such files.
 
@@ -171,4 +171,6 @@ KE2 answered for each of its files ([comment on #1700](https://github.com/thesch
 
 Architecture answered for each of its files ([comment on #1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7576466365)). 55 files wait for TSAI, with the held-back modules that they import. 13 files are not needed, so they stay out. `production/router_mtp.py` goes in for its test. So do three run records that Monitoring's kept code reads: `experiments/evidence/run_b/metrics.jsonl`, and the `metrics.jsonl` and `commits.jsonl` of `results/dryrun2-1234`.
 
-23 more files of Architecture import one of these files, directly or through another of the 23. They wait for TSAI too, as Architecture answered ([comment on #1794](https://github.com/theschoolofai/era-v5-lab/pull/1794#issuecomment-7584348869)). So 186 files are held back in all.
+23 more files of Architecture import one of these files, directly or through another of the 23. They wait for TSAI too, as Architecture answered ([comment on #1794](https://github.com/theschoolofai/era-v5-lab/pull/1794#issuecomment-7584348869)). So 186 files were held back on 10 Dec 2026.
+
+On 11 Dec 2026, KE2 answered for five more files ([comment on #1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7615536899)). Each one imports code that stays out, so all five are held back until TSAI decides. Architecture says that two more tests are not needed. They are `tests/test_fp8_expert_matmuls.py` from #1015 ([comment on #1794](https://github.com/theschoolofai/era-v5-lab/pull/1794#issuecomment-7613227925)) and `tests/test_lab6_tst_contract.py` ([comment on #1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7616215382)). So 191 files are held back in all.
