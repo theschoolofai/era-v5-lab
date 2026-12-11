@@ -56,11 +56,12 @@ python $S/val_bpb.py --packs heldout_v0 --model-config manifest.json --tokenizer
   --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_packs
 python $S/nfc_effect.py --packs heldout_v0 --out out_nfc
 
-# corpus-v1 validation shards: download and check against the manifests, check the shard files, score
-# (a downloaded flat folder needs --manifest-list <manifest_list.json>, or --allow-flat-shards for a test pack)
+# corpus-v1 validation shards: download and check against the manifests, check the shard files, score.
+# These shards (30 Nov) carry no .bin header stamp, and --eval-profile and --legacy-eval-profile refuse an unstamped
+# shard (#1795). They score only with --allow-flat-shards, which the result records as selection flat, profile fixture.
 python $S/get_corpus_v1.py --tsv corpus_v1_links.tsv --out corpus_v1_validation
 python $S/check_test_pack.py corpus_v1_validation --tokenizer tokenizer.json
-python $S/val_bpb.py --shards corpus_v1_validation --manifest-list <manifest_list.json> --model-config manifest.json --tokenizer tokenizer.json \
+python $S/val_bpb.py --shards corpus_v1_validation --allow-flat-shards --model-config manifest.json --tokenizer tokenizer.json \
   --checkpoint <checkpoint.pt> --weights-sha256 <final_model_sha256> --device cuda --max-batch-tokens <tokens> --out out_shards
 
 # reference check: heldout_v1 against a run's metrics.jsonl, with PASS/FAIL (ALL ±0.001, groups ±0.002, counts equal)
