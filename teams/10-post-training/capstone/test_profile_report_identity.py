@@ -146,7 +146,7 @@ def test_the_optimizer_label_comes_from_the_actual_configuration(home):
 
 def test_only_the_decoder_and_the_allowlisted_controls_may_differ_under_one_derived_identity(home):
     a = produce(home, make_run(home, "a"))
-    b = produce(home, make_run(home, "b", micro_rows=4, head_checkpoint=True, sampler_max_rows=32), decoder="g5_batch")
+    b = produce(home, make_run(home, "b", micro_rows=4, head_checkpoint=True, sampler_max_rows=32, sampler="g5_batch"), decoder="g5_batch")
     c = matched(a, b)
     assert c["same_work"] is True and b["controls"] == {"micro_rows": 4, "head_checkpoint": True, "sampler_max_rows": 32}
 
@@ -211,3 +211,60 @@ def test_a_workload_attached_by_hand_without_a_run_identity_cannot_be_promoted()
     assert np_.compare_profiles(hand, ok, exploratory=True)["same_work"] is False
     with pytest.raises(np_.ProfileError, match="run_identity"):
         np_.build_profile(raw(run_identity={"workload_sha256": "0" * 64, "receipt_sha256": "f" * 64}))
+
+
+# ---------------------------------------------------------------------------- V9-PT-002: the producer reads what the writers really emit
+
+def rewrite(out, mutate):
+    f = out / "rl_config.yaml"
+    cfg = json.loads(f.read_text())
+    mutate(cfg)
+    f.write_text(json.dumps(cfg))
+
+
+def test_v9_the_real_adapter_yaml_with_a_run_folder_gives_the_checkpoint_identity_without_an_init_state(home):
+    """make_adapter_config writes YAML with a nested run_folder (path, checkpoint_sha256); with no model.init_state that is the only checkpoint identity."""
+    import yaml
+    out = make_run(home, "a")
+    ck = out / "run_folder"
+    ck.mkdir()
+    (ck / "checkpoint.pt").write_bytes(b"run folder checkpoint")
+    (out / "adapter.yaml").write_text(yaml.safe_dump({"mode": "run_folder", "g5": {"root": "/somewhere/else"},
+                                                      "run_folder": {"path": str(ck), "checkpoint_sha256": sha(ck / "checkpoint.pt")}}))
+
+    def mutate(cfg):
+        cfg["model"].pop("init_state"), cfg["model"].pop("init_state_sha256")
+    rewrite(out, mutate)
+    prof = produce(home, out)
+    assert prof["workload_source"] == "derived" and len(prof["workload"]["checkpoint_sha256"]) == 64
+    wrong = make_run(home, "b")
+    (wrong / "adapter.yaml").write_text(yaml.safe_dump({"run_folder": {"path": str(ck), "checkpoint_sha256": "0" * 64}}))
+    rewrite(wrong, lambda cfg: [cfg["model"].pop("init_state"), cfg["model"].pop("init_state_sha256")])
+    with pytest.raises(np_.ProfileError, match="records sha256"):
+        produce(home, wrong)
+
+
+def test_v9_two_identical_runs_with_different_launch_deadlines_and_output_folders_are_the_same_work(home):
+    a = make_run(home, "a", deadline_unix=1000.0)
+    b = make_run(home, "b", deadline_unix=2000.0)
+    assert matched(produce(home, a), produce(home, b))["same_work"] is True
+
+
+def test_v9_the_decoder_comes_from_train_sampler_and_a_wrong_label_is_refused(home):
+    pol = produce(home, make_run(home, "a", sampler="policy"), decoder="policy")
+    g5 = produce(home, make_run(home, "b", sampler="g5_batch"), decoder="g5_batch")
+    assert matched(pol, g5)["same_work"] is True                       # the decoder is a permitted difference, not a semantic one
+    with pytest.raises(SystemExit, match="train.sampler"):
+        produce(home, make_run(home, "c", sampler="policy"), decoder="g5_batch")
+
+
+def test_v9_a_task_file_with_the_same_ids_and_changed_statements_is_a_different_workload(home):
+    a = make_run(home, "a")
+    other = home.root / "other_pool.jsonl"
+    other.write_text("".join(json.dumps({"id": f"t{i}", "statement": f"CHANGED statement {i}"}) + "\n" for i in range(6)))
+    b = make_run(home, "b")
+    rewrite(b, lambda cfg: cfg["task"].update(tasks=str(other)))
+    pa, pb = produce(home, a), produce(home, b)
+    assert pa["workload"]["task_split_sha256"] != pb["workload"]["task_split_sha256"]
+    with pytest.raises(np_.ProfileError, match="task_split_sha256"):
+        matched(pa, pb)

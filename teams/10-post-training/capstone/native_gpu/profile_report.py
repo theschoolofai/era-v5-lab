@@ -30,9 +30,12 @@ import rl_job_v1 as job  # noqa: E402
 from native_protocol import NativeProtocol  # noqa: E402
 nat = NativeProtocol.from_config(__import__("yaml").safe_load((HOME / "gpu_work/native.yaml").read_text()), Path("/"))
 ids = (out / "train_ids.txt").read_text().split() + (out / "heldout_ids.txt").read_text().split()
-plen = job.prompt_lengths(None, HOME / "gpu_work/fixture/cc.jsonl", ids, native=nat)
+pool = Path(cfg["task"]["tasks"]) if (cfg.get("task") or {}).get("tasks") and Path(cfg["task"]["tasks"]).is_file() else HOME / "gpu_work/fixture/cc.jsonl"   # V9-PT-002: the run's own selected pool
+plen = job.prompt_lengths(None, pool, ids, native=nat)
 declaration = json.loads(Path(sys.argv[5]).read_text()) if len(sys.argv) > 5 else {}
-ident = npf.derive_run_identity(out, cfg, nat.pins, HOME / "gpu_work/fixture/cc.jsonl", max(plen.values()), declaration.get("thresholds"), declaration)
+ident = npf.derive_run_identity(out, cfg, nat.pins, pool, max(plen.values()), declaration.get("thresholds"), declaration)
+if decoder != ident["decoder"]:    # V9-PT-002: the decoder label must be the one the run's own train config selected
+    raise SystemExit(f"decoder {decoder!r} is not the run's own train.sampler {ident['decoder']!r}: refusing")
 step_s = [r["step_s"] for r in steps]
 q = lambda xs, p: sorted(xs)[min(len(xs) - 1, max(0, round(p * (len(xs) - 1))))]  # nearest rank over the measured steps
 rss = out / "peak_rss.json"        # written by run_rl.py at exit: the process's peak resident set, for a run on a device without an allocator record

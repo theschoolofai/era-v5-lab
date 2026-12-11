@@ -86,7 +86,7 @@ def validate_workload(w, raw: dict) -> str:
     return workload_digest(w)
 
 
-NONSEMANTIC_TRAIN = ("state_dir", "out_dir", "verbose")        # where outputs go; nothing here changes the work
+NONSEMANTIC_TRAIN = ("state_dir", "out_dir", "verbose", "deadline_unix", "sampler")   # where outputs go and when the launch ends; the decoder (train.sampler) is bound by decoder_from_config, not hashed
 STOP_KEYS = ("max_new", "temperature", "top_p", "top_k", "stop", "stop_tokens", "eos")
 SCHEDULE_KEYS = ("steps", "ppo_epochs", "prompts_per_step", "k", "lr", "algo", "kl_coef", "clip_eps", "grad_clip", "warmup", "weight_decay", "seed")
 
@@ -110,10 +110,26 @@ def _file_sha(path) -> str:
 def _scrub_paths(obj):
     """The same config with every where-it-lives key removed (paths and directories): identity is content, not location."""
     if isinstance(obj, dict):
-        return {k: _scrub_paths(v) for k, v in obj.items() if not (k.endswith("path") or k.endswith("dir") or k.endswith("_dir") or k.endswith("_file"))}
+        return {k: _scrub_paths(v) for k, v in obj.items() if not (k.endswith("path") or k.endswith("dir") or k.endswith("_dir") or k.endswith("_file") or k == "root")}
     if isinstance(obj, list):
         return [_scrub_paths(v) for v in obj]
     return obj
+
+
+def _load_adapter(path):
+    """The adapter config as a dict: YAML (what make_adapter_config writes; JSON is YAML too), or None when there is no readable file."""
+    if not path or not Path(path).is_file():
+        return None
+    import yaml
+    try:
+        return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    except yaml.YAMLError:
+        return None
+
+
+def decoder_from_config(cfg: dict) -> str:
+    """The decoder the run's own train config selects (train.sampler, default policy)."""
+    return (cfg.get("train") or {}).get("sampler", "policy")
 
 
 def _checkpoint_identity(cfg: dict) -> tuple[str, dict]:
@@ -123,13 +139,12 @@ def _checkpoint_identity(cfg: dict) -> tuple[str, dict]:
     if model.get("init_state"):
         found["init_state"] = (Path(model["init_state"]), model.get("init_state_sha256"))
     adapter = model.get("adapter_config")
-    if adapter and Path(adapter).is_file():
-        try:
-            ac = json.loads(Path(adapter).read_text(encoding="utf-8"))
-        except ValueError:
-            ac = {}
-        if isinstance(ac, dict) and ac.get("checkpoint_path"):
-            found["adapter_checkpoint"] = (Path(ac["checkpoint_path"]), ac.get("checkpoint_sha256"))
+    ac = _load_adapter(adapter)
+    if isinstance(ac, dict) and ac.get("checkpoint_path"):
+        found["adapter_checkpoint"] = (Path(ac["checkpoint_path"]), ac.get("checkpoint_sha256"))
+    elif isinstance(ac, dict) and isinstance(ac.get("run_folder"), dict) and ac["run_folder"].get("path"):   # V9-PT-002: the shape make_adapter_config really writes
+        rf = ac["run_folder"]
+        found["adapter_checkpoint"] = (Path(rf["path"]) / "checkpoint.pt", rf.get("checkpoint_sha256"))
     if not found:
         raise ProfileError("no checkpoint identity: the run config names neither an init_state nor an adapter checkpoint file")
     digests = {}
@@ -189,16 +204,15 @@ def derive_run_identity(out, cfg: dict, pins: dict, pool, prompt_tokens: int, th
         if not re.fullmatch(r"[0-9a-f]{64}", str((pins or {}).get(k) or "")):
             raise ProfileError(f"the run's native protocol carries no {k}: the codec identity cannot be established")
     ckpt, ckpt_parts = _checkpoint_identity(cfg)
-    cohort, cohort_sizes = _cohort_identity(cfg, pool)
+    selected = task.get("tasks")      # V9-PT-002: the task pool this run actually selected, not a fixed fixture path
+    cohort, cohort_sizes = _cohort_identity(cfg, selected if selected and Path(selected).is_file() else pool)
     sem = _scrub_paths({k: v for k, v in cfg.items() if k != "out_dir"})
     sem["train"] = {k: v for k, v in sem.get("train", {}).items() if k not in ALLOWED_CONTROLS and k not in NONSEMANTIC_TRAIN}
     sem["model"] = {k: v for k, v in sem.get("model", {}).items() if k not in ("init_state_sha256", "init_state", "adapter_config")}
     sem["model"]["checkpoint_sha256"] = ckpt
     if isinstance((cfg.get("model") or {}).get("adapter_config"), str) and Path(cfg["model"]["adapter_config"]).is_file():
-        try:
-            sem["model"]["adapter"] = _scrub_paths(json.loads(Path(cfg["model"]["adapter_config"]).read_text(encoding="utf-8")))
-        except ValueError:
-            sem["model"]["adapter"] = _file_sha(cfg["model"]["adapter_config"])
+        ac = _load_adapter(cfg["model"]["adapter_config"])
+        sem["model"]["adapter"] = _scrub_paths(ac) if isinstance(ac, dict) else _file_sha(cfg["model"]["adapter_config"])
     sem["task"] = {k: v for k, v in sem.get("task", {}).items() if k not in ("tasks", "train_ids", "heldout_ids")}
     sem["task"]["cohort_sha256"] = cohort
     thresholds = thresholds if thresholds is not None else train.get("thresholds")
@@ -222,7 +236,7 @@ def derive_run_identity(out, cfg: dict, pins: dict, pool, prompt_tokens: int, th
     labels = {"optimizer": f"{train.get('optimizer', 'adamw')} lr={train.get('lr')} algo={train.get('algo')} ppo_epochs={train.get('ppo_epochs', 1)}",
               "storage_dtype": str((cfg.get("model") or {}).get("dtype") or train.get("storage_dtype") or "unrecorded"),
               "verifier": f"{task.get('kind', 'unknown')} verifier ({workload['verifier_version']})"}
-    return {"workload": workload, "labels": labels, "workload_source": source,
+    return {"workload": workload, "labels": labels, "workload_source": source, "decoder": decoder_from_config(cfg),
             "artifacts": {"checkpoint": ckpt_parts, "cohort": cohort_sizes}}
 
 
