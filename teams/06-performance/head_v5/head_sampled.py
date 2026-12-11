@@ -31,6 +31,16 @@ def _incidence(rows, lens, cand, dt=torch.float32):
     return B
 
 
+def sample_candidates(q_probs, m, generator=None):
+    """Draw the sampled-softmax candidate IDs once for an optimizer step.
+
+    Reuse the returned tensor for every microbatch and head in that step, then
+    call this function again for the next step. Passing ``cand`` explicitly
+    avoids drawing a different negative set for each loss invocation.
+    """
+    return torch.multinomial(q_probs, m, replacement=True, generator=generator)
+
+
 def logits_rows(head, h, S, rows, lens, cand, B=None):
     """z for candidate rows (shared by all positions): [N, M] (before softcap)."""
     dt = h.dtype
@@ -52,11 +62,15 @@ def target_logit(head, h, S, rows, lens, y):
 
 @torch.compiler.disable
 def sampled_ce(head, rows, lens, h, y, q_probs, m, generator=None, softcap=15.0, cand=None, correct=True, target_correct=True):
-    """h [N, d], y [N] -> mean sampled-softmax loss (scalar, fp32). q_probs [V] proposal (sums to 1). cand overrides sampling (tests)."""
+    """h [N, d], y [N] -> mean sampled-softmax loss (scalar, fp32).
+
+    ``q_probs`` is the [V] proposal (sums to 1). Supply ``cand`` to reuse one
+    candidate set across multiple microbatch losses in the same optimizer step.
+    """
     h = h if h.dtype == torch.float64 else h.float()
     S = h @ head.W_out.to(h.dtype)                                 # [N, 8192]
     if cand is None:
-        cand = torch.multinomial(q_probs, m, replacement=True, generator=generator)
+        cand = sample_candidates(q_probs, m, generator)
     zc = softcap * torch.tanh(logits_rows(head, h, S, rows, lens, cand) / softcap)            # [N, M]
     zt = softcap * torch.tanh(target_logit(head, h, S, rows, lens, y) / softcap)              # [N]
     if correct:
@@ -74,11 +88,13 @@ def sampled_ce(head, rows, lens, h, y, q_probs, m, generator=None, softcap=15.0,
 # are gathered into small leaf tensors, get a gradient, and are updated by a row-wise lazy RMS update (one second-moment scalar per row, per-row step count for the bias correction).
 # EXCEPTION to the Muon-only policy, tok_u and unigram only (V5 policy is Muon-only; a dense AdamW state for this table is 6.5 GiB and Muon on it about 0.5 s per step).
 @torch.compiler.disable
-def sampled_ce_sparse(head, rows, lens, h, y, q_probs, m, generator=None, softcap=15.0, target_correct=True):
+def sampled_ce_sparse(head, rows, lens, h, y, q_probs, m, generator=None, softcap=15.0, target_correct=True, cand=None):
+    """Sparse-row sampled loss; ``cand`` may be reused across one optimizer step."""
     dt = torch.float64 if h.dtype == torch.float64 else torch.float32
     h = h.to(dt)
     S = h @ head.W_out.to(dt)
-    cand = torch.multinomial(q_probs, m, replacement=True, generator=generator)
+    if cand is None:
+        cand = sample_candidates(q_probs, m, generator)
     U = torch.unique(torch.cat([cand, y]))
     tu = head.tok_u.data[U].to(dt).clone().requires_grad_(True)
     un = head.unigram.data[U].to(dt).clone().requires_grad_(True)
@@ -156,9 +172,10 @@ def sparse_apply(head, lr, beta2=0.95, eps=1e-8, clip=1.0):
 # (c) ignore_index targets skipped (the mean is over the valid rows of each head; none valid = loss 0 and zero gradients), as in head_ce.fused_kas_ce_multi.
 @torch.compiler.disable
 def sampled_ce_multi(head, rows, lens, pairs, q_probs, m, generator=None, softcap=15.0, target_correct=True, sparse=False, ignore_index=-100, cand=None):
+    """Sampled loss for several weighted heads, sharing the supplied or sampled candidates."""
     h0 = pairs[0][0]
     dt = torch.float64 if h0.dtype == torch.float64 else torch.float32
-    if cand is None: cand = torch.multinomial(q_probs, m, replacement=True, generator=generator)
+    if cand is None: cand = sample_candidates(q_probs, m, generator)
     valid_targets = [(y, y != ignore_index) for _, y, _ in pairs]
     safe = [torch.where(valid, y, torch.zeros_like(y)) for y, valid in valid_targets]
     U = torch.unique(torch.cat([cand] + safe))
