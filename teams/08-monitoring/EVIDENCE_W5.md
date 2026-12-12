@@ -1,6 +1,6 @@
 # Team 08 (Monitoring): Lab 5 evidence list
 
-Capstone Lab 5 brief (28 Nov), Team 08 block. Evidence owner: Sandeep Kunkunuru (Team 08 lead). Every row gives the
+Capstone Lab 5 brief (28 Nov), Team 08 block. Evidence owner: `sandeepkunkunuru` (Team 08 lead). Every row gives the
 merged PR, its merge commit on `main`, the file, and the command that reproduces the number. Checked on `main` at
 `9b25ed41` (2 Dec 2026). Run the Team 08 suite with `PYTHONPATH=teams/08-monitoring pytest teams/08-monitoring/ -q`.
 
@@ -42,12 +42,13 @@ curl -s -X POST -H 'Content-Type: application/json' \
 1. **The public dashboard shows dry run 1 on the old 7-panel version; the brief needs dry run 2.** This depends on TSAI
    deploying `main`'s dashboards and loading dry run 2 on the host (commands above). Team 08 asked how to deploy (PR to
    main vs. Grafana editor access) and has no answer yet. Team 08 will recheck the link with the commands above after
-   TSAI deploys. Two things on Team 08's side are needed too and are not on `main` yet: the public run variable has no
-   saved default, so a public view (which cannot change variables) shows the first run alphabetically, dry run 1; and
-   the public MoE load balance panel reads only `expert_load_imbalance`, which dry run 2 did not log (branch
-   `shivam_w5_public_moe_raw` makes it read the raw `expert_load`).
-2. **The rota has no names yet, but the brief says the rota starts 28 Nov.** It stays an open item until Team 08
-   confirms the names in the team channel ([Rota](#rota)).
+   TSAI deploys. Team 08's own parts are done on its branch (dashboard fixes PR): the public run variable now saves
+   `dryrun2-1234` as its default (a public view cannot change variables and otherwise showed the first run alphabetically,
+   dry run 1), and the public MoE load balance panel reads the raw `expert_load` when a run has no `expert_load_imbalance`.
+   **When the main run starts, change this saved default to the main run's id** (`public_v1.json` templating `run`,
+   then re-import), or the public page keeps showing dry run 2.
+2. **Rota: resolved.** Every day of the week has a person on watch and a backup, each confirmed in the
+   Team 08 channel ([Rota](#rota)).
 
 ## Tasks
 
@@ -55,7 +56,7 @@ curl -s -X POST -H 'Content-Type: application/json' \
 |---|---|---|---|---|
 | T1 | Log per-batch composition (Indic share, lane shares) and the data position next to loss | #925: `metrics_logger/composition.py`, `docs/composition_w5.md`; private panels 35-37 | `c2959217` | `pytest teams/08-monitoring/metrics_logger/test_composition.py -q`; dry run 2: 20,004,864 tokens seen at step 1,221 (`metrics_logger/dryrun2_composition.py`) |
 | T2 | Alarm if native Indic share leaves 8% ± a tolerance we propose | #925: `alarms/alarms.py` rule 8; tolerance **8% ± 1 point over 50 batches**, set for Team 06's MixtureLoader (worst batch 0.057 points off 8% on real shards, 0.156 on synthetic) and justified by the measured false-alarm rate (`alarms/indic_share_false_alarm.py` and `.log`, #1232 and this PR: 0 false pages in 200,000 clean batches with that loader; a lost Indic lane pages in 7 batches, a drift to 6% in 25). Fallback for a loader that does not hold the share: 100 batches, ± 3 points. `alarms/replay_dryrun2_indic_share.log` (sha256 `153425ab…`) | `c2959217`, `ae325196`, this PR | `python -I teams/08-monitoring/alarms/alarms.py --jsonl <dryrun2 + composition>`: `indic_share` page at **step 50** (first full 50-batch window) |
-| T3 | Show the rota and one test alarm | This file: [Rota](#rota) (**names open**) and [Test alarm](#test-alarm) | `110702c7` (#1233) | below |
+| T3 | Show the rota and one test alarm | This file: [Rota](#rota) (handles confirmed) and [Test alarm](#test-alarm) | `110702c7` (#1233) | below |
 
 ## Design tasks from TSAI
 
@@ -75,18 +76,21 @@ raw `expert_load`, defect 11 below).
 
 ## Rota
 
-**Open item:** who looks at the dashboard and answers its pages during the main run. The brief says the rota starts
-28 Nov; **the names are not confirmed yet**. Team 08 confirms them in the team channel, and this table is updated then.
-The duties below hold whoever is on watch.
+Who looks at the dashboard and answers its pages during the main run. Each member confirmed their days in the Team 08
+channel (2 to 3 Dec). Where two members asked for the same day, one is on watch and the other is the backup; swaps are
+agreed in the channel and this table is updated in the same week.
 
 | Day (IST) | On watch | Backup |
 |---|---|---|
-| Monday | TBD | TBD |
-| Tuesday | TBD | TBD |
-| Wednesday | TBD | TBD |
-| Thursday | TBD | TBD |
-| Friday | TBD | TBD |
-| Saturday, Sunday | TBD | TBD |
+| Monday | `sandeepkunkunuru` | `rajiviyer` |
+| Tuesday | `rajiviyer` | `sandeepkunkunuru`, `nitinranjansharma` |
+| Wednesday | `nikshrimali` | `rajiviyer` |
+| Thursday | `sandeepkunkunuru` | `rajiviyer` |
+| Friday | `nitinranjansharma` | `sandeepkunkunuru` |
+| Saturday | `nikshrimali` | `chapanduk` |
+| Sunday | `chapanduk` | `nikshrimali` |
+
+The backup takes the page when the member on watch has not answered it in the channel within 30 minutes.
 
 What the person on watch does: open the private dashboard at the start, middle and end of their day; for a **page**
 (spike_score, indic_share, eval_lag) or a **stop** (non_finite), post in the Team 08 channel within 30 minutes with the
@@ -114,17 +118,18 @@ it shows on private panel 39 as `indic_share` **fired** (page, step 50), and on 
 
 ## Known defects on main
 
-Checked on `main` `9b25ed41` (`grafana/private_v1.json` unless said otherwise). Each is an open item.
+Found on `main` `9b25ed41` (`grafana/private_v1.json` unless said otherwise). 5 to 10 are fixed by the dashboard fixes PR and
+11 by the MoE alarm PR (each checked on dry run 2 and covered by a test).
 
-| # | Defect | Effect |
+| # | Defect | Status |
 |---|---|---|
-| 5 | Panel 6 "GPU memory allocated (GB)" reads `gpu_alloc_gib`, but the trainer writes `gpu_alloc_gb` | Panel 6 is always empty |
-| 6 | No step-time panel on the private dashboard, though `perf/step_ms` is loaded | Step time is only on the public dashboard |
-| 7 | Panel 39's rule list leaves out `eval_lag` | Once added, it shows "not recorded" until that rule's data is loaded |
-| 8 | Panel 32 counts restarts when only `commits.jsonl` was loaded | It shows 0 restarts from checkpoint commits alone, where it should stay blank (a commit log cannot show a restart that never committed) |
-| 9 | Panel 37's training bits per byte groups by run and step only | It does not combine BPB across GPU ranks (each rank's loss and counts must be paired before summing) |
-| 10 | 26 charts have no current / min / max / mean values, including the main BPB line (panel 44) | The V4 per-chart readout is missing on them |
-| 11 | `alarms.py` `moe_routing` cannot read the trainer's `expert_load` format (a list of per-layer lists) | It never checks real data. With that fixed and `moe_patience` 1, dry run 2's 24 snapshots show every layer over the MaxVio limit from step 50: worth a look by Team 05, but not proof of a sustained fault. With `moe_patience` above 1 it cannot fire either, because `expert_load` is logged only every 50 steps |
+| 5 | Panel 6 "GPU memory allocated (GB)" read `gpu_alloc_gib`, but the trainer writes `gpu_alloc_gb`: always empty | **Fixed:** reads both names; dry run 2: 1,222 points |
+| 6 | No step-time panel on the private dashboard, though `perf/step_ms` is loaded | **Fixed:** panel 47; dry run 2: 1,221 points, median 3,010 ms |
+| 7 | Panel 39's rule list left out `eval_lag` | **Fixed:** listed; reads "not recorded" until its data is loaded |
+| 8 | Panel 32 showed 0 restarts from `commits.jsonl` alone | **Fixed:** blank unless event files are loaded or an attempt epoch rises; dry run 2: blank, 9 checkpoints |
+| 9 | Panel 37's training bits per byte did not combine GPU ranks | **Fixed:** pairs each rank's loss with its counts, as panel 44 does; dry run 2: 1.6668 at step 1,221, equal to panel 44 |
+| 10 | 26 charts had no current / min / max / mean, including the main BPB line (panel 44) | **Fixed:** every chart now shows all four (28 updated: the 26 without them, panel 28 that had two, and the new panel 47) |
+| 11 | `alarms.py` `moe_routing` could not read the trainer's `expert_load` format (a list of per-layer lists), and with `expert_load` logged every 50 steps a `moe_patience` above 1 could not fire | **Fixed** (MoE alarm PR): it reads the trainer's format, and `--moe-gap 50` counts 50-step snapshots as consecutive (default 1, unchanged). Dry run 2: with `--moe-patience 1` every layer is over the MaxVio limit from step 50; with `--moe-patience 3 --moe-gap 50` it fires at step 150. Worth a look by Team 05, not proof of a sustained fault. With the defaults (1,000 snapshots) panel 39 reads could not evaluate |
 
 ## Not built yet
 

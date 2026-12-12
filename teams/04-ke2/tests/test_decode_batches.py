@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 import torch
 
 import decode_batches as db
@@ -130,6 +131,15 @@ def test_end_to_end_cpu_run_on_a_synthetic_table(tmp_path):
     assert "ke2-decode-gpu-ids-v1" in out.with_suffix(".md").read_text(encoding="utf-8")
 
 
+# Both decode records stay out of the public repository: the GPU report names a GPU product, and the CPU record
+# names the platform it ran on. The check of the two records skips there.
+needs_decode_records = pytest.mark.skipif(
+    not all((RESULTS_DIR / folder / "raw_P32.json").exists() for folder in ("decode_cpu", "decode_gpu")),
+    reason="the decode records name a GPU product and a platform, and stay out of the public repository",
+)
+
+
+@needs_decode_records
 def test_committed_cpu_run_matches_the_gpu_report():
     report = json.loads((RESULTS_DIR / "decode_cpu" / "raw_P32.json").read_text(encoding="utf-8"))
     assert report["device"] == "cpu" and report["P"] == 32 and report["vocab_size"] == 131072

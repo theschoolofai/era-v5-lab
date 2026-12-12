@@ -63,6 +63,78 @@ def test_pool_refuses_a_train_heldout_overlap_and_duplicates():
         job.build_pools(["a", "a"], ["c"], [], [], [])
 
 
+@parametrize("heldout_tokens, expected_cap, status", [(569, 1479, None), (2048, 0, "NO_GO_HELDOUT_CONTEXT")])
+def test_pool_context_budget_keeps_heldout_and_filters_training_before_decode(
+        tmp_path, monkeypatch, heldout_tokens, expected_cap, status):
+    from tokenizers import Tokenizer
+    from tokenizers.models import WordLevel
+    from tokenizers.pre_tokenizers import WhitespaceSplit
+
+    a = _full_args(tmp_path)
+    a.tokenizer = tmp_path / "tokenizer.json"
+    tokenizer = Tokenizer(WordLevel({"[UNK]": 0, "train": 1, "held": 2, "long": 3}, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = WhitespaceSplit()
+    tokenizer.save(str(a.tokenizer))
+    a.rl_tasks = tmp_path / "tasks.jsonl"
+    # This tokenizer emits seven additional tokens for the ChatML wrappers.
+    a.rl_tasks.write_text("".join(
+        json.dumps({"id": tid, "statement": " ".join([word] * (length - 7)) + " "}) + "\n"
+        for tid, word, length in (("long", "long", 569), ("edge", "train", 512),
+                                  ("held-a", "held", heldout_tokens), ("held-b", "held", 20))
+    ))
+    a.train_pool = tmp_path / "train.jsonl"
+    a.heldout_pool = tmp_path / "heldout.jsonl"
+    a.train_pool.write_text('{"id":"long"}\n{"id":"edge"}\n')
+    a.heldout_pool.write_text('{"id":"held-a"}\n{"id":"held-b"}\n')
+    easy = tmp_path / "easy.txt"
+    easy.write_text("long\nedge\n")
+    monkeypatch.setattr(job, "EASY_IDS", easy)
+
+    lengths = job.prompt_lengths(a.tokenizer, a.rl_tasks, ["long", "edge", "held-a"])
+    assert lengths == {"long": 569, "edge": 512, "held-a": heldout_tokens}
+    from team5_adapter import Bundle
+    from types import SimpleNamespace
+
+    model = SimpleNamespace(spec={"block_size": 2048}, special={"stop_ids": []})
+    with pytest.raises(ValueError, match=r"prompt 569 \+ max_new 1536 exceeds block_size 2048"):
+        Bundle.sample_many(model, [[0] * lengths["long"]], 1, 1536, 0, None)
+    result = job.pool_step(a, tmp_path)
+    assert result["status"] == status
+    assert result["counts"]["max_prompt_tokens"] == 512
+    assert result["counts"]["removed_too_long"] == 1
+    assert result["counts"]["easy_in_trained_pool"] == 1
+    assert result["counts"]["heldout_max_new"] == expected_cap
+    assert result["counts"]["heldout_over_train_budget"] == 1
+    assert (tmp_path / "train_ids.txt").read_text().splitlines() == ["edge"]
+    assert (tmp_path / "heldout_ids.txt").read_text().splitlines() == ["held-a", "held-b"]
+    if status is None:
+        a.heldout_max_new = expected_cap
+        cfg = yaml.safe_load(job.write_train_config(a, tmp_path, None, None, 1234.0, 64).read_text())
+        assert cfg["train"]["max_new"] == 1536
+        assert cfg["train"]["heldout_max_new"] == expected_cap
+
+
+def test_trainer_uses_separate_heldout_budget_for_every_eval(tmp_path, monkeypatch):
+    import train
+    from test_objective_v1_trainer import _toy_cfg
+
+    caps = []
+    original = train.evaluate
+
+    def capture(sampler, task, prompts, k, max_new, *args):
+        assert prompts is task.heldout
+        caps.append(max_new)
+        return original(sampler, task, prompts, k, max_new, *args)
+
+    monkeypatch.setattr(train, "evaluate", capture)
+    cfg = _toy_cfg(tmp_path, "context", max_new=4, heldout_max_new=2, eval_every=1)
+    result = train.train(cfg)
+    assert len(caps) >= 2 and set(caps) == {2}
+    assert result["max_new"] == 4
+    evals = [json.loads(row) for row in (tmp_path / "context" / "evals.jsonl").read_text().splitlines()]
+    assert all(row["max_new"] == 2 and row["mean_tokens"] <= 2 for row in evals if row["name"] == "heldout")
+
+
 # ---------------------------------------------------------------- guard
 
 def _args(tmp_path):
@@ -657,3 +729,18 @@ def test_head_checkpoint_is_off_unless_the_job_asks(tmp_path):
                         "--head-checkpoint"])
     t = yaml.safe_load(job.write_train_config(a, tmp_path, None, None, 1234.0, 64).read_text())["train"]
     assert t["head_checkpoint"] is True
+
+
+def test_the_stand_in_reward_is_a_function_of_the_sample_not_of_the_call_order(tmp_path):
+    """A dry run that is killed and resumed must see the same rewards for the same samples: the coin used to be one random stream that restarted
+    from its seed in the new process, so the step after a resume got different rewards for identical sampled ids (found on a GPU run)."""
+    def install():
+        mod = argparse.Namespace(score_completions=lambda t, pairs, workers=1: [0.0] * len(pairs), evaluate=lambda *a, **k: None)
+        job.install_detector(mod, {}, [], 0.5, 7)
+        return mod.score_completions
+    pairs = [([1, 2, 3], [i, i + 1, 9]) for i in range(40)]
+    first = install()(None, pairs)
+    assert install()(None, pairs) == first                              # a restarted process
+    assert install()(None, list(reversed(pairs))) == first[::-1]         # any call order
+    assert [install()(None, [p])[0] for p in pairs] == first             # one at a time
+    assert 0.2 < sum(first) / len(first) < 0.8                           # still a coin with the given probability

@@ -25,11 +25,12 @@ from week2.artifacts import Artifacts, TOKENIZER_RELEASES, sha256
 from week2.config import load, load_runtime, merge, validate
 from week2.data import DocumentWindows, BatchStream
 from week2.model import LanguageModel
-from week2.evaluation import EVAL_BATCH_TOKENS, evaluate, token_nll
+from week2.evaluation import evaluate, token_nll
 from week2.optim import Optimizers, build_optimizer, describe, lr_scale, router_on_adamw, saved_router_optimizer, set_lr_scale
 from week2 import tst as tst_mod
-from week2.team7_checkpoints import CheckpointProgress, write_native_checkpoint
+from week2.team7_checkpoints import CheckpointProgress, restored_rollback_events, write_native_checkpoint
 from week2.precommit import claim_for_start
+from week2.attempt import attempt_record, new_attempt_id
 from week2 import mixture_source
 
 
@@ -296,11 +297,19 @@ def main():
         "--tokenizer-release", choices=sorted(TOKENIZER_RELEASES), default="v0",
         help="Select the pinned tokenizer hash and byte-reconstruction policy",
     )
+    p.add_argument("--exposure-budget", type=Path, help="V5-PK-004: JSON {ledger_path, cap, contract, stage, source, language[, stage_caps]}: every optimizer step reserves and records its input positions in the one campaign exposure ledger (registry/exposure_ledger.py)")
+    p.add_argument("--paid-launch", action="store_true", help="V5-PK-004: a paid run: refuse to start without --exposure-budget (also AXIOM_PAID_LAUNCH=1)")
     p.add_argument("--growth-stage", type=Path, help="Frozen growth stage declaration; engineering smoke integration")
     p.add_argument("--growth-study", type=Path, help="Hash-sealed study manifest with input, code and budget pins")
     p.add_argument("--growth-key", help="Stage key in the frozen study")
     p.add_argument("--prepare-only", action="store_true", help="Publish an untrained native step-zero template; no evaluation or updates")
     p.add_argument("--seed", type=int)
+    p.add_argument(
+        "--eval-batch-tokens",
+        type=int,
+        required=True,
+        help="Token budget for each held-out scoring batch (no default; report the value used)",
+    )
     p.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     p.add_argument(
         "--consolidate-step-checks",
@@ -386,7 +395,31 @@ def main():
     p.add_argument("--family-distinct", action="store_true", help="During the routing window choose distinct parent families")
     resume.add_argument("--puzzle-initial", type=Path, help="Hash-verified prepared A-D new-stage initializer")
     p.add_argument("--puzzle-arm", type=Path, help="Sealed A-D arm descriptor, retained on resume")
+    p.add_argument("--from-step", type=int, help="Restore exactly this committed step; never fall back")
     args = p.parse_args()
+    exposure = None
+    exposure_restored = False
+    if args.exposure_budget or args.paid_launch or os.environ.get("AXIOM_PAID_LAUNCH", "").strip().lower() in ("1", "true", "yes"):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "10-post-training" / "rl-loop"))
+        import exposure_guard
+        _block = json.loads(args.exposure_budget.read_text(encoding="utf-8")) if args.exposure_budget else None
+        # The guard's run id is --run-id, so every attempt of one run shares it and the next attempt frees a killed attempt's hold. Quality runs
+        # always have it (the Team 7 store requires it); without it, the id is the --out folder name, which is new for every attempt.
+        exposure = exposure_guard.from_config(_block, args.run_id or Path(args.out).name, paid_launch=args.paid_launch)   # refuses a paid launch without the budget
+    if args.eval_batch_tokens < 1:
+        p.error("--eval-batch-tokens must be at least 1; there is no default")
+    rollback_requested = args.from_step is not None
+    if rollback_requested:
+        if args.from_step < 0:
+            p.error("--from-step must be nonnegative")
+        if not args.resume_committed:
+            p.error("--from-step requires --resume-committed")
+        if args.checkpoint_at_start:
+            p.error("--from-step restores a committed checkpoint; do not combine with --checkpoint-at-start")
+        if args.resume_allow_change:
+            p.error("--from-step requires strict identity; do not combine with --resume-allow-change")
+        if args.logger_factory:
+            p.error("Draft rollback keeps --logger-factory on hold pending G8/G9 attempt-history agreement")
     if args.puzzle_initial and not args.puzzle_arm:
         p.error("Puzzle initialization requires its descriptor")
     if args.puzzle_arm and (not args.growth_stage or not args.smoke):
@@ -576,6 +609,11 @@ def main():
             )
         except (RuntimeError, ValueError) as error:
             p.error(f"--mixture-config: {error}")
+        # The exposure meter counts non-padding tokens with the trainer's pad id; the loader pads with its own config's pad id. They must be equal, or the
+        # count is wrong without any error (Team 5's review of #1747).
+        if mixture.pad_id() is not None and mixture.pad_id() != artifacts.pad_id:
+            p.error(f"--mixture-config: the loader pads rows with id {mixture.pad_id()} but the trainer's artifacts use pad id {artifacts.pad_id}; "
+                    "the non-padding token count would be wrong. Make the stage config's pad_id equal to the tokenizer's")
         # Held-out guard (TSAI's review of #1006): the exact-document overlap check below reads a JSONL file and
         # cannot see shards, so a leak check that covers the loader's shards is required instead.
         if args.leak_check is None:
@@ -740,6 +778,7 @@ def main():
         "sources": sources,
         "device": str(device),
         "torch": str(torch.__version__),
+        "eval_batch_tokens": args.eval_batch_tokens,
         "smoke": args.smoke,
         "consolidate_step_checks": args.consolidate_step_checks,
     }
@@ -854,6 +893,16 @@ def main():
     if data_load_started is not None:
         manifest["data_load_seconds"] = data_load_seconds
     checkpointer = None
+
+    def reconcile_exposure(skip=None):
+        """V8-PK-003 (SHARED-FILE change): a prepared ledger checkpoint becomes the accepted parent only once its model commit is confirmed by the
+        checkpointer (last_commit_step reached its step). A save that never committed stays prepared until abandon() or the failure path.
+        `skip` is the reference of a snapshot that just failed: it is never confirmed here."""
+        if exposure is None or checkpointer is None or checkpointer.last_commit_step is None:
+            return
+        done = [ck for ck in exposure.prepared() if ck != skip and int(re.search(r":step(\d+)\.a\d+$", ck).group(1)) <= checkpointer.last_commit_step]
+        if done:
+            exposure.confirm(done[-1])
     checkpoint_errors = (NonfiniteTrainingError,)
     if args.checkpoint_store:
         try:
@@ -919,6 +968,9 @@ def main():
     restored_step = None
     last_requested_step = None
     tokens = 0
+    rollback_events = []
+    source_attempt = None
+    rollback_attempt_id = None
 
     def checkpoint_exit(code, cause, detail):
         print(detail, file=sys.stderr)
@@ -938,9 +990,11 @@ def main():
         trace = checkpoint["trace"]
         ntp_trace = checkpoint["ntp_trace"]
         rows = checkpoint["rows"]
+        source_attempt = checkpoint.get("attempt")
         resumed_seconds = checkpoint["wall_seconds"]
         if growth_stage is not None and tuple(checkpoint.get("route_window", (0, 0))) != route_window:
             p.error("Checkpoint protection window differs")
+        rollback_events = list(checkpoint.get("rollback_events", []))
     elif args.resume_committed:
         inactive_mtp = model.mtp_head is not None and cfg["model"]["mtp_weight"] == 0
         if inactive_mtp:
@@ -964,9 +1018,14 @@ def main():
                         f"The checkpoint has the router on {saved}; this run puts it on {now} "
                         "(optim.router_adamw_ablation). Its optimizer state cannot carry across: start a fresh run.",
                     )
+        # Rollback destination identity must be chosen before restore. Finalize
+        # parent/step/reason only after restore, reusing this same invocation ID.
+        if rollback_requested:
+            rollback_attempt_id = new_attempt_id()
         try:
             info = checkpointer.restore(
-                model, optimizers, progress, probe, allow_env_change=args.resume_allow_change
+                model, optimizers, progress, probe, from_step=args.from_step, allow_env_change=args.resume_allow_change,
+                **({"new_branch": f"rollback-{rollback_attempt_id}"} if rollback_requested else {}),
             )
             if info is None:
                 checkpoint_exit(EXIT_FATAL, "CheckpointError", "No committed Team 7 checkpoint for this run ID")
@@ -976,7 +1035,7 @@ def main():
                     f"this run {identity_hash} (--resume-allow-change)",
                     flush=True,
                 )
-        except CheckpointError as error:
+        except (CheckpointError, ValueError) as error:
             checkpoint_exit(EXIT_FATAL, type(error).__name__, str(error))
         finally:
             if inactive_mtp:
@@ -986,6 +1045,9 @@ def main():
         tokens = info["tokens"]
         committed_path = info["from_path"]
         history = progress.history
+        if exposure is not None:   # V7-PK-004: the accepted lineage follows the checkpoint that was loaded; spent never goes down
+            exposure.restore(history.get("exposure"))
+            exposure_restored = True
         if growth_stage is not None and tuple(history.get("route_window", (0, 0))) != route_window:
             p.error("Committed protection window differs")
         if completed == 0:
@@ -993,6 +1055,7 @@ def main():
         trace = history["trace"]
         ntp_trace = history["ntp_trace"]
         rows = history["rows"]
+        source_attempt = history.get("attempt")
         resumed_seconds = history["wall_seconds"]
         if growth_stage is not None:
             saved_growth = history.get('growth_native')
@@ -1010,6 +1073,28 @@ def main():
             # ordinary resume, with the steps it had left; it is not opened again.
             start, end = history["route_window"]
             model.start_route_sampling(end - start, start)
+        if len(trace) != completed or len(ntp_trace) != completed or any(row["step"] > completed for row in rows):
+            checkpoint_exit(EXIT_FATAL, "CheckpointError", "G5 checkpoint history does not match its committed step")
+        try:
+            rollback_events = restored_rollback_events(
+                history.get("rollback_events", []), info, explicit=rollback_requested,
+            )
+        except ValueError as error:
+            checkpoint_exit(EXIT_FATAL, "CheckpointError", str(error))
+        manifest["team7_checkpoint"].update({"branch": checkpointer.branch, "restore": info})
+        manifest["rollback_events"] = rollback_events
+        (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
+
+    # Resolve lineage only after restore, before opening writers or training.
+    # Existing rows keep their producer IDs; new rows receive this invocation's ID.
+    attempt = attempt_record(
+        rows, completed,
+        "rollback" if rollback_requested else "resume" if checkpoint is not None or args.resume_committed else "fresh",
+        source_attempt, stage_initializer=bool(args.growth_initial or args.puzzle_initial),
+        attempt_id=rollback_attempt_id,
+    )
+    manifest["attempt"] = attempt
+    (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
 
     if checkpoint is not None:
         tokens = sum(row.get("train/scored_tokens", 0) for row in rows)
@@ -1020,6 +1105,15 @@ def main():
         from week2.growth_study import expected_sampler, sampler_hash
         if sampler_hash(stream.state_dict()) != sampler_hash(expected_sampler(study,args.growth_key,completed)):
             p.error("Sampler cursor differs from the frozen study exposure")
+
+    if rollback_events:
+        if args.resume_allow_change:
+            p.error("Rollback lineage requires strict identity; --resume-allow-change is not supported")
+        if args.logger_factory:
+            p.error("Rollback lineage keeps --logger-factory on hold pending G8/G9 attempt-history agreement")
+        manifest["rollback_events"] = rollback_events
+        manifest["status"] = "DRAFT_ROLLBACK_NOT_A_QUALITY_RESULT"
+        (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
 
     def save_committed(reason):
         nonlocal last_requested_step
@@ -1034,6 +1128,8 @@ def main():
             external.flush()
         progress.history = {
             "trace": trace, "ntp_trace": ntp_trace, "rows": rows,
+            "rollback_events": rollback_events,
+            "attempt": dict(attempt),
             "wall_seconds": resumed_seconds + time.perf_counter() - started,
         }
         window = getattr(model, "_route_window", None)
@@ -1051,11 +1147,35 @@ def main():
             progress.history["initial_optimizer"] = initial_optimizer
         if inactive_mtp:
             model.mtp_head.requires_grad_(False)
+        reconcile_exposure()       # an earlier asynchronous save may have committed by now
+        if exposure is not None:   # V7-PK-004: the ledger checkpoint is named in the saved state; V8-PK-003: it is only PREPARED until the commit is confirmed
+            exposure.checkpoint(f"step{completed}")
+            current_ref = exposure.prepared()[-1]
+            progress.history["exposure"] = exposure.state()
+        saved = False
+        raised = True
         try:
             saved = checkpointer.save(
                 completed, model, optimizers, progress, probe, tokens=tokens, reason=reason
             )
+            raised = False
         finally:
+            if exposure is not None and raised:
+                # V10-PK-003: the save raised, so this snapshot is not the parent. An earlier upload may have committed while the save joined it:
+                # that commit is confirmed now. Earlier references whose outcome is not known yet stay pending. The trainer's failure path
+                # (reconcile, then fail) decides them and returns the frontier to the last confirmed model. An accounting error here is
+                # attached to the error that is propagating and never replaces it.
+                original = sys.exc_info()[1]
+                try:
+                    reconcile_exposure(skip=current_ref)
+                except Exception as accounting:  # noqa: BLE001
+                    if original is not None:
+                        original.exposure_reconcile_error = accounting
+                        if hasattr(original, "add_note"):
+                            original.add_note(f"the exposure reconciliation also failed: {accounting!r}")
+            # V9-PK-002: a save that RETURNED false (skipped, e.g. local disk short) does not restore the model: training continues from the updates
+            # already applied. Its prepared ledger checkpoint stays in the chain, so the next successful save names a lineage that holds those
+            # events; the unconfirmed one is never the durable parent. A terminal failure still abandons (final commit failed, exception path).
             if inactive_mtp:
                 model.mtp_head.requires_grad_(True)
             if initial_optimizer is not None:
@@ -1065,6 +1185,7 @@ def main():
             if args.local_retain:
                 if not checkpointer.wait():
                     checkpoint_exit(EXIT_RETRY, "checkpoint", "Save did not commit; retention skipped")
+                reconcile_exposure()
                 from ckpt.ckpt import run_retention, run_url
                 run_retention(run_url(args.checkpoint_store, run_id), keep=args.local_retain, protect_every=0)
         return saved
@@ -1121,19 +1242,39 @@ def main():
             row = dict(
                 step=0,
                 **evaluate(
-                    model, val, 1, device, amp, max_batch_tokens=EVAL_BATCH_TOKENS
+                    model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens
                 ),
             )
+            row["attempt_id"] = attempt["id"]
             rows.append(row)
             log(row)
             if device.type == "cuda":
                 torch.cuda.empty_cache()  # execution-only (TSAI)
+        # Team 5 review of #1767 (problem 2): the initializer's lineage is settled BEFORE the step-0 save, so step 0 chains on this run's own parent and a refused paid launch commits nothing.
+        if exposure is not None and not exposure_restored:
+            initial = (checkpoint or {}).get("exposure") if checkpoint is not None else None
+            if checkpoint is not None:    # V8-PK-003: a loaded initializer (--resume, --growth-initial, --puzzle-initial) must say which accepted lineage it continues
+                from exposure_guard import paid_launch_requested
+                if initial is None and paid_launch_requested(args.paid_launch):
+                    p.error("The initializer carries no exposure parent (checkpoint['exposure']): a paid launch cannot continue an unknown ancestry")
+                if initial is not None and initial.get("ledger_id") == exposure.ledger.ledger_id:
+                    exposure.restore(initial)           # the same ledger: the lineage of the model that was loaded
+                else:
+                    if initial is not None:
+                        exposure.accept_foreign_parent(initial)   # another ledger (dense or previous stage): carried as data, never restored here
+                    exposure.restore(None)
+            else:   # V7-PK-004: no saved state was loaded: the model is the origin
+                exposure.restore(None)
         if args.checkpoint_at_start and not args.resume and not args.resume_committed:
             if not save_committed("start"):
                 if checkpointer.any_fenced():
                     checkpoint_exit(EXIT_FATAL, "FencedError", "Initialization lost ownership before step zero committed")
                 checkpoint_exit(EXIT_RETRY, "crash", "Step-0 Team 7 checkpoint was skipped")
             committed_start = checkpointer.wait()
+            if committed_start:
+                reconcile_exposure()
+            elif exposure is not None:
+                exposure.abandon()
             if checkpointer.any_fenced():
                 checkpoint_exit(EXIT_FATAL, "FencedError", "Initialization lost ownership before step zero committed")
             if not committed_start or checkpointer.last_commit_step != 0:
@@ -1172,6 +1313,8 @@ def main():
             # Packed rows add doc_ids and pos_ids; unpacked batches have none (segments stays None).
             doc_ids, pos_ids = batch[3:] if len(batch) == 5 else (None, None)
             batch_fetch_ms = (time.perf_counter() - batch_tick) * 1000
+            if exposure is not None:   # V5-PK-004: hold this step's input positions in the campaign ledger before any work (a refusal ends the run here)
+                exposure.reserve(step, int(x.numel()))
             optimizer.zero_grad(set_to_none=True)
             # TSAI recipe (21 Nov), unconfirmed on KE2: bag training (TST) for the first tst_frac of the steps.
             tst_on = tst_mod.active(step, cfg["run"]["steps"], cfg["run"])
@@ -1284,6 +1427,9 @@ def main():
             if growth_stage is not None and device.type == "cuda":
                 torch.cuda.synchronize()
             optimizer_ms = (time.perf_counter() - optimizer_tick) * 1000
+            if exposure is not None:   # the step ran: its positions are spent (padding counted in `processed`, scored targets in `supervised`)
+                _real = int((x != artifacts.pad_id).sum())   # the unit is NON-padding processed tokens (TEN_T_LEDGER.md); padding is counted apart
+                exposure.record(processed=_real, padding=int(x.numel()) - _real, supervised=int(count))
             if not bool(torch.isfinite(torch.stack(torch._foreach_norm([q.detach() for q in model.parameters()]))).all()):
                 raise NonfiniteTrainingError(nonfinite_error_message("Nonfinite parameter after optimizer step", model))
             if device.type == "cuda":
@@ -1373,13 +1519,14 @@ def main():
             ):
                 row.update(
                     evaluate(
-                        model, val, 1, device, amp, max_batch_tokens=EVAL_BATCH_TOKENS
+                        model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens
                     )
                 )
                 if device.type == "cuda":
                     torch.cuda.empty_cache()  # execution-only (TSAI): free the eval cache so training does not thrash
             if cfg["optim"]["name"] == "muon":
                 row["muon_lr"] = cfg["optim"]["muon_lr"] * scale
+            row["attempt_id"] = attempt["id"]
             rows.append(row)
             log(row)
             if stop_signal is not None:
@@ -1412,6 +1559,10 @@ def main():
             else:
                 requested = True
             committed = checkpointer.wait()
+            if committed:
+                reconcile_exposure()
+            elif exposure is not None:
+                exposure.abandon()       # the final commit failed: nothing since the last confirmed model joins the accepted lineage
             if checkpointer.any_fenced():
                 checkpoint_exit(EXIT_FATAL, "FencedError", "A newer attempt owns the checkpoint run")
             if stop_signal is not None:
@@ -1444,10 +1595,13 @@ def main():
                     "step": completed,
                     "identity_sha256": identity_hash,
                     "run_id": run_id,
+                    "rollback_events": rollback_events,
+                    "attempt": dict(attempt),
                     "trace": trace,
                     "ntp_trace": ntp_trace,
                     "rows": rows,
                     "wall_seconds": wall,
+                    **({"exposure": exposure.state()} if exposure is not None else {}),   # V8-PK-003: the native export names its exposure parent and authority identity
                     **({"growth_native": {
                         "schema_version": 1, "identity": identity,
                         "optimizer_layout": growth_optimizer_layout, "lineage": growth_lineage,
@@ -1478,16 +1632,31 @@ def main():
                     "first_ce": ntp_trace[0] if ntp_trace else None,
                     "last_ce": ntp_trace[-1] if ntp_trace else None,
                     "final_model_sha256": model_hash(model),
-                    "eligible_for_quality_comparison": full and not args.smoke,
+                    "rollback_events": rollback_events,
+                    "eligible_for_quality_comparison": full and not args.smoke and not rollback_events,
                 },
                 indent=2,
             ),
             encoding="utf8",
         )
     except checkpoint_errors as error:
+        if exposure is not None:
+            try:
+                reconcile_exposure()       # a commit that did complete counts; one that did not stays out (V8-PK-003)
+            except Exception:  # noqa: BLE001
+                pass
+            exposure.fail_quietly(error)   # V7-PK-004: an open hold is charged, the lineage returns to the last checkpoint
         if checkpointer is None:
             raise
         checkpoint_exit(EXIT_FATAL, type(error).__name__, str(error))
+    except BaseException as error:
+        if exposure is not None:
+            try:
+                reconcile_exposure()
+            except Exception:  # noqa: BLE001
+                pass
+            exposure.fail_quietly(error)
+        raise
     finally:
         if watchdog is not None:
             watchdog.close()

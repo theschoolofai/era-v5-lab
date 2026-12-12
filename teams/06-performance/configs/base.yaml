@@ -11,7 +11,9 @@ run:
   grad_clip: 1.0
 
 data:
-  source: fineweb10b    # fineweb10b (raw FineWeb retokenized with BrahmicTokenizer-131K) | synthetic
+  source: fineweb10b    # fineweb10b (raw FineWeb retokenized with BrahmicTokenizer-131K) | synthetic | mixture
+  mixture_config: null  # data.source=mixture: the mixture loader's config YAML (dataio.mixture); its stage must be
+                        # run.batch_size rows x model.block_size positions (perfkit/mixture_source.py)
   dir: ~/.cache/era-perf/fineweb-brahmic131k
   tokenizer_path: null # null: pinned GitHub download; or source checkout/tokenizer.json
   prefetch: true        # true: the next batch is sampled, checked and pinned after backward is queued (off the
@@ -49,7 +51,7 @@ model:                  # fields of models.config.ModelConfig, nothing else
   ce_chunks: 8          # token chunk count for chunked / fused / fused_triton (need not divide B*T)
   mtp: false            # true: second untied head on token t+2 (G5 config_v0); trained loss = ntp + mtp
   head_mode: dense      # dense (nn.Linear) | kas_v2 (G4 KAS V2 head, models/kas_v2.py; ce_impl torch | chunked)
-                        # kas_v2: p1536 tokenizer (e6b93a93); not with reversible: true yet (issue #856)
+                        # kas_v2: p1536 tokenizer (e6b93a93); reversible: true supported in ModelConfig (CPU fp32 parity on a small model; GPU and bf16 parity pending; #856)
   kas_prior: true       # kas_v2: head.unigram from G3 p1536 counts (G5 default)
 
 optim:
@@ -62,6 +64,7 @@ optim:
   schedule: constant    # constant for timing | cosine for training-quality runs
   warmup_steps: 0
   min_lr_ratio: 0.1
+  muon_no_head: false   # muon only: true moves head.weight to AdamW (matches production KAS head grouping)
 
 bench:
   modes: [clean, layer, trace, checkpoint, comm]   # rule 3b: checkpoint save and MoE all-to-all are measured parts

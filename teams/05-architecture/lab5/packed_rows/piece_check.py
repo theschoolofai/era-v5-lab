@@ -3,7 +3,9 @@
 A piece is one window of one document: at most L targets. The format, per piece:
 
     targets       the document's tokens as the shard stores them (the last piece ends with EOS, 130822)
-    input_ids     the token before each target: BOS (130725) first, then targets[:-1]
+    input_ids     the token before each target: the start token first, then targets[:-1]. The start token is
+                  EOS (130822), the production rule (#1457, TSAI's 3 Dec rule); --start-token 130725 gives
+                  the p1536 BOS that the format used before, to check pieces made under it
                   (a later piece of a long document starts with the last target of the piece before)
     byte_lengths  UTF-8 bytes of each target from the raw byte table; 0 for EOS (it stands for no text)
     pos_ids       0, 1, 2, ... restarting in every piece
@@ -21,7 +23,8 @@ pos_ids}) against the format; exit code 1 and the first difference if anything d
     python teams/05-architecture/lab5/packed_rows/piece_check.py --shard ... --byte-table ... --check theirs.json
 
 Check Team 5's own reader (week2/data.py, run.pack) against the format on real shard documents: the
-documents are rebuilt as text from the byte table and read the way the trainer reads training text:
+documents are rebuilt as text from the byte table and read the way the trainer reads training text. The
+reader starts a document with its tokenizer's bos_id; if that is still 130725, add --start-token 130725:
 
     python teams/05-architecture/lab5/packed_rows/piece_check.py --shard ... --byte-table ... \
         --tokenizer <p1536 tokenizer.json> --docs 0 1 2 --against-reader
@@ -36,8 +39,28 @@ import tempfile
 import numpy as np
 
 BOS, EOS = 130725, 130822
-HEADER = 1024          # G1 shard: 256 little-endian int32 (magic 20261025, version 2, token count, zeros)
+START = EOS           # first input of each document: EOS (#1457, merged 5 Dec); BOS was the rule before
+HEADER = 1024          # G1 shard: 256 little-endian int32 (magic 20261025, version 2, token count; see check_header)
 FIELDS = ("input_ids", "targets", "byte_lengths", "pos_ids")
+
+
+def check_header(header, meta):
+    """None if the 256-slot header fits the shard's manifest (.json), else what is wrong.
+
+    Slots 0-2: magic 20261025, version 2, the manifest's token_count.
+    Slots 3-10 (bytes 12-43): all zeros (shards written before Data A's R5: corpus-v1, sample-1pct), or the
+    tokenizer sha256 as 32 raw bytes, equal to the manifest's tokenizer_sha256 (R5 shards).
+    Slots 11-255: zeros.
+    """
+    if header[:3].tolist() != [20261025, 2, meta["token_count"]]:
+        return f"slots 0-2 are {header[:3].tolist()}, expected [20261025, 2, {meta['token_count']}]"
+    if header[11:].any():
+        return f"slot {11 + int(np.flatnonzero(header[11:])[0])} is not zero (slots 11-255 must be)"
+    if header[3:11].any():
+        in_header = header[3:11].astype("<i4").tobytes().hex()
+        if in_header != meta.get("tokenizer_sha256"):
+            return f"slots 3-10 hold tokenizer sha256 {in_header}, the manifest has {meta.get('tokenizer_sha256')}"
+    return None
 
 
 def shard_documents(bin_path):
@@ -45,8 +68,9 @@ def shard_documents(bin_path):
     bin_path = Path(bin_path)
     meta = json.loads(bin_path.with_suffix(".json").read_text(encoding="utf8"))
     header = np.fromfile(bin_path, dtype="<i4", count=256)
-    if header[:3].tolist() != [20261025, 2, meta["token_count"]] or header[3:].any():
-        raise SystemExit(f"{bin_path}: not a G1 shard (header)")
+    problem = check_header(header, meta)
+    if problem:
+        raise SystemExit(f"{bin_path}: not a G1 shard (header: {problem})")
     tokens = np.memmap(bin_path, dtype="<u4", mode="r", offset=HEADER)
     offsets = np.load(bin_path.with_name(bin_path.name[:-4] + ".idx.npy"), allow_pickle=False)
     if int(meta.get("eos_token_id", EOS)) != EOS:
@@ -54,16 +78,17 @@ def shard_documents(bin_path):
     return tokens, offsets
 
 
-def format_pieces(doc_tokens, seq_len, lengths, bos=BOS, eos=EOS):
+def format_pieces(doc_tokens, seq_len, lengths, bos=START, eos=EOS):
     """The format's pieces of one stored document (its tokens end with EOS), computed from the shard alone."""
     doc = [int(t) for t in doc_tokens]
     if not doc or doc[-1] != eos:
         raise ValueError("A stored document ends with EOS")
     pieces = []
-    for start in range(0, len(doc), seq_len):
-        targets = doc[start:start + seq_len]
+    start_token = int(bos)         # named bos, as Team 6's bos_id: the first input; its value is EOS since #1457
+    for at in range(0, len(doc), seq_len):
+        targets = doc[at:at + seq_len]
         pieces.append(dict(
-            input_ids=[bos if start == 0 else doc[start - 1]] + targets[:-1],
+            input_ids=[start_token if at == 0 else doc[at - 1]] + targets[:-1],
             targets=targets,
             byte_lengths=[0 if t == eos else int(lengths[t]) for t in targets],
             pos_ids=list(range(len(targets)))))
@@ -107,6 +132,8 @@ def main():
     ap.add_argument("--shard", required=True, help="a G1 shard .bin (its .json and .idx.npy beside it)")
     ap.add_argument("--byte-table", required=True, help="Team 4's raw byte table (format v2) for the tokenizer")
     ap.add_argument("--seq-len", type=int, default=2048)
+    ap.add_argument("--start-token", type=int, default=START, choices=(START, BOS),
+                    help=f"first input of each document: {START} (EOS, production since #1457) or {BOS} (the old BOS)")
     ap.add_argument("--docs", type=int, nargs="+", default=[0, 1, 2], help="document numbers in the shard")
     ap.add_argument("--out", help="write the format's pieces of --docs to this JSON file")
     ap.add_argument("--check", help="JSON file of pieces from another loader, checked against the format")
@@ -123,7 +150,7 @@ def main():
         bad = 0
         for i in sorted({int(p["doc"]) for p in theirs}):
             got = sorted((p for p in theirs if int(p["doc"]) == i), key=lambda p: int(p["piece"]))
-            diff = compare(format_pieces(doc(i), a.seq_len, lengths), got)
+            diff = compare(format_pieces(doc(i), a.seq_len, lengths, a.start_token), got)
             print(f"document {i}: {'matches' if diff is None else diff}")
             bad += diff is not None
         raise SystemExit(1 if bad else 0)
@@ -136,12 +163,12 @@ def main():
         bad = 0
         for i in a.docs:
             ours = reader_pieces([document_text(doc(i), table_bytes, lengths)], artifacts, a.seq_len)
-            diff = compare(format_pieces(doc(i), a.seq_len, lengths), ours)
+            diff = compare(format_pieces(doc(i), a.seq_len, lengths, a.start_token), ours)
             print(f"document {i} ({len(doc(i))} tokens with EOS, {len(ours)} pieces): "
                   f"{'matches' if diff is None else diff}")
             bad += diff is not None
         raise SystemExit(1 if bad else 0)
-    pieces = [dict(doc=i, piece=n, **p) for i in a.docs for n, p in enumerate(format_pieces(doc(i), a.seq_len, lengths))]
+    pieces = [dict(doc=i, piece=n, **p) for i in a.docs for n, p in enumerate(format_pieces(doc(i), a.seq_len, lengths, a.start_token))]
     text = json.dumps(pieces)
     if a.out:
         Path(a.out).write_text(text, encoding="utf8")

@@ -15,9 +15,9 @@
 5. writes screen.json and screen.md: bits per byte per point, median tokens/s over the last 90% of steps, peak GPU
    memory (the trainer's gpu_peak_gb), steps completed, the sha256 of every input and config, and the git head.
 
---steps must be a multiple of 3. 2,442 steps of 8 x 1,024 positions = 20.0M tokens; the #1098 screen's A0 (mukund-23) reached 20M in about
-1.9 h on one T4 (2,914 tokens/s), so the eight arms take about 15 GPU hours, about 8 h on two T4s, less when arms are
-killed. --dry-run prints every command and writes the runtime files without training (for checking on a laptop).
+--steps must be a multiple of 3. 2,442 steps of 8 x 1,024 positions = 20.0M tokens; the #1098 screen's A0 reached 20M in about
+1.9 h on one GPU (2,914 tokens/s), so the eight arms take about 15 GPU hours, about 8 h on two GPUs, less when arms are
+killed. --dry-run prints every command and writes the runtime files without training (for checking without a GPU).
 With the default --no-checkpoint the trainer installs no SIGTERM handler, so a killed arm stops at once and its last
 few metric rows (up to the trainer's run.flush_every_steps) may be missing; the kill point itself was already read.
 The exit code is 1 when any arm that was not killed exited non-zero (a killed arm exits -15 or -9 by design).
@@ -143,6 +143,8 @@ def trainer_command(py, arm, runtime, a, table, steps, out_dir):
         "--smoke",
         "--smoke-steps",
         steps,
+        "--eval-batch-tokens",
+        str(a.eval_batch_tokens),
         *([] if a.keep_checkpoints else ["--no-checkpoint"]),
         "--out",
         out_dir / arm,
@@ -229,6 +231,7 @@ def main(argv=None):
     p.add_argument("--arms", default=",".join(ARMS), help="comma list; base is always run, and first")
     p.add_argument("--steps", type=int, default=2442, help="2,442 x 8,192 positions = 20.0M tokens")
     p.add_argument("--seed", type=int, default=1234)
+    p.add_argument("--eval-batch-tokens", type=int, required=True, help="Token budget of each held-out scoring batch, passed to train_week2.py (no default)")
     p.add_argument("--kill", type=float, default=0.004, help="bits per byte above the base at the 2/3 point")
     p.add_argument("--gpus", default="0", help="comma list; one arm per GPU at a time")
     p.add_argument("--device", default="cuda", choices=["cpu", "cuda"])
@@ -240,6 +243,8 @@ def main(argv=None):
     a = p.parse_args(argv)
     if a.steps % POINTS or a.steps <= 0:
         raise SystemExit(f"--steps must be a positive multiple of {POINTS}")
+    if a.eval_batch_tokens < 1:
+        raise SystemExit("--eval-batch-tokens must be at least 1; there is no default")
     arms = parse_arms(a.arms)
     gpus = [g.strip() for g in a.gpus.split(",") if g.strip()] or ["0"]
     out = a.out.resolve()

@@ -630,8 +630,8 @@ def test_t27_async_save_owns_its_copy(env, monkeypatch):
     # torch 2.5.1's async_save (the Docker image) without its copy, and slow: newer torch copies when it stages,
     # so this stand-in makes the test fail without own_cpu_copies on every torch version.
     pool = ThreadPoolExecutor(1)
-    monkeypatch.setattr(dcp, "async_save", lambda state, checkpoint_id=None, process_group=None: pool.submit(
-        lambda: (time.sleep(1.0), dcp.save(state, checkpoint_id=checkpoint_id))[1]))
+    monkeypatch.setattr(dcp, "async_save", lambda state, storage_writer=None, process_group=None: pool.submit(
+        lambda: (time.sleep(1.0), dcp.save(state, storage_writer=storage_writer))[1]))
     ck = Checkpointer("as", env.local, env.remote, seed=SEED)
     model, optim, loader, probe = tiny_state()
     train_steps(model, optim, loader, 2)
@@ -1134,18 +1134,18 @@ def test_t40_wait_decides_on_the_newest_commit_and_warns_on_earlier_failures(env
     """wait() is True when the NEWEST save committed (Suresh, review of #1160: a finished run whose early upload
     failed must not exit 75). An earlier failed upload is not hidden: earlier_failed + a checkpoint.earlier_failed
     event (#1160). A failed newest save is False. Each reported once, then cleared."""
-    from ckpt import store as store_mod
     monkeypatch.setenv("V5_ASYNC_SAVE", "0")
     monkeypatch.setenv("V5_EVENTS_DIR", env.events)
-    real = store_mod.LocalStore.put_json
+    ck = Checkpointer("wf", env.local, env.remote, seed=SEED)
+    store_cls = type(ck.store)      # LocalStore, or S3Store under V5_TEST_REMOTE=s3://...
+    real = store_cls.put_json
     fail = {2, 8}
 
     def fail_some(self, key, obj):
         if key.endswith("/MANIFEST.json") and obj.get("step") in fail:
             raise OSError("upload failed (test)")
         return real(self, key, obj)
-    monkeypatch.setattr(store_mod.LocalStore, "put_json", fail_some)
-    ck = Checkpointer("wf", env.local, env.remote, seed=SEED)
+    monkeypatch.setattr(store_cls, "put_json", fail_some)
     model, optim, loader, probe = tiny_state()
     assert ck.wait() is True and not ck.earlier_failed                       # no save yet
     train_steps(model, optim, loader, 2)
@@ -1190,3 +1190,273 @@ def test_t42_no_usable_checkpoint_names_the_last_cause(env, monkeypatch):
     env.store("nu").corrupt_for_test(f"{ck.commits()[-1]['path']}/__0_0.distcp")
     with pytest.raises(CheckpointError, match=r"every committed checkpoint failed its checks \(1 tried\); last: step 2: IntegrityError"):
         Checkpointer("nu", env.local + "_2", env.remote, seed=SEED).restore(*tiny_state())
+
+
+@parametrize("async_save", ["0", "1"])
+def test_t43_parallel_save_same_state_and_restores(env, monkeypatch, async_save):
+    """Parallel save (T07 R3): V5_SAVE_THREADS=4 writes, uploads and verifies a rank's state as several files at
+    once. The saved state must be the same as a serial save (same digest), and it must restore with every check."""
+    monkeypatch.setenv("V5_ASYNC_SAVE", async_save)
+    model, optim, loader, probe = tiny_state()
+    train_steps(model, optim, loader, 2)
+    man = {}
+    for threads in ("1", "4"):          # the same state, saved serially and in parallel
+        monkeypatch.setenv("V5_SAVE_THREADS", threads)
+        ck = Checkpointer(f"ps{threads}", env.local, env.remote, seed=SEED)
+        assert ck.save(2, model, optim, loader, probe) and ck.wait()
+        path = ck.commits()[-1]["path"]
+        man[threads] = env.store(f"ps{threads}").get_json(f"{path}/MANIFEST.json")
+    data = {t: sorted(n for n in m["files"] if n.endswith(".distcp")) for t, m in man.items()}
+    assert data["1"] == ["__0_0.distcp"] and len(data["4"]) > 1
+    assert man["1"]["state_digest"] == man["4"]["state_digest"]
+    m2, o2, l2, p2 = tiny_state()
+    info = Checkpointer("ps4", env.local + "_2", env.remote, seed=SEED).restore(m2, o2, l2, p2)
+    assert info["step"] == 2
+
+
+def test_t44_probe_loss_is_fp32():
+    """TSAI 4 Dec: the probe loss is computed in fp32 even when the model runs in bf16."""
+    import torch.nn.functional as F
+    from trainer.tiny import VOCAB, probe_batch
+    m = TinyLM(SEED).to(torch.bfloat16)
+    x = probe_batch(SEED)
+    with torch.no_grad():
+        logits, _ = m(x[:, :-1])
+        fp32 = F.cross_entropy(logits.float().reshape(-1, VOCAB), x[:, 1:].reshape(-1))
+        bf16 = F.cross_entropy(logits.reshape(-1, VOCAB), x[:, 1:].reshape(-1))
+    got = make_probe_fn(SEED)(m)
+    assert fp32.dtype == torch.float32 and bf16.dtype == torch.bfloat16
+    assert got == fp32.item()
+    assert torch.tensor(got).to(torch.bfloat16).item() != got       # more digits than bf16 can hold
+    assert m.training                                                # the probe restored train mode
+
+
+# ---- T45-T48: tokenizer and dictionary hashes (Lab 6; TSAI's answer in G7, 6 Dec)
+
+TOK_A, TOK_B = "e6b93a93" + "0" * 56, "e6b93a93" + "1" * 56
+DICT_A, DICT_B = "12940dda" + "0" * 56, "12940dda" + "1" * 56   # stand-ins with the final dictionary's prefix
+
+
+def _fatal(env, run_id):
+    return [e for e in env.events_named("restore.fatal") if e["run_id"] == run_id]
+
+
+def test_t45_tokenizer_change_refused(env):
+    """Another tokenizer hash refuses to resume with exit 78, naming tokenizer_sha; the same hash resumes."""
+    env.run("--run-id", "tk", "--steps", 4, "--interval-s", 999, check=0,
+            env_extra={"TOKENIZER_SHA": TOK_A, "DICTIONARY_SHA": DICT_A})
+    env.run("--run-id", "tk", "--steps", 6, "--interval-s", 999, check=78,
+            env_extra={"TOKENIZER_SHA": TOK_B, "DICTIONARY_SHA": DICT_A})
+    fatal = _fatal(env, "tk")
+    assert fatal and fatal[-1]["cause"] == "EnvMismatchError" and "tokenizer_sha" in fatal[-1]["detail"]
+    env.run("--run-id", "tk", "--steps", 6, "--interval-s", 999, check=0,
+            env_extra={"TOKENIZER_SHA": TOK_A, "DICTIONARY_SHA": DICT_A})
+
+
+def test_t46_dictionary_change_refused(env):
+    """Another dictionary hash refuses to resume with exit 78, naming dictionary_sha; the same hash resumes."""
+    env.run("--run-id", "dc", "--steps", 4, "--interval-s", 999, check=0,
+            env_extra={"TOKENIZER_SHA": TOK_A, "DICTIONARY_SHA": DICT_A})
+    assert env.store("dc").get_json(env.latest("dc")["path"] + "/MANIFEST.json")["env"]["dictionary_sha"] == DICT_A
+    env.run("--run-id", "dc", "--steps", 6, "--interval-s", 999, check=78,
+            env_extra={"TOKENIZER_SHA": TOK_A, "DICTIONARY_SHA": DICT_B})
+    fatal = _fatal(env, "dc")
+    assert fatal and fatal[-1]["cause"] == "EnvMismatchError" and "dictionary_sha" in fatal[-1]["detail"]
+    env.run("--run-id", "dc", "--steps", 6, "--interval-s", 999, check=0,
+            env_extra={"TOKENIZER_SHA": TOK_A, "DICTIONARY_SHA": DICT_A})
+
+
+def test_t47_production_refuses_unset_hashes(env):
+    """V5_PRODUCTION=1: an unset tokenizer or dictionary hash stops the run with 78 before anything is
+    claimed or saved; with both set, the run trains and saves."""
+    prod = {"V5_PRODUCTION": "1"}
+    env.run("--run-id", "pu", "--steps", 4, "--interval-s", 999, check=78,
+            env_extra={**prod, "DICTIONARY_SHA": DICT_A})
+    env.run("--run-id", "pu", "--steps", 4, "--interval-s", 999, check=78,
+            env_extra={**prod, "TOKENIZER_SHA": TOK_A})
+    fatal = _fatal(env, "pu")
+    assert [f["cause"] for f in fatal] == ["PinMissingError", "PinMissingError"]
+    assert "tokenizer_sha" in fatal[0]["detail"] and "dictionary_sha" in fatal[1]["detail"]
+    assert not Checkpointer("pu", env.local, env.remote).commits()   # nothing was saved
+    env.run("--run-id", "pu", "--steps", 4, "--interval-s", 999, check=0,
+            env_extra={**prod, "TOKENIZER_SHA": TOK_A, "DICTIONARY_SHA": DICT_A})
+
+
+def test_t48_checkpoint_from_before_dictionary_sha_restores(env):
+    """A manifest written before dictionary_sha existed reads as "none": it restores without a dictionary,
+    and refuses (78) when the run now names a dictionary."""
+    env.run("--run-id", "od", "--steps", 4, "--interval-s", 999, check=0, env_extra={"TOKENIZER_SHA": TOK_A})
+    st, path = env.store("od"), env.latest("od")["path"] + "/MANIFEST.json"
+    man = st.get_json(path)
+    del man["env"]["dictionary_sha"]          # as written by ckpt.py before this change
+    st.put_json(path, man)
+    env.run("--run-id", "od", "--steps", 6, "--interval-s", 999, check=0, env_extra={"TOKENIZER_SHA": TOK_A})
+    env.run("--run-id", "od", "--steps", 8, "--interval-s", 999, check=78,
+            env_extra={"TOKENIZER_SHA": TOK_A, "DICTIONARY_SHA": DICT_A})
+
+
+def test_t49_check_pins_rules(monkeypatch):
+    """The rule itself, also used at save: production only, and both hashes must be set."""
+    from ckpt.ckpt import PinMissingError, check_pins
+    unset = {"tokenizer_sha": "unknown", "dictionary_sha": "none"}
+    monkeypatch.delenv("V5_PRODUCTION", raising=False)
+    check_pins(unset)                                     # labs and tests: allowed
+    monkeypatch.setenv("V5_PRODUCTION", "1")
+    with pytest.raises(PinMissingError):
+        check_pins(unset)
+    with pytest.raises(PinMissingError):
+        check_pins({"tokenizer_sha": TOK_A})              # a manifest-style dict without the field
+    check_pins({"tokenizer_sha": TOK_A, "dictionary_sha": DICT_A})
+
+
+# ---- T50-T51: pins must be a full sha256 (TSAI's follow-up on #1524)
+
+def test_t50_production_pin_format(monkeypatch):
+    """V5_PRODUCTION=1: each hash must be 64 lowercase hex characters. Short forms, upper case, wrong
+    length and non-hex are refused; labs and tests (no V5_PRODUCTION) are not checked."""
+    from ckpt.ckpt import PinFormatError, check_pins
+    good = {"tokenizer_sha": TOK_A, "dictionary_sha": DICT_A}
+    bad_values = ["e6b93a93", TOK_A.upper(), TOK_A[:-1], TOK_A + "0", TOK_A[:-1] + "g", " " + TOK_A[1:]]
+    monkeypatch.delenv("V5_PRODUCTION", raising=False)
+    check_pins({"tokenizer_sha": "e6b93a93", "dictionary_sha": "12940dda"})    # not production: allowed
+    monkeypatch.setenv("V5_PRODUCTION", "1")
+    check_pins(good)
+    for field in ("tokenizer_sha", "dictionary_sha"):
+        for value in bad_values:
+            with pytest.raises(PinFormatError, match=field):
+                check_pins({**good, field: value})
+
+
+def test_t51_production_refuses_a_short_pin_before_saving(env):
+    """A run started with the 8-character short form stops with 78 (PinFormatError) and saves nothing."""
+    env.run("--run-id", "pf", "--steps", 4, "--interval-s", 999, check=78,
+            env_extra={"V5_PRODUCTION": "1", "TOKENIZER_SHA": "e6b93a93", "DICTIONARY_SHA": DICT_A})
+    fatal = _fatal(env, "pf")
+    assert fatal and fatal[-1]["cause"] == "PinFormatError" and "tokenizer_sha" in fatal[-1]["detail"]
+    assert not Checkpointer("pf", env.local, env.remote).commits()
+
+
+# ---- T52-T57: rollback recovery (Team 7 fix found reviewing #1694; Team 7's five review points)
+
+def _rollback_then_crash(env, run_id, steps=20, which=1, branch="rb1"):
+    """Train `steps` steps with a commit every step, roll back to commits()[which] on `branch`, crash two
+    steps later before any save. Returns (k, head) where head is latest.json before the rollback."""
+    env.run("--run-id", run_id, "--steps", steps, "--interval-s", 0, "--step-sleep", 0.01, check=0)
+    head = env.latest(run_id)
+    k = Checkpointer(run_id, env.local, env.remote).commits()[which]["step"]
+    env.run("--run-id", run_id, "--steps", k + 10, "--from-step", k, "--branch", branch,
+            "--interval-s", 999, "--crash-at", k + 2, check=1)
+    return k, head
+
+
+def test_t52_rollback_survives_a_crash_before_its_first_commit(env):
+    """Rollback -> crash before its first commit -> ordinary resume: it restores the rollback step and stays
+    on the rollback branch, never the abandoned head (fails on main before this change)."""
+    k, head = _rollback_then_crash(env, "rr")
+    latest = env.latest("rr")
+    assert latest["step"] == k and latest["branch"] == "rb1"
+    assert latest["rollback"]["from_step"] == k and latest["rollback"]["source_branch"] == "main"
+    env.run("--run-id", "rr", "--steps", k + 4, "--interval-s", 999, check=0)
+    done = env.events_named("restore.done")[-1]
+    assert done["step"] == k and done["branch"] == "rb1"
+    assert env.latest("rr")["branch"] == "rb1" and env.latest("rr")["step"] == k + 4
+    assert head["step"] > k + 4                         # the head really was the abandoned, newer commit
+
+
+def test_t53_damaged_rollback_checkpoint_never_falls_back_to_the_abandoned_head(env):
+    """The rolled-back-to checkpoint is damaged: the resume falls back only to the source branch at or before
+    the rollback step (and stays on the rollback branch); with nothing allowed left usable it holds (78)."""
+    k, head = _rollback_then_crash(env, "rd", which=1)
+    ck = Checkpointer("rd", env.local, env.remote)
+    first = ck.commits()[0]
+    env.store("rd").corrupt_for_test(f"{env.latest('rd')['path']}/__0_0.distcp")
+    env.run("--run-id", "rd", "--steps", k + 4, "--interval-s", 999, check=0)
+    done = env.events_named("restore.done")[-1]
+    assert done["step"] == first["step"] < k and done["branch"] == "rb1"
+    tried = {e["step"] for e in env.events_named("restore.failed")}
+    assert tried == {k}                                 # never an abandoned commit (steps > k on main)
+
+
+def test_t54_damaged_and_nothing_older_holds(env):
+    """Rollback to the first commit, crash, damage it: no allowed commit is left, so the resume holds with 78
+    instead of resuming the abandoned head."""
+    k, head = _rollback_then_crash(env, "rh", which=0)
+    env.store("rh").corrupt_for_test(f"{env.latest('rh')['path']}/__0_0.distcp")
+    env.run("--run-id", "rh", "--steps", k + 4, "--interval-s", 999, check=78)
+    assert not [e for e in env.events_named("restore.done") if e["step"] > k]
+    assert env.latest("rh")["path"].startswith("main/") and env.latest("rh")["step"] == k
+
+
+def test_t55_rollback_record_carried_after_the_first_commit(env):
+    """After the rollback attempt commits, latest.json keeps the rollback record; damaging the new commit falls
+    back to the rollback step, not to the abandoned head."""
+    env.run("--run-id", "rc", "--steps", 20, "--interval-s", 0, "--step-sleep", 0.01, check=0)
+    k = Checkpointer("rc", env.local, env.remote).commits()[1]["step"]
+    env.run("--run-id", "rc", "--steps", k + 3, "--from-step", k, "--branch", "rb1", "--interval-s", 999, check=0)
+    latest = env.latest("rc")
+    assert latest["branch"] == "rb1" and latest["step"] == k + 3 and latest["rollback"]["from_step"] == k
+    env.store("rc").corrupt_for_test(f"{latest['path']}/__0_0.distcp")
+    env.run("--run-id", "rc", "--steps", k + 5, "--interval-s", 999, check=0)
+    done = env.events_named("restore.done")[-1]
+    assert done["step"] == k and done["branch"] == "rb1"
+
+
+def test_t56_the_shared_rule():
+    """pick_candidates (restore and start-mode use it): after a rollback record, only post-rollback commits
+    and the source branch at or before the rollback step; without a record, unchanged."""
+    from ckpt.candidates import allowed_after_rollback, pick_candidates
+    commits = [{"step": s, "branch": "main", "path": f"main/{s}", "epoch": 1} for s in (1, 2, 3, 4)]
+    commits.append({"step": 3, "branch": "rb1", "path": "rb1/3", "epoch": 3})
+    rb = {"from_step": 2, "source_branch": "main", "source_path": "main/2", "branch": "rb1", "epoch": 3}
+    latest = {"step": 3, "branch": "rb1", "path": "rb1/3", "epoch": 4, "rollback": rb}
+    assert [c["path"] for c in pick_candidates(commits, latest)] == ["rb1/3", "main/2", "main/1"]
+    plain = dict(latest)
+    del plain["rollback"]
+    assert [c["path"] for c in pick_candidates(commits, plain)] == ["rb1/3", "main/4", "main/3", "main/2", "main/1"]
+    old = [{"step": 1, "branch": "main", "path": "main/1"}]               # a commit line from before epochs
+    assert allowed_after_rollback(rb)(old[0]) and not allowed_after_rollback(rb)(commits[3])
+    assert [c["path"] for c in pick_candidates(commits, latest, from_step=4)] == ["main/4"]
+
+
+@needs(2)
+def test_t57_rollback_with_a_world_change_keeps_the_given_branch(env):
+    """Naming (Team 7 decision on #1694): save on 2 ranks, roll back on 1 with --branch rbw. The branch is
+    exactly rbw (no -resharded-wN suffix); the world change is in restore.done and the new commit's manifest."""
+    env.run("--run-id", "rw", "--steps", 12, "--interval-s", 0, "--step-sleep", 0.01, world=2, check=0)
+    k = Checkpointer("rw", env.local, env.remote).commits()[1]["step"]
+    env.run("--run-id", "rw", "--steps", k + 2, "--from-step", k, "--branch", "rbw", "--interval-s", 999,
+            world=1, check=0)
+    done = env.events_named("restore.done")[-1]
+    assert done["branch"] == "rbw" and done["resharded"] and done["saved_world"] == 2 and done["world"] == 1
+    latest = env.latest("rw")
+    assert latest["branch"] == "rbw" and latest["path"].startswith("rbw/")
+    assert env.store("rw").get_json(latest["path"] + "/MANIFEST.json")["world_size"] == 1
+
+
+def test_t58_restore_result_carries_the_active_rollback_record(env):
+    """Team 5's request on #1744: restore's result (restore.done) carries the active rollback record on the
+    explicit rollback, on the ordinary resume after it and on a fallback; None when there was no rollback."""
+    env.run("--run-id", "ri", "--steps", 20, "--interval-s", 0, "--step-sleep", 0.01, check=0)
+    env.run("--run-id", "ri", "--steps", 22, "--interval-s", 999, check=0)          # plain resume, no rollback
+    assert env.events_named("restore.done")[-1]["rollback"] is None
+    k = Checkpointer("ri", env.local, env.remote).commits()[1]["step"]
+    env.run("--run-id", "ri", "--steps", k + 10, "--from-step", k, "--branch", "rb1",
+            "--interval-s", 999, "--crash-at", k + 2, check=1)
+    explicit = env.events_named("restore.done")[-1]["rollback"]
+    assert explicit["from_step"] == k and explicit["branch"] == "rb1" and explicit["source_branch"] == "main"
+    env.run("--run-id", "ri", "--steps", k + 4, "--interval-s", 999, check=0)       # ordinary resume after it
+    assert env.events_named("restore.done")[-1]["rollback"] == explicit
+    env.store("ri").corrupt_for_test(f"{env.latest('ri')['path']}/__0_0.distcp")
+    env.run("--run-id", "ri", "--steps", k + 6, "--interval-s", 999, check=0)       # fallback
+    assert env.events_named("restore.done")[-1]["rollback"] == explicit
+
+
+@needs(2)
+def test_t59_rollback_record_is_the_same_on_every_rank(env, tmp_path):
+    """The rollback record comes from rank 0 (broadcast), so every rank returns the same one."""
+    env.run("--run-id", "rk", "--steps", 12, "--interval-s", 0, "--step-sleep", 0.01, world=2, check=0)
+    k = Checkpointer("rk", env.local, env.remote).commits()[1]["step"]
+    env.run("--run-id", "rk", "--steps", k + 2, "--from-step", k, "--branch", "rb2", "--interval-s", 999,
+            world=2, check=0, env_extra={"V5_TEST_DUMP_RESTORE": str(tmp_path)})
+    dumps = [json.loads(p.read_text()) for p in sorted(tmp_path.glob("restore_rank*.json"))]
+    assert len(dumps) == 2 and dumps[0]["rollback"] == dumps[1]["rollback"] and dumps[0]["rollback"]["branch"] == "rb2"

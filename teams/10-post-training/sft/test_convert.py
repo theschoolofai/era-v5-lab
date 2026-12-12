@@ -13,6 +13,7 @@ spec = importlib.util.spec_from_file_location("g10_convert", HERE / "convert.py"
 assert spec is not None and spec.loader is not None
 convert = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(convert)
+convert.REVISIONS.update({convert.licence_row(s)["source"]: "1" * 40 for s in convert.ADAPTERS})  # PT-009: every source is pinned explicitly (no default to main)
 render, T = convert.render, convert.T
 
 # A named decorator: pr-guard takes a dotted decorator line of a diff for an email address.
@@ -28,8 +29,10 @@ CODEFORCES = {
         {"role": "assistant", "content": "<think>\nRead two ints, print a+b.\n</think>\n\nprint(sum(map(int, input().split())))"},
     ],
 }
+ENV_ID = {"instance_id": "o__r-1", "repo": "o/r"}   # TOOL-04: real SWE identity columns (no image or commit column exists in the source)
+TERMINAL_ID = {"task": "t-1", "run_id": "run-7", "trial_name": "trial-a", "episode": 0}
 SWE = {
-    "trajectory_id": "t1", "resolved": 1,
+    **ENV_ID, "trajectory_id": "t1", "resolved": 1,
     "tools": [{"type": "function", "function": {"name": "bash", "parameters": {"type": "object"}}}],
     "trajectory": [
         {"role": "system", "content": "You are an agent.", "tool_calls": None},
@@ -85,9 +88,9 @@ OPENR1 = {"uuid": "r1", "messages": CASCADE["messages"]}
 BESPOKE = {"system": "Think first.", "conversations": [
     {"from": "user", "value": "2+2?"},
     {"from": "assistant", "value": "<|begin_of_thought|>\n\nAdd.\n\n<|end_of_thought|>\n\n<|begin_of_solution|>\n\n4\n\n<|end_of_solution|>"}]}
-SWE_ZERO = {"trajectory_id": "z1", "model_patch": "diff --git a/x b/x",
+SWE_ZERO = {**ENV_ID, "trajectory_id": "z1", "model_patch": "diff --git a/x b/x",
             "trajectory": [dict(m, tool_calls=m.get("tool_calls")) for m in SWE["trajectory"]]}
-TERMINAL = {"conversations": [{"role": "user", "content": "ls?"},
+TERMINAL = {**TERMINAL_ID, "conversations": [{"role": "user", "content": "ls?"},
                               {"role": "assistant", "content": "<think>\nList.\n</think>\nls -la"}]}
 
 
@@ -176,8 +179,25 @@ def test_codeforces_unfinished_or_unsplittable_rows_are_skipped_with_reason():
     }
 
 
+def test_a_marker_in_different_message_indexes_and_fields_lands_in_one_counter_key_per_field():
+    """PT-004: the skip reason never carries the message index, so the manifest counter does not split per position."""
+    def row(n_before, marker):
+        msgs = [{"role": "user", "content": "q"}]
+        for _ in range(n_before):
+            msgs += [{"role": "assistant", "content": "<think>t</think> a"}, {"role": "user", "content": "q2"}]
+        msgs.append({"role": "assistant", "content": f"<think>t</think> a {marker} b"})
+        return dict(CODEFORCES, messages=msgs)
+    rows = [row(0, "<|fim_prefix|>"), row(1, "<|fim_prefix|>"), row(3, "<|fim_prefix|>"), row(2, "<|file_sep|>")]
+    lines, manifest = convert.convert("sft-code-codeforces-cots", rows, None, None)
+    assert lines == []
+    keys = manifest["skipped"]
+    assert len(keys) == 2, keys                       # one key per marker, whatever the message index
+    assert sorted(keys.values()) == [1, 3]
+    assert not any(k.startswith("message ") for k in keys)
+
+
 def test_swe_unresolved_trajectory_is_skipped():
-    lines, manifest = convert.convert("sft-code-swe-rebench-openhands", [dict(SWE, resolved=0)], None, None)
+    lines, manifest = convert.convert("sft-code-swe-rebench-openhands", [dict(SWE, resolved=0)], None, None, allow_identity_skips=0)   # nothing converts on purpose: stated
     assert lines == [] and manifest["skipped"] == {"trajectory did not resolve the issue (resolved != 1)": 1}
 
 
@@ -316,7 +336,7 @@ def test_tokenizer_path_writes_ids_and_mask(tmp_path):
     tok.train_from_iterator(["def add(a, b): return a + b", "Write add."], trainer)
     path = tmp_path / "tokenizer.json"
     tok.save(str(path))
-    lines, manifest = convert.convert("sft-code-swe-rebench-openhands", [SWE], None, str(path))
+    lines, manifest = convert.convert("sft-code-swe-rebench-openhands", [SWE], None, str(path), no_length_gate=True)
     sample = json.loads(lines[0])
     assert tok.decode(sample["input_ids"], skip_special_tokens=False) == sample["text"]
     assert len(sample["loss_mask"]) == len(sample["input_ids"]) == manifest["tokens"]
@@ -351,11 +371,14 @@ def test_nemotron_chat_drops_empty_system_keeps_think_and_tool_turn():
     assert spans[-1].endswith(f"It is 0.1.{T['im_end']}")
 
 
-def test_nemotron_chat_fills_empty_tool_turn():
+def test_nemotron_chat_keeps_an_empty_tool_turn_empty():
+    """PT-006: an empty observation is written as an empty tool result, not as invented text."""
     row = json.loads(json.dumps(NEMOTRON_TOOLS))
     row["messages"][3]["content"] = ""
     sample, _ = one("sft-code-nemotron-cuda", row)
-    assert "(no output)" in sample["text"]
+    assert "(no output)" not in sample["text"]
+    import re
+    assert re.search(r"<\|tool_result\|>\n(\[tool_call_id: [^\]]*\]\n)?\n<\|/tool_result\|>", sample["text"])   # id line (if any), nothing else
 
 
 def test_cascade_and_opencode_think_blocks_go_to_think_span():
@@ -423,7 +446,7 @@ def test_bespoke_thought_and_solution_blocks_split():
 
 
 def test_swe_zero_without_patch_is_skipped():
-    lines, manifest = convert.convert("sft-code-swe-zero-openhands", [dict(SWE_ZERO, model_patch="")], None, None)
+    lines, manifest = convert.convert("sft-code-swe-zero-openhands", [dict(SWE_ZERO, model_patch="")], None, None, allow_identity_skips=0)
     assert lines == [] and manifest["skipped"] == {"trajectory has no model_patch": 1}
 
 
@@ -487,6 +510,19 @@ def test_aya_collection_skips_the_rows_on_team_9s_drop_list_by_file_position(mon
     # a window that does not reach the listed positions drops nothing; the other Telugu subsets are never touched
     rows = list(convert.aya_collection_rows("CohereLabs/aya_collection", "", 0, 64))
     assert not any(r.get("dropped") for r in rows)
+
+
+def test_aya_collection_one_subset_file_gives_all_n_rows_from_that_file_only(monkeypatch):
+    seen = []
+    def fake(dataset, path, offset, n):
+        seen.append((path, offset, n))
+        return iter([dict(AYA_COLLECTION, id=offset + k, language="tel") for k in range(n)])
+    monkeypatch.setattr(convert, "hf_file_rows", fake)
+    one_file = convert.AYA_COLLECTION_SUBSETS[5]   # templated_telugu_news
+    rows = list(convert.aya_collection_rows("CohereLabs/aya_collection", one_file, 33770, 10))
+    assert seen == [(one_file, 33770, 10)] and len(rows) == 10
+    assert [r["source_key"] for r in rows if r.get("dropped")] == ["templated_telugu_news/33773"]   # the drop list still applies by file position
+    assert rows[0]["subset"] == "templated_telugu_news"
 
 
 def test_convert_streams_to_a_sink_with_the_same_manifest(tmp_path):
@@ -571,6 +607,7 @@ def test_full_set_sources_of_the_three_downloaded_math_sets():
 
 
 def test_local_copy_of_a_repo_is_read_instead_of_the_hub(tmp_path, monkeypatch):
+    monkeypatch.setitem(convert.REVISIONS, "org/repo", "1" * 40)  # PT-009: pinned explicitly
     pq = pytest.importorskip("pyarrow.parquet")
     import pyarrow as pa
 
@@ -594,6 +631,31 @@ def test_full_set_source_of_openthoughts3():
 
 def test_full_set_source_of_proofs_v3_sft():
     assert convert.ADAPTERS["sft-math-nemotron-proofs-v3-sft"][2][1] == "glob:data/*.jsonl"
+
+
+def test_team1_v3_drop_lists_skip_the_flagged_oasst2_and_xlam_rows():
+    oasst = convert.team1_drop_ids("sft-oasst2")
+    xlam = convert.team1_drop_ids("sft-salesforce-xlam-60k")
+    assert len(oasst) == 11 and len(xlam) == 184 and convert.team1_drop_ids("sft-dolly-15k") == frozenset()
+    flagged_thread = dict(OASST_THREAD, id=sorted(oasst)[0])
+    lines, manifest = convert.convert("sft-oasst2", [flagged_thread, OASST_THREAD], None, None)
+    assert len(lines) == 1 and manifest["skipped"] == {convert.TEAM1_V3_DROP_REASON: 1}
+    tool_row = {"query": "Q?", "tools": json.dumps([{"name": "f", "parameters": {}}]),
+                "answers": json.dumps([{"name": "f", "arguments": {"x": 1}}])}
+    flagged_id = int(sorted(xlam, key=int)[0])
+    lines, manifest = convert.convert("sft-salesforce-xlam-60k", [dict(tool_row, id=flagged_id), dict(tool_row, id=-1)],
+                                      None, None)
+    assert len(lines) == 1 and manifest["skipped"] == {convert.TEAM1_V3_DROP_REASON: 1}
+    assert json.loads(lines[0])["source_id"] == -1
+
+
+def test_team1_drop_list_refuses_a_missing_or_changed_file(tmp_path):
+    with pytest.raises(RuntimeError, match="missing"):
+        convert.team1_drop_ids("sft-oasst2", evidence=tmp_path)
+    src = convert.TEAM1_EVIDENCE / "oasst2_v3_check.json"
+    (tmp_path / "oasst2_v3_check.json").write_bytes(src.read_bytes() + b"\n")
+    with pytest.raises(RuntimeError, match="not the pinned version"):
+        convert.team1_drop_ids("sft-oasst2", evidence=tmp_path)
 
 
 def test_xlam_row_becomes_one_tool_call_turn():
@@ -620,6 +682,7 @@ def test_commitpackft_reads_every_language_file_so_the_pipeline_can_run_it():
 
 
 def test_a_json_array_file_needs_a_local_copy(tmp_path, monkeypatch):
+    monkeypatch.setitem(convert.REVISIONS, "org/repo", "1" * 40)  # PT-009: pinned explicitly
     monkeypatch.setenv("G10_LOCAL_ROOT", str(tmp_path))
     with pytest.raises(SystemExit, match="G10_LOCAL_ROOT"):
         list(convert._one_file_rows("org/repo", "x.json", 0, 5))

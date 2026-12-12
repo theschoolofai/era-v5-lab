@@ -1,8 +1,9 @@
 # Mixture loader (G6, Lab 5 Task 2)
 
 `dataio/mixture/` reads shard-v1 shards and gives each training step a batch of full rows in Team 5's packed-row
-format (#890), with chosen data held at an exact share of every batch (8% native Indic in this run), caps per
-source, and a state that resumes the same data at any world size.
+format (#890), with chosen data held at a set share of every batch (8% native Indic in this run; worst batch
+0.07 points off on the sample, and every lane checked against a per-batch bound), caps per source, and a state that
+resumes the same data at any world size.
 
 Run every command from `teams/06-performance` with `PYTHONPATH=$PWD`.
 
@@ -22,7 +23,7 @@ python -m dataio.mixture --data <shard dir> --weights equal --allow-missing summ
 - `--weights`: `equal`, `skewed` (both in `configs/mixture/`) or a weights file.
 - `--allow-missing`: drop packs or lanes the shards lack, and packs an always-on split CSV does not list (listed in
   the notes); without it both are an error. Synthetic shards follow Team 1's approved inputs, which have 7 Indic
-  packs `indic_share_v1.csv` does not list, so synthetic runs need it until Team 2's v2.
+  packs missing from the synthetic shard set, so synthetic runs may still need it.
 - `--fix-lanes general_language`: for the sample-v0 shards, whose manifests say `general_language` for English and
   Indic (the shard spec says `english` / `indic`); the lane is taken from the manifest's `domain`.
 - `--seq-len N --rows R`: another batch shape. `--config`: another base config (default `stage1_placeholder.yaml`).
@@ -44,9 +45,25 @@ python ../05-architecture/lab5/packed_rows/piece_check.py --shard <shards>/en-fi
 | `same` | two processes (other hash seeds) give the same batches; random access = reading in order; 2 and 4 ranks rebuild the same global batch; resume at batch N/2 continues the same | one PASS / FAIL line each |
 | `proofs` | Team 7's `loader_contract.py` (its CLI and world 1, 2, 4); resume in new processes at the same world and 4 -> 2, 2 -> 4; every always-on entry within 0.25 points of its share in every batch | `<work>/proofs/proofs.json`, `composition.jsonl` |
 | `pieces` + `piece_check.py` | every piece of a shard's docs matches the #890 rule built from the shard alone | `document N: matches` per doc |
+| `caps --total-batches N` | exact: every batch up to N can be laid out within the caps (replays the plan, no token reads; seconds per 1,000 batches). Run it once before a long run; without `--total-batches` it uses the config's `total_batches` (neither: exit 2) | PASS, or FAIL with the batch and cap that stop the run; exit 1 |
 
 Team 7's contract on its own: `G6_MIXTURE_CONFIG=<config.yaml> python ../07-infrastructure/ckpt/loader_contract.py
 --factory dataio.mixture:make_loader`.
+
+Two more reports read the plan only (no token reads, nothing moves); both are for the pre-run checklist:
+
+```python
+from dataio.mixture import MixtureLoader
+loader = MixtureLoader("<config.yaml>")
+acc = loader.epoch_accounting(N)      # after batches 0..N-1
+# per pack: supply, placed, passes, repeated (tokens past one full pass), pending (pulled, not yet placed);
+# epochs_completed per pack; capacity_tokens, real_tokens, padding_tokens, pending_tokens
+chk = loader.rank_step_check(world, N)
+# equal_shapes, bad_stages (stages whose rows do not divide by world), rows_per_rank
+```
+
+`rank_step_check(world, N)` looks only at the stages that start before batch N, while building the loader at that
+world size asserts on every stage. Pass N past the start of the last stage (or check each stage's `rows % world`).
 
 Always-on share per batch, from any composition log:
 
@@ -91,31 +108,82 @@ for step in range(steps):
 ```
 
 - One row is several pieces end to end; a piece is a window of at most L targets of one document. Its first input
-  is BOS (130725) at a document start, else the token before the window; EOS is the document's last target
+  is the start token (`bos_id`; EOS 130822 in production, TSAI's 3 Dec rule) at a document start, else the token
+  before the window; EOS is the document's last target
   (byte length 0). The rest of a row is padding: input PAD, target -100, bytes 0, doc_id 0, pos_id 0.
+- Two EOS in a row at a document start are expected. In the Trainer's `tokens` row (each piece written as its first
+  input, then its targets), one document's last target is EOS and the next document's first input is EOS
+  too (start token = EOS, TSAI's 3 Dec rule), so you see `130822 130822` there; their `doc_ids` differ. In
+  `input_ids` or `targets` alone there is one EOS per document start or end.
 - Pass the data-parallel rank and world, not the global rank: every GPU of one model replica gets the same rows.
   The rows of a batch must divide by the world size.
 - `state_dict()` is the same on every rank (one global ledger); a resume at another world size continues the same
   global batch. The trainer must give the Checkpointer the loader (or forward next / add_skip / state_dict /
   load_state_dict / manifest to it).
-- Composition log: `MixtureLoader(cfg, ..., log_path=...)` on one process only (the global rank 0).
+- Composition log, one process: `MixtureLoader(cfg, log_path=...)`. Several processes: pass `dp_group=` (the
+  data-parallel process group) and the same `log_path` on every rank. Each rank hashes only its own rows and sends
+  the row hashes and bytes per pack; rank 0 combines them and writes the line: `rows_sha256` (sha256 over the
+  rows' sha256 digests in global row order, the same value a single process writes) and no `batch_sha256` (no
+  rank holds the whole batch). `log_path` on some ranks only is refused at start. Without `dp_group`, give
+  `log_path` to the global rank 0 only; it then builds the whole global batch for the log every step.
+  `next_batch_id()` is unchanged: sha256 of the whole global batch, as Team 7's contract needs. Use a CPU group,
+  `dist.new_group(backend="gloo")` over the data-parallel ranks: the hashes are Python objects, which an NCCL
+  group would copy through the GPU every step (and NCCL needs `torch.cuda.set_device` before the loader is built,
+  since the start check is a collective too). The gather is a collective: an error on one rank only (a bad shard
+  in its rows) stops that rank before it, and the others wait in it until the launcher (torchrun) stops them or
+  the group times out. Errors from the layout (`CapReached`, `ShareOutOfBounds`) happen on every rank alike.
+- Prefetch: `runtime.prefetch: 1` builds the next batch in a thread while the step trains. The batches, batch ids
+  and state are the same as without it (the state counts the batches `next()` returned, not the one being built).
+  An error while building ahead (a bad shard, `CapReached`) is raised by `next()` at that batch, with the position
+  unchanged; asking again builds it again. The re-raised error keeps its type and message, with a note
+  saying it was raised while building that batch in the prefetch thread. `load_state_dict` and `add_skip` drop the batch built ahead. Call
+  `loader.close()` (or use `with MixtureLoader(...) as loader`) to stop the thread.
+- Trainer batch (KE2's format, #1543): give each stage `mtp_depths`, the model's number of MTP depths, and the
+  Trainer reads from `loader.trainer()`. Each row then holds the stage's `seq_len` plus 1 + `mtp_depths` tokens,
+  with a mask and document ids. Plain `next()` stays as it was, and both read the same batches, so a run can save
+  and resume either way. Rows are built exactly as in KE2's reference adapter. A very small share of targets is cut
+  at the row end (0.004% on sample-v0), and `stats` counts them.
+
+Before a main run (part of the job request's preflight):
+
+1. Set `total_batches` in the mixture config to the trainer's planned steps. Start-up then warns early if a cap
+   may stop the run sooner (an estimate, no replay). With `total_batches: null` there is no check at start.
+2. Run the exact check and go only on PASS (exit 0); attach its output to the job request:
+   `python -m dataio.mixture --data <shards> --weights <weights> --config <mixture config> caps --total-batches N`.
+   FAIL (exit 1) names the batch and the cap that stop the run. Without it, a run that reaches a cap stops there:
+   `next()` raises `CapReached` at that batch, and a restart stops at the same batch again.
+
+Timing the loader inside the step (bench, matched benchmark): `python -m perfkit.bench data.source=mixture
+data.mixture_config=<mixture config> run.batch_size=<stage rows> model.block_size=<stage seq_len>
+model.vocab_size=<dictionary size>`. `train_step` then reads `MixtureLoader.next()` (its own `runtime.prefetch`
+thread, FIM, drop list, committed store), and the run records `scored_tokens_per_s` and `bytes_per_s` from the
+real targets (padding is -100 and is not scored) next to `positions_per_s`, plus the loader's `config_sha256` and
+manifest. One stage per run (a stage change stops it); the model gets no `doc_ids`; `model.embedding=ke1` is refused,
+and `model.embedding=ke2` (base.yaml's default) refuses a dictionary other than p1536 (its raw table is p1536-only,
+131,072 rows), so at the indic3 dictionary add `model.embedding=table`.
 
 ## 4. Config
 
 `configs/mixture/stage1_placeholder.yaml` is the full example; every key is required (no defaults in code) and an
-unknown key is refused.
+unknown key is refused. It is on the final indic3 dictionary (`dictionary_sha256` `12940dda...`, byte table pin
+`5e8ba010...`). Its byte table names deployment paths through two environment variables, set before the loader starts:
+`G6_BYTE_TABLE_DIR` (the archive's `byte_table/` folder) and `G6_DICTIONARY_DIR` (the dictionary package that holds
+`MANIFEST.json`). An unset variable is refused with its name. Synthetic proofs whose ids are p1536-range may set
+`byte_table` to Team 4's p1536 `.npz` instead (the config's comment names it).
 
 | Section | Keys | Changes the batches |
 |---|---|---|
 | `seed` | | yes |
-| `shards` | `roots`, `split`, `tokenizer_sha256`, `eos_id`, `bos_id`, `pad_id`, `verify` (`size` / `full`), `missing` (`error` / `renormalise`) | ids yes; the rest select and check |
-| `stages` | `[{from_batch, seq_len, rows}]`; a later stage may be added on resume | yes |
+| `shards` | `roots`, `split`, `tokenizer_sha256`, `dictionary_sha256` (required: the run's dictionary; every shard's manifest and `.bin` header slots 3-10 must name it), `eos_id`, `bos_id`, `pad_id`, `verify` (`size` / `full`), `missing` (`error` / `renormalise`) | ids yes; the rest select and check |
+| `stages` | `[{from_batch, seq_len, rows}]`, or `[{from_batch, seq_len, rows, mtp_depths}]` for the Trainer batch (mtp_depths on every stage or none; it changes no batch); a later stage may be added on resume | yes |
 | `weights` | `{file: ...}` or inline `{lanes, always_on}` | yes |
-| `byte_table` | Team 4's raw byte table (bytes per token id) | yes (byte_lengths) |
+| `byte_table` | The final dictionary: its plain byte table, `{folder, sha256, dictionary_manifest}`, all required. `folder` holds `byte_table_lengths.u8`, `byte_table_bytes.bin`, `byte_table_offsets.u32` and `byte_table.sha256` (#1510); `sha256` pins that `byte_table.sha256` (Team 1's convention, #1536); `dictionary_manifest` is the dictionary's `MANIFEST.json`, whose recomputed digest must be `shards.dictionary_sha256`, its `vocab_size` the table's rows and its `eos_token_id` the shards' EOS. `sha256` must also be the pin `configs/mixture/byte_table_pins.json` lists for that dictionary (MANIFEST.json does not list the table files, so the committed pair is what ties a table to its dictionary). Read with Team 5's reader (#1528), which needs `tokenizers` (in Team 7's CPU and GPU images); without it the folder form stops with a message naming it, after the dictionary checks. For p1536: the path of Team 4's raw `.npz`, tied by `tokenizer_sha256` | yes (byte_lengths) |
 | `packing` | `pool`, `always_on: {min_windows, max_windows, span_batches, max_wait_batches}` | yes |
-| `runtime` | `snapshot_every`, `max_open_shards`, `resume_check_batches`, `index_cache_dir` | no |
-| `caps` | `max_source_passes`, `max_dataset_epochs`, `prior_epochs` (optional) | the stop point |
+| `runtime` | `snapshot_every`, `max_open_shards`, `resume_check_batches`, `index_cache_dir`; optional `prefetch` (0 or 1, default 0) | no |
+| `caps` | `max_source_passes`, `max_dataset_epochs`, `prior_epochs` (optional), `allow_change_on_resume` (optional, default false), `on_exhausted` (optional: `stop`, the default, or `redistribute`) | the stop point; saved in the state, and a resume with other caps is refused unless `allow_change_on_resume: true`. `on_exhausted: stop`: when a pack reaches its cap no other pack takes its share; its windows already in the pool are still placed while a batch can take one, then `next()` raises `CapReached`, so the run ends at the first cap instead of drifting off the mix. `redistribute` (the old behaviour) lets the other packs fill the space; it changes the batches after the cap and goes into `config_sha256` (with `stop` the hash is the same as before the key existed) |
 | `sources_file`, `total_batches` | optional | no |
+| `bounds` | optional: `on_violation` (`warn` / `error`), `lanes {lane: points}`, `always_on {name: points}`; one bound per lane read (except a lane that is exactly an always-on entry) and per always-on entry | no |
+| `drop_list` | optional: `{file, unmatched}` (`error` / `warn`); documents left out (section 10) | yes, when it drops a document |
 
 Weights file:
 
@@ -125,8 +193,23 @@ always_on:                                   # held at this share of EVERY batch
   - name: indic
     select: {lane: indic}                    # or {language: es} or {packs: [math-finemath, math-megamath]}
     share: 0.08
-    split_csv: ../../../02-data-b/mix/indic_share_v1.csv    # optional: split by language inside the entry
+    split_csv: ../../../02-data-b/mix/indic_share_v2.csv    # optional: split by language inside the entry
 ```
+
+Per-batch bounds. The always-on share is set per batch (worst 0.07 points on sample-v0 at 32 x 4096). The other
+lanes are held over the run, not per batch: a batch is whole windows, so on sample-v0 at 32 x 4096 a lane's batch
+share was up to 5.3 points off its target (40 batches, equal and skewed weights; 4.3 on synthetic data), and the
+run share within 0.03 points. `bounds` turns this into a check: `next()` computes each lane's and always-on entry's
+share of the batch's real tokens from the layout (no token reads, the same on every rank), and outside a bound it
+warns (rank 0) or, with `on_violation: error`, raises `ShareOutOfBounds` with the position unchanged. The example
+config sets 8 points per lane and 0.25 for always-on entries, measured at 32 x 4096; smaller batches swing more, so
+the CLI drops `bounds` (with a note) when `--seq-len` or `--rows` changes the shape. A lane whose packs are exactly
+an always-on entry's (the `indic` lane here) is checked once, by its `bounds.always_on` value; a `bounds.lanes`
+value for it is refused. Bounds do not change the batches and are not in `config_sha256`.
+
+`on_violation: error` is a hard stop: the batches are deterministic, so a restart (or a supervisor retry) stops at
+the same batch again. To go on, resume with `warn` or a looser bound (bounds are not in `config_sha256`, so the
+saved state still loads); `add_skip(1)` passes only that one batch.
 
 Packing values and special ids are part of `config_sha256`, so a saved run resumes only with the same values;
 `runtime` values can change at any time. `index_cache_dir` (a folder shared by the ranks of a node) makes the
@@ -142,14 +225,20 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 | Resume on code, libraries or a config that lay batches out differently | `ValueError: this loader lays out batch N differently from the saved run ...` |
 | Resume with a stage changed before the saved batch | `ValueError: stages before position N differ from the saved run's` |
 | An old-format or edited state | `ValueError: state: missing [...], unknown [...]` or the layout error |
-| `total_batches` beyond the caps | `ValueError: total_batches=... exceeds the caps (batch N: source ... at 3 passes (pack ...))` |
-| A run reaches its caps | `next()` raises `CapReached` naming the cap |
+| `total_batches` that may pass a cap | start-up warns from an estimate (no replay: start-up time does not grow with `total_batches`): `total_batches=... may pass a cap near batch N (source ...)`; the exact check is `caps` (or `MixtureLoader.cap_check()`), run once before a long run |
+| A batch outside its share bound | `bounds.on_violation: warn`: a warning naming the batch, lane, share, target and bound; `error`: `ShareOutOfBounds` |
+| A run reaches its caps | `next()` raises `CapReached` naming the cap. With `caps.on_exhausted: stop` (the default) this is the first cap any pack reaches, after its windows already in the pool are placed while a batch can take one; a row that only the always-on pieces part-fill raises too, and so does a batch that would hold no ordinary window (the windows still waiting do not fit what the always-on pieces left), whose waiting windows are the pending tail |
+| A synced store (it has `done/` markers) | Only the files the done markers list are read, each checked against the listed size and sha256. A raw `out/` tree with attempt folders is refused. Each shard's index (`index_uri`, default `<shard_id>.idx.npy`) must be listed by the done marker of the same attempt with the manifest's `index_sha256` (#1709); an unlisted index, another hash or an index outside the attempt folder is refused before the loader is built. The rules are Team 1's `pipeline/store_layout.py`, which `shards.py` loads by path |
+| A resume with other caps than the saved run's | `ValueError: the saved run's caps differ from this loader's: caps.max_source_passes: 3.0 -> 4.0 (set caps.allow_change_on_resume: true ...)`; with it, a warning names the change and the run goes on with the new caps (batches are the same; only the stop point moves). States saved before caps were stored load without the check |
 | A typo or a missing key in the config | `ValueError: config: missing [...], unknown [...]` |
 | An unset environment variable in a path | `ValueError: shards.roots: '$X/...' uses an environment variable that is not set` |
 | A pack or lane in the weights but not in the shards | `ValueError: lane ...: no pack in the shard set` (unless `missing: renormalise`) |
-| A split CSV that files a pack under another language than its manifests | `ValueError: always_on indic: indic_share_v1.csv lists pack ... under hi, but its manifests say language ta` |
-| A pack an always-on entry selects but its split CSV does not list | `ValueError: always_on indic: packs [...] match select ... but are not in indic_share_v1.csv` (unless `missing: renormalise`, which leaves them out with a note) |
+| A split CSV that files a pack under another language than its manifests | `ValueError: always_on indic: indic_share_v2.csv lists pack ... under hi, but its manifests say language ta` |
+| A pack an always-on entry selects but its split CSV does not list | `ValueError: always_on indic: packs [...] match select ... but are not in indic_share_v2.csv` (unless `missing: renormalise`, which leaves them out with a note) |
 | A shard whose doc does not end with EOS, wrong sizes, wrong sha (with `verify: full`) | `ValueError: shard ...: <the check that failed>` |
+| A shard made with another dictionary (even on the same p1536 base), or with no dictionary sha in its header (written before R5) | `ValueError: shard ...: made with dictionary ... (manifest dictionary_sha256), expected ...` or `...: header slots 3-10 hold dictionary ..., expected ...` / `... are zero` |
+| A byte table folder whose files, `byte_table.sha256` or dictionary do not match | `ValueError: ...: sha256 ..., byte_table.sha256 pins ...`, `... byte_table.sha256 says ...`, `...: dictionary ..., the shards use ...`, the rows / EOS against the dictionary's `MANIFEST.json`, or `... is not the byte table of dictionary ...` / `... has no byte table pin` (configs/mixture/byte_table_pins.json) |
+| Shards that name more than one encoder binary (`encoder_sha256`), or none | `ValueError: shards name 2 encoders (encoder_sha256), one run needs one: ...` or `... encoder_sha256 must be a sha256 ...` |
 | A second process writing the same composition log | `ValueError: ... another process (pid@host) writes this log` |
 | World size that does not divide the rows | `AssertionError` (Team 7's contract skips such a world size) |
 
@@ -157,9 +246,11 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 
 - Composition log (JSONL): a header line (no `batch` key: manifest, config, weights, caps, sources), then one line
   per batch: tokens and bytes per pack, lane, language, docs, pieces, padding, always-on share vs target, passes
-  per pack and source, the batch's sha256. Reopened on a resume, it skips batches already written and cuts a
+  per pack and source, `rows_sha256` (sha256 over the rows' sha256 digests, in global row order) and, when one
+  process holds the whole batch, `batch_sha256` (the whole batch's bytes, as `next_batch_id()`). Reopened on a resume, it skips batches already written and cuts a
   half-written last line.
-- Index cache: `verified/` (one marker per checked shard; not used on Windows), `tables/` and `epochs/` (`.npy`,
+- Index cache: `verified/` (one marker per checked shard; not used on Windows), `tables/` (with a drop list, also the
+  kept-document tables), `epochs/` and `drops/` (the drop list's keep mask per pack) (`.npy`,
   memory-mapped). Every
   key includes the sha256 of the loader's code and the numpy version, so files from other code are never read. A
   marker is tied to the shard file's path, size, mtime, ctime and inode, so any rewrite is checked again. A cached
@@ -169,8 +260,9 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 
 ## 7. Tests
 
-`correctness/test_mixture_loader.py`, `test_mixture_determinism.py`, `test_mixture_cli.py` (synthetic shards, CPU,
-about 10 s). Random access to a batch from a fresh loader replays the plan from batch 0 (about 2 ms per batch);
+`correctness/test_mixture_loader.py`, `test_mixture_dictionary_pin.py` (dictionary and encoder pins), `test_mixture_byte_table.py` (plain byte table tied to the dictionary), `test_mixture_determinism.py`, `test_mixture_cli.py`, `test_mixture_prefetch.py`
+(prefetch, worker errors, per-rank log hashes on 2 gloo processes), `test_mixture_droplist.py` (needs pyarrow)
+(synthetic shards, CPU, about 20 s). Random access to a batch from a fresh loader replays the plan from batch 0 (about 2 ms per batch);
 training resumes from the state and does not replay.
 
 ## 8. Token Superposition Training (TST): what it needs from the loader
@@ -242,3 +334,49 @@ stage may be added on resume); the growth stages themselves are not defined yet 
 | Loader time per global batch | measured | 2-5 ms (layout and rows), CPU |
 
 GPU memory and step time per stage belong to the training arm (G5 / G6 timing), not the loader.
+
+## 10. Per-document drop list (readiness task R1)
+
+The loader can leave out single documents named by Team 1's dedup drop list, without new shards
+(`dataio/mixture/droplist.py`). The input is `drop_list.csv` from `global_dedup.py` (#1298); the older
+`remove_list.csv` from `dedup.py` also works, since both start with pack_id, split, part, row_in_part, doc_id. Of
+the other columns, only `reason` (H1 exact, H2 near, licence) is read, and counted in the log (`rows_by_reason`).
+
+```yaml
+drop_list:
+  file: ../../../01-data-a/dedup/out/drop_list.csv   # global_dedup.py output (or dedup.py's remove_list.csv)
+  unmatched: error                                   # error (default) | warn
+```
+
+First real run (TSAI): `unmatched: warn`, since some rows of the real list will match no shard document; the count
+is in the log header (`unmatched`, per pack) and in a start-up note. Production shards ship `docs.parquet`.
+
+- **Match.** A row names a document by (pack_id, split, part, doc_id). Each shard's `docs.parquet` (manifest
+  `sample_metadata_uri`, sha256 checked against `sample_metadata_sha256`) gives `doc_id` and `input_part`
+  (`<split>/<part>`) per document, in shard order. `row_in_part` does not locate the document (it counts rows of
+  the cleaned part, a shard's `input_row` rows of the final part, after F2); it only counts copies.
+- **Copies.** Team 1's doc_id is sha256(original text)[:16], so documents of one part with one doc_id are copies of
+  one text. When a part holds d copies and the list names r of them (r distinct `row_in_part` values), the first
+  min(r, d) in shard order are dropped and the rest kept (`copies_kept`): the text read is the same whichever
+  copies go, and the copy the dedup kept stays. r > d leaves r - d rows `unmatched`. Only a 64-bit doc_id
+  collision between two different texts of one part would drop the wrong text.
+- **Effect.** Matched documents are removed from the pack's doc table at start-up, before shares, doc orders and
+  caps are computed: they are never read, and supply, passes and caps count only what is kept. The sha256 of each
+  pack's keep mask goes into `config_sha256` (`drop_list_sha256`; no code hash in it), so a resume that would keep
+  other documents is refused; a list that drops nothing (for example, only packs not in this run) leaves the
+  fingerprint and batches unchanged.
+- **Counts.** The log header's `drop_list` gives rows, documents and tokens dropped per pack, rows for packs not in
+  the run (`not_in_shards`) or for another split (`other_split`: pipeline `heldout` is shard split `validation`),
+  `unmatched` and `copies_kept`.
+- **Refused:** a listed pack whose shard has no `docs.parquet` (or one whose sha256 differs, or with a document
+  that has no `doc_id` or `input_part`), a list without the four columns, an empty or unknown `drop_list` block,
+  rows of the run's packs and split that match no document (unless `unmatched: warn`), and a list that removes
+  every document of a pack.
+- **Cost.** Only packs with rows are read, two parquet columns per shard, matched in pyarrow (one lookup set per
+  part). Measured on a laptop CPU: 5M documents with 1M rows in about 3 s, with 5k rows (0.1%, Team 1's dedup rate)
+  in 0.7 s. With `index_cache_dir`: the keep mask per pack is saved once (`drops/`), keyed by the doc table, each
+  shard's `docs.parquet` (manifest sha256, else file size and times) and the pack's rows, so a rewritten
+  `docs.parquet` is read again; the kept-document tables are saved in `tables/` and memory-mapped (shared by the
+  ranks of a node, as the base tables are), keyed by the keep mask, and so are the epoch orders made from them. A
+  cached start equals a fresh one (randomised check in `test_mixture_droplist.py`).
+- **Needs** pyarrow, imported only when `drop_list` is set.

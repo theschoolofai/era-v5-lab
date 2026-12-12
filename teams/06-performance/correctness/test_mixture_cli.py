@@ -52,9 +52,29 @@ def test_actions_run_on_a_shard_folder(tmp_path, capsys):
     assert cli.main(["same"] + args) == 0
     out = capsys.readouterr().out
     assert out.count("PASS") >= 4 and "FAIL" not in out
+    assert cli.main(["caps", "--total-batches", "5"] + args) == 0
+    assert "PASS 5 batches" in capsys.readouterr().out
+    assert cli.main(["caps", "--total-batches", "10000000"] + args) == 1          # max_source_passes 3 stops it
+    out = capsys.readouterr().out
+    assert "FAIL 10000000 batches: a cap stops the run at batch" in out and "at 3 passes" in out
+    assert cli.main(["caps"] + args) == 2                                      # no --total-batches, none in config
+    assert "caps needs a batch count" in capsys.readouterr().err
 
 
-def format_pieces(doc, seq_len, lengths, bos=130725, eos=130822):
+def test_shape_override_drops_bounds(tmp_path, capsys):
+    """Bounds are measured at the config's batch shape: --seq-len / --rows drop them, with a note."""
+    c = Corpus(tmp_path / "c")
+    base = _base(tmp_path)
+    base.write_text(yaml.safe_dump(yaml.safe_load(base.read_text())
+                                   | {"bounds": {"on_violation": "error", "lanes": {}, "always_on": {}}}))
+    args = ["--data", str(c.root), "--weights", str(_weights(c, tmp_path)), "--config", str(base),
+            "--work", str(tmp_path / "work")]
+    assert cli.main(["show", "--seq-len", "32"] + args) == 0
+    assert "note: bounds dropped" in capsys.readouterr().out
+    assert "bounds" not in yaml.safe_load((tmp_path / "work" / "config.yaml").read_text())
+
+
+def format_pieces(doc, seq_len, lengths, bos=130822, eos=130822):
     """#890's piece rule for one stored doc (tokens end with EOS), written from Team 5's note (section 2)."""
     doc = [int(t) for t in doc]
     return [{"input_ids": [bos if s == 0 else doc[s - 1]] + doc[s:s + seq_len][:-1],
@@ -81,3 +101,34 @@ def test_pieces_dump_matches_the_890_rule(tmp_path, sid, pack, first):
         mine = sorted((p for p in got if p["doc"] == d), key=lambda p: p["piece"])
         want = format_pieces(docs[d], 16, lengths)
         assert [{k: p[k] for k in want[0]} for p in mine] == want, d
+
+
+def _ns(base, weights, work_data):
+    import types
+    return types.SimpleNamespace(config=str(base), data=str(work_data), fix_lanes=None, weights=str(weights),
+                                 allow_missing=False, seq_len=None, rows=None)
+
+
+def test_v2_ld006_the_final_dictionary_byte_table_mapping_is_resolved_not_stringified(tmp_path):
+    """V2-LD-006: byte_table {folder, sha256, dictionary_manifest} stays a mapping with its paths resolved against the config file; a legacy .npz path
+    stays a path; a malformed mapping is refused."""
+    c = Corpus(tmp_path / "c")
+    w = _weights(c, tmp_path)
+    cfg = yaml.safe_load(_base(tmp_path).read_text())
+    cfg["byte_table"] = {"folder": "bytes_dir", "sha256": "a" * 64, "dictionary_manifest": "dict/MANIFEST.json"}
+    base = tmp_path / "plain.yaml"
+    base.write_text(yaml.safe_dump(cfg))
+    work = tmp_path / "work1"
+    work.mkdir()
+    out = yaml.safe_load(cli.build_config(_ns(base, w, c.root), work).read_text())["byte_table"]
+    assert out == {"folder": str(tmp_path / "bytes_dir"), "sha256": "a" * 64, "dictionary_manifest": str(tmp_path / "dict" / "MANIFEST.json")}
+    cfg["byte_table"] = {"folder": "bytes_dir", "sha256": "a" * 64}
+    base.write_text(yaml.safe_dump(cfg))
+    with pytest.raises(SystemExit, match="needs folder, sha256 and dictionary_manifest"):
+        cli.build_config(_ns(base, w, c.root), work)
+    legacy = tmp_path / "legacy.yaml"
+    legacy.write_text(_base(tmp_path).read_text())
+    work2 = tmp_path / "work2"
+    work2.mkdir()
+    got = yaml.safe_load(cli.build_config(_ns(legacy, w, c.root), work2).read_text())["byte_table"]
+    assert got == str(tmp_path / "c" / "bytes.npz")

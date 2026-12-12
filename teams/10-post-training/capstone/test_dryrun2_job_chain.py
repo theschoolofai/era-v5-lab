@@ -22,8 +22,7 @@ HERE = Path(__file__).resolve().parent
 JOBS = HERE.parent / "jobs"
 sys.path.insert(0, str(HERE))
 
-STUB = r'''#!__PY__
-import json, os, sys
+STUB = r'''import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
 if args[0] == "-":  # the chain's own inline arm check
@@ -57,17 +56,22 @@ elif name == "forget_bpb_kept.py":
 
 def _chain(tmp_path, extra, arms="full lora dt", **env):
     stub = tmp_path / "python"
-    stub.write_text(STUB.replace("__PY__", sys.executable))
+    script = stub.with_suffix(".py")
+    script.write_text(STUB)
+    # A shebang cannot reliably address a virtualenv path containing spaces.
+    stub.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n')
     stub.chmod(0o755)
     (tmp_path / "t5").mkdir()
     for n in ("manifest.json", "checkpoint.pt"):
         (tmp_path / "t5" / n).write_text("{}")
     full = {**os.environ, "G5": str(HERE.parents[2]), "T5_OUT": "t5", "TOKENIZER": "tok", "TABLE": "table",
-            "HELDOUT": "held.jsonl", "HELDOUT_SOURCES": "src.jsonl", "WORK": "work/", "PY": str(stub), "DEVICE": "cpu",
+            "HELDOUT": "held.jsonl", "HELDOUT_SOURCES": "src.jsonl", "EVAL_BATCH_TOKENS": "64", "WORK": "work/", "PY": str(stub), "DEVICE": "cpu",
             "CALLS": str(tmp_path / "calls"), "ARMS_DONE": arms, **env}
     r = subprocess.run(["bash", str(HERE / "dryrun2_job_chain.sh"), "--", *extra, "--out", "out/"], cwd=tmp_path,
                        env=full, capture_output=True, text=True)
-    calls = [json.loads(x) for x in (tmp_path / "calls").read_text().splitlines()]
+    call_log = tmp_path / "calls"
+    assert call_log.is_file(), r.stdout + r.stderr
+    calls = [json.loads(x) for x in call_log.read_text().splitlines()]
     return r, [c for c in calls if c[0] == "forget_bpb_kept.py"]
 
 
@@ -82,8 +86,8 @@ def test_the_chain_measures_the_base_and_every_kept_arm_after_the_wrapper(tmp_pa
     a = forget[0]
     assert [a[i + 1] for i, x in enumerate(a) if x == "--kept"] == [f"keep_t7//g10-dr2-{n}" for n in ("full", "lora", "dt")]
     for flag, value in (("--adapter-config", "out//adapter.yaml"), ("--heldout", "held.jsonl"),
-                        ("--heldout-sources", "src.jsonl"), ("--dtype", "auto"), ("--device", "cpu"),
-                        ("--out-dir", "out//forget")):
+                        ("--heldout-sources", "src.jsonl"), ("--eval-batch-tokens", "64"), ("--dtype", "auto"),
+                        ("--device", "cpu"), ("--out-dir", "out//forget")):
         assert a[a.index(flag) + 1] == value
 
 
@@ -138,7 +142,9 @@ def test_the_comparison_command_parses_and_keeps_all_three_arms():
     import dryrun2_dt_compare as dc  # noqa: PLC0415
     words = _command("2026-11-26-g10-dryrun2-dt-vs-fft.md")
     rest = words[words.index("--") + 1:]
-    a = dc.parse_args(["--g5-root", "g", "--run-folder", "r", "--tokenizer", "t", "--byte-table", "b", *rest])
+    # The chain injects --eval-batch-tokens itself (#1535); job recipe keeps EVAL_BATCH_TOKENS in the env.
+    a = dc.parse_args(["--g5-root", "g", "--run-folder", "r", "--tokenizer", "t", "--byte-table", "b",
+                       "--eval-batch-tokens", "4096", *rest])
     assert a.slice_arm == "a4" and a.keep_weights_arms == "full,lora,dt" and str(a.keep_weights_dir) == "keep_t7"
     assert str(a.keep_canary_state_dir) == "keep_canary" and len(a.packs) == 4 and not a.no_pack_check
 

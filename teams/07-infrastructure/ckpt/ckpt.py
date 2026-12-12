@@ -30,6 +30,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import pickle
 import platform
 import random
@@ -38,6 +39,7 @@ import struct
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 import warnings
 from functools import lru_cache
@@ -106,6 +108,16 @@ class FrozenChangedError(CheckpointError):
 class DataManifestError(CheckpointError):
     """The data loader's shard list (manifest sha) differs from the one the checkpoint was trained on. Resuming
     would continue on other data without anyone noticing: hold the job."""
+
+
+class PinMissingError(EnvMismatchError):
+    """Production run (V5_PRODUCTION=1) with the tokenizer or dictionary hash unset. Saving or restoring
+    would record or accept a checkpoint whose tokenizer cannot be checked later (TSAI, 6 Dec)."""
+
+
+class PinFormatError(EnvMismatchError):
+    """Production run (V5_PRODUCTION=1) with a tokenizer or dictionary hash that is not a full sha256
+    (64 lowercase hex characters), e.g. the 8-character short form (TSAI on #1524)."""
 
 
 class FencedError(CheckpointError):
@@ -207,6 +219,24 @@ def flatten(sd, prefix: str = "") -> dict:
 
 def tensor_items(sd) -> list:
     return sorted((k, v) for k, v in flatten(sd).items() if isinstance(v, torch.Tensor))
+
+
+def load_optim_state(model, optim, osd, strict):
+    """set_optimizer_state_dict that also works when some trainable parameters have no state in `osd` (recorded as
+    never updated; under ZeRO-1, owned by another rank). torch 2.9.1 indexes the state of every trainable parameter
+    (KeyError); 2.14 skips a missing one. Those parameters are hidden (requires_grad off) for the call only, so both
+    versions load the same thing."""
+    state = osd.get("state") or {}
+    from torch.distributed.checkpoint.state_dict import _get_fqns   # DDP/compile wrappers: "module.x" -> "x", the state's keys
+    hidden = [] if strict else [p for n, p in model.named_parameters()
+                                if p.requires_grad and not (_get_fqns(model, n) & state.keys())]
+    for p in hidden:
+        p.requires_grad_(False)
+    try:
+        set_optimizer_state_dict(model, optim, osd, options=StateDictOptions(strict=strict))
+    finally:
+        for p in hidden:
+            p.requires_grad_(True)
 
 
 def own_cpu_copies(obj):
@@ -431,6 +461,9 @@ def env_manifest(config_path: str = None, code_paths=()) -> dict:
         if torch.cuda.is_available() and torch.distributed.is_available() and torch.distributed.is_nccl_available()
         else "none",  # CUDA also exists on single-process Windows builds without NCCL.
         "tokenizer_sha": os.environ.get("TOKENIZER_SHA", "unknown"),
+        # The supertokenizer dictionary on top of the base tokenizer (Lab 6): a second file, so a second hash.
+        # "none" = no dictionary (base tokenizer only), and the value read for manifests written before it.
+        "dictionary_sha": os.environ.get("DICTIONARY_SHA", "none"),
         "config_sha256": sha256_file(config_path) if config_path and os.path.exists(config_path) else "none",
         # Found in the Docker test: OMP_NUM_THREADS changes the last bits of the loss on CPU even with
         # torch.set_num_threads(1). Thread count is part of the environment for a bit-equal resume.
@@ -444,10 +477,29 @@ def env_manifest(config_path: str = None, code_paths=()) -> dict:
 
 # Fields that must match to resume. A change in any of them changes the numbers training produces.
 # git_sha is not here (issue #298): a docs-only commit must not hold the run; code_sha256 checks the code itself.
-ENV_MUST_MATCH = ("image_digest", "torch", "cuda", "nccl", "config_sha256", "tokenizer_sha", "code_sha256",
-                  "omp_num_threads", "embedding_policy_id")
+ENV_MUST_MATCH = ("image_digest", "torch", "cuda", "nccl", "config_sha256", "tokenizer_sha", "dictionary_sha",
+                  "code_sha256", "omp_num_threads", "embedding_policy_id")
 # What a field means in a manifest written before the field existed.
-ENV_DEFAULTS = {"embedding_policy_id": "none"}
+ENV_DEFAULTS = {"embedding_policy_id": "none", "dictionary_sha": "none"}
+# Values that mean "not set". A production run (V5_PRODUCTION=1) refuses to save or restore with them.
+PIN_UNSET = {"tokenizer_sha": ("unknown", ""), "dictionary_sha": ("none", "")}
+# A full sha256 as hashlib.sha256().hexdigest() writes it.
+PIN_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def check_pins(env: dict) -> None:
+    """In production, refuse an unset tokenizer or dictionary hash (TSAI, 6 Dec). Tests and labs leave
+    V5_PRODUCTION unset, so their defaults still work."""
+    if os.environ.get("V5_PRODUCTION") != "1":
+        return
+    unset = [k for k, bad in PIN_UNSET.items() if env.get(k, "") in bad]
+    if unset:
+        raise PinMissingError(f"production run with unset hashes: {unset}; set TOKENIZER_SHA and "
+                              f"DICTIONARY_SHA to the pinned sha256 values")
+    bad = [k for k in PIN_UNSET if not PIN_SHA256.fullmatch(env.get(k, ""))]
+    if bad:
+        raise PinFormatError(f"production run with hashes that are not a full sha256 (64 lowercase hex "
+                             f"characters): {bad}; use the full pinned value, not a short form")
 # Fields not checked against a manifest written before they existed (we cannot know the old value).
 ENV_NOT_CHECKED_IF_MISSING = ("code_sha256",)
 
@@ -541,6 +593,8 @@ class Checkpointer:
         self.verify_mode = verify_mode or os.environ.get("V5_VERIFY_MODE", "full")
         # async (default where torch has it): the stall is only the GPU -> host copy (ADR 0001 §2)
         self.async_save = hasattr(dcp, "async_save") and os.environ.get("V5_ASYNC_SAVE", "1") == "1"
+        # parallel save: threads per rank for the local DCP write, the upload and rank 0's verify (1 = serial)
+        self.save_threads = max(1, int(os.environ.get("V5_SAVE_THREADS", "8")))
         self._group = None
         self._thread = None
         self._ok = True
@@ -551,6 +605,7 @@ class Checkpointer:
         self.last_commit_time = None
         self.epoch = None        # this attempt's claim on latest.json (fencing); set by claim()
         self._ptr_ver = None     # version of latest.json this attempt last wrote (S3 ETag)
+        self._rollback = None    # latest.json's rollback record, carried into every commit (see restore)
         self.fenced = False      # rank 0: a commit was refused because a newer attempt took over
         self._frozen_ref = None  # frozen fingerprints of the last restore or save, for the check at save
         os.makedirs(self.local_run, exist_ok=True)
@@ -619,6 +674,7 @@ class Checkpointer:
         """Blocking part of a save (the stall). The upload and commit run in a background thread.
         Returns False if the save was skipped (no disk space). Raises NonFiniteError on NaN/Inf."""
         t = Timer()
+        check_pins(env_manifest(self.config_path, self.code_paths))
         self.claim()             # a no-op after restore(); a save without a restore claims here
         if rank() == 0:
             emit("checkpoint.started", step=step, reason=reason, branch=self.branch)
@@ -660,10 +716,12 @@ class Checkpointer:
         # the files from a background thread on its own gloo group (so it never shares NCCL with training).
         # It does not copy tensors that are already on the CPU, so we do (own_cpu_copies, test T27).
         fut = None
+        # thread_count > 1 splits this rank's state into that many __<rank>_<i>.distcp files written at once
+        writer = dcp.FileSystemWriter(local_dir, thread_count=self.save_threads)
         if self.async_save:
-            fut = dcp.async_save(own_cpu_copies(state), checkpoint_id=local_dir, process_group=self._save_group())
+            fut = dcp.async_save(own_cpu_copies(state), storage_writer=writer, process_group=self._save_group())
         else:
-            dcp.save(state, checkpoint_id=local_dir)
+            dcp.save(state, storage_writer=writer)
         extra = {"step": step, "tokens": tokens, "world_size": world(), "rank": rank(),
                  "rng": rng_capture(), "loader": ld}
         with open(os.path.join(local_dir, f"extra_rank{rank()}.json"), "w") as f:
@@ -718,14 +776,16 @@ class Checkpointer:
                 fut.result()  # the async DCP write to this node's disk has finished (raises if it failed)
             write_s = tw.s()
             tu = Timer()
-            sums, nbytes = {}, 0
             delay = drill_value("upload_delay_s")
-            for name in self._own_files(local_dir):
+
+            def put(name):
                 if delay:
                     time.sleep(delay)  # drill only: a slow upload, so a kill lands mid-save
-                sha, n = st.put_file(os.path.join(local_dir, name), f"{rel}/{name}")
-                sums[name] = {"sha256": sha, "bytes": n}
-                nbytes += n
+                return st.put_file(os.path.join(local_dir, name), f"{rel}/{name}")
+            names = self._own_files(local_dir)
+            with ThreadPoolExecutor(self.save_threads) as pool:      # any failed upload raises here
+                sums = {n: {"sha256": sha, "bytes": b} for n, (sha, b) in zip(names, pool.map(put, names))}
+            nbytes = sum(s["bytes"] for s in sums.values())
             self.last_rank_bytes = nbytes
             upload_s = tu.s()
             st.put_json(f"{rel}/sums_rank{rank()}.json", sums)
@@ -739,7 +799,9 @@ class Checkpointer:
                     raise UploadTimeout(f"rank {r} did not finish its upload in time")
                 files.update(st.get_json(key))
             tv = Timer()
-            bad = [n for n, s in files.items() if st.sha256(f"{rel}/{n}", self.verify_mode) != s["sha256"]]
+            with ThreadPoolExecutor(self.save_threads) as pool:
+                got = list(pool.map(lambda n: st.sha256(f"{rel}/{n}", self.verify_mode), files))
+            bad = [n for n, g in zip(files, got) if g != files[n]["sha256"]]
             if bad:
                 raise IntegrityError(f"checksum mismatch after upload: {bad}")
             verify_s = tv.s()
@@ -754,7 +816,8 @@ class Checkpointer:
             try:
                 self._ptr_ver = st.put_json_if("latest.json", {
                     "step": step, "branch": self.branch, "path": rel, "epoch": self.epoch,
-                    "job": os.environ.get("SLURM_JOB_ID"), "host": platform.node()}, self._ptr_ver)
+                    "job": os.environ.get("SLURM_JOB_ID"), "host": platform.node(),
+                    **({"rollback": self._rollback} if self._rollback else {})}, self._ptr_ver)
             except Conflict:
                 now = st.get_json_ver("latest.json")[0] or {}
                 raise FencedError(f"step {step} not committed: attempt epoch {now.get('epoch')} (job "
@@ -813,19 +876,41 @@ class Checkpointer:
             return []
         return [json.loads(line) for line in self.store.get_text("commits.jsonl").splitlines() if line.strip()]
 
-    def candidates(self, from_step: int = None) -> list:
+    def _latest(self):
+        return self.store.get_json("latest.json") if self.store.exists("latest.json") else None
+
+    def candidates(self, from_step: int = None, latest=None) -> list:
         """The commits restore may try, newest first. The rule is ckpt/candidates.py, shared with start-mode."""
         commits = self.commits()
-        latest = None
-        if from_step is None and self.store.exists("latest.json"):
-            latest = self.store.get_json("latest.json")
+        if from_step is not None:
+            latest = None
+        elif latest is None:
+            latest = self._latest()
         return pick_candidates(commits, latest, from_step)
 
     def restore(self, model, optim, loader, probe_fn, from_step: int = None, skip: int = 0,
                 new_branch: str = None, allow_env_change: bool = False):
-        """Load the newest good checkpoint. Returns a dict about the restore, or None for a fresh start."""
+        """Load the newest good checkpoint. Returns a dict about the restore, or None for a fresh start.
+
+        Rollback (from_step): restores the newest commit at that step. Once every rank has restored it, rank 0
+        records the rollback in latest.json (the restored commit, the new branch and a "rollback" record),
+        written only if latest.json is still this attempt's claim. So an attempt that dies before its first
+        save is resumed from the rollback, not from the abandoned commits, and later fallbacks never return
+        to them (ckpt/candidates.py). Every later commit carries the record forward. The returned dict's
+        "rollback" is the active record (None if there is none) on every restore, identical on every rank.
+
+        Branch after a restore: new_branch when given, used exactly as given: no "-resharded-wN" suffix
+        even when the world size changed (Team 7 decision on #1694; the change stays visible in restore.done
+        as resharded, saved_world and world, and in each new commit's world_size). Otherwise the branch in
+        latest.json when restoring what latest.json points to, the rollback branch when falling back to the
+        source branch of a recorded rollback, else the commit's own branch; "-resharded-wN" is added to these
+        when the world size changed.
+        """
+        check_pins(env_manifest(self.config_path, self.code_paths))  # before the claim: a refusal changes nothing
         self.claim()             # before reading anything: from here on an older attempt cannot commit
-        cands = self.candidates(from_step)
+        latest = None if from_step is not None else broadcast_obj(self._latest())  # one reading for all ranks
+        rollback = (latest or {}).get("rollback") if from_step is None else None
+        cands = self.candidates(from_step, latest=latest)
         if not cands:
             if from_step is not None:
                 raise CheckpointError(f"no committed checkpoint at step {from_step}")
@@ -836,11 +921,21 @@ class Checkpointer:
                 info = self._restore_one(c, model, optim, loader, probe_fn, skip, allow_env_change)
                 if new_branch:
                     self.branch = new_branch
-                    info["branch"] = new_branch
-                elif info["resharded"]:
-                    self.branch = f"{c['branch']}-resharded-w{world()}"
                 else:
-                    self.branch = c["branch"]
+                    if latest is not None and c is latest:
+                        base = latest["branch"]          # e.g. rollback-<id> before its first commit
+                    elif rollback and int(c.get("epoch") or 0) < int(rollback["epoch"]):
+                        base = rollback["branch"]        # a fallback to the source branch stays on the rollback
+                    else:
+                        base = c["branch"]
+                    self.branch = f"{base}-resharded-w{world()}" if info["resharded"] else base
+                info["branch"] = self.branch
+                self._rollback = rollback
+                if from_step is not None:
+                    self._record_rollback(c)
+                # The active rollback record (None if none), on every restore and the same on every rank:
+                # an explicit rollback, the ordinary resume after it and any fallback (Team 5 on #1744).
+                info["rollback"] = dict(self._rollback) if self._rollback else None
                 if rank() == 0:
                     emit("restore.done", **info)
                 return info
@@ -853,6 +948,33 @@ class Checkpointer:
                     raise
         raise CheckpointError(f"no usable checkpoint: every committed checkpoint failed its checks ({len(cands)} "
                               f"tried); last: {last}")
+
+    def _record_rollback(self, c: dict):
+        """Point latest.json at the restored commit, with this attempt's branch and a rollback record. Called on
+        every rank after the restore: all_true waits until every rank got here, then rank 0 writes, only if
+        latest.json is still the version this attempt's claim wrote. A newer attempt's claim wins: FencedError."""
+        all_true(True)
+        record = broadcast_obj({"from_step": c["step"], "source_branch": c["branch"], "source_path": c["path"],
+                                "branch": self.branch, "epoch": self.epoch, "at": time.time()})
+        err = None
+        if rank() == 0:
+            st = self.store
+            try:
+                self._ptr_ver = st.put_json_if("latest.json", {
+                    "step": c["step"], "branch": self.branch, "path": c["path"], "epoch": self.epoch,
+                    "job": os.environ.get("SLURM_JOB_ID"), "host": platform.node(), "rollback": record},
+                    self._ptr_ver)
+                emit("checkpoint.rollback_recorded", **record)
+            except Conflict:
+                now = st.get_json_ver("latest.json")[0] or {}
+                err = (f"rollback to step {c['step']} not recorded: attempt epoch {now.get('epoch')} owns the "
+                       f"run, this attempt is epoch {self.epoch}")
+                emit("checkpoint.fenced", phase="rollback", epoch=self.epoch, detail=err)
+        err = broadcast_obj(err)
+        if err:
+            self.fenced = True
+            raise FencedError(err)
+        self._rollback = record
 
     def _restore_one(self, c, model, optim, loader, probe_fn, skip, allow_env_change) -> dict:
         t = Timer()
@@ -934,11 +1056,11 @@ class Checkpointer:
         # without state; the key check above has already matched every other name, shape and dtype exactly.
         set_model_state_dict(model, target["model"], options=StateDictOptions(strict=True))
         try:
-            set_optimizer_state_dict(model, optim, target["optim"], options=StateDictOptions(strict=not absent))
+            load_optim_state(model, optim, target["optim"], strict=not absent)
         except KeyError as e:
-            # torch before 2.14 cannot load a checkpoint with a parameter that has no optimizer state (G10 on
-            # saitej123/era-v5-lab#221; 2.7.1 and 2.8.0). Without this a trainer that catches only our errors
-            # exits 1, and the supervisor retries it as a crash.
+            # load_optim_state covers the known case (torch 2.9.1). Any other KeyError from torch (G10 on
+            # saitej123/era-v5-lab#221 hit one on 2.7.1 and 2.8.0) becomes StrictLoadError: without this a trainer
+            # that catches only our errors exits 1, and the supervisor retries it as a crash.
             raise StrictLoadError(f"strict load failed: torch {torch.__version__} cannot load optimizer state "
                                   f"with parameters never updated={sorted(absent)} (KeyError {e}); "
                                   f"restore on the lab's torch (2.14.1)") from e

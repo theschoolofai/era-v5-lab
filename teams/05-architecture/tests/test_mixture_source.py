@@ -182,7 +182,7 @@ class TrainerTests(unittest.TestCase):
             leak.write_text(json.dumps(leak_summary(heldout=val.read_bytes())), encoding="utf8")
             common = [
                 "train_week2.py", "--config", "fixture.yaml", "--tokenizer", "fixture.json",
-                "--byte-table", "fixture.npz", "--mixture-config", "mixture.yaml", "--heldout-data", str(val),
+                "--byte-table", "fixture.npz", "--mixture-config", "mixture.yaml", "--heldout-data", str(val), "--eval-batch-tokens", "64",
                 "--leak-check", str(leak), "--smoke", "--smoke-steps", "6", "--smoke-batch-size", "2",
             ]
             committed = ["--checkpoint-store", str(root / "store"), "--run-id", "mix"]
@@ -226,7 +226,7 @@ class TrainerTests(unittest.TestCase):
             bytes=byte_rows, lengths=np.ones(len(byte_rows), dtype=np.int16), pos_dim=byte_rows.shape[1],
             bos_id=BOS, pad_id=PAD, encode=lambda text: [2], identity=lambda: {}, normalize_input=False,
         )
-        base = ["t", "--config", "c", "--tokenizer", "t", "--byte-table", "b", "--heldout-data", "h", "--out", "o",
+        base = ["t", "--config", "c", "--tokenizer", "t", "--byte-table", "b", "--heldout-data", "h", "--eval-batch-tokens", "64", "--out", "o",
                 "--smoke"]
         with (
             patch.object(sys, "argv", base + ["--mixture-config", "m"]),
@@ -306,7 +306,7 @@ class LeakCheckTests(unittest.TestCase):
             bad.write_text(json.dumps(leak_summary(passed=False, pairs=1, heldout=held.read_bytes())), encoding="utf8")
             shards_only = Path(temp) / "validation_shards_only.json"     # passes, but not on the file the run scores
             shards_only.write_text(json.dumps(leak_summary()), encoding="utf8")
-            base = ["t", "--config", "c", "--tokenizer", "t", "--byte-table", "b", "--heldout-data", str(held),
+            base = ["t", "--config", "c", "--tokenizer", "t", "--byte-table", "b", "--heldout-data", str(held), "--eval-batch-tokens", "64",
                     "--out", "o", "--smoke", "--mixture-config", "m"]
             for extra, words in (([], "needs --leak-check"), (["--leak-check", str(bad)], "did not pass"),
                                  (["--leak-check", str(shards_only)], "does not cover the held-out file this run")):
@@ -321,6 +321,40 @@ class LeakCheckTests(unittest.TestCase):
                     train_week2.main()
                 self.assertEqual(failure.exception.code, 2)
                 self.assertIn(words, err.getvalue())
+
+    def test_v7_a_loader_pad_id_that_differs_from_the_trainers_is_refused_at_start(self):
+        cfg, byte_rows, _ = fixture()
+        cfg["model"].update(ke_max_pos=byte_rows.shape[1], mtp_weight=0.0)
+        cfg["run"]["pack"] = True
+        artifacts = SimpleNamespace(
+            bytes=byte_rows, lengths=np.ones(len(byte_rows), dtype=np.int16), pos_dim=byte_rows.shape[1],
+            bos_id=BOS, pad_id=PAD, encode=lambda text: [2], identity=lambda: {}, normalize_input=False,
+        )
+
+        class OtherPad(StandInLoader):
+            pad = PAD + 1                    # the loader pads with another id than the trainer's artifacts
+        with TemporaryDirectory() as temp:
+            held = Path(temp) / "heldout_v1.jsonl"
+            held.write_text('{"text":"bbbb"}\n', encoding="utf8")
+            base = ["t", "--config", "c", "--tokenizer", "t", "--byte-table", "b", "--heldout-data", str(held), "--eval-batch-tokens", "64",
+                    "--out", "o", "--smoke", "--mixture-config", "m"]
+            with (
+                patch.object(sys, "argv", base),
+                patch.object(train_week2, "load_runtime", return_value=cfg),
+                patch.object(train_week2, "Artifacts", return_value=artifacts),
+                patch.object(mixture_source, "load_loader", side_effect=lambda path, **kw: OtherPad(1, 8)),
+                patch("sys.stderr", new_callable=io.StringIO) as err,
+                self.assertRaises(SystemExit) as failure,
+            ):
+                train_week2.main()
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn("pads rows with id", err.getvalue())
+
+    def test_v7_the_adapter_reports_the_loaders_pad_id(self):
+        class WithPad(StandInLoader):
+            pad = 7
+        self.assertEqual(mixture_source.MixtureStream(WithPad(1, 8), 1, 8).pad_id(), 7)
+        self.assertIsNone(mixture_source.MixtureStream(StandInLoader(1, 8), 1, 8).pad_id())
 
 
 @unittest.skipUnless(os.environ.get("G6_MIXTURE_CONFIG"), "set G6_MIXTURE_CONFIG to run on Team 6's real loader")

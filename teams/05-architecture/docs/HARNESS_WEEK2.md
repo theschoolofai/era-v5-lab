@@ -6,7 +6,7 @@ Input: arm setting `embedding: ke2`, implemented by the native G4 raw-byte-code 
 
 Output: dense untied `nn.Linear(d_model, vocab_size, bias=False)` only, per TSAI's 1 Nov decision. No KE-tied output code, output-head switch or EXP-5 remains. Input projection and output parameters are independent.
 
-`embedding`, `attn_impl`, `mtp`, `reversible`, `ce_impl` and `moe.dispatch` must come explicitly from the arm chain. The native harness does not load mutable G6 defaults. Unknown/unsupported settings fail. Muon is `optim.name: muon` (`harness/week2/optim.py`, Team 6's plain Muon): `muon_lr` for the 2D block matrices (attention, router, experts), `optim.lr` through AdamW for the embedding projection, output head and norm gains; the manifest records the split. Alternate attention is pending owner integration; no DDP/EP implementation is claimed.
+`embedding`, `attn_impl`, `mtp`, `reversible`, `ce_impl` and `moe.dispatch` must come explicitly from the arm chain. The native harness does not load mutable G6 defaults. Unknown/unsupported settings fail. With `optim.name: muon`, tensor shape selects the optimizer: every 2D parameter matrix, including embedding, output-head, attention, router and expert matrices, uses Muon with `muon_lr` and no weight decay; 0D and 1D parameters use AdamW with `optim.lr`, betas, epsilon and weight decay. The explicit `router_adamw_ablation` switch moves only router matrices to AdamW. `head_sgd` cannot be combined with Muon. In `manifest.json`, `optimizer.grouping` records the grouping rule and `optimizer.muon_parameters` / `optimizer.adamw_parameters` record the parameter counts. Alternate attention is pending owner integration; no DDP/EP implementation is claimed.
 
 PR #253 supplies test values: RoPE theta 10000, norm epsilon 1e-5, expert bias false and inactive MTP weight 0. These are test settings, not config-v1 decisions. Router bias_gamma 0 and rotary_fraction 1 are implementation limits, not selected experiment values. Smoke choices must not be copied into approved arms. Production runs require an agreement reference, scoring agreement and holdout provenance. G8 writer is optional follow-up integration, not a Monday submission blocker.
 
@@ -26,6 +26,17 @@ Default `--smoke` keeps the current arm/runtime model settings, including #253's
 Smoke mode still applies its requested step/shape/CPU-precision reductions and always labels outputs as smoke, ineligible for quality comparison. It does not grant approval or change `approval.status` / `evaluation.approved`. Non-smoke runs still require an explicit resolution and all existing approval/data/device checks.
 
 On Windows use explicit test filenames or unittest discovery if the shell does not expand wildcards. Data is materialized in RAM: start with bounded text slices.
+
+## A dictionary's plain byte table (final dictionary indic3, #1510)
+
+`Artifacts` also takes a folder holding a dictionary's plain byte table (`byte_table_lengths.u8`, `byte_table_bytes.bin`, `byte_table_offsets.u32`, as #1510's `package/export_byte_table.py` writes them). Two more inputs are then required, with no default: `duplicate_rows`, the dictionary's `duplicate_rows.tsv`, and `pos_dim`, the bytes per row of the head's table (Team 4's table uses 32).
+
+```python
+art = Artifacts(tokenizer_json, byte_table_folder, expected_tokenizer_sha=TOKENIZER_SHA256,
+                expected_vocab=ROWS, duplicate_rows=DUPLICATE_ROWS_TSV, pos_dim=POS_DIM)
+```
+
+The rows come from the byte table. The tokenizer.json is still checked: every id it holds must have the table's bytes, and the ids it does not hold must be exactly the rows `duplicate_rows.tsv` lists, since a tokenizer.json has one id per string (the final dictionary has 85,488 such rows, so its tokenizer.json holds 1,202,479 strings for 1,287,967 rows). `art.bytes` and `art.lengths` are the same `(V, pos_dim)` uint8 and int16 arrays as Team 4's `raw_table_P{pos_dim}.npz` of the same table, with the same content sha256. `identity()` names the table by the sha256 of its `byte_table.sha256` listing and adds `duplicate_rows_sha256`. `encode()` still uses the tokenizer.json, which encodes with p1536's merges: the dictionary's encoder, not that file, gives a text its production ids (#1510). The real files wait for the licence check; `tests/test_week2_artifacts_plain_table.py` runs on Team 4's stand-ins (#1515), the full size included.
 
 ## Evaluation and metrics
 

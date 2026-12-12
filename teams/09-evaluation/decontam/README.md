@@ -125,6 +125,29 @@ python teams/09-evaluation/decontam/canary_scan.py <dir>/<shard_id>.text.parquet
     G3 shares it on Kaggle.
   - The two have the same vocab (131,072), EOS (`<|endoftext|>` 130822) and 356 special tokens. Neither file is in the
     repo (8 MB).
+- **Final dictionary (main-run shards):** shards that Team 1's `shard_writer.py` writes in dictionary mode (indic3,
+  `v5p-top1m-indic3-forced6-2026-12-06`) hold ids up to 1,287,966, which no `tokenizer.json` decodes. Decode them
+  through the dictionary's plain byte table, with three flags given together (no default):
+
+  ```bash
+  python teams/09-evaluation/decontam/decode_shard.py <shards> --tokenizer <archive>/dictionary/tokenizer_p1536.json \
+      --out <dir> --byte-table <archive>/byte_table \
+      --byte-table-sha256 5e8ba0108010c3c75944ad357e0763da610daf3d7240885ed3a0f08db58b1edb \
+      --dictionary-sha256 12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584
+  ```
+
+  - `--byte-table-sha256` is the table's pin: the sha256 of its `byte_table.sha256`, which lists the three table files
+    by sha256 and gives the row count V. `--dictionary-sha256` is the dictionary's sha256: each shard's manifest
+    `dictionary_sha256` and its `.bin` header stamp (slots 3-10) must be this one. The two are different hashes.
+  - `--tokenizer` stays the frozen p1536 file (the archive ships it): the manifest's `tokenizer_sha256` names it, and its
+    special ids stay the special ids. The ids above 131,071 are ordinary; every id must be below V.
+  - A document is the table bytes of its ids (minus the final EOS) read as UTF-8; invalid UTF-8 fails the shard. When
+    `.docs.parquet` has `n_bytes`, each document's byte count must equal it.
+  - A shard that names a dictionary is refused without the flags, and a shard that names none is refused with them.
+  - Checked on the real indic3 table: all 131,072 p1536 rows are the p1536 tokenizer's bytes, and a synthetic shard
+    with ids from every range decodes and passes `check_shards.py` (set v3.2). A full-size synthetic shard (67M tokens,
+    781 MiB of text) took 44 s and 4.05 GiB. No main-run shard exists yet. Log:
+    [`logs/decode_shard_dictionary_cpu.log`](logs/decode_shard_dictionary_cpu.log).
 - **Checks before decoding** (the rules `shard_writer.py` asserts, so a shard with a bad structure is refused even when its
   manifest hashes match):
   - header (magic 20261025, version 2); file size = the manifest's `payload_bytes`;
@@ -161,7 +184,9 @@ python teams/09-evaluation/decontam/canary_scan.py <dir>/<shard_id>.text.parquet
   p1536 shard with C3, or the C3 shard with p1536, is refused on `tokenizer_sha256`.
 - **Tests:** `pytest teams/09-evaluation/decontam/tests/test_decode_shard.py -q` (toy shards, no tokenizer file needed).
   Set `ERA_SHARD`, `ERA_TOKENIZER` (the shard's frozen tokenizer; the old name `ERA_C3_TOKENIZER` also works) and
-  optionally `ERA_SHARD_CLEAN` to also test a real shard.
+  optionally `ERA_SHARD_CLEAN` to also test a real shard. Final dictionary:
+  `pytest teams/09-evaluation/decontam/tests/test_decode_shard_byte_table.py -q` (a toy byte table, no real file); set
+  `ERA_BYTE_TABLE`, `ERA_BYTE_TABLE_SHA256`, `ERA_DICTIONARY_SHA256` and `ERA_TOKENIZER` to also test the real table.
 
 ## Many shards in one command (`fetch_shards.py`, `check_shards.py`)
 
@@ -174,6 +199,10 @@ python teams/09-evaluation/decontam/fetch_shards.py shard_links.tsv --out <shard
 # 2. check (no network): on a job host use --work ./out
 python teams/09-evaluation/decontam/check_shards.py <shards> --tokenizer <p1536>/tokenizer.json --work <dir> \
     --compare teams/09-evaluation/results/decontam_shards.md
+# final-dictionary shards: the same three flags as decode_shard.py, and the pinned set v3.2
+python teams/09-evaluation/decontam/check_shards.py <shards> --tokenizer <archive>/dictionary/tokenizer_p1536.json \
+    --work <dir> --fingerprints teams/09-evaluation/fingerprints/v32 --expect-set-sha256 <v32 pin> \
+    --byte-table <archive>/byte_table --byte-table-sha256 <table pin> --dictionary-sha256 <dictionary sha256>
 ```
 
 `check_shards.py` runs the chain above on every shard in the folder: `decode_shard.py` → `decontam_check.py` (full
@@ -183,8 +212,10 @@ set) and `canary_scan.py`. It calls the three scripts unchanged, so the result i
   2.5 GB of memory). The biggest shards start first. A decoded shard is cut into parts of about `--part-tokens`
   tokens (default 16M, whole documents), and `decontam_check.py` runs on each part in its own process. Each document is
   checked alone, so the parts give the same result as one run; the flagged count is the sum over the parts.
+- **Final dictionary:** the three byte table flags are passed on to `decode_shard.py`; the table is checked against its
+  pin once before any shard, and each result records `dictionary_sha256` and `byte_table_sha256`.
 - **Resume:** each shard's result goes to `<work>/results/<shard_id>.json` only when all steps finish. A second run
-  skips those shards, unless the tokenizer, the fingerprint set (set_sha256), the check code (code_sha256: the
+  skips those shards, unless the tokenizer, the dictionary or byte table, the fingerprint set (set_sha256), the check code (code_sha256: the
   runner, the three scripts, the modules they import and the tokenizers version) or the manifest's payload changed
   (`--force` checks them again). A shard with a file missing fails and is named. A result with another set_sha256
   than the set of the run fails the run.
@@ -352,7 +383,7 @@ or redistribute it, and ask TSAI before quoting HellaSwag numbers in a release.*
 
 **MATH was added after the lead-8 list (#931)** asked for it. It matters beyond coverage: Team 1's reply #914 reports
 that `zwhe99/DeepMath-103K` contains MATH test items, and with MATH in the set that is now checkable. Measured
-(`tanmays369`, Apple M1 Pro, 32 GB, macOS 26.6.2, final, 29 Nov):
+(a 32 GB Apple-silicon laptop, macOS 26.6.2, final, 29 Nov):
 
 - **302 of the first 3,000 rows** in DeepMath's `train-0000-9` are flagged by the MATH fingerprint, against
   **2 of 3,000** in `train-0000-0`.
@@ -361,14 +392,14 @@ that `zwhe99/DeepMath-103K` contains MATH test items, and with MATH in the set t
   The whole-shard scan was not run, so the upper bound is unknown.
 
 The exact-copy count is measured independently by Team 10 and is **2,118 exact copies of MATH test items, all of
-them in shard 9 and none in the other nine** (G10, `saitej123/era-v5-lab#183`; that is the G10 licence PR in the
-lead's fork, not upstream `theschoolofai#183`, which is a tokenizer PR from 1 Nov). The two numbers measure different things, 2,118 is exact
+them in shard 9 and none in the other nine** (G10, PR #183 in the Team 10 lead's fork; that is the G10 licence PR,
+not upstream `theschoolofai#183`, which is a tokenizer PR from 1 Nov). The two numbers measure different things, 2,118 is exact
 text copies over every row of every shard, 302 is the fingerprint flagging a sample of one shard, so they should not
 be quoted as the same finding. This README does not claim the fingerprint "matches" the 2,118.
 
 ### Measured on v3
 
-All measurements below were run by `tanmays369` on an Apple M1 Pro, 32 GB, macOS 26.6.2 (25G83), Python 3.12.9,
+All measurements below were run on a 32 GB Apple-silicon laptop, macOS 26.6.2 (25G83), Python 3.12.9,
 and are **final** except where a row says otherwise.
 
 - **Recall**, real item text checked back (50 sampled per set): ARC-Challenge **94%**, MMLU-Pro / HumanEval / MBPP /
@@ -390,8 +421,8 @@ and are **final** except where a row says otherwise.
 ### False hits on the 38 sample packs, v2 against v3, same 19,000 documents
 
 Sample: 500 documents drawn at random (seed `20261129`) from `Part_1` of each of the 38 packs, **19,000 documents**
-in total, from 1,198,843 rows. `decontam_check.py --min-hits 1` (the default), full set, no `--exclude`. Run by
-`tanmays369`, Apple M1 Pro, 32 GB, macOS 26.6.2, Python 3.12.9, 29 Nov 2026. **Final.**
+in total, from 1,198,843 rows. `decontam_check.py --min-hits 1` (the default), full set, no `--exclude`. Run on
+a 32 GB Apple-silicon laptop, macOS 26.6.2, Python 3.12.9, 29 Nov 2026. **Final.**
 
 Source packs: Aneesha's raw week-2 packs (`Cap1-packs`), the same 38 packs the v2 baseline used.
 
@@ -431,7 +462,7 @@ is attributable to the set and not to the sample.
 ### False hits on the 38 packs, v2 vs v3 vs v3.1, same 19,000 documents
 
 The same sample the v2/v3 comparison used: 500 documents at random (seed `20261129`) from `Part_1` of each of the
-38 packs, 19,000 in total. Full set, `--min-hits 1`. `tanmays369`, Apple M1 Pro, 1 Dec 2026. Final.
+38 packs, 19,000 in total. Full set, `--min-hits 1`. Same laptop, 1 Dec 2026. Final.
 
 | | v2 `2826a3b8` | v3 `db85c9a0` | **v3.1 `454e129c`** |
 |---|---:|---:|---:|
@@ -463,6 +494,23 @@ Adding v3 must not change what an existing job checks. `fpset.VERSION` is the ne
 
 The corpus-v1 F2 step therefore stays on v2 until someone passes `--fingerprints .../v3` deliberately. A test
 (`test_v2_still_ships_and_resolves_to_g9_v2`) asserts v2 still ships, keeps its `set_sha256` and stays the default.
+
+### Pins and the production set (v3.2)
+
+`fpset.PINS` holds the `set_sha256` of every shipped set. `fpset.PRODUCTION_VERSION` is **v32**
+(`6d579bdf…`), the set for the F2 step of production training. `../fingerprints/V32_FROZEN.md` has the pin, the
+freeze rule and how to use it.
+
+| Tool | What it does with the pin |
+|---|---|
+| `verify_fpset.py [--version V \| --set DIR] [--expect-set-sha256 SHA]` | checks every file of a set against the pin without a load, one JSON line, exit 0 or 1 (v3.2: 0.15 s) |
+| `decontam_check.py`, `canary_scan.py`, `check_shards.py`, `check_jsonl.py` `--expect-set-sha256 SHA` | refuse a set with another `set_sha256` before they read a document (exit 2) |
+| `check_shards.py`, `check_jsonl.py` `--expect-set-sha256 SHA` | also check every file of the set (`verify_set`, +0.15 s) before the first decode, so a changed file stops the run at once, also when every shard is already done |
+| `canary_scan.py --expect-set-sha256 SHA` | also checks every file of the set (`verify_set`, +0.15 s), because `canaries.txt` and the manifests decide which canaries it loads |
+| `Fingerprints(folder, expect_sha256=SHA)` | refuses another set (with `verify=False`, only `SHA256SUMS` and `MANIFEST.json` are compared with the pin) |
+
+The pin must be the full sha256 (64 hex characters, capitals accepted). A short pin such as `6d579bdf` is a usage error
+(exit 2). The tests are in `tests/test_pin.py`.
 
 ## The fingerprint set (v2)
 

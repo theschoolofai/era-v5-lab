@@ -1,15 +1,16 @@
 #!/bin/bash
 # Design task 4 screen on a Kaggle notebook with two GPUs (Internet on). The whole notebook is one cell:
 #
-#   !git clone -q -b ke2-task4-arch49m https://github.com/dattatreyamanjunath/era-v5-lab.git /tmp/repo \
+#   !git clone -q <repository URL> /tmp/repo \
 #       && bash /tmp/repo/teams/04-ke2/src/arch49m/kaggle_screen.sh
 #
 # Run it with "Save Version > Save & Run All" so it keeps going without the browser (Kaggle stops a session at 12 h).
 # Steps: inputs (tokenizer, training text) -> 30-step timing of the fold and gather heads, one per GPU -> the head that
 # is at least 1.5x faster per step (fold, else gather) -> the screen queue on both GPUs, pulling new commits before each
 # launch so arms pushed later (n-gram, depth attention, MTP) join the queue. Everything lands in /kaggle/working.
-# Env: QUEUE (arm:seed,... ; default: every arm at 1234 then 1235), HEAD (skip the timing and use this head),
-# OUT (default /kaggle/working; on Colab e.g. /content/out), GPUS (default 0,1; on a one-GPU Colab: 0).
+# Env: EVAL_BATCH_TOKENS (required; train_week2 held-out scoring budget, no default),
+# QUEUE (arm:seed,... ; default: every arm at 1234 then 1235), HEAD (skip the timing and use this head),
+# OUT (default /kaggle/working; on Colab, any writable folder), GPUS (default 0,1; on a one-GPU Colab: 0).
 # On one GPU the two timing runs go one after the other.
 set -euo pipefail
 REPO=/tmp/repo
@@ -37,7 +38,8 @@ TRAIN=/tmp/train_public.jsonl
     --heldout-data teams/05-architecture/heldout_v1/data/heldout_v1.jsonl
 sha256sum "$TRAIN" | tee "$OUT/train_public.sha256"
 
-SCREEN="python teams/04-ke2/src/arch49m/screen_arch.py --train-data $TRAIN --tokenizer $TOK"
+: "${EVAL_BATCH_TOKENS:?set EVAL_BATCH_TOKENS (train_week2 held-out scoring budget; no default)}"
+SCREEN="python teams/04-ke2/src/arch49m/screen_arch.py --train-data $TRAIN --tokenizer $TOK --eval-batch-tokens $EVAL_BATCH_TOKENS"
 if [ -z "${HEAD:-}" ]; then
   echo "== timing: 30 steps of base with the fold head and with the gather head"
   if [ "$GPUS" = "0" ]; then

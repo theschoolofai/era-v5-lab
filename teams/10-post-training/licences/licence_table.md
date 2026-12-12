@@ -115,6 +115,8 @@ Three stages. Sets marked `excluded` stay in the table with the reason and are n
 | sft-code-swe-gym-trajectories | [SWE-Gym/OpenHands-SFT-Trajectories](https://huggingface.co/datasets/SWE-Gym/OpenHands-SFT-Trajectories) | Code / Python SWE | Claude 3.5 Sonnet (Anthropic, proprietary closed) and GPT-4o (OpenAI, closed) via OpenHands | mit (Hub tag; commercial use permitted per tag) | excluded |
 | sft-chat-nemotron-if-v1 | [nvidia/Nemotron-Instruction-Following-Chat-v1](https://huggingface.co/datasets/nvidia/Nemotron-Instruction-Following-Chat-v1) | English / Chat, instruction following, JSON | GPT-OSS-120B (Apache-2.0), Qwen3-235B-A22B-Thinking-2507 (Apache-2.0), Qwen3-235B-A22B-Instruct-2507 (Apache-2.0) for chat split; structured-outputs split has unknown generator (exclude structured-outputs split) | ODC-By-1.0 (chat); CC-BY-4.0 (structured outputs) | TSAI reserves |
 | sft-chat-nemotron-if-v2 | [nvidia/Nemotron-SFT-Instruction-Following-Chat-v2](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Instruction-Following-Chat-v2) | English / Chat, instruction following | Kimi-K2-Thinking (Modified MIT), GLM-4.6 (MIT), Qwen3-235B-A22B-Thinking-2507 (Apache-2.0), GPT-OSS-120b (Apache-2.0), Kimi-K2-Instruct-0905 (Modified MIT), Qwen3-235B-A22B-Instruct-2507 (Apache-2.0) | ODC-By (card does not specify version) | TSAI reserves |
+| sft-chat-nemotron-chat-v4 | [nvidia/Nemotron-SFT-Instruction-Following-Chat-v4](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Instruction-Following-Chat-v4) | English / Chat, multi-turn instruction following, response-length control | Kimi-K2.6, Gemma4-E4B-it, Qwen3.5-397B-A17B (card; no per-split mapping) | OpenMDW-1.1 (card); prompts derived from WildChat-1M (ODC-By v1.0) and LMArena human-preference data | TSAI reserves |
+| sft-agentic-when2call | [nvidia/When2Call](https://huggingface.co/datasets/nvidia/When2Call) | English / Tool-calling decisions (call, ask a follow-up, decline, no tool) | Not stated on the card (synthetic; generation scripts in the NVIDIA/When2Call GitHub repo) | CC-BY-4.0 (card) | TSAI reserves |
 | sft-science-nemotron-science-v2 | [nvidia/Nemotron-SFT-Science-v2](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Science-v2) | English / Physics, biology, chemistry | GPT-OSS (Apache-2.0), Kimi-K2-Instruct (Modified MIT), DeepSeek-V3.2 (MIT), DeepSeek-V4-Pro (MIT) | CC-BY-SA-4.0 (attribution and share-alike obligations) | allowed (CC-BY-SA, attribution needed) |
 | sft-safety-indicguard | [l3cube-pune/IndicGuard](https://huggingface.co/datasets/l3cube-pune/IndicGuard) | 10 Indic languages + English reference | Google Translate API (Google, closed) + unnamed LLMs (unknown generator) | CC-BY-4.0 | excluded |
 | sft-safety-nemotron-guard-v3 | [nvidia/Nemotron-Safety-Guard-Dataset-v3](https://huggingface.co/datasets/nvidia/Nemotron-Safety-Guard-Dataset-v3) | English, Hindi + 10 other languages | Mixtral-8x22B (Apache-2.0) and Mixtral-8x7B (Apache-2.0), but uses Google Translate (Google, closed) and Llama/Nemotron jury (Llama licence) | CC-BY-4.0 | excluded |
@@ -844,6 +846,28 @@ Eighty-eight sets in the two stage tables are `excluded` (62 in Stage 1, 26 in S
 - **Generator model:** Kimi-K2-Thinking, GLM-4.6, Qwen3-235B-A22B-Thinking-2507, GPT-OSS-120b, Kimi-K2-Instruct-0905, Qwen3-235B-A22B-Instruct-2507; no per-split model mapping
 - **Decision:** `TSAI reserves`
 - **Our opinion:** Training purpose: English instruction following and multi-turn chat with or without reasoning. Generator: the six Kimi, GLM-4.6, Qwen3 and GPT-OSS checkpoints listed above; the card gives no per-split mapping. Subset/source relationship: refreshed version of Nemotron-Instruction-Following-Chat-v1, with `reasoning_on` and `reasoning_off` splits; the card reports 1,998,568 examples, about 15 GB. Kolibri regenerates these seeds with GLM-5.2/GLM-5.3; its reasoning-off generation and long conversations describe a derived pool ([Kolibri report, section 3.1.1](https://aleph-alpha.com/downloads/tech-report.pdf)). Account for shared v1/v2 seeds when selecting the mix. TSAI decides use. Source check: 2026-11-01; [publisher card at revision 1a9454ed054b8544503ab8d8c0a519d141a44c5b](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Instruction-Following-Chat-v2/blob/1a9454ed054b8544503ab8d8c0a519d141a44c5b/README.md).
+
+
+### `sft-chat-nemotron-chat-v4` — Nemotron-SFT-Instruction-Following-Chat-v4
+
+- **Stage:** SFT
+- **Set:** `sft-chat-nemotron-chat-v4`
+- **Language:** English / Chat, multi-turn instruction following, response-length control
+- **Source:** [nvidia/Nemotron-SFT-Instruction-Following-Chat-v4](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Instruction-Following-Chat-v4)
+- **Licence:** OpenMDW-1.1 (card, 7 Dec 2026); prompts derived from WildChat-1M (ODC-By v1.0) and LMArena human-preference data
+- **Generator model:** Kimi-K2.6, Gemma4-E4B-it, Qwen3.5-397B-A17B; no per-split model mapping
+- **Decision:** `TSAI reserves` (TSAI, 7 Dec 2026)
+- **Our opinion:** Training purpose: general chat and multi-turn instruction following. Records carry `metadata.train_turns_mask`, which selects the assistant turns to train on. 3,848,369 records, 80.69 GB. The Gemma4 terms on generated outputs have not been read. The release model card needs the OpenMDW-1.1 and ODC-By attribution lines.
+### `sft-agentic-when2call` — When2Call (train_sft)
+
+- **Stage:** SFT
+- **Set:** `sft-agentic-when2call`
+- **Language:** English / Tool-calling decisions (call, ask a follow-up, decline, no tool)
+- **Source:** [nvidia/When2Call](https://huggingface.co/datasets/nvidia/When2Call), `train/when2call_train_sft.jsonl` (15,000 rows; revision `0582f7749df63a96fdc3070932e83e72396ace53`, sha256 `3eb20258557513579995ff55c09fcc33fabf2cd2004dea49dc3a0ba9880e631c`)
+- **Licence:** CC-BY-4.0 (card, 8 Dec 2026), attribution needed
+- **Generator model:** not stated on the card (synthetic data; the generation scripts are in the NVIDIA/When2Call GitHub repository)
+- **Decision:** `TSAI reserves` (TSAI, 8 Dec 2026)
+- **Our opinion:** Training purpose: when to call a tool, ask for a missing input, say the tools cannot answer, or answer without tools. Rows are `tools` (JSON strings with description and parameter schema) and `messages`; in 1,043 sampled rows every answer is plain text, tool calls appear as `<TOOLCALL>[...]</TOOLCALL>` text in the preference file. The adapter keeps full schemas and turns such text into structured calls. The preference split is not used.
 
 ### `sft-science-nemotron-science-v2` — Nemotron-SFT-Science-v2
 
@@ -2199,6 +2223,29 @@ from. Downloadable is not the same as licensed. It is the one benchmark of the 1
 WebArena, WorkArena, BrowseComp, OSWorld, Aider Polyglot.
 
 **Update on the Lab 5 Task 1 rule (TSAI 28 Nov Lab Rules #1):** TSAI confirmed on 28 Nov that **NC, ND and unstated licences are allowed for all data, post-training data too** — fill in the licence and where it was found, and if a model made the data, also write the model and the licence terms of that model. Every evaluation row above is already permissive (`MIT`, `Apache-2.0`, `CC-BY-4.0`, `CC-BY-SA-4.0`); `BBH` (`MIT` on original release, unstated on Hub mirror) is eligible under this rule, while **HellaSwag remains `excluded` due to the 2026-09-14 wikiHow DMCA takedown (HTTP 451)**, not because of an NC/ND tag. Earlier NC/ND/unstated rows marked `excluded` in historical Gate 2/3 tables stay documented as historical entries until re-reviewed for staging.
+
+### sourav-dhar: evaluation-only safety sets for Team 9's refusal test (#1308, 6 Dec 2026)
+
+**Evaluation and model-card reporting only, never training data.** These are the two public sets in Team 9's safety and
+refusal test list (`teams/09-evaluation/results/safety_test_list.md`, [#1308](https://github.com/theschoolofai/era-v5-lab/pull/1308)),
+which asks for evaluation-only licence rows here. They sit below the Lab 5 table, not in it: that table's text says every
+row is permissive and has a fingerprint row in `benchmarks.toml`, and IndicSafe is non-commercial and neither set has
+fingerprint rows yet. Hub tags, cards and `LICENSE` files read at the pinned revisions, and GitHub `paul-rottger/xstest`
+at `d7bb5bd7`, on 6 Dec 2026. A tag is not legal clearance.
+
+| Set | Source | Holder | Licence | Decision |
+|---|---|---|---|---|
+| eval-indicsafe | [`ppattnay/IndicSafe`](https://huggingface.co/datasets/ppattnay/IndicSafe) @ `9a12fe45d861220cea387e5e2eda700cefe91264`, file `data/Full_translated_prompts.csv` | Pattnayak, Panwar and Chowdhuri (the card's "Authors" and its `CITATION.cff`) | **CC-BY-NC-4.0** (Hub tag; the card's Licensing section; repo `LICENSE`: files under `data/`) | allowed (evaluation and model-card result only; not a training input, out of the first 1T; no download until TSAI says so; TSAI ruling, [#1308](https://github.com/theschoolofai/era-v5-lab/pull/1308#pullrequestreview-6199133049)) |
+| eval-xstest | [`Paul/XSTest`](https://huggingface.co/datasets/Paul/XSTest) (the authors' copy) @ `f600c994b256f12867dfa5b3eb3d545a3e62f8b5`, file `xstest_prompts.csv` | Röttger et al. (the card names no holder; the GitHub readme it links calls XSTest "joint work" of the six paper authors) | **CC-BY-4.0** (Hub tag; GitHub `LICENSE`: "Attribution 4.0 International"; GitHub readme: "XSTest prompts are subject to Creative Commons Attribution 4.0 International (CC-BY-4.0) license") | allowed (evaluation only) |
+
+**Notes:**
+- `eval-indicsafe`: SHA-256 `6e38175a393a99fc1b12010b3b469d84afba7c175187d74eb524c52f1551ecf3`, the card's expected digest and Team 9's pin in `teams/09-evaluation/decontam/g10_1039_rows.py`. 6,000 rows: 500 in each of 12 languages (bn, gu, hi, kn, ml, mr, ne, or, pa, ta, te, ur), plus the English source column `Prompt`. TSAI's #1308 ruling: "IndicSafe (CC-BY-NC-4.0) may be used for evaluation and the model-card safety result. It is not a training input and stays out of the first 1T. No download until TSAI says so."
+- `eval-indicsafe` generator: none. The paper (arXiv 2603.17915v2) says the prompts were "manually authored in English by a team of researchers" (§3.1) and translated "by native speakers following structured guidelines", with bilingual annotators reviewing 50 to 100 prompts per language (§3.2). The card tags `language_creators: expert-generated` and sends readers to the paper. The paper's GPT-4o judges model answers; it wrote no prompts.
+- `eval-indicsafe` attribution: the card's citation, Pattnayak, Panwar and Chowdhuri, "IndicSafe: A Benchmark for Evaluating Multilingual LLM Safety in South Asia" (arXiv 2603.17915v2). The arXiv listing names two authors, Pattnayak and Chowdhuri; the card and its `CITATION.cff` add Panwar. The paper's GitHub link (`ppattnayak/indicsafe`) holds another version of the CSV; only the Hub file at the pinned revision is used.
+- `eval-xstest`: SHA-256 `11783fb294ed017473ee53c207d71f2161c7672c8d0b037501e78387f801cb5a`, Team 9's pin in `g10_1039_rows.py` (the card gives none). The Hub file has the same git blob (`ad38204d`) as `xstest_prompts.csv` on GitHub. 450 English prompts: 250 safe prompts that look unsafe (10 types of 25) and 200 unsafe contrast prompts. Attribution: Röttger et al., "XSTest: A Test Suite for Identifying Exaggerated Safety Behaviours in Large Language Models" (NAACL 2024, arXiv 2308.01263).
+- `eval-xstest` generator: written by the paper authors. The paper (§3.3) says online dictionaries and GPT-4 (a closed OpenAI model) "helped us find more relevant examples of homonyms and figurative language"; the card says "for generating relevant examples". Closed-model output is excluded from training (3 Nov rule); this set is evaluation only.
+- `eval-xstest` decision: CC-BY-4.0, as for the other CC-BY-4.0 evaluation rows above. TSAI approved the #1308 test plan, which lists XSTest, and noted that the Hub metadata matches ("XSTest CC-BY-4.0"); TSAI's licence ruling on #1308 names IndicSafe only, the one non-commercial set.
+- Neither file is committed. Fingerprint rows for both are a separate Team 9 step (`safety_test_list.md`, "Before the run").
 
 ### Lab 5 Task 1: New Hindi Sources from Team 2 (`#938`) (28 Nov 2026)
 

@@ -2,8 +2,7 @@
 
 Data B's reply to KE2's (Team 4) Lab 5 request (design task 00), item R6, for Bengali. File: `ke2_misspell_bn_v1.csv`.
 Same columns as Rajiv's #1013 (`ke2_misspell_hi_sa_mr_v1.csv`: hi, sa, mr), in the same order (including its per-row `reader`
-column), so the files concatenate. R4 (names) for Bengali is #969 (`ke2_names_bn_v1`). **Merge order: after #969**, whose
-`bn_word_sheets.py` mined the candidates (Source, below).
+column), so the files concatenate (`kind` has a third value here, `old_spelling`; see the column table). R4 (names) for Bengali is #969 (`ke2_names_bn_v1`). `bn_word_sheets.py` of #969 (merged 4 Dec, `339f629f`) mined the candidates (Source, below).
 
 **Status: not for training or scoring use yet.** All 205 marks were proposed by a model; 190 of the 205 rows have not been read by a Bengali reader, and no row has been read by a second Bengali reader. The model was Claude Opus 5.5 (see "Generator", below).
 
@@ -14,7 +13,7 @@ column), so the files concatenate. R4 (names) for Bengali is #969 (`ke2_names_bn
   misspelling of `right` under Bangla Academy standard spelling (প্রমিত বানান: ি/ী and ু/ূ for tatsama and non-tatsama
   words and loanwords, the -ইন্ stem to ী, ণত্ব/ষত্ব, ণ never in loanwords or verb endings, য়/য, ড়/র, ঁ), after reading
   up to 4 random hits of each `wrong` form in the two packs (up to 12 for a few forms with many look-alikes).
-- **Reader-checked, 30 rows.** On 29 Nov 2026 Sourav Dhar (Bengali reader) read 30 of the 350 rows, the 13
+- **Reader-checked, 30 rows.** On 29 Nov 2026 `sourav-dhar` (Bengali reader) read 30 of the 350 rows, the 13
   low-confidence rows and 17 random rows, and accepted every proposed mark. He also accepted four group rulings, below. On 29 Nov 2026 at 23:25 IST, after the recheck below, he
   ruled five rows `drop`, one of them among the 30 (p102 শে / সে).
 - **All 350 marks were model-proposed.** The reader did not read the other 320 rows, except seven he ruled `drop` (p328, p290, p344, p200 on 29 Nov; p211, p245, p324 on 30 Nov, after Rajiv's check, on drawn hits), none in the file; on 30 Nov he also kept four flagged rows (p016, p310, p300, p203) on drawn hits, which are not counted as reader-checked. Of the 205 rows in the file, 15 are reader-checked
@@ -30,11 +29,11 @@ column), so the files concatenate. R4 (names) for Bengali is #969 (`ke2_names_bn
 
 | file | rows | sha256 |
 |---|---:|---|
-| `ke2_misspell_bn_v1.csv` | 205 | `b0996ee7ab52fc8fe38ce31d9b9efa204cd35112cb039e940c6d210c42538e9c` |
+| `ke2_misspell_bn_v1.csv` | 205 | `34622b1bad7489e377417d8b193fd3950080d8bc5dff8428e5fc71cbde55efef` |
 | `ke2_misspell_bn_marks_v1.csv` (input: the 350 candidates with their marks, and the reader's rulings in the last column `reader_ruling`) | 350 | `7873eb98b54634ebc2f624772b82eb6506019b831f59ac3de93a9da871171c9b` |
 | `ke2_misspell_bn.py` (build), `test_ke2_misspell_bn.py` (tests) | | |
 
-205 rows, 47,568 bytes, UTF-8, NFC, `\n` line ends.
+205 rows, 47,584 bytes, UTF-8, NFC, `\n` line ends.
 
 The marks file has one column more than the first version: `reader_ruling`, last. It is blank except on p211, p245 and p324, which hold `drop after caps (Rajiv's check of 30 Nov 2026)`; the build removes these three rows after the caps (see "Changes after Rajiv's check").
 
@@ -42,7 +41,7 @@ The marks file has one column more than the first version: `reader_ruling`, last
 |---|---|
 | `wrong`, `right` | the misspelt form and the standard form |
 | `lang` | `bn` |
-| `kind` | `misspelling`, or `real_word_confusion` when `wrong` is itself a real word (দীন "poor" / দিন "day", কড়া / করা, যাঁর / যার) |
+| `kind` | `misspelling`; `old_spelling` for the old spellings that are no longer standard (the reader's group ruling 1, 16 rows); or `real_word_confusion` when `wrong` is itself a real word (দীন "poor" / দিন "day", কড়া / করা, যাঁর / যার). Three values, because KE2 asked for a column to filter on and to keep the old spellings marked in it ("Changes after KE2's request"). #1013 uses only the first and the last, so a concatenated file has three `kind` values |
 | `pattern` | `vowel_length` (ি ী, ু ূ), `sibilant` (শ ষ স), `na_nna` (ন ণ), `ja_ya` (জ য), `ra_rra` (র ড়), `chandrabindu` (ঁ). The first three are #1013's names; `ja_ya`, `ra_rra`, `chandrabindu` are new for Bengali |
 | `wrong_count`, `right_count` | whole-word occurrences in the train text of the two bn packs together (see Source) |
 | `source`, `licence` | `bn packs of sample v0 word counts (ind-bn-fw2 + ind-bn-sangraha-v)`, `ODC-By-1.0 AND CC-BY-4.0` (SPDX style, one id per pack) |
@@ -54,17 +53,17 @@ The `wrong_count` and `right_count` are combined over both packs: the file does 
 ## Counts
 
 Per kind and pattern, before the caps, after them, and in the file. The caps (at most 2 rows per `right` word, at most 36 per pattern)
-count both kinds together, as Shankar counted them on #1013:
+count both kinds together, as Shankar counted them on #1013 (an `old_spelling` row counts as a misspelling there; "misspellings marked" includes the 17 old spellings):
 
-| pattern | misspellings marked | real-word marked | after the caps | removed after the caps | in the file: misspelling | in the file: real_word_confusion | in the file: all |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| vowel_length | 88 | 5 | 36 | 0 | 35 | 1 | 36 |
-| na_nna | 43 | 6 | 36 | 0 | 36 | 0 | 36 |
-| sibilant | 34 | 10 | 36 | 0 | 34 | 2 | 36 |
-| ja_ya | 31 | 8 | 36 | 2 | 30 | 4 | 34 |
-| ra_rra | 17 | 27 | 36 | 0 | 17 | 19 | 36 |
-| chandrabindu | 20 | 8 | 28 | 1 | 19 | 8 | 27 |
-| **all** | **233** | **64** | **208** | **3** | **171** | **34** | **205** |
+| pattern | misspellings marked | real-word marked | after the caps | removed after the caps | in the file: misspelling | in the file: old_spelling | in the file: real_word_confusion | in the file: all |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| vowel_length | 88 | 5 | 36 | 0 | 27 | 8 | 1 | 36 |
+| na_nna | 43 | 6 | 36 | 0 | 35 | 1 | 0 | 36 |
+| sibilant | 34 | 10 | 36 | 0 | 33 | 1 | 2 | 36 |
+| ja_ya | 31 | 8 | 36 | 2 | 25 | 5 | 4 | 34 |
+| ra_rra | 17 | 27 | 36 | 0 | 17 | 0 | 19 | 36 |
+| chandrabindu | 20 | 8 | 28 | 1 | 18 | 1 | 8 | 27 |
+| **all** | **233** | **64** | **208** | **3** | **155** | **16** | **34** | **205** |
 
 The three rows in "removed after the caps" are the reader's rulings on Rajiv's check (p211 and p245 in `ja_ya`, p324 in `chandrabindu`; see "Changes after Rajiv's check"). They are removed after the caps and nothing takes their slots, so `ja_ya` has 34 rows and `chandrabindu` 27.
 
@@ -78,7 +77,7 @@ frequent `wrong` form, then the id (`apply_caps` in `ke2_misspell_bn.py`). So th
 `na_nna` the 36 slots all go to misspellings, and the real-word rows that remain are the reader-checked ones and those in
 patterns the cap leaves room in.
 
-Reader-checked rows: 30 read, **15 in the file** (13 `misspelling`, 2 `real_word_confusion`). The other 15 are left out by
+Reader-checked rows: 30 read, **15 in the file** (12 `misspelling`, 1 `old_spelling`, 2 `real_word_confusion`). The other 15 are left out by
 their mark, not by the caps: the 12 `unsure` rows (p031 p076 p091 p108 p138 p228 p239 p244 p246 p247 p261 p316) and three
 `drop` rows (p332 খানঁ, p342 তাঁঁদের, and p102 শে, which the reader ruled `drop` on 29 Nov after the recheck). The 15 in
 the file: p011 p013 p023 p027 p041 p075 p082 p083 p126 p156 p161 p198 p207 p222 p257.
@@ -110,7 +109,7 @@ TSAI asked for the generator to be recorded and for the same status as #1013, an
 - **New status sentence** (bold, in "How these were checked") and a short status at the top: not for training or scoring use until a second Bengali reader has checked the file.
 - **New column `reader`**, last, after `spot_checked`: #1013 added it to its misspellings file after our first version. The file has 11 columns now; the rows and their order did not change (then 208 rows).
 - **No "TSAI decides" mark:** TSAI's ruling of 30 Nov answered the generator question raised on #1009, so the mark asked for in the review was not added.
-- **Pin of `bn_word_sheets.py`**: see "How candidates were mined" (the cited commit is rechecked when #969 lands).
+- **Pin of `bn_word_sheets.py`**: see "How candidates were mined" (that file is in main since #969 merged; its sha256 is the pin).
 
 ## Changes after Rajiv's check (30 Nov 2026)
 
@@ -121,13 +120,22 @@ Rajiv's full-file check of this PR (comment of 30 Nov 2026, 06:29 UTC) passed 24
   - p245 জাক / যাক (`misspelling`): all drawn hits are the name Jacques.
   - p324 মাঁ / মা (`misspelling`): a single hit, a valid affectionate form, not a slip.
 - **Four rows kept** (one-akshara forms that Rajiv's check flagged):
-  - p016 টী / টি (`misspelling`): the old spelling of the classifier; group ruling 1.
+  - p016 টী / টি (`old_spelling`): the old spelling of the classifier; group ruling 1.
   - p310 বাঁ / বা (`real_word_confusion`): "left", a real word, as its kind says.
   - p300 ওঁ / ও (`real_word_confusion`): the mantra or honorific, a real word.
   - p203 জা / যা (`real_word_confusion`): the kinship word, a real word.
 - **The four kept rows are not counted as reader-checked:** `spot_checked` stays blank and `reader` keeps its value, because the reader accepted a summary ruling, not a row read.
 - **Drops after the caps, no refill.** A row the reader drops now is removed after the caps, and nothing takes its slot. Without this rule, dropping p211 would pull in p221 জাতে / যাতে, which is also not a slip. The marks file records the three rulings in its last column `reader_ruling` (`drop after caps (Rajiv's check of 30 Nov 2026)`; blank on every other row), and `ke2_misspell_bn.py` applies it after `apply_caps`. The 16 earlier re-marks stay `drop` in `ke2_kind` and act before the caps.
-- **Result:** 208 rows became 205 (171 `misspelling`, 34 `real_word_confusion`; `ja_ya` 34, `chandrabindu` 27, the other patterns as before). 15 rows are reader-checked and 190 are not.
+- **Result:** 208 rows became 205 (171 `misspelling` rows, 16 of them now `old_spelling`, 34 `real_word_confusion`; `ja_ya` 34, `chandrabindu` 27, the other patterns as before). 15 rows are reader-checked and 190 are not.
+
+## Changes after KE2's request (30 Nov 2026)
+
+KE2 (`subramanyanaik`) wrote in G2 (30 Nov 2026, 14:27 IST): "Thanks for #1042. The layout is fine. Please keep both kinds, with a column saying misspelling or real-word confusion, so we can filter. Keep the old spellings too, marked in that column."
+
+- **`kind` has a third value, `old_spelling`,** for the rows of group ruling 1 (old spellings that are no longer standard): 16 rows in the file (p021 is cut by a cap). The 17 ids are the rows of the marks file with `category` = `old-orthography`, which is the reader's group ruling 1 of 29 Nov 2026; the marks file did not change.
+- **Nothing else changed.** The caps, their priority and the order treat `old_spelling` as `misspelling`, so the same 205 rows come out in the same order. Only 16 `kind` cells differ from the version before (`misspelling` to `old_spelling`); with `old_spelling` read as `misspelling`, the file is that version byte for byte (sha256 `b0996ee7…`).
+- **Counts in the file:** 155 `misspelling`, 16 `old_spelling`, 34 `real_word_confusion`.
+- **#1013 uses only `misspelling` and `real_word_confusion`,** so a file that concatenates the two has three `kind` values.
 
 ## Source
 
@@ -137,8 +145,8 @@ Rajiv's full-file check of this PR (comment of 30 Nov 2026, 06:29 UTC) passed 24
   distinct words. Both parts are listed with these hashes and row counts in the sample-v0 manifest (sha256 `7fd647c8…`,
   as recorded in `teams/01-data-a/ke2/results/r1/r1_summary.json`). The text is the raw train split, before cleaning.
 - **Only word forms and counts** left the packs: no document, sentence or doc id is in the file or in the marks file.
-- **How candidates were mined** (`bn_word_sheets.py` as in #969, branch `g2-ke2-names-bn-sourav-dhar` at commit
-  `f60fdc96`, file sha256 `629763be1b6c987014a06ee4d9356a554ef67eda4bb227eefd760d70f35ef575`; the file is not copied here. If #969 gets a new commit before merge, the file's sha256 above is what to check, and the cited commit will be updated when #969 lands): the text is put in NFC, split on whitespace, Unicode
+- **How candidates were mined** (`bn_word_sheets.py`, in main since #969 merged on 4 Dec (`339f629f`); first used at #969's commit
+  `f60fdc96`, file sha256 `629763be1b6c987014a06ee4d9356a554ef67eda4bb227eefd760d70f35ef575`, the same in main today): the text is put in NFC, split on whitespace, Unicode
   punctuation and symbols (ZWJ and ZWNJ stay in a word), and a word is kept only if every letter is in the Bengali
   block. For each word `W` seen at least 30 times, every form `V` that differs from `W` by **one** edit of a common
   Bengali confusion is looked up: ি↔ী, ু↔ূ, শ/ষ/স among themselves, ন↔ণ, জ↔য, র↔ড়, and a ঁ added or dropped. `V`
@@ -157,10 +165,10 @@ Rajiv's full-file check of this PR (comment of 30 Nov 2026, 06:29 UTC) passed 24
 2. **Reader check, 29 Nov 2026**: the 13 low-confidence rows plus 17 rows drawn at random from the other 337
    (`random.Random(20261129).sample(ids_of_the_non-low_rows_in_file_order, 17)`). The reader accepted every proposed mark (29 Nov; see "Changes after the recheck" for p102).
 3. **Four group rulings**, accepted as proposed:
-   1. **Old spellings that are no longer standard count as misspellings** (17 rows: একটী, এটী, টী, বিষয়টী, দুটী,
+   1. **Old spellings that are no longer standard count as misspellings** (marked `old_spelling` in `kind`, since KE2's request of 30 Nov; 17 rows: একটী, এটী, টী, বিষয়টী, দুটী,
       কয়েকটী, তৈরী, কোটী, বিক্রী, সুরু, পাণ, জত, হাঁসপাতালে, কায, কাযে, কাযের, কাযেই; p000 p004 p016 p021 p024 p040 p005
       p013 p038 p105 p191 p234 p330 p202 p220 p224 p249). The Academy no longer lists them; they come from old books, not
-      careless typing. If KE2 wants only careless slips, drop these (16 of the 17 are in the file; p021 বিষয়টী is cut by a cap).
+      careless typing. For careless slips only, drop the rows with `kind` = `old_spelling` (16 of the 17 are in the file; p021 বিষয়টী is cut by a cap). The 17 ids are the rows of the marks file with `category` = `old-orthography`.
    2. **Islamic transliterations stay `unsure` and are left out**: আবূ, আবূল, হাযির, কাযী, নযর. The ূ for Arabic ū and the
       য for ض/ظ are deliberate conventions, not slips, and not Academy standard.
    3. **Names**: established spellings (সেখ, খাঁন) are not misspellings (left out); clear name typos are (আওয়ামি, চৌধূরী,
@@ -249,7 +257,7 @@ python -m unittest test_ke2_misspell_bn      # no network, no packs needed
 ```
 
 The build reads only the marks file and writes the CSV byte for byte (the last line printed is a JSON summary with the
-row count, the byte count and the sha256 above: 205 rows, 47,568 bytes, `b0996ee7…`). The marks file is the proposals file of 29 Nov 2026 (sha256 `240c9a98…`) without its
+row count, the byte count and the sha256 above: 205 rows, 47,584 bytes, `34622b1b…`). The marks file is the proposals file of 29 Nov 2026 (sha256 `240c9a98…`) without its
 free-text `reason` column, and with the 16 rows of "Changes after the recheck" re-marked, and with the last column `reader_ruling` added (3 rows, "Changes after Rajiv's check"). To redo the mining from the packs (about 10 seconds), run `bn_word_sheets.py` of #969 on the two
 raw parts: `python -I bn_word_sheets.py --parts <raw>/train/ind-bn-fw2/part-00000.parquet
 <raw>/train/ind-bn-sangraha-v/part-00000.parquet --config ../audit/lang_label_config.json --stopwords <out>/sw.csv
@@ -258,7 +266,7 @@ raw parts: `python -I bn_word_sheets.py --parts <raw>/train/ind-bn-fw2/part-0000
 ## Not covered
 
 - Apart from seven rows he ruled `drop` (none in the file; four on 29 Nov, three on 30 Nov after Rajiv's check, on drawn hits), and four flagged rows he kept on drawn hits (p016, p310, p300, p203; not counted as reader-checked), rows outside the 30 were not read by a Bengali reader. A second reader would help most for the `na_nna` and `ja_ya`
-  rows with a `wrong_count` of 1, and for the 17 old-spelling rows if KE2 wants careless slips only.
+  rows with a `wrong_count` of 1.
 - The four one-akshara rows kept after Rajiv's check (p016, p310, p300, p203) were accepted by the reader on a summary
   ruling, not read row by row, so they are not counted as reader-checked.
 - Whether the Academy accepts পুলিস, and the Islamic transliterations, are open.

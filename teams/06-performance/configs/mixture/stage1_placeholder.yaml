@@ -1,26 +1,38 @@
-# G6 mixture loader, stage 1. PLACEHOLDER values where marked: swap in the real ones when they are given.
+# G6 mixture loader, stage 1, on the final indic3 dictionary (TSAI, G6 9 Dec: Team 6 switches this file to indic3).
+# PLACEHOLDER values where marked (shard roots, weights, sources): swap in the real ones when TSAI gives the stage values.
 # Relative paths are relative to this file. Read by dataio.mixture (MixtureLoader, contract_factory via G6_MIXTURE_CONFIG).
 seed: 1234
 
 shards:
   roots: [$G6_SHARD_ROOT]            # PLACEHOLDER: Team 3's shard-v1 release (or synthetic shards for the proofs)
   split: train
-  tokenizer_sha256: e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b   # p1536
-  eos_id: 130822
-  bos_id: 130725                     # p1536 BOS (Team 5, #890): first input of each doc
-  pad_id: 130726                     # p1536 pad: input on padding positions
+  tokenizer_sha256: e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b   # the frozen p1536
+                                     # tokenizer_p1536.json inside the indic3 package (Team 2 pins_v1.json pairs the two)
+  dictionary_sha256: 12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584  # indic3,
+                                     # v5p-top1m-indic3-forced6-2026-12-06 (#1510; V = 1,287,967, the head pads to 1,288,064)
+  eos_id: 130822                     # ids 0-131,071 are p1536 unchanged in indic3, so EOS and pad keep their ids
+  bos_id: 130822                     # first input of each doc: EOS (TSAI 3 Dec rule; old p1536 BOS was 130725)
+  pad_id: 130726                     # input on padding positions: in the reserved block 130,725-131,071 (no shard id)
   verify: full                       # size | full (full also hashes every .bin; once per shard with index_cache_dir)
   missing: error                     # error | renormalise (renormalise only for partial sample sets; logged)
 
 stages:                              # one stage; seq_len from config (V4: 4096 x 32; 8k planned)
-  - {from_batch: 0, seq_len: 4096, rows: 32}
+  - {from_batch: 0, seq_len: 4096, rows: 32, mtp_depths: 3}   # mtp_depths: the model's MTP depths D (Trainer batch
+                                     # [rows, seq_len + 1 + D], KE2 #1543); on every stage or none
 
-total_batches: null                  # set for a real run: init refuses it if the caps allow fewer batches
+total_batches: null                  # set for a real run: start-up warns from an estimate (no replay) if a cap may
+                                     # stop it sooner; exact check before a long run: python -m dataio.mixture ... caps
 
 weights:
   file: weights_equal.yaml           # PLACEHOLDER until the 5 Dec decisions; weights_skewed.yaml is the second test set
 
-byte_table: ../../../04-ke2/results/tables/p1536-s0/raw_table_P32.npz   # Team 4: bytes per token (byte_lengths)
+byte_table:                          # indic3 plain byte table: bytes per token (byte_lengths) for all 1,287,967 ids
+  folder: $G6_BYTE_TABLE_DIR         # the archive's byte_table/ folder (byte_table.sha256 and the three table files)
+  sha256: 5e8ba0108010c3c75944ad357e0763da610daf3d7240885ed3a0f08db58b1edb   # its byte_table.sha256; must be the
+                                     # pin of dictionary_sha256 in byte_table_pins.json
+  dictionary_manifest: $G6_DICTIONARY_DIR/MANIFEST.json   # recomputed digest = dictionary_sha256, vocab_size = rows
+# Synthetic proofs and tests that use p1536-range ids may set byte_table to Team 4's p1536 table instead:
+# ../../../04-ke2/results/tables/p1536-s0/raw_table_P32.npz
 packing:                             # changes the batches (in config_sha256): a resume needs the same values
   pool: 16                           # windows a row can choose from for the rest (Team 5's run.pack_pool)
   always_on:                         # per always-on entry (weights file)
@@ -34,6 +46,7 @@ runtime:                             # speed and memory only: batches are the sa
   resume_check_batches: 2            # next batches whose layout the state carries; a resume that would differ fails
   index_cache_dir: null              # a folder shared by the ranks of a node (null: no cache): verified-shard marks,
                                      # doc tables and epoch orders built once and memory-mapped
+  prefetch: 0                        # 1: build the next batch in a thread while the step trains (optional key)
 
 sources_file: ../../../01-data-a/jobs/2026-11-19-first-training/approved_inputs.json   # Team 1: packs[].source
                                      # a pack in neither this file nor its manifest is its own source (noted in the log)
@@ -43,3 +56,10 @@ caps:                                # per source, counted on its most-read pack
   max_dataset_epochs: 4              # pre-training and mid-training together
   prior_epochs: {}                   # source -> epochs read by earlier phases (mid-training: source_epochs from the
                                      # last line of pre-training's composition log)
+
+bounds:                              # per batch, points off the target share of its real tokens; no effect on batches.
+                                     # Set for 32 x 4096 (smaller batches swing more; the CLI drops them on --seq-len
+                                     # / --rows). The indic lane is the always-on entry: bounded once, in always_on.
+  on_violation: warn                 # warn (rank 0) | error: a hard stop, next() raises ShareOutOfBounds at that batch
+  lanes: {code: 8, code-adjacent: 8, english: 8, math: 8, science: 8}   # worst seen: 5.3 (sample-v0)
+  always_on: {indic: 0.25}           # worst seen: 0.07 points (sample-v0, skewed weights)
