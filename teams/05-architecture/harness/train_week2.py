@@ -17,7 +17,7 @@ import re
 import signal
 import sys
 import time
-from time import monotonic as checkpoint_clock
+from time import monotonic as checkpoint_clock, monotonic as event_clock
 from uuid import uuid4
 import numpy as np
 import torch
@@ -32,6 +32,11 @@ from week2.team7_checkpoints import CheckpointProgress, restored_rollback_events
 from week2.precommit import claim_for_start
 from week2.attempt import attempt_record, new_attempt_id
 from week2 import mixture_source
+
+
+# Seconds between two train.step events for Team 7 (#1871). Time, not a step count: a large model can need minutes per
+# step, and Team 7's watcher reads all events again on every poll, so fast steps must not flood it.
+STEP_EVENT_S = 60.0
 
 
 class JsonWriter:
@@ -490,6 +495,31 @@ def main():
             if error.name not in ("common", "common.heartbeat"):
                 raise
             p.error("V5_HEARTBEAT_FILE is set: add teams/07-infrastructure to PYTHONPATH (Team 7 heartbeat)")
+
+    def train_event(event, **fields):
+        """No-op unless V5_EVENTS_DIR is set and Team 7's common/events.py can be imported."""
+
+    if os.environ.get("V5_EVENTS_DIR"):
+        # Team 7's live alerts (metrics/watch.py) see this run through these events (#1871): CK-01 and CK-02 measure
+        # the time since the last commit at each train.step, CK-07 counts train.nonfinite.
+        try:
+            from common.events import emit
+        except ModuleNotFoundError as error:
+            if error.name not in ("common", "common.events"):
+                raise
+            print("V5_EVENTS_DIR is set, but teams/07-infrastructure is not on PYTHONPATH: no train.* events are "
+                  "sent, so Team 7's alerts cannot see this run", file=sys.stderr, flush=True)
+        else:
+            event_write_failed = False
+
+            def train_event(event, **fields):  # noqa: F811 - replaces the no-op above
+                nonlocal event_write_failed
+                try:
+                    emit(event, **fields)
+                except OSError as error:       # monitoring must not stop training, e.g. on a full disk
+                    if not event_write_failed:
+                        print(f"Team 7 event not written ({event}): {error}", file=sys.stderr, flush=True)
+                    event_write_failed = True
     started = time.perf_counter()
     if args.out.exists() and any(args.out.iterdir()):
         p.error("Use a fresh output directory")
@@ -1236,6 +1266,9 @@ def main():
         if watchdog is not None:
             watchdog.arm(completed)
         heartbeat()
+        if not args.prepare_only:
+            train_event("train.started", step=completed)
+        step_event_at = None
         initial_evaluation = not (study is not None and growth_stage['kind'] == 'dense'
                                   and study['payload']['protocol'].get('initial_dense_evaluation') is False)
         if not rows and not args.prepare_only and initial_evaluation:
@@ -1447,6 +1480,12 @@ def main():
             if watchdog is not None:
                 watchdog.arm(completed)
             heartbeat()
+            event_now = event_clock()
+            if step_event_at is None or event_now - step_event_at >= STEP_EVENT_S:
+                # Both values are already on the CPU, so this adds no device sync.
+                train_event("train.step", step=step, loss=ntp_value, step_s=ms / 1000,
+                            first_after_start=step_event_at is None)
+                step_event_at = event_now
             row = {
                 "step": step,
                 "train/ce_loss": ntp_value,
@@ -1640,6 +1679,8 @@ def main():
             encoding="utf8",
         )
     except checkpoint_errors as error:
+        if isinstance(error, NonfiniteTrainingError):
+            train_event("train.nonfinite", step=completed + 1)   # the step after the last completed one failed
         if exposure is not None:
             try:
                 reconcile_exposure()       # a commit that did complete counts; one that did not stays out (V8-PK-003)
