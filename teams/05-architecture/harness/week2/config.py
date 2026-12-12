@@ -13,6 +13,10 @@ TEAM = Path(__file__).resolve().parents[2]
 # job requests written before this change load unchanged. The value is recorded as written.
 KE2_EMBEDDING_NAMES = ("ke2", "ke1")
 
+# #1901: the p1536 tokenizer's vocabulary. Above it (the final dictionary has 1,287,967 ids) a config must name
+# model.head_mode, so a dense untied head is never built by leaving the key out.
+DENSE_HEAD_MAX_VOCAB = 131072
+
 
 class UniqueLoader(yaml.SafeLoader):
     pass
@@ -508,6 +512,14 @@ def validate(c, *, external_route_window=False):
         errors.append("attn_impl must be eager or sdpa")
     if "tie_embeddings" in m or ("head_mode" in m and m["head_mode"] != "kas_v2"):
         errors.append("Output head must be legacy dense untied or explicit kas_v2; tying is unsupported")
+    # #1901: above the p1536 vocabulary a config that leaves the head out gets the legacy dense untied head,
+    # n_embd x vocab_size (5.28B parameters at the final dictionary's 1,287,967 ids and width 4096), not the KAS head
+    # that harness/sizing.py assumes. There the head must be named.
+    if "head_mode" not in m and positive(m.get("vocab_size")) and m["vocab_size"] > DENSE_HEAD_MAX_VOCAB:
+        errors.append(
+            f"model.head_mode must be named (kas_v2) above {DENSE_HEAD_MAX_VOCAB:,} ids, the p1536 vocabulary: left "
+            f"out at {m['vocab_size']:,} ids, the model builds a dense untied head of vocab_size x n_embd parameters"
+        )
     if "kas_prior" in m and (m.get("head_mode") != "kas_v2" or not isinstance(m["kas_prior"], dict)):
         errors.append("kas_prior requires kas_v2 and a mapping")
     if m.get("head_mode") == "kas_v2" and m.get("ke_max_pos") != 32:
