@@ -132,6 +132,43 @@ def test_a_byte_count_that_is_not_ours_leaves_every_document_out(tmp_path, cfg, 
     assert sorted(stop.value.left_out["roundtrip"]) == ["g1", "g2", "g3", "g4", "g5"]
 
 
+# --- when the round trip fails for many documents, the part stops ------------------------------------------------------------
+MANY = [doc(f"m{i:02d}", f" w{1 + i % 5} w{1 + (i + 2) % 5}") for i in range(25)]
+
+
+def test_a_byte_count_that_is_not_ours_on_many_documents_stops_the_part(tmp_path, cfg, dic, monkeypatch):
+    """The same broken encoder as above, on a part big enough to tell: it is not 25 bad documents, it is a broken encoder or table.
+    The part fails with the count (run_shards.py records it as failed) instead of ending as all_left_out, which counts as done."""
+    monkeypatch.setenv("FAKE_ENC", json.dumps({"nfc": 1}))
+    with pytest.raises(SystemExit, match=r"25 of 25 encoded documents \(100\.0%\) failed the round trip, over --max-roundtrip-share 0\.01"):
+        sw.main(argv(dic, part(tmp_path, cfg, MANY), cfg, tmp_path / "out"))
+
+
+def test_a_share_under_the_line_is_still_left_out_one_by_one(tmp_path, cfg, dic, monkeypatch):
+    docs = MANY[:24] + [doc("bad", " w1 BADFLAG")]
+    m, left = run_with(tmp_path, cfg, dic, docs, monkeypatch, mode={"flag0": "BADFLAG"}, rt_check=True)
+    assert m["doc_count"] == 24 and left["roundtrip"] == ["bad"]
+
+
+def test_a_share_of_1_turns_the_guard_off(tmp_path, cfg, dic, monkeypatch):
+    monkeypatch.setenv("FAKE_ENC", json.dumps({"nfc": 1}))
+    with pytest.raises(sw.NoShard) as stop:
+        sw.main(argv(dic, part(tmp_path, cfg, MANY), cfg, tmp_path / "out", extra=["--max-roundtrip-share", "1"]))
+    assert len(stop.value.left_out["roundtrip"]) == 25
+
+
+@pytest.mark.parametrize("value", ["0", "-0.1", "1.5"])
+def test_a_share_outside_0_to_1_is_refused(tmp_path, cfg, dic, value):
+    with pytest.raises(SystemExit, match="--max-roundtrip-share"):
+        sw.main(argv(dic, part(tmp_path, cfg), cfg, tmp_path / "out", extra=["--max-roundtrip-share", value]))
+
+
+@pytest.mark.parametrize("lost, seen, stops", [(19, 19, False), (20, 2000, False), (20, 1999, True), (21, 2000, True), (0, 0, False)])
+def test_the_line_needs_both_the_count_and_the_share(lost, seen, stops):
+    assert (sw.roundtrip_share_problem(lost, seen, 0.01) is not None) == stops
+    assert sw.roundtrip_share_problem(lost, seen, 1) is None
+
+
 def test_the_pickle_is_not_what_decodes_the_ids(tmp_path, cfg, dic, monkeypatch):
     """KE2's Dictionary.rows would unpickle tables/units_bytes.pkl; the writer never asks for it."""
     import tokenize_stage as ts

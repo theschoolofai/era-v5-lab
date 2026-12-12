@@ -106,6 +106,18 @@ BATCH_TEXT_BYTES = 256 << 20   # V3-PA-003: texts read at once (rows chosen from
 ENCODE_BATCH_BYTES = 64 << 20  # texts sent to the encoder, and their ids held, at once: a sub-batch of the rows read (a document is never split)
 DEFAULT_MAX_DOC_BYTES = 32 << 20   # V2-PA-005: a document of more bytes is left out before it is encoded
 LEFT_OUT = ("secret", "empty", "special", "roundtrip", "oversize")
+DEFAULT_MAX_ROUNDTRIP_SHARE = 0.01   # more round-trip failures than this share of a part's encoded documents stops the part (see roundtrip_share_problem)
+ROUNDTRIP_MIN_DOCS = 20              # ... once at least this many have failed: a handful in a small part is a document problem, not a broken encoder
+
+
+def roundtrip_share_problem(lost, seen, share):
+    """Why the part must stop, or None. A few documents that fail the round trip are left out one by one (reason roundtrip). Many are not
+    the documents: the encoder, its tables or the byte table do not fit this part, and leaving them all out would drop the part's data
+    without an alarm (a part where every document is left out even ends as all_left_out, which run_shards.py counts as done)."""
+    if share >= 1 or lost < ROUNDTRIP_MIN_DOCS or lost <= share * seen:
+        return None
+    return (f"{lost:,} of {seen:,} encoded documents ({lost / seen:.1%}) failed the round trip, over --max-roundtrip-share {share:g}: the encoder, "
+            "its tables or the byte table do not fit this part; stopped instead of leaving its documents out")
 SHARD_SPLIT = {"train": "train", "heldout": "validation"}  # the pipeline's split folder -> the manifest's split
 
 
@@ -192,6 +204,9 @@ def main(argv=None):
     ap.add_argument("--max-doc-bytes", type=int, default=DEFAULT_MAX_DOC_BYTES, help="leave out, before any encoding, a document of more UTF-8 bytes than this (reason oversize, listed with n_bytes); 0 turns the guard off. "
                     f"Default {DEFAULT_MAX_DOC_BYTES} (32 MiB): a byte budget that bounds the encoder and decoder memory. It is NOT implied by --tokens: a document "
                     "over it may still fit a shard (about one byte per token) and is left out; run_shards.py records the value in its settings")
+    ap.add_argument("--max-roundtrip-share", type=float, default=DEFAULT_MAX_ROUNDTRIP_SHARE,
+                    help=f"stop the part when more than this share of its encoded documents fail the round trip (once at least {ROUNDTRIP_MIN_DOCS} have): "
+                    f"a broken encoder or table, not bad documents. Default {DEFAULT_MAX_ROUNDTRIP_SHARE:g}; 1 turns the guard off")
     ap.add_argument("--tokens", type=int, default=2 ** 26, help="fill each shard up to this many tokens, then roll over")
     ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer whose sha256 is not --tokenizer-sha256")
     ap.add_argument("--dataset-version", help="the manifest's dataset_version (e.g. sample, corpus-v1); required unless --any-tokenizer")
@@ -208,6 +223,8 @@ def main(argv=None):
     problem = slice_problem(a.validation_fraction)
     if problem:
         sys.exit(f"shard_writer: {problem}")
+    if not 0 < a.max_roundtrip_share <= 1:
+        sys.exit(f"shard_writer: --max-roundtrip-share {a.max_roundtrip_share:g} must be above 0 and at most 1 (1: no guard)")
     if bool(a.license) != bool(a.license_source):
         sys.exit("shard_writer: --license and --license-source go together: a manifest names a licence with where it is recorded")
     problem = dataset_version_problem(a.dataset_version, a.any_tokenizer)
@@ -291,6 +308,7 @@ def main(argv=None):
     manifests, index = [], a.index
     cur = new_shard(0)
     first_of_batch = 0
+    rt_seen = rt_lost = 0   # the part's documents that reached the round-trip check, and those that failed it
     have = set(pf.schema_arrow.names)
     for batch in bounded_batches(at.iter_sized(pf, BATCH_TEXT_BYTES, batch_rows, columns=["doc_id", "text", "lang_label", *(c for c in ("meta", "source") if c in have)]), BATCH_TEXT_BYTES):
         ids_col, texts, lang_col = (batch.column(i).to_pylist() for i in range(3))
@@ -320,6 +338,9 @@ def main(argv=None):
                 cur["not_in_slice"] += 1  # counted, not listed: reconcile_shards.py recomputes them
                 continue
             if k not in encoded:
+                problem = roundtrip_share_problem(rt_lost, rt_seen, a.max_roundtrip_share)   # checked once per sub-batch: stop early, not at the end
+                if problem:
+                    sys.exit(f"shard_writer: {a.input}: {problem}")
                 encoded = {}   # the previous sub-batch is done (rows are consumed in order)
                 ks = next(pending)
                 if tk is not None:   # top-1M: one long-lived encoder process; each Doc.ids already ends with the EOS
@@ -342,7 +363,9 @@ def main(argv=None):
                 lost = byte_table.roundtrip_problem(table, ids, normed.encode("utf-8"), encoded[k].n_bytes_nfc, encoded[k].rt_ok if a.rt_check else None)
             else:
                 lost = tok.decode(ids, skip_special_tokens=False) != normed
+            rt_seen += 1
             if lost:
+                rt_lost += 1
                 left_out["roundtrip"].append(doc_id)
                 continue
             n = len(ids) + 1
@@ -365,6 +388,9 @@ def main(argv=None):
         first_of_batch += len(texts)
     if first_of_batch != n_rows:
         sys.exit(f"shard_writer: {a.input} gave {first_of_batch} rows, its footer says {n_rows}")
+    problem = roundtrip_share_problem(rt_lost, rt_seen, a.max_roundtrip_share)
+    if problem:
+        sys.exit(f"shard_writer: {a.input}: {problem}")
     if not cur["docs"]:  # rollover only opens a shard with a doc in it, so this part has no doc to write at all
         raise NoShard(n_rows, cur["left_out"], cur["not_in_slice"] if sliced else None)
     manifests.append(finish(a, ctx, f"{pack_id}-{split}-{index:06d}", cur, rows_end=n_rows))
