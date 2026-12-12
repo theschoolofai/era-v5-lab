@@ -57,6 +57,26 @@ PR197 selects train_week2.py for all five EXP-1 rates and all seeds. PR197 suppl
 Official holdout/G9 evidence, G4-shipped table, approved mixture and unresolved baseline choices remain external inputs. CPU smoke results are not full-budget quality results. Full-context GPU feasibility, long-run stability and checkpoint-resume execution evidence remain required before relevant jobs. EXP-5 is removed by TSAI decision.
 
 
+## Known issues (noted, not fixed)
+
+Found in a code review of main `3d7c3f8f` (Team 12, 12 Dec) and confirmed by Team 5. None of them changes a Muon run or a
+run with TST off; they are written down so that nobody reads an affected number as clean.
+
+- **AdamW arms step idle experts.** Since #521 (17 Nov) every expert runs on every token (`model.py`, the fused path), so an
+  expert that no token chose gets an all-zero gradient, not `None`. Muon skips an all-zero gradient (`optim.py`, the
+  `count_nonzero() == 0` guard of #919), but the AdamW path is `torch.optim.AdamW`, which skips only `None`, so it moves that
+  expert from its moments and weight decay. Before #521 an idle expert had no gradient and AdamW left it alone. Affects
+  only arms that put expert matrices on AdamW (`configs/arms/t1.yaml`, `t2.yaml`, `t3.yaml`, `exp2_adamw.yaml`); config v1
+  names Muon and keeps expert biases off, so every expert weight there is a Muon matrix. No trainer change before the run.
+- **TST tail correction depends on the padded length.** `tst.py` renormalises the truncated final bag (#1778) only when
+  the batch's padded length gives `T % s == s - 1`, so the same row gets a different loss at different padded lengths
+  (one row of 2,043 targets with s = 6: 834.689819 at T = 2045, 834.350220 at T = 2048). No config in the repository
+  sets `tst: true`. Fix it (decide the truncated tail per row) before TST is turned on. Separately, this harness weights
+  the s slots 1/i, while the production head (`teams/06-performance/head_v5`, `fused_kas_bag_ce`) uses a uniform 1/s.
+- **`kas_tok_dropout` has an implicit default.** `model.py` uses 0.05 when the key is absent, and `configs/dryrun2.yaml`,
+  `configs/kas_v2_smoke.yaml` and `configs/ke2_units/u49m.yaml` leave it out. Other teams' evidence pins the sha256 of the
+  last two, so those files stay as they are; a new main-run config states `kas_tok_dropout` explicitly.
+
 ## PR191 / PR197 integration
 
 Use `--heldout-data teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --heldout-sources teams/05-architecture/heldout_v1/data/heldout_v1_sources.jsonl --heldout-report teams/05-architecture/heldout_v1/heldout_report.json --heldout-sha256 teams/05-architecture/results/heldout_v1.sha256` with the existing training command. These are required for quality mode. IDs/order/text hashes must match the source sidecar exactly. Use the corrected, approved owner artifact; the fetched 1065-document snapshot still had requested removals pending. Do not freeze its old hash in code.
