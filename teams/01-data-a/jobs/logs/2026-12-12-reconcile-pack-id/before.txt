@@ -1,0 +1,17 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_reconcile_refuses_a_drop_list_row_whose_pack_id_is_not_the_pack_of_its_part _
+teams/01-data-a/shards/tests/test_streaming_provenance.py:486: in test_reconcile_refuses_a_drop_list_row_whose_pack_id_is_not_the_pack_of_its_part
+    assert not r["ok"] and not r["stamped"]
+E   assert (not True)
+---------------------------- Captured stdout setup -----------------------------
+
+
+
+written  train/pk-a/part-00000.parquet: 1 shard(s), 3 docs, 60 tokens, 0.1 s, 280.9 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+written  train/pk-b/part-00000.parquet: 1 shard(s), 3 docs, 60 tokens, 0.1 s, 280.9 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+=========================== short test summary info ============================
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_refuses_a_drop_list_row_whose_pack_id_is_not_the_pack_of_its_part
+1 failed, 92 deselected in 2.75s

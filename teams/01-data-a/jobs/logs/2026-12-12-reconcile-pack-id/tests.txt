@@ -1,0 +1,9 @@
+........................................................................ [ 34%]
+.............................................................s.......... [ 69%]
+.....s................................................s....s...          [100%]
+=========================== short test summary info ============================
+SKIPPED [1] teams/01-data-a/shards/tests/test_store_invariants.py:267: could not import 'moto': No module named 'moto'
+SKIPPED [1] teams/01-data-a/shards/tests/test_store_invariants.py:429: could not import 'moto': No module named 'moto'
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_finish_data_a.py:659: could not import 'moto.server': No module named 'moto'
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_finish_data_a.py:737: could not import 'moto.server': No module named 'moto'
+203 passed, 4 skipped in 111.47s (0:01:51)

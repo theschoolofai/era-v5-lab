@@ -19,7 +19,9 @@ It refuses (exit 1, and with --stamp nothing is written) when
   - the parts do not match the parts the global job read (signature_parts): a part it read with no manifest (its shards
     are missing), a manifest of a part it did not read (the drop list never saw it), or a part whose cleaned sha256 is not
     the one the global job signed (the drop list was made from other cleaned data);
-  - a row of the drop list names a part with no manifest.
+  - a row of the drop list names a part with no manifest;
+  - a row of the drop list gives a pack_id other than the one its part's manifest records (Team 6's loader matches a row
+    by pack_id first, so the row would drop nothing).
 Otherwise every part manifest names this drop list. With --stamp each one whose drop_list.sha256 is empty is rewritten
 (.tmp, then renamed) with the drop list's sha256, the summary's sha256 and the rows it drops in the part; a manifest that
 already names it is left as it is, so a second run changes nothing. Without --stamp nothing is changed: the report says
@@ -35,7 +37,7 @@ from __future__ import annotations
 import sys
 sys.dont_write_bytecode = True
 
-import argparse, csv, hashlib, json, os  # noqa: E402,E401
+import argparse, hashlib, json, os  # noqa: E402,E401
 from collections import Counter  # noqa: E402
 from pathlib import Path  # noqa: E402
 
@@ -115,9 +117,19 @@ def read_part_manifests(folder):
 
 
 def drop_rows(drop_list):
-    """{"<split>/<part>": rows dropped} from drop_list.csv (global_dedup.py: pack_id, split, part, row_in_part, doc_id, ...)."""
-    with open(drop_list, newline="", encoding="utf-8") as f:
-        return Counter(f"{r['split']}/{r['part'].replace(chr(92), '/')}" for r in csv.DictReader(f))
+    """({"<split>/<part>": rows dropped}, {"<split>/<part>": Counter({pack_id: rows})}) from drop_list.csv (global_dedup.py:
+    pack_id, split, part, row_in_part, doc_id, ...). Three columns are read and grouped by pyarrow, a block at a time."""
+    import pyarrow as pa, pyarrow.csv as pcsv
+    cols = ["pack_id", "split", "part"]
+    rows, packs = Counter(), {}
+    with pcsv.open_csv(drop_list, parse_options=pcsv.ParseOptions(newlines_in_values=True),
+                       convert_options=pcsv.ConvertOptions(include_columns=cols, column_types={c: pa.string() for c in cols})) as f:
+        for batch in f:
+            for g in pa.Table.from_batches([batch]).group_by(cols).aggregate([([], "count_all")]).to_pylist():  # one per group
+                key = f"{g['split']}/{g['part'].replace(chr(92), '/')}"
+                rows[key] += g["count_all"]
+                packs.setdefault(key, Counter())[g["pack_id"]] += g["count_all"]
+    return rows, packs
 
 
 def reconcile(parts_dir, drop_list, global_summary, stamp=False, base=None):
@@ -148,7 +160,7 @@ def reconcile(parts_dir, drop_list, global_summary, stamp=False, base=None):
     if twice:
         problems.append(f"{len(twice)} shard_id(s) found more than once across the parts' folders, e.g. {twice[:3]}: each "
                         "worker numbers its pack's shards from 000000, so the loader would refuse them")
-    rows = drop_rows(drop_list)
+    rows, row_packs = drop_rows(drop_list)
     report = []
     for key in sorted(set(manifests) | set(signed)):
         path, m = manifests.get(key, (None, None))
@@ -161,6 +173,11 @@ def reconcile(parts_dir, drop_list, global_summary, stamp=False, base=None):
                      manifest=path.relative_to(base).as_posix(),
                      deferred=sorted(s for s, v in (m.get("deferred") or {}).items() if v == provenance.DEFERRED))
         have = (m.get("drop_list") or {}).get("sha256", "")
+        pack = m["part"].get("pack_id")
+        other = {p: n for p, n in row_packs.get(key, {}).items() if p != pack}
+        if other:  # Team 6's loader matches a row by pack_id first: a row of another pack drops nothing in this part
+            problems.append(f"{key}: {sum(other.values())} drop list row(s) give pack_id {sorted(other)}, the part manifest "
+                            f"records pack {pack!r}: the loader would not drop them")
         if key not in signed:
             problems.append(f"{key}: a part manifest, but the global dedup job did not read the part: the drop list never saw it")
             entry["status"] = "not in the drop list's input"
@@ -171,6 +188,8 @@ def reconcile(parts_dir, drop_list, global_summary, stamp=False, base=None):
         elif have and have != dl_sha:
             problems.append(f"{key}: the part manifest names drop list {have[:12]}…, not {dl_sha[:12]}… (a mismatch)")
             entry["status"] = "names another drop list"
+        elif other:
+            entry["status"] = "drop list rows of another pack"
         else:
             entry["status"] = "named" if have else ("to name" if not stamp else "named now")
         report.append(entry)
