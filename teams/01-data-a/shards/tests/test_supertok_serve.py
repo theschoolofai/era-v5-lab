@@ -208,7 +208,8 @@ def test_a_worker_that_stalls_mid_batch_is_killed_at_the_reply_deadline(dic, mon
     monkeypatch.setenv("FAKE_ENC", json.dumps({"hang": "STALL"}))
     w = worker(dic, reply_timeout=1)
     assert [len(e.ids) for e in w.encode_batch([" w1"])] == [2]   # a batch that answers in time is untouched
-    with pytest.raises(ss.ServeError, match=r"no full reply within reply_timeout 1 s for a batch of 2 documents \([0-9,]+ bytes of JSON\); it was killed"):
+    with pytest.raises(ss.ServeError, match=r"no full reply within reply_timeout 1 s for a batch of 2 documents "
+                                            r"\([0-9,]+ bytes of JSON, the largest document 9 UTF-8 bytes\); it was killed"):
         w.encode_batch([" w1", " STALL w2"])
     assert w.proc.poll() is not None   # killed, not left running on the node
     w.close()   # its death was raised once: closing does not raise it again
@@ -218,3 +219,41 @@ def test_a_worker_that_stalls_mid_batch_is_killed_at_the_reply_deadline(dic, mon
 def test_a_reply_timeout_that_is_not_seconds_above_zero_is_refused(dic, value):
     with pytest.raises(ss.ServeError, match="reply_timeout"):
         worker(dic, reply_timeout=value)
+
+
+def test_a_launcher_that_does_not_exec_the_encoder_is_killed_with_it(dic, monkeypatch, tmp_path):
+    """The encoder is the launcher's child and holds the pipes: killing the launcher alone would leave the read blocked."""
+    import signal
+    import subprocess as sp
+    launcher = tmp_path / "launch.sh"
+    launcher.write_text(f"#!/bin/sh\n'{sys.executable}' '{si.FAKE_ENCODER}' \"$@\"\n", encoding="utf-8")   # no exec: a child process
+    words = ["/bin/sh", str(launcher), *command(dic)[len(si.LAUNCHER) + 1:]]
+    monkeypatch.setenv("FAKE_ENC", json.dumps({"hang": "STALL"}))
+    w = ss.ServeWorker(words, field="text", eos_id=dic.eos_id, check=True, reply_timeout=1)
+    signal.signal(signal.SIGALRM, lambda *_: pytest.fail("the read still blocked after the deadline: the encoder outlived its launcher"))
+    signal.alarm(20)
+    try:
+        with pytest.raises(ss.ServeError, match="no full reply within reply_timeout 1 s"):
+            w.encode_batch([" STALL"])
+    finally:
+        signal.alarm(0)
+    assert sp.run(["pgrep", "-g", str(w.proc.pid)], capture_output=True).stdout == b""   # nothing of the group is left
+
+
+def test_a_deadline_that_fires_as_the_reply_ends_fails_this_call(dic, monkeypatch):
+    """cancel() cannot stop an _expire that has already started; the call waits for it, so the kill is never left to the next call."""
+    class LateTimer:   # the timer fired just before cancel(): its kill lands during join()
+        def __init__(self, seconds, fn):
+            self.fn = fn
+        daemon = False
+        def start(self):
+            pass
+        def cancel(self):
+            pass
+        def join(self):
+            self.fn()
+    w = worker(dic, reply_timeout=60)
+    monkeypatch.setattr(ss.threading, "Timer", LateTimer)
+    with pytest.raises(ss.ServeError, match="no full reply within reply_timeout 60 s for a batch of 1 documents"):
+        w.encode_batch([" w1"])
+    assert w.proc.poll() is not None
