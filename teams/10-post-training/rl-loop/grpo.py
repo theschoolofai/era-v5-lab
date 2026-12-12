@@ -28,6 +28,7 @@ warnings.filterwarnings("ignore", category=grpo.GSPOClipWarning).
 """
 from __future__ import annotations
 
+import math
 import warnings
 
 import torch
@@ -105,6 +106,12 @@ def advantages(rewards: torch.Tensor, algo: str, eps: float = 1e-4, k: int | Non
     return (r - mean) * k / (k - 1)  # r_i - mean of the others
 
 
+def _sampler_gap(old_lp: torch.Tensor, rollout_lp: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """Detached log ratio on actions only. A padded NaN times zero would poison a whole sequence."""
+    delta = (old_lp - rollout_lp).detach()
+    return torch.where(mask.bool(), delta, 0.0).to(torch.promote_types(delta.dtype, torch.float32))
+
+
 def tis_weights(old_lp: torch.Tensor, rollout_lp: torch.Tensor, mask: torch.Tensor, algo: str,
                 clip_max: float) -> torch.Tensor:
     """Truncated importance weights for the sampler/trainer gap (TIS; Yao et al. 2025, research/g10_gpu/q3).
@@ -114,20 +121,24 @@ def tis_weights(old_lp: torch.Tensor, rollout_lp: torch.Tensor, mask: torch.Tens
     Token level for grpo, dr_grpo and rloo ([k, T]); sequence level for gspo ([k], geometric mean over tokens),
     to match its sequence ratio. Detached: the weights scale the gradient, they don't receive one.
     """
-    m = mask.float()
-    d = (old_lp - rollout_lp).detach() * m
+    d = _sampler_gap(old_lp, rollout_lp, mask)
     if algo == "gspo":
-        return torch.exp(d.sum(-1) / m.sum(-1).clamp_min(1)).clamp(max=clip_max)
-    return torch.exp(d).clamp(max=clip_max) * m
+        d = d.sum(-1) / mask.sum(-1, dtype=torch.float32).clamp_min(1)
+    # Keep invalid real actions visible to policy_loss before backward, even for +/-inf.
+    weight = torch.where(torch.isfinite(d), torch.exp(d).clamp(max=clip_max), torch.nan)
+    return weight if algo == "gspo" else weight * mask
 
 
 def mismatch(old_lp: torch.Tensor, rollout_lp: torch.Tensor, mask: torch.Tensor) -> dict:
     """How far the sampler is from the trainer on the sampled tokens: mean |log ratio| and the K3 estimate of
     KL(sampler || trainer), exp(r) - 1 - r with r = log pi_train - log pi_rollout."""
-    m = mask.float()
-    r = (old_lp - rollout_lp).detach() * m
-    n = m.sum().clamp_min(1)
-    return {"abs_logratio": float((r.abs()).sum() / n), "k3": float(((torch.exp(r) - 1 - r) * m).sum() / n)}
+    r = _sampler_gap(old_lp, rollout_lp, mask)
+    n = mask.sum(dtype=torch.float32).clamp_min(1)
+    # One device read for both diagnostics. NaN would silently pass a k3 > limit check.
+    absolute, k3 = (torch.stack((r.abs().sum(), (torch.exp(r) - 1 - r).sum())) / n).tolist()
+    if not math.isfinite(absolute) or not math.isfinite(k3):
+        raise ValueError("non-finite sampler mismatch on a real action token")
+    return {"abs_logratio": absolute, "k3": k3}
 
 
 def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, mask: torch.Tensor, algo: str,
