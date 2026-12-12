@@ -64,7 +64,12 @@ DEFAULTS = {
     "V5_POLL_S": "30",
 }
 # Passed through to the node (the S3 settings the checkpoint store reads; no keys: the node uses its role).
-NODE_PASSTHROUGH = ("V5_S3_ENDPOINT", "V5_S3_REGION", "AWS_REGION", "AWS_DEFAULT_REGION")
+# V5_PRODUCTION, TOKENIZER_SHA and DICTIONARY_SHA are the pins ckpt/ckpt.py check_pins() reads: with V5_PRODUCTION=1
+# the trainer refuses to save or restore (78) unless both hashes are full sha256 values. They are public pins.
+NODE_PASSTHROUGH = ("V5_S3_ENDPOINT", "V5_S3_REGION", "AWS_REGION", "AWS_DEFAULT_REGION",
+                    "V5_PRODUCTION", "TOKENIZER_SHA", "DICTIONARY_SHA")
+PIN_NAMES = ("TOKENIZER_SHA", "DICTIONARY_SHA")
+PIN_SHA256 = re.compile(r"[0-9a-f]{64}")   # the same rule as ckpt.PIN_SHA256
 
 
 class Hold(Exception):
@@ -110,7 +115,23 @@ def load_config(env_file: str = None, environ: dict = None) -> dict:
         raise Hold("V5_REMOTE_ROOT must be s3://bucket/prefix: a Spot node has no shared folder")
     for k in ("V5_STOP_DEADLINE_S", "V5_CRASHLOOP_N", "V5_CRASHLOOP_WINDOW_S", "V5_POLL_S"):
         float(cfg[k])
+    check_pins(cfg)
     return cfg
+
+
+def check_pins(cfg: dict) -> None:
+    """Hold here what ckpt.check_pins() would refuse on the node, so a typo costs no Spot node.
+    The trainer only treats the exact string "1" as production, so any other word would switch the check off
+    without a sound: that is held too."""
+    prod = cfg.get("V5_PRODUCTION", "")
+    if prod not in ("", "0", "1"):
+        raise Hold(f"V5_PRODUCTION={prod!r}: use 1 (production) or leave it unset; the trainer only accepts 1")
+    if prod != "1":
+        return
+    bad = [k for k in PIN_NAMES if not PIN_SHA256.fullmatch(cfg.get(k, ""))]
+    if bad:
+        raise Hold(f"V5_PRODUCTION=1 needs {' and '.join(PIN_NAMES)} as full sha256 values (64 lowercase hex "
+                   f"characters); unset or malformed: {', '.join(bad)}")
 
 
 # ------------------------------------------------------------------ 1. how does the trainer start?

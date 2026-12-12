@@ -327,3 +327,46 @@ def test_user_data_is_valid_bash_and_fits(aws):
     assert len(ud.encode()) < sl.USER_DATA_MAX
     assert subprocess.run(["bash", "-n"], input=ud, text=True).returncode == 0
     assert "@SETTINGS@" not in ud and "@AGENT@" not in ud
+
+
+# ------------------------------------------------------------------ production pins (V5_PRODUCTION, TOKENIZER_SHA, DICTIONARY_SHA)
+TOK = "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+DICT = "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"
+PINS = {"V5_PRODUCTION": "1", "TOKENIZER_SHA": TOK, "DICTIONARY_SHA": DICT}
+
+
+def test_production_pins_reach_the_node_as_exports(aws):
+    ud = sl.render_user_data(config(**PINS), sl.start_plan(config(**PINS), tries=1))
+    for k, v in PINS.items():
+        assert f"export {k}={v}\n" in ud
+    assert subprocess.run(["bash", "-n"], input=ud, text=True).returncode == 0
+
+
+def test_without_production_nothing_is_exported_or_checked(aws):
+    ud = sl.render_user_data(config(), sl.start_plan(config(), tries=1))
+    for k in PINS:
+        assert f"export {k}=" not in ud
+
+
+@pytest.mark.parametrize("bad, why", [
+    ({"TOKENIZER_SHA": ""}, "TOKENIZER_SHA"),
+    ({"DICTIONARY_SHA": ""}, "DICTIONARY_SHA"),
+    ({"TOKENIZER_SHA": "e6b93a93"}, "TOKENIZER_SHA"),                      # the 8-character short form (#1697)
+    ({"DICTIONARY_SHA": DICT.upper()}, "DICTIONARY_SHA"),                  # upper case
+    ({"DICTIONARY_SHA": DICT[:-1] + "g"}, "DICTIONARY_SHA"),               # not hex
+    ({"TOKENIZER_SHA": TOK + "0"}, "TOKENIZER_SHA"),                       # 65 characters
+])
+def test_production_with_a_missing_or_malformed_pin_holds(bad, why):
+    with pytest.raises(sl.Hold, match=why):
+        config(**{**PINS, **bad})
+
+
+@pytest.mark.parametrize("word", ["true", "yes", "2", "on"])
+def test_production_flag_other_than_1_holds(word):
+    with pytest.raises(sl.Hold, match="V5_PRODUCTION"):
+        config(**{**PINS, "V5_PRODUCTION": word})
+
+
+def test_pins_are_not_required_outside_production():
+    assert config()["V5_LAUNCH_TEMPLATE"] == "v5-spot-test"
+    assert config(V5_PRODUCTION="0")["V5_PRODUCTION"] == "0"
