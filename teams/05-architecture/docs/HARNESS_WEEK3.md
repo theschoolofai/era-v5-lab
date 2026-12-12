@@ -42,9 +42,11 @@ With `V5_EVENTS_DIR` set and `teams/07-infrastructure` on `PYTHONPATH`, the trai
 |---|---|---|
 | `train.started` | once per start or resume, before the first evaluation | `step` (last completed step) |
 | `train.step` | the first step after a start, then at most one per 60 s (`STEP_EVENT_S`); every step if a step takes longer | `step`, `loss`, `step_s`, `first_after_start` |
-| `train.nonfinite` | a nonfinite loss, gradient or parameter, before the exit | `step` (the step that failed) |
+| `train.nonfinite` | a nonfinite loss, gradient or parameter, or a save that finds one in the model or optimizer state, before the exit | `step` (the step that failed; for a save, the last completed step) |
 
 CK-01 and CK-02 measure the time since the last commit at each `train.step`, so they can be late by up to 60 s plus one step. If one of these three events cannot be written, the trainer prints one warning and goes on. Team 7's own checkpoint events have no such guard: a save on a full events disk still stops the run. If `V5_EVENTS_DIR` is set but Team 7's folder cannot be imported, the trainer prints a warning and sends no events.
+
+Team 7's `launch/launch.sh` waits `V5_WAIT_S` seconds (default 300) for `train.started` after it submits the main run. The trainer sends it only after the data, the model and any restore are loaded, and time in the Slurm queue counts too. For a large model, set a longer wait, for example `V5_WAIT_S=1800`. On a timeout the script stops, but the submitted job stays.
 
 ## Team 7 periodic checkpoints
 
