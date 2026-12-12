@@ -19,6 +19,22 @@ from pathlib import Path
 import sys
 
 TEAM6 = Path(__file__).resolve().parents[3] / "06-performance"
+TEAM8_COMPOSITION = Path(__file__).resolve().parents[3] / "08-monitoring" / "metrics_logger" / "composition.py"
+_TEAM8 = None
+
+
+def team8_composition():
+    """Team 8's per-batch composition helpers (metrics_logger/composition.py), loaded from their file once: the trainer
+    writes the keys their private panels 35 to 37 and the indic_share alarm read, with their definitions of the lanes and
+    of native Indic (a translated `ind-<lang>-sangraha-s` pack is not native)."""
+    global _TEAM8
+    if _TEAM8 is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("team8_composition", TEAM8_COMPOSITION)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _TEAM8 = module
+    return _TEAM8
 
 
 def load_loader(config_path, dp_rank=0, dp_world=1):
@@ -79,9 +95,12 @@ class MixtureStream:
         self.loader = loader
         self.rows = rows
         self.seq_len = seq_len
+        self._last = None   # (global batch number, the loader's rows) of the batch next() returned last
 
     def next(self, device):
-        batch = split_fields(self.loader.next())
+        raw = self.loader.next()
+        self._last = (int(getattr(self.loader, "position", 0)) - 1, raw)   # the loader's position is now that batch + 1
+        batch = split_fields(raw)
         shape = tuple(batch[0].shape)
         if shape != (self.rows, self.seq_len):
             raise ValueError(
@@ -89,6 +108,35 @@ class MixtureStream:
                 f"run.batch_size={self.rows} rows x model.block_size={self.seq_len} (set the loader's stage)"
             )
         return tuple(t.to(device) for t in batch)
+
+    def composition_row(self):
+        """Team 8's composition keys for the batch next() returned last (teams/08-monitoring/docs/composition_w5.md,
+        section 2), for the trainer's metrics row of that step:
+
+        - indic_share: native Indic tokens / all real tokens of the batch; lane_share_tokens and lane_share_bytes:
+          {lane: share}. From the loader's own composition(n) (tokens and target bytes per pack), each pack's lane from
+          the loader's pack tables, through Team 8's batch_composition, so the definitions are theirs.
+        - data_tokens_seen: the real tokens the loader has placed in batches 0..n, from its plan (passes x supply). It
+          is the loader's position in the data, restored with the loader's state, so a resumed run continues it with
+          no state of its own. Batches skipped after a rollback (add_skip) are counted: the data moved past them.
+
+        {} when there is no batch yet, when the loader gives no composition (a stand-in), or when this process holds
+        one rank's rows of several (dp_world > 1: the global batch would be rebuilt every step; a multi-rank trainer
+        should read the loader's composition log, which rank 0 combines)."""
+        if self._last is None or not hasattr(self.loader, "composition"):
+            return {}
+        if int(getattr(self.loader, "dp_world", 1)) != 1:
+            return {}
+        n, raw = self._last
+        line = self.loader.composition(n, batch=raw)
+        team8 = team8_composition()
+        tables, nbytes = self.loader.tables, line.get("by_pack_bytes") or {}
+        docs = [{"pack": p, "domain": tables[p].lane, "tokens": t, "bytes": nbytes.get(p, 0)}
+                for p, t in sorted(line["by_pack"].items()) if t]
+        out = team8.composition_metrics(team8.batch_composition(docs))
+        passes, supply = self.loader.passes(n + 1), self.loader.supply
+        out["data_tokens_seen"] = float(round(sum(passes[p] * supply[p] for p in passes)))
+        return out
 
     def state_dict(self):
         return self.loader.state_dict()

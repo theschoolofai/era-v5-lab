@@ -1490,6 +1490,10 @@ def main():
                 eos_targets = int((y == train.eos_id).sum())
                 row.update({"train/eos_targets": eos_targets,
                             "train/content_tokens": count - eos_targets})
+            if mixture is not None:
+                # Team 8's per-step composition keys (indic_share, lane shares, data position) for this step's batch,
+                # from Team 6's loader: their private panels 35 to 37 and the indic_share alarm read them.
+                row.update(mixture.composition_row())
             if growth_stage is not None:
                 row["route_sampling_active"] = model.route_sampling_active(step, cfg["model"]["moe"].get("route_sample_steps") or 0)
             attn_scores = model.attention_max_scores()
