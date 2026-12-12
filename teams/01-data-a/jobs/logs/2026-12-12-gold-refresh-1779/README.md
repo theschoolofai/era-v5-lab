@@ -15,6 +15,25 @@ to run again. This folder holds that run.
 | `gold/gold_manifest.csv` | `gold_notes.py --record` for the two packs, run before the removal: 56 math-finemath and 178 sci-finepdfs documents that were in the gold files but not in the manifest (they joined the gold sets on 31 Oct and 1 Nov). Without them the check could not see `4b958ac1f45443b5` leave. The tool dates the new rows 2026-12-12, the day they were recorded. |
 | `gold/math-finemath_gold.csv` | unchanged: its one document is kept |
 
+## The three removed documents
+
+Each was in the gold set because its two gold readers (`jssunil`, `patilvijay23`) labelled it clean. In the second-reader
+check of cleaner v1.5 (#1752), the sci-finepdfs reader (`TEJASKUMAR-REDDY-J`, 9 Dec) found each one not clean apart from
+the cleaner's change: `doc_clean` is `no` on rows 1, 3 and 4 of the
+[sheet](https://github.com/aneeshads/era-v5-lab/issues/2#issuecomment-7558010043). That reader says the reading was
+AI-assisted. Team 1's second reader (`aneeshads`, 11 Dec) read the whole texts and agreed. The reasons in
+`gold_notes.csv` cite lines of the gold text.
+
+[`check_removed_docs.py`](check_removed_docs.py) checks those lines on the pack text. It first checks that each text's
+sha256 starts with its `doc_id`. 11 of 11 checks pass ([`check_removed_docs.log`](check_removed_docs.log)). The script
+checks the facts the reasons cite; whether they make a document unfit for gold is the readers' judgment.
+
+| Document | Code | What the lines show |
+|---|---|---|
+| `4b958ac1f45443b5` | C7 | references [37] to [93] are missing (line 244 is [36], line 246 is [94]); three figures are only captions ending in `(image-url)` (lines 120, 126, 154); the article history appears twice (lines 10 to 14 and 18 to 22); `\textsuperscript` or `\textbf` is left on 11 lines |
+| `920855df51f37db8` | C8 | the two columns of Results and Discussion are spliced: sentences break off and go on with another point inside lines 59 and 63; line 67 stops mid-sentence, and line 69 starts in lower case |
+| `d0a0a41263e845f5` | C8 | the structure drawings are lost: bare structure labels at lines 19 and 21, and a LaTeX align block of atom labels only at lines 179 to 192; line 230 cuts "concentration" into `concentra6.34`; in the appendix table the Fat column gives 0.11 for a row named 15% fat (line 322) and 0.01 for one named 1.4% fat (line 325) |
+
 ## Gold harm
 
 Every rule of the pack alone and `clean()` on the gold documents, with main's `harmtest/harm_test.py` (`4dcc04bf…`): the
@@ -65,11 +84,18 @@ All from the repository root, on one laptop, CPU only. `PACKS` is the folder wit
 | main's cleaner, this PR's gold | 2.10 s | [`harm_refreshed.log`](harm_refreshed.log) |
 | `g1-c7-005-narrowed` cleaner, this PR's gold | 2.01 s | [`harm_c7_005_branch.log`](harm_c7_005_branch.log) |
 
+The line check, on the sci-finepdfs pack only (1.16 s, [`check_removed_docs.log`](check_removed_docs.log)):
+
+```
+/usr/bin/time -p python3 -I -B teams/01-data-a/jobs/logs/2026-12-12-gold-refresh-1779/check_removed_docs.py --pack "$PACKS/sci-finepdfs.parquet"
+```
+
 ## Files
 
 | File | What it is |
 |---|---|
 | [`gold_refresh_harm.py`](gold_refresh_harm.py) | the harm run above; IDs and counts only |
 | [`harm_main.log`](harm_main.log), [`harm_refreshed.log`](harm_refreshed.log), [`harm_c7_005_branch.log`](harm_c7_005_branch.log) | the three runs |
+| [`check_removed_docs.py`](check_removed_docs.py), [`check_removed_docs.log`](check_removed_docs.log) | the line check of the three removed documents; IDs, line numbers and PASS or FAIL only |
 | [`gold_notes_check.txt`](gold_notes_check.txt) | `gold_notes.py` on both packs, before and after |
 | [`tests.txt`](tests.txt) | the test run |
