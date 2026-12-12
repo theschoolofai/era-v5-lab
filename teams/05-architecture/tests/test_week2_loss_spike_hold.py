@@ -80,7 +80,7 @@ class LossSpikeHoldTests(unittest.TestCase):
                     raised = error
                 else:
                     raised = None
-            self.assertGreater(len(calls), CLEAN_STEPS + 3, "the run did not reach 3 spike steps")
+            self.assertGreaterEqual(len(calls), CLEAN_STEPS + 3, "the run did not reach 3 spike steps")
             commits = [json.loads(line)["step"] for p in (root / "store").rglob("commits.jsonl")
                        for line in p.read_text().splitlines() if line.strip()]
             losses = [json.loads(line).get("loss") for line in (root / "out" / "metrics.jsonl").read_text().splitlines()
