@@ -177,11 +177,32 @@ class LocalStore:
         with open(self._p(key)) as f:
             return f.read()
 
+    def get_bytes(self, key: str) -> bytes:
+        with open(self._p(key), "rb") as f:
+            return f.read()
+
     def append_line(self, key: str, line: str) -> None:
+        """Append a line after discarding any unfinished line left by an interrupted writer."""
         p = self._p(key)
         os.makedirs(os.path.dirname(p), exist_ok=True)
-        with self._lock(key), open(p, "a") as f:
-            f.write(line.rstrip("\n") + "\n")
+        with self._lock(key), open(p, "a+b") as f:
+            end = f.seek(0, os.SEEK_END)
+            cursor = end
+            # A healthy log needs only one byte read. Scan backwards in bounded
+            # blocks only when the previous write did not finish its record.
+            if end:
+                f.seek(end - 1)
+            if end and f.read(1) != b"\n":
+                while cursor:
+                    start = max(0, cursor - 65536)
+                    f.seek(start)
+                    newline = f.read(cursor - start).rfind(b"\n")
+                    if newline >= 0:
+                        cursor = start + newline + 1
+                        break
+                    cursor = start
+                f.truncate(cursor)
+            f.write((line.rstrip("\n") + "\n").encode("utf-8"))
             f.flush()
             os.fsync(f.fileno())
 
@@ -357,6 +378,36 @@ class S3Store:
 
 def open_store(url: str):
     return S3Store(url) if url.startswith("s3://") else LocalStore(url)
+
+
+def read_commit_log(store) -> tuple[list[tuple[int, dict]], bool]:
+    """Read numbered commit records and report an unfinished local tail.
+
+    A newline terminates each local record. Split the bytes before decoding so a
+    cut inside a UTF-8 sequence can be distinguished from a malformed complete
+    line. S3 replaces whole objects and keeps its existing parsing rules.
+    Callers decide whether their operation is safe with an unfinished tail.
+    """
+    key = "commits.jsonl"
+    if store.kind == "local":
+        data = store.get_bytes(key)
+        *lines, tail = data.split(b"\n")
+        partial = bool(tail)
+    else:
+        lines = store.get_text(key).splitlines()
+        partial = False
+    records = []
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError as exc:
+            raise StoreReadError(f"{key} line {number} is invalid JSON: {exc}") from exc
+        if not isinstance(record, dict):
+            raise StoreReadError(f"{key} line {number} is not a JSON object")
+        records.append((number, record))
+    return records, partial
 
 
 def join(*parts) -> str:

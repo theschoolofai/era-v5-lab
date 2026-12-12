@@ -43,7 +43,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from ckpt.candidates import pick_candidates  # noqa: E402  (no torch: the wrapper stays light)
-from ckpt.store import open_store  # noqa: E402
+from ckpt.store import open_store, read_commit_log  # noqa: E402
 from common.events import emit  # noqa: E402
 from common.reasons import (DRAIN, EXIT_CODES, EXIT_DONE, EXIT_FATAL, EXIT_RETRY, RAW_EXIT, SLURM,  # noqa: E402
                             lookup, read_exit_notes)
@@ -271,21 +271,17 @@ def start_mode(remote_root: str, run_id: str, tries: int = 3, wait_s: float = 10
                     epoch = latest.get("epoch")
                     if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0:
                         raise ValueError("latest.json.epoch must be a nonnegative integer")
-                commits_text = st.get_text("commits.jsonl") if has("commits.jsonl") else ""
+                records, partial = read_commit_log(st) if has("commits.jsonl") else ([], False)
                 commits = []
-                for line_number, line in enumerate(commits_text.splitlines(), 1):
-                    if not line.strip():
-                        continue
-                    try:
-                        commit = json.loads(line)
-                    except json.JSONDecodeError as exc:
-                        raise ValueError(f"commits.jsonl line {line_number} is invalid JSON: {exc}") from exc
+                for line_number, commit in records:
                     validate_candidate(commit, f"commits.jsonl line {line_number}", require_path=True)
                     commits.append(commit)
                 candidates = pick_candidates(commits, latest if latest_present else None)
                 if candidates:
                     validate_manifest(candidates[0])
                     mode = "resume"
+                elif partial:
+                    raise ValueError("commits.jsonl has an unfinished last record and no usable checkpoint candidate")
                 elif commits:
                     raise ValueError("commits.jsonl lists committed checkpoints but latest.json is missing; "
                                      "the run's store is inconsistent")
