@@ -33,7 +33,6 @@ S3 specifics handled here:
 import base64
 import contextlib
 import errno
-import fcntl
 import hashlib
 import json
 import os
@@ -127,6 +126,8 @@ class LocalStore:
         The lock is released by the OS when the process closes the descriptor or exits, so no age-based
         stale-lock deletion is needed. Shared filesystems must support cross-node `flock` semantics.
         """
+        import fcntl
+
         lock_dir = os.path.join(self.root, ".locks")
         os.makedirs(lock_dir, exist_ok=True)
         lock_name = hashlib.sha256(key.encode("utf-8")).hexdigest() + ".lock"
@@ -192,7 +193,7 @@ class LocalStore:
             os.fsync(f.fileno())
 
     def list(self, prefix: str = "") -> list:
-        """Every object under prefix: [{key, size, mtime}]."""
+        """Every object under prefix as [{key, size, mtime}], excluding lock metadata and legacy .lock files."""
         base = self._p(prefix)
         out = []
         lock_dir = os.path.abspath(os.path.join(self.root, ".locks"))

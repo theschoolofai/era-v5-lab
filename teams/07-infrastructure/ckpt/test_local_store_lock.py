@@ -1,15 +1,20 @@
 """Process-level tests for LocalStore's advisory lock (CPU only)."""
+import errno
 import multiprocessing
 import os
 import sys
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 TEAM = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TEAM))
 from ckpt.store import LocalStore  # noqa: E402
+
+fcntl = pytest.importorskip("fcntl")
+parametrize = pytest.mark.parametrize
 
 
 def _hold_lock(root, entered, release):
@@ -26,20 +31,48 @@ def _try_lock(root, entered):
         entered.set()
 
 
+def _write_with_contention_check(root, kind, checked, contended, done):
+    store = LocalStore(root)
+    flock = fcntl.flock
+
+    def observe_flock(fd, operation):
+        try:
+            return flock(fd, operation)
+        except OSError as exc:
+            if exc.errno in (errno.EACCES, errno.EAGAIN):
+                contended.set()
+                checked.set()
+            raise
+
+    try:
+        with patch.object(fcntl, "flock", observe_flock):
+            if kind == "put_json_if":
+                store.put_json_if("claim.json", {"who": "second"}, None)
+            else:
+                store.append_line("claim.json", "second")
+        done.set()
+    finally:
+        checked.set()  # Wake the parent even if the write bypassed flock or failed.
+
+
 def _join_ok(process):
     process.join(6)
     assert not process.is_alive(), f"{process.name} did not exit"
     assert process.exitcode == 0, f"{process.name} exited with {process.exitcode}"
 
 
-def test_lock_serializes_processes_and_never_unlinks_lock_file(tmp_path):
-    """A waiting writer cannot enter while the current process owns the key lock."""
+@parametrize("kind", ["put_json_if", "append_line"])
+def test_store_writes_wait_for_the_key_lock(tmp_path, kind):
+    """Both write methods must contend on the live holder, regardless of lock-file age."""
     ctx = multiprocessing.get_context("spawn")
     first_entered = ctx.Event()
     release_first = ctx.Event()
-    second_entered = ctx.Event()
+    checked, contended, done = ctx.Event(), ctx.Event(), ctx.Event()
     first = ctx.Process(target=_hold_lock, args=(str(tmp_path), first_entered, release_first))
-    second = ctx.Process(target=_try_lock, args=(str(tmp_path), second_entered))
+    second = ctx.Process(
+        target=_write_with_contention_check,
+        args=(str(tmp_path), kind, checked, contended, done),
+    )
 
     first.start()
     assert first_entered.wait(3), "first process did not acquire the lock"
@@ -55,15 +88,24 @@ def test_lock_serializes_processes_and_never_unlinks_lock_file(tmp_path):
             os.utime(path, (stale_time, stale_time))
 
     second.start()
-    entered_while_held = second_entered.wait(0.15)
-    release_first.set()
-    _join_ok(first)
-    _join_ok(second)
-    assert not entered_while_held, "second process entered while first still held a stale-mtime lock"
-    assert second_entered.is_set(), "second process did not acquire the released lock"
-    lock_files = list(lock_dir.glob("*.lock"))
-    assert len(lock_files) == 1 and lock_files[0].exists(), "lock inode must persist for all waiters"
-    assert LocalStore(str(tmp_path)).list() == [], "lock metadata must not appear as stored objects"
+    try:
+        attempted = checked.wait(3)
+        saw_contention = contended.is_set()
+        finished_while_held = done.is_set()
+    finally:
+        release_first.set()
+        _join_ok(first)
+        _join_ok(second)
+    assert attempted, "writer did not reach the lock or complete the write"
+    assert saw_contention and not finished_while_held, f"{kind} bypassed the live owner's lock"
+    assert done.is_set(), f"{kind} did not finish after release"
+    assert len(lock_files) == 1 and lock_files[0].exists(), "lock file must persist for all waiters"
+    store = LocalStore(str(tmp_path))
+    if kind == "put_json_if":
+        assert store.get_json("claim.json") == {"who": "second"}
+    else:
+        assert store.get_text("claim.json") == "second\n"
+    assert [item["key"] for item in store.list()] == ["claim.json"]
 
 
 def test_process_exit_releases_lock_without_stale_file_reaping(tmp_path):
