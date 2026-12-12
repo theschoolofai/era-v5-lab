@@ -327,3 +327,34 @@ same run. Never relabel the rehearsal as corpus-v1. Only normalized public
 fields are inserted. The table uses `FINAL` to select the latest loaded row
 per dataset, stage, and pack.
 Public counts and rates need TSAI approval: confirm with TSAI before loading the corpus-v1 rows.
+
+
+## 11. Public dataset composition from a streamed run (`adapt_stream_composition.py`)
+
+The production data run is streamed (`teams/02-data-b/pipeline/stream_v1.py`, then Team 01's
+`finish_data_a.py`). It writes no `ledger_summary.json` or `shards_summary.json`, so section 10's adapter cannot read
+it. `adapt_stream_composition.py` reads the same numbers from the run's store (a local copy, synced down as in Team 01's
+runbook step 4) and emits the same `shard_composition` rows, one train row per pack:
+
+| Column | From |
+|---|---|
+| `docs_in` | sum of the done markers' `counts.rows_raw` (documents into the cleaner) |
+| `docs_kept` (shown as `docs_after_clean`) | sum of `counts.rows_clean` (documents out of the cleaner) |
+| `token_count` | sum of the shard manifests' `token_count`, read with Team 02's `token_ledger.read_manifests`: only manifests a done marker commits, size and sha256 checked |
+| `domain`, `language` | the pack table (`teams/01-data-a/shards/pack_table.json`), checked against what the shard manifests carry |
+| `drop_rate_pct` | computed by `normalize_row`: removed by cleaning only, as in section 10 |
+
+It refuses (exit 2, nothing loaded) a store whose counts do not add up, a pack missing from the pack table, and a store
+that mixes dataset versions. With `--queue`, every queued part must be done; with `--finish-receipt`, Team 01's receipt
+must be `complete` and for the same store. The label `--dataset-version` is printed next to the `dataset_version` the
+shard manifests carry: a rehearsal is written as corpus-v1 by the workers and must be loaded under a rehearsal label.
+
+```bash
+python -I teams/08-monitoring/clickhouse/adapt_stream_composition.py --store <store> \
+  --pack-table teams/01-data-a/shards/pack_table.json --queue <queue.jsonl> \
+  --finish-receipt <checks>/finish_receipt.json --dataset-version <label> --dry-run
+```
+
+Remove `--dry-run` to insert. As in section 10, rehearsal rows must not be loaded into public ClickHouse under a
+production label, and public counts need TSAI approval. Tests: `clickhouse/tests/test_adapt_stream_composition.py`
+(one of them builds the done marker's counts with stream_v1's own `done_record`).
