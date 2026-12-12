@@ -293,7 +293,7 @@ On what readers labelled (`lang_label_labelled.csv`, v4 marker words, 5,000 docu
 |---|---|---|---|---|---|---|
 | ind-sa-fw2 | 500 | 0 | 0 | 0 | 0 | |
 | ind-bn-sangraha-v | 500 | 4 | 0 | 0 | 1 | as 4 |
-| the other 8 packs | 4,000 | 0 | 0 | 0 | 0 | |
+| the other 8 labelled packs | 4,000 | 0 | 0 | 0 | 0 | |
 
 - **`ind-sa-fw2`: 0.** The 6 rows of the issue (IndicLID Sanskrit, the v2 markers Hindi 4 and Marathi 2) have no marker
   vote with the v3 and v4 words (section 3.4), so they no longer disagree. All 1,000 reader rows of the pack: markers
@@ -360,7 +360,7 @@ From `teams/02-data-b/audit`, with the IndicLID environment of `../romanised` (s
 
 ```bash
 PY=../romanised/.venv-lid/bin/python
-$PY -m unittest test_lang_label_check                       # 32 tests, made-up text, no model needed
+$PY -m unittest test_lang_label_check                       # 33 tests, made-up text, no model needed
 $PY sa_marker_build.py                                      # v3: Sanskrit words from sa_paradigms.py (diagnosis packs)
 $PY lang_label_check.py evaluate                            # reader labels and gold
 $PY lang_label_check.py run --cap1-dir <Cap1-packs folder> --work-dir <scratch folder>   # about 11 minutes

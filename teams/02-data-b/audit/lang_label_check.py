@@ -199,8 +199,8 @@ def run(cfg, predict, out_dir, cap1_dir, work_dir, predict2=None, only_packs=Non
 
 
 # ---------------------------------------------------------------- hidden (#674)
-HIDDEN_COLS = ["pack", "pack_lang", "source", "doc_id", "lid_label", "vote_share", "marker_lang", "sign_letters",
-               "readers", "d1_readers", "same_script_d1", "in_gold"]
+HIDDEN_COLS = ["pack", "pack_lang", "source", "part", "doc_id", "lid_label", "vote_share", "marker_lang",
+               "sign_letters", "readers", "d1_readers", "same_script_d1", "in_gold"]
 
 
 def hidden_disagreement(r, lang, cfg):
@@ -210,12 +210,21 @@ def hidden_disagreement(r, lang, cfg):
     return r.get("verdict") == "agree" and m != "unknown" and lang_id.group_of(m, cfg) != lang_id.group_of(lang, cfg)
 
 
+def says(rows):
+    """What the marker words name in these rows, most often first: "as:4"."""
+    return "; ".join(f"{k}:{n}" for k, n in Counter(r["marker_lang"] for r in rows).most_common())
+
+
 def hidden(cfg, out_dir, work_dir=None):
     """#674: the documents the check calls agree although the marker words name another language. On what readers
-    labelled (lang_label_labelled.csv, one row per document) and, with --work-dir, on the run step's results."""
+    labelled (lang_label_labelled.csv, one row per document) and, with --work-dir, on the run step's results. Either one
+    may be missing, not both."""
     found = []
     by_doc = defaultdict(list)
-    for r in read_csv(out_dir / "lang_label_labelled.csv"):
+    labelled = out_dir / "lang_label_labelled.csv"
+    if not labelled.exists() and not work_dir:
+        raise FileNotFoundError(f"{labelled} is missing (run the labelled step first), and no --work-dir was given")
+    for r in read_csv(labelled) if labelled.exists() else []:
         by_doc[(r["pack"], r["doc_id"])].append(r)
     for (pack, d), rs in by_doc.items():
         lang = cfg["packs"][pack]
@@ -238,9 +247,8 @@ def hidden(cfg, out_dir, work_dir=None):
                         "labelled_hidden_d1": sum(r["d1_readers"] > 0 for r in lab),
                         "labelled_hidden_same_script_d1": sum(r["same_script_d1"] for r in lab),
                         "labelled_hidden_gold": sum(r["in_gold"] == "1" for r in lab),
-                        "run_hidden": len(run_rows) if work_dir else "",
-                        "marker_says": "; ".join(f"{k}:{n}" for k, n in
-                                                 Counter(r["marker_lang"] for r in lab + run_rows).most_common())})
+                        "labelled_marker_says": says(lab),
+                        "run_hidden": len(run_rows) if work_dir else "", "run_marker_says": says(run_rows)})
     write_csv(out_dir / "lang_label_hidden_ids.csv", found, HIDDEN_COLS)
     write_csv(out_dir / "lang_label_hidden_by_pack.csv", summary, list(summary[0]))
     return found, summary
@@ -610,8 +618,8 @@ def report(cfg, out_dir):
     if f.exists():
         parts += ["\n### Hidden disagreements (#674): agree, but the marker words name another language\n\n",
                   md_table(read_csv(f), ["pack", "labelled_docs", "labelled_hidden", "labelled_hidden_d1",
-                                         "labelled_hidden_same_script_d1", "labelled_hidden_gold", "run_hidden",
-                                         "marker_says"])]
+                                         "labelled_hidden_same_script_d1", "labelled_hidden_gold",
+                                         "labelled_marker_says", "run_hidden", "run_marker_says"])]
     f = out_dir / "lang_label_by_pack.csv"
     if f.exists():
         rows = read_csv(f)

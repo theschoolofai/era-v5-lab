@@ -236,8 +236,23 @@ class HiddenTest(unittest.TestCase):
             _, summary = llc.hidden(CFG, out, work)
             by = {s["pack"]: s for s in summary}
             self.assertEqual((by["ind-sa-fw2"]["labelled_hidden"], by["ind-sa-fw2"]["run_hidden"],
-                              by["ind-sa-fw2"]["marker_says"]), (0, 1, "mr:1"))
+                              by["ind-sa-fw2"]["labelled_marker_says"], by["ind-sa-fw2"]["run_marker_says"]),
+                             (0, 1, "", "mr:1"))
             self.assertEqual(by["ind-hi-fw2"]["run_hidden"], 0)
+
+    def test_run_rows_keep_their_part_and_the_labelled_file_may_be_missing(self):
+        with tempfile.TemporaryDirectory() as d:
+            out, work = Path(d), Path(d) / "work"
+            work.mkdir()
+            llc.write_csv(work / "ind-sa-fw2_lang.csv",
+                          [{"doc_id": "x", "part": "Heldout", "verdict": "agree", "marker_lang": "mr"}],
+                          ["doc_id", "part", "verdict", "marker_lang"])
+            found, summary = llc.hidden(CFG, out, work)
+            self.assertEqual([(r["doc_id"], r["part"]) for r in found], [("x", "Heldout")])
+            self.assertEqual(llc.read_csv(out / "lang_label_hidden_ids.csv")[0]["part"], "Heldout")
+            self.assertEqual({s["pack"]: s["labelled_docs"] for s in summary}["ind-sa-fw2"], 0)
+            with self.assertRaises(FileNotFoundError):
+                llc.hidden(CFG, Path(d) / "empty")
 
 
 class ConfigTest(unittest.TestCase):
