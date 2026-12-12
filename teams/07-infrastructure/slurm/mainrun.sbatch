@@ -141,7 +141,8 @@ unsupported=(--from-step --skip --branch --allow-env-change --stop-after --smoke
              --smoke-batch-size)
 # The data source is one of --train-data (a JSONL file) or --mixture-config (Team 06's MixtureLoader stage config,
 # the production path; it needs --leak-check, Data A's leak_summary.json covering the loader's shards). Checked below.
-value_optional=(--lr --logger-factory --expert-load-every --train-data --mixture-config --leak-check)
+# --duplicate-rows: the final dictionary's duplicate_rows.tsv, when --byte-table is its plain byte table folder.
+value_optional=(--lr --logger-factory --expert-load-every --train-data --mixture-config --leak-check --duplicate-rows)
 boolean_optional=(--consolidate-step-checks --no-consolidate-step-checks)
 optional=("${value_optional[@]}" "${boolean_optional[@]}")
 allowed=("${required[@]}" "${optional[@]}")

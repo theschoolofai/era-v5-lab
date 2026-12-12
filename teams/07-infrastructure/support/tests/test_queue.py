@@ -533,6 +533,13 @@ def test_mainrun_accepts_the_production_loader(tmp_path):
     assert not any(a.startswith("--train-data") for a in args)
 
 
+def test_mainrun_accepts_the_dictionary_byte_table_inputs(tmp_path):
+    """The final dictionary's byte table is a folder with a duplicate_rows.tsv (train_week2.py --duplicate-rows)."""
+    process, got = run_mainrun(tmp_path, args_lines=MIXTURE_ARGS + ("--duplicate-rows=duplicate_rows.tsv",))
+    assert process.returncode == 0, process.stderr
+    assert "--duplicate-rows=duplicate_rows.tsv" in trainer_args(got)
+
+
 def test_mainrun_requires_exactly_one_data_source(tmp_path):
     cases = [
         ("both", REQUIRED_ARGS + ("--mixture-config=stage1.yaml", "--leak-check=leak_summary.json"),
