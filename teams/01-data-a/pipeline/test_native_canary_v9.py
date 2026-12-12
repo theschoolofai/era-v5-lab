@@ -15,7 +15,37 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / "02-data-b" / "pipeline"))
 import native_canary as nc  # noqa: E402
 
-TOOL = '''
+# V11-DH-001: the canary now reads the final output with the strict reader, so the stand-in shard stage writes real native shard bytes (header, ids, EOS per document,
+# index, manifest with the selected pins). The pins come from rows.json["pins"].
+SHARD_SNIPPET = '''
+def write_good_shard(out, n, pins_path, kind="good"):
+    import hashlib
+    import numpy as np
+    pins = json.loads(Path(pins_path).read_text())["pins"]
+    eos = 130822
+    hdr = np.zeros(256, dtype="<i4")
+    hdr[:3] = [20261025, 2, 2 * n]
+    hdr[3:11] = np.frombuffer(bytes.fromhex(pins["dictionary_sha256"]), dtype="<i4")
+    (out / "s.bin").write_bytes(hdr.tobytes() + np.asarray([v for _ in range(n) for v in (11, eos)], dtype="<u4").tobytes())
+    np.save(out / "s.idx.npy", np.arange(0, 2 * n + 1, 2, dtype="<i8"), allow_pickle=False)
+    sha = lambda f: hashlib.sha256((out / f).read_bytes()).hexdigest()
+    (out / "s.json").write_text(json.dumps({"schema_version": "shard-v1", "shard_id": "s", "doc_count": n, "token_count": 2 * n, "eos_token_id": eos,
+        "tokenizer_sha256": pins["tokenizer_sha256"], "dictionary_sha256": pins["dictionary_sha256"], "encoder_sha256": pins["encoder_sha256"],
+        "payload_uri": "s.bin", "payload_sha256": sha("s.bin"), "index_uri": "s.idx.npy", "index_sha256": sha("s.idx.npy")}))
+    # the V11-DH-001 cases: every digest still matches its bytes, only the native structure is wrong
+    m = json.loads((out / "s.json").read_text())
+    if kind == "bad_header":
+        (out / "s.bin").write_bytes(b"BAD!" + (out / "s.bin").read_bytes()[4:]); m["payload_sha256"] = sha("s.bin")
+    elif kind == "bad_index":
+        i = np.arange(0, 2 * n + 1, 2, dtype="<i8"); i[-1] = 999999; np.save(out / "s.idx.npy", i, allow_pickle=False); m["index_sha256"] = sha("s.idx.npy")
+    elif kind == "omitted_index":
+        (out / "s.idx.npy").unlink(); del m["index_uri"], m["index_sha256"]
+    (out / "s.json").write_text(json.dumps(m))
+'''
+PINS_FILE = str(HERE.parents[1] / "02-data-b" / "pipeline" / "pins_v1.json")
+
+
+TOOL = SHARD_SNIPPET + '''
 import json, sys
 from pathlib import Path
 import pyarrow as pa, pyarrow.parquet as pq
@@ -30,9 +60,7 @@ elif mode == "clean":
     if rows.get("summary"):
         (out / "job_summary.json").write_text(json.dumps({"parts": [{"output_rows": rows["clean"], "actions": {"drop": rows["summary"]}}]}))
 else:
-    import hashlib
-    (out / "shard-000.bin").write_bytes(b"x" * 64)
-    (out / "shard-000.json").write_text(json.dumps({"doc_count": rows["shards"], "payload_uri": "shard-000.bin", "payload_sha256": hashlib.sha256(b"x" * 64).hexdigest()}))
+    write_good_shard(out, rows["shards"], rows["pins"])
 '''
 
 
@@ -47,7 +75,7 @@ def observed(monkeypatch, request):
 @pytest.fixture
 def env(tmp_path):
     (tmp_path / "tool.py").write_text(TOOL)
-    rows = {"extract": 50, "clean": 50, "shards": 50}
+    rows = {"extract": 50, "clean": 50, "shards": 50, "pins": PINS_FILE}
     (tmp_path / "rows.json").write_text(json.dumps(rows))
     stages = [{"name": "part", "cmd": ["{python}", "-I", str(tmp_path / "tool.py"), "extract", "{out}"]},
               {"name": "clean", "cmd": ["{python}", "-I", str(tmp_path / "tool.py"), "clean", "{out}", "{in}"]},

@@ -50,6 +50,9 @@ def cap_stages(stages, piece_bytes):
         st = {**st, "cmd": list(st["cmd"])}
         if any(Path(a).name == "txt_to_part.py" for a in st["cmd"]):
             cmd, found = st["cmd"], False
+            occurrences = sum(a == "--piece-bytes" or a.startswith("--piece-bytes=") for a in cmd)
+            if occurrences > 1:
+                raise ValueError(f"stage {st.get('name')}: duplicate --piece-bytes flags are ambiguous; use exactly one")
             for i, a in enumerate(cmd):
                 if a == "--piece-bytes" or a.startswith("--piece-bytes="):
                     raw = a.split("=", 1)[1] if "=" in a else (cmd[i + 1] if i + 1 < len(cmd) else "")
@@ -127,8 +130,7 @@ def payload_problems(folder):
         for uri_key, sha_key in (("payload_uri", "payload_sha256"), ("index_uri", "index_sha256")):
             uri, want = doc.get(uri_key), doc.get(sha_key)
             if not isinstance(uri, str) or not uri:
-                if uri_key == "payload_uri":
-                    out.append(f"{f.name}: the manifest names no payload_uri")
+                out.append(f"{f.name}: the manifest names no {uri_key}")
                 continue
             target = (f.parent / uri).resolve()
             if base not in target.parents or not target.is_file():
@@ -138,6 +140,48 @@ def payload_problems(folder):
             elif not isinstance(want, str) or _sha(target) != want:
                 out.append(f"{f.name}: {uri_key} {uri!r} does not hash to the manifest's {sha_key}")
     return out
+
+
+def strict_output_problems(folder, pins_file, vocab, eos):
+    """Bounded qualification only: reuse the NumPy reader before scratch is deleted.
+
+    Check every final payload and its sibling index/manifest, reconcile actual
+    document counts and require the selected dictionary/encoder/tokenizer pins.
+    This is not placed in the per-update or steady-state tokenizer hot path. It runs after the stage sampler has finished, so the reader's own memory is not in the
+    sampled stage peak: measure the enclosing job when the whole-job peak matters.
+    """
+    import importlib.util
+    reader_path = HERE.parent / "shards" / "read_shards_strict.py"
+    spec = importlib.util.spec_from_file_location("_canary_strict_reader", reader_path)
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    pins = json.loads(Path(pins_file).read_text(encoding="utf-8"))["pins"]
+    missing = [k for k in ("dictionary_sha256", "encoder_sha256", "tokenizer_sha256") if not isinstance(pins.get(k), str) or not _HEX64.fullmatch(pins[k])]
+    if missing or vocab <= 0 or not 0 <= eos < vocab:
+        # a receipt that says why, not a traceback: the strict readback needs all three pins and a valid vocabulary/EOS contract
+        why = [f"{k} is missing or invalid in the selected pins" for k in missing] + ([] if 0 <= eos < vocab else ["invalid vocabulary/EOS contract"])
+        return why, {"shards": [], "vocab_size": vocab, "eos_id": eos, "pins": {}}
+    problems, records = [], []
+    bins = sorted(Path(folder).rglob("*.bin"))
+    if not bins:
+        problems.append("final output has no native .bin shards")
+    for payload in bins:
+        try:
+            bad, info = reader.check_shard(str(payload), pins["dictionary_sha256"], vocab, eos)
+            manifest = json.loads(payload.with_suffix(".json").read_text(encoding="utf-8"))
+            if manifest.get("schema_version") != "shard-v1":
+                bad.append("manifest schema_version is not shard-v1")
+            if manifest.get("doc_count") != info.get("docs"):
+                bad.append("manifest doc_count differs from actual EOS/document count")
+            for key in ("dictionary_sha256", "encoder_sha256", "tokenizer_sha256"):
+                if manifest.get(key) != pins[key]:
+                    bad.append(f"manifest {key} differs from selected pins")
+            records.append({**info, "ok": not bad})
+            problems += [f"{payload.name}: {m}" for m in bad]
+        except (OSError, ValueError, KeyError, TypeError, EOFError, IndexError) as exc:
+            problems.append(f"{payload.name}: {type(exc).__name__}: {exc}")
+    return problems, {"shards": records, "vocab_size": vocab, "eos_id": eos,
+                      "pins": {k: pins[k] for k in ("dictionary_sha256", "encoder_sha256", "tokenizer_sha256")}}
 
 
 def summary_problems(folder):
@@ -242,6 +286,8 @@ def main(argv=None):
     ap.add_argument("--part", required=True, help="the part id: <pack>--<Hub path with / as __>--p<5 digits>")
     ap.add_argument("--piece-bytes", type=int, required=True, help="the cap: bytes of the source piece")
     ap.add_argument("--first-shard", type=int, required=True)
+    ap.add_argument("--vocab-size", type=int, default=1287967, help="valid native dictionary rows, not padded head width")
+    ap.add_argument("--eos-id", type=int, default=130822)
     ap.add_argument("--limit-mb", type=float, required=True)
     ap.add_argument("--dict-dir", type=Path, required=True)
     ap.add_argument("--encoder", type=Path, required=True)
@@ -325,6 +371,10 @@ def main(argv=None):
             else:
                 problems.append("the extraction stage left no claim.json: the source piece is not recorded")
             last = work / f"{len(effective) - 1:02d}-{effective[-1]['name']}"
+            strict_issues, strict_result = strict_output_problems(
+                last, a.pins or a.pipeline_dir / "pins_v1.json", a.vocab_size, a.eos_id)
+            problems += [f"strict final readback: {m}" for m in strict_issues]
+            rec["strict_output"] = strict_result
             _, nbytes, digest = mc._out_rows_digest(last)
             rec.update(output_bytes=nbytes, output_tree_sha256=digest)
     if not valid:
@@ -332,7 +382,8 @@ def main(argv=None):
     elif peak > a.limit_mb:
         problems.append(f"peak {peak} MiB is over the declared limit {a.limit_mb} MiB")
     code_files = {"native_canary.py": Path(__file__), "memory_canary.py": HERE / "memory_canary.py", "arrowtools.py": HERE / "arrowtools.py",
-                  "stream_v1.py": a.pipeline_dir / "stream_v1.py"}
+                  "stream_v1.py": a.pipeline_dir / "stream_v1.py",
+                  "read_shards_strict.py": HERE.parent / "shards" / "read_shards_strict.py"}
     for st in effective:
         for w in st["cmd"]:
             if w.endswith(".py") and Path(w).is_file():

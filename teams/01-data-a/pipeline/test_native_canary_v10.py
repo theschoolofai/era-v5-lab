@@ -8,9 +8,9 @@ import pytest
 
 pytest.importorskip("pyarrow")
 import native_canary as nc  # noqa: E402
-from test_native_canary_v9 import observed, run  # noqa: E402,F401  (the shared sampler stand-in and the runner)
+from test_native_canary_v9 import PINS_FILE, SHARD_SNIPPET, observed, run  # noqa: E402,F401  (the shared sampler stand-in and the runner)
 
-TOOL2 = '''
+TOOL2 = SHARD_SNIPPET + '''
 import hashlib, json, sys
 from pathlib import Path
 import pyarrow as pa, pyarrow.parquet as pq
@@ -34,6 +34,10 @@ elif mode == "clean":
         pq.write_table(pa.table({"text": ["doc"] * rows["clean"]}), out / "clean.parquet")
 else:
     kind = rows.get("shard", "good"); body = b"x" * 64
+    if kind in ("good", "bad_header", "bad_index", "omitted_index"):
+        write_good_shard(out, rows["shards"], rows["pins"], kind); raise SystemExit(0)
+    if kind == "no_native":   # V11-DH-001: a final JSONL, no native shard
+        (out / "rows.jsonl").write_text("".join(json.dumps({"id": i}) + chr(10) for i in range(rows["shards"]))); raise SystemExit(0)
     m = {"doc_count": rows["shards"], "payload_uri": "s.bin", "payload_sha256": hashlib.sha256(body).hexdigest(), "index_uri": "s.idx", "index_sha256": hashlib.sha256(b"i" * 8).hexdigest()}
     if kind != "no_index_file": (out / "s.idx").write_bytes(b"i" * 8)
     if kind not in ("no_payload_file",): (out / "s.bin").write_bytes(b"" if kind == "empty_payload" else (b"y" * 64 if kind == "bad_hash" else body))
@@ -45,7 +49,7 @@ else:
 @pytest.fixture
 def e2(tmp_path):
     (tmp_path / "tool.py").write_text(TOOL2)
-    (tmp_path / "rows.json").write_text(json.dumps({"extract": 50, "clean": 50, "shards": 50}))
+    (tmp_path / "rows.json").write_text(json.dumps({"extract": 50, "clean": 50, "shards": 50, "pins": PINS_FILE}))
     st = [{"name": n, "cmd": ["{python}", "-I", str(tmp_path / "tool.py"), m, "{out}"] + ([] if m == "extract" else ["{in}"])} for n, m in (("part", "extract"), ("clean", "clean"), ("shards", "shards"))]
     sf = tmp_path / "stages.json"
     sf.write_text(json.dumps({"stages": st}))
@@ -54,7 +58,7 @@ def e2(tmp_path):
     (assets / "enc").write_bytes(b"encoder")
     (assets / "MANIFEST.json").write_text("{}")
     (assets / "byte_table.sha256").write_text("rows 1\n")
-    return tmp_path, sf, assets, {"extract": 50, "clean": 50, "shards": 50}
+    return tmp_path, sf, assets, {"extract": 50, "clean": 50, "shards": 50, "pins": PINS_FILE}
 
 
 def test_the_control_with_a_complete_claim_and_real_payloads_passes(e2):
@@ -116,8 +120,35 @@ def test_a_stand_in_encoder_is_refused_unless_the_opt_out_is_given(e2):
             "--encoder", str(assets / "enc"), "--byte-table-dir", str(assets), "--min-samples", "1", "--allow-no-extraction", "--out", str(tmp / "r.json")]
     assert nc.main(base) == 2 and not (tmp / "r.json").exists()                       # the pin check refuses before anything runs
     pins = tmp / "pins.json"
-    pins.write_text(json.dumps({"pins": {"encoder_sha256": hashlib.sha256(b"encoder").hexdigest()}}))
+    real = json.loads(Path(PINS_FILE).read_text())["pins"]
+    pins.write_text(json.dumps({"pins": {**real, "encoder_sha256": hashlib.sha256(b"encoder").hexdigest()}}))
+    (tmp / "rows.json").write_text(json.dumps({"extract": 50, "clean": 50, "shards": 50, "pins": str(pins)}))   # the stand-in writer stamps the pins it is given
     assert nc.main(base + ["--pins", str(pins)]) == 0                                 # the same encoder, pinned: accepted
-    pins.write_text(json.dumps({"pins": {"encoder_sha256": "0" * 64}}))
+    pins.write_text(json.dumps({"pins": {**real, "encoder_sha256": "0" * 64}}))
     assert nc.main(base + ["--pins", str(pins)]) == 2
     assert nc.main(base + ["--pins", str(tmp / "missing.json")]) == 2                 # a missing pin file is not a pass
+
+
+# ---- V11-DH-001: the canary reads the final output with the strict reader, so a digest that matches the bytes is not enough ----
+@pytest.mark.parametrize("kind", ["omitted_index", "bad_header", "bad_index", "no_native"])
+def test_output_that_the_strict_reader_refuses_fails_the_canary(e2, kind):
+    """Each case was accepted by the V10 canary (every digest matched, or there was no shard at all) and is refused by read_shards_strict."""
+    code, r = run(e2, rows={"shard": kind})
+    assert code == 1 and not r["ok"], r["problems"]
+    assert any(p.startswith("strict final readback") or "index_uri" in p for p in r["problems"]), r["problems"]
+
+
+def test_the_receipt_records_the_strict_readback_of_every_shard(e2):
+    code, r = run(e2)
+    so = r["strict_output"]
+    assert code == 0 and so["vocab_size"] == 1287967 and so["eos_id"] == 130822
+    assert [s["ok"] for s in so["shards"]] == [True] and so["shards"][0]["docs"] == 50
+    assert set(so["pins"]) == {"dictionary_sha256", "encoder_sha256", "tokenizer_sha256"}
+    assert "read_shards_strict.py" in r["code_sha256"]
+
+
+def test_repeated_piece_bytes_flags_are_refused_before_any_stage_runs():
+    """A first value is lowered to the cap but a later, larger one used to reach the stage: the authored stage would then run at 100,000."""
+    for cmd in (["--piece-bytes", "1000", "--piece-bytes", "100000"], ["--piece-bytes", "1000", "--piece-bytes=100000"], ["--piece-bytes=1000", "--piece-bytes=100000"]):
+        with pytest.raises(ValueError, match="duplicate --piece-bytes"):
+            nc.cap_stages([stage(*cmd)], 1000)
