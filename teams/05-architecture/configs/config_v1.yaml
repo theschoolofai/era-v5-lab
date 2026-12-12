@@ -30,8 +30,8 @@ settings:
     value: BrahmicTokenizer-131K
     source: "G3 week-1 note. BrahmicTokenizer-131K is tokenizer v0. The file arrives 28 Oct."
   - key: tokenizer.vocab_size
-    value: 131072
-    source: "G3 teams/03-tokenizer/v0/special_slots.md. Vocab 131,072, special ids frozen. Team 3, CAP, 1 Nov 2026."
+    value: 1287967
+    source: "Final dictionary v5p-top1m-indic3-forced6-2026-12-06 (TSAI, #1510, 6 Dec 2026): 1,287,967 rows, dictionary_sha256 12940dda..., ids 0..131,071 the frozen p1536 tokenizer unchanged, then the units and the 12 forced rows; EOS 130,822. The production shards carry dictionary ids (Team 1 tokenize_stage, Team 6 configs/mixture/byte_table_pins.json and stage1_placeholder.yaml), so the model's vocabulary is the dictionary's row count. The head pads to 1,288,064 (Team 4 dictionary_table/README.md); the padded rows are never targets. Earlier value 131,072: G3 teams/03-tokenizer/v0/special_slots.md, Team 3, CAP, 1 Nov 2026."
   - key: embedding.type
     value: kronecker
     source: "https://github.com/theschoolofai/kronecker-embeddings and arXiv 2605.29459."

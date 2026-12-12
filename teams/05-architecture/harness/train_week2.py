@@ -297,6 +297,11 @@ def main():
         "--tokenizer-release", choices=sorted(TOKENIZER_RELEASES), default="v0",
         help="Select the pinned tokenizer hash and byte-reconstruction policy",
     )
+    p.add_argument(
+        "--duplicate-rows", type=Path,
+        help="With a plain byte table folder as --byte-table (the final dictionary, #1510): its duplicate_rows.tsv. "
+        "The table's bytes per row come from model.ke_max_pos and its row count from model.vocab_size.",
+    )
     p.add_argument("--exposure-budget", type=Path, help="V5-PK-004: JSON {ledger_path, cap, contract, stage, source, language[, stage_caps]}: every optimizer step reserves and records its input positions in the one campaign exposure ledger (registry/exposure_ledger.py)")
     p.add_argument("--paid-launch", action="store_true", help="V5-PK-004: a paid run: refuse to start without --exposure-budget (also AXIOM_PAID_LAUNCH=1)")
     p.add_argument("--growth-stage", type=Path, help="Frozen growth stage declaration; engineering smoke integration")
@@ -578,9 +583,20 @@ def main():
     torch.backends.cudnn.deterministic = True
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
+    # A plain byte table folder (the final dictionary, 1,287,967 rows with 85,488 repeated rows) needs its
+    # duplicate_rows.tsv and the head's bytes per row; a .npz table records its own. The row count the table must
+    # have is the config's vocabulary, so a dictionary table against a 131,072 config stops here, by id count.
+    table_inputs = {"expected_vocab": cfg["model"]["vocab_size"]}
+    if args.byte_table.is_dir():
+        if args.duplicate_rows is None:
+            p.error("--byte-table is a plain byte table folder: give its duplicate_rows.tsv as --duplicate-rows")
+        table_inputs.update(duplicate_rows=args.duplicate_rows, pos_dim=cfg["model"]["ke_max_pos"])
+    elif args.duplicate_rows is not None:
+        p.error("--duplicate-rows goes with a plain byte table folder; a .npz table records its own rows")
     artifacts = Artifacts(
         args.tokenizer, args.byte_table,
         expected_tokenizer_sha=TOKENIZER_RELEASES[args.tokenizer_release],
+        **table_inputs,
     )
     if len(artifacts.lengths) != cfg["model"]["vocab_size"]:
         p.error("Model/tokenizer vocabulary mismatch")
