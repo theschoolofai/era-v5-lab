@@ -71,6 +71,7 @@ python metrics/explain.py 78          # or 137, loss_spike, CK-05, v5:xid, JobHe
 | Source | What it gives | How to consume it |
 |---|---|---|
 | **Events** (`/var/log/v5/events/*.jsonl`, node-local) | every fact, with UTC time, host, run, job | ship the files (Team 08's agent → S3 / log store); one JSON per line, no free-text parsing |
+| **System samples** (`/var/log/v5/sys/<run>-node<N>.jsonl`, node-local, from `metrics/sysmon.py`) | CPU, GPU, disk, network every 10 s, and the checkpoint and restore numbers | started by `mainrun.sbatch` (`V5_SYSMON=0` turns it off; needs `psutil` and `nvidia-ml-py` in the job's image); `watch_jsonl.py` (Team 08) loads the file into ClickHouse, and who runs it is an open question to Team 08; the H-25 alert on its heartbeat is #1177, not merged; [runbook §13A](../docs/runbook.md) |
 | **Live alerts** (`metrics/watch.py`) | `alert.fired` events + a webhook post when a metric reaches a new severity | set `V5_ALERT_WEBHOOK`; page on `severity: high` |
 | **Report** (`metrics/evaluate.py`) | goodput, incidents (MTTR per fault), node-hours wasted, every metric with its level | after each dry run / daily; `metrics.json` for dashboards |
 | **Slurm job Comment** | plain-words status of each job (`V5 HELD (78): loss spike at step 5880 …`) | `squeue -o "%.10i %.12T %.20r %k"` or `scontrol show job <id>` |
@@ -324,6 +325,7 @@ Training still runs, but the last commit is getting old (CK-01 will follow). `ch
 | `catalog.yaml` | **the single source**: every metric with LOW / MEDIUM / HIGH thresholds, why it matters, the action, owner |
 | `evaluate.py` | events → incidents, goodput, node-hours, metric levels (`report.md`, `metrics.json`, `alerts.json`); `--render-md` writes the catalog page |
 | `watch.py` | live: recomputes every 30 s, emits `alert.fired`, posts to `V5_ALERT_WEBHOOK` |
+| `sysmon.py` | the system sampler: one process per node, started by `slurm/mainrun.sbatch`, writes the dashboard feed |
 | `explain.py` | any code / cause / alert / reason → plain words + what to do; `--all` writes [codes_and_actions.md](../support/docs/codes_and_actions.md) |
 | `../common/reasons.py` | the table behind `explain.py`, the Slurm job comment and the job-log banner |
 | `../common/events.py` | the event format |

@@ -7,6 +7,18 @@
 #       V5_TRAIN_ARGS_FILE=/path/to/mainrun.args   # one --option=value argument per line
 #   sim             Team 07's test trainer. Requires V5_SIMULATION=1; run_sim.py sets both test values explicitly.
 #
+# System sampler (metrics/sysmon.py): started with the job, on by default, ended with the job. It writes
+# CPU, GPU, disk and network samples every 10 s (the dashboard feed, Team 08) and the heartbeat the H-25 alert reads.
+# It is best effort: a failure to start or run it is logged and never changes this job's exit code. Settings:
+#   V5_SYSMON=0           turn it off (default 1)
+#   V5_SYSMON_OUT_DIR     where the samples and its log go (default /var/log/v5/sys); one file <run>-node<N>.jsonl
+#   V5_SYSMON_INTERVAL_S  seconds between samples (default 10; H-25 judges a node silent after 3 x this)
+#   V5_SYSMON_DISK        the disk to report, the checkpoint NVMe (default /nvme)
+# Needs psutil and nvidia-ml-py in the venv (on the cloud nodes: in the job's container image). Without one of them it warns
+# in the job log and writes fewer rows; H-25 does not alert on that, the job-log line is the only sign.
+# It runs on the node that runs this script, which is the whole main run today (one node). A job on several nodes would
+# need one sampler per node (srun --ntasks-per-node=1).
+#
 # train_week2.py does not support the documented rollback flags (--from-step, --skip, --branch) yet. The
 # main-run command therefore refuses them rather than entering a crash loop; see the main-run checklist (PR #819).
 #
@@ -60,6 +72,32 @@ hold() {
   exit 78
 }
 
+# Start the system sampler in the background (see the header). Called just before the exec of the wrapper, so a job that
+# holds on a bad setting never gets one. Nothing here may fail the job: every step has a fallback and the function
+# always returns 0. The sampler ignores SIGUSR1 (the "save and stop" signal is for the trainer, not for it) and keeps
+# its own stdout and stderr in a log file, so it holds neither the job log nor the exit. It ends with the job: Slurm's
+# process tracking does that with cgroups (the cloud nodes), but not with `linuxproc` (the Docker test cluster, where a
+# requeued job left its sampler running next to the next attempt's). So it also asks the kernel for a SIGTERM when this
+# process, the wrapper after the exec, ends (`setpriv --pdeathsig`; skipped where setpriv does not exist).
+start_sysmon() {
+  [[ "${V5_SYSMON:-1}" == 0 ]] && return 0
+  local idx="${SLURM_NODEID:-0}" dir="${V5_SYSMON_OUT_DIR:-/var/log/v5/sys}"
+  local log="$dir/sysmon-$RUN_ID-job${SLURM_JOB_ID:-0}.log"
+  mkdir -p "$dir" 2>/dev/null || { echo "V5 sysmon: cannot create $dir; no system metrics in this attempt" >&2; return 0; }
+  "$PY" -c 'import psutil' 2>/dev/null \
+    || echo "V5 sysmon: psutil is not installed: no CPU, disk or network samples. H-25 does NOT alert on this (GPU rows still keep the heartbeat alive)" >&2
+  "$PY" -c 'import pynvml' 2>/dev/null \
+    || echo "V5 sysmon: nvidia-ml-py is not installed: no GPU samples. H-25 does NOT alert on this (CPU rows still keep the heartbeat alive)" >&2
+  local guard=()
+  command -v setpriv >/dev/null 2>&1 && guard=(setpriv --pdeathsig TERM --)
+  ( trap '' USR1
+    exec ${guard[@]+"${guard[@]}"} "$PY" /opt/v5/metrics/sysmon.py --run-id "$RUN_ID" --events "$V5_EVENTS_DIR" \
+      --out "$dir/$RUN_ID-node$idx.jsonl" --node-index "$idx" --disk-path "${V5_SYSMON_DISK:-/nvme}" \
+      --interval-s "${V5_SYSMON_INTERVAL_S:-10}" ) >>"$log" 2>&1 </dev/null &
+  echo "V5 sysmon: started (pid $!), samples in $dir/$RUN_ID-node$idx.jsonl, log $log" >&2
+  return 0
+}
+
 [[ "$RUN_ID" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] \
   || hold "RUN_ID must begin with a letter or digit and contain only letters, digits, dots, dashes and underscores"
 
@@ -69,6 +107,7 @@ if [[ "$V5_TRAINER" == sim ]]; then
   # Never let an inherited production trainer receive simulation-only flags.
   unset V5_TRAIN_SCRIPT
   export V5_DRILL_DIR="${V5_DRILL_DIR:-/s3/drills/$RUN_ID}"
+  start_sysmon
   exec "$PY" "$QUEUE" run -- --ntasks-per-node="$SLURM_NTASKS_PER_NODE" -- \
     --run-id "$RUN_ID" --remote-root "$V5_REMOTE_ROOT" --local-root /nvme/ckpt \
     --steps "${STEPS:-100000}" --interval-s "${INTERVAL_S:-1800}" \
@@ -205,6 +244,7 @@ mkdir -p "$attempt/nccl_trace" || hold "cannot create $attempt/nccl_trace"
 export TORCH_NCCL_DEBUG_INFO_TEMP_FILE="$attempt/nccl_trace/rank_"
 echo "V5 main run: Team 05 trainer, start mode $mode, out $attempt/train" >&2
 
+start_sysmon
 # 600 s is pinned for the interval and the watchdog. Retention (--keep 9) is sized for it, so changing it means
 # editing docs/checkpoint_interval.md §5 (still provisional) and the retention step (C15 in the PR #819 checklist) as well.
 exec "$PY" "$QUEUE" run -- --ntasks-per-node="$SLURM_NTASKS_PER_NODE" --gpus-per-task=1 -- \

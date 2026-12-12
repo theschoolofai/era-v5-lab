@@ -326,6 +326,10 @@ Each dry run, and the Docker simulation, runs these drills, timed and recorded a
 - **Logs:** job stdout/stderr (`/var/log/v5/logs`) and events (`/var/log/v5/events`) are node-local files,
   shipped by Team 08's agent to S3 (`s3://…/logs/`, 90 days Standard, then the archive tier). A requeue on another node
   starts a new file there; the agent's S3 copy holds them all. In Docker `/var/log/v5` links to the shared volume.
+- **System samples:** `mainrun.sbatch` starts `metrics/sysmon.py` with the job (on by default, `V5_SYSMON=0` turns it off). It
+  writes node and GPU samples every 10 s to `/var/log/v5/sys/<run>-node<N>.jsonl`, which Team 08's `watch_jsonl.py` loads into
+  `metrics_raw` under `<run>-sys`. It is best effort and never changes the job's exit code. Who starts `watch_jsonl.py` on the nodes,
+  and whether this file is shipped or read in place, is Team 08's decision and still open. The sampler needs `psutil` and `nvidia-ml-py` in the job's container image (the Dockerfile pins cover the test cluster only).
 - **Paging path:** `metrics/watch.py` runs on the head node, recomputes the catalog every 30 s, and on a new
   severity writes `alert.fired` and posts to `V5_ALERT_WEBHOOK` (Team 08's pager or a chat webhook). HIGH pages
   the on-call person. Tested in the simulation (alerts fired live for the drills).

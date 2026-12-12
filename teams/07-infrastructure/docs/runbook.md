@@ -34,6 +34,8 @@ Where this file and the code disagree, the code wins and this file is fixed.
 | exit 1 / 134 with a NCCL timeout, or cause `hang_watchdog`; alert H-14 or H-16 | a collective or a step never finished | find the rank that stopped (section 11) |
 | alert CK-04 or CK-05, or `restore.failed` in the events | a checkpoint is damaged or does not restore exactly | pin the last good step, find the bad ones (section 12) |
 
+| the dashboard shows no CPU, GPU, disk or network for the run, or `/var/log/v5/sys/<run>-node<N>.jsonl` is empty | the system sampler did not start or has nothing to read | section 13A |
+
 `python metrics/explain.py <cause>` prints the full answer for any cause, exit code or alert id.
 
 ---
@@ -184,6 +186,7 @@ RUN_ID=<run_id> V5_REMOTE_ROOT=<remote_root> \
 | Job gone (no Slurm) | run the same supervisor command again (section 4) |
 | Approved environment change | add `--allow-env-change` to the trainer command (`TRAIN_EXTRA=--allow-env-change` under Slurm); it is logged. **Simulation trainer only:** `train_week2.py` has no such flag and `mainrun.sbatch` holds (78) on `TRAIN_EXTRA` for it (main-run checklist D4, open) |
 | Older step needed | section 6 |
+| Switch off the system sampler for one run | add `V5_SYSMON=0` to the `--export` list (section 13A) |
 
 Then check it worked (section 3, "How to tell it worked").
 
@@ -631,6 +634,38 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 [`results/restore_test_gpu.txt`](../results/restore_test_gpu.txt) (TSAI, 1 GPU), [`results/restart_cpu.txt`](../results/restart_cpu.txt)
 (restart, CPU), [`results/restart_node.txt`](../results/restart_node.txt) (restart, TSAI, 1 GPU), PR #249, open (restore test on Windows, CPU).
 
+## 13A. The system sampler (dashboard feed)
+
+`slurm/mainrun.sbatch` starts `metrics/sysmon.py` on the node with the job (on by default; `V5_SYSMON=0` in the `sbatch --export` list
+turns it off). It writes CPU, GPU, disk and network samples every 10 s to `/var/log/v5/sys/<run>-node<N>.jsonl`, which Team 08's
+`watch_jsonl.py` loads into ClickHouse for Grafana. It never touches the trainer: a failure to start or run it is written to the
+job log (`V5 sysmon: ...`) and to `/var/log/v5/sys/sysmon-<run>-job<id>.log`, and the job's exit code is the trainer's.
+
+| You see | It means | You do |
+|---|---|---|
+| job log line `V5 sysmon: psutil is not installed` | the node's venv or container image lacks `psutil`: no CPU, disk or network rows. GPU rows still come and still keep the heartbeat alive, so H-25 shows the node as healthy and raises **no alert** | install the pinned `psutil` (`psutil==7.2.2`); the next attempt picks it up. This log line is the only sign |
+| job log line `V5 sysmon: nvidia-ml-py is not installed` | no GPU rows. CPU rows still keep the heartbeat alive, so there is **no H-25 alert** either | install the pinned `nvidia-ml-py` (`nvidia-ml-py==13.615.71`). A node without a GPU driver also has none, which is normal |
+| job log line `V5 sysmon: cannot create <dir>` | the sample folder is not writable | fix `V5_SYSMON_OUT_DIR` or the folder's owner; the job runs on without the sampler |
+| no `V5 sysmon: started` line in the job log | the sampler was turned off (`V5_SYSMON=0`) or the job held before the start | check the `sbatch --export` list |
+| the file grows but the dashboard is empty | the loader is not tailing it | Team 08's side: `watch_jsonl.py <file>` on the node (who starts it is an open question to Team 08) |
+
+Where it runs, and what it needs:
+
+- **Only where the main run goes through `mainrun.sbatch`.** On the shared GPU box (`queue_runner.sh`, #654, #1134) nothing starts the
+  sampler. How it is launched there is still an open question with TSAI.
+- **`psutil` and `nvidia-ml-py` must be in the image the job runs in.** On the cloud nodes that is the job's container image
+  (ADR 0002), which this repo does not define. The pins in `support/simulation/slurm-docker/Dockerfile` (`psutil==7.2.2`,
+  `nvidia-ml-py==13.615.71`) cover the test cluster only. With both missing there are no rows and no heartbeat file, so H-25 has
+  nothing to judge and does not alert.
+- **The alert is a separate PR.** The heartbeat files are written by this sampler, but only the H-25 alert in #1177 (draft, not merged)
+  reads them. Until #1177 is merged, nothing raises an alert for a silent sampler.
+
+To restart a dead sampler by hand on a running job: `pgrep -af sysmon.py` shows whether it runs. Start it again with
+`python /opt/v5/metrics/sysmon.py --run-id <run> --events /var/log/v5/events --out /var/log/v5/sys/<run>-node<N>.jsonl --node-index <N> --disk-path /nvme`
+(add `trap '' USR1` in the shell first, so a save-and-stop signal does not end it). It appends to its own file and writes no row twice.
+
+---
+
 ## 14. Open items
 
 | Item | Owner | Due |
@@ -660,3 +695,4 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 | v6 | 2026-12-03 | S3 reads fail closed: `StoreReadError` instead of "missing" for any error but `NoSuchKey` / `404` (7); the S3 restore gap (D6) closed (14) |
 | v7 | 2026-12-03 | D3 launcher: a claim with no commit whose job has ended (`sacct`) starts over with `--checkpoint-at-start` (#826 merged); other answers still hold (4, 7, 14); operator check for the shared GPU box (4); joint test with the real `Checkpointer` and `claim_for_start` (14) |
 | v8 | 2026-12-05 | week-3 hosted-notebook runs #380 and #416 added (8.1, 8.4, 13); 8.4 no longer says restore time is linear in size in general: linear on the laptop, faster than linear on 2 CPUs, CPU-bound, not disk-bound |
+| v9 | 2026-12-12 | the system sampler (`metrics/sysmon.py`) starts with the main run; what to do when it is missing or has to be switched off (13A) |
