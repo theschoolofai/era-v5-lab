@@ -34,6 +34,12 @@ the latest committed checkpoint in S3. When the node ends (Spot loss, Spot notic
 - **The production tree:** the node runs `docker/launch_spot.sh` with `V5_TRAIN_CMD` set, when the code has it (the
   5 Dec release). Without it, the command runs as is. The start arguments are already appended to `V5_TRAIN_CMD`;
   `V5_START_MODE` and `V5_START_ARGS` are exported too.
+- **Production pins:** `V5_PRODUCTION`, `TOKENIZER_SHA` and `DICTIONARY_SHA` go from `spot.env` into the user data
+  as `export` lines, so `node_boot.sh` and `node_agent.py` pass them on to the trainer. With `V5_PRODUCTION=1` the
+  launcher holds (78) before it asks EC2 for a node unless both hashes are full sha256 values, the same rule as
+  `ckpt.check_pins()`. **`docker/launch_spot.sh` must pass the three variables into the container** (`-e V5_PRODUCTION
+  -e TOKENIZER_SHA -e DICTIONARY_SHA` or `--env-file`). Docker does not hand host variables to a container, so a
+  script that forwards a fixed list would leave the trainer refusing to start (`PinMissingError`).
 - **Exit codes:** 0 done, 75 run again (Spot notice or SIGTERM: saved), 78 hold. `supervise` relaunches on 75, on a
   Spot loss (`Server.SpotInstanceTermination`, no record) and on a crash, and holds after 3 crashes in 30 min.
 

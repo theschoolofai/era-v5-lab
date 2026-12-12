@@ -58,7 +58,7 @@ export V5_BOOT_IMAGE_S=$(up)
 
 # 3. Train. docker/launch_spot.sh (production tree) reads V5_TRAIN_CMD; without it the command runs as is.
 cd "$V5_CODE_DIR"
-if [[ -x docker/launch_spot.sh ]]; then cmd=(docker/launch_spot.sh); else cmd=(bash -c "$V5_TRAIN_CMD"); fi
+if [[ -x docker/launch_spot.sh ]]; then go =(docker/launch_spot.sh); else cmd=(bash -c "$V5_TRAIN_CMD"); fi
 export V5_BOOT_TRAIN_START_S=$(up)
 say "training: ${cmd[*]}  (V5_TRAIN_CMD=$V5_TRAIN_CMD)"
 cat > "$V5_LOG_DIR/node_agent.py" <<'V5_AGENT_EOF'
