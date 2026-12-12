@@ -1,0 +1,28 @@
+import pytest
+
+import verify_study33 as study
+
+
+def test_attention_ranking_alone_does_not_enable_attention():
+    rows, dose = study.check(study.load())
+    assert study.decisions(rows) == (False, False, False, True)
+    assert dose == pytest.approx(0.276824, abs=1e-6)
+
+
+def test_cannot_hide_a_slice_failure_by_editing_the_count():
+    data = study.load()
+    data["arms"]["AttnHeadwise_MLP_4e3_5pct_s4242"]["checkpoints"][0]["slices_over_0.05"] = 1
+    with pytest.raises(ValueError, match="slice counts"):
+        study.check(data)
+
+
+def test_one_seed_cannot_promote_pinning():
+    rows, _ = study.check(study.load())
+    _, control, pin, _, _ = rows.values()
+    for k, p in zip(control, pin):
+        p["eval_nll"] = k["eval_nll"] - 0.005
+        p["max_slice"] = k["max_slice"]
+        p["base_probe_kl_nats"] = k["base_probe_kl_nats"]
+    assert study.decisions(rows)[0]
+    pin[1]["eval_nll"] = control[1]["eval_nll"]
+    assert not study.decisions(rows)[0]
