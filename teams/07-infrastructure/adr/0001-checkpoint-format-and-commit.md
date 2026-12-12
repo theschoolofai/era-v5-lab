@@ -118,7 +118,9 @@ Not saved: gradients, activations, NCCL state.
   self-hosted one such as MinIO, or a cloud's). It adds checksums verified by the store and conditional writes.
 
 `launch/launch.sh` runs `ckpt.py probe-store` on whichever store is configured: a store that cannot refuse a stale
-write stops the launch. Every unit test runs on the folder store, the checkpoint tests also on an S3 emulator, and
+write stops the launch. For a shared folder, the controller probe cannot verify cross-node locking. Before
+submitting, follow the [shared folder lock check](../launch/README.md#shared-folder-lock-check) on the writer
+nodes. Every unit test runs on the folder store, the checkpoint tests also on an S3 emulator, and
 the whole Docker drill set runs on either (`run_sim.py --store folder` / `--store s3`). On S3 there is no append: `commits.jsonl` is read, extended and written back **only if nobody wrote it in
 between** (`If-Match`), else read again, so two writers never lose each other's line.
 
