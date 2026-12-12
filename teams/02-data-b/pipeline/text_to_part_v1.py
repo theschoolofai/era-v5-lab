@@ -16,6 +16,7 @@ Written:
   {out}/claim.json, the part-claim-v1 that clean_job.py --claim checks: part, sha256, bytes, rows.
 """
 import argparse
+import csv
 import hashlib
 import json
 import os
@@ -28,10 +29,36 @@ import pyarrow as pa  # noqa: E402
 import pyarrow.parquet as pq  # noqa: E402
 
 COLUMNS = ["doc_id", "pack_id", "source", "lang_label", "url", "text", "meta"]
+SOURCE_FILES = Path(__file__).resolve().parents[1] / "supply" / "source_list_v1_files.csv"   # every pack's files, in order
 PIECE = re.compile(r"--pc(\d{6})$")
 
 
-def convert(part_id, hub_id, lang, src_dir, out_dir, text_field="text", split="train"):
+def pack_files(pack, source_files=SOURCE_FILES):
+    """[(path, bytes)] of a pack's files in source-list order; [] when the pack is not listed."""
+    if not Path(source_files).exists():
+        return []
+    with open(source_files, newline="", encoding="utf-8") as f:
+        return [(r["path"], int(r["bytes"])) for r in csv.DictReader(f) if r["pack_id"] == pack]
+
+
+def joint_piece(pack, source_path, start, end, source_files=SOURCE_FILES):
+    """Why this piece cannot be converted alone, or None. A pack of several files (IndicCorpV2 hi: hi-1, hi-2, hi-3) is
+    one text cut by byte count (TSAI's ruling on #1462): the line at each file joint runs across two files, so the last
+    piece of a file before a joint and the first piece of the file after it would each hold half of that line as a
+    document. Those pieces need the pack read as one stream: teams/04-ke2/txt_pieces/txt_to_part.py."""
+    files = pack_files(pack, source_files)
+    paths = [p for p, _ in files]
+    if len(files) < 2 or source_path not in paths:
+        return None
+    i = paths.index(source_path)
+    if i > 0 and start == 0:
+        return f"the first piece of {source_path} starts inside the line that {paths[i - 1]} ends with"
+    if i < len(files) - 1 and end == files[i][1]:
+        return f"the last piece of {source_path} ends inside the line that {paths[i + 1]} continues"
+    return None
+
+
+def convert(part_id, hub_id, lang, src_dir, out_dir, text_field="text", split="train", source_files=SOURCE_FILES):
     pack, sep, name = part_id.partition("--")
     m = PIECE.search(name)
     if not sep or not m:
@@ -43,6 +70,11 @@ def convert(part_id, hub_id, lang, src_dir, out_dir, text_field="text", split="t
     file_name = f"{stem0}__pc{idx:06d}{ext}"
     info = json.loads((Path(src_dir) / "piece.json").read_text(encoding="utf-8")) if (Path(src_dir) / "piece.json").exists() else {}
     base = int(info.get("start", 0))
+    if "end" in info:
+        why = joint_piece(pack, source_path, base, int(info["end"]), source_files)
+        if why:
+            raise ValueError(f"part {part_id!r}: {why}; convert this pack as one stream with "
+                             "teams/04-ke2/txt_pieces/txt_to_part.py (TSAI's ruling on #1462)")
     data = (Path(src_dir) / file_name).read_bytes()
     cols = {c: [] for c in COLUMNS}
     seen, dropped = set(), 0

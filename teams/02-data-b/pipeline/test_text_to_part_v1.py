@@ -36,6 +36,47 @@ class TextToPart(unittest.TestCase):
             self.assertTrue(raw[m["_offset"] - 1000:].startswith(r["text"].encode()))             # _offset is the byte offset in the SOURCE file
             self.assertEqual(raw.split(b"\n")[m["_line"] - 1].rstrip(b"\r"), r["text"].encode())
 
+    def sources(self, *files):
+        path = self.tmp / "files.csv"
+        lines = ["lane,pack_id,hub_id,revision,path,bytes,sha256,url"]
+        lines += [f"indic,ind-xx-test,org/ds,rev,{p},{n},{'0' * 64},https://example.invalid/{p}" for p, n in files]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return path
+
+    def test_pieces_at_a_file_joint_of_a_multi_file_pack_are_refused(self):
+        """A multi-file pack is one stream (#1462): the last piece before a joint and the first after it are refused."""
+        src = self.sources(("data/x-1.txt", 2000), ("data/x-2.txt", 3000), ("data/x-3.txt", 4000))
+        with self.assertRaisesRegex(ValueError, "last piece of data/x-1.txt ends inside the line that data/x-2.txt continues"):
+            self.put("x-1__pc000001.txt", "क\n", start=1990)
+            (self.tmp / "raw" / "piece.json").write_text(json.dumps({"start": 1990, "end": 2000, "piece_index": 1}))
+            tp.convert("ind-xx-test--data__x-1.txt--pc000001", "org/ds", "xx", self.tmp / "raw", self.tmp / "out", source_files=src)
+        with self.assertRaisesRegex(ValueError, "first piece of data/x-2.txt starts inside the line that data/x-1.txt ends with"):
+            self.put("x-2__pc000000.txt", "क\n", start=0)
+            tp.convert("ind-xx-test--data__x-2.txt--pc000000", "org/ds", "xx", self.tmp / "raw", self.tmp / "out", source_files=src)
+        self.put("x-2__pc000001.txt", "क\n\nख\n", start=1000)                    # inside a file: converted as before
+        self.assertEqual(tp.convert("ind-xx-test--data__x-2.txt--pc000001", "org/ds", "xx", self.tmp / "raw", self.tmp / "out",
+                                    source_files=src)["rows"], 2)
+        self.put("x-3__pc000009.txt", "क\n", start=3990)                            # the pack's last file may end anywhere
+        (self.tmp / "raw" / "piece.json").write_text(json.dumps({"start": 3990, "end": 4000, "piece_index": 9}))
+        self.assertEqual(tp.convert("ind-xx-test--data__x-3.txt--pc000009", "org/ds", "xx", self.tmp / "raw", self.tmp / "out",
+                                    source_files=src)["rows"], 1)
+
+    def test_single_file_packs_are_not_affected(self):
+        src = self.sources(("data/as.txt", 500))
+        self.put("as__pc000000.txt", "ক\n\nখ\n", start=0)
+        self.assertEqual(tp.convert("ind-xx-test--data__as.txt--pc000000", "org/ds", "as", self.tmp / "raw", self.tmp / "out",
+                                    source_files=src)["rows"], 2)
+        self.assertIsNone(tp.joint_piece("ind-xx-test", "data/as.txt", 0, 500, src))
+
+    def test_the_real_hi_pack_joints(self):
+        """IndicCorpV2 hi in the repo's source list: hi-1 and hi-2 joints are refused, a middle piece is not."""
+        files = tp.pack_files("ind-hi-indiccorp")
+        self.assertEqual([p for p, _ in files], ["data/hi-1.txt", "data/hi-2.txt", "data/hi-3.txt"])
+        size1 = files[0][1]
+        self.assertIn("data/hi-2.txt continues", tp.joint_piece("ind-hi-indiccorp", "data/hi-1.txt", size1 - 10, size1))
+        self.assertIn("data/hi-1.txt ends with", tp.joint_piece("ind-hi-indiccorp", "data/hi-2.txt", 0, 1000))
+        self.assertIsNone(tp.joint_piece("ind-hi-indiccorp", "data/hi-3.txt", 1000, 2000))
+
     def test_repeated_texts_inside_a_piece_keep_the_first_only(self):
         self.put("hi-3__pc000003.txt", "क\n\nख\n\nक\nख\nग\n")
         c = tp.convert("p--data__hi-3.txt--pc000003", "h", "hi", self.tmp / "raw", self.tmp / "out")
