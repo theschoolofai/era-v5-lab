@@ -157,7 +157,10 @@ class ServeWorker:
         return out + self._one_batch(cur) if cur else out
 
     def _kill(self):
-        """Kill the worker's process group (POSIX), or the worker alone. A group already gone is no error."""
+        """Kill the worker's process group (POSIX), or the worker alone. A group already gone is no error. A worker already
+        reaped is left alone: its number may belong to another process group by now (Popen.kill() has the same guard)."""
+        if self.proc.returncode is not None:
+            return
         try:
             if os.name == "posix":
                 os.killpg(self.proc.pid, signal.SIGKILL)

@@ -257,3 +257,16 @@ def test_a_deadline_that_fires_as_the_reply_ends_fails_this_call(dic, monkeypatc
     with pytest.raises(ss.ServeError, match="no full reply within reply_timeout 60 s for a batch of 1 documents"):
         w.encode_batch([" w1"])
     assert w.proc.poll() is not None
+
+
+def test_a_worker_already_reaped_is_not_signalled(dic, monkeypatch):
+    """After wait() has reaped the worker its number may be reused: _kill must send nothing, as Popen.kill() does."""
+    w = worker(dic)
+    w.proc.stdin.close()
+    w.proc.wait()
+    sent = []
+    monkeypatch.setattr(ss.os, "killpg", lambda *a: sent.append(a))
+    monkeypatch.setattr(w.proc, "kill", lambda: sent.append("kill"))
+    w._kill()
+    w._expire()
+    assert sent == []
