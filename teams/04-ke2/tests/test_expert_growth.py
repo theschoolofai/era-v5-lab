@@ -705,3 +705,88 @@ def test_symmetry_broken_is_not_claimed_when_the_growth_factor_is_below_top_k():
     assert report["step0"]["growth_factor"] == 2 and routing["fraction_topk_within_one_parent"]["after_training"] == 0.0
     assert routing["groups_with_distinct_routing_among_copies"]["after_training"] == 0
     assert routing["symmetry_broken"] is False
+
+
+@pytest.mark.parametrize("key,shape", [
+    ("shared.gate.weight", (4, 4)),
+    ("shared.up.weight", (4, 4)),
+    ("shared.down.weight", (4, 4)),
+    ("shared_norm.weight", (4,)),
+])
+def test_discover_preserves_nonexpert_roles_with_colliding_dimensions(key, shape):
+    state = fake_state(old=4, d=4, h=4, blocks=1, extra=True)
+    name = "blocks.0.moe." + key
+    state[name] = torch.randn(shape)
+    before = state[name].clone()
+    plan = eg.make_plan(state, old=4, new=16)
+    grown = eg.expand_model_state(state, plan)
+    assert name not in plan.grown_keys()
+    assert grown[name].shape == before.shape
+    assert torch.equal(grown[name], before)
+    assert torch.equal(state[name], before)
+    assert grown["blocks.0.moe.router.expert_bias"].shape == (16,)
+
+
+@pytest.mark.parametrize("key", ["router.expert_bias", "router_bias", "router.gate.bias"])
+def test_discover_row_copies_explicit_router_state(key):
+    state = fake_state(blocks=1)
+    name = "blocks.0.moe." + key
+    state[name] = torch.arange(4, dtype=torch.float32)
+    plan = eg.make_plan(state, old=4, new=16)
+    grown = eg.expand_model_state(state, plan)
+    assert plan.layers[0].extra == (name,)
+    assert torch.equal(grown[name], state[name][list(plan.parent)])
+    assert grown[name].data_ptr() != state[name].data_ptr()
+
+
+@pytest.mark.parametrize("key", ["router.expert_bias", "router_bias", "router.gate.bias"])
+@pytest.mark.parametrize("shape", [(5,), (4, 1)])
+def test_discover_refuses_malformed_explicit_router_state(key, shape):
+    state = fake_state(blocks=1)
+    state["blocks.0.moe." + key] = torch.zeros(shape)
+    with pytest.raises(ValueError, match="per-expert router state.*expected shape"):
+        eg.make_plan(state, old=4, new=16)
+
+
+@pytest.mark.parametrize("key", ["router.running_load", "experts.activation_counts"])
+def test_discover_refuses_unclassified_per_expert_state(key):
+    state = fake_state(blocks=1)
+    state["blocks.0.moe." + key] = torch.zeros(4)
+    with pytest.raises(ValueError, match="unclassified per-expert state"):
+        eg.make_plan(state, old=4, new=16)
+
+
+def test_grow_preserves_shared_weights_and_momentum_when_dimensions_collide(monkeypatch):
+    original_moe = toy_moe.MoE
+
+    class SharedMoE(original_moe):
+        def __init__(self, cfg):
+            super().__init__(cfg)
+            self.shared = torch.nn.Linear(cfg.d_model, cfg.d_model, bias=False)
+            self.shared_norm = torch.nn.LayerNorm(cfg.d_model, bias=False)
+
+        def forward(self, x):
+            return super().forward(x) + self.shared(self.shared_norm(x))
+
+    monkeypatch.setattr(toy_moe, "MoE", SharedMoE)
+    root, _ = source.resolve_source(None)
+    groups_mod, optim_mod = source.load_optim(root)
+    torch.manual_seed(1234)
+    cfg = small_cfg(n_experts=4, d_model=4, hidden=4, n_blocks=1, batch=2, seq=4)
+    parent = ToyMoE(cfg)
+    opt = optim_mod.build_optimizers(groups_mod.build_groups(parent), optimizer_config())
+    batch = make_batches(cfg, n=1, seed=1235)[0]
+    train_step(parent, opt, batch)
+    before = {name: value.clone() for name, value in parent.state_dict().items()}
+    parent_shared = dict(parent.named_parameters())["blocks.0.moe.shared.weight"]
+    assert dict(opt.named)["muon"].state[parent_shared]["buf"].numel() == 16
+    grown = eg.grow(parent, opt, lambda n: ToyMoE(replace(cfg, n_experts=n)),
+                    optimizer_config(), new=16, groups_mod=groups_mod, optim_mod=optim_mod)
+    assert grown.report["pass"], grown.report
+    for name in ("blocks.0.moe.shared.weight", "blocks.0.moe.shared_norm.weight"):
+        assert name not in grown.plan.grown_keys()
+        assert torch.equal(grown.model.state_dict()[name], before[name])
+    assert grown.report["checks"]["untouched_state"]["pass"]
+    assert grown.report["checks"]["expert_momentum"]["pass"]
+    train_step(grown.model, grown.optimizers, batch)
+    assert all(torch.equal(parent.state_dict()[name], value) for name, value in before.items())
