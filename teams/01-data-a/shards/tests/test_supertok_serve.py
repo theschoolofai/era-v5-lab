@@ -202,3 +202,19 @@ def test_a_failing_run_stops_the_worker_without_waiting_for_it(dic, monkeypatch)
             proc = w.proc
             raise KeyError("the run failed")
     assert proc.poll() is not None  # it hangs when its input ends: only abort() ends it quickly
+
+
+def test_a_worker_that_stalls_mid_batch_is_killed_at_the_reply_deadline(dic, monkeypatch):
+    monkeypatch.setenv("FAKE_ENC", json.dumps({"hang": "STALL"}))
+    w = worker(dic, reply_timeout=1)
+    assert [len(e.ids) for e in w.encode_batch([" w1"])] == [2]   # a batch that answers in time is untouched
+    with pytest.raises(ss.ServeError, match=r"no full reply within reply_timeout 1 s for a batch of 2 documents \([0-9,]+ bytes of JSON\); it was killed"):
+        w.encode_batch([" w1", " STALL w2"])
+    assert w.proc.poll() is not None   # killed, not left running on the node
+    w.close()   # its death was raised once: closing does not raise it again
+
+
+@pytest.mark.parametrize("value", [0, -1, True, "60"])
+def test_a_reply_timeout_that_is_not_seconds_above_zero_is_refused(dic, value):
+    with pytest.raises(ss.ServeError, match="reply_timeout"):
+        worker(dic, reply_timeout=value)
