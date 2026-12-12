@@ -47,6 +47,7 @@ def make(d, ids=3, vocab=4):
     put(os.path.join(model, "tokenizer.json"), tok)
     put(os.path.join(model, "config.json"), json.dumps({"vocab_size": vocab}))
     put(os.path.join(model, "model.safetensors"), weights({"model.embed_tokens.weight": [vocab, 2]}))
+    put(os.path.join(model, "export_report.json"), "{}")
     put(os.path.join(model, "README.md"), CARD)
     mr.assemble(model, repo)
     return repo, model
@@ -113,6 +114,24 @@ def test_two_files_need_a_right_index():
         index["weight_map"]["a"] = "model.safetensors"
         put(os.path.join(model, "model.safetensors.index.json"), json.dumps(index))
         assert mr.check_weights(model)[0] == ["the index and the files do not agree"]
+
+
+def test_an_export_that_dropped_a_bias():
+    kept = {"max_abs": 0.3, "action": "kept"}
+    lost = {"max_abs": 0.3, "action": "dropped with --drop-router-bias", "warning": "routing differs from the checkpoint"}
+    cases = [({"router_bias": kept, "kas_v2": {"head_bias": kept}}, []), ({"router_bias": kept, "kas_v2": None}, []),
+             ({"router_bias": lost}, ["router bias"]), ({"kas_v2": {"head_bias": lost}}, ["head bias"]),
+             ({"router_bias": lost, "kas_v2": {"head_bias": lost}}, ["router bias", "head bias"])]
+    with tempfile.TemporaryDirectory() as d:
+        repo, model = make(d)
+        p = os.path.join(model, "export_report.json")
+        for report, want in cases:
+            put(p, json.dumps(report))
+            mr.assemble(model, repo)
+            assert [b.split(":")[0] for b in mr.check_export(model)] == want, report
+            assert failed(model, repo) == (["safetensors export"] if want else []), report
+        os.remove(p)
+        assert mr.check_export(model) == ["export_report.json is missing"]
 
 
 def test_checksums_and_pickle():
