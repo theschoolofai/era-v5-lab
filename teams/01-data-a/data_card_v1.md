@@ -79,7 +79,7 @@ The original [v1.4 cleaner](spec_v1_4/clean.py) had SHA256
 `5589d8f43a147443217f4fc0eb866cbafa01f2ca23fe3fd38747c7ec13fd68d9`.
 The run of record and [worker pins](../02-data-b/pipeline/pins_v1.json) now
 point to [v1.5](spec_v1_5/clean.py), SHA256
-`caabce2574781dcaf3ddf14bbb0fa5c4d6429ae05706677be90279818c5a26f5`.
+`89c444488407c9c10b0b6a49a99effbaf7857e52a6be9f953e310d913652780f`.
 Record the executed cleaner and config hashes from the committed part
 manifests and use a separate store when pins change.
 
