@@ -7,6 +7,9 @@ router collapsed expert load within 20 RL steps, and freezing it fixed that.
 Router parameter names (regex, matched against `model.named_parameters()`):
     OLMoE (Hugging Face)       model.layers.N.mlp.gate.weight      (not experts.gate_up_proj)
     Team 5 (harness/week2)     blocks.N.moe.router.weight
+    Team 5 (production)        blocks.N.moe.router.gate.weight     (production/router_mtp.py: MoEBlock.router is a
+                               Router module whose Linear is `gate`; the shared experts' `shared.N.gate.weight` and the
+                               routed experts' `W_gate` are not routers and must not match)
 """
 from __future__ import annotations
 
@@ -16,7 +19,7 @@ import re
 import torch
 from torch import nn
 
-ROUTER_PATTERNS = (r"(^|\.)mlp\.gate\.weight$", r"(^|\.)moe\.router\.weight$")
+ROUTER_PATTERNS = (r"(^|\.)mlp\.gate\.weight$", r"(^|\.)moe\.router\.weight$", r"(^|\.)router\.gate\.weight$")
 
 
 def router_params(model: nn.Module, patterns=ROUTER_PATTERNS) -> list[tuple[str, nn.Parameter]]:
