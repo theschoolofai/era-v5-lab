@@ -16,7 +16,8 @@ is not an arm file) are replaced.
 - verify_bpb_scorer.py: the independent scorer gives val_bpb.py's bits on the folder; its provenance names the table
   by Team 5's table_file_sha256 and keeps local paths out of the command. A forced row that is a vocab piece and not an
   added token (indic3: the string <EMAIL> is the learned piece 915243, and its forced row has no entry) is not scored
-  from the tokenizer.json, and is scored from the production encoder's ids (TSAI's follow-up on #1514).
+  from the tokenizer.json, and is scored from the production encoder's ids (TSAI's follow-up on #1514). Gate A starts
+  the documents with the start token the run's manifest.json records (#1865).
 - in_run_eval/lab_factory.py: the dictionary from the environment.
 
 CPU only, about a minute.
@@ -48,7 +49,7 @@ import val_bpb  # noqa: E402
 from plain_table_fixture import (  # noqa: E402
     POS, REPEATED_FORCED, TEXTS_PLAIN, TOKENIZER, ForcedFirst, counts_prior, dictionary_rows, export, listing_sha256,
     sha256_bytes, write_config)
-from test_val_bpb import REPO, TINY, write_shards  # noqa: E402
+from test_val_bpb import EOS, REPO, TINY, write_shards  # noqa: E402
 
 ALL_TEXTS = [text for texts in TEXTS_PLAIN.values() for text in texts]
 
@@ -372,11 +373,9 @@ def test_verify_provenance_names_the_table_as_team5_does(dic, monkeypatch):
     assert verify_bpb_scorer._sanitise_command() == "verify_bpb_scorer.py --duplicate-rows <value>"
 
 
-def test_verify_cli_accepts_shards_and_ids_for_gate_a(tmp_path, dic, monkeypatch):
-    """Gate A CLI: verify_bpb_scorer.py stops on >p1536 without production ids, and accepts --shards or --ids."""
+def gate_a_files(tmp_path, dic, monkeypatch):
+    """Held-out text, its sources and its production ids, for the Gate A CLI on the tiny model."""
     import hashlib
-    import shutil
-    import verify_bpb_scorer
     import week2.config
     import week2.scoring
 
@@ -403,31 +402,45 @@ def test_verify_cli_accepts_shards_and_ids_for_gate_a(tmp_path, dic, monkeypatch
     heldout.write_text("\n".join(h_lines) + "\n", encoding="utf-8")
     sources.write_text("\n".join(s_lines) + "\n", encoding="utf-8")
     ids_jsonl.write_text("\n".join(i_lines) + "\n", encoding="utf-8")
+    return heldout, sources, ids_jsonl
+
+
+def gate_a_run(tmp_path, dic, heldout, sources, metrics, model_sha):
+    """The trainer's run folder, without a manifest.json, and the command line that checks it."""
+    import shutil
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    shutil.copy2(dic.checkpoint, run_dir / "checkpoint.pt")
+    (run_dir / "metrics.jsonl").write_text(json.dumps(metrics) + "\n", encoding="utf-8")
+    (run_dir / "summary.json").write_text(json.dumps({"final_model_sha256": model_sha}), encoding="utf-8")
+    return run_dir, [
+        "verify_bpb_scorer.py", "--run", str(run_dir), "--config", str(dic.config),
+        "--tokenizer", str(dic.tok), "--table", str(dic.table),
+        "--duplicate-rows", str(dic.duplicates), "--pos-dim", str(POS),
+        "--heldout", str(heldout), "--sources", str(sources),
+    ]
+
+
+def test_verify_cli_accepts_shards_and_ids_for_gate_a(tmp_path, dic, monkeypatch):
+    """Gate A CLI: verify_bpb_scorer.py stops on >p1536 without production ids, and accepts --shards or --ids."""
+    import verify_bpb_scorer
+
+    heldout, sources, ids_jsonl = gate_a_files(tmp_path, dic, monkeypatch)
 
     # Compute exact reference metrics from independent_bpb(encode=...) to populate the trainer run folder
     ref = verify_bpb_scorer.independent_bpb(
         dic.checkpoint, heldout, sources, block_size=TINY["block_size"], config_path="tiny",
         tokenizer_path=dic.tok, table_path=dic.table, duplicate_rows=dic.duplicates, pos_dim=POS,
         encode=dic.encoder.encode)
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
-    shutil.copy2(dic.checkpoint, run_dir / "checkpoint.pt")
-    (run_dir / "metrics.jsonl").write_text(json.dumps({
+    _, base_argv = gate_a_run(tmp_path, dic, heldout, sources, {
         "step": 0,
         "val/bpb": ref["bpb"],
         "val/nll_nats": ref["nll_nats"],
         "val/utf8_bytes": ref["raw_utf8_bytes"],
         "val/scored_tokens": ref["scored_tokens"],
         **ref["groups"],
-    }) + "\n", encoding="utf-8")
-    (run_dir / "summary.json").write_text(json.dumps({"final_model_sha256": ref["final_model_sha256"]}), encoding="utf-8")
-
-    base_argv = [
-        "verify_bpb_scorer.py", "--run", str(run_dir), "--config", str(dic.config),
-        "--tokenizer", str(dic.tok), "--table", str(dic.table),
-        "--duplicate-rows", str(dic.duplicates), "--pos-dim", str(POS),
-        "--heldout", str(heldout), "--sources", str(sources),
-    ]
+    }, ref["final_model_sha256"])
 
     # 1. Without --shards or --ids, CLI refuses above p1536
     monkeypatch.setattr(sys, "argv", base_argv)
@@ -458,6 +471,98 @@ def test_verify_cli_accepts_shards_and_ids_for_gate_a(tmp_path, dic, monkeypatch
     expected_ids = "<ids.jsonl>" if str(ids_jsonl).startswith("/") else "<value>"
     assert f"--ids {expected_ids}" in proof_i["provenance"]["command"]
     assert str(tmp_path) not in proof_i["provenance"]["command"]
+
+
+# The start token (#1865): a --mixture-config run starts its held-out documents with the loader's start token and records
+# it as batch_source.start_token in the run's manifest.json. Other runs start them with <|begin_of_text|>.
+
+BOS = 130725  # p1536's <|begin_of_text|>, Team 5's Artifacts.bos_id
+
+
+def trainer_eval(d, heldout, sources, start):
+    """The held-out row as the trainer makes it, with Team 5's own DocumentWindows and evaluate() and none of our scorer:
+    every document starts with `start`. The text is encoded by the stand-in production encoder."""
+    from contextlib import nullcontext
+
+    t5 = val_bpb.Team5(REPO)
+    art = t5.Artifacts(d.tok, d.table, expected_tokenizer_sha=d.sha, expected_vocab=len(d.rows),
+                       duplicate_rows=d.duplicates, pos_dim=POS)
+    assert art.bos_id == BOS
+    model = t5.LanguageModel(d.model, art.bytes, art.lengths)
+    model.load_state_dict(torch.load(d.checkpoint, weights_only=False)["model"])
+    started = val_bpb.StartToken(art, start)
+    started.encode = d.encoder.encode
+    windows = t5.DocumentWindows(heldout, started, TINY["block_size"], require_ids=True, sources_path=sources)
+    row = t5.evaluate(model, windows, 1, "cpu", nullcontext, max_batch_tokens=64)
+    return {"step": 0, **row}, t5.model_hash(model)
+
+
+def start_token_run(tmp_path, dic, monkeypatch, trainer_start):
+    """A run whose held-out documents start with trainer_start; returns (run folder, check()) for the Gate A CLI."""
+    import verify_bpb_scorer
+
+    heldout, sources, _ = gate_a_files(tmp_path, dic, monkeypatch)
+    row, model_sha = trainer_eval(dic, heldout, sources, trainer_start)
+    run_dir, argv = gate_a_run(tmp_path, dic, heldout, sources, row, model_sha)
+    out = tmp_path / "proof.json"
+
+    def check():
+        monkeypatch.setattr(sys, "argv", [*argv, "--shards", str(dic.shards), "--allow-flat-shards", "--out", str(out)])
+        return verify_bpb_scorer.main(), json.loads(out.read_text(encoding="utf-8"))
+
+    return run_dir, check
+
+
+def write_manifest(run_dir, batch_source):
+    (run_dir / "manifest.json").write_text(json.dumps({"run_id": "r", "batch_source": batch_source}), encoding="utf-8")
+
+
+def test_gate_a_starts_the_documents_with_the_runs_start_token(tmp_path, dic, monkeypatch):
+    run_dir, check = start_token_run(tmp_path, dic, monkeypatch, trainer_start=EOS)
+    write_manifest(run_dir, {"mixture_config": "mixture.yaml", "start_token": EOS})
+    code, proof = check()
+    assert code == 0 and proof["match"] is True and proof["groups_match"] is True
+    assert proof["independent"]["scored_tokens"] == proof["trainer"]["scored_tokens"]
+    assert proof["independent"]["raw_utf8_bytes"] == proof["trainer"]["utf8_bytes"]
+    assert proof["independent"]["start_token"] == EOS
+    assert proof["start_token_from"] == "manifest.json batch_source.start_token"
+
+    # the same trainer row with the other token in the manifest: the check tells the two apart, at equal counts
+    write_manifest(run_dir, {"mixture_config": "mixture.yaml", "start_token": BOS})
+    code, other = check()
+    assert code == 1 and other["match"] is False and other["independent"]["start_token"] == BOS
+    assert other["independent"]["scored_tokens"] == other["trainer"]["scored_tokens"]
+
+
+@pytest.mark.parametrize("batch_source", [
+    "no manifest",
+    "train_data",                                             # --train-data: the trainer's string
+    {"mixture_config": "mixture.yaml"},                       # a --mixture-config run from before #1865
+    {"mixture_config": "mixture.yaml", "start_token": None},  # the loader does not say
+])
+def test_gate_a_keeps_begin_of_text_when_the_run_records_no_start_token(tmp_path, dic, monkeypatch, batch_source):
+    run_dir, check = start_token_run(tmp_path, dic, monkeypatch, trainer_start=BOS)
+    if batch_source != "no manifest":
+        write_manifest(run_dir, batch_source)
+    code, proof = check()
+    assert code == 0 and proof["match"] is True and proof["groups_match"] is True
+    assert proof["independent"]["start_token"] == BOS
+    assert proof["start_token_from"].startswith("default")
+
+
+@pytest.mark.parametrize("token", [-1, 10**7, str(EOS), True, 130822.0])
+def test_gate_a_stops_on_a_start_token_that_is_not_an_id_of_the_model(tmp_path, dic, monkeypatch, token):
+    run_dir, check = start_token_run(tmp_path, dic, monkeypatch, trainer_start=BOS)
+    write_manifest(run_dir, {"start_token": token})
+    with pytest.raises(SystemExit, match="start token"):
+        check()
+
+
+def test_gate_a_stops_on_a_manifest_it_cannot_read(tmp_path, dic, monkeypatch):
+    run_dir, check = start_token_run(tmp_path, dic, monkeypatch, trainer_start=BOS)
+    (run_dir / "manifest.json").write_text('{"batch_source": ', encoding="utf-8")
+    with pytest.raises(SystemExit, match="manifest.json"):
+        check()
 
 
 # --- in_run_eval/lab_factory.py ------------------------------------------------------------------------------------------
