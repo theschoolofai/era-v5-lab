@@ -213,6 +213,21 @@ In both modes: `finish_receipt.json` with `status` `complete` and `completion` `
 | on | `drop_list.csv` and its sha256, `global_dedup_summary.json`, `reconcile.json`, the `stamped_check` report, and the receipt's `stamped_manifests` (the stamped keys, bound to each part's original manifest, its done marker and the drop list) | applies the drop list at read time by `(pack_id, split, part, doc_id)` (#1322); its `config_sha256` includes the drop list's sha256, so a resumed run with another list is refused |
 | off (#1582, the v1.4 run) | nothing more: there is no drop list. The receipt lists `r2b`, `reconcile_check`, `reconcile_stamp` and `stamped_check` as `skipped` with the reason | runs with no `drop_list` in its config (the key is optional, `dataio/mixture/loader.py`): every document of the store is read |
 
+### Training while the stream still commits parts
+
+The loader fixes its shard list at start and refuses a resume on another one (`dataio/mixture/loader.py`, `load_state_dict`). Pointed at the
+live synced store, a restart after a crash is refused once another part has committed. Point it at a frozen view instead, made once before
+the first step (`frozen_store_view.py`: copies of the done markers at that moment, `out/` linked, not copied; every loader check still
+applies):
+
+```bash
+python3 teams/01-data-a/pipeline/frozen_store_view.py freeze --store "$STORE" --view "$RUN/train_view"
+python3 teams/01-data-a/pipeline/frozen_store_view.py check --view "$RUN/train_view"    # also after every later sync of the store
+```
+
+`shards.roots` names `$RUN/train_view`, not the store. Parts committed later join only through a new view and a new loader configuration
+(as a drop list does); when is TSAI's and Team 6's decision.
+
 ## If something fails
 
 | Where | What it means | What to do |
@@ -225,4 +240,5 @@ In both modes: `finish_receipt.json` with `status` `complete` and `completion` `
 | 8, `part_invariants --stamped` | a stamped manifest not synced up | rerun `finish_data_a.py` (it uploads to the `stamped/` keys) |
 | 8, `s3_readback` after the sync | an object in S3 differs from the upload list, is missing, or a stamped manifest is not there with its stamped bytes (`restamped` below the part count with MinHash on; above 0 with MinHash off) | rerun `finish_data_a.py` (the sync uploads the stamped manifests again); an object other than a part manifest that differs: re-upload that part's object from the worker's record, and report |
 | 8, `verify_shards` on the sample | a sampled part's shards do not match its kept part, or a sampled part has no `final_sample/` | stop; tell the team channel which part (the receipt's `reason`); do not hand over |
+| training, loader refuses the resume: `state manifest ... is not this loader's shard list` | the loader read the live store and another part committed since the state was saved | do not change the state; point new runs at a frozen view (step 9, "Training while the stream still commits parts"); report which run and when |
 | `finish_data_a.py` refuses the config | the sample is not the rule's choice for the queue (the queue changed after step 2) | make the sample again from this queue only if no part has streamed yet; otherwise report |
