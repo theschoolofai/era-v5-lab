@@ -980,6 +980,11 @@ class Checkpointer:
         t = Timer()
         st = self.store
         rel = c["path"]
+        # A commit line or pointer whose MANIFEST is gone (deleted by hand, or by a retention job that ran while the
+        # save was between its MANIFEST and its pointer) is a broken checkpoint like a bad checksum: fall back to the
+        # previous commit instead of stopping the restore with FileNotFoundError / NoSuchKey.
+        if not st.exists(f"{rel}/{MANIFEST}"):
+            raise IntegrityError(f"step {c['step']}: no {MANIFEST} at {rel}")
         man = st.get_json(f"{rel}/{MANIFEST}")
         if rank() == 0:
             emit("restore.started", step=man["step"], path=rel)
@@ -1156,9 +1161,12 @@ def run_retention(remote_run: str, keep: int = 3, protect_every: int = 0, dry_ru
         d = dirs[rel]
         if rel in protected or rel in newest:
             continue
-        if rel not in committed and not d["manifest"]:
+        if rel not in committed:
+            # Not in commits.jsonl yet. With or without its MANIFEST it may be a save still in flight: the MANIFEST is
+            # written before latest.json moves and before the commit line, so a complete folder can be seconds away
+            # from being the newest checkpoint. Only an old one is an orphan.
             if time.time() - d["mtime"] < orphan_age_s:
-                continue  # maybe a save still in flight
+                continue
             orphans.append(rel)
         else:
             deleted.append(rel)
