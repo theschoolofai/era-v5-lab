@@ -25,7 +25,7 @@ from week2.artifacts import Artifacts, TOKENIZER_RELEASES, sha256
 from week2.config import load, load_runtime, merge, validate
 from week2.data import DocumentWindows, BatchStream
 from week2.model import LanguageModel
-from week2.evaluation import evaluate, token_nll
+from week2.evaluation import NonfiniteHeldoutError, evaluate, token_nll
 from week2.optim import Optimizers, build_optimizer, describe, lr_scale, router_on_adamw, saved_router_optimizer, set_lr_scale
 from week2 import tst as tst_mod
 from week2.team7_checkpoints import CheckpointProgress, restored_rollback_events, write_native_checkpoint
@@ -236,7 +236,13 @@ _evaluate_orig = evaluate
 
 def evaluate(*a, **k):  # execution-only (TSAI): release cached GPU memory before each evaluation
     torch.cuda.empty_cache()
-    return _evaluate_orig(*a, **k)
+    try:
+        return _evaluate_orig(*a, **k)
+    except NonfiniteHeldoutError as error:
+        # #1916: a retry trains to the same step on the same data, so hold the run as a NaN (78), not as a crash (1).
+        held = NonfiniteTrainingError(str(error))
+        held.cause = "nonfinite"       # the cause that Team 7's common/reasons.py lists
+        raise held from error
 
 
 class NonfiniteTrainingError(ValueError):
@@ -1648,7 +1654,7 @@ def main():
             exposure.fail_quietly(error)   # V7-PK-004: an open hold is charged, the lineage returns to the last checkpoint
         if checkpointer is None:
             raise
-        checkpoint_exit(EXIT_FATAL, type(error).__name__, str(error))
+        checkpoint_exit(EXIT_FATAL, getattr(error, "cause", type(error).__name__), str(error))
     except BaseException as error:
         if exposure is not None:
             try:
