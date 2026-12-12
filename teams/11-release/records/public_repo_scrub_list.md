@@ -1,9 +1,9 @@
 # Scrub list of the public repository
 
-**Date:** 10 Dec 2026
+**Date:** 12 Dec 2026
 **Owner of this file:** Release
 
-`public_repo.py --scrub` wrote this list from main `fed6faa5`. Run it again for the current list.
+`public_repo.py --scrub` wrote this list from main `3d7c3f8f`. Run it again for the current list.
 
 ## What to clean, and how
 
@@ -40,16 +40,16 @@ file. The rule:
 | `01-data-a` | 1 | 78 | 4 | 0 | 5 | 0 | 191 | 0 |
 | `02-data-b` | 6 | 60 | 0 | 0 | 10 | 0 | 0 | 0 |
 | `03-tokenizer` | 4 | 11 | 2 | 0 | 0 | 0 | 39 | 0 |
-| `04-ke2` | 0 | 0 | 0 | 0 | 0 | 0 | 35 | 48 |
-| `05-architecture` | 0 | 0 | 0 | 0 | 0 | 0 | 5 | 97 |
-| `06-performance` | 5 | 4 | 1 | 0 | 1 | 0 | 0 | 21 |
+| `04-ke2` | 0 | 0 | 0 | 0 | 0 | 0 | 35 | 53 |
+| `05-architecture` | 0 | 0 | 0 | 0 | 0 | 0 | 5 | 98 |
+| `06-performance` | 5 | 4 | 1 | 0 | 1 | 0 | 0 | 22 |
 | `07-infrastructure` | 0 | 12 | 9 | 1 | 0 | 0 | 1 | 0 |
 | `08-monitoring` | 6 | 15 | 3 | 0 | 3 | 0 | 3 | 0 |
-| `09-evaluation` | 0 | 0 | 0 | 0 | 0 | 0 | 56 | 1 |
+| `09-evaluation` | 0 | 0 | 0 | 0 | 0 | 0 | 57 | 1 |
 | `10-post-training` | 11 | 69 | 1 | 0 | 5 | 0 | 80 | 14 |
 | `11-release` | 0 | 7 | 1 | 0 | 2 | 0 | 0 | 0 |
 | `12-quantization` | 3 | 0 | 0 | 0 | 0 | 1 | 2 | 5 |
-| **All** | 36 | 256 | 21 | 1 | 26 | 1 | 412 | 186 |
+| **All** | 36 | 256 | 21 | 1 | 26 | 1 | 413 | 193 |
 
 Each count is a number of files. The line in the lists below is the first one found, so check the whole file.
 Held-back files wait for TSAI's decision, not for a clean-up, so they are only counted here.
