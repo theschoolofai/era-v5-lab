@@ -725,6 +725,40 @@ def queue_report(csv_path, packs=None, max_bytes=0):
     return sorted(seen.values(), key=lambda e: (e["kind"] == "parquet", -e["max_bytes"]))
 
 
+def check_packs_in_source_list(csv_path, packs):
+    """Refuse a --pack that has no row in --source-list, and say which file does hold it. The per-file lists are split over several
+    source_list_v1_files*.csv (by lane, and by size for English), and second_pack_queue.sh defaults to the first one, which holds only
+    the Indic and code-adjacent packs. Without this check the pack simply matched no row and the failure came late, from an empty queue."""
+    if not packs:
+        return
+
+    def packs_of(path):
+        with open(path, encoding="utf-8", newline="") as f:
+            return {r["pack_id"] for r in csv.DictReader(f) if r.get("pack_id")}
+
+    csv_path = Path(csv_path)
+    have = packs_of(csv_path)
+    missing = [p for p in dict.fromkeys(packs) if p not in have]
+    if not missing:
+        return
+    elsewhere = {p: [] for p in missing}
+    for sib in sorted(csv_path.parent.glob("source_list_v1_files*.csv")):
+        if sib.resolve() == csv_path.resolve():
+            continue
+        try:
+            got = packs_of(sib)
+        except (OSError, ValueError):   # a list that cannot be read is not the one we are looking for
+            continue
+        for p in missing:
+            if p in got:
+                elsewhere[p].append(sib.name)
+    raise QueueRefused("; ".join(
+        f"pack {p} has no row in {csv_path.name}"
+        + (f", but {', '.join(elsewhere[p])} has it: use that file as --source-list (SOURCE_LIST for second_pack_queue.sh)" if elsewhere[p]
+           else ", and no other source_list_v1_files*.csv next to it has it: check the pack id")
+        for p in missing))
+
+
 SHARD_BLOCK = 64  # TSAI, 5 Dec (was 16; Team 1 review: 21 of 33 FineWeb-2 files need more): every queue part gets a block of 64 shard numbers, so two parts of one pack never clash
 SHARD_NUMBER_LIMIT = 10 ** 6  # the loader reads <pack>-<split>-<6 digits>.json only
 
@@ -3147,6 +3181,12 @@ def main(argv=None):
             ap.error("--sha256sums needs --worker-class")
         if a.source_list and a.worker_class:
             ap.error("--worker-class is for --sha256sums; with --source-list each pack's class comes from the source list")
+        if a.source_list and a.pack:
+            try:
+                check_packs_in_source_list(a.source_list, a.pack)   # a pack missing from this list is refused here, before the report and admission
+            except QueueRefused as e:
+                print(f"refused: {e}", file=sys.stderr)
+                return 2
         if a.source_list:
             for e in queue_report(a.source_list, a.pack, a.split_bytes):
                 if e["kind"] != "parquet" or e["above_max"]:
