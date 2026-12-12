@@ -1,0 +1,14 @@
+# T3 router balance (#892), A4b+A7 with A7's row mask on the MoE routers only (#1903). A7 also freezes rows of the other
+# Muon matrices, such as the head's tok_u rows of rare tokens. One setting differs from
+# sample_window_bias_guard_mask.yaml, so a run of each at the same seed, data and steps shows what that freeze does.
+inherit: ../dryrun2.yaml
+intended:
+  arm: router-balance-A4b-A7-routers
+model:
+  moe:
+    route_sample_steps: 200
+    route_sample_bias: true
+optim:
+  skip_zero_grad: true
+  mask_idle_rows: true
+  mask_idle_rows_scope: routers

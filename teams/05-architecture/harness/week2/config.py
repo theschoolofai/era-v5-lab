@@ -225,6 +225,7 @@ def load_runtime(arm_path, runtime_path=None):
             # Router-balance test arms A6 and A7 (#892): Muon idle-expert guards, off by default.
             "skip_zero_grad",
             "mask_idle_rows",
+            "mask_idle_rows_scope",
             "warmup_steps",
             "betas",
             "eps",
@@ -594,6 +595,14 @@ def validate(c, *, external_route_window=False):
     if o.get("mask_idle_rows") == "exact" and o.get("router_on_muon", True) is not True:
         # The exact mask acts on the routers' Muon rows; a router on AdamW would leave it with nothing to do.
         errors.append("optim.mask_idle_rows exact needs the router on Muon (optim.router_on_muon true)")
+    scope = o.get("mask_idle_rows_scope")
+    if scope is not None and scope not in ("all", "routers"):
+        errors.append("optim.mask_idle_rows_scope must be all or routers")
+    elif scope is not None and o.get("mask_idle_rows") is not True:
+        # Off there is no mask, and exact (A7x) always masks the routers only.
+        errors.append("optim.mask_idle_rows_scope needs optim.mask_idle_rows true; it would be ignored")
+    elif scope == "routers" and (abl or o.get("router_on_muon", True) is not True):
+        errors.append("optim.mask_idle_rows_scope routers needs the router on Muon")
     tst = r.get("tst")
     if tst is not None and type(tst) is not bool:
         errors.append("run.tst must be true or false")
