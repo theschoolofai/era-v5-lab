@@ -152,3 +152,20 @@ def test_repeated_piece_bytes_flags_are_refused_before_any_stage_runs():
     for cmd in (["--piece-bytes", "1000", "--piece-bytes", "100000"], ["--piece-bytes", "1000", "--piece-bytes=100000"], ["--piece-bytes=1000", "--piece-bytes=100000"]):
         with pytest.raises(ValueError, match="duplicate --piece-bytes"):
             nc.cap_stages([stage(*cmd)], 1000)
+
+
+@pytest.mark.parametrize("flag", ["--piece-b", "--piece", "--p", "--piece-byt=100000"])
+def test_an_abbreviated_piece_bytes_flag_is_refused(flag):
+    """argparse takes a unique prefix of a long flag, so an abbreviation beside --piece-bytes could be a second, larger cap."""
+    with pytest.raises(ValueError, match="abbreviated flag"):
+        nc.cap_stages([stage("--piece-bytes", "1000", flag, "100000")], 1000)
+
+
+@pytest.mark.parametrize("pins", ["missing.json", "not_json", "no_pins_key", "pins_is_list"])
+def test_an_unreadable_pins_file_is_a_receipt_problem_not_a_traceback(e2, pins):
+    tmp, sf, assets, _ = e2
+    f = tmp / "p.json"
+    f.write_text({"not_json": "{", "no_pins_key": "{}", "pins_is_list": '{"pins": []}'}.get(pins, ""))
+    target = tmp / "missing.json" if pins == "missing.json" else f
+    code, r = run(e2, "--pins", str(target), "--allow-unpinned-assets")
+    assert code == 1 and not r["ok"] and any("pins file" in p for p in r["problems"]), r

@@ -53,6 +53,10 @@ def cap_stages(stages, piece_bytes):
             occurrences = sum(a == "--piece-bytes" or a.startswith("--piece-bytes=") for a in cmd)
             if occurrences > 1:
                 raise ValueError(f"stage {st.get('name')}: duplicate --piece-bytes flags are ambiguous; use exactly one")
+            # argparse accepts a unique prefix of a long flag, so "--piece-b 100000" would reach the stage as a second cap: only the full flag is allowed
+            short = [a for a in cmd if a.startswith("--p") and a.split("=", 1)[0] != "--piece-bytes" and "--piece-bytes".startswith(a.split("=", 1)[0])]
+            if short:
+                raise ValueError(f"stage {st.get('name')}: abbreviated flag {short[0]!r}; write --piece-bytes in full")
             for i, a in enumerate(cmd):
                 if a == "--piece-bytes" or a.startswith("--piece-bytes="):
                     raw = a.split("=", 1)[1] if "=" in a else (cmd[i + 1] if i + 1 < len(cmd) else "")
@@ -155,7 +159,12 @@ def strict_output_problems(folder, pins_file, vocab, eos):
     spec = importlib.util.spec_from_file_location("_canary_strict_reader", reader_path)
     reader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(reader)
-    pins = json.loads(Path(pins_file).read_text(encoding="utf-8"))["pins"]
+    try:
+        pins = json.loads(Path(pins_file).read_text(encoding="utf-8"))["pins"]
+        if not isinstance(pins, dict):
+            raise TypeError("pins is not an object")
+    except (OSError, ValueError, KeyError, TypeError) as exc:   # --allow-unpinned-assets skips the earlier pin check, so this read can fail too
+        return [f"the pins file {str(pins_file)!r} cannot be read for the strict readback: {type(exc).__name__}: {exc}"], {"shards": [], "vocab_size": vocab, "eos_id": eos, "pins": {}}
     missing = [k for k in ("dictionary_sha256", "encoder_sha256", "tokenizer_sha256") if not isinstance(pins.get(k), str) or not _HEX64.fullmatch(pins[k])]
     if missing or vocab <= 0 or not 0 <= eos < vocab:
         # a receipt that says why, not a traceback: the strict readback needs all three pins and a valid vocabulary/EOS contract
