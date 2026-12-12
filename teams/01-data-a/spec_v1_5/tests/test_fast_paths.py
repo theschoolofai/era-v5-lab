@@ -19,7 +19,7 @@ import pytest
 TEAM = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(TEAM / "pipeline"))
 sys.dont_write_bytecode = True
-job = pytest.importorskip("clean_job")
+import clean_job as job  # noqa: E402  (a plain import: if it breaks, the file fails instead of skipping)
 
 
 def reference_d3(t):

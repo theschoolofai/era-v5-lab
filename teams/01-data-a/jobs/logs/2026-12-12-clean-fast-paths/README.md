@@ -51,7 +51,7 @@ Clean time per pack, cleaner only, same 4,000 documents, mean of two runs:
 | en-nemotroncc | 7.9 s | 6.7 s | 1.18x |
 | ind-hi-fw2 | 9.1 s | 6.4 s | 1.43x |
 
-The two rules alone, on every sample document of their packs (`rule_equivalence.py`): DA-D3-003 78.7 s to 9.1 s (8.6x), DB-A6-019 28.4 s to 4.7 s (6.1x). Packs where
+The two rules alone, on every sample document of their packs (`rule_equivalence.py`): DA-D3-003 78.7 s to 9.1 s (8.6x), DB-A6-019 28.4 s to 4.7 s (6.1x). On Linux (Python 3.12.15, one run, `smitasasindran`'s check on #1849) the same two runs gave 7.2x and 2.7x. Packs where
 neither rule runs do not change. With `process_part` the whole stage was 1.19x on en-dclm and 1.16x to 1.20x on the two
 Hindi packs. The laptop's noise there is about ±20%: a control pack moved 0.81x. So read the cleaner-only numbers above. A Linux rerun of `bench_clean.py` gives the stage numbers for the job request.
 
