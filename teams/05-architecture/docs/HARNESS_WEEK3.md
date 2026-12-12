@@ -34,6 +34,18 @@ On timeout the trainer dumps all Python thread stacks, emits `train.watchdog` wi
 
 For Dry Run 2, use a job wrapper with G5's input arguments and checkpoint flags. Team 7's reference `mainrun.sbatch` supplies simulation-trainer flags such as `--remote-root` and `--step-sleep`; the G5 trainer does not accept that command unchanged.
 
+## Training events for Team 7's alerts
+
+With `V5_EVENTS_DIR` set and `teams/07-infrastructure` on `PYTHONPATH`, the trainer writes three events through Team 7's `common/events.py`. Set `RUN_ID` too: every event carries it, and `metrics/watch.py` reads one run. Without `V5_EVENTS_DIR` nothing is written.
+
+| Event | When | Fields |
+|---|---|---|
+| `train.started` | once per start or resume, before the first evaluation | `step` (last completed step) |
+| `train.step` | the first step after a start, then at most one per 60 s (`STEP_EVENT_S`); every step if a step takes longer | `step`, `loss`, `step_s`, `first_after_start` |
+| `train.nonfinite` | a nonfinite loss, gradient or parameter, before the exit | `step` (the step that failed) |
+
+CK-01 and CK-02 measure the time since the last commit at each `train.step`, so they can be late by up to 60 s plus one step. If one of these three events cannot be written, the trainer prints one warning and goes on. Team 7's own checkpoint events have no such guard: a save on a full events disk still stops the run. If `V5_EVENTS_DIR` is set but Team 7's folder cannot be imported, the trainer prints a warning and sends no events.
+
 ## Team 7 periodic checkpoints
 
 Quality runs require Team 7's committed checkpoint store and the shared job run ID. Add `teams/07-infrastructure` to `PYTHONPATH` and pass:
