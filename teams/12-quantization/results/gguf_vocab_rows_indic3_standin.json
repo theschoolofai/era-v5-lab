@@ -1,0 +1,92 @@
+{
+ "stand_in": {
+  "rows": 1287967,
+  "padded": 1288064,
+  "duplicates": 85488,
+  "forced": 12,
+  "byte_table_sha256": "0ca2356d59e59b89d0c60339cd68afb6265a3a0ce5568467316e50b83f33f292",
+  "unused_tokens": 85585
+ },
+ "check": {
+  "n_vocab": 1288064,
+  "table_rows": 1287967,
+  "load_s": 2.49,
+  "ids": {
+   "base": 131072,
+   "unit": 1071399,
+   "duplicate": 85484,
+   "forced": 12,
+   "padding": 97
+  },
+  "wrong": {
+   "base": 0,
+   "unit": 0,
+   "duplicate": 85484,
+   "forced": 4,
+   "padding": 0
+  },
+  "empty": {
+   "base": 0,
+   "unit": 0,
+   "duplicate": 85484,
+   "forced": 4,
+   "padding": 0
+  },
+  "first_wrong": {
+   "base": [],
+   "unit": [],
+   "duplicate": [
+    132097,
+    132101,
+    132102,
+    132120,
+    132151
+   ],
+   "forced": [
+    1287955,
+    1287956,
+    1287957,
+    1287958
+   ],
+   "padding": []
+  },
+  "wrong_after_remap": {
+   "base": 0,
+   "unit": 0,
+   "duplicate": 0,
+   "forced": 0,
+   "padding": 0
+  },
+  "detokenize_s": 2.3,
+  "exact": false,
+  "exact_after_remap": true,
+  "duplicate_rows_listed": 85488,
+  "gguf_sha256": "7b2bfa6ba06a311470724cf36f3ab1e58cb80b609f3469085b6a3de2cbcb3c8b"
+ },
+ "duplicate_texts": {
+  "returncode": -6,
+  "loaded": false,
+  "assertion": "llama-vocab.cpp:2544: GGML_ASSERT(id_to_token.size() == token_to_id.size()) failed"
+ },
+ "eval_id_prompt": {
+  "ids": [
+   130822,
+   131072,
+   1000000,
+   1287955,
+   1287966,
+   1287960
+  ],
+  "scores_shape": [
+   6,
+   1288064
+  ],
+  "finite": true,
+  "load_s": 2.54
+ },
+ "versions": {
+  "llama-cpp-python": "0.3.36 (llama.cpp it vendors)",
+  "gguf": "0.19.0",
+  "Python": "3.12"
+ }
+}
