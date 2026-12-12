@@ -144,6 +144,14 @@ def test_a_byte_count_that_is_not_ours_on_many_documents_stops_the_part(tmp_path
         sw.main(argv(dic, part(tmp_path, cfg, MANY), cfg, tmp_path / "out"))
 
 
+def test_a_part_of_many_sub_batches_stops_at_the_first_sub_batch_over_the_line(tmp_path, cfg, dic, monkeypatch):
+    """One document per sub-batch: the check before each new sub-batch stops the part after 20 failures, before the 21st is encoded."""
+    monkeypatch.setattr(sw, "ENCODE_BATCH_BYTES", 1)
+    monkeypatch.setenv("FAKE_ENC", json.dumps({"nfc": 1}))
+    with pytest.raises(SystemExit, match=r"20 of 20 encoded documents \(100\.0%\) failed the round trip, over --max-roundtrip-share 0\.01"):
+        sw.main(argv(dic, part(tmp_path, cfg, MANY), cfg, tmp_path / "out"))
+
+
 def test_a_share_under_the_line_is_still_left_out_one_by_one(tmp_path, cfg, dic, monkeypatch):
     docs = MANY[:24] + [doc("bad", " w1 BADFLAG")]
     m, left = run_with(tmp_path, cfg, dic, docs, monkeypatch, mode={"flag0": "BADFLAG"}, rt_check=True)
