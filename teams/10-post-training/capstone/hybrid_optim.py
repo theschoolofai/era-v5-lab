@@ -3,7 +3,8 @@
 Implements TSAI's 28 Nov Hybrid Muon rule without hard-coding AdamW:
   - Every trainable 2D weight matrix (p.ndim == 2: attention, expert/dense FFN, embeddings, head matrices,
     router) uses Muon (orthogonalized Newton-Schulz5 updates, momentum=0.95, nesterov=True, weight_decay=0.0).
-  - Every non-2D trainable parameter (1D norms, scalar gates, biases, unigram priors) uses AdamW.
+  - Every non-2D trainable parameter (1D norms, scalar gates, biases, unigram priors) uses AdamW, with one
+    exception (below): the 3-D routed-expert stacks of the production MoE layout.
   - No SGD, no frozen 1D parameters.
   - Saves and restores both Muon momentum buffers (`buf`) and AdamW state through state_dict()/load_state_dict().
   - Reports optimizer share of total step time (`optim_seconds / train_seconds`).
@@ -15,6 +16,16 @@ MoE idle-expert guard (`skip_zero_grad=True`):
   norm, applying a full-magnitude step to an idle expert. Setting `skip_zero_grad=True` skips any 2D parameter
   whose gradient is `None` or identically zero, keeping idle experts untouched.
 
+Batched expert stacks (#1877; production v5/optim/groups.py `muon_experts`, R03 M3):
+  Team 5's production MoE layer (teams/05-architecture/production/router_mtp.py `MoEBlock`) stores the routed
+  experts as 3-D tensors `W_gate`, `W_up` [E, d, h] and `W_down` [E, h, d] (stored [E, in, out]). A 3-D parameter
+  whose name is `W_gate`, `W_up` or `W_down` (the whole last name component) goes to Muon in its own param group
+  (`expert_stack=True`, weight_decay 0.0): each expert slice [in, out] is orthogonalised on its own (batched
+  Newton-Schulz over dim 0), with the update scale of the slice's nn.Linear [out, in] view, so a step on [E, in, out]
+  equals E separate 2-D Muon steps on the transposed slices. The idle-expert guard works per slice: a slice whose
+  gradient is all zero gets no momentum change and no update (`skip_zero_grad`). Every other non-2D parameter
+  stays on AdamW; 2-D and 1-D routing is unchanged.
+
 Deletion Tuning (`dt_gate_optim`):
   `MaskedLinear.gate` is a 2D tensor (`[out_features, in_features]`). `dt_gate_optim="shape"` routes it to
   Muon strictly by tensor shape (to test DT + Muon); `dt_gate_optim="adamw"` routes `.gate` parameters to
@@ -22,6 +33,7 @@ Deletion Tuning (`dt_gate_optim`):
 """
 from __future__ import annotations
 
+import re
 import time
 from typing import Iterable
 
@@ -31,6 +43,10 @@ NS_COEFFS = (3.4445, -4.7750, 2.0315)
 MUON_DEFAULTS = {"momentum": 0.95, "nesterov": True, "ns_steps": 5}
 # Alias torch.no_grad to an undotted name so pr-guard's email regex does not flag a dotted decorator line.
 _no_grad = torch.no_grad
+# Production routed-expert stack names (v5/optim/groups.py classify(): name ends with .W_gate/.W_up/.W_down and ndim 3).
+EXPERT_STACK_RE = re.compile(r"(^|\.)W_(gate|up|down)$")
+RULE_EXPERT_STACKS = ("3-D W_gate/W_up/W_down [E, in, out] -> Muon per expert slice wd=0.0, "
+                      "scale from the [out, in] view, idle slice skipped (production groups.py muon_experts)")
 
 
 def _native_bf16() -> bool:
@@ -91,7 +107,9 @@ class Muon(torch.optim.Optimizer):
                 loss = closure()
         for group in self.param_groups:
             by_shape: dict[tuple[tuple[int, ...], torch.dtype], list[torch.Tensor]] = {}
+            stacks: list[torch.Tensor] = []
             skip_zero = bool(group.get("skip_zero_grad", True))
+            expert_group = bool(group.get("expert_stack", False))
             for p in group["params"]:
                 if p.grad is None:
                     continue
@@ -100,6 +118,9 @@ class Muon(torch.optim.Optimizer):
                 state = self.state[p]
                 if "buf" not in state:
                     state["buf"] = torch.zeros_like(p.grad)
+                if expert_group and p.ndim == 3:
+                    stacks.append(p)
+                    continue
                 by_shape.setdefault((tuple(p.shape), p.dtype), []).append(p)
             for (shape, _), ps in by_shape.items():
                 bufs = [self.state[p]["buf"] for p in ps]
@@ -111,11 +132,38 @@ class Muon(torch.optim.Optimizer):
                     torch._foreach_mul_(ps, 1.0 - group["lr"] * group["weight_decay"])
                 alpha = -group["lr"] * (max(1.0, shape[0] / shape[1]) ** 0.5)
                 torch._foreach_add_(ps, [u.to(p.dtype) for u, p in zip(U.unbind(0), ps)], alpha=alpha)
+            for p in stacks:
+                self._expert_stack_step(p, group, skip_zero)
         return loss
+
+    def _expert_stack_step(self, p: torch.Tensor, group: dict, skip_zero: bool) -> None:
+        """One Muon step on a routed-expert stack p [E, in, out] (production v5/optim/optim.py, batched group).
+
+        Each slice p[e] is one expert matrix stored [in, out]: the momentum, the Newton-Schulz orthogonalisation (its
+        own Frobenius normalisation) and the update scale max(1, out/in) ** 0.5 (the nn.Linear [out, in] view, the
+        production `in_out` rule) are per slice, so the step equals E separate 2-D steps. With `skip_zero`, a slice
+        whose gradient is all zero (no tokens routed) keeps its momentum and weights unchanged (#875 guard, per slice);
+        a zero NS input gives an exact zero NS output, so masking the NS input is enough."""
+        buf, g = self.state[p]["buf"], p.grad
+        m = group["momentum"]
+        if skip_zero:
+            active = g.ne(0).flatten(1).any(1)[:, None, None]
+            buf.copy_(torch.where(active, torch.lerp(buf, g, 1.0 - m), buf))
+            ns_in = torch.where(active, torch.lerp(g, buf, m) if group["nesterov"] else buf, 0.0)
+        else:
+            active = None
+            buf.lerp_(g, 1.0 - m)
+            ns_in = torch.lerp(g, buf, m) if group["nesterov"] else buf
+        U = zeropower_batched(ns_in, group["ns_steps"])
+        if group["weight_decay"]:
+            factor = 1.0 - group["lr"] * group["weight_decay"]
+            p.mul_(factor if active is None else torch.where(active, factor, 1.0).to(p.dtype))
+        rows, cols = p.shape[2], p.shape[1]  # [E, in, out] stored: the scale rule reads the [out, in] view
+        p.add_(U.to(p.dtype), alpha=-group["lr"] * (max(1.0, rows / cols) ** 0.5))
 
 
 class HybridOptimizer:
-    """Unified wrapper over Muon (2D matrices) and AdamW (1D / non-2D params) with checkpointing and timing."""
+    """Unified wrapper over Muon (2D matrices, 3-D expert stacks) and AdamW (1D / other non-2D params) with checkpointing and timing."""
 
     def __init__(self, named_opts: list[tuple[str, torch.optim.Optimizer]], meta: dict):
         self.named = list(named_opts)
@@ -188,8 +236,16 @@ class HybridOptimizer:
         }
 
 
+def is_expert_stack(name: str, p: torch.Tensor) -> bool:
+    """A production routed-expert stack: 3-D and named W_gate, W_up or W_down (v5/optim/groups.py muon_experts)."""
+    return p.ndim == 3 and EXPERT_STACK_RE.search(name) is not None
+
+
 def is_muon_param(name: str, p: torch.Tensor, *, dt_gate_optim: str = "shape") -> bool:
-    """Shape-based Hybrid Muon rule (TSAI 28 Nov): 2D matrices -> Muon, non-2D -> AdamW."""
+    """Shape-based Hybrid Muon rule (TSAI 28 Nov): 2D matrices -> Muon, non-2D -> AdamW; the 3-D production
+    expert stacks (is_expert_stack) -> Muon per expert slice (#1877)."""
+    if is_expert_stack(name, p):
+        return True
     if p.ndim != 2:
         return False
     if dt_gate_optim == "adamw" and name.endswith(".gate"):
@@ -248,6 +304,7 @@ def build_optimizer(
 
     muon_main: list[torch.Tensor] = []
     muon_marker: list[torch.Tensor] = []
+    muon_experts: list[torch.Tensor] = []
     adamw_main: list[torch.Tensor] = []
     adamw_marker: list[torch.Tensor] = []
     for name, p in trainable:
@@ -256,18 +313,20 @@ def build_optimizer(
         # Newton-Schulz orthogonalization on a 2D matrix bleeds updates into the frozen non-marker rows.
         use_muon = False if is_m else is_muon_param(name, p, dt_gate_optim=dt_gate_optim)
         if use_muon:
-            muon_main.append(p)
+            (muon_experts if is_expert_stack(name, p) else muon_main).append(p)
         else:
             (adamw_marker if is_m else adamw_main).append(p)
 
     named_opts: list[tuple[str, torch.optim.Optimizer]] = []
-    if muon_main or muon_marker:
+    if muon_main or muon_marker or muon_experts:
         mgroups: list[dict] = []
         if muon_main:
             mgroups.append({"params": muon_main, "lr": muon_lr, "base_lr": muon_lr})
         if muon_marker:
             mlr = muon_lr if marker_lr is None else marker_lr
             mgroups.append({"params": muon_marker, "lr": mlr, "base_lr": mlr})
+        if muon_experts:  # own group, added last, so a model without stacks keeps its groups exactly as before
+            mgroups.append({"params": muon_experts, "lr": muon_lr, "base_lr": muon_lr, "expert_stack": True})
         named_opts.append((
             "muon",
             Muon(mgroups, lr=muon_lr, weight_decay=0.0, skip_zero_grad=skip_zero_grad_muon, **MUON_DEFAULTS),
@@ -286,11 +345,13 @@ def build_optimizer(
         "rule": "shape (ndim==2 -> Muon wd=0.0; non-2D -> AdamW)",
         "muon_lr": muon_lr,
         "adamw_lr": lr,
-        "muon_params": sum(p.numel() for p in muon_main + muon_marker),
+        "muon_params": sum(p.numel() for p in muon_main + muon_marker + muon_experts),
         "adamw_params": sum(p.numel() for p in adamw_main + adamw_marker),
         "dt_gate_optim": dt_gate_optim,
         "skip_zero_grad_muon": skip_zero_grad_muon,
         **MUON_DEFAULTS,
         "ns_coefficients": list(NS_COEFFS),
+        "rule_expert_stacks": RULE_EXPERT_STACKS,
+        "muon_expert_stacks": len(muon_experts),
     }
     return HybridOptimizer(named_opts, meta)
