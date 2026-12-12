@@ -261,14 +261,20 @@ def read_texts(path, require_ids=False, records=False):
 
 
 class DocumentWindows:
-    def __init__(self, path, artifacts, seq_len, require_ids=False, sources_path=None, eos_id=None):
+    def __init__(self, path, artifacts, seq_len, require_ids=False, sources_path=None, eos_id=None, start_id=None):
         """eos_id (packed training rows, run.pack; #890, D3): end every document with this token as
         its last target, with byte length 0, as the G1 shards store documents. None keeps today's
-        documents unchanged (held-out data and unpacked training)."""
+        documents unchanged (held-out data and unpacked training).
+
+        start_id: the input before the first token of every document. None keeps artifacts.bos_id
+        (`<|begin_of_text|>`). A --mixture-config run passes the loader's bos_id (EOS under TSAI's 3 Dec
+        rule), so the held-out loss is conditioned on the same start token as the training rows."""
         cache_dir = os.environ.get("G5_DOCUMENT_CACHE_DIR")
         normalized = getattr(artifacts, "normalize_input", False)
         if eos_id is not None and cache_dir is not None:
             raise ValueError("Unset G5_DOCUMENT_CACHE_DIR for packed rows: the window cache has no end-of-document token")
+        if start_id is not None and cache_dir is not None:
+            raise ValueError("Unset G5_DOCUMENT_CACHE_DIR with a start token: the window cache identity does not carry it")
         if cache_dir is not None and normalized:
             raise ValueError("Unset G5_DOCUMENT_CACHE_DIR for a normalizing tokenizer release (frozen C3 or p1536)")
         if cache_dir is not None:
@@ -327,7 +333,8 @@ class DocumentWindows:
                 ids = list(ids) + [eos_id]
             for start in range(0, len(ids), seq_len):
                 target = ids[start : start + seq_len]
-                previous = artifacts.bos_id if start == 0 else ids[start - 1]
+                first = artifacts.bos_id if start_id is None else start_id
+                previous = first if start == 0 else ids[start - 1]
                 inputs = [previous] + target[:-1]
                 lengths = [int(artifacts.lengths[i]) for i in target]
                 if eos_id is not None and start + len(target) == len(ids):
