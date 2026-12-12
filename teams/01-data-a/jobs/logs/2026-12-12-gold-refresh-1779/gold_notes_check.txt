@@ -1,0 +1,24 @@
+Run from the repository root, on main 3d7c3f8f (first part) and on this branch (second part).
+
+== main's gold folder
+$ python3 -I teams/01-data-a/tools/gold_notes.py --pack math-finemath
+math-finemath: OK
+  warning: 56 documents of math-finemath_gold.csv are not in gold_manifest.csv yet: run gold_notes.py --record
+exit code 0
+$ python3 -I teams/01-data-a/tools/gold_notes.py --pack sci-finepdfs
+sci-finepdfs: 2 problems
+  problem: 192aba9b7f84e8ca left the gold set without a note in gold_notes.csv
+  problem: eee25e81417bc1b7 left the gold set without a note in gold_notes.csv
+  warning: 178 documents of sci-finepdfs_gold.csv are not in gold_manifest.csv yet: run gold_notes.py --record
+exit code 1
+
+== this PR's gold folder
+$ python3 -I teams/01-data-a/tools/gold_notes.py --pack math-finemath
+math-finemath: OK
+exit code 0
+$ python3 -I teams/01-data-a/tools/gold_notes.py --pack sci-finepdfs
+sci-finepdfs: 2 problems
+  problem: 192aba9b7f84e8ca left the gold set without a note in gold_notes.csv
+  problem: eee25e81417bc1b7 left the gold set without a note in gold_notes.csv
+exit code 1
+
