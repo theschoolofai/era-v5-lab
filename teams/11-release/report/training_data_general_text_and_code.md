@@ -67,7 +67,7 @@ Packs that passed, failed or had no gold set: [number: waiting for TSAI].
 The [v1.5 preflight](../../01-data-a/jobs/logs/2026-12-07-v15-preflight/README.md) found that the shared e-mail rule changed gold documents from the Nemotron-CC web source.
 On the FineMath source and the FinePDFs science source, the cleaner changes or drops more gold documents than the limit.
 The test record attributes these failures to disputed gold labels ([#1609](https://github.com/theschoolofai/era-v5-lab/pull/1609)).
-TSAI kept both sources out of the stage mix until second readers had checked these gold documents ([#1752](https://github.com/theschoolofai/era-v5-lab/pull/1752)).
+TSAI kept both sources out of the stage mix until second readers had checked the 7 gold documents that the cleaner changes or drops: 2 from the FineMath source and 5 from the FinePDFs science source ([#1752](https://github.com/theschoolofai/era-v5-lab/pull/1752)).
 The second readers labelled no change as harm and one change as unsure, and TSAI lifted the exclusion ([#1763](https://github.com/theschoolofai/era-v5-lab/pull/1763)).
 The source registry now admits both sources ([#1796](https://github.com/theschoolofai/era-v5-lab/pull/1796)).
 The FineMath source is active, and the FinePDFs science source is a core source with its own route.
