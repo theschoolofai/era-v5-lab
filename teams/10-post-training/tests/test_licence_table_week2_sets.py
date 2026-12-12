@@ -20,9 +20,9 @@ DECISIONS = ("TSAI reserves", "excluded", "needs TSAI decision", "allowed")
 WEEK2_SETS = {
     "sft-agentic-toucan": ("TSAI reserves", "Agent-Ark/Toucan-1.5M", "0df3cf37f2"),
     "sft-tool-when2call": ("needs TSAI decision", "nvidia/When2Call", "0582f7749d"),
-    "sft-indic-indic-instruct-hi": ("TSAI reserves", "ai4bharat/indic-instruct-data-v0.1", "82cd1437a0"),
+    "sft-indic-indic-instruct-hi": ("allowed", "ai4bharat/indic-instruct-data-v0.1", "82cd1437a0"),
     "sft-indic-updesh": ("excluded", "microsoft/Updesh_beta", "73ed1f8e08"),
-    "rl-safety-aya-redteaming": ("TSAI reserves", "CohereLabs/aya_redteaming", "5a16fee03c"),
+    "rl-safety-aya-redteaming": ("allowed", "CohereLabs/aya_redteaming", "5a16fee03c"),
 }
 
 
