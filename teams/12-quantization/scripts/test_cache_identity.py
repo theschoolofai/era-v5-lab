@@ -124,9 +124,12 @@ def test_symbolic_revision_is_not_a_pinned_cache_identity(flow):
 
 @pytest.fixture
 def kl_flow(flow, tmp_path, monkeypatch):
+    path = HERE.parent / 'quality/kl_eval.py'
+    if not path.is_file():
+        pytest.skip('optional quality evaluator is not included in this export')
     work, _, run = flow
     run()
-    spec = importlib.util.spec_from_file_location('g12_kl_cache_test', HERE.parent / 'quality/kl_eval.py')
+    spec = importlib.util.spec_from_file_location('g12_kl_cache_test', path)
     kl = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(kl)
     text = tmp_path / 'text.txt'
