@@ -471,6 +471,23 @@ def test_reconcile_refuses_a_drop_list_its_summary_does_not_name(streamed, tmp_p
     assert not r["ok"] and any("names drop_list.csv" in p for p in r["problems"])
 
 
+def test_reconcile_refuses_a_drop_list_row_whose_pack_id_is_not_the_pack_of_its_part(streamed, tmp_path):
+    # Team 6's loader matches a row by pack_id first (dataio/mixture/droplist.py): a row whose pack_id is not a pack of the
+    # run is counted as not_in_shards and drops nothing. The part manifest records the part's pack_id, so the mismatch can
+    # be refused here, before the list is named in any part manifest.
+    store, cleaned = streamed
+    dl, gs = global_dedup(tmp_path / "gd", cleaned, [])
+    with open(dl, "a", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerow(["pk-b", "train", "pk-a/part-00000.parquet", 2, "a2", "H1", 4, 1.0, "global", "", "", "", "", ""])
+    summary = json.loads(gs.read_text(encoding="utf-8"))
+    summary["outputs"]["drop_list.csv"].update(rows=1, sha256=sha(dl))
+    gs.write_text(json.dumps(summary), encoding="utf-8")
+    r = rdl.reconcile(store, dl, gs, stamp=True)
+    assert not r["ok"] and not r["stamped"]
+    assert any("pack_id" in p and "pk-b" in p and "train/pk-a/part-00000.parquet" in p for p in r["problems"])
+    assert part_json(store, "pk-a")["drop_list"]["sha256"] == ""  # nothing written
+
+
 def test_reconcile_cli_exits_1_on_a_mismatch_and_writes_its_report(streamed, tmp_path):
     store, cleaned = streamed
     dl, gs = global_dedup(tmp_path / "gd", cleaned, [])
