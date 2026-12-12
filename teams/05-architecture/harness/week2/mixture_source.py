@@ -120,6 +120,13 @@ class MixtureStream:
         v = getattr(self.loader, "pad", None)
         return None if v is None else int(v)
 
+    def bos_id(self):
+        """The id the loader puts before the first token of every document (its shard config's bos_id; EOS 130822
+        under TSAI's 3 Dec rule), or None when the loader does not say. Held-out validation starts its documents
+        with the same id, so the first-window predictions are conditioned on a row the model trains."""
+        v = getattr(self.loader, "bos", None)
+        return None if v is None else int(v)
+
     def identity(self):
         """What fixes the batches: the loader's config hash (seed, stages, weights, packing, ids)."""
         return getattr(self.loader, "config_sha256", None)
