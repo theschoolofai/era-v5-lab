@@ -20,7 +20,9 @@ ROLES = ("gate", "up", "down")
 ROLE_SUFFIX = {"gate": ".W_gate", "up": ".W_up", "down": ".W_down"}
 ROUTER_SUFFIX = ".router.gate.weight"
 # Relative roles with one scalar per routed expert. Extend explicitly for another supported layout.
-ROUTER_ROW_STATE = ("router.expert_bias", "router_bias", "router.gate.bias")
+# The pinned MoEFFN usage EMA keeps the pre-existing per-parent carry policy: copy, not reset or renormalize.
+ROUTER_ROW_STATE = ("router.expert_bias", "router_bias", "router.gate.bias",
+                    "router.logit_bias", "router._ema_usage")
 
 
 @dataclass(frozen=True)

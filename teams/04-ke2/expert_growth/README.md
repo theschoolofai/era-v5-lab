@@ -470,3 +470,8 @@ uvx ruff@0.14.2 format --check --config teams/04-ke2/src/ruff.toml teams/04-ke2/
 
 Pin integrity: `shasum -a 256 teams/04-ke2/expert_growth/v5_pin/v5/optim/*.py` must match `v5_pin/PIN.json`
 (`test_pinned_source_matches_pin_json` checks the same thing).
+
+
+### Pinned MoEFFN router state
+
+The explicit growth roles include `router.logit_bias` and `router._ema_usage` from the hash-pinned production `MoEFFN`, each exactly `[old]`. Both are copied through the parent map. The usage EMA preserves the pre-existing per-parent history carry; it is not reset or renormalized. This restores compatibility with main without choosing a new controller policy. Plain and tiered-controller regressions use the real module, production optimizer, strict checkpoint reload and a carried update. Unknown per-expert roles remain refused.
