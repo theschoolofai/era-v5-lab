@@ -3,7 +3,12 @@
 Generates marker-free continuations directly from a frozen base checkpoint (default T=1.0, top_p=1.0,
 top_k=0) and interleaves them deterministically into a legacy `sft_g5.py` training JSONL stream.
 Training standard causal NLL on these rows adds no extra reference-model memory, no extra optimizer
-state, and no external data during Muon-only SFT (Studies 29 and 30).
+state, and no external data during Muon-only SFT.
+
+Default prefixes alternate the adapter's BOS and end-of-sequence IDs. This is
+a replay mixture. The DR2 pretraining loader used BOS at document starts.
+Earlier study scripts used a different second prefix. Do not pool their results
+with a new run without checking the IDs and sampling policy.
 
 Usage:
     python capstone/base_self_replay.py \
@@ -319,24 +324,29 @@ def mix_chat_and_replay(
     """Interleave replay rows deterministically into legacy SFT training JSONL."""
     _reject_output_aliases([chat_path], [out_path])
     chat_rows, _, chat_tok = _load_chat(chat_path)
-    return _mix_legacy_rows(chat_rows, chat_tok, replay_rows, out_path, replay_frac)
+    selected, rep_tok = _validated_replay(replay_rows, required_replay_rows(len(chat_rows), replay_frac))
+    return _mix_legacy_rows(chat_rows, chat_tok, selected, rep_tok, out_path, replay_frac)
+
+
+def _validated_replay(replay_rows: Sequence[dict], n_rep: int) -> tuple[Sequence[dict], int]:
+    if len(replay_rows) < n_rep:
+        raise ValueError(f"need {n_rep} replay rows, got {len(replay_rows)}")
+    selected = replay_rows[:n_rep]
+    rep_tok = sum(_legacy_supervised_tokens(row, f"replay row {i}") for i, row in enumerate(selected, 1))
+    return selected, rep_tok
 
 
 def _mix_legacy_rows(
     chat_rows: Sequence[dict],
     chat_tok: int,
-    replay_rows: Sequence[dict],
+    selected: Sequence[dict],
+    rep_tok: int,
     out_path: Path,
     replay_frac: float,
     *,
     exclusive: bool = False,
 ) -> dict:
-    n_chat = len(chat_rows)
-    n_rep = required_replay_rows(n_chat, replay_frac)
-    if len(replay_rows) < n_rep:
-        raise ValueError(f"need {n_rep} replay rows for frac={replay_frac}, got {len(replay_rows)}")
-    selected = replay_rows[:n_rep]
-    rep_tok = sum(_legacy_supervised_tokens(row, f"replay row {i}") for i, row in enumerate(selected, 1))
+    n_chat, n_rep = len(chat_rows), len(selected)
     total = n_chat + n_rep
 
     def interleaved() -> Iterable[dict]:
@@ -371,10 +381,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Generate marker-free Base Self-Replay rows and mix into SFT JSONL.")
     ap.add_argument("--adapter-config", type=Path, required=True, help="Team 5 run-folder adapter YAML.")
     ap.add_argument("--chat-train", type=Path, required=True, help="Input legacy chat SFT train JSONL.")
-    ap.add_argument("--out", type=Path, required=True, help="Directory for new replay.jsonl, mixed_train.jsonl and manifest.json files.")
+    ap.add_argument("--out", type=Path, required=True, help="Use a fresh output directory. The manifest is written last. Retry interrupted writes in a new directory.")
     ap.add_argument("--replay-frac", type=float, default=0.05, help="Target replay row fraction in (0, 1) (default: 0.05).")
     ap.add_argument("--seq-len", type=int, default=512, help="Replay sequence length (default: 512).")
-    ap.add_argument("--temperature", type=float, default=1.0, help="Sampling temperature (default: 1.0 for exact forward KL).")
+    ap.add_argument("--temperature", type=float, default=1.0, help="Sampling temperature (default: 1.0, with chat markers excluded).")
     ap.add_argument("--seed", type=int, default=29000, help="Sampling RNG seed.")
     ap.add_argument("--batch-size", type=int, default=64, help="Generation batch size.")
     ap.add_argument("--device", default="cuda", help="Device (cuda, cpu, mps).")
@@ -412,12 +422,9 @@ def main(argv: list[str] | None = None) -> int:
     lm = bundle.model
     tok = bundle.artifacts.tokenizer
     vocab_size = int(bundle.spec["vocab_size"])
-    bos_id = tok.token_to_id("<|begin_of_text|>")
-    if bos_id is None:
-        bos_id = int(bundle.special["bos_id_g5"])
-    eos_id = tok.token_to_id("<|end_of_text|>")
-    if eos_id is None:
-        eos_id = int(bundle.special["tokens"]["end_of_sequence"]["id"])
+    # p1536 contains two similarly named tokens. Only the adapter pins the intended EOS.
+    bos_id = int(bundle.special["bos_id_g5"])
+    eos_id = int(bundle.special["tokens"]["end_of_sequence"]["id"])
     marker_ids = [tid for n in MARKER_NAMES if (tid := tok.token_to_id(render.T[n])) is not None]
 
     rows, stats = generate_base_self_replay(
@@ -427,10 +434,14 @@ def main(argv: list[str] | None = None) -> int:
         use_bf16=not args.no_bf16, seed_prefixes=seed_prefixes,
     )
 
+    selected, rep_tok = _validated_replay(rows, n_rep)
+    stats["prefix_source"] = "custom" if seed_prefixes else "adapter_bos_eos"
+    if not seed_prefixes:
+        stats.update(bos_id=bos_id, eos_id=eos_id)
     stats["replay_file"] = replay_path.name
-    stats["replay_sha256"] = write_jsonl(replay_path, rows, exclusive=True)
+    stats["replay_sha256"] = write_jsonl(replay_path, selected, exclusive=True)
 
-    mix_meta = _mix_legacy_rows(chat_rows, chat_tok, rows, mixed_path, args.replay_frac, exclusive=True)
+    mix_meta = _mix_legacy_rows(chat_rows, chat_tok, selected, rep_tok, mixed_path, args.replay_frac, exclusive=True)
 
     manifest = {
         "chat_train_sha256": chat_sha,

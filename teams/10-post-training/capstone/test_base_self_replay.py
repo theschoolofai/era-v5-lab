@@ -1,6 +1,7 @@
 """Unit tests for capstone/base_self_replay.py (marker exclusion, determinism, KV-cache parity, mixing, schema)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import warnings
@@ -142,7 +143,7 @@ def replay_cli(tmp_path, monkeypatch):
             token_to_id={"<|begin_of_text|>": 0, "<|end_of_text|>": 1, "<|im_start|>": 2}.get,
             get_vocab_size=lambda: 48,
         )),
-        special={"bos_id_g5": 16, "tokens": {"end_of_sequence": {"id": 1}}},
+        special={"bos_id_g5": 0, "tokens": {"end_of_sequence": {"id": 3}}},
     )
     calls = []
 
@@ -156,10 +157,10 @@ def replay_cli(tmp_path, monkeypatch):
     return args, config, chat, out, bundle, calls
 
 
-@parametrize("fallback_eos", [False, True])
-def test_cli_legacy_output_reaches_real_consumer(replay_cli, capsys, fallback_eos):
+@parametrize("alias_missing", [False, True])
+def test_cli_legacy_output_reaches_real_consumer(replay_cli, capsys, alias_missing):
     args, config, chat, out, bundle, calls = replay_cli
-    if fallback_eos:
+    if alias_missing:
         config.write_text("mode: run_folder\n", encoding="utf-8")
         bundle.artifacts.tokenizer.token_to_id = {"<|begin_of_text|>": 0, "<|im_start|>": 2}.get
     assert bsr.main(args) == 0
@@ -167,10 +168,12 @@ def test_cli_legacy_output_reaches_real_consumer(replay_cli, capsys, fallback_eo
     assert capsys.readouterr().out.startswith("BASE_SELF_REPLAY_OK ")
     manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["chat_train_sha256"] == bsr.sha256_file(chat)
+    assert manifest["replay"]["prefix_source"] == "adapter_bos_eos"
+    assert (manifest["replay"]["bos_id"], manifest["replay"]["eos_id"]) == (0, 3)
     sft_g5.preflight_rows(out / "mixed_train.jsonl", "train", True)
     rows = sft_g5.read_rows(out / "mixed_train.jsonl", "train")
     assert [row["id"] for row in rows[::2]] == [f"chat_{i}" for i in range(4)]
-    assert [row["input_ids"][0] for row in rows[1::2]] == [0, 1, 0, 1]
+    assert [row["input_ids"][0] for row in rows[1::2]] == [0, 3, 0, 3]
     assert all(2 not in row["input_ids"][1:] for row in rows[1::2])
 
 
@@ -340,3 +343,49 @@ def test_cli_refuses_empty_chat_file_before_build(replay_cli):
     with pytest.raises(ValueError, match="chat_rows must be > 0"):
         bsr.main(args)
     assert not calls and not out.exists()
+
+
+def test_p1536_configured_boundaries_win_over_named_specials(replay_cli, monkeypatch):
+    args, _, _, out, bundle, _ = replay_cli
+    data = (HERE.parents[1] / "03-tokenizer/release/tokenizer.json").read_bytes()
+    assert hashlib.sha256(data).hexdigest() == "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+    by_name = {item["content"]: item["id"] for item in json.loads(data)["added_tokens"]}
+    assert by_name["<|end_of_text|>"] == 36
+    assert by_name["<|endoftext|>"] == 130822
+    assert by_name["<|begin_of_text|>"] == 130725
+    bundle.artifacts.tokenizer.token_to_id = by_name.get
+    bundle.special = {"bos_id_g5": 130725, "tokens": {"end_of_sequence": {"id": 130822}}}
+    bundle.spec["vocab_size"] = 131072
+
+    def check_seeds(lm, bos_id, eos_id, vocab_size, forbidden_ids, **kwargs):
+        assert (bos_id, eos_id) == (130725, 130822)
+        assert eos_id in forbidden_ids
+        raise RuntimeError("boundary check complete")
+
+    monkeypatch.setattr(bsr, "generate_base_self_replay", check_seeds)
+    with pytest.raises(RuntimeError, match="boundary check complete"):
+        bsr.main(args)
+    assert not out.exists()
+
+
+def test_configured_bos_overrides_a_different_named_id(replay_cli):
+    args, _, _, out, bundle, _ = replay_cli
+    bundle.special["bos_id_g5"] = 16
+    bsr.main(args)
+    rows = sft_g5.read_rows(out / "replay.jsonl", "train")
+    assert [row["input_ids"][0] for row in rows] == [16, 3, 16, 3]
+
+
+def test_invalid_generated_mask_leaves_no_partial_replay(replay_cli, monkeypatch):
+    args, _, _, out, _, _ = replay_cli
+    generate = bsr.generate_base_self_replay
+
+    def corrupt(*a, **kw):
+        rows, stats = generate(*a, **kw)
+        rows[-1]["loss_mask"][0] = 1
+        return rows, stats
+
+    monkeypatch.setattr(bsr, "generate_base_self_replay", corrupt)
+    with pytest.raises(ValueError, match="first token"):
+        bsr.main(args)
+    assert not out.exists()
