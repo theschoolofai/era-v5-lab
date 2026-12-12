@@ -90,7 +90,8 @@ def test_unparseable_extra_answer_is_a_hedge():
     """A correct answer plus an extra tag that is not a number scores 0, like two different numbers."""
     for completion in ("<answer>-3</answer><answer>three</answer>",
                        "<answer>-3</answer><answer>-2 or -3</answer>",
-                       "<answer>-2 or -3</answer><answer>-3</answer>"):
+                       "<answer>-2 or -3</answer><answer>-3</answer>",
+                       "<answer></answer><answer>-3</answer>"):                       # an empty tag is not a number either
         r = score(_task(), completion)
         assert r["reward"] == 0 and r["reason"] == "an answer tag does not hold a number", (completion, r)
     assert score(_task(), "<answer>-3</answer><answer>-2</answer>")["reason"] == "more than one distinct answer"
