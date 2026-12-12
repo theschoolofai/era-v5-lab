@@ -118,13 +118,13 @@ def scored_ntp_and_z(model, ids, targets, segments=None, chunk=0):
     scored = targets != -100
     # Packed rows (#890) pass segments, as scored_ntp_loss does.
     hidden = model.hidden(ids, scored) if segments is None else model.hidden(ids, scored, segments)
-    if not chunk or int(scored.sum()) <= chunk:
-        logits = model.head(hidden[scored])
+    h, y = hidden[scored], targets[scored]
+    if not chunk or h.shape[0] <= chunk:
+        logits = model.head(h)
         z = torch.logsumexp(logits.float(), dim=-1)
-        return token_nll(logits, targets[scored]).sum(), z.sum(), z.square().sum()
+        return token_nll(logits, y).sum(), z.sum(), z.square().sum()
     from torch.utils.checkpoint import checkpoint
 
-    h, y = hidden[scored], targets[scored]
     correction = model.head.dropped_correction() if hasattr(model.head, "dropped_correction") else None
 
     def piece(a, b, c):
