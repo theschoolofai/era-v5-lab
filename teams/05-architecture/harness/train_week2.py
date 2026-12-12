@@ -936,7 +936,7 @@ def main():
     checkpoint_errors = (NonfiniteTrainingError,)
     if args.checkpoint_store:
         try:
-            from ckpt.ckpt import CheckpointError, Checkpointer
+            from ckpt.ckpt import CheckpointError, Checkpointer, NonFiniteError
             from common.reasons import EXIT_FATAL, EXIT_RETRY, write_exit_note
         except ModuleNotFoundError as error:
             if error.name not in ("ckpt", "ckpt.ckpt"):
@@ -1681,6 +1681,8 @@ def main():
     except checkpoint_errors as error:
         if isinstance(error, NonfiniteTrainingError):
             train_event("train.nonfinite", step=completed + 1)   # the step after the last completed one failed
+        elif isinstance(error, NonFiniteError):
+            train_event("train.nonfinite", step=completed)       # Team 7's save of this completed step found it
         if exposure is not None:
             try:
                 reconcile_exposure()       # a commit that did complete counts; one that did not stays out (V8-PK-003)

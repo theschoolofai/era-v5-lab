@@ -21,6 +21,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+import torch
 
 from test_week2_model import TEAM, fixture
 import train_week2
@@ -35,10 +36,11 @@ class TrainEventTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
-    def run_trainer(self, name, *extra, steps=5, events=True, team7=True, nan_at=None, stop_at=None, step_time=30):
+    def run_trainer(self, name, *extra, steps=5, events=True, team7=True, nan_at=None, stop_at=None, step_time=30, after_step=None):
         """One smoke run in this process. Returns (exit code or None, its stderr, its metrics rows).
 
-        step_time: how far the event clock moves per step. nan_at: the step whose gradient is NaN. stop_at: (step, signal)."""
+        step_time: how far the event clock moves per step. nan_at: the step whose gradient is NaN. stop_at: (step, signal).
+        after_step: called with (step, model, optimizer) after each weight update."""
         root = self.root
         cfg, byte_rows, _ = fixture()
         cfg = deepcopy(cfg)
@@ -73,7 +75,16 @@ class TrainEventTests(unittest.TestCase):
 
             if nan_at is not None or stop_at is not None:
                 model.embedding.projection.weight.register_hook(hook)
-            return build(model, settings)
+            optimizer = build(model, settings)
+            if after_step is not None:
+                update, count = optimizer.step, itertools.count(1)
+
+                def step_then_change(*args, **kwargs):
+                    update(*args, **kwargs)
+                    after_step(next(count), model, optimizer)
+
+                optimizer.step = step_then_change
+            return optimizer
 
         path = [p for p in sys.path if Path(p or ".").resolve() != TEAM7.resolve()]
         code, err = None, io.StringIO()
@@ -168,6 +179,42 @@ class TrainEventTests(unittest.TestCase):
         self.assertEqual([e["step"] for e in self.events("train.nonfinite")], [2])
         self.assertEqual([e["step"] for e in self.events("train.step")], [1])
         self.assertEqual(self.compute()["CK-07"], 1)
+
+    def test_a_nan_that_only_the_save_finds_counts_too(self):
+        # The trainer checks the loss, the gradients and the weights. A NaN in the optimizer state or in a model buffer
+        # shows first in Team 7's save, which checks all it writes and refuses it. Step 2 itself completed.
+        def in_the_optimizer(step, model, optimizer):
+            if step == 2:
+                state = next(value for value in optimizer.state.values() if "exp_avg" in value)
+                state["exp_avg"].view(-1)[0] = float("nan")
+
+        def in_a_buffer(step, model, optimizer):
+            if step == 2:
+                model.register_buffer("test_bias", torch.tensor([float("nan")]))
+
+        for name, fault in (("optimizer", in_the_optimizer), ("buffer", in_a_buffer)):
+            with self.subTest(fault=name):
+                (self.root / name).mkdir()
+                whole, self.root = self.root, self.root / name
+                try:
+                    code, err, rows = self.run_trainer("out", *self.store(), "--stop-after", "2", after_step=fault)
+                    self.assertEqual(code, 78)
+                    self.assertIn("NaN/Inf in the state at step 2; not saved", err)
+                    self.assertEqual(rows[-1]["step"], 2)
+                    self.assertEqual([e["cause"] for e in self.events("checkpoint.failed")], ["nonfinite"])
+                    self.assertEqual([e["step"] for e in self.events("train.nonfinite")], [2])
+                    self.assertEqual(self.compute()["CK-07"], 1)
+                finally:
+                    self.root = whole
+
+    def test_a_save_that_fails_for_another_reason_is_not_a_nan(self):
+        with patch.object(sys, "path", [str(TEAM7), *sys.path]):
+            from ckpt.ckpt import Checkpointer, FrozenChangedError
+        with patch.object(Checkpointer, "save", side_effect=FrozenChangedError("frozen tensors changed")):
+            code, _, _ = self.run_trainer("out", *self.store(), "--stop-after", "2")
+        self.assertEqual(code, 78)
+        self.assertEqual(self.events("train.nonfinite"), [])
+        self.assertEqual(self.compute()["CK-07"], 0)
 
     def test_without_the_variable_nothing_is_written_and_the_losses_are_the_same(self):
         with_events = self.run_trainer("on")[2]
