@@ -4,37 +4,51 @@
   "padded": 1288064,
   "duplicates": 85488,
   "forced": 12,
-  "byte_table_sha256": "0ca2356d59e59b89d0c60339cd68afb6265a3a0ce5568467316e50b83f33f292",
+  "forced_rows": [
+   1131072,
+   1131083
+  ],
+  "byte_table_sha256": "4822bb74290e50555445032547abfe15bf4e5eea7632510d21123afdd34b6936",
   "unused_tokens": 85585
  },
  "check": {
   "n_vocab": 1288064,
   "table_rows": 1287967,
-  "load_s": 2.49,
+  "load_s": 1.75,
   "ids": {
    "base": 131072,
-   "unit": 1071399,
-   "duplicate": 85484,
+   "unit": 925905,
    "forced": 12,
+   "extra": 145494,
+   "duplicate": 85484,
    "padding": 97
   },
   "wrong": {
    "base": 0,
    "unit": 0,
-   "duplicate": 85484,
    "forced": 4,
+   "extra": 0,
+   "duplicate": 85484,
    "padding": 0
   },
   "empty": {
    "base": 0,
    "unit": 0,
-   "duplicate": 85484,
    "forced": 4,
+   "extra": 0,
+   "duplicate": 85484,
    "padding": 0
   },
   "first_wrong": {
    "base": [],
    "unit": [],
+   "forced": [
+    1131072,
+    1131075,
+    1131078,
+    1131081
+   ],
+   "extra": [],
    "duplicate": [
     132097,
     132101,
@@ -42,26 +56,25 @@
     132120,
     132151
    ],
-   "forced": [
-    1287955,
-    1287956,
-    1287957,
-    1287958
-   ],
    "padding": []
   },
   "wrong_after_remap": {
    "base": 0,
    "unit": 0,
-   "duplicate": 0,
    "forced": 0,
+   "extra": 0,
+   "duplicate": 0,
    "padding": 0
   },
-  "detokenize_s": 2.3,
+  "detokenize_s": 1.54,
   "exact": false,
   "exact_after_remap": true,
   "duplicate_rows_listed": 85488,
-  "gguf_sha256": "7b2bfa6ba06a311470724cf36f3ab1e58cb80b609f3469085b6a3de2cbcb3c8b"
+  "forced_rows": [
+   1131072,
+   1131083
+  ],
+  "gguf_sha256": "101b5b3a28ae699b5aeca26e5a14aaae03111ee6ad01fb104ab90e13f099b5dc"
  },
  "duplicate_texts": {
   "returncode": -6,
@@ -73,16 +86,12 @@
    130822,
    131072,
    1000000,
-   1287955,
-   1287966,
-   1287960
+   1131072,
+   1131083,
+   1287966
   ],
-  "scores_shape": [
-   6,
-   1288064
-  ],
-  "finite": true,
-  "load_s": 2.54
+  "scores_width": 1288064,
+  "finite": true
  },
  "versions": {
   "llama-cpp-python": "0.3.36 (llama.cpp it vendors)",
