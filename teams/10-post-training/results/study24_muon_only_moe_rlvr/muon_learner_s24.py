@@ -3,10 +3,16 @@ from __future__ import annotations
 
 import hashlib
 import math
+from pathlib import Path
+import sys
+
 import torch
 
+from study24_moe_adapters import classify_param
+
+# Use the checkout optimizer by default, allowing the historical pin on PYTHONPATH.
+sys.path.append(str(Path(__file__).resolve().parents[2] / "capstone"))
 import hybrid_optim as ho
-from moe_adapters import classify_param
 
 
 def tensor_group_sha256(named_tensors: list[tuple[str, torch.Tensor]]) -> str:
@@ -120,8 +126,12 @@ class MuonLearner:
                 master.grad = param.grad.float()
                 param.grad = None
         present = [m for m in self.masters if m.grad is not None]
-        active = ho._active_muon_params(present, skip_zero=True)
-        skipped = len(present) - len(active)
+        active_muon_params = getattr(ho, "_active_muon_params", None)
+        if active_muon_params is None:
+            # Match checkout Muon's idle-gradient rule before #1716 is available.
+            skipped = sum(int(torch.count_nonzero(p.grad)) == 0 for p in present)
+        else:
+            skipped = len(present) - len(active_muon_params(present, skip_zero=True))
         self.zero_grad_skipped_total += skipped
         norm = torch.nn.utils.clip_grad_norm_(self.masters, 1.0, error_if_nonfinite=True)
         self.optimizer.step()
