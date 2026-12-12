@@ -1640,6 +1640,15 @@ def main():
             encoding="utf8",
         )
     except checkpoint_errors as error:
+        if isinstance(error, NonfiniteTrainingError):
+            # Team 8's non_finite stop alarm reads loss_ntp as the string "nan" from the metrics rows (alarms.py
+            # _to_float). The failed step never reached its row, so write one now, before the exit: the step that
+            # failed is the one after the last completed step, and the cause is the error's text.
+            try:
+                log({"step": completed + 1, "loss_ntp": "nan", "loss": "nan", "nonfinite_cause": str(error)[:400]})
+                writer.flush()
+            except Exception:  # noqa: BLE001 - best effort; the exit note below carries the cause either way
+                pass
         if exposure is not None:
             try:
                 reconcile_exposure()       # a commit that did complete counts; one that did not stays out (V8-PK-003)
