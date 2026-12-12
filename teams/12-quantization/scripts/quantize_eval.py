@@ -5,7 +5,10 @@
     python teams/12-quantization/scripts/quantize_eval.py --checkpoint <run dir> \\
         --tokenizer teams/03-tokenizer/release/tokenizer.json --eval <items.json> --ctx <tokens>     # our checkpoint (week 3)
 
-Steps (each one is skipped when its output already exists, so a rerun resumes):
+Hub caches require a matching model/revision/tokenizer receipt and verified baseline hash. Old caches without a receipt
+are refused; use a new --work folder. Local checkpoint naming and export checks are unchanged.
+
+Steps (each one is skipped when its verified output already exists, so a rerun resumes):
   1. get the Hugging Face model folder:
        --model/--revision   download it from the Hub (plain HTTPS, pinned revision)
        --checkpoint         a G5 checkpoint (train_week2.py run folder, checkpoint.pt or model.safetensors) is
@@ -133,6 +136,58 @@ def machine_string():
     gpu = subprocess.run(['nvidia-smi', '--query-gpu=name,memory.total', '--format=csv,noheader'],
                          capture_output=True, text=True).stdout.strip().replace('\n', ' + ') if shutil.which('nvidia-smi') else ''
     return f'{platform.processor() or platform.machine()}, {platform.system()} {platform.release()}' + (f', {gpu}' if gpu else ', CPU')
+
+
+# ---------------------------------------------------------------- cache provenance
+def hub_cache(work, name, model, revision, options=None, create=False):
+    """Check a Hub cache before reuse; only a new empty cache may acquire an identity.
+
+    The identity is written before download so interrupted downloads remain bound to their inputs.
+    A completed baseline is sealed by content hash. An unsealed/changed GGUF is never adopted.
+    `options=None` lets KL consume the verified conversion without changing its tokenizer settings.
+    """
+    if not re.fullmatch(r'[0-9a-fA-F]{40}', revision):
+        sys.exit('cache identity: --revision must be a pinned 40-character commit hash')
+    identity = dict(model=model, revision=revision.lower())
+    if options is not None:
+        identity.update(options)
+    receipt = work / f'{name}-cache.json'
+    base = work / f'{name}-bf16.gguf'
+    if not receipt.exists() and create:
+        if (work / 'hf' / name).exists() or (work / 'hf' / f'{name}-staged').exists() or any(work.glob(f'{name}-*.gguf')):
+            sys.exit('cache identity: existing artifacts have no receipt; use a new --work folder (nothing was deleted)')
+        try:
+            with receipt.open('x', encoding='utf-8') as f:
+                json.dump(dict(schema=1, identity=identity, bf16_sha256=None), f, sort_keys=True)
+                f.flush()
+                os.fsync(f.fileno())
+        except FileExistsError:
+            pass  # another creator won: compare its identity below, never overwrite it
+    try:
+        record = json.loads(receipt.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        sys.exit('cache identity: missing or unreadable receipt; use a verified cache or a new --work folder')
+    stored = record.get('identity') if isinstance(record, dict) else None
+    if (not isinstance(stored, dict) or record.get('schema') != 1 or 'bf16_sha256' not in record
+            or any(stored.get(k) != v for k, v in identity.items())
+            or (options is not None and stored != identity)):
+        sys.exit('cache identity: model, revision or tokenizer options differ; use another --work folder')
+    digest = record.get('bf16_sha256')
+    if base.exists():
+        if not isinstance(digest, str) or digest != file_sha256(base):
+            sys.exit('cache identity: baseline is unsealed or changed; use a verified cache or a new --work folder')
+    elif digest is not None or any(work.glob(f'{name}-*.gguf')):
+        sys.exit('cache identity: baseline is missing but cached outputs remain; restore it or use a new --work folder')
+    return record
+
+
+def seal_hub_cache(work, name, record):
+    """Publish the baseline hash only after conversion and metadata checks succeeded."""
+    receipt = work / f'{name}-cache.json'
+    sealed = dict(record, bf16_sha256=file_sha256(work / f'{name}-bf16.gguf'))
+    temp = receipt.with_name(receipt.name + f'.tmp.{os.getpid()}')
+    temp.write_text(json.dumps(sealed, sort_keys=True) + '\n', encoding='utf-8')
+    temp.replace(receipt)
 
 
 # ---------------------------------------------------------------- 1. download
@@ -522,6 +577,11 @@ def main():
         name, model, revision = run_name(base, ckpt_sha, args.target), base, ckpt_sha
     else:
         name, model, revision = args.model.split('/')[-1], args.model, args.revision
+    cache = None
+    if not args.checkpoint:
+        cache = hub_cache(work, name, model, revision,
+                          dict(tokenizer_sha256=tok_sha, bos=args.bos if tok_sha else None,
+                               eos=args.eos if tok_sha else None), create=True)
     if args.prompt_mode == 'auto':
         args.prompt_mode = 'chat' if re.search(r'instruct|chat', model, re.I) else 'completion'
     qbin, sbin = (find_bin(b, args.llama_bin) for b in ('llama-quantize', 'llama-server'))
@@ -549,6 +609,8 @@ def main():
     if args.tokenizer and (info['pre'] != PRE_TOKENIZER or info['n_vocab'] < tokenizer_ids(args.tokenizer)):
         sys.exit(f'{bf16.name} does not carry --tokenizer (pre-tokenizer {info["pre"]}, {info["n_vocab"]:,} tokens): '
                  f'it was made without it; delete it and rerun')
+    if cache is not None and cache['bf16_sha256'] is None:
+        seal_hub_cache(work, name, cache)
     a3 = None
     if export is not None and not args.no_a3:  # test A3: llama.cpp on the bf16 GGUF against G5's model
         a3_path = work / f'{name}-a3.json'
