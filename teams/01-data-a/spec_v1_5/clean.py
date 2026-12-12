@@ -5833,10 +5833,16 @@ def _sci_c7_005():
     SOURCE = "sci-finepdfs"  # pack whose reading found it (Utkarsh, Week 2 reading audit)
 
     C7E_MIN = 250  # characters; the two reading docs have 233 and 96
+    # Narrowed to the card (#1779): a short document is dropped only when its body is gone. A body is running text, so it has lowercase
+    # words; a title, header, date or label has few. The card's two examples have 0 and 2; the gold false positive (a whole short
+    # certificate) has 13. Team 1 read all 49 documents that a limit of 6 would drop: the only complete one has 5.
+    C7E_MIN_LOWER = 5  # lowercase words; a short document with at least this many is kept
+    C7E_WORD = re.compile(r"(?<!\S)[^\w\s]*([^\W\d_]+)[^\w\s]*(?!\S)")  # a whitespace token of letters only, outer punctuation removed
 
 
     def medicine_c7e(text):
-        return len(text.strip()) < C7E_MIN
+        text = text.strip()
+        return len(text) < C7E_MIN and sum(map(str.islower, C7E_WORD.findall(text))) < C7E_MIN_LOWER
 
 
     def medicine(doc):
@@ -5869,7 +5875,8 @@ def _sci_c7_004():
     SOURCE = "sci-finepdfs"  # pack whose reading found it (Utkarsh, Week 2 reading audit)
     import re
 
-    C7I_TARGET = r"\((?:image\d*(?:\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf))?)\)"  # a bare file name, no folder or URL
+    # "image-url" added (#1779): the extraction's placeholder target, in 56 of 6,574 sci-finepdfs documents; Team 1 read all 72 links (right).
+    C7I_TARGET = r"\((?:image(?:\d*(?:\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf))?|-url))\)"  # a bare file name or "image-url", no folder or URL
     C7I_LINK = re.compile(r"!\[([^\]\n]*)\]" + C7I_TARGET, re.I)
     C7I_EMPTY_LINE = re.compile(r"^[ \t]*(?:!\[[ \t]*\]" + C7I_TARGET + r"[ \t]*)+$", re.I)  # links with no caption
 

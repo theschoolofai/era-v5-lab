@@ -1,0 +1,12 @@
+start 11 Dec 2026 13:19:22 IST
+checkout f1c3d2ea (clean-job code identical to tsai/main 9d8bd683)
+Python 3.12.10
+caabce2574781dcaf3ddf14bbb0fa5c4d6429ae05706677be90279818c5a26f5  teams/01-data-a/spec_v1_5/clean.py
+$ /usr/bin/time -p python3 -I teams/01-data-a/pipeline/clean_job.py --config teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record/cfg/clean.json --claim teams/01-data-a/jobs/logs/2026-12-11-c7-005-narrowed/claim_part1.json --input-root "$PART1_DIR" --out out/c7e-claim/main
+{"clean_sha256": "caabce2574781dcaf3ddf14bbb0fa5c4d6429ae05706677be90279818c5a26f5", "event": "start", "kept_parts": 0, "manifest_parts": 1, "resumed": false, "runner_sha256": "e46417e69ce5ed4d059adc5cabce3e6023d9f987caaf5311c41a2e824b19b62b", "sample_rows": 6011, "scope": "streaming (claim)", "selected_parts": 1, "workers": 1}
+{"actions": {"drop": 166, "fix": 1073, "keep": 4772}, "errors": 0, "input_rows": 6011, "output_rows": 5845, "part": "train/sci-finepdfs/part-00000.parquet", "seconds": 62.868, "status": "cleaned"}
+{"actions": {"drop": 166, "fix": 1073, "keep": 4772}, "completed_parts": 1, "errors": 0, "event": "complete", "input_rows": 6011, "output_rows": 5845, "peak_rss_mib": 397.281, "wall_seconds": 63.12}
+real 64.03
+user 57.83
+sys 2.91
+rule_counts.csv, DA-C7-005: eligible 6011, invocations 5942, keep 5845, fix 0, drop 97, not_reached 69
