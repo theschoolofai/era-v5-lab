@@ -729,6 +729,80 @@ def test_a_file_is_not_kept_when_the_scorer_command_changed(tmp_path, monkeypatc
     assert fake.steps == [100]
 
 
+def scorer_inputs(tmp_path) -> dict[str, Path]:
+    """The files and folders a real scorer command names, with small contents."""
+    table, bare, cache = tmp_path / "table", tmp_path / "bare_table", tmp_path / "hf"
+    for folder in (table, bare, cache):
+        folder.mkdir()
+    paths = {"tokenizer": tmp_path / "tokenizer.json", "duplicate_rows": tmp_path / "duplicate_rows.tsv",
+             "listing": table / "byte_table.sha256", "table_bytes": bare / "byte_table_bytes.bin",
+             "cache": cache / "dataset.arrow"}
+    for path in paths.values():
+        path.write_bytes(b"first")
+    return paths
+
+
+def scorer_args_for(paths, joined) -> tuple[str, ...]:
+    """Scorer arguments that name every path of scorer_inputs; joined: the tokenizer as --flag=path, last."""
+    tokenizer = [f"--tokenizer={paths['tokenizer']}"] if joined else ["--tokenizer", str(paths["tokenizer"])]
+    return ("--label", "t", "--", "--byte-table", str(paths["listing"].parent), "--other-table",
+            str(paths["table_bytes"].parent), "--duplicate-rows", str(paths["duplicate_rows"]),
+            "--hf-home", str(paths["cache"].parent), *tokenizer)
+
+
+@pytest.mark.parametrize("joined", [False, True], ids=["flag path", "flag=path"])
+@pytest.mark.parametrize("changed", ["tokenizer", "duplicate_rows", "listing", "table_bytes"])
+def test_a_file_is_not_kept_when_a_file_the_command_names_changed(tmp_path, monkeypatch, changed, joined):
+    """The same command, but the tokenizer, a byte table folder (with or without its byte_table.sha256) or the
+    duplicate rows changed at the same path: the result came from the old file and is scored again."""
+    run_dir, paths = make_run(tmp_path, [(100, 1, True)]), scorer_inputs(tmp_path)
+    extra = scorer_args_for(paths, joined)
+    fake = killed_while_scoring(tmp_path, monkeypatch, run_dir, good_doc(run_dir), extra=extra)
+    paths[changed].write_bytes(b"other")
+    assert run(tmp_path, run_dir, "--no-load", *extra) == ew.EXIT_OK
+    assert fake.steps == [100] and "reused" not in state(tmp_path)["main/step_00000100-e1"]
+
+
+@pytest.mark.parametrize("changed", [None, "cache"])
+def test_a_file_is_kept_when_the_files_the_command_names_did_not_change(tmp_path, monkeypatch, changed):
+    """Files written again with the same bytes are the same files. A folder that is not a byte table (the Hugging Face
+    cache) is not read: a new file there does not cost a second scoring."""
+    run_dir, paths = make_run(tmp_path, [(100, 1, True)]), scorer_inputs(tmp_path)
+    extra = scorer_args_for(paths, False)
+    fake = killed_while_scoring(tmp_path, monkeypatch, run_dir, good_doc(run_dir), extra=extra)
+    for name, path in paths.items():
+        path.write_bytes(b"other" if name == changed else b"first")
+    assert run(tmp_path, run_dir, "--no-load", *extra) == ew.EXIT_OK
+    assert fake.steps == [] and state(tmp_path)["main/step_00000100-e1"]["reused"] is True
+
+
+def test_only_the_files_named_in_the_scorer_arguments_are_hashed(tmp_path, monkeypatch):
+    """A flag alone or an empty value is not the current folder, and a plain value is not a file."""
+    monkeypatch.chdir(tmp_path)
+    Path("byte_table_bytes.bin").write_bytes(b"in the current folder")
+    Path("tokenizer.json").write_bytes(b"first")
+    assert ew.named_files(["--offline", "--tier", "A", "--limit", "2", "--hf-home=", ""]) == []
+    assert ew.named_files(["--offline", "--tokenizer", "tokenizer.json"]) == [
+        f"tokenizer.json {hashlib.sha256(b'first').hexdigest()}"]
+
+
+def test_a_named_file_that_cannot_be_read_does_not_stop_the_watcher(tmp_path, scorer, monkeypatch):
+    """The scorer reports a file it cannot read; the watcher goes on and gives the slot back."""
+    run_dir, paths = make_run(tmp_path, [(100, 1, True)]), scorer_inputs(tmp_path)
+    real = ew.sha256_file
+
+    def sha256_file(path):
+        if path == paths["tokenizer"]:
+            raise PermissionError(13, "Permission denied")
+        return real(path)
+    monkeypatch.setattr(ew, "sha256_file", sha256_file)
+    assert run(tmp_path, run_dir, "--no-load", *scorer_args_for(paths, False)) == ew.EXIT_OK
+    assert scorer.steps == [100]
+    lock = ew.FileLock(tmp_path / "gpu_slot.lock")
+    assert lock.try_acquire()
+    lock.release()
+
+
 def test_a_stop_while_scoring_keeps_the_mark_and_the_next_start_finishes(tmp_path, monkeypatch):
     """SIGTERM while the scorer runs: exit 75, and the next start keeps the result if the scorer had written it."""
     run_dir = make_run(tmp_path, [(100, 1, True)])

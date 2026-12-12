@@ -181,7 +181,7 @@ For a weights-only delivery, use `minibench_lab.py --weights-safetensors <model.
 
 - `mini.json` is `eval_mini_v1`, with primary accuracy in points. Ingest it through Team 8's existing schema.
 - `mini.continuous.json` carries bpb, byte and token counts, timing, labels and per-item numeric evidence. Its `result_sha256` binds it to `mini.json`. Team 8 can map continuous metrics to its metrics store once the metric names and run identity are agreed.
-- `python teams/09-evaluation/harness_lab/minibench_compare.py baseline.continuous.json candidate.continuous.json` compares matched inputs from the same device and reports paired intervals for task items. Its deltas are candidate minus baseline. The output lists each side's device, hardware and format. Held-out bpb deltas are aggregate values without an interval.
+- `python teams/09-evaluation/harness_lab/minibench_compare.py baseline.continuous.json candidate.continuous.json` compares matched inputs from the same device and reports paired intervals for task items. Its deltas are candidate minus baseline. The output lists each side's device, hardware and format. A GGUF scored on a GPU records no hardware name: the comparison still runs, `hardware_unrecorded` names that side, and a warning on stderr says that the same hardware was not checked. Held-out bpb deltas are aggregate values without an interval.
 
 ## Team 12 and dashboard handoff
 
