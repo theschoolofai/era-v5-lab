@@ -58,6 +58,12 @@ with 10,000 problem-cluster bootstrap samples.
 
 ## Replay training with the original runtime
 
+The study author (GitHub handle `f20201351h-maker`) holds the historical
+runtime files. Reviewers can request the pinned code bundle in a comment
+on [PR #1717](https://github.com/theschoolofai/era-v5-lab/pull/1717).
+Access to training inputs, held-out data and verifier assets is separate.
+Please keep those files out of public comments.
+
 `train_s24.py` is the original Study 24 procedure with a local launcher and
 arm selection. The full replay requires the historical runtime bundle and
 authorized data, available separately from the aggregate report:
