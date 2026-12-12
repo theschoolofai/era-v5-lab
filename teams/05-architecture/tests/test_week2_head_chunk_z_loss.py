@@ -10,7 +10,8 @@ run.head_chunk when one row's scores were 2 GiB.
 
 The test runs main's trainer on Team 5's smoke fixture with run.head_chunk 1 and records how many positions reach
 token_nll in each training call (gradients on; the checkpoint probe runs under no_grad). The control, with no
-z_loss_weight, shows that the harness sees the chunking.
+z_loss_weight, shows that the harness sees the chunking. The marked test's run and its setup check (the training step
+reached token_nll) are in setUpClass, so a broken setup is reported as an error, not as the expected failure.
 
 Expected to fail on main 3d7c3f8f: with z_loss_weight 0.0 the head scores 4 positions in one call. The control passes
 on main and is not marked. Remove @unittest.expectedFailure with the fix; until then a pass is an unexpected success.
@@ -82,6 +83,12 @@ def head_call_sizes(z_loss_weight):
 
 
 class HeadChunkZLossTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.z_sizes = head_call_sizes(0.0)
+        if not cls.z_sizes:
+            raise AssertionError("setup: with z_loss_weight 0.0 the training step never reached token_nll")
+
     def test_control_without_z_loss_the_head_chunk_holds(self):
         sizes = head_call_sizes(None)
         self.assertGreater(len(sizes), STEPS, f"no row was longer than the chunk, so nothing was split: {sizes}")
@@ -89,8 +96,7 @@ class HeadChunkZLossTests(unittest.TestCase):
 
     @unittest.expectedFailure
     def test_z_loss_weight_zero_keeps_the_head_chunk(self):
-        sizes = head_call_sizes(0.0)
-        self.assertTrue(sizes, "the training step never reached token_nll")
+        sizes = self.z_sizes
         self.assertLessEqual(
             max(sizes), CHUNK,
             f"with z_loss_weight 0.0 and run.head_chunk {CHUNK}, the head scored {max(sizes)} positions in one call; "

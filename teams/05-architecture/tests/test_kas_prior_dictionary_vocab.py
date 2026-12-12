@@ -11,6 +11,9 @@ initialize_prior reads only out_features and unigram from the head; KASHead sets
 The test passes an object with those two fields, not a full 1,287,967-row KASHead. When the main run's arm exists, read
 its model.kas_prior here instead of dry run 2's.
 
+The setup (the pinned row count, dry run 2's head_mode and kas_prior) is read in setUpClass, so a broken setup is
+reported as an error, not as the expected failure.
+
 Expected to fail on main 3d7c3f8f: load_counts refuses the 131,072-id default for a 1,287,967-id head. #1867 moves the
 model to the dictionary's vocabulary; its "Still needed" list does not include the counts file. Remove
 @unittest.expectedFailure with the fix; until then a pass is an unexpected success.
@@ -41,12 +44,17 @@ def dictionary_rows():
 
 
 class KasPriorDictionaryVocabTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = dictionary_rows()
+        arm = yaml.safe_load((TEAM / "configs" / "arms" / "dryrun2.yaml").read_text(encoding="utf8"))
+        if arm["model"].get("head_mode") != "kas_v2":
+            raise AssertionError(f"setup: dry run 2's head_mode is {arm['model'].get('head_mode')!r}, not kas_v2")
+        cls.settings = arm["model"].get("kas_prior", {})
+
     @unittest.expectedFailure
     def test_a_kas_v2_head_at_the_dictionary_vocabulary_gets_its_prior(self):
-        rows = dictionary_rows()
-        arm = yaml.safe_load((TEAM / "configs" / "arms" / "dryrun2.yaml").read_text(encoding="utf8"))
-        self.assertEqual(arm["model"]["head_mode"], "kas_v2")
-        settings = arm["model"].get("kas_prior", {})
+        rows, settings = self.rows, self.settings
         head = SimpleNamespace(out_features=rows, unigram=torch.nn.Parameter(torch.zeros(rows)))
         try:
             initialize_prior(head, settings)

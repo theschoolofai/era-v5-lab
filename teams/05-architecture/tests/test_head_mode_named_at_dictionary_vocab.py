@@ -10,6 +10,8 @@ where the KAS head that harness/sizing.py and docs/model_size_working.md assume 
 The test resolves exp2_muon.yaml (the T2 shape dry run 2 builds on, with no head_mode), sets the dictionary's
 vocabulary, and expects validate to name the missing head. The control resolves dry run 2's arm (head_mode kas_v2) at
 the same vocabulary and expects no head error, so the vocabulary alone is not what validate refuses. No model is built.
+The marked test's config and its setup check (exp2_muon.yaml sets no head_mode) are in setUpClass, so a broken setup is
+reported as an error, not as the expected failure.
 
 Expected to fail on main 3d7c3f8f: validate returns no error, and the dense head would be 659,439,104 parameters at T2's
 width of 512. The control passes on main and is not marked. Remove @unittest.expectedFailure with the fix; until then a
@@ -49,6 +51,16 @@ def head_errors(errors):
 
 
 class HeadModeNamedTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.headless = at_dictionary_vocab("exp2_muon.yaml")
+        if "head_mode" in cls.headless["model"]:
+            raise AssertionError(
+                f"setup: exp2_muon.yaml now sets head_mode {cls.headless['model']['head_mode']!r}; the marked test "
+                "needs an arm without it"
+            )
+        cls.headless_errors = validate(cls.headless)
+
     def test_control_dry_run_2s_named_head_validates_at_the_dictionary_vocabulary(self):
         config = at_dictionary_vocab("dryrun2.yaml")
         self.assertEqual(config["model"]["head_mode"], "kas_v2")
@@ -56,10 +68,7 @@ class HeadModeNamedTests(unittest.TestCase):
 
     @unittest.expectedFailure
     def test_a_config_without_head_mode_is_refused_at_the_dictionary_vocabulary(self):
-        config = at_dictionary_vocab("exp2_muon.yaml")
-        model = config["model"]
-        self.assertNotIn("head_mode", model)
-        errors = validate(config)
+        model, errors = self.headless["model"], self.headless_errors
         self.assertTrue(
             any("head_mode" in e for e in errors),
             f"validate accepts model.head_mode left out at {model['vocab_size']:,} ids, so the model builds a dense "

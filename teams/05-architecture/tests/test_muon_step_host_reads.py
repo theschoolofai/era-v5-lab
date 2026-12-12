@@ -7,10 +7,14 @@ so a step syncs once or twice per Muon matrix. Each MoE layer alone has 52 (16 e
 router, one shared expert with three), and dry run 2's T2 shape has 8 layers. Team 10 replaced the same per-matrix
 checks with one batched read per device in its own copy (#1716, capstone/hybrid_optim.py); Team 5's optimizer has them.
 
-The test counts host reads (aten._local_scalar_dense, the op behind .item() and a tensor in an if) in one Muon step,
-with dry run 2's optimizer settings and with the A4b+A7 arm's (skip_zero_grad on), on one and on two of Team 5's MoE
-layers. It expects the count not to grow with the number of matrices. The control counts the MoE forward, TSAI's
-no-sync path (#521), at zero reads, and one explicit .item() at one, so the counter sees reads where they happen.
+The test counts host reads in one Muon step: aten._local_scalar_dense (the op behind .item() and a tensor in an if),
+aten.equal (torch.equal returns a Python bool), and calls of Tensor.tolist, .numpy and .cpu, which run no aten op on a
+CPU tensor but copy to the host on a GPU. It does not see .to("cpu") or a copy into a host buffer. It counts with dry
+run 2's optimizer settings and with the A4b+A7 arm's (skip_zero_grad on), on one and on two of Team 5's MoE layers, and
+expects the count not to grow with the number of matrices. The control counts each kind of read at one, and the MoE
+forward, TSAI's no-sync path (#521), at zero, so the counter sees reads where they happen. The marked tests' counts and
+their setup check (two layers have twice one layer's Muon matrices) are in setUpClass, so a broken setup is reported as
+an error, not as the expected failure.
 
 Expected to fail on main 3d7c3f8f: one Muon step reads the host once per matrix with dry run 2's settings (52 reads for
 one layer, 104 for two) and twice per matrix with the A4b+A7 arm's (104, 208). The control passes on main and is not
@@ -22,6 +26,7 @@ marked. Remove @unittest.expectedFailure with the fix; until then a pass is an u
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 import torch
 import torch.nn as nn
@@ -35,18 +40,43 @@ from week2.model import MoE  # noqa: E402
 from week2.optim import build_optimizer  # noqa: E402
 
 ARMS = TEAM / "configs" / "arms"
+CANDIDATES = ("dryrun2.yaml", "router_balance/sample_window_bias_guard_mask.yaml")
 WIDTH, HIDDEN, TOKENS = 64, 96, 64
 
 
 class HostReads(TorchDispatchMode):
-    """Counts aten._local_scalar_dense: every .item(), float(t), int(t) and tensor in an if."""
+    """Counts host reads: aten._local_scalar_dense (every .item(), float(t), int(t) and tensor in an if), aten.equal,
+    and calls of Tensor.tolist, .numpy and .cpu, which run no aten op on a CPU tensor."""
+
+    READ_OPS = (torch.ops.aten._local_scalar_dense.default, torch.ops.aten.equal.default)
+    HOST_COPIES = ("tolist", "numpy", "cpu")
 
     def __init__(self):
         super().__init__()
         self.count = 0
+        self.patches = []
+
+    def counted(self, method):
+        def call(tensor, *args, **kwargs):
+            self.count += 1
+            return method(tensor, *args, **kwargs)
+        return call
+
+    def __enter__(self):
+        for name in self.HOST_COPIES:
+            self.patches.append(patch.object(torch.Tensor, name, self.counted(getattr(torch.Tensor, name))))
+            self.patches[-1].start()
+        return super().__enter__()
+
+    def __exit__(self, *exc):
+        try:
+            return super().__exit__(*exc)
+        finally:
+            while self.patches:
+                self.patches.pop().stop()
 
     def __torch_dispatch__(self, func, types, args=(), kwargs=None):
-        if func is torch.ops.aten._local_scalar_dense.default:
+        if func in self.READ_OPS:
             self.count += 1
         return func(*args, **(kwargs or {}))
 
@@ -92,10 +122,30 @@ def muon_step_reads(arm, layers):
 
 
 class MuonStepHostReadTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.reads = {}
+        for arm in CANDIDATES:
+            (one, m1), (two, m2) = muon_step_reads(arm, 1), muon_step_reads(arm, 2)
+            if not m1 or m2 != 2 * m1:
+                raise AssertionError(
+                    f"setup with {arm}: two MoE layers should have twice one layer's Muon matrices; {m1} and {m2}"
+                )
+            cls.reads[arm] = (one, m1, two, m2)
+
     def test_control_the_counter_sees_reads_and_the_moe_forward_makes_none(self):
-        with HostReads() as reads:
-            torch.ones(1).item()
-        self.assertEqual(reads.count, 1)
+        reads_of = {
+            ".item()": lambda: torch.ones(1).item(),
+            "a tensor in an if": lambda: bool(torch.ones(1)),
+            "torch.equal": lambda: torch.equal(torch.ones(2), torch.ones(2)),
+            ".tolist()": lambda: torch.ones(2).tolist(),
+            ".numpy()": lambda: torch.ones(2).numpy(),
+            ".cpu()": lambda: torch.ones(2).cpu(),
+        }
+        for name, read in reads_of.items():
+            with HostReads() as reads:
+                read()
+            self.assertEqual(reads.count, 1, f"{name} should count as one host read")
         config = load_runtime(ARMS / "dryrun2.yaml")
         torch.manual_seed(0)
         model = Stack(dict(config["model"]["moe"]), 1).train()
@@ -105,7 +155,7 @@ class MuonStepHostReadTests(unittest.TestCase):
         self.assertEqual(reads.count, 0)
 
     def check_fixed_reads(self, arm):
-        (one, m1), (two, m2) = muon_step_reads(arm, 1), muon_step_reads(arm, 2)
+        one, m1, two, m2 = self.reads[arm]
         self.assertEqual(
             two,
             one,
@@ -115,11 +165,11 @@ class MuonStepHostReadTests(unittest.TestCase):
 
     @unittest.expectedFailure
     def test_dry_run_2s_muon_step_reads_the_host_a_fixed_number_of_times(self):
-        self.check_fixed_reads("dryrun2.yaml")
+        self.check_fixed_reads(CANDIDATES[0])
 
     @unittest.expectedFailure
     def test_the_main_run_candidates_muon_step_reads_the_host_a_fixed_number_of_times(self):
-        self.check_fixed_reads("router_balance/sample_window_bias_guard_mask.yaml")
+        self.check_fixed_reads(CANDIDATES[1])
 
 
 if __name__ == "__main__":

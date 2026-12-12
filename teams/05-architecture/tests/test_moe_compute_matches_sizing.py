@@ -12,7 +12,8 @@ The test builds one Team 5 MoE layer with config_v1's expert counts at a small w
 torch's FlopCounterMode, and compares them per token with twice sizing.py's compute count for that layer (router,
 top_k routed experts, shared experts). It allows 1.5 times, for a capacity factor. Either fix passes: run only the
 chosen experts, or count every computed expert in sizing.py. The control, with top_k equal to the routed experts,
-shows that the two counts agree when no expert's work is dropped.
+shows that the two counts agree when no expert's work is dropped. The marked test's counts are taken in setUpClass, so
+a broken setup is reported as an error, not as the expected failure.
 
 Expected to fail on main 3d7c3f8f: the layer does 5.60 times the counted FLOPs per token. The control passes on main
 and is not marked. Remove @unittest.expectedFailure with the fix; until then a pass is an unexpected success.
@@ -65,17 +66,21 @@ def measured_flops_per_token(routed, shared, top_k):
 
 
 class MoeComputeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.experts = config_v1_experts()
+        cls.counted = counted_flops_per_token(*cls.experts)
+        cls.measured = measured_flops_per_token(*cls.experts)
+
     def test_control_with_every_expert_chosen_the_counts_agree(self):
-        _, shared, top_k = config_v1_experts()
+        _, shared, top_k = self.experts
         counted = counted_flops_per_token(top_k, shared, top_k)
         measured = measured_flops_per_token(top_k, shared, top_k)
         self.assertAlmostEqual(measured / counted, 1.0, delta=0.05, msg=f"{measured:,.0f} against {counted:,.0f}")
 
     @unittest.expectedFailure
     def test_the_moe_layer_does_the_expert_work_sizing_counts(self):
-        routed, shared, top_k = config_v1_experts()
-        counted = counted_flops_per_token(routed, shared, top_k)
-        measured = measured_flops_per_token(routed, shared, top_k)
+        (routed, shared, top_k), counted, measured = self.experts, self.counted, self.measured
         self.assertLessEqual(
             measured, CAPACITY_SLACK * counted,
             f"one MoE layer ({routed} routed, {shared} shared, top-{top_k}) does {measured / counted:.2f} times the "
