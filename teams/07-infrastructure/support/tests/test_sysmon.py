@@ -407,3 +407,87 @@ def test_main_writes_a_run_that_team8_can_load(tmp_path, monkeypatch):
     assert {x["run_id"] for x in lines} == {"dr3-sys"}
     assert all(isinstance(x["step"], int) and x["step"] > 1_700_000_000 for x in lines)   # the UTC second
     assert team8_parse(lines, "dr3-sys")
+
+
+# --- the heartbeat (H-25) --------------------------------------------------------------------------------------------
+
+def _patched_main(monkeypatch, nvml=None, psutil=None):
+    real_gpus, real_host = sysmon.Gpus, sysmon.Host
+    monkeypatch.setattr(sysmon, "Gpus", lambda: real_gpus(nvml if nvml is not None else FakeNvml()))
+    monkeypatch.setattr(sysmon, "Host", lambda path: real_host(path, psutil if psutil is not None else FakePsutil()))
+
+
+def test_the_sampler_leaves_a_heartbeat_next_to_the_events(tmp_path, monkeypatch):
+    import socket
+    from common import sampler_beat as heartbeat
+    monkeypatch.setattr(socket, "gethostname", lambda: "secret-host-42")
+    _patched_main(monkeypatch)
+    ev_dir = tmp_path / "events"
+    ev_dir.mkdir()
+    assert sysmon.main(["--run-id", "r", "--out", str(tmp_path / "sys.jsonl"), "--events", str(ev_dir),
+                        "--interval-s", "0.05", "--count", "2"]) == 0
+    assert sorted(os.listdir(ev_dir)) == ["sysmon-r-node-0.alive"]          # one file, replaced each cycle, no .tmp left
+    (b,) = heartbeat.read_beats(str(ev_dir))
+    assert (b["run_id"], b["node_id"], b["gpus"], b["errors"]) == ("r", "node-0", 2, 0)
+    assert b["interval_s"] == 0.05 and abs(b["t"] - __import__("time").time()) < 5
+    assert "secret-host-42" not in (ev_dir / "sysmon-r-node-0.alive").read_text()
+
+
+def test_the_heartbeat_follows_beat_dir_and_is_off_without_a_folder(tmp_path, monkeypatch):
+    from common import sampler_beat as heartbeat
+    _patched_main(monkeypatch)
+    monkeypatch.delenv("V5_EVENTS_DIR", raising=False)
+    beats = tmp_path / "beats"
+    assert sysmon.main(["--run-id", "r", "--out", str(tmp_path / "a.jsonl"), "--beat-dir", str(beats),
+                        "--interval-s", "0.05", "--count", "1"]) == 0
+    assert len(heartbeat.read_beats(str(beats))) == 1
+    assert sysmon.main(["--run-id", "r", "--out", str(tmp_path / "b.jsonl"), "--interval-s", "0.05", "--count", "1"]) == 0
+    assert sorted(p.name for p in tmp_path.iterdir() if p.is_dir()) == ["beats"]   # nothing else was created
+
+
+def test_a_cycle_without_a_sample_is_not_a_sign_of_life(tmp_path, monkeypatch):
+    from common import sampler_beat as heartbeat
+    _patched_main(monkeypatch, nvml=FakeNvml(n=0))                            # no GPUs
+    ev_dir = tmp_path / "events"
+    ev_dir.mkdir()
+
+    class NoHost:                                                             # and no CPU, disk or network reads
+        def read(self): return {}
+
+    monkeypatch.setattr(sysmon, "Host", lambda path: NoHost())
+    assert sysmon.main(["--run-id", "r", "--out", str(tmp_path / "sys.jsonl"), "--events", str(ev_dir),
+                        "--interval-s", "0.05", "--count", "2"]) == 0
+    assert heartbeat.read_beats(str(ev_dir)) == []                            # nothing was sampled, so nothing says "alive"
+
+
+def test_a_failing_cycle_writes_no_heartbeat_and_is_counted(tmp_path, monkeypatch):
+    from common import sampler_beat as heartbeat
+    _patched_main(monkeypatch)
+    real = sysmon.sample_lines
+    calls = {"n": 0}
+
+    def flaky(*a, **k):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("nvml hiccup")
+        return real(*a, **k)
+
+    monkeypatch.setattr(sysmon, "sample_lines", flaky)
+    ev_dir = tmp_path / "events"
+    ev_dir.mkdir()
+    assert sysmon.main(["--run-id", "r", "--out", str(tmp_path / "sys.jsonl"), "--events", str(ev_dir),
+                        "--interval-s", "0.05", "--count", "3"]) == 0       # the loop kept going
+    (b,) = heartbeat.read_beats(str(ev_dir))
+    assert b["errors"] == 1                                                  # the failed cycle is on the next beat
+
+
+def test_the_heartbeat_does_not_disturb_the_event_rows(tmp_path, monkeypatch):
+    """The sampler reads its own events folder; the heartbeat in it must not be taken for an event."""
+    _patched_main(monkeypatch)
+    ev_dir = tmp_path / "events"
+    ev_dir.mkdir()
+    write(ev_dir / "n-1.jsonl", event(1, "restore.done", step=5))
+    out = tmp_path / "sys.jsonl"
+    assert sysmon.main(["--run-id", "r", "--out", str(out), "--events", str(ev_dir), "--interval-s", "0.05", "--count", "3"]) == 0
+    rows = [json.loads(x) for x in out.read_text().splitlines()]
+    assert [r["restore_step"] for r in rows if "restart_count" in r] == [5]  # one restore row, however many cycles ran
