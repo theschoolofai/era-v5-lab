@@ -99,7 +99,7 @@ fail the same way.
 
 Slurm can believe a job is dead while it still runs (a node loses its network, Slurm starts a new copy, the
 network comes back). Two copies would then both save. Each attempt therefore takes an **epoch** ticket when it
-starts, and `latest.json` accepts commits only from the newest ticket (a conditional write: a lock file on a file system, `If-Match` on an S3 store). The old copy's next commit
+starts, and `latest.json` accepts commits only from the newest ticket (a conditional write: an advisory lock on a file system, `If-Match` on an S3 store). The old copy's next commit
 is refused, it logs `checkpoint.fenced` and exits 78 (`FencedError`). Each attempt also writes into its own
 folders, `step_<N>-e<epoch>`, so two attempts never mix files.
 
