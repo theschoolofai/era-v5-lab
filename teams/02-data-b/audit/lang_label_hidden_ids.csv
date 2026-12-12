@@ -1,0 +1,5 @@
+pack,pack_lang,source,doc_id,lid_label,vote_share,marker_lang,sign_letters,readers,d1_readers,same_script_d1,in_gold
+ind-bn-sangraha-v,bn,labelled,80199b73dc4150b0,ben_Beng,1.0,as,as(ৰ):5;bn(র):130,2,0,0,1
+ind-bn-sangraha-v,bn,labelled,a29ac4eccbb96bea,ben_Beng,1.0,as,as(ৰ):33;bn(র):234,2,0,0,0
+ind-bn-sangraha-v,bn,labelled,c28196b9fd75bc7c,ben_Beng,1.0,as,as(ৰ):44;bn(র):355;sa(ঽ):1,2,0,0,0
+ind-bn-sangraha-v,bn,labelled,4fde42ef89761a0d,ben_Beng,1.0,as,as(ৰ):20;bn(র):433,2,0,0,0

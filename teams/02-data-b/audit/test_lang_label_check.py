@@ -187,6 +187,59 @@ class FlagTest(unittest.TestCase):
             self.assertEqual(out[0]["filter"], llc.WHOLE_PIPELINE)
 
 
+class HiddenTest(unittest.TestCase):
+    """#674: agree, but the marker words name another language."""
+    COLS = ["pack", "doc_id", "reader", "d1", "same_script_d1", "in_gold", "lid_label", "vote_share", "marker_lang",
+            "verdict", "sign_letters"]
+
+    def row(self, pack, doc, marker, verdict="agree", d1="0", same="", gold="0", reader="r1"):
+        return {"pack": pack, "doc_id": doc, "reader": reader, "d1": d1, "same_script_d1": same, "in_gold": gold,
+                "lid_label": "x", "vote_share": "1.0", "marker_lang": marker, "verdict": verdict, "sign_letters": ""}
+
+    def test_the_rule(self):
+        self.assertTrue(llc.hidden_disagreement({"verdict": "agree", "marker_lang": "hi"}, "sa", CFG))
+        self.assertTrue(llc.hidden_disagreement({"verdict": "agree", "marker_lang": "as"}, "bn", CFG))
+        for r in ({"verdict": "agree", "marker_lang": "sa"}, {"verdict": "agree", "marker_lang": "unknown"},
+                  {"verdict": "agree", "marker_lang": ""}, {"verdict": "uncertain", "marker_lang": "hi"}):
+            self.assertFalse(llc.hidden_disagreement(r, "sa", CFG), r)
+        # Assamese and Sanskrit in Bengali script share a marker group: no disagreement between them
+        self.assertFalse(llc.hidden_disagreement({"verdict": "agree", "marker_lang": "sa_Beng"}, "as", CFG))
+
+    def test_one_row_per_document_with_reader_counts(self):
+        rows = [self.row("ind-sa-fw2", "a", "hi", d1="1", same="1"), self.row("ind-sa-fw2", "a", "hi", reader="r2"),
+                self.row("ind-sa-fw2", "b", "sa"), self.row("ind-bn-sangraha-v", "c", "as", gold="1"),
+                self.row("ind-hi-fw2", "d", "mr", verdict="uncertain")]
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            llc.write_csv(out / "lang_label_labelled.csv", rows, self.COLS)
+            found, summary = llc.hidden(CFG, out)
+            self.assertEqual(sorted((r["pack"], r["doc_id"]) for r in found),
+                             [("ind-bn-sangraha-v", "c"), ("ind-sa-fw2", "a")])
+            by = {s["pack"]: s for s in summary}
+            sa = by["ind-sa-fw2"]
+            self.assertEqual((sa["labelled_docs"], sa["labelled_hidden"], sa["labelled_hidden_d1"],
+                              sa["labelled_hidden_same_script_d1"]), (2, 1, 1, 1))
+            self.assertEqual(by["ind-bn-sangraha-v"]["labelled_hidden_gold"], 1)
+            self.assertEqual(by["ind-hi-fw2"]["labelled_hidden"], 0)
+            self.assertEqual(by["ind-hi-fw2"]["run_hidden"], "")
+            ids = llc.read_csv(out / "lang_label_hidden_ids.csv")
+            self.assertEqual(list(ids[0]), llc.HIDDEN_COLS)  # IDs and labels only, no text column
+
+    def test_run_results_from_the_work_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            out, work = Path(d), Path(d) / "work"
+            work.mkdir()
+            llc.write_csv(out / "lang_label_labelled.csv", [self.row("ind-sa-fw2", "a", "sa")], self.COLS)
+            llc.write_csv(work / "ind-sa-fw2_lang.csv", [{"doc_id": "x", "verdict": "agree", "marker_lang": "mr"},
+                                                         {"doc_id": "y", "verdict": "agree", "marker_lang": "sa"}],
+                          ["doc_id", "verdict", "marker_lang"])
+            _, summary = llc.hidden(CFG, out, work)
+            by = {s["pack"]: s for s in summary}
+            self.assertEqual((by["ind-sa-fw2"]["labelled_hidden"], by["ind-sa-fw2"]["run_hidden"],
+                              by["ind-sa-fw2"]["marker_says"]), (0, 1, "mr:1"))
+            self.assertEqual(by["ind-hi-fw2"]["run_hidden"], 0)
+
+
 class ConfigTest(unittest.TestCase):
     def test_every_pack_language_has_a_script_and_markers(self):
         """Markers are needed where the script is shared with another language of the check (Lab 5: gu, kn, ml, or,

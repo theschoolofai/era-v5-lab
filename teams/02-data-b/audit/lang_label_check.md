@@ -23,7 +23,9 @@ re-runs unchanged on the full corpus.
   `other_script`. The marker words are consulted only when IndicLID disagrees with the pack, so a language that IndicLID
   absorbs into Hindi or Bengali cannot be flagged. The check catches 0 of the 6 same-script documents readers marked D1,
   and in `ind-sa-fw2` the 6 rows where IndicLID says Sanskrit but the v2 marker words said Hindi (4) or Marathi (2) all
-  come out `agree` (with the v3 words, the markers have no vote on them). Of the judged documents that do not agree: 1,211 are `short_disagree` (too short to trust
+  come out `agree` (with the v3 words, the markers have no vote on them). Counted the other way round (section 3.6,
+  #674), documents where IndicLID agrees but the markers name another language: 4 of the 5,000 labelled, none marked D1,
+  and 0 of the 6 same-script D1 documents. Of the judged documents that do not agree: 1,211 are `short_disagree` (too short to trust
   IndicLID, so unresolved), 113 uncertain, 3 flagged.
   2 of the flagged are in `ind-bn-sangraha-v`, where the marker words name Sanskrit in Bengali script; a Sanskrit
   reader confirms both (section 3.3). The third (v3) is in `ind-hi-sangraha-v`: not Hindi, but Jain Prakrit, which
@@ -278,6 +280,36 @@ Sandhi spellings do not change these. The marker-word list has likely reached it
 - It also occurs in 97 to 169 of 500 per Hindi or Marathi pack, where it is ordinary punctuation.
 - Mapping it to ः changed no marker vote in any of the 4,000 Devanagari documents, so the check stays without it.
 
+### 3.6 Hidden disagreements (#674)
+
+The check reads the marker words only when IndicLID disagrees with the pack. `hidden` counts the other case: IndicLID
+agrees with the pack, but the marker words name another language, outside the pack language's marker group
+(`hidden_disagreement`). The marker vote already needs `marker_min_hits` and `marker_min_ratio`, so a named language
+is a decided vote. Counts and IDs only: `lang_label_hidden_by_pack.csv`, `lang_label_hidden_ids.csv`.
+
+On what readers labelled (`lang_label_labelled.csv`, v4 marker words, 5,000 documents in 10 packs):
+
+| Pack | Documents | Hidden disagreements | Marked D1 | Same-script D1 | In gold | Markers say |
+|---|---|---|---|---|---|---|
+| ind-sa-fw2 | 500 | 0 | 0 | 0 | 0 | |
+| ind-bn-sangraha-v | 500 | 4 | 0 | 0 | 1 | as 4 |
+| the other 8 packs | 4,000 | 0 | 0 | 0 | 0 | |
+
+- **`ind-sa-fw2`: 0.** The 6 rows of the issue (IndicLID Sanskrit, the v2 markers Hindi 4 and Marathi 2) have no marker
+  vote with the v3 and v4 words (section 3.4), so they no longer disagree. All 1,000 reader rows of the pack: markers
+  `sa` 978, no vote 18, not judged 4.
+- **`ind-bn-sangraha-v`: 4 documents** (8 reader rows), IndicLID `ben_Beng` at vote share 1.0, markers Assamese, from the
+  letter ৰ (5 to 44 per document, against 130 to 433 র). No reader marked any of them D1, and `80199b73dc4150b0` is a
+  gold document. As flags they would be 4 false flags by the readers' labels.
+- **The 6 same-script D1 documents (section 3.1): 0 caught.** Their marker words say the pack's language (3) or have no
+  vote (3), so this rule cannot find them either.
+
+So the recall limit of section 5, as a number on the labelled set: the rule finds 0 of the 6 same-script D1 documents
+and 4 documents readers did not mark D1. The marker words cannot see what IndicLID absorbs either.
+
+**The CAP-1 packs are not counted here.** The per-document results of the run stay in its work folder (section 6). Run
+`hidden --work-dir <the run step's work dir>` there; it fills `run_hidden` in the same CSV.
+
 ## 4. Filters that drop over 20%
 
 From the lead's shard audit (#523, `audit_v1.csv`; `docs_raw` is the Part_1 part only):
@@ -328,12 +360,13 @@ From `teams/02-data-b/audit`, with the IndicLID environment of `../romanised` (s
 
 ```bash
 PY=../romanised/.venv-lid/bin/python
-$PY -m unittest test_lang_label_check                       # 29 tests, made-up text, no model needed
+$PY -m unittest test_lang_label_check                       # 32 tests, made-up text, no model needed
 $PY sa_marker_build.py                                      # v3: Sanskrit words from sa_paradigms.py (diagnosis packs)
 $PY lang_label_check.py evaluate                            # reader labels and gold
 $PY lang_label_check.py run --cap1-dir <Cap1-packs folder> --work-dir <scratch folder>   # about 11 minutes
 $PY lang_label_check.py flag                                # audit_v1.csv, drop_threshold 0.20
 $PY lang_label_check.py sample --work-dir <scratch folder>
+$PY lang_label_check.py hidden [--work-dir <scratch folder>]    # #674, section 3.6; no model needed
 $PY lang_label_check.py report
 ```
 
@@ -345,12 +378,13 @@ labels and doc IDs are committed, never document text. The per-document results 
 | File | What |
 |---|---|
 | `lang_id.py` | the check for one document: both signals, the verdict and the sign letters |
-| `lang_label_check.py` | the steps: evaluate, run, flag, sample, report |
+| `lang_label_check.py` | the steps: evaluate, run, flag, sample, hidden, report |
 | `lang_label_config.json` | languages, IndicLID labels, marker words, sign letters, thresholds, paths; the v2 changes are listed in it |
 | `test_lang_label_check.py` | unit tests |
 | `lang_label_labelled.csv`, `lang_label_eval_summary.csv`, `lang_label_d1_docs.csv` | section 3.1; one row per reader row (the readers' labels kept), and one per D1 document |
 | `lang_label_by_pack.csv`, `lang_label_mislabelled_ids.csv` | section 3.2 |
 | `lang_label_review_sample.csv` | section 3.3, for the readers |
+| `lang_label_hidden_by_pack.csv`, `lang_label_hidden_ids.csv` | section 3.6 (#674) |
 | `lang_label_filter_flags.csv` | section 4 |
 | `lang_label_tables.md` | all tables, generated |
 | `sa_paradigms.py` | v3: the Sanskrit grammar tables (pronouns, verbs, indeclinables) |
