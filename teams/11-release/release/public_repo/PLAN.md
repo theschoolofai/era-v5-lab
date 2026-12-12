@@ -15,16 +15,16 @@ The public repository is built from the lab repository, `era-v5-lab`, branch `ma
 
 ## What is taken and what is left out
 
-The counts are from main `44c8ebc4`.
+The counts are from main `3d7c3f8f`.
 
 | Group | Files | Where the reason is |
 |---|---:|---|
-| Taken: the paths in `layout.json` | 3,970 | What each team folder becomes, below |
+| Taken: the paths in `layout.json` | 3,984 | What each team folder becomes, below |
 | Left out: a hardware name | 36 | `left_out` in `layout.json`, and What stays out for now, below |
-| Left out: held back until TSAI decides | 191 | The same |
+| Left out: held back until TSAI decides | 193 | The same |
 | Left out: a person's name | 35 | The same |
 | Left out: not needed, as the owner team says | 61 | The same |
-| Not on the take list | the rest of the 11,146 files in `teams/` | They stay in the lab repository |
+| Not on the take list | the rest of the 11,164 files in `teams/` | They stay in the lab repository |
 
 The paths outside `teams/` stay in the lab repository:
 
@@ -81,7 +81,7 @@ Four files of Architecture came back on 10 Dec 2026, because Architecture now wr
 
 `layout.json` lists each file. A new file that breaks a rule makes the checker fail until it is fixed or listed. The second rule also holds back code that only uses the head, such as `train_week2.py`. So the public repository does not train a model before the decision. TSAI may narrow the rule in `layout.json`.
 
-35 more files stay out because they name a person. Public text names teams only. Release found them by hand, so a new one does not make the checker fail.
+35 more files stay out because they name a person. Public text names teams only. Release found them by hand, so a new one does not make the checker fail. The scrub list finds names from the commit authors of main, so it misses a name that no author has. Each owner team checks its own files for names.
 
 The checker also fails on an access key, a private key, a signed link or an e-mail address.
 
@@ -147,16 +147,16 @@ The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each
 
 The first three pass in full on main, so they need files that stay out. They join the smoke tests when those files come in.
 
-On main `44c8ebc4`, 155 kept Python files import a module that stays out:
+On main `3d7c3f8f`, 159 kept Python files import a module that stays out:
 
 | Team folder | Files |
 |---|---:|
-| `10-post-training` | 100 |
+| `10-post-training` | 103 |
 | `06-performance` | 31 |
 | `09-evaluation` | 8 |
+| `02-data-b` | 4 |
 | `04-ke2` | 4 |
 | `12-quantization` | 4 |
-| `02-data-b` | 3 |
 | `01-data-a` | 2 |
 | `07-infrastructure` | 2 |
 | `08-monitoring` | 1 |
@@ -173,4 +173,6 @@ Architecture answered for each of its files ([comment on #1700](https://github.c
 
 23 more files of Architecture import one of these files, directly or through another of the 23. They wait for TSAI too, as Architecture answered ([comment on #1794](https://github.com/theschoolofai/era-v5-lab/pull/1794#issuecomment-7584348869)). So 186 files were held back on 10 Dec 2026.
 
-On 11 Dec 2026, KE2 answered for five more files ([comment on #1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7615536899)). Each one imports code that stays out, so all five are held back until TSAI decides. Architecture says that two more tests are not needed. They are `tests/test_fp8_expert_matmuls.py` from #1015 ([comment on #1794](https://github.com/theschoolofai/era-v5-lab/pull/1794#issuecomment-7613227925)) and `tests/test_lab6_tst_contract.py` ([comment on #1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7616215382)). So 191 files are held back in all.
+On 11 Dec 2026, KE2 answered for five more files ([comment on #1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7615536899)). Each one imports code that stays out, so all five are held back until TSAI decides. Architecture says that two more tests are not needed. They are `tests/test_fp8_expert_matmuls.py` from #1015 ([comment on #1794](https://github.com/theschoolofai/era-v5-lab/pull/1794#issuecomment-7613227925)) and `tests/test_lab6_tst_contract.py` ([comment on #1700](https://github.com/theschoolofai/era-v5-lab/pull/1700#issuecomment-7616215382)). So 191 files were held back on 11 Dec 2026.
+
+On 12 Dec 2026, two new tests use held-back code, so they are held back until TSAI decides. Performance's `correctness/test_head_sampled_sparse_ignore.py` ([#1840](https://github.com/theschoolofai/era-v5-lab/pull/1840)) uses the parts of the head. Architecture's `tests/test_week2_exposure_async_failure.py` ([#1831](https://github.com/theschoolofai/era-v5-lab/pull/1831)) imports two held-back tests, as in Architecture's answer on #1794. So 193 files are held back in all.
