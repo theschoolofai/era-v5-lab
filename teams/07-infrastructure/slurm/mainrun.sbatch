@@ -79,6 +79,15 @@ fi
 [[ "$V5_TRAINER" == week2 ]] || hold "V5_TRAINER must be week2 or sim, not '$V5_TRAINER'"
 unset V5_DRILL_DIR V5_TEST_CRASH_BEFORE_SEAL
 export V5_DEVICE=cuda
+# The main run is a production run: ckpt.check_pins (ckpt.py) refuses a save or a restore whose tokenizer or dictionary
+# hash is unset, but only with V5_PRODUCTION=1, and the environment manifest copies the two hashes from these variables
+# (TSAI, 6 Dec). Hold before any work when a pin is missing or not a full sha256; /etc/v5/node.env sets them.
+export V5_PRODUCTION=1
+for pin in TOKENIZER_SHA DICTIONARY_SHA; do
+  [[ "${!pin:-}" =~ ^[0-9a-f]{64}$ ]] \
+    || hold "$pin must be the full sha256 (64 lowercase hex characters) of the pinned tokenizer or dictionary, set in /etc/v5/node.env (now '${!pin:-unset}')"
+done
+export TOKENIZER_SHA DICTIONARY_SHA
 [[ -z "${TRAIN_EXTRA:-}" ]] \
   || hold "TRAIN_EXTRA is simulation-only; put every reviewed Team 05 option in V5_TRAIN_ARGS_FILE"
 [[ "${SLURM_NTASKS:-}" == 1 ]] \
@@ -107,7 +116,7 @@ done < "$V5_TRAIN_ARGS_FILE"
 
 # These are Team 05's decisions and inputs. Requiring explicit values makes an incomplete command hold before
 # allocating training work instead of crashing three times in argparse. Team 05 reviews this list in the checklist.
-required=(--config --runtime --resolution --tokenizer-release --tokenizer --byte-table --train-data --heldout-data
+required=(--config --runtime --resolution --tokenizer-release --tokenizer --byte-table --heldout-data
           --heldout-sources --heldout-sha256 --heldout-report --eval-batch-tokens --seed)
 missing=()
 for flag in "${required[@]}"; do
@@ -130,7 +139,9 @@ owned=(--out --run-id --checkpoint-store --checkpoint-interval-s --checkpoint-at
        --watchdog-s --device --smoke --no-checkpoint)
 unsupported=(--from-step --skip --branch --allow-env-change --stop-after --smoke-steps --smoke-seq-len
              --smoke-batch-size)
-value_optional=(--lr --logger-factory --expert-load-every)
+# The data source is one of --train-data (a JSONL file) or --mixture-config (Team 06's MixtureLoader stage config,
+# the production path; it needs --leak-check, Data A's leak_summary.json covering the loader's shards). Checked below.
+value_optional=(--lr --logger-factory --expert-load-every --train-data --mixture-config --leak-check)
 boolean_optional=(--consolidate-step-checks --no-consolidate-step-checks)
 optional=("${value_optional[@]}" "${boolean_optional[@]}")
 allowed=("${required[@]}" "${optional[@]}")
@@ -173,6 +184,20 @@ for arg in "${inputs[@]}"; do
     [[ "$name" == "$flag" && "$arg" != "$flag" ]] && hold "$flag is a bare switch and does not take a value"
   done
 done
+has_train=0; has_mixture=0; has_leak=0
+for arg in "${inputs[@]}"; do
+  case "${arg%%=*}" in
+    --train-data) has_train=1 ;;
+    --mixture-config) has_mixture=1 ;;
+    --leak-check) has_leak=1 ;;
+  esac
+done
+(( has_train + has_mixture == 1 )) \
+  || hold "V5_TRAIN_ARGS_FILE must set exactly one of --train-data and --mixture-config (Team 06's loader)"
+(( has_mixture == 0 || has_leak == 1 )) \
+  || hold "--mixture-config needs --leak-check (Data A's leak_summary.json covering the loader's shards; train_week2.py refuses to start without it)"
+(( has_leak == 0 || has_mixture == 1 )) \
+  || hold "--leak-check goes with --mixture-config; a --train-data run uses the trainer's own held-out overlap check"
 
 export V5_TRAIN_SCRIPT                         # job_queue.py reads this when its process starts
 export PYTHONPATH="/opt/v5${PYTHONPATH:+:$PYTHONPATH}"
