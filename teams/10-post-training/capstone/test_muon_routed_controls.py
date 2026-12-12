@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
+import json
 import sys
 import time
 from pathlib import Path
@@ -17,7 +19,8 @@ from torch import nn  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 TEAM10 = HERE.parent
-for p in (HERE, TEAM10 / "rl-loop", TEAM10 / "sft", TEAM10 / "chat-format"):
+TEAM5 = TEAM10.parent / "05-architecture"
+for p in (HERE, TEAM10 / "rl-loop", TEAM10 / "sft", TEAM10 / "chat-format", TEAM5 / "harness"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 import hybrid_optim as ho  # noqa: E402
@@ -62,6 +65,115 @@ class _TinyG5(nn.Module):
         super().__init__()
         self.blocks = nn.ModuleList([_TinyBlock(d, ff) for _ in range(layers)])
         self.head = nn.Linear(d, vocab, bias=False)
+
+
+class _CudaGuardGrad(torch.Tensor):
+    """CPU tensor whose Python device property selects the CUDA guard predicate."""
+
+    @property
+    def device(self):
+        return torch.device("cuda")
+
+
+def test_g5_backward_gradient_coverage_and_idle_muon_step(monkeypatch):
+    from week2 import config
+    from week2.model import LanguageModel
+
+    spec = config.load_runtime(str(TEAM5 / "configs" / "arms" / "t2.yaml"))["model"]
+    spec.update(vocab_size=64, block_size=16, n_layer=1, n_head=2, n_kv_head=1, n_embd=32, mtp=True)
+    spec["moe"].update(num_experts=4, top_k=2, num_shared=1, ffn_hidden=16, bias_gamma=0.001)
+    generator = torch.Generator().manual_seed(50)
+    rows = torch.randint(0, 255, (64, 32), generator=generator, dtype=torch.uint8)
+    lengths = torch.full((64,), 4)
+    ids = torch.randint(0, 64, (2, 8), generator=generator)
+    valid = torch.ones_like(ids, dtype=torch.bool)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(7)
+        base = LanguageModel(spec, rows, lengths).train()
+    base.blocks[0].moe.router_bias.copy_(torch.tensor([2.0, 2.0, 0.0, 0.0]))
+    sft_g5.apply_method(base, "full", argparse.Namespace())
+
+    foreach_norm = torch._foreach_norm
+    norm_calls = []
+
+    def record_norm(grads, order):
+        norm_calls.append((len(grads), order))
+        return foreach_norm(grads, order)
+
+    monkeypatch.setattr(torch, "_foreach_norm", record_norm)
+    original_guard = ho._active_muon_params
+
+    def cpu_stand_in(params, skip_zero):
+        grads = [(p, p.grad) for p in params if p.grad is not None]
+        for p, grad in grads:
+            p.grad = grad.as_subclass(_CudaGuardGrad)
+        try:
+            return original_guard(params, skip_zero)
+        finally:
+            for p, grad in grads:
+                p.grad = grad
+
+    monkeypatch.setattr(ho, "_active_muon_params", cpu_stand_in)
+    states = {}
+    lr, wd = 4e-3, 0.1
+    for guard in (True, False):
+        model = copy.deepcopy(base)
+        trainable = {name: p for name, p in model.named_parameters() if p.requires_grad}
+        wrapper = sft_g5.G5ForBench(model)
+        opt = ho.build_optimizer(model.named_parameters(), kind="hybrid_muon", muon_lr=lr,
+                                 muon_wd=wd, skip_zero_grad_muon=guard)
+        muon = dict(opt.named)["muon"]
+        # Emulate prior activity for expert 2. Expert 3 is a cold idle control.
+        warm = {n: torch.full_like(p, 0.25) for n, p in trainable.items() if ".experts.2." in n}
+        for name, old_buf in warm.items():
+            muon.state[trainable[name]]["buf"] = old_buf.clone()
+        model.start_expert_load()
+        logits = wrapper(ids, valid).logits
+        loss = torch.nn.functional.cross_entropy(logits[:, :-1].flatten(0, 1), ids[:, 1:].flatten())
+        loss.backward()
+        assert model.finish_expert_load() == [[16, 16, 0, 0]]
+        none = sorted(n for n, p in trainable.items() if p.grad is None)
+        zero = sorted(n for n, p in trainable.items() if p.grad is not None and not p.grad.count_nonzero())
+        assert none == ["mtp_head.weight"]  # SFT calls the next-token head only.
+        assert zero == [f"blocks.0.moe.experts.{i}.{proj}.weight"
+                        for i in (2, 3) for proj in ("down", "gate", "up")]
+        before = {n: p.detach().clone() for n, p in trainable.items()}
+        opt.step()
+        changed = {n for n, p in trainable.items() if not torch.equal(p, before[n])}
+        print(f"G5_GRAD_COVERAGE guard={'on' if guard else 'off'} trainable={len(trainable)} "
+              f"nonzero={len(trainable) - len(none) - len(zero)} none={json.dumps(none)} "
+              f"zero={json.dumps(zero)} updated={len(changed)}")
+        assert changed == set(trainable) - set(none) - (set(zero) if guard else set())
+        assert trainable[none[0]] not in muon.state
+        for name in zero:
+            p = trainable[name]
+            decayed = before[name] * (1.0 - lr * wd)
+            if guard:
+                assert torch.equal(p, before[name]), name
+                if name in warm:
+                    assert torch.equal(muon.state[p]["buf"], warm[name]), name
+                else:
+                    assert p not in muon.state, name
+            elif name in warm:
+                momentum = muon.param_groups[0]["momentum"]
+                assert torch.equal(muon.state[p]["buf"], warm[name].lerp(p.grad, 1.0 - momentum)), name
+                assert not torch.equal(p, decayed), name
+            else:
+                assert muon.state[p]["buf"].count_nonzero() == 0, name
+                assert torch.equal(p, decayed), name
+        states[guard] = trainable
+        assert norm_calls == [(sum(p.ndim == 2 and p.grad is not None for p in trainable.values()), 1.0)]
+
+    for name, on in states[True].items():
+        off = states[False][name]
+        if on.grad is None:
+            assert off.grad is None, name
+        else:
+            assert torch.equal(on.grad, off.grad), name
+        assert torch.equal(on, off) == (name not in zero), name
+    print(f"G5_GUARD_STEP CPU stand-in foreach_norm={norm_calls} expert_load=[16,16,0,0] "
+          "active_weights=bitwise_equal warm_idle=weights_and_momentum_preserved "
+          "cold_idle=weights_preserved_no_state")
 
 
 def _legacy_active(params: list[torch.Tensor], skip_zero: bool) -> list[torch.Tensor]:
@@ -119,7 +231,7 @@ def test_batched_zero_grad_guard_matches_legacy_across_edge_cases():
     assert l1_ids == {id(p) for p in want}
 
 
-def test_batched_guard_step_bitwise_equal_to_legacy_and_faster_on_cpu():
+def test_batched_guard_step_bitwise_equal_to_legacy():
     torch.manual_seed(7)
     base = [nn.Parameter(torch.randn(32, 64)) for _ in range(64)]
     a = [nn.Parameter(p.detach().clone()) for p in base]
@@ -176,11 +288,14 @@ def test_batched_guard_step_bitwise_equal_to_legacy_and_faster_on_cpu():
     assert [id(p) for p in old_res] == [id(p) for p in new_res]
     print(f"GUARD_TIMING device={dev.type} matrices=408 shape=256x512 steps=10 old_ms={old_ms:.3f} new_ms={new_ms:.3f} speedup={old_ms/new_ms:.2f}x")
 
-    # End-to-end Muon.step() timing on 408 DR2-scale matrices (272x[256,1024] + 136x[1024,256], bf16, 5 steps)
-    def _bench_e2e(use_legacy: bool) -> tuple[float, torch.Tensor]:
+    # Keep the expert count and aspect ratio for the CPU fallback, with smaller
+    # matrices so devices without BF16 matmul acceleration can run the test.
+    rows, cols = (16, 64) if dev.type == "cpu" else (256, 1024)
+
+    def _bench_e2e(use_legacy: bool) -> tuple[float, str]:
         torch.manual_seed(0)
-        ps = [nn.Parameter(torch.randn(256, 1024, dtype=torch.bfloat16, device=dev)) for _ in range(272)]
-        ps += [nn.Parameter(torch.randn(1024, 256, dtype=torch.bfloat16, device=dev)) for _ in range(136)]
+        ps = [nn.Parameter(torch.randn(rows, cols, dtype=torch.bfloat16, device=dev)) for _ in range(272)]
+        ps += [nn.Parameter(torch.randn(cols, rows, dtype=torch.bfloat16, device=dev)) for _ in range(136)]
         opt = ho.Muon(ps, lr=4e-3, weight_decay=0.1, skip_zero_grad=True)
         saved = ho._active_muon_params
         if use_legacy:
@@ -197,12 +312,16 @@ def test_batched_guard_step_bitwise_equal_to_legacy_and_faster_on_cpu():
             dt_ms = (time.perf_counter() - t_start) * 1000.0
         finally:
             ho._active_muon_params = saved
-        return dt_ms, ps[1].detach().cpu().clone()
+        digest = hashlib.sha256()
+        for p in ps:
+            digest.update(p.detach().cpu().view(torch.uint8).numpy())
+        return dt_ms, digest.hexdigest()
 
     e2e_old, w_old = _bench_e2e(True)
     e2e_new, w_new = _bench_e2e(False)
-    assert torch.equal(w_old, w_new)
-    print(f"E2E_MUON_STEP device={dev.type} matrices=408 steps=5 old_ms={e2e_old:.2f} new_ms={e2e_new:.2f} speedup={e2e_old/e2e_new:.2f}x")
+    assert w_old == w_new
+    print(f"E2E_MUON_STEP device={dev.type} matrices=408 shapes=272x{rows}x{cols}+136x{cols}x{rows} steps=5 "
+          f"old_ms={e2e_old:.2f} new_ms={e2e_new:.2f} speedup={e2e_old / e2e_new:.2f}x weights_sha256={w_new}")
 
 
 def test_muon_wd_ns_steps_and_differential_shared_lr_zero_extra_state():
@@ -294,6 +413,33 @@ def test_shared_muon_lr_refuses_zero_shared_matches():
     m = nn.Sequential(nn.Linear(8, 8, bias=False))
     with pytest.raises(ValueError, match="0 trainable shared-expert"):
         ho.build_optimizer(m.named_parameters(), kind="hybrid_muon", muon_lr=4e-3, shared_muon_lr=4e-4)
+
+
+def test_freeze_and_muon_lr_share_expert_classification(monkeypatch):
+    model = nn.ModuleDict({"lm": _TinyG5(layers=1)})
+    expert = model["lm"].blocks[0].moe.shared[0]
+    expert.gate.bias = nn.Parameter(torch.zeros_like(expert.gate.weight[:, 0]))
+    classify = ho.is_shared_expert_param
+    classified = []
+
+    def record_shared(name, **kwargs):
+        result = classify(name, **kwargs)
+        if result:
+            classified.append(name)
+        return result
+
+    monkeypatch.setattr(ho, "is_shared_expert_param", record_shared)
+    opt = ho.build_optimizer(model.named_parameters(), kind="hybrid_muon", shared_muon_lr=4e-4)
+    weights = {f"lm.blocks.0.moe.shared.0.{p}.weight" for p in ("gate", "up", "down")}
+    assert set(classified) == weights
+    slow_group = dict(opt.named)["muon"].param_groups[1]
+    assert {id(p) for p in slow_group["params"]} == {id(dict(model.named_parameters())[n]) for n in weights}
+    classified.clear()
+
+    sft_g5.apply_method(model, "full", argparse.Namespace(freeze_shared_experts=True))
+    expected = weights | {"lm.blocks.0.moe.shared.0.gate.bias"}
+    assert set(classified) == expected
+    assert {n for n, p in model.named_parameters() if not p.requires_grad} == expected | {"lm.blocks.0.moe.router.weight"}
 
 
 def test_sft_g5_full_targets_freeze_shared_and_resume_key_compat(tmp_path):

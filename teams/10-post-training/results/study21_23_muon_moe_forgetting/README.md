@@ -17,11 +17,12 @@ Following the V5 Muon-only decision (no AdamW for any V5 training stage at the p
 ## Production Code Changes Included in This PR
 
 - `teams/10-post-training/capstone/hybrid_optim.py`:
-  - Replaced per-parameter `int(torch.count_nonzero(p.grad))` host-device syncs in `Muon.step()` with `_active_muon_params(...)` (one batched transfer per accelerator via `torch._foreach_norm(..., 1.0)` on CUDA and `torch.stack([p.grad.any() ...]).tolist()` on other accelerators; direct `count_nonzero` on CPU where no host-device sync exists). Preserves exact bitwise parity across all edge cases (all-zero, subnormal, `+/-inf`, `NaN`, empty tensors, mixed dtypes).
+  - Replaced per-parameter `int(torch.count_nonzero(p.grad))` host-device syncs in `Muon.step()` with `_active_muon_params(...)`. CUDA batches `torch._foreach_norm(..., 1.0)` by device and dtype. Other accelerators batch `torch.stack([p.grad.any() ...]).tolist()` by device. CPU uses direct `count_nonzero`.
+  - With the guard enabled, Muon preserves both the weights and the existing momentum buffer of an idle matrix. It allocates no state for a matrix that has never been active. A `None` gradient always skips the update.
   - Added opt-in, zero-extra-state `muon_wd` (default `0.0`), `muon_ns_steps` (default `5`), and `shared_muon_lr` (default `None`, routed via a second `Muon` param group matching `blocks.*.moe.shared.*.(gate|up|down).weight`).
 - `teams/10-post-training/dt/mask.py`: Added anchored Team 5 target sets `g5_routed_mlp` and `g5_shared_mlp`.
 - `teams/10-post-training/capstone/sft_g5.py`: Added strictly opt-in CLI flags `--full-targets`, `--freeze-shared-experts`, `--muon-wd`, `--muon-ns-steps`, and `--shared-muon-lr`, while preserving exact legacy `resume_key()` digests when all new flags remain at their defaults.
-- `teams/10-post-training/capstone/test_muon_routed_controls.py`: Unit tests covering guard edge-case parity, bitwise step parity, matched before/after guard and end-to-end `Muon.step()` timings, zero-extra-state `muon_wd` / `muon_ns_steps` / `shared_muon_lr` (including exact 10:1 differential step check and state-dict resume parity), `apply_method`, and legacy `resume_key()` compatibility.
+- `teams/10-post-training/capstone/test_muon_routed_controls.py`: Unit tests covering guard edge-case parity, bitwise step parity, matched before/after guard and end-to-end `Muon.step()` timings, zero-extra-state `muon_wd` / `muon_ns_steps` / `shared_muon_lr` (including exact 10:1 differential step check and state-dict resume parity), `apply_method`, and legacy `resume_key()` compatibility. A one-step Team 5 CPU stand-in reports every trainable matrix with an absent or all-zero gradient and checks idle weight decay and momentum with the guard on and off.
 
 ## Pinned Inputs and Scope
 

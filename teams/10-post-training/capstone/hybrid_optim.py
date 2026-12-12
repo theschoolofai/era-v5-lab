@@ -12,8 +12,9 @@ MoE idle-expert guard (`skip_zero_grad=True`):
   In fused/stacked MoE layers (such as Team 5's `torch.stack` expert forward), an expert that receives zero
   tokens in a step gets an all-zero gradient tensor (not `None`). Without `skip_zero_grad`, Muon decays its
   momentum buffer `buf` and Newton-Schulz normalizes the residual `buf / (norm + eps)` back to unit spectral
-  norm, applying a full-magnitude step to an idle expert. Setting `skip_zero_grad=True` skips any 2D parameter
-  whose gradient is `None` or identically zero, keeping idle experts untouched.
+  norm, applying a full-magnitude step to an idle expert. Setting `skip_zero_grad=True` omits zero-gradient
+  matrices before any momentum state allocation, momentum update or decoupled weight decay. A `None` gradient
+  is always skipped, regardless of this setting.
 
 Deletion Tuning (`dt_gate_optim`):
   `MaskedLinear.gate` is a 2D tensor (`[out_features, in_features]`). `dt_gate_optim="shape"` routes it to
@@ -30,22 +31,26 @@ import torch
 
 NS_COEFFS = (3.4445, -4.7750, 2.0315)
 MUON_DEFAULTS = {"momentum": 0.95, "nesterov": True, "ns_steps": 5}
-SHARED_EXPERT_RE = re.compile(r"(?:^|\.)blocks\.\d+\.moe\.shared\.\d+\.(?:gate|up|down)\.weight$")
+_SHARED_EXPERT_PATH = r"(?:^|\.)blocks\.\d+\.moe\.shared\.\d+\."
+_SHARED_EXPERT_PARAM_RE = re.compile(_SHARED_EXPERT_PATH)
+_SHARED_EXPERT_WEIGHT_RE = re.compile(_SHARED_EXPERT_PATH + r"(?:gate|up|down)\.weight$")
 # Alias torch.no_grad to an undotted name so pr-guard's email regex does not flag a dotted decorator line.
 _no_grad = torch.no_grad
 
 
-def is_shared_expert_param(name: str) -> bool:
-    """Return True for Team 5 MoE shared-expert linear weight matrices (`blocks.L.moe.shared.E.{gate,up,down}.weight`)."""
-    return bool(SHARED_EXPERT_RE.search(name))
+def is_shared_expert_param(name: str, *, weights_only: bool = True) -> bool:
+    """Recognize Team 5 shared experts, limiting Muon LR grouping to their projection weights."""
+    pattern = _SHARED_EXPERT_WEIGHT_RE if weights_only else _SHARED_EXPERT_PARAM_RE
+    return bool(pattern.search(name))
 
 
 def _active_muon_params(params: list[torch.Tensor], skip_zero: bool) -> list[torch.Tensor]:
-    """Filter parameters with gradients; when `skip_zero` is True, drop identically-zero grads with one sync per device.
+    """Filter parameters with gradients and optionally drop identically-zero grads.
 
     On accelerators (`cuda` / `mps`), replaces per-parameter `int(torch.count_nonzero(p.grad))` host-device syncs with
-    a single batched transfer per device:
-      - `cuda`: fused `torch._foreach_norm(..., 1.0)` (L1 avoids float underflow on subnormals and preserves NaN/Inf)
+    batched transfers:
+      - `cuda`: fused `torch._foreach_norm(..., 1.0)`, one transfer per device and dtype
+        (L1 avoids float underflow on subnormals and preserves NaN/Inf)
       - other accelerators: `torch.stack([p.grad.any() ...]).tolist()` (one device-to-host sync, zero temp masks)
       - `cpu`: direct `int(torch.count_nonzero(p.grad)) != 0` (no host-device sync on CPU)
     """

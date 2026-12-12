@@ -159,7 +159,6 @@ class G5ForBench(nn.Module):
 
 def apply_method(lm: nn.Module, method: str, args) -> dict:
     if method == "full":
-        import re  # noqa: PLC0415
         import router as g10_router  # noqa: PLC0415  rl-loop/router.py
         train_router = bool(getattr(args, "train_router", False))
         full_targets = getattr(args, "full_targets", None)
@@ -187,9 +186,10 @@ def apply_method(lm: nn.Module, method: str, args) -> dict:
             frozen = [] if train_router else g10_router.freeze_router(lm)
         frozen_shared: list[str] = []
         if freeze_shared:
-            shared_re = re.compile(r"(?:^|\.)blocks\.\d+\.moe\.shared\.\d+\.")
+            import hybrid_optim as ho  # noqa: PLC0415  capstone/hybrid_optim.py
+
             for name, p in lm.named_parameters():
-                if shared_re.search(name):
+                if ho.is_shared_expert_param(name, weights_only=False):
                     p.requires_grad_(False)
                     frozen_shared.append(name)
             if not frozen_shared:
@@ -1547,7 +1547,7 @@ def parse_args(argv=None):
                    choices=sorted(k for k in dtmask.TARGET_SETS if k.startswith("g5_")),
                    help="full only: restrict trainable Linear matrices to a named G5 target set (e.g. g5_mlp or g5_routed_mlp)")
     p.add_argument("--freeze-shared-experts", action="store_true",
-                   help="full only: freeze MoE shared-expert projections (blocks.*.moe.shared.*)")
+                   help="full only: freeze every MoE shared-expert parameter (blocks.*.moe.shared.*)")
     p.add_argument("--log-routing", action="store_true",
                    help="record per-layer routing on the eval probe before and after training (default off)")
     p.add_argument("--routing-rows", type=int, default=8, help="eval rows (first by id) for --log-routing")
