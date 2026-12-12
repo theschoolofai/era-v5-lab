@@ -39,6 +39,7 @@ def test_every_emitted_cause_is_explained():
     found |= set(re.findall(r'"(loss_spike|nonfinite|hang_watchdog|saved_and_stopped|done|crash)"',
                             src("support", "simulation", "trainer", "train.py")))
     found |= {"crash", "crash_loop", "unknown_fatal"}            # queue/job_queue.py
+    found |= {"CapReached", "ShareOutOfBounds"}  # Team 05's trainer holds on Team 06's loader errors by name (#1872)
     assert found - set(reasons.CAUSES) == set()
 
 

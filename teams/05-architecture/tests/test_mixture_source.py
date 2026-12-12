@@ -161,6 +161,24 @@ class SkipTests(unittest.TestCase):
                 CheckpointProgress(NoSkip(), "identity", "run").add_skip(1)
 
 
+class LoaderErrorTests(unittest.TestCase):
+    """#1872: the loader errors that a retry raises again at the same batch, which the trainer holds on (exit 78)."""
+
+    def test_the_held_errors_are_team_6s_classes_and_each_has_a_cause(self):
+        team6, team7 = TEAM.parent / "06-performance", TEAM.parent / "07-infrastructure"
+        with patch.object(sys, "path", [str(team7), str(team6), *sys.path]):
+            from common.reasons import CAUSES
+            from dataio.mixture import loader as team6_loader
+            errors = mixture_source.loader_errors()
+        self.assertEqual(errors, (team6_loader.CapReached, team6_loader.ShareOutOfBounds))
+        for error in errors:  # the trainer's exit note names the class; Team 7's wrapper looks that name up
+            self.assertIn(error.__name__, CAUSES)
+
+    def test_without_team_6s_loader_nothing_is_added(self):
+        with patch.dict(sys.modules, {"dataio": None, "dataio.mixture": None}):
+            self.assertEqual(mixture_source.loader_errors(), ())
+
+
 class TrainerTests(unittest.TestCase):
     """The trainer on --mixture-config: a straight run and a stopped-and-resumed run give the same losses."""
 
