@@ -11,17 +11,30 @@ files. Counts and hashes only: no document text is printed.
       --sample-1pct <sample-1pct folder> --work <empty folder>
 """
 import argparse
+import glob
 import hashlib
 import json
+import os
 import sys
 import time
 from pathlib import Path
 
-from time_reply_timeout import sample_texts
-
 DICTIONARY_SHA256 = "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"
 V, EOS = 1_287_967, 130_822
 PACK = {"language": "hi", "script": "Deva", "domain": "indic", "lane": "indic"}
+
+
+def sample_texts(folder, rows):
+    import numpy as np
+    texts = []
+    for j in sorted(glob.glob(os.path.join(folder, "**", "shards", "*.json"), recursive=True)):
+        m = json.load(open(j, encoding="utf-8"))
+        d = os.path.dirname(j)
+        ids = np.fromfile(os.path.join(d, m["payload_uri"]), dtype="<u4")[256:]
+        idx = np.load(os.path.join(d, m["index_uri"]))
+        for s, e in zip(idx[:-1], idx[1:]):   # each document ends with its EOS: leave it out
+            texts.append(b"".join(rows[int(i)] for i in ids[s:e - 1]).decode("utf-8"))
+    return texts
 
 
 def main(argv=None):
