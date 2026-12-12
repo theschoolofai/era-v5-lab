@@ -46,7 +46,8 @@ docs/checkpoint_interval.md):
   a scorer run, so the Tier A and Tier B watchers never load two models at once. The scorer inherits the lock, so
   a watcher killed by SIGKILL (or out of memory) does not free the slot while its scorer still runs; on Linux the
   kernel also ends that scorer (PR_SET_PDEATHSIG). A restarted watcher keeps a result its killed predecessor's
-  scorer finished writing (``in_flight`` in the state), and scores the commit again otherwise.
+  scorer finished writing (``in_flight`` in the state: the same command, and the files it names unchanged), and
+  scores the commit again otherwise.
 - Each checkpoint loads under its own ClickHouse ``run_id``: ``<run>:<commit path>:<label>:<model_revision[:12]>``.
   ``load_jsonl.py`` deletes every row of a run_id before it inserts (its idempotent reload), so a shared run_id would
   delete the scores of other checkpoints, other tiers or another run with the same name.
@@ -129,6 +130,24 @@ def sha256_file(path: Path) -> str:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def named_files(args: list[str]) -> list[str]:
+    """The sha256 of every file the scorer arguments name (``--flag path`` or ``--flag=path``), in their order. Of a
+    folder only its own ``byte_table*`` files are read (the final dictionary's table; its byte_table.sha256 is
+    optional), so a Hugging Face cache costs nothing. A file that cannot be read is the scorer's to report."""
+    found = []
+    for arg in args:
+        value = arg.partition("=")[2] if arg.startswith("--") else arg
+        if not value:  # a flag alone: Path("") would be the current folder
+            continue
+        path = Path(value)
+        try:
+            files = sorted(path.glob("byte_table*")) if path.is_dir() else [path]
+            found += [f"{f.name} {sha256_file(f)}" for f in files if f.is_file()]
+        except OSError:
+            found.append(f"{arg} unreadable")
+    return found
 
 
 def tail(path: Path, n_bytes: int = 4096) -> str:
@@ -500,9 +519,10 @@ class Watcher:
         out = self.a.out_dir / f"{stem}.json"
         log_path = self.a.out_dir / "logs" / f"{stem}.log"
         argv = self.argv(commit, out)
-        command = hashlib.sha256("\0".join(argv).encode("utf-8")).hexdigest()[:16]
         waited = self.take_slot()  # first: a scorer left by a killed watcher holds the slot until it ends
         try:
+            # after the wait, so it is the files as they are now
+            command = hashlib.sha256("\0".join(argv + named_files(self.a.scorer_args)).encode("utf-8")).hexdigest()[:16]
             if rec.get("in_flight") == command and self.reuse(commit, rec, out, log_path):
                 return True
             if self.recommitted(commit):  # committed again while this commit waited for the slot (the other tier)
@@ -566,13 +586,13 @@ class Watcher:
 
     def reuse(self, commit: dict, rec: dict, out: Path, log_path: Path) -> bool:
         """The watcher was killed while its scorer ran, or after the scorer wrote the result and before the state
-        said so. The state still holds in_flight: the hash of that scorer's command line, saved after the old file was
-        deleted and before the scorer started. So a file is there only if that scorer (or one with the same command)
-        wrote it. run_lab_ckpt.py writes the file last, after its own check, and a cut-off write does not parse. A
-        file that parses, scores exactly this commit and names this commit's model_revision (the sha256 of its
-        MANIFEST.json) is kept instead of scoring the checkpoint again. Other files (no in_flight in the state, as
-        after the state file was deleted to score again, or another command) are never kept. A Team 5 run folder is
-        always scored again."""
+        said so. The state still holds in_flight: the hash of that scorer's command line and of the files it names
+        (named_files), saved after the old file was deleted and before the scorer started. So a file is there only if
+        that scorer (or one with the same command and files) wrote it. run_lab_ckpt.py writes the file last, after its
+        own check, and a cut-off write does not parse. A file that parses, scores exactly this commit and names this
+        commit's model_revision (the sha256 of its MANIFEST.json) is kept instead of scoring the checkpoint again.
+        Other files (no in_flight in the state, as after the state file was deleted to score again, another command or
+        a changed file) are never kept. A Team 5 run folder is always scored again."""
         if self.team5 or not out.exists():
             return False
         try:
