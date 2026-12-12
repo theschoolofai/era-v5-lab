@@ -5,6 +5,7 @@ import os
 
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 import argparse
+import collections
 import copy
 from contextlib import nullcontext
 import hashlib
@@ -15,6 +16,7 @@ from pathlib import Path
 import random
 import re
 import signal
+import statistics
 import sys
 import time
 from time import monotonic as checkpoint_clock
@@ -243,6 +245,45 @@ class NonfiniteTrainingError(ValueError):
     pass
 
 
+class LossSpikeError(ValueError):
+    """#1873: the training loss stayed far above its recent median (LossSpikeGuard). Held like a NaN: no save,
+    exit 78, cause `loss_spike` (Team 7's common/reasons.py, alert H-24)."""
+
+    cause = "loss_spike"
+
+
+class LossSpikeGuard:
+    """Team 7's loss-spike guard (ADR 0001 section 6; support/simulation/trainer/train.py), for this trainer (#1873).
+
+    A step loss above `ratio` x the median of the last `window` normal losses, once half the window is filled, is a
+    spike step; `steps` spike steps in a row raise LossSpikeError. Spike losses never enter the window. A change of
+    `regime` (TST's bag loss and the token loss are on different scales) empties the window. `ratio` 0 turns it off.
+    The window is not saved in checkpoints: after a restart the guard arms again once half the window is filled."""
+
+    def __init__(self, ratio=1.5, steps=3, window=100):
+        self.ratio, self.steps = ratio, steps
+        self.window = collections.deque(maxlen=window)
+        self.run = 0
+        self.regime = None
+
+    def check(self, step, loss, regime=None):
+        if not self.ratio:
+            return
+        if regime != self.regime:
+            self.window.clear()
+            self.run, self.regime = 0, regime
+        if len(self.window) >= self.window.maxlen // 2:
+            median = statistics.median(self.window)
+            if loss > self.ratio * median:
+                self.run += 1
+                if self.run >= self.steps:
+                    raise LossSpikeError(f"loss {loss:.4f} > {self.ratio} x median {median:.4f} for {self.run} "
+                                         f"steps at step {step}")
+                return
+        self.run = 0
+        self.window.append(loss)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in [
@@ -362,6 +403,13 @@ def main():
         help="Smoke checks only: omit large checkpoint output",
     )
     p.add_argument("--checkpoint-store", help="Team 7 shared checkpoint root (directory or s3:// URI)")
+    p.add_argument(
+        "--spike-ratio", type=float, default=1.5,
+        help="With --checkpoint-store (#1873, Team 7's guard): hold (exit 78, cause loss_spike) when the training "
+             "loss stays above this x its recent median for --spike-steps steps; 0 turns the guard off",
+    )
+    p.add_argument("--spike-steps", type=int, default=3, help="Spike steps in a row that hold the run")
+    p.add_argument("--spike-window", type=int, default=100, help="Recent normal losses the median is taken over")
     p.add_argument(
         "--checkpoint-interval-s", type=float,
         help="Wall-clock interval between saves (defaults to INTERVAL_S or 600)",
@@ -903,7 +951,14 @@ def main():
         done = [ck for ck in exposure.prepared() if ck != skip and int(re.search(r":step(\d+)\.a\d+$", ck).group(1)) <= checkpointer.last_commit_step]
         if done:
             exposure.confirm(done[-1])
-    checkpoint_errors = (NonfiniteTrainingError,)
+    checkpoint_errors = (NonfiniteTrainingError, LossSpikeError)
+    # #1873: Team 7's loss-spike guard, in the main-run mode only (a Team 7 checkpoint store). Runs without a store,
+    # such as learning-rate sweeps that are allowed to diverge, are not stopped by it.
+    spike_guard = None
+    if args.checkpoint_store and args.spike_ratio:
+        if args.spike_ratio < 1 or args.spike_steps < 1 or args.spike_window < 2:
+            p.error("--spike-ratio must be 0 (off) or at least 1, --spike-steps at least 1, --spike-window at least 2")
+        spike_guard = LossSpikeGuard(args.spike_ratio, args.spike_steps, args.spike_window)
     if args.checkpoint_store:
         try:
             from ckpt.ckpt import CheckpointError, Checkpointer
@@ -1417,6 +1472,9 @@ def main():
             )
             if args.consolidate_step_checks:
                 total, ntp_value, mtp_value = checked_step_losses(micro_losses, norm, model)
+            if spike_guard is not None:
+                # #1873: the guard reads this step's loss, already on the host, before the update and any save.
+                spike_guard.check(step, ntp_value, regime="tst" if tst_on else "tokens")
             # TSAI recipe (21 Nov): WSD scales both optimizers' peak rates; constant leaves them unchanged.
             scale = lr_scale(step, cfg["run"]["steps"], cfg["optim"])
             set_lr_scale(optimizer, scale)
@@ -1531,7 +1589,8 @@ def main():
             log(row)
             if stop_signal is not None:
                 break
-            if checkpoint_deadline is not None and step < steps and checkpoint_clock() >= checkpoint_deadline:
+            spiking = spike_guard is not None and spike_guard.run > 0   # #1873: never save in the middle of a spike
+            if checkpoint_deadline is not None and step < steps and not spiking and checkpoint_clock() >= checkpoint_deadline:
                 save_committed("interval")
                 checkpoint_deadline = checkpoint_clock() + args.checkpoint_interval_s
         if watchdog is not None:
@@ -1648,7 +1707,7 @@ def main():
             exposure.fail_quietly(error)   # V7-PK-004: an open hold is charged, the lineage returns to the last checkpoint
         if checkpointer is None:
             raise
-        checkpoint_exit(EXIT_FATAL, type(error).__name__, str(error))
+        checkpoint_exit(EXIT_FATAL, getattr(error, "cause", type(error).__name__), str(error))
     except BaseException as error:
         if exposure is not None:
             try:
