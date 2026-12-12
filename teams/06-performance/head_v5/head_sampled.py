@@ -115,39 +115,80 @@ def init_sparse_state(head):
     head.tok_u.requires_grad_(False); head.unigram.requires_grad_(False)
 
 
+def sparse_state_dict(head):
+    """Sparse optimizer moments and row counters (#1888). Not in nn.Module state_dict (persistent=False)."""
+    return {
+        "_v_tu": head._v_tu.detach().clone(),
+        "_v_un": head._v_un.detach().clone(),
+        "_n_row": head._n_row.detach().clone(),
+    }
+
+
+def load_sparse_state_dict(head, state):
+    """Restore the three sparse buffers from sparse_state_dict (or an equivalent mapping)."""
+    head._v_tu.copy_(state["_v_tu"])
+    head._v_un.copy_(state["_v_un"])
+    head._n_row.copy_(state["_n_row"])
+
+
 @torch.no_grad()
 def sparse_apply(head, lr, beta2=0.95, eps=1e-8, clip=1.0):
-    """lazy row-wise update of the touched rows of tok_u and unigram from the pending gradients (call right after the optimizer step)."""
+    """One lazy row-wise update per optimizer step from all pending microbatch grads (#1888).
+
+    Pending entries are merged per row (active grads summed) so accumulation does not apply the RMS step twice
+    on a shared row. Call once after the optimizer step for the full accumulation window.
+    """
+    entries = []
     for pending in head._pending:
         if len(pending) == 3:  # sampled_ce_sparse: every sampled/target row is active.
             U, tu, un = pending
-            active = torch.ones_like(U, dtype=torch.bool)
+            active = torch.ones(U.shape[0], dtype=torch.bool, device=U.device)
         else:
             U, tu, un, active = pending
-        if tu.grad is None: continue
-        count = head._n_row[U].to(torch.float32) + active.to(torch.float32)
-        bc = 1.0 - beta2 ** count
-        safe_bc = torch.where(active, bc, torch.ones_like(bc))
-
-        g = tu.grad
-        old_v_tu = head._v_tu[U]
-        new_v_tu = beta2 * old_v_tu + (1 - beta2) * (g * g).mean(1)
-        new_v_tu = torch.where(active, new_v_tu, old_v_tu)
-        old_tu = head.tok_u.data[U]
-        next_tu = old_tu - (lr * g / ((new_v_tu / safe_bc).sqrt()[:, None] + eps)).to(old_tu.dtype)
-        head.tok_u.data[U] = torch.where(active[:, None], next_tu, old_tu)
-        head._v_tu[U] = new_v_tu
-
-        gu = un.grad
-        old_v_un = head._v_un[U]
-        new_v_un = beta2 * old_v_un + (1 - beta2) * gu * gu
-        new_v_un = torch.where(active, new_v_un, old_v_un)
-        old_un = head.unigram.data[U]
-        next_un = old_un - (lr * gu / ((new_v_un / safe_bc).sqrt() + eps)).to(old_un.dtype)
-        head.unigram.data[U] = torch.where(active, next_un, old_un)
-        head._v_un[U] = new_v_un
-        head._n_row[U] = count.to(head._n_row.dtype)
+        if tu.grad is None:
+            continue
+        entries.append((U, tu.grad, un.grad, active))
     head._pending = []
+    if not entries:
+        return
+
+    all_U = torch.unique(torch.cat([e[0] for e in entries]))
+    width = entries[0][1].shape[1]
+    g_tu = torch.zeros(all_U.shape[0], width, device=all_U.device, dtype=entries[0][1].dtype)
+    g_un = torch.zeros(all_U.shape[0], device=all_U.device, dtype=entries[0][2].dtype)
+    active_any = torch.zeros(all_U.shape[0], dtype=torch.bool, device=all_U.device)
+    for U, gt, gu, active in entries:
+        idx = torch.searchsorted(all_U, U)
+        if active.any():
+            aidx = idx[active]
+            g_tu.index_add_(0, aidx, gt[active])
+            g_un.index_add_(0, aidx, gu[active])
+            active_any[aidx] = True
+
+    U = all_U
+    active = active_any
+    count = head._n_row[U].to(torch.float32) + active.to(torch.float32)
+    bc = 1.0 - beta2 ** count
+    safe_bc = torch.where(active, bc, torch.ones_like(bc))
+
+    g = g_tu
+    old_v_tu = head._v_tu[U]
+    new_v_tu = beta2 * old_v_tu + (1 - beta2) * (g * g).mean(1)
+    new_v_tu = torch.where(active, new_v_tu, old_v_tu)
+    old_tu = head.tok_u.data[U]
+    next_tu = old_tu - (lr * g / ((new_v_tu / safe_bc).sqrt()[:, None] + eps)).to(old_tu.dtype)
+    head.tok_u.data[U] = torch.where(active[:, None], next_tu, old_tu)
+    head._v_tu[U] = new_v_tu
+
+    gu = g_un
+    old_v_un = head._v_un[U]
+    new_v_un = beta2 * old_v_un + (1 - beta2) * gu * gu
+    new_v_un = torch.where(active, new_v_un, old_v_un)
+    old_un = head.unigram.data[U]
+    next_un = old_un - (lr * gu / ((new_v_un / safe_bc).sqrt() + eps)).to(old_un.dtype)
+    head.unigram.data[U] = torch.where(active, next_un, old_un)
+    head._v_un[U] = new_v_un
+    head._n_row[U] = count.to(head._n_row.dtype)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------

@@ -322,6 +322,22 @@ class GPT(nn.Module):
         head_bytes: (rows [V, <=32] uint8, lengths [V]) for head_mode='kas_v2'; default is G4's frozen p1536 table."""
         super().__init__()
         self.cfg = cfg
+        # Issue #1886: default ke2 and kas_v2 tables use different tokenizer pins (legacy Brahmic vs p1536).
+        if cfg.embedding == "ke2" and cfg.head_mode == "kas_v2":
+            from dataio.tokenizer import SHA256 as KE2_DEFAULT_PIN
+            from models.kas_v2 import TOKENIZER_SHA as KAS_PIN
+            if (token_bytes is None) ^ (head_bytes is None):
+                raise ValueError(
+                    "embedding=ke2 + head_mode=kas_v2: pass both token_bytes and head_bytes for the same "
+                    "tokenizer/byte-table pin (or neither only when the defaults share a pin)"
+                )
+            if token_bytes is None and head_bytes is None and KE2_DEFAULT_PIN != KAS_PIN:
+                raise ValueError(
+                    "embedding=ke2 + head_mode=kas_v2 need a shared tokenizer/byte-table pin; "
+                    f"ke2 default is {KE2_DEFAULT_PIN[:8]}…, kas_v2 is {KAS_PIN[:8]}… (p1536). "
+                    "Pass matching token_bytes and head_bytes, or do not pair these defaults. "
+                    "Legacy ke2-only and kas_v2-only benches are unchanged (#1886)."
+                )
         d = cfg.n_embd
         if cfg.embedding == "ke1":
             if token_bytes is None:
