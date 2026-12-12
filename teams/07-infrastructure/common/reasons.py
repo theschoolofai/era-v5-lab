@@ -146,6 +146,21 @@ CAUSES = {
         meaning="Every committed checkpoint failed its checks, or the requested step does not exist.",
         auto="restore refused", you_do="python ckpt/ckpt.py list/verify --run <run>; check S3 and CK-04/CK-05",
         alert="CK-06"),
+    "CapReached": dict(
+        title="data cap reached: held", severity="high",
+        meaning="Team 06's mixture loader stopped: the next batch would read a pack or dataset past its cap "
+                "(caps.max_source_passes or max_dataset_epochs). A retry stops at the same batch (#1872).",
+        auto="no checkpoint written for that batch; job held",
+        you_do="if the run should go on, raise the cap or fix the mixture config (a resume with other caps needs "
+               "caps.allow_change_on_resume: true), then `scontrol release <id>`; tell Teams 05 and 06",
+        alert="Q-02"),
+    "ShareOutOfBounds": dict(
+        title="batch mix out of bounds: held", severity="high",
+        meaning="A batch's lane or always-on share is outside its per-batch bound, and the mixture config says "
+                "bounds.on_violation: error. A retry builds the same batch (#1872).",
+        auto="no checkpoint written for that batch; job held",
+        you_do="fix the mixture config's bounds or weights, then `scontrol release <id>`; tell Teams 05 and 06",
+        alert="Q-02"),
     # checkpoint and restore events
     "nvme_full": dict(
         title="save skipped: disk full", severity="high",

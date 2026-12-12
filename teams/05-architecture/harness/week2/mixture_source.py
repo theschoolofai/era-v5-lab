@@ -34,6 +34,19 @@ def load_loader(config_path, dp_rank=0, dp_world=1):
     return MixtureLoader(str(config_path), dp_rank=dp_rank, dp_world=dp_world)
 
 
+def loader_errors():
+    """Team 6's loader errors that a retry would raise again at the same batch (#1872): `CapReached` (the next batch
+    would read past a cap) and `ShareOutOfBounds` (a batch share is out of bounds, `on_violation: error`). The trainer
+    stops on them with a hold (exit 78) and an exit note, not a crash that Team 7's job wrapper retries.
+
+    Empty when Team 6's loader cannot be imported: then no batch comes from it, so neither error can be raised."""
+    try:
+        from dataio.mixture import CapReached, ShareOutOfBounds
+    except ImportError:
+        return ()
+    return (CapReached, ShareOutOfBounds)
+
+
 def data_parallel(environ=None):
     """(rank, world) from torchrun's RANK and WORLD_SIZE (1 process when unset). Pure data parallelism: the
     data-parallel rank is the global rank (Team 6's loader wants the DP rank, loader.py note 6)."""

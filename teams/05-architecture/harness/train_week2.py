@@ -914,6 +914,9 @@ def main():
             p.error("Add teams/07-infrastructure to PYTHONPATH to use Team 7 checkpoints")
 
         checkpoint_errors += (CheckpointError,)
+        # #1872: a loader error (cap reached, share out of bounds) fails the same way on a retry, so it is held with
+        # an exit note (78) like a NaN, not left to exit 1, which Team 7's wrapper retries as a crash.
+        checkpoint_errors += mixture_source.loader_errors()
         probe_x, probe_y, _ = val.batch([0], device)
 
         @torch.no_grad()
