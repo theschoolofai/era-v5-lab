@@ -672,6 +672,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
     header = np.fromfile(bin_path, dtype="<i4", count=HEADER_BYTES // 4)
     n, tok_sha = meta.num_rows, ctx["tok_sha"]
     assert header_sha(header) == tok_sha and not header[SHA_SLOTS.stop:].any(), "the header's tokenizer sha256 (slots 3-10)"
+    pin_name = "the dictionary_sha256" if ctx["dictionary"] else "the tokenizer's sha256"   # outside the f-string: Python 3.11 parses it
     lines = [f"# Shard `{shard_id}`\n\n",
              f"Written by `shard_writer.py` from `{part_path}`, after `clean.py`, "
              + ((f"MinHash dedup disabled by decision for this run ({provenance.MINHASH_DISABLED}; streaming; {info['counts']['cleaned']:,} docs cleaned)"
@@ -695,7 +696,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
              "| file | bytes | sha256 |\n|---|---:|---|\n",
              *(f"| `{p.name}` | {p.stat().st_size:,} | `{(payload_sha if p == bin_path else sha(p))[:16]}…` |\n" for p in (bin_path, idx_path, meta_path, pipeline, report)),
              f"\n## `{bin_path.name}`\n\n- header, {HEADER_BYTES:,} bytes = 256 little-endian int32: `{header[0]}` (magic), "
-             f"`{header[1]}` (version), `{header[2]:,}` (token count), {'the dictionary_sha256' if ctx['dictionary'] else "the tokenizer's sha256"} `{tok_sha[:12]}…` "
+             f"`{header[1]}` (version), `{header[2]:,}` (token count), {pin_name} `{tok_sha[:12]}…` "
              f"(slots {SHA_SLOTS.start}-{SHA_SLOTS.stop - 1}), then zeros\n"
              f"- then {token_count:,} little-endian uint32 token IDs; every doc ends with {ctx['spec'].eos_id}, and no other special id occurs\n"
              f"- tokens per character: median {np.median(tpc):.3f}, max {tpc.max():.3f}\n\n",
