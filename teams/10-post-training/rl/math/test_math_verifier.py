@@ -8,7 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from math_verifier import parse_number  # noqa: E402
+from math_verifier import parse_number, prepare, score  # noqa: E402
 
 F = Fraction
 
@@ -75,3 +75,24 @@ def test_empty_is_none():
 
 def test_garbage_is_none():
     assert parse_number("hello") is None
+
+
+def _task():
+    return prepare({"answer_type": "number"}, ["-3"], ["-2"])
+
+
+def test_single_correct_answer_scores_one():
+    assert score(_task(), "<answer>-3</answer>")["reward"] == 1
+    assert score(_task(), "<answer>-3</answer> and again <answer>-3.0</answer>")["reward"] == 1   # same number twice
+
+
+def test_unparseable_extra_answer_is_a_hedge():
+    """A correct answer plus an extra tag that is not a number scores 0, like two different numbers."""
+    for completion in ("<answer>-3</answer><answer>three</answer>",
+                       "<answer>-3</answer><answer>-2 or -3</answer>",
+                       "<answer>-2 or -3</answer><answer>-3</answer>"):
+        r = score(_task(), completion)
+        assert r["reward"] == 0 and r["reason"] == "an answer tag does not hold a number", (completion, r)
+    assert score(_task(), "<answer>-3</answer><answer>-2</answer>")["reason"] == "more than one distinct answer"
+    assert score(_task(), "<answer>three</answer>")["reason"] == "no parseable number in the answer"
+
