@@ -894,12 +894,13 @@ def main():
         manifest["data_load_seconds"] = data_load_seconds
     checkpointer = None
 
-    def reconcile_exposure():
+    def reconcile_exposure(skip=None):
         """V8-PK-003 (SHARED-FILE change): a prepared ledger checkpoint becomes the accepted parent only once its model commit is confirmed by the
-        checkpointer (last_commit_step reached its step). A save that never committed stays prepared until abandon() or the failure path."""
+        checkpointer (last_commit_step reached its step). A save that never committed stays prepared until abandon() or the failure path.
+        `skip` is the reference of a snapshot that just failed: it is never confirmed here."""
         if exposure is None or checkpointer is None or checkpointer.last_commit_step is None:
             return
-        done = [ck for ck in exposure.prepared() if int(re.search(r":step(\d+)\.a\d+$", ck).group(1)) <= checkpointer.last_commit_step]
+        done = [ck for ck in exposure.prepared() if ck != skip and int(re.search(r":step(\d+)\.a\d+$", ck).group(1)) <= checkpointer.last_commit_step]
         if done:
             exposure.confirm(done[-1])
     checkpoint_errors = (NonfiniteTrainingError,)
@@ -1149,6 +1150,7 @@ def main():
         reconcile_exposure()       # an earlier asynchronous save may have committed by now
         if exposure is not None:   # V7-PK-004: the ledger checkpoint is named in the saved state; V8-PK-003: it is only PREPARED until the commit is confirmed
             exposure.checkpoint(f"step{completed}")
+            current_ref = exposure.prepared()[-1]
             progress.history["exposure"] = exposure.state()
         saved = False
         raised = True
@@ -1159,7 +1161,18 @@ def main():
             raised = False
         finally:
             if exposure is not None and raised:
-                exposure.abandon()   # the save raised: it is not the parent, the frontier returns to the last confirmed model
+                # V10-PK-003: the save raised, so this snapshot is not the parent. An earlier upload may have committed while the save joined it:
+                # that commit is confirmed now. Earlier references whose outcome is not known yet stay pending. The trainer's failure path
+                # (reconcile, then fail) decides them and returns the frontier to the last confirmed model. An accounting error here is
+                # attached to the error that is propagating and never replaces it.
+                original = sys.exc_info()[1]
+                try:
+                    reconcile_exposure(skip=current_ref)
+                except Exception as accounting:  # noqa: BLE001
+                    if original is not None:
+                        original.exposure_reconcile_error = accounting
+                        if hasattr(original, "add_note"):
+                            original.add_note(f"the exposure reconciliation also failed: {accounting!r}")
             # V9-PK-002: a save that RETURNED false (skipped, e.g. local disk short) does not restore the model: training continues from the updates
             # already applied. Its prepared ledger checkpoint stays in the chain, so the next successful save names a lineage that holds those
             # events; the unconfirmed one is never the durable parent. A terminal failure still abandons (final commit failed, exception path).

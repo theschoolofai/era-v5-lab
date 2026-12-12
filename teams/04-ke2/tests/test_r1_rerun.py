@@ -25,13 +25,24 @@ STAGES = TEAM / "results/timing/r1_rerun/stages_used.json"
 P1536 = TEAM / "results/tables/p1536-s0/raw_table_P32.npz"  # #1329's byte table
 # the three values #1329 used; a test value here, never a default of the code
 REST = {"lattn_heads": 1, "kegram_n": 3, "hash_slots": 0}
-FULL = {"width": 4096, "seq_len": 4096, "rows": 1, "layers": 24, **REST}
+# Made-up shape values. The R1 stage values stay in results/timing, which the public repository leaves out (TSAI on #1760),
+# so a test that needs them reads them from the committed records, and skips where they are absent.
+FULL = {"width": 96, "seq_len": 40, "rows": 1, "layers": 6, **REST}
+
+
+needs_timing = pytest.mark.skipif(
+    not STAGES.exists(), reason="results/timing stays out of the public repository (TSAI on #1760)"
+)
+
+
+def committed_stages() -> list[dict]:
+    return json.loads(STAGES.read_text(encoding="utf-8"))["stages"]
 
 
 def test_set_alone_makes_one_stage():
-    (st,) = r1_rerun.stages_from(None, {"width": "4096", "seq_len": "8192", "rows": "1", "layers": "24", "lattn_heads": "2",
+    (st,) = r1_rerun.stages_from(None, {"width": "96", "seq_len": "72", "rows": "1", "layers": "6", "lattn_heads": "2",
                                         "kegram_n": "3", "hash_slots": "0"})
-    assert st == {"name": "set", "width": 4096, "seq_len": 8192, "rows": 1, "layers": 24, "lattn_heads": 2, "kegram_n": 3,
+    assert st == {"name": "set", "width": 96, "seq_len": 72, "rows": 1, "layers": 6, "lattn_heads": 2, "kegram_n": 3,
                   "hash_slots": 0}
 
 
@@ -57,24 +68,24 @@ def test_the_other_spellings_of_the_keys_are_taken(given):
 
 def test_set_overrides_every_stage_of_the_list(tmp_path):
     f = tmp_path / "stages.json"
-    f.write_text(json.dumps([{"name": "a", **FULL}, {"name": "b", **FULL, "width": 2048, "seq_len": 2048, "rows": 4, "layers": 16}]))
+    f.write_text(json.dumps([{"name": "a", **FULL}, {"name": "b", **FULL, "width": 64, "seq_len": 24, "rows": 4, "layers": 3}]))
     a, b = r1_rerun.stages_from(f, {"seq": "1024", "lattn_heads": "2"})
     assert (a["seq_len"], b["seq_len"], a["lattn_heads"], b["lattn_heads"]) == (1024, 1024, 2, 2)
-    assert (a["width"], b["width"]) == (4096, 2048)
+    assert (a["width"], b["width"]) == (96, 64)
 
 
+@needs_timing
 def test_the_committed_stage_list_reads_and_gives_every_value():
-    raw = json.loads(STAGES.read_text(encoding="utf-8"))["stages"]
+    raw = committed_stages()
     assert all(set(s) == {"name", *r1_rerun.REQUIRED} for s in raw), "each stage names all seven values"
-    stages = r1_rerun.stages_from(STAGES, {})
-    assert [s["name"] for s in stages] == ["s4096", "s8192", "w2048_s2048_r4"]
-    assert stages[0] == {"name": "s4096", **FULL}
+    assert len(raw) == 3 and len({s["name"] for s in raw}) == 3
+    assert r1_rerun.stages_from(STAGES, {}) == raw, "every stage as committed: its name and its seven values"
 
 
 @pytest.mark.parametrize("stage, message", [
-    ({"width": 4096, "seq_len": 4096, "rows": 1}, "no value for layers, lattn_heads, kegram_n, hash_slots "),
+    ({"width": 96, "seq_len": 40, "rows": 1}, "no value for layers, lattn_heads, kegram_n, hash_slots "),
     ({**FULL, "widht": 8}, "unknown key 'widht'"),
-    ({**FULL, "d_model": 2048}, "width is given twice"),
+    ({**FULL, "d_model": 64}, "width is given twice"),
     ({**FULL, "width": 40.5}, "not a whole number"),
     ({**FULL, "width": True}, "not a whole number"),
     ({**FULL, "width": "-8"}, "not a whole number"),
@@ -103,15 +114,18 @@ def test_repeated_stage_names_and_empty_lists_are_refused(tmp_path):
         r1_rerun.stages_from(None, {})
 
 
+@needs_timing
 def test_the_fp32_config_is_1329s_with_the_stage_shape_and_the_tables_size():
-    committed = json.loads((TEAM / "results/timing/provisional/w4096_s4096_b1.json").read_text(encoding="utf-8"))
+    first = r1_rerun.stages_from(STAGES, {})[0]  # the committed list's first stage is #1329's shape (the list's note)
+    record = TEAM / "results/timing/provisional" / f"w{first['width']}_s{first['seq_len']}_b{first['rows']}.json"
+    committed = json.loads(record.read_text(encoding="utf-8"))  # #1329's config record, named by its shape
     table = r1_rerun.read_table(P1536)
     assert (table["vocab_size"], table["max_token_bytes"]) == (131072, 32)
     assert (table["file_sha256"][:8], table["table_sha256"][:8]) == ("e19a6cae", "21072027")
-    assert r1_rerun.arch_config(r1_rerun.normalise(FULL, {}, 0), table) == committed
-    other = r1_rerun.arch_config(r1_rerun.normalise({**FULL, "width": 2048, "seq_len": 2048, "rows": 4, "layers": 16,
+    assert r1_rerun.arch_config(first, table) == committed
+    other = r1_rerun.arch_config(r1_rerun.normalise({**FULL, "width": 64, "seq_len": 24, "rows": 4, "layers": 3,
                                                      "hash_slots": 7}, {}, 0), table)
-    assert (other["model_width"], other["sequence_length"], other["batch_size"], other["n_layers"], other["hash_slots"]) == (2048, 2048, 4, 16, 7)
+    assert (other["model_width"], other["sequence_length"], other["batch_size"], other["n_layers"], other["hash_slots"]) == (64, 24, 4, 3, 7)
 
 
 def test_the_byte_tables_rows_set_vocab_size_and_max_token_bytes(tmp_path):
@@ -235,6 +249,7 @@ def test_an_out_of_memory_timer_is_recorded_and_the_others_still_run(tmp_path, m
     assert "content sha256 none; 10 rows of 16 bytes" in md
 
 
+@needs_timing
 def test_main_prints_the_values_used_and_writes_the_report(tmp_path, monkeypatch, capsys):
     pytest.importorskip("torch")
     monkeypatch.setattr(subprocess, "run", fake_timers())
@@ -244,7 +259,9 @@ def test_main_prints_the_values_used_and_writes_the_report(tmp_path, monkeypatch
                           "--byte-table", str(P1536), "--set", "layers=4", "--warmup", "1", "--steps", "2"])
     assert code == 0
     printed = capsys.readouterr().out
-    assert "name=s8192, width=4096, seq_len=8192, rows=1, layers=4, lattn_heads=1, kegram_n=3, hash_slots=0" in printed
+    used = [{**s, "layers": 4} for s in committed_stages()]  # the committed stages, with --set layers=4
+    for v in used:
+        assert ", ".join(f"{k}={v[k]}" for k in ("name", *r1_rerun.REQUIRED)) in printed, v["name"]
     assert "timer settings: warmup=1, steps=2; byte table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz (131,072 x 32)" in printed
     report = json.loads((tmp_path / "out/r1_rerun.json").read_text(encoding="utf-8"))
     assert [s["shape"]["layers"] for s in report["stages"]] == [4, 4, 4]
@@ -254,7 +271,8 @@ def test_main_prints_the_values_used_and_writes_the_report(tmp_path, monkeypatch
     assert report["byte_table"]["path"] == "teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz"
     assert (report["byte_table"]["file_sha256"][:8], report["fixed_config"]) == ("e19a6cae", r1_rerun.FIXED_CONFIG)
     md = (tmp_path / "out/r1_rerun.md").read_text(encoding="utf-8")
-    assert "| w2048_s2048_r4 | 2048 | 2048 | 4 | 4 | 1 | 3 | 0 |" in md
+    for v in used:
+        assert "| " + " | ".join(str(v[k]) for k in ("name", *r1_rerun.REQUIRED)) + " |" in md, v["name"]
     assert ("Byte table: teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz (file sha256 e19a6cae, content sha256 "
             "21072027; 131,072 rows of 32 bytes).") in md
     assert 'Fixed settings, the same for every stage (not stage values): kegram_layers [1], kegram_join "pre_spread", ' \

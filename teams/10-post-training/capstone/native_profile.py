@@ -86,7 +86,14 @@ def validate_workload(w, raw: dict) -> str:
     return workload_digest(w)
 
 
-NONSEMANTIC_TRAIN = ("state_dir", "out_dir", "verbose", "deadline_unix", "sampler")   # where outputs go and when the launch ends; the decoder (train.sampler) is bound by decoder_from_config, not hashed
+NONSEMANTIC_TRAIN = ("state_dir", "out_dir", "verbose", "deadline_unix", "sampler", "save_trainable")   # where outputs go and when the launch ends; the decoder (train.sampler) is bound by decoder_from_config, not hashed
+# V10-PT-003: the only locations that may be left out of the semantic config, by exact position. Each is either an output location or a path whose content
+# is identified by another field the identity keeps (the checkpoint, the cohort, the table, tokenizer, template, dictionary and encoder hashes).
+# A key that merely ends in "path" or "dir" is NOT left out: moving it changes the work until the schema names it here.
+NONSEMANTIC_RUN = (("out_dir",), ("model", "adapter_config"), ("model", "init_state"), ("model", "init_state_sha256"), ("task", "tasks"), ("task", "train_ids"),
+                   ("task", "heldout_ids"), ("train", "keep_zero", "path"))
+NONSEMANTIC_ADAPTER = (("g5", "root"), ("run_folder", "path"), ("ke2", "table"), ("ke2", "duplicate_rows"), ("tokenizer", "path"), ("tokenizer", "chat_template"),
+                       ("native", "dictionary_dir"), ("native", "encoder"))
 STOP_KEYS = ("max_new", "temperature", "top_p", "top_k", "stop", "stop_tokens", "eos")
 SCHEDULE_KEYS = ("steps", "ppo_epochs", "prompts_per_step", "k", "lr", "algo", "kl_coef", "clip_eps", "grad_clip", "warmup", "weight_decay", "seed")
 
@@ -107,13 +114,17 @@ def _file_sha(path) -> str:
     return h.hexdigest()
 
 
-def _scrub_paths(obj):
-    """The same config with every where-it-lives key removed (paths and directories): identity is content, not location."""
+def _scrub_known(obj, known, here=()):
+    """The same config without the fields the schema names in `known` (exact key positions). Nothing is dropped by what its key looks like."""
     if isinstance(obj, dict):
-        return {k: _scrub_paths(v) for k, v in obj.items() if not (k.endswith("path") or k.endswith("dir") or k.endswith("_dir") or k.endswith("_file") or k == "root")}
+        return {k: _scrub_known(v, known, here + (k,)) for k, v in obj.items() if here + (k,) not in known}
     if isinstance(obj, list):
-        return [_scrub_paths(v) for v in obj]
+        return [_scrub_known(v, known, here) for v in obj]
     return obj
+
+
+def _scrub_adapter(obj):
+    return _scrub_known(obj, NONSEMANTIC_ADAPTER)
 
 
 def _load_adapter(path):
@@ -191,69 +202,153 @@ def _template_identity(team_root: Path) -> str:
     return h.hexdigest()
 
 
-def derive_run_identity(out, cfg: dict, pins: dict, pool, prompt_tokens: int, thresholds, declaration: dict | None = None,
-                        team_root: Path | None = None) -> dict:
-    """The workload identity of ONE run from its own artifacts: checkpoint content, dictionary and encoder pins, template code, the ordered task cohort
-    with its prompt content, the verifier and stop protocol, the update schedule and the full semantic config (everything except the allowlisted
-    performance controls and output locations). An operator declaration, when given, is only verified against it; any field that differs refuses.
-    Returns {workload, labels, artifacts}."""
+def _selected_model(cfg: dict) -> dict:
+    """The model the run's own adapter configuration selects, read from the run folder it names: the dimensions and the vocabularies that were trained,
+    not a lab default. A missing adapter configuration, manifest or dimension refuses (V10-PT-003)."""
+    adapter = (cfg.get("model") or {}).get("adapter_config")
+    ac = _load_adapter(adapter)
+    if not isinstance(ac, dict) or not isinstance(ac.get("run_folder"), dict) or not ac["run_folder"].get("path"):
+        raise ProfileError("the run's adapter configuration is missing or names no run_folder: the selected model's dimensions cannot be established")
+    rf = ac["run_folder"]
+    manifest = Path(rf["path"]) / "manifest.json"
+    if not manifest.is_file():
+        raise ProfileError(f"the selected run folder has no manifest.json ({manifest}): the model dimensions cannot be established")
+    if rf.get("manifest_sha256") is not None and rf["manifest_sha256"] != _file_sha(manifest):
+        raise ProfileError("the selected run folder's manifest.json is not the one its adapter configuration recorded")
+    try:
+        model = json.loads(manifest.read_text(encoding="utf-8"))["config"]["model"]
+    except (ValueError, KeyError, TypeError) as e:
+        raise ProfileError(f"the selected run folder's manifest.json has no config.model ({type(e).__name__})") from None
+    keys = ("n_layer", "n_embd", "n_head", "n_kv_head", "block_size", "ke_max_pos", "vocab_size", "moe")
+    absent = [k for k in keys if k not in model]
+    if absent:
+        raise ProfileError(f"the selected model manifest lacks {', '.join(absent)}")
+    valid = (ac.get("native") or {}).get("valid_vocab_size", (ac.get("ke2") or {}).get("vocab_size"))
+    need_count("valid_vocab_size of the selected adapter configuration", valid)
+    return {"model": {k: model[k] for k in keys if k != "vocab_size"}, "valid_vocab_size": valid, "head_vocab_size": model["vocab_size"],
+            "context": model["block_size"]}
+
+
+def _derive_core(cfg: dict, pins: dict, prompt_tokens: int, team_root: Path | None = None) -> dict:
+    """The workload of ONE run from its own artifacts, without the quality thresholds (policy, added where the profile is collected): checkpoint content,
+    dictionary and encoder pins, template code, the ordered task cohort with its prompt content, the verifier and stop protocol, the update schedule,
+    the selected model and the full semantic config (everything except the allowlisted performance controls and the schema-known locations)."""
     team_root = Path(team_root) if team_root else Path(__file__).resolve().parents[1]
     train = dict(cfg.get("train") or {})
     task = cfg.get("task") or {}
     for k in ("dictionary_sha256", "encoder_sha256"):
         if not re.fullmatch(r"[0-9a-f]{64}", str((pins or {}).get(k) or "")):
             raise ProfileError(f"the run's native protocol carries no {k}: the codec identity cannot be established")
+    selected = task.get("tasks")
+    if not selected or not Path(selected).is_file():     # V10-PT-003: the selected pool or nothing; no fixture stands in for a missing one
+        raise ProfileError(f"the selected task file is missing ({selected}): the cohort of the run cannot be established, and no other pool is substituted")
     ckpt, ckpt_parts = _checkpoint_identity(cfg)
-    selected = task.get("tasks")      # V9-PT-002: the task pool this run actually selected, not a fixed fixture path
-    cohort, cohort_sizes = _cohort_identity(cfg, selected if selected and Path(selected).is_file() else pool)
-    sem = _scrub_paths({k: v for k, v in cfg.items() if k != "out_dir"})
+    cohort, cohort_sizes = _cohort_identity(cfg, selected)
+    chosen = _selected_model(cfg)
+    sem = _scrub_known({k: v for k, v in cfg.items()}, NONSEMANTIC_RUN)
     sem["train"] = {k: v for k, v in sem.get("train", {}).items() if k not in ALLOWED_CONTROLS and k not in NONSEMANTIC_TRAIN}
     sem["model"] = {k: v for k, v in sem.get("model", {}).items() if k not in ("init_state_sha256", "init_state", "adapter_config")}
     sem["model"]["checkpoint_sha256"] = ckpt
-    if isinstance((cfg.get("model") or {}).get("adapter_config"), str) and Path(cfg["model"]["adapter_config"]).is_file():
-        ac = _load_adapter(cfg["model"]["adapter_config"])
-        sem["model"]["adapter"] = _scrub_paths(ac) if isinstance(ac, dict) else _file_sha(cfg["model"]["adapter_config"])
+    sem["model"]["selected"] = chosen
+    ac = _load_adapter(cfg["model"]["adapter_config"])
+    sem["model"]["adapter"] = _scrub_adapter(ac)
     sem["task"] = {k: v for k, v in sem.get("task", {}).items() if k not in ("tasks", "train_ids", "heldout_ids")}
     sem["task"]["cohort_sha256"] = cohort
+    kind_record = {k: v for k, v in task.items() if k not in ("tasks", "train_ids", "heldout_ids")}
+    core = {"version": WORKLOAD_VERSION, "checkpoint_sha256": ckpt, "dictionary_sha256": pins["dictionary_sha256"], "encoder_sha256": pins["encoder_sha256"],
+            "template_sha256": _template_identity(team_root), "task_split_sha256": cohort,
+            "verifier_version": f"{task.get('kind', 'unknown')}:{_sha_bytes(_canon(kind_record).encode())[:16]}",
+            "stop_protocol": _canon({k: train[k] for k in STOP_KEYS if k in train}),
+            "prompt_tokens": int(prompt_tokens), "action_tokens": int(train["max_new"]),
+            "update_schedule": {k: train[k] for k in SCHEDULE_KEYS if k in train},
+            "semantic_config_sha256": _sha_bytes(_canon(sem).encode())}
+    labels = {"optimizer": f"{train.get('optimizer', 'adamw')} lr={train.get('lr')} algo={train.get('algo')} ppo_epochs={train.get('ppo_epochs', 1)}",
+              "storage_dtype": str((cfg.get("model") or {}).get("dtype") or train.get("storage_dtype") or "unrecorded"),
+              "verifier": f"{task.get('kind', 'unknown')} verifier ({core['verifier_version']})"}
+    return {"core": core, "labels": labels, "chosen": chosen, "artifacts": {"checkpoint": ckpt_parts, "cohort": cohort_sizes}}
+
+
+SEAL_SCHEMA = "native-run-identity/2"
+
+
+def seal_run_identity(out, cfg: dict, pins: dict, prompt_lengths: dict, team_root: Path | None = None) -> dict:
+    """V10-PT-003: write out/run_identity.json BEFORE the run is dispatched, from the same configuration and artifacts the learner will read. Sealed once:
+    a second call for the same folder (a resumed job) keeps the first record when the work it describes is the same, and refuses when it is not. It refuses
+    to create an identity for a folder that already holds measurements, since those would then be labelled by files that may have changed since.
+    Returns {receipt_sha256, workload_core_sha256}."""
+    out = Path(out)
+    f = out / "run_identity.json"
+    got = _derive_core(cfg, pins, max(prompt_lengths.values()), team_root)
+    digest = workload_digest(got["core"])
+    if f.exists():
+        old = json.loads(f.read_text(encoding="utf-8"))
+        if old.get("workload_core_sha256") != digest:
+            raise ProfileError(f"run_identity.json of {out.name} exists with another identity: a run's identity is immutable, so this folder's "
+                               "artifacts changed after it was recorded")
+        return {"receipt_sha256": _sha_bytes(f.read_bytes()), "workload_core_sha256": digest}
+    if (out / "rl" / "metrics.jsonl").exists():
+        raise ProfileError(f"{out.name} already holds step metrics but no sealed run identity: an identity cannot be created after the measurements")
+    lens = list(prompt_lengths.values())
+    doc = {"schema": SEAL_SCHEMA, "sealed_before_dispatch": True, "workload_core": got["core"], "workload_core_sha256": digest, "labels": got["labels"],
+           "artifacts": got["artifacts"], "decoder": decoder_from_config(cfg), "pins": {k: pins[k] for k in ("dictionary_sha256", "encoder_sha256")},
+           "selected_model": got["chosen"], "prompt_tokens_min_max_mean": [min(lens), max(lens), round(sum(lens) / len(lens), 1)]}
+    text = json.dumps(doc, indent=1, sort_keys=True) + "\n"
+    tmp = f.with_name(f".{f.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(f)
+    return {"receipt_sha256": _sha_bytes(text.encode()), "workload_core_sha256": digest}
+
+
+def verify_run_identity(out, cfg: dict, thresholds, declaration: dict | None = None, team_root: Path | None = None) -> dict:
+    """The collector's side: it VERIFIES the sealed identity and creates none. It refuses a folder with no sealed record, a record whose own digest does not
+    hold, artifacts that changed since the seal, adapter pins that differ from the sealed ones, and a completion record (summary.json) that does not name
+    the sealed receipt. The quality thresholds are policy and join the workload here. An operator declaration is only checked against the result."""
+    out = Path(out)
+    f = out / "run_identity.json"
+    if not f.is_file():
+        raise ProfileError(f"{out.name} has no sealed run identity: the job seals it before dispatch, and the collector does not create one afterwards")
+    raw = f.read_bytes()
+    doc = json.loads(raw.decode("utf-8"))
+    if doc.get("schema") != SEAL_SCHEMA or doc.get("sealed_before_dispatch") is not True or not isinstance(doc.get("workload_core"), dict):
+        raise ProfileError(f"run_identity.json of {out.name} is not a {SEAL_SCHEMA} record sealed before dispatch")
+    core = doc["workload_core"]
+    if workload_digest(core) != doc.get("workload_core_sha256"):
+        raise ProfileError("run_identity.json does not match its own digest")
+    receipt = _sha_bytes(raw)
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8")) if (out / "summary.json").is_file() else {}
+    if summary.get("run_identity_sha256") != receipt:
+        raise ProfileError("the completion record (summary.json) does not name this run's sealed identity: the measurements are not shown to belong to it")
+    pins = doc.get("pins") or {}
+    ac = _load_adapter((cfg.get("model") or {}).get("adapter_config")) or {}
+    native = ac.get("native") or {}
+    for k in ("dictionary_sha256", "encoder_sha256"):
+        if native.get(k) != pins.get(k):
+            raise ProfileError(f"the adapter configuration's native {k} is not the one sealed for this run")
+    again = _derive_core(cfg, pins, core["prompt_tokens"], team_root)
+    if workload_digest(again["core"]) != doc["workload_core_sha256"]:
+        raise ProfileError("the run's artifacts changed after its identity was sealed (" + ", ".join(_differs(core, again["core"])) + ")")
+    train = cfg.get("train") or {}
     thresholds = thresholds if thresholds is not None else train.get("thresholds")
     if not isinstance(thresholds, dict) or not thresholds:
         raise ProfileError("thresholds are required: the quality and retention thresholds a speed comparison is held to are policy, not derivable from the run")
-    workload = {"version": WORKLOAD_VERSION, "checkpoint_sha256": ckpt, "dictionary_sha256": pins["dictionary_sha256"], "encoder_sha256": pins["encoder_sha256"],
-                "template_sha256": _template_identity(team_root), "task_split_sha256": cohort,
-                "verifier_version": f"{task.get('kind', 'unknown')}:{_sha_bytes(_canon(_scrub_paths({k: v for k, v in task.items() if k not in ('tasks', 'train_ids', 'heldout_ids')})).encode())[:16]}",
-                "stop_protocol": _canon({k: train[k] for k in STOP_KEYS if k in train}),
-                "prompt_tokens": int(prompt_tokens), "action_tokens": int(train["max_new"]),
-                "update_schedule": {k: train[k] for k in SCHEDULE_KEYS if k in train}, "thresholds": thresholds,
-                "semantic_config_sha256": _sha_bytes(_canon(sem).encode())}
-    source = "derived"
+    workload = {**core, "thresholds": thresholds}
+    source = "sealed before dispatch, verified"
     if declaration:
         wrong = sorted(k for k, v in declaration.items() if k != "thresholds" and k in workload and workload[k] != v)
         if wrong:
             raise ProfileError("the operator's declaration disagrees with the run's own artifacts in " + ", ".join(
-                f"{k} (declared {declaration[k]!r}, derived {workload[k]!r})" for k in wrong))
+                f"{k} (declared {declaration[k]!r}, sealed {workload[k]!r})" for k in wrong))
         if any(k != "thresholds" for k in declaration):
-            source = "derived, declaration checked"
-    labels = {"optimizer": f"{train.get('optimizer', 'adamw')} lr={train.get('lr')} algo={train.get('algo')} ppo_epochs={train.get('ppo_epochs', 1)}",
-              "storage_dtype": str((cfg.get("model") or {}).get("dtype") or train.get("storage_dtype") or "unrecorded"),
-              "verifier": f"{task.get('kind', 'unknown')} verifier ({workload['verifier_version']})"}
-    return {"workload": workload, "labels": labels, "workload_source": source, "decoder": decoder_from_config(cfg),
-            "artifacts": {"checkpoint": ckpt_parts, "cohort": cohort_sizes}}
+            source = "sealed before dispatch, verified, declaration checked"
+    return {"workload": workload, "labels": doc["labels"], "workload_source": source, "decoder": doc["decoder"], "artifacts": doc["artifacts"],
+            "selected_model": doc["selected_model"], "prompt_tokens_min_max_mean": doc["prompt_tokens_min_max_mean"],
+            "run_identity": {"receipt_sha256": receipt, "workload_sha256": workload_digest(workload)}}
 
 
-def persist_run_identity(out, identity: dict) -> dict:
-    """out/run_identity.json: written once from the derived identity; a later run of the same folder must derive the same one. Returns {receipt_sha256,
-    workload_sha256} for the profile."""
+def completion_binding(out) -> dict:
+    """What the job's completion record (summary.json) carries so the collector can tell the measurements belong to the sealed identity."""
     f = Path(out) / "run_identity.json"
-    doc = {"schema": "native-run-identity/1", "workload": identity["workload"], "workload_sha256": workload_digest(identity["workload"]),
-           "labels": identity["labels"], "artifacts": identity["artifacts"]}
-    text = json.dumps(doc, indent=1, sort_keys=True) + "\n"
-    if f.exists():
-        if f.read_text(encoding="utf-8") != text:
-            raise ProfileError(f"run_identity.json of {Path(out).name} exists with another identity: a run's identity is immutable, so this folder's "
-                               "artifacts changed after it was recorded")
-    else:
-        f.write_text(text, encoding="utf-8")
-    return {"receipt_sha256": _sha_bytes(text.encode()), "workload_sha256": doc["workload_sha256"]}
+    return {"run_identity_sha256": _sha_bytes(f.read_bytes())} if f.is_file() else {}
 
 
 def controls_from_train(train: dict) -> dict:

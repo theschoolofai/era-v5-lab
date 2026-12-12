@@ -123,3 +123,25 @@ def test_the_command_line_assembles_verifies_and_fails_on_a_stale_copy(tmp_path,
     (out / DIR / "readback_check.py").write_text("# stale\n")
     v = subprocess.run(cmd + ["verify", "--source", str(ROOT), "--package", str(out)], capture_output=True, text=True)
     assert v.returncode == 2 and "readback_check.py" in v.stdout
+
+
+def test_v10_ld001_one_package_root_verifies_as_extracted_with_no_file_moved(tmp_path, current):
+    """The final archive has ONE root: the manifest at the root, the runner and aliases under 03_post_training, the operational copies in 08_run_scripts. The verifier returns 0 on
+    that root as it is, and a stale copy or a missing alias still fails there."""
+    out = tmp_path / "root"
+    pa.assemble(ROOT, out, *current, checks_dir="03_post_training")
+    assert (out / "PACKAGE_MANIFEST.json").is_file() and (out / "03_post_training" / "scripts" / "run_checks.py").is_file() and (out / DIR).is_dir()
+    assert pa.verify(ROOT, out) == []
+    (out / DIR / "transfer_tools.py").write_text("stale")
+    assert any(b["kind"] == "copy" and b["file"].endswith("transfer_tools.py") for b in pa.verify(ROOT, out))
+    (out / DIR / "transfer_tools.py").write_bytes((ROOT / COPIES["transfer_tools.py"]).read_bytes())
+    (out / "03_post_training" / "CHECK_TABLE_70_EVIDENCE.csv").unlink()
+    assert any(b["kind"] == "missing" and "CHECK_TABLE_70_EVIDENCE.csv" in b["file"] for b in pa.verify(ROOT, out))
+
+
+def test_v10_ld001_a_second_unmanifested_runner_copy_under_the_one_root_is_found(tmp_path, current):
+    out = tmp_path / "root"
+    pa.assemble(ROOT, out, *current, checks_dir="03_post_training")
+    (out / "03_post_training" / "checks").mkdir(exist_ok=True)
+    (out / "03_post_training" / "checks" / "run_checks.py").write_text("old")
+    assert any(b["kind"] == "unmanifested" for b in pa.verify(ROOT, out))

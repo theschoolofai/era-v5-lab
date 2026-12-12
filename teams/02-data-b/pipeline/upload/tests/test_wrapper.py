@@ -12,6 +12,7 @@ from aws_stub import STUB
 from real_records import RECORDS, make_records
 
 HERE = pathlib.Path(__file__).resolve().parents[1]
+VALID_REQUEST = '{"pack":"p0","source_list":null,"registry":null,"lanes":null,"max_parts":"","min_bytes":"","pick_smallest":"","piece_bytes":"","split_bytes":"","sources":null,"allocation_catalog":""}'   # V10-LD-002
 FILES = {"RESULT.json": None, "corpus/shared/out/p0/a-000/shard a.bin": b"alpha" * 100, "corpus/shared/out/p0/a-000/b.bin": b"beta" * 50, "META/x y.json": b"{}"}
 
 
@@ -247,3 +248,52 @@ def test_v9_ld002_a_valid_handoff_still_completes_and_a_retry_moves_no_payload(b
     r = run_wrapper(box)
     assert r.returncode == 0, r.stdout + r.stderr
     assert calls(tmp, "put") == [] and calls(tmp, "get") == []
+
+
+def _delivered_layout(tmp, with_pipeline):
+    """V10-LD-001: the wrapper as the package ships it: 08_run_scripts holds only the operational copies, with no stream_v1.py or verify_sample.py beside or above it.
+    The pinned checkout (LAB_REPO) is a separate folder."""
+    import shutil
+    d = tmp / "pkg" / "08_run_scripts"
+    d.mkdir(parents=True)
+    for n in ("mac_upload_and_readback.sh", "s3_put.sh", "transfer_tools.py", "readback_check.py", "verify_second_pack.py"):
+        shutil.copy(HERE / n, d / n)
+    pipe = HERE.parent                                              # teams/02-data-b/pipeline of the source tree
+    lab = tmp / "lab" / "teams"
+    if with_pipeline:
+        (lab / "02-data-b").symlink_to(pipe.parent)
+        shutil.copy(pipe.parent.parent / "01-data-a" / "pipeline" / "verify_sample.py", lab / "01-data-a" / "pipeline" / "verify_sample.py")
+    return d
+
+
+def test_the_delivered_package_layout_runs_with_validators_from_the_pinned_checkout(box):
+    tmp, e = box
+    d = _delivered_layout(tmp, True)
+    import subprocess
+    r = subprocess.run(["bash", str(d / "mac_upload_and_readback.sh"), "readback", "run1"], env=dict(e, STUB_MODE=""), capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (tmp / "bucket" / "pre__first_pack__run1__UPLOAD_COMPLETE.json").exists()
+    again = subprocess.run(["bash", str(d / "mac_upload_and_readback.sh"), "readback", "run1"], env=dict(e, STUB_MODE=""), capture_output=True, text=True)
+    assert again.returncode == 0 and "already complete" in again.stdout
+
+
+def test_a_checkout_without_the_validators_stops_before_any_payload_is_pulled_or_sent(box):
+    tmp, e = box
+    d = _delivered_layout(tmp, False)
+    import subprocess
+    r = subprocess.run(["bash", str(d / "mac_upload_and_readback.sh"), "readback", "run1"], env=dict(e, STUB_MODE=""), capture_output=True, text=True)
+    assert r.returncode == 1 and "stream_v1.py is not at" in r.stdout + r.stderr
+    assert calls(tmp, "put") == [] and calls(tmp, "get") == [] and keys(tmp) == []
+
+
+def test_a_malformed_request_in_the_pulled_records_is_refused_before_upload_in_the_delivered_layout(box):
+    tmp, e = box
+    d = _delivered_layout(tmp, True)
+    import subprocess
+    (tmp / "remote" / "queue.jsonl.request.json").write_text("[]")
+    res = json.loads((tmp / "remote" / "RESULT.json").read_text())
+    res["records"]["queue.jsonl.request.json"] = hashlib.sha256(b"[]").hexdigest()
+    (tmp / "remote" / "RESULT.json").write_text(json.dumps(res))
+    r = subprocess.run(["bash", str(d / "mac_upload_and_readback.sh"), "readback", "run1"], env=dict(e, STUB_MODE=""), capture_output=True, text=True)
+    assert r.returncode == 1 and "request" in r.stdout + r.stderr
+    assert calls(tmp, "put") == [] and keys(tmp) == []

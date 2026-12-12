@@ -53,6 +53,7 @@ TEAM10 = HERE.parent
 sys.path.insert(0, str(TEAM10 / "rl-loop"))
 sys.path.insert(0, str(HERE))
 import exposure_guard  # noqa: E402  rl-loop/exposure_guard.py
+import exposure_artifact  # noqa: E402  rl-loop/exposure_artifact.py
 from sft_limits import MAX_FILE_BYTES, MAX_RECORD_BYTES, MAX_RETAINED_TOKENS, SHARD_ROUTE, stream_sha256  # noqa: E402
 
 
@@ -1172,8 +1173,26 @@ def _train(args) -> dict:
                                                               args.rl_seconds)
     report["after"] = post
     # save as a plain G5 state dict and reload into a fresh LanguageModel
+    final_ref = None
+    if _EXPOSURE is not None:   # V10-PT-002: one final snapshot reference, prepared after the last update. It is confirmed only once the exact model file is on disk
+        _EXPOSURE.checkpoint("final")
+        final_ref = _EXPOSURE.state()
+        report["final_exposure_ref"] = {k: final_ref[k] for k in ("checkpoint", "ledger_id")}
+    transform = {"method": args.method, "lora_merged": args.method == "lora", "dt_baked": args.method == "dt",
+                 "keep_masks_sha256": method_info.get("keep_masks", {}).get("sha256")}
+    native_identity = native.identity() if native is not None else None
+
+    def bind_final(artifact: Path, kind: str, digest: str, **publication) -> None:
+        """Write the versioned sidecar that ties `digest` to the final snapshot reference (no sidecar when the budget is off)."""
+        if final_ref is not None:
+            exposure_artifact.write(artifact, kind, digest, final_ref, transform={**transform, **publication}, native=native_identity,
+                                    steps=len(log))
+
     sha = save_state(lm, out / "model.safetensors", {"g10": "capstone sft " + args.method,
                                                        "adapter_status": result.status})
+    bind_final(out / "model.safetensors", "plain_safetensors", sha)
+    if _EXPOSURE is not None:   # the model file and its reference are both on disk: this snapshot is the accepted parent
+        _EXPOSURE.confirm()
     from safetensors.torch import load_file
 
     fresh = type(lm)(bundle.spec, bundle.artifacts.bytes, bundle.artifacts.lengths)
@@ -1208,10 +1227,15 @@ def _train(args) -> dict:
             seed=args.seed,
             reason=f"sft_{args.method}",
         )
+        t7 = report["team7_checkpoint"]
+        bind_final(Path(t7["export_path"]), "team7_final_export", t7["export_sha256"],
+                   team7={"run_id": t7["run_id"], "step": t7["step"], "remote_url": t7["remote_url"]})
     if args.keep_weights_dir:  # default off: save this arm's plain weights as a Team 7 run folder for Team 9's reader
         import keep_weights  # noqa: PLC0415
         report["kept_weights"] = keep_weights.save_run_folder(lm, args.keep_weights_dir, args.keep_run_id, step=len(log),
                                                               probe_fn=keep_weights.team5_probe)
+        kept = report["kept_weights"]
+        bind_final(Path(kept["run_dir"]), "kept_run_folder", kept["manifest_sha256"], state_digest=kept.get("state_digest"), step=kept["step"])
     report["log"] = log
     if log:
         report["first_loss"], report["last_loss"] = log[0]["loss"], log[-1]["loss"]
@@ -1300,6 +1324,17 @@ def _torch_reads_absent_optim_state() -> bool:
     return True
 
 
+def _trainer_identity(st: dict) -> str:
+    """The hash of what the next update depends on, taken from a captured trainer state (all of it but elapsed time and peak memory).
+
+    The guard's confirmed parent is left out. It names the live ledger's last published save, which moves on after this snapshot is
+    published, so it is not a property of the snapshot. The snapshot's own checkpoint, ledger id and budget declaration stay in."""
+    live = {k: v for k, v in st.items() if k not in ("elapsed_s", "peak_bytes")}
+    if isinstance(live.get("exposure"), dict):
+        live["exposure"] = {k: v for k, v in live["exposure"].items() if k != "parent"}
+    return hashlib.sha256(json.dumps(live, sort_keys=True).encode()).hexdigest()
+
+
 def _never_updated(optim) -> int:
     """Parameters without state in an optimizer that holds state for others (an expert idle under Muon)."""
     if not optim.state:
@@ -1384,8 +1419,7 @@ class _Team7Resume:
         state (all of it but elapsed time and peak memory). Team 7 compares both after a restore, so a state that was
         loaded but not applied is refused."""
         st = self.capture(self._step)
-        live = {k: v for k, v in st.items() if k not in ("elapsed_s", "peak_bytes")}
-        trainer = hashlib.sha256(json.dumps(live, sort_keys=True).encode()).hexdigest()  # before the order grows
+        trainer = _trainer_identity(st)  # before the order grows
         rng = random.Random()
         rng.setstate(st["rng"])
         order = st["order"]

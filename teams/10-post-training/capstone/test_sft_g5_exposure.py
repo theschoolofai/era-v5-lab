@@ -165,4 +165,4 @@ def test_v9_capture_and_next_batch_id_are_pure_and_the_commit_confirms_the_ledge
     _run(standin, "a", "full", *_t7(standin, "a", 1), *with_budget(standin))
     assert seen
     t = totals(standin, "a")
-    assert t["frontier"].startswith("a:state6.a") and 0 < t["accepted_lineage"] <= t["processed"]
+    assert t["frontier"].startswith("a:final.a") and 0 < t["accepted_lineage"] <= t["processed"]   # V10-PT-002: the final snapshot follows the state6 save and is the parent now

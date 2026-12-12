@@ -117,6 +117,10 @@ class Subject:
 
 def committed_subject() -> Subject:
     table = ByteTable.load(COMMITTED_TABLE, tokenizer_sha256=TOKENIZER_SHA256)
+    # The GPU report names a GPU product, so it stays out of the public repository. There the table runs without
+    # week 2's ID hash: the full-run check of that hash also needs Team 5's fp32 codes, which stay out too.
+    if not WEEK2_DECODE.exists():
+        return Subject("committed", table)
     week2 = json.loads(WEEK2_DECODE.read_text(encoding="utf-8"))
     assert week2["inputs"]["table_sha256"] == table.sha256(), "week 2's decode record is for another table"
     return Subject("committed", table, week2["cpu_reference"]["id_sha256"])

@@ -16,9 +16,9 @@ Run the CPU checks from the repository root:
 python -m pytest -q teams/06-performance/head_v5/bag_fastpath/test_bags.py
 ```
 
-The Colab notebook contains the reference, proposal and benchmark used for `bag-finished-results.json`, with subsequent output anonymization. The checked-in implementation subsequently received a comment about non-finite weights; its executable code is unchanged. Select a CUDA runtime and run all cells. It compares synthetic bags with an identity or changed codec, checks exact output and projection-gradient parity, alternates execution order and records ten samples after three warm-ups. The stored JSON substitutes generic hardware and CUDA-version descriptions. The codec check was already cached before timing; these are component forward-and-backward times, not full model steps. BF16 denotes parameter storage; the lookup calculation is FP32.
+The notebook `bag_finished_run.ipynb` contains the reference, proposal and benchmark used for `bag-finished-results.json`, with subsequent output anonymization. The checked-in implementation subsequently received a comment about non-finite weights; its executable code is unchanged. Select a CUDA runtime and run all cells. It compares synthetic bags with an identity or changed codec, checks exact output and projection-gradient parity, alternates execution order and records ten samples after three warm-ups. The stored JSON substitutes generic hardware and CUDA-version descriptions. The codec check was already cached before timing; these are component forward-and-backward times, not full model steps. BF16 denotes parameter storage; the lookup calculation is FP32.
 
-The original run's script is embedded in `bag_finished_colab.ipynb` at the PR #1551 merge commit and is identified by the JSON hash. The current notebook and `colab_finished.py` were subsequently updated to write generic hardware and CUDA-version descriptions; their benchmark computation is unchanged. New runs record the updated script hash.
+The original run's script is embedded in the notebook (then named `bag_finished_colab.ipynb`) at the PR #1551 merge commit and is identified by the JSON hash. The current notebook and `bag_finished_run.py` (then `colab_finished.py`) were subsequently updated to write generic hardware and CUDA-version descriptions; their benchmark computation is unchanged. New runs record the updated script hash.
 
 On a GPU, with torch 2.14.1, the identity cases were:
 
@@ -35,6 +35,11 @@ The direct lookup can differ from the einsum path if projection weights contain 
 
 ## Width 4096 follow-up
 
-`bag_width4096_colab.ipynb` and `bag-width4096-results.json` contain a separate run on a GPU at width 4096 and 64 synthetic bags of up to 16 tokens. With FP32 storage, the reference and fast path took 38.40 and 25.55 ms, with peak allocations of 658.64 and 547.97 MiB. With BF16 storage, they took 39.38 and 27.25 ms, with peaks of 658.13 and 418.06 MiB. Identity and nonidentity cases matched outputs and projection gradients bitwise. These are warmed-cache component measurements, not full-step results; the BF16 lookup calculation is FP32. The stored JSON substitutes generic hardware and CUDA-version descriptions.
+`bag_width4096_run.ipynb` and `bag-width4096-results.json` contain a separate run on a GPU at width 4096 and 64 synthetic bags of up to 16 tokens. With FP32 storage, the reference and fast path took 38.40 and 25.55 ms, with peak allocations of 658.64 and 547.97 MiB. With BF16 storage, they took 39.38 and 27.25 ms, with peaks of 658.13 and 418.06 MiB. Identity and nonidentity cases matched outputs and projection gradients bitwise. These are warmed-cache component measurements, not full-step results; the BF16 lookup calculation is FP32. The stored JSON substitutes generic hardware and CUDA-version descriptions.
 
-The JSON's `script_sha256` identifies the original run script at commit `81af307`. The checked-in script and notebook were subsequently updated to write `a GPU` in place of device and CUDA-version details; the measured computation is unchanged. New runs record the updated script hash.
+The JSON's `script_sha256` identifies the original run script at commit `81af307`. The checked-in script (`bag_width4096_run.py`, then `colab_width4096.py`) and notebook (then `bag_width4096_colab.ipynb`) were subsequently updated to write `a GPU` in place of device and CUDA-version details; the measured computation is unchanged. New runs record the updated script hash.
+
+File names: on 11 Dec the four run files were renamed to neutral names (`colab_finished.py` to `bag_finished_run.py`, `colab_width4096.py` to
+`bag_width4096_run.py`, `bag_finished_colab.ipynb` to `bag_finished_run.ipynb`, `bag_width4096_colab.ipynb` to `bag_width4096_run.ipynb`). The
+scripts' bytes are unchanged (sha256 `a782f3c0…` and `4b9a2af2…`), so a new run records the same `script_sha256` as before the rename; each
+notebook now writes its script under the new name.

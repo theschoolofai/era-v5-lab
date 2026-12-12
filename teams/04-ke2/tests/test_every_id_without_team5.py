@@ -15,7 +15,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 HERE = Path(__file__).resolve().parent
+# Team 5's week2 is held back from the public repository (#1700), so the check with it skips there.
+needs_team5 = pytest.mark.skipif(
+    not (HERE.parents[1] / "05-architecture" / "harness" / "week2" / "model.py").exists(),
+    reason="Team 5's week2.model is held back from the public repository",
+)
 EVERY_ID = HERE / "test_every_id.py"
 
 
@@ -47,6 +54,7 @@ def test_without_team5_nothing_fails_and_team5_cases_skip():
     ), out
 
 
+@needs_team5
 def test_with_team5_the_import_is_the_usual_one():
     env = dict(os.environ)
     env.pop("KE2_EVERY_ID_WITHOUT_TEAM5", None)

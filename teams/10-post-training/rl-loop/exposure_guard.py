@@ -147,6 +147,7 @@ class ExposureGuard:
         self.ledger = _ledger_module().ExposureLedger(block["ledger_path"], block["cap"], block.get("stage_caps"), block["contract"],
                                                                  adopt_legacy_budget=bool(block.get("adopt_legacy_budget", False)))   # V6-PK-006: a deliberate migration only
         self._auth = self._auth_mod = None   # the campaign authority of a paid launch (V8-PK-001): told the committed total after every change
+        self._generation = None      # the fencing generation this guard's claim took (V10-PK-001); a newer claim by another process fences this one
         self._open = None            # (reservation id, event id, reserved tokens) of the step in flight
         self._last_ckpt = None       # the last DURABLY committed model's ledger checkpoint (V8-PK-003): failure rolls back to it
         self._prepared: list = []    # ledger checkpoints made for saves that were requested and not yet confirmed (oldest first)
@@ -173,7 +174,7 @@ class ExposureGuard:
 
     def _attempt(self, step: int) -> int:
         prefix = f"{self.run_id}:step{step}:a"
-        return len(self._ids("events", "event_id", prefix)) + len(self._ids("reservations", "rid", prefix))
+        return len(self._ids("events", "event_id", prefix)) + len(self._ids("reservations", "rid", prefix)) + len(self._ids("canceled", "rid", prefix))   # V10-PK-002: a canceled attempt id is retired
 
     def reserve(self, step: int, tokens: int, repeats: int = 1) -> str:
         """Hold `tokens` x `repeats` before the step is dispatched (`tokens` is one pass; `repeats` the optimizer passes, ppo_epochs in RL);
@@ -188,14 +189,16 @@ class ExposureGuard:
         try:
             self.ledger.reserve(rid, self.block["stage"], tokens * repeats, auth_seq=seq)
         except BaseException:
-            self._authority_release(rid)
+            self._authority_release(rid, seq)
             raise
         self._open = (rid, rid, tokens * repeats)
         self._authority_note()
         return rid
 
     def _spent_reserved(self):
-        t = self.ledger.totals()
+        """The two maintained counters, through the cheap summary (V10-PF-001). This runs on every paid update, so it must not scan the event history:
+        totals() sums every committed event and builds the dimension reports, which belong to reports and recovery, not to this path."""
+        t = self.ledger.summary()
         return int(t["processed"]), int(t["reserved"])
 
     def _authority_check(self) -> None:
@@ -206,20 +209,36 @@ class ExposureGuard:
                 raise _ledger_module().ExposureRefused(str(e)) from e
 
     def _authority_hold(self, rid: str, tokens: int):
+        """The dispatch's permission (V10-PK-001). Only a NEW hold lets the caller run an update. A request the owner already made, a hold that is open in another
+        process and a hold that is already settled are all answers to the same question: this call is not permission to execute. The error says which."""
         if self._auth is None:
             return None
         try:
-            return self._auth.reserve(self.ledger.ledger_id, self.ledger.incarnation, rid, self.block["stage"], tokens, self.ledger.auth_seq)
+            d = self._auth.dispatch(self.ledger.ledger_id, self.ledger.incarnation, rid, self.block["stage"], tokens, self.ledger.auth_seq, generation=self._generation)
         except self._auth_mod.AuthorityRefused as e:
             raise _ledger_module().ExposureRefused(str(e)) from e
+        if d.outcome != self._auth_mod.NEW:
+            what = {self._auth_mod.ACKNOWLEDGED: "was already requested by this owner: that is an acknowledgement, not a new permission to run",
+                    self._auth_mod.IN_FLIGHT_ELSEWHERE: "is open in another process: that process runs it",
+                    self._auth_mod.SETTLED: "is already settled: there is nothing left to run"}[d.outcome]
+            err = _ledger_module().ExposureRefused(f"dispatch {rid} {what}")
+            err.outcome = d.outcome
+            raise err
+        return d.seq
 
-    def _authority_release(self, rid: str) -> None:
-        """The local reservation was refused after the authority already held the dispatch: nothing was dispatched, so the hold closes with the spend as it is."""
-        if self._auth is not None:
-            try:
-                self._auth.settle(self.ledger.ledger_id, self.ledger.incarnation, rid, self._spent_reserved()[0], 0)
-            except self._auth_mod.AuthorityRefused:
-                pass
+    def _authority_release(self, rid: str, seq=None) -> None:
+        """The local reservation was refused after the authority already numbered the dispatch (V10-PK-002): nothing ran. First the ledger records, durably and in
+        one transaction, that this attempt was canceled (its id is retired and its dispatch number catches up with the authority's); then the authority closes the
+        hold with no spend. A kill between the two leaves an open hold that the next open recognizes by the ledger's cancellation and closes without a charge; a kill
+        before the first leaves a hold with no trace, which the next open charges whole like any unresolved dispatch. If either step cannot be made, the open hold is
+        left for that recovery and the original refusal is the error the caller sees."""
+        if self._auth is None:
+            return
+        try:
+            self.ledger.cancel(rid, self.block["stage"], seq)
+            self._auth.cancel(self.ledger.ledger_id, self.ledger.incarnation, rid)
+        except Exception as exc:  # noqa: BLE001
+            self.release_error = exc      # kept for the caller to look at; it never replaces the refusal that is propagating
 
     def _authority_settle(self, rid: str, burned: bool = False) -> None:
         """After the local record committed: close the dispatch's hold (idempotent). A crash before this leaves the hold open for the next open to settle."""
@@ -238,17 +257,12 @@ class ExposureGuard:
             a.claim(lid, self.ledger.incarnation, self.ledger.auth_seq)
         except self._auth_mod.AuthorityRefused as e:
             raise _ledger_module().ExposureRefused(str(e)) from e
+        self._generation = a.generations.get(lid)
         for h in a.open_holds(lid):
-            have = self.ledger.db.execute("SELECT 1 FROM events WHERE event_id IN (?,?)", (h["hold_id"], f"burn:{h['hold_id']}")).fetchone()
-            burned = False
-            if have is None:
-                held = self.ledger.db.execute("SELECT tokens FROM reservations WHERE rid=?", (h["hold_id"],)).fetchone()
-                n = int(held[0]) if held else h["tokens"]
-                kw = dict(reservation_id=h["hold_id"]) if held else {}
-                self.ledger.record(event_id=h["hold_id"] if held else f"burn:{h['hold_id']}", stage=h["stage"], source=self.block["source"] if held else "burn",
-                                   language=self.block["language"] if held else "n/a", loaded=n, processed=n, **kw)
-                burned = True
-            self._authority_settle(h["hold_id"], burned)
+            try:
+                self._auth_mod.recover_hold(a, self.ledger, h, self.block["source"], self.block["language"])
+            except self._auth_mod.AuthorityRefused as e:
+                raise _ledger_module().ExposureRefused(str(e)) from e
         self.ledger.set_auth_seq(max(a.owner_seq(lid), self.ledger.auth_seq))
 
     def _authority_note(self) -> None:

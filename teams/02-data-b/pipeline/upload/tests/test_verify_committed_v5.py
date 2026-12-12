@@ -40,6 +40,9 @@ def write_shard(d, sid, docs=3, doc_len=4):
     return [f"{sid}{e}" for e in (".json", ".bin", ".idx.npy")]
 
 
+VALID_REQUEST = '{"pack":"p0","source_list":null,"registry":null,"lanes":null,"max_parts":"","min_bytes":"","pick_smallest":"","piece_bytes":"","split_bytes":"","sources":null,"allocation_catalog":""}'   # V10-LD-002: the request record is a checked object
+
+
 class Verify(unittest.TestCase):
     def make_store(self, root, list_payload=True):
         store = root / "corpus" / "shared"
@@ -109,7 +112,7 @@ class Verify(unittest.TestCase):
             store, base = self.make_store(root)
             names = ("queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json")
             for n in names:
-                (base / n).write_text(f"{n} v1")
+                (base / n).write_text(VALID_REQUEST if n.endswith("request.json") else f"{n} v1")
             self.assertEqual(self.run_verify(store, base).returncode, 0)
             res = json.loads((base / "RESULT.json").read_text())
             self.assertEqual(sorted(res["records"]), sorted(names))

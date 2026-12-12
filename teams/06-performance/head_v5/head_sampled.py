@@ -13,9 +13,7 @@ denominator EXCLUDES the target, not to the exact CE. With target_correct=False 
 still biased at finite M, Jensen). The E2 runs used target_correct=True; which one trains better is open.
 Candidate logits use the incidence form: S[:, cells] summed over positions = S @ B with B [8192, M] holding len^-1/2 at the row's cells (fp32, TF32 matmul off in tests).
 """
-import math
 import torch
-import torch.nn.functional as F
 
 CELLS = 8192
 
@@ -55,7 +53,6 @@ def target_logit(head, h, S, rows, lens, y):
 @torch.compiler.disable
 def sampled_ce(head, rows, lens, h, y, q_probs, m, generator=None, softcap=15.0, cand=None, correct=True, target_correct=True):
     """h [N, d], y [N] -> mean sampled-softmax loss (scalar, fp32). q_probs [V] proposal (sums to 1). cand overrides sampling (tests)."""
-    V = q_probs.numel()
     h = h if h.dtype == torch.float64 else h.float()
     S = h @ head.W_out.to(h.dtype)                                 # [N, 8192]
     if cand is None:
@@ -121,15 +118,35 @@ def init_sparse_state(head):
 @torch.no_grad()
 def sparse_apply(head, lr, beta2=0.95, eps=1e-8, clip=1.0):
     """lazy row-wise update of the touched rows of tok_u and unigram from the pending gradients (call right after the optimizer step)."""
-    for U, tu, un in head._pending:
+    for pending in head._pending:
+        if len(pending) == 3:  # sampled_ce_sparse: every sampled/target row is active.
+            U, tu, un = pending
+            active = torch.ones_like(U, dtype=torch.bool)
+        else:
+            U, tu, un, active = pending
         if tu.grad is None: continue
-        head._n_row[U] += 1
-        c = head._n_row[U].to(torch.float32)
-        bc = 1.0 - beta2 ** c
-        g = tu.grad; head._v_tu[U] = beta2 * head._v_tu[U] + (1 - beta2) * (g * g).mean(1)
-        head.tok_u.data[U] -= (lr * g / ((head._v_tu[U] / bc).sqrt()[:, None] + eps)).to(head.tok_u.dtype)
-        gu = un.grad; head._v_un[U] = beta2 * head._v_un[U] + (1 - beta2) * gu * gu
-        head.unigram.data[U] -= (lr * gu / ((head._v_un[U] / bc).sqrt() + eps)).to(head.unigram.dtype)
+        count = head._n_row[U].to(torch.float32) + active.to(torch.float32)
+        bc = 1.0 - beta2 ** count
+        safe_bc = torch.where(active, bc, torch.ones_like(bc))
+
+        g = tu.grad
+        old_v_tu = head._v_tu[U]
+        new_v_tu = beta2 * old_v_tu + (1 - beta2) * (g * g).mean(1)
+        new_v_tu = torch.where(active, new_v_tu, old_v_tu)
+        old_tu = head.tok_u.data[U]
+        next_tu = old_tu - (lr * g / ((new_v_tu / safe_bc).sqrt()[:, None] + eps)).to(old_tu.dtype)
+        head.tok_u.data[U] = torch.where(active[:, None], next_tu, old_tu)
+        head._v_tu[U] = new_v_tu
+
+        gu = un.grad
+        old_v_un = head._v_un[U]
+        new_v_un = beta2 * old_v_un + (1 - beta2) * gu * gu
+        new_v_un = torch.where(active, new_v_un, old_v_un)
+        old_un = head.unigram.data[U]
+        next_un = old_un - (lr * gu / ((new_v_un / safe_bc).sqrt() + eps)).to(old_un.dtype)
+        head.unigram.data[U] = torch.where(active, next_un, old_un)
+        head._v_un[U] = new_v_un
+        head._n_row[U] = count.to(head._n_row.dtype)
     head._pending = []
 
 
@@ -142,7 +159,8 @@ def sampled_ce_multi(head, rows, lens, pairs, q_probs, m, generator=None, softca
     h0 = pairs[0][0]
     dt = torch.float64 if h0.dtype == torch.float64 else torch.float32
     if cand is None: cand = torch.multinomial(q_probs, m, replacement=True, generator=generator)
-    safe = [torch.where(y == ignore_index, torch.zeros_like(y), y) for _, y, _ in pairs]
+    valid_targets = [(y, y != ignore_index) for _, y, _ in pairs]
+    safe = [torch.where(valid, y, torch.zeros_like(y)) for y, valid in valid_targets]
     U = torch.unique(torch.cat([cand] + safe))
     rs = None
     if head.training and getattr(head, "tok_dropout", 0.0) > 0.0:
@@ -174,5 +192,18 @@ def sampled_ce_multi(head, rows, lens, pairs, q_probs, m, generator=None, softca
         valid = (y != ignore_index).to(dt)
         loss = (per * valid).sum() / valid.sum().clamp(min=1.0)
         total = w * loss if total is None else total + w * loss
-    if sparse: head._pending.append((U, tu, un))
+    if sparse:
+        # The zero IDs above are safe indexing placeholders for ignored targets.
+        # They must not become active rows in the sparse optimizer. Sampled
+        # candidates are active only if some target contributes to the loss.
+        # Keep this as a tensor mask to avoid a device-to-host sync for an
+        # all-ignored batch.
+        has_valid_target = torch.zeros((), dtype=torch.bool, device=U.device)
+        has_valid_zero_target = torch.zeros_like(has_valid_target)
+        for y, valid in valid_targets:
+            has_valid_target |= valid.any()
+            has_valid_zero_target |= ((y == 0) & valid).any()
+        candidate_active = torch.isin(U, cand) & has_valid_target
+        target_active = torch.isin(U, torch.cat(safe)) & ((U != 0) | has_valid_zero_target)
+        head._pending.append((U, tu, un, candidate_active | target_active))
     return total

@@ -18,7 +18,7 @@ import hashlib
 import json
 import shutil
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ADAPTERS = Path("teams/10-post-training/adapters")
 MANIFEST = "PACKAGE_MANIFEST.json"
@@ -61,7 +61,22 @@ def _operational(source) -> tuple[str, dict]:
     return m["directory"], out
 
 
-def assemble(source, out, table, sidecar, launcher: bool = False) -> dict:
+def _pre(checks_dir) -> str:
+    """The checks folder as a path prefix inside the ONE package root. A relative folder only: assemble writes there, and verify takes the value from
+    the package's own manifest, so an absolute path or a `..` part would put the runner outside the package and let verify pass a package with none in it."""
+    if not checks_dir:
+        return ""
+    text = str(checks_dir)
+    p = PurePosixPath(text)
+    if "\\" in text or p.is_absolute() or not p.parts or ".." in p.parts:
+        raise SystemExit(f"checks_dir {text!r}: must be a relative folder inside the package (no absolute path, no '..' part)")
+    return f"{p.as_posix()}/"
+
+
+def assemble(source, out, table, sidecar, launcher: bool = False, checks_dir: str = "") -> dict:
+    """V10-LD-001: with checks_dir (for example 03_post_training) the generated runner, helpers and aliases go under that folder of ONE package root, the operational
+    copies stay in their own folder beside it and the manifest sits at the root, so the verifier runs on the final archive layout as it is, with nothing moved."""
+    pre = _pre(checks_dir)
     out = Path(out)
     if out.exists() and any(out.iterdir()):
         raise SystemExit(f"{out}: the target folder must be empty: a package is generated, never merged into an existing one")
@@ -70,7 +85,8 @@ def assemble(source, out, table, sidecar, launcher: bool = False) -> dict:
     if side.get("builder_sha256") != builder:
         raise SystemExit(f"{sidecar}: builder_sha256 {side.get('builder_sha256')!r} is not this source's build_table.py ({builder}): regenerate the table with the pinned builder")
     files = {}
-    for rel, name in GENERATED.items():
+    for rel0, name in GENERATED.items():
+        rel = pre + rel0
         src = _src(source, "launch_checks.py" if (launcher and name == "run_checks.py") else name)
         dst = out / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -84,9 +100,12 @@ def assemble(source, out, table, sidecar, launcher: bool = False) -> dict:
     (out / directory / LIST_NAME).write_text(LIST_HEADER + "\n" + "".join(f"{_sha(src)}  {name}\n" for name, src in copies.items()), encoding="utf-8")
     files[f"{directory}/{LIST_NAME}"] = _sha(out / directory / LIST_NAME)
     for alias, kind in ALIASES.items():
-        shutil.copyfile(table if kind == "table" else sidecar, out / alias)
-        files[alias] = _sha(out / alias)
+        (out / (pre + alias)).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(table if kind == "table" else sidecar, out / (pre + alias))
+        files[pre + alias] = _sha(out / (pre + alias))
     manifest = {"schema": "check-package-manifest/1", "runner": "launcher" if launcher else "exact-copy", "builder_sha256": builder, "files": files}
+    if pre:
+        manifest["checks_dir"] = pre.rstrip("/")
     (out / MANIFEST).write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     return manifest
 
@@ -99,7 +118,12 @@ def verify(source, package) -> list[dict]:
         return [{"file": MANIFEST, "kind": "missing", "problem": "missing: the package has no manifest, so it was not generated from a source snapshot"}]
     manifest = json.loads(mp.read_text(encoding="utf-8"))
     bad = []
-    for rel, name in GENERATED.items():
+    try:
+        pre = _pre(manifest.get("checks_dir", ""))
+    except SystemExit as e:
+        return [{"file": MANIFEST, "kind": "checks_dir", "problem": str(e)}]
+    for rel0, name in GENERATED.items():
+        rel = pre + rel0
         want_src = "launch_checks.py" if (manifest.get("runner") == "launcher" and name == "run_checks.py") else name
         want = _sha(_src(source, want_src))
         f = package / rel
@@ -107,7 +131,8 @@ def verify(source, package) -> list[dict]:
             bad.append({"file": rel, "kind": "missing", "problem": "missing"})
         elif _sha(f) != want:
             bad.append({"file": rel, "kind": "copy", "problem": "differs from the pinned source", "package_sha256": _sha(f), "source_sha256": want})
-    for alias in ALIASES:
+    for alias0 in ALIASES:
+        alias = pre + alias0
         f = package / alias
         if not f.is_file():
             bad.append({"file": alias, "kind": "missing", "problem": "missing"})
@@ -132,7 +157,7 @@ def verify(source, package) -> list[dict]:
             f = package / directory / helper
             if f.is_file() and _sha(f) != _sha(copies[helper]):
                 bad.append({"file": f"{directory}/{wrapper}", "kind": "helper", "problem": f"{wrapper} would resolve a stale sibling {helper}"})
-    known = {str(package / rel) for rel in GENERATED} | {str(package / directory / n) for n in copies}
+    known = {str(package / (pre + rel)) for rel in GENERATED} | {str(package / directory / n) for n in copies}
     for name in GUARDED_NAMES + tuple(copies):
         for f in sorted(package.rglob(name)):
             if str(f) not in known:
@@ -149,12 +174,13 @@ def main(argv=None) -> int:
     p.add_argument("--table", required=True)
     p.add_argument("--sidecar", required=True)
     p.add_argument("--launcher", action="store_true")
+    p.add_argument("--checks-dir", default="", help="V10-LD-001: put the runner, helpers and aliases under this folder of the one package root (default: the root)")
     v = sub.add_parser("verify")
     v.add_argument("--source", required=True)
     v.add_argument("--package", required=True)
     a = ap.parse_args(argv)
     if a.cmd == "assemble":
-        print(json.dumps(assemble(a.source, a.out, a.table, a.sidecar, a.launcher), indent=1))
+        print(json.dumps(assemble(a.source, a.out, a.table, a.sidecar, a.launcher, a.checks_dir), indent=1))
         return 0
     bad = verify(a.source, a.package)
     print(json.dumps({"mismatches": bad}, indent=1))

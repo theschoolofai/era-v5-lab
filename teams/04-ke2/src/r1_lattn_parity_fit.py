@@ -5,9 +5,10 @@
         --stages <stage list .json> --only <stage name> [<stage name> ...] --dtype bf16 --chunk-sizes <C> [<C> ...] --seed <N>
 
 r1_lattn_chunked.py compares the arms at the deepest block, L-1. Where the unchunked arm does not fit there under the cap
-(s8192 on the GPU of the R1 run), that parity compares the chunked arms only with each other. This script finds, per stage, the
-deepest block k at which the unchunked arm's forward and backward fit under the cap, then runs bench_lattn_chunked.py
-parity at block k for every chunk size, so the chunked arms are compared with the unchunked arm at that sequence length.
+(the longest stage, on the GPU of the R1 run), that parity compares the chunked arms only with each other. This script
+finds, per stage, the deepest block k at which the unchunked arm's forward and backward fit under the cap, then runs
+bench_lattn_chunked.py parity at block k for every chunk size, so the chunked arms are compared with the unchunked arm at
+that sequence length.
 
 How k is found: block k reads k earlier deltas, so the memory grows with k. One untimed step of the unchunked arm
 (`time --block k --warmup 0 --steps 1`) is a probe, in its own process under run_capped.py's 90% cap. The probes bisect

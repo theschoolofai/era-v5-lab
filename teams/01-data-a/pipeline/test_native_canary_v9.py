@@ -23,15 +23,16 @@ mode, out = sys.argv[1], Path(sys.argv[2]); src = Path(sys.argv[3]) if len(sys.a
 out.mkdir(parents=True, exist_ok=True)
 rows = json.loads(Path(__file__).with_name("rows.json").read_text())
 if mode == "extract":
-    (out / "claim.json").write_text(json.dumps({"piece_sha256": "ab" * 32, "piece": {"file_sha256": "cd" * 32, "start": 0, "end": int(sys.argv[3]) if len(sys.argv) > 3 else 0, "revision": "r1"}}))
+    (out / "claim.json").write_text(json.dumps({"piece_sha256": "ab" * 32, "piece": {"file_sha256": "cd" * 32, "start": 0, "end": 1000, "revision": "r1", "hub_id": "org/data", "file": "a.txt"}}))
     pq.write_table(pa.table({"text": ["doc"] * rows["extract"]}), out / "part.parquet")
 elif mode == "clean":
     pq.write_table(pa.table({"text": ["doc"] * rows["clean"]}), out / "clean.parquet")
     if rows.get("summary"):
         (out / "job_summary.json").write_text(json.dumps({"parts": [{"output_rows": rows["clean"], "actions": {"drop": rows["summary"]}}]}))
 else:
-    (out / "shard-000.json").write_text(json.dumps({"doc_count": rows["shards"]}))
+    import hashlib
     (out / "shard-000.bin").write_bytes(b"x" * 64)
+    (out / "shard-000.json").write_text(json.dumps({"doc_count": rows["shards"], "payload_uri": "shard-000.bin", "payload_sha256": hashlib.sha256(b"x" * 64).hexdigest()}))
 '''
 
 
@@ -68,7 +69,7 @@ def run(env, *extra, rows=None, limit="4000"):
     out = tmp / "receipt.json"
     code = nc.main(["--stages", str(sf), "--part", "pack--file.txt--p00000", "--piece-bytes", "1000", "--limit-mb", limit, "--first-shard", "0",
                     "--pipeline-dir", str(HERE.parents[1] / "02-data-b" / "pipeline"), "--dict-dir", str(assets), "--encoder", str(assets / "enc"),
-                    "--byte-table-dir", str(assets), "--min-samples", "1", "--out", str(out), *(() if "--no-opt-out" in extra else ("--allow-no-extraction",)), *[x for x in extra if x != "--no-opt-out"]])
+                    "--byte-table-dir", str(assets), "--min-samples", "1", "--allow-unpinned-assets", "--out", str(out), *(() if "--no-opt-out" in extra else ("--allow-no-extraction",)), *[x for x in extra if x != "--no-opt-out"]])
     return code, (json.loads(out.read_text()) if out.exists() else None)
 
 

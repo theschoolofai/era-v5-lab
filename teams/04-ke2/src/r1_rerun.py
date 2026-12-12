@@ -132,8 +132,8 @@ def read_table(path: Path) -> dict:
 
 
 def arch_config(stage: dict, table: dict) -> dict:
-    """The #1303 timer's config, in the format of #1329's w4096_s4096_b1.json: the stage's values, the byte table's shape,
-    and FIXED_CONFIG."""
+    """The #1303 timer's config, in the format of #1329's config record (results/timing/provisional): the stage's values,
+    the byte table's shape, and FIXED_CONFIG."""
     return {"batch_size": stage["rows"], "sequence_length": stage["seq_len"], "vocab_size": table["vocab_size"],
             "model_width": stage["width"], "n_layers": stage["layers"], "max_token_bytes": table["max_token_bytes"],
             "activation_dtype": "float32", "kegram_n": stage["kegram_n"], "kegram_layers": FIXED_CONFIG["kegram_layers"],

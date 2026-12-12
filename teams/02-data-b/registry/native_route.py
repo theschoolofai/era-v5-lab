@@ -4,7 +4,7 @@
 
 A few made-up documents go through the same steps the selected route takes: the cleaned part in the streamed layout (the converter's output),
 the native encoder through the shard writer (dictionary mode, round-trip check on), the strict reader, the byte-table decode of what was read,
-and a learner step with a checkpoint written, restored and continued. Each step returns (name, ok, detail); the report also carries the
+a learner step with a checkpoint written, restored and continued, and the selected packed learner (native_learner.py) on the verified shards. Each step returns (name, ok, detail); the report also carries the
 identities the outcome is bound to (interpreter, torch, platform, the sha256 of the code that ran, of the dictionary manifest, the encoder and
 the byte table listing) and the final outcome, and a digest over all of it. Nothing here passes when an asset is missing: a missing or changed
 asset is a failed step with the reason, never a skipped one.
@@ -26,7 +26,9 @@ SHARDS = TEAMS / "01-data-a" / "shards"
 PIPELINE = TEAMS / "01-data-a" / "pipeline"
 DATAIO = TEAMS / "06-performance"
 CODE = ("02-data-b/registry/native_route.py", "01-data-a/shards/shard_writer.py", "01-data-a/shards/read_shards_strict.py",
-        "01-data-a/pipeline/supertok_serve.py", "01-data-a/pipeline/byte_table.py", "06-performance/dataio/loader.py")
+        "01-data-a/pipeline/supertok_serve.py", "01-data-a/pipeline/byte_table.py", "06-performance/dataio/loader.py",
+        "02-data-b/registry/native_learner.py", "05-architecture/harness/train_week2.py", "05-architecture/harness/week2/mixture_source.py",
+        "06-performance/dataio/mixture/loader.py", "06-performance/dataio/mixture/shards.py", "06-performance/dataio/mixture/config.py")
 
 DOCS = [
     "The tide rises twice a day on most coasts of the world.\nA second line, with café.\n",
@@ -147,7 +149,7 @@ def learner_step(tokens, resume_dir, vocab_width=64):
     return {"first_loss": first, "resumed_loss": again, "continued_loss": ahead, "resume_equal": bool(same and again == ahead), "finite": bool(finite)}
 
 
-def run_route(dictionary, encoder, byte_table, spec, work=None, texts=None):
+def run_route(dictionary, encoder, byte_table, spec, work=None, texts=None, pins_file=None):
     """Run the tiny route. Returns {"steps": [(name, ok, detail)], "identities": {...}, "ok": bool, "route_sha256": hex}."""
     texts = list(texts or DOCS)
     ident = identities(dictionary, encoder, byte_table)
@@ -167,7 +169,7 @@ def run_route(dictionary, encoder, byte_table, spec, work=None, texts=None):
         tmp = tempfile.TemporaryDirectory(prefix="native_route_") if own else None
         root = Path(tmp.name if own else work)
         try:
-            return _run(root, dictionary, encoder, byte_table, spec, texts, steps, ident, add)
+            return _run(root, dictionary, encoder, byte_table, spec, texts, steps, ident, add, pins_file)
         finally:
             if own:
                 tmp.cleanup()
@@ -176,7 +178,7 @@ def run_route(dictionary, encoder, byte_table, spec, work=None, texts=None):
         return _finish(steps, ident)
 
 
-def _run(root, dictionary, encoder, byte_table, spec, texts, steps, ident, add):
+def _run(root, dictionary, encoder, byte_table, spec, texts, steps, ident, add, pins_file=None):
     import numpy as np
     import byte_table as bt
     import read_shards_strict as strict
@@ -211,6 +213,13 @@ def _run(root, dictionary, encoder, byte_table, spec, texts, steps, ident, add):
         add("learner step and resume", False, f"{type(e).__name__}: {str(e)[:300]}")
         return _finish(steps, ident)
     add("learner step and resume", got["finite"] and got["resume_equal"], json.dumps(got, sort_keys=True))
+    try:
+        import native_learner
+        run = native_learner.selected_learner_run(out, m, spec, dictionary, byte_table, spec["byte_table_sha256"], root / "learner", pins_file=pins_file)
+    except BaseException as e:   # the trainer exits through SystemExit on a refusal: that is a failed step with its reason
+        add("selected packed learner", False, f"{type(e).__name__}: {str(e)[:300]}")
+        return _finish(steps, ident)
+    add("selected packed learner", run["ok"], json.dumps(run["detail"], sort_keys=True) if run["ok"] else "; ".join(run["problems"]))
     return _finish(steps, ident)
 
 
