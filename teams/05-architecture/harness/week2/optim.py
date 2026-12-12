@@ -75,6 +75,12 @@ def router_rows(named):
     return [p for n, p in named if n.endswith("moe.router.weight") and p.ndim == 2]
 
 
+def _mask_routers_only(o):
+    """Whether the idle-row mask acts on the MoE routers only: always for "exact" (A7x), and for true (A7) only with
+    optim.mask_idle_rows_scope: routers (#1903). A7 otherwise masks every Muon matrix, the head's tok_u included."""
+    return o.get("mask_idle_rows") == "exact" or o.get("mask_idle_rows_scope") == "routers"
+
+
 def _mask_mode(value):
     """optim.mask_idle_rows: false, true (A7: the 1e-6 relative threshold) or "exact" (A7x: exactly-zero rows)."""
     return "exact" if value == "exact" else bool(value)
@@ -91,9 +97,10 @@ class Muon(torch.optim.Optimizer):
         self.skip_zero_grad = bool(skip_zero_grad)
         # mask_idle_rows "exact" (arm A7x): only rows whose gradient is exactly zero count as idle (no threshold).
         self.mask_idle_rows = "exact" if mask_idle_rows == "exact" else bool(mask_idle_rows)
-        # row_mask_params: the matrices that get the row mask (build_optimizer passes the MoE routers for A7x); None
-        # means every matrix, as A7 does. Rows matter only in the router: an idle expert's own matrices are all
-        # zero (skip_zero_grad covers them), and stacking every matrix for the mask costs time and memory.
+        # row_mask_params: the matrices that get the row mask (build_optimizer passes the MoE routers for A7x, and for
+        # A7 with mask_idle_rows_scope routers); None means every matrix, as A7 does. For idle experts, rows matter only
+        # in the router: an idle expert's own matrices are all zero (skip_zero_grad covers them), and stacking every
+        # matrix for the mask costs time and memory.
         self._row_mask_ids = None if row_mask_params is None else {id(p) for p in row_mask_params}
         super().__init__(
             params,
@@ -304,7 +311,7 @@ def _build_optimizer(model, o):
                 Muon(muon, lr=o["muon_lr"], weight_decay=0.0, **MUON,
                      skip_zero_grad=bool(o.get("skip_zero_grad", False)),
                      mask_idle_rows=_mask_mode(o.get("mask_idle_rows", False)),
-                     row_mask_params=router_rows(named) if o.get("mask_idle_rows") == "exact" else None),
+                     row_mask_params=router_rows(named) if _mask_routers_only(o) else None),
             ),
             ("adamw", adamw(rest)),
         ]
