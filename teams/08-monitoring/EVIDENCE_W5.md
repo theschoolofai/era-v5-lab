@@ -145,7 +145,7 @@ The data Team 08 needs from other teams that has not arrived (14):
 | From | What | Status |
 |---|---|---|
 | Team 09 | evaluation rows (`eval_mini`) for the run on the dashboard | pending |
-| Team 10 | RL metrics (`metrics/metric_list_v1.yaml` RL list) | pending |
+| Team 10 | RL metrics (`metrics/metric_list_v1.yaml` RL list) | pending: live rows arrive with the first RL run; the six core fields are written by `teams/10-post-training/rl-loop/metrics_feed.py` and checked through this team's loader by `rl-loop/test_lab5_team8_and_muon_resume.py` (#1876) |
 | Team 06 | composition log (`dataio/mixture` `MixtureLoader`, one line per batch) | pending: no training run has written one yet; until then panels 35-37 stay empty for a live run |
 
 ## Done since #1233

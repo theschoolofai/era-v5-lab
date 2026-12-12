@@ -236,8 +236,9 @@ metrics:
 - name: reward_per_env
   unit: reward
   cadence: Every RL training step, per active verifier or rubric environment
-  source: Not produced yet; requested from G10 RL trainer as one dict mapping env_name to mean_reward per step in
-    metrics.jsonl. clickhouse/load_jsonl.py flattens each key as reward_per_env.<env_name>.
+  source: G10 teams/10-post-training/rl-loop/train.py records each step's verifier results per env, and
+    rl-loop/metrics_feed.py writes them as one dict env_name -> passes / rollouts (the mean 0/1 reward).
+    clickhouse/load_jsonl.py flattens each key as reward_per_env.<env_name>.
   notes: Mean verifier or rubric reward across all rollouts sampled from each environment on the step.
     Keeping environments separate prevents easy tasks from hiding regressions on harder ones.
 # Fraction of rollouts passing the verifier on the step (0/1 rewards make mean reward equal to solved share).
@@ -252,8 +253,9 @@ metrics:
 - name: entropy
   unit: nats
   cadence: Every RL training step
-  source: Not produced yet; requested from G10 RL trainer as mean token-level predictive Shannon entropy over
-    generated rollout tokens.
+  source: G10 teams/10-post-training/rl-loop/train.py via rl-loop/metrics_feed.py, the mean token-level entropy over
+    generated rollout tokens, written on steps where the sampler measures it (the quantized rollout sampler,
+    rl-loop/quant_rollout.py).
   notes: Average -sum_v p(v) ln p(v) in nats across unmasked rollout tokens on the step. Even without an explicit
     entropy bonus in the RL loss, a sudden drop towards zero indicates premature mode collapse and a sudden jump
     indicates an unstable update.
