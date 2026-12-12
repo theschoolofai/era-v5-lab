@@ -71,6 +71,10 @@ the v1.4 run, #1582), then shards (`run_shards.py --no-f2` with the tokenizer va
 stage read as `final_sample/`; its `--final` is that stage's input folder, `{in}/../01-clean` in the production stages
 files), upload (`*.parquet` and `*.dump.md` included), and the `done/` marker last. Every worker's `run_shards.py` runs
 `verify_shards.py` on its part's shards against its cleaned part before the upload. Nothing for Data A to run here.
+`start_workers.sh start N` first checks whether the free space under `WORK_ROOT`, less `HEADROOM_GB` (default 10), can hold the N biggest
+parts of the queue at about 10 times their bytes (9 times the part a worker processes, plus the next part's raw download once). When it does
+not, it prints a warning with the numbers and starts anyway (the default, `DISK_CHECK=0`); `DISK_CHECK=1` refuses the start instead.
+Fewer workers or more disk removes the warning.
 
 ## 4. Sync the store down (TSAI)
 

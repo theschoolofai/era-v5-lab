@@ -1231,6 +1231,36 @@ DEFAULT_ALLOCATION_CATALOG = HERE.parent / "supply"
 DISK_BYTES_FACTOR = 9  # per part: raw + part + clean + text + tokens in the store, about 9 bytes per parquet byte (second pack estimate, 7 Dec)
 
 
+def part_source_bytes(r, exact_subparts=False):
+    """The input bytes of a queue part that count for disk: its files' sizes, a text piece at most its piece size. A row-group sub-part
+    reads only its own row groups from the source file (extract_subpart): with exact_subparts it counts as their compressed bytes, not
+    as the whole file (select_parts keeps the whole file, so what it keeps does not change)."""
+    return sum(f["compressed_bytes"] if exact_subparts and "compressed_bytes" in f else min(f["bytes"], f.get("piece_max_bytes", f["bytes"]))
+               for f in r["files"])
+
+
+def worker_disk_check(parts, workers, free_bytes, headroom_gb=10.0, factor=DISK_BYTES_FACTOR):
+    """(ok, message): can `workers` workers on one disk each hold a part? A worker keeps the part it processes (about `factor` x its
+    source bytes: raw, part, clean, text, tokens) and, while it does, the raw download of the next part (1 x). Parts are claimed one
+    per worker, so the worst moment is the `workers` biggest parts at once. select-queue bounds the queue, not this. A part with no
+    byte size (a queue of another shape) counts 0 and is said so."""
+    sizes, unsized = [], 0
+    for r in parts:
+        try:
+            sizes.append((part_source_bytes(r, exact_subparts=True), r["part"]))
+        except (KeyError, TypeError):
+            unsized += 1
+    sizes.sort(key=lambda t: (-t[0], t[1]))   # biggest first, ties by id
+    busy = sizes[:max(workers, 1)]
+    need = sum(b for b, _ in busy) * (factor + 1)
+    budget = free_bytes - headroom_gb * 1024 ** 3
+    what = (f"{workers} worker(s), the {len(busy)} biggest part(s) at once ({factor}x each + 1x the next raw): about {need / 1e9:.1f} GB; "
+            f"free {free_bytes / 1e9:.1f} GB, headroom {headroom_gb:g} GB"
+            + (f"; largest part {busy[0][1]} ({busy[0][0] / 1e9:.2f} GB)" if busy else "")
+            + (f"; {unsized} part(s) with no byte size are not counted" if unsized else ""))
+    return need <= budget, what
+
+
 def select_parts(parts, free_kb=None, headroom_gb=10.0, max_parts=0, min_bytes=0, pick_smallest=False, factor=DISK_BYTES_FACTOR):
     """The bounded queue: (kept parts, message). Parts below min_bytes are dropped; pick_smallest sorts by size first; parts are kept in order
     while factor * bytes fits free space minus the headroom (a text piece counts as at most its piece size) and max_parts is not reached."""
@@ -1241,7 +1271,7 @@ def select_parts(parts, free_kb=None, headroom_gb=10.0, max_parts=0, min_bytes=0
     budget = None if free_kb is None else free_kb * 1024 - headroom_gb * 1024 ** 3
     keep, used = [], 0
     for r in rows:
-        need = factor * sum(min(f["bytes"], f.get("piece_max_bytes", f["bytes"])) for f in r["files"])
+        need = part_source_bytes(r) * factor
         if (budget is not None and used + need > budget) or (max_parts and len(keep) >= max_parts):
             break
         keep.append(r)
@@ -3066,6 +3096,12 @@ def main(argv=None):
     sq.add_argument("--max-parts", type=int, default=0)
     sq.add_argument("--min-bytes", type=int, default=0)
     sq.add_argument("--pick-smallest", action="store_true", help="a proof run: the smallest parts first")
+    wd = sub.add_parser("worker-disk", help="refuse a start of N workers on one disk that cannot hold the biggest parts they would process at once")
+    wd.add_argument("--queue", required=True)
+    wd.add_argument("--workers", type=int, required=True)
+    wd.add_argument("--dir", required=True, help="the workers' folder: the disk whose free space is checked")
+    wd.add_argument("--headroom-gb", type=float, default=10.0)
+    wd.add_argument("--warn", action="store_true", help="print the numbers as a warning and exit 0 when the disk is short (start_workers.sh DISK_CHECK=0, its default)")
     cq = sub.add_parser("check-queue", help="the worker's admission check alone (the queue against <queue>.admission.json), no store, no download")
     cq.add_argument("--queue", required=True)
     cq.add_argument("--admission")
@@ -3120,6 +3156,18 @@ def main(argv=None):
             print(f"refused: {e}", file=sys.stderr)
             return 2
         print(f"{a.queue}: {len(read_queue(a.queue))} parts match admission {manifest['digest'][:12]}")
+        return 0
+    if a.cmd == "worker-disk":
+        if a.workers < 1:
+            ap.error("--workers must be 1 or more")
+        ok, msg = worker_disk_check(read_queue(a.queue), a.workers, shutil.disk_usage(a.dir).free, a.headroom_gb)
+        if not ok and a.warn:
+            print(f"warning: disk: {msg}. The workers start anyway (DISK_CHECK=0, the default; DISK_CHECK=1 refuses); a full disk fails the parts it hits", file=sys.stderr)
+            return 0
+        if not ok:
+            print(f"refused: disk: {msg}. Free space under {a.dir}, start fewer workers, or set DISK_CHECK=0 to print this and start anyway", file=sys.stderr)
+            return 2
+        print(f"disk ok: {msg}")
         return 0
     if a.cmd == "select-queue":
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "registry"))
