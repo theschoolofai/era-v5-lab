@@ -249,3 +249,33 @@ def test_v9_pk003_an_entrypoint_inside_a_package_is_loaded_from_its_package_root
 def test_v9_pk003_the_trainer_role_names_the_learner_as_well_as_the_loader():
     assert any(e.endswith("train_week2.py") for e in pf.ROLES["trainer"]["entries"])
     assert any(e.endswith("dataio/mixture/loader.py") for e in pf.ROLES["trainer"]["entries"])
+
+
+def test_the_closure_follows_package_and_relative_imports(monkeypatch, tmp_path):
+    """A repo-local package import (from pkg.mod import x, from pkg import mod) and a relative import inside the package
+    are followed, from the entry's folder as sys.path finds them: their third-party imports reach the role's closure."""
+    teams = tmp_path / "teams"
+    pkg = teams / "05-x" / "harness" / "pkgw"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text("")
+    (pkg / "conf.py").write_text("import yaml\n")
+    (pkg / "arts.py").write_text("from .vocab import V\n")
+    (pkg / "vocab.py").write_text("from tokenizers import Tokenizer\nV = 1\n")
+    (pkg / "tst.py").write_text("import safetensors\n")
+    (teams / "05-x" / "harness" / "entry.py").write_text("from pkgw.conf import X\nfrom pkgw.arts import V\nfrom pkgw import tst\nimport numpy\n")
+    monkeypatch.setattr(pf, "TEAMS", teams)
+    monkeypatch.setitem(pf.ROLES, "trainer", {"entries": ["05-x/harness/entry.py"], "artifacts": ()})
+    pkgs, problems = pf.role_closure("trainer")
+    assert problems == [] and {"yaml", "tokenizers", "safetensors", "numpy"} <= set(pkgs)
+    assert "05-x/harness/pkgw/vocab.py" in pkgs["tokenizers"]           # reached through the relative import
+
+
+def test_the_trainer_closure_reaches_the_harness_package():
+    """The real trainer: train_week2.py imports week2.config (yaml) and week2.artifacts (tokenizers) at module level, so
+    both are in the closure and in requirements-trainer.txt (they were missed while the closure did not follow packages)."""
+    pkgs, problems = pf.role_closure("trainer")
+    assert problems == [] and {"yaml", "tokenizers"} <= set(pkgs)
+    assert any(p.endswith("harness/week2/config.py") for p in pkgs["yaml"])
+    assert any(p.endswith("harness/week2/artifacts.py") for p in pkgs["tokenizers"])
+    assert {"pyyaml", "tokenizers"} <= set(pf.requirement_names("trainer"))
+
