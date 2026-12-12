@@ -163,6 +163,9 @@ def test_a_dictionary_shards_header_mismatch_names_the_dictionary_pin(made):
     assert made.check()[0] == []                                          # the header holds the dictionary pin: passes
     set_header(made, bytes.fromhex("ab" * 32))
     assert made.check()[0] == [f"{SID}: {SID}.bin: header slots 3-10 hold dictionary sha256 abababababab…, the manifest {dsha[:12]}…"]
+    set_header(made, bytes(32))                                          # an empty pin is named as the dictionary's too
+    assert made.check()[0] == [f"{SID}: {SID}.bin: no dictionary sha256 in header slots 3-10, in a folder whose summary was "
+                               "written with R5 (--allow-no-header-sha does not cover it)"]
 
 
 def summary_of(made):

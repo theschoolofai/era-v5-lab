@@ -62,7 +62,8 @@ zeros, then the ids as little-endian uint32), but bounded by --vocab-size, not b
 above it; Capstone 6); the writer then puts the pin into header slots 3-10 (R5, verify_shards.SHA_SLOTS): the tokenizer file's sha256 (the manifest's
 tokenizer_sha256), or with --dictionary the dictionary's dictionary_sha256 (#1540), before the payload's sha256 is taken. The version stays 2;
 G6's mixture loader reads slots 3-10 too and refuses a shard made with another dictionary (#1547).
-Checks after writing: G6's open_shard reads the .bin, sizes and index match the manifest, the header holds the tokenizer's sha256,
+Checks after writing: G6's open_shard reads the .bin, sizes and index match the manifest, the header holds the pin (the tokenizer's
+sha256, or with --dictionary the dictionary_sha256),
 every id < --vocab-size, and the only special ids in the shard are the EOS at the end of each doc.
 Writes, for each shard, <dir>/<shard_id>.{bin,idx.npy,docs.parquet,json}, cleaning_pipeline.json, <shard_id>.quality_report.json and <shard_id>.dump.md
 (IDs and counts only, never text). docs.parquet has per doc n_tokens (EOS included), n_chars (characters of the stored
@@ -694,7 +695,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
              "| file | bytes | sha256 |\n|---|---:|---|\n",
              *(f"| `{p.name}` | {p.stat().st_size:,} | `{(payload_sha if p == bin_path else sha(p))[:16]}…` |\n" for p in (bin_path, idx_path, meta_path, pipeline, report)),
              f"\n## `{bin_path.name}`\n\n- header, {HEADER_BYTES:,} bytes = 256 little-endian int32: `{header[0]}` (magic), "
-             f"`{header[1]}` (version), `{header[2]:,}` (token count), the tokenizer's sha256 `{tok_sha[:12]}…` "
+             f"`{header[1]}` (version), `{header[2]:,}` (token count), {'the dictionary_sha256' if ctx['dictionary'] else "the tokenizer's sha256"} `{tok_sha[:12]}…` "
              f"(slots {SHA_SLOTS.start}-{SHA_SLOTS.stop - 1}), then zeros\n"
              f"- then {token_count:,} little-endian uint32 token IDs; every doc ends with {ctx['spec'].eos_id}, and no other special id occurs\n"
              f"- tokens per character: median {np.median(tpc):.3f}, max {tpc.max():.3f}\n\n",
