@@ -19,6 +19,13 @@ CHANGES vs the lab code (each one deliberate):
      `scales` stays float64 under model.to(bf16) (S2); KAS() registers the codec exactly once (S3).
 NOTE (R01 N1): the head does NOT rotate by Phi on purpose (lab contract): W_out learns in the position basis. Do not 'fix' it.
 Everything else (maths, parameter names W_out, beta, unigram, tok_u, tok_c, projection) is the lab's, so lab checkpoints load.
+  6. OPT-IN input layout (TSAI 10 Dec 16:24, KASInput lookup rebuild): KASInput(..., layout="d_width") stores the input projection as
+     `table_dw` [D, width] (contiguous) instead of `projection.weight` [width, D], and for the identity codec reads it in place (row
+     byte*32 + pos), with no per-call lookup rebuild (measured on main's embedding_head.py, sha256 9560967f: about 25 ms per call at width 4096 on one cloud GPU, whatever the token count; results/kas_input_rebuild/). Default
+     layout="width_d" is unchanged. Different NAME on purpose: at width == D both layouts have the same shape, so a checkpoint must never
+     load silently into the other layout; convert_input_layout() renames + transposes, bit-equal both ways, and loading the other
+     layout's key raises (strict or not). Other codecs, and torch.compile (no identity check there), use the einsums on table_dw.t().
+     table_dw carries the attribute logical_transpose = True: its logical matrix is table_dw.t() [width, D], for optimizers.
 
 INIT RULES (rule, source):
   KASInput.projection  N(0, D^-1/2)             lab KASInput (std 2048^-0.5); RMSNorm follows in the model, Muon updates are scale-free.
@@ -108,10 +115,12 @@ class KAS(nn.Module):
     """Owns the codec ONCE (state_dict holds G and Phi once, .to(device) moves them) and builds input and head that use it."""
 
     def __init__(self, rows, lengths, width: int, codec: KASCodec | None = None, tok_dropout: float = 0.05,
-                 w_out_std: float | None = None, input_residual: bool = False, residual_mult: int = 2, residual_w1_std: float | None = None):
+                 w_out_std: float | None = None, input_residual: bool = False, residual_mult: int = 2, residual_w1_std: float | None = None,
+                 input_layout: str = "width_d"):
         super().__init__()
         self.codec = codec if codec is not None else KASCodec.onehot8192()
-        self.input = KASInput(rows, lengths, width, self.codec, input_residual=input_residual, residual_mult=residual_mult, residual_w1_std=residual_w1_std)
+        self.input = KASInput(rows, lengths, width, self.codec, input_residual=input_residual, residual_mult=residual_mult, residual_w1_std=residual_w1_std,
+                              layout=input_layout)
         self.head = KASHead(rows, lengths, width, self.codec, tok_dropout=tok_dropout, w_out_std=w_out_std)
 
 
@@ -119,16 +128,30 @@ class KASInput(nn.Module):
     """ids -> embedding [.., width] = codes(ids) @ projection^T, evaluated through a byte lookup table
     (never materialises token x D codes)."""
 
-    def __init__(self, rows, lengths, width: int, codec: KASCodec, input_residual: bool = False, residual_mult: int = 2, residual_w1_std: float | None = None):
+    LAYOUTS = ("width_d", "d_width")
+
+    def __init__(self, rows, lengths, width: int, codec: KASCodec, input_residual: bool = False, residual_mult: int = 2, residual_w1_std: float | None = None,
+                 layout: str = "width_d"):
         super().__init__()
+        if layout not in self.LAYOUTS:
+            raise ValueError(f"layout must be one of {self.LAYOUTS}, got {layout!r}")
+        self.layout = layout
+        self.width = int(width)
         rows, lengths = checked_rows(rows, lengths)
         self.register_buffer("rows", rows)
         self.register_buffer("lengths", lengths)
         object.__setattr__(self, "codec", codec)            # the model owns the codec once
         self._bag_identity_cache = None
         self.D = codec.D
-        self.projection = nn.Linear(self.D, width, bias=False)
-        nn.init.normal_(self.projection.weight, std=self.D ** -0.5)
+        projection = nn.Linear(self.D, width, bias=False)        # same RNG draws in both layouts: same init, and every later parameter keeps its init
+        nn.init.normal_(projection.weight, std=self.D ** -0.5)
+        if layout == "width_d":
+            self.projection = projection
+        else:
+            self.table_dw = nn.Parameter(projection.weight.detach().t().contiguous())          # [D, width]
+            # Optimizer hook: the logical matrix is table_dw.t() = [width, D], as projection.weight. An optimizer that treats rows and
+            # columns differently (update scale, Polar row equalization, Team 5's in_out group flag) reads p.t() when this is True.
+            self._mark_logical_transpose()
         # OPTIONAL input residual (X36, from arXiv 2601.22040 'Leviathan': a small nonlinear generator on top of the linear low-rank input was better than the linear input alone):
         #   emb = P(code) + W2 SiLU(W1 RMSNorm(P(code))), hidden = residual_mult x width. W2 is ZERO-initialised, so at init the output is bit-identical to the plain KAS input
         #   (gate: test_embedding_head_residual.py). Off by default: the default model has no extra parameter.
@@ -148,19 +171,69 @@ class KASInput(nn.Module):
         shape = ids.shape
         flat = ids.reshape(-1)
         rows, lengths = self.rows[flat], self.lengths[flat]
-        C, L = self.codec.C, MAX_POS
         with torch.autocast(device_type=ids.device.type, enabled=False):
-            w = self.projection.weight.float() if self.projection.weight.dtype == torch.bfloat16 else self.projection.weight
-            rotated = torch.einsum("pk,dck->pcd", self.codec.Phi.to(w.dtype), w.reshape(-1, C, L))
-            lookup = torch.einsum("bc,pcd->pbd", self.codec.G.to(w.dtype), rotated).reshape(L * 256, -1)
-            valid = torch.arange(rows.shape[1], device=ids.device)[None, :] < lengths[:, None]
-            indices = (torch.arange(rows.shape[1], device=ids.device)[None, :] * 256 + rows.long())[valid]
+            lookup, w, pos_major = self._lookup()
+            pos = torch.arange(rows.shape[1], device=ids.device)[None, :]
+            valid = pos < lengths[:, None]
+            indices = ((pos * 256 + rows.long()) if pos_major else (rows.long() * MAX_POS + pos))[valid]
             offsets = F.pad(lengths.cumsum(0), (1, 0))
             scales = lengths.to(w.dtype).rsqrt().repeat_interleave(lengths)
             out = F.embedding_bag(indices, lookup, offsets, mode="sum", per_sample_weights=scales,
                                   include_last_offset=True)
-        e = out.reshape(*shape, self.projection.out_features).to(self.projection.weight.dtype)
+        e = out.reshape(*shape, self.width).to(self.input_weight.dtype)
         return self._residual(e)
+
+    def logical_transpose_parameters(self) -> list:
+        """The parameters stored transposed: [table_dw] for layout d_width, none for width_d. build_optimizer reads this, so the
+        flag follows the layout and not only the attribute on the tensor."""
+        return [self.table_dw] if self.layout == "d_width" else []
+
+    def _mark_logical_transpose(self):
+        # The flag is a plain attribute: copy.deepcopy of a Parameter (and so of the module, as in correctness/framework.py to64)
+        # does not carry it. Set it again wherever the module or its tensors are rebuilt.
+        for p in self.logical_transpose_parameters():
+            p.logical_transpose = True
+
+    def __setstate__(self, state):                      # copy.deepcopy and unpickling come through here
+        super().__setstate__(state)
+        if "layout" in self.__dict__:
+            self._mark_logical_transpose()
+
+    def _apply(self, fn, recurse=True):                 # .to(), .double(), .cuda(): with torch.__future__'s overwrite or swap
+        out = super()._apply(fn, recurse=recurse)       # conversion modes, a conversion hands back new Parameter objects
+        if "layout" in self.__dict__:
+            self._mark_logical_transpose()
+        return out
+
+    def __setattr__(self, name, value):                 # table_dw = nn.Parameter(...), and load_state_dict(..., assign=True)
+        super().__setattr__(name, value)
+        if name == "table_dw" and self.__dict__.get("layout") == "d_width":
+            self._mark_logical_transpose()
+
+    @property
+    def input_weight(self) -> torch.Tensor:
+        """The trained input matrix as stored: projection.weight [width, D] (layout width_d) or table_dw [D, width] (layout d_width)."""
+        return self.projection.weight if self.layout == "width_d" else self.table_dw
+
+    def _lookup(self):
+        """(table, compute dtype reference, pos_major). pos_major: rows are pos*256 + byte (the rebuilt [L*256, width] table);
+        otherwise rows are byte*32 + pos (table_dw read in place: identity codec, layout d_width, not compiling)."""
+        C, L = self.codec.C, MAX_POS
+        raw = self.input_weight
+        w = raw.float() if raw.dtype == torch.bfloat16 else raw
+        if self.layout == "d_width":
+            if self._bag_identity_codec():
+                return w, w, False
+            w = w.t()                                                      # [width, D] for the einsums below
+        rotated = torch.einsum("pk,dck->pcd", self.codec.Phi.to(w.dtype), w.reshape(-1, C, L))
+        return torch.einsum("bc,pcd->pbd", self.codec.G.to(w.dtype), rotated).reshape(L * 256, -1), w, True
+
+    def _load_from_state_dict(self, state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs):
+        other = prefix + ("table_dw" if self.layout == "width_d" else "projection.weight")
+        if other in state_dict:
+            raise RuntimeError(f"KASInput layout {self.layout!r} cannot load {other!r} (the other layout): convert the checkpoint with "
+                               f"convert_input_layout(state_dict, {prefix!r}, to={self.layout!r}) first")
+        super()._load_from_state_dict(state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs)
 
     def _residual(self, e):
         if self.input_residual:
@@ -197,15 +270,20 @@ class KASInput(nn.Module):
         rows, lengths = self.rows[ids], self.lengths[ids]
         C, L = self.codec.C, MAX_POS
         with torch.autocast(device_type=bag_tokens.device.type, enabled=False):
-            w = self.projection.weight.float() if self.projection.weight.dtype == torch.bfloat16 else self.projection.weight
-            if self._bag_identity_codec():
-                # Non-finite weights can differ from einsum: zero times NaN/Inf can propagate NaN.
-                lookup = w.reshape(-1, C, L).permute(2, 1, 0).contiguous().view(L * 256, -1)
+            if self.layout == "width_d":
+                w = self.projection.weight.float() if self.projection.weight.dtype == torch.bfloat16 else self.projection.weight
+                if self._bag_identity_codec():
+                    # Non-finite weights can differ from einsum: zero times NaN/Inf can propagate NaN.
+                    lookup = w.reshape(-1, C, L).permute(2, 1, 0).contiguous().view(L * 256, -1)
+                else:
+                    rotated = torch.einsum("pk,dck->pcd", self.codec.Phi.to(w.dtype), w.reshape(-1, C, L))
+                    lookup = torch.einsum("bc,pcd->pbd", self.codec.G.to(w.dtype), rotated).reshape(L * 256, -1)
+                pos_major = True
             else:
-                rotated = torch.einsum("pk,dck->pcd", self.codec.Phi.to(w.dtype), w.reshape(-1, C, L))
-                lookup = torch.einsum("bc,pcd->pbd", self.codec.G.to(w.dtype), rotated).reshape(L * 256, -1)
-            valid = torch.arange(rows.shape[1], device=bag_tokens.device)[None, :] < lengths[:, None]
-            indices = (torch.arange(rows.shape[1], device=bag_tokens.device)[None, :] * 256 + rows.long())[valid]
+                lookup, w, pos_major = self._lookup()
+            pos = torch.arange(rows.shape[1], device=bag_tokens.device)[None, :]
+            valid = pos < lengths[:, None]
+            indices = ((pos * 256 + rows.long()) if pos_major else (rows.long() * MAX_POS + pos))[valid]
             # one segment per BAG: its tokens' bytes back to back; per-byte weight = rsqrt(token length) / (real tokens in the bag)
             per_bag_real = bag_len.reshape(-1).clamp(min=1).to(w.dtype)
             tok_bag = torch.arange(B * Lb, device=bag_tokens.device).repeat_interleave(bag_len.reshape(-1).long())               # bag index of each real token
@@ -213,8 +291,24 @@ class KASInput(nn.Module):
             offsets = F.pad(bytes_per_bag.cumsum(0), (1, 0))
             scales = (lengths.to(w.dtype).rsqrt() / per_bag_real[tok_bag]).repeat_interleave(lengths)
             out = F.embedding_bag(indices, lookup, offsets, mode="sum", per_sample_weights=scales, include_last_offset=True)
-        e = out.reshape(B, Lb, self.projection.out_features).to(self.projection.weight.dtype)
+        e = out.reshape(B, Lb, self.width).to(self.input_weight.dtype)
         return self._residual(e)
+
+
+def convert_input_layout(state_dict: dict, prefix: str, to: str) -> dict:
+    """A KASInput checkpoint in the other layout: `<prefix>projection.weight` [width, D] <-> `<prefix>table_dw` [D, width]. A new dict
+    (other entries are the same tensors); the converted tensor is a contiguous transpose, so width_d -> d_width -> width_d is bit-equal.
+    prefix is the KASInput's own (e.g. "input." in KAS). Refuses a missing source or an existing target, so nothing is half-converted."""
+    if to not in KASInput.LAYOUTS:
+        raise ValueError(f"to must be one of {KASInput.LAYOUTS}")
+    src, dst = (prefix + "projection.weight", prefix + "table_dw") if to == "d_width" else (prefix + "table_dw", prefix + "projection.weight")
+    if src not in state_dict:
+        raise KeyError(f"{src!r} not in the checkpoint (already layout {to!r}, or another prefix?)")
+    if dst in state_dict:
+        raise KeyError(f"{dst!r} already in the checkpoint: it holds both layouts")
+    out = dict(state_dict)
+    out[dst] = out.pop(src).t().contiguous()
+    return out
 
 
 class KASHead(nn.Module):

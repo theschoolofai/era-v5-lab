@@ -201,6 +201,8 @@
    "teams/06-performance/correctness/test_kas_codec_channels.py",
    "teams/06-performance/correctness/test_kas_fold.py",
    "teams/06-performance/correctness/test_kas_head.py",
+   "teams/06-performance/correctness/test_kas_input_layout.py",
+   "teams/06-performance/correctness/test_kas_input_rebuild.py",
    "teams/06-performance/correctness/test_kas_stream.py",
    "teams/06-performance/correctness/test_kas_v10.py",
    "teams/06-performance/correctness/test_kas_v10_checklist.py",

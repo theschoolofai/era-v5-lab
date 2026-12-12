@@ -8,6 +8,10 @@ the head), with zero Muon weight decay. AdamW takes the remaining trainable para
 with configured weight_decay. The pure AdamW option retains its matrix-only decay policy. A parameter with grad=None is skipped.
 muon: momentum 0.95 nesterov, NS5 (3.4445, -4.7750, 2.0315) in bf16 (fp32 without bf16), scaled by
 max(1, rows / cols) ** 0.5. muon_impl loop | batched (same-shaped matrices stacked); adamw_impl loop | foreach.
+EXPERIMENTAL (off unless a parameter carries the flag): a 2D parameter with logical_transpose = True is stored transposed (input layout "d_width": table_dw [D, width] holds
+the logical [width, D] matrix). Both Muon optimizers then work on p.mT, so rows / cols, the row equalization and the
+iterations follow the logical matrix and the update matches the default layout after the transpose. Momentum buffers
+stay in the stored layout.
 flops(): Newton-Schulz FLOPs per step, sum of 5 * (4 m^2 n + 2 m^3), m <= n.
 Regions: level 2 "opt.muon", "opt.adamw", "opt.polar_muon_adamw"; level 3 "opt.muon.ns", "opt.zero_grad".
 """
@@ -40,10 +44,21 @@ def _native_bf16():
         return torch.cuda.get_device_capability()[0] >= 8
 
 
+def logical_transpose(p) -> bool:
+    """True when p is stored as the transpose of its logical matrix (attribute set by the input layout "d_width")."""
+    flag = bool(getattr(p, "logical_transpose", False))
+    if flag and p.ndim != 2:
+        raise ValueError(f"logical_transpose needs a 2D parameter, got shape {tuple(p.shape)}")
+    return flag
+
+
 def zeropower_via_newtonschulz5(G: torch.Tensor, steps: int = 5, eps: float = 1e-7) -> torch.Tensor:
     """Approximately orthogonalise G (the U V^T of its SVD), in bf16 where the GPU has it."""
     a, b, c = NS_COEFFS
-    X = G.to(torch.bfloat16 if (not G.is_cuda or _native_bf16()) else torch.float32)
+    # Cast into contiguous memory: for a transposed view (logical_transpose) the default layout's memory order, in one copy at
+    # the target dtype. .contiguous() after: .to() returns G itself when the dtype already matches, whatever memory_format says.
+    X = G.to(torch.bfloat16 if (not G.is_cuda or _native_bf16()) else torch.float32, memory_format=torch.contiguous_format)
+    X = X.contiguous()
     transpose = X.size(0) > X.size(1)
     if transpose:
         X = X.T
@@ -113,11 +128,16 @@ class Muon(torch.optim.Optimizer):
         buf = state["buf"]
         buf.lerp_(p.grad, 1 - group["momentum"])
         g = p.grad.lerp(buf, group["momentum"]) if group["nesterov"] else buf
+        lt = logical_transpose(p)
         with region("opt.muon.ns", 3):
-            u = zeropower_via_newtonschulz5(g, group["ns_steps"])
+            # zeropower_via_newtonschulz5 casts into contiguous memory: the default layout's order, the same matmul path
+            u = zeropower_via_newtonschulz5(g.mT if lt else g, group["ns_steps"])
+        rows, cols = u.shape                                   # the logical matrix
+        if lt:
+            u = u.mT
         if group["weight_decay"]:
             p.mul_(1 - group["lr"] * group["weight_decay"])
-        p.add_(u.to(p.dtype), alpha=-group["lr"] * max(1.0, p.size(0) / p.size(1)) ** 0.5)
+        p.add_(u.to(p.dtype), alpha=-group["lr"] * max(1.0, rows / cols) ** 0.5)
 
     def _update_batched(self, params, group):
         # Momentum buffers remain attached to their parameters; only the transient NS inputs are stacked.
@@ -129,13 +149,15 @@ class Muon(torch.optim.Optimizer):
             buf = state["buf"]
             buf.lerp_(p.grad, 1 - group["momentum"])
             grads.append(p.grad.lerp(buf, group["momentum"]) if group["nesterov"] else buf)
+        lt = logical_transpose(params[0])                      # the bucket key includes the flag
         with region("opt.muon.ns", 3):
-            updates = zeropower_via_newtonschulz5_batched(torch.stack(grads), group["ns_steps"])
+            updates = zeropower_via_newtonschulz5_batched(torch.stack([g.mT if lt else g for g in grads]),
+                                                          group["ns_steps"])
+        rows, cols = updates.shape[1:]                          # the logical matrix
         for p, update in zip(params, updates.unbind(0)):
             if group["weight_decay"]:
                 p.mul_(1 - group["lr"] * group["weight_decay"])
-            scale = group["lr"] * max(1.0, p.size(0) / p.size(1)) ** 0.5
-            p.add_(update.to(p.dtype), alpha=-scale)
+            p.add_((update.mT if lt else update).to(p.dtype), alpha=-group["lr"] * max(1.0, rows / cols) ** 0.5)
 
     @torch.no_grad()
     def step(self, closure=None):
@@ -150,7 +172,7 @@ class Muon(torch.optim.Optimizer):
             # well as shape so the stack operation is always valid for general callers.
             by_shape = {}
             for p in live(group["params"]):
-                key = (tuple(p.shape), p.device, p.dtype)
+                key = (tuple(p.shape), p.device, p.dtype, logical_transpose(p))
                 by_shape.setdefault(key, []).append(p)
             for params in by_shape.values():
                 self._update_batched(params, group)
@@ -185,18 +207,24 @@ class MuonAdamW(torch.optim.Optimizer):
     @staticmethod
     def _muon_step(p, grad, state, group):
         if "momentum_buffer" not in state:
-            state["momentum_buffer"] = torch.zeros_like(p)
+            state["momentum_buffer"] = torch.zeros_like(p)      # stored layout
+        momentum_buffer = state["momentum_buffer"]
+        lt = logical_transpose(p)
+        if lt:                                                   # from here on: the logical matrix (views)
+            p, grad, momentum_buffer = p.mT, grad.mT, momentum_buffer.mT
         if "second_momentum_buffer" not in state:
             rows, cols = p.shape
             state_shape = (rows, 1) if rows >= cols else (1, cols)
             state["second_momentum_buffer"] = torch.zeros(state_shape, device=p.device, dtype=p.dtype)
         momentum = group["momentum"]
-        momentum_buffer = state["momentum_buffer"]
         momentum_buffer.lerp_(grad, 1 - momentum)
         g = grad.lerp(momentum_buffer, momentum)
 
         # Row equilibration: every row to the same norm, then the whole matrix just below norm 1.
-        x = g.to(torch.bfloat16 if p.is_cuda and _native_bf16() else torch.float32)
+        # cast into contiguous memory: the default layout's order for a logical_transpose view, so the same rounding
+        # (.contiguous(): .to() returns g itself when the dtype already matches, whatever memory_format says)
+        x = g.to(torch.bfloat16 if p.is_cuda and _native_bf16() else torch.float32, memory_format=torch.contiguous_format)
+        x = x.contiguous()
         rows, cols = x.shape
         target = x.float().norm() / (rows ** 0.5)
         row_norm = x.float().norm(dim=-1, keepdim=True).clamp_min(1e-6)
@@ -237,16 +265,21 @@ class MuonAdamW(torch.optim.Optimizer):
         Fewer launches than the loop (the step is host-bound): each Polar Express iteration is one Gram matmul and
         two baddbmm (scale and add inside the matmul), one fp32 copy feeds both input norms, and the cautious weight
         decay terms are skipped when weight_decay is 0. Same math; rounding differs slightly from the loop."""
-        rows, cols = params[0].shape
         for p, state in zip(params, states):
             if "momentum_buffer" not in state:
-                state["momentum_buffer"] = torch.zeros_like(p)
+                state["momentum_buffer"] = torch.zeros_like(p)  # stored layout
+        momentum_buffers = [s["momentum_buffer"] for s in states]
+        grads = [p.grad for p in params]
+        if logical_transpose(params[0]):                         # the bucket key includes the flag
+            params = [p.mT for p in params]                      # views: the logical matrices
+            grads = [g.mT for g in grads]
+            momentum_buffers = [b.mT for b in momentum_buffers]
+        rows, cols = params[0].shape
+        for p, state in zip(params, states):
             if "second_momentum_buffer" not in state:
                 state_shape = (rows, 1) if rows >= cols else (1, cols)
                 state["second_momentum_buffer"] = torch.zeros(state_shape, device=p.device, dtype=p.dtype)
         momentum = group["momentum"]
-        grads = [p.grad for p in params]
-        momentum_buffers = [s["momentum_buffer"] for s in states]
         torch._foreach_lerp_(momentum_buffers, grads, 1 - momentum)
         g = torch.stack(torch._foreach_lerp(grads, momentum_buffers, momentum))      # [n, rows, cols]
 
@@ -336,7 +369,8 @@ class MuonAdamW(torch.optim.Optimizer):
                 impl = group.get("impl", "loop")
                 if kind == "muon" and impl == "batched":
                     for ps in self._buckets(group["params"], self.state,
-                                            lambda p, s: (tuple(p.shape), p.device, p.dtype), skip_zero=True):
+                                            lambda p, s: (tuple(p.shape), p.device, p.dtype, logical_transpose(p)),
+                                            skip_zero=True):
                         with region("opt.muon.ns", 3):
                             self._muon_step_batched(ps, [self.state[p] for p in ps], group)
                     continue
@@ -363,6 +397,59 @@ class MuonAdamW(torch.optim.Optimizer):
         return loss
 
 
+LAYOUT_KEY = "logical_transpose_params"     # Optimizers.state_dict(): {optimizer name: [state index]} of logical_transpose params
+STORED_SHAPE_STATE = ("buf", "momentum_buffer", "exp_avg", "exp_avg_sq", "max_exp_avg_sq")   # kept in the param's stored shape
+LOGICAL_SHAPE_STATE = ("second_momentum_buffer",)                                              # kept in the logical shape
+
+
+def _flagged_indices(optimizer) -> list:
+    """State-dict indices (torch numbers params across param_groups in order) of the params that carry logical_transpose."""
+    params = [p for group in optimizer.param_groups for p in group["params"]]
+    return [i for i, p in enumerate(params) if logical_transpose(p)]
+
+
+def _flagged_by_optimizer(named) -> dict:
+    return {name: idx for name, optimizer in named if (idx := _flagged_indices(optimizer))}
+
+
+def convert_optimizer_layout(state_dict: dict, optimizers: "Optimizers") -> dict:
+    """EXPERIMENTAL (input layout d_width, TSAI 10 Dec, item 2). An Optimizers.state_dict() saved with the other input layout, made
+    loadable into `optimizers`: for each param whose logical_transpose differs between the checkpoint and `optimizers`, the
+    state named in STORED_SHAPE_STATE (Muon buf, polar momentum_buffer, AdamW moments) is transposed; LOGICAL_SHAPE_STATE (polar
+    second_momentum_buffer) and scalars are left as they are; any other 2D state key is refused, not guessed. Returns a new dict;
+    the input is not changed. Pair it with convert_input_layout (the model-state converter of the input layout) for the model state."""
+    out = {k: v for k, v in state_dict.items() if k != LAYOUT_KEY}
+    saved = state_dict.get(LAYOUT_KEY, {})
+    for name, optimizer in optimizers.named:
+        if name not in out:
+            raise KeyError(f"optimizer state has no {name!r}")
+        params = [p for group in optimizer.param_groups for p in group["params"]]
+        change = set(saved.get(name, [])) ^ set(_flagged_indices(optimizer))
+        if not change:
+            continue
+        osd = dict(out[name])
+        state = dict(osd["state"])
+        for i in sorted(change):
+            target = tuple(params[i].shape)
+            if i not in state:
+                continue                                          # no step taken for this param yet: nothing to move
+            entry = dict(state[i])
+            for key, value in entry.items():
+                if key in STORED_SHAPE_STATE:
+                    entry[key] = value.t().contiguous()
+                    if tuple(entry[key].shape) != target:
+                        raise ValueError(f"{name} state {i} {key}: shape {tuple(value.shape)} does not fit param {target}")
+                elif key not in LOGICAL_SHAPE_STATE and torch.is_tensor(value) and value.ndim >= 2:
+                    raise ValueError(f"{name} state {i}: unknown state key {key!r} {tuple(value.shape)}; add it to "
+                                     "STORED_SHAPE_STATE or LOGICAL_SHAPE_STATE before converting")
+            state[i] = entry
+        osd["state"] = state
+        out[name] = osd
+    if flagged := _flagged_by_optimizer(optimizers.named):
+        out[LAYOUT_KEY] = flagged
+    return out
+
+
 class Optimizers:
     """One or two torch optimizers behind one zero_grad() / step(), with timed regions."""
 
@@ -376,11 +463,22 @@ class Optimizers:
                 group.setdefault("initial_lr", group["lr"])
 
     def state_dict(self):
-        """Return checkpoint state for every optimizer managed by this wrapper."""
-        return {name: optimizer.state_dict() for name, optimizer in self.named}
+        """Return checkpoint state for every optimizer managed by this wrapper. EXPERIMENTAL: when a param carries
+        logical_transpose (input layout d_width), LAYOUT_KEY records which; without one the dict is as on main."""
+        out = {name: optimizer.state_dict() for name, optimizer in self.named}
+        if flagged := _flagged_by_optimizer(self.named):
+            out[LAYOUT_KEY] = flagged
+        return out
 
     def load_state_dict(self, state_dict):
-        """Restore optimizer states, requiring the same named optimizer set."""
+        """Restore optimizer states, requiring the same named optimizer set. A state saved with the other input layout
+        (LAYOUT_KEY differs from this optimizer's logical_transpose params) is refused: convert it with convert_optimizer_layout."""
+        saved = {k: list(v) for k, v in state_dict.get(LAYOUT_KEY, {}).items()}
+        current = _flagged_by_optimizer(self.named)
+        if saved != current:
+            raise RuntimeError(f"optimizer state was saved with logical_transpose params {saved}, this optimizer has {current} "
+                               "(input layout changed): convert it with models.optim.convert_optimizer_layout, never load it as is")
+        state_dict = {k: v for k, v in state_dict.items() if k != LAYOUT_KEY}
         expected = {name for name, _ in self.named}
         received = set(state_dict)
         if received != expected:
@@ -441,7 +539,13 @@ class Optimizers:
 
 def build_optimizer(model, ocfg: dict):
     """Optimizers for cfg["optim"]: all trainable 2D tensors to Muon with zero decay,
-    0D/1D tensors to AdamW with configured weight_decay. Raises on dim > 2 (G5 #913)."""
+    0D/1D tensors to AdamW with configured weight_decay. Raises on dim > 2 (G5 #913).
+    EXPERIMENTAL: walks model.modules() and sets logical_transpose on the parameters a module declares through
+    logical_transpose_parameters() (input layout d_width), so the flag holds even after a copy dropped the attribute."""
+    for module in model.modules():                   # EXPERIMENTAL: the flag follows the module's layout, not only the tensor attribute
+        declared = getattr(module, "logical_transpose_parameters", None)   # (copy.deepcopy of a Parameter drops the attribute)
+        for p in (declared() if callable(declared) else ()):
+            p.logical_transpose = True
     named_params = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
     params = [p for _, p in named_params]
     fused = params[0].is_cuda
