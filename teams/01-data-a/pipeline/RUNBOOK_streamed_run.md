@@ -30,9 +30,11 @@ result are written in the receipt (steps 2, 3 and 8).
 
 ## 0. Before the run: everything pinned
 
-- Cleaner: `pins_v1.json` and `clean.json` at the approved version (v1.4 is in progress: #1450, #1463).
+- Cleaner: `pins_v1.json` and `clean.json` at the approved version: cleaner v1.5, the pin in `pins_v1.json`. The run of record
+  `teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record` keeps its v1.4 folder name and pins v1.5 (#1590).
 - Tokenizer, dictionary and encoder: the shards stage's values above (indic3 integration: #1519 part 2).
-- Stages file: filled from `teams/02-data-b/pipeline/stages_team1_template.json` (#1534: every tokenizer value is a placeholder;
+- Stages file: one per pack, `teams/02-data-b/pipeline/stages_packs/stages_top1m_<pack>.json`, made by `make_pack_stages.py` from the
+  converter table and `stages_top1m_v14.json`; `run_second_pack.sh` picks it (#1534: every tokenizer value is a placeholder;
   #1546: its last stage, `keep_sample`, keeps one cleaned part per pack, the first part by id).
 - Caps table: `teams/02-data-b/supply/source_list_v1_caps_1t.csv` (#1406).
 - R2b config: 21×6, `lanes_file` = the caps table (#1492, #1513).
@@ -48,11 +50,15 @@ Writes `$RUN/cfg/clean.json` (pinned cleaner, input manifest) and `$RUN/pipeline
 
 ## 2. Queue (Team 2)
 
-`stream_v1.py make-queue … --lanes teams/02-data-b/supply/source_list_v1_caps_1t.csv` (#1471).
+`stream_v1.py make-queue … --registry teams/02-data-b/registry/source_registry_v1.csv --lanes teams/02-data-b/supply/source_list_v1_caps_1t.csv` (#1471).
+Since V2-PK-005 `make-queue` needs `--registry` and `--lanes`, and writes the sealed admission sidecar `<queue>.admission.json` next to
+the queue: a worker refuses a queue line that is not in it. `teams/02-data-b/pipeline/second_pack_queue.sh` is the supported
+one-command way (the queue, the bounded queue and the verify sample together, one pack per call; set `SOURCE_LIST` to the file that
+holds the pack): see `stream_v1.md`, "One launch makes queue, admission and sample".
 **Check:** every queue line has `lane` and `lane_cap_b` from the caps table (R2b refuses a queue without lanes, and with
 `lanes_file` a lane or cap that differs from the table).
 
-Then, once, before the stream (Team 1): the verify sample.
+Then, once, before the stream (Team 1; `second_pack_queue.sh` already does it): the verify sample.
 
 ```bash
 python -I teams/01-data-a/pipeline/verify_sample.py plan --queue $QUEUE --out $SAMPLE
