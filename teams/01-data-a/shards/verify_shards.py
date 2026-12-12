@@ -356,14 +356,15 @@ def check_shard(out, sid, m, ctx, bad, hashes):
             in_header = header_sha(header)
             if in_header is None:
                 if ctx["r5_summary"]:  # run_shards.py never mixes the two headers in one folder, so this is a fault
-                    bad(sid, f"{path.name}: no tokenizer sha256 in header slots 3-10, in a folder whose summary was written "
+                    bad(sid, f"{path.name}: no dictionary sha256 in header slots 3-10, in a folder whose summary was written "
                              "with R5 (--allow-no-header-sha does not cover it)")
                 elif not ctx["allow_no_header_sha"]:
-                    bad(sid, f"{path.name}: no tokenizer sha256 in header slots 3-10 (a shard written before R5; "
+                    bad(sid, f"{path.name}: no dictionary sha256 in header slots 3-10 (a shard written before R5; "
                              "--allow-no-header-sha accepts it)")
             elif in_header != m.get("dictionary_sha256", m["tokenizer_sha256"]):
-                bad(sid, f"{path.name}: header slots 3-10 hold tokenizer sha256 {in_header[:12]}…, the manifest "
-                         f"{str(m['tokenizer_sha256'])[:12]}…")
+                expect = m.get("dictionary_sha256", m["tokenizer_sha256"])
+                bad(sid, f"{path.name}: header slots 3-10 hold dictionary sha256 {in_header[:12]}…, the manifest "
+                         f"{str(expect)[:12]}…")
             if header[SHA_SLOTS.stop:].any():
                 bad(sid, f"{path.name}: header slots {SHA_SLOTS.stop}-255 are not all zero")
         if size != HEADER_BYTES + 4 * n or m["payload_bytes"] != size:

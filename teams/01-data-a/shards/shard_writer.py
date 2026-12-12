@@ -59,9 +59,10 @@ A left-out doc is in the report of the shard whose rows it is in. A part with no
 left out) gets no shard: main() raises NoShard with its row count and left-out doc_ids.
 Header: write_payload() writes the .bin byte for byte as G6's write_shard() does (magic, version 2, token count, then
 zeros, then the ids as little-endian uint32), but bounded by --vocab-size, not by G6's 131,072 (a top-1M dictionary has ids
-above it; Capstone 6); the writer then puts the tokenizer file's sha256 (the manifest's tokenizer_sha256) into header slots 3-10 (R5, verify_shards.SHA_SLOTS), before the payload's
-sha256 is taken. The version stays 2: G6's loader reads slots 0-2 and the size only.
-Checks after writing: G6's open_shard reads the .bin, sizes and index match the manifest, the header holds the tokenizer's sha256,
+above it; Capstone 6); the writer then puts the dictionary sha256 (manifest dictionary_sha256; R5, verify_shards.SHA_SLOTS)
+into header slots 3-10, before the payload's sha256 is taken. The version stays 2: G6's open_shard always reads slots 0-2
+and the size; with dictionary_sha256= it also checks slots 3-10.
+Checks after writing: G6's open_shard reads the .bin, sizes and index match the manifest, the header holds the dictionary sha256,
 every id < --vocab-size, and the only special ids in the shard are the EOS at the end of each doc.
 Writes, for each shard, <dir>/<shard_id>.{bin,idx.npy,docs.parquet,json}, cleaning_pipeline.json, <shard_id>.quality_report.json and <shard_id>.dump.md
 (IDs and counts only, never text). docs.parquet has per doc n_tokens (EOS included), n_chars (characters of the stored
@@ -388,9 +389,10 @@ def new_shard(first_row):
 
 
 def stamp_tokenizer_sha(bin_path, tok_sha):
-    """Write the tokenizer's sha256 (32 bytes) into header slots 3-10 of the .bin write_payload() wrote (G6's layout), which leaves them
-    zero (verify_shards.SHA_SLOTS, R5). The header stays version 2: G6's loader reads slots 0-2 and the size only. Called
-    before the payload's sha256 is taken, so the manifest's payload_sha256 covers it."""
+    """Write a sha256 (32 bytes) into header slots 3-10 of the .bin write_payload() wrote (G6's layout), which leaves them
+    zero (verify_shards.SHA_SLOTS, R5). Callers pass the dictionary sha256 (manifest dictionary_sha256); the name is
+    historical. The header stays version 2: G6's open_shard reads slots 0-2 and size always, and slots 3-10 when pinned.
+    Called before the payload's sha256 is taken, so the manifest's payload_sha256 covers it."""
     with open(bin_path, "r+b") as f:
         f.seek(4 * SHA_SLOTS.start)
         f.write(bytes.fromhex(tok_sha))
