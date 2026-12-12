@@ -3,7 +3,7 @@
   python -I teams/01-data-a/shards/verify_shards.py --out <shards dir> --manifest <run>/pipeline_manifest.json \
       --tokenizer <tokenizer.json> --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID] [--pack-table pack_table.json]
 
-The vocabulary size, the EOS id and the tokenizer's sha256 are arguments (ShardSpec), not constants: nothing here is wired to one
+The vocabulary size, the EOS id and the tokenizer's sha256 (for a dictionary shard: its dictionary_sha256) are arguments (ShardSpec), not constants: nothing here is wired to one
 tokenizer. The one fixed thing is EOS_NAME, the name of the token at the EOS id, which the writer requires and this checks for
 every shard whose dataset_version is not "test" (the writer marks every --any-tokenizer shard "test"). --special-start (optional) is the first id of a block of reserved ids, up to the end of the vocabulary, that may not
 occur in a document either; without it only the tokens the tokenizer marks special (and the EOS) are special.
@@ -54,7 +54,7 @@ sys.path.insert(0, str(HERE.parent / "pipeline"))
 import byte_table  # noqa: E402  (top-1M dictionary mode: the pinned plain byte table)
 
 MAGIC, VERSION, HEADER_BYTES = 20261025, 2, 1024  # G6's .bin header: magic, version, token count (256 little-endian int32)
-SHA_SLOTS = slice(3, 11)  # header slots 3-10 (bytes 12-43): the tokenizer's sha256, written by shard_writer.py (R5); 11-255 stay zero
+SHA_SLOTS = slice(3, 11)  # header slots 3-10 (bytes 12-43): the pin (tokenizer sha256, or a dictionary shard's dictionary_sha256), written by shard_writer.py (R5); 11-255 stay zero
 SUMMARY, RECORD = "shards_summary.json", "cleaning_pipeline.json"
 TEMPLATE = HERE / "shard_manifest_v1.template.json"
 CHUNK = 1 << 24  # tokens looked at per step: a full shard is 2^26 tokens
@@ -72,8 +72,9 @@ EOS_NAME = "<|endoftext|>"  # the name of the token at the EOS id: G10's end-of-
 
 
 def header_sha(header):
-    """The tokenizer sha256 in a .bin header (its 256 little-endian int32 slots) as 64 hex digits, or None when slots 3-10 are
-    all zero (a shard written before R5). The header stays version 2: G6's loader reads slots 0-2 and the size only."""
+    """The pin in a .bin header (its 256 little-endian int32 slots) as 64 hex digits: the tokenizer's sha256, or for a dictionary
+    shard its dictionary_sha256; None when slots 3-10 are all zero (a shard written before R5). The header stays version 2; G6's
+    mixture loader reads slots 3-10 and refuses another dictionary's shard (#1547)."""
     slots = np.asarray(header[SHA_SLOTS], dtype="<i4")
     return slots.tobytes().hex() if slots.any() else None
 
@@ -354,16 +355,17 @@ def check_shard(out, sid, m, ctx, bad, hashes):
             bad(sid, f"{path.name}: the header says {int(header[2]):,} tokens, the manifest {n:,}")
         if len(header) == 256:
             in_header = header_sha(header)
+            kind = "dictionary" if "dictionary_sha256" in m else "tokenizer"         # name the pin this shard is checked against
             if in_header is None:
                 if ctx["r5_summary"]:  # run_shards.py never mixes the two headers in one folder, so this is a fault
-                    bad(sid, f"{path.name}: no tokenizer sha256 in header slots 3-10, in a folder whose summary was written "
+                    bad(sid, f"{path.name}: no {kind} sha256 in header slots 3-10, in a folder whose summary was written "
                              "with R5 (--allow-no-header-sha does not cover it)")
                 elif not ctx["allow_no_header_sha"]:
-                    bad(sid, f"{path.name}: no tokenizer sha256 in header slots 3-10 (a shard written before R5; "
+                    bad(sid, f"{path.name}: no {kind} sha256 in header slots 3-10 (a shard written before R5; "
                              "--allow-no-header-sha accepts it)")
             elif in_header != m.get("dictionary_sha256", m["tokenizer_sha256"]):
-                bad(sid, f"{path.name}: header slots 3-10 hold tokenizer sha256 {in_header[:12]}…, the manifest "
-                         f"{str(m['tokenizer_sha256'])[:12]}…")
+                bad(sid, f"{path.name}: header slots 3-10 hold {kind} sha256 {in_header[:12]}…, the manifest "
+                         f"{str(m.get('dictionary_sha256', m['tokenizer_sha256']))[:12]}…")
             if header[SHA_SLOTS.stop:].any():
                 bad(sid, f"{path.name}: header slots {SHA_SLOTS.stop}-255 are not all zero")
         if size != HEADER_BYTES + 4 * n or m["payload_bytes"] != size:
@@ -645,7 +647,7 @@ def main(argv=None):
                     help="the release profile: every sample metadata file must carry the lineage columns (source_file, source_row, source_family, ...); "
                          "without it a legacy file passes, and a file that has them is checked either way")
     ap.add_argument("--allow-no-header-sha", action="store_true",
-                    help="accept shards whose .bin header has no tokenizer sha256 in slots 3-10 (written before R5); "
+                    help="accept shards whose .bin header has no pin (tokenizer or dictionary sha256) in slots 3-10 (written before R5); "
                          "not in a folder whose summary was written with R5")
     a = ap.parse_args(argv)
     if bool(a.tokenizer) == bool(a.dictionary):

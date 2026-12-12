@@ -59,9 +59,11 @@ A left-out doc is in the report of the shard whose rows it is in. A part with no
 left out) gets no shard: main() raises NoShard with its row count and left-out doc_ids.
 Header: write_payload() writes the .bin byte for byte as G6's write_shard() does (magic, version 2, token count, then
 zeros, then the ids as little-endian uint32), but bounded by --vocab-size, not by G6's 131,072 (a top-1M dictionary has ids
-above it; Capstone 6); the writer then puts the tokenizer file's sha256 (the manifest's tokenizer_sha256) into header slots 3-10 (R5, verify_shards.SHA_SLOTS), before the payload's
-sha256 is taken. The version stays 2: G6's loader reads slots 0-2 and the size only.
-Checks after writing: G6's open_shard reads the .bin, sizes and index match the manifest, the header holds the tokenizer's sha256,
+above it; Capstone 6); the writer then puts the pin into header slots 3-10 (R5, verify_shards.SHA_SLOTS): the tokenizer file's sha256 (the manifest's
+tokenizer_sha256), or with --dictionary the dictionary's dictionary_sha256 (#1540), before the payload's sha256 is taken. The version stays 2;
+G6's mixture loader reads slots 3-10 too and refuses a shard made with another dictionary (#1547).
+Checks after writing: G6's open_shard reads the .bin, sizes and index match the manifest, the header holds the pin (the tokenizer's
+sha256, or with --dictionary the dictionary_sha256),
 every id < --vocab-size, and the only special ids in the shard are the EOS at the end of each doc.
 Writes, for each shard, <dir>/<shard_id>.{bin,idx.npy,docs.parquet,json}, cleaning_pipeline.json, <shard_id>.quality_report.json and <shard_id>.dump.md
 (IDs and counts only, never text). docs.parquet has per doc n_tokens (EOS included), n_chars (characters of the stored
@@ -388,9 +390,10 @@ def new_shard(first_row):
 
 
 def stamp_tokenizer_sha(bin_path, tok_sha):
-    """Write the tokenizer's sha256 (32 bytes) into header slots 3-10 of the .bin write_payload() wrote (G6's layout), which leaves them
-    zero (verify_shards.SHA_SLOTS, R5). The header stays version 2: G6's loader reads slots 0-2 and the size only. Called
-    before the payload's sha256 is taken, so the manifest's payload_sha256 covers it."""
+    """Write the pin (32 bytes: the tokenizer's sha256, or with --dictionary the dictionary_sha256) into header slots 3-10 of the .bin
+    write_payload() wrote (G6's layout), which leaves them zero (verify_shards.SHA_SLOTS, R5). The header stays version 2; G6's mixture
+    loader reads slots 3-10 and refuses another dictionary's shard (#1547). Called before the payload's sha256 is taken, so the
+    manifest's payload_sha256 covers it."""
     with open(bin_path, "r+b") as f:
         f.seek(4 * SHA_SLOTS.start)
         f.write(bytes.fromhex(tok_sha))
@@ -669,6 +672,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
     header = np.fromfile(bin_path, dtype="<i4", count=HEADER_BYTES // 4)
     n, tok_sha = meta.num_rows, ctx["tok_sha"]
     assert header_sha(header) == tok_sha and not header[SHA_SLOTS.stop:].any(), "the header's tokenizer sha256 (slots 3-10)"
+    pin_name = "the dictionary_sha256" if ctx["dictionary"] else "the tokenizer's sha256"   # outside the f-string: Python 3.11 parses it
     lines = [f"# Shard `{shard_id}`\n\n",
              f"Written by `shard_writer.py` from `{part_path}`, after `clean.py`, "
              + ((f"MinHash dedup disabled by decision for this run ({provenance.MINHASH_DISABLED}; streaming; {info['counts']['cleaned']:,} docs cleaned)"
@@ -692,7 +696,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
              "| file | bytes | sha256 |\n|---|---:|---|\n",
              *(f"| `{p.name}` | {p.stat().st_size:,} | `{(payload_sha if p == bin_path else sha(p))[:16]}…` |\n" for p in (bin_path, idx_path, meta_path, pipeline, report)),
              f"\n## `{bin_path.name}`\n\n- header, {HEADER_BYTES:,} bytes = 256 little-endian int32: `{header[0]}` (magic), "
-             f"`{header[1]}` (version), `{header[2]:,}` (token count), the tokenizer's sha256 `{tok_sha[:12]}…` "
+             f"`{header[1]}` (version), `{header[2]:,}` (token count), {pin_name} `{tok_sha[:12]}…` "
              f"(slots {SHA_SLOTS.start}-{SHA_SLOTS.stop - 1}), then zeros\n"
              f"- then {token_count:,} little-endian uint32 token IDs; every doc ends with {ctx['spec'].eos_id}, and no other special id occurs\n"
              f"- tokens per character: median {np.median(tpc):.3f}, max {tpc.max():.3f}\n\n",
