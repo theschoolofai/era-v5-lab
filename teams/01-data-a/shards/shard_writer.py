@@ -105,6 +105,7 @@ BATCH = 256
 BATCH_TEXT_BYTES = 256 << 20   # V3-PA-003: texts read at once (rows chosen from the part's own bytes per row, at most BATCH rows)
 ENCODE_BATCH_BYTES = 64 << 20  # texts sent to the encoder, and their ids held, at once: a sub-batch of the rows read (a document is never split)
 DEFAULT_MAX_DOC_BYTES = 32 << 20   # V2-PA-005: a document of more bytes is left out before it is encoded
+DEFAULT_ENCODE_TIMEOUT = 600   # seconds one encoder sub-batch (at most ENCODE_BATCH_BYTES of text) may take; then the worker is killed and the part fails
 LEFT_OUT = ("secret", "empty", "special", "roundtrip", "oversize")
 SHARD_SPLIT = {"train": "train", "heldout": "validation"}  # the pipeline's split folder -> the manifest's split
 
@@ -192,6 +193,10 @@ def main(argv=None):
     ap.add_argument("--max-doc-bytes", type=int, default=DEFAULT_MAX_DOC_BYTES, help="leave out, before any encoding, a document of more UTF-8 bytes than this (reason oversize, listed with n_bytes); 0 turns the guard off. "
                     f"Default {DEFAULT_MAX_DOC_BYTES} (32 MiB): a byte budget that bounds the encoder and decoder memory. It is NOT implied by --tokens: a document "
                     "over it may still fit a shard (about one byte per token) and is left out; run_shards.py records the value in its settings")
+    ap.add_argument("--encode-timeout", type=float, default=DEFAULT_ENCODE_TIMEOUT,
+                    help="dictionary mode: seconds the encoder may take for one sub-batch (at most 64 MiB of text) before it is killed and the part "
+                    f"fails with the batch size in its reason; 0 turns the guard off. Default {DEFAULT_ENCODE_TIMEOUT}: a stalled encoder otherwise holds "
+                    "the worker (and the paid node) with no error")
     ap.add_argument("--tokens", type=int, default=2 ** 26, help="fill each shard up to this many tokens, then roll over")
     ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer whose sha256 is not --tokenizer-sha256")
     ap.add_argument("--dataset-version", help="the manifest's dataset_version (e.g. sample, corpus-v1); required unless --any-tokenizer")
@@ -250,7 +255,8 @@ def main(argv=None):
         tok = Tokenizer.from_file(str(dic.tokenizer_path))   # the p1536 file inside the dictionary: its normalizer and its specials
         tok_sha, specials = dic.sha, special_ids(tok, spec)
         base_sha = sha(dic.tokenizer_path)   # the p1536 file inside the dictionary: the manifest's tokenizer_sha256 (a pin of its own); tok_sha is the dictionary's (header slots 3-10)
-        tk = UnitTokenizer(dic, threads=a.threads, binary=a.encoder, rt_check=a.rt_check, max_doc_bytes=a.max_doc_bytes or None)
+        tk = UnitTokenizer(dic, threads=a.threads, binary=a.encoder, rt_check=a.rt_check, max_doc_bytes=a.max_doc_bytes or None,
+                         reply_timeout=a.encode_timeout or None)
         enc_sha = encoder_binary_sha(tk.binary)   # the encoder binary that makes the ids, recorded in the part manifest
     else:
         tok, tok_sha, specials = load_tokenizer(a.tokenizer, spec, a.any_tokenizer)

@@ -916,9 +916,12 @@ def _fake_dictionary(root, tok_json, vocab, eos):
 
 class StandInEncoder:
     """tokenize_stage.UnitTokenizer without the Rust process: the ids of the test BPE and the EOS, the same call surface the writer and the verifier use."""
-    def __init__(self, dictionary, threads=8, binary=None, eos=True, log_path=None, max_batch_bytes=64 << 20, selfcheck=True, rt_check=False, max_doc_bytes=None):
+    reply_timeouts = []   # what each writer asked for (#1848's deadline)
+    def __init__(self, dictionary, threads=8, binary=None, eos=True, log_path=None, max_batch_bytes=64 << 20, selfcheck=True, rt_check=False, max_doc_bytes=None,
+                 reply_timeout=None):
         from tokenizers import Tokenizer
         self.d, self.binary, self.eos = dictionary, str(binary), eos
+        StandInEncoder.reply_timeouts.append(reply_timeout)
         self.tok = Tokenizer.from_file(str(dictionary.tokenizer_path))
 
     def encode_batch(self, texts):
@@ -1004,6 +1007,20 @@ def test_a_dictionary_mode_summary_verifies_and_keeps_the_three_pins_apart(work,
         bad["settings"][key] = other
         problems, _ = verify_shards.verify(out, None, None, table, bad, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1, byte_table_folder=btable, byte_table_sha256=bpin)
         assert any(f"summary's {key} is {other!r}" in p for p in problems), (key, problems)
+
+
+def test_the_encode_timeout_reaches_the_writer_and_is_not_a_setting(work, cfg, table, tmp_path, dictionary, monkeypatch):
+    """run_shards.py --encode-timeout goes to every writer; it changes no shard, so it is not in the settings a resume compares."""
+    import shard_writer
+    monkeypatch.setattr(StandInEncoder, "reply_timeouts", [])
+    code, out, *_ = _dictionary_run(monkeypatch, work, cfg, table, tmp_path, dictionary, "--encode-timeout", "42")
+    assert code == 0 and StandInEncoder.reply_timeouts[0] == 42.0   # the writer's; the verifier builds its own encoder after it
+    settings = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))["settings"]
+    assert not any("timeout" in k for k in settings)
+    monkeypatch.setattr(StandInEncoder, "reply_timeouts", [])
+    (tmp_path / "default").mkdir()
+    code, *_ = _dictionary_run(monkeypatch, work, cfg, table, tmp_path / "default", dictionary)
+    assert code == 0 and StandInEncoder.reply_timeouts[0] == float(shard_writer.DEFAULT_ENCODE_TIMEOUT)
 
 
 # --- PA-005: a kept document traces back to its source file and row after the scratch folder is gone -------------------------
