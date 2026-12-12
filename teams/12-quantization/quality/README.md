@@ -63,6 +63,12 @@ python teams/12-quantization/quality/kl_eval.py --base-ngl 0          # 16 GB Ma
 python teams/12-quantization/quality/kl_eval.py --chunks 4            # quick check, ~2 min
 ```
 
+Hub caches now require a matching model/revision receipt and a verified baseline hash, created by
+`scripts/quantize_eval.py`. An older cache without this evidence is refused: use a new `--work` folder; no files
+are deleted. Hub revisions must be full commit hashes. A KL reference is keyed by the base weights, text, runtime,
+context and chunk count, and becomes reusable only after the reference pass succeeds. Existing historical results
+above are unchanged; these checks do not revalidate those runs.
+
 It reuses the GGUFs in `~/.cache/era-v5-quant` made by `scripts/quantize_eval.py` (same file names) and makes any
 missing format with the same rule. It needs the bf16 GGUF there first: run `scripts/quantize_eval.py` once.
 Each run appends one row per format to `kl.csv`; logs go to `~/.cache/era-v5-quant/kl-logs/`.
