@@ -53,7 +53,7 @@ from torch.distributed.checkpoint.state_dict import (StateDictOptions, get_state
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from ckpt.candidates import pick_candidates  # noqa: E402
-from ckpt.store import Conflict, open_store, wait_for  # noqa: E402
+from ckpt.store import Conflict, StoreReadError, open_store, read_commit_log, wait_for  # noqa: E402
 from common.events import Timer, emit  # noqa: E402
 
 # DCP warns about single-process use and storage internals; they are expected here.
@@ -874,19 +874,23 @@ class Checkpointer:
     def commits(self) -> list:
         if not self.store.exists("commits.jsonl"):
             return []
-        return [json.loads(line) for line in self.store.get_text("commits.jsonl").splitlines() if line.strip()]
+        records, _ = read_commit_log(self.store)
+        return [commit for _, commit in records]
 
     def _latest(self):
         return self.store.get_json("latest.json") if self.store.exists("latest.json") else None
 
     def candidates(self, from_step: int = None, latest=None) -> list:
         """The commits restore may try, newest first. The rule is ckpt/candidates.py, shared with start-mode."""
-        commits = self.commits()
+        records, partial = read_commit_log(self.store) if self.store.exists("commits.jsonl") else ([], False)
         if from_step is not None:
             latest = None
         elif latest is None:
             latest = self._latest()
-        return pick_candidates(commits, latest, from_step)
+        candidates = pick_candidates([commit for _, commit in records], latest, from_step)
+        if partial and not candidates:
+            raise StoreReadError("commits.jsonl has an unfinished last record and no usable checkpoint candidate")
+        return candidates
 
     def restore(self, model, optim, loader, probe_fn, from_step: int = None, skip: int = 0,
                 new_branch: str = None, allow_env_change: bool = False):
@@ -1133,7 +1137,10 @@ def run_retention(remote_run: str, keep: int = 3, protect_every: int = 0, dry_ru
     st = open_store(remote_run)
     commits = []
     if st.exists("commits.jsonl"):
-        commits = [json.loads(line) for line in st.get_text("commits.jsonl").splitlines() if line.strip()]
+        records, partial = read_commit_log(st)
+        if partial:
+            raise StoreReadError("commits.jsonl has an unfinished last record; retention cannot decide what to delete")
+        commits = [commit for _, commit in records]
     pins = set(st.get_json("pins.json")) if st.exists("pins.json") else set()
     latest = st.get_json("latest.json")["path"] if st.exists("latest.json") else None
     protected = {c["path"] for i, c in enumerate(commits)

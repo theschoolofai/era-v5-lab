@@ -119,6 +119,11 @@ write stops the launch. Every unit test runs on the folder store, the checkpoint
 the whole Docker drill set runs on either (`run_sim.py --store folder` / `--store s3`). On S3 there is no append: `commits.jsonl` is read, extended and written back **only if nobody wrote it in
 between** (`If-Match`), else read again, so two writers never lose each other's line.
 
+On a folder store a newline completes a commit-log record. If a writer leaves an unfinished final record, the
+next append discards that suffix while holding the writer lock. Startup and restore can use an existing
+checkpoint candidate from the pointer and complete history. With no candidate they stop. Retention stops
+while the final record is unfinished, and a malformed newline-terminated record still reports an error.
+
 **Fencing: only one attempt may commit.**
 
 > **In simple words.** Slurm can believe a job is dead while it still runs: a node loses its network, Slurm
