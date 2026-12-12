@@ -1,7 +1,7 @@
 """Offline zero-memory Base Self-Replay generator and SFT JSONL mixer for Team 5 / G10 models.
 
 Generates marker-free continuations directly from a frozen base checkpoint (default T=1.0, top_p=1.0,
-top_k=0) and interleaves them deterministically into an existing `sft_g5.py` training JSONL stream.
+top_k=0) and interleaves them deterministically into a legacy `sft_g5.py` training JSONL stream.
 Training standard causal NLL on these rows adds no extra reference-model memory, no extra optimizer
 state, and no external data during Muon-only SFT (Studies 29 and 30).
 
@@ -23,8 +23,8 @@ import json
 import sys
 import time
 import warnings
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Sequence
 
 import torch
 
@@ -33,6 +33,9 @@ TEAM10 = HERE.parent
 for _p in (TEAM10 / "rl-loop", HERE):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
+
+NATIVE_SCHEMA = "sft-record-v1"
+NATIVE_UNSUPPORTED = "Base Self-Replay emits legacy train rows and cannot be used with native SFT"
 
 MARKER_NAMES = (
     "im_start",
@@ -69,9 +72,9 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def write_jsonl(path: Path, rows: Sequence[dict]) -> str:
+def write_jsonl(path: Path, rows: Iterable[dict], *, exclusive: bool = False) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as f:
+    with path.open("x" if exclusive else "w", encoding="utf-8") as f:
         for row in rows:
             f.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
     return sha256_file(path)
@@ -82,7 +85,7 @@ def required_replay_rows(chat_rows: int, replay_frac: float) -> int:
         raise ValueError(f"chat_rows must be > 0, got {chat_rows}")
     if not (0.0 < replay_frac < 1.0):
         raise ValueError(f"replay_frac must lie in (0, 1), got {replay_frac}")
-    return max(1, int(round(chat_rows * replay_frac / (1.0 - replay_frac))))
+    return max(1, round(chat_rows * replay_frac / (1.0 - replay_frac)))
 
 
 def _try_g5_decode(lm: torch.nn.Module):
@@ -93,7 +96,7 @@ def _try_g5_decode(lm: torch.nn.Module):
 
         _g5_decode.check_supported(lm)
         return _g5_decode
-    except Exception:
+    except Exception:  # noqa: BLE001 - the optional decoder falls back to the model forward
         return None
 
 
@@ -177,6 +180,7 @@ def generate_base_self_replay(
                 with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=amp_enabled):
                     hidden = g5_decode.forward_rows(lm, x[:, p_step : p_step + 1], caches, p_step, pos, key_ok)[:, -1]
             # Autoregressive continuation
+            cur = x[:, -1:]
             for step in range(prefix_len - 1, seq_len - 1):
                 if step >= prefix_len:
                     pos = torch.full((bs, 1), step, dtype=torch.long, device=device)
@@ -246,37 +250,109 @@ def generate_base_self_replay(
     return rows, stats
 
 
+def _reject_output_aliases(inputs: Sequence[Path], outputs: Sequence[Path]) -> None:
+    def identity(path: Path) -> tuple[Path, tuple[int, int] | None]:
+        resolved = path.resolve()
+        try:
+            stat = resolved.stat()
+        except FileNotFoundError:
+            return resolved, None
+        return resolved, (stat.st_dev, stat.st_ino)
+
+    checked = [(path, *identity(path)) for path in inputs]
+    for output in outputs:
+        resolved, inode = identity(output)
+        for path, other_resolved, other_inode in checked:
+            if resolved == other_resolved or (inode is not None and inode == other_inode):
+                raise ValueError(f"output {output} aliases {path}")
+        checked.append((output, resolved, inode))
+
+
+def _legacy_supervised_tokens(row: dict, where: str) -> int:
+    if not isinstance(row, dict):
+        raise TypeError(f"{where}: expected a legacy SFT row object")
+    if row.get("schema") == NATIVE_SCHEMA:
+        raise ValueError(f"{where}: {NATIVE_SCHEMA} record: {NATIVE_UNSUPPORTED}")
+    if row.get("split") != "train":
+        raise ValueError(f"{where}: expected split='train', got {row.get('split')!r}")
+    ids, mask = row.get("input_ids"), row.get("loss_mask")
+    if "id" not in row or not isinstance(ids, list) or not ids:
+        raise ValueError(f"{where}: a legacy SFT train row requires id and nonempty input_ids")
+    if not isinstance(mask, list) or len(mask) != len(ids):
+        raise ValueError(f"{where}: loss_mask must be a list as long as input_ids")
+    supervised = mask.count(1)
+    if supervised + mask.count(0) != len(mask):
+        raise ValueError(f"{where}: loss_mask values must be binary")
+    if mask[0] != 0:
+        raise ValueError(f"{where}: loss_mask must mask the first token")
+    if supervised == 0:
+        raise ValueError(f"{where}: loss_mask must include a supervised next-token target")
+    return supervised
+
+
+def _load_chat(path: Path) -> tuple[list[dict], str, int]:
+    rows = []
+    sha = hashlib.sha256()
+    tokens = 0
+    with path.open("rb") as stream:
+        for line_no, raw in enumerate(stream, 1):
+            sha.update(raw)
+            line = raw.decode("utf-8")
+            if not line.strip():
+                continue
+            where = f"{path}:{line_no}"
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"{where}: invalid JSON: {exc.msg}") from exc
+            tokens += _legacy_supervised_tokens(row, where)
+            rows.append(row)
+    return rows, sha.hexdigest(), tokens
+
+
 def mix_chat_and_replay(
     chat_path: Path,
     replay_rows: Sequence[dict],
     out_path: Path,
     replay_frac: float,
 ) -> dict:
-    """Deterministically interleave `replay_frac` fraction of replay rows into a chat training JSONL."""
-    chat_rows = [json.loads(line) for line in chat_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    """Interleave replay rows deterministically into legacy SFT training JSONL."""
+    _reject_output_aliases([chat_path], [out_path])
+    chat_rows, _, chat_tok = _load_chat(chat_path)
+    return _mix_legacy_rows(chat_rows, chat_tok, replay_rows, out_path, replay_frac)
+
+
+def _mix_legacy_rows(
+    chat_rows: Sequence[dict],
+    chat_tok: int,
+    replay_rows: Sequence[dict],
+    out_path: Path,
+    replay_frac: float,
+    *,
+    exclusive: bool = False,
+) -> dict:
     n_chat = len(chat_rows)
     n_rep = required_replay_rows(n_chat, replay_frac)
     if len(replay_rows) < n_rep:
         raise ValueError(f"need {n_rep} replay rows for frac={replay_frac}, got {len(replay_rows)}")
-    selected = list(replay_rows[:n_rep])
-
-    # Even deterministic interleaving so any prefix / epoch slice preserves the target mix ratio
+    selected = replay_rows[:n_rep]
+    rep_tok = sum(_legacy_supervised_tokens(row, f"replay row {i}") for i, row in enumerate(selected, 1))
     total = n_chat + n_rep
-    mixed: list[dict] = []
-    c_idx = r_idx = 0
-    for pos in range(total):
-        want_r = int((pos + 1) * n_rep // total)
-        if r_idx < want_r and r_idx < n_rep:
-            mixed.append(selected[r_idx])
-            r_idx += 1
-        else:
-            mixed.append(chat_rows[c_idx])
-            c_idx += 1
-    assert c_idx == n_chat and r_idx == n_rep
 
-    sha = write_jsonl(out_path, mixed)
-    chat_tok = sum(int(sum(r["loss_mask"])) for r in chat_rows)
-    rep_tok = sum(int(sum(r["loss_mask"])) for r in selected)
+    def interleaved() -> Iterable[dict]:
+        # Keep the target replay fraction in every prefix, up to rounding.
+        chat = iter(chat_rows)
+        replay = iter(selected)
+        emitted = 0
+        for pos in range(1, total + 1):
+            want_replay = pos * n_rep // total
+            if emitted < want_replay:
+                yield next(replay)
+                emitted += 1
+            else:
+                yield next(chat)
+
+    sha = write_jsonl(out_path, interleaved(), exclusive=exclusive)
     return {
         "mixed_file": out_path.name,
         "mixed_sha256": sha,
@@ -294,8 +370,8 @@ def mix_chat_and_replay(
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Generate marker-free Base Self-Replay rows and mix into SFT JSONL.")
     ap.add_argument("--adapter-config", type=Path, required=True, help="Team 5 run-folder adapter YAML.")
-    ap.add_argument("--chat-train", type=Path, required=True, help="Input chat SFT train JSONL.")
-    ap.add_argument("--out", type=Path, required=True, help="Output directory for replay.jsonl, mixed_train.jsonl, manifest.json.")
+    ap.add_argument("--chat-train", type=Path, required=True, help="Input legacy chat SFT train JSONL.")
+    ap.add_argument("--out", type=Path, required=True, help="Directory for new replay.jsonl, mixed_train.jsonl and manifest.json files.")
     ap.add_argument("--replay-frac", type=float, default=0.05, help="Target replay row fraction in (0, 1) (default: 0.05).")
     ap.add_argument("--seq-len", type=int, default=512, help="Replay sequence length (default: 512).")
     ap.add_argument("--temperature", type=float, default=1.0, help="Sampling temperature (default: 1.0 for exact forward KL).")
@@ -306,22 +382,44 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed-prefixes-json", type=Path, default=None, help="Optional JSON file with list of equal-length token-ID prefixes.")
     args = ap.parse_args(argv)
 
-    chat_count = sum(1 for line in args.chat_train.read_text(encoding="utf-8").splitlines() if line.strip())
-    n_rep = required_replay_rows(chat_count, args.replay_frac)
+    replay_path = args.out / "replay.jsonl"
+    mixed_path = args.out / "mixed_train.jsonl"
+    manifest_path = args.out / "manifest.json"
+    inputs = [args.chat_train, args.adapter_config]
+    if args.seed_prefixes_json is not None:
+        inputs.append(args.seed_prefixes_json)
+    outputs = [replay_path, mixed_path, manifest_path]
+    _reject_output_aliases(inputs, outputs)
+    for output in outputs:
+        if output.exists() or output.is_symlink():
+            raise ValueError(f"output already exists: {output}; choose an unused output path")
 
-    import target_adapter as ta
+    import team5_adapter as ta
 
+    config, base = ta.load_config(args.adapter_config)
+    if not isinstance(config, dict):
+        raise TypeError(f"{args.adapter_config}: adapter YAML must be a mapping")
+    if config.get("native") is not None:
+        raise ValueError(f"{args.adapter_config}: {NATIVE_UNSUPPORTED}")
+    chat_rows, chat_sha, chat_tok = _load_chat(args.chat_train)
+    n_rep = required_replay_rows(len(chat_rows), args.replay_frac)
+    seed_prefixes = json.loads(args.seed_prefixes_json.read_text(encoding="utf-8")) if args.seed_prefixes_json else None
+
+    bundle = ta.build({**config, "_base": base}, device=args.device).require_bundle()
+    if getattr(bundle, "native", None) is not None:
+        raise ValueError(NATIVE_UNSUPPORTED)
     render = _load("g10_render_for_base_self_replay", TEAM10 / "chat-format" / "render.py")
-    bundle = ta.build(args.adapter_config, device=args.device).require_bundle()
     lm = bundle.model
     tok = bundle.artifacts.tokenizer
-    native = getattr(bundle, "native", None)
-    vocab_size = int(native.valid_vocab_size if native is not None else bundle.spec.get("vocab_size", tok.get_vocab_size()))
-    bos_id = tok.token_to_id("<|begin_of_text|>") or int(bundle.special["bos_id"])
-    eos_id = tok.token_to_id("<|end_of_text|>") or int(bundle.special["eos_id"])
+    vocab_size = int(bundle.spec["vocab_size"])
+    bos_id = tok.token_to_id("<|begin_of_text|>")
+    if bos_id is None:
+        bos_id = int(bundle.special["bos_id_g5"])
+    eos_id = tok.token_to_id("<|end_of_text|>")
+    if eos_id is None:
+        eos_id = int(bundle.special["tokens"]["end_of_sequence"]["id"])
     marker_ids = [tid for n in MARKER_NAMES if (tid := tok.token_to_id(render.T[n])) is not None]
 
-    seed_prefixes = json.loads(args.seed_prefixes_json.read_text(encoding="utf-8")) if args.seed_prefixes_json else None
     rows, stats = generate_base_self_replay(
         lm, bos_id, eos_id, vocab_size, marker_ids,
         n_rows=n_rep, seq_len=args.seq_len, temperature=args.temperature,
@@ -329,20 +427,18 @@ def main(argv: list[str] | None = None) -> int:
         use_bf16=not args.no_bf16, seed_prefixes=seed_prefixes,
     )
 
-    args.out.mkdir(parents=True, exist_ok=True)
-    replay_path = args.out / "replay.jsonl"
     stats["replay_file"] = replay_path.name
-    stats["replay_sha256"] = write_jsonl(replay_path, rows)
+    stats["replay_sha256"] = write_jsonl(replay_path, rows, exclusive=True)
 
-    mixed_path = args.out / "mixed_train.jsonl"
-    mix_meta = mix_chat_and_replay(args.chat_train, rows, mixed_path, args.replay_frac)
+    mix_meta = _mix_legacy_rows(chat_rows, chat_tok, rows, mixed_path, args.replay_frac, exclusive=True)
 
     manifest = {
-        "chat_train_sha256": sha256_file(args.chat_train),
+        "chat_train_sha256": chat_sha,
         "replay": stats,
         "mix": mix_meta,
     }
-    (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    with manifest_path.open("x", encoding="utf-8") as f:
+        f.write(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     print("BASE_SELF_REPLAY_OK", json.dumps(manifest))
     return 0
 

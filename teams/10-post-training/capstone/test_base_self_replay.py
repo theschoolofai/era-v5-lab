@@ -2,20 +2,25 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import sys
 import warnings
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import torch
+from pytest import fixture
 from torch import nn
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import base_self_replay as bsr  # noqa: E402
-import sft_g5  # noqa: E402
+import base_self_replay as bsr
+import sft_g5
+import team5_adapter as ta
+
+parametrize = pytest.mark.parametrize
 
 
 class _TinyLM(nn.Module):
@@ -114,3 +119,224 @@ def test_required_replay_rows_bounds():
         bsr.required_replay_rows(3903, 0.0)
     with pytest.raises(ValueError):
         bsr.required_replay_rows(3903, 1.0)
+
+
+def _legacy_row(row_id, split="train"):
+    row = {"id": row_id, "input_ids": [0, 20, 21], "loss_mask": [0, 0, 1], "prompt_len": 2}
+    if split is not None:
+        row["split"] = split
+    return row
+
+
+@fixture
+def replay_cli(tmp_path, monkeypatch):
+    """Real CLI/generator with a small local model in place of artifact loading."""
+    config = tmp_path / "adapter.yaml"
+    config.write_text("mode: run_folder\nnative: null\n", encoding="utf-8")
+    chat = tmp_path / "chat.jsonl"
+    bsr.write_jsonl(chat, [_legacy_row(f"chat_{i}") for i in range(4)])
+    out = tmp_path / "out"
+    bundle = SimpleNamespace(
+        model=_TinyLM(), spec={"vocab_size": 48}, native=None,
+        artifacts=SimpleNamespace(tokenizer=SimpleNamespace(
+            token_to_id={"<|begin_of_text|>": 0, "<|end_of_text|>": 1, "<|im_start|>": 2}.get,
+            get_vocab_size=lambda: 48,
+        )),
+        special={"bos_id_g5": 16, "tokens": {"end_of_sequence": {"id": 1}}},
+    )
+    calls = []
+
+    def build(adapter_config, device):
+        calls.append((adapter_config, device))
+        return SimpleNamespace(require_bundle=lambda: bundle)
+
+    monkeypatch.setattr(ta, "build", build)
+    args = ["--adapter-config", str(config), "--chat-train", str(chat), "--out", str(out),
+            "--device", "cpu", "--seq-len", "4", "--replay-frac", "0.5", "--batch-size", "2"]
+    return args, config, chat, out, bundle, calls
+
+
+@parametrize("fallback_eos", [False, True])
+def test_cli_legacy_output_reaches_real_consumer(replay_cli, capsys, fallback_eos):
+    args, config, chat, out, bundle, calls = replay_cli
+    if fallback_eos:
+        config.write_text("mode: run_folder\n", encoding="utf-8")
+        bundle.artifacts.tokenizer.token_to_id = {"<|begin_of_text|>": 0, "<|im_start|>": 2}.get
+    assert bsr.main(args) == 0
+    assert len(calls) == 1
+    assert capsys.readouterr().out.startswith("BASE_SELF_REPLAY_OK ")
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["chat_train_sha256"] == bsr.sha256_file(chat)
+    sft_g5.preflight_rows(out / "mixed_train.jsonl", "train", True)
+    rows = sft_g5.read_rows(out / "mixed_train.jsonl", "train")
+    assert [row["id"] for row in rows[::2]] == [f"chat_{i}" for i in range(4)]
+    assert [row["input_ids"][0] for row in rows[1::2]] == [0, 1, 0, 1]
+    assert all(2 not in row["input_ids"][1:] for row in rows[1::2])
+
+
+def test_native_record_is_refused_before_build_and_by_real_consumer(replay_cli):
+    from test_sft_g5_native import codec_with, records
+
+    args, _, chat, out, _, calls = replay_cli
+    native_row = records(codec_with(), 1, "train")[0]
+    bsr.write_jsonl(chat, [_legacy_row("legacy"), native_row])
+    with pytest.raises(SystemExit, match="sft-record-v1"):
+        sft_g5.read_rows(chat, "train")
+    with pytest.raises(ValueError, match="sft-record-v1"):
+        bsr.main(args)
+    assert not calls and not out.exists()
+
+
+@parametrize("value", ["eval", None, "malformed-json", "missing-mask"])
+def test_cli_rejects_legacy_bad_input_before_build(replay_cli, value):
+    args, _, chat, out, _, calls = replay_cli
+    row = _legacy_row("bad", value)
+    error = "split='train'"
+    if value == "malformed-json":
+        with chat.open("a", encoding="utf-8") as f:
+            f.write("invalid\n")
+        error = "JSON"
+    else:
+        if value == "missing-mask":
+            row["split"] = "train"
+            del row["loss_mask"]
+            error = "loss_mask"
+        bsr.write_jsonl(chat, [_legacy_row("valid"), row])
+    with pytest.raises(ValueError, match=error):
+        bsr.main(args)
+    assert not calls and not out.exists()
+
+
+@parametrize("from_config", [True, False], ids=["config", "bundle"])
+def test_cli_rejects_native_configuration_or_loaded_bundle(replay_cli, from_config):
+    args, config, _, out, bundle, calls = replay_cli
+    if from_config:
+        config.write_text(
+            "mode: run_folder\nnative:\n  dictionary_dir: dictionary\n  encoder: encode.py\n"
+            f"  dictionary_sha256: {'d' * 64}\n  encoder_sha256: {'e' * 64}\n"
+            "  valid_vocab_size: 48\n",
+            encoding="utf-8",
+        )
+    bundle.native = SimpleNamespace(valid_vocab_size=48)
+    with pytest.raises(ValueError, match="native"):
+        bsr.main(args)
+    assert len(calls) == int(not from_config)
+    assert not out.exists()
+
+
+@parametrize(("input_name", "output_name", "alias"), [
+    ("chat", "mixed_train.jsonl", "same"),
+    ("chat", "replay.jsonl", "symlink"),
+    ("config", "manifest.json", "symlink"),
+    ("prefixes", "replay.jsonl", "hardlink"),
+    ("chat", "manifest.json", "parent-symlink"),
+    ("output", "mixed_train.jsonl", "symlink"),
+])
+def test_cli_rejects_output_aliases_before_build(replay_cli, input_name, output_name, alias):
+    args, config, chat, out, _, calls = replay_cli
+    out.mkdir()
+    output = out / output_name
+    if input_name == "prefixes":
+        source = chat.with_name("prefixes.json")
+        source.write_text("[[0]]\n", encoding="utf-8")
+        args += ["--seed-prefixes-json", str(source)]
+    elif input_name == "config":
+        source = config
+    elif input_name == "output":
+        source = out / "replay.jsonl"
+        source.write_bytes(b"existing output\n")
+    else:
+        source = chat
+    before = source.read_bytes()
+    if alias == "same":
+        source.rename(output)
+        source = output
+        args[3] = str(source)
+    elif alias == "hardlink":
+        output.hardlink_to(source)
+    elif alias == "parent-symlink":
+        source.rename(output)
+        source = output
+        linked_out = out.with_name("linked-out")
+        linked_out.symlink_to(out, target_is_directory=True)
+        args[3] = str(linked_out / output_name)
+    else:
+        output.symlink_to(source)
+    existing = set(out.iterdir())
+    with pytest.raises(ValueError, match="aliases"):
+        bsr.main(args)
+    assert not calls and set(out.iterdir()) == existing and source.read_bytes() == before
+
+
+@parametrize(("location", "split"), [("chat", "eval"), ("replay", "eval"),
+                                                 ("replay", None), ("replay", "native")])
+def test_direct_mix_refuses_invalid_rows_without_rewriting_output(tmp_path, location, split):
+    bad = _legacy_row("bad", split)
+    if split == "native":
+        bad.update(split="train", schema="sft-record-v1")
+    chat = tmp_path / "chat.jsonl"
+    bsr.write_jsonl(chat, [bad if location == "chat" else _legacy_row("chat")])
+    replay = [bad if location == "replay" else _legacy_row("replay")]
+    out = tmp_path / "mixed.jsonl"
+    out.write_bytes(b"existing output\n")
+    with pytest.raises(ValueError, match="split='train'|sft-record-v1"):
+        bsr.mix_chat_and_replay(chat, replay, out, replay_frac=0.5)
+    assert out.read_bytes() == b"existing output\n"
+
+
+@parametrize("broken_link", [False, True])
+def test_cli_refuses_existing_output_including_run_folder_manifest(replay_cli, broken_link):
+    args, config, _, out, _, calls = replay_cli
+    out.mkdir()
+    config.write_text("mode: run_folder\nrun_folder:\n  path: out\n", encoding="utf-8")
+    manifest = out / "manifest.json"
+    if broken_link:
+        manifest.symlink_to(out / "missing")
+    else:
+        manifest.write_bytes(b"run folder manifest\n")
+    with pytest.raises(ValueError, match="output already exists: .*manifest.json"):
+        bsr.main(args)
+    assert not calls and list(out.iterdir()) == [manifest]
+    if broken_link:
+        assert manifest.is_symlink() and not manifest.exists()
+    else:
+        assert manifest.read_bytes() == b"run folder manifest\n"
+
+
+def test_cli_does_not_clobber_output_created_after_preflight(replay_cli, monkeypatch):
+    args, _, _, out, _, _ = replay_cli
+    replay_path = out / "replay.jsonl"
+    generate = bsr.generate_base_self_replay
+
+    def generate_with_concurrent_writer(*args, **kwargs):
+        out.mkdir()
+        replay_path.write_bytes(b"other process output\n")
+        return generate(*args, **kwargs)
+
+    monkeypatch.setattr(bsr, "generate_base_self_replay", generate_with_concurrent_writer)
+    with pytest.raises(FileExistsError):
+        bsr.main(args)
+    assert list(out.iterdir()) == [replay_path]
+    assert replay_path.read_bytes() == b"other process output\n"
+
+
+@parametrize(("mask", "error"), [
+    ([1, 0, 0], "first token"),
+    ([0, 0, 0], "supervised next-token target"),
+    ([0, 2, 1], "binary"),
+    ([], "as long as input_ids"),
+])
+def test_cli_rejects_invalid_shifted_masks_before_build(replay_cli, mask, error):
+    args, _, chat, out, _, calls = replay_cli
+    bsr.write_jsonl(chat, [{**_legacy_row("bad-mask"), "loss_mask": mask}])
+    with pytest.raises(ValueError, match=error):
+        bsr.main(args)
+    assert not calls and not out.exists()
+
+
+def test_cli_refuses_empty_chat_file_before_build(replay_cli):
+    args, _, chat, out, _, calls = replay_cli
+    chat.write_bytes(b"\r\n  \n")
+    with pytest.raises(ValueError, match="chat_rows must be > 0"):
+        bsr.main(args)
+    assert not calls and not out.exists()
