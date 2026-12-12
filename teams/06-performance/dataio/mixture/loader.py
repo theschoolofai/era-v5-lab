@@ -246,12 +246,18 @@ class MixtureLoader:
                                      f"dp_world={dp_world}")
         self._stage_starts = [stage.from_batch for stage in self.stages]
 
-        shard_cfg = check_keys(cfg["shards"], SHARD_KEYS, "shards")
+        shard_cfg = check_keys(cfg["shards"], SHARD_KEYS, "shards", {"allow_verify_size"})
         roots = [resolve_path(r, base, "shards.roots") for r in shard_cfg["roots"]]
         tok_sha, self.eos = str(shard_cfg["tokenizer_sha256"]), int(shard_cfg["eos_id"])
         self.dictionary_sha256 = str(shard_cfg["dictionary_sha256"])
+        verify = shard_cfg["verify"]
+        if verify == "size" and not shard_cfg.get("allow_verify_size"):
+            raise ValueError(
+                "shards.verify='size': set shards.allow_verify_size: true only for smoke/tests; "
+                "production uses verify: full (same-size payload swaps pass size checks)"
+            )
         shards = read_shards(roots, tokenizer_sha256=tok_sha, eos_id=self.eos, split=shard_cfg["split"],
-                             verify=shard_cfg["verify"], cache=self.cache, dictionary_sha256=self.dictionary_sha256)
+                             verify=verify, cache=self.cache, dictionary_sha256=self.dictionary_sha256)
         self.encoder_sha256 = shards[0].encoder_sha256       # one for the run (read_shards checks)
         self.manifest = manifest_sha256(shards)
         self.catalog = catalog_sha256(shards)     # LD-005: payload, index, counts, ids and labels of every shard

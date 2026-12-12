@@ -10,16 +10,30 @@ import numpy as np
 import torch
 
 MAGIC, VERSION, HEADER_BYTES = 20261025, 2, 1024     # shard header: magic, version, token count (256 int32)
+HEADER_SHA_SLOTS = slice(3, 11)                      # R5: dictionary sha256 (32 bytes) in slots 3-10
 DEFAULT_DIR = "~/.cache/era-perf/fineweb-brahmic131k"
 
 
-def open_shard(path: Path) -> np.memmap:
-    """One shard's tokens as a read-only memmap, after checking its header and size."""
+def open_shard(path: Path, *, dictionary_sha256: str | None = None) -> np.memmap:
+    """One shard's tokens as a read-only memmap, after checking its header and size.
+
+    When `dictionary_sha256` is set, header slots 3-10 must name that dictionary (Team 1 R5). Omit it only for
+    legacy FineWeb / smoke paths that never wrote a dictionary stamp.
+    """
     header = np.fromfile(path, dtype="<i4", count=256)
     if len(header) != 256 or header[0] != MAGIC or header[1] != VERSION or header[2] <= 0:
         raise ValueError(f"{path}: not a Brahmic uint32 shard; prepare data again")
     if path.stat().st_size != HEADER_BYTES + int(header[2]) * 4:
         raise ValueError(f"{path}: truncated or oversized shard")
+    if dictionary_sha256 is not None:
+        slots = header[HEADER_SHA_SLOTS]
+        in_header = slots.tobytes().hex() if slots.any() else None
+        if in_header is None:
+            raise ValueError(f"{path}: header slots 3-10 are zero (no dictionary sha256); "
+                             f"expected {dictionary_sha256}")
+        if in_header != dictionary_sha256:
+            raise ValueError(f"{path}: header slots 3-10 hold dictionary {in_header}, "
+                             f"expected {dictionary_sha256}")
     return np.memmap(path, dtype="<u4", mode="r", offset=HEADER_BYTES, shape=(int(header[2]),))
 
 
