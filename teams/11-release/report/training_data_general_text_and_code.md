@@ -67,8 +67,14 @@ Packs that passed, failed or had no gold set: [number: waiting for TSAI].
 The [v1.5 preflight](../../01-data-a/jobs/logs/2026-12-07-v15-preflight/README.md) found that the shared e-mail rule changed gold documents from the Nemotron-CC web source.
 On the FineMath source and the FinePDFs science source, the cleaner changes or drops more gold documents than the limit.
 The test record attributes these failures to disputed gold labels ([#1609](https://github.com/theschoolofai/era-v5-lab/pull/1609)).
-TSAI has not waived these failures.
-The FineMath and FinePDFs science sources remain outside the stage mix pending a second-reader check and TSAI's decision.
+TSAI kept both sources out of the stage mix until second readers had checked 7 gold documents ([#1752](https://github.com/theschoolofai/era-v5-lab/pull/1752)).
+The cleaner changes or drops these 7: 2 from the FineMath source and 5 from the FinePDFs science source.
+The second readers labelled no change as harm and one change as unsure, and TSAI lifted the exclusion ([#1763](https://github.com/theschoolofai/era-v5-lab/pull/1763)).
+The source registry now admits both sources ([#1796](https://github.com/theschoolofai/era-v5-lab/pull/1796)).
+The FineMath source is active, and the FinePDFs science source is a core source with its own route.
+The cap of the FinePDFs science source stays as in the [caps table](../../02-data-b/supply/source_list_v1_caps_1t.csv).
+Admission in the registry alone does not show that the executed run included a source.
+Source onboarding and admission gives the sources of the main run.
 Some sources have no gold set, so the harm test could not check their rules.
 Team readers also compared raw and cleaned text for random samples of changed or dropped documents.
 
@@ -322,7 +328,6 @@ Evaluation contamination checks gives the decision and the other checks.
 Privacy masking covers only the patterns that the cleaner's rules match, so other personal data can remain.
 Cleaning and quality validation and the [data card](../../01-data-a/data_card_v1.md) give the details.
 
-The FineMath and FinePDFs science sources remain outside the stage mix pending a second-reader check and TSAI's decision.
 The harm findings for the executed cleaner are [text: waiting for TSAI].
 
 The full comparison of every shard with its cleaned part is skipped ([#1546](https://github.com/theschoolofai/era-v5-lab/pull/1546)).
