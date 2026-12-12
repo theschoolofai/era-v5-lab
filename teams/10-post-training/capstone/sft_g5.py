@@ -939,6 +939,8 @@ def _train(args) -> dict:
     params = [p for p in lm.parameters() if p.requires_grad]
     import hybrid_optim as ho  # noqa: PLC0415  capstone/hybrid_optim.py
     opt_kind = getattr(args, "optimizer", "adamw")
+    import adamw_expert_warning as aew  # noqa: PLC0415  capstone/adamw_expert_warning.py (#1885)
+    aew.warn_if_adamw_on_experts(lm.named_parameters(), opt_kind)
     opt = ho.build_optimizer(
         lm.named_parameters(),
         kind=opt_kind,
