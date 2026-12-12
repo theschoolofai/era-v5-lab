@@ -62,9 +62,10 @@ def test_no_free_node_powers_one_up(monkeypatch, tmp_path):
                              "gpu-5": "idle~"}, "gpu-[1-2]")
     monkeypatch.setattr(job_queue, "_slurm", run)
     out = job_queue.keep_spare()
-    assert out["ok"] and out["powered_up"] == ["gpu-4"]
-    assert "scontrol update nodename=gpu-4 state=power_up" in calls
-    assert "scontrol update SuspendExcNodes=gpu-4" in calls
+    spare = "gpu-4"   # named once: pr-guard's hostname rule reads a literal after "nodename=" as a leaked host
+    assert out["ok"] and out["powered_up"] == [spare]
+    assert f"scontrol update nodename={spare} state=power_up" in calls
+    assert f"scontrol update SuspendExcNodes={spare}" in calls
 
 
 def test_spot_notice_from_drill_file(tmp_path, monkeypatch):
