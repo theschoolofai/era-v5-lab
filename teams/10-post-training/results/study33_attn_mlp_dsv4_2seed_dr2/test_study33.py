@@ -1,5 +1,4 @@
 import pytest
-
 import verify_study33 as study
 
 
@@ -26,3 +25,11 @@ def test_one_seed_cannot_promote_pinning():
     assert study.decisions(rows)[0]
     pin[1]["eval_nll"] = control[1]["eval_nll"]
     assert not study.decisions(rows)[0]
+
+
+def test_cannot_relabel_the_historical_prefix_as_the_configured_eos():
+    for field in ("replay_stats", "probe_stats"):
+        data = study.load()
+        data[field]["eos_id"] = 130822
+        with pytest.raises(ValueError, match="historical prefix"):
+            study.check(data)

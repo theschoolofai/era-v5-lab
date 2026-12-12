@@ -26,6 +26,8 @@ def check(s):
     require(s["status"] == "DONE" and s["training_mbpp_rows"] == 0, "run status or training split")
     require(s["replay_stats"]["seed"] != s["probe_stats"]["seed"] and
             all(s[k]["chat_marker_hits"] == 0 for k in ("replay_stats", "probe_stats")), "replay or probe")
+    for field in ("replay_stats", "probe_stats"):
+        require((s[field]["bos_id"], s[field]["eos_id"]) == (130725, 36), f"{field} historical prefix")
     mix = s["mix_metadata"]["t10_5pct"]
     require(mix["total_rows"] == mix["chat_rows"] + mix["replay_rows"] == 4108 and
             mix["replay_rows"] == 205, "mixture")

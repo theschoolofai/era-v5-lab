@@ -22,6 +22,10 @@ Each cell lists seeds 1234 and 4242 in order. Lower evaluation negative log like
 
 ## Exposure and limits
 
+**Historical prefix correction (12 December).** Both the replay generator and the separate base probe alternated token IDs 130725 and 36. The archived field named `eos_id` records the second prefix actually used. In the frozen p1536 tokenizer, 36 is `<|end_of_text|>` and the adapter's configured end of sequence is 130822 (`<|endoftext|>`). These are different tokens. The DR2 loader used BOS 130725 at document starts.
+
+The table compares arms under the same historical prefix mixture. It does not establish retention under the corrected [#1884](https://github.com/theschoolofai/era-v5-lab/pull/1884) mixture or a BOS-only policy. The reported base-probe KL is conditional on the historical probe distribution. Keep both IDs fixed when reproducing this analysis and run a separate matched comparison before transferring the effect.
+
 All ten arms used 243 updates, batch size 16, weight decay 0.1, 147 evaluation rows and no MBPP training rows. The standard routed/shared learning rates were 0.004/0.0004 on 384/24 matrices. The LR control used 0.0046/0.00046. Both attention arms added 32 projection matrices at 0.0004. The stored frozen, router and bias checksums were unchanged within each arm.
 
 Base self-replay at temperature 1 contributed 205 of 4,108 rows but 104,755 of 378,417 available supervised targets (27.68%). These are file-level shares. Actual target exposure per update and relative gradient contributions remain unmeasured. The two training seeds and aggregate greedy counts cannot establish per-problem gains, functional code correctness or transfer to the final model. The earlier study used a different replay dose.
