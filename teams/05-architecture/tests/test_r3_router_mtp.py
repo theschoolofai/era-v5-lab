@@ -62,7 +62,9 @@ def load_cfg():
 
 
 CFG = load_cfg()
-TOKENS = min(CFG.seq_len, 256)  # tokens per CPU forward; the full seq_len x vocab logits would not fit a CPU test
+# Tokens per CPU forward: at most 256, and at most 2**26 logits in one forward (the dictionary vocabulary of
+# 1,287,967 rows gives 52 tokens; a 131,072 vocabulary keeps 256), so the logits and their gradient stay under 1 GiB.
+TOKENS = max(8, min(CFG.seq_len, 256, 2**26 // CFG.vocab_size))
 print(f"\n[R3] config: {CFG.describe()}; tokens per test forward: {TOKENS}; mtp_weight from {router_mtp.MTP_WEIGHT_SOURCE}")
 
 
