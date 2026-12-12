@@ -1613,7 +1613,10 @@ def main():
         if external is not None:
             external.flush()
         if checkpointer is not None:
-            if completed and completed not in (last_requested_step, restored_step):
+            # #1873: a stop signal in the middle of a spike saves nothing (ADR 0001 section 6). The run restarts from the
+            # last commit, before the spike.
+            unsaved = stop_signal is not None and spike_guard is not None and spike_guard.run > 0
+            if completed and completed not in (last_requested_step, restored_step) and not unsaved:
                 requested = save_committed("signal" if stop_signal else "final")
             else:
                 requested = True
@@ -1626,7 +1629,11 @@ def main():
                 checkpoint_exit(EXIT_FATAL, "FencedError", "A newer attempt owns the checkpoint run")
             if stop_signal is not None:
                 cause = "saved_and_stopped" if requested and committed else "crash"
-                checkpoint_exit(EXIT_RETRY, cause, f"Stopped on {stop_signal} after step {completed}")
+                detail = f"Stopped on {stop_signal} after step {completed}"
+                if unsaved:
+                    detail += (f", in a loss spike, so that step is not saved; last committed step: "
+                               f"{checkpointer.last_commit_step}")
+                checkpoint_exit(EXIT_RETRY, cause, detail)
             if not requested or not committed or (
                 completed == 0 and last_requested_step != 0 and restored_step != 0
             ):
