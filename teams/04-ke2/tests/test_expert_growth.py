@@ -790,3 +790,50 @@ def test_grow_preserves_shared_weights_and_momentum_when_dimensions_collide(monk
     assert grown.report["checks"]["expert_momentum"]["pass"]
     train_step(grown.model, grown.optimizers, batch)
     assert all(torch.equal(parent.state_dict()[name], value) for name, value in before.items())
+
+
+
+def test_grow_accepts_team5_direct_stacks_with_shared_experts(monkeypatch):
+    path = Path(__file__).resolve().parents[2] / "05-architecture/production/router_mtp.py"
+    spec = importlib.util.spec_from_file_location("t05_native_growth_compat", path)
+    r3 = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = r3
+    spec.loader.exec_module(r3)
+
+    class NativeMoE(r3.MoEBlock):
+        def __init__(self, cfg):
+            super().__init__(r3.R3Config(n_expert=cfg.n_experts, n_shared=1, top_k=cfg.top_k,
+                bias_gamma=0.001, vocab_size=cfg.vocab, d_model=cfg.d_model,
+                d_ff=cfg.hidden, seq_len=cfg.seq))
+
+        def forward(self, x):
+            return super().forward(x, torch.ones(x.shape[:-1], dtype=torch.bool, device=x.device))
+
+    monkeypatch.setattr(toy_moe, "MoE", NativeMoE)
+    root, _ = source.resolve_source(None)
+    groups_mod, optim_mod = source.load_optim(root)
+    torch.manual_seed(1234)
+    cfg = small_cfg(n_experts=4, d_model=4, hidden=4, n_blocks=1, batch=2, seq=4)
+    parent = ToyMoE(cfg)
+    opt = optim_mod.build_optimizers(groups_mod.build_groups(parent), optimizer_config())
+    batch = make_batches(cfg, n=1, seed=1235)[0]
+    train_step(parent, opt, batch)
+    before = {name: value.clone() for name, value in parent.state_dict().items()}
+    grown = eg.grow(parent, opt, lambda n: ToyMoE(replace(cfg, n_experts=n)),
+                    optimizer_config(), new=16, groups_mod=groups_mod, optim_mod=optim_mod)
+    assert grown.report["pass"], grown.report
+    assert grown.plan.layers[0].extra == ("blocks.0.moe.router_bias",)
+    shared = [name for name in before if ".moe.shared." in name]
+    assert len(shared) == 3
+    assert all(torch.equal(before[name], grown.model.state_dict()[name]) for name in shared)
+    assert grown.model.state_dict()["blocks.0.moe.router_bias"].shape == (16,)
+    spec = importlib.util.spec_from_file_location("expert_closure", CLOSURE)
+    closure = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(closure)
+    src_e, src_r = eg.carry_records(parent, opt, grown.plan.layers)
+    dst_e, dst_r = eg.carry_records(grown.model, grown.optimizers, grown.plan.layers)
+    maps = {layer.prefix: list(grown.plan.parent) for layer in grown.plan.layers}
+    report = closure.verify_expert_carry(src_e, dst_e, src_r, dst_r, maps, source_count=4, target_count=16)
+    assert report["interface_contract_verified"]
+    train_step(grown.model, grown.optimizers, batch)
+    assert all(torch.equal(before[name], parent.state_dict()[name]) for name in before)

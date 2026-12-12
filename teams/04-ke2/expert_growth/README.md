@@ -95,14 +95,16 @@ be an existing expert id, and `parent_of(c) == c` for `c < old`, so the original
 plus `router.gate.weight` under the nearest enclosing module. Additional row-copied state is explicit:
 `router.expert_bias`, `router_bias` and `router.gate.bias` relative to the MoE module, each a vector of shape `[old]`.
 These roles are listed as `extra` in the plan. Shared experts, norms and other unrelated tensors retain their original
-shapes and values, even when their first dimension equals `old`. An unclassified tensor with `old` rows in the routed
-expert or router namespace is refused; another per-expert layout needs an explicit role before it can be expanded.
+shapes and values, even when their first dimension equals `old`. An unclassified tensor with `old` rows in a dedicated routed-
+expert submodule or router namespace is refused; another per-expert layout needs an explicit role before it can be expanded.
 
 **Role-collision regression.** With four experts and width four, growing to sixteen previously resized a shared
 `[4, 4]` matrix to `[16, 4]` and a norm gain from `[4]` to `[16]`, so `grow()` failed its strict target load. The tests
 cover state-dict conversion and a primed model with an always-active shared linear path plus a norm: shared weights
 and their optimizer state stay unchanged at conversion, routed weights/momentum are carried, the grown model trains,
-and the parent remains untouched. This is CPU conversion proof, not production-scale execution or a loss-quality result.
+and the parent remains untouched. A cross-team regression also uses Team 5's actual `production/router_mtp.py`
+`MoEBlock`, whose stacks live directly at the MoE root: shared SwiGLU matrices and optimizer state are preserved,
+the router-bias vector grows, and Team 5's carry checker passes. This is CPU conversion proof, not production-scale execution or a loss-quality result.
 
 **What raises `ValueError`.** An unprimed optimizer (a grown parameter with empty or missing state). Wrong counts (`new`
 not a larger multiple of `old`; a stack with a different expert count; a state tensor with a row count other than `old`).

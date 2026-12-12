@@ -104,10 +104,12 @@ def discover(model_state: dict, old: int) -> tuple[MoELayer, ...]:
                 extra.append(key)
         # Unknown state in expert/router namespaces may need expansion. Refuse ambiguity instead of
         # guessing from its shape; unrelated namespaces (shared experts, norms, heads) stay untouched.
+        # Direct-stack layouts put W_gate/W_up/W_down at the MoE root, which is not expert-only.
         unknown = sorted(
             key for key, value in model_state.items()
             if key not in taken and key not in extra
-            and key.startswith((prefix + ".router.", experts_mod + "."))
+            and (key.startswith(prefix + ".router.")
+                 or (experts_mod != prefix and key.startswith(experts_mod + ".")))
             and value.ndim >= 1 and value.shape[0] == old
         )
         if unknown:
