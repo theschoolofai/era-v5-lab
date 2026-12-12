@@ -44,11 +44,47 @@ def router_checksum(model: nn.Module, patterns=ROUTER_PATTERNS) -> str:
     return h.hexdigest()
 
 
+# The loss-free balancer bias, one buffer per MoE layer, keyed by the module that owns the router (#1877). Main holds
+# two production layouts; both are accepted and anything else fails closed:
+#     harness/week2 and production/router_mtp.py   <layer>.router_bias         router <layer>.router.weight or .router.gate.weight
+#     tests/r3_pin/moe.py (review repo moe.py)      <layer>.router.logit_bias   router <layer>.router.gate.weight
+_BIAS_BUFFER = re.compile(r"^(?:(?P<layer>.*)\.)?(?:router_bias|router\.logit_bias)$")
+_PROD_ROUTER = re.compile(r"^(?:(?P<layer>.*)\.)?router\.gate\.weight$")  # both production layouts
+_LAB_ROUTER = re.compile(r"^(?P<layer>(?:.*\.)?moe)\.router\.weight$")  # harness/week2
+
+
+def router_bias_buffers(model: nn.Module) -> list[tuple[str, torch.Tensor]]:
+    """Every balancer bias buffer (`<layer>.router_bias` or `<layer>.router.logit_bias`), in name order. Empty when the
+    model has none. Raises ValueError when a layer has both names, when a production-named router
+    (`<layer>.router.gate.weight`) has neither (both production layouts always register one), or when some Team 5
+    routers have a bias and others do not."""
+    by_layer: dict[str, list[tuple[str, torch.Tensor]]] = {}
+    for n, b in model.named_buffers():
+        m = _BIAS_BUFFER.search(n)
+        if m:
+            by_layer.setdefault(m.group("layer") or "", []).append((n, b))
+    both = sorted(n for rows in by_layer.values() if len(rows) > 1 for n, _ in rows)
+    if both:
+        raise ValueError(f"MoE layers with both router_bias and router.logit_bias: {both[:4]} ({len(both)} buffers); "
+                         "one balancer bias per layer is the only known layout (#1877)")
+    routers = {}
+    for n, _ in model.named_parameters():
+        m = _PROD_ROUTER.search(n) or _LAB_ROUTER.search(n)
+        if m:
+            routers[m.group("layer") or ""] = m.re is _PROD_ROUTER
+    missing = sorted(k for k, prod in routers.items() if k not in by_layer and (prod or by_layer))
+    if missing:
+        raise ValueError(f"MoE layers with a router but no router_bias or router.logit_bias buffer: {missing[:4]} "
+                         f"({len(missing)} layers); the bias cannot be checked, so this layout is refused (#1877)")
+    return sorted((row for rows in by_layer.values() for row in rows), key=lambda x: x[0])
+
+
 def router_bias_checksum(model: nn.Module) -> str | None:
-    """SHA-256 over every `*.router_bias` buffer (Team 5's loss-free balancer, #748): never a parameter, so neither the
-    trainable set nor router_checksum covers it, yet it changes which experts fire. None when the model has none.
+    """SHA-256 over every balancer bias buffer (Team 5's loss-free balancer, #748; `router_bias` or `router.logit_bias`,
+    see router_bias_buffers): never a parameter, so neither the trainable set nor router_checksum covers it, yet it
+    changes which experts fire. None when the model has none; raises on a layout router_bias_buffers refuses.
     G10's trainers never call model.update_router_bias(); the owner's rule (23 Nov): the bias stays as delivered."""
-    found = sorted((n, b) for n, b in model.named_buffers() if n.endswith("router_bias"))
+    found = router_bias_buffers(model)
     if not found:
         return None
     h = hashlib.sha256()
@@ -69,18 +105,18 @@ def router_bias_expected(spec) -> bool:
 
 
 def router_bias_record(model: nn.Module, before: str | None, after: str | None, spec=None) -> dict:
-    """`router_bias_unchanged` for a report. The checksum is None when no buffer ends with `router_bias`; that is a pass
+    """`router_bias_unchanged` for a report. The checksum is None when no bias buffer is found; that is a pass
     only when the arm expects none. If the arm's config says a bias exists (router_bias_expected) and no buffer is found,
     pass is False with a reason: a renamed or unregistered buffer would otherwise compare None == None."""
     spec = spec if spec is not None else getattr(model, "spec", None)
     expected = router_bias_expected(spec)
-    found = sum(1 for n, _ in model.named_buffers() if n.endswith("router_bias"))
+    found = len(router_bias_buffers(model))
     rec = {"before": before, "after": after, "expected": expected, "buffers": found, "pass": before == after,
            "rule": "the bias stays as delivered; update_router_bias() is never called"}
     if expected and found == 0:
         rec.update(passed_checksums=rec["pass"], **{"pass": False},
-                   reason="the arm's config has MoE experts and bias_gamma > 0 but no buffer ends with router_bias "
-                          "(renamed or not registered): the bias cannot be checked")
+                   reason="the arm's config has MoE experts and bias_gamma > 0 but no router_bias or "
+                          "router.logit_bias buffer was found (renamed or not registered): the bias cannot be checked")
     elif before != after:
         rec["reason"] = "router_bias changed: something called update_router_bias()"
     return rec
