@@ -106,17 +106,37 @@ def head_chunk_size(run, vocab, element_bytes=4):
     return chunk
 
 
-def scored_ntp_and_z(model, ids, targets, segments=None):
+def scored_ntp_and_z(model, ids, targets, segments=None, chunk=0):
     """Like scored_ntp_loss, plus z = log(sum(exp(logits))) per scored token (T4 test 1, #893).
 
     Returns the summed NLL, the summed z (for the mean-z log) and the summed z squared (the z-loss,
-    PaLM, Chowdhery et al. 2022), all over scored tokens only."""
+    PaLM, Chowdhery et al. 2022), all over scored tokens only.
+
+    chunk (run.head_chunk, #1889): as in scored_ntp_loss, at most `chunk` positions per head call, each recomputed in
+    the backward pass, with the KAS head's row dropout drawn once and passed to every chunk. 0 (the default) scores
+    the microbatch in one piece, exactly as before."""
     scored = targets != -100
     # Packed rows (#890) pass segments, as scored_ntp_loss does.
     hidden = model.hidden(ids, scored) if segments is None else model.hidden(ids, scored, segments)
-    logits = model.head(hidden[scored])
-    z = torch.logsumexp(logits.float(), dim=-1)
-    return token_nll(logits, targets[scored]).sum(), z.sum(), z.square().sum()
+    h, y = hidden[scored], targets[scored]
+    if not chunk or h.shape[0] <= chunk:
+        logits = model.head(h)
+        z = torch.logsumexp(logits.float(), dim=-1)
+        return token_nll(logits, y).sum(), z.sum(), z.square().sum()
+    from torch.utils.checkpoint import checkpoint
+
+    correction = model.head.dropped_correction() if hasattr(model.head, "dropped_correction") else None
+
+    def piece(a, b, c):
+        logits = model.head(a) if c is None else model.head(a, c)
+        z = torch.logsumexp(logits.float(), dim=-1)
+        return torch.stack((token_nll(logits, b).sum(), z.sum(), z.square().sum()))
+
+    total = None
+    for i in range(0, h.shape[0], chunk):
+        part = checkpoint(piece, h[i:i + chunk], y[i:i + chunk], correction, use_reentrant=False)
+        total = part if total is None else total + part
+    return total[0], total[1], total[2]
 
 
 # G7 exit-note detail is capped at 500 characters. Keep the complete G5 error
@@ -1354,7 +1374,7 @@ def main():
                     if tst_on:
                         ntp = tst_mod.tst_loss(model, tx, ty, cfg["run"]["tst_bag"]) / max(bag_count, 1)
                     elif model.mtp_head is None and z_weight is not None:
-                        nll_sum, z_sum, z2_sum = scored_ntp_and_z(model, tx, ty, segments)
+                        nll_sum, z_sum, z2_sum = scored_ntp_and_z(model, tx, ty, segments, head_chunk)
                         ntp = nll_sum / count
                         z_value += float(z_sum.detach()) / count
                         if z_weight:
