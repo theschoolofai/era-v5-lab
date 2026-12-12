@@ -72,8 +72,9 @@ EOS_NAME = "<|endoftext|>"  # the name of the token at the EOS id: G10's end-of-
 
 
 def header_sha(header):
-    """The tokenizer sha256 in a .bin header (its 256 little-endian int32 slots) as 64 hex digits, or None when slots 3-10 are
-    all zero (a shard written before R5). The header stays version 2: G6's loader reads slots 0-2 and the size only."""
+    """The pin in a .bin header (its 256 little-endian int32 slots) as 64 hex digits: the tokenizer's sha256, or for a dictionary
+    shard its dictionary_sha256; None when slots 3-10 are all zero (a shard written before R5). The header stays version 2; G6's
+    mixture loader reads slots 3-10 and refuses another dictionary's shard (#1547)."""
     slots = np.asarray(header[SHA_SLOTS], dtype="<i4")
     return slots.tobytes().hex() if slots.any() else None
 
@@ -362,8 +363,9 @@ def check_shard(out, sid, m, ctx, bad, hashes):
                     bad(sid, f"{path.name}: no tokenizer sha256 in header slots 3-10 (a shard written before R5; "
                              "--allow-no-header-sha accepts it)")
             elif in_header != m.get("dictionary_sha256", m["tokenizer_sha256"]):
-                bad(sid, f"{path.name}: header slots 3-10 hold tokenizer sha256 {in_header[:12]}…, the manifest "
-                         f"{str(m['tokenizer_sha256'])[:12]}…")
+                kind = "dictionary" if "dictionary_sha256" in m else "tokenizer"     # name the pin that was compared
+                bad(sid, f"{path.name}: header slots 3-10 hold {kind} sha256 {in_header[:12]}…, the manifest "
+                         f"{str(m.get('dictionary_sha256', m['tokenizer_sha256']))[:12]}…")
             if header[SHA_SLOTS.stop:].any():
                 bad(sid, f"{path.name}: header slots {SHA_SLOTS.stop}-255 are not all zero")
         if size != HEADER_BYTES + 4 * n or m["payload_bytes"] != size:

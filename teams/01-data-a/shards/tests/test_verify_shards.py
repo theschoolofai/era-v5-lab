@@ -154,6 +154,17 @@ def test_the_header_holds_the_manifests_tokenizer_sha256(made):
     assert made.check()[0] == [f"{SID}: {SID}.bin: header slots 3-10 hold tokenizer sha256 abababababab…, the manifest {sha(BASE)[:12]}…"]
 
 
+def test_a_dictionary_shards_header_mismatch_names_the_dictionary_pin(made):
+    """A dictionary shard is checked against its manifest's dictionary_sha256: a header holding another value is reported
+    with that pin and called a dictionary sha256, not with the manifest's tokenizer_sha256 (review of 12 Dec)."""
+    dsha = "cd" * 32
+    set_header(made, bytes.fromhex(dsha))
+    edit_manifest(made, SID, dictionary_sha256=dsha)
+    assert made.check()[0] == []                                          # the header holds the dictionary pin: passes
+    set_header(made, bytes.fromhex("ab" * 32))
+    assert made.check()[0] == [f"{SID}: {SID}.bin: header slots 3-10 hold dictionary sha256 abababababab…, the manifest {dsha[:12]}…"]
+
+
 def summary_of(made):
     return json.loads((made.out / "shards_summary.json").read_text(encoding="utf-8"))
 
