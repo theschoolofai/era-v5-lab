@@ -156,6 +156,16 @@ def check_weights(folder):
     return out, dtypes
 
 
+def check_export(folder):
+    """What export_hf.py says it left out. It writes a warning when it drops a bias that the trained model uses."""
+    p = os.path.join(folder, "export_report.json")
+    if not os.path.exists(p):
+        return ["export_report.json is missing"]
+    report = json.loads(lf(p))
+    parts = (("router bias", report.get("router_bias")), ("head bias", (report.get("kas_v2") or {}).get("head_bias")))
+    return [f"{name}: {part['warning']}" for name, part in parts if part and part.get("warning")]
+
+
 def content(folder):
     out = []
     for base, _, files in os.walk(folder):
@@ -193,7 +203,7 @@ def assemble(folder, repo):
 def run(folder, repo=REPO):
     weights, dtypes = check_weights(folder)
     return [("model card", check_card(folder)), ("tokenizer files", check_tokenizer(folder, repo)),
-            ("chat template", check_template(folder, repo)), ("safetensors export", weights),
+            ("chat template", check_template(folder, repo)), ("safetensors export", weights + check_export(folder)),
             ("checksums", check_sums(folder))], dtypes
 
 
