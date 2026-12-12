@@ -36,7 +36,7 @@ it ends.
 |---|---|---|---|---|
 | [Abstract](abstract.md) | Release | in progress | Release lead OK | 7 days after the main run |
 | [Introduction](introduction.md) | Release, Data B, Evaluation | in progress | Release lead OK; Data B lead OK; Evaluation lead OK | 7 days after the main run |
-| [Background and Related Work](background_and_related_work.md) | Release, Data A, Tokenizer, KE2, Architecture, Post-training | in progress | Release lead OK; Data A lead OK; Tokenizer lead OK; KE2 lead OK (placeholder only); Architecture lead OK; Post-training pending | 12 Dec 2026 |
+| [Background and Related Work](background_and_related_work.md) | Release, Data A, Tokenizer, KE2, Architecture, Post-training | in progress | Release lead OK; Data A lead OK; Tokenizer lead OK; KE2 lead OK (placeholder only); Architecture lead OK; Post-training lead OK | 12 Dec 2026 |
 | [Training Data: General Text and Code](training_data_general_text_and_code.md) | Data A, Evaluation | in progress | Data A lead OK; Evaluation lead OK | 12 Dec 2026 |
 | [Training Data: Indian-language and Code-adjacent Text](training_data_indian_language_and_code_adjacent_text.md) | Data B, Evaluation | in progress | Data B lead OK; Evaluation lead OK | 12 Dec 2026 |
 | [Tokenizer](tokenizer.md) | Tokenizer | in progress | Tokenizer lead OK | 12 Dec 2026 |
@@ -54,7 +54,7 @@ it ends.
 | Results | Evaluation, Quantization | empty | Evaluation lead OK; Quantization lead OK | 7 days after the main run |
 | [Limitations](limitations.md) | Evaluation, Release | in progress | Evaluation lead OK; Release lead OK | 7 days after the main run |
 | [Reproducibility](reproducibility.md) | Release, Architecture, Infrastructure | in progress | Release lead OK; Architecture lead OK; Infrastructure pending | 7 days after the main run |
-| [Licence and Attribution](licence_and_attribution.md) | Post-training, Data A, Data B | in progress | Post-training pending; Data A lead OK; Data B lead OK | 12 Dec 2026 |
+| [Licence and Attribution](licence_and_attribution.md) | Post-training, Data A, Data B | in progress | Post-training lead OK; Data A lead OK; Data B lead OK | 12 Dec 2026 |
 | [Conclusion](conclusion.md) | Release | in progress | Release lead OK | 7 days after the main run |
 | [Contributors and Acknowledgments](contributors_and_acknowledgments.md) | Release | in progress | Release lead OK | 12 Dec 2026 |
 | [Resources and Citation](resources_and_citation.md) | Release | in progress | Release lead OK | 7 days after the main run |
@@ -195,6 +195,7 @@ paper, with an owner and a date for each section, once TSAI names the result.
 - 10 Dec 2026: Tokenizer wrote the first draft of its section (`tokenizer.md`) and added its claim rows.
 - 10 Dec 2026: Evaluation linked its first draft. It also added claim rows for the benchmark sets, the benchmark check, the scorers, Gate A and the evaluation during training.
 - 11 Dec 2026: Data B wrote the first draft of its section and added its claim rows, in the order of its parts.
+- 11 Dec 2026: Post-training confirmed Background and Related Work and Licence and Attribution. Licence and Attribution now states TSAI's licence rule of 28 Nov 2026.
 
 ## Rules for every section
 
