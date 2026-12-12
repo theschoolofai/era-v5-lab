@@ -28,6 +28,7 @@ warnings.filterwarnings("ignore", category=grpo.GSPOClipWarning).
 """
 from __future__ import annotations
 
+import math
 import warnings
 
 import torch
@@ -133,7 +134,11 @@ def mismatch(old_lp: torch.Tensor, rollout_lp: torch.Tensor, mask: torch.Tensor)
     KL(sampler || trainer), exp(r) - 1 - r with r = log pi_train - log pi_rollout."""
     r = _sampler_gap(old_lp, rollout_lp, mask)
     n = mask.sum(dtype=torch.float32).clamp_min(1)
-    return {"abs_logratio": float(r.abs().sum() / n), "k3": float((torch.exp(r) - 1 - r).sum() / n)}
+    # One device read for both diagnostics. NaN would silently pass a k3 > limit check.
+    absolute, k3 = (torch.stack((r.abs().sum(), (torch.exp(r) - 1 - r).sum())) / n).tolist()
+    if not math.isfinite(absolute) or not math.isfinite(k3):
+        raise ValueError("non-finite sampler mismatch on a real action token")
+    return {"abs_logratio": absolute, "k3": k3}
 
 
 def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, mask: torch.Tensor, algo: str,

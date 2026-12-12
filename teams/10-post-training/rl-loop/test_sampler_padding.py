@@ -56,3 +56,12 @@ def test_gspo_tis_padding_preserves_chunked_backward():
     assert clean[2] and clean[2].keys() == padded[2].keys()
     for name, grad in clean[2].items():
         assert torch.isfinite(grad).all() and torch.equal(grad, padded[2][name]), name
+
+
+@parametrize("bad", [torch.nan, torch.inf, -torch.inf, -1000.])
+def test_invalid_sampler_gap_cannot_evade_the_mismatch_limit(bad):
+    old = torch.full((2, 3), -1.)
+    rollout = old.clone()
+    rollout[0, 0] = bad
+    with pytest.raises(ValueError, match="non-finite"):
+        grpo.mismatch(old, rollout, torch.ones_like(old, dtype=torch.bool))
