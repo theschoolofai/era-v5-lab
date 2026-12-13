@@ -1,6 +1,6 @@
 # Study 33 • Does attention earn its retention cost?
 
-Keep the MLP-only Keller baseline for now. The headwise variant looked best on reply closure, but its retention cost exceeded the adoption rule. This follow-up to [Study 32](https://github.com/theschoolofai/era-v5-lab/pull/1773) evaluates existing runs. No trainer settings change.
+Keep the MLP-only Keller baseline for now. Replay supplied 5% of rows but 27.68% of available supervised targets. The headwise variant looked best on reply closure, but its retention cost exceeded the adoption rule. This follow-up to [Study 32](https://github.com/theschoolofai/era-v5-lab/pull/1773) evaluates existing runs. No trainer settings change.
 
 ## Results on dryrun2-1234
 
@@ -48,7 +48,7 @@ The verifier checks the public summary digest, exposure and freeze gates, counts
 | Model-only checkpoint used for training | `010db1b2640783941b05033d5e4b599c14ce4ddaefc2299c821f1d0f58b226d1` |
 | Model state common to both, sorted names, shapes, dtypes and tensor bytes | `39dfcf3b4c583abc5337eb47e152fcd2077beaee71d6db4a7bd39c965301b720` |
 
-For provenance, the original training command with environment-specific paths parameterized was
+The [historical runner](historical_runner.md) shows the training and measurement logic. For provenance, the original training command with environment-specific paths parameterized was
 
 ```bash
 python -u "$STUDIES/study33_attn_mlp_dsv4_2seed_dr2/study_s33.py" \

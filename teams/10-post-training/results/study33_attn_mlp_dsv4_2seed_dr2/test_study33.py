@@ -10,7 +10,9 @@ def test_attention_ranking_alone_does_not_enable_attention():
 
 def test_cannot_hide_a_slice_failure_by_editing_the_count():
     data = study.load()
-    data["arms"]["AttnHeadwise_MLP_4e3_5pct_s4242"]["checkpoints"][0]["slices_over_0.05"] = 1
+    data["arms"]["AttnHeadwise_MLP_4e3_5pct_s4242"]["checkpoints"][0][
+        "slices_over_0.05"
+    ] = 1
     with pytest.raises(ValueError, match="slice counts"):
         study.check(data)
 
@@ -33,3 +35,17 @@ def test_cannot_relabel_the_historical_prefix_as_the_configured_eos():
         data[field]["eos_id"] = 130822
         with pytest.raises(ValueError, match="historical prefix"):
             study.check(data)
+
+
+def test_historical_listing_is_complete_and_keeps_the_measured_prefix():
+    import hashlib
+    from pathlib import Path
+
+    text = Path(__file__).with_name("historical_runner.md").read_text()
+    code = text.split("```python\n")[1].split("```")[0]
+    assert (
+        hashlib.sha256(code.encode()).hexdigest()
+        == "3ae41f41ef32243179928c123fa92b356406ee3c039c7053526ff48c831cbb8d"
+    )
+    assert 'tok.token_to_id("<|end_of_text|>")' in code
+    compile(code, "study_s33.py", "exec")
