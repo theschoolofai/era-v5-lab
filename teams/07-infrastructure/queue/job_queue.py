@@ -10,7 +10,8 @@ sick or disappearing node out of the queue so its job moves to a healthy one:
     78 stop and call a person Slurm holds (RequeueExitHold=78); retrying would only burn GPU hours
 
 A crash we do not understand (exit 1, killed, segfault) is retried, because most crashes at scale are one-off
-hardware or network faults. If it crashes 3 times in 30 minutes, it is not one-off: we hold the job.
+hardware or network faults. If it crashes 3 times in 30 minutes, it is not one-off: we hold the job. A hang that
+the step watchdog ended (75, nothing saved) is retried too, but 3 hangs in a row with no new commit hold the job.
 
 Commands:
     job_queue.py run -- <srun args> -- <trainer args>   the job wrapper; every sbatch script calls it
@@ -53,6 +54,8 @@ TRAIN_SCRIPT = os.environ.get("V5_TRAIN_SCRIPT",
                               os.path.join(HERE, "..", "support", "simulation", "trainer", "train.py"))
 CRASHLOOP_N = int(os.environ.get("CRASHLOOP_N", "3"))
 CRASHLOOP_WINDOW_S = float(os.environ.get("CRASHLOOP_WINDOW_S", "1800"))
+HANGLOOP_N = int(os.environ.get("HANGLOOP_N", "3"))    # the same limit as ckpt/supervisor.py (#1107)
+HANG_CAUSES = ("hang_watchdog", "heartbeat_stale")    # a 75 with one of these notes saved nothing
 
 
 # ============================================================================ Slurm actions on a node
@@ -152,6 +155,79 @@ def crash_loop(run_url: str) -> tuple:
              **{k: v for k, v in lookup("crash_ledger_unavailable").items() if k in ("title", "you_do", "severity")})
         return False, 0
     return len(log) >= CRASHLOOP_N, len(log)
+
+
+def committed_step(st):
+    """The step latest.json points to, if its MANIFEST.json exists; None = nothing committed yet.
+
+    The same reading as last_complete() in ckpt/supervisor.py. A store error is raised, not taken as None."""
+    if not st.exists("latest.json"):
+        return None
+    ptr = st.get_json("latest.json")
+    if not ptr.get("path") or not st.exists(f"{ptr['path']}/MANIFEST.json"):
+        return None
+    return ptr.get("step")
+
+
+def hang_loop(run_url: str, cause: str) -> tuple:
+    """Count this hang in the run's folder of the shared store; return (is_loop, hangs_in_a_row, step).
+
+    In simple words: the step watchdog ends a hang with exit 75 and nothing saved, and Slurm requeues the job. A step
+    that hangs on every attempt (for example a step-0 save slower than the watchdog) would be requeued without end.
+    The crash-loop cap does not see it: a 75 is not a crash, and three 600 s hangs do not fit in 30 minutes. So
+    hangs are counted by progress, as ckpt/supervisor.py does (#1107): HANGLOOP_N hang exits in a row of one job,
+    while latest.json stays at the same step, hold the job (#1924). A new commit, a new job id or any other exit
+    (hang_reset) starts the count again, and so does the hold itself, so a released job gets HANGLOOP_N tries.
+    The count is one small file, `hangs.json`, next to `crashes.json`, for the same reason: a requeued job can
+    start on any node. If the store cannot be reached, the hang is retried as before and an event says so."""
+    job = os.environ.get("SLURM_JOB_ID")
+    try:
+        st = open_store(run_url)
+        step = committed_step(st)
+        last = st.get_json("hangs.json") if st.exists("hangs.json") else {}
+        same = last.get("count") and last.get("job_id") == job and last.get("step") == step
+        n = last["count"] + 1 if same else 1
+        loop = n >= HANGLOOP_N
+        st.put_json("hangs.json", {"count": 0 if loop else n, "step": step, "job_id": job, "cause": cause,
+                                   "time": time.time(), "restart": int(os.environ.get("SLURM_RESTART_COUNT", "0")),
+                                   "node": node_name()})
+    except Exception as e:  # noqa: BLE001 - a broken ledger must never turn a retry into a lost job
+        emit("job.hang_ledger_unavailable", cause="hang_ledger_unavailable", detail=str(e)[:300],
+             **{k: v for k, v in lookup("hang_ledger_unavailable").items() if k in ("title", "you_do", "severity")})
+        return False, 0, None
+    return loop, n, step
+
+
+def hang_reset(run_url: str) -> None:
+    """Any exit that is not a hang starts the hang count again. Writes only when a count is running."""
+    try:
+        st = open_store(run_url)
+        if st.exists("hangs.json") and st.get_json("hangs.json").get("count"):
+            st.put_json("hangs.json", {"count": 0, "time": time.time()})
+    except Exception as e:  # noqa: BLE001 - the exit itself is already decided; say that the count may be stale
+        emit("job.hang_ledger_unavailable", cause="hang_ledger_unavailable", detail=str(e)[:300],
+             **{k: v for k, v in lookup("hang_ledger_unavailable").items() if k in ("title", "you_do", "severity")})
+
+
+def outcome(rc: int, note: dict, run_url: str) -> tuple:
+    """The wrapper's answer for a trainer exit code and its exit note: (exit, cause, note)."""
+    if rc in (EXIT_DONE, EXIT_RETRY, EXIT_FATAL):
+        cause = note.get("cause") or {0: "done", 75: "saved_and_stopped", 78: "unknown_fatal"}[rc]
+        if rc == EXIT_RETRY and cause in HANG_CAUSES:
+            loop, n, step = hang_loop(run_url, cause)
+            if loop:
+                at = "nothing committed yet" if step is None else f"latest.json at step {step}"
+                return EXIT_FATAL, "hang_loop", dict(note, detail=f"{n} hang exits in a row with no new commit "
+                                                                  f"({at}); last {cause}: {note.get('detail', '')}")
+            return rc, cause, note
+        hang_reset(run_url)
+        return rc, cause, note
+    hang_reset(run_url)
+    loop, n = crash_loop(run_url)
+    if loop:
+        return EXIT_FATAL, "crash_loop", dict(note, detail=f"{n} crashes in {int(CRASHLOOP_WINDOW_S)} s; "
+                                                           f"last trainer exit {rc}")
+    return EXIT_RETRY, "crash", note
 
 
 def start_mode(remote_root: str, run_id: str, tries: int = 3, wait_s: float = 10.0) -> str:
@@ -416,15 +492,7 @@ def run(srun_args: list, train_args: list) -> int:
 
     notes = read_exit_notes(run_id)
     note = notes[0] if notes and notes[0].get("code") == rc else {}
-    if rc in (EXIT_DONE, EXIT_RETRY, EXIT_FATAL):
-        out = rc
-        cause = note.get("cause") or {0: "done", 75: "saved_and_stopped", 78: "unknown_fatal"}[rc]
-    else:
-        loop, n = crash_loop(run_url)
-        out = EXIT_FATAL if loop else EXIT_RETRY
-        cause = "crash_loop" if loop else "crash"
-        if loop:
-            note = dict(note, detail=f"{n} crashes in {int(CRASHLOOP_WINDOW_S)} s; last trainer exit {rc}")
+    out, cause, note = outcome(rc, note, run_url)
     x = explain(out, cause, rc, note, restart)
     banner(x)
     set_comment(f"{x['title']}. Explain: python metrics/explain.py {cause}. Do: {x['you_do']}")

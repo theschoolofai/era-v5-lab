@@ -87,6 +87,14 @@ CAUSES = {
         meaning="The job crashed 3 times within 30 minutes. It is not a one-off fault.",
         auto="job held so it stops burning GPU hours",
         you_do="read the last job log for the real error, fix it, then `scontrol release <id>`", alert="Q-04"),
+    "hang_loop": dict(
+        title="hang loop: held", severity="high",
+        meaning="The step watchdog ended a hang 3 times in a row, and no new checkpoint was committed in between. "
+                "A retry hangs at the same place (#1924).",
+        auto="job held so it stops burning GPU hours; nothing was saved after the last commit",
+        you_do="read the stack dumps in the job logs (which rank, which call). If it is the first evaluation or the "
+               "step-0 save, time them and raise --watchdog-s; then `scontrol release <id>`",
+        alert="Q-02"),
     "unknown_fatal": dict(
         title="stopped as fatal, no reason given", severity="high",
         meaning="The trainer exited 78 but left no exit note (a trainer that does not call write_exit_note).",
@@ -194,6 +202,13 @@ CAUSES = {
         meaning="The crash was retried, but the crash count could not be written to the run's S3 folder, so "
                 "the 3-in-30-min crash-loop cap is not counting.",
         auto="job requeued as a normal crash",
+        you_do="check S3 access from the batch node (the same fault usually also fails checkpoint uploads)",
+        alert="CK-03"),
+    "hang_ledger_unavailable": dict(
+        title="hang count not stored", severity="medium",
+        meaning="The hang count could not be read or written in the run's S3 folder, so the cap of 3 hangs in a row "
+                "with no new commit may not count this exit.",
+        auto="the exit is handled as before: a hang is requeued",
         you_do="check S3 access from the batch node (the same fault usually also fails checkpoint uploads)",
         alert="CK-03"),
 }

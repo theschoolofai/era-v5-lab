@@ -118,6 +118,7 @@ the cloud; only the node lines differ (`support/simulation/slurm-docker/nodes.co
 | Code, configs, small shared files | the image (or the shared file system) | never on the training read path |
 | Job logs, events, exit notes | node-local `/var/log/v5/{logs,events,runs}` → shipped by Team 08's agent to the shared store | in Docker `/var/log/v5` is a link to the shared volume, which plays the shipped copy |
 | Crash-loop count | one file `crashes.json` in the run's folder of the shared store, read and rewritten whole | not a file on a node |
+| Hang-loop count | one file `hangs.json` next to it, read and rewritten whole (#1924) | not a file on a node |
 
 **The shared store** (`V5_REMOTE_ROOT`):
 - **a folder on a shared file system** (`/shared/ckpt`, the default): the bare-metal case. Writes go to a
@@ -198,6 +199,8 @@ root
   **crash-loop cap** (3 crashes in 30 min → 78), and emits `job.started / ended / requeued / held`. The crash
   times live in `crashes.json` next to the checkpoints in S3, so the count survives a move to any node. If S3
   cannot be reached the crash is retried as usual and `job.crash_ledger_unavailable` says the cap is not counting.
+  The wrapper also holds a step that hangs on every attempt: 3 hang exits in a row of one job while `latest.json`
+  stays at the same step → 78 (`hang_loop`), counted in `hangs.json` (#1924).
   (`SLURM_RESTART_COUNT` alone cannot do this: preemptions and spot moves also raise it, and they are not crashes.)
 - **Plain-words status** (added for monitoring): the trainer leaves an exit note with its cause; the wrapper
   writes "what happened / already done / what you do" (from `common/reasons.py`) into the Slurm job comment,

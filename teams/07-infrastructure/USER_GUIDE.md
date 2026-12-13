@@ -567,6 +567,7 @@ CUDA (incl. FSDP2 and DeepSpeed fp16), the stall benchmark and the NCCL checks, 
 <remote_root>/<run_id>/commits.jsonl        every commit in order (the fallback list)
 <remote_root>/<run_id>/pins.json            steps a person pinned
 <remote_root>/<run_id>/crashes.json         crash times for the crash-loop cap
+<remote_root>/<run_id>/hangs.json           hangs in a row at one step, for the hang-loop cap (#1924)
 <remote_root>/<run_id>/<branch>/step_<N>-e<epoch>/   shards, extra_rank<r>.json, sums_rank<r>.json, MANIFEST.json
 ```
 

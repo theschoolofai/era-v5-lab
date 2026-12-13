@@ -35,7 +35,8 @@ trainer exits → the wrapper turns the result into ONE of three codes:
   0   done                                     → Slurm: COMPLETED
   75  saved and stopped, or a one-off crash    → Slurm requeues (RequeueExit=75); back to "prolog"
   78  stop: NaN, loss spike, failed restore check, changed environment, other copy owns the run,
-      or 3 crashes in 30 min (crash ledger)    → Slurm holds the job (RequeueExitHold=78)
+      or 3 crashes in 30 min (crash ledger), or 3 hangs in a row with no new commit (hang ledger)
+                                               → Slurm holds the job (RequeueExitHold=78)
   └─ in every case: a plain-words job comment ("what happened · already done · what you do") and events
      (job.started / ended / requeued / held)
 ```
@@ -44,6 +45,12 @@ trainer exits → the wrapper turns the result into ONE of three codes:
 shared store (not on a node, because the next attempt may start on another node). Three crashes within 30 minutes
 turn the next 75 into 78. If the store cannot be reached the crash is still retried and an event says the cap is
 not counting.
+
+**The hang-loop cap** (`hang_loop()`, #1924): a 75 whose exit note says `hang_watchdog` or `heartbeat_stale` saved
+nothing. Three such exits in a row of one job, while `latest.json` stays at the same step, turn the third into 78
+(cause `hang_loop`): the rule of `ckpt/supervisor.py` (#1107), which the main run does not go through. A new commit,
+a new job id, any other exit or the hold itself starts the count again. The count is `hangs.json`, next to
+`crashes.json`. If the store cannot be reached the hang is still retried, and `job.hang_ledger_unavailable` says so.
 
 **C. Who gets the GPUs** (`slurm/setup_accounts.sh`, `slurm/slurm.conf`)
 
@@ -160,7 +167,8 @@ sbatch slurm/mainrun.sbatch
 - **One script** (`mainrun.sbatch`) for every start. It always resumes from `latest.json`, so a restart needs no
   human input.
 - **The wrapper** (`job_queue.py run`) maps every trainer outcome to 0, 75 or 78, applies the **crash-loop cap**
-  (3 crashes in 30 min → hold: retrying a broken job just burns money), and writes `job.started / ended /
+  (3 crashes in 30 min → hold: retrying a broken job just burns money) and the **hang-loop cap** (3 hangs in a row
+  with no new commit → hold), and writes `job.started / ended /
   requeued / held` events. The crash times are one object, `crashes.json`, in the run's S3 folder: a requeued
   job starts on any node, so the count cannot live on a node's disk, and S3 cannot append to a file.
 - **Every job says why it stopped, in plain words**, where people look: the Slurm job comment
