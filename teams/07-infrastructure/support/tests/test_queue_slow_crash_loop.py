@@ -13,8 +13,10 @@ batch). Each attempt restores the last commit and dies before the next one. An a
 90 s, adr/0002-job-queue-slurm.md:220), the start-up at full size (not measured; restore was measured at 2.5 to 72 s
 per GB, docs/checkpoint_interval.md:33-34) and the training since the last commit (up to the 600 s interval,
 mainrun.sbatch:213). With a start-up above about 210 s, a crash just before the next commit is never held. A plain
-crash has no alert (common/reasons.py:79); CK-01 fires once the last commit is 2 intervals old, and the job is
-requeued until a person acts.
+crash has no alert (common/reasons.py:79). CK-01 does not see the loop: it is built from train.step events, which
+train_week2.py does not emit, and its clock restarts at each restore (metrics/evaluate.py:127-137). Q-05 counts the
+wrapper's restarts as a rate over the whole run and pages at 10 a day (metrics/evaluate.py:175-176), so on a long run
+many restarts pass before anyone is paged.
 
 The test runs the real wrapper three times as one requeued job (SLURM_JOB_ID 7, SLURM_RESTART_COUNT 0, 1 and 2), with
 a fake srun that exits 1 and writes no exit note, as an uncaught error does. Step 600 is committed before the first
