@@ -83,7 +83,7 @@ python metrics/explain.py 78          # or 137, loss_spike, CK-05, v5:xid, JobHe
 {"schema": "v5-event/1", "time": "2026-10-28T04:12:09.512Z", "host": "gpu-3", "run_id": "v5main",
  "job_id": "8812", "event": "job.held", "cause": "loss_spike", "step": 5880, "restart_count": 4,
  "title": "V5 HELD (78): loss spike: held at step 5880", "severity": "high",
- "you_do": "roll back: sbatch --export=ALL,TRAIN_EXTRA=\"--from-step <last good step> ...\" slurm/mainrun.sbatch"}
+ "you_do": "roll back: cancel the held job (scancel <id>), write a rollback record ..."}
 ```
 
 The events you will use most:
@@ -96,6 +96,8 @@ The events you will use most:
 | `checkpoint.committed` | `step`, `stall_s`, `commit_latency_s`, `bytes` | money is protected up to this step |
 | `checkpoint.failed` | `cause` (`nvme_full`, `IntegrityError`, `UploadTimeout`, …) | a save did not protect anything |
 | `restore.done` / `restore.failed` / `restore.fatal` | `step`, `cause`, `resharded` | how the restart went |
+| `job.change_record` / `run.change_approved` | `checkpoint`, `env`, `identity`, `approved_by`, `reference` | a held run continued across a reviewed change (#1943): the launcher read the record / the trainer used it |
+| `job.rollback_requested` / `checkpoint.rollback_recorded` | `from_step`, `request`, `approved_by` | a reviewed rollback: the launcher passed `--from-step` / the restore recorded it in `latest.json` |
 | `train.step` | `step`, `loss`, `step_s` | training is moving |
 | `train.watchdog`, `train.loss_spike`, `train.nonfinite` | `step` | a hang / divergence / NaN |
 | `node.drained` | `node`, `reason` | a node was taken out |
@@ -162,21 +164,23 @@ The **cause** of a 78, from the job comment or `job.held.cause`:
 
 | Cause | Means | You do |
 |---|---|---|
-| `nonfinite` | NaN/Inf in loss or state | **roll back** (below), skipping the bad batches |
+| `nonfinite` | NaN/Inf in loss or state | **roll back** (below) |
 | `loss_spike` | loss > 1.5 × median for 3 steps | **roll back**; tell Team 05 |
 | `crash_loop` | 3 crashes in 30 min | read the job log for the real error; fix; release |
 | `StrictLoadError` | model code and checkpoint disagree on tensor names/shapes | fix the code; never resume by ignoring keys |
-| `EnvMismatchError` | image / library / config changed | if approved: resubmit with `TRAIN_EXTRA=--allow-env-change` (logged) |
+| `EnvMismatchError` | image / library / code / config changed | go back to the checkpoint's; or, if approved, resubmit with the change record the job log prints (`V5_CHANGE_APPROVAL`, logged) |
 | `CheckpointError` | no committed checkpoint passes its checks | `python ckpt/ckpt.py list` / `verify`; look at CK-04/05 |
 | `unknown_fatal` | trainer gave no reason | read the `FATAL` line at the end of the job log |
 
-**Roll back** (keeps the old branch, so nothing is lost):
+**Roll back** (keeps the old branch, so nothing is lost; the full steps are in `docs/runbook.md` section 6):
 
 ```bash
 python ckpt/ckpt.py list --run s3://<bucket>/ckpt/v5main          # pick the last good step
-sbatch --export=ALL,TRAIN_EXTRA="--from-step <step> --skip <N> --branch <new>" slurm/mainrun.sbatch
 scancel <held job id>
+# write a rollback record (common/approval.py), then submit as usual with V5_ROLLBACK=<record> in --export
 ```
+
+The main trainer restores the step only (no `--skip`, no `--branch`); `TRAIN_EXTRA` is for the test trainer.
 
 **Raw trainer exit codes** (`job.ended.trainer_exit`; the wrapper already turned them into 75):
 `1` Python error (often NCCL), `134` abort, `137` killed (OOM / kill -9), `139` segfault, `143` unhandled
@@ -225,7 +229,7 @@ nodes). The JSON report says which check; `explain.py <check name>` says what to
 | CK-03 | failed saves in a row | ≥ 2 | read the cause (`nvme_full`, `IntegrityError`, `UploadTimeout`) and fix it now |
 | CK-04 | checksum mismatch | any | find the hop that corrupts data (NVMe, network, S3); pin the last good checkpoint |
 | CK-05 | restore check failure | any | stop; compare the printed saved/restored values; do not continue on that checkpoint |
-| CK-06 | strict-load / environment refusal | any | fix the key mismatch, or `--allow-env-change` after approval |
+| CK-06 | strict-load / environment refusal | any | fix the key mismatch; for an approved change, a change record (`V5_CHANGE_APPROVAL`) |
 | CK-07 | NaN guard | any | roll back |
 | CK-08 | save stall | ≥ 5% of interval | raise the interval or speed up GPU-to-host staging (Team 06) |
 | CK-09 | commit latency | ≥ 1200 s | check upload throughput and S3 errors |

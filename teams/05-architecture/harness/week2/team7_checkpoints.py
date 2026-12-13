@@ -69,6 +69,11 @@ class CheckpointProgress:
         }
 
     def load_state_dict(self, state):
+        approved = getattr(self, "approved_change", None)  # (saved, now) from a reviewed change record, #1943
+        if approved is not None and state["identity_sha256"] not in (self.identity, approved[0]):
+            from ckpt.ckpt import EnvMismatchError
+            raise EnvMismatchError(f"G5 identity of the checkpoint is {state['identity_sha256']}; the change record "
+                                   f"approves {approved[0]} to {approved[1]} only")
         if state["identity_sha256"] != self.identity:
             if not self.allow_change:
                 raise ValueError("G5 code/config/artifact/data/device/software identity changed")

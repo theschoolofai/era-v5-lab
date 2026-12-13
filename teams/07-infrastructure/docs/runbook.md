@@ -182,7 +182,7 @@ RUN_ID=<run_id> V5_REMOTE_ROOT=<remote_root> \
 | Held job, cause fixed | `scontrol release <id>` |
 | Job cancelled or gone (Slurm) | `sbatch --export=ALL,RUN_ID=<run>,V5_TRAINER=week2,V5_TRAIN_SCRIPT=<path>/train_week2.py,V5_TRAIN_ARGS_FILE=<path>/mainrun.args slurm/mainrun.sbatch` (it reads the store and restores from the last commit; the simulation trainer needs `V5_TRAINER=sim` and `V5_SIMULATION=1` instead) |
 | Job gone (no Slurm) | run the same supervisor command again (section 4) |
-| Approved environment change | add `--allow-env-change` to the trainer command (`TRAIN_EXTRA=--allow-env-change` under Slurm); it is logged. **Simulation trainer only:** `train_week2.py` has no such flag and `mainrun.sbatch` holds (78) on `TRAIN_EXTRA` for it (main-run checklist D4, open) |
+| Approved change (code, config, image, a setting) | **Main run:** the held job's log prints a change record (`CHANGED SINCE THE CHECKPOINT ... {...}`: the checkpoint, and the old and new value of each difference). Review the change; save it, fill in `approved_by`, `reference` (the reviewed PR or comment) and `reason`, and keep it on a path the nodes can read until the job ends. `scancel <held job id>`, then the command above with `V5_CHANGE_APPROVAL=<record>` added to `--export`. Only the differences the record lists continue; tensors still load strictly, and a change that alters the model's loss on the probe batch still fails the restore checks (`RestoreCheckError`); `job.change_record` and `run.change_approved` log it (#1943, `common/approval.py`). A record left in place approves nothing new once the change is committed. **Simulation trainer:** `TRAIN_EXTRA=--allow-env-change` (logged) |
 | Older step needed | section 6 |
 
 Then check it worked (section 3, "How to tell it worked").
@@ -191,22 +191,31 @@ Then check it worked (section 3, "How to tell it worked").
 
 ## 6. Roll back to a chosen step (after a NaN or a loss spike)
 
-> **Team 05's trainer (`train_week2.py`): not available yet.** It does not accept `--from-step`, `--skip`, `--branch`
-> or `--allow-env-change`. `mainrun.sbatch` rejects `TRAIN_EXTRA` and these flags for it and holds the job (78) instead
-> of crash-looping. There is no approved manual alternative until Team 05 decides D4 in the main-run checklist (PR #819, draft). Until
-> then, `verify` and `pin` step K (below) so retention keeps it, and tell the lead and Team 05. The command below runs
-> with the simulation trainer (`V5_TRAINER=sim`, `V5_SIMULATION=1`) and shows the restore API the trainer must call.
+**Main run (Team 05's `train_week2.py`): through a rollback record (#1943).** The trainer restores the committed
+step and nothing more (D4: `--from-step` only, no `--skip`, no `--branch`). It continues on a new branch
+`rollback-<attempt>`, and the lineage is stamped `DRAFT_ROLLBACK_NOT_A_QUALITY_RESULT` (TSAI's ruling on #847).
 
 ```bash
-python ckpt/ckpt.py list   --run <run>                # pick the last good step K
+python ckpt/ckpt.py list   --run <run>                # pick the last good step K; check its epoch and path
 python ckpt/ckpt.py verify --run <run> --step K
 python ckpt/ckpt.py pin    --run <run> --step K
 scancel <held job id>
-sbatch --export=ALL,TRAIN_EXTRA="--from-step K --skip 5 --branch b1" slurm/mainrun.sbatch
+# the record: {"kind": "rollback", "run_id": "<run>", "from_step": K, "id": "<new id>",
+#              "approved_by": "<who>", "reference": "<link>", "reason": "<why>"}
+sbatch --export=ALL,RUN_ID=<run>,V5_TRAINER=week2,V5_TRAIN_SCRIPT=<path>/train_week2.py,\
+V5_TRAIN_ARGS_FILE=<path>/mainrun.args,V5_ROLLBACK=<record> slurm/mainrun.sbatch
 ```
 
-The run restores step K, skips the next 5 batches (the bad data) and continues on the **new branch** `b1`; the old
-branch stays readable, so the run can be replayed. There is no student Slurm: in a TSAI job the same flags
+`mainrun.sbatch` checks the record (`job_queue.py approval`): it must be signed, step K must be a committed step with
+its `MANIFEST.json`, and the job that last wrote `latest.json` must have ended (`sacct`, as for a claim with no
+commit). Otherwise it holds (78) and says why. The rollback runs once: `ckpt.py` writes the record's `id` into the
+rollback record in `latest.json`, and a requeue that finds it resumes from the rollback. Use a new `id` for each
+rollback, and keep the record file until the job ends. The launcher also holds a rollback when the argument file
+sets `--logger-factory`: the trainer refuses it until Teams 08 and 09 agree the attempt history (D4).
+
+**Simulation trainer** (`V5_TRAINER=sim`, `V5_SIMULATION=1`): `sbatch --export=ALL,TRAIN_EXTRA="--from-step K --skip 5
+--branch b1" slurm/mainrun.sbatch` restores step K, skips the next 5 batches (the bad data) and continues on the
+**new branch** `b1`; the old branch stays readable, so the run can be replayed. There is no student Slurm: in a TSAI job the same flags
 (`--from-step K --skip N --branch <new>`) go on the trainer command under the supervisor. Restoring on fewer
 devices reshards: the branch is marked `<branch>-resharded-w<N>` and the loss is no longer bit-equal going
 forward, because the sum order changes.
@@ -222,7 +231,7 @@ Full list with alert ids: [`codes_and_actions.md`](../support/docs/codes_and_act
 | `IntegrityError` | falls back | a file did not match its sha256; the previous commit was tried | pin the last good step; `verify` the bad one; find which hop corrupts data | CK-04 |
 | `RestoreCheckError` | falls back | digest, probe loss, next batch or frozen hashes differ | compare the two printed values; **do not continue on that checkpoint** | CK-05 |
 | `CheckpointError` | 78 | every candidate failed, or the requested step does not exist | `ckpt.py list` and `verify`; check the store; tell the checkpoint owner | CK-06 |
-| `EnvMismatchError` | 78 | restore refused; differences in the job log | fix the stack; `--allow-env-change` only if the lead agrees (logged) | CK-06 |
+| `EnvMismatchError` | 78 | restore refused; differences in the job log, with a change record to fill in | go back to the checkpoint's image, code and config; or, if the change is reviewed and approved, continue with the record (section 5) | CK-06 |
 | `StrictLoadError` | 78 | restore refused; every differing key in the job log | fix the model code or the key mapping; never load around it | CK-06 |
 | `DataManifestError` | 78 | refused before any step | point the loader back at the run's shard list, or start a new branch on purpose | CK-06 |
 | `ReshardError` | 78 | refused before any step | restart on the saved device count (the log names it) | CK-06 |
@@ -594,10 +603,10 @@ grep -h '"restore.failed"' $V5_EVENTS_DIR/*.jsonl | tail -5         # which comm
 |---|---|
 | `nonfinite` or `loss_spike` (78) | the last step **before the loss started to rise**, not only the last commit before the trip: the guard needs 3 high steps, and a slow rise can sit in one or two commits |
 | CK-05 on the newest commit, and the previous one also fails | the newest step that passes `verify` and a test restore |
-| `FrozenChangedError` | the last commit; fix the code that trains the frozen tensor first |
+| `FrozenChangedError` | no rollback: the last commit is good. Fix the code that trains the frozen tensor and continue from it with a change record (section 5); a rollback restores with strict identity and cannot take the fix |
 | `CheckpointError` (nothing usable) | check the store first (access, missing files); if every commit is truly bad, tell the lead: the run starts again from the newest protected step that passes |
 
-Then section 6 (`--from-step K --skip N --branch <new>`), after `verify` and `pin` of step K.
+Then section 6 (main run: a rollback record, `--from-step K` only; simulation trainer: `--from-step K --skip N --branch <new>`), after `verify` and `pin` of step K.
 
 **Keep a good step reachable.** Retention keeps `--keep 9 --protect-every 10` from dry run 2 on (15 in dry run 1), about the last 90 min
 ([checkpoint_interval.md](checkpoint_interval.md) §5). A bad checkpoint found later than that can only roll back to
@@ -645,7 +654,7 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 | NCCL timeout test on 2 real GPUs (`support/kaggle/nccl_timeout_test.py`), trace read with `torchfrtrace` | TSAI job | after dry run 1 |
 | Claim with no commit (D3). Done: Team 05's #826 (merged 2 Dec): `train_week2.py --checkpoint-at-start` reads `candidates()`, calls `claim()`, reads `candidates()` again (none: commit step 0 before the first update; some: exit 78, use `--resume-committed`). Done: `mainrun.sbatch` checks with `sacct` (`job_queue.py claim-owner`) that the job named in `latest.json` ended, or is this job's own earlier restart, and then starts over with `--checkpoint-at-start`; running, pending, requeued, no record, `sacct` down or no job in the claim holds (78) with the answer in the reason. Tests: `support/tests/test_queue.py` (launcher) and `support/tests/test_joint_claim_checkpointer.py` (launcher with a fake `sacct`, then the merged `claim_for_start` on the real `Checkpointer`; no CUDA). Open: a run on the target cluster, and rank-0 classification with a broadcast in `claim_for_start` before a multi-GPU main run (Team 05's #1343; #826 noted it). The shared GPU box path (no `sacct`) is an operator check (section 4) | Team 07 (launcher), Team 05 (rank-0 broadcast) | launcher: this change; broadcast: before a multi-GPU main run |
 | S3 restore reads (D6): `S3Store.exists()` mapped every `ClientError`, AccessDenied included, to False, so on S3 `Checkpointer.candidates()` and `commits()` could read a transient error as "no checkpoints", a failed checksum read looked like a damaged file, and retention could read "no `commits.jsonl`" and delete every committed checkpoint but `latest.json`'s | Team 07 | **done**: `store.py` reads fail closed. Only `NoSuchKey` / `404` means missing; any other error raises `StoreReadError` (section 7). Tests: `ckpt/test_store_errors.py` |
-| `--from-step`, `--skip`, `--branch`, `--allow-env-change` in `train_week2.py` (D4); update sections 5 and 6 when decided. Team 05's #847 (merged 3 Dec) adds only `--from-step`, as a draft proposal and not as operational rollback approval. The launcher keeps refusing it until Team 7's route and procedure are agreed (main-run checklist C13) | Team 05, then Team 7 | open |
+| Rollback and approved change on the main run (D4, C13, #1943). Launcher route: `V5_ROLLBACK` and `V5_CHANGE_APPROVAL` records (sections 5 and 6), with `--resume-approved-change` in `train_week2.py`. Still open: no `--skip` or `--branch` on the main run (Team 05 decided `--from-step` only); a rollback with `--logger-factory` waits for Teams 08 and 09 (attempt history, lag alarm); whether an approved change may continue during the main run, or waits for a planned stop, is TSAI's call (#1943) | Team 07 (route), Teams 08 and 09 (logger), TSAI | route: this change |
 | **Main-run checklist:** rerun `support/cost/signal_lead.py --events <run events> --before-save-s <step + eval> --sbatch slurm/mainrun.sbatch` on the main run's first full-size save, and before each change of model size. Dry run 2's PASS (18%, #1162) is for a 2 GiB checkpoint without commit time, so it is not evidence for the main run. FAIL: raise the `--signal` lead in `mainrun.sbatch` before the first time cap | Team 7 (pradeep-kumar-gs); to go into the main-run checklist (#819) | first full-size save |
 
 ## 15. Change log
@@ -659,4 +668,5 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 | v5 | 2026-11-28 | `claimed_only` hold now asks `sacct` whether the job that made the claim ended (`job_queue.py claim-owner`) and says so in the reason (4, 7, 14); open item for the S3 restore gap (14) |
 | v6 | 2026-12-03 | S3 reads fail closed: `StoreReadError` instead of "missing" for any error but `NoSuchKey` / `404` (7); the S3 restore gap (D6) closed (14) |
 | v7 | 2026-12-03 | D3 launcher: a claim with no commit whose job has ended (`sacct`) starts over with `--checkpoint-at-start` (#826 merged); other answers still hold (4, 7, 14); operator check for the shared GPU box (4); joint test with the real `Checkpointer` and `claim_for_start` (14) |
+| v9 | 2026-12-14 | main run: rollback record `V5_ROLLBACK` (6) and change record `V5_CHANGE_APPROVAL` (5) replace the simulation-only `TRAIN_EXTRA` steps; `FrozenChangedError` continues with a change record (12.3); D4 open item (14) (#1943) |
 | v8 | 2026-12-05 | week-3 hosted-notebook runs #380 and #416 added (8.1, 8.4, 13); 8.4 no longer says restore time is linear in size in general: linear on the laptop, faster than linear on 2 CPUs, CPU-bound, not disk-bound |

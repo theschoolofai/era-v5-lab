@@ -385,6 +385,13 @@ def main():
         "Off by default; smoke runs only.",
     )
     p.add_argument(
+        "--resume-approved-change", type=Path, metavar="RECORD",
+        help="With --resume-committed: continue across exactly the change a reviewed record approves (Team 7's "
+        "common/approval.py: the checkpoint, the old and new hash of each change, who approved it and where). Any "
+        "other difference still holds the run, and tensors still load strictly. The main run's launcher passes it "
+        "from V5_CHANGE_APPROVAL (#1943). When nothing differs, the record is not used.",
+    )
+    p.add_argument(
         "--route-window", metavar="START:STEPS",
         help="Open a sampled-routing window for STEPS optimizer updates after step START (start_route_sampling; "
         "design task 3). A resume inside the window continues the saved one and ignores this flag.",
@@ -418,6 +425,8 @@ def main():
             p.error("--from-step restores a committed checkpoint; do not combine with --checkpoint-at-start")
         if args.resume_allow_change:
             p.error("--from-step requires strict identity; do not combine with --resume-allow-change")
+        if args.resume_approved_change:
+            p.error("--from-step requires strict identity; do not combine with --resume-approved-change")
         if args.logger_factory:
             p.error("Draft rollback keeps --logger-factory on hold pending G8/G9 attempt-history agreement")
     if args.puzzle_initial and not args.puzzle_arm:
@@ -447,6 +456,8 @@ def main():
         p.error("Give exactly one of --train-data and --mixture-config")
     if args.resume_allow_change and (not args.resume_committed or not args.smoke):
         p.error("--resume-allow-change needs --resume-committed and --smoke")
+    if args.resume_approved_change and (not args.resume_committed or args.resume_allow_change):
+        p.error("--resume-approved-change needs --resume-committed and replaces --resume-allow-change")
     if args.expert_load_every < 0:
         p.error("--expert-load-every must be nonnegative")
     if args.router_drift_every < 0:
@@ -996,6 +1007,15 @@ def main():
             p.error("Checkpoint protection window differs")
         rollback_events = list(checkpoint.get("rollback_events", []))
     elif args.resume_committed:
+        # #1943: a reviewed change record continues across exactly the change it lists; anything else holds (78).
+        approved_env, approved_record, approved_change = False, None, None
+        if args.resume_approved_change:
+            from week2.approved_change import apply_record
+            try:
+                approved_env, approved_record, approved_change = apply_record(
+                    args.resume_approved_change, checkpointer, progress, identity_hash, run_id)
+            except (CheckpointError, ValueError) as error:
+                checkpoint_exit(EXIT_FATAL, "EnvMismatchError", f"--resume-approved-change: {error}")
         inactive_mtp = model.mtp_head is not None and cfg["model"]["mtp_weight"] == 0
         if inactive_mtp:
             # DCP initializes state for trainable parameters when preparing a restore.
@@ -1024,18 +1044,35 @@ def main():
             rollback_attempt_id = new_attempt_id()
         try:
             info = checkpointer.restore(
-                model, optimizers, progress, probe, from_step=args.from_step, allow_env_change=args.resume_allow_change,
+                model, optimizers, progress, probe, from_step=args.from_step,
+                allow_env_change=args.resume_allow_change or approved_env,
                 **({"new_branch": f"rollback-{rollback_attempt_id}"} if rollback_requested else {}),
             )
             if info is None:
                 checkpoint_exit(EXIT_FATAL, "CheckpointError", "No committed Team 7 checkpoint for this run ID")
-            if progress.changed_from is not None:
+            if progress.changed_from is not None and approved_change is None:
                 print(
                     f"RESUME ACROSS A CHANGE: checkpoint identity {progress.changed_from}, "
                     f"this run {identity_hash} (--resume-allow-change)",
                     flush=True,
                 )
+            if approved_change is not None:
+                from common.events import emit
+                print(
+                    f"RESUME ACROSS AN APPROVED CHANGE from {approved_change['checkpoint']}: environment "
+                    f"{json.dumps(approved_change['env'], sort_keys=True)}, identity "
+                    f"{json.dumps(approved_change['identity'])}; approved by {approved_record['approved_by']} "
+                    f"({approved_record['reference']})",
+                    flush=True,
+                )
+                emit("run.change_approved", record=str(args.resume_approved_change), step=info["step"],
+                     checkpoint=approved_change["checkpoint"], env=approved_change["env"],
+                     identity=approved_change["identity"], approved_by=approved_record["approved_by"],
+                     reference=approved_record["reference"], reason=approved_record["reason"])
         except (CheckpointError, ValueError) as error:
+            if not (args.resume_allow_change or rollback_requested):
+                from week2.approved_change import print_record_to_fill_in
+                print_record_to_fill_in(checkpointer, identity_hash, run_id)
             checkpoint_exit(EXIT_FATAL, type(error).__name__, str(error))
         finally:
             if inactive_mtp:
@@ -1106,6 +1143,9 @@ def main():
         if sampler_hash(stream.state_dict()) != sampler_hash(expected_sampler(study,args.growth_key,completed)):
             p.error("Sampler cursor differs from the frozen study exposure")
 
+    if rollback_events and args.resume_committed and approved_change is not None:
+        checkpoint_exit(EXIT_FATAL, "EnvMismatchError", "Rollback lineage requires strict identity (D4): a change "
+                        "record cannot continue it; go back to the checkpoint's code, config and image")
     if rollback_events:
         if args.resume_allow_change:
             p.error("Rollback lineage requires strict identity; --resume-allow-change is not supported")
