@@ -565,6 +565,21 @@ def run_url(remote_root: str, run_id: str) -> str:
     return remote_root.rstrip("/") + "/" + run_id
 
 
+STEP_DIR_EPOCH = re.compile(r"/step_\d+-e(\d+)$")
+
+
+def history_line(rel: str, manifest: dict) -> dict:
+    """The commits.jsonl line of the committed folder `rel`, from its MANIFEST.json (the same fields a commit writes).
+
+    In simple words: a commit's line can be rebuilt from what the commit left behind. The branch, step, reason and
+    commit time are in the MANIFEST; the epoch is the "-e<N>" at the end of the folder name (step_rel)."""
+    m = STEP_DIR_EPOCH.search(rel)
+    if not m:
+        raise CheckpointError(f"{rel}: not a step folder name (<branch>/step_<N>-e<epoch>)")
+    return {"step": manifest["step"], "branch": manifest["branch"], "path": rel, "time": manifest["committed_at"],
+            "reason": manifest["reason"], "epoch": int(m.group(1))}
+
+
 class Checkpointer:
     def __init__(self, run_id: str, local_root: str, remote_root: str, branch: str = "main",
                  keep_local: int = 2, config_path: str = None, seed: int = 0,
@@ -607,6 +622,7 @@ class Checkpointer:
         self._ptr_ver = None     # version of latest.json this attempt last wrote (S3 ETag)
         self._rollback = None    # latest.json's rollback record, carried into every commit (see restore)
         self.fenced = False      # rank 0: a commit was refused because a newer attempt took over
+        self._unlogged = []      # rank 0: commits.jsonl lines still to write, oldest first (#1933, _flush_history)
         self._frozen_ref = None  # frozen fingerprints of the last restore or save, for the check at save
         os.makedirs(self.local_run, exist_ok=True)
 
@@ -811,6 +827,9 @@ class Checkpointer:
             if os.environ.get("V5_TEST_CRASH_BEFORE_SEAL") == "1":
                 os._exit(9)  # test T4 only: the process dies after the upload, before the seal
             st.put_json(f"{rel}/{MANIFEST}", manifest)
+            # An earlier commit whose commits.jsonl line was lost goes into the history before latest.json moves
+            # past it (#1933). If the store still refuses, this save fails here and latest.json stays where it is.
+            self._flush_history()
             # The commit point. Conditional: if a newer attempt claimed the run, this write fails and the
             # pointer stays theirs. The MANIFEST above sits in this attempt's own folder and is never used.
             try:
@@ -822,9 +841,16 @@ class Checkpointer:
                 now = st.get_json_ver("latest.json")[0] or {}
                 raise FencedError(f"step {step} not committed: attempt epoch {now.get('epoch')} (job "
                                   f"{now.get('job')}) owns the run, this attempt is epoch {self.epoch}")
-            st.append_line("commits.jsonl", json.dumps({"step": step, "branch": self.branch, "path": rel,
-                                                        "time": manifest["committed_at"], "reason": meta["reason"],
-                                                        "epoch": self.epoch}))
+            # latest.json names this step now, so the step is committed and a restart restores it. If this line is
+            # lost, retention and --from-step (which read only commits.jsonl) would not know the step (#1933): keep
+            # the line and write it before the next commit point (above) or at the restart (restore).
+            line = {"step": step, "branch": self.branch, "path": rel, "time": manifest["committed_at"],
+                    "reason": meta["reason"], "epoch": self.epoch}
+            try:
+                st.append_line("commits.jsonl", json.dumps(line))
+            except Exception:
+                self._unlogged.append(line)
+                raise
             self.last_commit_step, self.last_commit_time = step, manifest["committed_at"]
             latency = round(time.time() - t_start, 4)
             emit("checkpoint.committed", step=step, branch=self.branch, reason=meta["reason"], stall_s=stall,
@@ -871,6 +897,20 @@ class Checkpointer:
             shutil.rmtree(d, ignore_errors=True)
 
     # ---- restore
+    def _flush_history(self):
+        """Rank 0: write the commits.jsonl lines this attempt still owes, oldest first (#1933). Raises if the store
+        refuses one; the rest stay owed. A line whose folder the history already lists is dropped, not doubled.
+
+        In simple words: a step that latest.json named must be in the history, because retention (keep, pins,
+        protect_every) and a rollback (--from-step) read only the history. A commit point moves latest.json and
+        then appends the line; when the append is lost, the line is owed here until the store takes it."""
+        while self._unlogged:
+            line = self._unlogged[0]
+            if line["path"] not in {c["path"] for c in self.commits()}:
+                self.store.append_line("commits.jsonl", json.dumps(line))
+                emit("checkpoint.history_repaired", step=line["step"], path=line["path"], epoch=line["epoch"])
+            self._unlogged.pop(0)
+
     def commits(self) -> list:
         if not self.store.exists("commits.jsonl"):
             return []
@@ -936,6 +976,8 @@ class Checkpointer:
                 # The active rollback record (None if none), on every restore and the same on every rank:
                 # an explicit rollback, the ordinary resume after it and any fallback (Team 5 on #1744).
                 info["rollback"] = dict(self._rollback) if self._rollback else None
+                if rank() == 0 and latest is not None and c is latest:
+                    self._repair_history(c)
                 if rank() == 0:
                     emit("restore.done", **info)
                 return info
@@ -948,6 +990,22 @@ class Checkpointer:
                     raise
         raise CheckpointError(f"no usable checkpoint: every committed checkpoint failed its checks ({len(cands)} "
                               f"tried); last: {last}")
+
+    def _repair_history(self, c: dict):
+        """Rank 0, after restoring what latest.json names: if commits.jsonl does not list that folder (the attempt
+        that committed it lost the append, or was killed between latest.json and the append), add its line, rebuilt
+        from the folder's MANIFEST (#1933). The restore has already checked that MANIFEST and the files.
+
+        If the store refuses the append, the restore still stands: the line stays owed (_unlogged), latest.json
+        still protects the folder from retention, and the next save writes the line before it moves latest.json."""
+        if c["path"] in {x["path"] for x in self.commits()}:
+            return
+        self._unlogged.append(history_line(c["path"], self.store.get_json(f"{c['path']}/{MANIFEST}")))
+        try:
+            self._flush_history()
+        except Exception as e:  # noqa: BLE001 - owed, written before the next commit point
+            emit("checkpoint.history_repair_failed", step=c["step"], path=c["path"], cause=type(e).__name__,
+                 detail=str(e)[:500])
 
     def _record_rollback(self, c: dict):
         """Point latest.json at the restored commit, with this attempt's branch and a rollback record. Called on
