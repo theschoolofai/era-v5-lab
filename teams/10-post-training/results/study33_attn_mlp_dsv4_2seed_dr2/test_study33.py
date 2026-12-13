@@ -45,7 +45,7 @@ def test_historical_listing_is_complete_and_keeps_the_measured_prefix():
     code = text.split("```python\n")[1].split("```")[0]
     assert (
         hashlib.sha256(code.encode()).hexdigest()
-        == "3ae41f41ef32243179928c123fa92b356406ee3c039c7053526ff48c831cbb8d"
+        == "234914a081107c0d27060dc27eee1168ca88250db67699f74f00ddc18afa00eb"
     )
     assert 'tok.token_to_id("<|end_of_text|>")' in code
     compile(code, "study_s33.py", "exec")

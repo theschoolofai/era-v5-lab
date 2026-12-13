@@ -1,6 +1,6 @@
 # Study 33 training source for review
 
-The archived runner used an optional provider SDK shim. This listing omits that shim, gives the two infrastructure modules generic names and replaces the hardware label with a generic one. The training, generation and measurement logic is unchanged. The signature in summary.json refers to the original runner. The listing retains the historical prefix lookup that selected 36. Do not use it for a new run.
+The archived runner used an optional provider SDK shim. This listing omits that shim, gives the two infrastructure modules generic names, uses a local alias for the no-grad decorator and replaces the hardware label with a generic one. The training, generation and measurement logic is unchanged. The signature in summary.json refers to the original runner. The listing retains the historical prefix lookup that selected 36. Do not use it for a new run.
 
 This historical source listing is for inspection. The offline verifier in the README runs from this checkout. Full training requires the separately staged runtime, pinned model and authorised inputs. Reviewers can request the code dependencies from the PR author on this pull request. Keep model weights, data and credentials out of public comments.
 
@@ -172,7 +172,10 @@ REPORTS = frozenset({"summary.json", "norm_matching.json", *(f"{name}.json" for 
 MANIFEST = "SHA256SUMS.txt"
 
 
-@torch.no_grad()
+_no_grad = torch.no_grad
+
+
+@_no_grad()
 def eval_probe_nll(lm: torch.nn.Module, probe_rows: list[dict], device: str, batch_size: int = 2) -> float:
     """Mean causal NLL on disjoint T=1.0 base continuations; NLL(theta) - NLL(base) == empirical KL(p_base || p_theta)."""
     if device.startswith("cuda"):
