@@ -6,6 +6,12 @@ content-dependent per token: score_j = <q_l, RMSNorm(state_j)> / sqrt(width), wi
 (as in attention residuals over depth). The queries start at zero, so every block first reads the plain mean of the
 earlier states; the arm is therefore not equal to base at step 0, unlike the n-gram arms. ``queries`` is 2D, so Muon
 trains it (the optimizer is chosen by tensor shape); the norm's gain is 1D (AdamW).
+
+The scores, the softmax and the mix run in fp32 with autocast off, and the mix returns in the states' dtype, as
+Team 5's DepthMix does (harness/week2/arch_arms.py). Under bf16 autocast an einsum runs in bf16 whatever its
+inputs, so the scores and the mix were bf16, and the bf16 mix became the input of every later block (#1959).
+With fp32 states and no autocast, the results and gradients are bit for bit the same as before. With bf16 states,
+the mix is now computed in fp32 and returned in bf16.
 """
 
 from __future__ import annotations
@@ -23,12 +29,19 @@ class DepthAttention(nn.Module):
         self.norm = RMSNorm(width, eps)
         self.scale = width ** -0.5
 
+    def _weights32(self, layer: int, s: torch.Tensor) -> torch.Tensor:
+        """[B, T, layer+1] fp32 softmax weights for the stacked states s; the caller turns autocast off."""
+        scores = torch.einsum("lbtw,w->lbt", self.norm(s.float()), self.queries[layer].float()) * self.scale
+        return torch.softmax(scores, dim=0).permute(1, 2, 0)
+
     def weights(self, layer: int, states: list) -> torch.Tensor:
-        """[B, T, layer+1] softmax weights over states[0..layer]."""
+        """[B, T, layer+1] softmax weights over states[0..layer], in the states' dtype."""
         s = torch.stack(states[: layer + 1])                                   # [L, B, T, W]
-        scores = torch.einsum("lbtw,w->lbt", self.norm(s), self.queries[layer].to(s.dtype)) * self.scale
-        return torch.softmax(scores.float(), dim=0).to(s.dtype).permute(1, 2, 0)
+        with torch.autocast(device_type=s.device.type, enabled=False):
+            return self._weights32(layer, s).to(s.dtype)
 
     def mix(self, layer: int, states: list) -> torch.Tensor:
-        w = self.weights(layer, states)
-        return torch.einsum("btl,lbtw->btw", w, torch.stack(states[: layer + 1]))
+        s = torch.stack(states[: layer + 1])
+        with torch.autocast(device_type=s.device.type, enabled=False):
+            mixed = torch.einsum("btl,lbtw->btw", self._weights32(layer, s), s.float())
+        return mixed.to(s.dtype)

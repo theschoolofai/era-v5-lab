@@ -263,6 +263,51 @@ def test_layerattn_causal_in_depth():  # layer l reads states 0..l only
     assert torch.equal(before, da.mix(1, s))
 
 
+def sharp_depth_attention(width=64, n=4):
+    """Queries with a trained-like spread (top weight near 1), on fp32 states (#1959)."""
+    from arch49m.layer_attn import DepthAttention
+    torch.manual_seed(0)
+    da = DepthAttention(n, width, 1e-5)
+    torch.nn.init.normal_(da.queries, std=8.0)
+    return da, [torch.randn(2, 5, width) for _ in range(n)]
+
+
+def test_depth_attention_under_autocast_is_fp32():  # #1959: under bf16 autocast an einsum runs in bf16
+    da, s = sharp_depth_attention()
+    want_w, want = da.weights(3, s), da.mix(3, s)
+    with torch.autocast(device_type="cpu", dtype=torch.bfloat16):
+        got_w, got = da.weights(3, s), da.mix(3, s)
+    assert got_w.dtype == got.dtype == torch.float32      # the states' dtype, not autocast's
+    assert torch.equal(got_w, want_w) and torch.equal(got, want)
+
+
+def test_depth_attention_gradient_under_autocast_is_fp32():
+    da, s = sharp_depth_attention()
+    target = torch.randn(2, 5, 64)
+
+    def grad(autocast):  # backward after the autocast block, as train_week2.py runs it
+        da.zero_grad()
+        with torch.autocast(device_type="cpu", dtype=torch.bfloat16, enabled=autocast):
+            loss = (da.mix(3, s) * target).sum()
+        loss.backward()
+        return da.queries.grad[3].clone()
+    assert torch.equal(grad(True), grad(False))
+
+
+def test_layerattn_blocks_read_the_fp32_stream_under_autocast():  # the bf16 mix was every later block's input
+    m = tiny_arch_model(ARMS["layerattn"]).eval()
+    torch.nn.init.normal_(m.depth_attn.queries)
+    seen = []
+    hooks = [b.register_forward_pre_hook(lambda _, args: seen.append(args[0].dtype)) for b in m.blocks]
+    try:
+        with torch.autocast(device_type="cpu", dtype=torch.bfloat16):
+            m(*ids_and_valid())
+    finally:
+        for h in hooks:
+            h.remove()
+    assert len(seen) == len(m.blocks) > 1 and set(seen) == {torch.float32}
+
+
 def test_layerattn_trains_one_step():
     m = tiny_arch_model(ARMS["layerattn"]).train()
     loss = lm_loss(m)
