@@ -132,6 +132,21 @@ def test_a_byte_count_that_is_not_ours_leaves_every_document_out(tmp_path, cfg, 
     assert sorted(stop.value.left_out["roundtrip"]) == ["g1", "g2", "g3", "g4", "g5"]
 
 
+# --- an encoder that stalls -----------------------------------------------------------------------------------------------------
+def test_an_encoder_that_stalls_fails_the_part_at_the_deadline_and_writes_nothing(tmp_path, cfg, dic, monkeypatch):
+    """A hang on one document must not hold the worker (and the paid node) for ever: the part fails with the batch size, and
+    run_shards.py records it as failed and goes on with the other parts."""
+    monkeypatch.setenv("FAKE_ENC", json.dumps({"hang": "w3"}))
+    out = tmp_path / "out"
+    with pytest.raises(Exception, match=r"no full reply within reply_timeout 1\.0 s for a batch of \d+ documents"):
+        sw.main(argv(dic, part(tmp_path, cfg), cfg, out, extra=["--encode-timeout", "1"]))
+    assert not list(out.glob("*.bin")) if out.exists() else True
+
+
+def test_the_encode_timeout_is_on_by_default():
+    assert sw.DEFAULT_ENCODE_TIMEOUT > 0   # a run that forgets the flag still has the guard; 0 turns it off on purpose
+
+
 def test_the_pickle_is_not_what_decodes_the_ids(tmp_path, cfg, dic, monkeypatch):
     """KE2's Dictionary.rows would unpickle tables/units_bytes.pkl; the writer never asks for it."""
     import tokenize_stage as ts

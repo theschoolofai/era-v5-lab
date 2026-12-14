@@ -440,3 +440,114 @@ def test_sync_through_boto3_against_moto(store, tmp_path, monkeypatch):
         stamp(store, dl)
         r = s3r.verify_store(store, store / "queue.jsonl", PREFIX, sync=True)
         assert r["verified"] and r["counts"]["synced"] == 2 == r["counts"]["restamped"]
+
+
+# --- the raw link when a stage changed the queued file --------------------------------------------------------------------
+# hub_to_part_v1 converts the downloaded Hub file and stream_v1 extracts a sub-part's row groups: the cleaner reads a new
+# file, so the part manifest's raw sha256 is that file's, and the claim it was cleaned against links it to the queue entry.
+
+HUB = "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2/resolve/af9c13333eb981300149d5ca60a8e9d659b276b9/data/san_Deva/train/000_00000.parquet"
+
+
+def requeue(store, pack, change):
+    """Rewrite pack's queue line: change(entry, its one file)."""
+    lines = [json.loads(x) for x in (store / "queue.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    for q in lines:
+        if q["part"] == part_id(pack):
+            change(q, q["files"][0])
+    (store / "queue.jsonl").write_text("".join(json.dumps(q) + "\n" for q in lines), encoding="utf-8")
+
+
+def converted(store, pack, rows=4, row_groups=None, revision="af9c13333eb981300149d5ca60a8e9d659b276b9", hub_path=None):
+    """pk's part as hub_to_part_v1 makes it: the queue holds the Hub file (another sha256), the part manifest the claim
+    of the converted file (the claim keys provenance.py keeps, as in a real hub_to_part_v1 part manifest)."""
+    def q_change(q, f):
+        f.update(sha256="4" * 64, url=HUB, bytes=88005869)
+        if row_groups:
+            f.update(row_groups=row_groups, rows=rows)
+    requeue(store, pack, q_change)
+
+    def m_change(d):
+        d["clean"]["claim"] = {"schema": "part-claim-v1", "part": f"train/{pack}/part-000_00000.parquet",
+                               "sha256": d["raw_input"]["sha256"], "bytes": 135603692, "rows": rows, "source_rows": rows,
+                               "hub_id": "HuggingFaceFW/fineweb-2", "revision": revision, "filtered_rows": 0, "repeated_rows": 0,
+                               "settings": {"converter": "hub_to_part_v1", "row_groups": row_groups,
+                                            "hub_path": hub_path or "data/san_Deva/train/000_00000.parquet"}}
+    edit(part_manifest(store, pack), m_change)
+
+
+def raw_problems(r):
+    return [p for p in r["problems"] if "raw sha256" in p]
+
+
+def test_a_converted_part_is_linked_by_its_converters_claim(store):
+    converted(store, "pk-a")
+    r = check(store)
+    assert r["ok"], r["problems"]
+    assert r["parts"]["train/pk-a/part-00000.parquet"]["raw_link"] == "converter claim"
+    assert r["parts"]["train/pk-b/part-00000.parquet"]["raw_link"] == "queue sha256"
+
+
+@pytest.mark.parametrize("kw, named", [({"revision": "b" * 40}, "revision"),
+                                       ({"hub_path": "data/hin_Deva/train/000_00000.parquet"}, "hub_path")])
+def test_a_converters_claim_of_another_file_fails(store, kw, named):
+    converted(store, "pk-a", **kw)
+    r = check(store)
+    assert not r["ok"] and len(raw_problems(r)) == 1 and named in raw_problems(r)[0], r["problems"]
+    assert "its claim does not name that file" in raw_problems(r)[0]
+
+
+def test_a_converted_sub_part_needs_the_queues_row_groups_and_rows(store):
+    converted(store, "pk-a", row_groups=[0, 3])
+    assert check(store)["ok"]
+    requeue(store, "pk-a", lambda q, f: f.update(rows=9))
+    r = check(store)
+    assert not r["ok"] and "4 rows, the queue's 9" in raw_problems(r)[0]
+    requeue(store, "pk-a", lambda q, f: f.update(rows=4, row_groups=[4, 7]))
+    r = check(store)
+    assert not r["ok"] and "row groups [0, 3], the queue's [4, 7]" in raw_problems(r)[0]
+
+
+def test_stream_v1s_own_claim_of_a_sub_part_is_linked_by_its_part_name(store):
+    def m_change(d):
+        d["clean"]["claim"] = {"schema": "part-claim-v1", "part": "train/pk-a/file__rg0000-0003.parquet",
+                               "sha256": d["raw_input"]["sha256"], "bytes": 1000, "rows": 4}
+    edit(part_manifest(store, "pk-a"), m_change)
+    requeue(store, "pk-a", lambda q, f: (q.update(split="train", pack="pk-a", claim_file="file__rg0000-0003.parquet"),
+                                         f.update(sha256="4" * 64, row_groups=[0, 3], rows=4)))
+    r = check(store)
+    assert r["ok"], r["problems"]
+    assert r["parts"]["train/pk-a/part-00000.parquet"]["raw_link"] == "sub-part claim"
+    requeue(store, "pk-a", lambda q, f: q.update(claim_file="other__rg0000-0003.parquet"))
+    assert "part 'train/pk-a/file__rg0000-0003.parquet', the entry's 'train/pk-a/other__rg0000-0003.parquet'" in raw_problems(check(store))[0]
+    requeue(store, "pk-a", lambda q, f: (q.update(claim_file="file__rg0000-0003.parquet"), f.pop("row_groups")))
+    assert "the queued file is whole" in raw_problems(check(store))[0]
+
+
+def test_a_piece_is_linked_by_the_queued_files_sha256(store):
+    edit(part_manifest(store, "pk-a"), lambda d: d["clean"].update(claim={
+        "schema": "part-claim-v1", "part": "train/pk-a/part-00000.parquet", "sha256": d["raw_input"]["sha256"], "rows": 4,
+        "piece": {"file_sha256": "4" * 64, "start": 0, "end": 100}}))
+    requeue(store, "pk-a", lambda q, f: f.update(sha256="4" * 64, piece_index=0))
+    r = check(store)
+    assert r["ok"], r["problems"]
+    assert r["parts"]["train/pk-a/part-00000.parquet"]["raw_link"] == "piece file_sha256"
+
+
+def test_a_real_hub_to_part_manifest_links_to_its_queue_line():
+    """A real ind-sa-fw2 part made by hub_to_part_v1 on main 0863fad3 and its queue line, which failed the old check."""
+    m = {"raw_input": {"part": "train/ind-sa-fw2/part-000_00000.parquet",
+                       "sha256": "f921444314d0287ba8abd187ec8f8dde4a48ba43a23435220163b6f2f090901a"},
+         "clean": {"claim": {"bytes": 135603692, "filtered_rows": 0, "hub_id": "HuggingFaceFW/fineweb-2",
+                             "part": "train/ind-sa-fw2/part-000_00000.parquet", "repeated_rows": 0,
+                             "revision": "af9c13333eb981300149d5ca60a8e9d659b276b9", "rows": 21453, "schema": "part-claim-v1",
+                             "settings": {"converter": "hub_to_part_v1", "hub_path": "data/san_Deva/train/000_00000.parquet",
+                                          "row_groups": None},
+                             "sha256": "f921444314d0287ba8abd187ec8f8dde4a48ba43a23435220163b6f2f090901a", "source_rows": 21453}}}
+    q = {"part": "ind-sa-fw2--data__san_Deva__train__000_00000.parquet", "pack": "ind-sa-fw2", "split": "train",
+         "claim_file": "data__san_Deva__train__000_00000.parquet",
+         "files": [{"name": "000_00000.parquet", "url": HUB, "bytes": 88005869,
+                    "sha256": "4faaa6415db18902d18a0627d59babb158e13b7b3f2baf00c3497b9dc78cb6c7"}]}
+    assert pi.raw_link(m, q) == ("converter claim", None)
+    q["files"][0]["url"] = HUB.replace("af9c1333", "00001333")
+    assert pi.raw_link(m, q)[0] is None

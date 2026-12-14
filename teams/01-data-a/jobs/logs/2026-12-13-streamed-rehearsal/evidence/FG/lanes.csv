@@ -1,0 +1,7 @@
+lane,pack,rows_in,rows_kept,tokens,clean_cpu_s_minhash_off,clean_cpu_s_minhash_on,slowdown,shards_cpu_s_1_thread,core_h_per_1T_off,core_h_per_1T_on,class_table_core_h_per_1T
+English,en-fineweb-edu,194748,193790,110789244,257.41,589.1,2.29,231.6,1226,2058,2987
+Indic,ind-hi-fw2,247985,241380,98692988,413.17,739.83,1.79,224.57,1795,2714,3314
+code,code-stack-v3,231643,231643,155763438,29.21,2032.64,69.58,209.53,426,3999,1766
+code-adjacent,cadj-commits,20182,20182,4352426,3.41,11.13,3.26,15.71,1220,1713,2092
+math,math-finemath,104679,95782,66562747,308.23,472.66,1.53,110.03,1745,2432,3430
+science,sci-pes2o,109624,109624,20460491,7.19,64.21,8.93,55.58,852,1626,2876

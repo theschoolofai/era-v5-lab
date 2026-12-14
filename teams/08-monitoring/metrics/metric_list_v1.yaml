@@ -156,10 +156,25 @@ metrics:
 - name: loader_wait_time
   unit: seconds
   cadence: Every training step
-  source: Proposed - G6 field data_ms (milliseconds; G8 converts to seconds). Not written by G5's train.py.
-  notes: Time the training loop waits for the next batch. G6's data_ms times only the host-side next_batch() call,
-    and today it is a run summary, not one value per step. To confirm with G6 - that this is the right boundary,
-    and adding per-step values.
+  source: G5 train_week2.py field perf/batch_fetch_ms (milliseconds, every training row, PR 1958); MetricsWriter stores
+    it as loader_wait_time in seconds. G6's data_ms is accepted the same way and wins if both come.
+  notes: Time the training loop waits for the next batch (the stream.next() call, inside perf/step_ms). A run loaded
+    from G5's own metrics.jsonl has perf/batch_fetch_ms instead; the private panels read both.
+
+# --- Activations ---
+# Early warning before training goes unstable; outliers also matter for bf16 and 8-bit quantization.
+- name: act/absmax_layer_<i>
+  unit: activation value (absolute)
+  cadence: Every training step that logs expert_load (--expert-load-every)
+  source: G5 train_week2.py (PR 1958), one field per block i = 0..n_layer-1.
+  notes: Largest absolute value of block i's output over the step's training forwards, real (non-padding) positions
+    only, in fp32. Grows as the model learns; read it with act/rms_layer_<i>.
+- name: act/rms_layer_<i>
+  unit: activation value (RMS)
+  cadence: Every training step that logs expert_load (--expert-load-every)
+  source: G5 train_week2.py (PR 1958), one field per block i = 0..n_layer-1.
+  notes: Root mean square of the same outputs, pooled over micro-batches. act/absmax_layer_<i> / act/rms_layer_<i> is
+    the outlier ratio the private dashboard plots; a ratio that climbs means one value stands far above its layer.
 
 # --- KE2 metrics from G4 check scripts, collected separately from training ---
 # Collision rows need extraction (raw or decode), P (byte capacity), script_class and n_tokens.
@@ -236,8 +251,9 @@ metrics:
 - name: reward_per_env
   unit: reward
   cadence: Every RL training step, per active verifier or rubric environment
-  source: Not produced yet; requested from G10 RL trainer as one dict mapping env_name to mean_reward per step in
-    metrics.jsonl. clickhouse/load_jsonl.py flattens each key as reward_per_env.<env_name>.
+  source: G10 teams/10-post-training/rl-loop/train.py records each step's verifier results per env, and
+    rl-loop/metrics_feed.py writes them as one dict env_name -> passes / rollouts (the mean 0/1 reward).
+    clickhouse/load_jsonl.py flattens each key as reward_per_env.<env_name>.
   notes: Mean verifier or rubric reward across all rollouts sampled from each environment on the step.
     Keeping environments separate prevents easy tasks from hiding regressions on harder ones.
 # Fraction of rollouts passing the verifier on the step (0/1 rewards make mean reward equal to solved share).
@@ -252,8 +268,9 @@ metrics:
 - name: entropy
   unit: nats
   cadence: Every RL training step
-  source: Not produced yet; requested from G10 RL trainer as mean token-level predictive Shannon entropy over
-    generated rollout tokens.
+  source: G10 teams/10-post-training/rl-loop/train.py via rl-loop/metrics_feed.py, the mean token-level entropy over
+    generated rollout tokens, written on steps where the sampler measures it (the quantized rollout sampler,
+    rl-loop/quant_rollout.py).
   notes: Average -sum_v p(v) ln p(v) in nats across unmasked rollout tokens on the step. Even without an explicit
     entropy bonus in the RL loss, a sudden drop towards zero indicates premature mode collapse and a sudden jump
     indicates an unstable update.

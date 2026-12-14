@@ -1,0 +1,30 @@
+workers,worker,parts_done,failed,stage_timeouts,seconds
+1,e1-w1,2,0,0,stopped by start_workers.sh stop
+4,e4-w1,2,0,0,stopped by start_workers.sh stop
+4,e4-w2,2,0,0,stopped by start_workers.sh stop
+4,e4-w3,3,0,0,522.4
+4,e4-w4,1,0,0,415.8
+8,e8-w1,2,0,0,stopped by start_workers.sh stop
+8,e8-w2,1,0,0,410.0
+8,e8-w3,4,0,0,597.3
+8,e8-w4,2,0,0,stopped by start_workers.sh stop
+8,e8-w5,2,0,0,448.5
+8,e8-w6,2,0,0,500.5
+8,e8-w7,1,0,0,403.8
+8,e8-w8,2,0,0,stopped by start_workers.sh stop
+16,e16-w1,2,0,0,630.6
+16,e16-w2,2,0,0,924.9
+16,e16-w3,2,0,0,stopped by start_workers.sh stop
+16,e16-w4,2,0,0,645.2
+16,e16-w5,2,0,0,930.9
+16,e16-w6,1,0,0,609.6
+16,e16-w7,3,0,0,669.1
+16,e16-w8,2,0,0,stopped by start_workers.sh stop
+16,e16-w9,1,0,0,607.4
+16,e16-w10,2,0,0,stopped by start_workers.sh stop
+16,e16-w11,2,0,0,660.5
+16,e16-w12,2,0,0,667.5
+16,e16-w13,4,0,0,730.3
+16,e16-w14,1,0,0,618.9
+16,e16-w15,2,0,0,645.6
+16,e16-w16,2,0,0,stopped by start_workers.sh stop

@@ -1,0 +1,2 @@
+{"clean_sha256": "caabce2574781dcaf3ddf14bbb0fa5c4d6429ae05706677be90279818c5a26f5", "event": "start", "kept_parts": 0, "manifest_parts": 1, "resumed": false, "runner_sha256": "e46417e69ce5ed4d059adc5cabce3e6023d9f987caaf5311c41a2e824b19b62b", "sample_rows": 2910000, "scope": "streaming (claim)", "selected_parts": 1, "workers": 1}
+ERROR: invalid text or duplicate doc_id: train/ind-hi-fw2/part-000_00000.parquet

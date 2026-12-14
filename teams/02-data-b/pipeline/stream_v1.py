@@ -58,6 +58,11 @@ A part is one or more files with known bytes and sha256 (one raw Hub file, or on
             while the part may be retried.
   idle      when no part is left to do for --idle-shutdown seconds, the run stops, and runs --on-idle (for example a
             shutdown command) if one is given.
+  events    (All-CAP row 3; Team 8's worker_no_event alarm, #1417) while the run goes on, a `worker.alive` line with the
+            worker id every 60 s from a background thread, from the start of the run, and one `worker.done` when the run
+            stops idle; none when the run fails or is killed, so the alarm pages. These are v5-event/1 lines, as Team 7's
+            common/events.py emit() writes them, appended to $V5_EVENTS_DIR/<host>-<pid>.jsonl; nothing is written
+            when V5_EVENTS_DIR is not set.
 
 Store: a local folder, or s3://bucket/prefix (boto3; credentials come from the environment, never from files or
 arguments). --dry-run prints the plan (parts, downloads, stages, store keys) and reads or writes nothing in the store.
@@ -1835,10 +1840,12 @@ def run_stage_process(cmd, log_path, out, env, deadline_s, stall_s, name="stage"
                 active.add_note(str(lost))   # the triggering exception (timeout, guardian loss, ...) is kept and reported as is
 
 
-def run_stages(part, raw, work, stages, python=sys.executable, limits=None):
+def run_stages(part, raw, work, stages, python=sys.executable, limits=None, timings=None):
     """Run the stages in order; returns the last stage's output folder. Each stage runs in its own process group with a
     deadline (size-aware) and a no-progress watchdog (V2-LD-009): a blocked stage is ended with all its descendants and
-    StageTimeout (a RuntimeError) is raised, so the part fails and its claim is released by the caller."""
+    StageTimeout (a RuntimeError) is raised, so the part fails and its claim is released by the caller. When `timings`
+    is a list, each stage that started appends {"stage", "seconds", "exit"} (exit None: the stage was ended or could not
+    start), the failing one too; the worker logs them (`times` lines)."""
     src = raw
     nbytes = _input_bytes(raw)
     claim = str(make_claim(part, raw, work)) if any("{claim}" in a for st in stages for a in st["cmd"]) else ""
@@ -1851,16 +1858,27 @@ def run_stages(part, raw, work, stages, python=sys.executable, limits=None):
                         "{claim}": claim, "{first_shard}": str(part["first_shard"]) if "first_shard" in part else "0", "{max_shards}": str(part.get("max_shards", SHARD_BLOCK)), "{here}": str(HERE)}) for a in st["cmd"]]
         deadline, stall = stage_limits(st, nbytes, limits)
         lp = work / f"{i:02d}-{st['name']}.log"
-        rc = run_stage_process(cmd, lp, out, stage_env(part), deadline, stall, name=f"{part['part']}:{st['name']}",
-                               **({"poll": limits["poll"]} if limits and "poll" in limits else {}),
-                               **({"grace": limits["grace"]} if limits and "grace" in limits else {}))
+        t0, rc = time.monotonic(), None
+        try:
+            rc = run_stage_process(cmd, lp, out, stage_env(part), deadline, stall, name=f"{part['part']}:{st['name']}",
+                                   **({"poll": limits["poll"]} if limits and "poll" in limits else {}),
+                                   **({"grace": limits["grace"]} if limits and "grace" in limits else {}))
+        finally:
+            if timings is not None:
+                timings.append({"stage": st["name"], "seconds": round(time.monotonic() - t0, 3), "exit": rc})
         if rc != 0:
             raise RuntimeError(f"{part['part']}: stage {st['name']} exited {rc} (log {lp.name})")
         src = out
     return src
 
 
-class RawBytesRefused(ValueError):
+class OutputRefused(ValueError):
+    """The upload guard refused the part's output (a symlink or odd file, a file on neither list, no file to upload, or
+    downloaded bytes): the same output is refused on every try, so it is not kept for a restart (V8-PK-005 keeps a
+    completed output only for a failed publication)."""
+
+
+class RawBytesRefused(OutputRefused):
     """An output file has the sha256 of one of the part's downloaded files."""
 
 
@@ -1931,7 +1949,7 @@ def upload_verified(part, out, store, keep_going=None, *, allow, inputs, skip=()
     """Upload the files of out whose names match `allow`, then read each back from the store; returns (outputs, left
     out). A file that matches `skip` and not `allow` is left out (listed); a file that matches neither, a symlink or
     anything that is not a regular file, no file to upload, or a file to upload with a sha256 in `inputs` (the
-    downloaded files': raw bytes) fails the part before anything is uploaded (ValueError; RawBytesRefused for the
+    downloaded files': raw bytes) fails the part before anything is uploaded (OutputRefused; RawBytesRefused for the
     last). `keep_going()` is asked before each upload: when it says False (the part's claim is lost), ClaimLost stops
     the upload. Objects go to <prefix>/<relative path>; the run passes a prefix that is unique to this attempt
     (out/<part>/<attempt>), so no attempt writes a key that another attempt's completion refers to (LD-001); the
@@ -1939,19 +1957,19 @@ def upload_verified(part, out, store, keep_going=None, *, allow, inputs, skip=()
     entries = sorted(out.rglob("*"))
     odd = [x.relative_to(out).as_posix() for x in entries if x.is_symlink() or not (x.is_file() or x.is_dir())]
     if odd:
-        raise ValueError(f"{part['part']}: the output holds a symlink or a file that is not a regular file: "
-                         f"{', '.join(odd[:5])}; nothing of this part was uploaded")
+        raise OutputRefused(f"{part['part']}: the output holds a symlink or a file that is not a regular file: "
+                             f"{', '.join(odd[:5])}; nothing of this part was uploaded")
     files = [x for x in entries if x.is_file()]
     chosen = [p for p in files if any(fnmatch.fnmatchcase(p.name, pat) for pat in allow)]
     left = [p.relative_to(out).as_posix() for p in files if p not in chosen]
     unknown = [r for r in left if not any(fnmatch.fnmatchcase(r.rsplit("/", 1)[-1], pat) for pat in skip)]
     if unknown:
-        raise ValueError(f"{part['part']}: output {', '.join(unknown[:5])} matches neither the upload list {list(allow)} "
-                         f"nor the skip list {list(skip)}; add it to one of them in the stages file. Nothing of this "
-                         "part was uploaded")
+        raise OutputRefused(f"{part['part']}: output {', '.join(unknown[:5])} matches neither the upload list {list(allow)} "
+                             f"nor the skip list {list(skip)}; add it to one of them in the stages file. Nothing of this "
+                             "part was uploaded")
     if not chosen:
-        raise ValueError(f"{part['part']}: no output file matches the upload list {list(allow)} (the last stage wrote "
-                         f"{len(files)} file(s)" + (f": {', '.join(left[:5])}" if left else "") + ")")
+        raise OutputRefused(f"{part['part']}: no output file matches the upload list {list(allow)} (the last stage wrote "
+                             f"{len(files)} file(s)" + (f": {', '.join(left[:5])}" if left else "") + ")")
     sha = {p: sha256_file(p) for p in chosen}
     same = [p.relative_to(out).as_posix() for p in chosen if sha[p] in inputs]
     if same:
@@ -2630,6 +2648,78 @@ class Heartbeat:
                 pass
 
 
+# ---- worker events (All-CAP row 3) ---------------------------------------------------------------------------------
+# Team 8's worker_no_event alarm (teams/08-monitoring/alarms/r1_rules.py, #1417) pages when a data worker writes no
+# `worker.alive` line for 600 s, and stops watching a worker that writes `worker.done`. The line is the one Team 7's
+# common/events.py emit() writes (Team 8's answer to A103 in the Main chat, 9 Dec). It is written here, not imported: the
+# worker runs as `python3 -I stream_v1.py`, and 07-infrastructure is not an importable package name.
+EVENT_SCHEMA = "v5-event/1"
+WORKER_BEAT_S = 60  # s between two worker.alive lines; the alarm's limit is 600 s
+
+
+def worker_event(event, worker, events_dir=None, wall=time.time):
+    """Append one v5-event/1 line {"schema", "time", "host", "run_id", "job_id", "event", "worker"} to
+    <events_dir>/<host>-<pid>.jsonl (events_dir defaults to $V5_EVENTS_DIR; run_id and job_id come from $RUN_ID and
+    $SLURM_JOB_ID, "" when unset), as common/events.py emit(event, worker=...) does. Returns the record, or None when
+    no events folder is set (tests, laptop runs): then nothing is written."""
+    out_dir = events_dir or os.environ.get("V5_EVENTS_DIR")
+    if not out_dir:
+        return None
+    now = wall()
+    host = socket.gethostname()
+    rec = {"schema": EVENT_SCHEMA,
+           "time": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + f".{int(now % 1 * 1000):03d}Z",
+           "host": host, "run_id": os.environ.get("RUN_ID", ""), "job_id": os.environ.get("SLURM_JOB_ID", ""),
+           "event": event, "worker": str(worker)}
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, f"{host}-{os.getpid()}.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec) + "\n")
+    return rec
+
+
+class WorkerBeat:
+    """A background thread that writes `worker.alive` for this worker when the with-block starts and then every
+    `every` seconds until it ends. done() stops the beats and writes `worker.done`: the run calls it only when it stops
+    idle, so a worker that fails or is killed falls silent and Team 8's alarm pages. A write that fails is logged and
+    tried again at the next beat; nothing in a beat can end the thread or the run."""
+
+    def __init__(self, worker, every=WORKER_BEAT_S, log=print, write=None):   # write: worker_event (looked up at each beat)
+        self.worker, self.every, self.log, self.write = str(worker), max(float(every), 0.01), log, write
+        self.stop, self.thread = threading.Event(), None
+
+    def __enter__(self):
+        self._beat("worker.alive")
+        self.thread = threading.Thread(target=self._loop, name="worker-beat", daemon=True)
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._halt()
+
+    def _halt(self):
+        self.stop.set()
+        if self.thread is not None:
+            self.thread.join()
+
+    def done(self):
+        """The run stopped idle: no more worker.alive, then one worker.done."""
+        self._halt()
+        self._beat("worker.done")
+
+    def _beat(self, event):
+        try:
+            (self.write or worker_event)(event, self.worker)
+        except Exception as e:  # a full or missing events folder must not end the run
+            try:
+                self.log(f"worker events: could not write {event}: {e}")
+            except Exception:
+                pass
+
+    def _loop(self):
+        while not self.stop.wait(self.every):
+            self._beat("worker.alive")
+
+
 # ---- the loop -----------------------------------------------------------------------------------------------------
 DEFAULT_CLAIM_TTL = 240  # s; the heartbeat renews every 60 s, and a dead worker's parts free up before the idle shutdown
 DEFAULT_IDLE_SHUTDOWN = 300  # s
@@ -2658,9 +2748,11 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
     worker is skipped and looked at again on the next pass. A part whose download fails is put back and tried again
     after the other parts, up to part_retries more times, then counted failed (its claim released); a part whose stage
     or upload fails is counted failed at once. `worker_id` defaults to an id kept in <work>/.worker-id (one work folder
-    per worker). Returns {"done", "failed", "skipped", "claimed_elsewhere"}; the last is the parts that are not done
-    and not failed when the run stops and are held by other workers (also logged, with the claim's expiry). A part whose
-    claim step failed in CLAIM_ERROR_LIMIT passes is counted failed (no state is written for it).
+    per worker). Returns {"done", "failed", "skipped", "claimed_elsewhere"}, one outcome per part; the last is the parts
+    that are not done and not failed when the run stops and are held by other workers (also logged, with the claim's
+    expiry). A part whose claim step failed in CLAIM_ERROR_LIMIT passes is counted failed (no state is written for it).
+    Counters that are not outcomes are added when they happen: "stage_executions" (V8-PK-005: how many times the
+    stages ran), "completed_outputs_reused" (a kept output reused instead) and "timed_out" (stages ended by their limit).
 
     T02 R9: `worker_class` (shared or tsai-only) must be the store's (store.spec has /corpus/shared/ or /corpus/private/)
     and every queue part's, checked before the store is touched and again each time the loop reads the queue
@@ -2713,10 +2805,11 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
     counts = Counts(done=0, failed=0, claimed_elsewhere=0,
                     skipped=sum(1 for p in read_queue(queue_path) if store.exists(f"done/{p['part']}.json")))
     failed, tries, claim_errors = set(), {}, {}
+    dl_seconds = {}   # part id -> seconds of its last claim + download (filled by the prefetch thread)
     receipts = VerifiedReceipts(verify_dir if verify_dir is not None else work.parent / ".verified", store, verify_ttl)
     reusable = set()  # parts whose done marker has the expected pins and this run's fingerprint, objects checked (once)
     idle_since = None
-    with Heartbeat(claims, claims.ttl / 4, log), ThreadPoolExecutor(max_workers=1) as pool:
+    with Heartbeat(claims, claims.ttl / 4, log), WorkerBeat(claims.worker, log=log) as beat, ThreadPoolExecutor(max_workers=1) as pool:
         while True:
             queue = read_queue(queue_path)
             try:
@@ -2769,18 +2862,20 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     + ". A store holds one pinned configuration: give this run a new store")
             worked = False  # did this pass do any part itself, or was every part left to another worker?
             if todo:
-                nxt = pool.submit(_download_state, todo[0], work, store, fetcher, claims, dl)
+                nxt = pool.submit(_download_timed, dl_seconds, todo[0], work, store, fetcher, claims, dl)
             for i, part in enumerate(todo):
                 pid, pwork = part["part"], work / part["part"]
+                waited = time.monotonic()
                 try:
                     raw = nxt.result()
                 except Exception as e:
                     raw = e
+                waited = round(time.monotonic() - waited, 3)   # the part of the download the prefetch did not hide
                 if i + 1 < len(todo):  # part N+1 downloads while part N is processed
                     if _pilot_exhausted(admission, pilot_ledger, todo[i + 1]["part"]):
                         nxt = pool.submit(lambda: ClaimedElsewhere("pilot token ceiling reached"))   # not downloaded; the loop skips it
                     else:
-                        nxt = pool.submit(_download_state, todo[i + 1], work, store, fetcher, claims, dl)
+                        nxt = pool.submit(_download_timed, dl_seconds, todo[i + 1], work, store, fetcher, claims, dl)
                 if isinstance(raw, (ClaimedElsewhere, ClaimLost, PartDone)):
                     if isinstance(raw, PartDone):
                         counts["skipped"] += 1
@@ -2810,6 +2905,8 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     continue
                 worked = True
                 state = _state(store, pid)
+                t = {"start": time.monotonic(), "download_s": dl_seconds.pop(pid, None), "wait_s": waited, "stages": [],
+                     "upload_s": None}
                 try:
                     if isinstance(raw, Exception):
                         raise raw
@@ -2818,11 +2915,12 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     inputs = input_sha256s(part, raw)  # before the stages, which could change their {in}
                     out, pins = _reuse_charged_output(pwork, record, inputs, *ident[pid])   # V5-PK-001, V6-PK-001: a charged part's verified output survives a publication failure
                     if out is None:
-                        out = run_stages(part, raw, pwork, stages, limits=stage_limits_cfg)
+                        out = run_stages(part, raw, pwork, stages, limits=stage_limits_cfg, timings=t["stages"])
                         counts["stage_executions"] = counts.get("stage_executions", 0) + 1   # V8-PK-005: how many times the expensive stages ran
                         pins = record(out)  # condition 2: a part whose outputs lack a pin fails here, before any upload
                     else:
                         counts["completed_outputs_reused"] = counts.get("completed_outputs_reused", 0) + 1
+                        t["reused"] = True
                     _charge_pilot(admission, pilot_ledger, part, pins)  # V2-PK-006: kept native tokens against the pilot's token ceiling (idempotent for the same identity)
                     _mark_charged(pwork, out, inputs, pins, *ident[pid])   # V8-PK-005: the completed-output record does not depend on a pilot ceiling: CORE and PILOT alike
                     _renew(claims, pid, "processed, before upload")
@@ -2834,8 +2932,10 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                         outputs, left, attempt = pending
                         log(f"{pid}: the verified objects of an earlier attempt ({attempt}) are reused; nothing is uploaded again")
                     else:
+                        t_up = time.monotonic()
                         outputs, left = upload_verified(part, out, store, lambda: pid in claims.held, allow=upload,
                                                         inputs=inputs, skip=skip, prefix=f"out/{pid}/{attempt}")
+                        t["upload_s"] = round(time.monotonic() - t_up, 3)   # sha256, put and read-back of every file
                     if left:
                         log(f"{pid}: not uploaded (on the skip list): {', '.join(left[:10])}"
                             + (f" and {len(left) - 10} more" if len(left) > 10 else ""))
@@ -2852,11 +2952,14 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     claims.forget(pid)
                     counts["done"] += 1
                     log(f"done {pid}: {len(outputs)} files uploaded and verified")
+                    _part_times(pid, "done", claims.worker, tries.get(pid, 0) + 1, t, log)
                 except ClaimLost as e:  # no done marker of ours: the part is the other worker's now (this attempt's objects, if any
                     # were uploaded, sit under their own attempt prefix and nothing refers to them)
                     shutil.rmtree(pwork, ignore_errors=True)
                     log(f"stopped {pid}: {e}")
+                    _part_times(pid, "stopped", claims.worker, tries.get(pid, 0) + 1, t, log)
                 except Exception as e:
+                    _part_times(pid, "failed", claims.worker, tries.get(pid, 0) + 1, t, log)
                     if isinstance(e, StageTimeout):  # recorded before the lease is released: the cost ledger is the work folder's stage_timeouts.jsonl
                         counts["timed_out"] = counts.get("timed_out", 0) + 1
                         with open(work / "stage_timeouts.jsonl", "a", encoding="utf-8") as led:
@@ -2872,7 +2975,8 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                         # a failing stage or upload is not tried again in this run; a failing download is, part_retries times
                         failed.add(pid)
                         counts["failed"] += 1
-                        keep = (pwork / CHARGED_MARK).is_file() and _retain_ok(pwork)   # V5-PK-001, V8-PK-005: completed, not yet published: keep the verified output for the restart, within the disk bound
+                        keep = ((pwork / CHARGED_MARK).is_file() and not isinstance(e, OutputRefused)
+                                and _retain_ok(pwork))   # V5-PK-001, V8-PK-005: completed, not yet published: keep the verified output for the restart, within the disk bound; an output the upload guard refused is refused again on every try, so it goes with its raw files
                         if not keep:
                             _give_up(pwork)  # given up: its raw files and outputs go (kept only while the part may
                             # be retried: a download retry resumes from them); the stage logs stay
@@ -2887,6 +2991,7 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
             if clock() - idle_since >= idle_shutdown:
                 log(f"idle for {idle_shutdown} s: stopping")
                 _held_by_others(queue_path, store, claims, failed, counts, log)
+                beat.done()   # worker.done: a clean idle stop, so Team 8's alarm stops watching this worker (before --on-idle, which may shut the node down)
                 if on_idle:
                     subprocess.run(shlex.split(on_idle))
                 return counts
@@ -2972,6 +3077,34 @@ def _release(claims, pid, log):
 def _state(store, pid):
     key = f"state/{pid}.json"
     return store.get_json(key) if store.exists(key) else {"part": pid, "attempt": 0}
+
+
+def _download_timed(seconds, part, *args):
+    """_download_state, with its wall time (claim and download) put in seconds[part id], also when it raises."""
+    t0 = time.monotonic()
+    try:
+        return _download_state(part, *args)
+    finally:
+        seconds[part["part"]] = round(time.monotonic() - t0, 3)
+
+
+def _part_times(pid, status, worker, tried, t, log):
+    """Log one line for this part: `times {json}` with the part's claim + download seconds (download_s), how long the
+    worker waited for it after the previous part (wait_s: the part of the download the prefetch did not hide), each
+    stage that ran ({"stage", "seconds", "exit"}), the upload (sha256, put and read-back of every file; null when
+    nothing was uploaded) and the total from the end of the wait. The worker log is kept when the work folder is
+    deleted (run_second_pack.sh logs_keep/); the times are not in the done marker, so they change no store identity.
+    Read them with: grep '^times ' worker.log | cut -c7- | jq .
+    The line drops its own errors (as Heartbeat._say does): it is called inside the done path and first in the failure
+    path, so a log that raises (a closed stdout, a full log disk) must not turn a done part into a failure or skip the
+    failed state, the retry choice and the claim release."""
+    try:
+        row = {"part": pid, "status": status, "at": now(), "worker": worker, "try": tried,
+               "download_s": t["download_s"], "wait_s": t["wait_s"], "stages": t["stages"], "reused": t.get("reused", False),
+               "upload_s": t["upload_s"], "total_s": round(time.monotonic() - t["start"], 3)}
+        log("times " + json.dumps(row))
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _download_state(part, work, store, fetcher, claims=None, dl=None):

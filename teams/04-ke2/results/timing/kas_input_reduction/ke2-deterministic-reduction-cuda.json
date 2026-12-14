@@ -1,0 +1,478 @@
+{
+  "results": [
+    {
+      "fingerprints": [
+        {
+          "input": "forward",
+          "dtype": "float32",
+          "synthetic": true,
+          "seed": 1234,
+          "width": 4096,
+          "slots": 8192,
+          "vocab": 1288064,
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "public_pr": 1799,
+          "reference_head": "f91fe9f9",
+          "tolerances": {
+            "output": {
+              "rtol": 2e-05,
+              "atol": 2e-06
+            },
+            "gradient": {
+              "rtol": 0.0002,
+              "atol": 2e-05
+            }
+          },
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e"
+          },
+          "parity": {
+            "output": {
+              "passed": true,
+              "bit_equal": false,
+              "max_abs_error": 1.4901161193847656e-08,
+              "sha256": "5d5ba9eeaef585429c0698ece6ba62dbcfe00ea0abc75dc8ec2a56021fa5240a"
+            },
+            "gradient": {
+              "passed": true,
+              "bit_equal": false,
+              "max_abs_error": 2.384185791015625e-06,
+              "sha256": "5aa81857c756e6a31953f461c16f9c419f5d0842b2aef4f6a490cee4b312aeaf"
+            }
+          },
+          "parity_pass": true
+        },
+        {
+          "input": "forward",
+          "dtype": "float32",
+          "synthetic": true,
+          "seed": 1234,
+          "width": 4096,
+          "slots": 8192,
+          "vocab": 1288064,
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "public_pr": 1799,
+          "reference_head": "f91fe9f9",
+          "tolerances": {
+            "output": {
+              "rtol": 2e-05,
+              "atol": 2e-06
+            },
+            "gradient": {
+              "rtol": 0.0002,
+              "atol": 2e-05
+            }
+          },
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e"
+          },
+          "parity": {
+            "output": {
+              "passed": true,
+              "bit_equal": false,
+              "max_abs_error": 1.4901161193847656e-08,
+              "sha256": "5d5ba9eeaef585429c0698ece6ba62dbcfe00ea0abc75dc8ec2a56021fa5240a"
+            },
+            "gradient": {
+              "passed": true,
+              "bit_equal": false,
+              "max_abs_error": 2.384185791015625e-06,
+              "sha256": "5aa81857c756e6a31953f461c16f9c419f5d0842b2aef4f6a490cee4b312aeaf"
+            }
+          },
+          "parity_pass": true
+        }
+      ],
+      "repeatable_across_processes": true,
+      "timings": {
+        "input": "forward",
+        "dtype": "float32",
+        "synthetic": true,
+        "seed": 1234,
+        "width": 4096,
+        "slots": 8192,
+        "vocab": 1288064,
+        "torch": "2.15.0+cu132",
+        "hardware": "a GPU",
+        "public_pr": 1799,
+        "reference_head": "f91fe9f9",
+        "tolerances": {
+          "output": {
+            "rtol": 2e-05,
+            "atol": 2e-06
+          },
+          "gradient": {
+            "rtol": 0.0002,
+            "atol": 2e-05
+          }
+        },
+        "source_sha256": {
+          "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+          "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+          "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e"
+        },
+        "parity": {
+          "output": {
+            "passed": true,
+            "bit_equal": false,
+            "max_abs_error": 1.4901161193847656e-08,
+            "sha256": "5d5ba9eeaef585429c0698ece6ba62dbcfe00ea0abc75dc8ec2a56021fa5240a"
+          },
+          "gradient": {
+            "passed": true,
+            "bit_equal": false,
+            "max_abs_error": 2.384185791015625e-06,
+            "sha256": "5aa81857c756e6a31953f461c16f9c419f5d0842b2aef4f6a490cee4b312aeaf"
+          }
+        },
+        "parity_pass": true,
+        "median_forward_backward_ms": {
+          "reference": 21.59154900004978,
+          "candidate": 9.729279499993027
+        },
+        "median_forward_ms": {
+          "reference": 8.562277999885737,
+          "candidate": 6.334116999937578
+        },
+        "peak_extra_allocated_bytes": {
+          "reference": 555949568,
+          "candidate": 271110656
+        }
+      }
+    },
+    {
+      "fingerprints": [
+        {
+          "input": "forward",
+          "dtype": "bfloat16",
+          "synthetic": true,
+          "seed": 1234,
+          "width": 4096,
+          "slots": 8192,
+          "vocab": 1288064,
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "public_pr": 1799,
+          "reference_head": "f91fe9f9",
+          "tolerances": {
+            "output": {
+              "rtol": 2e-05,
+              "atol": 2e-06
+            },
+            "gradient": {
+              "rtol": 0.0002,
+              "atol": 2e-05
+            }
+          },
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e"
+          },
+          "parity": {
+            "output": {
+              "passed": false,
+              "bit_equal": false,
+              "max_abs_error": 0.000244140625,
+              "sha256": "2b1af05f8e247586ae150d4d0c067d518eae67e7fe3e33ab2ea9b11f4e7d7314"
+            },
+            "gradient": {
+              "passed": false,
+              "bit_equal": false,
+              "max_abs_error": 0.03125,
+              "sha256": "c3a245af1dbbde849565e87de24bbec632e2d7221e23f7c7f20a28dac48fedf0"
+            }
+          },
+          "parity_pass": false
+        },
+        {
+          "input": "forward",
+          "dtype": "bfloat16",
+          "synthetic": true,
+          "seed": 1234,
+          "width": 4096,
+          "slots": 8192,
+          "vocab": 1288064,
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "public_pr": 1799,
+          "reference_head": "f91fe9f9",
+          "tolerances": {
+            "output": {
+              "rtol": 2e-05,
+              "atol": 2e-06
+            },
+            "gradient": {
+              "rtol": 0.0002,
+              "atol": 2e-05
+            }
+          },
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e"
+          },
+          "parity": {
+            "output": {
+              "passed": false,
+              "bit_equal": false,
+              "max_abs_error": 0.000244140625,
+              "sha256": "2b1af05f8e247586ae150d4d0c067d518eae67e7fe3e33ab2ea9b11f4e7d7314"
+            },
+            "gradient": {
+              "passed": false,
+              "bit_equal": false,
+              "max_abs_error": 0.03125,
+              "sha256": "c3a245af1dbbde849565e87de24bbec632e2d7221e23f7c7f20a28dac48fedf0"
+            }
+          },
+          "parity_pass": false
+        }
+      ],
+      "repeatable_across_processes": true
+    },
+    {
+      "fingerprints": [
+        {
+          "input": "bags16",
+          "dtype": "float32",
+          "synthetic": true,
+          "seed": 1234,
+          "width": 4096,
+          "slots": 8192,
+          "vocab": 1288064,
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "public_pr": 1799,
+          "reference_head": "f91fe9f9",
+          "tolerances": {
+            "output": {
+              "rtol": 2e-05,
+              "atol": 2e-06
+            },
+            "gradient": {
+              "rtol": 0.0002,
+              "atol": 2e-05
+            }
+          },
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e"
+          },
+          "parity": {
+            "output": {
+              "passed": true,
+              "bit_equal": false,
+              "max_abs_error": 8.381903171539307e-09,
+              "sha256": "4341b2bca6ec9242a967c28e810955b6b86aa9fe119274049f9a2f47534504ba"
+            },
+            "gradient": {
+              "passed": true,
+              "bit_equal": false,
+              "max_abs_error": 2.086162567138672e-07,
+              "sha256": "0a00fa50cc44a72057938749d4003060a40503e12c77abb191b2159850423af3"
+            }
+          },
+          "parity_pass": true
+        },
+        {
+          "input": "bags16",
+          "dtype": "float32",
+          "synthetic": true,
+          "seed": 1234,
+          "width": 4096,
+          "slots": 8192,
+          "vocab": 1288064,
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "public_pr": 1799,
+          "reference_head": "f91fe9f9",
+          "tolerances": {
+            "output": {
+              "rtol": 2e-05,
+              "atol": 2e-06
+            },
+            "gradient": {
+              "rtol": 0.0002,
+              "atol": 2e-05
+            }
+          },
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e"
+          },
+          "parity": {
+            "output": {
+              "passed": true,
+              "bit_equal": false,
+              "max_abs_error": 8.381903171539307e-09,
+              "sha256": "4341b2bca6ec9242a967c28e810955b6b86aa9fe119274049f9a2f47534504ba"
+            },
+            "gradient": {
+              "passed": true,
+              "bit_equal": false,
+              "max_abs_error": 2.086162567138672e-07,
+              "sha256": "0a00fa50cc44a72057938749d4003060a40503e12c77abb191b2159850423af3"
+            }
+          },
+          "parity_pass": true
+        }
+      ],
+      "repeatable_across_processes": true,
+      "timings": {
+        "input": "bags16",
+        "dtype": "float32",
+        "synthetic": true,
+        "seed": 1234,
+        "width": 4096,
+        "slots": 8192,
+        "vocab": 1288064,
+        "torch": "2.15.0+cu132",
+        "hardware": "a GPU",
+        "public_pr": 1799,
+        "reference_head": "f91fe9f9",
+        "tolerances": {
+          "output": {
+            "rtol": 2e-05,
+            "atol": 2e-06
+          },
+          "gradient": {
+            "rtol": 0.0002,
+            "atol": 2e-05
+          }
+        },
+        "source_sha256": {
+          "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+          "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+          "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e"
+        },
+        "parity": {
+          "output": {
+            "passed": true,
+            "bit_equal": false,
+            "max_abs_error": 8.381903171539307e-09,
+            "sha256": "4341b2bca6ec9242a967c28e810955b6b86aa9fe119274049f9a2f47534504ba"
+          },
+          "gradient": {
+            "passed": true,
+            "bit_equal": false,
+            "max_abs_error": 2.086162567138672e-07,
+            "sha256": "0a00fa50cc44a72057938749d4003060a40503e12c77abb191b2159850423af3"
+          }
+        },
+        "parity_pass": true,
+        "median_forward_backward_ms": {
+          "reference": 19.468995500005803,
+          "candidate": 7.126898500018797
+        },
+        "median_forward_ms": {
+          "reference": 7.524149000005309,
+          "candidate": 3.8893265000297106
+        },
+        "peak_extra_allocated_bytes": {
+          "reference": 429983232,
+          "candidate": 145210880
+        }
+      }
+    },
+    {
+      "fingerprints": [
+        {
+          "input": "bags16",
+          "dtype": "bfloat16",
+          "synthetic": true,
+          "seed": 1234,
+          "width": 4096,
+          "slots": 8192,
+          "vocab": 1288064,
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "public_pr": 1799,
+          "reference_head": "f91fe9f9",
+          "tolerances": {
+            "output": {
+              "rtol": 2e-05,
+              "atol": 2e-06
+            },
+            "gradient": {
+              "rtol": 0.0002,
+              "atol": 2e-05
+            }
+          },
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e"
+          },
+          "parity": {
+            "output": {
+              "passed": false,
+              "bit_equal": false,
+              "max_abs_error": 3.0517578125e-05,
+              "sha256": "521b8c02920edbb4b75b3434c20086914fcd726b4ae6851c240dd9cdbdec2492"
+            },
+            "gradient": {
+              "passed": false,
+              "bit_equal": false,
+              "max_abs_error": 0.001953125,
+              "sha256": "f8637ccd058527af91d47f4a42b484bc0bf945670fa0cf85a08add377ebf0a72"
+            }
+          },
+          "parity_pass": false
+        },
+        {
+          "input": "bags16",
+          "dtype": "bfloat16",
+          "synthetic": true,
+          "seed": 1234,
+          "width": 4096,
+          "slots": 8192,
+          "vocab": 1288064,
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "public_pr": 1799,
+          "reference_head": "f91fe9f9",
+          "tolerances": {
+            "output": {
+              "rtol": 2e-05,
+              "atol": 2e-06
+            },
+            "gradient": {
+              "rtol": 0.0002,
+              "atol": 2e-05
+            }
+          },
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e"
+          },
+          "parity": {
+            "output": {
+              "passed": false,
+              "bit_equal": false,
+              "max_abs_error": 3.0517578125e-05,
+              "sha256": "521b8c02920edbb4b75b3434c20086914fcd726b4ae6851c240dd9cdbdec2492"
+            },
+            "gradient": {
+              "passed": false,
+              "bit_equal": false,
+              "max_abs_error": 0.001953125,
+              "sha256": "f8637ccd058527af91d47f4a42b484bc0bf945670fa0cf85a08add377ebf0a72"
+            }
+          },
+          "parity_pass": false
+        }
+      ],
+      "repeatable_across_processes": true
+    }
+  ]
+}

@@ -260,6 +260,9 @@ python -I teams/09-evaluation/decontam/check_jsonl.py ./inputs/train.jsonl --wor
 - **Document IDs:** `--id-field` (default `id`, as `train_week2.py`) and `--text-field` (default `text`). A line
   without an ID is named `<file name>:<line index>` (0-based, blank lines counted), the same name that the two
   scripts give when they read the whole file.
+- **Text field:** a line without the `--text-field`, or with a value that is not text, stops `decontam_check.py`
+  (`<file>: line <n>: no '<field>' field (check --text-field)`), so the file fails instead of passing with every
+  document read as empty (#1858). An explicit `null` still reads as an empty document.
 - **Pass rule:** exit code 0 only when every file has 0 flagged and 0 canary hits. Do not use the exit code of
   `decontam_check.py` alone: it is 0 also when it flags documents. Run the two scripts with `python`, not
   `python -I`: under `-I` they cannot import their own modules. `check_jsonl.py` itself works under `-I`.

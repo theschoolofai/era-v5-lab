@@ -109,15 +109,25 @@ Not saved: gradients, activations, NCCL state.
 **One interface, two stores; nothing assumes a cloud** (`ckpt/store.py`). The store is chosen by the path:
 - **a shared file system (the default):** a plain path such as `/shared/ckpt` on a file system every node mounts
   (NFS, Lustre, GPFS, CephFS). This is the bare-metal case and needs nothing beyond POSIX. Files are written to a
-  temporary name, `fsync`ed and renamed; fencing (below) uses an exclusive-create lock file, which these file
-  systems make atomic.
+  temporary name, `fsync`ed and renamed; fencing (below) uses `flock` on a persistent lock file. The shared
+  filesystem mount must propagate advisory locks between nodes. Lock files are not removed on release: the OS
+  releases the lock when the descriptor closes or its process exits, and keeping the inode stable prevents
+  waiters from locking different files. Deploy this lock-protocol change only after writers using the previous
+  lock implementation have stopped; old and new writers do not coordinate with each other.
 - **an S3-compatible object store (optional):** `s3://bucket/prefix`, any store that speaks the S3 API (a
   self-hosted one such as MinIO, or a cloud's). It adds checksums verified by the store and conditional writes.
 
 `launch/launch.sh` runs `ckpt.py probe-store` on whichever store is configured: a store that cannot refuse a stale
-write stops the launch. Every unit test runs on the folder store, the checkpoint tests also on an S3 emulator, and
+write stops the launch. For a shared folder, the controller probe cannot verify cross-node locking. Before
+submitting, follow the [shared folder lock check](../launch/README.md#shared-folder-lock-check) on the writer
+nodes. Every unit test runs on the folder store, the checkpoint tests also on an S3 emulator, and
 the whole Docker drill set runs on either (`run_sim.py --store folder` / `--store s3`). On S3 there is no append: `commits.jsonl` is read, extended and written back **only if nobody wrote it in
 between** (`If-Match`), else read again, so two writers never lose each other's line.
+
+On a folder store a newline completes a commit-log record. If a writer leaves an unfinished final record, the
+next append discards that suffix while holding the writer lock. Startup and restore can use an existing
+checkpoint candidate from the pointer and complete history. With no candidate they stop. Retention stops
+while the final record is unfinished, and a malformed newline-terminated record still reports an error.
 
 **Fencing: only one attempt may commit.**
 
@@ -136,8 +146,8 @@ between** (`If-Match`), else read again, so two writers never lose each other's 
   to and retention removes it.
 - Each attempt writes into its own folders, `step_<N>-e<epoch>`, so two attempts never overwrite each other's
   files, even at the same step.
-- One object is the lock and the pointer at once, so there is no gap between "check the lease" and "move the
-  pointer". The folder store does the same with an `O_EXCL` lock file and a sha256 as the version.
+- The folder store serializes the read-check-write sequence with its advisory lock and compares the current
+  pointer's sha256 with the version read. S3 performs the same conditional write with `If-Match`.
 - S3 conditional writes (`If-Match` on PutObject) exist since Nov 2024; boto3 ≥ 1.35.69 sends them. The emulator
   enforces them from moto 5.1.10 (older moto silently ignores `If-Match`, so a test on it would pass falsely).
 
@@ -257,7 +267,7 @@ ids to the skip list, and continues on a new branch. The run can therefore be re
 
 ### 10. Metrics
 
-All checkpoint metrics, with LOW / MEDIUM / HIGH thresholds, are in `metrics/catalog.yaml` (CK-01 … CK-20)
+All checkpoint metrics, with LOW / MEDIUM / HIGH thresholds, are in `metrics/catalog.yaml` (CK-01 … CK-21)
 and in [metrics_catalog.md](../support/docs/metrics_catalog.md). The ones that page immediately (HIGH):
 
 | ID | Metric | HIGH when |
@@ -271,6 +281,7 @@ and in [metrics_catalog.md](../support/docs/metrics_catalog.md). The ones that p
 | CK-08 | Save stall | ≥ 5% of the interval |
 | CK-13 | Restore time | ≥ 30 min |
 | CK-15 | Protected checkpoint missing | any |
+| CK-21 | A save started and neither committed nor failed | ≥ 1200 s |
 
 Targets: mean work lost ≤ interval/2 + stall; RTO ≤ 15 min; commit latency ≤ 10 min; stall ≤ 2% of interval;
 0 restores from an uncommitted checkpoint; export probe bit-equal.

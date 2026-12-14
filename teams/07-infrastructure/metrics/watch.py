@@ -59,7 +59,8 @@ def main():
     while True:
         ev = read_all(a.events)
         if ev:
-            m, _ = compute(Run(ev, a.run, a.interval_s), a.nodes, a.sim)
+            # the clock, not the last event: a save that hangs writes no more events (CK-21, #1935)
+            m, _ = compute(Run(ev, a.run, a.interval_s), a.nodes, a.sim, now=time.time())
             for x in cat["metrics"]:
                 v = m.get(x["id"])
                 scale = interval_cost if x.get("scale") == "interval_cost" else 1.0

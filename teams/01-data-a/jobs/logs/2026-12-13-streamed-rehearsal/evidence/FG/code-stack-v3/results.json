@@ -1,0 +1,100 @@
+{
+ "cleaner": "teams/01-data-a/spec_v1_5/clean.py",
+ "cpu": 16,
+ "repeats": 1,
+ "python": "3.12.3",
+ "parts": [
+  {
+   "pack": "code-stack-v3",
+   "part": "part-data__part-01304-a08337a2-8e25-436f-9a16-557790332614-c000.snappy.parquet",
+   "rows": 231643,
+   "file_mb": 290.12,
+   "text_mb": 822.677,
+   "runs": {
+    "off": [
+     [
+      27.630394100000558,
+      29.213288000000002,
+      2748.14453125
+     ]
+    ],
+    "on": [
+     [
+      2033.5704552440002,
+      2032.635208,
+      2748.14453125
+     ]
+    ]
+   },
+   "median": {
+    "off": {
+     "wall": 27.63,
+     "cpu": 29.21,
+     "peak_mb": 2748.14
+    },
+    "on": {
+     "wall": 2033.57,
+     "cpu": 2032.64,
+     "peak_mb": 2748.14
+    }
+   },
+   "mb_per_core_s": {
+    "off": {
+     "file": 9.931,
+     "text": 28.161
+    },
+    "on": {
+     "file": 0.143,
+     "text": 0.405
+    }
+   },
+   "peak_mb": {
+    "off": 2748,
+    "on": 2748
+   },
+   "slowdown_cpu": 69.58,
+   "slowdown_cpu_fast": null,
+   "extra_cpu_s_for_signing": 2003.42,
+   "stage_budget": {
+    "threads": 1,
+    "shards_runs": [
+     [
+      281.3215645720011,
+      209.529047,
+      2748.14453125
+     ]
+    ],
+    "cpu_seconds": {
+     "clean": 29.21,
+     "signing": 2003.42,
+     "shards": 209.53
+    },
+    "shards_peak_mb": 2748,
+    "share_of_worker": {
+     "clean": 0.013,
+     "signing": 0.894,
+     "shards": 0.093
+    },
+    "worker_slowdown_with_signing": 9.39
+   },
+   "signing_breakdown": {
+    "documents": 231643,
+    "word_5grams": 59851587,
+    "seconds": {
+     "h1_key": 61.46,
+     "word_5gram_hashes": 48.868,
+     "minhash_words": 54.765,
+     "key_sha256": 2.15,
+     "numbers_digest": 31.477,
+     "spool_write": 2.76,
+     "code_tokens_pygments": 1705.966,
+     "minhash_code": 86.449
+    },
+    "add_total_seconds": 2020.996,
+    "write_seconds": 2.824,
+    "signer_peak_growth_mb": 51,
+    "note": "signer_peak_growth_mb: how far this process's peak RSS rose while signing (a lower bound if the earlier timing pass had already set a higher peak)"
+   }
+  }
+ ]
+}

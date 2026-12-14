@@ -35,8 +35,10 @@ worker_no_event (page)
     Data-run workers. Each worker writes `worker.alive` with its `worker` id (`worker_beacon(id)`, at most once a
     minute). Fires once per worker that has written no event for `silent_s` (default 600 s), and, for each worker
     named in `expected` (the launcher's worker ids), when it has written none since the watch started. A worker that
-    writes `worker.done` or `worker.stopped` is no longer watched (idle shutdown at the end of the run). Re-arms
-    when the worker writes again. node_lost ignores lines that carry `worker`, so the two rules never mix.
+    writes `worker.done` or `worker.stopped` is no longer watched (idle shutdown at the end of the run), until it
+    writes a later event (`worker.alive`): worker ids are reused, so a restarted worker is watched again. Event times decide,
+    not the order lines are read in (files are read in name order); an end at the same time as an alive wins. A paged
+    worker re-arms when it writes again. node_lost ignores lines that carry `worker`, so the two rules never mix.
 
 Watcher
     Reads new lines from metrics.jsonl and the events directory (whole lines only; a torn last line waits for the
@@ -291,7 +293,7 @@ class WorkerSilenceMonitor:
         self.silent_s = float(silent_s)
         self.expected = [str(w) for w in expected]
         self._last = {}       # worker -> last event time
-        self._ended = set()
+        self._end = {}        # worker -> time of its last worker.done / worker.stopped
         self._fired = set()
         self._start = None
 
@@ -306,7 +308,10 @@ class WorkerSilenceMonitor:
                 return
             t = now
         if rec.get("event") in WORKER_END_EVENTS:
-            self._ended.add(worker)
+            if t >= self._last.get(worker, float("-inf")):   # an end older than the newest line is an old run's
+                self._end[worker] = t
+        elif t > self._end.get(worker, float("inf")):
+            del self._end[worker]          # a later event: the id runs again, so watch it again
         if t > self._last.get(worker, float("-inf")):
             self._last[worker] = t
             self._fired.discard(worker)
@@ -316,7 +321,7 @@ class WorkerSilenceMonitor:
             self._start = now
         out = []
         for worker in sorted(set(self.expected) | set(self._last)):
-            if worker in self._ended or worker in self._fired:
+            if worker in self._end or worker in self._fired:
                 continue
             seen = worker in self._last
             age = now - (self._last[worker] if seen else self._start)

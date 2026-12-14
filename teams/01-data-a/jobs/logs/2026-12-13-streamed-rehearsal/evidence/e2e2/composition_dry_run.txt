@@ -1,0 +1,4 @@
+2 train pack row(s), label 'e2e2-rehearsal'; the shard manifests say dataset_version 'corpus-v1'; parts of other splits, not shown: none
+{"dataset_version": "e2e2-rehearsal", "docs_in": 1298188, "docs_kept": 1298188, "domain": "indic", "drop_rate_pct": 0.0, "language": "or", "pack_id": "ind-or-fw2", "stage": "train", "token_count": 420447546}
+{"dataset_version": "e2e2-rehearsal", "docs_in": 21453, "docs_kept": 20808, "domain": "indic", "drop_rate_pct": 3.0066, "language": "sa", "pack_id": "ind-sa-fw2", "stage": "train", "token_count": 35254762}
+exit 0

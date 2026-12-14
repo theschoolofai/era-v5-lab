@@ -1,0 +1,2 @@
+out/rh/parts-A/ind-hi-fw2/Part_1/part-000_00000.parquet: 2,910,000 rows, 2,909,999 distinct doc_id, 1 rows repeat an earlier doc_id (1 doc_ids repeated), 0 rows without text
+  row 2,080,179 repeats row 579,105: doc_id 7633d396b15a830d, 2867 bytes of text

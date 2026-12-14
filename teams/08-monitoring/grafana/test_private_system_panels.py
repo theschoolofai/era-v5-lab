@@ -14,6 +14,7 @@ import re
 HERE = Path(__file__).resolve().parent
 PRIVATE_JSON = HERE / "private_v1.json"
 FIRST = 50                                       # the first panel id of the system feed section
+LAST = 73                                        # its last; the activation row (74 and up) follows it
 
 # What metrics/sysmon.py writes (its module docstring). gpu_memory_used is mem_used_mib in bytes, made by load_jsonl.py.
 FEED_NAMES = {
@@ -31,7 +32,7 @@ def _dash():
 
 
 def _feed_panels():
-    return [p for p in _dash()["panels"] if p["id"] >= FIRST and p["type"] != "row"]
+    return [p for p in _dash()["panels"] if FIRST <= p["id"] <= LAST and p["type"] != "row"]
 
 
 def test_ids_are_unique_and_no_two_panels_overlap_anywhere_in_the_file():
@@ -51,7 +52,7 @@ def test_ids_are_unique_and_no_two_panels_overlap_anywhere_in_the_file():
 def test_the_system_feed_starts_below_every_other_panel():
     d = _dash()
     others = [p for p in d["panels"] if p["id"] < FIRST]
-    ours = [p for p in d["panels"] if p["id"] >= FIRST]
+    ours = [p for p in d["panels"] if FIRST <= p["id"] <= LAST]
     assert min(p["gridPos"]["y"] for p in ours) >= max(p["gridPos"]["y"] + p["gridPos"]["h"] for p in others)
 
 

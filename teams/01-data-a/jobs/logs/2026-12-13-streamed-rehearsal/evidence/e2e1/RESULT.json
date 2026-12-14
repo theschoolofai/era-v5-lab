@@ -1,0 +1,104 @@
+{
+ "authority_digest": "f443aa3393cb32e6794b07783f939296fd912f58e894b04acea611754c9b3755",
+ "done_markers": 1,
+ "done_markers_summary": {
+  "ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json": {
+   "at": "2026-12-13T10:47:39Z",
+   "counts": {
+    "docs": 20808,
+    "rows_clean": 20808,
+    "rows_raw": 21453,
+    "shards": 1,
+    "tokens": 35254762
+   },
+   "pins": {
+    "cleaner_config_sha256": "9694cc6269defc48b6fdf559fbc11745e431cf04ca5df5789dc7f89042bec6e3",
+    "cleaner_sha256": "caabce2574781dcaf3ddf14bbb0fa5c4d6429ae05706677be90279818c5a26f5",
+    "cleaning_pipeline_sha256": "a2e2e7bf83b8b0ed222e7b25f3f00cdf0d46e50e61c3490573b897a4208acae1",
+    "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+    "encoder_sha256": "f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44",
+    "f2": "not run by decision",
+    "f2_set_sha256": "",
+    "script_commit": "0863fad3cb06bc3470e351cccea989c914912336",
+    "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+   }
+  }
+ },
+ "files": [
+  {
+   "bytes": 408,
+   "path": "corpus/shared/out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/5bacd4ea3b92-001/cleaning_pipeline.json",
+   "sha256": "a2e2e7bf83b8b0ed222e7b25f3f00cdf0d46e50e61c3490573b897a4208acae1"
+  },
+  {
+   "bytes": 86380603,
+   "path": "corpus/shared/out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/5bacd4ea3b92-001/final_sample/train/ind-sa-fw2/part-000_00000.parquet",
+   "sha256": "30d664aa7e3e8ee3d1a6a040e9b4fb3ef240eef90ec260777da322ccad53e490"
+  },
+  {
+   "bytes": 141020072,
+   "path": "corpus/shared/out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/5bacd4ea3b92-001/ind-sa-fw2-train-000000.bin",
+   "sha256": "5a7ca4a2dfb985846eed5b0bb3a3ac71b6876c5302e7ef7aa6193c22bb1f59f3"
+  },
+  {
+   "bytes": 1661367,
+   "path": "corpus/shared/out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/5bacd4ea3b92-001/ind-sa-fw2-train-000000.docs.parquet",
+   "sha256": "28dda6280c62a0b1c5e81fb3cdbf3db4cb2d82e5c98d2b31a515a28b11f21a40"
+  },
+  {
+   "bytes": 2316,
+   "path": "corpus/shared/out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/5bacd4ea3b92-001/ind-sa-fw2-train-000000.dump.md",
+   "sha256": "eba65a4393eda9836bdfb863236e75064b2571051d2ed0ca5aae7ff1820af16e"
+  },
+  {
+   "bytes": 166600,
+   "path": "corpus/shared/out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/5bacd4ea3b92-001/ind-sa-fw2-train-000000.idx.npy",
+   "sha256": "02c8ef2b65c86e3ff2693f994ef822cbe25a4396026f69742d3be657be40daed"
+  },
+  {
+   "bytes": 1827,
+   "path": "corpus/shared/out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/5bacd4ea3b92-001/ind-sa-fw2-train-000000.json",
+   "sha256": "fd1f3594b1b59bcd1d0ef4a761df3597510f9588a5259aaa432667a20653f3e0"
+  },
+  {
+   "bytes": 1597,
+   "path": "corpus/shared/out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/5bacd4ea3b92-001/ind-sa-fw2-train-000000.quality_report.json",
+   "sha256": "de722a22d20ae131c27e004f7d45064df506c75c017f068a16e67d889a7714b6"
+  },
+  {
+   "bytes": 2981,
+   "path": "corpus/shared/out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/5bacd4ea3b92-001/parts/train/ind-sa-fw2/part-000_00000.parquet.json",
+   "sha256": "d9ecb3d06d7281d43c9d25a0cab8e131a0993f9cf33ae718a8d5febd9653a212"
+  },
+  {
+   "bytes": 1993,
+   "path": "corpus/shared/out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/5bacd4ea3b92-001/shards_summary.json",
+   "sha256": "dc1f5b85abe01df9cdce9fc780dd0473067a0da760d66db3de33bbc3dd8a2db7"
+  }
+ ],
+ "marker_digest": "24bf435ff5c64cf9b6af612c215f3bb7a73410ee8e1e052aefc3cb034e728e67",
+ "pack": "ind-sa-fw2",
+ "parts": 1,
+ "problems": [],
+ "records": {
+  "queue.jsonl": "506ee4298786d02ff81a83091ca99ed0d57d1012ec225555de732cf8ae4a713e",
+  "queue.jsonl.admission.json": "11e1ccfd6452491335251da7146b4230f6f6761df3193baa4ce8811a4cdc9ac9",
+  "queue.jsonl.request.json": "75fe3935a60d359048c4badfd5a3b978264d747af93a08757d24030ee733eead",
+  "verify_sample.json": "7d241e5c77c4185a72bf6a2868fff4a2c968be542e8537cf59f9aeacdbc6b0ee"
+ },
+ "run_id": "rh-e2e1-sa",
+ "script_commit": "0863fad3cb06bc3470e351cccea989c914912336",
+ "shard_checks": [
+  {
+   "docs": 20808,
+   "pack_id": "ind-sa-fw2",
+   "problems": [],
+   "shard_id": "ind-sa-fw2-train-000000",
+   "split": "train",
+   "tokens": 35254762
+  }
+ ],
+ "shards": 1,
+ "state": "verified",
+ "store": "corpus/shared"
+}

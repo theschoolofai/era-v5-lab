@@ -60,9 +60,30 @@ with the code and templates of its own version.
 | --- | --- | --- |
 | `b7c85f50` | `2a8c6005` (main, #1290) | `stageB`, `stageC`, `stageC_code_math` |
 | `e75f05fd` | `9ee33c07` (main, #1305) | `indic_spread_stageB`, `indic_spread_stageC`, `dryrun2/indic_stageB`, `dryrun2/indic_stageC` |
-| `7eebc085` | `99de7190` (branch of #1305, not on main) | `dryrun2/stageB`, `dryrun2/stageC` |
+| `7eebc085` | `99de7190` (a commit inside #1305, not on main; see below) | `dryrun2/stageB`, `dryrun2/stageC` |
 
 The slot definitions outside Indic are the same in all three.
+
+### Getting commit `99de7190` (checked 12 Dec)
+
+Manifest version `7eebc085` is not on main: the five main commits that touch the manifest hold versions `b7c85f50`,
+`e75f05fd`, `88bcc768`, `527dea02` and `60147e79`. It exists only at `99de7190`, a commit inside #1305, which was
+merged as one squashed commit. A clone of main does not contain it. The lab repository still serves it, by its full
+sha or through the pull request's ref:
+
+```
+git fetch https://github.com/theschoolofai/era-v5-lab.git 99de71900cefb49dd544738d92fc708f84810c22
+git archive FETCH_HEAD teams/10-post-training | tar -x -C TREE
+```
+
+or `git fetch upstream pull/1305/head`, of which `99de7190` is an ancestor. The first form was run in an empty
+repository and the manifest it gives has sha256 `7eebc085…`.
+
+This does not depend on the author's fork branch, which has moved on and can be deleted. It does depend on the lab
+repository on GitHub keeping `refs/pull/1305/head`, which it has kept since the merge; nothing on main holds the
+commit. If that ref goes, the 194 records that ran in `dryrun2/stageB` and `dryrun2/stageC` can no longer be
+re-scored against their own manifest version, because `rescore.py` stops on a record whose manifest version is not
+the tree's.
 
 ## How to repeat (CPU, Docker for code)
 
@@ -74,5 +95,13 @@ The slot definitions outside Indic are the same in all three.
    with the tree of its manifest version. It prints one JSON line per checker (counts, and every record whose
    recomputed verdict or reason differs) and one line with the file's records, ran and not run. Without `--exec`
    the code records are skipped and reported as skipped.
+
+## Tests (CPU)
+
+`python -m pytest teams/09-evaluation/results/r1_rescore_20261209/tests -q` runs 14 tests on made-up records and a
+made-up source file, with a stand-in checker: no network, no Docker, none of Team 10's code. They cover the counting
+in `rescore.py` (same, different, completion hash mismatch, no stored verdict, checker switched off, not run by
+label, another manifest version) and `fetch_sources.py` (a file whose sha256 differs from its pin is refused, which
+files are listed). They do not test Team 10's resolver or checkers.
 
 Source files, completions and the per-file output lines are not committed.

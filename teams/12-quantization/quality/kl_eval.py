@@ -16,7 +16,7 @@ scripts/quantize_eval.py (same --work directory and file names); a missing quant
 with the same rule as that script (output layer Q8_0; llama.cpp never quantizes the router).
 bf16 OLMoE needs ~14 GB: on a 16 GB Mac use --base-ngl 0 (CPU) or run the bf16 pass on a GPU box.
 """
-import argparse, csv, datetime, importlib.util, re, subprocess, sys, time, urllib.request
+import argparse, csv, datetime, hashlib, importlib.util, json, re, subprocess, sys, time, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -99,23 +99,30 @@ def main():
 
     work = Path(args.work).expanduser()
     name = args.model.split('/')[-1]
+    cache = quantize_eval.hub_cache(work, name, args.model, args.revision)
     gguf = lambda fmt: work / f'{name}-{fmt}.gguf'  # same names as scripts/quantize_eval.py
     base = gguf(args.base)
     if not base.exists():
         sys.exit(f'{base} not found: run scripts/quantize_eval.py first, or convert the model to {args.base} GGUF')
     runtime, machine = llama_version(args.llama_bin), quantize_eval.machine_string()
     logs = work / 'kl-logs'; logs.mkdir(exist_ok=True)
-    tag = f'{name}-{args.base}-{args.text}-c{args.ctx}-n{args.chunks}'
+    text = text_file(work, args.text)
+    reference = dict(base_sha256=cache['bf16_sha256'] if args.base == 'bf16' else quantize_eval.file_sha256(base),
+                     text_sha256=quantize_eval.file_sha256(text), runtime=runtime, ctx=args.ctx, chunks=args.chunks)
+    digest = hashlib.sha256(json.dumps(reference, sort_keys=True).encode()).hexdigest()[:16]
+    tag = f'{name}-{args.base}-{args.text}-c{args.ctx}-n{args.chunks}-{digest}'
     kld_base = work / f'{tag}.kld'
 
     # 1. base pass: saves the reference log-probabilities once; reused by every later run with the same tag
     base_ppl = None
     if not kld_base.exists():
+        pending = kld_base.with_name(kld_base.name + '.part')
         log, base_secs = perplexity(args, base, args.base_ngl,
-                            ['-f', str(text_file(work, args.text)), '--kl-divergence-base', str(kld_base)],
+                            ['-f', str(text), '--kl-divergence-base', str(pending)],
                             logs / f'{tag}.log')
         m = re.search(r'Final estimate: PPL = ([\d.]+) \+/- ([\d.]+)', log)
         if not m: sys.exit(f'no perplexity in {logs / (tag + ".log")}')
+        pending.replace(kld_base)  # only a successful, parseable reference is reusable
         base_ppl = (float(m.group(1)), float(m.group(2)))
         print(f'{args.base}: PPL {base_ppl[0]:.4f} +/- {base_ppl[1]:.4f}', flush=True)
 

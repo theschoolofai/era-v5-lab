@@ -81,3 +81,15 @@ def test_v2_ld005_misaligned_boundaries_internal_eos_and_wrong_index_types_fail(
     empty = tmp_path / "empty"
     empty.mkdir()
     assert code(empty) == 1
+
+
+def test_a_document_of_its_eos_alone_fails_and_one_id_then_eos_passes(tmp_path):
+    """The writer leaves an empty document out, so a document that is its EOS alone (an index step of 1) is refused. The near
+    miss, the shortest document it writes (one id, then the EOS), passes."""
+    alone, short = tmp_path / "alone", tmp_path / "short"
+    alone.mkdir()
+    short.mkdir()
+    assert code(make(alone, docs=((5, 6, 7), (), (8, 9)))) == 1
+    assert rs.check_shard(str(alone / "s-train-000000.bin"), D, V, EOS)[0] == [
+        "1 document(s) of one token, the EOS alone (the writer leaves an empty document out)"]
+    assert code(make(short, docs=((5, 6, 7), (4,), (8, 9)))) == 0

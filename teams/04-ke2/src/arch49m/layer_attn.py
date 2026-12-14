@@ -23,12 +23,19 @@ class DepthAttention(nn.Module):
         self.norm = RMSNorm(width, eps)
         self.scale = width ** -0.5
 
+    # The scores, the softmax and the mix run in fp32 outside autocast (#1959). Under bf16 autocast an einsum is a
+    # matmul that autocast casts back to bf16, so a .float() on its inputs would not keep the depth scores in fp32.
+    # Same pattern as Team 5's DepthMix (week2/arch_arms.py). With fp32 inputs and autocast off nothing changes.
     def weights(self, layer: int, states: list) -> torch.Tensor:
-        """[B, T, layer+1] softmax weights over states[0..layer]."""
+        """[B, T, layer+1] fp32 softmax weights over states[0..layer]."""
         s = torch.stack(states[: layer + 1])                                   # [L, B, T, W]
-        scores = torch.einsum("lbtw,w->lbt", self.norm(s), self.queries[layer].to(s.dtype)) * self.scale
-        return torch.softmax(scores.float(), dim=0).to(s.dtype).permute(1, 2, 0)
+        with torch.autocast(device_type=s.device.type, enabled=False):
+            scores = torch.einsum("lbtw,w->lbt", self.norm(s.float()), self.queries[layer].float()) * self.scale
+            return torch.softmax(scores, dim=0).permute(1, 2, 0)
 
     def mix(self, layer: int, states: list) -> torch.Tensor:
+        """The weighted sum of states[0..layer], in the states' dtype."""
+        s = torch.stack(states[: layer + 1])
         w = self.weights(layer, states)
-        return torch.einsum("btl,lbtw->btw", w, torch.stack(states[: layer + 1]))
+        with torch.autocast(device_type=s.device.type, enabled=False):
+            return torch.einsum("btl,lbtw->btw", w, s.float()).to(s.dtype)

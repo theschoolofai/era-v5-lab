@@ -13,6 +13,7 @@ import json
 import os
 import statistics
 import sys
+from bisect import bisect_right
 
 import yaml
 
@@ -112,9 +113,38 @@ class Run:
         return out
 
 
-def compute(run: Run, nodes: int, sim: bool, price_node_h: float = None):
+SAVE_ENDS = ("checkpoint.committed", "checkpoint.failed")
+ATTEMPT_ENDS = ("job.ended", "job.started", "train.started", "train.exit", "restore.done")
+
+
+def open_saves(run: Run, now: float) -> list:
+    """Saves that started and had neither committed nor failed by `now`, oldest first (CK-21, #1935).
+
+    In simple words: CK-01 is measured at train.step events. After the last step, the final save has no step after
+    it, so CK-01 stops rising, and when its upload hangs the events stop at checkpoint.started. A save is open from
+    its checkpoint.started until a checkpoint.committed or checkpoint.failed for the same step, or until the
+    attempt that ran it ends (job.ended, train.exit) or a new one starts (job.started, train.started,
+    restore.done): then the process that ran the save is gone. One pass over the events in time order."""
+    opened = {}
+    for e in sorted(run.ev, key=lambda e: e["t"]):
+        if e["t"] > now:
+            break
+        if e["event"] == "checkpoint.started":
+            opened[e["step"]] = e
+        elif e["event"] in SAVE_ENDS:
+            opened.pop(e.get("step"), None)
+        elif e["event"] in ATTEMPT_ENDS:
+            opened.clear()
+    return [{"step": s["step"], "reason": s.get("reason"), "job_id": s.get("job_id"), "started": s["time"],
+             "open_s": round(now - s["t"], 2)} for s in sorted(opened.values(), key=lambda s: s["t"])]
+
+
+def compute(run: Run, nodes: int, sim: bool, price_node_h: float = None, now: float = None):
     """Waste and risk are counted in node-hours (time on the GPU nodes); a cost column is added only when a price
-    is given at run time (the repo holds no price)."""
+    is given at run time (the repo holds no price).
+
+    `now` is the time the open-save check (CK-21) measures to: watch.py passes the clock, so a save that hangs
+    is seen while it hangs. Without it, the time of the last event (a report after the fact)."""
     m, detail = {}, {}
     I = run.interval_s
     commits = run.of("checkpoint.committed")
@@ -124,16 +154,16 @@ def compute(run: Run, nodes: int, sim: bool, price_node_h: float = None):
     stall = [c["stall_s"] + c.get("backpressure_s", 0) for c in commits]
 
     # --- checkpoint
+    # Work is at risk since the newest commit, restore or start before each step. Sorted once, then looked up: the main
+    # run sends a step event a minute for months, and watch.py does this every 30 s.
+    safe = sorted(e["t"] for e in commits + restores + run.of("train.started"))
     at_risk = 0.0
     for s in run.of("train.step"):
         if s.get("rank", 0) != 0:
             continue
-        base = [c["t"] for c in commits if c["t"] <= s["t"]] + [r["t"] for r in restores if r["t"] <= s["t"]]
-        start = run.last_before(s["t"], "train.started")
-        if start:
-            base.append(start["t"])
-        if base:
-            at_risk = max(at_risk, s["t"] - max(base))
+        i = bisect_right(safe, s["t"])
+        if i:
+            at_risk = max(at_risk, s["t"] - safe[i - 1])
     m["CK-01"] = at_risk / I
     m["CK-02"] = at_risk / 3600 * nodes
     seq, worst = 0, 0
@@ -158,12 +188,16 @@ def compute(run: Run, nodes: int, sim: bool, price_node_h: float = None):
     m["CK-18"] = len([e for e in run.all if e["event"] == "export.failed"])
     m["CK-19"] = sum(1 for r in restores if r.get("resharded"))
     m["CK-20"] = sum(1 for r in restores if not r.get("probe_recorded", True))
+    end = now if now is not None else max((e["t"] for e in run.all), default=None)
+    opened = open_saves(run, end) if end is not None else []
+    m["CK-21"] = max((o["open_s"] for o in opened), default=0.0) if run.of("checkpoint.started") else None
     detail["checkpoint"] = {"commits": len(commits), "failed": len(failed), "restores": len(restores),
                             "stall_s_mean": round(statistics.mean(stall), 4) if stall else None,
                             "stall_s_p95": round(sorted(stall)[int(0.95 * (len(stall) - 1))], 4) if stall else None,
                             "commit_latency_s_mean": round(statistics.mean(c["commit_latency_s"] for c in commits), 4)
                             if commits else None,
-                            "bytes_per_commit": commits[-1]["bytes"] if commits else None}
+                            "bytes_per_commit": commits[-1]["bytes"] if commits else None,
+                            "open_saves": opened}
 
     # --- queue
     res = [i["reschedule_s"] for i in incs if i["reschedule_s"] is not None]
@@ -369,7 +403,10 @@ def main():
     c = detail["checkpoint"]
     L += ["", "## Checkpoint", "", f"- committed: {c['commits']}, failed: {c['failed']}, restores: {c['restores']}",
           f"- stall per save: mean {c['stall_s_mean']} s, p95 {c['stall_s_p95']} s; "
-          f"commit latency mean {c['commit_latency_s_mean']} s; size {c['bytes_per_commit']} bytes (tiny model)", "",
+          f"commit latency mean {c['commit_latency_s_mean']} s; size {c['bytes_per_commit']} bytes (tiny model)"]
+    L += [f"- still open at the end of the events (CK-21): step {o['step']} ({o['reason']}, job {o['job_id']}), "
+          f"started {o['started']}, open {o['open_s']} s" for o in c["open_saves"]]
+    L += ["",
           "## All computed metrics", "", "| ID | Metric | Value | Unit | Severity |", "|---|---|---|---|---|"]
     for k, v in metrics_out.items():
         if v["computed"]:

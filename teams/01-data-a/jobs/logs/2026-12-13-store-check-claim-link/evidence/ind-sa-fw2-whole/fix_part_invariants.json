@@ -1,0 +1,68 @@
+{
+ "code_sha256": "ff7804bf03e675f067b972782e331fc68febecc8bfb08ca6eb6564e0f4b86bad",
+ "ok": true,
+ "parts": {
+  "train/ind-sa-fw2/part-000_00000.parquet": {
+   "dropped": {
+    "clean:DB-A4-001": 33,
+    "clean:DB-C1-013": 217,
+    "clean:DB-C3-004": 175,
+    "clean:DB-D4-009": 218,
+    "clean:DB-H3-001": 2
+   },
+   "dropped_total": 645,
+   "excluded": {},
+   "excluded_total": 0,
+   "problems": [],
+   "raw_link": "converter claim",
+   "rows_in": 21453,
+   "status": "PASS",
+   "upload": "ind-sa-fw2--data__san_Deva__train__000_00000.parquet",
+   "written_docs": 20808,
+   "written_tokens": 35254762
+  }
+ },
+ "problems": [],
+ "run": {
+  "drop_list_check": null,
+  "drop_list_sha256": null,
+  "expected_pins": {
+   "cleaner_config_sha256": "9694cc6269defc48b6fdf559fbc11745e431cf04ca5df5789dc7f89042bec6e3",
+   "cleaner_sha256": "caabce2574781dcaf3ddf14bbb0fa5c4d6429ae05706677be90279818c5a26f5",
+   "script_commit": "0863fad3cb06bc3470e351cccea989c914912336",
+   "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+  },
+  "files_hashed": true,
+  "mode": "store",
+  "pins": {
+   "cleaner_config_sha256": "9694cc6269defc48b6fdf559fbc11745e431cf04ca5df5789dc7f89042bec6e3",
+   "cleaner_sha256": "caabce2574781dcaf3ddf14bbb0fa5c4d6429ae05706677be90279818c5a26f5",
+   "cleaning_pipeline_sha256": "a2e2e7bf83b8b0ed222e7b25f3f00cdf0d46e50e61c3490573b897a4208acae1",
+   "f2": "not run by decision",
+   "f2_set_sha256": "",
+   "script_commit": "0863fad3cb06bc3470e351cccea989c914912336",
+   "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+  },
+  "queue_parts": 1,
+  "queue_sha256": "506ee4298786d02ff81a83091ca99ed0d57d1012ec225555de732cf8ae4a713e",
+  "uploads": 1
+ },
+ "tool": "part_invariants.py",
+ "totals": {
+  "dropped": {
+   "clean:DB-A4-001": 33,
+   "clean:DB-C1-013": 217,
+   "clean:DB-C3-004": 175,
+   "clean:DB-D4-009": 218,
+   "clean:DB-H3-001": 2
+  },
+  "excluded": {},
+  "parts": 1,
+  "parts_failed": 0,
+  "rows_in": 21453,
+  "rows_in_equals_written_plus_dropped_plus_excluded": true,
+  "shards": 1,
+  "written_docs": 20808,
+  "written_tokens": 35254762
+ }
+}

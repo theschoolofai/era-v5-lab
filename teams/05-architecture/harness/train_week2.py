@@ -5,6 +5,7 @@ import os
 
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 import argparse
+import collections
 import copy
 from contextlib import nullcontext
 import hashlib
@@ -15,9 +16,10 @@ from pathlib import Path
 import random
 import re
 import signal
+import statistics
 import sys
 import time
-from time import monotonic as checkpoint_clock
+from time import monotonic as checkpoint_clock, monotonic as event_clock
 from uuid import uuid4
 import numpy as np
 import torch
@@ -25,13 +27,18 @@ from week2.artifacts import Artifacts, TOKENIZER_RELEASES, sha256
 from week2.config import load, load_runtime, merge, validate
 from week2.data import DocumentWindows, BatchStream
 from week2.model import LanguageModel
-from week2.evaluation import evaluate, token_nll
+from week2.evaluation import NonfiniteHeldoutError, evaluate, token_nll
 from week2.optim import Optimizers, build_optimizer, describe, lr_scale, router_on_adamw, saved_router_optimizer, set_lr_scale
 from week2 import tst as tst_mod
 from week2.team7_checkpoints import CheckpointProgress, restored_rollback_events, write_native_checkpoint
 from week2.precommit import claim_for_start
 from week2.attempt import attempt_record, new_attempt_id
 from week2 import mixture_source
+
+
+# Seconds between two train.step events for Team 7 (#1871). Time, not a step count: a large model can need minutes per
+# step, and Team 7's watcher reads all events again on every poll, so fast steps must not flood it.
+STEP_EVENT_S = 60.0
 
 
 class JsonWriter:
@@ -106,17 +113,37 @@ def head_chunk_size(run, vocab, element_bytes=4):
     return chunk
 
 
-def scored_ntp_and_z(model, ids, targets, segments=None):
+def scored_ntp_and_z(model, ids, targets, segments=None, chunk=0):
     """Like scored_ntp_loss, plus z = log(sum(exp(logits))) per scored token (T4 test 1, #893).
 
     Returns the summed NLL, the summed z (for the mean-z log) and the summed z squared (the z-loss,
-    PaLM, Chowdhery et al. 2022), all over scored tokens only."""
+    PaLM, Chowdhery et al. 2022), all over scored tokens only.
+
+    chunk (run.head_chunk, #1889): as in scored_ntp_loss, at most `chunk` positions per head call, each recomputed in
+    the backward pass, with the KAS head's row dropout drawn once and passed to every chunk. 0 (the default) scores
+    the microbatch in one piece, exactly as before."""
     scored = targets != -100
     # Packed rows (#890) pass segments, as scored_ntp_loss does.
     hidden = model.hidden(ids, scored) if segments is None else model.hidden(ids, scored, segments)
-    logits = model.head(hidden[scored])
-    z = torch.logsumexp(logits.float(), dim=-1)
-    return token_nll(logits, targets[scored]).sum(), z.sum(), z.square().sum()
+    h, y = hidden[scored], targets[scored]
+    if not chunk or h.shape[0] <= chunk:
+        logits = model.head(h)
+        z = torch.logsumexp(logits.float(), dim=-1)
+        return token_nll(logits, y).sum(), z.sum(), z.square().sum()
+    from torch.utils.checkpoint import checkpoint
+
+    correction = model.head.dropped_correction() if hasattr(model.head, "dropped_correction") else None
+
+    def piece(a, b, c):
+        logits = model.head(a) if c is None else model.head(a, c)
+        z = torch.logsumexp(logits.float(), dim=-1)
+        return torch.stack((token_nll(logits, b).sum(), z.sum(), z.square().sum()))
+
+    total = None
+    for i in range(0, h.shape[0], chunk):
+        part = checkpoint(piece, h[i:i + chunk], y[i:i + chunk], correction, use_reentrant=False)
+        total = part if total is None else total + part
+    return total[0], total[1], total[2]
 
 
 # G7 exit-note detail is capped at 500 characters. Keep the complete G5 error
@@ -236,11 +263,56 @@ _evaluate_orig = evaluate
 
 def evaluate(*a, **k):  # execution-only (TSAI): release cached GPU memory before each evaluation
     torch.cuda.empty_cache()
-    return _evaluate_orig(*a, **k)
+    try:
+        return _evaluate_orig(*a, **k)
+    except NonfiniteHeldoutError as error:
+        # #1916: a retry trains to the same step on the same data, so hold the run as a NaN (78), not as a crash (1).
+        held = NonfiniteTrainingError(str(error))
+        held.cause = "nonfinite"       # the cause that Team 7's common/reasons.py lists
+        raise held from error
 
 
 class NonfiniteTrainingError(ValueError):
     pass
+
+
+class LossSpikeError(ValueError):
+    """#1873: the training loss stayed far above its recent median (LossSpikeGuard). Held like a NaN: no save,
+    exit 78, cause `loss_spike` (Team 7's common/reasons.py, alert H-24)."""
+
+    cause = "loss_spike"
+
+
+class LossSpikeGuard:
+    """Team 7's loss-spike guard (ADR 0001 section 6; support/simulation/trainer/train.py), for this trainer (#1873).
+
+    A step loss above `ratio` x the median of the last `window` normal losses, once half the window is filled, is a
+    spike step; `steps` spike steps in a row raise LossSpikeError. Spike losses never enter the window. A change of
+    `regime` (TST's bag loss and the token loss are on different scales) empties the window. `ratio` 0 turns it off.
+    The window is not saved in checkpoints: after a restart the guard arms again once half the window is filled."""
+
+    def __init__(self, ratio=1.5, steps=3, window=100):
+        self.ratio, self.steps = ratio, steps
+        self.window = collections.deque(maxlen=window)
+        self.run = 0
+        self.regime = None
+
+    def check(self, step, loss, regime=None):
+        if not self.ratio:
+            return
+        if regime != self.regime:
+            self.window.clear()
+            self.run, self.regime = 0, regime
+        if len(self.window) >= self.window.maxlen // 2:
+            median = statistics.median(self.window)
+            if loss > self.ratio * median:
+                self.run += 1
+                if self.run >= self.steps:
+                    raise LossSpikeError(f"loss {loss:.4f} > {self.ratio} x median {median:.4f} for {self.run} "
+                                         f"steps at step {step}")
+                return
+        self.run = 0
+        self.window.append(loss)
 
 
 def main():
@@ -362,6 +434,13 @@ def main():
         help="Smoke checks only: omit large checkpoint output",
     )
     p.add_argument("--checkpoint-store", help="Team 7 shared checkpoint root (directory or s3:// URI)")
+    p.add_argument(
+        "--spike-ratio", type=float, default=1.5,
+        help="With --checkpoint-store (#1873, Team 7's guard): hold (exit 78, cause loss_spike) when the training "
+             "loss stays above this x its recent median for --spike-steps steps; 0 turns the guard off",
+    )
+    p.add_argument("--spike-steps", type=int, default=3, help="Spike steps in a row that hold the run")
+    p.add_argument("--spike-window", type=int, default=100, help="Recent normal losses the median is taken over")
     p.add_argument(
         "--checkpoint-interval-s", type=float,
         help="Wall-clock interval between saves (defaults to INTERVAL_S or 600)",
@@ -490,6 +569,31 @@ def main():
             if error.name not in ("common", "common.heartbeat"):
                 raise
             p.error("V5_HEARTBEAT_FILE is set: add teams/07-infrastructure to PYTHONPATH (Team 7 heartbeat)")
+
+    def train_event(event, **fields):
+        """No-op unless V5_EVENTS_DIR is set and Team 7's common/events.py can be imported."""
+
+    if os.environ.get("V5_EVENTS_DIR"):
+        # Team 7's live alerts (metrics/watch.py) see this run through these events (#1871): CK-01 and CK-02 measure
+        # the time since the last commit at each train.step, CK-07 counts train.nonfinite.
+        try:
+            from common.events import emit
+        except ModuleNotFoundError as error:
+            if error.name not in ("common", "common.events"):
+                raise
+            print("V5_EVENTS_DIR is set, but teams/07-infrastructure is not on PYTHONPATH: no train.* events are "
+                  "sent, so Team 7's alerts cannot see this run", file=sys.stderr, flush=True)
+        else:
+            event_write_failed = False
+
+            def train_event(event, **fields):  # noqa: F811 - replaces the no-op above
+                nonlocal event_write_failed
+                try:
+                    emit(event, **fields)
+                except OSError as error:       # monitoring must not stop training, e.g. on a full disk
+                    if not event_write_failed:
+                        print(f"Team 7 event not written ({event}): {error}", file=sys.stderr, flush=True)
+                    event_write_failed = True
     started = time.perf_counter()
     if args.out.exists() and any(args.out.iterdir()):
         p.error("Use a fresh output directory")
@@ -614,6 +718,14 @@ def main():
         if mixture.pad_id() is not None and mixture.pad_id() != artifacts.pad_id:
             p.error(f"--mixture-config: the loader pads rows with id {mixture.pad_id()} but the trainer's artifacts use pad id {artifacts.pad_id}; "
                     "the non-padding token count would be wrong. Make the stage config's pad_id equal to the tokenizer's")
+        # The pad id alone passes another dictionary's table of the same size (#1926). The loader's table gives the
+        # training byte counts, the trainer's the model's bytes and the held-out bytes: they must be one table.
+        loader_table = mixture.byte_table()
+        if loader_table is not None:
+            problems = mixture_source.check_byte_table(loader_table, getattr(artifacts, "table_file_sha", None),
+                                                       artifacts.lengths)
+            if problems:
+                p.error("--mixture-config: " + "; ".join(problems))
         # Held-out guard (TSAI's review of #1006): the exact-document overlap check below reads a JSONL file and
         # cannot see shards, so a leak check that covers the loader's shards is required instead.
         if args.leak_check is None:
@@ -881,7 +993,8 @@ def main():
         "train_documents": None if train is None else train.document_count,
         "batch_source": (
             {"mixture_config": str(args.mixture_config), "config_sha256": mixture.identity(),
-             "shard_manifest_sha256": mixture.shard_manifest(), "leak_check": leak_record}
+             "shard_manifest_sha256": mixture.shard_manifest(), "leak_check": leak_record,
+             "byte_table": {k: v for k, v in (mixture.byte_table() or {}).items() if k != "byte_len"} or None}
             if mixture is not None else "train_data"
         ),
         "heldout_documents": val.document_count,
@@ -903,10 +1016,17 @@ def main():
         done = [ck for ck in exposure.prepared() if ck != skip and int(re.search(r":step(\d+)\.a\d+$", ck).group(1)) <= checkpointer.last_commit_step]
         if done:
             exposure.confirm(done[-1])
-    checkpoint_errors = (NonfiniteTrainingError,)
+    checkpoint_errors = (NonfiniteTrainingError, LossSpikeError)
+    # #1873: Team 7's loss-spike guard, in the main-run mode only (a Team 7 checkpoint store). Runs without a store,
+    # such as learning-rate sweeps that are allowed to diverge, are not stopped by it.
+    spike_guard = None
+    if args.checkpoint_store and args.spike_ratio:
+        if args.spike_ratio < 1 or args.spike_steps < 1 or args.spike_window < 2:
+            p.error("--spike-ratio must be 0 (off) or at least 1, --spike-steps at least 1, --spike-window at least 2")
+        spike_guard = LossSpikeGuard(args.spike_ratio, args.spike_steps, args.spike_window)
     if args.checkpoint_store:
         try:
-            from ckpt.ckpt import CheckpointError, Checkpointer
+            from ckpt.ckpt import CheckpointError, Checkpointer, NonFiniteError
             from common.reasons import EXIT_FATAL, EXIT_RETRY, write_exit_note
         except ModuleNotFoundError as error:
             if error.name not in ("ckpt", "ckpt.ckpt"):
@@ -914,6 +1034,9 @@ def main():
             p.error("Add teams/07-infrastructure to PYTHONPATH to use Team 7 checkpoints")
 
         checkpoint_errors += (CheckpointError,)
+        # #1872: a loader error (cap reached, share out of bounds) fails the same way on a retry, so it is held with
+        # an exit note (78) like a NaN, not left to exit 1, which Team 7's wrapper retries as a crash.
+        checkpoint_errors += mixture_source.loader_errors()
         probe_x, probe_y, _ = val.batch([0], device)
 
         @torch.no_grad()
@@ -947,7 +1070,8 @@ def main():
             write_exit_note(EXIT_FATAL, type(error).__name__, 0, str(error))
             raise SystemExit(EXIT_FATAL) from error
         optimizers = tuple(o for _, o in optimizer.named) if isinstance(optimizer, Optimizers) else optimizer
-        progress = CheckpointProgress(stream, identity_hash, run_id, allow_change=args.resume_allow_change)
+        progress = CheckpointProgress(stream, identity_hash, run_id, allow_change=args.resume_allow_change,
+                                      train_sha256=train_hash if mixture is None else None)
         manifest["team7_checkpoint"] = {
             "store": args.checkpoint_store,
             "run_id": run_id,
@@ -973,6 +1097,8 @@ def main():
     rollback_attempt_id = None
 
     def checkpoint_exit(code, cause, detail):
+        # A NaN found by the trainer or by Team 7's save: both are "nonfinite" in Team 7's common/reasons.py.
+        cause = {"NonfiniteTrainingError": "nonfinite", "NonFiniteError": "nonfinite"}.get(cause, cause)
         print(detail, file=sys.stderr)
         write_exit_note(code, cause, completed, detail)
         raise SystemExit(code)
@@ -1236,6 +1362,9 @@ def main():
         if watchdog is not None:
             watchdog.arm(completed)
         heartbeat()
+        if not args.prepare_only:
+            train_event("train.started", step=completed)
+        step_event_at = None
         initial_evaluation = not (study is not None and growth_stage['kind'] == 'dense'
                                   and study['payload']['protocol'].get('initial_dense_evaluation') is False)
         if not rows and not args.prepare_only and initial_evaluation:
@@ -1333,6 +1462,7 @@ def main():
             sample_expert_load = args.expert_load_every and step % args.expert_load_every == 0
             if sample_expert_load:
                 model.start_expert_load()
+                model.start_activation_stats()  # Team 8 dashboard (M6): same steps as the routing picks
             sample_drift = args.router_drift_every and step % args.router_drift_every == 0
             drift_before = model.start_router_drift() if sample_drift else None
             micro = cfg["run"]["micro_batch_size"]
@@ -1354,7 +1484,7 @@ def main():
                     if tst_on:
                         ntp = tst_mod.tst_loss(model, tx, ty, cfg["run"]["tst_bag"]) / max(bag_count, 1)
                     elif model.mtp_head is None and z_weight is not None:
-                        nll_sum, z_sum, z2_sum = scored_ntp_and_z(model, tx, ty, segments)
+                        nll_sum, z_sum, z2_sum = scored_ntp_and_z(model, tx, ty, segments, head_chunk)
                         ntp = nll_sum / count
                         z_value += float(z_sum.detach()) / count
                         if z_weight:
@@ -1417,6 +1547,9 @@ def main():
             )
             if args.consolidate_step_checks:
                 total, ntp_value, mtp_value = checked_step_losses(micro_losses, norm, model)
+            if spike_guard is not None:
+                # #1873: the guard reads this step's loss, already on the host, before the update and any save.
+                spike_guard.check(step, ntp_value, regime="tst" if tst_on else "tokens")
             # TSAI recipe (21 Nov): WSD scales both optimizers' peak rates; constant leaves them unchanged.
             scale = lr_scale(step, cfg["run"]["steps"], cfg["optim"])
             set_lr_scale(optimizer, scale)
@@ -1447,6 +1580,12 @@ def main():
             if watchdog is not None:
                 watchdog.arm(completed)
             heartbeat()
+            event_now = event_clock()
+            if step_event_at is None or event_now - step_event_at >= STEP_EVENT_S:
+                # Both values are already on the CPU, so this adds no device sync.
+                train_event("train.step", step=step, loss=ntp_value, step_s=ms / 1000,
+                            first_after_start=step_event_at is None)
+                step_event_at = event_now
             row = {
                 "step": step,
                 "train/ce_loss": ntp_value,
@@ -1462,6 +1601,8 @@ def main():
                 "train/input_positions": x.numel(),
                 "train/utf8_bytes": int(lengths.sum()),
                 "perf/step_ms": ms,
+                # Team 8 dashboard (M6): the wait for this step's batch, on every row (it was only in growth rows).
+                "perf/batch_fetch_ms": batch_fetch_ms,
                 "tokens_per_second": x.numel() / (ms / 1000),
                 "gpu_alloc_gb": (
                     torch.cuda.memory_allocated() / 1024**3
@@ -1480,7 +1621,6 @@ def main():
                 row.update({
                     "perf/optimizer_ms": optimizer_ms,
                     "perf/optimizer_fraction": optimizer_ms / ms if ms else 0.0,
-                    "perf/batch_fetch_ms": batch_fetch_ms,
                     "perf/useful_tokens_per_second": count / (ms / 1000),
                     "train/stage_scored_tokens": tokens,
                     "train/cumulative_scored_tokens": growth_lineage.get("source_cumulative_tokens", 0) + tokens,
@@ -1490,6 +1630,10 @@ def main():
                 eos_targets = int((y == train.eos_id).sum())
                 row.update({"train/eos_targets": eos_targets,
                             "train/content_tokens": count - eos_targets})
+            if mixture is not None:
+                # Team 8's per-step composition keys (indic_share, lane shares, data position) for this step's batch,
+                # from Team 6's loader: their private panels 35 to 37 and the indic_share alarm read them.
+                row.update(mixture.composition_row())
             if growth_stage is not None:
                 row["route_sampling_active"] = model.route_sampling_active(step, cfg["model"]["moe"].get("route_sample_steps") or 0)
             attn_scores = model.attention_max_scores()
@@ -1502,6 +1646,9 @@ def main():
                 row["train/z_loss"] = z_loss_value
             if sample_expert_load:
                 row["expert_load"] = model.finish_expert_load()
+                for i, (peak, rms) in enumerate(model.finish_activation_stats()):
+                    row[f"act/absmax_layer_{i}"] = peak
+                    row[f"act/rms_layer_{i}"] = rms
                 families=[]
                 for layer, block in enumerate(model.blocks):
                     stats=getattr(block.moe, "_growth_family_stats", None)
@@ -1531,7 +1678,8 @@ def main():
             log(row)
             if stop_signal is not None:
                 break
-            if checkpoint_deadline is not None and step < steps and checkpoint_clock() >= checkpoint_deadline:
+            spiking = spike_guard is not None and spike_guard.run > 0   # #1873: never save in the middle of a spike
+            if checkpoint_deadline is not None and step < steps and not spiking and checkpoint_clock() >= checkpoint_deadline:
                 save_committed("interval")
                 checkpoint_deadline = checkpoint_clock() + args.checkpoint_interval_s
         if watchdog is not None:
@@ -1554,7 +1702,10 @@ def main():
         if external is not None:
             external.flush()
         if checkpointer is not None:
-            if completed and completed not in (last_requested_step, restored_step):
+            # #1873: a stop signal in the middle of a spike saves nothing (ADR 0001 section 6). The run restarts from the
+            # last commit, before the spike.
+            unsaved = stop_signal is not None and spike_guard is not None and spike_guard.run > 0
+            if completed and completed not in (last_requested_step, restored_step) and not unsaved:
                 requested = save_committed("signal" if stop_signal else "final")
             else:
                 requested = True
@@ -1567,7 +1718,11 @@ def main():
                 checkpoint_exit(EXIT_FATAL, "FencedError", "A newer attempt owns the checkpoint run")
             if stop_signal is not None:
                 cause = "saved_and_stopped" if requested and committed else "crash"
-                checkpoint_exit(EXIT_RETRY, cause, f"Stopped on {stop_signal} after step {completed}")
+                detail = f"Stopped on {stop_signal} after step {completed}"
+                if unsaved:
+                    detail += (f", in a loss spike, so that step is not saved; last committed step: "
+                               f"{checkpointer.last_commit_step}")
+                checkpoint_exit(EXIT_RETRY, cause, detail)
             if not requested or not committed or (
                 completed == 0 and last_requested_step != 0 and restored_step != 0
             ):
@@ -1640,6 +1795,18 @@ def main():
             encoding="utf8",
         )
     except checkpoint_errors as error:
+        if isinstance(error, NonfiniteTrainingError):
+            # Team 8's non_finite stop alarm reads loss_ntp as the string "nan" from the metrics rows (alarms.py
+            # _to_float). The failed step never reached its row, so write one now, before the exit: the step that
+            # failed is the one after the last completed step, and the cause is the error's text.
+            try:
+                log({"step": completed + 1, "loss_ntp": "nan", "loss": "nan", "nonfinite_cause": str(error)[:400]})
+                writer.flush()
+            except Exception:  # noqa: BLE001 - best effort; the exit note below carries the cause either way
+                pass
+            train_event("train.nonfinite", step=completed + 1)   # the step after the last completed one failed
+        elif isinstance(error, NonFiniteError):
+            train_event("train.nonfinite", step=completed)       # Team 7's save of this completed step found it
         if exposure is not None:
             try:
                 reconcile_exposure()       # a commit that did complete counts; one that did not stays out (V8-PK-003)
@@ -1648,7 +1815,7 @@ def main():
             exposure.fail_quietly(error)   # V7-PK-004: an open hold is charged, the lineage returns to the last checkpoint
         if checkpointer is None:
             raise
-        checkpoint_exit(EXIT_FATAL, type(error).__name__, str(error))
+        checkpoint_exit(EXIT_FATAL, getattr(error, "cause", type(error).__name__), str(error))
     except BaseException as error:
         if exposure is not None:
             try:
