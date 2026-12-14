@@ -9,6 +9,7 @@ import hashlib
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 MANIFEST = "teams/10-post-training/eval/effort_manifest_v3_proposed.json"
@@ -45,20 +46,33 @@ def needed(records_dir: Path, trees: list[Path]) -> dict[tuple[str, str], tuple[
     return out
 
 
-def main() -> int:
-    records_dir, dest, trees = Path(sys.argv[1]), Path(sys.argv[2]), [Path(t) for t in sys.argv[3:]]
+def curl(link: str, out: Path) -> None:
+    subprocess.run(["curl", "-sSfL", "--retry", "3", "-o", str(out), link], check=False)
+
+
+def fetch(jobs: dict[tuple[str, str], tuple[str, str]], dest: Path, download: Callable[[str, Path], None] = curl) -> int:
+    """Download each file that is missing or differs from its pin, print one line per file, return how many are bad.
+
+    A file is bad when, after the download, it is missing or its sha256 is not the pinned one.
+    """
     bad = 0
-    for (source, file), (want, link) in sorted(needed(records_dir, trees).items()):
+    for (source, file), (want, link) in sorted(jobs.items()):
         out = dest / source / file
         out.parent.mkdir(parents=True, exist_ok=True)
         if not out.is_file() or hashlib.sha256(out.read_bytes()).hexdigest() != want:
-            subprocess.run(["curl", "-sSfL", "--retry", "3", "-o", str(out), link], check=False)
+            download(link, out)
         ok = out.is_file() and hashlib.sha256(out.read_bytes()).hexdigest() == want
         bad += not ok
         print("ok " if ok else "BAD", source, file, out.stat().st_size if out.is_file() else 0, flush=True)
+    return bad
+
+
+def main(argv: list[str]) -> int:
+    records_dir, dest, trees = Path(argv[0]), Path(argv[1]), [Path(t) for t in argv[2:]]
+    bad = fetch(needed(records_dir, trees), dest)
     print("bad", bad)
     return 1 if bad else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

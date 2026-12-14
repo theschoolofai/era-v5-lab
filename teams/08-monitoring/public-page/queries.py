@@ -142,7 +142,18 @@ JOB_EVENTS = ("SELECT event, event_time, detail FROM run_events FINAL WHERE run_
               "('job.started', 'job.ended', 'job.requeued', 'job.held') "
               "ORDER BY event_time ASC NULLS LAST, event_key")
 
+# M5: the time of the newest training row, so the page can tell a paused run from a live one (Unix ms, UTC).
+LAST_STEP_TIME = ("SELECT if(count() > 0, toUnixTimestamp64Milli(max(time)), NULL) AS last_step_ms FROM metrics_raw "
+                  "WHERE run_id = {run:String} AND name = 'loss_ntp' AND step > 0 AND value IS NOT NULL")
+
+# M5: steps where a loss-spike alarm was recorded, drawn as markers on the training loss chart.
+LOSS_SPIKES = ("SELECT DISTINCT step FROM run_events FINAL WHERE run_id = {run:String} AND kind = 'alarm' "
+               "AND event = 'alarm.spike_score' AND JSONExtractString(detail, 'metric') = 'loss_ntp' "
+               "AND step IS NOT NULL ORDER BY step")
+
 QUERIES = {
+    'last_step_time': LAST_STEP_TIME,
+    'loss_spikes': LOSS_SPIKES,
     'job_events': JOB_EVENTS,
     'tile_bpb': TILE_BPB,
     'tile_tokens': TILE_TOKENS,

@@ -56,6 +56,14 @@ in the background:
 **C. On a stop signal** (preemption, spot notice, health drain, time limit): the trainer finishes its step, saves
 (B), waits for the commit, exits **75**; Slurm restarts it and it continues at A.
 
+`wait()` blocks until the newest save is committed, unless one of its store calls has not returned for
+`upload_timeout_s` (300 s). Then the save is `checkpoint.failed` (`UploadTimeout`), `wait()` returns `False`, and that
+upload can no longer move `latest.json` (#1935). The store calls run on daemon threads, so a call that never returns
+does not keep the process alive after the trainer exits. A long upload whose calls keep returning is still waited for.
+`save()` waits for the previous upload by the same rule. When it gives that upload up, every rank skips the new save
+(`checkpoint.failed`, cause `previous_upload_stuck`) and `save()` returns `False`, so a final save exits 75. A skipped
+interval save lets training go on, and the next save starts a new upload.
+
 **D. Around the run**
 
 | When | What | Command / function |
@@ -224,6 +232,9 @@ after `--max-restarts` crashes (default 10) and after `--max-stops` exits 75 (de
 time-limit path, so it has its own larger limit). A stop signal (SIGTERM, or Ctrl-C passed on as SIGTERM) is
 passed to the trainer and no new trainer starts after it. It logs one JSON line per attempt (`--log`, and
 `supervisor.*` events).
+Team 05's `train_week2.py` refuses the same command on a restart (a full `--out`, or `--checkpoint-at-start` after a
+commit). With `--week2-out-root DIR` the supervisor gives each attempt the start option the store calls for and a new
+`--out`, as `slurm/mainrun.sbatch` does (#1944; runbook section 4; tests `test_supervisor_week2.py`).
 Proof: `jobs/restart_test/` (SIGKILL on CPU, equal loss), result in `results/restart_cpu.txt`.
 
 ```bash
@@ -295,7 +306,7 @@ old branch stays, so the run can be replayed exactly later. You can also restart
 | `ckpt.py` | the `Checkpointer` (save, background upload and commit, restore with all checks), `run_retention`, `export_safetensors`, and a small CLI |
 | `candidates.py` | the one rule for which committed checkpoints a restart may try (`pick_candidates`), no torch. `Checkpointer.candidates()` restores with it and `queue/job_queue.py start-mode` chooses fresh or resume with it, so the two cannot disagree |
 | `store.py` | one interface, two stores: `LocalStore` (a folder) and `S3Store` (boto3: multipart above 64 MB, retries, SHA256 checksums). `open_store("s3://…")` picks S3 |
-| `supervisor.py` | restarts a killed or saved-and-stopped trainer from its last COMPLETE checkpoint, with crash, 75 and crash-loop limits; logs every attempt. Tests: `test_supervisor.py` |
+| `supervisor.py` | restarts a killed or saved-and-stopped trainer from its last COMPLETE checkpoint, with crash, 75 and crash-loop limits; logs every attempt; with `--week2-out-root`, the start option and a new `--out` for Team 05's trainer. Tests: `test_supervisor.py`, `test_supervisor_week2.py` |
 | `loader_contract.py` | the test Teams 01/02's real data loader must pass: `state_dict` (**one global ledger offset, the same on every rank**), `load_state_dict`, `next_batch_id`, `add_skip`, and a resume at another world size |
 In `support/` (optional): `tests/test_ckpt.py` (tests T1–T13, below), `tools/bench_save.py` (measures the real
 stall on a GPU: GPU-to-host copy speed, sync and async save), and `simulation/trainer/train.py`, a tiny trainer
@@ -353,6 +364,7 @@ tests skip without 2 CUDA GPUs; their run on 2 GPUs is in `results/r3_checkpoint
 | T40 | step 2's upload fails, step 4's commits, then `wait()`; later step 8 fails | `True` with `earlier_failed` and a `checkpoint.earlier_failed` event (the newest save decides, from rank 0); `False` when the newest save failed |
 | T41 | torch raises `KeyError` loading optimizer state (torch before 2.14, a never-updated parameter) | `StrictLoadError` (78), not a crash the supervisor retries |
 | T42 | every committed checkpoint is damaged | `CheckpointError` text names the last cause (step and error), visible without `V5_EVENTS_DIR` |
+| `test_ckpt_upload_deadline.py` | a store call of step 4's upload never returns; the same with step 4's `latest.json` write; slow uploads, each under `upload_timeout_s`; a process that exits after `wait()` gave up; a final save of step 6 behind step 4's stuck or slow upload; a process whose final save sits behind a stuck upload | `wait()` returns `False` after `upload_timeout_s` with `checkpoint.failed` (`UploadTimeout`); the upload that ends later does not commit and does not hold step 6's save; an already sent `latest.json` write is named in the event; slow uploads still commit; the process exits 75; behind a stuck upload, `save()` returns `False` in time (`UploadTimeout` for step 4, `previous_upload_stuck` for step 6), nothing commits and step 8's save does; behind a slow upload, both commit; that process exits 75; the stuck step is reported once, also after its upload ends; a `wait()` after a give-up returns `False` at once |
 
 Run them from `teams/07-infrastructure`:
 
@@ -381,7 +393,7 @@ Result today: all pass on the folder store and against the S3 emulator.
 
 ## 11. Metrics to watch
 
-Full list with LOW / MEDIUM / HIGH thresholds: CK-01 … CK-20 in
+Full list with LOW / MEDIUM / HIGH thresholds: CK-01 … CK-21 in
 [metrics_catalog.md](../support/docs/metrics_catalog.md). These page someone immediately (HIGH):
 
 | ID | Metric | HIGH when | What to do |
@@ -395,6 +407,7 @@ Full list with LOW / MEDIUM / HIGH thresholds: CK-01 … CK-20 in
 | CK-08 | save stall | ≥ 5% of interval | Team 06: GPU-to-host copy too slow |
 | CK-13 | restore time | ≥ 30 min | S3 throughput or checkpoint size |
 | CK-15 | protected checkpoint missing | any | check retention and replication |
+| CK-21 | a save started, not committed or failed | ≥ 1200 s | the save hangs (after the last step, the final save): check the store; if the job does not end, `scancel` and submit again |
 
 ---
 

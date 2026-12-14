@@ -1,0 +1,11 @@
+# Each marked test called directly (pytest's xfail summary does not show the message), on main 0863fad3
+
+AssertionError: {'ind-te-fw2 numbers': 'raised ValueError:[275 chars]pty'} != {}
++ {}
+- {'ind-te-fw2 letters': 'raised ValueError: max() iterable argument is empty',
+-  'ind-te-fw2 numbers': 'raised ValueError: max() iterable argument is empty',
+-  'ind-te-sangraha-s letters': 'raised ValueError: max() iterable argument is '
+-                               'empty',
+-  'ind-te-sangraha-s numbers': 'raised ValueError: max() iterable argument is '
+-                               'empty'} : clean() raised on 4 of 4 documents of 200 or more words, none over 2 characters (DB-D4-012's max() over an empty list); the clean job fails the whole part
+AssertionError: unexpectedly None : clean() on a Go file with 1,500 blank lines after `package main` was still running after 30 s (DA-E1-001's ^\s*...\s* backtracks over the run; the control took 0.2 s)

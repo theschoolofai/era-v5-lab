@@ -1,0 +1,40 @@
+{
+ "parts": 30,
+ "queue": 30,
+ "wall_s": 300,
+ "rows_in": 44,
+ "rows_kept": 44,
+ "tokens": 7991,
+ "shards": 30,
+ "source_bytes": 71999,
+ "sub_bytes": 71999,
+ "store_objects": 271,
+ "store_gb": 0.0,
+ "store_by_kind_gb": {
+  "bin": 0.0,
+  "parquet": 0.0,
+  "md": 0.0,
+  "idx.npy": 0.0,
+  "json": 0.0
+ },
+ "stages": {
+  "worker": {
+   "processes": 0,
+   "cpu_s": 2,
+   "stage_wall_s": 0,
+   "peak_mb": 33
+  },
+  "shards": {
+   "processes": 30,
+   "cpu_s": 144,
+   "stage_wall_s": 200,
+   "peak_mb": 822
+  }
+ },
+ "download_mb": 741,
+ "download_peak_mb_s": 8.0,
+ "disk_used_rise_gb": 3.3,
+ "work_root_peak_gb": 0.0,
+ "note": "part and clean processes of a few KB mostly end between two 5-second samples: only the shards stage is measured by pidstat",
+ "note_download": "the two runs overlapped for C's 300 s: each run's net.txt and disk rise include the other's traffic and files"
+}

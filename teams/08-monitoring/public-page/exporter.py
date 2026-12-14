@@ -208,6 +208,13 @@ def build_data(run, label, query=read_query, sample_preview=False, rehearsal_com
               'composition': {'title': TITLES['composition'], 'description': approved[TITLES['composition']],
                               'rows': composition, 'source': 'Team 01 rehearsal, not this run' if rehearsal_composition else None}}
     result['run'].update(run_details(query(QUERIES['job_events'], run)))
+    last = (query(QUERIES['last_step_time'], run) or [{}])[0].get('last_step_ms')
+    if last is not None:   # M5: the page shows "Paused" when this is older than its limit
+        stamp = dt.datetime.fromtimestamp(int(last) / 1000, dt.timezone.utc)
+        result['run']['last_step_time'] = stamp.strftime('%Y-%m-%dT%H:%M:%SZ')
+    # M5: loss-spike alarms as markers on the training loss chart.
+    charts['training_loss']['markers'] = sorted({int(row['step']) for row in query(QUERIES['loss_spikes'], run)
+                                                 if row.get('step') is not None})
     if sample_preview:
         result['run']['illustrative'] = {'status': 'Finished', 'elapsed': '1 h 01 m', 'started': '4 Dec, 10:30'}
     validate_public(result)

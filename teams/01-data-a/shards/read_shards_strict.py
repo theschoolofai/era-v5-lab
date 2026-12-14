@@ -5,7 +5,8 @@
 A folder with no shard is an error. Per shard (<name>.bin with <name>.idx.npy and <name>.json): magic 20261025, version 2, header token count equal to the
 file length, dictionary sha256 in header slots 3 to 10 equal to the pin and to the manifest, every id below the dictionary size (V, not the padded width: ids
 V to V+96 exist only as padding of the head), one EOS per document, last token EOS, idx has documents + 1 offsets that start at 0, end at the token count and
-rise, payload and index sha256 equal to the manifest. Prints one JSON line per shard and a summary; the exit code is 0 only when every shard passes.
+rise by 2 or more (the writer leaves an empty document out, so none is its EOS alone), payload and index sha256 equal to the manifest.
+Prints one JSON line per shard and a summary; the exit code is 0 only when every shard passes.
 """
 import argparse
 import glob
@@ -71,6 +72,8 @@ def check_shard(bin_path, dictionary, vocab, eos):
         elif n and not bool((np.asarray(tok[idx[1:] - 1]) == eos).all()):
             # every document ends exactly at its EOS, and with one EOS per document there is none inside a document
             problems.append("a document boundary in idx does not end on EOS (misaligned index or an EOS inside a document)")
+        elif n and bool((np.diff(idx) == 1).any()):  # the writer leaves an empty document out: none may be its EOS alone
+            problems.append(f"{int((np.diff(idx) == 1).sum()):,} document(s) of one token, the EOS alone (the writer leaves an empty document out)")
     man = base + ".json"
     if not os.path.isfile(man):
         problems.append("no manifest json")

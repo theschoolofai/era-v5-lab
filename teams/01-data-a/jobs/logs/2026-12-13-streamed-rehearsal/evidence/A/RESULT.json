@@ -1,0 +1,25 @@
+{
+ "authority_digest": "8a4ac41a24b82ff7f72c3155c8fdcc0873e8b449e92a6a08e5f8a362dd8dc76b",
+ "done_markers": 0,
+ "done_markers_summary": {},
+ "files": [],
+ "marker_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "pack": "ind-hi-fw2",
+ "parts": 1,
+ "problems": [
+  "0 done markers for 1 parts",
+  "no shard written"
+ ],
+ "records": {
+  "queue.jsonl": "5b680d6dec57d99fe807fb4d36636e1fa130228475c13315f557c4a553a2e023",
+  "queue.jsonl.admission.json": "b343cd37d7e2d82fbd713e4ea4205d92ccbe2d5e2b3d6a1035c1df63616dd924",
+  "queue.jsonl.request.json": "3b7bd7346e0c58596e84886f0fcb345d36e2c6c80f278f2b2b9b5f1f943ac8d6",
+  "verify_sample.json": "76e6ba3c5a07fe46fb5cf441cb1b218f4bce601d7ae6f6cf65dc8310cfab9808"
+ },
+ "run_id": "rh-A-hi-whole",
+ "script_commit": "0863fad3cb06bc3470e351cccea989c914912336",
+ "shard_checks": [],
+ "shards": 0,
+ "state": "verification_failed",
+ "store": "corpus/shared"
+}

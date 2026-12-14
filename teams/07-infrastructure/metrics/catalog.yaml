@@ -96,6 +96,13 @@ metrics:
    low: 1, medium: null, high: null, sim: true, owner: "07",
    why: "First restore on new hardware cannot compare probe bits yet.",
    action: "Record the probe on the new class at the next save."}
+- {id: CK-21, area: checkpoint, name: "Save started, not committed or failed (oldest open save)", unit: s,
+   direction: above, low: null, medium: 600, high: 1200, sim: true, owner: "07",
+   why: "A save that hangs protects nothing, and after the last step CK-01 no longer rises. A hung final save
+     keeps the main run's nodes with no time limit, and no other event says why (#1935).",
+   action: "Read the end of the job log: the save that started, and any stack dump. Check the store (S3 errors, or
+     whether /shared/ckpt answers). If the job does not end, scancel it and submit it again with the same RUN_ID:
+     it restores from the last commit."}
 
 # ------------------------------------------------------------------ queue / scheduler: no idle paid GPUs
 - {id: Q-01, area: queue, name: Main run not running (pending time), unit: s, direction: above,

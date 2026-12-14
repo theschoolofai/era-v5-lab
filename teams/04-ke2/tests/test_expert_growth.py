@@ -705,3 +705,201 @@ def test_symmetry_broken_is_not_claimed_when_the_growth_factor_is_below_top_k():
     assert report["step0"]["growth_factor"] == 2 and routing["fraction_topk_within_one_parent"]["after_training"] == 0.0
     assert routing["groups_with_distinct_routing_among_copies"]["after_training"] == 0
     assert routing["symmetry_broken"] is False
+
+
+@pytest.mark.parametrize("key,shape", [
+    ("shared.gate.weight", (4, 4)),
+    ("shared.up.weight", (4, 4)),
+    ("shared.down.weight", (4, 4)),
+    ("shared_norm.weight", (4,)),
+])
+def test_discover_preserves_nonexpert_roles_with_colliding_dimensions(key, shape):
+    state = fake_state(old=4, d=4, h=4, blocks=1, extra=True)
+    name = "blocks.0.moe." + key
+    state[name] = torch.randn(shape)
+    before = state[name].clone()
+    plan = eg.make_plan(state, old=4, new=16)
+    grown = eg.expand_model_state(state, plan)
+    assert name not in plan.grown_keys()
+    assert grown[name].shape == before.shape
+    assert torch.equal(grown[name], before)
+    assert torch.equal(state[name], before)
+    assert grown["blocks.0.moe.router.expert_bias"].shape == (16,)
+
+
+@pytest.mark.parametrize("key", ["router.expert_bias", "router_bias", "router.gate.bias", "router.logit_bias", "router._ema_usage"])
+def test_discover_row_copies_explicit_router_state(key):
+    state = fake_state(blocks=1)
+    name = "blocks.0.moe." + key
+    state[name] = torch.arange(4, dtype=torch.float32)
+    plan = eg.make_plan(state, old=4, new=16)
+    grown = eg.expand_model_state(state, plan)
+    assert plan.layers[0].extra == (name,)
+    assert torch.equal(grown[name], state[name][list(plan.parent)])
+    assert grown[name].data_ptr() != state[name].data_ptr()
+
+
+@pytest.mark.parametrize("key", ["router.expert_bias", "router_bias", "router.gate.bias", "router.logit_bias", "router._ema_usage"])
+@pytest.mark.parametrize("shape", [(5,), (4, 1)])
+def test_discover_refuses_malformed_explicit_router_state(key, shape):
+    state = fake_state(blocks=1)
+    state["blocks.0.moe." + key] = torch.zeros(shape)
+    with pytest.raises(ValueError, match="per-expert router state.*expected shape"):
+        eg.make_plan(state, old=4, new=16)
+
+
+@pytest.mark.parametrize("key", ["router.running_load", "experts.activation_counts"])
+def test_discover_refuses_unclassified_per_expert_state(key):
+    state = fake_state(blocks=1)
+    state["blocks.0.moe." + key] = torch.zeros(4)
+    with pytest.raises(ValueError, match="unclassified per-expert state"):
+        eg.make_plan(state, old=4, new=16)
+
+
+def test_grow_preserves_shared_weights_and_momentum_when_dimensions_collide(monkeypatch):
+    original_moe = toy_moe.MoE
+
+    class SharedMoE(original_moe):
+        def __init__(self, cfg):
+            super().__init__(cfg)
+            self.shared = torch.nn.Linear(cfg.d_model, cfg.d_model, bias=False)
+            self.shared_norm = torch.nn.LayerNorm(cfg.d_model, bias=False)
+
+        def forward(self, x):
+            return super().forward(x) + self.shared(self.shared_norm(x))
+
+    monkeypatch.setattr(toy_moe, "MoE", SharedMoE)
+    root, _ = source.resolve_source(None)
+    groups_mod, optim_mod = source.load_optim(root)
+    torch.manual_seed(1234)
+    cfg = small_cfg(n_experts=4, d_model=4, hidden=4, n_blocks=1, batch=2, seq=4)
+    parent = ToyMoE(cfg)
+    opt = optim_mod.build_optimizers(groups_mod.build_groups(parent), optimizer_config())
+    batch = make_batches(cfg, n=1, seed=1235)[0]
+    train_step(parent, opt, batch)
+    before = {name: value.clone() for name, value in parent.state_dict().items()}
+    parent_shared = dict(parent.named_parameters())["blocks.0.moe.shared.weight"]
+    assert dict(opt.named)["muon"].state[parent_shared]["buf"].numel() == 16
+    grown = eg.grow(parent, opt, lambda n: ToyMoE(replace(cfg, n_experts=n)),
+                    optimizer_config(), new=16, groups_mod=groups_mod, optim_mod=optim_mod)
+    assert grown.report["pass"], grown.report
+    for name in ("blocks.0.moe.shared.weight", "blocks.0.moe.shared_norm.weight"):
+        assert name not in grown.plan.grown_keys()
+        assert torch.equal(grown.model.state_dict()[name], before[name])
+    assert grown.report["checks"]["untouched_state"]["pass"]
+    assert grown.report["checks"]["expert_momentum"]["pass"]
+    train_step(grown.model, grown.optimizers, batch)
+    assert all(torch.equal(parent.state_dict()[name], value) for name, value in before.items())
+
+
+
+def test_grow_accepts_team5_direct_stacks_with_shared_experts(monkeypatch):
+    path = Path(__file__).resolve().parents[2] / "05-architecture/production/router_mtp.py"
+    spec = importlib.util.spec_from_file_location("t05_native_growth_compat", path)
+    r3 = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = r3
+    spec.loader.exec_module(r3)
+
+    class NativeMoE(r3.MoEBlock):
+        def __init__(self, cfg):
+            super().__init__(r3.R3Config(n_expert=cfg.n_experts, n_shared=1, top_k=cfg.top_k,
+                bias_gamma=0.001, vocab_size=cfg.vocab, d_model=cfg.d_model,
+                d_ff=cfg.hidden, seq_len=cfg.seq))
+
+        def forward(self, x):
+            return super().forward(x, torch.ones(x.shape[:-1], dtype=torch.bool, device=x.device))
+
+    monkeypatch.setattr(toy_moe, "MoE", NativeMoE)
+    root, _ = source.resolve_source(None)
+    groups_mod, optim_mod = source.load_optim(root)
+    torch.manual_seed(1234)
+    cfg = small_cfg(n_experts=4, d_model=4, hidden=4, n_blocks=1, batch=2, seq=4)
+    parent = ToyMoE(cfg)
+    opt = optim_mod.build_optimizers(groups_mod.build_groups(parent), optimizer_config())
+    batch = make_batches(cfg, n=1, seed=1235)[0]
+    train_step(parent, opt, batch)
+    before = {name: value.clone() for name, value in parent.state_dict().items()}
+    grown = eg.grow(parent, opt, lambda n: ToyMoE(replace(cfg, n_experts=n)),
+                    optimizer_config(), new=16, groups_mod=groups_mod, optim_mod=optim_mod)
+    assert grown.report["pass"], grown.report
+    assert grown.plan.layers[0].extra == ("blocks.0.moe.router_bias",)
+    shared = [name for name in before if ".moe.shared." in name]
+    assert len(shared) == 3
+    assert all(torch.equal(before[name], grown.model.state_dict()[name]) for name in shared)
+    assert grown.model.state_dict()["blocks.0.moe.router_bias"].shape == (16,)
+    spec = importlib.util.spec_from_file_location("expert_closure", CLOSURE)
+    closure = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(closure)
+    src_e, src_r = eg.carry_records(parent, opt, grown.plan.layers)
+    dst_e, dst_r = eg.carry_records(grown.model, grown.optimizers, grown.plan.layers)
+    maps = {layer.prefix: list(grown.plan.parent) for layer in grown.plan.layers}
+    report = closure.verify_expert_carry(src_e, dst_e, src_r, dst_r, maps, source_count=4, target_count=16)
+    assert report["interface_contract_verified"]
+    train_step(grown.model, grown.optimizers, batch)
+    assert all(torch.equal(before[name], parent.state_dict()[name]) for name in before)
+
+@pytest.mark.parametrize("tiered", [False, True])
+def test_grow_carries_pinned_production_router_buffers_through_checkpoint(tmp_path, monkeypatch, tiered):
+    """Real review-team-12 MoEFFN; preserve main's row-copy carry, including a live EMA."""
+    import hashlib
+    path = Path(__file__).resolve().parents[2] / "05-architecture/tests/r3_pin/moe.py"
+    assert hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == "e9d4a890638fd893d250cd337afebee5d639aba10883e8c3127cfca896b8cf2e"
+    spec = importlib.util.spec_from_file_location("t05_pinned_growth_router", path)
+    prod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = prod
+    spec.loader.exec_module(prod)
+
+    class NativeMoE(prod.MoEFFN):
+        def __init__(self, cfg):
+            super().__init__(prod.MoEConfig(num_experts=cfg.n_experts, top_k=cfg.top_k,
+                d_model=cfg.d_model, d_hidden=cfg.hidden, d_shared_hidden=cfg.hidden,
+                dispatch="torch", tiered_controller=tiered))
+
+        def forward(self, x):
+            return super().forward(x.unsqueeze(0), torch.ones((1, x.shape[0]), dtype=torch.bool, device=x.device))[0].squeeze(0)
+
+    monkeypatch.setattr(toy_moe, "MoE", NativeMoE)
+    root, _ = source.resolve_source(None)
+    groups, optim = source.load_optim(root)
+    torch.set_num_threads(1)
+    torch.manual_seed(1234)
+    cfg = small_cfg(n_experts=4, d_model=4, hidden=4, n_blocks=1, batch=2, seq=8)
+    parent = ToyMoE(cfg)
+    parent_opt = optim.build_optimizers(groups.build_groups(parent), optimizer_config())
+    batch = make_batches(cfg, n=1, seed=1235)[0]
+    for _ in range(2):
+        train_step(parent, parent_opt, batch)
+        parent.blocks[0].moe.router.update_balance()
+    before = copy.deepcopy(parent.state_dict())
+    before_opt = copy.deepcopy(parent_opt.state_dict())
+    parent_file = tmp_path / "parent.pt"
+    torch.save({"model": before, "optimizer": before_opt}, parent_file)
+    parent_hash = hashlib.sha256(parent_file.read_bytes()).hexdigest()
+    grown = eg.grow(parent, parent_opt, lambda n: ToyMoE(replace(cfg, n_experts=n)),
+        optimizer_config(), new=16, groups_mod=groups, optim_mod=optim)
+    assert grown.report["pass"], grown.report
+    assert grown.plan.layers[0].extra == ("blocks.0.moe.router._ema_usage", "blocks.0.moe.router.logit_bias")
+    for name in grown.plan.layers[0].extra:
+        assert torch.equal(grown.model.state_dict()[name], before[name][list(grown.plan.parent)])
+        assert grown.model.state_dict()[name].data_ptr() != parent.state_dict()[name].data_ptr()
+    shared = [name for name in before if ".shared_" in name]
+    assert len(shared) == 3
+    assert all(torch.equal(grown.model.state_dict()[name], before[name]) for name in shared)
+    child_file = tmp_path / "child.pt"
+    torch.save({"model": grown.model.state_dict(), "optimizer": grown.optimizers.state_dict()}, child_file)
+    saved = torch.load(child_file, weights_only=True)
+    loaded = ToyMoE(replace(cfg, n_experts=16))
+    loaded.load_state_dict(saved["model"], strict=True)
+    loaded_opt = optim.build_optimizers(groups.build_groups(loaded), optimizer_config())
+    loaded_opt.load_state_dict(saved["optimizer"])
+    assert eg.verify_expansion(parent, parent_opt, loaded, loaded_opt, grown.plan)["pass"]
+    first = train_step(grown.model, grown.optimizers, batch)
+    grown.model.blocks[0].moe.router.update_balance()
+    second = train_step(loaded, loaded_opt, batch)
+    loaded.blocks[0].moe.router.update_balance()
+    assert first == second
+    assert _same(grown.model.state_dict(), loaded.state_dict())
+    assert _same(grown.optimizers.state_dict(), loaded_opt.state_dict())
+    assert _same(parent.state_dict(), before)
+    assert _same(parent_opt.state_dict(), before_opt)
+    assert hashlib.sha256(parent_file.read_bytes()).hexdigest() == parent_hash

@@ -21,7 +21,7 @@ Plain-words overview and the reasons behind each choice: [team briefing §3.5](.
 1. every part writes events      common/events.py emit(): one JSON line per event (UTC time, host, run, job)
                                  into /var/log/v5/events on its node; Team 08's agent ships them to the shared store
                                  (checkpoint.*, restore.*, job.*, health.*, node.*, train.*, cost.*)
-2. live: metrics/watch.py        every 30 s: read the events → compute the 74 metrics in metrics/catalog.yaml →
+2. live: metrics/watch.py        every 30 s: read the events → compute the 75 metrics in metrics/catalog.yaml →
    (v5-watch.service)            compare with LOW / MEDIUM / HIGH thresholds → a new or worse level writes
                                  alert.fired and posts to V5_ALERT_WEBHOOK (the pager / chat)
 3. people: metrics/explain.py    any code, cause, alert id or Slurm reason → what happened · already done · what
@@ -165,6 +165,7 @@ The **cause** of a 78, from the job comment or `job.held.cause`:
 | `nonfinite` | NaN/Inf in loss or state | **roll back** (below), skipping the bad batches |
 | `loss_spike` | loss > 1.5 × median for 3 steps | **roll back**; tell Team 05 |
 | `crash_loop` | 3 crashes in 30 min | read the job log for the real error; fix; release |
+| `hang_loop` | 3 hangs in a row with no new commit | read the stack dumps in the job logs; fix; release |
 | `StrictLoadError` | model code and checkpoint disagree on tensor names/shapes | fix the code; never resume by ignoring keys |
 | `EnvMismatchError` | image / library / config changed | if approved: resubmit with `TRAIN_EXTRA=--allow-env-change` (logged) |
 | `CheckpointError` | no committed checkpoint passes its checks | `python ckpt/ckpt.py list` / `verify`; look at CK-04/05 |
@@ -233,6 +234,7 @@ nodes). The JSON report says which check; `explain.py <check name>` says what to
 | CK-13 | restore time | ≥ 30 min | use the node-local copy; check S3 throughput |
 | CK-14 | work lost per incident | ≥ 2 × interval | check the stop signal reached the trainer and the emergency save committed |
 | CK-15 | protected checkpoint missing | any | restore from S3 versioning; check the retention role |
+| CK-21 | a save started and has neither committed nor failed | ≥ 1200 s | read the end of the job log; check the store; if the job does not end, `scancel` it and submit it again (same `RUN_ID`) |
 
 ### Queue: keep the main run running
 
@@ -301,6 +303,15 @@ Nothing to do for the run: the node is drained, the main run saved and restarted
 Training still runs, but the last commit is getting old (CK-01 will follow). `checkpoint.failed` says
 `cause: nvme_full` on gpu-2: clean `/nvme` there (or drain the node so the run moves). If the cause is
 `UploadTimeout` or `IntegrityError`, look at S3 errors and network: this is money at risk, act now.
+
+**Page "[HIGH] CK-21 1260 s: save started, not committed or failed".**
+A save has hung for 20 minutes. After the last step this is the final save: CK-01 no longer rises, and the job
+keeps its nodes with no time limit (#1935). The job log names the save: its last `checkpoint.started` line.
+Read the end of the job log: a store error, or a stack dump if a watchdog fired. Check the store: S3
+errors, or whether `/shared/ckpt` answers on that node. If the job does not end by itself, `scancel` it and
+submit it again with the same `RUN_ID`: it restores from the last commit. `evaluate.py` measures this to the last
+event, so in a report after the fact a hang shows only if other events came after it; `watch.py` measures to the
+clock.
 
 ---
 

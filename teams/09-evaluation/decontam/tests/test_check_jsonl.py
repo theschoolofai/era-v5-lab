@@ -131,6 +131,31 @@ def test_a_bad_line_fails_the_file_and_leaves_no_text(tmp_path, fp_dir, capsys):
     assert list((tmp_path / "w" / "text").iterdir()) == []
 
 
+def test_a_missing_text_field_fails_instead_of_passing(tmp_path, fp_dir, capsys):
+    """The benchmark text under another field name: with --text-field text every document used to be read as "",
+    nothing was flagged and the file passed. Now the file fails and no result is written (review 12 Dec)."""
+    recs = [{"id": f"d{i}", "body": r["text"]} for i, r in enumerate(planted()) if "id" in r]
+    src = write_jsonl(tmp_path / "train.jsonl", recs)
+    assert run_main(tmp_path, [src], "w", "--fingerprints", str(fp_dir)) == 1
+    assert "train.jsonl: FAILED: decontam_check.py failed" in capsys.readouterr().err
+    assert not (tmp_path / "w" / "results" / "train.jsonl.json").exists()
+    assert list((tmp_path / "w" / "text").iterdir()) == []
+    assert run_main(tmp_path, [src], "w2", "--fingerprints", str(fp_dir), "--text-field", "body") == 1   # the right field
+    r = json.loads((tmp_path / "w2" / "results" / "train.jsonl.json").read_text())
+    assert sorted(r["flagged_doc_ids"]) == ["d20", "d5"]
+
+
+def test_read_docs_names_the_missing_field(tmp_path):
+    from decontam_check import read_docs
+    src = write_jsonl(tmp_path / "a.jsonl", [{"id": "x", "text": "fine"}, {"id": "y", "body": "moved"}])
+    with pytest.raises(ValueError, match=r"a.jsonl: line 2: no 'text' field"):
+        list(read_docs([src], "id", "text"))
+    src = write_jsonl(tmp_path / "b.jsonl", [{"id": "x", "text": None}, {"id": "y", "text": 7}])
+    with pytest.raises(ValueError, match=r"b.jsonl: line 2: field 'text' is not text"):
+        list(read_docs([src], "id", "text"))
+    assert list(read_docs([write_jsonl(tmp_path / "c.jsonl", [{"id": "x", "text": None}])], "id", "text")) == [("x", "")]
+
+
 def test_parts_left_by_a_stopped_run_are_deleted(tmp_path, fp_dir):
     (tmp_path / "w" / "text").mkdir(parents=True)
     (tmp_path / "w" / "text" / "f000-old.jsonl.part0000.jsonl").write_text("text of a stopped run\n")

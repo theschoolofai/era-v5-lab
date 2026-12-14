@@ -1,0 +1,98 @@
+{
+ "cleaner": "teams/01-data-a/spec_v1_5/clean.py",
+ "cpu": 16,
+ "repeats": 1,
+ "python": "3.12.3",
+ "parts": [
+  {
+   "pack": "sci-pes2o",
+   "part": "part-data__v2__validation-00000-of-00002.parquet",
+   "rows": 109624,
+   "file_mb": 99.807,
+   "text_mb": 165.685,
+   "runs": {
+    "off": [
+     [
+      6.072058097997797,
+      7.1915949999999995,
+      754.2734375
+     ]
+    ],
+    "on": [
+     [
+      62.90823188300055,
+      64.213193,
+      754.2734375
+     ]
+    ]
+   },
+   "median": {
+    "off": {
+     "wall": 6.07,
+     "cpu": 7.19,
+     "peak_mb": 754.27
+    },
+    "on": {
+     "wall": 62.91,
+     "cpu": 64.21,
+     "peak_mb": 754.27
+    }
+   },
+   "mb_per_core_s": {
+    "off": {
+     "file": 13.878,
+     "text": 23.039
+    },
+    "on": {
+     "file": 1.554,
+     "text": 2.58
+    }
+   },
+   "peak_mb": {
+    "off": 754,
+    "on": 754
+   },
+   "slowdown_cpu": 8.93,
+   "slowdown_cpu_fast": null,
+   "extra_cpu_s_for_signing": 57.02,
+   "stage_budget": {
+    "threads": 1,
+    "shards_runs": [
+     [
+      71.60111198300001,
+      55.576201,
+      1142.25
+     ]
+    ],
+    "cpu_seconds": {
+     "clean": 7.19,
+     "signing": 57.02,
+     "shards": 55.58
+    },
+    "shards_peak_mb": 1142,
+    "share_of_worker": {
+     "clean": 0.06,
+     "signing": 0.476,
+     "shards": 0.464
+    },
+    "worker_slowdown_with_signing": 1.91
+   },
+   "signing_breakdown": {
+    "documents": 109624,
+    "word_5grams": 23352666,
+    "seconds": {
+     "h1_key": 14.747,
+     "word_5gram_hashes": 14.309,
+     "minhash_words": 14.62,
+     "key_sha256": 0.661,
+     "numbers_digest": 7.964,
+     "spool_write": 0.924
+    },
+    "add_total_seconds": 54.446,
+    "write_seconds": 0.54,
+    "signer_peak_growth_mb": 12,
+    "note": "signer_peak_growth_mb: how far this process's peak RSS rose while signing (a lower bound if the earlier timing pass had already set a higher peak)"
+   }
+  }
+ ]
+}

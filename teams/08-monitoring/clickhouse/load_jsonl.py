@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import math
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -74,6 +75,21 @@ def ensure_schema(url: str = DEFAULT_CH_URL) -> None:
     attempts_path = HERE / "run_attempts.sql"  # after schema_v1.sql: its view reads metrics_raw.branch (#847)
     if attempts_path.exists():
         execute_sql_file(attempts_path, url=url)
+
+
+def rollup_tables() -> list[str]:
+    """The `*_agg` tables that rollups_v1.sql fills from metrics_raw through its materialized views."""
+    path = HERE / "rollups_v1.sql"
+    if not path.exists():
+        return []
+    return re.findall(r"CREATE TABLE IF NOT EXISTS (\w+_agg)\b", path.read_text(encoding="utf-8"))
+
+
+def delete_run_rollups(safe_run: str, url: str = DEFAULT_CH_URL) -> None:
+    """Remove a run from every rollup table. A DELETE on metrics_raw does not reach them, so a reload that only
+    deletes metrics_raw adds a second copy of the run to each one."""
+    for table in rollup_tables():
+        ch_Exec(f"ALTER TABLE {table} DELETE WHERE run_id = '{safe_run}' SETTINGS mutations_sync = 2", url=url)
 
 
 def _format_utc(dt: datetime) -> str:
@@ -807,6 +823,8 @@ def load_source(source: str, run_id_override: str | None = None, url: str = DEFA
         f"ALTER TABLE {target_table} DELETE WHERE run_id = '{safe_run}' SETTINGS mutations_sync = 2",
         url=url,
     )
+    if target_table == "metrics_raw":   # the rollups are built from metrics_raw only
+        delete_run_rollups(safe_run, url=url)
     ch_Exec(
         f"ALTER TABLE ingest_manifest DELETE WHERE run_id = '{safe_run}' AND source_file = '{safe_src}' SETTINGS mutations_sync = 2",
         url=url,

@@ -51,10 +51,11 @@ def restored_rollback_events(events, info, *, explicit=False):
 
 
 class CheckpointProgress:
-    def __init__(self, stream, identity, run_id, allow_change=False):
+    def __init__(self, stream, identity, run_id, allow_change=False, train_sha256=None):
         self.stream = stream
         self.identity = identity
         self.run_id = run_id
+        self.train_sha256 = train_sha256  # the --train-data file; None with the mixture loader, which checks its shards
         self.history = None
         self.allow_change = allow_change
         self.changed_from = None  # the checkpoint's identity, when a resume crosses a change
@@ -63,23 +64,46 @@ class CheckpointProgress:
         sampler = self.stream.state_dict()
         if "rng" in sampler:  # BatchStream's generator state; Team 6's mixture loader state is plain JSON
             sampler["rng"] = sampler["rng"].tolist()
-        return {
+        state = {
             "identity_sha256": self.identity, "run_id": self.run_id,
             "sampler": sampler, "history": self.history,
         }
+        if self.train_sha256 is not None:
+            state["train_sha256"] = self.train_sha256
+        return state
 
     def load_state_dict(self, state):
         if state["identity_sha256"] != self.identity:
             if not self.allow_change:
-                raise ValueError("G5 code/config/artifact/data/device/software identity changed")
+                # Team 7's restore reports a ValueError from here as DataManifestError: "the shard list differs". That is
+                # right when the data changed, so check that first: the mixture loader refuses its own state, and
+                # BatchStream accepts any position, so its file is compared by sha256. Any other change (a learning rate,
+                # a seed) is an EnvMismatchError. The Checkpointer is the only caller, so its module is on the path.
+                saved_train = state.get("train_sha256")  # not in checkpoints written before this check
+                if saved_train is not None and self.train_sha256 is not None and saved_train != self.train_sha256:
+                    raise ValueError(f"the --train-data file is not the checkpoint's: its sha256 is {self.train_sha256}, "
+                                     f"the checkpoint has {saved_train}")
+                try:
+                    self._load_stream(state)
+                except ValueError:
+                    raise
+                except Exception:  # noqa: BLE001 - the saved position does not fit this stream, so the settings changed
+                    pass
+                from ckpt.ckpt import EnvMismatchError
+                raise EnvMismatchError(
+                    "G5 code/config/artifact/data/device/software identity changed: go back to the code, config and "
+                    "command line of the checkpoint (--resume-allow-change is for smoke runs only)")
             self.changed_from = state["identity_sha256"]
         if state.get("run_id") != self.run_id:
             raise ValueError("G5 checkpoint run ID does not match --run-id")
+        self._load_stream(state)
+        self.history = state["history"]
+
+    def _load_stream(self, state):
         sampler = dict(state["sampler"])
         if "rng" in sampler:
             sampler["rng"] = torch.tensor(sampler["rng"], dtype=torch.uint8, device="cpu")
         self.stream.load_state_dict(sampler)
-        self.history = state["history"]
 
     def add_skip(self, k):
         """Team 7's Checkpointer calls loader.add_skip(k) on restore when a rollback skips k batches (#1006 review)."""

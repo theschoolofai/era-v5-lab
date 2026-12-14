@@ -340,11 +340,24 @@ def _inventory(model) -> list[dict]:
 
 # --- router / trainable selection ---------------------------------------------------------------------
 
+def _router_weight_name(name: str, moe) -> str:
+    """The router weight of one MoE layer, read from the module: harness/week2 `router` is an nn.Linear
+    (`<layer>.router.weight`); both production layouts on main wrap it as `router.gate` (`<layer>.router.gate.weight`,
+    #1877). Any other router raises: the frozen set would otherwise be guessed."""
+    r = getattr(moe, "router", None)
+    if isinstance(r, torch.nn.Linear):
+        return f"{name}.router.weight"
+    if isinstance(r, torch.nn.Module) and isinstance(getattr(r, "gate", None), torch.nn.Linear):
+        return f"{name}.router.gate.weight"
+    raise ArtifactError(f"MoE layer {name or '<root>'} has router {type(r).__name__}: G10 knows an nn.Linear `router` "
+                        "or a `router.gate` nn.Linear")
+
+
 def _select(model, moe_cls, tcfg: dict) -> dict:
     router_rx = [re.compile(p) for p in _need(tcfg, "router_patterns", "trainable")]
     train_rx = [re.compile(p) for p in _need(tcfg, "trainable_patterns", "trainable")]
     params = dict(model.named_parameters())
-    structural = sorted(f"{n}.router.weight" for n, m in model.named_modules() if isinstance(m, moe_cls))
+    structural = sorted(_router_weight_name(n, m) for n, m in model.named_modules() if isinstance(m, moe_cls))
     if not structural:
         raise ArtifactError("model has no G5 MoE layers")
     matched = sorted(n for n in params if any(r.search(n) for r in router_rx))

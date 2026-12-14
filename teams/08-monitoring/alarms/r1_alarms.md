@@ -126,6 +126,7 @@ PYTHONPATH=teams/08-monitoring python -m pytest teams/08-monitoring/alarms/tests
 | Tokens/s drop | 50,000 to 35,000 tok/s at step 300 | `throughput_drop` warn at step 399 |
 | Data part fails twice | part fails at attempt 1, then at attempt 2 | nothing after the first failure; one page naming the part and its error after the second; nothing on a third. Seen late (both tries already failed): one page. A part that worked on try 2: nothing |
 | Worker with no event | workers w0 and w1 beat every 60 s; w1 stops at 300 s | nothing at 599 s; one page for w1 at 600 s. Expected w2 never writes: one page at 600 s. A worker that wrote `worker.done`: nothing |
+| Worker restarted with the same id | w0 alive at 0 s, `worker.done` at 100 s, alive again at 200 s, then silent | nothing at 799 s; one page for w0 at 800 s, and at 2,000 s (silent 1,800 s) with a direct check. The same when the new run's file (`host-x-1234.jsonl`) is read before the old run's (`host-x-999.jsonl`): times decide, not reading order. `worker.done` at the same time as an alive: nothing |
 | Clean run | 1,300 steps with noise, 4 nodes beating | nothing |
 
 `test_notify.py`: a page or stop reaches Telegram, email and channel; a warn reaches the channel only; ten NaN rows

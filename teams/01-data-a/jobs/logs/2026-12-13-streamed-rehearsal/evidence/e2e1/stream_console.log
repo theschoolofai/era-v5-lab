@@ -1,0 +1,17 @@
+pins ok: cleaner caabce25 p1536 e6b93a93 dictionary 12940dda encoder f88045b1
+registry: pack ind-sa-fw2: kept 1 file(s), 88,005,869 bytes, ceiling none (CORE)
+wrote out/second_pack/rh-e2e1-sa/queue.jsonl.build.2391/queue.jsonl.all: 1 parts, 1 files; worker class: shared 1; lanes: indic-sa
+disk: free 297.2 GB, headroom 10.0 GB, parts in queue 1, parts that fit 1, estimated need 0.8 GB
+wrote out/second_pack/rh-e2e1-sa/queue.jsonl.build.2391/queue.jsonl: 1 of 1 parts, admission e4c5ba88ba49 (parent 60a3476b3526)
+verify_sample: 1 packs, one part each -> out/second_pack/rh-e2e1-sa/queue.jsonl.build.2391/verify_sample.json
+verify_sample: out/second_pack/rh-e2e1-sa/queue.jsonl.build.2391/verify_sample.json is this queue's sample (1 packs)
+QUEUE_ADMISSION=e4c5ba88ba49afac3b553b7c8c0c1f20336ad0ae9aa23b3760ec0b368164e0dc QUEUE=out/second_pack/rh-e2e1-sa/queue.jsonl VERIFY_SAMPLE=out/second_pack/rh-e2e1-sa/verify_sample.json
+[13 Dec 16:14:54 IST] queue: 1 part(s) of ind-sa-fw2, run id rh-e2e1-sa, free before: 276 GB
+[13 Dec 16:14:54 IST] stages file: teams/02-data-b/pipeline/stages_top1m_v14.json
+verify_sample: out/second_pack/rh-e2e1-sa/verify_sample.json is this queue's sample (1 packs)
+started ke2-w1 pid 2436 (encoder threads 16)
+[13 Dec 16:17:54 IST] all 1 part(s) have a done marker
+verify: 1 shard(s), 10 file(s), problems: none
+[13 Dec 16:18:01 IST] free after: 276 GB; store 219M; exit code 0
+ROW|ind-sa-fw2|parts 1|docs_in 21453|kept 20808|docs 20808|tokens 35254762|shards 1|wall_s 187|tok_per_s 188528|problems 0|rc 0
+RUN_ID=rh-e2e1-sa

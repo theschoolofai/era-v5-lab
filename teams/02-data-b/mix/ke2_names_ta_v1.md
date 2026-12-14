@@ -5,20 +5,20 @@ Hindi/Sanskrit, Bengali (#969) and Telugu (#978) are answered by their own reade
 
 ## What is in the file
 
-8,890 rows for 4,443 names, sha256 `e0e698e11b1c6e7a55495d7ddae3fad9831147805020d0a64e6e6d95b32f2ca6`.
-Each name has a Tamil row and a Latin row, linked by `id`. For 4 names the reader added a second, common Tamil
+8,595 rows for 4,296 names, sha256 `911078130635d39e9b532da86f8f2991a1cd0c13aa9a97a6a742ac943c05a29a`.
+Each name has a Tamil row and a Latin row, linked by `id`. For 3 names the reader added a second, common Tamil
 spelling (a third row with the same `id`, for example இரமண மகரிசி and ரமண மகரிஷி).
 
 | Columns | Meaning |
 |---|---|
 | `name,lang,script,type,source,licence` | KE2's six columns. Tamil rows: `ta`, `Taml`. Latin rows: `en`, `Latn` (the Wikidata English label) |
-| `type` | `person` 2,103 · `place` 1,845 · `org` 495 (names) |
-| `source` | `wikidata`, or `wikidata+reader` for the 68 rows a Tamil reader corrected or added (see Review) |
+| `type` | `person` 2,085 · `place` 1,778 · `org` 433 (names) |
+| `source` | `wikidata`, or `wikidata+reader` for the 67 rows a Tamil reader corrected or added (see Review) |
 | `licence` | `CC0-1.0` (Wikidata data; the reader's corrections are given under CC0 too) |
 | `id` | Wikidata QID; links the spellings of one name |
 | `sitelinks` | Wikidata sitelink count: a rough measure of how well known the name is |
 
-The median Tamil name is 37 bytes in UTF-8; 3,107 of the 4,498 Tamil spellings are longer than 32 bytes.
+The median Tamil name is 37 bytes in UTF-8; 2,940 of the 4,299 Tamil spellings are longer than 32 bytes.
 
 ## Sources
 
@@ -41,12 +41,17 @@ and an English (`en`) label. 27 queries (`ke2_names_ta.py`, `POOLS`; the query t
 - The Tamil label must be Tamil script only (plus space, `.`, `-`, the apostrophes `'` and `’`, and the joiners
   ZWNJ/ZWJ, U+200C/U+200D), with no
   zero-width space, word joiner or BOM: 1,359 dropped (mostly digits, Latin letters or brackets in the label).
-  No Tamil label in the 29 Nov answers has a ZWNJ or ZWJ, so the joiner rule drops nothing.
+  The query answers drop a ZWNJ that the item's own label keeps (#978, #1224): 3 sampled items have one
+  (் ZWNJ ஷ), and their Tamil labels are taken from the item itself (`wbgetentities`, `ZWNJ_LABELS`): Q12418521,
+  Q5071154, Q1754493. The joiner rule drops nothing.
 - The Latin label must be Latin letters only: 105 dropped.
 - **Same words** (the rule the Telugu reader used in #978): each Latin word must spell the matching Tamil word,
   judged by a rough Tamil-to-Latin consonant match per word (`same_words`). A name written as one word on one side
   (கமல்ஹாசன் / Kamal Haasan) is allowed. This drops translations (கிழக்கு மாகாணம் / Eastern Province;
-  மாவட்டம் / district), extra or missing name parts, and different names: 19,837 dropped. This is why there are
+  மாவட்டம் / district), extra or missing name parts, and different names: 19,837 dropped. The check is rough: it
+  let through 147 pairs that translate a generic word (வங்கி / Bank, ஆறு / River, ஊராட்சி / Gram Panchayat,
+  பள்ளி or பாடசாலை / School) or have a word on one side only. They are dropped by id after sampling (Screens,
+  #1224), so no kept pair translates a word. This is why there are
   fewer organisations: most Tamil organisation names translate words such as கட்சி (Party) or வங்கி (Bank).
 - 15 items dropped by hand (languages, events, and 3 vandalised or wrong English labels on Wikidata).
 - Then a fixed sample per type: the 120 reviewed names first, then the items in MD5 order of their QID (spread over
@@ -76,6 +81,7 @@ whether the item is (P31/P279*) in the classes below. It is saved as `ke2_names_
 | place: no class | the item has no P31 on Wikidata, so it cannot be shown to be a place (most are villages; some are schools or temples) | 204 |
 | place: not a place class | not P31/P279* human settlement, administrative territorial entity, country or geographical feature, and not P31 region or human-geographic territorial entity (a proposed monorail, a caste, schools, a scenic spot, a statue, and Dindal, which is a family-name item) | 7 |
 | org: armed group, not an organisation | a party that began as an armed group (reader's call), and a campaign tour filed as an organisation | 2 |
+| name pair: same words (#1224) | a generic word translated instead of spelled (வங்கி / Bank 29, ஆறு / River 22, ஊராட்சி / Gram Panchayat 22, School 13, Falls 4, College 4, அகில / All 4, Girls, South, Jaffna), or a word on one side only (a title or "The", a name part, Gram Panchayat, River): the 114 ids of the Data B review of #1086 (`SAME_WORDS_REVIEW`) and 33 more found by the reader's sweep (`SAME_WORDS_SWEEP`) | 147 |
 | name pair: initials | the Tamil and Latin names differ by an initial or a name word (Fathima Beevi / எம். பாத்திமா பீவி, B. S. Kesavan / பெல்லாரி ஷமன்னா கேசவன், S.V. / எச். வி.): every pair with an initial was checked by hand (`NAME_DIFFER`) | 33 |
 | reader: different | the 100-pair check below | 4 |
 
@@ -84,8 +90,8 @@ P1196 (manner of death), P2632 (detained at), P569 (born), P106 (occupation) and
 descriptions were read again, and every pair with an initial was checked by hand. The new drops are in the table
 above (43 names; the third review then added the conviction or violent death rule, 7 more). Also checked and kept: Kilinochchi (a town, filed on Wikidata also as a former
 rebel capital); two forest reserves that are also a hill and a forest; the registered political parties, including
-the Social Democratic Party of India (a legal party, not banned). Titles in the Latin label (Dr. Rajkumar, Jr. NTR)
-are kept: the title is not a name word.
+the Social Democratic Party of India (a legal party, not banned). A title or "The" on one side only
+(Dr. Rajkumar, Pt., மேஜர்) is dropped with the same-words pairs (#1224); ஜூனியர் என்டிஆர் / Jr. NTR has it on both sides.
 
 ## Review by a Tamil reader
 
@@ -104,6 +110,7 @@ are kept: the title is not a name word.
 
 ## Read before use
 
+- 39 place Latin labels are in capitals on Wikidata (APPINAYAKKANKOTTAI); they are kept as they are.
 - The Latin spelling is the English label on Wikidata: usually the official or common English spelling
   (Thoothukudi, Tiruchirappalli), not a strict transliteration.
 - Places are villages, towns, cities, neighbourhoods, districts, rivers, hills and historic regions (Chola Nadu).

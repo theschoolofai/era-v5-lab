@@ -3,8 +3,8 @@
 Everything is state-dict surgery on the production layout (v5/optim/groups.py): expert stacks `<moe>.experts.W_gate`/`W_up` [E, d, h]
 and `W_down` [E, h, d], router `<moe>.router.gate.weight` [E, d]. Child c copies parent `parent[c]` (default c % old, so experts
 0..old-1 stay themselves) in the weights, in the Muon momentum (`buf` [E, ...] rows; ZeRO-1 `bufs[e]` entries) and in the AdamW moments
-of the router (`exp_avg`, `exp_avg_sq` rows; `step` kept). Any other tensor under the MoE module with `old` rows (for example a router
-bias buffer) is row-copied the same way and listed in the plan. Nothing is reset. The grown optimizer is a fresh production optimizer
+of the router (`exp_avg`, `exp_avg_sq` rows; `step` kept). Explicit per-expert router bias roles are row-copied too; shared experts
+and other architectural roles keep their shapes and values even when a dimension equals `old`. Nothing is reset. The grown optimizer is a fresh production optimizer
 (build_groups + build_optimizers) that loads the expanded state; the parameter order is checked first so state indices line up.
 """
 
@@ -19,6 +19,10 @@ import torch
 ROLES = ("gate", "up", "down")
 ROLE_SUFFIX = {"gate": ".W_gate", "up": ".W_up", "down": ".W_down"}
 ROUTER_SUFFIX = ".router.gate.weight"
+# Relative roles with one scalar per routed expert. Extend explicitly for another supported layout.
+# The pinned MoEFFN usage EMA keeps the pre-existing per-parent carry policy: copy, not reset or renormalize.
+ROUTER_ROW_STATE = ("router.expert_bias", "router_bias", "router.gate.bias",
+                    "router.logit_bias", "router._ema_usage")
 
 
 @dataclass(frozen=True)
@@ -26,7 +30,7 @@ class MoELayer:
     prefix: str  # module path of the MoE block, e.g. "blocks.3.moe"
     experts: dict[str, str]  # role -> state-dict key of the 3-D stack
     router: str  # state-dict key of router.gate.weight
-    extra: tuple[str, ...]  # other tensors under `prefix` with `old` rows; row-copied too
+    extra: tuple[str, ...]  # explicit per-expert router state roles; row-copied too
 
     def grown_keys(self) -> tuple[str, ...]:
         return (*(self.experts[r] for r in ROLES), self.router, *self.extra)
@@ -79,9 +83,8 @@ def discover(model_state: dict, old: int) -> tuple[MoELayer, ...]:
                 f"{experts_mod}: W_gate/W_up must be [E, d, h] and W_down [E, h, d]; "
                 f"got {tuple(g.shape)}, {tuple(u.shape)}, {tuple(d.shape)}"
             )
-        # Production layout: the router sits directly under the MoE module, one level above `experts`. The walk-up tolerates deeper
-        # nesting; `extra` then deliberately captures every other tensor under that module with `old` rows, so a per-expert buffer
-        # is never left at the old size (the test asserts extra == () for the toy and the proof records it in the report).
+        # Production layout: the router sits one level above `experts`; tolerate deeper nesting.
+        # Expert-count dimensions do not identify a role: shared weights and gains can have the same size.
         parts = experts_mod.split(".")
         for i in range(len(parts), 0, -1):
             prefix = ".".join(parts[:i])
@@ -93,14 +96,27 @@ def discover(model_state: dict, old: int) -> tuple[MoELayer, ...]:
         if model_state[router].shape != (old, g.shape[1]):
             raise ValueError(f"{router}: expected shape {(old, g.shape[1])}, got {tuple(model_state[router].shape)}")
         taken = {*roles.values(), router}
-        extra = tuple(
-            sorted(
-                k
-                for k, v in model_state.items()
-                if k.startswith(prefix + ".") and k not in taken and v.ndim >= 1 and v.shape[0] == old
-            )
+        extra = []
+        for relative in ROUTER_ROW_STATE:
+            key = prefix + "." + relative
+            if key in model_state:
+                if tuple(model_state[key].shape) != (old,):
+                    raise ValueError(f"{key}: per-expert router state expected shape {(old,)}, "
+                                     f"got {tuple(model_state[key].shape)}")
+                extra.append(key)
+        # Unknown state in expert/router namespaces may need expansion. Refuse ambiguity instead of
+        # guessing from its shape; unrelated namespaces (shared experts, norms, heads) stay untouched.
+        # Direct-stack layouts put W_gate/W_up/W_down at the MoE root, which is not expert-only.
+        unknown = sorted(
+            key for key, value in model_state.items()
+            if key not in taken and key not in extra
+            and (key.startswith(prefix + ".router.")
+                 or (experts_mod != prefix and key.startswith(experts_mod + ".")))
+            and value.ndim >= 1 and value.shape[0] == old
         )
-        layers.append(MoELayer(prefix, dict(roles), router, extra))
+        if unknown:
+            raise ValueError(f"unclassified per-expert state: {unknown}; add an explicit role before expanding")
+        layers.append(MoELayer(prefix, dict(roles), router, tuple(sorted(extra))))
     return tuple(layers)
 
 

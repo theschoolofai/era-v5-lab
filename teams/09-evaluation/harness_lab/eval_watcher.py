@@ -8,24 +8,28 @@ process and loads the result into Team 8's ``eval_mini`` table. Nobody has to st
     # CPU test on Team 7's tiny store (no ClickHouse needed: --no-load only parses the rows)
     python teams/07-infrastructure/jobs/restore_test/restore_test.py
     python teams/09-evaluation/harness_lab/eval_watcher.py \\
-        --run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/b --once --no-load
+        --run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/b --once --no-load \\
+        --slot-lock teams/09-evaluation/harness_lab/out/watcher/gpu_slot.lock
 
     # dry run 1, on the eval slot (never on a training node): Tier A on every commit, polled every 60 s, until the
     # run's final checkpoint is scored. Arguments after -- go to run_lab_ckpt.py and its scorer unchanged.
     python teams/09-evaluation/harness_lab/eval_watcher.py --run-dir <remote_root>/<run_id> --label tier-a --until-final \\
+        --slot-lock ./out/watcher/gpu_slot.lock \\
         --scorer lm_eval_lab:team5 --clickhouse-url http://<host>:8123 -- --device cuda --tier A \\
         --model-config <arm.yaml> --tokenizer <tokenizer.json> --tokenizer-sha256 <sha256> --byte-table <table.npz> \\
         --max-batch-tokens 16384 --hf-home <HF cache> --offline
     # the final dictionary (#1510) instead: --byte-table <byte table folder> --duplicate-rows <duplicate_rows.tsv>
     # --pos-dim <the model's ke_max_pos> (read by Team 5's Artifacts, #1528); they pass through to the scorer unchanged
 
-    # Tier B on every 10th commit (TSAI, #357): a second watcher with its own label; both share one GPU slot lock
+    # Tier B on every 10th commit (TSAI, #357): a second watcher with its own label; both pass the same --slot-lock
     python teams/09-evaluation/harness_lab/eval_watcher.py --run-dir <remote_root>/<run_id> --label tier-b --every 10 --until-final \\
+        --slot-lock ./out/watcher/gpu_slot.lock \\
         --scorer lm_eval_lab:team5 --clickhouse-url http://<host>:8123 -- --device cuda --tier B <same inputs>
 
     # dry run 1 (TSAI on #475: finished, p1536, one final checkpoint): a Team 5 train_week2.py run folder. Its one
     # checkpoint is scored once summary.json says COMPLETED, then the watcher exits. Run once per tier.
     python teams/09-evaluation/harness_lab/eval_watcher.py --team5-run ./out/dryrun1-1234 --label tier-a \\
+        --slot-lock ./out/watcher/gpu_slot.lock \\
         --scorer lm_eval_lab:team5 --clickhouse-url http://<host>:8123 -- --device cuda --tier A \\
         --model-config ./out/dryrun1-1234/manifest.json --tokenizer <p1536 tokenizer.json> \\
         --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b \\
@@ -42,11 +46,12 @@ docs/checkpoint_interval.md):
 - One process per checkpoint: a crash, a leak or an out-of-memory error while scoring cannot stop the watcher, and
   the scorer's memory (GPU too) is freed after each checkpoint. On Linux the scorer gets its own process group, and a
   timeout or a stop ends the whole group.
-- One scorer at a time per GPU slot: every watcher takes the slot lock (default ``out/watcher/gpu_slot.lock``) around
+- One scorer at a time per GPU slot: every watcher takes the lock ``--slot-lock`` names (required, one per GPU) around
   a scorer run, so the Tier A and Tier B watchers never load two models at once. The scorer inherits the lock, so
   a watcher killed by SIGKILL (or out of memory) does not free the slot while its scorer still runs; on Linux the
   kernel also ends that scorer (PR_SET_PDEATHSIG). A restarted watcher keeps a result its killed predecessor's
-  scorer finished writing (``in_flight`` in the state), and scores the commit again otherwise.
+  scorer finished writing (``in_flight`` in the state: the same command, and the files it names unchanged), and
+  scores the commit again otherwise.
 - Each checkpoint loads under its own ClickHouse ``run_id``: ``<run>:<commit path>:<label>:<model_revision[:12]>``.
   ``load_jsonl.py`` deletes every row of a run_id before it inserts (its idempotent reload), so a shared run_id would
   delete the scores of other checkpoints, other tiers or another run with the same name.
@@ -129,6 +134,24 @@ def sha256_file(path: Path) -> str:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def named_files(args: list[str]) -> list[str]:
+    """The sha256 of every file the scorer arguments name (``--flag path`` or ``--flag=path``), in their order. Of a
+    folder only its own ``byte_table*`` files are read (the final dictionary's table; its byte_table.sha256 is
+    optional), so a Hugging Face cache costs nothing. A file that cannot be read is the scorer's to report."""
+    found = []
+    for arg in args:
+        value = arg.partition("=")[2] if arg.startswith("--") else arg
+        if not value:  # a flag alone: Path("") would be the current folder
+            continue
+        path = Path(value)
+        try:
+            files = sorted(path.glob("byte_table*")) if path.is_dir() else [path]
+            found += [f"{f.name} {sha256_file(f)}" for f in files if f.is_file()]
+        except OSError:
+            found.append(f"{arg} unreadable")
+    return found
 
 
 def tail(path: Path, n_bytes: int = 4096) -> str:
@@ -500,9 +523,10 @@ class Watcher:
         out = self.a.out_dir / f"{stem}.json"
         log_path = self.a.out_dir / "logs" / f"{stem}.log"
         argv = self.argv(commit, out)
-        command = hashlib.sha256("\0".join(argv).encode("utf-8")).hexdigest()[:16]
         waited = self.take_slot()  # first: a scorer left by a killed watcher holds the slot until it ends
         try:
+            # after the wait, so it is the files as they are now
+            command = hashlib.sha256("\0".join(argv + named_files(self.a.scorer_args)).encode("utf-8")).hexdigest()[:16]
             if rec.get("in_flight") == command and self.reuse(commit, rec, out, log_path):
                 return True
             if self.recommitted(commit):  # committed again while this commit waited for the slot (the other tier)
@@ -566,13 +590,13 @@ class Watcher:
 
     def reuse(self, commit: dict, rec: dict, out: Path, log_path: Path) -> bool:
         """The watcher was killed while its scorer ran, or after the scorer wrote the result and before the state
-        said so. The state still holds in_flight: the hash of that scorer's command line, saved after the old file was
-        deleted and before the scorer started. So a file is there only if that scorer (or one with the same command)
-        wrote it. run_lab_ckpt.py writes the file last, after its own check, and a cut-off write does not parse. A
-        file that parses, scores exactly this commit and names this commit's model_revision (the sha256 of its
-        MANIFEST.json) is kept instead of scoring the checkpoint again. Other files (no in_flight in the state, as
-        after the state file was deleted to score again, or another command) are never kept. A Team 5 run folder is
-        always scored again."""
+        said so. The state still holds in_flight: the hash of that scorer's command line and of the files it names
+        (named_files), saved after the old file was deleted and before the scorer started. So a file is there only if
+        that scorer (or one with the same command and files) wrote it. run_lab_ckpt.py writes the file last, after its
+        own check, and a cut-off write does not parse. A file that parses, scores exactly this commit and names this
+        commit's model_revision (the sha256 of its MANIFEST.json) is kept instead of scoring the checkpoint again.
+        Other files (no in_flight in the state, as after the state file was deleted to score again, another command or
+        a changed file) are never kept. A Team 5 run folder is always scored again."""
         if self.team5 or not out.exists():
             return False
         try:
@@ -687,9 +711,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     ap.add_argument("--python", default=sys.executable, help="interpreter of the scoring environment")
     ap.add_argument("--out-dir", type=Path, help="results, logs and state (default: out/watcher/<run>.<label>.every<N>)")
     ap.add_argument("--state", type=Path, help="state file (default: <out-dir>/state.json)")
-    ap.add_argument("--slot-lock", type=Path,
-                    help="lock file shared by every watcher on one GPU slot (default: gpu_slot.lock next to the out "
-                         "folder, so watchers with default out folders share it)")
+    ap.add_argument("--slot-lock", type=Path, required=True,
+                    help="lock file shared by every watcher and rollout_scorer.py on one GPU slot. No default: give "
+                         "them all the same path (the dry run 2 job: ./out/watcher/gpu_slot.lock)")
     ap.add_argument("--clickhouse-url", default=os.environ.get("CLICKHOUSE_URL", "http://127.0.0.1:8123"))
     ap.add_argument("--no-load", action="store_true", help="parse the rows with load_jsonl.py but write nothing; "
                                                            "a later run without it loads the stored results")
@@ -727,7 +751,7 @@ def parse_args(argv=None) -> argparse.Namespace:
         ap.error("--label may hold only letters, digits, '_', '.' and '-'")
     a.out_dir = (a.out_dir or HERE / "out" / "watcher" / f"{run_dir.resolve().name}.{a.label}.every{a.every}").resolve()
     a.state = (a.state or a.out_dir / "state.json").resolve()
-    a.slot_lock = (a.slot_lock or a.out_dir.parent / "gpu_slot.lock").resolve()
+    a.slot_lock = a.slot_lock.resolve()
     return a
 
 
@@ -743,7 +767,7 @@ def main(argv=None) -> int:
         emit("eval.watcher_started", run_dir=w.run_dir.as_posix(), every=a.every, scorer=a.scorer, label=a.label,
              once=a.once, load=not a.no_load)
         print(f"watching {w.run_dir} (label {a.label}, every {a.every}, scorer {a.scorer}, "
-              f"{'no load' if a.no_load else a.clickhouse_url}); out {a.out_dir}", flush=True)
+              f"{'no load' if a.no_load else a.clickhouse_url}); out {a.out_dir}; slot lock {a.slot_lock}", flush=True)
         try:
             while True:
                 w.poll()

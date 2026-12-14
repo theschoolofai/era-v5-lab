@@ -111,7 +111,8 @@ def test_end_to_end_with_team02_stream_v1(tmp_path):
     """stream_v1 itself writes the store: a part with a wrong sha256 fails twice over two runs; the loader reads it."""
     raw = tmp_path / "raw.bin"
     raw.write_bytes(b"x" * 1000)
-    part = {"part": "bad-part", "worker": "shared",
+    # A part id stream_v1 accepts since #1501: <pack>--<file>, with a pack the source list gives the shared class.
+    part = {"part": "ind-hi-indiccorp--test__raw.bin", "worker": "shared",
             "files": [{"name": "raw.bin", "url": str(raw), "bytes": 1000, "sha256": "0" * 64}]}
     queue = tmp_path / "queue.jsonl"
     queue.write_text(json.dumps(part) + "\n", encoding="utf-8")
@@ -120,7 +121,8 @@ def test_end_to_end_with_team02_stream_v1(tmp_path):
         r = subprocess.run([sys.executable, "-I", str(STREAM_V1), "run", "--queue", str(queue), "--worker-class", "shared",
                             "--stages", str(STAGES), "--store", str(store), "--work", str(tmp_path / "work"),
                             "--idle-shutdown", "0", "--poll", "0", "--part-retries", "0", "--download-attempts", "1",
-                            "--script-commit", "0" * 40],  # any 40 hex: the test must not depend on the checkout being clean
+                            "--script-commit", "0" * 40,  # any 40 hex: the test must not depend on the checkout being clean
+                            "--allow-unadmitted"],  # test only, as test_stream_v1.py: no registry or caps file here
                            capture_output=True, text=True, timeout=120)
         assert "failed 1" in r.stdout + r.stderr, r.stdout + r.stderr
     out = subprocess.run([sys.executable, "-I", str(LOADER), "--run-id", "e2e", "--queue", str(queue), "--store",

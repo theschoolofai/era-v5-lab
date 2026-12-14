@@ -69,6 +69,7 @@ wrong one.
 """
 
 import json
+import re
 import math
 import os
 import sys
@@ -92,6 +93,9 @@ METRICS = frozenset({
     "perf/step_ms", "train/input_positions", "train/scored_tokens",
     "reward_per_env", "train_reward", "entropy", "mismatch_k3", "mismatch_abs_logratio",
 })
+
+# Team 05's activation size per block (train_week2.py, #1958), on the steps that sample expert load.
+ACT_LAYER = re.compile(r"act/(absmax|rms)_layer_\d+")
 
 # Names used by train.py that are written under a different name.
 ALIASES = {"gpu_alloc_gb": "gpu_alloc_gib", "temp_c": "gpu_temp_c"}
@@ -529,6 +533,10 @@ class MetricsWriter:
         # Trainer measures host-side next_batch() wait in milliseconds. Persist seconds.
         # An explicit loader_wait_time value is already in seconds and takes precedence.
         data_ms = metrics.pop("data_ms", None)
+        # Team 05's train_week2.py names the same wait perf/batch_fetch_ms (#1958); data_ms wins if both come.
+        batch_fetch_ms = metrics.pop("perf/batch_fetch_ms", None)
+        if data_ms is None:
+            data_ms = batch_fetch_ms
         if "loader_wait_time" not in metrics and data_ms is not None:
             metrics["loader_wait_time"] = float(data_ms) / 1000.0
         # mem_used_mib (MiB) is stored as gpu_memory_used in bytes. A gpu_memory_used passed by the trainer wins.
@@ -568,10 +576,10 @@ class MetricsWriter:
                 metrics["validation_bpb"] = bpb
         # Names outside the metric list are skipped, not written.
         for name in metrics:
-            if name not in METRICS and name not in self._warned:
+            if name not in METRICS and not ACT_LAYER.fullmatch(name) and name not in self._warned:
                 self._warned.add(name)
                 print(f"metrics_writer: skipping unknown metric {name!r}", file=sys.stderr)
-        metrics = {name: value for name, value in metrics.items() if name in METRICS}
+        metrics = {name: value for name, value in metrics.items() if name in METRICS or ACT_LAYER.fullmatch(name)}
         # router_max_vio is derived from expert_load unless the caller passed it.
         if metrics.get("expert_load") is not None and "router_max_vio" not in metrics:
             vio = router_max_vio(metrics["expert_load"])

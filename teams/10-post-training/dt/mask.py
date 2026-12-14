@@ -49,6 +49,8 @@ TARGET_SETS = {
     # regular expressions ("re:" prefix, full-name match).
     "g5_gate": (r"re:blocks\.\d+\.moe\.(experts|shared)\.\d+\.gate",),
     "g5_mlp": (r"re:blocks\.\d+\.moe\.(experts|shared)\.\d+\.(gate|up|down)",),
+    "g5_routed_mlp": (r"re:blocks\.\d+\.moe\.experts\.\d+\.(gate|up|down)",),
+    "g5_shared_mlp": (r"re:blocks\.\d+\.moe\.shared\.\d+\.(gate|up|down)",),
     "g5_attn": (r"re:blocks\.\d+\.attn\.(q|k|v|o)",),
 }
 
