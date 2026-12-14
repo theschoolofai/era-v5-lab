@@ -400,6 +400,7 @@ Full list with LOW / MEDIUM / HIGH thresholds: CK-01 … CK-21 in
 |---|---|---|---|
 | CK-01/02 | time / node-hours since last commit | ≥ 2 × interval | saves are not committing: check S3 and CK-03 |
 | CK-03 | failed saves in a row | ≥ 2 | look at `checkpoint.failed` cause (`nvme_full`, upload error) |
+| hold | `COMMITLOOP_N` failed commits in a row (default 3) | exit 78, cause `commit_loop` | `checkpoint.commit_loop` names the count and the last committed step; fix the store, then release the job. `COMMITLOOP_N=0` turns the hold off |
 | CK-04 | checksum mismatch | any | storage corruption: keep the checkpoint, investigate |
 | CK-05 | restore check failure | any | read both printed values; the job already fell back |
 | CK-06 | strict-load failure | any | the model code changed names: fix before restart |
