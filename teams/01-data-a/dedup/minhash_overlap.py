@@ -56,7 +56,12 @@ sys.dont_write_bytecode = True
 
 import argparse, csv, hashlib, json, os, platform, time  # noqa: E402
 from collections import Counter, defaultdict  # noqa: E402
-from pathlib import Path  # noqa: E402
+from pathlib import Path
+
+try:
+    import minhash_rs as _rs
+except ImportError:
+    _rs = None  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -223,6 +228,12 @@ def signature(s, a, b):
     """MinHash: for each hash function, the smallest value over the document's shingles (all MAXU when empty).
     One NumPy call per document; batching documents was measured slower (dedup v2 item 11)."""
     import numpy as np
+    if _rs is not None:
+        return _rs.signature_u64(
+            np.ascontiguousarray(s, dtype=np.uint64),
+            np.ascontiguousarray(a, dtype=np.uint64),
+            np.ascontiguousarray(b, dtype=np.uint64),
+        )
     out = np.full(len(a), MAXU, dtype=np.uint64)
     if len(s) == 0:
         return out
