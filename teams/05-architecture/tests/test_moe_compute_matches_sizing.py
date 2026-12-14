@@ -15,8 +15,9 @@ chosen experts, or count every computed expert in sizing.py. The control, with t
 shows that the two counts agree when no expert's work is dropped. The marked test's counts are taken in setUpClass, so
 a broken setup is reported as an error, not as the expected failure.
 
-Expected to fail on main 3d7c3f8f: the layer does 5.60 times the counted FLOPs per token. The control passes on main
-and is not marked. Remove @unittest.expectedFailure with the fix; until then a pass is an unexpected success.
+Failed on main 3d7c3f8f to 83af1b61: the layer did 5.60 times the counted FLOPs per token. Fixed by counting every
+computed expert in sizing.py (EXPERTS_RUN "all", option B); the layer still runs every routed expert. If MoE.forward
+is changed to run only the chosen experts, set EXPERTS_RUN to "chosen" and this test still applies.
 
   cd teams/05-architecture/tests && python -m pytest test_moe_compute_matches_sizing.py -q
 """
@@ -78,7 +79,6 @@ class MoeComputeTests(unittest.TestCase):
         measured = measured_flops_per_token(top_k, shared, top_k)
         self.assertAlmostEqual(measured / counted, 1.0, delta=0.05, msg=f"{measured:,.0f} against {counted:,.0f}")
 
-    @unittest.expectedFailure
     def test_the_moe_layer_does_the_expert_work_sizing_counts(self):
         (routed, shared, top_k), counted, measured = self.experts, self.counted, self.measured
         self.assertLessEqual(
