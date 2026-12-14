@@ -196,8 +196,10 @@ class KASInput(nn.Module):
 
     def __setstate__(self, state):                      # copy.deepcopy and unpickling come through here
         super().__setstate__(state)
-        if "layout" in self.__dict__:
-            self._mark_logical_transpose()
+        if "layout" not in self.__dict__:               # a whole-module pickle written before the layout option (main):
+            self.layout = "width_d"                     # always the default layout, with the width of its projection
+            self.width = self.projection.weight.shape[0]
+        self._mark_logical_transpose()
 
     def _apply(self, fn, recurse=True):                 # .to(), .double(), .cuda(): with torch.__future__'s overwrite or swap
         out = super()._apply(fn, recurse=recurse)       # conversion modes, a conversion hands back new Parameter objects

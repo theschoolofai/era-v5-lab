@@ -477,8 +477,9 @@ def test_flag_follows_the_layout_through_copies():
 def test_copied_d_width_model_steps_like_the_default_layout(name, how, impl):
     """Build the optimizer on a copied d_width model and step: the same logical weights as the default layout. Muon is
     bit-equal (torch.equal); polar_muon_adamw within fp32 rtol 1e-5 / atol 1e-6 (to64: fp64). 'attribute dropped' deletes the
-    flag from table_dw: build_optimizer sets it again from the module's layout. Without the flag, muon is off by sqrt(2)
-    and polar by its row axis (relative 0.34 and 0.16), so both cases discriminate."""
+    flag from table_dw: build_optimizer sets it again from the module's layout. Without the flag, muon's step uses the
+    stored shape's max(1, rows / cols) ** 0.5 (the ratio to the logical step is sqrt(D / width) for D >= width; sqrt(2) only
+    at [4096, 8192]) and polar equalizes the other axis (relative 0.34 and 0.16 here), so both cases discriminate."""
     import copy
     from correctness.framework import to64
     from models.optim import build_optimizer

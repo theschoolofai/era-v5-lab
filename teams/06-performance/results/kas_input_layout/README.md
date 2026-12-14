@@ -39,8 +39,9 @@ Max abs and max rel difference are 0.0 everywhere; `all_pass: true`. The stated 
 
 CPU (`correctness/test_kas_input_layout.py`): forward over fp32/bf16 x identity codec on/off x input residual on/off,
 forward_bags over fp32/bf16 x identity on/off, and the einsum path the identity check falls back to under compile.
-CPU tolerances: fp32 rtol 1e-5 / atol 1e-6, bf16 rtol 2e-2 / atol 2e-3 (the CPU transpose view is not bit-exact in
-fp32, and bf16 gradients are rounded). `test_default_layout_is_main_bit_for_bit` loads main's `embedding_head.py`
+CPU tolerances: fp32 rtol 1e-5 / atol 1e-6, bf16 rtol 2e-2 / atol 2e-3 (on CPU the fp32 identity-codec gradients can
+differ by 1 ulp between the layouts, and bf16 gradients are rounded). "Bit-equal" in this PR means the GPU run above and the
+default layout against main; between the two layouts on CPU it is within these tolerances. `test_default_layout_is_main_bit_for_bit` loads main's `embedding_head.py`
 from git and checks with `torch.equal` that the default layout gives the same outputs and gradients as main.
 `test_init_keeps_the_global_rng` checks that both layouts leave the global RNG in the same state, so every parameter built after the input keeps its init.
 
@@ -72,6 +73,13 @@ where the shapes match. `convert_optimizer_layout(state_dict, optimizers)` trans
 params. Test: 3 steps in one layout, save through `torch.save`, then 2 more steps in the same layout or, converted, in the
 other one: same weights after the transpose (fp32 rtol 1e-5 / atol 1e-6), for adamw, muon and polar_muon_adamw, both
 directions. Default layout: the Muon probe (`perfkit/muon_layout_probe.py hash`) gives the same weight hashes on main and on this branch (same torch, CPU fp32).
+`correctness/test_optim_default_noncontiguous.py` steps unflagged parameters with non-contiguous gradients through main's
+`models/optim.py` (from git) and this branch's, for adamw (loop, foreach), muon and polar_muon_adamw (loop, batched): parameters
+and optimizer state are `torch.equal`. Only a `logical_transpose` parameter is cast and then made contiguous.
+
+Whole-module pickles: a `torch.save(model)` written on main (no `layout` attribute) loads as the default layout with the width
+of its projection, and its forward, forward_bags and gradients equal main's (`correctness/test_kas_input_old_pickle.py`).
+State-dict checkpoints never needed this.
 
 ## Item 4: every reader of the weight
 
@@ -87,13 +95,18 @@ Readers of this module's weight:
 | `state_dict` / `load_state_dict` (also via `KAS`) | key `table_dw`; other layout refused by name | refusal and `KAS` wrapper tests |
 | optimizer grouping | `table_dw` lands in the same optimizer and weight-decay group as `projection.weight`: Team 6 `build_optimizer` (adamw, muon, polar_muon_adamw) and Team 5's pinned V5 `groups.py` route by shape, not by a `.weight` suffix | `test_table_dw_gets_the_same_optimizer_group_as_projection_weight`, `test_table_dw_gets_the_same_group_in_team5_v5_optimizer` (a `.weight`-suffix decay rule makes the first fail) |
 | optimizer scaling | `table_dw` carries `logical_transpose = True`; it is the same Parameter after a dtype cast and is listed by `named_parameters()`; the default layout has no flag | `test_optimizer_hook_logical_transpose_survives_casts_and_moves`; the update itself is item 3 |
-| `head_v5` tools: `smoke_cpu.py`, `bag_fastpath/test_bags.py`, `gradient_coverage.py`, `colab_finished.py`, `colab_width4096.py` | build the default layout only, unchanged | `test_bags.py` in this run; `smoke_cpu.py` passes |
+| `head_v5` tools: `smoke_cpu.py`, `bag_fastpath/test_bags.py`, `gradient_coverage.py`, `bag_finished_run.py`, `bag_width4096_run.py` | build the default layout only, unchanged | `test_bags.py` in this run; `smoke_cpu.py` passes |
 
 Readers of the checkpoint key `embedding.projection.weight` in other teams (KE2 `src/export/fold_check.py`, Team 10
 `rl-loop/team5_adapter.py`, Team 12 `scripts/export_hf.py`) read Team 5's checkpoints. A d_width checkpoint has
 no such key, so each of them stops with a KeyError or its own "no embedding.projection.weight" error rather than reading
 the wrong layout. The path for them is `convert_input_layout(sd, "embedding.", to="width_d")` before export.
 KE2's `check_docs_vs_code.py` imports Team 5's pinned `v5.model.embedding_head`, not this file.
+
+A non-finite input weight shows up differently (review, 14 Dec). In the default layout the table rebuild is a matmul over
+the whole weight, so one NaN entry made all 300 tokens of a CPU check non-finite. In d_width the identity codec reads cells in
+place, so only tokens whose bytes read that cell are affected (none of the same 300), and the problem can go unnoticed for
+longer. A finite check on `table_dw` (or on the loss) catches it; this PR adds none.
 
 ## Default layout hash against main (TSAI on #1799)
 
@@ -115,4 +128,5 @@ at all three sizes).
 
 `results/kas_input_rebuild/` is the measurement that led here (main's `embedding_head.py`, sha256 `9560967f…`):
 rebuilding the lookup table costs about 25 ms per call at width 4096 whatever the token count; reading the weight's
-transpose view in place is 4–7x slower than main, so it was dropped.
+transpose view in place takes 3.8x, 5.3x and 6.7x main's forward + backward time at 8,192, 16,384 and 32,768 tokens
+(`input_rebuild_v2_v1288064_w4096_fp32.json`, `inplace_ms` / `full_ms`), so it was dropped.

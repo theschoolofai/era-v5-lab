@@ -55,10 +55,7 @@ def logical_transpose(p) -> bool:
 def zeropower_via_newtonschulz5(G: torch.Tensor, steps: int = 5, eps: float = 1e-7) -> torch.Tensor:
     """Approximately orthogonalise G (the U V^T of its SVD), in bf16 where the GPU has it."""
     a, b, c = NS_COEFFS
-    # Cast into contiguous memory: for a transposed view (logical_transpose) the default layout's memory order, in one copy at
-    # the target dtype. .contiguous() after: .to() returns G itself when the dtype already matches, whatever memory_format says.
-    X = G.to(torch.bfloat16 if (not G.is_cuda or _native_bf16()) else torch.float32, memory_format=torch.contiguous_format)
-    X = X.contiguous()
+    X = G.to(torch.bfloat16 if (not G.is_cuda or _native_bf16()) else torch.float32)
     transpose = X.size(0) > X.size(1)
     if transpose:
         X = X.T
@@ -68,6 +65,14 @@ def zeropower_via_newtonschulz5(G: torch.Tensor, steps: int = 5, eps: float = 1e
         B = b * A + c * (A @ A)
         X = a * X + B @ X
     return X.T if transpose else X
+
+
+def _logical_ns_input(g: torch.Tensor) -> torch.Tensor:
+    """EXPERIMENTAL, logical_transpose parameters only: the logical matrix g.mT cast to the Newton-Schulz dtype first, then made
+    contiguous, so it has the default layout's memory order (the same matmul path) in one copy at the working precision.
+    Unflagged parameters never come here: their input goes to zeropower_via_newtonschulz5 as on main."""
+    X = g.mT.to(torch.bfloat16 if (not g.is_cuda or _native_bf16()) else torch.float32)
+    return X.contiguous()
 
 
 def zeropower_via_newtonschulz5_batched(G: torch.Tensor, steps: int = 5,
@@ -130,8 +135,7 @@ class Muon(torch.optim.Optimizer):
         g = p.grad.lerp(buf, group["momentum"]) if group["nesterov"] else buf
         lt = logical_transpose(p)
         with region("opt.muon.ns", 3):
-            # zeropower_via_newtonschulz5 casts into contiguous memory: the default layout's order, the same matmul path
-            u = zeropower_via_newtonschulz5(g.mT if lt else g, group["ns_steps"])
+            u = zeropower_via_newtonschulz5(_logical_ns_input(g) if lt else g, group["ns_steps"])
         rows, cols = u.shape                                   # the logical matrix
         if lt:
             u = u.mT
@@ -221,10 +225,9 @@ class MuonAdamW(torch.optim.Optimizer):
         g = grad.lerp(momentum_buffer, momentum)
 
         # Row equilibration: every row to the same norm, then the whole matrix just below norm 1.
-        # cast into contiguous memory: the default layout's order for a logical_transpose view, so the same rounding
-        # (.contiguous(): .to() returns g itself when the dtype already matches, whatever memory_format says)
-        x = g.to(torch.bfloat16 if p.is_cuda and _native_bf16() else torch.float32, memory_format=torch.contiguous_format)
-        x = x.contiguous()
+        x = g.to(torch.bfloat16 if p.is_cuda and _native_bf16() else torch.float32)
+        if lt:
+            x = x.contiguous()               # cast first, then the default layout's memory order (flagged params only)
         rows, cols = x.shape
         target = x.float().norm() / (rows ** 0.5)
         row_norm = x.float().norm(dim=-1, keepdim=True).clamp_min(1e-6)
