@@ -469,6 +469,12 @@ def main():
         "design task 3). A resume inside the window continues the saved one and ignores this flag.",
     )
     resume.add_argument("--growth-initial", type=Path, help="Verified converted step-zero initializer for a new scientific stage")
+    p.add_argument(
+        "--checkpoint-cache-dir", type=Path,
+        default=os.environ.get("V5_CKPT_CACHE_ROOT") or None,
+        help="Local G7 checkpoint cache root (G7 appends the run ID). "
+             "Default: OUT/checkpoint-cache. Launcher owns placement and cleanup.",
+    )
     p.add_argument("--local-retain", type=int, default=0, help="Local single-writer checkpoint retention; 0 disables")
     p.add_argument("--reserve-gib", type=float, default=3.0)
     p.add_argument("--family-distinct", action="store_true", help="During the routing window choose distinct parent families")
@@ -476,6 +482,8 @@ def main():
     p.add_argument("--puzzle-arm", type=Path, help="Sealed A-D arm descriptor, retained on resume")
     p.add_argument("--from-step", type=int, help="Restore exactly this committed step; never fall back")
     args = p.parse_args()
+    if args.checkpoint_cache_dir is not None and not args.checkpoint_store:
+        p.error("--checkpoint-cache-dir requires --checkpoint-store")
     exposure = None
     exposure_restored = False
     if args.exposure_budget or args.paid_launch or os.environ.get("AXIOM_PAID_LAUNCH", "").strip().lower() in ("1", "true", "yes"):
@@ -1053,7 +1061,7 @@ def main():
                 probe_model.train(training)
 
         checkpointer = Checkpointer(
-            run_id, str(args.out / "checkpoint-cache"), args.checkpoint_store,
+            run_id, str(args.checkpoint_cache_dir if args.checkpoint_cache_dir is not None else args.out / "checkpoint-cache"), args.checkpoint_store,
             config_path=str(args.config), seed=seed,
             **({"keep_local": args.local_retain} if args.local_retain else {}),
             frozen_keys=("embedding.rows", "embedding.lengths") + (("codec.G", "codec.Phi") if hasattr(model, "codec") else ()), code_paths=source_files,
