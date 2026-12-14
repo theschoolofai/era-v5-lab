@@ -57,6 +57,41 @@ It also wrote [text: waiting for TSAI, a step of the growth tests] for the Archi
 TSAI keeps the list of new results, because unpublished work stays internal.
 [text: waiting for TSAI, the results that TSAI publishes]
 
+### Running a KE2 model outside the lab code
+
+This part is written by the Quantization team, which makes the files that people download and run.
+Standard tools such as Hugging Face Transformers, llama.cpp and Ollama have no KE2 layers.
+The team listed the parts of the model that these tools cannot run, with KE2 among them ([#185](https://github.com/theschoolofai/era-v5-lab/pull/185), [#424](https://github.com/theschoolofai/era-v5-lab/pull/424)).
+
+**Export.**
+The team wrote an export that turns a lab checkpoint with KE2 layers into a standard Hugging Face model ([#762](https://github.com/theschoolofai/era-v5-lab/pull/762), [#777](https://github.com/theschoolofai/era-v5-lab/pull/777), [#780](https://github.com/theschoolofai/era-v5-lab/pull/780)).
+[text: waiting for TSAI, how the export writes the KE2 layers]
+The export refuses a part that the target format cannot hold exactly.
+It drops such a part only when the user asks, and it records that change.
+A second target format keeps more of the model exactly ([#838](https://github.com/theschoolofai/era-v5-lab/pull/838)).
+In a test, the exported output layer gave the same scores as the KE2 output head of the training code ([#1890](https://github.com/theschoolofai/era-v5-lab/pull/1890)).
+The tolerance of that test is [number: waiting for TSAI].
+
+**The tokenizer in the served file.**
+llama.cpp and Ollama read the tokenizer from the model file, which is a GGUF file.
+The team put the frozen tokenizer into GGUF files and compared their token IDs with the lab tokenizer ([#427](https://github.com/theschoolofai/era-v5-lab/pull/427), [#467](https://github.com/theschoolofai/era-v5-lab/pull/467), [#646](https://github.com/theschoolofai/era-v5-lab/pull/646)).
+A GGUF file cannot hold every step of the lab tokenizer, so some plain-text prompts get other token IDs.
+The share of such prompts per language is [number: waiting for TSAI].
+With the Tokenizer team, the team wrote an encoder that gives the IDs of the lab tokenizer ([#1476](https://github.com/theschoolofai/era-v5-lab/pull/1476)).
+Its round-trip report names the cause of each difference.
+In the dictionary of the main run, some rows repeat the text of an earlier row.
+llama.cpp refuses to load a file with repeated texts.
+The team's check finds these rows, and tests a map of each repeated ID to the first ID with that text ([#1859](https://github.com/theschoolofai/era-v5-lab/pull/1859)).
+
+**Ollama.**
+The team packaged the model for Ollama as it ships, so that people can pull it from Hugging Face and run it ([#834](https://github.com/theschoolofai/era-v5-lab/pull/834)).
+The test used a stand-in checkpoint with the shape of the second dry run and random weights.
+On it, Ollama gave the same text as llama.cpp on [number: waiting for TSAI] prompts.
+
+**What this part cannot tell.**
+Every test above used stand-in checkpoints or small heads, not a trained checkpoint of the main run.
+The size, speed and quality of the quantized files go in the section Quantization and Serving, after the main run.
+
 ### What this section cannot tell
 
 This section states no part of the KE2 design, and no result that TSAI has not approved.
@@ -93,3 +128,9 @@ How to fill it:
 - [ ] Every number is approved by TSAI, or reads `[number: waiting for TSAI]`
 - [ ] A team member commented on this pull request
 - [ ] TSAI approved this pull request
+
+Parts written by another team (kept in their own table, so that this record and [#1980](https://github.com/theschoolofai/era-v5-lab/pull/1980) do not overlap):
+
+| Part | Owner team | Source | Lead OK |
+|---|---|---|---|
+| Running a KE2 model outside the lab code | Quantization, with KE2 for the wording on KE2 | `teams/12-quantization/docs/unsupported_parts.md`, `teams/12-quantization/ollama/`, [#185](https://github.com/theschoolofai/era-v5-lab/pull/185), [#424](https://github.com/theschoolofai/era-v5-lab/pull/424), [#427](https://github.com/theschoolofai/era-v5-lab/pull/427), [#467](https://github.com/theschoolofai/era-v5-lab/pull/467), [#646](https://github.com/theschoolofai/era-v5-lab/pull/646), [#762](https://github.com/theschoolofai/era-v5-lab/pull/762), [#777](https://github.com/theschoolofai/era-v5-lab/pull/777), [#780](https://github.com/theschoolofai/era-v5-lab/pull/780), [#834](https://github.com/theschoolofai/era-v5-lab/pull/834), [#838](https://github.com/theschoolofai/era-v5-lab/pull/838), [#1476](https://github.com/theschoolofai/era-v5-lab/pull/1476), [#1859](https://github.com/theschoolofai/era-v5-lab/pull/1859), [#1890](https://github.com/theschoolofai/era-v5-lab/pull/1890) | Quantization: no; KE2: no |
