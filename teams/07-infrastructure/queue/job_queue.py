@@ -70,6 +70,9 @@ def _positive_int_env(name: str, default: int) -> int:
 # latest.json stays at the same commit -> 78.
 HANGLOOP_N = _positive_int_env("HANGLOOP_N", 3)
 HANG_CAUSES = frozenset({"hang_watchdog", "heartbeat_stale"})
+# The 75 of a planned stop: the trainer saved, and the next attempt goes on from there. Any other cause in the exit note
+# of a 75 (crash, checkpoint, disk_reserve: a failure the trainer caught) counts as a crash, as an error exit does.
+PLANNED_STOPS = frozenset({"saved_and_stopped"})
 LEDGER_TIMEOUT_S = 60.0     # the S3 client retries for minutes on a store that does not answer; the wrapper must exit
 
 
@@ -174,6 +177,9 @@ def _crashes_in_a_row(log: list, row: dict) -> int:
 def crash_loop(run_url: str) -> tuple:
     """Record this crash in the run's folder of the shared store; return (is_loop, crashes, why).
 
+    A crash is a trainer exit other than 0, 75 and 78, or a 75 whose exit note names a failure: any cause but a
+    planned stop (PLANNED_STOPS) or a hang (HANG_CAUSES, counted by hang_loop()).
+
     In simple words: a requeued job can start on any node, so the count cannot live on a node's disk (it
     would start from zero each time) or in an appended file (an object store cannot append). It is one small
     file, `crashes.json`, read and rewritten whole. Only one wrapper of a job runs at a time, so there is no race.
@@ -184,7 +190,8 @@ def crash_loop(run_url: str) -> tuple:
     - CRASHLOOP_N crashes in a row while latest.json points at the same commit (#1971). A crash that comes back
       on every attempt, each attempt longer than 15 minutes (requeue, restore, up to one commit interval of
       training), never fits 3 crashes in 30 minutes. "In a row" means consecutive attempts of this Slurm job
-      (SLURM_RESTART_COUNT one higher each time), so any other exit in between, or a new commit, starts the count
+      (SLURM_RESTART_COUNT one higher each time), so any other exit in between (a planned stop, a hang, a finished
+      run), or a new commit, starts the count
       again. Without SLURM_JOB_ID, or if latest.json cannot be read, only the time rule counts. A hold ends the
       run of crashes, so `scontrol release` gets CRASHLOOP_N fresh attempts under this rule. `crashes` is then
       the crashes in a row.
@@ -567,6 +574,15 @@ def run(srun_args: list, train_args: list) -> int:
             elif n:
                 count = f"(hang {n} of {HANGLOOP_N} with no new commit)"
                 note = dict(note, detail=f"{note.get('detail', '')} {count}".lstrip())
+        elif rc == EXIT_RETRY and cause not in PLANNED_STOPS:
+            # A failure the trainer caught and exits 75 for (step 0 or the final checkpoint did not commit, a save
+            # failed, the disk is full). Counted as a crash, so one that comes back on every attempt is held.
+            loop, _, why = crash_loop(run_url)
+            if loop:
+                note = dict(note, detail=f"{why}; last trainer exit {rc} ({cause})")
+                out, cause = EXIT_FATAL, "crash_loop"
+            elif why:
+                note = dict(note, detail=f"{note['detail']} ({why})" if note.get("detail") else why)
     else:
         loop, _, why = crash_loop(run_url)
         out = EXIT_FATAL if loop else EXIT_RETRY

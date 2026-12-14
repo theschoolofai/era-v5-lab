@@ -90,7 +90,9 @@ CAUSES = {
     "crash_loop": dict(
         title="crash loop: held", severity="high",
         meaning="The job crashed 3 times within 30 minutes, or 3 times in a row with no new checkpoint committed in "
-                "between (attempts more than 15 minutes apart never fit 3 in 30 minutes). It is not a one-off fault.",
+                "between (attempts more than 15 minutes apart never fit 3 in 30 minutes). It is not a one-off fault. "
+                "A crash is an error exit, or a 75 the trainer gave for a failure (cause crash, checkpoint or "
+                "disk_reserve).",
         auto="job held so it stops burning GPU hours; after a release the count of crashes in a row starts again",
         you_do="read the last job log for the real error, fix it, then `scontrol release <id>`", alert="Q-04"),
     "hang_loop": dict(

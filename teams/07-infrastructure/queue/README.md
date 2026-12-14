@@ -49,7 +49,9 @@ attempt takes more than 15 minutes (requeue, restore, up to one commit interval 
 in 30 minutes. "In a row" means consecutive attempts of one Slurm job (`SLURM_RESTART_COUNT` one higher each
 time); a new commit or any other exit in between starts the count again, and so does a hold, so a release gets
 three fresh attempts. If the store cannot be reached the crash is still retried and an event says the cap is
-not counting.
+not counting. A crash is an error exit (not 0, 75 or 78), or a 75 whose exit note names a failure the trainer
+caught: `crash`, `checkpoint` or `disk_reserve`. A planned stop (`saved_and_stopped`) does not count, and a hang
+is counted by B2.
 
 **B2. The hang-loop hold** (`hang_loop()`, #1924): a hang (the step watchdog's exit 75, cause `hang_watchdog`, or
 `heartbeat_stale`) is requeued, but `HANGLOOP_N` (3) hangs in a row while `latest.json` points at the same commit
