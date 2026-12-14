@@ -163,7 +163,7 @@ python prompt_dedup.py run --out-dir <out> --set sft-code-opencodereasoning=<row
 
 ## Pack rows into long sequences (G10-C, part 2)
 
-`bench/train.py --pack` packs rows, but its `pack_bins` is slow at the mix's scale and `collate_packed` builds a dense (B, 1, T, T) attention mask (1,024 MiB at T = 32,768, peak 3.4 GB of host memory for one sequence, measured). `pack_layout.py` has the same packing without either:
+`bench/train.py --pack` packs rows, but its `pack_bins` is slow at the mix's scale and `collate_packed` builds a dense (B, 1, T, T) attention mask (1,024 MiB at T = 32,768, the process peaks at 3.4 GB for one sequence, of which about 0.25 GB is Python and torch, measured). `pack_layout.py` has the same packing without either:
 
 ```bash
 python pack_layout.py stats --lengths <rows.jsonl or one length per line> --capacity 32768 --micro-tokens 32768

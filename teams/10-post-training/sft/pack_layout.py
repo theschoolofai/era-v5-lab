@@ -7,7 +7,7 @@
     lengths of 50 to 2,000 tokens into 32,768-token bins: 20,000 rows 0.2 s, 50,000 rows 1.1 s, 100,000 rows 4.3 s.
     The SFT mix has about 14.5 million rows.
   * `collate_packed` builds the attention mask as a dense (B, 1, T, T) boolean tensor. At T = 32,768 that tensor alone is
-    1,024 MiB (measured: the call peaks at 3.4 GB of host memory for one sequence), 256 MiB at 16,384.
+    1,024 MiB (measured: the process peaks at 3.4 GB for one sequence, of which about 0.25 GB is Python and torch), 256 MiB at 16,384.
 
 This module has the same packing without either limit:
 
