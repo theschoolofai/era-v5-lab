@@ -107,6 +107,25 @@ def sha256_bytes(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def write_atomic(path: Path, raw: bytes) -> None:
+    """Write through a temporary file in the same folder, then os.replace: a reader finds the old file or the whole new
+    one, never a part. As minibench_lab.atomic_write, but standard library only (this script imports no scorer to
+    write), a failed write leaves no temporary file, and the file gets the mode a plain write gives (mkstemp: 0600).
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    umask = os.umask(0)
+    os.umask(umask)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(raw)
+        os.chmod(tmp, 0o666 & ~umask)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def version_key(version: str) -> tuple[tuple[int, ...], int]:
     """A version string as numbers, so that "2.9.0" sorts below "2.14.1" (as plain strings it sorts above).
 
@@ -551,8 +570,7 @@ def finish(a, facts, scorer, scored, fmt, dtype, t_export, t_score, t_start) -> 
         raise SystemExit("check(doc, 0) failed; nothing written")
     write_result = getattr(scorer, "write_result", None)
     if write_result is None:
-        a.out.parent.mkdir(parents=True, exist_ok=True)
-        a.out.write_bytes(data)
+        write_atomic(a.out, data)
     else:
         write_result(a.out, data, facts)
     for r in records:
