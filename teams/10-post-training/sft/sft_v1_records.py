@@ -50,6 +50,11 @@ from pathlib import Path
 
 import numpy as np
 
+try:
+    import sft_records_rs as _rs
+except ImportError:
+    _rs = None
+
 HERE = Path(__file__).resolve().parent
 TEAM = HERE.parent
 MAX_LEN = 32768  # max_sequence_tokens, provisional for SFT data v1 (TSAI 14 Nov 2026)
@@ -315,11 +320,6 @@ def check_part(path: Path, tok, tokenizer_sha256: str, batch: int = 64) -> dict:
                 fail["id_out_of_vocab"] += 1
             if ids[-1] != eos_id or mask[-1] != 0:
                 fail["eos_missing_or_trained"] += 1
-            m = np.asarray(mask, dtype=bool)
-            trained += int(m.sum())
-            shifted += int(m[1:].sum())  # labels are input_ids[1:], masked by loss_mask[1:]
-            offsets = np.asarray(e.offsets, dtype=np.int64).reshape(-1, 2)
-            starts, ends = offsets[:, 0], offsets[:, 1]
             spans = [tuple(s) for s in r["train_spans"]]
             spans_n += len(spans)
             if len(spans) != n_assistant:
@@ -329,37 +329,71 @@ def check_part(path: Path, tok, tokenizer_sha256: str, batch: int = 64) -> dict:
                 if text[a - len(head):a] != head or not text[:b].endswith(T["im_end"]) or T["im_start"] in text[a:b]:
                     fail["span_boundary_wrong"] += 1
                     break
-            if (m & ~_inside(starts, ends, spans)).any():
-                fail["trained_token_outside_span"] += 1
             results = _ranges(text, T["tool_result"], T["tool_result_end"])
             calls = _ranges(text, T["tool_call"], T["tool_call_end"])
             results_n += len(results)
             calls_n += len(calls)
             tool_rows += bool(results or calls)
-            if (m & _overlaps(starts, ends, results)).any():
-                fail["tool_result_token_trained"] += 1
             if calls and not all(any(a <= ca and cb <= b for a, b in spans) for ca, cb in calls):
                 fail["tool_call_outside_span"] += 1
-            # a tool call's own tokens must be trained, except a token that straddles the block edge
-            if calls:
-                inside_call = _inside(starts, ends, calls)
-                trained_excluded_boundary += int((inside_call & ~m).sum())
+            if _rs is not None:
+                row_tr, row_sh, out_span, res_tr, un_call = _rs.check_spans_rs(
+                    e.offsets, mask, spans, calls, results
+                )
+                trained += row_tr
+                shifted += row_sh
+                if out_span:
+                    fail["trained_token_outside_span"] += 1
+                if res_tr:
+                    fail["tool_result_token_trained"] += 1
+                trained_excluded_boundary += un_call
+            else:
+                m = np.asarray(mask, dtype=bool)
+                trained += int(m.sum())
+                shifted += int(m[1:].sum())  # labels are input_ids[1:], masked by loss_mask[1:]
+                offsets = np.asarray(e.offsets, dtype=np.int64).reshape(-1, 2)
+                starts, ends = offsets[:, 0], offsets[:, 1]
+                if (m & ~_inside(starts, ends, spans)).any():
+                    fail["trained_token_outside_span"] += 1
+                if (m & _overlaps(starts, ends, results)).any():
+                    fail["tool_result_token_trained"] += 1
+                # a tool call's own tokens must be trained, except a token that straddles the block edge
+                if calls:
+                    inside_call = _inside(starts, ends, calls)
+                    trained_excluded_boundary += int((inside_call & ~m).sum())
 
-    plain_h, plain_bytes = hashlib.sha256(), 0
-    rows: list[dict] = []
-    with (gzip.open(path, "rb") if path.suffix == ".gz" else open(path, "rb")) as f:  # gzip checks the CRC at end of stream
-        for line in f:
-            plain_h.update(line)
-            plain_bytes += len(line)
-            rows.append(json.loads(line))
-            if len(rows) >= batch:
-                flush(rows)
-                rows = []
-    if rows:
-        flush(rows)
+    if _rs is not None:
+        stream = _rs.PartStream(str(path))
+        while batch_rows := stream.next_batch(batch):
+            flush([
+                {
+                    "id": rid,
+                    "effort": eff,
+                    "text": txt,
+                    "train_spans": sp,
+                    "input_ids": iids,
+                    "loss_mask": lm,
+                }
+                for rid, eff, txt, sp, iids, lm in batch_rows
+            ])
+        plain_hex, plain_bytes = stream.digest_and_bytes()
+    else:
+        plain_h, plain_bytes = hashlib.sha256(), 0
+        rows: list[dict] = []
+        with (gzip.open(path, "rb") if path.suffix == ".gz" else open(path, "rb")) as f:  # gzip checks the CRC at end of stream
+            for line in f:
+                plain_h.update(line)
+                plain_bytes += len(line)
+                rows.append(json.loads(line))
+                if len(rows) >= batch:
+                    flush(rows)
+                    rows = []
+        if rows:
+            flush(rows)
+        plain_hex = plain_h.hexdigest()
     return {"checker_version": checker_version(), "tokenizer_sha256": tokenizer_sha256,
             "file": {"name": path.name, "bytes": path.stat().st_size, "sha256": sha256_file(path)},
-            "plain_sha256": plain_h.hexdigest(), "plain_bytes": plain_bytes, "rows": n, "fail": dict(fail), "info": dict(info),
+            "plain_sha256": plain_hex, "plain_bytes": plain_bytes, "rows": n, "fail": dict(fail), "info": dict(info),
             "efforts": dict(efforts), "tokens": tokens, "trained": trained, "shifted": shifted, "spans": spans_n,
             "calls": calls_n, "results": results_n, "tool_rows": tool_rows, "untrained_in_calls": trained_excluded_boundary,
             "lengths": lengths.tolist(), "ids": ids_in_order}
