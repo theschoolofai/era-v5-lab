@@ -16,6 +16,11 @@ import re
 from pathlib import Path
 
 import normalize as norms
+
+try:
+    import fpset_rs as _rs
+except ImportError:
+    _rs = None
 from lab_canary import LAB_CANARY, LAB_CANARY_ID, read_canary_file
 
 VERSION = "v32"           # the newest set shipped: v32 = v31 + IndicGenBench XorQA-IN, XQuAD-IN and
@@ -362,68 +367,91 @@ class Fingerprints:
             raise ValueError("no benchmark is left after exclude")
         self.benchmarks = chosen
         self.refs, self.size = [], []   # per item: ref and number of grams (all run lengths)
-        index = {}                      # ref -> item index
-        self.owner = {}                 # run length -> {hash (int) -> item index, or tuple of indexes}
+        self._owner_cache = None        # materialized lazily if .owner is accessed
+        self._rs_index = None
         self.canaries = {LAB_CANARY: LAB_CANARY_ID}  # canary string -> benchmark ID (or the lab canary)
+        shard_specs = []
         for bid in chosen:
             bm = json.loads((d / bid / "MANIFEST.json").read_text(encoding="utf-8"))
             if bm.get("canaries"):
                 for c in read_canary_file(d / bid / "canaries.txt"):  # stripped, no blank lines
                     self.canaries.setdefault(c, bid)
             for length, names in bm["shards"].items():
-                table = self.owner.setdefault(int(length), {})
+                n = int(length)
                 for fname in names:
-                    with open(d / bid / fname, encoding="utf-8") as f:
-                        for line in f:
-                            ref, hs = line.rstrip("\n").split("\t")
-                            hs = hs.split(" ")
-                            idx = index.get(ref)
-                            if idx is None:
-                                idx = index[ref] = len(self.refs)
-                                self.refs.append(ref)
-                                self.size.append(0)
-                            self.size[idx] += len(hs)
-                            for h in hs:
-                                k = int(h, 16)
-                                old = table.get(k)
-                                if old is None:
-                                    table[k] = idx
-                                elif isinstance(old, tuple):
-                                    table[k] = old + (idx,)
-                                else:
-                                    table[k] = (old, idx)
+                    shard_specs.append((n, str(d / bid / fname)))
+        if _rs is not None:
+            self._rs_index, self.refs, self.size = _rs.FpIndex.from_shards(shard_specs)
+            return
+        index = {}                      # ref -> item index
+        self._owner_cache = {}          # run length -> {hash (int) -> item index, or tuple of indexes}
+        for n, path in shard_specs:
+            table = self._owner_cache.setdefault(n, {})
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    ref, hs = line.rstrip("\n").split("\t")
+                    hs = hs.split(" ")
+                    idx = index.get(ref)
+                    if idx is None:
+                        idx = index[ref] = len(self.refs)
+                        self.refs.append(ref)
+                        self.size.append(0)
+                    self.size[idx] += len(hs)
+                    for h in hs:
+                        k = int(h, 16)
+                        old = table.get(k)
+                        if old is None:
+                            table[k] = idx
+                        elif isinstance(old, tuple):
+                            table[k] = old + (idx,)
+                        else:
+                            table[k] = (old, idx)
+
+    @property
+    def owner(self):
+        if self._owner_cache is None and self._rs_index is not None:
+            out = {}
+            for n, entries in self._rs_index.export_owner().items():
+                out[n] = {k: (idxs[0] if len(idxs) == 1 else tuple(idxs)) for k, idxs in entries}
+            self._owner_cache = out
+        return self._owner_cache
 
     def check(self, text, min_hits=1):
         """Return (flagged, hits). hits: list of dicts, best item first."""
         ws = self.norm.words_with_offsets(text)
-        # The same key as int(gram_hash(words), 16), without a list, a str join and a hex round trip per gram:
-        # the UTF-8 words are joined once, and each gram is a slice of that buffer (its words joined by one space).
-        enc = [w.encode("utf-8") for w, _ in ws]
-        starts, pos = [], 0
-        for e in enc:
-            starts.append(pos)
-            pos += len(e) + 1
-        buf = memoryview(b" ".join(enc))
-        blake2b, from_bytes = hashlib.blake2b, int.from_bytes
-        matched, first = {}, {}   # matched: item -> unique grams found
-        for n, table in self.owner.items():
-            seen = set()
-            get = table.get
-            for i in range(len(ws) - n + 1):
-                j = i + n - 1
-                k = from_bytes(blake2b(buf[starts[i]:starts[j] + len(enc[j])], digest_size=HASH_BYTES).digest(),
-                               "big")
-                o = get(k)
-                if o is None or k in seen:
-                    continue
-                seen.add(k)
-                off = ws[i][1]
-                for idx in (o if isinstance(o, tuple) else (o,)):
-                    matched[idx] = matched.get(idx, 0) + 1
-                    first[idx] = min(first.get(idx, off), off)
-        hits = [{"item": self.refs[idx], "grams": c, "item_grams": self.size[idx],
-                 "coverage": round(c / self.size[idx], 3), "offset": first[idx]}
-                for idx, c in matched.items()]
+        if self._rs_index is not None:
+            hits = [{"item": self.refs[idx], "grams": c, "item_grams": self.size[idx],
+                     "coverage": round(c / self.size[idx], 3), "offset": off}
+                    for idx, c, off in self._rs_index.check_words(ws)]
+        else:
+            # The same key as int(gram_hash(words), 16), without a list, a str join and a hex round trip per gram:
+            # the UTF-8 words are joined once, and each gram is a slice of that buffer (its words joined by one space).
+            enc = [w.encode("utf-8") for w, _ in ws]
+            starts, pos = [], 0
+            for e in enc:
+                starts.append(pos)
+                pos += len(e) + 1
+            buf = memoryview(b" ".join(enc))
+            blake2b, from_bytes = hashlib.blake2b, int.from_bytes
+            matched, first = {}, {}   # matched: item -> unique grams found
+            for n, table in self.owner.items():
+                seen = set()
+                get = table.get
+                for i in range(len(ws) - n + 1):
+                    j = i + n - 1
+                    k = from_bytes(blake2b(buf[starts[i]:starts[j] + len(enc[j])], digest_size=HASH_BYTES).digest(),
+                                   "big")
+                    o = get(k)
+                    if o is None or k in seen:
+                        continue
+                    seen.add(k)
+                    off = ws[i][1]
+                    for idx in (o if isinstance(o, tuple) else (o,)):
+                        matched[idx] = matched.get(idx, 0) + 1
+                        first[idx] = min(first.get(idx, off), off)
+            hits = [{"item": self.refs[idx], "grams": c, "item_grams": self.size[idx],
+                     "coverage": round(c / self.size[idx], 3), "offset": first[idx]}
+                    for idx, c in matched.items()]
         hits.sort(key=lambda h: (-h["coverage"], -h["grams"], h["item"]))
         # A benchmark canary string is an exact marker: one occurrence flags the document.
         canary_hits = [{"item": f"{bid}:canary", "canary": c, "offset": text.find(c)}
