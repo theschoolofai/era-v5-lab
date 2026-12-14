@@ -1,0 +1,11 @@
+# first try: FREE_KB = the disk's free space (finding 9)
+wrote out/rh/A2/queue.jsonl.build.27667/queue.jsonl.all: 37 parts, 37 files; worker class: shared 37; lanes: indic-hi
+disk: free 248.6 GB, headroom 10.0 GB, parts in queue 37, parts that fit 5, estimated need 217.9 GB
+wrote out/rh/A2/queue.jsonl.build.27667/queue.jsonl: 5 of 37 parts, admission bc7ea51d8c11 (parent 5dd8d00e8370)
+A2: 5 parts, 389000 rows, from 1 source file(s)
+A2: expected 2910000 rows: stopped before any worker started
+# the run: FREE_KB empty (no disk bound)
+wrote out/rh/A2/queue.jsonl.build.27695/queue.jsonl.all: 37 parts, 37 files; worker class: shared 37; lanes: indic-hi
+disk: free unbounded, headroom 10.0 GB, parts in queue 37, parts that fit 37, estimated need 1612.2 GB
+wrote out/rh/A2/queue.jsonl.build.27695/queue.jsonl: 37 of 37 parts, admission 8783f1245cd0 (parent 5dd8d00e8370)
+A2: 37 parts, 2910000 rows, from 1 source file(s)

@@ -266,7 +266,7 @@ def allreduce_check(th, expect) -> list:
     # wrote its JSON) from a hang or crash (no JSON). The JSON decides; the old one is removed first.
     if not os.path.exists(out):
         return [check("nccl_collectives", "fail", f"test did not finish (exit {p.returncode})", required=True)]
-    return collective_checks(json.load(open(out)), th["nccl"])
+    return collective_checks(json.load(open(out)), th["nccl"], expected_gpus=expect)
 
 
 def busbw_floor(o, r, nccl) -> tuple:
@@ -284,11 +284,15 @@ def busbw_floor(o, r, nccl) -> tuple:
     return ("fail", f"busbw below {ratio} x baseline: " + ", ".join(low)) if low else ("pass", o["detail"])
 
 
-def collective_checks(r, nccl=None) -> list:
+def collective_checks(r, nccl=None, *, expected_gpus=0) -> list:
     """One check per collective: all-reduce (DDP), reduce-scatter / all-gather (ZeRO, FSDP), all-to-all (MoE)."""
     out = []
     for o in r["ops"]:
         status, detail = busbw_floor(o, r, nccl or {})
+        # Gloo remains a valid CPU-only fallback, but it cannot qualify a GPU node's NCCL fabric.
+        if expected_gpus > 0 and r.get("backend") != "nccl":
+            status = "fail"
+            detail = f"expected NCCL for a {expected_gpus}-GPU node, got backend {r.get('backend')!r}"
         out.append(check(o["name"], status, f"{r['backend']} x{r['ranks']}: {detail}", required=True,
                          metrics=dict(o["metrics"], backend=r["backend"], world_size=r["ranks"], status=status)))
     return out

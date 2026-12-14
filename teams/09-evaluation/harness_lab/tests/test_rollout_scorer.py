@@ -321,6 +321,15 @@ def test_the_batch_is_required(tmp_path, capsys):
     assert e.value.code == 2 and "--max-batch-tokens" in capsys.readouterr().err
 
 
+def test_the_slot_lock_is_required(tmp_path, capsys):
+    # No default path: the job must take the same GPU slot lock as the watchers on its GPU (E6)
+    argv = args(tmp_path, [tmp_path / "run"])
+    i = argv.index("--slot-lock")
+    with pytest.raises(SystemExit) as e:
+        rs.parser().parse_args(argv[:i] + argv[i + 2:])
+    assert e.value.code == 2 and "--slot-lock" in capsys.readouterr().err
+
+
 def test_the_batch_goes_to_minibench_as_given(tmp_path):
     export(tmp_path / "run", 10, learner=False)
     inner, seen = stand_in(), []

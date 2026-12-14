@@ -10,7 +10,8 @@ sick or disappearing node out of the queue so its job moves to a healthy one:
     78 stop and call a person Slurm holds (RequeueExitHold=78); retrying would only burn GPU hours
 
 A crash we do not understand (exit 1, killed, segfault) is retried, because most crashes at scale are one-off
-hardware or network faults. If it crashes 3 times in 30 minutes, it is not one-off: we hold the job.
+hardware or network faults. If it crashes 3 times in 30 minutes, it is not one-off: we hold the job. A step that
+hangs (the step watchdog's exit 75) is retried too, but 3 hangs in a row with no new commit hold the job (#1924).
 
 Commands:
     job_queue.py run -- <srun args> -- <trainer args>   the job wrapper; every sbatch script calls it
@@ -40,12 +41,13 @@ import stat
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from ckpt.candidates import pick_candidates  # noqa: E402  (no torch: the wrapper stays light)
-from ckpt.store import open_store  # noqa: E402
+from ckpt.store import open_store, read_commit_log  # noqa: E402
 from common.events import emit  # noqa: E402
 from common.reasons import (DRAIN, EXIT_CODES, EXIT_DONE, EXIT_FATAL, EXIT_RETRY, RAW_EXIT, SLURM,  # noqa: E402
                             lookup, read_exit_notes)
@@ -56,6 +58,22 @@ TRAIN_SCRIPT = os.environ.get("V5_TRAIN_SCRIPT",
                               os.path.join(HERE, "..", "support", "simulation", "trainer", "train.py"))
 CRASHLOOP_N = int(os.environ.get("CRASHLOOP_N", "3"))
 CRASHLOOP_WINDOW_S = float(os.environ.get("CRASHLOOP_WINDOW_S", "1800"))
+
+
+def _positive_int_env(name: str, default: int) -> int:
+    """A count from the environment. A value that is not a whole number gives the default, so a typo cannot stop
+    every job at import; below 1 counts as 1 (hold on the first)."""
+    try:
+        return max(1, int(os.environ.get(name, default)))
+    except ValueError:
+        return default
+
+
+# Hang hold (#1924), the same rule and setting as ckpt/supervisor.py (#1107): HANGLOOP_N hang exits in a row while
+# latest.json stays at the same commit -> 78.
+HANGLOOP_N = _positive_int_env("HANGLOOP_N", 3)
+HANG_CAUSES = frozenset({"hang_watchdog", "heartbeat_stale"})
+LEDGER_TIMEOUT_S = 60.0     # the S3 client retries for minutes on a store that does not answer; the wrapper must exit
 
 
 # ============================================================================ Slurm actions on a node
@@ -155,6 +173,80 @@ def crash_loop(run_url: str) -> tuple:
              **{k: v for k, v in lookup("crash_ledger_unavailable").items() if k in ("title", "you_do", "severity")})
         return False, 0
     return len(log) >= CRASHLOOP_N, len(log)
+
+
+def _within(seconds: float, fn, *args):
+    """fn(*args) in a daemon thread; TimeoutError if it has not returned after `seconds`. A thread left behind ends
+    with the process."""
+    box = {}
+
+    def call():
+        try:
+            box["value"] = fn(*args)
+        except BaseException as e:  # noqa: BLE001 - raised again in the caller's thread
+            box["error"] = e
+
+    t = threading.Thread(target=call, name="v5-hang-ledger", daemon=True)
+    t.start()
+    t.join(seconds)
+    if t.is_alive():
+        raise TimeoutError(f"the store did not answer within {seconds:g} s")
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
+
+
+def _whole(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def _hang_step(run_url: str, cause: str, job_id, restart: int) -> tuple:
+    """Count this hang in hangs.json; return (is_loop, count, step latest.json points to). Three store calls."""
+    st = open_store(run_url)
+    ptr = st.get_json_ver("latest.json")[0]
+    step, path = (ptr.get("step"), ptr.get("path")) if isinstance(ptr, dict) else (None, None)
+    try:
+        prev, ver = st.get_json_ver("hangs.json")
+        cas = True
+    except ValueError:       # not JSON: written over below, so a damaged file cannot switch the hold off for good
+        prev, ver, cas = None, None, False
+    prev = prev if isinstance(prev, dict) else {}
+    n = prev.get("count") if _whole(prev.get("count")) and prev.get("count") > 0 else 0
+    follows = (n > 0 and job_id is not None and prev.get("job_id") == job_id and _whole(prev.get("restart"))
+               and prev["restart"] == restart - 1 and prev.get("step") == step and prev.get("path") == path)
+    count = n + 1 if follows else 1
+    loop = count >= HANGLOOP_N
+    row = {"count": 0 if loop else count, "step": step, "path": path, "job_id": job_id, "restart": restart,
+           "last_cause": cause, "node": node_name(), "time": time.time()}
+    if cas:
+        st.put_json_if("hangs.json", row, ver)
+    else:
+        st.put_json("hangs.json", row)
+    return loop, count, step
+
+
+def hang_loop(run_url: str, cause: str, job_id, restart: int) -> tuple:
+    """Record this hang in the run's folder of the shared store; return (is_loop, hangs_in_a_row, step).
+
+    In simple words: a hang (the step watchdog's exit 75, or a heartbeat kill) is requeued, but a step that hangs
+    on every attempt would be requeued without end, and crash_loop does not see it (three 600 s hangs do not fit
+    in its 30 minutes). So, as ckpt/supervisor.py does since #1107, hangs are counted by progress, not by time:
+    HANGLOOP_N hangs in a row while latest.json points at the same commit (step and path; a claim changes only
+    the epoch) hold the job.
+    - The count is one small file, `hangs.json`, next to crashes.json: a requeue can start on any node.
+    - "In a row" = consecutive attempts of this Slurm job (SLURM_RESTART_COUNT one higher than the last counted
+      hang). Any other exit between two hangs leaves a gap, so healthy exits never touch the store.
+    - A hold writes count 0, so `scontrol release` gets HANGLOOP_N fresh attempts (the supervisor, too, starts
+      a new process after its 78).
+    - The file is written only if nobody wrote it since we read it (an old attempt on a node cut off from the
+      network may still run). A store that cannot be read, does not answer within LEDGER_TIMEOUT_S, or loses
+      that race never holds the job: the hang is retried as usual and an event says the hold is not counting."""
+    try:
+        return _within(LEDGER_TIMEOUT_S, _hang_step, run_url, cause, job_id, restart)
+    except Exception as e:  # noqa: BLE001 - a broken ledger must never hold a job or keep the wrapper from exiting
+        emit("job.hang_ledger_unavailable", cause="hang_ledger_unavailable", detail=f"{type(e).__name__}: {e}"[:300],
+             **{k: v for k, v in lookup("hang_ledger_unavailable").items() if k in ("title", "you_do", "severity")})
+        return False, 0, None
 
 
 def start_mode(remote_root: str, run_id: str, tries: int = 3, wait_s: float = 10.0) -> str:
@@ -274,21 +366,17 @@ def start_mode(remote_root: str, run_id: str, tries: int = 3, wait_s: float = 10
                     epoch = latest.get("epoch")
                     if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0:
                         raise ValueError("latest.json.epoch must be a nonnegative integer")
-                commits_text = st.get_text("commits.jsonl") if has("commits.jsonl") else ""
+                records, partial = read_commit_log(st) if has("commits.jsonl") else ([], False)
                 commits = []
-                for line_number, line in enumerate(commits_text.splitlines(), 1):
-                    if not line.strip():
-                        continue
-                    try:
-                        commit = json.loads(line)
-                    except json.JSONDecodeError as exc:
-                        raise ValueError(f"commits.jsonl line {line_number} is invalid JSON: {exc}") from exc
+                for line_number, commit in records:
                     validate_candidate(commit, f"commits.jsonl line {line_number}", require_path=True)
                     commits.append(commit)
                 candidates = pick_candidates(commits, latest if latest_present else None)
                 if candidates:
                     validate_manifest(candidates[0])
                     mode = "resume"
+                elif partial:
+                    raise ValueError("commits.jsonl has an unfinished last record and no usable checkpoint candidate")
                 elif commits:
                     raise ValueError("commits.jsonl lists committed checkpoints but latest.json is missing; "
                                      "the run's store is inconsistent")
@@ -474,6 +562,15 @@ def run(srun_args: list, train_args: list) -> int:
     if rc in (EXIT_DONE, EXIT_RETRY, EXIT_FATAL):
         out = rc
         cause = note.get("cause") or {0: "done", 75: "saved_and_stopped", 78: "unknown_fatal"}[rc]
+        if rc == EXIT_RETRY and cause in HANG_CAUSES:
+            loop, n, step = hang_loop(run_url, cause, os.environ.get("SLURM_JOB_ID"), restart)
+            if loop:
+                at = f"latest.json at step {step}" if step is not None else "nothing committed yet"
+                note = dict(note, detail=f"{n} hang exits in a row with no new commit ({at}); last cause {cause}")
+                out, cause = EXIT_FATAL, "hang_loop"
+            elif n:
+                count = f"(hang {n} of {HANGLOOP_N} with no new commit)"
+                note = dict(note, detail=f"{note.get('detail', '')} {count}".lstrip())
     else:
         loop, n = crash_loop(run_url)
         out = EXIT_FATAL if loop else EXIT_RETRY

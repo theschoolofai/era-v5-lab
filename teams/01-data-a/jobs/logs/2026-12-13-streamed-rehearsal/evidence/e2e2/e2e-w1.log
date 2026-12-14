@@ -1,0 +1,19 @@
+warning: --idle-shutdown 60 s is not longer than --claim-ttl 240 s: if another worker dies, the parts it held stay claimed for up to the ttl, and this worker may stop before they can be taken over. (A longer idle shutdown is needed but not enough: if the last holder dies late in this worker's idle window, its parts are listed in the summary as claimed by another worker, and a worker must be run again.)
+done ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0000-0119: 10 files uploaded and verified
+left to another worker: ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0120-0243 (claims/ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0120-0243.json is held by another worker)
+left to another worker: ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0244-0368 (claims/ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0244-0368.json is held by another worker)
+done ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0369-0495: 9 files uploaded and verified
+left to another worker: ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0496-0623 (claims/ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0496-0623.json is held by another worker)
+done ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0624-0751: 9 files uploaded and verified
+left to another worker: ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0752-0879 (claims/ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0752-0879.json is held by another worker)
+done ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0880-1008: 9 files uploaded and verified
+left to another worker: ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg1009-1137 (claims/ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg1009-1137.json is held by another worker)
+done ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg1138-1267: 9 files uploaded and verified
+left to another worker: ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg1268-1298 (claims/ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg1268-1298.json is held by another worker)
+left to another worker: ind-sa-fw2--data__san_Deva__train__000_00000.parquet (claims/ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json is held by another worker)
+left to another worker: ind-sa-fw2--data__san_Deva__train__000_00000.parquet (claims/ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json is held by another worker)
+left to another worker: ind-sa-fw2--data__san_Deva__train__000_00000.parquet (claims/ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json is held by another worker)
+left to another worker: ind-sa-fw2--data__san_Deva__train__000_00000.parquet (claims/ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json is held by another worker)
+idle for 60.0 s: stopping
+not done, held by another worker: ind-sa-fw2--data__san_Deva__train__000_00000.parquet (worker e2e-w2..., claim expires 2026-12-13T11:45:14Z, in 181 s)
+done 5, failed 0, skipped (already done) 0, claimed by another worker 1 (the first claim expires 2026-12-13T11:45:14Z); stage timeouts 0; 1439.0 s

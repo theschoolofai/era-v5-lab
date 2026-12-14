@@ -35,7 +35,8 @@ trainer exits → the wrapper turns the result into ONE of three codes:
   0   done                                     → Slurm: COMPLETED
   75  saved and stopped, or a one-off crash    → Slurm requeues (RequeueExit=75); back to "prolog"
   78  stop: NaN, loss spike, failed restore check, changed environment, other copy owns the run,
-      or 3 crashes in 30 min (crash ledger)    → Slurm holds the job (RequeueExitHold=78)
+      or 3 crashes in 30 min (crash ledger),
+      or 3 hangs in a row, no new commit       → Slurm holds the job (RequeueExitHold=78)
   └─ in every case: a plain-words job comment ("what happened · already done · what you do") and events
      (job.started / ended / requeued / held)
 ```
@@ -44,6 +45,15 @@ trainer exits → the wrapper turns the result into ONE of three codes:
 shared store (not on a node, because the next attempt may start on another node). Three crashes within 30 minutes
 turn the next 75 into 78. If the store cannot be reached the crash is still retried and an event says the cap is
 not counting.
+
+**B2. The hang-loop hold** (`hang_loop()`, #1924): a hang (the step watchdog's exit 75, cause `hang_watchdog`, or
+`heartbeat_stale`) is requeued, but `HANGLOOP_N` (3) hangs in a row while `latest.json` points at the same commit
+hold the job with 78 (cause `hang_loop`), the same rule as `ckpt/supervisor.py`. "In a row" means consecutive
+attempts of one Slurm job (`SLURM_RESTART_COUNT` one higher each time), so any other exit in between starts the
+count again, and healthy exits never touch the store. The count is `hangs.json` in the run's folder of the
+shared store, written only if nobody wrote it since it was read. A hold sets it back to 0, so a release gets 3
+fresh attempts. If the store cannot be read, does not answer within 60 s, or another attempt wrote it at the same
+moment, the hang is retried as usual and `job.hang_ledger_unavailable` says the hold is not counting.
 
 **C. Who gets the GPUs** (`slurm/setup_accounts.sh`, `slurm/slurm.conf`)
 
@@ -155,6 +165,7 @@ sbatch slurm/mainrun.sbatch
      75 saved, run me again                   75 ─────────► requeue (RequeueExit=75) ─► restarts from latest.json
      78 NaN / spike / failed checks           78 ─────────► HOLD    (RequeueExitHold=78) ─► page a person
      1, 137, 139… (crash)                     75, unless 3 crashes in 30 min → 78
+     75 + hang_watchdog (step hung)           75, unless 3 hangs in a row with no new commit → 78
 ```
 
 - **One script** (`mainrun.sbatch`) for every start. It always resumes from `latest.json`, so a restart needs no

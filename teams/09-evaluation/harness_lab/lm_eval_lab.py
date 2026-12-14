@@ -25,7 +25,9 @@ Speed (course rule of 13 Nov: batched operations, no Python loop over tokens, no
 
 The final dictionary (#1510) is a plain byte table folder, read by Team 5's Artifacts (#1528): give
 --byte-table <folder> --duplicate-rows <duplicate_rows.tsv> --pos-dim <the model's ke_max_pos> (both required with a
-folder, refused with an .npz).
+folder, refused with an .npz). After those checks the scorer stops on any vocabulary above p1536's 131,072 ids
+(refuse_text_ids_above_p1536): it encodes benchmark text with the tokenizer.json, which does not give the production
+encoder's ids there. Final-dictionary checkpoints are not scored until the scorer encodes with the production encoder.
 
 --max-batch-tokens has no default (a stage value, TSAI's rule of 6 Dec). 16384 was the fastest of 16384, 32768 and
 65536 on a 16 GB GPU, with identical scores; a row longer than the value gets a forward pass of its own.
@@ -81,6 +83,22 @@ def split_pair(context: str, continuation: str) -> tuple[str, str]:
 # as a scored target of 0 bytes. lab: the artifacts' BOS, no final EOS (the rule of #1296 and #1413, kept for old comparisons).
 PRODUCTION_EOS = 130822
 RULES = ("production", "lab")
+# p1536's ids, the same value as in val_bpb.py and verify_bpb_scorer.py (a test keeps the three equal). Kept here, not
+# imported: Team 10's tests load this file by its path, without this folder on sys.path.
+P1536_VOCAB = 131072
+
+
+def refuse_text_ids_above_p1536(artifacts, where: str) -> None:
+    """Stop on a vocabulary above p1536. These scorers encode benchmark text with the tokenizer.json, and above p1536
+    that file does not give the production encoder's ids: it never reaches a dictionary unit that spans pre-tokens, and
+    it turns a forced placeholder into p1536 pieces or into the learned piece with the same bytes. Those ids still
+    rebuild the bytes, so encode_fallbacks does not see it. The rule of val_bpb.py and verify_bpb_scorer.py (#1563),
+    applied to the benchmark scorers. P1536_VOCAB is read at call time."""
+    n = len(artifacts.lengths)
+    if n > P1536_VOCAB:
+        raise SystemExit(f"{where}: the vocabulary has {n:,} ids, above p1536's {P1536_VOCAB:,}. This scorer encodes "
+                         "benchmark text with the tokenizer.json, which does not give the production encoder's ids, so "
+                         "scoring would use a segmentation the model was not trained on. Not scored.")
 
 
 class StartToken:
@@ -504,6 +522,7 @@ class Team5Scorer:
                              expected_vocab=self.m["vocab_size"], **table_args().table_kwargs(a))
         if self.art.pos_dim != self.m["ke_max_pos"]:
             raise SystemExit(f"byte table P {self.art.pos_dim} differs from the model's ke_max_pos {self.m['ke_max_pos']}")
+        refuse_text_ids_above_p1536(self.art, "lm_eval_lab")   # before run_lab_ckpt.py exports the checkpoint
         self.rule = getattr(a, "rule", "production")
         self.script_sha = hashlib.sha256(text_bytes(Path(__file__))).hexdigest()
         self.setup_s = time.perf_counter() - t0

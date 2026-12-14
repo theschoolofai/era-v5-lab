@@ -144,6 +144,41 @@ def test_t4_crash_before_seal(env):
     assert "main/step_00000014-e2" in out["orphans"] and latest["path"] in out["protected"]
 
 
+def test_missing_manifest_falls_back(env):
+    """A pointer to a folder whose MANIFEST is gone is a broken checkpoint: restore falls back to the previous commit
+    instead of stopping with FileNotFoundError (review 12 Dec)."""
+    env.run("--run-id", "m", "--steps", 20, "--interval-s", 0, "--step-sleep", 0.01, check=0)
+    ck = Checkpointer("m", env.local, env.remote)
+    newest, prev = ck.commits()[-1], ck.commits()[-2]
+    path = env.store("m").local_path(f"{newest['path']}/MANIFEST.json")
+    if path is None:
+        pytest.skip("needs the local store to delete one object")
+    os.remove(path)
+    env.run("--run-id", "m", "--steps", 25, "--interval-s", 999, check=0)
+    failed = env.events_named("restore.failed")
+    assert failed and failed[0]["cause"] == "IntegrityError" and failed[0]["step"] == newest["step"]
+    assert env.events_named("restore.done")[0]["step"] == prev["step"]
+
+
+def test_retention_keeps_a_complete_save_not_yet_committed(env):
+    """A folder with its MANIFEST but not yet in commits.jsonl (the save is between MANIFEST and pointer) is in
+    flight: retention keeps it while it is young, and lists it as an orphan only when it is old (review 12 Dec)."""
+    env.run("--run-id", "r", "--steps", 10, "--interval-s", 0, "--step-sleep", 0.01, check=0)
+    st = env.store("r")
+    root = st.local_path("")
+    if not root:
+        pytest.skip("needs the local store to copy a folder")
+    import shutil
+    newest = Checkpointer("r", env.local, env.remote).commits()[-1]["path"]
+    inflight = newest.rsplit("/", 1)[0] + "/step_00099999-e9"
+    shutil.copytree(os.path.join(root, newest), os.path.join(root, inflight))
+    assert st.exists(f"{inflight}/MANIFEST.json")
+    out = run_retention(run_url(env.remote, "r"), keep=1)
+    assert inflight not in out["deleted"] and inflight not in out["orphans"] and st.exists(f"{inflight}/MANIFEST.json")
+    out = run_retention(run_url(env.remote, "r"), keep=1, orphan_age_s=0)
+    assert inflight in out["orphans"] and inflight not in out["deleted"]
+
+
 def test_t5_renamed_key_strict_load(env, monkeypatch):
     """The V4 converter bug: a renamed weight must abort the load and name the key."""
     monkeypatch.setenv("OMP_NUM_THREADS", "1")

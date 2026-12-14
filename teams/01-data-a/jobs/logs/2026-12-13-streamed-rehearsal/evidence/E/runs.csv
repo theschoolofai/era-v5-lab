@@ -1,0 +1,5 @@
+workers,parts,parts_48k_rows,parts_tail,rows_in,rows_kept,tokens,wall_s,tokens_per_s,tokens_per_s_per_worker,cpu_s_total,cpu_s_part,cpu_s_clean,cpu_s_shards,cpu_s_worker,cores_avg,cores_all_busy,all_busy_s,clean_ms_per_row,shards_cpu_s_per_mtok,tokens_per_cpu_s,peak_mem_gb,download_mb,download_peak_mb_s
+1,2,2,0,97000,88796,61944120,601,103068,103068,475,7,283,177,9,0.79,1.17,400,2.92,2.86,130275,2.2,270,1.3
+4,8,6,2,306360,280274,195109543,721,270610,67652,1441,24,895,494,27,2.0,4.45,100,2.92,2.53,135435,5.8,859,4.4
+8,16,11,5,572400,523635,364661835,720,506475,63309,2772,43,1697,979,54,3.85,9.47,50,2.96,2.68,131533,11.7,1599,9.2
+16,32,22,10,1143800,1046542,729905954,961,759528,47470,7843,101,5179,2444,119,8.16,15.85,165,4.53,3.35,93066,21.0,3201,16.6

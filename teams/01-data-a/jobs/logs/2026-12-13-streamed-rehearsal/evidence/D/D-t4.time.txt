@@ -1,0 +1,23 @@
+	Command being timed: "~/v5py/bin/python -I teams/01-data-a/shards/run_shards.py --input out/rh/bench-FG2-en-fineweb-edu/en-fineweb-edu/part-data__CC-MAIN-2024-51__000_00049/clean_off --manifest teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record/pipeline_manifest.json --dictionary ~/v5art/indic3_share/dictionary --encoder ~/v5art/indic3_share/supertok_enc_v2_linux_x86_64 --threads 4 --byte-table ~/v5art/indic3_share/byte_table --byte-table-sha256 5e8ba0108010c3c75944ad357e0763da610daf3d7240885ed3a0f08db58b1edb --vocab-size 1287967 --eos-id 130822 --tokenizer-sha256 12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584 --special-start 130725 --special-end 131072 --forced-rows 12 --forced-start 1131072 --forced-placeholders ~/v5art/indic3_share/dictionary/MANIFEST.json --first-shard 0 --max-shards 1000 --no-f2 --rt-check --dataset-version corpus-v1 --pack-table teams/01-data-a/shards/pack_table.json --out out/rh/D/t4"
+	User time (seconds): 227.15
+	System time (seconds): 2.32
+	Percent of CPU this job got: 91%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 4:11.95
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1813972
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 618655
+	Voluntary context switches: 91186
+	Involuntary context switches: 1422
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 897496
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

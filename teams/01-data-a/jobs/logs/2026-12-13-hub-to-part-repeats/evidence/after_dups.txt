@@ -1,0 +1,1 @@
+out/rh/fix-K/train/ind-hi-fw2/part-000_00000.parquet: 2,909,999 rows, 2,909,999 distinct doc_id, 0 rows repeat an earlier doc_id (0 doc_ids repeated), 0 rows without text

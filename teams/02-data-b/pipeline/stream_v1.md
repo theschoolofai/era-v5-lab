@@ -479,3 +479,17 @@ python3 -I stream_v1.py make-queue --source-list ../supply/source_list_v1_files.
 
 The sidecar `<queue>.admission.json` is sealed over the compiled queue: it holds, per part, the sha256 of the part's whole record (url, size, sha256, split, worker class, row groups or piece, claim file, `first_shard`, `max_shards`, lane). A worker (`run`, `check-queue`) refuses a part that is not in the sidecar or whose record differs in any byte, before the store is opened. `ALLOW_UNADMITTED` in `start_workers.sh` is a boolean (`0` is off); it is refused with `RELEASE_PROFILE=1`, and `run`/`make-queue` refuse `--allow-unadmitted --release-profile`. `upload/run_second_pack.sh` is the wrapper: it calls the script above, runs with the release profile, and records `failed` and releases its lease on any early exit.
 A manifest with a PILOT pack also carries `pilot_ledger_id`; `run` calls `pilot_ledger.bind` before any download (V3-PK-004).
+
+## Part times in the worker log
+
+After each part it worked on (done, failed, or stopped because another attempt won), the worker logs one line `times {json}`:
+`download_s` (claim and download, in the prefetch thread), `wait_s` (how long the worker waited for that download after the
+previous part: the part of the download the prefetch did not hide), `stages` (per stage that ran: `stage`, `seconds`, `exit`;
+`exit` is null for a stage that was ended by its deadline or stall watchdog), `upload_s` (sha256, put and read-back of every
+uploaded file; null when nothing was uploaded), `total_s` (from the end of the wait to the line), plus `part`, `status`, `at`,
+`worker`, `try` (this run's try of the part) and `reused` (a charged output was reused and no stage ran). The line is in the
+worker log only, which `upload/run_second_pack.sh` keeps in `logs_keep/` and `start_workers.sh` writes to `$LOG_DIR/<id>.log`;
+the done marker does not change, so no store identity changes. To read them: `grep '^times ' worker.log | cut -c7- | jq .`
+`status` is `failed` after every failed try, also a failed download that the worker will try again later in the run
+(the next line is `failed <part> (try N of M), will retry ...`); only the try that gives up is followed by `FAILED <part>`. `try`
+tells them apart. A `times` line never stops the worker: if the log raises while writing it, the line is dropped.

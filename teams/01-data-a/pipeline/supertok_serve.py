@@ -21,7 +21,10 @@ exception class raised (default ServeError), so a caller can keep its own.
 Three guards KE2's UnitTokenizer had, each off unless the caller gives it: vocab_size (an id at or above it is an error: the encoder
 must stay inside the dictionary), max_batch_bytes (a batch of texts is cut into batches of at most that many UTF-8 bytes of text, a
 document never split, so one call cannot send the worker an unbounded batch), and log_path (the worker's stderr goes to that file and is
-kept; otherwise to a temporary file that goes away).
+kept; otherwise to a temporary file that goes away). A fourth, also off unless given: reply_timeout, the seconds one batch may take from
+its first byte sent to its last byte read. A worker that stalls (a hang on one document, a stuck node) is then killed and the error says
+how big the batch and its largest document were, instead of the caller waiting on the pipe for ever. On POSIX the worker runs in its own
+process group and the whole group is killed, so a launcher script that does not `exec` the encoder cannot keep the pipes open.
 
 The protocol (#1510's main.rs): stdin, one JSON object per document, a batch ended by an empty line; end of input ends the worker (exit 0).
 stdout, per batch, little endian: magic u32 (0x53544b31, or 0x53544b32 with `check`), n_docs u32, per document n_tokens u32, n_bytes_nfc
@@ -31,10 +34,13 @@ per batch goes to stderr: here into a temporary file (a pipe nobody reads would 
 """
 import hashlib
 import json
+import os
 import shlex
+import signal
 import struct
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 from typing import NamedTuple, Optional
 
@@ -82,7 +88,8 @@ def command_problem(words, field, eos_id, check):
 class ServeWorker:
     """`supertok_enc serve` as a long-lived worker: the tables load once, then batches go over its stdin and stdout (see the module text)."""
 
-    def __init__(self, command, *, field, eos_id, check, binary=None, env=None, error=ServeError, vocab_size=None, max_batch_bytes=None, max_doc_bytes=None, log_path=None):
+    def __init__(self, command, *, field, eos_id, check, binary=None, env=None, error=ServeError, vocab_size=None, max_batch_bytes=None, max_doc_bytes=None, log_path=None,
+                 reply_timeout=None):
         self.error = error
         words = shlex.split(command) if isinstance(command, str) else [str(w) for w in command]
         if not isinstance(field, str) or not field:
@@ -94,17 +101,21 @@ class ServeWorker:
         for name, value in (("vocab_size", vocab_size), ("max_batch_bytes", max_batch_bytes), ("max_doc_bytes", max_doc_bytes)):
             if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 1):
                 raise error(f"{name} {value!r} is not a whole number of 1 or more (None: no limit)")
+        if reply_timeout is not None and (isinstance(reply_timeout, bool) or not isinstance(reply_timeout, (int, float)) or not reply_timeout > 0):
+            raise error(f"reply_timeout {reply_timeout!r} is not a number of seconds above 0 (None: no limit)")
         problem = command_problem(words, field, eos_id, check)
         if problem:
             raise error(problem)
         self.vocab_size, self.max_batch_bytes, self.max_doc_bytes, self.log_path = vocab_size, max_batch_bytes, max_doc_bytes, log_path
+        self.reply_timeout, self._timed_out, self._batch = reply_timeout, False, None
         self.command, self.field, self.eos_id, self.check = words, field, eos_id, check
         self.binary = Path(binary) if binary is not None else None
         self.sha256 = sha256_file(self.binary) if self.binary is not None else None
         self._reported = False  # the worker's death has been raised once: closing it does not raise it again
         self._err = open(log_path, "w+b") if log_path is not None else tempfile.TemporaryFile()
         try:
-            self.proc = subprocess.Popen(words, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._err, env=env)
+            self.proc = subprocess.Popen(words, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._err, env=env,
+                                         start_new_session=os.name == "posix")   # its own process group: _kill stops a launcher and the encoder it started
         except OSError as e:
             self._err.close()
             raise error(f"the encoder {words[0]} did not start: {e}") from None
@@ -112,6 +123,10 @@ class ServeWorker:
     def _died(self, doing):
         self._reported = True
         code = self.proc.wait()
+        if self._timed_out:   # the deadline killed it: the exit status is ours, the batch size is the news
+            return self.error(f"the encoder gave no full reply within reply_timeout {self.reply_timeout} s for a batch of {self._batch[0]} documents "
+                              f"({self._batch[1]:,} bytes of JSON, the largest document {self._batch[2]:,} UTF-8 bytes); it was killed"
+                              + (f" (its stderr is in {self.log_path})" if self.log_path is not None else ""))
         self._err.seek(0)
         tail = self._err.read()[-400:].decode("utf-8", "replace").strip()
         return self.error(f"the encoder stopped (exit {code}: {EXIT_MEANING.get(code, 'unknown')}) while {doing}" + (f": {tail}" if tail else "")
@@ -141,8 +156,41 @@ class ServeWorker:
             size += n
         return out + self._one_batch(cur) if cur else out
 
+    def _kill(self):
+        """Kill the worker's process group (POSIX), or the worker alone. A group already gone is no error. A worker already
+        reaped is left alone: its number may belong to another process group by now (Popen.kill() has the same guard)."""
+        if self.proc.returncode is not None:
+            return
+        try:
+            if os.name == "posix":
+                os.killpg(self.proc.pid, signal.SIGKILL)
+            else:
+                self.proc.kill()
+        except ProcessLookupError:
+            pass
+
+    def _expire(self):
+        self._timed_out = True
+        self._kill()   # a blocked write or read then fails at once, and _died names the deadline
+
     def _one_batch(self, texts):
         lines = b"".join(json.dumps({self.field: t}, ensure_ascii=False).encode("utf-8") + b"\n" for t in texts) + b"\n"
+        if self.reply_timeout is None:
+            return self._send_and_read(texts, lines)
+        self._batch = (len(texts), len(lines), max((len(t.encode("utf-8", "surrogatepass")) for t in texts), default=0))
+        timer = threading.Timer(self.reply_timeout, self._expire)
+        timer.daemon = True
+        timer.start()
+        try:
+            out = self._send_and_read(texts, lines)
+        finally:
+            timer.cancel()
+            timer.join()   # cancel() does not stop an _expire already running: wait for its kill, so _timed_out below is final
+        if self._timed_out:   # the deadline fired as the reply ended: the worker is dead, so this call fails rather than the next
+            raise self._died("its reply was read")
+        return out
+
+    def _send_and_read(self, texts, lines):
         try:
             self.proc.stdin.write(lines)
             self.proc.stdin.flush()
@@ -189,7 +237,7 @@ class ServeWorker:
 
     def abort(self):
         """Stop the worker now (a run that is already failing: its exit status is no news)."""
-        self.proc.kill()
+        self._kill()
         self.proc.wait()
         self._err.close()
 

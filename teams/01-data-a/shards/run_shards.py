@@ -264,7 +264,7 @@ def child_context():
 def write_one(path, a, row, index):
     """Run shard_writer on one part, its first shard numbered index, in a process of its own (in this one with
     a.in_process). Returns ([manifest, ...], None, peak MiB), (NoShard, None, peak MiB) or (None, why it stopped, peak MiB)."""
-    argv = ["--input", str(path), "--manifest", str(a.manifest), *(["--dictionary", str(a.dictionary), "--threads", str(a.threads)] + (["--encoder", str(a.encoder)] if a.encoder else []) + (["--rt-check"] if a.rt_check else []) + byte_table.argv(a) if a.dictionary else ["--tokenizer", str(a.tokenizer)]), *(["--no-f2"] if a.no_f2 else []), "--out", str(a.out),
+    argv = ["--input", str(path), "--manifest", str(a.manifest), *(["--dictionary", str(a.dictionary), "--threads", str(a.threads)] + (["--encoder", str(a.encoder)] if a.encoder else []) + (["--rt-check"] if a.rt_check else []) + ["--encode-timeout", repr(a.encode_timeout)] + byte_table.argv(a) if a.dictionary else ["--tokenizer", str(a.tokenizer)]), *(["--no-f2"] if a.no_f2 else []), "--out", str(a.out),
             "--language", row["language"], "--script", row["script"], "--domain", row["domain"], "--lane", row["lane"],
             "--index", str(index), *(["--max-shards", str(a.max_shards)] if a.max_shards else []), *verify_shards.spec_argv(a.spec)]
     if "license" in row:  # a table with licences (pack_table.LICENCE): both go into the manifest
@@ -361,6 +361,9 @@ def main(argv=None):
     ap.add_argument("--threads", type=int, default=8, help="encoder threads per writer process (dictionary mode)")
     byte_table.add_arguments(ap)
     ap.add_argument("--no-f2", action="store_true", help="streaming mode: F2 was not run, by decision; --input is the clean job's output folder")
+    ap.add_argument("--encode-timeout", type=float, default=shard_writer.DEFAULT_ENCODE_TIMEOUT,
+                    help=f"dictionary mode: seconds the encoder may take for one sub-batch before it is killed and the part fails (default "
+                         f"{shard_writer.DEFAULT_ENCODE_TIMEOUT}; 0 turns it off). Not part of the run's settings: it changes no shard, so a resume may change it")
     ap.add_argument("--rt-check", action="store_true", help="dictionary mode, encoder v2: the Rust encoder checks the decode round trip itself (needs the v2 binary)")
     verify_shards.add_spec_arguments(ap)
     ap.add_argument("--out", type=Path, required=True)

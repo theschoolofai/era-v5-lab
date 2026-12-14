@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import shutil
+import os
 import sys
 import tempfile
 import threading
@@ -27,6 +28,19 @@ REG_HEAD = ["dataset_id", "decision", "active", "recommended_stage", "packs", "a
 
 REV = "a" * 40
 CAPS_HEAD = ["lane", "lane_cap_b", "pack_id", "queued", "cap_tokens_b"]
+
+
+_EVENTS_DIR = None
+
+
+def setUpModule():
+    global _EVENTS_DIR
+    _EVENTS_DIR = os.environ.pop("V5_EVENTS_DIR", None)   # #1934: the tests' runs write no worker events into a real run's folder
+
+
+def tearDownModule():
+    if _EVENTS_DIR is not None:
+        os.environ["V5_EVENTS_DIR"] = _EVENTS_DIR
 
 
 class QueueLimits(unittest.TestCase):

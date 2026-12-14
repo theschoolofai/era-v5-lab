@@ -164,7 +164,18 @@ def sft_cmd(a, cfg: Path, rows: Path, dev: Path, arm_out: Path, steps: int, no_b
             *(["--no-before"] if no_before else []),
             *(["--slice-receipt", str(rows.parent / "slice.json")] if native_block(a) else []),
             *(["--keep-weights-dir", str(a.keep_weights_dir), "--keep-run-id", keep_run_id] if keep_run_id else []),
+            *optimizer_args(a),
             "--out", str(arm_out)]
+
+
+def optimizer_args(a) -> list[str]:
+    """sft_g5.py's optimizer flags. Nothing for the adamw default, so a default command is the same as before; a
+    main-run job on an MoE model passes --optimizer hybrid_muon (AdamW moves idle experts, #1885)."""
+    kind = getattr(a, "optimizer", "adamw")
+    if kind == "adamw":
+        return []
+    muon_lr = getattr(a, "muon_lr", None)
+    return ["--optimizer", kind, *(["--muon-lr", str(muon_lr)] if muon_lr is not None else [])]
 
 
 def run_arm(out: Path, arm: str, cmd: list[str], timeout: float | None = None, canary_dest: Path | None = None) -> dict:
@@ -387,6 +398,9 @@ def parse_args(argv=None):
     ap.add_argument("--dt-unseen", default="official", choices=("official", "keep"), help="dt_markers only")
     ap.add_argument("--dt-calib-rows", type=int, default=64, help="dt_markers only")
     ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--optimizer", choices=("adamw", "hybrid_muon"), default="adamw",
+                    help="sft_g5.py optimizer: adamw (default, dry run 2 parity) or hybrid_muon (main run on MoE, #1885)")
+    ap.add_argument("--muon-lr", type=float, default=None, help="hybrid_muon only: Muon peak lr (sft_g5.py default if unset)")
     ap.add_argument("--marker-lr", type=float, default=1e-3)
     ap.add_argument("--steps", type=int, default=300)
     ap.add_argument("--batch", type=int, default=16)

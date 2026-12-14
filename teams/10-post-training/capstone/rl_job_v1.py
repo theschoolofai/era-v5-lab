@@ -559,6 +559,10 @@ def write_train_config(a, out: Path, init_state: Path | None, init_sha: str | No
     heldout_max_new = getattr(a, "heldout_max_new", a.max_new)
     if heldout_max_new < a.max_new:
         cfg["train"]["heldout_max_new"] = heldout_max_new
+    if getattr(a, "optimizer", "adamw") != "adamw":  # default adamw writes no key, so a default config is unchanged (#1885)
+        cfg["train"]["optimizer"] = a.optimizer
+        if getattr(a, "muon_lr", None) is not None:
+            cfg["train"]["muon_lr"] = float(a.muon_lr)
     p = out / "rl_config.yaml"
     p.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return p
@@ -932,6 +936,9 @@ def parse_args(argv=None):
     ap.add_argument("--max-tokens", type=int, default=2048)
     ap.add_argument("--updates", type=int, default=MAX_UPDATES, help=f"optimizer updates, at most {MAX_UPDATES}")
     ap.add_argument("--lr", type=float, default=1e-5)
+    ap.add_argument("--optimizer", choices=("adamw", "hybrid_muon"), default="adamw",
+                    help="rl-loop/train.py optimizer: adamw (default) or hybrid_muon (main run on MoE, #1885)")
+    ap.add_argument("--muon-lr", type=float, default=None, help="hybrid_muon only: Muon peak lr (set it; see MuonLRScaleWarning)")
     ap.add_argument("--k", type=int, default=8)
     ap.add_argument("--prompts-per-step", type=int, default=16, help="min(16, cohort size): the trainer slices the cohort")
     ap.add_argument("--max-new", type=int, default=1536)

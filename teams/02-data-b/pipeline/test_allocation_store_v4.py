@@ -1,4 +1,5 @@
 """V4-PK-009: a pack's allocation identity is bound to the output store before any claim or stage."""
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -11,6 +12,19 @@ import test_queue_admission_v3 as qt  # noqa: E402
 
 SCRIPT = ("from pathlib import Path; import sys,json; p=Path(sys.argv[1]); p.mkdir(parents=True,exist_ok=True); "
           "(p/'fixture.json').write_text(json.dumps({'fixture':sys.argv[2]})); f=open(sys.argv[3],'a'); f.write(sys.argv[2]+'\\n'); f.close()")
+
+
+_EVENTS_DIR = None
+
+
+def setUpModule():
+    global _EVENTS_DIR
+    _EVENTS_DIR = os.environ.pop("V5_EVENTS_DIR", None)   # #1934: the tests' runs write no worker events into a real run's folder
+
+
+def tearDownModule():
+    if _EVENTS_DIR is not None:
+        os.environ["V5_EVENTS_DIR"] = _EVENTS_DIR
 
 
 class AllocationStore(qt.Fixture):

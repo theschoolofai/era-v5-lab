@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +35,7 @@ def compare(baseline, candidate, allow_device_change=False):
     left_set, right_set = settings["baseline"], settings["candidate"]
     device_change = left_set["device"] != right_set["device"] or (
         None not in (left_set["hardware"], right_set["hardware"]) and left_set["hardware"] != right_set["hardware"])
+    unrecorded = [side for side, setting in settings.items() if setting["hardware"] is None]
     if device_change and not allow_device_change:
         raise ValueError(f"Comparison requires the same device: baseline {left_set['device']} ({left_set['hardware']}), "
                          f"candidate {right_set['device']} ({right_set['hardware']}). On the same weights, CPU against "
@@ -62,7 +64,8 @@ def compare(baseline, candidate, allow_device_change=False):
     heldout = {key: candidate["heldout"][key] - val for key, val in baseline["heldout"].items()
                if key == "val/bpb" or key.endswith("/bpb") or key.endswith("_bpb")}
     return {"suite": baseline["suite"], "profile": baseline["profile"], "direction": "candidate_minus_baseline",
-            "settings": settings, "device_change": device_change, "tasks": out, "heldout_bpb_delta": heldout}
+            "settings": settings, "device_change": device_change, "hardware_unrecorded": unrecorded,
+            "tasks": out, "heldout_bpb_delta": heldout}
 
 
 def main():
@@ -73,7 +76,11 @@ def main():
                         help="compare runs from different devices; the deltas then include the device gap")
     args = parser.parse_args()
     left, right = (json.loads(path.read_text(encoding="utf-8")) for path in (args.baseline, args.candidate))
-    print(json.dumps(compare(left, right, args.allow_device_change), indent=2, allow_nan=False))
+    result = compare(left, right, args.allow_device_change)
+    if result["hardware_unrecorded"]:   # stderr: stdout is the JSON
+        print(f"warning: no hardware name recorded for {' and '.join(result['hardware_unrecorded'])}; the same hardware "
+              "was not checked, so a delta can include a hardware change", file=sys.stderr)
+    print(json.dumps(result, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

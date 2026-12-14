@@ -1,0 +1,4 @@
+warning: --idle-shutdown 60 s is not longer than --claim-ttl 240 s: if another worker dies, the parts it held stay claimed for up to the ttl, and this worker may stop before they can be taken over. (A longer idle shutdown is needed but not enough: if the last holder dies late in this worker's idle window, its parts are listed in the summary as claimed by another worker, and a worker must be run again.)
+FAILED ind-hi-fw2--data__hin_Deva__train__000_00000.parquet: ind-hi-fw2--data__hin_Deva__train__000_00000.parquet: stage clean exited 1 (log 01-clean.log) (its raw files and outputs are deleted)
+idle for 60.0 s: stopping
+done 0, failed 1, skipped (already done) 0, claimed by another worker 0; stage timeouts 0; 4219.6 s

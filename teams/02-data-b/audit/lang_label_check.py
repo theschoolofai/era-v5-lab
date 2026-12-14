@@ -27,6 +27,9 @@ Four steps, each writes counts and doc IDs only (never document text):
             -> task0_pack_report.csv; per pack and class, Part_1 against Heldout -> task0_train_vs_validation.csv;
             the verified label of every Heldout document -> task0_heldout_labels.csv
   thresholds  every threshold of task 0 with its value, what it decides and its source -> task0_thresholds.json
+  hidden    #674: documents the check calls agree although the marker words name another language, on the
+            labelled rows (from evaluate) and, with --work-dir, on the run step's results
+            -> lang_label_hidden_ids.csv (IDs and labels only), lang_label_hidden_by_pack.csv
   report    The tables of all of them as Markdown -> lang_label_tables.md
 
 Setup: the IndicLID environment of ../romanised (README, Part 2), whose Python has fasttext and pyarrow:
@@ -36,6 +39,7 @@ Setup: the IndicLID environment of ../romanised (README, Part 2), whose Python h
   $PY lang_label_check.py flag [--drop-rates <csv>] [--drop-threshold 0.2] [--drop-ids <csv> --work-dir <folder>]
   $PY lang_label_check.py sample --work-dir <the run step's work dir>
   $PY lang_label_check.py purity --work-dir <the run step's work dir>
+  $PY lang_label_check.py hidden [--work-dir <the run step's work dir>]
   $PY lang_label_check.py report
 Settings are in lang_label_config.json (--config to use another). Lab 5 task 0: when the config names lid2_model
 (GlotLID, ../romanised/glotlid/, README there), evaluate and run also give its vote (lid2_* columns); --no-lid2 skips it.
@@ -192,6 +196,62 @@ def run(cfg, predict, out_dir, cap1_dir, work_dir, predict2=None, only_packs=Non
     write_csv(out_dir / "lang_label_by_pack.csv", by_pack, list(by_pack[0]) if by_pack else ["pack"])
     write_csv(out_dir / "lang_label_mislabelled_ids.csv", flagged,
               ["pack", "doc_id", "found_lang", "lid_label", "vote_share", "marker_lang"])
+
+
+# ---------------------------------------------------------------- hidden (#674)
+HIDDEN_COLS = ["pack", "pack_lang", "source", "part", "doc_id", "lid_label", "vote_share", "marker_lang",
+               "sign_letters", "readers", "d1_readers", "same_script_d1", "in_gold"]
+
+
+def hidden_disagreement(r, lang, cfg):
+    """IndicLID agrees with the pack, but the marker words name another language (outside the pack language's marker
+    group). The marker vote already needs marker_min_hits and marker_min_ratio, so a named language is a strong vote."""
+    m = r.get("marker_lang") or "unknown"
+    return r.get("verdict") == "agree" and m != "unknown" and lang_id.group_of(m, cfg) != lang_id.group_of(lang, cfg)
+
+
+def says(rows):
+    """What the marker words name in these rows, most often first: "as:4"."""
+    return "; ".join(f"{k}:{n}" for k, n in Counter(r["marker_lang"] for r in rows).most_common())
+
+
+def hidden(cfg, out_dir, work_dir=None):
+    """#674: the documents the check calls agree although the marker words name another language. On what readers
+    labelled (lang_label_labelled.csv, one row per document) and, with --work-dir, on the run step's results. Either one
+    may be missing, not both."""
+    found = []
+    by_doc = defaultdict(list)
+    labelled = out_dir / "lang_label_labelled.csv"
+    if not labelled.exists() and not work_dir:
+        raise FileNotFoundError(f"{labelled} is missing (run the labelled step first), and no --work-dir was given")
+    for r in read_csv(labelled) if labelled.exists() else []:
+        by_doc[(r["pack"], r["doc_id"])].append(r)
+    for (pack, d), rs in by_doc.items():
+        lang = cfg["packs"][pack]
+        if hidden_disagreement(rs[0], lang, cfg):
+            found.append({"pack": pack, "pack_lang": lang, "source": "labelled", "doc_id": d, **rs[0],
+                          "readers": len(rs), "d1_readers": sum(r["d1"] == "1" for r in rs),
+                          "same_script_d1": int(any(r["same_script_d1"] == "1" for r in rs))})
+    labelled_docs = Counter(p for p, _ in by_doc)
+    if work_dir:
+        for pack, lang in cfg["packs"].items():
+            f = work_dir / f"{pack}_lang.csv"
+            if f.exists():
+                found += [{"pack": pack, "pack_lang": lang, "source": "run", **r}
+                          for r in read_csv(f) if hidden_disagreement(r, lang, cfg)]
+    summary = []
+    for pack, lang in cfg["packs"].items():
+        lab = [r for r in found if r["pack"] == pack and r["source"] == "labelled"]
+        run_rows = [r for r in found if r["pack"] == pack and r["source"] == "run"]
+        summary.append({"pack": pack, "lang": lang, "labelled_docs": labelled_docs[pack], "labelled_hidden": len(lab),
+                        "labelled_hidden_d1": sum(r["d1_readers"] > 0 for r in lab),
+                        "labelled_hidden_same_script_d1": sum(r["same_script_d1"] for r in lab),
+                        "labelled_hidden_gold": sum(r["in_gold"] == "1" for r in lab),
+                        "labelled_marker_says": says(lab),
+                        "run_hidden": len(run_rows) if work_dir else "", "run_marker_says": says(run_rows)})
+    write_csv(out_dir / "lang_label_hidden_ids.csv", found, HIDDEN_COLS)
+    write_csv(out_dir / "lang_label_hidden_by_pack.csv", summary, list(summary[0]))
+    return found, summary
 
 
 # ---------------------------------------------------------------- purity (Lab 5 task 0)
@@ -554,6 +614,12 @@ def report(cfg, out_dir):
                   f"{cfg['same_script_min_share']:g} of the letters are in the pack's script)\n\n",
                   md_table(read_csv(f), ["pack", "doc_id", "d1_readers", "script_share", "same_script_d1", "verdict",
                                          "lid_label", "vote_share", "marker_lang", "sign_letters"])]
+    f = out_dir / "lang_label_hidden_by_pack.csv"
+    if f.exists():
+        parts += ["\n### Hidden disagreements (#674): agree, but the marker words name another language\n\n",
+                  md_table(read_csv(f), ["pack", "labelled_docs", "labelled_hidden", "labelled_hidden_d1",
+                                         "labelled_hidden_same_script_d1", "labelled_hidden_gold",
+                                         "labelled_marker_says", "run_hidden", "run_marker_says"])]
     f = out_dir / "lang_label_by_pack.csv"
     if f.exists():
         rows = read_csv(f)
@@ -621,6 +687,8 @@ def main(argv=None):
     ru.add_argument("--work-dir", type=Path, required=True, help="the run step's work dir")
     pu = sub.add_parser("purity")
     pu.add_argument("--work-dir", type=Path, required=True, help="the run step's work dir")
+    hd = sub.add_parser("hidden")
+    hd.add_argument("--work-dir", type=Path, help="the run step's work dir (optional; without it, labelled rows only)")
     sub.add_parser("report")
     a = ap.parse_args(argv)
     cfg = lang_id.load_config(a.config)
@@ -650,6 +718,8 @@ def main(argv=None):
         task0_report(cfg, a.out_dir, a.work_dir, a.reader_labels)
     elif a.cmd == "thresholds":
         thresholds(cfg, a.out_dir)
+    elif a.cmd == "hidden":
+        hidden(cfg, a.out_dir, a.work_dir)
     else:
         report(cfg, a.out_dir)
 

@@ -471,6 +471,23 @@ def test_reconcile_refuses_a_drop_list_its_summary_does_not_name(streamed, tmp_p
     assert not r["ok"] and any("names drop_list.csv" in p for p in r["problems"])
 
 
+def test_reconcile_refuses_a_drop_list_row_whose_pack_id_is_not_the_pack_of_its_part(streamed, tmp_path):
+    # Team 6's loader matches a row by pack_id first (dataio/mixture/droplist.py): a row whose pack_id is not a pack of the
+    # run is counted as not_in_shards and drops nothing. The part manifest records the part's pack_id, so the mismatch can
+    # be refused here, before the list is named in any part manifest.
+    store, cleaned = streamed
+    dl, gs = global_dedup(tmp_path / "gd", cleaned, [])
+    with open(dl, "a", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerow(["pk-b", "train", "pk-a/part-00000.parquet", 2, "a2", "H1", 4, 1.0, "global", "", "", "", "", ""])
+    summary = json.loads(gs.read_text(encoding="utf-8"))
+    summary["outputs"]["drop_list.csv"].update(rows=1, sha256=sha(dl))
+    gs.write_text(json.dumps(summary), encoding="utf-8")
+    r = rdl.reconcile(store, dl, gs, stamp=True)
+    assert not r["ok"] and not r["stamped"]
+    assert any("pack_id" in p and "pk-b" in p and "train/pk-a/part-00000.parquet" in p for p in r["problems"])
+    assert part_json(store, "pk-a")["drop_list"]["sha256"] == ""  # nothing written
+
+
 def test_reconcile_cli_exits_1_on_a_mismatch_and_writes_its_report(streamed, tmp_path):
     store, cleaned = streamed
     dl, gs = global_dedup(tmp_path / "gd", cleaned, [])
@@ -916,9 +933,12 @@ def _fake_dictionary(root, tok_json, vocab, eos):
 
 class StandInEncoder:
     """tokenize_stage.UnitTokenizer without the Rust process: the ids of the test BPE and the EOS, the same call surface the writer and the verifier use."""
-    def __init__(self, dictionary, threads=8, binary=None, eos=True, log_path=None, max_batch_bytes=64 << 20, selfcheck=True, rt_check=False, max_doc_bytes=None):
+    reply_timeouts = []   # what each writer asked for (#1848's deadline)
+    def __init__(self, dictionary, threads=8, binary=None, eos=True, log_path=None, max_batch_bytes=64 << 20, selfcheck=True, rt_check=False, max_doc_bytes=None,
+                 reply_timeout=None):
         from tokenizers import Tokenizer
         self.d, self.binary, self.eos = dictionary, str(binary), eos
+        StandInEncoder.reply_timeouts.append(reply_timeout)
         self.tok = Tokenizer.from_file(str(dictionary.tokenizer_path))
 
     def encode_batch(self, texts):
@@ -1004,6 +1024,20 @@ def test_a_dictionary_mode_summary_verifies_and_keeps_the_three_pins_apart(work,
         bad["settings"][key] = other
         problems, _ = verify_shards.verify(out, None, None, table, bad, spec=spec, final=work / "01-f2", f2_set=provenance.f2_pin(), dictionary=droot, encoder=encoder, threads=1, byte_table_folder=btable, byte_table_sha256=bpin)
         assert any(f"summary's {key} is {other!r}" in p for p in problems), (key, problems)
+
+
+def test_the_encode_timeout_reaches_the_writer_and_is_not_a_setting(work, cfg, table, tmp_path, dictionary, monkeypatch):
+    """run_shards.py --encode-timeout goes to every writer; it changes no shard, so it is not in the settings a resume compares."""
+    import shard_writer
+    monkeypatch.setattr(StandInEncoder, "reply_timeouts", [])
+    code, out, *_ = _dictionary_run(monkeypatch, work, cfg, table, tmp_path, dictionary, "--encode-timeout", "42")
+    assert code == 0 and StandInEncoder.reply_timeouts[0] == 42.0   # the writer's; the verifier builds its own encoder after it
+    settings = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))["settings"]
+    assert not any("timeout" in k for k in settings)
+    monkeypatch.setattr(StandInEncoder, "reply_timeouts", [])
+    (tmp_path / "default").mkdir()
+    code, *_ = _dictionary_run(monkeypatch, work, cfg, table, tmp_path / "default", dictionary)
+    assert code == 0 and StandInEncoder.reply_timeouts[0] == float(shard_writer.DEFAULT_ENCODE_TIMEOUT)
 
 
 # --- PA-005: a kept document traces back to its source file and row after the scratch folder is gone -------------------------
