@@ -33,7 +33,7 @@ C3 and p1536 are names of tokenizer candidates. The lab froze p1536 for training
 
 The KE2 team checked its code against references that do the same maths in float64 (double precision).
 Its checks of speed and correctness are in the section Training Speed and Correctness.
-The checks below are the others.
+This part lists its other checks.
 The part Where each claim comes from links each claim to its pull requests, and says what their tests check.
 
 #### A proof, with a test for each step
@@ -45,7 +45,7 @@ That test needs the files of that tokenizer, so it is skipped without them.
 
 #### The same token IDs on a GPU, in every run
 
-For Gate 2, the KE2 team ran a check on a GPU ([#268](https://github.com/theschoolofai/era-v5-lab/pull/268)).
+For Gate 2, the KE2 team ran a check on a GPU ([#268](https://github.com/theschoolofai/era-v5-lab/pull/268), merged through [#349](https://github.com/theschoolofai/era-v5-lab/pull/349)).
 It checked that [text: waiting for TSAI, the input side of the model] maps every token ID back to itself.
 It ran the check in fresh processes, at several batch sizes, in float32 with TF32 off.
 TF32 is a GPU setting that computes float32 matrix products with fewer bits.
@@ -108,7 +108,7 @@ Their sources are the pull requests that they cite.
 | Claim | Pull requests | What the tests check | Tests in the public repository |
 |---|---|---|---|
 | A proof, with a test for each step | [#99](https://github.com/theschoolofai/era-v5-lab/pull/99) | Each lemma and theorem of the proof, on strings built to reach every case. The main theorem on every token of the tokenizer of that time, when its files are present | Yes |
-| The same token IDs on a GPU, in every run | [#268](https://github.com/theschoolofai/era-v5-lab/pull/268) | On a CPU: the GPU code finds the same IDs as the float64 reference. A run passes only when every batch size matches it. On a GPU, when asked for: every token ID comes back as itself | Yes, without the records of the GPU runs |
+| The same token IDs on a GPU, in every run | [#268](https://github.com/theschoolofai/era-v5-lab/pull/268), merged through [#349](https://github.com/theschoolofai/era-v5-lab/pull/349) | On a CPU: the GPU code finds the same IDs as the float64 reference. A run passes only when every batch size matches it. On a GPU, when asked for: every token ID comes back as itself | Yes, without the records of the GPU runs |
 | Other teams' copies of the KE2 output head | [#1007](https://github.com/theschoolofai/era-v5-lab/pull/1007), [#1059](https://github.com/theschoolofai/era-v5-lab/pull/1059) | The copy gives the scores, the dropout and the gradients of the float64 reference. Each planted fault makes the check fail, and a changed copy ends STALE | No, held back until TSAI decides |
 | A second form of the output head | [#1069](https://github.com/theschoolofai/era-v5-lab/pull/1069), [#1070](https://github.com/theschoolofai/era-v5-lab/pull/1070) | Both forms give the same scores and gradients, and stay equal after each optimiser step. The saved state of each form loads into the other, and a wrong second form fails the check | No, held back until TSAI decides |
 | Bytes that are not whole characters | [#1444](https://github.com/theschoolofai/era-v5-lab/pull/1444), [#1448](https://github.com/theschoolofai/era-v5-lab/pull/1448) | Which token IDs hold only part of a character, on hand-made byte strings and on the KE2 table of raw bytes. The counts per cause, with a stand-in tokenizer written by hand | Yes |
@@ -118,7 +118,7 @@ Their sources are the pull requests that they cite.
 
 This section states no part of the KE2 design, and no result that TSAI has not approved.
 The small experiments used much smaller models and much less text than the main run.
-The checks of the output head ran on p1536, not on the dictionary of the main run.
+The checks of the output head ran on p1536, not on the dictionary of the main run (see the section Tokenizer).
 The GPU check of token IDs ran on one machine, with the tokenizer of the lab at Gate 2.
 [text: waiting for TSAI. The limits that apply to the published design go here]
 
@@ -157,4 +157,4 @@ Parts that KE2 added after this record (kept in their own table, so that this re
 
 | Part | Owner team | Source | Lead OK |
 |---|---|---|---|
-| How the team checked its work: the checks added before Bytes that are not whole characters, and the part Where each claim comes from | KE2 | [#99](https://github.com/theschoolofai/era-v5-lab/pull/99), [#268](https://github.com/theschoolofai/era-v5-lab/pull/268), [#1007](https://github.com/theschoolofai/era-v5-lab/pull/1007), [#1059](https://github.com/theschoolofai/era-v5-lab/pull/1059), [#1069](https://github.com/theschoolofai/era-v5-lab/pull/1069), [#1070](https://github.com/theschoolofai/era-v5-lab/pull/1070) | KE2: no |
+| How the team checked its work: the checks added before Bytes that are not whole characters, and the part Where each claim comes from | KE2 | [#99](https://github.com/theschoolofai/era-v5-lab/pull/99), [#268](https://github.com/theschoolofai/era-v5-lab/pull/268) (merged through [#349](https://github.com/theschoolofai/era-v5-lab/pull/349)), [#1007](https://github.com/theschoolofai/era-v5-lab/pull/1007), [#1059](https://github.com/theschoolofai/era-v5-lab/pull/1059), [#1069](https://github.com/theschoolofai/era-v5-lab/pull/1069), [#1070](https://github.com/theschoolofai/era-v5-lab/pull/1070) | KE2: no |
