@@ -1,4 +1,4 @@
-"""Without Slurm, supervisor.py cannot restart Team 5's train_week2.py after a stop: the same command is refused (#1944).
+"""Without Slurm, supervisor.py restarts Team 5's train_week2.py after a stop (#1944, fixed by #1954).
 
 Team 7's runbook gives supervisor.py as the route without Slurm (docs/runbook.md, "Without Slurm": one machine, the
 TSAI runner, the CPU tests). On main it starts the same command again after a 75 or a crash. train_week2.py refuses
@@ -6,9 +6,8 @@ that command on a restart: the first attempt filled its --out (exit 2), and --ch
 commit exists. After 3 such exits the supervisor holds the run as a crash loop (78).
 
 #1944 asked Teams 5 and 7 to pick a fix. Team 5 picked option 1: the supervisor picks the start mode and a new --out
-for each attempt, as mainrun.sbatch does. Release's #1954 adds it as --week2-out-root DIR, with RUN_ID and
-V5_REMOTE_ROOT in the environment. Team 7's pick is still open. The test runs the supervisor's command line, as the
-runbook does.
+for each attempt, as mainrun.sbatch does. Release's #1954 added it as --week2-out-root DIR, with RUN_ID and
+V5_REMOTE_ROOT in the environment. The test runs the supervisor's command line, as the runbook does.
 
 The trainer is train_week2.py on the fixture of Team 5's tests/test_week2_attempt.py (a tiny model and byte table, 3
 smoke steps). Its first attempt trains one step (--stop-after 1), which commits step 1, then exits 75, as a stop
@@ -16,15 +15,14 @@ signal after a save would. Later attempts run the command as given.
 
 - Control: the runbook's command, the same on every attempt, is refused on each restart (exit 2, three times) and
   held as a crash loop (78). This holds on main and with option 1, which leaves train_week2.py as it is.
-- Marked: with --week2-out-root, the supervisor exits 0, the restart resumes from step 1 as a child of the first
+- The fix: with --week2-out-root, the supervisor exits 0, the restart resumes from step 1 as a child of the first
   attempt, and step 3 is committed.
-The runs and the setup checks (each run's first attempt commits step 1 and stops with 75, or, for the marked run on
-main, the supervisor refuses the option before any trainer starts) are in setUpClass, so a broken setup is reported as
-an error, not as the expected failure.
+The runs and the setup checks (each run's first attempt commits step 1 and stops with 75, or, on a main without the
+option, the supervisor refuses it before any trainer starts) are in setUpClass, so a broken setup is reported as an
+error.
 
-Expected to fail on main 0863fad3: the supervisor does not know --week2-out-root and exits 2. Remove
-@unittest.expectedFailure when a fix for #1944 is on main; until then a pass is an unexpected success. If Team 7 picks
-another option, the marked run's command changes.
+On main 0863fad3 the supervisor did not know --week2-out-root and exited 2. Release's #1954 added it, and the test
+passes on main now.
 
   python -m pytest teams/07-infrastructure/support/tests/test_supervisor_restarts_train_week2.py -q
 """
@@ -128,7 +126,6 @@ class SupervisorRestartsTrainWeek2Tests(unittest.TestCase):
         self.assertEqual(([r["rc"] for r in rows], p.returncode, step), ([75, 2, 2, 2], 78, 1))
         self.assertTrue(rows[-1]["reason"].startswith("crash loop"), rows[-1]["reason"])
 
-    @unittest.expectedFailure
     def test_with_week2_out_root_the_supervisor_resumes_train_week2_after_a_stop(self):
         p, rows, step = self.flag
         records = [json.loads(m.read_text(encoding="utf-8")).get("attempt") for m in sorted(self.flag_root.rglob("*"))

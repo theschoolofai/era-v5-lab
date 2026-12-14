@@ -1,11 +1,12 @@
-"""Under Slurm, a step that hangs on every attempt is requeued without end: the main run's wrapper has no hang hold.
+"""Under Slurm, a step that hangs on every attempt is held, not requeued without end (#1924, fixed by #1941).
 
-The main run starts the trainer through queue/job_queue.py run (slurm/mainrun.sbatch:210). When the step watchdog
-ends a hang, the trainer writes an exit note with cause hang_watchdog and exits 75 (week2/watchdog.py). The wrapper
-passes every 75 on as a retry (job_queue.py:419-422) and Slurm requeues the job (RequeueExit=75). Nothing counts the
-hangs: crash_loop counts only crashes (an exit code other than 0, 75 and 78). #1107 added this hold to
-ckpt/supervisor.py (HANGLOOP_N hang exits in a row while latest.json stays at the same step: exit 78), but the main
-run does not go through the supervisor.
+On main 0863fad3 the main run's wrapper had no hang hold (the line numbers here are from 0863fad3). The main run starts
+the trainer through queue/job_queue.py run (slurm/mainrun.sbatch:210). When the step watchdog ends a hang, the trainer
+writes an exit note with cause hang_watchdog and exits 75 (week2/watchdog.py). The wrapper passed every 75 on as a
+retry (job_queue.py:419-422) and Slurm requeues the job (RequeueExit=75). Nothing counted the hangs: crash_loop counts
+only crashes (an exit code other than 0, 75 and 78). #1107 added this hold to ckpt/supervisor.py (HANGLOOP_N hang
+exits in a row while latest.json stays at the same step: exit 78), but the main run does not go through the
+supervisor.
 
 One way to reach it: the step watchdog (--watchdog-s 600, mainrun.sbatch:213) also covers the initial evaluation and
 the step-0 save, which waits for the upload, the check and the commit (train_week2.py:1237-1305; Team 5's
@@ -17,11 +18,10 @@ The test runs the real wrapper three times as one requeued job (SLURM_JOB_ID 7, 
 a fake srun that writes the trainer's hang_watchdog note and exits 75. With no commit between the attempts, the third
 must hold the job (78) with a cause that common/reasons.py lists, as the supervisor does. The control commits a new
 step before each attempt: that run is making progress and must still be requeued (75, 75, 75). The runs and the setup
-check (the wrapper read each hang note) are in setUpClass, so a broken setup is reported as an error, not as the
-expected failure.
+check (the wrapper read each hang note) are in setUpClass, so a broken setup is reported as an error.
 
-Expected to fail on main 0863fad3: the wrapper exits 75 on all three attempts. Remove @unittest.expectedFailure with
-the fix; until then a pass is an unexpected success.
+On main 0863fad3 the wrapper exited 75 on all three attempts. Team 9's #1941 added the hold, and the test passes on
+main now.
 
   cd teams/07-infrastructure/support/tests && python -m pytest test_queue_hang_loop.py -q
 """
@@ -105,7 +105,6 @@ class HangLoopHoldTests(unittest.TestCase):
         if len(cls.ended) != ATTEMPTS or first != [(75, "hang_watchdog")] * (ATTEMPTS - 1):
             raise AssertionError(f"setup: the wrapper did not read the fake trainer's hang notes: {cls.ended}")
 
-    @unittest.expectedFailure
     def test_hangs_with_no_new_commit_hold_the_job(self):
         self.assertEqual(self.codes, [75, 75, 78],
                          f"{ATTEMPTS} hang_watchdog exits in a row with nothing committed; the wrapper requeued "
