@@ -22,10 +22,7 @@ VERSION = "v32"           # the newest set shipped: v32 = v31 + IndicGenBench Xo
 # CrossSum-IN. v31 = v3 + IndicQA, and v3 itself is frozen at
 # db85c9a0. v3 is never edited again (see fingerprints/V3_FROZEN.md); additions go into a new version
 # with its own set_sha256, and consumers pin the sha they expect.
-# DEFAULT_VERSION is what the checkers use when --fingerprints is not given. It stays at v2 on purpose:
-# a run that has to stay comparable with earlier results (the corpus-v1 F2 step, every shard check whose
-# reports quote a set_sha256) must not switch sets because a newer one was added. Pass --fingerprints to
-# opt in to v3 (TSAI review, #909 point 3).
+# Retained as the historical version label. Command line checkers require an explicit --fingerprints folder.
 DEFAULT_VERSION = "v2"
 # The set_sha256 of each shipped set. A set folder is only that version when its set_sha256 equals this pin.
 # A pin never changes: an edit to a set gives a new version with its own pin (fingerprints/V3_FROZEN.md).
@@ -37,7 +34,7 @@ PINS = {
     "v32": "6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c",
 }
 # The set for the F2 step of production training (fingerprints/V32_FROZEN.md). Pass it with
-# --fingerprints and --expect-set-sha256. DEFAULT_VERSION above does not change, for the reason given there.
+# --fingerprints and --expect-set-sha256.
 PRODUCTION_VERSION = "v32"
 # The normalizer of each shipped set. build_fingerprints.py uses it when --normalize is not given.
 SET_NORMALIZE = {"v1": "g9-v1", "v2": "g9-v2", "v3": "g9-v2", "v31": "g9-v2", "v32": "g9-v2"}
@@ -342,6 +339,9 @@ class Fingerprints:
     def __init__(self, set_dir, benchmarks=None, verify=True, tags=None, exclude=None, expect_sha256=None):
         d = Path(set_dir)
         self.manifest = json.loads((d / "MANIFEST.json").read_text(encoding="utf-8"))
+        version = self.manifest.get("version")
+        if version not in PINS:
+            raise ValueError(f"unknown fingerprint version {version!r}; known versions: {', '.join(sorted(PINS))}")
         self.norm = norms.get(self.manifest["normalize_id"])
         if verify:
             verify_set(d, expect_sha256)

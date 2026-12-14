@@ -1,7 +1,7 @@
 """Run the training-text check on JSONL training files in one command (G9).
 
-    python check_jsonl.py ./inputs/train.jsonl --work <dir>             # no network
-    python check_jsonl.py a.jsonl b.jsonl --work <dir> --id-field id --text-field text
+    python check_jsonl.py ./inputs/train.jsonl --work <dir> --fingerprints ../fingerprints/v32  # no network
+    python check_jsonl.py a.jsonl b.jsonl --work <dir> --fingerprints ../fingerprints/v32 --id-field id --text-field text
 
 For training text staged as JSONL (one JSON object per line, as train_week2.py --train-data reads: "text" and an
 optional "id"), not as token shards. For each file this runs decontam_check.py (full set: no --benchmarks, --tags or
@@ -41,7 +41,7 @@ if str(HERE) not in sys.path:  # python -I leaves the script's folder out of sys
     sys.path.insert(0, str(HERE))
 
 from check_shards import (CANARY_COUNT, CANARY_LINE, DECONTAM_LINE, GB_PER_JOB, SET_LINE, CheckError,  # noqa: E402
-                          default_fingerprints, default_jobs, fingerprint_set_sha, lock_work, pin_arg, run,
+                          default_jobs, fingerprint_set_sha, lock_work, pin_arg, run,
                           verify_pinned_set)
 
 PART_NAME = re.compile(r"^(?:.*[\\/])?(.+)\.part(\d{4,})\.jsonl:(\d+)$")  # 5+ digits past 9,999 parts
@@ -133,7 +133,7 @@ def check_one(n, path, a, pool):
             raise CheckError("the file has no documents")
         first_lines = {(part_stem(n, path.name), k): first for k, (_, first) in enumerate(parts)}
         fields = ["--id-field", a.id_field, "--text-field", a.text_field]
-        fp = ["--fingerprints", str(a.fingerprints)] if a.fingerprints else []
+        fp = ["--fingerprints", str(a.fingerprints)]
         if a.expect_set_sha256:
             fp += ["--expect-set-sha256", a.expect_set_sha256]
         f_dec = [pool.submit(run, [sys.executable, str(HERE / "decontam_check.py"), str(p)] + fields + fp)
@@ -205,7 +205,8 @@ def main(argv=None):
                     help="work folder: text/ (copies of the training text while it runs: never commit it) and results/")
     ap.add_argument("--id-field", default="id", help="document id field (default id, as train_week2.py)")
     ap.add_argument("--text-field", default="text", help="text field (default text)")
-    ap.add_argument("--fingerprints", type=Path, help="fingerprint set folder (default: the scripts' default, v2)")
+    ap.add_argument("--fingerprints", type=Path, required=True,
+                    help="required fingerprint set folder; production checks use fingerprints/v32")
     ap.add_argument("--expect-set-sha256", metavar="SHA256", type=pin_arg,
                     help="the pinned set_sha256 (fpset.PINS). A set with another set_sha256 is refused.")
     ap.add_argument("--jobs", type=int, default=default_jobs(),
@@ -230,9 +231,9 @@ def main(argv=None):
     if a.part_bytes is None:
         a.part_bytes = auto_part_bytes(sum(p.stat().st_size for p in a.files), a.jobs)
     try:
-        set_sha = fingerprint_set_sha(a.fingerprints or default_fingerprints())
+        set_sha = fingerprint_set_sha(a.fingerprints)
         if a.expect_set_sha256:
-            verify_pinned_set(a.fingerprints or default_fingerprints(), set_sha, a.expect_set_sha256)
+            verify_pinned_set(a.fingerprints, set_sha, a.expect_set_sha256)
     except CheckError as e:
         ap.error(str(e))
     for sub in ("text", "results"):

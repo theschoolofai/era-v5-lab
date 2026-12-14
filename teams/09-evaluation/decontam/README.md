@@ -1,4 +1,4 @@
-# Decontamination check (G9, fingerprints v2)
+# Decontamination check (G9)
 
 Benchmark test questions are public, so copies of them are on the web, and the web is our
 training data. If the model trains on a test question, its score on that test is not true.
@@ -24,12 +24,12 @@ Run lengths:
 
 ```
 pip install pyarrow pytest
-python teams/09-evaluation/decontam/decontam_check.py /path/to/shard.parquet > flagged.jsonl   # columns doc_id, text
-python teams/09-evaluation/decontam/decontam_check.py docs.jsonl --id-field id --text-field text
-python teams/09-evaluation/decontam/decontam_check.py shard.parquet --tags code      # quick run: code benchmarks only
+python teams/09-evaluation/decontam/decontam_check.py /path/to/shard.parquet --fingerprints teams/09-evaluation/fingerprints/v32 > flagged.jsonl   # columns doc_id, text
+python teams/09-evaluation/decontam/decontam_check.py docs.jsonl --fingerprints teams/09-evaluation/fingerprints/v32 --id-field id --text-field text
+python teams/09-evaluation/decontam/decontam_check.py shard.parquet --fingerprints teams/09-evaluation/fingerprints/v32 --tags code      # quick run: code benchmarks only
 ```
 
-The default set is v2 (`../fingerprints/v2/`). Use `--fingerprints teams/09-evaluation/fingerprints/v1` only to repeat an old v1 result.
+Every full decontamination run must name `--fingerprints`. Production checks use v3.2 (`teams/09-evaluation/fingerprints/v32`). To repeat a historical v2 result, pass `--fingerprints teams/09-evaluation/fingerprints/v2` explicitly. Omitting the flag is a usage error.
 
 One output line per flagged document (the script never prints document text):
 
@@ -84,9 +84,9 @@ error (use `--lab-only` to look for the lab canary alone), so a wrong path canno
 A `.jsonl` line without the `--text-field` (for example `samples_<n>.jsonl`) is scanned whole, as raw text.
 
 ```
-python teams/09-evaluation/decontam/canary_scan.py shard.parquet          # columns doc_id, text
-python teams/09-evaluation/decontam/canary_scan.py docs.jsonl --id-field id --text-field text
-python teams/09-evaluation/decontam/canary_scan.py some/folder             # see the suffix list below
+python teams/09-evaluation/decontam/canary_scan.py shard.parquet --fingerprints teams/09-evaluation/fingerprints/v32  # columns doc_id, text
+python teams/09-evaluation/decontam/canary_scan.py docs.jsonl --fingerprints teams/09-evaluation/fingerprints/v32 --id-field id --text-field text
+python teams/09-evaluation/decontam/canary_scan.py some/folder --fingerprints teams/09-evaluation/fingerprints/v32     # see the suffix list below
 ```
 
 A file given by name is always read. In a folder it reads `.parquet .jsonl .json .txt .md` and the text files a job
@@ -114,8 +114,8 @@ rotators' R1), so all shards are decoded the same way.
 
 ```bash
 python teams/09-evaluation/decontam/decode_shard.py <shards folder or .bin> --tokenizer <p1536>/tokenizer.json --out <dir>
-python teams/09-evaluation/decontam/decontam_check.py <dir>/<shard_id>.text.parquet    # full set
-python teams/09-evaluation/decontam/canary_scan.py <dir>/<shard_id>.text.parquet
+python teams/09-evaluation/decontam/decontam_check.py <dir>/<shard_id>.text.parquet --fingerprints teams/09-evaluation/fingerprints/v32    # full set
+python teams/09-evaluation/decontam/canary_scan.py <dir>/<shard_id>.text.parquet --fingerprints teams/09-evaluation/fingerprints/v32
 ```
 
 - **Tokenizer:** only a frozen `tokenizer.json` is accepted, and it must be the one the shard's manifest names:
@@ -198,6 +198,7 @@ inputs, writes only to `./out/`: JOB_REQUEST.md rule 1).
 python teams/09-evaluation/decontam/fetch_shards.py shard_links.tsv --out <shards>
 # 2. check (no network): on a job host use --work ./out
 python teams/09-evaluation/decontam/check_shards.py <shards> --tokenizer <p1536>/tokenizer.json --work <dir> \
+    --fingerprints teams/09-evaluation/fingerprints/v32 \
     --compare teams/09-evaluation/results/decontam_shards.md
 # final-dictionary shards: the same three flags as decode_shard.py, and the pinned set v3.2
 python teams/09-evaluation/decontam/check_shards.py <shards> --tokenizer <archive>/dictionary/tokenizer_p1536.json \
@@ -248,7 +249,8 @@ Use this when the training text is staged as JSONL and not as token shards. An e
 
 ```bash
 # no network, no tokenizer: on a job host use --work ./out
-python -I teams/09-evaluation/decontam/check_jsonl.py ./inputs/train.jsonl --work <dir>
+python -I teams/09-evaluation/decontam/check_jsonl.py ./inputs/train.jsonl --work <dir> \
+    --fingerprints teams/09-evaluation/fingerprints/v32
 ```
 
 `check_jsonl.py` runs `decontam_check.py` (full set) and `canary_scan.py` on each file, with the scripts unchanged.
@@ -482,21 +484,9 @@ the Assamese coverage v3 lacks.
 **Every document v2 flags, v3 and v3.1 also flag.** Both newer sets are strict supersets on this sample, which is what
 a refresh should be.
 
-### Which jobs pin a version, and which follow the default
+### Fingerprint set selection
 
-Adding v3 must not change what an existing job checks. `fpset.VERSION` is the newest set (**v3**);
-`fpset.DEFAULT_VERSION` is what the checkers use when `--fingerprints` is not given and stays **v2**.
-
-| Reader | Version it uses | Why |
-|---|---|---|
-| `decontam_check.py` without `--fingerprints` | **v2** (`DEFAULT_SET`) | a shard check whose report quotes `2826a3b8…` must keep quoting it |
-| `canary_scan.py` without `--fingerprints` | **v2** | same |
-| `check_jsonl.py`, `check_shards.py` without `--fingerprints` | **v2** | the corpus-v1 F2 step must not switch sets mid-run |
-| `Fingerprints()` with `--fingerprints <folder>` | whatever is given | explicit opt-in to v3 |
-| the registry-consistency tests | **v3** (`LATEST_SET`) | those check the newest set against `benchmarks.toml` |
-
-The corpus-v1 F2 step therefore stays on v2 until someone passes `--fingerprints .../v3` deliberately. A test
-(`test_v2_still_ships_and_resolves_to_g9_v2`) asserts v2 still ships, keeps its `set_sha256` and stays the default.
+`decontam_check.py`, `check_shards.py`, and `check_jsonl.py` require `--fingerprints FOLDER`. `canary_scan.py` requires either `--fingerprints FOLDER` or the isolated `--lab-only` mode. No command silently chooses a set. Production runs must name v3.2 (`fingerprints/v32`); v2 remains available for historical reproduction when selected explicitly. The Python `Fingerprints(folder)` API also requires a folder argument.
 
 ### Pins and the production set (v3.2)
 
@@ -542,7 +532,7 @@ A protected set is text that must never be in training data but is not a benchma
 To check the held-out file itself against the benchmarks, leave its own entry out, or every document matches itself:
 
 ```
-python teams/09-evaluation/decontam/decontam_check.py teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --id-field id --exclude heldout_g5_v1
+python teams/09-evaluation/decontam/decontam_check.py teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --fingerprints teams/09-evaluation/fingerprints/v32 --id-field id --exclude heldout_g5_v1
 ```
 
 Result on v2: `docs 1059 flagged 0 (0.00%)`, scope `full set except heldout_g5_v1`.
