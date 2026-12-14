@@ -1074,6 +1074,9 @@ def main():
     last_requested_step = None
     tokens = 0
     rollback_events = []
+    # #1943, Team 5's review on #1977: every change a reviewed record let this run continue across. Like a rollback,
+    # it is kept in the checkpoint history and makes the run not eligible for a quality comparison.
+    approved_changes = []
     source_attempt = None
     rollback_attempt_id = None
 
@@ -1102,6 +1105,7 @@ def main():
         if growth_stage is not None and tuple(checkpoint.get("route_window", (0, 0))) != route_window:
             p.error("Checkpoint protection window differs")
         rollback_events = list(checkpoint.get("rollback_events", []))
+        approved_changes = list(checkpoint.get("approved_changes", []))
     elif args.resume_committed:
         # #1943: a reviewed change record continues across exactly the change it lists; anything else holds (78).
         approved_env, approved_record, approved_change = False, None, None
@@ -1214,8 +1218,16 @@ def main():
             )
         except ValueError as error:
             checkpoint_exit(EXIT_FATAL, "CheckpointError", str(error))
+        approved_changes = list(history.get("approved_changes", []))
+        if approved_change is not None:
+            approved_changes.append({
+                "step": info["step"], "checkpoint": approved_change["checkpoint"], "env": approved_change["env"],
+                "identity": approved_change["identity"], "approved_by": approved_record["approved_by"],
+                "reference": approved_record["reference"], "reason": approved_record["reason"],
+            })
         manifest["team7_checkpoint"].update({"branch": checkpointer.branch, "restore": info})
         manifest["rollback_events"] = rollback_events
+        manifest["approved_changes"] = approved_changes
         (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf8")
 
     # Resolve lineage only after restore, before opening writers or training.
@@ -1265,6 +1277,7 @@ def main():
         progress.history = {
             "trace": trace, "ntp_trace": ntp_trace, "rows": rows,
             "rollback_events": rollback_events,
+            "approved_changes": approved_changes,
             "attempt": dict(attempt),
             "wall_seconds": resumed_seconds + time.perf_counter() - started,
         }
@@ -1752,6 +1765,7 @@ def main():
                     "identity_sha256": identity_hash,
                     "run_id": run_id,
                     "rollback_events": rollback_events,
+                    "approved_changes": approved_changes,
                     "attempt": dict(attempt),
                     "trace": trace,
                     "ntp_trace": ntp_trace,
@@ -1789,7 +1803,9 @@ def main():
                     "last_ce": ntp_trace[-1] if ntp_trace else None,
                     "final_model_sha256": model_hash(model),
                     "rollback_events": rollback_events,
-                    "eligible_for_quality_comparison": full and not args.smoke and not rollback_events,
+                    "approved_changes": approved_changes,
+                    "eligible_for_quality_comparison": (
+                        full and not args.smoke and not rollback_events and not approved_changes),
                 },
                 indent=2,
             ),

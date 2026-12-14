@@ -9,6 +9,8 @@ trainer through Team 7's real filesystem store, as test_week2_team7_checkpoints.
 - that record, signed, continues the run, and the approval is logged (stdout and a run.change_approved event);
 - a record for another change, an unsigned record, or another environment difference still holds (78);
 - a record left in place after the change approves nothing new;
+- the run keeps the approved change in approved_changes (checkpoint history, manifest.json, summary.json), so it is
+  not eligible for a quality comparison (Team 5's review on #1977);
 - the tensor load stays strict, and a rollback cannot take a record (D4: strict identity).
 
     cd teams/05-architecture/tests && python -m pytest test_week2_approved_change.py -q
@@ -109,6 +111,7 @@ class ApprovedChangeTests(unittest.TestCase):
         old, new = record["identity"]
         self.assertNotEqual(old, new)
         self.assertIn("V5_CHANGE_APPROVAL", err)
+        self.assertIn("compare the fields of this attempt's manifest.json", err)   # the record alone shows hashes
 
     def test_the_approved_change_continues_and_is_logged(self):
         _, _, err = self.train("refused", self.changed, "--resume-committed")
@@ -122,6 +125,37 @@ class ApprovedChangeTests(unittest.TestCase):
         self.assertEqual(logged["identity"], record["identity"])
         self.assertEqual(logged["approved_by"], "shivman")
         self.assertEqual(logged["checkpoint"], record["checkpoint"])
+        summary = json.loads((self.root / "approved" / "summary.json").read_text())
+        manifest = json.loads((self.root / "approved" / "manifest.json").read_text())
+        kept, = summary["approved_changes"]
+        self.assertEqual(manifest["approved_changes"], [kept])
+        self.assertEqual((kept["checkpoint"], kept["identity"], kept["env"]),
+                         (record["checkpoint"], record["identity"], {}))
+        self.assertEqual((kept["approved_by"], kept["reference"], kept["reason"], kept["step"]),
+                         (SIGNED["approved_by"], SIGNED["reference"], SIGNED["reason"], 2))
+        self.assertFalse(summary["eligible_for_quality_comparison"])
+
+    def test_the_approved_change_stays_in_the_run_history(self):
+        _, _, err = self.train("refused", self.changed, "--resume-committed")
+        path, _ = self.record_from_log(err)
+        self.assertEqual(self.train("approved", self.changed, "--resume-committed", "--resume-approved-change",
+                                  str(path), "--stop-after", "3")[0], 0)
+        # A later attempt restores a commit made after the change: the change comes back from the checkpoint
+        # history, once, with or without the record left in place.
+        for name, extra in (("plain", []), ("record", ["--resume-approved-change", str(path)])):
+            with self.subTest(attempt=name):
+                code, _, err = self.train(name, self.changed, "--resume-committed", *extra)
+                self.assertEqual(code, 0, err)
+                summary = json.loads((self.root / name / "summary.json").read_text())
+                manifest = json.loads((self.root / name / "manifest.json").read_text())
+                self.assertEqual([c["approved_by"] for c in summary["approved_changes"]], ["shivman"])
+                self.assertEqual(manifest["approved_changes"], summary["approved_changes"])
+                self.assertFalse(summary["eligible_for_quality_comparison"])
+
+    def test_a_run_without_a_change_lists_none(self):
+        code, _, err = self.train("same", self.cfg, "--resume-committed")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads((self.root / "same" / "summary.json").read_text())["approved_changes"], [])
 
     def test_another_change_still_holds(self):
         _, _, err = self.train("refused", self.changed, "--resume-committed")

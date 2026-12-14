@@ -12,6 +12,9 @@ CheckpointProgress accepts exactly that identity pair, so a fallback to another 
 approval. Nothing else is relaxed: tensors load strictly, and the probe, data position and frozen-tensor checks
 stay. When nothing differs, the record is not used and the resume is strict, so a record left in place after the
 change has been committed approves nothing new.
+
+The run keeps each approved change in `approved_changes` (checkpoint history, manifest.json and summary.json), and a
+run with one is not eligible for a quality comparison, as after a rollback (Team 5's review on #1977).
 """
 import json
 import sys
@@ -61,7 +64,9 @@ def print_record_to_fill_in(checkpointer, identity, run_id):
         change = describe(checkpointer, identity)
         if not changed(change):
             return
-        print("CHANGED SINCE THE CHECKPOINT. If this change is reviewed and approved, save this record, fill in "
+        print("CHANGED SINCE THE CHECKPOINT. The record shows hashes; to see what changed, compare the fields of "
+              "this attempt's manifest.json with those of the attempt that wrote the checkpoint (config, data, "
+              "source hashes, command line). If this change is reviewed and approved, save this record, fill in "
               "approved_by, reference and reason, and submit again with V5_CHANGE_APPROVAL=<record file> "
               f"(#1943): {json.dumps(change_template(run_id, change), sort_keys=True)}", file=sys.stderr, flush=True)
     except Exception:  # noqa: BLE001 - only a hint; the hold itself is already decided

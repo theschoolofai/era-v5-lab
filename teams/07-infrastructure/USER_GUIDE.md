@@ -426,8 +426,10 @@ The run restores step K and continues on a new branch; the old branch stays read
 batches (D4: `--from-step` only). The rollback runs once per record `id`.
 
 After `EnvMismatchError` or `FrozenChangedError`, the job log prints a change record (`CHANGED SINCE THE CHECKPOINT`).
-Review the change, fill in `approved_by`, `reference` and `reason`, and submit the same way with
-`V5_CHANGE_APPROVAL=<record>`. Only the differences it lists continue.
+Review the change (the record shows hashes: compare the two attempts' `manifest.json` to see what changed), fill
+in `approved_by`, `reference` and `reason`, and submit the same way with `V5_CHANGE_APPROVAL=<record>`. Only the
+differences it lists continue. The run then lists the change in `approved_changes` and is not eligible for a quality
+comparison, as after a rollback.
 
 Team 7's test trainer (`V5_TRAINER=sim`) still takes `TRAIN_EXTRA="--from-step K --skip 5 --branch b1"`.
 
