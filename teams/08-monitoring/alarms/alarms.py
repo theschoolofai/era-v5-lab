@@ -122,8 +122,8 @@ class _TrailingStats:
 
     def __init__(self, maxlen=1000):
         self.buf = deque(maxlen=maxlen)
-        self._sum = 0.0
-        self._sum_sq = 0.0
+        self._mean = 0.0
+        self._m2 = 0.0
         self._pushes = 0
 
     def __len__(self):
@@ -132,33 +132,47 @@ class _TrailingStats:
     def clear(self):
         """Reset the window buffer and running accumulators."""
         self.buf.clear()
-        self._sum = 0.0
-        self._sum_sq = 0.0
+        self._mean = 0.0
+        self._m2 = 0.0
         self._pushes = 0
 
     def mean_std(self):
         n = len(self.buf)
         if n == 0:
             return 0.0, 0.0
-        m = self._sum / n
-        var = max(0.0, self._sum_sq / n - m * m)
-        return m, math.sqrt(max(var, 1e-12))
+        var = max(0.0, self._m2 / n)
+        return self._mean, math.sqrt(max(var, 1e-12))
 
     def push(self, x):
-        if self.buf.maxlen == 0:
+        maxlen = self.buf.maxlen
+        if maxlen == 0:
             return
-        if len(self.buf) == self.buf.maxlen:
+        if len(self.buf) == maxlen:
             old = self.buf[0]
-            self._sum -= old
-            self._sum_sq -= old * old
-        self.buf.append(x)
-        self._sum += x
-        self._sum_sq += x * x
+            self.buf.append(x)
+            if maxlen == 1:
+                self._mean = float(x)
+                self._m2 = 0.0
+            else:
+                mean_old = self._mean
+                mean_new = mean_old + (x - old) / maxlen
+                self._m2 += (x - mean_old) * (x - mean_new) - (old - mean_old) * (old - mean_new)
+                if self._m2 < 0.0:
+                    self._m2 = 0.0
+                self._mean = mean_new
+        else:
+            self.buf.append(x)
+            n = len(self.buf)
+            delta = x - self._mean
+            self._mean += delta / n
+            self._m2 += delta * (x - self._mean)
         self._pushes += 1
-        # Resync periodically to bound floating-point cancellation drift.
+        # Resync periodically with two-pass centered variance to bound floating-point drift.
         if (self._pushes & 1023) == 0:
-            self._sum = sum(self.buf)
-            self._sum_sq = sum(v * v for v in self.buf)
+            n = len(self.buf)
+            m = sum(self.buf) / n
+            self._mean = m
+            self._m2 = sum((v - m) * (v - m) for v in self.buf)
 
 
 class AlarmMonitor:

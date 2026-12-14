@@ -47,3 +47,37 @@ def test_alarm_monitor_step_throughput_under_budget():
         )
     elapsed = time.perf_counter() - t0
     assert elapsed < 0.25, f"AlarmMonitor.step() too slow: {elapsed:.4f}s (expected < 0.25s)"
+
+
+def test_trailing_stats_large_offset_no_cancellation():
+    """Large-offset small-variance series must not suffer catastrophic cancellation."""
+    stats = _TrailingStats(maxlen=100)
+    vals = [1e8 + (0.1 if i % 2 else 0.0) for i in range(1500)]
+    buf = []
+    for x in vals:
+        stats.push(x)
+        buf.append(x)
+        if len(buf) > 100:
+            buf.pop(0)
+        mean, std = stats.mean_std()
+        exp_mean = sum(buf) / len(buf)
+        exp_var = sum((v - exp_mean) ** 2 for v in buf) / len(buf)
+        exp_std = math.sqrt(max(exp_var, 1e-12))
+        assert math.isclose(mean, exp_mean, rel_tol=1e-9, abs_tol=1e-9)
+        assert math.isclose(std, exp_std, rel_tol=1e-6, abs_tol=1e-6)
+
+
+def test_alarm_monitor_large_offset_gradient_norm_no_false_spike():
+    """Regression test: 1e8-offset alternating gradient_norm must not trigger spike_score."""
+    mon = AlarmMonitor(window=100, min_window=100)
+    for step in range(1, 101):
+        g = 100000000.0 if step % 2 else 100000000.1
+        alarms = mon.step(step, gradient_norm=g)
+        assert alarms == []
+
+    mean, std = mon._trailing["gradient_norm"].mean_std()
+    assert math.isclose(mean, 100000000.05, rel_tol=1e-9, abs_tol=1e-6)
+    assert math.isclose(std, 0.05, rel_tol=1e-5, abs_tol=1e-6)
+
+    alarms = mon.step(101, gradient_norm=100000000.15)
+    assert alarms == []
