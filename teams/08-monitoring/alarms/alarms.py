@@ -122,20 +122,43 @@ class _TrailingStats:
 
     def __init__(self, maxlen=1000):
         self.buf = deque(maxlen=maxlen)
+        self._sum = 0.0
+        self._sum_sq = 0.0
+        self._pushes = 0
 
     def __len__(self):
         return len(self.buf)
+
+    def clear(self):
+        """Reset the window buffer and running accumulators."""
+        self.buf.clear()
+        self._sum = 0.0
+        self._sum_sq = 0.0
+        self._pushes = 0
 
     def mean_std(self):
         n = len(self.buf)
         if n == 0:
             return 0.0, 0.0
-        m = sum(self.buf) / n
-        var = sum((x - m) * (x - m) for x in self.buf) / n
+        m = self._sum / n
+        var = max(0.0, self._sum_sq / n - m * m)
         return m, math.sqrt(max(var, 1e-12))
 
     def push(self, x):
+        if self.buf.maxlen == 0:
+            return
+        if len(self.buf) == self.buf.maxlen:
+            old = self.buf[0]
+            self._sum -= old
+            self._sum_sq -= old * old
         self.buf.append(x)
+        self._sum += x
+        self._sum_sq += x * x
+        self._pushes += 1
+        # Resync periodically to bound floating-point cancellation drift.
+        if (self._pushes & 1023) == 0:
+            self._sum = sum(self.buf)
+            self._sum_sq = sum(v * v for v in self.buf)
 
 
 class AlarmMonitor:
@@ -205,6 +228,7 @@ class AlarmMonitor:
         self._val_best = {}
         self._val_streak = {}
         self._indic_buf = deque(maxlen=self.indic_window)
+        self._indic_sum = 0.0
         self._indic_latched = False
         self._act_hist = {}            # layer -> deque of its last act_window outlier ratios
         self._act_latched = set()      # layers in an excursion (fired, not yet back below)
@@ -313,7 +337,7 @@ class AlarmMonitor:
             raise ValueError("Unsupported AlarmMonitor checkpoint schema")
         trailing = state.get("trailing") or {}
         for k, stats in self._trailing.items():
-            stats.buf.clear()
+            stats.clear()
             for x in trailing.get(k, ()):
                 f = _to_float(x)
                 if f is not None and math.isfinite(f):
@@ -324,7 +348,7 @@ class AlarmMonitor:
         self._ema_var = float(_to_float(ema.get("var", 0.0)) or 0.0)
         self._ema_seen = int(ema.get("seen", 0) or 0)
         tps = state.get("tps") or {}
-        self._tps_stats.buf.clear()
+        self._tps_stats.clear()
         for x in tps.get("buf", ()):
             f = _to_float(x)
             if f is not None and math.isfinite(f) and f > 0:
@@ -350,10 +374,14 @@ class AlarmMonitor:
         self._val_streak = {str(k): int(v) for k, v in (val.get("streak") or {}).items()}
         indic = state.get("indic") or {}  # absent in checkpoints written before indic_share
         self._indic_buf.clear()
+        self._indic_sum = 0.0
         for x in indic.get("buf", ()):
             f = _to_float(x)
             if f is not None and math.isfinite(f):
+                if len(self._indic_buf) == self.indic_window and self._indic_buf:
+                    self._indic_sum -= self._indic_buf[0]
                 self._indic_buf.append(f)
+                self._indic_sum += f
         self._indic_latched = bool(indic.get("latched", False))
         act = state.get("act") or {}  # absent in checkpoints written before act_outlier
         self._act_hist = {}
@@ -626,10 +654,13 @@ class AlarmMonitor:
             self._saw("indic_share", step)
         share = _to_float(metrics.get("indic_share")) if "indic_share" in metrics else None
         if share is not None and math.isfinite(share) and 0.0 <= share <= 1.0:
+            if len(self._indic_buf) == self.indic_window and self._indic_buf:
+                self._indic_sum -= self._indic_buf[0]
             self._indic_buf.append(share)
+            self._indic_sum += share
             if len(self._indic_buf) == self.indic_window:
                 self._evaluated("indic_share", step)
-                mean = sum(self._indic_buf) / self.indic_window
+                mean = self._indic_sum / self.indic_window
                 lo, hi = self.indic_target - self.indic_tolerance, self.indic_target + self.indic_tolerance
                 outside = mean < lo or mean > hi
                 if outside and not self._indic_latched:
