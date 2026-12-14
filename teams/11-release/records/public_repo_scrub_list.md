@@ -1,9 +1,9 @@
 # Scrub list of the public repository
 
-**Date:** 12 Dec 2026
+**Date:** 14 Dec 2026
 **Owner of this file:** Release
 
-`public_repo.py --scrub` wrote this list from main `3d7c3f8f`. Run it again for the current list.
+`public_repo.py --scrub` wrote this list from main `83af1b61`. Run it again for the current list.
 
 ## What to clean, and how
 
@@ -41,15 +41,15 @@ file. The rule:
 | `02-data-b` | 6 | 60 | 0 | 0 | 10 | 0 | 0 | 0 |
 | `03-tokenizer` | 4 | 11 | 2 | 0 | 0 | 0 | 39 | 0 |
 | `04-ke2` | 0 | 0 | 0 | 0 | 0 | 0 | 35 | 53 |
-| `05-architecture` | 0 | 0 | 0 | 0 | 0 | 0 | 5 | 98 |
-| `06-performance` | 5 | 4 | 1 | 0 | 1 | 0 | 0 | 22 |
+| `05-architecture` | 0 | 0 | 0 | 0 | 0 | 0 | 5 | 119 |
+| `06-performance` | 5 | 4 | 1 | 0 | 1 | 0 | 0 | 23 |
 | `07-infrastructure` | 0 | 12 | 9 | 1 | 0 | 0 | 1 | 0 |
 | `08-monitoring` | 6 | 15 | 3 | 0 | 3 | 0 | 3 | 0 |
 | `09-evaluation` | 0 | 0 | 0 | 0 | 0 | 0 | 57 | 1 |
 | `10-post-training` | 11 | 69 | 1 | 0 | 5 | 0 | 80 | 14 |
 | `11-release` | 0 | 7 | 1 | 0 | 2 | 0 | 0 | 0 |
-| `12-quantization` | 3 | 0 | 0 | 0 | 0 | 1 | 2 | 5 |
-| **All** | 36 | 256 | 21 | 1 | 26 | 1 | 413 | 193 |
+| `12-quantization` | 3 | 0 | 0 | 0 | 0 | 1 | 2 | 7 |
+| **All** | 36 | 256 | 21 | 1 | 26 | 1 | 413 | 217 |
 
 Each count is a number of files. The line in the lists below is the first one found, so check the whole file.
 Held-back files wait for TSAI's decision, not for a clean-up, so they are only counted here.
@@ -93,7 +93,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `rules/registry.html` | a person's name | 55 |
 | `rules/registry.json` | a person's name | 6 |
 | `shards/tests/test_store_invariants.py` | a person's name | 284 |
-| `shards/tests/test_streaming_provenance.py` | a person's name | 552 |
+| `shards/tests/test_streaming_provenance.py` | a person's name | 569 |
 | `spec_v1/README_clean.md` | a person's name | 47 |
 | `spec_v1/README_indic.md` | a person's name | 3 |
 | `spec_v1/clean.py` | a person's name | 2499 |
@@ -165,7 +165,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `audit/day_D6_kn_r2.md` | a person's name | 3 |
 | `audit/day_D6_te.md` | a person's name | 3 |
 | `audit/lang_label_check.md` | a person's name | 11 |
-| `audit/lang_label_check.md` | an IST time stamp | 505 |
+| `audit/lang_label_check.md` | an IST time stamp | 539 |
 | `audit/lang_label_config.json` | a person's name | 97 |
 | `audit/lang_label_labelled.csv` | a person's name | 2 |
 | `audit/rotation_ANkumar-ai.md` | a person's name | by hand |
@@ -208,7 +208,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `mix/ke2_names_hi_sa_mr_v1.csv` | a person's name | 2 |
 | `mix/ke2_names_hi_sa_mr_v1_dropped.tsv` | a person's name | 713 |
 | `mix/ke2_names_misspell_hi_sa_mr_v1.md` | a person's name | 7 |
-| `mix/ke2_names_ta_v1.csv` | a person's name | 184 |
+| `mix/ke2_names_ta_v1.csv` | a person's name | 180 |
 | `mix/ke2_names_ta_v1.md` | a person's name | 3 |
 | `mix/ke2_validate.py` | a person's name | 21 |
 | `mix/telugu-tokenizer-experiments/README.md` | a hardware name | 5 |
@@ -270,13 +270,13 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 
 | File | What to clean | Line |
 |---|---|---:|
-| `adr/0001-checkpoint-format-and-commit.md` | a person's name | 229 |
-| `adr/0002-job-queue-slurm.md` | a person's name | 155 |
+| `adr/0001-checkpoint-format-and-commit.md` | a person's name | 239 |
+| `adr/0002-job-queue-slurm.md` | a person's name | 156 |
 | `adr/0003-node-health-checks.md` | a person's name | 70 |
 | `adr/0004-cost-model-and-alerting.md` | a machine name | 16 |
 | `adr/README.md` | a person's name | 8 |
 | `backup/test_s3_backup_policy.py` | an account id or ARN, a fake account, stays out | 248 |
-| `ckpt/ckpt.py` | a person's name | 105 |
+| `ckpt/ckpt.py` | a person's name | 104 |
 | `health/README.md` | a machine name | 173 |
 | `health/allreduce_test.py` | a person's name | 14 |
 | `health/health_check.py` | a person's name | 148 |
@@ -287,7 +287,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `launch/cluster.env.example` | a machine name | 4 |
 | `metrics/README.md` | a machine name | 83 |
 | `metrics/prices.yaml` | a machine name | 8 |
-| `queue/README.md` | a machine name | 95 |
+| `queue/README.md` | a machine name | 105 |
 | `slurm/nodes.cloud.conf` | a machine name | 12 |
 | `slurm/setup_accounts.sh` | a person's name | 8 |
 | `slurm/slurm.conf` | a person's name | 39 |
@@ -318,7 +318,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `alarms/test_alert_injection_swatibansal.py` | a person's name | 221 |
 | `alarms/tests/test_r1_alarms.py` | a machine name | 338 |
 | `clickhouse/check_rows.py` | a hardware name | 179 |
-| `clickhouse/load_node_logs.py` | a hardware name | 455 |
+| `clickhouse/load_node_logs.py` | a hardware name | 467 |
 | `clickhouse/tests/test_clickhouse.py` | a hardware name | 54 |
 | `clickhouse/tests/test_load_node_logs.py` | a machine name | 37 |
 | `clickhouse/tests/test_run_events.py` | a machine name | 30 |
@@ -427,8 +427,8 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `model_card/rotation_aneeshads.md` | a person's name | by hand |
 | `model_card/rotation_mukund-23.md` | a person's name | by hand |
 | `model_card/rotation_pyru_tokenizer.md` | a person's name | by hand |
-| `release/public_repo/test_public_repo.py` | a machine name | 278 |
-| `release/public_repo/test_public_repo.py` | an IST time stamp | 279 |
+| `release/public_repo/test_public_repo.py` | a machine name | 306 |
+| `release/public_repo/test_public_repo.py` | an IST time stamp | 307 |
 | `release/release_checklist.md` | an IST time stamp | 24 |
 
 ## `12-quantization`
