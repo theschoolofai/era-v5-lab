@@ -161,6 +161,19 @@ python prompt_dedup.py run --out-dir <out> --set sft-code-opencodereasoning=<row
 - **Who applies the id lists:** nothing applies them yet. They name rows by `id` of the converted rows, so the one place that may apply them is the step that builds the mix from the clean files. That step is not chosen; it is decided together with the owner order for the 18 sets, and the lists are not applied before that.
 - Not done here: the owner order for the 18 sets and the run on the full v3.2 sets. The tool has been run only on synthetic rows and on two partial slices of real sets, where it found no shared prompt.
 
+## Pack rows into long sequences (G10-C, part 2)
+
+`bench/train.py --pack` packs rows, but its `pack_bins` is slow at the mix's scale and `collate_packed` builds a dense (B, 1, T, T) attention mask (1,024 MiB at T = 32,768, peak 3.4 GB of host memory for one sequence, measured). `pack_layout.py` has the same packing without either:
+
+```bash
+python pack_layout.py stats --lengths <rows.jsonl or one length per line> --capacity 32768 --micro-tokens 32768
+```
+
+- `plan_packs(lengths, capacity)` gives the same packs as `pack_bins` (first-fit decreasing; a test compares them) in O(n log packs). On random lengths of 50 to 2,000 tokens: 100,000 rows 0.2 s against 4.3 s, 14.5 million rows 52 s and 1.0 GB. These lengths are generated, not the mix's.
+- `layout(rows, capacity)` gives one pack as arrays: `input_ids`, `loss_mask`, `doc_ids`, `pos_ids`, `cu_seqlens`. No mask matrix. `doc_ids` and `pos_ids` are the format of Team 6's `models.gpt.document_mask`; `cu_seqlens` is what a variable-length attention kernel reads. `shifted_labels` never gives a document's last token the next document's first token as its label.
+- A test runs a small causal model on a pack and on its documents one by one: logits and summed loss agree with the document mask, and do not without it.
+- Not done: the attention change that lets a trainer use a pack. `capstone/sft_g5.py` takes right padding only today; Team 5's `docs/packing_plan.md` describes the change. The fill of the real mix is not measured here (no per-row token lengths of the mix were at hand).
+
 ## Rules
 
 - **Team 9's tools.** They come from lab main, not from this folder. Point `G10_DECONTAM_TOOLS` at `teams/09-evaluation/decontam` of a lab main checkout that has fingerprints v2 (the report names the commit it used). The folder on an older branch does not have v2, and the tests that need it are skipped. A v3 run needs a lab main checkout at or after `b9419514`.
