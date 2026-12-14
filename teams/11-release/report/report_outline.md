@@ -44,7 +44,7 @@ it ends.
 | [Model Design](model_design.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
 | [Growth](growth.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
 | [Training Speed and Correctness](training_speed_and_correctness.md) | Performance, KE2 | in progress | Performance lead OK; KE2 lead OK | 12 Dec 2026 |
-| Training Infrastructure | Infrastructure | empty | pending | 12 Dec 2026 |
+| [Training Infrastructure](training_infrastructure.md) | Infrastructure | in progress | pending | 12 Dec 2026 |
 | [Monitoring the Training Run](monitoring_the_training_run.md) | Monitoring | in progress | Monitoring lead OK | 12 Dec 2026 |
 | [Evaluation](evaluation.md) | Evaluation | in progress | Evaluation lead OK | 12 Dec 2026 |
 | [The Training Run](the_training_run.md) | Infrastructure, Data A, Architecture, Monitoring | in progress | Infrastructure pending; Data A lead OK; Architecture lead OK; Monitoring lead OK | 7 days after the main run |
@@ -183,6 +183,11 @@ of the report. The owner team of the section adds its claims. Release checks eac
 | Automated tests check that the public dashboard exposes no compute costs, hardware names or private host details. | Monitoring the Training Run | [Public dashboard](../../08-monitoring/grafana/public_v1.json), [decisions](../../08-monitoring/docs/dashboard_content_decisions_w4.md), [#732](https://github.com/theschoolofai/era-v5-lab/pull/732), [#841](https://github.com/theschoolofai/era-v5-lab/pull/841), [#1654](https://github.com/theschoolofai/era-v5-lab/pull/1654) | Draft text; report approval pending |
 | Each row rule and the evaluation-lag alarm fired once in a replay of the second dry run. Some fired only on copies with an injected fault, or with opt-in settings. The clock rules have tests on made-up rows, event lines and part states. | Monitoring the Training Run | [Unified replay](../../08-monitoring/alarms/replay_dryrun2_all_alarms.py), [R1 alarms](../../08-monitoring/alarms/r1_alarms.md), [#839](https://github.com/theschoolofai/era-v5-lab/pull/839), [#990](https://github.com/theschoolofai/era-v5-lab/pull/990), [#1417](https://github.com/theschoolofai/era-v5-lab/pull/1417), [#1497](https://github.com/theschoolofai/era-v5-lab/pull/1497), [#1499](https://github.com/theschoolofai/era-v5-lab/pull/1499) | Draft text; report approval pending |
 | Monitoring confirmed a seven-day IST watch rota with primary and backup roles for the main run. | Monitoring the Training Run | [Lab 5 evidence](../../08-monitoring/EVIDENCE_W5.md), [#1316](https://github.com/theschoolofai/era-v5-lab/pull/1316) | Draft text; report approval pending |
+| After any failure, the whole job restarts from the last complete checkpoint, never a part of it. | Training Infrastructure | [Lab 5 evidence list](../../07-infrastructure/results/lab5_evidence.md) (TSAI's ruling of 30 Nov 2026), [#899](https://github.com/theschoolofai/era-v5-lab/pull/899), [#1020](https://github.com/theschoolofai/era-v5-lab/pull/1020) | Draft text; report approval pending |
+| Only the attempt with the newest claim can move the checkpoint pointer, so an old copy of the job cannot move it back. | Training Infrastructure | [ADR 0001](../../07-infrastructure/adr/0001-checkpoint-format-and-commit.md), [#150](https://github.com/theschoolofai/era-v5-lab/pull/150) | Implementation evidence. Draft text; report approval pending |
+| On one GPU, a run killed at a random step restarted from its last complete checkpoint. Each loss matched a run that never stopped, bit for bit. | Training Infrastructure | [Restart job](../../07-infrastructure/jobs/2026-11-29-restart-gpu.md), [log](../../07-infrastructure/jobs/2026-11-30-restart-gpu.log), [#1020](https://github.com/theschoolofai/era-v5-lab/pull/1020), [#1121](https://github.com/theschoolofai/era-v5-lab/pull/1121) | Draft text; report approval pending |
+| On one GPU, a watchdog ended a job that stopped making progress, and the job restarted from its last complete checkpoint. | Training Infrastructure | [Hang test log](../../07-infrastructure/jobs/2026-11-30-hang-watchdog-gpu.log), [#1080](https://github.com/theschoolofai/era-v5-lab/pull/1080) | Draft text; report approval pending |
+| The Performance team's data loader passed the Infrastructure team's loader contract on a CPU, with test shards. | Training Infrastructure | [Loader contract](../../07-infrastructure/ckpt/loader_contract.py), [#949](https://github.com/theschoolofai/era-v5-lab/pull/949), [#1002](https://github.com/theschoolofai/era-v5-lab/pull/1002) | Test evidence on test shards. Report approval pending |
 
 ## A second, shorter paper
 
@@ -202,6 +207,7 @@ paper, with an owner and a date for each section, once TSAI names the result.
 - 10 Dec 2026: Evaluation linked its first draft. It also added claim rows for the benchmark sets, the benchmark check, the scorers, Gate A and the evaluation during training.
 - 11 Dec 2026: Data B wrote the first draft of its section and added its claim rows, in the order of its parts.
 - 11 Dec 2026: Monitoring wrote the first draft of its section (`monitoring_the_training_run.md`) and added its claim rows.
+- 15 Dec 2026: Release drafted the first draft of Training Infrastructure (`training_infrastructure.md`) from the team's merged work, for the Infrastructure lead's OK. It added the claim rows.
 
 ## Rules for every section
 
