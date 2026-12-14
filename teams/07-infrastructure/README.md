@@ -28,7 +28,7 @@ teams/07-infrastructure/
 ├── queue/           job queue       job_queue.py (job wrapper, exit codes, crash loop, spot watcher, drain, status)
 ├── slurm/           Slurm setup     slurm.conf, node files, job scripts, prolog/epilog/health hooks, accounts, DB backup, systemd units
 ├── health/          node health     health_check.py, xid_scan.py, allreduce_test.py (4 collectives), thresholds.yaml
-├── metrics/         monitoring      catalog.yaml (74 metrics), watch.py (live alerts), evaluate.py, explain.py, prices.yaml (cost inputs, no prices)
+├── metrics/         monitoring      catalog.yaml (75 metrics), watch.py (live alerts), evaluate.py, explain.py, prices.yaml (cost inputs, no prices)
 ├── common/          shared          events.py (event format), reasons.py (every code → plain words + what to do)
 ├── launch/          operations      launch.sh (start everything in order, checked), cluster.env.example
 └── support/         optional: tests, the Docker Slurm simulation and its results, the test trainer, Kaggle GPU checks,

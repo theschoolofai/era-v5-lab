@@ -23,7 +23,7 @@ person is needed the system says what to do.**
 | **Restart by itself** (ADR 0002) | Run on **Slurm**; three exit codes: 0 done, **75 = "saved, restart me"**, **78 = "stop, a person must look"** | most failures need no human; the few that do must not be retried blindly |
 | **Share the GPUs fairly** (ADR 0002) | The main run first; every team gets a GPU share, a budget and per-job limits | the main run must never wait, and no team can take everything |
 | **Take out broken hardware early** (ADR 0003) | Check every node before each job and every 30 s; a failing node is drained and its jobs save and move | one bad GPU slows or crashes the whole run |
-| **Say what to do** (ADR 0004) | 74 measurements with LOW / MEDIUM / HIGH thresholds; every code and alert explains itself in plain words | a 3 a.m. page must tell the on-call person the next step |
+| **Say what to do** (ADR 0004) | 75 measurements with LOW / MEDIUM / HIGH thresholds; every code and alert explains itself in plain words | a 3 a.m. page must tell the on-call person the next step |
 | **Start in the right order** | One script, `launch/launch.sh`, brings the cluster up step by step and stops at the first problem | a wrong start order is a common cause of a broken first day |
 | **No dependence on a provider** | Runs on bare metal or any cloud; storage is a shared file system or any S3-compatible store | the course may run on bare metal; nothing should assume one vendor |
 
@@ -156,7 +156,7 @@ says what to do for each.
 ### 3.5 Monitoring, cost and alerts (ADR 0004)
 
 **What.**
-- 74 measurements (catalogue in `metrics/catalog.yaml`), each with LOW / MEDIUM / HIGH thresholds and a first action.
+- 75 measurements (catalogue in `metrics/catalog.yaml`), each with LOW / MEDIUM / HIGH thresholds and a first action.
 - **HIGH** pages a person now; **MEDIUM** is for today; **LOW** for the weekly review.
 - Every exit code, error and alert can be explained in plain words: `python metrics/explain.py <anything>`.
 - Cost in **node-hours**: GPU-hours per team, the node-hours a failure loses, and a check for running machines
@@ -229,7 +229,7 @@ everything except the GPUs themselves; Kaggle covers the GPUs.
 | `queue/` | the job wrapper (exit codes, crash-loop cap, job comment), spot watcher, hot spare, drain, status | every job; every node; the controller |
 | `slurm/` | `slurm.conf`, cloud/bare-metal node files, job scripts (main run, team job), prolog / epilog / periodic health hooks, account setup, database backup, background service units | the controller and every node |
 | `health/` | node checks, GPU error codes, the four GPU data-exchange tests, thresholds | before every job, every 30 s, before a dry run |
-| `metrics/` | the 74-metric catalogue, live alert watcher, run report, `explain.py`, price assumptions | the controller |
+| `metrics/` | the 75-metric catalogue, live alert watcher, run report, `explain.py`, price assumptions | the controller |
 | `common/` | the event format every part writes, and every code's plain-words explanation | everywhere |
 | `launch/` | `launch.sh` (start-up in order) and its settings file | an admin machine |
 | `support/tests/` | unit tests | a laptop or CI |

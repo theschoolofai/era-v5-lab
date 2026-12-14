@@ -1,0 +1,2 @@
+# this folder keeps its run log (a global "*.log" rule would hide it)
+!driver.log

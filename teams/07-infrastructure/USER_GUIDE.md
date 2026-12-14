@@ -60,7 +60,7 @@ the Docker test cluster unless the text says otherwise.
 | Checkpoint: save, commit, restore, prove, export, retention | `ckpt/` | ADR 0001 |
 | Queue: Slurm config, accounts and limits, job scripts, the wrapper | `slurm/`, `queue/` | ADR 0002 |
 | Node health: GPU checks, Xid scan, NVLink, collectives, drain | `health/` | ADR 0003 |
-| Monitoring and cost: events, 74 metrics, alerts, explanations | `metrics/`, `common/` | ADR 0004 |
+| Monitoring and cost: events, 75 metrics, alerts, explanations | `metrics/`, `common/` | ADR 0004 |
 | Start-up of the whole stack, in order | `launch/launch.sh` | ADR 0002 §11 |
 
 ### 1.2 The life of the main run

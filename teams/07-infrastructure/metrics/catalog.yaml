@@ -280,6 +280,10 @@ metrics:
    low: 2.0, medium: 1.2, high: 1.0, sim: false, owner: "07",
    why: "Async staging needs pinned host RAM; without it saves fail or the node swaps.",
    action: "Find the memory leak (data loader workers); restart at next checkpoint."}
+- {id: H-25, area: health, name: "Sampler silent (no system sample for 3 x its interval)", unit: x interval, direction: above,
+   low: null, medium: 3, high: null, sim: false, owner: "07",
+   why: "The system feed (GPU, CPU, disk, network, every 10 s) has stopped on a node, so the dashboard is blind there: a hot GPU or a filling disk would not show. Training itself is not affected.",
+   action: "On the named node, check that metrics/sysmon.py is running and restart it (it only appends to its own files and never touches the trainer). If it runs but the dashboard is empty, check the file watcher."}
 
 # ------------------------------------------------------------------ cost: every node-hour accounted for
 - {id: C-01, area: cost, name: Burn rate vs plan, unit: ratio, direction: above,
