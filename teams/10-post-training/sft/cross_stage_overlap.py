@@ -40,6 +40,11 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+try:
+    import cross_stage_overlap_rs as _rs
+except ImportError:
+    _rs = None
+
 SCHEMA = "g10-cross-stage-overlap/1"
 SHINGLE_WORDS = 13
 CONFIRM = 0.65
@@ -90,6 +95,16 @@ def match(rl: dict[str, str], pack: dict[str, str], n: int = SHINGLE_WORDS, conf
     """
     if not 0 < possible <= confirm <= 1:
         raise ValueError("need 0 < possible <= confirm <= 1")
+    low = possible if floor is None else min(floor, possible)
+    if _rs is not None:
+        rl_keys = list(rl)
+        pack_keys = list(pack)
+        tier_names = ("key", "norm", "shingle", "possible", "near")
+        out: dict[str, dict[str, Match]] = collections.defaultdict(dict)
+        for rid_idx, pk_idx, tier_idx, cov in _rs.match_overlap(rl, pack, n, confirm, possible, low):
+            pk = pack_keys[pk_idx]
+            out[rl_keys[rid_idx]][pk] = Match(pk, tier_names[tier_idx], cov)
+        return {rid: sorted(d.values(), key=lambda m: (_RANK[m.tier], -m.coverage, m.pack_key)) for rid, d in out.items()}
     rl_exact: dict[str, list[str]] = collections.defaultdict(list)
     rl_norm: dict[str, list[str]] = collections.defaultdict(list)
     rl_sh: dict[str, set[str]] = {}
@@ -100,8 +115,7 @@ def match(rl: dict[str, str], pack: dict[str, str], n: int = SHINGLE_WORDS, conf
         rl_sh[rid] = shingles(text, n)
         for x in rl_sh[rid]:
             index[x].add(rid)
-    low = possible if floor is None else min(floor, possible)
-    out: dict[str, dict[str, Match]] = collections.defaultdict(dict)
+    out = collections.defaultdict(dict)
     for pk, text in pack.items():
         for rid in rl_exact.get(exact_key(text), ()):
             out[rid][pk] = Match(pk, "key", 1.0)

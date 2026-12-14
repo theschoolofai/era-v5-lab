@@ -1,0 +1,14 @@
+[package]
+name = "cross_stage_overlap_rs"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "cross_stage_overlap_rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.23", features = ["extension-module"] }
+rayon = "1.10"
+sha2 = "0.10"
+unicode-normalization = "0.1"
