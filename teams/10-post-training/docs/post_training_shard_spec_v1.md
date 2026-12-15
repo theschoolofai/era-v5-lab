@@ -21,10 +21,12 @@ five things in the way. They are facts about the current code, not opinions.
 Point 5 is taken from the batch-format note and from `TrainerBatch`; the Trainer it describes (`v5/train.py`) is not in this repo, so I did not read how
 it uses `mask`. Team 5 should confirm. The other trainer path in the repo is different: `05-architecture/harness/week2/data.py` builds targets `y` filled with
 `-100` and `doc_ids` / `pos_ids` per row, and `week2/model.py` (`packed_sdpa`, `eager_attention`) blocks attention between documents. That path can carry a
-loss mask as `-100` labels without touching attention. Which of the two paths the main run uses is a question for Teams 5 and 7 (section 9).
+loss mask as `-100` labels without touching attention. The main-run script accepts only the week2 trainer (section 4); Teams 5 and 7 are asked to confirm which path the post-training stage uses (section 9).
 
-The production SFT jobs (`sft_job_v1`, `sft_g5`) and the production trainer do not read persisted records either (`sft/README.md`, "Training from
-persisted records"). The bench trainer is the only reader.
+Two producers make `sft-record-v1` rows today. `convert.py` persists them (`native_codec.write_records`); the bench trainer is the only reader of those
+(`sft/README.md`, "Training from persisted records"). The G5 job's slice makes rows of the same schema through `sft_rows.NativeRetok` (plus the G5 fields
+`prompt_len`, `n_tokens`, `n_trained`) and `sft_g5.py` reads those. This spec's writer reads the records `convert.py` persists (section 6), which is the
+route that has the stored, validated records; rows made by `NativeRetok` have the same schema and could be fed to it unchanged, but that is not asked here.
 
 ## 2. Design: Team 1's three files stay as they are, one sidecar is added
 
@@ -63,10 +65,10 @@ manifest of the plan above.
 
 - **SFT:** one record is one document. Bits come from the record's `loss_mask`. The document ends with the one EOS the record already has.
 - **RL prompt pools:** the document is the serving prefix (it ends where the answer starts, the "open assistant turn" of the plan). All mask bits are 0:
-  nothing in a prompt is trained. The verifier references stay in the private sidecars of the plan, keyed by problem id, never in the shard.
+  nothing in a prompt is trained (so the zero-target refusal of the SFT readers does not apply to this role, section 6.4). The verifier references stay in the private sidecars of the plan, keyed by problem id, never in the shard.
 - **DPO:** a pair is two documents next to each other, `dpo_chosen` then `dpo_rejected`, with the same `pair_id` and the same prefix. The mask of each
-  covers its completion. The two documents never share a pack position, so a packed sequence cannot put the rejected completion in the chosen one's context
-  (see section 5).
+  covers its completion. The two documents may share a pack: `doc_ids` already blocks attention between documents (section 5), so one cannot see the other.
+  What the container must keep is that the two stay adjacent in one shard and addressable by `pair_id`.
 
 DPO records do not exist yet in the repo as data (only the record format, `adapters/preference_record.py`, and a loss). This section is the container
 only; it does not decide which preference sets are used. That is the open G10-I decision.
@@ -88,25 +90,32 @@ Team 6 to choose:
 2. Pass the SFT target as `-100` labels, the way `MixtureLoader` pieces and `week2/data.py` already carry `targets` / `y` with -100, and have the adapter keep
    those out of the loss, not out of attention. The week2 path needs no new field for this.
 
-Until one of them lands, the shards can be written and verified, and the bench trainer can read them, but the production trainer cannot train on them.
+**Working assumption until Teams 5 and 7 say otherwise: way 2.** The main-run script accepts only the week2 trainer (`07-infrastructure/slurm/mainrun.sbatch`:
+`V5_TRAINER must be week2 or sim`), and that path already takes `-100` targets and `doc_ids`, so it needs no new batch field. The reader therefore returns the
+mask as a labels array with `-100` where the bit is 0, as well as the bits themselves. Way 1 stays open for the `Trainer` of the batch note.
+
+Until a trainer path is confirmed, the shards can be written and verified, and the bench trainer can read the records they come from. No trainer reads the shards yet; that needs the reader of section 4 on the confirmed path.
 
 ## 5. Packing rules the shard must not break
 
 - A document is never split across shards (Team 1's rule, unchanged).
 - The first token of a document never trains and a document's last token never predicts the next document's first (`pack_layout.shifted_labels`).
-- A DPO pair's two documents are scored separately; their loss is computed per completion, so the reader must keep them addressable by `pair_id`.
+- A DPO pair's two documents are scored separately; their loss is computed per completion. Attention between them is already blocked by `doc_ids`, as for any two
+  documents in a pack. A pair is never split across shards, and the reader keeps the two addressable by `pair_id`.
 
 ## 6. The writer (the part Team 10 builds)
 
 A new script `sft/shard_writer_post.py` (name proposed), one part in, one set of shard files out:
 
-1. Input: `sft-record-v1` files read with `native_codec.read_records(path, expect_codec=...)`, which already validates ids, turn boundaries, the mask and
+1. Input: the `sft-record-v1` files that `convert.py` persists, read with `native_codec.read_records(path, expect_codec=...)`, which already validates ids, turn boundaries, the mask and
    `content_sha256`.
 2. Output: `.bin` through Team 6's `write_shard` (as Team 1's writer does), `.idx.npy`, `.mask.bin`, `.docs.parquet`, manifest last.
 3. **Failure model.** Every file is written to `.tmp` and renamed; the manifest is renamed last, so a shard without a manifest is not a shard. A restart
    with the same command keeps the parts whose shards match their manifests and rewrites the rest. A crashed write leaves nothing a reader can open.
 4. **Counts reconcile.** `records in = documents written + left out`, each left-out record listed by id with a reason (too long for a shard, bad record,
-   disallowed special id). Zero silently dropped rows is a check, not a hope.
+   disallowed special id, and for the `sft` role a record with no target: the SFT readers refuse `zero_targets`, so a record with an all-zero mask is left out,
+   not written). The zero-target rule does not apply to the `rl_prompt` role, whose mask is all zero by design; for `dpo_chosen` and `dpo_rejected` each
+   side needs at least one target. Zero silently dropped rows is a check, not a hope.
 5. **Parity check, always on.** After writing, re-read every shard and compare each document's ids and mask bits with the source record. The reader that
    passes this is the reader the training job uses.
 6. No benchmark text and no row text in any report: counts, ids and hashes only (the eval firewall).
@@ -125,8 +134,8 @@ post-training manifest; and a bench-trainer smoke reads the shards and gives the
 
 ## 9. Open points
 
-- Team 5 and Team 7: which trainer path runs the post-training stage (`train_week2.py` with `-100` labels, or the `Trainer` of the batch note)? Does that Trainer use `mask`
-  for attention as the note says, and which of the two fixes in section 4 do they prefer?
+- Team 5 and Team 7: please confirm the working assumption of section 4 (week2 path, `-100` labels) for the post-training stage, or say which path runs it. If the
+  `Trainer` of the batch note is used, does it use `mask` for attention as the note says, and which fix do they prefer?
 - Team 6: does `MixtureLoader` take a `role` and a mask sidecar, or does post-training get its own small loader? Section 4 works with either.
 - Team 1: is a `--role` flag on the verifier acceptable, or should post-training use a copy?
 - Team 7: the writer's restart behaviour (section 6.3) and the shard-set layout under the store prefixes of the plan.
