@@ -52,14 +52,14 @@ with the corrections from the reviews there. Release added only the bold part na
 
 | Part | Owner team | Source | Lead OK |
 |---|---|---|---|
-| Deletion Tuning | Post-training | [#1287](https://github.com/theschoolofai/era-v5-lab/pull/1287) | Post-training: pending |
-| Chat format | Post-training, with Tokenizer | [#1345](https://github.com/theschoolofai/era-v5-lab/pull/1345), [#1365](https://github.com/theschoolofai/era-v5-lab/pull/1365) | Post-training: pending. Tokenizer: pending |
-| Data plan | Post-training | [#1394](https://github.com/theschoolofai/era-v5-lab/pull/1394) | Post-training: pending |
-| Studies on public models | Post-training | [#1278](https://github.com/theschoolofai/era-v5-lab/pull/1278), [#1334](https://github.com/theschoolofai/era-v5-lab/pull/1334) | Post-training: pending |
-| Study on a lab checkpoint | Post-training | [#1250](https://github.com/theschoolofai/era-v5-lab/pull/1250) | Post-training: pending |
+| Deletion Tuning | Post-training | [#1287](https://github.com/theschoolofai/era-v5-lab/pull/1287) | Post-training: yes ([OK on `c06859cc`](https://github.com/theschoolofai/era-v5-lab/pull/1982#issuecomment-7727596857)) |
+| Chat format | Post-training, with Tokenizer | [#1345](https://github.com/theschoolofai/era-v5-lab/pull/1345), [#1365](https://github.com/theschoolofai/era-v5-lab/pull/1365) | Post-training: yes ([OK on `c06859cc`](https://github.com/theschoolofai/era-v5-lab/pull/1982#issuecomment-7727596857)). Tokenizer: yes ([approval of `ee884bd8`](https://github.com/theschoolofai/era-v5-lab/pull/1982#pullrequestreview-6330955752), same text) |
+| Data plan | Post-training | [#1394](https://github.com/theschoolofai/era-v5-lab/pull/1394) | Post-training: yes ([OK on `c06859cc`](https://github.com/theschoolofai/era-v5-lab/pull/1982#issuecomment-7727596857)) |
+| Studies on public models | Post-training | [#1278](https://github.com/theschoolofai/era-v5-lab/pull/1278), [#1334](https://github.com/theschoolofai/era-v5-lab/pull/1334) | Post-training: yes ([OK on `c06859cc`](https://github.com/theschoolofai/era-v5-lab/pull/1982#issuecomment-7727596857)) |
+| Study on a lab checkpoint | Post-training | [#1250](https://github.com/theschoolofai/era-v5-lab/pull/1250) | Post-training: yes ([OK on `c06859cc`](https://github.com/theschoolofai/era-v5-lab/pull/1982#issuecomment-7727596857)) |
 
-- [ ] The text names teams only, and no person
-- [ ] The text states no model design detail
-- [ ] Every number is approved by TSAI, or reads `[number: waiting for TSAI]`
-- [ ] A team member commented on this pull request
+- [x] The text names teams only, and no person
+- [x] The text states no model design detail
+- [x] Every number is approved by TSAI, or reads `[number: waiting for TSAI]`
+- [x] A team member commented on this pull request
 - [ ] TSAI approved this pull request
