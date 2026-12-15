@@ -12,8 +12,9 @@ MoE idle-expert guard (`skip_zero_grad=True`):
   In fused/stacked MoE layers (such as Team 5's `torch.stack` expert forward), an expert that receives zero
   tokens in a step gets an all-zero gradient tensor (not `None`). Without `skip_zero_grad`, Muon decays its
   momentum buffer `buf` and Newton-Schulz normalizes the residual `buf / (norm + eps)` back to unit spectral
-  norm, applying a full-magnitude step to an idle expert. Setting `skip_zero_grad=True` skips any 2D parameter
-  whose gradient is `None` or identically zero, keeping idle experts untouched.
+  norm, applying a full-magnitude step to an idle expert. Setting `skip_zero_grad=True` omits zero-gradient
+  matrices before any momentum state allocation, momentum update or decoupled weight decay. A `None` gradient
+  is always skipped, regardless of this setting.
 
 Deletion Tuning (`dt_gate_optim`):
   `MaskedLinear.gate` is a 2D tensor (`[out_features, in_features]`). `dt_gate_optim="shape"` routes it to
@@ -22,6 +23,7 @@ Deletion Tuning (`dt_gate_optim`):
 """
 from __future__ import annotations
 
+import re
 import time
 from typing import Iterable
 
@@ -29,8 +31,52 @@ import torch
 
 NS_COEFFS = (3.4445, -4.7750, 2.0315)
 MUON_DEFAULTS = {"momentum": 0.95, "nesterov": True, "ns_steps": 5}
+_SHARED_EXPERT_PATH = r"(?:^|\.)blocks\.\d+\.moe\.shared\.\d+\."
+_SHARED_EXPERT_PARAM_RE = re.compile(_SHARED_EXPERT_PATH)
+_SHARED_EXPERT_WEIGHT_RE = re.compile(_SHARED_EXPERT_PATH + r"(?:gate|up|down)\.weight$")
 # Alias torch.no_grad to an undotted name so pr-guard's email regex does not flag a dotted decorator line.
 _no_grad = torch.no_grad
+
+
+def is_shared_expert_param(name: str, *, weights_only: bool = True) -> bool:
+    """Recognize Team 5 shared experts, limiting Muon LR grouping to their projection weights."""
+    pattern = _SHARED_EXPERT_WEIGHT_RE if weights_only else _SHARED_EXPERT_PARAM_RE
+    return bool(pattern.search(name))
+
+
+def _active_muon_params(params: list[torch.Tensor], skip_zero: bool) -> list[torch.Tensor]:
+    """Filter parameters with gradients and optionally drop identically-zero grads.
+
+    On accelerators (`cuda` / `mps`), replaces per-parameter `int(torch.count_nonzero(p.grad))` host-device syncs with
+    batched transfers:
+      - `cuda`: fused `torch._foreach_norm(..., 1.0)`, one transfer per device and dtype
+        (L1 avoids float underflow on subnormals and preserves NaN/Inf)
+      - other accelerators: `torch.stack([p.grad.any() ...]).tolist()` (one device-to-host sync, zero temp masks)
+      - `cpu`: direct `int(torch.count_nonzero(p.grad)) != 0` (no host-device sync on CPU)
+    """
+    present = [p for p in params if p.grad is not None]
+    if not skip_zero or not present:
+        return present
+    by_dev: dict[torch.device, list[torch.Tensor]] = {}
+    for p in present:
+        by_dev.setdefault(p.grad.device, []).append(p)
+    active: list[torch.Tensor] = []
+    for dev, bucket in by_dev.items():
+        if dev.type == "cpu":
+            active.extend(p for p in bucket if int(torch.count_nonzero(p.grad)) != 0)
+        elif dev.type == "cuda":
+            by_dtype: dict[torch.dtype, list[torch.Tensor]] = {}
+            for p in bucket:
+                if p.grad.numel() > 0:
+                    by_dtype.setdefault(p.grad.dtype, []).append(p)
+            for dt_bucket in by_dtype.values():
+                norms = torch._foreach_norm([p.grad for p in dt_bucket], 1.0)
+                keep = torch.stack(norms).ne(0).tolist()
+                active.extend(p for p, ok in zip(dt_bucket, keep) if ok)
+        else:
+            keep = torch.stack([p.grad.any() for p in bucket]).tolist()
+            active.extend(p for p, ok in zip(bucket, keep) if ok)
+    return active
 
 
 def _native_bf16() -> bool:
@@ -92,11 +138,7 @@ class Muon(torch.optim.Optimizer):
         for group in self.param_groups:
             by_shape: dict[tuple[tuple[int, ...], torch.dtype], list[torch.Tensor]] = {}
             skip_zero = bool(group.get("skip_zero_grad", True))
-            for p in group["params"]:
-                if p.grad is None:
-                    continue
-                if skip_zero and int(torch.count_nonzero(p.grad)) == 0:
-                    continue
+            for p in _active_muon_params(group["params"], skip_zero):
                 state = self.state[p]
                 if "buf" not in state:
                     state["buf"] = torch.zeros_like(p.grad)
@@ -203,6 +245,9 @@ def build_optimizer(
     kind: str = "hybrid_muon",
     lr: float = 1e-3,
     muon_lr: float = 6e-3,
+    muon_wd: float = 0.0,
+    muon_ns_steps: int = 5,
+    shared_muon_lr: float | None = None,
     wd: float = 0.0,
     betas: tuple[float, float] = (0.9, 0.95),
     eps: float = 1e-8,
@@ -216,6 +261,12 @@ def build_optimizer(
         raise ValueError(f"Unknown optimizer kind {kind!r}; expected 'hybrid_muon' or 'adamw'")
     if dt_gate_optim not in ("shape", "adamw"):
         raise ValueError(f"Unknown dt_gate_optim {dt_gate_optim!r}; expected 'shape' or 'adamw'")
+    if float(muon_wd) < 0.0:
+        raise ValueError(f"muon_wd must be >= 0.0, got {muon_wd!r}")
+    if int(muon_ns_steps) < 1:
+        raise ValueError(f"muon_ns_steps must be >= 1, got {muon_ns_steps!r}")
+    if shared_muon_lr is not None and float(shared_muon_lr) < 0.0:
+        raise ValueError(f"shared_muon_lr must be >= 0.0, got {shared_muon_lr!r}")
 
     seen: set[int] = set()
     trainable: list[tuple[str, torch.Tensor]] = []
@@ -247,6 +298,7 @@ def build_optimizer(
         return HybridOptimizer([("adamw", opt)], meta)
 
     muon_main: list[torch.Tensor] = []
+    muon_shared: list[torch.Tensor] = []
     muon_marker: list[torch.Tensor] = []
     adamw_main: list[torch.Tensor] = []
     adamw_marker: list[torch.Tensor] = []
@@ -256,21 +308,31 @@ def build_optimizer(
         # Newton-Schulz orthogonalization on a 2D matrix bleeds updates into the frozen non-marker rows.
         use_muon = False if is_m else is_muon_param(name, p, dt_gate_optim=dt_gate_optim)
         if use_muon:
-            muon_main.append(p)
+            if shared_muon_lr is not None and is_shared_expert_param(name):
+                muon_shared.append(p)
+            else:
+                muon_main.append(p)
         else:
             (adamw_marker if is_m else adamw_main).append(p)
 
+    if shared_muon_lr is not None and not muon_shared:
+        raise ValueError("shared_muon_lr was set, but 0 trainable shared-expert 2D matrices matched")
+
     named_opts: list[tuple[str, torch.optim.Optimizer]] = []
-    if muon_main or muon_marker:
+    if muon_main or muon_shared or muon_marker:
         mgroups: list[dict] = []
         if muon_main:
             mgroups.append({"params": muon_main, "lr": muon_lr, "base_lr": muon_lr})
+        if muon_shared:
+            slr = float(shared_muon_lr)
+            mgroups.append({"params": muon_shared, "lr": slr, "base_lr": slr})
         if muon_marker:
             mlr = muon_lr if marker_lr is None else marker_lr
             mgroups.append({"params": muon_marker, "lr": mlr, "base_lr": mlr})
+        muon_cfg = {**MUON_DEFAULTS, "ns_steps": int(muon_ns_steps)}
         named_opts.append((
             "muon",
-            Muon(mgroups, lr=muon_lr, weight_decay=0.0, skip_zero_grad=skip_zero_grad_muon, **MUON_DEFAULTS),
+            Muon(mgroups, lr=muon_lr, weight_decay=float(muon_wd), skip_zero_grad=skip_zero_grad_muon, **muon_cfg),
         ))
     if adamw_main or adamw_marker:
         agroups: list[dict] = []
@@ -283,14 +345,18 @@ def build_optimizer(
 
     meta = {
         "kind": "hybrid_muon",
-        "rule": "shape (ndim==2 -> Muon wd=0.0; non-2D -> AdamW)",
+        "rule": f"shape (ndim==2 -> Muon wd={float(muon_wd)}; non-2D -> AdamW)",
         "muon_lr": muon_lr,
+        "muon_wd": float(muon_wd),
+        "shared_muon_lr": None if shared_muon_lr is None else float(shared_muon_lr),
         "adamw_lr": lr,
-        "muon_params": sum(p.numel() for p in muon_main + muon_marker),
+        "muon_params": sum(p.numel() for p in muon_main + muon_shared + muon_marker),
+        "muon_shared_params": sum(p.numel() for p in muon_shared),
         "adamw_params": sum(p.numel() for p in adamw_main + adamw_marker),
         "dt_gate_optim": dt_gate_optim,
         "skip_zero_grad_muon": skip_zero_grad_muon,
         **MUON_DEFAULTS,
+        "ns_steps": int(muon_ns_steps),
         "ns_coefficients": list(NS_COEFFS),
     }
     return HybridOptimizer(named_opts, meta)

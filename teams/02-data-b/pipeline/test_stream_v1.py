@@ -64,11 +64,26 @@ _done_record, _script_commit_of = sv.done_record, sv.script_commit_of
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
+# The counts of run(): one outcome per part (done, failed, skipped, still held by another worker at exit), plus
+# V8-PK-005 counters that are not outcomes (stage_executions: how many times the stages ran).
+OUTCOMES = ("done", "failed", "skipped", "claimed_elsewhere")
+
+
+def outcomes(counts):
+    """How many parts the run counted an outcome for (the counters that are not outcomes left out)."""
+    return sum(counts.get(k, 0) for k in OUTCOMES)
+
+
 def NO_PINS(out):
     return {}
 
 
+_EVENTS_DIR = None
+
+
 def setUpModule():
+    global _EVENTS_DIR
+    _EVENTS_DIR = os.environ.pop("V5_EVENTS_DIR", None)   # #1934: the tests' runs write no worker events into a real run's folder
     sv.done_record = lambda out, script_commit, expected=None: {"pins": dict(expected or {})}
     sv.script_commit_of = lambda folder=sv.HERE: COMMIT
     sv.DEFAULT_SOURCES = write_sources(tempfile.mkdtemp(), {**sv.source_workers(_sources), **KNOWN})
@@ -77,6 +92,8 @@ def setUpModule():
 def tearDownModule():
     shutil.rmtree(sv.DEFAULT_SOURCES.parent)
     sv.done_record, sv.script_commit_of, sv.DEFAULT_SOURCES = _done_record, _script_commit_of, _sources
+    if _EVENTS_DIR is not None:
+        os.environ["V5_EVENTS_DIR"] = _EVENTS_DIR
 
 
 def RUN(*a, **kw):
@@ -175,7 +192,7 @@ class Loop(Base):
         self.assertEqual(len(self.parts), 3)
         self.assertEqual([len(p["files"]) for p in self.parts], [3, 3, 3])
         c = self.run_once()
-        self.assertEqual(c, {"done": 3, "failed": 0, "skipped": 0, "claimed_elsewhere": 0})
+        self.assertEqual(c, {"done": 3, "failed": 0, "skipped": 0, "claimed_elsewhere": 0, "stage_executions": 3})
         self.assertEqual(len(self.done()), 3)
         for p in self.parts:
             d = self.store.get_json(f"done/{p['part']}.json")
@@ -203,7 +220,7 @@ class Loop(Base):
             self.run_once(fetcher=killer)
         self.assertEqual(len(self.done()), 2)
         c = self.run_once()  # no worker id given: the id kept in the work folder takes back its own claim at once
-        self.assertEqual(c, {"done": 1, "failed": 0, "skipped": 2, "claimed_elsewhere": 0})
+        self.assertEqual(c, {"done": 1, "failed": 0, "skipped": 2, "claimed_elsewhere": 0, "stage_executions": 1})
         self.assertEqual(self.store.get_json(f"state/{third}.json")["attempt"], 2)
 
     KILL_POINTS = ("after the claim", "during the download", "during stage 00-copy", "during stage 01-rev",
@@ -696,6 +713,44 @@ class Pieces(SubParts):
         self.assertEqual((raw / "big__pc000001.txt").stat().st_mtime_ns, before)
 
 
+class SelectParts(Base):
+    """select-queue's disk bound, --min-bytes and --pick-smallest: a part counts the bytes it brings to local disk. A sub-part's
+    files carry the whole source file's `bytes` (the worker's Range reads need it) and their own row groups' `compressed_bytes`."""
+    big_file, csv = SubParts.big_file, SubParts.csv
+
+    def sub_parts(self, groups):
+        big = self.big_file(groups=groups, rows_per=40, name="big.parquet")
+        sizes = [b for b, _ in sv.parquet_row_groups(str(big), big.stat().st_size)]
+        q = sv.queue_from_source_list(self.csv([("pk", "data/l/train/big.parquet", big.stat().st_size, str(big))]), None, None, sum(sizes[:2]) + 1)
+        self.assertTrue(all(x["files"][0]["bytes"] == big.stat().st_size for x in q))      # every sub-part carries the whole file's bytes
+        return q, sizes
+
+    def test_a_whole_file_a_piece_and_a_sub_part_count_what_they_bring_to_disk(self):
+        self.assertEqual(sv.disk_bytes({"bytes": 1000}), 1000)
+        self.assertEqual(sv.disk_bytes({"bytes": 1000, "piece_index": 3, "piece_max_bytes": 300}), 300)
+        self.assertEqual(sv.disk_bytes({"bytes": 200, "piece_index": 0, "piece_max_bytes": 300}), 200)
+        self.assertEqual(sv.disk_bytes({"bytes": 1000, "row_groups": [2, 3], "rows": 80, "compressed_bytes": 120}), 120)
+
+    def test_the_disk_bound_keeps_every_sub_part_that_fits(self):
+        q, sizes = self.sub_parts(groups=6)                                                # three sub-parts of two row groups
+        own = [x["files"][0]["compressed_bytes"] for x in q]
+        self.assertEqual(own, [sizes[0] + sizes[1], sizes[2] + sizes[3], sizes[4] + sizes[5]])
+        need = sv.DISK_BYTES_FACTOR * sum(own)
+        free_kb = -(-(need + 10 * 1024 ** 3) // 1024)                                     # just enough for the three, after the 10 GB headroom
+        keep, msg = sv.select_parts(q, free_kb=free_kb)
+        self.assertEqual([x["part"] for x in keep], [x["part"] for x in q], msg)          # main kept one: each counted 9 x the whole file
+        keep, _ = sv.select_parts(q, free_kb=free_kb - 1)
+        self.assertEqual([x["part"] for x in keep], [x["part"] for x in q[:2]])
+
+    def test_min_bytes_and_pick_smallest_see_a_sub_part_s_own_size(self):
+        q, sizes = self.sub_parts(groups=5)                                                # two sub-parts of two row groups, a tail of one
+        self.assertEqual([x["files"][0]["row_groups"] for x in q], [[0, 1], [2, 3], [4, 4]])
+        keep, _ = sv.select_parts(q, max_parts=1, pick_smallest=True)
+        self.assertEqual(keep[0]["part"], q[2]["part"])                                    # the one-row-group tail is the smallest part
+        keep, _ = sv.select_parts(q, min_bytes=sizes[0] + sizes[1])
+        self.assertEqual([x["part"] for x in keep], [x["part"] for x in q[:2]])            # the tail is below --min-bytes
+
+
 class ClientErr(Exception):
     """What botocore's ClientError carries: response["Error"]["Code"]."""
 
@@ -1045,7 +1100,7 @@ class RunWithDownloads(unittest.TestCase):
     def test_a_download_that_keeps_failing_fails_only_its_part_after_the_retries(self):
         self.hub.res["/p1.bin"].script = [{"status": 404}] * 10
         c = self.run_(part_retries=2)
-        self.assertEqual(c, {"done": 2, "failed": 1, "skipped": 0, "claimed_elsewhere": 0})
+        self.assertEqual(c, {"done": 2, "failed": 1, "skipped": 0, "claimed_elsewhere": 0, "stage_executions": 2})
         self.assertEqual(len(self.hub.res["/p1.bin"].requests), 3)  # 1 try and 2 retries
         st = self.store.get_json("state/ind-xx-fw2--p1.json")
         self.assertEqual((st["status"], st["attempt"]), ("failed", 3))
@@ -1055,7 +1110,7 @@ class RunWithDownloads(unittest.TestCase):
     def test_a_part_that_fails_once_and_then_works_ends_done(self):
         self.hub.res["/p0.bin"].script = [{"status": 404}]
         c = self.run_(part_retries=2)
-        self.assertEqual(c, {"done": 3, "failed": 0, "skipped": 0, "claimed_elsewhere": 0})
+        self.assertEqual(c, {"done": 3, "failed": 0, "skipped": 0, "claimed_elsewhere": 0, "stage_executions": 3})
         self.assertEqual(self.store.get_json("state/ind-xx-fw2--p0.json")["attempt"], 2)
         # the retry came after the other parts
         order = [m.split()[1].rstrip(":") for m in self.events if m.startswith("done ")]
@@ -1213,7 +1268,7 @@ class ClaimsTests:
         parts, q = self.shard_parts()
         self.assertTrue(sv.Claims(self.store, "other", 3600).acquire(parts[1]["part"]))
         c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
-        self.assertEqual(c, {"done": 2, "failed": 0, "skipped": 0, "claimed_elsewhere": 1})
+        self.assertEqual(c, {"done": 2, "failed": 0, "skipped": 0, "claimed_elsewhere": 1, "stage_executions": 2})
         self.assertFalse(self.store.exists(f"done/{parts[1]['part']}.json"))
         self.assertEqual(self.store.get_json_etag(f"state/{parts[1]['part']}.json"), (None, None))  # no state written
         self.assertEqual(self.store.get_json(f"claims/{parts[1]['part']}.json")["worker"], "other")
@@ -1237,7 +1292,7 @@ class ClaimsTests:
                                                       etag))
         c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=events.append, worker_id="me",
                    fetcher=fetcher)
-        self.assertEqual(c, {"done": 2, "failed": 0, "skipped": 0, "claimed_elsewhere": 1})
+        self.assertEqual(c, {"done": 2, "failed": 0, "skipped": 0, "claimed_elsewhere": 1, "stage_executions": 2})
         self.assertFalse(self.store.exists(f"done/{target}.json"))
         self.assertEqual(self.store.get_json(f"state/{target}.json")["status"], "downloading")  # nothing after the loss
         self.assertFalse((self.tmp / "work" / target).exists())  # the raw files are removed
@@ -1400,8 +1455,8 @@ class ClaimsTests:
         logs = []
         c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=logs.append, worker_id="me",
                    part_retries=0)
-        self.assertEqual(c, {"done": 2, "failed": 1, "skipped": 1, "claimed_elsewhere": 1})
-        self.assertLessEqual(sum(c.values()), 5)
+        self.assertEqual(c, {"done": 2, "failed": 1, "skipped": 1, "claimed_elsewhere": 1, "stage_executions": 2})
+        self.assertLessEqual(outcomes(c), 5)
         self.assertEqual(list(c.held), [names[1]])
         line = next(m for m in logs if m.startswith("not done, held by another worker"))
         self.assertIn(names[1], line)
@@ -1668,8 +1723,9 @@ class ClaimsTests:
             self.assertTrue(self.store.exists(f"done/{p['part']}.json"))
         self.assertEqual(results["w1"]["done"] + results["w2"]["done"], 16)
         for r in results.values():  # a part is counted once: done, failed, skipped or still held at exit
-            self.assertLessEqual(sum(r.values()), 16)
+            self.assertLessEqual(outcomes(r), 16)
         self.assertEqual(results["w1"]["failed"] + results["w2"]["failed"], 0)
+        self.assertEqual(results["w1"]["stage_executions"] + results["w2"]["stage_executions"], 16)  # V8-PK-005: one stage run per part
         self.assertGreater(min(r["done"] for r in results.values()), 0)  # the work was shared
 
 
@@ -2333,6 +2389,24 @@ class UploadGuard(unittest.TestCase):
         self.assertEqual(c["failed"], 1)
         self.assertEqual(self.keys(), [])
         self.assertIn("symlink", self.store.get_json("state/ind-xx-fw2--p1.json")["error"])
+        self.assertEqual(self.left_local(), ["00-s.log"])   # a refused output is given up, not kept for the restart
+
+    def test_a_read_back_mismatch_keeps_the_output_for_the_restart(self):
+        """V8-PK-005: a stored object that does not read back as its file is a failed publication (a plain ValueError,
+        not an upload-guard refusal), so the completed output and its .charged.json stay for the restart."""
+        class WrongSize(sv.LocalStore):
+            def stat(self, key):
+                size, sha = super().stat(key)
+                return size + 1, sha
+        self.store = WrongSize(self.tmp / "corpus" / "shared")
+        c, logs = self.run_(self.stage("(o / 'a.bin').write_bytes(b'transformed')"), ["*.bin"])
+        self.assertEqual(c["failed"], 1)
+        self.assertIn("stored 12 bytes", self.store.get_json("state/ind-xx-fw2--p1.json")["error"])
+        left = self.left_local()
+        self.assertIn(sv.CHARGED_MARK, left)
+        self.assertTrue(any(x.endswith("/a.bin") for x in left), left)
+        self.assertTrue(any(m.startswith("FAILED ind-xx-fw2--p1") and "its charged output is kept" in m for m in logs), logs)
+        self.assertFalse(self.store.exists("done/ind-xx-fw2--p1.json"))
 
     def test_the_input_sha256_is_taken_before_the_stages_run(self):
         """A source with no published sha256: a stage that copies its input and then changes the input is refused."""
@@ -2565,7 +2639,7 @@ class DoneRecord(Base):
         """Lab 6, section 4: "A part whose manifest names a different pin is refused." pins_v1.json holds the full values
         of cleaner 1.3 and the frozen p1536 tokenizer; main() gives done_record() them, so another value, or a cleaner
         that is not recorded, leaves the part without a done marker (exit 1), with nothing uploaded."""
-        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "caabce25", "tokenizer_sha256": "e6b93a93", "dictionary_sha256": "12940dda", "encoder_sha256": "f88045b1"})
+        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "9d9e5b2e", "tokenizer_sha256": "e6b93a93", "dictionary_sha256": "12940dda", "encoder_sha256": "f88045b1"})
         m = self.tmp / "m"
 
         def manifests(cleaner=CLEANER, tokenizer=TOK):
@@ -2578,12 +2652,12 @@ class DoneRecord(Base):
                 p.write_text(json.dumps(d))
             return m
         self.assertEqual(_done_record(manifests(), COMMIT, PINS)["pins"]["cleaner_sha256"], CLEANER)
-        with self.assertRaisesRegex(sv.PinsMissing, r"cleaner_sha256 cccccccccccc, but the run pins caabce257478 \(pins_v1"):
+        with self.assertRaisesRegex(sv.PinsMissing, r"cleaner_sha256 cccccccccccc, but the run pins 9d9e5b2e67ad \(pins_v1"):
             _done_record(manifests(cleaner="c" * 64), COMMIT, PINS)
         with self.assertRaisesRegex(sv.PinsMissing, r"tokenizer_sha256 aaaaaaaaaaaa, but the run pins e6b93a93a605"):
             _done_record(manifests(tokenizer="a" * 64), COMMIT, PINS)
         (manifests() / self.PART).unlink()  # shard manifests only: no cleaner recorded
-        with self.assertRaisesRegex(sv.PinsMissing, "cleaner_sha256: not recorded, the run pins caabce257478"):
+        with self.assertRaisesRegex(sv.PinsMissing, "cleaner_sha256: not recorded, the run pins 9d9e5b2e67ad"):
             _done_record(m, COMMIT, PINS)
         self.assertEqual(_done_record(manifests(cleaner="c" * 64), COMMIT)["pins"]["cleaner_sha256"], "c" * 64)  # no `expected`
         st = self.tmp / "stages.json"
@@ -2593,7 +2667,7 @@ class DoneRecord(Base):
                 "--script-commit", COMMIT]
         bad_file = self.tmp / "bad" / "pins_v1.json"
         bad_file.parent.mkdir()
-        bad_file.write_text(json.dumps({"pins": dict(PINS, cleaner_sha256="caabce25")}))  # a prefix, not a full sha256
+        bad_file.write_text(json.dumps({"pins": dict(PINS, cleaner_sha256="9d9e5b2e")}))  # a prefix, not a full sha256
         err = io.StringIO()
         with unittest.mock.patch.object(sv, "done_record", _done_record), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
@@ -2604,7 +2678,7 @@ class DoneRecord(Base):
             self.assertEqual(_main(args), 1)  # the run: every part fails
         self.assertEqual(self.done(), [])
         self.assertFalse((self.tmp / "corpus" / "shared" / "out").exists())
-        self.assertIn("cleaner_sha256 cccccccccccc, but the run pins caabce257478",
+        self.assertIn("cleaner_sha256 cccccccccccc, but the run pins 9d9e5b2e67ad",
                       self.store.get_json(f"state/{self.parts[0]['part']}.json")["error"])
 
     @unittest.skipUnless(subprocess.run(["git", "--version"], capture_output=True).returncode == 0
@@ -2664,10 +2738,10 @@ class PinsFollowUp(Base):
     def test_a_done_marker_with_other_pins_stops_the_run_before_any_claim(self):
         self.mark_done(dict(PINS, cleaner_sha256="c" * 64))  # done under another cleaner (say v1.3, the run pins v1.4)
         with self.assertRaisesRegex(sv.StorePinsRefused, r"3 done marker\(s\) made with other pins than pins_v1.json: "
-                                    r"ind-xx-fw2.* \(cleaner_sha256 cccccccccccc, the run pins caabce257478\).*new store"):
+                                    r"ind-xx-fw2.* \(cleaner_sha256 cccccccccccc, the run pins 9d9e5b2e67ad\).*new store"):
             self.run_once(expected=PINS)
         self.mark_done({})  # a marker without pins (a rehearsal before Lab 6)
-        with self.assertRaisesRegex(sv.StorePinsRefused, "cleaner_sha256 not recorded, the run pins caabce257478; "
+        with self.assertRaisesRegex(sv.StorePinsRefused, "cleaner_sha256 not recorded, the run pins 9d9e5b2e67ad; "
                                     "dictionary_sha256 not recorded, the run pins 12940ddad79d; "
                                     "encoder_sha256 not recorded, the run pins f88045b11fb7; tokenizer_sha256 not recorded"):
             self.run_once(expected=PINS)
@@ -2979,6 +3053,136 @@ class WorkerLoss(Base):
             sv.run_stages(self.parts[0], raw, self.tmp / "w", BLOCKED, limits={"stall_s": 1, "min_s": 3600, "grace": 1, "poll": 0.05})
         time.sleep(0.3)
         self.assertFalse(_alive(int((self.tmp / "w" / "00-blocked" / "child.pid").read_text())))
+
+
+
+class PartTimes(Base):
+    """The worker logs one `times {json}` line per part it worked on (done, failed or stopped): claim + download
+    seconds, the wait for the prefetch, each stage's seconds and exit code, the upload, the total. Nothing else changes:
+    no new file in the work folder, nothing in the done marker."""
+
+    def times(self):
+        return [json.loads(m[len("times "):]) for _, m in self.events if m.startswith("times ")]
+
+    def test_a_done_part_logs_its_download_stages_and_upload(self):
+        c = self.run_once()
+        self.assertEqual(c["done"], 3)
+        rows = self.times()
+        self.assertEqual([r["part"] for r in rows], [p["part"] for p in self.parts])
+        for r in rows:
+            self.assertEqual((r["status"], r["try"], r["reused"]), ("done", 1, False))
+            self.assertEqual([(x["stage"], x["exit"]) for x in r["stages"]], [("check", 0)])
+            for k in ("download_s", "wait_s", "upload_s", "total_s"):
+                self.assertIsInstance(r[k], float, k)
+                self.assertGreaterEqual(r[k], 0, k)
+            self.assertGreaterEqual(r["total_s"], r["stages"][0]["seconds"] + r["upload_s"] - 0.01)
+        msgs = [m for _, m in self.events]
+        for p in self.parts:   # after the part's done line
+            self.assertLess(msgs.index(f"done {p['part']}: 1 files uploaded and verified"),
+                            next(i for i, m in enumerate(msgs) if m.startswith("times ") and p["part"] in m))
+        self.assertEqual(sorted(x.name for x in self.work.iterdir()), [".worker-id"])
+        self.assertNotIn("stages", self.store.get_json(f"done/{self.parts[0]['part']}.json"))
+
+    def test_the_wait_is_the_download_time_the_prefetch_did_not_hide(self):
+        first = self.parts[0]["part"]
+
+        def slow(url, dest):   # only the first part is slow; nothing runs before it, so the worker waits for all of it
+            if first in url:
+                time.sleep(0.4)
+            sv.fetch(url, dest)
+        self.run_once(fetcher=slow)
+        r = {x["part"]: x for x in self.times()}[first]
+        self.assertGreaterEqual(r["download_s"], 0.4)
+        self.assertGreaterEqual(r["wait_s"], 0.3)
+
+    def test_a_failing_stage_logs_its_exit_and_no_upload(self):
+        stages = [{"name": "ok", "cmd": ["{python}", "-c", "pass"]},
+                  {"name": "boom", "cmd": ["{python}", "-c", "import sys; sys.exit(3)"]}]
+        c = self.run_once(stages=stages)
+        self.assertEqual(c["failed"], 3)
+        self.assertEqual(len(self.times()), 3)
+        for r in self.times():
+            self.assertEqual(r["status"], "failed")
+            self.assertEqual([(x["stage"], x["exit"]) for x in r["stages"]], [("ok", 0), ("boom", 3)])
+            self.assertIsNone(r["upload_s"])
+
+    def test_a_failed_download_logs_no_stage(self):
+        def broken(url, dest):
+            raise OSError("no network")
+        self.run_once(fetcher=broken, download_attempts=1, part_retries=0)
+        rows = self.times()
+        self.assertEqual(len(rows), 3)
+        for r in rows:
+            self.assertEqual((r["status"], r["stages"], r["upload_s"]), ("failed", [], None))
+            self.assertIsInstance(r["download_s"], float)
+
+    def test_run_stages_records_a_stage_that_was_ended(self):
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        timings = []
+        with self.assertRaises(sv.StageTimeout):
+            sv.run_stages(self.parts[0], raw, self.tmp / "w", BLOCKED, limits=StageLimits.FAST, timings=timings)
+        self.assertEqual([(x["stage"], x["exit"]) for x in timings], [("blocked", None)])
+        self.assertGreaterEqual(timings[0]["seconds"], StageLimits.FAST["stall_s"])
+
+    def test_a_log_that_raises_on_the_times_line_changes_nothing(self):
+        def bad(msg):   # a closed stdout or a full log disk, only for the times line
+            if msg.startswith("times "):
+                raise OSError("the log is broken")
+            self.log(msg)
+        c = RUN(self.queue, self.store, CHECK, self.work, idle_shutdown=0, poll=0, log=bad)   # done path: the error is not a part failure
+        self.assertEqual((c["done"], c["failed"]), (3, 0))
+        self.assertEqual(len(self.done()), 3)
+
+    def test_a_log_that_raises_on_the_times_line_still_records_the_failure(self):
+        def bad(msg):
+            if msg.startswith("times "):
+                raise OSError("the log is broken")
+            self.log(msg)
+        stages = [{"name": "boom", "cmd": ["{python}", "-c", "import sys; sys.exit(3)"]}]
+        c = RUN(self.queue, self.store, stages, self.work, idle_shutdown=0, poll=0, log=bad)   # failure path: failed state, give-up and claim release still run
+        self.assertEqual(c["failed"], 3)
+        for p in self.parts:
+            self.assertEqual(self.store.get_json(f"state/{p['part']}.json")["status"], "failed")
+            self.assertTrue(any(m.startswith(f"FAILED {p['part']}:") for _, m in self.events))
+            self.assertEqual(self.store.get_json(f"claims/{p['part']}.json")["status"], "released")
+
+    def test_a_part_whose_claim_is_lost_during_the_stages_logs_stopped(self):
+        target, store, orig = self.parts[0]["part"], self.store, sv.run_stages
+
+        def stages(*a, **k):   # the stage runs; another worker takes the claim during it
+            r = orig(*a, **k)
+            if a[0]["part"] == target:
+                obj, etag = store.get_json_etag(f"claims/{target}.json")
+                store.replace_json_if(f"claims/{target}.json", dict(obj, worker="thief", expires=2 ** 40), etag)
+            return r
+        sv.run_stages = stages
+        try:
+            self.run_once(worker_id="me")
+        finally:
+            sv.run_stages = orig
+        r = {x["part"]: x for x in self.times()}[target]
+        self.assertEqual((r["status"], r["try"], r["upload_s"]), ("stopped", 1, None))
+        self.assertEqual([x["stage"] for x in r["stages"]], ["check"])
+
+    def test_a_reused_charged_output_logs_reused_and_no_stage(self):
+        fail = {"on": True}
+
+        class Flaky(sv.LocalStore):   # the first run's upload fails after the stages: the charged output is kept
+            def put_file(self, *a, **k):
+                if fail["on"]:
+                    raise OSError("injected storage failure")
+                return super().put_file(*a, **k)
+        self.store = Flaky(self.tmp / "corpus" / "shared")
+        c1 = self.run_once()
+        self.assertEqual(c1["failed"], 3)
+        fail["on"] = False
+        self.events = []
+        c2 = self.run_once()
+        self.assertEqual((c2["done"], c2.get("completed_outputs_reused")), (3, 3))
+        for r in self.times():
+            self.assertEqual((r["status"], r["reused"], r["stages"]), ("done", True, []))
+            self.assertIsInstance(r["upload_s"], float)
 
 
 if __name__ == "__main__":

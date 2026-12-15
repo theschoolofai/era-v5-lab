@@ -95,6 +95,29 @@ def measurement_valid(peak_mb, info, min_samples=MIN_SAMPLES):
     return peak_mb > 0 and info["samples"] >= min_samples and info["max_gap_s"] <= MAX_GAP_S
 
 
+def argument_problem(limit_mb, scale, min_samples):
+    """V9-PA-001: a limit or scale that is not a finite positive number, or a sample count below one, would let an unobserved or unbounded run pass: refuse it
+    before any fixture runs."""
+    import math
+    for name, v in (("--limit-mb", limit_mb), ("--scale", scale)):
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or v <= 0:
+            return f"{name} must be a finite number above zero (got {v!r})"
+    if not isinstance(min_samples, int) or min_samples < 1:
+        return f"--min-samples must be at least 1 (got {min_samples!r})"
+    return None
+
+
+def output_problem(kept_rows, expected_rows, declared_drops=0):
+    """V9-PA-001: what a selected-stage run must produce. A stage that writes nothing, or fewer rows than the fixture holds minus the drops declared for it, has
+    lost data: it fails, whatever its exit code and memory peak. `expected_rows` is the fixture's row count; `declared_drops` is how many rows the stage's
+    policy is declared to remove (default none)."""
+    if not kept_rows:
+        return f"the stage produced no output rows (expected {expected_rows - declared_drops})"
+    if kept_rows < expected_rows - declared_drops:
+        return f"the stage kept {kept_rows} rows but {expected_rows - declared_drops} were expected ({declared_drops} drop(s) declared)"
+    return None
+
+
 def _sha_file(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -179,10 +202,16 @@ def main(argv=None):
     ap.add_argument("--image-id", default=os.environ.get("CANARY_IMAGE_ID"), help="the deployed image id (or CANARY_IMAGE_ID); recorded in the raw result")
     ap.add_argument("--require-image-id", action="store_true", help="refuse to run without an image id")
     ap.add_argument("--min-samples", type=int, default=MIN_SAMPLES)
+    ap.add_argument("--declared-drops", type=Path, help="JSON {fixture: rows the selected stages are DECLARED to drop}; every other fixture must keep all its rows")
     a = ap.parse_args(argv)
+    problem = argument_problem(a.limit_mb, a.scale, a.min_samples)
+    if problem:   # V9-PA-001: before any fixture is written or run
+        print(f"memory_canary: {problem}", file=sys.stderr)
+        return 2
     if a.require_image_id and not a.image_id:
         print("memory_canary: --require-image-id needs --image-id or CANARY_IMAGE_ID", file=sys.stderr)
         return 2
+    drops = json.loads(a.declared_drops.read_text()) if a.declared_drops else {}
     results, bad, invalid = [], [], []
     with tempfile.TemporaryDirectory() as d:
         root = Path(d)
@@ -215,14 +244,16 @@ def main(argv=None):
                     outdir = Path(json.loads(so2.strip().splitlines()[-1])["out"])
                     r_, b_, dig = _out_rows_digest(outdir)
                     srow.update(kept_rows=r_, output_bytes=b_, output_tree_sha256=dig)
+                    srow["declared_drops"] = int(drops.get(name, 0))
+                    srow["output_problem"] = output_problem(r_, expected[name], srow["declared_drops"])
                 else:
                     srow["error"] = se2[-400:]
                 results.append(srow)
                 if not srow["measurement_valid"]:
                     invalid.append(name + ":selected-stages")
-                elif rc2 != 0 or peak2 > a.limit_mb:
+                elif rc2 != 0 or peak2 > a.limit_mb or srow.get("output_problem"):
                     bad.append(name + ":selected-stages")
-    doc = {"schema": "memory-canary-raw-v8", "limit_mb": a.limit_mb, "scale": a.scale, "identities": identities(a.image_id), "fixtures": results,
+    doc = {"schema": "memory-canary-raw-v9", "limit_mb": a.limit_mb, "scale": a.scale, "identities": identities(a.image_id), "fixtures": results,
            "invalid_measurements": invalid, "over_limit_or_lost_rows": bad}
     if a.out:
         a.out.write_text(json.dumps(doc, indent=1), encoding="utf-8")

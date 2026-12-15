@@ -1,4 +1,7 @@
-"""Score minibench_v1 through run_lab_ckpt.py or time a seeded, untrained model."""
+"""Score minibench_v1 through run_lab_ckpt.py or time a seeded, untrained model.
+
+A vocabulary above p1536 (the final dictionary) is refused at setup, as in lm_eval_lab.py: the items, the code rows and
+the held-out documents are encoded with the tokenizer.json, which does not give the production encoder's ids there."""
 
 from __future__ import annotations
 
@@ -17,8 +20,8 @@ from types import SimpleNamespace
 import torch
 import yaml
 
-from lm_eval_lab import (HERE, RULES, TEAM, LabLM, StartToken, build_model, load_model_config, probe_loss, split_pair,
-                         start_token, table_args, text_bytes, week2)
+from lm_eval_lab import (HERE, RULES, TEAM, LabLM, StartToken, atomic_write, build_model, load_model_config, probe_loss,
+                         refuse_text_ids_above_p1536, split_pair, start_token, table_args, text_bytes, week2)
 from minibench_items import item_identity, json_bytes, load_items, sha256
 
 HELDOUT = TEAM.parent / "05-architecture" / "heldout_v1" / "data"
@@ -200,17 +203,6 @@ def primary_score(result):
     return None
 
 
-def atomic_write(path, raw):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        tmp = Path(stream.name)
-        stream.write(raw)
-    try:
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
-
-
 class MiniBenchmark:
     name = "minibench_v1"
 
@@ -229,6 +221,7 @@ class MiniBenchmark:
                              expected_vocab=self.m["vocab_size"], **table_args().table_kwargs(args))
         if self.art.pos_dim != self.m["ke_max_pos"]:
             raise ValueError("Tokenizer byte table dimensions disagree with the checkpoint model")
+        refuse_text_ids_above_p1536(self.art, "minibench_v1")   # items, code rows and held-out text all use the tokenizer.json
         self.rule = getattr(args, "rule", "production")
         self.start = start_token(self.art, self.rule, self.m["vocab_size"])   # production: EOS 130822; lab: the BOS
         self.tasks = load_items(cfg, args.profile, args.cache, MILU_SPEC)

@@ -57,9 +57,11 @@ def claim_by_job_7(tmp_path, monkeypatch):
 
 
 def snapshot(tmp_path):
-    """Every file of the run in the store, as bytes."""
+    """Every object of the run in the store, as bytes. The store's own lock files in `.locks/` (#1845) are left out,
+    as LocalStore.list leaves them out: they are not store objects, and a claim creates one."""
     root = tmp_path / "store" / RUN
-    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*"))
+            if p.is_file() and p.relative_to(root).parts[0] != ".locks"}
 
 
 def test_ended_job_starts_over_commits_step_0_and_the_next_launch_resumes_without_sacct(tmp_path, monkeypatch):

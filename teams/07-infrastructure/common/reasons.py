@@ -44,6 +44,8 @@ EXIT_CODES = {
 # What a raw exit code from the trainer usually means before the wrapper maps it to 75 (or 78 after a loop).
 RAW_EXIT = {
     1: "Python error (an uncaught exception, often a NCCL error raised by TORCH_NCCL_ASYNC_ERROR_HANDLING)",
+    2: "the trainer refused its command line (argparse's error, e.g. \"Use a fresh output directory\"): the same "
+       "command is refused on every attempt, so fix the command or the run's folder",
     124: "a command timed out",
     134: "abort (SIGABRT), often NCCL or CUDA aborting the process",
     137: "killed with SIGKILL: out of memory (kernel OOM killer), kill -9, or Slurm after KillWait",
@@ -62,10 +64,19 @@ CAUSES = {
                 "and stopped.",
         auto="emergency checkpoint committed; Slurm requeues the job, it restarts from that checkpoint (≈0 work lost)",
         you_do="nothing"),
+    "time_cap": dict(
+        title="time cap reached: held", severity="high",
+        meaning="The trainer reached run.max_time_min (the wall time of all attempts of the run) before run.steps, "
+                "with a checkpoint store (#2052). Its last step is committed; summary.json says INCOMPLETE_NOT_A_RESULT.",
+        auto="final checkpoint committed; job held, not recorded as done",
+        you_do="if the run should go on, raise run.max_time_min in the arm and `scontrol release <id>` (it resumes from "
+               "the last commit); if the cut was meant, record the run as incomplete; tell Team 05",
+        alert="Q-02"),
     "hang_watchdog": dict(
         title="hang: watchdog restart", severity="medium",
         meaning="No training step finished within WATCHDOG_S: a frozen rank, a deadlock or a data wait.",
-        auto="all Python stacks dumped to the job log; exit 75; Slurm restarts from the last checkpoint",
+        auto="all Python stacks dumped to the job log; exit 75; Slurm restarts from the last checkpoint; the job "
+             "wrapper and the supervisor hold the job (78) after HANGLOOP_N in a row with no new commit (hang_loop)",
         you_do="read the stack dump in the job log (which rank, which call). Two in an hour pages (H-14)",
         alert="H-14"),
     "heartbeat_stale": dict(
@@ -73,7 +84,8 @@ CAUSES = {
         meaning="The trainer's heartbeat file was not touched within --heartbeat-s: a stopped process (SIGSTOP) or "
                 "native code holding the GIL, which the in-process watchdog cannot see.",
         auto="the supervisor sent SIGKILL to the trainer's process group and restarted it from the last checkpoint; "
-             "HANGLOOP_N in a row with no new commit hold the job (78)",
+             "HANGLOOP_N in a row with no new commit hold the job (78, hang_loop), in the supervisor and in the job "
+             "wrapper",
         you_do="look at the node (py-spy dump, dmesg, a stopped process); two in an hour pages (H-14)",
         alert="H-14"),
     "crash": dict(
@@ -81,12 +93,22 @@ CAUSES = {
         meaning="The trainer died without saying why (see trainer_exit: 1 Python error, 137 killed/OOM, "
                 "139 segfault).",
         auto="the wrapper turned it into 75: Slurm restarts from the last checkpoint; work since that commit is lost",
-        you_do="nothing for one crash; look at the job log if it repeats (3 in 30 min holds the job)"),
+        you_do="nothing for one crash; look at the job log if it repeats (3 in 30 min, or 3 in a row with no new "
+               "commit, hold the job)"),
     "crash_loop": dict(
         title="crash loop: held", severity="high",
-        meaning="The job crashed 3 times within 30 minutes. It is not a one-off fault.",
-        auto="job held so it stops burning GPU hours",
+        meaning="The job crashed 3 times within 30 minutes, or 3 times in a row with no new checkpoint committed in "
+                "between (attempts more than 15 minutes apart never fit 3 in 30 minutes). It is not a one-off fault.",
+        auto="job held so it stops burning GPU hours; after a release the count of crashes in a row starts again",
         you_do="read the last job log for the real error, fix it, then `scontrol release <id>`", alert="Q-04"),
+    "hang_loop": dict(
+        title="hang loop: held", severity="high",
+        meaning="The trainer hung HANGLOOP_N times in a row (3 by default; cause hang_watchdog or heartbeat_stale) "
+                "and no new checkpoint was committed in between. A requeue would only hang the same way.",
+        auto="job held (78) so it stops burning GPU hours; after a release the count starts again",
+        you_do="read the stack dumps in the last job logs (which rank, which call); if it hangs before the first "
+               "commit, compare the initial evaluation and step-0 save time with --watchdog-s; fix it, then "
+               "`scontrol release <id>`", alert="Q-02"),
     "unknown_fatal": dict(
         title="stopped as fatal, no reason given", severity="high",
         meaning="The trainer exited 78 but left no exit note (a trainer that does not call write_exit_note).",
@@ -123,11 +145,16 @@ CAUSES = {
                "and tell Teams 01/02", alert="CK-06"),
     "EnvMismatchError": dict(
         title="environment changed: held", severity="high",
-        meaning="The software or config differs from the checkpoint (image digest, torch/CUDA/NCCL, config sha, "
-                "OMP_NUM_THREADS).",
+        meaning="The software, code or config differs from the checkpoint (image digest, torch/CUDA/NCCL, code and "
+                "config sha256, tokenizer and dictionary sha256, OMP_NUM_THREADS, embedding policy).",
         auto="restore refused; the differences are listed in the job log",
-        you_do="if the change is intended and approved, resubmit with TRAIN_EXTRA=--allow-env-change (it is "
-               "logged); otherwise go back to the old image", alert="CK-06"),
+        # #1943: on the main run mainrun.sbatch holds TRAIN_EXTRA and lists --allow-env-change as unsupported, and
+        # train_week2.py takes --resume-allow-change only with --smoke, so the text names the steps that work there.
+        you_do="go back to the image, code and config of the checkpoint (the job log lists what differs) and "
+               "resubmit, or start a new RUN_ID from step 0. The main run has no override: mainrun.sbatch refuses "
+               "TRAIN_EXTRA and --allow-env-change, and train_week2.py takes --resume-allow-change only with "
+               "--smoke. Whether an approved change may continue is TSAI's call (#1943). Team 7's test trainer "
+               "still takes TRAIN_EXTRA=--allow-env-change (logged)", alert="CK-06"),
     "PinMissingError": dict(
         title="tokenizer or dictionary hash not set: held", severity="high",
         meaning="A production run (V5_PRODUCTION=1) started with TOKENIZER_SHA or DICTIONARY_SHA unset, so its "
@@ -146,6 +173,30 @@ CAUSES = {
         meaning="Every committed checkpoint failed its checks, or the requested step does not exist.",
         auto="restore refused", you_do="python ckpt/ckpt.py list/verify --run <run>; check S3 and CK-04/CK-05",
         alert="CK-06"),
+    "CapReached": dict(
+        title="data cap reached: held", severity="high",
+        meaning="Team 06's mixture loader stopped: the next batch would read a pack or dataset past its cap "
+                "(caps.max_source_passes or max_dataset_epochs). A retry stops at the same batch (#1872).",
+        auto="no checkpoint written for that batch; job held",
+        you_do="if the run should go on, raise the cap or fix the mixture config (a resume with other caps needs "
+               "caps.allow_change_on_resume: true), then `scontrol release <id>`; tell Teams 05 and 06",
+        alert="Q-02"),
+    "ShareOutOfBounds": dict(
+        title="batch mix out of bounds: held", severity="high",
+        meaning="A batch's lane or always-on share is outside its per-batch bound, and the mixture config says "
+                "bounds.on_violation: error. A retry builds the same batch (#1872).",
+        auto="no checkpoint written for that batch; job held",
+        you_do="fix the mixture config's bounds or weights, then `scontrol release <id>`; tell Teams 05 and 06",
+        alert="Q-02"),
+    "BatchShapeError": dict(
+        title="batch shape changed: held", severity="high",
+        meaning="A batch from Team 06's mixture loader is not run.batch_size x model.block_size. The trainer checks "
+                "every stage of the loader's schedule at start (#2054), so a batch left its stage's shape; a retry "
+                "gets the same batch.",
+        auto="no checkpoint written for that batch; job held",
+        you_do="compare the loader's stage config with the run's batch_size and block_size, fix the mixture config, "
+               "then `scontrol release <id>`; tell Teams 05 and 06",
+        alert="Q-02"),
     # checkpoint and restore events
     "nvme_full": dict(
         title="save skipped: disk full", severity="high",
@@ -166,6 +217,12 @@ CAUSES = {
         title="upload timeout", severity="medium",
         meaning="A rank did not finish its S3 upload in time.", auto="save not committed; training continues",
         you_do="check S3 errors and upload throughput (CK-11)", alert="CK-03"),
+    "previous_upload_stuck": dict(
+        title="save skipped: the previous upload is stuck", severity="medium",
+        meaning="A store call of the previous upload did not return for upload_timeout_s, so save() gave that upload "
+                "up (UploadTimeout) and every rank skipped this save (#1935).",
+        auto="save skipped: after an interval save training continues; after the final save the job exits 75",
+        you_do="check S3 errors and upload throughput (CK-11), as for UploadTimeout", alert="CK-03"),
     "FencedError": dict(
         title="another attempt owns the run: stopped", severity="medium",
         meaning="A newer attempt of this run claimed latest.json (a higher epoch), so this attempt may not commit. "
@@ -194,6 +251,13 @@ CAUSES = {
         meaning="The crash was retried, but the crash count could not be written to the run's S3 folder, so "
                 "the 3-in-30-min crash-loop cap is not counting.",
         auto="job requeued as a normal crash",
+        you_do="check S3 access from the batch node (the same fault usually also fails checkpoint uploads)",
+        alert="CK-03"),
+    "hang_ledger_unavailable": dict(
+        title="hang count not stored", severity="medium",
+        meaning="The hang was retried, but the hang count in the run's S3 folder could not be read or written in "
+                "time (or another attempt wrote it at the same moment), so the hang-loop hold is not counting.",
+        auto="job requeued as a normal hang",
         you_do="check S3 access from the batch node (the same fault usually also fails checkpoint uploads)",
         alert="CK-03"),
 }

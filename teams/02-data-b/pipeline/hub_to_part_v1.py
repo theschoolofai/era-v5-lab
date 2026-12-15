@@ -16,15 +16,20 @@ data/<config>/<train|test>/<file>.parquet. Written:
     url         the row's url
     text        the row's text, byte for byte (no normalisation: ZWJ and ZWNJ stay)
     meta        JSON of the row's other columns, and "_part": the Hub path
-  {out}/claim.json, the part-claim-v1 that clean_job.py --claim checks the part against: part, sha256, bytes, rows.
+  {out}/claim.json, the part-claim-v1 that clean_job.py --claim checks the part against: part, sha256, bytes, rows, plus
+    source_rows (rows read) and repeated_rows (rows whose text is already in the part).
 
-Nothing is dropped or changed here (cleaning is clean_job's); a row without text stops the stage and leaves no part
-file. Hub folder "test" becomes "heldout", the pipeline's name for it.
+Nothing is changed here (cleaning is clean_job's), and only one thing is left out: a text that is already in the part.
+clean_job.py stops on a doc_id it has seen, and doc_id is the hash of the text, so the first copy is the row and the
+later copies are counted in the claim's repeated_rows, as general_to_part_v1.py, text_to_part_v1.py and the KE2 .txt
+converter do. A copy in another part, and a near copy, are dedup's (the global drop list). A row without text stops the
+stage and leaves no part file. Hub folder "test" becomes "heldout", the pipeline's name for it.
 
 The Hub file is read and the part written in batches of BATCH_ROWS rows, and the claim's sha256 is read in 1 MiB
 chunks, so memory stays flat whatever the file's size or row-group size (reading a whole 1.46 GB file peaked at 13 GB;
-a lead's measurement, TSAI 5 Dec; mem_check_hub_to_part.py measures it). The part has a row group per batch; its rows
-are the same as a whole-file read's.
+a lead's measurement, TSAI 5 Dec; mem_check_hub_to_part.py measures it). The doc_ids seen so far are the only state
+that grows, about 100 bytes a row (about 0.3 GB for a 2.9M-row file). The part has a row group per batch; its rows are
+those of a whole-file read, without the repeats.
 
 A batch is also capped by bytes: a file whose rows are long (its row groups hold more than BATCH_BYTES / BATCH_ROWS
 bytes per row, uncompressed) is read in fewer rows per batch, so a language with long documents does not raise the
@@ -88,7 +93,7 @@ def convert(part_id, hub_id, src_dir, out_dir, revision=None):
         file_name = f"{file_name[:-len('.parquet')]}__rg{rg.group(1)}-{rg.group(2)}.parquet"   # stream_v1.subpart_name: no dot before rg (the signature files are named by the file name up to its first dot)
     rel = f"{split}/{pack}/part-{Path(file_name).stem}.parquet"
     dest = Path(out_dir) / rel
-    n_rows = 0
+    n_rows, n_written, seen = 0, 0, set()   # rows read, rows written, the doc_ids in the part so far
     # pre_buffer=False and a buffer_size read a column chunk 1 MiB at a time, not whole: a big row group (400k rows)
     # would otherwise raise the peak
     tmp = dest.with_name(dest.name + ".tmp")  # the part is written here and renamed when complete
@@ -102,8 +107,12 @@ def convert(part_id, hub_id, src_dir, out_dir, revision=None):
                         if not isinstance(r.get("text"), str):
                             raise ValueError(f"{file_name}: row {i} has no text")
                     cols = {c: [] for c in COLUMNS}
-                    for j, r in enumerate(rows, start=n_rows):
-                        cols["doc_id"].append(hashlib.sha256(r["text"].encode("utf-8")).hexdigest()[:16])
+                    for j, r in enumerate(rows, start=n_rows):   # j: the row in the source file, kept as meta's _row
+                        doc_id = hashlib.sha256(r["text"].encode("utf-8")).hexdigest()[:16]
+                        if doc_id in seen:   # the same text again: clean_job would stop on the doc_id
+                            continue
+                        seen.add(doc_id)
+                        cols["doc_id"].append(doc_id)
                         cols["pack_id"].append(pack)
                         cols["source"].append(f"{hub_id} | {config}")
                         cols["lang_label"].append(config)
@@ -111,16 +120,18 @@ def convert(part_id, hub_id, src_dir, out_dir, revision=None):
                         cols["text"].append(r["text"])
                         meta = {k: v for k, v in r.items() if k != "text"}
                         cols["meta"].append(json.dumps(dict(meta, _row=j, _part=hub_path, **({"_row_groups": [int(rg.group(1)), int(rg.group(2))]} if rg else {})), ensure_ascii=False, default=str))
-                    writer.write_table(pa.table({c: pa.array(cols[c], pa.string()) for c in COLUMNS}))
+                    if cols["doc_id"]:
+                        writer.write_table(pa.table({c: pa.array(cols[c], pa.string()) for c in COLUMNS}))
                     n_rows += len(rows)
+                    n_written += len(cols["doc_id"])
             os.replace(tmp, dest)  # atomic: dest is whole or absent
         except BaseException:
             tmp.unlink(missing_ok=True)  # no half-written part
             raise
     claim = {"schema": "part-claim-v1", "part": rel, "sha256": sha256_of(dest),
-             "bytes": dest.stat().st_size, "rows": n_rows,
+             "bytes": dest.stat().st_size, "rows": n_written,
              "hub_id": hub_id, "revision": revision or os.environ.get("AXIOM_SOURCE_REVISION") or None,
-             "source_rows": n_rows, "filtered_rows": 0, "repeated_rows": 0,
+             "source_rows": n_rows, "filtered_rows": 0, "repeated_rows": n_rows - n_written,
              "settings": {"converter": "hub_to_part_v1", "hub_path": hub_path, "row_groups": [int(rg.group(1)), int(rg.group(2))] if rg else None}}
     (Path(out_dir) / "claim.json").write_text(json.dumps(claim, indent=1) + "\n", encoding="utf-8")
     return claim

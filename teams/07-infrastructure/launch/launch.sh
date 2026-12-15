@@ -30,7 +30,7 @@ why() {  # one line per step: what it proves (bash 3.2 has no associative arrays
     slurmd) echo "every GPU node registered and idle" ;;
     health) echo "full health check on every GPU node (GPUs, ECC, NVLink, Xid, NVMe, 4 collectives); a failing node is drained" ;;
     services) echo "hot-spare timer and alert watcher on the controller, spot watcher on every node" ;;
-    store) echo "checkpoint store: write, read, and a stale write refused (fencing depends on it)" ;;
+    store) echo "checkpoint store: conditional writes checked here; shared folders require the cross-node flock check in launch/README.md" ;;
     submit) echo "main run submitted (unless already queued), RUNNING, claimed its epoch, restored and started" ;;
     status) echo "jobs and nodes in plain words" ;;
   esac
@@ -226,6 +226,10 @@ step_store() {
   # Fencing (ADR 0001 §3) needs a store that refuses a stale write; an endpoint that ignores If-Match would
   # let two attempts both commit. Checked here, before any GPU hour is spent.
   local out
+  if [[ $V5_REMOTE_ROOT != s3://* ]]; then
+    say "  folder store: controller probe checks conditional writes on one host only"
+    say "  before submit, verify flock across checkpoint writers as described in launch/README.md (Shared folder lock check)"
+  fi
   out=$(ctl "source /etc/v5/node.env 2>/dev/null; $V5_PY $SUB/ckpt/ckpt.py probe-store --run $V5_REMOTE_ROOT/$RUN_ID") \
     || fail "checkpoint store probe failed: $out"
   say "  $out"

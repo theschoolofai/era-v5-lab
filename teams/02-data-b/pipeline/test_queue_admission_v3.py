@@ -32,6 +32,19 @@ FINAL_ENC_SHA = "f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b4
 FINAL_DICT_SHA = "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"
 
 
+_EVENTS_DIR = None
+
+
+def setUpModule():
+    global _EVENTS_DIR
+    _EVENTS_DIR = os.environ.pop("V5_EVENTS_DIR", None)   # #1934: the tests' runs write no worker events into a real run's folder
+
+
+def tearDownModule():
+    if _EVENTS_DIR is not None:
+        os.environ["V5_EVENTS_DIR"] = _EVENTS_DIR
+
+
 def cli(args):
     o, e = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):

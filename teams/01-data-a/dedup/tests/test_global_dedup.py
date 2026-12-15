@@ -26,6 +26,7 @@ import dedup  # noqa: E402
 import global_dedup as gd  # noqa: E402
 import minhash_overlap as mh  # noqa: E402
 import part_signature as ps  # noqa: E402
+import store_layout  # noqa: E402  (put on sys.path by global_dedup)
 from test_minhash_overlap import config, run_mh, sample, write  # noqa: E402
 
 PACKS = ["code-go", "en-a", "en-b", "math-x"]
@@ -301,7 +302,7 @@ def test_the_signer_spools_hashes_to_disk_and_cleans_up(tmp_path):
     for f in signer.spools.values():                                 # size through the open handle: Windows updates a
         f.flush()                                                     # directory listing's size only when a file is closed
     assert sum(os.fstat(f.fileno()).st_size for f in signer.spools.values()) >= 200 * 290 * 8
-    assert len(list((tmp_path / "spool").iterdir())) == 2
+    assert len(list((tmp_path / "spool").iterdir())) == 4            # word and code hashes, word and code signatures
     signer.write(tmp_path / "sig", "train/en-a/part-00000.parquet", "train", "en-a", "0" * 64)
     assert not any((tmp_path / "spool").iterdir())
     rec = ps.verify(tmp_path / "sig", "train/en-a/part-00000.parquet")
@@ -310,6 +311,70 @@ def test_the_signer_spools_hashes_to_disk_and_cleans_up(tmp_path):
     abandoned.add(0, "en-a", "x", "a b c d e f")
     abandoned.close()
     assert not any((tmp_path / "spool").iterdir())
+
+
+def earlier_signer_files(docs, root, relative, pack, hashes=128):
+    """The files the signer wrote before the memory change (a list and a NumPy array per document, then save_work):
+    the reference the spooled signer must match byte for byte."""
+    import hashlib
+    a, b = mh.hash_params(hashes, ps.DEFAULT_SETTINGS["seed"])
+    rows, ids, packs, words, nsh, shas, sigs, numd, urls, wsh = [], [], [], [], [], [], [], [], [], []
+    code_rows, code_lines, code_sizes, code_sigs, code = [], [], [], [], []
+    for row, p, doc_id, text, url in docs:
+        key = ps.h1_key(text or "")
+        blob, n_words = ps.shingles(key, 5)
+        sh = np.frombuffer(blob, dtype=np.uint64)
+        rows.append(row); ids.append(doc_id); packs.append(p); words.append(n_words); nsh.append(len(sh))
+        shas.append(hashlib.sha256(key.encode("utf-8")).digest()); sigs.append(mh.signature(sh, a, b)); wsh.append(blob)
+        numd.append(ps.numbers_digest(key)); urls.append(1 if url else 0)
+        if ps.domain(p) == "code":
+            cblob, lines = ps.code_shingles(text or "", p)
+            code_rows.append(len(rows) - 1); code_lines.append(lines); code_sizes.append(len(cblob) // 8)
+            code_sigs.append(mh.signature(np.frombuffer(cblob, dtype=np.uint64), a, b)); code.append(cblob)
+    stem = ps.stem_of(root, relative)
+    mh.save_work(stem, hashes, rows, ids, packs, words, nsh, shas, [np.stack(sigs).T] if rows else [], code_rows,
+                 code_lines, code_sizes, [np.stack(code_sigs).T] if code_sigs else [], code)
+    ps.fixed_zip_times(stem.with_suffix(".docs.npz"))
+    np.save(stem.with_suffix(".wsh.npy"), np.frombuffer(b"".join(wsh), dtype=np.uint64))
+    np.save(stem.with_suffix(".numd.npy"), np.array(numd, dtype="S16"))
+    np.save(stem.with_suffix(".url.npy"), np.array(urls, dtype=np.uint8))
+    return {sfx: mh.sha256_file(stem.with_suffix(sfx)) for sfx in ps.SUFFIXES}
+
+
+@pytest.mark.parametrize("pack,n", [("en-a", 50), ("code-go", 40), ("math-x", 7), ("en-a", 0)])
+@pytest.mark.parametrize("block", [3, ps.SIG_BLOCK])
+def test_the_spooled_signer_writes_the_same_bytes_as_before(tmp_path, pack, n, block):
+    import random
+    rng = random.Random(7)
+    words = "alpha beta gamma delta 12 3.5 नमस्ते भारत x y z the of and 2024".split()
+    def text(i):
+        if ps.domain(pack) == "code":
+            return "\n".join(f"def f{i}_{j}(a, b):\n    return a + b * {j}  # c" for j in range(rng.randint(1, 30)))
+        return " ".join(rng.choice(words) for _ in range(rng.randint(0, 400)))
+    docs = [(2 * r + 1, pack, f"id{r}", text(r), rng.choice(["", "http://u", None])) for r in range(n)]
+    relative = f"train/{pack}/part-00000.parquet"
+    signer = ps.PartSigner({}, spool_dir=tmp_path / "spool", sig_block=block)
+    for d in docs:
+        signer.add(*d)
+    rec = signer.write(tmp_path / "new", relative, "train", pack, "0" * 64)
+    assert rec["files"] == earlier_signer_files(docs, tmp_path / "old", relative, pack)
+
+
+def test_the_signer_keeps_a_fraction_of_a_kilobyte_per_document_in_memory(tmp_path):
+    """A production part can hold millions of documents: the signer must not keep a signature per document in memory
+    (it kept about 5 to 7 KB per document before the signatures were spooled)."""
+    import tracemalloc
+    signer = ps.PartSigner({}, spool_dir=tmp_path / "spool", sig_block=256)
+    tracemalloc.start()
+    for i in range(2000):                                             # warm-up: the block buffer and first allocations
+        signer.add(i, "en-a", f"doc-{i:08d}", f"w{i} a b c d e f g")
+    before = tracemalloc.get_traced_memory()[0]
+    for i in range(2000, 12000):
+        signer.add(i, "en-a", f"doc-{i:08d}", f"w{i} a b c d e f g")
+    grown = tracemalloc.get_traced_memory()[0] - before
+    tracemalloc.stop()
+    signer.close()
+    assert grown / 10000 < 300, f"{grown / 10000:.0f} B per document"
 
 
 def test_the_manifest_must_exist_be_complete_and_list_each_part_once(tmp_path, monkeypatch):
@@ -464,9 +529,29 @@ def test_a_math_by_code_pair_is_decided_as_today_with_inputs(tmp_path, monkeypat
     assert again["mixed_code_text_pairs_unresolved"] >= 1
 
 
-def stream_store(root, parts, sig="out/sig", store="store"):
-    """A streamed run's store as stream_v1.py leaves it (R7): out/<part id>/ holds the part's part manifest and its
-    signature files, done/<part id>.json marks it finished, and queue.jsonl lists the parts. Built from signed parts."""
+ATTEMPT = "0123456789ab-001"   # <first 12 hex of the run id>-<attempt number>: the attempt folder stream_v1.py names (#1604)
+
+
+def write_done_marker(store, pid):
+    """done/<pid>.json as stream_v1.py writes it (V3-LD-002): {"part", "outputs", "at", "attempt"}, `outputs` one {"key", "bytes",
+    "sha256"} per file under out/<pid>/ in the order upload_verified lists them. The strict store reading (store_layout.read_marker)
+    refuses a marker without `outputs`. The attempt is the folder directly under out/<pid>/ when the upload has one (None for
+    the legacy layout, whose keys are directly under out/<pid>/)."""
+    store = Path(store)
+    up = store / "out" / pid
+    outputs = [{"key": f.relative_to(store).as_posix(), "bytes": f.stat().st_size, "sha256": mh.sha256_file(f)}
+               for f in sorted(up.rglob("*")) if f.is_file()]
+    kids = [k.name for k in up.iterdir() if k.is_dir() and store_layout.ATTEMPT_DIR.fullmatch(k.name)]
+    marker = {"part": pid, "outputs": outputs, "at": "2026-12-01T00:00:00Z", "attempt": kids[0] if len(kids) == 1 else None}
+    (store / "done").mkdir(parents=True, exist_ok=True)
+    (store / "done" / f"{pid}.json").write_text(json.dumps(marker, sort_keys=True), encoding="utf-8")
+    return marker
+
+
+def stream_store(root, parts, sig="out/sig", store="store", attempt=ATTEMPT):
+    """A streamed run's store as stream_v1.py leaves it (R7): out/<part id>/<attempt>/ holds the part's part manifest and its
+    signature files, done/<part id>.json (with its `outputs`, write_done_marker) marks it finished, and queue.jsonl lists the
+    parts. Built from signed parts. attempt=None gives the legacy layout (files directly under out/<part id>/)."""
     import shutil
     s = root / store
     queue = []
@@ -475,7 +560,7 @@ def stream_store(root, parts, sig="out/sig", store="store"):
         pid = f"{pack}--{split}__{file}"
         rel = name[: -len(".parquet")]
         rec = json.loads((root / sig / f"{rel}.json").read_text())
-        up = s / "out" / pid
+        up = s / "out" / pid / attempt if attempt else s / "out" / pid
         (up / "minhash" / rel).parent.mkdir(parents=True, exist_ok=True)
         files = {}
         for f in (root / sig / rel).parent.glob(Path(rel).name + ".*"):
@@ -488,8 +573,7 @@ def stream_store(root, parts, sig="out/sig", store="store"):
                                   "clean": {"cleaned_part_sha256": rec["cleaned_part_sha256"],
                                             "summary": {"output_rows": rec["documents"]}},
                                   "minhash": {"files": files, "path": f"minhash/{rel}"}}))
-        (s / "done").mkdir(parents=True, exist_ok=True)
-        (s / "done" / f"{pid}.json").write_text(json.dumps({"part": pid}))
+        write_done_marker(s, pid)
         queue.append(json.dumps({"part": pid, "files": []}))
     (s / "queue.jsonl").write_text("\n".join(queue) + "\n")
     return s
@@ -552,7 +636,7 @@ def test_one_part_name_in_two_uploads_is_refused(tmp_path, monkeypatch):
     s = stream_store(tmp_path, parts)
     first = sorted((s / "out").iterdir())[0]
     shutil.copytree(first, s / "out" / "copy--of-first")
-    (s / "done" / "copy--of-first.json").write_text("{}")
+    write_done_marker(s, "copy--of-first")                                # a finished upload of its own, with the same part inside
     with open(s / "queue.jsonl", "a") as f:
         f.write(json.dumps({"part": "copy--of-first", "files": []}) + "\n")
     with pytest.raises(gd.Fatal, match="in two uploads"):

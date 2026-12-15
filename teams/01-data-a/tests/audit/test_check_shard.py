@@ -66,6 +66,7 @@ def _write(d, docs, dedup, first_row, part, rows):
     man.update({
         "dataset_version": "test", "shard_id": SID, "tokenizer_sha256": cs.P1536_SHA256, "pack_id": "code-go", "language": "go", "domain": "code",
         "capability_lane": "code", "license": "test-licence", "license_source": "test", "split": "train",
+        "programming_language": "go",
         "payload_uri": f"{SID}.bin", "payload_sha256": _sha(d / f"{SID}.bin"),
         "payload_bytes": cs.HEADER_BYTES + 4 * len(toks),
         "index_uri": f"{SID}.idx.npy", "index_sha256": _sha(d / f"{SID}.idx.npy"),
@@ -278,6 +279,60 @@ def test_dedup_record_without_its_fields_fails_and_null_code_hashes_are_reported
     assert "dedup and overlap code_sha256 recorded" in by_status(rows, cs.NOT_CHECKED)
 
 
+# --- a streamed run's dedup record (provenance.streaming_record): dedup deferred to the global drop list, or MinHash off
+
+STREAMED_ROW = "streamed dedup record: all deferred, or all MinHash off, no drop list"
+BATCH_ROWS = {"dedup record has remove list, overlap and settings", "dedup and overlap code_sha256 recorded"}
+
+
+def write_streamed(d, state="deferred to the global drop list", **changes):
+    """A shard with a streamed run's cleaning_pipeline.json, as provenance.streaming_record() writes it. A change of
+    None drops that key from the dedup record."""
+    man_path = write_shard(d)
+    dedup = {"overlap": state, "dedup": state, "apply": state, "drop_list_sha256": "", **changes}
+    record = json.loads((d / "cleaning_pipeline.json").read_text())
+    record.update({"mode": "streaming", "clean_config_sha256": "c" * 64,
+                   "dedup": {k: v for k, v in dedup.items() if v is not None}})
+    (d / "cleaning_pipeline.json").write_text(json.dumps(record))
+    man = json.loads(man_path.read_text())
+    man["cleaning_pipeline_sha256"] = _sha(d / "cleaning_pipeline.json")
+    man_path.write_text(json.dumps(man))
+
+
+@pytest.mark.parametrize("state", ["deferred to the global drop list", "minhash_disabled"])
+def test_a_streamed_runs_dedup_record_passes(tmp_path, state):
+    write_streamed(tmp_path, state)
+    rows = cs.run_checks(tmp_path, SID)
+    assert by_status(rows, cs.FAIL) == []
+    assert STREAMED_ROW in by_status(rows, cs.PASS)
+    assert not BATCH_ROWS & {r["check"] for r in rows}  # a batch record's fields are not asked of a streamed one
+
+
+@pytest.mark.parametrize("changes", [{"dedup": "minhash_disabled"}, {"overlap": "skipped", "dedup": "skipped",
+                                     "apply": "skipped"}, {"drop_list_sha256": "d" * 64}, {"apply": None},
+                                     {"overlap": {"code_sha256": "a" * 64}}],
+                         ids=["two states", "an unknown state", "a drop list named", "no apply", "an overlap record"])
+def test_a_streamed_record_of_another_shape_fails(tmp_path, changes):
+    write_streamed(tmp_path, **changes)
+    assert by_status(cs.run_checks(tmp_path, SID), cs.FAIL) == [STREAMED_ROW]
+
+
+def test_a_batch_record_whose_overlap_is_not_a_record_fails_without_stopping(tmp_path):
+    write_shard(tmp_path, dedup={**DEDUP, "overlap": "deferred to the global drop list"})
+    rows = cs.run_checks(tmp_path, SID)
+    assert by_status(rows, cs.FAIL) == ["dedup record has remove list, overlap and settings"]
+    code_row = next(r for r in rows if r["check"] == "dedup and overlap code_sha256 recorded")
+    assert (code_row["status"], code_row["observed"]) == (cs.NOT_CHECKED, "null for ['overlap']: no overlap record (the row above)")
+
+
+def test_the_streamed_states_are_provenances():
+    """check_shard.py keeps its own copy (it imports nothing from shards/): it must be provenance.py's two states."""
+    spec = importlib.util.spec_from_file_location("provenance", TEAM / "shards" / "provenance.py")
+    prov = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prov)
+    assert cs.STREAMED_STATES == (prov.DEFERRED, prov.MINHASH_DISABLED)
+
+
 def test_expected_dataset_version(tmp_path):
     write_shard(tmp_path)
     assert by_status(cs.run_checks(tmp_path, SID, expect_dataset_version="test"), cs.FAIL) == []
@@ -435,3 +490,85 @@ def test_the_licence_fields_are_both_or_neither(tmp_path, drop, fails):
         del man[field]
     man_path.write_text(json.dumps(man))
     assert ("all template fields present" in by_status(cs.run_checks(tmp_path, SID), cs.FAIL)) == fails
+
+
+# --- PA-005's fields (programming_language, translation_provenance, #1639) and a dictionary shard's pins
+
+def failed_checks(tmp_path, fields=None, drop=()):
+    """The FAIL checks of a good shard whose manifest has these fields set (None: null) and these dropped."""
+    man_path = write_shard(tmp_path)
+    man = json.loads(man_path.read_text())
+    man.update(fields or {})
+    for field in drop:
+        del man[field]
+    man_path.write_text(json.dumps(man))
+    return by_status(cs.run_checks(tmp_path, SID), cs.FAIL)
+
+
+@pytest.mark.parametrize("fields", [
+    {"capability_lane": "english", "language": "en", "domain": "web", "programming_language": None},  # not code
+    {"language": "code", "programming_language": None},  # code in more than one language
+    {"translation_provenance": "translated"}])
+def test_pa005_values_the_writer_writes_pass(tmp_path, fields):
+    assert failed_checks(tmp_path, fields) == []
+
+
+LANGUAGE_CHECK = "programming_language matches capability_lane and language"
+
+
+@pytest.mark.parametrize("fields,check", [
+    ({"capability_lane": "english", "programming_language": "go"}, LANGUAGE_CHECK),  # not code
+    ({"programming_language": "python"}, LANGUAGE_CHECK),  # code-go
+    ({"programming_language": None}, LANGUAGE_CHECK),  # code-go: only a pack in more than one language has none
+    ({"language": "code", "programming_language": "go"}, LANGUAGE_CHECK),  # code in more than one language
+    ({"programming_language": ""}, "no empty or placeholder values"),
+    ({"translation_provenance": None}, "no empty or placeholder values"),
+    ({"translation_provenance": "machine"}, "translation_provenance is native or translated")])
+def test_pa005_values_the_writer_never_writes_fail(tmp_path, fields, check):
+    assert check in failed_checks(tmp_path, fields)
+
+
+def test_a_manifest_from_before_pa005_lacks_two_template_fields(tmp_path):
+    assert failed_checks(tmp_path, drop=("programming_language", "translation_provenance")) == ["all template fields present"]
+
+
+@pytest.mark.parametrize("pins,lacking", [({"dictionary_sha256": "c" * 64, "encoder_sha256": "d" * 64}, False),
+                                          ({"dictionary_sha256": "c" * 64}, True), ({"encoder_sha256": "d" * 64}, True)])
+def test_a_dictionary_shards_pins_are_both_or_neither(tmp_path, pins, lacking):
+    """Only the manifest fields: this shard's header still holds p1536, as the fixture writes it."""
+    failed = failed_checks(tmp_path, pins)
+    assert ("all template fields present" in failed) == lacking
+    assert "no fields outside the template" not in failed
+
+
+PIN_FORM_CHECK = "dictionary_sha256 and encoder_sha256 are 64 hex characters"
+
+
+@pytest.mark.parametrize("pins,fails", [({"dictionary_sha256": "c" * 64, "encoder_sha256": "d" * 64}, False),
+                                        ({"dictionary_sha256": "c" * 63, "encoder_sha256": "d" * 64}, True),  # truncated
+                                        ({"dictionary_sha256": "c" * 64, "encoder_sha256": "D" * 64}, True),  # not a hexdigest
+                                        ({"dictionary_sha256": "c" * 64, "encoder_sha256": 7}, True)])
+def test_a_dictionary_shards_pins_are_sha256_hex(tmp_path, pins, fails):
+    assert (PIN_FORM_CHECK in failed_checks(tmp_path, pins)) == fails
+
+
+def test_a_tokenizer_shard_has_no_pin_form_check(tmp_path):
+    write_shard(tmp_path)
+    assert PIN_FORM_CHECK not in [r["check"] for r in cs.run_checks(tmp_path, SID)]
+
+
+TRANSLATED_ID_CHECK = "translation_provenance is translated for a translated pack id"
+
+
+@pytest.mark.parametrize("fields,fails", [({"pack_id": "ind-hi-sangraha-s", "translation_provenance": "native"}, True),
+                                          ({"pack_id": "en-translated-web", "translation_provenance": "native"}, True),
+                                          ({"pack_id": "ind-hi-sangraha-s", "translation_provenance": "translated"}, False)])
+def test_a_translated_pack_id_needs_translated(tmp_path, fields, fails):
+    """pack_table.translation_provenance: an id with "translated" or a Sangraha synthetic (-sangraha-s) is translated."""
+    assert (TRANSLATED_ID_CHECK in failed_checks(tmp_path, fields)) == fails
+
+
+def test_a_pack_id_that_says_nothing_has_no_translated_id_check(tmp_path):
+    """code-go: only the source list could make it translated, and the auditor does not read the source list."""
+    write_shard(tmp_path)
+    assert TRANSLATED_ID_CHECK not in [r["check"] for r in cs.run_checks(tmp_path, SID)]

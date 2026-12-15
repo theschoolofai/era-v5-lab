@@ -589,8 +589,11 @@ def _code_e1_001():
     SOURCE = "code-go"  # pack whose medicine this came from
     import re
 
+    # #1952: [^\S\n]* in place of \s*, and the second one only after a comment opener. So the pattern no longer splits a
+    # run of blank lines (about n**3 / 6 steps), or a long line of spaces, every way. It finds the same files: a match
+    # across blank lines also matches from the marker's own line, and only whether _GEN.search() finds a match is used.
     _GEN = re.compile(
-        r"(?im)^\s*(?://|/\*|\*)?\s*(?:"
+        r"(?im)^[^\S\n]*(?:(?://|/\*|\*)[^\S\n]*)?(?:"
         r"code generated\b|"
         r"auto-?generated|"
         r"由\w*自动生成|"
@@ -2628,10 +2631,19 @@ def _english_d3_003():
             v = _LATIN[c] = unicodedata.name(c, "").split(" ")[0] == "LATIN"
         return v
 
+    _ASCII_LETTERS = bytes(range(65, 91)) + bytes(range(97, 123))  # A-Z a-z: the only ASCII characters str.isalpha() accepts
+
     def d3(t):
         """Delete lines whose letters are mostly non-Latin (CJK, Cyrillic, Hangul, Devanagari ...) in an English document."""
         def foreign(l):
             if l.isascii():  # an ASCII letter is always Latin, so an ASCII line is never foreign
+                return False
+            # Speed only, same result (Team 1, 12 Dec 2026): a non-Latin letter is a non-ASCII character, so a line with
+            # N non-ASCII characters and A ASCII letters has at most N non-Latin letters among at least A + (non-Latin)
+            # letters. "More than half non-Latin" needs non-Latin > A, so N <= A can never be foreign. Both counts are
+            # made in C; the per-letter loop below runs only on the lines this cannot settle.
+            a = l.encode("ascii", "ignore")
+            if len(l) - len(a) <= len(a) - len(a.translate(None, _ASCII_LETTERS)):
                 return False
             letters = [c for c in l if c.isalpha()]
             return len(letters) >= 3 and sum(not _latin(c) for c in letters) / len(letters) > 0.5
@@ -8326,9 +8338,18 @@ def _indic_db_a6_019():
         r"\(यिद्दीश[ः:][ \t]*[\u0400-\u04ff]"
     )
 
+    @cache
+    def _cyrillic_char():
+        # Speed only, same result (Team 1, 12 Dec 2026): every character whose Unicode name starts with CYRILLIC, the test
+        # the loop below makes per character. Built once per process, on first use.
+        return re.compile("[" + "".join(re.escape(chr(cp)) for cp in range(0x110000)
+                                        if unicodedata.name(chr(cp), "").split(" ", 1)[0] == "CYRILLIC") + "]")
+
     def medicine_a6(text):
         if _yiddish_cyrillic.search(text):
             return True
+        if not _cyrillic_char().search(text):  # no CYRILLIC character anywhere, so no word below can hold one: the loop finds nothing
+            return False
         for match in _words.finditer(text):
             scripts = {
                 unicodedata.name(char, "").split(" ", 1)[0]
@@ -9686,7 +9707,10 @@ def _indic_db_d4_012():
             if run >= 8:
                 return True
         if len(words) >= 200:
-            top = max(words.count(w) for w in set(words) if len(w) > 2)
+            # #1952: max() of nothing raised on 200 or more words none over 2 characters. Such a page has no long repeated
+            # word, so it is kept. Counter also counts the page once, where words.count(w) read it again for every word.
+            from collections import Counter
+            top = max(Counter(w for w in words if len(w) > 2).values(), default=0)
             return top / len(words) > 0.15
         return False
 

@@ -9,6 +9,9 @@ import pytest
 TOOL = pathlib.Path(__file__).resolve().parents[1] / "transfer_tools.py"
 
 
+VALID_REQUEST = '{"pack":"p0","source_list":null,"registry":null,"lanes":null,"max_parts":"","min_bytes":"","pick_smallest":"","piece_bytes":"","split_bytes":"","sources":null,"allocation_catalog":""}'   # V10-LD-002
+
+
 def run(*a):
     return subprocess.run([sys.executable, "-I", str(TOOL), *a], capture_output=True, text=True)
 
@@ -19,7 +22,7 @@ def store(tmp_path):
     (r / "a b" / "c d" / "e f.bin").write_bytes(b"x" * 7)
     (r / "RESULT.json").write_text(json.dumps({"files": [{"path": "a b/c d/e f.bin"}]}))   # V6-LD-003: the committed list
     for name in ("queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE"):   # V8-LD-003: required exact records
-        (r / name).write_text(f"{name} bytes")
+        (r / name).write_text(VALID_REQUEST if name.endswith("request.json") else f"{name} bytes")
     (r / ".writable").write_text("")
     return r
 

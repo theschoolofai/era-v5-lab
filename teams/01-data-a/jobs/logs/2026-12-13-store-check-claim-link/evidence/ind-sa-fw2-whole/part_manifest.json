@@ -1,0 +1,97 @@
+{
+  "clean": {
+    "claim": {
+      "bytes": 135603692,
+      "filtered_rows": 0,
+      "hub_id": "HuggingFaceFW/fineweb-2",
+      "part": "train/ind-sa-fw2/part-000_00000.parquet",
+      "repeated_rows": 0,
+      "revision": "af9c13333eb981300149d5ca60a8e9d659b276b9",
+      "rows": 21453,
+      "schema": "part-claim-v1",
+      "settings": {
+        "converter": "hub_to_part_v1",
+        "hub_path": "data/san_Deva/train/000_00000.parquet",
+        "row_groups": null
+      },
+      "sha256": "f921444314d0287ba8abd187ec8f8dde4a48ba43a23435220163b6f2f090901a",
+      "source_rows": 21453
+    },
+    "clean_py_sha256": "caabce2574781dcaf3ddf14bbb0fa5c4d6429ae05706677be90279818c5a26f5",
+    "cleaned_part_sha256": "30d664aa7e3e8ee3d1a6a040e9b4fb3ef240eef90ec260777da322ccad53e490",
+    "config_sha256": "9694cc6269defc48b6fdf559fbc11745e431cf04ca5df5789dc7f89042bec6e3",
+    "scope": "streaming (claim)",
+    "status": "cleaned",
+    "summary": {
+      "actions": {
+        "drop": 645,
+        "fix": 9781,
+        "keep": 11027
+      },
+      "input_rows": 21453,
+      "output_rows": 20808,
+      "rule_drops": {
+        "DB-A4-001": 33,
+        "DB-C1-013": 217,
+        "DB-C3-004": 175,
+        "DB-D4-009": 218,
+        "DB-H3-001": 2
+      },
+      "status": "cleaned"
+    }
+  },
+  "cleaning_pipeline_sha256": "a2e2e7bf83b8b0ed222e7b25f3f00cdf0d46e50e61c3490573b897a4208acae1",
+  "dedup": "minhash_disabled",
+  "deferred": {
+    "apply": "minhash_disabled",
+    "dedup": "minhash_disabled",
+    "overlap": "minhash_disabled"
+  },
+  "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+  "drop_list": {
+    "sha256": "",
+    "status": "minhash_disabled"
+  },
+  "encoder_sha256": "f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44",
+  "extraction_settings": {
+    "converter": "hub_to_part_v1",
+    "hub_path": "data/san_Deva/train/000_00000.parquet",
+    "row_groups": null
+  },
+  "extraction_settings_sha256": "ec3ac415998567896007d7da2925169f873522c0a6b4ff81590a7d6e9ff08598",
+  "f2": {
+    "dropped_by_f2": null,
+    "report_sha256": null,
+    "set_sha256": "",
+    "status": "not run by decision"
+  },
+  "filter_counters": {
+    "filtered_rows": 0,
+    "repeated_rows": 0,
+    "rows": 21453,
+    "source_rows": 21453
+  },
+  "final": {
+    "rows": 20808,
+    "sha256": "30d664aa7e3e8ee3d1a6a040e9b4fb3ef240eef90ec260777da322ccad53e490"
+  },
+  "minhash": {
+    "files": {}
+  },
+  "mode": "streaming",
+  "part": {
+    "pack_id": "ind-sa-fw2",
+    "part": "ind-sa-fw2/part-000_00000.parquet",
+    "split": "train"
+  },
+  "raw_input": {
+    "part": "train/ind-sa-fw2/part-000_00000.parquet",
+    "sha256": "f921444314d0287ba8abd187ec8f8dde4a48ba43a23435220163b6f2f090901a"
+  },
+  "schema": "part-provenance-v1",
+  "source": {
+    "hub_id": "HuggingFaceFW/fineweb-2",
+    "revision": "af9c13333eb981300149d5ca60a8e9d659b276b9"
+  },
+  "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+}

@@ -1,0 +1,15 @@
+warning: --idle-shutdown 60 s is not longer than --claim-ttl 240 s: if another worker dies, the parts it held stay claimed for up to the ttl, and this worker may stop before they can be taken over. (A longer idle shutdown is needed but not enough: if the last holder dies late in this worker's idle window, its parts are listed in the summary as claimed by another worker, and a worker must be run again.)
+left to another worker: ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0000-0119 (claims/ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0000-0119.json is held by another worker)
+done ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0120-0243: 9 files uploaded and verified
+done ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0244-0368: 9 files uploaded and verified
+left to another worker: ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0369-0495 (claims/ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0369-0495.json is held by another worker)
+done ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0496-0623: 9 files uploaded and verified
+left to another worker: ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0624-0751 (claims/ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0624-0751.json is held by another worker)
+done ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0752-0879: 9 files uploaded and verified
+left to another worker: ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0880-1008 (claims/ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg0880-1008.json is held by another worker)
+done ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg1009-1137: 9 files uploaded and verified
+left to another worker: ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg1138-1267 (claims/ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg1138-1267.json is held by another worker)
+done ind-or-fw2--data__ory_Orya__train__000_00000.parquet--rg1268-1298: 9 files uploaded and verified
+done ind-sa-fw2--data__san_Deva__train__000_00000.parquet: 10 files uploaded and verified
+idle for 60.0 s: stopping
+done 7, failed 0, skipped (already done) 0, claimed by another worker 0; stage timeouts 0; 1537.2 s

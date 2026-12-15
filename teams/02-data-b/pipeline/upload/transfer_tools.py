@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 
 CHUNK = 1 << 24
@@ -31,6 +32,9 @@ def sha_file(path):
 # private route), so the private store's done, allocation and state records travel too. One definition, used by the first-hop rules and the catalog.
 REQUIRED_FILES = ("RESULT.json", "queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json", "STATE")
 OPTIONAL_FILES = ("queue_build.log",)
+# V9-LD-002: the small operational records that must be validated and bound to the verification that wrote RESULT.json (their sha256 are in RESULT.json "records").
+# STATE is not one of them: it is written AFTER the verification (a terminal record of the run), so it is checked for a successful terminal state instead of a hash.
+RECORD_FILES = ("queue.jsonl", "queue.jsonl.admission.json", "queue.jsonl.request.json", "verify_sample.json")
 STORE_DIRS = ("done", "allocation", "state")
 DEFAULT_STORE = "corpus/shared"
 
@@ -126,6 +130,73 @@ def bind(root, run, lab_repo):
     print(f"bind: run {run} verified, {len(objs)} committed objects, authority {auth[:12]}")
 
 
+def terminal_state(root):
+    """V9-LD-002: STATE must be the successful terminal record "done <epoch> 0" that the run wrote when it ended. A failed or still running run, a missing or a
+    malformed STATE is refused: the handoff would otherwise be marked complete for a run that is not a finished success."""
+    try:
+        text = open(os.path.join(root, "STATE"), encoding="utf-8").read()
+    except (OSError, ValueError):
+        sys.exit("records: STATE is missing or unreadable; the run has no terminal record")
+    if not re.fullmatch(r"done [0-9]+ 0\n?", text):
+        sys.exit(f"records: STATE is {text.strip()[:60]!r}, not the successful terminal record 'done <epoch> 0'; a failed or active run is not handed off")
+
+
+REQUEST_KEYS = ("pack", "source_list", "registry", "lanes", "max_parts", "min_bytes", "pick_smallest", "piece_bytes", "split_bytes", "sources", "allocation_catalog")
+REQUEST_MAX_BYTES = 64 * 1024
+_SHA_KEYS = ("source_list", "registry", "lanes", "sources")
+
+
+def request_problem(path):
+    """V10-LD-002: the request record that second_pack_queue.sh writes is a small, versioned-by-keys object. Returns the reason it is not one, or None. The same check runs
+    before the verifier seals the record, before the transfer hands it off and before the queue script adopts it, so a bundle that cannot be resumed is never completed."""
+    try:
+        if os.path.islink(path) or os.path.getsize(path) > REQUEST_MAX_BYTES:
+            return "the request record is a link or larger than 64 KiB"
+        obj = json.loads(open(path, encoding="utf-8").read())
+    except (OSError, ValueError) as e:
+        return f"the request record is not readable JSON ({type(e).__name__})"
+    if not isinstance(obj, dict):
+        return f"the request record is a {type(obj).__name__}, not an object"
+    if set(obj) != set(REQUEST_KEYS):
+        return f"the request record keys differ from the expected set (missing {sorted(set(REQUEST_KEYS) - set(obj))}, extra {sorted(set(obj) - set(REQUEST_KEYS))})"
+    for k, v in obj.items():
+        if v is not None and not isinstance(v, str):
+            return f"the request record value of {k} is a {type(v).__name__}, not a string or null"
+    if not obj["pack"]:
+        return "the request record has an empty pack"
+    for k in _SHA_KEYS:
+        v = obj[k]
+        if v is not None and not re.fullmatch(r"[0-9a-f]{64}", v):
+            return f"the request record value of {k} is not a sha256 digest or null"
+    return None
+
+
+def records(root, run):
+    """V9-LD-002: the pulled operational records are the ones the verification of THIS run saw: each of RECORD_FILES hashes to the digest RESULT.json recorded, none is
+    missing, and STATE is a successful terminal record. A record that changed after the verification (or between the two pulls), one that is absent at the source,
+    or an older RESULT.json that recorded none is refused before any upload."""
+    try:
+        res = json.load(open(os.path.join(root, "RESULT.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        sys.exit("records: RESULT.json is missing or unreadable")
+    if res.get("run_id") != run:
+        sys.exit(f"records: RESULT.json is for run {res.get('run_id')!r}, not {run!r}")
+    want = res.get("records")
+    if not isinstance(want, dict) or set(want) != set(RECORD_FILES):
+        sys.exit(f"records: RESULT.json does not record the digests of {', '.join(RECORD_FILES)}; verify the run again")
+    for name in RECORD_FILES:
+        p = os.path.join(root, name)
+        if os.path.islink(p) or not os.path.isfile(p):
+            sys.exit(f"records: {name} is missing at the source (a file of that name left in the recovery folder is not taken)")
+        if sha_file(p) != want[name]:
+            sys.exit(f"records: {name} is not the record the verification of run {run} bound (its sha256 changed)")
+    bad = request_problem(os.path.join(root, "queue.jsonl.request.json"))
+    if bad:
+        sys.exit(f"records: {bad}; the queue script could not resume from it")
+    terminal_state(root)
+    print(f"records: run {run}, {len(RECORD_FILES)} records match the sealed digests, STATE is a successful terminal record")
+
+
 def catalog(root, out):
     if not os.path.isfile(os.path.join(root, "RESULT.json")):
         sys.exit("catalog: no RESULT.json in " + root)
@@ -215,6 +286,9 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("catalog"); c.add_argument("--root", required=True); c.add_argument("--out", required=True)
     b = sub.add_parser("bind"); b.add_argument("--root", required=True); b.add_argument("--run", required=True); b.add_argument("--lab-repo", required=True)
+    sub.add_parser("record-names", help="the operational record names (one per line) that the recovery folder must not carry over from an earlier copy")
+    cr = sub.add_parser("check-request", help="V10-LD-002: refuse a request record that second_pack_queue.sh could not resume from"); cr.add_argument("--file", required=True)
+    rc = sub.add_parser("records"); rc.add_argument("--root", required=True); rc.add_argument("--run", required=True)
     u = sub.add_parser("rules"); u.add_argument("--result", required=True); u.add_argument("--out", required=True)
     r = sub.add_parser("receipt")
     for k in ("root", "catalog", "run", "dictionary-sha256", "out"):
@@ -225,6 +299,14 @@ def main():
         catalog(a.root, a.out)
     elif a.cmd == "bind":
         bind(a.root, a.run, a.lab_repo)
+    elif a.cmd == "record-names":
+        print("\n".join(RECORD_FILES + ("STATE",)))
+    elif a.cmd == "check-request":
+        bad = request_problem(a.file)
+        if bad:
+            sys.exit(bad)
+    elif a.cmd == "records":
+        records(a.root, a.run)
     elif a.cmd == "rules":
         rsync_rules(a.result, a.out)
     elif a.cmd == "receipt":

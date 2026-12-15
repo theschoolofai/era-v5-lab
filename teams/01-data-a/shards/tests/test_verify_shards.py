@@ -154,6 +154,20 @@ def test_the_header_holds_the_manifests_tokenizer_sha256(made):
     assert made.check()[0] == [f"{SID}: {SID}.bin: header slots 3-10 hold tokenizer sha256 abababababab…, the manifest {sha(BASE)[:12]}…"]
 
 
+def test_a_dictionary_shards_header_mismatch_names_the_dictionary_pin(made):
+    """A dictionary shard is checked against its manifest's dictionary_sha256: a header holding another value is reported
+    with that pin and called a dictionary sha256, not with the manifest's tokenizer_sha256 (review of 12 Dec)."""
+    dsha = "cd" * 32
+    set_header(made, bytes.fromhex(dsha))
+    edit_manifest(made, SID, dictionary_sha256=dsha)
+    assert made.check()[0] == []                                          # the header holds the dictionary pin: passes
+    set_header(made, bytes.fromhex("ab" * 32))
+    assert made.check()[0] == [f"{SID}: {SID}.bin: header slots 3-10 hold dictionary sha256 abababababab…, the manifest {dsha[:12]}…"]
+    set_header(made, bytes(32))                                          # an empty pin is named as the dictionary's too
+    assert made.check()[0] == [f"{SID}: {SID}.bin: no dictionary sha256 in header slots 3-10, in a folder whose summary was "
+                               "written with R5 (--allow-no-header-sha does not cover it)"]
+
+
 def summary_of(made):
     return json.loads((made.out / "shards_summary.json").read_text(encoding="utf-8"))
 
@@ -245,6 +259,41 @@ def test_an_index_that_does_not_end_at_the_token_count_is_caught(made):
     np.save(p, idx)
     rehash(made)
     assert any("idx.npy: not an int64 index" in x for x in made.check()[0])
+
+
+def shorten(made, keep, k=1, sid=SID):
+    """Cut document k of the shard down to its last `keep` tokens (keep=1: its EOS alone), with the header count, the index,
+    the metadata's n_tokens and the manifest made to agree, so that only a check of each document's length can catch it."""
+    b, ix, md = (made.out / f"{sid}{ext}" for ext in (".bin", ".idx.npy", ".docs.parquet"))
+    raw, idx = np.fromfile(b, dtype="<u4"), np.load(ix)
+    head, tok = raw[:vs.HEADER_BYTES // 4].copy(), raw[vs.HEADER_BYTES // 4:]
+    cut = int(idx[k + 1] - idx[k]) - keep
+    assert cut > 0, "setup: the document is longer than what is kept"
+    tok = np.concatenate([tok[:idx[k]], tok[idx[k + 1] - keep:]])
+    idx[k + 1:] -= cut
+    head[2] = len(tok)
+    np.concatenate([head, tok]).tofile(b)
+    np.save(ix, idx)
+    t = pq.read_table(md)
+    n = t.column("n_tokens").to_pylist()
+    n[k] = keep
+    pq.write_table(t.set_column(t.schema.get_field_index("n_tokens"), "n_tokens", pa.array(n, t.schema.field("n_tokens").type)), md)
+    edit_manifest(made, sid, token_count=len(tok))
+    rehash(made, sid)
+
+
+def test_a_document_of_its_eos_alone_is_caught(made):
+    """The writer leaves an empty document out. A middle document that is its EOS alone passes every other check (the content
+    check reads only the first and the last document), and Team 6's loader would train it as BOS then EOS."""
+    shorten(made, keep=1)
+    assert made.check(summary=None)[0] == [f"{SID}: {SID}.idx.npy: 1 of 3 documents are one token, the EOS alone (first: "
+                                           "document 1); the writer leaves an empty document out"]
+
+
+def test_a_document_of_one_id_and_its_eos_still_passes(made):
+    """The near miss: the shortest document the writer writes, one id and then the EOS, is not refused."""
+    shorten(made, keep=2)
+    assert made.check(summary=None)[0] == []
 
 
 def test_metadata_with_a_missing_row_is_caught(made):

@@ -32,6 +32,7 @@ import json
 import re
 import unicodedata
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -50,6 +51,7 @@ SCRIPT_RANGES = {
     "Malayalam": ((0x0D00, 0x0D7F),),
 }
 LATIN_LETTER = re.compile(r"[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]")  # Latin Extended Additional: IAST ṛ ṣ ṭ ṇ ṃ ḥ
+PARA_SPLIT = re.compile(r"\n\s*\n|\n")
 WORD = re.compile(r"[^\s.,;:!?\"'()\[\]{}<>«»“”‘’|/\\\-–—।॥0-9०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]+")
 VERDICTS = ("short", "other_script", "agree", "mislabelled", "uncertain", "short_disagree")
 
@@ -73,6 +75,17 @@ def cfg_path(cfg, key):
     return p if p.is_absolute() else Path(cfg["_dir"]) / p
 
 
+@lru_cache(maxsize=8192)
+def _is_letter_or_mark(ch):
+    return unicodedata.category(ch)[0] in "LM"
+
+
+@lru_cache(maxsize=4096)
+def _is_latin_letter(ch):
+    return LATIN_LETTER.match(ch) is not None
+
+
+@lru_cache(maxsize=16384)
 def in_script(ch, script):
     cp = ord(ch)
     return any(lo <= cp <= hi for lo, hi in SCRIPT_RANGES[script])
@@ -81,10 +94,11 @@ def in_script(ch, script):
 def letter_counts(text, script):
     """(letters of the pack's script, all letters). Letters and combining signs only, as D1 counts them."""
     own = total = 0
-    for ch in text:
-        if unicodedata.category(ch)[0] in "LM":
-            total += 1
-            own += in_script(ch, script)
+    for ch, cnt in Counter(text).items():
+        if _is_letter_or_mark(ch):
+            total += cnt
+            if in_script(ch, script):
+                own += cnt
     return own, total
 
 
@@ -93,16 +107,22 @@ def latin_share(text):
     and romanised documents; the verdict does not use it. Letters and combining signs are counted, as letter_counts
     and script_share count them, so script_share + latin_share <= 1 (Indic vowel signs are combining marks)."""
     total = latin = 0
-    for ch in text:
-        if unicodedata.category(ch)[0] in "LM":
-            total += 1
-            latin += bool(LATIN_LETTER.match(ch))
+    for ch, cnt in Counter(text).items():
+        if _is_letter_or_mark(ch):
+            total += cnt
+            if _is_latin_letter(ch):
+                latin += cnt
     return round(latin / total, 4) if total else 0.0
 
 
 def keep_script(text, script):
     """Only the pack's script, spaces and punctuation: other scripts are D1's business and would confuse the LID."""
-    return "".join(ch if (in_script(ch, script) or not unicodedata.category(ch)[0] in "LM") else " " for ch in text)
+    trans = {
+        ord(ch): " "
+        for ch in set(text)
+        if not in_script(ch, script) and _is_letter_or_mark(ch)
+    }
+    return text.translate(trans) if trans else text
 
 
 def paragraphs(text, script, min_letters):
@@ -110,7 +130,7 @@ def paragraphs(text, script, min_letters):
 
     A paragraph repeated in the document counts once (v2): repeated table or menu lines must not outvote the prose."""
     out, seen = [], set()
-    for para in re.split(r"\n\s*\n|\n", text):
+    for para in PARA_SPLIT.split(text):
         para = " ".join(keep_script(para, script).split())
         n = letter_counts(para, script)[0]
         if n >= min_letters and para not in seen:
@@ -134,15 +154,21 @@ def markers(text, langs, cfg):
     """Marker-word hits per language (only the languages of the pack's script are asked)."""
     hits = Counter()
     words = WORD.findall(text)
+    if not words:
+        return hits
     for lang in langs:
         spec = cfg["markers"].get(lang, {})
         wordset = set(spec.get("words", []))
         suffixes = tuple(spec.get("suffixes", []))
-        letters = spec.get("letters", [])
+        max_suffix_len = max(map(len, suffixes)) if suffixes else 0
+        letters = tuple(spec.get("letters", []))
+        count = 0
         for w in words:
-            if w in wordset or (suffixes and w.endswith(suffixes) and len(w) > max(map(len, suffixes)))\
+            if w in wordset or (suffixes and len(w) > max_suffix_len and w.endswith(suffixes)) \
                     or any(c in w for c in letters):
-                hits[lang] += 1
+                count += 1
+        if count:
+            hits[lang] = count
     return hits
 
 

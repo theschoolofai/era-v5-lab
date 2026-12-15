@@ -12,6 +12,10 @@ from torch.nn.utils.rnn import pad_sequence
 EVAL_HEAD_TOKENS = 512
 
 
+class NonfiniteHeldoutError(ValueError):
+    """#1916: a held-out token's NLL is not finite. The trainer holds it like a NaN in training."""
+
+
 # Keep per-token losses so evaluation can normalize by bytes after summing.
 def token_nll(logits, targets):
     return F.cross_entropy(
@@ -67,7 +71,7 @@ def _scored_batches(model, dataset, device, autocast_context, max_batch_tokens):
                 ]
             )
         if not torch.isfinite(nll).all():
-            raise ValueError("Nonfinite heldout NLL")
+            raise NonfiniteHeldoutError("Nonfinite heldout NLL")
         # One device transfer per batch. The packed loss vector follows row order.
         losses = nll.double().cpu().tolist()
         offset = 0
@@ -84,7 +88,7 @@ def _fixed_batches(model, dataset, batch_size, device, autocast_context):
         with autocast_context():
             nll = token_nll(model(x, y != -100), y)
         if not torch.isfinite(nll).all():
-            raise ValueError("Nonfinite heldout NLL")
+            raise NonfiniteHeldoutError("Nonfinite heldout NLL")
         for i, row, targets, row_lengths in zip(indices, nll, y, lengths):
             valid = targets != -100
             yield i, math.fsum(row[valid].double().cpu().tolist()), int(

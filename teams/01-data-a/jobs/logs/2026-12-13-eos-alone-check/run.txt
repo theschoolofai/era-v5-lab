@@ -1,0 +1,10 @@
+...                                                                      [100%]
+============================== slowest durations ===============================
+11.05s setup    teams/01-data-a/shards/tests/test_verify_shards.py::test_a_document_of_its_eos_alone_is_caught
+9.23s setup    teams/01-data-a/shards/tests/test_verify_shards.py::test_a_document_of_one_id_and_its_eos_still_passes
+0.63s call     teams/01-data-a/shards/tests/test_verify_shards.py::test_a_document_of_its_eos_alone_is_caught
+0.63s call     teams/01-data-a/shards/tests/test_verify_shards.py::test_a_document_of_one_id_and_its_eos_still_passes
+0.02s call     teams/01-data-a/shards/tests/test_read_shards_strict.py::test_a_document_of_its_eos_alone_fails_and_one_id_then_eos_passes
+
+(4 durations < 0.005s hidden.  Use -vv to show these durations.)
+3 passed, 54 deselected in 24.30s

@@ -99,8 +99,10 @@ def test_r6_candidate_runs_shared_cards_on_every_explicit_route_and_refuses_unkn
     monkeypatch.chdir(tmp_path)
     folder = tmp_path / 'out/r6-proposal'
     proposal = integration.prepare(folder, login_markup_experiments=True, hypothesis_packs=['b2-fineweb'], r6=True)
-    pipeline = json.loads((job_check.ROOT.parent / 'pipeline/clean.json').read_text())
-    assert proposal['production_base_sha256'] == pipeline['clean_sha256']
+    # --r6 builds on the frozen v1.3 cleaner (spec_v1_3/clean.py), not on whatever pipeline/clean.json pins
+    # today (production moved on to v1.4 and v1.5), so the base is the bytes of that file.
+    from onboarding import sha256
+    assert proposal['production_base_sha256'] == integration.R6_PIN == sha256(integration.R6_CLEAN)
     candidate = load_cleaner(folder / 'candidate_clean.py', proposal['candidate_sha256'])
     assert set(candidate._B2_ROUTES) == set(integration.EXPERIMENT_PACKS) | {'b2-fineweb'}
     # Synthetic credentials are assembled at runtime.

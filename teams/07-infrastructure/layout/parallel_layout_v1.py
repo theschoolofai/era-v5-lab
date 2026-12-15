@@ -146,8 +146,9 @@ def load_shape(arm: str, decisions: str = None, sets: dict = None) -> tuple:
 
 # ---------------------------------------------------------------- parameter counts (exact for Team 5 week2/model.py)
 def matrices(s: Shape) -> dict:
-    """Every 2D block weight of one layer, (rows, cols), by group. All but the router are the Muon matrices (uses_muon);
-    the MoE router is on AdamW (G5, 21 Nov, TSAI's recommendation)."""
+    """Every 2D block weight of one layer, (rows, cols), by group. With Muon, every one of them is on Muon, the router
+    included, and so are the KE2 projection and the head(s): Team 5's uses_muon selects by shape alone (every 2D
+    matrix; TSAI, 28 Nov, OPTIMIZER_GROUPING.md). Only the 1D norm gains are on AdamW."""
     f, kv = s.ffn_hidden, s.n_kv * s.hd
     attn = [(s.d, s.d), (kv, s.d), (kv, s.d), (s.d, s.d)]                         # q, k, v, o
     swiglu = [(f, s.d), (f, s.d), (s.d, f)]                                         # gate, up, down
@@ -163,7 +164,7 @@ def param_counts(s: Shape) -> dict:
     embed = N_BYTES * s.ke_pos * s.d                                                # KE2 projection, no bias
     head = s.vocab * s.d * (2 if s.mtp else 1) + s.d                                # head (+ mtp head) + final norm
     total = s.layers * (dense_layer + expert_layer) + embed + head
-    muon = s.layers * (dense_matrix - mats["router"] + expert_layer) if s.optimizer == "muon" else 0
+    muon = s.layers * (dense_matrix + expert_layer) + embed + head - s.d if s.optimizer == "muon" else 0  # all but norms
     swiglu = 3 * s.d * s.ffn_hidden
     active = s.layers * (mats["attn"] + mats["router"] + (s.top_k + s.n_shared) * swiglu) + s.vocab * s.d * (
         2 if s.mtp else 1)
@@ -298,8 +299,7 @@ def memory_stages(s: Shape, lay: Layout, device: str = "cuda") -> list:
     pc = param_counts(s)
     w = g = 4                                       # Team 5 keeps fp32 weights and grads (bf16 only under autocast)
     muon_b, adam_b = 4, 8                           # Muon: one fp32 momentum buffer; AdamW: two fp32 moments
-    exp_b = muon_b if s.optimizer == "muon" else adam_b
-    dense_matrix_b = muon_b if s.optimizer == "muon" else adam_b
+    mat_b = muon_b if s.optimizer == "muon" else adam_b     # every 2D matrix; the 1D norm gains are AdamW either way
     L = math.ceil(s.layers / lay.pp)
     act = activation_terms(s, lay, device)
     n_dense = lay.shard or lay.dp * lay.cp
@@ -311,15 +311,15 @@ def memory_stages(s: Shape, lay: Layout, device: str = "cuda") -> list:
     out = []
     for stage in ("first", "last") if lay.pp > 1 else ("only",):
         first, last = stage in ("first", "only"), stage in ("last", "only")
-        extra = (pc["embed"] if first else 0) + (pc["head"] if last else 0)        # AdamW parameters
+        extra = (pc["embed"] if first else 0) + (pc["head"] if last else 0)        # KE2 projection, head(s), final norm
         norms = L * 2 * s.d
         dmat = L * pc["dense_matrix"] / lay.tp
-        dadam = (norms + extra) / lay.tp
+        douter = (norms + extra) / lay.tp                                          # outside the block matrices
         exps = L * pc["expert_layer"] / lay.ep
-        weights = shard(w * (dmat + dadam), n_dense, 3) + shard(w * exps, n_exp, 3)
-        grads = shard(g * (dmat + dadam), n_dense, 2) + shard(g * exps, n_exp, 2)
-        drouter = L * s.n_exp * s.d / lay.tp                                       # router: AdamW, not Muon
-        opt = shard(dense_matrix_b * (dmat - drouter) + adam_b * (dadam + drouter), n_dense, 1) + shard(exp_b * exps, n_exp, 1)
+        weights = shard(w * (dmat + douter), n_dense, 3) + shard(w * exps, n_exp, 3)
+        grads = shard(g * (dmat + douter), n_dense, 2) + shard(g * exps, n_exp, 2)
+        d1 = (norms + (s.d if last else 0)) / lay.tp                               # 1D gains n1, n2, final norm: AdamW
+        opt = shard(mat_b * (dmat + douter - d1) + adam_b * d1, n_dense, 1) + shard(mat_b * exps, n_exp, 1)
         # bf16 autocast keeps a bf16 copy of every matrix it multiplies with (the whole layer, also under ZeRO-3);
         # the router runs outside autocast and the KE2 projection is read in fp32.
         cast = 0.0
@@ -331,7 +331,7 @@ def memory_stages(s: Shape, lay: Layout, device: str = "cuda") -> list:
         acts = L * in_flight * act["per_layer"] + (act["full_layer"] if lay.recompute == "full" else 0)
         acts += act["outside"] if (first or last) else 0
         logits = act["log_softmax"] + act["logits_held"] if last else 0.0
-        row = {"stage": stage, "params": dmat + dadam + exps, "weights": weights, "grads": grads,
+        row = {"stage": stage, "params": dmat + douter + exps, "weights": weights, "grads": grads,
                "optimizer": opt, "cast_copies": cast, "zero3_gather": gather, "activations": acts,
                "logits": logits}
         row["total"] = sum(row[x] for x in ("weights", "grads", "optimizer", "cast_copies", "zero3_gather",
@@ -342,15 +342,20 @@ def memory_stages(s: Shape, lay: Layout, device: str = "cuda") -> list:
 
 def muon_tflop(s: Shape, lay: Layout) -> float:
     """Newton-Schulz work per device per optimizer step (5 steps of X X^T, A A, B X on the short side m x n:
-    4 m^2 n + 2 m^3 each). Every rank that holds a whole matrix repeats it: DDP does not divide this work."""
+    4 m^2 n + 2 m^3 each). Every rank that holds a whole matrix repeats it: DDP does not divide this work.
+    Every 2D matrix is on Muon: the router, the KE2 projection (first stage) and the head(s) (last stage) too;
+    with pipeline stages, the busier of the first and the last."""
     if s.optimizer != "muon":
         return 0.0
     mats = matrices(s)
     L = math.ceil(s.layers / lay.pp)
     ns = lambda r, c: 5 * (4 * min(r, c) ** 2 * max(r, c) + 2 * min(r, c) ** 3)
-    dense = sum(ns(r, c) for k in ("attn", "shared") for r, c in mats[k])         # the router is on AdamW
+    dense = sum(ns(r, c) for k in ("attn", "router", "shared") for r, c in mats[k])
     experts = sum(ns(r, c) for r, c in mats["experts"]) / lay.ep
-    return L * (dense + experts) / 1e12
+    embed = ns(s.d, N_BYTES * s.ke_pos)
+    head = ns(s.vocab, s.d) * (2 if s.mtp else 1)
+    outside = embed + head if lay.pp == 1 else max(embed, head)
+    return (L * (dense + experts) + outside) / 1e12
 
 
 # ---------------------------------------------------------------- traffic per device per optimizer step
@@ -452,8 +457,8 @@ def header_text(s: Shape, pc: dict, notes: list, device: str) -> str:
              f"  training  {s.optimizer}, {s.dtype}, attention-score bytes for {device}",
              "Parameters",
              f"  total     {pc['total']:>13,}   routed experts {pc['routed_experts']:,}",
-             f"  Muon      {pc['muon']:>13,}   " + ("block matrices" if s.optimizer == "muon" else "(not used)"),
-             f"  AdamW     {pc['adamw']:>13,}   " + ("embedding, head, norms, router" if s.optimizer == "muon" else "all"),
+             f"  Muon      {pc['muon']:>13,}   " + ("every 2D matrix" if s.optimizer == "muon" else "(not used)"),
+             f"  AdamW     {pc['adamw']:>13,}   " + ("norm gains (1D)" if s.optimizer == "muon" else "all"),
              f"  active    {pc['active_matmul']:>13,}   matmul parameters per token"]
     if empty:
         lines.append("Config v1 leaves empty (arm test values used): " + ", ".join(empty))

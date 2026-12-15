@@ -42,6 +42,9 @@ class CharRetok:
         return {"id": r["id"], "input_ids": ids, "loss_mask": mask, "prompt_len": mask.index(1),
                 "n_tokens": len(ids), "n_trained": sum(mask)}, "ok"
 
+    def rows(self, rs):   # sft_slice_v1.build calls the batched form (#1702), as sft_rows.Retok and NativeRetok have it
+        return [self.row(r) for r in rs]
+
 
 def pack_row(i: int, text: str, corrupt: bool = False) -> str:
     convert = sft_rows._load("g10_convert_for_capstone", sl.TEAM10 / "sft" / "convert.py")

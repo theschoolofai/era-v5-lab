@@ -53,6 +53,7 @@ TEAM10 = HERE.parent
 sys.path.insert(0, str(TEAM10 / "rl-loop"))
 sys.path.insert(0, str(HERE))
 import exposure_guard  # noqa: E402  rl-loop/exposure_guard.py
+import exposure_artifact  # noqa: E402  rl-loop/exposure_artifact.py
 from sft_limits import MAX_FILE_BYTES, MAX_RECORD_BYTES, MAX_RETAINED_TOKENS, SHARD_ROUTE, stream_sha256  # noqa: E402
 
 
@@ -168,12 +169,51 @@ def apply_method(lm: nn.Module, method: str, args) -> dict:
     if method == "full":
         import router as g10_router  # noqa: PLC0415  rl-loop/router.py
         train_router = bool(getattr(args, "train_router", False))
-        for p in lm.parameters():
-            p.requires_grad_(True)
-        # the adapter froze the routers; full FT keeps them frozen unless --train-router asks (raises on no router)
-        frozen = [] if train_router else g10_router.freeze_router(lm)
-        return {"method": "full", "train_router": train_router, "frozen_router_params": frozen,
-                "trainable": sum(p.numel() for p in lm.parameters() if p.requires_grad)}
+        full_targets = getattr(args, "full_targets", None)
+        freeze_shared = bool(getattr(args, "freeze_shared_experts", False))
+        if full_targets is not None:
+            if train_router:
+                raise SystemExit("--train-router cannot be combined with --full-targets")
+            for p in lm.parameters():
+                p.requires_grad_(False)
+            matched_modules: list[str] = []
+            patterns = dtmask.TARGET_SETS[full_targets]
+            for mod_name, module in lm.named_modules():
+                if isinstance(module, nn.Linear) and dtmask.target_match(mod_name, patterns):
+                    module.weight.requires_grad_(True)
+                    if module.bias is not None:
+                        module.bias.requires_grad_(True)
+                    matched_modules.append(mod_name)
+            if not matched_modules:
+                raise ValueError(f"--full-targets {full_targets!r} matched 0 Linear modules")
+            frozen = g10_router.freeze_router(lm)
+        else:
+            for p in lm.parameters():
+                p.requires_grad_(True)
+            # the adapter froze the routers; full FT keeps them frozen unless --train-router asks (raises on no router)
+            frozen = [] if train_router else g10_router.freeze_router(lm)
+        frozen_shared: list[str] = []
+        if freeze_shared:
+            import hybrid_optim as ho  # noqa: PLC0415  capstone/hybrid_optim.py
+
+            for name, p in lm.named_parameters():
+                if ho.is_shared_expert_param(name, weights_only=False):
+                    p.requires_grad_(False)
+                    frozen_shared.append(name)
+            if not frozen_shared:
+                raise ValueError("--freeze-shared-experts matched 0 shared-expert parameters")
+        trainable = sum(p.numel() for p in lm.parameters() if p.requires_grad)
+        if trainable == 0:
+            raise ValueError("apply_method('full') left 0 trainable parameters")
+        info = {"method": "full", "train_router": train_router, "frozen_router_params": frozen,
+                "trainable": trainable}
+        if full_targets is not None:
+            info["full_targets"] = full_targets
+            info["target_modules"] = len(matched_modules)
+        if freeze_shared:
+            info["freeze_shared_experts"] = True
+            info["frozen_shared_params"] = len(frozen_shared)
+        return info
     if method == "markers":
         for p in lm.parameters():
             p.requires_grad_(False)
@@ -775,6 +815,13 @@ _RESUME_FREE = ("out", "log_every", "save_every", "max_train_seconds", "optim_st
 # on the native route these name files whose bytes are bound by their own hash in the key (training rows, evaluation rows, held-out text and
 # its source map), so moving byte-identical files does not change the run; the legacy route keeps its key as it was
 _NATIVE_PATH_ARGS = ("train", "eval", "heldout", "heldout_sources")
+_RESUME_DEFAULT_OMIT = {
+    "muon_wd": 0.0,
+    "muon_ns_steps": 5,
+    "full_targets": None,
+    "freeze_shared_experts": False,
+    "shared_muon_lr": None,
+}
 
 
 def _file_sha(path) -> str | None:
@@ -791,7 +838,12 @@ def resume_key(args, spec: dict, base_model: nn.Module, native=None, receipt: di
         h.update(name.encode())
         h.update(t.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes())
     free = _RESUME_FREE + (_NATIVE_PATH_ARGS if native is not None else ())
-    return json.dumps({"args": {k: str(v) for k, v in sorted(vars(args).items()) if k not in free},
+    kept_args = {
+        k: str(v)
+        for k, v in sorted(vars(args).items())
+        if k not in free and not (k in _RESUME_DEFAULT_OMIT and v == _RESUME_DEFAULT_OMIT[k])
+    }
+    return json.dumps({"args": kept_args,
                        "train_sha256": stream_sha256(args.train),
                        "spec": spec, "base_state_sha256": h.hexdigest(),
                        **({"native": native.identity(), "receipt": receipt,
@@ -842,6 +894,12 @@ def _train(args) -> dict:
     lm = bundle.model
     save_every = getattr(args, "save_every", 0)
     native = getattr(bundle, "native", None)
+    if getattr(result, "status", None) == ta.READY and native is None:
+        # PT-002, as build_policy_and_codec gates RL (#2056): a delivered model is trained on native ids (the SFT codec).
+        # Rows re-tokenised through tokenizer JSON are a segmentation the production encoder never wrote, and the byte
+        # round trip passes for any segmentation. No native block, no run.
+        raise SystemExit("a real G5 delivery needs the adapter config block `native` (final dictionary, encoder, their sha256 pins and "
+                         "valid_vocab_size): SFT rows must be the native records of its SFT codec, not ids from tokenizer JSON (PT-002)")
     wrapper = G5ForBench(lm, None if native is None else native.valid_vocab_size)
     if native is not None and not getattr(args, "slice_receipt", None):
         raise SystemExit("native rows need --slice-receipt (the slice.json the rows came with): without it nothing binds their codec, length "
@@ -901,12 +959,21 @@ def _train(args) -> dict:
     marker_ids = [bundle.artifacts.tokenizer.token_to_id(render.T[n]) for n in MARKER_NAMES]
     if args.train_router and args.method != "full":
         raise SystemExit("--train-router applies to --method full only (LoRA, DT and markers never train the router)")
+    if getattr(args, "full_targets", None) is not None and args.method != "full":
+        raise SystemExit("--full-targets applies to --method full only")
+    if getattr(args, "freeze_shared_experts", False) and args.method != "full":
+        raise SystemExit("--freeze-shared-experts applies to --method full only")
+    if getattr(args, "shared_muon_lr", None) is not None:
+        if getattr(args, "optimizer", "adamw") != "hybrid_muon":
+            raise SystemExit("--shared-muon-lr requires --optimizer hybrid_muon")
+        if getattr(args, "freeze_shared_experts", False):
+            raise SystemExit("--shared-muon-lr cannot be combined with --freeze-shared-experts")
     method_info = apply_method(lm, args.method, args)
     marker_param = enable_head_rows(lm, marker_ids) if args.marker_rows else None
     if args.method == "markers" and marker_param is None:
         raise SystemExit("--method markers needs --marker-rows")
     if marker_param is not None:
-        if args.method == "full":
+        if args.method == "full" and getattr(args, "full_targets", None) is None:
             raise SystemExit("--marker-rows is a control for frozen methods; full FT already trains the head")
         if args.wd != 0:
             raise SystemExit("--marker-rows needs --wd 0")
@@ -938,11 +1005,16 @@ def _train(args) -> dict:
     params = [p for p in lm.parameters() if p.requires_grad]
     import hybrid_optim as ho  # noqa: PLC0415  capstone/hybrid_optim.py
     opt_kind = getattr(args, "optimizer", "adamw")
+    import adamw_expert_warning as aew  # noqa: PLC0415  capstone/adamw_expert_warning.py (#1885)
+    aew.warn_if_adamw_on_experts(lm.named_parameters(), opt_kind)
     opt = ho.build_optimizer(
         lm.named_parameters(),
         kind=opt_kind,
         lr=args.lr,
         muon_lr=getattr(args, "muon_lr", 6e-3),
+        muon_wd=getattr(args, "muon_wd", 0.0),
+        muon_ns_steps=getattr(args, "muon_ns_steps", 5),
+        shared_muon_lr=getattr(args, "shared_muon_lr", None),
         wd=args.wd,
         betas=(0.9, 0.95),
         eps=1e-8,
@@ -958,8 +1030,12 @@ def _train(args) -> dict:
         watch_name, watch = "blocks.0.attn.q.lora_B", lm.blocks[0].attn.q.lora_B
     elif args.method == "markers":
         watch_name, watch = f"{ta.head_access(lm)['per_token_name']} (marker rows)", marker_param
-    else:
+    elif lm.blocks[0].attn.q.weight.requires_grad:
         watch_name, watch = "blocks.0.attn.q.weight", lm.blocks[0].attn.q.weight
+    else:
+        watch_name, watch = next(
+            (n, p) for n, p in lm.named_parameters() if p.requires_grad and p is not marker_param
+        )
     lm.train()
     rng = random.Random(args.seed)
     order: list[int] = []
@@ -983,10 +1059,14 @@ def _train(args) -> dict:
             st["dt_steps"] = [layer.current_step for _, layer in dtmask.masked_layers(lm)]
         if "writeback_step1" in report:
             st["writeback_step1"] = report["writeback_step1"]
-        if _EXPOSURE is not None:   # the ledger checkpoint and this state are made together; the state names it
-            _EXPOSURE.checkpoint(f"state{done}")
+        if _EXPOSURE is not None:   # V9-PT-001: capture is PURE. The ledger checkpoint is prepared once per save request (prepare_exposure), and this state names it
             st["exposure"] = _EXPOSURE.state()
         return st
+
+    def prepare_exposure(done: int) -> None:
+        """One ledger checkpoint per explicit model save, made BEFORE the state is captured so that the state names it (V9-PT-001)."""
+        if _EXPOSURE is not None:
+            _EXPOSURE.checkpoint(f"state{done}")
 
     def apply_trainer_state(st: dict) -> None:
         if args.method == "dt":  # each mask's schedule position sets alpha and is not a tensor of the model's state
@@ -1089,6 +1169,7 @@ def _train(args) -> dict:
                 and time.perf_counter() - cap_t0 > args.max_train_seconds
             if save_every and step + 1 < args.steps and (capped or (step + 1) % save_every == 0):
                 bench.sync(device)
+                prepare_exposure(step + 1)
                 if team7 is not None:
                     team7.save(step + 1, "time_cap" if capped else "interval", sum(r["targets"] for r in log))
                 else:
@@ -1098,6 +1179,8 @@ def _train(args) -> dict:
                                 "py_random": random.getstate(), "torch_rng": torch.get_rng_state(),
                                 **trainer_state(step + 1), **extra}, tmp)
                     os.replace(tmp, ckpt)
+                    if _EXPOSURE is not None:   # V9-PT-001: the local file is durable now: its ledger checkpoint becomes the accepted parent
+                        _EXPOSURE.confirm()
             if capped:
                 report["stopped_early"] = {"after_step": step + 1, "cap_seconds": args.max_train_seconds}
                 if team7 is not None:  # committed, not finished: Team 7's "run me again"
@@ -1165,8 +1248,26 @@ def _train(args) -> dict:
                                                               args.rl_seconds)
     report["after"] = post
     # save as a plain G5 state dict and reload into a fresh LanguageModel
+    final_ref = None
+    if _EXPOSURE is not None:   # V10-PT-002: one final snapshot reference, prepared after the last update. It is confirmed only once the exact model file is on disk
+        _EXPOSURE.checkpoint("final")
+        final_ref = _EXPOSURE.state()
+        report["final_exposure_ref"] = {k: final_ref[k] for k in ("checkpoint", "ledger_id")}
+    transform = {"method": args.method, "lora_merged": args.method == "lora", "dt_baked": args.method == "dt",
+                 "keep_masks_sha256": method_info.get("keep_masks", {}).get("sha256")}
+    native_identity = native.identity() if native is not None else None
+
+    def bind_final(artifact: Path, kind: str, digest: str, **publication) -> None:
+        """Write the versioned sidecar that ties `digest` to the final snapshot reference (no sidecar when the budget is off)."""
+        if final_ref is not None:
+            exposure_artifact.write(artifact, kind, digest, final_ref, transform={**transform, **publication}, native=native_identity,
+                                    steps=len(log))
+
     sha = save_state(lm, out / "model.safetensors", {"g10": "capstone sft " + args.method,
                                                        "adapter_status": result.status})
+    bind_final(out / "model.safetensors", "plain_safetensors", sha)
+    if _EXPOSURE is not None:   # the model file and its reference are both on disk: this snapshot is the accepted parent
+        _EXPOSURE.confirm()
     from safetensors.torch import load_file
 
     fresh = type(lm)(bundle.spec, bundle.artifacts.bytes, bundle.artifacts.lengths)
@@ -1201,10 +1302,15 @@ def _train(args) -> dict:
             seed=args.seed,
             reason=f"sft_{args.method}",
         )
+        t7 = report["team7_checkpoint"]
+        bind_final(Path(t7["export_path"]), "team7_final_export", t7["export_sha256"],
+                   team7={"run_id": t7["run_id"], "step": t7["step"], "remote_url": t7["remote_url"]})
     if args.keep_weights_dir:  # default off: save this arm's plain weights as a Team 7 run folder for Team 9's reader
         import keep_weights  # noqa: PLC0415
         report["kept_weights"] = keep_weights.save_run_folder(lm, args.keep_weights_dir, args.keep_run_id, step=len(log),
                                                               probe_fn=keep_weights.team5_probe)
+        kept = report["kept_weights"]
+        bind_final(Path(kept["run_dir"]), "kept_run_folder", kept["manifest_sha256"], state_digest=kept.get("state_digest"), step=kept["step"])
     report["log"] = log
     if log:
         report["first_loss"], report["last_loss"] = log[0]["loss"], log[-1]["loss"]
@@ -1293,6 +1399,17 @@ def _torch_reads_absent_optim_state() -> bool:
     return True
 
 
+def _trainer_identity(st: dict) -> str:
+    """The hash of what the next update depends on, taken from a captured trainer state (all of it but elapsed time and peak memory).
+
+    The guard's confirmed parent is left out. It names the live ledger's last published save, which moves on after this snapshot is
+    published, so it is not a property of the snapshot. The snapshot's own checkpoint, ledger id and budget declaration stay in."""
+    live = {k: v for k, v in st.items() if k not in ("elapsed_s", "peak_bytes")}
+    if isinstance(live.get("exposure"), dict):
+        live["exposure"] = {k: v for k, v in live["exposure"].items() if k != "parent"}
+    return hashlib.sha256(json.dumps(live, sort_keys=True).encode()).hexdigest()
+
+
 def _never_updated(optim) -> int:
     """Parameters without state in an optimizer that holds state for others (an expert idle under Muon)."""
     if not optim.state:
@@ -1354,6 +1471,7 @@ class _Team7Resume:
             config_path=str(args.adapter_config), verify_mode="full", frozen_keys=tuple(frozen_keys),
             code_paths=tuple(sorted({str(c.resolve()) for c in code})))
         self.saved_steps: list[int] = []
+        self._ledger_ck: dict[int, str] = {}
         self._step, self._loaded = 0, None  # the update the loader state belongs to; the state a restore applied
 
     # ---- Team 7's loader contract
@@ -1376,8 +1494,7 @@ class _Team7Resume:
         state (all of it but elapsed time and peak memory). Team 7 compares both after a restore, so a state that was
         loaded but not applied is refused."""
         st = self.capture(self._step)
-        live = {k: v for k, v in st.items() if k not in ("elapsed_s", "peak_bytes")}
-        trainer = hashlib.sha256(json.dumps(live, sort_keys=True).encode()).hexdigest()  # before the order grows
+        trainer = _trainer_identity(st)  # before the order grows
         rng = random.Random()
         rng.setstate(st["rng"])
         order = st["order"]
@@ -1412,6 +1529,10 @@ class _Team7Resume:
         if not self.ck.wait():
             self._stop(self.ckpt.EXIT_FATAL if self.ck.fenced else self.ckpt.EXIT_RETRY,
                        f"Team 7 commit failed for run id {self.run_id} at step {self.saved_steps[-1]}")
+        if _EXPOSURE is not None and self.saved_steps and _EXPOSURE.prepared():   # V9-PT-001: the commit is acknowledged: confirm the newest save's ledger checkpoint
+            ck = self._ledger_ck.get(self.saved_steps[-1])
+            if ck is not None and ck in _EXPOSURE.prepared():
+                _EXPOSURE.confirm(ck)
 
     def save(self, step: int, reason: str, tokens: int) -> None:
         self._check_commit()  # the previous upload runs in the background: stop if it did not commit
@@ -1429,6 +1550,8 @@ class _Team7Resume:
             self._stop(self.ckpt.EXIT_FATAL, f"Team 7 save refused at step {step} ({type(e).__name__}): {e}")
         if saved:
             self.saved_steps.append(step)
+            if _EXPOSURE is not None and _EXPOSURE.prepared():
+                self._ledger_ck[step] = _EXPOSURE.prepared()[-1]   # the ledger checkpoint this save carries; confirmed once the commit is acknowledged
         elif reason == "time_cap":  # stopping here would lose the work since the last commit
             self._stop(self.ckpt.EXIT_FATAL, f"Team 7 skipped the save at the time cap (step {step}, local disk short): "
                                              "the work since the last commit is not saved")
@@ -1533,6 +1656,11 @@ def parse_args(argv=None):
     p.add_argument("--marker-rows", action="store_true")
     p.add_argument("--train-router", action="store_true",
                    help="full only: also train the MoE router weights (default: frozen, as in LoRA and DT)")
+    p.add_argument("--full-targets", default=None,
+                   choices=sorted(k for k in dtmask.TARGET_SETS if k.startswith("g5_")),
+                   help="full only: restrict trainable Linear matrices to a named G5 target set (e.g. g5_mlp or g5_routed_mlp)")
+    p.add_argument("--freeze-shared-experts", action="store_true",
+                   help="full only: freeze every MoE shared-expert parameter (blocks.*.moe.shared.*)")
     p.add_argument("--log-routing", action="store_true",
                    help="record per-layer routing on the eval probe before and after training (default off)")
     p.add_argument("--routing-rows", type=int, default=8, help="eval rows (first by id) for --log-routing")
@@ -1545,6 +1673,10 @@ def parse_args(argv=None):
     p.add_argument("--optimizer", default="adamw", choices=("adamw", "hybrid_muon"),
                    help="optimizer: adamw (default for dry run 2 parity) or shape-based hybrid_muon (TSAI 28 Nov)")
     p.add_argument("--muon-lr", type=float, default=6e-3, help="Muon peak lr when --optimizer hybrid_muon")
+    p.add_argument("--muon-wd", type=float, default=0.0, help="Decoupled Muon weight decay when --optimizer hybrid_muon")
+    p.add_argument("--muon-ns-steps", type=int, default=5, help="Newton-Schulz iterations when --optimizer hybrid_muon")
+    p.add_argument("--shared-muon-lr", type=float, default=None,
+                   help="optional Muon peak lr for MoE shared-expert 2D matrices when --optimizer hybrid_muon (zero extra state)")
     p.add_argument("--dt-gate-optim", default="adamw", choices=("shape", "adamw"),
                    help="for DT under hybrid_muon: shape routes 2D gates to Muon; adamw keeps gates on AdamW")
     p.add_argument("--optim-state-out", type=Path, default=None,

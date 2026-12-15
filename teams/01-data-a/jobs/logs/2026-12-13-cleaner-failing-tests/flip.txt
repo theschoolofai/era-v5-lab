@@ -1,0 +1,22 @@
+# The two new files with spec_v1_5/clean.py changed in the two lines below and clean.json pinned to it (sha256 e518c768d4bc...)
+# python3 -m pytest test_pinned_cleaner_no_raise.py test_pinned_cleaner_go_header_time.py -q -rxX -p no:cacheprovider
+
+593c593
+<         r"(?im)^\s*(?://|/\*|\*)?\s*(?:"
+---
+>         r"(?im)^[ \t]*(?://|/\*|\*)?[ \t]*(?:"
+9689c9689
+<             top = max(words.count(w) for w in set(words) if len(w) > 2)
+---
+>             top = max((words.count(w) for w in set(words) if len(w) > 2), default=0)
+
+F.F.                                                                     [100%]
+=================================== FAILURES ===================================
+_ TeluguShortWordsTests.test_a_document_of_200_or_more_short_words_does_not_raise _
+Unexpected success
+_ GoHeaderBlankLinesTests.test_1500_blank_lines_after_the_package_clause_finish_inside_the_deadline _
+Unexpected success
+2 failed, 2 passed in 0.88s
+real 2.02
+user 1.23
+sys 0.29

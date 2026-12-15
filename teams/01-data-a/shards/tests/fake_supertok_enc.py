@@ -19,6 +19,7 @@ FAKE_ENC (a JSON object in the environment) makes it misbehave, for the tests of
   {"nfc": N}          report n_bytes_nfc N bytes too many
   {"big": "text"}     for a document that holds `text`: its first id is outside the dictionary (V + 5)
   {"hang_at_end": true}  do not exit when the input ends (a worker that will not stop)
+  {"hang": "text"}    stop answering, without exiting, at a batch with a document that holds `text` (a worker stalled mid-run)
   {"exit_at_end": N}  answer every batch, then exit N instead of 0 at the end of the input
   {"noise": N}        write N bytes to stderr after every batch (a pipe nobody reads fills, and the worker stops)
 """
@@ -68,6 +69,9 @@ def reply(batch):
     docs = []
     for line in batch:
         text = json.loads(line)[field]  # a line that is not JSON or lacks the field raises: exit 1 (the real one exits 2)
+        if "hang" in mode and mode["hang"] in text:
+            import time
+            time.sleep(3600)
         norm, ids = encode(text)
         ok = b"".join(rows[i] for i in ids) == norm.encode("utf-8")
         if "lie" in mode and mode["lie"] in text and ids:

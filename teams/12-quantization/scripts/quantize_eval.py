@@ -5,7 +5,10 @@
     python teams/12-quantization/scripts/quantize_eval.py --checkpoint <run dir> \\
         --tokenizer teams/03-tokenizer/release/tokenizer.json --eval <items.json> --ctx <tokens>     # our checkpoint (week 3)
 
-Steps (each one is skipped when its output already exists, so a rerun resumes):
+Hub caches require a matching model/revision/tokenizer receipt and verified baseline hash. Old caches without a receipt
+are refused; use a new --work folder. Local checkpoint naming and export checks are unchanged.
+
+Steps (each one is skipped when its verified output already exists, so a rerun resumes):
   1. get the Hugging Face model folder:
        --model/--revision   download it from the Hub (plain HTTPS, pinned revision)
        --checkpoint         a G5 checkpoint (train_week2.py run folder, checkpoint.pt or model.safetensors) is
@@ -24,7 +27,10 @@ Steps (each one is skipped when its output already exists, so a rerun resumes):
   3. quantize to each format; router gates (ffn_gate_inp) are never quantized by llama.cpp
      and the output layer is forced to Q8_0; both are checked in the GGUF and written to runs.csv.
      Each GGUF's SHA-256 is written to runs/manifest_<date>.json (same folder as runs.csv)
-  4. serve each GGUF with llama-server, run the eval, append one row per format to runs.csv
+  4. serve each GGUF with llama-server, run the eval, append one row per format to runs.csv.
+     The eval sends text, which llama.cpp tokenizes itself. Above p1536's 131,072 ids that is not the production
+     encoder's segmentation, so a tokenizer with more ids (--tokenizer, or the tokenizer.json of a --checkpoint
+     folder) is refused before any work (#2059), as Team 9's text scorers do (#1945)
 
 Out: the GGUF files in --work, one runs.csv row per format, and --scores-out (default <work>/<name>-scores.json):
 the checkpoint and tokenizer hashes, the A1 result, and for each format the file, its SHA-256, size and scores.
@@ -135,6 +141,58 @@ def machine_string():
     return f'{platform.processor() or platform.machine()}, {platform.system()} {platform.release()}' + (f', {gpu}' if gpu else ', CPU')
 
 
+# ---------------------------------------------------------------- cache provenance
+def hub_cache(work, name, model, revision, options=None, create=False):
+    """Check a Hub cache before reuse; only a new empty cache may acquire an identity.
+
+    The identity is written before download so interrupted downloads remain bound to their inputs.
+    A completed baseline is sealed by content hash. An unsealed/changed GGUF is never adopted.
+    `options=None` lets KL consume the verified conversion without changing its tokenizer settings.
+    """
+    if not re.fullmatch(r'[0-9a-fA-F]{40}', revision):
+        sys.exit('cache identity: --revision must be a pinned 40-character commit hash')
+    identity = dict(model=model, revision=revision.lower())
+    if options is not None:
+        identity.update(options)
+    receipt = work / f'{name}-cache.json'
+    base = work / f'{name}-bf16.gguf'
+    if not receipt.exists() and create:
+        if (work / 'hf' / name).exists() or (work / 'hf' / f'{name}-staged').exists() or any(work.glob(f'{name}-*.gguf')):
+            sys.exit('cache identity: existing artifacts have no receipt; use a new --work folder (nothing was deleted)')
+        try:
+            with receipt.open('x', encoding='utf-8') as f:
+                json.dump(dict(schema=1, identity=identity, bf16_sha256=None), f, sort_keys=True)
+                f.flush()
+                os.fsync(f.fileno())
+        except FileExistsError:
+            pass  # another creator won: compare its identity below, never overwrite it
+    try:
+        record = json.loads(receipt.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        sys.exit('cache identity: missing or unreadable receipt; use a verified cache or a new --work folder')
+    stored = record.get('identity') if isinstance(record, dict) else None
+    if (not isinstance(stored, dict) or record.get('schema') != 1 or 'bf16_sha256' not in record
+            or any(stored.get(k) != v for k, v in identity.items())
+            or (options is not None and stored != identity)):
+        sys.exit('cache identity: model, revision or tokenizer options differ; use another --work folder')
+    digest = record.get('bf16_sha256')
+    if base.exists():
+        if not isinstance(digest, str) or digest != file_sha256(base):
+            sys.exit('cache identity: baseline is unsealed or changed; use a verified cache or a new --work folder')
+    elif digest is not None or any(work.glob(f'{name}-*.gguf')):
+        sys.exit('cache identity: baseline is missing but cached outputs remain; restore it or use a new --work folder')
+    return record
+
+
+def seal_hub_cache(work, name, record):
+    """Publish the baseline hash only after conversion and metadata checks succeeded."""
+    receipt = work / f'{name}-cache.json'
+    sealed = dict(record, bf16_sha256=file_sha256(work / f'{name}-bf16.gguf'))
+    temp = receipt.with_name(receipt.name + f'.tmp.{os.getpid()}')
+    temp.write_text(json.dumps(sealed, sort_keys=True) + '\n', encoding='utf-8')
+    temp.replace(receipt)
+
+
 # ---------------------------------------------------------------- 1. download
 def hf_download(model, revision, dest):
     dest.mkdir(parents=True, exist_ok=True)
@@ -193,6 +251,21 @@ def tokenizer_ids(tokenizer_json):
     """Number of ids a tokenizer.json needs in the embedding table."""
     t = json.loads(Path(tokenizer_json).read_text(encoding='utf-8'))
     return 1 + max(max(t['model']['vocab'].values()), max((a['id'] for a in t.get('added_tokens', [])), default=0))
+
+
+P1536_IDS = 131072   # the frozen tokenizer's ids (teams/03-tokenizer/release); Team 9's P1536_VOCAB
+
+
+def refuse_text_scoring_above_p1536(tokenizer_json):
+    """Stop on a tokenizer above p1536 (#2059). evaluate() sends every item as text, and llama.cpp tokenizes it with the
+    merges in the GGUF. Above p1536 that never reaches the dictionary units the production encoder writes, so every format
+    would be scored on a segmentation the model never trained on, and the rows would look valid in runs.csv."""
+    n = tokenizer_ids(tokenizer_json)
+    if n > P1536_IDS:
+        sys.exit(f"refusing: {tokenizer_json} has {n:,} ids, above p1536's {P1536_IDS:,}. quantize_eval.py scores with text "
+                 "prompts that llama.cpp tokenizes itself, which above p1536 is not the production encoder's segmentation, so "
+                 "the scores would use ids the model never trained on (#2059; Team 9's text scorers refuse the same since #1945). "
+                 "Not exported, not scored: scoring this model needs prompts sent as the production encoder's ids.")
 
 
 def stage_tokenizer(model_dir, tokenizer_json, out, bos, eos):
@@ -515,6 +588,12 @@ def main():
         tok_sha = file_sha256(args.tokenizer)
         if tok_sha != args.tokenizer_sha256.lower():
             sys.exit(f'refusing: {args.tokenizer} has sha256 {tok_sha}, asked for {args.tokenizer_sha256}')
+    # also checked first: the eval below is text, which is wrong above p1536 (#2059). A Hugging Face folder given as
+    # --checkpoint without --tokenizer carries its own tokenizer.json into the GGUF, so that one is checked.
+    lab_tokenizer = (Path(args.tokenizer) if args.tokenizer else
+                     Path(args.checkpoint).expanduser() / 'tokenizer.json' if args.checkpoint else None)
+    if lab_tokenizer is not None and lab_tokenizer.is_file():
+        refuse_text_scoring_above_p1536(lab_tokenizer)
     if args.checkpoint:
         weights = checkpoint_weights(args.checkpoint)
         ckpt_sha = file_sha256(weights)
@@ -522,6 +601,11 @@ def main():
         name, model, revision = run_name(base, ckpt_sha, args.target), base, ckpt_sha
     else:
         name, model, revision = args.model.split('/')[-1], args.model, args.revision
+    cache = None
+    if not args.checkpoint:
+        cache = hub_cache(work, name, model, revision,
+                          dict(tokenizer_sha256=tok_sha, bos=args.bos if tok_sha else None,
+                               eos=args.eos if tok_sha else None), create=True)
     if args.prompt_mode == 'auto':
         args.prompt_mode = 'chat' if re.search(r'instruct|chat', model, re.I) else 'completion'
     qbin, sbin = (find_bin(b, args.llama_bin) for b in ('llama-quantize', 'llama-server'))
@@ -549,6 +633,8 @@ def main():
     if args.tokenizer and (info['pre'] != PRE_TOKENIZER or info['n_vocab'] < tokenizer_ids(args.tokenizer)):
         sys.exit(f'{bf16.name} does not carry --tokenizer (pre-tokenizer {info["pre"]}, {info["n_vocab"]:,} tokens): '
                  f'it was made without it; delete it and rerun')
+    if cache is not None and cache['bf16_sha256'] is None:
+        seal_hub_cache(work, name, cache)
     a3 = None
     if export is not None and not args.no_a3:  # test A3: llama.cpp on the bf16 GGUF against G5's model
         a3_path = work / f'{name}-a3.json'

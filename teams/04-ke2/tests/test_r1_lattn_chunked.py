@@ -209,18 +209,19 @@ def stage_file(tmp_path: Path) -> Path:
 
 def test_every_process_of_a_stage_carries_the_stage_values_and_runs_under_the_cap(tmp_path):
     a = SimpleNamespace(dtype="bf16", chunk_sizes=[512, 1024], warmup=40, steps=20, seed=0)
-    procs = runner.processes(dict(STAGE, width=4096, seq_len=8192, rows=1, layers=24), PIN, tmp_path, a)
+    # made-up shape values: the R1 stage values stay in results/timing, out of the public repository (TSAI on #1760)
+    procs = runner.processes(dict(STAGE, width=96, seq_len=72, rows=3, layers=7), PIN, tmp_path, a)
     assert list(procs) == ["unchunked", "chunked_c512", "chunked_ckpt_c512", "chunked_c1024", "chunked_ckpt_c1024",
                            "parity_c512", "parity_c1024"]
     for name, cmd in procs.items():
         assert cmd[2].endswith("run_capped.py") and cmd[3] == str(runner.TIMER), name
         line = " ".join(cmd[4:])
-        for want in ("--device cuda", "--dtype bf16", "--d-model 4096", "--n-layer 24", "--batch 1", "--seq 8192",
+        for want in ("--device cuda", "--dtype bf16", "--d-model 96", "--n-layer 7", "--batch 3", "--seq 72",
                      "--n-heads 1", "--per-slice-norm off", "--seed 0"):
             assert want in line, (name, want)
         assert ("--chunk-size" in cmd) == (name != "unchunked")
         if name.startswith("parity"):
-            assert "--block 23" in line and "--warmup" not in line
+            assert "--block 6 " in line and "--warmup" not in line
         else:
             assert "--all-blocks --warmup 40 --steps 20" in line
 

@@ -2,6 +2,7 @@
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -204,8 +205,9 @@ def _native(tmp_path, art, mutate=None, name="native"):
     return root, pin
 
 
-def _both(tmp_path, art, monkeypatch, root, pin, dictionary=DICT, encoder=ENC, eos=EOS):
-    """Run the folder through val_bpb (the CLI path) and the scorer; return the two outcomes (None when it loaded)."""
+def _both(tmp_path, art, monkeypatch, root, pin, dictionary=DICT, encoder=ENC, eos=EOS, shard_tokenizer=None):
+    """Run the folder through val_bpb (the CLI path) and the scorer; return the two outcomes (None when it loaded).
+    shard_tokenizer: the shards' own tokenizer sha256 (--shard-tokenizer-sha256), when given."""
     pytest.importorskip("torch")
     monkeypatch.setattr(art, "eos_id", eos, raising=False)
     sys.path.insert(0, str(HERE.parents[1] / "harness_lab"))
@@ -215,6 +217,8 @@ def _both(tmp_path, art, monkeypatch, root, pin, dictionary=DICT, encoder=ENC, e
         flags += ["--dictionary-sha256", dictionary]
     if encoder:
         flags += ["--encoder-sha256", encoder]
+    if shard_tokenizer:
+        flags += ["--shard-tokenizer-sha256", shard_tokenizer]
     out = []
     try:
         run(tmp_path, art, monkeypatch, "--shards", str(root), "--manifest-list", str(pin), "--legacy-eval-profile", *flags)
@@ -222,7 +226,8 @@ def _both(tmp_path, art, monkeypatch, root, pin, dictionary=DICT, encoder=ENC, e
     except (SystemExit, ValueError) as e:
         out.append(e)
     try:
-        v._load_shard_ids(root, art, manifest_list=pin, dictionary_sha=dictionary, encoder_sha=encoder, legacy_profile=True)
+        v._load_shard_ids(root, art, manifest_list=pin, dictionary_sha=dictionary, encoder_sha=encoder, legacy_profile=True,
+                          shard_tokenizer_sha=shard_tokenizer)
         out.append(None)
     except (SystemExit, ValueError) as e:
         out.append(e)
@@ -367,3 +372,142 @@ def test_v8_a_profile_needs_its_checkpoint_and_a_fixture_or_legacy_label_still_l
         sc.resolve_profile(art, DICT, ENC, eval_profile=ep, checkpoint=None)
     assert sc.resolve_profile(art, None, None, fixture=True)[1] == "fixture"
     assert sc.resolve_profile(art, None, None, legacy=True)[1] == "legacy-unbound"
+
+
+# ---- Native shards as Team 1's writer lays them out: manifest tokenizer_sha256 is the dictionary's p1536 file ---------
+# shard_writer.py in dictionary mode records the dictionary's own tokenizer_p1536.json as tokenizer_sha256, while the scorers
+# load the dictionary's tokenizer.json (another file, another sha256). On the real indic3 files the readers refused every
+# shard until the run could name the shards' own tokenizer sha256 (logs/vocab_indic3_real_cpu.log).
+P1536_FILE = "f" * 64
+
+
+def test_a_native_profile_binds_the_shards_own_tokenizer_when_given():
+    m = _manifest(tokenizer_sha256=P1536_FILE, dictionary_sha256=DICT, encoder_sha256=ENC)
+    with pytest.raises(sc.ShardContractError, match="--shard-tokenizer-sha256"):     # the refusal names the flag
+        sc.check_binding("s", m, _head(sha=DICT), _profile(dictionary_sha=DICT, encoder_sha=ENC))
+    sc.check_binding("s", m, _head(sha=DICT), _profile(dictionary_sha=DICT, encoder_sha=ENC, shard_tokenizer_sha=P1536_FILE))
+    with pytest.raises(sc.ShardContractError, match="pinned for this run"):
+        sc.check_binding("s", m, _head(sha=DICT), _profile(dictionary_sha=DICT, encoder_sha=ENC, shard_tokenizer_sha="9" * 64))
+
+
+def test_the_shards_own_tokenizer_is_for_native_profiles_only_and_changes_no_other_identity():
+    with pytest.raises(sc.ShardContractError, match="native dictionary shards"):
+        _profile(shard_tokenizer_sha=P1536_FILE)
+    plain = _profile(dictionary_sha=DICT, encoder_sha=ENC).identity()
+    assert "shard_tokenizer_sha256" not in plain
+    d = {k: v for k, v in plain.items() if k != "profile_sha256"}
+    assert plain["profile_sha256"] == hashlib.sha256(json.dumps(d, sort_keys=True).encode("utf-8")).hexdigest()
+    pinned = _profile(dictionary_sha=DICT, encoder_sha=ENC, shard_tokenizer_sha=P1536_FILE).identity()
+    assert pinned["shard_tokenizer_sha256"] == P1536_FILE and pinned["profile_sha256"] != plain["profile_sha256"]
+
+
+def _writer_layout(m, head, idx):
+    m["tokenizer_sha256"] = P1536_FILE
+
+
+def test_both_consumers_score_writer_layout_shards_only_with_the_shards_own_tokenizer(tmp_path, art, monkeypatch):
+    root, pin = _native(tmp_path, art, _writer_layout)
+    refused = _both(tmp_path, art, monkeypatch, root, pin)
+    assert all(o is not None and "--shard-tokenizer-sha256" in str(o) for o in refused), refused
+    assert _both(tmp_path, art, monkeypatch, root, pin, shard_tokenizer=P1536_FILE) == [None, None]
+    wrong = _both(tmp_path, art, monkeypatch, root, pin, shard_tokenizer="9" * 64)
+    assert all(o is not None for o in wrong), wrong
+
+
+def test_val_bpb_records_the_shards_own_tokenizer_in_the_profile(tmp_path, art, monkeypatch):
+    root, pin = _native(tmp_path, art, _writer_layout)
+    monkeypatch.setattr(art, "eos_id", EOS, raising=False)
+    doc = run(tmp_path, art, monkeypatch, "--shards", str(root), "--manifest-list", str(pin), "--dictionary-sha256", DICT,
+              "--encoder-sha256", ENC, "--shard-tokenizer-sha256", P1536_FILE, "--legacy-eval-profile")
+    profile = doc["header"]["shard_catalog"]["profile"]
+    assert profile["native"] and profile["shard_tokenizer_sha256"] == P1536_FILE
+
+
+def test_the_eval_profile_field_is_optional_64_hex_and_native_only(tmp_path, art, monkeypatch):
+    """shard_tokenizer_sha256 in the eval profile: a profile pinned before the field existed still loads; a value must be 64 hex; a base profile refuses it."""
+    monkeypatch.setattr(art, "eos_id", EOS, raising=False)
+    ckpt = _ckpt(tmp_path, art)
+    old = _profile_file(tmp_path, art, ckpt, name="old.json")
+    doc = json.loads(old.read_text(encoding="utf-8"))
+    del doc["shard_tokenizer_sha256"]
+    old.write_text(json.dumps(doc), encoding="utf-8")
+    assert sc.profile_from_eval(sc.load_eval_profile(old, ckpt), art, DICT, ENC).shard_tokenizer_sha is None
+    for bad in ("xyz", "f" * 63, ""):
+        doc["shard_tokenizer_sha256"] = bad
+        old.write_text(json.dumps(doc), encoding="utf-8")
+        with pytest.raises(sc.ShardContractError, match="64-character hex"):
+            sc.load_eval_profile(old, ckpt)
+        with pytest.raises(sc.ShardContractError, match="64-character hex"):
+            sc.make_eval_profile(ckpt, "run-a", art.tokenizer_sha, len(art.lengths), EOS, DICT, ENC, shard_tokenizer_sha=bad)
+    base = _profile_file(tmp_path, art, ckpt, native=False, name="base.json")
+    doc = json.loads(base.read_text(encoding="utf-8"))
+    doc["shard_tokenizer_sha256"] = P1536_FILE   # by hand: make_eval_profile refuses it on a base profile too
+    base.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(sc.ShardContractError, match="base profile"):
+        sc.profile_from_eval(sc.load_eval_profile(base, ckpt), art)
+    with pytest.raises(sc.ShardContractError, match="native dictionary shards"):
+        sc.make_eval_profile(ckpt, "run-a", art.tokenizer_sha, len(art.lengths), EOS, shard_tokenizer_sha=P1536_FILE)
+    assert sc.resolve_profile(art, DICT, ENC, legacy=True, shard_tokenizer_sha=P1536_FILE)[0].shard_tokenizer_sha == P1536_FILE
+
+
+def _cli_profile(tmp_path, art, ckpt, shard_tokenizer, name):
+    """An eval profile made the way a run pins one: shard_contract.py make-profile, with --shard-tokenizer-sha when given."""
+    out = tmp_path / name
+    cmd = [sys.executable, str(HERE.parent / "shard_contract.py"), "make-profile", "--checkpoint", str(ckpt), "--run-id", "run-a",
+           "--tokenizer-sha", art.tokenizer_sha, "--valid-vocab", str(len(art.lengths)), "--eos-id", str(EOS),
+           "--dictionary-sha", DICT, "--encoder-sha", ENC, "--out", str(out)]
+    if shard_tokenizer:
+        cmd += ["--shard-tokenizer-sha", shard_tokenizer]
+    subprocess.run(cmd, check=True, capture_output=True, text=True)
+    return out
+
+
+def _both_with_profile(tmp_path, art, monkeypatch, root, pin, ep, ckpt, shard_tokenizer=None):
+    """Run the folder through val_bpb (the CLI path) and the scorer with an eval profile; return the two outcomes (the val_bpb
+    document, or True for the scorer, when it loaded; the error when it was refused)."""
+    flags = ["--dictionary-sha256", DICT, "--encoder-sha256", ENC, "--eval-profile", str(ep)]
+    if shard_tokenizer:
+        flags += ["--shard-tokenizer-sha256", shard_tokenizer]
+    out = []
+    try:
+        out.append(run(tmp_path, art, monkeypatch, "--shards", str(root), "--manifest-list", str(pin), *flags, weights=("--checkpoint", str(ckpt))))
+    except (SystemExit, ValueError) as e:
+        out.append(e)
+    try:
+        out.append(_scorer()._load_shard_ids(root, art, manifest_list=pin, dictionary_sha=DICT, encoder_sha=ENC, eval_profile=ep, checkpoint=ckpt,
+                                             shard_tokenizer_sha=shard_tokenizer)[2])
+    except (SystemExit, ValueError) as e:
+        out.append(e)
+    return out
+
+
+def test_writer_layout_shards_load_with_an_eval_profile_that_pins_the_p1536_sha(tmp_path, art, monkeypatch):
+    """TSAI on #1788: real-shaped shards (the manifest records the dictionary's tokenizer_p1536.json) load in both readers with an eval profile
+    that pins that sha256, with no --shard-tokenizer-sha256, or with the same value."""
+    root, pin = _native(tmp_path, art, _writer_layout)
+    monkeypatch.setattr(art, "eos_id", EOS, raising=False)
+    ckpt = _ckpt(tmp_path, art)
+    ep = _cli_profile(tmp_path, art, ckpt, P1536_FILE, "pinned.json")
+    assert json.loads(ep.read_text(encoding="utf-8"))["shard_tokenizer_sha256"] == P1536_FILE
+    for given in (None, P1536_FILE):
+        doc, ident = _both_with_profile(tmp_path, art, monkeypatch, root, pin, ep, ckpt, shard_tokenizer=given)
+        assert isinstance(doc, dict) and isinstance(ident, dict), (given, doc, ident)
+        for cat in (doc["header"]["shard_catalog"], ident):
+            assert cat["profile_source"] == "eval-profile:run-a"
+            assert cat["profile"]["native"] and cat["profile"]["shard_tokenizer_sha256"] == P1536_FILE
+
+
+def test_a_wrong_shard_tokenizer_sha_is_refused_with_an_eval_profile(tmp_path, art, monkeypatch):
+    """TSAI on #1788: with an eval profile, a shard tokenizer sha256 that is not the shards' is refused in both readers, before scoring."""
+    root, pin = _native(tmp_path, art, _writer_layout)
+    monkeypatch.setattr(art, "eos_id", EOS, raising=False)
+    ckpt = _ckpt(tmp_path, art)
+    pinned = _cli_profile(tmp_path, art, ckpt, P1536_FILE, "pinned.json")
+    wrong = _cli_profile(tmp_path, art, ckpt, "9" * 64, "wrong.json")
+    unpinned = _cli_profile(tmp_path, art, ckpt, None, "unpinned.json")
+    for ep, given, match in ((pinned, "9" * 64, "not the eval profile's"),     # the caller's sha differs from the profile's
+                             (wrong, None, "pinned for this run"),            # the profile pins a sha the shards do not record
+                             (unpinned, P1536_FILE, "pins no shards' tokenizer"),   # the profile pins none: the flag cannot add one
+                             (unpinned, None, "--shard-tokenizer-sha256")):  # nothing pinned: the binding refuses and names the fix
+        outcomes = _both_with_profile(tmp_path, art, monkeypatch, root, pin, ep, ckpt, shard_tokenizer=given)
+        assert all(isinstance(o, (SystemExit, ValueError)) and match in str(o) for o in outcomes), (ep.name, given, outcomes)

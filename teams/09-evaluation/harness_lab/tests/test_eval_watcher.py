@@ -114,8 +114,13 @@ class FakeScorer:
         return out
 
 
+def slot(tmp_path) -> list[str]:
+    """--slot-lock has no default: every test names one lock, next to its out folders."""
+    return ["--slot-lock", str(tmp_path / "gpu_slot.lock")]
+
+
 def run(tmp_path, run_dir, *extra, out="out"):
-    return ew.main(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / out), "--once", *extra])
+    return ew.main(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / out), *slot(tmp_path), "--once", *extra])
 
 
 def state(tmp_path, out="out") -> dict:
@@ -299,7 +304,8 @@ def test_until_final_waits_for_a_run_rolled_back_after_its_final_commit(tmp_path
     """--from-step 10 on a finished run: the old final commit no longer ends the watch, the new final does."""
     run_dir = make_run(tmp_path, [(10, 1, True), (20, 1, True)], final=True)
     append_commits(run_dir, [(20, 2, "main", "interval")])
-    a = ew.parse_args(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / "out"), "--no-load", "--until-final"])
+    a = ew.parse_args(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / "out"), *slot(tmp_path), "--no-load",
+                       "--until-final"])
     w = ew.Watcher(a, threading.Event())
     w.poll()
     assert w.outcome() == ew.EXIT_OK and not w.run_ended()  # every owned commit is done, but training goes on
@@ -361,7 +367,7 @@ def test_store_gone_at_the_recheck_marks_nothing(tmp_path, monkeypatch, when):
     after = when == "after-a-failed-score"
     fake = FakeScorer(codes=[1], on_call=lambda *_: log.rename(away)) if after else FakeScorer()
     monkeypatch.setattr(ew, "run_scorer", fake)
-    a = ew.parse_args(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / "out"), "--no-load",
+    a = ew.parse_args(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / "out"), *slot(tmp_path), "--no-load",
                        "--max-attempts", "1"])
     w = ew.Watcher(a, threading.Event())
     recheck = w.recommitted
@@ -397,7 +403,7 @@ def test_store_missing_with_state_is_a_retry_not_done(tmp_path, scorer):
 
 def test_manifest_check_while_store_is_down_marks_nothing(tmp_path, scorer):
     run_dir = make_run(tmp_path, [(100, 1, False)])
-    a = ew.parse_args(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / "out"), "--once"])
+    a = ew.parse_args(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / "out"), *slot(tmp_path), "--once"])
     w = ew.Watcher(a, threading.Event())
     w.read_commits()
     (run_dir / "commits.jsonl").unlink()
@@ -444,12 +450,11 @@ def test_run_ids_differ_across_labels_and_across_runs_with_one_name(tmp_path, sc
 
 def test_default_label_and_out_folder_follow_the_scorer_arguments(tmp_path):
     run_dir = make_run(tmp_path, [(100, 1, True)])
-    a = ew.parse_args(["--run-dir", str(run_dir), "--scorer", "lm_eval_lab:team5", "--", "--tier", "A"])
-    b = ew.parse_args(["--run-dir", str(run_dir), "--scorer", "lm_eval_lab:team5", "--", "--tier", "B"])
+    tier = ["--run-dir", str(run_dir), *slot(tmp_path), "--scorer", "lm_eval_lab:team5", "--", "--tier"]
+    a, b = ew.parse_args([*tier, "A"]), ew.parse_args([*tier, "B"])
     assert a.label.startswith("lm_eval_lab_team5-") and a.label != b.label and a.out_dir != b.out_dir
-    assert a.slot_lock == b.slot_lock  # one GPU slot for both tiers
     with pytest.raises(SystemExit):
-        ew.parse_args(["--run-dir", str(run_dir), "--label", "tier a"])
+        ew.parse_args(["--run-dir", str(run_dir), *slot(tmp_path), "--label", "tier a"])
 
 
 def test_state_of_another_label_is_refused(tmp_path, scorer):
@@ -499,6 +504,14 @@ def test_missing_run_dir_is_fatal(tmp_path):
     assert e.value.code == ew.EXIT_FATAL
 
 
+def test_the_slot_lock_is_required(tmp_path, capsys):
+    # No default path: the watchers and rollout_scorer.py on one GPU must all be given the same lock (E6)
+    run_dir = make_run(tmp_path, [(100, 1, True)])
+    with pytest.raises(SystemExit) as e:
+        ew.parse_args(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / "out"), "--once"])
+    assert e.value.code == 2 and "--slot-lock" in capsys.readouterr().err
+
+
 # ---- time per checkpoint, the GPU slot, the scorer process ----------------------------------------------------------
 
 def test_time_per_checkpoint_and_lag_are_kept(tmp_path, scorer, capsys):
@@ -512,14 +525,14 @@ def test_time_per_checkpoint_and_lag_are_kept(tmp_path, scorer, capsys):
 def test_slot_is_released_after_each_checkpoint(tmp_path, scorer):
     run_dir = make_run(tmp_path, [(100, 1, True), (200, 1, True)])
     assert run(tmp_path, run_dir, "--no-load") == ew.EXIT_OK
-    lock = ew.FileLock(tmp_path / "gpu_slot.lock")  # the default: next to the out folder
+    lock = ew.FileLock(tmp_path / "gpu_slot.lock")  # the path run() passes
     assert lock.try_acquire()
     lock.release()
 
 
 def test_a_held_slot_waits_and_a_stop_ends_the_wait(tmp_path, scorer):
     run_dir = make_run(tmp_path, [(100, 1, True)])
-    a = ew.parse_args(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / "out"), "--once"])
+    a = ew.parse_args(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / "out"), *slot(tmp_path), "--once"])
     stop = threading.Event()
     w = ew.Watcher(a, stop)
     other = ew.FileLock(a.slot_lock)  # the other tier's watcher is scoring
@@ -534,18 +547,19 @@ def test_a_held_slot_waits_and_a_stop_ends_the_wait(tmp_path, scorer):
 
 def test_until_final_ends_the_watch_after_the_last_commit(tmp_path, scorer):
     run_dir = make_run(tmp_path, [(100, 1, True), (200, 1, True), (300, 1, True)], final=True)
-    code = ew.main(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / "out"), "--no-load", "--until-final",
-                    "--interval", "0.01"])
+    code = ew.main(["--run-dir", str(run_dir), "--out-dir", str(tmp_path / "out"), *slot(tmp_path), "--no-load",
+                    "--until-final", "--interval", "0.01"])
     assert code == ew.EXIT_OK and scorer.steps == [100, 200, 300]
 
 
 def test_until_final_waits_while_the_run_goes_on_or_work_is_left(tmp_path, scorer):
-    a = ew.parse_args(["--run-dir", str(make_run(tmp_path, [(100, 1, True)])), "--out-dir", str(tmp_path / "o1")])
+    a = ew.parse_args(["--run-dir", str(make_run(tmp_path, [(100, 1, True)])), "--out-dir", str(tmp_path / "o1"),
+                       *slot(tmp_path)])
     w = ew.Watcher(a, threading.Event())
     w.poll()
     assert not w.run_ended()                    # no final commit yet: keep watching
     b = ew.parse_args(["--run-dir", str(make_run(tmp_path / "r2", [(100, 1, True)], final=True)),
-                       "--out-dir", str(tmp_path / "o2"), "--no-load"])
+                       "--out-dir", str(tmp_path / "o2"), *slot(tmp_path), "--no-load"])
     w = ew.Watcher(b, threading.Event())
     w.read_commits()
     assert not w.run_ended()                    # final commit seen, but not scored yet
@@ -729,6 +743,80 @@ def test_a_file_is_not_kept_when_the_scorer_command_changed(tmp_path, monkeypatc
     assert fake.steps == [100]
 
 
+def scorer_inputs(tmp_path) -> dict[str, Path]:
+    """The files and folders a real scorer command names, with small contents."""
+    table, bare, cache = tmp_path / "table", tmp_path / "bare_table", tmp_path / "hf"
+    for folder in (table, bare, cache):
+        folder.mkdir()
+    paths = {"tokenizer": tmp_path / "tokenizer.json", "duplicate_rows": tmp_path / "duplicate_rows.tsv",
+             "listing": table / "byte_table.sha256", "table_bytes": bare / "byte_table_bytes.bin",
+             "cache": cache / "dataset.arrow"}
+    for path in paths.values():
+        path.write_bytes(b"first")
+    return paths
+
+
+def scorer_args_for(paths, joined) -> tuple[str, ...]:
+    """Scorer arguments that name every path of scorer_inputs; joined: the tokenizer as --flag=path, last."""
+    tokenizer = [f"--tokenizer={paths['tokenizer']}"] if joined else ["--tokenizer", str(paths["tokenizer"])]
+    return ("--label", "t", "--", "--byte-table", str(paths["listing"].parent), "--other-table",
+            str(paths["table_bytes"].parent), "--duplicate-rows", str(paths["duplicate_rows"]),
+            "--hf-home", str(paths["cache"].parent), *tokenizer)
+
+
+@pytest.mark.parametrize("joined", [False, True], ids=["flag path", "flag=path"])
+@pytest.mark.parametrize("changed", ["tokenizer", "duplicate_rows", "listing", "table_bytes"])
+def test_a_file_is_not_kept_when_a_file_the_command_names_changed(tmp_path, monkeypatch, changed, joined):
+    """The same command, but the tokenizer, a byte table folder (with or without its byte_table.sha256) or the
+    duplicate rows changed at the same path: the result came from the old file and is scored again."""
+    run_dir, paths = make_run(tmp_path, [(100, 1, True)]), scorer_inputs(tmp_path)
+    extra = scorer_args_for(paths, joined)
+    fake = killed_while_scoring(tmp_path, monkeypatch, run_dir, good_doc(run_dir), extra=extra)
+    paths[changed].write_bytes(b"other")
+    assert run(tmp_path, run_dir, "--no-load", *extra) == ew.EXIT_OK
+    assert fake.steps == [100] and "reused" not in state(tmp_path)["main/step_00000100-e1"]
+
+
+@pytest.mark.parametrize("changed", [None, "cache"])
+def test_a_file_is_kept_when_the_files_the_command_names_did_not_change(tmp_path, monkeypatch, changed):
+    """Files written again with the same bytes are the same files. A folder that is not a byte table (the Hugging Face
+    cache) is not read: a new file there does not cost a second scoring."""
+    run_dir, paths = make_run(tmp_path, [(100, 1, True)]), scorer_inputs(tmp_path)
+    extra = scorer_args_for(paths, False)
+    fake = killed_while_scoring(tmp_path, monkeypatch, run_dir, good_doc(run_dir), extra=extra)
+    for name, path in paths.items():
+        path.write_bytes(b"other" if name == changed else b"first")
+    assert run(tmp_path, run_dir, "--no-load", *extra) == ew.EXIT_OK
+    assert fake.steps == [] and state(tmp_path)["main/step_00000100-e1"]["reused"] is True
+
+
+def test_only_the_files_named_in_the_scorer_arguments_are_hashed(tmp_path, monkeypatch):
+    """A flag alone or an empty value is not the current folder, and a plain value is not a file."""
+    monkeypatch.chdir(tmp_path)
+    Path("byte_table_bytes.bin").write_bytes(b"in the current folder")
+    Path("tokenizer.json").write_bytes(b"first")
+    assert ew.named_files(["--offline", "--tier", "A", "--limit", "2", "--hf-home=", ""]) == []
+    assert ew.named_files(["--offline", "--tokenizer", "tokenizer.json"]) == [
+        f"tokenizer.json {hashlib.sha256(b'first').hexdigest()}"]
+
+
+def test_a_named_file_that_cannot_be_read_does_not_stop_the_watcher(tmp_path, scorer, monkeypatch):
+    """The scorer reports a file it cannot read; the watcher goes on and gives the slot back."""
+    run_dir, paths = make_run(tmp_path, [(100, 1, True)]), scorer_inputs(tmp_path)
+    real = ew.sha256_file
+
+    def sha256_file(path):
+        if path == paths["tokenizer"]:
+            raise PermissionError(13, "Permission denied")
+        return real(path)
+    monkeypatch.setattr(ew, "sha256_file", sha256_file)
+    assert run(tmp_path, run_dir, "--no-load", *scorer_args_for(paths, False)) == ew.EXIT_OK
+    assert scorer.steps == [100]
+    lock = ew.FileLock(tmp_path / "gpu_slot.lock")
+    assert lock.try_acquire()
+    lock.release()
+
+
 def test_a_stop_while_scoring_keeps_the_mark_and_the_next_start_finishes(tmp_path, monkeypatch):
     """SIGTERM while the scorer runs: exit 75, and the next start keeps the result if the scorer had written it."""
     run_dir = make_run(tmp_path, [(100, 1, True)])
@@ -810,7 +898,7 @@ def make_team5_run(root: Path, status="COMPLETED", steps=1221, checkpoint=True, 
 
 
 def run5(tmp_path, run_dir, *extra, out="out"):
-    return ew.main(["--team5-run", str(run_dir), "--out-dir", str(tmp_path / out), "--once", *extra])
+    return ew.main(["--team5-run", str(run_dir), "--out-dir", str(tmp_path / out), *slot(tmp_path), "--once", *extra])
 
 
 def test_team5_run_scores_its_one_checkpoint_and_loads_it(tmp_path, scorer, monkeypatch):
@@ -834,7 +922,8 @@ def test_team5_run_waits_until_summary_is_written(tmp_path, scorer):
 
 def test_team5_run_ends_by_itself_without_once(tmp_path, scorer):
     run_dir = make_team5_run(tmp_path)
-    code = ew.main(["--team5-run", str(run_dir), "--out-dir", str(tmp_path / "out"), "--no-load", "--interval", "0.05"])
+    code = ew.main(["--team5-run", str(run_dir), "--out-dir", str(tmp_path / "out"), *slot(tmp_path), "--no-load",
+                    "--interval", "0.05"])
     assert code == ew.EXIT_OK and scorer.steps == ["team5"]  # --team5-run implies --until-final
 
 

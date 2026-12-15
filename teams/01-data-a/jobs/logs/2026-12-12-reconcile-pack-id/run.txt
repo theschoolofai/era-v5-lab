@@ -1,0 +1,23 @@
+..........                                                               [100%]
+============================== slowest durations ===============================
+0.49s setup    teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_names_the_applied_drop_list_in_every_part_manifest
+0.14s setup    teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_refuses_parts_that_do_not_match_the_global_job
+0.12s setup    teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_refuses_a_drop_list_row_whose_pack_id_is_not_the_pack_of_its_part
+0.12s setup    teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_cli_exits_1_on_a_mismatch_and_writes_its_report
+0.12s setup    teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_refuses_a_part_manifest_that_names_another_drop_list
+0.12s setup    teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_refuses_a_drop_list_its_summary_does_not_name
+0.11s setup    teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_reports_what_the_global_dedup_is_not_sure_of_and_unreadable_files
+0.11s setup    teams/01-data-a/shards/tests/test_streaming_provenance.py::test_the_part_manifest_and_the_reconcile_say_overlap_is_deferred
+0.11s setup    teams/01-data-a/shards/tests/test_streaming_provenance.py::test_the_reconcile_refuses_a_part_manifest_without_signatures
+0.11s setup    teams/01-data-a/shards/tests/test_streaming_provenance.py::test_the_reconcile_needs_the_parts_summary_status
+0.02s call     teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_names_the_applied_drop_list_in_every_part_manifest
+0.01s call     teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_reports_what_the_global_dedup_is_not_sure_of_and_unreadable_files
+0.01s call     teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_cli_exits_1_on_a_mismatch_and_writes_its_report
+0.01s call     teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_refuses_a_part_manifest_that_names_another_drop_list
+0.01s call     teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_refuses_parts_that_do_not_match_the_global_job
+0.01s call     teams/01-data-a/shards/tests/test_streaming_provenance.py::test_the_part_manifest_and_the_reconcile_say_overlap_is_deferred
+0.01s call     teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_refuses_a_drop_list_row_whose_pack_id_is_not_the_pack_of_its_part
+0.01s call     teams/01-data-a/shards/tests/test_streaming_provenance.py::test_reconcile_refuses_a_drop_list_its_summary_does_not_name
+
+(12 durations < 0.005s hidden.  Use -vv to show these durations.)
+10 passed, 83 deselected in 3.17s

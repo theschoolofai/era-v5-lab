@@ -69,11 +69,11 @@ class Retok:
         self.tok.no_padding()
         self.tok.no_truncation()
         with np.load(table, allow_pickle=False) as z:
-            self.rows, self.lengths = z["bytes"].copy(), z["lengths"].copy()
+            self.table, self.lengths = z["bytes"].copy(), z["lengths"].copy()   # not self.rows: that name is the batched method below
 
     def row(self, r: dict) -> tuple[dict | None, str]:
         enc = self.tok.encode(r["text"], add_special_tokens=False)
-        raw = b"".join(self.rows[i, : int(self.lengths[i])].tobytes() for i in enc.ids)
+        raw = b"".join(self.table[i, : int(self.lengths[i])].tobytes() for i in enc.ids)
         if raw != r["text"].encode("utf-8"):
             return None, "no_exact_roundtrip"
         mask = self.convert.token_mask([tuple(s) for s in r["train_spans"]], enc.offsets)

@@ -1236,6 +1236,210 @@
    "args": {
     "hub_id": "HuggingFaceFW/fineweb-2"
    }
+  },
+  "code-cpp": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "bigcode/starcoderdata",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "cpp/train-00000-of-00048.parquet",
+    "bytes": 347801355,
+    "files_in_pack": 48,
+    "columns": [
+     "max_stars_repo_path:str",
+     "max_stars_repo_name:str",
+     "max_stars_count:int",
+     "id:str",
+     "content:str"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "code-go": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "bigcode/starcoderdata",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "go/train-00000-of-00024.parquet",
+    "bytes": 339259435,
+    "files_in_pack": 24,
+    "columns": [
+     "max_stars_repo_path:str",
+     "max_stars_repo_name:str",
+     "max_stars_count:int",
+     "id:str",
+     "content:str"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "code-java": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "bigcode/starcoderdata",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "java/train-00000-of-00087.parquet",
+    "bytes": 349409487,
+    "files_in_pack": 87,
+    "columns": [
+     "max_stars_repo_path:str",
+     "max_stars_repo_name:str",
+     "max_stars_count:int",
+     "id:str",
+     "content:str"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "code-js-ts": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "bigcode/starcoderdata",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "javascript/train-00000-of-00065.parquet",
+    "bytes": 390296507,
+    "files_in_pack": 92,
+    "columns": [
+     "max_stars_repo_path:str",
+     "max_stars_repo_name:str",
+     "max_stars_count:int",
+     "id:str",
+     "content:str"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "code-python": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "bigcode/starcoderdata",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "python/train-00000-of-00059.parquet",
+    "bytes": 399133539,
+    "files_in_pack": 59,
+    "columns": [
+     "max_stars_repo_path:str",
+     "max_stars_repo_name:str",
+     "max_stars_count:int",
+     "id:str",
+     "content:str"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "code-rust": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "bigcode/starcoderdata",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "rust/train-00000-of-00009.parquet",
+    "bytes": 321683889,
+    "files_in_pack": 9,
+    "columns": [
+     "max_stars_repo_path:str",
+     "max_stars_repo_name:str",
+     "max_stars_count:int",
+     "id:str",
+     "content:str"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "en-dclm": {
+   "lane": "english",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "mlfoundations/dclm-baseline-1.0-parquet",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "id",
+    "lang_label": "en",
+    "url_column": "url"
+   },
+   "evidence": {
+    "file": "filtered/OH_eli5_vs_rw_v2_bigram_200k_train/fasttext_openhermes_reddit_eli5_vs_rw_v2_bigram_200k_train/processed_data/global-shard_02_of_10/local-shard_9_of_10/shard_00000017_processed.parquet",
+    "bytes": 251477967,
+    "files_in_pack": 27938,
+    "columns": [
+     "text:str",
+     "url:str",
+     "id:str",
+     "language:str",
+     "language_score:float",
+     "fasttext_score:float"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "sci-finepdfs": {
+   "lane": "science",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/finepdfs",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "id",
+    "lang_label": "en",
+    "url_column": "url"
+   },
+   "evidence": {
+    "file": "data/eng_Latn/train/000_00000.parquet",
+    "bytes": 4833972460,
+    "files_in_pack": 579,
+    "columns": [
+     "text:str",
+     "id:str",
+     "dump:str",
+     "url:str",
+     "date:str",
+     "file_path:str",
+     "offset:int",
+     "token_count:int",
+     "language:str",
+     "page_average_lid:str",
+     "page_average_lid_score:float",
+     "full_doc_lid:str",
+     "full_doc_lid_score:float",
+     "per_page_languages:list"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
   }
  }
 }

@@ -51,6 +51,10 @@ Examples (Git Bash, from a folder next to a lab checkout):
   python val_bpb.py --shards <shards> --byte-table <dictionary>/byte_table --duplicate-rows <dictionary>/docs/duplicate_rows.tsv \\
       --pos-dim <ke_max_pos> --tokenizer <dictionary tokenizer.json> --tokenizer-sha256 <its sha256> ... --out out_dictionary
 
+  # 6. a Team 7 store commit of the main run (#2057): the weights-only file strip_ckpt.py writes, with its record
+  #    <file>.json beside it. The record must show checked, unconverted weights, and the file's sha256 must equal it
+  python val_bpb.py --shards <shards> ... --weights-safetensors <step_N.safetensors> --device cuda ... --out out_commit
+
 Writes <out>/val_bpb.json (every number, with the hashes and settings) and <out>/val_bpb.md (the tables).
 On CUDA it scores under bf16 autocast, as train_week2.py does; on CPU in float32.
 """
@@ -82,6 +86,8 @@ LIMIT_ALL, LIMIT_GROUP = 0.001, 0.002  # reference check: pooled and per group (
 GROUPS = (("three-group mean", "val/three_group_bpb"), ("english", "val/groups/english_bpb"),
           ("code", "val/groups/code_bpb"), ("indic mean", "val/groups/indic_mean_bpb"))
 HARNESS05 = "teams/05-architecture/harness"
+STRIP_SCHEMA = "strip_v1"  # the record harness_lab/strip_ckpt.py writes beside its weights-only file
+STRIP_CHECKED = ("files", "fingerprints")  # strip_ckpt.py --verify values that checked the weights against the commit
 
 
 def sha256_file(path: Path) -> str:
@@ -90,6 +96,36 @@ def sha256_file(path: Path) -> str:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def check_strip(path: Path) -> dict:
+    """The record of a weights-only file of a Team 7 store commit (#2057), checked as run_lab_ckpt.py --weights checks it.
+
+    strip_ckpt.py writes the file and then its record, <file>.json. Refused: a file without a record (an unfinished strip,
+    or not a strip), a strip whose weights were not checked against the commit (--verify none), a strip whose floats were
+    converted (not the saved weights), and a file whose sha256 is not the record's. Returns the record."""
+    record = path.with_name(path.name + ".json")
+    if not path.is_file():
+        sys.exit(f"{path} not found")
+    if not record.is_file():
+        sys.exit(f"{record} not found: strip_ckpt.py writes it last, so the strip did not finish, or the file is not a strip")
+    try:
+        rec = json.loads(record.read_text(encoding="utf-8"))
+    except ValueError as e:
+        sys.exit(f"{record} is not valid JSON: {e}")
+    schema = rec.get("schema") if isinstance(rec, dict) else None
+    if schema != STRIP_SCHEMA:
+        sys.exit(f"{record}: schema {schema!r}, expected {STRIP_SCHEMA}")
+    if rec.get("verify") not in STRIP_CHECKED:
+        sys.exit(f"{path}: made with --verify {rec.get('verify')}, so its weights were not checked against the commit; "
+                 "strip again with --verify auto, files or fingerprints")
+    if rec.get("converted", 1):
+        sys.exit(f"{path}: {rec.get('converted', 'some')} tensor(s) converted to {rec.get('dtype')}, so these are not the "
+                 "saved weights; score a strip in the saved dtype (strip_ckpt.py --dtype saved)")
+    got = sha256_file(path)
+    if got != rec.get("weights_sha256"):
+        sys.exit(f"{path}: sha256 {got[:16]}, its record says {str(rec.get('weights_sha256'))[:16]}; not scored")
+    return rec
 
 
 def shown(path, repo: Path) -> str | None:
@@ -172,14 +208,27 @@ def build_model(t5: Team5, m: dict, art, a):
     torch.manual_seed(0)
     model = t5.LanguageModel(m, art.bytes, art.lengths)
     weights = {"random_init": bool(a.random_init)}
+    strip = getattr(a, "weights_safetensors", None)
+    source = a.checkpoint or strip
     if a.checkpoint:
         state = torch.load(a.checkpoint, map_location="cpu", weights_only=False, mmap=True)
         model.load_state_dict(state["model"], strict=True)
         del state
+        weights["checkpoint"] = shown(a.checkpoint, a.repo)
+    elif strip:
+        from safetensors.torch import load_file
+
+        rec = check_strip(strip)
+        state = load_file(str(strip))  # mapped on CPU: file-backed pages, not a second copy; the device gets the model
+        model.load_state_dict(state, strict=True)
+        del state
+        weights.update(weights_safetensors=shown(strip, a.repo), weights_file_sha256=rec["weights_sha256"],
+                       model_revision=rec.get("model_revision"), step=rec.get("step"))
+    if source:
         got = t5.model_hash(model)
-        weights.update(checkpoint=shown(a.checkpoint, a.repo), weights_sha256=got)
+        weights["weights_sha256"] = got
         if a.weights_sha256 and got != a.weights_sha256:
-            sys.exit(f"{a.checkpoint}: weights hash {got[:16]} differs from --weights-sha256 {a.weights_sha256[:16]}; "
+            sys.exit(f"{source}: weights hash {got[:16]} differs from --weights-sha256 {a.weights_sha256[:16]}; "
                      "not scored")
         weights["weights_sha256_checked"] = bool(a.weights_sha256)
     model.to(a.device)
@@ -478,8 +527,9 @@ def run_shards(t5, model, art, a, seq_len, amp) -> dict:
     if not shards:
         sys.exit(f"no {a.split} shard manifests under {a.shards}")
     try:
-        profile, profile_source = shard_contract.resolve_profile(art, a.dictionary_sha256, a.encoder_sha256, eval_profile=a.eval_profile, checkpoint=a.checkpoint,
-                                                                 fixture=a.allow_flat_shards, legacy=a.legacy_eval_profile)
+        profile, profile_source = shard_contract.resolve_profile(art, a.dictionary_sha256, a.encoder_sha256, eval_profile=a.eval_profile, checkpoint=a.checkpoint or a.weights_safetensors,
+                                                                 fixture=a.allow_flat_shards, legacy=a.legacy_eval_profile,
+                                                                 shard_tokenizer_sha=a.shard_tokenizer_sha256)
     except shard_contract.ShardContractError as e:
         sys.exit(f"shard set refused: {e}")
     a.shard_catalog = {**catalog.identity(), "profile": profile.identity(), "profile_source": profile_source}
@@ -663,6 +713,10 @@ def parse(argv=None):
     ap.add_argument("--legacy-eval-profile", action="store_true", help="--shards: a historical checkpoint with no eval profile: score without the checkpoint link (recorded as legacy-unbound)")
     ap.add_argument("--dictionary-sha256", help="--shards: the run's dictionary sha256 (required when the shards carry one)")
     ap.add_argument("--encoder-sha256", help="--shards: the run's encoder binary sha256")
+    ap.add_argument("--shard-tokenizer-sha256", help="--shards, dictionary shards only: the tokenizer_sha256 their manifests record, "
+                    "when it is not --tokenizer's. Team 1's writer records the dictionary's tokenizer_p1536.json there, and "
+                    "--tokenizer is the dictionary's tokenizer.json, so real indic3 shards need it; no default. With --eval-profile "
+                    "the profile's shard_tokenizer_sha256 is used: leave it out or give the same value")
     ap.add_argument("--split", default="validation", help="--shards: the manifests' split to score (default validation)")
     ap.add_argument("--repo", type=Path, help="your era-v5-lab checkout (Team 5's harness, byte table, pack table)")
     ap.add_argument("--model-config", type=Path, required=True, help="the run's manifest.json (its config.model)")
@@ -678,6 +732,9 @@ def parse(argv=None):
     ap.add_argument("--pack-table", type=Path, help=f"default: <repo>/{PACK_TABLE}")
     w = ap.add_mutually_exclusive_group(required=True)
     w.add_argument("--checkpoint", type=Path, help="train_week2.py checkpoint.pt (state['model'] is loaded strictly)")
+    w.add_argument("--weights-safetensors", type=Path, help="a weights-only file of a Team 7 store commit, as "
+                   "harness_lab/strip_ckpt.py writes it, with its record <file>.json beside it (#2057): the record is "
+                   "checked, then the tensors are loaded strictly. An --eval-profile for it is pinned on this file")
     w.add_argument("--random-init", action="store_true", help="random weights: a plumbing test only")
     ap.add_argument("--weights-sha256", help="expected weights hash (summary.json final_model_sha256)")
     ap.add_argument("--device", default="cpu")

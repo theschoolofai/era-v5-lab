@@ -1,0 +1,17 @@
+{
+ "schema": "part-claim-v1",
+ "part": "train/ind-hi-fw2/part-000_00000.parquet",
+ "sha256": "5b914492485ff54015c179b79d8e3e6f182a4cb1c0671702434bc00262b8785c",
+ "bytes": 7625984557,
+ "rows": 2910000,
+ "hub_id": "HuggingFaceFW/fineweb-2",
+ "revision": "af9c13333eb981300149d5ca60a8e9d659b276b9",
+ "source_rows": 2910000,
+ "filtered_rows": 0,
+ "repeated_rows": 0,
+ "settings": {
+  "converter": "hub_to_part_v1",
+  "hub_path": "data/hin_Deva/train/000_00000.parquet",
+  "row_groups": null
+ }
+}

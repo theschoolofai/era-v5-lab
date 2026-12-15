@@ -392,6 +392,65 @@ def test_worker_done_is_not_paged_and_worker_back_rearms():
     assert [h["worker"] for h in m.check(T0 + 1300)] == ["w0"]
 
 
+def worker_rec(worker, t, event="worker.alive"):
+    return {"schema": "v5-event/1", "time": iso(t), "event": event, "worker": worker}
+
+
+def test_worker_restarted_after_done_is_watched_again():
+    # Team 2 reuses worker ids (--worker-id, <work>/.worker-id): a run that stopped idle can start again as w0.
+    m = WorkerSilenceMonitor(silent_s=600)
+    m.observe(worker_rec("w0", T0))
+    m.observe(worker_rec("w0", T0 + 100, "worker.done"))
+    assert m.check(T0 + 100) == []
+    m.observe(worker_rec("w0", T0 + 200))           # the same id, a new run
+    assert m.check(T0 + 799) == []
+    hits = m.check(T0 + 2000)
+    assert [(h["worker"], h["value"]) for h in hits] == [("w0", 1800.0)]
+
+
+def test_worker_restarted_after_stopped_is_watched_again():
+    m = WorkerSilenceMonitor(silent_s=600)
+    m.observe(worker_rec("w0", T0, "worker.stopped"))
+    m.observe(worker_rec("w0", T0 + 50))
+    assert [h["worker"] for h in m.check(T0 + 650)] == ["w0"]
+
+
+def test_an_older_end_read_after_a_newer_alive_does_not_end_the_worker():
+    # The watcher reads files in name order, not time order: the old run's worker.done can come in after the new
+    # run's worker.alive. Times decide, not the order the lines are read in.
+    m = WorkerSilenceMonitor(silent_s=600)
+    m.observe(worker_rec("w0", T0 + 200))
+    m.observe(worker_rec("w0", T0 + 100, "worker.done"))
+    assert [h["worker"] for h in m.check(T0 + 800)] == ["w0"]
+
+
+def test_an_end_at_the_same_time_as_alive_ends_the_worker():
+    # A short run can write worker.alive and worker.done in the same millisecond: it ended, so no page.
+    m = WorkerSilenceMonitor(silent_s=600)
+    m.observe(worker_rec("w0", T0 + 100))
+    m.observe(worker_rec("w0", T0 + 100, "worker.done"))
+    assert m.check(T0 + 10_000) == []
+    m2 = WorkerSilenceMonitor(silent_s=600)
+    m2.observe(worker_rec("w0", T0 + 100, "worker.done"))
+    m2.observe(worker_rec("w0", T0 + 100))
+    assert m2.check(T0 + 10_000) == []
+
+
+def test_watcher_pages_a_restarted_worker_whose_new_file_sorts_first(run):
+    # One file per process, <host>-<pid>.jsonl. pid 999 ran first; the restart got pid 1234, whose file name sorts
+    # first, so one poll reads the new alive before the old done.
+    _, events = run
+    for name, t, ev in (("host-x-999", T0, "worker.alive"), ("host-x-999", T0 + 100, "worker.done"),
+                        ("host-x-1234", T0 + 200, "worker.alive")):
+        with open(events / f"{name}.jsonl", "a") as f:
+            f.write(json.dumps({"schema": "v5-event/1", "time": iso(t), "host": "host-x", "event": ev,
+                                "worker": "w0"}) + "\n")
+    w = Watcher(events=events)
+    assert w.poll(T0 + 799) == []
+    hits = w.poll(T0 + 800)
+    assert [(h["rule"], h["worker"]) for h in hits] == [("worker_no_event", "w0")]
+
+
 def test_worker_lines_do_not_count_as_nodes(run):
     _, events = run
     for t in range(0, 601, 60):

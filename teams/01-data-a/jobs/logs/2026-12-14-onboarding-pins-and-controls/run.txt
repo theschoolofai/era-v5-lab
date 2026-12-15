@@ -1,0 +1,10 @@
+# Python 3.13.18, pytest 9.1.1, jsonschema 4.26.0 (the folder's requirements.txt asks for it), a local machine, CPU.
+# From teams/01-data-a, on this change: the 7 test files that fail on main, are new, or were edited
+python3 -B -m pytest -p no:cacheprovider -q -rfE onboarding/tests/{test_b2_job_handoff,test_cleaning_decisions,test_integration_proposal,test_privacy_experiments,test_production_conversion,test_synthetic_handoff,test_pins_and_controls_follow_sources}.py
+
+........................................................................ [ 92%]
+......                                                                   [100%]
+78 passed in 26.17s
+real 26.33
+user 20.92
+sys 7.19

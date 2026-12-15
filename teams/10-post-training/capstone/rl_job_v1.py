@@ -559,6 +559,10 @@ def write_train_config(a, out: Path, init_state: Path | None, init_sha: str | No
     heldout_max_new = getattr(a, "heldout_max_new", a.max_new)
     if heldout_max_new < a.max_new:
         cfg["train"]["heldout_max_new"] = heldout_max_new
+    if getattr(a, "optimizer", "adamw") != "adamw":  # default adamw writes no key, so a default config is unchanged (#1885)
+        cfg["train"]["optimizer"] = a.optimizer
+        if getattr(a, "muon_lr", None) is not None:
+            cfg["train"]["muon_lr"] = float(a.muon_lr)
     p = out / "rl_config.yaml"
     p.write_text(yaml.safe_dump(cfg, sort_keys=False))
     return p
@@ -640,11 +644,25 @@ def keep_final_weights(a, out: Path, init_state, step: int, model=None) -> dict:
     return {**info, "trainable_tensors": len(trainable), "trainable_dtype": "bfloat16"}
 
 
+def seal_identity(a, out: Path, cfg: dict) -> dict | None:
+    """V10-PT-003: the selected run's identity, sealed before the trainer is dispatched, from the configuration the trainer will read (its adapter
+    configuration, task file, cohort ids, checkpoint) and the native protocol the trainer encodes with. None when the run is not on the native route."""
+    block = adapter_native(a) if getattr(a, "native_config", None) else None   # a delivered run without it was refused in pins()
+    if block is None:
+        return None
+    from native_protocol import NativeProtocol  # noqa: PLC0415
+    import native_profile as npf  # noqa: PLC0415
+    nat = NativeProtocol.from_config(block, Path("/"))
+    ids = read_ids(out / "train_ids.txt") + read_ids(out / "heldout_ids.txt")
+    return npf.seal_run_identity(out, cfg, nat.pins, prompt_lengths(a.tokenizer, a.rl_tasks, ids, native=nat))
+
+
 def rl_step(a, out: Path, init_state, init_sha, deadline_unix, screen_n) -> dict:
     cfg_path = write_train_config(a, out, init_state, init_sha, deadline_unix, screen_n)
     import yaml  # noqa: PLC0415
     import train  # noqa: PLC0415  (rl-loop/train.py, unchanged)
     cfg = yaml.safe_load(cfg_path.read_text())
+    seal_identity(a, out, cfg)      # before any measured work: the profile collector verifies this record and never makes one
     by_id = {}
     for line in a.rl_tasks.read_text(encoding="utf-8").splitlines():
         if line.strip():
@@ -798,7 +816,8 @@ def run(a, out: Path) -> int:
     wall = round(time.monotonic() - start, 3)
     f = Path(out) / "summary.json"
     summary = json.loads(f.read_text()) if f.is_file() else {}
-    f.write_text(json.dumps({**summary, "outer_wall_seconds": wall}, indent=1))
+    import native_profile as npf  # noqa: PLC0415
+    f.write_text(json.dumps({**summary, **npf.completion_binding(out), "outer_wall_seconds": wall}, indent=1))   # V10-PT-003: the completion record names the sealed identity
     return rc
 
 
@@ -917,6 +936,9 @@ def parse_args(argv=None):
     ap.add_argument("--max-tokens", type=int, default=2048)
     ap.add_argument("--updates", type=int, default=MAX_UPDATES, help=f"optimizer updates, at most {MAX_UPDATES}")
     ap.add_argument("--lr", type=float, default=1e-5)
+    ap.add_argument("--optimizer", choices=("adamw", "hybrid_muon"), default="adamw",
+                    help="rl-loop/train.py optimizer: adamw (default) or hybrid_muon (main run on MoE, #1885)")
+    ap.add_argument("--muon-lr", type=float, default=None, help="hybrid_muon only: Muon peak lr (set it; see MuonLRScaleWarning)")
     ap.add_argument("--k", type=int, default=8)
     ap.add_argument("--prompts-per-step", type=int, default=16, help="min(16, cohort size): the trainer slices the cohort")
     ap.add_argument("--max-new", type=int, default=1536)

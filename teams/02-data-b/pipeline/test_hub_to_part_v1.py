@@ -44,18 +44,17 @@ class HubToPart(unittest.TestCase):
         part = self.tmp / "out" / "train" / "ind-sa-fw2" / "part-000_00000.parquet"
         self.assertEqual(claim, {"schema": "part-claim-v1", "part": "train/ind-sa-fw2/part-000_00000.parquet",
                                  "sha256": hashlib.sha256(part.read_bytes()).hexdigest(), "bytes": part.stat().st_size,
-                                 "rows": 3, "hub_id": "HuggingFaceFW/fineweb-2", "revision": None, "source_rows": 3,
-                                 "filtered_rows": 0, "repeated_rows": 0,
+                                 "rows": 2, "hub_id": "HuggingFaceFW/fineweb-2", "revision": None, "source_rows": 3,
+                                 "filtered_rows": 0, "repeated_rows": 1,
                                  "settings": {"converter": "hub_to_part_v1", "hub_path": "data/san_Deva/train/000_00000.parquet", "row_groups": None}})
         t = pq.read_table(part)
         self.assertEqual(t.column_names, hp.COLUMNS)
         rows = t.to_pylist()
-        self.assertEqual([r["text"] for r in rows], TEXTS)  # same order, joiners kept, nothing dropped
+        self.assertEqual([r["text"] for r in rows], TEXTS[:2])  # same order, joiners kept; the repeated text once
         self.assertEqual(rows[0]["doc_id"], hashlib.sha256(TEXTS[0].encode()).hexdigest()[:16])
-        self.assertEqual(rows[0]["doc_id"], rows[2]["doc_id"])  # the same text: dedup's job, not this stage's
         self.assertEqual({(r["pack_id"], r["source"], r["lang_label"]) for r in rows},
                          {("ind-sa-fw2", "HuggingFaceFW/fineweb-2 | san_Deva", "san_Deva")})
-        self.assertEqual([r["url"] for r in rows], ["u1", None, "u3"])
+        self.assertEqual([r["url"] for r in rows], ["u1", None])
         self.assertEqual(json.loads(rows[1]["meta"]), {"id": "b", "url": None, "language_score": 0.8,
                                                        "_row": 1, "_part": "data/san_Deva/train/000_00000.parquet"})
 
@@ -63,7 +62,7 @@ class HubToPart(unittest.TestCase):
         shutil.copy(self.tmp / "raw" / "000_00000.parquet", self.tmp / "raw" / "000_00000__rg0003-0007.parquet")
         c = hp.convert(PART + "--rg0003-0007", "HuggingFaceFW/fineweb-2", self.tmp / "raw", self.tmp / "o4")
         self.assertEqual(c["part"], "train/ind-sa-fw2/part-000_00000__rg0003-0007.parquet")   # one dot only: the signature files are named by the file name up to the first dot
-        self.assertEqual(c["rows"], 3)
+        self.assertEqual((c["rows"], c["source_rows"], c["repeated_rows"]), (2, 3, 1))
         meta = json.loads(pq.read_table(self.tmp / "o4" / c["part"]).to_pylist()[0]["meta"])
         self.assertEqual((meta["_part"], meta["_row_groups"]), ("data/san_Deva/train/000_00000.parquet", [3, 7]))
 
@@ -208,7 +207,38 @@ class HubToPart(unittest.TestCase):
         claim = hp.convert(PART, "h", raw, out)  # the next run overwrites the .tmp
         self.assertEqual(sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()),
                          ["claim.json", "train/ind-sa-fw2/part-000_00000.parquet"])
-        self.assertEqual(pq.read_table(out / claim["part"]).column("text").to_pylist(), TEXTS)
+        self.assertEqual(pq.read_table(out / claim["part"]).column("text").to_pylist(), TEXTS[:2])
+
+    def test_a_repeated_text_is_written_once_and_counted(self):
+        # clean_job.py stops on a doc_id it has already seen (doc_id is the hash of the text): a whole FineWeb-2 file
+        # with one text twice lost its part after an hour of cleaning. The first copy is the row; later copies, in the
+        # same batch or a later one, are counted; meta's _row stays the row of the source file.
+        texts = ["x", "y", "x", "z", "y", "x"]
+        pq.write_table(pa.table({"text": texts, "id": [f"id{i}" for i in range(6)], "url": [f"u{i}" for i in range(6)]}),
+                       self.tmp / "raw" / "000_00000.parquet", row_group_size=2)
+        for batch in (1, 4, 1000):
+            with self.subTest(batch_rows=batch), mock.patch.object(hp, "BATCH_ROWS", batch):
+                out = self.tmp / f"rep{batch}"
+                claim = hp.convert(PART, "HuggingFaceFW/fineweb-2", self.tmp / "raw", out)
+                got = pq.read_table(out / claim["part"]).to_pylist()
+                self.assertEqual([r["text"] for r in got], ["x", "y", "z"])
+                self.assertEqual([json.loads(r["meta"])["_row"] for r in got], [0, 1, 3])  # the source rows
+                self.assertEqual([json.loads(r["meta"])["id"] for r in got], ["id0", "id1", "id3"])
+                self.assertEqual(len({r["doc_id"] for r in got}), len(got))  # what clean_job requires
+                self.assertEqual((claim["rows"], claim["source_rows"], claim["repeated_rows"]), (3, 6, 3))
+                self.assertEqual(claim["rows"], pq.ParquetFile(out / claim["part"]).metadata.num_rows)  # clean_job checks it
+
+    def test_a_batch_of_repeats_only_writes_nothing_and_a_sub_part_counts_its_own_rows(self):
+        pq.write_table(pa.table({"text": ["a", "a", "a", "b"]}), self.tmp / "raw" / "000_00000__rg0001-0002.parquet")
+        with mock.patch.object(hp, "BATCH_ROWS", 2):  # the second batch is ["a", "b"]: only "b" is new
+            c = hp.convert(PART + "--rg0001-0002", "h", self.tmp / "raw", self.tmp / "sub")
+        self.assertEqual((c["rows"], c["source_rows"], c["repeated_rows"]), (2, 4, 2))
+        got = pq.read_table(self.tmp / "sub" / c["part"]).to_pylist()
+        self.assertEqual([(r["text"], json.loads(r["meta"])["_row"]) for r in got], [("a", 0), ("b", 3)])
+        with mock.patch.object(hp, "BATCH_ROWS", 1):  # batches 2 and 3 hold only repeats: no empty row group is written
+            c = hp.convert(PART + "--rg0001-0002", "h", self.tmp / "raw", self.tmp / "sub1")
+        layout = pq.ParquetFile(self.tmp / "sub1" / c["part"]).metadata
+        self.assertEqual((layout.num_rows, layout.num_row_groups), (2, 2))
 
 
 if __name__ == "__main__":

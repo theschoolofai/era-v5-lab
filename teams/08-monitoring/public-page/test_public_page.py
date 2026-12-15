@@ -298,6 +298,33 @@ def test_initial_evaluation_removes_all_training_fields_but_preserves_other_step
 
 
 @pytest.mark.skipif(not public._ch_moe_up(), reason='local ClickHouse unavailable')
+def test_initial_evaluation_in_the_g8_file_removes_all_training_fields():
+    # The G8 file (metrics_logger/g5_adapter.py) has validation_loss and validation_bpb in the step-0 record, not
+    # G5's val/... names; the trainer's 0.0 placeholders in that record must go the same way.
+    import uuid
+    run = 'test-public-' + uuid.uuid4().hex[:12]
+    initial = '2026-12-01 00:00:00.000'
+    separate = '2026-12-01 00:00:01.000'
+    rows = [{'run_id': run, 'step': 0, 'rank': 0, 'time': initial, 'name': name, 'value': value}
+            for name, value in [('validation_loss', 3.0), ('validation_bpb', 2.0), ('lr', .001), ('loss_ntp', 0),
+                                ('tokens_per_second', 0), ('perf/step_ms', 0), ('train/scored_tokens', 4)]]
+    rows += [{'run_id': run, 'step': 0, 'rank': 0, 'time': separate, 'name': 'lr', 'value': .00002},
+             {'run_id': run, 'step': 1, 'rank': 0, 'time': separate, 'name': 'lr', 'value': .0000164},
+             {'run_id': run, 'step': 1, 'rank': 0, 'time': separate, 'name': 'loss_ntp', 'value': 3.5}]
+    try:
+        public._ch_moe('INSERT INTO metrics_raw FORMAT JSONEachRow', '\n'.join(map(json.dumps, rows)).encode())
+        sql = exporter.without_initial_training('SELECT name, step, time, value FROM metrics_raw WHERE run_id = {run:String}')
+        sql = sql.replace('{run:String}', "'" + run + "'")
+        got = [json.loads(line) for line in public._ch_moe(sql + ' FORMAT JSONEachRow').splitlines()]
+        assert sorted(row['name'] for row in got) == ['loss_ntp', 'lr', 'lr', 'validation_bpb', 'validation_loss']
+        chart = exporter.chart_query('training_loss', queries.QUERIES['training_loss']).replace('{run:String}', "'" + run + "'")
+        values = [json.loads(line) for line in public._ch_moe(chart + ' FORMAT JSONEachRow').splitlines()]
+        assert [(int(row['step']), float(row['value'])) for row in values] == [(1, 3.5)]
+    finally:
+        public._ch_moe("ALTER TABLE metrics_raw DELETE WHERE run_id = '" + run + "' SETTINGS mutations_sync = 2")
+
+
+@pytest.mark.skipif(not public._ch_moe_up(), reason='local ClickHouse unavailable')
 def test_dryrun_initial_learning_rate_placeholder_is_removed():
     sql = exporter.chart_query('learning_rate', queries.QUERIES['learning_rate']).replace('{run:String}', "'dryrun2-1234'")
     rows = [json.loads(line) for line in public._ch_moe(sql + ' FORMAT JSONEachRow').splitlines()]

@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 import json
 import math
 import os
+import re
 from pathlib import Path
 import sys
 import urllib.error
@@ -51,15 +52,24 @@ def ch_exec(sql: str, data: bytes | None = None, url: str = DEFAULT_CH_URL) -> s
 
 
 def ensure_schema(url: str = DEFAULT_CH_URL) -> None:
-    """Ensure schema_v1.sql is executed."""
-    schema_path = HERE / "schema_v1.sql"
-    if schema_path.exists():
-        text = schema_path.read_text(encoding="utf-8")
+    """Ensure schema_v1.sql and rollups_v1.sql are executed (the rollups so their tables exist to be cleared)."""
+    for path in (HERE / "schema_v1.sql", HERE / "rollups_v1.sql"):
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
         lines = [line for line in text.splitlines() if not line.strip().startswith("--")]
         for stmt in "\n".join(lines).split(";"):
             stmt = stmt.strip()
             if stmt:
                 ch_exec(stmt, url=url)
+
+
+def rollup_tables() -> list[str]:
+    """The `*_agg` tables that rollups_v1.sql fills from metrics_raw (same as load_jsonl.rollup_tables)."""
+    path = HERE / "rollups_v1.sql"
+    if not path.exists():
+        return []
+    return re.findall(r"CREATE TABLE IF NOT EXISTS (\w+_agg)\b", path.read_text(encoding="utf-8"))
 
 
 def _format_utc(dt: datetime) -> str:
@@ -358,6 +368,8 @@ def load_node_logs(
             f"ALTER TABLE metrics_raw DELETE WHERE run_id = '{safe_run}' SETTINGS mutations_sync = 2",
             url=url,
         )
+        for table in rollup_tables():   # a DELETE on metrics_raw does not reach them: clear them too
+            ch_exec(f"ALTER TABLE {table} DELETE WHERE run_id = '{safe_run}' SETTINGS mutations_sync = 2", url=url)
         body_m = ("\n".join(json.dumps(r, separators=(",", ":")) for r in parsed["metrics_raw_rows"]) + "\n").encode("utf-8")
         ch_exec("INSERT INTO metrics_raw FORMAT JSONEachRow", data=body_m, url=url)
 

@@ -689,7 +689,7 @@ def test_converted_parts_pass_the_real_clean_job_through_dispatch(tmp_path, monk
     result = dispatch.run(tmp_path / 'out/bundle', tmp_path / 'out/reports',
                           candidate_cleaner=tmp_path / 'out/proposal/candidate_clean.py',
                           candidate_sha256=proposal['candidate_sha256'])
-    assert result['existing_pack_controls'] == 38
+    assert result['existing_pack_controls'] == len(json.loads((ROOT.parent / 'shards/pack_table.json').read_text())['packs'])
     cleaned = pq.ParquetFile(tmp_path / 'out/bundle/candidate-job' / part['path']).read().to_pylist()
     assert {r['doc_id'] for r in cleaned} == {r['doc_id'] for r in rows}
 

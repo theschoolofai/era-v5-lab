@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 
@@ -16,12 +17,14 @@ SELECT = {"lane": "lane", "language": "language", "packs": "pack_id"}   # always
 MISSING = ("error", "renormalise")
 CONFIG_REQUIRED = {"seed", "shards", "stages", "weights", "byte_table", "packing", "runtime"}
 CONFIG_KEYS = CONFIG_REQUIRED | {"total_batches", "sources_file", "caps", "bounds", "drop_list", "fim"}
-FIM_KEYS = {"rate", "spm_rate", "prefix_id", "suffix_id", "middle_id", "packs", "lanes", "seed"}   # fim: fill-in-the-middle at load time
+FIM_KEYS = {"rate", "spm_rate", "prefix_id", "suffix_id", "middle_id", "packs", "lanes", "seed", "markers_file", "markers_sha256"}   # fim: fill-in-the-middle at load time
 PACKING_KEYS = {"pool", "always_on"}                                   # all required: they set the batches
 ALWAYS_KEYS = {"min_windows", "max_windows", "span_batches", "max_wait_batches"}
 RUNTIME_KEYS = {"snapshot_every", "max_open_shards", "resume_check_batches", "index_cache_dir"}   # no effect on batches
 SHARD_KEYS = {"roots", "split", "tokenizer_sha256", "dictionary_sha256", "eos_id", "bos_id", "pad_id", "verify",
               "missing"}
+SHARD_OPTIONAL = {"shard_list_sha256", "catalog_sha256"}   # pins of the shard set a run expects: the release's shard
+                                     # list (#1928) and its catalog (#1950); the loader refuses any other committed set
 CAP_KEYS = {"max_source_passes", "max_dataset_epochs", "prior_epochs", "allow_change_on_resume", "on_exhausted"}
 ON_EXHAUSTED = ("stop", "redistribute")                # V2-LD-003: stop is the default; redistribute changes the mix and is part of the run identity
 BOUND_KEYS = {"on_violation", "lanes", "always_on"}     # per-batch share bounds; no effect on batches
@@ -139,8 +142,11 @@ def mix_tree(weights: dict, tables: dict, base_dir: Path, missing: str = "error"
     if not isinstance(lanes, dict):
         raise ValueError(f"weights.lanes={lanes!r}: a dict of lane weights")
     lane_w = {}
+    bad = {lane: w for lane, w in lanes.items() if not math.isfinite(float(w)) or float(w) < 0}
+    if bad:                                    # All-CAP row 15a: nan <= 0 is False, so a nan weight made every share nan
+        raise ValueError(f"weights.lanes: {sorted(bad)} must be finite numbers >= 0 (0 leaves the lane out), got {bad}")
     for lane, w in lanes.items():
-        if float(w) <= 0:
+        if float(w) == 0:
             continue
         if lane not in by_lane:
             if any(tables[pk].lane == lane for pk in taken):
@@ -254,6 +260,20 @@ def resolve_path(value, base, what: str) -> Path:
         raise ValueError(f"{what}: relative path {raw!r} in a config given as a dict; use an absolute path or a "
                          "YAML file (its relative paths are relative to the file)")
     return Path(base) / p
+
+
+def index_cache_setting(value) -> tuple:
+    """runtime.index_cache_dir as (value, notes): value None for no cache. The main run's stage config names the
+    launcher's node-local folder, $G6_INDEX_CACHE_DIR (Team 7's mainrun.sbatch, kept across requeues), so a restart
+    does not hash every shard payload again (#1927). Where that variable is not set (tests, proofs, other runs) there
+    is no cache, as with null, and a note says so: the folder is speed only, with no effect on batches. Any other
+    unset variable in a path stays an error (resolve_path)."""
+    if not value:
+        return None, []
+    if "$" in os.path.expandvars(str(value)):
+        return None, [f"runtime.index_cache_dir {value!r}: the variable is not set, so there is no index cache "
+                      "(with verify: full, every start hashes every shard payload again)"]
+    return value, []
 
 
 def load_config(src):

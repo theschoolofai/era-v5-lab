@@ -222,3 +222,79 @@ def test_v8_pk004_the_final_receipt_of_a_failed_role_says_failed_and_binds_args_
     assert rec["args"]["role"] == "cpu-worker" and rec["args"]["qualify"] is True
     assert any("broken entrypoint" in c["detail"] for c in rec["qualification"]["executed"] if not c["ok"])
     assert len(rec["receipt_sha256"]) == 64
+
+
+def test_v9_pk003_a_postponed_annotation_dataclass_entrypoint_loads(monkeypatch, tmp_path):
+    """V9-PK-003: the importer registered no module, so a valid @dataclass under postponed annotations failed with AttributeError on sys.modules."""
+    src = "from __future__ import annotations\nfrom dataclasses import dataclass\n\n@dataclass\nclass Row:\n    a: int\n    b: str = 'x'\n\nROW = Row(1)\n"
+    pf = _role_with(monkeypatch, tmp_path, src)
+    ran = pf.entrypoint_checks("cpu-worker")
+    assert ran[0][1], ran
+
+
+def test_v9_pk003_an_entrypoint_inside_a_package_is_loaded_from_its_package_root(monkeypatch, tmp_path):
+    """The selected loader imports its sibling package (`dataio`) by name. It is loaded by its dotted name from the first directory that is not a package."""
+    top = tmp_path / "proj" / "dataio"
+    (top / "mixture").mkdir(parents=True)
+    (top / "__init__.py").write_text("VALUE = 7\n")
+    (top / "mixture" / "__init__.py").write_text("")
+    (top / "mixture" / "loader.py").write_text("from dataio import VALUE\nfrom . import sibling\nassert VALUE == 7 and sibling.OK\n")
+    (top / "mixture" / "sibling.py").write_text("OK = True\n")
+    entry = top / "mixture" / "loader.py"
+    monkeypatch.setitem(pf.ROLES, "cpu-worker", {"entries": [str(entry)], "artifacts": ()})
+    ran = pf.entrypoint_checks("cpu-worker")
+    assert ran[0][1], ran
+
+
+def test_v9_pk003_the_trainer_role_names_the_learner_as_well_as_the_loader():
+    assert any(e.endswith("train_week2.py") for e in pf.ROLES["trainer"]["entries"])
+    assert any(e.endswith("dataio/mixture/loader.py") for e in pf.ROLES["trainer"]["entries"])
+
+
+def test_the_closure_follows_package_and_relative_imports(monkeypatch, tmp_path):
+    """A repo-local package import (from pkg.mod import x, from pkg import mod) and a relative import inside the package
+    are followed, from the entry's folder as sys.path finds them: their third-party imports reach the role's closure."""
+    teams = tmp_path / "teams"
+    pkg = teams / "05-x" / "harness" / "pkgw"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text("")
+    (pkg / "conf.py").write_text("import yaml\n")
+    (pkg / "arts.py").write_text("from .vocab import V\n")
+    (pkg / "vocab.py").write_text("from tokenizers import Tokenizer\nV = 1\n")
+    (pkg / "tst.py").write_text("import safetensors\n")
+    (teams / "05-x" / "harness" / "entry.py").write_text("from pkgw.conf import X\nfrom pkgw.arts import V\nfrom pkgw import tst\nimport numpy\n")
+    monkeypatch.setattr(pf, "TEAMS", teams)
+    monkeypatch.setitem(pf.ROLES, "trainer", {"entries": ["05-x/harness/entry.py"], "artifacts": ()})
+    pkgs, problems = pf.role_closure("trainer")
+    assert problems == [] and {"yaml", "tokenizers", "safetensors", "numpy"} <= set(pkgs)
+    assert "05-x/harness/pkgw/vocab.py" in pkgs["tokenizers"]           # reached through the relative import
+
+
+def test_the_trainer_closure_reaches_the_harness_package():
+    """The real trainer: train_week2.py imports week2.config (yaml) and week2.artifacts (tokenizers) at module level, so
+    both are in the closure and in requirements-trainer.txt (they were missed while the closure did not follow packages)."""
+    pkgs, problems = pf.role_closure("trainer")
+    assert problems == [] and {"yaml", "tokenizers", "pyarrow"} <= set(pkgs)
+    assert any(p.endswith("dataio/mixture/droplist.py") for p in pkgs["pyarrow"])     # the loader's drop list, via dataio/
+    assert any(p.endswith("harness/week2/config.py") for p in pkgs["yaml"])
+    assert any(p.endswith("harness/week2/artifacts.py") for p in pkgs["tokenizers"])
+    assert {"pyyaml", "tokenizers", "pyarrow"} <= set(pf.requirement_names("trainer"))
+
+
+def test_an_entry_inside_a_package_is_rooted_where_the_launch_roots_it(monkeypatch, tmp_path):
+    """The loader entry (06-performance/dataio/mixture/loader.py) runs from the first folder that is not a package, as
+    ENTRY_IMPORT launches it, so `from dataio.x import y` is found there, not under dataio/mixture/ (Data B lead review of #1892)."""
+    teams = tmp_path / "teams"
+    perf = teams / "06-x"
+    (perf / "dataio" / "mixture").mkdir(parents=True)
+    (perf / "dataio" / "__init__.py").write_text("")
+    (perf / "dataio" / "mixture" / "__init__.py").write_text("")
+    (perf / "dataio" / "helper.py").write_text("def f():\n    import pyarrow\n")          # a function-level import counts
+    (perf / "dataio" / "mixture" / "loader.py").write_text("from dataio.helper import f\nimport numpy\n")
+    monkeypatch.setattr(pf, "TEAMS", teams)
+    monkeypatch.setitem(pf.ROLES, "trainer", {"entries": ["06-x/dataio/mixture/loader.py"], "artifacts": ()})
+    assert pf._entry_roots(perf / "dataio" / "mixture" / "loader.py") == (perf / "dataio" / "mixture", perf)
+    pkgs, problems = pf.role_closure("trainer")
+    assert problems == [] and {"numpy", "pyarrow"} <= set(pkgs)
+    assert "06-x/dataio/helper.py" in pkgs["pyarrow"]
+

@@ -78,7 +78,7 @@ def _contract():
 
 
 def _load_shard_ids(shards_path, art, split="validation", manifest_list=None, allow_flat=False, dictionary_sha=None,
-                    encoder_sha=None, eval_profile=None, checkpoint=None, legacy_profile=False):
+                    encoder_sha=None, eval_profile=None, checkpoint=None, legacy_profile=False, shard_tokenizer_sha=None):
     """Read production-encoded document token ids from Team 1's shard format (same as val_bpb.py --shards).
 
     The manifests come from the committed store or the pinned list (a flat folder only with allow_flat), and each is bound to
@@ -99,7 +99,7 @@ def _load_shard_ids(shards_path, art, split="validation", manifest_list=None, al
         raise SystemExit(f"no {split} shard manifests under {shards_path}")
     try:
         profile, profile_source = sc.resolve_profile(art, dictionary_sha, encoder_sha, eval_profile=eval_profile, checkpoint=checkpoint,
-                                                     fixture=allow_flat, legacy=legacy_profile)
+                                                     fixture=allow_flat, legacy=legacy_profile, shard_tokenizer_sha=shard_tokenizer_sha)
     except sc.ShardContractError as e:
         raise SystemExit(f"shard set refused: {e}")
 
@@ -167,7 +167,8 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
                     config_path=None, tokenizer_path=None, table_path=None, encode=None,
                     duplicate_rows=None, pos_dim=None, ids_path=None, shards_path=None,
                     split="validation", manifest_list=None, allow_flat_shards=False, dictionary_sha256=None,
-                    encoder_sha256=None, heldout_subset=False, positional_fixture=False, eval_profile=None, legacy_eval_profile=False):
+                    encoder_sha256=None, heldout_subset=False, positional_fixture=False, eval_profile=None, legacy_eval_profile=False,
+                    shard_tokenizer_sha256=None):
     """Recompute the held-out bpb from the definition, per slice and pooled.
 
     No Team 5 evaluation code is imported. The slice assignment comes from `sources_path`, the same
@@ -188,7 +189,10 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
     from week2.model import LanguageModel
     from week2.artifacts import Artifacts
 
-    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+    # On the CPU and memory-mapped, as val_bpb.py and run_lab_ckpt.py load it (#2058): the file also holds both
+    # optimizers' state, which is never read here, and loaded whole onto --device a production checkpoint does not fit
+    # next to the model. The model is built on the CPU and moved to --device after its weights are in.
+    ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False, mmap=True)
     state = ckpt["model"] if "model" in ckpt else ckpt.get("state_dict")
     if state is None:
         raise SystemExit(f"checkpoint keys are {sorted(ckpt)}; cannot find the state dict")
@@ -213,14 +217,15 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
                     expected_tokenizer_sha=_sha256(tokenizer_path),
                     expected_vocab=cfg["model"]["vocab_size"],
                     **{k: v for k, v in folder.items() if v is not None})
-    model = LanguageModel(cfg["model"], art.bytes, art.lengths).to(device)
+    model = LanguageModel(cfg["model"], art.bytes, art.lengths)
     model.load_state_dict(state)
-    model.eval()
+    model.to(device).eval()
 
     if shards_path is not None:
         shard_records, _, shard_catalog = _load_shard_ids(
             shards_path, art, split=split, manifest_list=manifest_list, allow_flat=allow_flat_shards,
-            dictionary_sha=dictionary_sha256, encoder_sha=encoder_sha256, eval_profile=eval_profile, checkpoint=ckpt_path, legacy_profile=legacy_eval_profile)
+            dictionary_sha=dictionary_sha256, encoder_sha=encoder_sha256, eval_profile=eval_profile, checkpoint=ckpt_path, legacy_profile=legacy_eval_profile,
+            shard_tokenizer_sha=shard_tokenizer_sha256)
         by_id = {doc_id: (ids, n_raw) for doc_id, ids, n_raw in shard_records}
         if len(by_id) != len(shard_records):
             raise SystemExit(f"{shards_path}: a document id appears twice among the shards; refusing")
@@ -231,12 +236,13 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
             ext = [json.loads(l) for l in Path(heldout_path).read_text(encoding="utf-8").splitlines() if l.strip()]
             if all("id" in d for d in ext):
                 ext_ids = [str(d["id"]) for d in ext]
-                if len(set(ext_ids)) != len(ext_ids):
+                ext_id_set = set(ext_ids)    # V9-PA-003: built once; the ordered ext_ids list stays the order of the scored documents
+                if len(ext_id_set) != len(ext_ids):
                     raise SystemExit(f"{heldout_path}: a held-out id appears twice; refusing")
                 unknown = [i for i in ext_ids if i not in by_id]
                 if unknown:
                     raise SystemExit(f"{heldout_path}: {len(unknown)} held-out id(s) are not in the shards (first: {unknown[0]!r}); refusing")
-                missing = [i for i in by_id if i not in set(ext_ids)]
+                missing = [i for i in by_id if i not in ext_id_set]
                 if missing and not heldout_subset:
                     raise SystemExit(f"{heldout_path}: {len(missing)} shard document(s) are not in the held-out file (first: {missing[0]!r}); "
                                      "pass heldout_subset=True / --heldout-subset to score only the listed ids")
@@ -375,6 +381,10 @@ def main():
     ap.add_argument("--allow-flat-shards", action="store_true",
                     help="with --shards: accept a flat folder of manifests (test packs); recorded as selection=flat")
     ap.add_argument("--dictionary-sha256", default=None, help="with --shards: the run's dictionary sha256")
+    ap.add_argument("--shard-tokenizer-sha256", default=None,
+                    help="with --shards, dictionary shards only: the tokenizer_sha256 their manifests record, when it is not "
+                         "--tokenizer's (Team 1's writer records the dictionary's tokenizer_p1536.json); no default. With --eval-profile "
+                         "the profile's shard_tokenizer_sha256 is used: leave it out or give the same value")
     ap.add_argument("--encoder-sha256", default=None, help="with --shards: the run's encoder binary sha256")
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
@@ -397,7 +407,8 @@ def main():
                            manifest_list=args.manifest_list, allow_flat_shards=args.allow_flat_shards,
                            dictionary_sha256=args.dictionary_sha256, encoder_sha256=args.encoder_sha256,
                            heldout_subset=args.heldout_subset, positional_fixture=args.positional_fixture,
-                           eval_profile=args.eval_profile, legacy_eval_profile=args.legacy_eval_profile)
+                           eval_profile=args.eval_profile, legacy_eval_profile=args.legacy_eval_profile,
+                           shard_tokenizer_sha256=args.shard_tokenizer_sha256)
 
     trainer_bpb = trainer["val/bpb"]
     rel = abs(trainer_bpb - mine["bpb"]) / abs(trainer_bpb)

@@ -1,0 +1,32 @@
+# 14 Dec 2026 17:47:49 IST, 71b69c12 + working tree, Python 3.12.10, torch 2.13.0
+python3 -m pytest -q -p no:cacheprovider -rfEX teams/01-data-a/tests/audit
+........................................................................ [ 31%]
+........................................................................ [ 63%]
+........................................................................ [ 95%]
+.........F                                                               [100%]
+=================================== FAILURES ===================================
+___________________ test_the_real_report_and_the_real_sheet ____________________
+
+    def test_the_real_report_and_the_real_sheet():
+        report = TEAM / "audit" / "code-go_audit_smitasasindran.md"
+        if not report.exists():
+            pytest.skip("the code-go report is not in this tree")
+        cards = mrc.report_cards(report)
+        assert [(c.new_id, c.old_id) for c in cards] == [("DA-A6-004", "DA-A6-001"), ("DA-E4-011", "DA-E4-005")]
+        assert cards[1].packs == ["code-go"] and "code-python" in cards[0].packs
+        sheet = (TEAM / "spec_v1_1" / "sheets" / "specv1_1.md").read_text(encoding="utf-8")
+        after = mrc.swapped_sheet(sheet, cards)
+        diff = "".join(difflib.unified_diff(sheet.splitlines(True), after.splitlines(True), n=3))
+>       assert len(re.findall(r"^@@", diff, re.M)) == 3  # all inside the two cards
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 2 == 3
+E        +  where 2 = len(['@@', '@@'])
+E        +    where ['@@', '@@'] = <function findall at 0x1008c59e0>('^@@', '--- \n+++ \n@@ -918,8 +918,11 @@\n \n HOMO = str.maketrans("аеорсухіјѕАВЕКМНОРСТХІЈЅ", "aeopcyxijsABEKMHOPCTXIJS")\n ...head = _strip_head(t[:end])\n     if head != t[:end]:\n         head = head.lstrip("\\n")\n     new = head + t[end:]\n', re.MULTILINE)
+E        +      where <function findall at 0x1008c59e0> = re.findall
+E        +      and   re.MULTILINE = re.M
+
+teams/01-data-a/tests/audit/test_medicine_replacement_check.py:104: AssertionError
+=========================== short test summary info ============================
+FAILED teams/01-data-a/tests/audit/test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet
+1 failed, 225 passed in 18.55s
+exit 1

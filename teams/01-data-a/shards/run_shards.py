@@ -264,7 +264,7 @@ def child_context():
 def write_one(path, a, row, index):
     """Run shard_writer on one part, its first shard numbered index, in a process of its own (in this one with
     a.in_process). Returns ([manifest, ...], None, peak MiB), (NoShard, None, peak MiB) or (None, why it stopped, peak MiB)."""
-    argv = ["--input", str(path), "--manifest", str(a.manifest), *(["--dictionary", str(a.dictionary), "--threads", str(a.threads)] + (["--encoder", str(a.encoder)] if a.encoder else []) + (["--rt-check"] if a.rt_check else []) + byte_table.argv(a) if a.dictionary else ["--tokenizer", str(a.tokenizer)]), *(["--no-f2"] if a.no_f2 else []), "--out", str(a.out),
+    argv = ["--input", str(path), "--manifest", str(a.manifest), *(["--dictionary", str(a.dictionary), "--threads", str(a.threads)] + (["--encoder", str(a.encoder)] if a.encoder else []) + (["--rt-check"] if a.rt_check else []) + ["--encode-timeout", repr(a.encode_timeout)] + byte_table.argv(a) if a.dictionary else ["--tokenizer", str(a.tokenizer)]), *(["--no-f2"] if a.no_f2 else []), "--out", str(a.out),
             "--language", row["language"], "--script", row["script"], "--domain", row["domain"], "--lane", row["lane"],
             "--index", str(index), *(["--max-shards", str(a.max_shards)] if a.max_shards else []), *verify_shards.spec_argv(a.spec)]
     if "license" in row:  # a table with licences (pack_table.LICENCE): both go into the manifest
@@ -272,6 +272,7 @@ def write_one(path, a, row, index):
     if a.tokens:
         argv += ["--tokens", str(a.tokens)]
     argv += ["--max-doc-bytes", str(a.max_doc_bytes)]   # V3-PA-002: the writer applies the value the settings record
+    argv += ["--max-roundtrip-share", repr(a.max_roundtrip_share)]
     if path.parent.parent.name == "heldout":  # the slice is the writer's to apply, to heldout parts only
         argv += ["--validation-fraction", repr(a.validation_fraction), "--validation-seed", str(a.validation_seed)]
     if a.any_tokenizer:
@@ -361,11 +362,18 @@ def main(argv=None):
     ap.add_argument("--threads", type=int, default=8, help="encoder threads per writer process (dictionary mode)")
     byte_table.add_arguments(ap)
     ap.add_argument("--no-f2", action="store_true", help="streaming mode: F2 was not run, by decision; --input is the clean job's output folder")
+    ap.add_argument("--encode-timeout", type=float, default=shard_writer.DEFAULT_ENCODE_TIMEOUT,
+                    help=f"dictionary mode: seconds the encoder may take for one sub-batch before it is killed and the part fails (default "
+                         f"{shard_writer.DEFAULT_ENCODE_TIMEOUT}; 0 turns it off). Not part of the run's settings: it changes no shard, so a resume may change it")
     ap.add_argument("--rt-check", action="store_true", help="dictionary mode, encoder v2: the Rust encoder checks the decode round trip itself (needs the v2 binary)")
     verify_shards.add_spec_arguments(ap)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--pack", action="append", default=[], help="only this pack (repeatable)")
     ap.add_argument("--tokens", type=int, help="fill each shard up to this many tokens (shard_writer's default: 2^26)")
+    ap.add_argument("--max-roundtrip-share", type=float, default=shard_writer.DEFAULT_MAX_ROUNDTRIP_SHARE,
+                    help=f"a part stops (failed) when at least {shard_writer.ROUNDTRIP_MIN_DOCS} of its encoded documents, and more than this share of them, "
+                         f"fail the round trip (default {shard_writer.DEFAULT_MAX_ROUNDTRIP_SHARE}; 1 turns it off). Not part of the run's settings: a part "
+                         "either stops or is written exactly as without it, so a resume may change it")
     ap.add_argument("--max-doc-bytes", type=int, default=shard_writer.DEFAULT_MAX_DOC_BYTES,
                     help=f"the byte budget of one document (default {shard_writer.DEFAULT_MAX_DOC_BYTES}, 32 MiB): a longer document is left out before it reaches the encoder (reason oversize, listed with n_bytes). "
                          "It bounds encoder memory and is not implied by --tokens: a document over it may fit a shard. It is part of the run's settings (a rerun with another value is refused) "

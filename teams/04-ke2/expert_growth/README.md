@@ -36,7 +36,7 @@ weight in `adamw_gates`, the 2-D embed and head in `muon`, the 1-D norm gains in
 | `routing_diagnostics.py` | Rebuilds the proof run and inspects what happened to each parent's copies: which slots moved, lockstep pairs, unmoved copies against the grow-time snapshot, groups never routed to, router rows moved, router gradient on the first batch, distinct `W_gate` matrices. The command behind the finding below. `--perturb-eps` applies `perturb_children` right after `grow()` and takes the snapshot after it, so "moved" counts the carried updates only. |
 | `results/routing_diagnostics_cpu.json` | The committed output of that script at the proof config (eps 0). |
 | `results/routing_diagnostics_cpu_perturbed.json` | The committed output of that script with `--perturb-eps 0.01`. |
-| `../tests/test_expert_growth.py` | 35 tests: pin integrity, toy partition, plan and discovery, state-dict surgery (including the ZeRO-1 layout), `grow` refusals, Team 5 gate (skipped until #1396 is on main), end-to-end proof at a small step count, routing diagnostics at a tiny size, the perturbed proof (symmetry breaks, step-0 change within tolerance, exact-copy parity unchanged), the perturbed diagnostics snapshot order, a negative or NaN eps rejected by both CLIs (exit 2), and `symmetry_broken` not claimed when the growth factor is below top-k. |
+| `../tests/test_expert_growth.py` | Tests: pin integrity, toy partition, plan and discovery, state-dict surgery (including the ZeRO-1 layout), role collisions, explicit router state and refusal of unclassified per-expert state, `grow` refusals, Team 5 gate (skipped until #1396 is on main), end-to-end proof at a small step count, routing diagnostics at a tiny size, the perturbed proof (symmetry breaks, step-0 change within tolerance, exact-copy parity unchanged), the perturbed diagnostics snapshot order, a negative or NaN eps rejected by both CLIs (exit 2), and `symmetry_broken` not claimed when the growth factor is below top-k. |
 | `../tests/test_perturb.py` | 7 tests: only the children's router rows change (original rows, expert stacks and every other tensor untouched), the noise RMS tracks the parent row's RMS, the same seed gives the same rows and another seed does not, eps 0 is a no-op, negative, NaN and infinite eps raise `ValueError`, and on a grown model the carried AdamW moments and the gradient are untouched. |
 
 `muon_zero.py` and `muon_overlap.py` are deliberately not pinned, so `zero1=True` or `overlap=True` against the pin is
@@ -92,9 +92,19 @@ be an existing expert id, and `parent_of(c) == c` for `c < old`, so the original
 `c % old`, the lab convention Team 5's gate audits.
 
 **Discovery.** A MoE block is three 3-D stacks named `.W_gate`, `.W_up`, `.W_down` under one module, with `old` experts,
-plus `router.gate.weight` under the nearest enclosing module. Any other tensor under that module with `old` rows (a
-router bias buffer, say) is row-copied the same way and listed in the plan as `extra`, so a per-expert buffer is never
-left at the old size.
+plus `router.gate.weight` under the nearest enclosing module. Additional row-copied state is explicit:
+`router.expert_bias`, `router_bias` and `router.gate.bias` relative to the MoE module, each a vector of shape `[old]`.
+These roles are listed as `extra` in the plan. Shared experts, norms and other unrelated tensors retain their original
+shapes and values, even when their first dimension equals `old`. An unclassified tensor with `old` rows in a dedicated routed-
+expert submodule or router namespace is refused; another per-expert layout needs an explicit role before it can be expanded.
+
+**Role-collision regression.** With four experts and width four, growing to sixteen previously resized a shared
+`[4, 4]` matrix to `[16, 4]` and a norm gain from `[4]` to `[16]`, so `grow()` failed its strict target load. The tests
+cover state-dict conversion and a primed model with an always-active shared linear path plus a norm: shared weights
+and their optimizer state stay unchanged at conversion, routed weights/momentum are carried, the grown model trains,
+and the parent remains untouched. A cross-team regression also uses Team 5's actual `production/router_mtp.py`
+`MoEBlock`, whose stacks live directly at the MoE root: shared SwiGLU matrices and optimizer state are preserved,
+the router-bias vector grows, and Team 5's carry checker passes. This is CPU conversion proof, not production-scale execution or a loss-quality result.
 
 **What raises `ValueError`.** An unprimed optimizer (a grown parameter with empty or missing state). Wrong counts (`new`
 not a larger multiple of `old`; a stack with a different expert count; a state tensor with a row count other than `old`).
@@ -460,3 +470,8 @@ uvx ruff@0.14.2 format --check --config teams/04-ke2/src/ruff.toml teams/04-ke2/
 
 Pin integrity: `shasum -a 256 teams/04-ke2/expert_growth/v5_pin/v5/optim/*.py` must match `v5_pin/PIN.json`
 (`test_pinned_source_matches_pin_json` checks the same thing).
+
+
+### Pinned MoEFFN router state
+
+The explicit growth roles include `router.logit_bias` and `router._ema_usage` from the hash-pinned production `MoEFFN`, each exactly `[old]`. Both are copied through the parent map. The usage EMA preserves the pre-existing per-parent history carry; it is not reset or renormalized. This restores compatibility with main without choosing a new controller policy. Plain and tiered-controller regressions use the real module, production optimizer, strict checkpoint reload and a carried update. Unknown per-expert roles remain refused.
