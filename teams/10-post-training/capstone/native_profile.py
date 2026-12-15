@@ -386,8 +386,8 @@ def build_profile(raw: dict) -> dict:
         raise ProfileError("a profile is measured on the chosen model and device; an extrapolation (for example from the B5 proxy) is not one")
     for key in DIMENSIONS:
         need_count(key, raw[key])
-    if not 0 < raw["valid_vocab_size"] <= raw["head_vocab_size"] or raw["valid_vocab_size"] == raw["head_vocab_size"]:
-        raise ProfileError("valid_vocab_size must be below head_vocab_size (the padded-only columns exist) and positive")
+    if not 0 < raw["valid_vocab_size"] <= raw["head_vocab_size"]:   # #2056: the week2 head is the dictionary's width (no padded-only columns)
+        raise ProfileError("valid_vocab_size must be positive and at most head_vocab_size (a head may be padded wider than the dictionary, or match it)")
     if raw["decoder"] not in DECODERS:
         raise ProfileError(f"decoder must be one of {DECODERS}")
     if raw["prompt_tokens"] + raw["action_tokens"] > raw["context"]:

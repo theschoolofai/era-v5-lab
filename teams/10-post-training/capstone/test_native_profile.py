@@ -51,13 +51,21 @@ def test_compilation_warmup_verifier_rescoring_and_restart_costs_cannot_be_dropp
         np_.build_profile(bad)
 
 
-@pytest.mark.parametrize("patch", [{"valid_vocab_size": 1288064}, {"head_vocab_size": 1000}, {"updates": 0}, {"accepted_target_tokens": 0},
+@pytest.mark.parametrize("patch", [{"valid_vocab_size": 1288065}, {"valid_vocab_size": 0}, {"head_vocab_size": 1000}, {"updates": 0}, {"accepted_target_tokens": 0},
                                    {"peak_memory_gib": -1}, {"decoder": "vllm"}, {"phases_s": {"warmup": 1, "sample": -1, "verify": 1, "rescore": 1, "update": 1, "restart": 1}},
                                    {"context": 100}, {"extrapolated_from": "b5_proxy"}])
 def test_invalid_profiles_are_refused(patch):
     with pytest.raises(np_.ProfileError):
         np_.build_profile({**GOOD, **patch})
 
+
+
+@pytest.mark.parametrize("head", [1287967, 1288064])
+def test_a_head_as_wide_as_the_dictionary_or_padded_wider_is_accepted(head):
+    # #2056: the week2 trainer builds the head with one column per dictionary row (1,287,967, unpadded); a padded head stays accepted
+    p = np_.build_profile({**GOOD, "head_vocab_size": head})
+    assert p["valid_vocab_size"] == 1287967 and p["head_vocab_size"] == head
+    assert p["head_logits_gib_1024"] == np_.head_logits_gib(1024, head, 4)
 
 def test_the_matrix_is_the_existing_supported_controls_and_nothing_else():
     m = np_.matrix()
