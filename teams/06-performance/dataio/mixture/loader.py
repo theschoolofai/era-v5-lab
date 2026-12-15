@@ -58,6 +58,9 @@ import torch
 
 try:
     import mixture_dp_rs as _dp_rs
+    # Guard against the local dataio/mixture/mixture_dp_rs/ crate directory being imported as a namespace package when unbuilt.
+    if not callable(getattr(_dp_rs, "subset_sum_dp_rs", None)):
+        _dp_rs = None
 except ImportError:
     _dp_rs = None
 
