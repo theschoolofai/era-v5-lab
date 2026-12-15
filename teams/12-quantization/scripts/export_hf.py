@@ -54,6 +54,7 @@ that the Granite converter already uses, besides forcing the pre-tokenizer.
 GraniteMoeSharedForCausalLM (or Ernie4_5_MoeForCausalLM) loaded from the export, both fp32 on CPU. It exits 1 unless
 the largest logit difference is below --verify-tol and the top-1 token is the same at every position.
 
+Publishes a new output folder atomically; an existing --out is refused (choose a new folder).
 Writes config.json, generation_config.json, model.safetensors (--dtype, default bf16) and export_report.json. With
 --tokenizer it also copies tokenizer.json and writes tokenizer_config.json (--bos / --eos), so the folder loads with
 AutoTokenizer and vLLM. Needs torch, transformers and safetensors (the converter venv of quantize_eval.py has them,
@@ -67,7 +68,7 @@ a serialized copy of the --dtype state; at bf16 the two tables in it are the siz
 """
 from __future__ import annotations
 
-import argparse, hashlib, json, math, shutil, sys
+import argparse, hashlib, json, math, shutil, sys, tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -547,7 +548,7 @@ def token_id(tokenizer_json: Path, token: str):
     return next((a['id'] for a in tok.get('added_tokens', []) if a['content'] == token), None)
 
 
-def export(checkpoint: Path, out: Path, spec_path: Path | None = None, tokenizer: Path | None = None,
+def _export(checkpoint: Path, out: Path, spec_path: Path | None = None, tokenizer: Path | None = None,
            bos: str = '<|begin_of_text|>', eos: str = '<|endoftext|>', pad: str = '<|pad|>', dtype: str = 'bf16',
            n_verify: int = 0, tol: float = 1e-3, drop_router_bias: bool = False, drop_head_bias: bool = False,
            target: str = GRANITE, fold_head_bias: bool = False, fold_texts: Path | None = None, fold_ids: tuple | None = None,
@@ -701,8 +702,30 @@ def export(checkpoint: Path, out: Path, spec_path: Path | None = None, tokenizer
                  clean_up_tokenization_spaces=False), indent=2) + '\n', encoding='utf-8')
         report['tokenizer_sha256'] = file_sha256(tokenizer)
     (out / 'export_report.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
-    print(f'exported {report["parameters"]:,} parameters ({dtype}) to {out}', flush=True)
     return report
+
+
+def export(checkpoint: Path, out: Path, *args, **kwargs):
+    """Publish a complete, immutable HF folder. Existing destinations are never overwritten.
+
+    A killed writer leaves only a hidden sibling staging folder; ordinary HF readers
+    cannot see a partial generation at the requested destination. Retry uses a new
+    staging folder. Callers must choose a new destination for another generation.
+    """
+    out = Path(out)
+    if out.exists() or out.is_symlink():
+        raise FileExistsError(f'{out}: export destination already exists; use a new output directory')
+    out.parent.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=f'.{out.name}.export-', dir=out.parent))
+    try:
+        report = _export(checkpoint, stage, *args, **kwargs)
+        # rename refuses an existing nonempty destination; never merge directory contents.
+        stage.rename(out)
+        print(f'exported {report["parameters"]:,} parameters ({report["dtype"]}) to {out}', flush=True)
+        return report
+    finally:
+        if stage.exists():
+            shutil.rmtree(stage)
 
 
 def main():
