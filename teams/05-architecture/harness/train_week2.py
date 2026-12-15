@@ -95,21 +95,31 @@ def scored_ntp_loss(model, ids, targets, segments=None, chunk=0):
 
 
 HEAD_CHUNK_MULTIPLE = 64
+# [positions, V] fp32 copies at the peak of a dense head's chunk (logits, log-softmax, gradient): about 3.7 measured as
+# process memory on a CPU (#2050), rounded up. A head with its own count says so in CHUNK_COPIES (week2.kas_v2.KASHead).
+DENSE_CHUNK_COPIES = 4
 
 
-def head_chunk_size(run, vocab, element_bytes=4):
+def head_chunk_copies(head):
+    """[positions, V] fp32 copies one head chunk holds at its peak (#2050): the head's CHUNK_COPIES, else a dense head's."""
+    return getattr(head, "CHUNK_COPIES", DENSE_CHUNK_COPIES)
+
+
+def head_chunk_size(run, vocab, element_bytes=4, copies=1):
     """Positions per head chunk (run.head_chunk): the number given, or with `auto` the largest multiple of 64 whose
-    vocabulary-wide scores fit run.head_chunk_budget_mb: budget / (vocab x bytes per element), rounded down to a
-    multiple of 64 (TSAI's review of #891, 30 Nov). The KAS head scores in fp32 (4 bytes) whatever the autocast.
-    Raises ValueError when the budget holds fewer than 64 positions."""
+    vocabulary-wide scores fit run.head_chunk_budget_mb: budget / (vocab x bytes per element x copies), rounded down
+    to a multiple of 64 (TSAI's review of #891, 30 Nov). The KAS head scores in fp32 (4 bytes) whatever the autocast.
+    `copies` is how many [positions, V] tensors a chunk holds at its peak (head_chunk_copies, #2050): the trainer passes
+    the head's; 1 counts the scores alone, as before. Raises ValueError when the budget holds fewer than 64 positions."""
     value = run.get("head_chunk") or 0
     if value != "auto":
         return value
     budget = run["head_chunk_budget_mb"] * 2**20
-    chunk = int(budget // (vocab * element_bytes)) // HEAD_CHUNK_MULTIPLE * HEAD_CHUNK_MULTIPLE
+    chunk = int(budget // (vocab * element_bytes * copies)) // HEAD_CHUNK_MULTIPLE * HEAD_CHUNK_MULTIPLE
     if chunk < HEAD_CHUNK_MULTIPLE:
         raise ValueError(f"run.head_chunk_budget_mb {run['head_chunk_budget_mb']} holds fewer than "
-                         f"{HEAD_CHUNK_MULTIPLE} positions of {vocab:,} scores ({element_bytes} bytes each)")
+                         f"{HEAD_CHUNK_MULTIPLE} positions of {vocab:,} scores ({element_bytes} bytes each, {copies} "
+                         f"cop{'y' if copies == 1 else 'ies'} at the peak)")
     return chunk
 
 
@@ -967,13 +977,16 @@ def main():
         growth_lineage = native.get("lineage", {})
         if growth_stage["kind"] != "dense" and not growth_lineage.get("conversion_sha256"):
             p.error("Non-dense growth checkpoint lacks its conversion lineage")
+    chunk_copies = head_chunk_copies(model.head)
     try:
-        head_chunk = head_chunk_size(cfg["run"], model.head.out_features)
+        head_chunk = head_chunk_size(cfg["run"], model.head.out_features, copies=chunk_copies)
     except ValueError as error:
         p.error(str(error))
     if cfg["run"].get("head_chunk") == "auto":
-        print(f"run.head_chunk auto: {head_chunk} positions per head chunk "
-              f"({cfg['run']['head_chunk_budget_mb']} MB budget, {model.head.out_features:,} scores per position)")
+        peak_mb = head_chunk * model.head.out_features * 4 * chunk_copies / 2**20
+        print(f"run.head_chunk auto: {head_chunk} positions per head chunk; at its peak a chunk holds about "
+              f"{chunk_copies} fp32 copies of {head_chunk} x {model.head.out_features:,} scores, {peak_mb:,.0f} MB of the "
+              f"{cfg['run']['head_chunk_budget_mb']} MB budget (#2050)")
 
     args.out.mkdir(parents=True, exist_ok=True)
     manifest = {
