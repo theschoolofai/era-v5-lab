@@ -81,11 +81,12 @@ unset V5_DRILL_DIR V5_TEST_CRASH_BEFORE_SEAL
 export V5_DEVICE=cuda
 # The main run is a production run: ckpt.check_pins (ckpt.py) refuses a save or a restore whose tokenizer or dictionary
 # hash is unset, but only with V5_PRODUCTION=1, and the environment manifest copies the two hashes from these variables
-# (TSAI, 6 Dec). Hold before any work when a pin is missing or not a full sha256; /etc/v5/node.env sets them.
+# (TSAI, 6 Dec). Hold before any work when a pin is missing or not a full sha256. launch.sh exports them from
+# cluster.env (#1995), the one place to set them; /etc/v5/node.env is sourced above and must not set them.
 export V5_PRODUCTION=1
 for pin in TOKENIZER_SHA DICTIONARY_SHA; do
   [[ "${!pin:-}" =~ ^[0-9a-f]{64}$ ]] \
-    || hold "$pin must be the full sha256 (64 lowercase hex characters) of the pinned tokenizer or dictionary, set in /etc/v5/node.env (now '${!pin:-unset}')"
+    || hold "$pin must be the full sha256 (64 lowercase hex characters) of the pinned tokenizer or dictionary, set in cluster.env and exported by launch.sh (now '${!pin:-unset}')"
 done
 export TOKENIZER_SHA DICTIONARY_SHA
 [[ -z "${TRAIN_EXTRA:-}" ]] \
