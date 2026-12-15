@@ -16,9 +16,9 @@ The main-run column says what changes and who decides it.
 
 | Option | What it sets | Dry run 2 | Main run | Status |
 |---|---|---|---|---|
-| `--config` | Model and training config | `configs/arms/dryrun2.yaml` (T2, 8 layers, width 512, context 2,048) | The approved main-run config: model size and context length, with `approval.status: agreed`, a reference, `evaluation.approved` and bf16 | **Open, Team 5 lead.** `configs/runtime.yaml` on main: `status: pending`, `approved: false` |
+| `--config` | Model and training config | `configs/arms/dryrun2.yaml` (T2, 8 layers, width 512, context 2,048) | The main-run config: model size, context length, precision and output head, plus `approval.status: agreed`, a reference and `evaluation.approved` | **Open, TSAI.** `configs/config_v1.yaml` on main leaves `model.n_layer`, `d_model`, `n_head`, `d_ff`, `data.seq_len`, `precision` and the head empty; TSAI decides the size at Gate 4, once the corpus-v1 token count is known (`docs/model_size_working.md`). `configs/runtime.yaml`: `status: pending`, `approved: false` |
 | `--runtime` | Harness runtime contract | `configs/runtime.yaml` | Same file, once approved | Open (follows `--config`) |
-| `--resolution` | Baseline overrides | `./inputs/resolution.yaml` (staged by TSAI) | A reviewed resolution file | Open, Team 5 lead |
+| `--resolution` | Baseline overrides | `./inputs/resolution.yaml` (staged by TSAI) | A reviewed resolution file | Open: no main-run resolution file on main; follows the config |
 | `--tokenizer-release` | Pinned tokenizer hash and byte policy | `frozen-p1536` | The final dictionary (1,287,967 ids, #1510) | **Gap 1 below:** no release on main names the dictionary's tokenizer |
 | `--tokenizer` | Tokenizer file | `tokenizer_p1536.json` (sha256 `e6b93a93…`) | The dictionary's `tokenizer.json` (#1510 export) | Open: needs the file #1510 (Team 4, open) exports, and its hash |
 | `--byte-table` | Byte table | `teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz` | The dictionary's plain byte table folder (#1510), which also needs `--duplicate-rows` (#1867, merged) | Open: needs the folder #1510 exports; `--duplicate-rows` is Gap 2 |
@@ -28,7 +28,7 @@ The main-run column says what changes and who decides it.
 | `--heldout-sha256` | Official held-out hash file | `./inputs/heldout_v1.sha256` | Same set's hash file | Open, Data A |
 | `--heldout-report` | Data-owner provenance JSON | `./inputs/heldout_report.json` | Same set's report | Open, Data A |
 | `--eval-batch-tokens` | Tokens per held-out scoring batch | Not in that command (no default since #1535) | A measured value for the main-run config and GPU | Open, Team 5 |
-| `--seed` | Reproducibility seed | `1234` | One seed, named in the run request | Open, Team 5 lead |
+| `--seed` | Reproducibility seed | `1234` | `1234`: `run.seed` in `configs/config_v1.yaml` (G5 week-1 gate, 24 Oct) | Recorded; confirm it stays |
 
 Optional on main: `--lr`, `--logger-factory`, `--expert-load-every` (dry run 2: `50`), `--consolidate-step-checks` /
 `--no-consolidate-step-checks`.
@@ -52,5 +52,5 @@ These trainer options exist on main or in open PRs, but `mainrun.sbatch` on main
 3. Check every value against the trainer on main (each path exists, its hash matches, the config passes `validate`).
 4. Commit the reviewed `mainrun.args` for the Team 5 lead's review, and record the D1 answer on Team 7's checklist.
 
-Open decisions that block final values: model size and context length (config v1), which trainer the main run uses (week2 or the production trainer),
+Open decisions that block final values: model size, context length and precision (TSAI, Gate 4), which trainer the main run uses (week2 or the production trainer),
 and the node paths (D6, TSAI).
