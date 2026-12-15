@@ -1410,7 +1410,7 @@ def test_cli_reward(tmp_path):
     comp = tmp_path / "c.txt"
     comp.write_text(fence(CORRECT_SNAKE))
     out = subprocess.run(
-        [sys.executable, str(HERE / "js_verifier.py"), "--reward", str(SNAKE), str(comp)],
+        [sys.executable, str(HERE / "js_verifier.py"), "--reward", str(SNAKE), str(comp), "--sandbox", "process"],
         capture_output=True, text=True,
     )
     assert json.loads(out.stdout)["reward"] == 1
@@ -1427,3 +1427,19 @@ def test_cli_names_missing_task_folder_instead_of_traceback(tmp_path):
             [sys.executable, str(HERE / "js_verifier.py"), *cmd], capture_output=True, text=True
         )
         assert out.returncode == 2 and "not found" in out.stderr and "Traceback" not in out.stderr
+
+
+def test_cli_reward_defaults_to_docker_and_check_task_to_process(tmp_path, monkeypatch, capsys):
+    """As in rl/verifier.py: a completion is untrusted, so --reward defaults to docker; --check-task keeps process."""
+    seen = []
+    monkeypatch.setattr(jv, "reward", lambda task_dir, completion, sandbox="process": seen.append(("reward", sandbox)) or {"reward": 0})
+    monkeypatch.setattr(jv, "check_task", lambda task_dir, sandbox="process": seen.append(("check_task", sandbox)) or [])
+    monkeypatch.setattr(jv._rl_verifier(), "docker_missing", lambda sandbox: False)   # the default is under test, not docker
+    comp = tmp_path / "c.txt"
+    comp.write_text(fence(CORRECT_SNAKE))
+    jv.main(["--reward", str(SNAKE), str(comp)])
+    jv.main(["--check-task", str(SNAKE)])
+    jv.main(["--reward", str(SNAKE), str(comp), "--sandbox", "process"])
+    jv.main(["--check-task", str(SNAKE), "--sandbox", "docker"])
+    capsys.readouterr()
+    assert seen == [("reward", "docker"), ("check_task", "process"), ("reward", "process"), ("check_task", "docker")]

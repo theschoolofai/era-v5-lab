@@ -186,6 +186,28 @@ def test_left_truncation_keeps_the_continuation():
         assert lp == pytest.approx(manual(model, art, ctx, cont, 8), abs=1e-4)
 
 
+def test_truncated_requests_are_counted():
+    """A request whose start token, context and continuation do not fit the block loses its oldest tokens (HFLM's left
+    cut). Each such request is counted, so the score's guard.json says how many prompts the model did not see whole."""
+    model, art = StubModel().eval(), StubArtifacts()
+    short = LabLM(model, art, block_size=8, device="cpu", bf16=False, max_batch_tokens=16384)
+    short.loglikelihood(reqs([("a long context of many bytes", " end"), ("x", " a continuation longer than the block"),
+                              ("ab", " c")]))
+    assert short.truncated_requests == 2
+    full = LabLM(model, art, block_size=512, device="cpu", bf16=False, max_batch_tokens=16384)
+    full.loglikelihood(reqs(PAIRS))
+    assert full.truncated_requests == 0
+
+
+def test_truncation_is_counted_at_the_exact_boundary_and_per_request():
+    lm = LabLM(StubModel().eval(), StubArtifacts(), block_size=8, device="cpu", bf16=False, max_batch_tokens=16384)
+    ctx, cont = np.arange(2, 8), np.array([9, 10, 11])
+    lm.loglikelihood_tokens([(ctx[:5], cont)])            # start token + 8 tokens = block + 1: nothing is dropped
+    assert lm.truncated_requests == 0
+    lm.loglikelihood_tokens([(ctx, cont), (ctx, cont)])    # 9 tokens: the oldest is dropped, in both requests
+    assert lm.truncated_requests == 2
+
+
 def test_encode_fallbacks_are_counted_once_per_text():
     lm = LabLM(StubModel().eval(), StubArtifacts(), block_size=512, device="cpu", bf16=False, max_batch_tokens=16384)
     lm.loglikelihood(reqs([("tilde ~ text", " a"), ("tilde ~ text", " b")]))

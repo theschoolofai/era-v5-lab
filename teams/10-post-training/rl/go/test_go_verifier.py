@@ -345,7 +345,7 @@ def test_lint_catches_too_few_hidden_tests(tmp_path):
 def test_cli_reward(tmp_path):
     comp = tmp_path / "c.txt"
     comp.write_text(fence(CORRECT_SPLIT))
-    out = subprocess.run([sys.executable, str(HERE / "go_verifier.py"), "--reward", str(SPLIT), str(comp)],
+    out = subprocess.run([sys.executable, str(HERE / "go_verifier.py"), "--reward", str(SPLIT), str(comp), "--sandbox", "process"],
                          capture_output=True, text=True)
     assert json.loads(out.stdout)["reward"] == 1
 
@@ -356,3 +356,19 @@ def test_cli_names_a_missing_task_folder_instead_of_a_traceback(tmp_path):
     for cmd in (["--reward", str(tmp_path / "nope"), str(comp)], ["--check-task", str(tmp_path / "nope")]):
         out = subprocess.run([sys.executable, str(HERE / "go_verifier.py"), *cmd], capture_output=True, text=True)
         assert out.returncode == 2 and "not found" in out.stderr and "Traceback" not in out.stderr
+
+
+def test_cli_reward_defaults_to_docker_and_check_task_to_process(tmp_path, monkeypatch, capsys):
+    """As in rl/verifier.py: a completion is untrusted, so --reward defaults to docker; --check-task keeps process."""
+    seen = []
+    monkeypatch.setattr(gv, "reward", lambda task_dir, completion, sandbox="process": seen.append(("reward", sandbox)) or {"reward": 0})
+    monkeypatch.setattr(gv, "check_task", lambda task_dir, sandbox="process": seen.append(("check_task", sandbox)) or [])
+    monkeypatch.setattr(gv.pyv, "docker_missing", lambda sandbox: False)   # the default is under test, not docker
+    comp = tmp_path / "c.txt"
+    comp.write_text(fence(CORRECT_SPLIT))
+    gv.main(["--reward", str(SPLIT), str(comp)])
+    gv.main(["--check-task", str(SPLIT)])
+    gv.main(["--reward", str(SPLIT), str(comp), "--sandbox", "process"])
+    gv.main(["--check-task", str(SPLIT), "--sandbox", "docker"])
+    capsys.readouterr()
+    assert seen == [("reward", "docker"), ("check_task", "process"), ("reward", "process"), ("check_task", "docker")]

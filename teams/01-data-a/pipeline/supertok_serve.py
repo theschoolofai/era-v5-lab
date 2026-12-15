@@ -24,7 +24,9 @@ document never split, so one call cannot send the worker an unbounded batch), an
 kept; otherwise to a temporary file that goes away). A fourth, also off unless given: reply_timeout, the seconds one batch may take from
 its first byte sent to its last byte read. A worker that stalls (a hang on one document, a stuck node) is then killed and the error says
 how big the batch and its largest document were, instead of the caller waiting on the pipe for ever. On POSIX the worker runs in its own
-process group and the whole group is killed, so a launcher script that does not `exec` the encoder cannot keep the pipes open.
+process group and the whole group is killed, so a launcher script that does not `exec` the encoder cannot keep the pipes open. It stays
+in the caller's session, so a stream_v1 stage that is ended from outside (its deadline, its stall watchdog, a signal or its guardian)
+ends the worker too (#1999).
 
 The protocol (#1510's main.rs): stdin, one JSON object per document, a batch ended by an empty line; end of input ends the worker (exit 0).
 stdout, per batch, little endian: magic u32 (0x53544b31, or 0x53544b32 with `check`), n_docs u32, per document n_tokens u32, n_bytes_nfc
@@ -114,8 +116,10 @@ class ServeWorker:
         self._reported = False  # the worker's death has been raised once: closing it does not raise it again
         self._err = open(log_path, "w+b") if log_path is not None else tempfile.TemporaryFile()
         try:
+            # POSIX: its own process group, so _kill stops a launcher and the encoder it started. Not a session of its own: stream_v1's stage
+            # end and guardian end every process of the stage's group or session, and a new session put the encoder out of their reach (#1999).
             self.proc = subprocess.Popen(words, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._err, env=env,
-                                         start_new_session=os.name == "posix")   # its own process group: _kill stops a launcher and the encoder it started
+                                         process_group=0 if os.name == "posix" else None)
         except OSError as e:
             self._err.close()
             raise error(f"the encoder {words[0]} did not start: {e}") from None

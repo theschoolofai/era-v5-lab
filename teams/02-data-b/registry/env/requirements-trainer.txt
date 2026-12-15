@@ -3,3 +3,6 @@
 numpy
 torch
 safetensors
+pyyaml
+tokenizers
+pyarrow
