@@ -63,7 +63,7 @@ manifest of the plan above.
 
 ## 3. Roles
 
-- **SFT:** one record is one document. Bits come from the record's `loss_mask`. The document ends with the one EOS the record already has.
+- **SFT:** one record is one document. Bits come from the record's `loss_mask`. The document ends with one EOS: the record's own when its last id is the EOS id, otherwise the writer appends it with mask bit 0 (Team 1's rule: each document is its tokens followed by one EOS). `validate_record` does not require the EOS, so the writer does not assume it; an EOS inside a document is refused.
 - **RL prompt pools:** the document is the serving prefix (it ends where the answer starts, the "open assistant turn" of the plan). All mask bits are 0:
   nothing in a prompt is trained (so the zero-target refusal of the SFT readers does not apply to this role, section 6.4). The verifier references stay in the private sidecars of the plan, keyed by problem id, never in the shard.
 - **DPO:** a pair is two documents next to each other, `dpo_chosen` then `dpo_rejected`, with the same `pair_id` and the same prefix. The mask of each
