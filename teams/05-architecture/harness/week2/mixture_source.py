@@ -174,7 +174,7 @@ class MixtureStream:
         if int(getattr(self.loader, "dp_world", 1)) != 1:
             return {}
         n, raw = self._last
-        line = self.loader.composition(n, batch=raw)
+        line = self.loader.composition(n, batch=raw, hashes=False)   # the keys read no batch hash (task 8, #2039)
         team8 = team8_composition()
         tables, nbytes = self.loader.tables, line.get("by_pack_bytes") or {}
         docs = [{"pack": p, "domain": tables[p].lane, "tokens": t, "bytes": nbytes.get(p, 0)}
