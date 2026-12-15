@@ -6,7 +6,8 @@ What each batch is made of, as shares of the batch, and how far the run is into 
   (`teams/02-data-b/mix/indic_share_v1.md`): native Indic is a fixed 8% of every batch. Translated packs
   (`ind-<lang>-sangraha-s`, #212) and romanised Indic documents do not count as native.
 - `lane_share_tokens`, `lane_share_bytes`, `lane_share_words`: {lane: share} of the batch, by tokens, UTF-8 bytes and
-  words. The shares of one batch add up to 1. Words are counted only when every document gives a word count.
+  words. The shares of one batch add up to 1. Bytes and words are counted only when every document gives a byte or
+  word count.
 - `data_tokens_seen`, `data_bytes_seen`, `data_words_seen`, `data_docs_seen`: running totals of what the run has trained
   on so far: the data position. `data_epoch` is `data_tokens_seen` / the corpus size, when the caller gives it.
 
@@ -81,6 +82,7 @@ def batch_composition(docs) -> dict:
     per piece, with the piece's own counts.
     """
     totals = {"tokens": {}, "bytes": {}, "words": {}}
+    bytes_complete = True
     words_complete = True
     for doc in docs:
         lane = doc.get("lane") or lane_of(doc.get("pack", ""), bool(doc.get("romanised")), bool(doc.get("translated")),
@@ -90,6 +92,8 @@ def batch_composition(docs) -> dict:
             if n is None:
                 if key == "tokens":
                     raise ValueError("every document needs a token count")
+                if key == "bytes":
+                    bytes_complete = False
                 if key == "words":
                     words_complete = False
                 continue
@@ -102,13 +106,13 @@ def batch_composition(docs) -> dict:
         "lane_share_tokens": {lane: n / all_tokens for lane, n in sorted(totals["tokens"].items())},
     }
     all_bytes = sum(totals["bytes"].values())
-    if all_bytes > 0:
+    if bytes_complete and all_bytes > 0:
         out["lane_share_bytes"] = {lane: n / all_bytes for lane, n in sorted(totals["bytes"].items())}
     all_words = sum(totals["words"].values())
     if words_complete and all_words > 0:
         out["lane_share_words"] = {lane: n / all_words for lane, n in sorted(totals["words"].items())}
     # Batch totals, used by DataPosition; not written as metrics themselves.
-    out["_batch_counts"] = {"tokens": all_tokens, "bytes": all_bytes, "docs": None,
+    out["_batch_counts"] = {"tokens": all_tokens, "bytes": all_bytes if bytes_complete else None, "docs": None,
                             "words": all_words if words_complete else None}
     return out
 
@@ -126,6 +130,7 @@ class DataPosition:
         self.bytes = 0.0
         self.words = 0.0
         self.docs = 0
+        self._bytes_complete = True
         self._words_complete = True
 
     def update(self, comp_or_counts=None, *, tokens=None, bytes=None, words=None, docs=None) -> dict:
@@ -136,14 +141,19 @@ class DataPosition:
         if counts.get("tokens") is None:
             raise ValueError("a batch token count is needed to move the data position")
         self.tokens += float(counts["tokens"])
-        self.bytes += float(counts.get("bytes") or 0.0)
+        if counts.get("bytes") is None:
+            self._bytes_complete = False
+        else:
+            self.bytes += float(counts["bytes"])
         if counts.get("words") is None:
             self._words_complete = False
         else:
             self.words += float(counts["words"])
         if counts.get("docs") is not None:
             self.docs += int(counts["docs"])
-        out = {"data_tokens_seen": self.tokens, "data_bytes_seen": self.bytes}
+        out = {"data_tokens_seen": self.tokens}
+        if self._bytes_complete:
+            out["data_bytes_seen"] = self.bytes
         if self._words_complete:
             out["data_words_seen"] = self.words
         if self.docs:
@@ -154,13 +164,15 @@ class DataPosition:
 
     def state_dict(self) -> dict:
         return {"tokens": self.tokens, "bytes": self.bytes, "words": self.words, "docs": self.docs,
-                "words_complete": self._words_complete, "corpus_tokens": self.corpus_tokens}
+                "bytes_complete": self._bytes_complete, "words_complete": self._words_complete,
+                "corpus_tokens": self.corpus_tokens}
 
     def load_state_dict(self, state: dict) -> None:
         self.tokens = float(state.get("tokens", 0.0))
         self.bytes = float(state.get("bytes", 0.0))
         self.words = float(state.get("words", 0.0))
         self.docs = int(state.get("docs", 0))
+        self._bytes_complete = bool(state.get("bytes_complete", True))
         self._words_complete = bool(state.get("words_complete", True))
         if state.get("corpus_tokens"):
             self.corpus_tokens = float(state["corpus_tokens"])

@@ -61,6 +61,22 @@ def test_words_left_out_when_any_document_has_no_word_count():
     assert "lane_share_words" not in comp and comp["_batch_counts"]["words"] is None
 
 
+def test_bytes_left_out_when_any_document_has_no_byte_count():
+    comp = batch_composition([{"pack": "en-dclm", "tokens": 10, "bytes": 40}, {"pack": "code-go", "tokens": 5}])
+    assert "lane_share_bytes" not in comp and comp["_batch_counts"]["bytes"] is None
+    assert math.isclose(sum(comp["lane_share_tokens"].values()), 1.0)
+
+
+def test_data_bytes_seen_left_out_once_a_batch_has_no_byte_count():
+    pos = DataPosition()
+    assert pos.update(batch_composition([{"pack": "en-dclm", "tokens": 100, "bytes": 400}]))["data_bytes_seen"] == 400
+    out = pos.update(batch_composition([{"pack": "code-python", "tokens": 100}]))   # 100 tokens, bytes unknown
+    assert out["data_tokens_seen"] == 200 and "data_bytes_seen" not in out
+    restored = DataPosition()
+    restored.load_state_dict(pos.state_dict())
+    assert "data_bytes_seen" not in restored.update(tokens=50, bytes=10)
+
+
 def test_empty_and_bad_batches():
     assert batch_composition([]) == {}
     assert batch_composition([{"pack": "en-dclm", "tokens": 0}]) == {}
