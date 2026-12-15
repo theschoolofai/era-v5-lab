@@ -88,10 +88,10 @@ def _mixture_config(shard_dir, spec, pad_id, byte_table, table_pin, dictionary, 
             "caps": {}}
 
 
-def _leak_summary(shards, heldout_bytes):
+def _leak_summary(shards, heldout_bytes, dictionary_sha256):
     listing = hashlib.sha256("".join(f"{sha}  {sid}\n" for sid, sha in sorted(shards.items())).encode()).hexdigest()
     return {"heldout_sets": [{"sha256": hashlib.sha256(heldout_bytes).hexdigest(), "docs": HELDOUT.count("\n")}], "passed": True,
-            "settings": {"code_sha256": "0" * 64}, "leaks": {"pairs": 0},
+            "settings": {"code_sha256": "0" * 64, "dictionary_sha256": dictionary_sha256}, "leaks": {"pairs": 0},
             "sets": {"train": {"shard_list_sha256": listing, "shards": len(shards)}, "validation": {"shard_list_sha256": "0" * 64, "shards": 0}},
             "shards": {sid: {"set": "train", "payload_sha256": sha} for sid, sha in shards.items()}}
 
@@ -142,12 +142,15 @@ def selected_learner_run(shard_dir, manifest, spec, dictionary, byte_table, tabl
     held = work / "heldout.jsonl"
     held.write_text(HELDOUT, encoding="utf-8")
     leak = work / "leak_summary.json"
-    leak.write_text(json.dumps(_leak_summary(shards, held.read_bytes())), encoding="utf-8")
+    leak.write_text(json.dumps(_leak_summary(shards, held.read_bytes(), spec["dictionary_sha256"])), encoding="utf-8")
     artifacts = SimpleNamespace(bytes=rows, lengths=lengths, pos_dim=pos_dim, bos_id=int(spec["eos_id"]), pad_id=pad_id, eos_id=int(spec["eos_id"]),
                                 encode=lambda text: list(text.encode("utf-8")), identity=lambda: {"vocab_size": vocab, "pos_dim": pos_dim},
                                 normalize_input=False)
+    # The trainer takes a plain byte table folder only with its duplicate_rows.tsv (#1867); #1510's export scripts write that
+    # file next to the byte_table folder, as the stand-in in teams/04-ke2/dictionary_table does. Team 2 picks the path.
+    duplicate_rows = Path(byte_table).parent / "duplicate_rows.tsv"
     common = ["train_week2.py", "--config", "native.yaml", "--tokenizer", "native.json", "--byte-table", str(byte_table),
-              "--mixture-config", str(mixture), "--heldout-data", str(held), "--eval-batch-tokens", "64", "--leak-check", str(leak),
+              "--duplicate-rows", str(duplicate_rows), "--mixture-config", str(mixture), "--heldout-data", str(held), "--eval-batch-tokens", "64", "--leak-check", str(leak),
               "--smoke", "--smoke-steps", str(STEPS), "--smoke-batch-size", str(ROWS), "--device", "cpu"]
     store = ["--checkpoint-store", str(work / "store"), "--run-id", "native-learner"]
 

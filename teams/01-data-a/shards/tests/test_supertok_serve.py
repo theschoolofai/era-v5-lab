@@ -240,6 +240,15 @@ def test_a_launcher_that_does_not_exec_the_encoder_is_killed_with_it(dic, monkey
     assert sp.run(["pgrep", "-g", str(w.proc.pid)], capture_output=True).stdout == b""   # nothing of the group is left
 
 
+
+@pytest.mark.skipif(os.name != "posix", reason="process groups and sessions are POSIX")
+def test_the_worker_leads_its_own_group_but_stays_in_the_callers_session(dic):
+    """_kill ends the worker's group, so the worker leads one. stream_v1 ends a stage through its group and its session (the stage end and
+    the guardian, V7-LD-001), so the worker must keep the caller's session: in a session of its own it outlived a stage ended from outside (#1999)."""
+    with worker(dic) as w:
+        assert os.getpgid(w.proc.pid) == w.proc.pid
+        assert os.getsid(w.proc.pid) == os.getsid(0)
+
 def test_a_deadline_that_fires_as_the_reply_ends_fails_this_call(dic, monkeypatch):
     """cancel() cannot stop an _expire that has already started; the call waits for it, so the kill is never left to the next call."""
     class LateTimer:   # the timer fired just before cancel(): its kill lands during join()

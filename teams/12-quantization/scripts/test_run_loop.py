@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for run_loop.py with a fake quantize_eval.py (no llama.cpp, no torch):  python test_run_loop.py"""
-import contextlib, hashlib, io, json, struct, subprocess, sys, tempfile, unittest
+import contextlib, hashlib, io, json, struct, subprocess, sys, tempfile, types, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -10,6 +10,11 @@ import run_loop  # noqa: E402
 
 SCORES = {'bf16': 0.80, 'Q8_0': 0.80, 'Q4_K_M': 0.65}
 MINI = {'bf16': dict(mmlu=30.0, arc_challenge=26.0), 'Q8_0': dict(mmlu=30.5, arc_challenge=25.0), 'Q4_K_M': dict(mmlu=28.0, arc_challenge=24.5)}
+
+
+def types_ns(**kw):
+    import types
+    return types.SimpleNamespace(**kw)
 
 
 class LoopTests(unittest.TestCase):
@@ -126,6 +131,58 @@ class LoopTests(unittest.TestCase):
         g = json.loads((self.d / 'out/gap.json').read_text())
         self.assertEqual([r['gap'] for r in g['formats']], [0.0, 0.0, -0.15])
         self.assertIn('RELAXED: --drop-head-bias', g['guards']); self.assertIn('no watcher score given', g['watcher']['status'])
+
+    # --- Team 9's guard file next to the score_full result (#1993) ---------------------------------------------------
+
+    def score_full_store(self, write_guard, doc=None):
+        """run_loop.score_full on a store input, with run_lab_ckpt.py faked: it writes the result and, like Team 9's
+        scorer since #1993, <result>.guard.json next to it when write_guard is set."""
+        loop = run_loop.Loop(self.d / 'out')
+        raw = b'{"records": []}'
+        def fake(cmd, **kw):
+            out = Path(str(cmd[cmd.index('--out') + 1]))
+            if write_guard:
+                g = dict(schema_version='eval_lab_guard_v1', tier='A', limit=None, result_sha256=hashlib.sha256(raw).hexdigest(),
+                         guard=dict(pooled=25.88, items=970, complete=True, floor=22.2, below_floor=False),
+                         counts=dict(encode_fallbacks=0, truncated_requests=3, requests_scored=970, rows_scored=4000))
+                out.with_suffix('.guard.json').write_text(json.dumps(doc or g), encoding='utf-8')
+            out.write_bytes(raw)
+            return 'scored'
+        a = types.SimpleNamespace(weights=None, run_dir=self.d / 'store', scorer='lm_eval_lab:team5', score_device='cpu', step=1221,
+                                  slot_lock=None)   # #1992's --slot-lock, unused on a CPU score
+        run_loop.sh = fake
+        (loop.out / 'stages' / 'score_full.json').unlink(missing_ok=True)   # each call scores again
+        done = loop.run('score_full', 1, 'k', lambda: run_loop.score_full(a, loop, [], 'w'))
+        return loop, done
+
+    def test_guard_file_is_kept_with_the_result_and_shown_in_the_report(self):
+        loop, done = self.score_full_store(write_guard=True)
+        self.assertEqual(done['files'], ['score_full.v1.json', 'score_full.v1.guard.json'])
+        g = run_loop.full_guard(loop)
+        self.assertEqual((g['status'], g['guard']['pooled'], g['counts']['truncated_requests']), ('ok', 25.88, 3))
+        line = run_loop.guard_line(g)
+        for part in ('pooled 25.88 vs floor 22.2', 'below floor False', 'complete True', 'truncated requests 3', 'encode fallbacks 0'):
+            self.assertIn(part, line)
+
+    def test_a_scorer_without_a_guard_file_still_runs_and_an_old_one_is_not_reused(self):
+        stale = self.d / 'out' / 'score_full.v1.guard.json'
+        stale.parent.mkdir(parents=True)
+        stale.write_text('{"schema_version": "eval_lab_guard_v1", "result_sha256": "old"}', encoding='utf-8')
+        loop, done = self.score_full_store(write_guard=False)
+        self.assertEqual(done['files'], ['score_full.v1.json'])
+        self.assertFalse(stale.exists())
+        self.assertIsNone(run_loop.full_guard(loop))
+        self.assertIn('no guard file', run_loop.guard_line(None))
+
+    def test_a_guard_file_for_another_result_or_schema_is_reported_not_used(self):
+        for doc, want in ((dict(schema_version='eval_lab_guard_v1', result_sha256='0' * 64, guard=dict(pooled=99)), 'DIFFERENT'),
+                          (dict(schema_version='eval_lab_guard_v9', guard=dict(pooled=99)), 'not read: schema')):
+            with self.subTest(want=want):
+                loop, _ = self.score_full_store(write_guard=True, doc=doc)
+                g = run_loop.full_guard(loop)
+                self.assertTrue(g['status'].startswith(want), g['status'])
+                self.assertIsNone(g['guard'])
+                self.assertNotIn('99', run_loop.guard_line(g))
 
     def test_mini_stage_per_format_gap_label_keep_then_delete_and_restart(self):
         self.loop()
@@ -296,9 +353,65 @@ class LoopTests(unittest.TestCase):
             self.assertEqual(run_loop.main(argv + ['--ctx', '3072']), 0)
         self.assertIn('--ctx 3072', run_loop.Loop(d / 'out').marker('q_bf16')['command'])
 
+    def locked_during_scores(self):
+        """Wrap the fake sh: record, for every score command, whether another handle can take the slot lock right now."""
+        held = []
+        real = self.fake_sh
+
+        def spy(cmd, **kw):
+            name = Path(str(cmd[1])).name
+            if name in ('minibench_gguf.py', 'minibench_lab.py', 'run_lab_ckpt.py', 'run_mini_gguf.py'):
+                probe = run_loop.SlotLock(self.d / 'gpu_slot.lock')
+                got = probe.try_acquire(); probe.release()
+                held.append((name, not got, 'pass_fds' in kw or run_loop.os.name == 'nt'))
+            return real(cmd, **kw)
+        run_loop.sh = spy
+        return held
+
+    def test_slot_lock_is_held_around_each_score_and_released_after(self):
+        held = self.locked_during_scores()
+        table, duplicates, flags = self.plain_table()
+        self.loop(*flags, '--minibench-pos-dim', '4', '--step', '1221', '--slot-lock', str(self.d / 'gpu_slot.lock'))
+        self.assertEqual(len(held), 4)                                     # native score_full + bf16, Q8_0, Q4_K_M
+        self.assertTrue(all(locked and inherited for _, locked, inherited in held), held)   # held, and the child inherits it
+        free = run_loop.SlotLock(self.d / 'gpu_slot.lock')
+        self.assertTrue(free.try_acquire()); free.release()                # released after the last score
+
+    def test_a_score_waits_while_the_slot_is_taken(self):
+        lock_path = self.d / 'gpu_slot.lock'
+        other = run_loop.SlotLock(lock_path)
+        self.assertTrue(other.try_acquire())
+        naps = []
+        real_sleep = run_loop.time.sleep
+        run_loop.sh = lambda cmd, **kw: ' '.join(map(str, cmd))                # the wait is what is tested, not a score
+        run_loop.time.sleep = lambda s: (naps.append(s), other.release())[0]   # the other job finishes during the first wait
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(run_loop.scored(types_ns(slot_lock=lock_path), ['py', 'x.py']), 'py x.py')
+        finally:
+            run_loop.time.sleep = real_sleep
+        self.assertEqual(naps, [1.0])
+        self.assertIn('waiting for the GPU slot', out.getvalue()); self.assertIn('GPU slot lock', out.getvalue())
+
+    def test_a_gpu_score_needs_a_slot_lock_and_a_cpu_run_does_not(self):
+        d = self.d
+        base = ['--weights', str(d / 'model.safetensors'), '--manifest', str(d / 'manifest.json'), '--tokenizer', str(d / 'tok.json'),
+                '--eval', str(d / 'eval.json'), '--out', str(d / 'out'), '--formats', 'bf16', '--drop-head-bias', '--ctx', '2048',
+                '--mini-python', 'py', '--step', '1221']
+        for gpu in (['--score-device', 'cuda'], ['--mini-ngl', '1']):
+            with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as ctx:
+                run_loop.main(base + gpu)
+            self.assertEqual(ctx.exception.code, 2)
+            self.assertIn('needs --slot-lock', err.getvalue())
+            self.assertEqual(self.calls, [])
+        self.loop('--mini-ngl', '0')                                       # CPU: no lock needed, none taken
+        self.assertFalse((d / 'gpu_slot.lock').exists())
+
     def test_minibench_native_and_gguf_on_different_devices_skips_only_the_export_gap(self):
         base = ('--minibench-profile', 'quick', '--max-batch-tokens', '64', '--minibench-cache', str(self.d), '--minibench-byte-table',
-                str(self.d / 'tok.json'), '--tokenizer-sha256', 'frozen', '--step', '1221')
+                str(self.d / 'tok.json'), '--tokenizer-sha256', 'frozen', '--step', '1221',
+                '--slot-lock', str(self.d / 'gpu_slot.lock'))       # a GPU score needs the slot lock (Team 9, #1967)
         for devices, native, gguf in ((('--score-device', 'cuda'), 'gpu (GPU name)', 'cpu (CPU name)'),
                                       (('--mini-ngl', '99'), 'cpu (CPU name)', 'gpu.')):
             with self.subTest(devices=devices):

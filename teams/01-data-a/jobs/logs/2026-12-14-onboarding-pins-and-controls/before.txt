@@ -1,0 +1,66 @@
+# From teams/01-data-a, on upstream/main 83af1b61 (no change), the whole onboarding folder.
+# Python 3.13.18, pytest 9.1.1, jsonschema 4.26.0 (the folder's requirements.txt asks for it). Condensed: the assertion
+# lines of each failing test and the summary; the full output of the folder is 77 s.
+python3 -B -m pytest -p no:cacheprovider onboarding/tests -q -rfE
+
+==================================== ERRORS ====================================
+____________ ERROR at setup of test_handoff_and_unchanged_controls _____________
+>           summary = handoff.run(output, 'a' * 40)
+onboarding/tests/test_synthetic_handoff.py:24: 
+onboarding/synthetic_handoff.py:107: in run
+>           raise OnboardingError(message)
+E           onboarding.OnboardingError: dispatch/control checks failed
+onboarding/onboarding.py:34: OnboardingError
+>           summary = handoff.run(output, 'a' * 40)
+onboarding/tests/test_synthetic_handoff.py:24: 
+onboarding/synthetic_handoff.py:107: in run
+>           raise OnboardingError(message)
+E           onboarding.OnboardingError: dispatch/control checks failed
+onboarding/onboarding.py:34: OnboardingError
+_______ ERROR at setup of test_reused_output_and_nonlocal_output_refused _______
+>           summary = handoff.run(output, 'a' * 40)
+onboarding/tests/test_synthetic_handoff.py:24: 
+onboarding/synthetic_handoff.py:107: in run
+>           raise OnboardingError(message)
+E           onboarding.OnboardingError: dispatch/control checks failed
+onboarding/onboarding.py:34: OnboardingError
+______________ ERROR at setup of test_conversion_tamper_detected _______________
+>           summary = handoff.run(output, 'a' * 40)
+onboarding/tests/test_synthetic_handoff.py:24: 
+onboarding/synthetic_handoff.py:107: in run
+>           raise OnboardingError(message)
+E           onboarding.OnboardingError: dispatch/control checks failed
+onboarding/onboarding.py:34: OnboardingError
+=================================== FAILURES ===================================
+_ test_r6_candidate_runs_shared_cards_on_every_explicit_route_and_refuses_unknown _
+>       assert proposal['production_base_sha256'] == pipeline['clean_sha256']
+E       AssertionError: assert '5136c82d1fdd...fc5ed22d9a45a' == 'caabce257478...279818c5a26f5'
+E         
+E         - caabce2574781dcaf3ddf14bbb0fa5c4d6429ae05706677be90279818c5a26f5
+E         + 5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a
+_______________ test_real_job_baseline_and_candidate_fail_closed _______________
+>       assert spec['synthetic_candidate_parts'] == 2 and spec['existing_pack_controls'] == 38
+E       assert (2 == 2 and 83 == 38)
+_____________ test_unanimous_subset_real_job_and_original_controls _____________
+>       assert result['parts_checked'] == 64  # 26 selected candidates + all 38 controls.
+E       assert 109 == 64
+______ test_login_markup_experiments_real_job_and_changed_review_subjects ______
+>       assert result['total_parts_checked'] == 205
+E       assert 250 == 205
+________ test_converted_parts_pass_the_real_clean_job_through_dispatch _________
+>       assert result['existing_pack_controls'] == 38
+E       assert 83 == 38
+=========================== short test summary info ============================
+FAILED onboarding/tests/test_b2_job_handoff.py::test_r6_candidate_runs_shared_cards_on_every_explicit_route_and_refuses_unknown
+FAILED onboarding/tests/test_cleaning_decisions.py::test_real_job_baseline_and_candidate_fail_closed
+FAILED onboarding/tests/test_integration_proposal.py::test_unanimous_subset_real_job_and_original_controls
+FAILED onboarding/tests/test_privacy_experiments.py::test_login_markup_experiments_real_job_and_changed_review_subjects
+FAILED onboarding/tests/test_production_conversion.py::test_converted_parts_pass_the_real_clean_job_through_dispatch
+ERROR onboarding/tests/test_synthetic_handoff.py::test_handoff_and_unchanged_controls
+ERROR onboarding/tests/test_synthetic_handoff.py::test_converter_records_reach_dispatch_with_original_ids
+ERROR onboarding/tests/test_synthetic_handoff.py::test_reused_output_and_nonlocal_output_refused
+ERROR onboarding/tests/test_synthetic_handoff.py::test_conversion_tamper_detected
+5 failed, 712 passed, 4 errors, 43 subtests passed in 77.56s (0:01:17)
+real 77.81
+user 48.25
+sys 10.07

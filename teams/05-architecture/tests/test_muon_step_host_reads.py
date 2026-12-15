@@ -1,24 +1,25 @@
 """One Muon step reads the host a fixed number of times, not once per matrix (TSAI's speed rule).
 
-TSAI's speed rule (14 Nov) returns code with avoidable host-device syncs. Muon.step checks every matrix with
-p.grad.count_nonzero() == 0 inside an if (week2/optim.py:119), and with optim.skip_zero_grad on checks it again
-(week2/optim.py:129, never true after line 119). On a GPU each check waits for the device and copies one number back,
-so a step syncs once or twice per Muon matrix. Each MoE layer alone has 52 (16 experts with three matrices each, the
-router, one shared expert with three), and dry run 2's T2 shape has 8 layers. Team 10 replaced the same per-matrix
-checks with one batched read per device in its own copy (#1716, capstone/hybrid_optim.py); Team 5's optimizer has them.
+TSAI's speed rule (14 Nov) returns code with avoidable host-device syncs. On main 3d7c3f8f (the line numbers here are
+from it), Muon.step checked every matrix with p.grad.count_nonzero() == 0 inside an if (week2/optim.py:119), and with
+optim.skip_zero_grad on checked it again (week2/optim.py:129, never true after line 119). On a GPU each check waits for
+the device and copies one number back, so a step synced once or twice per Muon matrix. Each MoE layer alone has 52 (16
+experts with three matrices each, the router, one shared expert with three), and dry run 2's T2 shape has 8 layers.
+Team 10 replaced the same per-matrix checks with one batched read per device in its own copy (#1716,
+capstone/hybrid_optim.py); Team 5's optimizer had them.
 
 The test counts host reads in one Muon step: aten._local_scalar_dense (the op behind .item() and a tensor in an if),
 aten.equal (torch.equal returns a Python bool), and calls of Tensor.tolist, .numpy and .cpu, which run no aten op on a
 CPU tensor but copy to the host on a GPU. It does not see .to("cpu") or a copy into a host buffer. It counts with dry
 run 2's optimizer settings and with the A4b+A7 arm's (skip_zero_grad on), on one and on two of Team 5's MoE layers, and
 expects the count not to grow with the number of matrices. The control counts each kind of read at one, and the MoE
-forward, TSAI's no-sync path (#521), at zero, so the counter sees reads where they happen. The marked tests' counts and
-their setup check (two layers have twice one layer's Muon matrices) are in setUpClass, so a broken setup is reported as
-an error, not as the expected failure.
+forward, TSAI's no-sync path (#521), at zero, so the counter sees reads where they happen. The tests' counts and their
+setup check (two layers have twice one layer's Muon matrices) are in setUpClass, so a broken setup is reported as an
+error.
 
-Expected to fail on main 3d7c3f8f: one Muon step reads the host once per matrix with dry run 2's settings (52 reads for
-one layer, 104 for two) and twice per matrix with the A4b+A7 arm's (104, 208). The control passes on main and is not
-marked. Remove @unittest.expectedFailure with the fix; until then a pass is an unexpected success.
+On main 3d7c3f8f one Muon step read the host once per matrix with dry run 2's settings (52 reads for one layer, 104 for
+two) and twice per matrix with the A4b+A7 arm's (104, 208) (#1904). Release's #1909 finds the matrices with gradient
+signal in one batched check per device, and the tests pass on main now.
 
   cd teams/05-architecture/tests && python -m pytest test_muon_step_host_reads.py -q
 """

@@ -20,7 +20,7 @@ from types import SimpleNamespace
 import torch
 import yaml
 
-from lm_eval_lab import (HERE, RULES, TEAM, LabLM, StartToken, build_model, load_model_config, probe_loss,
+from lm_eval_lab import (HERE, RULES, TEAM, LabLM, StartToken, atomic_write, build_model, load_model_config, probe_loss,
                          refuse_text_ids_above_p1536, split_pair, start_token, table_args, text_bytes, week2)
 from minibench_items import item_identity, json_bytes, load_items, sha256
 
@@ -201,17 +201,6 @@ def primary_score(result):
     if "exact_match_points" in result:
         return "exact_match", result["exact_match_points"], result["exact_match_stderr_points"]
     return None
-
-
-def atomic_write(path, raw):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        tmp = Path(stream.name)
-        stream.write(raw)
-    try:
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 class MiniBenchmark:

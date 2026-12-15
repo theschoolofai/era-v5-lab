@@ -1,0 +1,56 @@
+$ git archive 3693a56f teams/01-data-a teams/02-data-b/pipeline teams/03-tokenizer/release teams/06-performance/dataio | tar -x -C <copy folder>
+$ cp teams/01-data-a/tests/audit/test_check_dictionary_shard.py <copy folder>/teams/01-data-a/tests/audit/
+$ cd <copy folder>
+$ python3 -m pytest teams/01-data-a/tests/audit/test_check_dictionary_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py -q --tb=line -p no:cacheprovider
+...............................FF......FF..FFFFFF.....                   [100%]
+=================================== FAILURES ===================================
+E   AssertionError: MANIFEST.json: dictionary_sha256 f4a28ab948e41f2f, its fields give 917b716c094e003d
+    assert ('f4a28ab948e41f2f81dde054515da7d67ac7c41ae63a75c813d39ec0f20b3303' in 'MANIFEST.json: dictionary_sha256 f4a28ab948e41f2f, its fields give 917b716c094e003d')
+     +  where 'MANIFEST.json: dictionary_sha256 f4a28ab948e41f2f, its fields give 917b716c094e003d' = str(ValueError('MANIFEST.json: dictionary_sha256 f4a28ab948e41f2f, its fields give 917b716c094e003d'))
+     +    where ValueError('MANIFEST.json: dictionary_sha256 f4a28ab948e41f2f, its fields give 917b716c094e003d') = <ExceptionInfo ValueError('MANIFEST.json: dictionary_sha256 f4a28ab948e41f2f, its fields give 917b716c094e003d') tblen=2>.value
+<copy folder>/teams/01-data-a/tests/audit/test_check_dictionary_shard.py:243: AssertionError: MANIFEST.json: dictionary_sha256 f4a28ab948e41f2f, its fields give 917b716c094e003d
+E   AssertionError: tokenizer_p1536.json: sha256 43a7d9ccc9295184, MANIFEST.json has e6b93a93a60520d7
+    assert ('e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b' in 'tokenizer_p1536.json: sha256 43a7d9ccc9295184, MANIFEST.json has e6b93a93a60520d7')
+     +  where 'tokenizer_p1536.json: sha256 43a7d9ccc9295184, MANIFEST.json has e6b93a93a60520d7' = str(ValueError('tokenizer_p1536.json: sha256 43a7d9ccc9295184, MANIFEST.json has e6b93a93a60520d7'))
+     +    where ValueError('tokenizer_p1536.json: sha256 43a7d9ccc9295184, MANIFEST.json has e6b93a93a60520d7') = <ExceptionInfo ValueError('tokenizer_p1536.json: sha256 43a7d9ccc9295184, MANIFEST.json has e6b93a93a60520d7') tblen=2>.value
+<copy folder>/teams/01-data-a/tests/audit/test_check_dictionary_shard.py:243: AssertionError: tokenizer_p1536.json: sha256 43a7d9ccc9295184, MANIFEST.json has e6b93a93a60520d7
+E   AssertionError: assert '15468e66457b43af' == '15468e66457b...d3c6b9f02ddc3'
+      
+      - 15468e66457b43af79f695cbe585c0d03e3cfe7a4a5d04d189dd3c6b9f02ddc3
+      + 15468e66457b43af
+<copy folder>/teams/01-data-a/tests/audit/test_check_dictionary_shard.py:313: AssertionError: assert '15468e66457b43af' == '15468e66457b...d3c6b9f02ddc3'
+E   AssertionError: assert '15468e66457b43af' == '15468e66457b...d3c6b9f02ddc3'
+      
+      - 15468e66457b43af79f695cbe585c0d03e3cfe7a4a5d04d189dd3c6b9f02ddc3
+      + 15468e66457b43af
+<copy folder>/teams/01-data-a/tests/audit/test_check_dictionary_shard.py:313: AssertionError: assert '15468e66457b43af' == '15468e66457b...d3c6b9f02ddc3'
+E   AssertionError: assert {'check': '.b...0ddad79d98e0'} == {'check': '.b...72df45189585'}
+      
+      Omitting 2 identical items, use -vv to show
+      Differing items:
+      {'observed': '12940ddad79d98e0'} != {'observed': '12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189585'}
+      {'expected': '12940ddad79d98e0'} != {'expected': '12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584'}
+      Use -v to get more diff
+<copy folder>/teams/01-data-a/tests/audit/test_check_dictionary_shard.py:324: AssertionError: assert {'check': '.b...0ddad79d98e0'} == {'check': '.b...72df45189585'}
+E   KeyError: 'payload_uri'
+<copy folder>/teams/01-data-a/audit/check_dictionary_shard.py:155: KeyError: 'payload_uri'
+E   TypeError: argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'int'
+<python lib>/pathlib.py:373: TypeError: argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'int'
+E   KeyError: 'index_uri'
+<copy folder>/teams/01-data-a/audit/check_dictionary_shard.py:173: KeyError: 'index_uri'
+E   TypeError: unhashable type: 'list'
+<copy folder>/teams/01-data-a/audit/check_dictionary_shard.py:105: TypeError: unhashable type: 'list'
+E   TypeError: unhashable type: 'dict'
+<copy folder>/teams/01-data-a/audit/check_dictionary_shard.py:105: TypeError: unhashable type: 'dict'
+=========================== short test summary info ============================
+FAILED teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_a_dictionary_folder_that_is_not_its_own_pin_is_refused[manifest]
+FAILED teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_a_dictionary_folder_that_is_not_its_own_pin_is_refused[tokenizer]
+FAILED teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_the_manifests_tokenizer_sha256_and_eos_token_id_are_the_dictionarys[tokenizer_sha256-frozen indic3]
+FAILED teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_the_manifests_tokenizer_sha256_and_eos_token_id_are_the_dictionarys[tokenizer_sha256---dictionary]
+FAILED teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_a_one_bit_change_in_a_pin_is_printed_in_full
+FAILED teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_a_malformed_dictionary_manifest_gives_rows_not_an_error[no payload_uri]
+FAILED teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_a_malformed_dictionary_manifest_gives_rows_not_an_error[payload_uri a number]
+FAILED teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_a_malformed_dictionary_manifest_gives_rows_not_an_error[no index_uri]
+FAILED teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_a_malformed_dictionary_manifest_gives_rows_not_an_error[dictionary_sha256 a list]
+FAILED teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_a_malformed_dictionary_manifest_gives_rows_not_an_error[dictionary_sha256 a dict]
+10 failed, 44 passed in 4.70s
