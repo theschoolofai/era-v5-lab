@@ -69,7 +69,7 @@ If the file changes, the check ends STALE instead of PASS, so an old pass cannot
 For Capstone Lab 5, the KE2 team wrote [text: waiting for TSAI, a second form of the output head] ([#1069](https://github.com/theschoolofai/era-v5-lab/pull/1069)).
 On every token ID of p1536, it gave the same scores and gradients as the head in training, within the tolerance of each check.
 TSAI's review asked for more checks, and the team added them ([#1070](https://github.com/theschoolofai/era-v5-lab/pull/1070)).
-After each optimiser step, the parameters and the scores of both forms stay equal.
+Over two optimiser steps, the parameters and the scores of both forms stay equal within a tolerance.
 The saved state of each form loads into the other, and every loaded tensor is equal.
 
 #### Bytes that are not whole characters
@@ -101,16 +101,16 @@ TSAI keeps the list of new results, because unpublished work stays internal.
 
 Each row names the pull requests that hold the code and the results, and says in words what their tests check.
 Some tests need files or a GPU that a machine may not have, and they are skipped without them.
-The tests of the output head stay out of the public repository until TSAI decides.
+The tests of the output head stay out of the public release copy until TSAI decides.
 The parts What the KE2 team did and Experiments for Capstone Lab 5 report decisions and results.
 Their sources are the pull requests that they cite.
 
-| Claim | Pull requests | What the tests check | Tests in the public repository |
+| Claim | Pull requests | What the tests check | Tests in the public release copy |
 |---|---|---|---|
 | A proof, with a test for each step | [#99](https://github.com/theschoolofai/era-v5-lab/pull/99) | Each lemma and theorem of the proof, on strings built to reach every case. The main theorem on every token of the tokenizer of that time, when its files are present | Yes |
 | The same token IDs on a GPU, in every run | [#268](https://github.com/theschoolofai/era-v5-lab/pull/268), merged through [#349](https://github.com/theschoolofai/era-v5-lab/pull/349) | On a CPU: the GPU code finds the same IDs as the float64 reference. A run passes only when every batch size matches it. On a GPU, when asked for: every token ID comes back as itself | Yes, without the records of the GPU runs |
 | Other teams' copies of the KE2 output head | [#1007](https://github.com/theschoolofai/era-v5-lab/pull/1007), [#1059](https://github.com/theschoolofai/era-v5-lab/pull/1059) | The copy gives the scores, the dropout and the gradients of the float64 reference. Each planted fault makes the check fail, and a changed copy ends STALE | No, held back until TSAI decides |
-| A second form of the output head | [#1069](https://github.com/theschoolofai/era-v5-lab/pull/1069), [#1070](https://github.com/theschoolofai/era-v5-lab/pull/1070) | Both forms give the same scores and gradients, and stay equal after each optimiser step. The saved state of each form loads into the other, and a wrong second form fails the check | No, held back until TSAI decides |
+| A second form of the output head | [#1069](https://github.com/theschoolofai/era-v5-lab/pull/1069), [#1070](https://github.com/theschoolofai/era-v5-lab/pull/1070) | Both forms give the same scores and gradients, and stay equal within a tolerance over two optimiser steps. The saved state of each form loads into the other, and a wrong second form fails the check | No, held back until TSAI decides |
 | Bytes that are not whole characters | [#1444](https://github.com/theschoolofai/era-v5-lab/pull/1444), [#1448](https://github.com/theschoolofai/era-v5-lab/pull/1448) | Which token IDs hold only part of a character, on hand-made byte strings and on the KE2 table of raw bytes. The counts per cause, with a stand-in tokenizer written by hand | Yes |
 | A converter for the data pipeline | [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489), [#1511](https://github.com/theschoolofai/era-v5-lab/pull/1511) | Each non-empty line is one document, for any size of byte range and any cut between files. The written parts rebuild every file byte for byte, and bad input stops the work | Yes |
 
