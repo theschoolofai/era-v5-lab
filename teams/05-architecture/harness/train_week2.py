@@ -1390,18 +1390,14 @@ def main():
         stop_signal = signal.Signals(signum).name
 
     watchdog = StepWatchdog(args.watchdog_s) if args.watchdog_s else None
-    eval_beat = [0.0]
-
     def eval_keepalive():
         """After each held-out batch (#2051): the evaluation runs between two steps, inside the watchdog's window, and at
         the final dictionary's vocabulary it can take longer than --watchdog-s. Re-arming here makes the watchdog time
-        one batch, so a stalled batch still trips it, and Team 7's outside heartbeat beats at most every 10 s."""
+        one batch, so a stalled batch still trips it. Team 7's outside heartbeat beats with every arm, as everywhere in
+        this trainer (test_week2_heartbeat.py): one file touch per held-out batch."""
         if watchdog is not None:
             watchdog.arm(completed)
-        now = time.monotonic()
-        if now - eval_beat[0] >= 10.0:
-            eval_beat[0] = now
-            heartbeat()
+        heartbeat()
 
     def timed_evaluation():
         """The held-out evaluation with the keep-alive, and its wall time as perf/eval_s, so Team 7 can size
