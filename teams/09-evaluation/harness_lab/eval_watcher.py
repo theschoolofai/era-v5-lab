@@ -704,7 +704,7 @@ def parse_args(argv=None) -> argparse.Namespace:
                     help="score commit N, 2N, ... (Tier B: 10, TSAI on #357). The count Team 7 retention's "
                          "--protect-every uses; dry run 1 protects every 15th and keeps the newest 9")
     ap.add_argument("--from-step", type=int, default=0, help="ignore commits before this step")
-    ap.add_argument("--scorer", default="smoke", help="passed to run_lab_ckpt.py --scorer (smoke, lm_eval_lab:team5)")
+    ap.add_argument("--scorer", default="smoke", help="passed to run_lab_ckpt.py --scorer (smoke, lm_eval_lab:team5, val_bpb_lab:team5)")
     ap.add_argument("--label", help="names this watcher's results, state and ClickHouse run_ids, e.g. tier-a "
                                     "(default: the scorer, plus a hash of the arguments after --)")
     ap.add_argument("--run-name", help="passed to run_lab_ckpt.py --run-name (queue jobs: <job_run_id>/<arm>)")
