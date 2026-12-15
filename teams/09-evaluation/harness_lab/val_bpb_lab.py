@@ -12,19 +12,14 @@ This scorer gives each commit a bits-per-byte score at any vocabulary with no pe
         --byte-table <dictionary>/byte_table --duplicate-rows <dictionary>/docs/duplicate_rows.tsv --pos-dim <ke_max_pos> \\
         --shards <validation shard store> --manifest-list <pinned manifest list> \\
         --dictionary-sha256 <sha256> --encoder-sha256 <sha256> \\
-        --profile-mode run --run-profile <eval_run_profile.json> --max-batch-tokens 16384
+        --run-profile <eval_run_profile.json> --max-batch-tokens 16384
 
-Which eval profile. #1795 binds an eval profile to ONE checkpoint file by its sha256, and the watcher scores every commit,
-so one --eval-profile cannot serve it. --profile-mode has no default; both ways are here for the leads to keep one:
-  commit  one profile per commit, bound to the commit's MANIFEST.json (whose sha256 is the record's model_revision):
-              python teams/09-evaluation/val_bpb/shard_contract.py make-profile \\
-                  --checkpoint <run>/<commit path>/MANIFEST.json --run-id <run_id> ... --out <dir>/<commit path>.json
-          read from --profile-dir <dir> (e.g. <dir>/main/step_00000400-e1.json). The contract is unchanged; whoever
-          commits (the trainer, or a job beside it) writes the file. A commit without one is refused.
-  run     one profile for the whole run (schema eval-run-profile/1), pinned once:
-              python teams/09-evaluation/val_bpb/shard_contract.py make-run-profile --run-id <run_id> ... --out <file>
-          and given as --run-profile <file>. It is bound to the run_id that every commit's MANIFEST.json records.
-Either way the profile must agree with the loaded tokenizer, byte table and EOS id, and with the native pins
+The eval profile is one per run. #1795 binds an eval profile to ONE checkpoint file by its sha256, and the watcher scores
+every commit, so one --eval-profile cannot serve it. A run profile (schema eval-run-profile/1) is pinned once:
+    python teams/09-evaluation/val_bpb/shard_contract.py make-run-profile --run-id <run_id> ... --out <file>
+and is bound to the run_id that every commit's MANIFEST.json records. (Team 9 chose this over a profile per commit,
+15 Dec: nobody owns writing a profile at every commit, and a missed one would lose that commit's score.)
+The profile must agree with the loaded tokenizer, byte table and EOS id, and with the native pins
 (--dictionary-sha256, --encoder-sha256), before anything is exported.
 
 Records: one per pack (task val_bpb.<pack>), one per lane (val_bpb.lane.<lane>) and the total (val_bpb, primary).
@@ -55,7 +50,6 @@ import val_bpb  # noqa: E402  (the shard scoring of val_bpb.py --shards)
 NAME = "val_bpb_lab"
 VERSION = "1"
 TASK = "val_bpb"
-PROFILE_MODES = ("commit", "run")
 STORE_SOURCE = "v5-ckpt/2"                             # run_lab_ckpt.py facts["source"]["schema_version"] of a store commit
 
 
@@ -99,24 +93,14 @@ class Team5Bpb:
         if facts["source"]["schema_version"] != STORE_SOURCE:
             raise SystemExit("val_bpb_lab scores a Team 7 store commit (--run-dir); for a finished train_week2.py run folder "
                              "use val_bpb.py --shards --checkpoint")
-        manifest, commit = facts["manifest"], facts["pointer_path"]
         try:
-            if self.a.profile_mode == "commit":
-                path = self.a.profile_dir / f"{commit}.json"
-                if not path.is_file():
-                    raise shard_contract.ShardContractError(
-                        f"{path} not found: no eval profile pinned for commit {commit} (shard_contract.py make-profile "
-                        "--checkpoint <commit>/MANIFEST.json)")
-                ep = shard_contract.load_eval_profile(path, run_dir / commit / "MANIFEST.json")
-                source = f"eval-profile:{ep['run_id']}"
-            else:
-                ep = shard_contract.load_run_profile(self.a.run_profile, manifest)
-                source = f"eval-run-profile:{ep['run_id']}"
+            ep = shard_contract.load_run_profile(self.a.run_profile, facts["manifest"])
+            source = f"eval-run-profile:{ep['run_id']}"
             self.profile = shard_contract.profile_from_eval(ep, self.art, self.a.dictionary_sha256, self.a.encoder_sha256)
         except shard_contract.ShardContractError as e:
             raise SystemExit(f"eval profile refused, not scored: {e}") from None
         self.profile_source = source
-        print(f"eval profile ok: {source} ({self.a.profile_mode} mode, profile "
+        print(f"eval profile ok: {source} (profile "
               f"{self.profile.identity()['profile_sha256'][:12]})", flush=True)
 
     def check(self, manifest: dict) -> None:
@@ -157,7 +141,7 @@ class Team5Bpb:
             "notes": ([f"TEST RUN (--max-docs-per-pack {a.max_docs_per_pack}): not a result"] if a.max_docs_per_pack else [])
                      + (["TEST: a flat shard folder (--allow-flat-shards)"] if a.allow_flat_shards else [])
                      + [f"bits per byte, lower is better: metric_v1 (#971), {a.rule} rule ({val_bpb.RULES[a.rule]}), "
-                        f"{precision}; eval profile {self.profile_source} ({a.profile_mode} mode)"] + self.unchecked,
+                        f"{precision}; eval profile {self.profile_source}"] + self.unchecked,
             "hardware": torch.cuda.get_device_name(torch.device(device)) if cuda else (platform.processor() or platform.machine()),
             "harness": {"name": NAME, "version": VERSION, "script_sha256": self.script_sha, "rule": a.rule},
         }
@@ -178,7 +162,7 @@ class Team5Bpb:
         records.append(record(TASK, total["bpb_pooled"], total["docs"], True, {
             "packs": total["packs"], "bpb_pack_mean": total["bpb_pack_mean"], **{k: total[k] for k in sums},
             "shard_catalog": catalog.identity(), "profile": self.profile.identity(), "profile_source": self.profile_source,
-            "profile_mode": a.profile_mode, "rule": a.rule, "segmentation": f"bpb@tokwin ({seq_len}-token windows)",
+            "rule": a.rule, "segmentation": f"bpb@tokwin ({seq_len}-token windows)",
             "max_batch_tokens": a.max_batch_tokens, "seconds": seconds}))
         print(f"BPB {records[-1]['value']} on {total['docs']} documents in {total['packs']} pack(s) ({seconds} s, "
               f"{precision}, {self.profile_source})", flush=True)
@@ -203,19 +187,13 @@ def team5(argv: list[str]) -> Team5Bpb:
     ap.add_argument("--dictionary-sha256", help="native shards: the run's dictionary sha256 (must equal the profile's)")
     ap.add_argument("--encoder-sha256", help="native shards: the run's encoder binary sha256 (must equal the profile's)")
     ap.add_argument("--pack-table", type=Path, help=f"default: <repo>/{val_bpb.PACK_TABLE}")
-    ap.add_argument("--profile-mode", choices=PROFILE_MODES, required=True,
-                    help="commit: a profile per commit from --profile-dir; run: one --run-profile for the run (no default)")
-    ap.add_argument("--profile-dir", type=Path, help="commit mode: the folder with <commit path>.json per commit")
-    ap.add_argument("--run-profile", type=Path, help="run mode: the run's eval-run-profile/1 file")
+    ap.add_argument("--run-profile", type=Path, required=True,
+                    help="the run's eval-run-profile/1 file (shard_contract.py make-run-profile)")
     ap.add_argument("--rule", choices=sorted(val_bpb.RULES), default="production",
                     help="document start and end, as val_bpb.py (default production)")
     ap.add_argument("--max-batch-tokens", type=int, required=True, help="tokens per scoring batch (no default: a stage value)")
     ap.add_argument("--max-docs-per-pack", type=int, help="TEST ONLY: score the first N docs of each pack")
     a = ap.parse_args(argv)
-    if a.profile_mode == "commit" and (a.profile_dir is None or a.run_profile is not None):
-        ap.error("--profile-mode commit takes --profile-dir, not --run-profile")
-    if a.profile_mode == "run" and (a.run_profile is None or a.profile_dir is not None):
-        ap.error("--profile-mode run takes --run-profile, not --profile-dir")
     if a.max_batch_tokens < 1:
         ap.error("--max-batch-tokens must be at least 1; there is no default")
     a.pack_table = a.pack_table or val_bpb.find_repo(None) / val_bpb.PACK_TABLE

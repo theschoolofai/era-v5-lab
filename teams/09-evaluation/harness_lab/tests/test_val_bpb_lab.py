@@ -1,7 +1,7 @@
 """val_bpb_lab.py (#2057): the eval watcher's bits-per-byte scorer for Team 7 store commits (CPU, no network).
 
 A Team 5 LanguageModel at val_bpb's test size is saved through Team 7's Checkpointer (one commit at step 10). It is scored
-by run_lab_ckpt.py --scorer val_bpb_lab:team5 on native test shards, under each eval profile mode, and the number is
+by run_lab_ckpt.py --scorer val_bpb_lab:team5 on native test shards with the run's eval profile, and the number is
 compared with val_bpb.py --shards --weights-safetensors on a strip of the same commit (#2064): the same scoring code, so
 the same bits. Needs torch >= 2.14.1, safetensors, pyarrow and lm-eval (lm_eval_lab.py imports it); skipped otherwise.
 
@@ -41,7 +41,6 @@ import val_bpb_lab  # noqa: E402
 from test_val_bpb import art  # noqa: E402,F401
 
 RUN_ID = "run-b"
-COMMIT = "main/step_00000010-e1"
 
 
 @pytest.fixture
@@ -83,17 +82,6 @@ def run_profile(s, run_id=RUN_ID, **over) -> Path:
     return path
 
 
-def commit_profile(s, commit=COMMIT, bound_to=None) -> Path:
-    """<profile dir>/<commit path>.json, bound to the commit's MANIFEST.json (or to another file, bound_to)."""
-    folder = s["tmp"] / "profiles"
-    path = folder / f"{commit}.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    ep = sc.make_eval_profile(bound_to or s["run"] / commit / "MANIFEST.json", RUN_ID, "stand-in", 131072, base.EOS,
-                              v6.DICT, v6.ENC)
-    path.write_text(json.dumps(ep), encoding="utf-8")
-    return folder
-
-
 def score(s, *profile, extra=()) -> dict:
     out = s["tmp"] / f"out{len(list(s['tmp'].glob('out*.json')))}.json"
     argv = ["--run-dir", str(s["run"]), "--step", "10", "--scorer", "val_bpb_lab:team5", "--out", str(out), *extra,
@@ -107,7 +95,7 @@ def score(s, *profile, extra=()) -> dict:
 
 def test_run_mode_scores_the_commit_with_the_bits_of_val_bpb_on_its_strip(store, monkeypatch):
     """The watcher's number equals val_bpb.py --shards --weights-safetensors on a strip of the same commit."""
-    doc = score(store, "--profile-mode", "run", "--run-profile", str(run_profile(store)))
+    doc = score(store, "--run-profile", str(run_profile(store)))
     total = next(r for r in doc["records"] if r["task"] == "val_bpb")
     strip = store["tmp"] / "step10.safetensors"
     strip_ckpt.strip(store["run"], 10, strip)
@@ -124,7 +112,7 @@ def test_run_mode_scores_the_commit_with_the_bits_of_val_bpb_on_its_strip(store,
 
 
 def test_the_records_name_what_was_scored_and_pass_the_v1_check(store):
-    doc = score(store, "--profile-mode", "run", "--run-profile", str(run_profile(store)))
+    doc = score(store, "--run-profile", str(run_profile(store)))
     tasks = {r["task"]: r for r in doc["records"]}
     assert set(tasks) == {"val_bpb", "val_bpb.en-dclm", f"val_bpb.lane.{tasks['val_bpb.en-dclm']['detail']['lane']}"}
     assert [t for t, r in tasks.items() if r["primary"]] == ["val_bpb"]
@@ -136,50 +124,22 @@ def test_the_records_name_what_was_scored_and_pass_the_v1_check(store):
     assert rl.load_converter().check(doc, 0)
 
 
-def test_commit_mode_gives_the_same_number_from_a_profile_pinned_on_the_commit(store):
-    by_run = score(store, "--profile-mode", "run", "--run-profile", str(run_profile(store)))
-    by_commit = score(store, "--profile-mode", "commit", "--profile-dir", str(commit_profile(store)))
-    a, b = (next(r for r in d["records"] if r["task"] == "val_bpb") for d in (by_run, by_commit))
-    assert a["value"] == b["value"] and b["detail"]["profile_source"] == f"eval-profile:{RUN_ID}"
-
-
-def test_commit_mode_refuses_a_commit_with_no_profile_and_writes_nothing(store):
-    empty = store["tmp"] / "no_profiles"
-    empty.mkdir()
-    with pytest.raises(SystemExit, match="no eval profile pinned for commit main/step_00000010-e1"):
-        score(store, "--profile-mode", "commit", "--profile-dir", str(empty))
-    assert not list(store["tmp"].glob("out*.json"))
-
-
-def test_commit_mode_refuses_a_profile_pinned_on_another_file(store):
-    other = store["tmp"] / "other.bin"
-    other.write_bytes(b"another checkpoint")
-    with pytest.raises(SystemExit, match="names checkpoint"):
-        score(store, "--profile-mode", "commit", "--profile-dir", str(commit_profile(store, bound_to=other)))
-
-
 def test_run_mode_refuses_the_profile_of_another_run(store):
     with pytest.raises(SystemExit, match="a profile from another run"):
-        score(store, "--profile-mode", "run", "--run-profile", str(run_profile(store, run_id="run-other")))
+        score(store, "--run-profile", str(run_profile(store, run_id="run-other")))
 
 
 def test_a_profile_that_disagrees_with_the_loaded_artifacts_is_refused_before_the_export(store, capsys):
     with pytest.raises(SystemExit, match="eval profile refused"):
-        score(store, "--profile-mode", "run", "--run-profile", str(run_profile(store, eos_id=7)))
+        score(store, "--run-profile", str(run_profile(store, eos_id=7)))
     assert "export ok" not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("flags, message", [
-    (["--profile-mode", "commit"], "takes --profile-dir"),
-    (["--profile-mode", "run"], "takes --run-profile"),
-    (["--profile-mode", "run", "--run-profile", "p.json", "--profile-dir", "d"], "takes --run-profile, not --profile-dir"),
-    ([], "--profile-mode"),
-])
-def test_the_profile_mode_has_no_default_and_takes_only_its_own_input(flags, message, capsys):
+def test_the_run_profile_is_required(capsys):
     with pytest.raises(SystemExit):
         val_bpb_lab.team5(["--model-config", "m.json", "--tokenizer", "t", "--tokenizer-sha256", "x", "--byte-table", "b",
-                           "--shards", "s", "--max-batch-tokens", "64", *flags])
-    assert message in capsys.readouterr().err
+                           "--shards", "s", "--max-batch-tokens", "64"])
+    assert "--run-profile" in capsys.readouterr().err
 
 
 def test_make_run_profile_names_no_file_and_make_profile_needs_one(tmp_path):

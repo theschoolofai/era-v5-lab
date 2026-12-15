@@ -293,13 +293,11 @@ scoring of `val_bpb.py --shards` (one loop, `val_bpb.score_shards`), behind `run
 `lm_eval_lab`'s run check, model and probe. Records: one per pack (`val_bpb.<pack>`), one per lane
 (`val_bpb.lane.<lane>`) and the total (`val_bpb`, primary), metric `bpb` (lower is better).
 
-An eval profile is bound to ONE checkpoint file (#1795), and the watcher scores many commits. `--profile-mode` has no
-default; this PR offers two ways, for the leads to keep one:
-
-| Mode | Pinned by | Bound to | Contract change |
-|---|---|---|---|
-| `commit` | whoever commits, once per commit: `shard_contract.py make-profile --checkpoint <commit>/MANIFEST.json --out <dir>/<commit path>.json` | that commit's MANIFEST.json (its sha256 is the record's `model_revision`) | none; the trainer or a job beside it writes the file |
-| `run` | the run, once: `shard_contract.py make-run-profile --run-id <run_id> ... --out <file>` | the `run_id` every commit's MANIFEST.json records | a new profile type, `eval-run-profile/1` |
+An eval profile is bound to ONE checkpoint file (#1795), and the watcher scores many commits, so this scorer takes one
+**run profile** (schema `eval-run-profile/1`), pinned once per run with
+`shard_contract.py make-run-profile --run-id <run_id> ... --out <file>`. It is bound to the `run_id` that every commit's
+MANIFEST.json records, so a profile from another run is refused. Team 9 chose it over a profile per commit (15 Dec):
+nobody owns writing a profile at every commit, and a missed one would lose that commit's score.
 
 ```bash
 python teams/09-evaluation/harness_lab/eval_watcher.py --run-dir <store>/<run> --label bpb --slot-lock <lock> \
@@ -307,7 +305,7 @@ python teams/09-evaluation/harness_lab/eval_watcher.py --run-dir <store>/<run> -
     --tokenizer <tokenizer.json> --tokenizer-sha256 <sha256> --byte-table <dictionary>/byte_table \
     --duplicate-rows <duplicate_rows.tsv> --pos-dim <ke_max_pos> --shards <validation store> --manifest-list <pin> \
     --dictionary-sha256 <sha256> --encoder-sha256 <sha256> --max-batch-tokens 16384 \
-    --profile-mode run --run-profile <eval_run_profile.json>          # or: --profile-mode commit --profile-dir <dir>
+    --run-profile <eval_run_profile.json>
 python -m pytest teams/09-evaluation/harness_lab/tests/test_val_bpb_lab.py -q   # CPU tests
 ```
 
@@ -326,7 +324,7 @@ The profile is checked against the loaded tokenizer, byte table, EOS id and nati
 | Team 5 `checkpoint.pt` + `manifest.json` layout (section 6, last paragraph): dry run 1 | Done: `--team5-run <folder>` in `run_lab_ckpt.py` and `eval_watcher.py` (below). Tested on a stub model; the real run is the job request `../jobs/2026-11-15-eval-watcher-dry-run-1.md` |
 | `--run-name` for queue jobs (`<job_run_id>/<arm>`) | Done, not tested on a real queue job |
 | `strip_ckpt.py` and `run_lab_ckpt.py --weights` (one strip per commit) | Done, 24 tests (one on a 2-rank FSDP2 commit, one that the export and `--weights` write the same v1 record) and the real Team 5 model check, measured on a commit of dry run 2's split (`logs/strip_bench.log`). The watcher does not call it yet (after #896 and #902) |
-| Bits per byte of every commit (`val_bpb_lab:team5`, #2057) | Done, CPU tests on a Team 5 model in Team 7's layout (equal to `val_bpb.py --weights-safetensors` on its strip). Not run on a GPU or by a real watcher yet. Which profile mode to keep is the leads' call |
+| Bits per byte of every commit (`val_bpb_lab:team5`, #2057) | Done, CPU tests on a Team 5 model in Team 7's layout (equal to `val_bpb.py --weights-safetensors` on its strip). Not run on a GPU or by a real watcher yet. |
 
 ## Schema point to confirm
 
