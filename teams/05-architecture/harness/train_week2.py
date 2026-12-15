@@ -1349,6 +1349,25 @@ def main():
         stop_signal = signal.Signals(signum).name
 
     watchdog = StepWatchdog(args.watchdog_s) if args.watchdog_s else None
+    eval_beat = [0.0]
+
+    def eval_keepalive():
+        """After each held-out batch (#2051): the evaluation runs between two steps, inside the watchdog's window, and at
+        the final dictionary's vocabulary it can take longer than --watchdog-s. Re-arming here makes the watchdog time
+        one batch, so a stalled batch still trips it, and Team 7's outside heartbeat beats at most every 10 s."""
+        if watchdog is not None:
+            watchdog.arm(completed)
+        now = time.monotonic()
+        if now - eval_beat[0] >= 10.0:
+            eval_beat[0] = now
+            heartbeat()
+
+    def timed_evaluation():
+        """The held-out evaluation with the keep-alive, and its wall time as perf/eval_s, so Team 7 can size
+        --watchdog-s from a measurement (its rule: the watchdog must exceed one evaluation plus the save stall)."""
+        started_at = time.perf_counter()
+        result = evaluate(model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens, on_batch=eval_keepalive)
+        return {**result, "perf/eval_s": round(time.perf_counter() - started_at, 3)}
     try:
         if checkpointer is not None:
             for signum in (signal.SIGTERM, getattr(signal, "SIGUSR1", None)):
@@ -1368,12 +1387,7 @@ def main():
         initial_evaluation = not (study is not None and growth_stage['kind'] == 'dense'
                                   and study['payload']['protocol'].get('initial_dense_evaluation') is False)
         if not rows and not args.prepare_only and initial_evaluation:
-            row = dict(
-                step=0,
-                **evaluate(
-                    model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens
-                ),
-            )
+            row = dict(step=0, **timed_evaluation())
             row["attempt_id"] = attempt["id"]
             rows.append(row)
             log(row)
@@ -1664,11 +1678,7 @@ def main():
                 step % cfg["run"]["eval_every_steps"] == 0
                 or step == cfg["run"]["steps"]
             ):
-                row.update(
-                    evaluate(
-                        model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens
-                    )
-                )
+                row.update(timed_evaluation())
                 if device.type == "cuda":
                     torch.cuda.empty_cache()  # execution-only (TSAI): free the eval cache so training does not thrash
             if cfg["optim"]["name"] == "muon":

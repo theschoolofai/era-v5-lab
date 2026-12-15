@@ -98,8 +98,10 @@ def _fixed_batches(model, dataset, batch_size, device, autocast_context):
 
 @torch.no_grad()
 def evaluate(
-    model, dataset, batch_size, device, autocast_context, *, max_batch_tokens=None
+    model, dataset, batch_size, device, autocast_context, *, max_batch_tokens=None, on_batch=None
 ):
+    # on_batch: called with no arguments after each scored batch. The trainer re-arms its step watchdog there (#2051),
+    # so the watchdog times one held-out batch, not the whole evaluation; None leaves the evaluation as it was.
     training = model.training
     cpu_rng = torch.get_rng_state()
     cuda_rng = torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
@@ -128,6 +130,8 @@ def evaluate(
                 totals['nats'].append(nats)
                 totals['bytes'] += size
                 totals['tokens'] += count
+            if on_batch is not None:
+                on_batch()
         if byte_count != getattr(dataset, "encoded_bytes", dataset.raw_bytes):
             raise ValueError("Heldout denominator failed byte conservation")
         total = math.fsum(values)
