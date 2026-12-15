@@ -155,6 +155,23 @@ def scored_ntp_and_z(model, ids, targets, segments=None, chunk=0):
 
 # G7 exit-note detail is capped at 500 characters. Keep the complete G5 error
 # below that boundary, with 100 characters of headroom; no G7 contract change.
+# #2047: the held-out text is encoded with --tokenizer (Artifacts.encode). Up to p1536's 131,072 ids that is the
+# encoder that wrote the training shards. Above them the ids are a dictionary's, written by Team 1's unit encoder,
+# which tokenizer.json does not reproduce (Team 9 measured 112 of 113 documents with other ids, #1945), so the
+# held-out loss would score a segmentation the model never trains on, from step 0 and with no error.
+HELDOUT_TEXT_MAX_VOCAB = 131072
+
+
+def heldout_text_refusal(vocab):
+    """Why --heldout-data text cannot be scored at this vocabulary, or None when it can (#2047)."""
+    if vocab <= HELDOUT_TEXT_MAX_VOCAB:
+        return None
+    return (f"--heldout-data: the vocabulary has {vocab:,} ids, above p1536's {HELDOUT_TEXT_MAX_VOCAB:,}. "
+            "The held-out text would be encoded with --tokenizer, not with the dictionary's encoder that wrote the "
+            "training shards, so val/bpb would score other ids (#2047). Score the held-out set as shards written by "
+            "that encoder instead; the trainer does not read them yet (#2047, part 2).")
+
+
 NONFINITE_MESSAGE_LIMIT = 400
 NONFINITE_NAME_LIMIT = 64
 
@@ -721,6 +738,9 @@ def main():
         p.error("Model/tokenizer vocabulary mismatch")
     if artifacts.pos_dim != cfg["model"]["ke_max_pos"]:
         p.error("Byte-table P differs from model config")
+    refusal = heldout_text_refusal(len(artifacts.lengths))
+    if refusal:
+        p.error(refusal)
     mixture = None
     leak_record = None
     if args.mixture_config is not None:
