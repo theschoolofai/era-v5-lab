@@ -809,7 +809,8 @@ def save_state(lm: nn.Module, path: Path, meta: dict) -> str:
 _RESUME_FREE = ("out", "log_every", "save_every", "max_train_seconds", "optim_state_out", "keep_weights_dir",
                 "keep_run_id", "team7_ckpt_remote", "team7_run_id", "team7_local_root", "team7_export_path",
                 "team7_allow_unchecked_env", "exposure_budget",
-                "slice_receipt")  # the receipt is bound by its own hash (consumer_receipt), and a run without one keeps its old key
+                "slice_receipt",  # the receipt is bound by its own hash (consumer_receipt), and a run without one keeps its old key
+                "defaults_used")  # a record of which of steps / batch / lr were left at their default; the values themselves are in the key
 
 
 # on the native route these name files whose bytes are bound by their own hash in the key (training rows, evaluation rows, held-out text and
@@ -930,6 +931,7 @@ def _train(args) -> dict:
         if tokenizer:  # Team 7 compares it on restore; unset, both sides would say "unknown"
             os.environ["TOKENIZER_SHA"] = os.environ.get("TOKENIZER_SHA") or tokenizer
     report = {"schema": "g10-capstone-sft/1", "args": {k: str(v) for k, v in vars(args).items()},
+              "defaults_used": list(getattr(args, "defaults_used", [])),
               "adapter_status": result.status, "model_spec": bundle.spec, "train_rows": len(train_rows),
               "rows_dropped_over_block": len(over),
               "eval_rows": len(eval_rows), "route": "legacy-tokenizer" if native is None else "native",
@@ -1645,6 +1647,11 @@ def save_and_export_team7(
     }
 
 
+# Defaults of the three training knobs when a caller leaves them out. They differ from sft_job_v1.py's (300, 16, 1e-4) and from
+# sft/bench/train.py's (400, 8, 3e-5, a different model); parse_args records which ones a run used, in `defaults_used`.
+SFT_DEFAULTS = {"steps": 200, "batch": 16, "lr": 3e-4}
+
+
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--adapter-config", type=Path, required=True)
@@ -1666,10 +1673,11 @@ def parse_args(argv=None):
     p.add_argument("--routing-rows", type=int, default=8, help="eval rows (first by id) for --log-routing")
     p.add_argument("--drop-over-block", action="store_true", help="drop (count, never cut) rows longer than the model")
     p.add_argument("--marker-lr", type=float, default=1e-3)
-    p.add_argument("--steps", type=int, default=200)
-    p.add_argument("--batch", type=int, default=16, help="rows per optimizer step")
+    p.add_argument("--steps", type=int, default=None, help=f"optimizer steps (default {SFT_DEFAULTS['steps']}; recorded in defaults_used)")
+    p.add_argument("--batch", type=int, default=None,
+                   help=f"rows per optimizer step (default {SFT_DEFAULTS['batch']}; recorded in defaults_used)")
     p.add_argument("--micro-tokens", type=int, default=2048)
-    p.add_argument("--lr", type=float, default=3e-4)
+    p.add_argument("--lr", type=float, default=None, help=f"peak lr (default {SFT_DEFAULTS['lr']}; recorded in defaults_used)")
     p.add_argument("--optimizer", default="adamw", choices=("adamw", "hybrid_muon"),
                    help="optimizer: adamw (default for dry run 2 parity) or shape-based hybrid_muon (TSAI 28 Nov)")
     p.add_argument("--muon-lr", type=float, default=6e-3, help="Muon peak lr when --optimizer hybrid_muon")
@@ -1745,6 +1753,14 @@ def parse_args(argv=None):
                    help="run id (folder name) of the kept weights; --keep-weights-id is the spelling dryrun2_dt_compare.py passes")
     p.add_argument("--out", type=Path, required=True)
     a = p.parse_args(argv)
+    # The three training knobs keep their old defaults, but a run that relies on one says so: sft_job_v1.py passes its own
+    # values (300, 16, 1e-4), so a hand run that leaves them out trains with different ones. Recorded in the report, not in the resume key.
+    a.defaults_used = [k for k in SFT_DEFAULTS if getattr(a, k) is None]
+    for k in a.defaults_used:
+        setattr(a, k, SFT_DEFAULTS[k])
+    if a.defaults_used:
+        print("[sft_g5] using default " + ", ".join(f"--{k} {SFT_DEFAULTS[k]}" for k in a.defaults_used)
+              + " (sft_job_v1.py passes its own values); pass them to choose", file=sys.stderr, flush=True)
     if a.heldout is not None:
         if a.eval_batch_tokens is None or a.eval_batch_tokens < 1:
             p.error("--eval-batch-tokens is required with --heldout and must be at least 1; there is no default")
