@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""Write and read post-training shards with a per-token loss mask (G10; spec: docs/post_training_shard_spec_v1.md).
+
+A shard is Team 1's shard (`<id>.bin`, `<id>.idx.npy`, `<id>.docs.parquet`) plus `<id>.mask.bin` and a manifest `<id>.json`.
+This module is the writer, the reader and the parity check of the spec's sections 2, 4 and 6. It changes no other team's file.
+
+    write_shard(out_dir, shard_id, docs, **pins)   one shard from documents (the rows of `sft-record-v1` records)
+    open_shard(out_dir, shard_id)                  a checked reader: tokens, mask bits, boundaries, labels with -100
+    check_shard(out_dir, shard_id, docs)           re-read the shard and compare every document with its source row
+
+A document is a dict with `id`, `input_ids`, `loss_mask`, and optionally `set`, `effort`, `content_sha256`, `pair_id`. The role
+(`sft`, `rl_prompt`, `dpo_chosen`, `dpo_rejected`) is a property of the shard. Every file is written to `<name>.tmp` and renamed,
+and the manifest is renamed last: a shard without a manifest is not a shard (the spec's failure model).
+
+`.mask.bin`: 1,024-byte header (256 little-endian int32: magic 20261026, version 1, token count, sha256 of the `.bin` payload in
+slots 3 to 10, zeros), then ceil(tokens / 8) bytes. Token i is bit i % 8 (least significant first) of byte i // 8.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+from typing import Sequence
+
+import numpy as np
+
+BIN_MAGIC, BIN_VERSION = 20261025, 2          # Team 1's shard header (shard_format_v1.md)
+MASK_MAGIC, MASK_VERSION = 20261026, 1
+HEADER_BYTES = 1024
+IGNORE = -100
+ROLES = ("sft", "rl_prompt", "dpo_chosen", "dpo_rejected")
+MANIFEST_VERSION = 1
+
+
+class ShardError(ValueError):
+    pass
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+# ---- the mask bits
+
+def pack_bits(mask) -> bytes:
+    """One bit per entry, token i at bit i % 8 (least significant first) of byte i // 8; bits past the end are zero."""
+    return np.packbits(np.asarray(mask, dtype=np.uint8), bitorder="little").tobytes()
+
+
+def unpack_bits(data: bytes, start: int, end: int) -> np.ndarray:
+    """Bits [start, end) as uint8 0/1."""
+    if not 0 <= start <= end <= len(data) * 8:
+        raise ShardError(f"bits {start}..{end} are outside the {len(data) * 8} stored")
+    first, last = start // 8, (end + 7) // 8
+    bits = np.unpackbits(np.frombuffer(data[first:last], dtype=np.uint8), bitorder="little")
+    return bits[start - first * 8:end - first * 8].copy()
+
+
+def _header(magic: int, version: int, count: int, sha_hex: str | None) -> bytes:
+    h = np.zeros(256, dtype="<i4")
+    h[0], h[1], h[2] = magic, version, count
+    if sha_hex:
+        raw = bytes.fromhex(sha_hex)
+        if len(raw) != 32:
+            raise ShardError("a sha256 is 32 bytes")
+        h[3:11] = np.frombuffer(raw, dtype="<i4")
+    return h.tobytes()
+
+
+def _header_sha(header: np.ndarray) -> str:
+    return header[3:11].astype("<i4").tobytes().hex()
+
+
+def _write_atomic(path: Path, data: bytes) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "wb") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp, path)
+
+
+# ---- the writer
+
+def check_document(doc: dict, role: str, vocab_size: int, allowed_special: set[int], special_ids: set[int], eos_id: int) -> str | None:
+    """None when the document can be written, else the reason it is left out."""
+    ids, mask = doc.get("input_ids"), doc.get("loss_mask")
+    if not isinstance(ids, (list, tuple)) or not isinstance(mask, (list, tuple)) or len(ids) != len(mask) or len(ids) == 0:
+        return "bad_record"
+    if any(not isinstance(x, int) or isinstance(x, bool) or not 0 <= x < vocab_size for x in ids):
+        return "id_out_of_range"
+    if any(m not in (0, 1) or isinstance(m, bool) for m in mask):
+        return "bad_record"
+    body = ids[:-1] if ids[-1] == eos_id else ids
+    if any(x in special_ids and x not in allowed_special for x in body):
+        return "disallowed_special_id"
+    if any(x == eos_id for x in body):
+        return "eos_inside"
+    targets = sum(mask)
+    if role == "sft" and targets == 0:
+        return "zero_targets"                       # the SFT readers refuse such a record
+    if role in ("dpo_chosen", "dpo_rejected") and targets == 0:
+        return "zero_targets"
+    if role == "rl_prompt" and targets != 0:
+        return "prompt_has_targets"                 # nothing of a prompt is trained
+    return None
+
+
+def write_shard(out_dir, shard_id: str, docs: Sequence[dict], *, role: str, tokenizer_sha256: str, vocab_size: int, eos_id: int,
+                allowed_special_ids: Sequence[int], special_ids: Sequence[int], dictionary_sha256: str | None = None,
+                encoder_sha256: str | None = None, record_schema: str = "sft-record-v1", max_tokens: int = 1 << 26) -> dict:
+    """Write one shard. Returns the manifest. Documents that cannot be written are listed with a reason (`left_out`), never dropped silently:
+    `records_in == documents + len(left_out)` is checked before anything is renamed into place. `special_ids` is every special id of the dictionary; the ones not in `allowed_special_ids` may not occur in a document. A document gets one terminal EOS (the
+    record's own when its last id is the EOS, else appended with mask 0); the first token of every document has mask bit 0."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    if role not in ROLES:
+        raise ShardError(f"role {role!r} is not one of {ROLES}")
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    allowed, specials = set(allowed_special_ids), set(special_ids) | set(allowed_special_ids) | {eos_id}
+    seen: set[str] = set()
+    kept: list[dict] = []
+    left_out: list[dict] = []
+    total = 0
+    for doc in docs:
+        doc_id = doc.get("id")
+        reason = None
+        if not isinstance(doc_id, str) or not doc_id:
+            reason = "bad_record"
+        elif doc_id in seen:
+            reason = "duplicate_id"
+        else:
+            reason = check_document(doc, role, vocab_size, allowed, specials, eos_id)
+        if reason is None:
+            n = len(doc["input_ids"]) + (0 if doc["input_ids"][-1] == eos_id else 1)
+            if n > max_tokens:
+                reason = "too_long_for_a_shard"
+            elif total + n > max_tokens:
+                reason = "does_not_fit"            # the caller starts the next shard with it
+        if reason is not None:
+            left_out.append({"id": doc_id if isinstance(doc_id, str) else None, "reason": reason})
+            continue
+        seen.add(doc_id)
+        ids = list(doc["input_ids"])
+        mask = list(doc["loss_mask"])
+        if ids[-1] != eos_id:
+            ids.append(eos_id)
+            mask.append(0)
+        mask[0] = 0
+        kept.append({"doc": doc, "ids": ids, "mask": mask})
+        total += len(ids)
+    if len(kept) + len(left_out) != len(docs):
+        raise ShardError("records in do not equal documents written plus left out")
+    if not kept:
+        raise ShardError("no document to write")
+    tokens = np.fromiter((x for k in kept for x in k["ids"]), dtype="<u4", count=total)
+    mask_all = np.fromiter((m for k in kept for m in k["mask"]), dtype=np.uint8, count=total)
+    starts = np.zeros(len(kept) + 1, dtype=np.int64)
+    np.cumsum([len(k["ids"]) for k in kept], out=starts[1:])
+    payload = tokens.tobytes()
+    bin_bytes = _header(BIN_MAGIC, BIN_VERSION, total, tokenizer_sha256) + payload
+    bin_sha = sha256_bytes(payload)
+    mask_bytes = _header(MASK_MAGIC, MASK_VERSION, total, bin_sha) + pack_bits(mask_all)
+    idx_tmp = out_dir / f"{shard_id}.idx.npy.tmp"
+    with open(idx_tmp, "wb") as handle:
+        np.save(handle, starts)
+    cols = {
+        "doc_id": [k["doc"]["id"] for k in kept],
+        "n_tokens": [len(k["ids"]) for k in kept],
+        "record_id": [k["doc"]["id"] for k in kept],
+        "set_id": [k["doc"].get("set") for k in kept],
+        "content_sha256": [k["doc"].get("content_sha256") for k in kept],
+        "effort": [k["doc"].get("effort") for k in kept],
+        "n_trained": [int(sum(k["mask"])) for k in kept],
+        "role": [role] * len(kept),
+        "pair_id": [k["doc"].get("pair_id") for k in kept],
+    }
+    docs_tmp = out_dir / f"{shard_id}.docs.parquet.tmp"
+    pq.write_table(pa.table(cols), docs_tmp)
+    _write_atomic(out_dir / f"{shard_id}.bin", bin_bytes)
+    _write_atomic(out_dir / f"{shard_id}.mask.bin", mask_bytes)
+    os.replace(idx_tmp, out_dir / f"{shard_id}.idx.npy")
+    os.replace(docs_tmp, out_dir / f"{shard_id}.docs.parquet")
+    manifest = {
+        "manifest_version": MANIFEST_VERSION, "shard_id": shard_id, "role": role, "record_schema": record_schema,
+        "documents": len(kept), "token_count": total, "trained_tokens": int(mask_all.sum()),
+        "records_in": len(docs), "left_out": left_out,
+        "tokenizer_sha256": tokenizer_sha256, "dictionary_sha256": dictionary_sha256, "encoder_sha256": encoder_sha256,
+        "vocab_size": vocab_size, "eos_id": eos_id, "allowed_special_ids": sorted(allowed),
+        "bin_payload_sha256": bin_sha, "bin_sha256": sha256_file(out_dir / f"{shard_id}.bin"),
+        "mask_sha256": sha256_file(out_dir / f"{shard_id}.mask.bin"),
+        "idx_sha256": sha256_file(out_dir / f"{shard_id}.idx.npy"),
+        "docs_sha256": sha256_file(out_dir / f"{shard_id}.docs.parquet"),
+    }
+    _write_atomic(out_dir / f"{shard_id}.json", (json.dumps(manifest, indent=1, sort_keys=True) + "\n").encode("utf-8"))
+    return manifest
+
+
+# ---- the reader
+
+class Shard:
+    """A checked shard. `doc(i)` gives the ids and mask bits of document i; `labels(i)` the targets with -100 where the bit is 0."""
+
+    def __init__(self, tokens: np.ndarray, mask_data: bytes, starts: np.ndarray, manifest: dict):
+        self.tokens, self._mask, self.starts, self.manifest = tokens, mask_data, starts, manifest
+
+    def __len__(self) -> int:
+        return len(self.starts) - 1
+
+    def doc(self, i: int) -> tuple[np.ndarray, np.ndarray]:
+        a, b = int(self.starts[i]), int(self.starts[i + 1])
+        return np.asarray(self.tokens[a:b]), unpack_bits(self._mask, a, b)
+
+    def labels(self, i: int) -> np.ndarray:
+        """Per position, the label of that token (the token itself where the bit is 1, else -100). A trainer that predicts token t from
+        t - 1 shifts these as it shifts the ids."""
+        ids, bits = self.doc(i)
+        return np.where(bits == 1, ids.astype(np.int64), IGNORE)
+
+
+def open_shard(out_dir, shard_id: str, *, expect_tokenizer_sha256: str | None = None, expect_dictionary_sha256: str | None = None,
+               expect_vocab_size: int | None = None) -> Shard:
+    """Open a shard and refuse it unless every check of the spec's section 4 holds: the manifest exists (written last), both headers,
+    equal token counts, the mask is bound to this `.bin` by its sha256, the file hashes equal the manifest's, the index ends at the token
+    count, ids are inside the vocabulary, and the pins of the consuming run (when given) equal the manifest's."""
+    out_dir = Path(out_dir)
+    mpath = out_dir / f"{shard_id}.json"
+    if not mpath.is_file():
+        raise ShardError(f"{shard_id}: no manifest (a shard without one is not a shard)")
+    manifest = json.loads(mpath.read_text(encoding="utf-8"))
+    for key, want in (("tokenizer_sha256", expect_tokenizer_sha256), ("dictionary_sha256", expect_dictionary_sha256), ("vocab_size", expect_vocab_size)):
+        if want is not None and manifest.get(key) != want:
+            raise ShardError(f"{shard_id}: manifest {key} is {manifest.get(key)!r}, this run expects {want!r}")
+    for name, key in (("bin", "bin_sha256"), ("mask.bin", "mask_sha256"), ("idx.npy", "idx_sha256"), ("docs.parquet", "docs_sha256")):
+        path = out_dir / f"{shard_id}.{name}"
+        if not path.is_file() or sha256_file(path) != manifest[key]:
+            raise ShardError(f"{shard_id}.{name} is missing or does not match the manifest")
+    bin_head = np.fromfile(out_dir / f"{shard_id}.bin", dtype="<i4", count=256)
+    mask_raw = (out_dir / f"{shard_id}.mask.bin").read_bytes()
+    mask_head = np.frombuffer(mask_raw[:HEADER_BYTES], dtype="<i4")
+    if bin_head[0] != BIN_MAGIC or bin_head[1] != BIN_VERSION:
+        raise ShardError(f"{shard_id}.bin is not a version-{BIN_VERSION} shard")
+    if mask_head.size != 256 or mask_head[0] != MASK_MAGIC or mask_head[1] != MASK_VERSION:
+        raise ShardError(f"{shard_id}.mask.bin is not a version-{MASK_VERSION} mask")
+    count = int(bin_head[2])
+    if int(mask_head[2]) != count or count != manifest["token_count"]:
+        raise ShardError(f"{shard_id}: token counts differ (bin {count}, mask {int(mask_head[2])}, manifest {manifest['token_count']})")
+    if _header_sha(bin_head) != manifest["tokenizer_sha256"]:
+        raise ShardError(f"{shard_id}.bin header holds another tokenizer sha256 than the manifest")
+    if _header_sha(mask_head) != manifest["bin_payload_sha256"]:
+        raise ShardError(f"{shard_id}.mask.bin is bound to another .bin")
+    if len(mask_raw) != HEADER_BYTES + (count + 7) // 8:
+        raise ShardError(f"{shard_id}.mask.bin has the wrong size")
+    if (out_dir / f"{shard_id}.bin").stat().st_size != HEADER_BYTES + 4 * count:
+        raise ShardError(f"{shard_id}.bin has the wrong size")
+    tokens = np.memmap(out_dir / f"{shard_id}.bin", dtype="<u4", mode="r", offset=HEADER_BYTES, shape=(count,))
+    if sha256_bytes(np.asarray(tokens).tobytes()) != manifest["bin_payload_sha256"]:
+        raise ShardError(f"{shard_id}.bin payload does not match the manifest")
+    starts = np.load(out_dir / f"{shard_id}.idx.npy")
+    if starts.dtype != np.int64 or starts[0] != 0 or starts[-1] != count or (np.diff(starts) <= 0).any() or len(starts) != manifest["documents"] + 1:
+        raise ShardError(f"{shard_id}.idx.npy does not describe {manifest['documents']} documents ending at {count}")
+    if count and int(tokens.max()) >= manifest["vocab_size"]:
+        raise ShardError(f"{shard_id}: an id is outside the vocabulary of {manifest['vocab_size']}")
+    mask_data = mask_raw[HEADER_BYTES:]
+    return Shard(tokens, mask_data, starts, manifest)
+
+
+def check_shard(out_dir, shard_id: str, docs: Sequence[dict], **pins) -> dict:
+    """The parity check of the spec (section 6.5): every document of the shard equals its source row (ids, with the one EOS the writer
+    adds; mask bits, with bit 0 on the first token and on an appended EOS), in order, and no source row is missing except those the
+    manifest lists as left out. Raises ShardError on the first difference. Returns counts."""
+    shard = open_shard(out_dir, shard_id, **pins)
+    m = shard.manifest
+    out_ids = {x["id"] for x in m["left_out"] if x["id"] is not None}
+    expected = [d for d in docs if d.get("id") not in out_ids]
+    if len(expected) != len(shard):
+        raise ShardError(f"{len(expected)} source rows are not left out but the shard holds {len(shard)} documents")
+    eos = m["eos_id"]
+    import pyarrow.parquet as pq
+    table = pq.read_table(Path(out_dir) / f"{shard_id}.docs.parquet")
+    if table.column("record_id").to_pylist() != [d["id"] for d in expected]:
+        raise ShardError("the documents are not the source rows in the same order")
+    for i, d in enumerate(expected):
+        ids, bits = shard.doc(i)
+        want_ids = list(d["input_ids"]) + ([] if d["input_ids"][-1] == eos else [eos])
+        want_mask = list(d["loss_mask"]) + ([] if d["input_ids"][-1] == eos else [0])
+        want_mask[0] = 0
+        if ids.tolist() != want_ids:
+            raise ShardError(f"document {d['id']}: ids differ from the source row")
+        if bits.tolist() != want_mask:
+            raise ShardError(f"document {d['id']}: mask bits differ from the source row")
+    if m["records_in"] != len(docs) or m["documents"] + len(m["left_out"]) != len(docs):
+        raise ShardError("counts do not reconcile: records in != documents + left out")
+    return {"documents": len(shard), "tokens": m["token_count"], "trained_tokens": m["trained_tokens"], "left_out": len(m["left_out"])}
