@@ -89,32 +89,21 @@ impl PartStream {
     }
 }
 
+/// Exact match to Python `_inside`: `searchsorted(rs, s, side="right") - 1`, then `e <= re[i]`.
 #[inline]
-fn is_inside(s: i64, e: i64, ranges: &[(i64, i64)], ptr: &mut usize) -> bool {
-    while *ptr < ranges.len() && ranges[*ptr].1 <= s {
-        *ptr += 1;
-    }
-    if *ptr < ranges.len() {
-        let (rs, re) = ranges[*ptr];
-        s >= rs && e <= re
-    } else {
-        false
-    }
+fn is_inside(s: i64, e: i64, ranges: &[(i64, i64)]) -> bool {
+    let idx = ranges.partition_point(|&(rs, _)| rs <= s);
+    idx > 0 && e <= ranges[idx - 1].1
 }
 
+/// Exact match to Python `_overlaps`: `searchsorted(rs, e, side="left") - 1`, then `re[i] > s && s < e`.
 #[inline]
-fn is_overlapping(s: i64, e: i64, ranges: &[(i64, i64)], ptr: &mut usize) -> bool {
+fn is_overlapping(s: i64, e: i64, ranges: &[(i64, i64)]) -> bool {
     if s >= e {
         return false;
     }
-    while *ptr < ranges.len() && ranges[*ptr].1 <= s {
-        *ptr += 1;
-    }
-    if *ptr < ranges.len() {
-        ranges[*ptr].0 < e && ranges[*ptr].1 > s
-    } else {
-        false
-    }
+    let idx = ranges.partition_point(|&(rs, _)| rs < e);
+    idx > 0 && ranges[idx - 1].1 > s
 }
 
 #[pyfunction]
@@ -124,42 +113,45 @@ fn check_spans_rs(
     spans: Vec<(i64, i64)>,
     calls: Vec<(i64, i64)>,
     results: Vec<(i64, i64)>,
-) -> (usize, usize, bool, bool, usize) {
+) -> PyResult<(usize, usize, bool, bool, usize)> {
+    if offsets.len() != mask.len() {
+        return Err(PyValueError::new_err(format!(
+            "offsets length ({}) != mask length ({})",
+            offsets.len(),
+            mask.len()
+        )));
+    }
     let mut trained = 0usize;
     let mut shifted = 0usize;
     let mut trained_outside = false;
     let mut result_trained = false;
     let mut untrained_in_calls = 0usize;
 
-    let mut sp_ptr = 0usize;
-    let mut res_ptr = 0usize;
-    let mut call_ptr = 0usize;
-
-    for (idx, ((s, e), &m_byte)) in offsets.iter().zip(mask.iter()).enumerate() {
+    for (idx, (&(s, e), &m_byte)) in offsets.iter().zip(mask.iter()).enumerate() {
         let m = m_byte != 0;
         if m {
             trained += 1;
             if idx > 0 {
                 shifted += 1;
             }
-            if !trained_outside && !is_inside(*s, *e, &spans, &mut sp_ptr) {
+            if !trained_outside && !is_inside(s, e, &spans) {
                 trained_outside = true;
             }
-            if !result_trained && is_overlapping(*s, *e, &results, &mut res_ptr) {
+            if !result_trained && is_overlapping(s, e, &results) {
                 result_trained = true;
             }
-        } else if !calls.is_empty() && is_inside(*s, *e, &calls, &mut call_ptr) {
+        } else if !calls.is_empty() && is_inside(s, e, &calls) {
             untrained_in_calls += 1;
         }
     }
 
-    (
+    Ok((
         trained,
         shifted,
         trained_outside,
         result_trained,
         untrained_in_calls,
-    )
+    ))
 }
 
 #[pymodule]

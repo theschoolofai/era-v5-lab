@@ -561,3 +561,137 @@ def test_record_rejects_untrained_tokens_inside_a_tool_call(toy_tokenizer, tmp_p
     assert result["tool_call_tokens_untrained"] == 1
     assert not result["checks_ok"]
     assert result["checks_failed"]["tool_call_token_untrained"] == 1
+
+
+def test_namespace_package_import_falls_back_to_python(monkeypatch, tmp_path, toy_tokenizer):
+    import sys
+    import types
+
+    ns_pkg = types.ModuleType("sft_records_rs")
+    monkeypatch.setitem(sys.modules, "sft_records_rs", ns_pkg)
+    reloaded = _load("sft_v1_records_ns_test", "sft_v1_records.py")
+    try:
+        assert reloaded._rs is None
+        out, _ = _write_rows(toy_tokenizer, "sft-agentic-nemotron-agentic-v1", [AGENT], tmp_path)
+        res = reloaded.check_part(out, reloaded.load_tok(toy_tokenizer), "0" * 64)
+        assert res["rows"] == 1
+        assert res["fail"] == {}
+    finally:
+        sys.modules.pop("sft_v1_records_ns_test", None)
+
+
+def test_checker_version_tracks_extension_and_crate_source(monkeypatch, tmp_path):
+    if records._rs is None:
+        pytest.skip("sft_records_rs extension not built")
+    v_rust = records.checker_version()
+    with monkeypatch.context() as m:
+        m.setattr(records, "_rs", None)
+        v_py = records.checker_version()
+    assert v_rust != v_py
+
+    fake_here = tmp_path / "sft"
+    crate_src = fake_here / "sft_records_rs" / "src"
+    crate_src.mkdir(parents=True)
+    (crate_src / "lib.rs").write_text("// modified\n", encoding="utf-8")
+    (fake_here / "sft_records_rs" / "Cargo.toml").write_text("[package]\nname = 'sft_records_rs'\n", encoding="utf-8")
+    with monkeypatch.context() as m:
+        m.setattr(records, "HERE", fake_here)
+        v_changed_crate = records.checker_version()
+    assert v_changed_crate != v_rust
+
+
+def test_check_part_rust_python_parity(monkeypatch, tmp_path, toy_tokenizer):
+    if records._rs is None:
+        pytest.skip("sft_records_rs extension not built")
+    import gzip
+
+    tok = records.load_tok(toy_tokenizer)
+    tsha = records.sha256_file(Path(toy_tokenizer))
+    out, _ = _write_rows(toy_tokenizer, "sft-agentic-nemotron-agentic-v1", [AGENT], tmp_path)
+    base_line = out.read_bytes().splitlines()[0]
+    row_obj = json.loads(base_line)
+    # Second row with an untrained token inside tool_call so failure counters are exercised too.
+    enc = tok.encode(row_obj["text"], add_special_tokens=False)
+    tc_a = row_obj["text"].index(T["tool_call"])
+    tc_b = row_obj["text"].index(T["tool_call_end"], tc_a) + len(T["tool_call_end"])
+    tok_idx = next(i for i, (a, b) in enumerate(enc.offsets) if tc_a < a < b < tc_b and row_obj["loss_mask"][i])
+    bad_row = dict(row_obj, id="row_bad_tc", loss_mask=list(row_obj["loss_mask"]))
+    bad_row["loss_mask"][tok_idx] = 0
+    bad_line = json.dumps(bad_row).encode("utf-8")
+
+    parts = []
+    plain = tmp_path / "clean.jsonl"
+    plain.write_bytes(base_line + b"\n" + bad_line + b"\n")
+    parts.append(plain)
+
+    crlf = tmp_path / "crlf_no_nl.jsonl"
+    crlf.write_bytes(base_line + b"\r\n" + bad_line)
+    parts.append(crlf)
+
+    empty = tmp_path / "empty.jsonl"
+    empty.write_bytes(b"")
+    parts.append(empty)
+
+    gz = tmp_path / "multi.jsonl.gz"
+    gz.write_bytes(gzip.compress(base_line + b"\n") + gzip.compress(bad_line + b"\n"))
+    parts.append(gz)
+
+    for p in parts:
+        rust_res = records.check_part(p, tok, tsha, batch=1)
+        with monkeypatch.context() as m:
+            m.setattr(records, "_rs", None)
+            py_res = records.check_part(p, tok, tsha, batch=1)
+        rust_cmp = dict(rust_res)
+        py_cmp = dict(py_res)
+        assert rust_cmp.pop("checker_version") != py_cmp.pop("checker_version")
+        assert rust_cmp == py_cmp, f"parity mismatch on {p.name}"
+
+
+def test_check_spans_rs_matches_numpy_on_edge_cases_and_fuzz():
+    if records._rs is None:
+        pytest.skip("sft_records_rs extension not built")
+    import random
+
+    def numpy_ref(offsets, mask, spans, calls, results):
+        m = np.asarray(mask, dtype=bool)
+        trained = int(m.sum())
+        shifted = int(m[1:].sum())
+        arr = np.asarray(offsets, dtype=np.int64).reshape(-1, 2)
+        starts, ends = arr[:, 0], arr[:, 1]
+        out_span = bool((m & ~records._inside(starts, ends, spans)).any()) if len(m) else False
+        res_tr = bool((m & records._overlaps(starts, ends, results)).any()) if len(m) else False
+        un_call = int((records._inside(starts, ends, calls) & ~m).sum()) if (calls and len(m)) else 0
+        return (trained, shifted, out_span, res_tr, un_call)
+
+    # Exact counterexample from PR review: zero-width token at end of call range.
+    args = ([(0, 2), (2, 2)], [1, 0], [(0, 4)], [(0, 2)], [])
+    assert records._rs.check_spans_rs(*args) == numpy_ref(*args) == (1, 0, False, False, 1)
+
+    # Backwards / non-monotonic offsets.
+    args_bw = ([(10, 12), (2, 5), (0, 2)], [1, 0, 1], [(0, 15)], [(2, 5)], [(10, 12)])
+    assert records._rs.check_spans_rs(*args_bw) == numpy_ref(*args_bw)
+
+    # Length mismatch must raise ValueError rather than silently zip-truncating.
+    with pytest.raises(ValueError):
+        records._rs.check_spans_rs([(0, 2), (2, 4)], [1], [(0, 4)], [], [])
+
+    rng = random.Random(2036)
+    for _ in range(500):
+        n_tok = rng.randint(0, 40)
+        offsets = []
+        for _ in range(n_tok):
+            a = rng.randint(0, 60)
+            b = a + rng.choice([0, 0, 1, 2, 3, 5])  # includes zero-width tokens and non-monotonic starts
+            offsets.append((a, b))
+        mask = [rng.randint(0, 1) for _ in range(n_tok)]
+
+        def make_ranges():
+            pts = sorted(rng.sample(range(0, 70), rng.randint(0, 4) * 2))
+            return [(pts[i], pts[i + 1]) for i in range(0, len(pts), 2)]
+
+        spans = make_ranges()
+        calls = make_ranges()
+        results = make_ranges()
+        assert records._rs.check_spans_rs(offsets, mask, spans, calls, results) == numpy_ref(
+            offsets, mask, spans, calls, results
+        )

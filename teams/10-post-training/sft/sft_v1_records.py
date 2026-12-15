@@ -52,6 +52,9 @@ import numpy as np
 
 try:
     import sft_records_rs as _rs
+    # Guard against the local sft/sft_records_rs/ crate directory being imported as a namespace package when unbuilt.
+    if not (hasattr(_rs, "PartStream") and hasattr(_rs, "check_spans_rs")):
+        _rs = None
 except ImportError:
     _rs = None
 
@@ -244,6 +247,22 @@ def load_tok(tokenizer_path: str):
     return Tokenizer.from_file(tokenizer_path)
 
 
+def _rs_version_info() -> dict | str:
+    """Fingerprint the active sft_records_rs extension and crate sources, or 'no-extension' when inactive."""
+    if _rs is None:
+        return "no-extension"
+    info: dict[str, str] = {}
+    ext_file = getattr(_rs, "__file__", None)
+    if ext_file and Path(ext_file).is_file():
+        info["ext_sha256"] = sha256_file(Path(ext_file))
+    crate_dir = HERE / "sft_records_rs"
+    for rel in ("src/lib.rs", "Cargo.toml"):
+        p = crate_dir / rel
+        if p.is_file():
+            info[rel] = sha256_file(p)
+    return info
+
+
 def checker_version() -> str:
     """Bind stored checks to their logic, renderer/marker state and relevant runtime dependencies."""
     import inspect
@@ -257,6 +276,7 @@ def checker_version() -> str:
         "effective_marker_assignments": render.ASSIGNED_SURFACES,
         "effective_surfaces": T,
         "max_len": MAX_LEN,
+        "sft_records_rs": _rs_version_info(),
         "runtime": {"numpy": np.__version__, "tokenizers": tokenizers.__version__,
                     "python": list(sys.version_info[:3])},
     }
@@ -267,7 +287,12 @@ def check_part(path: Path, tok, tokenizer_sha256: str, batch: int = 64) -> dict:
     """Run every row check on one file (.jsonl or .jsonl.gz) and return mergeable counters.
 
     Besides the checks it hashes the decompressed bytes of the file (the same lines `convert.py` hashed) and records
-    the compressed file's sha256, so the result is bound to those exact bytes. No row text is kept."""
+    the compressed file's sha256, so the result is bound to those exact bytes. No row text is kept.
+
+    When the optional `sft_records_rs` extension is built, PartStream + check_spans_rs accelerate I/O, JSON parsing,
+    and span checks. Note that the Rust path is intentionally fail-closed on malformed inputs that Python's `json`
+    and `gzip` accept: UTF-8 BOM, duplicate JSON keys, bool `loss_mask` entries, int `id`, `loss_mask` values > 255,
+    and trailing zero padding after the gzip stream."""
     vocab = tok.get_vocab_size(with_added_tokens=True)
     eos_id = tok.token_to_id(T["endoftext"])
     norm = tok.normalizer
