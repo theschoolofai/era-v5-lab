@@ -14,7 +14,7 @@ Post-training is the team that tunes the model after pre-training. This section 
 
 Deletion Tuning. This method adapts a model by removing some of its weights. The team ran the tests of its Deletion Tuning code on a CPU and on a GPU, and all of them passed (#1287).
 
-Chat format. The Post-training and Tokenizer teams tested that a conversation stays the same after it is rendered, encoded, decoded and parsed. They used example conversations and the final tokenizer (#1345, #1365).
+Chat format. The Post-training and Tokenizer teams tested that a conversation stays the same after it is rendered, encoded, decoded and parsed. They used example conversations and the frozen p1536 tokenizer (#1345, #1365).
 
 Data plan. The team planned separate sets for supervised fine-tuning, reinforcement learning prompts and small benchmarks. In the plan, each set has its own manifest, and only the evaluator opens the benchmark set (#1394).
 

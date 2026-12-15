@@ -1,0 +1,259 @@
+$ python3 -I teams/01-data-a/jobs/logs/2026-12-14-check-dictionary-shard/scripts/make_dictionary_shard.py . <shard folder>
+ind-hi-test-train-000000: 33,503 docs, 67,104,583 tokens, 268,419,356 bytes, top id 1,287,966
+real 3.35
+user 2.45
+sys 0.76
+
+$ teams/01-data-a/jobs/logs/2026-12-14-check-dictionary-shard/scripts/time_e2e.sh <shard folder> <out folder>
+== check_dictionary_shard, one shard, run 1
+$ python3 -I teams/01-data-a/audit/check_dictionary_shard.py <shard folder> ind-hi-test-train-000000 --specials-from teams/03-tokenizer/release/tokenizer.json --expect-dataset-version test --json <out folder>/check_dictionary_shard.1.json
+PASS         manifest file sha256 (recorded)                                       expected=  observed=4e07662cabff97e622f2f7cf9e4c3f2e55d3061b567388f952c06ccf89682869
+PASS         all template fields present                                           expected=none missing  observed=none missing
+FAIL         no fields outside the template                                        expected=none extra  observed=['dictionary_sha256', 'encoder_sha256']
+PASS         no empty or placeholder values                                        expected=none  observed=none
+PASS         schema_version                                                        expected=shard-v1  observed=shard-v1
+PASS         format                                                                expected=brahmic_u32_v2+doc_index  observed=brahmic_u32_v2+doc_index
+PASS         token_dtype                                                           expected=uint32  observed=uint32
+PASS         dictionary_sha256 is a frozen dictionary (indic3)                     expected=indic3  observed=indic3 12940ddad79d98e0
+PASS         tokenizer_sha256 is the dictionary's tokenizer_p1536.json             expected=e6b93a93a60520d7  observed=e6b93a93a60520d7
+PASS         eos_token_id                                                          expected=130822  observed=130822
+PASS         tokenizer_sha256 is a frozen tokenizer (p1536 or C3)                  expected=p1536 or C3  observed=p1536 e6b93a93a60520d7
+PASS         decontam_set_sha256 is F2 v2                                          expected=2826a3b883210c65  observed=2826a3b883210c65
+PASS         dataset_version is test                                               expected=test  observed=test
+PASS         split is train or validation                                          expected=train|validation  observed=train
+PASS         shard_id = <pack_id>-<split>-<6 digits>                               expected=ind-hi-test-train-NNNNNN  observed=ind-hi-test-train-000000
+PASS         created_by is a full git commit hash                                  expected=40 hex characters  observed=222222222222
+PASS         payload_bytes = 1024 + 4 x token_count                                expected=268419356  observed=268419356
+PASS         payload_sha256 (ind-hi-test-train-000000.bin)                         expected=92efb59f8673d4c1  observed=92efb59f8673d4c1
+PASS         index_sha256 (ind-hi-test-train-000000.idx.npy)                       expected=f9366a6f63072a2c  observed=f9366a6f63072a2c
+PASS         sample_metadata_sha256 (ind-hi-test-train-000000.docs.parquet)        expected=3151cc64bce53da2  observed=3151cc64bce53da2
+PASS         quality_report_sha256 (ind-hi-test-train-000000.quality_report.json)  expected=5b71b46818ff54ee  observed=5b71b46818ff54ee
+PASS         cleaning_pipeline_sha256                                              expected=91356193f536f567  observed=91356193f536f567
+PASS         cleaning_pipeline F2 set = manifest decontam set                      expected=2826a3b883210c65  observed=2826a3b883210c65
+PASS         cleaning_pipeline records a dedup run                                 expected=the dedup record (#56)  observed={'remove_list_sh
+PASS         dedup record has remove list, overlap and settings                    expected=none missing  observed=none missing
+PASS         dedup and overlap code_sha256 recorded                                expected=both  observed=both
+PASS         cleaning_pipeline clean.py is a clean.py in this checkout             expected=teams/01-data-a/spec_v1_1/clean.py or teams/01-data-a/spec_v1/clean.py  observed=teams/01-data-a/spec_v1_1/clean.py d2fc1ee5182a92e1
+PASS         index is a one-dimensional int64 array                                expected=1D int64  observed=shape=(33504,), dtype=int64
+PASS         index dtype int64                                                     expected=int64  observed=int64
+PASS         index length = doc_count + 1                                          expected=33504  observed=33504
+PASS         index starts at 0                                                     expected=0  observed=0
+PASS         index ends at token_count                                             expected=67104583  observed=67104583
+PASS         every document has >= 2 tokens (text + EOS)                           expected=>= 2  observed=2
+PASS         document lengths sum to token_count                                   expected=67104583  observed=67104583
+PASS         shard within 2^26 tokens, or one document                             expected=<= 67108864  observed=67104583
+PASS         quality report shard_id                                               expected=ind-hi-test-train-000000  observed=ind-hi-test-train-000000
+PASS         quality report docs_in_shard = doc_count                              expected=33503  observed=33503
+PASS         rows_read - first_row = docs_in_shard + left out                      expected=33503  observed=33503
+PASS         left_out counts = left_out_docs lists                                 expected={'secret': 0, 'empty': 0, 'special': 0, 'roundtrip': 0, 'oversize': 0}  observed={'secret': 0, 'empty': 0, 'special': 0, 'roundtrip': 0, 'oversize': 0}
+PASS         .bin size = payload_bytes                                             expected=268419356  observed=268419356
+PASS         .bin header magic                                                     expected=20261025  observed=20261025
+PASS         .bin header version                                                   expected=2  observed=2
+PASS         .bin header token count                                               expected=67104583  observed=67104583
+PASS         .bin header slots 3-10 = dictionary_sha256                            expected=12940ddad79d98e0  observed=12940ddad79d98e0
+PASS         .bin header slots 11-255 are zeros                                    expected=zeros  observed=zeros
+PASS         tokens after the header = token_count                                 expected=67104583  observed=67104583
+PASS         every id < the dictionary's vocab_size                                expected=< 1287967  observed=1287966
+PASS         every document ends with EOS                                          expected=33503  observed=33503
+PASS         no special id of the dictionary inside a document                     expected=0 (of its 356 special ids)  observed=0
+PASS         docs.parquet rows = doc_count                                         expected=33503  observed=33503
+PASS         docs.parquet doc_ids unique                                           expected=33503  observed=33503
+PASS         docs.parquet n_tokens = index lengths                                 expected=equal  observed=equal
+PASS         docs.parquet rows come from one input part                            expected=train/ind-hi-test/part-00000.parquet  observed=train/ind-hi-test/part-00000.parquet
+PASS         docs.parquet input_row increasing, inside first_row..rows_read-1      expected=0..33502  observed=0..33502
+{'PASS': 53, 'FAIL': 1, 'NOT CHECKED': 0}
+real 2.26
+user 1.94
+sys 0.26
+exit 1
+== check_shard, one shard, run 1
+$ python3 -I teams/01-data-a/audit/check_shard.py <shard folder> ind-hi-test-train-000000 --specials-from teams/03-tokenizer/release/tokenizer.json --expect-dataset-version test --json <out folder>/check_shard.1.json
+PASS         manifest file sha256 (recorded)                                       expected=  observed=4e07662cabff97e622f2f7cf9e4c3f2e55d3061b567388f952c06ccf89682869
+PASS         all template fields present                                           expected=none missing  observed=none missing
+FAIL         no fields outside the template                                        expected=none extra  observed=['dictionary_sha256', 'encoder_sha256']
+PASS         no empty or placeholder values                                        expected=none  observed=none
+PASS         schema_version                                                        expected=shard-v1  observed=shard-v1
+PASS         format                                                                expected=brahmic_u32_v2+doc_index  observed=brahmic_u32_v2+doc_index
+PASS         token_dtype                                                           expected=uint32  observed=uint32
+PASS         eos_token_id                                                          expected=130822  observed=130822
+PASS         tokenizer_sha256 is a frozen tokenizer (p1536 or C3)                  expected=p1536 or C3  observed=p1536 e6b93a93a60520d7
+PASS         decontam_set_sha256 is F2 v2                                          expected=2826a3b883210c65  observed=2826a3b883210c65
+PASS         dataset_version is test                                               expected=test  observed=test
+PASS         split is train or validation                                          expected=train|validation  observed=train
+PASS         shard_id = <pack_id>-<split>-<6 digits>                               expected=ind-hi-test-train-NNNNNN  observed=ind-hi-test-train-000000
+PASS         created_by is a full git commit hash                                  expected=40 hex characters  observed=222222222222
+PASS         payload_bytes = 1024 + 4 x token_count                                expected=268419356  observed=268419356
+PASS         payload_sha256 (ind-hi-test-train-000000.bin)                         expected=92efb59f8673d4c1  observed=92efb59f8673d4c1
+PASS         index_sha256 (ind-hi-test-train-000000.idx.npy)                       expected=f9366a6f63072a2c  observed=f9366a6f63072a2c
+PASS         sample_metadata_sha256 (ind-hi-test-train-000000.docs.parquet)        expected=3151cc64bce53da2  observed=3151cc64bce53da2
+PASS         quality_report_sha256 (ind-hi-test-train-000000.quality_report.json)  expected=5b71b46818ff54ee  observed=5b71b46818ff54ee
+PASS         cleaning_pipeline_sha256                                              expected=91356193f536f567  observed=91356193f536f567
+PASS         cleaning_pipeline F2 set = manifest decontam set                      expected=2826a3b883210c65  observed=2826a3b883210c65
+PASS         cleaning_pipeline records a dedup run                                 expected=the dedup record (#56)  observed={'remove_list_sh
+PASS         dedup record has remove list, overlap and settings                    expected=none missing  observed=none missing
+PASS         dedup and overlap code_sha256 recorded                                expected=both  observed=both
+PASS         cleaning_pipeline clean.py is a clean.py in this checkout             expected=teams/01-data-a/spec_v1_1/clean.py or teams/01-data-a/spec_v1/clean.py  observed=teams/01-data-a/spec_v1_1/clean.py d2fc1ee5182a92e1
+PASS         index is a one-dimensional int64 array                                expected=1D int64  observed=shape=(33504,), dtype=int64
+PASS         index dtype int64                                                     expected=int64  observed=int64
+PASS         index length = doc_count + 1                                          expected=33504  observed=33504
+PASS         index starts at 0                                                     expected=0  observed=0
+PASS         index ends at token_count                                             expected=67104583  observed=67104583
+PASS         every document has >= 2 tokens (text + EOS)                           expected=>= 2  observed=2
+PASS         document lengths sum to token_count                                   expected=67104583  observed=67104583
+PASS         shard within 2^26 tokens, or one document                             expected=<= 67108864  observed=67104583
+PASS         quality report shard_id                                               expected=ind-hi-test-train-000000  observed=ind-hi-test-train-000000
+PASS         quality report docs_in_shard = doc_count                              expected=33503  observed=33503
+PASS         rows_read - first_row = docs_in_shard + left out                      expected=33503  observed=33503
+PASS         left_out counts = left_out_docs lists                                 expected={'secret': 0, 'empty': 0, 'special': 0, 'roundtrip': 0, 'oversize': 0}  observed={'secret': 0, 'empty': 0, 'special': 0, 'roundtrip': 0, 'oversize': 0}
+PASS         .bin size = payload_bytes                                             expected=268419356  observed=268419356
+PASS         .bin header magic                                                     expected=20261025  observed=20261025
+PASS         .bin header version                                                   expected=2  observed=2
+PASS         .bin header token count                                               expected=67104583  observed=67104583
+FAIL         .bin header slots 3-10 = tokenizer_sha256                             expected=e6b93a93a60520d7  observed=12940ddad79d98e0
+PASS         .bin header slots 11-255 are zeros                                    expected=zeros  observed=zeros
+PASS         tokens after the header = token_count                                 expected=67104583  observed=67104583
+FAIL         every id < vocab 131072                                               expected=< 131072  observed=1287966
+PASS         every document ends with EOS                                          expected=33503  observed=33503
+FAIL         no special id >= 130725 inside a document                             expected=0  observed=46949012
+PASS         none of the 9 special ids below 130725 inside a document              expected=0  observed=0
+PASS         docs.parquet rows = doc_count                                         expected=33503  observed=33503
+PASS         docs.parquet doc_ids unique                                           expected=33503  observed=33503
+PASS         docs.parquet n_tokens = index lengths                                 expected=equal  observed=equal
+PASS         docs.parquet rows come from one input part                            expected=train/ind-hi-test/part-00000.parquet  observed=train/ind-hi-test/part-00000.parquet
+PASS         docs.parquet input_row increasing, inside first_row..rows_read-1      expected=0..33502  observed=0..33502
+{'PASS': 49, 'FAIL': 4, 'NOT CHECKED': 0}
+real 1.54
+user 1.33
+sys 0.20
+exit 1
+== check_dictionary_shard, one shard, run 2
+$ python3 -I teams/01-data-a/audit/check_dictionary_shard.py <shard folder> ind-hi-test-train-000000 --specials-from teams/03-tokenizer/release/tokenizer.json --expect-dataset-version test --json <out folder>/check_dictionary_shard.2.json
+PASS         manifest file sha256 (recorded)                                       expected=  observed=4e07662cabff97e622f2f7cf9e4c3f2e55d3061b567388f952c06ccf89682869
+PASS         all template fields present                                           expected=none missing  observed=none missing
+FAIL         no fields outside the template                                        expected=none extra  observed=['dictionary_sha256', 'encoder_sha256']
+PASS         no empty or placeholder values                                        expected=none  observed=none
+PASS         schema_version                                                        expected=shard-v1  observed=shard-v1
+PASS         format                                                                expected=brahmic_u32_v2+doc_index  observed=brahmic_u32_v2+doc_index
+PASS         token_dtype                                                           expected=uint32  observed=uint32
+PASS         dictionary_sha256 is a frozen dictionary (indic3)                     expected=indic3  observed=indic3 12940ddad79d98e0
+PASS         tokenizer_sha256 is the dictionary's tokenizer_p1536.json             expected=e6b93a93a60520d7  observed=e6b93a93a60520d7
+PASS         eos_token_id                                                          expected=130822  observed=130822
+PASS         tokenizer_sha256 is a frozen tokenizer (p1536 or C3)                  expected=p1536 or C3  observed=p1536 e6b93a93a60520d7
+PASS         decontam_set_sha256 is F2 v2                                          expected=2826a3b883210c65  observed=2826a3b883210c65
+PASS         dataset_version is test                                               expected=test  observed=test
+PASS         split is train or validation                                          expected=train|validation  observed=train
+PASS         shard_id = <pack_id>-<split>-<6 digits>                               expected=ind-hi-test-train-NNNNNN  observed=ind-hi-test-train-000000
+PASS         created_by is a full git commit hash                                  expected=40 hex characters  observed=222222222222
+PASS         payload_bytes = 1024 + 4 x token_count                                expected=268419356  observed=268419356
+PASS         payload_sha256 (ind-hi-test-train-000000.bin)                         expected=92efb59f8673d4c1  observed=92efb59f8673d4c1
+PASS         index_sha256 (ind-hi-test-train-000000.idx.npy)                       expected=f9366a6f63072a2c  observed=f9366a6f63072a2c
+PASS         sample_metadata_sha256 (ind-hi-test-train-000000.docs.parquet)        expected=3151cc64bce53da2  observed=3151cc64bce53da2
+PASS         quality_report_sha256 (ind-hi-test-train-000000.quality_report.json)  expected=5b71b46818ff54ee  observed=5b71b46818ff54ee
+PASS         cleaning_pipeline_sha256                                              expected=91356193f536f567  observed=91356193f536f567
+PASS         cleaning_pipeline F2 set = manifest decontam set                      expected=2826a3b883210c65  observed=2826a3b883210c65
+PASS         cleaning_pipeline records a dedup run                                 expected=the dedup record (#56)  observed={'remove_list_sh
+PASS         dedup record has remove list, overlap and settings                    expected=none missing  observed=none missing
+PASS         dedup and overlap code_sha256 recorded                                expected=both  observed=both
+PASS         cleaning_pipeline clean.py is a clean.py in this checkout             expected=teams/01-data-a/spec_v1_1/clean.py or teams/01-data-a/spec_v1/clean.py  observed=teams/01-data-a/spec_v1_1/clean.py d2fc1ee5182a92e1
+PASS         index is a one-dimensional int64 array                                expected=1D int64  observed=shape=(33504,), dtype=int64
+PASS         index dtype int64                                                     expected=int64  observed=int64
+PASS         index length = doc_count + 1                                          expected=33504  observed=33504
+PASS         index starts at 0                                                     expected=0  observed=0
+PASS         index ends at token_count                                             expected=67104583  observed=67104583
+PASS         every document has >= 2 tokens (text + EOS)                           expected=>= 2  observed=2
+PASS         document lengths sum to token_count                                   expected=67104583  observed=67104583
+PASS         shard within 2^26 tokens, or one document                             expected=<= 67108864  observed=67104583
+PASS         quality report shard_id                                               expected=ind-hi-test-train-000000  observed=ind-hi-test-train-000000
+PASS         quality report docs_in_shard = doc_count                              expected=33503  observed=33503
+PASS         rows_read - first_row = docs_in_shard + left out                      expected=33503  observed=33503
+PASS         left_out counts = left_out_docs lists                                 expected={'secret': 0, 'empty': 0, 'special': 0, 'roundtrip': 0, 'oversize': 0}  observed={'secret': 0, 'empty': 0, 'special': 0, 'roundtrip': 0, 'oversize': 0}
+PASS         .bin size = payload_bytes                                             expected=268419356  observed=268419356
+PASS         .bin header magic                                                     expected=20261025  observed=20261025
+PASS         .bin header version                                                   expected=2  observed=2
+PASS         .bin header token count                                               expected=67104583  observed=67104583
+PASS         .bin header slots 3-10 = dictionary_sha256                            expected=12940ddad79d98e0  observed=12940ddad79d98e0
+PASS         .bin header slots 11-255 are zeros                                    expected=zeros  observed=zeros
+PASS         tokens after the header = token_count                                 expected=67104583  observed=67104583
+PASS         every id < the dictionary's vocab_size                                expected=< 1287967  observed=1287966
+PASS         every document ends with EOS                                          expected=33503  observed=33503
+PASS         no special id of the dictionary inside a document                     expected=0 (of its 356 special ids)  observed=0
+PASS         docs.parquet rows = doc_count                                         expected=33503  observed=33503
+PASS         docs.parquet doc_ids unique                                           expected=33503  observed=33503
+PASS         docs.parquet n_tokens = index lengths                                 expected=equal  observed=equal
+PASS         docs.parquet rows come from one input part                            expected=train/ind-hi-test/part-00000.parquet  observed=train/ind-hi-test/part-00000.parquet
+PASS         docs.parquet input_row increasing, inside first_row..rows_read-1      expected=0..33502  observed=0..33502
+{'PASS': 53, 'FAIL': 1, 'NOT CHECKED': 0}
+real 2.21
+user 1.93
+sys 0.25
+exit 1
+== check_shard, one shard, run 2
+$ python3 -I teams/01-data-a/audit/check_shard.py <shard folder> ind-hi-test-train-000000 --specials-from teams/03-tokenizer/release/tokenizer.json --expect-dataset-version test --json <out folder>/check_shard.2.json
+PASS         manifest file sha256 (recorded)                                       expected=  observed=4e07662cabff97e622f2f7cf9e4c3f2e55d3061b567388f952c06ccf89682869
+PASS         all template fields present                                           expected=none missing  observed=none missing
+FAIL         no fields outside the template                                        expected=none extra  observed=['dictionary_sha256', 'encoder_sha256']
+PASS         no empty or placeholder values                                        expected=none  observed=none
+PASS         schema_version                                                        expected=shard-v1  observed=shard-v1
+PASS         format                                                                expected=brahmic_u32_v2+doc_index  observed=brahmic_u32_v2+doc_index
+PASS         token_dtype                                                           expected=uint32  observed=uint32
+PASS         eos_token_id                                                          expected=130822  observed=130822
+PASS         tokenizer_sha256 is a frozen tokenizer (p1536 or C3)                  expected=p1536 or C3  observed=p1536 e6b93a93a60520d7
+PASS         decontam_set_sha256 is F2 v2                                          expected=2826a3b883210c65  observed=2826a3b883210c65
+PASS         dataset_version is test                                               expected=test  observed=test
+PASS         split is train or validation                                          expected=train|validation  observed=train
+PASS         shard_id = <pack_id>-<split>-<6 digits>                               expected=ind-hi-test-train-NNNNNN  observed=ind-hi-test-train-000000
+PASS         created_by is a full git commit hash                                  expected=40 hex characters  observed=222222222222
+PASS         payload_bytes = 1024 + 4 x token_count                                expected=268419356  observed=268419356
+PASS         payload_sha256 (ind-hi-test-train-000000.bin)                         expected=92efb59f8673d4c1  observed=92efb59f8673d4c1
+PASS         index_sha256 (ind-hi-test-train-000000.idx.npy)                       expected=f9366a6f63072a2c  observed=f9366a6f63072a2c
+PASS         sample_metadata_sha256 (ind-hi-test-train-000000.docs.parquet)        expected=3151cc64bce53da2  observed=3151cc64bce53da2
+PASS         quality_report_sha256 (ind-hi-test-train-000000.quality_report.json)  expected=5b71b46818ff54ee  observed=5b71b46818ff54ee
+PASS         cleaning_pipeline_sha256                                              expected=91356193f536f567  observed=91356193f536f567
+PASS         cleaning_pipeline F2 set = manifest decontam set                      expected=2826a3b883210c65  observed=2826a3b883210c65
+PASS         cleaning_pipeline records a dedup run                                 expected=the dedup record (#56)  observed={'remove_list_sh
+PASS         dedup record has remove list, overlap and settings                    expected=none missing  observed=none missing
+PASS         dedup and overlap code_sha256 recorded                                expected=both  observed=both
+PASS         cleaning_pipeline clean.py is a clean.py in this checkout             expected=teams/01-data-a/spec_v1_1/clean.py or teams/01-data-a/spec_v1/clean.py  observed=teams/01-data-a/spec_v1_1/clean.py d2fc1ee5182a92e1
+PASS         index is a one-dimensional int64 array                                expected=1D int64  observed=shape=(33504,), dtype=int64
+PASS         index dtype int64                                                     expected=int64  observed=int64
+PASS         index length = doc_count + 1                                          expected=33504  observed=33504
+PASS         index starts at 0                                                     expected=0  observed=0
+PASS         index ends at token_count                                             expected=67104583  observed=67104583
+PASS         every document has >= 2 tokens (text + EOS)                           expected=>= 2  observed=2
+PASS         document lengths sum to token_count                                   expected=67104583  observed=67104583
+PASS         shard within 2^26 tokens, or one document                             expected=<= 67108864  observed=67104583
+PASS         quality report shard_id                                               expected=ind-hi-test-train-000000  observed=ind-hi-test-train-000000
+PASS         quality report docs_in_shard = doc_count                              expected=33503  observed=33503
+PASS         rows_read - first_row = docs_in_shard + left out                      expected=33503  observed=33503
+PASS         left_out counts = left_out_docs lists                                 expected={'secret': 0, 'empty': 0, 'special': 0, 'roundtrip': 0, 'oversize': 0}  observed={'secret': 0, 'empty': 0, 'special': 0, 'roundtrip': 0, 'oversize': 0}
+PASS         .bin size = payload_bytes                                             expected=268419356  observed=268419356
+PASS         .bin header magic                                                     expected=20261025  observed=20261025
+PASS         .bin header version                                                   expected=2  observed=2
+PASS         .bin header token count                                               expected=67104583  observed=67104583
+FAIL         .bin header slots 3-10 = tokenizer_sha256                             expected=e6b93a93a60520d7  observed=12940ddad79d98e0
+PASS         .bin header slots 11-255 are zeros                                    expected=zeros  observed=zeros
+PASS         tokens after the header = token_count                                 expected=67104583  observed=67104583
+FAIL         every id < vocab 131072                                               expected=< 131072  observed=1287966
+PASS         every document ends with EOS                                          expected=33503  observed=33503
+FAIL         no special id >= 130725 inside a document                             expected=0  observed=46949012
+PASS         none of the 9 special ids below 130725 inside a document              expected=0  observed=0
+PASS         docs.parquet rows = doc_count                                         expected=33503  observed=33503
+PASS         docs.parquet doc_ids unique                                           expected=33503  observed=33503
+PASS         docs.parquet n_tokens = index lengths                                 expected=equal  observed=equal
+PASS         docs.parquet rows come from one input part                            expected=train/ind-hi-test/part-00000.parquet  observed=train/ind-hi-test/part-00000.parquet
+PASS         docs.parquet input_row increasing, inside first_row..rows_read-1      expected=0..33502  observed=0..33502
+{'PASS': 49, 'FAIL': 4, 'NOT CHECKED': 0}
+real 1.55
+user 1.33
+sys 0.20
+exit 1
+== check_dictionary_shard, folder mode
+$ python3 -I teams/01-data-a/audit/check_dictionary_shard.py <shard folder> --specials-from teams/03-tokenizer/release/tokenizer.json --expect-dataset-version test --json <out folder>/folder.json
+ind-hi-test-train-000000: 53 PASS, 1 FAIL, 0 NOT CHECKED
+FAIL         no fields outside the template                                        expected=none extra  observed=['dictionary_sha256', 'encoder_sha256']
+map: NOT CHECKED, no shards_summary.json (give --summary)
+1 shard(s): {'PASS': 53, 'FAIL': 1, 'NOT CHECKED': 1}
+real 2.23
+user 1.94
+sys 0.27
+exit 1

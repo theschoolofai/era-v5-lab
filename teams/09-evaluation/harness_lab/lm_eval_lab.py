@@ -38,6 +38,10 @@ The tokenizer and table, and every Team 5 file this process loaded, must be the 
 scored. With no run manifest.json (an arm YAML or a model
 map), the scores are written with a note that this was not checked.
 
+Next to the result file, <result>.guard.json (written first) keeps what the log line GUARD prints (pooled freeze-set
+accuracy, the floor, complete) and LabLM's counts per task group: encode fallbacks, and truncated requests (longer than
+the model's block, so cut from the left). The v1 records do not carry them: Team 8's load_jsonl.py drops unknown fields.
+
 Firewall (firewall/eval_firewall.md, section 3): with --offline it needs no network, reads only its inputs, never logs
 samples or prompts, and writes scores only. Token ids are cached in memory for one process and never written.
 """
@@ -52,6 +56,7 @@ import math
 import os
 import platform
 import sys
+import tempfile
 import time
 from contextlib import contextmanager, nullcontext
 from importlib import metadata
@@ -70,6 +75,8 @@ LM_EVAL_TASKS = Path(sys.modules[LM.__module__].__file__).resolve().parents[1] /
 HEAD_CHUNK_BYTES = 256 << 20         # fp32 logits per output-head chunk (512 positions at a 131,072 vocabulary)
 PROBE_SHAPE, PROBE_SEED = (2, 32), 1234
 TIER_ROLE = {"A": ("freeze",), "B": ("diagnostic",), "AB": ("freeze", "diagnostic")}
+GUARD_SCHEMA = "eval_lab_guard_v1"   # <result>.guard.json, written next to each result (Team5Scorer.write_result)
+LM_COUNTERS = ("encode_fallbacks", "truncated_requests", "requests_scored", "rows_scored")   # LabLM's, kept in it
 
 
 def split_pair(context: str, continuation: str) -> tuple[str, str]:
@@ -140,6 +147,7 @@ class LabLM(LM):
         self.max_batch_tokens = int(max_batch_tokens)
         self.head_rows = int(head_rows or max(1, HEAD_CHUNK_BYTES // (4 * model.head.out_features)))
         self.encode_fallbacks = 0      # distinct texts whose ids do not rebuild the exact UTF-8 (Team 5's strict check)
+        self.truncated_requests = 0    # requests whose oldest tokens did not fit the block (the left cut below)
         self.requests_scored = 0
         self.rows_scored = 0
         self._ids: dict[str, np.ndarray] = {"": np.zeros(0, dtype=np.int64)}
@@ -175,11 +183,14 @@ class LabLM(LM):
     def loglikelihood_tokens(self, pairs, *, allow_truncation=True):
         """Score explicit context and continuation token IDs with the same batched forward pass."""
         rows, row_of, members, targets = [], {}, [], []
+        cut = 0
         for i, (ctx, cont) in enumerate(pairs):
             if not len(cont):
                 raise ValueError("a continuation produced no tokens")
-            if not allow_truncation and len(ctx) + len(cont) > self.block:
+            too_long = len(ctx) + len(cont) > self.block       # the slice below then drops the oldest tokens
+            if too_long and not allow_truncation:
                 raise ValueError("context and continuation exceed the model context window")
+            cut += too_long
             toks = np.concatenate(([self.bos], ctx, cont))[-(self.block + 1):]      # left-truncate, as HFLM does
             n = min(len(cont), len(toks) - 1)
             inputs = toks[:-1]
@@ -199,6 +210,7 @@ class LabLM(LM):
             batch.append(j)
         if batch:
             self._score_rows(batch, rows, lens, members, targets, out)
+        self.truncated_requests += cut
         self.requests_scored += len(targets)
         self.rows_scored += len(rows)
         return out
@@ -468,6 +480,24 @@ def text_bytes(path: Path) -> bytes:
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 
+def atomic_write(path: Path, raw: bytes) -> None:
+    """Write through a temporary file in the same folder, then os.replace: a reader finds the old file or the whole new
+    one, never a part. minibench_lab imports it from here (minibench_gguf.py and Team 12's minibench_vllm.py import it
+    from minibench_lab)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        tmp = Path(stream.name)
+        stream.write(raw)
+    try:
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def lm_counts(lm) -> dict[str, int]:
+    return {name: int(getattr(lm, name)) for name in LM_COUNTERS}
+
+
 class Team5Scorer:
     """The scorer contract of run_lab_ckpt.py (see its docstring) for a Team 5 LanguageModel."""
 
@@ -615,28 +645,48 @@ class Team5Scorer:
         missing = [e["task"] for g in self.groups for e in g["tasks"] if e["task"] not in tm.all_tasks]
         if missing:
             raise SystemExit(f"lm-eval tasks not found under {[str(p) for p in self.task_dirs]}: {missing}")
-        records = []
+        records, groups = [], {}
         for g in self.groups:
+            before = lm_counts(lm)
             for entry, res in evaluate_group(lm, g, self.spec, tm, a.limit):
                 records += records_for(entry, res, g, self.spec_sha, self.label, a.limit, test_note, common)
+            after = lm_counts(lm)
+            groups[g["name"]] = {name: after[name] - before[name] for name in LM_COUNTERS}
         score_s = time.perf_counter() - t0 - index_s
         print(f"lm-eval ({hardware}, {common['format']}): {lm.requests_scored} requests in {lm.rows_scored} forward "
-              f"rows, encode fallbacks {lm.encode_fallbacks}; setup {self.setup_s:.1f} s, task index {index_s:.1f} s, "
-              f"scoring {score_s:.1f} s", flush=True)
-        self.print_guard(records)
+              f"rows, encode fallbacks {lm.encode_fallbacks}, truncated requests {lm.truncated_requests}; "
+              f"setup {self.setup_s:.1f} s, task index {index_s:.1f} s, scoring {score_s:.1f} s", flush=True)
+        # Stored by write_result as <result>.guard.json. Per group, encode_fallbacks counts only texts no earlier group
+        # had encoded (LabLM encodes each distinct text once per process).
+        self.guard_doc = {"schema_version": GUARD_SCHEMA, "tier": a.tier, "limit": a.limit,
+                          "guard": self.print_guard(records), "counts": lm_counts(lm), "groups": groups}
         return records
 
-    def print_guard(self, records) -> None:
-        """Pooled freeze-set accuracy over the items scored (decision 3 of results/config_freeze_proposal.md)."""
+    def print_guard(self, records) -> dict | None:
+        """Pooled freeze-set accuracy over the items scored (decision 3 of results/config_freeze_proposal.md): printed,
+        and returned for <result>.guard.json. None when no freeze-set task was scored (Tier B)."""
         freeze = {r["task"]: r for r in records if r["primary"] and r["task"] in self.guard["expected_items"]}
         if not freeze:
-            return
+            return None
         n = sum(r["n_items"] for r in freeze.values())
         pooled = round(sum(r["value"] * r["n_items"] for r in freeze.values()) / n, 2)
         complete = not self.a.limit and all(t in freeze and freeze[t]["n_items"] == k
                                             for t, k in self.guard["expected_items"].items())
+        floor = self.guard["pooled_floor"]
         print(f"GUARD pooled freeze-set accuracy {pooled} on {n} items, complete {complete}, "
-              f"below the {self.guard['pooled_floor']} floor {pooled < self.guard['pooled_floor']}", flush=True)
+              f"below the {floor} floor {pooled < floor}", flush=True)
+        return {"pooled": pooled, "items": n, "complete": complete, "floor": floor, "below_floor": pooled < floor,
+                "chance": self.guard["chance"], "items_per_task": {t: r["n_items"] for t, r in freeze.items()},
+                "expected_items": dict(self.guard["expected_items"])}
+
+    def write_result(self, path: Path, raw: bytes, facts: dict) -> None:
+        """run_lab_ckpt.py's hook for the result file: <result>.guard.json first, then the result, each written whole.
+        So a result on disk always has its guard file, and result_sha256 ties the two together."""
+        doc = dict(self.guard_doc, model_revision=facts["model_revision"], checkpoint=facts["checkpoint"],
+                   result_sha256=hashlib.sha256(raw).hexdigest())
+        atomic_write(path.with_suffix(".guard.json"),
+                     (json.dumps(doc, indent=1, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8"))
+        atomic_write(path, raw)
 
 
 def team5(argv: list[str]) -> Team5Scorer:

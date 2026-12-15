@@ -1,0 +1,8 @@
+# The trainer smoke run given a checkout of main 83af1b61 (../main-83af1b61) as the repo root, so main's metrics_logger is used
+$ python3 -I teams/08-monitoring/jobs/2026-12-14-g8-panel-names/smoke_trainer_g8.py ../main-83af1b61 out/t08-smoke30-main 30
+trainer: 31 rows in metrics.jsonl, steps [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]; G8 file: 31 lines
+names panels 37 and 44 to 46 read, in the trainer's file: 67 (60 per slice, 3 groups, 3 training, three_group True)
+trainer values of those names: 218; in the G8 file at the same step with the same value: 30
+G8 step-0 row: loss_ntp 0.0, tokens_per_second 0.0, evaluation names ['validation_bpb', 'validation_loss']
+ClickHouse rows parsed from the G8 file: 370, of them panel names: 30
+time: trainer 2.44 s, compare and parse 0.00 s

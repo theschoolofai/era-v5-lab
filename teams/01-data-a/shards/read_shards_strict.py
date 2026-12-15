@@ -72,8 +72,9 @@ def check_shard(bin_path, dictionary, vocab, eos):
         elif n and not bool((np.asarray(tok[idx[1:] - 1]) == eos).all()):
             # every document ends exactly at its EOS, and with one EOS per document there is none inside a document
             problems.append("a document boundary in idx does not end on EOS (misaligned index or an EOS inside a document)")
-        elif n and bool((np.diff(idx) == 1).any()):  # the writer leaves an empty document out: none may be its EOS alone
-            problems.append(f"{int((np.diff(idx) == 1).sum()):,} document(s) of one token, the EOS alone (the writer leaves an empty document out)")
+        elif n and (one := np.flatnonzero(np.diff(idx) == 1)).size:  # the writer leaves an empty document out: none may be its EOS alone
+            problems.append(f"{one.size:,} document(s) of one token, the EOS alone (first: document {int(one[0]):,}); "
+                            "the writer leaves an empty document out")
     man = base + ".json"
     if not os.path.isfile(man):
         problems.append("no manifest json")

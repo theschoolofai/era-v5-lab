@@ -133,7 +133,7 @@ class Corpus:
                always_on=None):
         return {"seed": seed, "byte_table": str(self.byte_table), "packing": json.loads(json.dumps(PACKING)),
                 "runtime": dict(RUNTIME), "shards": {"roots": [str(self.root)], "split": "train", "verify": "size",
-                                                     "missing": missing, **SPECIALS},
+                                                     "allow_verify_size": True, "missing": missing, **SPECIALS},
                 "stages": stages or [{"from_batch": 0, "seq_len": seq_len, "rows": rows}],
                 "total_batches": total,
                 "weights": {"lanes": dict(lanes), "always_on": self.always_on() if always_on is None else always_on},
@@ -1346,3 +1346,65 @@ def test_v3_ld001_stop_at_a_stage_boundary_and_on_resume(tmp_path):
     assert mid.next() is not None
     with pytest.raises(ml.CapReached):
         mid.next()
+
+
+# Per-step composition keys (#1906): composition(n, batch) for the batch next() returned is asked for on every training
+# step, and the keys use neither hash. Count the bytes sha256 reads during one call.
+def _hashed_bytes(monkeypatch):
+    real, seen = hashlib.sha256, [0]
+
+    def counting(data=b"", *args, **kwargs):
+        seen[0] += len(data)
+        return real(data, *args, **kwargs)
+    monkeypatch.setattr(ml.hashlib, "sha256", counting)
+    return seen
+
+
+def test_composition_of_the_batch_next_returned_reuses_the_logged_hashes(corpus, tmp_path, monkeypatch):
+    """With the composition log on, next() has already hashed the batch for its line. composition(n, batch) for that
+    batch reads no batch bytes again, and returns the logged line, value for value."""
+    log = tmp_path / "comp.jsonl"
+    loader = ml.MixtureLoader(corpus.config(), log_path=log)
+    loader.next()
+    b = loader.next()
+    n = loader.position - 1
+    seen = _hashed_bytes(monkeypatch)
+    line = loader.composition(n, batch=b)
+    assert seen[0] == 0
+    monkeypatch.undo()
+    logged = json.loads(log.read_text().splitlines()[-1])
+    assert json.loads(json.dumps(line)) == logged
+    assert line["batch_sha256"] == ml.batch_sha256(b) and line["rows_sha256"] == ml.rows_sha256(ml.row_digests(b))
+
+
+def test_composition_reuse_needs_the_same_unchanged_batch(corpus, tmp_path, monkeypatch):
+    """The logged hashes are reused only for the same batch object, unchanged: a copy, another batch number or a batch
+    changed in place is hashed again, so a line never carries a stale hash."""
+    loader = ml.MixtureLoader(corpus.config(), log_path=tmp_path / "comp.jsonl")
+    b = loader.next()
+    n = loader.position - 1
+    copy = b.clone()
+    seen = _hashed_bytes(monkeypatch)
+    assert loader.composition(n, batch=copy)["batch_sha256"] == ml.batch_sha256(b)
+    assert seen[0] > 0                                               # a copy is hashed (values equal)
+    b[0, 0, 0] += 1                                                  # changed in place after next() returned it
+    line = loader.composition(n, batch=b)
+    monkeypatch.undo()
+    assert line["batch_sha256"] == ml.batch_sha256(b) and line["rows_sha256"] == ml.rows_sha256(ml.row_digests(b))
+
+
+def test_composition_hashes_false_reads_no_batch_bytes_and_keeps_every_other_value(corpus, monkeypatch):
+    """hashes=False (for callers that want only the counts, like the per-step keys) hashes nothing; the line is the
+    default line without rows_sha256 and batch_sha256. The default (hashes=True) is the line as before."""
+    loader = ml.MixtureLoader(corpus.config())                       # no log: nothing hashed in next()
+    b = loader.next()
+    n = loader.position - 1
+    default = loader.composition(n, batch=b)
+    assert default["rows_sha256"] == ml.rows_sha256(ml.row_digests(b)) and default["batch_sha256"] == ml.batch_sha256(b)
+    seen = _hashed_bytes(monkeypatch)
+    bare = loader.composition(n, batch=b, hashes=False)
+    assert seen[0] == 0
+    monkeypatch.undo()
+    assert "rows_sha256" not in bare and "batch_sha256" not in bare
+    assert bare == {k: v for k, v in default.items() if k not in ("rows_sha256", "batch_sha256")}
+    assert loader.composition(n) == default                          # rebuilt from n alone: the same line

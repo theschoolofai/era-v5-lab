@@ -51,6 +51,7 @@ in the background:
 8. rank 0: move latest.json, only if this attempt still owns the run   another attempt owns it → FencedError,
                                                                        the job stops with 78, nothing moved
 9. append the commit to commits.jsonl; event checkpoint.committed; keep the newest 2 local copies
+   (a failed append is tried 3 times; a line still lost is added at the next commit or restore, #1933)
 ```
 
 **C. On a stop signal** (preemption, spot notice, health drain, time limit): the trainer finishes its step, saves
@@ -294,6 +295,9 @@ old branch stays, so the run can be replayed exactly later. You can also restart
 - Only the **retention job** may delete (its own cloud role). A bug in training can never wipe checkpoints.
 - It never deletes a protected checkpoint or the one `latest.json` points to.
 - Orphans (uploads with no manifest, from a crash) are deleted after 1 hour.
+- Retention reads `commits.jsonl`. A commit whose line was lost (a store error, or a kill after `latest.json`
+  moved) gets its line back at the next commit of the same attempt, or when a restart restores it (#1933,
+  events `checkpoint.history_missing` and `checkpoint.history_repaired`). So it is counted and can be pinned.
 - Protected checkpoints are replicated to a second region; deletes are not replicated.
 - S3 versioning is on.
 
