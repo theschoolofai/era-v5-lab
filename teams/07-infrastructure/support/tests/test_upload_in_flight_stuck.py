@@ -54,6 +54,8 @@ def run(hang_s, timeout_s, wait_s):
                 if "step_00000002" in key:
                     entered.set()
                     release.wait(hang_s)                 # hang_s past the timeout: a store that does not answer
+                    if cp._abandon.is_set():             # given up: it must not write into the folder being removed
+                        raise OSError("the store stopped answering")
                 return real_put(self, src, key)
 
             model = TinyLM(1234)
@@ -74,6 +76,8 @@ def run(hang_s, timeout_s, wait_s):
     return in_flight, saved, got
 
 
+# The given-up upload's thread ends with its OSError after the test has its answer (Team 7's review of #2076).
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
 def test_a_store_that_stopped_answering_is_not_in_flight_and_the_next_save_gives_it_up():
     in_flight, saved, events = run(hang_s=60, timeout_s=1.0, wait_s=2.5)   # the open put_file is past the timeout
     assert in_flight is False, "a stuck upload would put off every later interval save"
