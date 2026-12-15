@@ -50,7 +50,7 @@ class HeartbeatTests(unittest.TestCase):
         arms = [i for i, line in enumerate(lines) if "watchdog.arm(" in line]
         self.assertGreaterEqual(len(arms), 3)
         for i in arms:
-            self.assertIn("heartbeat()", lines[i + 1], f"line {i + 2}: no heartbeat() after watchdog.arm()")
+            self.assertIn("heartbeat(", lines[i + 1], f"line {i + 2}: no heartbeat call after watchdog.arm()")
 
     def test_beats_then_final_marker(self):
         with TemporaryDirectory() as temp:

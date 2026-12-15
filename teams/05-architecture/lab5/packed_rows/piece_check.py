@@ -17,6 +17,11 @@ Write our pieces for some documents of a shard (Team 6 can diff theirs against t
     python teams/05-architecture/lab5/packed_rows/piece_check.py --shard <dir>/en-fineweb-edu-train-000000.bin \
         --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --docs 0 1 2 --out ours.json
 
+--byte-table is the table of the shard's ids. For a dictionary shard (its manifest has a dictionary_sha256, #2025) it
+is the folder of the dictionary's plain byte table, whose pin is the one committed for that dictionary (Team 6's
+configs/mixture/byte_table_pins.json). Team 4's p1536 .npz also works there while every id is below 131,072, as in
+the loader's synthetic shards: the dictionary keeps those rows.
+
 Check a file of pieces from another loader (JSON: a list of {doc, piece, input_ids, targets, byte_lengths,
 pos_ids}) against the format; exit code 1 and the first difference if anything differs:
 
@@ -28,6 +33,8 @@ reader starts a document with its tokenizer's bos_id; if that is still 130725, a
 
     python teams/05-architecture/lab5/packed_rows/piece_check.py --shard ... --byte-table ... \
         --tokenizer <p1536 tokenizer.json> --docs 0 1 2 --against-reader
+
+Not for dictionary shards: the reader encodes text with the tokenizer, not with the dictionary's encoder.
 """
 
 import argparse
@@ -40,6 +47,8 @@ import numpy as np
 
 BOS, EOS = 130725, 130822
 START = EOS           # first input of each document: EOS (#1457, merged 5 Dec); BOS was the rule before
+TEAMS = Path(__file__).resolve().parents[3]
+PINS = TEAMS / "06-performance" / "configs" / "mixture" / "byte_table_pins.json"  # dictionary -> its byte table's pin
 HEADER = 1024          # G1 shard: 256 little-endian int32 (magic 20261025, version 2, token count; see check_header)
 FIELDS = ("input_ids", "targets", "byte_lengths", "pos_ids")
 
@@ -50,16 +59,20 @@ def check_header(header, meta):
     Slots 0-2: magic 20261025, version 2, the manifest's token_count.
     Slots 3-10 (bytes 12-43): all zeros (shards written before Data A's R5: corpus-v1, sample-1pct), or the
     tokenizer sha256 as 32 raw bytes, equal to the manifest's tokenizer_sha256 (R5 shards).
+    A dictionary shard (#2025) holds the manifest's dictionary_sha256 there instead, and never zeros.
     Slots 11-255: zeros.
     """
+    named = "tokenizer" if meta.get("dictionary_sha256") is None else "dictionary"      # what made the shard's ids
     if header[:3].tolist() != [20261025, 2, meta["token_count"]]:
         return f"slots 0-2 are {header[:3].tolist()}, expected [20261025, 2, {meta['token_count']}]"
     if header[11:].any():
         return f"slot {11 + int(np.flatnonzero(header[11:])[0])} is not zero (slots 11-255 must be)"
     if header[3:11].any():
         in_header = header[3:11].astype("<i4").tobytes().hex()
-        if in_header != meta.get("tokenizer_sha256"):
-            return f"slots 3-10 hold tokenizer sha256 {in_header}, the manifest has {meta.get('tokenizer_sha256')}"
+        if in_header != meta.get(f"{named}_sha256"):
+            return f"slots 3-10 hold {named} sha256 {in_header}, the manifest has {meta.get(f'{named}_sha256')}"
+    elif named == "dictionary":
+        return f"slots 3-10 are zero, the manifest has dictionary sha256 {meta['dictionary_sha256']}"
     return None
 
 
@@ -76,6 +89,28 @@ def shard_documents(bin_path):
     if int(meta.get("eos_token_id", EOS)) != EOS:
         raise SystemExit(f"{bin_path}: EOS is {meta.get('eos_token_id')}, the format expects {EOS}")
     return tokens, offsets
+
+
+def byte_lengths(table, meta):
+    """The bytes of each id, from the table of this shard's ids: Team 4's .npz or a dictionary's plain table folder."""
+    table, dictionary = Path(table), meta.get("dictionary_sha256")
+    if not table.is_dir():
+        with np.load(table, allow_pickle=False) as z:
+            lengths, tokenizer = z["lengths"], str(z["tokenizer_sha256"]) if "tokenizer_sha256" in z.files else None
+        if meta.get("tokenizer_sha256") not in (None, tokenizer):
+            raise SystemExit(f"{table}: byte table of tokenizer {tokenizer}, the shard has {meta['tokenizer_sha256']}")
+        return lengths
+    if dictionary is None:
+        raise SystemExit(f"{table}: a folder is a dictionary's byte table, this shard's manifest names no dictionary")
+    entry = json.loads(PINS.read_text(encoding="utf8")).get(dictionary)
+    if entry is None:
+        raise SystemExit(f"dictionary {dictionary} has no byte table pin in {PINS.name}")
+    sys.path.append(str(TEAMS / "01-data-a" / "pipeline"))
+    from byte_table import ByteTable, ByteTableError      # Data A's reader: the pin, the files' sha256, the offsets
+    try:
+        return ByteTable.load(table, entry["byte_table_sha256"], entry["rows"]).lengths
+    except ByteTableError as e:
+        raise SystemExit(f"--byte-table: {e}")
 
 
 def format_pieces(doc_tokens, seq_len, lengths, bos=START, eos=EOS):
@@ -130,7 +165,8 @@ def reader_pieces(texts, artifacts, seq_len):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--shard", required=True, help="a G1 shard .bin (its .json and .idx.npy beside it)")
-    ap.add_argument("--byte-table", required=True, help="Team 4's raw byte table (format v2) for the tokenizer")
+    ap.add_argument("--byte-table", required=True,
+                    help="Team 4's raw byte table (.npz, format v2), or a dictionary's plain byte table folder")
     ap.add_argument("--seq-len", type=int, default=2048)
     ap.add_argument("--start-token", type=int, default=START, choices=(START, BOS),
                     help=f"first input of each document: {START} (EOS, production since #1457) or {BOS} (the old BOS)")
@@ -142,11 +178,20 @@ def main():
     a = ap.parse_args()
 
     tokens, offsets = shard_documents(a.shard)
-    with np.load(a.byte_table, allow_pickle=False) as z:
-        table_bytes, lengths = z["bytes"], z["lengths"]
-    doc = lambda i: tokens[int(offsets[i]):int(offsets[i + 1])]
+    meta = json.loads(Path(a.shard).with_suffix(".json").read_text(encoding="utf8"))
+    dictionary, lengths = meta.get("dictionary_sha256"), byte_lengths(a.byte_table, meta)
+
+    def doc(i):
+        ids = tokens[int(offsets[i]):int(offsets[i + 1])]
+        if len(ids) and int(ids.max()) >= len(lengths):
+            hint = "; give the dictionary's plain byte table folder" if dictionary else ""
+            raise SystemExit(f"document {i}: id {int(ids.max())} is not in the byte table ({len(lengths)} rows){hint}")
+        return ids
+
     if a.check:
         theirs = json.loads(Path(a.check).read_text(encoding="utf8"))
+        if not theirs:
+            raise SystemExit(f"{a.check}: no pieces to check")
         bad = 0
         for i in sorted({int(p["doc"]) for p in theirs}):
             got = sorted((p for p in theirs if int(p["doc"]) == i), key=lambda p: int(p["piece"]))
@@ -157,6 +202,10 @@ def main():
     if a.against_reader:
         if not a.tokenizer:
             raise SystemExit("--against-reader needs --tokenizer")
+        if dictionary:
+            raise SystemExit("--against-reader: the reader has no dictionary encoder; use --check on a loader's pieces")
+        with np.load(a.byte_table, allow_pickle=False) as z:
+            table_bytes = z["bytes"]
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "harness"))
         from week2.artifacts import Artifacts, P1536_SHA256
         artifacts = Artifacts(a.tokenizer, a.byte_table, expected_tokenizer_sha=P1536_SHA256)

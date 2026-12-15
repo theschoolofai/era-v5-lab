@@ -85,6 +85,17 @@ def test_public_table(tmp_path):
     assert "| Qwen2.5-1.5B | bfloat16 | 32 GB Apple-silicon laptop |" in t5
 
 
+def test_a_guard_file_next_to_a_lab_result_is_not_read_as_records(tmp_path):
+    """run_lab_ckpt.py --scorer lm_eval_lab:team5 writes <result>.guard.json next to its result; it holds no records."""
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    fake_run(runs, "sarvamai/sarvam-1", 30.0, items=False)
+    (runs / "sarvam-1.guard.json").write_text(json.dumps({"schema_version": "eval_lab_guard_v1", "guard": None}))
+    out = tmp_path / "table.md"
+    assert build_table.main(["--runs", str(runs), "--out", str(out)]) == 0
+    assert "from 1 record file(s)" in out.read_text()
+
+
 
 def test_hardware_type():
     """The tables name the hardware type only; the record files keep the device string."""

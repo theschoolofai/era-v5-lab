@@ -115,6 +115,18 @@ def cache_key(*parts) -> str:
     return hashlib.sha256(json.dumps([CODE_SHA, *parts], default=str).encode()).hexdigest()[:24]
 
 
+# What an "already checked" marker vouches for: the checks it lets a later start skip (with verify full, the .bin
+# sha256; every document ends with EOS). Raise it when those checks change, and old markers stop counting. Markers are
+# not keyed on CODE_SHA (#2053): any change to this package, or another numpy, changed CODE_SHA, so the first start after
+# every merge or image change hashed every payload again. The tables and epoch orders, whose layout the code defines,
+# keep cache_key and CODE_SHA.
+MARKER_VERSION = 1
+
+
+def marker_key(*parts) -> str:
+    return hashlib.sha256(json.dumps(["verified", MARKER_VERSION, *parts], default=str).encode()).hexdigest()[:24]
+
+
 def save_npy(path: Path, array) -> None:
     """Write a .npy atomically (temp file, then rename), so ranks writing the same cache file cannot clash. A cache
     that cannot be written is not an error: the run goes on with the arrays in memory (a warning says so)."""
@@ -174,7 +186,8 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
     """One shard-v1 manifest and its files, checked. Raises ValueError naming the shard and the check that failed.
     `dictionary_sha256` is required: the manifest and the .bin header slots 3-10 must both name it.
     With a cache folder, the costly checks (every doc ends with EOS; with verify full, the .bin sha256) run once per
-    shard: a marker keyed by the manifest, the .bin size and mtime, the pins, EOS and verify skips them later. The
+    shard: a marker keyed by the manifest, the .bin size and mtime, the pins, EOS and verify (and MARKER_VERSION, not the
+    code's sha: #2053) skips them later. The
     dictionary checks are cheap (the manifest and the 1,024-byte header) and run at every start, and so do the index
     checks (#1948: no document of its EOS alone)."""
     if verify not in VERIFY:
@@ -224,8 +237,8 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
     st = bin_path.stat()
     marker = None
     if cache is not None and TRUST_MARKERS:  # ctime and inode change on any write, even if mtime is put back
-        key = cache_key(str(bin_path.resolve()), m.get("payload_sha256"), m.get("index_sha256"), st.st_size,
-                        st.st_mtime_ns, st.st_ctime_ns, st.st_ino, tokenizer_sha256, dictionary_sha256, eos_id, verify)
+        key = marker_key(str(bin_path.resolve()), m.get("payload_sha256"), m.get("index_sha256"), st.st_size,
+                         st.st_mtime_ns, st.st_ctime_ns, st.st_ino, tokenizer_sha256, dictionary_sha256, eos_id, verify)
         marker = Path(cache) / "verified" / f"{sid}-{key}"
     checked = marker is not None and marker.exists()
     if verify == "full" and not checked and _sha256_file(bin_path) != m.get("payload_sha256"):

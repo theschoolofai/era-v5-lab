@@ -107,7 +107,7 @@ folders, `step_<N>-e<epoch>`, so two attempts never mix files.
 
 | What happens | What the system does by itself | Work lost | A person? |
 |---|---|---|---|
-| Process killed, crash, OOM, NCCL error | wrapper turns it into 75; Slurm requeues; restore from last commit | since last commit | no (3 crashes in 30 min → held, yes) |
+| Process killed, crash, OOM, NCCL error | wrapper turns it into 75; Slurm requeues; restore from last commit | since last commit | no (3 crashes in 30 min, or 3 in a row with no new commit → held, yes) |
 | A step that hangs (step watchdog, exit 75) | wrapper requeues it; 3 hangs in a row with no new commit → held (`hang_loop`) | since last commit | no (held: yes) |
 | Preemption by the main run, spot warning, health drain, operator `scancel --signal=USR1` | trainers save now, exit 75, requeued (on another node if needed) | ≈ 0 | no |
 | Team job reaches its time limit | 300 s before: warning → save → exit 75 → requeued with the same job id | 0 | no |

@@ -1,0 +1,11 @@
+$ python3 -m pytest -q -p no:cacheprovider --durations=0 teams/01-data-a/shards/tests/test_verify_shards.py teams/01-data-a/shards/tests/test_read_shards_strict.py -k "eos_alone or one_id"
+...                                                                      [100%]
+============================== slowest durations ===============================
+9.99s setup    teams/01-data-a/shards/tests/test_verify_shards.py::test_a_document_of_one_id_and_its_eos_still_passes
+9.74s setup    teams/01-data-a/shards/tests/test_verify_shards.py::test_a_document_of_its_eos_alone_is_caught
+0.64s call     teams/01-data-a/shards/tests/test_verify_shards.py::test_a_document_of_one_id_and_its_eos_still_passes
+0.59s call     teams/01-data-a/shards/tests/test_verify_shards.py::test_a_document_of_its_eos_alone_is_caught
+0.02s call     teams/01-data-a/shards/tests/test_read_shards_strict.py::test_a_document_of_its_eos_alone_fails_and_one_id_then_eos_passes
+
+(4 durations < 0.005s hidden.  Use -vv to show these durations.)
+3 passed, 55 deselected in 31.39s

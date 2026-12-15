@@ -9,10 +9,10 @@ The spike here is in the loss value only (`value + 9 * value.detach()`): the gra
 so the model cannot reach NaN and the test sees only the finite-spike path.
 
 The run and its setup check (the run reached 3 spike steps) are in setUpClass, so a broken setup is reported as an
-error, not as the expected failure.
+error.
 
-Expected to fail on main 3d7c3f8f: the main trainer has no spike guard, so the run is not held and step 60 is committed
-(#1873). Remove @unittest.expectedFailure with the fix; until then a pass is an unexpected success.
+On main 3d7c3f8f the main trainer had no spike guard, so the run was not held and step 60 was committed (#1873).
+Release's #1907 adds Team 7's loss-spike guard to the main trainer, and the test passes on main now.
 
   cd teams/05-architecture/tests && python -m pytest test_week2_loss_spike_hold.py -q
 """

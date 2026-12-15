@@ -789,6 +789,19 @@ def test_v3_pa002_max_doc_bytes_reaches_the_writer_and_is_in_the_settings_and_th
     assert reports and all(r["policy"]["max_doc_bytes"] == 5_000_000 for r in reports)
 
 
+def test_the_roundtrip_share_reaches_the_writer_and_is_not_a_setting(run, tmp_path, table, monkeypatch):
+    """--max-roundtrip-share goes to every writer (#1854); a part stops or is written as without it, so a resume may change it."""
+    import shard_writer
+    seen, main = [], shard_writer.main
+    monkeypatch.setattr(shard_writer, "main", lambda argv: seen.append(argv[argv.index("--max-roundtrip-share") + 1]) or main(argv))
+    code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", "--max-roundtrip-share", "0.25", in_process=True)
+    assert code == 0 and seen and set(seen) == {"0.25"}
+    assert not any("roundtrip" in k for k in s["settings"])
+    seen.clear()
+    go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", out="default", in_process=True)
+    assert seen and set(seen) == {repr(shard_writer.DEFAULT_MAX_ROUNDTRIP_SHARE)}
+
+
 def test_v3_pa002_the_default_is_recorded_too(run, tmp_path, table):
     code, out, s = go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40")
     assert s["settings"]["max_doc_bytes"] == rs.shard_writer.DEFAULT_MAX_DOC_BYTES

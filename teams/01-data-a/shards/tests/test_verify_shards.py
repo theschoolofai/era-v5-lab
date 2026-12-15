@@ -261,7 +261,6 @@ def test_an_index_that_does_not_end_at_the_token_count_is_caught(made):
     assert any("idx.npy: not an int64 index" in x for x in made.check()[0])
 
 
-
 def shorten(made, keep, k=1, sid=SID):
     """Cut document k of the shard down to its last `keep` tokens (keep=1: its EOS alone), with the header count, the index,
     the metadata's n_tokens and the manifest made to agree, so that only a check of each document's length can catch it."""
@@ -295,6 +294,7 @@ def test_a_document_of_one_id_and_its_eos_still_passes(made):
     """The near miss: the shortest document the writer writes, one id and then the EOS, is not refused."""
     shorten(made, keep=2)
     assert made.check(summary=None)[0] == []
+
 
 def test_metadata_with_a_missing_row_is_caught(made):
     p = made.out / f"{SID}.docs.parquet"

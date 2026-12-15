@@ -1,0 +1,27 @@
+# Each edit below was made to the files named, the tests run, and the edit reverted (git status clean of it).
+# From teams/01-data-a. Python 3.13.18, pytest 9.1.1.
+
+M1  integration_proposal.py: R6_PIN changed by one hex digit (5136c82d -> 5136c82e)
+    python3 -B -m pytest -p no:cacheprovider -q onboarding/tests/test_pins_and_controls_follow_sources.py \
+        onboarding/tests/test_b2_job_handoff.py::test_r6_candidate_runs_shared_cards_on_every_explicit_route_and_refuses_unknown
+    FAILED test_pins_and_controls_follow_sources.py::test_frozen_cleaner_pins_are_the_hashes_of_their_files
+    FAILED test_b2_job_handoff.py::test_r6_candidate_runs_shared_cards_on_every_explicit_route_and_refuses_unknown
+    2 failed, 1 passed
+
+M2  production_dispatch_bundle.py: 'existing_pack_controls': len(production_table) - 1
+    python3 -B -m pytest -p no:cacheprovider -q onboarding/tests/test_pins_and_controls_follow_sources.py
+    FAILED test_pins_and_controls_follow_sources.py::test_control_count_is_the_production_pack_table
+    1 failed, 1 passed
+
+M3  synthetic_handoff.py: the control count hard-coded to 38 again
+    python3 -B -m pytest -p no:cacheprovider -q onboarding/tests/test_synthetic_handoff.py
+    onboarding.OnboardingError: dispatch/control checks failed  (4 errors, as on main)
+    4 errors
+
+M4  pipeline/clean.json: clean_sha256 moved to a different value (what a cleaner pin move does)
+    python3 -B -m pytest -p no:cacheprovider onboarding/tests -q
+    723 passed, 43 subtests passed in 95.62s   (the same as the unchanged tree: onboarding needs no edit when the pin moves)
+
+M5  shards/pack_table.json: one more pack (a copy of the first entry under a new name), 84 packs
+    python3 -B -m pytest -p no:cacheprovider -q onboarding/tests/{test_synthetic_handoff,test_cleaning_decisions,test_integration_proposal,test_privacy_experiments,test_production_conversion,test_pins_and_controls_follow_sources}.py
+    74 passed in 52.20s   (the controls, the parts checked and the cleaned/passthrough split all follow the table)

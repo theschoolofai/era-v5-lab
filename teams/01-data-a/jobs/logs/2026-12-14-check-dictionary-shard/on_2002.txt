@@ -1,0 +1,9 @@
+$ git archive 413798a2 teams/01-data-a teams/02-data-b/pipeline teams/03-tokenizer/release teams/06-performance/dataio | tar -x -C <copy folder>
+$ cp teams/01-data-a/audit/check_dictionary_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py <copy folder>/<the same paths>
+$ cd <copy folder>
+$ python3 -m pytest teams/01-data-a/tests/audit/test_check_dictionary_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py -q -rfs -p no:cacheprovider
+......................................................                   [100%]
+54 passed in 4.56s
+
+$ python3 -I <this repo>/teams/01-data-a/jobs/logs/2026-12-14-check-dictionary-shard/scripts/good_shard.py
+{'PASS': 57, 'FAIL': 0, 'NOT CHECKED': 0} FAIL: []

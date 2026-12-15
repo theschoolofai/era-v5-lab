@@ -1,0 +1,38 @@
+# 14 Dec 2026 17:48:47 IST, 71b69c12 + working tree, Python 3.12.10, one laptop CPU
+python3 -I teams/01-data-a/audit/check_shard.py <rollover test run>/shards --expect-dataset-version test --json e2e_checks.json
+pk-a-train-000000: 51 PASS, 2 FAIL, 2 NOT CHECKED
+FAIL         tokenizer_sha256 is a frozen tokenizer (p1536 or C3)              expected=p1536 or C3  observed=unknown 01d968a7970b029c
+NOT CHECKED  dedup and overlap code_sha256 recorded                            expected=both  observed=null for ['dedup', 'overlap']: adopted, not run by the pipeline
+FAIL         cleaning_pipeline clean.py is a clean.py in this checkout         expected=teams/01-data-a/spec_v1_1/clean.py or teams/01-data-a/spec_v1/clean.py  observed=none of them cccccccccccccccc
+NOT CHECKED  special ids below 130725 inside a document                        expected=  observed=no --specials-from tokenizer given
+pk-a-train-000001: 51 PASS, 2 FAIL, 2 NOT CHECKED
+FAIL         tokenizer_sha256 is a frozen tokenizer (p1536 or C3)              expected=p1536 or C3  observed=unknown 01d968a7970b029c
+NOT CHECKED  dedup and overlap code_sha256 recorded                            expected=both  observed=null for ['dedup', 'overlap']: adopted, not run by the pipeline
+FAIL         cleaning_pipeline clean.py is a clean.py in this checkout         expected=teams/01-data-a/spec_v1_1/clean.py or teams/01-data-a/spec_v1/clean.py  observed=none of them cccccccccccccccc
+NOT CHECKED  special ids below 130725 inside a document                        expected=  observed=no --specials-from tokenizer given
+pk-a-train-000002: 51 PASS, 2 FAIL, 2 NOT CHECKED
+FAIL         tokenizer_sha256 is a frozen tokenizer (p1536 or C3)              expected=p1536 or C3  observed=unknown 01d968a7970b029c
+NOT CHECKED  dedup and overlap code_sha256 recorded                            expected=both  observed=null for ['dedup', 'overlap']: adopted, not run by the pipeline
+FAIL         cleaning_pipeline clean.py is a clean.py in this checkout         expected=teams/01-data-a/spec_v1_1/clean.py or teams/01-data-a/spec_v1/clean.py  observed=none of them cccccccccccccccc
+NOT CHECKED  special ids below 130725 inside a document                        expected=  observed=no --specials-from tokenizer given
+pk-a-train-000003: 51 PASS, 2 FAIL, 2 NOT CHECKED
+FAIL         tokenizer_sha256 is a frozen tokenizer (p1536 or C3)              expected=p1536 or C3  observed=unknown 01d968a7970b029c
+NOT CHECKED  dedup and overlap code_sha256 recorded                            expected=both  observed=null for ['dedup', 'overlap']: adopted, not run by the pipeline
+FAIL         cleaning_pipeline clean.py is a clean.py in this checkout         expected=teams/01-data-a/spec_v1_1/clean.py or teams/01-data-a/spec_v1/clean.py  observed=none of them cccccccccccccccc
+NOT CHECKED  special ids below 130725 inside a document                        expected=  observed=no --specials-from tokenizer given
+pk-a-train-000004: 51 PASS, 2 FAIL, 2 NOT CHECKED
+FAIL         tokenizer_sha256 is a frozen tokenizer (p1536 or C3)              expected=p1536 or C3  observed=unknown 01d968a7970b029c
+NOT CHECKED  dedup and overlap code_sha256 recorded                            expected=both  observed=null for ['dedup', 'overlap']: adopted, not run by the pipeline
+FAIL         cleaning_pipeline clean.py is a clean.py in this checkout         expected=teams/01-data-a/spec_v1_1/clean.py or teams/01-data-a/spec_v1/clean.py  observed=none of them cccccccccccccccc
+NOT CHECKED  special ids below 130725 inside a document                        expected=  observed=no --specials-from tokenizer given
+pk-a-train-000005: 51 PASS, 2 FAIL, 2 NOT CHECKED
+FAIL         tokenizer_sha256 is a frozen tokenizer (p1536 or C3)              expected=p1536 or C3  observed=unknown 01d968a7970b029c
+NOT CHECKED  dedup and overlap code_sha256 recorded                            expected=both  observed=null for ['dedup', 'overlap']: adopted, not run by the pipeline
+FAIL         cleaning_pipeline clean.py is a clean.py in this checkout         expected=teams/01-data-a/spec_v1_1/clean.py or teams/01-data-a/spec_v1/clean.py  observed=none of them cccccccccccccccc
+NOT CHECKED  special ids below 130725 inside a document                        expected=  observed=no --specials-from tokenizer given
+map (shards_summary.json): 30 PASS, 0 FAIL, 0 NOT CHECKED
+6 shard(s): {'PASS': 336, 'FAIL': 12, 'NOT CHECKED': 12}
+real 0.60
+user 0.50
+sys 0.08
+exit 1
