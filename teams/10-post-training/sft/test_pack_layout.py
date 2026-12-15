@@ -241,5 +241,42 @@ def test_cli_reads_jsonl_and_text_lengths(tmp_path, capsys):
     with pytest.raises(SystemExit, match="not a row object"):
         pl.read_lengths(bad)
     bad.write_text('{"id": 1}\n', encoding="utf-8")
-    with pytest.raises(SystemExit, match="neither"):
+    with pytest.raises(SystemExit, match="none of"):
         pl.read_lengths(bad)
+
+
+def test_read_lengths_takes_gz_and_the_tokens_field(tmp_path):
+    import gzip
+    g = tmp_path / "rows.jsonl.gz"
+    with gzip.open(g, "wt", encoding="utf-8") as h:
+        h.write(json.dumps({"tokens": 7}) + "\n" + json.dumps({"n_tokens": 3}) + "\n" + json.dumps({"input_ids": [1, 2]}) + "\n")
+    assert pl.read_lengths(g) == [7, 3, 2]
+    z = tmp_path / "lengths.txt.gz"
+    with gzip.open(z, "wt", encoding="utf-8") as h:
+        h.write("5\n6\n")
+    assert pl.read_lengths(z) == [5, 6]
+
+
+def test_cu_seqlens_stops_at_tokens_and_padding_is_no_segment():
+    lay = pl.layout(make_rows([5, 3], seed=1), 20)
+    assert lay["tokens"] == 8 and lay["cu_seqlens"].tolist() == [0, 5, 8]
+    assert (lay["doc_ids"][8:] == 0).all() and len(lay["input_ids"]) == 20
+
+
+def test_packed_gradients_equal_the_sum_of_the_separate_gradients():
+    rows = make_rows([9, 14, 6, 11], seed=5)
+    lay = pl.layout(rows, 48)
+    t = {k: torch.as_tensor(lay[k]).long()[None] for k in ("input_ids", "pos_ids", "doc_ids")}
+    labels = torch.as_tensor(pl.shifted_labels(lay))[None]
+    torch.manual_seed(0)
+    packed_model = TinyCausalLM().eval()
+    sep_model = TinyCausalLM().eval()
+    sep_model.load_state_dict(packed_model.state_dict())
+    nll_sum(packed_model, t["input_ids"], t["pos_ids"], labels, t["doc_ids"]).backward()
+    for r in rows:
+        one = pl.layout([r], len(r["input_ids"]))
+        ids = torch.as_tensor(one["input_ids"]).long()[None]
+        pos = torch.as_tensor(one["pos_ids"]).long()[None]
+        nll_sum(sep_model, ids, pos, torch.as_tensor(pl.shifted_labels(one))[None]).backward()
+    for (name, a), (_, b) in zip(packed_model.named_parameters(), sep_model.named_parameters()):
+        assert a.grad is not None and torch.allclose(a.grad, b.grad, atol=1e-5), name
