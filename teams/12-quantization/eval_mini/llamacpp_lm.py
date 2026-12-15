@@ -30,7 +30,9 @@ def refuse_text_scoring_above_p1536(n_vocab: int, pre: str | None, where: str) -
     and above p1536 that never reaches the dictionary units the production encoder writes, so the scores would use ids
     the model never trained on, and still look valid. The rule of quantize_eval.py (#2066) and Team 9's scorers (#1945).
     Only lab GGUFs (pre-tokenizer granite-embed-multi-97m) are refused: a public model, such as gemma-2-2b with 256,000
-    ids, is scored with its own tokenizer, which is right for it."""
+    ids, is scored with its own tokenizer, which is right for it. A lab model converted outside these tools, under another
+    pre-tokenizer name, is not recognised and is not refused; convert lab models with quantize_eval.py --tokenizer or
+    tokenizer/convert_frozen.py."""
     if pre == LAB_PRE_TOKENIZER and n_vocab > P1536_IDS:
         raise SystemExit(f"refusing: {where} is a lab model with {n_vocab:,} ids, above p1536's {P1536_IDS:,}. "
                          "LlamaCppLM scores text that llama.cpp tokenizes itself, which above p1536 is not the production "
