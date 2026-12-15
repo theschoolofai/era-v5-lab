@@ -568,7 +568,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
-      "description": "Fraction in [0,1]. Empty until a run that logs model_flops_utilization is loaded.",
+      "description": "Fraction in [0,1]: one value per Team 06 benchmark run (the run JSON field metrics.mfu, loaded by clickhouse/load_jsonl.py). The training run does not write model_flops_utilization, so this panel stays empty for a training run such as the main run; pick a Team 06 benchmark run to see it.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -636,7 +636,7 @@
           "refId": "A"
         }
       ],
-      "title": "Model FLOPs utilization (MFU)",
+      "title": "Model FLOPs utilization (MFU), Team 06 benchmark runs",
       "transformations": [
         {
           "id": "partitionByValues",
