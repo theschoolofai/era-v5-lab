@@ -209,11 +209,13 @@ def update_weight_ratio(before, params):
 
     One number over every trained parameter, the same definition as Team 8's
     metrics_logger.compute_update_weight_ratio. None when the weights before the step are all zero or not finite.
+    Overwrites `before` in place (it ends up holding W_before - W_after), so the step needs no second copy;
+    the caller drops `before` right after.
     """
     with torch.no_grad():
-        moved = torch._foreach_sub([p.detach() for p in params], before)
-        step_norm = torch.stack([n.double() for n in torch._foreach_norm(moved)]).norm()
         weight_norm = torch.stack([n.double() for n in torch._foreach_norm(before)]).norm()
+        torch._foreach_sub_(before, [p.detach() for p in params])
+        step_norm = torch.stack([n.double() for n in torch._foreach_norm(before)]).norm()
         step_norm, weight_norm = torch.stack((step_norm, weight_norm)).tolist()
     if weight_norm == 0 or not math.isfinite(weight_norm):
         return None
