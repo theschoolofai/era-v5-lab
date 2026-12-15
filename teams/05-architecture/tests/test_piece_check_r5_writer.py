@@ -3,6 +3,7 @@
 The shard is written the way Team 1's shard_writer.finish() writes one: Team 6's write_shard() (header slots 0-2,
 then zeros, then the tokens), then Team 1's stamp_tokenizer_sha() puts the tokenizer sha256 into slots 3-10.
 piece_check must read it, agree with Team 1's verify_shards.header_sha(), and build the format's pieces from it.
+A dictionary shard has the dictionary's sha256 there: piece_check and Team 6's loader must agree on it (#2025).
 
 Until #1349 is on main, shard_writer has no stamp_tokenizer_sha and these tests skip with that reason.
 Needs numpy, pyarrow, tokenizers and torch (shard_writer's imports); CPU only.
@@ -25,6 +26,7 @@ try:
     import shard_writer  # noqa: E402  (puts teams/06-performance on the path for dataio)
     import verify_shards  # noqa: E402
     from dataio.loader import open_shard  # noqa: E402
+    from dataio.mixture.shards import read_shard  # noqa: E402
     from dataio.prepare_fineweb import write_shard  # noqa: E402
     MISSING = None if hasattr(shard_writer, "stamp_tokenizer_sha") else (
         "Data A's R5 (#1349) is not on this branch: shard_writer has no stamp_tokenizer_sha")
@@ -33,6 +35,7 @@ except ImportError as e:
 
 EOS = piece_check.EOS
 SHA = hashlib.sha256(b"a stand-in tokenizer.json").hexdigest()
+DICTIONARY = hashlib.sha256(b"a stand-in dictionary").hexdigest()
 DOCS = [[11, 12, EOS], [13, EOS], [14, 15, 16, 17, 18, EOS]]
 
 
@@ -88,6 +91,29 @@ class PieceCheckOnTeam1R5Shard(unittest.TestCase):
             with self.assertRaises(SystemExit) as caught:
                 piece_check.shard_documents(r5_shard(d, manifest_sha="0" * 64))
         self.assertIn("slots 3-10 hold tokenizer sha256", str(caught.exception))
+
+    def test_team6_loader_and_piece_check_agree_on_dictionary_shards(self):
+        """Both read a shard that holds its dictionary's sha256, and both refuse the tokenizer's sha256 or zeros there."""
+        for stamp, accepted in ((DICTIONARY, True), (SHA, False), ("0" * 64, False)):
+            with self.subTest(stamp=stamp[:8]), TemporaryDirectory() as d:
+                path = r5_shard(d)
+                shard_writer.stamp_tokenizer_sha(path, stamp)
+                manifest, index = path.with_suffix(".json"), path.with_name(path.stem + ".idx.npy")
+                manifest.write_text(json.dumps({
+                    **json.loads(manifest.read_text()), "schema_version": "shard-v1", "shard_id": path.stem,
+                    "dictionary_sha256": DICTIONARY, "encoder_sha256": "e" * 64, "token_dtype": "uint32",
+                    "doc_count": len(DOCS), "payload_bytes": path.stat().st_size, "payload_uri": path.name,
+                    "payload_sha256": verify_shards.sha256(path), "index_uri": index.name,
+                    "index_sha256": verify_shards.sha256(index), "pack_id": "xx-test", "capability_lane": "english",
+                    "language": "en", "split": "train"}), encoding="utf8")
+                if accepted:
+                    self.assertEqual(read_shard(manifest, SHA, EOS, dictionary_sha256=DICTIONARY).doc_count, len(DOCS))
+                    self.assertEqual(len(piece_check.shard_documents(path)[1]), len(DOCS) + 1)
+                else:
+                    with self.assertRaisesRegex(ValueError, "header slots 3-10"):
+                        read_shard(manifest, SHA, EOS, dictionary_sha256=DICTIONARY)
+                    with self.assertRaisesRegex(SystemExit, "slots 3-10"):
+                        piece_check.shard_documents(path)
 
 
 if __name__ == "__main__":

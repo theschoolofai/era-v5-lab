@@ -1,0 +1,77 @@
+{
+ "tool": "finish_data_a.py",
+ "code_sha256": "d46339782bf5cccb1bc1203a17d2f59016cd23bf84ab8e57035b1aa362d957d6",
+ "config": {
+  "store": "out/second_pack/rehearsal-e2e1-sa/corpus/shared",
+  "queue": "out/second_pack/rehearsal-e2e1-sa/queue.jsonl",
+  "r2b_config": "out/second_pack/rehearsal-e2e1-sa/r2b.json",
+  "run_of_record": "teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record",
+  "expect_pins": "out/second_pack/rehearsal-e2e1-sa/pins.json",
+  "pack_table": "teams/01-data-a/shards/pack_table.json",
+  "verify_sample": "out/second_pack/rehearsal-e2e1-sa/verify_sample.json",
+  "out": "out/second_pack/rehearsal-e2e1-sa/checks",
+  "s3": null,
+  "shards": {
+   "tokenizer": null,
+   "dictionary": "~/v5art/indic3_share/dictionary",
+   "encoder": "~/v5art/indic3_share/supertok_enc_v2_linux_x86_64",
+   "threads": 16,
+   "byte_table": "~/v5art/indic3_share/byte_table",
+   "byte_table_sha256": "5e8ba0108010c3c75944ad357e0763da610daf3d7240885ed3a0f08db58b1edb",
+   "tokenizer_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "vocab_size": 1287967,
+   "eos_id": 130822,
+   "special_start": 130725,
+   "special_end": 131072,
+   "forced_rows": 12,
+   "forced_start": 1131072,
+   "forced_placeholders": "~/v5art/indic3_share/dictionary/MANIFEST.json"
+  }
+ },
+ "config_sha256": "ba59e05ecf3b96fb0c25650c697555c29a1e9a4fd493060c3e983141ae4cdb1c",
+ "scripts_sha256": {
+  "part_invariants": "27b1437c4a0548f6c82fedf2801f6f0379a4e5a35e568893001828e026f5b357",
+  "r2b": "e971a3c42656e4cd893df820c03c699855068218d635ca4258f314602d635812",
+  "reconcile": "d6af46340abd060ec26395ed7e2b6f242b72dc272f7e6d661bb8de6e1b20be28",
+  "verify_shards": "91ea224d825117dab46aa7fae6ab747506e34e76bba8aa771bc7d67386541fc3",
+  "s3_readback": "9a929902b335364578aff0727822d5485c18c1a324f1d3f7fe0381445532b0c4"
+ },
+ "queue_parts": 1,
+ "verify_sample": {
+  "rule": "first part id of each pack, in sorted order; the pack is the part id before its first '--'",
+  "file_sha256": "7d241e5c77c4185a72bf6a2868fff4a2c968be542e8537cf59f9aeacdbc6b0ee",
+  "parts": {
+   "ind-sa-fw2": "ind-sa-fw2--data__san_Deva__train__000_00000.parquet"
+  }
+ },
+ "status": "failed",
+ "steps": {
+  "store_check": {
+   "commands": [
+    [
+     "~/v5py/bin/python",
+     "-I",
+     "teams/01-data-a/pipeline/part_invariants.py",
+     "--store",
+     "out/second_pack/rehearsal-e2e1-sa/corpus/shared",
+     "--queue",
+     "out/second_pack/rehearsal-e2e1-sa/queue.jsonl",
+     "--run-of-record",
+     "teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record",
+     "--expect-pins",
+     "out/second_pack/rehearsal-e2e1-sa/pins.json",
+     "--out",
+     "out/second_pack/rehearsal-e2e1-sa/checks/store_check"
+    ]
+   ],
+   "exit": [
+    1
+   ],
+   "seconds": 1.9,
+   "log": "out/second_pack/rehearsal-e2e1-sa/checks/logs/store_check.log",
+   "status": "failed"
+  }
+ },
+ "failed_step": "store_check",
+ "reason": "store_check: exit 1 (see out/second_pack/rehearsal-e2e1-sa/checks/logs/store_check.log)"
+}

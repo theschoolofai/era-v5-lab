@@ -104,8 +104,10 @@ def run(output, implementation_revision):
     result = dispatch.run(output / 'bundle', output / 'dispatch-reports',
         candidate_cleaner=output / 'proposal/candidate_clean.py',
         candidate_sha256=proposal['candidate_sha256'])
+    # Every pack of the production pack table is one control; read the table, do not count by hand.
+    controls = len(b2.read_json(ROOT.parent / 'shards/pack_table.json')['packs'])
     b2.require(result['dispatch_gate'] == result['fixture_verification'] == 'PASS'
-               and result['existing_pack_controls'] == 38, 'dispatch/control checks failed')
+               and result['existing_pack_controls'] == controls, 'dispatch/control checks failed')
     evidence = output / 'safe-reports'
     evidence.mkdir()
     registry = evidence / 'registry.json'
@@ -206,7 +208,7 @@ def run(output, implementation_revision):
     save(output / 'synthetic-decisions.json', decisions)
     summary = dict(fixture_only=True, result='PASS', pack_id=PACK, converted_rows=len(rows),
         identical_records_across_part_sizes=True, provenance_verified=True,
-        existing_pack_controls=38, parts_checked=result['parts_checked'],
+        existing_pack_controls=controls, parts_checked=result['parts_checked'],
         dispatch_gate=result['dispatch_gate'], synthetic_acquisition_preflight=preflight['result'],
         negative_cases=negatives, production_ready=False, training_admission='BLOCKED',
         implementation_revision=implementation_revision,

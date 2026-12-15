@@ -47,6 +47,31 @@ class CheckpointPathTests(unittest.TestCase):
             q.stage_tokenizer(self.hf_folder(9), tokenizer(self.dir / 'tokenizer.json', 10), self.dir / 'staged', 'b', 'e')
         self.assertIn('refusing', str(e.exception))
 
+    def test_text_scoring_is_refused_above_p1536_and_allowed_at_it(self):   # #2059
+        q.refuse_text_scoring_above_p1536(tokenizer(self.dir / 'p1536.json', q.P1536_IDS))   # p1536 itself: no exit
+        with self.assertRaises(SystemExit) as e:
+            q.refuse_text_scoring_above_p1536(tokenizer(self.dir / 'dictionary.json', q.P1536_IDS + 1))
+        self.assertIn('refusing', str(e.exception))
+        self.assertIn('131,073 ids', str(e.exception))
+
+    def run_quantize_eval(self, *extra):
+        return subprocess.run([sys.executable, str(HERE / 'quantize_eval.py'), *extra, '--work', str(self.dir / 'work'),
+                               '--llama-bin', str(self.dir / 'no-such-dir'), '--ctx', '2048'], capture_output=True, text=True)
+
+    def test_a_dictionary_tokenizer_stops_before_any_work(self):   # #2059: the eval would score text on the wrong ids
+        tok = tokenizer(self.dir / 'tokenizer.json', q.P1536_IDS + 1)
+        r = self.run_quantize_eval('--checkpoint', str(self.dir), '--tokenizer', str(tok), '--tokenizer-sha256', q.file_sha256(tok))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('above p1536', r.stderr)
+        self.assertFalse((self.dir / 'work' / 'hf').exists())
+
+    def test_a_dictionary_tokenizer_inside_a_hugging_face_folder_stops_before_any_work(self):
+        folder = self.hf_folder(q.P1536_IDS + 1)
+        tokenizer(folder / 'tokenizer.json', q.P1536_IDS + 1)
+        r = self.run_quantize_eval('--checkpoint', str(folder))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('above p1536', r.stderr)
+
     def test_weights_file_of_a_checkpoint(self):
         run = self.dir / 'run'; run.mkdir()
         (run / 'checkpoint.pt').write_bytes(b'x')

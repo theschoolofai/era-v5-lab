@@ -31,6 +31,28 @@ def _incidence(rows, lens, cand, dt=torch.float32):
     return B
 
 
+def sample_candidates(q_probs, m, generator=None):
+    """Draw the sampled-softmax candidate IDs once for an optimizer step.
+
+    Reuse the returned tensor for every microbatch and head in that step, then
+    call this function again for the next step. Passing ``cand`` explicitly
+    avoids drawing a different negative set for each loss invocation.
+    """
+    return torch.multinomial(q_probs, m, replacement=True, generator=generator)
+
+
+def _resolve_candidates(q_probs, m, generator, cand):
+    if m <= 0:
+        raise ValueError("m must be positive")
+    if cand is None:
+        cand = sample_candidates(q_probs, m, generator)
+    if cand.ndim != 1 or cand.numel() != m:
+        raise ValueError("cand must be a 1D tensor with exactly m candidate IDs")
+    if cand.dtype not in (torch.int32, torch.int64):
+        raise TypeError("cand must contain integer token IDs")
+    return cand
+
+
 def logits_rows(head, h, S, rows, lens, cand, B=None):
     """z for candidate rows (shared by all positions): [N, M] (before softcap)."""
     dt = h.dtype
@@ -52,11 +74,14 @@ def target_logit(head, h, S, rows, lens, y):
 
 @torch.compiler.disable
 def sampled_ce(head, rows, lens, h, y, q_probs, m, generator=None, softcap=15.0, cand=None, correct=True, target_correct=True):
-    """h [N, d], y [N] -> mean sampled-softmax loss (scalar, fp32). q_probs [V] proposal (sums to 1). cand overrides sampling (tests)."""
+    """h [N, d], y [N] -> mean sampled-softmax loss (scalar, fp32).
+
+    ``q_probs`` is the [V] proposal (sums to 1). Supply ``cand`` to reuse one
+    candidate set across multiple microbatch losses in the same optimizer step.
+    """
     h = h if h.dtype == torch.float64 else h.float()
     S = h @ head.W_out.to(h.dtype)                                 # [N, 8192]
-    if cand is None:
-        cand = torch.multinomial(q_probs, m, replacement=True, generator=generator)
+    cand = _resolve_candidates(q_probs, m, generator, cand)
     zc = softcap * torch.tanh(logits_rows(head, h, S, rows, lens, cand) / softcap)            # [N, M]
     zt = softcap * torch.tanh(target_logit(head, h, S, rows, lens, y) / softcap)              # [N]
     if correct:
@@ -74,11 +99,12 @@ def sampled_ce(head, rows, lens, h, y, q_probs, m, generator=None, softcap=15.0,
 # are gathered into small leaf tensors, get a gradient, and are updated by a row-wise lazy RMS update (one second-moment scalar per row, per-row step count for the bias correction).
 # EXCEPTION to the Muon-only policy, tok_u and unigram only (V5 policy is Muon-only; a dense AdamW state for this table is 6.5 GiB and Muon on it about 0.5 s per step).
 @torch.compiler.disable
-def sampled_ce_sparse(head, rows, lens, h, y, q_probs, m, generator=None, softcap=15.0, target_correct=True):
+def sampled_ce_sparse(head, rows, lens, h, y, q_probs, m, generator=None, softcap=15.0, target_correct=True, cand=None):
+    """Sparse-row sampled loss; ``cand`` may be reused across one optimizer step."""
     dt = torch.float64 if h.dtype == torch.float64 else torch.float32
     h = h.to(dt)
     S = h @ head.W_out.to(dt)
-    cand = torch.multinomial(q_probs, m, replacement=True, generator=generator)
+    cand = _resolve_candidates(q_probs, m, generator, cand)
     U = torch.unique(torch.cat([cand, y]))
     tu = head.tok_u.data[U].to(dt).clone().requires_grad_(True)
     un = head.unigram.data[U].to(dt).clone().requires_grad_(True)
@@ -115,39 +141,80 @@ def init_sparse_state(head):
     head.tok_u.requires_grad_(False); head.unigram.requires_grad_(False)
 
 
+def sparse_state_dict(head):
+    """Sparse optimizer moments and row counters (#1888). Not in nn.Module state_dict (persistent=False)."""
+    return {
+        "_v_tu": head._v_tu.detach().clone(),
+        "_v_un": head._v_un.detach().clone(),
+        "_n_row": head._n_row.detach().clone(),
+    }
+
+
+def load_sparse_state_dict(head, state):
+    """Restore the three sparse buffers from sparse_state_dict (or an equivalent mapping)."""
+    head._v_tu.copy_(state["_v_tu"])
+    head._v_un.copy_(state["_v_un"])
+    head._n_row.copy_(state["_n_row"])
+
+
 @torch.no_grad()
 def sparse_apply(head, lr, beta2=0.95, eps=1e-8, clip=1.0):
-    """lazy row-wise update of the touched rows of tok_u and unigram from the pending gradients (call right after the optimizer step)."""
+    """One lazy row-wise update per optimizer step from all pending microbatch grads (#1888).
+
+    Pending entries are merged per row (active grads summed) so accumulation does not apply the RMS step twice
+    on a shared row. Call once after the optimizer step for the full accumulation window.
+    """
+    entries = []
     for pending in head._pending:
         if len(pending) == 3:  # sampled_ce_sparse: every sampled/target row is active.
             U, tu, un = pending
-            active = torch.ones_like(U, dtype=torch.bool)
+            active = torch.ones(U.shape[0], dtype=torch.bool, device=U.device)
         else:
             U, tu, un, active = pending
-        if tu.grad is None: continue
-        count = head._n_row[U].to(torch.float32) + active.to(torch.float32)
-        bc = 1.0 - beta2 ** count
-        safe_bc = torch.where(active, bc, torch.ones_like(bc))
-
-        g = tu.grad
-        old_v_tu = head._v_tu[U]
-        new_v_tu = beta2 * old_v_tu + (1 - beta2) * (g * g).mean(1)
-        new_v_tu = torch.where(active, new_v_tu, old_v_tu)
-        old_tu = head.tok_u.data[U]
-        next_tu = old_tu - (lr * g / ((new_v_tu / safe_bc).sqrt()[:, None] + eps)).to(old_tu.dtype)
-        head.tok_u.data[U] = torch.where(active[:, None], next_tu, old_tu)
-        head._v_tu[U] = new_v_tu
-
-        gu = un.grad
-        old_v_un = head._v_un[U]
-        new_v_un = beta2 * old_v_un + (1 - beta2) * gu * gu
-        new_v_un = torch.where(active, new_v_un, old_v_un)
-        old_un = head.unigram.data[U]
-        next_un = old_un - (lr * gu / ((new_v_un / safe_bc).sqrt() + eps)).to(old_un.dtype)
-        head.unigram.data[U] = torch.where(active, next_un, old_un)
-        head._v_un[U] = new_v_un
-        head._n_row[U] = count.to(head._n_row.dtype)
+        if tu.grad is None:
+            continue
+        entries.append((U, tu.grad, un.grad, active))
     head._pending = []
+    if not entries:
+        return
+
+    all_U = torch.unique(torch.cat([e[0] for e in entries]))
+    width = entries[0][1].shape[1]
+    g_tu = torch.zeros(all_U.shape[0], width, device=all_U.device, dtype=entries[0][1].dtype)
+    g_un = torch.zeros(all_U.shape[0], device=all_U.device, dtype=entries[0][2].dtype)
+    active_any = torch.zeros(all_U.shape[0], dtype=torch.bool, device=all_U.device)
+    for U, gt, gu, active in entries:
+        idx = torch.searchsorted(all_U, U)
+        if active.any():
+            aidx = idx[active]
+            g_tu.index_add_(0, aidx, gt[active])
+            g_un.index_add_(0, aidx, gu[active])
+            active_any[aidx] = True
+
+    U = all_U
+    active = active_any
+    count = head._n_row[U].to(torch.float32) + active.to(torch.float32)
+    bc = 1.0 - beta2 ** count
+    safe_bc = torch.where(active, bc, torch.ones_like(bc))
+
+    g = g_tu
+    old_v_tu = head._v_tu[U]
+    new_v_tu = beta2 * old_v_tu + (1 - beta2) * (g * g).mean(1)
+    new_v_tu = torch.where(active, new_v_tu, old_v_tu)
+    old_tu = head.tok_u.data[U]
+    next_tu = old_tu - (lr * g / ((new_v_tu / safe_bc).sqrt()[:, None] + eps)).to(old_tu.dtype)
+    head.tok_u.data[U] = torch.where(active[:, None], next_tu, old_tu)
+    head._v_tu[U] = new_v_tu
+
+    gu = g_un
+    old_v_un = head._v_un[U]
+    new_v_un = beta2 * old_v_un + (1 - beta2) * gu * gu
+    new_v_un = torch.where(active, new_v_un, old_v_un)
+    old_un = head.unigram.data[U]
+    next_un = old_un - (lr * gu / ((new_v_un / safe_bc).sqrt() + eps)).to(old_un.dtype)
+    head.unigram.data[U] = torch.where(active, next_un, old_un)
+    head._v_un[U] = new_v_un
+    head._n_row[U] = count.to(head._n_row.dtype)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -156,9 +223,10 @@ def sparse_apply(head, lr, beta2=0.95, eps=1e-8, clip=1.0):
 # (c) ignore_index targets skipped (the mean is over the valid rows of each head; none valid = loss 0 and zero gradients), as in head_ce.fused_kas_ce_multi.
 @torch.compiler.disable
 def sampled_ce_multi(head, rows, lens, pairs, q_probs, m, generator=None, softcap=15.0, target_correct=True, sparse=False, ignore_index=-100, cand=None):
+    """Sampled loss for several weighted heads, sharing the supplied or sampled candidates."""
     h0 = pairs[0][0]
     dt = torch.float64 if h0.dtype == torch.float64 else torch.float32
-    if cand is None: cand = torch.multinomial(q_probs, m, replacement=True, generator=generator)
+    cand = _resolve_candidates(q_probs, m, generator, cand)
     valid_targets = [(y, y != ignore_index) for _, y, _ in pairs]
     safe = [torch.where(valid, y, torch.zeros_like(y)) for y, valid in valid_targets]
     U = torch.unique(torch.cat([cand] + safe))

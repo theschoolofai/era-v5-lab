@@ -1601,6 +1601,8 @@ def _train(cfg: dict, exposure=None) -> dict:
     if capstone_dir not in sys.path:
         sys.path.insert(0, capstone_dir)
     import hybrid_optim as ho  # noqa: PLC0415  capstone/hybrid_optim.py
+    import adamw_expert_warning as aew  # noqa: PLC0415  capstone/adamw_expert_warning.py (#1885)
+    aew.warn_if_adamw_on_experts(trainable_named, opt_kind)
     opt = ho.build_optimizer(
         trainable_named,
         kind=opt_kind,

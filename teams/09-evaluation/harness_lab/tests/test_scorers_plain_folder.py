@@ -9,6 +9,9 @@ is not an arm file) are replaced.
   Artifacts; the manifest's table pin is Team 5's table_file_sha256; a folder's evidence names the table and its
   duplicate_rows.tsv, an npz's evidence keeps its fields.
 - lm_eval_lab.py: the same flags; the run manifest's duplicate_rows_sha256 is checked, or listed as not checked.
+- Both stop on a vocabulary above p1536, after the folder and pos_dim checks: they encode benchmark text with the
+  tokenizer.json, which does not give the production encoder's ids (the rule of val_bpb.py and verify_bpb_scorer.py,
+  #1563). p1536 itself (131,072 ids) is scored. The tests of the folder reading lift that stop (`lifted`).
 - rollout_scorer.py: the flags go on to minibench_lab.py only when given.
 - verify_bpb_scorer.py: the independent scorer gives val_bpb.py's bits on the folder; its provenance names the table
   by Team 5's table_file_sha256 and keeps local paths out of the command. A forced row that is a vocab piece and not an
@@ -22,6 +25,7 @@ CPU only, about a minute.
 """
 import json
 import math
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -79,6 +83,19 @@ def table_flags(d, pos=POS):
     return ["--byte-table", str(d.table), "--duplicate-rows", str(d.duplicates), "--pos-dim", str(pos)]
 
 
+@pytest.fixture
+def lifted(dic, monkeypatch):
+    """The stop above p1536 has its own tests (below). This lifts it, to test the folder reading behind it: the scorers
+    need that again once they encode with the production encoder."""
+    import lm_eval_lab
+
+    monkeypatch.setattr(lm_eval_lab, "P1536_VOCAB", len(dic.rows))
+
+
+def refusal(d):
+    return re.escape(f"the vocabulary has {len(d.rows):,} ids, above p1536's 131,072")
+
+
 # --- minibench_lab.py --------------------------------------------------------------------------------------------------
 
 def minibench(d, monkeypatch, *flags, batch_required=True):
@@ -91,7 +108,7 @@ def minibench(d, monkeypatch, *flags, batch_required=True):
     return ml.MiniBenchmark(args)
 
 
-def test_minibench_reads_the_folder_through_team5_artifacts(dic, monkeypatch):
+def test_minibench_reads_the_folder_through_team5_artifacts(dic, monkeypatch, lifted):
     bench = minibench(dic, monkeypatch, *table_flags(dic))
     assert len(bench.art.lengths) == len(dic.rows) and bench.art.pos_dim == POS
     assert bench.art.table_file_sha == listing_sha256(dic.table)
@@ -101,13 +118,13 @@ def test_minibench_reads_the_folder_through_team5_artifacts(dic, monkeypatch):
     assert ident["duplicate_rows_sha256"] == bench.art.duplicate_rows_sha
 
 
-def test_minibench_gguf_parser_takes_the_flags_too(dic, monkeypatch):
+def test_minibench_gguf_parser_takes_the_flags_too(dic, monkeypatch, lifted):
     """minibench_gguf.py (and Team 12's minibench_vllm.py) use scorer_parser() without --max-batch-tokens."""
     bench = minibench(dic, monkeypatch, *table_flags(dic), batch_required=False)
     assert bench.art.duplicate_rows_sha == sha256_bytes(dic.duplicates.read_bytes())
 
 
-def test_minibench_checks_the_manifest_pins_against_team5s_identity(dic, monkeypatch):
+def test_minibench_checks_the_manifest_pins_against_team5s_identity(dic, monkeypatch, lifted):
     bench = minibench(dic, monkeypatch, *table_flags(dic))
     good = {"tokenizer_sha256": dic.sha, "table_file_sha256": listing_sha256(dic.table),
             "duplicate_rows_sha256": sha256_bytes(dic.duplicates.read_bytes())}
@@ -127,6 +144,7 @@ def test_minibench_npz_keeps_its_evidence_and_pin(dic, monkeypatch):
          val_bpb.P1536_SHA256, "--byte-table", str(REPO / val_bpb.BYTE_TABLE), "--profile", "smoke", "--cache",
          str(dic.root), "--max-batch-tokens", "64"])
     bench = ml.MiniBenchmark(args)
+    assert len(bench.art.lengths) == val_bpb.P1536_VOCAB  # p1536 itself is not refused
     assert not {"table_file_sha256", "duplicate_rows_sha256"} & set(bench.evidence_identity())
     bench.check({"artifacts": {"table_file_sha256": sha256_bytes((REPO / val_bpb.BYTE_TABLE).read_bytes())}})
 
@@ -150,6 +168,14 @@ def test_minibench_pos_dim_must_be_the_models(dic, monkeypatch):
         minibench(dic, monkeypatch, *table_flags(dic, POS + 8))
 
 
+@pytest.mark.parametrize("batch_required", [True, False], ids=["minibench_lab", "gguf_and_vllm_parser"])
+def test_minibench_refuses_text_ids_above_p1536(dic, monkeypatch, batch_required):
+    """minibench_lab.py, and minibench_gguf.py and Team 12's minibench_vllm.py through the same class: the items, the
+    code rows and the held-out documents are all encoded with the tokenizer.json."""
+    with pytest.raises(SystemExit, match=refusal(dic)):
+        minibench(dic, monkeypatch, *table_flags(dic), batch_required=batch_required)
+
+
 # --- lm_eval_lab.py ----------------------------------------------------------------------------------------------------
 
 def lm_eval(d, *flags):
@@ -159,7 +185,7 @@ def lm_eval(d, *flags):
                               "--max-batch-tokens", "64", *flags])
 
 
-def test_lm_eval_reads_the_folder_and_checks_duplicate_rows(dic, capsys):
+def test_lm_eval_reads_the_folder_and_checks_duplicate_rows(dic, capsys, lifted):
     scorer = lm_eval(dic, *table_flags(dic))
     ident = scorer.art.identity()
     assert ident["table_file_sha256"] == listing_sha256(dic.table)
@@ -182,13 +208,37 @@ def test_lm_eval_pos_dim_must_be_the_models(dic):
         lm_eval(dic, *table_flags(dic, POS + 8))
 
 
+def test_lm_eval_refuses_text_ids_above_p1536(dic):
+    """The watcher's Tier A and B: lm-eval's requests are encoded with the tokenizer.json. The stop comes before the
+    checkpoint is exported (run_lab_ckpt.py builds the scorer first)."""
+    with pytest.raises(SystemExit, match=refusal(dic)):
+        lm_eval(dic, *table_flags(dic))
+
+
+def test_lm_eval_p1536_npz_is_not_refused(dic):
+    import lm_eval_lab
+
+    scorer = lm_eval_lab.team5(["--model-config", str(write_config(dic.root / "p1536.json")), "--tokenizer", str(TOKENIZER),
+                                "--tokenizer-sha256", val_bpb.P1536_SHA256, "--byte-table", str(REPO / val_bpb.BYTE_TABLE),
+                                "--max-batch-tokens", "64"])
+    assert len(scorer.art.lengths) == val_bpb.P1536_VOCAB
+
+
+def test_the_p1536_size_is_the_same_in_every_scorer():
+    """lm_eval_lab.py keeps its own copy: Team 10's tests load that file by its path, without this folder on sys.path."""
+    import lm_eval_lab
+    import verify_bpb_scorer
+
+    assert lm_eval_lab.P1536_VOCAB == val_bpb.P1536_VOCAB == verify_bpb_scorer.P1536_VOCAB == 131072
+
+
 # --- rollout_scorer.py ---------------------------------------------------------------------------------------------------
 
 def test_rollout_scorer_passes_the_flags_on_only_when_given(tmp_path):
     import rollout_scorer as rs
 
     base = ["--check-dir", str(tmp_path), "--tokenizer", "t.json", "--tokenizer-sha256", "ab" * 32, "--cache", "c",
-            "--max-batch-tokens", "64"]
+            "--max-batch-tokens", "64", "--slot-lock", str(tmp_path / "gpu_slot.lock")]
     job = rs.Job(check_dir=tmp_path, order=0, step=10, role="learner", step_dir=tmp_path, model_config=tmp_path / "m.json",
                  weights=tmp_path / "w.safetensors", sha256="cd" * 32, out=tmp_path / "learner.score.json")
     npz = rs.minibench_argv(job, rs.parser().parse_args([*base, "--byte-table", "table.npz"]))

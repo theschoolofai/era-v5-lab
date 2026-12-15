@@ -384,17 +384,39 @@ def modules(files):
     return out
 
 
-def submodules(mod, names, found, files):
-    """{dotted name: [files]} for the modules under the packages in found that an import of mod names. The names after
-    "from mod import" can be modules too. A name with no file of its own, such as a function, gives nothing."""
-    top, parts, out = mod.split(".")[0], mod.split(".")[1:], {}
-    for d in [p[:-len("/__init__.py")] for p in found if p.endswith("/__init__.py")]:
+def folders(files):
+    """{folder name: [folders]} for the folders under a team folder that hold Python code and have no __init__.py.
+    Python imports such a folder as a namespace package, such as timing in "from timing import bench" when the folder
+    above it is on the path."""
+    out = collections.defaultdict(set)
+    for f in files:
+        if f.endswith(".py"):
+            parts = f.split("/")[:-1]
+            for i in range(3, len(parts) + 1):  # teams/<team>/<folder>: a team folder is not a module
+                if "/".join(parts[:i]) + "/__init__.py" not in files:
+                    out[parts[i - 1]].add("/".join(parts[:i]))
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def in_folders(dirs, parts, names, files):
+    """{dotted name: [files]} for the modules under the folders dirs that an import names: parts, then parts with each
+    of names. A name with no file of its own, such as a function, gives nothing."""
+    out = {}
+    for d in dirs:
         for w in ([parts] if parts else []) + [parts + [x] for x in names]:
             base = "/".join([d] + w)
             there = [p for p in (base + ".py", base + "/__init__.py") if p in files]
             if there:
-                out.setdefault(".".join([top] + w), []).extend(there)
+                out.setdefault(".".join(w), []).extend(there)
     return out
+
+
+def submodules(mod, names, found, files):
+    """{dotted name: [files]} for the modules under the packages in found that an import of mod names. The names after
+    "from mod import" can be modules too. A name with no file of its own, such as a function, gives nothing."""
+    dirs = [p[:-len("/__init__.py")] for p in found if p.endswith("/__init__.py")]
+    top = mod.split(".")[0]
+    return {top + "." + k: v for k, v in in_folders(dirs, mod.split(".")[1:], names, files).items()}
 
 
 def imports_out(src, kept, files):
@@ -402,9 +424,20 @@ def imports_out(src, kept, files):
     modules. A module is looked for in the team folder of the file, and in each team folder whose name the file holds,
     such as 06-performance. A module of the standard library, or of no team folder, is not looked for. The module is
     there when a kept file gives it. When a kept package is there, each module under it that the import names is looked
-    for as well, such as perfkit.bench in perfkit/bench.py."""
+    for as well, such as perfkit.bench in perfkit/bench.py. A folder with no __init__.py is a module too, as Python
+    imports it: each module under it that the import names is looked for, or any kept code under it when the import
+    names none."""
     files, has, out = set(files), set(kept), []
-    mods = modules(files)
+    mods, spaces = modules(files), folders(files)
+    every = {d for v in spaces.values() for d in v}
+
+    def under(dirs, parts, names, name, n, missing):
+        subs = in_folders(dirs, parts, names, files)
+        for sub, there in subs.items():
+            if not any(p in has for p in there):
+                missing.setdefault(name + "." + sub, n)
+        if not subs and not any(p.startswith(d + "/") and p.endswith(".py") for d in dirs for p in has):
+            missing.setdefault(name, n)
     for f in kept:
         if not f.endswith(".py") or os.path.getsize(os.path.join(src, f)) > 1e6:
             continue
@@ -416,11 +449,18 @@ def imports_out(src, kept, files):
                     base = "/".join(here[:len(here) - level + 1] + m.split("."))
                     found = [p for p in (base + ".py", base + "/__init__.py") if p in files]
                     name = "." * level + m
+                    if not found and base in every:
+                        under([base], [], names if mod else [], name, n, missing)
+                        continue
                 else:
                     name = m.split(".")[0]
                     if name in sys.stdlib_module_names:
                         continue
                     found = [p for p in mods.get(name, []) if p.split("/")[1] == team or p.split("/")[1].encode() in data]
+                    dirs = [d for d in spaces.get(name, []) if d.split("/")[1] == team or d.split("/")[1].encode() in data]
+                    if not found and dirs:
+                        under(dirs, m.split(".")[1:], names, name, n, missing)
+                        continue
                     if found and any(p in has for p in found):
                         for sub, there in submodules(m, names, found, files).items():
                             if not any(p in has for p in there):

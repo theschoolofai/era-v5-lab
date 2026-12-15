@@ -19,6 +19,13 @@ SPECIAL = {"pad": {"token": "<|pad|>", "id": 130726}, "end_of_turn": {"token": "
            "end_of_sequence": {"token": "<|endoftext|>", "id": 130822}, "im_start": {"token": "<|im_start|>", "id": 129994},
            "stop": ["end_of_turn", "end_of_sequence"]}
 
+# The MoE router weights the adapter freezes, and the trainable set (everything else). Team 5's harness/week2 names its
+# router `<layer>.moe.router.weight`; both production MoE layouts on main (production/router_mtp.py and
+# tests/r3_pin/moe.py) name it `<layer>.router.gate.weight` (#1877). Shared-expert `gate` Linears and the batched
+# W_gate tensor match neither. team5_adapter checks that the routers matched are exactly the model's routers.
+ROUTER_PATTERNS = (r"(^|\.)moe\.router\.weight$", r"(^|\.)router\.gate\.weight$")
+TRAINABLE_PATTERNS = (r"^(?!(.*\.)?(moe\.router|router\.gate)\.).*",)
+
 
 def sha(p: Path) -> str:
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
@@ -106,8 +113,7 @@ def build_config(g5_root: Path, run_folder: Path, tokenizer: Path, table: Path, 
            "tokenizer": {"path": str(Path(tokenizer).resolve()), "sha256": sha(tokenizer),
                          "chat_template": str(template.resolve()), "chat_template_sha256": sha(template)},
            "special_tokens": SPECIAL,
-           "trainable": {"router_patterns": [r"(^|\.)moe\.router\.weight$"],
-                         "trainable_patterns": [r"^(?!.*\.moe\.router\.).*"]}}
+           "trainable": {"router_patterns": list(ROUTER_PATTERNS), "trainable_patterns": list(TRAINABLE_PATTERNS)}}
     if probe is not None:
         cfg["probe"] = probe
     if native is not None:  # PT-002: final dictionary + encoder + pins + valid vocabulary; the adapter loads the SFT codec from it

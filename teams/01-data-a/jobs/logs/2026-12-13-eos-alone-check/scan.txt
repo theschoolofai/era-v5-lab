@@ -1,0 +1,2 @@
+{"folders": 6, "index_files": 864, "documents": 701556, "one_token_documents": 0}
+{"largest_index": "en-fineweb-edu-train-000002.idx.npy", "documents": 68059, "new_check_ms": 0.037}

@@ -4,8 +4,9 @@
     python build_table.py --runs results/ --out results/peer_table_v1.md
 
 Inputs: every eval-mini v1 file in --runs (run_peer.py outputs and the lab checkpoint's run_lab_ckpt.py output, each
-next to its .items.jsonl when there is one), published_scores.json, and ../results/eval_mini_v1.json (earlier
-public-model rows on the same items). Every number in the output is read from those files; nothing is typed in.
+next to its .items.jsonl when there is one; .state.json and .guard.json files are skipped), published_scores.json,
+and ../results/eval_mini_v1.json (earlier public-model rows on the same items). Every number in the output is read
+from those files; nothing is typed in.
 """
 from __future__ import annotations
 
@@ -144,7 +145,8 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     held = {} if a.internal else HELD
 
-    files = sorted(p for p in a.runs.glob("*.json") if not p.name.endswith(".state.json"))
+    # not record files: run_peer.py's <out>.state.json, and the <result>.guard.json lm_eval_lab writes next to a lab result
+    files = sorted(p for p in a.runs.glob("*.json") if not p.name.endswith((".state.json", ".guard.json")))
     records = [(p, r) for p in files for r in load(p)]
     published = json.loads(a.published.read_text())
     lines = ["# Peer table v1: our checkpoint and open models of similar active size, on Team 9's reported tasks", "",

@@ -1,0 +1,11 @@
+# From teams/01-data-a/pipeline/tests, on main 0863fad3 with the two new files
+python3 -m pytest test_pinned_cleaner_no_raise.py test_pinned_cleaner_go_header_time.py -q -rxX -p no:cacheprovider
+
+x.x.                                                                     [100%]
+=========================== short test summary info ============================
+XFAIL test_pinned_cleaner_no_raise.py::TeluguShortWordsTests::test_a_document_of_200_or_more_short_words_does_not_raise
+XFAIL test_pinned_cleaner_go_header_time.py::GoHeaderBlankLinesTests::test_1500_blank_lines_after_the_package_clause_finish_inside_the_deadline
+2 passed, 2 xfailed in 30.55s
+real 31.57
+user 24.24
+sys 1.36

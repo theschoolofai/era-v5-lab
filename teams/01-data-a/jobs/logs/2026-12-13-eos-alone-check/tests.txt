@@ -1,0 +1,39 @@
+== teams/01-data-a/shards/tests/test_verify_shards.py and test_read_shards_strict.py, with the fix
+.........................................................                [100%]
+57 passed in 473.73s (0:07:53)
+
+== teams/01-data-a/shards/tests and teams/01-data-a/pipeline/tests, with the fix (last lines)
+=============================== warnings summary ===============================
+teams/01-data-a/shards/tests/test_run_shards.py: 109 warnings
+teams/01-data-a/shards/tests/test_time_writers.py: 133 warnings
+teams/01-data-a/pipeline/tests/test_clean_job.py: 10 warnings
+  PYTHON_LIB/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=79942) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1800 passed, 15 skipped, 252 warnings in 1712.21s (0:28:32)
+real 1713.31
+user 1431.80
+sys 358.48
+(/usr/bin/time -p: real 1713.31 user 1431.80 sys 358.48)
+
+== the 15 skips, by name: every test that can skip, run with -rs (27 with parameters)
+python3 -m pytest -q -rs -p no:cacheprovider teams/01-data-a/pipeline/tests/test_tokenize_stage.py teams/01-data-a/shards/tests/test_store_invariants.py::test_the_store_reads_back_from_s3_through_boto3 teams/01-data-a/shards/tests/test_store_invariants.py::test_sync_through_boto3_against_moto teams/01-data-a/pipeline/tests/test_finish_data_a.py::test_the_whole_phase_against_s3_syncs_the_stamped_manifests_and_reads_everything_back teams/01-data-a/pipeline/tests/test_finish_data_a.py::test_with_minhash_off_the_whole_phase_against_s3_uploads_nothing_and_reads_everything_back teams/01-data-a/shards/tests/test_run_shards.py::test_a_spawned_writers_peak_memory_is_its_own_not_its_parents teams/01-data-a/shards/tests/test_run_shards.py::test_a_writer_dies_with_a_killed_run_and_writes_nothing_after teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_run_varying_fields_of_overlap_and_dedup_summaries_do_not_change_a_digest teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_read_only_part_stops_the_drop_before_anything_is_deleted teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_only_a_part_name_is_ever_deleted teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_shard_problems_refuses_a_shard_file_that_is_a_link
+sssssssssssss.s........s...                                              [100%]
+=========================== short test summary info ============================
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:29: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:47: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:64: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:72: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:79: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:85: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:91: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/shards/tests/test_store_invariants.py:267: could not import 'moto': No module named 'moto'
+SKIPPED [1] teams/01-data-a/shards/tests/test_store_invariants.py:429: could not import 'moto': No module named 'moto'
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_finish_data_a.py:659: could not import 'moto.server': No module named 'moto'
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_finish_data_a.py:737: could not import 'moto.server': No module named 'moto'
+SKIPPED [1] teams/01-data-a/shards/tests/test_run_shards.py:620: VmHWM is read from /proc (Linux)
+SKIPPED [1] teams/01-data-a/shards/tests/test_run_shards.py:732: PR_SET_PDEATHSIG is Linux only
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_run_pipeline.py:1845: deleting a read-only file needs no change of the file on this system
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_run_pipeline.py:1929: a backslash is an ordinary character in a file name here
+12 passed, 15 skipped in 28.30s

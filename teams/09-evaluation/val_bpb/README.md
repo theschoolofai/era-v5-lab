@@ -203,6 +203,25 @@ leave `--shard-tokenizer-sha256` out or give the same sha256; another one is ref
   on this branch, and the folder; mini-benchmark smoke profile: the same result file but for the two names of the folder).
   Log: `logs/scorers_plain_folder_cpu.log`.
 
+### A store commit of the main run: `--weights-safetensors` (#2057)
+
+The trainer writes `checkpoint.pt` only after its loop. During the run, its weights are Team 7 store commits.
+`harness_lab/strip_ckpt.py` writes the weights of one commit to a safetensors file, with its record `<file>.json` beside
+it. `--weights-safetensors <file>` scores that file in place of `--checkpoint`:
+
+```bash
+python teams/09-evaluation/harness_lab/strip_ckpt.py --run-dir <store>/<run> --step <N> --out step_N.safetensors
+python $S/shard_contract.py make-profile --checkpoint step_N.safetensors --run-id <run id> ... --out eval_profile.json
+python $S/val_bpb.py --shards <production-encoded shards> --eval-profile eval_profile.json ... \
+  --weights-safetensors step_N.safetensors --device cuda --max-batch-tokens <tokens> --out out_step_N
+```
+
+- The record is checked as `run_lab_ckpt.py --weights` checks it. Refused: a file without its record, a strip made with
+  `--verify none`, a strip whose floats were converted (`--dtype bfloat16`), and a file whose sha256 is not the record's.
+- The tensors are loaded strictly into Team 5's model on CPU (the file is mapped), then the model goes to `--device`.
+- An eval profile is pinned on the file given, so pin it on the strip. `--weights-sha256` stays Team 5's model hash.
+- The header records the file, its sha256, the record's `model_revision` and step, and the model hash.
+
 ## Checks done (29 Nov to 1 Dec)
 
 Random weights check everything except the bits: the counts depend only on the text, the tokenizer and the windows.

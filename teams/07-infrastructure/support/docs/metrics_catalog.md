@@ -8,7 +8,7 @@ Generated from `metrics/catalog.yaml` by `python metrics/evaluate.py --render-md
 | **MEDIUM** | fix the same working day (<= 4 h) | Team 07 |
 | **LOW** | weekly ops review | Team 07 + lead |
 
-## Checkpoint (20 metrics)
+## Checkpoint (21 metrics)
 
 | ID | Metric | Unit | Alert when | LOW | MEDIUM | HIGH | Why it matters (simple words) | Action | Sim |
 |---|---|---|---|---|---|---|---|---|---|
@@ -32,6 +32,7 @@ Generated from `metrics/catalog.yaml` by `python metrics/evaluate.py --render-md
 | CK-18 | Export parity failures (safetensors) | count | above | — | 1 | — | Teams 09/11/12 would evaluate or ship weights that are not the trained ones. | Block the export; compare keys and probe bits. | yes |
 | CK-19 | Resharded resumes | count | above | 1 | — | — | Resume on a different world size is safe but not bit-equal: the branch is marked. | Note it in the run log and the paper's failure table. | yes |
 | CK-20 | Probe value missing for this device class | count | above | 1 | — | — | First restore on new hardware cannot compare probe bits yet. | Record the probe on the new class at the next save. | yes |
+| CK-21 | Save started, not committed or failed (oldest open save) | s | above | — | 600 | 1200 | A save that hangs protects nothing, and after the last step CK-01 no longer rises. A hung final save keeps the main run's nodes with no time limit, and no other event says why (#1935). | Read the end of the job log: the save that started, and any stack dump. Check the store (S3 errors, or whether /shared/ckpt answers). If the job does not end, scancel it and submit it again with the same RUN_ID: it restores from the last commit. | yes |
 
 ## Queue (21 metrics)
 

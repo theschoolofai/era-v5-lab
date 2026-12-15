@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import shutil
+import os
 import sys
 import tempfile
 import threading
@@ -27,6 +28,19 @@ REG_HEAD = ["dataset_id", "decision", "active", "recommended_stage", "packs", "a
 
 REV = "a" * 40
 CAPS_HEAD = ["lane", "lane_cap_b", "pack_id", "queued", "cap_tokens_b"]
+
+
+_EVENTS_DIR = None
+
+
+def setUpModule():
+    global _EVENTS_DIR
+    _EVENTS_DIR = os.environ.pop("V5_EVENTS_DIR", None)   # #1934: the tests' runs write no worker events into a real run's folder
+
+
+def tearDownModule():
+    if _EVENTS_DIR is not None:
+        os.environ["V5_EVENTS_DIR"] = _EVENTS_DIR
 
 
 class QueueLimits(unittest.TestCase):
@@ -283,6 +297,54 @@ class AuditFrenchFixture(unittest.TestCase):
         self.assertIn("queued='no'", e.getvalue())
         self.assertIn("cap_tokens_b is '0.000'", e.getvalue())
         self.assertEqual(list(tmp.glob("fr.jsonl*")), [])                # no queue, no cut list, no manifest: nothing to download
+
+
+class WrongSourceList(unittest.TestCase):
+    """The per-file lists are split over several source_list_v1_files*.csv, and second_pack_queue.sh defaults SOURCE_LIST to the first one
+    (Indic and code-adjacent packs only). A --pack that has no row in the list it is given is refused with the list that holds it, before
+    admission, instead of matching no row and failing late on an empty queue."""
+    SUPPLY = HERE.parent / "supply"
+
+    def make(self, *args):
+        """make-queue on the committed default list; "{tmp}" in an argument is this call's scratch folder. Returns (rc, stderr, scratch folder)."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        e = io.StringIO()
+        with contextlib.redirect_stderr(e), contextlib.redirect_stdout(io.StringIO()):
+            rc = sv.main(["make-queue", "--source-list", str(self.SUPPLY / "source_list_v1_files.csv"), "--out", str(tmp / "q.jsonl"),
+                          *(a.replace("{tmp}", str(tmp)) for a in args)])
+        return rc, e.getvalue(), tmp
+
+    def test_a_pack_of_another_lane_file_is_refused_and_the_file_is_named(self):
+        rc, err, tmp = self.make("--pack", "sci-finepdfs", "--registry", str(HERE.parent / "registry" / "source_registry_v1.csv"),
+                                 "--lanes", str(self.SUPPLY / "source_list_v1_caps_1t.csv"), "--pilot-ledger", "{tmp}/pl.json")
+        self.assertEqual(rc, 2)
+        self.assertIn("pack sci-finepdfs has no row in source_list_v1_files.csv", err)
+        self.assertIn("source_list_v1_files_science.csv has it", err)
+        self.assertEqual(list(tmp.glob("q.jsonl*")), [])                 # no queue, no cut list, no manifest
+
+    def test_report_only_is_refused_too(self):
+        rc, err, _ = self.make("--pack", "sci-finepdfs", "--report-only")
+        self.assertEqual(rc, 2)
+        self.assertIn("source_list_v1_files_science.csv has it", err)
+
+    def test_a_pack_that_is_in_no_list_is_refused_with_that_said(self):
+        rc, err, _ = self.make("--pack", "no-such-pack")
+        self.assertEqual(rc, 2)
+        self.assertIn("pack no-such-pack has no row in source_list_v1_files.csv", err)
+        self.assertIn("no other source_list_v1_files*.csv next to it has it", err)
+
+    def test_only_the_missing_pack_of_several_is_named(self):
+        rc, err, _ = self.make("--pack", "cadj-commits", "--pack", "sci-pes2o", "--report-only")
+        self.assertEqual(rc, 2)
+        self.assertIn("pack sci-pes2o has no row", err)
+        self.assertNotIn("pack cadj-commits", err)
+
+    def test_a_pack_that_is_in_the_list_and_no_pack_at_all_pass(self):
+        lst = self.SUPPLY / "source_list_v1_files.csv"
+        self.assertIsNone(sv.check_packs_in_source_list(lst, ["cadj-commits"]))
+        self.assertIsNone(sv.check_packs_in_source_list(lst, None))
+        self.assertIsNone(sv.check_packs_in_source_list(lst, []))
 
 
 if __name__ == "__main__":

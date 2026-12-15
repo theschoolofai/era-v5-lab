@@ -40,7 +40,14 @@ def read_docs(paths, id_field, text_field):
                 for n, line in enumerate(f):
                     if line.strip():
                         r = json.loads(line)
-                        yield str(r.get(id_field, f"{p.name}:{n}")), r.get(text_field) or ""
+                        # A missing text field is refused, not read as "": with the wrong --text-field every
+                        # document would be empty, nothing would be flagged and the gate would pass (review 12 Dec).
+                        if not isinstance(r, dict) or text_field not in r:
+                            raise ValueError(f"{p.name}: line {n + 1}: no {text_field!r} field (check --text-field)")
+                        text = r[text_field]
+                        if text is not None and not isinstance(text, str):
+                            raise ValueError(f"{p.name}: line {n + 1}: field {text_field!r} is not text")
+                        yield str(r.get(id_field, f"{p.name}:{n}")), text or ""
         else:
             yield p.name, p.read_text(encoding="utf-8", errors="replace")
 

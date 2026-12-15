@@ -2,7 +2,8 @@
 
 Format: teams/01-data-a/shards/shard_format_v1.md. One shard is `<shard_id>.json` (manifest), `<shard_id>.bin`
 (1,024-byte header, then uint32 tokens; the same layout dataio.loader.open_shard reads) and `<shard_id>.idx.npy`
-(int64, doc_count + 1 start offsets, the last one = token_count). Every document ends with one EOS.
+(int64, doc_count + 1 start offsets, the last one = token_count). Every document ends with one EOS, after at
+least one id: Team 1's writer leaves an empty document out, so a document of its EOS alone is refused (#1948).
 
 Dictionary pin (TSAI, 7 Dec): every shard must name the run's dictionary, `dictionary_sha256`, twice: in the
 manifest and in the .bin header slots 3-10 (bytes 12-43, the 32 bytes of the sha256; Team 1's R5 layout,
@@ -114,6 +115,18 @@ def cache_key(*parts) -> str:
     return hashlib.sha256(json.dumps([CODE_SHA, *parts], default=str).encode()).hexdigest()[:24]
 
 
+# What an "already checked" marker vouches for: the checks it lets a later start skip (with verify full, the .bin
+# sha256; every document ends with EOS). Raise it when those checks change, and old markers stop counting. Markers are
+# not keyed on CODE_SHA (#2053): any change to this package, or another numpy, changed CODE_SHA, so the first start after
+# every merge or image change hashed every payload again. The tables and epoch orders, whose layout the code defines,
+# keep cache_key and CODE_SHA.
+MARKER_VERSION = 1
+
+
+def marker_key(*parts) -> str:
+    return hashlib.sha256(json.dumps(["verified", MARKER_VERSION, *parts], default=str).encode()).hexdigest()[:24]
+
+
 def save_npy(path: Path, array) -> None:
     """Write a .npy atomically (temp file, then rename), so ranks writing the same cache file cannot clash. A cache
     that cannot be written is not an error: the run goes on with the arrays in memory (a warning says so)."""
@@ -173,8 +186,10 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
     """One shard-v1 manifest and its files, checked. Raises ValueError naming the shard and the check that failed.
     `dictionary_sha256` is required: the manifest and the .bin header slots 3-10 must both name it.
     With a cache folder, the costly checks (every doc ends with EOS; with verify full, the .bin sha256) run once per
-    shard: a marker keyed by the manifest, the .bin size and mtime, the pins, EOS and verify skips them later. The
-    dictionary checks are cheap (the manifest and the 1,024-byte header) and run at every start."""
+    shard: a marker keyed by the manifest, the .bin size and mtime, the pins, EOS and verify (and MARKER_VERSION, not the
+    code's sha: #2053) skips them later. The
+    dictionary checks are cheap (the manifest and the 1,024-byte header) and run at every start, and so do the index
+    checks (#1948: no document of its EOS alone)."""
     if verify not in VERIFY:
         raise ValueError(f"verify={verify!r}: one of {VERIFY}")
     check_sha256(dictionary_sha256, "shards.dictionary_sha256")
@@ -222,8 +237,8 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
     st = bin_path.stat()
     marker = None
     if cache is not None and TRUST_MARKERS:  # ctime and inode change on any write, even if mtime is put back
-        key = cache_key(str(bin_path.resolve()), m.get("payload_sha256"), m.get("index_sha256"), st.st_size,
-                        st.st_mtime_ns, st.st_ctime_ns, st.st_ino, tokenizer_sha256, dictionary_sha256, eos_id, verify)
+        key = marker_key(str(bin_path.resolve()), m.get("payload_sha256"), m.get("index_sha256"), st.st_size,
+                         st.st_mtime_ns, st.st_ctime_ns, st.st_ino, tokenizer_sha256, dictionary_sha256, eos_id, verify)
         marker = Path(cache) / "verified" / f"{sid}-{key}"
     checked = marker is not None and marker.exists()
     if verify == "full" and not checked and _sha256_file(bin_path) != m.get("payload_sha256"):
@@ -234,8 +249,13 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
     idx = np.load(idx_path, allow_pickle=False)
     if idx.dtype != np.int64 or idx.ndim != 1 or len(idx) != n_doc + 1:
         raise bad(f"index must be int64 [doc_count + 1], got {idx.dtype} {idx.shape}")
-    if idx[0] != 0 or idx[-1] != n_tok or (np.diff(idx) <= 0).any():
+    steps = np.diff(idx)
+    if idx[0] != 0 or idx[-1] != n_tok or (steps <= 0).any():
         raise bad("index must start at 0, end at token_count and increase strictly")
+    alone = np.flatnonzero(steps == 1)                  # a document of one token: its EOS alone (#1948)
+    if len(alone):
+        raise bad(f"{len(alone)} of {n_doc} documents are one token, the EOS alone (first: document "
+                  f"{int(alone[0])}); Team 1's writer leaves an empty document out")
     if not checked and (np.asarray(tokens[idx[1:] - 1]) != eos_id).any():
         raise bad("a document does not end with EOS")
     for key in ("pack_id", "capability_lane", "language", "split", "payload_sha256"):

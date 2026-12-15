@@ -42,6 +42,22 @@ def ntokens(tok, text):
     return len(tok.encode(text, add_special_tokens=False).ids)
 
 
+def _batch_ntokens(tok, texts):
+    """Count tokens per text in a batch, matching individual ntokens() even when dynamic padding is enabled."""
+    if not texts:
+        return []
+    pad = getattr(tok, "padding", None)
+    if pad is None:
+        return [len(enc.ids) for enc in tok.encode_batch(texts, add_special_tokens=False)]
+    if pad.get("length") is None and pad.get("pad_to_multiple_of") is None:
+        tok.no_padding()
+        try:
+            return [len(enc.ids) for enc in tok.encode_batch(texts, add_special_tokens=False)]
+        finally:
+            tok.enable_padding(**pad)
+    return [ntokens(tok, text) for text in texts]
+
+
 def _char_boundary(data, cut):
     """Move `cut` back to the start of a UTF-8 character."""
     while 0 < cut < len(data) and (data[cut] & 0xC0) == 0x80:
@@ -148,16 +164,17 @@ def measure(texts, slices, tokenizers, window, limit=4096, budget=None):
             norm = tok.normalizer.normalize_str(text) if tok.normalizer else text
             ids = tok.encode(text, add_special_tokens=False).ids
             windows = len(range(0, len(ids), window))  # as Team 5's DocumentWindows
-            fitted_tokens = [ntokens(tok, p) for p in fitted]
+            fixed_tokens = _batch_ntokens(tok, fixed)
+            fitted_tokens = _batch_ntokens(tok, fitted)
             r.update(docs=1, raw_bytes=raw, normalized_bytes=len(norm.encode("utf-8")),
                      docs_changed_by_normalizer=int(norm != text), tokens=len(ids),
                      docs_over_window=int(len(ids) > window), context_resets=max(windows - 1, 0),
                      round_trip_failures=int(tok.decode(ids) != norm),
-                     fixed_pieces=len(fixed), fixed_pieces_over_window=sum(ntokens(tok, p) > window for p in fixed),
+                     fixed_pieces=len(fixed), fixed_pieces_over_window=sum(n > window for n in fixed_tokens),
                      fitted_pieces=len(fitted), fitted_resets=len(fitted) - 1, fitted_tokens=sum(fitted_tokens),
                      fitted_byte_conservation_failures=int(
                          sum(normalized_bytes(tok, p) for p in fitted) != len(norm.encode("utf-8"))))
-            r["fixed_max_piece_tokens"] = max(r["fixed_max_piece_tokens"], max(ntokens(tok, p) for p in fixed))
+            r["fixed_max_piece_tokens"] = max(r["fixed_max_piece_tokens"], max(fixed_tokens))
             r["fitted_max_piece_tokens"] = max(r["fitted_max_piece_tokens"], max(fitted_tokens))
     return rows, fitted_all
 
@@ -188,23 +205,32 @@ def check_segmentation(path, docs, tokenizers, eval_file_sha256=None):
         raise ValueError(f"{path}: cuts_sha256 does not match its rows")
     by_id = {d["id"]: d["text"] for d in docs}
     row_ids = [row["id"] for row in rows]
+    row_id_set = set(row_ids)
     if unknown := [i for i in row_ids if i not in by_id]:
         raise ValueError(f"{path}: {len(unknown)} id(s) not in the evaluation file, e.g. {unknown[0]}")
-    if missing := [i for i in by_id if i not in set(row_ids)]:
+    if missing := [i for i in by_id if i not in row_id_set]:
         raise ValueError(f"{path}: no row for {len(missing)} document(s), e.g. {missing[0]}")
     window, budget = header.get("window", header["budget"]), header["budget"]
-    failures, warnings = [], []
+    all_pieces, piece_meta = [], []
     for row in rows:
         text = by_id[row["id"]]
         if hashlib.sha256(text.encode("utf-8")).hexdigest() != row["text_sha256"]:
             raise ValueError(f"{row['id']}: text_sha256 differs from the segmentation file")
         for i, piece in enumerate(pieces_at(text, row["offsets"])):
-            for label, tok in tokenizers.items():
-                n = ntokens(tok, piece)
-                if n > window:
-                    failures.append((row["id"], i, label, n))
-                elif n > budget:
-                    warnings.append((row["id"], i, label, n))
+            all_pieces.append(piece)
+            piece_meta.append((row["id"], i))
+    counts_by_label = {
+        label: _batch_ntokens(tok, all_pieces)
+        for label, tok in tokenizers.items()
+    }
+    failures, warnings = [], []
+    for idx, (doc_id, i) in enumerate(piece_meta):
+        for label in tokenizers:
+            n = counts_by_label[label][idx]
+            if n > window:
+                failures.append((doc_id, i, label, n))
+            elif n > budget:
+                warnings.append((doc_id, i, label, n))
     return header, failures, warnings
 
 

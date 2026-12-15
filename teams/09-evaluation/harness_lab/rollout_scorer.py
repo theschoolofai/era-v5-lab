@@ -9,7 +9,7 @@ teams/10-post-training/results/lab5_rollout_check.md) and so writes <role>.score
     python teams/09-evaluation/harness_lab/rollout_scorer.py --check-dir <run>/checks \\
         [--check-dir <bf16 control run>/checks] --watch --profile quick --device cuda \\
         --tokenizer <tokenizer.json> --tokenizer-sha256 <sha256> --byte-table <raw table .npz> --cache <eval cache> \\
-        --max-batch-tokens <tokens, at least the model's block_size>
+        --max-batch-tokens <tokens, at least the model's block_size> --slot-lock ./out/watcher/gpu_slot.lock
 
     The final dictionary (#1510) is a plain byte table folder: --byte-table <folder> --duplicate-rows <tsv>
     --pos-dim <the model's ke_max_pos>; both flags go on to minibench_lab.py as given.
@@ -19,8 +19,8 @@ teams/10-post-training/results/lab5_rollout_check.md) and so writes <role>.score
 - Oldest step first, across all check folders: the trainer exports no more steps while max_pending of them still hold
   weights, and it removes a weights file once its score is used.
 - Each file is scored by eval_watcher.py's run_scorer: its own process (own process group on Linux), --timeout, output
-  in <check dir>/team9_scorer_logs/. Every score waits for the GPU slot lock that eval_watcher.py takes, so a rollout
-  score and a checkpoint score never load two models on one eval GPU.
+  in <check dir>/team9_scorer_logs/. Every score waits for the GPU slot lock that the watchers on this GPU take (give
+  the same --slot-lock; it has no default), so a rollout score and a checkpoint score never load two models on one GPU.
 - Restartable. minibench_lab.py writes its score file atomically, and a file counts as done when its model_revision, rule and
   step match the request, so a restart skips it. A failed file is retried up to --max-attempts times per weights
   sha256; a redone step has new weights and starts again. One job per check folder (OS lock, released when the
@@ -223,8 +223,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--interval", type=float, default=30.0, help="seconds between polls with --watch")
     p.add_argument("--max-attempts", type=int, default=2, help="tries per weights file")
     p.add_argument("--timeout", type=float, default=1800.0, help="seconds per file before its scorer is stopped")
-    p.add_argument("--slot-lock", type=Path, default=HERE / "out" / "watcher" / "gpu_slot.lock",
-                   help="the GPU slot lock eval_watcher.py takes (default: its default)")
+    p.add_argument("--slot-lock", type=Path, required=True,
+                   help="the GPU slot lock the watchers on this GPU take: give the same path (no default)")
     p.add_argument("--minibench", type=Path, default=MINIBENCH, help=argparse.SUPPRESS)
     p.add_argument("--profile", choices=("quick", "full"), default="quick")
     p.add_argument("--rule", choices=("production", "lab"), default="production",
@@ -263,6 +263,7 @@ def main(argv: list[str] | None = None, run=ew.run_scorer, stop: threading.Event
                 print(f"another scorer holds {d / LOCK}", file=sys.stderr)
                 return EXIT_BUSY
             locks.append(lock)
+        print(f"slot lock {a.slot_lock}", flush=True)   # the job log shows which GPU lock it shared
         job = Scorer(a, stop, run)
         ok = job.pass_once()
         while a.watch and not stop.wait(a.interval):

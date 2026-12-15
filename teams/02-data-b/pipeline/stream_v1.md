@@ -454,6 +454,7 @@ The sharded global dedup (#1456) removes near duplicates within each lane, and r
 - The lanes come only from the file given with `--lanes`. `source_list_v1.csv` also has a `lane` column, but it holds one `indic` lane for all languages, and the dedup works per Indic language (`indic-hi`, `indic-pa`, ...). So nothing is copied from it by default.
 - Refused, with no queue written: a queued pack with no lane in the file; one lane with two caps (a blank cap and a number count as two); a cap that is not a number >= 0; a lane name with `/` or `\`; a pack in two lanes. So a queue made with `--lanes` has a lane on every entry, as the dedup needs.
 - Without `--lanes` the entries have no lane, as before. The dedup refuses such a queue, so a missing flag stops at the dedup's first check, not later.
+- **The caps are recorded and cross-checked, not used to limit what is queued.** Admission checks that the pack's `cap_tokens_b` is above zero and `queued` is `yes`; `lane_cap_b` is copied into each entry, and the dedup checks it against the caps table and reports it. Neither stops a queue from holding every file of a CORE pack (`sci-finepdfs`: 579 files, 2.48 TB). Bound a run with `select-queue` (`--max-parts`, `--min-bytes`, `--free-kb`; `MAX_PARTS`, `MIN_BYTES` and `FREE_KB` in `second_pack_queue.sh`), or with the caps file's ingestion bound `pilot_cap_tokens` (V4-PK-001), which is charged after encoding and stops the dataset at its first rejection.
 
 ```
 python3 -I stream_v1.py make-queue --source-list ../supply/source_list_v1_files.csv \
@@ -479,3 +480,19 @@ python3 -I stream_v1.py make-queue --source-list ../supply/source_list_v1_files.
 
 The sidecar `<queue>.admission.json` is sealed over the compiled queue: it holds, per part, the sha256 of the part's whole record (url, size, sha256, split, worker class, row groups or piece, claim file, `first_shard`, `max_shards`, lane). A worker (`run`, `check-queue`) refuses a part that is not in the sidecar or whose record differs in any byte, before the store is opened. `ALLOW_UNADMITTED` in `start_workers.sh` is a boolean (`0` is off); it is refused with `RELEASE_PROFILE=1`, and `run`/`make-queue` refuse `--allow-unadmitted --release-profile`. `upload/run_second_pack.sh` is the wrapper: it calls the script above, runs with the release profile, and records `failed` and releases its lease on any early exit.
 A manifest with a PILOT pack also carries `pilot_ledger_id`; `run` calls `pilot_ledger.bind` before any download (V3-PK-004).
+
+`SOURCE_LIST` defaults to `source_list_v1_files.csv`, which holds only the Indic and code-adjacent packs. The other packs are in the lane files next to it (`_code`, `_math`, `_science`, `_en-finepdfs-edu`, `_fw2_fr_de_es`, `_english_1` to `_english_7`), so set `SOURCE_LIST` (`--source-list` for `make-queue`) to the file that holds the pack. A `--pack` with no row in the file it is given is refused before admission, and the message names the file that does hold it (`check_packs_in_source_list`).
+
+## Part times in the worker log
+
+After each part it worked on (done, failed, or stopped because another attempt won), the worker logs one line `times {json}`:
+`download_s` (claim and download, in the prefetch thread), `wait_s` (how long the worker waited for that download after the
+previous part: the part of the download the prefetch did not hide), `stages` (per stage that ran: `stage`, `seconds`, `exit`;
+`exit` is null for a stage that was ended by its deadline or stall watchdog), `upload_s` (sha256, put and read-back of every
+uploaded file; null when nothing was uploaded), `total_s` (from the end of the wait to the line), plus `part`, `status`, `at`,
+`worker`, `try` (this run's try of the part) and `reused` (a charged output was reused and no stage ran). The line is in the
+worker log only, which `upload/run_second_pack.sh` keeps in `logs_keep/` and `start_workers.sh` writes to `$LOG_DIR/<id>.log`;
+the done marker does not change, so no store identity changes. To read them: `grep '^times ' worker.log | cut -c7- | jq .`
+`status` is `failed` after every failed try, also a failed download that the worker will try again later in the run
+(the next line is `failed <part> (try N of M), will retry ...`); only the try that gives up is followed by `FAILED <part>`. `try`
+tells them apart. A `times` line never stops the worker: if the log raises while writing it, the line is dropped.

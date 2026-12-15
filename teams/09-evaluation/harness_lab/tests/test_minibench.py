@@ -14,6 +14,7 @@ import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import minibench_compare
 import minibench_lab
 from minibench_compare import compare
 from minibench_gguf import FixedTokensLM
@@ -188,6 +189,28 @@ def test_pair_comparison_requires_the_same_device():
     assert compare(native, {**gguf, "format": "bf16", "n_gpu_layers": 0})["device_change"] is False
     with pytest.raises(ValueError, match="same device"):
         compare(native, {**gguf, "format": "bf16", "n_gpu_layers": 99})
+
+
+def test_pair_comparison_names_a_side_without_a_hardware_name(tmp_path, monkeypatch, capsys):
+    """A GGUF on the GPU records no hardware name: the two runs compare, and the output and stderr say it was not checked."""
+    identity = dict.fromkeys(("suite_sha256", "items_sha256", "heldout_sha256", "heldout_sources_sha256",
+                             "tokenizer_sha256"), "sha")
+    gguf = {**identity, "schema_version": "minibench_cont_v1", "profile": "quick", "suite": "minibench_v1",
+            "items": {"task": [{"id": "1", "gold_nll_nats": 4.0, "utf8_bytes": 5}]}, "heldout": {"val/bpb": 2.5},
+            "hardware": "cpu-a", "format": "bf16", "n_gpu_layers": 99}
+    gpu = {**gguf, "device": "cuda", "hardware": "gpu-a"}
+    for left, right, unrecorded in ((gpu, gpu, []), (gpu, gguf, ["candidate"]), (gguf, gpu, ["baseline"]),
+                                    (gguf, gguf, ["baseline", "candidate"])):
+        result = compare(left, right)
+        assert result["hardware_unrecorded"] == unrecorded and result["device_change"] is False
+        paths = [tmp_path / "baseline.json", tmp_path / "candidate.json"]
+        for path, doc in zip(paths, (left, right)):
+            path.write_text(json.dumps(doc), encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", ["minibench_compare.py", *map(str, paths)])
+        minibench_compare.main()
+        out, err = capsys.readouterr()
+        assert json.loads(out) == result          # stdout stays the JSON alone: callers redirect it to a file
+        assert (" and ".join(unrecorded) in err and "not checked" in err) if unrecorded else err == ""
 
 
 def test_gguf_window_scores_each_target_from_its_preceding_logit_row():

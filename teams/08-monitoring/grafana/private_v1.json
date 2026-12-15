@@ -1855,7 +1855,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
-      "description": "Per-step data loader wait time in seconds",
+      "description": "Per-step data loader wait time in seconds: loader_wait_time from the G8 writer, else Team 05's perf/batch_fetch_ms (milliseconds, every training row) divided by 1000, for runs loaded from the trainer's own metrics.jsonl.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -1919,7 +1919,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT step, run_id, value FROM metrics_raw WHERE name = 'loader_wait_time' AND run_id IN ($run) AND value IS NOT NULL ORDER BY step",
+          "rawSql": "SELECT step, run_id, coalesce(anyIf(value, name = 'loader_wait_time'), anyIf(value, name = 'perf/batch_fetch_ms') / 1000) AS value FROM metrics_raw WHERE name IN ('loader_wait_time', 'perf/batch_fetch_ms') AND run_id IN ($run) AND value IS NOT NULL GROUP BY run_id, step ORDER BY step",
           "refId": "A"
         }
       ],
@@ -5159,6 +5159,307 @@
         }
       ],
       "type": "trend"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 301
+      },
+      "id": 74,
+      "panels": [],
+      "title": "Activations and batch wait (Team 05 trainer, every --expert-load-every step)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Largest absolute value of each block's output, one line per run and layer, on the steps that sample expert load (Team 05 train_week2.py, PR 1958; real positions only, fp32). It grows as the model learns; a layer that climbs far above the others is an early warning before training goes unstable, and matters for bf16 and 8-bit quantization.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "showPoints": "auto"
+          },
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 302
+      },
+      "id": 75,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT step, concat(run_id, ' L', toString(toUInt32OrZero(arrayElement(splitByChar('_', name), -1)))) AS series, max(value) AS value FROM metrics_raw WHERE run_id IN ($run) AND startsWith(name, 'act/absmax_layer_') AND value IS NOT NULL GROUP BY run_id, step, name ORDER BY step",
+          "refId": "A"
+        }
+      ],
+      "title": "Largest activation per layer (act/absmax_layer_<i>)",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "act/absmax_layer_<i> / act/rms_layer_<i>: how far the largest value of a block's output stands above its typical size. Unlike the largest value alone, it does not grow just because activations grow. A ratio that keeps climbing in one layer means a few outlier values, which is what breaks low-precision formats.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "showPoints": "auto"
+          },
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 302
+      },
+      "id": 76,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT step, concat(run_id, ' L', toString(layer)) AS series, a / nullIf(r, 0) AS value FROM (SELECT run_id, step, toUInt32OrZero(arrayElement(splitByChar('_', name), -1)) AS layer, maxIf(value, startsWith(name, 'act/absmax_layer_')) AS a, maxIf(value, startsWith(name, 'act/rms_layer_')) AS r FROM metrics_raw WHERE run_id IN ($run) AND (startsWith(name, 'act/absmax_layer_') OR startsWith(name, 'act/rms_layer_')) AND value IS NOT NULL GROUP BY run_id, step, layer) WHERE r > 0 ORDER BY step",
+          "refId": "A"
+        }
+      ],
+      "title": "Activation outlier ratio per layer (absmax / RMS)",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Time each step waited for its batch, as a percent of perf/step_ms (the wait is inside the step time). Near 0 means the data loader keeps up; a rising share means training waits for data. Reads loader_wait_time (s) or Team 05's perf/batch_fetch_ms (ms).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "showPoints": "auto"
+          },
+          "unit": "percent"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "step"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "step"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 302
+      },
+      "id": 77,
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "xField": "step"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT step, run_id AS series, 100 * w / nullIf(s, 0) AS value FROM (SELECT run_id, step, coalesce(anyIf(value, name = 'loader_wait_time') * 1000, anyIf(value, name = 'perf/batch_fetch_ms')) AS w, anyIf(value, name = 'perf/step_ms') AS s FROM metrics_raw WHERE run_id IN ($run) AND name IN ('loader_wait_time', 'perf/batch_fetch_ms', 'perf/step_ms') AND value IS NOT NULL GROUP BY run_id, step) WHERE w IS NOT NULL AND s > 0 ORDER BY step",
+          "refId": "A"
+        }
+      ],
+      "title": "Batch wait as a share of step time (%)",
+      "transformations": [
+        {
+          "id": "partitionByValues",
+          "options": {
+            "fields": [
+              "series"
+            ],
+            "naming": {
+              "asLabels": true
+            }
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "step",
+            "mode": "outer"
+          }
+        }
+      ],
+      "type": "timeseries"
     }
   ],
   "refresh": "10s",

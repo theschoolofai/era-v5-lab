@@ -100,6 +100,34 @@ def test_a_kept_package_does_not_hide_its_modules_that_stay_out():
             "perfkit.bench": [bench], "perfkit.timer": [PKG_KEPT[2]]}
 
 
+NS_USERS = {"a.py": "from timing import bench as b\n", "b.py": "from timing.chunked import mix\n",
+            "c.py": "import timing.chunked\n", "d.py": "from .timing import bench\n", "e.py": "import timing\n"}
+NS_CODE = ["teams/04-k/src/timing/bench.py", "teams/04-k/src/timing/chunked.py"]
+
+
+def test_a_folder_without_init_is_a_module_too():
+    with tempfile.TemporaryDirectory() as d:
+        users = sorted("teams/04-k/src/" + f for f in NS_USERS)
+        files = users + NS_CODE
+        for f in files:
+            os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
+            with open(os.path.join(d, f), "w") as h:
+                h.write(NS_USERS.get(f.rsplit("/", 1)[1], "") if f in users else "")
+        assert pr.folders(files) == {"src": ["teams/04-k/src"], "timing": ["teams/04-k/src/timing"]}
+        assert pr.imports_out(d, users, files) == [
+            "teams/04-k/src/a.py line 1 imports timing.bench", "teams/04-k/src/b.py line 1 imports timing.chunked",
+            "teams/04-k/src/c.py line 1 imports timing.chunked", "teams/04-k/src/d.py line 1 imports .timing.bench",
+            "teams/04-k/src/e.py line 1 imports timing"]
+        assert pr.imports_out(d, users + NS_CODE[:1], files) == [
+            "teams/04-k/src/b.py line 1 imports timing.chunked", "teams/04-k/src/c.py line 1 imports timing.chunked"]
+        assert pr.imports_out(d, files, files) == []
+        module = "teams/04-k/lib/timing.py"  # a module of the same name comes first, as in Python
+        os.makedirs(os.path.join(d, "teams/04-k/lib"))
+        open(os.path.join(d, module), "w").close()
+        assert pr.imports_out(d, users + [module], files + [module]) == [
+            "teams/04-k/src/d.py line 1 imports .timing.bench"]
+
+
 def test_scan_finds_each_kind():
     with tempfile.TemporaryDirectory() as d:
         bad = {"mail.txt": "a.person" + "@" + "mail.com", "key.txt": "one\n" + "AKIA" + "A" * 16,

@@ -337,7 +337,9 @@ briefing, section 4). It is not built yet.
   asked for are covered.
 - **Inputs:** the frozen tokenizer p1536 (sha256 `e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b`)
   and Team 4's p1536 raw table `teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz`. The scorer refuses a tokenizer
-  other than the run manifest's.
+  other than the run manifest's. It also refuses a vocabulary above p1536 (the final dictionary): it encodes benchmark
+  text with the tokenizer.json, which does not give the production encoder's ids there, so final-dictionary checkpoints
+  are not scored until the scorer uses the production encoder.
 - **Dataset revisions** (pinned in the job file): `cais/mmlu` `c30699e8…`, `ai4bharat/MILU` `846d7016…`,
   `allenai/ai2_arc` `210d026f…`, `Rowan/hellaswag` `218ec52e…`, `TIGER-Lab/MMLU-Pro` `b189ec76…`,
   `facebook/belebele` `7899cdfa…`.

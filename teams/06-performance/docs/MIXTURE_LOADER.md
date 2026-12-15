@@ -174,7 +174,7 @@ unknown key is refused. It is on the final indic3 dictionary (`dictionary_sha256
 | Section | Keys | Changes the batches |
 |---|---|---|
 | `seed` | | yes |
-| `shards` | `roots`, `split`, `tokenizer_sha256`, `dictionary_sha256` (required: the run's dictionary; every shard's manifest and `.bin` header slots 3-10 must name it), `eos_id`, `bos_id`, `pad_id`, `verify` (`size` / `full`), `missing` (`error` / `renormalise`) | ids yes; the rest select and check |
+| `shards` | `roots`, `split`, `tokenizer_sha256`, `dictionary_sha256` (required: the run's dictionary; every shard's manifest and `.bin` header slots 3-10 must name it), `eos_id`, `bos_id`, `pad_id`, `verify` (`size` / `full`), `missing` (`error` / `renormalise`); optional pins of the shard set: `shard_list_sha256` (#1928) and `catalog_sha256` (#1950), at least one when `V5_PRODUCTION=1` | ids yes; the rest select and check |
 | `stages` | `[{from_batch, seq_len, rows}]`, or `[{from_batch, seq_len, rows, mtp_depths}]` for the Trainer batch (mtp_depths on every stage or none; it changes no batch); a later stage may be added on resume | yes |
 | `weights` | `{file: ...}` or inline `{lanes, always_on}` | yes |
 | `byte_table` | The final dictionary: its plain byte table, `{folder, sha256, dictionary_manifest}`, all required. `folder` holds `byte_table_lengths.u8`, `byte_table_bytes.bin`, `byte_table_offsets.u32` and `byte_table.sha256` (#1510); `sha256` pins that `byte_table.sha256` (Team 1's convention, #1536); `dictionary_manifest` is the dictionary's `MANIFEST.json`, whose recomputed digest must be `shards.dictionary_sha256`, its `vocab_size` the table's rows and its `eos_token_id` the shards' EOS. `sha256` must also be the pin `configs/mixture/byte_table_pins.json` lists for that dictionary (MANIFEST.json does not list the table files, so the committed pair is what ties a table to its dictionary). Read with Team 5's reader (#1528), which needs `tokenizers` (in Team 7's CPU and GPU images); without it the folder form stops with a message naming it, after the dictionary checks. For p1536: the path of Team 4's raw `.npz`, tied by `tokenizer_sha256` | yes (byte_lengths) |
@@ -215,6 +215,10 @@ Packing values and special ids are part of `config_sha256`, so a saved run resum
 `runtime` values can change at any time. `index_cache_dir` (a folder shared by the ranks of a node) makes the
 shard checks, document tables and epoch orders a one-time cost: start-up on the 41 sample shards goes from about
 6 s to 0.05 s.
+The stage config sets it to `$G6_INDEX_CACHE_DIR`, which Team 7's `mainrun.sbatch` points at node-local
+`/nvme/index-cache`, kept across requeues: with `verify: full` and no cache, every start and every requeue hashes
+every shard payload again on every rank (#1927). Where the variable is not set (tests, proofs), there is no cache,
+as with null, and the composition log's notes say so.
 
 ## 5. When something is wrong
 
@@ -236,6 +240,7 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 | A split CSV that files a pack under another language than its manifests | `ValueError: always_on indic: indic_share_v2.csv lists pack ... under hi, but its manifests say language ta` |
 | A pack an always-on entry selects but its split CSV does not list | `ValueError: always_on indic: packs [...] match select ... but are not in indic_share_v2.csv` (unless `missing: renormalise`, which leaves them out with a note) |
 | A shard whose doc does not end with EOS, wrong sizes, wrong sha (with `verify: full`) | `ValueError: shard ...: <the check that failed>` |
+| A shard with a document of one token, its EOS alone (an index step of 1; Team 1's writer leaves an empty document out, #1948). Checked at every start, with or without the index cache | `ValueError: shard ...: 1 of 40 documents are one token, the EOS alone (first: document 2); ...` |
 | A shard made with another dictionary (even on the same p1536 base), or with no dictionary sha in its header (written before R5) | `ValueError: shard ...: made with dictionary ... (manifest dictionary_sha256), expected ...` or `...: header slots 3-10 hold dictionary ..., expected ...` / `... are zero` |
 | A byte table folder whose files, `byte_table.sha256` or dictionary do not match | `ValueError: ...: sha256 ..., byte_table.sha256 pins ...`, `... byte_table.sha256 says ...`, `...: dictionary ..., the shards use ...`, the rows / EOS against the dictionary's `MANIFEST.json`, or `... is not the byte table of dictionary ...` / `... has no byte table pin` (configs/mixture/byte_table_pins.json) |
 | Shards that name more than one encoder binary (`encoder_sha256`), or none | `ValueError: shards name 2 encoders (encoder_sha256), one run needs one: ...` or `... encoder_sha256 must be a sha256 ...` |

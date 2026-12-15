@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import torch
 
-from head_v5.head_ce import fused_kas_ce_multi, fused_kas_bag_ce, IGNORE_INDEX
+from head_v5.head_ce import IGNORE_INDEX, fused_kas_bag_ce, fused_kas_ce_multi
 
 
 def bag_loss(head, h: torch.Tensor, bag_targets: torch.Tensor, bag_mask: torch.Tensor, softcap: float = 15.0, single_pass: bool = True) -> torch.Tensor:
@@ -26,16 +26,33 @@ def bag_loss(head, h: torch.Tensor, bag_targets: torch.Tensor, bag_mask: torch.T
 
 
 def bag_loss_sampled(head, rows, lens, h: torch.Tensor, bag_targets: torch.Tensor, bag_mask: torch.Tensor, q_probs: torch.Tensor, m: int, generator=None, softcap: float = 15.0,
-                     target_correct: bool = True, sparse: bool = False) -> torch.Tensor:
-    """The same Eq. 3 on the SAMPLED head (production head: top-1M, sampled softmax, M = 32,768). ONE candidate sample per step is drawn and shared by the s target slots (as the MTP heads share it),
-    each slot is a sampled CE against the same hidden state (own target correction), weights 1/s. Reference value for the exact head: bag_loss. rows/lens: the byte table (None: the head's own)."""
+                     target_correct: bool = True, sparse: bool = False, cand: torch.Tensor | None = None) -> torch.Tensor:
+    """The same Eq. 3 on the SAMPLED head (production head: top-1M, sampled softmax, M = 32,768).
+    Candidate IDs are sampled once per call when ``cand`` is None. For gradient
+    accumulation, draw them once per optimizer step with
+    ``head_sampled.sample_candidates`` and pass the same ``cand`` to every
+    microbatch; all s target slots in this call share it (as the MTP heads do).
+    Each slot has its own target correction and weight 1/s. Reference value for
+    the exact head: bag_loss. rows/lens: the byte table (None: the head's own)."""
     from head_v5.head_sampled import sampled_ce_multi
     B, Lb, s = bag_targets.shape
     if h.shape[:2] != (B, Lb) or bag_mask.shape != (B, Lb):
         raise ValueError("h, bag_targets and bag_mask must agree on [B, Lb]")
     hf = h.reshape(B * Lb, -1)
     tg = torch.where(bag_mask[..., None], bag_targets, torch.full_like(bag_targets, IGNORE_INDEX)).reshape(B * Lb, s)
-    return sampled_ce_multi(head, rows, lens, [(hf, tg[:, i].contiguous(), 1.0 / s) for i in range(s)], q_probs, m, generator, softcap, target_correct, sparse)
+    return sampled_ce_multi(
+        head,
+        rows,
+        lens,
+        [(hf, tg[:, i].contiguous(), 1.0 / s) for i in range(s)],
+        q_probs,
+        m,
+        generator,
+        softcap,
+        target_correct,
+        sparse,
+        cand=cand,
+    )
 
 
 @dataclass

@@ -216,9 +216,14 @@ def score(task: dict, completion: str) -> dict:
         return {"reward": 0, "reason": reason}
     kind = task["kind"]
     if kind == "number":
-        vals = {f for f in (parse_number(a) for a in raw) if f is not None}
-        if not vals:
+        parsed = [parse_number(a) for a in raw]
+        if all(f is None for f in parsed):
             return {"reward": 0, "reason": "no parseable number in the answer"}
+        # Every answer tag must hold a number, as in rl/indic/indic_verifier.py: an unparseable extra tag next to the
+        # right one ("<answer>-3</answer><answer>-2 or -3</answer>") is a hedge, not a single answer.
+        if None in parsed:
+            return {"reward": 0, "reason": "an answer tag does not hold a number"}
+        vals = set(parsed)
     else:
         vals = {normalise(a) for a in raw}
     if len(vals) != 1:

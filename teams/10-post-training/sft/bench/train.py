@@ -774,6 +774,11 @@ def train(args) -> dict:
             skip_zero_grad_muon=True,
         )
     else:
+        capstone_dir = str(Path(__file__).resolve().parents[2] / "capstone")
+        if capstone_dir not in sys.path:
+            sys.path.insert(0, capstone_dir)
+        import adamw_expert_warning as aew  # noqa: PLC0415  capstone/adamw_expert_warning.py (#1885)
+        aew.warn_if_adamw_on_experts(model.named_parameters(), opt_kind)
         opt = torch.optim.AdamW(groups, lr=args.lr, betas=(0.9, 0.95), eps=1e-8, weight_decay=args.wd,
                                 fused=True if args.adam_fused else None)
     # the tensor watched by the step-1 writeback check

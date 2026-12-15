@@ -1,0 +1,21 @@
+$ ~/v5py/bin/python -I teams/01-data-a/pipeline/part_invariants.py --store out/second_pack/rehearsal-e2e1-sa/corpus/shared --queue out/second_pack/rehearsal-e2e1-sa/queue.jsonl --run-of-record teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record --expect-pins out/second_pack/rehearsal-e2e1-sa/pins.json --out out/second_pack/rehearsal-e2e1-sa/checks/store_check
+FAIL train/ind-sa-fw2/part-000_00000.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+{
+ "ok": false,
+ "parts": 1,
+ "parts_failed": 1,
+ "shards": 1,
+ "rows_in": 21453,
+ "written_docs": 20808,
+ "written_tokens": 35254762,
+ "dropped": {
+  "clean:DB-A4-001": 33,
+  "clean:DB-C1-013": 217,
+  "clean:DB-C3-004": 175,
+  "clean:DB-D4-009": 218,
+  "clean:DB-H3-001": 2
+ },
+ "excluded": {},
+ "inventory_sha256": null
+}
+exit 1

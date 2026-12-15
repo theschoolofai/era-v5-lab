@@ -27,7 +27,7 @@ import torch
 import yaml
 
 from dataio.mixture import loader as ml
-from dataio.mixture.config import resolve_path
+from dataio.mixture.config import index_cache_setting, resolve_path
 
 PKG = Path(__file__).resolve().parents[2]                 # teams/06-performance
 CONFIGS = PKG / "configs" / "mixture"
@@ -89,7 +89,7 @@ def build_config(a, work: Path) -> Path:
     cfg["shards"] = dict(cfg["shards"], roots=[str(data)])
     if a.allow_missing:
         cfg["shards"]["missing"] = "renormalise"              # packs or lanes not in the data are dropped (noted)
-    if not cfg["runtime"].get("index_cache_dir"):
+    if not index_cache_setting(cfg["runtime"].get("index_cache_dir"))[0]:   # null, or $G6_INDEX_CACHE_DIR unset
         cfg["runtime"]["index_cache_dir"] = str(work / "index-cache")
     if a.seq_len or a.rows:
         st = cfg["stages"][0]

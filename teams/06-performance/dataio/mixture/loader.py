@@ -47,6 +47,7 @@ import os
 import socket
 import threading
 import warnings
+import weakref
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
@@ -57,9 +58,10 @@ import numpy as np
 import torch
 
 from dataio.loader import open_shard
-from dataio.mixture.config import (ON_EXHAUSTED, refuse_sft_records, BOUND_KEYS, CAP_KEYS, CONFIG_KEYS, FIM_KEYS, CONFIG_REQUIRED, ON_VIOLATION, SHARD_KEYS, _leaves,
+from dataio.mixture.config import (ON_EXHAUSTED, refuse_sft_records, BOUND_KEYS, CAP_KEYS, CONFIG_KEYS, FIM_KEYS, CONFIG_REQUIRED, ON_VIOLATION, SHARD_KEYS, SHARD_OPTIONAL, _leaves,
                                    check_keys, load_config, mix_tree, pack_sources, pack_weights, read_byte_table,
                                    read_packing, read_sources_file, read_weights, resolve_path)
+from dataio.mixture.config import index_cache_setting
 from dataio.mixture import fim as fim_mod
 from dataio.mixture.droplist import apply_drop_list
 from dataio.mixture.shards import cache_key, catalog_sha256, doc_tables, load_cached, manifest_sha256, mapped, read_shards
@@ -228,13 +230,14 @@ class MixtureLoader:
         self.pool_size = self.packing["pool"]          # rest pool, windows (Team 5's run.pack_pool)
         self._capped_groups = set()                   # V2-LD-002: always-on groups whose sources are all at their caps (this batch)
         self._cap_hit = None                          # the cap a pull last skipped (LD-004), for the CapReached message
+        self._always_capped = set()                   # #1925: packs of an always-on entry already reported at their cap
         self._rest_wait_rows = self.pool_size         # rows a rest window may wait before it opens a row
         self.always_min, self.always_max = always_on_cfg["min_windows"], always_on_cfg["max_windows"]
         self.max_wait = always_on_cfg["max_wait_batches"]
         self.span = tuple(always_on_cfg["span_batches"])
         self.snap_every, self.max_open = self.runtime["snapshot_every"], self.runtime["max_open_shards"]
         self.resume_check = self.runtime["resume_check_batches"]
-        cache = self.runtime["index_cache_dir"]
+        cache, cache_notes = index_cache_setting(self.runtime["index_cache_dir"])   # #1927: unset variable, no cache
         if not CAN_PROBE_PIDS and (cache or log_path):   # Windows: stop before the cache or the log lock is touched
             raise ValueError("runtime.index_cache_dir and log_path are not supported on Windows (Linux and macOS "
                              "only): unset them, or run on Linux")
@@ -246,15 +249,43 @@ class MixtureLoader:
                                      f"dp_world={dp_world}")
         self._stage_starts = [stage.from_batch for stage in self.stages]
 
-        shard_cfg = check_keys(cfg["shards"], SHARD_KEYS, "shards")
+        shard_cfg = check_keys(cfg["shards"], SHARD_KEYS, "shards", optional=SHARD_OPTIONAL | {"allow_verify_size"})
+        if os.environ.get("V5_PRODUCTION") == "1" and not any(shard_cfg.get(k) for k in SHARD_OPTIONAL):
+            # #1928, Team 7's part: the main run (V5_PRODUCTION=1, as for the checkpoint pins) must name the shard set it
+            # trains on. Checked before any shard is read, so the hold costs nothing.
+            raise ValueError("V5_PRODUCTION=1 (the main run): the stage config must pin the shard set it trains on, with "
+                             "shards.shard_list_sha256 (Data A's leak_summary.json lists it as sets.train.shard_list_sha256) "
+                             "or shards.catalog_sha256 (the loader's catalog), or both")
         roots = [resolve_path(r, base, "shards.roots") for r in shard_cfg["roots"]]
         tok_sha, self.eos = str(shard_cfg["tokenizer_sha256"]), int(shard_cfg["eos_id"])
         self.dictionary_sha256 = str(shard_cfg["dictionary_sha256"])
+        verify = shard_cfg["verify"]
+        if verify == "size" and not shard_cfg.get("allow_verify_size"):
+            raise ValueError(
+                "shards.verify='size': set shards.allow_verify_size: true only for smoke/tests; "
+                "production uses verify: full (same-size payload swaps pass size checks)"
+            )
         shards = read_shards(roots, tokenizer_sha256=tok_sha, eos_id=self.eos, split=shard_cfg["split"],
-                             verify=shard_cfg["verify"], cache=self.cache, dictionary_sha256=self.dictionary_sha256)
+                             verify=verify, cache=self.cache, dictionary_sha256=self.dictionary_sha256)
         self.encoder_sha256 = shards[0].encoder_sha256       # one for the run (read_shards checks)
         self.manifest = manifest_sha256(shards)
+        expected = shard_cfg.get("shard_list_sha256")
+        if expected is not None and str(expected) != self.manifest:
+            # #1928: a store reads every committed part and nothing else. Without the pin, a run started before every
+            # part of the release is committed trains on the parts that are there, and is refused only at a later restart.
+            raise ValueError(f"shards.shard_list_sha256 pins {expected}, but the {len(shards)} committed shards in "
+                             f"shards.roots give {self.manifest}: a part of the release is not committed yet, or the roots "
+                             "hold another release. Wait for the release's last part, or pin the shard list you mean to "
+                             "train on (Data A's leak_summary.json lists it as sets.train.shard_list_sha256)")
         self.catalog = catalog_sha256(shards)     # LD-005: payload, index, counts, ids and labels of every shard
+        catalog_pin = shard_cfg.get("catalog_sha256")
+        if catalog_pin is not None and str(catalog_pin) != self.catalog:
+            # #1950: the catalog pins more than the shard list: each shard's index, counts and labels too, so the same
+            # payloads with other document boundaries or labels are refused at the first start, not only on a resume.
+            raise ValueError(f"shards.catalog_sha256 pins {catalog_pin}, but the {len(shards)} committed shards in "
+                             f"shards.roots give the catalog {self.catalog}: the roots hold another release, or a shard's "
+                             "index, counts or labels changed. Point shards.roots at the release you mean, or pin its "
+                             "catalog (the loader's catalog, in its composition log header and its saved state)")
         self.tables = doc_tables(shards, self.cache)
         self.drop_list, drop_sha, drop_notes = None, None, []
         if cfg.get("drop_list") is not None:          # per-document drop list (dedup remove list): docs left out
@@ -276,6 +307,7 @@ class MixtureLoader:
         if self.fim:
             self.notes.append(self._fim_note)
         self.notes += drop_notes
+        self.notes += cache_notes
         self.weights = pack_weights(self.tree)
         self.packs = sorted(self.weights)
         self.pack_ix = {p: i for i, p in enumerate(self.packs)}
@@ -338,6 +370,15 @@ class MixtureLoader:
             i = self.pack_ix[packs[0]]
             if cap < self._cap_of[i][0]:
                 self._cap_of[i] = (cap, name)
+        capped_always = [e["name"] for e, g in zip(self.always_on, self._group_ix)
+                         if any(self._cap_of[i][0] < math.inf for i in g)]
+        if capped_always and self._on_exhausted == "stop":
+            # #1925: caps.on_exhausted applies to the ordinary lanes only. Inside an always-on entry, a pack at its cap
+            # hands its share to the entry's other packs until every pack of the entry is at its cap. Say so at start.
+            note = (f"caps: inside always-on {', '.join(capped_always)}, a pack at its cap hands its share to the "
+                    "entry's other packs; on_exhausted: stop applies to the ordinary lanes only (#1925)")
+            self.notes.append(note)
+            warnings.warn(note, stacklevel=2)
 
         self.position, self.skip = 0, []
         self._mmaps, self._epochs = OrderedDict(), {}
@@ -404,11 +445,14 @@ class MixtureLoader:
         unknown = sorted(set(prior) - set(self.source_packs))
         if unknown:
             raise ValueError(f"caps.prior_epochs: {unknown} not a source of this run ({sorted(self.source_packs)})")
-        if any(v < 0 for v in prior.values()):
-            raise ValueError(f"caps.prior_epochs must be >= 0: {prior}")
+        if any(not math.isfinite(v) or v < 0 for v in prior.values()):
+            raise ValueError(f"caps.prior_epochs must be finite and >= 0: {prior}")
         prior = {src: prior.get(src, 0.0) for src in self.source_packs}
         out = []
         reads, ep = caps.get("max_source_passes"), caps.get("max_dataset_epochs")
+        for key, v in (("max_source_passes", reads), ("max_dataset_epochs", ep)):
+            if v is not None and not (math.isfinite(float(v)) and float(v) > 0):    # All-CAP row 34a: refused here, not
+                raise ValueError(f"caps.{key}={v!r}: need a finite number > 0")  # as CapReached at batch 0
         for src, packs in sorted(self.source_packs.items()):
             for p in packs:                        # a source's count is its most-read pack: one cap per pack
                 S = self.supply[p]
@@ -467,7 +511,7 @@ class MixtureLoader:
         for kind, name, ix, target in rows:
             share = float(per[ix].sum()) / real
             off, bound = abs(share - target) * 100, self.bounds[kind][name]
-            if off > bound:
+            if not off <= bound:                    # a nan share or target is a violation (nan > bound is False)
                 out.append({"kind": kind, "name": name, "share": round(share, 6), "target": round(target, 6),
                             "off_pts": round(off, 4), "bound_pts": bound})
         return out
@@ -649,6 +693,12 @@ class MixtureLoader:
             if x + m > cap:
                 capped.add(i)
                 self._cap_hit = self._cap_hit or f"batch {plan.n}: {name}"
+                if g >= 0 and i not in self._always_capped:   # #1925: the share moves inside the entry; say so once
+                    self._always_capped.add(i)
+                    warnings.warn(f"batch {plan.n}: {self.packs[i]} reached its cap ({name}) inside always-on "
+                                  f"{self.always_on[g]['name']}; its share now goes to the entry's other packs "
+                                  f"(on_exhausted: {self._on_exhausted} applies to the ordinary lanes only, #1925)",
+                                  stacklevel=2)
                 if g < 0 and self._on_exhausted == "stop":
                     return False                      # V2-LD-003: no other pack takes its place; buffered windows drain while a batch can still
                                                       # take one, then CapReached (a batch with no ordinary window raises, see layout)
@@ -1056,8 +1106,10 @@ class MixtureLoader:
         its row digests and bytes per pack, rank 0 combines them (no rank builds the whole batch; the line has
         rows_sha256 but no batch_sha256). Ranks in one process without dp_group: rank 0 builds the whole batch."""
         if self.dp_world == 1:
-            self._log.write(self.composition(n, batch_sha256(part["batch"]), part["batch"],
-                                             rows_sha256(part["digests"]), part["bytes"]))
+            b, sha, rows_sha = part["batch"], batch_sha256(part["batch"]), rows_sha256(part["digests"])
+            self._log.write(self.composition(n, sha, b, rows_sha, part["bytes"]))
+            # the batch next() returns: composition(n, that batch) reuses these instead of hashing it again (#1906)
+            self._hashed = (n, weakref.ref(b), b._version, rows_sha, sha, part["bytes"])
             return
         if self.dp_group is None:
             if self._log is not None:
@@ -1226,22 +1278,34 @@ class MixtureLoader:
                 "notes": self.notes} | ({"drop_list": self.drop_list} if self.drop_list else {})
 
     @_locked
-    def composition(self, n: int, sha=None, batch=None, rows_sha=None, by_bytes=None) -> dict:
+    def composition(self, n: int, sha=None, batch=None, rows_sha=None, by_bytes=None, hashes: bool = True) -> dict:
         """One composition-log line for global batch n (deterministic; any rank or an offline CLI can make it).
         `batch` is the global batch if the caller has it (bytes per pack come from its byte_lengths field). With
         rows_sha and by_bytes (combined from the ranks' rows) the whole batch is not built, and the line has no
-        batch_sha256."""
+        batch_sha256.
+        For the batch next() just returned, with the composition log on, the hashes and bytes per pack made for its
+        log line are reused (the same tensor object, not changed since), so a per-step caller reads no batch bytes
+        again. hashes=False: the line has no rows_sha256 and no batch_sha256 and nothing is hashed, for callers that
+        want only the counts (the per-step keys of #1906); the default keeps both, as before."""
         batch_layout = self.layout(n)
-        if batch is None and (rows_sha is None or by_bytes is None):
+        seen = self._hashed_for(n, batch)
+        if seen is not None:
+            rows_sha = seen[0] if rows_sha is None else rows_sha
+            sha = seen[1] if sha is None else sha
+            by_bytes = seen[2] if by_bytes is None else by_bytes
+        if batch is None and (by_bytes is None or (hashes and rows_sha is None)):
             batch = self.global_batch(n)
         per = np.bincount(batch_layout.pack, weights=batch_layout.length, minlength=len(self.packs)).astype(np.int64)
         by_pack = {p: int(per[i]) for i, p in enumerate(self.packs)}
         if by_bytes is None:
             by_bytes = self._bytes_by_pack(batch_layout, batch, range(batch_layout.stage.rows))
-        if rows_sha is None:
-            rows_sha = rows_sha256(row_digests(batch))
-        if sha is None and batch is not None:
-            sha = batch_sha256(batch)
+        if not hashes:
+            rows_sha = sha = None
+        else:
+            if rows_sha is None:
+                rows_sha = rows_sha256(row_digests(batch))
+            if sha is None and batch is not None:
+                sha = batch_sha256(batch)
         by_lane, by_lang = {}, {}
         for p, v in by_pack.items():
             t = self.tables[p]
@@ -1265,7 +1329,15 @@ class MixtureLoader:
                 "source_passes": {k: round(v, 6) for k, v in src.items()},
                 "source_passes_mean": {k: round(v, 6) for k, v in mean.items()},
                 "source_epochs": {k: round(v + self.prior_epochs[k], 6) for k, v in src.items()},
-                "rows_sha256": rows_sha, **({} if sha is None else {"batch_sha256": sha})}
+                **({} if rows_sha is None else {"rows_sha256": rows_sha}), **({} if sha is None else {"batch_sha256": sha})}
+
+    def _hashed_for(self, n: int, batch):
+        """(rows_sha256, batch_sha256, bytes per pack) the log line of batch n was made from, if `batch` is that very
+        tensor and unchanged since (its version counter); else None, and the caller hashes."""
+        h = getattr(self, "_hashed", None)
+        if h is None or batch is None or h[0] != n or h[1]() is not batch or batch._version != h[2]:
+            return None
+        return h[3], h[4], h[5]
 
     def _bytes_by_pack(self, batch_layout: Layout, rows: torch.Tensor, which) -> dict:
         """pack -> bytes of its targets in global rows `which` of a layout; `rows` holds those rows in that order."""

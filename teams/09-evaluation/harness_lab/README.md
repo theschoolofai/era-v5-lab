@@ -6,6 +6,7 @@
 Steps it does: read `latest.json` (or the `commits.jsonl` line of `--step`) -> read `MANIFEST.json` ->
 `export_safetensors()` (Team 7; checks sha256 of every file and the probe-loss bits) -> score -> build the v1 records ->
 `check(doc, 0)` from `results/convert_v0_to_v1.py` -> write the file (byte-identical on a rerun).
+A half-written last line of `commits.jsonl` (an append still in progress) is skipped, as `eval_watcher.py` does.
 
 ```bash
 python teams/07-infrastructure/jobs/restore_test/restore_test.py          # makes the CPU test store
@@ -48,8 +49,12 @@ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <remote_root>/<
   rule of 6 Dec). The flags are in `table_args.py`; `minibench_lab.py` (and `minibench_gguf.py`), `rollout_scorer.py`
   (it passes them to `minibench_lab.py`) and `verify_bpb_scorer.py` take them too. A folder is named by Team 5's
   `table_file_sha256` (the sha256 of its `byte_table.sha256` text) and `duplicate_rows_sha256`; the run manifest's pins
-  are compared with both, and a run that records no `duplicate_rows_sha256` gets a "not checked" note. Tests:
-  `tests/test_scorers_plain_folder.py` (16, CPU, about 15 s), `tests/test_table_args.py`; log
+  are compared with both, and a run that records no `duplicate_rows_sha256` gets a "not checked" note. After those
+  checks, `lm_eval_lab.py` and `minibench_lab.py` (so also `minibench_gguf.py`, `rollout_scorer.py` and Team 12's
+  `minibench_vllm.py`) stop on a vocabulary above p1536's 131,072 ids, before any export: they encode benchmark text
+  with the tokenizer.json, which does not give the production encoder's ids there (the rule of `val_bpb.py` and
+  `verify_bpb_scorer.py`, #1563). Final-dictionary checkpoints are not scored until they encode with the production
+  encoder. Tests: `tests/test_scorers_plain_folder.py` (32, CPU, about 2 min), `tests/test_table_args.py`; log
   `../val_bpb/logs/scorers_plain_folder_cpu.log`.
 - **The run's manifest.json:** checked before the export.
   - With `--team5-run`, it is the folder's own `manifest.json`. The model map from `--model-config` must equal its
@@ -74,6 +79,12 @@ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <remote_root>/<
   `teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz` (file sha256 `e19a6cae…39b0`; content sha256 `21072027…168a`). C3 work stays valid as a
   record. Other tables: `teams/04-ke2/src/build_tables.py`. C3's normalizer changes some Indic text, so a few prompts do not rebuild their
   exact bytes; the scorer counts them ("encode fallbacks") and uses the tokenizer's ids, as #387 did.
+- **Guard file:** next to each result the scorer writes `<result>.guard.json`, before the result itself, so a result
+  on disk always has one. It holds the numbers of the `GUARD` log line (pooled freeze-set accuracy, the 22.2 floor,
+  `below_floor`, `complete`, items per task) and the counts per task group and in total: encode fallbacks, truncated
+  requests (prompts longer than the model's block, cut from the left as HFLM does), requests and forward rows.
+  `result_sha256` names its result file. Tier B has `"guard": null` and the counts. The v1 records do not carry these
+  numbers: Team 8's `load_jsonl.py` drops fields it does not know, so ClickHouse does not have them yet.
 - **Speed** (course rule of 13 Nov): every distinct text is tokenized once in one batched call;
   requests with the same input tokens (the answer letters of one item) share one forward row; rows are length-sorted
   and batched under `--max-batch-tokens`; the output head runs only on the continuation positions, in chunks; one
@@ -105,13 +116,16 @@ with `teams/08-monitoring/clickhouse/load_jsonl.py`. The watcher itself needs on
 # CPU test on Team 7's tiny store; --no-load parses the rows exactly as the load would, without ClickHouse
 python teams/07-infrastructure/jobs/restore_test/restore_test.py
 python teams/09-evaluation/harness_lab/eval_watcher.py \
-    --run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/b --once --no-load
+    --run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/b --once --no-load \
+    --slot-lock teams/09-evaluation/harness_lab/out/watcher/gpu_slot.lock
 
-# dry run 1, on the eval slot: Tier A on every commit, Tier B on every 10th; both share one GPU slot lock and end
+# dry run 1, on the eval slot: Tier A on every commit, Tier B on every 10th; both pass the same --slot-lock and end
 # by themselves after the run's final checkpoint (--until-final)
 python teams/09-evaluation/harness_lab/eval_watcher.py --run-dir <remote_root>/<run_id> --label tier-a --until-final \
+    --slot-lock ./out/watcher/gpu_slot.lock \
     --scorer lm_eval_lab:team5 --clickhouse-url http://<host>:8123 -- --device cuda --tier A <scorer inputs>
 python teams/09-evaluation/harness_lab/eval_watcher.py --run-dir <remote_root>/<run_id> --label tier-b --every 10 \
+    --slot-lock ./out/watcher/gpu_slot.lock \
     --until-final --scorer lm_eval_lab:team5 --clickhouse-url http://<host>:8123 -- --device cuda --tier B <scorer inputs>
 
 # a Team 5 LanguageModel store in Team 7's layout, for a test before dry run 1 checkpoints exist
@@ -128,12 +142,12 @@ python -m pytest teams/09-evaluation/harness_lab/tests -q
 | Tier B | `--every N` scores commit N, 2N, ...: the count Team 7's retention uses for `--protect-every`. Dry run 1 retention is `--keep 9 --protect-every 15` at a 600 s interval (`teams/07-infrastructure/docs/checkpoint_interval.md`), so an unprotected checkpoint stays about 90 minutes; one deleted before it is scored is recorded as `gone`. |
 | Labels | `--label` names the out folder (`out/watcher/<run>.<label>.every<N>/`), the state and the ClickHouse run_ids. The default is the scorer plus a hash of the arguments after `--`, so Tier A and Tier B never share a state. |
 | ClickHouse `run_id` | `<run>:<commit path>:<label>:<model_revision[:12]>`. `load_jsonl.py` deletes all rows of a run_id before it inserts, so the run_id is unique per checkpoint, tier and run (two runs with one name differ in `model_revision`, the sha256 of MANIFEST.json). |
-| One GPU slot | Every watcher takes `--slot-lock` (default `out/watcher/gpu_slot.lock`) around a scorer run, so two tiers never load two models at once. The scorer inherits the lock, so it stays held while the scorer lives, also after its watcher is killed: a restarted watcher or the other tier waits for that scorer. On Linux the scorer is started with `PR_SET_PDEATHSIG`, so the kernel ends it when its watcher dies (SIGKILL, out of memory) and frees its GPU memory at once. |
+| One GPU slot | Every watcher takes `--slot-lock` around a scorer run, so two tiers never load two models at once. It is required, with no default: every watcher and `rollout_scorer.py` on one GPU pass the same path (the dry run 2 job: `./out/watcher/gpu_slot.lock`), and each prints the lock it took when it starts. The scorer inherits the lock, so it stays held while the scorer lives, also after its watcher is killed: a restarted watcher or the other tier waits for that scorer. On Linux the scorer is started with `PR_SET_PDEATHSIG`, so the kernel ends it when its watcher dies (SIGKILL, out of memory) and frees its GPU memory at once. |
 | Isolation | One process per checkpoint. On Linux it gets its own process group, and `--timeout` (default 1,800 s, for a hung scorer) or a stop ends the whole group. Logs go to `<out folder>/logs/`. |
 | Time per checkpoint | Each scored checkpoint prints and keeps the scorer's wall time, the wait for the slot and the lag from its commit; the last lines give the mean and the max. A checkpoint must score within the save interval (600 s in dry run 1) for the watcher to keep up. |
 | End of the run | `--until-final`: the watcher exits by itself once the newest commit is the run's final checkpoint (Team 7's trainer commits it with reason `final`) and every owned commit is done. Without it, or if the run never commits a final checkpoint, SIGTERM saves the state and exits 75. |
 | Rollback (#847) | `--resume-committed --from-step N` restarts training from the commit of step N under a new epoch, so the steps after N are committed again (on a new branch if the deferred `--branch` comes back). Each commit is keyed by its path (`<branch>/step_<N>-e<epoch>`), so each attempt and branch has its own state entries and run_ids, and its `eval_mini` rows keep `checkpoint_epoch`, `checkpoint_branch` and `checkpoint_path`. A commit scored before the rollback keeps its rows. One not yet scored when its step is committed again is `superseded`, checked again just before scoring, so a long catch-up pass does not score a stale line. `--every N` counts every line, as retention does. `--until-final` waits for the new final commit. |
-| Restarts | State in `state.json` (written atomically), one watcher per state file (OS lock). A scoring failure is retried once more (`--max-attempts 2`, JOB_REQUEST.md rule 5), and the checkpoint's log keeps both attempts; a ClickHouse failure keeps the scored file and retries only the load. A commit superseded by a later commit of the same step, or deleted by retention, is recorded and skipped. If `commits.jsonl` cannot be read (a store or mount that dropped out), nothing is marked and the exit is 75. Before a scorer starts, the state saves `in_flight` (a hash of the scorer's command line). A watcher killed after its scorer wrote the result keeps that file on the next start instead of scoring again, but only with the same command, and only if the file parses, scores this commit and names its `model_revision`. A file found without `in_flight` (for example after `state.json` was deleted to score everything again) is never kept. After it takes the slot, the watcher checks once more that the step was not committed again while it waited. `watcher_restart_test.py` kills the watchers at these points (next section). |
+| Restarts | State in `state.json` (written atomically), one watcher per state file (OS lock). A scoring failure is retried once more (`--max-attempts 2`, JOB_REQUEST.md rule 5), and the checkpoint's log keeps both attempts; a ClickHouse failure keeps the scored file and retries only the load. A commit superseded by a later commit of the same step, or deleted by retention, is recorded and skipped. If `commits.jsonl` cannot be read (a store or mount that dropped out), nothing is marked and the exit is 75. Before a scorer starts, the state saves `in_flight` (a hash of the scorer's command line and of the files it names: tokenizer, byte table, duplicate rows, configs). A watcher killed after its scorer wrote the result keeps that file on the next start instead of scoring again, but only with the same command and the same files, and only if the file parses, scores this commit and names its `model_revision`. A file found without `in_flight` (for example after `state.json` was deleted to score everything again) is never kept. After it takes the slot, the watcher checks once more that the step was not committed again while it waited. `watcher_restart_test.py` kills the watchers at these points (next section). |
 | Events | `eval.scored`, `eval.loaded`, `eval.failed`, `eval.load_failed`, `eval.skipped`, `eval.store_unavailable` through Team 7's `common/events.py` when `V5_EVENTS_DIR` is set. |
 | Exit codes | 0 done, 1 a checkpoint failed `--max-attempts` times, 75 stopped, store unreadable or work left for a rerun, 78 fatal. |
 
@@ -201,7 +215,8 @@ task stage ("context and continuation exceed the model context window"), and the
 # a run and its bf16 control run in one job, so every score file comes from the same device, dtype and hardware
 python teams/09-evaluation/harness_lab/rollout_scorer.py --check-dir <run>/checks --check-dir <control run>/checks \
     --watch --profile quick --device cuda --tokenizer <tokenizer.json> --tokenizer-sha256 <sha256> \
-    --byte-table <raw table .npz> --cache <eval cache> --max-batch-tokens <tokens, at least the model's block_size>
+    --byte-table <raw table .npz> --cache <eval cache> --max-batch-tokens <tokens, at least the model's block_size> \
+    --slot-lock ./out/watcher/gpu_slot.lock
 
 # after the run, Team 10 (or anyone) reads the verdicts
 python teams/10-post-training/rl-loop/rollout_check.py judge --check-dir <run>/checks
@@ -215,7 +230,7 @@ python -m pytest teams/09-evaluation/harness_lab/tests/test_rollout_scorer.py -q
 | Order | Oldest step first across all `--check-dir` folders, learner before rollout. The trainer exports nothing new while `max_pending` (3) steps still hold weights, so the oldest step frees disk first. |
 | Same scorer | One job, one `--device`: rollout_check.py refuses two score files that differ in device, dtype or hardware. |
 | Rule | `--rule production\|lab` is passed to `minibench_lab.py` (default production, as `minibench_lab.py`; T09 R2b). **The default changed:** a step or a control run scored before it is on the lab rule, so the job scores it again on production, and `rollout_check.py` never sees two files on different rules (`minibench_compare` refuses them). To keep an old run on the lab rule, pass `--rule lab` for the whole run, learner, rollout and control. A score file without `rule` counts as lab. |
-| GPU slot | Each score takes eval_watcher.py's GPU slot lock (same default path), so it never runs beside a checkpoint score on the eval GPU. |
+| GPU slot | Each score takes the GPU slot lock that `--slot-lock` names (required, no default). Pass the watchers' path, so a rollout score never runs beside a checkpoint score on the eval GPU. |
 | Isolation | eval_watcher.py's `run_scorer`: own process (own process group on Linux), `--timeout` (default 1,800 s), log per file in `<check dir>/team9_scorer_logs/`. |
 | Restarts | A score file counts as done when its `model_revision`, `step` and `rule` match the request and the job, so a restart skips it. A redone step has new weights and is scored again. `--max-attempts 2` per weights sha256, counted across restarts from the log. One job per check folder (OS lock, released when the process dies). |
 | Log | One row per file in `<check dir>/team9_scorer.jsonl`: `scored` (seconds, slot wait, queue left), `refused` (sha256 differs), `failed`, `gave_up`, `no_weights` (removed before it was scored). |

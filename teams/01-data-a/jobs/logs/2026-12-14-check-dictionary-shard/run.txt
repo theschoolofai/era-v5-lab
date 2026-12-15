@@ -1,0 +1,12 @@
+$ python3 -m pytest teams/01-data-a/tests/audit/test_check_dictionary_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py -q -rfs --durations=8 -p no:cacheprovider
+......................................................                   [100%]
+============================= slowest 8 durations ==============================
+0.41s call     teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_a_tokenizer_shard_gets_check_shards_rows_unchanged[kw0-none]
+0.33s call     teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py::test_the_writers_dictionary_shard_passes_the_dictionary_checks
+0.24s call     teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_the_exit_code_is_0_with_no_fail_and_1_with_a_fail[folder]
+0.22s call     teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_the_exit_code_is_0_with_no_fail_and_1_with_a_fail[one shard]
+0.14s call     teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_the_manifests_tokenizer_sha256_and_eos_token_id_are_the_dictionarys[tokenizer_sha256---dictionary]
+0.14s call     teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_a_tokenizer_shard_audited_with_a_dictionary_fails_the_pin
+0.13s call     teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_the_manifests_tokenizer_sha256_and_eos_token_id_are_the_dictionarys[eos_token_id---dictionary]
+0.13s call     teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_the_command_line[True]
+54 passed in 4.71s
