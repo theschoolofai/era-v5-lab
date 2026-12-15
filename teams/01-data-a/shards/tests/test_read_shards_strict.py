@@ -91,5 +91,5 @@ def test_a_document_of_its_eos_alone_fails_and_one_id_then_eos_passes(tmp_path):
     short.mkdir()
     assert code(make(alone, docs=((5, 6, 7), (), (8, 9)))) == 1
     assert rs.check_shard(str(alone / "s-train-000000.bin"), D, V, EOS)[0] == [
-        "1 document(s) of one token, the EOS alone (the writer leaves an empty document out)"]
+        "1 document(s) of one token, the EOS alone (first: document 1); the writer leaves an empty document out"]
     assert code(make(short, docs=((5, 6, 7), (4,), (8, 9)))) == 0

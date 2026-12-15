@@ -478,6 +478,9 @@ def test_swap_filter_is_used_by_the_go_js_and_stdio_runners(monkeypatch, tmp_pat
     monkeypatch.setattr(subprocess, "run", fake_run)
     monkeypatch.setattr(shutil, "which", lambda *_: "docker")
     go, js = load("g10_go_t", "go/go_verifier.py"), load("g10_js_t", "js/js_verifier.py")
+    # go_verifier shares the `verifier` module of the test run, whose swap probe is cached per image: an earlier test on a machine
+    # with a real docker daemon leaves "swap is supported" there, and this test's fake daemon would never be asked. js_verifier loads its own copy.
+    monkeypatch.setattr(go.pyv, "_SWAP_OK", {})
     for mod in (go, js):
         mod._run_docker(tmp_path, 5.0)
     swap_src = (HERE.parent / "rl-data" / "stdio_check.py").read_text()

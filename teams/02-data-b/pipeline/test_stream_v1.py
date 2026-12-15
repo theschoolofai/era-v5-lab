@@ -713,6 +713,44 @@ class Pieces(SubParts):
         self.assertEqual((raw / "big__pc000001.txt").stat().st_mtime_ns, before)
 
 
+class SelectParts(Base):
+    """select-queue's disk bound, --min-bytes and --pick-smallest: a part counts the bytes it brings to local disk. A sub-part's
+    files carry the whole source file's `bytes` (the worker's Range reads need it) and their own row groups' `compressed_bytes`."""
+    big_file, csv = SubParts.big_file, SubParts.csv
+
+    def sub_parts(self, groups):
+        big = self.big_file(groups=groups, rows_per=40, name="big.parquet")
+        sizes = [b for b, _ in sv.parquet_row_groups(str(big), big.stat().st_size)]
+        q = sv.queue_from_source_list(self.csv([("pk", "data/l/train/big.parquet", big.stat().st_size, str(big))]), None, None, sum(sizes[:2]) + 1)
+        self.assertTrue(all(x["files"][0]["bytes"] == big.stat().st_size for x in q))      # every sub-part carries the whole file's bytes
+        return q, sizes
+
+    def test_a_whole_file_a_piece_and_a_sub_part_count_what_they_bring_to_disk(self):
+        self.assertEqual(sv.disk_bytes({"bytes": 1000}), 1000)
+        self.assertEqual(sv.disk_bytes({"bytes": 1000, "piece_index": 3, "piece_max_bytes": 300}), 300)
+        self.assertEqual(sv.disk_bytes({"bytes": 200, "piece_index": 0, "piece_max_bytes": 300}), 200)
+        self.assertEqual(sv.disk_bytes({"bytes": 1000, "row_groups": [2, 3], "rows": 80, "compressed_bytes": 120}), 120)
+
+    def test_the_disk_bound_keeps_every_sub_part_that_fits(self):
+        q, sizes = self.sub_parts(groups=6)                                                # three sub-parts of two row groups
+        own = [x["files"][0]["compressed_bytes"] for x in q]
+        self.assertEqual(own, [sizes[0] + sizes[1], sizes[2] + sizes[3], sizes[4] + sizes[5]])
+        need = sv.DISK_BYTES_FACTOR * sum(own)
+        free_kb = -(-(need + 10 * 1024 ** 3) // 1024)                                     # just enough for the three, after the 10 GB headroom
+        keep, msg = sv.select_parts(q, free_kb=free_kb)
+        self.assertEqual([x["part"] for x in keep], [x["part"] for x in q], msg)          # main kept one: each counted 9 x the whole file
+        keep, _ = sv.select_parts(q, free_kb=free_kb - 1)
+        self.assertEqual([x["part"] for x in keep], [x["part"] for x in q[:2]])
+
+    def test_min_bytes_and_pick_smallest_see_a_sub_part_s_own_size(self):
+        q, sizes = self.sub_parts(groups=5)                                                # two sub-parts of two row groups, a tail of one
+        self.assertEqual([x["files"][0]["row_groups"] for x in q], [[0, 1], [2, 3], [4, 4]])
+        keep, _ = sv.select_parts(q, max_parts=1, pick_smallest=True)
+        self.assertEqual(keep[0]["part"], q[2]["part"])                                    # the one-row-group tail is the smallest part
+        keep, _ = sv.select_parts(q, min_bytes=sizes[0] + sizes[1])
+        self.assertEqual([x["part"] for x in keep], [x["part"] for x in q[:2]])            # the tail is below --min-bytes
+
+
 class ClientErr(Exception):
     """What botocore's ClientError carries: response["Error"]["Code"]."""
 
@@ -2601,7 +2639,7 @@ class DoneRecord(Base):
         """Lab 6, section 4: "A part whose manifest names a different pin is refused." pins_v1.json holds the full values
         of cleaner 1.3 and the frozen p1536 tokenizer; main() gives done_record() them, so another value, or a cleaner
         that is not recorded, leaves the part without a done marker (exit 1), with nothing uploaded."""
-        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "caabce25", "tokenizer_sha256": "e6b93a93", "dictionary_sha256": "12940dda", "encoder_sha256": "f88045b1"})
+        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "9d9e5b2e", "tokenizer_sha256": "e6b93a93", "dictionary_sha256": "12940dda", "encoder_sha256": "f88045b1"})
         m = self.tmp / "m"
 
         def manifests(cleaner=CLEANER, tokenizer=TOK):
@@ -2614,12 +2652,12 @@ class DoneRecord(Base):
                 p.write_text(json.dumps(d))
             return m
         self.assertEqual(_done_record(manifests(), COMMIT, PINS)["pins"]["cleaner_sha256"], CLEANER)
-        with self.assertRaisesRegex(sv.PinsMissing, r"cleaner_sha256 cccccccccccc, but the run pins caabce257478 \(pins_v1"):
+        with self.assertRaisesRegex(sv.PinsMissing, r"cleaner_sha256 cccccccccccc, but the run pins 9d9e5b2e67ad \(pins_v1"):
             _done_record(manifests(cleaner="c" * 64), COMMIT, PINS)
         with self.assertRaisesRegex(sv.PinsMissing, r"tokenizer_sha256 aaaaaaaaaaaa, but the run pins e6b93a93a605"):
             _done_record(manifests(tokenizer="a" * 64), COMMIT, PINS)
         (manifests() / self.PART).unlink()  # shard manifests only: no cleaner recorded
-        with self.assertRaisesRegex(sv.PinsMissing, "cleaner_sha256: not recorded, the run pins caabce257478"):
+        with self.assertRaisesRegex(sv.PinsMissing, "cleaner_sha256: not recorded, the run pins 9d9e5b2e67ad"):
             _done_record(m, COMMIT, PINS)
         self.assertEqual(_done_record(manifests(cleaner="c" * 64), COMMIT)["pins"]["cleaner_sha256"], "c" * 64)  # no `expected`
         st = self.tmp / "stages.json"
@@ -2629,7 +2667,7 @@ class DoneRecord(Base):
                 "--script-commit", COMMIT]
         bad_file = self.tmp / "bad" / "pins_v1.json"
         bad_file.parent.mkdir()
-        bad_file.write_text(json.dumps({"pins": dict(PINS, cleaner_sha256="caabce25")}))  # a prefix, not a full sha256
+        bad_file.write_text(json.dumps({"pins": dict(PINS, cleaner_sha256="9d9e5b2e")}))  # a prefix, not a full sha256
         err = io.StringIO()
         with unittest.mock.patch.object(sv, "done_record", _done_record), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
@@ -2640,7 +2678,7 @@ class DoneRecord(Base):
             self.assertEqual(_main(args), 1)  # the run: every part fails
         self.assertEqual(self.done(), [])
         self.assertFalse((self.tmp / "corpus" / "shared" / "out").exists())
-        self.assertIn("cleaner_sha256 cccccccccccc, but the run pins caabce257478",
+        self.assertIn("cleaner_sha256 cccccccccccc, but the run pins 9d9e5b2e67ad",
                       self.store.get_json(f"state/{self.parts[0]['part']}.json")["error"])
 
     @unittest.skipUnless(subprocess.run(["git", "--version"], capture_output=True).returncode == 0
@@ -2700,10 +2738,10 @@ class PinsFollowUp(Base):
     def test_a_done_marker_with_other_pins_stops_the_run_before_any_claim(self):
         self.mark_done(dict(PINS, cleaner_sha256="c" * 64))  # done under another cleaner (say v1.3, the run pins v1.4)
         with self.assertRaisesRegex(sv.StorePinsRefused, r"3 done marker\(s\) made with other pins than pins_v1.json: "
-                                    r"ind-xx-fw2.* \(cleaner_sha256 cccccccccccc, the run pins caabce257478\).*new store"):
+                                    r"ind-xx-fw2.* \(cleaner_sha256 cccccccccccc, the run pins 9d9e5b2e67ad\).*new store"):
             self.run_once(expected=PINS)
         self.mark_done({})  # a marker without pins (a rehearsal before Lab 6)
-        with self.assertRaisesRegex(sv.StorePinsRefused, "cleaner_sha256 not recorded, the run pins caabce257478; "
+        with self.assertRaisesRegex(sv.StorePinsRefused, "cleaner_sha256 not recorded, the run pins 9d9e5b2e67ad; "
                                     "dictionary_sha256 not recorded, the run pins 12940ddad79d; "
                                     "encoder_sha256 not recorded, the run pins f88045b11fb7; tokenizer_sha256 not recorded"):
             self.run_once(expected=PINS)

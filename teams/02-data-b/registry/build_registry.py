@@ -69,7 +69,7 @@ def pack_admission(packs):
     revision) and the held-packs list (admission.held_packs); tests/test_registry.py checks that both agree on the committed registry. Note limits.py (make-queue --registry) admits by status READY and
     admission.build then refuses the rest, so `active` here is the planning view, the gate is the authority. Route-ready (status READY) says the code exists; this says the data prerequisites do. Nothing is downloaded."""
     caps = {}
-    with (TEAMS / "02-data-b" / "supply" / "source_list_v1_caps_1t.csv").open(encoding="utf-8", newline="") as f:
+    with (TEAMS / "02-data-b" / "supply" / "source_list_v1_caps_10t.csv").open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
             if r.get("pack_id"):
                 caps[r["pack_id"]] = r

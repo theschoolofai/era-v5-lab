@@ -76,10 +76,10 @@ def store(tmp_path):
 
 def test_a_view_holds_exactly_the_parts_committed_when_it_was_made(tmp_path, store):
     record = fsv.freeze(store, tmp_path / "view")
-    assert record["parts"] == ["en-a--p0"] and record["catalog_sha256"] == sl.committed_catalog_sha256(store)
+    assert record["parts"] == ["en-a--p0"] and record["store_catalog_sha256"] == sl.committed_catalog_sha256(store)
     write_part(store, "en-b--p0", "en-b", seed=2)                           # the stream commits another part
-    assert sl.committed_catalog_sha256(store) != record["catalog_sha256"]   # the live store has moved on
-    assert sl.committed_catalog_sha256(tmp_path / "view") == record["catalog_sha256"]
+    assert sl.committed_catalog_sha256(store) != record["store_catalog_sha256"]   # the live store has moved on
+    assert sl.committed_catalog_sha256(tmp_path / "view") == record["store_catalog_sha256"]
     assert fsv.check(tmp_path / "view") == []
     assert len(sl.committed_manifests(tmp_path / "view", sl.is_shard_manifest)) == 2   # only en-a's two shards
 
@@ -138,7 +138,7 @@ def test_a_second_freeze_into_the_same_view_is_refused_and_leaves_the_view_as_it
     write_part(store, "en-b--p0", "en-b", seed=2)
     with pytest.raises(fsv.ViewError, match="not empty"):
         fsv.freeze(store, tmp_path / "view")
-    assert sl.committed_catalog_sha256(tmp_path / "view") == first["catalog_sha256"] and fsv.check(tmp_path / "view") == []
+    assert sl.committed_catalog_sha256(tmp_path / "view") == first["store_catalog_sha256"] and fsv.check(tmp_path / "view") == []
 
 
 def test_freeze_refuses_a_store_whose_committed_object_is_missing(tmp_path, store):
@@ -151,3 +151,87 @@ def test_the_cli_freezes_and_checks(tmp_path, store, capsys):
     assert fsv.main(["freeze", "--store", str(store), "--view", str(tmp_path / "view")]) == 0
     assert fsv.main(["check", "--view", str(tmp_path / "view")]) == 0
     assert "view OK" in capsys.readouterr().out
+
+
+# ---- the loader's pins (#1928, #1939): FROZEN.json publishes the values the loader compares --------------------------------------------
+
+def _loader_on(tmp_path, root, pins, monkeypatch):
+    """A V5_PRODUCTION=1 loader on `root`, pinned with `pins` (any of shard_list_sha256 / catalog_sha256)."""
+    from dataio.mixture.loader import MixtureLoader
+    monkeypatch.setenv("V5_PRODUCTION", "1")
+    cfg = loader_config(tmp_path, root)
+    cfg["shards"].update(pins)
+    return MixtureLoader(cfg)
+
+
+def test_freeze_records_the_loaders_own_pins_and_a_production_loader_starts_with_them(tmp_path, store, monkeypatch):
+    pytest.importorskip("torch")
+    from dataio.mixture.shards import catalog_sha256, manifest_sha256, read_shards
+    record = fsv.freeze(store, tmp_path / "view")
+    pins = record["loader_pins"]
+    shards = read_shards([str(tmp_path / "view")], TOKENIZER, EOS, "train", "full", None, dictionary_sha256=DICTIONARY)
+    assert pins == {"split": "train", "shards": 2, "shard_list_sha256": manifest_sha256(shards), "catalog_sha256": catalog_sha256(shards)}
+    assert pins["catalog_sha256"] != record["store_catalog_sha256"]          # two different values: only loader_pins are loader pins
+    loader = _loader_on(tmp_path, tmp_path / "view", {k: pins[k] for k in ("shard_list_sha256", "catalog_sha256")}, monkeypatch)
+    assert loader.manifest == pins["shard_list_sha256"] and loader.catalog == pins["catalog_sha256"]
+
+
+def test_the_store_catalog_is_not_a_loader_pin(tmp_path, store, monkeypatch):
+    """The value v1 of this tool published as catalog_sha256: a production loader pinned with it is refused at start."""
+    pytest.importorskip("torch")
+    record = fsv.freeze(store, tmp_path / "view")
+    with pytest.raises(ValueError, match="shards.catalog_sha256 pins"):
+        _loader_on(tmp_path, tmp_path / "view", {"catalog_sha256": record["store_catalog_sha256"]}, monkeypatch)
+
+
+def test_with_the_views_pins_the_live_store_is_refused_at_start_and_the_view_starts_after_another_commit(tmp_path, store, monkeypatch):
+    pytest.importorskip("torch")
+    pins = fsv.freeze(store, tmp_path / "view")["loader_pins"]
+    pin = {k: pins[k] for k in ("shard_list_sha256", "catalog_sha256")}
+    write_part(store, "en-b--p0", "en-b", seed=2)                           # the stream commits another part
+    with pytest.raises(ValueError, match="shards.shard_list_sha256 pins"):
+        _loader_on(tmp_path, store, pin, monkeypatch)
+    assert _loader_on(tmp_path, tmp_path / "view", pin, monkeypatch).manifest == pins["shard_list_sha256"]
+    assert fsv.check(tmp_path / "view") == []
+
+
+def test_without_the_trainer_environment_freeze_still_makes_the_view_and_says_how_to_get_the_pins(tmp_path, store, monkeypatch, capsys):
+    def no_loader(*a, **k):
+        raise ImportError("No module named 'torch'")
+    monkeypatch.setattr(fsv, "loader_pins", no_loader)
+    assert fsv.main(["freeze", "--store", str(store), "--view", str(tmp_path / "view")]) == 0
+    record = json.loads((tmp_path / "view" / "FROZEN.json").read_text())
+    assert record["loader_pins"] is None and "pins" in record["loader_pins_note"]
+    out = capsys.readouterr().out
+    assert "frozen_store_view.py pins --view" in out and fsv.check(tmp_path / "view") == []
+
+
+def test_the_cli_prints_the_shards_block_and_pins_matches_the_freeze(tmp_path, store, capsys):
+    pytest.importorskip("torch")
+    assert fsv.main(["freeze", "--store", str(store), "--view", str(tmp_path / "view")]) == 0
+    out = capsys.readouterr().out
+    pins = json.loads((tmp_path / "view" / "FROZEN.json").read_text())["loader_pins"]
+    assert f"shard_list_sha256: {pins['shard_list_sha256']}" in out and f"catalog_sha256: {pins['catalog_sha256']}" in out
+    assert fsv.main(["pins", "--view", str(tmp_path / "view")]) == 0
+
+
+def test_a_view_made_by_the_first_version_still_checks(tmp_path, store):
+    record = fsv.freeze(store, tmp_path / "view")
+    old = {k: v for k, v in record.items() if k not in ("store_catalog_sha256", "loader_pins", "loader_pins_note")}
+    old.update(schema="frozen-store-view-v1", catalog_sha256=record["store_catalog_sha256"])
+    (tmp_path / "view" / "FROZEN.json").write_text(json.dumps(old))
+    assert fsv.check(tmp_path / "view") == []
+
+
+def test_check_says_when_it_could_not_compare_the_loader_pins(tmp_path, store, monkeypatch, capsys):
+    """Without the trainer environment, check still runs the store-level checks but says the pins were not compared."""
+    pytest.importorskip("torch")
+    fsv.freeze(store, tmp_path / "view")                                    # pins recorded
+    def no_loader(*a, **k):
+        raise ImportError("No module named 'torch'")
+    monkeypatch.setattr(fsv, "loader_pins", no_loader)
+    notes = []
+    assert fsv.check(tmp_path / "view", notes) == [] and "loader pins not checked" in notes[0]
+    assert fsv.main(["check", "--view", str(tmp_path / "view")]) == 0
+    out = capsys.readouterr().out
+    assert "NOTE: loader pins not checked" in out and "view OK (loader pins not checked)" in out

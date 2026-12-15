@@ -93,7 +93,7 @@ def test_stage_ids_are_words_not_slash_splits():
 
 def test_stage_ceilings_read_from_the_ledger():
     c = tl.stage_ceilings(H / "TEN_T_LEDGER.md")
-    assert c["D1"] == 8.3e12 and c["D2"] == 1.5e12 and c["Total"] == 10e12
+    assert c["D1"] == 8.29e12 and c["D2"] == 1.5e12 and c["Total"] == 10e12
 
 
 def ev(i, **kw):
