@@ -6,6 +6,7 @@ loader here has MixtureLoader's composition interface (composition, tables, supp
 `RealLoaderTests` runs it on Team 6's real loader when G6_MIXTURE_CONFIG names a config.
 """
 
+import inspect
 import itertools
 import json
 import os
@@ -87,6 +88,16 @@ class CompositionRowTests(unittest.TestCase):
             stream.next("cpu")
             stream.composition_row()
         self.assertEqual(loader.hashes, [False, False])
+
+    def test_teams_6_loader_takes_the_hashes_argument(self):
+        # The stand-in's composition() matches MixtureLoader's: hashes is a parameter there, on by default (#2039), so
+        # composition_row's call does not fail on the real loader.
+        if str(mixture_source.TEAM6) not in sys.path:
+            sys.path.insert(0, str(mixture_source.TEAM6))
+        from dataio.mixture import MixtureLoader
+        parameter = inspect.signature(MixtureLoader.composition).parameters.get("hashes")
+        self.assertIsNotNone(parameter)
+        self.assertIs(parameter.default, True)
 
     def test_data_tokens_seen_grows_by_each_batch(self):
         stream = mixture_source.MixtureStream(CompositionLoader(2, 8), 2, 8)
