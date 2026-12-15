@@ -20,8 +20,8 @@ The main-run column says what changes and who decides it.
 | `--runtime` | Harness runtime contract | `configs/runtime.yaml` | Same file, once approved | Open (follows `--config`) |
 | `--resolution` | Baseline overrides | `./inputs/resolution.yaml` (staged by TSAI) | A reviewed resolution file | Open, Team 5 lead |
 | `--tokenizer-release` | Pinned tokenizer hash and byte policy | `frozen-p1536` | The final dictionary (1,287,967 ids, #1510) | **Gap 1 below:** no release on main names the dictionary's tokenizer |
-| `--tokenizer` | Tokenizer file | `tokenizer_p1536.json` (sha256 `e6b93a93…`) | The dictionary's `tokenizer.json` (#1510 export) | Open: needs the published file and its hash (Teams 2 and 3) |
-| `--byte-table` | Byte table | `teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz` | The dictionary's plain byte table folder (#1510), which also needs `--duplicate-rows` (#1867, merged) | Open: needs the published folder; `--duplicate-rows` is Gap 2 |
+| `--tokenizer` | Tokenizer file | `tokenizer_p1536.json` (sha256 `e6b93a93…`) | The dictionary's `tokenizer.json` (#1510 export) | Open: needs the file #1510 (Team 4, open) exports, and its hash |
+| `--byte-table` | Byte table | `teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz` | The dictionary's plain byte table folder (#1510), which also needs `--duplicate-rows` (#1867, merged) | Open: needs the folder #1510 exports; `--duplicate-rows` is Gap 2 |
 | `--train-data` | Training JSONL | `./inputs/train.jsonl` (sample-v0 text) | Team 6's mixture loader (`--mixture-config`) instead | Gap 2 |
 | `--heldout-data` | Held-out text scored at each evaluation | `./inputs/heldout_v1.jsonl` (1,059 documents, 15 slices, sha256 `21c6e4b2…`) | heldout_v1, unless Data A names a newer set | Open, Data A |
 | `--heldout-sources` | Per-document source and slice sidecar | `./inputs/heldout_v1_sources.jsonl` | Same set's sidecar | Open, Data A |
@@ -39,7 +39,7 @@ These trainer options exist on main or in open PRs, but `mainrun.sbatch` on main
 
 | Option | Where | Why the main run may need it |
 |---|---|---|
-| *(Gap 1)* a tokenizer release for the final dictionary | `week2/artifacts.py` `TOKENIZER_RELEASES` (v0, frozen-c3, frozen-p1536) | The trainer refuses any tokenizer whose sha256 is not the selected release's ("Tokenizer identity mismatch"). #1867's end-to-end test patches this pin for its stand-in file, so no real dictionary run has passed the check. Team 5 adds the entry once Teams 2 and 3 publish the file's hash, and says whether it normalizes text (`NORMALIZING_TOKENIZER_SHAS`) |
+| *(Gap 1)* a tokenizer release for the final dictionary | `week2/artifacts.py` `TOKENIZER_RELEASES` (v0, frozen-c3, frozen-p1536) | The trainer refuses any tokenizer whose sha256 is not the selected release's ("Tokenizer identity mismatch"). #1867's end-to-end test patches this pin for its stand-in file, so no real dictionary run has passed the check. Team 5 adds the entry once Team 4 publishes the hash of the `tokenizer.json` that #1510 exports, and says whether it normalizes text (`NORMALIZING_TOKENIZER_SHAS`) |
 | *(Gap 2)* `--mixture-config`, `--leak-check`, `--duplicate-rows` | trainer on main | Team 6's mixture loader instead of one JSONL; #1866 (open) allows them and makes `--train-data` optional |
 | `--exposure-budget`, `--paid-launch` | trainer on main (V5-PK-004) | A paid run refuses to start without an exposure budget |
 | `--heldout-shards` | #2093 (open) | Scores the held-out set as the dictionary encoder's shards when the vocabulary is above 131,072 (#2047) |
@@ -47,7 +47,7 @@ These trainer options exist on main or in open PRs, but `mainrun.sbatch` on main
 
 ## Next steps
 
-1. Collect each open value from its owner (above) and record it here, linked to the decision. Ask Teams 2 and 3 for the dictionary `tokenizer.json` hash (Gap 1).
+1. Collect each open value from its owner (above) and record it here, linked to the decision. Ask Team 4 for the dictionary `tokenizer.json` hash (Gap 1, #1510).
 2. List which gap options the main run needs, and ask Team 7 to add them to the allowlist (with #1866).
 3. Check every value against the trainer on main (each path exists, its hash matches, the config passes `validate`).
 4. Commit the reviewed `mainrun.args` for the Team 5 lead's review, and record the D1 answer on Team 7's checklist.
