@@ -422,7 +422,8 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
         below_file.write_text("".join(json.dumps(b, ensure_ascii=False) + "\n" for b in below), encoding="utf-8")
         record["below_gate_file"] = {"name": below_file.name, "rows": len(below), "sha256": sha256_file(below_file)}
     if keys_file:
-        record["prompt_keys_file"] = {"name": keys_file.name, "rows": keys_rows, "sha256": sha256_file(keys_file)}
+        record["prompt_keys_file"] = {"name": keys_file.name, "rows": keys_rows, "sha256": sha256_file(keys_file),
+                                      "rule_sha256": {n: sha256_file(HERE / n) for n in ("prompt_dedup.py", "source_index.py")}}
     if docs_file:
         record["below_gate_docs_file"] = {"name": docs_file.name, "rows": docs_rows, "sha256": sha256_file(docs_file)}
     (out_dir / f"{set_id}.record.json").write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n",

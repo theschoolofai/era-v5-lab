@@ -792,7 +792,8 @@ def test_prompt_keys_are_written_before_the_clean_rows_are_deleted(tmp_path, toy
     assert lines[0] == {"id": "k/0", "key": want} and lines[3] == {"id": "k/4", "key": want}
     assert lines[1] == {"id": "k/1", "skip": "tool_list"} and lines[2] == {"id": "k/2", "skip": "multi_user_turn"}
     assert rec["checks"]["prompt_keys_complete"] and rec["prompt_keys_file"] == {
-        "name": "k.prompt_keys.jsonl", "rows": 4, "sha256": run.sha256_file(keys_path)}
+        "name": "k.prompt_keys.jsonl", "rows": 4, "sha256": run.sha256_file(keys_path),
+        "rule_sha256": {"prompt_dedup.py": run.sha256_file(HERE / "prompt_dedup.py"), "source_index.py": run.sha256_file(HERE / "source_index.py")}}
     assert "capital" not in keys_path.read_text(encoding="utf-8")                                     # no text
 
 
@@ -852,6 +853,10 @@ def test_the_pipeline_joins_the_prompt_key_files_and_refuses_parts_without_them(
     pl.merge_prompt_keys("toy", tasks, parts, merged)
     joined = [json.loads(x)["id"] for x in (pl.records / "toy.prompt_keys.jsonl").read_text().splitlines()]
     assert joined == ["s/00", "s/01", "s/10", "s/11"] and merged["prompt_keys_file"]["rows"] == 4
+    other = json.loads(json.dumps(parts))
+    other[1]["prompt_keys_file"]["rule_sha256"]["source_index.py"] = "0" * 64   # a part keyed with another rule is refused
+    with pytest.raises(run.RunError, match="different versions"):
+        pl.merge_prompt_keys("toy", tasks, other, dict(merged))
     (out / "toy.p0.prompt_keys.jsonl").write_text("tampered\n")           # a part file that changed is refused
     with pytest.raises(run.RunError):
         pl.merge_prompt_keys("toy", tasks, parts, merged)

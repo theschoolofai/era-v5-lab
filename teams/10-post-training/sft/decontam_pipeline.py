@@ -302,7 +302,11 @@ class Pipeline:
                 rows += r["prompt_keys_file"]["rows"]
         if rows != rec["rows_kept"]:
             raise dr.RunError(f"{s}: {rows} prompt keys for {rec['rows_kept']} kept rows")
-        rec["prompt_keys_file"] = {"name": out.name, "rows": rows, "sha256": dr.sha256_file(out)}
+        rules = {json.dumps(r["prompt_keys_file"]["rule_sha256"], sort_keys=True) for r in recs}
+        if len(rules) != 1:
+            raise dr.RunError(f"{s}: the parts made their prompt keys with different versions of prompt_dedup.py or source_index.py")
+        rec["prompt_keys_file"] = {"name": out.name, "rows": rows, "sha256": dr.sha256_file(out),
+                                   "rule_sha256": recs[0]["prompt_keys_file"]["rule_sha256"]}
 
     def merge_set(self, s):
         us, ts = self.set_units(s), [t for t in self.tasks if t["set"] == s]
