@@ -29,7 +29,10 @@ Scorers (``--scorer``):
                         probe(model)          the probe loss export_safetensors compares with the saved bits
                         score(model, device)  a list of record fields per task and metric (task, metric, value, ...);
                                               it may also set format, dtype, seed, harness and hardware
+                        bind(facts, run_dir)  optional; called before check() with this script's facts of the commit
+                                              (pointer_path, model_revision, manifest, ...) and the resolved run folder
                       lm_eval_lab:team5 is eval-mini on a Team 5 LanguageModel (lm_eval_lab.py).
+                      val_bpb_lab:team5 is bits per byte on validation shards at any vocabulary (val_bpb_lab.py, #2057).
 
     python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <remote_root>/<run_id> --step 100 \\
         --device cuda --scorer lm_eval_lab:team5 --model-config <arm.yaml> --tokenizer <tokenizer.json> \\
@@ -418,6 +421,9 @@ def main(argv=None) -> int:
         print(f"checkpoint: {facts['model']} step {facts['checkpoint']['step']} branch {facts['checkpoint']['branch']} "
               f"epoch {facts['checkpoint']['epoch']} ({pointer['path']})")
         print(f"model_revision (sha256 of MANIFEST.json): {facts['model_revision']}")
+    bind = getattr(scorer, "bind", None)   # optional: a scorer that needs the commit itself, not only its MANIFEST.json
+    if bind is not None:
+        bind(facts, run_dir)
     scorer.check(facts["manifest"])
 
     t_export = time.perf_counter()
