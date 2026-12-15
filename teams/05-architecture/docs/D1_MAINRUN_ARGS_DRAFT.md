@@ -16,7 +16,7 @@ The main-run column says what changes and who decides it.
 
 | Option | What it sets | Dry run 2 | Main run | Status |
 |---|---|---|---|---|
-| `--config` | Model and training config | `configs/arms/dryrun2.yaml` (T2, 8 layers, width 512, context 2,048) | The main-run config: model size, context length, precision and output head, plus `approval.status: agreed`, a reference and `evaluation.approved` | **Open, TSAI.** `configs/config_v1.yaml` on main leaves `model.n_layer`, `d_model`, `n_head`, `d_ff`, `data.seq_len`, `precision` and the head empty; TSAI decides the size at Gate 4, once the corpus-v1 token count is known (`docs/model_size_working.md`). `configs/runtime.yaml`: `status: pending`, `approved: false` |
+| `--config` | Model and training config | `configs/arms/dryrun2.yaml` (T2, 8 layers, width 512, context 2,048) | The main-run config: model size, context length, precision and output head, plus `approval.status: agreed`, a reference and `evaluation.approved` | **Open, TSAI.** `configs/config_v1.yaml` on main leaves `model.n_layer`, `d_model`, `n_head`, `d_ff`, `data.seq_len`, `precision` and the head empty; TSAI decides the size at Gate 4, once the corpus-v1 token count is known (`docs/model_size_working.md`). `configs/runtime.yaml`: `status: pending`, `approved: false`. **The config must also set `run.head_chunk`** (a number of positions, or `auto`, #2077) once the vocabulary is the dictionary's: dry run 2's arm leaves it out, and the head then needs about 84 GB for one 2,048-position microbatch at 1,287,967 ids. `validate()` on main does not yet catch this (#2118) |
 | `--runtime` | Harness runtime contract | `configs/runtime.yaml` | Same file, once approved | Open (follows `--config`) |
 | `--resolution` | Baseline overrides | `./inputs/resolution.yaml` (staged by TSAI) | A reviewed resolution file | Open: no main-run resolution file on main; follows the config |
 | `--tokenizer-release` | Pinned tokenizer hash and byte policy | `frozen-p1536` | The final dictionary (1,287,967 ids, #1510) | **Gap 1 below:** no release on main names the dictionary's tokenizer |
@@ -44,6 +44,7 @@ These trainer options exist on main or in open PRs, but `mainrun.sbatch` on main
 | `--exposure-budget`, `--paid-launch` | trainer on main (V5-PK-004) | A paid run refuses to start without an exposure budget |
 | `--heldout-shards` | #2093 (open) | Scores the held-out set as the dictionary encoder's shards when the vocabulary is above 131,072 (#2047) |
 | `model.moe.dispatch: per_expert` | config value, #2105 (open) | Not an option: it would sit in the config the run uses |
+| `run.head_chunk` | config value; check in #2118 (open) | Not an option, but required above 131,072 ids: unset, the KAS head scores a whole microbatch at once (about 84 GB at 2,048 positions). It cannot be combined with MTP or TST (#1919), so MTP at the dictionary size is TSAI's call |
 
 ## Next steps
 
