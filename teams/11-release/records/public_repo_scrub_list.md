@@ -1,9 +1,9 @@
 # Scrub list of the public repository
 
-**Date:** 14 Dec 2026
+**Date:** 15 Dec 2026
 **Owner of this file:** Release
 
-`public_repo.py --scrub` wrote this list from main `83af1b61`. Run it again for the current list.
+`public_repo.py --scrub` wrote this list from main `2cc9ca14`. Run it again for the current list.
 
 ## What to clean, and how
 
@@ -38,18 +38,18 @@ file. The rule:
 | Team folder | Hardware names | Names of people | Machine names | Account ids or ARNs | IST time stamps | Home folder names | Run results | Held back, TSAI decides |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `01-data-a` | 1 | 78 | 4 | 0 | 5 | 0 | 191 | 0 |
-| `02-data-b` | 6 | 60 | 0 | 0 | 10 | 0 | 0 | 0 |
+| `02-data-b` | 6 | 65 | 0 | 0 | 10 | 0 | 0 | 0 |
 | `03-tokenizer` | 4 | 11 | 2 | 0 | 0 | 0 | 39 | 0 |
-| `04-ke2` | 0 | 0 | 0 | 0 | 0 | 0 | 35 | 53 |
-| `05-architecture` | 0 | 0 | 0 | 0 | 0 | 0 | 5 | 119 |
-| `06-performance` | 5 | 4 | 1 | 0 | 1 | 0 | 0 | 23 |
+| `04-ke2` | 0 | 0 | 0 | 0 | 0 | 0 | 35 | 54 |
+| `05-architecture` | 0 | 0 | 0 | 0 | 0 | 0 | 5 | 124 |
+| `06-performance` | 5 | 4 | 1 | 0 | 1 | 0 | 0 | 25 |
 | `07-infrastructure` | 0 | 12 | 9 | 1 | 0 | 0 | 1 | 0 |
 | `08-monitoring` | 6 | 15 | 3 | 0 | 3 | 0 | 3 | 0 |
 | `09-evaluation` | 0 | 0 | 0 | 0 | 0 | 0 | 57 | 1 |
 | `10-post-training` | 11 | 69 | 1 | 0 | 5 | 0 | 80 | 14 |
 | `11-release` | 0 | 7 | 1 | 0 | 2 | 0 | 0 | 0 |
 | `12-quantization` | 3 | 0 | 0 | 0 | 0 | 1 | 2 | 7 |
-| **All** | 36 | 256 | 21 | 1 | 26 | 1 | 413 | 217 |
+| **All** | 36 | 261 | 21 | 1 | 26 | 1 | 413 | 225 |
 
 Each count is a number of files. The line in the lists below is the first one found, so check the whole file.
 Held-back files wait for TSAI's decision, not for a clean-up, so they are only counted here.
@@ -141,7 +141,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `spec_v1_3/tests/test_medicine_english.py` | a person's name | 77 |
 | `spec_v1_3/tests/test_medicine_sci.py` | a person's name | 144 |
 | `spec_v1_4/clean.py` | a person's name | 2681 |
-| `spec_v1_5/clean.py` | a person's name | 2682 |
+| `spec_v1_5/clean.py` | a person's name | 2694 |
 | `supply/README.md` | a person's name | 46 |
 | `tests/harmtest/test_medicine_conflicts.py` | a person's name | 143 |
 | `tests/harmtest/test_medicine_extract.py` | a person's name | 115 |
@@ -210,6 +210,11 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `mix/ke2_names_misspell_hi_sa_mr_v1.md` | a person's name | 7 |
 | `mix/ke2_names_ta_v1.csv` | a person's name | 180 |
 | `mix/ke2_names_ta_v1.md` | a person's name | 3 |
+| `mix/ke2_names_te.ipynb` | a person's name | 6 |
+| `mix/ke2_names_te_finalize.py` | a person's name | 41 |
+| `mix/ke2_names_te_raw_20261128.csv` | a person's name | 478 |
+| `mix/ke2_names_te_v1.csv` | a person's name | 437 |
+| `mix/ke2_names_te_v1.md` | a person's name | 3 |
 | `mix/ke2_validate.py` | a person's name | 21 |
 | `mix/telugu-tokenizer-experiments/README.md` | a hardware name | 5 |
 | `mix/telugu-tokenizer-experiments/exp1/04_train_frozen_hybrid_100m_two_gpus.ipynb` | a hardware name | 8 |
@@ -276,7 +281,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `adr/0004-cost-model-and-alerting.md` | a machine name | 16 |
 | `adr/README.md` | a person's name | 8 |
 | `backup/test_s3_backup_policy.py` | an account id or ARN, a fake account, stays out | 248 |
-| `ckpt/ckpt.py` | a person's name | 104 |
+| `ckpt/ckpt.py` | a person's name | 107 |
 | `health/README.md` | a machine name | 173 |
 | `health/allreduce_test.py` | a person's name | 14 |
 | `health/health_check.py` | a person's name | 148 |
@@ -285,9 +290,9 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 | `health/thresholds.yaml` | a machine name | 3 |
 | `health/thresholds.yaml` | a person's name | 21 |
 | `launch/cluster.env.example` | a machine name | 4 |
-| `metrics/README.md` | a machine name | 83 |
+| `metrics/README.md` | a machine name | 84 |
 | `metrics/prices.yaml` | a machine name | 8 |
-| `queue/README.md` | a machine name | 105 |
+| `queue/README.md` | a machine name | 110 |
 | `slurm/nodes.cloud.conf` | a machine name | 12 |
 | `slurm/setup_accounts.sh` | a person's name | 8 |
 | `slurm/slurm.conf` | a person's name | 39 |
@@ -435,7 +440,7 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 
 | File | What to clean | Line |
 |---|---|---:|
-| `ollama/README.md` | a hardware name | 242 |
-| `quantize/parts/README.md` | a hardware name | 75 |
-| `quantize/parts/results/kl_olmoe.json` | a hardware name | 2 |
+| `ollama/README.md` | a hardware name | by hand |
+| `quantize/parts/README.md` | a hardware name | by hand |
+| `quantize/parts/results/kl_olmoe.json` | a hardware name | by hand |
 | `scripts/test_chain_gpu.py` | a home folder name | 25 |

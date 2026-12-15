@@ -15,16 +15,16 @@ The public repository is built from the lab repository, `era-v5-lab`, branch `ma
 
 ## What is taken and what is left out
 
-The counts are from main `83af1b61`.
+The counts are from main `2cc9ca14`.
 
 | Group | Files | Where the reason is |
 |---|---:|---|
-| Taken: the paths in `layout.json` | 4,018 | What each team folder becomes, below |
+| Taken: the paths in `layout.json` | 4,058 | What each team folder becomes, below |
 | Left out: a hardware name | 36 | `left_out` in `layout.json`, and What stays out for now, below |
-| Left out: held back until TSAI decides | 217 | The same |
+| Left out: held back until TSAI decides | 225 | The same |
 | Left out: a person's name | 35 | The same |
 | Left out: not needed, as the owner team says | 61 | The same |
-| Not on the take list | the rest of the 11,358 files in `teams/` | They stay in the lab repository |
+| Not on the take list | the rest of the 11,490 files in `teams/` | They stay in the lab repository |
 
 The paths outside `teams/` stay in the lab repository:
 
@@ -69,7 +69,7 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 | Rule | What the checker looks for | Files left out | They come back when |
 |---|---|---|---|
 | No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 36 | The owner team writes the hardware type only |
-| The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 98 | TSAI decides |
+| The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 101 | TSAI decides |
 
 The checker also finds a short GPU name without a word such as GPU next to it. 14 files use the same short word for a test or a task. `layout.json` lists them under `short_words`, and the checker still looks for every other hardware name in them.
 
@@ -147,11 +147,11 @@ The scrub list, `teams/11-release/records/public_repo_scrub_list.md`, names each
 
 The first three pass in full on main, so they need files that stay out. They join the smoke tests when those files come in.
 
-On main `83af1b61`, 165 kept Python files import a module that stays out:
+On main `2cc9ca14`, 167 kept Python files import a module that stays out:
 
 | Team folder | Files |
 |---|---:|
-| `10-post-training` | 107 |
+| `10-post-training` | 109 |
 | `06-performance` | 31 |
 | `09-evaluation` | 8 |
 | `02-data-b` | 4 |
@@ -177,4 +177,6 @@ On 11 Dec 2026, KE2 answered for five more files ([comment on #1700](https://git
 
 On 12 Dec 2026, two new tests use held-back code, so they are held back until TSAI decides. Performance's `correctness/test_head_sampled_sparse_ignore.py` ([#1840](https://github.com/theschoolofai/era-v5-lab/pull/1840)) uses the parts of the head. Architecture's `tests/test_week2_exposure_async_failure.py` ([#1831](https://github.com/theschoolofai/era-v5-lab/pull/1831)) imports two held-back tests, as in Architecture's answer on #1794. So 193 files were held back on 12 Dec 2026.
 
-On 14 Dec 2026, 24 more files are held back until TSAI decides. Architecture asked for 21 of its tests ([comment on #1822](https://github.com/theschoolofai/era-v5-lab/pull/1822#issuecomment-7693653678)). 20 of them import held-back code, such as `train_week2` or `week2.model`, and `tests/test_head_mode_vocab_limit.py` names the head. KE2's `correctness/test_head_sampled_candidate_reuse.py` in Performance's folder ([#1841](https://github.com/theschoolofai/era-v5-lab/pull/1841)) uses the parts of the head ([comment on #1822](https://github.com/theschoolofai/era-v5-lab/pull/1822#issuecomment-7688680439)). Quantization's `scripts/kas_dense_head.py` and `scripts/test_kas_dense_head.py` ([#1890](https://github.com/theschoolofai/era-v5-lab/pull/1890)) have the name of the head in their paths. So 217 files are held back in all.
+On 14 Dec 2026, 24 more files are held back until TSAI decides. Architecture asked for 21 of its tests ([comment on #1822](https://github.com/theschoolofai/era-v5-lab/pull/1822#issuecomment-7693653678)). 20 of them import held-back code, such as `train_week2` or `week2.model`, and `tests/test_head_mode_vocab_limit.py` names the head. KE2's `correctness/test_head_sampled_candidate_reuse.py` in Performance's folder ([#1841](https://github.com/theschoolofai/era-v5-lab/pull/1841)) uses the parts of the head ([comment on #1822](https://github.com/theschoolofai/era-v5-lab/pull/1822#issuecomment-7688680439)). Quantization's `scripts/kas_dense_head.py` and `scripts/test_kas_dense_head.py` ([#1890](https://github.com/theschoolofai/era-v5-lab/pull/1890)) have the name of the head in their paths. So 217 files were held back on 14 Dec 2026.
+
+On 15 Dec 2026, eight more files are held back until TSAI decides. KE2's `tests/test_kas_every_id.py` ([#1998](https://github.com/theschoolofai/era-v5-lab/pull/1998)) has the name of the head in its path, and KE2 held it back itself. Performance held back the two new tests of [#1899](https://github.com/theschoolofai/era-v5-lab/pull/1899) itself, as #1799 does. Five new Architecture tests import `train_week2`, so they follow Architecture's rule ([comment on #1822](https://github.com/theschoolofai/era-v5-lab/pull/1822#issuecomment-7693653678)). They are `test_week2_dictionary_table_inputs.py`, `test_week2_final_checkpoint_watchdog.py`, `test_week2_metrics_flush_time.py`, `test_week2_time_cap_hold.py` and `test_week2_validation_start_token.py`. So 225 files are held back in all.
