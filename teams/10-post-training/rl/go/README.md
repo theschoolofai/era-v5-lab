@@ -16,7 +16,7 @@ Needs: Python 3.10 or later with `pytest`, and `go` (1.23 or later) on `PATH`. `
 
 ```bash
 python teams/10-post-training/rl/go/go_verifier.py --check-task teams/10-post-training/rl/go/tasks/<task_id> [--sandbox docker]
-python teams/10-post-training/rl/go/go_verifier.py --reward teams/10-post-training/rl/go/tasks/<task_id> completion.txt [--sandbox docker]
+python teams/10-post-training/rl/go/go_verifier.py --reward teams/10-post-training/rl/go/tasks/<task_id> completion.txt [--sandbox process]   # docker by default: a completion is untrusted
 python -m pytest teams/10-post-training/rl/go/test_go_verifier.py -q -p no:cacheprovider
 ```
 

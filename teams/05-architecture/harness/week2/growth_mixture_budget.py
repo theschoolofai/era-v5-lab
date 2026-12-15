@@ -49,7 +49,8 @@ def checked_mixture_stream(config_path, batch_size, seq_len, leak_check, heldout
     summary = json.loads(Path(leak_check).read_text(encoding="utf8"))
     stream = mixture_stream(config_path, batch_size, seq_len)
     from .mixture_source import check_leak_summary
-    problems = check_leak_summary(summary, stream.shards(), stream.shard_manifest(), heldout_sha256=heldout_hash)
+    problems = check_leak_summary(summary, stream.shards(), stream.shard_manifest(), heldout_sha256=heldout_hash,
+                                  dictionary_sha256=stream.dictionary_sha256())
     if problems:
         raise ValueError("--leak-check: " + "; ".join(problems))
     return stream

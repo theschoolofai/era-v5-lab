@@ -122,6 +122,10 @@ HIGH alerts, all areas:
 - **Live alerts:** `metrics/watch.py` recomputes the catalog every 30 s from the events and, when a metric reaches
   a new severity, writes `alert.fired` and posts to `V5_ALERT_WEBHOOK`. HIGH sets `page: true`. In the simulation
   it runs during all drills, and the drill-caused HIGH alerts must fire (drill `live_alerts`).
+- **When an alert fires again:** an alert fires on a new severity, or, for a count (`unit: count`,
+  `direction: above`), on a count above the highest count already raised: a second hold, NaN trip or drained node
+  is a new incident. A restarted watcher reads back the `alert.fired` events it already wrote, so it sends no past
+  alarm again.
 - **Every alert says what to do:** the payload carries `why`, `action`, `respond` (how fast), `who`, and
   `explain` (`python metrics/explain.py <id>`). `metrics/explain.py` explains any exit code, cause, alert id,
   drain reason or Slurm reason; `support/tests/test_monitoring.py` fails if the code can report something without an

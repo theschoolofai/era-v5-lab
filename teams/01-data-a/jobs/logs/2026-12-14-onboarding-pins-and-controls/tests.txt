@@ -1,0 +1,34 @@
+# Python 3.13.18, pytest 9.1.1, jsonschema 4.26.0 (the folder's requirements.txt asks for it), a local machine, CPU.
+# From teams/01-data-a, on this change, the whole onboarding folder
+python3 -B -m pytest -p no:cacheprovider onboarding/tests -q -rfE
+
+...................................................................... [  9%]
+........................................................................ [ 19%]
+........................................................................ [ 29%]
+........................................................................ [ 39%]
+........................................................................ [ 49%]
+........................................................................ [ 59%]
+........................................................................ [ 69%]
+........................................................................ [ 79%]
+...................................................... [ 86%]
+................................................. [ 93%]
+..............................................                           [100%]
+723 passed, 43 subtests passed in 81.99s (0:01:21)
+real 82.27
+user 51.41
+sys 11.83
+
+# Second part: clean virtual environments, one per row of the table in README.md (a local machine, CPU, Python 3.13.18, pytest 9.2.0)
+# Each: python3.13 -m venv v; v/bin/pip install -q -r onboarding/requirements.txt pytest [ftfy==6.3.1]; then, from teams/01-data-a:
+python -B -m pytest -q -p no:cacheprovider -rfE onboarding/tests
+
+## (1) onboarding/requirements.txt as it was, plus pytest
+40 failed, 665 passed, 18 errors, 41 subtests passed in 47.14s
+# every failure and error is a ModuleNotFoundError: 'ftfy' (spec_v1_1/clean.py:1963), 'tree_sitter_language_pack' (spec_v1_1/clean.py:13449)
+
+## (2) the same plus ftfy==6.3.1
+24 failed, 695 passed, 4 errors, 43 subtests passed in 48.86s
+# the rest: 'tree_sitter_language_pack' (24 failed); 'tokenizers' (4 errors, test_synthetic_handoff.py, via sample_special.py:326)
+
+## (3) onboarding/requirements.txt with ftfy==6.3.1, tree-sitter==0.26.0, tree-sitter-language-pack==1.22.1, tokenizers==0.23.3, plus pytest
+723 passed, 43 subtests passed in 66.52s (0:01:06)

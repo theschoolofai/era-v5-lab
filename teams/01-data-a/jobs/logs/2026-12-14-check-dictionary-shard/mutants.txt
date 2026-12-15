@@ -1,0 +1,27 @@
+$ teams/01-data-a/jobs/logs/2026-12-14-check-dictionary-shard/scripts/mutants.sh <empty copy folder>
+no mutant: 54 passed in 4.56s
+the manifest's tokenizer_sha256 row always passes: killed (3 failed, 51 passed in 4.21s)
+the manifest's eos_token_id row always passes: killed (2 failed, 52 passed in 4.31s)
+INDIC3_SHA256 with its last character changed: killed (1 failed, 53 passed in 4.17s)
+a .bin with no header: its header row passes: killed (1 failed, 53 passed in 4.20s)
+no tokens: the id row passes: killed (2 failed, 52 passed in 4.20s)
+an index that does not line up: the EOS row passes: killed (3 failed, 51 passed in 4.18s)
+an index that does not line up: the special-id row passes: killed (2 failed, 52 passed in 4.13s)
+one shard: the exit code counts PASS rows: killed (1 failed, 53 passed in 4.13s)
+folder: the exit code counts PASS rows: killed (1 failed, 53 passed in 4.10s)
+folder: no shards_summary.json counted as PASS: killed (1 failed, 53 passed in 4.11s)
+a mismatch printed as its first 16 characters: killed (3 failed, 51 passed in 4.21s)
+
+$ teams/01-data-a/jobs/logs/2026-12-14-check-dictionary-shard/scripts/mutants.sh <empty copy folder> 3693a56f
+no mutant: 39 passed in 3.64s
+the manifest's tokenizer_sha256 row always passes: SURVIVED (39 passed in 3.57s)
+the manifest's eos_token_id row always passes: SURVIVED (39 passed in 3.55s)
+INDIC3_SHA256 with its last character changed: SURVIVED (39 passed in 3.33s)
+a .bin with no header: its header row passes: SURVIVED (39 passed in 3.32s)
+no tokens: the id row passes: SURVIVED (39 passed in 3.34s)
+an index that does not line up: the EOS row passes: SURVIVED (39 passed in 3.40s)
+an index that does not line up: the special-id row passes: SURVIVED (39 passed in 3.69s)
+one shard: the exit code counts PASS rows: SURVIVED (39 passed in 3.34s)
+folder: the exit code counts PASS rows: SURVIVED (39 passed in 3.39s)
+folder: no shards_summary.json counted as PASS: SURVIVED (39 passed in 3.39s)
+a mismatch printed as its first 16 characters: SURVIVED (39 passed in 3.38s)

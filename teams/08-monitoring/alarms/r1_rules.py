@@ -45,18 +45,22 @@ Watcher
     next read), runs the rows through `alarms.AlarmMonitor` (loss spike, NaN or Inf, tokens/s drop, ...) and then
     the two clock rules. The trainer writes expert_load only every --expert-load-every steps, so moe_routing counts
     snapshots (#2062): the gap between snapshots is --moe-gap, or else the step gap between the first two rows that
-    carry expert_load, and the patience is --moe-patience-steps (default 1,000, the rule's 1,000 steps) turned into
-    snapshots at that gap (20 at a gap of 50). --bound and --indic-* reach AlarmMonitor as in `alarms.py --jsonl`. Each alarm is printed as one JSON line in the shape `alarms.py` prints, so
+    carry expert_load (kept in --state), and the patience is --moe-patience-steps (default 1,000, the rule's 1,000
+    steps) turned into snapshots at that gap (20 at a gap of 50). --bound and --indic-* reach AlarmMonitor as in
+    `alarms.py --jsonl`, and a monitor rebuilt from --state keeps them. Each alarm is printed as one JSON line in the shape `alarms.py` prints, so
     `clickhouse/load_run_events.py --alarms` loads it as it is, and is passed to `notify.Router`.
 
 Usage:
     python -I r1_rules.py --metrics run/metrics.jsonl --events $V5_EVENTS_DIR --run-id <run> --dry-run
     python -I r1_rules.py --metrics run/metrics.jsonl --events $V5_EVENTS_DIR --run-id <run> > alarms.jsonl
     python -I r1_rules.py --metrics run/metrics.jsonl --once --dry-run   (one read and one check, then exit)
+    python -I r1_rules.py --run-dir $V5_OUT_ROOT/<run> --state $V5_OUT_ROOT/<run>/r1_state.json --run-id <run>
+        (main run: one metrics.jsonl per attempt, <job>.<restart>/train/; follows the newest attempt)
     python -I r1_rules.py --parts <store>/state --events $V5_EVENTS_DIR --expect-workers w0,w1 --dry-run   (data run)
 """
 from __future__ import annotations
 
+import hashlib
 import argparse
 from datetime import datetime, timezone
 import glob
@@ -83,6 +87,7 @@ STALL_S = 600.0
 LOST_S = 300.0
 INTERVAL_S = 60.0
 BEACON_S = 60.0
+STATE_SCHEMA = "v5-r1-watch/1"
 NODE_ENV = ("NODE_RANK", "GROUP_RANK", "SLURM_NODEID")
 
 
@@ -416,6 +421,92 @@ class JsonlTail:
         return out
 
 
+def attempt_key(name):
+    """'<job>.<restart>' (the main run's per-attempt folder name) -> (job, restart) as numbers, else None."""
+    job, dot, restart = str(name).partition(".")
+    if dot and job.isdigit() and restart.isdigit():
+        return int(job), int(restart)
+    return None
+
+
+KEEP_STEPS = 10_000     # fingerprints kept per run: far more than a restore goes back (one checkpoint interval)
+
+
+def fingerprint(rec):
+    return hashlib.blake2b(json.dumps(rec, sort_keys=True).encode("utf-8"), digest_size=8).hexdigest()
+
+
+class RunDirTail:
+    """Metrics rows of a run that writes a new metrics.jsonl on every attempt: <run_dir>/<job>.<restart>/train/.
+
+    Follows the newest attempt that has a metrics.jsonl (by job, then restart, as numbers). A restored attempt trains
+    the steps after its checkpoint again, so a step number already read is not a reason to skip a row: those rows are
+    new training and go to the rules (TSAI's review of #1957). Only exact copies are skipped: at the start of a newly
+    followed file, a row identical to one already read at that step (Team 07's drill files copy the rows up to the
+    restore step). The first row that is not such a copy ends the copies for that file. A short fingerprint of each
+    row read is kept for the last KEEP_STEPS steps and saved with --state, so a new watcher also knows the copies.
+    A copy older than that is checked again: an alarm may repeat, none is missed.
+    """
+
+    def __init__(self, run_dir, last_step=None):
+        self.run_dir = Path(run_dir)
+        self.last_step = last_step
+        self.attempt = None
+        self._tail = None
+        self._copying = False      # at the start of a newly followed file, until the first row that is not a copy
+        self._seen = {}            # step -> fingerprints of the rows read at that step
+
+    def _newest(self):
+        best = None
+        if not self.run_dir.is_dir():
+            return None
+        for d in self.run_dir.iterdir():
+            key = attempt_key(d.name)
+            if key and (d / "train" / "metrics.jsonl").is_file() and (best is None or key > best[0]):
+                best = (key, d)
+        return best[1] if best else None
+
+    def _take(self, rows, out):
+        for rec in rows:
+            step = _step(rec.get("step"))
+            mark = fingerprint(rec)
+            if self._copying:
+                if step is not None and mark in self._seen.get(step, ()):
+                    continue                    # an exact copy of a row the rules already had
+                self._copying = False
+            out.append(rec)
+            if step is not None:
+                self._seen.setdefault(step, set()).add(mark)
+                if self.last_step is None or step > self.last_step:
+                    self.last_step = step
+                if len(self._seen) > KEEP_STEPS + KEEP_STEPS // 10:
+                    oldest = self.last_step - KEEP_STEPS
+                    self._seen = {s: m for s, m in self._seen.items() if s > oldest}
+
+    def seen_dict(self):
+        return {str(s): sorted(m) for s, m in self._seen.items()}
+
+    def load_seen(self, seen):
+        self._seen = {}
+        for s, marks in (seen or {}).items():
+            step = _step(s)
+            if step is not None and isinstance(marks, list):
+                self._seen[step] = {str(m) for m in marks}
+
+    def read(self):
+        out = []
+        newest = self._newest()
+        if newest is not None and newest.name != self.attempt:
+            if self._tail is not None:
+                self._take(self._tail.read(), out)     # the old attempt's last whole lines first
+            self.attempt = newest.name
+            self._tail = JsonlTail(newest / "train" / "metrics.jsonl")
+            self._copying = True
+        if self._tail is not None:
+            self._take(self._tail.read(), out)
+        return out
+
+
 MOE_PATIENCE_STEPS = 1000   # alarms.py's moe_patience, which it documents in steps of an every-step log
 
 
@@ -434,25 +525,96 @@ class Watcher:
 
     def __init__(self, metrics=None, events=None, router=None, run_id="", stall_s=STALL_S, lost_s=LOST_S,
                  final_step=None, monitor=None, parts=None, fail_limit=FAIL_LIMIT, silent_s=SILENT_S,
-                 expect_workers=(), moe_gap=None, moe_patience_steps=MOE_PATIENCE_STEPS, learn_moe_gap=None):
-        self.metrics = JsonlTail(metrics) if metrics else None
+                 expect_workers=(), run_dir=None, state=None, monitor_options=None, moe_gap=None,
+                 moe_patience_steps=MOE_PATIENCE_STEPS, learn_moe_gap=None):
+        if metrics and run_dir:
+            raise ValueError("give metrics or run_dir, not both")
+        self.metrics = JsonlTail(metrics) if metrics else (RunDirTail(run_dir) if run_dir else None)
         self.events = JsonlTail(events) if events else None
         self.parts = JsonDirReader(parts) if parts else None
         self.part_failed = PartFailedMonitor(fail_limit)
         self.worker_silence = WorkerSilenceMonitor(silent_s, expect_workers)
         self.router = router
         self.run_id = run_id
-        self.monitor = monitor if monitor is not None else AlarmMonitor()
-        # moe_routing in snapshots (#2062). With moe_gap the monitor is set now. Without it, the gap is learned from the
-        # first two expert_load rows: by default only for a monitor the watcher builds (a monitor passed in keeps its
-        # own settings), or as learn_moe_gap says.
+        # monitor_options: AlarmMonitor's settings (--bound, --indic-*), kept so a monitor rebuilt from the state file has
+        # them too. moe_routing counts the trainer's expert_load snapshots (#2062): with moe_gap the monitor is set now;
+        # without it the gap is learned from the first two expert_load rows, by default only for a monitor the watcher
+        # builds (a monitor passed in keeps its own settings), or as learn_moe_gap says. The gap is kept in the state.
+        self.monitor_options = dict(monitor_options or {})
+        self.monitor = monitor if monitor is not None else AlarmMonitor(**self.monitor_options)
         self.moe_patience_steps = moe_patience_steps
+        self.moe_gap = None
         self._moe_first = None
         self._moe_auto = moe_gap is None and (monitor is None if learn_moe_gap is None else bool(learn_moe_gap))
         if moe_gap is not None:
-            configure_moe(self.monitor, moe_gap, moe_patience_steps)
+            self._set_moe_gap(moe_gap)
         self.no_new_step = NoNewStepMonitor(stall_s, final_step)
         self.node_lost = NodeLostMonitor(lost_s)
+        self.state = Path(state) if state else None
+        if self.state is not None:
+            self._load_state()
+
+    def state_dict(self):
+        """What a new watcher process needs to go on where this one stopped (row-rule memory, stall clock)."""
+        nns = self.no_new_step
+        return {"schema": STATE_SCHEMA, "monitor": self.monitor.state_dict(),
+                "last_step": getattr(self.metrics, "last_step", None),
+                "attempt": getattr(self.metrics, "attempt", None),
+                "seen": self.metrics.seen_dict() if isinstance(self.metrics, RunDirTail) else {},
+                "no_new_step": {"last_step": nns.last_step, "last_time": nns.last_time, "fired": nns._fired},
+                "moe": {"gap": self.moe_gap, "first": self._moe_first}}
+
+    def _load_state(self):
+        try:
+            st = json.loads(self.state.read_text(encoding="utf-8"))
+            if not isinstance(st, dict) or st.get("schema") != STATE_SCHEMA:
+                raise ValueError("not a watcher state")
+            monitor = AlarmMonitor(**self.monitor_options)
+            monitor.load_state_dict(st["monitor"])
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"r1_rules: ignoring state file {self.state}: {exc}", file=sys.stderr)
+            return
+        self.monitor = monitor
+        moe = st.get("moe") or {}
+        if self.moe_gap is not None:                    # given, or learned before: the rebuilt monitor needs it again
+            self._set_moe_gap(self.moe_gap)
+        elif _step(moe.get("gap")):
+            self._set_moe_gap(_step(moe.get("gap")))
+        elif self._moe_auto and _step(moe.get("first")) is not None:
+            self._moe_first = _step(moe.get("first"))
+        if isinstance(self.metrics, RunDirTail):
+            self.metrics.last_step = _step(st.get("last_step"))
+            self.metrics.load_seen(st.get("seen"))
+        nns = st.get("no_new_step") or {}
+        self.no_new_step.last_step = _step(nns.get("last_step"))
+        self.no_new_step.last_time = _finite(nns.get("last_time"))
+        self.no_new_step._fired = bool(nns.get("fired")) and self.no_new_step.last_time is not None
+
+    def _save_state(self):
+        tmp = self.state.with_name(self.state.name + ".tmp")
+        try:
+            self.state.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps(self.state_dict()), encoding="utf-8")
+            os.replace(tmp, self.state)
+        except OSError as exc:                         # never stop watching because the state cannot be saved
+            print(f"r1_rules: cannot save state {self.state}: {exc}", file=sys.stderr)
+
+    def _set_moe_gap(self, gap):
+        self.moe_gap = int(gap)
+        self._moe_auto = False
+        return configure_moe(self.monitor, self.moe_gap, self.moe_patience_steps)
+
+    def _learn_moe_gap(self, step):
+        """Before the second expert_load row reaches the monitor, set moe_routing's gap to the step gap between the
+        first two, so that row continues the first one's streak."""
+        if self._moe_first is None:
+            self._moe_first = step
+        elif step > self._moe_first:
+            patience = self._set_moe_gap(step - self._moe_first)
+            print(f"r1_rules: expert_load every {self.moe_gap} steps: moe_routing needs {patience} bad snapshots in a "
+                  f"row ({self.moe_patience_steps} steps)", file=sys.stderr, flush=True)
 
     def poll(self, now=None):
         now = time.time() if now is None else now
@@ -482,19 +644,9 @@ class Watcher:
         if self.router is not None:
             for al in alarms:
                 self.router.route(al, run_id=self.run_id)
+        if self.state is not None:
+            self._save_state()
         return alarms
-
-    def _learn_moe_gap(self, step):
-        """Before the second expert_load row reaches the monitor, set moe_routing's gap to the step gap between the
-        first two, so that row continues the first one's streak."""
-        if self._moe_first is None:
-            self._moe_first = step
-        elif step > self._moe_first:
-            gap = step - self._moe_first
-            patience = configure_moe(self.monitor, gap, self.moe_patience_steps)
-            self._moe_auto = False
-            print(f"r1_rules: expert_load every {gap} steps: moe_routing needs {patience} bad snapshots in a row "
-                  f"({self.moe_patience_steps} steps)", file=sys.stderr, flush=True)
 
 
 def node_index():
@@ -554,6 +706,8 @@ def _beacon(event, fields, every_s, events_dir, clock):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Watch a run's metrics.jsonl and event lines; print and route alarms.")
     ap.add_argument("--metrics", help="the run's metrics.jsonl")
+    ap.add_argument("--run-dir", help="a main run's <out_root>/<run> folder: follows <job>.<restart>/train/metrics.jsonl")
+    ap.add_argument("--state", help="JSON file that keeps alarm memory across watcher restarts")
     ap.add_argument("--events", help="the run's V5_EVENTS_DIR (event lines, one file per process)")
     ap.add_argument("--run-id", default="", help="shown in each message")
     ap.add_argument("--stall-s", type=float, default=STALL_S, help="no_new_step limit, seconds (default 600)")
@@ -583,8 +737,10 @@ def main(argv=None):
         ap.error("--moe-gap must be >= 1")
     if args.moe_patience_steps < 1:
         ap.error("--moe-patience-steps must be >= 1")
-    if not (args.metrics or args.events or args.parts):
-        ap.error("give --metrics, --events, --parts or a mix")
+    if not (args.metrics or args.run_dir or args.events or args.parts):
+        ap.error("give --metrics (or --run-dir), --events, --parts or a mix")
+    if args.metrics and args.run_dir:
+        ap.error("give --metrics or --run-dir, not both")
 
     router = None
     if not args.no_notify:
@@ -595,9 +751,10 @@ def main(argv=None):
     if args.bound:
         options["bounds"] = dict(args.bound)
     w = Watcher(args.metrics, args.events, router, args.run_id, args.stall_s, args.lost_s, args.final_step,
-                monitor=AlarmMonitor(**options) if options else None, parts=args.parts, fail_limit=args.fail_limit,
-                silent_s=args.silent_s, expect_workers=[x.strip() for x in args.expect_workers.split(",") if x.strip()],
-                moe_gap=args.moe_gap, moe_patience_steps=args.moe_patience_steps, learn_moe_gap=True)
+                parts=args.parts, fail_limit=args.fail_limit, silent_s=args.silent_s,
+                expect_workers=[x.strip() for x in args.expect_workers.split(",") if x.strip()],
+                run_dir=args.run_dir, state=args.state, monitor_options=options, moe_gap=args.moe_gap,
+                moe_patience_steps=args.moe_patience_steps)
     while True:
         for al in w.poll():
             print(json.dumps(al, sort_keys=True), flush=True)

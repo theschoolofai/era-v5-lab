@@ -1,0 +1,68 @@
+# Mutations of the code under test, run with mutate.py (each edit is made, the 4 test files are run, the edit is reverted)
+# Files run: test_global_dedup.py, test_global_dedup_sharded.py, test_global_dedup_attempt_layout.py, test_global_dedup_fixture_marker.py (78 tests)
+
+== M1 global_dedup.py: stop comparing a part's cleaned sha256 with its part manifest
+FAILED tests/test_global_dedup.py::test_a_part_manifest_must_match_its_signature_files
+1 failed, 77 passed in 66.11s (0:01:06)
+
+== M2 global_dedup.py: allow one part name in two uploads
+E         Actual message: "invariant check failed: {'documents_in_equals_sum_of_part_records': True, 'drop_list_rows_equal_dedup_remove_list': True, 'documents_in_equal_manifest_rows': False, 'no_heldout_dropped': True, 'drop_list
+FAILED tests/test_global_dedup.py::test_one_part_name_in_two_uploads_is_refused
+1 failed, 77 passed in 87.96s (0:01:27)
+
+== M3 global_dedup_sharded.py: lower the prose/math pair threshold by 0.3
+78 passed in 60.42s (0:01:00)
+
+== M4 global_dedup_sharded.py: drop the 50-word floor for prose pairs
+78 passed in 68.90s (0:01:08)
+
+== M5 store_layout.py: read the legacy folder out/<id>/ instead of the folder the marker names
+FAILED tests/test_global_dedup.py::test_a_streamed_run_gives_the_same_drop_list_as_the_signature_folder
+FAILED tests/test_global_dedup.py::test_a_part_manifest_must_match_its_signature_files
+FAILED tests/test_global_dedup.py::test_one_part_name_in_two_uploads_is_refused
+FAILED tests/test_global_dedup.py::test_sub_parts_named_with_an_rg_suffix_are_parts_like_any_other
+FAILED tests/test_global_dedup_sharded.py::test_one_lane_with_every_part_gives_global_dedups_drop_list
+FAILED tests/test_global_dedup_sharded.py::test_star_buckets_and_21x6_match_global_dedup_too[over0]
+FAILED tests/test_global_dedup_sharded.py::test_star_buckets_and_21x6_match_global_dedup_too[over1]
+FAILED tests/test_global_dedup_sharded.py::test_several_lanes_give_the_single_machine_drop_list_in_tsais_scope
+FAILED tests/test_global_dedup_sharded.py::test_bucket_counts_job_sizes_and_workers_do_not_change_the_drop_list
+FAILED tests/test_global_dedup_sharded.py::test_a_stopped_run_resumes_and_another_runs_work_folder_is_refused
+FAILED tests/test_global_dedup_sharded.py::test_the_lanes_and_caps_come_from_the_queue
+FAILED tests/test_global_dedup_sharded.py::test_the_summary_is_one_reconcile_reads
+FAILED tests/test_global_dedup_sharded.py::test_a_pack_with_an_unusable_licence_loses_every_train_document
+FAILED tests/test_global_dedup_sharded.py::test_the_queue_is_checked_against_the_approved_caps_table
+FAILED tests/test_global_dedup_attempt_layout.py::test_a_stale_attempts_folder_is_not_read_and_the_drop_list_is_the_same
+FAILED tests/test_global_dedup_attempt_layout.py::test_a_marker_with_outputs_under_two_prefixes_is_refused
+FAILED tests/test_global_dedup_fixture_marker.py::test_the_strict_store_reading_accepts_every_fixture_marker_and_finds_the_listed_objects
+FAILED tests/test_global_dedup_fixture_marker.py::test_a_streamed_run_reads_the_part_manifest_of_the_committed_attempt_folder
+18 failed, 60 passed in 20.10s
+
+
+== M6 global_dedup_sharded.py: drop every candidate pair (verify step)
+FAILED tests/test_global_dedup_sharded.py::test_one_lane_with_every_part_gives_global_dedups_drop_list
+FAILED tests/test_global_dedup_sharded.py::test_star_buckets_and_21x6_match_global_dedup_too[over0]
+FAILED tests/test_global_dedup_sharded.py::test_star_buckets_and_21x6_match_global_dedup_too[over1]
+FAILED tests/test_global_dedup_sharded.py::test_several_lanes_give_the_single_machine_drop_list_in_tsais_scope
+4 failed, 74 passed in 58.12s
+
+== M7 global_dedup_sharded.py: keep math pairs whose number sets differ
+FAILED tests/test_global_dedup_sharded.py::test_one_lane_with_every_part_gives_global_dedups_drop_list
+FAILED tests/test_global_dedup_sharded.py::test_star_buckets_and_21x6_match_global_dedup_too[over0]
+FAILED tests/test_global_dedup_sharded.py::test_star_buckets_and_21x6_match_global_dedup_too[over1]
+FAILED tests/test_global_dedup_sharded.py::test_several_lanes_give_the_single_machine_drop_list_in_tsais_scope
+4 failed, 74 passed in 50.02s
+
+== M8 global_dedup.py: raise the pair threshold by 0.3 in the single-machine path
+FAILED tests/test_global_dedup.py::test_same_documents_pairs_and_remove_list_as_minhash_overlap_and_dedup
+FAILED tests/test_global_dedup.py::test_one_drop_list_with_reason_and_kept_copy
+FAILED tests/test_global_dedup.py::test_a_math_by_prose_pair_is_decided_as_today
+FAILED tests/test_global_dedup.py::test_the_drop_list_names_the_kept_copy_split
+FAILED tests/test_global_dedup.py::test_reread_text_must_be_the_part_that_was_signed
+FAILED tests/test_global_dedup.py::test_a_math_by_code_pair_is_decided_as_today_with_inputs
+FAILED tests/test_global_dedup.py::test_sub_parts_named_with_an_rg_suffix_are_parts_like_any_other
+FAILED tests/test_global_dedup_sharded.py::test_one_lane_with_every_part_gives_global_dedups_drop_list
+FAILED tests/test_global_dedup_sharded.py::test_star_buckets_and_21x6_match_global_dedup_too[over0]
+FAILED tests/test_global_dedup_sharded.py::test_star_buckets_and_21x6_match_global_dedup_too[over1]
+FAILED tests/test_global_dedup_sharded.py::test_several_lanes_give_the_single_machine_drop_list_in_tsais_scope
+11 failed, 67 passed in 44.25s
+

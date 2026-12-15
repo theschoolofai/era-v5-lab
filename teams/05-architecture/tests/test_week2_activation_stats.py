@@ -3,6 +3,7 @@
 from contextlib import redirect_stderr
 import io
 import json
+import math
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -77,6 +78,21 @@ class ActivationStatsTests(unittest.TestCase):
         for (peak_a, rms_a), (peak_b, rms_b) in zip(masked, prefix):
             self.assertAlmostEqual(peak_a, peak_b, places=5)
             self.assertAlmostEqual(rms_a, rms_b, places=5)
+
+    def test_all_padding_reports_nothing_and_a_nan_is_not_hidden(self):
+        cfg, byte_rows, lengths = fixture()
+        torch.manual_seed(0)
+        model = LanguageModel(cfg["model"], byte_rows, lengths).train()
+        ids = torch.randint(0, len(byte_rows), (1, 4))
+        model.start_activation_stats()
+        model.hidden(ids, torch.zeros((1, 4), dtype=torch.bool))     # no valid position at all
+        self.assertTrue(all(stat == (None, None) for stat in model.finish_activation_stats()))
+        with torch.no_grad():
+            next(model.blocks[0].parameters()).fill_(float("nan"))
+        model.start_activation_stats()
+        model.hidden(ids, torch.ones((1, 4), dtype=torch.bool))
+        peak, rms = model.finish_activation_stats()[0]
+        self.assertTrue(math.isnan(peak) and math.isnan(rms))
 
     def test_rows_carry_fetch_time_always_and_stats_on_expert_load_steps_without_changing_training(self):
         cfg, byte_rows, _ = fixture()

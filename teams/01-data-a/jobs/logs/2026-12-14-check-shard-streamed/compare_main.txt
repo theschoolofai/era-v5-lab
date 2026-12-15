@@ -1,0 +1,35 @@
+$ teams/01-data-a/jobs/logs/2026-12-14-check-shard-streamed/scripts/compare_main.sh <main checkout> <out folder> corpus_v1=<corpus-v1 en-fineweb-edu-train shard folder> sample_1pct=<1% sample shard folder> hash_1pct=<1% hash-dedup run shard folder> v13_store=<v13 streamed part folder>
+corpus_v1 main run 1: exit 1 | real 4.89 user 4.13 sys 0.63 | 5 shard(s): {'PASS': 195, 'FAIL': 10, 'NOT CHECKED': 11}
+corpus_v1 fixed run 1: exit 1 | real 4.68 user 4.10 sys 0.50 | 5 shard(s): {'PASS': 195, 'FAIL': 10, 'NOT CHECKED': 11}
+corpus_v1 main run 2: exit 1 | real 4.62 user 4.10 sys 0.49 | 5 shard(s): {'PASS': 195, 'FAIL': 10, 'NOT CHECKED': 11}
+corpus_v1 fixed run 2: exit 1 | real 4.69 user 4.09 sys 0.50 | 5 shard(s): {'PASS': 195, 'FAIL': 10, 'NOT CHECKED': 11}
+corpus_v1 run 1: JSON identical
+corpus_v1 run 1: stdout identical
+corpus_v1 run 2: JSON identical
+corpus_v1 run 2: stdout identical
+sample_1pct main run 1: exit 1 | real 0.81 user 0.34 sys 0.09 | 80 shard(s): {'PASS': 2720, 'FAIL': 240, 'NOT CHECKED': 241}
+sample_1pct fixed run 1: exit 1 | real 0.46 user 0.33 sys 0.07 | 80 shard(s): {'PASS': 2720, 'FAIL': 240, 'NOT CHECKED': 241}
+sample_1pct main run 2: exit 1 | real 0.44 user 0.33 sys 0.07 | 80 shard(s): {'PASS': 2720, 'FAIL': 240, 'NOT CHECKED': 241}
+sample_1pct fixed run 2: exit 1 | real 0.47 user 0.34 sys 0.08 | 80 shard(s): {'PASS': 2720, 'FAIL': 240, 'NOT CHECKED': 241}
+sample_1pct run 1: JSON identical
+sample_1pct run 1: stdout identical
+sample_1pct run 2: JSON identical
+sample_1pct run 2: stdout identical
+hash_1pct main run 1: exit 1 | real 1.25 user 0.87 sys 0.19 | 48 shard(s): {'PASS': 2769, 'FAIL': 96, 'NOT CHECKED': 97}
+hash_1pct fixed run 1: exit 1 | real 1.03 user 0.85 sys 0.16 | 48 shard(s): {'PASS': 2769, 'FAIL': 96, 'NOT CHECKED': 97}
+hash_1pct main run 2: exit 1 | real 1.05 user 0.86 sys 0.16 | 48 shard(s): {'PASS': 2769, 'FAIL': 96, 'NOT CHECKED': 97}
+hash_1pct fixed run 2: exit 1 | real 1.06 user 0.86 sys 0.17 | 48 shard(s): {'PASS': 2769, 'FAIL': 96, 'NOT CHECKED': 97}
+hash_1pct run 1: JSON identical
+hash_1pct run 1: stdout identical
+hash_1pct run 2: JSON identical
+hash_1pct run 2: stdout identical
+v13_store main run 1: exit 1 | real 0.22 user 0.18 sys 0.04 | 
+    raised: AttributeError: 'str' object has no attribute 'get'
+v13_store fixed run 1: exit 1 | real 0.67 user 0.55 sys 0.10 | 1 shard(s): {'PASS': 63, 'FAIL': 3, 'NOT CHECKED': 1}
+v13_store main run 2: exit 1 | real 0.22 user 0.18 sys 0.03 | 
+    raised: AttributeError: 'str' object has no attribute 'get'
+v13_store fixed run 2: exit 1 | real 0.67 user 0.56 sys 0.10 | 1 shard(s): {'PASS': 63, 'FAIL': 3, 'NOT CHECKED': 1}
+v13_store run 1: JSON from not main, fixed
+v13_store run 1: stdout DIFFERS
+v13_store run 2: JSON from not main, fixed
+v13_store run 2: stdout DIFFERS

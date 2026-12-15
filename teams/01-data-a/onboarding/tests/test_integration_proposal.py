@@ -15,7 +15,7 @@ import production_dispatch_bundle as dispatch
 from source_profiles import Profile
 
 
-def test_unanimous_subset_real_job_and_original_controls(tmp_path, monkeypatch):
+def test_unanimous_subset_real_job_and_original_controls(tmp_path, monkeypatch, pack_controls, control_statuses):
     monkeypatch.chdir(tmp_path)
     base_hash = b2.sha256(integration.CLEAN)
     proposal = integration.prepare(tmp_path / 'out/proposal', hypothesis_packs=[
@@ -33,8 +33,8 @@ def test_unanimous_subset_real_job_and_original_controls(tmp_path, monkeypatch):
         candidate_cleaner=tmp_path / 'out/proposal/candidate_clean.py',
         candidate_sha256=proposal['candidate_sha256'])
     assert result['fixture_verification'] == result['dispatch_gate'] == 'PASS'
-    assert result['parts_checked'] == 64  # 26 selected candidates + all 38 controls.
-    assert result['existing_control_part_statuses'] == {'cleaned': 32, 'unsupported_passthrough': 6}
+    assert result['parts_checked'] == 26 + pack_controls  # 26 selected candidates + every control.
+    assert result['existing_control_part_statuses'] == control_statuses
     assert result['training_admission'] == 'BLOCKED' and result['approval_status'] == 'PENDING'
     assert b2.sha256(integration.CLEAN) == base_hash == PIN
 

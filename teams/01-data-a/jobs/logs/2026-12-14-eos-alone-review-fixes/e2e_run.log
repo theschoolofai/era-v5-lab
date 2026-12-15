@@ -1,0 +1,6 @@
+$ /usr/bin/time -p python3 -m pytest -q -p no:cacheprovider teams/01-data-a/pipeline/tests/test_finish_data_a.py
+................................................s....s...                [100%]
+55 passed, 2 skipped in 104.62s (0:01:44)
+real 105.32
+user 71.37
+sys 26.52

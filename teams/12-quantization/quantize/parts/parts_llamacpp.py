@@ -150,7 +150,7 @@ def run_router(a):
 def run_kl(a):
     b = Path(a.bin)
     meta = json.loads((a.work / 'variants.json').read_text())
-    res = {'machine': subprocess.run(['sysctl', '-n', 'machdep.cpu.brand_string'], capture_output=True, text=True).stdout.strip(),
+    res = {'machine': a.machine,   # the hardware type only, as given: the public repo refuses model names (Release, #1822)
            'llama_cpp': subprocess.run([str(b / 'llama-perplexity'), '--version'], capture_output=True, text=True).stderr.strip().splitlines()[0],
            'n_ctx': a.ctx, 'chunks_per_pack': a.chunks, 'argv': sys.argv, **meta, 'runs': []}
     if a.out.exists() and a.resume: res['runs'] = json.loads(a.out.read_text())['runs']
@@ -206,6 +206,7 @@ def main():
     p.add_argument('--packs', nargs='+', default=DEFAULT_PACKS)
     p.add_argument('--ctx', type=int, default=4096); p.add_argument('--chunks', type=int, default=4)
     p.add_argument('--out', type=Path, required=True); p.add_argument('--resume', action='store_true')
+    p.add_argument('--machine', required=True, help="the hardware type only, such as 'a laptop GPU, 32 GB unified memory' (no model names)")
     p = sub.add_parser('router')
     p.add_argument('--work', type=Path, required=True)
     p.add_argument('--from', dest='from_', nargs='+', required=True, metavar='TAG=FILE.gguf')

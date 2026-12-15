@@ -92,3 +92,17 @@ def test_main_passes_bounds_and_indic_options_and_learns_the_gap(tmp_path, monke
     assert (m.moe_gap_steps, m.moe_patience) == (EVERY, 20)
     out = [json.loads(l) for l in capsys.readouterr().out.splitlines() if l.startswith("{")]
     assert {h["rule"] for h in out} >= {"moe_routing", "static_bound"}
+
+
+def test_a_watcher_restarted_from_its_state_keeps_the_options_and_the_learned_gap(tmp_path):
+    """#1957's --state rebuilds the monitor from a file: it must come back with --bound / --indic-* and the gap."""
+    metrics, state = tmp_path / "metrics.jsonl", tmp_path / "state.json"
+    write(metrics, 500)
+    options = dict(bounds={"loss_ntp": (None, 2.5)}, indic_window=20)
+    first = Watcher(metrics=metrics, state=state, monitor_options=options)
+    first.poll(T0 + 500)
+    first._save_state()
+    again = Watcher(metrics=tmp_path / "none.jsonl", state=state, monitor_options=options)
+    m = again.monitor
+    assert m.bounds == {"loss_ntp": (None, 2.5)} and m.indic_window == 20
+    assert (again.moe_gap, m.moe_gap_steps, m.moe_patience) == (EVERY, EVERY, 20)
