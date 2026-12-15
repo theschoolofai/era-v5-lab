@@ -244,6 +244,8 @@ class PlainByteTableTests(unittest.TestCase):
         data = self.folder / "byte_table_bytes.bin"
         raw = bytearray(data.read_bytes())
         raw[sum(map(len, ROWS[:6])) + 1] = ord("x")  # row 6: "ab" becomes "ax"
+        # Row 8 differs in an earlier byte column; ID 6 must still be reported first.
+        raw[sum(map(len, ROWS[:8]))] = ord("z")
         data.write_bytes(bytes(raw))
         with self.assertRaisesRegex(ValueError, "row mismatch at ID 6"):
             self.load()
