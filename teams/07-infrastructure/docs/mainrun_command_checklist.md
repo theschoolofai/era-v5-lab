@@ -63,6 +63,7 @@ evidence that the command has run on a cloud node.
 | # | Operation | Owner | Implementation or open result |
 |---|---|---|---|
 | C15 | Pin step 0 after the first commit, and run retention with `--keep 9 --protect-every 10` | Team 7 operator | Open until the drill evidence includes it. (1) After the first commit (step 0, reason `start`, written by `--checkpoint-at-start`) appears in `python teams/07-infrastructure/ckpt/ckpt.py list --run "$V5_REMOTE_ROOT/$RUN_ID"`, run `python teams/07-infrastructure/ckpt/ckpt.py pin --run "$V5_REMOTE_ROOT/$RUN_ID" --step 0` and check that `pins.json` contains 0. `--run` needs the full store path; the run ID alone fails (#743), and `pin` does not check that the step exists. (2) Run retention as its own job (the training job never deletes, ADR 0002 §7) with `--keep 9 --protect-every 10`, dry run first, and check that step 0 is listed under `protected`. `--keep` counts commits in the order written, not time. At the 600 s interval (C7), `checkpoint_interval.md` §5 sets `--keep 9` for a 90-minute reach (at dry run 2's spacing of about 671 s, #900, the newest 9 reach back about 100 minutes); `--protect-every 10` is Team 9's cadence (#739). `--protect-every` counts commit position, and step 0 is commit 1, so without the pin retention deletes step 0 once it is older than the newest 9 commits. |
+| C17 | Team 6's exact cap check passes for the run's length, before the job request: `G6_BYTE_TABLE_DIR=<byte table folder> python -m dataio.mixture caps --config <stage config> --data <shard folder> --total-batches N` from `teams/06-performance`, with N the trainer's `run.steps` | Team 6 runs it and links the output; Team 7 checks it before the request | Open. `caps` replays the mixture plan with no token reads and prints `PASS` or `FAIL` and the batch where a cap stops the run (exit 1 on `FAIL`), so a run that would stop at the first pack cap is caught before any GPU hour. The stage config is the one the trainer loads: the trainer manifest's `batch_source.config_sha256` equals the loader's `config_sha256` for the config the check printed. The final stage values come from TSAI. C16 is Team 9's proposed post-shard benchmark check |
 
 ## Suggestion for Team 5 on D5: cache on the node-local checkpoint disk
 
@@ -90,7 +91,7 @@ simulation settings cannot change or truncate the run.
 **Go** only when all of the following are true:
 
 1. Team 5 records decisions D1–D6, including the exact reviewed argument file and trainer path.
-2. C1–C15 are satisfied, or both teams record a named, time-bounded exception for an open row.
+2. C1–C15 and C17 are satisfied, or both teams record a named, time-bounded exception for an open row.
 3. The exact production command runs once on the target environment.
 4. That run commits a checkpoint, receives one SIGKILL, requeues automatically, passes `--resume-committed`, and
    restores the committed step with the same checks as `jobs/2026-11-23-dryrun2-kill-drill.md`.
@@ -121,6 +122,7 @@ To re-verify “No-go today” without reading the threads, use this table. Upda
 | C13 | Open: #847 is merged (trainer only); launcher route not started; Team 7 and Team 8 items listed in the row. `ckpt.py` still has no handler for a missing `MANIFEST.json` on an explicit step | 2026-12-04 | this file; #847; `ckpt.py` `restore()` at `7642bf91` |
 | C14 | Open (follows D5): the cache is still below `--out` (`train_week2.py:897`) | 2026-12-04 | `train_week2.py` at `7642bf91` |
 | C15 | Open until the drill evidence includes the pin and the retention dry run. `--keep 9 --protect-every 10` confirmed by the Team 7 lead | 2026-12-03 | this file; Team 7 lead's review of #819 (3 Dec) |
+| C17 | Open: no main-run stage config and no final stage values yet; `caps` exists on main (`teams/06-performance/dataio/mixture/__main__.py`) | 2026-12-15 | this file; Team 6's ask in lab G (10 Dec) |
 | C1–C11 | Read against `mainrun.sbatch` at `7642bf91`. `slurm/` last changed in #1272 (4 Dec), which edited only the `claimed_only` branch (C12) and two comments; earlier rows still match the script. Not run on a cloud node | 2026-12-04 | `mainrun.sbatch` on main; diff of #1272 (`5eddffd0`) |
 
 ## Proposed submission after Team 5 supplies D1 and D6
