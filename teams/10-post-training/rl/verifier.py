@@ -6,6 +6,10 @@ How it resists cheating (see design_note.md):
   * The candidate's code runs in a child process that only receives INPUTS (cases.json). The expected outputs
     stay in this (parent) process and are never written to disk in the sandbox, so a forged result file,
     `sys.exit(0)`, printed output or a patched test harness cannot produce a pass: the child cannot know the answers.
+  * Inside the sandbox the candidate runs in a forked executor, not in the process that writes results.json
+    (see _sandbox_child.py): the writer receives the results over a nonce-framed pipe, removes any candidate
+    file at the results path, writes a fresh file and calls os._exit, so an atexit handler or a direct write to
+    results.json from candidate code cannot forge a pass.
   * Hidden and visible cases are mixed into one unlabeled list. The reward needs every case to pass.
   * The result is read from a file this module checks (count, types), never from stdout or the exit code.
   * Feedback never says which hidden case failed (only counts), so a policy cannot probe hidden tests one by one.
@@ -147,12 +151,15 @@ def _limits():  # runs in the child between fork and exec
         resource.setrlimit(resource.RLIMIT_AS, (MEM_BYTES, MEM_BYTES))
     resource.setrlimit(resource.RLIMIT_FSIZE, (10_000_000, 10_000_000))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    resource.setrlimit(resource.RLIMIT_NPROC, (1, 1))  # no fork, no threads (not enforced for root)
+    # No RLIMIT_NPROC here: the trusted sandbox child must fork its candidate executor once (see
+    # _sandbox_child.py), and RLIMIT_NPROC=1 would make that fork fail on macOS and Linux. The executor lowers
+    # RLIMIT_NPROC to 1 before importing candidate code when G10_CHILD_NPROC_LIMIT=1 (set below for the process
+    # sandbox only; docker and the pool keep their --pids-limit).
 
 
 def _run_process(workdir: Path, entry: str, wall_s: float) -> str | None:
     """Returns an error string, or None if the child finished normally."""
-    env = {"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": "0", "LANG": "C.UTF-8"}
+    env = {"PATH": "/usr/bin:/bin", "PYTHONHASHSEED": "0", "LANG": "C.UTF-8", "G10_CHILD_NPROC_LIMIT": "1"}
     # -s: no user site; -B: no .pyc files. PYTHONHASHSEED is fixed so set/dict-of-str order does not make rewards flaky.
     cmd = [sys.executable, "-B", "-s", str(workdir / "_child.py"), str(workdir), entry, str(CASE_TIMEOUT_S)]
     proc = subprocess.Popen(cmd, cwd=workdir, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
