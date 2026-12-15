@@ -1,0 +1,13 @@
+$ cd teams/08-monitoring && CLICKHOUSE_URL=http://127.0.0.1:8123 python3 -m pytest -q -p no:cacheprovider -rsfE alarms cost data_run grafana metrics metrics_logger public-page clickhouse/tests
+........................................................................ [ 99%]
+.........                                                                [100%]
+945 passed in 65.84s (0:01:05)
+
+$ T=(teams/05-architecture/tests/test_week2_g8_logger.py teams/05-architecture/tests/test_week2_rollback.py teams/05-architecture/tests/test_week2_expert_load.py teams/05-architecture/tests/test_week2_team7_checkpoints.py teams/05-architecture/tests/test_week2_rollback_branches.py teams/05-architecture/tests/test_week2_activation_stats.py teams/05-architecture/tests/test_week2_rollback_recovery.py teams/05-architecture/tests/test_week2_attempt.py); python3 -m pytest -q -p no:cacheprovider -rs "${T[@]}"
+SKIPPED [1] teams/05-architecture/tests/test_week2_rollback.py:56: CUDA unavailable
+SKIPPED [1] teams/05-architecture/tests/test_week2_rollback.py:60: CUDA unavailable
+37 passed, 2 skipped, 40 warnings, 34 subtests passed in 43.05s
+
+# No ClickHouse server (main: 913 passed, 27 skipped)
+$ cd teams/08-monitoring && python3 -m pytest -q -p no:cacheprovider alarms cost data_run grafana metrics metrics_logger public-page clickhouse/tests
+917 passed, 28 skipped in 28.05s

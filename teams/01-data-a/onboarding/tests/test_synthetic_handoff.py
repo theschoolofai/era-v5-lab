@@ -26,10 +26,10 @@ def delivery(tmp_path_factory):
     return output, summary
 
 
-def test_handoff_and_unchanged_controls(delivery):
+def test_handoff_and_unchanged_controls(delivery, pack_controls, control_statuses):
     output, result = delivery
     assert result['result'] == result['dispatch_gate'] == 'PASS'
-    assert result['parts_checked'] == 39 and result['existing_pack_controls'] == 38
+    assert result['parts_checked'] == 1 + pack_controls and result['existing_pack_controls'] == pack_controls
     assert result['converted_rows'] == 4 and result['identical_records_across_part_sizes']
     assert result['provenance_verified'] and result['fixture_only']
     assert result['synthetic_acquisition_preflight'] == 'PASS'
@@ -38,7 +38,7 @@ def test_handoff_and_unchanged_controls(delivery):
     assert not result['production_ready'] and result['training_admission'] == 'BLOCKED'
     assert (output / '.gitignore').read_text() == '*\n'
     report = gate.read(output / 'dispatch-reports/summary.json')
-    assert report['existing_control_part_statuses'] == {'cleaned': 32, 'unsupported_passthrough': 6}
+    assert report['existing_control_part_statuses'] == control_statuses
 
 
 def test_converter_records_reach_dispatch_with_original_ids(delivery):

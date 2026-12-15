@@ -190,7 +190,9 @@ class StepWatchdogTests(unittest.TestCase):
                 root = Path(temp)
                 result = self.launch(root, mode)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertFalse((root / "events").exists())
+                events = [json.loads(line)["event"] for path in (root / "events").glob("*.jsonl")
+                          for line in path.read_text().splitlines() if line.strip()]
+                self.assertNotIn("train.watchdog", events)    # the trainer's own train.* events are expected (#1871)
                 summary = json.loads((root / "out" / "summary.json").read_text())
                 self.assertEqual(summary["steps"], 2)
 

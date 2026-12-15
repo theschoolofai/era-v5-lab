@@ -14,9 +14,9 @@ deadline of DEADLINE s. The control is the same file with 100 blank lines, which
 it loading clean.py) on main. The runs and the setup checks (the cleaner is the pinned one; the control finished, inside the deadline) are in
 setUpClass, so a broken setup is reported as an error, not as the expected failure.
 
-Expected to fail on main 0863fad3 (clean.json pins spec_v1_5/clean.py, caabce25...): the child is still running at the
-deadline. Remove @unittest.expectedFailure when clean.json pins a cleaner with the fix (for example [ \\t]* in place of both \\s*, which finds the same markers:
-any match that crosses a newline also matches from the marker's own line); until then a pass is an unexpected success.
+Failed on main 0863fad3 (clean.json pinned spec_v1_5/clean.py, caabce25...): the child was still running at the
+deadline. #1974 fixes DA-E1-001 (the space runs no longer cross a newline) and moves the pin, so the test passes and has
+no expected-failure mark.
 
   cd teams/01-data-a/pipeline/tests && python -m pytest test_pinned_cleaner_go_header_time.py -q
 """
@@ -69,7 +69,6 @@ class GoHeaderBlankLinesTests(unittest.TestCase):
     def test_control_100_blank_lines_finish_inside_the_deadline(self):
         self.assertEqual(self.control[1], "keep")
 
-    @unittest.expectedFailure
     def test_1500_blank_lines_after_the_package_clause_finish_inside_the_deadline(self):
         seconds, action = self.long
         self.assertIsNotNone(action, f"clean() on a Go file with 1,500 blank lines after `package main` was still running after "

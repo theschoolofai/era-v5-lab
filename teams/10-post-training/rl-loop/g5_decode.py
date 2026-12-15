@@ -23,10 +23,21 @@ import torch.nn.functional as F
 
 
 def check_supported(lm) -> None:
+    """Refuse every model feature the cached path does not reproduce, so a rollout is never sampled from a
+    different network than the one the learner scores. forward_cached and forward_rows walk lm.blocks and call
+    the attention arithmetic themselves, so they skip: model.cross_layer "dwa" (LanguageModel.depth_mix mixes
+    every earlier block's output into each block's input), model.ngram_memory (LanguageModel.ngram adds an
+    input-side table in hidden()), and model.qk_norm (GQA.forward normalises q and k before the scores)."""
+    if getattr(lm, "depth_mix", None) is not None:
+        raise NotImplementedError("cross_layer dwa (attention across earlier layers, depth_mix) is not reproduced by g5_decode")
+    if getattr(lm, "ngram", None) is not None:
+        raise NotImplementedError("ngram_memory (the input-side n-gram table) is not reproduced by g5_decode")
     for i, b in enumerate(lm.blocks):
         a = b.attn
         if a.local or a.sink is not None or a.gate is not None:
             raise NotImplementedError(f"block {i}: local window / sink / gate attention is not reproduced by g5_decode")
+        if getattr(a, "q_norm", None) is not None:
+            raise NotImplementedError(f"block {i}: qk_norm (q/k normalisation before the scores) is not reproduced by g5_decode")
 
 
 @lru_cache(maxsize=32)

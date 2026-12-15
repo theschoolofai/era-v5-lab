@@ -730,6 +730,40 @@ def queue_report(csv_path, packs=None, max_bytes=0):
     return sorted(seen.values(), key=lambda e: (e["kind"] == "parquet", -e["max_bytes"]))
 
 
+def check_packs_in_source_list(csv_path, packs):
+    """Refuse a --pack that has no row in --source-list, and say which file does hold it. The per-file lists are split over several
+    source_list_v1_files*.csv (by lane, and by size for English), and second_pack_queue.sh defaults to the first one, which holds only
+    the Indic and code-adjacent packs. Without this check the pack simply matched no row and the failure came late, from an empty queue."""
+    if not packs:
+        return
+
+    def packs_of(path):
+        with open(path, encoding="utf-8", newline="") as f:
+            return {r["pack_id"] for r in csv.DictReader(f) if r.get("pack_id")}
+
+    csv_path = Path(csv_path)
+    have = packs_of(csv_path)
+    missing = [p for p in dict.fromkeys(packs) if p not in have]
+    if not missing:
+        return
+    elsewhere = {p: [] for p in missing}
+    for sib in sorted(csv_path.parent.glob("source_list_v1_files*.csv")):
+        if sib.resolve() == csv_path.resolve():
+            continue
+        try:
+            got = packs_of(sib)
+        except (OSError, ValueError):   # a list that cannot be read is not the one we are looking for
+            continue
+        for p in missing:
+            if p in got:
+                elsewhere[p].append(sib.name)
+    raise QueueRefused("; ".join(
+        f"pack {p} has no row in {csv_path.name}"
+        + (f", but {', '.join(elsewhere[p])} has it: use that file as --source-list (SOURCE_LIST for second_pack_queue.sh)" if elsewhere[p]
+           else ", and no other source_list_v1_files*.csv next to it has it: check the pack id")
+        for p in missing))
+
+
 SHARD_BLOCK = 64  # TSAI, 5 Dec (was 16; Team 1 review: 21 of 33 FineWeb-2 files need more): every queue part gets a block of 64 shard numbers, so two parts of one pack never clash
 SHARD_NUMBER_LIMIT = 10 ** 6  # the loader reads <pack>-<split>-<6 digits>.json only
 
@@ -1236,17 +1270,26 @@ DEFAULT_ALLOCATION_CATALOG = HERE.parent / "supply"
 DISK_BYTES_FACTOR = 9  # per part: raw + part + clean + text + tokens in the store, about 9 bytes per parquet byte (second pack estimate, 7 Dec)
 
 
+def disk_bytes(f):
+    """The bytes one queue file brings to local disk: a parquet sub-part its own row groups (`compressed_bytes`; its `bytes` is the
+    whole source file's, which the worker's Range reads need), a text piece at most its piece size, any other file its `bytes`."""
+    if f.get("row_groups") is not None and f.get("compressed_bytes") is not None:
+        return int(f["compressed_bytes"])
+    return min(int(f["bytes"]), int(f.get("piece_max_bytes", f["bytes"])))
+
+
 def select_parts(parts, free_kb=None, headroom_gb=10.0, max_parts=0, min_bytes=0, pick_smallest=False, factor=DISK_BYTES_FACTOR):
-    """The bounded queue: (kept parts, message). Parts below min_bytes are dropped; pick_smallest sorts by size first; parts are kept in order
-    while factor * bytes fits free space minus the headroom (a text piece counts as at most its piece size) and max_parts is not reached."""
-    size = lambda r: sum(f["bytes"] for f in r["files"])
+    """The bounded queue: (kept parts, message). A part's size is disk_bytes() of its files. Parts below min_bytes are dropped;
+    pick_smallest sorts by size first; parts are kept in order while factor * size fits free space minus the headroom and
+    max_parts is not reached."""
+    size = lambda r: sum(disk_bytes(f) for f in r["files"])
     rows = [r for r in parts if size(r) >= min_bytes]
     if pick_smallest:
         rows.sort(key=size)
     budget = None if free_kb is None else free_kb * 1024 - headroom_gb * 1024 ** 3
     keep, used = [], 0
     for r in rows:
-        need = factor * sum(min(f["bytes"], f.get("piece_max_bytes", f["bytes"])) for f in r["files"])
+        need = factor * size(r)
         if (budget is not None and used + need > budget) or (max_parts and len(keep) >= max_parts):
             break
         keep.append(r)
@@ -3194,10 +3237,10 @@ def main(argv=None):
     sq = sub.add_parser("select-queue", help="the bounded queue of a made queue, with its own sealed admission manifest (V3-PK-001)")
     sq.add_argument("--queue", required=True, help="a queue made with make-queue (its <queue>.admission.json is read)")
     sq.add_argument("--out", required=True)
-    sq.add_argument("--free-kb", type=int, help="free disk in KB: parts are kept while 9 x their bytes fit free space minus --headroom-gb")
+    sq.add_argument("--free-kb", type=int, help="free disk in KB: parts are kept while 9 x their bytes fit free space minus --headroom-gb (a sub-part: its own row groups' compressed bytes; a text piece: at most its piece size)")
     sq.add_argument("--headroom-gb", type=float, default=10.0)
     sq.add_argument("--max-parts", type=int, default=0)
-    sq.add_argument("--min-bytes", type=int, default=0)
+    sq.add_argument("--min-bytes", type=int, default=0, help="drop parts below this size (the same size as --free-kb counts)")
     sq.add_argument("--pick-smallest", action="store_true", help="a proof run: the smallest parts first")
     cq = sub.add_parser("check-queue", help="the worker's admission check alone (the queue against <queue>.admission.json), no store, no download")
     cq.add_argument("--queue", required=True)
@@ -3280,6 +3323,12 @@ def main(argv=None):
             ap.error("--sha256sums needs --worker-class")
         if a.source_list and a.worker_class:
             ap.error("--worker-class is for --sha256sums; with --source-list each pack's class comes from the source list")
+        if a.source_list and a.pack:
+            try:
+                check_packs_in_source_list(a.source_list, a.pack)   # a pack missing from this list is refused here, before the report and admission
+            except QueueRefused as e:
+                print(f"refused: {e}", file=sys.stderr)
+                return 2
         if a.source_list:
             for e in queue_report(a.source_list, a.pack, a.split_bytes):
                 if e["kind"] != "parquet" or e["above_max"]:

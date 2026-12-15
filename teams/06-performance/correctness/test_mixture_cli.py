@@ -21,7 +21,8 @@ def _base(tmp_path):
     path.write_text(yaml.safe_dump({"seed": 7, "stages": [{"from_batch": 0, "seq_len": 64, "rows": 8}],
                                     "byte_table": str(tmp_path / "c" / "bytes.npz"), "packing": PACKING,
                                     "runtime": RUNTIME,
-                                    "shards": {"split": "train", "verify": "size", "missing": "error", **SPECIALS},
+                                    "shards": {"split": "train", "verify": "size", "allow_verify_size": True,
+                                               "missing": "error", **SPECIALS},
                                     "caps": {"max_source_passes": 3}}))
     return path
 

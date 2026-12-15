@@ -91,11 +91,24 @@ METRICS = frozenset({
     "data_tokens_seen", "data_bytes_seen", "data_words_seen", "data_docs_seen", "data_epoch",
     # Step time and token counts read by cost_panel.py and private/public step-time panels
     "perf/step_ms", "train/input_positions", "train/scored_tokens",
+    # Team 05's inputs to training bits per byte (private panels 37 and 44) and its three-group validation BPB
+    # (week2/scoring.py group_metrics(); private panel 46)
+    "train/ce_loss", "train/utf8_bytes",
+    "val/groups/english_bpb", "val/groups/code_bpb", "val/groups/indic_mean_bpb", "val/three_group_bpb",
     "reward_per_env", "train_reward", "entropy", "mismatch_k3", "mismatch_abs_logratio",
 })
 
 # Team 05's activation size per block (train_week2.py, #1958), on the steps that sample expert load.
 ACT_LAYER = re.compile(r"act/(absmax|rms)_layer_\d+")
+
+# Team 05's held-out results per slice (week2/evaluation.py), read by private panels 45 and 46.
+VAL_SLICE = re.compile(r"val/slices/[^/]+/(bpb|nll_nats|utf8_bytes|scored_tokens)")
+
+
+def _named(name):
+    """True for a name MetricsWriter writes: the metric list, or a per-layer or per-slice name."""
+    return name in METRICS or bool(ACT_LAYER.fullmatch(name) or VAL_SLICE.fullmatch(name))
+
 
 # Names used by train.py that are written under a different name.
 ALIASES = {"gpu_alloc_gb": "gpu_alloc_gib", "temp_c": "gpu_temp_c"}
@@ -576,10 +589,10 @@ class MetricsWriter:
                 metrics["validation_bpb"] = bpb
         # Names outside the metric list are skipped, not written.
         for name in metrics:
-            if name not in METRICS and not ACT_LAYER.fullmatch(name) and name not in self._warned:
+            if not _named(name) and name not in self._warned:
                 self._warned.add(name)
                 print(f"metrics_writer: skipping unknown metric {name!r}", file=sys.stderr)
-        metrics = {name: value for name, value in metrics.items() if name in METRICS or ACT_LAYER.fullmatch(name)}
+        metrics = {name: value for name, value in metrics.items() if _named(name)}
         # router_max_vio is derived from expert_load unless the caller passed it.
         if metrics.get("expert_load") is not None and "router_max_vio" not in metrics:
             vio = router_max_vio(metrics["expert_load"])

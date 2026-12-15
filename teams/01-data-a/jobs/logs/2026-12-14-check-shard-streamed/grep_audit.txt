@@ -1,0 +1,23 @@
+$ git diff -U0 83af1b61 -- teams/01-data-a/audit/check_shard.py teams/01-data-a/tests/audit/test_check_shard.py | grep -cE '^\+[^+]'
+55
+
+$ (the added lines) | grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+(no hits)
+
+$ (the added lines) | grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)'
+(no hits)
+
+$ (the added lines) | grep -nE 'for .* in .*(experts|tokens)'
+(no hits)
+
+$ (the added lines) | grep -nE 'import torch|from torch'
+(no hits)
+
+$ (the added lines) | grep -nE '^\+\s*for |\bfor .* in '
+4:+            states = [d.get(k) for k in STREAMED_DEDUP[:3]]
+8:+                  ", ".join(f"{k} {str(d.get(k))[:32]!r}" for k in STREAMED_DEDUP))
+11:+            gaps = [k for k in DEDUP_FIELDS if (overlap if k == "overlap" else d.get(k)) is None]
+25:+                   "dedup": {k: v for k, v in dedup.items() if v is not None}})
+36:+    assert not BATCH_ROWS & {r["check"] for r in rows}  # a batch record's fields are not asked of a streamed one
+48:+    code_row = next(r for r in rows if r["check"] == "dedup and overlap code_sha256 recorded")
+

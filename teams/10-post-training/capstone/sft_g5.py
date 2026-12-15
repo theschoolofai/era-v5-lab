@@ -894,6 +894,12 @@ def _train(args) -> dict:
     lm = bundle.model
     save_every = getattr(args, "save_every", 0)
     native = getattr(bundle, "native", None)
+    if getattr(result, "status", None) == ta.READY and native is None:
+        # PT-002, as build_policy_and_codec gates RL (#2056): a delivered model is trained on native ids (the SFT codec).
+        # Rows re-tokenised through tokenizer JSON are a segmentation the production encoder never wrote, and the byte
+        # round trip passes for any segmentation. No native block, no run.
+        raise SystemExit("a real G5 delivery needs the adapter config block `native` (final dictionary, encoder, their sha256 pins and "
+                         "valid_vocab_size): SFT rows must be the native records of its SFT codec, not ids from tokenizer JSON (PT-002)")
     wrapper = G5ForBench(lm, None if native is None else native.valid_vocab_size)
     if native is not None and not getattr(args, "slice_receipt", None):
         raise SystemExit("native rows need --slice-receipt (the slice.json the rows came with): without it nothing binds their codec, length "

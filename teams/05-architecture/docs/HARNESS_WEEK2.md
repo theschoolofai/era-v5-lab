@@ -57,6 +57,37 @@ PR197 selects train_week2.py for all five EXP-1 rates and all seeds. PR197 suppl
 Official holdout/G9 evidence, G4-shipped table, approved mixture and unresolved baseline choices remain external inputs. CPU smoke results are not full-budget quality results. Full-context GPU feasibility, long-run stability and checkpoint-resume execution evidence remain required before relevant jobs. EXP-5 is removed by TSAI decision.
 
 
+## Known issues (noted, not fixed)
+
+Found in a code review of main `3d7c3f8f` (Team 12, 12 Dec) and confirmed by Team 5; the counts below were recomputed from
+the config tree with `week2.config.load_runtime` (all 61 files under `configs/arms/` load). The first two do not change a Muon
+run or a run with TST off. The third does: 37 arms, all Muon, train with the implicit value. They are written down so that
+nobody reads an affected number as clean.
+
+- **AdamW arms step idle experts.** Since #521 (17 Nov) every expert runs on every token (`model.py`, the fused path), so an
+  expert that no token chose gets an all-zero gradient, not `None`. Muon skips an all-zero gradient (`optim.py`,
+  `with_gradient_signal()`, which #1909 put in place of #919's per-matrix check and which skips the same matrices), but the
+  AdamW path is `torch.optim.AdamW`, which skips only `None`, so it moves that
+  expert from its moments (and from weight decay, which is 0.0 in every arm today). Before #521 an idle expert had no
+  gradient and AdamW left it alone. Affects every arm that resolves to `optim.name: adamw`: 16 of the 61 files under
+  `configs/arms/`. Four name it (`t1.yaml`, `t2.yaml`, `t3.yaml`, `exp2_adamw.yaml`); 12 inherit it (`exp1/lr_1e-2.yaml`,
+  `exp1/lr_1e-3.yaml`, `exp1/lr_1e-4.yaml`, `exp1/lr_3e-3.yaml`, `exp1/lr_3e-4.yaml`, `exp3_experts_8.yaml`,
+  `exp3_experts_32.yaml`, `exp3_shared_0.yaml`, `attn1_mqa.yaml`, `attn2_swa128_sink.yaml`, `attn3_prope_half.yaml`,
+  `attn4_gate.yaml`). The other 45 arms and config v1 name Muon and keep expert biases off, so every expert weight there is a
+  Muon matrix. No trainer change before the run. In the production optimizer tree (KE2's pin, `teams/04-ke2/expert_growth/v5_pin`),
+  `groups.py` puts `W_gate`, `W_up` and `W_down` in `muon_experts` and the optimizer keeps an idle slice unchanged
+  (`production/R3.md` line 47 records the grouping as a test result); which model the main run uses is TSAI's to state.
+- **TST tail correction depends on the padded length.** `tst.py` renormalises the truncated final bag (#1778) only when
+  the batch's padded length gives `T % s == s - 1`, so the same row gets a different loss at different padded lengths
+  (one row of 2,043 targets with s = 6: 834.689819 at T = 2045, 834.350220 at T = 2048). No config in the repository
+  sets `tst: true`. Fix it (decide the truncated tail per row) before TST is turned on. Separately, this harness weights
+  the s slots 1/i, while the production head (`teams/06-performance/head_v5`, `fused_kas_bag_ce`) uses a uniform 1/s.
+- **`kas_tok_dropout` has an implicit default that Muon runs use.** `model.py` uses 0.05 when the key is absent. 39 arms use
+  `head_mode: kas_v2`; only `ke2_arch/drop0.yaml` (0.0) and `ke2_arch/drop10.yaml` (0.1) state the rate, so 37 arms train with
+  the implicit 0.05, all of them on Muon, dry run 2 included (`configs/arms/dryrun2.yaml`, `kas_v2_smoke.yaml` and
+  `ke2_units/u49m.yaml` are three of them). Other teams' evidence pins the sha256 of two of those files, so they stay as
+  they are; a new main-run config states `kas_tok_dropout` explicitly.
+
 ## PR191 / PR197 integration
 
 Use `--heldout-data teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --heldout-sources teams/05-architecture/heldout_v1/data/heldout_v1_sources.jsonl --heldout-report teams/05-architecture/heldout_v1/heldout_report.json --heldout-sha256 teams/05-architecture/results/heldout_v1.sha256` with the existing training command. These are required for quality mode. IDs/order/text hashes must match the source sidecar exactly. Use the corrected, approved owner artifact; the fetched 1065-document snapshot still had requested removals pending. Do not freeze its old hash in code.

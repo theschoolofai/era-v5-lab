@@ -2,22 +2,22 @@
 
 Under --mixture-config two byte tables are in play. The trainer's (--byte-table, week2/artifacts.py) gives the model
 its byte input for every id and the held-out bytes. The loader's (the stage config's byte_table, tied to its
-dictionary_sha256; dataio/mixture/config.py read_byte_table) gives the byte count of every training target. The trainer
-compares only the pad id with the loader (train_week2.py:614-617). #1867 checks that the trainer's table has the
-model's row count, which a table of the same size from another dictionary also has. Nothing checks that the two
-tables are the same table, or give the same bytes for each id. If they differ, the shards' ids reach the model with
-another dictionary's bytes, and the training byte counts and the held-out bytes come from different tables, with no
-error at all.
+dictionary_sha256; dataio/mixture/config.py read_byte_table) gives the byte count of every training target. On main
+0863fad3 (the line numbers here are from it), the trainer compared only the pad id with the loader
+(train_week2.py:614-617). #1867 checks that the trainer's table has the model's row count, which a table of the same
+size from another dictionary also has. Nothing checked that the two tables were the same table, or gave the same bytes
+for each id. If they differed, the shards' ids reached the model with another dictionary's bytes, and the training byte
+counts and the held-out bytes came from different tables, with no error at all.
 
 The test runs main's trainer as Team 5's pad-id test does (test_mixture_source.py, the stand-in loader and Data A's
 leak summary), with a loader whose byte table has another sha256 and one id with another byte count, and the same pad
 id, row count and shards. The trainer must refuse at start (exit 2, no batch read). The control loader has the trainer's
 table (the same file sha256 and byte counts, EOS counted as no text as the loader does) and must train. Both runs and
 the setup checks (the control trains; no existing start check refused the other run) are in setUpClass, so a broken
-setup is reported as an error, not as the expected failure.
+setup is reported as an error.
 
-Expected to fail on main 0863fad3: the run starts and trains on the loader's batches. Remove
-@unittest.expectedFailure with the fix; until then a pass is an unexpected success.
+On main 0863fad3 the run started and trained on the loader's batches (#1926). Release's #1938 refuses a loader byte
+table that is not the trainer's, and the test passes on main now.
 
   cd teams/05-architecture/tests && python -m pytest test_mixture_byte_table_matches.py -q
 """
@@ -90,7 +90,7 @@ def run(same_table):
         val = root / "val.jsonl"
         val.write_text('{"text":"bbbb"}\n', encoding="utf8")
         leak = root / "leak_summary.json"
-        leak.write_text(json.dumps(leak_summary(heldout=val.read_bytes())), encoding="utf8")
+        leak.write_text(json.dumps(leak_summary(heldout=val.read_bytes(), dictionary=Loader.dictionary_sha256)), encoding="utf8")
         args = [
             "train_week2.py", "--config", "fixture.yaml", "--tokenizer", "fixture.json", "--byte-table", "fixture.npz",
             "--mixture-config", "mixture.yaml", "--heldout-data", str(val), "--eval-batch-tokens", "64",

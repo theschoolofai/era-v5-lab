@@ -41,6 +41,8 @@ TEMPLATE = REPO / "teams/01-data-a/shards/shard_manifest_v1.template.json"
 CLEAN_PYS = (REPO / "teams/01-data-a/spec_v1_1/clean.py", REPO / "teams/01-data-a/spec_v1/clean.py")  # v1.1 (#595), v1
 SUMMARY, RECORD = "shards_summary.json", "cleaning_pipeline.json"
 DEDUP_FIELDS = ("remove_list_sha256", "remove_list_rows", "overlap", "settings")  # cleaning_pipeline.json "dedup" (#56)
+STREAMED_DEDUP = ("overlap", "dedup", "apply", "drop_list_sha256")  # its "dedup" in a streamed run ("mode": "streaming")
+STREAMED_STATES = ("deferred to the global drop list", "minhash_disabled")  # provenance.py DEFERRED, MINHASH_DISABLED
 P1536_SHA256 = "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"  # Gate 3 freeze, #504
 C3_SHA256 = "15468e66457b43af79f695cbe585c0d03e3cfe7a4a5d04d189dd3c6b9f02ddc3"  # earlier freeze, #340 (sample shard)
 FROZEN_TOKENIZERS = {P1536_SHA256: "p1536", C3_SHA256: "C3"}
@@ -49,6 +51,13 @@ EOS_ID, VOCAB, SPECIAL_LO = 130_822, 131_072, 130_725  # SPECIAL_LO..VOCAB-1: G3
 HEADER_BYTES, MAGIC, VERSION = 1024, 20261025, 2
 CHUNK = 1 << 22  # tokens read at a time from the .bin (16 MiB)
 PASS, FAIL, NOT_CHECKED = "PASS", "FAIL", "NOT CHECKED"
+LICENCE = ("license", "license_source")  # in the template; a pack table row may give neither (pack_table.py)
+DICTIONARY_PINS = ("dictionary_sha256", "encoder_sha256")  # a dictionary shard's pins (shard_writer.py), not in the template
+OPTIONAL_PAIRS = (LICENCE, DICTIONARY_PINS)  # each pair: both fields or neither
+NULLABLE = {"programming_language"}  # null for a pack that is not code, or code in more than one language (PA-005)
+CODE_LANGUAGE_NOT_ONE = ("code",)  # the language of a code pack in more than one language (pack_table.py)
+PROVENANCE = ("native", "translated")  # translation_provenance (PA-005)
+SANGRAHA_SYNTHETIC = "-sangraha-s"  # the pack id ending of a Sangraha synthetic (translated) pack (pack_table.py)
 
 
 def sha(path):
@@ -92,14 +101,32 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
 
     # 1. Manifest fields
     if Path(template).exists():
-        tmpl = json.loads(Path(template).read_text())
-        licence = {"license", "license_source"}  # optional, both or neither: a pack table row may give neither (pack_table.py)
-        missing = sorted(set(tmpl) - set(m) - (set() if licence & set(m) else licence))
-        extra = sorted(set(m) - set(tmpl))
+        fields = set(json.loads(Path(template).read_text())) | set(DICTIONARY_PINS)
+        absent = {f for pair in OPTIONAL_PAIRS if not set(pair) & set(m) for f in pair}  # a pair given as neither
+        missing = sorted(fields - set(m) - absent)
+        extra = sorted(set(m) - fields)
         check("all template fields present", not missing, "none missing", missing or "none missing")
         check("no fields outside the template", not extra, "none extra", extra or "none extra")
-    empty = [k for k, v in m.items() if v in ("", None) or (isinstance(v, str) and v.startswith("<"))]
+    empty = [k for k, v in m.items()
+             if (v is None and k not in NULLABLE) or v == "" or (isinstance(v, str) and v.startswith("<"))]
     check("no empty or placeholder values", not empty, "none", empty or "none")
+    pins = [k for k in DICTIONARY_PINS if k in m]  # a dictionary shard
+    if pins:
+        malformed = [k for k in pins if not (isinstance(m[k], str) and re.fullmatch(r"[0-9a-f]{64}", m[k]))]
+        check("dictionary_sha256 and encoder_sha256 are 64 hex characters", not malformed, "64 hex characters",
+              {k: short(m[k]) for k in malformed} or "both")
+    if "programming_language" in m:  # a manifest without it fails "all template fields present"
+        lane, language = m.get("capability_lane"), m.get("language")
+        want = language if lane == "code" and language not in CODE_LANGUAGE_NOT_ONE else None  # shard_writer.programming_language_of
+        check("programming_language matches capability_lane and language", m["programming_language"] == want,
+              f"{json.dumps(want)} ({lane}, {language})", json.dumps(m["programming_language"]))
+    if "translation_provenance" in m:
+        check("translation_provenance is native or translated", m["translation_provenance"] in PROVENANCE,
+              " or ".join(PROVENANCE), m["translation_provenance"])
+        pack = str(m.get("pack_id"))
+        if "translated" in pack or pack.endswith(SANGRAHA_SYNTHETIC):  # the source list can mark other packs translated too
+            check("translation_provenance is translated for a translated pack id", m["translation_provenance"] == "translated",
+                  f"translated ({pack})", m["translation_provenance"])
     check("schema_version", m.get("schema_version") == "shard-v1", "shard-v1", m.get("schema_version"))
     check("format", m.get("format") == "brahmic_u32_v2+doc_index", "brahmic_u32_v2+doc_index", m.get("format"))
     check("token_dtype", m.get("token_dtype") == "uint32", "uint32", m.get("token_dtype"))
@@ -147,13 +174,21 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
               short(m["decontam_set_sha256"]), short(c.get("f2_set_sha256")))
         d = c.get("dedup")
         check("cleaning_pipeline records a dedup run", isinstance(d, dict), "the dedup record (#56)", short(d) if d else d)
-        if isinstance(d, dict):
-            gaps = [k for k in DEDUP_FIELDS if d.get(k) is None]
+        if isinstance(d, dict) and c.get("mode") == "streaming":  # provenance.streaming_record(): no dedup run to record
+            states = [d.get(k) for k in STREAMED_DEDUP[:3]]
+            ok = states[0] in STREAMED_STATES and states.count(states[0]) == 3 and d.get("drop_list_sha256") == ""
+            check("streamed dedup record: all deferred, or all MinHash off, no drop list", ok,
+                  f"overlap, dedup and apply all {STREAMED_STATES[0]!r} or all {STREAMED_STATES[1]!r}, drop_list_sha256 ''",
+                  ", ".join(f"{k} {str(d.get(k))[:32]!r}" for k in STREAMED_DEDUP))
+        elif isinstance(d, dict):
+            overlap = d.get("overlap") if isinstance(d.get("overlap"), dict) else None  # the overlap run's record
+            gaps = [k for k in DEDUP_FIELDS if (overlap if k == "overlap" else d.get(k)) is None]
             check("dedup record has remove list, overlap and settings", not gaps, "none missing", gaps or "none missing")
-            codes = {"dedup": d.get("code_sha256"), "overlap": (d.get("overlap") or {}).get("code_sha256")}
+            codes = {"dedup": d.get("code_sha256"), "overlap": (overlap or {}).get("code_sha256")}
             nulls = [k for k, v in codes.items() if v is None]
+            why = "adopted, not run by the pipeline" if overlap is not None else "no overlap record (the row above)"
             check("dedup and overlap code_sha256 recorded", None if nulls else True, "both",
-                  f"null for {nulls}: adopted, not run by the pipeline" if nulls else "both")
+                  f"null for {nulls}: {why}" if nulls else "both")
         known = {sha(p): p.relative_to(REPO).as_posix() for p in clean_pys if Path(p).exists()}
         if known:
             got = c.get("clean_py_sha256")
