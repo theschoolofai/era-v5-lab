@@ -493,7 +493,15 @@ def main():
     resume.add_argument("--puzzle-initial", type=Path, help="Hash-verified prepared A-D new-stage initializer")
     p.add_argument("--puzzle-arm", type=Path, help="Sealed A-D arm descriptor, retained on resume")
     p.add_argument("--from-step", type=int, help="Restore exactly this committed step; never fall back")
+    p.add_argument(
+        "--final-checkpoint-timeout-s", type=float,
+        default=os.environ.get("V5_FINAL_CHECKPOINT_TIMEOUT_S", "600"),
+        help="Positive wall-time limit for final checkpoint flush/save/wait; independent of --watchdog-s. "
+             "Default 600 seconds; set V5_FINAL_CHECKPOINT_TIMEOUT_S for launcher-owned commands.",
+    )
     args = p.parse_args()
+    if not math.isfinite(args.final_checkpoint_timeout_s) or args.final_checkpoint_timeout_s <= 0:
+        p.error("--final-checkpoint-timeout-s must be a positive finite number")
     if args.checkpoint_cache_dir is not None and not args.checkpoint_store:
         p.error("--checkpoint-cache-dir requires --checkpoint-store")
     try:
@@ -573,7 +581,7 @@ def main():
         p.error("Committed resume, interval and start checkpoint options require --checkpoint-store")
     if not math.isfinite(args.watchdog_s) or args.watchdog_s < 0:
         p.error("--watchdog-s must be a finite nonnegative number")
-    if args.watchdog_s:
+    if args.watchdog_s or args.checkpoint_store:
         try:
             from week2.watchdog import StepWatchdog
         except ModuleNotFoundError as error:
@@ -1126,6 +1134,9 @@ def main():
         cause = {"NonfiniteTrainingError": "nonfinite", "NonFiniteError": "nonfinite"}.get(cause, cause)
         print(detail, file=sys.stderr)
         write_exit_note(code, cause, completed, detail)
+        # Team 7's alerts see how a run ended only from train.exit: H-24 counts the loss_spike ones (#1873), and the
+        # goodput metrics need the last one (#1871).
+        train_event("train.exit", step=completed, code=code, cause=cause)
         raise SystemExit(code)
 
     if checkpoint is not None:
@@ -1374,6 +1385,7 @@ def main():
         stop_signal = signal.Signals(signum).name
 
     watchdog = StepWatchdog(args.watchdog_s) if args.watchdog_s else None
+    final_watchdog = None
     try:
         if checkpointer is not None:
             for signum in (signal.SIGTERM, getattr(signal, "SIGUSR1", None)):
@@ -1720,7 +1732,12 @@ def main():
             if (tokens != puzzle_descriptor['budget']['loss_targets']
                     or (tree_sha256(stream.state_dict()) if puzzle_descriptor['budget'].get('sampler_kind') == 'g6-mixture' else sampler_hash(stream.state_dict())) != puzzle_descriptor['budget']['final_sampler_sha256']):
                 raise ValueError("Puzzle final token exposure or sampler differs from frozen budget")
-        # Training is over: the final save and wait() below are not a hang (the supervisor stops watching)
+        # Final checkpoint I/O has its own wall-time budget; the optimizer-step timer is disarmed above.
+        # Arm before flushing or saving: a local DCP future can stall before any timed store call starts.
+        # External supervision stops watching training; the local final-checkpoint watchdog remains armed.
+        if checkpointer is not None:
+            final_watchdog = StepWatchdog(args.final_checkpoint_timeout_s, phase="final_checkpoint")
+            final_watchdog.arm(completed, committed=checkpointer.last_commit_step)
         heartbeat(final=True)
         # Interrupted segments must not introduce extra validation events into resume history.
         writer.flush()
@@ -1756,6 +1773,9 @@ def main():
                 if checkpointer.last_commit_step != completed:
                     checkpoint_exit(EXIT_RETRY, "crash", "Final Team 7 checkpoint did not commit")
                 committed_path = checkpointer.step_rel(checkpointer.branch, completed)
+        if final_watchdog is not None:
+            final_watchdog.close()
+            final_watchdog = None
         wall = resumed_seconds + time.perf_counter() - started
         if not args.no_checkpoint:
             write_native_checkpoint(
@@ -1819,6 +1839,7 @@ def main():
             ),
             encoding="utf8",
         )
+        train_event("train.exit", step=completed, code=0)   # Team 7's EXIT_DONE: the run finished
     except checkpoint_errors as error:
         if isinstance(error, NonfiniteTrainingError):
             # Team 8's non_finite stop alarm reads loss_ntp as the string "nan" from the metrics rows (alarms.py
@@ -1850,6 +1871,8 @@ def main():
             exposure.fail_quietly(error)
         raise
     finally:
+        if final_watchdog is not None:
+            final_watchdog.close()
         if watchdog is not None:
             watchdog.close()
         for signum, handler in signal_handlers.items():

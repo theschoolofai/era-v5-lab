@@ -6,11 +6,10 @@ hold its title ("NaN: held"), severity high, the rollback command and alert CK-0
 a medium "unlisted cause" entry with none of them. Team 7's simulation trainer writes "nonfinite" for the same fault
 (support/simulation/trainer/train.py).
 
-The run and its setup checks (exit 78, one exit note) are in setUpClass, so a broken setup is reported as an error, not
-as the expected failure.
+The run and its setup checks (exit 78, one exit note) are in setUpClass, so a broken setup is reported as an error.
 
-Expected to fail on main 3d7c3f8f: the note's cause is "NonfiniteTrainingError", which common/reasons.py does not list
-(#1864, comment 7646675041). Remove @unittest.expectedFailure with the fix; until then a pass is an unexpected success.
+On main 3d7c3f8f the note's cause was "NonfiniteTrainingError", which common/reasons.py does not list (#1864, comment
+7646675041). Team 5's #1931 writes the cause as "nonfinite", and the test passes on main now.
 
   cd teams/05-architecture/tests && python -m pytest test_week2_exit_cause.py -q
 """

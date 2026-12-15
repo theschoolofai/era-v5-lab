@@ -150,26 +150,77 @@ def keep_spare(partition: str = "gpu", want: int = 1) -> dict:
 
 
 # ============================================================================ the job wrapper
+def _latest_commit(st):
+    """{"step", "path"} that latest.json points at ({"step": None, "path": None}: nothing there yet), or None if
+    it cannot be read. A claim rewrites only the epoch, so it is not a new commit."""
+    try:
+        ptr = st.get_json("latest.json") if st.exists("latest.json") else {}
+    except Exception:  # noqa: BLE001 - unknown, so this crash cannot extend a run of crashes with no new commit
+        return None
+    return {"step": ptr.get("step"), "path": ptr.get("path")} if isinstance(ptr, dict) else None
+
+
+def _crashes_in_a_row(log: list, row: dict) -> int:
+    """How many crashes, this one included, are consecutive attempts of one Slurm job at the same commit."""
+    n, want = 1, row["restart"] - 1
+    for r in reversed(log):
+        if (row["job_id"] is None or row["commit"] is None or r.get("held") or r.get("job_id") != row["job_id"]
+                or r.get("restart") != want or r.get("commit") != row["commit"]):
+            break
+        n, want = n + 1, want - 1
+    return n
+
+
 def crash_loop(run_url: str) -> tuple:
-    """Record this crash in the run's folder of the shared store; return (is_loop, crashes_in_window).
+    """Record this crash in the run's folder of the shared store; return (is_loop, crashes, why).
 
     In simple words: a requeued job can start on any node, so the count cannot live on a node's disk (it
     would start from zero each time) or in an appended file (an object store cannot append). It is one small
     file, `crashes.json`, read and rewritten whole. Only one wrapper of a job runs at a time, so there is no race.
-    If the store cannot be reached, the crash is retried as usual and an event says the cap is not counting."""
+    If the store cannot be reached, the crash is retried as usual and an event says the cap is not counting.
+
+    Two rules hold the job (78), and either is enough:
+    - CRASHLOOP_N crashes within CRASHLOOP_WINDOW_S (3 in 30 minutes): `crashes` counts the crashes in the window.
+    - CRASHLOOP_N crashes in a row while latest.json points at the same commit (#1971). A crash that comes back
+      on every attempt, each attempt longer than 15 minutes (requeue, restore, up to one commit interval of
+      training), never fits 3 crashes in 30 minutes. "In a row" means consecutive attempts of this Slurm job
+      (SLURM_RESTART_COUNT one higher each time), so any other exit in between, or a new commit, starts the count
+      again. Without SLURM_JOB_ID, or if latest.json cannot be read, only the time rule counts. A hold ends the
+      run of crashes, so `scontrol release` gets CRASHLOOP_N fresh attempts under this rule. `crashes` is then
+      the crashes in a row.
+    `why` says which rule held the job, or how close each rule is."""
     now = time.time()
     try:
         st = open_store(run_url)
         log = st.get_json("crashes.json") if st.exists("crashes.json") else []
-        log = [r for r in log if now - r["time"] <= CRASHLOOP_WINDOW_S]
-        log.append({"time": now, "job_id": os.environ.get("SLURM_JOB_ID"),
-                    "restart": int(os.environ.get("SLURM_RESTART_COUNT", "0")), "node": node_name()})
+        row = {"time": now, "job_id": os.environ.get("SLURM_JOB_ID"),
+               "restart": int(os.environ.get("SLURM_RESTART_COUNT", "0")), "node": node_name(),
+               "commit": _latest_commit(st)}
+        in_window = sum(1 for r in log if now - r["time"] <= CRASHLOOP_WINDOW_S) + 1
+        in_a_row = _crashes_in_a_row(log, row)
+        loop = in_window >= CRASHLOOP_N or in_a_row >= CRASHLOOP_N
+        if loop:
+            row["held"] = True
+        log.append(row)
+        # The window needs the crashes of the last CRASHLOOP_WINDOW_S; the rule "in a row" needs the last
+        # CRASHLOOP_N, however old.
+        last = len(log) - CRASHLOOP_N
+        log = [r for i, r in enumerate(log) if i >= last or now - r["time"] <= CRASHLOOP_WINDOW_S]
         st.put_json("crashes.json", log)
     except Exception as e:  # noqa: BLE001 - a broken ledger must never turn a retry into a lost job
         emit("job.crash_ledger_unavailable", cause="crash_ledger_unavailable", detail=str(e)[:300],
              **{k: v for k, v in lookup("crash_ledger_unavailable").items() if k in ("title", "you_do", "severity")})
-        return False, 0
-    return len(log) >= CRASHLOOP_N, len(log)
+        return False, 0, ""
+    step = row["commit"]["step"] if row["commit"] else None
+    at = f"latest.json at step {step}" if step is not None else "nothing committed yet"
+    if in_window >= CRASHLOOP_N:
+        return True, in_window, f"{in_window} crashes in {int(CRASHLOOP_WINDOW_S)} s"
+    if loop:
+        return True, in_a_row, f"{in_a_row} crashes in a row with no new commit ({at})"
+    why = f"crash {in_window} of {CRASHLOOP_N} in {int(CRASHLOOP_WINDOW_S)} s"
+    if row["job_id"] is not None and row["commit"] is not None:
+        why += f", {in_a_row} of {CRASHLOOP_N} in a row with no new commit ({at})"
+    return False, in_window, why
 
 
 def _within(seconds: float, fn, *args):
@@ -517,11 +568,13 @@ def run(srun_args: list, train_args: list) -> int:
                 count = f"(hang {n} of {HANGLOOP_N} with no new commit)"
                 note = dict(note, detail=f"{note.get('detail', '')} {count}".lstrip())
     else:
-        loop, n = crash_loop(run_url)
+        loop, _, why = crash_loop(run_url)
         out = EXIT_FATAL if loop else EXIT_RETRY
         cause = "crash_loop" if loop else "crash"
         if loop:
-            note = dict(note, detail=f"{n} crashes in {int(CRASHLOOP_WINDOW_S)} s; last trainer exit {rc}")
+            note = dict(note, detail=f"{why}; last trainer exit {rc}")
+        elif why:
+            note = dict(note, detail=f"{note['detail']} ({why})" if note.get("detail") else why)
     x = explain(out, cause, rc, note, restart)
     banner(x)
     set_comment(f"{x['title']}. Explain: python metrics/explain.py {cause}. Do: {x['you_do']}")

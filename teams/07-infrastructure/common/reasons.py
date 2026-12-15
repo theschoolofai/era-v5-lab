@@ -44,6 +44,8 @@ EXIT_CODES = {
 # What a raw exit code from the trainer usually means before the wrapper maps it to 75 (or 78 after a loop).
 RAW_EXIT = {
     1: "Python error (an uncaught exception, often a NCCL error raised by TORCH_NCCL_ASYNC_ERROR_HANDLING)",
+    2: "the trainer refused its command line (argparse's error, e.g. \"Use a fresh output directory\"): the same "
+       "command is refused on every attempt, so fix the command or the run's folder",
     124: "a command timed out",
     134: "abort (SIGABRT), often NCCL or CUDA aborting the process",
     137: "killed with SIGKILL: out of memory (kernel OOM killer), kill -9, or Slurm after KillWait",
@@ -83,11 +85,13 @@ CAUSES = {
         meaning="The trainer died without saying why (see trainer_exit: 1 Python error, 137 killed/OOM, "
                 "139 segfault).",
         auto="the wrapper turned it into 75: Slurm restarts from the last checkpoint; work since that commit is lost",
-        you_do="nothing for one crash; look at the job log if it repeats (3 in 30 min holds the job)"),
+        you_do="nothing for one crash; look at the job log if it repeats (3 in 30 min, or 3 in a row with no new "
+               "commit, hold the job)"),
     "crash_loop": dict(
         title="crash loop: held", severity="high",
-        meaning="The job crashed 3 times within 30 minutes. It is not a one-off fault.",
-        auto="job held so it stops burning GPU hours",
+        meaning="The job crashed 3 times within 30 minutes, or 3 times in a row with no new checkpoint committed in "
+                "between (attempts more than 15 minutes apart never fit 3 in 30 minutes). It is not a one-off fault.",
+        auto="job held so it stops burning GPU hours; after a release the count of crashes in a row starts again",
         you_do="read the last job log for the real error, fix it, then `scontrol release <id>`", alert="Q-04"),
     "hang_loop": dict(
         title="hang loop: held", severity="high",

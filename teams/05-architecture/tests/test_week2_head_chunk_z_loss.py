@@ -1,8 +1,9 @@
 """run.head_chunk holds on the z-loss path, the path every recipe arm takes.
 
 run.head_chunk (#891) scores the head a few positions at a time, so the vocabulary-wide logits of a whole row are never
-held at once (scored_ntp_loss). Any run.z_loss_weight other than None, 0.0 included, takes scored_ntp_and_z instead
-(train_week2.py:1355-1360), which scores every position of the microbatch in one call and ignores run.head_chunk.
+held at once (scored_ntp_loss). On main 3d7c3f8f (the line numbers here are from it), any run.z_loss_weight other than
+None, 0.0 included, took scored_ntp_and_z instead (train_week2.py:1355-1360), which scored every position of the
+microbatch in one call and ignored run.head_chunk.
 Every recipe arm sets z_loss_weight: 0.0 (configs/arms/recipe/control.yaml:20: "Every recipe-test arm inherits this
 file"). At the final dictionary's 1,287,967 ids, one microbatch (micro_batch_size 1, one packed row of 2,048 positions)
 has 2.64 billion scores: 10.6 GB in fp32, which the KAS head scores in, before the backward pass. #891 added
@@ -10,11 +11,11 @@ run.head_chunk when one row's scores were 2 GiB.
 
 The test runs main's trainer on Team 5's smoke fixture with run.head_chunk 1 and records how many positions reach
 token_nll in each training call (gradients on; the checkpoint probe runs under no_grad). The control, with no
-z_loss_weight, shows that the harness sees the chunking. The marked test's run and its setup check (the training step
-reached token_nll) are in setUpClass, so a broken setup is reported as an error, not as the expected failure.
+z_loss_weight, shows that the harness sees the chunking. The test's run and its setup check (the training step reached
+token_nll) are in setUpClass, so a broken setup is reported as an error.
 
-Expected to fail on main 3d7c3f8f: with z_loss_weight 0.0 the head scores 4 positions in one call. The control passes
-on main and is not marked. Remove @unittest.expectedFailure with the fix; until then a pass is an unexpected success.
+On main 3d7c3f8f, with z_loss_weight 0.0, the head scored 4 positions in one call (#1889). Release's #1910 makes the
+z-loss path honour run.head_chunk, and the test passes on main now.
 
   cd teams/05-architecture/tests && python -m pytest test_week2_head_chunk_z_loss.py -q
 """

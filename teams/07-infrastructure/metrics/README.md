@@ -164,7 +164,7 @@ The **cause** of a 78, from the job comment or `job.held.cause`:
 |---|---|---|
 | `nonfinite` | NaN/Inf in loss or state | **roll back** (below), skipping the bad batches |
 | `loss_spike` | loss > 1.5 × median for 3 steps | **roll back**; tell Team 05 |
-| `crash_loop` | 3 crashes in 30 min | read the job log for the real error; fix; release |
+| `crash_loop` | 3 crashes in 30 min, or 3 in a row with no new commit | read the job log for the real error; fix; release |
 | `hang_loop` | 3 hangs in a row with no new commit | read the stack dumps in the job logs; fix; release |
 | `StrictLoadError` | model code and checkpoint disagree on tensor names/shapes | fix the code; never resume by ignoring keys |
 | `EnvMismatchError` | image / library / config changed | if approved: resubmit with `TRAIN_EXTRA=--allow-env-change` (logged) |
@@ -180,8 +180,9 @@ scancel <held job id>
 ```
 
 **Raw trainer exit codes** (`job.ended.trainer_exit`; the wrapper already turned them into 75):
-`1` Python error (often NCCL), `134` abort, `137` killed (OOM / kill -9), `139` segfault, `143` unhandled
-SIGTERM. One is noise; three in 30 min become `crash_loop`.
+`1` Python error (often NCCL), `2` the trainer refused its command line, `134` abort, `137` killed (OOM /
+kill -9), `139` segfault, `143` unhandled SIGTERM. One is noise; three in 30 min, or three in a row with no new
+commit, become `crash_loop`.
 
 ### 4.3 A drained node (`sinfo -R`)
 

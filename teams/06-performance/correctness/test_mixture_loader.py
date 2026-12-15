@@ -133,7 +133,7 @@ class Corpus:
                always_on=None):
         return {"seed": seed, "byte_table": str(self.byte_table), "packing": json.loads(json.dumps(PACKING)),
                 "runtime": dict(RUNTIME), "shards": {"roots": [str(self.root)], "split": "train", "verify": "size",
-                                                     "missing": missing, **SPECIALS},
+                                                     "allow_verify_size": True, "missing": missing, **SPECIALS},
                 "stages": stages or [{"from_batch": 0, "seq_len": seq_len, "rows": rows}],
                 "total_batches": total,
                 "weights": {"lanes": dict(lanes), "always_on": self.always_on() if always_on is None else always_on},

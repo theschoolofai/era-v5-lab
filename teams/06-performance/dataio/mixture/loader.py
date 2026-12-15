@@ -248,7 +248,7 @@ class MixtureLoader:
                                      f"dp_world={dp_world}")
         self._stage_starts = [stage.from_batch for stage in self.stages]
 
-        shard_cfg = check_keys(cfg["shards"], SHARD_KEYS, "shards", optional=SHARD_OPTIONAL)
+        shard_cfg = check_keys(cfg["shards"], SHARD_KEYS, "shards", optional=SHARD_OPTIONAL | {"allow_verify_size"})
         if os.environ.get("V5_PRODUCTION") == "1" and not any(shard_cfg.get(k) for k in SHARD_OPTIONAL):
             # #1928, Team 7's part: the main run (V5_PRODUCTION=1, as for the checkpoint pins) must name the shard set it
             # trains on. Checked before any shard is read, so the hold costs nothing.
@@ -258,8 +258,14 @@ class MixtureLoader:
         roots = [resolve_path(r, base, "shards.roots") for r in shard_cfg["roots"]]
         tok_sha, self.eos = str(shard_cfg["tokenizer_sha256"]), int(shard_cfg["eos_id"])
         self.dictionary_sha256 = str(shard_cfg["dictionary_sha256"])
+        verify = shard_cfg["verify"]
+        if verify == "size" and not shard_cfg.get("allow_verify_size"):
+            raise ValueError(
+                "shards.verify='size': set shards.allow_verify_size: true only for smoke/tests; "
+                "production uses verify: full (same-size payload swaps pass size checks)"
+            )
         shards = read_shards(roots, tokenizer_sha256=tok_sha, eos_id=self.eos, split=shard_cfg["split"],
-                             verify=shard_cfg["verify"], cache=self.cache, dictionary_sha256=self.dictionary_sha256)
+                             verify=verify, cache=self.cache, dictionary_sha256=self.dictionary_sha256)
         self.encoder_sha256 = shards[0].encoder_sha256       # one for the run (read_shards checks)
         self.manifest = manifest_sha256(shards)
         expected = shard_cfg.get("shard_list_sha256")

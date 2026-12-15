@@ -88,9 +88,71 @@ def _module_level_imports(path):
     return names
 
 
+def _import_specs(path):
+    """(level, module, names) of every non-optional import of a file, by the same rules as _module_level_imports: what a
+    dotted or relative import names, so the closure can follow a repo-local PACKAGE (from week2.artifacts import ...,
+    from week2 import tst, from .raw_vocab import ...), which the stem lookup alone does not find."""
+    specs = []
+    tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+
+    def optional(n):
+        if isinstance(n, ast.Try):
+            for h in n.handlers:
+                ts = h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]
+                if any(getattr(x, "id", "") in ("ImportError", "ModuleNotFoundError") for x in ts):
+                    return True
+        return isinstance(n, ast.If) and "TYPE_CHECKING" in ast.dump(n.test)
+
+    def walk(node):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.Import):
+                specs.extend((0, a.name, ()) for a in child.names)
+            elif isinstance(child, ast.ImportFrom):
+                specs.append((child.level, child.module or "", tuple(a.name for a in child.names)))
+            elif optional(child):
+                continue
+            else:
+                walk(child)
+
+    walk(tree)
+    return specs
+
+
+def _entry_roots(entry):
+    """The folders an entry file's absolute imports are looked up in, as ENTRY_IMPORT launches it: the entry's own folder and the
+    root of its package (the first parent folder without an __init__.py; the loader in dataio/mixture/ runs from 06-performance/)."""
+    root = entry.parent
+    while (root / "__init__.py").exists() and root.parent != root:
+        root = root.parent
+    return tuple(dict.fromkeys((entry.parent, root)))
+
+
+def _package_files(path, roots, spec):
+    """The repo files an import of `path` loads from a package, found as Python would: a relative import from path's
+    package; an absolute one from path's folder or from the entry's folders (sys.path of the launched entry)."""
+    level, module, names = spec
+    parts = [x for x in module.split(".") if x]
+    if level:
+        base = path.parent
+        for _ in range(level - 1):
+            base = base.parent
+        bases = [base.joinpath(*parts)]
+    else:
+        if len(parts) < 2 and not names:
+            return []                                   # a plain "import x": the stem lookup handles it
+        bases = [d.joinpath(*parts) for d in dict.fromkeys((path.parent, *roots))]
+    found = []
+    for b in bases:
+        if b != TEAMS and b.is_relative_to(TEAMS):
+            found += [f for f in (b.with_suffix(".py"), b / "__init__.py") if f.is_file()]
+            found += [f for n in names for f in ((b / n).with_suffix(".py"), b / n / "__init__.py") if f.is_file()]
+    return found
+
+
 def role_closure(role):
     """(packages, problems): the third-party packages imported at module level by the role's entry files and by every repo-local module they
-    import (the closure), and the entry files that are missing. Function-level and optional imports are not counted."""
+    import (the closure), and the entry files that are missing. Function-level imports ARE counted (V5-PK-003); only optional ones
+    (under a try that catches ImportError, or under TYPE_CHECKING) are not."""
     local = _local_modules()
     pkgs, out, seen, todo = {}, [], set(), []
     for rel in ROLES[role]["entries"]:
@@ -98,21 +160,22 @@ def role_closure(role):
         if not path.exists():
             out.append(f"{rel}: file missing")
         else:
-            todo.append(path)
+            todo.append((path, _entry_roots(path)))
     while todo:
-        path = todo.pop()
+        path, roots = todo.pop()
         if path in seen:
             continue
         seen.add(path)
+        todo += [(f, roots) for spec in _import_specs(path) for f in _package_files(path, roots, spec)]
         for n in _module_level_imports(path):
             if n in THIRD_PARTY:
                 pkgs.setdefault(n, []).append(str(path.relative_to(TEAMS)))
             elif n in local:
                 same = [q for q in local[n] if q.parent == path.parent]
                 if same:
-                    todo += same                    # the sibling file, as sys.path finds it first
+                    todo += [(q, roots) for q in same]       # the sibling file, as sys.path finds it first
                 elif len(local[n]) == 1:
-                    todo += local[n]                # a unique module elsewhere under teams/
+                    todo += [(q, roots) for q in local[n]]   # a unique module elsewhere under teams/
                 # several files share the name and none is a sibling: not guessed (a wrong guess would report a package of an unrelated file)
     return pkgs, out
 
