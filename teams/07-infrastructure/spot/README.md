@@ -31,9 +31,17 @@ the latest committed checkpoint in S3. When the node ends (Spot loss, Spot notic
 - **`claimed_only`** (a claim with no commit) starts with `--checkpoint-at-start` only because the launcher has
   already checked that no node of the run is alive; the trainer re-reads the commits after claiming and exits 78
   if one appeared (Team 05's #826).
-- **The production tree:** the node runs `docker/launch_spot.sh` with `V5_TRAIN_CMD` set, when the code has it (the
-  5 Dec release). Without it, the command runs as is. The start arguments are already appended to `V5_TRAIN_CMD`;
-  `V5_START_MODE` and `V5_START_ARGS` are exported too.
+- **The production tree:** the node runs `docker/launch_spot.sh` (Team 08) with `V5_TRAIN_CMD` set, when the code has
+  it. That script runs `torchrun --standalone --nproc_per_node $V5_NGPU $V5_TRAIN_CMD`, so `V5_TRAIN_CMD` is only
+  what follows torchrun (`-m v5.train --config <config>`); the launcher holds (78) on one that starts torchrun.
+  Without the script, the node runs the same torchrun line itself. The start arguments are already appended to
+  `V5_TRAIN_CMD`; `V5_START_MODE` and `V5_START_ARGS` are exported too.
+- **`V5_BUCKET`:** `launch_spot.sh` reads checkpoints at `$V5_BUCKET/ckpt/<run>` and shards at `$V5_BUCKET/shards`.
+  The launcher sets it to `V5_REMOTE_ROOT` without its last `/ckpt`, so both read the same store, and holds if a
+  `V5_BUCKET` given in the env file points elsewhere. A `V5_REMOTE_ROOT` that does not end in `/ckpt` leaves it
+  empty, and the node holds (78) before it runs `launch_spot.sh`.
+- **Code fetch at boot:** a fetch that fails 3 times on the network is 75 (the next node tries again); a commit
+  the code host does not have, or a checkout at another commit, is 78.
 - **Exit codes:** 0 done, 75 run again (Spot notice or SIGTERM: saved), 78 hold. `supervise` relaunches on 75, on a
   Spot loss (`Server.SpotInstanceTermination`, no record) and on a crash, and holds after 3 crashes in 30 min.
 
