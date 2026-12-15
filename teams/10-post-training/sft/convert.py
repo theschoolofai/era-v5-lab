@@ -720,6 +720,119 @@ def aya_collection_rows(dataset: str, path: str, offset: int, n: int) -> Iterato
             yield row
 
 
+# --- week-3 adapters (15 Dec 2026): OpenCodeInstruct, OpenThoughts-114k, Toucan --------------------------------------------------
+
+def opencodeinstruct_keep(row: dict) -> bool:
+    """TSAI licence table (sft-code-opencodeinstruct, "Our opinion"): the paper did not use execution to drop rows, so keep only rows
+    that pass every unit test and have the top score from the quality judge on all three criteria (the paper's own ablation found the
+    quality-score filter best). A row whose test list or judgement does not parse is not kept."""
+    try:
+        status = json.loads(row["tests_execution_status"])
+        judge = json.loads(row["llm_judgement"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    scores = [v.get("score") for v in judge.values() if isinstance(v, dict)]
+    return bool(status) and all(x == "pass" for x in status) and len(scores) >= 3 and all(x == 5 for x in scores)
+
+
+def opencodeinstruct(row: dict) -> list[dict]:
+    """input is the coding task, output the solution (a markdown code block, kept as written). unit_tests, judgement and algorithm
+    fields are not part of the chat."""
+    if not isinstance(row.get("input"), str) or not row["input"].strip():
+        raise Skip("empty input")
+    if not isinstance(row.get("output"), str) or not row["output"].strip():
+        raise Skip("empty output")
+    return [{"role": "user", "content": row["input"]}, {"role": "assistant", "content": row["output"]}]
+
+
+_OT_RE = re.compile(r"\s*<\|begin_of_thought\|>\s*(.*?)\s*<\|end_of_thought\|>\s*<\|begin_of_solution\|>\s*(.*?)\s*<\|end_of_solution\|>\s*", re.S)
+
+
+def openthoughts_114k(row: dict) -> list[dict]:
+    """conversations is [{from: user, value}, {from: assistant, value}]. The assistant value holds one thought block and one solution
+    block (<|begin_of_thought|>...<|end_of_thought|><|begin_of_solution|>...<|end_of_solution|>): the thought becomes the reasoning, the
+    solution the answer. The row's `system` text is the DeepSeek-R1 prompt that explains those tags; it is dropped (this chat format
+    has its own think markers)."""
+    conv = row.get("conversations")
+    if not isinstance(conv, list) or [m.get("from") for m in conv] != ["user", "assistant"]:
+        raise Skip("conversation is not one user turn and one assistant turn")
+    hit = _OT_RE.fullmatch(conv[1]["value"])
+    if not hit or not hit[1].strip() or not hit[2].strip():
+        raise Skip("assistant turn has no thought block and solution block")
+    if "<|begin_of_" in hit[1] + hit[2] or "<|end_of_" in hit[1] + hit[2]:
+        raise Skip("a thought or solution block holds another block marker")
+    return [{"role": "user", "content": conv[0]["value"]}, {"role": "assistant", "think": hit[1].strip(), "content": hit[2].strip()}]
+
+
+def toucan(row: dict) -> list[dict]:
+    """Toucan-1.5M (Hermes tool format). `messages` is a JSON string of system, user and assistant/function turns in which one agent
+    step is split over several assistant messages (reasoning_content, then function_call) and the result is a `function` message.
+    Rebuilt as: one system turn with the tool schemas (available_tools, tools_json) in place of the Hermes boilerplate; one assistant
+    turn per step (think + tool_calls, or think + final answer); a tool turn per result that carries the call id. Rows that do not end
+    in a final answer are left out."""
+    try:
+        raw = json.loads(row["messages"])
+        tools = json.loads(row["available_tools"])
+    except (KeyError, TypeError, ValueError):
+        raise Skip("messages or available_tools is not JSON") from None
+    if not isinstance(raw, list) or not raw or raw[0].get("role") != "system":
+        raise Skip("first message is not the system turn")
+    out: list[dict] = [{"role": "system", "content": f"Tools:\n{tools_json(tools)}"}]
+    step: dict | None = None
+    open_calls: list[str] = []
+
+    def close() -> None:
+        nonlocal step
+        if step is not None:
+            if not (step.get("think") or step.get("tool_calls") or step["content"].strip()):
+                raise Skip("assistant turn is empty")
+            out.append(step)
+            step = None
+
+    for m in raw[1:]:
+        role = m.get("role")
+        if role == "user":
+            close()
+            out.append({"role": "user", "content": _text(m.get("content"))})
+        elif role == "assistant":
+            if step is None:
+                step = {"role": "assistant", "content": ""}
+            think = m.get("reasoning_content")
+            if think and str(think).strip():
+                step["think"] = (step["think"] + "\n\n" if step.get("think") else "") + str(think).strip()
+            fc = m.get("function_call")
+            if fc:
+                cid = fc.get("call_id")
+                if not isinstance(cid, str) or not cid:
+                    raise Skip("function_call without call_id")
+                step.setdefault("tool_calls", []).append({"function": {"name": fc.get("name"), "arguments": fc.get("arguments")}, "id": cid})
+                open_calls.append(cid)
+            text = _text(m.get("content"))
+            if text.strip():
+                step["content"] = (step["content"] + "\n\n" if step["content"] else "") + text
+        elif role == "function":
+            close()
+            if not open_calls:
+                raise Skip("function result without a call")
+            out.append({"role": "tool", "content": _text(m.get("content")), "tool_call_id": open_calls.pop(0)})
+        else:
+            raise Skip(f"unknown role {role!r}")
+    close()
+    if open_calls:
+        raise Skip("function call without a result")
+    if len(out) < 3 or out[-1]["role"] != "assistant" or not out[-1]["content"].strip() or out[-1].get("tool_calls"):
+        raise Skip("trajectory does not end in a final answer")
+    return out
+
+
+# SWE-Hero: the card limits the repositories to MIT, Apache-2.0, BSD-2-Clause and BSD-3-Clause and names each row's repository licence in `license`.
+SWE_HERO_LICENCES = frozenset({"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause"})
+
+
+def swe_hero_license_ok(row: dict) -> bool:
+    return row.get("license") in SWE_HERO_LICENCES
+
+
 # set id -> (adapter, source id field, Hugging Face config/split, row selection or None, selection note)
 ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Callable[[dict], bool] | None, str]] = {
     "sft-code-commitpackft": (commitpackft, "commit", ("file", "glob:data/*/data.jsonl"), None, "all 277 language files (data/<language>/data.jsonl)"),
@@ -774,7 +887,14 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
                                  "hindi_headline, indic_paraphrase, indic_sentiment excluded; hindi_news pending TSAI), "
                                  "language in " + ",".join(sorted(AYA_INDIC)) + ", equal share of rows from the start of each"),
     "sft-dolly-15k": (dolly, "", ("file", "databricks-dolly-15k.jsonl"), None, ""),
+    "sft-code-opencodeinstruct": (opencodeinstruct, "id", ("file", "glob:data/"), opencodeinstruct_keep,
+                                  "all 50 shards; rows that pass every unit test and score 5 on all three judge criteria (licence table opinion)"),
+    "sft-reasoning-openthoughts-114k": (openthoughts_114k, "", ("file", "glob:data/"), None, "data config, 6 shards (the metadata config is not read)"),
+    "sft-code-swe-hero-openhands": (swe_zero, "trajectory_id", ("file", "glob:data/"), swe_hero_license_ok,
+                                    "all 14 shards; repository licence in MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause (the card's own limit); rows with no model_patch are skipped; de-duplicate by instance_id against the other SWE sets"),
+    "sft-agentic-toucan": (toucan, "uuid", ("file", "glob:OSS/"), None, "OSS config (GPT-OSS-120B trajectories), all 47 shards; Qwen3, Kimi-K2 and SFT configs are not read"),
 }
+
 
 CHAT_V4_SET = "sft-chat-nemotron-chat-v4"
 CHAT_V4_ENTRY = (nemotron_chat_v4, "uuid", ("file", "data/train.jsonl"), None,
