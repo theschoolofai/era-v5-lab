@@ -165,6 +165,7 @@ says what to do for each.
 - A small sampler (`metrics/sysmon.py`) starts with the main run on each node and writes CPU, GPU, disk and network
   every 10 s for Team 08's dashboard. It is on by default and never changes how the job ends; `V5_SYSMON=0` turns it off.
   It needs `psutil` and `nvidia-ml-py` in the job's image. The alert on its heartbeat (H-25) is #1177, not merged yet.
+  The same start runs Team 08's `watch_jsonl.py` on that file (ClickHouse feed) once `V5_CLICKHOUSE_URL` and `V5_TEAM08_DIR` are set.
 
 **Why.** An alert that only says "CK-05" at 3 a.m. wastes the first 20 minutes of an incident. Every alert names the
 next step.

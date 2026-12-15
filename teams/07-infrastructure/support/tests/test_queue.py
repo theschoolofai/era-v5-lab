@@ -776,9 +776,135 @@ def test_a_missing_package_is_said_in_the_job_log_and_the_sampler_still_starts(t
 def test_the_sampler_settings_are_in_the_user_guide():
     guide = open(os.path.join(TEAM, "USER_GUIDE.md")).read()
     script = open(os.path.join(TEAM, "slurm", "mainrun.sbatch")).read()
-    names = sorted(set(re.findall(r"V5_SYSMON[A-Z_]*", script)))
-    assert names == ["V5_SYSMON", "V5_SYSMON_DISK", "V5_SYSMON_INTERVAL_S", "V5_SYSMON_OUT_DIR"]
+    names = sorted(set(re.findall(r"V5_SYSMON[A-Z_]*|V5_CLICKHOUSE_URL|V5_TEAM08_DIR", script)))
+    assert names == ["V5_CLICKHOUSE_URL", "V5_SYSMON", "V5_SYSMON_DISK", "V5_SYSMON_INTERVAL_S", "V5_SYSMON_OUT_DIR",
+                     "V5_TEAM08_DIR"]
     assert [n for n in names if f"`{n}`" not in guide and f"`{n}=" not in guide and f"`{n}," not in guide] == []
+
+
+# ---- the ClickHouse watcher (Team 08's clickhouse/watch_jsonl.py) started next to the sampler ------------------
+CH_URL = "http://controller.test:8123"
+
+
+def fake_watcher(tmp_path, exit_code=None, lifetime=2, with_script=True):
+    """A stand-in for Team 08's folder: <tmp>/team08/clickhouse/watch_jsonl.py records how it was started."""
+    team8 = tmp_path / "team08"
+    record = tmp_path / "watcher.json"
+    if with_script:
+        (team8 / "clickhouse").mkdir(parents=True, exist_ok=True)
+        (team8 / "clickhouse" / "watch_jsonl.py").write_text(
+            "import json, os, signal, sys, time\n"
+            f"json.dump({{'argv': sys.argv[1:], 'pid': os.getpid(), 'isolated': bool(sys.flags.isolated),"
+            " 'usr1_ignored': signal.getsignal(signal.SIGUSR1) == signal.SIG_IGN},"
+            f" open({str(record)!r}, 'w'))\n"
+            "print('fake watcher says hello', flush=True)\n"
+            + (f"sys.exit({exit_code})\n" if exit_code is not None else f"time.sleep({lifetime})\n")
+        )
+    return team8, record
+
+
+def watcher_start(tmp_path, env=None, exit_code=None, lifetime=2, with_script=True, **kw):
+    """Run mainrun.sbatch with the sampler and the watcher settings; returns the process, the srun record, the sampler's
+    record and the watcher's record (None when it did not start)."""
+    team8, record = fake_watcher(tmp_path, exit_code, lifetime, with_script)
+    settings = {"V5_CLICKHOUSE_URL": CH_URL, "V5_TEAM08_DIR": str(team8)}
+    settings.update(env or {})
+    process, got, sampler = sysmon_start(tmp_path, settings, **kw)
+    for _ in range(100):
+        if record.exists() and record.read_text().endswith("}"):
+            break
+        time.sleep(0.05)
+    return process, got, sampler, (json.loads(record.read_text()) if record.exists() else None)
+
+
+def test_mainrun_starts_the_watcher_next_to_the_sampler(tmp_path):
+    process, got, sampler, watcher = watcher_start(tmp_path, {"SLURM_NODEID": "2"})
+    assert process.returncode == 0, process.stderr
+    assert sampler is not None and watcher is not None
+    argv = watcher["argv"]
+    assert argv[0] == str(tmp_path / "sys" / "r1-node2.jsonl") == option(sampler["argv"], "--out")   # the sampler's file
+    assert option(argv, "--url") == CH_URL and option(argv, "--poll") == "2"
+    assert "--run-id" not in argv                           # every row carries the sampler's own run id (<run>-sys)
+    assert watcher["isolated"], "Team 08's command runs as python -I"
+    assert watcher["usr1_ignored"], "a save-and-stop signal for the job must not end the watcher"
+    assert "V5 sysmon: ClickHouse watcher started" in process.stderr
+    assert CH_URL not in process.stdout + process.stderr    # the URL may carry a password: not in the job log
+    log = tmp_path / "sys" / "watch-jsonl-r1-job42.log"     # its output goes here, not to the job log
+    for _ in range(100):
+        if log.exists() and log.read_text():
+            break
+        time.sleep(0.05)
+    assert "fake watcher says hello" in log.read_text()
+    assert "fake watcher says hello" not in process.stdout + process.stderr
+    assert trainer_args(got)[-1] == "--checkpoint-at-start"  # the trainer command is unchanged
+
+
+@pytest.mark.parametrize("missing,words", [
+    ("V5_CLICKHOUSE_URL", "V5_CLICKHOUSE_URL is not set"),
+    ("V5_TEAM08_DIR", "V5_TEAM08_DIR is not set"),
+])
+def test_without_a_watcher_setting_only_the_sampler_starts(tmp_path, missing, words):
+    """Neither setting has a default: a missing one is said in the job log and never blocks training."""
+    process, got, sampler, watcher = watcher_start(tmp_path, {missing: None})
+    assert process.returncode == 0, process.stderr
+    assert sampler is not None and watcher is None
+    assert words in process.stderr and "no dashboard feed" in process.stderr
+    assert trainer_args(got)[-1] == "--checkpoint-at-start"
+
+
+def test_a_missing_watcher_script_is_said_and_the_sampler_still_starts(tmp_path):
+    process, got, sampler, watcher = watcher_start(tmp_path, with_script=False)
+    assert process.returncode == 0, process.stderr
+    assert sampler is not None and watcher is None
+    assert "watch_jsonl.py not found" in process.stderr
+    assert trainer_args(got)[-1] == "--checkpoint-at-start"
+
+
+def test_the_watcher_is_off_with_v5_sysmon_0(tmp_path):
+    process, got, sampler, watcher = watcher_start(tmp_path, {"V5_SYSMON": "0"})
+    time.sleep(0.5)
+    assert process.returncode == 0, process.stderr
+    assert sampler is None and watcher is None and "V5 sysmon" not in process.stderr
+    assert trainer_args(got)
+
+
+def test_a_watcher_that_exits_at_once_never_changes_the_job(tmp_path):
+    process, got, sampler, watcher = watcher_start(tmp_path, exit_code=1)
+    assert process.returncode == 0, process.stderr           # the trainer's exit code, untouched
+    assert watcher is not None and sampler is not None
+    assert trainer_args(got)[-1] == "--checkpoint-at-start"
+
+
+@pytest.mark.skipif(not shutil.which("setpriv"), reason="setpriv (util-linux) is not installed")
+def test_the_watcher_ends_with_the_job(tmp_path):
+    """A watcher left over from an earlier attempt holds watch_jsonl.py's lock on the file, so the next attempt's
+    watcher would refuse to start. The wrapper ending must end it."""
+    process, _, _, watcher = watcher_start(tmp_path, lifetime=60)
+    assert process.returncode == 0, process.stderr
+    pid = watcher["pid"]
+    for _ in range(100):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        os.kill(pid, signal.SIGKILL)
+        pytest.fail("the watcher outlived the job")
+
+
+def test_a_held_job_gets_no_watcher(tmp_path):
+    process, _, _, watcher = watcher_start(tmp_path, args_lines=REQUIRED_ARGS[:-1])   # no --seed: the job holds
+    time.sleep(0.5)
+    assert process.returncode == 78
+    assert watcher is None
+
+
+def test_the_simulation_trainer_gets_the_watcher_too(tmp_path):
+    process, _, _, watcher = watcher_start(tmp_path, {"V5_TRAINER": "sim", "V5_SIMULATION": "1",
+                                                      "V5_TRAIN_ARGS_FILE": None, "STEPS": "10"})
+    assert process.returncode == 0, process.stderr
+    assert watcher is not None and option(watcher["argv"], "--url") == CH_URL
 
 
 # ---- time cap: the warning signal and its path to the trainer ------------------------------------

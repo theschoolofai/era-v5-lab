@@ -14,6 +14,12 @@
 #   V5_SYSMON_OUT_DIR     where the samples and its log go (default /var/log/v5/sys); one file <run>-node<N>.jsonl
 #   V5_SYSMON_INTERVAL_S  seconds between samples (default 10; H-25 judges a node silent after 3 x this)
 #   V5_SYSMON_DISK        the disk to report, the checkpoint NVMe (default /nvme)
+# The same start also loads the sample file into ClickHouse with Team 08's clickhouse/watch_jsonl.py (the dashboard feed),
+# under the same V5_SYSMON switch. It has no default: it starts only when both settings below are set, normally in
+# /etc/v5/node.env; with either one missing the job log says so and only the sampler runs. The node needs network access
+# to the ClickHouse HTTP port of the controller (runbook 13A). The watcher stops on any ClickHouse error and is not restarted.
+#   V5_CLICKHOUSE_URL     the ClickHouse HTTP URL, e.g. http://<controller>:8123 (no default)
+#   V5_TEAM08_DIR         Team 08's folder on the node (the one that holds clickhouse/watch_jsonl.py; no default)
 # Needs psutil and nvidia-ml-py in the venv (on the cloud nodes: in the job's container image). Without one of them it warns
 # in the job log and writes fewer rows; H-25 does not alert on that, the job-log line is the only sign.
 # It runs on the node that runs this script, which is the whole main run today (one node). A job on several nodes would
@@ -75,6 +81,29 @@ hold() {
   exit 78
 }
 
+# The watcher (Team 08's watch_jsonl.py) follows the sampler's file and loads it into ClickHouse. It is started the same
+# way (ignores USR1, own log file, ends with the wrapper) and is just as best effort. It needs no --run-id: every row
+# carries the sampler's run id (<run>-sys), and a restarted watcher resumes from the last byte it loaded.
+start_sysmon_watcher() {
+  local file=$1 dir=$2 url="${V5_CLICKHOUSE_URL:-}" team8="${V5_TEAM08_DIR:-}"
+  local script="$team8/clickhouse/watch_jsonl.py" log="$dir/watch-jsonl-$RUN_ID-job${SLURM_JOB_ID:-0}.log" ok=1
+  if [[ -z "$url" ]]; then
+    echo "V5 sysmon: V5_CLICKHOUSE_URL is not set: the samples are not loaded into ClickHouse (no dashboard feed)" >&2; ok=0
+  fi
+  if [[ -z "$team8" ]]; then
+    echo "V5 sysmon: V5_TEAM08_DIR is not set: the samples are not loaded into ClickHouse (no dashboard feed)" >&2; ok=0
+  elif [[ ! -f "$script" ]]; then
+    echo "V5 sysmon: $script not found: the samples are not loaded into ClickHouse (no dashboard feed)" >&2; ok=0
+  fi
+  [[ $ok == 1 ]] || return 0
+  local guard=()
+  command -v setpriv >/dev/null 2>&1 && guard=(setpriv --pdeathsig TERM --)
+  ( trap '' USR1
+    exec ${guard[@]+"${guard[@]}"} "$PY" -I "$script" "$file" --url "$url" --poll 2 ) >>"$log" 2>&1 </dev/null &
+  echo "V5 sysmon: ClickHouse watcher started (pid $!), log $log" >&2
+  return 0
+}
+
 # Start the system sampler in the background (see the header). Called just before the exec of the wrapper, so a job that
 # holds on a bad setting never gets one. Nothing here may fail the job: every step has a fallback and the function
 # always returns 0. The sampler ignores SIGUSR1 (the "save and stop" signal is for the trainer, not for it) and keeps
@@ -98,6 +127,7 @@ start_sysmon() {
       --out "$dir/$RUN_ID-node$idx.jsonl" --node-index "$idx" --disk-path "${V5_SYSMON_DISK:-/nvme}" \
       --interval-s "${V5_SYSMON_INTERVAL_S:-10}" ) >>"$log" 2>&1 </dev/null &
   echo "V5 sysmon: started (pid $!), samples in $dir/$RUN_ID-node$idx.jsonl, log $log" >&2
+  start_sysmon_watcher "$dir/$RUN_ID-node$idx.jsonl" "$dir"
   return 0
 }
 

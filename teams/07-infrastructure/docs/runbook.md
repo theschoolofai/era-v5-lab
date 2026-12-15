@@ -34,7 +34,7 @@ Where this file and the code disagree, the code wins and this file is fixed.
 | exit 1 / 134 with a NCCL timeout, or cause `hang_watchdog`; alert H-14 or H-16 | a collective or a step never finished | find the rank that stopped (section 11) |
 | alert CK-04 or CK-05, or `restore.failed` in the events | a checkpoint is damaged or does not restore exactly | pin the last good step, find the bad ones (section 12) |
 
-| the dashboard shows no CPU, GPU, disk or network for the run, or `/var/log/v5/sys/<run>-node<N>.jsonl` is empty | the system sampler did not start or has nothing to read | section 13A |
+| the dashboard shows no CPU, GPU, disk or network for the run, or `/var/log/v5/sys/<run>-node<N>.jsonl` is empty or grows but the dashboard does not | the system sampler did not start, has nothing to read, or the ClickHouse watcher did not start or stopped | section 13A |
 
 `python metrics/explain.py <cause>` prints the full answer for any cause, exit code or alert id.
 
@@ -655,9 +655,11 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 ## 13A. The system sampler (dashboard feed)
 
 `slurm/mainrun.sbatch` starts `metrics/sysmon.py` on the node with the job (on by default; `V5_SYSMON=0` in the `sbatch --export` list
-turns it off). It writes CPU, GPU, disk and network samples every 10 s to `/var/log/v5/sys/<run>-node<N>.jsonl`, which Team 08's
-`watch_jsonl.py` loads into ClickHouse for Grafana. It never touches the trainer: a failure to start or run it is written to the
-job log (`V5 sysmon: ...`) and to `/var/log/v5/sys/sysmon-<run>-job<id>.log`, and the job's exit code is the trainer's.
+turns it off). It writes CPU, GPU, disk and network samples every 10 s to `/var/log/v5/sys/<run>-node<N>.jsonl`. The same start runs Team 08's
+`clickhouse/watch_jsonl.py` on that file, which loads it into ClickHouse for Grafana (the watcher is off until two settings are
+given, below). It never touches the trainer: a failure to start or run it is written to the
+job log (`V5 sysmon: ...`) and to `/var/log/v5/sys/sysmon-<run>-job<id>.log` (the watcher's own output is in
+`/var/log/v5/sys/watch-jsonl-<run>-job<id>.log`), and the job's exit code is the trainer's.
 
 | You see | It means | You do |
 |---|---|---|
@@ -665,9 +667,31 @@ job log (`V5 sysmon: ...`) and to `/var/log/v5/sys/sysmon-<run>-job<id>.log`, an
 | job log line `V5 sysmon: nvidia-ml-py is not installed` | no GPU rows. CPU rows still keep the heartbeat alive, so there is **no H-25 alert** either | install the pinned `nvidia-ml-py` (`nvidia-ml-py==13.615.71`). A node without a GPU driver also has none, which is normal |
 | job log line `V5 sysmon: cannot create <dir>` | the sample folder is not writable | fix `V5_SYSMON_OUT_DIR` or the folder's owner; the job runs on without the sampler |
 | no `V5 sysmon: started` line in the job log | the sampler was turned off (`V5_SYSMON=0`) or the job held before the start | check the `sbatch --export` list |
-| the file grows but the dashboard is empty | the loader is not tailing it | Team 08's side: `watch_jsonl.py <file>` on the node (who starts it is an open question to Team 08) |
+| job log line `V5 sysmon: V5_CLICKHOUSE_URL is not set` or `V5_TEAM08_DIR is not set` | the watcher has no default for either setting, so it did not start; the sampler runs and the file grows, but nothing loads it | add the setting to `/etc/v5/node.env` on the node (see "ClickHouse watcher" below); the next attempt picks it up |
+| job log line `V5 sysmon: <path>/clickhouse/watch_jsonl.py not found` | `V5_TEAM08_DIR` is set but Team 08's folder is not there (or is not the folder that holds `clickhouse/`) | put Team 08's folder on the node (the image or the boot step) and fix `V5_TEAM08_DIR` |
+| the file grows and `V5 sysmon: ClickHouse watcher started` is in the job log, but the dashboard stops | the watcher stopped: it exits on any ClickHouse error (server down, timeout, rejected SQL) and nothing restarts it | read `/var/log/v5/sys/watch-jsonl-<run>-job<id>.log`; once ClickHouse is back, start it by hand (below). It resumes from the last byte it loaded |
+
+ClickHouse watcher. `start_sysmon` also starts `clickhouse/watch_jsonl.py` (Team 08) on the sample file, with the same switch
+(`V5_SYSMON=0` starts neither). Team 08 answered in CAP on 11 Dec (signed off by its lead): Team 07 runs it, on the node, with no file
+copy. It needs no `--run-id` (every row carries `<run>-sys`) and a restarted watcher resumes from its last loaded byte. It is started like
+the sampler: it ignores the save-and-stop signal, keeps its own log, ends with the job, and never changes the job's exit code. Settings,
+normally in `/etc/v5/node.env`, **no defaults**:
+
+| Setting | What |
+|---|---|
+| `V5_CLICKHOUSE_URL` | the controller's ClickHouse HTTP URL, e.g. `http://<controller>:8123`. Unset: the job log says so and only the sampler starts. The URL is not written to the job log |
+| `V5_TEAM08_DIR` | Team 08's folder on the node, the one that holds `clickhouse/watch_jsonl.py` and the files beside it it imports. Unset, or without the script: same |
 
 Where it runs, and what it needs:
+
+- **The node needs network access to the controller's ClickHouse HTTP port** (8123 by default; the security group or firewall must
+  allow it from the nodes). The watcher also creates its tables on first start (`CREATE ... IF NOT EXISTS`), so the ClickHouse user
+  behind the URL must be allowed to do that.
+- **Team 08's folder must be on the node.** `/opt/v5` holds only Team 07's folder. Who puts Team 08's folder on the nodes (the image, #1377,
+  or the boot step) is part of #2061.
+- **The watcher is not restarted.** `watch_jsonl.py` exits with code 1 on any ClickHouse error. Until it is started again the dashboard
+  has no new rows; the sample file keeps growing and nothing is lost, because the watcher resumes from `ingest_batches`. Start it by hand
+  as in the next paragraph. A retry loop is not part of this change.
 
 - **Only where the main run goes through `mainrun.sbatch`.** On the shared GPU box (`queue_runner.sh`, #654, #1134) nothing starts the
   sampler. How it is launched there is still an open question with TSAI.
@@ -681,6 +705,8 @@ Where it runs, and what it needs:
 To restart a dead sampler by hand on a running job: `pgrep -af sysmon.py` shows whether it runs. Start it again with
 `python /opt/v5/metrics/sysmon.py --run-id <run> --events /var/log/v5/events --out /var/log/v5/sys/<run>-node<N>.jsonl --node-index <N> --disk-path /nvme`
 (add `trap '' USR1` in the shell first, so a save-and-stop signal does not end it). It appends to its own file and writes no row twice.
+The watcher is started by hand the same way: `python -I <V5_TEAM08_DIR>/clickhouse/watch_jsonl.py /var/log/v5/sys/<run>-node<N>.jsonl --url $V5_CLICKHOUSE_URL --poll 2`.
+Check first with `pgrep -af watch_jsonl.py`: two watchers on one file would insert its rows twice, so the second refuses to start (a lock in `/tmp`).
 
 ---
 
@@ -714,3 +740,4 @@ To restart a dead sampler by hand on a running job: `pgrep -af sysmon.py` shows 
 | v7 | 2026-12-03 | D3 launcher: a claim with no commit whose job has ended (`sacct`) starts over with `--checkpoint-at-start` (#826 merged); other answers still hold (4, 7, 14); operator check for the shared GPU box (4); joint test with the real `Checkpointer` and `claim_for_start` (14) |
 | v8 | 2026-12-05 | week-3 hosted-notebook runs #380 and #416 added (8.1, 8.4, 13); 8.4 no longer says restore time is linear in size in general: linear on the laptop, faster than linear on 2 CPUs, CPU-bound, not disk-bound |
 | v9 | 2026-12-12 | the system sampler (`metrics/sysmon.py`) starts with the main run; what to do when it is missing or has to be switched off (13A) |
+| v10 | 2026-12-15 | Team 08's `watch_jsonl.py` starts next to the sampler (`V5_CLICKHOUSE_URL`, `V5_TEAM08_DIR`, no defaults); the node needs network access to ClickHouse; the watcher is not restarted (13A) |
