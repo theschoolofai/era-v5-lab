@@ -34,7 +34,7 @@ FAKE_AWS = r"""#!/bin/bash
 n=$(( $(cat "$FAKE_S3/calls" 2>/dev/null | wc -l) + 1 ))
 echo "$*" >> "$FAKE_S3/calls"
 (( n <= FAKE_AWS_FAIL )) && { echo "upload failed: An error occurred (SlowDown) (test)" >&2; exit 1; }
-args=("$@"); src="${args[-2]}"; dst="${args[-1]#*://}"
+args=("$@"); nargs=${#args[@]}; src="${args[nargs-2]}"; dst="${args[nargs-1]}"; dst="${dst#*://}"   # no negative indexes: macOS bash 3.2
 mkdir -p "$FAKE_S3/$(dirname "$dst")" && cp "$src" "$FAKE_S3/$dst"
 """
 
