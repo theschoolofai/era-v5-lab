@@ -2,9 +2,10 @@
 
 What each batch is made of, as shares of the batch, and how far the run is into its data:
 
-- `indic_share`: the **native-script Indic** share of the batch's tokens. Team 02's rule
-  (`teams/02-data-b/mix/indic_share_v1.md`): native Indic is a fixed 8% of every batch. Translated packs
-  (`ind-<lang>-sangraha-s`, #212) and romanised Indic documents do not count as native.
+- `indic_share`: the share of the batch's tokens that Team 02's fixed 8% of every batch covers: native-script Indic
+  plus the translated packs (`ind-<lang>-sangraha-s`, #212). TSAI ruled on 28 Nov that the translated packs count
+  inside the 8% (`teams/02-data-b/mix/indic_share_v2.md`), and Team 06's loader holds all of them at 8%. Romanised
+  Indic documents do not count. The native-only share is `lane_share_tokens["indic"]`.
 - `lane_share_tokens`, `lane_share_bytes`, `lane_share_words`: {lane: share} of the batch, by tokens, UTF-8 bytes and
   words. The shares of one batch add up to 1. Words are counted only when every document gives a word count.
 - `data_tokens_seen`, `data_bytes_seen`, `data_words_seen`, `data_docs_seen`: running totals of what the run has trained
@@ -32,6 +33,7 @@ import math
 LANES = ("english", "code", "math", "science", "indic", "indic_romanised", "indic_translated", "other")
 _PREFIX_LANE = {"en": "english", "code": "code", "math": "math", "sci": "science"}
 TRANSLATED_PACK_SUFFIX = "-sangraha-s"
+INDIC_SHARE_LANES = ("indic", "indic_translated")  # the lanes inside Team 02's 8% (TSAI, 28 Nov)
 
 
 # Team 01's pack_table.json `domain` -> lane (teams/01-data-a/shards/shard_format_v1.md: each pack's language, script,
@@ -98,7 +100,7 @@ def batch_composition(docs) -> dict:
     if all_tokens <= 0:
         return {}
     out = {
-        "indic_share": totals["tokens"].get("indic", 0.0) / all_tokens,
+        "indic_share": sum(totals["tokens"].get(lane, 0.0) for lane in INDIC_SHARE_LANES) / all_tokens,
         "lane_share_tokens": {lane: n / all_tokens for lane, n in sorted(totals["tokens"].items())},
     }
     all_bytes = sum(totals["bytes"].values())

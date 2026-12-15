@@ -67,7 +67,7 @@ class CompositionRowTests(unittest.TestCase):
         n, batch = loader.calls[-1]
         self.assertEqual(n, 0)
         self.assertIs(batch, stream._last[1])                   # the rows the loader returned, not a rebuilt batch
-        self.assertAlmostEqual(row["indic_share"], 0.08)        # native only: the translated pack is not counted
+        self.assertAlmostEqual(row["indic_share"], 0.10)        # native 8% plus translated 2% (TSAI, 28 Nov)
         self.assertEqual(set(row["lane_share_tokens"]), {"english", "indic", "indic_translated", "code"})
         self.assertAlmostEqual(row["lane_share_tokens"]["indic_translated"], 0.02)
         self.assertAlmostEqual(row["lane_share_tokens"]["code"], 0.10)   # code-adjacent is Team 8's code lane
@@ -160,7 +160,7 @@ class TrainerTests(unittest.TestCase):
             rows = self.train_rows(with_keys)
             self.assertEqual([r["step"] for r in rows], list(range(1, 7)))
             for r in rows:
-                self.assertAlmostEqual(r["indic_share"], 0.08)
+                self.assertAlmostEqual(r["indic_share"], 0.10)
                 self.assertAlmostEqual(sum(r["lane_share_tokens"].values()), 1.0)
             self.assertEqual([r["data_tokens_seen"] for r in rows], [1000.0 * s for s in range(1, 7)])
             self.assertTrue(all("indic_share" not in r for r in self.train_rows(without)))
@@ -191,9 +191,8 @@ class RealLoaderTests(unittest.TestCase):
             row = stream.composition_row()
             line = loader.composition(n)
             self.assertAlmostEqual(sum(row["lane_share_tokens"].values()), 1.0)
-            native = sum(t for p, t in line["by_pack"].items()
-                         if loader.tables[p].lane == "indic" and not p.endswith("-sangraha-s"))
-            self.assertAlmostEqual(row["indic_share"], native / line["tokens"])
+            indic = sum(t for p, t in line["by_pack"].items() if loader.tables[p].lane == "indic")   # with sangraha-s
+            self.assertAlmostEqual(row["indic_share"], indic / line["tokens"])
             self.assertEqual(row["data_tokens_seen"], float(round(sum(loader.passes(n + 1)[p] * loader.supply[p] for p in loader.packs))))
 
 

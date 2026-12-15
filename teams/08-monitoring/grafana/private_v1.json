@@ -3193,7 +3193,7 @@
           "rawSql": "SELECT step, series, v AS value FROM (SELECT step, concat(run_id, ' per batch') AS series, value AS v FROM metrics_raw WHERE name = 'indic_share' AND run_id IN ($run) AND value IS NOT NULL UNION ALL SELECT step, concat(run_id, ' 50-batch mean (alarm)') AS series, avg(value) OVER (PARTITION BY run_id ORDER BY step ROWS BETWEEN 49 PRECEDING AND CURRENT ROW) AS v FROM metrics_raw WHERE name = 'indic_share' AND run_id IN ($run) AND value IS NOT NULL) ORDER BY step, series"
         }
       ],
-      "title": "Native Indic share per batch (indic_share, target 8% +/- 1 point)",
+      "title": "Indic share per batch, native plus translated (indic_share, target 8% +/- 1 point)",
       "transformations": [
         {
           "id": "partitionByValues",

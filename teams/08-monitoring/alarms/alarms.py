@@ -15,7 +15,7 @@ using the rules from Session 15:
   6. static_bound (warn): optional (lo, hi) bounds per metric, edge-triggered (off unless `bounds` is passed).
   7. val_regression (warn): optional; validation_bpb or validation_loss more than val_regression_frac above its
                          best value so far for val_patience validation runs in a row (off unless the fraction is set).
-  8. indic_share (page): the mean native Indic share (`indic_share`, metrics_logger/composition.py) of the last
+  8. indic_share (page): the mean Indic share, native plus translated (`indic_share`, composition.py), of the last
                          indic_window logged batches (default 50) leaves indic_target +/- indic_tolerance (default
                          8% +/- 1 point; Team 02's fixed 8% of every batch). Fires once per excursion and re-arms when
                          the mean is back in the band. Only rows that carry indic_share count; none -> never fires.
@@ -643,7 +643,7 @@ class AlarmMonitor:
                         "target": self.indic_target,
                         "tolerance": self.indic_tolerance,
                         "window": self.indic_window,
-                        "detail": (f"native Indic share {mean * 100:.2f}% over the last {self.indic_window} batches "
+                        "detail": (f"Indic share {mean * 100:.2f}% over the last {self.indic_window} batches "
                                    f"is outside {self.indic_target * 100:g}% +/- {self.indic_tolerance * 100:g} points"),
                     })
                 elif not outside:
@@ -817,7 +817,7 @@ def main():
     ap.add_argument("--coverage", metavar="FILE",
                     help="with --jsonl: write one JSON line per rule (evaluated / not_evaluated / off, and why)")
     ap.add_argument("--indic-target", type=float, default=None,
-                    help="native Indic share target for indic_share on --jsonl (default 0.08)")
+                    help="Indic share target (native plus translated) for indic_share on --jsonl (default 0.08)")
     ap.add_argument("--indic-tolerance", type=float, default=None,
                     help="allowed distance of the rolling mean from the target (default 0.01, i.e. 1 point)")
     ap.add_argument("--indic-window", type=int, default=None,

@@ -1,0 +1,6 @@
+$ python3 -I -B teams/08-monitoring/jobs/2026-12-15-indic-share-translated/timing_batch_composition.py MAIN_ROOT BRANCH_ROOT
+# main 33f1b039 and this branch, one laptop, CPU, Python 3.12.10, warm
+main   run 1: 20,000 calls on 25 packs: 0.564 s (28.2 us per batch)
+branch run 1: 20,000 calls on 25 packs: 0.571 s (28.5 us per batch)
+main   run 2: 20,000 calls on 25 packs: 0.563 s (28.1 us per batch)
+branch run 2: 20,000 calls on 25 packs: 0.571 s (28.5 us per batch)

@@ -48,12 +48,36 @@ def test_batch_shares_by_tokens_bytes_and_words():
         assert math.isclose(sum(comp[key].values()), 1.0)
 
 
-def test_translated_and_romanised_indic_are_not_native():
+def test_translated_indic_counts_in_the_share_and_romanised_does_not():
+    # TSAI, 28 Nov: the translated sangraha-s packs count inside the 8% (teams/02-data-b/mix/indic_share_v2.md)
     docs = [{"pack": "ind-hi-fw2", "tokens": 50}, {"pack": "ind-hi-sangraha-s", "tokens": 30},
             {"pack": "ind-ta-fw2", "tokens": 20, "romanised": True}]
     comp = batch_composition(docs)
-    assert math.isclose(comp["indic_share"], 0.5)
+    assert math.isclose(comp["indic_share"], 0.8)
     assert comp["lane_share_tokens"] == pytest.approx({"indic": 0.5, "indic_translated": 0.3, "indic_romanised": 0.2})
+
+
+def test_a_batch_that_follows_team2s_split_reads_8_percent():
+    """Team 02's corpus-v1 split of the 8% (indic_share_v2.csv), with each language's translated part as its
+    sangraha-s pack: the batch's indic_share is the 8% the loader holds, and the native part alone is about 7.16%."""
+    import csv
+    split = REPO / "teams/02-data-b/mix/indic_share_v2.csv"
+    if not split.exists():
+        pytest.skip("Team 02's split is not in this tree")
+    docs, translated = [], 0.0
+    with split.open(newline="") as f:
+        for r in csv.DictReader(f):
+            pct = float(r["share_of_batch_pct_unrounded"])
+            part = float(r["translated_tokens"]) / float(r["native_tokens"])  # native_tokens: all of the language's
+            docs.append({"pack": f"ind-{r['lang']}-fw2", "domain": "indic", "tokens": pct * (1 - part) * 1000})
+            if part:
+                docs.append({"pack": f"ind-{r['lang']}-sangraha-s", "domain": "indic", "tokens": pct * part * 1000})
+                translated += pct * part
+    docs.append({"pack": "en-fineweb-edu", "domain": "english", "tokens": 92 * 1000})
+    comp = batch_composition(docs)
+    assert comp["indic_share"] == pytest.approx(0.08)
+    assert comp["lane_share_tokens"]["indic_translated"] == pytest.approx(translated / 100)
+    assert 0.071 < comp["lane_share_tokens"]["indic"] < 0.072
 
 
 def test_words_left_out_when_any_document_has_no_word_count():
