@@ -31,7 +31,7 @@ Example for p1536 (131,072 units, 512 KiB of scores per position), with the KAS 
 | 512 | 128 |
 | 255 | refused (fewer than 64 positions) |
 
-**The budget covers the chunk's peak** (#2050). Before, it covered the scores tensor alone. So 512 MB gave 1,024 positions, and the real peak was several times the budget. Team 4 counted 8 live `[positions, V]` tensors in one KAS chunk's forward, recompute and backward. On a CPU, process memory grows by about 5 such tensors. The KAS head uses the larger count until a GPU measurement replaces it (`KASHead.CHUNK_COPIES`). The trainer's `auto` line names the expected peak in MB.
+**The budget covers the chunk's peak** (#2050). Before, it covered the scores tensor alone. So 512 MB gave 1,024 positions, and the real peak was several times the budget. Team 4 counted 8 live `[positions, V]` tensors in one KAS chunk's forward, recompute and backward. On a CPU, process memory grows by about 5 such tensors. The KAS head uses the larger count until a GPU measurement replaces it (`KASHead.CHUNK_COPIES`). The trainer's `auto` line names the expected peak in MB. KE2 measured the peak on #2077 (CPU, `torch.profiler`): a KAS training chunk of n positions holds about (4n + 150) x V x 4 bytes. That is 4 copies per position plus a fixed part, mostly the `[V, 64]` correction after row dropout and its gradients. With 8 per position the fixed part fits even at the smallest chunk of 64 positions (406 against 512 positions' worth). If a GPU measurement lowers `CHUNK_COPIES` toward 4, the fixed part needs its own term in the formula.
 
 ## Evidence
 
