@@ -429,6 +429,8 @@ class MixtureLoader:
             raise ValueError(f"mtp_depths on every stage or on none (no default for the stages without it): {raw}")
         if any(type(s["mtp_depths"]) is not int or s["mtp_depths"] < 0 for s in with_d):
             raise ValueError(f"mtp_depths must be a whole number >= 0: {raw}")
+        if any(isinstance(s["seq_len"], (bool, float)) for s in raw):
+            raise ValueError(f"seq_len must be a positive integer: {raw}")
         ordered = sorted(raw, key=lambda s: int(s["from_batch"]))
         stages = [Stage(int(s["from_batch"]), int(s["seq_len"]), int(s["rows"])) for s in ordered]
         if stages[0].from_batch != 0 or len({s.from_batch for s in stages}) != len(stages):
