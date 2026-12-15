@@ -7,7 +7,8 @@ The preference counterpart of convert.py. One source row gives at most one pair 
   branch ids      each answer body plus "<|im_end|>" (the action, mask 1) and the tail "\\n<|endoftext|>" (the suffix, mask 0)
   encoding        the prompt and each branch are encoded SEPARATELY by the ChatSplicer (post_adapters.encode_pair, PREF-02): the same cut a
                   rollout has (prompt ids, then sampled ids). Joint encoding would give other ids in most rows; the count of rows where the
-                  two differ is written to the manifest.
+                  two differ is written to the manifest. The shared prompt is encoded once per pair, and CHUNK_ROWS pairs are encoded in one
+                  splicer.encode_batch call (as in convert.py); the ids are those of encoding each text alone.
 
 Rules the converter enforces, each counted in the manifest, never silent:
   licence       the set must be in the Stage 2 table of licences/licence_table.md with decision "allowed" or "TSAI reserves" (an "excluded"
@@ -35,6 +36,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 from typing import Callable, Iterable, Iterator
+
+import numpy as np
 
 HERE = Path(__file__).resolve().parent
 TEAM = HERE.parent
@@ -205,8 +208,11 @@ def check_allowed(row: dict) -> None:
 
 
 # ------------------------------------------------------------------------------------------- the conversion
-def one_pair(adapted: dict, codec, effort: str, max_len: int) -> tuple[dict, dict]:
-    """One adapted row -> (pair-without-id, stats). Raises Skip(reason)."""
+CHUNK_ROWS = 32  # pairs prepared per splicer.encode_batch call (convert.py chunks SFT rows the same way)
+
+
+def _prepare_pair(adapted: dict, effort: str) -> dict:
+    """Render checks for one adapted row, without encoding. Raises Skip(reason); other errors propagate as they did row by row."""
     prompt_msgs, a, b = adapted["prompt"], adapted["chosen"], adapted["rejected"]
     if not isinstance(a, str) or not isinstance(b, str) or not a.strip() or not b.strip():
         raise Skip("an answer is empty")
@@ -219,68 +225,165 @@ def one_pair(adapted: dict, codec, effort: str, max_len: int) -> tuple[dict, dic
         full = {w: render.render(prompt_msgs + [{"role": "assistant", "content": x}], effort) for w, x in (("chosen", a), ("rejected", b))}
     except render.RenderError as exc:
         raise Skip(re.sub(r"^message \d+ ", "", str(exc))) from None
-    texts, ids, differs = {}, {}, 0
-    p_ids = None
+    branches = {}
     for w, text in full.items():
         if not text.startswith(prompt_text):
             raise Skip("the rendered branch does not start with the prompt")
-        branch = text[len(prompt_text):]
-        p, bi, _joint, same = pa.encode_pair(codec.splicer, prompt_text, branch)
-        if p_ids is None:
-            p_ids = [int(x) for x in p]
-        ids[w] = [int(x) for x in bi]
-        differs += 0 if same else 1
+        branches[w] = text[len(prompt_text):]
+    return {"prompt_text": prompt_text, "branches": branches, "full": full}
+
+
+def _pair_texts(prep: dict) -> list[str]:
+    """The five texts of one pair: shared prompt once, each branch, and each joint text.
+
+    A joint text is prompt_text + branch, which is exactly the rendered full text (the branch is its suffix after the prompt), so the
+    already-rendered full text is encoded instead of concatenating a second copy.
+    """
+    return [prep["prompt_text"], prep["branches"]["chosen"], prep["full"]["chosen"], prep["branches"]["rejected"], prep["full"]["rejected"]]
+
+
+def _encode_texts(splicer, texts: list[str]) -> list:
+    """Encode many texts in one splicer.encode_batch call when the splicer offers one (ChatSplicer does); else one encode() per text."""
+    if not texts:
+        return []
+    encode_batch = getattr(splicer, "encode_batch", None)
+    if callable(encode_batch):
+        out = list(encode_batch(list(texts)))
+        if len(out) != len(texts):
+            raise ValueError(f"splicer.encode_batch returned {len(out)} encodings for {len(texts)} texts")
+        return out
+    return [splicer.encode(t) for t in texts]
+
+
+def _finish_pair(encoded: list, max_len: int) -> tuple[dict, dict]:
+    """Encoded [prompt, chosen branch, chosen joint, rejected branch, rejected joint] -> (pair-without-id, stats). Raises Skip(reason)."""
+    p, chosen_b, chosen_j, rejected_b, rejected_j = encoded
+    ids, differs = {}, 0
+    for w, b_ids, joint in (("chosen", chosen_b, chosen_j), ("rejected", rejected_b, rejected_j)):
+        ids[w] = [int(x) for x in b_ids]
+        differs += 0 if np.array_equal(np.concatenate([p, b_ids]), joint) else 1
+    p_ids = [int(x) for x in p]
     n = len(p_ids) + max(len(ids["chosen"]), len(ids["rejected"]))
     if n > max_len:
         raise Skip(f"over --max-len {max_len}")
     return {"prompt_ids": p_ids, "chosen_branch": ids["chosen"], "rejected_branch": ids["rejected"]}, {"joint_differs": differs, "n_tokens": n}
 
 
+def one_pair(adapted: dict, codec, effort: str, max_len: int) -> tuple[dict, dict]:
+    """One adapted row -> (pair-without-id, stats). Raises Skip(reason)."""
+    prep = _prepare_pair(adapted, effort)
+    return _finish_pair(_encode_texts(codec.splicer, _pair_texts(prep)), max_len)
+
+
+def _deliver(sink, rec: dict) -> None:
+    write_record = getattr(sink, "write_record", None)
+    if callable(write_record):
+        write_record(rec)
+    else:
+        sink(rec)  # a plain callable taking one record; checked before any row is read
+
+
 def convert_pairs(set_id: str, rows: Iterable[dict], codec, *, effort: str, max_len: int, revision: str, config: str = "default", split: str = "train",
-                  limit: int | None = None, first_index: int = 0, licence: dict | None = None) -> tuple[list[dict], dict]:
+                  limit: int | None = None, first_index: int = 0, licence: dict | None = None, sink=None) -> tuple[list[dict], dict]:
+    """Convert rows to preference records. Returns (records, manifest).
+
+    Rows are handled in chunks of CHUNK_ROWS: each chunk is adapted and rendered row by row, then all of its texts go through one
+    splicer.encode_batch call, then its records are built in the original order. The records, manifest counters and order are those of
+    row-by-row processing; only the call pattern differs. With `sink` (a preference_record.RecordWriter, or a callable taking one record)
+    each record is delivered as it is made and the returned list is empty, so a large set does not have to fit in memory; the manifest is
+    the same. Errors from the sink itself propagate.
+    """
+    if sink is not None and not callable(getattr(sink, "write_record", None)) and not callable(sink):
+        raise TypeError("sink must provide write_record(record) or be callable taking one record")
     adapter, hub, language, cols = SET_ADAPTERS[set_id]
     adapt = ADAPTER_FNS[adapter]
     stop_id = codec.markers["<|im_end|>"]
     out: list[dict] = []
+    written = 0
     skipped: Counter = Counter()
     scanned = joint_differs = 0
     tokens = {"prompt": 0, "chosen": 0, "rejected": 0}
     families: set[str] = set()
-    for i, row in enumerate(rows, first_index):
-        if limit is not None and len(out) >= limit:
+    row_iter = iter(enumerate(rows, first_index))
+    while True:
+        if limit is not None and written >= limit:
             break
-        scanned += 1
-        sel = cols.get("select")
-        if sel and row.get(sel["col"]) != sel["eq"]:
-            skipped[f"not {sel['col']}={sel['eq']}"] += 1
-            continue
-        try:
-            adapted = adapt(row, cols)
-            pair, st = one_pair(adapted, codec, effort, max_len)
-            first_user = next((m["content"] for m in adapted["prompt"] if m["role"] == "user"), "")
-            rec = pr.build_pair(f"{set_id}/{i}", pair["prompt_ids"], pair["chosen_branch"], pair["rejected_branch"], stop_id=stop_id,
-                                provenance={"source": hub, "revision": revision, "config": config, "split": split, "language": adapted.get("language") or language,
-                                            "transformation": f"convert_pref:{adapter}:effort={effort}"})
-            fam = pa.problem_family(first_user if isinstance(first_user, str) else json.dumps(first_user, ensure_ascii=False, sort_keys=True))
-            rec["problem_family"] = fam
-            if adapted.get("source_id") is not None:
-                rec["source_id"] = str(adapted["source_id"])
-            pr.validate(rec)
-        except Skip as exc:
-            skipped[str(exc)] += 1
-            continue
-        except pr.PreferenceRecordError as exc:
-            skipped["record refused: " + str(exc)[:80]] += 1
-            continue
-        except (KeyError, TypeError) as exc:
-            skipped[f"row shape: {type(exc).__name__} {str(exc)[:60]}"] += 1
-            continue
-        out.append(rec)
-        families.add(fam)
-        joint_differs += st["joint_differs"]
-        tokens["prompt"] += len(rec["prompt"]); tokens["chosen"] += len(rec["chosen_actions"]); tokens["rejected"] += len(rec["rejected_actions"])
+        # fill one chunk: adapt and render each row; encoding happens once for the whole chunk below
+        entries: list[tuple[int, str | None, dict | None, dict | None]] = []
+        prepared = 0
+        exhausted = False
+        while len(entries) < CHUNK_ROWS and (limit is None or written + prepared < limit):
+            try:
+                i, row = next(row_iter)
+            except StopIteration:
+                exhausted = True
+                break
+            scanned += 1
+            sel = cols.get("select")
+            if sel and row.get(sel["col"]) != sel["eq"]:
+                entries.append((i, f"not {sel['col']}={sel['eq']}", None, None))
+                continue
+            try:
+                adapted = adapt(row, cols)
+                prep = _prepare_pair(adapted, effort)
+            except Skip as exc:
+                entries.append((i, str(exc), None, None))
+                continue
+            except pr.PreferenceRecordError as exc:
+                entries.append((i, "record refused: " + str(exc)[:80], None, None))
+                continue
+            except (KeyError, TypeError) as exc:
+                entries.append((i, f"row shape: {type(exc).__name__} {str(exc)[:60]}", None, None))
+                continue
+            entries.append((i, None, adapted, prep))
+            prepared += 1
+        if not entries:
+            break
+        texts: list[str] = []
+        for _i, reason, _adapted, prep in entries:
+            if reason is None:
+                texts.extend(_pair_texts(prep))
+        encoded_all = _encode_texts(codec.splicer, texts)
+        pos = 0
+        for i, reason, adapted, prep in entries:
+            if reason is not None:
+                skipped[reason] += 1
+                continue
+            encoded = encoded_all[pos: pos + 5]
+            pos += 5
+            try:
+                pair, st = _finish_pair(encoded, max_len)
+                first_user = next((m["content"] for m in adapted["prompt"] if m["role"] == "user"), "")
+                rec = pr.build_pair(f"{set_id}/{i}", pair["prompt_ids"], pair["chosen_branch"], pair["rejected_branch"], stop_id=stop_id,
+                                    provenance={"source": hub, "revision": revision, "config": config, "split": split, "language": adapted.get("language") or language,
+                                                "transformation": f"convert_pref:{adapter}:effort={effort}"})
+                fam = pa.problem_family(first_user if isinstance(first_user, str) else json.dumps(first_user, ensure_ascii=False, sort_keys=True))
+                rec["problem_family"] = fam
+                if adapted.get("source_id") is not None:
+                    rec["source_id"] = str(adapted["source_id"])
+                pr.validate(rec)
+            except Skip as exc:
+                skipped[str(exc)] += 1
+                continue
+            except pr.PreferenceRecordError as exc:
+                skipped["record refused: " + str(exc)[:80]] += 1
+                continue
+            except (KeyError, TypeError) as exc:
+                skipped[f"row shape: {type(exc).__name__} {str(exc)[:60]}"] += 1
+                continue
+            else:
+                if sink is not None:
+                    _deliver(sink, rec)
+                else:
+                    out.append(rec)
+                written += 1
+                families.add(fam)
+                joint_differs += st["joint_differs"]
+                tokens["prompt"] += len(rec["prompt"]); tokens["chosen"] += len(rec["chosen_actions"]); tokens["rejected"] += len(rec["rejected_actions"])
+        if exhausted:
+            break
     manifest = {"schema": pr.SCHEMA, "set": set_id, "source": hub, "revision": revision, "config": config, "split": split, "effort": effort, "max_len": max_len,
-                "rows_scanned": scanned, "pairs": len(out), "unique_families": len(families), "skipped": dict(sorted(skipped.items())),
+                "rows_scanned": scanned, "pairs": written, "unique_families": len(families), "skipped": dict(sorted(skipped.items())),
                 "tokens": tokens, "branch_boundary_differs_from_joint_encoding": joint_differs, "route": "native", "codec": codec.provenance}
     if licence:
         manifest["licence"] = {k: licence[k] for k in ("licence", "decision", "generator_model")}
@@ -375,14 +478,15 @@ def main(argv=None) -> None:
         if not a.file_spec:
             raise SystemExit("--hf-file needs --file-spec (this set has no default files)")
         rows = hub_rows(hub, a.file_spec, a.hf_offset, a.hf_file)
-    recs, manifest = convert_pairs(a.set, rows, codec, effort=a.effort, max_len=a.max_len, revision=revision, config=a.config, split=a.split,
-                                   limit=a.limit, first_index=a.hf_offset if a.hf_file else 0, licence=lic)
     a.out.parent.mkdir(parents=True, exist_ok=True)
-    manifest["file_sha256"] = pr.write_records(a.out, recs)
+    with pr.RecordWriter(a.out) as writer:  # streamed to the output file as pairs are made; the whole set never sits in memory
+        _recs, manifest = convert_pairs(a.set, rows, codec, effort=a.effort, max_len=a.max_len, revision=revision, config=a.config, split=a.split,
+                                        limit=a.limit, first_index=a.hf_offset if a.hf_file else 0, licence=lic, sink=writer)
+    manifest["file_sha256"] = writer.sha256
     manifest["file"] = a.out.name
     Path(str(a.out) + ".manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({k: manifest[k] for k in ("set", "rows_scanned", "pairs", "skipped", "tokens", "file_sha256")}, ensure_ascii=False))
-    if not recs:
+    if not manifest["pairs"]:
         raise SystemExit("no pair was written")
 
 

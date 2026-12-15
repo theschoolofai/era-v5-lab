@@ -5,8 +5,8 @@ the prompt also holds the document tail (newline, `<|endoftext|>`): it is kept a
 never scored. The prompt ids are stored once and are never scored. Masks are explicit (one entry per id of prompt + actions + suffix).
 
 Record fields: schema, pair_id, prompt, chosen_actions, chosen_suffix, chosen_mask, rejected_actions, rejected_suffix, rejected_mask,
-stop_id, provenance (source, revision, config, split, language, transformation). Persistence is one JSON line per record, written to a
-temporary file and renamed, with the sha256 of the file returned so a reader can pin it.
+stop_id, provenance (source, revision, config, split, language, transformation). Persistence is one JSON line per record, streamed to a
+temporary file and renamed on close, with the sha256 of the file returned so a reader can pin it.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from typing import Sequence
+from typing import Iterable, Sequence
 
 SCHEMA = "preference-pair-v1"
 PROVENANCE_KEYS = ("source", "revision", "config", "split", "language", "transformation")
@@ -114,36 +114,99 @@ def validate(record: dict) -> None:
         raise PreferenceRecordError("provenance must be an object with " + ", ".join(PROVENANCE_KEYS))
 
 
-def write_records(path, records: Sequence[dict]) -> str:
-    """Atomically write one JSON line per record; returns the sha256 of the file. Zero records write an empty file, which reads back as []."""
-    path = Path(path)
-    seen = set()
-    lines = []
-    for r in records:
-        validate(r)
-        if r["pair_id"] in seen:
-            raise PreferenceRecordError(f"duplicate pair_id {r['pair_id']!r}")
-        seen.add(r["pair_id"])
-        lines.append(json.dumps(r, sort_keys=True, separators=(",", ":")))
-    data = "".join(line + "\n" for line in lines).encode("utf-8")
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            os.fchmod(f.fileno(), 0o600)          # private to the owner: records hold training data
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, path)
-        dfd = os.open(path.parent, os.O_RDONLY)
+class RecordWriter:
+    """Stream records to a temporary file beside the destination, then rename it on close.
+
+    One record at a time is validated, serialised and hashed, so a large set never needs the whole file in memory. The bytes written are
+    exactly those write_records wrote before streaming: one sorted-keys JSON line per record. On any failure the temporary file is removed
+    and an existing destination is left untouched. Use as a context manager, or call close() (returns the sha256) / abort() explicitly.
+    """
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self._seen: set[str] = set()
+        self._digest = hashlib.sha256()
+        self._state = "open"  # open, closed (renamed) or aborted (temporary file discarded)
+        fd, self._tmp = tempfile.mkstemp(dir=self.path.parent, prefix=self.path.name + ".")
         try:
-            os.fsync(dfd)                          # the rename itself must survive a crash
-        finally:
-            os.close(dfd)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-        raise
-    return hashlib.sha256(data).hexdigest()
+            self._f = os.fdopen(fd, "wb")
+            os.fchmod(self._f.fileno(), 0o600)          # private to the owner: records hold training data
+        except BaseException:
+            f = getattr(self, "_f", None)
+            if f is not None and not f.closed:
+                f.close()
+            if os.path.exists(self._tmp):
+                os.unlink(self._tmp)
+            raise
+
+    @property
+    def sha256(self) -> str:
+        """sha256 of the bytes written so far (the file sha256 once closed)."""
+        return self._digest.hexdigest()
+
+    def write_record(self, record: dict) -> None:
+        if self._state != "open":
+            raise PreferenceRecordError(f"record writer is {self._state}")
+        validate(record)
+        if record["pair_id"] in self._seen:
+            raise PreferenceRecordError(f"duplicate pair_id {record['pair_id']!r}")
+        self._seen.add(record["pair_id"])
+        data = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+        self._digest.update(data)
+        self._f.write(data)
+
+    def close(self) -> str:
+        """Flush, fsync, atomically rename over the destination and fsync the directory; returns the file sha256. Idempotent once closed."""
+        if self._state == "closed":
+            return self.sha256
+        if self._state == "aborted":
+            raise PreferenceRecordError("record writer was aborted: there is no file to close")
+        try:
+            self._f.flush()
+            os.fsync(self._f.fileno())
+            self._f.close()
+            os.replace(self._tmp, self.path)
+            self._state = "closed"
+            dfd = os.open(self.path.parent, os.O_RDONLY)
+            try:
+                os.fsync(dfd)                          # the rename itself must survive a crash
+            finally:
+                os.close(dfd)
+        except BaseException:
+            if self._state != "closed":  # the rename did not happen (or a later step failed after it): discard the temporary file
+                self.abort()
+            raise
+        return self.sha256
+
+    def abort(self) -> None:
+        """Discard the temporary file without touching the destination. Safe to call more than once, and a no-op after a successful close."""
+        if self._state == "closed":
+            return
+        self._state = "aborted"
+        f = getattr(self, "_f", None)
+        if f is not None and not f.closed:
+            f.close()
+        if os.path.exists(self._tmp):
+            os.unlink(self._tmp)
+
+    def __enter__(self) -> "RecordWriter":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        if exc_type is None:
+            self.close()
+        else:
+            self.abort()
+        return False
+
+
+def write_records(path, records: Iterable[dict]) -> str:
+    """Atomically write one JSON line per record, streamed one at a time; returns the sha256 of the file. Zero records write an empty
+    file, which reads back as []. `records` may be any iterable, so callers need not materialise the whole set first."""
+    with RecordWriter(path) as writer:
+        for r in records:
+            writer.write_record(r)
+    return writer.sha256
 
 
 def read_records(path, expect_sha256: str | None = None) -> list[dict]:

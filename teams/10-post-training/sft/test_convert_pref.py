@@ -6,6 +6,8 @@ With V5_DICT_DIR and V5_ENCODER set the same cases run on the real final diction
 """
 from __future__ import annotations
 
+import copy
+import hashlib
 import importlib.util
 import json
 import os
@@ -331,3 +333,132 @@ def test_local_jsonl_gz_is_read(tmp_path):
     rows = list(cp.read_rows_any(f))
     recs, man = cp.convert_pairs("rl-safety-hh-rlhf", rows, _stub(), effort="4k", max_len=512, revision=REV)
     assert len(recs) == 1 and man["pairs"] == 1
+
+
+# ---------------------------------------------------------------- production speed: prompt once, one batch per chunk, streamed output
+class _CountingSplicer:
+    """Delegates to the real splicer and records the texts convert_pref asks it to encode, by entry point."""
+
+    def __init__(self, inner):
+        self.inner, self.markers = inner, inner.markers
+        self.encode_texts, self.batch_texts, self.batch_calls = [], [], 0
+
+    def encode(self, text):
+        self.encode_texts.append(text)
+        return self.inner.encode(text)
+
+    def encode_batch(self, texts):
+        texts = list(texts)
+        self.batch_calls += 1
+        self.batch_texts.extend(texts)
+        return self.inner.encode_batch(texts)
+
+
+def test_the_shared_prompt_is_encoded_once_per_pair():
+    codec = _stub()
+    counting = _CountingSplicer(codec.splicer)
+    codec.splicer = counting
+    set_id, row, prompt, chosen, rejected = CASES["uf_multi_turn_prompt"]
+    recs, _man = run(codec, set_id, copy.deepcopy(row))
+    assert len(recs) == 1
+    prompt_text = cp.pa.generation_prompt(render.render, prompt, "4k")
+    full_c = render.render(prompt + [A(chosen)], "4k")
+    full_r = render.render(prompt + [A(rejected)], "4k")
+    # prompt, chosen branch, chosen joint, rejected branch, rejected joint: the prompt text appears exactly once
+    assert counting.encode_texts == []
+    assert counting.batch_calls == 1
+    assert counting.batch_texts == [prompt_text, full_c[len(prompt_text):], full_c, full_r[len(prompt_text):], full_r]
+    assert counting.batch_texts.count(prompt_text) == 1
+
+
+def test_streaming_output_is_byte_identical_to_the_in_memory_output(tmp_path, monkeypatch):
+    names = ("uf_one_turn", "uf_multi_turn_prompt", "uf_system_prompt", "uf_hindi", "uf_telugu", "uf_newlines")
+    rows = [copy.deepcopy(CASES[n][1]) for n in names]
+    recs, man = cp.convert_pairs("rl-ultrafeedback-clean", rows, _stub(), effort="4k", max_len=4096, revision=REV)
+    mem_path = tmp_path / "mem.jsonl"
+    sha_mem = pr.write_records(mem_path, recs)
+    monkeypatch.setattr(cp, "CHUNK_ROWS", 2)  # several chunks, with a short last chunk
+    stream_path = tmp_path / "stream.jsonl"
+    with pr.RecordWriter(stream_path) as writer:
+        out, man_stream = cp.convert_pairs("rl-ultrafeedback-clean", copy.deepcopy(rows), _stub(), effort="4k", max_len=4096,
+                                           revision=REV, sink=writer)
+    assert out == []
+    assert writer.sha256 == sha_mem == hashlib.sha256(stream_path.read_bytes()).hexdigest()
+    assert stream_path.read_bytes() == mem_path.read_bytes()
+    assert pr.read_records(stream_path, expect_sha256=sha_mem) == recs
+    assert man_stream["pairs"] == man["pairs"] == len(recs)
+    for k in ("rows_scanned", "skipped", "tokens", "unique_families", "branch_boundary_differs_from_joint_encoding"):
+        assert man_stream[k] == man[k], k
+
+
+def test_convert_pairs_sink_may_be_a_plain_callable():
+    rows = [{"chosen": [U(f"q{i}"), A(f"good {i}")], "rejected": [U(f"q{i}"), A(f"bad {i}")]} for i in range(3)]
+    recs, man = cp.convert_pairs("rl-ultrafeedback-clean", copy.deepcopy(rows), _stub(), effort="4k", max_len=512, revision=REV)
+    delivered = []
+    out, man_sink = cp.convert_pairs("rl-ultrafeedback-clean", copy.deepcopy(rows), _stub(), effort="4k", max_len=512,
+                                     revision=REV, sink=delivered.append)
+    assert out == [] and delivered == recs
+    assert man_sink["pairs"] == man["pairs"] == 3 and man_sink["rows_scanned"] == man["rows_scanned"] == 3
+
+
+def test_a_limit_reached_inside_a_chunk_stops_exactly_at_the_limit(tmp_path, monkeypatch):
+    rows = [{"chosen": [U(f"q{i}"), A(f"good {i}")], "rejected": [U(f"q{i}"), A(f"bad {i}")]} for i in range(6)]
+    monkeypatch.setattr(cp, "CHUNK_ROWS", 2)
+    recs, man = cp.convert_pairs("rl-ultrafeedback-clean", copy.deepcopy(rows), _stub(), effort="4k", max_len=512, revision=REV, limit=3)
+    assert len(recs) == man["pairs"] == 3 and man["rows_scanned"] == 3
+    assert [r["pair_id"] for r in recs] == [f"rl-ultrafeedback-clean/{i}" for i in range(3)]
+    monkeypatch.setattr(cp, "CHUNK_ROWS", 32)
+    recs32, man32 = cp.convert_pairs("rl-ultrafeedback-clean", copy.deepcopy(rows), _stub(), effort="4k", max_len=512, revision=REV, limit=3)
+    assert man32["rows_scanned"] == 3 and recs32 == recs
+    sha_a = pr.write_records(tmp_path / "a.jsonl", recs)
+    sha_b = pr.write_records(tmp_path / "b.jsonl", recs32)
+    assert sha_a == sha_b == hashlib.sha256((tmp_path / "a.jsonl").read_bytes()).hexdigest()
+
+
+def test_convert_pairs_batches_and_streams_byte_identical_with_five_texts_per_pair(tmp_path, monkeypatch):
+    codec = _stub()
+    batch_sizes = []
+    single_calls = []
+    orig_encode_batch = codec.splicer.encode_batch
+
+    def fake_encode(text):
+        single_calls.append(text)
+        return orig_encode_batch([text])[0]
+
+    def fake_encode_batch(texts):
+        batch_sizes.append(len(texts))
+        return orig_encode_batch(texts)
+
+    monkeypatch.setattr(codec.splicer, "encode", fake_encode)
+    monkeypatch.setattr(codec.splicer, "encode_batch", fake_encode_batch)
+
+    rows = [
+        {"chosen": [U(f"Question {i}?"), A(f"Better answer {i}.")],
+         "rejected": [U(f"Question {i}?"), A(f"Worse answer {i}.")]}
+        for i in range(40)
+    ]
+    p_mem = tmp_path / "mem.jsonl"
+    p_stream = tmp_path / "stream.jsonl"
+
+    recs_mem, man_mem = cp.convert_pairs("rl-ultrafeedback-clean", rows, codec, effort="4k", max_len=512, revision=REV)
+    sha_mem = cp.pr.write_records(p_mem, recs_mem)
+    assert single_calls == []
+    assert batch_sizes == [32 * 5, 8 * 5]
+
+    batch_sizes.clear()
+    with cp.pr.RecordWriter(p_stream) as writer:
+        recs_stream, man_stream = cp.convert_pairs("rl-ultrafeedback-clean", rows, codec, effort="4k", max_len=512, revision=REV, sink=writer)
+    assert recs_stream == []
+    assert writer.sha256 == sha_mem
+    assert p_stream.read_bytes() == p_mem.read_bytes()
+    assert man_stream == man_mem
+
+    # Check --limit respects chunking boundary accurately even when some rows skip on max_len
+    mixed = [
+        {"chosen": [U("short"), A("x" * 2000)], "rejected": [U("short"), A("y")]},  # skips over max_len=256
+        *rows[:5],
+    ]
+    recs_lim, man_lim = cp.convert_pairs("rl-ultrafeedback-clean", mixed, codec, effort="4k", max_len=256, revision=REV, limit=3)
+    assert len(recs_lim) == 3 and man_lim["pairs"] == 3
+    assert man_lim["skipped"].get("over --max-len 256") == 1
+
