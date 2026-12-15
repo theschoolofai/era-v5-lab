@@ -121,6 +121,13 @@ def run(cmd, ok=(0,)):
     return r
 
 
+def checker_commands(projection):
+    fingerprints = str(REPO / "teams" / "09-evaluation" / "fingerprints" / "v2")
+    return ([sys.executable, "-s", str(D / "decontam_check.py"), str(projection), "--fingerprints", fingerprints,
+             "--max-items", "100000"],
+            [sys.executable, "-s", str(D / "canary_scan.py"), str(projection), "--fingerprints", fingerprints])
+
+
 def main(argv=None):
     work, out = (Path(x) for x in (argv or sys.argv[1:]))
     from huggingface_hub import hf_hub_download
@@ -158,8 +165,9 @@ def main(argv=None):
         proj_text += texts
     proj = work / "oasst2_conversations_text.parquet"
     pq.write_table(pa.table({"doc_id": proj_ids, "text": proj_text}), proj, compression="zstd")
-    f2 = run([sys.executable, "-s", str(D / "decontam_check.py"), str(proj), "--max-items", "100000"])
-    can = run([sys.executable, "-s", str(D / "canary_scan.py"), str(proj)], ok=(0, 1))
+    f2_cmd, can_cmd = checker_commands(proj)
+    f2 = run(f2_cmd)
+    can = run(can_cmd, ok=(0, 1))
     m = re.search(r"set_sha256 ([0-9a-f]{64}) \((.+?)\)", f2.stderr)
     d = re.search(r"docs (\d+) flagged (\d+) .*?by benchmark (\{.*\})", f2.stderr)
     cd = re.search(r"docs (\d+) with_canary (\d+) hits (\d+)", can.stderr)
@@ -168,14 +176,14 @@ def main(argv=None):
     if m.group(2) != "full set" or m.group(1) != F2_SET_SHA256:
         sys.exit(f"F2 ran with {m.group(2)} {m.group(1)}, not the agreed full set {F2_SET_SHA256}")
     flagged = [json.loads(x) for x in f2.stdout.splitlines() if x.strip()]
-    rec["f2"] = {"command": "python -s teams/09-evaluation/decontam/decontam_check.py <projection> --max-items 100000",
+    rec["f2"] = {"command": "python -s teams/09-evaluation/decontam/decontam_check.py <projection> --fingerprints teams/09-evaluation/fingerprints/v2 --max-items 100000",
                  "projection_sha256": hashlib.sha256(proj.read_bytes()).hexdigest(), "docs": int(d.group(1)),
                  "set_sha256": m.group(1), "scope": m.group(2), "flagged": int(d.group(2)),
                  "by_benchmark": json.loads(d.group(3).replace("'", '"')),
                  "flagged_docs": [{"doc_id": x.get("doc_id"),
                                    "item_ids": [h["item"] for h in x.get("hits", [])]}
                                   for x in flagged]}
-    rec["canary"] = {"command": "python -s teams/09-evaluation/decontam/canary_scan.py <projection>",
+    rec["canary"] = {"command": "python -s teams/09-evaluation/decontam/canary_scan.py <projection> --fingerprints teams/09-evaluation/fingerprints/v2",
                      "docs": int(cd.group(1)), "docs_with_canary": int(cd.group(2)), "hits": int(cd.group(3))}
     rec["tokenizer_sha256"] = TOK["sha256"]
     out.write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n")

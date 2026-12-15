@@ -1023,7 +1023,8 @@ def data_preparation_helpers(
             key = path.stem
             flags = audit / f"{key}-flags.jsonl"
             log_path = audit / f"{key}-check.log"
-            command = [sys.executable, str(decontam / "decontam_check.py"), str(path)]
+            command = [sys.executable, str(decontam / "decontam_check.py"), str(path), "--fingerprints",
+                       str(fingerprints)]
             with flags.open("w") as output, log_path.open("w") as log:
                 subprocess.run(command, cwd=REPO_DIR, env=g9_environment, stdout=output, stderr=log,
                                check=True, timeout=14400)
@@ -1101,14 +1102,15 @@ def data_preparation_helpers(
         heldout_log = audit / "heldout-v2-check.log"
         with heldout_flags.open("w") as output, heldout_log.open("w") as log:
             subprocess.run([sys.executable, str(decontam / "decontam_check.py"), str(heldout),
-                            "--id-field", "id", "--exclude", "heldout_g5_v1"],
+                            "--fingerprints", str(fingerprints), "--id-field", "id", "--exclude", "heldout_g5_v1"],
                            cwd=REPO_DIR, env=g9_environment, stdout=output, stderr=log, check=True, timeout=900)
         assert not heldout_flags.read_text().strip()
         assert "docs 1059 flagged 0" in heldout_log.read_text()
         for label, path in (("train", train), ("heldout", heldout)):
             with (audit / f"{label}-canary-flags.jsonl").open("w") as output,              (audit / f"{label}-canary.log").open("w") as log:
                 subprocess.run([sys.executable, str(decontam / "canary_scan.py"), str(path),
-                                "--id-field", "id"], cwd=REPO_DIR, env=g9_environment,
+                                "--fingerprints", str(fingerprints), "--id-field", "id"],
+                               cwd=REPO_DIR, env=g9_environment,
                                stdout=output, stderr=log, check=True, timeout=1800)
 
         (target / "heldout.sha256").write_text(f"{heldout_sha}  heldout.jsonl\n")
