@@ -17,7 +17,7 @@ Completed saves retain two local copies by default across attempts. Capacity mus
 
 Team 7 selects the stable node-local root and wires the owned flag into the launcher. The previous process must have ended before the cache is reused; publication fencing does not prove that a local writer stopped. Use separate roots for unrelated stores that reuse run IDs.
 
-G7's current epilog targets `/nvme/ckpt/*/restore`. A different cache root needs matching cleanup. Team 7 registers and checks this epilog on the target node; outside Slurm an operator needs equivalent post-process cleanup. Without this route, saved copies are bounded but restore staging still accumulates. Team 8 must exclude this disposable root from shipping while preserving per-attempt metric ingestion.
+G7's current epilog targets `/nvme/ckpt/*/restore`. A different cache root needs matching cleanup. Team 7 registers and checks this epilog on the target node; outside Slurm an operator needs equivalent post-process cleanup. Without this route, saved copies are bounded but restore staging still accumulates. Team 8 confirmed its watchers/loaders do not read the cache and need no change. Node-to-controller transport is not owned by Team 8; whoever supplies it must exclude disposable caches while preserving metric ingestion.
 
 The first-save free-space check is a separate [Team 7 follow-up](https://github.com/theschoolofai/era-v5-lab/pull/2017#issuecomment-7722400786). This change does not modify that check or the existing `--local-retain` disk-reserve logic.
 
@@ -39,4 +39,11 @@ This is CPU/local contract proof, not real Slurm, GPU, distributed, remote-store
 
 ## Current review validation
 
-The original revision's 17-test result predates these review fixes. Standalone and combined results for the current revision are recorded after the rerun; no production activation is claimed.
+The original revision's 17-test result predates these review fixes. On `96c2a4cc`, local Linux CPU checks with PyTorch 2.14.1+cpu passed the placement file alone (10 tests) and restart file alone (1 test); the local combined run did not produce a final result and is not claimed as passed.
+
+[Team 7's independent re-review](https://github.com/theschoolofai/era-v5-lab/pull/2017#issuecomment-7725173383), on Linux CPU with PyTorch 2.15.0, reports 10 placement tests, 1 restart test, 25 combined tests plus 23 subtests, and 114 additional checkpoint-store tests plus 30 subtests (4 skipped). These results are attributed to Team 7, not a local rerun.
+
+[Team 8 confirmed](https://github.com/theschoolofai/era-v5-lab/pull/2017#issuecomment-7726155440) that no watcher/loader change is needed: those readers consume per-attempt metrics and manifests, not checkpoint caches. Team 8 does not own file transport from nodes to controllers; that transport's ownership and cache exclusion must be settled separately. Team 7's launcher wiring, deployed epilog check and first-save capacity follow-up remain separate; no production activation is claimed.
+
+
+After merging main `33f1b039`, the focused placement, watchdog and heartbeat checks passed locally: 14 tests, 5 subtests (1 warning), using the documented `-s` invocation. The source integration is at `e0f75bd2`; the subsequent documentation commit does not change runtime code.
