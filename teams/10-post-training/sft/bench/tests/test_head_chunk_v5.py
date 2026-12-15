@@ -55,7 +55,8 @@ class HeadChunk(unittest.TestCase):
         total, cnt = bench.chunked_head_nll(self.head, self.h[keep], self.lbl[keep], budget_bytes=budget)
         total.backward()
         self.assertEqual(cnt, ref_cnt)
-        self.assertTrue(torch.allclose(total.detach(), ref_total, rtol=1e-12))
+        # `masked_nll_sum` casts the logits to float32, so both sums are float32 and differ by their addition order (about 6e-8 here), not by 1e-12
+        self.assertTrue(torch.allclose(total.detach(), ref_total, rtol=1e-5))
         self.assertTrue(torch.allclose(self.h.grad, ref_gh, rtol=1e-10, atol=1e-12))
         self.assertTrue(torch.allclose(self.head.lin.weight.grad, ref_gw, rtol=1e-10, atol=1e-12))
         self.assertLessEqual(max(self.head.sizes), 3, self.head.sizes)   # the forward AND the recomputation in backward stay within the chunk
