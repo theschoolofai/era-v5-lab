@@ -289,3 +289,80 @@ def test_pack_manifest_hash_is_recorded_when_given(tmp_path):
     rec = json.loads((out / "rec.json").read_text())
     assert rec["inputs"]["pack_manifest_sha256"] == co.sha256_file(m)
     assert rec["inputs"]["pack_manifest_sha256"] in (out / "rec.md").read_text()
+
+
+def test_match_accepts_items_only_and_mapping_proxy(monkeypatch):
+    from types import MappingProxyType
+
+    class _ItemsOnly:
+        def __init__(self, pairs):
+            self._pairs = iter(pairs)
+
+        def items(self):
+            return self._pairs
+
+    rl_dict = {"r1": statement(301), "r2": statement(302)}
+    pack_list = [("p1", rl_dict["r1"]), ("p2", " ".join(rl_dict["r2"].split()[:15] + vocab(303, 40)))]
+    expected = co.match(rl_dict, dict(pack_list), floor=0.05)
+
+    assert co.match(MappingProxyType(rl_dict), _ItemsOnly(pack_list), floor=0.05) == expected
+    monkeypatch.setattr(co, "_rs", None)
+    assert co.match(MappingProxyType(rl_dict), _ItemsOnly(pack_list), floor=0.05) == expected
+
+
+def test_namespace_package_without_match_overlap_falls_back(tmp_path):
+    import importlib
+    import types
+
+    # Simulate an unbuilt PEP 420 namespace package shadowing cross_stage_overlap_rs.
+    ns = types.ModuleType("cross_stage_overlap_rs")
+    old_mod = sys.modules.get("cross_stage_overlap_rs")
+    sys.modules["cross_stage_overlap_rs"] = ns
+    try:
+        reloaded = importlib.reload(co)
+        assert reloaded._rs is None
+        out = reloaded.match({"r": "alpha beta"}, {"p": "alpha  beta"})
+        assert out == {"r": [reloaded.Match("p", "key", 1.0)]}
+    finally:
+        if old_mod is not None:
+            sys.modules["cross_stage_overlap_rs"] = old_mod
+        else:
+            sys.modules.pop("cross_stage_overlap_rs", None)
+        importlib.reload(co)
+
+
+def test_rust_python_parity_unicode_and_control_whitespace(monkeypatch):
+    if co._rs is None:
+        pytest.skip("cross_stage_overlap_rs wheel not built; skipping Rust/Python parity check")
+
+    base = statement(401, 40)
+    accent_body = statement(405, 40)
+    shared = vocab(402, 20)
+    rl = {
+        "ctrl_1c": "alpha\x1cbeta gamma",
+        "ctrl_1d": "alpha\x1dbeta gamma",
+        "ctrl_1e": "alpha\x1ebeta gamma",
+        "ctrl_1f": "alpha\x1fbeta gamma",
+        "indic_zwj": "समस्या\u200dहल\u200cकरें " + " ".join(shared),
+        "fullwidth": "ＡＢＣ １２３ " + " ".join(shared),
+        "accent_nfd": "Cafe\u0301 " + accent_body,
+        "shingle_case": base,
+        "near_case": " ".join(vocab(403, 60)),
+    }
+    pack = {
+        "p_space": "alpha beta gamma",
+        "p_indic": "समस्या\u200dहल\u200cकरें " + " ".join(shared) + " extra",
+        "p_fullwidth": "ＡＢＣ １２３ " + " ".join(shared),
+        "p_accent_nfc": "Café " + accent_body,
+        "p_shingle": "-----Problem----- " + base.replace(" ", "  ", 4),
+        "p_near": " ".join(rl["near_case"].split()[:16] + vocab(404, 40)),
+    }
+
+    rust_out = co.match(rl, pack, floor=0.05)
+    monkeypatch.setattr(co, "_rs", None)
+    py_out = co.match(rl, pack, floor=0.05)
+
+    assert rust_out == py_out
+    for k in ("ctrl_1c", "ctrl_1d", "ctrl_1e", "ctrl_1f"):
+        assert [(m.pack_key, m.tier) for m in rust_out[k]] == [("p_space", "key")]
+    assert [(m.pack_key, m.tier) for m in rust_out["accent_nfd"]] == [("p_accent_nfc", "key")]

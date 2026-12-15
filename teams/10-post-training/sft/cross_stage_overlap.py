@@ -42,6 +42,8 @@ from pathlib import Path
 
 try:
     import cross_stage_overlap_rs as _rs
+    if not hasattr(_rs, "match_overlap"):
+        _rs = None
 except ImportError:
     _rs = None
 
@@ -97,11 +99,19 @@ def match(rl: dict[str, str], pack: dict[str, str], n: int = SHINGLE_WORDS, conf
         raise ValueError("need 0 < possible <= confirm <= 1")
     low = possible if floor is None else min(floor, possible)
     if _rs is not None:
-        rl_keys = list(rl)
-        pack_keys = list(pack)
+        rl_keys: list[str] = []
+        rl_texts: list[str] = []
+        for rid, text in rl.items():
+            rl_keys.append(rid)
+            rl_texts.append(text)
+        pack_keys: list[str] = []
+        pack_texts: list[str] = []
+        for pk, text in pack.items():
+            pack_keys.append(pk)
+            pack_texts.append(text)
         tier_names = ("key", "norm", "shingle", "possible", "near")
         out: dict[str, dict[str, Match]] = collections.defaultdict(dict)
-        for rid_idx, pk_idx, tier_idx, cov in _rs.match_overlap(rl, pack, n, confirm, possible, low):
+        for rid_idx, pk_idx, tier_idx, cov in _rs.match_overlap(rl_texts, pack_texts, n, confirm, possible, low):
             pk = pack_keys[pk_idx]
             out[rl_keys[rid_idx]][pk] = Match(pk, tier_names[tier_idx], cov)
         return {rid: sorted(d.values(), key=lambda m: (_RANK[m.tier], -m.coverage, m.pack_key)) for rid, d in out.items()}
