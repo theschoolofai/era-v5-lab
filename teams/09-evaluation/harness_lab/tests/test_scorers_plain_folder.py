@@ -481,7 +481,8 @@ BOS = 130725  # p1536's <|begin_of_text|>, Team 5's Artifacts.bos_id
 
 def trainer_eval(d, heldout, sources, start):
     """The held-out row as the trainer makes it, with Team 5's own DocumentWindows and evaluate() and none of our scorer:
-    every document starts with `start`. The text is encoded by the stand-in production encoder."""
+    every document starts with `start`, passed as DocumentWindows' start_id as train_week2.py does for a --mixture-config
+    run (#1865). The text is encoded by the stand-in production encoder."""
     from contextlib import nullcontext
 
     t5 = val_bpb.Team5(REPO)
@@ -490,9 +491,9 @@ def trainer_eval(d, heldout, sources, start):
     assert art.bos_id == BOS
     model = t5.LanguageModel(d.model, art.bytes, art.lengths)
     model.load_state_dict(torch.load(d.checkpoint, weights_only=False)["model"])
-    started = val_bpb.StartToken(art, start)
-    started.encode = d.encoder.encode
-    windows = t5.DocumentWindows(heldout, started, TINY["block_size"], require_ids=True, sources_path=sources)
+    art.encode = d.encoder.encode
+    windows = t5.DocumentWindows(heldout, art, TINY["block_size"], require_ids=True, sources_path=sources,
+                                 start_id=start)
     row = t5.evaluate(model, windows, 1, "cpu", nullcontext, max_batch_tokens=64)
     return {"step": 0, **row}, t5.model_hash(model)
 
