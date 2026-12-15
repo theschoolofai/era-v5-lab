@@ -80,10 +80,13 @@ def retok_markers() -> list[tuple[str, int]]:
 # ---------------------------------------------------------------- rows and batches
 
 
-def load_train_rows(path: str | Path, max_tokens: int, vocab_size: int | None = None, expect_codec: dict | None = None) -> tuple[list[dict], dict]:
+def load_train_rows(path: str | Path, max_tokens: int, vocab_size: int | None = None, expect_codec: dict | None = None,
+                    stats: dict | None = None) -> tuple[list[dict], dict]:
     """Rows of a train file. A native `sft-record-v1` record (convert.py on the dictionary route) is validated whole (ids inside the valid
     vocabulary, exact loss mask, codec provenance equal to expect_codec when the run pins one) and has no `split` (the file is the split) and is never cropped: one longer than
-    max_tokens is refused whole and counted as `over_max_tokens`; a legacy row keeps its `split == "train"` rule and its crop."""
+    max_tokens is refused whole and counted as `over_max_tokens`; a legacy row keeps its `split == "train"` rule and its crop.
+    A cropped legacy row is kept (so earlier bench results stay reproducible) but counted in `stats["cropped_legacy"]` when a
+    `stats` dict is given, because the crop can cut the answer's closing marker; train() writes the count into the report."""
     native = sys.modules.get("g10_native_codec_bench") or _load("g10_native_codec_bench", HERE.parent / "native_codec.py")
     rows, rejected = [], {}
     with open(path, encoding="utf-8") as f:
@@ -107,7 +110,10 @@ def load_train_rows(path: str | Path, max_tokens: int, vocab_size: int | None = 
                         rejected["over_max_tokens"] = rejected.get("over_max_tokens", 0) + 1
                         continue
                 else:
+                    over = len(row["input_ids"]) > max_tokens
                     row = probe.truncate(row, max_tokens)
+                    if over and stats is not None:
+                        stats["cropped_legacy"] = stats.get("cropped_legacy", 0) + 1
             except ZeroTargetError:
                 rejected["zero_targets"] = rejected.get("zero_targets", 0) + 1
                 continue
@@ -713,7 +719,11 @@ def train(args) -> dict:
     model = load_model(args.model, args.revision, device)
     vocab = model.config.vocab_size
     pin = {k: v for k, v in (("dictionary_sha256", args.expect_dictionary_sha), ("encoder_sha256", args.expect_encoder_sha)) if v}
-    rows, rejected = load_train_rows(args.train, args.max_tokens, vocab, pin or None)
+    load_stats: dict = {}
+    rows, rejected = load_train_rows(args.train, args.max_tokens, vocab, pin or None, load_stats)
+    if load_stats.get("cropped_legacy"):
+        print(f"[train] {load_stats['cropped_legacy']} legacy row(s) longer than --max-tokens {args.max_tokens} were cropped "
+              "(the answer may have lost its closing marker); counted in the report as cropped_legacy_rows", flush=True)
     method_info = apply_method(model, args.method, args)
     if args.untie_head:
         untie_head(model, trainable=args.method == "full")  # frozen like every other weight unless full FT
@@ -982,7 +992,7 @@ def train(args) -> dict:
                                "saved_dtype": str(next(reloaded.parameters()).dtype)}
     report = {
         "schema": "g10-bench-train/1", "args": vars(args), "method": method_info, "rows": len(rows),
-        "rejected": rejected, "rows_seen": seen_rows, "epochs": round(seen_rows / len(rows), 3),
+        "rejected": rejected, "cropped_legacy_rows": load_stats.get("cropped_legacy", 0), "rows_seen": seen_rows, "epochs": round(seen_rows / len(rows), 3),
         "train_sha256": hashlib.sha256(Path(args.train).read_bytes()).hexdigest(),
         "device": device, "adam_impl": "fused" if args.adam_fused else "torch default (foreach on CUDA)", "hardware": hardware_label(device), "dtype": "float32 weights/grads/AdamW state; compute " + ("bf16 autocast (CUDA)" if AUTOCAST["dtype"] else "float32 (TF32 off)")
         + ("; frozen nn.Linear weights stored in bf16 during training (exact)" if args.frozen_bf16 else ""),
