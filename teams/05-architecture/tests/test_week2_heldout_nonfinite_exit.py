@@ -1,11 +1,11 @@
 """A held-out NLL that is not finite stops the main trainer with a NaN hold, not a crash that Team 7's wrapper retries.
 
-week2/evaluation.py raises a plain ValueError("Nonfinite heldout NLL") when any held-out token's NLL is not finite
-(both batch paths). train_week2.py holds only its checkpoint errors (NonfiniteTrainingError and CheckpointError), so the
-ValueError escapes: the process exits 1 with no exit note (train_week2.py:1652-1659). Team 7's wrapper takes any code
-other than 0, 75 and 78 as a crash and retries it from the last commit, until 3 crashes in 30 minutes hold the job as
-crash_loop (`queue/job_queue.py`, `CRASHLOOP_N`, `CRASHLOOP_WINDOW_S`). That hold has no NaN cause, no rollback
-instruction and no alert CK-07.
+On main 0863fad3 (the line numbers here are from it), week2/evaluation.py raised a plain ValueError("Nonfinite heldout
+NLL") when any held-out token's NLL was not finite (both batch paths). train_week2.py held only its checkpoint errors
+(NonfiniteTrainingError and CheckpointError), so the ValueError escaped: the process exited 1 with no exit note
+(train_week2.py:1652-1659). Team 7's wrapper takes any code other than 0, 75 and 78 as a crash and retries it from the
+last commit, until 3 crashes in 30 minutes hold the job as crash_loop (`queue/job_queue.py`, `CRASHLOOP_N`,
+`CRASHLOOP_WINDOW_S`). That hold has no NaN cause, no rollback instruction and no alert CK-07.
 
 The trainer checks the parameters after every optimizer step (train_week2.py:1433), so here the weights are finite and
 the non-finite value comes from the held-out pass itself. A retry restores the last commit and trains to the same step
@@ -14,12 +14,12 @@ on the same data, so it is likely to fail the same way.
 The test runs main's trainer on Team 5's smoke fixture with an evaluation every 2 steps and makes the held-out NLL
 non-finite in the evaluation at step 2 (the step 0 evaluation is left alone). The real check in week2/evaluation.py
 raises. The run and its setup check (the step 2 evaluation was reached) are in setUpClass, so a broken setup is
-reported as an error, not as the expected failure.
+reported as an error.
 
-Expected to fail on main 0863fad3: the ValueError escapes the trainer, so the process exits 1 with no exit note
-(#1916). The cause check also needs the C3 fix (#1864, comment 7646675041), since a NonfiniteTrainingError exit is noted
-as "NonfiniteTrainingError", which common/reasons.py does not list. Remove @unittest.expectedFailure with both fixes;
-until then a pass is an unexpected success.
+On main 0863fad3 the ValueError escaped the trainer, so the process exited 1 with no exit note (#1916), and a
+NonfiniteTrainingError exit was noted as "NonfiniteTrainingError", which common/reasons.py does not list (#1864, comment
+7646675041). Release's #1917 holds a non-finite held-out NLL with exit 78 and cause nonfinite, Team 5's #1931 writes the
+cause as "nonfinite", and the test passes on main now.
 
   cd teams/05-architecture/tests && python -m pytest test_week2_heldout_nonfinite_exit.py -q
 """

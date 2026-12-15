@@ -44,6 +44,8 @@ EXIT_CODES = {
 # What a raw exit code from the trainer usually means before the wrapper maps it to 75 (or 78 after a loop).
 RAW_EXIT = {
     1: "Python error (an uncaught exception, often a NCCL error raised by TORCH_NCCL_ASYNC_ERROR_HANDLING)",
+    2: "the trainer refused its command line (argparse's error, e.g. \"Use a fresh output directory\"): the same "
+       "command is refused on every attempt, so fix the command or the run's folder",
     124: "a command timed out",
     134: "abort (SIGABRT), often NCCL or CUDA aborting the process",
     137: "killed with SIGKILL: out of memory (kernel OOM killer), kill -9, or Slurm after KillWait",
@@ -62,6 +64,14 @@ CAUSES = {
                 "and stopped.",
         auto="emergency checkpoint committed; Slurm requeues the job, it restarts from that checkpoint (≈0 work lost)",
         you_do="nothing"),
+    "time_cap": dict(
+        title="time cap reached: held", severity="high",
+        meaning="The trainer reached run.max_time_min (the wall time of all attempts of the run) before run.steps, "
+                "with a checkpoint store (#2052). Its last step is committed; summary.json says INCOMPLETE_NOT_A_RESULT.",
+        auto="final checkpoint committed; job held, not recorded as done",
+        you_do="if the run should go on, raise run.max_time_min in the arm and `scontrol release <id>` (it resumes from "
+               "the last commit); if the cut was meant, record the run as incomplete; tell Team 05",
+        alert="Q-02"),
     "hang_watchdog": dict(
         title="hang: watchdog restart", severity="medium",
         meaning="No training step finished within WATCHDOG_S: a frozen rank, a deadlock or a data wait.",
@@ -83,11 +93,13 @@ CAUSES = {
         meaning="The trainer died without saying why (see trainer_exit: 1 Python error, 137 killed/OOM, "
                 "139 segfault).",
         auto="the wrapper turned it into 75: Slurm restarts from the last checkpoint; work since that commit is lost",
-        you_do="nothing for one crash; look at the job log if it repeats (3 in 30 min holds the job)"),
+        you_do="nothing for one crash; look at the job log if it repeats (3 in 30 min, or 3 in a row with no new "
+               "commit, hold the job)"),
     "crash_loop": dict(
         title="crash loop: held", severity="high",
-        meaning="The job crashed 3 times within 30 minutes. It is not a one-off fault.",
-        auto="job held so it stops burning GPU hours",
+        meaning="The job crashed 3 times within 30 minutes, or 3 times in a row with no new checkpoint committed in "
+                "between (attempts more than 15 minutes apart never fit 3 in 30 minutes). It is not a one-off fault.",
+        auto="job held so it stops burning GPU hours; after a release the count of crashes in a row starts again",
         you_do="read the last job log for the real error, fix it, then `scontrol release <id>`", alert="Q-04"),
     "hang_loop": dict(
         title="hang loop: held", severity="high",
@@ -175,6 +187,15 @@ CAUSES = {
                 "bounds.on_violation: error. A retry builds the same batch (#1872).",
         auto="no checkpoint written for that batch; job held",
         you_do="fix the mixture config's bounds or weights, then `scontrol release <id>`; tell Teams 05 and 06",
+        alert="Q-02"),
+    "BatchShapeError": dict(
+        title="batch shape changed: held", severity="high",
+        meaning="A batch from Team 06's mixture loader is not run.batch_size x model.block_size. The trainer checks "
+                "every stage of the loader's schedule at start (#2054), so a batch left its stage's shape; a retry "
+                "gets the same batch.",
+        auto="no checkpoint written for that batch; job held",
+        you_do="compare the loader's stage config with the run's batch_size and block_size, fix the mixture config, "
+               "then `scontrol release <id>`; tell Teams 05 and 06",
         alert="Q-02"),
     # checkpoint and restore events
     "nvme_full": dict(

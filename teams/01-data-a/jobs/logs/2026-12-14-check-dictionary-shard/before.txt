@@ -1,0 +1,31 @@
+$ python3 -m pytest teams/01-data-a/tests/audit/test_check_dictionary_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py -q -p no:cacheprovider   (main at 83af1b61, without check_dictionary_shard.py)
+
+==================================== ERRORS ====================================
+_ ERROR collecting teams/01-data-a/tests/audit/test_check_dictionary_shard.py __
+teams/01-data-a/tests/audit/test_check_dictionary_shard.py:26: in <module>
+    cds = _load("check_dictionary_shard", TEAM / "audit" / "check_dictionary_shard.py")
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+teams/01-data-a/tests/audit/test_check_dictionary_shard.py:22: in _load
+    spec.loader.exec_module(mod)
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1132: in get_code
+    ???
+<frozen importlib._bootstrap_external>:1190: in get_data
+    ???
+E   FileNotFoundError: [Errno 2] No such file or directory: '<main export>/teams/01-data-a/audit/check_dictionary_shard.py'
+_ ERROR collecting teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py _
+teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py:24: in <module>
+    spec.loader.exec_module(cds)
+<frozen importlib._bootstrap_external>:995: in exec_module
+    ???
+<frozen importlib._bootstrap_external>:1132: in get_code
+    ???
+<frozen importlib._bootstrap_external>:1190: in get_data
+    ???
+E   FileNotFoundError: [Errno 2] No such file or directory: '<main export>/teams/01-data-a/audit/check_dictionary_shard.py'
+=========================== short test summary info ============================
+ERROR teams/01-data-a/tests/audit/test_check_dictionary_shard.py - FileNotFou...
+ERROR teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py - Fil...
+!!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!!
+2 errors in 5.40s

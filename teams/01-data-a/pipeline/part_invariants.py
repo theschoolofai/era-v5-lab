@@ -439,6 +439,10 @@ def check(clean_dir, ledger_dir, shards_dir, inventory=None, run_manifest=None, 
 
 
 PINS = ("tokenizer_sha256", "cleaning_pipeline_sha256", "cleaner_sha256", "cleaner_config_sha256", "f2", "f2_set_sha256")
+DICTIONARY_PINS = ("dictionary_sha256", "encoder_sha256")  # dictionary mode only (stream_v1.done_record): a p1536 part records neither
+RUN_PINS = PINS + DICTIONARY_PINS  # one value each over every done marker of a run
+# script_commit is each worker's own HEAD (stream_v1.script_commit_of), so a worker restarted after a pull gives another one:
+# the report lists every commit, and it fails the run only against the approved pins (--expect-pins naming a script_commit)
 
 
 def _queue(queue):
@@ -549,7 +553,7 @@ def expected_pins(expect_file=None, run_of_record=None):
         want = {"cleaner_sha256": _read_json(cfg).get("clean_sha256"), "cleaner_config_sha256": _sha256(cfg)}
     if expect_file:
         given = _read_json(expect_file)
-        unknown = sorted(set(given) - set(PINS) - {"script_commit"})
+        unknown = sorted(set(given) - set(RUN_PINS) - {"script_commit"})
         clash = sorted(k for k in given if k in want and want[k] != given[k])
         if unknown or clash:
             raise SystemExit(f"part_invariants: {expect_file}: unknown pin(s) {unknown}, or not the run of record's {clash}")
@@ -569,6 +573,9 @@ def pin_problems(pins, part_manifests, shard_manifests, expect):
               isinstance(v, str) and HEX[40 if k == "script_commit" else 64].fullmatch(v) is not None)
         if not ok:
             problems.append(f"done marker pin {k} is missing or malformed: {v!r}")
+    for k in DICTIONARY_PINS:
+        if k in pins and not (isinstance(pins[k], str) and HEX[64].fullmatch(pins[k])):
+            problems.append(f"done marker pin {k} is missing or malformed: {pins[k]!r}")
     recorded = defaultdict(set)
     for m in part_manifests:
         clean, f2 = m.get("clean") or {}, m.get("f2") or {}
@@ -578,10 +585,16 @@ def pin_problems(pins, part_manifests, shard_manifests, expect):
         recorded["cleaner_config_sha256"].add(clean.get("config_sha256"))
         recorded["f2"].add(provenance.F2_NOT_RUN if f2.get("status") == provenance.F2_NOT_RUN else "run")
         recorded["f2_set_sha256"].add(f2.get("set_sha256"))
+        recorded["dictionary_sha256"].add(m.get("dictionary_sha256"))
+        recorded["encoder_sha256"].add(m.get("encoder_sha256"))
     for m in shard_manifests:
         recorded["tokenizer_sha256"].add(m.get("tokenizer_sha256"))
         recorded["cleaning_pipeline_sha256"].add(m.get("cleaning_pipeline_sha256"))
         recorded["f2_set_sha256"].add(m.get("decontam_set_sha256"))
+        recorded["dictionary_sha256"].add(m.get("dictionary_sha256"))
+    for k in DICTIONARY_PINS:  # a p1536 part: no manifest records it and the done marker does not carry it
+        if recorded[k] <= {None} and k not in pins:
+            del recorded[k]
     for k, vals in sorted(recorded.items()):
         if vals != {pins.get(k)}:
             problems.append(f"done marker pin {k} {pins.get(k)!r} is not what the uploaded manifests record: {sorted(map(str, vals))}")
@@ -602,10 +615,14 @@ def check_store(store, queue, drop_list=None, hash_files=True, expect=None, stam
     FILES  (hash_files) every file a shard manifest hashes, and every signature file the part manifest names, has its sha256.
     LINKS  the part manifest's raw input is the queue entry's file (raw_link: its sha256, or a claim that names that file);
            the done marker's counts are the upload's;
-           no shard id is in two uploads; every pin of the done markers is the same in every part (one mode per run).
+           no shard id is in two uploads; every pin of the done markers is the same in every part (one mode per run),
+           the dictionary and the encoder included. script_commit may differ (each worker's own HEAD): run.pins lists
+           every commit, and with `expect` naming one, a part with another commit fails.
     COVERAGE every queued part is done and uploaded; nothing is uploaded that is not queued.
     PINS   every pin of the done marker is there and well formed, is what the part's uploaded part and shard manifests
-           record, and, with `expect` (expected_pins), is the approved run's. One value per pin over the run.
+           record, and, with `expect` (expected_pins), is the approved run's. One value per pin over the run. In dictionary
+           mode dictionary_sha256 and encoder_sha256 too: a part made with another dictionary or encoder, or a p1536 part
+           beside dictionary parts, fails.
     DROP LIST (drop_list) every listed copy is a written document of its part, also for a part with no written document
            (every row listed there is the loader's unmatched). Before the reconcile stamp (default) a part manifest may
            name no list yet, but never another list; after it (stamped_list) every part manifest must name this list's
@@ -637,9 +654,8 @@ def check_store(store, queue, drop_list=None, hash_files=True, expect=None, stam
             problems.append(f"{pid}: {why}")
             continue
         done = _read_json(done_path)
-        for k in PINS:
+        for k in RUN_PINS + ("script_commit",):
             pins[k].add((done.get("pins") or {}).get(k))
-        pins["script_commit"].add((done.get("pins") or {}).get("script_commit"))
         summary = _read_json(up / "shards_summary.json") if (up / "shards_summary.json").is_file() else {}
         settings = summary.get("settings") or {}
         part_manifests = [m for m in map(_read_json, sorted((up / "parts").rglob("*.json"))) if m.get("schema") == "part-provenance-v1"]
@@ -728,8 +744,11 @@ def check_store(store, queue, drop_list=None, hash_files=True, expect=None, stam
         wrong = {k: (counts.get(k), v) for k, v in got.items() if counts.get(k) != v}
         if wrong:
             problems.append(f"{pid}: the done marker's counts are not the upload's (marker, upload): {wrong}")
-    for k in PINS:
-        if len(pins[k]) > 1:
+    for k in DICTIONARY_PINS:  # a p1536 run: no done marker carries it
+        if pins[k] <= {None}:
+            del pins[k]
+    for k in RUN_PINS:
+        if len(pins.get(k, ())) > 1:
             problems.append(f"the done markers give more than one {k}: {sorted(map(str, pins[k]))}")
     unknown = sorted(set(dl_reasons) - set(parts))
     if unknown:
