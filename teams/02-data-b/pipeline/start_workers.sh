@@ -73,7 +73,7 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
       [ -f "$f" ] || continue
       p=$(cat "$f"); id=$(basename "$f" .pid)
       # V5-LD-001: a pid whose start time is not the recorded one is a reused pid, not our worker: never signal it
-      want=$(cat "$f.start" 2>/dev/null || true); have=$(ps -o lstart= -p "$p" 2>/dev/null | tr -s ' ' || true)
+      want=$(cat "$f.start" 2>/dev/null || true); have=$(proc_start_id "$p" || true)
       if [ -z "$want" ]; then echo "worker $id has no recorded start identity: not signalled (a bare pid is not an identity)" >&2; STOP_RC=4; continue; fi   # V6-LD-001: the pid file stays, so the lease stays
       if [ "$want" != "$have" ]; then echo "pid $p of $id is not the recorded worker (start time differs): not signalled"; rm -f "$f" "$f.start"; continue; fi
       if kill -0 "$p" 2>/dev/null; then

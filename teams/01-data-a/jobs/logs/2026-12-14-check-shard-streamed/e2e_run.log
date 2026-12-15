@@ -1,0 +1,75 @@
+$ /usr/bin/time -p python3 -I teams/01-data-a/audit/check_shard.py <v13 streamed part folder> --expect-tokenizer p1536 --specials-from teams/03-tokenizer/release/tokenizer.json --allow-no-header-sha --verbose --json <out folder>/v13.json
+en-fineweb-edu-train-000000: 48 PASS, 3 FAIL, 1 NOT CHECKED
+PASS         manifest file sha256 (recorded)                                          expected=  observed=158e6bb8d6b1795ee1c2f029ca0be43aac46aecbc5179dea52cf20eb9633cb0a
+PASS         all template fields present                                              expected=none missing  observed=none missing
+PASS         no fields outside the template                                           expected=none extra  observed=none extra
+FAIL         no empty or placeholder values                                           expected=none  observed=['decontam_set_sha256']
+PASS         schema_version                                                           expected=shard-v1  observed=shard-v1
+PASS         format                                                                   expected=brahmic_u32_v2+doc_index  observed=brahmic_u32_v2+doc_index
+PASS         token_dtype                                                              expected=uint32  observed=uint32
+PASS         eos_token_id                                                             expected=130822  observed=130822
+PASS         tokenizer_sha256 is p1536                                                expected=e6b93a93a60520d7  observed=e6b93a93a60520d7
+FAIL         decontam_set_sha256 is F2 v2                                             expected=2826a3b883210c65  observed=
+NOT CHECKED  dataset_version (reported, no --expect-dataset-version)                  expected=  observed=corpus-v1
+PASS         split is train or validation                                             expected=train|validation  observed=train
+PASS         shard_id = <pack_id>-<split>-<6 digits>                                  expected=en-fineweb-edu-train-NNNNNN  observed=en-fineweb-edu-train-000000
+PASS         created_by is a full git commit hash                                     expected=40 hex characters  observed=bd7da83400be
+PASS         payload_bytes = 1024 + 4 x token_count                                   expected=391120  observed=391120
+PASS         payload_sha256 (en-fineweb-edu-train-000000.bin)                         expected=889edbf15809f0fb  observed=889edbf15809f0fb
+PASS         index_sha256 (en-fineweb-edu-train-000000.idx.npy)                       expected=a996d78d11c62b7d  observed=a996d78d11c62b7d
+PASS         sample_metadata_sha256 (en-fineweb-edu-train-000000.docs.parquet)        expected=c6dbc8081fced6a2  observed=c6dbc8081fced6a2
+PASS         quality_report_sha256 (en-fineweb-edu-train-000000.quality_report.json)  expected=62e8ab19fd856f62  observed=62e8ab19fd856f62
+PASS         cleaning_pipeline_sha256                                                 expected=f6648e9448fee628  observed=f6648e9448fee628
+PASS         cleaning_pipeline F2 set = manifest decontam set                         expected=  observed=
+PASS         cleaning_pipeline records a dedup run                                    expected=the dedup record (#56)  observed={'overlap': 'def
+PASS         streamed dedup record: all deferred, or all MinHash off, no drop list    expected=overlap, dedup and apply all 'deferred to the global drop list' or all 'minhash_disabled', drop_list_sha256 ''  observed=overlap 'deferred to the global drop list', dedup 'deferred to the global drop list', apply 'deferred to the global drop list', drop_list_sha256 ''
+FAIL         cleaning_pipeline clean.py is a clean.py in this checkout                expected=teams/01-data-a/spec_v1_1/clean.py or teams/01-data-a/spec_v1/clean.py  observed=none of them 5136c82d1fdd663f
+PASS         index is a one-dimensional int64 array                                   expected=1D int64  observed=shape=(101,), dtype=int64
+PASS         index dtype int64                                                        expected=int64  observed=int64
+PASS         index length = doc_count + 1                                             expected=101  observed=101
+PASS         index starts at 0                                                        expected=0  observed=0
+PASS         index ends at token_count                                                expected=97524  observed=97524
+PASS         every document has >= 2 tokens (text + EOS)                              expected=>= 2  observed=121
+PASS         document lengths sum to token_count                                      expected=97524  observed=97524
+PASS         shard within 2^26 tokens, or one document                                expected=<= 67108864  observed=97524
+PASS         quality report shard_id                                                  expected=en-fineweb-edu-train-000000  observed=en-fineweb-edu-train-000000
+PASS         quality report docs_in_shard = doc_count                                 expected=100  observed=100
+PASS         rows_read - first_row = docs_in_shard + left out                         expected=100  observed=100
+PASS         left_out counts = left_out_docs lists                                    expected={'secret': 0, 'empty': 0, 'special': 0, 'roundtrip': 0, 'oversize': 0}  observed={'secret': 0, 'empty': 0, 'special': 0, 'roundtrip': 0, 'oversize': 0}
+PASS         .bin size = payload_bytes                                                expected=391120  observed=391120
+PASS         .bin header magic                                                        expected=20261025  observed=20261025
+PASS         .bin header version                                                      expected=2  observed=2
+PASS         .bin header token count                                                  expected=97524  observed=97524
+PASS         .bin header slots 3-10 = tokenizer_sha256                                expected=e6b93a93a60520d7  observed=e6b93a93a60520d7
+PASS         .bin header slots 11-255 are zeros                                       expected=zeros  observed=zeros
+PASS         tokens after the header = token_count                                    expected=97524  observed=97524
+PASS         every id < vocab 131072                                                  expected=< 131072  observed=130822
+PASS         every document ends with EOS                                             expected=100  observed=100
+PASS         no special id >= 130725 inside a document                                expected=0  observed=0
+PASS         none of the 9 special ids below 130725 inside a document                 expected=0  observed=0
+PASS         docs.parquet rows = doc_count                                            expected=100  observed=100
+PASS         docs.parquet doc_ids unique                                              expected=100  observed=100
+PASS         docs.parquet n_tokens = index lengths                                    expected=equal  observed=equal
+PASS         docs.parquet rows come from one input part                               expected=train/en-fineweb-edu/part-00000.parquet  observed=train/en-fineweb-edu/part-00000.parquet
+PASS         docs.parquet input_row increasing, inside first_row..rows_read-1         expected=0..99  observed=0..99
+map (shards_summary.json): 15 PASS, 0 FAIL, 0 NOT CHECKED
+PASS         run: no part failed or skipped                                                                     expected=0  observed=0
+PASS         run: summary counts = its parts                                                                    expected={'written': 1, 'empty': 0, 'all_left_out': 0, 'failed': 0, 'skipped': 0, 'not_sharded': 0}  observed={'written': 1, 'empty': 0, 'all_left_out': 0, 'failed': 0, 'skipped': 0, 'not_sharded': 0}
+PASS         run: run_shards verified the folder                                                                expected=True  observed=True
+PASS         run: no run-level problems                                                                         expected=[]  observed=[]
+PASS         run: cleaning_pipeline.json sha256 = the summary's                                                 expected=f6648e9448fee628  observed=f6648e9448fee628
+PASS         train/en-fineweb-edu/part-00000.parquet: has a shard                                               expected=>= 1  observed=1
+PASS         train/en-fineweb-edu/part-00000.parquet: shards cover its rows with no gap or overlap              expected=0, then first_row = previous rows_read  observed=0..99 in 1 shard(s)
+PASS         train/en-fineweb-edu/part-00000.parquet: last rows_read = rows_read = rows_in_part, not truncated  expected=100  observed=100, 100, truncated=False
+PASS         train/en-fineweb-edu/part-00000.parquet: docs and tokens = the sum over its shards                 expected=100 docs, 97524 tokens  observed=100 docs, 97524 tokens
+PASS         train/en-fineweb-edu/part-00000.parquet: en-fineweb-edu-train-000000 docs/tokens = its manifest    expected=100, 97524  observed=100, 97524
+PASS         train/en-fineweb-edu/part-00000.parquet: en-fineweb-edu-train-000000 rows = its quality report     expected=0..100  observed=0..100
+PASS         train/en-fineweb-edu/part-00000.parquet: left-out counts = the sum over its shards' reports        expected={'secret': 0, 'empty': 0, 'special': 0, 'roundtrip': 0, 'oversize': 0}  observed={'secret': 0, 'empty': 0, 'special': 0, 'roundtrip': 0, 'oversize': 0}
+PASS         folder: every shard is listed in the summary                                                       expected=none unlisted  observed=none unlisted
+PASS         train/en-fineweb-edu: shards numbered from 000000 across its parts, in part order                  expected=en-fineweb-edu-train-000000..en-fineweb-edu-train-000000  observed=en-fineweb-edu-train-000000..en-fineweb-edu-train-000000
+PASS         train/en-fineweb-edu: no doc_id in two of its shards                                               expected=0  observed=0
+1 shard(s): {'PASS': 63, 'FAIL': 3, 'NOT CHECKED': 1}
+real 0.85
+user 0.63
+sys 0.13
+exit 1

@@ -2,6 +2,7 @@
 # Versions are the lab's pins (jobs/2026-11-19-first-training/requirements_pipeline.txt). torch: the CPU wheel (pip install --extra-index-url https://download.pytorch.org/whl/cpu).
 # Found missing on 7 Dec: zstandard (general_to_part_v1 reads .jsonl.zst packs such as ind-hi-hplt; without it the part stage exits 1).
 # Found missing by a clean install on 4 Dec: pandas (dedup/part_signature -> jaccard_matrix), pygments (code shingles), scipy (global dedup clusters).
+# Found missing on 13 Dec (streamed rehearsal, finding 3): boto3 and botocore. stream_v1.py imports them only for an s3:// store, but preflight.py --role cpu-worker refuses without them; the pins are Team 7's CPU image (teams/07-infrastructure/machine_image/docker/requirements-cpu.txt).
 numpy==2.4.3
 pyarrow==23.0.1
 scipy==1.15.3
@@ -13,3 +14,5 @@ tree-sitter-language-pack==1.22.1
 torch==2.13.0
 tokenizers==0.23.3
 zstandard==0.26.0
+boto3==1.44.18
+botocore==1.44.18

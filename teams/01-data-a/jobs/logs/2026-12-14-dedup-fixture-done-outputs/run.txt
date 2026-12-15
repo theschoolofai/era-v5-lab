@@ -1,0 +1,42 @@
+# From teams/01-data-a/dedup. BEFORE: upstream/main 83af1b61, the test files as they are there (nothing changed)
+python -B -m pytest -p no:cacheprovider tests -q -rf
+
+FAILED tests/test_global_dedup.py::test_a_streamed_run_gives_the_same_drop_list_as_the_signature_folder
+FAILED tests/test_global_dedup.py::test_a_part_manifest_must_match_its_signature_files
+FAILED tests/test_global_dedup.py::test_one_part_name_in_two_uploads_is_refused
+FAILED tests/test_global_dedup.py::test_sub_parts_named_with_an_rg_suffix_are_parts_like_any_other
+FAILED tests/test_global_dedup_sharded.py::test_one_lane_with_every_part_gives_global_dedups_drop_list
+FAILED tests/test_global_dedup_sharded.py::test_star_buckets_and_21x6_match_global_dedup_too[over0]
+FAILED tests/test_global_dedup_sharded.py::test_star_buckets_and_21x6_match_global_dedup_too[over1]
+FAILED tests/test_global_dedup_sharded.py::test_several_lanes_give_the_single_machine_drop_list_in_tsais_scope
+FAILED tests/test_global_dedup_sharded.py::test_bucket_counts_job_sizes_and_workers_do_not_change_the_drop_list
+FAILED tests/test_global_dedup_sharded.py::test_a_stopped_run_resumes_and_another_runs_work_folder_is_refused
+FAILED tests/test_global_dedup_sharded.py::test_the_lanes_and_caps_come_from_the_queue
+FAILED tests/test_global_dedup_sharded.py::test_the_summary_is_one_reconcile_reads
+FAILED tests/test_global_dedup_sharded.py::test_a_pack_with_an_unusable_licence_loses_every_train_document
+FAILED tests/test_global_dedup_sharded.py::test_the_queue_is_checked_against_the_approved_caps_table
+14 failed, 575 passed in 65.85s (0:01:05)
+real 66.58
+user 40.03
+sys 9.40
+
+# the error of the 14 (from the same run), counted:
+  11 en-a--train__part-00000.parquet: the done marker lists no outputs (missing, empty or not a list)
+   2 en-a--train__part-00000.parquet: the done marker lists no outputs (missing, empty or not a list)
+   1 en-b--train__part-00000.parquet: the done marker lists no outputs (missing, empty or not a list)
+
+# the new test file on the OLD fixture (old test_global_dedup.py plus two names the new tests import: ATTEMPT and store_layout)
+python -B -m pytest -p no:cacheprovider tests/test_global_dedup_fixture_marker.py -q
+E       FileNotFoundError: [Errno 2] No such file or directory: '<tmp>/store/out/code-go--train__part-00000.parquet/0123456789ab-001'
+E           store_layout.StoreLayoutError: code-go--train__part-00000.parquet: the done marker lists no outputs (missing, empty or not a list); en-a--train__part-00000.parquet: the done marker lists no outputs (missing, empty or not a list); en-b--heldout__par
+E       TypeError: stream_store() got an unexpected keyword argument 'attempt'
+E               global_dedup.Fatal: en-a--train__part-00000.parquet: the done marker lists no outputs (missing, empty or not a list)
+FAILED tests/test_global_dedup_fixture_marker.py::test_the_fixture_outputs_are_what_stream_v1_upload_verified_lists_for_the_same_files
+FAILED tests/test_global_dedup_fixture_marker.py::test_the_strict_store_reading_accepts_every_fixture_marker_and_finds_the_listed_objects
+FAILED tests/test_global_dedup_fixture_marker.py::test_the_legacy_layout_is_still_available_and_is_read_as_legacy
+FAILED tests/test_global_dedup_fixture_marker.py::test_a_streamed_run_reads_the_part_manifest_of_the_committed_attempt_folder
+4 failed, 1 passed in 1.01s
+
+# AFTER: this branch, the 14 and their neighbours
+python -B -m pytest -p no:cacheprovider tests/test_global_dedup.py tests/test_global_dedup_sharded.py tests/test_global_dedup_attempt_layout.py tests/test_global_dedup_fixture_marker.py -q
+78 passed in 43.73s (the 14 formerly failing are among them; real 43.88, user 16.86, sys 8.68)

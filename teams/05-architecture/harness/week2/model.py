@@ -551,13 +551,19 @@ class LanguageModel(nn.Module):
         def hook(module, inputs, output):
             if not module.training:
                 return
-            out = output[0] if isinstance(output, tuple) else output
+            out = (output[0] if isinstance(output, tuple) else output).detach()
             valid = inputs[1] if len(inputs) > 1 and torch.is_tensor(inputs[1]) else None
-            values = out.detach()[valid] if valid is not None and valid.shape == out.shape[:-1] else out.detach()
-            if values.numel() == 0:
-                return
-            values = values.float()
-            now = torch.stack([values.abs().amax(), values.square().sum(), values.new_tensor(values.numel())])
+            # Padding is zeroed, not dropped: no data-dependent size, so the GPU does not wait here (#1958 review).
+            if valid is not None and valid.shape == out.shape[:-1]:
+                out = out.masked_fill(~valid.unsqueeze(-1), 0)
+                count = valid.sum() * out.shape[-1]
+            else:
+                count = torch.full((), out.numel(), dtype=torch.float32, device=out.device)   # a fill, not a host copy
+            now = torch.stack([
+                torch.linalg.vector_norm(out, ord=float("inf"), dtype=torch.float32),   # largest |value|
+                torch.linalg.vector_norm(out, dtype=torch.float32).square(),             # sum of squares, fp32
+                count.float(),
+            ])
             old = self._act_stats[i]
             self._act_stats[i] = now if old is None else torch.stack(
                 [torch.maximum(old[0], now[0]), old[1] + now[1], old[2] + now[2]])
@@ -573,11 +579,9 @@ class LanguageModel(nn.Module):
         values = iter(torch.stack(present).tolist()) if present else iter(())
         out = []
         for s in stats:
-            if s is None:
-                out.append((None, None))
-            else:
-                peak, square_sum, count = next(values)
-                out.append((peak, (square_sum / count) ** 0.5))
+            peak, square_sum, count = next(values) if s is not None else (None, None, 0)
+            # A block that saw no valid position (count 0) reports nothing, as one that ran no forward.
+            out.append((peak, (square_sum / count) ** 0.5) if count else (None, None))
         return out
 
     def start_expert_load(self):

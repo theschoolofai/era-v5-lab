@@ -12,20 +12,23 @@ the TRAIN supply; validation is reported under `splits`. `doc_count` is a physic
 SFT, RL, DPO) named in the registry's recommended_stage; several ids give a combined key such as D1+D2, with no ceiling.
 Supply is not consumption. With --consumed-csv (one `pack,tokens` row per pack; a repeated pack is refused) the repeat exposure
 of a source is tokens consumed / train tokens published. With --exposure-log (exposure_ledger.py) the report also gives what
-learner updates processed, committed, padded, and the TST and auxiliary-head counts, against the hard cap.
+learner updates processed, committed, padded, and the TST and auxiliary-head counts, against the hard cap. The exposure ledger
+is opened with the budget it was made with (its cap and stage caps, stored in <log>.db), and a report never makes one: a path
+with no ledger is refused.
 """
 import argparse
 import csv
 import hashlib
 import json
 import re
+import sqlite3
 import sys
 from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from exposure_ledger import ExposureLedger  # noqa: E402
+from exposure_ledger import ExposureLedger, ExposureRefused  # noqa: E402
 
 
 def stage_ceilings(ledger_md):
@@ -45,6 +48,25 @@ STAGE_IDS = {"D1": "D1", "D2": "D2", "D3": "D3", "SFT": "Post-training", "RL": "
 
 class LedgerError(ValueError):
     pass
+
+
+def open_exposure(log):
+    """The exposure ledger at `log`, opened with the budget it was made with: the cap and stage caps exposure_ledger.py stored in <log>.db (a
+    campaign grant's allowance, not always the 10T total). A path with no <log>.db, or a ledger with no stored budget, is refused: none is made."""
+    db = Path(str(log) + ".db")
+    if not db.is_file():
+        raise LedgerError(f"no exposure ledger at {log} ({db.name} does not exist)")
+    con = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        row = con.execute("SELECT v FROM meta WHERE k='budget'").fetchone()
+    except sqlite3.Error as e:
+        raise LedgerError(f"{db}: not an exposure ledger ({e})")
+    finally:
+        con.close()
+    if row is None:
+        raise LedgerError(f"{db}: no stored budget (a ledger made before V4-PK-005); migrate it with exposure_ledger.py first")
+    budget = json.loads(row[0])
+    return ExposureLedger(log, budget["cap"], budget.get("stage_caps"))
 
 
 def stage_ids(text):
@@ -225,8 +247,8 @@ def main(argv=None):
     try:
         led = build(a.store, a.ledger, a.registry if Path(a.registry).exists() else None,
                     read_consumed(a.consumed_csv) if a.consumed_csv else None,
-                    ExposureLedger(a.exposure_log, stage_ceilings(a.ledger).get("Total", 10e12)) if a.exposure_log else None)
-    except LedgerError as e:
+                    open_exposure(a.exposure_log) if a.exposure_log else None)
+    except (LedgerError, ExposureRefused) as e:
         print(f"token_ledger: refused: {e}", file=sys.stderr)
         return 2
     print(render(led))

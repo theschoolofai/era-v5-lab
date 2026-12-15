@@ -5,3 +5,11 @@ huggingface_hub>=1.33.0
 
 # Offline readiness preflight schema validation.
 jsonschema>=4.18,<5
+
+# The frozen cleaners (spec_v1_1/clean.py and later) import ftfy, tree-sitter and tree-sitter-language-pack, and the
+# synthetic handoff (jobs/logs/2026-12-05-special-tags-reasoning-packs/sample_special.py) imports tokenizers.
+# Same pins as spec_v1/requirements.txt and jobs/2026-11-19-first-training/requirements_pipeline.txt.
+ftfy==6.3.1
+tree-sitter==0.26.0
+tree-sitter-language-pack==1.22.1
+tokenizers==0.23.3

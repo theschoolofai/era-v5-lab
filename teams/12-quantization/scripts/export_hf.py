@@ -56,7 +56,14 @@ the largest logit difference is below --verify-tol and the top-1 token is the sa
 
 Writes config.json, generation_config.json, model.safetensors (--dtype, default bf16) and export_report.json. With
 --tokenizer it also copies tokenizer.json and writes tokenizer_config.json (--bos / --eos), so the folder loads with
-AutoTokenizer and vLLM. Needs torch, transformers and safetensors (the converter venv of quantize_eval.py has them).
+AutoTokenizer and vLLM. Needs torch, transformers and safetensors (the converter venv of quantize_eval.py has them,
+transformers 4.57.6 from llama.cpp's requirements).
+
+Memory (#2060): the two folded tables are the large part, each [V, d] in fp32 (9.8 GiB at the final dictionary's
+1,287,967 rows and d = 2,048). Each is held once: the folds fill one table chunk by chunk, the target model for the key
+check is built on the meta device, A1 runs on the export's own tensors (load_state_dict(assign=True)), and the save
+converts one tensor at a time. The peak is about the two fp32 tables plus the trunk; safetensors' save_file still makes
+a serialized copy of the --dtype state; at bf16 the two tables in it are the size of one fp32 table.
 """
 from __future__ import annotations
 
@@ -212,6 +219,17 @@ def kas_codec(state: dict):
     return codec
 
 
+def fill_rows(n: int, width: int, dtype, rows_of, chunk: int = 8192):
+    """A [n, width] table filled chunk by chunk: rows_of(i, j) gives rows i..j-1. One table in memory, not chunks plus a
+    concatenated copy, which at the final dictionary's 1,287,967 rows is 9.8 GiB per fp32 table at width 2,048 (#2060)."""
+    import torch
+    out = torch.empty(n, width, dtype=dtype)
+    for i in range(0, n, chunk):
+        j = min(i + chunk, n)
+        out[i:j] = rows_of(i, j)
+    return out
+
+
 def fold_kas_input(state: dict, width: int, chunk: int = 8192, dtype=None):
     """KAS input: byte codes (2,048) times the projection, for every id, by running the harness' KASInput in float64."""
     import torch
@@ -222,7 +240,7 @@ def fold_kas_input(state: dict, width: int, chunk: int = 8192, dtype=None):
     inp = KASInput(rows, lengths, width, codec).double()
     inp.projection.weight.data.copy_(state['embedding.projection.weight'].double())
     with torch.no_grad():
-        return torch.cat([inp(torch.arange(i, min(i + chunk, len(rows)))).to(dtype or torch.float32) for i in range(0, len(rows), chunk)])
+        return fill_rows(len(rows), width, dtype or torch.float32, lambda i, j: inp(torch.arange(i, j)), chunk)
 
 
 def fold_kas_head(state: dict, chunk: int = 8192, dtype=None):
@@ -232,13 +250,11 @@ def fold_kas_head(state: dict, chunk: int = 8192, dtype=None):
     codec = kas_codec(state)
     rows, lengths = state['embedding.rows'], state['embedding.lengths'].long()
     W, beta, U, C = (state[k].double() for k in ('head.W_out', 'head.beta', 'head.tok_u', 'head.tok_c'))
+    def rows_of(i, j):
+        pos = codec.positions(rows[i:j], lengths[i:j]).reshape(j - i, -1)
+        return beta[lengths[i:j], None] * (pos @ W.t()) + U[i:j] @ C
     with torch.no_grad():
-        parts = []
-        for i in range(0, len(rows), chunk):
-            j = min(i + chunk, len(rows))
-            pos = codec.positions(rows[i:j], lengths[i:j]).reshape(j - i, -1)
-            parts.append((beta[lengths[i:j], None] * (pos @ W.t()) + U[i:j] @ C).to(dtype or torch.float32))
-        return torch.cat(parts), state['head.unigram'].to(dtype or torch.float32)
+        return fill_rows(len(rows), W.shape[0], dtype or torch.float32, rows_of, chunk), state['head.unigram'].to(dtype or torch.float32)
 
 
 def fold_ke2(state: dict, width: int, chunk: int = 8192, dtype=None):
@@ -252,7 +268,7 @@ def fold_ke2(state: dict, width: int, chunk: int = 8192, dtype=None):
     ke2 = KE2(rows.numpy(), lengths.numpy(), width)
     ke2.projection.weight.data.copy_(state['embedding.projection.weight'].float())
     with torch.no_grad():
-        return torch.cat([ke2(torch.arange(i, min(i + chunk, len(rows)))) for i in range(0, len(rows), chunk)])
+        return fill_rows(len(rows), width, dtype or torch.float32, lambda i, j: ke2(torch.arange(i, j)), chunk)
 
 
 def to_halves(w, n_heads: int):
@@ -357,12 +373,34 @@ def hf_config_ernie(spec: dict, bos_id, eos_id, pad_id, dtype: str, use_bias: bo
 
 
 def target_model(target: str, config):
-    """An empty transformers model of the target architecture (its state_dict gives the key list and shapes)."""
+    """A transformers model of the target architecture with no weight memory: built on the meta device, so its state_dict
+    gives the key list and shapes without a second copy of the [V, d] tables (#2060). shared_target_model fills it."""
+    import torch
     if target == ERNIE:
         from transformers import Ernie4_5_MoeForCausalLM as cls
     else:
         from transformers import GraniteMoeSharedForCausalLM as cls
-    return cls(config)
+    with torch.device('meta'):
+        return cls(config)
+
+
+def shared_target_model(target: str, config, new_state: dict):
+    """The target model holding new_state's own tensors (load_state_dict(assign=True)): A1 adds no copy of the weights,
+    where building the model and loading into it held every table twice more (#2060). Buffers that are not in the
+    state_dict (the rotary inv_freq) are still on the meta device after that, so each module holding one is built again
+    from the config, as transformers builds it. Read-only use: the weights are new_state's."""
+    import torch
+    hf = target_model(target, config)
+    hf.load_state_dict(new_state, strict=True, assign=True)
+    for name, mod in list(hf.named_modules()):
+        if any(b.is_meta for b in mod.buffers(recurse=False)):
+            parent, _, child = name.rpartition('.')
+            setattr(hf.get_submodule(parent) if parent else hf, child, type(mod)(config=config))
+    left = [n for n, t in [*hf.named_parameters(), *hf.named_buffers()] if t.is_meta]
+    if left:
+        sys.exit(f'export_hf: {left[:3]} are still on the meta device after loading the export: transformers built this '
+                 f'model differently from 4.57.x')
+    return hf.float().eval()
 
 
 def verify(state: dict, spec: dict, config, new_state: dict, n_prompts: int, tol: float, seed: int = 0,
@@ -375,8 +413,7 @@ def verify(state: dict, spec: dict, config, new_state: dict, n_prompts: int, tol
     ref = LanguageModel(dict(spec, mtp='mtp_head.weight' in state), state['embedding.rows'].numpy(),
                         state['embedding.lengths'].numpy()).eval()
     load_reference(ref, state)
-    hf = target_model(target, config).float().eval()
-    hf.load_state_dict(new_state, strict=True)
+    hf = shared_target_model(target, config, new_state)
     T = min(spec['block_size'] or 64, 64)
     gen = torch.Generator().manual_seed(seed)
     worst, same, total = 0.0, 0, 0
@@ -573,7 +610,8 @@ def export(checkpoint: Path, out: Path, spec_path: Path | None = None, tokenizer
         diff = sorted(set(want) ^ set(have)) or [f'{k}: {have[k]} != {want[k]}' for k in want if have[k] != want[k]]
         arch = config.architectures[0]
         hint = (' (this export writes the per-expert layout of transformers 4.57.x; 5.x builds fused experts but loads the '
-                'written folder)' if ernie else '')
+                'written folder. quantize_eval.py runs it in the converter venv, which installs transformers 4.57.6 from '
+                'llama.cpp\'s requirements)')
         sys.exit(f'export does not match transformers\' {arch}: {diff[:5]}{hint}')
     report = dict(target=target, checkpoint=str(weights), checkpoint_sha256=file_sha256(weights), spec=spec, dtype=dtype,
                   parameters=sum(v.numel() for v in new_state.values()),
@@ -631,7 +669,9 @@ def export(checkpoint: Path, out: Path, spec_path: Path | None = None, tokenizer
             sys.exit('--fold-head-bias is for a KAS V2 checkpoint (head.unigram)')
         calib, held = fold_ids if fold_ids else split_fold_texts(fold_texts, tokenizer, fold_tokens, fold_calib_frac)
         fold_v, fr = fit_head_fold(state, spec, calib, held, fold_window, device=fold_device)
-        new_state['lm_head.weight'] = new_state['lm_head.weight'].float() + state['head.unigram'].float()[:, None] * fold_v[None, :]
+        W, u = new_state['lm_head.weight'], state['head.unigram'].float()
+        for i in range(0, len(W), 8192):   # W + b v^T in place: no second [V, d] table (#2060); same products and sums
+            W[i:i + 8192] += u[i:i + 8192, None] * fold_v[None, :]
         report['kas_v2']['head_bias'] = dict(kas_bias, action='folded into lm_head.weight: W + b v^T (approximate; no bias tensor is written)',
                                              fold=fr, note='A1 compares the unfolded export with G5 minus the bias; the fold is scored on held-out ids')
         report['fold_head_bias'] = dict(v_file='head_fold_v.safetensors', v_sha256=None)
@@ -648,8 +688,9 @@ def export(checkpoint: Path, out: Path, spec_path: Path | None = None, tokenizer
         {k: v for k, v in dict(bos_token_id=ids['bos'], eos_token_id=ids['eos'], pad_token_id=ids['pad']).items()
          if v is not None}, indent=2) + '\n', encoding='utf-8')
     keep32 = ERNIE_FP32 if ernie else ()
-    save_file({k: v.to(torch.float32 if k.endswith(keep32) else torch_dtype).contiguous() for k, v in new_state.items()},
-              str(out / 'model.safetensors'), metadata={'format': 'pt'})
+    for k in list(new_state):   # one tensor at a time, so the fp32 table goes as its bf16 copy comes (#2060)
+        new_state[k] = new_state[k].to(torch.float32 if k.endswith(keep32) else torch_dtype).contiguous()
+    save_file(new_state, str(out / 'model.safetensors'), metadata={'format': 'pt'})
     if tokenizer:
         shutil.copyfile(tokenizer, out / 'tokenizer.json')
         # nothing is added when encoding (as in teams/03-tokenizer/release/tokenizer_config.json)

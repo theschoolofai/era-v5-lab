@@ -48,7 +48,7 @@ groups:
       - {task: belebele_tam_Taml, num_fewshot: 5, role: diagnostic, primary: acc}
 
 # Decision 3 of the proposal. Part (b) also needs the experiment's baseline run, so the verdict is written in
-# results/eval_mini_lab_ckpts.md; out/guard.json gives the numbers.
+# results/eval_mini_lab_ckpts.md; the numbers are in <result>.guard.json, which lm_eval_lab.py writes next to each result.
 guard:
   chance: 25.0
   pooled_floor: 22.2            # 25 - 2 x sqrt(0.25 x 0.75 / 970) x 100

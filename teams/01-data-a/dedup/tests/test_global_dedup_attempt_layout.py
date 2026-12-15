@@ -5,7 +5,6 @@ list is byte-identical to the legacy layout's, and the stale copy's manifests do
 
   python -m pytest teams/01-data-a/dedup/tests/test_global_dedup_attempt_layout.py
 """
-import hashlib
 import json
 import sys
 from pathlib import Path
@@ -19,23 +18,11 @@ from attempt_layout import STALE, orphan_dirs, to_attempt_layout  # noqa: E402
 from test_global_dedup import gd, run_gd, sample, sign_all, stream_config, stream_store, write  # noqa: E402,F401
 
 
-def list_outputs(store):
-    """Give each done marker the upload list stream_v1.py writes (key, bytes, sha256 of every file under out/<part id>/)."""
-    for marker in sorted((store / "done").glob("*.json")):
-        pid = marker.stem
-        up = store / "out" / pid
-        m = json.loads(marker.read_text())
-        m["outputs"] = [{"key": f"out/{pid}/{f.relative_to(up).as_posix()}", "bytes": f.stat().st_size,
-                         "sha256": hashlib.sha256(f.read_bytes()).hexdigest()} for f in sorted(up.rglob("*")) if f.is_file()]
-        marker.write_text(json.dumps(m))
-
-
 def test_a_stale_attempts_folder_is_not_read_and_the_drop_list_is_the_same(tmp_path, monkeypatch):
     parts = sample()
     write(tmp_path, parts)
     sign_all(tmp_path, parts)
-    store = stream_store(tmp_path, parts)
-    list_outputs(store)
+    store = stream_store(tmp_path, parts, attempt=None)   # the legacy layout; to_attempt_layout moves it
     legacy = run_gd(monkeypatch, tmp_path, stream_config(tmp_path))
     ref = (tmp_path / "out/gd_stream/drop_list.csv").read_bytes()
     to_attempt_layout(store)
@@ -50,8 +37,7 @@ def test_a_marker_with_outputs_under_two_prefixes_is_refused(tmp_path, monkeypat
     parts = sample()
     write(tmp_path, parts)
     sign_all(tmp_path, parts)
-    store = stream_store(tmp_path, parts)
-    list_outputs(store)
+    store = stream_store(tmp_path, parts, attempt=None)   # the legacy layout; to_attempt_layout moves it
     to_attempt_layout(store, with_orphans=False)
     marker = sorted((store / "done").glob("*.json"))[0]
     m = json.loads(marker.read_text())
