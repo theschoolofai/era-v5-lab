@@ -1236,6 +1236,49 @@
    "args": {
     "hub_id": "HuggingFaceFW/fineweb-2"
    }
+  },
+  "sci-finepdfs": {
+   "lane": "science",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/finepdfs",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "id",
+    "lang_label": "en",
+    "url_column": "url"
+   },
+   "evidence": {
+    "file": "data/eng_Latn/train/000_00000.parquet",
+    "columns": [
+     "text",
+     "id",
+     "dump",
+     "url",
+     "date",
+     "file_path",
+     "offset",
+     "token_count",
+     "language",
+     "page_average_lid",
+     "page_average_lid_score",
+     "full_doc_lid",
+     "full_doc_lid_score",
+     "per_page_languages",
+     "is_truncated",
+     "extractor",
+     "page_ends",
+     "fw_edu_scores",
+     "fw_edu_v2_scores",
+     "dclm_scores",
+     "ocr_quality_scores",
+     "minhash_cluster_size",
+     "duplicate_count"
+    ],
+    "note": "English subset only (eng_Latn); the other languages are not registered. Columns from the dataset's feature list (datasets-server info, eng_Latn); the file size and sha256 are in the source list.",
+    "bytes": 4833972460,
+    "files_in_pack": 579
+   }
   }
  }
 }

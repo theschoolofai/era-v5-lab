@@ -1,5 +1,5 @@
 dataset_id,decision,active,recommended_stage,packs,adapter,status,blockers,pilot_ceiling_bytes,pilot_ceiling_tokens,revision_pin,licence_note,admitted_packs,admission_blockers
-huggingfacefw/finepdfs,RESERVE,no,D1/D3,sci-finepdfs,,INACTIVE,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.,,
+huggingfacefw/finepdfs,CORE,yes,D1/D3,sci-finepdfs,,READY,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.,sci-finepdfs,
 huggingfacefw/finephrase,PILOT,no,D1/D2,en-finephrase,,READY,,5000000000,500000000,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.,,en-finephrase: no positive cap
 mlfoundations/dclm-baseline-1.0-parquet,PILOT,no,D1,en-dclm,,HELD_NO_ROUTE,pack en-dclm has no converter row or stage file,5000000000,500000000,REQUIRED_BEFORE_INGESTION,CC-BY-4.0 tag; research-only intended-use wording needs scope review,,
 huggingfacefw/fineweb-edu,CORE,yes,D1/D2,en-fineweb-edu,,READY,,,,REQUIRED_BEFORE_INGESTION,Retain original/source terms; admission is not inferred from the Hub tag.,en-fineweb-edu,
