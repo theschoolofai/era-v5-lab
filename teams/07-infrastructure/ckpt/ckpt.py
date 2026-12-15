@@ -943,9 +943,13 @@ class Checkpointer:
         save() would wait for it (backpressure) inside a caller's time budget, such as Team 05's step watchdog, and a
         full-verify commit of a large checkpoint can take longer than that budget; the caller can put the interval
         save off instead and save once the upload has ended. With `note`, rank 0 emits checkpoint.backpressure
-        (deferred=True, so CK-10 still counts an interval shorter than the upload). Collective: all ranks call it."""
+        (deferred=True, so CK-10 still counts an interval shorter than the upload). Collective: all ranks call it.
+        An upload with a store call that has not returned for upload_timeout_s is not "in flight": the caller's next
+        save() then gives it up at once, as #1935 does (fence, checkpoint.failed cause UploadTimeout), and saves. Without
+        that, a store that stops answering would put off every later interval save and nothing would report it."""
         busy = self._thread is not None and self._thread.is_alive() and not self._abandon.is_set()
-        busy = not all_true(not busy)
+        stuck = busy and self._watch.oldest_call_s() > self.upload_timeout_s   # #1935: save() gives it up
+        busy = not all_true(not (busy and not stuck))
         if busy and note and rank() == 0:
             emit("checkpoint.backpressure", step=step, waited_s=0.0, deferred=True)
         return busy
