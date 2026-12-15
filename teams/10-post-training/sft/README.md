@@ -169,7 +169,7 @@ python prompt_dedup.py run --out-dir <out> --set sft-code-opencodereasoning=<row
 python pack_layout.py stats --lengths <rows.jsonl, rows.jsonl.gz or one length per line> --capacity 32768 --micro-tokens 32768
 ```
 
-- `plan_packs(lengths, capacity)` gives the same packs as `pack_bins` (first-fit decreasing; a test compares them) in O(n log packs). Timing on random lengths of 50 to 2,000 tokens (generated, not the mix's; 18-core laptop CPU, idle): 100,000 rows 0.25 s against 4.6 s for `pack_bins`; 14.5 million rows 61 s, peak 1.5 GB (the Python list of lengths is most of it). To rerun, from the repo root:
+- `plan_packs(lengths, capacity)` gives the same packs as `pack_bins` (first-fit decreasing; a test compares them) in O(n log packs). Timing on random lengths of 50 to 2,000 tokens (generated, not the mix's; one CPU machine, idle): 100,000 rows 0.25 s against 4.6 s for `pack_bins`; 14.5 million rows 61 s, peak 1.5 GB (the Python list of lengths is most of it). To rerun, from the repo root:
 
 ```bash
 python - <<'EOF'
@@ -189,7 +189,7 @@ EOF
 - `layout(rows, capacity)` gives one pack as arrays of length `capacity`: `input_ids`, `loss_mask`, `doc_ids`, `pos_ids`, and `cu_seqlens` (it stops at `tokens`, so a variable-length kernel reads the arrays cut to `[:tokens]`; the padding is no segment). There is no mask matrix. `doc_ids` and `pos_ids` are the format of Team 6's `models.gpt.document_mask`. `shifted_labels` never gives a document's last token the next document's first token as its label.
 - **Memory:** the 1,024 MiB at T = 32,768 only goes away when the attention reads `cu_seqlens` (a variable-length kernel). Team 6's `document_mask` builds a dense (B, 1, T, T) mask again from `doc_ids` (`models/gpt.py`, `_document_allow`), so through that path only the packing is faster.
 - A test runs a small causal model on a pack and on its documents one by one: logits, summed loss and gradients agree with the document mask, and the logits do not without it.
-- Not done: the attention change that lets a trainer use a pack. `capstone/sft_g5.py` takes right padding only today; Team 5's `docs/packing_plan.md` describes the change. The fill of the real mix is not measured here (no per-row token lengths of the mix were at hand).
+- Not done: a trainer that reads a pack. No trainer does yet, and the first reader is not chosen. The candidates are `sft/bench/train.py` (it builds its own dense mask today) and `capstone/sft_g5.py`, which takes right padding only and needs the attention change that Team 5's `docs/packing_plan.md` describes. Only a variable-length kernel on `cu_seqlens` gives the memory saving. Team 10 will choose with Teams 5 and 7. The fill of the real mix is not measured here (no per-row token lengths of the mix were at hand).
 
 ## Rules
 
