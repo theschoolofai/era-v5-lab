@@ -56,6 +56,8 @@ Quality runs require Team 7's committed checkpoint store and the shared job run 
 --run-id "$RUN_ID" --checkpoint-store /shared/ckpt --checkpoint-interval-s 600
 ```
 
+`--checkpoint-cache-dir PATH` selects a stable node-local G7 cache root; G7 appends the run ID. The default remains `<out>/checkpoint-cache`. The flag is explicit: `V5_CKPT_CACHE_ROOT` is not read by the trainer. Local cache/store roots must resolve to separate, non-nested paths. `manifest.json` records the resolved root as `team7_checkpoint.cache_root`. Team 7 owns launcher wiring and cleanup; see [cache placement](CHECKPOINT_CACHE_LIFECYCLE.md).
+
 The CLI interval overrides `INTERVAL_S` and defaults to 600 seconds. At a completed step after the interval, G5 flushes both metric writers and calls Team 7's asynchronous save. Team 7 handles backpressure if an earlier upload is still running. G5 waits for the Team 7 commit before reporting completion. A successful run records the committed path in its summary and publishes the compatibility `checkpoint.pt` atomically. The Team 7 commit is the recovery source for quality runs. Local smoke runs can still use the native format.
 
 To continue a quality run, pass `--resume-committed`, the same `--run-id` and store, and a fresh `--out` directory. The restore verifies the G5 identity and can fall back to an earlier verified commit. G5 keeps metrics and loss history in the checksummed loader payload. The native smoke resume remains available with `--resume checkpoint.pt` for trusted local artifacts.
