@@ -758,6 +758,8 @@ class Checkpointer:
         t = Timer()
         check_pins(env_manifest(self.config_path, self.code_paths))
         self.claim()             # a no-op after restore(); a save without a restore claims here
+        # The count is read here, before this save joins the previous upload, so a failure that ends during that
+        # wait is seen at the next save, one interval later.
         limit = commit_loop_n()
         if limit and not all_true(self.failed_commits < limit):
             # every rank raises together: the saves that follow are collectives, and a rank that went on alone
@@ -796,6 +798,7 @@ class Checkpointer:
         free = shutil.disk_usage(local_dir).free
         need = self.last_rank_bytes * int(os.environ.get("SLURM_NTASKS_PER_NODE", "1")) * self.nvme_headroom
         if not all_true(free >= need):
+            self.failed_commits += 1    # a skipped save is a save that protected nothing: it counts towards the hold
             if rank() == 0:
                 emit("checkpoint.failed", step=step, cause="nvme_full", free_bytes=free, need_bytes=need)
             return False

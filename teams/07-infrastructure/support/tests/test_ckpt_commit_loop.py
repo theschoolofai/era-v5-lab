@@ -123,6 +123,33 @@ def test_commitloop_n_is_the_setting_and_zero_turns_the_hold_off(tmp_path):
         run.close()
 
 
+def test_a_full_local_disk_counts_as_a_failed_commit(tmp_path):
+    """save() skips the save with checkpoint.failed cause=nvme_full when the node's disk cannot hold it (Team 7's
+    second read of #2044): a skipped save protects nothing, so a disk that stays full holds the run as well."""
+    run = Run(tmp_path, failing=set())
+    try:
+        assert run.save(2) is True and run.cp.last_commit_step == 2
+        full = mock.Mock(return_value=mock.Mock(free=0, total=1, used=1))
+        with mock.patch.object(ckpt_module.shutil, "disk_usage", full):
+            for step in (4, 6, 8):
+                assert run.save(step) is False       # skipped, as before
+            with pytest.raises(ckpt_module.CommitLoopError):
+                run.save(10)
+        events = run.events()
+        assert [e for e in events if e[0] == "checkpoint.failed"] == [
+            ("checkpoint.failed", 4, "nvme_full"), ("checkpoint.failed", 6, "nvme_full"), ("checkpoint.failed", 8, "nvme_full")]
+        assert run.cp.last_commit_step == 2
+    finally:
+        run.close()
+
+
+def test_commit_loop_is_in_team_7s_cause_catalogue():
+    import sys
+    sys.path.insert(0, SUB)
+    from common.reasons import CAUSES
+    assert "commit_loop" in CAUSES and CAUSES["commit_loop"]["severity"] == "high"
+
+
 def test_the_error_is_a_checkpoint_error_the_trainer_maps_to_a_hold():
     assert issubclass(ckpt_module.CommitLoopError, ckpt_module.CheckpointError)
     assert ckpt_module.CommitLoopError("x").cause == "commit_loop"

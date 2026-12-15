@@ -97,6 +97,22 @@ CAUSES = {
         you_do="read the stack dumps in the last job logs (which rank, which call); if it hangs before the first "
                "commit, compare the initial evaluation and step-0 save time with --watchdog-s; fix it, then "
                "`scontrol release <id>`", alert="Q-02"),
+    "commit_loop": dict(
+        title="commit loop: held", severity="high",
+        meaning="COMMITLOOP_N checkpoint commits in a row failed (3 by default: a store write error, a checksum "
+                "mismatch, UploadTimeout or a full local disk) and no new checkpoint was committed in between. "
+                "Every step since the last commit is unprotected, and the next save would fail the same way.",
+        auto="job held (78) before the next save; checkpoint.commit_loop names the count and the last committed step; "
+             "after a release the count starts again. COMMITLOOP_N=0 turns the hold off",
+        you_do="read the checkpoint.failed causes in the events (store permissions, a full or read-only mount, "
+               "nvme_full on the node); fix the store or the disk, then `scontrol release <id>`; the run restores "
+               "from the last committed step"),
+    "CommitLoopError": dict(
+        title="commit loop: held (ckpt.CommitLoopError)", severity="high",
+        meaning="The checkpointer raised CommitLoopError: COMMITLOOP_N commits in a row failed, so the save that "
+                "would have followed was refused and the trainer exited 78 with cause commit_loop (see commit_loop).",
+        auto="job held (78); the exit note carries the count and the last committed step",
+        you_do="as for commit_loop: read the checkpoint.failed causes, fix the store or the disk, then release the job"),
     "unknown_fatal": dict(
         title="stopped as fatal, no reason given", severity="high",
         meaning="The trainer exited 78 but left no exit note (a trainer that does not call write_exit_note).",
