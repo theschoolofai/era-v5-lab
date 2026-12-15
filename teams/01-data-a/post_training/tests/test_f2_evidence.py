@@ -51,16 +51,24 @@ def build(tmp_path):
 
 def fake_tools(monkeypatch, f2=(0, f2_err(), ""), canary=(0, canary_err(), "")):
     """Stands in for the subprocess runner: decontam_check.py and canary_scan.py answer with (code, stderr, stdout)."""
+    commands = []
+
     def fake(cmd, **kw):
+        commands.append(cmd)
         code, err, out = f2 if "decontam_check.py" in " ".join(cmd) else canary
         return subprocess.CompletedProcess(cmd, code, stdout=out, stderr=err)
     monkeypatch.setattr(FE.subprocess, "run", fake)
+    return commands
 
 
 def test_clean_run_exits_0_and_writes_the_report(build, monkeypatch, capsys):
     out, ev = build
-    fake_tools(monkeypatch)
+    commands = fake_tools(monkeypatch)
     assert FE.main([str(out), str(ev)]) == 0
+    expected = str(FE.REPO / "teams" / "09-evaluation" / "fingerprints" / "v2")
+    assert len(commands) == 2
+    for cmd in commands:
+        assert cmd[cmd.index("--fingerprints") + 1] == expected
     r = json.loads(ev.read_text())
     assert (r["f2"]["flagged"], r["canary"]["hits"], r["rows"]) == (0, 0, 2)
     assert "HITS" not in capsys.readouterr().err
