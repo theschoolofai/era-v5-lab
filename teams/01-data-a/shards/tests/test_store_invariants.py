@@ -551,3 +551,85 @@ def test_a_real_hub_to_part_manifest_links_to_its_queue_line():
     assert pi.raw_link(m, q) == ("converter claim", None)
     q["files"][0]["url"] = HUB.replace("af9c1333", "00001333")
     assert pi.raw_link(m, q)[0] is None
+
+
+# --- Team 1 tasks 5 and 6 (14 Dec 2026): one dictionary, one encoder and one code commit per run ----------------------------
+
+D1, D2, E1, E2 = "d" * 64, "c" * 64, "b" * 64, "9" * 64
+
+
+def dictionary_part(store, pack, dictionary_sha256, encoder_sha256):
+    """Make one part's upload a dictionary-mode one, as run_shards.py --dictionary records it: the shard and part manifests
+    name the dictionary, the part manifest the encoder, and the done marker carries both (stream_v1.done_record)."""
+    up = store / "out" / part_id(pack)
+    for m in up.glob("*.json"):
+        if m.name not in ("shards_summary.json", "cleaning_pipeline.json") and not m.name.endswith(".quality_report.json"):
+            edit(m, lambda d: d.update(dictionary_sha256=dictionary_sha256))
+    edit(part_manifest(store, pack), lambda d: d.update(dictionary_sha256=dictionary_sha256, encoder_sha256=encoder_sha256))
+    edit(done_path(store, pack), lambda d: d["pins"].update(dictionary_sha256=dictionary_sha256, encoder_sha256=encoder_sha256))
+
+
+def test_a_dictionary_mode_store_with_one_dictionary_and_one_encoder_passes(store):
+    for pack in ("pk-a", "pk-b"):
+        dictionary_part(store, pack, D1, E1)
+    r = check(store)
+    assert r["ok"], r["problems"]
+    assert r["run"]["pins"]["dictionary_sha256"] == D1 and r["run"]["pins"]["encoder_sha256"] == E1
+
+
+def test_a_p1536_store_reports_no_dictionary_pins(store):
+    r = check(store)
+    assert r["ok"], r["problems"]
+    assert "dictionary_sha256" not in r["run"]["pins"] and "encoder_sha256" not in r["run"]["pins"]
+
+
+@pytest.mark.parametrize("pin, b_pins", [("dictionary_sha256", (D2, E1)), ("encoder_sha256", (D1, E2))])
+def test_parts_made_with_two_dictionaries_or_two_encoders_fail(store, pin, b_pins):
+    dictionary_part(store, "pk-a", D1, E1)
+    dictionary_part(store, "pk-b", *b_pins)
+    r = check(store)
+    assert not r["ok"] and any(f"more than one {pin}" in p for p in r["problems"])
+
+
+def test_a_dictionary_part_beside_a_p1536_part_fails(store):
+    dictionary_part(store, "pk-a", D1, E1)
+    r = check(store)
+    assert not r["ok"] and any("more than one dictionary_sha256" in p for p in r["problems"])
+
+
+def test_parts_from_two_code_commits_are_listed_and_fail_only_against_the_approved_commit(store, tmp_path):
+    edit(done_path(store, "pk-b"), lambda d: d["pins"].update(script_commit="b" * 40))
+    r = check(store)  # a worker restarted after a pull: its own HEAD, reported, not a failure by itself
+    assert r["ok"], r["problems"]
+    assert r["run"]["pins"]["script_commit"] == [COMMIT, "b" * 40]
+    pins = tmp_path / "pins.json"
+    pins.write_text(json.dumps({"script_commit": COMMIT}), encoding="utf-8")
+    r = check(store, expect=pi.expected_pins(pins))
+    assert not r["ok"] and [p for p in r["problems"] if "not the approved run's" in p] == \
+        [f"train/pk-b/part-00000.parquet: pin script_commit {'b' * 40!r} is not the approved run's {COMMIT!r}"]
+
+
+def test_a_dictionary_pin_the_manifests_do_not_record_fails(store):
+    for pack in ("pk-a", "pk-b"):
+        edit(done_path(store, pack), lambda d: d["pins"].update(dictionary_sha256=D1))
+    r = check(store)
+    assert not r["ok"] and not any("more than one" in p for p in r["problems"])
+    assert sum("pin dictionary_sha256" in p and "not what the uploaded manifests record" in p for p in r["problems"]) == 2
+
+
+def test_a_malformed_encoder_pin_fails(store):
+    for pack in ("pk-a", "pk-b"):
+        dictionary_part(store, pack, D1, "x")
+    r = check(store)
+    assert not r["ok"] and any("pin encoder_sha256 is missing or malformed" in p for p in r["problems"])
+
+
+def test_the_approved_pins_may_name_the_dictionary_and_the_encoder(store, tmp_path):
+    for pack in ("pk-a", "pk-b"):
+        dictionary_part(store, pack, D1, E1)
+    pins = tmp_path / "pins.json"
+    pins.write_text(json.dumps({"dictionary_sha256": D1, "encoder_sha256": E1}), encoding="utf-8")
+    assert check(store, expect=pi.expected_pins(pins))["ok"]
+    pins.write_text(json.dumps({"dictionary_sha256": D2}), encoding="utf-8")
+    r = check(store, expect=pi.expected_pins(pins))
+    assert not r["ok"] and sum("not the approved run's" in p for p in r["problems"]) == 2

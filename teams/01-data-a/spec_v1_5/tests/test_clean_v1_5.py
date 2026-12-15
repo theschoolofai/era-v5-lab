@@ -65,6 +65,7 @@ def test_v1_5_differs_from_v1_4_only_in_the_version_the_disabled_block_and_the_r
     changed = [l for l in difflib.unified_diff(a, b, lineterm="", n=0) if l[:1] in "+-" and l[:3] not in ("+++", "---")]
     removed = [l for l in changed if l[0] == "-"]
     # audit V2 (PA-001, PA-002) also changed: the two shared SCOPE entries (seven packs added), the BOM and control-character code of two code rules, check_packs
+    # #1952 changed one line each of DA-E1-001 (a pattern that backtracked over blank lines) and DB-D4-012 (a max() of nothing)
     def short(r):
         r = r.split("#")[0].rstrip()
         return r[:16] if r.startswith(('-    "DA-E3-005"', '-    "DA-F1-007"')) else r[:60]
@@ -72,6 +73,8 @@ def test_v1_5_differs_from_v1_4_only_in_the_version_the_disabled_block_and_the_r
         '-CLEANER_VERSION = "1.4"', '-    "DA-E3-005"', '-    "DA-F1-007"',
         '-        return text.replace("\\ufeff", "")', '-    CTRL = re.compile(r"[\\x00-\\x08\\x0b\\x0e-\\x1f\\x7f]")', '-',
         '-        t = CTRL.sub("", doc["text"].replace("\\r\\n", "\\n").replace("\\r", "\\n"))'[:60],
+        '-        r"(?im)^\\s*(?://|/\\*|\\*)?\\s*(?:"',
+        '-            top = max(words.count(w) for w in set(words) if len(w) > 2)'[:60],
         '-        if doc.get("pack_id") not in SCOPE[_ID[make]]:',
         '-    """Raise UnknownPackError if any pack is missing from the cleaner\'s table; a runner c'[:60],
         ], removed

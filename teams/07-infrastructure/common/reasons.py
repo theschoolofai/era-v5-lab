@@ -64,6 +64,14 @@ CAUSES = {
                 "and stopped.",
         auto="emergency checkpoint committed; Slurm requeues the job, it restarts from that checkpoint (≈0 work lost)",
         you_do="nothing"),
+    "time_cap": dict(
+        title="time cap reached: held", severity="high",
+        meaning="The trainer reached run.max_time_min (the wall time of all attempts of the run) before run.steps, "
+                "with a checkpoint store (#2052). Its last step is committed; summary.json says INCOMPLETE_NOT_A_RESULT.",
+        auto="final checkpoint committed; job held, not recorded as done",
+        you_do="if the run should go on, raise run.max_time_min in the arm and `scontrol release <id>` (it resumes from "
+               "the last commit); if the cut was meant, record the run as incomplete; tell Team 05",
+        alert="Q-02"),
     "hang_watchdog": dict(
         title="hang: watchdog restart", severity="medium",
         meaning="No training step finished within WATCHDOG_S: a frozen rank, a deadlock or a data wait.",
@@ -179,6 +187,15 @@ CAUSES = {
                 "bounds.on_violation: error. A retry builds the same batch (#1872).",
         auto="no checkpoint written for that batch; job held",
         you_do="fix the mixture config's bounds or weights, then `scontrol release <id>`; tell Teams 05 and 06",
+        alert="Q-02"),
+    "BatchShapeError": dict(
+        title="batch shape changed: held", severity="high",
+        meaning="A batch from Team 06's mixture loader is not run.batch_size x model.block_size. The trainer checks "
+                "every stage of the loader's schedule at start (#2054), so a batch left its stage's shape; a retry "
+                "gets the same batch.",
+        auto="no checkpoint written for that batch; job held",
+        you_do="compare the loader's stage config with the run's batch_size and block_size, fix the mixture config, "
+               "then `scontrol release <id>`; tell Teams 05 and 06",
         alert="Q-02"),
     # checkpoint and restore events
     "nvme_full": dict(

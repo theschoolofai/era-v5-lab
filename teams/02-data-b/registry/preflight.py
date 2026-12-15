@@ -7,6 +7,7 @@ own line (dictionary, encoder, byte_table: status ok, missing, changed or not_ch
 dictionary, encoder, byte table; sft, rl, trainer: dictionary and byte table) fails when it was not given. Without --role the artifacts are NOT checked
 (the output says so). Exit 0 only when: every ACTIVE row of source_registry_v1.csv is READY; no non-training row (HOLD, DEFER, UTILITY, EVAL) is active; every PILOT has ceilings;
 the repo-local imports of the pipeline resolve; the pins file matches the cleaner on disk; and, with the artifact flags, the dictionary, encoder and byte table match their hashes.
+--qualify, --native-route, --receipt and --capability act for a role: without --role they are refused (exit 1), not skipped.
 """
 import argparse
 import ast
@@ -573,6 +574,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.native_route and not a.qualify:
         print("preflight: --native-route needs --qualify: the route is only run as part of the qualification, and is not silently skipped", file=sys.stderr)
+        return 1
+    if not a.role and (a.qualify or a.receipt or a.capability):
+        print("preflight: --qualify, --native-route, --receipt and --capability need --role: they run for a role, and are not silently skipped", file=sys.stderr)
         return 1
     report = artifact_report(a.dict_dir, a.encoder, a.byte_table_dir)
     problems = {"registry": registry_problems(a.registry), "imports": import_problems(), "pins": pin_problems(),

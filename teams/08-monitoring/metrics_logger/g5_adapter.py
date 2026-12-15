@@ -28,9 +28,12 @@ What happens to G5's row:
   (ln(2) x `val/utf8_bytes`) gives `validation_bpb` (G5's `val/bpb`). MetricsWriter does both.
 - `tokens_per_byte` is worked out as `train/scored_tokens / train/utf8_bytes` (the whole batch), unless the
   row already has it.
-- G5-only names that have no G8 metric (`train/ce_loss`, `loss_total`, `train/utf8_bytes`, `val/perplexity`) are
-  dropped without a warning. `perf/step_ms`, `train/input_positions` and `train/scored_tokens` are kept for the step-time
-  and cost panels. Any other unknown name still gets MetricsWriter's one-time warning, so a new G5 field is noticed.
+- G5-only names that have no G8 metric (`loss_total`, `val/perplexity`) are dropped without a warning.
+  `perf/step_ms`, `train/input_positions` and `train/scored_tokens` are kept for the step-time and cost panels;
+  `train/ce_loss` and `train/utf8_bytes` for training bits per byte (private panels 37 and 44); each slice's
+  `val/slices/<slice>/{bpb,nll_nats,utf8_bytes,scored_tokens}`, `val/groups/*` and `val/three_group_bpb` for the
+  validation panels 45 and 46. Any other unknown name still gets MetricsWriter's one-time warning, so a new G5 field
+  is noticed.
 """
 
 import json
@@ -39,9 +42,7 @@ from pathlib import Path
 from metrics_writer import FLUSH_EVERY, MetricsWriter
 
 # Fields in G5's row that have no G8 metric. Dropped quietly (MetricsWriter would warn once for each).
-G5_ONLY = frozenset({
-    "train/ce_loss", "loss_total", "train/utf8_bytes", "val/perplexity",
-})
+G5_ONLY = frozenset({"loss_total", "val/perplexity"})
 
 
 def _tokens_per_byte(row):

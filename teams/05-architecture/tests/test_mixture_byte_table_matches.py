@@ -90,7 +90,7 @@ def run(same_table):
         val = root / "val.jsonl"
         val.write_text('{"text":"bbbb"}\n', encoding="utf8")
         leak = root / "leak_summary.json"
-        leak.write_text(json.dumps(leak_summary(heldout=val.read_bytes())), encoding="utf8")
+        leak.write_text(json.dumps(leak_summary(heldout=val.read_bytes(), dictionary=Loader.dictionary_sha256)), encoding="utf8")
         args = [
             "train_week2.py", "--config", "fixture.yaml", "--tokenizer", "fixture.json", "--byte-table", "fixture.npz",
             "--mixture-config", "mixture.yaml", "--heldout-data", str(val), "--eval-batch-tokens", "64",

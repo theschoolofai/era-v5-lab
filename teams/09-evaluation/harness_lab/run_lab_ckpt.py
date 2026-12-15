@@ -15,6 +15,7 @@ file whose records say exactly which checkpoint was scored.
 
 What it reads (schema section 6): only the folder named by ``latest.json`` (or by the ``commits.jsonl`` line of
 ``--step``), never a folder found by listing. ``model_revision`` is the sha256 of the bytes of ``MANIFEST.json``.
+A half-written last line of ``commits.jsonl`` (an append still in progress) is skipped, as ``eval_watcher.py`` does.
 
 Scorers (``--scorer``):
   smoke               top-1 next-token accuracy of the tiny MoE on a held-out slice of Team 5's seeded token stream.
@@ -133,12 +134,16 @@ def read_pointer(run_dir: Path, step: int | None) -> dict:
             raise PointerError(f"{latest} has no path: the run was claimed but nothing is committed yet")
         return pointer
     commits = run_dir / "commits.jsonl"
-    if not commits.exists():
-        raise PointerError(f"{commits} not found")
-    lines = [json.loads(x) for x in commits.read_text(encoding="utf-8").splitlines() if x.strip()]
+    try:
+        raw = commits.read_bytes()
+    except FileNotFoundError:
+        raise PointerError(f"{commits} not found") from None
+    complete = raw[: raw.rfind(b"\n") + 1]  # Team 7 ends each line with a newline: drop a half-written last line
+    lines = [json.loads(x) for x in complete.splitlines() if x.strip()]  # as eval_watcher.py CommitLog does
     found = [x for x in lines if x["step"] == step]
     if not found:
-        raise PointerError(f"no commit at step {step} in {commits}; steps committed: {[x['step'] for x in lines]}")
+        torn = "; its half-written last line was skipped" if len(complete) < len(raw) else ""
+        raise PointerError(f"no commit at step {step} in {commits}; steps committed: {[x['step'] for x in lines]}{torn}")
     return found[-1]
 
 

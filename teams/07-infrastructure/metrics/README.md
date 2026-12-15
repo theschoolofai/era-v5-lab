@@ -22,8 +22,9 @@ Plain-words overview and the reasons behind each choice: [team briefing §3.5](.
                                  into /var/log/v5/events on its node; Team 08's agent ships them to the shared store
                                  (checkpoint.*, restore.*, job.*, health.*, node.*, train.*, cost.*)
 2. live: metrics/watch.py        every 30 s: read the events → compute the 75 metrics in metrics/catalog.yaml →
-   (v5-watch.service)            compare with LOW / MEDIUM / HIGH thresholds → a new or worse level writes
-                                 alert.fired and posts to V5_ALERT_WEBHOOK (the pager / chat)
+   (v5-watch.service)            compare with LOW / MEDIUM / HIGH thresholds → a new or worse level (or, for a
+                                 count, a new highest count) writes alert.fired and posts to V5_ALERT_WEBHOOK
+                                 (the pager / chat)
 3. people: metrics/explain.py    any code, cause, alert id or Slurm reason → what happened · already done · what
                                  you do (all texts in common/reasons.py and catalog.yaml, one place)
 4. after a run or a drill:       metrics/evaluate.py → metrics.json, alerts.json, report.md: goodput, time to
@@ -113,7 +114,9 @@ The events you will use most:
 ```
 
 `text` (and `content`) is ready for Slack or Discord; `alert` is for a pager or a dashboard. An alert fires
-**once per new severity** for a metric, so a flapping value does not page every 30 s.
+**once per new severity** for a metric, so a flapping value does not page every 30 s. A count (`unit: count`)
+also alerts each time it passes the highest count already raised: a second hold of the main run or a second NaN
+trip pages again. A restarted watcher reads the `alert.fired` events it wrote before and does not send them again.
 
 ---
 

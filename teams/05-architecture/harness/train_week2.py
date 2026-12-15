@@ -42,17 +42,24 @@ STEP_EVENT_S = 60.0
 
 
 class JsonWriter:
-    def __init__(self, out, cadence=10):
+    """metrics.jsonl. A row is flushed every `cadence` steps (run.flush_every_steps), and also once `flush_s` seconds have
+    passed since the last flush (#2063). Team 8's no_new_step clocks a row when it reads it and pages after 600 s, so with
+    a step-count rule alone a run whose steps take a minute or more pages while healthy, and the rows written before a
+    hang wait in the buffer. The time rule is STEP_EVENT_S, the cadence of the train.step events for the same reason."""
+
+    def __init__(self, out, cadence=10, flush_s=STEP_EVENT_S, clock=time.monotonic):
         self.file = (out / "metrics.jsonl").open("w", encoding="utf8")
-        self.cadence = cadence
+        self.cadence, self.flush_s, self.clock = cadence, flush_s, clock
+        self.flushed_at = clock()
 
     def write(self, row):
         self.file.write(json.dumps(row, allow_nan=False) + "\n")
-        if row.get("step", 0) % self.cadence == 0:
+        if row.get("step", 0) % self.cadence == 0 or self.clock() - self.flushed_at >= self.flush_s:
             self.flush()
 
     def flush(self):
         self.file.flush()
+        self.flushed_at = self.clock()
 
     def close(self):
         self.file.close()
@@ -381,6 +388,11 @@ def main():
     p.add_argument(
         "--tokenizer-release", choices=sorted(TOKENIZER_RELEASES), default="v0",
         help="Select the pinned tokenizer hash and byte-reconstruction policy",
+    )
+    p.add_argument(
+        "--duplicate-rows", type=Path,
+        help="With a plain byte table folder as --byte-table (the final dictionary, #1510): its duplicate_rows.tsv. "
+        "The table's bytes per row come from model.ke_max_pos and its row count from model.vocab_size.",
     )
     p.add_argument("--exposure-budget", type=Path, help="V5-PK-004: JSON {ledger_path, cap, contract, stage, source, language[, stage_caps]}: every optimizer step reserves and records its input positions in the one campaign exposure ledger (registry/exposure_ledger.py)")
     p.add_argument("--paid-launch", action="store_true", help="V5-PK-004: a paid run: refuse to start without --exposure-budget (also AXIOM_PAID_LAUNCH=1)")
@@ -714,9 +726,20 @@ def main():
     torch.backends.cudnn.deterministic = True
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
+    # A plain byte table folder (the final dictionary, 1,287,967 rows with 85,488 repeated rows) needs its
+    # duplicate_rows.tsv and the head's bytes per row; a .npz table records its own. The row count the table must
+    # have is the config's vocabulary, so a dictionary table against a 131,072 config stops here, by id count.
+    table_inputs = {"expected_vocab": cfg["model"]["vocab_size"]}
+    if args.byte_table.is_dir():
+        if args.duplicate_rows is None:
+            p.error("--byte-table is a plain byte table folder: give its duplicate_rows.tsv as --duplicate-rows")
+        table_inputs.update(duplicate_rows=args.duplicate_rows, pos_dim=cfg["model"]["ke_max_pos"])
+    elif args.duplicate_rows is not None:
+        p.error("--duplicate-rows goes with a plain byte table folder; a .npz table records its own rows")
     artifacts = Artifacts(
         args.tokenizer, args.byte_table,
         expected_tokenizer_sha=TOKENIZER_RELEASES[args.tokenizer_release],
+        **table_inputs,
     )
     if len(artifacts.lengths) != cfg["model"]["vocab_size"]:
         p.error("Model/tokenizer vocabulary mismatch")
@@ -772,7 +795,8 @@ def main():
         except OSError as error:
             p.error(f"--heldout-data: {error}")
         problems = mixture_source.check_leak_summary(summary, mixture.shards(), mixture.shard_manifest(),
-                                                     heldout_sha256=scored_sha256)
+                                                     heldout_sha256=scored_sha256,
+                                                     dictionary_sha256=mixture.dictionary_sha256())
         if problems:
             p.error("--leak-check: " + "; ".join(problems))
         sets = summary.get("sets") or {}
@@ -815,12 +839,17 @@ def main():
     else:
         train = DocumentWindows(args.train_data, artifacts, cfg["model"]["block_size"], eos_id=train_eos)
 
+    # With the loader, held-out documents start with the loader's start token (EOS under TSAI's 3 Dec rule), not
+    # Artifacts.bos_id (`<|begin_of_text|>`): the training rows never put that id in a model input, so a held-out loss
+    # started with it would be conditioned on an untrained row. None keeps the trainer's default.
+    val_start = mixture.bos_id() if mixture is not None else None
     val = DocumentWindows(
         args.heldout_data,
         artifacts,
         cfg["model"]["block_size"],
         require_ids=not args.smoke,
         sources_path=args.heldout_sources,
+        start_id=val_start,
     )
     if data_load_started is not None:
         data_load_seconds = time.perf_counter() - data_load_started
@@ -1026,7 +1055,8 @@ def main():
         "batch_source": (
             {"mixture_config": str(args.mixture_config), "config_sha256": mixture.identity(),
              "shard_manifest_sha256": mixture.shard_manifest(), "leak_check": leak_record,
-             "byte_table": {k: v for k, v in (mixture.byte_table() or {}).items() if k != "byte_len"} or None}
+             "byte_table": {k: v for k, v in (mixture.byte_table() or {}).items() if k != "byte_len"} or None,
+             "start_token": val_start}
             if mixture is not None else "train_data"
         ),
         "heldout_documents": val.document_count,
@@ -1882,6 +1912,14 @@ def main():
         finally:
             if external is not None:
                 external.close()
+    if timed_out and checkpointer is not None:
+        # #2052: with a checkpoint store, Team 7's wrapper maps exit 0 to "done", so a run cut by run.max_time_min would be
+        # recorded as finished, with only summary.json's status saying otherwise. The final checkpoint is committed above;
+        # hold here (78) so a person raises the cap or accepts the cut. A rerun alone would stop again at once, since the cap
+        # counts the wall time of every attempt of the run.
+        checkpoint_exit(EXIT_FATAL, "time_cap",
+                        f"run.max_time_min ({cfg['run']['max_time_min']} min, all attempts) reached after step {completed} "
+                        f"of {steps}; the last step is committed")
 
 
 if __name__ == "__main__":
