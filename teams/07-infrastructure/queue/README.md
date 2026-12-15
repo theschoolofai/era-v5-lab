@@ -42,8 +42,13 @@ trainer exits → the wrapper turns the result into ONE of three codes:
 ```
 
 **B. The crash-loop cap** (`crash_loop()`): every crash adds a line to `crashes.json` in the run's folder of the
-shared store (not on a node, because the next attempt may start on another node). Three crashes within 30 minutes
-turn the next 75 into 78. If the store cannot be reached the crash is still retried and an event says the cap is
+shared store (not on a node, because the next attempt may start on another node), with the commit `latest.json`
+points at. Three crashes within 30 minutes, or three in a row while `latest.json` stays at the same commit
+(#1971), turn the next 75 into 78. The second rule catches a crash that comes back on every attempt when each
+attempt takes more than 15 minutes (requeue, restore, up to one commit interval of training), so three never fit
+in 30 minutes. "In a row" means consecutive attempts of one Slurm job (`SLURM_RESTART_COUNT` one higher each
+time); a new commit or any other exit in between starts the count again, and so does a hold, so a release gets
+three fresh attempts. If the store cannot be reached the crash is still retried and an event says the cap is
 not counting.
 
 **B2. The hang-loop hold** (`hang_loop()`, #1924): a hang (the step watchdog's exit 75, cause `hang_watchdog`, or
@@ -171,9 +176,10 @@ sbatch slurm/mainrun.sbatch
 - **One script** (`mainrun.sbatch`) for every start. It always resumes from `latest.json`, so a restart needs no
   human input.
 - **The wrapper** (`job_queue.py run`) maps every trainer outcome to 0, 75 or 78, applies the **crash-loop cap**
-  (3 crashes in 30 min → hold: retrying a broken job just burns money), and writes `job.started / ended /
-  requeued / held` events. The crash times are one object, `crashes.json`, in the run's S3 folder: a requeued
-  job starts on any node, so the count cannot live on a node's disk, and S3 cannot append to a file.
+  (3 crashes in 30 min, or 3 in a row with no new commit → hold: retrying a broken job just burns money), and
+  writes `job.started / ended / requeued / held` events. The crash times are one object, `crashes.json`, in the
+  run's S3 folder: a requeued job starts on any node, so the count cannot live on a node's disk, and S3 cannot
+  append to a file.
 - **Every job says why it stopped, in plain words**, where people look: the Slurm job comment
   (`squeue -o "%.10i %.12T %.20r %k"`), a banner at the end of the job log, and the events. For example
   `V5 HELD (78): loss spike: held at step 5880. Explain: python metrics/explain.py loss_spike. Do: roll back …`.

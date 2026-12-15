@@ -42,17 +42,24 @@ STEP_EVENT_S = 60.0
 
 
 class JsonWriter:
-    def __init__(self, out, cadence=10):
+    """metrics.jsonl. A row is flushed every `cadence` steps (run.flush_every_steps), and also once `flush_s` seconds have
+    passed since the last flush (#2063). Team 8's no_new_step clocks a row when it reads it and pages after 600 s, so with
+    a step-count rule alone a run whose steps take a minute or more pages while healthy, and the rows written before a
+    hang wait in the buffer. The time rule is STEP_EVENT_S, the cadence of the train.step events for the same reason."""
+
+    def __init__(self, out, cadence=10, flush_s=STEP_EVENT_S, clock=time.monotonic):
         self.file = (out / "metrics.jsonl").open("w", encoding="utf8")
-        self.cadence = cadence
+        self.cadence, self.flush_s, self.clock = cadence, flush_s, clock
+        self.flushed_at = clock()
 
     def write(self, row):
         self.file.write(json.dumps(row, allow_nan=False) + "\n")
-        if row.get("step", 0) % self.cadence == 0:
+        if row.get("step", 0) % self.cadence == 0 or self.clock() - self.flushed_at >= self.flush_s:
             self.flush()
 
     def flush(self):
         self.file.flush()
+        self.flushed_at = self.clock()
 
     def close(self):
         self.file.close()
@@ -369,6 +376,11 @@ def main():
         "--tokenizer-release", choices=sorted(TOKENIZER_RELEASES), default="v0",
         help="Select the pinned tokenizer hash and byte-reconstruction policy",
     )
+    p.add_argument(
+        "--duplicate-rows", type=Path,
+        help="With a plain byte table folder as --byte-table (the final dictionary, #1510): its duplicate_rows.tsv. "
+        "The table's bytes per row come from model.ke_max_pos and its row count from model.vocab_size.",
+    )
     p.add_argument("--exposure-budget", type=Path, help="V5-PK-004: JSON {ledger_path, cap, contract, stage, source, language[, stage_caps]}: every optimizer step reserves and records its input positions in the one campaign exposure ledger (registry/exposure_ledger.py)")
     p.add_argument("--paid-launch", action="store_true", help="V5-PK-004: a paid run: refuse to start without --exposure-budget (also AXIOM_PAID_LAUNCH=1)")
     p.add_argument("--growth-stage", type=Path, help="Frozen growth stage declaration; engineering smoke integration")
@@ -475,7 +487,15 @@ def main():
     resume.add_argument("--puzzle-initial", type=Path, help="Hash-verified prepared A-D new-stage initializer")
     p.add_argument("--puzzle-arm", type=Path, help="Sealed A-D arm descriptor, retained on resume")
     p.add_argument("--from-step", type=int, help="Restore exactly this committed step; never fall back")
+    p.add_argument(
+        "--final-checkpoint-timeout-s", type=float,
+        default=os.environ.get("V5_FINAL_CHECKPOINT_TIMEOUT_S", "600"),
+        help="Positive wall-time limit for final checkpoint flush/save/wait; independent of --watchdog-s. "
+             "Default 600 seconds; set V5_FINAL_CHECKPOINT_TIMEOUT_S for launcher-owned commands.",
+    )
     args = p.parse_args()
+    if not math.isfinite(args.final_checkpoint_timeout_s) or args.final_checkpoint_timeout_s <= 0:
+        p.error("--final-checkpoint-timeout-s must be a positive finite number")
     exposure = None
     exposure_restored = False
     if args.exposure_budget or args.paid_launch or os.environ.get("AXIOM_PAID_LAUNCH", "").strip().lower() in ("1", "true", "yes"):
@@ -549,7 +569,7 @@ def main():
         p.error("Committed resume, interval and start checkpoint options require --checkpoint-store")
     if not math.isfinite(args.watchdog_s) or args.watchdog_s < 0:
         p.error("--watchdog-s must be a finite nonnegative number")
-    if args.watchdog_s:
+    if args.watchdog_s or args.checkpoint_store:
         try:
             from week2.watchdog import StepWatchdog
         except ModuleNotFoundError as error:
@@ -682,9 +702,20 @@ def main():
     torch.backends.cudnn.deterministic = True
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
+    # A plain byte table folder (the final dictionary, 1,287,967 rows with 85,488 repeated rows) needs its
+    # duplicate_rows.tsv and the head's bytes per row; a .npz table records its own. The row count the table must
+    # have is the config's vocabulary, so a dictionary table against a 131,072 config stops here, by id count.
+    table_inputs = {"expected_vocab": cfg["model"]["vocab_size"]}
+    if args.byte_table.is_dir():
+        if args.duplicate_rows is None:
+            p.error("--byte-table is a plain byte table folder: give its duplicate_rows.tsv as --duplicate-rows")
+        table_inputs.update(duplicate_rows=args.duplicate_rows, pos_dim=cfg["model"]["ke_max_pos"])
+    elif args.duplicate_rows is not None:
+        p.error("--duplicate-rows goes with a plain byte table folder; a .npz table records its own rows")
     artifacts = Artifacts(
         args.tokenizer, args.byte_table,
         expected_tokenizer_sha=TOKENIZER_RELEASES[args.tokenizer_release],
+        **table_inputs,
     )
     if len(artifacts.lengths) != cfg["model"]["vocab_size"]:
         p.error("Model/tokenizer vocabulary mismatch")
@@ -740,7 +771,8 @@ def main():
         except OSError as error:
             p.error(f"--heldout-data: {error}")
         problems = mixture_source.check_leak_summary(summary, mixture.shards(), mixture.shard_manifest(),
-                                                     heldout_sha256=scored_sha256)
+                                                     heldout_sha256=scored_sha256,
+                                                     dictionary_sha256=mixture.dictionary_sha256())
         if problems:
             p.error("--leak-check: " + "; ".join(problems))
         sets = summary.get("sets") or {}
@@ -783,12 +815,17 @@ def main():
     else:
         train = DocumentWindows(args.train_data, artifacts, cfg["model"]["block_size"], eos_id=train_eos)
 
+    # With the loader, held-out documents start with the loader's start token (EOS under TSAI's 3 Dec rule), not
+    # Artifacts.bos_id (`<|begin_of_text|>`): the training rows never put that id in a model input, so a held-out loss
+    # started with it would be conditioned on an untrained row. None keeps the trainer's default.
+    val_start = mixture.bos_id() if mixture is not None else None
     val = DocumentWindows(
         args.heldout_data,
         artifacts,
         cfg["model"]["block_size"],
         require_ids=not args.smoke,
         sources_path=args.heldout_sources,
+        start_id=val_start,
     )
     if data_load_started is not None:
         data_load_seconds = time.perf_counter() - data_load_started
@@ -994,7 +1031,8 @@ def main():
         "batch_source": (
             {"mixture_config": str(args.mixture_config), "config_sha256": mixture.identity(),
              "shard_manifest_sha256": mixture.shard_manifest(), "leak_check": leak_record,
-             "byte_table": {k: v for k, v in (mixture.byte_table() or {}).items() if k != "byte_len"} or None}
+             "byte_table": {k: v for k, v in (mixture.byte_table() or {}).items() if k != "byte_len"} or None,
+             "start_token": val_start}
             if mixture is not None else "train_data"
         ),
         "heldout_documents": val.document_count,
@@ -1101,6 +1139,9 @@ def main():
         cause = {"NonfiniteTrainingError": "nonfinite", "NonFiniteError": "nonfinite"}.get(cause, cause)
         print(detail, file=sys.stderr)
         write_exit_note(code, cause, completed, detail)
+        # Team 7's alerts see how a run ended only from train.exit: H-24 counts the loss_spike ones (#1873), and the
+        # goodput metrics need the last one (#1871).
+        train_event("train.exit", step=completed, code=code, cause=cause)
         raise SystemExit(code)
 
     if checkpoint is not None:
@@ -1368,6 +1409,7 @@ def main():
         started_at = time.perf_counter()
         result = evaluate(model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens, on_batch=eval_keepalive)
         return {**result, "perf/eval_s": round(time.perf_counter() - started_at, 3)}
+    final_watchdog = None
     try:
         if checkpointer is not None:
             for signum in (signal.SIGTERM, getattr(signal, "SIGUSR1", None)):
@@ -1705,7 +1747,12 @@ def main():
             if (tokens != puzzle_descriptor['budget']['loss_targets']
                     or (tree_sha256(stream.state_dict()) if puzzle_descriptor['budget'].get('sampler_kind') == 'g6-mixture' else sampler_hash(stream.state_dict())) != puzzle_descriptor['budget']['final_sampler_sha256']):
                 raise ValueError("Puzzle final token exposure or sampler differs from frozen budget")
-        # Training is over: the final save and wait() below are not a hang (the supervisor stops watching)
+        # Final checkpoint I/O has its own wall-time budget; the optimizer-step timer is disarmed above.
+        # Arm before flushing or saving: a local DCP future can stall before any timed store call starts.
+        # External supervision stops watching training; the local final-checkpoint watchdog remains armed.
+        if checkpointer is not None:
+            final_watchdog = StepWatchdog(args.final_checkpoint_timeout_s, phase="final_checkpoint")
+            final_watchdog.arm(completed, committed=checkpointer.last_commit_step)
         heartbeat(final=True)
         # Interrupted segments must not introduce extra validation events into resume history.
         writer.flush()
@@ -1741,6 +1788,9 @@ def main():
                 if checkpointer.last_commit_step != completed:
                     checkpoint_exit(EXIT_RETRY, "crash", "Final Team 7 checkpoint did not commit")
                 committed_path = checkpointer.step_rel(checkpointer.branch, completed)
+        if final_watchdog is not None:
+            final_watchdog.close()
+            final_watchdog = None
         wall = resumed_seconds + time.perf_counter() - started
         if not args.no_checkpoint:
             write_native_checkpoint(
@@ -1804,6 +1854,7 @@ def main():
             ),
             encoding="utf8",
         )
+        train_event("train.exit", step=completed, code=0)   # Team 7's EXIT_DONE: the run finished
     except checkpoint_errors as error:
         if isinstance(error, NonfiniteTrainingError):
             # Team 8's non_finite stop alarm reads loss_ntp as the string "nan" from the metrics rows (alarms.py
@@ -1835,6 +1886,8 @@ def main():
             exposure.fail_quietly(error)
         raise
     finally:
+        if final_watchdog is not None:
+            final_watchdog.close()
         if watchdog is not None:
             watchdog.close()
         for signum, handler in signal_handlers.items():
@@ -1844,6 +1897,14 @@ def main():
         finally:
             if external is not None:
                 external.close()
+    if timed_out and checkpointer is not None:
+        # #2052: with a checkpoint store, Team 7's wrapper maps exit 0 to "done", so a run cut by run.max_time_min would be
+        # recorded as finished, with only summary.json's status saying otherwise. The final checkpoint is committed above;
+        # hold here (78) so a person raises the cap or accepts the cut. A rerun alone would stop again at once, since the cap
+        # counts the wall time of every attempt of the run.
+        checkpoint_exit(EXIT_FATAL, "time_cap",
+                        f"run.max_time_min ({cfg['run']['max_time_min']} min, all attempts) reached after step {completed} "
+                        f"of {steps}; the last step is committed")
 
 
 if __name__ == "__main__":

@@ -713,6 +713,44 @@ class Pieces(SubParts):
         self.assertEqual((raw / "big__pc000001.txt").stat().st_mtime_ns, before)
 
 
+class SelectParts(Base):
+    """select-queue's disk bound, --min-bytes and --pick-smallest: a part counts the bytes it brings to local disk. A sub-part's
+    files carry the whole source file's `bytes` (the worker's Range reads need it) and their own row groups' `compressed_bytes`."""
+    big_file, csv = SubParts.big_file, SubParts.csv
+
+    def sub_parts(self, groups):
+        big = self.big_file(groups=groups, rows_per=40, name="big.parquet")
+        sizes = [b for b, _ in sv.parquet_row_groups(str(big), big.stat().st_size)]
+        q = sv.queue_from_source_list(self.csv([("pk", "data/l/train/big.parquet", big.stat().st_size, str(big))]), None, None, sum(sizes[:2]) + 1)
+        self.assertTrue(all(x["files"][0]["bytes"] == big.stat().st_size for x in q))      # every sub-part carries the whole file's bytes
+        return q, sizes
+
+    def test_a_whole_file_a_piece_and_a_sub_part_count_what_they_bring_to_disk(self):
+        self.assertEqual(sv.disk_bytes({"bytes": 1000}), 1000)
+        self.assertEqual(sv.disk_bytes({"bytes": 1000, "piece_index": 3, "piece_max_bytes": 300}), 300)
+        self.assertEqual(sv.disk_bytes({"bytes": 200, "piece_index": 0, "piece_max_bytes": 300}), 200)
+        self.assertEqual(sv.disk_bytes({"bytes": 1000, "row_groups": [2, 3], "rows": 80, "compressed_bytes": 120}), 120)
+
+    def test_the_disk_bound_keeps_every_sub_part_that_fits(self):
+        q, sizes = self.sub_parts(groups=6)                                                # three sub-parts of two row groups
+        own = [x["files"][0]["compressed_bytes"] for x in q]
+        self.assertEqual(own, [sizes[0] + sizes[1], sizes[2] + sizes[3], sizes[4] + sizes[5]])
+        need = sv.DISK_BYTES_FACTOR * sum(own)
+        free_kb = -(-(need + 10 * 1024 ** 3) // 1024)                                     # just enough for the three, after the 10 GB headroom
+        keep, msg = sv.select_parts(q, free_kb=free_kb)
+        self.assertEqual([x["part"] for x in keep], [x["part"] for x in q], msg)          # main kept one: each counted 9 x the whole file
+        keep, _ = sv.select_parts(q, free_kb=free_kb - 1)
+        self.assertEqual([x["part"] for x in keep], [x["part"] for x in q[:2]])
+
+    def test_min_bytes_and_pick_smallest_see_a_sub_part_s_own_size(self):
+        q, sizes = self.sub_parts(groups=5)                                                # two sub-parts of two row groups, a tail of one
+        self.assertEqual([x["files"][0]["row_groups"] for x in q], [[0, 1], [2, 3], [4, 4]])
+        keep, _ = sv.select_parts(q, max_parts=1, pick_smallest=True)
+        self.assertEqual(keep[0]["part"], q[2]["part"])                                    # the one-row-group tail is the smallest part
+        keep, _ = sv.select_parts(q, min_bytes=sizes[0] + sizes[1])
+        self.assertEqual([x["part"] for x in keep], [x["part"] for x in q[:2]])            # the tail is below --min-bytes
+
+
 class ClientErr(Exception):
     """What botocore's ClientError carries: response["Error"]["Code"]."""
 

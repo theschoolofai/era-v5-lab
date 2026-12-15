@@ -27,7 +27,7 @@ def test_decision_coverage_and_approval_boundaries(tmp_path):
         decisions.prepare(tmp_path / 'decisions')
 
 
-def test_real_job_baseline_and_candidate_fail_closed(tmp_path, monkeypatch):
+def test_real_job_baseline_and_candidate_fail_closed(tmp_path, monkeypatch, pack_controls):
     monkeypatch.chdir(tmp_path)
     rows = decisions.decisions()
     selected = [next(r for r in rows if r['proposed_profile'] == name and r['metadata_complete'])
@@ -36,7 +36,7 @@ def test_real_job_baseline_and_candidate_fail_closed(tmp_path, monkeypatch):
     file.write_text(json.dumps({'cleaner_sha256': PIN, 'packs': selected}))
     path = tmp_path / 'out/bundle'
     spec = bundle.prepare(file, path)
-    assert spec['synthetic_candidate_parts'] == 2 and spec['existing_pack_controls'] == 38
+    assert spec['synthetic_candidate_parts'] == 2 and spec['existing_pack_controls'] == pack_controls
     expected = batch.b2.read_json(path / 'expected.local.json')['parts']
     assert all(not {'B2-NFC-001', 'B2-BLANK-001'} & set(p['expected_rule_ids']) for p in expected)
     import unicodedata

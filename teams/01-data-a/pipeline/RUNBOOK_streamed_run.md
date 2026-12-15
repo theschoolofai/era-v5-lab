@@ -17,7 +17,7 @@ result are written in the receipt (steps 2, 3 and 8).
 | `$QUEUE` | the stream's queue | `queue.jsonl` from step 2 |
 | `$S3_STORE` | the store prefix the workers upload to | `s3://<bucket>/<prefix>/corpus/shared/<run>` |
 | `$STORE` | a local copy of the store (`out/<part id>/`, `done/`, `queue.jsonl`) | synced down in step 4 |
-| `$PINS` | the approved run's pins, JSON `{pin: value}` | TSAI |
+| `$PINS` | the approved run's pins, JSON `{pin: value}`. To require one code commit for the whole run, name `script_commit` here and start every worker with `--script-commit` that commit | TSAI |
 | `$RUN_OF_RECORD` | the run of record (its `cfg/clean.json` gives the cleaner pins) | TSAI |
 | `$R2B_CONFIG` | a copy of `teams/01-data-a/jobs/2026-12-05-r2b-global-dedup-sharded/global_dedup_sharded.json` with this run's `store`, `queue`, `out` | step 6 |
 | `$R2B_OUT` | R2b's output folder (inside `out/`) | the config's `out` |
@@ -30,9 +30,11 @@ result are written in the receipt (steps 2, 3 and 8).
 
 ## 0. Before the run: everything pinned
 
-- Cleaner: `pins_v1.json` and `clean.json` at the approved version (v1.4 is in progress: #1450, #1463).
+- Cleaner: `pins_v1.json` and `clean.json` at the approved version: cleaner v1.5, the pin in `pins_v1.json`. The run of record
+  `teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record` keeps its v1.4 folder name and pins v1.5 (#1590).
 - Tokenizer, dictionary and encoder: the shards stage's values above (indic3 integration: #1519 part 2).
-- Stages file: filled from `teams/02-data-b/pipeline/stages_team1_template.json` (#1534: every tokenizer value is a placeholder;
+- Stages file: one per pack, `teams/02-data-b/pipeline/stages_packs/stages_top1m_<pack>.json`, made by `make_pack_stages.py` from the
+  converter table and `stages_top1m_v14.json`; `run_second_pack.sh` picks it (#1534: every tokenizer value is a placeholder;
   #1546: its last stage, `keep_sample`, keeps one cleaned part per pack, the first part by id).
 - Caps table: `teams/02-data-b/supply/source_list_v1_caps_1t.csv` (#1406).
 - R2b config: 21×6, `lanes_file` = the caps table (#1492, #1513).
@@ -48,11 +50,15 @@ Writes `$RUN/cfg/clean.json` (pinned cleaner, input manifest) and `$RUN/pipeline
 
 ## 2. Queue (Team 2)
 
-`stream_v1.py make-queue … --lanes teams/02-data-b/supply/source_list_v1_caps_1t.csv` (#1471).
+`stream_v1.py make-queue … --registry teams/02-data-b/registry/source_registry_v1.csv --lanes teams/02-data-b/supply/source_list_v1_caps_1t.csv` (#1471).
+Since V2-PK-005 `make-queue` needs `--registry` and `--lanes`, and writes the sealed admission sidecar `<queue>.admission.json` next to
+the queue: a worker refuses a queue line that is not in it. `teams/02-data-b/pipeline/second_pack_queue.sh` is the supported
+one-command way (the queue, the bounded queue and the verify sample together, one pack per call; set `SOURCE_LIST` to the file that
+holds the pack): see `stream_v1.md`, "One launch makes queue, admission and sample".
 **Check:** every queue line has `lane` and `lane_cap_b` from the caps table (R2b refuses a queue without lanes, and with
 `lanes_file` a lane or cap that differs from the table).
 
-Then, once, before the stream (Team 1): the verify sample.
+Then, once, before the stream (Team 1; `second_pack_queue.sh` already does it): the verify sample.
 
 ```bash
 python -I teams/01-data-a/pipeline/verify_sample.py plan --queue $QUEUE --out $SAMPLE
@@ -116,7 +122,7 @@ python -I teams/01-data-a/pipeline/part_invariants.py --store $STORE --queue $QU
 python -I teams/01-data-a/pipeline/s3_readback.py --store $STORE --queue $QUEUE --s3 $S3_STORE --out $CHECKS/readback.json
 ```
 **Check:** no problems. `part_invariants.py` checks coverage (every queued part done and uploaded, nothing extra), the
-pins (present, one value across the run, the approved ones), the balances and links, and every uploaded file's sha256.
+pins (present, one value across the run, the approved ones; `script_commit` is listed, and checked only when `$PINS` names one), the balances and links, and every uploaded file's sha256.
 `s3_readback.py` reads every uploaded object back from S3 and compares sha256. Before the stamp, a part manifest may name
 no drop list yet, but never another one.
 
@@ -222,10 +228,15 @@ applies):
 
 ```bash
 python3 teams/01-data-a/pipeline/frozen_store_view.py freeze --store "$STORE" --view "$RUN/train_view"
-python3 teams/01-data-a/pipeline/frozen_store_view.py check --view "$RUN/train_view"    # also after every later sync of the store
+python3 teams/01-data-a/pipeline/frozen_store_view.py check --view "$RUN/train_view"    # also after every later sync of the store;
+                                                                                         # without torch it says "loader pins not checked"
 ```
 
-`shards.roots` names `$RUN/train_view`, not the store.
+`shards.roots` names `$RUN/train_view`, not the store. With `V5_PRODUCTION=1` (the main run, #1866) the loader also needs a pin of the
+shard set (#1939): `freeze` prints the stage config's `shards:` block with the view's two loader pins, `shard_list_sha256` and
+`catalog_sha256` (also in `FROZEN.json` under `loader_pins`). Copy those; `store_catalog_sha256` in `FROZEN.json` is the store-level value
+that `check` uses, not a loader pin, and the loader refuses it. Computing the pins needs the trainer environment (torch): where it is
+missing, `freeze` still makes the view and says so, and `frozen_store_view.py pins --view "$RUN/train_view"` prints the block later.
 
 Freeze once per stage, and let every restart reuse the same view folder. A freeze on restart (for example in a node's start-up script) makes
 a new, larger view, and the resume is refused again. A launch script should freeze only when the view folder does not exist yet:
@@ -245,5 +256,6 @@ decision.
 | 8, `part_invariants --stamped` | a stamped manifest not synced up | rerun `finish_data_a.py` (it uploads to the `stamped/` keys) |
 | 8, `s3_readback` after the sync | an object in S3 differs from the upload list, is missing, or a stamped manifest is not there with its stamped bytes (`restamped` below the part count with MinHash on; above 0 with MinHash off) | rerun `finish_data_a.py` (the sync uploads the stamped manifests again); an object other than a part manifest that differs: re-upload that part's object from the worker's record, and report |
 | 8, `verify_shards` on the sample | a sampled part's shards do not match its kept part, or a sampled part has no `final_sample/` | stop; tell the team channel which part (the receipt's `reason`); do not hand over |
+| training, loader refuses at start: `shards.catalog_sha256 pins ...` or `shards.shard_list_sha256 pins ...` | the pin is not this root's: the roots are the live store and another part committed, or the pin was copied from `store_catalog_sha256` | point `shards.roots` at the frozen view and copy the pins from `loader_pins` (`frozen_store_view.py pins --view ...` prints them); do not change a pin to whatever the live store gives |
 | training, loader refuses the resume: `state manifest ... is not this loader's shard list` | the loader read the live store and another part committed since the state was saved, or the view was frozen again on restart | do not change the state; point the run at the frozen view the state was saved on (step 9, "Training while the stream still commits parts"); report which run and when |
 | `finish_data_a.py` refuses the config | the sample is not the rule's choice for the queue (the queue changed after step 2) | make the sample again from this queue only if no part has streamed yet; otherwise report |

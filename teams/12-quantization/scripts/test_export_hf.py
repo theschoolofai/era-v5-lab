@@ -590,5 +590,49 @@ class ErnieKasTests(unittest.TestCase):
         self.assertFalse([k for k in t if k.endswith('.bias')])
         self.assertIn('model.layers.0.mlp.moe_statics.e_score_correction_bias', t)
 
+class ExportMemoryTests(unittest.TestCase):
+    """#2060: at the final dictionary's 1,287,967 rows one fp32 [V, d] table is 9.8 GiB at d = 2,048, so the export must not
+    hold extra copies of the tables: no concatenated copy of the folds, no model built only for its key list, no second
+    copy for A1, and no bf16 copy of everything next to the fp32 state at the save."""
+
+    def converted(self, target=export_hf.GRANITE):
+        m = spec()
+        state = random_model(m).state_dict()
+        if target == export_hf.ERNIE:
+            return m, export_hf.hf_config_ernie(m, 1, 2, None, 'float32', False), export_hf.convert_state_ernie(state, m, False, False)
+        return m, export_hf.hf_config(m, 1, 2, None, 'float32'), export_hf.convert_state(state, m)
+
+    def test_the_key_list_model_holds_no_weight_memory(self):
+        for target in export_hf.TARGETS:
+            with self.subTest(target=target):
+                _, config, _ = self.converted(target)
+                model = export_hf.target_model(target, config)
+                self.assertTrue(all(t.is_meta for t in model.state_dict().values()))
+
+    def test_a1_model_holds_the_exports_own_tensors_and_gives_the_built_models_logits(self):
+        for target in export_hf.TARGETS:
+            with self.subTest(target=target):
+                m, config, new_state = self.converted(target)
+                hf = export_hf.shared_target_model(target, config, new_state)
+                for k, v in hf.state_dict().items():
+                    self.assertFalse(v.is_meta, k)
+                    if k in new_state:
+                        self.assertEqual(v.data_ptr(), new_state[k].data_ptr(), f'{k} is a copy')
+                cls = type(hf)
+                built = cls(config).float().eval()        # the way A1 built it before #2060
+                built.load_state_dict(new_state, strict=True)
+                ids = torch.randint(0, m['vocab_size'], (1, 12), generator=torch.Generator().manual_seed(0))
+                with torch.no_grad():
+                    self.assertTrue(torch.equal(hf(input_ids=ids).logits, built(input_ids=ids).logits))
+
+    def test_a_fold_filled_chunk_by_chunk_equals_one_table(self):
+        KasV2Tests.setUpClass()   # the public #765 fixture: 48 ids, width 32
+        state = KasV2Tests.state
+        for fold in (lambda c: export_hf.fold_ke2(state, 32, chunk=c), lambda c: export_hf.fold_kas_head(state, chunk=c)[0]):
+            whole, chunked = fold(48), fold(7)   # 7 does not divide 48: the last chunk is short
+            self.assertEqual(whole.dtype, torch.float32)
+            self.assertTrue(torch.equal(whole, chunked))
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)

@@ -72,7 +72,7 @@ not measured.
   like every other variant. `router_emul.py` adds what llama.cpp does not report: how many expert choices change.
 - **Quality:** `llama-perplexity --kl-divergence` against the bf16 GGUF (`parts_llamacpp.py kl`), 4,096-token chunks
   (OLMoE's limit), 4 per pack, the second half of each chunk scored, six packs (English, Python, Hindi, Bengali, Tamil,
-  Kannada) of the train split of the cleaned tokenizer sample v0; no benchmark item. Metal, Apple M6.
+  Kannada) of the train split of the cleaned tokenizer sample v0; no benchmark item. A laptop GPU.
 
 ## 1 · The variants (OLMoE-1B-7B, llama.cpp b11669)
 
@@ -95,7 +95,9 @@ not measured.
 
 The router variants keep F32 storage, so their size is the base file's. The table is the output of
 `python parts_llamacpp.py table results/kl_olmoe.json` (78 runs: 13 variants on 6 packs), sha256 `235c1a1239d39c2f`
-(of the 16 lines it prints), from `results/kl_olmoe.json` at sha256 `37bfd15f0238863a`.
+(of the 16 lines it prints), from `results/kl_olmoe.json` at sha256 `feae6764c1ea6aee`. On 14 Dec 2026 the file's `machine` field
+was rewritten to the hardware type and the local paths in its `argv` to `<work>`, for the public repository (#1822); before that
+its sha256 was `37bfd15f0238863a`. The runs are unchanged, and so is the table's sha256.
 
 Per pack: `attn-q8_0` is the lowest of the Q4_K-based variants on all six packs (27 to 46% below `g12`), `out-q4_K` the
 highest of the one-part changes after `pure-q4_K` on all six (`g12+router-q4_0` is higher on four), `g12` below
@@ -169,7 +171,8 @@ Python with gguf-py and torch (transformers 5.x for `router_emul.py`):
 ```
 python parts_llamacpp.py quantize --bin $B --bf16 $M --work <work>
 python parts_llamacpp.py router --work <work> --from bf16=$M g12=<work>/<name>-g12.gguf
-python parts_llamacpp.py kl --bin $B --bf16 $M --work <work> --texts <texts> --ctx 4096 --chunks 4 --out results/kl_olmoe.json
+python parts_llamacpp.py kl --bin $B --bf16 $M --work <work> --texts <texts> --ctx 4096 --chunks 4 --out results/kl_olmoe.json \
+    --machine 'a laptop GPU, 32 GB unified memory'
 python parts_llamacpp.py table results/kl_olmoe.json | shasum -a 256   # 235c1a1239d39c2f... (section 1)
 python parts_llamacpp.py quantize --bin $B --bf16 <stand-in bf16 GGUF> --work <work2>   # -> variants.json, copied to
 #   results/variants_t2_standin.json; the stand-in: make_random_checkpoint.py --d-model 512 --n-layer 8 --n-head 8

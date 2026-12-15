@@ -232,7 +232,7 @@ class TrainEventTests(unittest.TestCase):
             code, err, rows = self.run_trainer("out")
         self.assertIsNone(code)
         self.assertEqual(rows[-1]["step"], 5)
-        self.assertEqual(emit.call_count, 4)              # it tries again every time, so events return with the disk
+        self.assertEqual(emit.call_count, 5)              # it tries again every time, so events return with the disk
         self.assertEqual(err.count("Team 7 event not written"), 1)
 
     def test_an_events_folder_that_cannot_be_written_does_not_stop_training(self):
@@ -260,6 +260,36 @@ class TrainEventTests(unittest.TestCase):
         self.assertIsNone(code)
         self.assertEqual(rows[-1]["step"], 5)
         self.assertIn("V5_EVENTS_DIR is set, but teams/07-infrastructure is not on PYTHONPATH", err)
+
+    # train.exit (#1873, #1871): Team 7's H-24 counts the ones with cause loss_spike, and the goodput metrics need the
+    # last one. Team 7's own trainer sends the same fields (support/simulation/trainer/train.py).
+    def test_a_finished_run_ends_with_one_exit_event(self):
+        code, _, _ = self.run_trainer("out")
+        self.assertIsNone(code)
+        exits = self.events("train.exit")
+        self.assertEqual([(e["step"], e["code"]) for e in exits], [(5, 0)])
+        self.assertNotIn("cause", exits[0])
+
+    def test_a_loss_spike_hold_sends_its_cause_and_h24_counts_it(self):
+        check = train_week2.LossSpikeGuard.check
+
+        def spike_at_step_3(guard, step, loss, regime=None):
+            if step == 3:
+                raise train_week2.LossSpikeError(f"test spike at step {step}")
+            return check(guard, step, loss, regime=regime)
+
+        with patch.object(train_week2.LossSpikeGuard, "check", spike_at_step_3):
+            code, _, _ = self.run_trainer("out", *self.store())
+        self.assertEqual(code, 78)
+        self.assertEqual([(e["step"], e["code"], e["cause"]) for e in self.events("train.exit")],
+                         [(2, 78, "loss_spike")])
+        self.assertEqual(self.compute()["H-24"], 1)
+
+    def test_a_nan_hold_ends_with_the_nonfinite_cause_and_no_h24(self):
+        code, _, _ = self.run_trainer("out", *self.store(), nan_at=2)
+        self.assertEqual(code, 78)
+        self.assertEqual([(e["code"], e["cause"]) for e in self.events("train.exit")], [(78, "nonfinite")])
+        self.assertEqual(self.compute()["H-24"], 0)
 
 
 if __name__ == "__main__":

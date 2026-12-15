@@ -23,14 +23,14 @@ def test_crash_loop_holds_on_the_third_crash(tmp_path, monkeypatch):
     for node in ("gpu-1", "gpu-2", "gpu-3"):          # each requeue lands on another node: the count survives
         monkeypatch.setattr(job_queue, "node_name", lambda n=node: n)
         got.append(job_queue.crash_loop(str(tmp_path / "run")))
-    assert got == [(False, 1), (False, 2), (True, 3)]
+    assert [g[:2] for g in got] == [(False, 1), (False, 2), (True, 3)]
     assert not list(tmp_path.rglob("*.jsonl"))         # one object rewritten whole: no append (S3 has none)
 
 
 def test_crash_ledger_down_retries_and_says_so(tmp_path, monkeypatch):
     monkeypatch.setenv("V5_EVENTS_DIR", str(tmp_path / "ev"))
     monkeypatch.setattr(job_queue, "open_store", lambda url: (_ for _ in ()).throw(OSError("S3 unreachable")))
-    assert job_queue.crash_loop("s3://nowhere/run") == (False, 0)
+    assert job_queue.crash_loop("s3://nowhere/run") == (False, 0, "")
     assert "crash_ledger_unavailable" in "".join(p.read_text() for p in (tmp_path / "ev").glob("*.jsonl"))
 
 
