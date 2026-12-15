@@ -36,10 +36,11 @@ from typing import List, Tuple
 
 PERF_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = PERF_DIR.parents[1]
-DEFAULT_G5_CONFIG = REPO_ROOT / "teams" / "05-architecture" / "configs" / "config_v1.yaml"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # jobs/ is not a package
-from g5_config import load_g5_overrides  # noqa: E402  (one mapping for prof and nsys)
+from g5_config import SIGNED_CONFIG_V1, load_g5_overrides  # noqa: E402  (one mapping for prof and nsys)
+
+DEFAULT_G5_CONFIG = SIGNED_CONFIG_V1   # pinned copy of Team 5's signed config_v1.yaml, sha256 checked on load
 
 
 def _run_bench(cmd: List[str]) -> Tuple[int, str, float]:
