@@ -11,7 +11,9 @@ import torch
 from torch.nn import functional as F
 from .model import MoE
 
-BASE_FORWARD_SHA256 = "d50b8fe9598ec38aa128ffab36118235f9829d7e3002a1470ec478900eefec3c"
+# MoE.forward as reviewed against GrowthMoE.forward below. Updated for #1997 A2: main gained the opt-in
+# dispatch "per_expert" branch; the loop path GrowthMoE copies is unchanged, and the growth runtime refuses per_expert.
+BASE_FORWARD_SHA256 = "8d068b750712045e5a0e2bc9116eb85d12383da24e692bf988057cbfcc196d1f"
 
 
 class GrowthMoE(MoE):
@@ -104,5 +106,7 @@ def enable_growth_runtime(moe):
     if type(moe) is not MoE or "forward" in moe.__dict__:
         raise ValueError("Growth runtime requires the unmodified lab MoE instance; do not compose route-replay overrides")
     _verify_base_forward(MoE.forward)
+    if getattr(moe, "dispatch", "loop") != "loop":
+        raise ValueError(f"Growth runtime copies the loop dispatch only; model.moe.dispatch is {moe.dispatch!r}")
     moe.__class__ = GrowthMoE
     return moe

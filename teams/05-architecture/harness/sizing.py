@@ -68,6 +68,15 @@ def spec(d_model, n_layer, n_head, n_kv_head, ffn_hidden, num_experts=16, num_sh
 
 
 EXPERTS_RUN = "all"     # what week2/model.py's MoE.forward runs per token: "all" routed experts (since #521)
+DISPATCH_RUNS = {"loop": "all", "per_expert": "chosen"}   # week2's model.moe.dispatch -> the experts it runs per token
+
+
+def experts_run(dispatch):
+    """The experts_run count() needs for an arm with this model.moe.dispatch: "loop" (every arm until now) runs every
+    routed expert on every token (#521); "per_expert" runs each expert only on the tokens that chose it (#1997, A2)."""
+    if dispatch not in DISPATCH_RUNS:
+        raise ValueError(f"model.moe.dispatch {dispatch!r}: one of {sorted(DISPATCH_RUNS)}")
+    return DISPATCH_RUNS[dispatch]
 
 
 def count(s, experts_run=EXPERTS_RUN):
