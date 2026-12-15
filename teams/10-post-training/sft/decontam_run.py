@@ -1,15 +1,15 @@
 """Decontamination run for one SFT set (G10).
 
-    python decontam_run.py --set sft-code-codeforces-cots --input out/codeforces-cots.jsonl --out-dir decontam_out
+    python decontam_run.py --set sft-code-codeforces-cots --input out/codeforces-cots.jsonl --out-dir decontam_out --fingerprint-version v2
     python decontam_run.py --set <set-id> --input <files...> --out-dir <outside-git>/v3 --fingerprint-version v3
 
 For one set it does what the instruction asks and what the eval firewall requires:
 
-1. Runs Team 9's `decontam_check.py` on the FULL fingerprint set (no --benchmarks, --tags or --exclude).
+1. Runs Team 9's `decontam_check.py` on the FULL fingerprint set (no --benchmarks, --tags or --exclude),
+   explicitly passing `--fingerprints` to both checker processes.
    The first stderr line of the checker gives the set_sha256 and the scope. A scope other than "full set",
    or a set_sha256 other than the pinned one, is refused. The pin is fingerprints v2 (lab PR #280) unless
-   `--fingerprint-version v3` asks for v3 (lab PR #909): the checker then reads `fingerprints/v3` next to
-   `--tools`, and only the v3 set_sha256 is accepted.
+   `--fingerprint-version v3` asks for v3 (lab PR #909). The chosen folder is passed explicitly to both checkers.
 2. Runs Team 9's `canary_scan.py` on the same files. A canary is a leak, never a pass.
 3. Writes the set without the flagged and canary documents (`<set>.clean.jsonl` or `.parquet`).
    A JSONL file is copied byte for byte, row by row.
@@ -261,8 +261,10 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
     tools = Path(tools).resolve()
     out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+    if fingerprints is None:
+        fingerprints = pinned_folder("v2", tools)
     inputs = [Path(p).resolve() for p in inputs]  # the tools run in their own folder: paths must be absolute
-    fingerprints = str(Path(fingerprints).resolve()) if fingerprints else None
+    fingerprints = str(Path(fingerprints).resolve())
     for need in ("decontam_check.py", "canary_scan.py"):
         if not (tools / need).is_file():
             raise RunError(f"{tools / need} not found: check out Team 9's decontam folder (lab main) "
@@ -284,7 +286,7 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
         ids += read_ids(p, id_field)
     dup = [i for i, c in Counter(ids).items() if c > 1]
 
-    fp_args = ["--fingerprints", fingerprints] if fingerprints else []
+    fp_args = ["--fingerprints", fingerprints]
     common = [*inputs, "--id-field", id_field, "--text-field", text_field]
     # No --benchmarks, --tags or --exclude: only the full set is the formal check.
     rc, out, err = run_tool(tools, "decontam_check.py", [*common, *fp_args])
@@ -504,14 +506,16 @@ def run_set_reuse(set_id, input_path, out_dir, tools=DEFAULT_TOOLS, id_field="id
     tools = Path(tools).resolve()
     out_dir = Path(out_dir).resolve()
     inp = Path(input_path).resolve()
+    if fingerprints is None:
+        fingerprints = pinned_folder("v2", tools)
     clean = out_dir / f"{set_id}.clean.jsonl"
     for need in ("decontam_check.py", "canary_scan.py"):
         if not (tools / need).is_file():
             raise RunError(f"{tools / need} not found")
     if inp.suffix != ".jsonl" or not inp.is_file() or not clean.is_file():
         raise RunError("reuse needs a .jsonl input and the existing <set>.clean.jsonl in --out-dir")
-    fingerprints = str(Path(fingerprints).resolve()) if fingerprints else None
-    fp_args = ["--fingerprints", fingerprints] if fingerprints else []
+    fingerprints = str(Path(fingerprints).resolve())
+    fp_args = ["--fingerprints", fingerprints]
     workers = max(1, workers)
     work = out_dir / f".work-{set_id}"
     try:
@@ -659,7 +663,7 @@ def main(argv=None):
     ap.add_argument("--text-field", default="text")
     ap.add_argument("--fingerprint-version", choices=sorted(PINNED_SETS),
                     help="check against this fingerprint set next to --tools and require its pinned set_sha256 "
-                         "(without it: the checker's default set, with --expect-sha)")
+                         "(without it: explicitly pass the pinned v2 set and its set_sha256)")
     ap.add_argument("--fingerprints", help="TEST ONLY: another fingerprint set folder; use with --expect-sha ''")
     ap.add_argument("--expect-sha", help="expected set_sha256 (default: the v2 pin; '' to skip, test only)")
     ap.add_argument("--no-recheck", action="store_true",
@@ -692,6 +696,8 @@ def main(argv=None):
         if args.fingerprint_version:
             expect_sha = pinned_sha(args.fingerprint_version, args.expect_sha)
             fingerprints = pinned_folder(args.fingerprint_version, args.tools)
+        elif fingerprints is None:
+            fingerprints = pinned_folder("v2", args.tools)
         if args.reuse_clean:
             if len(args.input) != 1:
                 ap.error("--reuse-clean takes one input file")

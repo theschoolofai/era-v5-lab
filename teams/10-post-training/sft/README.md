@@ -109,7 +109,7 @@ Conversion metrics unavailable from the original driver stay `null`, rather than
 ## Decontaminate a set
 
 ```bash
-python teams/10-post-training/sft/decontam_run.py --set sft-code-codeforces-cots --input out/codeforces.jsonl --out-dir decontam_out
+python teams/10-post-training/sft/decontam_run.py --set sft-code-codeforces-cots --input out/codeforces.jsonl --out-dir decontam_out --fingerprint-version v2
 python teams/10-post-training/sft/decontam_report.py --records decontam_out --out decontam_out/decontam_report.md
 ```
 

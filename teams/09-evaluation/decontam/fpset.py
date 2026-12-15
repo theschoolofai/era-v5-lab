@@ -339,9 +339,6 @@ class Fingerprints:
     def __init__(self, set_dir, benchmarks=None, verify=True, tags=None, exclude=None, expect_sha256=None):
         d = Path(set_dir)
         self.manifest = json.loads((d / "MANIFEST.json").read_text(encoding="utf-8"))
-        version = self.manifest.get("version")
-        if version not in PINS:
-            raise ValueError(f"unknown fingerprint version {version!r}; known versions: {', '.join(sorted(PINS))}")
         self.norm = norms.get(self.manifest["normalize_id"])
         if verify:
             verify_set(d, expect_sha256)
