@@ -44,6 +44,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
+HERE = Path(__file__).resolve().parent
 TEAMS = Path(__file__).resolve().parents[2]
 DEFAULT_TOOLS = Path(os.environ.get("G10_DECONTAM_TOOLS", TEAMS / "09-evaluation" / "decontam"))
 PINNED_SET_SHA256 = "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a"  # fingerprints v2, lab PR #280
@@ -208,6 +209,44 @@ def write_rows(paths, out_path, id_field, keep):
     return n
 
 
+def clean_rows(path, id_field, text_field):
+    """(id, text) of every row of a clean .jsonl or .parquet file, in file order."""
+    path = Path(path)
+    if path.suffix == ".parquet":
+        import pyarrow.parquet as pq
+        for batch in pq.ParquetFile(path).iter_batches(columns=[id_field, text_field]):
+            yield from zip(batch.column(id_field).to_pylist(), batch.column(text_field).to_pylist())
+        return
+    with open(path, "rb") as src:
+        for line in src:
+            if line.strip():
+                row = json.loads(line)
+                yield row[id_field], row.get(text_field)
+
+
+def write_prompt_keys(clean_files, out_path, id_field, text_field):
+    """One line per clean row, before the clean file can be deleted: `{"id": ..., "key": "<16 hex>"}` for a row that
+    `prompt_dedup` checks (one user turn, no tool list; the key is its 64-bit prompt key), or `{"id": ..., "skip": reason}`
+    for a row it does not check. The same rule as `prompt_dedup.checked_prompt`, so `prompt_dedup.py run --keys` gives the
+    result it would give on the rows. No text is written. Returns the number of lines."""
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import prompt_dedup
+    n = 0
+    with open(out_path, "w", encoding="utf-8") as out:
+        for path in clean_files:
+            for row_id, text in clean_rows(path, id_field, text_field):
+                prompt, reason = prompt_dedup.checked_prompt(text)
+                entry = {"id": str(row_id)}
+                if reason is None:
+                    entry["key"] = f"{prompt_dedup.prompt_key(prompt):016x}"
+                else:
+                    entry["skip"] = reason
+                out.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                n += 1
+    return n
+
+
 def tool_info(tools):
     """sha256 of each Team 9 script that took part, and the git commit of the folder when it is a checkout."""
     info = {"files": {n: sha256_file(Path(tools) / n) for n in TOOL_FILES if (Path(tools) / n).is_file()}}
@@ -246,14 +285,18 @@ def pinned_folder(version, tools):
 
 
 def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_field="text",
-            fingerprints=None, expect_sha=PINNED_SET_SHA256, recheck=True, drop_clean=False, gate="min-hits", keep_below_docs=False):
+            fingerprints=None, expect_sha=PINNED_SET_SHA256, recheck=True, drop_clean=False, gate="min-hits", keep_below_docs=False, keep_prompt_keys=False):
     """Run, filter and reconcile one set. Returns the record (also written to <set>.record.json).
 
     gate "min-hits" removes every document the checker flags (its --min-hits 1); gate "coverage" removes those at
     max_coverage >= COVERAGE_GATE plus every canary hit, and writes the rest of the flagged ones to
     <set>.below_gate.jsonl (TSAI's guard). keep_below_docs (gate coverage only) also copies the full rows of the
     below-gate documents to <set>.below_gate_docs.jsonl before the input can be deleted, so the guard reading can
-    show their text; that file holds document text and stays outside Git."""
+    show their text; that file holds document text and stays outside Git.
+
+    keep_prompt_keys writes <set>.prompt_keys.jsonl (the id and the 64-bit prompt key of every clean row, see
+    `write_prompt_keys`) before drop_clean can delete the clean rows, so the cross-set prompt dedup can run without them.
+    It holds ids and hashes, no text."""
     if gate not in GATES:
         raise RunError(f"unknown gate {gate!r}")
     if keep_below_docs and gate != "coverage":
@@ -312,6 +355,10 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
     remove = gate_ids | canary_ids
     kept = sum(write_clean(p, c, id_field, remove) for p, c in zip(inputs, clean_files))
     docs_file, docs_rows = None, 0
+    keys_file, keys_rows = None, 0
+    if keep_prompt_keys:
+        keys_file = out_dir / f"{set_id}.prompt_keys.jsonl"
+        keys_rows = write_prompt_keys(clean_files, keys_file, id_field, text_field)
     if keep_below_docs:
         docs_file = out_dir / f"{set_id}.below_gate_docs.jsonl"
         docs_rows = write_rows(inputs, docs_file, id_field, {b["doc_id"] for b in below})
@@ -327,6 +374,8 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
     }
     if keep_below_docs:
         checks["below_gate_docs_complete"] = docs_rows == len(below)
+    if keep_prompt_keys:
+        checks["prompt_keys_complete"] = keys_rows == kept
     recheck_res = None
     if recheck:
         rc2, out2, err2 = run_tool(tools, "decontam_check.py",
@@ -372,6 +421,8 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
         below_file = out_dir / f"{set_id}.below_gate.jsonl"
         below_file.write_text("".join(json.dumps(b, ensure_ascii=False) + "\n" for b in below), encoding="utf-8")
         record["below_gate_file"] = {"name": below_file.name, "rows": len(below), "sha256": sha256_file(below_file)}
+    if keys_file:
+        record["prompt_keys_file"] = {"name": keys_file.name, "rows": keys_rows, "sha256": sha256_file(keys_file)}
     if docs_file:
         record["below_gate_docs_file"] = {"name": docs_file.name, "rows": docs_rows, "sha256": sha256_file(docs_file)}
     (out_dir / f"{set_id}.record.json").write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n",
@@ -642,6 +693,11 @@ def merge_records(set_id, shard_records, extra_checks=None, out_dir=None):
         merged.update({"gate": "coverage", "gate_threshold": rec["gate_threshold"],
                        "rows_gate_flagged": sum(r["rows_gate_flagged"] for r in recs),
                        "rows_below_gate": sum(r["rows_below_gate"] for r in recs)})
+    keyed = {"prompt_keys_file" in r for r in recs}
+    if len(keyed) != 1:
+        raise RunError("some parts have a prompt-key file and some do not: run them all with --keep-prompt-keys")
+    if keyed == {True}:
+        merged["prompt_keys_rows"] = sum(r["prompt_keys_file"]["rows"] for r in recs)
     if out_dir:
         Path(out_dir).mkdir(parents=True, exist_ok=True)
         (Path(out_dir) / f"{set_id}.record.json").write_text(
@@ -673,6 +729,9 @@ def main(argv=None):
     ap.add_argument("--keep-below-gate-docs", action="store_true",
                     help="with --gate coverage: keep the full rows of the below-gate documents (<set>.below_gate_docs.jsonl, "
                          "contains text, outside Git) for the guard reading")
+    ap.add_argument("--keep-prompt-keys", action="store_true",
+                    help="write <set>.prompt_keys.jsonl (the id and 64-bit prompt key of every clean row; no text) before "
+                         "--drop-clean deletes the clean rows; prompt_dedup.py run --keys reads it")
     ap.add_argument("--gate", choices=GATES, default="min-hits",
                     help="coverage: remove at max_coverage >= 0.10 plus canary hits (TSAI on #1148; required for v32)")
     args = ap.parse_args(argv)
@@ -684,6 +743,8 @@ def main(argv=None):
         ap.error("the v3.2 rerun uses --gate coverage (TSAI ruling on #1148, 3 Dec)")
     if args.keep_below_gate_docs and args.gate != "coverage":
         ap.error("--keep-below-gate-docs needs --gate coverage")
+    if args.reuse_clean and args.keep_prompt_keys:
+        ap.error("--keep-prompt-keys is not available with --reuse-clean")
     if args.reuse_clean and args.gate == "coverage":
         ap.error("--reuse-clean assumes every removed row is a checker hit; run the coverage gate from the start")
     try:
@@ -700,7 +761,7 @@ def main(argv=None):
         else:
             rec = run_set(args.set_id, args.input, args.out_dir, args.tools, args.id_field, args.text_field,
                           fingerprints, expect_sha, not args.no_recheck, args.drop_clean, args.gate,
-                          args.keep_below_gate_docs)
+                          args.keep_below_gate_docs, args.keep_prompt_keys)
     except (RunError, OSError, json.JSONDecodeError) as e:
         print(f"{args.set_id}: {e}", file=sys.stderr)
         return 2

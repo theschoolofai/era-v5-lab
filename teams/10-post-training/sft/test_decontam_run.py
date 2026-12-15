@@ -762,3 +762,114 @@ def test_parts_with_different_gates_or_thresholds_are_not_merged(tmp_path, toy_s
         run.merge_records("toy", [a, dict(b, gate_threshold=0.2)])
     with pytest.raises(run.RunError, match="different gates"):
         run.merge_records("toy", [a, part("c", 3)])
+
+
+# ---- prompt keys kept before --drop-clean (G10-C, option B on #2007)
+
+def chat(user, system="You are helpful.", extra_turn=False):
+    t = f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{user}<|im_end|>\n<|im_start|>assistant\nOk.<|im_end|>"
+    if extra_turn:
+        t += "\n<|im_start|>user\nAgain.<|im_end|>\n<|im_start|>assistant\nOk.<|im_end|>"
+    return t
+
+
+KEY_ROWS = [("k/0", chat("What is the capital of Kerala?")),
+            ("k/1", chat("Sum the list.", system="Use the tool.\nTools:\n[1]")),
+            ("k/2", chat("Hello there.", extra_turn=True)),
+            ("k/3", chat("Solve: " + COPY)),                      # removed by the checker: no key line
+            ("k/4", chat("What is the capital of Kerala?  "))]    # same prompt as k/0 after whitespace collapse
+
+
+def test_prompt_keys_are_written_before_the_clean_rows_are_deleted(tmp_path, toy_set):
+    import prompt_dedup as pd
+    src = write_rows(tmp_path / "k.jsonl", KEY_ROWS)
+    rec = run.run_set("k", [src], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, drop_clean=True, keep_prompt_keys=True)
+    assert rec["ok"] and rec["clean_files_deleted"] and not (tmp_path / "out" / "k.clean.jsonl").exists()
+    keys_path = tmp_path / "out" / "k.prompt_keys.jsonl"
+    lines = [json.loads(x) for x in keys_path.read_text(encoding="utf-8").splitlines()]
+    assert [x["id"] for x in lines] == ["k/0", "k/1", "k/2", "k/4"] and rec["rows_kept"] == 4   # one line per clean row, in order
+    want = f"{pd.prompt_key('What is the capital of Kerala?'):016x}"
+    assert lines[0] == {"id": "k/0", "key": want} and lines[3] == {"id": "k/4", "key": want}
+    assert lines[1] == {"id": "k/1", "skip": "tool_list"} and lines[2] == {"id": "k/2", "skip": "multi_user_turn"}
+    assert rec["checks"]["prompt_keys_complete"] and rec["prompt_keys_file"] == {
+        "name": "k.prompt_keys.jsonl", "rows": 4, "sha256": run.sha256_file(keys_path)}
+    assert "capital" not in keys_path.read_text(encoding="utf-8")                                     # no text
+
+
+def test_prompt_keys_are_off_unless_asked_for(tmp_path, toy_set):
+    src = write_rows(tmp_path / "n.jsonl", KEY_ROWS[:2])
+    rec = run.run_set("n", [src], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, drop_clean=True)
+    assert "prompt_keys_file" not in rec and "prompt_keys_complete" not in rec["checks"]
+    assert not (tmp_path / "out" / "n.prompt_keys.jsonl").exists()
+
+
+def test_prompt_keys_from_a_parquet_input(tmp_path, toy_set):
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.parquet as pq
+    import prompt_dedup as pd
+    path = tmp_path / "q.parquet"
+    pq.write_table(pa.table({"id": [i for i, _ in KEY_ROWS], "text": [t for _, t in KEY_ROWS]}), path)
+    rec = run.run_set("q", [path], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, drop_clean=True, keep_prompt_keys=True)
+    lines = [json.loads(x) for x in (tmp_path / "out" / "q.prompt_keys.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert rec["ok"] and [x["id"] for x in lines] == ["k/0", "k/1", "k/2", "k/4"]
+    assert lines[0]["key"] == f"{pd.prompt_key('What is the capital of Kerala?'):016x}"
+
+
+def test_prompt_dedup_on_the_key_files_equals_prompt_dedup_on_the_rows(tmp_path, toy_set):
+    import prompt_dedup as pd
+    a_rows = [("a/0", chat("Shared question one?")), ("a/1", chat("Only in a?")), ("a/2", chat("Tooled.", system="x\nTools:\n[]")),
+              ("a/3", chat("Solve: " + COPY))]
+    b_rows = [("b/0", chat("Shared question one?")), ("b/1", chat("Only in b?")), ("b/2", chat("Hi.", extra_turn=True)),
+              ("b/3", chat("Shared  question one?"))]
+    for name, rows in (("a", a_rows), ("b", b_rows)):
+        src = write_rows(tmp_path / f"{name}.jsonl", rows)
+        run.run_set(name, [src], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, keep_prompt_keys=True)
+    out = tmp_path / "out"
+    from_rows = pd.run([("a", out / "a.clean.jsonl"), ("b", out / "b.clean.jsonl")], tmp_path / "r")
+    from_keys = pd.run([("a", out / "a.prompt_keys.jsonl"), ("b", out / "b.prompt_keys.jsonl")], tmp_path / "k", from_keys=True)
+    assert from_keys["input_kind"] == "prompt_keys" and from_rows["input_kind"] == "rows"
+    for k in ("totals", "shared_prompt_pairs"):
+        assert from_keys[k] == from_rows[k]
+    assert [{x: s[x] for x in s if x not in ("input_files",)} for s in from_keys["sets"]] and from_keys["totals"]["rows_dropped"] == 2
+    assert (tmp_path / "k" / "b.prompt_dup_ids.txt").read_text() == (tmp_path / "r" / "b.prompt_dup_ids.txt").read_text() == "b/0\nb/3\n"
+
+
+def test_the_pipeline_joins_the_prompt_key_files_and_refuses_parts_without_them(tmp_path, toy_set):
+    import decontam_pipeline as dp
+    parts, tasks = [], []
+    out = tmp_path / "shards"
+    out.mkdir()
+    for i in range(2):
+        src = write_rows(tmp_path / f"p{i}.jsonl", [(f"s/{i}0", chat(f"Question {i}?")), (f"s/{i}1", chat("Hi.", extra_turn=True))])
+        parts.append(run.run_set(f"toy.p{i}", [src], out, TOOLS, fingerprints=str(toy_set), expect_sha=None, drop_clean=True, keep_prompt_keys=True))
+        tasks.append({"id": f"toy.p{i}"})
+    merged = run.merge_records("toy", parts)
+    assert merged["prompt_keys_rows"] == 4
+    pl = dp.Pipeline.__new__(dp.Pipeline)
+    pl.records = tmp_path / "records"
+    pl.records.mkdir()
+    pl.record_path = lambda t: out / f"{t['id']}.record.json"
+    pl.merge_prompt_keys("toy", tasks, parts, merged)
+    joined = [json.loads(x)["id"] for x in (pl.records / "toy.prompt_keys.jsonl").read_text().splitlines()]
+    assert joined == ["s/00", "s/01", "s/10", "s/11"] and merged["prompt_keys_file"]["rows"] == 4
+    (out / "toy.p0.prompt_keys.jsonl").write_text("tampered\n")           # a part file that changed is refused
+    with pytest.raises(run.RunError):
+        pl.merge_prompt_keys("toy", tasks, parts, merged)
+    plain = write_rows(tmp_path / "p2.jsonl", [("s/20", chat("Question 2?"))])
+    bare = run.run_set("toy.p2", [plain], out, TOOLS, fingerprints=str(toy_set), expect_sha=None, drop_clean=True)
+    with pytest.raises(run.RunError, match="prompt-key file"):
+        run.merge_records("toy", [parts[0], bare])
+
+
+def test_prompt_keys_are_refused_with_reuse_clean(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        run.main(["--set", "x", "--input", str(tmp_path / "x.jsonl"), "--out-dir", str(tmp_path / "o"), "--reuse-clean", "--keep-prompt-keys"])
+    assert "--keep-prompt-keys is not available with --reuse-clean" in capsys.readouterr().err
+
+
+def test_a_prompt_key_file_with_the_wrong_row_count_fails_the_record(tmp_path, toy_set, monkeypatch):
+    real = run.write_prompt_keys
+    monkeypatch.setattr(run, "write_prompt_keys", lambda *a, **k: real(*a, **k) + 1)
+    src = write_rows(tmp_path / "w.jsonl", KEY_ROWS[:2])
+    rec = run.run_set("w", [src], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, keep_prompt_keys=True)
+    assert rec["checks"]["prompt_keys_complete"] is False and not rec["ok"]

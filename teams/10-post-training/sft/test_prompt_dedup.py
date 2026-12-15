@@ -268,3 +268,23 @@ def test_an_unfinished_part_given_as_a_file_is_refused(tmp_path):
     write(part, [row("a", 0, words(30))])
     with pytest.raises(SystemExit, match="unfinished"):
         pd.input_files(part)
+
+
+def test_keys_mode_reads_key_files_and_refuses_anything_else(tmp_path):
+    a = tmp_path / "a.prompt_keys.jsonl"
+    b = tmp_path / "b.prompt_keys.jsonl"
+    k = f"{pd.prompt_key('q one'):016x}"
+    a.write_text(json.dumps({"id": "a/0", "key": k}) + "\n" + json.dumps({"id": "a/1", "skip": "tool_list"}) + "\n", encoding="utf-8")
+    b.write_text(json.dumps({"id": "b/0", "key": k}) + "\n" + json.dumps({"id": "b/1", "skip": "multi_user_turn"}) + "\n", encoding="utf-8")
+    rep = pd.run([("a", a), ("b", b)], tmp_path / "out", from_keys=True)
+    assert rep["totals"]["rows_dropped"] == 1 and (tmp_path / "out" / "b.prompt_dup_ids.txt").read_text() == "b/0\n"
+    assert rep["totals"]["rows_not_checked_by_reason"] == {"no_user_turn": 0, "multi_user_turn": 1, "tool_list": 1}
+    rows = tmp_path / "rows.jsonl"
+    rows.write_text(json.dumps({"id": "r/0", "text": "plain"}) + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="neither a key nor a known skip reason"):
+        pd.run([("r", rows)], tmp_path / "o2", from_keys=True)
+    bad = tmp_path / "bad.prompt_keys.jsonl"
+    for line, why in ((json.dumps({"id": "x", "key": "zz"}), "not hexadecimal"), (json.dumps({"id": "x", "key": "1" + "0" * 16}), "does not fit")):
+        bad.write_text(line + "\n", encoding="utf-8")
+        with pytest.raises(SystemExit, match=why):
+            pd.run([("bad", bad)], tmp_path / "o3", from_keys=True)

@@ -27,6 +27,11 @@ What is NOT dropped
     response to a prompt is useful SFT data). They are counted as `rows_in_set_repeats`, as information only.
   * Anything inside a set: this is a cross-set tool.
 
+Without the rows (`--keys`): the v3.2 run deletes the clean rows after each part (`--drop-clean`). `decontam_run.py
+--keep-prompt-keys` (on by default in `decontam_pipeline.py`) writes `<set>.prompt_keys.jsonl` first: one line per clean row,
+`{"id", "key"}` for a checked row or `{"id", "skip": reason}` for one that is not, by the same rule as `checked_prompt`. Give
+those files instead of rows and add `--keys`; the drop lists and counts are the ones the rows would give.
+
 The report holds counts, hashes and file digests only, never prompt text. A 64-bit key is used (the first 16 hex
 digits of the family sha256); the report states the expected number of accidental collisions for the run.
 
@@ -139,14 +144,31 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def scan_set(files: list[Path]) -> tuple[np.ndarray, np.ndarray]:
+def scan_set(files: list[Path], from_keys: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """(keys, status) with one entry per row, in file order. status 0: checked (the key is meaningful); otherwise
-    1 + the index of the reason in NOT_CHECKED_REASONS."""
+    1 + the index of the reason in NOT_CHECKED_REASONS. With `from_keys` the files are prompt-key files written by
+    `decontam_run.py --keep-prompt-keys` (`{"id", "key"}` or `{"id", "skip"}` per row) and no text is read."""
     keys = array("Q")
     status = bytearray()
     for path in files:
         for line in _lines(path):
             row = _row(line, path)
+            if from_keys:
+                if "key" in row:
+                    try:
+                        value = int(row["key"], 16)
+                    except (TypeError, ValueError):
+                        raise SystemExit(f"{path}: a row has a key that is not hexadecimal")
+                    if not 0 <= value < 1 << KEY_BITS:
+                        raise SystemExit(f"{path}: a key does not fit in {KEY_BITS} bits")
+                    keys.append(value)
+                    status.append(0)
+                elif row.get("skip") in NOT_CHECKED_REASONS:
+                    keys.append(0)
+                    status.append(1 + NOT_CHECKED_REASONS.index(row["skip"]))
+                else:
+                    raise SystemExit(f"{path}: a row has neither a key nor a known skip reason; is this a prompt-key file?")
+                continue
             prompt, reason = checked_prompt(row.get("text"))
             if reason is not None:
                 keys.append(0)
@@ -217,14 +239,14 @@ def write_drop_ids(files: list[Path], mask: np.ndarray, out_path: Path) -> tuple
     return written, digest.hexdigest()
 
 
-def run(sets: list[tuple[str, Path]], out_dir: Path) -> dict:
+def run(sets: list[tuple[str, Path]], out_dir: Path, from_keys: bool = False) -> dict:
     names = [n for n, _ in sets]
     if len(set(names)) != len(names):
         raise SystemExit("set names must be unique")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     files = {name: input_files(path) for name, path in sets}
-    scanned = [(name, *scan_set(files[name])) for name in names]
+    scanned = [(name, *scan_set(files[name], from_keys)) for name in names]
     masks, stats, pairs = plan(scanned)
     total_unique = sum(s["unique_prompts"] for s in stats)
     for name, mask, stat in zip(names, masks, stats):
@@ -239,6 +261,7 @@ def run(sets: list[tuple[str, Path]], out_dir: Path) -> dict:
         "report_version": REPORT_VERSION,
         "rule": "rows with one user turn and no tool list in the system turn; that user turn; source_index.family_sha256 (NFC, whitespace collapsed); 64-bit key; first set listed owns a prompt",
         "key_bits": KEY_BITS,
+        "input_kind": "prompt_keys" if from_keys else "rows",
         "expected_accidental_key_collisions": (total_unique ** 2) / 2.0 ** (KEY_BITS + 1),
         "source_index_sha256": sha256_file(HERE / "source_index.py"),
         "set_order": names,
@@ -257,6 +280,8 @@ def main(argv=None) -> int:
     p = sub.add_parser("run", help="find cross-set duplicate prompts and write the ids to drop")
     p.add_argument("--set", action="append", required=True, metavar="NAME=PATH",
                    help="a set and its rows (a .jsonl or .jsonl.gz file, or a folder of them); repeat in priority order")
+    p.add_argument("--keys", action="store_true",
+                   help="the --set files are prompt-key files (<set>.prompt_keys.jsonl from decontam_run.py --keep-prompt-keys), not rows")
     p.add_argument("--out-dir", required=True)
     args = parser.parse_args(argv)
     sets = []
@@ -265,7 +290,7 @@ def main(argv=None) -> int:
         if not sep or not name or not path:
             parser.error(f"--set needs NAME=PATH, got {item!r}")
         sets.append((name, Path(path)))
-    report = run(sets, Path(args.out_dir))
+    report = run(sets, Path(args.out_dir), args.keys)
     t = report["totals"]
     print(f"rows {t['rows']}, dropped {t['rows_dropped']}, kept {t['rows_kept']}, not checked {t['rows_not_checked']} {t['rows_not_checked_by_reason']}, "
           f"in-set repeats kept {t['rows_in_set_repeats']}")
