@@ -87,10 +87,14 @@ class EvalHeadChunkTests(unittest.TestCase):
 
 
 class TrainerPassesItsHeadChunkTests(unittest.TestCase):
-    def test_the_trainer_evaluates_with_run_head_chunk(self):
+    def smoke(self, head_chunk):
+        """One smoke step of train_week2.main; returns the head_chunk values evaluate was called with."""
         cfg, byte_rows, _ = fixture()
         cfg["model"]["ke_max_pos"] = byte_rows.shape[1]
-        cfg["run"]["head_chunk"] = 7
+        if head_chunk is None:
+            cfg["run"].pop("head_chunk", None)   # the default path: no config on main sets run.head_chunk
+        else:
+            cfg["run"]["head_chunk"] = head_chunk
         artifacts = SimpleNamespace(
             bytes=byte_rows, lengths=np.ones(len(byte_rows), dtype=np.int16), pos_dim=byte_rows.shape[1],
             bos_id=0, pad_id=1, normalize_input=False,
@@ -120,7 +124,15 @@ class TrainerPassesItsHeadChunkTests(unittest.TestCase):
             ):
                 train_week2.main()
         self.assertTrue(seen, "evaluate was not called")
-        self.assertEqual(set(seen), {7})
+        return seen
+
+    def test_the_trainer_evaluates_with_run_head_chunk(self):
+        self.assertEqual(set(self.smoke(7)), {7})
+
+    def test_without_run_head_chunk_the_trainer_keeps_the_module_default(self):
+        """head_chunk_size gives 0 when run.head_chunk is unset (no chunking in training); evaluate must then get
+        None, not 0, which it refuses (Team 5's review of #2045)."""
+        self.assertEqual(set(self.smoke(None)), {None})
 
 
 if __name__ == "__main__":
