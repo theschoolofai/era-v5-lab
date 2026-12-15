@@ -20,6 +20,9 @@ DeepSpeed runs the same steps through `ckpt/ds_ckpt.py` (`DSCheckpointer`), with
 **A. Start of every attempt: claim and restore** (`Checkpointer.restore`)
 
 ```text
+0. before the claim   pins (check_pins), then the environment of the commit latest.json names
+                      (_refuse_env_before_claim)                                 ✗ → stop, exit 78; nothing claimed, so
+                                                                                     the attempt that owns the run goes on
 1. claim()            write latest.json with epoch+1, only if nobody changed it since we read it
                       → from now on an older copy of this run cannot commit (fencing)
 2. candidates()       latest.json first, then commits.jsonl newest → oldest (never "list folders")
