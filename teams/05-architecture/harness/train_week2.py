@@ -1415,6 +1415,7 @@ def main():
         checkpoint_deadline = (
             checkpoint_clock() + args.checkpoint_interval_s if checkpointer is not None else None
         )
+        interval_deferred = False   # an interval save put off behind a running upload (#2049); noted once per wait
         # T4 test 1 (#893): None = off (no z computed); 0.0 = log mean z only (the control); > 0 = add the z-loss.
         z_weight = cfg["run"].get("z_loss_weight")
         if z_weight is not None and model.mtp_head is not None:
@@ -1680,8 +1681,16 @@ def main():
                 break
             spiking = spike_guard is not None and spike_guard.run > 0   # #1873: never save in the middle of a spike
             if checkpoint_deadline is not None and step < steps and not spiking and checkpoint_clock() >= checkpoint_deadline:
-                save_committed("interval")
-                checkpoint_deadline = checkpoint_clock() + args.checkpoint_interval_s
+                # #2049: save() waits for the previous upload (its commit re-reads every object at verify_mode full)
+                # while the step watchdog is armed, so a commit slower than the interval became a "hang". Put the save
+                # off while that upload runs, and keep the deadline: the save happens at the first step after it ends.
+                in_flight = getattr(checkpointer, "upload_in_flight", None)
+                if in_flight is not None and in_flight(step, note=not interval_deferred):
+                    interval_deferred = True
+                else:
+                    interval_deferred = False
+                    save_committed("interval")
+                    checkpoint_deadline = checkpoint_clock() + args.checkpoint_interval_s
         if watchdog is not None:
             watchdog.disarm()
         if study is not None and not args.prepare_only:

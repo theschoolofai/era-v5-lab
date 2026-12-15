@@ -924,6 +924,18 @@ class Checkpointer:
             if local_rank() == 0:
                 self._local_retention()
 
+    def upload_in_flight(self, step: int, note: bool = True) -> bool:
+        """True on every rank when a rank's previous upload is still running and has not been given up (#2049).
+        save() would wait for it (backpressure) inside a caller's time budget, such as Team 05's step watchdog, and a
+        full-verify commit of a large checkpoint can take longer than that budget; the caller can put the interval
+        save off instead and save once the upload has ended. With `note`, rank 0 emits checkpoint.backpressure
+        (deferred=True, so CK-10 still counts an interval shorter than the upload). Collective: all ranks call it."""
+        busy = self._thread is not None and self._thread.is_alive() and not self._abandon.is_set()
+        busy = not all_true(not busy)
+        if busy and note and rank() == 0:
+            emit("checkpoint.backpressure", step=step, waited_s=0.0, deferred=True)
+        return busy
+
     def _join_upload(self) -> bool:
         """Join the newest upload until it ends, or until one of its store calls has not returned for
         upload_timeout_s (#1935). Then give it up: set its fence, so it can no longer move latest.json, and report it
