@@ -4,19 +4,21 @@
 `sft/bench/train.py --pack` already packs rows (`pack_bins`, `collate_packed`). Two limits show up at the mix's scale:
 
   * `pack_bins` looks through every open bin for every row, so its time grows with rows x bins. Measured on random
-    lengths of 50 to 2,000 tokens into 32,768-token bins: 20,000 rows 0.2 s, 50,000 rows 1.1 s, 100,000 rows 4.3 s.
+    lengths of 50 to 2,000 tokens into 32,768-token bins: 20,000 rows 0.2 s, 50,000 rows 1.1 s, 100,000 rows 4.6 s (the README has the script).
     The SFT mix has about 14.5 million rows.
   * `collate_packed` builds the attention mask as a dense (B, 1, T, T) boolean tensor. At T = 32,768 that tensor alone is
     1,024 MiB (measured: the process peaks at 3.4 GB for one sequence, of which about 0.25 GB is Python and torch), 256 MiB at 16,384.
 
-This module has the same packing without either limit:
+This module has the same packing without the first limit, and a layout that needs no mask matrix for the second (see the note below the list):
 
     plan_packs(lengths, capacity)   first-fit decreasing, same bins as `pack_bins`, found with a segment tree (O(n log bins))
     layout(rows, capacity)          one pack as arrays: input_ids, loss_mask, doc_ids, pos_ids, cu_seqlens
     shifted_labels(lay)             next-token labels of a layout: a document's last token never predicts the next document
     pack_stats / padded_positions   fill of the packs, and the positions the unpacked length-sorted batches of `bench` need
 
-A layout carries no mask matrix. `doc_ids` (1, 2, ... per document, 0 on padding) and `pos_ids` (0 at each document start)
+A layout carries no mask matrix, but the 1,024 MiB at T = 32,768 only goes away if the attention reads `cu_seqlens` (a variable-length
+kernel). Team 6's `models.gpt.document_mask` builds a dense (B, 1, T, T) mask again from `doc_ids` (`_document_allow`), so through that
+path the memory is the same as with `collate_packed`; that path only gets the faster packing. `doc_ids` (1, 2, ... per document, 0 on padding) and `pos_ids` (0 at each document start)
 are the format of Team 6's `models.gpt.document_mask` (perfkit/packing.py); `cu_seqlens` and `max_seqlen` are what a
 variable-length attention kernel reads. Which of the three a trainer uses is that trainer's choice: the G5 model in
 `capstone/sft_g5.py` takes no mask at all today (right padding only), so SFT packing there needs the attention change that Team 5's
@@ -24,12 +26,13 @@ variable-length attention kernel reads. Which of the three a trainer uses is tha
 
     python pack_layout.py stats --lengths rows.jsonl [--capacity 32768] [--micro-tokens 32768]
 
-`--lengths` is a .jsonl file whose rows carry `n_tokens` or `input_ids`, or a text file with one integer per line.
+`--lengths` is a .jsonl file whose rows (or .jsonl.gz) carry `n_tokens`, `tokens` or `input_ids`, or a text file with one integer per line.
 """
 
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import sys
 from pathlib import Path
@@ -116,7 +119,9 @@ def layout(rows: Sequence[dict], capacity: int, pad_id: int = 0) -> dict:
     loss_mask   the rows' own masks; 0 on the first token of every document (nothing in the pack precedes it) and on padding
     doc_ids     1, 2, ... per document in order, 0 on padding
     pos_ids     0 at the start of every document, counting up inside it; 0 on padding
-    cu_seqlens  int32, [0, end of document 1, ..., end of the last document]
+    cu_seqlens  int32, [0, end of document 1, ..., end of the last document]. It stops at `tokens`: the arrays have length
+                `capacity`, so a variable-length kernel reads `input_ids[:tokens]` (and the other arrays cut the same way); the
+                padding after `tokens` is not a segment.
     """
     ids = np.full(capacity, pad_id, dtype=np.int64)
     mask = np.zeros(capacity, dtype=np.uint8)
@@ -191,22 +196,27 @@ def pack_stats(lengths: Sequence[int], packs: list[list[int]], capacity: int, mi
 
 
 def read_lengths(path: Path) -> list[int]:
+    """.jsonl or .jsonl.gz rows with `n_tokens`, `tokens` (the pack-build row of `sft_v1_lengths.py`) or `input_ids`; else one integer per line."""
     out: list[int] = []
-    with open(path, encoding="utf-8") as handle:
+    gz = path.suffix == ".gz"
+    jsonl = path.suffix == ".jsonl" or (gz and Path(path.stem).suffix == ".jsonl")
+    with (gzip.open(path, "rt", encoding="utf-8") if gz else open(path, encoding="utf-8")) as handle:
         for line in handle:
             line = line.strip()
             if not line:
                 continue
-            if path.suffix == ".jsonl":
+            if jsonl:
                 row = json.loads(line)
                 if not isinstance(row, dict):
                     raise SystemExit(f"{path}: a line is JSON but not a row object")
                 if "n_tokens" in row:
                     out.append(int(row["n_tokens"]))
+                elif "tokens" in row:
+                    out.append(int(row["tokens"]))
                 elif "input_ids" in row:
                     out.append(len(row["input_ids"]))
                 else:
-                    raise SystemExit(f"{path}: a row has neither n_tokens nor input_ids")
+                    raise SystemExit(f"{path}: a row has none of n_tokens, tokens or input_ids")
             else:
                 out.append(int(line))
     return out
@@ -216,7 +226,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("stats", help="pack the lengths and print the fill")
-    p.add_argument("--lengths", required=True, help=".jsonl with n_tokens or input_ids per row, or a text file with one length per line")
+    p.add_argument("--lengths", required=True, help=".jsonl or .jsonl.gz with n_tokens, tokens or input_ids per row, or a text file with one length per line")
     p.add_argument("--capacity", type=int, default=32768)
     p.add_argument("--micro-tokens", type=int, default=None, help="also count the positions of the unpacked, length-sorted batches at this budget")
     args = parser.parse_args(argv)
