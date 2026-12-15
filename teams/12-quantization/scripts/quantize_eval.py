@@ -599,6 +599,12 @@ def main():
         ckpt_sha = file_sha256(weights)
         base = args.name or (weights.parent.name if weights.name in ('checkpoint.pt', 'model.safetensors') else weights.stem)
         name, model, revision = run_name(base, ckpt_sha, args.target), base, ckpt_sha
+        # A local HF conversion consumes config.json as well as the weights. Keep
+        # generations separate when only the config changes; old weights-only
+        # caches remain untouched and cannot be adopted under this name.
+        config = Path(args.checkpoint).expanduser() / 'config.json'
+        if config.is_file():
+            name += '-cfg-' + file_sha256(config)
     else:
         name, model, revision = args.model.split('/')[-1], args.model, args.revision
     cache = None
