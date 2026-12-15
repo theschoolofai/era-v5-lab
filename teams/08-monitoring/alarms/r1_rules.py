@@ -43,7 +43,10 @@ worker_no_event (page)
 Watcher
     Reads new lines from metrics.jsonl and the events directory (whole lines only; a torn last line waits for the
     next read), runs the rows through `alarms.AlarmMonitor` (loss spike, NaN or Inf, tokens/s drop, ...) and then
-    the two clock rules. Each alarm is printed as one JSON line in the shape `alarms.py` prints, so
+    the two clock rules. The trainer writes expert_load only every --expert-load-every steps, so moe_routing counts
+    snapshots (#2062): the gap between snapshots is --moe-gap, or else the step gap between the first two rows that
+    carry expert_load, and the patience is --moe-patience-steps (default 1,000, the rule's 1,000 steps) turned into
+    snapshots at that gap (20 at a gap of 50). --bound and --indic-* reach AlarmMonitor as in `alarms.py --jsonl`. Each alarm is printed as one JSON line in the shape `alarms.py` prints, so
     `clickhouse/load_run_events.py --alarms` loads it as it is, and is passed to `notify.Router`.
 
 Usage:
@@ -68,7 +71,7 @@ import time
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
-from alarms import AlarmMonitor  # noqa: E402
+from alarms import AlarmMonitor, parse_bound  # noqa: E402
 
 RULES = ("no_new_step", "node_lost", "data_part_failed", "worker_no_event")
 PART_FAILED_EVENTS = ("part.failed", "data.part.failed")
@@ -413,12 +416,25 @@ class JsonlTail:
         return out
 
 
+MOE_PATIENCE_STEPS = 1000   # alarms.py's moe_patience, which it documents in steps of an every-step log
+
+
+def configure_moe(monitor, gap, patience_steps=MOE_PATIENCE_STEPS):
+    """moe_routing for snapshots `gap` steps apart: two snapshots `gap` apart are consecutive, and the patience is
+    `patience_steps` of training, ceil(patience_steps / gap) snapshots (#2062). Returns the patience in snapshots."""
+    if int(gap) < 1:
+        raise ValueError(f"the expert_load gap must be >= 1 step, got {gap}")
+    monitor.moe_gap_steps = int(gap)
+    monitor.moe_patience = max(1, math.ceil(patience_steps / int(gap)))
+    return monitor.moe_patience
+
+
 class Watcher:
     """Runs all R1 alarms over a run's files. `poll(now)` reads what is new, checks the clock rules, routes alarms."""
 
     def __init__(self, metrics=None, events=None, router=None, run_id="", stall_s=STALL_S, lost_s=LOST_S,
                  final_step=None, monitor=None, parts=None, fail_limit=FAIL_LIMIT, silent_s=SILENT_S,
-                 expect_workers=()):
+                 expect_workers=(), moe_gap=None, moe_patience_steps=MOE_PATIENCE_STEPS, learn_moe_gap=None):
         self.metrics = JsonlTail(metrics) if metrics else None
         self.events = JsonlTail(events) if events else None
         self.parts = JsonDirReader(parts) if parts else None
@@ -427,6 +443,14 @@ class Watcher:
         self.router = router
         self.run_id = run_id
         self.monitor = monitor if monitor is not None else AlarmMonitor()
+        # moe_routing in snapshots (#2062). With moe_gap the monitor is set now. Without it, the gap is learned from the
+        # first two expert_load rows: by default only for a monitor the watcher builds (a monitor passed in keeps its
+        # own settings), or as learn_moe_gap says.
+        self.moe_patience_steps = moe_patience_steps
+        self._moe_first = None
+        self._moe_auto = moe_gap is None and (monitor is None if learn_moe_gap is None else bool(learn_moe_gap))
+        if moe_gap is not None:
+            configure_moe(self.monitor, moe_gap, moe_patience_steps)
         self.no_new_step = NoNewStepMonitor(stall_s, final_step)
         self.node_lost = NodeLostMonitor(lost_s)
 
@@ -439,6 +463,8 @@ class Watcher:
                 if step is None:
                     continue
                 metrics = {k: v for k, v in row.items() if k not in ("step", "time", "run_id")}
+                if self._moe_auto and "expert_load" in metrics:
+                    self._learn_moe_gap(step)
                 alarms += self.monitor.step(step, **metrics)
                 self.no_new_step.observe({**row, "step": step}, now)
         if self.events:
@@ -457,6 +483,18 @@ class Watcher:
             for al in alarms:
                 self.router.route(al, run_id=self.run_id)
         return alarms
+
+    def _learn_moe_gap(self, step):
+        """Before the second expert_load row reaches the monitor, set moe_routing's gap to the step gap between the
+        first two, so that row continues the first one's streak."""
+        if self._moe_first is None:
+            self._moe_first = step
+        elif step > self._moe_first:
+            gap = step - self._moe_first
+            patience = configure_moe(self.monitor, gap, self.moe_patience_steps)
+            self._moe_auto = False
+            print(f"r1_rules: expert_load every {gap} steps: moe_routing needs {patience} bad snapshots in a row "
+                  f"({self.moe_patience_steps} steps)", file=sys.stderr, flush=True)
 
 
 def node_index():
@@ -530,7 +568,21 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true", help="print what each sender would send; send nothing")
     ap.add_argument("--rota", help="markdown file with the rota table (default: EVIDENCE_W5.md)")
     ap.add_argument("--no-notify", action="store_true", help="print alarms only; do not route them")
+    ap.add_argument("--moe-gap", type=int, default=None, metavar="STEPS",
+                    help="steps between expert_load rows (the trainer's --expert-load-every); default: the gap between "
+                         "the first two rows that carry it")
+    ap.add_argument("--moe-patience-steps", type=int, default=MOE_PATIENCE_STEPS, metavar="STEPS",
+                    help="moe_routing fires after this many steps of bad expert_load snapshots (default 1,000)")
+    ap.add_argument("--bound", action="append", type=parse_bound, default=None, metavar="NAME:LO:HI",
+                    help="static bound for one metric, as in alarms.py; an empty side is open; repeat once per metric")
+    ap.add_argument("--indic-target", type=float, default=None, help="indic_share target (alarms.py default 0.08)")
+    ap.add_argument("--indic-tolerance", type=float, default=None, help="indic_share tolerance (default 0.01)")
+    ap.add_argument("--indic-window", type=int, default=None, help="indic_share rolling window in batches (default 50)")
     args = ap.parse_args(argv)
+    if args.moe_gap is not None and args.moe_gap < 1:
+        ap.error("--moe-gap must be >= 1")
+    if args.moe_patience_steps < 1:
+        ap.error("--moe-patience-steps must be >= 1")
     if not (args.metrics or args.events or args.parts):
         ap.error("give --metrics, --events, --parts or a mix")
 
@@ -538,9 +590,14 @@ def main(argv=None):
     if not args.no_notify:
         import notify
         router = notify.router_from_env(dry_run=args.dry_run, rota_path=args.rota)
+    options = {k: v for k, v in dict(indic_target=args.indic_target, indic_tolerance=args.indic_tolerance,
+                                     indic_window=args.indic_window).items() if v is not None}
+    if args.bound:
+        options["bounds"] = dict(args.bound)
     w = Watcher(args.metrics, args.events, router, args.run_id, args.stall_s, args.lost_s, args.final_step,
-                parts=args.parts, fail_limit=args.fail_limit, silent_s=args.silent_s,
-                expect_workers=[x.strip() for x in args.expect_workers.split(",") if x.strip()])
+                monitor=AlarmMonitor(**options) if options else None, parts=args.parts, fail_limit=args.fail_limit,
+                silent_s=args.silent_s, expect_workers=[x.strip() for x in args.expect_workers.split(",") if x.strip()],
+                moe_gap=args.moe_gap, moe_patience_steps=args.moe_patience_steps, learn_moe_gap=True)
     while True:
         for al in w.poll():
             print(json.dumps(al, sort_keys=True), flush=True)
