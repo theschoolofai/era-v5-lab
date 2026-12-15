@@ -114,16 +114,16 @@ How to fill it:
 
 | Part | Owner team | Source | Lead OK |
 |---|---|---|---|
-| Opening, and the link to the KE2 part | Quantization | [#2000](https://github.com/theschoolofai/era-v5-lab/pull/2000) | Quantization: no |
-| Choosing a file format before the main run | Quantization | `teams/12-quantization/docs/bitwidth_proposal.md` (version 2, updated 30 Nov 2026), `teams/12-quantization/eval_wide/results/RESULTS.md` | Quantization: no |
-| From a checkpoint to a served file | Quantization | `teams/12-quantization/README.md` (Week 3) | Quantization: no |
-| Serving with vLLM | Quantization | `teams/12-quantization/docs/serving_plan.md` | Quantization: no |
-| Results on the model of the main run | Quantization | Waits for the main run | Quantization: no |
-| What is open | Quantization | [#2066](https://github.com/theschoolofai/era-v5-lab/pull/2066), [#2067](https://github.com/theschoolofai/era-v5-lab/pull/2067) | Quantization: no |
-| What this section cannot tell | Quantization | `teams/12-quantization/ollama/smoke_standin.md`, [#2000](https://github.com/theschoolofai/era-v5-lab/pull/2000) | Quantization: no |
+| Opening, and the link to the KE2 part | Quantization | [#2000](https://github.com/theschoolofai/era-v5-lab/pull/2000) | Quantization: yes ([comment on #2135](https://github.com/theschoolofai/era-v5-lab/pull/2135#issuecomment-7741590084)) |
+| Choosing a file format before the main run | Quantization | `teams/12-quantization/docs/bitwidth_proposal.md` (version 2, updated 30 Nov 2026), `teams/12-quantization/eval_wide/results/RESULTS.md` | Quantization: yes ([comment on #2135](https://github.com/theschoolofai/era-v5-lab/pull/2135#issuecomment-7741590084)) |
+| From a checkpoint to a served file | Quantization | `teams/12-quantization/README.md` (Week 3) | Quantization: yes ([comment on #2135](https://github.com/theschoolofai/era-v5-lab/pull/2135#issuecomment-7741590084)) |
+| Serving with vLLM | Quantization | `teams/12-quantization/docs/serving_plan.md` | Quantization: yes ([comment on #2135](https://github.com/theschoolofai/era-v5-lab/pull/2135#issuecomment-7741590084)) |
+| Results on the model of the main run | Quantization | Waits for the main run | Quantization: yes, placeholder only ([comment on #2135](https://github.com/theschoolofai/era-v5-lab/pull/2135#issuecomment-7741590084)) |
+| What is open | Quantization | [#2066](https://github.com/theschoolofai/era-v5-lab/pull/2066), [#2067](https://github.com/theschoolofai/era-v5-lab/pull/2067) | Quantization: yes ([comment on #2135](https://github.com/theschoolofai/era-v5-lab/pull/2135#issuecomment-7741590084)) |
+| What this section cannot tell | Quantization | `teams/12-quantization/ollama/smoke_standin.md`, [#2000](https://github.com/theschoolofai/era-v5-lab/pull/2000) | Quantization: yes ([comment on #2135](https://github.com/theschoolofai/era-v5-lab/pull/2135#issuecomment-7741590084)) |
 
-- [ ] The text names teams only, and no person
-- [ ] The text states no model design detail
-- [ ] Every number is approved by TSAI, or reads `[number: waiting for TSAI]`
-- [ ] A team member commented on this pull request
+- [x] The text names teams only, and no person
+- [x] The text states no model design detail
+- [x] Every number is approved by TSAI, or reads `[number: waiting for TSAI]`
+- [x] A team member commented on this pull request
 - [ ] TSAI approved this pull request
