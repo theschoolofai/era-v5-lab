@@ -271,6 +271,7 @@
    "teams/12-quantization/scripts/export_hf.py",
    "teams/12-quantization/scripts/kas_dense_head.py",
    "teams/12-quantization/scripts/make_random_checkpoint.py",
+   "teams/12-quantization/scripts/test_check_head_runtime.py",
    "teams/12-quantization/scripts/test_export_hf.py",
    "teams/12-quantization/scripts/test_kas_dense_head.py"
   ],
@@ -307,10 +308,7 @@
    "teams/10-post-training/dt/run_ladder.py",
    "teams/10-post-training/rl-loop/config/dr2_matched_compare_template.yaml",
    "teams/10-post-training/rl-loop/test_completion_logprobs.py",
-   "teams/10-post-training/rl/fast_rollouts_v1.md",
-   "teams/12-quantization/ollama/README.md",
-   "teams/12-quantization/quantize/parts/README.md",
-   "teams/12-quantization/quantize/parts/results/kl_olmoe.json"
+   "teams/10-post-training/rl/fast_rollouts_v1.md"
   ],
   "a person's name, until the owner team removes it": [
    "teams/01-data-a/spec_v1_1/sheets/medicine_english.md",

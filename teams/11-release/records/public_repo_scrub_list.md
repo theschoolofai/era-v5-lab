@@ -3,7 +3,7 @@
 **Date:** 15 Dec 2026
 **Owner of this file:** Release
 
-`public_repo.py --scrub` wrote this list from main `2cc9ca14`. Run it again for the current list.
+`public_repo.py --scrub` wrote this list from main `33f1b039`. Run it again for the current list.
 
 ## What to clean, and how
 
@@ -48,8 +48,8 @@ file. The rule:
 | `09-evaluation` | 0 | 0 | 0 | 0 | 0 | 0 | 57 | 1 |
 | `10-post-training` | 11 | 69 | 1 | 0 | 5 | 0 | 80 | 14 |
 | `11-release` | 0 | 7 | 1 | 0 | 2 | 0 | 0 | 0 |
-| `12-quantization` | 3 | 0 | 0 | 0 | 0 | 1 | 2 | 7 |
-| **All** | 36 | 261 | 21 | 1 | 26 | 1 | 413 | 225 |
+| `12-quantization` | 0 | 0 | 0 | 0 | 0 | 1 | 3 | 8 |
+| **All** | 33 | 261 | 21 | 1 | 26 | 1 | 414 | 226 |
 
 Each count is a number of files. The line in the lists below is the first one found, so check the whole file.
 Held-back files wait for TSAI's decision, not for a clean-up, so they are only counted here.
@@ -440,7 +440,4 @@ Held-back files wait for TSAI's decision, not for a clean-up, so they are only c
 
 | File | What to clean | Line |
 |---|---|---:|
-| `ollama/README.md` | a hardware name | by hand |
-| `quantize/parts/README.md` | a hardware name | by hand |
-| `quantize/parts/results/kl_olmoe.json` | a hardware name | by hand |
 | `scripts/test_chain_gpu.py` | a home folder name | 25 |
