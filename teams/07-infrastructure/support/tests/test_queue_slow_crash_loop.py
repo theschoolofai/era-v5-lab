@@ -1,18 +1,19 @@
-"""Under Slurm, a crash that comes back on every attempt is requeued without end when the attempts are more than 15
-minutes apart: the main run's wrapper counts crashes by time only (#1971).
+"""Under Slurm, a crash that comes back on every attempt is held, however far apart the attempts are (#1971, fixed by
+#1975).
 
-The main run starts the trainer through queue/job_queue.py run (slurm/mainrun.sbatch:210). The wrapper retries any
-exit other than 0, 75 and 78 as a crash (job_queue.py:419-425) and holds the job (78, crash_loop) only when 3 crashes
-fall within 1800 s (CRASHLOOP_N, CRASHLOOP_WINDOW_S, job_queue.py:54-55; crash_loop, job_queue.py:135-155). If each
-attempt takes more than 900 s, 3 crashes never fit in the window, and every crash is requeued. ckpt/supervisor.py also
-caps crashes in total (--max-restarts, default 10, supervisor.py:401); the wrapper has no such cap. #1941 counts hangs
-by progress (no new commit), not crashes.
+On main 0863fad3 the main run's wrapper counted crashes by time only (the line numbers here are from 0863fad3). The
+main run starts the trainer through queue/job_queue.py run (slurm/mainrun.sbatch:210). The wrapper retried any exit
+other than 0, 75 and 78 as a crash (job_queue.py:419-425) and held the job (78, crash_loop) only when 3 crashes fell
+within 1800 s (CRASHLOOP_N, CRASHLOOP_WINDOW_S, job_queue.py:54-55; crash_loop, job_queue.py:135-155). If each attempt
+took more than 900 s, 3 crashes never fit in the window, and every crash was requeued. ckpt/supervisor.py also caps
+crashes in total (--max-restarts, default 10, supervisor.py:401); the wrapper had no such cap. #1941 counts hangs by
+progress (no new commit), not crashes.
 
 One way to reach it: a crash at the same step on every attempt (out of memory on one long batch, a CUDA error, a bad
 batch). Each attempt restores the last commit and dies before the next one. An attempt is the requeue (run 11 measured
 90 s, adr/0002-job-queue-slurm.md:220), the start-up at full size (not measured; restore was measured at 2.5 to 72 s
 per GB, docs/checkpoint_interval.md:33-34) and the training since the last commit (up to the 600 s interval,
-mainrun.sbatch:213). With a start-up above about 210 s, a crash just before the next commit is never held. A plain
+mainrun.sbatch:213). With a start-up above about 210 s, a crash just before the next commit was never held. A plain
 crash has no alert (common/reasons.py:79). CK-01 does not see the loop: it is built from train.step events, which
 train_week2.py does not emit, and its clock restarts at each restore (metrics/evaluate.py:127-137). Q-05 counts the
 wrapper's restarts as a rate over the whole run and pages at 10 a day (metrics/evaluate.py:175-176), so on a long run
@@ -22,15 +23,15 @@ The test runs the real wrapper three times as one requeued job (SLURM_JOB_ID 7, 
 a fake srun that exits 1 and writes no exit note, as an uncaught error does. Step 600 is committed before the first
 attempt. The wrapper's clock (time.time) is moved forward between attempts; the test changes nothing in the store.
   - 16 minutes apart, with no new commit, the third crash must hold the job (78) with a cause that common/reasons.py
-    lists. On main the wrapper exits 75 three times.
-  - Control: 1 minute apart, the existing cap holds the third crash as crash_loop (75, 75, 78).
+    lists. On main 0863fad3 the wrapper exited 75 three times.
+  - Control: 1 minute apart, the time cap holds the third crash as crash_loop (75, 75, 78).
   - Control: 16 minutes apart, with a new step committed before each attempt, the run is making progress and must
     still be requeued (75, 75, 75).
 The runs and the setup checks (the wrapper saw exit 1 on every attempt, and its crash ledger shows the moved clock)
-are in setUpClass, so a broken setup is reported as an error, not as the expected failure.
+are in setUpClass, so a broken setup is reported as an error.
 
-Expected to fail on main 0863fad3: the wrapper exits 75 on all three slow attempts. Remove @unittest.expectedFailure
-with the fix; until then a pass is an unexpected success.
+On main 0863fad3 the wrapper exited 75 on all three slow attempts. Release's #1975 added the hold (CRASHLOOP_N crashes
+in a row while latest.json points at the same commit), and the test passes on main now.
 
   cd teams/07-infrastructure/support/tests && python -m pytest test_queue_slow_crash_loop.py -q
 """
@@ -133,7 +134,6 @@ class SlowCrashLoopHoldTests(unittest.TestCase):
                 raise RuntimeError(f"setup ({name}): the crash ledger does not show crashes {gap} s apart on the "
                                    f"wrapper's clock: {times}")
 
-    @unittest.expectedFailure
     def test_crashes_with_no_new_commit_hold_the_job_however_far_apart(self):
         codes, _, held, _ = self.slow
         self.assertEqual(codes, [75, 75, 78],
