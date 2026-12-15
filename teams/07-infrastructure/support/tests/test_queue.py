@@ -807,7 +807,7 @@ def watcher_start(tmp_path, env=None, exit_code=None, lifetime=2, with_script=Tr
     """Run mainrun.sbatch with the sampler and the watcher settings; returns the process, the srun record, the sampler's
     record and the watcher's record (None when it did not start)."""
     team8, record = fake_watcher(tmp_path, exit_code, lifetime, with_script)
-    settings = {"V5_CLICKHOUSE_URL": CH_URL, "V5_TEAM08_DIR": str(team8)}
+    settings = {"V5_CLICKHOUSE_URL": CH_URL, "V5_TEAM08_DIR": str(team8), "V5_RUN_MONITORS": "0"}   # the trainer's monitors have their own tests
     settings.update(env or {})
     process, got, sampler = sysmon_start(tmp_path, settings, **kw)
     for _ in range(100):
@@ -905,6 +905,159 @@ def test_the_simulation_trainer_gets_the_watcher_too(tmp_path):
                                                       "V5_TRAIN_ARGS_FILE": None, "STEPS": "10"})
     assert process.returncode == 0, process.stderr
     assert watcher is not None and option(watcher["argv"], "--url") == CH_URL
+
+
+# ---- Team 08's monitors of the trainer (r1_rules.py, watch_jsonl.py), started by mainrun.sbatch (#2061) ---------
+def fake_team08(tmp_path, exit_code=None, lifetime=2, scripts=("alarms/r1_rules.py", "clickhouse/watch_jsonl.py")):
+    """Stand-ins for two of Team 08's scripts under <tmp>/team08; each records how it was started in <tmp>/<name>.json."""
+    team8 = tmp_path / "team08"
+    for rel in scripts:
+        name = os.path.basename(rel)[:-3]
+        (team8 / os.path.dirname(rel)).mkdir(parents=True, exist_ok=True)
+        (team8 / rel).write_text(
+            "import json, os, signal, sys, time\n"
+            f"json.dump({{'argv': sys.argv[1:], 'pid': os.getpid(), 'isolated': bool(sys.flags.isolated),"
+            " 'usr1_ignored': signal.getsignal(signal.SIGUSR1) == signal.SIG_IGN},"
+            f" open({str(tmp_path / (name + '.json'))!r}, 'w'))\n"
+            f"print('fake {name} says hello', flush=True)\n"
+            + (f"sys.exit({exit_code})\n" if exit_code is not None else f"time.sleep({lifetime})\n")
+        )
+    return team8
+
+
+def monitors_start(tmp_path, env=None, exit_code=None, lifetime=2, scripts=None, **kw):
+    """Run mainrun.sbatch (sampler off) with Team 08's monitors set; returns the process, the srun record and what
+    r1_rules.py and watch_jsonl.py recorded (None for one that did not start)."""
+    team8 = fake_team08(tmp_path, exit_code, lifetime, **({"scripts": scripts} if scripts is not None else {}))
+    settings = {"V5_TEAM08_DIR": str(team8), "V5_CLICKHOUSE_URL": CH_URL}
+    settings.update(env or {})
+    process, got = run_mainrun(tmp_path, settings, **kw)
+    seen = {}
+    for name in ("r1_rules", "watch_jsonl"):
+        record = tmp_path / (name + ".json")
+        for _ in range(100):
+            if record.exists() and record.read_text().endswith("}"):
+                break
+            time.sleep(0.05)
+        seen[name] = json.loads(record.read_text()) if record.exists() else None
+    return process, got, seen["r1_rules"], seen["watch_jsonl"]
+
+
+def test_mainrun_starts_the_alarms_and_the_metrics_loader(tmp_path):
+    process, got, rules, loader = monitors_start(tmp_path)
+    assert process.returncode == 0, process.stderr
+    attempt = tmp_path / "out" / "r1" / "42.1"
+    assert rules is not None and loader is not None
+    argv = rules["argv"]
+    assert option(argv, "--run-dir") == str(tmp_path / "out" / "r1")          # follows <job>.<restart>/train/metrics.jsonl
+    assert option(argv, "--events") == str(tmp_path / "events") and option(argv, "--run-id") == "r1"
+    assert option(argv, "--state") == str(tmp_path / "out" / "r1" / "r1_state.json")   # restart-safe (#1957)
+    assert "--metrics" not in argv
+    argv = loader["argv"]
+    assert argv[0] == str(attempt / "train" / "metrics.jsonl") == option(got["argv"], "--out") + "/metrics.jsonl"
+    assert option(argv, "--run-id") == "r1", "without it every attempt loads as run 'train'"
+    assert option(argv, "--url") == CH_URL
+    for seen in (rules, loader):
+        assert seen["isolated"] and seen["usr1_ignored"]
+    assert "fake r1_rules says hello" in (attempt / "r1_rules.log").read_text()
+    assert "fake watch_jsonl says hello" in (attempt / "watch_jsonl.log").read_text()
+    assert "says hello" not in process.stdout + process.stderr
+    assert CH_URL not in process.stdout + process.stderr
+    assert trainer_args(got)[-1] == "--checkpoint-at-start"                   # the trainer command is unchanged
+
+
+def test_without_the_team08_folder_nothing_starts_and_the_log_says_so(tmp_path):
+    process, got, rules, loader = monitors_start(tmp_path, {"V5_TEAM08_DIR": None})
+    assert process.returncode == 0, process.stderr
+    assert rules is None and loader is None
+    assert "V5_TEAM08_DIR is not set" in process.stderr and "NOT running" in process.stderr
+    assert trainer_args(got)[-1] == "--checkpoint-at-start"
+
+
+def test_without_a_url_the_alarms_run_and_the_loader_does_not(tmp_path):
+    """r1_rules.py reads files, not ClickHouse: a missing URL must not take the alarms down with it."""
+    process, got, rules, loader = monitors_start(tmp_path, {"V5_CLICKHOUSE_URL": None})
+    assert process.returncode == 0, process.stderr
+    assert rules is not None and loader is None
+    assert "V5_CLICKHOUSE_URL is not set" in process.stderr
+    assert trainer_args(got)[-1] == "--checkpoint-at-start"
+
+
+@pytest.mark.parametrize("missing,words", [("alarms/r1_rules.py", "r1_rules.py not found"),
+                                           ("clickhouse/watch_jsonl.py", "watch_jsonl.py not found")])
+def test_a_missing_team08_script_is_said_and_the_other_still_starts(tmp_path, missing, words):
+    both = ["alarms/r1_rules.py", "clickhouse/watch_jsonl.py"]
+    process, got, rules, loader = monitors_start(tmp_path, scripts=[p for p in both if p != missing])
+    assert process.returncode == 0, process.stderr
+    assert words in process.stderr
+    assert (rules is None) == (missing.endswith("r1_rules.py")) and (loader is None) == missing.endswith("watch_jsonl.py")
+    assert trainer_args(got)[-1] == "--checkpoint-at-start"
+
+
+def test_the_monitors_are_off_with_v5_run_monitors_0(tmp_path):
+    process, got, rules, loader = monitors_start(tmp_path, {"V5_RUN_MONITORS": "0"})
+    time.sleep(0.5)
+    assert process.returncode == 0, process.stderr
+    assert rules is None and loader is None and "V5 monitors" not in process.stderr
+    assert trainer_args(got)
+
+
+def test_monitors_that_exit_at_once_never_change_the_job(tmp_path):
+    process, got, rules, loader = monitors_start(tmp_path, exit_code=1)
+    assert process.returncode == 0, process.stderr
+    assert rules is not None and loader is not None
+    assert trainer_args(got)[-1] == "--checkpoint-at-start"
+
+
+@pytest.mark.skipif(not shutil.which("setpriv"), reason="setpriv (util-linux) is not installed")
+def test_the_monitors_end_with_the_job(tmp_path):
+    """A leftover loader holds watch_jsonl.py's lock on a file; a leftover r1_rules.py would page twice."""
+    process, _, rules, loader = monitors_start(tmp_path, lifetime=60)
+    assert process.returncode == 0, process.stderr
+    pids = [rules["pid"], loader["pid"]]
+    for _ in range(100):
+        alive = []
+        for pid in pids:
+            try:
+                os.kill(pid, 0)
+                alive.append(pid)
+            except ProcessLookupError:
+                pass
+        if not alive:
+            return
+        time.sleep(0.05)
+    for pid in alive:
+        os.kill(pid, signal.SIGKILL)
+    pytest.fail("a monitor outlived the job")
+
+
+def test_a_held_job_and_the_simulation_trainer_get_no_monitors(tmp_path):
+    process, _, rules, loader = monitors_start(tmp_path, args_lines=REQUIRED_ARGS[:-1])    # no --seed: the job holds
+    assert process.returncode == 78 and rules is None and loader is None
+    sim = tmp_path / "sim"
+    sim.mkdir()
+    process, _, rules, loader = monitors_start(sim, {"V5_TRAINER": "sim", "V5_SIMULATION": "1",
+                                                                  "V5_TRAIN_ARGS_FILE": None, "STEPS": "10"})
+    assert process.returncode == 0, process.stderr
+    assert rules is None and loader is None                                   # the simulation trainer has no metrics.jsonl
+
+
+def test_the_monitor_settings_are_in_the_user_guide():
+    guide = open(os.path.join(TEAM, "USER_GUIDE.md")).read()
+    assert "`V5_RUN_MONITORS`" in guide and "`V5_TEAM08_DIR`" in guide and "ALARM_" in guide
+
+
+def test_the_eval_lag_unit_matches_the_main_run_and_is_enabled_by_launch():
+    """alarms/eval_lag.py reads ingest_batches under the run id the loader uses, and the interval the run saves at."""
+    unit = open(os.path.join(TEAM, "slurm", "v5-eval-lag.service")).read()
+    script = open(os.path.join(TEAM, "slurm", "mainrun.sbatch")).read()
+    watch = open(os.path.join(TEAM, "slurm", "v5-watch.service")).read()
+    pinned = re.search(r"--checkpoint-interval-s (\d+)", script).group(1)
+    assert f"--interval-s {pinned}" in unit
+    start = "".join(l for l in unit.splitlines() if l.startswith("ExecStart="))
+    assert re.search(r"--run (\S+)", start).group(1) == re.search(r"--run (\S+)", watch).group(1)
+    assert "ExecCondition=" in unit, "without Team 08's folder the unit must be skipped, not fail in a loop"
+    assert "v5-eval-lag.service" in open(os.path.join(TEAM, "launch", "launch.sh")).read()
 
 
 # ---- time cap: the warning signal and its path to the trainer ------------------------------------

@@ -72,7 +72,9 @@ the Docker test cluster unless the text says otherwise.
    reads (the alert itself is #1177, not merged yet). It is on by default, best effort (a failure never changes the job's
    exit code), and it ends with the job. Turn it off with `V5_SYSMON=0` (settings in §8.3). The same start runs Team 08's
    `watch_jsonl.py` on the sample file, which loads it into ClickHouse, when `V5_CLICKHOUSE_URL` and `V5_TEAM08_DIR` are set (no
-   defaults; otherwise the job log says so and only the sampler runs; runbook §13A). It needs `psutil` and
+   defaults; otherwise the job log says so and only the sampler runs; runbook §13A). With `V5_TEAM08_DIR` set, the script also
+   starts Team 08's alarms for the trainer (`alarms/r1_rules.py`: loss spike, NaN stop, throughput, 10-minute stall) and a second
+   `watch_jsonl.py` on the attempt's `train/metrics.jsonl`, loaded under the run's own id (runbook §13B). `V5_RUN_MONITORS=0` turns both off. It needs `psutil` and
    `nvidia-ml-py` in the image the job runs in (runbook §13A). A missing one is only a line in the job log, not an alert.
 2. **Prolog.** Before the job starts on a node, a quick health check runs. A failing node is drained and the job
    goes back to the queue (not held), to start on a healthy node.
@@ -596,7 +598,9 @@ CUDA (incl. FSDP2 and DeepSpeed fp16), the stall benchmark and the NCCL checks, 
 | `V5_SYSMON` | `mainrun.sbatch`: `0` does not start the system sampler | 1 (on) |
 | `V5_SYSMON_OUT_DIR`, `V5_SYSMON_INTERVAL_S`, `V5_SYSMON_DISK` | `mainrun.sbatch`: folder of the samples and the sampler log, seconds between samples, the disk to report | `/var/log/v5/sys`, 10, `/nvme` |
 | `V5_CLICKHOUSE_URL` | `mainrun.sbatch`: ClickHouse HTTP URL for `watch_jsonl.py` (set it in `/etc/v5/node.env`; the node needs network access to it) | none: the watcher does not start |
-| `V5_TEAM08_DIR` | `mainrun.sbatch`: Team 08's folder on the node (holds `clickhouse/watch_jsonl.py`) | none: the watcher does not start |
+| `V5_TEAM08_DIR` | `mainrun.sbatch`: Team 08's folder on the node (holds `clickhouse/watch_jsonl.py`, `alarms/r1_rules.py`); also read by `v5-eval-lag.service` on the controller | none: nothing of Team 08's starts |
+| `V5_RUN_MONITORS` | `mainrun.sbatch`: `0` does not start Team 08's alarms (`r1_rules.py`) and the loader of the trainer's `metrics.jsonl` (§1.2) | 1 (on, but only with `V5_TEAM08_DIR`) |
+| `ALARM_CONTACTS`, `ALARM_TELEGRAM_TOKEN`, `ALARM_TELEGRAM_CHAT`, `ALARM_GMAIL_TOKEN`, `ALARM_SMTP_URL`, `ALARM_EMAIL_FROM`, `ALARM_EMAIL_TO`, `ALARM_CHANNEL_WEBHOOK` | Team 08's paging senders (`alarms/notify.py`), read by `r1_rules.py`; export them in `/etc/v5/node.env`, never in the repo. Unset senders are reported as not configured and page nobody | none |
 | `V5_EXPECT_GPUS`, `V5_NVME`, `V5_NVME_MIN_FREE_GB`, `V5_MEM_MIN_GB`, `V5_HEALTH_STATE`, `V5_COLL_MAX_MB` | health check | thresholds.yaml |
 | `V5_SPOT_NOTICE_FILE`, `V5_IMDS_URL`, `V5_SPOT_POLL_S` | spot watcher | file, none, 5 |
 | `V5_ALERT_WEBHOOK` | alert watcher | none |

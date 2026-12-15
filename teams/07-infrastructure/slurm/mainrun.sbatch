@@ -20,6 +20,16 @@
 # to the ClickHouse HTTP port of the controller (runbook 13A). The watcher stops on any ClickHouse error and is not restarted.
 #   V5_CLICKHOUSE_URL     the ClickHouse HTTP URL, e.g. http://<controller>:8123 (no default)
 #   V5_TEAM08_DIR         Team 08's folder on the node (the one that holds clickhouse/watch_jsonl.py; no default)
+# Team 08's monitors of the trainer itself (#2061), week2 path only (the simulation trainer writes no metrics.jsonl). Started with
+# the job, on the node, after the checks pass, and ended with the job. Best effort like the sampler: they never change the exit code.
+#   alarms/r1_rules.py   --run-dir <V5_OUT_ROOT>/<run>: the loss-spike, NaN-stop, throughput and no_new_step (stall) pages; its
+#                        alarm memory is <V5_OUT_ROOT>/<run>/r1_state.json, so a restart on this node does not page again. The
+#                        senders (ALARM_*, alarms/notify.py) are read from the environment: export them in /etc/v5/node.env.
+#                        Without them it reports each sender as not configured and pages nobody.
+#   clickhouse/watch_jsonl.py --run-id <run>: loads this attempt's train/metrics.jsonl into ClickHouse under the run's own id (not
+#                        "train"), which alarms/eval_lag.py reads. Also needs V5_CLICKHOUSE_URL (below).
+#   V5_TEAM08_DIR         Team 08's folder on the node (holds alarms/ and clickhouse/; no default). Unset: neither starts, said in the job log
+#   V5_RUN_MONITORS=0     turn both off (default 1)
 # Needs psutil and nvidia-ml-py in the venv (on the cloud nodes: in the job's container image). Without one of them it warns
 # in the job log and writes fewer rows; H-25 does not alert on that, the job-log line is the only sign.
 # It runs on the node that runs this script, which is the whole main run today (one node). A job on several nodes would
@@ -128,6 +138,45 @@ start_sysmon() {
       --interval-s "${V5_SYSMON_INTERVAL_S:-10}" ) >>"$log" 2>&1 </dev/null &
   echo "V5 sysmon: started (pid $!), samples in $dir/$RUN_ID-node$idx.jsonl, log $log" >&2
   start_sysmon_watcher "$dir/$RUN_ID-node$idx.jsonl" "$dir"
+  return 0
+}
+
+# Start one background helper the way the sampler is started: it ignores SIGUSR1 (that is the trainer's save-and-stop signal),
+# keeps its output in its own log (first argument) and ends with the wrapper. Always returns 0.
+start_best_effort() {
+  local log=$1; shift
+  local guard=()
+  command -v setpriv >/dev/null 2>&1 && guard=(setpriv --pdeathsig TERM --)
+  ( trap '' USR1
+    exec ${guard[@]+"${guard[@]}"} "$@" ) >>"$log" 2>&1 </dev/null &
+  return 0
+}
+
+# Team 08's monitors of the trainer (#2061; see the header). $1 is the output root, $2 this attempt's folder (its train/ is
+# the trainer's --out). Called after start_sysmon, just before the exec of the wrapper. Always returns 0.
+start_run_monitors() {
+  [[ "${V5_RUN_MONITORS:-1}" == 0 ]] && return 0
+  local out_root=$1 attempt=$2 team8="${V5_TEAM08_DIR:-}" url="${V5_CLICKHOUSE_URL:-}"
+  if [[ -z "$team8" ]]; then
+    echo "V5 monitors: V5_TEAM08_DIR is not set: Team 08's alarms (loss spike, NaN stop, throughput, stall) are NOT running" >&2
+    return 0
+  fi
+  if [[ -f "$team8/alarms/r1_rules.py" ]]; then
+    start_best_effort "$attempt/r1_rules.log" "$PY" -I "$team8/alarms/r1_rules.py" --run-dir "$out_root/$RUN_ID" \
+      --events "$V5_EVENTS_DIR" --run-id "$RUN_ID" --state "$out_root/$RUN_ID/r1_state.json"
+    echo "V5 monitors: r1_rules.py started (pid $!), log $attempt/r1_rules.log" >&2
+  else
+    echo "V5 monitors: $team8/alarms/r1_rules.py not found: Team 08's alarms are NOT running" >&2
+  fi
+  if [[ -z "$url" ]]; then
+    echo "V5 monitors: V5_CLICKHOUSE_URL is not set: the trainer's metrics.jsonl is not loaded into ClickHouse" >&2
+  elif [[ -f "$team8/clickhouse/watch_jsonl.py" ]]; then
+    start_best_effort "$attempt/watch_jsonl.log" "$PY" -I "$team8/clickhouse/watch_jsonl.py" "$attempt/train/metrics.jsonl" \
+      --run-id "$RUN_ID" --url "$url" --poll 2
+    echo "V5 monitors: watch_jsonl.py started (pid $!), log $attempt/watch_jsonl.log" >&2
+  else
+    echo "V5 monitors: $team8/clickhouse/watch_jsonl.py not found: the trainer's metrics.jsonl is not loaded into ClickHouse" >&2
+  fi
   return 0
 }
 
@@ -278,6 +327,7 @@ export TORCH_NCCL_DEBUG_INFO_TEMP_FILE="$attempt/nccl_trace/rank_"
 echo "V5 main run: Team 05 trainer, start mode $mode, out $attempt/train" >&2
 
 start_sysmon
+start_run_monitors "$out_root" "$attempt"
 # 600 s is pinned for the interval and the watchdog. Retention (--keep 9) is sized for it, so changing it means
 # editing docs/checkpoint_interval.md §5 (still provisional) and the retention step (C15 in the PR #819 checklist) as well.
 exec "$PY" "$QUEUE" run -- --ntasks-per-node="$SLURM_NTASKS_PER_NODE" --gpus-per-task=1 -- \

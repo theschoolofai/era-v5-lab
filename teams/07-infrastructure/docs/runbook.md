@@ -710,6 +710,40 @@ Check first with `pgrep -af watch_jsonl.py`: two watchers on one file would inse
 
 ---
 
+## 13B. Team 08's alarms and loader on the main run (#2061)
+
+`slurm/mainrun.sbatch` starts two of Team 08's programs on the node with the job, after the checks pass and next to the trainer
+(`V5_TEAM08_DIR` set, `V5_RUN_MONITORS=0` turns both off; Team 05's trainer only, the simulation trainer writes no `metrics.jsonl`).
+Both are best effort, ignore the save-and-stop signal, end with the job and never change its exit code.
+
+| Program | What it does | Its log |
+|---|---|---|
+| `alarms/r1_rules.py --run-dir <V5_OUT_ROOT>/<run> --events $V5_EVENTS_DIR --run-id <run> --state <V5_OUT_ROOT>/<run>/r1_state.json` | follows the newest attempt's `train/metrics.jsonl` and the event files; pages on a loss spike, a NaN stop, low throughput and 10 minutes without a new step (`no_new_step`). The state file keeps its memory over a restart on the same node | `<attempt>/r1_rules.log` |
+| `clickhouse/watch_jsonl.py <attempt>/train/metrics.jsonl --run-id <run> --url $V5_CLICKHOUSE_URL --poll 2` | loads the trainer's rows under the run's own id (without `--run-id` every attempt would load as run `train`). `alarms/eval_lag.py` reads what it writes | `<attempt>/watch_jsonl.log` |
+
+| You see | It means | You do |
+|---|---|---|
+| job log `V5 monitors: V5_TEAM08_DIR is not set ... NOT running` | **no loss-spike, NaN, throughput or stall page exists for this attempt** | set `V5_TEAM08_DIR` in `/etc/v5/node.env` (Team 08's folder must be on the node); the next attempt starts them |
+| job log `V5 monitors: <path> not found` | the folder is set but the script is not in it | fix the folder or the image |
+| job log `V5 monitors: V5_CLICKHOUSE_URL is not set` | the alarms run, the loader does not; `eval_lag.py` has no data | set the URL (13A) |
+| `r1_rules.log` says a sender is "not configured" | `ALARM_*` (`alarms/notify.py`) did not reach the process: it pages nobody | export the `ALARM_*` settings in `/etc/v5/node.env` (the file is not in the repo) |
+
+Where the alarms run, and what is open:
+
+- **They run on the trainer's node.** If the node dies, `r1_rules.py` dies with it, so a hang that takes the whole node down is not paged
+  by it (Slurm requeues the job and the next attempt starts a new one; its `--state` memory is on that node's disk). A page for that
+  case needs the files on shared storage and a controller-side unit like `v5-watch.service`; not built. Whether `/var/log/v5/out` is
+  shared on the cloud main run is Team 07's to say and is not settled.
+- **`alarms/eval_lag.py` runs on the controller:** `slurm/v5-eval-lag.service` (enabled by `launch.sh`, skipped quietly until
+  `/etc/v5/node.env` on that host sets `V5_TEAM08_DIR` and `V5_CLICKHOUSE_URL`; then `systemctl restart v5-eval-lag`). It shows in
+  Grafana through `eval_lag_checks`, not as a message. It is only as good as the data: Team 09's eval watcher must write `eval_mini`.
+- **Not restarted:** like 13A, `watch_jsonl.py` stops on a ClickHouse error and nothing restarts it. A segment that was not fully loaded
+  when its job ended is not caught up by the next attempt's loader (it loads the new file; steps already stored are skipped).
+- Team 08's folder is not in `/opt/v5`. Who puts it on the node (the image, #1377, or the boot step) is still open.
+- Spot path (`spot/node_boot.sh`): not done. See Deepjyoti's start lines on #2061; they need `V5_TRAIN_CMD`'s metrics path.
+
+---
+
 ## 14. Open items
 
 | Item | Owner | Due |
@@ -741,3 +775,4 @@ Check first with `pgrep -af watch_jsonl.py`: two watchers on one file would inse
 | v8 | 2026-12-05 | week-3 hosted-notebook runs #380 and #416 added (8.1, 8.4, 13); 8.4 no longer says restore time is linear in size in general: linear on the laptop, faster than linear on 2 CPUs, CPU-bound, not disk-bound |
 | v9 | 2026-12-12 | the system sampler (`metrics/sysmon.py`) starts with the main run; what to do when it is missing or has to be switched off (13A) |
 | v10 | 2026-12-15 | Team 08's `watch_jsonl.py` starts next to the sampler (`V5_CLICKHOUSE_URL`, `V5_TEAM08_DIR`, no defaults); the node needs network access to ClickHouse; the watcher is not restarted (13A) |
+| v11 | 2026-12-16 | Team 08's `r1_rules.py` alarms and a `watch_jsonl.py` on the trainer's `metrics.jsonl` start with the main run (`V5_RUN_MONITORS`); `v5-eval-lag.service` on the controller (13B) |
