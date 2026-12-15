@@ -254,6 +254,9 @@ def outcome(record, end: dict) -> str:
             return "hold"
         if code == EXIT_RETRY:
             return "retry"            # saved and asked to be run again (Spot notice, SIGTERM, time cap)
+        if record.get("notice") is not None and record.get("killed"):
+            return "retry"            # a Spot notice was answered with SIGTERM; a trainer still saving at the stop
+                                      # deadline is SIGKILLed (137), which is the notice's end, not a crash
         return "crash"
     return "retry" if end["reason"] == SPOT_LOSS else "crash"
 
@@ -297,6 +300,27 @@ def ec2_client(region: str = None):
     return boto3.client("ec2", **({"region_name": region} if region else {}))
 
 
+THROTTLE_CODES = ("RequestLimitExceeded", "Throttling", "ThrottlingException")
+
+
+def transient(e: Exception) -> bool:
+    """A network error on the way to AWS (no answer came): worth a retry."""
+    try:
+        from botocore.exceptions import ConnectionError as BotoConnectionError, ReadTimeoutError
+    except ImportError:
+        return False
+    return isinstance(e, (BotoConnectionError, ReadTimeoutError))
+
+
+def aws_error_code(e: Exception) -> str:
+    """The AWS error code of a botocore ClientError, or "" for any other exception."""
+    try:
+        from botocore.exceptions import ClientError
+    except ImportError:
+        return ""
+    return e.response.get("Error", {}).get("Code", "") if isinstance(e, ClientError) else ""
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("command", choices=["plan", "launch", "supervise", "user-data"])
@@ -329,6 +353,14 @@ def main(argv=None) -> int:
         return EXIT_RETRY
     except Hold as e:
         print(f"HOLD (78): {e}", file=sys.stderr)
+        return EXIT_HOLD
+    except Exception as e:  # noqa: BLE001 - the contract is 0, 75 or 78: nothing else may escape as exit 1
+        code = aws_error_code(e)
+        if code in THROTTLE_CODES or transient(e):
+            why = f"AWS throttled the request ({code})" if code else f"no answer from AWS ({type(e).__name__})"
+            print(f"RETRY (75): {why}: {' '.join(str(e).split())}", file=sys.stderr)
+            return EXIT_RETRY
+        print(f"HOLD (78): unexpected {type(e).__name__}: {' '.join(str(e).split())}", file=sys.stderr)
         return EXIT_HOLD
 
 
