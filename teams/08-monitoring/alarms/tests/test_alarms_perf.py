@@ -81,3 +81,33 @@ def test_alarm_monitor_large_offset_gradient_norm_no_false_spike():
 
     alarms = mon.step(101, gradient_norm=100000000.15)
     assert alarms == []
+
+
+def test_trailing_stats_recomputes_on_outlier_eviction():
+    """Evicting a 1e9 spike must immediately restore std ~ 0.003 without waiting for resync."""
+    stats = _TrailingStats(maxlen=1000)
+    stats.push(1e9)
+    for i in range(999):
+        stats.push(1.0 + (0.003 if i % 2 else -0.003))
+    # Evict the 1e9 spike at push 1001 (before the 1024-step periodic resync).
+    stats.push(1.0)
+    mean, std = stats.mean_std()
+    exp_mean = math.fsum(stats.buf) / len(stats.buf)
+    exp_std = math.sqrt(math.fsum((v - exp_mean) ** 2 for v in stats.buf) / len(stats.buf))
+    assert math.isclose(mean, exp_mean, rel_tol=1e-12, abs_tol=1e-12)
+    assert math.isclose(std, exp_std, rel_tol=1e-9, abs_tol=1e-9)
+    assert std < 0.0031
+
+
+def test_alarm_monitor_detects_spike_after_warmup_outlier_eviction():
+    """After a warmup 1e9 outlier leaves the window, a subsequent 10-sigma spike must fire."""
+    mon = AlarmMonitor(window=100, min_window=50)
+    assert mon.step(1, gradient_norm=1e9) == []
+    for step in range(2, 101):
+        val = 1.0 + (0.003 if step % 2 else -0.003)
+        assert mon.step(step, gradient_norm=val) == []
+    # Step 101 evicts the warmup 1e9 spike.
+    assert mon.step(101, gradient_norm=1.0) == []
+    # Step 102: 1.03 is ~10 sigma above ~1.0 (std ~ 0.003); would be missed if std stayed ~2.26.
+    alarms = mon.step(102, gradient_norm=1.03)
+    assert any(a["rule"] == "spike_score" and a["metric"] == "gradient_norm" for a in alarms)

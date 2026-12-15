@@ -143,10 +143,21 @@ class _TrailingStats:
         var = max(0.0, self._m2 / n)
         return self._mean, math.sqrt(max(var, 1e-12))
 
+    def _recompute(self):
+        n = len(self.buf)
+        if n == 0:
+            self._mean = 0.0
+            self._m2 = 0.0
+            return
+        m = math.fsum(self.buf) / n
+        self._mean = m
+        self._m2 = math.fsum((v - m) * (v - m) for v in self.buf)
+
     def push(self, x):
         maxlen = self.buf.maxlen
         if maxlen == 0:
             return
+        needs_recompute = False
         if len(self.buf) == maxlen:
             old = self.buf[0]
             self.buf.append(x)
@@ -156,10 +167,15 @@ class _TrailingStats:
             else:
                 mean_old = self._mean
                 mean_new = mean_old + (x - old) / maxlen
-                self._m2 += (x - mean_old) * (x - mean_new) - (old - mean_old) * (old - mean_new)
-                if self._m2 < 0.0:
-                    self._m2 = 0.0
+                add = (x - mean_old) * (x - mean_new)
+                sub = (old - mean_old) * (old - mean_new)
+                m2_new = self._m2 + add - sub
                 self._mean = mean_new
+                if sub > 0.0 and (m2_new <= 0.0 or sub > 0.5 * m2_new):
+                    # Evicting an outlier can cancel low bits of _m2; recompute exactly.
+                    needs_recompute = True
+                else:
+                    self._m2 = max(0.0, m2_new)
         else:
             self.buf.append(x)
             n = len(self.buf)
@@ -168,11 +184,8 @@ class _TrailingStats:
             self._m2 += delta * (x - self._mean)
         self._pushes += 1
         # Resync periodically with two-pass centered variance to bound floating-point drift.
-        if (self._pushes & 1023) == 0:
-            n = len(self.buf)
-            m = sum(self.buf) / n
-            self._mean = m
-            self._m2 = sum((v - m) * (v - m) for v in self.buf)
+        if needs_recompute or (self._pushes & 1023) == 0:
+            self._recompute()
 
 
 class AlarmMonitor:
