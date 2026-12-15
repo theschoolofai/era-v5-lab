@@ -486,10 +486,10 @@ def test_v3_option_needs_the_set_next_to_the_tools(tmp_path, toy_set, capsys):
     assert "holds no fingerprint set" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("extra, folder, sha", [([], None, run.PINNED_SET_SHA256),
-                                                (["--expect-sha", ""], None, ""),
+@pytest.mark.parametrize("extra, folder, sha", [([], "v2", run.PINNED_SET_SHA256),
+                                                (["--expect-sha", ""], "v2", ""),
                                                 (["--fingerprint-version", "v2"], "v2", run.PINNED_SET_SHA256)],
-                         ids=["default", "empty-hash", "v2-by-name"])
+                         ids=["default-passes-v2-explicitly", "empty-hash", "v2-by-name"])
 def test_what_the_options_ask_for(tmp_path, monkeypatch, extra, folder, sha):
     (tmp_path / "decontam").mkdir()
     (tmp_path / "fingerprints" / "v2").mkdir(parents=True)

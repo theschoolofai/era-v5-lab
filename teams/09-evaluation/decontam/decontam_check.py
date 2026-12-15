@@ -18,7 +18,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from fpset import PRODUCTION_VERSION, Fingerprints
+from fpset import PINS, PRODUCTION_VERSION, Fingerprints
 from fpset import pin_arg as fpset_pin_arg
 
 def read_docs(paths, id_field, text_field):
@@ -70,9 +70,13 @@ def main():
     args = ap.parse_args()
 
     try:
+        manifest = json.loads((args.fingerprints / "MANIFEST.json").read_text(encoding="utf-8"))
+        version = manifest.get("version")
+        if version not in PINS:
+            raise ValueError(f"unknown fingerprint version {version!r}; known versions: {', '.join(sorted(PINS))}")
         fp = Fingerprints(args.fingerprints, args.benchmarks, tags=args.tags, exclude=args.exclude,
                           expect_sha256=args.expect_set_sha256)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, KeyError) as e:
         ap.error(f"{args.fingerprints}: {e}")
     if args.benchmarks or args.tags:
         scope = f"PARTIAL: {' '.join(fp.benchmarks)}"
