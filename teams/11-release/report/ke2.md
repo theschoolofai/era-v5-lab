@@ -66,8 +66,11 @@ The team listed the parts of the model that these tools cannot run, with KE2 amo
 **Export.**
 The team wrote an export that turns a lab checkpoint with KE2 layers into a standard Hugging Face model ([#762](https://github.com/theschoolofai/era-v5-lab/pull/762), [#777](https://github.com/theschoolofai/era-v5-lab/pull/777), [#780](https://github.com/theschoolofai/era-v5-lab/pull/780)).
 [text: waiting for TSAI, how the export writes the KE2 layers]
-The export refuses a part that the target format cannot hold exactly.
-It drops such a part only when the user asks, and it records that change.
+
+The export refuses a part that the target format cannot hold exactly, unless the user asks to drop it.
+Some parts are dropped without asking, because the served model does not need them.
+They are the multi-token prediction head and a router bias that never picks an expert, such as an all-zero one.
+The export records every part it drops.
 A second target format keeps more of the model exactly ([#838](https://github.com/theschoolofai/era-v5-lab/pull/838)).
 In a test, the exported output layer gave the same scores as the KE2 output head of the training code ([#1890](https://github.com/theschoolofai/era-v5-lab/pull/1890)).
 The tolerance of that test is [number: waiting for TSAI].
@@ -86,7 +89,9 @@ The team's check finds these rows, and tests a map of each repeated ID to the fi
 **Ollama.**
 The team packaged the model for Ollama as it ships, so that people can pull it from Hugging Face and run it ([#834](https://github.com/theschoolofai/era-v5-lab/pull/834)).
 The test used a stand-in checkpoint with the shape of the second dry run and random weights.
-On it, Ollama gave the same text as llama.cpp on [number: waiting for TSAI] prompts.
+On it, Ollama read every prompt as the same token IDs as llama.cpp.
+It gave the same text as llama.cpp on all but a few prompts.
+Those few were one Punjabi prompt, where random weights give nearly equal scores, so a near-tie can go either way.
 
 **What this part cannot tell.**
 Every test above used stand-in checkpoints or small heads, not a trained checkpoint of the main run.
