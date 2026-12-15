@@ -9,7 +9,7 @@ import hashlib
 import json
 import numpy as np
 from tokenizers import Tokenizer
-from .raw_vocab import VocabHoleError, raw_token_bytes
+from .raw_vocab import VocabHoleError, raw_token_byte_arrays
 
 import os
 V0_SHA256 = os.environ.get("TOKBPB_SHA", "2de039f20d17afd17615095c406c43087359673b767ed0fe2c480b995f2af8e5")
@@ -144,36 +144,27 @@ def repeated_rows(data, offsets):
     return pairs
 
 
-def _check_raw_table_rows(raw_rows, table_bytes, table_lengths):
+def _check_raw_table_rows(packed, expected_lengths, expected_starts, table_bytes, table_lengths):
     """Check tokenizer rows against the packed uint8 table, reporting the first bad ID.
 
-    Keep token decoding in ``raw_token_bytes`` (it handles ByteLevel and added-token
-    rules), but do the table comparison in NumPy. In particular, avoid constructing
-    one ``bytes`` object from each table row and comparing it in a Python vocabulary
-    loop. The packed tokenizer bytes are compared a byte-column at a time, so the
-    largest temporary is proportional to the vocabulary, not vocab x max_bytes.
+    Token decoding handles ByteLevel and added-token rules in ``raw_token_byte_arrays``.
+    Compare the packed tokenizer bytes a byte-column at a time, avoiding a per-token
+    ``bytes`` allocation and Python table-comparison loop. Temporary arrays are
+    proportional to the vocabulary, not vocab x max_bytes.
     """
-    expected_lengths = np.fromiter(
-        (len(row) for row in raw_rows), dtype=np.int64, count=len(raw_rows)
-    )
     bad_lengths = np.flatnonzero(expected_lengths != table_lengths)
     if len(bad_lengths):
         raise ValueError(f"Raw table/tokenizer row mismatch at ID {int(bad_lengths[0])}")
 
-    packed = np.frombuffer(b"".join(raw_rows), dtype=np.uint8)
-    offsets = np.empty(len(raw_rows) + 1, dtype=np.int64)
-    offsets[0] = 0
-    np.cumsum(expected_lengths, out=offsets[1:])
-
     # Iterate over the small byte width, not over vocabulary rows. Track the
     # minimum mismatching ID across columns to preserve the old first-row verdict.
-    first_bad = len(raw_rows)
+    first_bad = len(expected_lengths)
     for column in range(int(expected_lengths.max(initial=0))):
         row_ids = np.flatnonzero(expected_lengths > column)
-        differs = packed[offsets[row_ids] + column] != table_bytes[row_ids, column]
+        differs = packed[expected_starts[row_ids] + column] != table_bytes[row_ids, column]
         if np.any(differs):
             first_bad = min(first_bad, int(row_ids[np.flatnonzero(differs)[0]]))
-    if first_bad != len(raw_rows):
+    if first_bad != len(expected_lengths):
         raise ValueError(f"Raw table/tokenizer row mismatch at ID {first_bad}")
 
 
@@ -210,7 +201,9 @@ class Artifacts:
             self._load_npz_table(table_path, expected_vocab)
         # Independently check all rows against the tokenizer JSON, not just sample text.
         spec = json.loads(Path(tokenizer_path).read_text(encoding="utf8"))
-        raw_rows = raw_token_bytes(spec, expected_vocab, max_bytes=self.pos_dim, duplicates=duplicates)
+        raw_packed, raw_lengths, raw_starts = raw_token_byte_arrays(
+            spec, expected_vocab, max_bytes=self.pos_dim, duplicates=duplicates
+        )
         # A tokenizer.json has one id per distinct string: the repeated rows are not in it.
         tok_n = self.tokenizer.get_vocab_size(with_added_tokens=True)
         need = expected_vocab - len(duplicates)
@@ -219,7 +212,7 @@ class Artifacts:
                 f"Vocabulary mismatch: tokenizer.json has {tok_n} ids, the table needs {need} "
                 f"({expected_vocab} rows minus {len(duplicates)} duplicates)"
             )
-        _check_raw_table_rows(raw_rows, self.bytes, self.lengths)
+        _check_raw_table_rows(raw_packed, raw_lengths, raw_starts, self.bytes, self.lengths)
         if Path(table_path).is_dir():
             # byte_table.sha256 is checked after the rows, so a changed byte stops above with its row id.
             listing_sha = check_plain_table_listing(table_path, len(self.lengths))

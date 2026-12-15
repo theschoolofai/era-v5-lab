@@ -38,14 +38,18 @@ def main():
     for column in range(args.width):
         active = ids[lengths > column]
         table[active, column] = (active % 251).astype(np.uint8)
+    starts = np.empty(args.vocab, dtype=np.int64)
+    starts[0] = 0
+    np.cumsum(lengths[:-1], dtype=np.int64, out=starts[1:])
+    packed = np.frombuffer(b"".join(rows), dtype=np.uint8)
 
     legacy_check(rows, table, lengths)
-    _check_raw_table_rows(rows, table, lengths)
+    _check_raw_table_rows(packed, lengths, starts, table, lengths)
 
     timings = {}
     for name, check in (
         ("legacy_row_loop", lambda: legacy_check(rows, table, lengths)),
-        ("array_backed", lambda: _check_raw_table_rows(rows, table, lengths)),
+        ("array_backed", lambda: _check_raw_table_rows(packed, lengths, starts, table, lengths)),
     ):
         samples = []
         check()  # warm-up

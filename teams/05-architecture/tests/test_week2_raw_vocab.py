@@ -8,11 +8,27 @@ import unittest
 TEAM = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TEAM / "harness"))
 sys.path.insert(0, str(TEAM.parent / "04-ke2/src"))
-from week2.raw_vocab import VocabHoleError, raw_token_bytes
+from week2.raw_vocab import VocabHoleError, raw_token_byte_arrays, raw_token_bytes
 from ke2.tokenizer import BYTE_TO_UNI, raw_bytes_for_id
 
 
 class RawVocabularyTests(unittest.TestCase):
+    def test_packed_arrays_preserve_bytes_lengths_and_duplicate_rows(self):
+        spec = {
+            "model": {"vocab": {"a": 0, "b": 1, "ab": 2}},
+            "added_tokens": [{"id": 3, "content": "<s>"}],
+        }
+        packed, lengths, starts = raw_token_byte_arrays(spec, 5, duplicates={4: 2})
+        expected = (b"a", b"b", b"ab", b"<s>", b"ab")
+        actual = tuple(
+            packed[int(starts[i]) : int(starts[i] + lengths[i])].tobytes()
+            for i in range(len(expected))
+        )
+        self.assertEqual(actual, expected)
+        self.assertEqual(raw_token_bytes(spec, 5, duplicates={4: 2}), expected)
+        self.assertEqual(starts[4], starts[2])
+        self.assertEqual(lengths[4], lengths[2])
+
     def test_all_byte_values_match_team4_including_invalid_utf8(self):
         pieces = {BYTE_TO_UNI[i]: i for i in range(256)}
         spec = {"model": {"vocab": pieces}}
