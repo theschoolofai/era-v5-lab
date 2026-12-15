@@ -88,7 +88,6 @@ class NanExitCauseTests(unittest.TestCase):
                 f"{len(cls.notes)} notes"
             )
 
-    @unittest.expectedFailure
     def test_a_nan_exit_names_the_cause_the_job_queue_knows(self):
         cause = self.notes[0]["cause"]
         entry = self.team7.lookup(cause)
