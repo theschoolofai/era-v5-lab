@@ -153,8 +153,6 @@ def scored_ntp_and_z(model, ids, targets, segments=None, chunk=0):
     return total[0], total[1], total[2]
 
 
-# G7 exit-note detail is capped at 500 characters. Keep the complete G5 error
-# below that boundary, with 100 characters of headroom; no G7 contract change.
 # #2047: the held-out text is encoded with --tokenizer (Artifacts.encode). Up to p1536's 131,072 ids that is the
 # encoder that wrote the training shards. Above them the ids are a dictionary's, written by Team 1's unit encoder,
 # which tokenizer.json does not reproduce (Team 9 measured 112 of 113 documents with other ids, #1945), so the
@@ -172,6 +170,8 @@ def heldout_text_refusal(vocab):
             "that encoder instead; the trainer does not read them yet (#2047, part 2).")
 
 
+# G7 exit-note detail is capped at 500 characters. Keep the complete G5 error
+# below that boundary, with 100 characters of headroom; no G7 contract change.
 NONFINITE_MESSAGE_LIMIT = 400
 NONFINITE_NAME_LIMIT = 64
 
