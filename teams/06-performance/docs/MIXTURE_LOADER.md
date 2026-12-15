@@ -385,3 +385,15 @@ is in the log header (`unmatched`, per pack) and in a start-up note. Production 
   ranks of a node, as the base tables are), keyed by the keep mask, and so are the epoch orders made from them. A
   cached start equals a fresh one (randomised check in `test_mixture_droplist.py`).
 - **Needs** pyarrow, imported only when `drop_list` is set.
+
+### Checkpoint at a source cap
+
+At a cursor where layout raises `CapReached`, `next_batch_id()` and the Trainer view's identity return
+`{"position": N, "status": "exhausted", "reason": "CapReached"}` without consuming a batch. A completed model can
+therefore commit at that cursor even when the unused next batch exceeds the cap. Ordinary identities retain their
+real global content hash. Other errors, including missing or corrupt shard payloads, still propagate.
+
+Team 7 stores and compares the complete identity on restore, after the normal loader identity and cap checks.
+A restored exhausted cursor still refuses `next()` with `CapReached`; a final run needs no further fetch, while
+an unexpectedly exhausted mid-run job saves its last valid step and then holds. This adds no permission to change
+caps on resume or silently replace data. Old checkpoints with readable next-batch hashes keep their format.

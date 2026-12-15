@@ -318,7 +318,7 @@ The loader must offer:
 |---|---|
 | `state_dict()` | JSON dict: **one global ledger offset**, the skip list and `manifest` (sha256 of the shard list), **the same on every rank** |
 | `load_state_dict(d)` | continue from it; **raise `ValueError`** if `d["manifest"]` is not this loader's data |
-| `next_batch_id()` | `{"position": ..., "sha256": <hash of the next batch>}`, without consuming it |
+| `next_batch_id()` | `{"position": ..., "sha256": <hash of the next batch>}`, or `{"position": ..., "status": "exhausted", "reason": "CapReached"}` at a declared cap; neither consumes data |
 | `next()` | the next batch |
 | `add_skip(n)` | skip the next n batches (rollback) |
 

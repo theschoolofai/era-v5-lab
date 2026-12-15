@@ -1067,16 +1067,26 @@ class MixtureLoader:
     @_locked
     def next_batch_id(self) -> dict:
         """{"position": global batch number, "sha256": hash of the whole next global batch}, without consuming it.
-        The same on every rank: the Checkpointer saves rank 0's and every rank checks its own against it at restore."""
+        The same on every rank: the Checkpointer saves rank 0's and every rank checks its own against it at restore.
+        A cap-exhausted cursor has an explicit identity instead of a fabricated batch hash; next() still refuses."""
         n = self._resolve()
-        return {"position": n, "sha256": batch_sha256(self.global_batch(n))}
+        try:
+            batch = self.global_batch(n)
+        except CapReached:
+            return {"position": n, "status": "exhausted", "reason": "CapReached"}
+        return {"position": n, "sha256": batch_sha256(batch)}
 
     @_locked
     def next_trainer_batch_id(self) -> dict:
         """next_batch_id() of the Trainer view: {"position", "sha256"}, sha256 of the whole next global batch in the
-        Trainer's format (trainer_sha256 of its tokens, mask and doc_ids), without consuming it."""
+        Trainer's format (trainer_sha256 of its tokens, mask and doc_ids), without consuming it.
+        At a cap it returns the same explicit exhausted identity as the packed-batch view."""
         n = self._resolve()
-        tokens, mask, doc_ids, _ = to_trainer_rows(self.global_batch(n), self.stage(n).seq_len, self.mtp_depths(n))
+        try:
+            batch = self.global_batch(n)
+        except CapReached:
+            return {"position": n, "status": "exhausted", "reason": "CapReached"}
+        tokens, mask, doc_ids, _ = to_trainer_rows(batch, self.stage(n).seq_len, self.mtp_depths(n))
         return {"position": n, "sha256": trainer_sha256(tokens, mask, doc_ids)}
 
     def next_trainer(self):
