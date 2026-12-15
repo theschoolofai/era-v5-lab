@@ -24,7 +24,10 @@ class NoteTrainer(FakeTrainer):
     """What run() starts: writes this attempt's exit note (none when `cause` is empty), then exits with `code`."""
     cause = "crash"
 
-    def wait(self):
+    def __init__(self, cmd, env=None):   # run() passes the heartbeat file in env= since #2080
+        super().__init__(cmd)
+
+    def wait(self, timeout=None):   # and waits with a timeout (#2080); this fake has already exited
         if self.cause:
             write_exit_note(self.code, self.cause, None, f"fake trainer: {self.cause}")
         return self.code
