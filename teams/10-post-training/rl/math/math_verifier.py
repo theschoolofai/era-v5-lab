@@ -10,7 +10,8 @@ Numbers compare as exact fractions, so all of these are equal:
     1/2    \frac{1}{2}    \dfrac12    \tfrac{1}{2}    0.5
 
 Unicode minus (U+2212) and edge punctuation are normalised. Two different
-answers score 0, so a policy cannot hedge.
+answers score 0, so a policy cannot hedge. Chained division ("1/2/3") and a
+comma other than a thousands separator ("1,2") do not parse, so they score 0.
 """
 from __future__ import annotations
 
@@ -80,7 +81,10 @@ def _fracs_to_slash(s: str) -> str:
 
 
 _LATEX_SCRUB = re.compile(r"\\[()\[\]]|\$|\\boxed|\\text|\\mathrm|\{|\}")
-_MIXED = re.compile(r"\d\s*\(?\s*-?\d+\s*/\s*\d+\s*\)?")
+# A mixed number needs whitespace between the whole part and the fraction ("2 1/2"); "12/4" is a plain fraction.
+_MIXED = re.compile(r"\d\s+\(?\s*-?\d+\s*/\s*\d+\s*\)?")
+# A comma is accepted only as a thousands separator: "1,000" yes, "1,2" (two answers in one) no.
+_THOUSANDS = re.compile(r"-?\d{1,3}(,\d{3})+(\.\d+)?")
 
 
 class _FracParser:
@@ -112,11 +116,27 @@ class _FracParser:
         self._skip()
         if self.i < len(self.s) and self.s[self.i] == "/":
             self.i += 1
-            den = self._expr()
+            den = self._denominator()
             if den is None or den == 0:
                 return None
             return sign * num / den
         return sign * num
+
+    def _denominator(self):
+        """One signed atom. Another "/" after it is chained division ("1/2/3"), which is refused."""
+        self._skip()
+        sign = 1
+        while self.i < len(self.s) and self.s[self.i] in "+-":
+            if self.s[self.i] == "-":
+                sign = -sign
+            self.i += 1
+        den = self._atom()
+        if den is None:
+            return None
+        self._skip()
+        if self.i < len(self.s) and self.s[self.i] == "/":
+            return None
+        return sign * den
 
     def _atom(self):
         self._skip()
@@ -160,7 +180,11 @@ def parse_number(s: str) -> Fraction | None:
     if "frac" in s:
         return None
     s = _LATEX_SCRUB.sub("", s)
-    s = s.replace("\u2212", "-").replace(",", "")
+    s = s.replace("\u2212", "-")
+    if "," in s:
+        if not _THOUSANDS.fullmatch(s.strip(" ().")):
+            return None
+        s = s.replace(",", "")
     # Evaluate paren-wrapped fractions BEFORE edge-stripping, because
     # normalise()'s _EDGE strip removes leading "(" / trailing ")".
     stripped = s.strip()
