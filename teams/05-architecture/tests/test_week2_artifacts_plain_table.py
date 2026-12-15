@@ -270,6 +270,13 @@ class PlainByteTableTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "row mismatch at ID 6"):
             self.load()
 
+    def test_lower_byte_mismatch_precedes_later_length_mismatch(self):
+        self.rows[6] = b"ax"
+        self.rows[8] += b"x"
+        self.write()
+        with self.assertRaisesRegex(ValueError, "row mismatch at ID 6"):
+            self.load()
+
     def test_an_id_missing_from_the_tokenizer_and_not_listed_is_a_hole(self):
         del self.pieces["ab"]
         self.write()

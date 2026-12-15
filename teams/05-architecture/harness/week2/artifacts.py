@@ -152,13 +152,13 @@ def _check_raw_table_rows(packed, expected_lengths, expected_starts, table_bytes
     ``bytes`` allocation and Python table-comparison loop. Temporary arrays are
     proportional to the vocabulary, not vocab x max_bytes.
     """
+    first_bad = len(expected_lengths)
     bad_lengths = np.flatnonzero(expected_lengths != table_lengths)
     if len(bad_lengths):
-        raise ValueError(f"Raw table/tokenizer row mismatch at ID {int(bad_lengths[0])}")
+        first_bad = int(bad_lengths[0])
 
     # Iterate over the small byte width, not over vocabulary rows. Track the
     # minimum mismatching ID across columns to preserve the old first-row verdict.
-    first_bad = len(expected_lengths)
     for column in range(int(expected_lengths.max(initial=0))):
         row_ids = np.flatnonzero(expected_lengths > column)
         differs = packed[expected_starts[row_ids] + column] != table_bytes[row_ids, column]
