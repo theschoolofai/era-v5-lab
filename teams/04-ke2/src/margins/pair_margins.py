@@ -22,6 +22,7 @@ is float64 either way, so the result measures the effect of *storing* codes in t
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -30,6 +31,11 @@ import numpy as np
 from ke2.codec import code_values
 from ke2.config import CHAR_DIM
 from ke2.tables import ByteTable
+
+try:
+    import pair_margins_rs as _rs
+except ImportError:
+    _rs = None
 
 log = logging.getLogger("pair_margins")
 
@@ -66,6 +72,10 @@ def exact_values(table: ByteTable) -> CodeValues:
     return CodeValues("fp64", table.pos_dim, CHAR_DIM, lengths, high, low)
 
 
+def _use_rust() -> bool:
+    return _rs is not None and not os.environ.get("PAIR_MARGINS_NO_RUST")
+
+
 def overlap_counts(q_rows: np.ndarray, q_lens: np.ndarray, c_rows: np.ndarray, c_lens: np.ndarray) -> np.ndarray:
     """Number of positions ``p < min(L_q, L_c)`` where the bytes agree, int16 (n, V).
 
@@ -73,6 +83,13 @@ def overlap_counts(q_rows: np.ndarray, q_lens: np.ndarray, c_rows: np.ndarray, c
     """
     q_lens = np.asarray(q_lens, dtype=np.int64)
     c_lens = np.asarray(c_lens, dtype=np.int64)
+    if _use_rust():
+        return _rs.overlap_counts_rs(
+            np.ascontiguousarray(q_rows, dtype=np.uint8),
+            np.ascontiguousarray(q_lens, dtype=np.int64),
+            np.ascontiguousarray(c_rows, dtype=np.uint8),
+            np.ascontiguousarray(c_lens, dtype=np.int64),
+        )
     out = np.zeros((q_rows.shape[0], c_rows.shape[0]), dtype=np.int16)
     top = min(int(q_lens.max(initial=0)), q_rows.shape[1])
     for p in range(top):  # one (n, V) slice per position, never an (n, V, P) broadcast
@@ -86,6 +103,16 @@ def overlap_counts(q_rows: np.ndarray, q_lens: np.ndarray, c_rows: np.ndarray, c
 def pair_cosines(query_ids: np.ndarray, overlaps: np.ndarray, values: CodeValues) -> np.ndarray:
     """Cosine of each query token's code to every code, float64 (n, V), from overlap counts."""
     q = np.asarray(query_ids, dtype=np.int64)
+    if _use_rust():
+        return _rs.pair_cosines_rs(
+            np.ascontiguousarray(q, dtype=np.int64),
+            np.ascontiguousarray(overlaps, dtype=np.int16),
+            np.ascontiguousarray(values.lengths, dtype=np.int64),
+            np.ascontiguousarray(values.high, dtype=np.float64),
+            np.ascontiguousarray(values.low, dtype=np.float64),
+            np.ascontiguousarray(values.norms, dtype=np.float64),
+            float(values.dim),
+        )
     hs, ls = values.high[q][:, None], values.low[q][:, None]
     Ls = values.lengths[q].astype(np.float64)[:, None]
     Lt = values.lengths.astype(np.float64)[None, :]
@@ -136,6 +163,20 @@ def self_margins(
     ids = np.arange(V, dtype=np.int64) if query_ids is None else np.asarray(query_ids, dtype=np.int64)
     n = ids.shape[0]
     lengths = table.lengths.astype(np.int64)
+    if _use_rust() and values:
+        rs_out = _rs.self_margins_rs(
+            np.ascontiguousarray(table.bytes, dtype=np.uint8),
+            np.ascontiguousarray(lengths, dtype=np.int64),
+            np.ascontiguousarray(ids, dtype=np.int64),
+            int(table.pos_dim),
+            int(values[0].char_dim),
+            [np.ascontiguousarray(v.high, dtype=np.float64) for v in values],
+            [np.ascontiguousarray(v.low, dtype=np.float64) for v in values],
+        )
+        return {
+            v.precision: SelfMargins(v.precision, ids.copy(), s, m, r, k)
+            for v, (s, m, r, k) in zip(values, rs_out, strict=True)
+        }
     order = np.argsort(lengths[ids], kind="stable")  # short chunks loop over few positions
     out = {
         v.precision: {
