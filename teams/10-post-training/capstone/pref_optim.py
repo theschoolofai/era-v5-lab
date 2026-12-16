@@ -1,7 +1,7 @@
-"""Muon-only preference optimization for ``preference-pair-v1`` records (Team 10).
+"""Hybrid Muon preference optimization for ``preference-pair-v1`` records (Team 10).
 
 Consumes atomic preference pairs from ``adapters/preference_record.py`` and trains
-them with a single-optimizer setup built only from ``hybrid_optim.Muon``:
+them with shape-based Hybrid Muon via ``hybrid_optim.build_optimizer(..., kind="hybrid_muon")``:
 
 * Batched branch scoring. ``collate_preference_batch`` packs the chosen and
   rejected branch of every pair into one right-padded ``[2*B, L]`` tensor, so one
@@ -42,6 +42,7 @@ import importlib.util
 import inspect
 import json
 import math
+import os
 import random
 import re
 import sys
@@ -492,7 +493,10 @@ def build_muon_pref_optimizer(model, *, muon_lr: float = 1e-4, adamw_lr: float |
     routed through ``hybrid_optim.build_optimizer(..., kind="hybrid_muon")`` so
     2D matrices use Muon (``skip_zero_grad=True``) and every non-2D trainable
     parameter (1D norms, scalar gates, biases) uses AdamW per TSAI's 28 Nov
-    rule (no frozen 1D parameters). Returns ``(HybridOptimizer, routing_report)``.
+    rule (no frozen 1D parameters). When ``adamw_lr`` is ``None`` (default),
+    non-2D parameters inherit ``muon_lr`` (``1e-4`` by default); pass
+    ``adamw_lr`` explicitly when raising ``muon_lr`` so the 1D AdamW rate does
+    not move unintentionally. Returns ``(HybridOptimizer, routing_report)``.
     """
     if float(muon_lr) < 0:
         raise ValueError(f"muon_lr must be >= 0, got {muon_lr!r}")
@@ -745,7 +749,10 @@ def save_pref_checkpoint(path, model, optimizer, *, step: int, routing_report: d
         "extra": dict(extra or {}),
     }
     tmp = dest.with_name(f".{dest.name}.tmp")
-    torch.save(payload, tmp)
+    with tmp.open("wb") as fh:
+        torch.save(payload, fh)
+        fh.flush()
+        os.fsync(fh.fileno())
     tmp.replace(dest)
     return dest
 
