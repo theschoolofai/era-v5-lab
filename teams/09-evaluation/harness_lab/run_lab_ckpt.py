@@ -128,6 +128,14 @@ def version_key(version: str) -> tuple[tuple[int, ...], int]:
     return tuple(release), 0 if pre_release else 1
 
 
+def run_dir_arg(text: str) -> Path | S3Path:
+    """``run_folder()`` as an argparse type: argparse prints the reason only for an ArgumentTypeError."""
+    try:
+        return run_folder(text)
+    except (ValueError, ImportError) as e:  # a bad s3:// address, or no boto3
+        raise argparse.ArgumentTypeError(f"{text}: {e}") from None
+
+
 def read_pointer(run_dir: Path | S3Path, step: int | None) -> dict:
     """The one pointer to read: ``latest.json``, or the ``commits.jsonl`` line of ``step``. Never a directory listing."""
     if step is None:
@@ -371,7 +379,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog=__doc__, allow_abbrev=False)
     source = ap.add_mutually_exclusive_group(required=True)
-    source.add_argument("--run-dir", type=run_folder,
+    source.add_argument("--run-dir", type=run_dir_arg,
                         help="<remote_root>/<run_id>: the folder with latest.json and commits.jsonl, on disk or "
                              "s3://<bucket>/<prefix>/<run_id> (needs boto3; V5_S3_* settings as for the trainer)")
     source.add_argument("--team5-run", type=Path,

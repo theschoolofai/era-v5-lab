@@ -34,7 +34,7 @@ class FakeS3:
     """The S3 client calls Team 7's S3Store reads with. Buckets are folders; ``fail`` is raised by every call."""
 
     def __init__(self, root: Path):
-        self.root, self.fail, self.calls = root, None, []
+        self.root, self.fail, self.calls, self.clients = root, None, [], 0
 
     def _file(self, op, bucket, key, missing):
         self.calls.append((op, key))
@@ -64,8 +64,12 @@ def s3(tmp_path, monkeypatch):
         m.__dict__.update(names)
         monkeypatch.setitem(sys.modules, name, m)
 
+    def make_client(*a, **k):
+        client.clients += 1
+        return client
+
     anything = lambda *a, **k: None  # noqa: E731
-    module("boto3", client=lambda *a, **k: client)
+    module("boto3", client=make_client)
     module("boto3.s3")
     module("boto3.s3.transfer", TransferConfig=anything)
     module("botocore")
@@ -222,6 +226,21 @@ def test_without_boto3_the_start_is_refused_by_name(tmp_path, monkeypatch, capsy
     assert e.value.code == ew.EXIT_FATAL and "boto3" in capsys.readouterr().err
 
 
+def test_the_watcher_makes_one_s3_client(tmp_path, s3, scorer):
+    on_disk(s3, [(100, 1, True)])
+    watcher(tmp_path).poll()
+    assert s3.clients == 1 and scorer.steps == [100]
+
+
+def test_the_unavailable_message_names_the_address_once(tmp_path, s3, scorer, capsys):
+    on_disk(s3, [(100, 1, True)])
+    w = watcher(tmp_path)
+    s3.fail = ClientError("403")
+    w.poll()
+    assert w.unavailable.count(f"{URL}/commits.jsonl") == 1 and "s3:ListBucket" in w.unavailable
+    assert w.unavailable in capsys.readouterr().err
+
+
 # ---- the scorer script, with Team 7's real Checkpointer and export --------------------------------------------------
 
 def test_run_lab_ckpt_scores_a_commit_in_s3_as_it_does_on_disk(tmp_path, s3, monkeypatch):
@@ -245,7 +264,7 @@ def test_run_lab_ckpt_scores_a_commit_in_s3_as_it_does_on_disk(tmp_path, s3, mon
         ck = Checkpointer("run-s", str(tmp_path / "local"), str(s3.root / "lab-bucket" / "ckpt"), seed=0)
         assert ck.save(10, model, optim, SyntheticLoader(0, 2, 0, 1), stub_scorer.probe, tokens=40) and ck.wait()
         records = {}
-        for where in ("s3://lab-bucket/ckpt/run-s", str(s3.root / "lab-bucket" / "ckpt" / "run-s")):
+        for where in ("s3://lab-bucket/ckpt/run-s", (s3.root / "lab-bucket" / "ckpt" / "run-s").as_posix()):
             for step in ([], ["--step", "10"]):   # latest.json, then the commits.jsonl line
                 out = tmp_path / "o.json"
                 assert t.rl.main(["--run-dir", where, *step, "--scorer", "stub_scorer:make", "--out", str(out)]) == 0
@@ -259,3 +278,17 @@ def test_run_lab_ckpt_scores_a_commit_in_s3_as_it_does_on_disk(tmp_path, s3, mon
     first, *rest = records.values()
     assert all(r == first for r in rest)
     assert any(op == "download" for op, _ in s3.calls)
+
+
+@pytest.mark.parametrize("given, reason", [("s3://lab-bucket", "is not s3://<bucket>"), (URL, "boto3")])
+def test_run_lab_ckpt_says_why_it_refuses_an_address(monkeypatch, capsys, given, reason):
+    """A usage error with the reason, not a traceback: an address without a run, and no boto3."""
+    pytest.importorskip("torch")
+    pytest.importorskip("safetensors")
+    import test_run_lab_ckpt_scorer as t
+
+    monkeypatch.setitem(sys.modules, "boto3", None)
+    with pytest.raises(SystemExit) as e:
+        t.rl.main(["--run-dir", given])
+    err = capsys.readouterr().err
+    assert e.value.code == 2 and f"--run-dir: {given}: " in err and reason in err

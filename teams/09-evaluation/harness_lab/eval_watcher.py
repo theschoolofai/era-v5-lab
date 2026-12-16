@@ -192,8 +192,8 @@ class CommitLog:
             if self._commits:
                 raise StoreUnavailable(f"{self.path} is gone after {len(self._commits)} line(s) were read") from None
             return []  # nothing committed yet
-        except OSError as e:
-            raise StoreUnavailable(f"{self.path}: {e}") from None
+        except OSError as e:  # an S3Path's error names its address already
+            raise StoreUnavailable(str(e) if isinstance(self.path, S3Path) else f"{self.path}: {e}") from None
         if sig != self._sig:
             try:
                 raw = self.path.read_bytes() if raw is None else raw
@@ -435,7 +435,7 @@ class Watcher:
     def __init__(self, a: argparse.Namespace, stop: threading.Event):
         self.a, self.stop = a, stop
         self.team5 = a.team5_run is not None
-        self.run_dir = (Path(a.team5_run) if self.team5 else run_folder(a.run_dir)).resolve()
+        self.run_dir = a.run_folder.resolve()
         self.run_name = a.run_name or self.run_dir.name
         self.log = Team5Run(self.run_dir) if self.team5 else CommitLog(self.run_dir)
         self.state = State(a.state, self.run_dir.as_posix(), a.label, a.every)
@@ -768,6 +768,7 @@ def parse_args(argv=None) -> argparse.Namespace:
             raise fatal(f"--run-dir {run_dir} has no latest.json and no commits.jsonl: not a run in the store")
     elif not run_dir.is_dir():
         raise fatal(f"{'--team5-run' if a.team5_run is not None else '--run-dir'} {run_dir} is not a folder")
+    a.run_folder = run_dir   # for the Watcher, so an s3:// store gets one client
     if a.label is None:
         a.label = re.sub(r"[^A-Za-z0-9_.-]+", "_", a.scorer)
         if a.scorer_args:
