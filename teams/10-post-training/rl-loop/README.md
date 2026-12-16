@@ -21,7 +21,19 @@ python -m pytest teams/10-post-training/rl-loop/test_rl_loop.py -q -p no:cachepr
 | `router.py` | `freeze_router`, `router_checksum` (SHA-256 of the router bytes), `assert_router_frozen`. Router weights: OLMoE `model.layers.N.mlp.gate.weight`, Team 5 `blocks.N.moe.router.weight`. |
 | `policy.py` | The model adapter: logits plus sampling. Hugging Face models sample with `generate` (KV cache). Team 5's `LanguageModel(ids, valid)` works through `module_policy`. All k samples of a prompt share its length, so there is no left padding (Team 5's attention has no padding mask). |
 | `tasks.py` | `ToyTask` (random token ids, no text, smoke tests only) and `RewardEnvTask` (real envs through `reward(env_id, text)`, by default `rl/reward.py`). |
+| `prompt_pool.py` | The opt-in prompt pool behind `train.prompt_sampler`: start gate, oversampled draws, retirement, parking and re-checks, per-prompt visit cap, stop rule. Tests: `test_prompt_pool.py` (module), `test_prompt_pool_trainer.py` (in `train.py`). |
 | `config/` | `smoke_tiny_olmoe.yaml`, `smoke_team5_tiny.yaml` (laptop), `olmoe_1b7b_measure.yaml` (1-GPU measurement job). |
+
+## Prompt pool (opt-in)
+
+Without `train.prompt_sampler` nothing changes: the run screens the first `screen.n` prompts once and trains on that fixed cohort. With it (`capstone/rl_job_v1.py --prompt-pool`; design in `jobs/2026-12-16-g10-rl-prompt-pool.md`):
+
+- **Start gate.** Scan `scan_n` prompts (default 512) of the whole pool at `k`. Fewer than `min_mixed_share` (5%) mixed groups: stop with `NO_GO_COLD_START` and `scan.json` (pass-rate histogram, failure reasons, cut-off share). The base then needs a cold start (SFT or distillation) before RL.
+- **Each step.** Draw `ceil(mixed_groups_per_step x f)` prompts, least-visited first; f starts at 2 and follows the recent mixed share, at most 4. Train on the first `mixed_groups_per_step` (16) mixed groups; extra mixed groups are dropped. `max_refill_rounds` (default 0) adds rounds while the target is not met; refused with `sampler: quant` + `route_replay` until route replay records more than one sample call per step.
+- **Curriculum by pass rate.** Pass rate >= 0.9 over the last 3 visits: retired. No pass in 2 visits: parked, unless most fails were cut off at `max_new`. Parked prompts are re-checked every 50 steps with 32 samples (not trained on); a pass makes them active again.
+- **Length.** A prompt is drawn at most `max_visits_per_prompt` (4) times. The run ends at `steps`, when no prompt can be drawn, after 3 steps with no mixed group, or by the opt-in stop rule (no held-out gain for `patience` evaluations, or held-out down while train reward rose). `summary.json` `prompt_pool.ended_by` says which.
+- **Logs.** Rows carry `prompt_pool` (rounds, kept, dropped extras, retired/parked/re-activated ids, `first_visit_all_pass` ids, pool counts). Every row, with or without the pool, carries `group_census` and `wasted_rollout_share`; `metrics_feed.py` does not pass these to Team 8 yet.
+- **Resume.** The pool state is saved with `state_dir`; the resolved block and the pool's identity join the state identity only when the block is set. A resumed run draws what the uninterrupted run drew.
 
 ## Why our own small loop
 

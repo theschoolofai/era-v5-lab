@@ -71,6 +71,7 @@ def test_pool_context_budget_keeps_heldout_and_filters_training_before_decode(
     from tokenizers.pre_tokenizers import WhitespaceSplit
 
     a = _full_args(tmp_path)
+    a.max_tokens = 2048  # check_inputs (pins) sets it from the run folder's block_size; this test calls pool_step directly
     a.tokenizer = tmp_path / "tokenizer.json"
     tokenizer = Tokenizer(WordLevel({"[UNK]": 0, "train": 1, "held": 2, "long": 3}, unk_token="[UNK]"))
     tokenizer.pre_tokenizer = WhitespaceSplit()
