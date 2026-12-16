@@ -58,21 +58,21 @@ The checks of each piece are in How the team checked its work, and in the sectio
 
 | Team | What the KE2 team gave | Pull requests |
 |---|---|---|
-| Architecture | The handoff of the reference version of the KE2 output head, with the questions that its integration raised | [#694](https://github.com/theschoolofai/era-v5-lab/pull/694), [#702](https://github.com/theschoolofai/era-v5-lab/pull/702) |
+| Architecture | The handoff of the reference version of the KE2 output head, with the questions that its integration raised | [#694](https://github.com/theschoolofai/era-v5-lab/pull/694) |
 | Architecture | Reference values for the KE2 layers: inputs, outputs and gradients from the team's float64 code, with tolerances. The training code is checked against them | [#765](https://github.com/theschoolofai/era-v5-lab/pull/765) |
 | Architecture | Switches in the training code for the team's design experiments, each off by default. With every switch absent, the model is the same as before, byte for byte | [#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196) |
 | Architecture | A step for the growth tests. It grows the number of experts by copying each parent expert, and carries the optimiser state of the copies. A separate step adds seeded noise to the router rows of the new experts. The section Growth reports the tests | [#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423), [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431) |
 | Performance | The check of the Performance team's copy of the KE2 output head against the reference values above | [#1007](https://github.com/theschoolofai/era-v5-lab/pull/1007), [#1059](https://github.com/theschoolofai/era-v5-lab/pull/1059) |
 | Performance | The referee that each faster version of the KE2 output head had to pass before its time counted | [#1130](https://github.com/theschoolofai/era-v5-lab/pull/1130), [#1139](https://github.com/theschoolofai/era-v5-lab/pull/1139), [#1163](https://github.com/theschoolofai/era-v5-lab/pull/1163), [#1174](https://github.com/theschoolofai/era-v5-lab/pull/1174), [#1191](https://github.com/theschoolofai/era-v5-lab/pull/1191), [#1210](https://github.com/theschoolofai/era-v5-lab/pull/1210), [#1266](https://github.com/theschoolofai/era-v5-lab/pull/1266) |
 | Infrastructure | An option in the restart test, so that it can run a model from another team's code. The KE2 team then ran the test on a small model with the KE2 output head | [#1197](https://github.com/theschoolofai/era-v5-lab/pull/1197) |
-| Tokenizer | The KE2 columns of a shared table on a longer list of units on top of p1536. They give the cost of scoring the longer list, and the test code behind them | [#924](https://github.com/theschoolofai/era-v5-lab/pull/924), [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098) |
+| Tokenizer | The cost of scoring a longer list of units on top of p1536, and its test code, for a shared table of the Tokenizer team. The table's KE2 columns are still blank, and the work is in [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098) | [#924](https://github.com/theschoolofai/era-v5-lab/pull/924), [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098) |
 | Data A and Data B | The converter for the IndicCorpV2 text files. The hash of each converted piece is carried through the cleaning stage and the shard stage, so it can be checked after download | [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489), [#1511](https://github.com/theschoolofai/era-v5-lab/pull/1511) |
 | Quantization | A note on exporting [text: waiting for TSAI, the input side of the model] as a standard table. A check covers every token ID | [#628](https://github.com/theschoolofai/era-v5-lab/pull/628) |
 
 ### How the team ran its small experiments
 
-The part Experiments for Capstone Lab 5 names the experiments.
-This part gives the method that every one of them followed, so that a reader can judge the results when TSAI publishes them.
+The part Experiments for Capstone Lab 5 reports the experiments.
+This part gives the method that the screens followed, so that a reader can judge their results when TSAI publishes them.
 The Architecture team's rule for its own design tests is in the section Model Design.
 
 **The compute.**
@@ -100,15 +100,16 @@ It also records the time per step, the peak memory and the share of the step spe
 Speeds measured on different GPUs are not compared; only the scores are.
 The checkpoints stay outside the repository, and the record holds their hashes.
 Before training, a test compares the parameter count of each arm with a formula.
-Every arm also runs on a CPU for a few steps ([#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196)).
+Every arm also runs on a CPU for a few steps ([#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1200](https://github.com/theschoolofai/era-v5-lab/pull/1200)).
 
 **The evidence list.**
-The team keeps one evidence list per lab ([#1113](https://github.com/theschoolofai/era-v5-lab/pull/1113)).
+The team keeps the Lab 5 evidence list ([#1113](https://github.com/theschoolofai/era-v5-lab/pull/1113)).
 Each row names the task, the pull request, the command that ran and the number format it ran in.
 It also names the check that TSAI asked for, and the status.
 Every number in the list points to the file or the pull request that holds it.
 A measurement that did not happen is marked not measured, with the reason.
-Release's checker reads the list and refuses a cited pull request whose head or date does not match the repository ([#1100](https://github.com/theschoolofai/era-v5-lab/pull/1100)).
+Release's checker reads the list ([#1100](https://github.com/theschoolofai/era-v5-lab/pull/1100)).
+It reports an error for a commit hash that is neither on main nor at the head of the cited pull request.
 
 ### What the tokenizer study found for the data
 
@@ -119,8 +120,8 @@ This part gives what the study found beyond the counts, and what followed from i
   The tokenizer learnt a token that holds whole letters plus the first bytes of the next letter.
   The rest of that letter becomes a second token.
   Common words in several Indian languages are written this way.
-  Characters that the tokenizer can write only as raw bytes are rare in every language measured.
-- Where a character has no token at all, it is mostly a text-quality problem, not a word.
+  Characters that the tokenizer can write only as raw bytes are rare in most languages measured.
+- Where a character has no merge at all, so that only byte tokens write it, it is mostly a text-quality problem, not a word.
   The cases are a zero-width space, a narrow no-break space, and Vedic accent signs in Sanskrit text.
   In English text, the case is quotes from old Windows text read with the wrong encoding.
   Whether the cleaner removes or maps these characters is for Data A and TSAI.
@@ -133,32 +134,30 @@ This part gives what the study found beyond the counts, and what followed from i
   A reader that takes each file on its own loses that character and splits the line.
   A cut at an arbitrary byte offset often lands inside a character.
   It lands inside a line in almost every case measured.
-  TSAI's rulings on the converter follow from this ([#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462)).
+  TSAI's rulings on the converter follow from this ([#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489)).
   A piece owns the lines that start inside it, and reads on to the end of its last line.
   The files of one pack are read as one stream.
   So no document is cut inside a character, wherever the piece was cut.
 
-### What these parts cannot tell
-
-The small experiments used one model size and much less text than their protocol asked for.
-Most runs had one seed, and no run had a confidence interval.
-They ran in float32 on free GPUs, not in the number format of the main run, and on public stand-in text, not the training text.
-A run that the kill rule stopped has no final score.
-The tokenizer study read a sample of each language's file, not the whole file, and the rarest causes rest on few occurrences.
-It did not measure the sources that come as Parquet files.
-The tokenizer is frozen, so these are findings for the decoder, the dictionary and the cleaner, not changes to the tokenizer.
-
 ### Experiments for Capstone Lab 5
 
 For Capstone Lab 5, the KE2 team ran small experiments on [text: waiting for TSAI, the design changes that the team tested] ([#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1200](https://github.com/theschoolofai/era-v5-lab/pull/1200), [#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205)).
-It also wrote [text: waiting for TSAI, a step of the growth tests] for the Architecture team ([#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423), [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431)).
+It also wrote a step for the growth tests for the Architecture team ([#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423), [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431)).
 TSAI keeps the list of new results, because unpublished work stays internal.
 [text: waiting for TSAI, the results that TSAI publishes]
 
 ### What this section cannot tell
 
 This section states no part of the KE2 design, and no result that TSAI has not approved.
-The small experiments used much smaller models and much less text than the main run.
+The small experiments used one model size, much smaller than the main run, and much less text than their protocol asked for.
+The screen of design task 4 and the dense twin in [#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205) ran each arm at two seeds.
+The screen in [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098) ran at one seed.
+No run had a confidence interval.
+They ran in float32 on free GPUs, not in the number format of the main run, and on public stand-in text, not the training text.
+A run that the kill rule stopped has no final score.
+The tokenizer study read a sample of each language's file, not the whole file, and the rarest causes rest on few occurrences.
+It did not measure the sources that come as Parquet files.
+The tokenizer is frozen, so these are findings for the decoder, the dictionary and the cleaner, not changes to the tokenizer.
 [text: waiting for TSAI. The limits that apply to the published design go here]
 
 ---
@@ -196,7 +195,7 @@ Parts added in this pull request (kept in their own table, so that this record, 
 
 | Part | Owner team | Source | Lead OK |
 |---|---|---|---|
-| What the KE2 team gave the other teams | KE2 | `teams/04-ke2/gate3.md`, `teams/04-ke2/lab5_evidence.md`, [#694](https://github.com/theschoolofai/era-v5-lab/pull/694), [#702](https://github.com/theschoolofai/era-v5-lab/pull/702), [#765](https://github.com/theschoolofai/era-v5-lab/pull/765), [#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423), [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431), [#1007](https://github.com/theschoolofai/era-v5-lab/pull/1007), [#1059](https://github.com/theschoolofai/era-v5-lab/pull/1059), [#1130](https://github.com/theschoolofai/era-v5-lab/pull/1130), [#1197](https://github.com/theschoolofai/era-v5-lab/pull/1197), [#924](https://github.com/theschoolofai/era-v5-lab/pull/924), [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098), [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1511](https://github.com/theschoolofai/era-v5-lab/pull/1511), [#628](https://github.com/theschoolofai/era-v5-lab/pull/628) | KE2: no |
-| How the team ran its small experiments | KE2 | `teams/04-ke2/arch49m.md`, `teams/04-ke2/lab5_evidence.md`, [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098), [#1113](https://github.com/theschoolofai/era-v5-lab/pull/1113), [#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1200](https://github.com/theschoolofai/era-v5-lab/pull/1200), [#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205), [#1100](https://github.com/theschoolofai/era-v5-lab/pull/1100) | KE2: no |
-| What the tokenizer study found for the data | KE2 | `teams/04-ke2/raw_bytes/README.md`, `teams/04-ke2/txt_pieces/README.md`, [#1444](https://github.com/theschoolofai/era-v5-lab/pull/1444), [#1448](https://github.com/theschoolofai/era-v5-lab/pull/1448), [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462) | KE2: no |
-| What these parts cannot tell | KE2 | the parts above | KE2: no |
+| What the KE2 team gave the other teams | KE2 | [#694](https://github.com/theschoolofai/era-v5-lab/pull/694), [#765](https://github.com/theschoolofai/era-v5-lab/pull/765), [#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423), [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431), [#1007](https://github.com/theschoolofai/era-v5-lab/pull/1007), [#1059](https://github.com/theschoolofai/era-v5-lab/pull/1059), [#1130](https://github.com/theschoolofai/era-v5-lab/pull/1130), [#1139](https://github.com/theschoolofai/era-v5-lab/pull/1139), [#1163](https://github.com/theschoolofai/era-v5-lab/pull/1163), [#1174](https://github.com/theschoolofai/era-v5-lab/pull/1174), [#1191](https://github.com/theschoolofai/era-v5-lab/pull/1191), [#1210](https://github.com/theschoolofai/era-v5-lab/pull/1210), [#1266](https://github.com/theschoolofai/era-v5-lab/pull/1266), [#1197](https://github.com/theschoolofai/era-v5-lab/pull/1197), [#924](https://github.com/theschoolofai/era-v5-lab/pull/924), [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098), [#1113](https://github.com/theschoolofai/era-v5-lab/pull/1113), [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489), [#1511](https://github.com/theschoolofai/era-v5-lab/pull/1511), [#628](https://github.com/theschoolofai/era-v5-lab/pull/628) | KE2: no |
+| How the team ran its small experiments | KE2 | [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098), [#1113](https://github.com/theschoolofai/era-v5-lab/pull/1113), [#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1200](https://github.com/theschoolofai/era-v5-lab/pull/1200), [#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205), [#1100](https://github.com/theschoolofai/era-v5-lab/pull/1100) | KE2: no |
+| What the tokenizer study found for the data | KE2 | [#1444](https://github.com/theschoolofai/era-v5-lab/pull/1444), [#1448](https://github.com/theschoolofai/era-v5-lab/pull/1448), [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489) | KE2: no |
+| Lines added to What this section cannot tell | KE2 | the parts above | KE2: no |
