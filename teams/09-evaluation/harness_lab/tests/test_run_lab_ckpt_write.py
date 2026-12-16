@@ -47,6 +47,23 @@ def test_a_failed_write_keeps_the_old_file_and_leaves_no_temporary_file(tmp_path
     assert os.listdir(tmp_path) == ["out.json"]
 
 
+def test_the_write_does_not_change_the_umask(tmp_path, monkeypatch):
+    def refuse(mask):  # setting it and back changes it for every thread of the process for a moment
+        raise AssertionError("write_atomic changed the umask")
+
+    monkeypatch.setattr(rl.os, "umask", refuse)
+    rl.write_atomic(tmp_path / "out.json", b"x")
+    assert (tmp_path / "out.json").read_bytes() == b"x"
+
+
+def test_the_bytes_are_fsynced_before_the_replace(tmp_path, monkeypatch):
+    calls, real_fsync, real_replace = [], os.fsync, os.replace
+    monkeypatch.setattr(rl.os, "fsync", lambda fd: (calls.append("fsync"), real_fsync(fd)))
+    monkeypatch.setattr(rl.os, "replace", lambda src, dst: (calls.append("replace"), real_replace(src, dst)))
+    rl.write_atomic(tmp_path / "out.json", b"x")  # else a machine crash after the replace can leave an empty file
+    assert calls == ["fsync", "replace"]
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
 def test_the_file_mode_is_the_one_a_plain_write_gives(tmp_path):
     plain, atomic = tmp_path / "plain.json", tmp_path / "atomic.json"
