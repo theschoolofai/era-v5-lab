@@ -56,7 +56,9 @@ def test_licence_table_has_decision_and_tsai_reserves():
     assert "BodduSriPavan111/chandassu" in licence
     assert "MIT" in licence
     assert decisions and all(
-        d in {"TSAI reserves", "excluded", "needs TSAI decision"} or d.startswith("allowed") for d in decisions
+        # a decision may carry a note in brackets, as "allowed (...)" always could and "TSAI reserves (...)" can since #2180/#2186;
+        # the converters read it the same way (convert_pref.py and prepare_ocr2.py: startswith(("TSAI reserves", "allowed")))
+        d in {"excluded", "needs TSAI decision"} or d.startswith(("allowed", "TSAI reserves")) for d in decisions
     )
 
 
