@@ -156,3 +156,10 @@ def test_thousands_separator_is_accepted():
     assert parse_number("-1,234,567.5") == F(-2469135, 2)
     assert parse_number(r"\boxed{1,000}") == F(1000)
 
+
+def test_a_thousands_separator_inside_a_fraction_is_kept():
+    assert parse_number(r"\frac{1,000}{3}") == F(1000, 3)
+    assert parse_number("1,000/4") == F(250)
+    assert parse_number(r"\frac{1,2}{3}") is None      # a comma that is not a thousands separator
+    assert parse_number("1,000,00") is None
+

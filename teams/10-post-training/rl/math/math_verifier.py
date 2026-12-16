@@ -83,8 +83,9 @@ def _fracs_to_slash(s: str) -> str:
 _LATEX_SCRUB = re.compile(r"\\[()\[\]]|\$|\\boxed|\\text|\\mathrm|\{|\}")
 # A mixed number needs whitespace between the whole part and the fraction ("2 1/2"); "12/4" is a plain fraction.
 _MIXED = re.compile(r"\d\s+\(?\s*-?\d+\s*/\s*\d+\s*\)?")
-# A comma is accepted only as a thousands separator: "1,000" yes, "1,2" (two answers in one) no.
-_THOUSANDS = re.compile(r"-?\d{1,3}(,\d{3})+(\.\d+)?")
+# A comma is accepted only as a thousands separator: "1,000" yes, "1,2" (two answers in one) no. Each
+# thousands-shaped number loses its commas ("\\frac{1,000}{3}" stays 1000/3); any comma left refuses the answer.
+_THOUSANDS = re.compile(r"(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])")
 
 
 class _FracParser:
@@ -181,10 +182,9 @@ def parse_number(s: str) -> Fraction | None:
         return None
     s = _LATEX_SCRUB.sub("", s)
     s = s.replace("\u2212", "-")
+    s = _THOUSANDS.sub(lambda m: m.group().replace(",", ""), s)
     if "," in s:
-        if not _THOUSANDS.fullmatch(s.strip(" ().")):
-            return None
-        s = s.replace(",", "")
+        return None
     # Evaluate paren-wrapped fractions BEFORE edge-stripping, because
     # normalise()'s _EDGE strip removes leading "(" / trailing ")".
     stripped = s.strip()
