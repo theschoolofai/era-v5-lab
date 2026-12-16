@@ -1,0 +1,62 @@
+1. test_stage_args.py on main's code (main 8efea321 with only the test file of this branch): the 9 new cases, 8 fail.
+   The ninth (only parts of both splits: overlap reads both) passes on main too, as it should.
+
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/pipeline/tests/test_stage_args.py
+.....................FF.FFFFFF...............................            [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert (['train', 'heldout'], []) == (['train'], [])
+      
+      At index 0 diff: ['train', 'heldout'] != ['train']
+      Use -v to get more diff
+teams/01-data-a/pipeline/tests/test_stage_args.py:199: AssertionError: assert (['train', 'heldout'], []) == (['train'], [])
+E   AssertionError: assert (['train', 'heldout'], []) == (['heldout'], [])
+      
+      At index 0 diff: ['train', 'heldout'] != ['heldout']
+      Use -v to get more diff
+teams/01-data-a/pipeline/tests/test_stage_args.py:199: AssertionError: assert (['train', 'heldout'], []) == (['heldout'], [])
+E   KeyError: 'splits'
+teams/01-data-a/pipeline/tests/test_stage_args.py:199: KeyError: 'splits'
+E   Failed: DID NOT RAISE ConfigError
+teams/01-data-a/pipeline/tests/test_stage_args.py:204: Failed: DID NOT RAISE ConfigError
+E   Failed: DID NOT RAISE ConfigError
+teams/01-data-a/pipeline/tests/test_stage_args.py:213: Failed: DID NOT RAISE ConfigError
+E   Failed: DID NOT RAISE ConfigError
+teams/01-data-a/pipeline/tests/test_stage_args.py:213: Failed: DID NOT RAISE ConfigError
+E   SystemExit: ERROR: missing selected split folder: <tmp>/test_overlap_finishes_a_trial_0/repo/out/run1/clean/heldout
+teams/01-data-a/dedup/overlap.py:120: SystemExit: ERROR: missing selected split folder: <tmp>/test_overlap_finishes_a_trial_0/repo/out/run1/clean/heldout
+E   SystemExit: ERROR: missing selected split folder: <tmp>/test_overlap_finishes_a_trial_1/repo/out/run1/clean/train
+teams/01-data-a/dedup/overlap.py:120: SystemExit: ERROR: missing selected split folder: <tmp>/test_overlap_finishes_a_trial_1/repo/out/run1/clean/train
+=========================== short test summary info ============================
+FAILED teams/01-data-a/pipeline/tests/test_stage_args.py::test_only_gives_overlap_the_splits_its_parts_are_in[splits0-only0-want0]
+FAILED teams/01-data-a/pipeline/tests/test_stage_args.py::test_only_gives_overlap_the_splits_its_parts_are_in[splits1-only1-want1]
+FAILED teams/01-data-a/pipeline/tests/test_stage_args.py::test_only_gives_overlap_the_splits_its_parts_are_in[None-only3-want3]
+FAILED teams/01-data-a/pipeline/tests/test_stage_args.py::test_only_parts_in_no_split_overlap_reads_stop_a_plan
+FAILED teams/01-data-a/pipeline/tests/test_stage_args.py::test_an_only_part_the_manifest_does_not_hold_stops_a_run_and_a_plan[True]
+FAILED teams/01-data-a/pipeline/tests/test_stage_args.py::test_an_only_part_the_manifest_does_not_hold_stops_a_run_and_a_plan[False]
+FAILED teams/01-data-a/pipeline/tests/test_stage_args.py::test_overlap_finishes_a_trial_on_the_parts_of_one_split[train]
+FAILED teams/01-data-a/pipeline/tests/test_stage_args.py::test_overlap_finishes_a_trial_on_the_parts_of_one_split[heldout]
+8 failed, 53 passed in 1.06s
+
+2. The same on this branch
+
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/pipeline/tests/test_stage_args.py
+.............................................................            [100%]
+61 passed in 0.92s
+
+3. teams/01-data-a/pipeline/tests, main 8efea321 (with this branch's test_stage_args.py) and this branch, both runs at once (the time
+   column does not measure either). test_finish_data_a.py and the leak tests are left out: they belong to #1990, which TSAI decides.
+
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/pipeline/tests --ignore=teams/01-data-a/pipeline/tests/test_finish_data_a.py -k "not leak"
+
+| | main | this branch |
+|---|---|---|
+| result | 9 failed, 1052 passed, 9 skipped, 9 deselected (372.64 s) | 1 failed, 1060 passed, 9 skipped, 9 deselected (372.63 s) |
+| failed | the 8 new cases above, and test_prepare_run.py::test_pinned_values_are_the_frozen_p1536s | test_prepare_run.py::test_pinned_values_are_the_frozen_p1536s |
+
+That one test reads teams/03-tokenizer/release/tokenizer.json, which the copies of main and this branch did not hold. With it:
+
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/pipeline/tests/test_prepare_run.py
+main: 5 passed in 1.27s
+this branch: 5 passed in 4.93s
+
+In all: main 1,053 passed and 8 failed (the new cases); this branch 1,061 passed. Nothing else changes.

@@ -1,14 +1,21 @@
 """Tests for stage_args.py: the command and generated config the runner gives each stage script. Made-up settings files and
-a made-up repository folder; nothing is run.
+a made-up repository folder; nothing is run but overlap.py, in-process, on made-up cleaned parts of a trial (stages.clean.only).
 
   python -m pytest teams/01-data-a/pipeline/tests/test_stage_args.py
 """
+import importlib.util
 import json
+import sys
 
 import pytest
 
 import stage_args as sa
-from conftest import made_up_manifest
+from conftest import PARTS, made_up_manifest
+
+pa = pytest.importorskip("pyarrow")
+import pyarrow.parquet as pq  # noqa: E402
+
+OVERLAP_PY = sa.H3_JOIN.parent / "overlap.py"
 
 OVERLAP = {"_comment": "settings only", "inputs": "old/clean", "splits": ["train", "heldout"], "out": "old/overlap", "floor": 0.5, "k": 5,
            "expected_packs": ["code-go"]}
@@ -175,6 +182,61 @@ def test_only_adds_one_flag_per_part_to_clean_and_clears_overlaps_expected_packs
     assert json.loads((repo / "cfg" / "overlap.json").read_text(encoding="utf-8"))["expected_packs"] == []
     sa.build("overlap", {"settings": "overlap.json"}, folders, repo / "cfg2", repo)
     assert json.loads((repo / "cfg2" / "overlap.json").read_text(encoding="utf-8"))["expected_packs"] == ["code-go"]
+
+
+@pytest.mark.parametrize("splits, only, want", [
+    (["train", "heldout"], ["train/code-go/part-00000.parquet", "train/en-dclm/part-00000.parquet"], ["train"]),
+    (["train", "heldout"], ["heldout/code-go/part-00000.parquet"], ["heldout"]),
+    (["train", "heldout"], ["heldout/code-go/part-00000.parquet", "train/code-go/part-00000.parquet"], ["train", "heldout"]),
+    (None, ["train/code-go/part-00000.parquet"], ["train"]),  # settings without splits: overlap.py's default, train and heldout
+])
+def test_only_gives_overlap_the_splits_its_parts_are_in(repo, folders, splits, only, want):
+    """A trial cleans only its parts, so the clean folder has only their split folders: overlap reads those, in the settings'
+    order, and still expects no packs."""
+    settings(repo, "overlap", {k: v for k, v in {**OVERLAP, "splits": splits}.items() if v is not None})
+    sa.build("overlap", {"settings": "overlap.json"}, folders, repo / "cfg", repo, only=only)
+    made = json.loads((repo / "cfg" / "overlap.json").read_text(encoding="utf-8"))
+    assert (made["splits"], made["expected_packs"]) == (want, [])
+
+
+def test_only_parts_in_no_split_overlap_reads_stop_a_plan(repo, folders):
+    settings(repo, "overlap", {**OVERLAP, "splits": ["train"]})
+    with pytest.raises(sa.ConfigError, match=r"stages.clean.only: none of its parts is in a split overlap reads \(train\)"):
+        sa.build("overlap", {"settings": "overlap.json"}, folders, repo / "cfg", repo, write=False, only=["heldout/code-go/part-00000.parquet"])
+
+
+@pytest.mark.parametrize("write", [True, False])  # a run and a plan
+def test_an_only_part_the_manifest_does_not_hold_stops_a_run_and_a_plan(repo, folders, write):
+    """The clean job refuses it when it starts; the runner now refuses it first, also in --plan."""
+    settings(repo, "job", {})
+    only = ["train/code-go/part-00000.parquet", "train/code-go/part-00007.parquet"]
+    with pytest.raises(sa.ConfigError, match="stages.clean: requested part.s. are not in the manifest: train/code-go/part-00007.parquet$"):
+        sa.build("clean", clean_spec(repo), folders, repo / "cfg", repo, write=write, only=only)
+
+
+@pytest.mark.parametrize("split", ["train", "heldout"])
+def test_overlap_finishes_a_trial_on_the_parts_of_one_split(repo, folders, monkeypatch, split):
+    """overlap.py itself, on the generated config of a trial on one split's parts, with a clean folder as the clean job leaves
+    it (only those parts): it reads them and finishes. Before, it stopped: "missing selected split folder"."""
+    for name in ("numpy", "scipy", "pandas", "pygments"):
+        pytest.importorskip(name)
+    parts = {key: rows for key, rows in PARTS.items() if key[0] == split}
+    for (s, part), rows in parts.items():
+        path = folders["clean"] / s / part
+        path.parent.mkdir(parents=True, exist_ok=True)
+        pq.write_table(pa.Table.from_pylist(rows), path)
+    settings(repo, "overlap", OVERLAP)
+    r = sa.build("overlap", {"settings": "overlap.json"}, folders, repo / "out/run1/cfg", repo, only=[f"{s}/{p}" for s, p in parts])
+    spec = importlib.util.spec_from_file_location("overlap_for_test_stage_args", OVERLAP_PY)
+    ov = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ov)
+    monkeypatch.setattr(ov, "REPO", repo)
+    monkeypatch.setattr(sys, "argv", ["overlap.py", "--config", r["config"]])
+    ov.main()
+    summary = json.loads((folders["overlap"] / "overlap_summary.json").read_text(encoding="utf-8"))
+    assert summary["status"] == "complete" and summary["config"]["splits"] == [split]
+    assert summary["documents_all"] == sum(len(rows) for rows in parts.values())
+    assert sorted(p["part"] for p in summary["inputs"]["parts"]) == sorted(f"{s}/{p}" for s, p in parts)
 
 
 def test_overlap_config_gets_the_paths_and_keeps_every_setting(repo, folders):
