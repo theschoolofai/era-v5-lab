@@ -299,7 +299,7 @@ def test_excluded_or_unknown_sets_are_refused(tmp_path):
         convert.licence_row("sft-missing", table)
     # excluded sets in the real table are refused too (including StarCoder2 OpenRAIL-M)
     with pytest.raises(SystemExit):
-        convert.check_allowed(convert.licence_row("sft-openhermes-2.5"))
+        convert.check_allowed(convert.licence_row("sft-indic-aya-collection-sentiment"))
     with pytest.raises(SystemExit):
         convert.check_allowed(convert.licence_row("sft-code-nemotron-cp-v2"))
 
