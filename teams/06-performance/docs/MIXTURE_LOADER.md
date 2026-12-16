@@ -405,3 +405,10 @@ Before accepting an exhausted-to-readable cap transition, the current loader als
 plan under the saved caps. It must still be exhausted there: changing an unrelated cap cannot hide
 a cursor made readable by changed code or libraries. This check does not consume data or install
 the saved limits as the resumed run's caps.
+
+**Near-cap checkpoints:** this exhausted-cursor recovery does not relax the ordinary saved-layout
+checks. A checkpoint saved shortly before exhaustion can still refuse a cap increase, even with
+`allow_change_on_resume: true`, because moving the cap can change the next layouts recorded by
+`resume_check_batches`. This limitation also exists on main. If that happens, resume from an earlier
+committed checkpoint whose recorded layouts still match (using `--from-step <step>`); that rollback
+replays work since the selected checkpoint, and the repeated work remains charged as exposure.
