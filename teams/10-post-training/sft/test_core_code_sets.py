@@ -244,3 +244,17 @@ def test_glaive_reasoning_and_messages_plain():
     assert [m["role"] for m in convert.messages_plain({"messages": ok})] == ["user", "assistant"]
     with pytest.raises(convert.Skip):
         convert.messages_plain({"messages": ok[1:2]})
+
+
+def test_toolmind_moves_think_and_keeps_tool_calls():
+    row = {"conversations": [{"role": "user", "content": "time in NY?"},
+                             {"role": "assistant", "content": "<think>\ncall it\n</think>", "tool_calls": [{"function": {"name": "get_time", "arguments": {"tz": "NY"}}}]},
+                             {"role": "tool", "content": "10:00"},
+                             {"role": "assistant", "content": "It is 10:00."}],
+           "tools": [{"type": "function", "function": {"name": "get_time", "description": "t", "parameters": {"type": "object", "properties": {}}}}]}
+    out = convert.toolmind(row)
+    assert out[0]["role"] == "system" and "get_time" in out[0]["content"]
+    asst = [m for m in out if m["role"] == "assistant"]
+    assert asst[0]["think"] == "call it" and asst[0]["tool_calls"][0]["function"]["name"] == "get_time"
+    with pytest.raises(convert.Skip):
+        convert.toolmind({"conversations": []})

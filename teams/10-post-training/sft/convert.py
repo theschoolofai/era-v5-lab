@@ -1017,6 +1017,16 @@ def think_inline_chat(row: dict) -> list[dict]:
 
 
 
+def toolmind(row: dict) -> list[dict]:
+    """Nanbeige/ToolMind: `conversations` (role, content, optional tool_calls with a function dict, tool turns) and a `tools` list. An assistant turn may start with a
+    <think> block; think_inline_chat moves it to the think field and writes the tools into the system turn."""
+    conv = row.get("conversations")
+    if not isinstance(conv, list) or len(conv) < 2:
+        raise Skip("no conversation")
+    return think_inline_chat({"messages": conv, "tools": row.get("tools")})
+
+
+
 # --- D2 sources found on the Hub on 16 Dec 2026 --------------------------------------------------------------------------------------------
 def glaive_reasoning(row: dict) -> list[dict]:
     """glaiveai/reasoning-v1-20m: `prompt` and a `response` that opens with one <think>...</think> block."""
@@ -1125,6 +1135,7 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-agentic-swe-smith-trajectories": (swe_smith_trajectories, "traj_id", ("file", "glob:data/"), swe_smith_resolved, "all 8 shards; resolved trajectories only"),
     "sft-code-swe-gym-trajectories": (swe_gym_openhands, "", ("file", "data/train.success.oss-00000-of-00001.parquet"), None, "the success file (491 trajectories)"),
     "sft-indic-code-oss-codes-cs": (conversations_roles, "", ("file", "glob:*_sharegpt_conversations.jsonl"), None, "all language folders"),
+    "sft-agentic-toolmind": (toolmind, "", ("file", "graph_syn_datasets/graphsyn.jsonl|open_datasets/APIGen-MT-5k-query.jsonl|open_datasets/BUTTONInstruct-query.jsonl|open_datasets/ToolACE-query.jsonl|open_datasets/When2Call-query.jsonl|open_datasets/glaive-function-calling-v2-query.jsonl|open_datasets/tau-train-query.jsonl|open_datasets/xlam-function-calling-60k-query.jsonl"), None, "graphsyn and the 7 open_datasets query files"),
     "sft-reasoning-glaive-reasoning-v1": (glaive_reasoning, "", ("file", "glob:data/"), None, "all 709 shards"),
     "sft-chat-nemotron-ptd-v1-code": (think_inline_chat, "uuid", ("file", "glob:data/code-*.parquet"), None, "the code split (183 files); the chat split is not read: its user prompts are withheld"),
     "sft-chat-nemotron-ptd-v1-math": (think_inline_chat, "uuid", ("file", "glob:data/math-*.parquet"), None, "the math split (159 files); the chat split is not read: its user prompts are withheld"),
