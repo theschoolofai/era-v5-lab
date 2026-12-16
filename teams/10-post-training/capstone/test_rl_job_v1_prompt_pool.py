@@ -1,6 +1,6 @@
 """capstone/rl_job_v1.py and the prompt pool: with the new flags off the trainer config is the one of before; --prompt-pool writes the
-train.prompt_sampler block (no screen, MAX_UPDATES not applied, --max-steps and the stop rule instead); --max-tokens follows the
-run folder's block_size; --exposure-budget is passed through; the pool's time table, scan survey and NO_GO statuses.
+train.prompt_sampler block (no screen, MAX_UPDATES not applied, --max-steps and the stop rule on its own stop split instead);
+--max-tokens stays 2,048 without the pool and follows the run folder's block_size with it; --exposure-budget is passed through; the pool's time table, scan survey and NO_GO statuses.
 
     python -m pytest teams/10-post-training/capstone/test_rl_job_v1_prompt_pool.py -q -p no:cacheprovider
 """
@@ -31,7 +31,7 @@ def train_cfg(tmp_path, a):
 # ---------------------------------------------------------------- flags off: as before
 def test_without_the_new_flags_the_config_is_the_one_of_before(tmp_path):
     a = args(tmp_path)
-    assert a.max_tokens is None and not a.prompt_pool and a.exposure_budget is None and not a.paid_launch
+    assert a.max_tokens == 2048 and not a.prompt_pool and a.exposure_budget is None and not a.paid_launch
     t = train_cfg(tmp_path, a)
     assert t["steps"] == job.MAX_UPDATES == 10 and t["eval_every"] == 10
     assert t["screen"] == {"n": 64, "k": 8, "min_mixed": 4, "max_truncated": 0.9}
@@ -40,7 +40,8 @@ def test_without_the_new_flags_the_config_is_the_one_of_before(tmp_path):
         args(tmp_path, "--updates", "11")
 
 
-@pytest.mark.parametrize("flag", [["--max-steps", "50"], ["--pool-mixed-groups", "8"], ["--no-stop-rule"], ["--eval-every-steps", "5"]])
+@pytest.mark.parametrize("flag", [["--max-steps", "50"], ["--pool-mixed-groups", "8"], ["--no-stop-rule"], ["--eval-every-steps", "5"],
+                                  ["--stop-split-n", "32"]])
 def test_a_pool_flag_without_prompt_pool_is_refused(tmp_path, flag):
     with pytest.raises(SystemExit):
         args(tmp_path, *flag)
@@ -52,12 +53,14 @@ def test_prompt_pool_writes_the_block_and_lifts_max_updates(tmp_path):
     assert "screen" not in t and t["steps"] == 100 and t["eval_every"] == 10
     assert t["prompt_sampler"] == {"mixed_groups_per_step": 16, "oversample": 2.0, "max_oversample": 4.0, "scan_n": 512,
                                    "min_mixed_share": 0.05, "max_truncated": 0.9, "max_visits_per_prompt": 4,
-                                   "max_refill_rounds": 0, "stop_rule": {"patience": 3, "min_delta": 0.0}}
+                                   "max_refill_rounds": 0, "stop_rule": {"patience": 3, "min_delta": 0.0, "split_n": 64}}
     t = train_cfg(tmp_path, args(tmp_path, "--prompt-pool", "--max-steps", "500", "--eval-every-steps", "25", "--pool-mixed-groups", "32",
-                                 "--pool-refill-rounds", "2", "--stop-patience", "5", "--max-truncated", "0.5"))
+                                 "--pool-refill-rounds", "2", "--stop-patience", "5", "--stop-split-n", "32",
+                                 "--max-truncated", "0.5"))
     assert t["steps"] == 500 > job.MAX_UPDATES and t["eval_every"] == 25
     ps = t["prompt_sampler"]
     assert (ps["mixed_groups_per_step"], ps["max_refill_rounds"], ps["stop_rule"]["patience"], ps["max_truncated"]) == (32, 2, 5, 0.5)
+    assert ps["stop_rule"]["split_n"] == 32
     assert train_cfg(tmp_path, args(tmp_path, "--prompt-pool", "--no-stop-rule"))["prompt_sampler"]["stop_rule"] is None
 
 
@@ -98,7 +101,7 @@ def test_the_pool_time_table_and_the_time_rule():
     assert fit == 10
 
 
-# ---------------------------------------------------------------- --max-tokens follows the run folder
+# ---------------------------------------------------------------- --max-tokens: 2,048 without the pool, the run folder's with it
 def _inputs(tmp_path, block, *extra):
     a = args(tmp_path, *extra)
     a.run_folder = tmp_path / "run"
@@ -113,14 +116,20 @@ def _inputs(tmp_path, block, *extra):
     return a
 
 
-def test_max_tokens_defaults_to_the_run_folders_block_size(tmp_path):
-    a = _inputs(tmp_path, 4096)
+def test_without_the_pool_max_tokens_is_2048_as_on_main(tmp_path):
+    with pytest.raises(ValueError, match="block_size 4096 != --max-tokens 2048"):
+        job.check_inputs(_inputs(tmp_path, 4096))                             # a 4,096 folder is refused as before
+    assert job.check_inputs(_inputs(tmp_path, 2048))["block_size"] == 2048
+    assert job.check_inputs(_inputs(tmp_path, 4096, "--max-tokens", "4096"))["block_size"] == 4096
+
+
+def test_with_the_pool_max_tokens_defaults_to_the_run_folders_block_size(tmp_path):
+    a = _inputs(tmp_path, 4096, "--prompt-pool")
     assert job.check_inputs(a)["block_size"] == 4096 and a.max_tokens == 4096
     with pytest.raises(ValueError, match="block_size 4096 != --max-tokens 2048"):
-        job.check_inputs(_inputs(tmp_path, 4096, "--max-tokens", "2048"))     # an explicit value must still match
-    assert job.check_inputs(_inputs(tmp_path, 2048, "--max-tokens", "2048"))["block_size"] == 2048
+        job.check_inputs(_inputs(tmp_path, 4096, "--prompt-pool", "--max-tokens", "2048"))  # an explicit value must still match
     with pytest.raises(ValueError, match="max-new"):
-        job.check_inputs(_inputs(tmp_path, 1024, "--max-new", "1536"))        # the default context is checked once it is known
+        job.check_inputs(_inputs(tmp_path, 1024, "--prompt-pool", "--max-new", "1536"))  # the default context is checked once known
     with pytest.raises(SystemExit):
         args(tmp_path, "--max-tokens", "1024", "--max-new", "1536")           # an explicit one as before, at parse time
 
@@ -176,7 +185,8 @@ def test_the_jobs_pool_settings_stop_a_run_whose_samples_all_hit_the_cap(tmp_pat
     from test_objective_v1_trainer import _toy_cfg  # noqa: PLC0415  rl-loop: a tiny model with no eos
 
     block = train_cfg(tmp_path, args(tmp_path, "--prompt-pool"))["prompt_sampler"]
-    s = train.train(_toy_cfg(tmp_path, "cut", prompt_sampler={**block, "scan_n": 16}))
+    toy = {**block, "scan_n": 16, "stop_rule": {**block["stop_rule"], "split_n": 8}}  # the toy pool has 64 prompts, the job's split 64
+    s = train.train(_toy_cfg(tmp_path, "cut", prompt_sampler=toy))
     assert s["status"] == "NO_GO_TRUNCATED" and s["scan"]["truncated"] == 1.0 > block["max_truncated"]
     assert (tmp_path / "cut" / "scan.json").is_file() and (tmp_path / "cut" / "metrics.jsonl").read_text() == ""
 
@@ -184,15 +194,12 @@ def test_the_jobs_pool_settings_stop_a_run_whose_samples_all_hit_the_cap(tmp_pat
 # ---------------------------------------------------------------- frontier flags
 def test_frontier_flags_write_their_sub_blocks_only_when_given(tmp_path):
     plain = train_cfg(tmp_path, args(tmp_path, "--prompt-pool"))["prompt_sampler"]
-    assert not {"selection", "priors", "pre_filter", "budget", "hints"} & set(plain)
+    assert not {"selection", "priors", "pre_filter", "budget"} & set(plain)
     (tmp_path / "pri.jsonl").write_text("")
-    (tmp_path / "h.jsonl").write_text("")
-    (tmp_path / "t.txt").write_text("{statement}\n{hint}")
     ps = train_cfg(tmp_path, args(tmp_path, "--prompt-pool", "--pool-selection", "learnability", "--pool-priors", str(tmp_path / "pri.jsonl"),
-                                  "--pool-prefilter", "--pool-budget-max", "32", "--pool-hints", str(tmp_path / "h.jsonl"),
-                                  "--pool-hint-template", str(tmp_path / "t.txt"), "--pool-hint-share", "0.5"))["prompt_sampler"]
+                                  "--pool-prefilter", "--pool-budget-max", "32"))["prompt_sampler"]
     assert ps["selection"] == "learnability" and ps["pre_filter"] is True and ps["budget"] == {"n_low": 2, "n_up": 32}
-    assert Path(ps["priors"]["file"]).name == "pri.jsonl" and ps["hints"]["share"] == 0.5
+    assert Path(ps["priors"]["file"]).name == "pri.jsonl"
     import prompt_pool  # noqa: PLC0415
     prompt_pool.resolve_config(ps, 8)   # the trainer accepts what the job writes
 
@@ -201,8 +208,3 @@ def test_frontier_flags_write_their_sub_blocks_only_when_given(tmp_path):
 def test_frontier_flags_need_prompt_pool(tmp_path, bad):
     with pytest.raises(SystemExit):
         args(tmp_path, *bad)
-
-
-def test_hints_need_a_team_written_template(tmp_path):
-    with pytest.raises(SystemExit):
-        args(tmp_path, "--prompt-pool", "--pool-hints", "h.jsonl")

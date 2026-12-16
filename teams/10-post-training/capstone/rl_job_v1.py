@@ -34,9 +34,11 @@ the screen and the fixed cohort. A start gate scans --pool-scan-n prompts of the
 scan_survey.json; NO_GO_COLD_START below --pool-min-mixed-share mixed groups); each step draws about --pool-mixed-groups x
 --pool-oversample prompts and trains on --pool-mixed-groups mixed groups; easy prompts retire, all-fail prompts are parked and
 re-checked; a prompt is drawn at most --pool-max-visits times. MAX_UPDATES does not cap it: --max-steps (default 100) does,
-with held-out every --eval-every-steps (default 10) and the preregistered stop rule (--stop-patience, --stop-min-delta). Without
-the flag every setting, the screen and MAX_UPDATES are as before.
---max-tokens defaults to the run folder's block_size (an explicit value must still equal it).
+with held-out every --eval-every-steps (default 10) and the preregistered stop rule (--stop-patience, --stop-min-delta), which
+reads its own stop split of --stop-split-n train prompts (never drawn), not the reported held-out set. Without the flag every
+setting, the screen and MAX_UPDATES are as before.
+--max-tokens defaults to 2,048 as before; with --prompt-pool it defaults to the run folder's block_size (an explicit value
+must still equal it).
 --exposure-budget FILE.json (and --paid-launch) pass the Team 2 campaign budget to the trainer (train.exposure_budget), as the
 SFT job does; without them nothing is passed, and a paid launch (AXIOM_PAID_LAUNCH=1) is refused by the trainer as before.
 """
@@ -85,7 +87,7 @@ MIN_UPDATES_TO_START = 3  # Amendment 1: fewer than screen + 3 updates + last ev
 # (None on the command line = this value); the stop rule's are fixed before any run (jobs/2026-12-16-g10-rl-prompt-pool.md)
 POOL_ARGS = {"max_steps": 100, "eval_every_steps": 10, "pool_mixed_groups": 16, "pool_oversample": 2.0, "pool_max_oversample": 4.0,
              "pool_scan_n": 512, "pool_min_mixed_share": 0.05, "pool_max_visits": 4, "pool_refill_rounds": 0,
-             "stop_patience": 3, "stop_min_delta": 0.0}
+             "stop_patience": 3, "stop_min_delta": 0.0, "stop_split_n": 64}
 STDIN_MARKERS = ("input(", "sys.stdin", "open(0", "fileinput", "readline", "os.read(0")
 
 # the no-skill programs of the 18 Nov verifier audit (work/verifier-audit-code-2026-11-18/RESULTS.md); sample-hardcode is
@@ -360,7 +362,7 @@ def check_inputs(a) -> dict:
                          "Team 5's delivered run folder (dry run only: --allow-fixture-smoke, output is never a result)")
     model_config = json.loads((a.run_folder / "manifest.json").read_text(encoding="utf-8"))["config"]["model"]
     block = model_config["block_size"]
-    if a.max_tokens is None:  # the context budget follows the delivered model (the pool step and the SFT rebuild read it)
+    if a.max_tokens is None:  # --prompt-pool only (parse_args sets 2,048 otherwise): the context follows the delivered model
         a.max_tokens = block
     if block != a.max_tokens:
         raise ValueError(f"run folder block_size {block} != --max-tokens {a.max_tokens}")
@@ -588,8 +590,8 @@ def write_train_config(a, out: Path, init_state: Path | None, init_sha: str | No
                      # rows per forward in old_lp and the update (train.py chunked_logprobs / backward_objective_v1).
                      # Whole groups of 8 x 2,048 do not fit: job RLG measured 10.2 GiB for ONE row on a T4 (KAS V2,
                      # bf16 autocast over fp32 weights, AdamW state held) and an OOM at 2; 8 rows extrapolate to 37-62 GiB.
-                     # Measured at a 2,048 context only: --max-tokens now follows the run folder's block_size, and at 4,096
-                     # a row's activations and logits roughly double, so re-measure (or use --head-checkpoint) first
+                     # Measured at a 2,048 context only: with --prompt-pool --max-tokens follows the run folder's block_size,
+                     # and at 4,096 a row's activations and logits roughly double, so re-measure (or use --head-checkpoint) first
                      **({"micro_rows": getattr(a, "micro_rows", 1)} if getattr(a, "micro_rows", 1) else {}),
                      # head in checkpointed chunks under autograd (policy.py); off unless a row does not fit (job RLM2)
                      **({"head_checkpoint": True} if getattr(a, "head_checkpoint", False) else {}),
@@ -631,7 +633,8 @@ def write_train_config(a, out: Path, init_state: Path | None, init_sha: str | No
                                "max_visits_per_prompt": pool_arg(a, "pool_max_visits"),
                                "max_refill_rounds": pool_arg(a, "pool_refill_rounds"),
                                "stop_rule": None if getattr(a, "no_stop_rule", False) else
-                               {"patience": pool_arg(a, "stop_patience"), "min_delta": pool_arg(a, "stop_min_delta")}}
+                               {"patience": pool_arg(a, "stop_patience"), "min_delta": pool_arg(a, "stop_min_delta"),
+                                "split_n": pool_arg(a, "stop_split_n")}}
         ps = t["prompt_sampler"]   # frontier options: a key only when its flag is given, so other pool configs stay as they were
         if getattr(a, "pool_selection", None):
             ps["selection"] = a.pool_selection
@@ -641,10 +644,6 @@ def write_train_config(a, out: Path, init_state: Path | None, init_sha: str | No
             ps["pre_filter"] = True
         if getattr(a, "pool_budget_max", None):
             ps["budget"] = {"n_low": 2, "n_up": int(a.pool_budget_max)}
-        if getattr(a, "pool_hints", None):
-            ps["hints"] = {"file": str(Path(a.pool_hints).resolve()), "template": str(Path(a.pool_hint_template).resolve())}
-            if getattr(a, "pool_hint_share", None) is not None:
-                ps["hints"]["share"] = float(a.pool_hint_share)
     if getattr(a, "exposure_budget", None):  # Team 2's campaign budget (rl-loop/exposure_guard.py); absent writes no key
         cfg["train"]["exposure_budget"] = json.loads(Path(a.exposure_budget).read_text(encoding="utf-8"))
     if getattr(a, "paid_launch", False):
@@ -1039,7 +1038,7 @@ def parse_args(argv=None):
     ap.add_argument("--rate-probe-prompts", type=int, default=8, help="easy prompts the rebuild screens to measure the decode rate")
     ap.add_argument("--rate-probe-seconds", type=float, default=120.0)
     ap.add_argument("--max-tokens", type=int, default=None,
-                    help="context budget; default: the run folder's block_size (an explicit value must equal it)")
+                    help="context budget (must equal the run folder's block_size); default 2,048, with --prompt-pool the block_size")
     ap.add_argument("--updates", type=int, default=MAX_UPDATES, help=f"optimizer updates, at most {MAX_UPDATES}")
     ap.add_argument("--lr", type=float, default=1e-5)
     ap.add_argument("--optimizer", choices=("adamw", "hybrid_muon"), default="adamw",
@@ -1123,7 +1122,9 @@ def parse_args(argv=None):
                     help=f"training draws per prompt at most; scan and re-check visits do not count (default {POOL_ARGS['pool_max_visits']})")
     pp.add_argument("--pool-refill-rounds", type=int, help=f"refill rounds per step (default {POOL_ARGS['pool_refill_rounds']})")
     pp.add_argument("--stop-patience", type=int, help=f"stop rule patience in evaluations (default {POOL_ARGS['stop_patience']})")
-    pp.add_argument("--stop-min-delta", type=float, help=f"stop rule least held-out gain (default {POOL_ARGS['stop_min_delta']})")
+    pp.add_argument("--stop-min-delta", type=float, help=f"stop rule least stop-split gain (default {POOL_ARGS['stop_min_delta']})")
+    pp.add_argument("--stop-split-n", type=int, help=f"train prompts set aside, never drawn, that the stop rule evaluates "
+                    f"(default {POOL_ARGS['stop_split_n']}); the reported held-out set never decides the stop")
     pp.add_argument("--no-stop-rule", action="store_true", help="run to --max-steps, the pool's end or the deadline")
     fr = ap.add_argument_group("prompt pool frontier options (each off unless given; rl-loop/prompt_pool.py docstring)")
     fr.add_argument("--pool-selection", choices=("least_visited", "learnability"),
@@ -1132,19 +1133,15 @@ def parse_args(argv=None):
     fr.add_argument("--pool-prefilter", action="store_true", help="GRESO: skip prompts predicted to tie before sampling them")
     fr.add_argument("--pool-budget-max", type=int,
                     help="Knapsack budget: rollouts per prompt between 2 and this value (> --k), total per draw unchanged")
-    fr.add_argument("--pool-hints", type=Path,
-                    help="JSONL {id, hint, provenance: {author_type: human, source}}: partial solutions for parked prompts")
-    fr.add_argument("--pool-hint-template", type=Path, help="team-written template with {statement} and {hint} (needs --pool-hints)")
-    fr.add_argument("--pool-hint-share", type=float, help="share of each draw given to hinted prompts (default 0.25)")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
-    if a.pool_hints is not None and a.pool_hint_template is None:
-        ap.error("--pool-hints needs --pool-hint-template (the hint wording must be written by the team)")
-    if (a.pool_selection or a.pool_priors or a.pool_prefilter or a.pool_budget_max or a.pool_hints) and not a.prompt_pool:
+    if (a.pool_selection or a.pool_priors or a.pool_prefilter or a.pool_budget_max) and not a.prompt_pool:
         ap.error("the --pool-* frontier options need --prompt-pool")
     if not 1 <= a.updates <= MAX_UPDATES:
         ap.error(f"--updates must be 1..{MAX_UPDATES}")
-    if a.max_new <= 0 or (a.max_tokens is not None and a.max_new >= a.max_tokens):  # a default context is checked in pins
+    if a.max_tokens is None and not a.prompt_pool:  # main's default: without the pool the context is 2,048 as before
+        a.max_tokens = 2048
+    if a.max_new <= 0 or (a.max_tokens is not None and a.max_new >= a.max_tokens):  # the pool's default context is checked in pins
         ap.error("--max-new must be positive and smaller than --max-tokens")
     if a.exposure_budget is not None and not a.exposure_budget.is_file():
         ap.error(f"--exposure-budget {a.exposure_budget} is not a file")
@@ -1152,7 +1149,8 @@ def parse_args(argv=None):
     if given and not a.prompt_pool:
         ap.error(f"--{given[0].replace('_', '-')} needs --prompt-pool")
     if a.prompt_pool:
-        for n in ("max_steps", "eval_every_steps", "pool_mixed_groups", "pool_scan_n", "pool_max_visits", "stop_patience"):
+        for n in ("max_steps", "eval_every_steps", "pool_mixed_groups", "pool_scan_n", "pool_max_visits", "stop_patience",
+                  "stop_split_n"):
             if pool_arg(a, n) < 1:
                 ap.error(f"--{n.replace('_', '-')} must be at least 1")
         if pool_arg(a, "pool_refill_rounds") < 0 or not 0 <= pool_arg(a, "stop_min_delta") < float("inf"):

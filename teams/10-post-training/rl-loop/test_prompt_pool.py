@@ -33,17 +33,18 @@ def test_defaults_are_the_design_values():
                  "min_mixed_share": 0.05, "max_truncated": None, "retire_pass": 0.9, "retire_min_visits": 2, "window": 3, "park_after": 2,
                  "truncated_majority": 0.5, "recheck_every": 50, "recheck_n": 16, "k_hard": 32, "max_visits_per_prompt": 4,
                  "max_refill_rounds": 0, "max_empty_steps": 3, "cohort_n": 64, "stop_rule": None,
-                 "selection": "least_visited", "priors": None, "pre_filter": None, "budget": None, "hints": None}
+                 "selection": "least_visited", "priors": None, "pre_filter": None, "budget": None}
     assert pp.resolve_config(True, 4)["scan_k"] == 4
-    assert cfg(stop_rule=True)["stop_rule"] == {"patience": 3, "min_delta": 0.0}
-    assert cfg(stop_rule={"patience": 5})["stop_rule"] == {"patience": 5, "min_delta": 0.0}
+    assert cfg(stop_rule=True)["stop_rule"] == {"patience": 3, "min_delta": 0.0, "split_n": 64}
+    assert cfg(stop_rule={"patience": 5})["stop_rule"] == {"patience": 5, "min_delta": 0.0, "split_n": 64}
 
 
 @pytest.mark.parametrize("block", [{"mixed_groups": 4}, {"mixed_groups_per_step": 0}, {"oversample": 0.5},
                                    {"oversample": 5.0}, {"max_oversample": float("inf")}, {"window": 1.5},
                                    {"k_hard": 1}, {"max_refill_rounds": -1}, {"retire_pass": 0.0}, {"retire_pass": 1.5},
                                    {"max_truncated": 0.0}, {"min_mixed_share": float("nan")}, {"adaptive": 1},
-                                   {"stop_rule": {"patience": 0}}, {"stop_rule": {"window": 3}}, {"max_visits_per_prompt": True}])
+                                   {"stop_rule": {"patience": 0}}, {"stop_rule": {"window": 3}}, {"stop_rule": {"split_n": 0}},
+                                   {"max_visits_per_prompt": True}])
 def test_bad_blocks_are_refused(block):
     with pytest.raises(pp.PromptPoolConfigError):
         pp.resolve_config(block, 8)
@@ -394,75 +395,13 @@ def test_budget_config_and_refusals():
     pp.check_combination(cfg(budget=True), sampler_kind="quant", route_replay=False, screen=None)
 
 
-# ---------------------------------------------------------------- frontier: hints
-def test_hint_config_has_no_default_text():
-    with pytest.raises(pp.PromptPoolConfigError):
-        cfg(hints=True)                              # file and template must be given
-    with pytest.raises(pp.PromptPoolConfigError):
-        cfg(hints={"file": "h", "template": "t", "fractions": [0.25, 0.5]})
-    assert cfg(hints={"file": "h", "template": "t"})["hints"]["fractions"] == [0.5, 0.25]
-
-
-def test_cut_hint_keeps_whole_lines():
-    text = "step one\nstep two\nstep three\n"
-    assert pp.cut_hint(text, 0.5) == "step one\n" and pp.cut_hint(text, 1.0) == text and pp.cut_hint("abcdef", 0.5) == "abc"
-
-
-class _TextTask:
-    def __init__(self, texts):
-        self.train_text = [(f"e{i}", t) for i, t in enumerate(texts)]
-        self._items = {}
-        self.train = [self.encode_variant(e, t) for e, t in self.train_text]
-
-    def encode_variant(self, env_id, text):
-        ids = [ord(c) % 16 for c in text]
-        self._items[tuple(ids)] = env_id
-        return ids
-
-
-def test_hint_builder_checks_provenance_template_and_length(tmp_path):
-    task = _TextTask(["x" * 30, "y" * 40])                 # longest train prompt: 40 ids
-    hf, tf = tmp_path / "h.jsonl", tmp_path / "t.txt"
-    tf.write_text("{statement}|{hint}")
-    hcfg = cfg(hints={"file": str(hf), "template": str(tf)})
-    hf.write_text('{"id": "e0", "hint": "abc", "provenance": {"author_type": "model", "source": "m"}}\n')
-    with pytest.raises(ValueError):
-        pp.hint_builder(hcfg["hints"], task, pp.PromptPool(["e0", "e1"], hcfg, 1))
-    hf.write_text('{"id": "e0", "hint": "ab\\ncd", "provenance": {"author_type": "human", "source": "team"}}\n'
-                  '{"id": "e1", "hint": "' + "z" * 40 + '", "provenance": {"author_type": "human", "source": "team"}}\n')
-    p = pp.PromptPool(["e0", "e1"], hcfg, 1)
-    build = pp.hint_builder(hcfg["hints"], task, p)
-    assert p.has_hint == [True, False]               # e1: 40 + 1 + 20 (or 10) ids, over 40 at every fraction
-    ids = build(0)
-    assert len(ids) == 30 + 1 + 3 and task._items[tuple(ids)] == "e0"   # "x"*30 + "|" + "ab\n"
-    tf.write_text("{statement} only")
-    with pytest.raises(ValueError):
-        pp.hint_builder(hcfg["hints"], task, pp.PromptPool(["e0", "e1"], hcfg, 1))
-
-
-def test_hinted_visits_anneal_graduate_and_leave_plain_statistics_alone():
-    p = pool(n=2, hints={"file": "h", "template": "t", "fractions": [0.5, 0.25], "anneal_at": 0.5, "max_hint_draws": 3})
-    p.has_hint[0] = True
-    p.record(0, 1, 8, 0, 0)
-    p.record(0, 2, 8, 0, 0)
-    assert p.status[0] == "parked_hard" and p.hint_eligible() == [0] and p.hint_fraction(0) == 0.5
-    before = (p.passes[0], p.samples[0], p.alpha[0], p.beta[0], list(p.recent[0]))
-    assert p.record_hint(0, 3, 8, 2) == []           # 0.25 < anneal_at
-    assert p.record_hint(0, 4, 8, 6) == ["hint_annealed"] and p.hint_fraction(0) == 0.25
-    assert (p.passes[0], p.samples[0], p.alpha[0], p.beta[0], list(p.recent[0])) == before
-    assert p.record_hint(0, 5, 8, 4) == ["hint_annealed", "hint_graduated"]
-    assert p.status[0] == "active" and 0 in p.eligible() and p.recent[0] == [] and p.hint_eligible() == []
-
-
 def test_frontier_state_round_trip_is_exact():
     blk = {"selection": "learnability", "priors": {"file": "x"}, "pre_filter": True, "budget": True,
-           "hints": {"file": "h", "template": "t"}}
+           "stop_rule": {"split_n": 2}}
     p = pool(n=8, **blk)
     p.set_priors({0: 0.3})
-    p.has_hint[1] = True
     p.record(1, 1, 8, 0, 0)
     p.record(1, 2, 8, 0, 0)
-    p.record_hint(1, 3, 8, 5)
     p.note_zero_variance(8, 1, 3)
     p.draw(4, 0, 4)
     st = json.loads(json.dumps(p.state_dict()))
@@ -476,3 +415,20 @@ def test_the_pool_and_the_online_rescreen_are_refused_together():
     with pytest.raises(pp.PromptPoolConfigError):
         pp.check_combination(cfg(), sampler_kind="policy", route_replay=False, screen=None, rescreen_every=5)
     pp.check_combination(cfg(), sampler_kind="policy", route_replay=False, screen=None, rescreen_every=0)
+
+
+# ---------------------------------------------------------------- stop split
+def test_the_stop_split_is_set_aside_seeded_and_never_drawn():
+    p = pool(n=20, stop_rule={"split_n": 5})
+    assert len(p.stop_idx) == 5 and all(p.status[i] == "stop_split" for i in p.stop_idx)
+    assert not set(p.stop_idx) & set(p.eligible()) and not set(p.stop_idx) & set(p.draw_scan(20))
+    assert not set(p.stop_idx) & set(p.draw(1, 0, 20))
+    assert pool(n=20, stop_rule={"split_n": 5}).stop_idx == p.stop_idx          # same seed: same split
+    assert pool(n=20, seed=8, stop_rule={"split_n": 5}).stop_idx != p.stop_idx  # another seed: another split
+    assert p.counts()["stop_split"] == 5 and p.summary()["stop_split_ids"] == [p.ids[i] for i in p.stop_idx]
+    assert pool(n=20).stop_idx == [] and "stop_split_ids" not in pool(n=20).summary()
+
+
+def test_a_stop_split_as_large_as_the_pool_is_refused():
+    with pytest.raises(pp.PromptPoolConfigError):
+        pool(n=4, stop_rule={"split_n": 4})

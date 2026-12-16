@@ -1,5 +1,5 @@
 """train.prompt_sampler frontier options inside the real trainer: Knapsack budget (groups of different sizes train and
-resume exactly), GRESO pre-filter and ThinkPrior selection with priors, and human-written hints on parked prompts.
+resume exactly), GRESO pre-filter and ThinkPrior selection with priors.
 Tiny random OLMoE on CPU, toy and scripted tasks: fixtures, not training data.
 
     python -m pytest teams/10-post-training/rl-loop/test_prompt_pool_frontier.py -q -p no:cacheprovider
@@ -16,8 +16,7 @@ sys.path.insert(0, str(HERE))
 
 import test_resume_state as R  # noqa: E402
 import train  # noqa: E402
-from test_prompt_pool_trainer import rows, scrub, scripted_cfg, small_pool_cfg  # noqa: E402
-from test_rl_loop import HELDOUT  # noqa: E402
+from test_prompt_pool_trainer import rows, scrub, small_pool_cfg  # noqa: E402
 
 FRONTIER = {"selection": "learnability", "pre_filter": True, "budget": {"n_low": 2, "n_up": 16}}
 
@@ -78,80 +77,3 @@ def test_a_changed_priors_file_is_a_different_run(tmp_path):
         cfg["train"]["prompt_sampler"].update(FRONTIER, priors={"file": str(f)})
         return train.train(cfg)["prompt_pool"]["config"]["priors"]["file_sha256"]
     assert one_step("a", 0.1) != one_step("b", 0.9)   # the file's content, not its name, joins the identity
-
-
-# ---------------------------------------------------------------- hints on parked prompts
-STATEMENTS = [chr(65 + i) + chr(80 + i) + "qrst" for i in range(12)]   # 6 ids each, distinct under ord % 16
-FILLER = "LONGPROMPT"                                                  # 10 ids: sets the hinted-length limit
-MIXED, FAIL = set(range(0, 6)), set(range(6, 12))
-
-
-class HintTask:
-    """A text task: ids are ord(c) % 16 (the tiny model's vocabulary). Plain fail prompts never pass; their hinted
-    variants pass every other sample; mixed prompts (and the filler) alternate."""
-
-    def __init__(self):
-        self.train_text = [(f"e{i}", t) for i, t in enumerate(STATEMENTS)] + [("e12", FILLER)]
-        self._items, self.hinted, self.pos = {}, set(), {}
-        self.train = [self._ids(e, t) for e, t in self.train_text]
-        self.heldout = [list(p) for p in HELDOUT]
-
-    def _ids(self, env_id, text):
-        ids = [ord(c) % 16 for c in text]
-        self._items[tuple(ids)] = env_id
-        return ids
-
-    def encode_variant(self, env_id, text):
-        ids = self._ids(env_id, text)
-        self.hinted.add(tuple(ids))
-        return ids
-
-    def reward(self, prompt, completion):
-        key = tuple(prompt)
-        env = self._items.get(key)
-        if env is None:
-            return 0.0
-        n = self.pos.get(key, 0)
-        self.pos[key] = n + 1
-        if key in self.hinted or int(env[1:]) in MIXED or env == "e12":
-            return float(n % 2 == 0)
-        return 0.0
-
-
-def test_hints_train_parked_prompts_and_leave_plain_statistics_alone(monkeypatch, tmp_path):
-    hf, tf = tmp_path / "hints.jsonl", tmp_path / "template.txt"
-    hf.write_text("".join(json.dumps({"id": f"e{i}", "hint": "wxyz", "provenance": {"author_type": "human", "source": "fixture"}})
-                          + "\n" for i in sorted(FAIL)))
-    tf.write_text("{statement}{hint}")
-    task = HintTask()
-    monkeypatch.setattr(train, "build_task", lambda tcfg, tok, seed: task)
-    block = {"mixed_groups_per_step": 4, "scan_n": 13, "recheck_every": 100, "park_after": 1, "max_visits_per_prompt": 8,
-             "hints": {"file": str(hf), "template": str(tf), "share": 0.5, "anneal_at": 0.5}}
-    s = train.train(scripted_cfg(tmp_path, "h", block, steps=6, state_dir=str(tmp_path / "h" / "state"), state_every=2))
-    assert s["status"] == "COMPLETE"
-    pool = s["prompt_pool"]
-    assert pool["hint_draws"] > 0 and pool["hint_passes"] > 0
-    hinted_rows = [r for r in rows(tmp_path / "h", "metrics.jsonl") if r["prompt_pool"].get("hinted")]
-    assert hinted_rows and all(set(r["prompt_pool"]["hinted"]) <= {f"e{i}" for i in FAIL} for r in hinted_rows)
-    assert all(v in (0.5, 0.25) for r in hinted_rows for v in r["prompt_pool"]["hinted"].values())
-    st = R.final_state(tmp_path / "h")["prompt_pool"]
-    ids = [e for e, _ in task.train_text]
-    for j, env in enumerate(ids):
-        if env != "e12" and int(env[1:]) in FAIL:
-            assert st["passes"][j] == 0          # hinted passes never count as plain passes
-    assert any(st["hint_level"][j] > 0 for j in range(len(ids)))   # at least one hint annealed to the next fraction
-    assert not any(tuple(p) in task.hinted for p in task.heldout)
-
-
-def test_a_model_written_hint_is_refused(monkeypatch, tmp_path):
-    hf, tf = tmp_path / "hints.jsonl", tmp_path / "template.txt"
-    hf.write_text(json.dumps({"id": "e6", "hint": "wxyz", "provenance": {"author_type": "model", "source": "llm"}}) + "\n")
-    tf.write_text("{statement}{hint}")
-    monkeypatch.setattr(train, "build_task", lambda tcfg, tok, seed: HintTask())
-    block = {"mixed_groups_per_step": 4, "scan_n": 13, "hints": {"file": str(hf), "template": str(tf)}}
-    try:
-        train.train(scripted_cfg(tmp_path, "m", block, steps=1))
-    except ValueError as exc:
-        assert "author_type: human" in str(exc)
-    else:
-        raise AssertionError("a model-written hint was accepted")

@@ -188,11 +188,15 @@ def test_the_visit_cap_ends_the_run_when_the_pool_is_used_up(monkeypatch, tmp_pa
 
 
 def test_the_stop_rule_ends_the_run_and_a_resume_decides_the_same(tmp_path):
-    cfg = toy_pool_cfg(tmp_path / "s", 8, stop_rule={"patience": 1, "min_delta": 1.0})  # no held-out gain can exceed 1.0
+    cfg = toy_pool_cfg(tmp_path / "s", 8, stop_rule={"patience": 1, "min_delta": 1.0, "split_n": 8})  # no gain can exceed 1.0
     cfg["train"]["eval_every"] = 2
     s = train.train(copy.deepcopy(cfg))
-    assert s["prompt_pool"]["ended_by"].startswith("plateau") and s["steps"] == 2 and s["steps_planned"] == 8
+    assert s["prompt_pool"]["ended_by"].startswith("plateau: stop-split") and s["steps"] == 2 and s["steps_planned"] == 8
     assert [r["step"] for r in rows(tmp_path / "s", "metrics.jsonl")] == [1, 2]
+    ev = rows(tmp_path / "s", "evals.jsonl")
+    stop = [r for r in ev if r["name"] == "stop_split"]
+    assert [r["step"] for r in stop] == [0, 2] and all(r["problems"] == 8 for r in stop)
+    assert all(r["prompt_order_sha256"] != h["prompt_order_sha256"] for r in stop for h in ev if h["name"] == "heldout")
     again = train.train(copy.deepcopy(cfg))   # the state at step 2 is still there: the resumed run stops at once
     assert again["resumed_from_step"] == 2 and again["prompt_pool"]["ended_by"] == s["prompt_pool"]["ended_by"]
     assert [r["step"] for r in rows(tmp_path / "s", "metrics.jsonl")] == [1, 2]
@@ -278,3 +282,34 @@ def test_the_cut_off_helper_reads_every_declared_stop_id():
     assert train.cut_rows([roll], 4, (9, 8)) == [[False, False, False]]
     assert train.visit_counts([1.0, 0.0, 0.0], [False, True, False]) == (1, 1)
     assert train.visit_counts([1.0, 0.0, 0.0], None) == (1, 0)
+
+
+def test_the_stop_split_is_never_trained_and_a_resumed_run_equals_the_uninterrupted_one(tmp_path):
+    def cfg_(name):
+        c = small_pool_cfg(tmp_path / name)
+        c["train"]["prompt_sampler"]["stop_rule"] = {"patience": 50, "split_n": 6}   # never fires in 8 steps
+        return c
+    whole = train.train(cfg_("whole"))
+    split = set(whole["prompt_pool"]["stop_split_ids"])
+    assert len(split) == 6
+    st = R.final_state(tmp_path / "whole")["prompt_pool"]
+    at = [j for j, s_ in enumerate(st["status"]) if s_ == "stop_split"]
+    assert len(at) == 6 and all(st["visits"][j] == 0 and st["trained"][j] == 0 for j in at)   # never scanned, drawn or trained
+    cfg = cfg_("split")
+    cfg["train"]["max_steps_this_call"] = 3
+    assert train.train(copy.deepcopy(cfg))["steps_done"] == 3
+    del cfg["train"]["max_steps_this_call"]
+    done = train.train(copy.deepcopy(cfg))
+    assert done["status"] == "COMPLETE" and done["resumed_from_step"] == 3
+    assert rows(tmp_path / "whole", "evals.jsonl") == rows(tmp_path / "split", "evals.jsonl")
+    assert rows(tmp_path / "whole", "metrics.jsonl") == rows(tmp_path / "split", "metrics.jsonl")
+
+
+def test_the_pool_with_the_online_rescreen_is_refused_through_train(tmp_path):
+    """Today the capability gate refuses train.rescreen_every; once #2194 adds the key, train.py must pass it to
+    prompt_pool.check_combination. Either way the run is refused before any model: a rebase that drops the wiring fails here."""
+    cfg = toy_pool_cfg(tmp_path / "rs", 2)
+    cfg["train"]["rescreen_every"] = 5
+    with pytest.raises(Exception, match="rescreen_every"):
+        train.train(cfg)
+    assert not (tmp_path / "rs" / "metrics.jsonl").exists()

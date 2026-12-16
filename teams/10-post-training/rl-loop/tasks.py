@@ -75,29 +75,16 @@ class RewardEnvTask:
         self.template_kwargs = dict(template_kwargs or {})  # extra chat-template variables, e.g. {"effort": "1k"}
         self.reward_fn = reward_fn or default_reward_fn()
         self._items = {}
-        self.train_text = [(e, p) for e, p in train]  # (env id, user text) of each train prompt (prompt_pool hints)
         self.train = [self._encode(e, p) for e, p in train]
         self.heldout = [self._encode(e, p) for e, p in heldout]
 
-    def _render(self, prompt: str) -> list[int]:
-        if hasattr(self.tok, "encode_prompt"):  # G10 codec (team5_adapter.G10Codec): chat_template.jinja prefix
-            return [int(x) for x in self.tok.encode_prompt(prompt)]
-        msgs = [{"role": "user", "content": prompt}]  # Hugging Face tokenizer
-        ids = self.tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=True, **self.template_kwargs)
-        return [int(x) for x in (ids["input_ids"] if hasattr(ids, "keys") else ids)]  # BatchEncoding is not a dict
-
-    def encode_variant(self, env_id: str, prompt: str) -> list[int]:
-        """Another user text for an existing train env (a hinted prompt): scored as that env. Refused when its ids
-        are already another env's prompt."""
-        ids = self._render(prompt)
-        key = tuple(ids)
-        if self._items.get(key, env_id) != env_id:
-            raise ValueError(f"variant prompt for {env_id!r} encodes identically to {self._items[key]!r}")
-        self._items[key] = env_id
-        return ids
-
     def _encode(self, env_id: str, prompt: str) -> list[int]:
-        ids = self._render(prompt)
+        if hasattr(self.tok, "encode_prompt"):  # G10 codec (team5_adapter.G10Codec): chat_template.jinja prefix
+            ids = [int(x) for x in self.tok.encode_prompt(prompt)]
+        else:  # Hugging Face tokenizer
+            msgs = [{"role": "user", "content": prompt}]
+            ids = self.tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=True, **self.template_kwargs)
+            ids = [int(x) for x in (ids["input_ids"] if hasattr(ids, "keys") else ids)]  # BatchEncoding is not a dict
         key = tuple(ids)
         if key in self._items:  # one prompt must map to one env id, and no prompt may sit in both splits
             raise ValueError(f"prompt for {env_id!r} encodes identically to {self._items[key]!r}; "

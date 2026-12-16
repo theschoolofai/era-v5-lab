@@ -21,10 +21,12 @@ Off by default. With the block absent train.py screens once and trains on a fixe
   cap          a prompt drawn `max_visits_per_prompt` (4) times for training is not drawn again. Only training draws
                count: the start-gate scan and the re-checks do not, so a hard prompt is not used up before it trains. The run ends when its steps are done, no prompt can be drawn, `max_empty_steps` (3)
                steps in a row had no mixed group, or the stop rule fires.
-  stop rule    opt-in `stop_rule: {patience: 3, min_delta: 0.0}`, checked after each held-out evaluation: stop when the
-               held-out pass@1 has not risen above its best by more than min_delta for `patience` evaluations, or when
-               the held-out pass@1 is lower than `patience` evaluations ago while the train reward rose (the 15 Nov E1
-               memorisation signature).
+  stop rule    opt-in `stop_rule: {patience: 3, min_delta: 0.0, split_n: 64}`. `split_n` prompts of task.train, picked
+               by a seeded sha256 order, become the stop split: status stop_split, never drawn, scanned or re-checked.
+               At each held-out evaluation the stop split is evaluated too (evals.jsonl name stop_split), and the rule
+               reads only that curve: stop when its pass@1 has not risen above its best by more than min_delta for
+               `patience` evaluations, or when it is lower than `patience` evaluations ago while the train reward rose
+               (the 15 Nov E1 memorisation signature). The reported held-out set never decides when the run stops.
 
 Frontier options (each off unless its sub-block is set; true = defaults):
   selection    `learnability` ranks drawable prompts by posterior expected learnability 1 - (a)_G/(a+b)_G -
@@ -39,13 +41,6 @@ Frontier options (each off unless its sub-block is set; true = defaults):
   budget       {n_low: 2, n_up: 32}: Knapsack RL (arXiv 2509.25849) splits each draw's len x k rollouts by value
                (1 - p^N - (1 - p)^N) p (1 - p)^2 with p the last window's pass rate; unvisited prompts keep k, p = 1 gets
                n_low, spare budget goes to p = 0 prompts first. The paper's n_up is 128; 32 keeps CPU and memory small.
-  hints        {file, template, fractions: [0.5, 0.25], anneal_at: 0.5, share: 0.25, max_hint_draws: 4}: QuestA
-               (arXiv 2507.13266) / POPE (arXiv 2601.18779). Up to `share` of each draw goes to parked prompts that have
-               a human-written hint (file: JSONL {id, hint, provenance: {author_type: human, source}}); the prompt is
-               the team-written template with {statement} and {hint} (the first fraction of the hint, cut at a line
-               end). The model's own completion is trained and scored as usual; hint text is prompt context only.
-               A hinted pass rate >= anneal_at moves the prompt to the next fraction, then back to plain drawing.
-               Hinted visits never change the plain prompt's statistics. Held-out prompts are never hinted.
 
 Draws are a function of (seed, step, round) and the pool state only: a key from sha256, not a random stream, so no run
 generator is consumed and a resumed run draws what the uninterrupted run drew. Within a draw the least-visited prompts
@@ -58,10 +53,10 @@ import hashlib
 import json
 import math
 
-STATUSES = ("fresh", "active", "retired_easy", "parked_hard")
+STATUSES = ("fresh", "active", "retired_easy", "parked_hard", "stop_split")
 DRAWABLE = ("fresh", "active")
 HISTORY_STEPS = 5          # steps of (drawn, mixed) counts behind the adaptive oversample factor
-STATE_VERSION = 3          # 2: training draws counted apart from visits; 3: Beta posterior, tie runs, hints
+STATE_VERSION = 3          # 2: training draws counted apart from visits; 3: Beta posterior, tie runs, stop split
 
 DEFAULTS = {
     "mixed_groups_per_step": 16, "oversample": 2.0, "max_oversample": 4.0, "adaptive": True,
@@ -70,15 +65,13 @@ DEFAULTS = {
     "recheck_every": 50, "recheck_n": 16, "k_hard": 32,
     "max_visits_per_prompt": 4, "max_refill_rounds": 0, "max_empty_steps": 3,
     "cohort_n": 64, "stop_rule": None,
-    "selection": "least_visited", "priors": None, "pre_filter": None, "budget": None, "hints": None,
+    "selection": "least_visited", "priors": None, "pre_filter": None, "budget": None,
 }
-STOP_DEFAULTS = {"patience": 3, "min_delta": 0.0}
+STOP_DEFAULTS = {"patience": 3, "min_delta": 0.0, "split_n": 64}
 # frontier sub-blocks, all off unless set (true = these defaults); sources in the module docstring
 PRIORS_DEFAULTS = {"file": None, "kappa": 4.0, "eps0": 1e-3}                       # ThinkPrior Eq. 6
 PRE_FILTER_DEFAULTS = {"target_zero_var": 0.25, "easy_share": 1 / 3, "p_init": 0.5, "p_min": 0.05, "step": 0.01}  # GRESO App. E
 BUDGET_DEFAULTS = {"n_low": 2, "n_up": 32}                                          # Knapsack RL Eq. 5 (paper: 2 and 128)
-HINTS_DEFAULTS = {"file": None, "template": None, "fractions": [0.5, 0.25], "anneal_at": 0.5, "share": 0.25,
-                  "max_hint_draws": 4}                                              # QuestA two-stage 50% -> 25%
 SELECTIONS = ("least_visited", "learnability")
 
 
@@ -139,6 +132,7 @@ def resolve_config(block, k: int) -> dict:
         s = {**STOP_DEFAULTS, **s}
         _int("stop_rule.patience", s["patience"], 1)
         s["min_delta"] = _num("stop_rule.min_delta", s["min_delta"], 0.0)
+        _int("stop_rule.split_n", s["split_n"], 1)
         c["stop_rule"] = s
     if c["selection"] not in SELECTIONS:
         raise PromptPoolConfigError(f"train.prompt_sampler.selection must be one of {SELECTIONS}, not {c['selection']!r}")
@@ -162,21 +156,6 @@ def resolve_config(block, k: int) -> dict:
         if not c["budget"]["n_low"] <= int(k) < c["budget"]["n_up"]:
             raise PromptPoolConfigError(f"train.prompt_sampler.budget needs n_low <= k ({k}) < n_up: with n_up = k a draw's "
                                         "len x k rollouts can only be split k each, so the budget would change nothing")
-    c["hints"] = _sub("hints", c["hints"], HINTS_DEFAULTS)
-    if c["hints"] is not None:
-        h = c["hints"]
-        for name in ("file", "template"):
-            if not isinstance(h[name], str) or not h[name]:
-                raise PromptPoolConfigError(f"train.prompt_sampler.hints.{name} must name a file: hint text and the hint "
-                                            "template must be written by people (3 Nov rule), so there is no default")
-        fr = h["fractions"]
-        if (not isinstance(fr, list) or not fr or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in fr)
-                or any(not 0.0 < x <= 1.0 for x in fr) or any(a <= b for a, b in zip(fr, fr[1:]))):
-            raise PromptPoolConfigError("train.prompt_sampler.hints.fractions must be a strictly falling list in (0, 1]")
-        h["fractions"] = [float(x) for x in fr]
-        h["anneal_at"] = _num("hints.anneal_at", h["anneal_at"], 0.0, 1.0, lo_open=True)
-        h["share"] = _num("hints.share", h["share"], 0.0, 1.0, lo_open=True)
-        _int("hints.max_hint_draws", h["max_hint_draws"], 1)
     return c
 
 
@@ -249,10 +228,15 @@ class PromptPool:
         pf = self.cfg.get("pre_filter")
         self.p_explore = {"easy": pf["p_init"], "hard": pf["p_init"]} if pf else {}
         self.prefilter_skipped = 0
-        # hints (QuestA): level into hints.fractions, hinted training draws, hinted samples and passes
-        self.hint_level, self.hint_draws = [0] * n, [0] * n
-        self.hint_samples, self.hint_passes = [0] * n, [0] * n
-        self.has_hint = [False] * n
+        # stop split: split_n prompts by a seeded sha256 order, never drawn; the stop rule evaluates them
+        self.stop_idx: list[int] = []
+        if self.cfg.get("stop_rule"):
+            m = self.cfg["stop_rule"]["split_n"]
+            if m >= n:
+                raise PromptPoolConfigError(f"train.prompt_sampler.stop_rule.split_n {m} leaves no training prompt in a pool of {n}")
+            self.stop_idx = sorted(sorted(range(n), key=lambda i: _key(self.seed, "stop_split", 0, 0, i))[:m])
+            for i in self.stop_idx:
+                self.status[i] = "stop_split"
 
     # -- identity and state -------------------------------------------------------------------------------------
     def identity_sha256(self) -> str:
@@ -267,17 +251,13 @@ class PromptPool:
                 "recent": [[list(v) for v in r] for r in self.recent], "history": [list(h) for h in self.history],
                 "first_visit_all_pass": list(self.first_visit_all_pass), "empty_steps": self.empty_steps,
                 "alpha": list(self.alpha), "beta": list(self.beta), "zrun": list(self.zrun), "zkind": list(self.zkind),
-                "p_explore": dict(self.p_explore), "prefilter_skipped": self.prefilter_skipped,
-                "hint_level": list(self.hint_level), "hint_draws": list(self.hint_draws),
-                "hint_samples": list(self.hint_samples), "hint_passes": list(self.hint_passes),
-                "has_hint": list(self.has_hint)}
+                "p_explore": dict(self.p_explore), "prefilter_skipped": self.prefilter_skipped}
 
     def load_state_dict(self, st: dict) -> None:
         if st.get("version") != STATE_VERSION or st.get("identity_sha256") != self.identity_sha256():
             raise ValueError("the saved prompt pool belongs to another pool (ids, order, configuration or seed differ)")
         n = len(self.ids)
-        for key in ("alpha", "beta", "zrun", "zkind", "hint_level", "hint_draws", "hint_samples", "hint_passes", "has_hint",
-                    "visits", "draws", "samples", "passes", "truncated", "trained", "last_step", "status", "recent"):
+        for key in ("alpha", "beta", "zrun", "zkind", "visits", "draws", "samples", "passes", "truncated", "trained", "last_step", "status", "recent"):
             if len(st[key]) != n:
                 raise ValueError(f"saved prompt pool {key} has {len(st[key])} entries, the pool has {n}")
         self.visits, self.samples, self.passes = list(st["visits"]), list(st["samples"]), list(st["passes"])
@@ -292,9 +272,6 @@ class PromptPool:
         self.zrun, self.zkind = list(st["zrun"]), list(st["zkind"])
         self.p_explore = {k_: float(v) for k_, v in st["p_explore"].items()}
         self.prefilter_skipped = int(st["prefilter_skipped"])
-        self.hint_level, self.hint_draws = list(st["hint_level"]), list(st["hint_draws"])
-        self.hint_samples, self.hint_passes = list(st["hint_samples"]), list(st["hint_passes"])
-        self.has_hint = list(st["has_hint"])
 
     def state_sha256(self) -> str:
         return hashlib.sha256(json.dumps(self.state_dict(), sort_keys=True).encode()).hexdigest()
@@ -413,39 +390,6 @@ class PromptPool:
                         left -= 1
         return n
 
-    # -- hints (QuestA / POPE) ------------------------------------------------------------------------------------
-    def hint_eligible(self) -> list[int]:
-        """Parked (no-pass) prompts with a human-written hint left: a level below len(fractions) and draws under the cap."""
-        h = self.cfg["hints"]
-        return [i for i, s in enumerate(self.status) if s == "parked_hard" and self.has_hint[i]
-                and self.hint_level[i] < len(h["fractions"]) and self.hint_draws[i] < h["max_hint_draws"]]
-
-    def draw_hints(self, step: int, round_: int, n: int) -> list[int]:
-        return self._order(self.hint_eligible(), "hint", step, round_, lambda i: self.hint_draws[i])[:max(0, n)]
-
-    def hint_fraction(self, i: int) -> float:
-        return self.cfg["hints"]["fractions"][self.hint_level[i]]
-
-    def record_hint(self, i: int, step: int, samples: int, passes: int) -> list[str]:
-        """One hinted training draw. It does not touch the plain prompt's statistics (a hinted pass is not a plain
-        pass). At a pass rate >= anneal_at the hint shrinks to the next fraction; past the last fraction the prompt is
-        active again and is drawn plain (QuestA's 50% -> 25% stages, per prompt)."""
-        h, ev = self.cfg["hints"], []
-        if not 0 <= passes <= samples:
-            raise ValueError(f"impossible hinted visit: {samples} samples, {passes} passes")
-        self.hint_draws[i] += 1
-        self.hint_samples[i] += samples
-        self.hint_passes[i] += passes
-        self.last_step[i] = step
-        if samples and passes / samples >= h["anneal_at"]:
-            self.hint_level[i] += 1
-            ev.append("hint_annealed")
-            if self.hint_level[i] >= len(h["fractions"]):
-                self.status[i] = "active"
-                self.recent[i] = []          # the plain prompt is judged again from its next plain visits
-                ev.append("hint_graduated")
-        return ev
-
     def recheck_due(self, step: int) -> bool:
         return step % self.cfg["recheck_every"] == 0
 
@@ -532,8 +476,6 @@ class PromptPool:
         out["capped"] = sum(1 for d in self.draws if d >= cap)
         out["eligible"] = len(self.eligible())
         out["visited"] = sum(1 for v in self.visits if v)
-        if self.cfg.get("hints") is not None:
-            out["hint_eligible"] = len(self.hint_eligible())
         return out
 
     def summary(self) -> dict:
@@ -541,18 +483,16 @@ class PromptPool:
                 "passes": sum(self.passes), "truncated_fails": sum(self.truncated), "trained_groups": sum(self.trained),
                 "max_trained_per_prompt": max(self.trained, default=0),
                 "first_visit_all_pass": [self.ids[i] for i in self.first_visit_all_pass],
-                **({"prefilter_skipped": self.prefilter_skipped, "p_explore": dict(self.p_explore)} if self.p_explore else {}),
-                **({"hint_draws": sum(self.hint_draws), "hint_samples": sum(self.hint_samples), "hint_passes": sum(self.hint_passes),
-                    "hint_graduated": sum(1 for i, lv in enumerate(self.hint_level)
-                                          if self.has_hint[i] and lv >= len(self.cfg["hints"]["fractions"]))}
-                   if self.cfg.get("hints") is not None else {})}
+                **({"stop_split_ids": [self.ids[i] for i in self.stop_idx]} if self.stop_idx else {}),
+                **({"prefilter_skipped": self.prefilter_skipped, "p_explore": dict(self.p_explore)} if self.p_explore else {})}
 
 
-def stop_rule_check(heldout_curve, train_reward: dict, rule: dict | None) -> str | None:
-    """The stop rule over the held-out evaluations so far (step 0 first) and the train reward per step. None: go on."""
+def stop_rule_check(stop_curve, train_reward: dict, rule: dict | None) -> str | None:
+    """The stop rule over the stop split's evaluations so far (step 0 first) and the train reward per step. Never the
+    reported held-out curve: the number a run reports is not the one that chose its stop. None: go on."""
     if not rule:
         return None
-    evals = sorted(dict((int(s), float(v)) for s, v in heldout_curve).items())
+    evals = sorted(dict((int(s), float(v)) for s, v in stop_curve).items())
     p, d = int(rule["patience"]), float(rule["min_delta"])
     if len(evals) < p + 1:
         return None
@@ -563,7 +503,7 @@ def stop_rule_check(heldout_curve, train_reward: dict, rule: dict | None) -> str
         else:
             since += 1
     if since >= p:
-        return f"plateau: held-out pass@1 has not risen above {best:.4g} + {d:g} for {p} evaluations (step {evals[-1][0]})"
+        return f"plateau: stop-split pass@1 has not risen above {best:.4g} + {d:g} for {p} evaluations (step {evals[-1][0]})"
 
     def mean_between(a, b):
         xs = [train_reward[s] for s in train_reward if a < s <= b]
@@ -571,12 +511,12 @@ def stop_rule_check(heldout_curve, train_reward: dict, rule: dict | None) -> str
     (s0, h0), (s1, _), (s2, _), (s3, h3) = evals[-p - 1], evals[-p], evals[-2], evals[-1]
     first, last = mean_between(s0, s1), mean_between(s2, s3)
     if first is not None and last is not None and h3 < h0 and last > first:
-        return (f"memorisation: held-out pass@1 fell from {h0:.4g} (step {s0}) to {h3:.4g} (step {s3}) while the train "
+        return (f"memorisation: stop-split pass@1 fell from {h0:.4g} (step {s0}) to {h3:.4g} (step {s3}) while the train "
                 f"reward rose from {first:.4g} to {last:.4g}")
     return None
 
 
-# -- files: anchor priors (ThinkPrior) and human-written hints (QuestA / POPE) -----------------------------------------
+# -- files: anchor priors (ThinkPrior) -----------------------------------------------------------------------------------------------
 def _jsonl(path) -> list[dict]:
     rows = []
     for n_, line in enumerate(open(path, encoding="utf-8"), 1):
@@ -604,60 +544,3 @@ def load_priors(path, ids: list[str]) -> dict[int, float]:
                 raise ValueError(f"priors file names {r['id']!r} twice")
             out[at[str(r["id"])]] = float(p_)
     return out
-
-
-def cut_hint(text: str, fraction: float) -> str:
-    """The first `fraction` of a hint, cut back to the last line end inside it (a whole step, as in QuestA's partial
-    solution) when there is one, else at the character count."""
-    n_ = max(1, math.ceil(len(text) * fraction))
-    head = text[:n_]
-    if n_ < len(text) and "\n" in head:
-        head = head[:head.rindex("\n") + 1]
-    return head
-
-
-def hint_builder(hcfg: dict, task, pool: "PromptPool"):
-    """Load the hints and the team-written template; mark which prompts have a usable hint; return
-    hint_prompt(i) -> prompt ids for prompt i at its current fraction (cached). A hint row must say a person wrote
-    it: provenance {author_type: human, source}. The template must hold {statement} and {hint}. A hinted prompt
-    longer than the longest train prompt is not used at that fraction (the pool's context budget admitted only those)."""
-    if not hasattr(task, "train_text") or not hasattr(task, "encode_variant"):
-        raise ValueError("train.prompt_sampler.hints needs a text task (stdio, math, code_tasks): this task has no prompt text")
-    template = open(hcfg["template"], encoding="utf-8").read()
-    if "{statement}" not in template or "{hint}" not in template:
-        raise ValueError("the hint template must contain {statement} and {hint}")
-    at = {x: j for j, x in enumerate(pool.ids)}
-    hints: dict[int, str] = {}
-    for r in _jsonl(hcfg["file"]):
-        prov = r.get("provenance") or {}
-        if prov.get("author_type") != "human" or not prov.get("source"):
-            raise ValueError(f"hint {r.get('id')!r}: provenance must be {{author_type: human, source: ...}}; model-written "
-                             "hints may not become RL prompt text (3 Nov rule, #1305)")
-        if not isinstance(r.get("hint"), str) or not r["hint"].strip():
-            raise ValueError(f"hint {r.get('id')!r} is empty")
-        if str(r.get("id")) in at:
-            hints[at[str(r["id"])]] = r["hint"]
-    limit = max((len(p) for p in task.train), default=0)
-    cache: dict[tuple[int, int], list[int]] = {}
-
-    def build(i: int, level: int) -> list[int] | None:
-        if (i, level) not in cache:
-            env_id, statement = task.train_text[i]
-            text = template.replace("{statement}", statement).replace("{hint}", cut_hint(hints[i], hcfg["fractions"][level]))
-            ids_ = task.encode_variant(env_id, text)
-            cache[(i, level)] = ids_ if len(ids_) <= limit else None
-        return cache[(i, level)]
-
-    for i in hints:  # usable at the first fraction that fits; the levels above it are skipped
-        lv = next((lv for lv in range(len(hcfg["fractions"])) if build(i, lv) is not None), None)
-        if lv is not None:
-            pool.has_hint[i] = True
-            pool.hint_level[i] = max(pool.hint_level[i], lv)
-
-    def hint_prompt(i: int) -> list[int]:
-        ids_ = build(i, pool.hint_level[i])
-        if ids_ is None:  # a later, shorter fraction always fits if an earlier one did
-            raise RuntimeError(f"hinted prompt {pool.ids[i]!r} does not fit at level {pool.hint_level[i]}")
-        return ids_
-
-    return hint_prompt

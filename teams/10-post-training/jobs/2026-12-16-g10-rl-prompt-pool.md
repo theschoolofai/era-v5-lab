@@ -21,7 +21,8 @@
 `capstone/rl_job_v1.py --prompt-pool` writes `train.prompt_sampler` for `rl-loop/train.py` (module `rl-loop/prompt_pool.py`):
 
 - **Pool.** Every prompt of the trained pool (3,199 ids at a 2,048 context; more at the model's real `block_size`, which
-  `--max-tokens` now follows), not a screened subset.
+  `--max-tokens` follows with `--prompt-pool`; without it the default stays 2,048), not a screened subset. 64 of them,
+  picked by a seeded sha256 order, are set aside as the stop split (below) and never drawn.
 - **Start gate.** Scan 512 prompts (a seeded sample of the pool) at k = 8. Start only if at least 5% of the groups are mixed
   and at most 90% of samples are cut off at `max_new`. Otherwise stop with `NO_GO_COLD_START` (or `NO_GO_TRUNCATED`) and
   `scan_survey.json`: pass rate with a 95% interval, histogram, failure mix. A cold start is then a separate decision.
@@ -38,10 +39,13 @@
 
 ## Stop rule (fixed before any run)
 
-Checked after every held-out evaluation (64 problems x 4 samples, unfiltered, as in the 19 Nov request). Stop when:
+Checked after every held-out evaluation, on its own stop split: 64 train-pool prompts (`--stop-split-n`) set aside before
+the start gate, never scanned, drawn or trained, evaluated at the held-out cadence and k (`evals.jsonl` name `stop_split`).
+The reported held-out set (64 problems x 4 samples, unfiltered, as in the 19 Nov request) never decides when the run stops,
+so the reported number is not selected on itself. Stop when:
 
-1. the held-out pass@1 has not risen above its best so far by more than 0.0 for 3 evaluations in a row, or
-2. the held-out pass@1 is lower than 3 evaluations ago while the mean train reward of the last interval is higher than that
+1. the stop-split pass@1 has not risen above its best so far by more than 0.0 for 3 evaluations in a row, or
+2. the stop-split pass@1 is lower than 3 evaluations ago while the mean train reward of the last interval is higher than that
    of the first interval in that window (the E1 memorisation signature), or
 3. no prompt can be drawn, or 3 steps in a row had no mixed group.
 
@@ -63,7 +67,7 @@ G10_STDIO_RUNNER=docker G10_STDIO_SECRET_PATHS=<POOL>/out/v1/cc.jsonl python tea
 
 Optional: `--pool-mixed-groups`, `--pool-oversample`, `--pool-max-oversample`, `--pool-scan-n`, `--pool-min-mixed-share`,
 `--pool-max-visits`, `--pool-refill-rounds` (refused with sampler quant + route replay until route replay records more than one sample call per step), `--max-steps`,
-`--eval-every-steps`, `--stop-patience`, `--stop-min-delta`, `--no-stop-rule`. A paid launch also needs
+`--eval-every-steps`, `--stop-patience`, `--stop-min-delta`, `--stop-split-n`, `--no-stop-rule`. A paid launch also needs
 `--exposure-budget FILE.json --paid-launch` (Team 2's campaign budget).
 
 ## Frontier options (each off unless its flag is given)
@@ -73,11 +77,9 @@ Optional: `--pool-mixed-groups`, `--pool-oversample`, `--pool-max-oversample`, `
 | `--pool-selection learnability`, `--pool-priors FILE` | ThinkPrior | Beta posterior per prompt, optionally seeded by an anchor model's pass rates (kappa 4); draws the prompts most likely to give a mixed group first | arXiv 2609.09075 |
 | `--pool-prefilter` | GRESO | skips a prompt before sampling with probability 1 - p^z after z tied visits; p per class (all-pass, all-fail) adapts toward a 25% tie share | arXiv 2506.02177 |
 | `--pool-budget-max N` | Knapsack RL | splits each draw's rollouts (same total) by value; hard prompts get up to N samples, all-pass prompts 2; needs N > k | arXiv 2509.25849 |
-| `--pool-hints FILE --pool-hint-template FILE` | QuestA, POPE | a share of each draw (default 0.25) goes to parked prompts with a partial solution in the prompt (50%, then 25%, then none) | arXiv 2507.13266, 2601.18779 |
 
-Hints: the hint file rows must say `provenance: {author_type: human, source}`; model-written hints are refused (3 Nov rule,
-#1305). The template is written by the team; there is no default wording. Hinted visits never change a prompt's plain
-statistics, and held-out prompts are never hinted.
+Hint-scaffolded rollouts (QuestA, POPE) are not in this change: a partial solution in the prompt needs a TSAI ruling under
+the 6 Nov answer rule first.
 
 Batch size: published runs train on 48 or more prompts per step (ScaleRL; DAPO and GRESO use far more). The default
 `--pool-mixed-groups 16` is sized for the dry-run budget; set it from the GPU budget for the main run.
