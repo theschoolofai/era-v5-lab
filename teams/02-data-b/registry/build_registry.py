@@ -49,6 +49,13 @@ ADAPTERS = {
     "personalailab/afm-codeagent-sft-dataset": "convert.ADAPTERS sft-code-afm-codeagent",
     "swe-bench/swe-smith-trajectories": "convert.ADAPTERS sft-agentic-swe-smith-trajectories",
     "swe-gym/openhands-sft-trajectories": "convert.ADAPTERS sft-code-swe-gym-trajectories",
+    "teknium/openhermes-2.5": "convert.ADAPTERS sft-chat-openhermes-2-5",
+    "open-r1/mixture-of-thoughts": "convert.ADAPTERS sft-reasoning-mixture-of-thoughts-all",
+    "primeintellect/synthetic-1": "convert.ADAPTERS sft-reasoning-synthetic-1",
+    "open-thoughts/openthoughts2-1m": "convert.ADAPTERS sft-reasoning-openthoughts2-1m-all",
+    "glaiveai/glaive-function-calling-v2": "convert.ADAPTERS sft-agentic-glaive-function-calling-v2",
+    "nousresearch/hermes-function-calling-v1": "convert.ADAPTERS sft-agentic-hermes-function-calling-v1",
+    "team-ace/toolace": "convert.ADAPTERS sft-agentic-toolace",
     # Only a REGISTERED converter counts (sft/convert.py ADAPTERS). Helper functions in post_adapters.py (when2call_config, helpsteer3_pair,
     # rstar_seed_sft_positive, problem_family) are not adapters: a source that has only a helper stays HELD_NO_ROUTE (audit PT-009).
 }
