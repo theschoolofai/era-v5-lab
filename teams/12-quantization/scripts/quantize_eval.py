@@ -6,7 +6,9 @@
         --tokenizer teams/03-tokenizer/release/tokenizer.json --eval <items.json> --ctx <tokens>     # our checkpoint (week 3)
 
 Hub caches require a matching model/revision/tokenizer receipt and verified baseline hash. Old caches without a receipt
-are refused; use a new --work folder. Local checkpoint naming and export checks are unchanged.
+are refused; use a new --work folder. Local HF cache identity covers config.json, tokenizer.json and tokenizer_config.json,
+as written by export_hf.py. Other tokenizer layouts (special_tokens_map.json, added_tokens.json, vocab.json, merges.txt,
+tokenizer.model) are not covered by this identity; use a fresh --work if those files change.
 
 Steps (each one is skipped when its verified output already exists, so a rerun resumes):
   1. get the Hugging Face model folder:
