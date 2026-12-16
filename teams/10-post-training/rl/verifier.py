@@ -8,8 +8,9 @@ How it resists cheating (see design_note.md):
     `sys.exit(0)`, printed output or a patched test harness cannot produce a pass: the child cannot know the answers.
   * Inside the sandbox the candidate runs in a forked executor, not in the process that writes results.json
     (see _sandbox_child.py): the writer receives the results over a nonce-framed pipe, removes any candidate
-    file at the results path, writes a fresh file and calls os._exit, so an atexit handler or a direct write to
-    results.json from candidate code cannot forge a pass.
+    file at the results path, writes a fresh file and calls os._exit. This blocks an atexit handler or a
+    direct file write to results.json from replacing the result file, though it does not stop same-process
+    frame inspection inside the executor (see _sandbox_child.py and #2197 for the check-side fix to #2155).
   * Hidden and visible cases are mixed into one unlabeled list. The reward needs every case to pass.
   * The result is read from a file this module checks (count, types), never from stdout or the exit code.
   * Feedback never says which hidden case failed (only counts), so a policy cannot probe hidden tests one by one.
