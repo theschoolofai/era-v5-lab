@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write and read post-training shards with a per-token loss mask (G10; spec: docs/post_training_shard_spec_v1.md).
 
-A shard is Team 1's shard (`<id>.bin`, `<id>.idx.npy`, `<id>.docs.parquet`) plus `<id>.mask.bin` and a manifest `<id>.json`.
+A shard is Team 1's shard (`<id>.bin`, `<id>.idx.npy`, `<id>.docs.parquet`) plus `<id>.mask` and a manifest `<id>.json`.
 This module is the writer, the reader and the parity check of the spec's sections 2, 4 and 6. It changes no other team's file.
 
     write_shard(out_dir, shard_id, docs, **pins)   one shard from documents (the rows of `sft-record-v1` records)
@@ -12,7 +12,7 @@ A document is a dict with `id`, `input_ids`, `loss_mask`, and optionally `set`, 
 (`sft`, `rl_prompt`, `dpo_chosen`, `dpo_rejected`) is a property of the shard. Every file is written to `<name>.tmp` and renamed,
 and the manifest is renamed last: a shard without a manifest is not a shard (the spec's failure model).
 
-`.mask.bin`: 1,024-byte header (256 little-endian int32: magic 20261026, version 1, token count, sha256 of the `.bin` payload in
+`.mask`: 1,024-byte header (256 little-endian int32: magic 20261026, version 1, token count, sha256 of the `.bin` payload in
 slots 3 to 10, zeros), then ceil(tokens / 8) bytes. Token i is bit i % 8 (least significant first) of byte i // 8.
 """
 
@@ -189,7 +189,7 @@ def write_shard(out_dir, shard_id: str, docs: Sequence[dict], *, role: str, toke
     docs_tmp = out_dir / f"{shard_id}.docs.parquet.tmp"
     pq.write_table(pa.table(cols), docs_tmp)
     _write_atomic(out_dir / f"{shard_id}.bin", bin_bytes)
-    _write_atomic(out_dir / f"{shard_id}.mask.bin", mask_bytes)
+    _write_atomic(out_dir / f"{shard_id}.mask", mask_bytes)
     os.replace(idx_tmp, out_dir / f"{shard_id}.idx.npy")
     os.replace(docs_tmp, out_dir / f"{shard_id}.docs.parquet")
     manifest = {
@@ -199,7 +199,7 @@ def write_shard(out_dir, shard_id: str, docs: Sequence[dict], *, role: str, toke
         "tokenizer_sha256": tokenizer_sha256, "dictionary_sha256": dictionary_sha256, "encoder_sha256": encoder_sha256,
         "vocab_size": vocab_size, "eos_id": eos_id, "allowed_special_ids": sorted(allowed),
         "bin_payload_sha256": bin_sha, "bin_sha256": sha256_file(out_dir / f"{shard_id}.bin"),
-        "mask_sha256": sha256_file(out_dir / f"{shard_id}.mask.bin"),
+        "mask_sha256": sha256_file(out_dir / f"{shard_id}.mask"),
         "idx_sha256": sha256_file(out_dir / f"{shard_id}.idx.npy"),
         "docs_sha256": sha256_file(out_dir / f"{shard_id}.docs.parquet"),
     }
@@ -242,26 +242,26 @@ def open_shard(out_dir, shard_id: str, *, expect_tokenizer_sha256: str | None = 
     for key, want in (("tokenizer_sha256", expect_tokenizer_sha256), ("dictionary_sha256", expect_dictionary_sha256), ("vocab_size", expect_vocab_size)):
         if want is not None and manifest.get(key) != want:
             raise ShardError(f"{shard_id}: manifest {key} is {manifest.get(key)!r}, this run expects {want!r}")
-    for name, key in (("bin", "bin_sha256"), ("mask.bin", "mask_sha256"), ("idx.npy", "idx_sha256"), ("docs.parquet", "docs_sha256")):
+    for name, key in (("bin", "bin_sha256"), ("mask", "mask_sha256"), ("idx.npy", "idx_sha256"), ("docs.parquet", "docs_sha256")):
         path = out_dir / f"{shard_id}.{name}"
         if not path.is_file() or sha256_file(path) != manifest[key]:
             raise ShardError(f"{shard_id}.{name} is missing or does not match the manifest")
     bin_head = np.fromfile(out_dir / f"{shard_id}.bin", dtype="<i4", count=256)
-    mask_raw = (out_dir / f"{shard_id}.mask.bin").read_bytes()
+    mask_raw = (out_dir / f"{shard_id}.mask").read_bytes()
     mask_head = np.frombuffer(mask_raw[:HEADER_BYTES], dtype="<i4")
     if bin_head[0] != BIN_MAGIC or bin_head[1] != BIN_VERSION:
         raise ShardError(f"{shard_id}.bin is not a version-{BIN_VERSION} shard")
     if mask_head.size != 256 or mask_head[0] != MASK_MAGIC or mask_head[1] != MASK_VERSION:
-        raise ShardError(f"{shard_id}.mask.bin is not a version-{MASK_VERSION} mask")
+        raise ShardError(f"{shard_id}.mask is not a version-{MASK_VERSION} mask")
     count = int(bin_head[2])
     if int(mask_head[2]) != count or count != manifest["token_count"]:
         raise ShardError(f"{shard_id}: token counts differ (bin {count}, mask {int(mask_head[2])}, manifest {manifest['token_count']})")
     if _header_sha(bin_head) != manifest["tokenizer_sha256"]:
         raise ShardError(f"{shard_id}.bin header holds another tokenizer sha256 than the manifest")
     if _header_sha(mask_head) != manifest["bin_payload_sha256"]:
-        raise ShardError(f"{shard_id}.mask.bin is bound to another .bin")
+        raise ShardError(f"{shard_id}.mask is bound to another .bin")
     if len(mask_raw) != HEADER_BYTES + (count + 7) // 8:
-        raise ShardError(f"{shard_id}.mask.bin has the wrong size")
+        raise ShardError(f"{shard_id}.mask has the wrong size")
     if (out_dir / f"{shard_id}.bin").stat().st_size != HEADER_BYTES + 4 * count:
         raise ShardError(f"{shard_id}.bin has the wrong size")
     tokens = np.memmap(out_dir / f"{shard_id}.bin", dtype="<u4", mode="r", offset=HEADER_BYTES, shape=(count,))

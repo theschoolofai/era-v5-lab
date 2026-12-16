@@ -136,11 +136,21 @@ def _flip(path, offset):
     path.write_bytes(bytes(data))
 
 
+def test_only_the_tokens_file_ends_in_bin_so_a_strict_reader_that_takes_every_bin_finds_one_shard(tmp_path):
+    # Team 1's read_shards_strict.py reads every *.bin under a folder as a shard (line 101). A sidecar named *.mask.bin would be read as a
+    # shard and fail on its magic, so the folder of a post-training shard must hold exactly one *.bin per shard.
+    write(tmp_path, [doc(0), doc(1)], name="t-000000")
+    write(tmp_path, [doc(2)], name="t-000001")
+    bins = sorted(p.name for p in tmp_path.rglob("*.bin"))
+    assert bins == ["t-000000.bin", "t-000001.bin"]
+    assert (tmp_path / "t-000000.mask").is_file()
+
+
 def test_open_refuses_changed_files_a_foreign_mask_and_wrong_pins(tmp_path):
     write(tmp_path, [doc(0), doc(1)], name="a-000000")
     write(tmp_path, [doc(2), doc(3, 6, 2)], name="b-000000")
     base = tmp_path / "a-000000"
-    for suffix, off in ((".bin", ps.HEADER_BYTES + 3), (".mask.bin", ps.HEADER_BYTES), (".idx.npy", 140)):
+    for suffix, off in ((".bin", ps.HEADER_BYTES + 3), (".mask", ps.HEADER_BYTES), (".idx.npy", 140)):
         work = tmp_path / ("w" + suffix.replace(".", "_"))
         work.mkdir()
         for p in tmp_path.glob("a-000000*"):
@@ -152,10 +162,10 @@ def test_open_refuses_changed_files_a_foreign_mask_and_wrong_pins(tmp_path):
     swap.mkdir()
     for p in tmp_path.glob("a-000000*"):
         shutil.copy(p, swap / p.name)
-    foreign = (tmp_path / "b-000000.mask.bin").read_bytes()
-    (swap / "a-000000.mask.bin").write_bytes(foreign)
+    foreign = (tmp_path / "b-000000.mask").read_bytes()
+    (swap / "a-000000.mask").write_bytes(foreign)
     man = json.loads((swap / "a-000000.json").read_text())
-    man["mask_sha256"] = ps.sha256_file(swap / "a-000000.mask.bin")                 # the manifest is made to agree: the header binding must still refuse
+    man["mask_sha256"] = ps.sha256_file(swap / "a-000000.mask")                 # the manifest is made to agree: the header binding must still refuse
     (swap / "a-000000.json").write_text(json.dumps(man))
     with pytest.raises(ps.ShardError, match="token counts differ|bound to another"):
         ps.open_shard(swap, "a-000000")
@@ -213,8 +223,8 @@ def test_a_mask_of_the_same_length_from_another_shard_is_refused_even_when_the_m
     write(tmp_path, [doc(0, seed=1), doc(1, seed=1)], name="a-000000")
     write(tmp_path, [doc(0, seed=2), doc(1, seed=2)], name="b-000000")                 # same shape, other tokens: same counts
     work = _clone(tmp_path, "swap", "a-000000")
-    shutil.copy(tmp_path / "b-000000.mask.bin", work / "a-000000.mask.bin")
-    _remanifest(work, "a-000000", mask_sha256=ps.sha256_file(work / "a-000000.mask.bin"))
+    shutil.copy(tmp_path / "b-000000.mask", work / "a-000000.mask")
+    _remanifest(work, "a-000000", mask_sha256=ps.sha256_file(work / "a-000000.mask"))
     with pytest.raises(ps.ShardError, match="bound to another .bin"):
         ps.open_shard(work, "a-000000")
 
