@@ -167,3 +167,28 @@ def test_swe_gym_reads_text_lists_and_repo_licence():
 def test_swe_gym_skips(row, why):
     with pytest.raises(bh.Skip, match=why):
         bh.swe_candidate(row, "swe_gym", set())
+
+
+def afm(**kw):
+    prompt = [{"role": "user", "content": "You are an expert.\n\nTask: Count pairs.\n\nInput\n\nA string.\n\nThe code you answered should be implemented in such way that reads stdin."}]
+    gt = json.dumps({"fn_name": None, "inputs": ["a\n", "b\n", "c\n"], "outputs": ["1\n", "1\n", "1\n"]})
+    row = {"data_source": "skywork", "prompt": str(prompt), "reward_model": str({"ground_truth": gt, "style": "rule"}), "extra_info": {"index": "skywork_code-7"}}
+    row.update(kw)
+    return row
+
+
+def test_afm_code_task_reads_the_skywork_slice():
+    rec = bh.afm_code_task(afm())
+    assert rec["id"] == "afm-skywork_code-7" and rec["statement"].startswith("Count pairs.") and "reads stdin" not in rec["statement"]
+    assert len(rec["tests"]) == 3 and rec["licence_table_set"] == "rl-code-afm-codeagent"
+
+
+@pytest.mark.parametrize("row,why", [
+    (afm(data_source="skywork_livecodebench_v1_to_v3"), "not the Skywork code slice"),
+    (afm(data_source="math_dapo"), "not the Skywork code slice"),
+    (afm(reward_model=str({"ground_truth": json.dumps({"fn_name": "f", "inputs": [], "outputs": []})})), "call-based"),
+    (afm(reward_model=str({"ground_truth": json.dumps({"fn_name": None, "inputs": ["a"], "outputs": ["1"]})})), "fewer than 3 tests"),
+])
+def test_afm_code_task_skips(row, why):
+    with pytest.raises(bh.Skip, match=why):
+        bh.afm_code_task(row)

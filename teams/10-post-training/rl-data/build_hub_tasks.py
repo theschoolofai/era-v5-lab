@@ -49,6 +49,8 @@ SOURCES = {
                     "generator": "none (issue, patch and tests are human; install recipes and LLM labels in the dataset are not used)"},
     "swe_rebench_v2": {"dataset": "nebius/SWE-rebench-V2", "licence": "CC-BY-4.0", "licence_table_set": "rl-code-swe-rebench-v2", "file": "data/train-00000-of-00001.parquet",
                        "generator": "none (issue, patch and tests are human; install recipes, LLM metadata, pr_description and interface text are not used)"},
+    "afm_rl_code": {"dataset": "PersonalAILab/AFM-CodeAgent-RL-Dataset", "licence": "Apache-2.0", "licence_table_set": "rl-code-afm-codeagent", "file": "CodeAgentRLDataset.parquet",
+                    "generator": "none (Skywork-OR1 code problems with tests; only the data_source 'skywork' rows are read; LiveCodeBench, math and DAPO rows are counted skips)"},
     "swe_gym": {"dataset": "SWE-Gym/SWE-Gym", "licence": "MIT", "licence_table_set": "rl-code-swe-gym", "file": "data/train-00000-of-00001.parquet",
                 "generator": "none (real GitHub issues, human patches and tests; the dataset has no licence column, so the repo licence comes from SWE_GYM_REPO_LICENCE)"},
 }
@@ -97,6 +99,40 @@ def apps_task(row: dict, max_tests: int = 20, min_tests: int = 3, exclude_urls: 
     return {"id": f"apps-{row['id']}", "kind": "stdio", "statement": row["question"], "tests": tests[:max_tests], "time_limit_s": 4,
             "difficulty": row.get("difficulty"), "judge": judge, "source": f"{meta['dataset']} ({row.get('url') or 'no url'})", "licence": meta["licence"],
             "generator": meta["generator"], "licence_table_set": meta["licence_table_set"]}
+
+
+# ------------------------------------------------------------------------------------------------ AFM-CodeAgent-RL (Skywork-OR1 code slice)
+_AFM_TAIL = "The code you answered should be implemented in such way"
+
+
+def afm_code_task(row: dict, max_tests: int = 20, min_tests: int = 3) -> dict:
+    import ast
+    meta = SOURCES["afm_rl_code"]
+    if row.get("data_source") != "skywork":
+        raise Skip(f"data_source {row.get('data_source')!r} is not the Skywork code slice")
+    prompt, rm = row.get("prompt"), row.get("reward_model")
+    prompt = ast.literal_eval(prompt) if isinstance(prompt, str) else prompt
+    rm = ast.literal_eval(rm) if isinstance(rm, str) else rm
+    gt = json.loads(rm["ground_truth"]) if isinstance(rm["ground_truth"], str) else rm["ground_truth"]
+    if gt.get("fn_name"):
+        raise Skip("call-based problem (fn_name), not stdio")
+    text = prompt[0]["content"]
+    if "\n\nTask: " not in text:
+        raise Skip("no Task marker in the prompt")
+    statement = text.split("\n\nTask: ", 1)[1].split(_AFM_TAIL, 1)[0].strip()
+    ins, outs = gt.get("inputs"), gt.get("outputs")
+    if not statement or not isinstance(ins, list) or not isinstance(outs, list) or len(ins) != len(outs):
+        raise Skip("statement or tests missing, or inputs and outputs do not pair up")
+    tests = [{"input": i, "output": o} for i, o in zip(ins, outs)]
+    if not all(isinstance(t["input"], str) and isinstance(t["output"], str) for t in tests):
+        raise Skip("a test input or output is not a string")
+    if len(tests) < min_tests:
+        raise Skip(f"fewer than {min_tests} tests")
+    index = (row.get("extra_info") or {}).get("index") if isinstance(row.get("extra_info"), dict) else None
+    if index is None:
+        raise Skip("no row index")
+    return {"id": f"afm-{index}", "kind": "stdio", "statement": statement, "tests": tests[:max_tests], "time_limit_s": 4, "source": f"{meta['dataset']} ({index})",
+            "licence": meta["licence"], "generator": meta["generator"], "licence_table_set": meta["licence_table_set"]}
 
 
 # ------------------------------------------------------------------------------------------------ SWE-rebench (V1 and V2)
@@ -163,7 +199,8 @@ def build(source: str, rows: Iterable[dict], *, max_tests: int = 20, min_tests: 
             break
         scanned += 1
         try:
-            rec = apps_task(row, max_tests, min_tests, exclude_urls) if source == "apps" else swe_candidate(row, source, bench)
+            rec = (apps_task(row, max_tests, min_tests, exclude_urls) if source == "apps" else
+                   afm_code_task(row, max_tests, min_tests) if source == "afm_rl_code" else swe_candidate(row, source, bench))
             if rec["id"] in ids:
                 raise Skip("duplicate task id")
         except Skip as exc:
