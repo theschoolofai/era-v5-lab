@@ -89,6 +89,8 @@ MIN_TORCH = "2.14.1"
 SMOKE_TASK = "lab_smoke_next_token"
 SMOKE_SEQUENCES = 64
 FORMAT_OF_DTYPE = {"torch.bfloat16": "bf16", "torch.float16": "fp16", "torch.float32": "fp32"}
+_UMASK = os.umask(0)  # read once at import, before any thread starts: setting it back later changes it for all threads
+os.umask(_UMASK)
 
 
 class PointerError(SystemExit):
@@ -110,17 +112,20 @@ def sha256_bytes(raw: bytes) -> str:
 def write_atomic(path: Path, raw: bytes) -> None:
     """Write through a temporary file in the same folder, then os.replace: a reader finds the old file or the whole new
     one, never a part. As minibench_lab.atomic_write, but standard library only (this script imports no scorer to
-    write), a failed write leaves no temporary file, and the file gets the mode a plain write gives (mkstemp: 0600).
+    write), a failed write leaves no temporary file, and a new file gets the mode a plain write gives (mkstemp: 0600).
+    The bytes are fsynced before the replace, so a machine crash also leaves the old file or the whole new one.
+    Unlike Path.write_bytes, a rewrite gives the file the umask mode and the writer's owner (not the old file's), and
+    on Windows the replace can fail (PermissionError) while another process has the old file open.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    umask = os.umask(0)
-    os.umask(umask)
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     tmp = Path(name)
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(raw)
-        os.chmod(tmp, 0o666 & ~umask)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(tmp, 0o666 & ~_UMASK)
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
