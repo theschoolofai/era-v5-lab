@@ -121,7 +121,7 @@ def pack_admission(packs):
         if cap is None or cap <= 0:
             why.append("no positive cap")
         rows = files.get(p, [])
-        bad = sum(1 for x in rows if not H64.fullmatch((x.get("sha256") or "").strip()) or not H40.fullmatch((x.get("revision") or "").strip()))
+        bad = sum(1 for x in rows if not H64.fullmatch((x.get("sha256") or "").strip()) or not admission.revision_ok((x.get("revision") or "").strip(), x.get("url")))
         if not rows:
             why.append("no file rows")
         elif bad:
