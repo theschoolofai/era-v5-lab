@@ -156,6 +156,18 @@ def test_shards_of_another_dictionary_or_encoder_are_refused_before_any_training
         assert not (d / name / "model.safetensors").exists()
 
 
+@pytest.mark.parametrize("missing", [None, ""])
+def test_a_shard_document_without_a_content_hash_is_refused(shard_standin, missing):
+    d, codec = shard_standin
+    shutil.rmtree(d / "train_shards")
+    rows = nat.records(codec, 8, "train")
+    rows[2] = dict(rows[2], content_sha256=missing)
+    cut(d / "train_shards", rows)
+    with pytest.raises(SystemExit, match="no content_sha256"):
+        _run_shards(d, "nohash", "full", steps=2)
+    assert not (d / "nohash" / "model.safetensors").exists()
+
+
 def test_only_the_sft_role_trains(shard_standin):
     d, codec = shard_standin
     shutil.rmtree(d / "train_shards")
