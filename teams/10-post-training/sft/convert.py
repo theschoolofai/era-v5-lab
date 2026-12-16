@@ -998,6 +998,63 @@ def conversations_roles(row: dict) -> list[dict]:
 
 
 # set id -> (adapter, source id field, Hugging Face config/split, row selection or None, selection note)
+def think_inline_chat(row: dict) -> list[dict]:
+    """Nemotron-Post-Training-Dataset-v1: the reasoning sits inside the assistant content as one leading <think>...</think> block (no reasoning_content field), and
+    the tool split also has tool_calls. The block is moved to the think field first, then nemotron_chat does the rest. Square brackets replace a literal tag in user text."""
+    fixed = []
+    for m in row["messages"]:
+        m = dict(m)
+        text = m.get("content")
+        if isinstance(text, str):
+            if m.get("role") == "assistant":
+                hit = _THINK.fullmatch(text)
+                if hit and hit[1].strip():
+                    m["reasoning_content"], m["content"] = hit[1].strip(), hit[2].strip()
+            else:
+                m["content"] = text.replace("</think>", "[/think]").replace("<think>", "[think]")
+        fixed.append(m)
+    return nemotron_chat({**row, "messages": fixed})
+
+
+
+# --- D2 sources found on the Hub on 16 Dec 2026 --------------------------------------------------------------------------------------------
+def glaive_reasoning(row: dict) -> list[dict]:
+    """glaiveai/reasoning-v1-20m: `prompt` and a `response` that opens with one <think>...</think> block."""
+    prompt, response = row.get("prompt"), row.get("response")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise Skip("empty prompt")
+    hit = _THINK.fullmatch(response or "")
+    if not hit or not hit[1].strip() or not hit[2].strip():
+        raise Skip("response is not one <think> block followed by an answer")
+    return [{"role": "user", "content": prompt}, {"role": "assistant", "think": hit[1].strip(), "content": hit[2].strip()}]
+
+
+def messages_plain(row: dict) -> list[dict]:
+    """Rows whose `messages` are plain role/content turns (tulu-3, SWE-ZERO-12M). Empty system turns are dropped."""
+    raw = row.get("messages")
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise Skip("no messages")
+    out = []
+    for m in raw:
+        role, content = m.get("role"), _text(m.get("content"))
+        if role not in ("system", "user", "assistant"):
+            raise Skip(f"role {role!r}")
+        if role == "system" and not content.strip():
+            continue
+        if not content.strip():
+            raise Skip("an empty turn")
+        out.append({"role": role, "content": content})
+    if not out or out[-1]["role"] != "assistant":
+        raise Skip("conversation does not end with an assistant turn")
+    return out
+
+
+def swe_zero_12m_ok(row: dict) -> bool:
+    """AlienKevin/SWE-ZERO-12M: the agent finished by submitting; incomplete runs are left out."""
+    return row.get("exit_status") == "submitted"
+
+
+
 ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Callable[[dict], bool] | None, str]] = {
     "sft-code-commitpackft": (commitpackft, "commit", ("file", "glob:data/*/data.jsonl"), None, "all 277 language files (data/<language>/data.jsonl)"),
     "sft-code-codeforces-cots": (codeforces_cots, "id", ("file", "glob:solutions/"), None, "solutions config"),
@@ -1068,6 +1125,14 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-agentic-swe-smith-trajectories": (swe_smith_trajectories, "traj_id", ("file", "glob:data/"), swe_smith_resolved, "all 8 shards; resolved trajectories only"),
     "sft-code-swe-gym-trajectories": (swe_gym_openhands, "", ("file", "data/train.success.oss-00000-of-00001.parquet"), None, "the success file (491 trajectories)"),
     "sft-indic-code-oss-codes-cs": (conversations_roles, "", ("file", "glob:*_sharegpt_conversations.jsonl"), None, "all language folders"),
+    "sft-reasoning-glaive-reasoning-v1": (glaive_reasoning, "", ("file", "glob:data/"), None, "all 709 shards"),
+    "sft-chat-nemotron-ptd-v1-code": (think_inline_chat, "uuid", ("file", "glob:data/code-*.parquet"), None, "the code split (183 files); the chat split is not read: its user prompts are withheld"),
+    "sft-chat-nemotron-ptd-v1-math": (think_inline_chat, "uuid", ("file", "glob:data/math-*.parquet"), None, "the math split (159 files); the chat split is not read: its user prompts are withheld"),
+    "sft-chat-nemotron-ptd-v1-stem": (think_inline_chat, "uuid", ("file", "glob:data/stem-*.parquet"), None, "the stem split (660 files); the chat split is not read: its user prompts are withheld"),
+    "sft-chat-nemotron-ptd-v1-tool": (think_inline_chat, "uuid", ("file", "data/tool-00000-of-00013.parquet|data/tool-00001-of-00013.parquet|data/tool-00002-of-00013.parquet|data/tool-00003-of-00013.parquet|data/tool-00004-of-00013.parquet|data/tool-00005-of-00013.parquet|data/tool-00006-of-00013.parquet|data/tool-00007-of-00013.parquet|data/tool-00008-of-00013.parquet|data/tool-00009-of-00013.parquet|data/tool-00010-of-00013.parquet|data/tool-00011-of-00013.parquet|data/tool-00012-of-00013.parquet"), None, "the tool split (13 files); the chat split is not read: its user prompts are withheld"),
+    "sft-chat-nemotron-if-v3": (nemotron_chat, "uuid", ("file", "data/instruction_following.jsonl"), None, "the instruction_following file; the chat file withholds its user prompts"),
+    "sft-chat-tulu-3-sft-mixture": (messages_plain, "id", ("file", "glob:data/"), None, "all 6 shards"),
+    "sft-code-swe-zero-12m": (messages_plain, "instance_id", ("file", "glob:data/"), swe_zero_12m_ok, "all 1,230 shards; submitted runs only"),
     "sft-indic-code-oss-codes-coding": (conversations_roles, "", ("file", "glob:*_sharegpt_conversations.jsonl"), None, "all language folders"),
 }
 
@@ -1080,6 +1145,8 @@ if LICENCE_TABLE.exists() and f"| {CHAT_V4_SET} |" in LICENCE_TABLE.read_text(en
 
 
 # --- licence table ---------------------------------------------------------------------------
+
+
 
 def licence_row(set_id: str, table: Path = LICENCE_TABLE) -> dict:
     """Read one set's row from the Stage 1 (SFT) table of licence_table.md."""

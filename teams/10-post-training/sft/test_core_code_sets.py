@@ -221,3 +221,26 @@ def test_conversational_indic_alternation_is_enforced():
     for bad in (conv[1:], conv[:3], [conv[0], conv[0]], [conv[0], {"role": "assistant", "content": " "}], conv[:1], []):
         with pytest.raises(Skip):
             convert.conversations_roles({"conversations": bad})
+
+
+def test_think_inline_chat_moves_the_think_block_and_brackets_user_tags():
+    row = {"messages": [{"role": "user", "content": "Solve <think> x"},
+                        {"role": "assistant", "content": "<think>\nstep one\n</think>\n\nThe answer is 4."}]}
+    out = convert.think_inline_chat(row)
+    assert out[0]["content"] == "Solve [think] x"
+    assert out[1] == {"role": "assistant", "content": "The answer is 4.", "think": "step one"}
+
+
+def test_think_inline_chat_keeps_an_answer_without_a_think_block():
+    row = {"messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]}
+    assert convert.think_inline_chat(row)[1] == {"role": "assistant", "content": "hello"}
+
+
+def test_glaive_reasoning_and_messages_plain():
+    assert convert.glaive_reasoning({"prompt": "q", "response": "<think>t</think>a"})[1]["think"] == "t"
+    with pytest.raises(convert.Skip):
+        convert.glaive_reasoning({"prompt": "q", "response": "no think"})
+    ok = [{"role": "system", "content": ""}, {"role": "user", "content": "u"}, {"role": "assistant", "content": "a"}]
+    assert [m["role"] for m in convert.messages_plain({"messages": ok})] == ["user", "assistant"]
+    with pytest.raises(convert.Skip):
+        convert.messages_plain({"messages": ok[1:2]})
