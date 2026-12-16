@@ -998,7 +998,8 @@ def parse_args(argv=None):
     ap.add_argument("--freeze-shared-experts", action="store_true",
                     help="opt-in: freeze shared-expert parameters during RL (train.freeze_shared_experts); off by default")
     ap.add_argument("--hidden-cfa-lambda", type=float, default=0.0,
-                    help="opt-in: weight of the offline anchor hidden-state MSE term (train.hidden_cfa_lambda); 0 = off")
+                    help="opt-in: weight of the offline anchor hidden-state MSE term (train.hidden_cfa_lambda); 0 = off "
+                         "(untested with ratio gating after a Stage 2 preference run; keep 0.0 post-SimPO unless calibrated)")
     ap.add_argument("--fp32-lm-head", action="store_true",
                     help="opt-in: run the LM head projection in fp32 under autocast (train.fp32_lm_head); off by default")
     ap.add_argument("--rescreen-every", type=int, default=0,

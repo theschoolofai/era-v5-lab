@@ -2062,8 +2062,11 @@ def _train(cfg: dict, exposure=None) -> dict:
             paused = True
             break
         step_rescreen_mixed = None
+        step_rescreen_s = None
+        step_rescreen_rollouts = None
         if rescreen_every > 0 and step > 0 and step % rescreen_every == 0 and full_train_prompts:
             # opt-in online mixed-band re-screening on the original full training pool only (never held-out)
+            t_rescreen0 = time.monotonic()
             k_s_r = int(screen.get("k", k)) if isinstance(screen, dict) else k
             gen_r = torch.Generator(device=gen_device).manual_seed(seed + 2 + step)
             r_rolls = sampler.sample(full_train_prompts, k_s_r, max_new, temperature, gen_r)
@@ -2075,8 +2078,12 @@ def _train(cfg: dict, exposure=None) -> dict:
             r_passes = [int(sum(r_flat[i * k_s_r:(i + 1) * k_s_r])) for i in range(len(full_train_prompts))]
             r_mixed = [p_ for p_, c_ in zip(full_train_prompts, r_passes) if 0 < c_ < k_s_r]
             step_rescreen_mixed = len(r_mixed)
+            step_rescreen_s = round(time.monotonic() - t_rescreen0, 3)
+            step_rescreen_rollouts = len(r_pairs)
             print(json.dumps({"rescreen": {"step": step, "mixed": len(r_mixed),
-                                            "candidates": len(full_train_prompts)}}), flush=True)
+                                            "candidates": len(full_train_prompts),
+                                            "rollouts": step_rescreen_rollouts,
+                                            "seconds": step_rescreen_s}}), flush=True)
             if r_mixed:
                 task.train = r_mixed
                 order = list(range(len(task.train)))
@@ -2417,6 +2424,8 @@ def _train(cfg: dict, exposure=None) -> dict:
                                       if hidden_cfa_losses else 0.0)
         if step_rescreen_mixed is not None:
             rec["rescreen_mixed"] = step_rescreen_mixed
+            rec["rescreen_seconds"] = step_rescreen_s
+            rec["rescreen_rollouts"] = step_rescreen_rollouts
         if exposure is not None:
             rec["exposure"] = exposure.summary()
         if step_reasons is not None:

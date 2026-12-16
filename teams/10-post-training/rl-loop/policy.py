@@ -45,7 +45,9 @@ def _fp32_linears_context(root, device_type: str):
 
 def _fp32_head_root(model: nn.Module, split_head: bool):
     if split_head:
-        return getattr(model, "head", None)
+        head = getattr(model, "head", None)
+        if head is not None:
+            return head
     getter = getattr(model, "get_output_embeddings", None)
     if callable(getter):
         try:
