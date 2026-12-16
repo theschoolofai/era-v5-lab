@@ -39,6 +39,8 @@ worker_no_event (page)
     writes a later event (`worker.alive`): worker ids are reused, so a restarted worker is watched again. Event times decide,
     not the order lines are read in (files are read in name order); an end at the same time as an alive wins. A paged
     worker re-arms when it writes again. node_lost ignores lines that carry `worker`, so the two rules never mix.
+    With `run_id` (--run-id), only worker lines with that `run_id` count: one events folder serves every run and ids
+    repeat, so another run's lines (and lines with no `run_id`, from a worker started without RUN_ID) are ignored.
 
 Watcher
     Reads new lines from metrics.jsonl and the events directory (whole lines only; a torn last line waits for the
@@ -291,11 +293,12 @@ class PartFailedMonitor:
 class WorkerSilenceMonitor:
     """Page once per data worker that has written no event for silent_s."""
 
-    def __init__(self, silent_s=SILENT_S, expected=()):
+    def __init__(self, silent_s=SILENT_S, expected=(), run_id=""):
         if silent_s <= 0:
             raise ValueError("silent_s must be > 0")
         self.silent_s = float(silent_s)
         self.expected = [str(w) for w in expected]
+        self.run_id = str(run_id or "")   # set: count only worker lines of this run
         self._last = {}       # worker -> last event time
         self._end = {}        # worker -> time of its last worker.done / worker.stopped
         self._fired = set()
@@ -304,6 +307,8 @@ class WorkerSilenceMonitor:
     def observe(self, rec, now=None):
         worker = rec.get("worker")
         if rec.get("schema") != EVENT_SCHEMA or worker is None or isinstance(worker, bool):
+            return
+        if self.run_id and str(rec.get("run_id") or "") != self.run_id:
             return
         worker = str(worker)
         t = _event_time(rec.get("time"))
@@ -515,7 +520,7 @@ class Watcher:
         self.events = JsonlTail(events) if events else None
         self.parts = JsonDirReader(parts) if parts else None
         self.part_failed = PartFailedMonitor(fail_limit)
-        self.worker_silence = WorkerSilenceMonitor(silent_s, expect_workers)
+        self.worker_silence = WorkerSilenceMonitor(silent_s, expect_workers, run_id=run_id)
         self.router = router
         self.run_id = run_id
         self.monitor = monitor if monitor is not None else AlarmMonitor()
@@ -655,7 +660,8 @@ def main(argv=None):
     ap.add_argument("--run-dir", help="a main run's <out_root>/<run> folder: follows <job>.<restart>/train/metrics.jsonl")
     ap.add_argument("--state", help="JSON file that keeps alarm memory across watcher restarts")
     ap.add_argument("--events", help="the run's V5_EVENTS_DIR (event lines, one file per process)")
-    ap.add_argument("--run-id", default="", help="shown in each message")
+    ap.add_argument("--run-id", default="", help="the run's id: worker_no_event counts only worker lines with it; "
+                    "shown in each message")
     ap.add_argument("--stall-s", type=float, default=STALL_S, help="no_new_step limit, seconds (default 600)")
     ap.add_argument("--lost-s", type=float, default=LOST_S, help="node_lost limit, seconds (default 300)")
     ap.add_argument("--final-step", type=int, help="the run's last step: no_new_step stays quiet after it")

@@ -36,7 +36,9 @@ rows, then asks the clock rules whether time has run out.
 - `worker_no_event` reads `worker.alive` lines with a `worker` id: each data worker calls `worker_beacon(<id>)` once
   per part step (at most one line a minute) and `worker_beacon(<id>, end=True)` at idle shutdown, which stops the
   watch on it. `--expect-workers w0,w1` names the launcher's workers, so a worker that never starts also pages.
-  `node_lost` ignores lines with a `worker` id, so the two rules stay apart.
+  `node_lost` ignores lines with a `worker` id, so the two rules stay apart. With `--run-id`, only worker lines
+  with that `run_id` count: the events folder is shared across runs and ids repeat, so lines from another run, or
+  with no `run_id`, are ignored. The `RUN_ID` the workers start with must equal `--run-id`.
 
 Each alarm is printed as one JSON line in the shape `alarms.py` prints, so `clickhouse/load_run_events.py --alarms`
 loads it with no change. Panel 39 ("Alarm state per rule") now lists the four new rules. A data part has no training
