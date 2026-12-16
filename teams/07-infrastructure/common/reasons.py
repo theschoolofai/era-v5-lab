@@ -117,14 +117,16 @@ CAUSES = {
         auto="job held (78) before the next save; checkpoint.commit_loop names the count and the last committed step; "
              "after a release the count starts again. COMMITLOOP_N=0 turns the hold off",
         you_do="read the checkpoint.failed causes in the events (store permissions, a full or read-only mount, "
-               "nvme_full on the node); fix the store or the disk, then `scontrol release <id>`; the run restores "
-               "from the last committed step"),
+               "nvme_full on the node); fix the store or the disk, then start the run again (Slurm: "
+               "`scontrol release <id>`; Spot: `spot/spot_launch.py launch`); the run restores from the last "
+               "committed step"),
     "CommitLoopError": dict(
         title="commit loop: held (ckpt.CommitLoopError)", severity="high",
         meaning="The checkpointer raised CommitLoopError: COMMITLOOP_N commits in a row failed, so the save that "
                 "would have followed was refused and the trainer exited 78 with cause commit_loop (see commit_loop).",
         auto="job held (78); the exit note carries the count and the last committed step",
-        you_do="as for commit_loop: read the checkpoint.failed causes, fix the store or the disk, then release the job"),
+        you_do="as for commit_loop: read the checkpoint.failed causes, fix the store or the disk, then start the run "
+               "again (Slurm: `scontrol release <id>`; Spot: `spot/spot_launch.py launch`)"),
     "unknown_fatal": dict(
         title="stopped as fatal, no reason given", severity="high",
         meaning="The trainer exited 78 but left no exit note (a trainer that does not call write_exit_note).",
