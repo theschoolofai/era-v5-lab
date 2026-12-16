@@ -764,7 +764,6 @@ class Checkpointer:
             if rank() == 0 and not gave_up:
                 emit("checkpoint.backpressure", step=step, waited_s=waited)
         if self._skip_behind_given_up(step, gave_up, t):
-            self._skipped_step = step
             return False
 
         msd, osd = get_state_dict(model, optim)
@@ -1034,6 +1033,7 @@ class Checkpointer:
             emit("checkpoint.failed", step=step, cause="previous_upload_stuck", stall_s=t.s(),
                  detail=f"not saved: the upload of step {self._saved_step} was given up (a store call did not "
                         f"return for upload_timeout_s={self.upload_timeout_s})")
+        self._skipped_step = step       # wait() reads it: the newest save never ran (both backends call this)
         return True
 
     def wait(self) -> bool:

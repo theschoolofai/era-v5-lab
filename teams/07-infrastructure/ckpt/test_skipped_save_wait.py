@@ -73,3 +73,21 @@ def test_a_first_save_skipped_for_disk_space_is_not_reported_as_committed(run):
     assert save(2) is False
     assert ck.wait() is False
     assert ck.last_commit_step is None
+
+
+def test_a_save_skipped_behind_a_given_up_upload_also_makes_wait_false(run):
+    from ckpt.ckpt import Timer
+    ck, save = run
+    assert save(2) and ck.wait()
+    assert ck._skip_behind_given_up(4, True, Timer()) is True     # the shared skip of both backends
+    assert ck.wait() is False
+
+
+def test_the_deepspeed_backend_reports_a_skipped_disk_full_save_too(run, tmp_path, monkeypatch):
+    import ckpt.ds_ckpt as ds
+    ck = ds.DSCheckpointer("r", str(tmp_path / "nvme_ds"), str(tmp_path / "s3_ds"))
+    ck._saved_step, ck.last_commit_step = 2, 2                     # as after a committed save of step 2
+    monkeypatch.setattr(ds, "ds_digest", lambda model: ("d", [], {}, "w"))   # no DeepSpeed engine needed
+    ck.last_rank_bytes, ck.nvme_headroom = 1, FULL_DISK            # a size from the earlier save, and no room
+    assert ck.save(4, None, None, None, None, reason="final") is False
+    assert ck.wait() is False
