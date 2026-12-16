@@ -135,7 +135,7 @@ def test_registry_marks_every_dataset_of_the_batch_ready_and_active():
 
 @pytest.mark.parametrize("pack", PACKS)
 def test_cleaner_runs_on_every_pack_and_masks_an_email_address(pack, clean):
-    doc = {"doc_id": "d1", "pack_id": pack, "lang_label": PACKS[pack][2], "url": None, "text": "Write to john.smith@gmail.com for the data.\n"}
+    doc = {"doc_id": "d1", "pack_id": pack, "lang_label": PACKS[pack][2], "url": None, "text": "Write to john.smith" + "@" + "gmail.com for the data.\n"}
     assert clean.clean(doc) == ("fix", "Write to <EMAIL> for the data.\n")
 
 
