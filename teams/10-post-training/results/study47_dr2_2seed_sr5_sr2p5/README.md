@@ -20,23 +20,25 @@ Study 47 tests three matched 100% Muon-only arms on real `dryrun2-1234` (`checkp
 
 ## Two-Seed Dose-Response Ladder (`s1234 + s4242`, `LR=5.5e-3`, `CompassW61`)
 
-Combining Study 44 (`SR0`), Study 45 (`SR10` + `SR5 s1234`), and Study 47 (`SR5 s4242` + `SR2.5` 2 seeds):
+Combining Study 44 (`#2185`, `SR0`), Study 45 (`#2203`, `SR10` + `SR5 s1234`), and Study 47 (`SR5 s4242` + `SR2.5` 2 seeds; `#2217` can merge after `#2185` and `#2203` so every external reference row is verifiable on `main`):
 
 | Replay Dose | Replay Rows / Sup Tok | 2-Seed `cl32` (`n=64`) | 2-Seed `cl45` (`n=90`) | 2-Seed `rep32` / `rep45` | 2-Seed `eval_nll` | 2-Seed `dBPB_all` | 2-Seed `max_slice` (worst) | `> 0.05` (`n=30`) | Avg Slices Improved |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `SR0` + `HCFA10` (Study 44) | `0.0%` / `0.0%` | `62/64` (`96.9%`) | `93.3%` | `6.2%` / `12.2%` | `5.1797` | `-0.0071` | `+0.0709` (`+0.0728`) | `4/30` | `5.5/15` |
-| **`SR2.5` + `HCFA10` (Study 47)** | **`2.5%` / `15.7%`** | **`54/64` (`84.4%`)** | **`76.7%`** | `26.6%` / `31.1%` | `5.1204` | `-0.0179` | `+0.0337` (`+0.0339`) | **`0/30`** | **`7.5/15`** |
-| `SR5` + `HCFA10` (Studies 45+47) | `5.0%` / `27.7%` | `48/64` (`75.0%`) | `76.7%` | `34.4%` / `34.4%` | `5.1051` | **`-0.0189`** | **`+0.0291` (`+0.0296`)** | **`0/30`** | **`7.5/15`** |
-| `SR10` + `HCFA8` (Study 45) | `10.0%` / `44.8%` | `50/64` (`78.1%`) | `74.4%` | `23.4%` / `26.7%` | **`5.0734`** | `-0.0137` | `+0.0321` (`+0.0331`) | **`0/30`** | `4.5/15` |
+| `SR0` + `HCFA10` (Study 44, `#2185`) | `0.0%` / `0.0%` | `62/64` (`96.9%`) | `93.3%` | `6.2%` / `12.2%` | `5.1797` | `-0.0071` | `+0.0709` (`+0.0728`) | `4/30` | `5.5/15` |
+| **`SR2.5` + `HCFA10` (Study 47, `out/summary.json`)** | **`2.5%` / `15.7%`** | **`54/64` (`84.4%`)** | **`76.7%`** | `26.6%` / `31.1%` | `5.1204` | `-0.0179` | `+0.0337` (`+0.0339`) | **`0/30`** | **`7.5/15`** |
+| `SR5` + `HCFA10` (Studies 45 `#2203` + 47) | `5.0%` / `27.7%` | `48/64` (`75.0%`) | `76.7%` | `34.4%` / `34.4%` | `5.1051` | **`-0.0189`** | **`+0.0291` (`+0.0296`)** | **`0/30`** | **`7.5/15`** |
+| `SR10` + `HCFA8` (Study 45, `#2203`) | `10.0%` / `44.8%` | `50/64` (`78.1%`) | `74.4%` | `23.4%` / `26.7%` | **`5.0734`** | `-0.0137` | `+0.0321` (`+0.0331`) | **`0/30`** | `4.5/15` |
 
-## Key Findings and Mechanistic Discovery
+*Confound note:* The `SR10` row from Study 45 uses `HCFA8` (`anchor_lambda=8.0`), whereas the `SR0`, `SR2.5`, and `SR5` rows all use `HCFA10` (`anchor_lambda=10.0`), so two settings move between `SR5` and `SR10`.
 
-1. **Two-seed discipline catches the `SR5 s4242` closure dip.** While `SR5 s4242` preserved `0/15` slices `> +0.050 bpb` (`max_slice=+0.0296`, `8/15` slices improved, `dBPB_all=-0.0205`), its final-step closure dropped to `21/32 (65.6%)` / `31/45 (68.9%)` (`rep45=46.7%`).
-2. **Ultra-lean `SR2.5` (`100` replay rows = `15.7%` supervised tokens) captures `92%` of the forgetting benefit at `4x` lower replay cost than `SR10` and leads 2-seed `cl32` among `0/30` recipes.** Both seeds hold `0/15` slices `> +0.050 bpb` (`+0.0335` and `+0.0339`), `s1234` sets the first `>90%` `cl32` (`29/32 = 90.6%`) at `0/15 > 0.05`, and 2-seed pooled `SR2.5` reaches `54/64 (84.4%)` `cl32` / `76.7%` `cl45` with lower repetition than `SR5`.
-3. **Intermediate trajectories expose late-epoch no-EOS replay interference (`s122/s183 -> s243`).** Every `SR5` and `SR2.5` arm actually achieved `>=90.6%` `cl32` (`29-30/32`) with `0/15 > 0.05` mid-run before regressing on `s4242`:
+## Key Findings and Trajectory Diagnosis
+
+1. **Two-seed discipline catches the `SR5 s4242` closure dip.** While `SR5 s4242` (`out/Muon_SR5_HCFA10_CompassW61_LR5p5e3_s4242.json`) preserved `0/15` slices `> +0.050 bpb` (`max_slice=+0.0296`, `8/15` slices improved, `dBPB_all=-0.0205`), its final-step closure dropped to `21/32 (65.6%)` / `31/45 (68.9%)` (`rep45=46.7%`).
+2. **Ultra-lean `SR2.5` (`100` replay rows = `15.73%` supervised tokens, `out/summary.json` `mix_metadata["0.025"]`) delivers `89.0%` of the `SR0 -> SR5` `max_slice` reduction (`(+0.0709 - +0.0337) / (+0.0709 - +0.0291)`) and `95.9%` of the `SR0 -> SR10` `max_slice` reduction (`(+0.0709 - +0.0337) / (+0.0709 - +0.0321)`) at `4x` fewer replay rows (`2.5%` vs `10.0%`) and `2.85x` fewer replay supervised tokens (`15.73%` vs `44.76%`) than `SR10`.** Both seeds hold `0/15` slices `> +0.050 bpb` (`+0.0335` and `+0.0339`), `s1234` reaches `29/32 (90.6%)` `cl32` at `0/15 > 0.05`, and 2-seed pooled `SR2.5` reaches `54/64 (84.4%)` `cl32` / `69/90 (76.7%)` `cl45` with lower repetition than `SR5`.
+3. **Trajectory hypothesis (tested causally in Study 48, `#2220`).** Every `SR5` and `SR2.5` arm reached `>=90.6%` `cl32` (`29-30/32`) with `0/15 > 0.05` mid-run before regressing on `s4242`:
    - `SR5 s4242`: `step 122 = 29/32 (90.6%), rep 12.5%, max +0.0354` -> `step 243 = 21/32 (65.6%), rep 46.9%, max +0.0296`.
    - `SR2.5 s4242`: `step 183 = 30/32 (93.8%), rep 15.6%, max +0.0371` -> `step 243 = 25/32 (78.1%), rep 25.0%, max +0.0339`.
-   - By contrast, `SR0` (Study 44) monotonically surged `+15.6` to `+18.8 pp` from `step 183 -> 243` on both seeds (`96.9%` pooled closure). Because Base Self-Replay rows contain `512` continuation tokens with zero chat stop markers (`chat_marker_hits: 0`), replay rows landing in the final cosine cooldown pull late-step probability mass away from chat closure. This directly motivates testing a **replay-free final cooldown** (front-loading `SR2.5` in steps `1..182`, pure chat + `Hidden-CFA` + `Compass` in steps `183..243`).
+   - By contrast, `SR0` (Study 44) surged `+15.6` to `+18.8 pp` from `step 183 -> 243` on both seeds (`96.9%` pooled closure). Study 47 alone does not causally test replay timing; it motivates the follow-up **replay-free final cooldown** test in Study 48 (`#2220`, front-loaded `SR2.5` steps `1..182`, pure chat + `Hidden-CFA` + `Compass` steps `183..243`, vs reverse-order `Late183`).
 
 ## Scope Limits and Verification
 
