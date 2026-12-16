@@ -27,7 +27,12 @@ WHAT IT WRITES (in --out)
   jaccard_histogram.csv   all N(N-1)/2 pairs in bins of 0.01, including the pairs that share nothing (Jaccard 0)
   jaccard_summary.json    the counts: pairs at or above each E1 threshold (0.70 ... 0.95), and per folder pair
 """
-import argparse, json, sys, time
+import argparse, json, os, sys, time
+
+try:
+    import dedup_rs as _dedup_rs
+except ImportError:
+    _dedup_rs = None
 from collections import Counter
 from pathlib import Path
 
@@ -51,6 +56,8 @@ def gram_hashes(units, k):
     k hashes of each window are combined with NumPy arithmetic (a sum with one odd multiplier per position, then the
     splitmix64 finaliser). No Python loop runs over units or k-grams. Fewer than k units give no gram.
     """
+    if _dedup_rs is not None and not os.environ.get("DEDUP_NO_RUST"):
+        return _dedup_rs.gram_hashes_rs(list(units), int(k))
     import numpy as np
     from pandas.util import hash_array
     n = len(units) - k + 1
@@ -70,6 +77,8 @@ def gram_hashes(units, k):
 def shingles(key, k):
     """The key's set of word k-grams as joined 8-byte hashes (gram_hashes), and its number of words.
     A key of fewer than k words is one shingle: the whole key."""
+    if _dedup_rs is not None and not os.environ.get("DEDUP_NO_RUST"):
+        return _dedup_rs.shingles_rs(key, int(k))
     words = key.split(" ") if key else []
     if len(words) >= k:
         return gram_hashes(words, k), len(words)

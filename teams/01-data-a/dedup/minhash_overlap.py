@@ -219,10 +219,22 @@ def mix(z):
     return z
 
 
+try:
+    import dedup_rs as _dedup_rs
+except ImportError:
+    _dedup_rs = None
+
+
 def signature(s, a, b):
     """MinHash: for each hash function, the smallest value over the document's shingles (all MAXU when empty).
     One NumPy call per document; batching documents was measured slower (dedup v2 item 11)."""
     import numpy as np
+    if _dedup_rs is not None and not os.environ.get("DEDUP_NO_RUST"):
+        return _dedup_rs.signature_rs(
+            np.ascontiguousarray(s, dtype=np.uint64),
+            np.ascontiguousarray(a, dtype=np.uint64),
+            np.ascontiguousarray(b, dtype=np.uint64),
+        )
     out = np.full(len(a), MAXU, dtype=np.uint64)
     if len(s) == 0:
         return out

@@ -30,7 +30,12 @@ WHAT IT WRITES (in --out)
                          folder (the diagonal: a copy in the same folder)
   summary.json           the counts, the input files and normalize.NORMALIZE_ID
 """
-import argparse, csv, hashlib, json, re, sys, time, unicodedata
+import argparse, csv, hashlib, json, os, re, sys, time, unicodedata
+
+try:
+    import dedup_rs as _dedup_rs
+except ImportError:
+    _dedup_rs = None
 from collections import Counter, defaultdict
 from itertools import combinations
 from pathlib import Path
@@ -45,6 +50,10 @@ from normalize import NORMALIZE_ID, match_key  # noqa: E402
 
 def h1_key(text):
     """normalize.match_key, then dedup_design_v1.md H1: NFKC, casefold, whitespace runs to one space."""
+    if _dedup_rs is not None and not os.environ.get("DEDUP_NO_RUST"):
+        res = _dedup_rs.h1_key_rs(text)
+        if res is not None:
+            return res
     return " ".join(unicodedata.normalize("NFKC", match_key(text)).casefold().split())
 
 

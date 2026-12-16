@@ -59,6 +59,11 @@ from jaccard_matrix import shingles  # noqa: E402
 from minhash_overlap import hash_params, read_file, sha256_file, signature  # noqa: E402
 from overlap_rules import NUMBERS, code_shingles, domain  # noqa: E402
 
+try:
+    import dedup_rs as _dedup_rs
+except ImportError:
+    _dedup_rs = None
+
 FORMAT = "part_signature/3"
 DEFAULT_SETTINGS = {"hashes": 128, "seed": 20261122, "k": 5}
 SUFFIXES = (".sig.npy", ".csig.npy", ".docs.npz", ".code.npy", ".wsh.npy", ".numd.npy", ".url.npy")
@@ -140,6 +145,8 @@ def spec(settings):
 
 def numbers_digest(key):
     """16 bytes that are equal exactly when two H1 keys hold the same multiset of numbers (overlap_rules.NUMBERS)."""
+    if _dedup_rs is not None and not os.environ.get("DEDUP_NO_RUST"):
+        return _dedup_rs.numbers_digest_rs(key)
     items = sorted(Counter(NUMBERS.findall(key)).items())
     return hashlib.blake2b(json.dumps(items, separators=(",", ":")).encode("utf-8"), digest_size=16).digest()
 
@@ -230,6 +237,40 @@ class PartSigner:
             self.code_rows.append(len(self.rows) - 1); self.code_lines.append(lines); self.code_sizes.append(len(cblob) // 8)
             self.sig_spools["csig"].add(signature(np.frombuffer(cblob, dtype=np.uint64), self.a, self.b))
             self._spool("code", cblob)
+
+    def add_batch(self, rows, packs, doc_ids, texts, urls=None):
+        """Batch-sign documents in parallel via Rust+Rayon when available, falling back to add()."""
+        if urls is None:
+            urls = [None] * len(rows)
+        if _dedup_rs is not None and not os.environ.get("DEDUP_NO_RUST"):
+            np = self.np
+            res = _dedup_rs.sign_prose_batch_rs(
+                [t or "" for t in texts], self.settings["k"], self.a, self.b
+            )
+            for row, pack, doc_id, text, url, item in zip(rows, packs, doc_ids, texts, urls, res):
+                if item is None:
+                    self.add(row, pack, doc_id, text, url=url)
+                    continue
+                if self.rows and row <= self.rows[-1]:
+                    raise ValueError("rows must be added in increasing order")
+                n_words, wsh, sig, sha, numd = item
+                wsh_arr = np.asarray(wsh, dtype=np.uint64)
+                sig_arr = np.asarray(sig, dtype=np.uint64)
+                self.rows.append(row); self.doc_ids.append(doc_id); self.packs.append(pack)
+                self.words.append(n_words); self.nsh.append(len(wsh_arr))
+                self.shas += bytes(sha); self.sig_spools["sig"].add(sig_arr)
+                self._spool("wsh", wsh_arr.tobytes())
+                self.numd += bytes(numd)
+                self.urls.append(1 if url else 0)
+                if domain(pack) == "code":
+                    cblob, lines = code_shingles(text or "", pack)
+                    self.code_rows.append(len(self.rows) - 1); self.code_lines.append(lines)
+                    self.code_sizes.append(len(cblob) // 8)
+                    self.sig_spools["csig"].add(signature(np.frombuffer(cblob, dtype=np.uint64), self.a, self.b))
+                    self._spool("code", cblob)
+            return
+        for row, pack, doc_id, text, url in zip(rows, packs, doc_ids, texts, urls):
+            self.add(row, pack, doc_id, text, url=url)
 
     def write(self, root, relative, split, pack_id, cleaned_sha256, url_column=False):
         """Write the part's files under root; the .json last. Returns its record (for the part's report).
