@@ -1,5 +1,6 @@
 """TDD performance, memory, parity, and fallback tests for MixtureLoader 0/1 subset-sum DP."""
 import importlib.util
+import os
 import random
 import subprocess
 import sys
@@ -144,6 +145,65 @@ plan = loader_mod.Plan(n=0, rows=0, pulled_tokens=[0], placed_tokens=[0], pools=
 stage = loader_mod.Stage(from_batch=0, seq_len=512, rows=4)
 chosen = stub_loader._choose(plan, 0, stage, 0)
 assert sum(pool[i].length for i in chosen) == 300, f"unexpected fallback choice: {{chosen}}"
+"""
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "G6_MIXTURE_DP_RS": "1"},
+    )
+    assert proc.returncode == 0, f"subprocess failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+
+
+def test_python_dp_is_default_even_when_built():
+    """Python DP must remain the default unless G6_MIXTURE_DP_RS=1 is explicitly opted in."""
+    script = f"""
+import importlib.util
+import os
+import sys
+import types
+
+import mixture_dp_rs
+assert callable(getattr(mixture_dp_rs, "subset_sum_dp_rs", None))
+
+for name in ("numpy", "torch"):
+    if name not in sys.modules:
+        sys.modules[name] = types.ModuleType(name)
+for sub in (
+    "dataio",
+    "dataio.loader",
+    "dataio.mixture",
+    "dataio.mixture.config",
+    "dataio.mixture.fim",
+    "dataio.mixture.droplist",
+    "dataio.mixture.shards",
+):
+    mod = types.ModuleType(sub)
+    for attr in (
+        "open_shard", "ON_EXHAUSTED", "refuse_sft_records", "BOUND_KEYS", "CAP_KEYS",
+        "CONFIG_KEYS", "FIM_KEYS", "CONFIG_REQUIRED", "ON_VIOLATION", "SHARD_KEYS",
+        "SHARD_OPTIONAL", "_leaves", "check_keys", "load_config", "mix_tree",
+        "pack_sources", "pack_weights", "read_byte_table", "read_packing",
+        "read_sources_file", "read_weights", "resolve_path", "index_cache_setting",
+        "apply_drop_list", "cache_key", "catalog_sha256", "doc_tables",
+        "load_cached", "manifest_sha256", "mapped", "read_shards",
+    ):
+        setattr(mod, attr, object())
+    sys.modules[sub] = mod
+
+def load_fresh(tag):
+    spec = importlib.util.spec_from_file_location(tag, {str(LOADER_PATH)!r})
+    m = importlib.util.module_from_spec(spec)
+    sys.modules[tag] = m
+    spec.loader.exec_module(m)
+    return m
+
+os.environ.pop("G6_MIXTURE_DP_RS", None)
+assert load_fresh("loader_default_check")._dp_rs is None
+
+os.environ["G6_MIXTURE_DP_RS"] = "1"
+assert load_fresh("loader_optin_check")._dp_rs is mixture_dp_rs
 """
     proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, f"subprocess failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
