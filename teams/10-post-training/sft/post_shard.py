@@ -206,7 +206,7 @@ def write_shard(out_dir, shard_id: str, docs: Sequence[dict], *, role: str, toke
     _write_atomic(out_dir / f"{shard_id}.json", (json.dumps(manifest, indent=1, sort_keys=True) + "\n").encode("utf-8"))
     try:                                            # spec section 6.5: the parity re-read is always on; a shard that fails it is not left behind
         check_shard(out_dir, shard_id, docs, expect_tokenizer_sha256=tokenizer_sha256, expect_dictionary_sha256=dictionary_sha256,
-                    expect_vocab_size=vocab_size)
+                    expect_encoder_sha256=encoder_sha256, expect_vocab_size=vocab_size)
     except Exception:
         for suffix in (".json", ".bin", ".mask", ".idx.npy", ".docs.parquet"):
             (out_dir / f"{shard_id}{suffix}").unlink(missing_ok=True)
@@ -237,7 +237,7 @@ class Shard:
 
 
 def open_shard(out_dir, shard_id: str, *, expect_tokenizer_sha256: str | None = None, expect_dictionary_sha256: str | None = None,
-               expect_vocab_size: int | None = None) -> Shard:
+               expect_encoder_sha256: str | None = None, expect_vocab_size: int | None = None) -> Shard:
     """Open a shard and refuse it unless every check of the spec's section 4 holds: the manifest exists (written last), both headers,
     equal token counts, the mask is bound to this `.bin` by its sha256, the file hashes equal the manifest's, the index ends at the token
     count, ids are inside the vocabulary, and the pins of the consuming run (when given) equal the manifest's."""
@@ -246,7 +246,8 @@ def open_shard(out_dir, shard_id: str, *, expect_tokenizer_sha256: str | None = 
     if not mpath.is_file():
         raise ShardError(f"{shard_id}: no manifest (a shard without one is not a shard)")
     manifest = json.loads(mpath.read_text(encoding="utf-8"))
-    for key, want in (("tokenizer_sha256", expect_tokenizer_sha256), ("dictionary_sha256", expect_dictionary_sha256), ("vocab_size", expect_vocab_size)):
+    for key, want in (("tokenizer_sha256", expect_tokenizer_sha256), ("dictionary_sha256", expect_dictionary_sha256),
+                      ("encoder_sha256", expect_encoder_sha256), ("vocab_size", expect_vocab_size)):
         if want is not None and manifest.get(key) != want:
             raise ShardError(f"{shard_id}: manifest {key} is {manifest.get(key)!r}, this run expects {want!r}")
     for name, key in (("bin", "bin_sha256"), ("mask", "mask_sha256"), ("idx.npy", "idx_sha256"), ("docs.parquet", "docs_sha256")):
@@ -300,7 +301,7 @@ def list_shards(out_dir) -> list[str]:
 
 def read_rows(out_dir, shard_ids: Sequence[str] | None = None, *, roles: Sequence[str] | None = None, **pins) -> Iterator[dict]:
     """The documents of the shards, in shard order and document order, as the rows the bench trainer collates:
-    `{"id", "input_ids", "loss_mask"}` (the mask bits as 0/1 ints) plus `set`, `role`, `pair_id`, `n_trained` and `shard`, read from `.docs.parquet`.
+    `{"id", "input_ids", "loss_mask"}` (the mask bits as 0/1 ints) plus `set`, `role`, `pair_id`, `n_trained`, `shard`, `content_sha256` and `effort`, read from `.docs.parquet`.
     Every shard is opened with `open_shard`, so each check of the spec's section 4 runs before the first row of that shard is given. `roles`
     keeps only the documents of those roles; the filter is applied before the `n_trained` check, so documents of other roles in the same shard are not
     checked against their mask bits. A document ends with its one EOS (mask 0); the first token's bit is 0. Needs pyarrow."""
@@ -318,7 +319,8 @@ def read_rows(out_dir, shard_ids: Sequence[str] | None = None, *, roles: Sequenc
             if int(bits.sum()) != table["n_trained"][i]:
                 raise ShardError(f"{shard_id}: document {table['record_id'][i]} has {int(bits.sum())} mask bits set, .docs.parquet says {table['n_trained'][i]}")
             yield {"id": table["record_id"][i], "input_ids": ids.tolist(), "loss_mask": bits.tolist(), "set": table["set_id"][i],
-                   "role": table["role"][i], "pair_id": table["pair_id"][i], "n_trained": table["n_trained"][i], "shard": shard_id}
+                   "role": table["role"][i], "pair_id": table["pair_id"][i], "n_trained": table["n_trained"][i], "shard": shard_id,
+                   "content_sha256": table["content_sha256"][i], "effort": table["effort"][i]}
 
 
 def check_shard(out_dir, shard_id: str, docs: Sequence[dict], **pins) -> dict:
