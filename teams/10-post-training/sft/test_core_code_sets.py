@@ -258,3 +258,20 @@ def test_toolmind_moves_think_and_keeps_tool_calls():
     assert asst[0]["think"] == "call it" and asst[0]["tool_calls"][0]["function"]["name"] == "get_time"
     with pytest.raises(convert.Skip):
         convert.toolmind({"conversations": []})
+
+
+def test_openorca_builds_system_user_assistant_and_skips_empty():
+    out = convert.openorca({"system_prompt": "be brief", "question": "q", "response": "a"})
+    assert [m["role"] for m in out] == ["system", "user", "assistant"]
+    assert [m["role"] for m in convert.openorca({"system_prompt": "", "question": "q", "response": "a"})] == ["user", "assistant"]
+    with pytest.raises(convert.Skip):
+        convert.openorca({"question": "q", "response": " "})
+
+
+def test_smolagents_traces_brackets_plain_tool_tags():
+    row = {"messages": [{"role": "user", "content": "go"},
+                        {"role": "assistant", "content": "<tool_call>\n{\"name\": \"f\"}\n</tool_call>"},
+                        {"role": "user", "content": "<tool_response>ok</tool_response>"},
+                        {"role": "assistant", "content": "done"}]}
+    out = convert.smolagents_traces(row)
+    assert out[1]["content"].startswith("[tool_call]") and "[/tool_call]" in out[1]["content"] and out[2]["content"] == "[tool_response]ok[/tool_response]"

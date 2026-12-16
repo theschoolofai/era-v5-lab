@@ -1027,6 +1027,37 @@ def toolmind(row: dict) -> list[dict]:
 
 
 
+def openorca(row: dict) -> list[dict]:
+    """Open-Orca/OpenOrca: optional `system_prompt`, `question`, `response` (plain text)."""
+    q, r = row.get("question"), row.get("response")
+    if not isinstance(q, str) or not q.strip() or not isinstance(r, str) or not r.strip():
+        raise Skip("empty question or response")
+    out = [{"role": "system", "content": row["system_prompt"]}] if (row.get("system_prompt") or "").strip() else []
+    return out + [{"role": "user", "content": q}, {"role": "assistant", "content": r}]
+
+
+
+_PLAIN_TAGS = ("<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>")
+
+
+def bracket_plain_tags(row: dict) -> dict:
+    """smolagents traces write tool calls as plain text <tool_call>...</tool_call> in the content; the chat format refuses literal tags, so the tag names are written with
+    square brackets. The text between the tags is unchanged."""
+    out = []
+    for m in row["messages"]:
+        m = dict(m)
+        if isinstance(m.get("content"), str):
+            for tag in _PLAIN_TAGS:
+                m["content"] = m["content"].replace(tag, "[" + tag.strip("<>") + "]")
+        out.append(m)
+    return {**row, "messages": out}
+
+
+def smolagents_traces(row: dict) -> list[dict]:
+    return think_inline_chat(bracket_plain_tags(row))
+
+
+
 # --- D2 sources found on the Hub on 16 Dec 2026 --------------------------------------------------------------------------------------------
 def glaive_reasoning(row: dict) -> list[dict]:
     """glaiveai/reasoning-v1-20m: `prompt` and a `response` that opens with one <think>...</think> block."""
@@ -1136,6 +1167,10 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-code-swe-gym-trajectories": (swe_gym_openhands, "", ("file", "data/train.success.oss-00000-of-00001.parquet"), None, "the success file (491 trajectories)"),
     "sft-indic-code-oss-codes-cs": (conversations_roles, "", ("file", "glob:*_sharegpt_conversations.jsonl"), None, "all language folders"),
     "sft-agentic-toolmind": (toolmind, "", ("file", "graph_syn_datasets/graphsyn.jsonl|open_datasets/APIGen-MT-5k-query.jsonl|open_datasets/BUTTONInstruct-query.jsonl|open_datasets/ToolACE-query.jsonl|open_datasets/When2Call-query.jsonl|open_datasets/glaive-function-calling-v2-query.jsonl|open_datasets/tau-train-query.jsonl|open_datasets/xlam-function-calling-60k-query.jsonl"), None, "graphsyn and the 7 open_datasets query files"),
+    "sft-chat-openorca": (openorca, "id", ("file", "1M-GPT4-Augmented.parquet|3_5M-GPT3_5-Augmented.parquet"), None, "both augmented files"),
+    "sft-chat-smoltalk2-smoltalk": (think_inline_chat, "", ("file", "glob:SFT/smoltalk_*.parquet"), None, "the smoltalk_* SFT subsets (everyday, multilingual, smollm3 rewriting, summarize, magpie-ultra, systemchats)"),
+    "sft-longctx-smoltalk2-longalign": (think_inline_chat, "", ("file", "glob:SFT/LongAlign*.parquet"), None, "LongAlign 64k long-context subsets (think and no-think)"),
+    "sft-agentic-smoltalk2-smolagents": (smolagents_traces, "", ("file", "glob:SFT/smolagents_toolcalling_traces_think*.parquet"), None, "smolagents tool-calling traces"),
     "sft-reasoning-glaive-reasoning-v1": (glaive_reasoning, "", ("file", "glob:data/"), None, "all 709 shards"),
     "sft-chat-nemotron-ptd-v1-code": (think_inline_chat, "uuid", ("file", "glob:data/code-*.parquet"), None, "the code split (183 files); the chat split is not read: its user prompts are withheld"),
     "sft-chat-nemotron-ptd-v1-math": (think_inline_chat, "uuid", ("file", "glob:data/math-*.parquet"), None, "the math split (159 files); the chat split is not read: its user prompts are withheld"),
