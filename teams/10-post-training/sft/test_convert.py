@@ -686,3 +686,21 @@ def test_a_json_array_file_needs_a_local_copy(tmp_path, monkeypatch):
     monkeypatch.setenv("G10_LOCAL_ROOT", str(tmp_path))
     with pytest.raises(SystemExit, match="G10_LOCAL_ROOT"):
         list(convert._one_file_rows("org/repo", "x.json", 0, 5))
+
+
+def test_hub_tree_follows_the_next_page_link(monkeypatch):
+    import io
+    pages = {"p1": ([{"path": "data/a-0.parquet"}], '<p2>; rel="next"'), "p2": ([{"path": "data/a-1.parquet"}], "")}
+    class R(io.BytesIO):
+        def __init__(self, body, link):
+            super().__init__(json.dumps(body).encode()); self.headers = {"Link": link}
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    seen = []
+    def opener(url, timeout=0):
+        key = "p1" if "recursive=1" in url else url
+        seen.append(key); body, link = pages[key]
+        return R(body, link)
+    monkeypatch.setattr(convert, "hub_revision", lambda d: "r" * 40)
+    out = convert.hub_tree("x/y", opener)
+    assert [e["path"] for e in out] == ["data/a-0.parquet", "data/a-1.parquet"] and seen == ["p1", "p2"]

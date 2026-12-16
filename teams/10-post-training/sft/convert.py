@@ -1555,6 +1555,27 @@ def local_path(dataset: str, path: str) -> Path | None:
     return p if p.exists() else None
 
 
+def hub_tree(dataset: str, opener=urllib.request.urlopen) -> list[dict]:
+    """Every entry of the dataset repo at its pinned revision. The Hub returns about 1,000 entries a page and names the next page in the Link header; a listing that stops at
+    the first page would silently drop the files of a repo with more than 1,000 (Nemotron-Post-Training, SWE-ZERO-12M, FLAN)."""
+    url = f"https://huggingface.co/api/datasets/{dataset}/tree/{hub_revision(dataset)}?recursive=1"
+    out: list[dict] = []
+    while url:
+        for attempt in range(4):
+            try:
+                with opener(url, timeout=60) as r:
+                    out += json.load(r)
+                    link = r.headers.get("Link", "") if getattr(r, "headers", None) else ""
+                break
+            except OSError:
+                if attempt == 3:
+                    raise
+                time.sleep(5 * (attempt + 1))
+        m = re.search(r'<([^>]+)>;\s*rel="next"', link)
+        url = m.group(1) if m else None
+    return out
+
+
 def expand_paths(dataset: str, spec: str) -> list[str]:
     """`a|b` is a list of files; `glob:dir/` is every .parquet or .jsonl file directly under that prefix."""
     if spec.startswith("glob:"):
@@ -1567,15 +1588,7 @@ def expand_paths(dataset: str, spec: str) -> list[str]:
             if not names:
                 raise SystemExit(f"no data files under {prefix} in the local copy of {dataset}")
             return names
-        for attempt in range(4):
-            try:
-                with urllib.request.urlopen(f"https://huggingface.co/api/datasets/{dataset}/tree/{hub_revision(dataset)}?recursive=1", timeout=60) as r:
-                    tree = json.load(r)
-                break
-            except OSError:
-                if attempt == 3:
-                    raise
-                time.sleep(5 * (attempt + 1))
+        tree = hub_tree(dataset)
         names = sorted(x["path"] for x in tree if x["path"].startswith(prefix)
                        and x["path"].endswith(suffix or (".parquet", ".jsonl")))
         if not names:
