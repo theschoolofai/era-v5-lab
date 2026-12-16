@@ -1,0 +1,18 @@
+finish_data_a: store_check passed (1.8 s)
+finish_data_a: r2b skipped (minhash off)
+finish_data_a: reconcile_check skipped (minhash off)
+finish_data_a: reconcile_stamp skipped (minhash off)
+finish_data_a: stamped_check skipped (minhash off)
+finish_data_a: verify_shards passed (1.8 s)
+finish_data_a: s3_readback skipped (s3 is null)
+finish_data_a: complete (local_only); minhash off, no drop list, 1 parts; receipt ~/rh-mc25/out/second_pack/mc25-sa/checks/finish_receipt.json
+
+status: complete | completion: local_only | reason: None
+  store_check      passed  
+  r2b              skipped  the run of record has minhash off: no signature files, no global dedup drop list
+  reconcile_check  skipped  the run of record has minhash off: no signature files, no global dedup drop list
+  reconcile_stamp  skipped  the run of record has minhash off: no signature files, no global dedup drop list
+  stamped_check    skipped  the run of record has minhash off: no signature files, no global dedup drop list
+  verify_shards    passed  
+  s3_readback      skipped  s3 is null: the S3 read-back did not run
+finish exit 0

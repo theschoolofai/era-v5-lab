@@ -1,0 +1,9 @@
+stages: read 0.21 s | dictionary 0.70 s | pre-checks 0.00 s | encode 0.30 s | normalize 0.00 s | checks 0.00 s | write 0.02 s | total 1.22 s
+{"shard_id": "t10-validation-000000", "docs": 10, "tokens": 110}
+{"set": "t10", "input_sha256": "b2fafdaa211429cbb778f061c038d899164e0558f4a3e3c0e9e4d0ce0e424d8a", "shards": 1, "docs": 10, "tokens": 110, "dictionary_sha256": "12940ddad79d", "encoder_sha256": "f88045b11fb7"}
+t10-validation-000000: 7 PASS, 1 FAIL, 0 NOT CHECKED
+FAIL         check_shard.py's checks ran to the end                     expected=no error  observed=KeyError: 'quality_report_uri'
+map: NOT CHECKED, no shards_summary.json (give --summary)
+1 shard(s): {'PASS': 7, 'FAIL': 1, 'NOT CHECKED': 1}
+  "language": "mixed",
+  "capability_lane": "heldout",

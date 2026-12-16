@@ -1,0 +1,3 @@
+~/top1m/dl/bundle.tar.gz: OK
+~/top1m/supertok_enc: OK
+top1m ready: dictionary_sha256 12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584, encoder f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44, byte table ~/top1m/byte_table (5e8ba0108010c3c75944ad357e0763da610daf3d7240885ed3a0f08db58b1edb), dir ~/top1m/top1m-v5p-top1m-indic3-forced6-2026-12-06

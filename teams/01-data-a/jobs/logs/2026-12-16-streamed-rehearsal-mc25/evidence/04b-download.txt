@@ -1,0 +1,2 @@
+00000-of-00064.parquet--rg0000-0047 done 132 MB in 5.787 s = 23 MB/s
+00000-of-00064.parquet--rg0048-0096 done 133 MB in 6.287 s = 21 MB/s
