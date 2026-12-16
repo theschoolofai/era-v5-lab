@@ -49,6 +49,14 @@ SOURCES = {
                     "generator": "none (issue, patch and tests are human; install recipes and LLM labels in the dataset are not used)"},
     "swe_rebench_v2": {"dataset": "nebius/SWE-rebench-V2", "licence": "CC-BY-4.0", "licence_table_set": "rl-code-swe-rebench-v2", "file": "data/train-00000-of-00001.parquet",
                        "generator": "none (issue, patch and tests are human; install recipes, LLM metadata, pr_description and interface text are not used)"},
+    "swe_gym": {"dataset": "SWE-Gym/SWE-Gym", "licence": "MIT", "licence_table_set": "rl-code-swe-gym", "file": "data/train-00000-of-00001.parquet",
+                "generator": "none (real GitHub issues, human patches and tests; the dataset has no licence column, so the repo licence comes from SWE_GYM_REPO_LICENCE)"},
+}
+# SWE-Gym rows carry no licence field. These are the upstream licences of its 11 repos (each repo's LICENSE file); a repo not listed here is a counted skip.
+SWE_GYM_REPO_LICENCE = {
+    "pandas-dev/pandas": "BSD-3-Clause", "Project-MONAI/MONAI": "Apache-2.0", "getmoto/moto": "Apache-2.0", "python/mypy": "MIT",
+    "iterative/dvc": "Apache-2.0", "dask/dask": "BSD-3-Clause", "modin-project/modin": "Apache-2.0", "pydantic/pydantic": "MIT",
+    "conan-io/conan": "MIT", "facebookresearch/hydra": "MIT", "bokeh/bokeh": "BSD-3-Clause",
 }
 PYTHON_LANGUAGES = frozenset({"py", "python"})
 
@@ -98,7 +106,13 @@ def swe_candidate(row: dict, source: str, bench: set[str]) -> dict:
         lang = (row.get("language") or "").lower()
         if lang not in PYTHON_LANGUAGES:
             raise Skip(f"language {lang or 'unknown'!r}: make_env.py builds Python repos only")
-    licence_name = row.get("license_name") if source == "swe_rebench" else row.get("license")
+    if source == "swe_gym":
+        row = {**row, "FAIL_TO_PASS": _test_list(row.get("FAIL_TO_PASS")), "PASS_TO_PASS": _test_list(row.get("PASS_TO_PASS"))}
+        if row.get("repo") not in SWE_GYM_REPO_LICENCE:
+            raise Skip(f"repo {row.get('repo')!r} has no recorded licence")
+        licence_name = SWE_GYM_REPO_LICENCE[row["repo"]]
+    else:
+        licence_name = row.get("license_name") if source == "swe_rebench" else row.get("license")
     ok, why = pool.keep_row({**row, "license_name": _licence_for_pool(licence_name)}, bench)
     if not ok:
         raise Skip(why)
@@ -109,6 +123,22 @@ def swe_candidate(row: dict, source: str, bench: set[str]) -> dict:
             "language": "python", "problem_statement": row["problem_statement"], "patch": row["patch"], "test_patch": row["test_patch"],
             "FAIL_TO_PASS": list(row["FAIL_TO_PASS"]), "PASS_TO_PASS": list(row["PASS_TO_PASS"]), "repo_licence": pool.spdx(licence_name) or _spdx_direct(licence_name),
             "source": f"{meta['dataset']} ({row['instance_id']})", "licence": meta["licence"], "generator": meta["generator"], "licence_table_set": meta["licence_table_set"]}
+
+
+def _test_list(value):
+    """SWE-Gym stores FAIL_TO_PASS and PASS_TO_PASS as the text of a Python list; the other sources store real lists."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            import ast
+            try:
+                value = ast.literal_eval(value)
+            except (ValueError, SyntaxError):
+                raise Skip("test list is not a list") from None
+    if not isinstance(value, (list, tuple)) or not all(isinstance(v, str) for v in value):
+        raise Skip("test list is not a list of names")
+    return list(value)
 
 
 def _spdx_direct(name):

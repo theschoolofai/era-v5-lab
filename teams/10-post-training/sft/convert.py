@@ -833,6 +833,170 @@ def swe_hero_license_ok(row: dict) -> bool:
     return row.get("license") in SWE_HERO_LICENCES
 
 
+# --- core code adapters (16 Dec 2026) ---------------------------------------------------------------------------------------------
+
+_PERMISSIVE_ROW_LICENCES = frozenset({"mit", "apache-2.0", "bsd-2-clause", "bsd-3-clause", "cc-by-4.0"})
+
+
+def _pair(user, assistant, what: str = "row") -> list[dict]:
+    if not isinstance(user, str) or not user.strip():
+        raise Skip(f"{what}: empty prompt")
+    if not isinstance(assistant, str) or not assistant.strip():
+        raise Skip(f"{what}: empty answer")
+    return [{"role": "user", "content": user}, {"role": "assistant", "content": assistant}]
+
+
+def codefeedback(row: dict) -> list[dict]:
+    """CodeFeedback-Filtered-Instruction: query -> answer."""
+    return _pair(row.get("query"), row.get("answer"))
+
+
+def magicoder_oss(row: dict) -> list[dict]:
+    """Magicoder-OSS-Instruct-75K: problem -> solution. The seed snippet and the generator fingerprint are not part of the chat."""
+    return _pair(row.get("problem"), row.get("solution"))
+
+
+def self_oss_instruct(row: dict) -> list[dict]:
+    """self-oss-instruct-sc2-exec-filter-50k: instruction -> response. `prompt` is the generator's meta prompt and is not used."""
+    return _pair(row.get("instruction"), row.get("response"))
+
+
+def swe_fixer(row: dict) -> list[dict]:
+    """SWE-Fixer-Train-110K has no chat: it holds the issue and the merged patch. One turn pair is built from them: the user turn names the
+    repository and gives the issue text; the assistant turn is the gold patch as a diff block. Hints and the test patch are not used."""
+    patch = row.get("patch")
+    if not isinstance(patch, str) or not patch.strip():
+        raise Skip("no patch")
+    issue = row.get("problem_statement")
+    if not isinstance(issue, str) or not issue.strip():
+        raise Skip("no issue text")
+    if "```" in patch:
+        raise Skip("patch holds a code fence")
+    return _pair(f"Repository: {row.get('repo')}\n\nResolve the following issue by writing a patch.\n\n{issue.strip()}", f"```diff\n{patch.rstrip()}\n```")
+
+
+def afm_codeagent(row: dict) -> list[dict]:
+    """AFM-CodeAgent-SFT: instruction (+ optional input) -> output. `history` holds earlier [user, assistant] pairs when present."""
+    def brackets(text):
+        # The format is written with <think>...</think> inside the answer (every row), and the chat format refuses the literal tags in content, so they are
+        # written with square brackets, as think_tag_messages does for the Cascade prompts. The other tags (plan, code, observation, reflection, answer) stay.
+        return text.replace("</think>", "[/think]").replace("<think>", "[think]") if isinstance(text, str) else text
+
+    messages = []
+    for pair in row.get("history") or []:
+        if not (isinstance(pair, (list, tuple)) and len(pair) == 2 and all(isinstance(x, str) for x in pair)):
+            raise Skip("history is not a list of [user, assistant] pairs")
+        messages += _pair(brackets(pair[0]), brackets(pair[1]), "history")
+    prompt = row.get("instruction") or ""
+    if row.get("input"):
+        prompt = f"{prompt}\n\n{row['input']}"
+    return messages + _pair(brackets(prompt), brackets(row.get("output")))
+
+
+def rstar_seed_sft_ok(row: dict) -> bool:
+    """Same rule as adapters/post_adapters.rstar_seed_sft_positive: the solution was verified and passed."""
+    return row.get("verified") is True and row.get("is_passed") is True
+
+
+def rstar_seed_sft(row: dict) -> list[dict]:
+    """rStar-Coder seed_sft: the response is one reasoning text that ends the thought with </think> (no opening tag) and then gives the answer."""
+    question = row.get("question")
+    if not isinstance(question, str) or not question.strip():
+        raise Skip("empty question")
+    if row.get("starter_code"):
+        question = f"{question.rstrip()}\n\nStarter code:\n```python\n{row['starter_code'].rstrip()}\n```"
+    response = row.get("response") or ""
+    if response.count("</think>") != 1 or "<think>" in response:
+        raise Skip("response does not hold exactly one closing </think>")
+    thought, answer = response.split("</think>")
+    if not thought.strip() or not answer.strip():
+        raise Skip("empty thought or empty answer")
+    return [{"role": "user", "content": question}, {"role": "assistant", "think": thought.strip(), "content": answer.strip()}]
+
+
+def open_swe_traces(row: dict) -> list[dict]:
+    """open-swe-traces: Nemotron-style messages (reasoning_content, tool_calls, tool results) plus a `tools` column whose items are JSON strings."""
+    tools = []
+    for t in row.get("tools") or []:
+        try:
+            tools.append(json.loads(t) if isinstance(t, str) else t)
+        except ValueError:
+            raise Skip("a tool schema is not JSON") from None
+    return nemotron_chat({**row, "tools": tools})
+
+
+def open_swe_traces_ok(row: dict) -> bool:
+    """Resolved trajectories only, from repositories under MIT, Apache-2.0 or BSD (the `license` column)."""
+    return row.get("resolved") in (1, True) and row.get("license") in SWE_HERO_LICENCES
+
+
+def nemotron_swe_v3(row: dict) -> list[dict]:
+    """Nemotron-SFT-SWE-v3: like nemotron_chat, but each assistant turn holds `tool_calls` as a JSON string of OpenAI-style calls."""
+    messages = []
+    for m in row.get("messages") or []:
+        m = dict(m)
+        calls = m.get("tool_calls")
+        if isinstance(calls, str):
+            try:
+                calls = json.loads(calls)
+            except ValueError:
+                raise Skip("tool_calls is not JSON") from None
+            if not isinstance(calls, list) or not all(isinstance(c, dict) and isinstance(c.get("function"), dict) for c in calls):
+                raise Skip("tool_calls is not a list of calls")
+        m["tool_calls"] = calls
+        messages.append(m)
+    return nemotron_chat({**row, "messages": messages})
+
+
+def nemotron_swe_v3_ok(row: dict) -> bool:
+    return str(row.get("license") or "").lower() in _PERMISSIVE_ROW_LICENCES
+
+
+def swe_smith_trajectories(row: dict) -> list[dict]:
+    """SWE-smith-trajectories: `messages` is a JSON string of system, user and assistant turns (tool results come back as user turns)."""
+    try:
+        raw = json.loads(row["messages"]) if isinstance(row.get("messages"), str) else row.get("messages")
+    except ValueError:
+        raise Skip("messages is not JSON") from None
+    if not isinstance(raw, list) or not raw:
+        raise Skip("no messages")
+    out = [{"role": m["role"], "content": _text(m.get("content"))} for m in raw]
+    if out[-1]["role"] != "assistant":
+        raise Skip("trajectory does not end with an assistant turn")
+    return out
+
+
+def swe_smith_resolved(row: dict) -> bool:
+    return row.get("resolved") is True
+
+
+def swe_gym_openhands(row: dict) -> list[dict]:
+    """SWE-Gym OpenHands SFT: system, user and assistant turns with the tool call written as text (<function=...>) in the assistant turn and the
+    result in the next user turn."""
+    raw = row.get("messages")
+    if not isinstance(raw, list) or not raw:
+        raise Skip("no messages")
+    out = [{"role": m["role"], "content": _text(m.get("content"))} for m in raw]
+    if out[-1]["role"] != "assistant":
+        raise Skip("trajectory does not end with an assistant turn")
+    return out
+
+
+def conversations_roles(row: dict) -> list[dict]:
+    """Conversational Indic sets (oss-codes): `conversations` is a list of {role, content} that starts with the user and alternates."""
+    conv = row.get("conversations")
+    if not isinstance(conv, list) or len(conv) < 2:
+        raise Skip("fewer than two turns")
+    out = []
+    for i, m in enumerate(conv):
+        if m.get("role") != ("user" if i % 2 == 0 else "assistant") or not isinstance(m.get("content"), str) or not m["content"].strip():
+            raise Skip("turns do not alternate user and assistant, or a turn is empty")
+        out.append({"role": m["role"], "content": m["content"]})
+    if out[-1]["role"] != "assistant":
+        raise Skip("conversation does not end with an assistant turn")
+    return out
+
+
 # set id -> (adapter, source id field, Hugging Face config/split, row selection or None, selection note)
 ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Callable[[dict], bool] | None, str]] = {
     "sft-code-commitpackft": (commitpackft, "commit", ("file", "glob:data/*/data.jsonl"), None, "all 277 language files (data/<language>/data.jsonl)"),
@@ -893,6 +1057,18 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-code-swe-hero-openhands": (swe_zero, "trajectory_id", ("file", "glob:data/"), swe_hero_license_ok,
                                     "all 14 shards; repository licence in MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause (the card's own limit); rows with no model_patch are skipped; de-duplicate by instance_id against the other SWE sets"),
     "sft-agentic-toucan": (toucan, "uuid", ("file", "glob:OSS/"), None, "OSS config (GPT-OSS-120B trajectories), all 47 shards; Qwen3, Kimi-K2 and SFT configs are not read"),
+    "sft-code-codefeedback": (codefeedback, "", ("file", "CodeFeedback-Filtered-Instruction.jsonl"), None, "the one file"),
+    "sft-code-magicoder-oss": (magicoder_oss, "index", ("file", "data-oss_instruct-decontaminated.jsonl"), None, "the decontaminated file"),
+    "sft-code-self-oss-instruct": (self_oss_instruct, "id", ("file", "data/train-00000-of-00001.parquet"), None, "the one shard"),
+    "sft-code-swe-fixer": (swe_fixer, "instance_id", ("file", "swe-fixer-train-110k.jsonl"), None, "issue -> gold patch; no chat in the source"),
+    "sft-code-afm-codeagent": (afm_codeagent, "", ("file", "CodeAgentSFTDataset.json"), None, "one JSON array of 539 MB: read from a local copy (G10_LOCAL_ROOT)"),
+    "sft-rl-code-rstar-coder": (rstar_seed_sft, "question_id", ("file", "glob:seed_sft/"), rstar_seed_sft_ok, "seed_sft config, 20 shards; verified and passed rows only"),
+    "sft-code-open-swe-traces": (open_swe_traces, "trajectory_id", ("file", "glob:data/"), open_swe_traces_ok, "all 484 files; resolved rows from MIT, Apache-2.0 or BSD repositories"),
+    "sft-code-nemotron-swe-v3": (nemotron_swe_v3, "uuid", ("file", "glob:data/"), nemotron_swe_v3_ok, "all 96 shards; rows whose licence column is permissive"),
+    "sft-agentic-swe-smith-trajectories": (swe_smith_trajectories, "traj_id", ("file", "glob:data/"), swe_smith_resolved, "all 8 shards; resolved trajectories only"),
+    "sft-code-swe-gym-trajectories": (swe_gym_openhands, "", ("file", "data/train.success.oss-00000-of-00001.parquet"), None, "the success file (491 trajectories)"),
+    "sft-indic-code-oss-codes-cs": (conversations_roles, "", ("file", "glob:*_sharegpt_conversations.jsonl"), None, "all language folders"),
+    "sft-indic-code-oss-codes-coding": (conversations_roles, "", ("file", "glob:*_sharegpt_conversations.jsonl"), None, "all language folders"),
 }
 
 

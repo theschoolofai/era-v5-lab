@@ -14,6 +14,15 @@ DATASET = "agentica-org/DeepCoder-Preview-Dataset"
 REVISION = "780aeec7b7716e34f0b9e02bb624fc6ad8384725"
 SHARD = "train-00000-of-00005.parquet"
 SHARD_SHA256 = "a1efc9d5e9eb6a9977576b08e5349758c8b139131ea5d13ef5c390f2a21db538"
+# All five primeintellect training shards at REVISION (LFS sha256 from the Hub file list). The pilot used only the first.
+# taco/ and lcbv5/ are not listed on purpose: taco is its own set, lcbv5 and the test split stay out.
+SHARD_SHA256S = {
+    "train-00000-of-00005.parquet": SHARD_SHA256,
+    "train-00001-of-00005.parquet": "2a645ca9e77976f49699ad9c25d79a697203e8811b0887ae256e7301d3e72681",
+    "train-00002-of-00005.parquet": "2bd0cc7207fa0aad722cc21a275afd777ab1debb318c4b9a9eccb18f7fee32f0",
+    "train-00003-of-00005.parquet": "4503d28636d63dab88e4a07a54b4a8257c9ad2e1663e8cdcb1216e2306550427",
+    "train-00004-of-00005.parquet": "b1148bc2f0939843d500e43668e643c619a67f17797358a1ddf8e33c9782a545",
+}
 SET_ID = "rl-code-deepcoder"
 FINGERPRINT_SHA256 = "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a"
 WRONG = "```python\npass\n```"
@@ -27,7 +36,7 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def convert_row(row: dict, index: int) -> dict | None:
+def convert_row(row: dict, index: int, shard: str = SHARD) -> dict | None:
     """Accept Python script problems with complete, bounded stdin/stdout tests."""
     problem = row.get("problem")
     if not isinstance(problem, str) or "using the programming language python" not in problem.lower():
@@ -58,13 +67,13 @@ def convert_row(row: dict, index: int) -> dict | None:
     if reference is None:
         return None
     return {
-        "id": f"deepcoder/primeintellect/{SHARD[:-8]}/{index}",
+        "id": f"deepcoder/primeintellect/{shard[:-8]}/{index}",
         "kind": "stdio",
         "statement": problem,
         "tests": [{"input": case["input"], "output": case["output"]} for case in tests],
         "reference": reference,
         "time_limit_s": 4,
-        "source": f"{DATASET}@{REVISION}/primeintellect/{SHARD}#{index}",
+        "source": f"{DATASET}@{REVISION}/primeintellect/{shard}#{index}",
         "licence": "MIT",
         "generator": "none (human competition problems and execution tests)",
         "licence_table_set": SET_ID,
@@ -78,21 +87,23 @@ def write_tasks(path: Path, tasks: list[dict]) -> None:
             f.write(json.dumps(task, ensure_ascii=False) + "\n")
 
 
-def prepare(shard: Path, scan_rows: int, output: Path) -> None:
+def prepare(shards: list[Path], scan_rows: int, output: Path) -> None:
+    """Convert rows of the pinned shards. scan_rows 0 means every row of every shard (the full set)."""
     import pyarrow.parquet as pq
 
-    if shard.name != SHARD or sha256_file(shard) != SHARD_SHA256:
-        raise ValueError("expected the pinned PrimeIntellect train shard")
     tasks = []
     scanned = 0
-    with pq.ParquetFile(shard) as source:
-        batches = source.iter_batches(batch_size=min(scan_rows, 64), columns=["problem", "tests", "solutions"])
-        rows = (row for batch in batches for row in batch.to_pylist())
-        for index, row in enumerate(islice(rows, scan_rows)):
-            scanned += 1
-            task = convert_row(row, index)
-            if task is not None:
-                tasks.append(task)
+    for shard in sorted(shards, key=lambda p: p.name):
+        if SHARD_SHA256S.get(shard.name) is None or sha256_file(shard) != SHARD_SHA256S[shard.name]:
+            raise ValueError(f"{shard.name} is not a pinned PrimeIntellect train shard")
+        with pq.ParquetFile(shard) as source:
+            batches = source.iter_batches(batch_size=64, columns=["problem", "tests", "solutions"])
+            rows = (row for batch in batches for row in batch.to_pylist())
+            for index, row in enumerate(islice(rows, scan_rows or None)):
+                scanned += 1
+                task = convert_row(row, index, shard.name)
+                if task is not None:
+                    tasks.append(task)
     if not tasks:
         raise ValueError("no supported tasks in the scanned rows")
     write_tasks(output, tasks)
@@ -166,8 +177,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     prepare_parser = commands.add_parser("prepare")
-    prepare_parser.add_argument("--shard", type=Path, required=True)
-    prepare_parser.add_argument("--scan-rows", type=int, default=20)
+    prepare_parser.add_argument("--shard", type=Path, required=True, action="append",
+                                help="a pinned train shard; repeat it for several shards")
+    prepare_parser.add_argument("--scan-rows", type=int, default=20, help="rows per shard; 0 reads every row")
     prepare_parser.add_argument("--out", type=Path, required=True)
     validate_parser = commands.add_parser("verify")
     validate_parser.add_argument("--record", type=Path, required=True)
@@ -175,8 +187,8 @@ def main() -> None:
     validate_parser.add_argument("--manifest", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "prepare":
-        if args.scan_rows < 1:
-            parser.error("--scan-rows must be positive")
+        if args.scan_rows < 0:
+            parser.error("--scan-rows must not be negative")
         prepare(args.shard, args.scan_rows, args.out)
     else:
         validate(args.record, args.out, args.manifest)

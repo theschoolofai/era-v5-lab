@@ -85,3 +85,18 @@ def test_docker_verifier_scores_correct_and_wrong_python(monkeypatch):
     assert (correct["reward"], correct["passed"], correct["total"]) == (1, 2, 2)
     assert (wrong["reward"], wrong["reason"]) == (0, "wrong answer on a test")
     assert (wrong_value["reward"], wrong_value["reason"]) == (0, "wrong answer on a test")
+
+
+def test_task_id_and_source_carry_the_shard_name():
+    row = {"problem": "Solve it using the programming language python.",
+           "tests": json.dumps([{"type": "stdin_stdout", "input": "1\n", "output": "2\n"}]),
+           "solutions": ["```python\nprint(2)\n```"]}
+    task = deepcoder.convert_row(row, 7, "train-00003-of-00005.parquet")
+    assert task["id"] == "deepcoder/primeintellect/train-00003-of-00005/7"
+    assert task["source"].endswith("/primeintellect/train-00003-of-00005.parquet#7")
+
+
+def test_every_primeintellect_shard_is_pinned_by_sha256():
+    assert sorted(deepcoder.SHARD_SHA256S) == [f"train-0000{i}-of-00005.parquet" for i in range(5)]
+    assert all(len(h) == 64 for h in deepcoder.SHARD_SHA256S.values())
+    assert deepcoder.SHARD_SHA256S[deepcoder.SHARD] == deepcoder.SHARD_SHA256

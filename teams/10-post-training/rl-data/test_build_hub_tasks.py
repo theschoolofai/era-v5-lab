@@ -142,3 +142,28 @@ def test_cli_writes_records_and_a_manifest(tmp_path):
     assert bh.main(["--source", "apps", "--input", str(f), "--out", str(tmp_path / "o.jsonl")]) == 0
     man = json.loads((tmp_path / "o.jsonl.manifest.json").read_text())
     assert man["tasks"] == 1 and man["rows_scanned"] == 2 and len((tmp_path / "o.jsonl").read_text().splitlines()) == 1
+
+
+def gym(**kw):
+    row = {"instance_id": "getmoto__moto-4000", "base_commit": "a091fab020ac26548250c907bae0855273a98778", "created_at": "2021-03-01 10:00:00",
+           "patch": "diff --git a/m b/m\n", "test_patch": "diff --git a/t b/t\n", "problem_statement": "update_item fails", "repo": "getmoto/moto",
+           "FAIL_TO_PASS": "['tests/t.py::a']", "PASS_TO_PASS": "['tests/t.py::b', 'tests/t.py::c']", "hints_text": "", "version": "2.0"}
+    row.update(kw)
+    return row
+
+
+def test_swe_gym_reads_text_lists_and_repo_licence():
+    rec = bh.swe_candidate(gym(), "swe_gym", set())
+    assert rec["FAIL_TO_PASS"] == ["tests/t.py::a"] and rec["PASS_TO_PASS"] == ["tests/t.py::b", "tests/t.py::c"]
+    assert rec["repo_licence"] == "Apache-2.0" and rec["licence_table_set"] == "rl-code-swe-gym"
+
+
+@pytest.mark.parametrize("row,why", [
+    (gym(repo="someone/unlisted"), "no recorded licence"),
+    (gym(created_at="2023-06-01 00:00:00"), "2023 or later"),
+    (gym(FAIL_TO_PASS="not a list ["), "not a list"),
+    (gym(PASS_TO_PASS="[]"), "empty FAIL_TO_PASS or PASS_TO_PASS"),
+])
+def test_swe_gym_skips(row, why):
+    with pytest.raises(bh.Skip, match=why):
+        bh.swe_candidate(row, "swe_gym", set())

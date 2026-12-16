@@ -301,7 +301,7 @@ def test_excluded_or_unknown_sets_are_refused(tmp_path):
     with pytest.raises(SystemExit):
         convert.check_allowed(convert.licence_row("sft-openhermes-2.5"))
     with pytest.raises(SystemExit):
-        convert.check_allowed(convert.licence_row("sft-code-self-oss-instruct"))
+        convert.check_allowed(convert.licence_row("sft-code-nemotron-cp-v2"))
 
 
 def test_every_adapter_set_is_allowed_in_the_licence_table():
