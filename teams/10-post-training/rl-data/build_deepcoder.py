@@ -174,6 +174,10 @@ def _score_clean(clean_path: Path, *, workers: int = 1) -> tuple[list[dict], lis
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = [pool.submit(_score_one, task, reference) for task, reference in entries]
             outcomes = _results_in_order(futures)
+        # Re-score any parallel timeout sequentially so host contention cannot drop a slow reference.
+        for idx, (task, _result, skip) in enumerate(outcomes):
+            if task is None and skip is not None and "timeout" in str(skip.get("reason", "")).lower():
+                outcomes[idx] = _score_one(*entries[idx])
 
     tasks, results, skipped = [], [], []
     for task, result, skip in outcomes:
@@ -245,10 +249,6 @@ def verify_without_decontamination(
     print(f"Verified {len(tasks)} of {len(tasks) + len(skipped)} candidates (no decontamination).")
 
 
-def _default_workers() -> int:
-    return min(os.cpu_count() or 1, 8)
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -260,8 +260,8 @@ def _parser() -> argparse.ArgumentParser:
     validate_parser = commands.add_parser("verify")
     validate_parser.add_argument("--record", type=Path, help="Team 9 decontamination record")
     validate_parser.add_argument("--candidates", type=Path, help="candidates.jsonl from prepare; verifies without decontamination (TSAI decision)")
-    validate_parser.add_argument("--workers", type=int, default=_default_workers(),
-                                 help="scoring threads for the Docker runner (default: %(default)s)")
+    validate_parser.add_argument("--workers", type=int, default=1,
+                                 help="scoring threads for the Docker runner (default: 1; values >1 retry timeouts sequentially)")
     validate_parser.add_argument("--out", type=Path, required=True)
     validate_parser.add_argument("--manifest", type=Path, required=True)
     return parser

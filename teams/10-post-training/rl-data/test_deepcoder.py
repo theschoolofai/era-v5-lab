@@ -286,8 +286,49 @@ def verify_argv(tmp_path: Path, *extra: str) -> list[str]:
 
 def test_cli_workers_default_and_explicit(tmp_path):
     parser = deepcoder._parser()
-    assert parser.parse_args(verify_argv(tmp_path)[1:]).workers == min(os.cpu_count() or 1, 8)
+    assert parser.parse_args(verify_argv(tmp_path)[1:]).workers == 1
     assert parser.parse_args(verify_argv(tmp_path, "--workers", "4")[1:]).workers == 4
+
+
+def test_parallel_timeout_is_retried_sequentially_preserving_order(monkeypatch, tmp_path):
+    candidates = tmp_path / "candidates.jsonl"
+    rows = [
+        {
+            "id": f"dc-retry-{i}",
+            "prompt": f"Solve {i}",
+            "tests": [{"input": f"{i}\n", "output": f"{i}\n"}],
+            "reference": f"print({i})",
+        }
+        for i in range(4)
+    ]
+    candidates.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    attempts: dict[str, int] = {}
+    lock = threading.Lock()
+
+    def flaky_timeout_score(task, code):
+        if code == deepcoder.WRONG:
+            return {"reward": 0, "reason": "wrong answer on a test", "total": 1}
+        with lock:
+            attempts[task["id"]] = attempts.get(task["id"], 0) + 1
+            n = attempts[task["id"]]
+        if task["id"] == "dc-retry-1" and n == 1:
+            return {"reward": 0, "reason": "timeout on a test", "total": 1}
+        if task["id"] == "dc-retry-2":
+            return {"reward": 0, "reason": "wrong answer on a test", "total": 1}
+        return {"reward": 1, "reason": "all tests passed", "total": 1}
+
+    monkeypatch.setattr(deepcoder.stdio_check, "RUNNER_KIND", "docker")
+    monkeypatch.setattr(deepcoder.stdio_check, "score", flaky_timeout_score)
+
+    out = tmp_path / "tasks.jsonl"
+    man = tmp_path / "manifest.json"
+    deepcoder.verify_without_decontamination(candidates, out, man, workers=4)
+    manifest = json.loads(man.read_text(encoding="utf-8"))
+    assert [t["id"] for t in manifest["verified_tasks"]] == ["dc-retry-0", "dc-retry-1", "dc-retry-3"]
+    assert manifest["skipped_after_scoring"] == [{"id": "dc-retry-2", "reason": "wrong answer on a test"}]
+    assert attempts["dc-retry-1"] == 2
+    assert attempts["dc-retry-2"] == 1
 
 
 def test_cli_forwards_workers_to_both_verify_paths(monkeypatch, tmp_path):
