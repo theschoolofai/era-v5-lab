@@ -63,17 +63,38 @@ def root(tmp_path, monkeypatch):
 
 
 SMALL = {
-    "BAAI/TACO": {"train": ("glob:ALL/train-", 3), "test": ("ALL/test-00000-of-00001.parquet", 1)},
-    "codeparrot/apps": {"train": ("train.jsonl", 2), "test": ("test.jsonl", 1)},
-    "deepmind/code_contests": {"train": ("glob:data/train-", 3), "valid": ("glob:data/valid-", 1)},
+    "BAAI/TACO": {"train": ("glob:ALL/train-", 3)},
+    "codeparrot/apps": {"train": ("train.jsonl", 2)},
+    "deepmind/code_contests": {"train": ("glob:data/train-", 3)},
     "open-r1/codeforces": {"train": ("glob:data/train-", 2)},
 }
+# the same layout with the benchmark splits the fixture also holds on disk
+WITH_TEST_SPLITS = {
+    "BAAI/TACO": {**SMALL["BAAI/TACO"], "test": ("ALL/test-00000-of-00001.parquet", 1)},
+    "codeparrot/apps": {**SMALL["codeparrot/apps"], "test": ("test.jsonl", 1)},
+    "deepmind/code_contests": {**SMALL["deepmind/code_contests"], "valid": ("glob:data/valid-", 1)},
+    "open-r1/codeforces": SMALL["open-r1/codeforces"],
+}
+NO_ROWS = lambda: iter([])      # an OCR2 side with no rows: the agreement table exists and every split in it is unused
+
+
+def _build_measured(out, sources=SMALL):
+    """Build `out` measured against OCR2 rows that agree with every source row that has a question and a field to check, so each split
+    reaches the floor (a real build measures the pinned OpenCodeReasoning-2 shards instead)."""
+    probe = out.with_name(out.name + ".probe")
+    oq.build(probe, REVISIONS, sources=sources, convert=convert, ocr2_rows_fn=NO_ROWS)
+    rows = []
+    for key, (question, platform, difficulties) in oq.Questions.load(probe).entries.items():
+        if question is not None and (platform or any(difficulties)):
+            dataset, split, index = key.rsplit("|", 2)
+            rows.append({"dataset": dataset, "split": split, "index": index, "source": platform, "difficulty": difficulties[0]})
+    return oq.build(out, REVISIONS, sources=sources, convert=convert, ocr2_rows_fn=lambda: iter(rows))
 
 
 @pytest.fixture
 def lookup(root, tmp_path):
     out = tmp_path / "q.jsonl.gz"
-    oq.build(out, REVISIONS, sources=SMALL, convert=convert)
+    _build_measured(out)
     return out
 
 
@@ -112,24 +133,44 @@ def test_build_reads_every_source_split_in_file_order(lookup):
     q = oq.Questions.load(lookup)
     assert q.entries["taco|train|0"][0] == "Count brackets."
     assert q.entries["taco|train|2"][0] == "Shortest path."          # the second file continues the count
-    assert q.entries["taco|test|0"][0] == "Test question."
     assert q.entries["apps|train|1"][1:] == ("kattis", ["interview"])
-    assert q.entries["code_contests|valid|0"][1:] == ("atcoder", ["3", "900"])
+    assert q.entries["code_contests|train|0"][1:] == ("codeforces", ["1300", "7"])
+    assert not [k for k in q.entries if k.rsplit("|", 1)[0] in oq.EXCLUDED_SPLITS]     # no benchmark question is read into the lookup
     assert q.entries["open-r1/codeforces|train|0"][0].startswith("Statement.\n\nInput\n\nn")
     assert q.meta["counts"]["taco|train"] == 3 and q.meta["revisions"]["BAAI/TACO"] == SHA
 
 
 def test_build_refuses_a_wrong_row_count(root, tmp_path):
-    wrong = {**SMALL, "BAAI/TACO": {"train": ("glob:ALL/train-", 4), "test": SMALL["BAAI/TACO"]["test"]}}
+    wrong = {**SMALL, "BAAI/TACO": {"train": ("glob:ALL/train-", 4)}}
     with pytest.raises(SystemExit, match="expected 4"):
-        oq.build(tmp_path / "q.gz", REVISIONS, sources=wrong, convert=convert)
+        oq.build(tmp_path / "q.gz", REVISIONS, sources=wrong, convert=convert, ocr2_rows_fn=NO_ROWS)
 
 
 def test_build_refuses_an_unpinned_source(root, tmp_path):
     with pytest.raises(SystemExit, match="no pinned revision"):
         oq.build(tmp_path / "q.gz", {"BAAI/TACO": SHA}, sources=SMALL, convert=convert)
     with pytest.raises(convert.UnpinnedSourceError):
-        oq.build(tmp_path / "q.gz", {**REVISIONS, "BAAI/TACO": "main"}, sources=SMALL, convert=convert)
+        oq.build(tmp_path / "q.gz", {**REVISIONS, "BAAI/TACO": "main"}, sources=SMALL, convert=convert, ocr2_rows_fn=NO_ROWS)
+
+
+def test_build_refuses_to_run_without_the_ocr2_pin(root, tmp_path):
+    """Without nvidia/OpenCodeReasoning-2 pinned there is no agreement table and so no 99.5% floor: no lookup is written."""
+    out = tmp_path / "q.gz"
+    with pytest.raises(SystemExit, match="no pinned revision for nvidia/OpenCodeReasoning-2"):
+        oq.build(out, REVISIONS, sources=SMALL, convert=convert)
+    assert not out.exists()
+
+
+def test_the_default_sources_read_no_benchmark_split():
+    by_repo = {v: k for k, v in oq.REPO.items()}
+    read = {f"{by_repo[repo]}|{split}" for repo, splits in oq.SOURCES.items() for split in splits}
+    assert read == {"taco|train", "apps|train", "code_contests|train", "open-r1/codeforces|train"}
+    assert set(oq.EXCLUDED_SPLITS) == {"taco|test", "apps|test", "code_contests|valid"}
+
+
+def test_build_refuses_a_source_table_that_names_a_benchmark_split(root, tmp_path):
+    with pytest.raises(SystemExit, match="never train"):
+        oq.build(tmp_path / "q.gz", REVISIONS, sources=WITH_TEST_SPLITS, convert=convert, ocr2_rows_fn=NO_ROWS)
 
 
 def test_load_refuses_a_changed_body(lookup, tmp_path):
@@ -145,8 +186,8 @@ def test_load_refuses_a_changed_body(lookup, tmp_path):
 
 def test_the_build_is_deterministic(root, tmp_path):
     a, b = tmp_path / "a.gz", tmp_path / "b.gz"
-    oq.build(a, REVISIONS, sources=SMALL, convert=convert)
-    oq.build(b, REVISIONS, sources=SMALL, convert=convert)
+    _build_measured(a)
+    _build_measured(b)
     assert a.read_bytes() == b.read_bytes()
 
 
@@ -155,7 +196,7 @@ def test_the_build_is_deterministic(root, tmp_path):
 def test_a_row_with_matching_platform_and_difficulty_gets_its_question(lookup):
     q = oq.Questions.load(lookup)
     assert q.question_for(ocr2_row("taco", "train", 1, "aizu", "MEDIUM")) == "Sum the array."
-    assert q.question_for(ocr2_row("apps", "test", 0, "atcoder", "competition")) == "Apps test 0"
+    assert q.question_for(ocr2_row("apps", "train", 0, "codewars", "introductory")) == "Apps train 0"
     assert q.question_for(ocr2_row("code_contests", "train", 0, "codeforces", "1300")).startswith("CC desc 0")
     assert q.question_for(ocr2_row("code_contests", "train", 1, "codechef", "2")) == "CC desc 1"
     assert q.question_for(ocr2_row("open-r1/codeforces", "train", 1, "codeforces", "800")) == "Bare."
@@ -169,7 +210,7 @@ def test_a_row_is_refused_on_each_kind_of_disagreement(lookup):
         q.question_for(ocr2_row("taco", "train", 1, "aizu", "EASY"))
     with pytest.raises(oq.Mismatch, match="no source question"):
         q.question_for(ocr2_row("taco", "train", 99, "aizu", "MEDIUM"))
-    with pytest.raises(oq.Mismatch, match="no source question"):
+    with pytest.raises(oq.Mismatch, match="split is unused"):         # a split the agreement table does not hold
         q.question_for(ocr2_row("taco", "valid", 0, "aizu", "MEDIUM"))
     with pytest.raises(oq.Mismatch, match="empty"):
         q.question_for(ocr2_row("code_contests", "train", 2, "codeforces", "800"))
@@ -275,9 +316,36 @@ def test_build_measures_agreement_over_every_ocr2_shard_in_parallel(root, tmp_pa
     assert oq.Questions.load(tmp_path / "q.gz").meta["revisions"][oq.OCR2_REPO] == SHA
 
 
-def test_a_lookup_without_an_agreement_table_still_serves_rows(lookup):
-    q = oq.Questions.load(lookup)
-    assert q.usable is None and q.meta["agreement"] is None
+def test_a_lookup_without_an_agreement_table_is_refused(tmp_path):
+    path = tmp_path / "unmeasured.gz"
+    oq.write_lookup(path, {"taco|train|0": ("q", "codechef", ["EASY"])}, REVISIONS, {"taco|train": 1})
+    with pytest.raises(ValueError, match="no agreement table"):
+        oq.Questions.load(path)
+    q = oq.Questions.load(path, unmeasured_ok=True)                   # tests of the per-row checks only
+    assert q.usable is None and q.question_for(ocr2_row("taco", "train", 0, "codechef", "EASY")) == "q"
+
+
+def test_benchmark_split_rows_are_refused_even_from_an_old_lookup_and_never_trip_the_gate(tmp_path):
+    """A lookup built before EXCLUDED_SPLITS may still hold the test questions with a usable agreement row: they are still refused."""
+    path = tmp_path / "old.gz"
+    entries = {"taco|test|0": ("Test question.", "codeforces", ["VERY_HARD"]), "apps|test|0": ("Apps test 0", "atcoder", ["competition"]),
+               "code_contests|valid|0": ("CC valid 0", "atcoder", ["3", "900"])}
+    agreement = {b: {"rows": 1, "agree": 1, "rate": 1.0, "usable": True} for b in ("taco|test", "apps|test", "code_contests|valid")}
+    oq.write_lookup(path, entries, REVISIONS, {b: 1 for b in agreement}, agreement)
+    q = oq.Questions.load(path)
+    rows = [ocr2_row("taco", "test", 0, "codeforces", "VERY_HARD"), ocr2_row("apps", "test", 0, "atcoder", "competition"),
+            ocr2_row("code_contests", "valid", 0, "atcoder", "900")]
+    for _ in range(oq.GATE_MIN_ROWS + 5):
+        for row in rows:
+            with pytest.raises(oq.Excluded, match="eval firewall"):
+                q.question_for(row)
+    assert q.excluded == {b: oq.GATE_MIN_ROWS + 5 for b in agreement} and q.checked == {} and q.refused == {}
+
+
+def test_agreement_leaves_benchmark_split_rows_out(lookup):
+    entries = oq.Questions.load(lookup).entries
+    rows = _ocr2_rows(3, 0) + [{"dataset": "apps", "split": "test", "index": "0", "source": "atcoder", "difficulty": "competition"}]
+    assert set(oq.measure_agreement(entries, rows)) == {"taco|train"}
 
 
 def test_a_row_with_nothing_to_check_is_refused(lookup, tmp_path):
@@ -285,7 +353,7 @@ def test_a_row_with_nothing_to_check_is_refused(lookup, tmp_path):
     path = tmp_path / "n.gz"
     oq.write_lookup(path, entries, REVISIONS, {"taco|train": 1})
     with pytest.raises(oq.Mismatch, match="no field to check"):
-        oq.Questions.load(path).question_for(ocr2_row("taco", "train", 0, "", ""))
+        oq.Questions.load(path, unmeasured_ok=True).question_for(ocr2_row("taco", "train", 0, "", ""))
 
 
 # ---- the adapter -----------------------------------------------------------------------------------------------------------------------
@@ -321,6 +389,22 @@ def test_the_adapter_lets_a_mapping_failure_stop_the_run(lookup, monkeypatch):
                 convert.opencodereasoning_2(row)
             except convert.Skip:
                 pass
+
+
+def test_the_adapter_counts_a_benchmark_split_row_as_a_skip(lookup, monkeypatch):
+    monkeypatch.setenv("G10_OCR2_QUESTIONS", str(lookup))
+    monkeypatch.setattr(convert, "_OCR2_LOOKUP", None)
+    with pytest.raises(convert.Skip, match="question rejoin refused: eval firewall"):
+        convert.opencodereasoning_2(ocr2_row("taco", "test", 0, "codeforces", "VERY_HARD"))
+
+
+def test_the_adapter_refuses_a_lookup_built_without_the_ocr2_pin(tmp_path, monkeypatch):
+    path = tmp_path / "unmeasured.gz"
+    oq.write_lookup(path, {"taco|train|0": ("q", "codechef", ["EASY"])}, REVISIONS, {"taco|train": 1})
+    monkeypatch.setenv("G10_OCR2_QUESTIONS", str(path))
+    monkeypatch.setattr(convert, "_OCR2_LOOKUP", None)
+    with pytest.raises(ValueError, match="no agreement table"):
+        convert.opencodereasoning_2(ocr2_row("taco", "train", 0, "codechef", "EASY"))
 
 
 def test_a_question_that_is_present_is_left_alone(monkeypatch):

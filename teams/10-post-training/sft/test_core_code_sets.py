@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -282,6 +283,44 @@ def test_swe_zero_12m_keeps_submitted_runs_whatever_the_case():
     assert not convert.swe_zero_12m_ok({"exit_status": "incomplete"}) and not convert.swe_zero_12m_ok({})
 
 def test_flan_pair_reads_inputs_and_targets():
-    assert convert.flan_pair({"inputs": "Q?", "targets": "A"}) == [{"role": "user", "content": "Q?"}, {"role": "assistant", "content": "A"}]
+    row = {"inputs": "Q?", "targets": "A", "_task_name": "super_glue/rte:1.0.2"}
+    assert convert.flan_pair(row) == [{"role": "user", "content": "Q?"}, {"role": "assistant", "content": "A"}]
     with pytest.raises(convert.Skip):
-        convert.flan_pair({"inputs": "Q?", "targets": " "})
+        convert.flan_pair({**row, "targets": " "})
+
+
+# task names as they appear in the flan, t0 and niv2 zero-shot parts of Open-Orca/FLAN
+FLAN_BENCHMARK_TASKS = ["hellaswag:1.1.0", "ai2_arc/ARC-Challenge:1.0.0", "ai2_arc/ARC-Easy:1.0.0", "winogrande:1.1.0", "piqa:1.0.0",
+                        "openbookqa:0.1.0", "story_cloze/2016:1.0.0", "super_glue/copa:1.0.2", "bool_q:1.0.0",
+                        "task1389_hellaswag_completion", "task228_arc_answer_generation_easy", "task229_arc_answer_generation_hard",
+                        "task033_winogrande_answer_generation", "task080_piqa_answer_generation", "task1286_openbookqa_question_answering",
+                        "task105_story_cloze-rocstories_sentence_generation", "task296_storycloze_correct_end_classification",
+                        "task827_copa_commonsense_reasoning", "task942_copa_mr_commonsense_reasoning", "task1176_xcopa_commonsense_reasoning_ta",
+                        "task380_boolq_yes_no_question", "task062_bigbench_repeat_copy_logic"]
+FLAN_KEPT_TASKS = ["super_glue/rte:1.0.2", "super_glue/record:1.0.2", "task1488_sarcasmdetection_headline_classification",
+                   "task292_storycommonsense_character_text_generation", "task1507_boolean_temporal_reasoning", "task870_msmarco_answer_generation",
+                   "adversarial_qa_dbert_answer_the_following_q", "race_high_Write_a_multi_choice_question_options_given_", "task755_find_longest_substring"]
+
+
+@pytest.mark.parametrize("task", FLAN_BENCHMARK_TASKS)
+def test_flan_pair_drops_benchmark_tasks_counted_by_task_name(task):
+    assert convert.flan_benchmark(task)
+    with pytest.raises(convert.Skip, match=re.escape(f"eval firewall, benchmark task: {task}")):
+        convert.flan_pair({"inputs": "Q?", "targets": "A", "_task_name": task})
+
+
+@pytest.mark.parametrize("task", FLAN_KEPT_TASKS)
+def test_flan_pair_keeps_tasks_that_only_look_like_a_benchmark(task):
+    assert convert.flan_benchmark(task) is None
+    assert convert.flan_pair({"inputs": "Q?", "targets": "A", "_task_name": task})[1]["content"] == "A"
+
+
+def test_flan_pair_without_a_task_name_is_skipped():
+    for row in ({"inputs": "Q?", "targets": "A"}, {"inputs": "Q?", "targets": "A", "_task_name": " "}):
+        with pytest.raises(convert.Skip, match="benchmark filter cannot run"):
+            convert.flan_pair(row)
+
+
+def test_every_flan_set_uses_the_filtered_adapter():
+    flan_sets = [k for k in convert.ADAPTERS if k.startswith("sft-chat-flan-")]
+    assert len(flan_sets) == 3 and all(convert.ADAPTERS[k][0] is convert.flan_pair for k in flan_sets)

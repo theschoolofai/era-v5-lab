@@ -3,7 +3,8 @@
 The Hub copy stores question "-" on every row. The row names its question by (dataset, split, index), where index is the row position in
 one of four public question sets: TACO, APPS, CodeContests and open-r1/codeforces. NVIDIA's README gives the rejoin recipe and this file
 follows it: a CodeContests or APPS or TACO question is the text field, and a codeforces question is the description plus the input and
-output formats, the examples and the note.
+output formats, the examples and the note. Only the train splits are read: TACO test, APPS test and CodeContests valid are benchmark splits
+and never train (EXCLUDED_SPLITS; their rows are refused and counted).
 
 `question_id` is not a hash. It is an opaque id that maps one to one to (dataset, split, index); it is not the md5, sha1 or sha256 of the
 question text, the problem name or the key. So a row cannot be checked by recomputing a hash. Two other per-row facts are shared by the
@@ -18,7 +19,8 @@ A row that fails either check is refused and counted; a disagreeing row is dropp
 is refused too. This catches a wrong pairing on a single row only part of the time, because a wrong question often shares the platform and
 difficulty. So the mapping as a whole is guarded as well:
 
-  * the lookup is built only when every source split has its expected row count;
+  * the lookup is built only when every source split has its expected row count, and only with nvidia/OpenCodeReasoning-2 pinned, so the
+    agreement below is always measured; `Questions.load` refuses a lookup without the agreement table;
   * `build` measures, for every (dataset, split), how many OpenCodeReasoning-2 rows agree with their source row on the checkable fields. A split
     under AGREEMENT_FLOOR (99.5%) is marked unused in the lookup header and every one of its rows is refused; so is a split with no checkable field;
   * `Questions.question_for` stops the whole run when the share of refused rows for one (dataset, split) goes over 1 - AGREEMENT_FLOOR after
@@ -59,11 +61,15 @@ REPO = {
     "code_contests": "deepmind/code_contests",
     "open-r1/codeforces": "open-r1/codeforces",
 }
+# Eval firewall: the benchmark test and validation splits never train (docs/eligibility_ledger.md lists them as excluded for OCR-2). Their
+# questions are not read into the lookup, `build` refuses a source table that names one, and `question_for` refuses their rows even from a
+# lookup built before this rule, without counting them toward the bulk-mismatch gate.
+EXCLUDED_SPLITS = ("taco|test", "apps|test", "code_contests|valid")
 # repo -> split -> (file spec as in convert.expand_paths, expected row count at the pinned sha)
 SOURCES = {
-    "BAAI/TACO": {"train": ("glob:ALL/train-", 25443), "test": ("ALL/test-00000-of-00001.parquet", 1000)},
-    "codeparrot/apps": {"train": ("train.jsonl", 5000), "test": ("test.jsonl", 5000)},
-    "deepmind/code_contests": {"train": ("glob:data/train-", 13328), "valid": ("glob:data/valid-", 117)},
+    "BAAI/TACO": {"train": ("glob:ALL/train-", 25443)},
+    "codeparrot/apps": {"train": ("train.jsonl", 5000)},
+    "deepmind/code_contests": {"train": ("glob:data/train-", 13328)},
     "open-r1/codeforces": {"train": ("glob:data/train-", 9556)},
 }
 # the columns each repo needs (parquet repos only; APPS is jsonl)
@@ -77,6 +83,10 @@ CODE_CONTESTS_SOURCE = {0: "unknown", 1: "codechef", 2: "codeforces", 3: "hacker
 
 class Mismatch(ValueError):
     """One row's question cannot be rejoined safely: the row is refused and counted."""
+
+
+class Excluded(Mismatch):
+    """The row names a benchmark test or validation split (EXCLUDED_SPLITS): refused and counted, never a sign of a wrong mapping."""
 
 
 class MappingError(RuntimeError):
@@ -157,17 +167,23 @@ class Questions:
         self.entries = entries
         self.meta = meta
         agreement = meta.get("agreement")
-        # None: the lookup was not measured against OpenCodeReasoning-2 (a test lookup); otherwise the splits that reach the floor
+        # None: the lookup was not measured against OpenCodeReasoning-2 (only a test opens one, see load); otherwise the splits that reach the floor
         self.usable = None if agreement is None else {b for b, a in agreement.items() if a["usable"]}
         self.checked: dict[str, int] = {}
         self.refused: dict[str, int] = {}
+        self.excluded: dict[str, int] = {}
 
     @classmethod
-    def load(cls, path) -> "Questions":
+    def load(cls, path, unmeasured_ok: bool = False) -> "Questions":
+        """A lookup with no agreement table (built without the OpenCodeReasoning-2 pin) is refused: its 99.5% floor was never measured.
+        `unmeasured_ok=True` is for tests of the per-row checks only."""
         with gzip.open(path, "rt", encoding="utf-8") as f:
             meta = json.loads(f.readline())
             if meta.get("format") != FORMAT:
                 raise ValueError(f"{path}: lookup format {meta.get('format')!r}, expected {FORMAT}")
+            if meta.get("agreement") is None and not unmeasured_ok:
+                raise ValueError(f"{path}: the lookup has no agreement table, so the {AGREEMENT_FLOOR:.1%} floor was never measured; "
+                                 f"rebuild it with {OCR2_REPO} pinned in --revisions-json")
             lines = [line.rstrip("\n") for line in f]
         if _body_digest(lines) != meta["body_sha256"]:
             raise ValueError(f"{path}: the body does not match the sha256 in its header (the file was changed or is incomplete)")
@@ -180,6 +196,9 @@ class Questions:
     def question_for(self, row: dict) -> str:
         dataset, split = row["dataset"], row["split"]
         bucket = f"{dataset}|{split}"
+        if bucket in EXCLUDED_SPLITS:
+            self.excluded[bucket] = self.excluded.get(bucket, 0) + 1
+            raise Excluded("eval firewall: a benchmark test or validation split never trains")
         self.checked[bucket] = self.checked.get(bucket, 0) + 1
         try:
             question = self._check(row, dataset, split)
@@ -251,6 +270,8 @@ def _count_agreement(entries: dict[str, tuple], rows, stats: dict[str, list[int]
     and matches on platform and difficulty."""
     stats = {} if stats is None else stats
     for r in rows:
+        if f"{r['dataset']}|{r['split']}" in EXCLUDED_SPLITS:      # refused by question_for whatever their agreement
+            continue
         counts = stats.setdefault(f"{r['dataset']}|{r['split']}", [0, 0])
         counts[0] += 1
         entry = entries.get(key_of(r["dataset"], r["split"], r["index"]))
@@ -298,12 +319,19 @@ def build(out: Path, revisions: dict[str, str], sources: dict | None = None, con
     missing = [r for r in sources if r not in revisions]
     if missing:
         raise SystemExit(f"no pinned revision for {missing}")
+    if ocr2_rows_fn is None and OCR2_REPO not in revisions:
+        raise SystemExit(f"no pinned revision for {OCR2_REPO}: without it the {AGREEMENT_FLOOR:.1%} agreement floor cannot be measured, "
+                         "so no lookup is built")
+    by_repo = {v: k for k, v in REPO.items()}
+    named = sorted(f"{by_repo[repo]}|{split}" for repo, splits in sources.items() for split in splits
+                   if f"{by_repo[repo]}|{split}" in EXCLUDED_SPLITS)
+    if named:
+        raise SystemExit(f"{named}: benchmark test or validation splits never train (EXCLUDED_SPLITS); remove them from the source table")
     for repo in sources:
         convert.REVISIONS[repo] = revisions[repo]
         convert.hub_revision(repo)            # refuses anything that is not a 40-hex sha
     entries: dict[str, tuple] = {}
     counts: dict[str, int] = {}
-    by_repo = {v: k for k, v in REPO.items()}
     for repo, splits in sources.items():
         dataset = by_repo[repo]
         for split, (spec, expected) in splits.items():

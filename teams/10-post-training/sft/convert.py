@@ -1082,8 +1082,30 @@ def smolagents_traces(row: dict) -> list[dict]:
 
 
 
+# Eval firewall: benchmark data never trains. Open-Orca/FLAN names each row's task in `_task_name` ("hellaswag:1.1.0",
+# "ai2_arc/ARC-Challenge:1.0.0", "super_glue/copa:1.0.2", Natural Instructions "task1389_hellaswag_completion", ...). The name is cut into
+# lower-case words at every non-alphanumeric character; a row whose words hold one of these (single words or "_"-joined runs) is dropped and
+# counted under its own task name, so the manifest shows each dropped task. The list is the benchmarks Team 9's harnesses score
+# (decontam_report.HARNESS_IDS: ARC, HellaSwag, HumanEval, MBPP, TruthfulQA, MMLU-Pro, BBH, MuSR, Belebele), the commonsense benchmarks FLAN
+# ships beside them (WinoGrande, PIQA, OpenBookQA, StoryCloze, COPA and its translations, BoolQ) and BIG-bench, the source of BBH's tasks.
+FLAN_BENCHMARK_WORDS = ("hellaswag", "arc", "winogrande", "piqa", "openbookqa", "story_cloze", "storycloze", "copa", "xcopa", "boolq",
+                        "bool_q", "humaneval", "mbpp", "truthfulqa", "truthful_qa", "mmlu", "bbh", "bigbench", "musr", "belebele")
+
+
+def flan_benchmark(task_name: str) -> str | None:
+    """The FLAN_BENCHMARK_WORDS entry `task_name` holds, or None. 'task228_arc_answer_generation_easy' -> 'arc'; 'super_glue/rte:1.0.2' -> None."""
+    words = "_" + "_".join(w for w in re.split(r"[^a-z0-9]+", task_name.lower()) if w) + "_"
+    return next((w for w in FLAN_BENCHMARK_WORDS if f"_{w}_" in words), None)
+
+
 def flan_pair(row: dict) -> list[dict]:
-    """Open-Orca/FLAN: `inputs` is the full prompt, `targets` the answer. Task-formatted instruction data (short answers)."""
+    """Open-Orca/FLAN: `inputs` is the full prompt, `targets` the answer. Task-formatted instruction data (short answers). A benchmark task
+    (flan_benchmark) is skipped and counted by task name; a row without `_task_name` is skipped too, since the filter cannot run on it."""
+    task = row.get("_task_name")
+    if not isinstance(task, str) or not task.strip():
+        raise Skip("no _task_name: the benchmark filter cannot run on this row")
+    if flan_benchmark(task):
+        raise Skip(f"eval firewall, benchmark task: {task}")
     q, a = row.get("inputs"), row.get("targets")
     if not isinstance(q, str) or not q.strip() or not isinstance(a, str) or not a.strip():
         raise Skip("empty inputs or targets")
@@ -1446,7 +1468,7 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
         "all 39 shards; first generation, rows whose first generation passes llama_verification"),
     "sft-stem-code-openthoughts3": (sharegpt_think, first_user_turn_id, ("file", "glob:data/*.parquet"), None, "all 120 parquet shards"),
     "sft-code-opencodereasoning-2": (opencodereasoning_2, "id", ("file", "glob:train/"), None,
-        "python and cpp, all 129 shards (cpp first); the questions are rejoined from a lookup built by ocr2_questions.py (G10_OCR2_QUESTIONS), without it every row is skipped"),
+        "python and cpp, all 129 shards (cpp first); the questions are rejoined from a lookup built by ocr2_questions.py (G10_OCR2_QUESTIONS), without it every row is skipped; rows of the TACO test, APPS test and CodeContests valid splits are refused (eval firewall)"),
     "sft-science-nemotron-science": (nemotron_chat, "uuid", ("file", "data/MCQ.jsonl"), None, "MCQ file"),
     "sft-agentic-when2call": (when2call_sft, "", ("file", "train/when2call_train_sft.jsonl"), None, "train_sft config (15,000 rows at the pinned revision)"),
     "sft-chat-nemotron-if-v1": (nemotron_chat, "uuid", ("file", "data/structured_outputs.jsonl"), None, "structured_outputs file"),
@@ -1494,9 +1516,9 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-chat-smoltalk2-smoltalk": (think_inline_chat, "", ("file", "glob:SFT/smoltalk_*.parquet"), None, "the smoltalk_* SFT subsets (everyday, multilingual, smollm3 rewriting, summarize, magpie-ultra, systemchats)"),
     "sft-longctx-smoltalk2-longalign": (think_inline_chat, "", ("file", "glob:SFT/LongAlign*.parquet"), None, "LongAlign 64k long-context subsets (think and no-think)"),
     "sft-agentic-smoltalk2-smolagents": (smolagents_traces, "", ("file", "glob:SFT/smolagents_toolcalling_traces_think*.parquet"), None, "smolagents tool-calling traces"),
-    "sft-chat-flan-flan-zs": (flan_pair, "", ("file", "glob:flan_zs"), None, "FLAN-v2 zero-shot, with and without options (flan_zsopt_data, flan_zsnoopt_data); few-shot copies are the same tasks again and are not read"),
-    "sft-chat-flan-t0-zs": (flan_pair, "", ("file", "glob:t0_zs"), None, "T0 zero-shot (t0_zsopt_data, t0_zsnoopt_data)"),
-    "sft-chat-flan-niv2-zs": (flan_pair, "", ("file", "glob:niv2_zs"), None, "Natural Instructions v2 zero-shot (niv2_zsopt_data)"),
+    "sft-chat-flan-flan-zs": (flan_pair, "", ("file", "glob:flan_zs"), None, "FLAN-v2 zero-shot, with and without options (flan_zsopt_data, flan_zsnoopt_data); few-shot copies are the same tasks again and are not read; benchmark tasks are dropped by name (flan_benchmark)"),
+    "sft-chat-flan-t0-zs": (flan_pair, "", ("file", "glob:t0_zs"), None, "T0 zero-shot (t0_zsopt_data, t0_zsnoopt_data); benchmark tasks are dropped by name (flan_benchmark)"),
+    "sft-chat-flan-niv2-zs": (flan_pair, "", ("file", "glob:niv2_zs"), None, "Natural Instructions v2 zero-shot (niv2_zsopt_data); benchmark tasks are dropped by name (flan_benchmark)"),
     "sft-reasoning-glaive-reasoning-v1": (glaive_reasoning, "", ("file", "glob:data/"), None, "all 709 shards"),
     "sft-chat-nemotron-ptd-v1-code": (think_inline_chat, "uuid", ("file", "glob:data/code-*.parquet"), None, "the code split (183 files); the chat split is not read: its user prompts are withheld"),
     "sft-chat-nemotron-ptd-v1-math": (think_inline_chat, "uuid", ("file", "glob:data/math-*.parquet"), None, "the math split (159 files); the chat split is not read: its user prompts are withheld"),
