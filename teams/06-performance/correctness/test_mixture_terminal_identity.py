@@ -121,3 +121,37 @@ def test_explicit_cap_change_resumes_terminal_cursor(tmp_path):
         assert fresh.position == state["position"]
         assert "sha256" in fresh.next_batch_id()
         fresh.next()
+
+
+@pytest.mark.parametrize("prefetch", [0, 1])
+def test_unrelated_cap_change_cannot_hide_changed_layout_code(tmp_path, monkeypatch, prefetch):
+    cfg = config(tmp_path, prefetch)
+    cfg["caps"]["max_dataset_epochs"] = 10
+    with ml.MixtureLoader(cfg) as old:
+        while old.next_batch_id().get("status") != "exhausted":
+            old.next()
+        state = copy.deepcopy(old.state_dict())
+    changed = copy.deepcopy(cfg)
+    changed["caps"].update(max_dataset_epochs=11, allow_change_on_resume=True)
+    # Changing a non-binding cap alone does not open the cursor.
+    with ml.MixtureLoader(changed) as same_code:
+        with pytest.warns(UserWarning, match="resuming with changed caps"):
+            same_code.load_state_dict(state)
+        assert same_code.next_batch_id()["status"] == "exhausted"
+
+    original_caps = ml.MixtureLoader._caps
+
+    def changed_code(self, caps):
+        # Simulate a changed implementation ignoring the previously binding source cap.
+        return original_caps(self, dict(caps, max_source_passes=100))
+
+    monkeypatch.setattr(ml.MixtureLoader, "_caps", changed_code)
+    with ml.MixtureLoader(changed) as current:
+        before = (current._cap_of, current._cap_hit, current._always_capped, current._capped_groups)
+        with pytest.warns(UserWarning, match="resuming with changed caps"):
+            with pytest.raises(ValueError, match="saved run had reached its caps"):
+                current.load_state_dict(state)
+        assert current.position == 0
+        assert current._cap_of is before[0]
+        assert current._always_capped is before[2]
+        assert current._capped_groups == before[3]

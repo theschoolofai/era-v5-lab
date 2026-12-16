@@ -1207,6 +1207,24 @@ class MixtureLoader:
             out.append({"n": lay.n, "sha256": h.hexdigest()})
         return out
 
+    def _next_layouts_under_caps(self, plan: Plan, caps: dict) -> list:
+        """Counterfactual layout check under saved caps; caller holds the loader lock."""
+        previous = self._cap_of, self._cap_hit, self._always_capped, self._capped_groups
+        try:
+            _, rules = self._caps(caps)
+            self._cap_of = [(math.inf, "")] * len(self.packs)
+            for name, _, limit, packs in rules:
+                i = self.pack_ix[packs[0]]
+                if limit < self._cap_of[i][0]:
+                    self._cap_of[i] = (limit, name)
+            self._cap_hit = None
+            self._always_capped, self._capped_groups = set(), set()
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore", message=".*reached its cap.*inside always-on")
+                return self._next_layouts(plan)
+        finally:
+            self._cap_of, self._cap_hit, self._always_capped, self._capped_groups = previous
+
     @_locked
     def state_dict(self) -> dict:
         """One global ledger, the same on every rank (no rank or world in it): position, skips, the plan there, and
@@ -1282,7 +1300,9 @@ class MixtureLoader:
         if not isinstance(saved, list):
             raise ValueError("state next_layouts is not a list (the resume check)")
         caps_changed = saved_caps is not None and saved_caps != self.cap_config
-        if not saved and mine and not caps_changed:
+        if not saved and mine and (
+            not caps_changed or self._next_layouts_under_caps(plan, saved_caps)
+        ):
             raise ValueError("the saved run had reached its caps here, this loader has not (changed code, library or "
                              "config): refusing to resume")
         stage_then = lambda n: max((s for s in d["stages"] if int(s["from_batch"]) <= n),

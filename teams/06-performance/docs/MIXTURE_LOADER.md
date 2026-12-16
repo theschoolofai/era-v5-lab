@@ -400,3 +400,8 @@ An explicit caps change with `allow_change_on_resume: true` may make the saved c
 restore validates that transition at the same position, without replaying the completed batch.
 Unchanged caps still refuse further data, and ordinary readable-batch hashes and loader pin checks
 remain strict. Old checkpoints with readable next-batch hashes keep their format.
+
+Before accepting an exhausted-to-readable cap transition, the current loader also checks the saved
+plan under the saved caps. It must still be exhausted there: changing an unrelated cap cannot hide
+a cursor made readable by changed code or libraries. This check does not consume data or install
+the saved limits as the resumed run's caps.
