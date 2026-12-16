@@ -29,7 +29,7 @@ def run(root, mode, case, prefetch, steps=1):
             env=env,
             stdout=output,
             stderr=subprocess.STDOUT,
-            timeout=180,
+            timeout=float(os.environ.get("TERMINAL_TEST_TIMEOUT_S", "180")),
         )
     assert p.returncode == 0, log.read_text()[-10000:]
     if mode != "setup":
@@ -79,3 +79,20 @@ def test_midrun_exhaustion_commits_then_holds_without_replay(tmp_path, prefetch)
     assert "batches" not in resumed
     assert first["model"] == resumed["model"]
     assert first["optimizer"] == resumed["optimizer"]
+
+
+@pytest.mark.parametrize("prefetch", [0, 1])
+def test_raised_caps_resume_without_replay(tmp_path, prefetch):
+    run(tmp_path, "setup", "healthy", prefetch, steps=2)
+    healthy = run(tmp_path, "healthy", "healthy", prefetch, steps=2)
+    run(tmp_path, "setup", "capped-raised", prefetch, steps=2)
+    held = run(tmp_path, "train", "capped-raised", prefetch, steps=2)
+    assert held["exit_code"] == 78
+    resumed = run(tmp_path, "resume-raised", "capped-raised", prefetch, steps=2)
+    assert "exit_code" not in resumed
+    assert [batch["position"] for batch in resumed["batches"]] == [1]
+    assert resumed["model"] == healthy["model"]
+    assert resumed["optimizer"] == healthy["optimizer"]
+    assert resumed["totals"] == healthy["totals"]
+    assert resumed["totals"]["processed"] == resumed["totals"]["accepted"] == 16
+    assert resumed["totals"]["reserved"] == 0

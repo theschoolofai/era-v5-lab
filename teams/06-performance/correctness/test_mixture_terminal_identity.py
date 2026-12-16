@@ -107,7 +107,7 @@ def test_terminal_state_still_checks_pins(tmp_path, field):
             fresh.load_state_dict(state)
 
 
-def test_cap_change_cannot_turn_saved_terminal_cursor_into_readable_data(tmp_path):
+def test_explicit_cap_change_resumes_terminal_cursor(tmp_path):
     cfg = config(tmp_path)
     with ml.MixtureLoader(cfg) as loader:
         while loader.next_batch_id().get("status") != "exhausted":
@@ -117,5 +117,7 @@ def test_cap_change_cannot_turn_saved_terminal_cursor_into_readable_data(tmp_pat
     changed["caps"] = {"max_source_passes": 2, "allow_change_on_resume": True}
     with ml.MixtureLoader(changed) as fresh:
         with pytest.warns(UserWarning, match="resuming with changed caps"):
-            with pytest.raises(ValueError, match="saved run had reached its caps"):
-                fresh.load_state_dict(state)
+            fresh.load_state_dict(state)
+        assert fresh.position == state["position"]
+        assert "sha256" in fresh.next_batch_id()
+        fresh.next()

@@ -513,6 +513,34 @@ def env_diff(saved: dict, now: dict, keys) -> dict:
             and saved.get(k, ENV_DEFAULTS.get(k)) != now.get(k)}
 
 
+def next_batch_matches(saved, current, saved_state, restored_state):
+    """After loader validation, allow an authorized cap change at the same terminal cursor."""
+    if saved == current:
+        return True
+    if not (
+        isinstance(saved, dict)
+        and set(saved) == {"position", "status", "reason"}
+        and saved["status"] == "exhausted"
+        and saved["reason"] == "CapReached"
+        and isinstance(current, dict)
+        and set(current) == {"position", "sha256"}
+        and current["position"] == saved["position"]
+        and isinstance(current["sha256"], str)
+        and len(current["sha256"]) == 64
+    ):
+        return False
+
+    def caps(state):
+        # G5 CheckpointProgress wraps the real loader state under sampler.
+        if not isinstance(state, dict):
+            return None
+        sampler = state.get("sampler", state)
+        return sampler.get("caps") if isinstance(sampler, dict) else None
+
+    previous_caps, new_caps = caps(saved_state), caps(restored_state)
+    return previous_caps is not None and new_caps is not None and previous_caps != new_caps
+
+
 def load_loader_state(loader, state: dict):
     """The loader refuses a state from another shard list by raising ValueError (loader contract)."""
     try:
@@ -1354,7 +1382,9 @@ class Checkpointer:
         if probe_saved is not None and probe_now != probe_saved:
             problems.append(f"probe loss bits saved={probe_saved} restored={probe_now} ({dc})")
         nb = loader.next_batch_id()
-        if nb != man["next_batch"]:
+        if nb != man["next_batch"] and not next_batch_matches(
+            man["next_batch"], nb, extra["loader"], loader.state_dict()
+        ):
             problems.append(f"next batch saved={man['next_batch']} restored={nb}")
         frozen_now = fingerprints(restored, {f"model.{k}" for k in man["frozen"]})
         for k, h in man["frozen"].items():

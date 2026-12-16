@@ -614,3 +614,12 @@ CUDA (incl. FSDP2 and DeepSpeed fp16), the stall benchmark and the NCCL checks, 
 - The DeepSpeed path runs on CPU (gloo) in Docker; fp16 and FSDP2 on GPUs wait for Kaggle.
 - `launch.sh`'s `services` step and SSH transport were not run (the Docker cluster has no systemd).
 - uz9ai's installer (`cluster.toml`) is not merged yet: Phase B of `support/docs/merge_execution_plan.md`.
+
+### Resuming a checkpoint saved at a source cap
+
+An exhausted next-batch identity can be restored with unchanged caps, but another data fetch still
+raises `CapReached`. To continue the held run, deliberately raise the applicable caps and set
+`caps.allow_change_on_resume: true`. After the loader validates the saved state and authorizes that
+cap change, both checkpoint backends accept a readable next batch at the same saved cursor. No
+completed batch needs to be replayed. A cursor mismatch, unchanged caps with a different identity,
+or a mismatch between ordinary readable-batch hashes is still refused.

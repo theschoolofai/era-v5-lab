@@ -1281,7 +1281,8 @@ class MixtureLoader:
         saved, mine = d.get("next_layouts"), self._next_layouts(plan)
         if not isinstance(saved, list):
             raise ValueError("state next_layouts is not a list (the resume check)")
-        if not saved and mine:
+        caps_changed = saved_caps is not None and saved_caps != self.cap_config
+        if not saved and mine and not caps_changed:
             raise ValueError("the saved run had reached its caps here, this loader has not (changed code, library or "
                              "config): refusing to resume")
         stage_then = lambda n: max((s for s in d["stages"] if int(s["from_batch"]) <= n),

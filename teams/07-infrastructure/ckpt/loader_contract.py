@@ -17,6 +17,9 @@ A loader must offer:
                            This is a terminal cursor, not a batch with an empty/dummy hash. Save and restore
                            compare the complete identity after validating loader state/config/manifest/caps.
                            next() must still refuse there; I/O and other errors must not become exhaustion.
+                           After loader validation of an explicitly authorized caps change, an exhausted
+                           identity may become a readable global batch at the SAME cursor. Both backends
+                           require changed saved/restored cap metadata; unchanged caps cannot bypass proof 4.
                            Existing readable-batch identities remain unchanged. The finite-stream tests
                            exercise this endpoint separately from the readable batches checked below.
     next()              -> the next batch (tensor or anything hashable via bytes)

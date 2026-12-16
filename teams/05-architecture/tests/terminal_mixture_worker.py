@@ -110,6 +110,10 @@ extra = [
     "r1",
 ]
 extra += ["--resume-committed"] if mode.startswith("resume") else ["--checkpoint-at-start"]
+if mode == "resume-raised":
+    mixture_config = yaml.safe_load((case / "mix.yaml").read_text())
+    mixture_config["caps"] = {"max_source_passes": 3, "allow_change_on_resume": True}
+    (case / "mix.yaml").write_text(yaml.safe_dump(mixture_config))
 if mode == "resume-invalid":
     latest = json.loads((case / "store/r1/latest.json").read_text())
     manifest = case / "store/r1" / latest["path"] / "MANIFEST.json"
@@ -246,11 +250,12 @@ try:
     ):
         exposure_checks.run_main(config, artifacts, common, case / mode, *extra)
     assert mode != "resume-invalid" and (
-        steps == 1 or not sys.argv[2].startswith("capped-")
+        mode == "resume-raised" or steps == 1 or not sys.argv[2].startswith("capped-")
     ), "expected hold did not occur"
 except SystemExit as e:
     assert e.code == 78 and (
-        mode == "resume-invalid" or (sys.argv[2].startswith("capped-") and steps > 1)
+        mode == "resume-invalid"
+        or (mode != "resume-raised" and sys.argv[2].startswith("capped-") and steps > 1)
     ), (type(e), e)
     observed["exit_code"] = e.code
 finally:

@@ -395,5 +395,8 @@ real global content hash. Other errors, including missing or corrupt shard paylo
 
 Team 7 stores and compares the complete identity on restore, after the normal loader identity and cap checks.
 A restored exhausted cursor still refuses `next()` with `CapReached`; a final run needs no further fetch, while
-an unexpectedly exhausted mid-run job saves its last valid step and then holds. This adds no permission to change
-caps on resume or silently replace data. Old checkpoints with readable next-batch hashes keep their format.
+an unexpectedly exhausted mid-run job can checkpoint its last valid step before the next fetch holds.
+An explicit caps change with `allow_change_on_resume: true` may make the saved cursor readable;
+restore validates that transition at the same position, without replaying the completed batch.
+Unchanged caps still refuse further data, and ordinary readable-batch hashes and loader pin checks
+remain strict. Old checkpoints with readable next-batch hashes keep their format.

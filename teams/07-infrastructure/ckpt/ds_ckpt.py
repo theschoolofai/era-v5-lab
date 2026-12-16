@@ -28,7 +28,7 @@ import torch.distributed as dist
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from ckpt.ckpt import (MANIFEST, SCHEMA, Checkpointer, IntegrityError, NonFiniteError, ReshardError,  # noqa: E402
                        RestoreCheckError, StrictLoadError, EnvMismatchError, ENV_MUST_MATCH, _fingerprint_piece, env_diff,
-                       load_loader_state,
+                       load_loader_state, next_batch_matches,
                        all_finite, all_true, barrier, broadcast_obj, device_class, env_manifest,
                        fingerprints, float_bits, local_rank, rank, rng_capture, rng_restore, tensor_items, world)
 from common.events import Timer, emit  # noqa: E402
@@ -283,7 +283,9 @@ class DSCheckpointer(Checkpointer):
         if probe_saved is not None and probe_now != probe_saved:
             problems.append(f"probe loss bits saved={probe_saved} restored={probe_now} ({dc})")
         nb = loader.next_batch_id()
-        if nb != man["next_batch"]:
+        if nb != man["next_batch"] and not next_batch_matches(
+            man["next_batch"], nb, extra["loader"], loader.state_dict()
+        ):
             problems.append(f"next batch saved={man['next_batch']} restored={nb}")
         frozen_now = model_fingerprints(pieces, {f"model.{k}" for k in man["frozen"]})
         for k, h in man["frozen"].items():
