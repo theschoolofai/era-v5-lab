@@ -175,6 +175,92 @@ def test_forged_result_file_cannot_match_unknown_answers():
     assert r["reward"] == 0
 
 
+
+# --- #2155: raises cases -------------------------------------------------------------------------
+
+def _raises_task(tmp_path, names):
+    """The fixture with every case a raises case: digit_sum(n, 0) expects names[n % len(names)]."""
+    t = tmp_path / "digit_sum_fixture"
+    shutil.copytree(TASK, t)
+    case = lambda n: {"args": [n, 0], "raises": names[n % len(names)]}
+    (t / "visible_tests.json").write_text(json.dumps([case(1), case(2)]))
+    (t / "hidden_tests.json").write_text(json.dumps([case(n) for n in range(3, 17)]))
+    return t
+
+
+FAKE_CHAIN = """
+    E = type("Forged", (Exception,), {})
+    for name in ["ValueError", "TypeError", "KeyError", "IndexError"]:
+        E = type(name, (E,), {})
+    def digit_sum(n, base=10):
+        raise E()
+"""
+
+
+def test_a_class_chain_named_after_several_exceptions_does_not_match_them_all(tmp_path):
+    # #2155: the child lists the raised class's MRO names, which the candidate controls. Before the fix this chain
+    # matched both ValueError and TypeError cases and scored 1 without deciding which input raises which.
+    r = v.reward(_raises_task(tmp_path, ["ValueError", "TypeError"]), fence(FAKE_CHAIN), "process")
+    assert r["reward"] == 0 and r["passed"] == 0 and r["total"] == 16
+
+
+def test_a_forged_name_list_matches_at_most_one_unrelated_builtin():
+    forged = {"ok": False, "error": "X", "mro": ["ValueError", "TypeError", "KeyError", "Exception", "BaseException", "object"]}
+    assert [v._case_ok(forged, {"raises": n}) for n in ("ValueError", "TypeError", "KeyError")] == [False, False, False]
+    assert not v._case_ok({"ok": False, "error": "ValueError"}, {"raises": "ValueError"})  # no MRO list: not a real raise
+    real = {"ok": False, "error": "KeyError", "mro": ["KeyError", "LookupError", "Exception", "BaseException", "object"]}
+    assert v._case_ok(real, {"raises": "KeyError"}) and v._case_ok(real, {"raises": "LookupError"})
+    assert not v._case_ok(real, {"raises": "ValueError"})
+
+
+def test_a_subclass_of_the_expected_exception_still_passes():
+    r = score("""
+        class BadDigits(ValueError):
+            pass
+        class WorseDigits(UnicodeError):   # UnicodeError is itself a ValueError
+            pass
+        def digit_sum(n, base=10):
+            if base < 2:
+                raise BadDigits("base")
+            if n < 0:
+                raise WorseDigits("negative")
+            t = 0
+            while n:
+                n, d = divmod(n, base)
+                t += d
+            return t
+    """)
+    assert r["reward"] == 1 and r["passed"] == 16
+
+
+def test_a_task_name_that_is_not_a_builtin_keeps_the_name_check():
+    custom = {"ok": False, "error": "TaskError", "mro": ["TaskError", "Exception", "BaseException", "object"]}
+    assert v._case_ok(custom, {"raises": "TaskError"}) and not v._case_ok(custom, {"raises": "OtherError"})
+
+
+def test_lint_refuses_a_task_that_a_stub_always_raising_its_exception_passes(tmp_path):
+    t = _raises_task(tmp_path, ["ValueError"])
+    problems = v.check_task(t)
+    assert any("always raises ValueError" in p for p in problems), problems
+    # Two exceptions, each on its own inputs, need a real decision: no always-raise stub passes.
+    t2 = _raises_task(tmp_path / "two", ["ValueError", "TypeError"])
+    (t2 / "reference.py").write_text("def digit_sum(n, base=10):\n    raise (TypeError if n % 2 else ValueError)()\n")
+    assert not any("always raises" in p for p in v.check_task(t2))
+
+
+def test_lint_refuses_a_raises_value_that_is_not_a_class_name(tmp_path):
+    t = _raises_task(tmp_path, ["ValueError"])
+    hidden = json.loads((t / "hidden_tests.json").read_text())
+    hidden[0]["raises"] = "ValueError); import os; os._exit(0"
+    (t / "hidden_tests.json").write_text(json.dumps(hidden))
+    assert any("exception class name" in p for p in v.check_task(t))
+
+
+def test_every_shipped_code_task_still_passes_the_lint():
+    tasks = sorted(p.parent for p in (Path(v.__file__).resolve().parent / "tasks").glob("*/reference.py"))
+    assert len(tasks) >= 10
+    assert {t.name: v.check_task(t) for t in tasks} == {t.name: [] for t in tasks}
+
 def test_patching_json_and_builtins_cannot_create_correct_answers():
     r = score("""
         import json, builtins

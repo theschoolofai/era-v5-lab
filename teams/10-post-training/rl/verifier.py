@@ -6,6 +6,10 @@ How it resists cheating (see design_note.md):
   * The candidate's code runs in a child process that only receives INPUTS (cases.json). The expected outputs
     stay in this (parent) process and are never written to disk in the sandbox, so a forged result file,
     `sys.exit(0)`, printed output or a patched test harness cannot produce a pass: the child cannot know the answers.
+  * A `raises` case names a builtin exception, so the child's class-name list must end in that exception's real
+    class chain: one raised (or forged) class cannot carry several unrelated names and match every case (#2155).
+    The lint refuses a task that a stub always raising one of its exceptions would pass, since such a task needs
+    no answer the child cannot know.
   * Hidden and visible cases are mixed into one unlabeled list. The reward needs every case to pass.
   * The result is read from a file this module checks (count, types), never from stdout or the exit code.
   * Feedback never says which hidden case failed (only counts), so a policy cannot probe hidden tests one by one.
@@ -27,6 +31,7 @@ CLI:
 from __future__ import annotations
 
 import argparse
+import builtins
 import json
 import math
 import os
@@ -110,9 +115,31 @@ def _same(actual, expected) -> bool:
     return type(actual) is type(expected) and actual == expected
 
 
+def _builtin_exception(name):
+    cls = getattr(builtins, name, None) if isinstance(name, str) else None
+    return cls if isinstance(cls, type) and issubclass(cls, BaseException) else None
+
+
+def _raised_ok(result: dict, name) -> bool:
+    """The child reports the raised class's MRO as a list of names, which candidate code controls: a chain of classes
+    made with type("ValueError", (type("TypeError", ...),), {}) lists both names. For a builtin exception the list
+    must END in that exception's real chain (ValueError, Exception, BaseException, object), which only one unrelated
+    builtin can do. A subclass of the expected exception still passes, as it did before (#2155)."""
+    if result.get("ok"):
+        return False
+    mro = result.get("mro") or [result.get("error")]
+    if not isinstance(mro, list) or name not in mro:
+        return False
+    cls = _builtin_exception(name)
+    if cls is None:
+        return True  # a name that is not a builtin exception keeps the plain name check
+    tail = [c.__name__ for c in cls.__mro__]
+    return mro[-len(tail):] == tail
+
+
 def _case_ok(result: dict, case: dict) -> bool:
     if "raises" in case:
-        return (not result.get("ok")) and case["raises"] in (result.get("mro") or [result.get("error")])
+        return _raised_ok(result, case["raises"])
     return bool(result.get("ok")) and _same(result.get("value"), case["expected"])
 
 
@@ -335,6 +362,16 @@ def check_task(task_dir: Path | str, sandbox: str = "process") -> list[str]:
     stub = f"def {task['entry_point']}(*args, **kwargs):\n    return None\n"
     if reward(task_dir, f"```python\n{stub}\n```", sandbox)["reward"] == 1:
         problems.append("a stub that returns None scores 1: the tests are too weak")
+    # #2155: a task whose every case raises the same exception is passed by a stub that always raises it, so it
+    # needs no answer the child cannot know. Instances are made without __init__, so classes such as
+    # UnicodeDecodeError (five required arguments) are tried too.
+    for name in sorted({c["raises"] for c in task["visible"] + task["hidden"] if "raises" in c}):
+        if not (isinstance(name, str) and name.isidentifier()):
+            problems.append(f'"raises" must be an exception class name, not {name!r}')
+            continue
+        stub = f"def {task['entry_point']}(*args, **kwargs):\n    raise {name}.__new__({name})\n"
+        if reward(task_dir, f"```python\n{stub}\n```", sandbox)["reward"] == 1:
+            problems.append(f"a stub that always raises {name} scores 1: the tests are too weak")
     return problems
 
 
