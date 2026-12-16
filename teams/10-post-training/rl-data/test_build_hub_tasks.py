@@ -144,6 +144,20 @@ def test_cli_writes_records_and_a_manifest(tmp_path):
     assert man["tasks"] == 1 and man["rows_scanned"] == 2 and len((tmp_path / "o.jsonl").read_text().splitlines()) == 1
 
 
+def test_the_manifest_records_whether_the_benchmark_repo_filter_and_the_url_list_were_used(tmp_path):
+    f = tmp_path / "swe.jsonl"
+    f.write_text("\n".join(json.dumps(r) for r in (swe1(), swe1(repo="django/django", instance_id="django__django-11099"))) + "\n", encoding="utf-8")
+    assert bh.main(["--source", "swe_rebench", "--input", str(f), "--out", str(tmp_path / "off.jsonl")]) == 0
+    off = json.loads((tmp_path / "off.jsonl.manifest.json").read_text())
+    assert off["benchmark_repo_filter"] == {"on": False, "repos": 0, "sha256": None} and off["tasks"] == 2
+    assert bh.main(["--source", "swe_rebench", "--input", str(f), "--out", str(tmp_path / "on.jsonl"), "--benchmark-repo-filter"]) == 0
+    on = json.loads((tmp_path / "on.jsonl.manifest.json").read_text())
+    assert on["benchmark_repo_filter"]["on"] is True and on["benchmark_repo_filter"]["repos"] == len(bh.pool.benchmark_repos()) and on["tasks"] == 1
+    assert len(on["benchmark_repo_filter"]["sha256"]) == 64
+    _, man = bh.build("apps", [apps(id=1)], exclude_urls=frozenset({"https://x/1"}))
+    assert man["exclude_urls"]["on"] is True and man["exclude_urls"]["urls"] == 1 and "benchmark_repo_filter" not in man
+
+
 def gym(**kw):
     row = {"instance_id": "getmoto__moto-4000", "base_commit": "a091fab020ac26548250c907bae0855273a98778", "created_at": "2021-03-01 10:00:00",
            "patch": "diff --git a/m b/m\n", "test_patch": "diff --git a/t b/t\n", "problem_statement": "update_item fails", "repo": "getmoto/moto",

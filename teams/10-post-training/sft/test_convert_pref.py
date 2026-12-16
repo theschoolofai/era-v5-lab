@@ -110,7 +110,7 @@ CASES = {
 
 
 def run(codec, set_id, row, **kw):
-    args = dict(effort="4k", max_len=4096, revision=REV)
+    args = dict(effort="4k", max_len=4096, revision=REV, no_heldout_registry=True)
     args.update(kw)
     return cp.convert_pairs(set_id, [row], codec, **args)
 
@@ -180,7 +180,7 @@ def test_each_skip_is_counted_and_nothing_bad_is_written(make):
     ]
     out, skipped = [], {}
     for set_id, row in rows:
-        recs, man = cp.convert_pairs(set_id, [row], codec, effort="4k", max_len=2000, revision=REV)
+        recs, man = cp.convert_pairs(set_id, [row], codec, effort="4k", max_len=2000, revision=REV, no_heldout_registry=True)
         out += recs
         for k, v in man["skipped"].items():
             skipped[k] = skipped.get(k, 0) + v
@@ -257,7 +257,7 @@ def test_a_set_without_a_pinned_revision_is_refused(tmp_path):
     cp.convert.REVISIONS.pop("Skywork/Skywork-Reward-Preference-80K-v0.2", None)
     with pytest.raises(cp.convert.UnpinnedSourceError):
         cp.main(["--set", "rl-skywork-reward-80k", "--input", str(f), "--dictionary-dir", str(tmp_path), "--encoder", str(tmp_path / "e"), "--max-len", "100",
-                 "--out", str(tmp_path / "o.jsonl"), "--licence-table", str(t)])
+                 "--out", str(tmp_path / "o.jsonl"), "--licence-table", str(t), "--no-heldout-registry"])
 
 
 def test_cli_end_to_end_on_the_real_dictionary(tmp_path):
@@ -269,10 +269,12 @@ def test_cli_end_to_end_on_the_real_dictionary(tmp_path):
     f = tmp_path / "rows.jsonl"
     f.write_text("\n".join(json.dumps(CASES[k][1]) for k in ("uf_one_turn", "uf_hindi", "uf_telugu")) + "\n", encoding="utf-8")
     cp.main(["--set", "rl-skywork-reward-80k", "--input", str(f), "--revision", REV, "--dictionary-dir", d, "--encoder", enc, "--max-len", "512",
-             "--out", str(tmp_path / "o.jsonl"), "--licence-table", str(t), "--expect-dictionary-sha", "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"])
+             "--out", str(tmp_path / "o.jsonl"), "--licence-table", str(t), "--expect-dictionary-sha", "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+             "--no-heldout-registry"])
     man = json.loads((tmp_path / "o.jsonl.manifest.json").read_text())
     recs = pr.read_records(tmp_path / "o.jsonl", expect_sha256=man["file_sha256"])
     assert man["pairs"] == 3 == len(recs) and man["codec"]["dictionary_sha256"].startswith("12940dda") and man["licence"]["decision"] == "allowed"
+    assert man["heldout_registry"]["opt_out"] is True
 
 
 # ---------------------------------------------------------------- the config rows added 15 Dec (column names checked on the pinned files)
@@ -309,7 +311,7 @@ def test_helpsteer2_keeps_only_the_train_split_and_signs_the_preference():
     rows = [{"split": "val", "prompt": "q", "response_1": "a", "response_2": "b", "preference_strength": 2},
             {"split": "train", "prompt": "q", "response_1": "a", "response_2": "b", "preference_strength": -2},
             {"split": "train", "prompt": "q", "response_1": "a", "response_2": "b", "preference_strength": 0}]
-    recs, man = cp.convert_pairs("rl-nvidia-helpsteer2", rows, codec, effort="4k", max_len=512, revision=REV)
+    recs, man = cp.convert_pairs("rl-nvidia-helpsteer2", rows, codec, effort="4k", max_len=512, revision=REV, no_heldout_registry=True)
     assert len(recs) == 1 and man["skipped"] == {"not split=train": 1, "tie or identical responses": 1}
     assert cp.adapt_scored_pair(rows[1], cp.SET_ADAPTERS["rl-nvidia-helpsteer2"][3])["chosen"] == "a"      # negative selects response 1
 
@@ -318,7 +320,7 @@ def test_helpsteer3_code_domain_language_is_a_programming_language_not_a_natural
     row = {"domain": "code", "language": "python", "context": [U("q")], "response1": "a", "response2": "b", "overall_preference": 2}
     assert cp.adapt_scored_pair(row, {})["language"] == "und; programming:python"
     assert cp.adapt_scored_pair({**row, "domain": "general", "language": "french"}, {})["language"] == "french"
-    recs, _ = cp.convert_pairs("rl-nvidia-helpsteer3", [row], _stub(), effort="4k", max_len=512, revision=REV)
+    recs, _ = cp.convert_pairs("rl-nvidia-helpsteer3", [row], _stub(), effort="4k", max_len=512, revision=REV, no_heldout_registry=True)
     assert recs[0]["provenance"]["language"] == "und; programming:python"
 
 
@@ -328,5 +330,44 @@ def test_local_jsonl_gz_is_read(tmp_path):
     with gzip.open(f, "wt", encoding="utf-8") as g:
         g.write(json.dumps({"chosen": "\n\nHuman: a\n\nAssistant: x", "rejected": "\n\nHuman: a\n\nAssistant: y"}) + "\n")
     rows = list(cp.read_rows_any(f))
-    recs, man = cp.convert_pairs("rl-safety-hh-rlhf", rows, _stub(), effort="4k", max_len=512, revision=REV)
+    recs, man = cp.convert_pairs("rl-safety-hh-rlhf", rows, _stub(), effort="4k", max_len=512, revision=REV, no_heldout_registry=True)
     assert len(recs) == 1 and man["pairs"] == 1
+
+
+# ---------------------------------------------------------------- 16 Dec review follow-ups: row shapes that crashed, and the held-out gate
+def test_a_prompt_less_row_or_bad_nectar_answers_are_counted_skips_not_a_crash():
+    good = {"chosen": [U("q"), A("good")], "rejected": [U("q"), A("bad")]}
+    rows = [good, {"chosen": [A("only an answer")], "rejected": [A("other")]}, good]       # Skywork shape: no prompt column, no user turn
+    recs, man = cp.convert_pairs("rl-skywork-reward-80k", rows, _stub(), effort="4k", max_len=512, revision=REV, no_heldout_registry=True)
+    assert len(recs) == 2 and man["skipped"] == {"the row has no prompt": 1}
+    nectar = {"prompt": "\n\nHuman: q\n\nAssistant: ", "answers": [{"answer": "a", "rank": 1.0}, "not a dict", {"answer": "c", "rank": 5.0}]}
+    assert cp.adapt_nectar(nectar, {})["chosen"] == "a"
+    recs, man = cp.convert_pairs("rl-nectar-rm", [nectar, {**nectar, "answers": None}, {**nectar, "answers": ["x", 3]}], _stub(), effort="4k", max_len=512,
+                                 revision=REV, no_heldout_registry=True)
+    assert len(recs) == 1 and sum(man["skipped"].values()) == 2, man["skipped"]
+
+
+def test_convert_pairs_needs_a_heldout_registry_or_an_explicit_opt_out_and_records_it():
+    row = {"chosen": [U("What is 2+2?"), A("4")], "rejected": [U("What is 2+2?"), A("5")]}
+    with pytest.raises(ValueError, match="heldout family registry"):
+        cp.convert_pairs("rl-skywork-reward-80k", [row], _stub(), effort="4k", max_len=512, revision=REV)
+    with pytest.raises(ValueError, match="not a problem family"):
+        cp.convert_pairs("rl-skywork-reward-80k", [row], _stub(), effort="4k", max_len=512, revision=REV, heldout_families=["What is 2+2?"])
+    _, man = cp.convert_pairs("rl-skywork-reward-80k", [row], _stub(), effort="4k", max_len=512, revision=REV, no_heldout_registry=True)
+    assert man["heldout_registry"] == {"keys": 0, "sha256": None, "excluded": 0, "opt_out": True}
+    keys = cp.convert.problem_family_keys_of([U("What is 2+2?")])
+    for key in keys:                                       # either registered form (pf: and sha256:) drops the pair
+        other = {"chosen": [U("other"), A("x")], "rejected": [U("other"), A("y")]}
+        recs, man = cp.convert_pairs("rl-skywork-reward-80k", [row, other], _stub(), effort="4k", max_len=512, revision=REV, heldout_families=[key],
+                                     heldout_registry_sha256="f" * 64)
+        assert len(recs) == 1 and recs[0]["problem_family"] != keys[0]
+        assert man["skipped"] == {cp.convert.HELDOUT_FAMILY_REASON: 1}
+        assert man["heldout_registry"]["keys"] == 1 and man["heldout_registry"]["excluded"] == 1 and man["heldout_registry"]["registry_sha256"] == "f" * 64
+
+
+def test_the_cli_refuses_to_run_without_a_heldout_registry(tmp_path):
+    f = tmp_path / "rows.jsonl"
+    f.write_text(json.dumps({"chosen": [U("q"), A("a")], "rejected": [U("q"), A("b")]}) + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="heldout registry is required"):
+        cp.main(["--set", "rl-skywork-reward-80k", "--input", str(f), "--dictionary-dir", str(tmp_path), "--encoder", str(tmp_path / "e"), "--max-len", "100",
+                 "--out", str(tmp_path / "o.jsonl")])
