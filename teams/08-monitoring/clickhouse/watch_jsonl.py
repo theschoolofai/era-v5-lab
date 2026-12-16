@@ -48,6 +48,12 @@ Any ClickHouse error (server down, timeout, rejected SQL) stops the watcher with
 resumes from `ingest_batches`. If it stopped between inserting rows and writing their `ingest_batches` row, the
 restarted watcher finds those steps already stored and skips them.
 
+`--retry-for SECONDS` (default 0: off) lets the watcher sit out a short outage, for a launcher that does not restart
+it. When ClickHouse does not answer, or answers with a server error (HTTP 5xx), the watcher logs it, waits and resumes
+as a restarted watcher does: it asks ClickHouse again for the offset and the stored steps, because a request that timed
+out may have been stored. After SECONDS without an answer it stops with exit code 1, as without the option. Rejected
+SQL (HTTP 4xx) and a bad file always stop it at once.
+
 Only per-step JSONL metric files are supported (Team 5 `metrics.jsonl`, `MetricsWriter` output). Use
 `load_jsonl.py` for Team 6 run JSON and Team 9 eval files.
 """
@@ -58,6 +64,7 @@ import argparse
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
+import http.client
 import json
 from pathlib import Path
 import sys
@@ -71,6 +78,7 @@ from load_jsonl import (  # noqa: E402
     DEFAULT_CH_URL,
     HERE,
     REPO_ROOT,
+    ClickHouseHTTPError,
     _format_utc,
     _parse_jsonl_content,
     ch_Exec,
@@ -82,9 +90,12 @@ BATCH_COLUMNS = (
     "run_id", "source_file", "start_offset", "end_offset", "first_step", "last_step",
     "lines", "rows", "skipped_lines", "seen_at", "inserted_at",
 )
-# Errors that stop the watcher with exit code 1. A ClickHouse error is never retried in place: a watcher that
-# keeps polling a dead server looks alive while nothing loads.
-STOP_ERRORS = (RuntimeError, urllib.error.URLError, ConnectionError, TimeoutError)
+# Errors that stop the watcher with exit code 1. By default a ClickHouse error is not retried in place: a watcher that
+# keeps polling a dead server looks alive while nothing loads. `--retry-for` retries an outage, with a time limit.
+STOP_ERRORS = (RuntimeError, urllib.error.URLError, ConnectionError, TimeoutError, http.client.HTTPException)
+# Seconds before each retry of an outage; the last one repeats. The first is not 0, so that a request that timed out
+# has time to finish on the server before the watcher asks what is stored.
+RETRY_WAITS_S = (5, 10, 20, 40, 60)
 
 
 class WatchError(RuntimeError):
@@ -198,6 +209,49 @@ def producer(rec: dict) -> str:
     if not isinstance(aid, str) or not aid.strip():
         raise WatchError(f"attempt_id {aid!r} is not an attempt ID")
     return aid
+
+
+def is_outage(exc: BaseException) -> bool:
+    """True when the same request may work later: ClickHouse did not answer, or answered with its own error (5xx)."""
+    if isinstance(exc, ClickHouseHTTPError):
+        return exc.code >= 500
+    return isinstance(exc, STOP_ERRORS) and not isinstance(exc, RuntimeError)  # RuntimeError: WatchError, a bad file
+
+
+class Retry:
+    """Repeats a call while ClickHouse is out, for at most `limit` seconds per outage (0: never). Each failure is
+    logged, so the log of a waiting watcher says that nothing loads."""
+
+    def __init__(
+        self,
+        limit: float = 0.0,
+        sleep: Callable[[float], None] = time.sleep,
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.limit, self._sleep, self._monotonic = limit, sleep, monotonic
+
+    def call(self, fn: Callable):
+        """`fn()`. Raises its error when that is not an outage, or when the outage has lasted `limit` seconds."""
+        since, tries = 0.0, 0
+        while True:
+            try:
+                result = fn()
+            except STOP_ERRORS as exc:
+                now = self._monotonic()
+                since = since if tries else now
+                left = self.limit - (now - since)
+                if left <= 0 or not is_outage(exc):
+                    raise
+                wait = min(RETRY_WAITS_S[min(tries, len(RETRY_WAITS_S) - 1)], left)
+                tries += 1
+                print(f"{utc_now()} ClickHouse outage, nothing is loading: {exc}; next try in {wait:g} s, "
+                      f"giving up in {left:.0f} s", file=sys.stderr, flush=True)
+                self._sleep(wait)
+            else:
+                if tries:
+                    print(f"{utc_now()} ClickHouse is back after {self._monotonic() - since:.0f} s",
+                          file=sys.stderr, flush=True)
+                return result
 
 
 class Watcher:
@@ -448,17 +502,29 @@ class Watcher:
         idle_exit: float | None = None,
         sleep: Callable[[float], None] = time.sleep,
         monotonic: Callable[[], float] = time.monotonic,
+        retry_for: float = 0.0,
     ) -> None:
-        """Poll until `idle_exit` seconds pass with no new complete line (forever if None). Errors propagate."""
+        """Poll until `idle_exit` seconds pass with no new complete line (forever if None). Errors propagate, a
+        ClickHouse outage only after `retry_for` seconds."""
+        retry = Retry(retry_for, sleep, monotonic)
         last_progress = monotonic()
         while True:
-            batch = self.poll_once()
+            batch = retry.call(self._poll_or_restart)
             if batch is not None:
                 last_progress = monotonic()
                 print(batch.describe(), flush=True)
             elif idle_exit is not None and monotonic() - last_progress >= idle_exit:
                 return
             sleep(poll)
+
+    def _poll_or_restart(self) -> Batch | None:
+        """`poll_once()`. After an error the next poll starts over (`start()`), as a restarted watcher does: the failed
+        request may have been stored, so the offset and the steps in memory can't be trusted."""
+        try:
+            return self.poll_once()
+        except STOP_ERRORS:
+            self.started = False
+            raise
 
     def summary(self) -> str:
         t = self.totals
@@ -486,10 +552,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--poll", type=float, default=2.0, help="seconds between reads (default: 2)")
     ap.add_argument("--idle-exit", type=float, default=None, metavar="SECONDS",
                     help="exit after this many seconds with no new complete line (default: run until stopped)")
+    ap.add_argument("--retry-for", type=float, default=0.0, metavar="SECONDS",
+                    help="when ClickHouse is down or answers with a server error, log it and keep trying for this many "
+                         "seconds before stopping (default: 0, stop at the first error)")
     ap.add_argument("--url", default=DEFAULT_CH_URL, help=f"ClickHouse HTTP URL (default: {DEFAULT_CH_URL})")
     args = ap.parse_args(argv)
     if args.poll <= 0:
         ap.error("--poll must be greater than 0")
+    if not 0 <= args.retry_for < float("inf"):
+        ap.error("--retry-for must be 0 or more seconds")
 
     try:
         lock = lock_source(Path(args.path))  # noqa: F841  (held until exit)
@@ -499,8 +570,8 @@ def main(argv: list[str] | None = None) -> int:
     watcher = Watcher(args.path, run_id=args.run_id, url=args.url)
     print(f"watching {watcher.source_file} every {args.poll:g} s", flush=True)
     try:
-        prepare_schema(args.url)
-        watcher.run(poll=args.poll, idle_exit=args.idle_exit)
+        Retry(args.retry_for).call(lambda: prepare_schema(args.url))
+        watcher.run(poll=args.poll, idle_exit=args.idle_exit, retry_for=args.retry_for)
     except KeyboardInterrupt:
         print("stopped", flush=True)
     except WatchError as exc:
