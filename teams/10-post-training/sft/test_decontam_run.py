@@ -797,6 +797,17 @@ def test_prompt_keys_are_written_before_the_clean_rows_are_deleted(tmp_path, toy
     assert "capital" not in keys_path.read_text(encoding="utf-8")                                     # no text
 
 
+@pytest.mark.parametrize("bad", [5, None, ""])
+def test_a_prompt_key_run_refuses_a_row_without_a_string_id_and_keeps_the_clean_rows(tmp_path, toy_set, bad):
+    """prompt_dedup.write_drop_ids refuses such a row; the key path must not turn 5 or None into the keys "5" and "None"."""
+    row = {"id": bad, "text": chat("What is the capital of Kerala?")}        # a row with no id field at all is refused earlier, by the run itself
+    src = tmp_path / "b.jsonl"
+    src.write_text(json.dumps({"id": "b/0", "text": chat("Hello there, friend.")}) + "\n" + json.dumps(row) + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="row 1 has no string id"):
+        run.run_set("b", [src], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, drop_clean=True, keep_prompt_keys=True)
+    assert (tmp_path / "out" / "b.clean.jsonl").exists()                  # the keys come first: nothing was deleted
+
+
 def test_prompt_keys_are_off_unless_asked_for(tmp_path, toy_set):
     src = write_rows(tmp_path / "n.jsonl", KEY_ROWS[:2])
     rec = run.run_set("n", [src], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, drop_clean=True)

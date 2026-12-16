@@ -221,7 +221,7 @@ def clean_rows(path, id_field, text_field):
         for line in src:
             if line.strip():
                 row = json.loads(line)
-                yield row[id_field], row.get(text_field)
+                yield row.get(id_field), row.get(text_field)
 
 
 def write_prompt_keys(clean_files, out_path, id_field, text_field):
@@ -236,8 +236,10 @@ def write_prompt_keys(clean_files, out_path, id_field, text_field):
     with open(out_path, "w", encoding="utf-8") as out:
         for path in clean_files:
             for row_id, text in clean_rows(path, id_field, text_field):
+                if not isinstance(row_id, str) or not row_id:       # the same refusal as prompt_dedup.write_drop_ids: an id of 5 or None must not become the key "5" or "None"
+                    raise SystemExit(f"{path}: row {n} has no string id ({id_field!r} is {row_id!r})")
                 prompt, reason = prompt_dedup.checked_prompt(text)
-                entry = {"id": str(row_id)}
+                entry = {"id": row_id}
                 if reason is None:
                     entry["key"] = f"{prompt_dedup.prompt_key(prompt):016x}"
                 else:
