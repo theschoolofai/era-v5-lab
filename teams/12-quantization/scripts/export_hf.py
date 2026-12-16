@@ -55,6 +55,8 @@ GraniteMoeSharedForCausalLM (or Ernie4_5_MoeForCausalLM) loaded from the export,
 the largest logit difference is below --verify-tol and the top-1 token is the same at every position.
 
 Publishes a new output folder atomically; an existing --out is refused (choose a new folder).
+After a hard kill, abandoned .<output-name>.export-* siblings may remain; confirm their writer
+has stopped before removing them.
 Writes config.json, generation_config.json, model.safetensors (--dtype, default bf16) and export_report.json. With
 --tokenizer it also copies tokenizer.json and writes tokenizer_config.json (--bos / --eos), so the folder loads with
 AutoTokenizer and vLLM. Needs torch, transformers and safetensors (the converter venv of quantize_eval.py has them,
@@ -711,6 +713,8 @@ def export(checkpoint: Path, out: Path, *args, **kwargs):
     A killed writer leaves only a hidden sibling staging folder; ordinary HF readers
     cannot see a partial generation at the requested destination. Retry uses a new
     staging folder. Callers must choose a new destination for another generation.
+    After a hard kill, inspect .<name>.export-* siblings and remove only abandoned
+    staging directories after confirming their writer is no longer running.
     """
     out = Path(out)
     if out.exists() or out.is_symlink():
@@ -719,7 +723,8 @@ def export(checkpoint: Path, out: Path, *args, **kwargs):
     stage = Path(tempfile.mkdtemp(prefix=f'.{out.name}.export-', dir=out.parent))
     try:
         report = _export(checkpoint, stage, *args, **kwargs)
-        # rename refuses an existing nonempty destination; never merge directory contents.
+        # Directory rename never merges contents. On POSIX, a concurrently created
+        # empty destination may be replaced; concurrent writers are out of scope.
         stage.rename(out)
         print(f'exported {report["parameters"]:,} parameters ({report["dtype"]}) to {out}', flush=True)
         return report
