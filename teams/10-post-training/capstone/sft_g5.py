@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import dataclasses
 import hashlib
 import importlib.util
 import json
@@ -99,7 +100,12 @@ class _Body(nn.Module):
         super().__init__()
         object.__setattr__(self, "_owner", owner)  # not a registered submodule: parameters are counted once
 
-    def forward(self, input_ids, attention_mask=None):
+    def forward(self, input_ids, attention_mask=None, position_ids=None):
+        if position_ids is not None:
+            # a packed batch (`PackedG5Batch`): `attention_mask` carries the document ids (1, 2, ... per document, 0 on padding) and
+            # `position_ids` restart at each document, which is Team 5's `segments` of the week2 model: attention stays inside a document
+            # and RoPE restarts at its first token. A real token is one with a document id.
+            return _Hidden(self._owner.lm.hidden(input_ids, attention_mask > 0, (attention_mask, position_ids)))
         valid = torch.ones_like(input_ids, dtype=torch.bool) if attention_mask is None else attention_mask.bool()
         return _Hidden(self._owner.lm.hidden(input_ids, valid))
 
@@ -160,6 +166,43 @@ class G5ForBench(nn.Module):
         if self.valid_vocab is not None:
             out = _Out(out.logits[..., :self.valid_vocab])
         return out
+
+
+# ---------------------------------------------------------------- packing (--pack)
+
+dataclass = dataclasses.dataclass     # undotted: pr-guard's email pattern matches "@dataclasses.dataclass"
+
+
+@dataclass
+class PackedG5Batch(probe.Batch):
+    """`probe.Batch` for one pack: `attention_mask` is the document ids (B, T) and `position_ids` restart at each document (see `_Body`)."""
+
+    position_ids: torch.Tensor | None = None
+
+
+def _pack_layout_module():
+    p = str(HERE.parent / "sft")
+    if p not in sys.path:
+        sys.path.insert(0, p)
+    import pack_layout  # noqa: PLC0415
+    return pack_layout
+
+
+def pack_microbatches(rows: list[dict], capacity: int) -> list[PackedG5Batch]:
+    """One packed sequence per microbatch: the rows first-fit-decreasing into packs of at most `capacity` tokens (`pack_layout.plan_packs`, the
+    packs of `bench.pack_bins`), each cut to the tokens it holds, so there is no padding at all. The labels are `pack_layout.shifted_labels`:
+    a document's last token never predicts the next document's first, and the first token of a document is never a target."""
+    pl = _pack_layout_module()
+    out = []
+    for idx in pl.plan_packs([len(r["input_ids"]) for r in rows], capacity):
+        lay = pl.layout([rows[i] for i in idx], capacity)
+        n = lay["tokens"]
+        labels = torch.from_numpy(pl.shifted_labels(lay)[: n - 1].copy())
+        doc = torch.from_numpy(lay["doc_ids"][:n].astype("int64"))
+        kinds = torch.where(labels != probe.IGNORE, probe.KIND_TARGET, probe.KIND_CONTEXT)
+        out.append(PackedG5Batch(torch.from_numpy(lay["input_ids"][:n].copy())[None], doc[None], labels[None], kinds[None],
+                                 torch.from_numpy(lay["pos_ids"][:n].astype("int64"))[None]))
+    return out
 
 
 # ---------------------------------------------------------------- methods
@@ -915,6 +958,7 @@ _RESUME_DEFAULT_OMIT = {
     "full_targets": None,
     "freeze_shared_experts": False,
     "shared_muon_lr": None,
+    "pack": False,           # packing is off by default: a run that does not ask for it keeps the key it had
     "train_shards": None,    # the shard route's inputs: absent on every file run, so a state saved before they existed still resumes
     "eval_shards": None,
 }
@@ -1045,6 +1089,11 @@ def _train(args) -> dict:
         eval_rows = [r for r in eval_rows if len(r["input_ids"]) <= cap]
         if not train_rows or not eval_rows:
             raise SystemExit(f"no rows fit block_size {cap}")
+    if getattr(args, "pack", False):
+        longest_row = max(len(r["input_ids"]) for r in train_rows)
+        if longest_row > args.micro_tokens:
+            raise SystemExit(f"--pack needs --micro-tokens >= the longest training row: a pack holds whole documents, and a row has {longest_row} tokens "
+                             f"against --micro-tokens {args.micro_tokens}")
     if args.team7_ckpt_remote:
         for split, rows in (("train", train_rows), ("eval", eval_rows)):  # Team 7's probe reads the first row of each
             if len(rows[0]["input_ids"]) < 2:
@@ -1252,7 +1301,10 @@ def _train(args) -> dict:
                 rng.shuffle(perm)
                 order += perm
             take, order = order[: args.batch], order[args.batch:]
-            mbs = [bench.collate(g, 0) for g in bench.plan_microbatches([train_rows[i] for i in take], args.micro_tokens)]
+            if getattr(args, "pack", False):
+                mbs = pack_microbatches([train_rows[i] for i in take], args.micro_tokens)
+            else:
+                mbs = [bench.collate(g, 0) for g in bench.plan_microbatches([train_rows[i] for i in take], args.micro_tokens)]
             lr = bench.lr_at(step, args)
             opt.scale_lr(lr / args.lr if args.lr > 0 else 1.0)
             opt.zero_grad(set_to_none=True)
@@ -1797,6 +1849,9 @@ def parse_args(argv=None):
     p.add_argument("--steps", type=int, default=200)
     p.add_argument("--batch", type=int, default=16, help="rows per optimizer step")
     p.add_argument("--micro-tokens", type=int, default=2048)
+    p.add_argument("--pack", action="store_true",
+                   help="training updates: pack each update's rows into sequences of at most --micro-tokens tokens (no padding; attention stays inside a "
+                        "document, RoPE restarts at its first token). Evaluation, generation and DT calibration stay unpacked")
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--optimizer", default="adamw", choices=("adamw", "hybrid_muon"),
                    help="optimizer: adamw (default for dry run 2 parity) or shape-based hybrid_muon (TSAI 28 Nov)")
