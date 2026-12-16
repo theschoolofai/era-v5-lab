@@ -24,10 +24,12 @@ them with a single-optimizer setup built only from ``hybrid_optim.Muon``:
   experts are trainable by default, the Study 37 preference setup and the
   opposite of the RLVR freeze-shared setup. Frozen weights are SHA-256 pinned in
   the routing report and can be rechecked with ``verify_freeze_invariants``.
-  ``run_pref_step`` is a single-step helper without checkpointing; the calling
-  trainer wires checkpoint ``state_dict`` / ``load_state_dict`` (including Muon
-  ``buf``) and ``optim_step_share`` reporting via the returned
-  ``HybridOptimizer``.
+  ``run_pref_step`` runs one optimization step, and ``train_preferences`` wraps
+  it in a resumable training loop with atomic checkpoint ``state_dict`` /
+  ``load_state_dict`` (preserving Muon ``buf`` and AdamW 1D states),
+  ``evaluate_preferences`` held-out scoring, freeze-invariant re-checks, and
+  ``HybridOptimizer.summary`` ``optim_step_share`` reporting (Muon rule items
+  2 and 3).
 
 Usage:
     python capstone/pref_optim.py --check-records <pairs.jsonl>
@@ -40,8 +42,10 @@ import importlib.util
 import inspect
 import json
 import math
+import random
 import re
 import sys
+import time
 import warnings
 from collections.abc import Mapping
 from pathlib import Path
@@ -674,6 +678,249 @@ def run_pref_step(model, optimizer, batch, *, objective: str = "simpo", beta: fl
         **{k: float(v) for k, v in metrics.items()},
     }
     return telemetry
+
+
+@torch.no_grad()
+def evaluate_preferences(model, records, *, batch_size: int = 8, pad_id: int = 0,
+                         max_seq_len: int | None = None,
+                         device=None, ref_c_sum=None, ref_r_sum=None,
+                         beta: float = 2.0, gamma: float = 0.5, dpo_beta: float = 0.1) -> dict:
+    """Evaluate pairwise preference accuracy and margins on ``preference-pair-v1`` records."""
+    rec_list = list(records)
+    if not rec_list:
+        raise ValueError("records must not be empty")
+    if int(batch_size) < 1:
+        raise ValueError(f"batch_size must be >= 1, got {batch_size!r}")
+    was_training = bool(getattr(model, "training", False))
+    if hasattr(model, "eval"):
+        model.eval()
+    try:
+        c_means, r_means, c_sums, r_sums = [], [], [], []
+        bs = int(batch_size)
+        for i in range(0, len(rec_list), bs):
+            batch = collate_preference_batch(rec_list[i:i + bs], pad_id=pad_id, max_seq_len=max_seq_len)
+            cs, cm, _, rs, rm, _ = batched_branch_logprobs(model, batch)
+            c_sums.append(cs.detach().cpu())
+            r_sums.append(rs.detach().cpu())
+            c_means.append(cm.detach().cpu())
+            r_means.append(rm.detach().cpu())
+        all_cm = torch.cat(c_means)
+        all_rm = torch.cat(r_means)
+        all_cs = torch.cat(c_sums)
+        all_rs = torch.cat(r_sums)
+        margin = all_cm - all_rm
+        out = {
+            "n_pairs": len(rec_list),
+            "pref_acc": float((margin > 0).to(torch.float32).mean()),
+            "margin_mean": float(margin.mean()),
+            "chosen_lp_mean": float(all_cm.mean()),
+            "rejected_lp_mean": float(all_rm.mean()),
+            "simpo_beta": float(beta),
+            "simpo_gamma": float(gamma),
+        }
+        if ref_c_sum is not None and ref_r_sum is not None:
+            rc = torch.as_tensor(ref_c_sum, dtype=torch.float32)
+            rr = torch.as_tensor(ref_r_sum, dtype=torch.float32)
+            dpo_m = float(dpo_beta) * ((all_cs.float() - rc) - (all_rs.float() - rr))
+            out["dpo_acc"] = float((dpo_m > 0).to(torch.float32).mean())
+            out["dpo_margin_mean"] = float(dpo_m.mean())
+        return out
+    finally:
+        if was_training and hasattr(model, "train"):
+            model.train()
+
+
+def save_pref_checkpoint(path, model, optimizer, *, step: int, routing_report: dict,
+                         extra: dict | None = None) -> Path:
+    """Atomically save model weights, HybridOptimizer state (including Muon buf), step, and freeze report."""
+    verify_freeze_invariants(model, routing_report)
+    dest = Path(path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema": "pref-ckpt-v1",
+        "step": int(step),
+        "model_state_dict": model.state_dict(),
+        "optimizer_state_dict": optimizer.state_dict(),
+        "routing_report": routing_report,
+        "extra": dict(extra or {}),
+    }
+    tmp = dest.with_name(f".{dest.name}.tmp")
+    torch.save(payload, tmp)
+    tmp.replace(dest)
+    return dest
+
+
+def load_pref_checkpoint(path, model, optimizer, *, map_location="cpu") -> dict:
+    """Restore model weights and HybridOptimizer state (including Muon buf) and check freeze invariants."""
+    payload = torch.load(Path(path), map_location=map_location, weights_only=False)
+    if payload.get("schema") != "pref-ckpt-v1":
+        raise ValueError(f"unexpected checkpoint schema: {payload.get('schema')!r}")
+    model.load_state_dict(payload["model_state_dict"])
+    optimizer.load_state_dict(payload["optimizer_state_dict"])
+    routing_report = payload["routing_report"]
+    verify_freeze_invariants(model, routing_report)
+    return {
+        "step": int(payload["step"]),
+        "routing_report": routing_report,
+        "extra": dict(payload.get("extra") or {}),
+    }
+
+
+def _batch_indices_for_step(n_items: int, batch_size: int, step: int, seed: int) -> list[int]:
+    """Deterministic per-step index sample so checkpoint resume sees identical batches as an uninterrupted run."""
+    rng = random.Random(int(seed) * 1_000_003 + int(step))
+    if batch_size <= n_items:
+        return rng.sample(range(n_items), batch_size)
+    return [rng.randrange(n_items) for _ in range(batch_size)]
+
+
+def train_preferences(
+    model,
+    train_records,
+    *,
+    steps: int,
+    batch_size: int = 4,
+    eval_records=None,
+    objective: str = "simpo",
+    muon_lr: float = 1e-4,
+    adamw_lr: float | None = None,
+    momentum: float = 0.95,
+    nesterov: bool = True,
+    ns_steps: int = 5,
+    weight_decay: float = 0.0,
+    adamw_wd: float = 0.0,
+    freeze_shared: bool = False,
+    freeze_routed: bool = True,
+    beta: float | None = None,
+    gamma: float = 0.5,
+    nll_alpha: float = 0.0,
+    cfa_cache=None,
+    cfa_lambda: float = 0.0,
+    clip_grad_norm: float | None = 1.0,
+    pad_id: int = 0,
+    max_seq_len: int | None = None,
+    device=None,
+    seed: int = 0,
+    checkpoint_dir=None,
+    save_every: int = 0,
+    resume_from=None,
+) -> dict:
+    """Resumable Stage 2 preference training loop using Hybrid Muon with checkpointing and optim_step_share."""
+    tr = list(train_records)
+    if not tr:
+        raise ValueError("train_records must not be empty")
+    if int(steps) < 1:
+        raise ValueError(f"steps must be >= 1, got {steps!r}")
+    if int(batch_size) < 1:
+        raise ValueError(f"batch_size must be >= 1, got {batch_size!r}")
+    if int(save_every) < 0:
+        raise ValueError(f"save_every must be >= 0, got {save_every!r}")
+
+    optimizer, routing_report = build_muon_pref_optimizer(
+        model,
+        muon_lr=muon_lr,
+        adamw_lr=adamw_lr,
+        momentum=momentum,
+        nesterov=nesterov,
+        ns_steps=ns_steps,
+        weight_decay=weight_decay,
+        adamw_wd=adamw_wd,
+        freeze_shared=freeze_shared,
+        freeze_routed=freeze_routed,
+    )
+
+    ref_train_c = ref_train_r = None
+    ref_eval_c = ref_eval_r = None
+    if objective != "simpo":
+        ref_train_c, ref_train_r = cache_reference_logprobs(
+            model, tr, batch_size=batch_size, pad_id=pad_id, max_seq_len=max_seq_len, device=device
+        )
+        if eval_records:
+            ref_eval_c, ref_eval_r = cache_reference_logprobs(
+                model, eval_records, batch_size=batch_size, pad_id=pad_id, max_seq_len=max_seq_len, device=device
+            )
+
+    start_step = 0
+    prior_train_s = 0.0
+    if resume_from is not None:
+        resumed = load_pref_checkpoint(resume_from, model, optimizer, map_location="cpu" if device is None else device)
+        start_step = int(resumed["step"])
+        routing_report = resumed["routing_report"]
+        prior_train_s = float(resumed["extra"].get("train_seconds", 0.0))
+
+    eval_before = (
+        evaluate_preferences(model, eval_records, batch_size=batch_size, pad_id=pad_id, max_seq_len=max_seq_len,
+                             device=device, ref_c_sum=ref_eval_c, ref_r_sum=ref_eval_r)
+        if eval_records else None
+    )
+
+    history: list[dict] = []
+    ckpt_dir = Path(checkpoint_dir) if checkpoint_dir is not None else None
+    last_ckpt: str | None = None
+    t_loop0 = time.perf_counter()
+
+    for step in range(start_step + 1, int(steps) + 1):
+        idxs = _batch_indices_for_step(len(tr), int(batch_size), step, seed)
+        batch = collate_preference_batch([tr[i] for i in idxs], pad_id=pad_id, max_seq_len=max_seq_len)
+        rc = ref_train_c[idxs].to(device) if ref_train_c is not None and device is not None else (ref_train_c[idxs] if ref_train_c is not None else None)
+        rr = ref_train_r[idxs].to(device) if ref_train_r is not None and device is not None else (ref_train_r[idxs] if ref_train_r is not None else None)
+        tele = run_pref_step(
+            model,
+            optimizer,
+            batch,
+            objective=objective,
+            beta=beta,
+            gamma=gamma,
+            nll_alpha=nll_alpha,
+            ref_c_sum=rc,
+            ref_r_sum=rr,
+            cfa_batch=cfa_cache,
+            cfa_lambda=cfa_lambda,
+            clip_grad_norm=clip_grad_norm,
+        )
+        tele["step"] = step
+        history.append(tele)
+        if ckpt_dir is not None and int(save_every) > 0 and step % int(save_every) == 0:
+            elapsed = prior_train_s + (time.perf_counter() - t_loop0)
+            saved = save_pref_checkpoint(
+                ckpt_dir / f"step_{step:06d}.pt",
+                model,
+                optimizer,
+                step=step,
+                routing_report=routing_report,
+                extra={"train_seconds": elapsed, "objective": objective},
+            )
+            last_ckpt = str(saved)
+
+    total_train_s = prior_train_s + (time.perf_counter() - t_loop0)
+    verify_freeze_invariants(model, routing_report)
+    if ckpt_dir is not None and last_ckpt != str(ckpt_dir / f"step_{int(steps):06d}.pt"):
+        saved = save_pref_checkpoint(
+            ckpt_dir / f"step_{int(steps):06d}.pt",
+            model,
+            optimizer,
+            step=int(steps),
+            routing_report=routing_report,
+            extra={"train_seconds": total_train_s, "objective": objective},
+        )
+        last_ckpt = str(saved)
+
+    eval_after = (
+        evaluate_preferences(model, eval_records, batch_size=batch_size, pad_id=pad_id, max_seq_len=max_seq_len,
+                             device=device, ref_c_sum=ref_eval_c, ref_r_sum=ref_eval_r)
+        if eval_records else None
+    )
+    return {
+        "steps_completed": int(steps),
+        "resumed_from_step": start_step,
+        "objective": objective,
+        "routing_report": routing_report,
+        "optimizer_summary": optimizer.summary(total_train_s),
+        "eval_before": eval_before,
+        "eval_after": eval_after,
+        "last_checkpoint": last_ckpt,
+        "history": history,
+    }
 
 
 def _check_records(path) -> dict:

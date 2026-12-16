@@ -452,6 +452,65 @@ def test_run_pref_step_simpo_decreases_on_separable_toy():
     assert po.verify_freeze_invariants(model, report) is True
 
 
+def test_train_preferences_logs_optim_step_share_and_evaluates_heldout(tmp_path):
+    model = make_model(seed=31)
+    records = [make_record(f"p{i}", [5 + i], [10, 11, STOP], [20, 21, STOP]) for i in range(8)]
+    eval_recs = records[:4]
+    res = po.train_preferences(
+        model,
+        records,
+        eval_records=eval_recs,
+        steps=4,
+        batch_size=4,
+        objective="simpo",
+        muon_lr=0.01,
+        checkpoint_dir=tmp_path / "ckpts",
+        save_every=2,
+        seed=7,
+    )
+    assert res["steps_completed"] == 4 and len(res["history"]) == 4
+    summary = res["optimizer_summary"]
+    assert summary["optim_steps"] == 4
+    assert 0.0 <= summary["optim_step_share"] <= 1.0
+    assert summary["optim_seconds"] >= 0.0 and summary["train_seconds"] > 0.0
+    assert res["eval_before"]["n_pairs"] == 4 and res["eval_after"]["n_pairs"] == 4
+    assert res["eval_after"]["margin_mean"] > res["eval_before"]["margin_mean"]
+    assert (tmp_path / "ckpts" / "step_000002.pt").is_file()
+    assert (tmp_path / "ckpts" / "step_000004.pt").is_file()
+    json.dumps(res)
+
+
+def test_train_preferences_checkpoint_resume_matches_uninterrupted_run(tmp_path):
+    records = [make_record(f"r{i}", [5 + i], [10, 11, STOP], [20, 21, STOP]) for i in range(8)]
+    # 1. Uninterrupted 4-step reference run
+    m_full = make_model(seed=42)
+    res_full = po.train_preferences(
+        m_full, records, steps=4, batch_size=4, objective="simpo", muon_lr=0.005, seed=11,
+    )
+    # 2. Split 2 + 2 run with atomic checkpoint save/resume (including Muon buf + AdamW 1D state)
+    m_part = make_model(seed=42)
+    res_p1 = po.train_preferences(
+        m_part, records, steps=2, batch_size=4, objective="simpo", muon_lr=0.005,
+        checkpoint_dir=tmp_path / "resume_ckpts", save_every=2, seed=11,
+    )
+    ckpt_2 = Path(res_p1["last_checkpoint"])
+    assert ckpt_2.name == "step_000002.pt"
+
+    m_resumed = make_model(seed=999)  # intentionally different initial weights before load
+    res_p2 = po.train_preferences(
+        m_resumed, records, steps=4, batch_size=4, objective="simpo", muon_lr=0.005,
+        resume_from=ckpt_2, seed=11,
+    )
+    assert res_p2["resumed_from_step"] == 2
+    assert res_p2["optimizer_summary"]["optim_steps"] == 4
+    assert len(res_p2["history"]) == 2
+    assert res_p2["history"][-1]["loss"] == pytest.approx(res_full["history"][-1]["loss"], abs=1e-6)
+    for (n1, p1), (n2, p2) in zip(m_full.named_parameters(), m_resumed.named_parameters(), strict=True):
+        assert n1 == n2
+        torch.testing.assert_close(p2.detach(), p1.detach(), rtol=0.0, atol=1e-6)
+    assert po.verify_freeze_invariants(m_resumed, res_p2["routing_report"]) is True
+
+
 def test_end_to_end_roundtrip_and_cli(tmp_path):
     records = sample_records()[:2]
     path = tmp_path / "pairs.jsonl"
