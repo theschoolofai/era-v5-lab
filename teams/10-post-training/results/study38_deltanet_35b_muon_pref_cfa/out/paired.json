@@ -1,0 +1,214 @@
+{
+  "pref_vs_base": {
+    "Muon_SimPO_1e4_WithShared_36B": {
+      "diff": 0.09375,
+      "ci_lo": 0.0078125,
+      "ci_hi": 0.1796875,
+      "gained": 21,
+      "lost": 9,
+      "n": 128
+    },
+    "Muon_SimPO_1e4_FreezeShared_36B": {
+      "diff": 0.0703125,
+      "ci_lo": 0.015625,
+      "ci_hi": 0.1328125,
+      "gained": 12,
+      "lost": 3,
+      "n": 128
+    },
+    "Muon_SimPO_1e4_WithShared_HiddenCFA_36B": {
+      "diff": 0.09375,
+      "ci_lo": 0.0078125,
+      "ci_hi": 0.1796875,
+      "gained": 21,
+      "lost": 9,
+      "n": 128
+    },
+    "Muon_DPO_1e4_FreezeShared_36B": {
+      "diff": 0.0234375,
+      "ci_lo": -0.015625,
+      "ci_hi": 0.0625,
+      "gained": 5,
+      "lost": 2,
+      "n": 128
+    }
+  },
+  "code_vs_base": {
+    "Muon_SimPO_1e4_WithShared_36B": {
+      "diff": -0.01171875,
+      "ci_lo": -0.03125,
+      "ci_hi": 0.0078125,
+      "gained": 2,
+      "lost": 5,
+      "n": 64
+    },
+    "Muon_SimPO_1e4_FreezeShared_36B": {
+      "diff": -0.0078125,
+      "ci_lo": -0.04296875,
+      "ci_hi": 0.02734375,
+      "gained": 6,
+      "lost": 7,
+      "n": 64
+    },
+    "Muon_SimPO_1e4_WithShared_HiddenCFA_36B": {
+      "diff": 0.01171875,
+      "ci_lo": -0.0234375,
+      "ci_hi": 0.05078125,
+      "gained": 7,
+      "lost": 5,
+      "n": 64
+    },
+    "Muon_DPO_1e4_FreezeShared_36B": {
+      "diff": -0.00390625,
+      "ci_lo": -0.0390625,
+      "ci_hi": 0.03125,
+      "gained": 5,
+      "lost": 5,
+      "n": 64
+    }
+  },
+  "forgetting_vs_base": {
+    "Muon_SimPO_1e4_WithShared_36B": {
+      "base_solved_ge3": 30,
+      "arm_solved_ge3": 29,
+      "gained_problems": 2,
+      "lost_problems": 5,
+      "hard_gained_ge2": 0,
+      "hard_forgot_ge2": 0
+    },
+    "Muon_SimPO_1e4_FreezeShared_36B": {
+      "base_solved_ge3": 30,
+      "arm_solved_ge3": 29,
+      "gained_problems": 6,
+      "lost_problems": 7,
+      "hard_gained_ge2": 0,
+      "hard_forgot_ge2": 2
+    },
+    "Muon_SimPO_1e4_WithShared_HiddenCFA_36B": {
+      "base_solved_ge3": 30,
+      "arm_solved_ge3": 31,
+      "gained_problems": 7,
+      "lost_problems": 5,
+      "hard_gained_ge2": 2,
+      "hard_forgot_ge2": 1
+    },
+    "Muon_DPO_1e4_FreezeShared_36B": {
+      "base_solved_ge3": 30,
+      "arm_solved_ge3": 30,
+      "gained_problems": 5,
+      "lost_problems": 5,
+      "hard_gained_ge2": 1,
+      "hard_forgot_ge2": 1
+    }
+  },
+  "pairwise": {
+    "Muon_SimPO_1e4_WithShared_36B__vs__Muon_SimPO_1e4_FreezeShared_36B": {
+      "pref": {
+        "diff": 0.0234375,
+        "ci_lo": -0.03125,
+        "ci_hi": 0.0859375,
+        "gained": 9,
+        "lost": 6,
+        "n": 128
+      },
+      "code": {
+        "diff": -0.00390625,
+        "ci_lo": -0.0390625,
+        "ci_hi": 0.03125,
+        "gained": 6,
+        "lost": 6,
+        "n": 64
+      }
+    },
+    "Muon_SimPO_1e4_WithShared_36B__vs__Muon_SimPO_1e4_WithShared_HiddenCFA_36B": {
+      "pref": {
+        "diff": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.0,
+        "gained": 0,
+        "lost": 0,
+        "n": 128
+      },
+      "code": {
+        "diff": -0.0234375,
+        "ci_lo": -0.05859375,
+        "ci_hi": 0.00390625,
+        "gained": 3,
+        "lost": 6,
+        "n": 64
+      }
+    },
+    "Muon_SimPO_1e4_WithShared_36B__vs__Muon_DPO_1e4_FreezeShared_36B": {
+      "pref": {
+        "diff": 0.0703125,
+        "ci_lo": 0.0,
+        "ci_hi": 0.140625,
+        "gained": 16,
+        "lost": 7,
+        "n": 128
+      },
+      "code": {
+        "diff": -0.0078125,
+        "ci_lo": -0.0390625,
+        "ci_hi": 0.02734375,
+        "gained": 3,
+        "lost": 6,
+        "n": 64
+      }
+    },
+    "Muon_SimPO_1e4_FreezeShared_36B__vs__Muon_SimPO_1e4_WithShared_HiddenCFA_36B": {
+      "pref": {
+        "diff": -0.0234375,
+        "ci_lo": -0.0859375,
+        "ci_hi": 0.03125,
+        "gained": 6,
+        "lost": 9,
+        "n": 128
+      },
+      "code": {
+        "diff": -0.01953125,
+        "ci_lo": -0.0625,
+        "ci_hi": 0.01953125,
+        "gained": 4,
+        "lost": 6,
+        "n": 64
+      }
+    },
+    "Muon_SimPO_1e4_FreezeShared_36B__vs__Muon_DPO_1e4_FreezeShared_36B": {
+      "pref": {
+        "diff": 0.046875,
+        "ci_lo": 0.0078125,
+        "ci_hi": 0.09375,
+        "gained": 7,
+        "lost": 1,
+        "n": 128
+      },
+      "code": {
+        "diff": -0.00390625,
+        "ci_lo": -0.0390625,
+        "ci_hi": 0.03515625,
+        "gained": 6,
+        "lost": 7,
+        "n": 64
+      }
+    },
+    "Muon_SimPO_1e4_WithShared_HiddenCFA_36B__vs__Muon_DPO_1e4_FreezeShared_36B": {
+      "pref": {
+        "diff": 0.0703125,
+        "ci_lo": 0.0,
+        "ci_hi": 0.140625,
+        "gained": 16,
+        "lost": 7,
+        "n": 128
+      },
+      "code": {
+        "diff": 0.015625,
+        "ci_lo": -0.015625,
+        "ci_hi": 0.046875,
+        "gained": 5,
+        "lost": 2,
+        "n": 64
+      }
+    }
+  }
+}
