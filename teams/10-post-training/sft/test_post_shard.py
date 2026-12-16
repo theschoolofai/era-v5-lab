@@ -82,7 +82,7 @@ def test_documents_that_cannot_be_written_are_left_out_with_a_reason_and_counted
     bad(broken)
     docs = [doc(0), broken, doc(2)]
     m = write(tmp_path, docs)
-    assert m["left_out"] == [{"id": "s/1", "reason": reason}] and m["documents"] == 2 and m["records_in"] == 3
+    assert m["left_out"] == [{"id": "s/1", "index": 1, "reason": reason}] and m["documents"] == 2 and m["records_in"] == 3
     assert ps.check_shard(tmp_path, "t-000000", docs)["left_out"] == 1
 
 
@@ -100,9 +100,9 @@ def test_roles_have_their_own_target_rules(tmp_path):
     with pytest.raises(ps.ShardError, match="no document"):
         write(tmp_path / "b", [prompt], role="sft")                                             # zero targets: left out, nothing left to write
     m = write(tmp_path / "c", [prompt, doc(1)], role="rl_prompt")
-    assert m["left_out"] == [{"id": "s/1", "reason": "prompt_has_targets"}]
+    assert m["left_out"] == [{"id": "s/1", "index": 1, "reason": "prompt_has_targets"}]
     m = write(tmp_path / "d", [prompt, doc(1)], role="dpo_chosen")
-    assert m["left_out"] == [{"id": "s/0", "reason": "zero_targets"}] and m["documents"] == 1
+    assert m["left_out"] == [{"id": "s/0", "index": 0, "reason": "zero_targets"}] and m["documents"] == 1
     with pytest.raises(ps.ShardError, match="role"):
         write(tmp_path / "e", [doc(0)], role="chosen")
 
@@ -113,7 +113,7 @@ def test_a_full_shard_leaves_the_rest_for_the_next_one(tmp_path):
     m = write(tmp_path, docs, max_tokens=2 * n)
     assert m["documents"] == 2 and [x["reason"] for x in m["left_out"]] == ["does_not_fit"] * 2
     big = write(tmp_path / "x", [doc(0), doc(1, 30, 30)], max_tokens=n)
-    assert big["left_out"] == [{"id": "s/1", "reason": "too_long_for_a_shard"}]
+    assert big["left_out"] == [{"id": "s/1", "index": 1, "reason": "too_long_for_a_shard"}]
 
 
 def test_a_crash_before_the_manifest_leaves_no_shard(tmp_path, monkeypatch):
@@ -321,3 +321,57 @@ def test_the_bench_loss_from_the_shards_equals_the_loss_from_the_records(tmp_pat
     # negative control: a reader that lost the mask (every bit 1) trains on the prompt too, and the count and the loss move
     all_ones, n_ones = total([dict(r, loss_mask=[1] * len(r["input_ids"])) for r in rows])
     assert n_ones > n_shards and not torch.allclose(all_ones, from_shards, rtol=1e-3)
+
+
+def test_a_duplicate_id_leaves_out_the_later_copy_and_the_kept_one_passes_its_own_parity_check(tmp_path):
+    docs = [doc(0), doc(0), doc(1)]
+    m = write(tmp_path, docs)                                   # write_shard re-reads the shard itself: it would raise here if the kept copy were dropped
+    assert m["left_out"] == [{"id": "s/0", "index": 1, "reason": "duplicate_id"}] and m["documents"] == 2
+    assert ps.check_shard(tmp_path, "t-000000", docs) == {"documents": 2, "tokens": m["token_count"], "trained_tokens": m["trained_tokens"], "left_out": 1}
+    assert ps.open_shard(tmp_path, "t-000000").doc(0)[0].tolist()[:2] == docs[0]["input_ids"][:2]       # the FIRST s/0 is the one kept
+
+
+def test_a_document_whose_only_target_is_its_first_token_is_left_out_as_zero_targets(tmp_path):
+    only_first = doc(1)
+    only_first["loss_mask"] = [1] + [0] * (len(only_first["loss_mask"]) - 1)
+    m = write(tmp_path, [doc(0), only_first], role="sft")
+    assert m["left_out"] == [{"id": "s/1", "index": 1, "reason": "zero_targets"}] and m["documents"] == 1 and m["trained_tokens"] > 0
+    with pytest.raises(ps.ShardError, match="no document"):
+        write(tmp_path / "b", [only_first], role="sft")        # it used to be written with 0 trained tokens, for the trainer to refuse later
+    m = write(tmp_path / "d", [doc(0), only_first], role="dpo_rejected")
+    assert [x["reason"] for x in m["left_out"]] == ["zero_targets"]
+    quiet = doc(2)
+    quiet["loss_mask"] = [0] * len(quiet["loss_mask"])
+    m = write(tmp_path / "e", [quiet, only_first], role="rl_prompt")
+    assert m["documents"] == 1 and m["left_out"] == [{"id": "s/1", "index": 1, "reason": "prompt_has_targets"}]   # a prompt with any bit set, including the first, is still refused
+
+
+def test_write_shard_always_runs_the_parity_check_and_removes_a_shard_that_fails_it(tmp_path, monkeypatch):
+    calls = []
+    real = ps.check_shard
+    monkeypatch.setattr(ps, "check_shard", lambda *a, **k: calls.append(k) or real(*a, **k))
+    write(tmp_path / "ok", [doc(0), doc(1)])
+    assert len(calls) == 1 and calls[0]["expect_vocab_size"] == 100 and calls[0]["expect_tokenizer_sha256"] == PINS["tokenizer_sha256"]
+
+    def fail(*a, **k):
+        raise ps.ShardError("parity broke")
+    monkeypatch.setattr(ps, "check_shard", fail)
+    with pytest.raises(ps.ShardError, match="parity broke"):
+        write(tmp_path / "bad", [doc(0), doc(1)])
+    assert sorted(x.name for x in (tmp_path / "bad").iterdir()) == []             # nothing of the failed shard is left
+
+
+def test_check_shard_refuses_left_out_entries_without_a_usable_source_index(tmp_path):
+    docs = [doc(0), doc(0)]
+    write(tmp_path, docs)
+    mpath = tmp_path / "t-000000.json"
+    good = json.loads(mpath.read_text(encoding="utf-8"))
+    for entry, match in (({"id": "s/0", "reason": "duplicate_id"}, "no source row index"),
+                         ({"id": "s/0", "index": 7, "reason": "duplicate_id"}, "repeated or outside")):
+        bad = dict(good, left_out=[entry])
+        mpath.write_text(json.dumps(bad), encoding="utf-8")
+        with pytest.raises(ps.ShardError, match=match):
+            ps.check_shard(tmp_path, "t-000000", docs)
+    mpath.write_text(json.dumps(dict(good, left_out=good["left_out"] * 2)), encoding="utf-8")
+    with pytest.raises(ps.ShardError):
+        ps.check_shard(tmp_path, "t-000000", docs)

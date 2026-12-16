@@ -106,12 +106,12 @@ def check_document(doc: dict, role: str, vocab_size: int, allowed_special: set[i
         return "disallowed_special_id"
     if any(x == eos_id for x in body):
         return "eos_inside"
-    targets = sum(mask)
+    targets = sum(mask[1:])                         # the writer clears bit 0 (nothing precedes the first token), so a target at token 0 is not one
     if role == "sft" and targets == 0:
         return "zero_targets"                       # the SFT readers refuse such a record
     if role in ("dpo_chosen", "dpo_rejected") and targets == 0:
         return "zero_targets"
-    if role == "rl_prompt" and targets != 0:
+    if role == "rl_prompt" and sum(mask) != 0:
         return "prompt_has_targets"                 # nothing of a prompt is trained
     return None
 
@@ -120,7 +120,7 @@ def write_shard(out_dir, shard_id: str, docs: Sequence[dict], *, role: str, toke
                 allowed_special_ids: Sequence[int], special_ids: Sequence[int], dictionary_sha256: str | None = None,
                 encoder_sha256: str | None = None, record_schema: str = "sft-record-v1", max_tokens: int = 1 << 26) -> dict:
     """Write one shard. Returns the manifest. Documents that cannot be written are listed with a reason (`left_out`), never dropped silently:
-    `records_in == documents + len(left_out)` is checked before anything is renamed into place. `special_ids` is every special id of the dictionary; the ones not in `allowed_special_ids` may not occur in a document. A document gets one terminal EOS (the
+    `records_in == documents + len(left_out)` is checked before anything is renamed into place, and the finished shard is re-read and compared with the source rows (`check_shard`) before this returns; a shard that fails is removed. Each `left_out` entry carries the source row's `index`. `special_ids` is every special id of the dictionary; the ones not in `allowed_special_ids` may not occur in a document. A document gets one terminal EOS (the
     record's own when its last id is the EOS, else appended with mask 0); the first token of every document has mask bit 0."""
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -133,7 +133,7 @@ def write_shard(out_dir, shard_id: str, docs: Sequence[dict], *, role: str, toke
     kept: list[dict] = []
     left_out: list[dict] = []
     total = 0
-    for doc in docs:
+    for index, doc in enumerate(docs):
         doc_id = doc.get("id")
         reason = None
         if not isinstance(doc_id, str) or not doc_id:
@@ -149,7 +149,7 @@ def write_shard(out_dir, shard_id: str, docs: Sequence[dict], *, role: str, toke
             elif total + n > max_tokens:
                 reason = "does_not_fit"            # the caller starts the next shard with it
         if reason is not None:
-            left_out.append({"id": doc_id if isinstance(doc_id, str) else None, "reason": reason})
+            left_out.append({"id": doc_id if isinstance(doc_id, str) else None, "index": index, "reason": reason})
             continue
         seen.add(doc_id)
         ids = list(doc["input_ids"])
@@ -204,6 +204,13 @@ def write_shard(out_dir, shard_id: str, docs: Sequence[dict], *, role: str, toke
         "docs_sha256": sha256_file(out_dir / f"{shard_id}.docs.parquet"),
     }
     _write_atomic(out_dir / f"{shard_id}.json", (json.dumps(manifest, indent=1, sort_keys=True) + "\n").encode("utf-8"))
+    try:                                            # spec section 6.5: the parity re-read is always on; a shard that fails it is not left behind
+        check_shard(out_dir, shard_id, docs, expect_tokenizer_sha256=tokenizer_sha256, expect_dictionary_sha256=dictionary_sha256,
+                    expect_vocab_size=vocab_size)
+    except Exception:
+        for suffix in (".json", ".bin", ".mask", ".idx.npy", ".docs.parquet"):
+            (out_dir / f"{shard_id}{suffix}").unlink(missing_ok=True)
+        raise
     return manifest
 
 
@@ -319,8 +326,12 @@ def check_shard(out_dir, shard_id: str, docs: Sequence[dict], **pins) -> dict:
     manifest lists as left out. Raises ShardError on the first difference. Returns counts."""
     shard = open_shard(out_dir, shard_id, **pins)
     m = shard.manifest
-    out_ids = {x["id"] for x in m["left_out"] if x["id"] is not None}
-    expected = [d for d in docs if d.get("id") not in out_ids]
+    if any(not isinstance(x.get("index"), int) for x in m["left_out"]):
+        raise ShardError("a left-out entry has no source row index")
+    out_rows = {x["index"] for x in m["left_out"]}          # by position: a duplicate id leaves out the later copy only, never the kept first one
+    if len(out_rows) != len(m["left_out"]) or any(not 0 <= i < len(docs) for i in out_rows):
+        raise ShardError("the left-out source row indices are repeated or outside the source rows")
+    expected = [d for i, d in enumerate(docs) if i not in out_rows]
     if len(expected) != len(shard):
         raise ShardError(f"{len(expected)} source rows are not left out but the shard holds {len(shard)} documents")
     eos = m["eos_id"]
