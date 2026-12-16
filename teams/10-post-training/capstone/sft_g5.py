@@ -762,6 +762,8 @@ def read_shard_rows(folder: Path, split: str, native) -> tuple[list[dict], list[
                 raise SystemExit(f"{folder}: document {r['id']} is of role {r['role']!r}; SFT trains on the `sft` role only")
             if r["n_trained"] == 0:
                 raise SystemExit(f"{folder}: document {r['id']} has no supervised target")
+            if not r.get("content_sha256"):      # the training/evaluation overlap check reads it: a document without one would skip the check
+                raise SystemExit(f"{folder}: document {r['id']} has no content_sha256, so it cannot be checked against the other split")
             if r["id"] in seen:
                 raise SystemExit(f"{folder}: document id {r['id']!r} appears twice")
             seen.add(r["id"])
