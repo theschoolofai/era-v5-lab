@@ -1835,7 +1835,7 @@
   "delta_spectral_norm_definition": "FP64 mean and max of sigma_1 across the active trainable MLP deltas",
   "sphere_drift_gate": "FP64 max relative Frobenius norm drift <= 1e-4 for MuonH arms",
   "study": "study41_hiddencfa_compass_2seed_dr2",
-  "hardware": "NVIDIA H100 80GB HBM3",
+  "hardware": "one cloud GPU",
   "base_heldout": {
     "heldout_sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb",
     "heldout_sources_sha256": "95585a25bdccb077130432d49b6427c5ff5f756d5b43b9c7033803326f65e0d6",
