@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import codecs
 import hashlib
 import http.client
 import io
@@ -527,14 +528,37 @@ def sharegpt_think(row: dict) -> list[dict]:
     return messages
 
 
+_OCR2_LOOKUP = None   # (path, ocr2_questions module, loaded Questions)
+
+
+def _ocr2_lookup():
+    """The question lookup built by ocr2_questions.py, named by $G10_OCR2_QUESTIONS; None when the variable is not set."""
+    global _OCR2_LOOKUP
+    path = os.environ.get("G10_OCR2_QUESTIONS")
+    if not path:
+        return None
+    if _OCR2_LOOKUP is None or _OCR2_LOOKUP[0] != path:
+        module = _load("g10_ocr2_questions", Path(__file__).resolve().parent / "ocr2_questions.py")
+        _OCR2_LOOKUP = (path, module, module.Questions.load(path))
+    return _OCR2_LOOKUP
+
+
 def opencodereasoning_2(row: dict) -> list[dict]:
-    # Most questions are withheld upstream and stored as "-"; without the question there is no prompt.
-    if row["question"].strip() in ("", "-"):
-        raise Skip("question is withheld upstream (stored as '-')")
+    # The Hub copy stores every question as "-". With the lookup the question is rejoined from its source set and the row is refused when
+    # its platform or difficulty differs from the source row (see ocr2_questions.py); without it there is no prompt.
+    question = row["question"]
+    if question.strip() in ("", "-"):
+        lookup = _ocr2_lookup()
+        if lookup is None:
+            raise Skip("question is withheld upstream (stored as '-')")
+        try:
+            question = lookup[2].question_for(row)
+        except lookup[1].Mismatch as exc:
+            raise Skip(f"question rejoin refused: {exc}") from None
     hit = _THINK.fullmatch(row["r1_generation"])
     if not hit:
         raise Skip("generation does not start with one <think>...</think> block")
-    return [{"role": "user", "content": row["question"]},
+    return [{"role": "user", "content": question},
             {"role": "assistant", "think": hit[1].strip(), "content": hit[2]}]
 
 
@@ -1105,6 +1129,295 @@ def swe_zero_12m_ok(row: dict) -> bool:
 
 
 
+# --- chat, reasoning and agent sources, batch B (16 Dec 2026) -------------------------------------------------------------------------------
+_CHAT_ROLE = {"human": "user", "user": "user", "gpt": "assistant", "assistant": "assistant", "ai": "assistant", "system": "system", "tool": "tool", "function": "tool"}
+_MARKER_TAGS = ("<think>", "</think>", "<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>")
+
+
+def bracket_markers(text: str) -> str:
+    """Plain-text chat tags in content are written with square brackets: the chat format refuses a literal <think> or <tool_call> (prepare_row)."""
+    for tag in _MARKER_TAGS:
+        if tag in text:
+            text = text.replace(tag, "[" + tag.strip("<>") + "]")
+    return text
+
+
+def reasoning_turn(text: str, require_think: bool, allow_empty_think: bool = False) -> dict:
+    """One assistant turn whose reasoning is a leading <think>...</think> block. An unclosed block is refused (cut-off reasoning). An empty block
+    is refused when reasoning is required, unless `allow_empty_think` (a reply that needs no reasoning, such as a safety refusal): the reply is then kept without a think field."""
+    hit = _THINK.fullmatch(text)
+    if hit and hit[1].strip():
+        return {"role": "assistant", "think": bracket_markers(hit[1].strip()), "content": bracket_markers(hit[2].strip())}
+    if "<think>" in text and "</think>" not in text:
+        raise Skip("reasoning is not closed (no </think>)")
+    if hit and allow_empty_think and hit[2].strip():
+        return {"role": "assistant", "content": bracket_markers(hit[2].strip())}
+    if require_think:
+        raise Skip("empty <think> block" if hit else "assistant turn has no <think> block")
+    return {"role": "assistant", "content": bracket_markers(text)}
+
+
+def role_turns(raw, role_key: str = "from", value_key: str = "value", think: bool = False, require_think: bool = False) -> list[dict]:
+    """A list of role/text turns as chat messages: roles mapped, plain tags bracketed, empty system turns dropped. An empty user or assistant turn is
+    refused (a withheld prompt or a cut-off row). With `think`, an assistant turn's leading <think> block becomes its think field."""
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise Skip("fewer than two turns")
+    out = []
+    for t in raw:
+        role = _CHAT_ROLE.get(t.get(role_key))
+        if role is None:
+            raise Skip(f"role {t.get(role_key)!r}")
+        text = _text(t.get(value_key))
+        if role == "system" and not text.strip():
+            continue
+        if role != "tool" and not text.strip():
+            raise Skip("an empty turn")
+        out.append(reasoning_turn(text, require_think) if role == "assistant" and think else {"role": role, "content": bracket_markers(text)})
+    rest = [m for m in out if m["role"] != "system"]
+    if not rest or rest[0]["role"] != "user":
+        raise Skip("conversation does not start with a user turn")
+    if out[-1]["role"] != "assistant":
+        raise Skip("conversation does not end with an assistant turn")
+    return out
+
+
+def sharegpt_chat(row: dict) -> list[dict]:
+    """`conversations` of from/value turns (OpenHermes-2.5, WizardLM evol-instruct V2, The-Tome, Magpie, hermes-function-calling-v1)."""
+    return role_turns(row.get("conversations"))
+
+
+def capybara(row: dict) -> list[dict]:
+    """LDJnr/Capybara: `conversation` is a list of {input, output} exchanges."""
+    pairs = row.get("conversation")
+    if not isinstance(pairs, list) or not pairs:
+        raise Skip("no conversation")
+    turns = []
+    for p in pairs:
+        turns += [{"role": "user", "value": p.get("input")}, {"role": "assistant", "value": p.get("output")}]
+    return role_turns(turns, "role", "value")
+
+
+def openthoughts2(row: dict) -> list[dict]:
+    """open-thoughts/OpenThoughts2-1M: `conversations` of from/value turns (user, assistant); the assistant opens with one <think> block."""
+    messages = role_turns(row.get("conversations"), think=True, require_think=True)
+    return messages
+
+
+def messages_think(row: dict) -> list[dict]:
+    """`messages` of role/content turns whose assistant turns open with one <think> block (open-r1 Mixture-of-Thoughts, SYNTHETIC-2 SFT)."""
+    return role_turns(row.get("messages"), "role", "content", think=True, require_think=True)
+
+
+def synthetic2_verified(row: dict) -> bool:
+    """PrimeIntellect/SYNTHETIC-2-SFT-verified: keep rows whose verifier reward is 1."""
+    return float(row.get("reward") or 0) >= 1.0
+
+
+def synthetic1(row: dict) -> list[dict]:
+    """PrimeIntellect/SYNTHETIC-1: `prompt` and `llm_response` (one <think> block then the answer)."""
+    prompt, response = row.get("prompt"), row.get("llm_response")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise Skip("empty prompt")
+    return [{"role": "user", "content": bracket_markers(prompt.strip())}, reasoning_turn(response or "", True)]
+
+
+def synthetic1_verified(row: dict) -> bool:
+    """SYNTHETIC-1: keep responses the task verifier scored 1."""
+    return float(row.get("score") or 0) >= 1.0
+
+
+def llama_nemotron(row: dict) -> list[dict]:
+    """nvidia/Llama-Nemotron-Post-Training-Dataset (SFT files): `input` is a list of role/content turns, `output` the reply and `system_prompt` the
+    thinking switch ("detailed thinking on" or "off"), which is kept as the system turn. With reasoning on, the output opens with one <think> block."""
+    turns = row.get("input")
+    if not isinstance(turns, list) or not turns:
+        raise Skip("no input turns")
+    out = []
+    system = (row.get("system_prompt") or "").strip()
+    if system:
+        out.append({"role": "system", "content": system})
+    for t in turns:
+        role = _CHAT_ROLE.get(t.get("role"))
+        text = _text(t.get("content"))
+        if role not in ("user", "assistant", "system") or not text.strip():
+            raise Skip("an empty or unknown input turn")
+        out.append({"role": role, "content": bracket_markers(text)})
+    reply = row.get("output")
+    if not isinstance(reply, str) or not reply.strip():
+        raise Skip("empty output")
+    out.append(reasoning_turn(reply, row.get("reasoning") == "on", allow_empty_think=True))
+    return out
+
+
+def legoflow_swe(row: dict) -> list[dict]:
+    """Lego-X/LegoFlow-SWE trajectories: `messages` (with reasoning_content, tool_calls whose arguments are JSON strings, tool turns) and `tools`."""
+    fixed = []
+    for m in row["messages"]:
+        m = dict(m)
+        if isinstance(m.get("content"), str):
+            m["content"] = bracket_markers(m["content"])
+        fixed.append(m)
+    return nemotron_chat({**row, "messages": fixed})
+
+
+def legoflow_reward_one(row: dict) -> bool:
+    """LegoFlow-SWE: keep rollouts the verifier passed (reward 1); the file also holds failed and unscored runs."""
+    return row.get("reward") == 1
+
+
+_HERMES_CALL = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.S)
+_HERMES_RESPONSE = re.compile(r"<tool_response>\s*(.*?)\s*</tool_response>", re.S)
+
+
+def _hermes_call(block: str) -> dict | None:
+    """One <tool_call> body, {"name": ..., "arguments": {...}} as JSON or as a Python dict literal (the glaive-5k file), as a structured call."""
+    import ast
+
+    for parse in (json.loads, ast.literal_eval):
+        try:
+            obj = parse(block)
+        except (ValueError, SyntaxError):
+            continue
+        if isinstance(obj, dict) and isinstance(obj.get("name"), str) and obj["name"] and isinstance(obj.get("arguments", {}), (dict, str)):
+            return {"function": {"name": obj["name"], "arguments": obj.get("arguments", {})}}
+    return None
+
+
+def hermes_function_calling(row: dict) -> list[dict]:
+    """NousResearch/hermes-function-calling-v1: sharegpt turns where an assistant turn holds <tool_call>{json}</tool_call> blocks and the tool turn
+    holds one <tool_response> block per call. Blocks that parse become structured tool calls with ids and results that name their call; a turn that
+    does not parse stays text with its tags in brackets."""
+    turns = role_turns(row.get("conversations"))        # roles, empty turns and the end of the chat are checked here; tags are bracketed
+    raw = [t for t in row["conversations"] if _CHAT_ROLE.get(t.get("from")) != "system" or _text(t.get("value")).strip()]
+    out, pending, made = [], [], 0
+    for message, source in zip(turns, raw):
+        text = _text(source.get("value"))
+        if message["role"] == "assistant" and "<tool_call>" in text:
+            blocks = _HERMES_CALL.findall(text)
+            calls = [_hermes_call(b) for b in blocks]
+            if blocks and all(calls) and text.count("<tool_call>") == len(blocks):
+                for call in calls:
+                    made += 1
+                    call["id"] = f"call_{made}"
+                pending = [c["id"] for c in calls]
+                out.append({"role": "assistant", "content": bracket_markers(_HERMES_CALL.sub("", text).strip()), "tool_calls": calls})
+                continue
+        if message["role"] == "tool" and pending and "<tool_response>" in text:
+            results = _HERMES_RESPONSE.findall(text)
+            if len(results) == len(pending) and text.count("<tool_response>") == len(results):
+                out += [{"role": "tool", "content": r, "tool_call_id": pid} for r, pid in zip(results, pending)]
+                pending = []
+                continue
+        pending = []
+        out.append(message)
+    return out
+
+
+_GLAIVE_TURN = re.compile(r"(?:^|\n\n+)(USER|ASSISTANT|FUNCTION RESPONSE): ", re.S)   # turns are separated by two or three line breaks
+
+
+def _glaive_call(text: str) -> dict | None:
+    """`<functioncall> {"name": "f", "arguments": '{"a": 1}'}` -> {"function": {"name", "arguments"}}; None when the text is not that shape."""
+    body = text.strip()
+    if not body.startswith("<functioncall>"):
+        return None
+    body = body[len("<functioncall>"):].strip()
+    name = re.search(r'"name":\s*"([^"]+)"', body)
+    if not name:
+        return None
+    args = re.search(r'"arguments":\s*(.*)\}\s*$', body, re.S)
+    raw = args[1].strip() if args else "{}"
+    if len(raw) >= 2 and raw[0] == "'" and raw[-1] == "'":
+        raw = raw[1:-1]
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    return {"function": {"name": name[1], "arguments": parsed}}
+
+
+def glaive_function_calling(row: dict) -> list[dict]:
+    """glaiveai/glaive-function-calling-v2: one `system` string and one `chat` string of USER / ASSISTANT / FUNCTION RESPONSE turns, each assistant
+    turn closed by the end-of-text marker. A `<functioncall>` turn becomes a structured tool call when it parses and stays text (tags in brackets) when
+    it does not."""
+    system, chat = row.get("system"), row.get("chat")
+    if not isinstance(chat, str) or not chat.strip():
+        raise Skip("no chat")
+    messages = []
+    system = (system or "").replace("SYSTEM: ", "", 1).strip() if isinstance(system, str) else ""
+    if system:
+        messages.append({"role": "system", "content": bracket_markers(system)})
+    parts = _GLAIVE_TURN.split(chat.strip())
+    if len(parts) < 3 or parts[0].strip():
+        raise Skip("chat does not start with a USER turn")
+    pending = 0
+    for kind, body in zip(parts[1::2], parts[2::2]):
+        body = body.replace("<|endoftext|>", "").strip()
+        if kind == "USER":
+            if not body:
+                raise Skip("an empty turn")
+            messages.append({"role": "user", "content": bracket_markers(body)})
+        elif kind == "ASSISTANT":
+            call = _glaive_call(body)
+            if call is not None:
+                pending += 1
+                call["id"] = f"call_{pending}"
+                messages.append({"role": "assistant", "content": "", "tool_calls": [call]})
+            elif not body:
+                raise Skip("an empty turn")
+            else:
+                messages.append({"role": "assistant", "content": bracket_markers(body)})
+        else:
+            tool = {"role": "tool", "content": body}
+            if pending and messages[-1].get("tool_calls"):
+                tool["tool_call_id"] = messages[-1]["tool_calls"][0]["id"]
+            messages.append(tool)
+    if messages[-1]["role"] != "assistant":
+        raise Skip("chat does not end with an assistant turn")   # a chat may end on the assistant's function call: that is the turn to learn
+    return messages
+
+
+def toolace(row: dict) -> list[dict]:
+    """Team-ACE/ToolACE: `system` (the function list and format rules) and `conversations` of user, assistant (a bracketed call list or a reply) and tool turns."""
+    turns = role_turns(row.get("conversations"), "from", "value")
+    system = row.get("system")
+    if isinstance(system, str) and system.strip():
+        turns.insert(0, {"role": "system", "content": bracket_markers(system.strip())})
+    return turns
+
+
+def swe_agent_trajectory(row: dict) -> list[dict]:
+    """nebius/SWE-agent-trajectories: `trajectory` of {role: system|user|ai, text, system_prompt}. The system turn holds its text in `system_prompt`. The
+    last observation (a user turn) after the final action is dropped."""
+    raw = row.get("trajectory")
+    if not isinstance(raw, list) or len(raw) < 3:
+        raise Skip("trajectory has fewer than three turns")
+    out = []
+    for t in raw:
+        role = _CHAT_ROLE.get(t.get("role"))
+        text = t.get("system_prompt") if role == "system" else t.get("text")
+        text = text if isinstance(text, str) else ""
+        if role is None:
+            raise Skip(f"role {t.get('role')!r}")
+        if role == "system" and not text.strip():
+            continue
+        if not text.strip():
+            raise Skip("an empty turn")
+        out.append({"role": role, "content": bracket_markers(text)})
+    while out and out[-1]["role"] != "assistant":
+        out.pop()
+    if not any(m["role"] == "assistant" for m in out) or not any(m["role"] == "user" for m in out):
+        raise Skip("no user and assistant turns")
+    return out
+
+
+def swe_agent_resolved(row: dict) -> bool:
+    """SWE-agent-trajectories: `target` is true when the patch resolved the issue."""
+    return row.get("target") is True
+
+
 ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Callable[[dict], bool] | None, str]] = {
     "sft-code-commitpackft": (commitpackft, "commit", ("file", "glob:data/*/data.jsonl"), None, "all 277 language files (data/<language>/data.jsonl)"),
     "sft-code-codeforces-cots": (codeforces_cots, "id", ("file", "glob:solutions/"), None, "solutions config"),
@@ -1132,7 +1445,8 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-math-openr1-math-raw": (openr1_math_raw, "", ("file", "glob:data/"), _raw_verified,
         "all 39 shards; first generation, rows whose first generation passes llama_verification"),
     "sft-stem-code-openthoughts3": (sharegpt_think, first_user_turn_id, ("file", "glob:data/*.parquet"), None, "all 120 parquet shards"),
-    "sft-code-opencodereasoning-2": (opencodereasoning_2, "id", ("file", "train/python/train-00000-of-00070.parquet"), None, "python, first shard"),
+    "sft-code-opencodereasoning-2": (opencodereasoning_2, "id", ("file", "glob:train/"), None,
+        "python and cpp, all 129 shards (cpp first); the questions are rejoined from a lookup built by ocr2_questions.py (G10_OCR2_QUESTIONS), without it every row is skipped"),
     "sft-science-nemotron-science": (nemotron_chat, "uuid", ("file", "data/MCQ.jsonl"), None, "MCQ file"),
     "sft-agentic-when2call": (when2call_sft, "", ("file", "train/when2call_train_sft.jsonl"), None, "train_sft config (15,000 rows at the pinned revision)"),
     "sft-chat-nemotron-if-v1": (nemotron_chat, "uuid", ("file", "data/structured_outputs.jsonl"), None, "structured_outputs file"),
@@ -1192,6 +1506,27 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-chat-tulu-3-sft-mixture": (messages_plain, "id", ("file", "glob:data/"), None, "all 6 shards"),
     "sft-code-swe-zero-12m": (messages_plain, "instance_id", ("file", "glob:data/"), swe_zero_12m_ok, "all 1,230 shards; submitted runs only"),
     "sft-indic-code-oss-codes-coding": (conversations_roles, "", ("file", "glob:*_sharegpt_conversations.jsonl"), None, "all language folders"),
+    "sft-chat-openhermes-2-5": (sharegpt_chat, "", ("file", "openhermes2_5.json"), None, "the whole file (one JSON array of 1.0M rows, streamed)"),
+    "sft-chat-wizardlm-evol-v2": (sharegpt_chat, "idx", ("file", "WizardLM_evol_instruct_V2_143k.json"), None, "the whole file (one JSON array, streamed)"),
+    "sft-chat-capybara": (capybara, "", ("file", "CapybaraPure_Decontaminated.jsonl"), None, "the whole file"),
+    "sft-chat-the-tome": (sharegpt_chat, "", ("file", "the_tome.jsonl"), None, "the whole file"),
+    "sft-chat-magpie-qwen25-pro-300k": (sharegpt_chat, "uuid", ("file", "glob:data/"), None, "all 5 shards"),
+    "sft-chat-magpie-llama33-pro-1m": (sharegpt_chat, "uuid", ("file", "glob:data/"), None, "all 13 shards"),
+    "sft-reasoning-openthoughts2-1m-all": (openthoughts2, "", ("file", "glob:data/"), None, "all 38 shards"),
+    "sft-reasoning-mixture-of-thoughts-all": (messages_think, "", ("file", "glob:all/"), None, "config all (math, code, science), 15 shards"),
+    "sft-reasoning-synthetic-1": (synthetic1, "response_id", ("file", "glob:data/"), synthetic1_verified, "all 111 shards; responses with verifier score 1"),
+    "sft-reasoning-synthetic-2-sft-verified": (messages_think, "problem_id", ("file", "glob:data/"), synthetic2_verified, "all 6 shards; reward 1"),
+    "sft-chat-llama-nemotron-chat": (llama_nemotron, "", ("file", "SFT/chat/chat.jsonl"), None, "the chat file (reasoning off)"),
+    "sft-code-llama-nemotron-code": (llama_nemotron, "", ("file", "SFT/code/code_v1.jsonl|SFT/code/code_v1.1.jsonl"), None, "both code files"),
+    "sft-math-llama-nemotron-math": (llama_nemotron, "", ("file", "SFT/math/math_v1.jsonl|SFT/math/math_v1.1.jsonl"), None, "both math files"),
+    "sft-science-llama-nemotron-science": (llama_nemotron, "", ("file", "SFT/science/science.jsonl"), None, "the science file"),
+    "sft-chat-llama-nemotron-safety": (llama_nemotron, "", ("file", "SFT/safety/safety.jsonl"), None, "the safety file"),
+    "sft-agentic-hermes-function-calling-v1": (hermes_function_calling, "id", ("file", "func-calling-singleturn.json|func-calling.json|glaive-function-calling-5k.json|json-mode-agentic.json|json-mode-singleturn.json"), None, "all 5 files (streamed JSON arrays)"),
+    "sft-agentic-glaive-function-calling-v2": (glaive_function_calling, "", ("file", "glaive-function-calling-v2.json"), None, "the whole file (one JSON array, streamed)"),
+    "sft-agentic-toolace": (toolace, "", ("file", "data.json"), None, "the whole file (one JSON array, streamed)"),
+    "sft-code-nebius-swe-agent-trajectories": (swe_agent_trajectory, "instance_id", ("file", "glob:data/"), swe_agent_resolved, "all 12 shards; resolved rows (target true)"),
+    "sft-code-legoflow-swe": (legoflow_swe, "", ("file", "trajectories/legoflow-swe-glm-5.2-opencode-5k.jsonl|trajectories/legoflow-swe-glm-5.2-openhands-sdk-5k.jsonl"), legoflow_reward_one, "both trajectory files; reward 1"),
+    "sft-longctx-nemotron-long-context-transduction": (messages_plain, "", ("file", "data/train.jsonl"), None, "the whole file (10,000 synthetic long-input tasks: arithmetic, sorting, variable expansion, CSV)"),
 }
 
 
@@ -1780,6 +2115,58 @@ def _local_file_rows(file: Path, offset: int, n: int) -> Iterator[dict]:
             taken += 1
 
 
+def json_array_rows(chunks: Iterable[bytes], offset: int, n: int, what: str = "file") -> Iterator[dict]:
+    """Rows `offset` to `offset + n` of one top-level JSON array of objects, parsed while the bytes arrive.
+
+    A single .json file (OpenHermes-2.5, WizardLM, glaive-function-calling-v2, ToolACE) has no line breaks to stream by, so the
+    array is decoded one element at a time from a growing buffer and the read stops after the last row that is needed.
+    A download that ends before the closing bracket raises OSError (hf_file_rows retries it); an element that is not an object or a
+    file that is not an array raises ValueError.
+    """
+    global BYTES_READ
+    decoder, text = json.JSONDecoder(), codecs.getincrementaldecoder("utf-8")()
+    source = iter(chunks)
+    buf, pos, taken, opened, eof = "", 0, 0, False, False
+    while True:
+        while pos < len(buf) and buf[pos] in " \t\r\n,":
+            pos += 1
+        obj = end = None
+        if pos < len(buf):
+            if not opened:
+                if buf[pos] != "[":
+                    raise ValueError(f"{what} is not a JSON array")
+                opened, pos = True, pos + 1
+                continue
+            if buf[pos] == "]":
+                return
+            try:
+                obj, end = decoder.raw_decode(buf, pos)
+            except json.JSONDecodeError:
+                obj = None                      # the element is cut by the end of the buffer: read more
+        if obj is None:
+            if eof:
+                raise OSError(f"truncated JSON array in {what} at row {taken}")
+            raw = next(source, None)
+            if raw is None:
+                eof = True
+                buf += text.decode(b"", final=True)
+            else:
+                BYTES_READ += len(raw)
+                _guard_bytes()
+                if pos > (1 << 20):
+                    buf, pos = buf[pos:], 0
+                buf += text.decode(raw)
+            continue
+        if not isinstance(obj, dict):
+            raise ValueError(f"{what} row {taken} is not an object")
+        pos = end
+        if taken >= offset + n:
+            return
+        if taken >= offset:
+            yield obj
+        taken += 1
+
+
 def _one_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dict]:
     """First rows of one data file in a public Hugging Face dataset repo (.jsonl or .parquet), read from the start.
 
@@ -1792,8 +2179,10 @@ def _one_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dic
     if local is not None and local.is_file():
         yield from _local_file_rows(local, offset, n)
         return
-    if path.endswith(".json"):  # one JSON array, not lines (xLAM 60k is also gated): it is read from a local copy
-        raise SystemExit(f"{dataset}/{path} is a single JSON array: download it and set G10_LOCAL_ROOT to the folder that holds it")
+    if path.endswith(".json"):  # one JSON array, not lines: streamed and closed after the last row that is needed
+        with urllib.request.urlopen(url, timeout=120) as r:
+            yield from json_array_rows(iter(lambda: r.read(1 << 20), b""), offset, n, f"{dataset}/{path}")
+        return
     if path.endswith(".parquet"):
         import pyarrow.parquet as pq
 
