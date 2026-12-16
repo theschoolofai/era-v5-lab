@@ -147,9 +147,16 @@ Proposal, a flag off by default (Team 1's member review prefers a flag to a copy
 
 - **Flag off:** every pretraining check stays as it is, and the checker refuses a manifest whose `role` is not pretraining (a manifest with no `role` is
   pretraining), so a post-training shard fails for that reason and not on its special ids.
-- **Flag on (`--role`):** the checker accepts special ids inside a document only if they are in the allowed list, and it **derives that list itself**: the chat markers and the EOS
-  from the dictionary's tokenizer, the way `check_dictionary_shard.py` already takes its special ids. It then checks that the manifest's `allowed_special_ids`
-  equals the derived list. A verifier that took its allow-list from the file it checks would pass a manifest that lists an extra id.
+- **Flag on (`--role`):** the checker accepts special ids inside a document only if they are in the allowed list, and it **derives that list itself** from the
+  dictionary's tokenizer, not from the file it checks. It then checks that the manifest's `allowed_special_ids` equals the derived list. A verifier that took its
+  allow-list from the file it checks would pass a manifest that lists an extra id.
+- **Which special tokens are allowed (Team 1's follow-up on `aaac921b`):** `check_dictionary_shard.py` takes every special added token of the dictionary's tokenizer plus the EOS,
+  so a flag that derived its list "the same way" would allow every special token inside a document, not only the chat markers. The list is therefore fixed by
+  string, and only the ids are resolved from the dictionary: `<|im_start|>`, `<|im_end|>`, `<|think|>`, `<|/think|>`, `<|tool_call|>`, `<|/tool_call|>`,
+  `<|tool_result|>`, `<|/tool_result|>` (the eight of `sft/sft_mix_proposal.md`, line 23), plus the EOS. The same list serves all three roles for now; a role could
+  only narrow it. The ids printed beside those names in that file (129994, 130816, 130823, 130824, 130773, 130825, 130774, 130826, EOS 130822) are the ones of the frozen
+  p1536 tokenizer, so a check must not hard-code them: it resolves them from the dictionary the manifest names. In `check_shard.py` all of them except `<|im_start|>` lie in the
+  reserved block `SPECIAL_LO`..vocab (130,725 to 131,071, line 50), so with the flag on that checker lets exactly these ids through inside a document and nothing else in the block.
 
 Team 10 will propose it as a PR to Team 1's folder once the Data A lead agrees, with a test that supplies a chat row to the pretraining mode and sees it refused.
 Until then the three checkers are not run on post-training shards.
