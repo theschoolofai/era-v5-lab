@@ -109,14 +109,14 @@ def load_config(env_file: str = None, environ: dict = None) -> dict:
     if not re.fullmatch(r"[0-9a-f]{40}", cfg["V5_CODE_SHA"]):
         raise Hold("V5_CODE_SHA must be a full 40-character commit hash: the code goes into every checkpoint "
                    "(code_sha256), so a branch name could restart on different code and be refused")
-    if not cfg["V5_REMOTE_ROOT"].startswith("s3://"):
-        raise Hold("V5_REMOTE_ROOT must be s3://bucket/prefix: a Spot node has no shared folder")
-    for k in ("V5_STOP_DEADLINE_S", "V5_CRASHLOOP_N", "V5_CRASHLOOP_WINDOW_S", "V5_POLL_S"):
-        float(cfg[k])
     budget, deadline = float(cfg["V5_FINAL_CHECKPOINT_TIMEOUT_S"]), float(cfg["V5_STOP_DEADLINE_S"])
     if not 0 < budget < deadline:      # also refuses nan
         raise Hold(f"V5_FINAL_CHECKPOINT_TIMEOUT_S={cfg['V5_FINAL_CHECKPOINT_TIMEOUT_S']} must be above 0 and below "
                    f"V5_STOP_DEADLINE_S={cfg['V5_STOP_DEADLINE_S']}: a stop save still running at the deadline is killed")
+    if not cfg["V5_REMOTE_ROOT"].startswith("s3://"):
+        raise Hold("V5_REMOTE_ROOT must be s3://bucket/prefix: a Spot node has no shared folder")
+    for k in ("V5_STOP_DEADLINE_S", "V5_CRASHLOOP_N", "V5_CRASHLOOP_WINDOW_S", "V5_POLL_S"):
+        float(cfg[k])
     return cfg
 
 
