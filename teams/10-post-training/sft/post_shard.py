@@ -22,7 +22,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from typing import Sequence
+from typing import Iterator, Sequence
 
 import numpy as np
 
@@ -274,6 +274,43 @@ def open_shard(out_dir, shard_id: str, *, expect_tokenizer_sha256: str | None = 
         raise ShardError(f"{shard_id}: an id is outside the vocabulary of {manifest['vocab_size']}")
     mask_data = mask_raw[HEADER_BYTES:]
     return Shard(tokens, mask_data, starts, manifest)
+
+
+def list_shards(out_dir) -> list[str]:
+    """The shard ids in a folder, sorted: one per manifest `<id>.json` that names a mask file. A `.json` that is not a post-training
+    manifest raises, so a folder of Team 1's pretraining shards is refused here and not read as if it had masks."""
+    ids = []
+    for path in sorted(Path(out_dir).glob("*.json")):
+        try:
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise ShardError(f"{path.name} is not a JSON manifest") from exc
+        if not isinstance(manifest, dict) or "mask_sha256" not in manifest:
+            raise ShardError(f"{path.name} is not a post-training shard manifest (no mask_sha256)")
+        ids.append(path.stem)
+    return ids
+
+
+def read_rows(out_dir, shard_ids: Sequence[str] | None = None, *, roles: Sequence[str] | None = None, **pins) -> Iterator[dict]:
+    """The documents of the shards, in shard order and document order, as the rows the bench trainer collates:
+    `{"id", "input_ids", "loss_mask"}` (the mask bits as 0/1 ints) plus `set`, `role`, `pair_id`, `n_trained` and `shard`, read from `.docs.parquet`.
+    Every shard is opened with `open_shard`, so each check of the spec's section 4 runs before the first row of that shard is given. `roles`
+    keeps only the documents of those roles. A document ends with its one EOS (mask 0); the first token's bit is 0. Needs pyarrow."""
+    import pyarrow.parquet as pq
+    out_dir = Path(out_dir)
+    for shard_id in (list_shards(out_dir) if shard_ids is None else list(shard_ids)):
+        shard = open_shard(out_dir, shard_id, **pins)
+        table = pq.read_table(out_dir / f"{shard_id}.docs.parquet").to_pydict()
+        if len(table["record_id"]) != len(shard):
+            raise ShardError(f"{shard_id}: {len(table['record_id'])} rows in .docs.parquet but {len(shard)} documents in the index")
+        for i in range(len(shard)):
+            if roles is not None and table["role"][i] not in roles:
+                continue
+            ids, bits = shard.doc(i)
+            if int(bits.sum()) != table["n_trained"][i]:
+                raise ShardError(f"{shard_id}: document {table['record_id'][i]} has {int(bits.sum())} mask bits set, .docs.parquet says {table['n_trained'][i]}")
+            yield {"id": table["record_id"][i], "input_ids": ids.tolist(), "loss_mask": bits.tolist(), "set": table["set_id"][i],
+                   "role": table["role"][i], "pair_id": table["pair_id"][i], "n_trained": table["n_trained"][i], "shard": shard_id}
 
 
 def check_shard(out_dir, shard_id: str, docs: Sequence[dict], **pins) -> dict:

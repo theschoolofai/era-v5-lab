@@ -236,3 +236,88 @@ def test_a_changed_token_is_refused_even_when_the_manifest_file_hash_agrees(tmp_
     _remanifest(work, "a-000000", bin_sha256=ps.sha256_file(work / "a-000000.bin"))
     with pytest.raises(ps.ShardError, match="payload does not match"):
         ps.open_shard(work, "a-000000")
+
+
+# ---- reading shards back as the rows the bench trainer collates (the spec's section 8: the same loss from the shards as from the records)
+
+def test_read_rows_gives_documents_in_order_across_shards_with_roles_and_pairs(tmp_path):
+    a = [doc(0), doc(1, eos=False)]
+    b = [dict(doc(2), pair_id="p1"), dict(doc(3), pair_id="p1")]
+    write(tmp_path, a, name="t-000000")
+    write(tmp_path, b, role="dpo_chosen", name="t-000001")
+    assert ps.list_shards(tmp_path) == ["t-000000", "t-000001"]
+    rows = list(ps.read_rows(tmp_path))
+    assert [r["id"] for r in rows] == ["s/0", "s/1", "s/2", "s/3"]
+    assert [r["role"] for r in rows] == ["sft", "sft", "dpo_chosen", "dpo_chosen"]
+    assert [r["pair_id"] for r in rows] == [None, None, "p1", "p1"]
+    assert [r["shard"] for r in rows] == ["t-000000"] * 2 + ["t-000001"] * 2
+    # the record without an EOS got one, with mask 0; every first bit is 0; ids and bits are plain ints
+    assert rows[1]["input_ids"] == doc(1, eos=False)["input_ids"] + [EOS] and rows[1]["loss_mask"][-1] == 0
+    assert all(r["loss_mask"][0] == 0 and set(r["loss_mask"]) <= {0, 1} for r in rows)
+    assert all(r["n_trained"] == sum(r["loss_mask"]) for r in rows)
+    assert [r["id"] for r in ps.read_rows(tmp_path, roles=["dpo_chosen"])] == ["s/2", "s/3"]
+    assert [r["id"] for r in ps.read_rows(tmp_path, ["t-000001"])] == ["s/2", "s/3"]
+
+
+def test_read_rows_refuses_before_the_first_row_of_a_changed_shard_and_a_folder_that_is_not_post_training(tmp_path):
+    write(tmp_path, [doc(0), doc(1)])
+    raw = bytearray((tmp_path / "t-000000.bin").read_bytes())
+    raw[ps.HEADER_BYTES + 4] ^= 1                                   # one id changed: the .bin no longer matches its manifest
+    (tmp_path / "t-000000.bin").write_bytes(bytes(raw))
+    with pytest.raises(ps.ShardError):
+        next(ps.read_rows(tmp_path))
+    other = tmp_path / "pretraining"
+    other.mkdir()
+    (other / "x-000000.json").write_text(json.dumps({"shard_id": "x-000000", "token_count": 3}))   # a Team 1 manifest: no mask_sha256
+    with pytest.raises(ps.ShardError, match="not a post-training shard manifest"):
+        ps.list_shards(other)
+    pinned = tmp_path / "pins"
+    pinned.mkdir()
+    write(pinned, [doc(0)])
+    with pytest.raises(ps.ShardError, match="expects"):                  # the consuming run's pins are checked on open
+        next(ps.read_rows(pinned, expect_vocab_size=999))
+
+
+def test_read_rows_refuses_a_docs_table_that_disagrees_with_the_mask_even_when_the_manifest_agrees(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    write(tmp_path, [doc(0), doc(1)])
+    table = pq.read_table(tmp_path / "t-000000.docs.parquet").to_pydict()
+    table["n_trained"][0] += 1                                          # .docs.parquet claims one more target than the mask holds
+    pq.write_table(pa.table(table), tmp_path / "t-000000.docs.parquet")
+    _remanifest(tmp_path, "t-000000", docs_sha256=ps.sha256_file(tmp_path / "t-000000.docs.parquet"))
+    with pytest.raises(ps.ShardError, match="mask bits set"):
+        list(ps.read_rows(tmp_path))
+    short = {k: v[:1] for k, v in table.items()}                        # and a table with fewer rows than the index has documents
+    pq.write_table(pa.table(short), tmp_path / "t-000000.docs.parquet")
+    _remanifest(tmp_path, "t-000000", docs_sha256=ps.sha256_file(tmp_path / "t-000000.docs.parquet"))
+    with pytest.raises(ps.ShardError, match="rows in .docs.parquet"):
+        list(ps.read_rows(tmp_path))
+
+
+def test_the_bench_loss_from_the_shards_equals_the_loss_from_the_records(tmp_path):
+    torch = pytest.importorskip("torch")
+    bench = pytest.importorskip("bench.train")
+    import train_probe as probe
+    docs = [doc(i, n_ctx=2 + i, n_ans=3 + 2 * i, eos=bool(i % 2)) for i in range(5)]     # some records have an EOS and some do not
+    write(tmp_path, docs)
+    rows = list(ps.read_rows(tmp_path))
+    torch.manual_seed(0)
+    emb, head = torch.randn(100, 8), torch.randn(8, 100)
+
+    def model_logits(ids):
+        h = emb[ids]
+        causal = h.cumsum(1) / torch.arange(1, ids.size(1) + 1)[None, :, None]       # position t sees only tokens 0..t, so an appended EOS changes nothing before it
+        return causal @ head
+
+    def total(rows_):
+        b = bench.collate(rows_, 0)
+        return probe.masked_nll_sum(model_logits(b.input_ids)[:, :-1, :], b.labels)
+
+    from_records, n_records = total([{"input_ids": d["input_ids"], "loss_mask": d["loss_mask"]} for d in docs])
+    from_shards, n_shards = total(rows)
+    assert n_shards == n_records == sum(sum(d["loss_mask"][1:]) for d in docs)
+    assert torch.allclose(from_shards, from_records, rtol=1e-6)
+    # negative control: a reader that lost the mask (every bit 1) trains on the prompt too, and the count and the loss move
+    all_ones, n_ones = total([dict(r, loss_mask=[1] * len(r["input_ids"])) for r in rows])
+    assert n_ones > n_shards and not torch.allclose(all_ones, from_shards, rtol=1e-3)
