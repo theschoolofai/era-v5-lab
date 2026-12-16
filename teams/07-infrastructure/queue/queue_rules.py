@@ -25,6 +25,8 @@ import sys
 MAX_TIME_CAP_MIN = 60
 MAX_DEVICES = 8                                          # Lab 5 (28 Nov): one node with 8 GPUs
 HARDWARE_DEVICES = {"cpu": 0, "1 gpu": 1, "2 gpu": 2, "2 gpus": 2, "8 gpu": 8, "8 gpus": 8}
+GPU_COUNTS = sorted({n for n in HARDWARE_DEVICES.values() if n})   # 1, 2, 8: the only GPU counts R2 allows
+GPU_COUNTS_TEXT = ", ".join(map(str, GPU_COUNTS[:-1])) + f" or {GPU_COUNTS[-1]}"
 MAX_OUT_BYTES = 50 * 1024 * 1024                       # JOB_REQUEST.md: 50 MB or less in total
 
 RESULT_SCHEMA = "g7-job-result/1"
@@ -139,7 +141,7 @@ def check_request(path: str) -> list:
     devices = _strip_note(fields.get("Devices", ""))
     hardware = _strip_note(fields.get("Hardware", "")).lower()
     if not re.fullmatch(r"\d+", devices) or int(devices) > MAX_DEVICES:
-        problems.append(f"`Devices:` {devices!r} must be 0 (CPU), 1 or {MAX_DEVICES} (R2)")
+        problems.append(f"`Devices:` {devices!r} must be 0 (CPU), {GPU_COUNTS_TEXT} (R2)")
     elif hardware not in HARDWARE_DEVICES:
         problems.append(f"`Hardware:` {hardware!r} must be CPU, 1 GPU, 2 GPUs or 8 GPUs (R2)")
     elif HARDWARE_DEVICES[hardware] != int(devices):
@@ -269,8 +271,8 @@ def check_result(path: str, run_id: str) -> list:
     kind, count = r["device_kind"], r["device_count"]
     if kind not in ("cpu", "gpu") or not isinstance(count, int):
         problems.append("result.json: device_kind is cpu or gpu, device_count an integer (R2)")
-    elif (kind == "cpu") != (count == 0) or count > MAX_DEVICES:
-        problems.append(f"result.json: {kind} with {count} devices (CPU is 0; GPU is 1 to {MAX_DEVICES}) (R2)")
+    elif (kind == "cpu") != (count == 0) or (kind == "gpu" and count not in GPU_COUNTS):
+        problems.append(f"result.json: {kind} with {count} devices (CPU is 0; GPU is {GPU_COUNTS_TEXT}) (R2)")
     mt, el = r["max_time_min"], r["elapsed_s"]
     if not isinstance(mt, int) or not 1 <= mt <= MAX_TIME_CAP_MIN:
         problems.append(f"result.json: max_time_min {mt!r} must be 1 to {MAX_TIME_CAP_MIN} (R1)")

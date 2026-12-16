@@ -22,6 +22,11 @@ using the rules from Session 15:
                          Defaults for Team 06's MixtureLoader, which holds the share within 0.16 points in every batch:
                          0 false pages in 200,000 clean batches (alarms/indic_share_false_alarm.py). A loader that does
                          not hold it per batch needs 100 batches, +/- 3 points (docs/composition_w5.md section 3).
+  9. act_outlier (warn): one layer's activation outlier ratio, act/absmax_layer_<i> / act/rms_layer_<i> (Team 05's
+                         train_week2.py, written on the --expert-load-every steps), is at least act_factor (3) times
+                         the median of that layer's last act_window (20) ratios, after act_min (10) of them. Each layer
+                         is compared with itself, so no fixed limit is needed. Fires once per excursion per layer and
+                         re-arms when the ratio is back below; a ratio that fires is kept out of the history.
 
 Coverage (three states): besides the alarms it fires, the monitor records for each rule whether it could evaluate
 the data it was given: `coverage()` reports each rule as `evaluated` (it reached the point where it could fire),
@@ -41,11 +46,12 @@ moe_patience at 1,000, moe_gap_steps at 1 and static_bound off. --bound is name:
 side is open, and the flag may be repeated once per metric.
 """
 from collections import deque
-import argparse, json, math, random, sys
+import argparse, json, math, random, re, statistics, sys
 
 SPIKE_METRICS = ("loss_ntp", "loss_mtp", "gradient_norm", "loss")
 RULES = ("non_finite", "spike_score", "ema_z", "throughput_drop", "moe_routing", "static_bound", "val_regression",
-         "indic_share")
+         "indic_share", "act_outlier")
+ACT_ABSMAX = re.compile(r"act/absmax_layer_(\d+)")   # Team 05's per-block activation size (#1958)
 VAL_METRICS = ("validation_bpb", "validation_loss")   # lower is better; only validation rows carry them
 SCALAR_METRICS = (
     "loss_ntp", "loss_mtp", "loss", "gradient_norm", "lr",
@@ -155,6 +161,9 @@ class AlarmMonitor:
         indic_target=0.08,
         indic_tolerance=0.01,
         indic_window=50,
+        act_factor=3.0,
+        act_window=20,
+        act_min=10,
     ):
         self.window = window
         self.min_window = min(min_window, window)
@@ -177,6 +186,11 @@ class AlarmMonitor:
         self.indic_target = float(indic_target)
         self.indic_tolerance = float(indic_tolerance)
         self.indic_window = int(indic_window)
+        if not (act_factor > 1 and int(act_window) >= 1 and 1 <= int(act_min) <= int(act_window)):
+            raise ValueError("act_factor must be > 1 and 1 <= act_min <= act_window")
+        self.act_factor = float(act_factor)
+        self.act_window = int(act_window)
+        self.act_min = int(act_min)
 
         self._trailing = {m: _TrailingStats(window) for m in SPIKE_METRICS}
         self._ema_mu = None
@@ -192,6 +206,8 @@ class AlarmMonitor:
         self._val_streak = {}
         self._indic_buf = deque(maxlen=self.indic_window)
         self._indic_latched = False
+        self._act_hist = {}            # layer -> deque of its last act_window outlier ratios
+        self._act_latched = set()      # layers in an excursion (fired, not yet back below)
         self._cov = {rule: self._new_cov() for rule in RULES}
 
     @staticmethod
@@ -230,7 +246,7 @@ class AlarmMonitor:
         inputs = {"non_finite": "any metric", "spike_score": "loss_ntp / loss_mtp / gradient_norm",
                   "ema_z": "gradient_norm", "throughput_drop": "tokens_per_second", "moe_routing": "expert_load",
                   "static_bound": "the bounded metrics", "val_regression": "validation_bpb / validation_loss",
-                  "indic_share": "indic_share"}
+                  "indic_share": "indic_share", "act_outlier": "act/absmax_layer_<i> with act/rms_layer_<i>"}
         out = {}
         for rule in RULES:
             c = self._cov[rule]
@@ -249,6 +265,7 @@ class AlarmMonitor:
                     "ema_z": f"fewer than {self.ema_warmup} warm-up values",
                     "throughput_drop": "fewer than 20 clean values for the baseline",
                     "indic_share": f"fewer than {self.indic_window} valid shares, so the window never filled",
+                    "act_outlier": f"fewer than {self.act_min} earlier ratios for every layer",
                 }.get(rule, f"{inputs[rule]} present but never a valid number")
             elif c["best_run"] < need:
                 status = "not_evaluated"
@@ -283,6 +300,7 @@ class AlarmMonitor:
             "bound_latched": [list(x) for x in sorted(self._bound_latched)],
             "val": {"best": dict(self._val_best), "streak": dict(self._val_streak)},
             "indic": {"buf": list(self._indic_buf), "latched": self._indic_latched},
+            "act": {"hist": {str(k): list(v) for k, v in self._act_hist.items()}, "latched": sorted(self._act_latched)},
             "coverage": {r: {"seen": c["seen"], "evaluated": c["evaluated"], "best_run": c["best_run"],
                              "runs": {k: list(v) for k, v in c["runs"].items()}} for r, c in self._cov.items()},
         }
@@ -337,6 +355,12 @@ class AlarmMonitor:
             if f is not None and math.isfinite(f):
                 self._indic_buf.append(f)
         self._indic_latched = bool(indic.get("latched", False))
+        act = state.get("act") or {}  # absent in checkpoints written before act_outlier
+        self._act_hist = {}
+        for k, buf in (act.get("hist") or {}).items():
+            vals = [f for f in map(_to_float, buf) if f is not None and math.isfinite(f)]
+            self._act_hist[int(k)] = deque(vals, maxlen=self.act_window)
+        self._act_latched = {int(k) for k in act.get("latched") or ()}
         cov = state.get("coverage") or {}  # absent in checkpoints written before coverage
         for rule in RULES:
             c, saved = self._new_cov(), cov.get(rule) or {}
@@ -624,6 +648,40 @@ class AlarmMonitor:
                     })
                 elif not outside:
                     self._indic_latched = False
+
+        # 9. Activation outlier ratio per layer against that layer's own recent ratios.
+        for name in metrics:
+            m = ACT_ABSMAX.fullmatch(name)
+            rms_name = f"act/rms_layer_{m.group(1)}" if m else None
+            if not m or rms_name not in metrics or name in nonfinite_names or rms_name in nonfinite_names:
+                continue
+            peak, rms = _to_float(metrics[name]), _to_float(metrics[rms_name])
+            if peak is None or rms is None or not (math.isfinite(peak) and math.isfinite(rms)) or rms <= 0:
+                continue
+            self._saw("act_outlier", step)
+            layer, ratio = int(m.group(1)), peak / rms
+            hist = self._act_hist.setdefault(layer, deque(maxlen=self.act_window))
+            if len(hist) >= self.act_min:
+                self._evaluated("act_outlier", step, key=layer)
+                median = statistics.median(hist)
+                if median > 0 and ratio >= self.act_factor * median:
+                    if layer not in self._act_latched:
+                        self._act_latched.add(layer)
+                        alarms.append({
+                            "step": step,
+                            "metric": name,
+                            "rule": "act_outlier",
+                            "severity": "warn",
+                            "layer": layer,
+                            "value": ratio,
+                            "median": round(median, 6),
+                            "factor": self.act_factor,
+                            "detail": (f"layer {layer} activation outlier ratio (absmax / rms) {ratio:.3g} is "
+                                       f"{ratio / median:.1f}x its median {median:.3g} over the last {len(hist)} samples"),
+                        })
+                    continue
+            self._act_latched.discard(layer)
+            hist.append(ratio)
 
         return alarms
 

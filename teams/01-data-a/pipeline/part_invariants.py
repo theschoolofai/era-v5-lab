@@ -439,6 +439,10 @@ def check(clean_dir, ledger_dir, shards_dir, inventory=None, run_manifest=None, 
 
 
 PINS = ("tokenizer_sha256", "cleaning_pipeline_sha256", "cleaner_sha256", "cleaner_config_sha256", "f2", "f2_set_sha256")
+DICTIONARY_PINS = ("dictionary_sha256", "encoder_sha256")  # dictionary mode only (stream_v1.done_record): a p1536 part records neither
+RUN_PINS = PINS + DICTIONARY_PINS  # one value each over every done marker of a run
+# script_commit is each worker's own HEAD (stream_v1.script_commit_of), so a worker restarted after a pull gives another one:
+# the report lists every commit, and it fails the run only against the approved pins (--expect-pins naming a script_commit)
 
 
 def _queue(queue):
@@ -484,6 +488,60 @@ def _store_files(up, shard_manifests, part_manifests):
 
 
 HEX = {64: re.compile(r"[0-9a-f]{64}"), 40: re.compile(r"[0-9a-f]{40}")}
+HUB_URL = re.compile(r"/datasets/([^/]+/[^/]+)/resolve/([^/]+)/(.+)$")  # a Hub file's url: hub id, revision, path
+
+
+def raw_link(m, q):
+    """(link, problem): how a part manifest's raw input is tied to its queue entry q.
+
+    The cleaner records the sha256 of the file it read (raw_input.sha256, which provenance.py checks is the claim's).
+    That is the queued file's own sha256 only when no stage changed it. A part stage that converts the downloaded file
+    (hub_to_part_v1, general_to_part_v1), a sub-part (make-queue --split-bytes: stream_v1 extracts its row groups) and a
+    .txt piece give the cleaner a new file, so the link to the queue is the claim the part was cleaned against:
+      "queue sha256"      raw_input.sha256 is one of the queue entry's files (a whole file, no conversion)
+      "piece file_sha256" the claim's piece record names the queued file by its sha256 (KE2 txt_to_part)
+      "converter claim"   a converter's claim (it has "settings") names the queued file: the url's Hub id, revision and
+                          path (hub_path) where the claim gives them, the row groups of a sub-part, and its row count
+      "sub-part claim"    stream_v1's own claim of a sub-part or piece: the part is <split>/<pack>/<claim_file> of the
+                          entry, and the row count of a sub-part is the queue's
+    The last two link by name, revision and rows, not by content: the download was checked against the queue's sha256
+    before any stage ran (a whole file), and the claim's sha256 is that of the file the stage made from it. None and the
+    problem when nothing links the part to the entry."""
+    files = q.get("files") or []
+    shas = {f.get("sha256") for f in files}
+    raw = (m.get("raw_input") or {}).get("sha256")
+    if raw in shas:
+        return "queue sha256", None
+    claim = (m.get("clean") or {}).get("claim") or {}
+    if (claim.get("piece") or {}).get("file_sha256") in shas and claim.get("sha256") == raw:
+        return "piece file_sha256", None
+    lead = "the part manifest's raw sha256 is not one of the queue entry's files"
+    if not claim:
+        return None, f"{lead}, and the part has no claim that names the file"
+    if claim.get("sha256") != raw or len(files) != 1:
+        return None, f"{lead}, and its claim is not of that input" if len(files) == 1 else f"{lead} ({len(files)} files queued)"
+    f, why = files[0], []
+    hub = HUB_URL.search(f.get("url") or "")
+    if "settings" in claim:  # a converter's claim: the source it read
+        link, settings, rows = "converter claim", claim.get("settings") or {}, claim.get("source_rows", claim.get("rows"))
+        if claim.get("revision") != (hub.group(2) if hub else None):
+            why.append(f"revision {claim.get('revision')!r}, the url's {hub.group(2) if hub else None!r}")
+        if hub and claim.get("hub_id") != hub.group(1):
+            why.append(f"hub_id {claim.get('hub_id')!r}, the url's {hub.group(1)!r}")
+        if hub and "hub_path" in settings and settings["hub_path"] != hub.group(3):
+            why.append(f"hub_path {settings['hub_path']!r}, the url's {hub.group(3)!r}")
+        if "row_groups" in settings and (settings["row_groups"] or None) != (f.get("row_groups") or None):
+            why.append(f"row groups {settings['row_groups']!r}, the queue's {f.get('row_groups')!r}")
+    else:  # stream_v1's own claim (make_claim): of a whole file it carries the queued sha256, so here only a sub-part or piece
+        link, rows = "sub-part claim", claim.get("rows")
+        if not (f.get("row_groups") or f.get("piece_index") is not None):
+            why.append("the queued file is whole, so its claim must give the queued sha256")
+        want = f"{q.get('split')}/{q.get('pack')}/{q.get('claim_file')}"
+        if claim.get("part") != want:
+            why.append(f"part {claim.get('part')!r}, the entry's {want!r}")
+    if f.get("rows") is not None and rows != f["rows"]:
+        why.append(f"{rows!r} rows, the queue's {f['rows']!r}")
+    return (None, f"{lead}, and its claim does not name that file: {'; '.join(why)}") if why else (link, None)
 
 
 def expected_pins(expect_file=None, run_of_record=None):
@@ -495,7 +553,7 @@ def expected_pins(expect_file=None, run_of_record=None):
         want = {"cleaner_sha256": _read_json(cfg).get("clean_sha256"), "cleaner_config_sha256": _sha256(cfg)}
     if expect_file:
         given = _read_json(expect_file)
-        unknown = sorted(set(given) - set(PINS) - {"script_commit"})
+        unknown = sorted(set(given) - set(RUN_PINS) - {"script_commit"})
         clash = sorted(k for k in given if k in want and want[k] != given[k])
         if unknown or clash:
             raise SystemExit(f"part_invariants: {expect_file}: unknown pin(s) {unknown}, or not the run of record's {clash}")
@@ -515,6 +573,9 @@ def pin_problems(pins, part_manifests, shard_manifests, expect):
               isinstance(v, str) and HEX[40 if k == "script_commit" else 64].fullmatch(v) is not None)
         if not ok:
             problems.append(f"done marker pin {k} is missing or malformed: {v!r}")
+    for k in DICTIONARY_PINS:
+        if k in pins and not (isinstance(pins[k], str) and HEX[64].fullmatch(pins[k])):
+            problems.append(f"done marker pin {k} is missing or malformed: {pins[k]!r}")
     recorded = defaultdict(set)
     for m in part_manifests:
         clean, f2 = m.get("clean") or {}, m.get("f2") or {}
@@ -524,10 +585,16 @@ def pin_problems(pins, part_manifests, shard_manifests, expect):
         recorded["cleaner_config_sha256"].add(clean.get("config_sha256"))
         recorded["f2"].add(provenance.F2_NOT_RUN if f2.get("status") == provenance.F2_NOT_RUN else "run")
         recorded["f2_set_sha256"].add(f2.get("set_sha256"))
+        recorded["dictionary_sha256"].add(m.get("dictionary_sha256"))
+        recorded["encoder_sha256"].add(m.get("encoder_sha256"))
     for m in shard_manifests:
         recorded["tokenizer_sha256"].add(m.get("tokenizer_sha256"))
         recorded["cleaning_pipeline_sha256"].add(m.get("cleaning_pipeline_sha256"))
         recorded["f2_set_sha256"].add(m.get("decontam_set_sha256"))
+        recorded["dictionary_sha256"].add(m.get("dictionary_sha256"))
+    for k in DICTIONARY_PINS:  # a p1536 part: no manifest records it and the done marker does not carry it
+        if recorded[k] <= {None} and k not in pins:
+            del recorded[k]
     for k, vals in sorted(recorded.items()):
         if vals != {pins.get(k)}:
             problems.append(f"done marker pin {k} {pins.get(k)!r} is not what the uploaded manifests record: {sorted(map(str, vals))}")
@@ -546,11 +613,16 @@ def check_store(store, queue, drop_list=None, hash_files=True, expect=None, stam
            (shard_stage, as for a full-chain run); so rows in = written + dropped + excluded, every reason named.
     TOKENS shard_checks on the upload: header, index, docs.parquet and manifest agree, and the summary's tokens are theirs.
     FILES  (hash_files) every file a shard manifest hashes, and every signature file the part manifest names, has its sha256.
-    LINKS  the part manifest's raw sha256 is one of the queue entry's files; the done marker's counts are the upload's;
-           no shard id is in two uploads; every pin of the done markers is the same in every part (one mode per run).
+    LINKS  the part manifest's raw input is the queue entry's file (raw_link: its sha256, or a claim that names that file);
+           the done marker's counts are the upload's;
+           no shard id is in two uploads; every pin of the done markers is the same in every part (one mode per run),
+           the dictionary and the encoder included. script_commit may differ (each worker's own HEAD): run.pins lists
+           every commit, and with `expect` naming one, a part with another commit fails.
     COVERAGE every queued part is done and uploaded; nothing is uploaded that is not queued.
     PINS   every pin of the done marker is there and well formed, is what the part's uploaded part and shard manifests
-           record, and, with `expect` (expected_pins), is the approved run's. One value per pin over the run.
+           record, and, with `expect` (expected_pins), is the approved run's. One value per pin over the run. In dictionary
+           mode dictionary_sha256 and encoder_sha256 too: a part made with another dictionary or encoder, or a p1536 part
+           beside dictionary parts, fails.
     DROP LIST (drop_list) every listed copy is a written document of its part, also for a part with no written document
            (every row listed there is the loader's unmatched). Before the reconcile stamp (default) a part manifest may
            name no list yet, but never another list; after it (stamped_list) every part manifest must name this list's
@@ -582,9 +654,8 @@ def check_store(store, queue, drop_list=None, hash_files=True, expect=None, stam
             problems.append(f"{pid}: {why}")
             continue
         done = _read_json(done_path)
-        for k in PINS:
+        for k in RUN_PINS + ("script_commit",):
             pins[k].add((done.get("pins") or {}).get(k))
-        pins["script_commit"].add((done.get("pins") or {}).get("script_commit"))
         summary = _read_json(up / "shards_summary.json") if (up / "shards_summary.json").is_file() else {}
         settings = summary.get("settings") or {}
         part_manifests = [m for m in map(_read_json, sorted((up / "parts").rglob("*.json"))) if m.get("schema") == "part-provenance-v1"]
@@ -600,7 +671,6 @@ def check_store(store, queue, drop_list=None, hash_files=True, expect=None, stam
         shards += len(on_disk)
         if hash_files:
             up_problems += _store_files(up, shard_manifests, part_manifests)
-        raw_shas = {f.get("sha256") for f in q.get("files") or []}
         sums = Counter()
         for m in part_manifests:
             key = f"{m['part']['split']}/{m['part']['part']}".replace("\\", "/")
@@ -609,8 +679,8 @@ def check_store(store, queue, drop_list=None, hash_files=True, expect=None, stam
             actions, rule_drops = cs.get("actions") or {}, cs.get("rule_drops")
             rows_in, out_rows, drops = cs.get("input_rows"), cs.get("output_rows"), actions.get("drop", 0)
             p_problems, reasons = [], Counter()
-            if (m.get("raw_input") or {}).get("sha256") not in raw_shas:
-                p_problems.append("the part manifest's raw sha256 is not one of the queue entry's files")
+            link, link_problem = raw_link(m, q)
+            p_problems += [link_problem] if link_problem else []
             if not all(isinstance(x, int) for x in (rows_in, out_rows)) or sum(actions.values()) != rows_in \
                     or out_rows + drops != rows_in:
                 p_problems.append(f"clean summary does not add up: input_rows {rows_in}, output_rows {out_rows}, actions {actions}")
@@ -661,7 +731,7 @@ def check_store(store, queue, drop_list=None, hash_files=True, expect=None, stam
                 p_problems.append(f"rows in {rows_in} != written {written_docs} + dropped {sum(dropped.values())} "
                                   f"+ excluded {sum(excluded.values())}")
             sums.update({"docs": written_docs, "tokens": written_tokens, "rows_raw": rows_in, "rows_clean": out_rows or 0})
-            parts[key] = {"upload": pid, "rows_in": rows_in, "written_docs": written_docs, "written_tokens": written_tokens,
+            parts[key] = {"upload": pid, "raw_link": link, "rows_in": rows_in, "written_docs": written_docs, "written_tokens": written_tokens,
                           "dropped": dict(sorted(dropped.items())), "dropped_total": sum(dropped.values()),
                           "excluded": dict(sorted(excluded.items())), "excluded_total": sum(excluded.values()),
                           **({"drop_list": drop_layer, "served_docs": written_docs - sum(drop_layer.values())} if drop_layer else {}),
@@ -674,8 +744,11 @@ def check_store(store, queue, drop_list=None, hash_files=True, expect=None, stam
         wrong = {k: (counts.get(k), v) for k, v in got.items() if counts.get(k) != v}
         if wrong:
             problems.append(f"{pid}: the done marker's counts are not the upload's (marker, upload): {wrong}")
-    for k in PINS:
-        if len(pins[k]) > 1:
+    for k in DICTIONARY_PINS:  # a p1536 run: no done marker carries it
+        if pins[k] <= {None}:
+            del pins[k]
+    for k in RUN_PINS:
+        if len(pins.get(k, ())) > 1:
             problems.append(f"the done markers give more than one {k}: {sorted(map(str, pins[k]))}")
     unknown = sorted(set(dl_reasons) - set(parts))
     if unknown:

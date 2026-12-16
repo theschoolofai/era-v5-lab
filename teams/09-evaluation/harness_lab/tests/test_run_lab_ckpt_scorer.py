@@ -131,6 +131,14 @@ def test_a_scorer_can_refuse_a_checkpoint(store, tmp_path):
     assert not (tmp_path / "o.json").exists()
 
 
+def test_a_half_written_commit_line_does_not_stop_scoring(store, tmp_path):
+    with open(store / "commits.jsonl", "ab") as f:
+        f.write(b'{"step": 20, "bra')   # an append Team 7 has not finished (#1880 repairs it on the next one)
+    out = tmp_path / "o.json"
+    assert rl.main(["--run-dir", str(store), "--step", "10", "--scorer", "stub_scorer:make", "--out", str(out)]) == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["records"][0]["checkpoint"]["step"] == 10
+
+
 def test_smoke_refuses_unknown_arguments_and_cuda(store, tmp_path):
     for extra in (["--tier", "A"], ["--device", "cuda"]):
         with pytest.raises(SystemExit) as e:

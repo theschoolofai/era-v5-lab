@@ -25,8 +25,8 @@ cleaner adoption or permission to train.
   disagreements, with no missing votes. Translated QA retains its historical votes marked
   inapplicable. All final dispositions remain pending.
 - The isolated proposal selects 26 executed packs with applicable unanimous
-  proceed votes. Its 29 synthetic/cached parts pass the real job; 38 existing
-  controls retain their behavior. The whole-inventory gate still fails for
+  proceed votes. Its 29 synthetic/cached parts pass the real job; every existing
+  control (one per pack of `shards/pack_table.json`) retains its behavior. The whole-inventory gate still fails for
   withheld candidates. Production cleaner, configuration and pack table remain
   unchanged; Data A's F2 pin stays at v2 pending adoption decisions.
 

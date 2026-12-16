@@ -99,7 +99,7 @@ fail the same way.
 
 Slurm can believe a job is dead while it still runs (a node loses its network, Slurm starts a new copy, the
 network comes back). Two copies would then both save. Each attempt therefore takes an **epoch** ticket when it
-starts, and `latest.json` accepts commits only from the newest ticket (a conditional write: a lock file on a file system, `If-Match` on an S3 store). The old copy's next commit
+starts, and `latest.json` accepts commits only from the newest ticket (a conditional write: an advisory lock on a file system, `If-Match` on an S3 store). The old copy's next commit
 is refused, it logs `checkpoint.fenced` and exits 78 (`FencedError`). Each attempt also writes into its own
 folders, `step_<N>-e<epoch>`, so two attempts never mix files.
 
@@ -107,7 +107,8 @@ folders, `step_<N>-e<epoch>`, so two attempts never mix files.
 
 | What happens | What the system does by itself | Work lost | A person? |
 |---|---|---|---|
-| Process killed, crash, OOM, NCCL error | wrapper turns it into 75; Slurm requeues; restore from last commit | since last commit | no (3 crashes in 30 min → held, yes) |
+| Process killed, crash, OOM, NCCL error | wrapper turns it into 75; Slurm requeues; restore from last commit | since last commit | no (3 crashes in 30 min, or 3 in a row with no new commit → held, yes) |
+| A step that hangs (step watchdog, exit 75) | wrapper requeues it; 3 hangs in a row with no new commit → held (`hang_loop`) | since last commit | no (held: yes) |
 | Preemption by the main run, spot warning, health drain, operator `scancel --signal=USR1` | trainers save now, exit 75, requeued (on another node if needed) | ≈ 0 | no |
 | Team job reaches its time limit | 300 s before: warning → save → exit 75 → requeued with the same job id | 0 | no |
 | Main run reaches an outside time cap (a site or provider `--time`; ours has none) | the same 300 s warning from `mainrun.sbatch` | 0 | no |
@@ -379,7 +380,7 @@ Alerts arrive through Team 08's pager or the webhook in `V5_ALERT_WEBHOOK`; each
 | `nonfinite` (NaN) / `loss_spike` | roll back (§5.4), tell Team 05 |
 | `crash_loop` | read the job log; fix; `scontrol release <id>` |
 | `StrictLoadError` | the model code renamed keys: fix the code or the mapping; never resume by ignoring keys |
-| `EnvMismatchError` | software/config changed. If intended and approved: resubmit with `TRAIN_EXTRA=--allow-env-change` (logged); else go back to the old image |
+| `EnvMismatchError` | software, code or config changed. Go back to the checkpoint's image, code and config and resubmit, or start a new `RUN_ID` from step 0. The main run has no override: `mainrun.sbatch` refuses `TRAIN_EXTRA` and `--allow-env-change`; whether an approved change may continue is TSAI's call (#1943). Team 7's test trainer still takes `TRAIN_EXTRA=--allow-env-change` (logged) |
 | `FrozenChangedError` | find the code that trains the named tensor, fix it, roll back |
 | `DataManifestError` | point the loader back at the run's shard list, or start a new branch on purpose |
 | `ReshardError` | resubmit at the saved size, or convert (DeepSpeed: `ds_to_universal.py`) |
@@ -424,7 +425,7 @@ The run continues on branch `b1` from step K, skipping the 5 batches after it. T
 | Free storage | `python ckpt/ckpt.py retention --run <run> --keep 3 --protect-every 5 --dry-run` (then without `--dry-run`; own role in the cloud) |
 | Back up the accounting DB (and prove it restores) | `slurm/backup_db.sh <dir>` then `slurm/backup_db.sh --verify-latest <dir>` |
 | Check the checkpoint store still refuses stale writes | `python ckpt/ckpt.py probe-store --run <run>` |
-| Upgrade software mid-run | only at a checkpoint: emergency save → upgrade (`slurmdbd` → `slurmctld` → `slurmd`) → resubmit with `--allow-env-change` |
+| Upgrade software mid-run | only at a checkpoint: emergency save → upgrade (`slurmdbd` → `slurmctld` → `slurmd`) → resubmit. If the upgrade changes the image, the main run holds with `EnvMismatchError` and has no override (#1943); the test trainer takes `--allow-env-change` |
 
 ---
 
@@ -567,6 +568,7 @@ CUDA (incl. FSDP2 and DeepSpeed fp16), the stall benchmark and the NCCL checks, 
 <remote_root>/<run_id>/commits.jsonl        every commit in order (the fallback list)
 <remote_root>/<run_id>/pins.json            steps a person pinned
 <remote_root>/<run_id>/crashes.json         crash times for the crash-loop cap
+<remote_root>/<run_id>/hangs.json           hang count for the hang-loop hold
 <remote_root>/<run_id>/<branch>/step_<N>-e<epoch>/   shards, extra_rank<r>.json, sums_rank<r>.json, MANIFEST.json
 ```
 
@@ -579,7 +581,7 @@ CUDA (incl. FSDP2 and DeepSpeed fp16), the stall benchmark and the NCCL checks, 
 | `V5_REMOTE_ROOT`, `V5_S3_ENDPOINT`, `V5_S3_CONCURRENCY` | checkpoint store | `/shared/ckpt`, the library default, 16 |
 | `V5_TRAIN_SCRIPT` | wrapper | test trainer |
 | `CRASHLOOP_N`, `CRASHLOOP_WINDOW_S` | wrapper | 3, 1800 |
-| `HANGLOOP_N` | `ckpt/supervisor.py` | 3 (hang_watchdog exits in a row with no new commit, then 78) |
+| `HANGLOOP_N` | wrapper, `ckpt/supervisor.py` | 3 (hang exits in a row with no new commit, then 78) |
 | `V5_EVENTS_DIR` | everything | `/var/log/v5/events` |
 | `V5_EXPECT_GPUS`, `V5_NVME`, `V5_NVME_MIN_FREE_GB`, `V5_MEM_MIN_GB`, `V5_HEALTH_STATE`, `V5_COLL_MAX_MB` | health check | thresholds.yaml |
 | `V5_SPOT_NOTICE_FILE`, `V5_IMDS_URL`, `V5_SPOT_POLL_S` | spot watcher | file, none, 5 |

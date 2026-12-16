@@ -1,0 +1,32 @@
+$ ~/v5py/bin/python -I teams/01-data-a/pipeline/part_invariants.py --store out/rehearsal/e2e2/corpus/shared --queue out/rehearsal/e2e2/queue.jsonl --run-of-record teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record --expect-pins out/rehearsal/e2e2/pins.json --out out/rehearsal/e2e2/checks/store_check
+FAIL train/ind-or-fw2/part-000_00000__rg0000-0119.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+FAIL train/ind-or-fw2/part-000_00000__rg0120-0243.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+FAIL train/ind-or-fw2/part-000_00000__rg0244-0368.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+FAIL train/ind-or-fw2/part-000_00000__rg0369-0495.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+FAIL train/ind-or-fw2/part-000_00000__rg0496-0623.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+FAIL train/ind-or-fw2/part-000_00000__rg0624-0751.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+FAIL train/ind-or-fw2/part-000_00000__rg0752-0879.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+FAIL train/ind-or-fw2/part-000_00000__rg0880-1008.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+FAIL train/ind-or-fw2/part-000_00000__rg1009-1137.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+FAIL train/ind-or-fw2/part-000_00000__rg1138-1267.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+FAIL train/ind-or-fw2/part-000_00000__rg1268-1298.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+FAIL train/ind-sa-fw2/part-000_00000.parquet: the part manifest's raw sha256 is not one of the queue entry's files
+{
+ "ok": false,
+ "parts": 12,
+ "parts_failed": 12,
+ "shards": 12,
+ "rows_in": 1319641,
+ "written_docs": 1318996,
+ "written_tokens": 455702308,
+ "dropped": {
+  "clean:DB-A4-001": 33,
+  "clean:DB-C1-013": 217,
+  "clean:DB-C3-004": 175,
+  "clean:DB-D4-009": 218,
+  "clean:DB-H3-001": 2
+ },
+ "excluded": {},
+ "inventory_sha256": null
+}
+exit 1

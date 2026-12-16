@@ -1,6 +1,7 @@
 """V4-PK-001 and V4-PK-002: the pilot token cap is compiled into admission (CORE too) and a cap rejection stops the dataset for good."""
 import csv
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -16,6 +17,19 @@ import test_queue_admission_v3 as qt  # noqa: E402
 SUPPLY = HERE.parent / "supply"
 REGISTRY = HERE.parent / "registry" / "source_registry_v1.csv"
 CAPS = SUPPLY / "source_list_v1_caps_1t.csv"
+
+
+_EVENTS_DIR = None
+
+
+def setUpModule():
+    global _EVENTS_DIR
+    _EVENTS_DIR = os.environ.pop("V5_EVENTS_DIR", None)   # #1934: the tests' runs write no worker events into a real run's folder
+
+
+def tearDownModule():
+    if _EVENTS_DIR is not None:
+        os.environ["V5_EVENTS_DIR"] = _EVENTS_DIR
 
 
 class CommittedMetadata(unittest.TestCase):

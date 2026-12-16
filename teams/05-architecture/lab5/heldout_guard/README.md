@@ -9,6 +9,28 @@
 - **Before:** with `--mixture-config`, the trainer accepted Data A's `leak_summary.json`. That summary compares the train shards with **Data A's validation shards**, not with the file the run is scored on.
 - **Now:** the trainer also needs the summary to list **the sha256 of the `--heldout-data` file** (heldout_v1) with zero leaks. This is TSAI's first option. A new script writes such a summary.
 
+## Dictionary shards (#2009, 14 Dec)
+
+A shard written with a dictionary holds the dictionary's ids, and its manifest has a `dictionary_sha256`. Until 14 Dec the script read those ids with the tokenizer, which decodes an id it does not have as nothing, without an error. A held-out document in such a shard gave 0 pairs, and the trainer accepted the run.
+
+- **Give `--byte-table`:** the folder of the dictionary's plain byte table. Its pin comes from the list Team 6's loader uses (`teams/06-performance/configs/mixture/byte_table_pins.json`), so another dictionary's table is refused.
+- **What is compared:** the h1 key of the table's text. Equal text gives an equal key, so exact copies are found too. The tokens level needs the dictionary's encoder and is left out; `settings.levels` says which levels ran.
+- **Refused (exit 2):**
+  - a dictionary shard without its byte table;
+  - shards of two dictionaries, or of a dictionary and a tokenizer, in one run;
+  - for dictionary shards, a held-out document with no h1 key (every heldout_v1 document has one). Such a document has no text left after normalization, for example only spaces. A copy of it could not be found, so the check stops and names the first one;
+  - a tokenizer shard with an id outside the tokenizer.
+- **The trainer:** it needs a summary whose `settings.dictionary_sha256` is the loader's dictionary. A summary from before this change has none and is refused, so run the script again.
+
+```text
+python -I teams/05-architecture/lab5/heldout_guard/heldout_leak_check.py \
+    --train <folders of the loader's train shards> \
+    --heldout teams/05-architecture/heldout_v1/data/heldout_v1.jsonl \
+    --tokenizer <dictionary>/tokenizer_p1536.json --byte-table <the dictionary's byte table folder> --out <folder>
+```
+
+Near copies are not looked for, as before. Data A's `shards/leak_check.py` reads text with the tokenizer in the same way; that part is Team 1's (#1990).
+
 ## What is built
 
 | Piece | What it does |
@@ -38,6 +60,8 @@ python teams/05-architecture/harness/train_week2.py ... --mixture-config <config
 | `tests/test_mixture_source.py` | New test: a summary without the scored file, or for another file, is refused; a covering one passes without validation shards; a leaking one is refused. The trainer refuses a validation-shards-only summary ("does not cover the held-out file this run scores") and records the file's sha256 when covered |
 | Real heldout_v1, Data A's shard writer | 1,059 held-out docs (654,581 tokens), sha256 `21c6e4b2…` = heldout_v1's `SHA256SUMS`. Clean shard: exit 0. Shard with heldout_v1 line 8 planted: exit 1, one pair (`tokens+h1, line 8`). About 3 s each on a laptop CPU |
 | Team 5 suite | 460 passed, 13 skipped, 0 failed |
+| `test_heldout_leak_check_dictionary.py` (7 tests, 14 Dec) | The shards are written by Data A's shard writer with its stand-in dictionary. Exact, NFD and case-and-spacing copies are found. A clean shard passes. The refusals for dictionary shards are checked. The old script gave `passed`, 0 pairs on such a shard |
+| Real heldout_v1 in dictionary shards (stand-in dictionary, 14 Dec) | All 1,059 documents planted: 1,059 pairs, exit 1. The same documents with one sentence added: 0 pairs, exit 0. The real dictionary's table was not used |
 
 ## What this does not do
 

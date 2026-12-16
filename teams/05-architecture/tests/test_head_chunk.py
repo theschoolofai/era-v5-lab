@@ -168,5 +168,44 @@ class BudgetTests(unittest.TestCase):
             self.assertTrue([e for e in validate(cfg) if "head_chunk" in e], run)
 
 
+class UnsupportedLossTests(unittest.TestCase):
+    """validate refuses run.head_chunk with MTP or TST: both losses ignore the limit (#1889)."""
+
+    ON = ({"head_chunk": 1024}, {"head_chunk": "auto", "head_chunk_budget_mb": 512})
+    OFF = ({}, {"head_chunk": 0}, {"head_chunk": None})
+    TST = {"tst": True, "tst_bag": 2, "tst_frac": 0.3}
+
+    def errors(self, run, mtp=False, mtp_weight=None):
+        cfg, _, _ = fixture(mtp=mtp)
+        if mtp_weight is not None:
+            cfg["model"]["mtp_weight"] = mtp_weight
+        cfg["run"].update(run)
+        return [e for e in validate(cfg) if "head_chunk" in e]
+
+    def test_mtp_is_refused_at_any_weight(self):
+        for run in self.ON:
+            for weight in (1.0, 0.0):          # at weight 0 the trainer still builds both logits tensors
+                errors = self.errors(run, mtp=True, mtp_weight=weight)
+                self.assertEqual(len(errors), 1, (run, weight, errors))
+                self.assertIn("model.mtp", errors[0])
+
+    def test_tst_is_refused(self):
+        for run in self.ON:
+            errors = self.errors({**run, **self.TST})
+            self.assertEqual(len(errors), 1, (run, errors))
+            self.assertIn("run.tst", errors[0])
+
+    def test_both_are_named(self):
+        self.assertEqual(len(self.errors({"head_chunk": 64, **self.TST}, mtp=True)), 2)
+
+    def test_everything_else_is_still_accepted(self):
+        for run in self.OFF:                   # no chunking: MTP and TST as before
+            self.assertEqual(self.errors(run, mtp=True), [])
+            self.assertEqual(self.errors({**run, **self.TST}), [])
+        for run in self.ON:                    # chunking without MTP or TST
+            self.assertEqual(self.errors(run), [])
+            self.assertEqual(self.errors({**run, "tst": False}), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -13,15 +13,15 @@ import onboarding as b2
 from cleaning_trial import PIN
 
 
-def test_login_markup_experiments_real_job_and_changed_review_subjects(tmp_path, monkeypatch):
+def test_login_markup_experiments_real_job_and_changed_review_subjects(tmp_path, monkeypatch, pack_controls, control_statuses):
     monkeypatch.chdir(tmp_path)
     baseline = b2.sha256(ROOT / 'results/review-import-v1/review_ledger.json')
     result = privacy_experiments.run(tmp_path / 'out/experiment')
     assert result['experimental_verification'] == 'PASS'
     assert not result['semantic_failures'] and not result['diagnostic_second_pass_changes']
     assert result['selected_packs'] == result['selected_parts_checked'] == 26
-    assert result['total_parts_checked'] == 205
-    assert result['existing_controls'] == {'cleaned': 32, 'unsupported_passthrough': 6}
+    assert result['total_parts_checked'] == 167 + pack_controls  # every candidate pack + every control
+    assert result['existing_controls'] == control_statuses
     assert (result['notebook_packs'], result['issue_packs'], result['web_code_packs']) == (5, 4, 1)
     assert result['semantic_cases_checked']['private_phone_address'] == 9
     assert result['semantic_cases_checked']['unfenced_code'] == 9

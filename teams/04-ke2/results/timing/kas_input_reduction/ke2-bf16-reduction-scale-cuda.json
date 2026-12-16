@@ -1,0 +1,860 @@
+{
+  "results": [
+    {
+      "input": "forward",
+      "slots": 16384,
+      "repeat_bit_equal": true,
+      "matches_stock_bits": true,
+      "runs": [
+        {
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "reference_head": "f91fe9f9d27636e6ca32ef1c56ca7d280daba73d",
+          "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+          "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+          "vocab": 131072,
+          "dtype": "bfloat16",
+          "input": "forward",
+          "slots": 16384,
+          "sampled_ids": "uniform from real p1536 byte rows",
+          "width": 4096,
+          "seed": 1234,
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e",
+            "diagnose_reduction_bf16.py": "9f9ad239ed743bca9f0b176f9adb3b333bcfa2e07a5cd40d5a484c3e4cce2e33",
+            "bench_bf16_reduction_paths.py": "1688a0255a6362fcd3c944cc447aa2a92302b6d4836caa63efe01938fa9b733e",
+            "bench_bf16_reduction_scale.py": "4ddbcbaf08ce081b64a57146ec53e7381f3b45f7c6576f562b9942271cb7915f"
+          },
+          "parity": {
+            "output": {
+              "bit_equal": true,
+              "stock_sha256": "2e23632ce2edb8b7eff7ca7ce76e83472a3639fb74ee8a148a518c2ef4fad590",
+              "hybrid_sha256": "2e23632ce2edb8b7eff7ca7ce76e83472a3639fb74ee8a148a518c2ef4fad590"
+            },
+            "gradient": {
+              "bit_equal": true,
+              "stock_sha256": "3fe12059f4690769bc509de32b36b437f7a1fbe612feae03b303450b9841f993",
+              "hybrid_sha256": "3fe12059f4690769bc509de32b36b437f7a1fbe612feae03b303450b9841f993"
+            }
+          }
+        },
+        {
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "reference_head": "f91fe9f9d27636e6ca32ef1c56ca7d280daba73d",
+          "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+          "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+          "vocab": 131072,
+          "dtype": "bfloat16",
+          "input": "forward",
+          "slots": 16384,
+          "sampled_ids": "uniform from real p1536 byte rows",
+          "width": 4096,
+          "seed": 1234,
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e",
+            "diagnose_reduction_bf16.py": "9f9ad239ed743bca9f0b176f9adb3b333bcfa2e07a5cd40d5a484c3e4cce2e33",
+            "bench_bf16_reduction_paths.py": "1688a0255a6362fcd3c944cc447aa2a92302b6d4836caa63efe01938fa9b733e",
+            "bench_bf16_reduction_scale.py": "4ddbcbaf08ce081b64a57146ec53e7381f3b45f7c6576f562b9942271cb7915f"
+          },
+          "parity": {
+            "output": {
+              "bit_equal": true,
+              "stock_sha256": "2e23632ce2edb8b7eff7ca7ce76e83472a3639fb74ee8a148a518c2ef4fad590",
+              "hybrid_sha256": "2e23632ce2edb8b7eff7ca7ce76e83472a3639fb74ee8a148a518c2ef4fad590"
+            },
+            "gradient": {
+              "bit_equal": true,
+              "stock_sha256": "3fe12059f4690769bc509de32b36b437f7a1fbe612feae03b303450b9841f993",
+              "hybrid_sha256": "3fe12059f4690769bc509de32b36b437f7a1fbe612feae03b303450b9841f993"
+            }
+          }
+        }
+      ],
+      "timing": {
+        "torch": "2.15.0+cu132",
+        "hardware": "a GPU",
+        "reference_head": "f91fe9f9d27636e6ca32ef1c56ca7d280daba73d",
+        "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+        "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+        "vocab": 131072,
+        "dtype": "bfloat16",
+        "input": "forward",
+        "slots": 16384,
+        "sampled_ids": "uniform from real p1536 byte rows",
+        "width": 4096,
+        "seed": 1234,
+        "source_sha256": {
+          "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+          "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+          "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e",
+          "diagnose_reduction_bf16.py": "9f9ad239ed743bca9f0b176f9adb3b333bcfa2e07a5cd40d5a484c3e4cce2e33",
+          "bench_bf16_reduction_paths.py": "1688a0255a6362fcd3c944cc447aa2a92302b6d4836caa63efe01938fa9b733e",
+          "bench_bf16_reduction_scale.py": "4ddbcbaf08ce081b64a57146ec53e7381f3b45f7c6576f562b9942271cb7915f"
+        },
+        "parity": {
+          "output": {
+            "bit_equal": true,
+            "stock_sha256": "2e23632ce2edb8b7eff7ca7ce76e83472a3639fb74ee8a148a518c2ef4fad590",
+            "hybrid_sha256": "2e23632ce2edb8b7eff7ca7ce76e83472a3639fb74ee8a148a518c2ef4fad590"
+          },
+          "gradient": {
+            "bit_equal": true,
+            "stock_sha256": "3fe12059f4690769bc509de32b36b437f7a1fbe612feae03b303450b9841f993",
+            "hybrid_sha256": "3fe12059f4690769bc509de32b36b437f7a1fbe612feae03b303450b9841f993"
+          }
+        },
+        "forward_backward_peak_extra_allocated_bytes": {
+          "stock": 889153536,
+          "hybrid": 890187264
+        },
+        "forward_samples_ms": {
+          "stock": [
+            12.331234000043878,
+            12.323527000035028,
+            12.266815000089082,
+            12.290037999946435,
+            12.173941000014565,
+            12.268844999994144,
+            12.45335199996589,
+            12.503635999905782,
+            12.72106499993697,
+            12.61265599998751,
+            12.989960000027168,
+            12.93396500000199,
+            12.40207700004703,
+            12.483138999982657,
+            12.427637000087088,
+            12.577849999956925,
+            12.60765100005301,
+            12.794078999945668,
+            12.655377999976736,
+            12.728091999974822
+          ],
+          "hybrid": [
+            8.145216999992044,
+            7.997713999998268,
+            7.910282000011648,
+            7.892980999940846,
+            7.9022789999498855,
+            7.922359999952278,
+            7.935503999988214,
+            8.003239999993639,
+            7.997054000043136,
+            8.224764000033247,
+            8.591667000018788,
+            8.189799999968272,
+            8.052679999991597,
+            8.051984999951856,
+            7.952045000024555,
+            8.115261000057217,
+            8.11865699995451,
+            8.194896999953016,
+            8.189356999992015,
+            8.227025000110189
+          ]
+        },
+        "forward_median_ms": {
+          "stock": 12.49338749994422,
+          "hybrid": 8.052332499971726
+        },
+        "forward_backward_samples_ms": {
+          "stock": [
+            29.34891699999298,
+            29.968441000050916,
+            29.569537000043056,
+            29.611887999976716,
+            29.05076399997597,
+            29.907053999977506,
+            29.73634900001798,
+            29.881481999950665,
+            28.940041999931054,
+            29.438011000024744,
+            29.35646399998859,
+            29.649867999978596,
+            29.32927799997742,
+            29.449856999917756,
+            29.039661999945565,
+            29.833910999968793,
+            29.820299999983035,
+            29.936915000007502,
+            28.960702999938803,
+            29.62819899994429
+          ],
+          "hybrid": [
+            25.344189000065853,
+            25.637579000090227,
+            25.370780000002924,
+            25.269080000043687,
+            25.02793600001496,
+            25.8251330000121,
+            25.247146999959114,
+            25.476155999967887,
+            25.15613299999586,
+            25.49148800005696,
+            25.21488499996849,
+            25.347130000000107,
+            25.078931000052762,
+            25.337995999962004,
+            25.058780999984265,
+            25.891704999935428,
+            25.4130980000582,
+            25.38219799998842,
+            25.087563000056434,
+            25.524915999994846
+          ]
+        },
+        "forward_backward_median_ms": {
+          "stock": 29.590712500009886,
+          "hybrid": 25.34565950003298
+        }
+      }
+    },
+    {
+      "input": "bags16",
+      "slots": 16384,
+      "repeat_bit_equal": true,
+      "matches_stock_bits": true,
+      "runs": [
+        {
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "reference_head": "f91fe9f9d27636e6ca32ef1c56ca7d280daba73d",
+          "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+          "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+          "vocab": 131072,
+          "dtype": "bfloat16",
+          "input": "bags16",
+          "slots": 16384,
+          "sampled_ids": "uniform from real p1536 byte rows",
+          "width": 4096,
+          "seed": 1234,
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e",
+            "diagnose_reduction_bf16.py": "9f9ad239ed743bca9f0b176f9adb3b333bcfa2e07a5cd40d5a484c3e4cce2e33",
+            "bench_bf16_reduction_paths.py": "1688a0255a6362fcd3c944cc447aa2a92302b6d4836caa63efe01938fa9b733e",
+            "bench_bf16_reduction_scale.py": "4ddbcbaf08ce081b64a57146ec53e7381f3b45f7c6576f562b9942271cb7915f"
+          },
+          "parity": {
+            "output": {
+              "bit_equal": true,
+              "stock_sha256": "cf33b923361be870425703ed8ab5f5393b81f33e71d59cc76b5d6b4a28e77cbe",
+              "hybrid_sha256": "cf33b923361be870425703ed8ab5f5393b81f33e71d59cc76b5d6b4a28e77cbe"
+            },
+            "gradient": {
+              "bit_equal": true,
+              "stock_sha256": "f7173faaeb54f18313eaca49c871ba53055b5fd14cf10659cfc24482ae89170c",
+              "hybrid_sha256": "f7173faaeb54f18313eaca49c871ba53055b5fd14cf10659cfc24482ae89170c"
+            }
+          }
+        },
+        {
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "reference_head": "f91fe9f9d27636e6ca32ef1c56ca7d280daba73d",
+          "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+          "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+          "vocab": 131072,
+          "dtype": "bfloat16",
+          "input": "bags16",
+          "slots": 16384,
+          "sampled_ids": "uniform from real p1536 byte rows",
+          "width": 4096,
+          "seed": 1234,
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e",
+            "diagnose_reduction_bf16.py": "9f9ad239ed743bca9f0b176f9adb3b333bcfa2e07a5cd40d5a484c3e4cce2e33",
+            "bench_bf16_reduction_paths.py": "1688a0255a6362fcd3c944cc447aa2a92302b6d4836caa63efe01938fa9b733e",
+            "bench_bf16_reduction_scale.py": "4ddbcbaf08ce081b64a57146ec53e7381f3b45f7c6576f562b9942271cb7915f"
+          },
+          "parity": {
+            "output": {
+              "bit_equal": true,
+              "stock_sha256": "cf33b923361be870425703ed8ab5f5393b81f33e71d59cc76b5d6b4a28e77cbe",
+              "hybrid_sha256": "cf33b923361be870425703ed8ab5f5393b81f33e71d59cc76b5d6b4a28e77cbe"
+            },
+            "gradient": {
+              "bit_equal": true,
+              "stock_sha256": "f7173faaeb54f18313eaca49c871ba53055b5fd14cf10659cfc24482ae89170c",
+              "hybrid_sha256": "f7173faaeb54f18313eaca49c871ba53055b5fd14cf10659cfc24482ae89170c"
+            }
+          }
+        }
+      ],
+      "timing": {
+        "torch": "2.15.0+cu132",
+        "hardware": "a GPU",
+        "reference_head": "f91fe9f9d27636e6ca32ef1c56ca7d280daba73d",
+        "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+        "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+        "vocab": 131072,
+        "dtype": "bfloat16",
+        "input": "bags16",
+        "slots": 16384,
+        "sampled_ids": "uniform from real p1536 byte rows",
+        "width": 4096,
+        "seed": 1234,
+        "source_sha256": {
+          "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+          "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+          "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e",
+          "diagnose_reduction_bf16.py": "9f9ad239ed743bca9f0b176f9adb3b333bcfa2e07a5cd40d5a484c3e4cce2e33",
+          "bench_bf16_reduction_paths.py": "1688a0255a6362fcd3c944cc447aa2a92302b6d4836caa63efe01938fa9b733e",
+          "bench_bf16_reduction_scale.py": "4ddbcbaf08ce081b64a57146ec53e7381f3b45f7c6576f562b9942271cb7915f"
+        },
+        "parity": {
+          "output": {
+            "bit_equal": true,
+            "stock_sha256": "cf33b923361be870425703ed8ab5f5393b81f33e71d59cc76b5d6b4a28e77cbe",
+            "hybrid_sha256": "cf33b923361be870425703ed8ab5f5393b81f33e71d59cc76b5d6b4a28e77cbe"
+          },
+          "gradient": {
+            "bit_equal": true,
+            "stock_sha256": "f7173faaeb54f18313eaca49c871ba53055b5fd14cf10659cfc24482ae89170c",
+            "hybrid_sha256": "f7173faaeb54f18313eaca49c871ba53055b5fd14cf10659cfc24482ae89170c"
+          }
+        },
+        "forward_backward_peak_extra_allocated_bytes": {
+          "stock": 511406592,
+          "hybrid": 512437760
+        },
+        "forward_samples_ms": {
+          "stock": [
+            8.561995000036404,
+            8.561315999941144,
+            8.380145000046468,
+            8.432438999989245,
+            8.321752000028937,
+            8.147264000058385,
+            8.195936999982223,
+            8.262774000058926,
+            8.399633000067297,
+            8.50180099996578,
+            8.631792999949539,
+            8.20621899993057,
+            7.927479000045423,
+            7.900318999986666,
+            8.031784999957381,
+            8.172802999979467,
+            8.325380999963272,
+            8.326418000024205,
+            8.367957000018578,
+            8.227709000038885
+          ],
+          "hybrid": [
+            4.948291000005156,
+            4.758861000027537,
+            4.725325999970664,
+            4.67835400002059,
+            4.708042999936879,
+            4.640300999994906,
+            4.633062999914728,
+            4.810747999954401,
+            4.875596000033511,
+            4.884216999926139,
+            5.4622179999341824,
+            4.645352000011371,
+            4.5548309999503545,
+            4.431219000025521,
+            4.452603000004274,
+            4.615957999931197,
+            4.685237999979108,
+            4.672209000091243,
+            4.677526000023136,
+            4.626541999982692
+          ]
+        },
+        "forward_median_ms": {
+          "stock": 8.323566499996105,
+          "hybrid": 4.677940000021863
+        },
+        "forward_backward_samples_ms": {
+          "stock": [
+            23.003996999932497,
+            22.72983500006376,
+            22.516044999974838,
+            22.488359000021774,
+            22.503798000002462,
+            22.97458900000038,
+            22.80068899995058,
+            22.99226600007387,
+            22.669061999977203,
+            22.67262899999878,
+            22.85829200002354,
+            23.090315999979794,
+            23.136358999977347,
+            23.25211799995941,
+            23.06832099998246,
+            23.325942000042232,
+            23.121004999893557,
+            23.179303999995682,
+            22.563119999972514,
+            22.908481999934338
+          ],
+          "hybrid": [
+            19.312304999971275,
+            19.48377899998377,
+            19.348964999949203,
+            19.281752999972923,
+            19.259084000054827,
+            19.841766000013195,
+            19.486603000018476,
+            19.248596000011275,
+            19.09484399993744,
+            19.588175999956547,
+            19.578261999981805,
+            19.97475600001053,
+            19.70366600005491,
+            19.879778000017723,
+            19.7459199999912,
+            20.173271999965436,
+            19.90914199996041,
+            19.48800399998163,
+            19.261839999899166,
+            19.6982749999961
+          ]
+        },
+        "forward_backward_median_ms": {
+          "stock": 22.941535499967358,
+          "hybrid": 19.533132999981717
+        }
+      }
+    },
+    {
+      "input": "forward",
+      "slots": 32768,
+      "repeat_bit_equal": true,
+      "matches_stock_bits": true,
+      "runs": [
+        {
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "reference_head": "f91fe9f9d27636e6ca32ef1c56ca7d280daba73d",
+          "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+          "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+          "vocab": 131072,
+          "dtype": "bfloat16",
+          "input": "forward",
+          "slots": 32768,
+          "sampled_ids": "uniform from real p1536 byte rows",
+          "width": 4096,
+          "seed": 1234,
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e",
+            "diagnose_reduction_bf16.py": "9f9ad239ed743bca9f0b176f9adb3b333bcfa2e07a5cd40d5a484c3e4cce2e33",
+            "bench_bf16_reduction_paths.py": "1688a0255a6362fcd3c944cc447aa2a92302b6d4836caa63efe01938fa9b733e",
+            "bench_bf16_reduction_scale.py": "4ddbcbaf08ce081b64a57146ec53e7381f3b45f7c6576f562b9942271cb7915f"
+          },
+          "parity": {
+            "output": {
+              "bit_equal": true,
+              "stock_sha256": "5413d1cb598af074dcff4437f5850e566db006eb19f7cd5bbf8c331eb64230cb",
+              "hybrid_sha256": "5413d1cb598af074dcff4437f5850e566db006eb19f7cd5bbf8c331eb64230cb"
+            },
+            "gradient": {
+              "bit_equal": true,
+              "stock_sha256": "0893e60e6b6569f6f27823cf2c449833b057d7f046cc59bd060b4ee6cfd4059a",
+              "hybrid_sha256": "0893e60e6b6569f6f27823cf2c449833b057d7f046cc59bd060b4ee6cfd4059a"
+            }
+          }
+        },
+        {
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "reference_head": "f91fe9f9d27636e6ca32ef1c56ca7d280daba73d",
+          "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+          "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+          "vocab": 131072,
+          "dtype": "bfloat16",
+          "input": "forward",
+          "slots": 32768,
+          "sampled_ids": "uniform from real p1536 byte rows",
+          "width": 4096,
+          "seed": 1234,
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e",
+            "diagnose_reduction_bf16.py": "9f9ad239ed743bca9f0b176f9adb3b333bcfa2e07a5cd40d5a484c3e4cce2e33",
+            "bench_bf16_reduction_paths.py": "1688a0255a6362fcd3c944cc447aa2a92302b6d4836caa63efe01938fa9b733e",
+            "bench_bf16_reduction_scale.py": "4ddbcbaf08ce081b64a57146ec53e7381f3b45f7c6576f562b9942271cb7915f"
+          },
+          "parity": {
+            "output": {
+              "bit_equal": true,
+              "stock_sha256": "5413d1cb598af074dcff4437f5850e566db006eb19f7cd5bbf8c331eb64230cb",
+              "hybrid_sha256": "5413d1cb598af074dcff4437f5850e566db006eb19f7cd5bbf8c331eb64230cb"
+            },
+            "gradient": {
+              "bit_equal": true,
+              "stock_sha256": "0893e60e6b6569f6f27823cf2c449833b057d7f046cc59bd060b4ee6cfd4059a",
+              "hybrid_sha256": "0893e60e6b6569f6f27823cf2c449833b057d7f046cc59bd060b4ee6cfd4059a"
+            }
+          }
+        }
+      ],
+      "timing": {
+        "torch": "2.15.0+cu132",
+        "hardware": "a GPU",
+        "reference_head": "f91fe9f9d27636e6ca32ef1c56ca7d280daba73d",
+        "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+        "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+        "vocab": 131072,
+        "dtype": "bfloat16",
+        "input": "forward",
+        "slots": 32768,
+        "sampled_ids": "uniform from real p1536 byte rows",
+        "width": 4096,
+        "seed": 1234,
+        "source_sha256": {
+          "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+          "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+          "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e",
+          "diagnose_reduction_bf16.py": "9f9ad239ed743bca9f0b176f9adb3b333bcfa2e07a5cd40d5a484c3e4cce2e33",
+          "bench_bf16_reduction_paths.py": "1688a0255a6362fcd3c944cc447aa2a92302b6d4836caa63efe01938fa9b733e",
+          "bench_bf16_reduction_scale.py": "4ddbcbaf08ce081b64a57146ec53e7381f3b45f7c6576f562b9942271cb7915f"
+        },
+        "parity": {
+          "output": {
+            "bit_equal": true,
+            "stock_sha256": "5413d1cb598af074dcff4437f5850e566db006eb19f7cd5bbf8c331eb64230cb",
+            "hybrid_sha256": "5413d1cb598af074dcff4437f5850e566db006eb19f7cd5bbf8c331eb64230cb"
+          },
+          "gradient": {
+            "bit_equal": true,
+            "stock_sha256": "0893e60e6b6569f6f27823cf2c449833b057d7f046cc59bd060b4ee6cfd4059a",
+            "hybrid_sha256": "0893e60e6b6569f6f27823cf2c449833b057d7f046cc59bd060b4ee6cfd4059a"
+          }
+        },
+        "forward_backward_peak_extra_allocated_bytes": {
+          "stock": 1509780992,
+          "hybrid": 1511844352
+        },
+        "forward_samples_ms": {
+          "stock": [
+            24.498574000062945,
+            24.029460999940966,
+            25.115276000065023,
+            25.47107700002016,
+            23.964117000105034,
+            24.537976000033268,
+            23.724517000005108,
+            25.022056000011617,
+            23.93113400000857,
+            24.961141999938263,
+            24.370270000076744,
+            25.520097000026,
+            24.28401700001359,
+            25.60267000001204,
+            24.505180000005566,
+            25.67973999998685,
+            24.52545200003442,
+            25.593460999971285,
+            24.710929999969267,
+            25.916629000107605
+          ],
+          "hybrid": [
+            15.09961800002202,
+            14.684189000035985,
+            15.115282000010666,
+            15.193950999901062,
+            15.171902000020054,
+            14.983752000034656,
+            14.796979000038846,
+            15.426465000018652,
+            15.037495999990824,
+            15.421188999994229,
+            15.078420999998343,
+            15.42047200007346,
+            15.03788800005168,
+            15.658852000001389,
+            15.307272999962152,
+            15.746814000067388,
+            15.235305999908633,
+            15.708197999970253,
+            15.357004999941637,
+            15.689190999978564
+          ]
+        },
+        "forward_median_ms": {
+          "stock": 24.624453000001267,
+          "hybrid": 15.214628499904848
+        },
+        "forward_backward_samples_ms": {
+          "stock": [
+            56.07535800004371,
+            57.303200999967885,
+            56.07465299999603,
+            57.071076000056564,
+            57.079759000089325,
+            57.83668899994154,
+            56.804390999900534,
+            58.55648299996119,
+            56.563353999990795,
+            57.50998199994228,
+            56.775500999947326,
+            57.46460600005321,
+            57.05936800006839,
+            58.95015399994463,
+            56.49066299997685,
+            57.51782799995908,
+            56.643561999976555,
+            57.22303300001386,
+            57.315432999985205,
+            58.3597899999404
+          ],
+          "hybrid": [
+            46.663335000062034,
+            47.33690199998364,
+            46.61240899997665,
+            47.321170999907736,
+            46.721363000074234,
+            47.37619600007292,
+            46.404251000012664,
+            47.67451600002914,
+            46.87355300006857,
+            47.440090999998574,
+            46.81101599999238,
+            47.55801999999676,
+            46.700461999989784,
+            47.63881799999581,
+            46.91206899997269,
+            47.54673299999013,
+            46.83157200008736,
+            47.26297299998805,
+            46.525898000027155,
+            47.725830999979735
+          ]
+        },
+        "forward_backward_median_ms": {
+          "stock": 57.15139600005159,
+          "hybrid": 47.08752099998037
+        }
+      }
+    },
+    {
+      "input": "bags16",
+      "slots": 32768,
+      "repeat_bit_equal": true,
+      "matches_stock_bits": true,
+      "runs": [
+        {
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "reference_head": "f91fe9f9d27636e6ca32ef1c56ca7d280daba73d",
+          "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+          "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+          "vocab": 131072,
+          "dtype": "bfloat16",
+          "input": "bags16",
+          "slots": 32768,
+          "sampled_ids": "uniform from real p1536 byte rows",
+          "width": 4096,
+          "seed": 1234,
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e",
+            "diagnose_reduction_bf16.py": "9f9ad239ed743bca9f0b176f9adb3b333bcfa2e07a5cd40d5a484c3e4cce2e33",
+            "bench_bf16_reduction_paths.py": "1688a0255a6362fcd3c944cc447aa2a92302b6d4836caa63efe01938fa9b733e",
+            "bench_bf16_reduction_scale.py": "4ddbcbaf08ce081b64a57146ec53e7381f3b45f7c6576f562b9942271cb7915f"
+          },
+          "parity": {
+            "output": {
+              "bit_equal": true,
+              "stock_sha256": "bb9e639430d36c4d8ee5160eddd1446b97d49bc5d9036adffb4040c5c36d251f",
+              "hybrid_sha256": "bb9e639430d36c4d8ee5160eddd1446b97d49bc5d9036adffb4040c5c36d251f"
+            },
+            "gradient": {
+              "bit_equal": true,
+              "stock_sha256": "e511712b16665ebc166934ebe4a970402ff6008d550a682545e963833d5321eb",
+              "hybrid_sha256": "e511712b16665ebc166934ebe4a970402ff6008d550a682545e963833d5321eb"
+            }
+          }
+        },
+        {
+          "torch": "2.15.0+cu132",
+          "hardware": "a GPU",
+          "reference_head": "f91fe9f9d27636e6ca32ef1c56ca7d280daba73d",
+          "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+          "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+          "vocab": 131072,
+          "dtype": "bfloat16",
+          "input": "bags16",
+          "slots": 32768,
+          "sampled_ids": "uniform from real p1536 byte rows",
+          "width": 4096,
+          "seed": 1234,
+          "source_sha256": {
+            "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+            "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+            "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e",
+            "diagnose_reduction_bf16.py": "9f9ad239ed743bca9f0b176f9adb3b333bcfa2e07a5cd40d5a484c3e4cce2e33",
+            "bench_bf16_reduction_paths.py": "1688a0255a6362fcd3c944cc447aa2a92302b6d4836caa63efe01938fa9b733e",
+            "bench_bf16_reduction_scale.py": "4ddbcbaf08ce081b64a57146ec53e7381f3b45f7c6576f562b9942271cb7915f"
+          },
+          "parity": {
+            "output": {
+              "bit_equal": true,
+              "stock_sha256": "bb9e639430d36c4d8ee5160eddd1446b97d49bc5d9036adffb4040c5c36d251f",
+              "hybrid_sha256": "bb9e639430d36c4d8ee5160eddd1446b97d49bc5d9036adffb4040c5c36d251f"
+            },
+            "gradient": {
+              "bit_equal": true,
+              "stock_sha256": "e511712b16665ebc166934ebe4a970402ff6008d550a682545e963833d5321eb",
+              "hybrid_sha256": "e511712b16665ebc166934ebe4a970402ff6008d550a682545e963833d5321eb"
+            }
+          }
+        }
+      ],
+      "timing": {
+        "torch": "2.15.0+cu132",
+        "hardware": "a GPU",
+        "reference_head": "f91fe9f9d27636e6ca32ef1c56ca7d280daba73d",
+        "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+        "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+        "vocab": 131072,
+        "dtype": "bfloat16",
+        "input": "bags16",
+        "slots": 32768,
+        "sampled_ids": "uniform from real p1536 byte rows",
+        "width": 4096,
+        "seed": 1234,
+        "source_sha256": {
+          "embedding_head.py": "ae89d99375dcd2b8e0db570fd58e6b0289bcee9e37d844972314b9cca08f8413",
+          "bench_input_packing.py": "b7dc913d5267dc61ce617e1141ea1718e1979fa7c2a8da4ca59c26a1845497fc",
+          "bench_deterministic_reduction.py": "ba43c6ca28c77e5af6fa3740bbbb1799a5ca4a4fdee65228d4b40761d5cc738e",
+          "diagnose_reduction_bf16.py": "9f9ad239ed743bca9f0b176f9adb3b333bcfa2e07a5cd40d5a484c3e4cce2e33",
+          "bench_bf16_reduction_paths.py": "1688a0255a6362fcd3c944cc447aa2a92302b6d4836caa63efe01938fa9b733e",
+          "bench_bf16_reduction_scale.py": "4ddbcbaf08ce081b64a57146ec53e7381f3b45f7c6576f562b9942271cb7915f"
+        },
+        "parity": {
+          "output": {
+            "bit_equal": true,
+            "stock_sha256": "bb9e639430d36c4d8ee5160eddd1446b97d49bc5d9036adffb4040c5c36d251f",
+            "hybrid_sha256": "bb9e639430d36c4d8ee5160eddd1446b97d49bc5d9036adffb4040c5c36d251f"
+          },
+          "gradient": {
+            "bit_equal": true,
+            "stock_sha256": "e511712b16665ebc166934ebe4a970402ff6008d550a682545e963833d5321eb",
+            "hybrid_sha256": "e511712b16665ebc166934ebe4a970402ff6008d550a682545e963833d5321eb"
+          }
+        },
+        "forward_backward_peak_extra_allocated_bytes": {
+          "stock": 752803328,
+          "hybrid": 754863616
+        },
+        "forward_samples_ms": {
+          "stock": [
+            16.121338999937507,
+            15.682156000025316,
+            15.382941000098072,
+            16.026595000084853,
+            16.313664999984212,
+            15.432135999958518,
+            15.633436000030088,
+            15.40092300001561,
+            15.160237000031884,
+            15.941819000090618,
+            15.928858999927797,
+            16.132087000073625,
+            15.176156999928025,
+            15.781637000031878,
+            15.68061199998283,
+            15.76245299997936,
+            16.118141999982072,
+            15.902224000001297,
+            15.425834999973631,
+            15.684624999948937
+          ],
+          "hybrid": [
+            8.867210000062187,
+            8.415735999960816,
+            8.510536000017055,
+            9.110066999937771,
+            8.602168000038546,
+            8.473220000041692,
+            8.401217000027827,
+            8.29675500006033,
+            8.103914999992412,
+            8.51744100009455,
+            8.768148000058318,
+            8.26355499998499,
+            8.189534999928583,
+            8.475569999973231,
+            8.423329000038393,
+            9.25658400001339,
+            9.22926999999163,
+            8.480339000016102,
+            8.240970999963793,
+            9.024075000070297
+          ]
+        },
+        "forward_median_ms": {
+          "stock": 15.723538999964148,
+          "hybrid": 8.477954499994667
+        },
+        "forward_backward_samples_ms": {
+          "stock": [
+            43.68897300003027,
+            44.766189000029044,
+            42.969688999960454,
+            43.34125299999414,
+            42.01368399992589,
+            42.97187899999244,
+            42.09166500004358,
+            42.94031899996753,
+            43.49359499997263,
+            44.10870399999567,
+            43.813810999949965,
+            44.75302500009093,
+            42.55673199998,
+            44.5082100000036,
+            42.50056900002619,
+            44.2841240000007,
+            41.84694599996419,
+            42.75461700001415,
+            42.71184000003814,
+            43.03504200004227
+          ],
+          "hybrid": [
+            35.8242300000029,
+            36.87318499999037,
+            36.28875899994455,
+            36.48370500002329,
+            35.507122000012714,
+            36.08563199998116,
+            35.339324000005945,
+            35.513121999997566,
+            35.22583099993426,
+            36.4078380000592,
+            35.6761269999879,
+            36.93702500004292,
+            35.786564999966686,
+            37.035981000030915,
+            35.8453210000107,
+            36.77954399995542,
+            35.614340000051925,
+            36.534972000026755,
+            35.47899500006224,
+            36.013685000057194
+          ]
+        },
+        "forward_backward_median_ms": {
+          "stock": 43.003460500017354,
+          "hybrid": 35.92950300003395
+        }
+      }
+    }
+  ]
+}

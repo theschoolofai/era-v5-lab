@@ -54,11 +54,14 @@ def validate_public(value):
 
 
 def without_initial_training(sql):
-    """Remove training fields from a step-zero record containing evaluation fields."""
-    source = ("(SELECT * FROM metrics_raw WHERE step != 0 OR name LIKE 'val/%' "
-              "OR name IN ('validation_loss', 'validation_bpb') OR (run_id, rank, time) NOT IN "
+    """Remove training fields from a step-zero record containing evaluation fields.
+
+    The evaluation fields are G5's `val/...` names (the trainer's own metrics.jsonl) or MetricsWriter's
+    `validation_loss` and `validation_bpb` (the G8 file written through metrics_logger/g5_adapter.py)."""
+    evaluation = "(name LIKE 'val/%' OR name IN ('validation_loss', 'validation_bpb'))"
+    source = ("(SELECT * FROM metrics_raw WHERE step != 0 OR " + evaluation + " OR (run_id, rank, time) NOT IN "
               "(SELECT run_id, rank, time FROM metrics_raw WHERE run_id = {run:String} "
-              "AND step = 0 AND name LIKE 'val/%'))")
+              "AND step = 0 AND " + evaluation + "))")
     return re.sub(r'\bmetrics_raw\b', lambda _: source, sql)
 
 
@@ -208,6 +211,13 @@ def build_data(run, label, query=read_query, sample_preview=False, rehearsal_com
               'composition': {'title': TITLES['composition'], 'description': approved[TITLES['composition']],
                               'rows': composition, 'source': 'Team 01 rehearsal, not this run' if rehearsal_composition else None}}
     result['run'].update(run_details(query(QUERIES['job_events'], run)))
+    last = (query(QUERIES['last_step_time'], run) or [{}])[0].get('last_step_ms')
+    if last is not None:   # M5: the page shows "Paused" when this is older than its limit
+        stamp = dt.datetime.fromtimestamp(int(last) / 1000, dt.timezone.utc)
+        result['run']['last_step_time'] = stamp.strftime('%Y-%m-%dT%H:%M:%SZ')
+    # M5: loss-spike alarms as markers on the training loss chart.
+    charts['training_loss']['markers'] = sorted({int(row['step']) for row in query(QUERIES['loss_spikes'], run)
+                                                 if row.get('step') is not None})
     if sample_preview:
         result['run']['illustrative'] = {'status': 'Finished', 'elapsed': '1 h 01 m', 'started': '4 Dec, 10:30'}
     validate_public(result)

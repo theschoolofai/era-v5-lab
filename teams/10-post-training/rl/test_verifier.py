@@ -354,9 +354,25 @@ def test_lint_catches_tests_that_a_stub_returning_none_would_pass(tmp_path):
 def test_cli_reward(tmp_path):
     f = tmp_path / "c.txt"
     f.write_text(fence(CORRECT))
-    out = subprocess.run([sys.executable, str(Path(v.__file__)), "--reward", str(TASK), str(f)],
+    out = subprocess.run([sys.executable, str(Path(v.__file__)), "--reward", str(TASK), str(f), "--sandbox", "process"],
                          capture_output=True, text=True, check=True).stdout
     assert json.loads(out)["reward"] == 1
+
+
+def test_cli_reward_defaults_to_docker_and_check_task_to_process(tmp_path, monkeypatch, capsys):
+    """A completion is untrusted, so the CLI's --reward must not fall back to the process sandbox, which can read the
+    task folder. --check-task runs only the task's own reference and a stub, so it keeps the process sandbox."""
+    seen = []
+    monkeypatch.setattr(v, "reward", lambda task_dir, completion, sandbox="process": seen.append(("reward", sandbox)) or {"reward": 0})
+    monkeypatch.setattr(v, "check_task", lambda task_dir, sandbox="process": seen.append(("check_task", sandbox)) or [])
+    f = tmp_path / "c.txt"
+    f.write_text(fence(CORRECT))
+    v.main(["--reward", str(TASK), str(f)])
+    v.main(["--check-task", str(TASK)])
+    v.main(["--reward", str(TASK), str(f), "--sandbox", "process"])
+    v.main(["--check-task", str(TASK), "--sandbox", "docker"])
+    capsys.readouterr()
+    assert seen == [("reward", "docker"), ("check_task", "process"), ("reward", "process"), ("check_task", "docker")]
 
 
 # --- docker sandbox (skipped when docker or the image is missing) --------------------------------
@@ -700,3 +716,18 @@ def test_js_invalid_completions_score_zero(completion):
 
     score, info = entry.reward(JS_ENV, completion, sandbox="process")
     assert score == 0.0 and info["reward"] == 0.0
+
+
+def test_cli_without_docker_says_what_to_do_and_scores_nothing(tmp_path, monkeypatch, capsys):
+    """A docker run with no docker on PATH exits 2 with a message, prints no reward and runs nothing (fails closed)."""
+    ran = []
+    monkeypatch.setattr(v.shutil, "which", lambda name: None)
+    monkeypatch.setattr(v, "reward", lambda *a, **k: ran.append("reward") or {"reward": 1})
+    monkeypatch.setattr(v, "check_task", lambda *a, **k: ran.append("check_task") or [])
+    f = tmp_path / "c.txt"
+    f.write_text(fence(CORRECT))
+    assert v.main(["--reward", str(TASK), str(f)]) == 2
+    assert v.main(["--check-task", str(TASK), "--sandbox", "docker"]) == 2
+    out = capsys.readouterr()
+    assert ran == [] and out.out == "" and out.err.count("docker not found on PATH") == 2 and "--sandbox process" in out.err
+    assert v.main(["--check-task", str(TASK)]) == 0 and ran == ["check_task"]     # process needs no docker

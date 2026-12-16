@@ -82,7 +82,7 @@ class Team7CheckpointTests(unittest.TestCase):
                     self.assertEqual(len(notes), 1)
                     note = json.loads(notes[0].read_text())
                     self.assertEqual(note["code"], 78)
-                    self.assertEqual(note["cause"], "NonfiniteTrainingError")
+                    self.assertEqual(note["cause"], "nonfinite")
                     self.assertLessEqual(len(note["detail"]), 400)
                     if fault == "gradient" and not flags:
                         self.assertIn("after clipping", note["detail"])

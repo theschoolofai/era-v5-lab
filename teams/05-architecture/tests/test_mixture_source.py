@@ -12,6 +12,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -37,13 +38,13 @@ def shard_list_sha256(shards):
     return hashlib.sha256("".join(f"{sha}  {sid}\n" for sid, sha in sorted(shards.items())).encode()).hexdigest()
 
 
-def leak_summary(train=SHARDS, passed=True, pairs=0, validation_shards=2, list_hash=True, heldout=None):
+def leak_summary(train=SHARDS, passed=True, pairs=0, validation_shards=2, list_hash=True, heldout=None, dictionary=None):
     """Data A's leak_summary.json, cut to the fields the trainer reads; `heldout`: the bytes of a held-out file the
     check covered (heldout_leak_check.py's heldout_sets)."""
     return {
         "heldout_sets": [] if heldout is None else [{"sha256": hashlib.sha256(heldout).hexdigest(), "docs": 1}],
         "passed": passed,
-        "settings": {"code_sha256": "c" * 64},
+        "settings": {"code_sha256": "c" * 64, "dictionary_sha256": dictionary},
         "sets": {"train": {"shard_list_sha256": shard_list_sha256(train) if list_hash else "x" * 64, "shards": len(train)},
                  "validation": {"shard_list_sha256": "v" * 64, "shards": validation_shards}},
         "leaks": {"pairs": pairs},
@@ -140,6 +141,45 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(loader.position, 0)  # asking for the id does not use a batch
 
 
+class StageScheduleTests(unittest.TestCase):
+    """#2054: a stage of the loader's schedule with another seq_len or rows is refused at start, not at its first batch
+    days into the run; a batch of another shape mid-run is held (exit 78), not retried as a crash."""
+
+    def loader(self, *stages, world=1):
+        loader = StandInLoader(4, 16)
+        loader.stages = [SimpleNamespace(from_batch=b, seq_len=L, rows=r) for b, L, r in stages]
+        loader.dp_world = world
+        return loader
+
+    def test_a_later_stage_with_another_seq_len_or_rows_is_refused_at_start(self):
+        for later in ((500, 32, 4), (500, 16, 8)):
+            with self.subTest(later=later), self.assertRaises(ValueError) as c:
+                mixture_source.MixtureStream(self.loader((0, 16, 4), later), 4, 16)
+            self.assertIn(f"{later[2]} rows x {later[1]} positions from batch 500", str(c.exception))
+            self.assertIn("run.batch_size=4 rows x model.block_size=16", str(c.exception))
+
+    def test_stages_of_the_trainers_shape_pass_and_stage_rows_are_global(self):
+        mixture_source.MixtureStream(self.loader((0, 16, 4), (500, 16, 4)), 4, 16)
+        mixture_source.MixtureStream(self.loader((0, 16, 8), world=2), 4, 16)   # 8 global rows = 2 ranks x 4
+        with self.assertRaises(ValueError):
+            mixture_source.MixtureStream(self.loader((0, 16, 4), world=2), 4, 16)  # 4 global rows, 2 per rank
+
+    def test_a_stand_in_without_stages_is_not_checked(self):
+        mixture_source.MixtureStream(StandInLoader(4, 16), 4, 16)
+
+    def test_a_batch_of_another_shape_mid_run_is_a_held_error_with_a_known_cause(self):
+        stream = mixture_source.MixtureStream(StandInLoader(4, 32), 4, 16)   # no stages: the per-batch check catches it
+        with self.assertRaises(mixture_source.BatchShapeError):
+            stream.next("cpu")
+        team6, team7 = TEAM.parent / "06-performance", TEAM.parent / "07-infrastructure"
+        with patch.object(sys, "path", [str(team7), str(team6), *sys.path]):
+            from common.reasons import CAUSES
+            held = mixture_source.loader_errors()
+        self.assertIn(mixture_source.BatchShapeError, held)
+        self.assertIn("BatchShapeError", CAUSES)
+        self.assertTrue(issubclass(mixture_source.BatchShapeError, ValueError))   # callers that catch ValueError still do
+
+
 class SkipTests(unittest.TestCase):
     """Team 7's Checkpointer calls loader.add_skip(k) on restore after a loss-spike rollback (#1006 review)."""
 
@@ -159,6 +199,33 @@ class SkipTests(unittest.TestCase):
             from ckpt.ckpt import CheckpointError
             with self.assertRaisesRegex(CheckpointError, "add_skip"):
                 CheckpointProgress(NoSkip(), "identity", "run").add_skip(1)
+
+
+class LoaderErrorTests(unittest.TestCase):
+    """#1872: the loader errors that a retry raises again at the same batch, which the trainer holds on (exit 78)."""
+
+    def test_the_held_errors_are_team_6s_classes_and_each_has_a_cause(self):
+        team6, team7 = TEAM.parent / "06-performance", TEAM.parent / "07-infrastructure"
+        with patch.object(sys, "path", [str(team7), str(team6), *sys.path]):
+            from common.reasons import CAUSES
+            from dataio.mixture import loader as team6_loader
+            errors = mixture_source.loader_errors()
+        self.assertEqual(errors, (team6_loader.CapReached, team6_loader.ShareOutOfBounds, mixture_source.BatchShapeError))
+        for error in errors:  # the trainer's exit note names the class; Team 7's wrapper looks that name up
+            self.assertIn(error.__name__, CAUSES)
+
+    def test_they_are_found_before_the_loader_is_built(self):
+        # A new process, where load_loader has not put Team 6's folder on sys.path (Team 6's review of #1905).
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); from week2 import mixture_source; "
+                "print(*(error.__name__ for error in mixture_source.loader_errors()))")
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        done = subprocess.run([sys.executable, "-c", code, str(TEAM / "harness")], capture_output=True, text=True, env=env)
+        self.assertEqual((done.returncode, done.stdout.split()), (0, ["CapReached", "ShareOutOfBounds", "BatchShapeError"]),
+                         done.stderr)
+
+    def test_without_team_6s_loader_nothing_is_added(self):
+        with patch.dict(sys.modules, {"dataio": None, "dataio.mixture": None}):
+            self.assertEqual(mixture_source.loader_errors(), ())
 
 
 class TrainerTests(unittest.TestCase):
@@ -288,6 +355,10 @@ class LeakCheckTests(unittest.TestCase):
         for summary in (leak_summary(), leak_summary(heldout=b"another file\n")):
             problems = mixture_source.check_leak_summary(summary, SHARDS, manifest, heldout_sha256=sha)
             self.assertTrue(any("does not cover the held-out file" in p for p in problems), problems)
+        for dictionary, refused in (("d" * 64, False), ("e" * 64, True), (None, True)):      # #2009: the shards' dictionary
+            summary = leak_summary(heldout=scored, dictionary=dictionary)
+            problems = mixture_source.check_leak_summary(summary, SHARDS, manifest, heldout_sha256=sha, dictionary_sha256="d" * 64)
+            self.assertEqual(any("did not read the shards with their dictionary" in p for p in problems), refused, problems)
         leaking = leak_summary(heldout=scored, passed=False, pairs=1)
         self.assertTrue(mixture_source.check_leak_summary(leaking, SHARDS, manifest, heldout_sha256=sha))
 

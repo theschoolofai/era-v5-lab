@@ -5,7 +5,16 @@ cluster. Every N seconds it recomputes the metrics from the events; when a metri
 writes an `alert.fired` event, and, if V5_ALERT_WEBHOOK is set (Team 08's pager or a Slack/Discord webhook),
 posts the alert there. HIGH alerts page someone; MEDIUM and LOW only go to the channel.
 
-    python metrics/watch.py --events /s3/events --run v5main --nodes 2 --interval-s 1800 --every 30
+A count that rises past the highest one already raised alerts again (`unit: count`, `direction: above`): a second
+hold of the main run or a second NaN trip is an incident of its own. A count that falls and comes back to the same
+value does not, so a flapping value still alerts once. A watcher that restarts starts from the `alert.fired` events
+it wrote before (in --events, and in V5_EVENTS_DIR when that is another folder), so it does not send every past
+alarm again.
+
+    python metrics/watch.py --events /s3/events --run v5main --nodes 2 --interval-s 600 --every 30
+
+--interval-s is the main run's checkpoint interval (mainrun.sbatch, --checkpoint-interval-s 600). CK-01, CK-02,
+CK-08 and CK-14 are measured in it (docs/checkpoint_interval.md); the default, 1800, is the simulation's.
 """
 import argparse
 import json
@@ -42,6 +51,32 @@ def post(url, alert):
         return False
 
 
+def raised_before(events, run) -> dict:
+    """metric id -> (highest severity, highest value) of the alert.fired events already written for `run`."""
+    state = {}
+    for e in events:
+        if e.get("event") != "alert.fired" or e.get("run_id") != run or e.get("id") is None:
+            continue
+        sev, top = state.get(e["id"], (None, None))
+        if ORDER.get(e.get("severity"), 0) > ORDER[sev]:
+            sev = e["severity"]
+        v = e.get("value")
+        if isinstance(v, (int, float)) and (top is None or v > top):
+            top = v
+        state[e["id"]] = (sev, top)
+    return state
+
+
+def is_new(x, sev, v, state) -> bool:
+    """A new severity, or a count above the highest count already raised (a new hold, NaN trip, Xid, ...)."""
+    if not sev:
+        return False
+    old, top = state.get(x["id"], (None, None))
+    if ORDER[sev] > ORDER[old]:
+        return True
+    return x.get("unit") == "count" and x.get("direction") == "above" and top is not None and v > top
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--events", required=True)
@@ -55,23 +90,32 @@ def main():
     cat = yaml.safe_load(open(CATALOG))
     interval_cost = a.nodes * a.interval_s / 3600     # node-hours in one checkpoint interval
     hook = os.environ.get("V5_ALERT_WEBHOOK")
-    state = {}          # metric id -> highest severity already raised
+    state = None        # metric id -> (highest severity, highest value) already raised
     while True:
         ev = read_all(a.events)
+        if state is None:
+            # On a restart (v5-watch.service: Restart=always), start from the alerts already sent, read where
+            # emit() wrote them, so the pager does not get every past alarm again.
+            own = os.environ.get("V5_EVENTS_DIR")
+            mine = read_all(own) if own and os.path.abspath(own) != os.path.abspath(a.events) else []
+            state = raised_before(ev + mine, a.run)
         if ev:
-            m, _ = compute(Run(ev, a.run, a.interval_s), a.nodes, a.sim)
+            # the clock, not the last event: a save that hangs writes no more events (CK-21, #1935)
+            m, _ = compute(Run(ev, a.run, a.interval_s), a.nodes, a.sim, now=time.time())
             for x in cat["metrics"]:
                 v = m.get(x["id"])
                 scale = interval_cost if x.get("scale") == "interval_cost" else 1.0
                 sev = severity(x, v, scale)
-                if sev and ORDER[sev] > ORDER[state.get(x["id"])]:
-                    state[x["id"]] = sev
+                if is_new(x, sev, v, state):
+                    old, top = state.get(x["id"], (None, None))
+                    state[x["id"]] = (max(sev, old, key=ORDER.get), v if top is None else max(top, v))
                     alert = {"id": x["id"], "severity": sev, "name": x["name"], "value": round(v, 4),
                              "unit": x["unit"], "area": x["area"], "why": x["why"], "action": x["action"],
                              "respond": cat["severity"][sev]["response"], "who": cat["severity"][sev]["who"],
                              "explain": f"python metrics/explain.py {x['id']}"}
                     delivered = post(hook, alert) if hook else None
-                    emit("alert.fired", **alert, page=sev == "high", delivered=delivered)
+                    # run_id is the --run name, not RUN_ID: a restart reads the alerts back by it (raised_before)
+                    emit("alert.fired", **alert, run_id=a.run, page=sev == "high", delivered=delivered)
                     print(json.dumps(alert), flush=True)
         if a.once:
             return 0

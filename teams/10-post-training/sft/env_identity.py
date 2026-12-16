@@ -110,7 +110,11 @@ def from_row(row: dict, set_id: str, source_dataset: str, backend_kind: str) -> 
         ctx[col] = row[col]
     for col in spec["optional"]:
         if row.get(col) is not None:
-            ctx[col] = row[col]
+            v = row[col]
+            if col == "episode" and isinstance(v, str):   # the real schema writes "episode-6"; the identity wants the integer 6
+                m = re.fullmatch(r"episode-(\d+)", v)
+                v = int(m.group(1)) if m else v
+            ctx[col] = v
     image = next((row[c] for c in IMAGE_COLUMNS if row.get(c) is not None), UNAVAILABLE)
     commit = next((row[c] for c in COMMIT_COLUMNS if row.get(c) is not None), UNAVAILABLE)
     return make(backend_kind, source_dataset, row[spec["task_id"]], image, commit, ctx)

@@ -1,0 +1,52 @@
+{
+ "parts": 37,
+ "queue": 37,
+ "wall_s": 1981,
+ "rows_in": 2910000,
+ "rows_kept": 2810234,
+ "tokens": 1270590745,
+ "shards": 37,
+ "source_bytes": 4841503429,
+ "sub_bytes": 4832319408,
+ "store_objects": 334,
+ "store_gb": 5.36,
+ "store_by_kind_gb": {
+  "json": 0.0,
+  "bin": 5.082,
+  "parquet": 0.26,
+  "md": 0.0,
+  "idx.npy": 0.022
+ },
+ "stages": {
+  "worker": {
+   "processes": 0,
+   "cpu_s": 214,
+   "stage_wall_s": 0,
+   "peak_mb": 326
+  },
+  "part": {
+   "processes": 36,
+   "cpu_s": 263,
+   "stage_wall_s": 310,
+   "peak_mb": 800
+  },
+  "clean": {
+   "processes": 37,
+   "cpu_s": 5548,
+   "stage_wall_s": 5610,
+   "peak_mb": 344
+  },
+  "shards": {
+   "processes": 37,
+   "cpu_s": 4116,
+   "stage_wall_s": 2210,
+   "peak_mb": 1301
+  }
+ },
+ "download_mb": 5256,
+ "download_peak_mb_s": 8.6,
+ "disk_used_rise_gb": 7.0,
+ "work_root_peak_gb": 3.9,
+ "peak_memory_gb_all_processes": 15.1,
+ "note_download": "the two runs overlapped for C's 300 s: each run's net.txt and disk rise include the other's traffic and files"
+}

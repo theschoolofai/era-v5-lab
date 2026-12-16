@@ -26,6 +26,7 @@ import dedup  # noqa: E402
 import global_dedup as gd  # noqa: E402
 import minhash_overlap as mh  # noqa: E402
 import part_signature as ps  # noqa: E402
+import store_layout  # noqa: E402  (put on sys.path by global_dedup)
 from test_minhash_overlap import config, run_mh, sample, write  # noqa: E402
 
 PACKS = ["code-go", "en-a", "en-b", "math-x"]
@@ -528,9 +529,29 @@ def test_a_math_by_code_pair_is_decided_as_today_with_inputs(tmp_path, monkeypat
     assert again["mixed_code_text_pairs_unresolved"] >= 1
 
 
-def stream_store(root, parts, sig="out/sig", store="store"):
-    """A streamed run's store as stream_v1.py leaves it (R7): out/<part id>/ holds the part's part manifest and its
-    signature files, done/<part id>.json marks it finished, and queue.jsonl lists the parts. Built from signed parts."""
+ATTEMPT = "0123456789ab-001"   # <first 12 hex of the run id>-<attempt number>: the attempt folder stream_v1.py names (#1604)
+
+
+def write_done_marker(store, pid):
+    """done/<pid>.json as stream_v1.py writes it (V3-LD-002): {"part", "outputs", "at", "attempt"}, `outputs` one {"key", "bytes",
+    "sha256"} per file under out/<pid>/ in the order upload_verified lists them. The strict store reading (store_layout.read_marker)
+    refuses a marker without `outputs`. The attempt is the folder directly under out/<pid>/ when the upload has one (None for
+    the legacy layout, whose keys are directly under out/<pid>/)."""
+    store = Path(store)
+    up = store / "out" / pid
+    outputs = [{"key": f.relative_to(store).as_posix(), "bytes": f.stat().st_size, "sha256": mh.sha256_file(f)}
+               for f in sorted(up.rglob("*")) if f.is_file()]
+    kids = [k.name for k in up.iterdir() if k.is_dir() and store_layout.ATTEMPT_DIR.fullmatch(k.name)]
+    marker = {"part": pid, "outputs": outputs, "at": "2026-12-01T00:00:00Z", "attempt": kids[0] if len(kids) == 1 else None}
+    (store / "done").mkdir(parents=True, exist_ok=True)
+    (store / "done" / f"{pid}.json").write_text(json.dumps(marker, sort_keys=True), encoding="utf-8")
+    return marker
+
+
+def stream_store(root, parts, sig="out/sig", store="store", attempt=ATTEMPT):
+    """A streamed run's store as stream_v1.py leaves it (R7): out/<part id>/<attempt>/ holds the part's part manifest and its
+    signature files, done/<part id>.json (with its `outputs`, write_done_marker) marks it finished, and queue.jsonl lists the
+    parts. Built from signed parts. attempt=None gives the legacy layout (files directly under out/<part id>/)."""
     import shutil
     s = root / store
     queue = []
@@ -539,7 +560,7 @@ def stream_store(root, parts, sig="out/sig", store="store"):
         pid = f"{pack}--{split}__{file}"
         rel = name[: -len(".parquet")]
         rec = json.loads((root / sig / f"{rel}.json").read_text())
-        up = s / "out" / pid
+        up = s / "out" / pid / attempt if attempt else s / "out" / pid
         (up / "minhash" / rel).parent.mkdir(parents=True, exist_ok=True)
         files = {}
         for f in (root / sig / rel).parent.glob(Path(rel).name + ".*"):
@@ -552,8 +573,7 @@ def stream_store(root, parts, sig="out/sig", store="store"):
                                   "clean": {"cleaned_part_sha256": rec["cleaned_part_sha256"],
                                             "summary": {"output_rows": rec["documents"]}},
                                   "minhash": {"files": files, "path": f"minhash/{rel}"}}))
-        (s / "done").mkdir(parents=True, exist_ok=True)
-        (s / "done" / f"{pid}.json").write_text(json.dumps({"part": pid}))
+        write_done_marker(s, pid)
         queue.append(json.dumps({"part": pid, "files": []}))
     (s / "queue.jsonl").write_text("\n".join(queue) + "\n")
     return s
@@ -616,7 +636,7 @@ def test_one_part_name_in_two_uploads_is_refused(tmp_path, monkeypatch):
     s = stream_store(tmp_path, parts)
     first = sorted((s / "out").iterdir())[0]
     shutil.copytree(first, s / "out" / "copy--of-first")
-    (s / "done" / "copy--of-first.json").write_text("{}")
+    write_done_marker(s, "copy--of-first")                                # a finished upload of its own, with the same part inside
     with open(s / "queue.jsonl", "a") as f:
         f.write(json.dumps({"part": "copy--of-first", "files": []}) + "\n")
     with pytest.raises(gd.Fatal, match="in two uploads"):

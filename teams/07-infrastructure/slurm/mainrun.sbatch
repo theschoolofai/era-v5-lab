@@ -40,6 +40,9 @@ export RUN_ID="${RUN_ID:-v5main}"
 export V5_EVENTS_DIR="${V5_EVENTS_DIR:-/var/log/v5/events}"
 export V5_RUNS_DIR="${V5_RUNS_DIR:-/var/log/v5/runs}"
 export V5_REMOTE_ROOT="${V5_REMOTE_ROOT:-/shared/ckpt}"
+# Team 6 loader's index cache (#1927): node-local, kept across requeues like /nvme/ckpt. The stage config names
+# it as runtime.index_cache_dir, so each node hashes each shard once, not at every start on every rank.
+export G6_INDEX_CACHE_DIR="${G6_INDEX_CACHE_DIR:-/nvme/index-cache}"
 export OMP_NUM_THREADS=1                       # part of the bit-equal environment (ADR 0001 §1)
 export V5_DEVICE="${V5_DEVICE:-cuda}"          # node.env sets cpu in the Docker test
 export MASTER_ADDR="$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -1)"

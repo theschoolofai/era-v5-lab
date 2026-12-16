@@ -373,6 +373,11 @@ def check_part_native(path: Path, codec, block: dict, batch: int = 64) -> dict:
     import unicodedata
 
     vocab, eos_id = codec.provenance["vocab_size"], codec.markers[T["endoftext"]]
+    # the dictionary's own normalizer (NFC plus its Replace rules, e.g. nukta and chillu forms): the ids decode to the text it produces,
+    # the same normalizer verify_shards uses for the pre-training shards
+    from tokenizers import Tokenizer
+    _n = Tokenizer.from_file(str(Path(block["dictionary_dir"]) / "tokenizer_p1536.json")).normalizer
+    dict_norm = _n.normalize_str if _n is not None else (lambda t: t)
     fail: Counter = Counter()
     info: Counter = Counter()
     lengths = array("I")
@@ -415,7 +420,7 @@ def check_part_native(path: Path, codec, block: dict, batch: int = 64) -> dict:
                 continue
             d = codec.splicer.decode(ids)
             if d != text:
-                if d == unicodedata.normalize("NFC", text):
+                if d == dict_norm(text):
                     info["decode_equals_normalised_text_only"] += 1
                 else:
                     fail["decode_differs_from_text"] += 1

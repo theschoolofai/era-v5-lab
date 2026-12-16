@@ -14,6 +14,9 @@ python teams/12-quantization/scripts/run_loop.py --run-dir <out>/ckpt_store/rest
     --out /tmp/loop2 --stages strip,score_full,report --watcher-json <watcher out>/main__step_00000100-e1.json
 ```
 
+Since Team 9's #1967 the watcher command needs `--slot-lock <path>` (a rerun of the command above without it stops with exit 2); the run recorded here
+is from before that change, so the command is left as it was run. `run_loop.py` takes the same option, `--slot-lock`, for a GPU score.
+
 `gap_store_watcher.md`: weights sha256 `2ec50331...`, full copy `lab_smoke_next_token/acc/none` 100.0 = watcher 100.0 (match). The tiny
 MoE has no G5 layout and no p1536 vocabulary, so the quantize stages cannot run on it (that is why `--stages` exists); the store
 path is tested up to the weights and Team 9's score.

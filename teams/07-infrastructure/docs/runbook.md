@@ -157,6 +157,22 @@ RUN_ID=<run_id> V5_REMOTE_ROOT=<remote_root> \
   python ckpt/supervisor.py --log ./out/<run_id>/logs/supervisor.jsonl -- <trainer command>
 ```
 
+**Team 05's `train_week2.py` under the supervisor** (#1944). That trainer refuses the same command on a restart: an
+`--out` that is not empty exits 2, and `--checkpoint-at-start` exits 78 once a commit exists. Give the supervisor
+`--week2-out-root <dir>`, and leave `--out`, `--run-id`, `--checkpoint-store` and the start option out of the trainer
+command. Before each attempt the supervisor reads the start mode from the store (`job_queue.py start-mode`, as
+`mainrun.sbatch` does), adds `--checkpoint-at-start` or `--resume-committed`, `--run-id <run_id>` and
+`--checkpoint-store <remote_root>`, and gives the attempt a new `--out`: `<dir>/<run_id>/<supervisor start>.<attempt>/train`.
+A store it cannot read holds (78). A claim with no commit starts over on a restart, because the claim is the
+supervisor's own last attempt. On the first attempt it holds (78): do the check under "A claim with no commit" above,
+then start the supervisor again with `--claim-ended`.
+
+```bash
+RUN_ID=<run_id> V5_REMOTE_ROOT=<remote_root> \
+  python ckpt/supervisor.py --log ./out/<run_id>/logs/supervisor.jsonl --week2-out-root ./out -- \
+  python <path>/train_week2.py <Team 05 options>
+```
+
 | Child exits with | Supervisor does |
 |---|---|
 | `0` done | stops, exit 0 |
@@ -167,7 +183,8 @@ RUN_ID=<run_id> V5_REMOTE_ROOT=<remote_root> \
 | SIGTERM, SIGUSR1 or Ctrl-C to the supervisor | passes SIGTERM and SIGUSR1 on to the trainer (Ctrl-C as SIGTERM, because the trainer saves on SIGTERM), starts no new trainer, exits 75 |
 
 - **Log**: one JSON line per attempt in `--log` (in a job: `./out/<run_id>/logs/supervisor.jsonl`, queue rules R3)
-  with `attempt`, `rc`, `meaning`, `action`, `reason`, `seconds`, and `pointer_step` on a restart. `pointer_step`
+  with `attempt`, `rc`, `meaning`, `action`, `reason`, `seconds`, `pointer_step` on a restart, and `start_mode` and
+  `out` with `--week2-out-root`. `pointer_step`
   is what `latest.json` named when the restart was decided; the step really restored is in `restore.done`.
 - **If the supervisor itself is killed**, the child keeps running. That is safe: the next attempt claims
   `latest.json`, and the old child's next commit is refused (`FencedError`).
@@ -229,7 +246,7 @@ Full list with alert ids: [`codes_and_actions.md`](../support/docs/codes_and_act
 | `FencedError` | 78 | this attempt's commit was refused; the newer attempt is untouched | nothing for the run; find why the old attempt was still alive | - |
 | `nonfinite`, `loss_spike` | 78 | nothing saved after the bad step | roll back (section 6); tell Team 05 | CK-07, H-24 |
 | `TIMEOUT` (job state, no exit code) | none | an outside time cap (`sbatch --time`, a site or provider limit) sent SIGTERM and then SIGKILL 30 s later (`KillWait`); the job ends TIMEOUT and Slurm does not requeue it | find out why the warning did not do its work: `mainrun.sbatch` must still have `#SBATCH --signal=B:USR1@300` and the `sbatch` command line must not replace it with another `--signal`. `sbatch` the job again with the same `RUN_ID`; it restores from the last commit. The steps since that commit are lost | - |
-| `crash_loop` | 78 | 3 crashes in 30 min; held so it stops burning device hours | read the last trainer error (`logs/job.log` in a job, else the supervisor's terminal), fix it, then restart | Q-04 |
+| `crash_loop` | 78 | 3 crashes in 30 min (in the job wrapper also 3 in a row with no new commit); held so it stops burning device hours | read the last trainer error (`logs/job.log` in a job, else the supervisor's terminal), fix it, then restart | Q-04 |
 | `StoreReadError` | crash (1), then 78 `crash_loop` | the store answered a read with an error other than "no such object" (AccessDenied, throttling after the retries, network). Restore did **not** take it as "no checkpoints" and did not start fresh; retention deleted nothing | read the error in `logs/job.log`. A 403 on a key that may not exist yet usually means the role lacks `s3:ListBucket` (S3 then answers 403, not 404). Fix access, then release | CK-03 |
 | `startup_check_failed` | 78 | `mainrun.sbatch` held the job before any training: a setting is missing or not allowed, the store cannot be read, a run has a claim but no commit (`claimed_only`), or a commit history has no `latest.json`. The reason is in the Slurm comment and the `job.held` event | read it (`squeue -o "%.10i %k"`), fix it, then `scontrol release <id>`. For a claim with no commit (`claimed_only`): if the job that made the claim has **ended** (or is this job's own earlier restart) the launcher starts over with `--checkpoint-at-start` and does not hold. It holds only when that job is **not confirmed ended** (running, pending, requeued, no `sacct` record, `sacct` down, or a claim that names no job). The reason names the job and what `sacct` says. Check with `sacct -j <job>`. If the job has ended, `scontrol release <id>` and the launcher routes the start. If it is still running, do not release; wait for it or cancel it first. If the trainer then exits 78 with "use `--resume-committed`", a commit appeared meanwhile: release again and the launcher resumes from it. Nothing was committed before, so only setup time is lost | Q-02 |
 
@@ -441,7 +458,7 @@ python queue/job_queue.py status            # where the job went
 | `gpu_inventory`, `nvlink`, `remapped_rows` (pending) | reboot or reset the GPUs; replace if still wrong |
 | `nccl_collectives`, `nccl_all_reduce`, `nccl_reduce_scatter`, `nccl_all_gather`, `nccl_all_to_all` | `health_check.py --mode full` on the node; read the flight-recorder dump (section 11.3); replace if it fails again |
 | `dcgm_health`, `gpu_temperature` | `health_check.py --mode full`; check cooling; replace if it repeats |
-| `nvme_free` | clean `/nvme` (old restore folders, data cache) |
+| `nvme_free` | clean `/nvme` (old restore folders, data cache). `/nvme/index-cache` is the loader's index cache (#1927): safe to delete, and the next start on that node hashes every shard once to rebuild it |
 | `clock_offset` | fix the time service (chrony) |
 
 A repaired node goes back only after a full check passes:
@@ -573,6 +590,7 @@ sleeps on purpose; rank 0 must stop about 20 s after the timeout and leave a tra
 | every commit fails | `CheckpointError` | 78, held | section 12.3 | CK-06 |
 | save cut before its commit (no `MANIFEST.json`, or no pointer names it) | the COMPLETE rule (section 2) | it is not a checkpoint, never a candidate | nothing | - |
 | a save that never finished (`UploadTimeout`, `nvme_full`) | the save path | not committed; training continues unprotected | fix the store or disk before the next save | CK-03 |
+| a save that hangs: `checkpoint.started` and neither a commit nor a failure (after the last step, the final save) | nothing in the save path; `metrics/watch.py` measures it to the clock | nothing is committed; the job keeps its nodes until it ends | check the store; if the job does not end, `scancel` it and submit it again with the same `RUN_ID` | CK-21 |
 
 A fallback costs one interval more of steps run again. It does **not** lose steps from the run, as long as the
 older commit is COMPLETE.

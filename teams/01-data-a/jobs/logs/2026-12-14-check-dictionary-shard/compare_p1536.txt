@@ -1,0 +1,29 @@
+$ teams/01-data-a/jobs/logs/2026-12-14-check-dictionary-shard/scripts/compare_p1536.sh <out folder> corpus_v1=<en-fineweb-edu-train shards> sample_1pct=<1% sample shards> v13_store=<v13 streamed part>
+corpus_v1 check_shard run 1: exit 1 | real 5.13 user 4.31 sys 0.73 | 5 shard(s): {'PASS': 195, 'FAIL': 10, 'NOT CHECKED': 11}
+corpus_v1 check_dictionary_shard run 1: exit 1 | real 4.97 user 4.30 sys 0.64 | 5 shard(s): {'PASS': 195, 'FAIL': 10, 'NOT CHECKED': 11}
+corpus_v1 check_shard run 2: exit 1 | real 5.06 user 4.30 sys 0.63 | 5 shard(s): {'PASS': 195, 'FAIL': 10, 'NOT CHECKED': 11}
+corpus_v1 check_dictionary_shard run 2: exit 1 | real 4.71 user 4.13 sys 0.51 | 5 shard(s): {'PASS': 195, 'FAIL': 10, 'NOT CHECKED': 11}
+corpus_v1 run 1: JSON identical
+corpus_v1 run 1: stdout identical
+corpus_v1 run 2: JSON identical
+corpus_v1 run 2: stdout identical
+sample_1pct check_shard run 1: exit 1 | real 0.57 user 0.33 sys 0.09 | 80 shard(s): {'PASS': 2720, 'FAIL': 240, 'NOT CHECKED': 241}
+sample_1pct check_dictionary_shard run 1: exit 1 | real 0.55 user 0.34 sys 0.09 | 80 shard(s): {'PASS': 2720, 'FAIL': 240, 'NOT CHECKED': 241}
+sample_1pct check_shard run 2: exit 1 | real 0.56 user 0.34 sys 0.09 | 80 shard(s): {'PASS': 2720, 'FAIL': 240, 'NOT CHECKED': 241}
+sample_1pct check_dictionary_shard run 2: exit 1 | real 0.54 user 0.34 sys 0.09 | 80 shard(s): {'PASS': 2720, 'FAIL': 240, 'NOT CHECKED': 241}
+sample_1pct run 1: JSON identical
+sample_1pct run 1: stdout identical
+sample_1pct run 2: JSON identical
+sample_1pct run 2: stdout identical
+v13_store check_shard run 1: exit 1 | real 0.22 user 0.17 sys 0.04 | 
+    raised: AttributeError: 'str' object has no attribute 'get'
+v13_store check_dictionary_shard run 1: exit 1 | real 0.23 user 0.17 sys 0.03 | 
+    raised: AttributeError: 'str' object has no attribute 'get'
+v13_store check_shard run 2: exit 1 | real 0.21 user 0.17 sys 0.03 | 
+    raised: AttributeError: 'str' object has no attribute 'get'
+v13_store check_dictionary_shard run 2: exit 1 | real 0.23 user 0.17 sys 0.03 | 
+    raised: AttributeError: 'str' object has no attribute 'get'
+v13_store run 1: no JSON from either (both stopped)
+v13_store run 1: stdout identical
+v13_store run 2: no JSON from either (both stopped)
+v13_store run 2: stdout identical
