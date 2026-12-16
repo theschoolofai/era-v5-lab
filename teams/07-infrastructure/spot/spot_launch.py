@@ -159,9 +159,9 @@ def render_user_data(cfg: dict, plan: dict) -> str:
     env = {
         "V5_RUN_ID": cfg["V5_RUN_ID"], "V5_REMOTE_ROOT": cfg["V5_REMOTE_ROOT"],
         "V5_CODE_URL": cfg["V5_CODE_URL"], "V5_CODE_SHA": cfg["V5_CODE_SHA"], "V5_CODE_DIR": cfg["V5_CODE_DIR"],
+        "V5_FINAL_CHECKPOINT_TIMEOUT_S": cfg["V5_FINAL_CHECKPOINT_TIMEOUT_S"],
         "V5_IMAGE": cfg["V5_IMAGE"], "V5_TRAIN_CMD": plan["train_cmd"], "V5_START_MODE": plan["mode"],
         "V5_START_ARGS": plan["start_args"], "V5_STOP_DEADLINE_S": cfg["V5_STOP_DEADLINE_S"], "RUN_ID": cfg["V5_RUN_ID"],
-        "V5_FINAL_CHECKPOINT_TIMEOUT_S": cfg["V5_FINAL_CHECKPOINT_TIMEOUT_S"],
     }
     env.update({k: cfg[k] for k in NODE_PASSTHROUGH if cfg.get(k)})
     settings = "\n".join(f"export {k}={shlex.quote(str(v))}" for k, v in env.items())

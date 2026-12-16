@@ -369,4 +369,3 @@ def test_user_data_is_valid_bash_and_fits(aws):
     assert len(ud.encode()) < sl.USER_DATA_MAX
     assert subprocess.run(["bash", "-n"], input=ud, text=True).returncode == 0
     assert "@SETTINGS@" not in ud and "@AGENT@" not in ud
-
