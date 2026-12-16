@@ -192,3 +192,13 @@ def test_afm_code_task_reads_the_skywork_slice():
 def test_afm_code_task_skips(row, why):
     with pytest.raises(bh.Skip, match=why):
         bh.afm_code_task(row)
+
+
+def test_one_malformed_row_does_not_abort_the_build():
+    good = afm(extra_info={"index": "skywork_code-1"})
+    bad_prompt = afm(prompt="not a literal [", extra_info={"index": "skywork_code-2"})
+    bad_json = afm(reward_model=str({"ground_truth": "{not json"}), extra_info={"index": "skywork_code-3"})
+    bad_type = afm(reward_model=str({"ground_truth": [1, 2]}), extra_info={"index": "skywork_code-4"})
+    recs, manifest = bh.build("afm_rl_code", [bad_prompt, good, bad_json, bad_type])
+    assert [r["id"] for r in recs] == ["afm-skywork_code-1"]
+    assert sum(v for k, v in manifest["skipped"].items() if k.startswith("row shape")) == 3

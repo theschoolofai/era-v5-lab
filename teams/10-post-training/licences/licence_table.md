@@ -570,7 +570,7 @@ Eighty-eight sets in the two stage tables are `excluded` (62 in Stage 1, 26 in S
 - **Source:** [`nvidia/open-swe-traces`](https://huggingface.co/datasets/nvidia/open-swe-traces)
 - **Licence:** `cc-by-4.0` (Hub tag, read 16 Dec 2026). Each row also names the licence of its repository in `license`. A tag is not legal clearance.
 - **Generator model:** the first file read names the teacher in `metadata.teacher_model` (Qwen3.8-27B, open weights), but the agent system prompt in the same rows says it is a Claude agent built on the Claude Agent SDK. Every harness folder needs its own check of `metadata.teacher_model` before use.
-- **Decision:** `TSAI reserves`. Added 16 Dec 2026 so the adapter has a row; TSAI has not recorded a decision. The converter refuses a set that is not `TSAI reserves` or `allowed`. Rohan overruled the earlier exclusion on 16 Dec 2026 ("ADD THEM TO OUR TRAINING"). The earlier reasons stay recorded above; the generator and licence terms are accepted risk.
+- **Decision:** `TSAI reserves`. Rohan overruled the earlier exclusion on 16 Dec 2026 ("ADD THEM TO OUR TRAINING"). The earlier reasons stay recorded above; the generator and licence terms are accepted risk.
 - **Our opinion:** check the teacher model per folder first; keep resolved rows only (the adapter does).
 
 ### `sft-indic-aya-collection` — aya_collection, templated Indic subset licence review

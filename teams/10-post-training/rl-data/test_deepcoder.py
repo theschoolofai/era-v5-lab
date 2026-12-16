@@ -100,3 +100,10 @@ def test_every_primeintellect_shard_is_pinned_by_sha256():
     assert sorted(deepcoder.SHARD_SHA256S) == [f"train-0000{i}-of-00005.parquet" for i in range(5)]
     assert all(len(h) == 64 for h in deepcoder.SHARD_SHA256S.values())
     assert deepcoder.SHARD_SHA256S[deepcoder.SHARD] == deepcoder.SHARD_SHA256
+
+
+def test_repeated_problem_text_keeps_one_copy():
+    a = {"id": "x/1", "statement": "Add  two\nnumbers"}
+    b = {"id": "y/9", "statement": "Add two numbers"}
+    c = {"id": "y/10", "statement": "Subtract"}
+    assert [t["id"] for t in deepcoder.dedupe_by_statement([a, b, c])] == ["x/1", "y/10"]

@@ -206,7 +206,7 @@ def build(source: str, rows: Iterable[dict], *, max_tests: int = 20, min_tests: 
         except Skip as exc:
             skipped[str(exc)] += 1
             continue
-        except (KeyError, TypeError) as exc:
+        except (KeyError, TypeError, ValueError, SyntaxError, AttributeError, IndexError) as exc:
             skipped[f"row shape: {type(exc).__name__} {str(exc)[:60]}"] += 1
             continue
         ids.add(rec["id"])
@@ -238,6 +238,8 @@ def main(argv=None) -> int:
     ap.add_argument("--min-tests", type=int, default=3)
     ap.add_argument("--exclude-urls", type=Path, help="apps: one problem url per line to drop")
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--benchmark-repo-filter", action="store_true",
+                    help="drop SWE repos listed in swe-envs/benchmark_repos.txt. Off by default: TSAI decided on 16 Dec 2026 that no decontamination filter runs")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     meta = SOURCES[a.source]
@@ -250,7 +252,8 @@ def main(argv=None) -> int:
         revision = conv.hub_revision(meta["dataset"])
         rows = conv.hf_file_rows(meta["dataset"], meta["file"], 0, a.hf_file)
     excl = frozenset(l.strip() for l in a.exclude_urls.read_text(encoding="utf-8").splitlines() if l.strip()) if a.exclude_urls else frozenset()
-    recs, manifest = build(a.source, rows, max_tests=a.max_tests, min_tests=a.min_tests, exclude_urls=excl, limit=a.limit)
+    recs, manifest = build(a.source, rows, max_tests=a.max_tests, min_tests=a.min_tests, exclude_urls=excl, limit=a.limit,
+                           bench=None if a.benchmark_repo_filter else set())
     manifest["revision"] = revision
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text("".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in recs), encoding="utf-8")

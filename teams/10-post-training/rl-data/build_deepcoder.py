@@ -87,6 +87,17 @@ def write_tasks(path: Path, tasks: list[dict]) -> None:
             f.write(json.dumps(task, ensure_ascii=False) + "\n")
 
 
+def dedupe_by_statement(tasks: list[dict]) -> list[dict]:
+    """Keep the first task of each identical problem text (the same problem can sit in more than one shard)."""
+    seen, out = set(), []
+    for task in tasks:
+        key = hashlib.sha256(" ".join(task["statement"].split()).encode("utf-8")).hexdigest()
+        if key not in seen:
+            seen.add(key)
+            out.append(task)
+    return out
+
+
 def prepare(shards: list[Path], scan_rows: int, output: Path) -> None:
     """Convert rows of the pinned shards. scan_rows 0 means every row of every shard (the full set)."""
     import pyarrow.parquet as pq
@@ -106,8 +117,10 @@ def prepare(shards: list[Path], scan_rows: int, output: Path) -> None:
                     tasks.append(task)
     if not tasks:
         raise ValueError("no supported tasks in the scanned rows")
+    before = len(tasks)
+    tasks = dedupe_by_statement(tasks)
     write_tasks(output, tasks)
-    print(f"Prepared {len(tasks)} of {scanned} source rows for decontamination.")
+    print(f"Prepared {len(tasks)} of {scanned} source rows ({before - len(tasks)} repeated problems dropped).")
 
 
 def _score_clean(clean_path: Path) -> tuple[list[dict], list[dict], list[dict]]:
