@@ -110,23 +110,7 @@ def prepare(shards: list[Path], scan_rows: int, output: Path) -> None:
     print(f"Prepared {len(tasks)} of {scanned} source rows for decontamination.")
 
 
-def validate(record_path: Path, output: Path, manifest_path: Path) -> None:
-    """Gold-check clean tasks, then export training records and text-free evidence."""
-    record = json.loads(record_path.read_text(encoding="utf-8"))
-    if (
-        record.get("set") != SET_ID
-        or record.get("ok") is not True
-        or record.get("scope") != "full set"
-        or record.get("set_sha256") != FINGERPRINT_SHA256
-        or record.get("checks", {}).get("clean_file_flags_0") is not True
-        or record.get("rows_canary") != 0
-        or len(record.get("clean", [])) != 1
-    ):
-        raise ValueError("expected a successful full Team 9 v2 decontamination record")
-    clean = record["clean"][0]
-    clean_path = record_path.parent / clean["name"]
-    if sha256_file(clean_path) != clean["sha256"]:
-        raise ValueError("clean tasks do not match the decontamination record")
+def _score_clean(clean_path: Path) -> tuple[list[dict], list[dict], list[dict]]:
     if stdio_check.RUNNER_KIND != "docker":
         raise ValueError("DeepCoder references must be scored with the Docker runner")
 
@@ -149,6 +133,28 @@ def validate(record_path: Path, output: Path, manifest_path: Path) -> None:
             tasks.append(task)
             results.append({"id": task["id"], "correct": gold["reward"], "wrong": wrong["reward"],
                             "tests": gold["total"]})
+
+    return tasks, results, skipped
+
+
+def validate(record_path: Path, output: Path, manifest_path: Path) -> None:
+    """Gold-check clean tasks, then export training records and text-free evidence."""
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    if (
+        record.get("set") != SET_ID
+        or record.get("ok") is not True
+        or record.get("scope") != "full set"
+        or record.get("set_sha256") != FINGERPRINT_SHA256
+        or record.get("checks", {}).get("clean_file_flags_0") is not True
+        or record.get("rows_canary") != 0
+        or len(record.get("clean", [])) != 1
+    ):
+        raise ValueError("expected a successful full Team 9 v2 decontamination record")
+    clean = record["clean"][0]
+    clean_path = record_path.parent / clean["name"]
+    if sha256_file(clean_path) != clean["sha256"]:
+        raise ValueError("clean tasks do not match the decontamination record")
+    tasks, results, skipped = _score_clean(clean_path)
 
     if not tasks:
         raise ValueError("no clean reference passed the verifier")
@@ -173,6 +179,22 @@ def validate(record_path: Path, output: Path, manifest_path: Path) -> None:
     print(f"Verified {len(tasks)} of {record['rows_kept']} clean tasks.")
 
 
+def verify_without_decontamination(candidates: Path, output: Path, manifest_path: Path) -> None:
+    """Gold-check the candidates directly. TSAI decided on 15 and 16 Dec 2026 that no decontamination filter runs, so there is no Team 9 record."""
+    tasks, results, skipped = _score_clean(candidates)
+    if not tasks:
+        raise ValueError("no candidate reference passed the verifier")
+    write_tasks(output, tasks)
+    manifest = {
+        "dataset": DATASET, "revision": REVISION, "shards": sorted(SHARD_SHA256S), "shard_sha256s": SHARD_SHA256S,
+        "decontamination": "skipped by TSAI decision (no decontamination filter, 15 and 16 Dec 2026)",
+        "candidate_sha256": sha256_file(candidates), "candidates_screened": len(tasks) + len(skipped),
+        "skipped_after_scoring": skipped, "verified_tasks": results, "pack_sha256": sha256_file(output),
+    }
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    print(f"Verified {len(tasks)} of {len(tasks) + len(skipped)} candidates (no decontamination).")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -182,7 +204,8 @@ def main() -> None:
     prepare_parser.add_argument("--scan-rows", type=int, default=20, help="rows per shard; 0 reads every row")
     prepare_parser.add_argument("--out", type=Path, required=True)
     validate_parser = commands.add_parser("verify")
-    validate_parser.add_argument("--record", type=Path, required=True)
+    validate_parser.add_argument("--record", type=Path, help="Team 9 decontamination record")
+    validate_parser.add_argument("--candidates", type=Path, help="candidates.jsonl from prepare; verifies without decontamination (TSAI decision)")
     validate_parser.add_argument("--out", type=Path, required=True)
     validate_parser.add_argument("--manifest", type=Path, required=True)
     args = parser.parse_args()
@@ -191,7 +214,12 @@ def main() -> None:
             parser.error("--scan-rows must not be negative")
         prepare(args.shard, args.scan_rows, args.out)
     else:
-        validate(args.record, args.out, args.manifest)
+        if bool(args.record) == bool(args.candidates):
+            parser.error("give exactly one of --record or --candidates")
+        if args.candidates:
+            verify_without_decontamination(args.candidates, args.out, args.manifest)
+        else:
+            validate(args.record, args.out, args.manifest)
 
 
 if __name__ == "__main__":
