@@ -10,12 +10,14 @@ too many requests, a network error), we do not know, so the store raises StoreRe
 - retention found no commits.jsonl and deleted every committed checkpoint except latest.json's.
 The S3 answers come from botocore's Stubber, so no emulator or bucket is needed.
 """
+import io
 import sys
 from pathlib import Path
 
 import pytest
 
 boto3 = pytest.importorskip("boto3")
+from botocore.response import StreamingBody  # noqa: E402
 from botocore.stub import Stubber  # noqa: E402
 
 TEAM = Path(__file__).resolve().parents[1]
@@ -101,6 +103,34 @@ def test_versioned_read_missing_and_error(s3):
     get_error(s3, "latest.json", ("AccessDenied", 403))
     with pytest.raises(StoreReadError):
         s3.get_json_ver("latest.json")
+
+
+def test_read_if_changed(s3):
+    """One GET per read: the body when the version is new, no body (304) when it is the one the caller has."""
+    where = {"Bucket": BUCKET, "Key": f"{PREFIX}/commits.jsonl"}
+
+    def body(raw, etag):
+        return {"Body": StreamingBody(io.BytesIO(raw), len(raw)), "ETag": etag}
+
+    s3.stub.add_response("get_object", body(b"one\n", '"v1"'), where)
+    assert s3.get_bytes_if_changed("commits.jsonl") == (b"one\n", '"v1"')
+    asked = {**where, "IfNoneMatch": '"v1"'}
+    s3.stub.add_client_error("get_object", "304", http_status_code=304, expected_params=asked)
+    assert s3.get_bytes_if_changed("commits.jsonl", '"v1"') == (None, '"v1"')
+    s3.stub.add_response("get_object", body(b"one\ntwo\n", '"v2"'), asked)
+    assert s3.get_bytes_if_changed("commits.jsonl", '"v1"') == (b"one\ntwo\n", '"v2"')
+
+
+@parametrize("ver", [None, '"v1"'])
+def test_read_if_changed_missing_and_error(s3, ver):
+    """Missing is (None, None), also for an object that was there before; any other error is never 'unchanged'."""
+    where = {"Bucket": BUCKET, "Key": f"{PREFIX}/commits.jsonl", **({"IfNoneMatch": ver} if ver else {})}
+    s3.stub.add_client_error("get_object", "NoSuchKey", http_status_code=404, expected_params=where)
+    assert s3.get_bytes_if_changed("commits.jsonl", ver) == (None, None)
+    for code, status in OTHER_ERRORS:
+        s3.stub.add_client_error("get_object", code, http_status_code=status, expected_params=where)
+        with pytest.raises(StoreReadError):
+            s3.get_bytes_if_changed("commits.jsonl", ver)
 
 
 # ---- what restore and retention do with it (needs torch, like the rest of ckpt/)
