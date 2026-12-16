@@ -49,6 +49,16 @@ SOURCES = {
                     "generator": "none (issue, patch and tests are human; install recipes and LLM labels in the dataset are not used)"},
     "swe_rebench_v2": {"dataset": "nebius/SWE-rebench-V2", "licence": "CC-BY-4.0", "licence_table_set": "rl-code-swe-rebench-v2", "file": "data/train-00000-of-00001.parquet",
                        "generator": "none (issue, patch and tests are human; install recipes, LLM metadata, pr_description and interface text are not used)"},
+    "afm_rl_code": {"dataset": "PersonalAILab/AFM-CodeAgent-RL-Dataset", "licence": "Apache-2.0", "licence_table_set": "rl-code-afm-codeagent", "file": "CodeAgentRLDataset.parquet",
+                    "generator": "none (Skywork-OR1 code problems with tests; only the data_source 'skywork' rows are read; LiveCodeBench, math and DAPO rows are counted skips)"},
+    "swe_gym": {"dataset": "SWE-Gym/SWE-Gym", "licence": "MIT", "licence_table_set": "rl-code-swe-gym", "file": "data/train-00000-of-00001.parquet",
+                "generator": "none (real GitHub issues, human patches and tests; the dataset has no licence column, so the repo licence comes from SWE_GYM_REPO_LICENCE)"},
+}
+# SWE-Gym rows carry no licence field. These are the upstream licences of its 11 repos (each repo's LICENSE file); a repo not listed here is a counted skip.
+SWE_GYM_REPO_LICENCE = {
+    "pandas-dev/pandas": "BSD-3-Clause", "Project-MONAI/MONAI": "Apache-2.0", "getmoto/moto": "Apache-2.0", "python/mypy": "MIT",
+    "iterative/dvc": "Apache-2.0", "dask/dask": "BSD-3-Clause", "modin-project/modin": "Apache-2.0", "pydantic/pydantic": "MIT",
+    "conan-io/conan": "MIT", "facebookresearch/hydra": "MIT", "bokeh/bokeh": "BSD-3-Clause",
 }
 PYTHON_LANGUAGES = frozenset({"py", "python"})
 
@@ -91,6 +101,40 @@ def apps_task(row: dict, max_tests: int = 20, min_tests: int = 3, exclude_urls: 
             "generator": meta["generator"], "licence_table_set": meta["licence_table_set"]}
 
 
+# ------------------------------------------------------------------------------------------------ AFM-CodeAgent-RL (Skywork-OR1 code slice)
+_AFM_TAIL = "The code you answered should be implemented in such way"
+
+
+def afm_code_task(row: dict, max_tests: int = 20, min_tests: int = 3) -> dict:
+    import ast
+    meta = SOURCES["afm_rl_code"]
+    if row.get("data_source") != "skywork":
+        raise Skip(f"data_source {row.get('data_source')!r} is not the Skywork code slice")
+    prompt, rm = row.get("prompt"), row.get("reward_model")
+    prompt = ast.literal_eval(prompt) if isinstance(prompt, str) else prompt
+    rm = ast.literal_eval(rm) if isinstance(rm, str) else rm
+    gt = json.loads(rm["ground_truth"]) if isinstance(rm["ground_truth"], str) else rm["ground_truth"]
+    if gt.get("fn_name"):
+        raise Skip("call-based problem (fn_name), not stdio")
+    text = prompt[0]["content"]
+    if "\n\nTask: " not in text:
+        raise Skip("no Task marker in the prompt")
+    statement = text.split("\n\nTask: ", 1)[1].split(_AFM_TAIL, 1)[0].strip()
+    ins, outs = gt.get("inputs"), gt.get("outputs")
+    if not statement or not isinstance(ins, list) or not isinstance(outs, list) or len(ins) != len(outs):
+        raise Skip("statement or tests missing, or inputs and outputs do not pair up")
+    tests = [{"input": i, "output": o} for i, o in zip(ins, outs)]
+    if not all(isinstance(t["input"], str) and isinstance(t["output"], str) for t in tests):
+        raise Skip("a test input or output is not a string")
+    if len(tests) < min_tests:
+        raise Skip(f"fewer than {min_tests} tests")
+    index = (row.get("extra_info") or {}).get("index") if isinstance(row.get("extra_info"), dict) else None
+    if index is None:
+        raise Skip("no row index")
+    return {"id": f"afm-{index}", "kind": "stdio", "statement": statement, "tests": tests[:max_tests], "time_limit_s": 4, "source": f"{meta['dataset']} ({index})",
+            "licence": meta["licence"], "generator": meta["generator"], "licence_table_set": meta["licence_table_set"]}
+
+
 # ------------------------------------------------------------------------------------------------ SWE-rebench (V1 and V2)
 def swe_candidate(row: dict, source: str, bench: set[str]) -> dict:
     meta = SOURCES[source]
@@ -98,7 +142,13 @@ def swe_candidate(row: dict, source: str, bench: set[str]) -> dict:
         lang = (row.get("language") or "").lower()
         if lang not in PYTHON_LANGUAGES:
             raise Skip(f"language {lang or 'unknown'!r}: make_env.py builds Python repos only")
-    licence_name = row.get("license_name") if source == "swe_rebench" else row.get("license")
+    if source == "swe_gym":
+        row = {**row, "FAIL_TO_PASS": _test_list(row.get("FAIL_TO_PASS")), "PASS_TO_PASS": _test_list(row.get("PASS_TO_PASS"))}
+        if row.get("repo") not in SWE_GYM_REPO_LICENCE:
+            raise Skip(f"repo {row.get('repo')!r} has no recorded licence")
+        licence_name = SWE_GYM_REPO_LICENCE[row["repo"]]
+    else:
+        licence_name = row.get("license_name") if source == "swe_rebench" else row.get("license")
     ok, why = pool.keep_row({**row, "license_name": _licence_for_pool(licence_name)}, bench)
     if not ok:
         raise Skip(why)
@@ -109,6 +159,22 @@ def swe_candidate(row: dict, source: str, bench: set[str]) -> dict:
             "language": "python", "problem_statement": row["problem_statement"], "patch": row["patch"], "test_patch": row["test_patch"],
             "FAIL_TO_PASS": list(row["FAIL_TO_PASS"]), "PASS_TO_PASS": list(row["PASS_TO_PASS"]), "repo_licence": pool.spdx(licence_name) or _spdx_direct(licence_name),
             "source": f"{meta['dataset']} ({row['instance_id']})", "licence": meta["licence"], "generator": meta["generator"], "licence_table_set": meta["licence_table_set"]}
+
+
+def _test_list(value):
+    """SWE-Gym stores FAIL_TO_PASS and PASS_TO_PASS as the text of a Python list; the other sources store real lists."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            import ast
+            try:
+                value = ast.literal_eval(value)
+            except (ValueError, SyntaxError):
+                raise Skip("test list is not a list") from None
+    if not isinstance(value, (list, tuple)) or not all(isinstance(v, str) for v in value):
+        raise Skip("test list is not a list of names")
+    return list(value)
 
 
 def _spdx_direct(name):
@@ -133,13 +199,14 @@ def build(source: str, rows: Iterable[dict], *, max_tests: int = 20, min_tests: 
             break
         scanned += 1
         try:
-            rec = apps_task(row, max_tests, min_tests, exclude_urls) if source == "apps" else swe_candidate(row, source, bench)
+            rec = (apps_task(row, max_tests, min_tests, exclude_urls) if source == "apps" else
+                   afm_code_task(row, max_tests, min_tests) if source == "afm_rl_code" else swe_candidate(row, source, bench))
             if rec["id"] in ids:
                 raise Skip("duplicate task id")
         except Skip as exc:
             skipped[str(exc)] += 1
             continue
-        except (KeyError, TypeError) as exc:
+        except (KeyError, TypeError, ValueError, SyntaxError, AttributeError, IndexError) as exc:
             skipped[f"row shape: {type(exc).__name__} {str(exc)[:60]}"] += 1
             continue
         ids.add(rec["id"])
@@ -171,6 +238,8 @@ def main(argv=None) -> int:
     ap.add_argument("--min-tests", type=int, default=3)
     ap.add_argument("--exclude-urls", type=Path, help="apps: one problem url per line to drop")
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--benchmark-repo-filter", action="store_true",
+                    help="drop SWE repos listed in swe-envs/benchmark_repos.txt. Off by default: TSAI decided on 16 Dec 2026 that no decontamination filter runs")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     meta = SOURCES[a.source]
@@ -183,7 +252,8 @@ def main(argv=None) -> int:
         revision = conv.hub_revision(meta["dataset"])
         rows = conv.hf_file_rows(meta["dataset"], meta["file"], 0, a.hf_file)
     excl = frozenset(l.strip() for l in a.exclude_urls.read_text(encoding="utf-8").splitlines() if l.strip()) if a.exclude_urls else frozenset()
-    recs, manifest = build(a.source, rows, max_tests=a.max_tests, min_tests=a.min_tests, exclude_urls=excl, limit=a.limit)
+    recs, manifest = build(a.source, rows, max_tests=a.max_tests, min_tests=a.min_tests, exclude_urls=excl, limit=a.limit,
+                           bench=None if a.benchmark_repo_filter else set())
     manifest["revision"] = revision
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text("".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in recs), encoding="utf-8")

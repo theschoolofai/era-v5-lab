@@ -299,9 +299,9 @@ def test_excluded_or_unknown_sets_are_refused(tmp_path):
         convert.licence_row("sft-missing", table)
     # excluded sets in the real table are refused too (including StarCoder2 OpenRAIL-M)
     with pytest.raises(SystemExit):
-        convert.check_allowed(convert.licence_row("sft-openhermes-2.5"))
+        convert.check_allowed(convert.licence_row("sft-indic-aya-collection-sentiment"))
     with pytest.raises(SystemExit):
-        convert.check_allowed(convert.licence_row("sft-code-self-oss-instruct"))
+        convert.check_allowed(convert.licence_row("sft-code-nemotron-cp-v2"))
 
 
 def test_every_adapter_set_is_allowed_in_the_licence_table():
@@ -681,8 +681,38 @@ def test_commitpackft_reads_every_language_file_so_the_pipeline_can_run_it():
     assert convert.ADAPTERS["sft-code-commitpackft"][2] == ("file", "glob:data/*/data.jsonl")
 
 
-def test_a_json_array_file_needs_a_local_copy(tmp_path, monkeypatch):
+def test_a_json_array_file_is_streamed_from_the_hub_and_a_local_copy_is_read_whole(tmp_path, monkeypatch):
+    import io
+    rows = [{"i": i} for i in range(6)]
+    raw = json.dumps(rows).encode()
+
+    class R(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
     monkeypatch.setitem(convert.REVISIONS, "org/repo", "1" * 40)  # PT-009: pinned explicitly
-    monkeypatch.setenv("G10_LOCAL_ROOT", str(tmp_path))
-    with pytest.raises(SystemExit, match="G10_LOCAL_ROOT"):
-        list(convert._one_file_rows("org/repo", "x.json", 0, 5))
+    monkeypatch.setenv("G10_LOCAL_ROOT", str(tmp_path))                    # no local copy of x.json: the Hub is read
+    monkeypatch.setattr(convert.urllib.request, "urlopen", lambda url, timeout=0: R(raw))
+    assert [r["i"] for r in convert._one_file_rows("org/repo", "x.json", 1, 3)] == [1, 2, 3]
+    (tmp_path / "org" / "repo").mkdir(parents=True)
+    (tmp_path / "org" / "repo" / "x.json").write_bytes(raw)                 # a local copy wins (and is not read from the Hub)
+    monkeypatch.setattr(convert.urllib.request, "urlopen", lambda *a, **k: pytest.fail("the Hub must not be read"))
+    assert [r["i"] for r in convert._one_file_rows("org/repo", "x.json", 4, 5)] == [4, 5]
+
+
+def test_hub_tree_follows_the_next_page_link(monkeypatch):
+    import io
+    pages = {"p1": ([{"path": "data/a-0.parquet"}], '<p2>; rel="next"'), "p2": ([{"path": "data/a-1.parquet"}], "")}
+    class R(io.BytesIO):
+        def __init__(self, body, link):
+            super().__init__(json.dumps(body).encode()); self.headers = {"Link": link}
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    seen = []
+    def opener(url, timeout=0):
+        key = "p1" if "recursive=1" in url else url
+        seen.append(key); body, link = pages[key]
+        return R(body, link)
+    monkeypatch.setattr(convert, "hub_revision", lambda d: "r" * 40)
+    out = convert.hub_tree("x/y", opener)
+    assert [e["path"] for e in out] == ["data/a-0.parquet", "data/a-1.parquet"] and seen == ["p1", "p2"]
