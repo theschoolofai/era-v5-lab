@@ -368,24 +368,38 @@ def test_muon_pref_optimizer_warns_below_floor_and_freezes_routed():
         warnings.simplefilter("always")
         opt, report = po.build_muon_pref_optimizer(model, muon_lr=1e-4)
     assert not [w for w in seen if issubclass(w.category, po.MuonPrefLRWarning)]
-    assert isinstance(opt, ho.Muon)
-    assert report["adamw_params"] == 0
+    assert isinstance(opt, ho.HybridOptimizer)
+    assert report["optimizer_kind"] == "hybrid_muon"
     assert report["muon_matrices"] > 0 and report["frozen_routed_sha256"] is not None
     assert len(report["frozen_routed_sha256"]) == 64
     assert report["frozen_routed_names"]
     assert report["frozen_shared_names"] == []
-    opt_ids = {id(p) for g in opt.param_groups for p in g["params"]}
     named = dict(model.named_parameters())
-    assert len(opt_ids) == report["muon_matrices"]
+    non2d_unfrozen = [n for n, p in named.items() if p.ndim != 2 and n not in report["frozen_routed_names"]]
+    assert non2d_unfrozen, "fixture should include non-2D norms/biases to verify Hybrid Muon 1D rule"
+    assert report["adamw_params"] > 0
+    assert sorted(non2d_unfrozen) == report["adamw_names"]
+    assert all(named[n].requires_grad for n in report["adamw_names"])
+    opt_ids = {id(p) for g in opt.param_groups for p in g["params"]}
+    assert len(opt_ids) == report["muon_matrices"] + report["adamw_tensors"]
     assert all(named[n].ndim == 2 for n in report["muon_names"])
     assert not any(id(named[n]) in opt_ids for n in report["frozen_routed_names"])
-    assert opt.param_groups[0]["skip_zero_grad"] is True
+    muon_sub = dict(opt.named)["muon"]
+    assert muon_sub.param_groups[0]["skip_zero_grad"] is True
 
+    non2d_before = {n: named[n].detach().clone() for n in report["adamw_names"]}
     batch = po.collate_preference_batch(sample_records())
     for _ in range(3):
         tele = po.run_pref_step(model, opt, batch, objective="simpo")
         assert tele["finite"] and math.isfinite(tele["grad_norm"])
         json.dumps(tele)
+    assert any(not torch.equal(named[n].detach(), non2d_before[n]) for n in report["adamw_names"])
+    sd = opt.state_dict()
+    assert "muon" in sd["optimizers"] and "adamw" in sd["optimizers"]
+    assert any("buf" in st for st in sd["optimizers"]["muon"]["state"].values())
+    opt2, _ = po.build_muon_pref_optimizer(model, muon_lr=1e-4)
+    opt2.load_state_dict(sd)
+    assert opt2.steps == opt.steps
     assert po.verify_freeze_invariants(model, report) is True
     routed_name = report["frozen_routed_names"][0]
     with torch.no_grad():

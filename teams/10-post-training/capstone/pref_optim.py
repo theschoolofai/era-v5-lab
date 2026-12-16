@@ -15,12 +15,19 @@ them with a single-optimizer setup built only from ``hybrid_optim.Muon``:
   cost: reference sums are precomputed once by ``cache_reference_logprobs``.
   ``build_hidden_cfa_cache`` / ``hidden_cfa_loss`` add optional hidden-state
   anchoring through ``forward_hidden`` or a ``.model`` backbone.
-* Optimizer. ``build_muon_pref_optimizer`` returns only a ``hybrid_optim.Muon``
-  instance (``skip_zero_grad=True``) over trainable 2D matrices. Routed experts
-  are frozen by default and shared experts are trainable by default, the Study 37
-  preference setup and the opposite of the RLVR freeze-shared setup. Frozen
-  weights are SHA-256 pinned in the routing report and can be rechecked with
-  ``verify_freeze_invariants`` after any number of steps.
+* Optimizer. ``build_muon_pref_optimizer`` delegates to
+  ``hybrid_optim.build_optimizer(..., kind="hybrid_muon")`` following TSAI's
+  shape-based Hybrid Muon rule (28 Nov): trainable 2D matrices use
+  ``hybrid_optim.Muon`` (``skip_zero_grad=True``) and every trainable non-2D
+  parameter (1D norms, scalar gates, biases) stays trainable on AdamW (no SGD,
+  no frozen 1D parameters). Routed experts are frozen by default and shared
+  experts are trainable by default, the Study 37 preference setup and the
+  opposite of the RLVR freeze-shared setup. Frozen weights are SHA-256 pinned in
+  the routing report and can be rechecked with ``verify_freeze_invariants``.
+  ``run_pref_step`` is a single-step helper without checkpointing; the calling
+  trainer wires checkpoint ``state_dict`` / ``load_state_dict`` (including Muon
+  ``buf``) and ``optim_step_share`` reporting via the returned
+  ``HybridOptimizer``.
 
 Usage:
     python capstone/pref_optim.py --check-records <pairs.jsonl>
@@ -470,25 +477,31 @@ def _params_sha256(named: dict, names) -> str:
     return h.hexdigest()
 
 
-def build_muon_pref_optimizer(model, *, muon_lr: float = 1e-4, momentum: float = 0.95,
-                              nesterov: bool = True, ns_steps: int = 5, weight_decay: float = 0.0,
+def build_muon_pref_optimizer(model, *, muon_lr: float = 1e-4, adamw_lr: float | None = None,
+                              momentum: float = 0.95, nesterov: bool = True, ns_steps: int = 5,
+                              weight_decay: float = 0.0, adamw_wd: float = 0.0,
                               freeze_shared: bool = False, freeze_routed: bool = True):
-    """Build the single Muon optimizer used for preference training.
+    """Build the shape-based Hybrid Muon optimizer used for preference training.
 
-    Only trainable 2D matrices enter the optimizer. Routed experts are frozen
-    when ``freeze_routed`` (default) and shared experts when ``freeze_shared``;
-    trainable non-2D parameters are frozen too, since a Muon-only scope has no
-    optimizer for them and leaving them trainable would only accumulate grads.
-    Returns ``(optimizer, routing_report)`` with ``adamw_params == 0``.
+    Routed experts are frozen when ``freeze_routed`` (default) and shared
+    experts when ``freeze_shared``. All remaining trainable parameters are
+    routed through ``hybrid_optim.build_optimizer(..., kind="hybrid_muon")`` so
+    2D matrices use Muon (``skip_zero_grad=True``) and every non-2D trainable
+    parameter (1D norms, scalar gates, biases) uses AdamW per TSAI's 28 Nov
+    rule (no frozen 1D parameters). Returns ``(HybridOptimizer, routing_report)``.
     """
     if float(muon_lr) < 0:
         raise ValueError(f"muon_lr must be >= 0, got {muon_lr!r}")
+    if adamw_lr is not None and float(adamw_lr) < 0:
+        raise ValueError(f"adamw_lr must be >= 0, got {adamw_lr!r}")
     if not 0.0 <= float(momentum) < 1.0:
         raise ValueError(f"momentum must be in [0, 1), got {momentum!r}")
     if int(ns_steps) < 1:
         raise ValueError(f"ns_steps must be >= 1, got {ns_steps!r}")
     if float(weight_decay) < 0:
         raise ValueError(f"weight_decay must be >= 0, got {weight_decay!r}")
+    if float(adamw_wd) < 0:
+        raise ValueError(f"adamw_wd must be >= 0, got {adamw_wd!r}")
     if 0 < float(muon_lr) < 1e-4:
         warnings.warn(
             f"muon_lr={float(muon_lr)} is below the Study 24/37 Muon stall floor of 1e-4; "
@@ -499,9 +512,8 @@ def build_muon_pref_optimizer(model, *, muon_lr: float = 1e-4, momentum: float =
     named = dict(model.named_parameters())
     frozen_routed: list[str] = []
     frozen_shared: list[str] = []
-    excluded_non2d: list[str] = []
-    muon_params: list[torch.Tensor] = []
     muon_names: list[str] = []
+    adamw_names: list[str] = []
     for name, p in named.items():
         if _is_shared_expert(name) and freeze_shared:
             p.requires_grad_(False)
@@ -513,32 +525,42 @@ def build_muon_pref_optimizer(model, *, muon_lr: float = 1e-4, momentum: float =
             continue
         if not p.requires_grad:
             continue
-        if p.ndim == 2:
-            muon_params.append(p)
+        if hybrid_optim.is_muon_param(name, p):
             muon_names.append(name)
         else:
-            p.requires_grad_(False)
-            excluded_non2d.append(name)
-    if not muon_params:
+            adamw_names.append(name)
+    if not muon_names:
         raise ValueError(
-            "no trainable 2D matrices remain for the Muon-only preference optimizer "
+            "no trainable 2D matrices remain for the Hybrid Muon preference optimizer "
             "(check freeze flags and requires_grad)"
         )
-    optimizer = hybrid_optim.Muon(
-        muon_params,
-        lr=float(muon_lr),
-        momentum=float(momentum),
-        nesterov=bool(nesterov),
-        ns_steps=int(ns_steps),
-        weight_decay=float(weight_decay),
-        skip_zero_grad=True,
+    non2d_lr = float(muon_lr) if adamw_lr is None else float(adamw_lr)
+    optimizer = hybrid_optim.build_optimizer(
+        named.items(),
+        kind="hybrid_muon",
+        lr=non2d_lr,
+        muon_lr=float(muon_lr),
+        muon_wd=float(weight_decay),
+        muon_ns_steps=int(ns_steps),
+        wd=float(adamw_wd),
+        skip_zero_grad_muon=True,
     )
+    for opt_name, sub_opt in optimizer.named:
+        if opt_name == "muon":
+            for group in sub_opt.param_groups:
+                group["momentum"] = float(momentum)
+                group["nesterov"] = bool(nesterov)
     frozen_routed_all = frozen_routed if freeze_routed else []
     frozen_shared_all = frozen_shared if freeze_shared else []
     report = {
-        "adamw_params": 0,
-        "muon_matrices": len(muon_params),
-        "muon_params": int(sum(p.numel() for p in muon_params)),
+        "optimizer_kind": "hybrid_muon",
+        "adamw_tensors": len(adamw_names),
+        "adamw_params": int(sum(named[n].numel() for n in adamw_names)),
+        "adamw_names": sorted(adamw_names),
+        "adamw_lr": non2d_lr,
+        "adamw_wd": float(adamw_wd),
+        "muon_matrices": len(muon_names),
+        "muon_params": int(sum(named[n].numel() for n in muon_names)),
         "muon_names": sorted(muon_names),
         "muon_lr": float(muon_lr),
         "momentum": float(momentum),
@@ -552,8 +574,6 @@ def build_muon_pref_optimizer(model, *, muon_lr: float = 1e-4, momentum: float =
         "frozen_shared_names": sorted(frozen_shared_all),
         "frozen_routed_sha256": _params_sha256(named, frozen_routed_all),
         "frozen_shared_sha256": _params_sha256(named, frozen_shared_all),
-        "excluded_non2d_names": sorted(excluded_non2d),
-        "excluded_non2d_sha256": _params_sha256(named, excluded_non2d),
     }
     return optimizer, report
 
