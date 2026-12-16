@@ -275,3 +275,8 @@ def test_smolagents_traces_brackets_plain_tool_tags():
                         {"role": "assistant", "content": "done"}]}
     out = convert.smolagents_traces(row)
     assert out[1]["content"].startswith("[tool_call]") and "[/tool_call]" in out[1]["content"] and out[2]["content"] == "[tool_response]ok[/tool_response]"
+
+
+def test_swe_zero_12m_keeps_submitted_runs_whatever_the_case():
+    assert convert.swe_zero_12m_ok({"exit_status": "Submitted"}) and convert.swe_zero_12m_ok({"exit_status": "submitted"})
+    assert not convert.swe_zero_12m_ok({"exit_status": "incomplete"}) and not convert.swe_zero_12m_ok({})

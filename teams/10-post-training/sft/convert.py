@@ -1092,7 +1092,7 @@ def messages_plain(row: dict) -> list[dict]:
 
 def swe_zero_12m_ok(row: dict) -> bool:
     """AlienKevin/SWE-ZERO-12M: the agent finished by submitting; incomplete runs are left out."""
-    return row.get("exit_status") == "submitted"
+    return str(row.get("exit_status") or "").strip().lower() == "submitted"
 
 
 
