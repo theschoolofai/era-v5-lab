@@ -299,6 +299,30 @@ def test_supervise_holds_after_three_crashes(aws):
         sl.supervise(cfg, aws["ec2"], sleep=crash, log=lambda _: None)
 
 
+def _fake_nodes(monkeypatch, steps, record):
+    """supervise() over fake nodes: node i resumes from steps[i] and ends with the given attempt record."""
+    plans = iter(steps)
+    monkeypatch.setattr(sl, "launch", lambda cfg, ec2: {"launched": "i-1", "plan": {"mode": "resume",
+                                                                                    "resume_step": next(plans)}})
+    monkeypatch.setattr(sl, "node_end", lambda ec2, iid: {"state": "terminated", "reason": ""})
+    monkeypatch.setattr(sl, "attempt_record", lambda cfg, iid: dict(record))
+
+
+KILLED = {"exit": 137, "notice": {"detail": "terminate"}, "killed": True}
+
+
+def test_supervise_holds_when_nodes_keep_being_killed_with_no_new_commit(monkeypatch):
+    _fake_nodes(monkeypatch, [500, 500, 500, 500], KILLED)
+    with pytest.raises(sl.Hold, match="3 nodes in a row were killed"):
+        sl.supervise(config(V5_CRASHLOOP_N="3"), None, sleep=lambda _: None, log=lambda _: None, max_nodes=4)
+
+
+def test_supervise_keeps_retrying_spot_kills_while_commits_move_on(monkeypatch):
+    _fake_nodes(monkeypatch, [500, 600, 700, 800], KILLED)
+    with pytest.raises(sl.Hold, match="stopped after 4 nodes"):   # only the node limit stops it
+        sl.supervise(config(V5_CRASHLOOP_N="3"), None, sleep=lambda _: None, log=lambda _: None, max_nodes=4)
+
+
 # ------------------------------------------------------------------ the node
 TRAINER = textwrap.dedent("""\
     import signal, sys, time

@@ -263,6 +263,7 @@ def outcome(record, end: dict) -> str:
 
 def supervise(cfg: dict, ec2, sleep=time.sleep, clock=time.time, max_nodes: int = 1000, log=print) -> int:
     crashes = []
+    killed_step, killed_n = None, 0     # nodes in a row killed at the stop deadline after a notice, with no new commit
     for _ in range(max_nodes):
         try:
             res = launch(cfg, ec2)
@@ -286,6 +287,16 @@ def supervise(cfg: dict, ec2, sleep=time.sleep, clock=time.time, max_nodes: int 
             return EXIT_DONE
         if what == "hold":
             raise Hold(f"the trainer on {iid} exited 78; read its attempt record and log before relaunching")
+        if what == "retry" and rec is not None and rec.get("notice") is not None and rec.get("killed"):
+            step = res["plan"].get("resume_step")
+            killed_n = killed_n + 1 if killed_n and step == killed_step else 1
+            killed_step = step
+            if killed_n >= int(cfg["V5_CRASHLOOP_N"]):
+                raise Hold(f"{killed_n} nodes in a row were killed at V5_STOP_DEADLINE_S={cfg['V5_STOP_DEADLINE_S']} s "
+                           f"after a Spot notice with no new commit (resume step {step}): the stop save does not fit "
+                           "the deadline")
+        else:
+            killed_n = 0
         if what == "crash":
             now = clock()
             crashes = [t for t in crashes if now - t < float(cfg["V5_CRASHLOOP_WINDOW_S"])] + [now]
