@@ -29,6 +29,7 @@ Usage (python3 with numpy and pyarrow), from teams/02-data-b/waste:
 """
 import argparse
 import json
+import os
 import sys
 import time
 import unicodedata
@@ -45,6 +46,11 @@ sys.path.insert(0, str(HERE.parent / "audit"))
 import cap_shards  # noqa: E402
 import lang_id  # noqa: E402
 
+try:
+    import romanised_rs as _rs
+except ImportError:
+    _rs = None
+
 SCRIPTS = list(lang_id.SCRIPT_RANGES)
 STAGES = ["read", "mix", "letters", "write"]
 
@@ -60,6 +66,12 @@ def bucket(ch):
 
 def letter_columns(text, cache):
     """{letters, latin_letters, <Script>...} of one text; cache: character -> bucket, shared across documents."""
+    if _rs is not None and not os.environ.get("ROMANISED_NO_RUST"):
+        letters, latin_letters, script_counts = _rs.letter_columns_rs(text)
+        out = {"letters": letters, "latin_letters": latin_letters}
+        for name, cnt in zip(SCRIPTS, script_counts):
+            out[name] = cnt
+        return out
     out = dict.fromkeys(["letters", "latin_letters"] + SCRIPTS, 0)
     for ch, n in Counter(text).items():
         b = cache.get(ch, 0)
@@ -134,8 +146,16 @@ def build(shards_dir, tokenizer, tok_sha, thresholds, out_dir):
             rows.append({"doc_id": doc_id, "n_tokens": len(ids) + 1, "latin_tokens": int(latin[ids].sum()),
                          "script_mix": label, "contains": contains, "seg_tokens": seg or 0})
         t2 = time.process_time()
-        for r, (text, _) in zip(rows, docs):
-            r.update(letter_columns(text, cache))
+        if _rs is not None and not os.environ.get("ROMANISED_NO_RUST"):
+            batch_res = _rs.letter_columns_batch_rs([t for t, _ in docs])
+            for r, (letters, latin_letters, script_counts) in zip(rows, batch_res):
+                r["letters"] = letters
+                r["latin_letters"] = latin_letters
+                for name, cnt in zip(SCRIPTS, script_counts):
+                    r[name] = cnt
+        else:
+            for r, (text, _) in zip(rows, docs):
+                r.update(letter_columns(text, cache))
         t3 = time.process_time()
         meta = {**base, "shard_id": m["shard_id"], "payload_sha256": m["payload_sha256"],
                 "sample_metadata_sha256": m["sample_metadata_sha256"]}
