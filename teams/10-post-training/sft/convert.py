@@ -1445,7 +1445,8 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-math-openr1-math-raw": (openr1_math_raw, "", ("file", "glob:data/"), _raw_verified,
         "all 39 shards; first generation, rows whose first generation passes llama_verification"),
     "sft-stem-code-openthoughts3": (sharegpt_think, first_user_turn_id, ("file", "glob:data/*.parquet"), None, "all 120 parquet shards"),
-    "sft-code-opencodereasoning-2": (opencodereasoning_2, "id", ("file", "train/python/train-00000-of-00070.parquet"), None, "python, first shard"),
+    "sft-code-opencodereasoning-2": (opencodereasoning_2, "id", ("file", "glob:train/"), None,
+        "python and cpp, all 129 shards (cpp first); the questions are rejoined from a lookup built by ocr2_questions.py (G10_OCR2_QUESTIONS), without it every row is skipped"),
     "sft-science-nemotron-science": (nemotron_chat, "uuid", ("file", "data/MCQ.jsonl"), None, "MCQ file"),
     "sft-agentic-when2call": (when2call_sft, "", ("file", "train/when2call_train_sft.jsonl"), None, "train_sft config (15,000 rows at the pinned revision)"),
     "sft-chat-nemotron-if-v1": (nemotron_chat, "uuid", ("file", "data/structured_outputs.jsonl"), None, "structured_outputs file"),
@@ -1525,6 +1526,7 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-agentic-toolace": (toolace, "", ("file", "data.json"), None, "the whole file (one JSON array, streamed)"),
     "sft-code-nebius-swe-agent-trajectories": (swe_agent_trajectory, "instance_id", ("file", "glob:data/"), swe_agent_resolved, "all 12 shards; resolved rows (target true)"),
     "sft-code-legoflow-swe": (legoflow_swe, "", ("file", "trajectories/legoflow-swe-glm-5.2-opencode-5k.jsonl|trajectories/legoflow-swe-glm-5.2-openhands-sdk-5k.jsonl"), legoflow_reward_one, "both trajectory files; reward 1"),
+    "sft-longctx-nemotron-long-context-transduction": (messages_plain, "", ("file", "data/train.jsonl"), None, "the whole file (10,000 synthetic long-input tasks: arithmetic, sorting, variable expansion, CSV)"),
 }
 
 

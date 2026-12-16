@@ -322,3 +322,22 @@ def test_a_batch_b_set_converts_end_to_end_with_its_selection():
     lines, manifest = convert.convert("sft-chat-wizardlm-evol-v2", rows, None, None)
     assert manifest["rows_in"] == 2 and manifest["rows"] == 1
     assert manifest["skipped"] == {"an empty turn": 1}
+
+
+# ---- Jobs D and E (16 Dec) -----------------------------------------------------------------------------------------------------------
+
+def test_opencodereasoning_2_reads_every_python_and_cpp_shard():
+    adapter, _, (kind, spec), _, note = convert.ADAPTERS["sft-code-opencodereasoning-2"]
+    assert adapter is convert.opencodereasoning_2 and spec == "glob:train/"
+    assert "cpp" in note and "G10_OCR2_QUESTIONS" in note
+
+
+def test_the_transduction_set_is_plain_messages_with_a_licence_row():
+    row = {"metadata": {"uuid": "u", "task_type": "unnumbered_streaming_sum"},
+           "messages": [{"role": "user", "content": "Evaluate:\n1+1\n2+2"}, {"role": "assistant", "content": "1+1=2\n2+2=4"}]}
+    assert convert.ADAPTERS["sft-longctx-nemotron-long-context-transduction"][0](row) == row["messages"]
+    licence = convert.licence_row("sft-longctx-nemotron-long-context-transduction")
+    convert.check_allowed(licence)
+    assert "openmdw-1.1" in licence["licence"]
+    lines, manifest = convert.convert("sft-longctx-nemotron-long-context-transduction", [row], None, None)
+    assert manifest["rows"] == 1
