@@ -51,10 +51,29 @@ def test_compilation_warmup_verifier_rescoring_and_restart_costs_cannot_be_dropp
         np_.build_profile(bad)
 
 
-@pytest.mark.parametrize("patch", [{"valid_vocab_size": 1288064}, {"head_vocab_size": 1000}, {"updates": 0}, {"accepted_target_tokens": 0},
+@pytest.mark.parametrize("patch", [{"head_vocab_size": 1000}, {"updates": 0}, {"accepted_target_tokens": 0},
                                    {"peak_memory_gib": -1}, {"decoder": "vllm"}, {"phases_s": {"warmup": 1, "sample": -1, "verify": 1, "rescore": 1, "update": 1, "restart": 1}},
                                    {"context": 100}, {"extrapolated_from": "b5_proxy"}])
 def test_invalid_profiles_are_refused(patch):
+    with pytest.raises(np_.ProfileError):
+        np_.build_profile({**GOOD, **patch})
+
+
+def test_an_unpadded_production_head_with_valid_equal_to_head_is_accepted_end_to_end():
+    p = np_.build_profile({**GOOD, "valid_vocab_size": 1287967, "head_vocab_size": 1287967})
+    assert p["valid_vocab_size"] == p["head_vocab_size"] == 1287967
+    assert p["head_vocab_size"] - p["valid_vocab_size"] == 0
+    assert p["measured"] is True
+    assert p["head_logits_gib_1024"] == np_.head_logits_gib(1024, 1287967, 4)
+    assert p["paid_seconds"] == sum(GOOD["phases_s"].values())
+    rendered = json.dumps(p, sort_keys=True)
+    assert "1287967" in rendered
+
+
+@pytest.mark.parametrize("patch", [{"valid_vocab_size": 1288065}, {"valid_vocab_size": 0}, {"valid_vocab_size": -1},
+                                   {"valid_vocab_size": 1287967, "head_vocab_size": 0},
+                                   {"valid_vocab_size": 1287967, "head_vocab_size": -1}])
+def test_a_valid_vocabulary_above_the_head_or_not_positive_is_refused(patch):
     with pytest.raises(np_.ProfileError):
         np_.build_profile({**GOOD, **patch})
 
