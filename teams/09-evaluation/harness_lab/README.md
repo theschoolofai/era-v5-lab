@@ -110,7 +110,8 @@ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <remote_root>/<
 
 `eval_watcher.py` follows one run in the checkpoint store. For each new line in the run's `commits.jsonl` it runs
 `run_lab_ckpt.py --step <N>` in its own process and loads the eval-mini v1 file into Team 8's `eval_mini` table
-with `teams/08-monitoring/clickhouse/load_jsonl.py`. The watcher itself needs only the Python standard library.
+with `teams/08-monitoring/clickhouse/load_jsonl.py`. The watcher itself needs only the Python
+standard library, plus `boto3` when `--run-dir` is an `s3://` store.
 
 ```bash
 # CPU test on Team 7's tiny store; --no-load parses the rows exactly as the load would, without ClickHouse
@@ -292,7 +293,8 @@ tensors. The design and the numbers per 1B parameters are in `../eval_server_des
 | Pointer, manifest, `model_revision`, `checkpoint` block, export, `check(doc, 0)` | Done, tested on the tiny MoE and on a Team 5 `LanguageModel` on CPU |
 | `--scorer smoke` (next-token accuracy on Team 5's seeded stream) | Done. It tests the pipeline. It is not an eval-mini task and says nothing about quality. Output byte-identical to before the scorer contract |
 | lm-eval tasks on a Team 5 `LanguageModel` in Team 7's layout (`lm_eval_lab:team5`) | Done, CPU end to end in `logs/watcher_cpu_test.log` |
-| `eval_watcher.py`: each new commit scored and loaded, restarts, retries, tiers, slot lock | Done; tests without GPU or ClickHouse. The store must be a local or mounted path, as for `run_lab_ckpt.py` |
+| `eval_watcher.py`: each new commit scored and loaded, restarts, retries, tiers, slot lock | Done; tests without GPU or ClickHouse. The store is a local or mounted path, or `s3://<bucket>/<prefix>/<run_id>` (next line), as for `run_lab_ckpt.py` |
+| `--run-dir s3://...` in `eval_watcher.py` and `run_lab_ckpt.py` (`store_path.py`) | Done on CPU with a stand-in for `boto3` under Team 7's real `S3Store`; not run against a real bucket. Needs `boto3`, and read access with `s3:ListBucket` (without it S3 answers 403 for a missing object, and the watcher waits). `strip_ckpt.py` still needs a local or mounted path |
 | The watcher survives SIGKILL and SIGTERM at any point of a run (task 3) | Done: `watcher_restart_test.py` on the dry run 2 commit log, `logs/watcher_restart_test.log`. The scorer is a fake: the GPU scoring of the dry run 2 commits waits for the step 1,221 weights from TSAI |
 | Team 5 `checkpoint.pt` + `manifest.json` layout (section 6, last paragraph): dry run 1 | Done: `--team5-run <folder>` in `run_lab_ckpt.py` and `eval_watcher.py` (below). Tested on a stub model; the real run is the job request `../jobs/2026-11-15-eval-watcher-dry-run-1.md` |
 | `--run-name` for queue jobs (`<job_run_id>/<arm>`) | Done, not tested on a real queue job |

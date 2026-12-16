@@ -16,6 +16,8 @@ file whose records say exactly which checkpoint was scored.
 What it reads (schema section 6): only the folder named by ``latest.json`` (or by the ``commits.jsonl`` line of
 ``--step``), never a folder found by listing. ``model_revision`` is the sha256 of the bytes of ``MANIFEST.json``.
 A half-written last line of ``commits.jsonl`` (an append still in progress) is skipped, as ``eval_watcher.py`` does.
+``--run-dir`` may be an ``s3://`` store (``store_path.py``). The export copies the checkpoint's files to the temp folder
+(``TMPDIR``) first, from either store, so it needs room for one whole checkpoint.
 
 Scorers (``--scorer``):
   smoke               top-1 next-token accuracy of the tiny MoE on a held-out slice of Team 5's seeded token stream.
@@ -82,6 +84,9 @@ HARNESS05 = TEAMS / "05-architecture" / "harness"
 CONFIGS05 = TEAMS / "05-architecture" / "configs"
 RESULTS09 = TEAMS / "09-evaluation" / "results"
 sys.path[:0] = [str(TEAM07), str(TEAM07 / "support" / "simulation"), str(HARNESS05)]
+if str(HERE) not in sys.path:   # loaded by path (tests, other teams): this folder is not on sys.path
+    sys.path.append(str(HERE))
+from store_path import S3Path, run_folder  # noqa: E402  stdlib only; an s3:// store also needs boto3
 
 SCHEMA_VERSION = "eval_mini_v1"
 RUN_VERSION = "0.1"
@@ -123,7 +128,7 @@ def version_key(version: str) -> tuple[tuple[int, ...], int]:
     return tuple(release), 0 if pre_release else 1
 
 
-def read_pointer(run_dir: Path, step: int | None) -> dict:
+def read_pointer(run_dir: Path | S3Path, step: int | None) -> dict:
     """The one pointer to read: ``latest.json``, or the ``commits.jsonl`` line of ``step``. Never a directory listing."""
     if step is None:
         latest = run_dir / "latest.json"
@@ -201,7 +206,7 @@ def load_team5_weights(path: Path, model, expected_sha256: str) -> None:
                          f"{expected_sha256[:16]}; not scored")
 
 
-def checkpoint_facts(run_dir: Path, shown: str, pointer: dict, run_name: str | None) -> dict:
+def checkpoint_facts(run_dir: Path | S3Path, shown: str, pointer: dict, run_name: str | None) -> dict:
     """Everything the v1 ``checkpoint`` block and ``model_revision`` need, from the pointer and MANIFEST.json."""
     folder = run_dir / pointer["path"]
     manifest_path = folder / "MANIFEST.json"
@@ -366,7 +371,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog=__doc__, allow_abbrev=False)
     source = ap.add_mutually_exclusive_group(required=True)
-    source.add_argument("--run-dir", type=Path, help="<remote_root>/<run_id>: the folder with latest.json and commits.jsonl")
+    source.add_argument("--run-dir", type=run_folder,
+                        help="<remote_root>/<run_id>: the folder with latest.json and commits.jsonl, on disk or "
+                             "s3://<bucket>/<prefix>/<run_id> (needs boto3; V5_S3_* settings as for the trainer)")
     source.add_argument("--team5-run", type=Path,
                         help="a finished Team 5 train_week2.py run folder (manifest.json, checkpoint.pt, summary.json "
                              "with status COMPLETED), as dry run 1 left it; needs a real scorer")
@@ -449,7 +456,7 @@ def main(argv=None) -> int:
     return finish(a, facts, scorer, scored, fmt, dtype, t_export, t_score, t_start)
 
 
-def export_store(run_dir: Path, facts: dict, scorer):
+def export_store(run_dir: Path | S3Path, facts: dict, scorer):
     """A Team 7 store commit: weights through export_safetensors (file sha256, keys and, on the same device class, the
     saved probe-loss bits are checked), loaded strictly into a fresh model."""
     from ckpt.ckpt import export_safetensors
