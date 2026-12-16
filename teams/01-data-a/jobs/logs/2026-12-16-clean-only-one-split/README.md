@@ -18,8 +18,9 @@ clean job started.
   - `check_manifest()` passes the `only` parts to `clean_manifest.validate`, so a run and `--plan` refuse a part the
     manifest does not hold, before anything is written.
 - **`run_pipeline.py`** (docstring) and **`README.md`** (two lines): say so.
-- **`tests/test_stage_args.py`:** 9 new cases. Two run `overlap.py` in-process on the generated config of a trial on one
-  split's parts, with a clean folder as the clean job leaves it.
+- **`tests/test_stage_args.py`:** 10 new cases. Two run `overlap.py` in-process on the generated config of a trial on one
+  split's parts, with a clean folder as the clean job leaves it. One lists the settings' splits as heldout, train, so that
+  overlap's splits must keep the settings' order (Team 1 review).
 
 A run without `stages.clean.only` is not changed: `partial()` returns nothing, as `PARTIAL` did.
 
@@ -30,8 +31,9 @@ copies of main at `8efea321` and of main with this change (no `.git`).
 
 | Run | main | this branch |
 |---|---|---|
-| the 9 new cases ([`tests.txt`](tests.txt), sections 1 and 2) | 8 failed (the ninth, parts of both splits, passes on main too) | 9 passed |
-| `pipeline/tests` ([`tests.txt`](tests.txt), section 3) | 1,053 passed, 8 failed (the new cases) | 1,061 passed |
+| the 10 new cases ([`tests.txt`](tests.txt), sections 1 and 2) | 8 failed (the ninth and tenth, parts of both splits, pass on main too) | 10 passed |
+| `pipeline/tests` ([`tests.txt`](tests.txt), section 3) | 1,054 passed, 8 failed (the new cases) | 1,062 passed |
+| `partial()` with overlap.py's default order in place of the settings' order ([`tests.txt`](tests.txt), section 4) | | the tenth case fails; the other 61 pass |
 | trial on 2 train parts, 22,311 documents (21,811 after cleaning) ([`trials_main.log`](trials_main.log), [`trials_branch.log`](trials_branch.log)) | exit 1 after clean: "missing selected split folder: out/pipeline/gap14-train-only/clean/heldout" | exit 0: overlap reads `["train"]`, dedup removes 16 |
 | trial on 5 held-out parts, 2,272 documents (2,175 after cleaning) | exit 1: "missing selected split folder: …/clean/train" | exit 0: overlap reads `["heldout"]`, dedup removes 0 |
 | trial on the local trial's 6 parts (both splits), 17,817 documents (17,220 after cleaning) ([`compare_both.txt`](compare_both.txt)) | exit 0 | exit 0; 74 of 91 files identical, the 17 others differ only in times, cache keys and digests made from them |

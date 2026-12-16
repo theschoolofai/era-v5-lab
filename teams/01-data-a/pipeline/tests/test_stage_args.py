@@ -189,6 +189,8 @@ def test_only_adds_one_flag_per_part_to_clean_and_clears_overlaps_expected_packs
     (["train", "heldout"], ["heldout/code-go/part-00000.parquet"], ["heldout"]),
     (["train", "heldout"], ["heldout/code-go/part-00000.parquet", "train/code-go/part-00000.parquet"], ["train", "heldout"]),
     (None, ["train/code-go/part-00000.parquet"], ["train"]),  # settings without splits: overlap.py's default, train and heldout
+    # the settings' order, not overlap.py's default order (Team 1 review)
+    (["heldout", "train"], ["train/code-go/part-00000.parquet", "heldout/code-go/part-00000.parquet"], ["heldout", "train"]),
 ])
 def test_only_gives_overlap_the_splits_its_parts_are_in(repo, folders, splits, only, want):
     """A trial cleans only its parts, so the clean folder has only their split folders: overlap reads those, in the settings'
