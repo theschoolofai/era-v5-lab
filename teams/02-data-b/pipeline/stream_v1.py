@@ -1656,13 +1656,19 @@ def watch():
         if not alive():
             os._exit(0)
 threading.Thread(target=watch, daemon=True).start()
-try:
-    sys.stdout.write("ready\\n")      # V8-LD-001: the worker waits for this line before it trusts the guardian
-    sys.stdout.flush()
-except OSError:
-    # the worker died before it read "ready" (its end of the pipe is gone): that is the loss of the worker, so go on and end the group below
-    # instead of leaving on BrokenPipeError with the stage's descendants still running. stdout goes to /dev/null so the exit flush cannot fail again.
-    os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+class _ReadyOut:
+    # the worker can die before it reads "ready" (its end of the pipe is gone). That is the loss of the worker: the write must not raise
+    # BrokenPipeError and end the guardian with the stage's descendants still running; it goes on to end the group below.
+    def write(self, s):
+        try:
+            return os.write(1, s.encode())
+        except OSError:
+            return 0
+    def flush(self):
+        pass
+sys.stdout = _ReadyOut()
+sys.stdout.write("ready\\n")      # V8-LD-001: the worker waits for this line before it trusts the guardian
+sys.stdout.flush()
 data = sys.stdin.buffer.read()
 # V4-LD-001: a normal end ("done"), a timeout and the loss of the worker all end the same way: every member of the stage's group AND session still
 # alive is ended (TERM, then KILL), and only when none is left does the guardian leave. "done" is not proof that no descendant remains.
