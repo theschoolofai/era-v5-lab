@@ -353,6 +353,7 @@ def test_write_shard_always_runs_the_parity_check_and_removes_a_shard_that_fails
     monkeypatch.setattr(ps, "check_shard", lambda *a, **k: calls.append(k) or real(*a, **k))
     write(tmp_path / "ok", [doc(0), doc(1)])
     assert len(calls) == 1 and calls[0]["expect_vocab_size"] == 100 and calls[0]["expect_tokenizer_sha256"] == PINS["tokenizer_sha256"]
+    assert "expect_encoder_sha256" in calls[0]                                   # the encoder pin is checked on the re-read as well
 
     def fail(*a, **k):
         raise ps.ShardError("parity broke")
@@ -376,3 +377,12 @@ def test_check_shard_refuses_left_out_entries_without_a_usable_source_index(tmp_
     mpath.write_text(json.dumps(dict(good, left_out=good["left_out"] * 2)), encoding="utf-8")
     with pytest.raises(ps.ShardError):
         ps.check_shard(tmp_path, "t-000000", docs)
+
+
+def test_open_refuses_another_encoder_and_read_rows_give_the_content_hash_and_effort(tmp_path):
+    write(tmp_path, [doc(0), doc(1)])
+    assert ps.open_shard(tmp_path, "t-000000", expect_encoder_sha256="ef" * 32)
+    with pytest.raises(ps.ShardError, match="encoder_sha256"):
+        ps.open_shard(tmp_path, "t-000000", expect_encoder_sha256="aa" * 32)
+    rows = list(ps.read_rows(tmp_path, expect_encoder_sha256="ef" * 32))
+    assert [r["content_sha256"] for r in rows] == [f"{i:064x}" for i in range(2)] and {r["effort"] for r in rows} == {"4k"}
