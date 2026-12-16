@@ -280,3 +280,8 @@ def test_smolagents_traces_brackets_plain_tool_tags():
 def test_swe_zero_12m_keeps_submitted_runs_whatever_the_case():
     assert convert.swe_zero_12m_ok({"exit_status": "Submitted"}) and convert.swe_zero_12m_ok({"exit_status": "submitted"})
     assert not convert.swe_zero_12m_ok({"exit_status": "incomplete"}) and not convert.swe_zero_12m_ok({})
+
+def test_flan_pair_reads_inputs_and_targets():
+    assert convert.flan_pair({"inputs": "Q?", "targets": "A"}) == [{"role": "user", "content": "Q?"}, {"role": "assistant", "content": "A"}]
+    with pytest.raises(convert.Skip):
+        convert.flan_pair({"inputs": "Q?", "targets": " "})

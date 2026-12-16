@@ -1058,6 +1058,15 @@ def smolagents_traces(row: dict) -> list[dict]:
 
 
 
+def flan_pair(row: dict) -> list[dict]:
+    """Open-Orca/FLAN: `inputs` is the full prompt, `targets` the answer. Task-formatted instruction data (short answers)."""
+    q, a = row.get("inputs"), row.get("targets")
+    if not isinstance(q, str) or not q.strip() or not isinstance(a, str) or not a.strip():
+        raise Skip("empty inputs or targets")
+    return [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+
+
+
 # --- D2 sources found on the Hub on 16 Dec 2026 --------------------------------------------------------------------------------------------
 def glaive_reasoning(row: dict) -> list[dict]:
     """glaiveai/reasoning-v1-20m: `prompt` and a `response` that opens with one <think>...</think> block."""
@@ -1171,6 +1180,9 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-chat-smoltalk2-smoltalk": (think_inline_chat, "", ("file", "glob:SFT/smoltalk_*.parquet"), None, "the smoltalk_* SFT subsets (everyday, multilingual, smollm3 rewriting, summarize, magpie-ultra, systemchats)"),
     "sft-longctx-smoltalk2-longalign": (think_inline_chat, "", ("file", "glob:SFT/LongAlign*.parquet"), None, "LongAlign 64k long-context subsets (think and no-think)"),
     "sft-agentic-smoltalk2-smolagents": (smolagents_traces, "", ("file", "glob:SFT/smolagents_toolcalling_traces_think*.parquet"), None, "smolagents tool-calling traces"),
+    "sft-chat-flan-flan-zs": (flan_pair, "", ("file", "glob:flan_zs"), None, "FLAN-v2 zero-shot, with and without options (flan_zsopt_data, flan_zsnoopt_data); few-shot copies are the same tasks again and are not read"),
+    "sft-chat-flan-t0-zs": (flan_pair, "", ("file", "glob:t0_zs"), None, "T0 zero-shot (t0_zsopt_data, t0_zsnoopt_data)"),
+    "sft-chat-flan-niv2-zs": (flan_pair, "", ("file", "glob:niv2_zs"), None, "Natural Instructions v2 zero-shot (niv2_zsopt_data)"),
     "sft-reasoning-glaive-reasoning-v1": (glaive_reasoning, "", ("file", "glob:data/"), None, "all 709 shards"),
     "sft-chat-nemotron-ptd-v1-code": (think_inline_chat, "uuid", ("file", "glob:data/code-*.parquet"), None, "the code split (183 files); the chat split is not read: its user prompts are withheld"),
     "sft-chat-nemotron-ptd-v1-math": (think_inline_chat, "uuid", ("file", "glob:data/math-*.parquet"), None, "the math split (159 files); the chat split is not read: its user prompts are withheld"),
