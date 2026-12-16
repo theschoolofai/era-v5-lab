@@ -302,7 +302,8 @@ def read_rows(out_dir, shard_ids: Sequence[str] | None = None, *, roles: Sequenc
     """The documents of the shards, in shard order and document order, as the rows the bench trainer collates:
     `{"id", "input_ids", "loss_mask"}` (the mask bits as 0/1 ints) plus `set`, `role`, `pair_id`, `n_trained` and `shard`, read from `.docs.parquet`.
     Every shard is opened with `open_shard`, so each check of the spec's section 4 runs before the first row of that shard is given. `roles`
-    keeps only the documents of those roles. A document ends with its one EOS (mask 0); the first token's bit is 0. Needs pyarrow."""
+    keeps only the documents of those roles; the filter is applied before the `n_trained` check, so documents of other roles in the same shard are not
+    checked against their mask bits. A document ends with its one EOS (mask 0); the first token's bit is 0. Needs pyarrow."""
     import pyarrow.parquet as pq
     out_dir = Path(out_dir)
     for shard_id in (list_shards(out_dir) if shard_ids is None else list(shard_ids)):
