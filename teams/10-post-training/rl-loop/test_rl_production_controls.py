@@ -124,6 +124,41 @@ def test_fp32_lm_head_matches_direct_fp32_matmul_under_bf16_autocast():
     assert torch.equal(m.head.weight.detach(), head_before)
 
 
+def test_fp32_lm_head_split_head_falls_back_to_lm_head_when_no_head_attr():
+    class _SplitLmHeadOnly(nn.Module):
+        def __init__(self, vocab: int = 20, d: int = 8):
+            super().__init__()
+            self.emb = nn.Embedding(vocab, d)
+            self.mix = nn.Linear(d, d)
+            self.lm_head = nn.Linear(d, vocab, bias=False)
+
+        def hidden(self, ids, valid=None):
+            return torch.tanh(self.mix(self.emb(ids)))
+
+        def forward(self, ids, valid=None):
+            return self.lm_head(self.hidden(ids, valid))
+
+    torch.manual_seed(17)
+    m = _SplitLmHeadOnly().to(torch.bfloat16)
+    pol = P.Policy(
+        m,
+        lambda mod, ids, mask: mod(ids, mask),
+        eos_id=None,
+        device="cpu",
+        hidden=lambda mod, ids, mask: mod.hidden(ids, mask),
+        head=lambda mod, h: mod.lm_head(h),
+        fp32_lm_head=True,
+    )
+    pol.amp_dtype = torch.bfloat16
+    seq = torch.randint(0, 20, (2, 8))
+    with torch.autocast(device_type="cpu", dtype=torch.bfloat16):
+        lp = P.completion_logprobs(pol, seq, 4)
+        lp.sum().backward()
+    assert lp.dtype == torch.float32
+    assert m.lm_head.weight.dtype == torch.bfloat16
+    assert all(p.grad is not None and float(p.grad.abs().sum().item()) > 0.0 for p in m.parameters())
+
+
 def test_fp32_lm_head_off_is_the_historical_bf16_head_path():
     torch.manual_seed(11)
     m = _TinySplit()
