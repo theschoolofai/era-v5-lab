@@ -1090,6 +1090,8 @@ def _train(args) -> dict:
         if not train_rows or not eval_rows:
             raise SystemExit(f"no rows fit block_size {cap}")
     if getattr(args, "pack", False):
+        if "segments" not in importlib.import_module("inspect").signature(lm.hidden).parameters:      # stop before the first update, not inside it
+            raise SystemExit("--pack needs a model whose `hidden` takes `segments` (document ids and positions): this model has no packed-attention path")
         longest_row = max(len(r["input_ids"]) for r in train_rows)
         if longest_row > args.micro_tokens:
             raise SystemExit(f"--pack needs --micro-tokens >= the longest training row: a pack holds whole documents, and a row has {longest_row} tokens "

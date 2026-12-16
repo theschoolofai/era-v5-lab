@@ -28,6 +28,9 @@ import team5_adapter as ta  # noqa: E402
 
 bench = sft_g5.bench
 
+# Not caught by a test in this file, on purpose: a label that crosses a document boundary is covered by `sft/test_pack_layout.py` (`shifted_labels`, #2027),
+# and the order of the rows inside a pack changes the loss only by float rounding.
+
 
 def _setup(d, codec):
     bundle = ta.build(d / "adapter.yaml", device="cpu").require_bundle()
@@ -105,6 +108,16 @@ def test_a_packed_run_from_shards_follows_the_unpacked_losses_and_resumes(shard_
     restore()
     done = sh._run_shards(d, "crashed", "full", "--pack", *extra, "--save-every", "2", steps=5)
     assert done["resumed_from_step"] == 2 and _losses(done) == _losses(whole)
+
+
+def test_pack_is_refused_before_the_first_update_when_the_model_has_no_segments_path(shard_standin, monkeypatch):
+    d, _ = shard_standin
+    from week2.model import LanguageModel
+    real = LanguageModel.hidden
+    monkeypatch.setattr(LanguageModel, "hidden", lambda self, ids, valid: real(self, ids, valid))     # a model whose hidden takes no `segments`
+    with pytest.raises(SystemExit, match="no packed-attention path"):
+        sh._run_shards(d, "nopack", "full", "--pack", "--micro-tokens", "512", steps=2)
+    assert not (d / "nopack" / "model.safetensors").exists()
 
 
 def test_pack_needs_a_capacity_for_the_longest_row_and_changes_the_resume_key_only_when_asked_for(shard_standin):
