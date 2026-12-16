@@ -3001,11 +3001,28 @@ class WorkerLoss(Base):
                           f"sv.run_stages({self.parts[0]!r}, __import__('pathlib').Path({str(raw)!r}), __import__('pathlib').Path({str(self.tmp / 'w')!r}), {WRITER!r})\n")
         p = subprocess.Popen([sys.executable, str(script)])
         out = self.tmp / "w" / "00-writer"
-        for _ in range(100):
-            if (out / "child.pid").exists() and (out / "child.pid").read_text() and (out / "stage.pid").exists() and (out / "stage.pid").read_text():
+        for _ in range(100):   # both pids written AND both processes writing: the test below compares the two logs' sizes
+            if all((out / n).exists() and (out / n).stat().st_size for n in ("child.pid", "stage.pid", "child.log", "stage.log")):
                 break
             time.sleep(0.1)
         return p, out, int((out / "stage.pid").read_text()), int((out / "child.pid").read_text())
+
+    def test_a_guardian_whose_worker_died_before_it_said_ready_still_ends_the_group(self):
+        """The worker can die between starting the guardian and reading its "ready" line. The guardian's write then fails (broken pipe); it must
+        still end the group (the stage's descendants have no PDEATHSIG of their own), not leave on BrokenPipeError."""
+        group = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+        try:
+            g = subprocess.Popen([sys.executable, "-I", "-c", sv._GUARDIAN_SRC, str(group.pid), "1", sv.GUARDIAN_MARK],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True, close_fds=True)
+            g.stdout.close()          # the worker is gone: no reader for "ready", and its end of the stdin pipe closes too
+            g.stdin.close()
+            self.assertEqual(g.wait(timeout=30), 0, g.stderr.read().decode(errors="replace"))
+            g.stderr.close()
+            group.wait(timeout=10)    # raises TimeoutExpired if the guardian left the group running
+        finally:
+            if group.poll() is None:
+                group.kill()
+                group.wait()
 
     def test_sigkill_of_the_worker_ends_the_stage_and_its_descendant_and_stops_all_writes(self):
         import signal
