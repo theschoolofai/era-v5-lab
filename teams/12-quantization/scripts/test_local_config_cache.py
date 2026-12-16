@@ -64,6 +64,17 @@ class LocalConfigCacheTests(unittest.TestCase):
             self.assertEqual(old.read_bytes(), original)
             self.assertEqual(run(30000), dict(calls=[], consumed=[30000]))
             self.assertEqual(run(20000), dict(calls=[], consumed=[20000]))
+            self.assertEqual(len(old.name.split('-meta-')[1].split('-')[0]), 8)
+            for name in ('tokenizer.json', 'tokenizer_config.json'):
+                path = model / name
+                path.write_text(json.dumps({'model': {'vocab': {'x': 0}}, 'added_tokens': []} if name == 'tokenizer.json' else {'add_bos_token': False}))
+                self.assertEqual(len(run(20000)['calls']), 1)
+                self.assertEqual(run(20000)['calls'], [])
+                path.write_text(json.dumps({'model': {'vocab': {'y': 0}}, 'added_tokens': []} if name == 'tokenizer.json' else {'add_bos_token': True}))
+                self.assertEqual(len(run(20000)['calls']), 1)
+                path.unlink()
+                self.assertEqual(run(20000)['calls'], [])
+
 
 
 if __name__ == '__main__':
