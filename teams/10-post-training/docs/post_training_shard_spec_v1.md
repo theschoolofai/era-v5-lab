@@ -127,7 +127,7 @@ A new script `sft/shard_writer_post.py` (name proposed), one part in, one set of
 2. Output: `.bin` through Team 6's `write_shard` (as Team 1's writer does), `.idx.npy`, `.mask`, `.docs.parquet`, manifest last.
 3. **Failure model.** Every file is written to `.tmp` and renamed; the manifest is renamed last, so a shard without a manifest is not a shard. A restart
    with the same command keeps the parts whose shards match their manifests and rewrites the rest. A crashed write leaves nothing a reader can open.
-4. **Counts reconcile.** `records in = documents written + left out`, each left-out record listed by id with a reason (too long for a shard, bad record,
+4. **Counts reconcile.** `records in = documents written + left out`, each left-out record listed by id, source row index and reason (a repeated id leaves out the later copy only, so the parity check compares by position) (too long for a shard, bad record,
    disallowed special id, and for the `sft` role a record with no target: the SFT readers refuse `zero_targets`, so a record with an all-zero mask is left out,
    not written). The zero-target rule does not apply to the `rl_prompt` role, whose mask is all zero by design; for `dpo_chosen` and `dpo_rejected` each
    side needs at least one target. Zero silently dropped rows is a check, not a hope.
