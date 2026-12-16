@@ -77,6 +77,15 @@ GPU-run options (config `train.*`, all optional):
     time_sync      default false: on CUDA, synchronize before each phase clock read so times_s splits a step exactly
                    (sampling = rollout, scoring = reward, update = old_logprobs + train); rows then carry times_synced.
                    Off, the clocks read host time only and queued GPU work can land in a later phase
+    fp32_lm_head   default false: run the hidden-to-logits head projection in fp32 (autocast disabled for the
+                   head, stored weights untouched) while the trunk keeps the configured autocast (policy.py)
+    hidden_cfa_*   default hidden_cfa_lambda 0.0 (off): an offline random-token anchor cache (anchors 64,
+                   seq_len 32, batch 4 rows per update, seed 42000) whose step-0 hidden states h_star are held
+                   as tensors only (no reference model in memory); each update adds lambda * MSE(h, h_star)
+                   on a deterministic anchor sample before clipping; rows log hidden_cfa_loss
+    rescreen_every default 0 (off): every this many steps, re-run the mixed-band (0 < c < k_s) screen on the
+                   original full training prompt list (never held-out prompts) and refresh task.train when
+                   mixed prompts are found; rows log rescreen_mixed
 Lab 5 guards (#201, #204, #207), all off or diagnostic-only unless set, so existing configs compute what they did:
     algo decoupled_objective_v1  quant_objective.py (#204): objective_v1's batch-global T and closed mask, but the mask
                    is the learner's own trust region exp(new_lp - old_lp) and the sampler gap is a truncated IS weight
@@ -121,6 +130,7 @@ import warnings
 from pathlib import Path
 
 import torch
+import torch.nn.functional as F
 import yaml
 from torch import no_grad  # decorator without a dot: pr-guard reads '+@a.b' as an email
 
@@ -589,6 +599,12 @@ def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None 
         keys += ("route_replay",)
     if t.get("freeze_shared_experts"):  # opt-in; false or absent preserves older state identities
         keys += ("freeze_shared_experts",)
+    if t.get("fp32_lm_head"):  # opt-in; false or absent preserves older state identities
+        keys += ("fp32_lm_head",)
+    if float(t.get("hidden_cfa_lambda", 0.0) or 0.0) > 0.0:  # opt-in; 0.0 or absent preserves older identities
+        keys += ("hidden_cfa_lambda", "hidden_cfa_anchors", "hidden_cfa_seq_len", "hidden_cfa_batch", "hidden_cfa_seed")
+    if int(t.get("rescreen_every", 0) or 0) > 0:  # opt-in; 0 or absent preserves older state identities
+        keys += ("rescreen_every",)
     model = {k_: cfg["model"].get(k_) for k_ in ("kind", "path", "dtype", "config")}
     if init_state_sha256 is not None:
         model["init_state_sha256"] = init_state_sha256
@@ -1025,6 +1041,73 @@ def clip_grad_finite(params, max_norm: float) -> float:
     return float(gn)
 
 
+def _model_vocab_size(model) -> int:
+    """Vocabulary width for sampling random anchor tokens: input embedding width, else any embedding, else head width."""
+    getter = getattr(model, "get_input_embeddings", None)
+    if callable(getter):
+        emb = getter()
+        if emb is not None and getattr(emb, "weight", None) is not None:
+            return int(emb.weight.shape[0])
+    for mod in model.modules():
+        if isinstance(mod, torch.nn.Embedding):
+            return int(mod.weight.shape[0])
+    head_getter = getattr(model, "get_output_embeddings", None)
+    head = head_getter() if callable(head_getter) else None
+    if head is None:
+        head = getattr(model, "lm_head", None) or getattr(model, "head", None)
+    if head is not None and getattr(head, "weight", None) is not None:
+        return int(head.weight.shape[0])
+    vocab = getattr(getattr(model, "config", None), "vocab_size", None)
+    if vocab is not None:
+        return int(vocab)
+    raise ValueError("hidden_cfa needs a vocabulary size (no embedding or head width found on the model)")
+
+
+def build_hidden_cfa_cache(policy, *, anchors: int = 64, seq_len: int = 32, seed: int = 42000,
+                           vocab_size: int | None = None, device: str | None = None) -> tuple[torch.Tensor, torch.Tensor]:
+    """Offline random-token anchor cache (anchor_ids, h_star) for hidden_cfa_lambda > 0, built once under no_grad.
+
+    h_star is the current backbone hidden states of the anchor rows; only these two tensors are kept (no
+    reference model copy is retained during training). Anchor ids come from a CPU generator at `seed`, so the
+    cache is reproducible regardless of the run's other random streams."""
+    anchors, seq_len = int(anchors), int(seq_len)
+    if anchors <= 0 or seq_len <= 0:
+        raise ValueError("hidden_cfa anchors and seq_len must be positive")
+    vocab = int(vocab_size) if vocab_size is not None else _model_vocab_size(policy.model)
+    if vocab <= 0:
+        raise ValueError("hidden_cfa vocabulary size must be positive")
+    gen = torch.Generator().manual_seed(int(seed))
+    anchor_ids = torch.randint(0, vocab, (anchors, seq_len), generator=gen).to(device or policy.device)
+    was_training = policy.model.training
+    policy.model.eval()
+    try:
+        with torch.no_grad():
+            h_star = policy.hidden_states(anchor_ids, torch.ones_like(anchor_ids, dtype=torch.bool))
+    finally:
+        policy.model.train(was_training)
+    return anchor_ids, h_star.detach().clone()
+
+
+def hidden_cfa_backward(policy, cache, *, lam: float, batch: int, seed: int) -> float:
+    """One CFA update term: sample `batch` anchor rows deterministically from `seed`, compute the current
+    backbone hidden states and backpropagate lam * MSE(h, h_star). Returns the unweighted MSE value."""
+    lam, batch = float(lam), int(batch)
+    if not math.isfinite(lam) or lam < 0.0:
+        raise ValueError("hidden_cfa_lambda must be a finite number >= 0.0")
+    if batch <= 0:
+        raise ValueError("hidden_cfa_batch must be positive")
+    anchor_ids, h_star = cache
+    gen = torch.Generator().manual_seed(int(seed))
+    idx = torch.randint(0, anchor_ids.shape[0], (batch,), generator=gen).to(anchor_ids.device)
+    ids, target = anchor_ids[idx], h_star[idx]
+    h = policy.hidden_states(ids, torch.ones_like(ids, dtype=torch.bool))
+    if h.shape != target.shape:
+        raise ValueError(f"hidden_cfa hidden-state shape {tuple(h.shape)} != cached {tuple(target.shape)}")
+    loss = F.mse_loss(h.float(), target.float())
+    (lam * loss).backward()
+    return float(loss.detach())
+
+
 def backward_group(policy, group, algo: str, clip_eps: float, kl_coef: float, n_groups: int,
                    micro_rows: int | None, bind=None, seq_ratios: list | None = None) -> tuple[float, dict]:
     """Loss and backward for one group, optionally in row chunks. Every loss in grpo.py is a mean over the group's
@@ -1376,6 +1459,25 @@ def _train(cfg: dict, exposure=None) -> dict:
     if isinstance(gate_cfg, dict) and t.get("dt"):
         raise ValueError("train.logprob_gate is not for Deletion Tuning: its soft (train) and hard (eval) masks differ by design")
     gate_rec = None
+    fp32_lm_head = bool(t.get("fp32_lm_head", False))  # opt-in fp32 head projection (default off, policy.py)
+    _cfa_lam = t.get("hidden_cfa_lambda", 0.0)
+    hidden_cfa_lambda = 0.0 if _cfa_lam is None else float(_cfa_lam)
+    if not math.isfinite(hidden_cfa_lambda) or hidden_cfa_lambda < 0.0:
+        raise ValueError("train.hidden_cfa_lambda must be a finite number >= 0.0")
+    _cfa_anchors = t.get("hidden_cfa_anchors", 64)
+    hidden_cfa_anchors = 64 if _cfa_anchors is None else int(_cfa_anchors)
+    _cfa_seq = t.get("hidden_cfa_seq_len", 32)
+    hidden_cfa_seq_len = 32 if _cfa_seq is None else int(_cfa_seq)
+    _cfa_batch = t.get("hidden_cfa_batch", 4)
+    hidden_cfa_batch = 4 if _cfa_batch is None else int(_cfa_batch)
+    _cfa_seed = t.get("hidden_cfa_seed", 42000)
+    hidden_cfa_seed = 42000 if _cfa_seed is None else int(_cfa_seed)
+    if hidden_cfa_anchors <= 0 or hidden_cfa_seq_len <= 0 or hidden_cfa_batch <= 0:
+        raise ValueError("train.hidden_cfa_anchors, hidden_cfa_seq_len and hidden_cfa_batch must be positive")
+    _rescreen = t.get("rescreen_every", 0)
+    rescreen_every = 0 if _rescreen is None else int(_rescreen)
+    if rescreen_every < 0:
+        raise ValueError("train.rescreen_every must be >= 0")
     state_dir = Path(t["state_dir"]) if t.get("state_dir") else None
     state_every = int(t.get("state_every", t.get("eval_every", 10)))
     deadline = float(t["deadline_unix"]) if t.get("deadline_unix") is not None else None
@@ -1620,6 +1722,7 @@ def _train(cfg: dict, exposure=None) -> dict:
     tis_clip = float(t["tis_clip"]) if t.get("tis_clip") else None
     micro_rows = int(t["micro_rows"]) if t.get("micro_rows") else None
     set_head_checkpoint(policy, t)
+    policy.fp32_lm_head = fp32_lm_head  # opt-in fp32 head projection; default False is the historical path
     probe_w = UpdateProbe(trainable_named) if v1 else None
     dt_layer0 = dtmask.masked_layers(model)[0][1] if dt_cfg else None
     # DT logits far from zero are saturated (gradient far below Adam's eps), so most of them rightly do not move:
@@ -1867,6 +1970,9 @@ def _train(cfg: dict, exposure=None) -> dict:
                 f"of tokens leave the trust region (tolerances {gate_rec['mean_abs_tol']}, {gate_rec['outside_frac_tol']}). "
                 f"A train-only layer such as dropout is the usual cause: set train.update_mode: eval "
                 f"(rl_job_v1: --update-mode eval).")
+    # rescreen_every opt-in: keep the original full training prompt list before the screen (or a resumed
+    # cohort) overwrites task.train; held-out prompts are never part of it and are never screened
+    full_train_prompts = list(task.train) if rescreen_every > 0 else []
     screen = t.get("screen")  # mixed-band selection on TRAIN prompts only; the held-out set is never filtered
     if resumed is not None and cohort_ids is not None:  # the cohort screened before the restart, in its saved order
         by_env = {env: list(key) for key, env in task._items.items()}
@@ -1939,6 +2045,10 @@ def _train(cfg: dict, exposure=None) -> dict:
     opt_sync = (lambda: torch.cuda.synchronize(device)) if time_sync else None  # so optim_step_s times the step itself
     exposure_stop = None
     exposure_prompt_max = max((len(p_) for p_ in task.train), default=0) if exposure is not None else 0
+    hidden_cfa_cache = None
+    if hidden_cfa_lambda > 0.0:  # offline anchor cache (tensors only, no reference model kept) before the loop
+        hidden_cfa_cache = build_hidden_cfa_cache(policy, anchors=hidden_cfa_anchors, seq_len=hidden_cfa_seq_len,
+                                                  seed=hidden_cfa_seed)
     for step in range(start_step + 1, int(t["steps"]) + 1):
         if quant_stop:  # restored: no further training, only the final evaluation and summary
             break
@@ -1951,6 +2061,28 @@ def _train(cfg: dict, exposure=None) -> dict:
             print(json.dumps({"paused": f"deadline or max_steps_this_call reached before step {step}"}), flush=True)
             paused = True
             break
+        step_rescreen_mixed = None
+        if rescreen_every > 0 and step > 0 and step % rescreen_every == 0 and full_train_prompts:
+            # opt-in online mixed-band re-screening on the original full training pool only (never held-out)
+            k_s_r = int(screen.get("k", k)) if isinstance(screen, dict) else k
+            gen_r = torch.Generator(device=gen_device).manual_seed(seed + 2 + step)
+            r_rolls = sampler.sample(full_train_prompts, k_s_r, max_new, temperature, gen_r)
+            r_pairs = [(p_, row[m].tolist()) for p_, r_ in zip(full_train_prompts, r_rolls)
+                       for row, m in zip(r_.seq[:, len(p_):], r_.cmask)]
+            pop_reasons(task)
+            r_flat = score_completions(task, r_pairs, reward_workers)
+            pop_reasons(task)  # rescreen reasons are not this step's training reasons
+            r_passes = [int(sum(r_flat[i * k_s_r:(i + 1) * k_s_r])) for i in range(len(full_train_prompts))]
+            r_mixed = [p_ for p_, c_ in zip(full_train_prompts, r_passes) if 0 < c_ < k_s_r]
+            step_rescreen_mixed = len(r_mixed)
+            print(json.dumps({"rescreen": {"step": step, "mixed": len(r_mixed),
+                                            "candidates": len(full_train_prompts)}}), flush=True)
+            if r_mixed:
+                task.train = r_mixed
+                order = list(range(len(task.train)))
+                cohort_ids = [getattr(task, "_items", {}).get(tuple(p_)) for p_ in r_mixed]
+                if exposure is not None:
+                    exposure_prompt_max = max((len(p_) for p_ in task.train), default=0)
         if exposure is not None:       # hold the step's allowance before any work is dispatched (and before the shuffle draws from the generator)
             try:
                 exposure.reserve(step, int(t["prompts_per_step"]) * k * (exposure_prompt_max + max_new), repeats=max(1, int(t.get("ppo_epochs", 1))))
@@ -2090,6 +2222,7 @@ def _train(cfg: dict, exposure=None) -> dict:
         loss_val = 0.0
         step_flip = step_top1 = step_mass = None
         grad_norm = None
+        hidden_cfa_losses: list[float] = []
         v1_rec = {}
         n_real = 0
         if not v1:  # every ordinary algorithm: finite old/reference log-probabilities on real tokens, and a step needs real tokens
@@ -2138,6 +2271,10 @@ def _train(cfg: dict, exposure=None) -> dict:
                     if lam_t > 0:  # same gradient as (-lam_t * regulariser).backward(), no graph (12 B/weight, bf16 W)
                         if not math.isfinite(dtmask.regulariser_backward_(model, lam_t)):
                             raise ValueError("non-finite DT regulariser value; optimizer step refused")
+                if hidden_cfa_cache is not None:  # CFA anchor term, backpropagated before clipping/stepping
+                    hidden_cfa_losses.append(hidden_cfa_backward(
+                        policy, hidden_cfa_cache, lam=hidden_cfa_lambda, batch=hidden_cfa_batch,
+                        seed=hidden_cfa_seed + step * 1000 + len(hidden_cfa_losses)))
                 grad_norm = clip_grad_finite([p for _, p in trainable_named], float(t.get("grad_clip", 1.0)))
                 probe_w.before()
                 opt.step(sync_fn=opt_sync)
@@ -2204,6 +2341,10 @@ def _train(cfg: dict, exposure=None) -> dict:
                         loss_val += lv
                 if route_rr is not None:
                     route_flips.append(route_rr.flip_stats())
+                if hidden_cfa_cache is not None:  # CFA anchor term, backpropagated before clipping/stepping
+                    hidden_cfa_losses.append(hidden_cfa_backward(
+                        policy, hidden_cfa_cache, lam=hidden_cfa_lambda, batch=hidden_cfa_batch,
+                        seed=hidden_cfa_seed + step * 1000 + len(hidden_cfa_losses)))
                 grad_norm = clip_grad_finite([p for _, p in trainable_named], float(t.get("grad_clip", 1.0)))
                 opt.step(sync_fn=opt_sync)
                 ordinary_epochs.append({"grad_norm": float(grad_norm)})
@@ -2271,6 +2412,11 @@ def _train(cfg: dict, exposure=None) -> dict:
                "sync_mb": round(sync_bytes / 2**20, 1), **lora_rec, **gpu_memory(device),
                **({"times_synced": True} if time_sync else {}),
                "seconds": round(prior_s + time.time() - start, 1)}
+        if hidden_cfa_lambda > 0.0:
+            rec["hidden_cfa_loss"] = (round(sum(hidden_cfa_losses) / len(hidden_cfa_losses), 6)
+                                      if hidden_cfa_losses else 0.0)
+        if step_rescreen_mixed is not None:
+            rec["rescreen_mixed"] = step_rescreen_mixed
         if exposure is not None:
             rec["exposure"] = exposure.summary()
         if step_reasons is not None:
@@ -2419,6 +2565,14 @@ def _train(cfg: dict, exposure=None) -> dict:
         summary["shared_checksum_before"] = shared_checksum_before
         summary["shared_checksum_after"] = shared_checksum_after
         summary["shared_unchanged"] = shared_checksum_before == shared_checksum_after
+    if fp32_lm_head:
+        summary["fp32_lm_head"] = True
+    if hidden_cfa_lambda > 0.0:
+        summary["hidden_cfa"] = {"lambda": hidden_cfa_lambda, "anchors": hidden_cfa_anchors,
+                                 "seq_len": hidden_cfa_seq_len, "batch": hidden_cfa_batch,
+                                 "seed": hidden_cfa_seed, "extra_model_copies": 0}
+    if rescreen_every > 0:
+        summary["rescreen_every"] = rescreen_every
     if planned_steps != summary["steps"]:
         summary["steps_planned"] = planned_steps
     if v1:

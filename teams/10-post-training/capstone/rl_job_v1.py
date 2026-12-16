@@ -548,7 +548,13 @@ def write_train_config(a, out: Path, init_state: Path | None, init_sha: str | No
                      # train-mode randomness, e.g. the KAS head's tok_u dropout; train otherwise
                      **({"update_mode": a.update_mode} if getattr(a, "update_mode", "auto") not in ("auto", None) else {}),
                      # per-step seconds in rl/metrics.jsonl times_s; this makes the CUDA split exact (train.py time_sync)
-                     **({"time_sync": True} if getattr(a, "time_sync", False) else {})}}
+                     **({"time_sync": True} if getattr(a, "time_sync", False) else {}),
+                      **({"freeze_shared_experts": True} if getattr(a, "freeze_shared_experts", False) else {}),
+                      **({"fp32_lm_head": True} if getattr(a, "fp32_lm_head", False) else {}),
+                      **({"hidden_cfa_lambda": float(getattr(a, "hidden_cfa_lambda", 0.0))}
+                         if getattr(a, "hidden_cfa_lambda", 0.0) else {}),
+                      **({"rescreen_every": int(getattr(a, "rescreen_every", 0))}
+                         if getattr(a, "rescreen_every", 0) else {})}}
     if cfg["train"]["autocast"] is None:
         del cfg["train"]["autocast"]
     if canary:
@@ -989,6 +995,14 @@ def parse_args(argv=None):
     ap.add_argument("--time-sync", action="store_true",
                     help="synchronize CUDA at each phase boundary so rl/metrics.jsonl times_s splits sampling (rollout), "
                          "scoring (reward) and the update (old_logprobs + train) exactly; off by default")
+    ap.add_argument("--freeze-shared-experts", action="store_true",
+                    help="opt-in: freeze shared-expert parameters during RL (train.freeze_shared_experts); off by default")
+    ap.add_argument("--hidden-cfa-lambda", type=float, default=0.0,
+                    help="opt-in: weight of the offline anchor hidden-state MSE term (train.hidden_cfa_lambda); 0 = off")
+    ap.add_argument("--fp32-lm-head", action="store_true",
+                    help="opt-in: run the LM head projection in fp32 under autocast (train.fp32_lm_head); off by default")
+    ap.add_argument("--rescreen-every", type=int, default=0,
+                    help="opt-in: re-run the mixed-band screen on the full training pool every N steps (train.rescreen_every); 0 = off")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--keep-weights-dir", type=Path,
@@ -1004,6 +1018,10 @@ def parse_args(argv=None):
         ap.error("--reward-pool must be > 0 (the scorer goes through score_pool)")
     if not 0 < a.max_truncated <= 1:  # also refuses nan
         ap.error("--max-truncated must be in (0, 1]")
+    if not a.hidden_cfa_lambda >= 0.0:  # also refuses nan
+        ap.error("--hidden-cfa-lambda must be >= 0.0")
+    if a.rescreen_every < 0:
+        ap.error("--rescreen-every must be >= 0")
     if a.keep_mask and not a.start_weights:
         ap.error("--keep-mask needs --start-weights")
     if a.canary_sha256s and not a.keep_mask:
