@@ -162,4 +162,7 @@ def test_a_thousands_separator_inside_a_fraction_is_kept():
     assert parse_number("1,000/4") == F(250)
     assert parse_number(r"\frac{1,2}{3}") is None      # a comma that is not a thousands separator
     assert parse_number("1,000,00") is None
+    assert parse_number("0.1,234") is None             # a comma after a decimal point is not a separator
+    assert parse_number("1.5,000") is None
+    assert parse_number("1,234.5") == F(2469, 2)
 

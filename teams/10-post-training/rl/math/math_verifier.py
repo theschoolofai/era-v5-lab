@@ -85,7 +85,7 @@ _LATEX_SCRUB = re.compile(r"\\[()\[\]]|\$|\\boxed|\\text|\\mathrm|\{|\}")
 _MIXED = re.compile(r"\d\s+\(?\s*-?\d+\s*/\s*\d+\s*\)?")
 # A comma is accepted only as a thousands separator: "1,000" yes, "1,2" (two answers in one) no. Each
 # thousands-shaped number loses its commas ("\\frac{1,000}{3}" stays 1000/3); any comma left refuses the answer.
-_THOUSANDS = re.compile(r"(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])")
+_THOUSANDS = re.compile(r"(?<![\d,.])\d{1,3}(?:,\d{3})+(?![\d,])")
 
 
 class _FracParser:
