@@ -4,6 +4,11 @@ A re-run of the [13 Dec streamed rehearsal](../2026-12-13-streamed-rehearsal/REA
 `rh-mc25`, against the 14-point check list that @kunal2016 wrote for it. **All 14 checks pass, with one finding**
 (check 14: the auditor named in the list does not fit held-out shards).
 
+- **Same bytes as 13 Dec:** the `.bin` and `.idx.npy` of P1 and of P2's four parts are byte-identical to 13 Dec's (runs E2E-1 and
+  E), across the move of the cleaner pin. Three of P2's parts were stopped partway and restarted, and give the same bytes too
+  (`evidence/same_as_13dec.csv`).
+- **Faster sub-part downloads (#2081):** the same sub-part went from 140 s to 5.8 s (check 4).
+
 This is a test of a merge candidate, not of main, and not a data run.
 
 ## Setup
@@ -11,7 +16,7 @@ This is a test of a merge candidate, not of main, and not a data run.
 | | |
 |---|---|
 | Code | `rh-mc25` at `79d51febf589668b150fa6d9b8205f3cec6057ed` (github.com/kunal2016/era-v5-lab): main `b4838a31` with 25 open PRs: #1882 #2079 #2081 #2082 #2125 #2202 #2138 #2090 #2137 #2139 #2141 #2143 #2168 #2169 #2182 #2188 #2107 #2116 #2128 #2110 #2140 #2195 #1878 #1847 #2075 |
-| Machine | 8 vCPU, 16 GB RAM, 70 GB gp3 |
+| Machine | 8 vCPU, 16 GB RAM, 70 GB disk |
 | Dictionary, encoder, byte table | TSAI's indic3 archive of 8 Dec: dictionary `12940dda…`, encoder `f88045b1…`, byte table `5e8ba010…`; golden check ok |
 | Cleaner | `spec_v1_5/clean.py` at `3ca19182…` (#1878); 13 Dec ran `caabce25…`, an earlier pin of the same file |
 | Store | local folder (`"s3": null`), MinHash off |
@@ -52,8 +57,8 @@ P4 (one `code-*` part) was not run: `bigcode/starcoderdata` is gated.
 
 1. **The shard auditor does not fit held-out shards.** `check_dictionary_shard.py` on `heldout_shards.py`'s output gives 7 PASS
    and 1 FAIL, `KeyError: 'quality_report_uri'`: a held-out shard has no quality report. The shard is fine, and #2107 says to
-   check these shards with Team 9's shard contract and Team 6's `read_shards` instead. Open for Team 1: leave the auditor as it
-   is, or let it recognise a held-out shard.
+   check these shards with Team 9's shard contract and Team 6's `read_shards` instead. Agreed in review: the auditor will recognise
+   held-out shards by `heldout_input_sha256` in their manifest, in a PR of its own.
 
 ## Limits
 
