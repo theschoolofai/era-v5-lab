@@ -202,7 +202,7 @@ def test_the_stop_save_budget_ends_before_the_node_kills_the_trainer(aws):
     assert "export V5_STOP_DEADLINE_S=102\n" in ud and "export V5_FINAL_CHECKPOINT_TIMEOUT_S=90\n" in ud
 
 
-@pytest.mark.parametrize("final, deadline", [("102", "102"), ("600", "102"), ("0", "102"), ("-5", "102"), ("nan", "102")])
+@pytest.mark.parametrize("final, deadline", [("102", "102"), ("600", "102"), ("0", "102"), ("-5", "102"), ("nan", "102"), ("ninety", "102"), ("", "102")])
 def test_a_stop_save_budget_not_below_the_kill_deadline_holds(final, deadline):
     with pytest.raises(sl.Hold, match="V5_FINAL_CHECKPOINT_TIMEOUT_S"):
         config(V5_FINAL_CHECKPOINT_TIMEOUT_S=final, V5_STOP_DEADLINE_S=deadline)

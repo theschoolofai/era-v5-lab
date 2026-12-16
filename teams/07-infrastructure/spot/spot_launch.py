@@ -109,7 +109,11 @@ def load_config(env_file: str = None, environ: dict = None) -> dict:
     if not re.fullmatch(r"[0-9a-f]{40}", cfg["V5_CODE_SHA"]):
         raise Hold("V5_CODE_SHA must be a full 40-character commit hash: the code goes into every checkpoint "
                    "(code_sha256), so a branch name could restart on different code and be refused")
-    budget, deadline = float(cfg["V5_FINAL_CHECKPOINT_TIMEOUT_S"]), float(cfg["V5_STOP_DEADLINE_S"])
+    try:
+        budget, deadline = float(cfg["V5_FINAL_CHECKPOINT_TIMEOUT_S"]), float(cfg["V5_STOP_DEADLINE_S"])
+    except ValueError:
+        raise Hold(f"V5_FINAL_CHECKPOINT_TIMEOUT_S={cfg['V5_FINAL_CHECKPOINT_TIMEOUT_S']!r} and "
+                   f"V5_STOP_DEADLINE_S={cfg['V5_STOP_DEADLINE_S']!r} must be numbers (seconds)") from None
     if not 0 < budget < deadline:      # also refuses nan
         raise Hold(f"V5_FINAL_CHECKPOINT_TIMEOUT_S={cfg['V5_FINAL_CHECKPOINT_TIMEOUT_S']} must be above 0 and below "
                    f"V5_STOP_DEADLINE_S={cfg['V5_STOP_DEADLINE_S']}: a stop save still running at the deadline is killed")
