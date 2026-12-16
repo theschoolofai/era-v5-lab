@@ -34,6 +34,7 @@ MUON_DEFAULTS = {"momentum": 0.95, "nesterov": True, "ns_steps": 5}
 _SHARED_EXPERT_PATH = r"(?:^|\.)blocks\.\d+\.moe\.shared\.\d+\."
 _SHARED_EXPERT_PARAM_RE = re.compile(_SHARED_EXPERT_PATH)
 _SHARED_EXPERT_WEIGHT_RE = re.compile(_SHARED_EXPERT_PATH + r"(?:gate|up|down)\.weight$")
+_ROUTED_EXPERT_INDEX_RE = re.compile(r"(^|\.)(experts\.)\d+(\.)")
 # Alias torch.no_grad to an undotted name so pr-guard's email regex does not flag a dotted decorator line.
 _no_grad = torch.no_grad
 
@@ -42,6 +43,52 @@ def is_shared_expert_param(name: str, *, weights_only: bool = True) -> bool:
     """Recognize Team 5 shared experts, limiting Muon LR grouping to their projection weights."""
     pattern = _SHARED_EXPERT_WEIGHT_RE if weights_only else _SHARED_EXPERT_PARAM_RE
     return bool(pattern.search(name))
+
+
+def routed_expert_family(name: str) -> str | None:
+    """Return the per-layer routed-expert family key (e.g. `blocks.0.moe.experts.*.gate.weight`), or None."""
+    if not name or is_shared_expert_param(name, weights_only=False):
+        return None
+    if not _ROUTED_EXPERT_INDEX_RE.search(name):
+        return None
+    return _ROUTED_EXPERT_INDEX_RE.sub(r"\1\2*\3", name, count=1)
+
+
+def _compass_scales(
+    U_r: torch.Tensor,
+    G_r: torch.Tensor,
+    fam_ids: torch.Tensor,
+    n_fams: int,
+    lr_ratio: float,
+) -> torch.Tensor:
+    """Vectorized zero-extra-state ExpertMuon-Compass per-expert scales `c_e * alpha_e` (no host-device syncs)."""
+    u_f = U_r.float()
+    g_f = G_r.float()
+    dot_mat = (u_f * g_f).sum(dim=(-2, -1))
+    onorm = u_f.norm(dim=(-2, -1)).clamp_min(1e-12)
+    gnorm = g_f.norm(dim=(-2, -1)).clamp_min(1e-12)
+    cos_mat = (dot_mat / (onorm * gnorm)).clamp_min(0.0)
+
+    fam_counts = torch.zeros(n_fams, device=u_f.device, dtype=torch.float32)
+    fam_counts.scatter_add_(0, fam_ids, torch.ones_like(cos_mat))
+    fam_cos_sum = torch.zeros(n_fams, device=u_f.device, dtype=torch.float32)
+    fam_cos_sum.scatter_add_(0, fam_ids, cos_mat)
+    a_bar = (fam_cos_sum / fam_counts.clamp_min(1.0)).clamp_min(1e-12)
+    v_e = (cos_mat / a_bar[fam_ids]).clamp_max(1.0)
+    fam_v_sum = torch.zeros(n_fams, device=u_f.device, dtype=torch.float32)
+    fam_v_sum.scatter_add_(0, fam_ids, v_e)
+    v_bar = (fam_v_sum / fam_counts.clamp_min(1.0)).clamp_min(1e-12)
+    c_e = v_e / v_bar[fam_ids]
+
+    dot_row = (u_f * g_f).sum(dim=-1)
+    orn = u_f.norm(dim=-1).clamp_min(1e-12)
+    grn = g_f.norm(dim=-1).clamp_min(1e-12)
+    b_er = (dot_row / (orn * grn)).clamp_min(0.0)
+    b_bar = b_er.mean(dim=-1, keepdim=True).clamp_min(1e-12)
+    q_er = (b_er / b_bar).clamp_max(1.0)
+    h_er = 1.0 + lr_ratio * (q_er - 1.0)
+    alpha_e = torch.sqrt(((h_er * h_er) * (orn * orn)).sum(dim=-1) / (onorm * onorm))
+    return c_e * alpha_e
 
 
 def _active_muon_params(params: list[torch.Tensor], skip_zero: bool) -> list[torch.Tensor]:
@@ -105,7 +152,7 @@ def zeropower_batched(G: torch.Tensor, steps: int = 5, eps: float = 1e-7) -> tor
 
 
 class Muon(torch.optim.Optimizer):
-    """Batched Newton-Schulz5 Muon optimizer with weight_decay=0.0 and optional idle-expert zero-grad guard."""
+    """Batched Newton-Schulz5 Muon optimizer with weight_decay=0.0, idle-expert guard, and opt-in ExpertMuon-Compass."""
 
     def __init__(
         self,
@@ -116,7 +163,14 @@ class Muon(torch.optim.Optimizer):
         ns_steps: int = 5,
         weight_decay: float = 0.0,
         skip_zero_grad: bool = True,
+        compass_start_step: int = 0,
+        compass_lr_ratio: float = 1.0,
+        param_names: dict[int, str] | None = None,
     ):
+        if int(compass_start_step) < 0:
+            raise ValueError(f"compass_start_step must be >= 0, got {compass_start_step!r}")
+        if float(compass_lr_ratio) < 0.0:
+            raise ValueError(f"compass_lr_ratio must be >= 0.0, got {compass_lr_ratio!r}")
         super().__init__(
             params,
             dict(
@@ -128,6 +182,32 @@ class Muon(torch.optim.Optimizer):
                 skip_zero_grad=bool(skip_zero_grad),
             ),
         )
+        self.compass_start_step = int(compass_start_step)
+        self.compass_lr_ratio = float(compass_lr_ratio)
+        self.compass_step_count = 0
+        self.compass_applied_steps = 0
+        self._param_family: dict[int, str] = {}
+        if param_names:
+            for pid, pname in param_names.items():
+                fam = routed_expert_family(pname)
+                if fam is not None:
+                    self._param_family[pid] = fam
+
+    def state_dict(self) -> dict:
+        sd = super().state_dict()
+        if self.compass_start_step > 0:
+            sd["compass_step_count"] = self.compass_step_count
+            sd["compass_applied_steps"] = self.compass_applied_steps
+        return sd
+
+    def load_state_dict(self, state_dict: dict) -> None:
+        if isinstance(state_dict, dict) and ("compass_step_count" in state_dict or "compass_applied_steps" in state_dict):
+            clean = {k: v for k, v in state_dict.items() if k not in ("compass_step_count", "compass_applied_steps")}
+            super().load_state_dict(clean)
+            self.compass_step_count = int(state_dict.get("compass_step_count", 0))
+            self.compass_applied_steps = int(state_dict.get("compass_applied_steps", 0))
+        else:
+            super().load_state_dict(state_dict)
 
     @_no_grad()
     def step(self, closure=None):
@@ -135,6 +215,12 @@ class Muon(torch.optim.Optimizer):
         if closure is not None:
             with torch.enable_grad():
                 loss = closure()
+        use_compass = False
+        if self.compass_start_step > 0:
+            self.compass_step_count += 1
+            if self.compass_step_count >= self.compass_start_step:
+                use_compass = True
+                self.compass_applied_steps += 1
         for group in self.param_groups:
             by_shape: dict[tuple[tuple[int, ...], torch.dtype], list[torch.Tensor]] = {}
             skip_zero = bool(group.get("skip_zero_grad", True))
@@ -149,6 +235,31 @@ class Muon(torch.optim.Optimizer):
                 torch._foreach_lerp_(bufs, grads, 1.0 - group["momentum"])
                 gs = torch._foreach_lerp(grads, bufs, group["momentum"]) if group["nesterov"] else bufs
                 U = zeropower_batched(torch.stack(gs), group["ns_steps"])
+                if use_compass and self._param_family:
+                    fam_counts: dict[str, int] = {}
+                    fams_per_p = [self._param_family.get(id(p)) for p in ps]
+                    for fam in fams_per_p:
+                        if fam is not None:
+                            fam_counts[fam] = fam_counts.get(fam, 0) + 1
+                    fam_to_id: dict[str, int] = {}
+                    routed_idx: list[int] = []
+                    fam_ids: list[int] = []
+                    for idx, fam in enumerate(fams_per_p):
+                        if fam is not None and fam_counts[fam] >= 2:
+                            fid = fam_to_id.get(fam)
+                            if fid is None:
+                                fid = len(fam_to_id)
+                                fam_to_id[fam] = fid
+                            routed_idx.append(idx)
+                            fam_ids.append(fid)
+                    if routed_idx:
+                        idx_t = torch.tensor(routed_idx, device=U.device, dtype=torch.long)
+                        fam_t = torch.tensor(fam_ids, device=U.device, dtype=torch.long)
+                        G_r = torch.stack([grads[i] for i in routed_idx])
+                        scale_e = _compass_scales(U.index_select(0, idx_t), G_r, fam_t, len(fam_to_id), self.compass_lr_ratio)
+                        scales = torch.ones(len(ps), device=U.device, dtype=torch.float32)
+                        scales.index_copy_(0, idx_t, scale_e)
+                        U = U.float() * scales[:, None, None]
                 if group["weight_decay"]:
                     torch._foreach_mul_(ps, 1.0 - group["lr"] * group["weight_decay"])
                 alpha = -group["lr"] * (max(1.0, shape[0] / shape[1]) ** 0.5)
@@ -221,13 +332,17 @@ class HybridOptimizer:
 
     def summary(self, total_train_seconds: float) -> dict:
         share = (self.optim_seconds / total_train_seconds) if total_train_seconds > 0 else 0.0
-        return {
+        out = {
             **self.meta,
             "optim_steps": self.steps,
             "optim_seconds": round(self.optim_seconds, 4),
             "train_seconds": round(total_train_seconds, 4),
             "optim_step_share": round(share, 4),
         }
+        muon_opt = dict(self.named).get("muon")
+        if isinstance(muon_opt, Muon) and muon_opt.compass_start_step > 0:
+            out["compass_applied_steps"] = muon_opt.compass_applied_steps
+        return out
 
 
 def is_muon_param(name: str, p: torch.Tensor, *, dt_gate_optim: str = "shape") -> bool:
@@ -248,6 +363,8 @@ def build_optimizer(
     muon_wd: float = 0.0,
     muon_ns_steps: int = 5,
     shared_muon_lr: float | None = None,
+    muon_compass_start_step: int = 0,
+    muon_compass_lr_ratio: float = 1.0,
     wd: float = 0.0,
     betas: tuple[float, float] = (0.9, 0.95),
     eps: float = 1e-8,
@@ -267,6 +384,10 @@ def build_optimizer(
         raise ValueError(f"muon_ns_steps must be >= 1, got {muon_ns_steps!r}")
     if shared_muon_lr is not None and float(shared_muon_lr) < 0.0:
         raise ValueError(f"shared_muon_lr must be >= 0.0, got {shared_muon_lr!r}")
+    if int(muon_compass_start_step) < 0:
+        raise ValueError(f"muon_compass_start_step must be >= 0, got {muon_compass_start_step!r}")
+    if float(muon_compass_lr_ratio) < 0.0:
+        raise ValueError(f"muon_compass_lr_ratio must be >= 0.0, got {muon_compass_lr_ratio!r}")
 
     seen: set[int] = set()
     trainable: list[tuple[str, torch.Tensor]] = []
@@ -300,6 +421,7 @@ def build_optimizer(
     muon_main: list[torch.Tensor] = []
     muon_shared: list[torch.Tensor] = []
     muon_marker: list[torch.Tensor] = []
+    muon_param_names: dict[int, str] = {}
     adamw_main: list[torch.Tensor] = []
     adamw_marker: list[torch.Tensor] = []
     for name, p in trainable:
@@ -308,6 +430,7 @@ def build_optimizer(
         # Newton-Schulz orthogonalization on a 2D matrix bleeds updates into the frozen non-marker rows.
         use_muon = False if is_m else is_muon_param(name, p, dt_gate_optim=dt_gate_optim)
         if use_muon:
+            muon_param_names[id(p)] = name
             if shared_muon_lr is not None and is_shared_expert_param(name):
                 muon_shared.append(p)
             else:
@@ -317,6 +440,9 @@ def build_optimizer(
 
     if shared_muon_lr is not None and not muon_shared:
         raise ValueError("shared_muon_lr was set, but 0 trainable shared-expert 2D matrices matched")
+    compass_routed_count = sum(1 for n in muon_param_names.values() if routed_expert_family(n) is not None)
+    if int(muon_compass_start_step) > 0 and compass_routed_count < 2:
+        raise ValueError(f"muon_compass_start_step={muon_compass_start_step} requires >= 2 routed-expert 2D matrices, matched {compass_routed_count}")
 
     named_opts: list[tuple[str, torch.optim.Optimizer]] = []
     if muon_main or muon_shared or muon_marker:
@@ -332,7 +458,16 @@ def build_optimizer(
         muon_cfg = {**MUON_DEFAULTS, "ns_steps": int(muon_ns_steps)}
         named_opts.append((
             "muon",
-            Muon(mgroups, lr=muon_lr, weight_decay=float(muon_wd), skip_zero_grad=skip_zero_grad_muon, **muon_cfg),
+            Muon(
+                mgroups,
+                lr=muon_lr,
+                weight_decay=float(muon_wd),
+                skip_zero_grad=skip_zero_grad_muon,
+                compass_start_step=int(muon_compass_start_step),
+                compass_lr_ratio=float(muon_compass_lr_ratio),
+                param_names=muon_param_names if int(muon_compass_start_step) > 0 else None,
+                **muon_cfg,
+            ),
         ))
     if adamw_main or adamw_marker:
         agroups: list[dict] = []
@@ -349,6 +484,9 @@ def build_optimizer(
         "muon_lr": muon_lr,
         "muon_wd": float(muon_wd),
         "shared_muon_lr": None if shared_muon_lr is None else float(shared_muon_lr),
+        "muon_compass_start_step": int(muon_compass_start_step),
+        "muon_compass_lr_ratio": float(muon_compass_lr_ratio),
+        "muon_compass_routed_matrices": compass_routed_count if int(muon_compass_start_step) > 0 else 0,
         "adamw_lr": lr,
         "muon_params": sum(p.numel() for p in muon_main + muon_shared + muon_marker),
         "muon_shared_params": sum(p.numel() for p in muon_shared),
