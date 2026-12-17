@@ -60,10 +60,106 @@ def test_unknown_kind_and_stdin_are_not_readable_by_the_program():
     assert pc.score(ASSERT_TASK, fence(peek))["reward"] == 1  # fd 0 is /dev/null by the time the program runs
 
 
-def test_prelude_import_the_image_lacks_is_skipped():
-    task = {**CHECK_TASK, "prelude": "from not_installed_pkg_xyz import Thing\nfrom typing import *\n"}
-    assert pc.score(task, fence("class Solution:\n    def add(self, a: List[int], b):\n        return a + b"))["reward"] == 1  # typing names from the prelude still resolve
-    assert pc.score(task, fence("class Solution:\n    def add(self, a, b):\n        return a + b"))["reward"] == 1
+MISSING_PRELUDE_TASK = {**CHECK_TASK, "prelude": "from not_installed_pkg_xyz import Thing\nfrom typing import *\n"}
+GOOD_ADD = "class Solution:\n    def add(self, a, b):\n        return a + b"
+
+
+def test_required_modules_lists_third_party_only_from_task_text():
+    assert pc.required_modules(MISSING_PRELUDE_TASK) == ["not_installed_pkg_xyz"]
+    assert pc.required_modules(CHECK_TASK) == []
+    assert pc.required_modules({"tests": ["import numpy as np", "assert f() == 1"]}) == ["numpy"]
+    assert pc.required_modules({"prelude": "def broken(:"}) == []  # a syntax error is not a module need
+
+
+def test_capability_check_runs_before_sampling_and_is_an_environment_error():
+    with pytest.raises(pc.DependencyError) as e:
+        pc.check_dependencies(MISSING_PRELUDE_TASK)
+    assert e.value.modules == ["not_installed_pkg_xyz"]
+    pc.check_dependencies(CHECK_TASK)
+    pc.check_dependencies(MISSING_PRELUDE_TASK, available=frozenset({"not_installed_pkg_xyz"}))
+
+
+def test_missing_prelude_module_is_never_a_wrong_answer():
+    with pytest.raises(pc.DependencyError):
+        pc.score(MISSING_PRELUDE_TASK, fence(GOOD_ADD))
+    with pytest.raises(pc.DependencyError):
+        pc.score(MISSING_PRELUDE_TASK, fence("class Solution:\n    def add(self, a, b):\n        return 0"))
+
+
+def test_candidate_importing_a_missing_module_is_a_scored_failure_not_an_environment_error():
+    r = pc.score(ASSERT_TASK, fence("import not_installed_pkg_xyz\ndef add(a, b):\n    return a + b"))
+    assert r["reward"] == 0
+    r = pc.score(CHECK_TASK, fence("class Solution:\n    def add(self, a, b):\n        import not_installed_pkg_xyz\n        return a + b"))
+    assert r["reward"] == 0
+
+
+def test_output_over_the_cap_kills_the_group_and_is_a_scored_failure(monkeypatch):
+    monkeypatch.setattr(pc, "OUTPUT_CAP_BYTES", 100_000)
+    spam = "import sys\nwhile True:\n    sys.stdout.write('x' * 65536)\n    sys.stderr.write('y' * 65536)\n"
+    r = pc.score({**ASSERT_TASK, "time_limit_s": 20}, fence(spam))
+    assert r["reward"] == 0 and r["reason"] == pc.OUTPUT_LIMIT
+
+
+def test_output_streaming_memory_stays_bounded():
+    import tracemalloc
+    tracemalloc.start()
+    status, data, _ = pc.run_capped([sys.executable, "-c", "import sys\nwhile True: sys.stdout.write('z'*65536)"], "", 20, 1 << 20)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert status == "output_limit" and len(data) <= 1 << 20
+    assert peak < 8 << 20
+
+
+def test_timeout_kills_the_whole_process_group(tmp_path):
+    marker = tmp_path / "grandchild.pid"
+    prog = ("import subprocess, sys, time\n"
+            f"p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\nopen({str(marker)!r}, 'w').write(str(p.pid))\ntime.sleep(60)\n")
+    status, _, _ = pc.run_capped([sys.executable, "-c", prog], "", 2, 1 << 20)
+    assert status == "timeout"
+    import os, time
+    pid = int(marker.read_text())
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("grandchild is still alive")
+
+
+def test_cancel_kills_the_process_group(tmp_path):
+    import os, time, threading
+    marker = tmp_path / "pid"
+    prog = f"import os, time\nopen({str(marker)!r}, 'w').write(str(os.getpid()))\ntime.sleep(60)\n"
+
+    def interrupt():
+        for _ in range(100):
+            if marker.exists() and marker.read_text():
+                break
+            time.sleep(0.05)
+        import _thread
+        _thread.interrupt_main()
+
+    threading.Thread(target=interrupt, daemon=True).start()
+    with pytest.raises(KeyboardInterrupt):
+        pc.run_capped([sys.executable, "-c", prog], "", 30, 1 << 20)
+    pid = int(marker.read_text())
+    for _ in range(50):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.1)
+    raise AssertionError("child is still alive after cancel")
+
+
+def test_quarantined_kinds_are_refused():
+    assert pc.QUARANTINED == {"pyfunc_asserts", "pyfunc_check"}
+    for kind in pc.QUARANTINED:
+        with pytest.raises(pc.QuarantinedKindError):
+            pc.refuse_if_quarantined(kind)
+    pc.refuse_if_quarantined("math")
 
 
 def test_pyfunc_check_prelude_is_in_scope():
