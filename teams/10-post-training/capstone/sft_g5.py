@@ -649,6 +649,12 @@ def _derive_prompt_len(r: dict, path) -> int:
     return first
 
 
+def _max_gap(a, b) -> float:
+    """Max |a - b| of two logit tensors. Two equal infinite logits are no gap: Team 5's KAS head gives a repeated id the logit -inf (#2285), and -inf - -inf
+    is nan, which failed a correct reload (reload_parity read nan and pass=false). A nan that is not two equal infinities stays a nan."""
+    return float(torch.where(a == b, torch.zeros_like(a), (a - b).abs()).max())
+
+
 FINAL_DICTIONARY_BASE_ROWS = 131_072   # Team 1's audit ("Duplicate rows"): the 85,488 repeated ids are learned, forced and Indic rows, all at this id or above; every id below is a base row
 
 
@@ -1329,7 +1335,7 @@ def _train(args) -> dict:
     probe_ids = torch.tensor([eval_rows[0]["input_ids"][:64]], device=device)
     v = torch.ones_like(probe_ids, dtype=torch.bool)
     with torch.no_grad():
-        diff = float((fresh(probe_ids, v) - lm(probe_ids, v)).abs().max())
+        diff = _max_gap(fresh(probe_ids, v), lm(probe_ids, v))
     report["reload_parity"] = {"state_sha256": sha, "logits_max_abs_diff": diff, "pass": diff == 0.0}
     if args.team7_ckpt_remote:
         def _t7_probe(m):

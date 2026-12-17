@@ -10,6 +10,8 @@ after both routes have loaded them. Here:
 - a model whose head has no such rule (p1536, a dense head) trains exactly as before, and its resume key does not change;
 - a run on rows with repeated ids saves the model a run on the hand-mapped rows saves, and not the model it saves without the rule;
 - the rule is part of the resume key, and the report says what was changed;
+- `run()` hands the nine chat marker ids to the helper, so a marker that is a repeated id stops the run;
+- with the logit -inf at every repeated id (what Team 5's KAS head gives), a correct reload reads a zero gap and a changed weight still fails: `-inf - -inf` is nan, which failed the reload;
 - on the native route, with a `duplicate_rows.tsv` read by Team 5's own reader, no repeated id reaches the loss, as an input or as a target.
 
 The head here is the stand-in's dense one with Team 5's `first_ids` attached, so what is tested is the rows' path into the loss, not the
@@ -276,3 +278,68 @@ def test_run_protects_the_base_rows_of_the_table_the_head_holds(standin, monkeyp
     assert not (standin / "refused" / "model.safetensors").exists()                  # refused before any training
     _with_rule(monkeypatch, FIRST)                            # the same base rows, a table that maps only above them
     assert _run(standin, "allowed", "full")["repeated_ids"]["rows_changed"] > 0
+
+
+def test_run_hands_the_chat_marker_ids_to_the_helper_so_a_repeated_marker_stops_the_run(standin, monkeypatch):
+    first = FIRST.copy()
+    first[7] = 3                                              # the stand-in tokenizer answers 7 for every marker: a marker that repeats id 3's bytes
+    _with_rule(monkeypatch, first)
+    with pytest.raises(SystemExit, match=r"chat marker id\(s\) \[7, 7, 7, 7, 7, 7, 7, 7, 7\] repeat the bytes of a lower id"):
+        _run(standin, "marker", "full")
+    assert not (standin / "marker" / "model.safetensors").exists()
+
+
+def test_max_gap_treats_equal_infinities_as_no_gap_and_keeps_every_real_gap():
+    inf = float("inf")
+    a = torch.tensor([1.0, -inf, inf, 3.0])
+    assert sft_g5._max_gap(a, a.clone()) == 0.0
+    assert sft_g5._max_gap(a, torch.tensor([1.5, -inf, inf, 3.0])) == 0.5
+    assert sft_g5._max_gap(torch.tensor([1.0, -inf]), torch.tensor([1.0, 2.0])) == inf
+    assert torch.isnan(torch.tensor(sft_g5._max_gap(torch.tensor([float("nan")]), torch.tensor([1.0]))))
+    assert sft_g5._max_gap(torch.tensor([[1.0, 2.0]]), torch.tensor([[1.25, 2.0]])) == 0.25
+
+
+def _minus_inf_at_repeated_ids(monkeypatch):
+    """The dense head gives a repeated id the logit -inf, as Team 5's `KASHead.class_bias()` does (#2285). A hook on every module with the vocabulary as
+    its output width covers the run's model and the fresh one the reload check builds. The real head's own `-inf` is covered by Team 5's tests."""
+    mask = torch.as_tensor(FIRST != np.arange(VOCAB))
+
+    def hook(module, args, out):
+        if isinstance(module, torch.nn.Linear) and module.out_features == VOCAB:
+            return out.masked_fill(mask, float("-inf"))
+
+    handle = torch.nn.modules.module.register_module_forward_hook(hook)
+    return handle
+
+
+def test_a_correct_reload_on_a_head_with_minus_inf_at_repeated_ids_reads_a_zero_gap_and_passes(standin, monkeypatch):
+    _with_rule(monkeypatch)
+    handle = _minus_inf_at_repeated_ids(monkeypatch)
+    try:
+        report = _run(standin, "inf", "full")
+    finally:
+        handle.remove()
+    assert report["repeated_ids"]["repeated_ids_in_table"] == 56
+    parity = report["reload_parity"]
+    assert parity["logits_max_abs_diff"] == 0.0 and parity["pass"] is True
+
+
+def test_a_reload_that_changed_a_weight_still_fails_on_a_head_with_minus_inf_at_repeated_ids(standin, monkeypatch):
+    _with_rule(monkeypatch)
+    handle = _minus_inf_at_repeated_ids(monkeypatch)
+    real = sft_g5.save_state
+
+    def save_changed(lm, path, meta):
+        with torch.no_grad():
+            next(p for p in lm.parameters() if p.dtype.is_floating_point and p.numel() > 8).view(-1)[0] += 0.5   # the saved file is not the model
+        sha = real(lm, path, meta)
+        with torch.no_grad():
+            next(p for p in lm.parameters() if p.dtype.is_floating_point and p.numel() > 8).view(-1)[0] -= 0.5
+        return sha
+
+    monkeypatch.setattr(sft_g5, "save_state", save_changed)
+    try:
+        parity = _run(standin, "changed", "full")["reload_parity"]
+    finally:
+        handle.remove()
+    assert parity["pass"] is False and parity["logits_max_abs_diff"] > 0.0
