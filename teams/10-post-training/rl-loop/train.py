@@ -90,6 +90,8 @@ Lab 5 guards (#201, #204, #207), all off or diagnostic-only unless set, so exist
                    gspo_clip_check) and logs gspo_ratio (grpo.gspo_ratio_stats of the last epoch's sequence ratios, all
                    kept groups) on every step with an update
     completion_length  every row: rollout.completion_length_stats of the step's training rollouts (one host transfer)
+    completion_ends    every row: rollout.completion_end_counts of the step's training rollouts: rows that ended on each declared stop id, at the
+                       length limit, or otherwise (#2295); the run summary adds them up with each share
     route_replay   default false (absent from the state identity unless true). Team 5 models only (model.kind team5 or
                    team5_adapter; sampler policy, g5_batch or quant): the update forward of every PPO epoch runs the routes
                    the rollout's model chose (team5_route_replay.py, R3), chunk by chunk with each chunk's backward inside
@@ -1985,7 +1987,8 @@ def _train(cfg: dict, exposure=None) -> dict:
         optim_s0 = opt.optim_seconds
         sampled_tokens = int(sum(int(r.cmask.sum()) for r in rolls))
         lab5_rec = {"completion_length": {k_: round(v, 4) for k_, v in
-                                          rollout.completion_length_stats(rolls, max_new, rollout.policy_stops(policy)).items() if k_ != "n"}}
+                                          rollout.completion_length_stats(rolls, max_new, rollout.policy_stops(policy)).items() if k_ != "n"},
+                    "completion_ends": rollout.completion_end_counts(rolls, max_new, rollout.policy_stops(policy))}
         c0 = clock()
         groups, rewards_all, dropped, mism = [], [], 0, []
         scored = []
@@ -2395,6 +2398,8 @@ def _train(cfg: dict, exposure=None) -> dict:
                "heldout_reward_start": h0, "heldout_reward_end": heldout_curve[-1][1], "heldout_curve": heldout_curve,
                "heldout_change": heldout.paired_bootstrap(heldout_scores[0], heldout_scores[last], seed=seed),
                "groups_used_total": sum(r["groups_used"] for r in recs),
+               **({"completion_ends": rollout.total_completion_ends([r["completion_ends"] for r in recs if "completion_ends" in r])}
+                  if any("completion_ends" in r for r in recs) else {}),
                "trainable_weight_change": {k_: float(f"{v:.4g}") for k_, v in start_w.change().items()},
                "step1_s": recs[0]["step_s"] if recs else None,
                "mean_step_s_after_step1": round(sum(r["step_s"] for r in later) / len(later), 3),
