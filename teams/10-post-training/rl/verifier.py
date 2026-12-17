@@ -349,6 +349,13 @@ def check_task(task_dir: Path | str, sandbox: str = "process") -> list[str]:
         if ("expected" in c) == ("raises" in c):
             problems.append('each test needs exactly one of "expected" or "raises"')
             break
+    # each "raises" value is checked here, before any set or sort of them, so a list, dict, int or None is a problem
+    # to report and never a TypeError (Team 10 review of #2197)
+    for c in task["visible"] + task["hidden"]:
+        name = c.get("raises", "ValueError")
+        if not (isinstance(name, str) and name.isidentifier()):
+            problems.append(f'"raises" must be an exception class name, not {name!r}')
+            break
     if task["entry_point"] not in prompt:
         problems.append("prompt.md does not mention the entry point name")
     if not isinstance(task.get("time_limit_s"), (int, float)) or task["time_limit_s"] <= 0:
@@ -365,10 +372,7 @@ def check_task(task_dir: Path | str, sandbox: str = "process") -> list[str]:
     # #2155: a task whose every case raises the same exception is passed by a stub that always raises it, so it
     # needs no answer the child cannot know. Instances are made without __init__, so classes such as
     # UnicodeDecodeError (five required arguments) are tried too.
-    for name in sorted({c["raises"] for c in task["visible"] + task["hidden"] if "raises" in c}):
-        if not (isinstance(name, str) and name.isidentifier()):
-            problems.append(f'"raises" must be an exception class name, not {name!r}')
-            continue
+    for name in sorted({c["raises"] for c in task["visible"] + task["hidden"] if "raises" in c}):   # all names, checked above
         stub = f"def {task['entry_point']}(*args, **kwargs):\n    raise {name}.__new__({name})\n"
         if reward(task_dir, f"```python\n{stub}\n```", sandbox)["reward"] == 1:
             problems.append(f"a stub that always raises {name} scores 1: the tests are too weak")

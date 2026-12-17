@@ -256,6 +256,24 @@ def test_lint_refuses_a_raises_value_that_is_not_a_class_name(tmp_path):
     assert any("exception class name" in p for p in v.check_task(t))
 
 
+@pytest.mark.parametrize("bad", [["ValueError"], {"name": "ValueError"}, 3, None, ""])
+def test_lint_reports_a_raises_value_that_is_not_a_string_and_does_not_crash(tmp_path, bad):
+    # a list or dict is unhashable and an int or None does not sort with strings: each must be a reported problem
+    t = _raises_task(tmp_path, ["ValueError", "TypeError"])
+    hidden = json.loads((t / "hidden_tests.json").read_text())
+    hidden[0]["raises"] = bad
+    (t / "hidden_tests.json").write_text(json.dumps(hidden))
+    problems = v.check_task(t)
+    assert any("exception class name" in p and repr(bad) in p for p in problems), problems
+
+
+def test_a_result_that_says_ok_never_matches_a_raises_case():
+    # candidate code controls the reported mro; a forged ok result with the real chain must still fail the case
+    forged = {"ok": True, "value": None, "mro": ["ValueError", "Exception", "BaseException", "object"]}
+    assert not v._case_ok(forged, {"raises": "ValueError"})
+    assert v._case_ok(dict(forged, ok=False), {"raises": "ValueError"})
+
+
 def test_every_shipped_code_task_still_passes_the_lint():
     tasks = sorted(p.parent for p in (Path(v.__file__).resolve().parent / "tasks").glob("*/reference.py"))
     assert len(tasks) >= 10
