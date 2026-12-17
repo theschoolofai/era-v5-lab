@@ -128,8 +128,11 @@ def units(lines):
     if cur:
         yield cur
 
+# "e.g. a", "i.e. b", "vs. c" and "cf. d" do not end a sentence
+NOT_AN_END = r"(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bvs\.)(?<!\bcf\.)"
+
 def sentences(text):
-    for s in re.split(r"(?<=[.!?])[\"'" + chr(0x201d) + chr(0x2019) + r")\]]*\s+", text):
+    for s in re.split(NOT_AN_END + r"(?<=[.!?])[\"'" + chr(0x201d) + chr(0x2019) + r")\]]*\s+", text):
         if s.strip(): yield s.strip()
 
 def check_text(text, max_words=25, numbers=False):

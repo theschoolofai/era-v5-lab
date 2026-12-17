@@ -19,7 +19,7 @@ and the tests listed at the end. Follow-up to the TSAI review of #925: sections 
 
 | Metric | Meaning |
 |---|---|
-| `indic_share` | Native-script Indic share of the batch's **tokens**. Team 02's rule ([`indic_share_v1.md`](../../02-data-b/mix/indic_share_v1.md)): native Indic is a fixed 8% of every batch. Translated packs (`ind-<lang>-sangraha-s`, #212) and romanised (Latin-script) Indic are not native. |
+| `indic_share` | Indic share of the batch's **tokens** that Team 02's fixed 8% of every batch covers: native-script Indic plus the translated packs (`ind-<lang>-sangraha-s`, #212). TSAI ruled on 28 Nov that the translated packs count inside the 8% ([`indic_share_v2.md`](../../02-data-b/mix/indic_share_v2.md)). Romanised (Latin-script) Indic does not count. The native-only share is `lane_share_tokens` `indic`. |
 | `lane_share_tokens`, `lane_share_bytes`, `lane_share_words` | {lane: share} of the batch by tokens, UTF-8 bytes and words; each adds up to 1. Words only when every document gives a word count. |
 | `data_tokens_seen`, `data_bytes_seen`, `data_words_seen`, `data_docs_seen` | Running totals of what the run has trained on: the data position. |
 | `data_epoch` | `data_tokens_seen` / corpus tokens, when the caller gives the corpus size. |
@@ -42,7 +42,7 @@ One row per optimizer step, in the same row as `loss_ntp`:
 
 | Key | Type | Required | How to get it |
 |---|---|---|---|
-| `indic_share` | float in [0, 1] | **yes** (the alarm) | native Indic tokens / all tokens of the step's batch |
+| `indic_share` | float in [0, 1] | **yes** (the alarm) | native plus translated Indic tokens / all tokens of the step's batch |
 | `lane_share_tokens` | {lane: float}, sums to 1 | **yes** (panel 36) | tokens per lane / all tokens |
 | `data_tokens_seen` | float, running total | **yes** (panel 37) | sum of the batch's token positions so far; restore it from the checkpoint |
 | `lane_share_bytes` | {lane: float} | recommended | from `docs.parquet` `n_bytes` of each document piece |
@@ -81,8 +81,8 @@ python -I teams/08-monitoring/alarms/alarms.py --jsonl metrics.jsonl --indic-tol
 8 x 2,048), 8% is about 1,311 tokens, so one document can move a single batch's share by several points unless the
 loader corrects for it.
 
-**The defaults are set for Team 06's loader.** Team 06's `dataio.mixture.MixtureLoader` holds native Indic as an
-always-on share in every batch. Its proofs (`teams/06-performance/jobs/2026-11-29-loader-proofs.md`) measured the worst
+**The defaults are set for Team 06's loader.** Team 06's `dataio.mixture.MixtureLoader` holds Indic (native plus
+translated) as an always-on share in every batch. Its proofs (`teams/06-performance/jobs/2026-11-29-loader-proofs.md`) measured the worst
 batch **0.057 points** off 8% on real shards with equal weights (0.070 with skewed weights; mean error 0.00001 points) and
 **0.156 points** on synthetic shards (`docs/g6_w5_review_evidence/proofs.json`); Team 06's own limit is 0.25 points.
 
@@ -138,7 +138,7 @@ Data position at the last step (1,221): 20,004,864 tokens and 39,818,093 bytes s
 
 | Panel | Shows | Dry run 2 (checked on ClickHouse) |
 |---|---|---|
-| 35 Native Indic share per batch | per-batch `indic_share` and its 50-batch mean, the alarm's band 7% to 9% in green | 1,221 points, 0% throughout |
+| 35 Indic share per batch | per-batch `indic_share` and its 50-batch mean, the alarm's band 7% to 9% in green | 1,221 points, 0% throughout |
 | 36 Lane shares per batch, by tokens | one line per lane | english 100% |
 | 37 Data position next to the loss | training bits per byte (left) and `data_tokens_seen` (right) | 16,384 → 20,004,864 tokens; bits per byte 3.17 → 1.667 |
 

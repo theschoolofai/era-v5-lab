@@ -4,7 +4,13 @@ Put your work in a **topic folder**: `teams/03-tokenizer/<topic>/<file>`, for ex
 Team documents named in the week plan (for example `benchmarks_v1.md`) may sit directly in the team folder. The team lead decides the topic names. Do not make personal folders. Do not make new folders under `teams/`.
 Open a pull request; the lead reviews and merges it. The pr-guard check must pass.
 
-## Status (updated 31 Oct 2026)
+## Now (15 Dec 2026)
+
+- **Tokenizer of the main run:** the final dictionary **indic3** (`v5p-top1m-indic3-forced6-2026-12-06`, 1,287,967 rows, dictionary_sha256 `12940dda…9584`), written by encoder v2 (`f88045b1…1b44`). Its rows 0 to 131,071 are p1536, unchanged. Pins, layout and checks: `TOKENIZER_CARD.md`, section 0.
+- **Team 3's checks on it:** all PASS and merged: #1509, #1707, #1722, #1753. How to rerun them: `encoder_checks/README_indic3_validation.md`. If the encode step breaks during the run: `RUN_BREAKDOWN.md` (#1855).
+- **p1536** (frozen 16 Nov, `release/`) stays the base layer and the tokenizer of the earlier runs.
+
+## Status (updated 31 Oct 2026, kept for history)
 
 Each task is a GitHub issue titled `[G3] ...`. The issue is the source of truth; this table is the index.
 [All G3 issues](https://github.com/theschoolofai/era-v5-lab/issues?q=is%3Aissue+%5BG3%5D+in%3Atitle)
@@ -13,8 +19,8 @@ Each task is a GitHub issue titled `[G3] ...`. The issue is the source of truth;
 
 | Issue | Task | Owner | State |
 |---|---|---|---|
-| - | FLORES harness on v2 | @riyaagrahari | open |
-| - | TSAI job: fresh C3 sample-v0 build gives sha256 `15468e66…` (Gate 2 evidence), `jobs/2026-11-02-c3-s0-rebuild.md` | @sohamniyogi | job requested |
+| - | FLORES harness on v2 | @riyaagrahari | done (#276, #305) |
+| - | TSAI job: fresh C3 sample-v0 build gives sha256 `15468e66…` (Gate 2 evidence), `jobs/2026-11-02-c3-s0-rebuild.md` | @sohamniyogi | done: the job passed on 2 Nov |
 
 ### Done
 
@@ -42,6 +48,9 @@ Each task is a GitHub issue titled `[G3] ...`. The issue is the source of truth;
 | Harness | `harness/` | @riyaagrahari |
 | Training (`train_bpe.py`, c0, v1 retrain) | `train/` | @sohamniyogi |
 | v0 special slots | `v0/` | @rjvim |
+| Frozen p1536 release | `release/` | Team 3 |
+| Checks on the final dictionary and encoder v2 | `encoder_checks/` | Team 3 |
+| Unigram counts (p1536) | `counts/` | Team 3 |
 
 ## Verification setup
 If you run verification through `train_bpe.py --brahmic-dir ...`, UTF-8 mode is set
@@ -54,7 +63,7 @@ $env:PYTHONUTF8 = "1"
 
 ### Decisions (do not change without a team note)
 
-- Vocab size stays **131,072**, so G4 can size the embedding now.
+- p1536 has **131,072** ids. The final dictionary (indic3) keeps them as its first 131,072 rows and has **1,287,967** rows in all (`TOKENIZER_CARD.md`, section 0). The model config's value is #2040 (open, TSAI signs it off).
 - Ids **130822-131071** are reserved specials: `g10_slot` 130822-130885, `lang_slot` 130886-130917, `ctrl_slot` 130918-130949, `reserved_128..249` 130950-131071. See `v0/special_slots.md`.
 - v1 and later keep every special id. Fill a slot by renaming its string only and keep `special: true`. Never reuse an id a model was trained with.
 - Eval text (FLORES-200, IN22, HumanEval, MBPP, GSM8K) is never used for training.
