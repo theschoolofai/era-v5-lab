@@ -41,6 +41,9 @@ def refuse_text_scoring_above_p1536(n_vocab: int, pre: str | None, where: str) -
 
 
 class LlamaCppLM(LM):
+    # False in a subclass that gets its ids from the production encoder (dictionary_lm.py), not from llama.cpp's text tokenizer
+    TEXT_TOKENIZER = True
+
     def __init__(self, model_path: str, n_ctx: int = 2048, n_gpu_layers: int = -1, max_gen_toks: int = 256,
                  seed: int = 42, n_batch: int = 512):
         super().__init__()
@@ -48,7 +51,8 @@ class LlamaCppLM(LM):
                          seed=seed, n_batch=n_batch, verbose=False)
         self.n_ctx, self.max_gen_toks = n_ctx, max_gen_toks
         meta = self.llm.metadata
-        refuse_text_scoring_above_p1536(self.llm.n_vocab(), meta.get("tokenizer.ggml.pre"), model_path)
+        if self.TEXT_TOKENIZER:
+            refuse_text_scoring_above_p1536(self.llm.n_vocab(), meta.get("tokenizer.ggml.pre"), model_path)
         self.add_bos = meta.get("tokenizer.ggml.add_bos_token", "false") == "true"
         bos, eos = self.llm.token_bos(), self.llm.token_eos()
         # lm_eval's HF model uses this token as the context of an empty-context request
