@@ -593,6 +593,20 @@ def test_t25_zombie_trainer_stops_with_78(env):
     assert len(ex) == 1 and ex[0]["code"] == 78
 
 
+def _emulator_checks_if_match(s3, bucket: str) -> bool:
+    """Does this S3 emulator refuse a put_object whose IfMatch names another ETag? put_json_if's fencing rests on it.
+    moto 5.0.28 (the version the R1/R5 tests pin) checks IfNoneMatch but ignores IfMatch; moto 5.2.7 checks both."""
+    from botocore.exceptions import ClientError
+    s3.put_object(Bucket=bucket, Key="_if_match_probe", Body=b"1")
+    try:
+        s3.put_object(Bucket=bucket, Key="_if_match_probe", Body=b"2", IfMatch='"0"')
+    except ClientError as e:
+        return e.response.get("Error", {}).get("Code") == "PreconditionFailed"
+    finally:
+        s3.delete_object(Bucket=bucket, Key="_if_match_probe")
+    return False
+
+
 @parametrize("kind", ["local", "s3"])
 def test_t26_store_conditional_writes(tmp_path, monkeypatch, kind):
     """The two store operations fencing rests on. put_json_if: a write against an old version loses.
@@ -610,7 +624,12 @@ def test_t26_store_conditional_writes(tmp_path, monkeypatch, kind):
         mock = moto.mock_aws()
         mock.start()
         import boto3
-        boto3.client("s3").create_bucket(Bucket="v5-ckpt")
+        s3 = boto3.client("s3")
+        s3.create_bucket(Bucket="v5-ckpt")
+        if not _emulator_checks_if_match(s3, "v5-ckpt"):
+            mock.stop()
+            pytest.skip(f"moto {moto.__version__} ignores IfMatch on put_object, so a stale write cannot lose here; "
+                        "moto 5.2.7 checks it. Set V5_TEST_REMOTE=s3://... for the emulator server or a real bucket")
         url = "s3://v5-ckpt/t26"
     else:
         url = str(tmp_path / "s3")
