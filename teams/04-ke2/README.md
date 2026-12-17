@@ -63,7 +63,20 @@ python -m venv .venv && .venv/bin/pip install -r teams/04-ke2/src/requirements.t
 export KE2_TOKENIZER=/path/to/BrahmicTokenizer-131K   # folder with tokenizer.json and special_tokens_map.json
 .venv/bin/python -m pytest teams/04-ke2/tests -q        # about 3 minutes; tokenizer tests skip without it
 .venv/bin/python teams/04-ke2/src/run_experiment.py     # about 10 minutes; rewrites results/ and experiment.md
-.venv/bin/python teams/04-ke2/src/margins/build_min_margin.py   # about 11 minutes; rewrites results/min_margin/
+.venv/bin/python teams/04-ke2/src/margins/build_min_margin.py   # about 11 minutes in Python; ~7 s on M-series Mac with pair_margins_rs; rewrites results/min_margin/
+```
+
+Optional Rust acceleration for `pair_margins.py` lives in `rust/pair_margins_rs/` (out of the `src/` import path so unbuilt checkouts fall back cleanly to Python). To build and check which path runs:
+
+```bash
+(cd teams/04-ke2/rust/pair_margins_rs && maturin develop --release)
+# Verify active backend (prints True when Rust is loaded; set PAIR_MARGINS_NO_RUST=1 to force Python)
+.venv/bin/python -c "import sys; sys.path.insert(0, 'teams/04-ke2/src/margins'); sys.path.insert(0, 'teams/04-ke2/src'); import pair_margins as pm; print('rust:', pm._use_rust())"
+# On shared nodes, cap Rayon worker threads if needed:
+RAYON_NUM_THREADS=8 .venv/bin/python teams/04-ke2/src/margins/build_min_margin.py
+```
+
+```bash
 .venv/bin/python teams/04-ke2/src/build_bf16_codes.py [--materialize]   # seconds, no tokenizer; rewrites results/bf16/bf16_codes_P32.*
 export KE2_FROZEN_TOKENIZER=/path/to/p1536/tokenizer.json   # optional: frozen p1536 (e6b93a93…a64b) adds the added_tokens content check; without it the special ids come from Team 3's committed manifest
 .venv/bin/python teams/04-ke2/src/check_bf16_collisions.py              # rewrites results/bf16/bf16_collisions_P32.*

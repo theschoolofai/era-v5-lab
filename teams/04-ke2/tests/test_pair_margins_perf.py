@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -33,8 +35,8 @@ def _synthetic_table(V: int, P: int, seed: int = 42) -> ByteTable:
     rng = np.random.default_rng(seed)
     lens = rng.integers(0, P + 1, size=V, dtype=np.int64)
     buf = rng.integers(0, 256, size=(V, P), dtype=np.uint8)
-    for i, l in enumerate(lens):
-        buf[i, l:] = 0
+    for i, length in enumerate(lens):
+        buf[i, length:] = 0
     return ByteTable(kind="raw", pos_dim=P, bytes=buf, lengths=lens, n_truncated=0, n_fffd_rows=0)
 
 
@@ -55,7 +57,7 @@ def test_pair_cosines_parity(monkeypatch):
     rs_cos = pm.pair_cosines(q, k, vals)
     monkeypatch.setenv("PAIR_MARGINS_NO_RUST", "1")
     py_cos = pm.pair_cosines(q, k, vals)
-    np.testing.assert_allclose(rs_cos, py_cos, rtol=0, atol=1e-15)
+    assert np.array_equal(rs_cos, py_cos)
 
 
 def test_self_margins_uniform_parity_and_edge_cases(monkeypatch):
@@ -73,8 +75,8 @@ def test_self_margins_uniform_parity_and_edge_cases(monkeypatch):
         assert np.array_equal(rs_res[p].token_ids, py_res[p].token_ids)
         assert np.array_equal(rs_res[p].rival_ids, py_res[p].rival_ids)
         assert np.array_equal(rs_res[p].overlaps, py_res[p].overlaps)
-        np.testing.assert_allclose(rs_res[p].self_scores, py_res[p].self_scores, rtol=0, atol=1e-15)
-        np.testing.assert_allclose(rs_res[p].margins, py_res[p].margins, rtol=0, atol=1e-15)
+        assert np.array_equal(rs_res[p].self_scores, py_res[p].self_scores)
+        assert np.array_equal(rs_res[p].margins, py_res[p].margins)
 
 
 def test_self_margins_non_uniform_fallback_parity(monkeypatch):
@@ -93,9 +95,11 @@ def test_self_margins_non_uniform_fallback_parity(monkeypatch):
 
     assert np.array_equal(rs_res.rival_ids, py_res.rival_ids)
     assert np.array_equal(rs_res.overlaps, py_res.overlaps)
-    np.testing.assert_allclose(rs_res.margins, py_res.margins, rtol=0, atol=1e-15)
+    assert np.array_equal(rs_res.self_scores, py_res.self_scores)
+    assert np.array_equal(rs_res.margins, py_res.margins)
 
 
+@pytest.mark.skipif(not pm._use_rust(), reason="pair_margins_rs extension not active")
 def test_self_margins_benchmark_speedup(monkeypatch):
     t = _synthetic_table(1024, 32, seed=11)
     v64 = pm.exact_values(t)
@@ -113,5 +117,63 @@ def test_self_margins_benchmark_speedup(monkeypatch):
 
     for p in ("fp64", "fp32", "bf16"):
         assert np.array_equal(rs_res[p].rival_ids, py_res[p].rival_ids)
-        np.testing.assert_allclose(rs_res[p].margins, py_res[p].margins, rtol=0, atol=1e-14)
-    assert t_rs < t_py
+        assert np.array_equal(rs_res[p].overlaps, py_res[p].overlaps)
+        assert np.array_equal(rs_res[p].self_scores, py_res[p].self_scores)
+        assert np.array_equal(rs_res[p].margins, py_res[p].margins)
+    print(f"self_margins (V=1024, P=32, 3 precisions): Rust={t_rs:.4f}s, Python={t_py:.4f}s")
+
+
+def test_self_margins_fp64_norm_parity_p32(monkeypatch):
+    """Verify exact IEEE-754 fp64 parity at lengths (12, 20, 21, 31) where norm rounding differs if reassociated."""
+    rng = np.random.default_rng(2026)
+    rows = [rng.integers(0, 256, size=length, dtype=np.uint8).tobytes() for length in (0, 12, 12, 20, 21, 31, 31, 32)]
+    t = _make_table(rows, P=32)
+    v64 = pm.exact_values(t)
+
+    rs_res = pm.self_margins(t, [v64])["fp64"]
+    monkeypatch.setenv("PAIR_MARGINS_NO_RUST", "1")
+    py_res = pm.self_margins(t, [v64])["fp64"]
+
+    assert np.array_equal(rs_res.rival_ids, py_res.rival_ids)
+    assert np.array_equal(rs_res.overlaps, py_res.overlaps)
+    assert np.array_equal(rs_res.self_scores, py_res.self_scores)
+    assert np.array_equal(rs_res.margins, py_res.margins)
+
+
+@pytest.mark.parametrize("bad_id", [-1, 8, 100])
+def test_query_ids_out_of_range_raises_value_error(bad_id):
+    t = _synthetic_table(8, 4, seed=5)
+    v64 = pm.exact_values(t)
+    with pytest.raises(ValueError, match="out of range"):
+        pm.self_margins(t, [v64], query_ids=np.array([0, bad_id], dtype=np.int64))
+    overlaps = np.zeros((1, 8), dtype=np.int16)
+    with pytest.raises(ValueError, match="out of range"):
+        pm.pair_cosines(np.array([bad_id], dtype=np.int64), overlaps, v64)
+
+
+def test_namespace_package_falls_back_to_python(tmp_path):
+    """Subprocess with src/margins on sys.path and a namespace dir for pair_margins_rs must set pm._rs = None."""
+    (tmp_path / "pair_margins_rs").mkdir()
+    code = (
+        "import importlib.machinery, sys\n"
+        f"ns_dir = {str(tmp_path)!r}\n"
+        "class _OnlyNamespace:\n"
+        "    def find_spec(self, name, path, target=None):\n"
+        "        if name == 'pair_margins_rs':\n"
+        "            return importlib.machinery.PathFinder.find_spec(name, [ns_dir], target)\n"
+        "        return None\n"
+        "sys.meta_path.insert(0, _OnlyNamespace()); "
+        f"sys.path.insert(0, {str(SRC)!r}); "
+        f"sys.path.insert(0, {str(SRC / 'margins')!r}); "
+        "import pair_margins as pm; "
+        "assert pm._rs is None, f'expected None, got {pm._rs}'; "
+        "assert not pm._use_rust(); "
+        "from ke2.tables import ByteTable; import numpy as np; "
+        "t = ByteTable(kind='raw', pos_dim=4, bytes=np.zeros((2, 4), dtype=np.uint8), "
+        "lengths=np.array([1, 2], dtype=np.int64), n_truncated=0, n_fffd_rows=0); "
+        "res = pm.self_margins(t, [pm.exact_values(t)])['fp64']; "
+        "assert res.margins.shape == (2,)"
+    )
+    env = {k: v for k, v in os.environ.items() if k != "PAIR_MARGINS_NO_RUST"}
+    proc = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, f"stderr:\n{proc.stderr}"

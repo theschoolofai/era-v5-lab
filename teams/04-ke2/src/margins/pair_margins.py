@@ -36,6 +36,8 @@ try:
     import pair_margins_rs as _rs
 except ImportError:
     _rs = None
+if not callable(getattr(_rs, "self_margins_rs", None)):
+    _rs = None
 
 log = logging.getLogger("pair_margins")
 
@@ -103,6 +105,9 @@ def overlap_counts(q_rows: np.ndarray, q_lens: np.ndarray, c_rows: np.ndarray, c
 def pair_cosines(query_ids: np.ndarray, overlaps: np.ndarray, values: CodeValues) -> np.ndarray:
     """Cosine of each query token's code to every code, float64 (n, V), from overlap counts."""
     q = np.asarray(query_ids, dtype=np.int64)
+    V = values.lengths.shape[0]
+    if q.size > 0 and (q.min() < 0 or q.max() >= V):
+        raise ValueError(f"query_ids out of range [0, {V})")
     if _use_rust():
         return _rs.pair_cosines_rs(
             np.ascontiguousarray(q, dtype=np.int64),
@@ -161,9 +166,12 @@ def self_margins(
         if v.pos_dim != table.pos_dim or v.lengths.shape[0] != V:
             raise ValueError(f"{v.precision} values do not match the table (P={table.pos_dim}, V={V})")
     ids = np.arange(V, dtype=np.int64) if query_ids is None else np.asarray(query_ids, dtype=np.int64)
+    if ids.size > 0 and (ids.min() < 0 or ids.max() >= V):
+        raise ValueError(f"query_ids out of range [0, {V})")
     n = ids.shape[0]
     lengths = table.lengths.astype(np.int64)
     if _use_rust() and values:
+        log.info("self margins: using Rust extension (pair_margins_rs)")
         rs_out = _rs.self_margins_rs(
             np.ascontiguousarray(table.bytes, dtype=np.uint8),
             np.ascontiguousarray(lengths, dtype=np.int64),

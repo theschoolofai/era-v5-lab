@@ -123,6 +123,11 @@ fn pair_cosines_rs<'py>(
     if o_shape[0] != n || o_shape[1] != v {
         return Err(PyValueError::new_err("overlaps shape mismatch"));
     }
+    for &id in q_ids {
+        if id < 0 || (id as usize) >= v {
+            return Err(PyValueError::new_err("query_id out of range"));
+        }
+    }
     let lengths_s = lengths.as_slice()?;
     let high_s = high.as_slice()?;
     let low_s = low.as_slice()?;
@@ -233,11 +238,13 @@ fn self_margins_rs<'py>(
     if lengths_s.len() != v {
         return Err(PyValueError::new_err("lengths.len() != V"));
     }
-    let q_ids: Vec<usize> = query_ids
-        .as_slice()?
-        .iter()
-        .map(|&id| id as usize)
-        .collect();
+    let q_ids_raw = query_ids.as_slice()?;
+    for &id in q_ids_raw {
+        if id < 0 || (id as usize) >= v {
+            return Err(PyValueError::new_err("query_id out of range"));
+        }
+    }
+    let q_ids: Vec<usize> = q_ids_raw.iter().map(|&id| id as usize).collect();
     let n = q_ids.len();
     let dim = (pos_dim * char_dim) as f64;
 
@@ -271,7 +278,7 @@ fn self_margins_rs<'py>(
         let norms: Vec<f64> = (0..v)
             .map(|i| {
                 let l = lengths_u[i] as f64;
-                (l * hs[i] * hs[i] + (dim - l) * ls[i] * ls[i]).sqrt()
+                (l * (hs[i] * hs[i]) + (dim - l) * (ls[i] * ls[i])).sqrt()
             })
             .collect();
         if !is_uniform_per_length(&lengths_u, &hs, &ls, &norms, p_dim) {
@@ -446,8 +453,8 @@ fn self_margins_rs<'py>(
                                 continue;
                             }
                             let lc = lengths_u[c];
-                            let m = lq.min(lc);
-                            let k = count_eq(&qa[..m], &b_buf[c * p_dim..c * p_dim + m]);
+                            let m = lq.min(lc).min(p_dim);
+                            let k = count_eq(&qa[..m.min(qa.len())], &b_buf[c * p_dim..c * p_dim + m]);
                             let cos = eval_cos(
                                 k as f64,
                                 lq as f64,
