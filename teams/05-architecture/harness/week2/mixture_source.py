@@ -18,10 +18,16 @@ Byte table guard (#1926): the trainer's --byte-table gives the model its bytes f
 loader's byte table (its stage config's `byte_table`) gives the byte count of every training target. They must be the
 same table. `check_byte_table` compares the two names (sha256) and the byte count of every id; the trainer refuses to
 start otherwise and records the loader's table in the manifest.
+
+Repeated ids (#2055): the final dictionary's shards hold ids whose bytes repeat a lower id's. TSAI's ruling: each counts
+as its first id. With `first_ids` the rows reach the trainer mapped, inputs and targets. Rows a loader has already
+mapped pass through unchanged.
 """
 
 from pathlib import Path
 import sys
+
+from .repeated_ids import to_first_ids
 
 TEAM6 = Path(__file__).resolve().parents[3] / "06-performance"
 TEAM8_COMPOSITION = Path(__file__).resolve().parents[3] / "08-monitoring" / "metrics_logger" / "composition.py"
@@ -93,17 +99,18 @@ def data_parallel(environ=None):
     return rank, world
 
 
-def rank_stream(config_path, batch_size, seq_len, rank=0, world=1):
+def rank_stream(config_path, batch_size, seq_len, rank=0, world=1, first_ids=None):
     """The MixtureStream of one data-parallel rank (TSAI's review of #1006: multi-process support).
 
     `batch_size` is the GLOBAL row count (run.batch_size, the same on any number of processes) and must divide by
     `world`; the rank's loader gives rows [rank::world] of each global batch, batch_size / world rows. The loader's
     state is the same on every rank (#1002), so a checkpoint saved by any rank resumes on any world size: each rank
-    rebuilds its loader for its own rank and world and loads that one state."""
+    rebuilds its loader for its own rank and world and loads that one state. `first_ids`: as in MixtureStream."""
     if batch_size % world:
         raise ValueError(f"run.batch_size {batch_size} does not divide by WORLD_SIZE {world}: each rank needs the "
                          "same number of rows")
-    return MixtureStream(load_loader(config_path, dp_rank=rank, dp_world=world), batch_size // world, seq_len)
+    return MixtureStream(load_loader(config_path, dp_rank=rank, dp_world=world), batch_size // world, seq_len,
+                         first_ids=first_ids)
 
 
 def split_fields(batch):
@@ -117,10 +124,13 @@ def split_fields(batch):
 
 
 class MixtureStream:
-    """BatchStream's interface (next, state_dict, load_state_dict) over Team 6's loader."""
+    """BatchStream's interface (next, state_dict, load_state_dict) over Team 6's loader.
 
-    def __init__(self, loader, rows, seq_len):
+    first_ids: the run's Artifacts.first_ids ([V], or None when no row of the table repeats another)."""
+
+    def __init__(self, loader, rows, seq_len, first_ids=None):
         self.loader = loader
+        self.first_ids = first_ids
         self.rows = rows
         self.seq_len = seq_len
         self._last = None   # (global batch number, the loader's rows) of the batch next() returned last
@@ -153,6 +163,8 @@ class MixtureStream:
                 f"mixture batch is {shape[0]} rows x {shape[1]} positions; the trainer expects "
                 f"run.batch_size={self.rows} rows x model.block_size={self.seq_len} (set the loader's stage)"
             )
+        x, y, *rest = batch
+        batch = (to_first_ids(x, self.first_ids), to_first_ids(y, self.first_ids), *rest)
         return tuple(t.to(device) for t in batch)
 
     def composition_row(self):

@@ -5,6 +5,8 @@ import torch
 from torch.nn import functional as F
 from torch.nn.utils.rnn import pad_sequence
 
+from .repeated_ids import to_first_ids
+
 
 # Bound the dense vocabulary projection and FP32 cross-entropy workspace.
 # The eval token budget is a required caller input (TSAI 6 Dec stage-value rule):
@@ -27,6 +29,13 @@ def token_nll(logits, targets):
         ignore_index=-100,
         reduction="none",
     ).reshape(targets.shape)
+
+
+def _as_first_ids(model, *ids):
+    """The ids with each repeated id as its first id (#2055): the KAS head gives a repeated id no logit. Every caller of
+    evaluate() is covered here, whatever wrote its ids; the bytes, and so val/bpb's denominator, do not change."""
+    first = getattr(getattr(model, "head", None), "first_ids", None)
+    return [to_first_ids(i, first) for i in ids]
 
 
 def _length_batches(windows, max_batch_tokens):
@@ -61,6 +70,7 @@ def _scored_batches(model, dataset, device, autocast_context, max_batch_tokens, 
             batch_first=True,
             padding_value=-100,
         ).to(device)
+        x, y = _as_first_ids(model, x, y)
         valid = y != -100
         with autocast_context():
             hidden = model.hidden(x, valid)[valid]
@@ -88,6 +98,7 @@ def _fixed_batches(model, dataset, batch_size, device, autocast_context):
     for start in range(0, len(dataset.windows), batch_size):
         indices = range(start, min(start + batch_size, len(dataset.windows)))
         x, y, lengths = dataset.batch(indices, device)
+        x, y = _as_first_ids(model, x, y)
         with autocast_context():
             nll = token_nll(model(x, y != -100), y)
         if not torch.isfinite(nll).all():
