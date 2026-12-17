@@ -179,7 +179,7 @@ unknown key is refused. It is on the final indic3 dictionary (`dictionary_sha256
 | `weights` | `{file: ...}` or inline `{lanes, always_on}` | yes |
 | `byte_table` | The final dictionary: its plain byte table, `{folder, sha256, dictionary_manifest}`, all required. `folder` holds `byte_table_lengths.u8`, `byte_table_bytes.bin`, `byte_table_offsets.u32` and `byte_table.sha256` (#1510); `sha256` pins that `byte_table.sha256` (Team 1's convention, #1536); `dictionary_manifest` is the dictionary's `MANIFEST.json`, whose recomputed digest must be `shards.dictionary_sha256`, its `vocab_size` the table's rows and its `eos_token_id` the shards' EOS. `sha256` must also be the pin `configs/mixture/byte_table_pins.json` lists for that dictionary (MANIFEST.json does not list the table files, so the committed pair is what ties a table to its dictionary). Read with Team 5's reader (#1528), which needs `tokenizers` (in Team 7's CPU and GPU images); without it the folder form stops with a message naming it, after the dictionary checks. For p1536: the path of Team 4's raw `.npz`, tied by `tokenizer_sha256` | yes (byte_lengths) |
 | `packing` | `pool`, `always_on: {min_windows, max_windows, span_batches, max_wait_batches}` | yes |
-| `runtime` | `snapshot_every`, `max_open_shards`, `resume_check_batches`, `index_cache_dir`; optional `prefetch` (0 or 1, default 0) | no |
+| `runtime` | `snapshot_every`, `max_open_shards`, `resume_check_batches`, `index_cache_dir`; optional `prefetch` (0 or 1, default 0) and `verify_threads` (a whole number or `auto`, default 1) | no |
 | `caps` | `max_source_passes`, `max_dataset_epochs`, `prior_epochs` (optional), `allow_change_on_resume` (optional, default false), `on_exhausted` (optional: `stop`, the default, or `redistribute`) | the stop point; saved in the state, and a resume with other caps is refused unless `allow_change_on_resume: true`. `on_exhausted: stop`: when a pack reaches its cap no other pack takes its share; its windows already in the pool are still placed while a batch can take one, then `next()` raises `CapReached`, so the run ends at the first cap instead of drifting off the mix. `redistribute` (the old behaviour) lets the other packs fill the space; it changes the batches after the cap and goes into `config_sha256` (with `stop` the hash is the same as before the key existed) |
 | `sources_file`, `total_batches` | optional | no |
 | `bounds` | optional: `on_violation` (`warn` / `error`), `lanes {lane: points}`, `always_on {name: points}`; one bound per lane read (except a lane that is exactly an always-on entry) and per always-on entry | no |
@@ -219,6 +219,12 @@ The stage config sets it to `$G6_INDEX_CACHE_DIR`, which Team 7's `mainrun.sbatc
 `/nvme/index-cache`, kept across requeues: with `verify: full` and no cache, every start and every requeue hashes
 every shard payload again on every rank (#1927). Where the variable is not set (tests, proofs), there is no cache,
 as with null, and the composition log's notes say so.
+`verify_threads` checks that many shards at once at start. `auto`, the stage config's value, is the number of CPUs divided
+by the ranks of the node (torchrun's `LOCAL_WORLD_SIZE`). With `index_cache_dir` and `verify: full`, ranks that start
+together on an empty cache also split the work: a rank locks the shard it checks (an `flock` on the `.bin`, nothing is
+written), the others go on with other shards and then wait for its mark. So each payload is hashed once per node, also
+at the first start. A lock ends with its process, so a rank that dies does not block the others. Without a cache folder,
+every rank still checks every shard itself.
 
 ## 5. When something is wrong
 
