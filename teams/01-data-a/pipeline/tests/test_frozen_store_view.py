@@ -235,3 +235,111 @@ def test_check_says_when_it_could_not_compare_the_loader_pins(tmp_path, store, m
     assert fsv.main(["check", "--view", str(tmp_path / "view")]) == 0
     out = capsys.readouterr().out
     assert "NOTE: loader pins not checked" in out and "view OK (loader pins not checked)" in out
+
+
+# ---- the tokenizer and dictionary pins (follow-up to #1996, #1995): one output for the stage config and cluster.env ----------------
+
+def test_freeze_prints_the_tokenizer_and_dictionary_pins_for_the_stage_config_and_cluster_env(tmp_path, store, monkeypatch, capsys):
+    """Read from the manifests alone, so they are printed and recorded even without the trainer environment."""
+    def no_loader(*a, **k):
+        raise ImportError("No module named 'torch'")
+    monkeypatch.setattr(fsv, "loader_pins", no_loader)
+    assert fsv.main(["freeze", "--store", str(store), "--view", str(tmp_path / "view")]) == 0
+    out = capsys.readouterr().out
+    assert f"  tokenizer_sha256: {TOKENIZER}\n" in out and f"  dictionary_sha256: {DICTIONARY}\n" in out
+    assert f"\nTOKENIZER_SHA={TOKENIZER}\n" in out and f"\nDICTIONARY_SHA={DICTIONARY}\n" in out
+    record = json.loads((tmp_path / "view" / "FROZEN.json").read_text())
+    assert record["vocabulary_pins"] == {"tokenizer_sha256": TOKENIZER, "dictionary_sha256": DICTIONARY}
+    assert fsv.check(tmp_path / "view") == []
+
+
+def test_the_printed_shards_block_is_yaml_with_the_manifests_values(tmp_path, store):
+    yaml = pytest.importorskip("yaml")
+    view = tmp_path / "view"
+    fsv.freeze(store, view)
+    vocab = fsv.vocabulary_pins(view)
+    block = yaml.safe_load(fsv.shards_block(view, None, vocab))["shards"]
+    assert block["tokenizer_sha256"] == TOKENIZER and block["dictionary_sha256"] == DICTIONARY
+    assert vocab["eos_token_id"] == EOS
+
+
+def test_a_view_whose_shards_name_two_dictionaries_has_no_vocabulary_pins(tmp_path, store):
+    other = tmp_path / "other"
+    write_part(other, "en-b--p0", "en-b", seed=2)
+    marker = json.loads((other / "done" / "en-b--p0.json").read_text())
+    for f in (other / "out" / "en-b--p0" / "aaaaaaaaaaaa-000").glob("*.json"):
+        m = json.loads(f.read_text())
+        m["dictionary_sha256"] = "c" * 64
+        f.write_text(json.dumps(m, indent=1))
+    for o in marker["outputs"]:
+        p = other / o["key"]
+        o["bytes"], o["sha256"] = p.stat().st_size, _sha(p)
+    import shutil
+    shutil.copytree(other / "out" / "en-b--p0", store / "out" / "en-b--p0")
+    (store / "done" / "en-b--p0.json").write_text(json.dumps(marker))
+    with pytest.raises(fsv.ViewError, match="2 values of dictionary_sha256"):
+        fsv.vocabulary_pins(store)
+    record = fsv.freeze(store, tmp_path / "view")
+    assert record["vocabulary_pins"] is None
+
+
+def test_pins_prints_the_cluster_env_lines_and_names_a_changed_record(tmp_path, store, capsys):
+    pytest.importorskip("torch")
+    view = tmp_path / "view"
+    assert fsv.main(["freeze", "--store", str(store), "--view", str(view)]) == 0
+    capsys.readouterr()
+    assert fsv.main(["pins", "--view", str(view)]) == 0
+    out = capsys.readouterr().out
+    assert f"TOKENIZER_SHA={TOKENIZER}" in out and f"DICTIONARY_SHA={DICTIONARY}" in out
+    record = json.loads((view / "FROZEN.json").read_text())
+    record["vocabulary_pins"]["dictionary_sha256"] = "c" * 64
+    (view / "FROZEN.json").write_text(json.dumps(record))
+    assert fsv.main(["pins", "--view", str(view)]) == 1
+    assert "vocabulary_pins" in capsys.readouterr().out
+
+
+# ---- #2261: the tokenizer and dictionary pins without torch, and `check` against FROZEN.json's vocabulary_pins ----------------------
+
+def _no_loader(*a, **k):
+    raise ImportError("No module named 'torch'")
+
+
+def test_pins_without_the_trainer_environment_still_prints_the_tokenizer_and_dictionary_pins(tmp_path, store, monkeypatch, capsys):
+    """They are read from the manifests alone. The loader pins are not computed, so `pins` still exits 2 (#2261, point 1)."""
+    monkeypatch.setattr(fsv, "loader_pins", _no_loader)
+    view = tmp_path / "view"
+    assert fsv.main(["freeze", "--store", str(store), "--view", str(view)]) == 0
+    capsys.readouterr()
+    assert fsv.main(["pins", "--view", str(view)]) == 2
+    got = capsys.readouterr()
+    assert f"  tokenizer_sha256: {TOKENIZER}\n" in got.out and f"  dictionary_sha256: {DICTIONARY}\n" in got.out
+    assert f"\nTOKENIZER_SHA={TOKENIZER}\n" in got.out and f"\nDICTIONARY_SHA={DICTIONARY}\n" in got.out
+    assert "loader pins not computed here" in got.out and "shard_list_sha256" not in got.out and "PROBLEM" not in got.out
+    assert "REFUSED: ImportError" in got.err
+
+
+def test_pins_without_the_trainer_environment_names_a_changed_vocabulary_record(tmp_path, store, monkeypatch, capsys):
+    monkeypatch.setattr(fsv, "loader_pins", _no_loader)
+    view = tmp_path / "view"
+    fsv.freeze(store, view)
+    record = json.loads((view / "FROZEN.json").read_text())
+    record["vocabulary_pins"]["tokenizer_sha256"] = "c" * 64
+    (view / "FROZEN.json").write_text(json.dumps(record))
+    assert fsv.main(["pins", "--view", str(view)]) == 1
+    assert "PROBLEM: the pins differ from FROZEN.json's vocabulary_pins" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("key", ["tokenizer_sha256", "dictionary_sha256"])
+def test_check_names_a_hand_edit_of_the_vocabulary_pins(tmp_path, store, monkeypatch, capsys, key):
+    """The store catalog covers the manifests, not FROZEN.json, so before #2261 (point 2) only `pins` caught this edit."""
+    monkeypatch.setattr(fsv, "loader_pins", _no_loader)
+    view = tmp_path / "view"
+    fsv.freeze(store, view)
+    assert fsv.check(view) == []
+    record = json.loads((view / "FROZEN.json").read_text())
+    record["vocabulary_pins"][key] = "c" * 64
+    (view / "FROZEN.json").write_text(json.dumps(record))
+    problems = fsv.check(view)
+    assert len(problems) == 1 and key in problems[0] and "vocabulary_pins" in problems[0]
+    assert fsv.main(["check", "--view", str(view)]) == 1
+    assert "PROBLEM:" in capsys.readouterr().out
