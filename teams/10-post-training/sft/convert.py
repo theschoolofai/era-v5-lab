@@ -1326,6 +1326,52 @@ def problem_solution(row: dict) -> list[dict]:
     return [{"role": "user", "content": bracket_markers(q)}, {"role": "assistant", "content": bracket_markers(a)}]
 
 
+def _qa_pair(question_key: str, answer_key: str):
+    """An adapter for rows that hold one question field and one answer field."""
+    def adapter(row: dict) -> list[dict]:
+        q, a = row.get(question_key), row.get(answer_key)
+        if not isinstance(q, str) or not q.strip() or not isinstance(a, str) or not a.strip():
+            raise Skip(f"empty {question_key} or {answer_key}")
+        return [{"role": "user", "content": bracket_markers(q.strip())}, {"role": "assistant", "content": bracket_markers(a.strip())}]
+    adapter.__name__ = f"qa_{question_key}_{answer_key}".lower()
+    return adapter
+
+
+question_answer_caps = _qa_pair("Question", "Answer")           # Aryabhatta-Orca-Maths-Hindi
+problem_generated_solution = _qa_pair("problem", "generated_solution")  # OpenMathInstruct-2
+instruction_response = _qa_pair("instruction", "response")      # UltraInteract_sft
+question_r1_solution = _qa_pair("question", "r1_solution_1")    # DeepMath-103K
+
+
+def instruction_input_output(row: dict) -> list[dict]:
+    """Alpaca-style rows (tamil-open-instruct): `instruction`, an optional `input`, and `output`."""
+    ins, inp, out = row.get("instruction"), row.get("input"), row.get("output")
+    if not isinstance(ins, str) or not ins.strip() or not isinstance(out, str) or not out.strip():
+        raise Skip("empty instruction or output")
+    prompt = ins.strip() + ("\n\n" + inp.strip() if isinstance(inp, str) and inp.strip() else "")
+    return [{"role": "user", "content": bracket_markers(prompt)}, {"role": "assistant", "content": bracket_markers(out.strip())}]
+
+
+def s1k_think(row: dict) -> list[dict]:
+    """simplescaling/s1K-1.1: the question, then the DeepSeek-R1 reasoning trace (think) and attempt (reply)."""
+    q, trace, attempt = row.get("question"), row.get("deepseek_thinking_trajectory"), row.get("deepseek_attempt")
+    if not isinstance(q, str) or not q.strip():
+        raise Skip("empty question")
+    if not isinstance(trace, str) or not trace.strip() or not isinstance(attempt, str) or not attempt.strip():
+        raise Skip("empty reasoning trace or attempt")
+    return [{"role": "user", "content": bracket_markers(q.strip())}, reasoning_turn(f"<think>\n{trace.strip()}\n</think>\n\n{attempt.strip()}", True)]
+
+
+def hermes_think_chat(row: dict) -> list[dict]:
+    """hermes_reasoning_tool_use: `conversations` of from/value turns, the gpt turns open with one <think> block."""
+    return role_turns(row.get("conversations"), think=True, require_think=True)
+
+
+def not_wildchat(row: dict) -> bool:
+    """Dolci-Think-SFT: drop the rows whose `source` is WildChat (real user conversations, not used)."""
+    return "wildchat" not in str(row.get("source", "")).lower()
+
+
 def aya_inputs_targets(row: dict) -> list[dict]:
     """Cognitive-Lab/Aya_Tamil: `inputs` (the prompt) and `targets` (the completion), with `split` train or test; only the train rows are used."""
     q, a = row.get("inputs"), row.get("targets")
@@ -1602,6 +1648,17 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-safety-wildjailbreak-train": (wildjailbreak_chat, "", ("file", "train/train.tsv"), None, "the train file (262K rows, tab-separated)"),
     "sft-math-big-math-verified": (problem_answer, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (251,122 problems with a closed-form answer, no worked solution)"),
     "sft-math-hendrycks-math-train": (problem_solution, "", ("file", "algebra/train-00000-of-00001.parquet|counting_and_probability/train-00000-of-00001.parquet|geometry/train-00000-of-00001.parquet|intermediate_algebra/train-00000-of-00001.parquet|number_theory/train-00000-of-00001.parquet|prealgebra/train-00000-of-00001.parquet|precalculus/train-00000-of-00001.parquet"), None, "the 7 train files (7,500 problems); the 7 test files are not read"),
+    "sft-indic-samvaad-hi-all": (messages_plain, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (101,476 rows)"),
+    "sft-indic-math-aryabhatta-orca-hi-all": (question_answer_caps, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (200,000 rows)"),
+    "sft-math-openmathinstruct-2-all": (problem_generated_solution, "", ("file", "glob:data/train-"), None, "the train shards"),
+    "sft-math-numinamath-cot-all": (messages_plain, "", ("file", "glob:data/train-"), None, "the 5 train files; the test file is not read"),
+    "sft-math-numinamath-tir-all": (messages_plain, "", ("file", "data/train-00000-of-00001.parquet"), None, "the train file; the test file is not read"),
+    "sft-code-ultrainteract-sft-all": (instruction_response, "id", ("file", "0000_sft.parquet"), None, "the one file (288,579 rows)"),
+    "sft-chat-dolci-think-sft-no-wildchat": (messages_think, "id", ("file", "glob:data/train-"), not_wildchat, "all train shards except the rows whose source is WildChat"),
+    "sft-indic-tamil-open-instruct-all": (instruction_input_output, "", ("file", "glob:data/train-"), None, "the 4 train files"),
+    "sft-tool-hermes-reasoning-tool-use-all": (hermes_think_chat, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (51,004 rows)"),
+    "sft-math-s1k-1-1-all": (s1k_think, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (1,000 rows); the DeepSeek trace"),
+    "sft-math-deepmath-103k-all": (question_r1_solution, "", ("file", "glob:data/train-"), None, "the 10 train files; the first R1 solution"),
     "sft-indic-aya-tamil-complete": (aya_inputs_targets, "id", ("file", "glob:complete_dataset/"), lambda row: row.get("split") == "train", "complete_dataset, 10 files (3.58M rows); train rows only"),
     "sft-chat-nemotron-if-v3": (nemotron_chat, "uuid", ("file", "data/instruction_following.jsonl"), None, "the instruction_following file; the chat file withholds its user prompts"),
     "sft-chat-tulu-3-sft-mixture": (messages_plain, "id", ("file", "glob:data/"), None, "all 6 shards"),

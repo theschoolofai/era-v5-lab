@@ -452,3 +452,33 @@ def test_hendrycks_math_train_only_pair_and_allowed_row():
     src = convert.ADAPTERS["sft-math-hendrycks-math-train"][2][1]
     assert "train" in src and "test" not in src
     convert.check_allowed(convert.licence_row("sft-math-hendrycks-math-train"))
+
+
+O1_IDS = ("sft-indic-samvaad-hi-all", "sft-indic-math-aryabhatta-orca-hi-all", "sft-math-openmathinstruct-2-all", "sft-math-numinamath-cot-all",
+          "sft-math-numinamath-tir-all", "sft-code-ultrainteract-sft-all", "sft-chat-dolci-think-sft-no-wildchat", "sft-indic-tamil-open-instruct-all",
+          "sft-tool-hermes-reasoning-tool-use-all", "sft-math-s1k-1-1-all", "sft-math-deepmath-103k-all")
+
+
+def test_job_o_batch_one_sets_have_allowed_rows():
+    for sid in O1_IDS:
+        assert sid in convert.ADAPTERS
+        convert.check_allowed(convert.licence_row(sid))
+
+
+def test_job_o_pair_adapters():
+    assert convert.question_answer_caps({"Question": "q", "Answer": "a"})[1]["content"] == "a"
+    assert convert.problem_generated_solution({"problem": "p", "generated_solution": "s"})[0]["content"] == "p"
+    with pytest.raises(convert.Skip):
+        convert.instruction_response({"instruction": "x", "response": " "})
+    got = convert.instruction_input_output({"instruction": "fix", "input": "text", "output": "ok"})
+    assert got[0]["content"] == "fix\n\ntext" and convert.instruction_input_output({"instruction": "a", "input": None, "output": "b"})[0]["content"] == "a"
+
+
+def test_job_o_s1k_hermes_and_dolci():
+    out = convert.s1k_think({"question": "q", "deepseek_thinking_trajectory": "t", "deepseek_attempt": "a"})
+    assert out[1]["think"] == "t" and out[1]["content"] == "a"
+    with pytest.raises(convert.Skip):
+        convert.s1k_think({"question": "q", "deepseek_thinking_trajectory": "", "deepseek_attempt": "a"})
+    conv = [{"from": "human", "value": "hi"}, {"from": "gpt", "value": "<think>\nx\n</think>\nyes"}]
+    assert convert.hermes_think_chat({"conversations": conv})[1]["think"] == "x"
+    assert convert.not_wildchat({"source": "Dolci Think OpenThoughts3 Math"}) and not convert.not_wildchat({"source": "Dolci Think WildChat"})
