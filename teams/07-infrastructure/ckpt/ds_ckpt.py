@@ -151,6 +151,7 @@ class DSCheckpointer(Checkpointer):
         if not all_true(free >= need):
             if rank() == 0:
                 emit("checkpoint.failed", step=step, cause="nvme_full", free_bytes=free, need_bytes=need)
+            self._skipped_step = step   # wait() reads it, as in Checkpointer.save()
             return False
 
         frozen = model_fingerprints(pieces, {f"model.{k}" for k in self.frozen_keys})
