@@ -10,7 +10,8 @@ arm that did not inherit dry run 2 got the dense head without a word.
 
 The test resolves exp2_muon.yaml (the T2 shape dry run 2 builds on, with no head_mode), sets the dictionary's
 vocabulary, and expects validate to name the missing head. The control resolves dry run 2's arm (head_mode kas_v2) at
-the same vocabulary and expects no head error, so the vocabulary alone is not what validate refuses. No model is built.
+the same vocabulary, with run.head_chunk set as #2118 requires there, and expects no head error, so the vocabulary alone is
+not what validate refuses. No model is built.
 The test's config and its setup check (exp2_muon.yaml sets no head_mode) are in setUpClass, so a broken setup is
 reported as an error.
 
@@ -65,6 +66,7 @@ class HeadModeNamedTests(unittest.TestCase):
     def test_control_dry_run_2s_named_head_validates_at_the_dictionary_vocabulary(self):
         config = at_dictionary_vocab("dryrun2.yaml")
         self.assertEqual(config["model"]["head_mode"], "kas_v2")
+        config["run"]["head_chunk"] = 768  # #2118: above the p1536 vocabulary the head must be chunked
         self.assertEqual(head_errors(validate(config)), [])
 
     def test_a_config_without_head_mode_is_refused_at_the_dictionary_vocabulary(self):

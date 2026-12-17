@@ -1,0 +1,5 @@
+# this branch (main 33f1b039 with the change); one laptop, CPU; ClickHouse 26.12.1 on 127.0.0.1:8123; 2026-12-15 17:26 UTC
+$ CLICKHOUSE_URL=http://127.0.0.1:8123 python3 teams/08-monitoring/jobs/2026-12-15-paused-step-events/timing_last_step_time.py --steps 200000
+run: 200,000 steps x 5 metrics = 1,000,000 metrics_raw rows, 3,333 train.step events; made in 1.58 s
+main  : median 3.8 ms, min 3.6 ms over 20 runs; last_step_ms 1796283199000
+branch: median 4.9 ms, min 4.7 ms over 20 runs; last_step_ms 1796283199000

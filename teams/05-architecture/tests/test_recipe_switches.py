@@ -101,6 +101,50 @@ class ConfigTests(unittest.TestCase):
         self.assertTrue(any("TST" in e for e in validate(c)))
 
 
+class MtpRefusalTests(unittest.TestCase):
+    """validate must refuse the three model.mtp combinations the trainer mishandles after validate has passed:
+    a dense MTP head at the dictionary vocabulary (no mtp_mode), z-loss, and TST."""
+
+    def mtp_arm(self, mode="shared_block", **run):
+        c = load_runtime(ARM)
+        c["model"].update(mtp=True, mtp_weight=0.3)
+        if mode is None:
+            c["model"].pop("mtp_mode", None)
+        else:
+            c["model"]["mtp_mode"] = mode
+        c["run"].update(run)
+        return c
+
+    def test_kas_v2_mtp_must_name_its_mode(self):
+        errors = validate(self.mtp_arm(mode=None))
+        self.assertTrue(any("mtp_mode" in e and "linear" in e and "shared_block" in e for e in errors), errors)
+
+    def test_named_mtp_modes_are_not_refused(self):
+        self.assertEqual(validate(self.mtp_arm("shared_block")), [])
+        self.assertEqual([e for e in validate(self.mtp_arm("linear")) if "mtp_mode" in e], [])
+
+    def test_z_loss_with_mtp_is_refused_even_at_zero(self):
+        for w in (0.0, 1e-4):
+            errors = validate(self.mtp_arm(z_loss_weight=w))
+            self.assertTrue(any("z_loss_weight" in e and "MTP" in e for e in errors), (w, errors))
+
+    def test_z_loss_without_mtp_stays_valid(self):
+        c = load_runtime(ARM)
+        c["model"].update(mtp=False, mtp_weight=0.0)
+        c["model"].pop("mtp_mode", None)
+        c["run"]["z_loss_weight"] = 1e-4
+        self.assertEqual(validate(c), [])
+
+    def test_tst_with_mtp_is_refused(self):
+        errors = validate(self.mtp_arm(tst=True, tst_bag=6, tst_frac=0.3))
+        self.assertTrue(any("TST" in e and "MTP" in e for e in errors), errors)
+
+    def test_tst_without_mtp_stays_valid(self):
+        c = load_runtime(ARM)
+        c["run"].update(tst=True, tst_bag=6, tst_frac=0.3)
+        self.assertEqual(validate(c), [])
+
+
 sys.path.insert(0, str(TEAM / "lab5" / "recipe_and_gates"))
 import average_weights  # noqa: E402
 

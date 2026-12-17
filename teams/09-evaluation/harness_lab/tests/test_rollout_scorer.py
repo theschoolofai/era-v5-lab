@@ -40,7 +40,7 @@ STAND_IN = textwrap.dedent(f'''
     doc = {{"schema_version": "minibench_cont_v1", "suite": "minibench_v1", "profile": a["--profile"], **{HASHES!r},
            "items": {{"mmlu_x": rows}}, "heldout": {{"val/bpb": 2.0}}, "device": a["--device"], "hardware": "test cpu",
            "dtype": "float32", "format": "fp32", "model_revision": a["--weights-sha256"], "step": int(a["--step"]),
-           "rule": a["--rule"]}}
+           "rule": a["--rule"], "tokenizer_sha256": a["--tokenizer-sha256"]}}
     Path(a["--out"]).write_text(json.dumps(doc))
     print("scored", role)
 ''')
