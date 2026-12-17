@@ -50,13 +50,19 @@ class S3Path:
         except Exception as e:  # noqa: BLE001 - whatever the S3 library raised, the store did not answer the question
             raise OSError(f"{self}: {type(e).__name__}: {e}") from e
 
-    def read_bytes(self) -> bytes:
-        if not self.exists():
-            raise FileNotFoundError(f"{self} not found")
+    def read_if_changed(self, version=None) -> tuple:
+        """(bytes, version), or (None, version) when the object still has the version of an earlier read. One request,
+        with no body when nothing changed."""
         try:
-            return self._store.get_text(self._key).encode("utf-8")  # get_text decodes strictly, so these are its bytes
-        except Exception as e:  # noqa: BLE001 - as above; also an object deleted since exists()
+            raw, now = self._store.get_bytes_if_changed(self._key, version)
+        except Exception as e:  # noqa: BLE001 - as above
             raise OSError(f"{self}: {type(e).__name__}: {e}") from e
+        if now is None:
+            raise FileNotFoundError(f"{self} not found")
+        return raw, now
+
+    def read_bytes(self) -> bytes:
+        return self.read_if_changed()[0]
 
     def read_text(self, encoding: str = "utf-8") -> str:
         return self.read_bytes().decode(encoding)
