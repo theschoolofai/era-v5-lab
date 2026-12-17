@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -30,22 +31,27 @@ def main(argv=None) -> int:
     ap.add_argument("--candidates", type=Path, required=True)
     ap.add_argument("--cache-dir", type=Path, required=True)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--workers", type=int, default=1, help="parallel candidates (already saved answers are not fetched again, so a run can stop and start)")
     a = ap.parse_args(argv)
     os.environ["G10_GH_CACHE"] = str(a.cache_dir)
     os.environ.pop("G10_GH_OFFLINE", None)
-    ok = bad = 0
-    for i, line in enumerate(a.candidates.read_text(encoding="utf-8").splitlines()):
-        if a.limit and i >= a.limit:
-            break
-        if not line.strip():
-            continue
+    rows = [(i, l) for i, l in enumerate(a.candidates.read_text(encoding="utf-8").splitlines()) if l.strip()]
+    if a.limit:
+        rows = rows[:a.limit]
+
+    def one(item):
+        i, line = item
         try:
             repo, pr = batch.parse_candidate(json.loads(line))
             fetch_one(repo, pr)
-            ok += 1
+            return True
         except Exception as e:  # one bad candidate must not stop the rest
-            bad += 1
             print(f"skipped line {i + 1}: {str(e)[:160]}", file=sys.stderr)
+            return False
+
+    with ThreadPoolExecutor(max_workers=max(1, a.workers)) as ex:
+        results = list(ex.map(one, rows))
+    ok, bad = sum(results), len(results) - sum(results)
     print(json.dumps({"saved": ok, "skipped": bad, "cache_dir": str(a.cache_dir)}))
     return 0
 
