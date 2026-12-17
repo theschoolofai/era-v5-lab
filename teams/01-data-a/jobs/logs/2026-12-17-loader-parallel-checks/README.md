@@ -28,7 +28,7 @@ All shards are synthetic. No GPU, no network, no production data.
 From the repository root, in a Python with torch (CPU), numpy and pyyaml:
 
 ```bash
-L=teams/06-performance/jobs/2026-12-17-loader-parallel-checks/scripts
+L=teams/01-data-a/jobs/logs/2026-12-17-loader-parallel-checks/scripts
 python -I $L/loader_startup.py --ranks 4 --bytes-gb 5 --out <folder>                       # the loader's start on main
 python -I $L/hash_threads.py --out <folder>                                                # 8 vCPU, from memory and from disk
 python -I $L/hash_threads.py --no-disk --work /dev/shm --shards 96 --threads 8 16 32 --processes 16 32 --out <folder>   # 32 vCPU
