@@ -26,9 +26,11 @@ RULED = {
     "sft-indic-aya-collection": "allowed",
     "sft-indic-indic-align-oasst-t": "allowed",
     "sft-indic-indic-align-dolly-t": "allowed",
-    "sft-indic-indic-instruct-hi": "allowed",
-    "sft-indic-bpcc-human-ta": "allowed",
-    "rl-safety-aya-redteaming": "allowed",
+    # INCLUDE on 3 Dec, later set to `TSAI reserves` by TSAI on main (#2180, #2186): the summary row follows main and the
+    # detail section keeps the 3 Dec ruling as a record line
+    "sft-indic-indic-instruct-hi": "TSAI reserves",
+    "sft-indic-bpcc-human-ta": "TSAI reserves",
+    "rl-safety-aya-redteaming": "TSAI reserves",
     # EXCLUDE
     "sft-indic-indic-align": "excluded",
     "sft-indic-updesh": "excluded",
@@ -60,6 +62,14 @@ def _rows() -> dict[str, list[str]]:
     return out
 
 
+def _detail_decision(sid: str) -> str:
+    """The `- **Decision:**` line of the set's detail section (`### `<sid>` ...`)."""
+    start = TABLE.index(f"### `{sid}`")
+    nxt = TABLE.find("\n### ", start + 1)
+    section = TABLE[start: nxt if nxt != -1 else len(TABLE)]
+    return next(line for line in section.splitlines() if line.startswith("- **Decision:**"))
+
+
 def _checks() -> dict:
     import hashlib
 
@@ -82,6 +92,10 @@ def test_every_ruled_source_has_one_row_with_the_ruled_decision():
         if want == "allowed":
             assert decision.startswith("allowed") and RULING in decision, (sid, decision)
             assert "0 flags on v3.2" in decision, f"{sid}: the 0-flag condition must be in the decision"
+        elif want == "TSAI reserves":
+            assert decision == want, (sid, decision)
+            line = _detail_decision(sid)
+            assert line.startswith("- **Decision:** `TSAI reserves`") and "Earlier ruling for the record: " + RULING in line, (sid, line)
         else:
             assert decision == want, (sid, decision)
             assert RULING in cells[1], f"{sid}: the ruling must be cited in the source cell"
@@ -89,7 +103,7 @@ def test_every_ruled_source_has_one_row_with_the_ruled_decision():
 
 def test_wikihow_is_excluded_inside_the_indic_instruct_row():
     cells = _rows()["sft-indic-indic-instruct-hi"]
-    assert "`nmt-seed` only" in cells[5]
+    assert "`nmt-seed` INCLUDE" in _detail_decision("sft-indic-indic-instruct-hi")
     assert "`wikihow`" in cells[2] and "`excluded`" in cells[2] and "6,055" in cells[2]
 
 
@@ -141,7 +155,7 @@ def test_hold_file_counts_are_team9s():
     for text in ("42,524 rows, **17 flagged**", "1,185,160 rows", "**2 contexts (9 rows)**",
                  "**5 exact IndicQA questions**", "**14 rows to drop**", "**911 prompts**", "314,005", CHECKS_SHA256):
         assert text in HOLD, text
-    assert "911 prompts left" in _rows()["rl-safety-aya-redteaming"][5]
+    assert "911 prompts are usable" in _detail_decision("rl-safety-aya-redteaming")
 
 
 def test_every_hold_has_one_action_and_an_owner_team():
