@@ -105,20 +105,8 @@ def write_part(path, msgs_rows, codec, monkeypatch=None):
     return [json.loads(x) for x in lines]
 
 
-def stub_dictionary_dir(root: Path) -> str:
-    """A dictionary folder whose tokenizer_p1536.json carries only a normalizer. check_part_native reads the dictionary's normalizer
-    from that file (#2142); NFC here is what the check compared with before, and these test rows are ASCII, so NFC changes nothing."""
-    from tokenizers import Tokenizer, models, normalizers
-    d = Path(root) / "stub_dictionary"
-    d.mkdir(exist_ok=True)
-    tok = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
-    tok.normalizer = normalizers.NFC()
-    tok.save(str(d / "tokenizer_p1536.json"))
-    return str(d)
-
-
 def check(path, codec):
-    block = {"dictionary_sha256": "d" * 64, "encoder_sha256": "e" * 64, "dictionary_dir": stub_dictionary_dir(Path(path).parent)}
+    block = {"dictionary_sha256": "d" * 64, "encoder_sha256": "e" * 64}
     return rec.merge_parts([rec.check_part_native(Path(path), codec, block)])
 
 
