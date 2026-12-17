@@ -933,7 +933,7 @@ def test_composition_log(corpus, tmp_path):
 
 def test_repo_config_files_parse():
     configs = Path(ml.__file__).resolve().parents[2] / "configs" / "mixture"
-    for name in ("weights_equal.yaml", "weights_skewed.yaml"):
+    for name in ("weights_equal.yaml", "weights_skewed.yaml", "weights_stage1.yaml"):
         data = yaml.safe_load((configs / name).read_text())
         assert set(data["lanes"]) == {"code", "code-adjacent", "english", "math", "science"}
         (entry,) = data["always_on"]

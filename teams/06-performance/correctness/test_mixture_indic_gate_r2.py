@@ -106,6 +106,7 @@ def test_omitting_translated_pack_from_split_fails_closed(tmp_path):
 PRODUCTION_WEIGHTS = (
     "weights_equal.yaml",
     "weights_skewed.yaml",
+    "weights_stage1.yaml",
 )
 CONFIG_DIR = REPO / "teams/06-performance/configs/mixture"
 
