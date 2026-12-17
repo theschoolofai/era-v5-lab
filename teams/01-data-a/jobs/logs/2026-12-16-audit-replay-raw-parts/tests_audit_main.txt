@@ -1,0 +1,79 @@
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/tests/audit
+.............FFFFFFFF................................................... [ 24%]
+............................................................F........... [ 48%]
+........................................................................ [ 72%]
+........................................................................ [ 96%]
+........F                                                                [100%]
+=================================== FAILURES ===================================
+E   FileNotFoundError: <pytest tmp>/test_raw_parts_in_the_organize0/organized/train/en-dclm/part-00000.parquet
+<site-packages>/pyarrow/dataset.py:437: FileNotFoundError: <pytest tmp>/test_raw_parts_in_the_organize0/organized/train/en-dclm/part-00000.parquet
+E   FileNotFoundError: <pytest tmp>/test_a_renamed_raw_part_is_fou0/input/train/en-dclm/part-00000.parquet
+<site-packages>/pyarrow/dataset.py:437: FileNotFoundError: <pytest tmp>/test_a_renamed_raw_part_is_fou0/input/train/en-dclm/part-00000.parquet
+E   FileNotFoundError: <pytest tmp>/test_a_streamed_part_alone_in_0/stream/train/en-fineweb-edu/part-00000.parquet
+<site-packages>/pyarrow/dataset.py:437: FileNotFoundError: <pytest tmp>/test_a_streamed_part_alone_in_0/stream/train/en-fineweb-edu/part-00000.parquet
+E   Failed: DID NOT RAISE JobError
+----------------------------- Captured stdout call -----------------------------
+{"documents": 8, "pack": "en-dclm", "replay_ok": 8}
+{"documents": 4, "pack": "en-fineweb-edu", "replay_ok": 2}
+----------------------------- Captured stderr call -----------------------------
+ERROR: 2 document(s) did not replay as the job cleaned them: en-fineweb-edu train-en-fineweb-edu-0-one, en-fineweb-edu train-en-fineweb-edu-0-two
+teams/01-data-a/tests/audit/test_audit_replay.py:228: Failed: DID NOT RAISE JobError
+E   FileNotFoundError: <pytest tmp>/test_a_missing_raw_part_is_nam0/input/train/en-dclm/part-00001.parquet
+<site-packages>/pyarrow/dataset.py:437: FileNotFoundError: <pytest tmp>/test_a_missing_raw_part_is_nam0/input/train/en-dclm/part-00001.parquet
+E   Failed: DID NOT RAISE JobError
+----------------------------- Captured stdout call -----------------------------
+{"documents": 8, "pack": "en-dclm", "replay_ok": 8}
+{"documents": 4, "pack": "en-fineweb-edu", "replay_ok": 4}
+teams/01-data-a/tests/audit/test_audit_replay.py:250: Failed: DID NOT RAISE JobError
+E   Failed: DID NOT RAISE JobError
+----------------------------- Captured stdout call -----------------------------
+{"documents": 8, "pack": "en-dclm", "replay_ok": 8}
+{"documents": 4, "pack": "en-fineweb-edu", "replay_ok": 4}
+teams/01-data-a/tests/audit/test_audit_replay.py:250: Failed: DID NOT RAISE JobError
+E   Failed: DID NOT RAISE JobError
+----------------------------- Captured stdout call -----------------------------
+{"documents": 8, "pack": "en-dclm", "replay_ok": 8}
+{"documents": 4, "pack": "en-fineweb-edu", "replay_ok": 4}
+teams/01-data-a/tests/audit/test_audit_replay.py:250: Failed: DID NOT RAISE JobError
+E   AssertionError: assert {'cleaning_pi...p1536 or C3)'} == {'cleaning_pi...p1536 or C3)'}
+      
+      Extra items in the left set:
+      'created_by is a full git commit hash'
+      'no empty or placeholder values'
+      Use -v to get more diff
+----------------------------- Captured stdout call -----------------------------
+not_sharded heldout/pk-a/part-00000.parquet: heldout parts are not sharded with --split train
+written  train/pk-a/part-00000.parquet: 3 shard(s), 3 docs, 58 tokens, 2.7 s, 385.8 MiB peak
+written  train/pk-a/part-00001.parquet: 3 shard(s), 3 docs, 58 tokens, 2.3 s, 391.0 MiB peak
+{"written": 2, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 0, "shards": 6}
+----------------------------- Captured stderr call -----------------------------
+clean: {"rows": 9, "by_split": {"train": 6, "heldout": 3}}
+overlap: {"documents_all": 9, "parts": 3, "files_sha256": {"overlap_matches.csv": "2b26eaeb1d9e99b9d3e1de7db4a246b6842c4a78e6dce1bb8cb29c874a0ce2cf", "overlap_docs.parquet": "be9991be37bf1bb251782ba76a0ef8516e7bda59893b6e8c9ce4ede9ba7a9307"}}
+dedup: {"remove_list_rows": 0, "removed": 0, "heldout_removed": 0, "groups": 0}
+apply: {"rows": 9, "removed": 0, "kept": 9, "kept_by_split": {"train": 6, "heldout": 3}}
+f2: {"rows": 9, "kept": 9, "dropped_by_f2": 0, "errors": 0, "by_split": {"train": {"rows": 6, "kept": 6, "dropped_by_f2": 0, "errors": 0}, "heldout": {"rows": 3, "kept": 3, "dropped_by_f2": 0, "errors": 0}}}
+survivor_loss: {"total": 0, "with_survivor": 0, "without_survivor": 0, "with_several_survivors": 0, "lost": 0, "partly_hit": 0, "untouched": 0, "survivors_dropped_by_f2": 0}
+ledger: {"rows": 9, "rows_cleaned": 9, "kept": 9, "dropped_by_clean": 0, "removed_by_dedup": 0, "dropped_by_f2": 0, "f2_error": 0}
+pack   split    cleaned  -dedup  -f2  final
+pk-a   train          6       0    0      6
+pk-a   heldout        3       0    0      3
+total                 9       0    0      9
+teams/01-data-a/tests/audit/test_check_shard.py:484: AssertionError: assert {'cleaning_pi...p1536 or C3)'} == {'cleaning_pi...p1536 or C3)'}
+E   assert 2 == 3
+     +  where 2 = len(['@@', '@@'])
+     +    where ['@@', '@@'] = <function findall at 0x1026a99e0>('^@@', '--- \n+++ \n@@ -918,8 +918,11 @@\n \n HOMO = str.maketrans("аеорсухіјѕАВЕКМНОРСТХІЈЅ", "aeopcyxijsABEKMHOPCTXIJS")\n ...head = _strip_head(t[:end])\n     if head != t[:end]:\n         head = head.lstrip("\\n")\n     new = head + t[end:]\n', re.MULTILINE)
+     +      where <function findall at 0x1026a99e0> = re.findall
+     +      and   re.MULTILINE = re.M
+teams/01-data-a/tests/audit/test_medicine_replacement_check.py:104: assert 2 == 3
+=========================== short test summary info ============================
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_raw_parts_in_the_organized_pack_split_layout_are_found
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_renamed_raw_part_is_found_by_its_sha256
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_streamed_part_alone_in_the_input_root_is_found
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_raw_part_that_is_not_the_file_the_job_read_is_refused_before_anything_is_written
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_missing_raw_part_is_named_before_anything_is_written
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_part_without_a_readable_report_is_refused[missing]
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_part_without_a_readable_report_is_refused[not JSON]
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_part_without_a_readable_report_is_refused[no input_sha256]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_real_rollover_run_passes
+FAILED teams/01-data-a/tests/audit/test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet
+10 failed, 287 passed in 19.44s

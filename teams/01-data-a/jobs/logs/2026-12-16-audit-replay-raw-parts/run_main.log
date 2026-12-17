@@ -1,0 +1,109 @@
+$ python3 -I teams/01-data-a/audit/audit_replay.py --job out/audit-replay/clean --input-root out/audit-replay/input --out OUT/input1 
+{"documents": 55, "pack": "code-python", "replay_ok": 55}
+{"documents": 52, "pack": "en-dclm", "replay_ok": 52}
+{"documents": 57, "pack": "ind-bn-fw2", "replay_ok": 57}
+{"documents": 100, "pack": "math-finemath", "replay_ok": 100}
+real 2.49
+user 3.48
+sys 0.70
+exit 0
+
+$ python3 -I teams/01-data-a/audit/audit_replay.py --job out/audit-replay/clean --input-root out/audit-replay/input --out OUT/input2 
+{"documents": 55, "pack": "code-python", "replay_ok": 55}
+{"documents": 52, "pack": "en-dclm", "replay_ok": 52}
+{"documents": 57, "pack": "ind-bn-fw2", "replay_ok": 57}
+{"documents": 100, "pack": "math-finemath", "replay_ok": 100}
+real 2.16
+user 3.39
+sys 0.56
+exit 0
+
+$ python3 -I teams/01-data-a/audit/audit_replay.py --job out/audit-replay/clean --input-root out/audit-replay/organized --out OUT/organized 
+Traceback (most recent call last):
+  File "teams/01-data-a/audit/audit_replay.py", line 140, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "teams/01-data-a/audit/audit_replay.py", line 129, in main
+    docs = replay_pack(pack, found[pack], job_dir, args.input_root.resolve(), out, trace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "teams/01-data-a/audit/audit_replay.py", line 79, in replay_pack
+    raw, schema = read_rows(input_root / part, wanted)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "teams/01-data-a/audit/audit_replay.py", line 72, in read_rows
+    table = pq.read_table(path, filters=[('doc_id', 'in', sorted(ids))])
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<site-packages>/pyarrow/parquet/core.py", line 1858, in read_table
+    dataset = ParquetDataset(
+              ^^^^^^^^^^^^^^^
+  File "<site-packages>/pyarrow/parquet/core.py", line 1438, in __init__
+    self._dataset = ds.dataset(path_or_paths, filesystem=filesystem,
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<site-packages>/pyarrow/dataset.py", line 790, in dataset
+    return _filesystem_dataset(source, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<site-packages>/pyarrow/dataset.py", line 472, in _filesystem_dataset
+    fs, paths_or_selector = _ensure_single_source(source, filesystem)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<site-packages>/pyarrow/dataset.py", line 437, in _ensure_single_source
+    raise FileNotFoundError(path)
+FileNotFoundError: out/audit-replay/organized/train/code-python/part-00000.parquet
+real 0.69
+user 0.59
+sys 0.08
+exit 1
+
+$ python3 -I teams/01-data-a/audit/audit_replay.py --job out/audit-replay/clean --input-root out/audit-replay/alone --out OUT/alone --pack en-dclm
+Traceback (most recent call last):
+  File "teams/01-data-a/audit/audit_replay.py", line 140, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "teams/01-data-a/audit/audit_replay.py", line 129, in main
+    docs = replay_pack(pack, found[pack], job_dir, args.input_root.resolve(), out, trace)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "teams/01-data-a/audit/audit_replay.py", line 79, in replay_pack
+    raw, schema = read_rows(input_root / part, wanted)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "teams/01-data-a/audit/audit_replay.py", line 72, in read_rows
+    table = pq.read_table(path, filters=[('doc_id', 'in', sorted(ids))])
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<site-packages>/pyarrow/parquet/core.py", line 1858, in read_table
+    dataset = ParquetDataset(
+              ^^^^^^^^^^^^^^^
+  File "<site-packages>/pyarrow/parquet/core.py", line 1438, in __init__
+    self._dataset = ds.dataset(path_or_paths, filesystem=filesystem,
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<site-packages>/pyarrow/dataset.py", line 790, in dataset
+    return _filesystem_dataset(source, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<site-packages>/pyarrow/dataset.py", line 472, in _filesystem_dataset
+    fs, paths_or_selector = _ensure_single_source(source, filesystem)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<site-packages>/pyarrow/dataset.py", line 437, in _ensure_single_source
+    raise FileNotFoundError(path)
+FileNotFoundError: out/audit-replay/alone/heldout/en-dclm/part-00000.parquet
+real 0.95
+user 0.67
+sys 0.11
+exit 1
+
+$ python3 -I teams/01-data-a/audit/audit_replay.py --job out/audit-replay/clean --input-root out/audit-replay/swapped --out OUT/swapped 
+ERROR: f19aa41d88f03e94 is not in the raw part out/audit-replay/swapped/heldout/math-finemath/part-00000.parquet
+{"documents": 55, "pack": "code-python", "replay_ok": 55}
+{"documents": 52, "pack": "en-dclm", "replay_ok": 52}
+{"documents": 57, "pack": "ind-bn-fw2", "replay_ok": 57}
+real 2.34
+user 3.55
+sys 0.68
+exit 1
+
+$ python3 -I teams/01-data-a/audit/audit_replay.py --job out/audit-replay/clean --input-root out/audit-replay/edited --out OUT/edited 
+ERROR: 1 document(s) did not replay as the job cleaned them: math-finemath f19aa41d88f03e94
+{"documents": 55, "pack": "code-python", "replay_ok": 55}
+{"documents": 52, "pack": "en-dclm", "replay_ok": 52}
+{"documents": 57, "pack": "ind-bn-fw2", "replay_ok": 57}
+{"documents": 100, "pack": "math-finemath", "replay_ok": 99}
+real 1.96
+user 3.21
+sys 0.43
+exit 1
+
