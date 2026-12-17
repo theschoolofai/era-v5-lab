@@ -546,6 +546,13 @@ def validate(c, *, external_route_window=False):
             errors.append("mtp_mode set while mtp is off")
         elif mode == "shared_block" and not (number(m.get("mtp_weight")) and m["mtp_weight"] > 0):
             errors.append("mtp_mode shared_block needs mtp_weight > 0: the block shares the head, so it cannot be frozen")
+    if m.get("head_mode") == "kas_v2" and m.get("mtp") is True and mode is None:
+        # model.py builds the linear head when mtp_mode is absent: a dense nn.Linear(n_embd, vocab_size), 5.3B parameters
+        # at the dictionary's 1,287,967 ids and width 4096.
+        errors.append(
+            "model.mtp_mode must be named with head_mode kas_v2 and mtp on: linear or shared_block "
+            "(left out, the model builds a dense vocab_size x n_embd MTP head)"
+        )
     if m.get("embedding") not in KE2_EMBEDDING_NAMES:
         errors.append(
             "Arm embedding must be ke2, or the older name ke1: "
@@ -616,6 +623,9 @@ def validate(c, *, external_route_window=False):
             errors.append("tst needs an explicit tst_frac in (0, 1) (TSAI: 0.3)")
         if type(r.get("tst_bag")) is int and r["tst_bag"] >= 2 and m.get("block_size", 0) < 2 * r["tst_bag"]:
             errors.append("tst needs block_size of at least two bags")
+        if m.get("mtp") is True:
+            # train_week2.py's TST branch scores bags with the next-token loss only: MTP would drop out on those steps.
+            errors.append("run.tst (TST) with model.mtp is not supported: the TST steps drop the MTP loss; turn one off")
     elif r.get("tst_bag") is not None or r.get("tst_frac") is not None:
         errors.append("tst_bag or tst_frac set while tst is off would be ignored")
     hc, budget = r.get("head_chunk"), r.get("head_chunk_budget_mb")
@@ -713,4 +723,7 @@ def validate(c, *, external_route_window=False):
             errors.append("Invalid z-loss weight")
         elif r.get("tst"):
             errors.append("z-loss is not wired into the TST loss")
+        elif m.get("mtp") is True:
+            # train_week2.py raises on this after the step-0 start commit: z-loss covers the next-token head only.
+            errors.append("run.z_loss_weight is not wired into the MTP loss; turn one off")
     return errors

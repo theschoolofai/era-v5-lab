@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -60,16 +61,40 @@ def sh(cmd: list[str], **kw) -> str:
     return subprocess.run(cmd, check=True, capture_output=True, text=True, **kw).stdout
 
 
+def _cache_file(key: str) -> Path | None:
+    """G10_GH_CACHE names a folder of saved GitHub answers. Written on a machine where `gh` is logged in (fetch_gh_cache.py), read on a run node that has no GitHub login
+    (set G10_GH_OFFLINE=1 there: a missing answer is then an error, never a silent call)."""
+    folder = os.environ.get("G10_GH_CACHE")
+    if not folder:
+        return None
+    return Path(folder) / (re.sub(r"[^A-Za-z0-9._-]+", "_", key) + ".json")
+
+
+def _cached(key: str, fetch):
+    f = _cache_file(key)
+    if f is not None and f.is_file():
+        return json.loads(f.read_text(encoding="utf-8"))
+    if f is not None and os.environ.get("G10_GH_OFFLINE") == "1":
+        raise RuntimeError(f"offline: no saved GitHub answer for {key!r} in {f.parent} (run fetch_gh_cache.py where gh is logged in)")
+    value = fetch()
+    if f is not None:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(value), encoding="utf-8")
+    return value
+
+
 def gh_json(path: str) -> dict | list:
-    return json.loads(sh(["gh", "api", path]))
+    return _cached("api-" + path, lambda: json.loads(sh(["gh", "api", path])))
 
 
 def gh_graphql_issues(owner: str, name: str, number: int) -> list[dict]:
     q = """query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p){
       closingIssuesReferences(first:5){nodes{number title body url createdAt author{login}}}}}}"""
-    out = json.loads(sh(["gh", "api", "graphql", "-f", f"query={q}", "-F", f"o={owner}", "-F", f"n={name}",
-                         "-F", f"p={number}"]))
-    return out["data"]["repository"]["pullRequest"]["closingIssuesReferences"]["nodes"]
+
+    def fetch():
+        out = json.loads(sh(["gh", "api", "graphql", "-f", f"query={q}", "-F", f"o={owner}", "-F", f"n={name}", "-F", f"p={number}"]))
+        return out["data"]["repository"]["pullRequest"]["closingIssuesReferences"]["nodes"]
+    return _cached(f"issues-{owner}-{name}-{number}", fetch)
 
 
 def check_dates(pr: dict, issues: list[dict], cutoff: str = import_pool.CUTOFF) -> list[str]:
@@ -96,8 +121,18 @@ def python_for(year: int) -> str:
 
 
 def image_digest(ref: str) -> str:
-    out = sh(["docker", "buildx", "imagetools", "inspect", ref])
-    return re.search(r"^Digest:\s+(sha256:[0-9a-f]+)", out, re.M).group(1)
+    """The sha256 digest of an image tag. `docker buildx imagetools inspect` when the buildx plugin exists; without it (a plain Docker engine) the tag is pulled and the
+    digest is read from the image's RepoDigests, which holds the same index digest the registry lists."""
+    try:
+        out = sh(["docker", "buildx", "imagetools", "inspect", ref])
+        return re.search(r"^Digest:\s+(sha256:[0-9a-f]+)", out, re.M).group(1)
+    except (subprocess.CalledProcessError, AttributeError, OSError):
+        sh(["docker", "pull", "--quiet", ref])
+        out = sh(["docker", "image", "inspect", ref, "--format", "{{json .RepoDigests}}"])
+        digests = [d.split("@", 1)[1] for d in json.loads(out) if "@sha256:" in d]
+        if not digests:
+            raise RuntimeError(f"no registry digest for {ref}")
+        return digests[0]
 
 
 def dockerfile(base_image: str, repo: str, sha: str, install: str, lang: str = "python") -> str:

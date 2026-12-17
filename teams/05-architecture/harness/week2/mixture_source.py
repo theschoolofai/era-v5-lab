@@ -31,7 +31,7 @@ _TEAM8 = None
 def team8_composition():
     """Team 8's per-batch composition helpers (metrics_logger/composition.py), loaded from their file once: the trainer
     writes the keys their private panels 35 to 37 and the indic_share alarm read, with their definitions of the lanes and
-    of native Indic (a translated `ind-<lang>-sangraha-s` pack is not native)."""
+    of the Indic share (native plus the translated `ind-<lang>-sangraha-s` packs, as in Team 2's 8%)."""
     global _TEAM8
     if _TEAM8 is None:
         import importlib.util
@@ -159,9 +159,9 @@ class MixtureStream:
         """Team 8's composition keys for the batch next() returned last (teams/08-monitoring/docs/composition_w5.md,
         section 2), for the trainer's metrics row of that step:
 
-        - indic_share: native Indic tokens / all real tokens of the batch; lane_share_tokens and lane_share_bytes:
-          {lane: share}. From the loader's own composition(n) (tokens and target bytes per pack), each pack's lane from
-          the loader's pack tables, through Team 8's batch_composition, so the definitions are theirs.
+        - indic_share: native plus translated Indic tokens / all real tokens of the batch; lane_share_tokens and
+          lane_share_bytes: {lane: share}. From the loader's own composition(n) (tokens and target bytes per pack), each
+          pack's lane from the loader's pack tables, through Team 8's batch_composition, so the definitions are theirs.
         - data_tokens_seen: the real tokens the loader has placed in batches 0..n, from its plan (passes x supply). It
           is the loader's position in the data, restored with the loader's state, so a resumed run continues it with
           no state of its own. Batches skipped after a rollback (add_skip) are counted: the data moved past them.
@@ -174,7 +174,7 @@ class MixtureStream:
         if int(getattr(self.loader, "dp_world", 1)) != 1:
             return {}
         n, raw = self._last
-        line = self.loader.composition(n, batch=raw)
+        line = self.loader.composition(n, batch=raw, hashes=False)   # the keys read no batch hash (task 8, #2039)
         team8 = team8_composition()
         tables, nbytes = self.loader.tables, line.get("by_pack_bytes") or {}
         docs = [{"pack": p, "domain": tables[p].lane, "tokens": t, "bytes": nbytes.get(p, 0)}

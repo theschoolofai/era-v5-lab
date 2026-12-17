@@ -13,10 +13,11 @@ that domain) and checks each drawn document:
   source    (only with --clean <dir>) decode(ids) == normalizer(source text), the source row being the docs.parquet
             input_part / input_row in that folder's run_clean.py output.
 
-Before any document is read, each shard is checked against its manifest: tokenizer_sha256 is p1536, eos_token_id 130822,
-the .bin header (magic 20261025, version 2, token count), size 1,024 + 4 x token_count, payload sha256, index sha256, and
-the index (int64, starts at 0, rises, ends at token_count, doc_count + 1 entries). A shard that fails is reported and
-skipped.
+Before any document is read, each shard is checked against its manifest: tokenizer_sha256 is p1536, no dictionary_sha256
+or encoder_sha256 (a top-1M dictionary shard keeps p1536's tokenizer_sha256 and names its dictionary there), eos_token_id
+130822, the .bin header (magic 20261025, version 2, token count, and in slots 3-10 the tokenizer's sha256, or zeros in a
+shard written before R5), size 1,024 + 4 x token_count, payload sha256, index sha256, and the index (int64, starts at 0,
+rises, ends at token_count, doc_count + 1 entries). A shard that fails is reported and skipped.
 
 The report gives only IDs, counts, hashes and token positions: never document text. Needs numpy, pyarrow, tokenizers.
 """
@@ -85,14 +86,20 @@ def open_shard(manifest_path, tok_sha, check_sha):
             return None, f"{p.name} missing"
     if m.get("tokenizer_sha256") != tok_sha:
         return None, f"tokenizer_sha256 {m.get('tokenizer_sha256')} is not the tokenizer given"
+    if m.get("dictionary_sha256") or m.get("encoder_sha256"):
+        return None, (f"a dictionary shard (dictionary_sha256 {str(m.get('dictionary_sha256'))[:12]}...): its ids are the "
+                      "dictionary's, not the tokenizer given")
     if m.get("eos_token_id") != EOS_ID:
         return None, f"eos_token_id {m.get('eos_token_id')}"
     n = int(m["token_count"])
     if bin_p.stat().st_size != HEADER_BYTES + 4 * n or m.get("payload_bytes") != HEADER_BYTES + 4 * n:
         return None, "payload size does not match 1,024 + 4 x token_count"
-    header = np.fromfile(bin_p, dtype="<i4", count=3)
-    if header.tolist() != [MAGIC, VERSION, n]:
-        return None, f"header {header.tolist()}"
+    header = np.fromfile(bin_p, dtype="<i4", count=11)
+    if header[:3].tolist() != [MAGIC, VERSION, n]:
+        return None, f"header {header[:3].tolist()}"
+    pin = header[3:11].tobytes().hex()  # slots 3-10: the sha256 the ids were made with (R5); zeros before R5
+    if pin not in (tok_sha, "0" * 64):
+        return None, f"header slots 3-10 hold {pin[:12]}..., not the tokenizer's sha256 (or zeros, before R5)"
     if check_sha:
         if sha256(bin_p) != m["payload_sha256"]:
             return None, "payload sha256 does not match the manifest"
