@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import bisect
 import codecs
+import csv
 import hashlib
 import http.client
 import io
@@ -1276,6 +1277,47 @@ def nemotron_ptd_v2(row: dict) -> list[dict]:
     return out
 
 
+def wildguardmix_chat(row: dict) -> list[dict]:
+    """allenai/wildguardmix train: `prompt`, `response` (empty for the prompt-only rows), `adversarial`, and GPT-4 labels prompt_harm_label, response_harm_label,
+    response_refusal_label. A prompt with no response, and a response labelled harmful, are skipped: safety SFT teaches the refusal or the safe answer."""
+    prompt, reply = row.get("prompt"), row.get("response")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise Skip("empty prompt")
+    if not isinstance(reply, str) or not reply.strip():
+        raise Skip("no response (a prompt-only row)")
+    if row.get("response_harm_label") == "harmful":
+        raise Skip("response labelled harmful")
+    return [{"role": "user", "content": bracket_markers(prompt)}, {"role": "assistant", "content": bracket_markers(reply)}]
+
+
+def wildjailbreak_chat(row: dict) -> list[dict]:
+    """allenai/wildjailbreak train.tsv: `vanilla` (the plain request), `adversarial` (the jailbreak wording, empty for the vanilla rows), `completion` (a refusal for
+    harmful requests, a helpful answer for benign ones) and `data_type`. The prompt is the adversarial text when there is one."""
+    prompt = (row.get("adversarial") or "").strip() or (row.get("vanilla") or "").strip()
+    reply = row.get("completion")
+    if not prompt:
+        raise Skip("empty prompt")
+    if not isinstance(reply, str) or not reply.strip():
+        raise Skip("empty completion")
+    return [{"role": "user", "content": bracket_markers(prompt)}, {"role": "assistant", "content": bracket_markers(reply)}]
+
+
+def problem_answer(row: dict) -> list[dict]:
+    """SynthLabsAI/Big-Math-RL-Verified: `problem` and a closed-form `answer`, no worked solution (an RL set). The reply is the answer alone."""
+    q, a = row.get("problem"), row.get("answer")
+    if not isinstance(q, str) or not q.strip() or a is None or not str(a).strip():
+        raise Skip("empty problem or answer")
+    return [{"role": "user", "content": bracket_markers(q)}, {"role": "assistant", "content": bracket_markers(str(a))}]
+
+
+def aya_inputs_targets(row: dict) -> list[dict]:
+    """Cognitive-Lab/Aya_Tamil: `inputs` (the prompt) and `targets` (the completion), with `split` train or test; only the train rows are used."""
+    q, a = row.get("inputs"), row.get("targets")
+    if not isinstance(q, str) or not q.strip() or not isinstance(a, str) or not a.strip():
+        raise Skip("empty inputs or targets")
+    return [{"role": "user", "content": bracket_markers(q)}, {"role": "assistant", "content": bracket_markers(a)}]
+
+
 def legoflow_swe(row: dict) -> list[dict]:
     """Lego-X/LegoFlow-SWE trajectories: `messages` (with reasoning_content, tool_calls whose arguments are JSON strings, tool turns) and `tools`."""
     fixed = []
@@ -1538,6 +1580,10 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-chat-nemotron-ptd-v2-it": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_it-"), None, "Italian (38 files)"),
     "sft-chat-nemotron-ptd-v2-es": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_es-"), None, "Spanish (33 files)"),
     "sft-chat-nemotron-ptd-v2-fr": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_fr-"), None, "French (37 files)"),
+    "sft-safety-wildguardmix-train": (wildguardmix_chat, "", ("file", "train/wildguard_train.parquet"), None, "the train file (86,759 rows; the 48,783 prompt-only rows and the rows with a harmful response are skipped)"),
+    "sft-safety-wildjailbreak-train": (wildjailbreak_chat, "", ("file", "train/train.tsv"), None, "the train file (262K rows, tab-separated)"),
+    "sft-math-big-math-verified": (problem_answer, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (251,122 problems with a closed-form answer, no worked solution)"),
+    "sft-indic-aya-tamil-complete": (aya_inputs_targets, "id", ("file", "glob:complete_dataset/"), lambda row: row.get("split") == "train", "complete_dataset, 10 files (3.58M rows); train rows only"),
     "sft-chat-nemotron-if-v3": (nemotron_chat, "uuid", ("file", "data/instruction_following.jsonl"), None, "the instruction_following file; the chat file withholds its user prompts"),
     "sft-chat-tulu-3-sft-mixture": (messages_plain, "id", ("file", "glob:data/"), None, "all 6 shards"),
     "sft-code-swe-zero-12m": (messages_plain, "instance_id", ("file", "glob:data/"), swe_zero_12m_ok, "all 1,230 shards; submitted runs only"),
@@ -2164,6 +2210,10 @@ def _local_file_rows(file: Path, offset: int, n: int) -> Iterator[dict]:
                     yield row
                 taken += 1
         return
+    if file.suffix == ".tsv":
+        with open(file, "rb") as f:
+            yield from tsv_rows(iter(lambda: f.read(1 << 20), b""), offset, n)
+        return
     if file.suffix == ".json":  # one JSON array (xLAM, 96 MB): read whole
         BYTES_READ += file.stat().st_size
         yield from json.loads(file.read_text(encoding="utf-8"))[offset:offset + n]
@@ -2176,6 +2226,34 @@ def _local_file_rows(file: Path, offset: int, n: int) -> Iterator[dict]:
             if taken >= offset:
                 yield json.loads(line)  # the file was checked against the Hub sha256 when it was downloaded
             taken += 1
+
+
+def tsv_rows(chunks: Iterable[bytes], offset: int, n: int) -> Iterator[dict]:
+    """Rows `offset` to `offset + n` of a tab-separated file with a header line (WildJailbreak train.tsv), read as the bytes arrive. Fields may be quoted and may hold line
+    breaks, as pandas reads them. A field longer than the csv module's default limit is allowed. A download that ends mid-record is the caller's retry (OSError)."""
+    global BYTES_READ
+    csv.field_size_limit(1 << 27)
+    decode = codecs.getincrementaldecoder("utf-8")()
+
+    def lines():
+        global BYTES_READ
+        tail = ""
+        for chunk in chunks:
+            BYTES_READ += len(chunk)
+            tail += decode.decode(chunk)
+            parts = tail.split("\n")
+            tail = parts.pop()
+            for part in parts:
+                yield part + "\n"
+        tail += decode.decode(b"", final=True)
+        if tail:
+            yield tail
+
+    for taken, row in enumerate(csv.DictReader(lines(), delimiter="\t")):
+        if taken >= offset + n:
+            return
+        if taken >= offset:
+            yield row
 
 
 def json_array_rows(chunks: Iterable[bytes], offset: int, n: int, what: str = "file") -> Iterator[dict]:
@@ -2245,6 +2323,10 @@ def _one_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dic
     if path.endswith(".json"):  # one JSON array, not lines: streamed and closed after the last row that is needed
         with hub_urlopen(url, timeout=120) as r:
             yield from json_array_rows(iter(lambda: r.read(1 << 20), b""), offset, n, f"{dataset}/{path}")
+        return
+    if path.endswith(".tsv"):  # a tab-separated file with a header (WildJailbreak): streamed and closed after the last row that is needed
+        with hub_urlopen(url, timeout=120) as r:
+            yield from tsv_rows(iter(lambda: r.read(1 << 20), b""), offset, n)
         return
     if path.endswith(".parquet"):
         import pyarrow.parquet as pq
