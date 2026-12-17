@@ -18,6 +18,8 @@ The Hugging Face folder made from the checkpoint (Granite MoE Shared), the same 
 | `tokenizer_config.json` | 238 | `55fa5e3e34e26e7f5908b86d454859926aa2d10d1a3599b6a013eafc60384c9f` |
 | `tokenizer.json` | 5,999,411 | `e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b` (the frozen p1536 tokenizer) |
 
+`hf_export` must not already exist: choose a new output folder or remove the old export before rerunning.
+
 ```bash
 # RUN = the dryrun2-1234 run folder: checkpoint.pt (sha256 03378a4e11c21182e474cae5332f744dd6b7acf7ba2615f1f8e4ce8c455f93ac) and manifest.json (b9a9baa4b648add6bfdb1b294e52004abd2dd5f3fae8bd3247b66df9cd964124)
 python teams/12-quantization/scripts/export_hf.py --checkpoint RUN --out hf_export --tokenizer teams/03-tokenizer/release/tokenizer.json \
