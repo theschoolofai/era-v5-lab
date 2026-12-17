@@ -229,3 +229,48 @@ def test_statement_check_flags_example_only_statements():
     assert not sc.has_description("Sum\n\nExample\n\nInput\n\n1 2\n\nOutput\n\n3")      # a title is not a description
     assert not sc.has_description("input\n1 2\noutput\n3")
     assert sc.has_description("x" * 40) and not sc.has_description("x" * 39)
+
+
+def test_easy_rung_batch_matches_single_run_with_fresh_globals_and_sys_exit():
+    code = (
+        "import sys\n"
+        "acc = globals().get('acc', 0) + int(input().strip())\n"
+        "print(acc)\n"
+        "sys.exit(0)\n"
+    )
+    stdins = ["3\n", "7\n", "11\n"]
+    expected = [easy_rung.run_solution(code, s) for s in stdins]
+    assert easy_rung.run_solution_batch(code, stdins) == expected == ["3\n", "7\n", "11\n"]
+
+
+def test_easy_rung_batch_fallback_preserves_runtime_error_and_cleans_tempfile():
+    bad_code = "x = int(input())\nif x == 2:\n    raise ValueError('boom')\nprint(x)\n"
+    with pytest.raises(RuntimeError, match=r"(?s)reference solution failed:.*boom"):
+        easy_rung.run_solution_batch(bad_code, ["1\n", "2\n"])
+
+
+def test_easy_rung_main_uses_single_subprocess_and_matches_generate_byte_for_byte(tmp_path, monkeypatch):
+    import yaml
+
+    tpls = [FIXTURE, {**FIXTURE, "id": "fixture-2"}]
+    tpl_path = tmp_path / "tpls.yaml"
+    tpl_path.write_text(yaml.safe_dump(tpls), encoding="utf-8")
+    out_path = tmp_path / "easy.jsonl"
+
+    rng = random.Random(42)
+    expected_tasks = [t for tpl in tpls for t in easy_rung.generate(tpl, 3, rng)]
+    expected_bytes = "".join(json.dumps(t) + "\n" for t in expected_tasks).encode("utf-8")
+
+    real_run = easy_rung.subprocess.run
+    spawn_count = 0
+
+    def counting_run(*args, **kwargs):
+        nonlocal spawn_count
+        spawn_count += 1
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(easy_rung.subprocess, "run", counting_run)
+    rc = easy_rung.main(["--templates", str(tpl_path), "--per-template", "3", "--seed", "42", "--out", str(out_path)])
+    assert rc == 0
+    assert spawn_count == 1
+    assert out_path.read_bytes() == expected_bytes

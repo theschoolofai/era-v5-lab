@@ -16,19 +16,33 @@ cc = importlib.util.module_from_spec(_spec)
 sys.modules["t03_corpus_checks"] = cc
 _spec.loader.exec_module(cc)
 ec = cc.ec
+P1536 = ec.sha_file(ec.RELEASE / "tokenizer.json")
+DICTIONARY = "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"  # the top-1M dictionary's dictionary_sha256
+ENCODER = "f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44"     # its encoder_sha256
 
 
-def write_shard(folder, docs, eos=ec.EOS):
-    """docs: lists of ids; each gets one eos appended, as Data A's writer does."""
+def write_shard(folder, docs, eos=ec.EOS, pin=None, **extra):
+    """docs: lists of ids; each gets one eos appended, as Data A's writer does. pin: the sha256 in header words 3-10
+    (zeros when None, as before R5); extra: more manifest fields."""
     (folder / "shards").mkdir(parents=True)
     flat = [i for d in docs for i in d + [eos]]
     head = np.zeros(cc.HEADER, dtype=np.uint32)
     head[:3] = (cc.MAGIC, 2, len(flat))
+    if pin:
+        head[3:11] = np.frombuffer(bytes.fromhex(pin), dtype="<u4")      # Data A's R5 slots (shard_format_v1.md)
     np.concatenate([head, np.array(flat, dtype=np.uint32)]).tofile(folder / "shards" / "t-000000.bin")
     np.save(folder / "shards" / "t-000000.idx.npy", np.cumsum([0] + [len(d) + 1 for d in docs]).astype(np.int64))
     (folder / "shards" / "t-000000.json").write_text(json.dumps({
         "shard_id": "t-000000", "payload_uri": "t-000000.bin", "index_uri": "t-000000.idx.npy", "doc_count": len(docs),
-        "token_count": len(flat), "tokenizer_sha256": ec.sha_file(ec.RELEASE / "tokenizer.json")}))
+        "token_count": len(flat), "tokenizer_sha256": P1536, **extra}))
+
+
+def write_dictionary_shard(folder):
+    """A shard as Data A's shard_writer.py --dictionary writes one: tokenizer_sha256 stays p1536's (the file inside the
+    dictionary package), the dictionary is named in dictionary_sha256 / encoder_sha256 and in header words 3-10, and the
+    ids run past p1536's 131,072."""
+    write_shard(folder, [[100, 131_075, 900_000], [1_287_966, 7]], pin=DICTIONARY, dictionary_sha256=DICTIONARY,
+                encoder_sha256=ENCODER)
 
 
 @pytest.fixture(scope="module")
@@ -77,3 +91,22 @@ def test_a_shard_without_the_header_is_refused(tmp_path, enc):
     b.write_bytes(b.read_bytes()[cc.HEADER * 4:])                         # ids only, as the sample-1pct README describes
     with pytest.raises(SystemExit, match="not a p1536 brahmic_u32_v2 shard"):
         list(cc.shard_docs(tmp_path))
+
+
+def test_a_dictionary_shard_is_refused(tmp_path):
+    write_dictionary_shard(tmp_path)
+    with pytest.raises(SystemExit, match=r"not a p1536 brahmic_u32_v2 shard of this tokenizer \(a dictionary shard"):
+        list(cc.shard_docs(tmp_path))
+
+
+def test_a_header_pinned_to_another_sha256_is_refused(tmp_path, enc):
+    write_shard(tmp_path, ordinary(enc), pin=DICTIONARY)                  # the manifest says p1536, the header does not
+    with pytest.raises(SystemExit, match="header words 3-10 hold 12940ddad79d"):
+        list(cc.shard_docs(tmp_path))
+
+
+def test_a_shard_pinned_to_this_tokenizer_passes(tmp_path, enc):
+    write_shard(tmp_path, ordinary(enc), pin=P1536)                       # written after R5; zeros (before R5) pass above
+    res, info = cc.run(argparse.Namespace(sample_1pct=tmp_path, heldout=None))
+    assert info["sample_1pct"]["docs"] == len(ec.FIXTURE) - 1
+    assert all(ok for ok, _ in res.values()), res

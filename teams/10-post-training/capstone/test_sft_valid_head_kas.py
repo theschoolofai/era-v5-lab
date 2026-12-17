@@ -9,7 +9,11 @@ import pytest
 
 torch = pytest.importorskip("torch")
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "05-architecture" / "harness"))
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+_H5 = str(HERE.parents[1] / "05-architecture" / "harness")
+if _H5 not in sys.path:
+    sys.path.append(_H5)  # after rl-loop: Team 5's harness has its own train.py
 try:
     import numpy as np
     from week2.kas_v2 import FIXTURE, KASCodec, KASHead
@@ -71,3 +75,14 @@ def test_the_wrapper_cuts_the_padded_columns_and_matches_a_manual_masked_loss():
     logits = head(h)[..., :valid]
     manual, _ = bench.masked_nll_sum(logits[None], y[None])
     assert torch.allclose(loss(head, valid, 3, vocab, h, y)[0], manual.detach(), rtol=1e-5)
+
+
+def test_harness_path_does_not_shadow_rl_loop_train():
+    rl_loop = str((HERE.parent / "rl-loop").resolve())
+    h5 = str((HERE.parents[1] / "05-architecture" / "harness").resolve())
+    resolved = [str(Path(p).resolve()) for p in sys.path if p]
+    assert rl_loop in resolved and h5 in resolved
+    assert resolved.index(rl_loop) < resolved.index(h5)
+    import train  # noqa: PLC0415
+    assert Path(train.__file__).resolve().parent == Path(rl_loop)
+    assert hasattr(train, "initializer_parent")
