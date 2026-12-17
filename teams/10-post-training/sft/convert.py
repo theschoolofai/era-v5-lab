@@ -1318,6 +1318,14 @@ def problem_answer(row: dict) -> list[dict]:
     return [{"role": "user", "content": bracket_markers(q)}, {"role": "assistant", "content": bracket_markers(str(a))}]
 
 
+def problem_solution(row: dict) -> list[dict]:
+    """EleutherAI/hendrycks_math: `problem` and a worked `solution` that ends in a boxed answer. Train files only; the test files are held out."""
+    q, a = row.get("problem"), row.get("solution")
+    if not isinstance(q, str) or not q.strip() or not isinstance(a, str) or not a.strip():
+        raise Skip("empty problem or solution")
+    return [{"role": "user", "content": bracket_markers(q)}, {"role": "assistant", "content": bracket_markers(a)}]
+
+
 def aya_inputs_targets(row: dict) -> list[dict]:
     """Cognitive-Lab/Aya_Tamil: `inputs` (the prompt) and `targets` (the completion), with `split` train or test; only the train rows are used."""
     q, a = row.get("inputs"), row.get("targets")
@@ -1593,6 +1601,7 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-safety-wildguardmix-train": (wildguardmix_chat, "", ("file", "train/wildguard_train.parquet"), None, "the train file (86,759 rows; the 48,783 prompt-only rows and the rows with a harmful response are skipped)"),
     "sft-safety-wildjailbreak-train": (wildjailbreak_chat, "", ("file", "train/train.tsv"), None, "the train file (262K rows, tab-separated)"),
     "sft-math-big-math-verified": (problem_answer, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (251,122 problems with a closed-form answer, no worked solution)"),
+    "sft-math-hendrycks-math-train": (problem_solution, "", ("file", "algebra/train-00000-of-00001.parquet|counting_and_probability/train-00000-of-00001.parquet|geometry/train-00000-of-00001.parquet|intermediate_algebra/train-00000-of-00001.parquet|number_theory/train-00000-of-00001.parquet|prealgebra/train-00000-of-00001.parquet|precalculus/train-00000-of-00001.parquet"), None, "the 7 train files (7,500 problems); the 7 test files are not read"),
     "sft-indic-aya-tamil-complete": (aya_inputs_targets, "id", ("file", "glob:complete_dataset/"), lambda row: row.get("split") == "train", "complete_dataset, 10 files (3.58M rows); train rows only"),
     "sft-chat-nemotron-if-v3": (nemotron_chat, "uuid", ("file", "data/instruction_following.jsonl"), None, "the instruction_following file; the chat file withholds its user prompts"),
     "sft-chat-tulu-3-sft-mixture": (messages_plain, "id", ("file", "glob:data/"), None, "all 6 shards"),

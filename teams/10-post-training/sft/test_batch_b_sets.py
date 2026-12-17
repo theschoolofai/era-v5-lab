@@ -442,3 +442,13 @@ def test_big_math_and_aya_tamil_pairs_and_the_four_gated_sets_have_allowed_rows(
     assert keep({"split": "train"}) and not keep({"split": "test"})
     for sid in ("sft-safety-wildguardmix-train", "sft-safety-wildjailbreak-train", "sft-math-big-math-verified", "sft-indic-aya-tamil-complete"):
         convert.check_allowed(convert.licence_row(sid))
+
+
+def test_hendrycks_math_train_only_pair_and_allowed_row():
+    out = convert.problem_solution({"problem": "1+1?", "solution": "It is $\\boxed{2}$."})
+    assert out[1]["content"] == "It is $\\boxed{2}$."
+    with pytest.raises(convert.Skip):
+        convert.problem_solution({"problem": "1+1?", "solution": ""})
+    src = convert.ADAPTERS["sft-math-hendrycks-math-train"][2][1]
+    assert "train" in src and "test" not in src
+    convert.check_allowed(convert.licence_row("sft-math-hendrycks-math-train"))
