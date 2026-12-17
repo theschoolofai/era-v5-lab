@@ -1001,6 +1001,33 @@ def canonical_lists(catalog):
     return sorted(catalog.glob("source_list_v1_files*.csv")) if catalog.is_dir() else [catalog]
 
 
+FOOTER_WORKERS = int(os.environ.get("FOOTER_WORKERS", "16"))
+
+
+def _prefetch_plans(lists, packs, split_bytes, footers, plans):
+    """Read the footers of every file that will need a sub-part plan, FOOTER_WORKERS at a time, and save the disk cache every 500 files, so a long listing is neither serial
+    (one network round trip after another: hours for a pack of thousands of files) nor lost when the process stops. The plan of a file is the same however it is read; the
+    sequential pass below then finds every plan in `plans`."""
+    if not split_bytes or FOOTER_WORKERS < 2:
+        return
+    todo = []
+    for f in lists:
+        with open(f, encoding="utf-8") as fh:
+            todo += [r for r in csv.DictReader(fh) if (not packs or r["pack_id"] in packs) and r["path"].endswith(".parquet") and int(r["bytes"]) > split_bytes]
+    done = [0]
+    lock = threading.Lock()
+
+    def one(r):
+        _split_plan(r, split_bytes, footers, plans)
+        with lock:
+            done[0] += 1
+            if done[0] % 500 == 0:
+                _flush_disk_plans()
+    if len(todo) > 1:
+        with ThreadPoolExecutor(FOOTER_WORKERS) as ex:
+            list(ex.map(one, todo))
+
+
 def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, piece_bytes=0, lists=None):
     """(position in the pack, parts in the pack) of every part of every sibling source_list_v1_files*.csv, in file-name order
     and then row order: a pack that spans several lists (en-dclm over five) is numbered once, not from 0 in each list. With
@@ -1009,7 +1036,9 @@ def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, 
     footers = footers or parquet_row_groups
     plans = _plan_cache(footers) if plans is None else plans
     order, sizes = {}, {}
-    for f in (sorted(lists) if lists is not None else sorted({*Path(csv_path).parent.glob("source_list_v1_files*.csv"), Path(csv_path)})):
+    all_lists = sorted(lists) if lists is not None else sorted({*Path(csv_path).parent.glob("source_list_v1_files*.csv"), Path(csv_path)})
+    _prefetch_plans(all_lists, packs, split_bytes, footers, plans)
+    for f in all_lists:
         with open(f, encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
                 pack, name = r["pack_id"], f"{r['pack_id']}--{r['path'].replace('/', '__')}"
