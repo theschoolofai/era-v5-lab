@@ -181,10 +181,27 @@ def test_naming_another_value_of_the_tool_result_scores_zero():
     ("It is either 1,180.00 or 1,250.00.", 0, OTHER),
     ("Order A-1042: 3 items, subtotal 1,180.00, shipping 70.00, total 1,250.00 INR.", 0, OTHER),
     ("You will pay 1,205.00.", 0, "a required value is missing or changed"),
-], ids=["the-total-only", "either-a-or-b", "every-field", "a-wrong-value-only"])
+    ("The total is 1,250.00 INR.", 1, "correct"),
+], ids=["the-total-only", "either-a-or-b", "every-field", "a-wrong-value-only", "a-printed-label-word"])
 def test_a_hedge_that_names_a_sibling_value_scores_zero(reply, reward, reason):
     r = score("order_total_field", reply)
     assert (r["reward"], r["reason"]) == (reward, reason), r
+
+
+# Team 10's review of #2236: a word the tool printed with no digit is a label more often than an answer.
+@parametrize("name, reply", [
+    ("order_total_field", "The total is 1,250.00 INR."),
+    ("event_id_case", "Booked and confirmed. The event ID is evt_7Hq2Lx."),
+    ("parcel_city_joiner", "The parcel is out for delivery in \u0915\u0930\u094d\u200d\u0939\u093e\u0921."),
+], ids=["INR", "confirmed", "out-for-delivery"])
+def test_a_printed_word_with_no_digit_may_be_used(name, reply):
+    r = score(name, reply)
+    assert (r["reward"], r["reason"]) == (1, "correct"), r
+
+
+def test_a_hedge_between_printed_numbers_still_scores_zero():
+    assert score("weather_decimal", "It feels like 34.2 but it is 31.6.")["reason"] == OTHER
+    assert score("order_total_field", "Either 1,180.00 or 1,250.00.")["reason"] == OTHER
 
 
 def test_a_value_the_question_names_may_be_repeated():

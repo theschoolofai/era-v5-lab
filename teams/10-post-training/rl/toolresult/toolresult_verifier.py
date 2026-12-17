@@ -32,11 +32,14 @@ A whole value is not part of a longer word or number: `31.6` is found in "It is 
 or "-31.6", and `31` is not found inside "31.6".
 
 `required` values are copied from the tool result. `wrong` values are altered copies (rounded, retyped, a joiner
-dropped, a unit changed) that never appear in the tool result. `others` holds every other value the tool printed
-(others_for()), so a reply that names one scores 0: "it is either 1,180.00 or 1,250.00" and a copy of the whole tool
-result are hedges (#2154). A value that is part of a required value, or that the system or user text already names,
-is not in `others`: repeating the question is not a hedge. What a tool printed (printed_values()): in a JSON result,
-every string and number as the tool wrote it (not keys, true, false or null); in any other text, every whole number.
+dropped, a unit changed) that never appear in the tool result. `others` holds every other value with a digit that the
+tool printed (others_for()), so a reply that names one scores 0: "it is either 1,180.00 or 1,250.00" and a copy of
+the whole tool result are hedges (#2154). A value that is part of a required value, or that the system or user text
+already names, is not in `others`: repeating the question is not a hedge. A printed word with no digit ("INR",
+"confirmed", "out for delivery") is not in `others` either: it is a label more often than an answer, and a correct
+reply may use it. So a hedge between two printed words with no digit is not caught. What a tool printed
+(printed_values()): in a JSON result, every string and number as the tool wrote it (not keys, true, false or null);
+in any other text, every whole number.
 
 A reply cut off by the length limit is scored on what it holds: cut inside a value, the think span or a tool call, it
 scores 0. The RL reward view drops `<|im_end|>` (rl-loop/team5_adapter.py, keep_stop=False), so a finished reply and
@@ -207,8 +210,8 @@ def printed_values(text: str) -> list[str]:
 
 
 def others_for(messages: list, required) -> list[str]:
-    """hidden/expected.json `others`: every value a tool turn printed that is not a required value, not part of one
-    and does not hold one, and is not named in the system or user text."""
+    """hidden/expected.json `others`: every value with a digit that a tool turn printed, that is not a required value,
+    not part of one and does not hold one, and is not named in the system or user text."""
     req = [normalise(r) for r in required]
     asked = [normalise(m.get("content", "")) for m in messages if m.get("role") in ("system", "user")]
     out: list[str] = []
@@ -216,6 +219,8 @@ def others_for(messages: list, required) -> list[str]:
         if m.get("role") != "tool":
             continue
         for value in printed_values(m.get("content", "")):
+            if not any(c.isdigit() for c in value):
+                continue   # a word such as INR or confirmed is a label more often than an answer
             if value in out or any(value == r or found(value, r) or found(r, value) for r in req):
                 continue
             if not any(found(value, a) for a in asked):
