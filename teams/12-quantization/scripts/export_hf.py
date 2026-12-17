@@ -231,16 +231,34 @@ def fill_rows(n: int, width: int, dtype, rows_of, chunk: int = 8192):
 
 
 def fold_kas_input(state: dict, width: int, chunk: int = 8192, dtype=None):
-    """KAS input: byte codes (2,048) times the projection, for every id, by running the harness' KASInput in float64."""
+    """Fold the fixed KAS V2 input in float64, reusing one byte-position lookup per export."""
     import torch
+    from torch.nn import functional as F
     sys.path.insert(0, str(HARNESS))
-    from week2.kas_v2 import KASInput
+    from week2.kas_v2 import checked_rows
     codec = kas_codec(state)
-    rows, lengths = state['embedding.rows'], state['embedding.lengths']
-    inp = KASInput(rows, lengths, width, codec).double()
-    inp.projection.weight.data.copy_(state['embedding.projection.weight'].double())
+    rows, lengths = checked_rows(state['embedding.rows'], state['embedding.lengths'])
+    weight = state['embedding.projection.weight']
+    if weight.shape != (width, 2048):
+        raise ValueError(f'Expected KAS input projection {(width, 2048)}, got {tuple(weight.shape)}')
+
     with torch.no_grad():
-        return fill_rows(len(rows), width, dtype or torch.float32, lambda i, j: inp(torch.arange(i, j)), chunk)
+        # Match week2.kas_v2.KASInput.forward, including reduction order. Only the
+        # checkpoint-dependent projection is shared across vocabulary chunks.
+        rotated = torch.einsum('pk,dck->pcd', codec.Phi, weight.double().reshape(width, 64, 32))
+        lookup = torch.einsum('bc,pcd->pbd', codec.G, rotated).reshape(8192, width).contiguous()
+        del rotated
+        pos = torch.arange(rows.shape[1])[None, :]
+
+        def rows_of(i, j):
+            lens = lengths[i:j]
+            indices = (pos * 256 + rows[i:j].long())[pos < lens[:, None]]
+            offsets = F.pad(lens.cumsum(0), (1, 0))
+            scales = lens.double().rsqrt().repeat_interleave(lens)
+            return F.embedding_bag(indices, lookup, offsets, mode='sum', per_sample_weights=scales,
+                                   include_last_offset=True)
+
+        return fill_rows(len(rows), width, dtype or torch.float32, rows_of, chunk)
 
 
 def fold_kas_head(state: dict, chunk: int = 8192, dtype=None):
