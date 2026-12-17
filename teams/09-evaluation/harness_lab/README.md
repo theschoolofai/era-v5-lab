@@ -56,6 +56,10 @@ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <remote_root>/<
   `verify_bpb_scorer.py`, #1563). Final-dictionary checkpoints are not scored until they encode with the production
   encoder. Tests: `tests/test_scorers_plain_folder.py` (32, CPU, about 2 min), `tests/test_table_args.py`; log
   `../val_bpb/logs/scorers_plain_folder_cpu.log`.
+- **Start token of the Gate A check:** `verify_bpb_scorer.py` starts each held-out document with
+  `batch_source.start_token` from the run's `manifest.json` (a `--mixture-config` run, #1865), or with
+  `<|begin_of_text|>` when the run records none. The result JSON says which (`independent.start_token`,
+  `start_token_from`).
 - **The run's manifest.json:** checked before the export.
   - With `--team5-run`, it is the folder's own `manifest.json`. The model map from `--model-config` must equal its
     `config.model`.

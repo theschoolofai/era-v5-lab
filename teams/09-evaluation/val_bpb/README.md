@@ -13,7 +13,9 @@ metric_v1 (#971), as the Team 9 lead set it for task 2 in G9 on 28 Nov:
   token windows of `block_size` tokens (`bpb@tokwin`). Document start and end, `--rule`: **production** (the default,
   TSAI 3 Dec): one EOS starts each document and the final EOS is scored with 0 bytes; **lab** (as first written, and
   the trainer's held-out log): BOS starts each document and the EOS is not scored. The reference check uses the lab
-  rule. On `heldout_v1` at step 1,221 the production rule reads +0.0263 higher (`results/2026-12-04_rules_step1221/`).
+  rule, and stops on a run whose `manifest.json` records another start token (a `--mixture-config` run, #1865): use
+  `harness_lab/verify_bpb_scorer.py` there. On `heldout_v1` at step 1,221 the production rule reads +0.0263 higher
+  (`results/2026-12-04_rules_step1221/`).
 - **Bytes** = the UTF-8 bytes of the text as stored, before the tokenizer's normalizer. In Team 1's B4 shards that is
   `n_raw_bytes`, not `n_bytes`.
 - **Pack score** = pooled bits ÷ pooled bytes. **Lane score** = pooled over the lane's packs (main), with the
@@ -49,7 +51,8 @@ From the repo root:
 ```bash
 S=teams/09-evaluation/val_bpb
 # --rule production is the default (TSAI, 3 Dec). Every result in results/ before 2026-12-04 (and #1296's T2) used
-# the lab rule: add --rule lab to reproduce one. The reference check (--reference-metrics) always uses the lab rule.
+# the lab rule: add --rule lab to reproduce one. The reference check (--reference-metrics) uses the lab rule, and
+# stops on a run that records another start token (#1865).
 # held-out parts of the 38 sample packs: check, score, and measure the NFC effect
 python $S/verify_heldout.py heldout_v0 --manifest teams/01-data-a/jobs/2026-11-02-tokenizer-sample-v0-clean/tokenizer_sample_v0_manifest.json
 python $S/val_bpb.py --packs heldout_v0 --model-config manifest.json --tokenizer tokenizer.json \
