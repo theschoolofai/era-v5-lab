@@ -45,10 +45,13 @@ def greedy(model, stops, k=2):
 def free(model):
     """The free-running greedy completion (no stop id): the tokens every stop rule below cuts."""
     seq, cmask, reasons = greedy(model, [])
-    assert bool(cmask.all()) and reasons == ["length", "length"]
+    precondition = "fixture precondition of the stand-in model, not a stop-rule failure: "
+    assert bool(cmask.all()) and reasons == ["length", "length"], precondition + "a run with no stop id must end as 'length'"
     comp = seq[0, len(PROMPT):].tolist()
-    assert (seq[1, len(PROMPT):] == seq[0, len(PROMPT):]).all() and len(set(comp)) == MAX_NEW        # all different: each id has one first position
-    assert PAD not in comp and not set(comp) & set(PROMPT)                                             # pad and prompt ids are no stop candidates
+    assert (seq[1, len(PROMPT):] == seq[0, len(PROMPT):]).all(), precondition + "greedy rows of one prompt must be identical"
+    assert len(set(comp)) == MAX_NEW, (precondition + f"the free greedy completion must hold {MAX_NEW} different ids, so that each id has one first "
+                                       "position to stop at; the stand-in's weights, seed or length changed")
+    assert PAD not in comp and not set(comp) & set(PROMPT), precondition + "the pad id and the prompt ids must not occur in the completion"
     return comp
 
 
