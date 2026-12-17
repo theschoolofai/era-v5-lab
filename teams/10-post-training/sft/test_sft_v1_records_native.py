@@ -194,3 +194,57 @@ def test_real_encoder_run(tmp_path, monkeypatch):
     assert frec["route"] == "native" and frec["checks"]["checks_ok"] and frec["deterministic_rerun"] is True
     chk = run("check", "--jsonl", str(jsonl), *pin)
     assert chk.returncode == 0, chk.stderr[-400:]
+
+
+def test_the_joiner_counter_sees_a_dropped_zwnj_as_well_as_a_dropped_zwj():
+    """Lab rule 2 names both joiners; the real Replace test below folds only ZWJ, so ZWNJ is pinned here (Team 10 review of #2221)."""
+    assert rec._joiners_dropped("a\u200cb", "ab") and rec._joiners_dropped("a\u200db", "ab")
+    assert rec._joiners_dropped("a\u200c\u200cb", "a\u200cb")                     # one of two dropped still counts
+    assert not rec._joiners_dropped("a\u200cb", "a\u200cb") and not rec._joiners_dropped("ab", "ab")
+
+
+def test_a_real_replace_rule_is_info_and_a_dropped_joiner_is_counted_apart(tmp_path, monkeypatch):
+    """Review of #2142: the native check compares the decode with the dictionary's own normaliser. Here the normaliser is the real p1536
+    one (Team 3's release tokenizer.json: NFC plus Replace rules, e.g. Malayalam na + virama + ZWJ -> chillu nn). The stub encoder applies
+    it before encoding, as the real encoder does, so the ids decode to the folded text: that row is info, not a failure, and the folded
+    ZWJ shows in its own counter. A decode that no normaliser explains still fails."""
+    from tokenizers import Tokenizer
+    real = HERE.parents[1] / "03-tokenizer" / "release" / "tokenizer.json"
+    norm = Tokenizer.from_file(str(real)).normalizer
+    if not hasattr(norm, "normalize_str"):
+        pytest.skip("this tokenizers release has no normalize_str (tokenizers>=1.0)")
+    zwj_word = "അവന്\u200d"                       # avan written with na + virama + ZWJ
+    assert norm.normalize_str(zwj_word) == "അവൻ"         # the Replace rule folds it to the atomic chillu
+    chars: dict[str, int] = {}
+    inv: dict[int, str] = {}
+
+    def enc(texts):
+        out = []
+        for t in texts:
+            ids = []
+            for c in norm.normalize_str(t):
+                if c not in chars:
+                    chars[c] = len(chars) + 1
+                    inv[chars[c]] = c
+                ids.append(chars[c])
+            out.append(np.array(ids, dtype=np.uint32))
+        return out
+    codec = g10._native().NativeCodec.from_encoder(enc, MK, provenance={"dictionary_sha256": "d" * 64, "encoder_sha256": "e" * 64},
+                                                   vocab_size=2048, decode_rows=lambda ids: "".join(inv[int(i)] for i in ids).encode("utf-8"))
+    d = tmp_path / "dict"
+    d.mkdir()
+    (d / "tokenizer_p1536.json").write_bytes(real.read_bytes())
+    block = {"dictionary_sha256": "d" * 64, "encoder_sha256": "e" * 64, "dictionary_dir": str(d)}
+    adapter, *tail = g10.ADAPTERS[SET]
+    monkeypatch.setitem(g10.ADAPTERS, SET, (lambda row: [{"role": "user", "content": "Say it."},
+                                                         {"role": "assistant", "content": f"{zwj_word} {row['commit']}"}], *tail))
+    write_part(tmp_path / "p.jsonl", 2, codec)
+    rows = [json.loads(x) for x in (tmp_path / "p.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert all("\u200d" in r["text"] for r in rows)                      # rule 2: the record text keeps its ZWJ
+    res = rec.merge_parts([rec.check_part_native(tmp_path / "p.jsonl", codec, block)])
+    assert res["checks_ok"], res["checks_failed"]
+    assert res["info"] == {"decode_equals_normalised_text_only": 2, rec.JOINER_DROP_INFO: 2}
+    # a row whose ids decode to text the normaliser does not produce is still a failure
+    chars["ൻ"], inv[chars["ൻ"]] = chars["ൻ"], "ൺ"
+    bad = rec.merge_parts([rec.check_part_native(tmp_path / "p.jsonl", codec, block)])
+    assert not bad["checks_ok"] and "decode_differs_from_text" in bad["checks_failed"]

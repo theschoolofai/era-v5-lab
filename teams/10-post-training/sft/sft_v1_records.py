@@ -306,6 +306,8 @@ def check_part(path: Path, tok, tokenizer_sha256: str, batch: int = 64) -> dict:
                 # normalised text. That is a property of the tokenizer, not of the records, and is counted separately.
                 if norm is not None and d == norm.normalize_str(text):
                     info["decode_equals_normalised_text_only"] += 1
+                    if _joiners_dropped(text, d):
+                        info[JOINER_DROP_INFO] += 1
                 else:
                     fail["decode_differs_from_text"] += 1
             if len(mask) != len(ids):
@@ -363,6 +365,16 @@ def check_part(path: Path, tok, tokenizer_sha256: str, batch: int = 64) -> dict:
             "efforts": dict(efforts), "tokens": tokens, "trained": trained, "shifted": shifted, "spans": spans_n,
             "calls": calls_n, "results": results_n, "tool_rows": tool_rows, "untrained_in_calls": trained_excluded_boundary,
             "lengths": lengths.tolist(), "ids": ids_in_order}
+
+
+# Lab rule 2 keeps ZWJ (U+200D) and ZWNJ (U+200C) in the text. The dictionary normaliser's Replace rules fold some joiner sequences
+# (Malayalam consonant + virama + ZWJ -> atomic chillu), so the ids of such a row decode without the joiner. Such a row still counts as
+# decode_equals_normalised_text_only; this second info counter makes the joiner folds visible on their own (review of #2142).
+JOINER_DROP_INFO = "normaliser_dropped_zwj_or_zwnj"
+
+
+def _joiners_dropped(text: str, decoded: str) -> bool:
+    return any(decoded.count(j) < text.count(j) for j in ("\u200d", "\u200c"))
 
 
 def check_part_native(path: Path, codec, block: dict, batch: int = 64) -> dict:
@@ -425,6 +437,8 @@ def check_part_native(path: Path, codec, block: dict, batch: int = 64) -> dict:
             if d != text:
                 if d == dict_norm(text):
                     info["decode_equals_normalised_text_only"] += 1
+                    if _joiners_dropped(text, d):
+                        info[JOINER_DROP_INFO] += 1
                 else:
                     fail["decode_differs_from_text"] += 1
             if len(mask) != len(ids):
