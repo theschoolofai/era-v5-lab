@@ -42,7 +42,7 @@ def spot_notice() -> str:
     return imds_get("spot/instance-action")
 
 
-def run(cmd: list, poll_s: float = 5.0, deadline_s: float = 100.0, notice=spot_notice) -> dict:
+def run(cmd: list, poll_s: float = 5.0, deadline_s: float = 102.0, notice=spot_notice) -> dict:
     t0 = time.time()
     child = subprocess.Popen(cmd, start_new_session=True)      # its own process group: the signal reaches every rank
     rec = {"cmd": cmd, "pid": child.pid, "notice": None, "killed": False}
@@ -74,7 +74,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--record", required=True, help="where to write the JSON record")
     ap.add_argument("--poll-s", type=float, default=float(os.environ.get("V5_SPOT_POLL_S", "5")))
-    ap.add_argument("--deadline-s", type=float, default=float(os.environ.get("V5_STOP_DEADLINE_S", "100")))
+    ap.add_argument("--deadline-s", type=float, default=float(os.environ.get("V5_STOP_DEADLINE_S", "102")))
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
     cmd = a.cmd[1:] if a.cmd[:1] == ["--"] else a.cmd

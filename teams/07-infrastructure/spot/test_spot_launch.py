@@ -192,6 +192,48 @@ def test_bad_settings_hold(bad, why):
         config(**bad)
 
 
+# ------------------------------------------------------------------ the stop budgets inside the ~120 s Spot notice
+def test_the_stop_save_budget_ends_before_the_node_kills_the_trainer(aws):
+    """torchrun gives up at 100 s (docker/launch_spot.sh, review-08 #2), so node_agent.py kills at 102 s, not at the same
+    moment; train_week2.py's stop save gets 90 s instead of its 600 s default, which outlives the notice."""
+    cfg = config()
+    assert float(cfg["V5_FINAL_CHECKPOINT_TIMEOUT_S"]) == 90 < float(cfg["V5_STOP_DEADLINE_S"]) == 102
+    ud = sl.render_user_data(cfg, sl.start_plan(cfg, tries=1))
+    assert "export V5_STOP_DEADLINE_S=102\n" in ud and "export V5_FINAL_CHECKPOINT_TIMEOUT_S=90\n" in ud
+
+
+@pytest.mark.parametrize("final, deadline", [("102", "102"), ("600", "102"), ("0", "102"), ("-5", "102"), ("nan", "102"), ("ninety", "102"), ("", "102")])
+def test_a_stop_save_budget_not_below_the_kill_deadline_holds(final, deadline):
+    with pytest.raises(sl.Hold, match="V5_FINAL_CHECKPOINT_TIMEOUT_S"):
+        config(V5_FINAL_CHECKPOINT_TIMEOUT_S=final, V5_STOP_DEADLINE_S=deadline)
+
+
+def test_a_trainer_run_without_launch_spot_gets_the_stop_save_budget(aws, tmp_path):
+    """With no docker/launch_spot.sh in the code, node_boot.sh runs V5_TRAIN_CMD itself: the trainer must see the
+    budget in its environment (train_week2.py reads V5_FINAL_CHECKPOINT_TIMEOUT_S)."""
+    repo = tmp_path / "code"
+    repo.mkdir()
+    (repo / "README").write_text("no launcher here\n")
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "code"], check=True)
+    sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+    logs = tmp_path / "log"
+    seen = logs / "budget.txt"
+    cfg = config(V5_CODE_URL=f"file://{repo}", V5_CODE_SHA=sha, V5_CODE_DIR=str(tmp_path / "node" / "code"),
+                 V5_TRAIN_CMD=f"{sys.executable} -c 'import os; open(\"{seen}\", \"w\").write("
+                              f"os.environ.get(\"V5_FINAL_CHECKPOINT_TIMEOUT_S\", \"unset\"))'")
+    script = tmp_path / "user_data.sh"
+    script.write_text(sl.render_user_data(cfg, sl.start_plan(cfg, tries=1)))
+    env = dict(os.environ, V5_LOG_DIR=str(logs), V5_NO_SHUTDOWN="1", PATH=os.environ["PATH"])
+    env.pop("V5_FINAL_CHECKPOINT_TIMEOUT_S", None)
+    p = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, timeout=120)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert seen.read_text() == "90"
+
+
 def test_no_spot_capacity_is_a_retry_not_a_hold(aws, monkeypatch):
     from botocore.exceptions import ClientError
 
