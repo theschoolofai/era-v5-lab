@@ -44,7 +44,7 @@ it ends.
 | [Model Design](model_design.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
 | [Growth](growth.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
 | [Training Speed and Correctness](training_speed_and_correctness.md) | Performance, KE2 | in progress | Performance lead OK; KE2 lead OK | 12 Dec 2026 |
-| Training Infrastructure | Infrastructure | empty | pending | 12 Dec 2026 |
+| [Training Infrastructure](training_infrastructure.md) | Infrastructure | in progress | Infrastructure lead OK | 12 Dec 2026 |
 | [Monitoring the Training Run](monitoring_the_training_run.md) | Monitoring | in progress | Monitoring lead OK | 12 Dec 2026 |
 | [Evaluation](evaluation.md) | Evaluation | in progress | Evaluation lead OK | 12 Dec 2026 |
 | [The Training Run](the_training_run.md) | Infrastructure, Data A, Architecture, Monitoring | in progress | Infrastructure pending; Data A lead OK; Architecture lead OK; Monitoring lead OK | 7 days after the main run |
@@ -192,6 +192,11 @@ of the report. The owner team of the section adds its claims. Release checks eac
 | On every public model scored, Q8_0 passed every task and Q4_K_M failed MMLU. | Quantization and Serving | [Bit-width proposal](../../12-quantization/docs/bitwidth_proposal.md), [wide results](../../12-quantization/eval_wide/results/RESULTS.md), [#1081](https://github.com/theschoolofai/era-v5-lab/pull/1081) | Evidence on public models. TSAI decides the format that ships. |
 | Every quantized file keeps the router at full precision and the output layer at Q8_0. The job checks both in every file. | Quantization and Serving | [README, Week 3](../../12-quantization/README.md) | Code and tests on random checkpoints. Report approval pending. |
 | The scoring step refuses a tokenizer larger than p1536, and the export holds each table once at the final dictionary's size. | Quantization and Serving | [#2066](https://github.com/theschoolofai/era-v5-lab/pull/2066), [#2067](https://github.com/theschoolofai/era-v5-lab/pull/2067) | Merged 15 Dec 2026. Report approval pending. |
+| After any failure, the whole job restarts from the last complete checkpoint, never a part of it. | Training Infrastructure | [Lab 5 evidence list](../../07-infrastructure/results/lab5_evidence.md) (TSAI's ruling of 30 Nov 2026), [#899](https://github.com/theschoolofai/era-v5-lab/pull/899), [#1020](https://github.com/theschoolofai/era-v5-lab/pull/1020) | Draft text; report approval pending |
+| Only the attempt with the newest claim can move the checkpoint pointer, so an old copy of the job cannot move it back. | Training Infrastructure | [ADR 0001](../../07-infrastructure/adr/0001-checkpoint-format-and-commit.md), [#150](https://github.com/theschoolofai/era-v5-lab/pull/150) | Implementation evidence. Draft text; report approval pending |
+| On one GPU, a run killed at a random step restarted from its last complete checkpoint. Each loss matched a run that never stopped, bit for bit. | Training Infrastructure | [Restart job](../../07-infrastructure/jobs/2026-11-29-restart-gpu.md), [log](../../07-infrastructure/jobs/2026-11-30-restart-gpu.log), [#1020](https://github.com/theschoolofai/era-v5-lab/pull/1020), [#1121](https://github.com/theschoolofai/era-v5-lab/pull/1121) | Draft text; report approval pending |
+| On one GPU, a watchdog ended a job that stopped making progress, and the job restarted from its last complete checkpoint. | Training Infrastructure | [Hang test log](../../07-infrastructure/jobs/2026-11-30-hang-watchdog-gpu.log), [#1080](https://github.com/theschoolofai/era-v5-lab/pull/1080) | Draft text; report approval pending |
+| The Performance team's data loader passed the Infrastructure team's loader contract on a CPU, with test shards. | Training Infrastructure | [Loader contract](../../07-infrastructure/ckpt/loader_contract.py), [#949](https://github.com/theschoolofai/era-v5-lab/pull/949), [#1002](https://github.com/theschoolofai/era-v5-lab/pull/1002) | Test evidence on test shards. Report approval pending |
 
 ## A second, shorter paper
 
@@ -215,6 +220,8 @@ paper, with an owner and a date for each section, once TSAI names the result.
 - 12 Dec 2026: Data B applied Release's review of its section. It reworded three claim rows, on the licence rule and on the packs that no Data B rule reaches.
 - 14 Dec 2026: Release linked the first draft of the Post-training section, from Post-training's text in #1914, and
   added its claim rows.
+- 15 Dec 2026: Release drafted the first draft of Training Infrastructure (`training_infrastructure.md`) from the team's merged work, for the Infrastructure lead's OK. It added the claim rows.
+- 17 Dec 2026: The Infrastructure lead gave the OK on Training Infrastructure.
 
 ## Rules for every section
 
