@@ -199,3 +199,13 @@ def test_sets_without_an_identity_requirement_are_not_gated():
 def test_the_cli_has_the_allowance_flag():
     import re
     assert re.search(r'add_argument\("--allow-identity-skips", type=int', (HERE / "convert.py").read_text())
+
+
+def test_terminal_episode_written_as_episode_dash_n_becomes_the_integer():
+    """15 Dec: the real Nemotron-Terminal-Corpus column holds "episode-6", not 6. The identity wants the integer."""
+    row = {"task": "task_8717__BP52K9X", "run_id": "462173e4-af69-4f4a-99cf-f96fdd3c6c28", "trial_name": "task_8717__BP52K9X", "episode": "episode-6"}
+    ident = ei.from_row(row, "sft-code-nemotron-terminal", "nvidia/Nemotron-Terminal-Corpus", "recorded_transcript")
+    assert ident["context"]["episode"] == 6
+    row["episode"] = "episode-x"   # anything else still fails the integer rule
+    with pytest.raises(ei.EnvIdentityError):
+        ei.from_row(row, "sft-code-nemotron-terminal", "nvidia/Nemotron-Terminal-Corpus", "recorded_transcript")

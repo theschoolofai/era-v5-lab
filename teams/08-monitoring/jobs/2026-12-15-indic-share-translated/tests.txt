@@ -1,0 +1,50 @@
+Tests for this change, one laptop, CPU, Python 3.12.10, pytest 9.1.1, torch 2.13.0. Main is 33f1b039.
+Run in copies of the repository: main's files, and main's files with this branch's.
+
+== 1. The new and changed tests on main's code (this branch's test files, main's other files)
+$ python3 -m pytest -q -p no:cacheprovider teams/08-monitoring/metrics_logger/test_composition.py teams/08-monitoring/alarms/tests/test_indic_share.py teams/05-architecture/tests/test_composition_keys.py teams/08-monitoring/grafana/test_private_composition_panels.py
+E       assert False
+E       assert 0.07156229282854656 == 0.08 ± 8.0e-08
+E         comparison failed
+E       AssertionError: assert [{'step': 50,... 'page', ...}] == []
+E       AssertionError: 0.08 != 0.1 within 7 places (0.020000000000000004 difference)
+E               AssertionError: 0.08 != 0.1 within 7 places (0.020000000000000004 difference)
+FAILED teams/08-monitoring/metrics_logger/test_composition.py::test_translated_indic_counts_in_the_share_and_romanised_does_not
+FAILED teams/08-monitoring/metrics_logger/test_composition.py::test_a_batch_that_follows_team2s_split_reads_8_percent
+FAILED teams/08-monitoring/alarms/tests/test_indic_share.py::test_a_healthy_batch_with_translated_packs_does_not_page
+FAILED teams/05-architecture/tests/test_composition_keys.py::CompositionRowTests::test_the_keys_of_the_batch_just_returned
+FAILED teams/05-architecture/tests/test_composition_keys.py::TrainerTests::test_rows_have_the_keys_and_losses_are_unchanged
+5 failed, 44 passed, 2 skipped in 3.85s
+
+== 2. Team 8's suite (as in #2016; no ClickHouse server, so its 28 server tests skip)
+$ cd teams/08-monitoring && /usr/bin/time -p python3 -m pytest -q -p no:cacheprovider -rsfE alarms cost data_run grafana metrics metrics_logger public-page clickhouse/tests
+main:
+930 passed, 28 skipped in 24.28s
+real 25.29
+this branch:
+932 passed, 28 skipped in 24.09s
+real 25.01
+
+== 3. Team 5's tests that load mixture_source.py
+$ /usr/bin/time -p python3 -m pytest -q -p no:cacheprovider -rs teams/05-architecture/tests/test_composition_keys.py teams/05-architecture/tests/test_growth_mixture_budget.py teams/05-architecture/tests/test_mixture_byte_table_guard.py teams/05-architecture/tests/test_mixture_byte_table_matches.py teams/05-architecture/tests/test_mixture_ranks.py teams/05-architecture/tests/test_mixture_source.py teams/05-architecture/tests/test_week2_loader_error_exit.py teams/05-architecture/tests/test_week2_validation_start_token.py 
+main:
+SKIPPED [1] teams/05-architecture/tests/test_composition_keys.py:184: set G6_MIXTURE_CONFIG to run on Team 6's real loader
+SKIPPED [1] teams/05-architecture/tests/test_mixture_source.py:440: set G6_MIXTURE_CONFIG to run on Team 6's real loader
+58 passed, 2 skipped, 2 warnings, 2 subtests passed in 42.54s
+real 43.57
+this branch:
+SKIPPED [1] teams/05-architecture/tests/test_composition_keys.py:184: set G6_MIXTURE_CONFIG to run on Team 6's real loader
+SKIPPED [1] teams/05-architecture/tests/test_mixture_source.py:440: set G6_MIXTURE_CONFIG to run on Team 6's real loader
+58 passed, 2 skipped, 2 warnings, 2 subtests passed in 45.62s
+real 46.52
+
+== 4. Team 5's real-loader tests on Team 6's loader, with the end-to-end run's synthetic corpus (e2e_*.log)
+$ G6_MIXTURE_CONFIG=WORK/config.json python3 -m pytest -q -p no:cacheprovider "teams/05-architecture/tests/test_composition_keys.py::RealLoaderTests" teams/05-architecture/tests/test_mixture_source.py
+main's code and tests:
+23 passed, 2 warnings, 2 subtests passed in 4.72s
+main's code, this branch's tests:
+E           AssertionError: 0.06648757555406314 != 0.08004151657610355 within 7 places (0.013553941022040411 difference)
+FAILED teams/05-architecture/tests/test_composition_keys.py::RealLoaderTests::test_keys_agree_with_the_loaders_composition
+1 failed, 22 passed, 2 warnings, 2 subtests passed in 4.96s
+this branch:
+23 passed, 2 warnings, 2 subtests passed in 4.72s

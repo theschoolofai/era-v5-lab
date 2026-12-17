@@ -298,3 +298,14 @@ def test_a_worker_that_exits_non_zero_after_its_last_reply_fails_the_close(tmp_p
     assert enc.encode_batch(["x"]) == [[]]
     with pytest.raises(SystemExit, match="exit 3"):
         enc.close()
+
+
+def test_sample_1pct_refuses_a_dictionary_shard(tmp_path):
+    """--sample-1pct decodes the shards with p1536. A dictionary shard (ids up to 1,287,966) is refused, not decoded into
+    text that is not the shard's."""
+    _t = importlib.util.spec_from_file_location("t03_test_corpus_checks", HERE / "test_corpus_checks.py")
+    tc = importlib.util.module_from_spec(_t)
+    _t.loader.exec_module(tc)
+    tc.write_dictionary_shard(tmp_path)
+    with pytest.raises(SystemExit, match="a dictionary shard"):
+        dc.sample_docs(tmp_path)

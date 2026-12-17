@@ -417,3 +417,31 @@ def test_verify_reports_a_missed_target(tmp_path, pinned_docker):
     args[args.index("--target") + 1] = "50"
     assert topup.main(args) == 1
     assert not (tmp_path / "m.json").exists()
+
+
+def test_verify_without_decontamination_uses_the_deduplicated_file(tmp_path, pinned_docker):
+    args = verify_inputs(tmp_path)
+    i = args.index("--record")
+    args[i:i + 2] = ["--deduped", str(tmp_path / "deduped.jsonl")]
+    assert topup.main(args) == 0
+    manifest = json.loads((tmp_path / "m.json").read_text())
+    assert manifest["tasks"] == 2 and "no decontamination" in manifest["decontam"]["skipped"]
+
+
+def test_verify_wants_exactly_one_of_record_and_deduped(tmp_path, pinned_docker):
+    args = verify_inputs(tmp_path)
+    with pytest.raises(ValueError, match="exactly one"):
+        topup.main(args + ["--deduped", str(tmp_path / "deduped.jsonl")])
+    i = args.index("--record")
+    with pytest.raises(ValueError, match="exactly one"):
+        topup.main(args[:i] + args[i + 2:])
+
+
+def test_verify_refuses_a_deduped_file_that_changed(tmp_path, pinned_docker):
+    args = verify_inputs(tmp_path)
+    i = args.index("--record")
+    other = tmp_path / "other.jsonl"
+    other.write_text("{}\n")
+    args[i:i + 2] = ["--deduped", str(other)]
+    with pytest.raises(ValueError, match="does not match the deduplication report"):
+        topup.main(args)

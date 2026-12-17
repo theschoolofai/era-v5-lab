@@ -5,7 +5,8 @@ The 3 Nov rule allows "execution-verified synthesis" but not model-written text.
 text, the task STATEMENT TEMPLATES and their reference solutions, must be written by a person on the team, never
 by a model (Claude included). This file only has the mechanics: fill the parameters, run the human reference
 solution on each generated input to get the expected output (that is the execution check), and emit stdio tasks
-in the same format as build.py. Status: waiting for TSAI's answer on this design, and for the templates.
+in the same format as build.py. Status: 90 templates are shipped (45 tasks in a small and a large number range), written on 17 Dec 2026 by the
+TSAI lead on Rohan's instruction. The 3 Nov rule said people write them; Rohan's instruction replaces that for this file.
 
 Template file (YAML, a list), written by a human:
     - id: <short id>

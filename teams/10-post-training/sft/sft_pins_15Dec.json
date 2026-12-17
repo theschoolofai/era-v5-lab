@@ -1,0 +1,28 @@
+{
+ "datasets": {
+  "nvidia/OpenCodeInstruct": {
+   "sha": "8f3ba5bafe4d6e8db46082cf7ae6741bc370604d"
+  },
+  "open-thoughts/OpenThoughts-114k": {
+   "sha": "bd093c3994fd54d2390985b66988ddf282a55eb6"
+  },
+  "Agent-Ark/Toucan-1.5M": {
+   "sha": "0df3cf37f2abefb380370cfb02eabea2a35ae782"
+  },
+  "nvidia/SWE-Hero-openhands-trajectories": {
+   "sha": "150bc119e52c647216fce285fd801f16b6fd745b"
+  },
+  "nvidia/Aegis-AI-Content-Safety-Dataset-1.0": {
+   "sha": "bd96d862068e47630197de64eb91f8d1481ff3e0"
+  },
+  "nebius/SWE-rebench-V2": {
+   "sha": "d7608f017a29ab256400ad4b73d5248d97204966"
+  },
+  "nebius/SWE-rebench": {
+   "sha": "89cdfbab4ab1bd8f5a658bb212d1b63624f4f881"
+  },
+  "codeparrot/apps": {
+   "sha": "21e74ddf8de1a21436da12e3e653065c5213e9d1"
+  }
+ }
+}

@@ -26,6 +26,14 @@ Lab main at `821c82a` (25 Nov 2026). Script: `harness/sizing.py`. Tests: `tests/
 Active parameters per token: the same, with (k + S) = 3 experts per block instead of 17. The router, the input
 projection and the head are dense, so they count as active.
 
+**Training FLOPs (14 Dec 2026).** The 6·N·D columns use N = every parameter the forward pass multiplies, and that is
+not the active count. Since #521, `MoE.forward` runs all 16 routed experts on every token in one batched product and
+then keeps each token's top 2, so a MoE layer does the work of 17 experts per token, not 3 (5.6 times;
+`tests/test_moe_compute_matches_sizing.py`). `sizing.py` now counts that (`count(s)["compute"]`). For the whole model
+at d_model 4096, 24 layers, that is 4.9 times the count with only the chosen experts, which the grid shows in its own
+column (`count(s, "chosen")`). If `MoE.forward` is changed to run only the chosen experts, set `EXPERTS_RUN` in
+`sizing.py` to `"chosen"`.
+
 `python3 harness/sizing.py --check` builds the real `LanguageModel` from each arm config and compares:
 
 | Arm | Head | Formula | Real model | |
@@ -57,36 +65,37 @@ Assumptions for the grid (placeholders, not choices): head dim 128, 8 KV heads, 
 
 Total and active parameters, Gate 2 MoE (16 routed + 1 shared, top-2), KAS head, head dim 128, 8 KV heads, expert FFN 1.5 x d_model. Only shapes with 30B to 120B total are listed.
 
-Tokens at 20 per active parameter is the dense compute-optimal rule of thumb, shown as a reference only. Weights are bf16, 2 bytes per total parameter.
+Tokens at 20 per active parameter is the dense compute-optimal rule of thumb, shown as a reference only. Weights are bf16, 2 bytes per total parameter. 6·N·D counts every routed expert, as MoE.forward runs them (#521); the next column counts only the chosen ones.
 
-| d_model | Layers | d_model / layers | Heads | Expert FFN | Total | Active | Active / total | Tokens at 20 / active | 6·N·D at those tokens | bf16 weights |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 4096 | 24 | 171 | 32 | 6144 | 31.8B | 6.5B | 0.203 | 129.4B | 5.02e+21 | 59 GiB |
-| 4096 | 32 | 128 | 32 | 6144 | 42.4B | 8.6B | 0.203 | 172.4B | 8.91e+21 | 79 GiB |
-| 4096 | 40 | 102 | 32 | 6144 | 53.0B | 10.8B | 0.203 | 215.3B | 1.39e+22 | 99 GiB |
-| 4096 | 48 | 85 | 32 | 6144 | 63.6B | 12.9B | 0.203 | 258.3B | 2.00e+22 | 119 GiB |
-| 4096 | 56 | 73 | 32 | 6144 | 74.3B | 15.1B | 0.203 | 301.2B | 2.72e+22 | 138 GiB |
-| 4096 | 64 | 64 | 32 | 6144 | 84.9B | 17.2B | 0.203 | 344.2B | 3.55e+22 | 158 GiB |
-| 4096 | 72 | 57 | 32 | 6144 | 95.5B | 19.4B | 0.203 | 387.2B | 4.50e+22 | 178 GiB |
-| 4096 | 80 | 51 | 32 | 6144 | 106.1B | 21.5B | 0.203 | 430.1B | 5.55e+22 | 198 GiB |
-| 4096 | 88 | 47 | 32 | 6144 | 116.7B | 23.7B | 0.203 | 473.1B | 6.71e+22 | 217 GiB |
-| 5120 | 16 | 320 | 40 | 7680 | 33.1B | 6.7B | 0.202 | 134.0B | 5.39e+21 | 62 GiB |
-| 5120 | 24 | 213 | 40 | 7680 | 49.7B | 10.0B | 0.202 | 200.7B | 1.21e+22 | 93 GiB |
-| 5120 | 32 | 160 | 40 | 7680 | 66.2B | 13.4B | 0.202 | 267.4B | 2.15e+22 | 123 GiB |
-| 5120 | 40 | 128 | 40 | 7680 | 82.8B | 16.7B | 0.202 | 334.1B | 3.35e+22 | 154 GiB |
-| 5120 | 48 | 107 | 40 | 7680 | 99.3B | 20.0B | 0.202 | 400.8B | 4.82e+22 | 185 GiB |
-| 5120 | 56 | 91 | 40 | 7680 | 115.9B | 23.4B | 0.202 | 467.5B | 6.56e+22 | 216 GiB |
-| 6144 | 16 | 384 | 48 | 9216 | 47.6B | 9.6B | 0.201 | 192.0B | 1.11e+22 | 89 GiB |
-| 6144 | 24 | 256 | 48 | 9216 | 71.5B | 14.4B | 0.201 | 287.6B | 2.48e+22 | 133 GiB |
-| 6144 | 32 | 192 | 48 | 9216 | 95.3B | 19.2B | 0.201 | 383.3B | 4.41e+22 | 177 GiB |
-| 6144 | 40 | 154 | 48 | 9216 | 119.1B | 23.9B | 0.201 | 478.9B | 6.88e+22 | 222 GiB |
-| 7168 | 16 | 448 | 56 | 10752 | 64.8B | 13.0B | 0.201 | 260.4B | 2.03e+22 | 121 GiB |
-| 7168 | 24 | 299 | 56 | 10752 | 97.2B | 19.5B | 0.201 | 390.1B | 4.57e+22 | 181 GiB |
+| d_model | Layers | d_model / layers | Heads | Expert FFN | Total | Active | Active / total | Tokens at 20 / active | 6·N·D at those tokens | 6·N·D, chosen experts only | bf16 weights |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 4096 | 24 | 171 | 32 | 6144 | 31.8B | 6.5B | 0.203 | 129.4B | 2.47e+22 | 5.02e+21 | 59 GiB |
+| 4096 | 32 | 128 | 32 | 6144 | 42.4B | 8.6B | 0.203 | 172.4B | 4.39e+22 | 8.91e+21 | 79 GiB |
+| 4096 | 40 | 102 | 32 | 6144 | 53.0B | 10.8B | 0.203 | 215.3B | 6.85e+22 | 1.39e+22 | 99 GiB |
+| 4096 | 48 | 85 | 32 | 6144 | 63.6B | 12.9B | 0.203 | 258.3B | 9.86e+22 | 2.00e+22 | 119 GiB |
+| 4096 | 56 | 73 | 32 | 6144 | 74.3B | 15.1B | 0.203 | 301.2B | 1.34e+23 | 2.72e+22 | 138 GiB |
+| 4096 | 64 | 64 | 32 | 6144 | 84.9B | 17.2B | 0.203 | 344.2B | 1.75e+23 | 3.55e+22 | 158 GiB |
+| 4096 | 72 | 57 | 32 | 6144 | 95.5B | 19.4B | 0.203 | 387.2B | 2.22e+23 | 4.50e+22 | 178 GiB |
+| 4096 | 80 | 51 | 32 | 6144 | 106.1B | 21.5B | 0.203 | 430.1B | 2.74e+23 | 5.55e+22 | 198 GiB |
+| 4096 | 88 | 47 | 32 | 6144 | 116.7B | 23.7B | 0.203 | 473.1B | 3.31e+23 | 6.71e+22 | 217 GiB |
+| 5120 | 16 | 320 | 40 | 7680 | 33.1B | 6.7B | 0.202 | 134.0B | 2.66e+22 | 5.39e+21 | 62 GiB |
+| 5120 | 24 | 213 | 40 | 7680 | 49.7B | 10.0B | 0.202 | 200.7B | 5.98e+22 | 1.21e+22 | 93 GiB |
+| 5120 | 32 | 160 | 40 | 7680 | 66.2B | 13.4B | 0.202 | 267.4B | 1.06e+23 | 2.15e+22 | 123 GiB |
+| 5120 | 40 | 128 | 40 | 7680 | 82.8B | 16.7B | 0.202 | 334.1B | 1.66e+23 | 3.35e+22 | 154 GiB |
+| 5120 | 48 | 107 | 40 | 7680 | 99.3B | 20.0B | 0.202 | 400.8B | 2.39e+23 | 4.82e+22 | 185 GiB |
+| 5120 | 56 | 91 | 40 | 7680 | 115.9B | 23.4B | 0.202 | 467.5B | 3.25e+23 | 6.56e+22 | 216 GiB |
+| 6144 | 16 | 384 | 48 | 9216 | 47.6B | 9.6B | 0.201 | 192.0B | 5.49e+22 | 1.11e+22 | 89 GiB |
+| 6144 | 24 | 256 | 48 | 9216 | 71.5B | 14.4B | 0.201 | 287.6B | 1.23e+23 | 2.48e+22 | 133 GiB |
+| 6144 | 32 | 192 | 48 | 9216 | 95.3B | 19.2B | 0.201 | 383.3B | 2.19e+23 | 4.41e+22 | 177 GiB |
+| 6144 | 40 | 154 | 48 | 9216 | 119.1B | 23.9B | 0.201 | 478.9B | 3.42e+23 | 6.88e+22 | 222 GiB |
+| 7168 | 16 | 448 | 56 | 10752 | 64.8B | 13.0B | 0.201 | 260.4B | 1.01e+23 | 2.03e+22 | 121 GiB |
+| 7168 | 24 | 299 | 56 | 10752 | 97.2B | 19.5B | 0.201 | 390.1B | 2.28e+23 | 4.57e+22 | 181 GiB |
 
 ## 4. Tokens per parameter, when the corpus-v1 count is known
 
 Run `python3 harness/sizing.py --corpus-tokens <corpus-v1 tokens>`. It adds a table with tokens per active
-parameter at 1, 2 and 4 epochs, tokens per total parameter, and 6·N·D for one epoch, for every row of the grid.
+parameter at 1, 2 and 4 epochs, tokens per total parameter, and 6·N·D for one epoch, for every row of the grid (with every routed expert, and with
+the chosen experts only).
 
 How to read it:
 
