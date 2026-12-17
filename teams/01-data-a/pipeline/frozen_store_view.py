@@ -26,10 +26,12 @@ installed, freeze still makes the view, records loader_pins as null with the rea
 The view's tokenizer and dictionary pins (vocabulary_pins: the manifests' one tokenizer_sha256 and one dictionary_sha256) are read from the
 manifests alone, with no torch. `freeze` and `pins` print them twice, from the same manifests: in the shards: block (the loader refuses shards
 whose header or manifest names others) and as the TOKENIZER_SHA / DICTIONARY_SHA lines for cluster.env (the checkpoint pins, which ckpt.py
-records in every checkpoint). Copying both from one output keeps the two places the same.
+records in every checkpoint). Copying both from one output keeps the two places the same. Where Team 6's loader cannot be imported, `pins`
+still prints these two pins (with no loader pins in the block) and exits 2, because the loader pins were not computed (#2261).
 
 `check` confirms that a view still reads as it did when it was made: its store catalog is unchanged, every listed object is present at its
-size and sha256, and (where Team 6's loader imports) its loader pins are the recorded ones. Run it after every sync of the store.
+size and sha256, its tokenizer and dictionary pins are FROZEN.json's vocabulary_pins (no torch needed), and (where Team 6's loader imports)
+its loader pins are the recorded ones. Run it after every sync of the store.
 
 Usage (from the repository root, on the training machine, against the local sync of the store):
     python3 teams/01-data-a/pipeline/frozen_store_view.py freeze --store <synced store> --view <new folder>
@@ -181,6 +183,16 @@ def check(view, notes=None):
         return problems + [f"{view}: {e}"]
     if catalog != frozen_catalog:
         problems.append(f"{view}: store catalog sha256 {catalog} differs from the freeze's {frozen_catalog}")
+    frozen_vocab = record.get("vocabulary_pins")
+    if frozen_vocab:              # read from the manifests alone (no torch), so a hand edit of FROZEN.json fails check too (#2261)
+        try:
+            now_vocab = vocabulary_pins(view)
+        except ViewError as e:
+            problems.append(f"{view}: {e}")
+        else:
+            for key in ("tokenizer_sha256", "dictionary_sha256"):
+                if now_vocab[key] != frozen_vocab.get(key):
+                    problems.append(f"{view}: {key} {now_vocab[key]} differs from the freeze's vocabulary_pins {frozen_vocab.get(key)}")
     if record.get("loader_pins"):
         try:
             now_pins = loader_pins(view, record["loader_pins"].get("split", "train"))
@@ -226,22 +238,33 @@ def main(argv=None):
         return 0
     if a.cmd == "pins":
         try:
-            vocab = vocabulary_pins(a.view, a.split)
-            pins = loader_pins(a.view, a.split)
-        except (ImportError, ViewError, ValueError, FileNotFoundError, sl.StoreLayoutError) as e:
+            vocab = vocabulary_pins(a.view, a.split)          # no torch
+        except (ViewError, ValueError, FileNotFoundError, sl.StoreLayoutError) as e:
             print(f"REFUSED: {type(e).__name__}: {e}", file=sys.stderr)
             return 2
         frozen = (json.loads((Path(a.view) / "FROZEN.json").read_text(encoding="utf-8"))
                   if (Path(a.view) / "FROZEN.json").exists() else {})
+        recorded, recorded_vocab = frozen.get("loader_pins"), frozen.get("vocabulary_pins")
+        vocab_differs = recorded_vocab and any(recorded_vocab.get(k) != vocab[k] for k in ("tokenizer_sha256", "dictionary_sha256"))
+        try:
+            pins, no_loader = loader_pins(a.view, a.split), None
+        except ImportError as e:  # no trainer environment here: the vocabulary pins need no torch, so they are still printed (#2261)
+            pins, no_loader = None, e
+        except (ViewError, ValueError, FileNotFoundError, sl.StoreLayoutError) as e:
+            print(f"REFUSED: {type(e).__name__}: {e}", file=sys.stderr)
+            return 2
         print(shards_block(a.view, pins, vocab))
         print(cluster_env_lines(vocab))
-        recorded, recorded_vocab = frozen.get("loader_pins"), frozen.get("vocabulary_pins")
-        if recorded and any(recorded.get(k) != pins[k] for k in ("shard_list_sha256", "catalog_sha256")):
+        if pins and recorded and any(recorded.get(k) != pins[k] for k in ("shard_list_sha256", "catalog_sha256")):
             print(f"PROBLEM: the pins differ from FROZEN.json's loader_pins {recorded}")
             return 1
-        if recorded_vocab and any(recorded_vocab.get(k) != vocab[k] for k in ("tokenizer_sha256", "dictionary_sha256")):
+        if vocab_differs:
             print(f"PROBLEM: the pins differ from FROZEN.json's vocabulary_pins {recorded_vocab}")
             return 1
+        if no_loader is not None:
+            print(f"REFUSED: ImportError: {no_loader}; the loader pins need the trainer environment (torch), "
+                  "the tokenizer and dictionary pins above do not", file=sys.stderr)
+            return 2
         return 0
     notes = []
     problems = check(a.view, notes)

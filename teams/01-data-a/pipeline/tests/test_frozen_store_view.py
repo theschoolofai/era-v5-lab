@@ -296,3 +296,50 @@ def test_pins_prints_the_cluster_env_lines_and_names_a_changed_record(tmp_path, 
     (view / "FROZEN.json").write_text(json.dumps(record))
     assert fsv.main(["pins", "--view", str(view)]) == 1
     assert "vocabulary_pins" in capsys.readouterr().out
+
+
+# ---- #2261: the tokenizer and dictionary pins without torch, and `check` against FROZEN.json's vocabulary_pins ----------------------
+
+def _no_loader(*a, **k):
+    raise ImportError("No module named 'torch'")
+
+
+def test_pins_without_the_trainer_environment_still_prints_the_tokenizer_and_dictionary_pins(tmp_path, store, monkeypatch, capsys):
+    """They are read from the manifests alone. The loader pins are not computed, so `pins` still exits 2 (#2261, point 1)."""
+    monkeypatch.setattr(fsv, "loader_pins", _no_loader)
+    view = tmp_path / "view"
+    assert fsv.main(["freeze", "--store", str(store), "--view", str(view)]) == 0
+    capsys.readouterr()
+    assert fsv.main(["pins", "--view", str(view)]) == 2
+    got = capsys.readouterr()
+    assert f"  tokenizer_sha256: {TOKENIZER}\n" in got.out and f"  dictionary_sha256: {DICTIONARY}\n" in got.out
+    assert f"\nTOKENIZER_SHA={TOKENIZER}\n" in got.out and f"\nDICTIONARY_SHA={DICTIONARY}\n" in got.out
+    assert "loader pins not computed here" in got.out and "shard_list_sha256" not in got.out and "PROBLEM" not in got.out
+    assert "REFUSED: ImportError" in got.err
+
+
+def test_pins_without_the_trainer_environment_names_a_changed_vocabulary_record(tmp_path, store, monkeypatch, capsys):
+    monkeypatch.setattr(fsv, "loader_pins", _no_loader)
+    view = tmp_path / "view"
+    fsv.freeze(store, view)
+    record = json.loads((view / "FROZEN.json").read_text())
+    record["vocabulary_pins"]["tokenizer_sha256"] = "c" * 64
+    (view / "FROZEN.json").write_text(json.dumps(record))
+    assert fsv.main(["pins", "--view", str(view)]) == 1
+    assert "PROBLEM: the pins differ from FROZEN.json's vocabulary_pins" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("key", ["tokenizer_sha256", "dictionary_sha256"])
+def test_check_names_a_hand_edit_of_the_vocabulary_pins(tmp_path, store, monkeypatch, capsys, key):
+    """The store catalog covers the manifests, not FROZEN.json, so before #2261 (point 2) only `pins` caught this edit."""
+    monkeypatch.setattr(fsv, "loader_pins", _no_loader)
+    view = tmp_path / "view"
+    fsv.freeze(store, view)
+    assert fsv.check(view) == []
+    record = json.loads((view / "FROZEN.json").read_text())
+    record["vocabulary_pins"][key] = "c" * 64
+    (view / "FROZEN.json").write_text(json.dumps(record))
+    problems = fsv.check(view)
+    assert len(problems) == 1 and key in problems[0] and "vocabulary_pins" in problems[0]
+    assert fsv.main(["check", "--view", str(view)]) == 1
+    assert "PROBLEM:" in capsys.readouterr().out
