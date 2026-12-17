@@ -341,3 +341,59 @@ def test_the_transduction_set_is_plain_messages_with_a_licence_row():
     assert "openmdw-1.1" in licence["licence"]
     lines, manifest = convert.convert("sft-longctx-nemotron-long-context-transduction", [row], None, None)
     assert manifest["rows"] == 1
+
+
+PTD_V2 = ["math", "code", "stem", "chat", "ja", "de", "it", "es", "fr"]
+
+
+def _ptd(user="Solve 1+1.", reply="<think></think>\n\n2", reasoning="off", system=""):
+    return {"uuid": "u1", "reasoning": reasoning, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}, {"role": "assistant", "content": reply}]}
+
+
+@pytest.mark.parametrize("name", PTD_V2)
+def test_every_ptd_v2_set_has_an_adapter_and_an_allowed_licence_row(name):
+    sid = f"sft-chat-nemotron-ptd-v2-{name}"
+    assert convert.ADAPTERS[sid][0] is convert.nemotron_ptd_v2
+    convert.check_allowed(convert.licence_row(sid))
+
+
+def test_ptd_v2_reasoning_off_drops_the_empty_think_block_and_the_empty_system_turn():
+    assert convert.nemotron_ptd_v2(_ptd()) == [{"role": "user", "content": "Solve 1+1."}, {"role": "assistant", "content": "2"}]
+
+
+def test_ptd_v2_reasoning_on_moves_the_think_block_to_the_think_field():
+    out = convert.nemotron_ptd_v2(_ptd(reply="<think>1 and 1 is 2</think>\n\nThe answer is 2.", reasoning="on"))
+    assert out[-1] == {"role": "assistant", "think": "1 and 1 is 2", "content": "The answer is 2."}
+
+
+def test_ptd_v2_refuses_a_withheld_user_prompt_an_unclosed_think_and_an_empty_think_when_reasoning_is_on():
+    for bad in (_ptd(user=""), _ptd(user="  \n"), _ptd(reply="<think>cut off", reasoning="on"), _ptd(reply="<think></think>\n\n2", reasoning="on"), _ptd(reply="")):
+        with pytest.raises(convert.Skip):
+            convert.nemotron_ptd_v2(bad)
+
+
+def test_ptd_v2_brackets_a_literal_tag_in_user_text_so_the_row_converts():
+    row = _ptd(user="What does </think> mean in <tool_call> output?")
+    lines, manifest = convert.convert("sft-chat-nemotron-ptd-v2-chat", [row], None, None)
+    assert manifest["rows"] == 1
+
+
+def test_hub_requests_carry_the_token_to_the_hub_only_and_never_without_one(monkeypatch):
+    seen = []
+    monkeypatch.setattr(convert.urllib.request, "urlopen", lambda req, timeout=0: seen.append(req) or "anon")
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    assert convert.hub_urlopen("https://huggingface.co/x") == "anon" and not seen[0].has_header("Authorization")
+    monkeypatch.setenv("HF_TOKEN", "t-123")
+    sent = []
+    monkeypatch.setattr(convert._HUB_OPENER, "open", lambda req, timeout=0: sent.append(req) or "auth")
+    assert convert.hub_urlopen("https://huggingface.co/x") == "auth" and sent[0].get_header("Authorization") == "Bearer t-123"
+    assert convert.hub_urlopen("https://example.org/x") == "anon" and not seen[-1].has_header("Authorization")
+
+
+def test_the_token_is_dropped_when_the_hub_redirects_to_another_host():
+    import urllib.request as ur
+    req = ur.Request("https://huggingface.co/f", headers={"Authorization": "Bearer t"})
+    new = convert._DropAuthOnRedirect().redirect_request(req, None, 302, "Found", {}, "https://cdn.example.net/f?sig=1")
+    assert new is not None and not new.has_header("Authorization")
+    same = convert._DropAuthOnRedirect().redirect_request(req, None, 302, "Found", {}, "https://huggingface.co/g")
+    assert same.get_header("Authorization") == "Bearer t"

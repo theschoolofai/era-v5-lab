@@ -1249,6 +1249,33 @@ def llama_nemotron(row: dict) -> list[dict]:
     return out
 
 
+def nemotron_ptd_v2(row: dict) -> list[dict]:
+    """Nemotron-Post-Training-Dataset-v2: system / user / assistant turns. Every assistant reply starts with a <think> block: reasoning "on" rows hold the
+    reasoning, reasoning "off" rows hold an empty block that is dropped (the reply is kept without a think field). An empty user turn (a withheld prompt)
+    is refused, an empty system turn is dropped, plain tags in any turn are bracketed."""
+    raw = row.get("messages")
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise Skip("fewer than two turns")
+    on = row.get("reasoning") == "on"
+    out = []
+    for t in raw:
+        role, text = t.get("role"), _text(t.get("content"))
+        if role == "system":
+            if text.strip():
+                out.append({"role": "system", "content": bracket_markers(text)})
+        elif role == "user":
+            if not text.strip():
+                raise Skip("empty user turn (a withheld prompt)")
+            out.append({"role": "user", "content": bracket_markers(text)})
+        elif role == "assistant":
+            if not text.strip():
+                raise Skip("assistant turn is empty")
+            out.append(reasoning_turn(text, on, allow_empty_think=not on))
+        else:
+            raise Skip(f"role {role!r}")
+    return out
+
+
 def legoflow_swe(row: dict) -> list[dict]:
     """Lego-X/LegoFlow-SWE trajectories: `messages` (with reasoning_content, tool_calls whose arguments are JSON strings, tool turns) and `tools`."""
     fixed = []
@@ -1502,6 +1529,15 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-chat-nemotron-ptd-v1-math": (think_inline_chat, "uuid", ("file", "glob:data/math-*.parquet"), None, "the math split (159 files); the chat split is not read: its user prompts are withheld"),
     "sft-chat-nemotron-ptd-v1-stem": (think_inline_chat, "uuid", ("file", "glob:data/stem-*.parquet"), None, "the stem split (660 files); the chat split is not read: its user prompts are withheld"),
     "sft-chat-nemotron-ptd-v1-tool": (think_inline_chat, "uuid", ("file", "data/tool-00000-of-00013.parquet|data/tool-00001-of-00013.parquet|data/tool-00002-of-00013.parquet|data/tool-00003-of-00013.parquet|data/tool-00004-of-00013.parquet|data/tool-00005-of-00013.parquet|data/tool-00006-of-00013.parquet|data/tool-00007-of-00013.parquet|data/tool-00008-of-00013.parquet|data/tool-00009-of-00013.parquet|data/tool-00010-of-00013.parquet|data/tool-00011-of-00013.parquet|data/tool-00012-of-00013.parquet"), None, "the tool split (13 files); the chat split is not read: its user prompts are withheld"),
+    "sft-chat-nemotron-ptd-v2-math": (nemotron_ptd_v2, "uuid", ("file", "glob:data/math-"), None, "the math split (2 files)"),
+    "sft-chat-nemotron-ptd-v2-code": (nemotron_ptd_v2, "uuid", ("file", "glob:data/code-"), None, "the code split (2 files)"),
+    "sft-chat-nemotron-ptd-v2-stem": (nemotron_ptd_v2, "uuid", ("file", "glob:data/stem-"), None, "the stem split (2 files)"),
+    "sft-chat-nemotron-ptd-v2-chat": (nemotron_ptd_v2, "uuid", ("file", "glob:data/chat-"), None, "the chat split (12 files); rows with an empty user turn are skipped"),
+    "sft-chat-nemotron-ptd-v2-ja": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_ja-"), None, "Japanese (37 files)"),
+    "sft-chat-nemotron-ptd-v2-de": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_de-"), None, "German (38 files)"),
+    "sft-chat-nemotron-ptd-v2-it": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_it-"), None, "Italian (38 files)"),
+    "sft-chat-nemotron-ptd-v2-es": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_es-"), None, "Spanish (33 files)"),
+    "sft-chat-nemotron-ptd-v2-fr": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_fr-"), None, "French (37 files)"),
     "sft-chat-nemotron-if-v3": (nemotron_chat, "uuid", ("file", "data/instruction_following.jsonl"), None, "the instruction_following file; the chat file withholds its user prompts"),
     "sft-chat-tulu-3-sft-mixture": (messages_plain, "id", ("file", "glob:data/"), None, "all 6 shards"),
     "sft-code-swe-zero-12m": (messages_plain, "instance_id", ("file", "glob:data/"), swe_zero_12m_ok, "all 1,230 shards; submitted runs only"),
@@ -1968,7 +2004,7 @@ class _RangeFile(io.RawIOBase):
     def __init__(self, url: str):
         self.url, self.pos = url, 0
         request = urllib.request.Request(url, headers={"Range": "bytes=0-0"})
-        with urllib.request.urlopen(request, timeout=120) as r:
+        with hub_urlopen(request, timeout=120) as r:
             self.size = int(r.headers["Content-Range"].rsplit("/", 1)[1])
 
     def readable(self) -> bool:
@@ -1991,7 +2027,7 @@ class _RangeFile(io.RawIOBase):
         for attempt in range(5):
             try:
                 request = urllib.request.Request(self.url, headers={"Range": f"bytes={self.pos}-{self.pos + want - 1}"})
-                with urllib.request.urlopen(request, timeout=120) as r:
+                with hub_urlopen(request, timeout=120) as r:
                     data = r.read()
                 break
             except (OSError, http.client.HTTPException):
@@ -2015,7 +2051,34 @@ def local_path(dataset: str, path: str) -> Path | None:
     return p if p.exists() else None
 
 
-def hub_tree(dataset: str, opener=urllib.request.urlopen) -> list[dict]:
+class _DropAuthOnRedirect(urllib.request.HTTPRedirectHandler):
+    """The Hub answers a file request with a redirect to a signed storage URL. The login token goes to huggingface.co only, never along the redirect."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlsplit(newurl).hostname != urllib.parse.urlsplit(req.full_url).hostname:
+            new.headers.pop("Authorization", None)
+            new.unredirected_hdrs.pop("Authorization", None)
+        return new
+
+
+_HUB_OPENER = urllib.request.build_opener(_DropAuthOnRedirect)
+
+
+def hub_urlopen(url, timeout=120, headers=None):
+    """urlopen for a Hub URL. When the environment has HF_TOKEN, a request to huggingface.co carries it (a gated dataset the user has accepted reads with it); without it
+    the request is anonymous, as before. The token is never printed or stored."""
+    request = url if isinstance(url, urllib.request.Request) else urllib.request.Request(url)
+    for k, v in (headers or {}).items():
+        request.add_header(k, v)
+    token = os.environ.get("HF_TOKEN")
+    if token and urllib.parse.urlsplit(request.full_url).hostname == "huggingface.co":
+        request.add_header("Authorization", f"Bearer {token.strip()}")
+        return _HUB_OPENER.open(request, timeout=timeout)
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
+def hub_tree(dataset: str, opener=hub_urlopen) -> list[dict]:
     """Every entry of the dataset repo at its pinned revision. The Hub returns about 1,000 entries a page and names the next page in the Link header; a listing that stops at
     the first page would silently drop the files of a repo with more than 1,000 (Nemotron-Post-Training, SWE-ZERO-12M, FLAN)."""
     url = f"https://huggingface.co/api/datasets/{dataset}/tree/{hub_revision(dataset)}?recursive=1"
@@ -2180,7 +2243,7 @@ def _one_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dic
         yield from _local_file_rows(local, offset, n)
         return
     if path.endswith(".json"):  # one JSON array, not lines: streamed and closed after the last row that is needed
-        with urllib.request.urlopen(url, timeout=120) as r:
+        with hub_urlopen(url, timeout=120) as r:
             yield from json_array_rows(iter(lambda: r.read(1 << 20), b""), offset, n, f"{dataset}/{path}")
         return
     if path.endswith(".parquet"):
@@ -2195,7 +2258,7 @@ def _one_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dic
                     yield row
                 taken += 1
         return
-    with urllib.request.urlopen(url, timeout=120) as r:
+    with hub_urlopen(url, timeout=120) as r:
         global BYTES_READ
         for line in r:
             BYTES_READ += len(line)
