@@ -32,6 +32,18 @@ class SizingTests(unittest.TestCase):
         expert = 3 * s["d_model"] * s["ffn_hidden"]
         self.assertEqual(c["total"] - c["active"], s["n_layer"] * (16 - 2) * expert)
 
+    def test_compute_counts_the_experts_the_layer_runs(self):
+        # MoE.forward runs every routed expert (#521), so the training-FLOP count is the total; "chosen" is the count
+        # for a layer that runs only the top_k, which is the active count. The KAS input projection is a matmul here.
+        s = sizing.big(4096, 24)
+        self.assertEqual(sizing.EXPERTS_RUN, "all")
+        self.assertEqual(sizing.count(s)["compute"], sizing.count(s)["total"])
+        self.assertEqual(sizing.count(s, "chosen")["compute"], sizing.count(s)["active"])
+        tied = sizing.spec(256, 6, 4, 2, 512, 8, head="tied")    # a table lookup stays out in both
+        self.assertEqual(sizing.count(tied)["compute"], sizing.count(tied)["total"] - sizing.count(tied)["groups"]["input"])
+        with self.assertRaises(ValueError):
+            sizing.count(s, "some")
+
     def test_mtp_adds_one_dense_head(self):
         a, b = sizing.big(4096, 32), sizing.big(4096, 32, mtp=True)
         self.assertEqual(sizing.count(b)["total"] - sizing.count(a)["total"], sizing.V * 4096)

@@ -3,7 +3,9 @@
 Before this, the page said "Data delayed" only when its own exporter stopped. While the exporter kept running, a run
 that had stopped training still showed "Updated 5 s ago" and the same step forever.
 """
+from datetime import datetime
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -34,6 +36,14 @@ def test_new_queries_are_registered_and_read_only_public_tables():
     assert {'last_step_time', 'loss_spikes'} <= set(queries.QUERIES)
     assert 'metrics_raw' in queries.LAST_STEP_TIME and "name = 'loss_ntp'" in queries.LAST_STEP_TIME
     assert 'run_events' in queries.LOSS_SPIKES and "'alarm.spike_score'" in queries.LOSS_SPIKES
+
+
+def test_last_step_time_also_reads_the_trainers_step_events():
+    """Team 05's own metrics.jsonl has no `time`: the loader stamps its rows 28 Oct 2026 plus the line number, so
+    max(time) alone made a live run read "Paused". The trainer's train.step events carry the real time."""
+    sql = queries.LAST_STEP_TIME
+    assert 'run_events' in sql and "source = 'v5-event'" in sql and "event = 'train.step'" in sql
+    assert "name = 'loss_ntp'" in sql and 'UNION ALL' in sql
 
 
 def test_exporter_publishes_the_newest_training_step_time():
@@ -86,3 +96,47 @@ def test_page_shows_the_pause_text_in_the_status_pill_and_draws_spike_markers():
     assert 'pauseText(current&&current.run,Date.now())' in age
     draw = PAGE[PAGE.index('function drawChart'):PAGE.index('function render')]
     assert 'chart.markers' in draw and 'Loss spike alarm at step ' in draw
+
+
+LIVE = os.environ.get('CLICKHOUSE_URL')
+
+
+def unix_ms(iso):
+    return int(datetime.fromisoformat(iso.replace('Z', '+00:00')).timestamp() * 1000)
+
+
+@pytest.mark.skipif(not LIVE, reason='set CLICKHOUSE_URL to run the query on a live server')
+def test_live_a_run_without_row_times_is_timed_by_its_step_events(tmp_path, monkeypatch):
+    """On ClickHouse, through the exporter's own read_query: a run loaded from Team 05's own metrics.jsonl (no `time`)
+    with its train.step events reads the newest event's time, not the loader's 28 Oct stamp; a run whose rows have a
+    time and that has no events reads its newest row, as before; a run whose newest row is later than its newest event
+    reads the row."""
+    sys.path.insert(0, str(HERE.parent / 'clickhouse'))
+    import load_jsonl
+    import load_run_events
+    monkeypatch.setenv('PUBLIC_CH_USER', 'default')
+    monkeypatch.setenv('PUBLIC_CH_PASSWORD', '')
+    monkeypatch.setenv('PUBLIC_CH_URL', LIVE.rstrip('/') + '/')
+    own, timed, mixed = (f'pytest_paused_{name}_{os.getpid()}' for name in ('own', 'timed', 'mixed'))
+    own_rows = [{'step': 0, 'val/bpb': 3.0}] + [{'step': s, 'loss_ntp': 5.0 - s / 10} for s in range(1, 21)]
+    timed_rows = [{'step': s, 'time': f'2026-12-15T15:{s:02d}:00.000Z', 'loss_ntp': 4.0} for s in range(1, 6)]
+    events = [{'schema': 'v5-event/1', 'time': t, 'run_id': own, 'event': 'train.step', 'step': s, 'loss': 4.0,
+               'step_s': 1.0} for s, t in ((10, '2026-12-15T16:00:00.000Z'), (20, '2026-12-15T16:01:00.000Z'))]
+    events.append({**events[0], 'run_id': mixed, 'time': '2026-12-15T14:59:00.000Z', 'step': 1})
+    for run, rows in ((own, own_rows), (timed, timed_rows), (mixed, timed_rows)):
+        path = tmp_path / run / 'metrics.jsonl'
+        path.parent.mkdir()
+        path.write_text(''.join(json.dumps(r) + '\n' for r in rows))
+        load_jsonl.load_source(str(path), run_id_override=run, url=LIVE)
+    load_run_events.insert_rows([load_run_events.event_row(e) for e in events], url=LIVE)
+    try:
+        last = lambda run: int(exporter.read_query(queries.LAST_STEP_TIME, run)[0]['last_step_ms'])
+        assert last(own) == unix_ms('2026-12-15T16:01:00Z')     # main: 2026-10-28 00:00:20 UTC, the loader's stamp
+        assert last(timed) == unix_ms('2026-12-15T15:05:00Z')
+        assert last(mixed) == unix_ms('2026-12-15T15:05:00Z')
+    finally:
+        for table in ('metrics_raw', 'run_events', 'ingest_manifest'):
+            load_jsonl.ch_Exec(f"ALTER TABLE {table} DELETE WHERE run_id IN ('{own}', '{timed}', '{mixed}') "
+                               'SETTINGS mutations_sync = 2', url=LIVE)
+        for run in (own, timed, mixed):
+            load_jsonl.delete_run_rollups(run, url=LIVE)
