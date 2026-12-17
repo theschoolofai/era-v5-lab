@@ -129,7 +129,20 @@ def loss_of(h):
 # attach, restore, source pin
 # ---------------------------------------------------------------------------------------------------------------------
 def test_pinned_hash_matches_this_repos_team5_forward():
-    assert R.moe_forward_sha256(T5.MoE) in (R.TEAM5_MOE_FORWARD_SHA256, R.TEAM5_MOE_FORWARD_SHA256_A8)
+    assert R.moe_forward_sha256(T5.MoE) in (R.TEAM5_MOE_FORWARD_SHA256, R.TEAM5_MOE_FORWARD_SHA256_A8,
+                                            R.TEAM5_MOE_FORWARD_SHA256_A2)
+
+
+def test_per_expert_dispatch_is_refused_and_loop_attaches():
+    """#2105: _team5_forward copies the "loop" path, so a layer with dispatch "per_expert" is refused; the default
+    "loop" layer attaches."""
+    model = tiny_model()
+    with R.RouteReplay(model, "record"):
+        pass
+    for _, moe in R.moe_modules(model):
+        moe.dispatch = "per_expert"
+    with pytest.raises(R.RouteReplayError, match=r"\['dispatch'\] are on"):
+        R.RouteReplay(model, "record")
 
 
 def test_changed_team5_source_is_refused(monkeypatch):

@@ -74,9 +74,14 @@ TEAM5_MOE_FORWARD_SHA256_PRE_892 = "d8e789ba3f6583911a43b9cd319b4be794f4a64ab19a
 #   a8: lab main 07fd2e1f (#1093, A8 router-drift log): adds an off-by-default block that keeps router inputs; the
 #       routing, gate and expert maths are the same as "current"
 TEAM5_MOE_FORWARD_SHA256_A8 = "d50b8fe9598ec38aa128ffab36118235f9829d7e3002a1470ec478900eefec3c"
-TEAM5_MOE_FORWARD_SUPPORTED = (TEAM5_MOE_FORWARD_SHA256, TEAM5_MOE_FORWARD_SHA256_PRE_892, TEAM5_MOE_FORWARD_SHA256_A8)
-# Team 5 #892 arms that change the choice, the gate rounding or add a loss term; _team5_forward implements none of them.
-_UNSUPPORTED_ARMS = (("route_sample", False), ("aux_weight", 0.0), ("gate_over_chosen", False))
+#   a2: Team 5 #2105 (opt-in moe.dispatch: per_expert): adds a branch taken only when dispatch is "per_expert"; with
+#       the default "loop" the routing, gate and expert maths are the same as "a8". A per_expert layer is refused below.
+TEAM5_MOE_FORWARD_SHA256_A2 = "8d068b750712045e5a0e2bc9116eb85d12383da24e692bf988057cbfcc196d1f"
+TEAM5_MOE_FORWARD_SUPPORTED = (TEAM5_MOE_FORWARD_SHA256, TEAM5_MOE_FORWARD_SHA256_PRE_892, TEAM5_MOE_FORWARD_SHA256_A8,
+                               TEAM5_MOE_FORWARD_SHA256_A2)
+# Team 5 #892 arms that change the choice, the gate rounding or add a loss term, and #2105's per-expert dispatch;
+# _team5_forward implements none of them (it copies the "loop" path).
+_UNSUPPORTED_ARMS = (("route_sample", False), ("aux_weight", 0.0), ("gate_over_chosen", False), ("dispatch", "loop"))
 REPO = Path(__file__).resolve().parents[3]
 TEAM5_MODEL_PY = REPO / "teams" / "05-architecture" / "harness" / "week2" / "model.py"
 
@@ -155,7 +160,7 @@ def _check_arms(mods) -> None:
         on = [arm for arm, off in _UNSUPPORTED_ARMS if getattr(mod, arm, off) != off]
         if on:
             raise RouteReplayError(f"{name}: Team 5 MoE arm(s) {on} are on; route replay re-implements the default "
-                                   "forward only (route_sample off, aux_loss_weight 0, gate_over_chosen off)")
+                                   "forward only (route_sample off, aux_loss_weight 0, gate_over_chosen off, dispatch loop)")
 
 
 def _team5_forward(self, x, valid, override=None, want_natural=False):
