@@ -29,6 +29,22 @@ import post_shard as ps  # noqa: E402
 
 D, E = nat.PINS["dictionary_sha256"], nat.PINS["encoder_sha256"]
 TOK = "ab" * 32
+LICENCE = {"set": "any", "decision": "TSAI reserves", "generator_model": "human", "licence": "CC-BY-4.0", "source": "hub/org-data"}
+NINE = ("<|im_start|>", "<|im_end|>", "<|think|>", "<|/think|>", "<|tool_call|>", "<|/tool_call|>", "<|tool_result|>", "<|/tool_result|>", "<|endoftext|>")
+
+
+@pytest.fixture(autouse=True)
+def _licence_table(monkeypatch):
+    """The licence table the pipeline reads on a reuse: every fake set is `TSAI reserves` with the fields the fake converter writes."""
+    monkeypatch.setattr(pp, "current_licence", lambda set_id: dict(LICENCE, set=set_id))
+
+
+def _dictionary(folder, codec):
+    """A dictionary folder whose tokenizer_p1536.json carries the stand-in codec's markers as added tokens, as the final dictionary's does."""
+    folder.mkdir(exist_ok=True)
+    added = [{"id": codec.provenance["markers"][m], "content": m, "special": True} for m in NINE]
+    (folder / "tokenizer_p1536.json").write_text(json.dumps({"added_tokens": added}), encoding="utf-8")
+    return folder
 
 
 class FakeConverter:
@@ -55,7 +71,8 @@ class FakeConverter:
                 h.write("".join(json.dumps(r) + "\n" for r in chunk).encode("utf-8"))
             parts.append({"name": gz.name, "gz_bytes": gz.stat().st_size, "gz_sha256": ps.sha256_file(gz)})
         rec = {"set": set_id, "route": "native", "dictionary_sha256": arg("--expect-dictionary-sha"), "encoder_sha256": arg("--expect-encoder-sha"),
-               "tokenizer_sha256": TOK, "checks": {"checks_ok": True}, "deterministic_rerun": True, "rows_out": len(rows), "parts": parts}
+               "tokenizer_sha256": TOK, "checks": {"checks_ok": True}, "deterministic_rerun": True, "rows_out": len(rows), "parts": parts,
+               **{k: LICENCE[k] for k in pp.LICENCE_KEYS}}
         rec.update(self.record_over.get(set_id, {}))
         (rec_dir / f"{set_id}.full.record.json").write_text(json.dumps(rec), encoding="utf-8")
         return subprocess.CompletedProcess(cmd, 0, "{}", "")
@@ -71,7 +88,7 @@ def _args(tmp_path, sets="set-a,set-b", **over):
     dic = tmp_path / "dic"
     dic.mkdir(exist_ok=True)
     kw = dict(sets=sets, work=str(tmp_path / "w"), dictionary_dir=str(dic), encoder=str(tmp_path / "enc"), expect_dictionary_sha=D, expect_encoder_sha=E,
-              revisions_json=None, local_root=None, max_rows=None, budget_gb=None, global_budget_gb=None, max_tokens=400, name="post")
+              revisions_json=None, local_root=None, max_rows=None, budget_gb=None, global_budget_gb=None, max_tokens=400, name="post", adopt_records=False)
     kw.update(over)
     return type("A", (), kw)()
 
@@ -79,6 +96,7 @@ def _args(tmp_path, sets="set-a,set-b", **over):
 def _run(tmp_path, conv, monkeypatch, **over):
     monkeypatch.setattr(pp.subprocess, "run", conv)
     a = _args(tmp_path, **over)
+    _dictionary(Path(a.dictionary_dir), conv.codec)
     code = pp.run(a)
     return code, json.loads((Path(a.work) / pp.MANIFEST_FILE).read_text(encoding="utf-8"))
 
@@ -208,17 +226,20 @@ def test_an_interrupted_cut_leaves_no_final_folder_and_the_next_run_cuts_cleanly
     real = pp.cut.cut_records
 
     def dies_halfway(files, out, **kw):
-        Path(out).mkdir(parents=True)
-        (Path(out) / "post-000000.json").write_text("{}", encoding="utf-8")          # a half-written shard, as a crash would leave it
+        stage = Path(str(out) + ".tmp")
+        stage.mkdir(parents=True)
+        (stage / "post-000000.json").write_text("{}", encoding="utf-8")              # a half-written shard in the staging folder, as a kill leaves it
         raise pp.cut.CutError("the disk is full")
 
     monkeypatch.setattr(pp.cut, "cut_records", dies_halfway)
     code, man = _run(tmp_path, conv, monkeypatch)
     assert code == 1 and man["result"] == "not cut: the disk is full" and not (tmp_path / "w" / "shards" / "post").exists()
+    assert (tmp_path / "w" / "shards" / "post.tmp" / "post-000000.json").is_file()
     monkeypatch.setattr(pp.cut, "cut_records", real)
     conv.calls.clear()
-    code, man = _run(tmp_path, conv, monkeypatch)                                     # the stale half folder is ours: it is cleared and the cut succeeds
+    code, man = _run(tmp_path, conv, monkeypatch)                                     # the stale staging folder is ours: it is cleared and the cut succeeds
     assert code == 0 and conv.calls == [] and man["release"]["documents"] == 12 and (tmp_path / "w" / "shards" / "post" / "release.manifest").is_file()
+    assert not (tmp_path / "w" / "shards" / "post.tmp").exists()
 
 
 def test_a_shard_folder_cut_from_other_inputs_or_under_other_pins_is_not_reused(tmp_path, conv, monkeypatch):
@@ -250,13 +271,57 @@ def test_a_test_run_record_made_with_max_rows_is_never_reused_by_a_full_run(tmp_
     assert conv.calls == ["set-a", "set-b"]
 
 
-def test_a_record_made_by_hand_has_no_note_and_is_taken_as_a_full_conversion(tmp_path, conv, monkeypatch):
+def test_a_record_made_by_hand_has_no_note_so_its_limit_is_unknown_and_it_is_reused_only_when_adopted(tmp_path, conv, monkeypatch):
     _run(tmp_path, conv, monkeypatch)
     for note in (tmp_path / "w" / "records").glob("*.pipeline.json"):
         note.unlink()
     conv.calls.clear()
-    code, man = _run(tmp_path, conv, monkeypatch)
+    code, man = _run(tmp_path, conv, monkeypatch, adopt_records=True)                 # the user says these were full conversions
     assert code == 0 and conv.calls == [] and [e["status"] for e in man["sets"]] == ["reused", "reused"]
+    for note in (tmp_path / "w" / "records").glob("*.pipeline.json"):
+        note.unlink()
+    code, man = _run(tmp_path, conv, monkeypatch)                                     # by default a record with no note is converted again
+    assert conv.calls == ["set-a", "set-b"] and all("no pipeline note" in e["converted_because"][0] for e in man["sets"])
+
+
+def test_adopting_records_does_not_adopt_a_test_run_that_has_a_note(tmp_path, conv, monkeypatch):
+    _run(tmp_path, conv, monkeypatch, max_rows=3)
+    conv.calls.clear()
+    _run(tmp_path, conv, monkeypatch, adopt_records=True)                             # the note says max_rows=3: --adopt-records is for records without a note
+    assert conv.calls == ["set-a", "set-b"]
+
+
+def test_a_stored_record_is_not_reused_when_the_licence_table_no_longer_agrees(tmp_path, conv, monkeypatch):
+    _run(tmp_path, conv, monkeypatch)
+    cases = [(lambda sid: dict(LICENCE, set=sid, decision="excluded"), "the licence table now says decision 'excluded'"),
+             (lambda sid: dict(LICENCE, set=sid, generator_model="gpt-x"), "the record's generator_model differs from the licence table now"),
+             (lambda sid: dict(LICENCE, set=sid, licence="GPL-3.0"), "the record's licence differs from the licence table now"),
+             (lambda sid: dict(LICENCE, set=sid, source="hub/other"), "the record's source differs from the licence table now")]
+    for row, why in cases:
+        monkeypatch.setattr(pp, "current_licence", row)
+        conv.calls.clear()
+        code, man = _run(tmp_path, conv, monkeypatch)                                 # the fake converter writes the old fields again, so the set fails
+        assert code == 1 and conv.calls == ["set-a", "set-b"] and why in man["sets"][0]["converted_because"], (why, man["sets"][0])
+        assert man["sets"][0]["status"] == "failed" and man["result"].startswith("not cut")
+    def gone(set_id):
+        raise KeyError(set_id)
+    monkeypatch.setattr(pp, "current_licence", gone)
+    code, man = _run(tmp_path, conv, monkeypatch)
+    assert code == 1 and man["sets"][0]["converted_because"] == ["the set is not in the Stage 1 licence table now"]
+    assert str(tmp_path) not in json.dumps(man)                                       # the reason names no folder of this machine
+
+
+def test_the_real_licence_reader_is_used_when_it_is_not_replaced(monkeypatch):
+    monkeypatch.undo()                                                                 # the autouse stand-in is removed: this reads licences/licence_table.md
+    ok = pp.current_licence("sft-dolly-15k")                                           # `allowed` in the Stage 1 table of this repo
+    assert pp.licence_problems({k: ok[k] for k in pp.LICENCE_KEYS}, "sft-dolly-15k") == []
+    changed = {k: ok[k] for k in pp.LICENCE_KEYS} | {"licence": "something else"}
+    assert pp.licence_problems(changed, "sft-dolly-15k") == ["the record's licence differs from the licence table now"]
+    out = pp.current_licence("sft-code-nemotron-cp-v2")                                # `excluded`: the converter refuses it, so a reuse must too
+    assert pp.licence_problems({k: out[k] for k in pp.LICENCE_KEYS}, "sft-code-nemotron-cp-v2") == ["the licence table now says decision 'excluded'"]
+    assert pp.licence_problems({}, "sft-not-in-the-table") == ["the set is not in the Stage 1 licence table now"]
+    with pytest.raises(KeyError):
+        pp.current_licence("sft-not-in-the-table")
 
 
 def test_a_record_changed_after_the_pipeline_wrote_it_is_not_trusted(tmp_path, conv, monkeypatch):
@@ -266,3 +331,18 @@ def test_a_record_changed_after_the_pipeline_wrote_it_is_not_trusted(tmp_path, c
     conv.calls.clear()
     code, man = _run(tmp_path, conv, monkeypatch)
     assert conv.calls == ["set-a"] and man["sets"][0]["converted_because"] == ["the record changed after this pipeline wrote it"]
+
+
+def test_the_cut_checks_the_markers_against_the_dictionary_folder_and_leaves_no_folder(tmp_path, conv, monkeypatch):
+    monkeypatch.setattr(pp.subprocess, "run", conv)
+    a = _args(tmp_path)
+    tok = _dictionary(Path(a.dictionary_dir), conv.codec) / "tokenizer_p1536.json"
+    doc = json.loads(tok.read_text(encoding="utf-8"))
+    for t in doc["added_tokens"]:
+        if t["content"] == "<|think|>":
+            t["id"] += 1                                                               # the dictionary says another id than the records carry
+    tok.write_text(json.dumps(doc), encoding="utf-8")
+    assert pp.run(a) == 1
+    man = json.loads((Path(a.work) / pp.MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert "differ from the dictionary's tokenizer_p1536.json" in man["result"] and man["result"].startswith("not cut")
+    assert not (tmp_path / "w" / "shards" / "post").exists() and not (tmp_path / "w" / "shards" / "post.tmp").exists()
