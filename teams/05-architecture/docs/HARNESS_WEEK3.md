@@ -57,6 +57,8 @@ Quality runs require Team 7's committed checkpoint store and the shared job run 
 --run-id "$RUN_ID" --checkpoint-store /shared/ckpt --checkpoint-interval-s 600
 ```
 
+`--checkpoint-cache-dir PATH` selects a stable node-local G7 cache root; G7 appends the run ID. The default remains `<out>/checkpoint-cache`. The flag is explicit: `V5_CKPT_CACHE_ROOT` is not read by the trainer. Local cache/store roots must resolve to separate, non-nested paths. `manifest.json` records the resolved root as `team7_checkpoint.cache_root`. Team 7 owns launcher wiring and cleanup; see [cache placement](CHECKPOINT_CACHE_LIFECYCLE.md).
+
 The CLI interval overrides `INTERVAL_S` and defaults to 600 seconds. At a completed step after the interval, G5 flushes both metric writers and calls Team 7's asynchronous save. Team 7 handles backpressure if an earlier upload is still running. G5 waits for the Team 7 commit before reporting completion. A successful run records the committed path in its summary and publishes the compatibility `checkpoint.pt` atomically. The Team 7 commit is the recovery source for quality runs. Local smoke runs can still use the native format.
 
 To continue a quality run, pass `--resume-committed`, the same `--run-id` and store, and a fresh `--out` directory. The restore verifies the G5 identity and can fall back to an earlier verified commit. G5 keeps metrics and loss history in the checksummed loader payload. The native smoke resume remains available with `--resume checkpoint.pt` for trusted local artifacts.
@@ -70,3 +72,5 @@ Pass `--expert-load-every STEPS` to sample every STEPS completed optimizer steps
 Sampled rows include `expert_load`, a list in model layer order with one integer count per routed expert in expert-index order. Each count records top-k router picks across all training microbatches in that optimizer step. Padding positions, shared experts, and evaluation forwards are excluded. For each layer the counts sum to `train/scored_tokens * top_k`. Unsampled rows omit the field.
 
 With `--logger-factory g5_adapter:make_writer`, the G8 JSONL includes the same counts. The existing metrics writer also derives `router_max_vio`, `expert_load_imbalance`, and dead-expert statistics from them. Sampling adds work to the sampled step's performance measurement.
+
+Sampled rows also include `update_weight_ratio`: how far that optimizer step moved the trained parameters, `||W_after - W_before||_2 / ||W_before||_2` over all of them as one number (the same definition as Team 8's `metrics_logger.compute_update_weight_ratio`). Team 8's private panel 24 and its `ema_z` rule read it. To measure it, the trainer copies the trained parameters just before `optimizer.step()` on sampled steps only and frees the copy once the row is written. The copy is not counted in `perf/optimizer_ms`.

@@ -6,7 +6,7 @@
 #
 # env:  DICT_DIR (required: the unpacked dictionary folder, with MANIFEST.json)   ENCODER (required: supertok_enc)
 #       PY (python with the pinned packages, default python3)   BOX_TREE (default .)   PACK (required)
-#       RUN_ID (default ke2-first-<pack>-<UTC time>)   SCRIPT_COMMIT (40 hex; default teams/BUNDLE_COMMIT)
+#       RUN_ID (default ke2-second-<pack>-<UTC time>; also tags the worker.alive events)   V5_EVENTS_DIR (default $OUT_BASE/events)   SCRIPT_COMMIT (40 hex; default teams/BUNDLE_COMMIT)
 #       STOP_FILE (refuse to run if it exists; default $HOME/v5bench/queue/STOP)   HEADROOM_GB (default 10)
 #       WAIT_MAX_S (hard limit of the run, default 21600)   VCPU (default nproc)   MAX_PARTS (default: as many as fit)
 #       PILOT_LEDGER (the shared pilot ledger, default <STOP_FILE dir>/pilot_ledger.json)   SOURCE_LIST   MIN_BYTES  PICK_SMALLEST  PIECE_BYTES (passed to second_pack_queue.sh)
@@ -83,7 +83,8 @@ PACK=$PACK QUEUE=$QUEUE VERIFY_SAMPLE=$VERIFY_SAMPLE PILOT_LEDGER=$PILOT_LEDGER 
 log "queue: $(wc -l < "$QUEUE") part(s) of $PACK, run id $RUN_ID, free before: $((FREE_KB/1024/1024)) GB"
 
 # ---- 3. run the parts --------------------------------------------------------------------------------------------------------
-export QUEUE STORE WORK_ROOT DICT_DIR ENCODER SCRIPT_COMMIT PY BYTE_TABLE_DIR BYTE_TABLE_SHA256 VERIFY_SAMPLE PILOT_LEDGER
+export RUN_ID QUEUE STORE WORK_ROOT DICT_DIR ENCODER SCRIPT_COMMIT PY BYTE_TABLE_DIR BYTE_TABLE_SHA256 VERIFY_SAMPLE PILOT_LEDGER
+export V5_EVENTS_DIR=${V5_EVENTS_DIR:-$OUT_BASE/events}   # the rehearsal keeps its worker events with its outputs; /var/log/v5 may not be writable here (Keshava, #2125)
 export RELEASE_PROFILE=1; unset ALLOW_UNADMITTED   # the release path never runs an unadmitted queue (V3-PK-002)
 if [ -n "${STAGES_TEMPLATE_OVERRIDE:-}" ]; then STAGES_TEMPLATE=$STAGES_TEMPLATE_OVERRIDE
 elif [ -f "teams/02-data-b/pipeline/stages_packs/stages_top1m_$PACK.json" ]; then STAGES_TEMPLATE=teams/02-data-b/pipeline/stages_packs/stages_top1m_$PACK.json

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "_comment": "Settings of the clean stage for streamed parts under cleaner v1.4 (7 Dec 2026): the settings of the v1.3 run of record (corpus-v1-stream-v13) with the cleaner moved to spec_v1_4/clean.py. --claim runs use input and output from the command line; input_root, manifest and output_root are the v1.3 sample run's and are not read by them.",
   "clean": "teams/01-data-a/spec_v1_5/clean.py",
-  "clean_sha256": "9d9e5b2e67ad8f2e43e134cc94c35bd3f7359e77bb3d53ddfe9e55750559cb1b",
+  "clean_sha256": "34b4e63e7706eb50741d3be2506e3493db03a3b2864b271125f0f53ae0a707fb",
   "batch_size": 128,
   "workers": 4,
   "_workers": "parts cleaned at once, one process each (default 1 when the key is missing); the output is the same for any number. About 250 MB of memory per worker (measured on 38 real parts).",

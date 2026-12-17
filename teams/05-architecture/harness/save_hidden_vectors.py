@@ -157,7 +157,13 @@ def main():
         ] != weights:
             p.error("Loaded weights differ from final_model_sha256 in summary.json")
     heldout_hash = sha256(args.heldout_data)
-    dataset = DocumentWindows(args.heldout_data, artifacts, cfg["model"]["block_size"])
+    # A --mixture-config run starts its held-out documents with the loader's start token and records it (#1865). With
+    # another first input the saved vectors would not be the ones the run's own held-out loss was made from.
+    source = manifest.get("batch_source")
+    dataset = DocumentWindows(
+        args.heldout_data, artifacts, cfg["model"]["block_size"],
+        start_id=source.get("start_token") if isinstance(source, dict) else None,
+    )
     bf16 = device.type == "cuda" and cfg["run"]["dtype"] == "bf16"
 
     def amp():

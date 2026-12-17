@@ -142,9 +142,15 @@ JOB_EVENTS = ("SELECT event, event_time, detail FROM run_events FINAL WHERE run_
               "('job.started', 'job.ended', 'job.requeued', 'job.held') "
               "ORDER BY event_time ASC NULLS LAST, event_key")
 
-# M5: the time of the newest training row, so the page can tell a paused run from a live one (Unix ms, UTC).
-LAST_STEP_TIME = ("SELECT if(count() > 0, toUnixTimestamp64Milli(max(time)), NULL) AS last_step_ms FROM metrics_raw "
-                  "WHERE run_id = {run:String} AND name = 'loss_ntp' AND step > 0 AND value IS NOT NULL")
+# M5: the time of the newest training step, so the page can tell a paused run from a live one (Unix ms, UTC): the
+# later of the newest training row's time and the newest train.step event's. Team 05's own metrics.jsonl has no time,
+# so the loader stamps its rows 28 Oct 2026 plus the line number (clickhouse/README.md). The trainer writes a train.step
+# event (a Team 07 v5-event line) at the first step 60 s or more after the last one; each carries the real time once
+# load_run_events.py has loaded it.
+LAST_STEP_TIME = ("SELECT if(count() > 0, toUnixTimestamp64Milli(max(t)), NULL) AS last_step_ms FROM (SELECT time AS t "
+                  "FROM metrics_raw WHERE run_id = {run:String} AND name = 'loss_ntp' AND step > 0 AND value IS NOT "
+                  "NULL UNION ALL SELECT assumeNotNull(event_time) AS t FROM run_events WHERE run_id = {run:String} "
+                  "AND source = 'v5-event' AND event = 'train.step' AND step > 0 AND event_time IS NOT NULL)")
 
 # M5: steps where a loss-spike alarm was recorded, drawn as markers on the training loss chart.
 LOSS_SPIKES = ("SELECT DISTINCT step FROM run_events FINAL WHERE run_id = {run:String} AND kind = 'alarm' "
