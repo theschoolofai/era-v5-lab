@@ -35,7 +35,12 @@ tokens; a written part's tokenizer_sha256 (R5) is its shards' manifests' and the
 before R5 has none; in a summary written with R5 (its settings record header_sha256_slots) a written part without one is
 named. The summary's recorded settings (vocab size, EOS id, special start and end, forced rows with their start and strings, tokenizer
 sha256) must be the spec given: a rerun of run_shards.py refuses other settings, and this check does the same later, on its own. A setting
-the summary does not record (a summary from before it existed) is not compared. Needs numpy, pyarrow and tokenizers (no torch).
+the summary does not record (a summary from before it existed) is not compared. A folder with no shard manifest is a
+problem, and so is one with no cleaning_pipeline.json, unless it holds no shard file at all (no manifest, .bin, .idx.npy,
+.docs.parquet or quality report) and its summary lists every part as one run_shards.py wrote no shard for: "empty" (no
+rows) or "all_left_out" (the writer left out every row, the reasons in the summary). A streamed part that the cleaner or
+F2 emptied is such a folder. (In a run folder the writer publishes cleaning_pipeline.json with the first shard, so such a
+folder may have none.) Needs numpy, pyarrow and tokenizers (no torch).
 """
 import sys
 sys.dont_write_bytecode = True
@@ -56,6 +61,8 @@ import byte_table  # noqa: E402  (top-1M dictionary mode: the pinned plain byte 
 MAGIC, VERSION, HEADER_BYTES = 20261025, 2, 1024  # G6's .bin header: magic, version, token count (256 little-endian int32)
 SHA_SLOTS = slice(3, 11)  # header slots 3-10 (bytes 12-43): the pin (tokenizer sha256, or a dictionary shard's dictionary_sha256), written by shard_writer.py (R5); 11-255 stay zero
 SUMMARY, RECORD = "shards_summary.json", "cleaning_pipeline.json"
+NO_SHARD = ("empty", "all_left_out")  # run_shards.py's statuses of a part it wrote no shard for (no_shard_entry)
+SHARD_FILES = (".bin", ".idx.npy", ".docs.parquet", ".quality_report.json")  # a shard's files besides its manifest (shard_writer.py)
 TEMPLATE = HERE / "shard_manifest_v1.template.json"
 CHUNK = 1 << 24  # tokens looked at per step: a full shard is 2^26 tokens
 
@@ -568,6 +575,10 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
     special = np.zeros(spec.vocab_size, dtype=bool)
     special[sorted(i for i in special_ids(tok, spec) if i < spec.vocab_size)] = True
     record = out / RECORD
+    shard_jsons = [p for p in sorted(out.glob("*.json")) if p.name not in (SUMMARY, RECORD) and not p.name.endswith(".quality_report.json")]
+    stray = [x for x in SHARD_FILES if next(out.glob(f"*{x}"), None)]  # a shard file left without its manifest keeps the checks
+    no_shard = (not shard_jsons and not stray and isinstance(summary, dict) and bool(summary.get("parts"))
+                and all(e.get("status") in NO_SHARD for e in summary["parts"].values()))  # nothing to check: see the docstring
     r5_summary = isinstance(summary, dict) and "header_sha256_slots" in (summary.get("settings") or {})
     ctx = {"r5_summary": r5_summary, "keys": set(json.loads(TEMPLATE.read_text(encoding="utf-8"))) - set(pack_table.LICENCE),  # the licence fields are optional
            "table": pack_table.load(table), "tok": tok,
@@ -577,16 +588,15 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
            "record_sha": sha256(record) if record.is_file() else None, "content": True, "allow_no_header_sha": allow_no_header_sha,
            "require_lineage": require_lineage}
     if ctx["record_sha"] is None:
-        bad(None, f"{RECORD} is missing in {out}")
+        if not no_shard:
+            bad(None, f"{RECORD} is missing in {out}")
     elif run is not None and (run / RECORD).is_file() and sha256(run / RECORD) != ctx["record_sha"]:
         bad(None, f"{RECORD} in {out} is not the run's own ({run / RECORD}): the shards are from other processing, "
                   "so their documents are not compared with this run's final data")
         ctx["content"] = False
 
     manifests = {}
-    for p in sorted(out.glob("*.json")):
-        if p.name in (SUMMARY, RECORD) or p.name.endswith(".quality_report.json"):
-            continue
+    for p in shard_jsons:
         try:
             m = json.loads(p.read_text(encoding="utf-8"))
         except ValueError:
@@ -596,7 +606,7 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
             manifests[p.stem] = m
         else:
             bad(None, f"{p.name} is not a shard manifest")
-    if not manifests:
+    if not manifests and not no_shard:
         bad(None, f"no shard manifest in {out}")
     for sid, m in manifests.items():
         check_shard(out, sid, m, ctx, bad, hashes)

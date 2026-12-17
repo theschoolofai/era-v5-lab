@@ -466,3 +466,62 @@ def test_an_empty_folder_is_a_problem(tmp_path, made):
     empty.mkdir()
     problems, _ = vs.verify(empty, made.run / "pipeline_manifest.json", BASE, made.table, None, spec=SPEC)
     assert any("no shard manifest" in x for x in problems) and any("cleaning_pipeline.json is missing" in x for x in problems)
+
+
+@pytest.fixture
+def emptied(tmp_path, monkeypatch):
+    """A run whose one part lost every row before the shards (F2 drops them all): run_shards.py writes no shard for it and
+    lists it as "empty", as for a streamed part that the cleaner emptied."""
+    part = rows("pk-a", "e_")
+    run = make_run(tmp_path / "pipeline", monkeypatch, {("train", "pk-a/part-00000.parquet"): part},
+                   f2_drop=[d["doc_id"] for d in part])
+    table, out = tmp_path / "pack_table.json", tmp_path / "shards"
+    table.write_text(json.dumps(TABLE), encoding="utf-8")
+    assert rs.main(["--input", str(run / "final"), "--manifest", str(run / "pipeline_manifest.json"), "--tokenizer", str(BASE),
+                    *baseline_spec_argv(BASE), "--any-tokenizer", "--pack-table", str(table), "--out", str(out)]) == 0
+    summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
+    assert [e["status"] for e in summary["parts"].values()] == ["empty"] and not list(out.glob("pk-*.json"))
+    return SimpleNamespace(run=run, out=out, table=table, summary=summary)
+
+
+@pytest.mark.parametrize("status", ["empty", "all_left_out"])
+def test_a_folder_whose_summary_lists_only_parts_with_no_shard_passes(emptied, status):
+    s = emptied.summary
+    for e in s["parts"].values():
+        e["status"] = status
+    problems, hashes = vs.verify(emptied.out, emptied.run / "pipeline_manifest.json", BASE, emptied.table, s, spec=SPEC)
+    assert problems == [] and hashes == {}
+
+
+@pytest.mark.parametrize("status", [None, "written", "failed"])
+def test_no_shard_manifest_is_still_a_problem_unless_the_summary_says_why(emptied, status):
+    """No summary, a part the summary lists as written, or a part that failed: the missing shards are a problem."""
+    s = None if status is None else emptied.summary
+    for e in (s or {}).get("parts", {}).values():
+        e["status"] = status
+    problems, _ = vs.verify(emptied.out, emptied.run / "pipeline_manifest.json", BASE, emptied.table, s, spec=SPEC)
+    assert any("no shard manifest" in x for x in problems)
+
+
+def test_the_command_line_passes_a_part_with_no_shard(emptied, monkeypatch, capsys):
+    argv = ["verify_shards.py", "--out", str(emptied.out), "--manifest", str(emptied.run / "pipeline_manifest.json"),
+            "--tokenizer", str(BASE), *baseline_spec_argv(BASE), "--pack-table", str(emptied.table)]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert vs.main() == 0 and "0 problem(s)" in capsys.readouterr().out
+
+
+def test_a_folder_with_no_shard_and_another_json_file_keeps_every_check(emptied):
+    """Only a folder with no shard file at all is complete with no shard: any other JSON file keeps the checks."""
+    (emptied.out / "pk-a-train-000000.json").write_text("{}", encoding="utf-8")
+    problems, _ = vs.verify(emptied.out, emptied.run / "pipeline_manifest.json", BASE, emptied.table, emptied.summary, spec=SPEC)
+    assert any("is not a shard manifest" in x for x in problems) and any("no shard manifest" in x for x in problems)
+    assert any("cleaning_pipeline.json is missing" in x for x in problems)
+
+
+@pytest.mark.parametrize("suffix", [".bin", ".idx.npy", ".docs.parquet", ".quality_report.json"])
+def test_a_folder_with_no_shard_manifest_but_a_shard_file_keeps_every_check(emptied, suffix):
+    """A shard file left without its manifest (a stray payload, index, docs or quality report): the folder is not one with
+    no shard, so "no shard manifest" and the missing cleaning_pipeline.json are reported, as on main."""
+    (emptied.out / f"pk-a-train-000000{suffix}").write_bytes(b"left over")
+    problems, _ = vs.verify(emptied.out, emptied.run / "pipeline_manifest.json", BASE, emptied.table, emptied.summary, spec=SPEC)
+    assert any("no shard manifest" in x for x in problems) and any("cleaning_pipeline.json is missing" in x for x in problems)
