@@ -361,23 +361,34 @@ def test_rows_outside_the_shards_range_or_from_two_parts_fail(tmp_path):
 
 # --- folder mode: the part-to-shards map of shards_summary.json (run_shards.py, rollover)
 
-def make_run(d, layout=((PART, (3, 2, 1)), ("train/code-go/part-00001.parquet", (2,)))):
+HELD = "heldout/code-go/part-00000.parquet"
+
+
+def make_run(d, layout=((PART, (3, 2, 1)), ("train/code-go/part-00001.parquet", (2,))), first=0, block=0):
     """Shards for a pack over several parts, numbered across them, and the summary run_shards.py would write.
-    layout: (part, docs per shard) in part order; every doc has two tokens plus EOS."""
-    summary, k = {"run_id": "r", "parts": {}, "verified": True, "problems": []}, 0
+    layout: (part, docs per shard) in part order; every doc has two tokens plus EOS. A heldout/ part's shards are
+    code-go-validation-<n> (run_shards.py --split all), numbered apart from the train ones; without one in the layout,
+    the held-out part is listed as not sharded. first, block: run_shards.py's --first-shard and --max-shards, put in the
+    summary's settings when given."""
+    summary, next_n, written = {"run_id": "r", "parts": {}, "verified": True, "problems": []}, {}, 0
     for part, sizes in layout:
         shards, row = [], 0
+        split = {"train": "train", "heldout": "validation"}[part.split("/")[0]]
         for n in sizes:
-            sid = f"code-go-train-{k:06d}"
+            k = next_n.setdefault(split, first)
+            sid = f"code-go-{split}-{k:06d}"
             write_shard(d, docs=[[11 + i, 12, cs.EOS_ID] for i in range(n)], sid=sid, first_row=row, part=part)
             shards.append({"shard_id": sid, "docs": n, "tokens": 3 * n, "first_row": row, "rows_read": row + n})
-            row, k = row + n, k + 1
+            row, next_n[split], written = row + n, k + 1, written + 1
         summary["parts"][part] = {"pack_id": "code-go", "status": "written", "shards": shards, "docs": row,
                                   "tokens": 3 * row, "rows_read": row, "rows_in_part": row, "truncated": False,
                                   "left_out": {"secret": 0, "empty": 0, "special": 0, "roundtrip": 0, "oversize": 0}}
-    summary["parts"]["heldout/code-go/part-00000.parquet"] = {"pack_id": "code-go", "status": "not_sharded", "reason": "held-out"}
-    summary["counts"] = {"written": len(layout), "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 1,
-                         "truncated": 0, "shards": k}
+    if HELD not in summary["parts"]:
+        summary["parts"][HELD] = {"pack_id": "code-go", "status": "not_sharded", "reason": "held-out"}
+    summary["counts"] = {"written": len(layout), "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0,
+                         "not_sharded": len(summary["parts"]) - len(layout), "truncated": 0, "shards": written}
+    if first or block:
+        summary["settings"] = {"first_shard": first, "max_shards": block}
     summary["cleaning_pipeline_sha256"] = _sha(d / "cleaning_pipeline.json")
     (d / cs.SUMMARY).write_text(json.dumps(summary))
     return summary
@@ -412,6 +423,46 @@ def test_numbering_out_of_part_order_fails(tmp_path):
         a, b = s["parts"][PART]["shards"][0], s["parts"][PART]["shards"][1]
         a["shard_id"], b["shard_id"] = b["shard_id"], a["shard_id"]
     assert "train/code-go: shards numbered from 000000 across its parts, in part order" in broken(tmp_path, swap)
+
+
+def test_a_held_out_part_is_numbered_as_validation_shards(tmp_path):
+    """run_shards.py --split all (the production policy) names a heldout/ part's shards <pack>-validation-<n>
+    (shard_writer.SHARD_SPLIT), numbered from 000000 apart from the train ones."""
+    rows = cs.run_map_checks(tmp_path, make_run(tmp_path, layout=((PART, (3, 2)), (HELD, (2, 1)))))
+    assert by_status(rows, cs.FAIL) == [] and by_status(rows, cs.NOT_CHECKED) == []
+    assert "heldout/code-go: shards numbered from 000000 across its parts, in part order" in by_status(rows, cs.PASS)
+    assert (tmp_path / "code-go-validation-000001.json").exists()
+
+
+def test_the_split_names_are_the_writers():
+    """check_shard.SHARD_SPLIT is a copy of shard_writer.SHARD_SPLIT (the auditor does not import the writer and its tokenizers),
+    so the two must stay equal. The writer's value is read from its source, so this runs without torch or tokenizers."""
+    import ast
+    tree = ast.parse((TEAM / "shards" / "shard_writer.py").read_text(encoding="utf-8"))
+    found = [ast.literal_eval(n.value) for n in tree.body
+             if isinstance(n, ast.Assign) and [getattr(t, "id", None) for t in n.targets] == ["SHARD_SPLIT"]]
+    assert found == [cs.SHARD_SPLIT]
+
+
+def test_a_streamed_part_is_numbered_from_its_block(tmp_path):
+    """A streamed part writes into its pack's block of numbers (run_shards.py --first-shard 64 --max-shards 64; stream_v1.py
+    gives a pack's second part the block 64 to 127), so its shards start at 000064."""
+    rows = cs.run_map_checks(tmp_path, make_run(tmp_path, layout=((PART, (3, 2, 1)),), first=64, block=64))
+    assert by_status(rows, cs.FAIL) == [] and by_status(rows, cs.NOT_CHECKED) == []
+    assert "train/code-go: shards numbered from 000064 across its parts, in part order" in by_status(rows, cs.PASS)
+    assert f"{PART}: no more shards than its block (max_shards)" in by_status(rows, cs.PASS)
+
+
+def test_shards_numbered_off_their_block_fail(tmp_path):
+    s = make_run(tmp_path, layout=((PART, (3, 2, 1)),), first=64, block=64)
+    s["settings"]["first_shard"] = 128
+    assert "train/code-go: shards numbered from 000128 across its parts, in part order" in by_status(
+        cs.run_map_checks(tmp_path, s), cs.FAIL)
+
+
+def test_a_part_with_more_shards_than_its_block_fails(tmp_path):
+    rows = cs.run_map_checks(tmp_path, make_run(tmp_path, layout=((PART, (1, 1, 1)),), first=64, block=2))
+    assert by_status(rows, cs.FAIL) == [f"{PART}: no more shards than its block (max_shards)"]
 
 
 def test_an_unlisted_shard_in_the_folder_fails(tmp_path):
@@ -482,6 +533,28 @@ def test_a_real_rollover_run_passes(tmp_path, monkeypatch):
     expected = {"tokenizer_sha256 is a frozen tokenizer (p1536 or C3)", "cleaning_pipeline clean.py is a clean.py in this checkout"}
     for sid in cs.shard_ids_in(out):
         assert set(by_status(cs.run_checks(out, sid, expect_dataset_version="test"), cs.FAIL)) == expected
+
+
+@pytest.mark.parametrize("extra", [("--split", "all"), ("--split", "all", "--first-shard", "64", "--max-shards", "64")])
+def test_a_real_split_all_run_passes_the_map(tmp_path, monkeypatch, extra):
+    """The real run_shards.py as production runs it: --split all writes the held-out part as validation shards, and a
+    streamed part's --first-shard / --max-shards block moves its numbers. The map passes both."""
+    pytest.importorskip("torch")
+    import sys
+    sys.path.insert(0, str(TEAM / "shards" / "tests"))
+    t = pytest.importorskip("test_run_shards")
+    run = t.make_run(tmp_path / "pipeline", monkeypatch, {
+        ("train", "pk-a/part-00000.parquet"): t.rows("pk-a", "a0_"), ("train", "pk-a/part-00001.parquet"): t.rows("pk-a", "a1_"),
+        ("heldout", "pk-a/part-00000.parquet"): t.rows("pk-a", "h0_")})
+    table = tmp_path / "pack_table.json"
+    table.write_text(json.dumps(t.TABLE))
+    code, out, summary = t.go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40", *extra)
+    held = summary["parts"]["heldout/pk-a/part-00000.parquet"]
+    assert code == 0 and held["status"] == "written" and held["shards"][0]["shard_id"].startswith("pk-a-validation-")
+    rows = cs.run_map_checks(out, summary)
+    assert by_status(rows, cs.FAIL) == [] and by_status(rows, cs.NOT_CHECKED) == []
+
+
 @pytest.mark.parametrize("drop,fails", [(("license", "license_source"), False), (("license_source",), True)])
 def test_the_licence_fields_are_both_or_neither(tmp_path, drop, fails):
     man_path = write_shard(tmp_path)

@@ -1,0 +1,10 @@
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/tests/audit/test_check_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard.py
+........................................................................ [ 50%]
+.......................................................................  [100%]
+143 passed in 30.36s
+real 31.02
+user 25.58
+sys 4.61
+
+The same two files with main's check_shard.py and test_check_shard.py (33f1b039), in a checkout:
+136 passed in 12.68s
