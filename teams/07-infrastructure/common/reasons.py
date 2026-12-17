@@ -69,8 +69,10 @@ CAUSES = {
         meaning="The trainer reached run.max_time_min (the wall time of all attempts of the run) before run.steps, "
                 "with a checkpoint store (#2052). Its last step is committed; summary.json says INCOMPLETE_NOT_A_RESULT.",
         auto="final checkpoint committed; job held, not recorded as done",
-        you_do="if the run should go on, raise run.max_time_min in the arm and `scontrol release <id>` (it resumes from "
-               "the last commit); if the cut was meant, record the run as incomplete; tell Team 05",
+        you_do="for now the cut is final: run.max_time_min is part of the run's identity, so a resume with a raised cap "
+               "is refused (EnvMismatchError). Record the run as incomplete and tell Team 05. Once Team 05 takes the "
+               "cap out of the identity (follow-up to #2073): raise it in the arm and start the run again (Slurm: "
+               "`scontrol release <id>`; Spot: `spot/spot_launch.py launch`), which resumes from the last commit",
         alert="Q-02"),
     "hang_watchdog": dict(
         title="hang: watchdog restart", severity="medium",
@@ -195,7 +197,8 @@ CAUSES = {
                 "gets the same batch.",
         auto="no checkpoint written for that batch; job held",
         you_do="compare the loader's stage config with the run's batch_size and block_size, fix the mixture config, "
-               "then `scontrol release <id>`; tell Teams 05 and 06",
+               "then start the run again (Slurm: `scontrol release <id>`; Spot: `spot/spot_launch.py launch`); "
+               "tell Teams 05 and 06",
         alert="Q-02"),
     # checkpoint and restore events
     "nvme_full": dict(
