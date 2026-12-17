@@ -49,7 +49,14 @@ CAPACITY_ERRORS = {"InsufficientInstanceCapacity", "SpotMaxPriceTooLow", "MaxSpo
 SPOT_LOSS = "Server.SpotInstanceTermination"
 
 # Settings: every one can come from the environment or from the --env file. Nothing here is secret.
-REQUIRED = ("V5_RUN_ID", "V5_REMOTE_ROOT", "V5_LAUNCH_TEMPLATE", "V5_CODE_URL", "V5_CODE_SHA", "V5_TRAIN_CMD")
+REQUIRED = ("V5_RUN_ID", "V5_REMOTE_ROOT", "V5_LAUNCH_TEMPLATE", "V5_CODE_URL", "V5_CODE_SHA", "V5_TRAIN_CMD",
+            "V5_PRODUCTION", "TOKENIZER_SHA", "DICTIONARY_SHA")
+# The tokenizer pins (#1524, #1697): the trainer records both hashes in every checkpoint and, with V5_PRODUCTION=1,
+# refuses an unset or short one. This launcher starts production runs only, so it refuses to launch without them
+# and hands all three to the node. Same rule as ckpt.check_pins (a full sha256: 64 lowercase hex), kept here so
+# the launcher does not need the training libraries.
+PINS = ("TOKENIZER_SHA", "DICTIONARY_SHA")
+PIN_SHA256 = re.compile(r"[0-9a-f]{64}")
 DEFAULTS = {
     "V5_LAUNCH_TEMPLATE_VERSION": "$Default",
     "V5_RESUME_ARGS": "--resume-committed",
@@ -108,6 +115,13 @@ def load_config(env_file: str = None, environ: dict = None) -> dict:
                    "(code_sha256), so a branch name could restart on different code and be refused")
     if not cfg["V5_REMOTE_ROOT"].startswith("s3://"):
         raise Hold("V5_REMOTE_ROOT must be s3://bucket/prefix: a Spot node has no shared folder")
+    if cfg["V5_PRODUCTION"] != "1":
+        raise Hold("V5_PRODUCTION must be 1: this launcher starts production runs, where the trainer must refuse "
+                   "a checkpoint without the tokenizer pins")
+    bad = [k for k in PINS if not PIN_SHA256.fullmatch(cfg[k])]
+    if bad:
+        raise Hold(f"{', '.join(bad)}: must be the full pinned sha256 (64 lowercase hex characters), not a short "
+                   f"form; the trainer would refuse it (exit 78) on the node")
     for k in ("V5_STOP_DEADLINE_S", "V5_CRASHLOOP_N", "V5_CRASHLOOP_WINDOW_S", "V5_POLL_S"):
         float(cfg[k])
     return cfg
@@ -154,6 +168,8 @@ def render_user_data(cfg: dict, plan: dict) -> str:
         "V5_CODE_URL": cfg["V5_CODE_URL"], "V5_CODE_SHA": cfg["V5_CODE_SHA"], "V5_CODE_DIR": cfg["V5_CODE_DIR"],
         "V5_IMAGE": cfg["V5_IMAGE"], "V5_TRAIN_CMD": plan["train_cmd"], "V5_START_MODE": plan["mode"],
         "V5_START_ARGS": plan["start_args"], "V5_STOP_DEADLINE_S": cfg["V5_STOP_DEADLINE_S"], "RUN_ID": cfg["V5_RUN_ID"],
+        "V5_PRODUCTION": cfg["V5_PRODUCTION"], "TOKENIZER_SHA": cfg["TOKENIZER_SHA"],
+        "DICTIONARY_SHA": cfg["DICTIONARY_SHA"],
     }
     env.update({k: cfg[k] for k in NODE_PASSTHROUGH if cfg.get(k)})
     settings = "\n".join(f"export {k}={shlex.quote(str(v))}" for k, v in env.items())

@@ -37,6 +37,17 @@ the latest committed checkpoint in S3. When the node ends (Spot loss, Spot notic
 - **Exit codes:** 0 done, 75 run again (Spot notice or SIGTERM: saved), 78 hold. `supervise` relaunches on 75, on a
   Spot loss (`Server.SpotInstanceTermination`, no record) and on a crash, and holds after 3 crashes in 30 min.
 
+## Tokenizer pins (production)
+
+The trainer writes the base tokenizer's and the dictionary's sha256 into every checkpoint and, with
+`V5_PRODUCTION=1`, refuses a save or restore whose hash is unset or not a full sha256 (exit 78; #1524, #1697).
+This launcher starts production runs, so `spot.env` must set all three: `V5_PRODUCTION=1`, `TOKENIZER_SHA` and
+`DICTIONARY_SHA`, each hash the full 64 lowercase hex characters (the release values are in #1510; the short
+forms e6b93a93 and 12940dda are refused). Without them the launcher holds (78) before it contacts EC2. It passes
+all three to the node as environment variables, so the trainer's command sees them. If the command runs inside a
+container, the container must receive them too (for example `docker run -e V5_PRODUCTION -e TOKENIZER_SHA -e
+DICTIONARY_SHA`); otherwise the trainer refuses to start (78).
+
 ## How to run it (reviewer, CPU, no AWS account)
 
 From `teams/07-infrastructure/`, Python 3.12:
