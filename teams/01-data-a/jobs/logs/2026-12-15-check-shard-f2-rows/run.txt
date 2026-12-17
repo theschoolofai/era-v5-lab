@@ -1,0 +1,11 @@
+$ python3 -m pytest teams/01-data-a/tests/audit/test_check_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py -q -rfs --durations=5 -p no:cacheprovider
+........................................................................ [ 46%]
+........................................................................ [ 93%]
+..........                                                               [100%]
+============================= slowest 5 durations ==============================
+7.26s call     teams/01-data-a/tests/audit/test_check_shard.py::test_a_real_rollover_run_passes
+0.76s call     teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py::test_the_writers_dictionary_shard_passes_the_dictionary_checks
+0.57s call     teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_the_exit_code_is_0_with_no_fail_and_1_with_a_fail[folder]
+0.39s call     teams/01-data-a/tests/audit/test_check_shard.py::test_good_shard_passes_every_check
+0.20s call     teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_the_exit_code_is_0_with_no_fail_and_1_with_a_fail[one shard]
+154 passed in 14.37s

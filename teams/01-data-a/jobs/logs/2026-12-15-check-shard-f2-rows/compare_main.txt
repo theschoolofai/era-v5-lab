@@ -1,0 +1,68 @@
+$ teams/01-data-a/jobs/logs/2026-12-15-check-shard-f2-rows/scripts/no_record_folders.sh <no-record folder> f2_v32_en_no_record=<streamed part with F2> no_f2_v13_en_no_record=<streamed part without F2> no_f2_np11_sci_pes2o_no_record=<new pack's streamed part without F2>
+$ teams/01-data-a/jobs/logs/2026-12-15-check-shard-f2-rows/scripts/compare_main.sh <main checkout> <out folder> corpus_v1=<corpus-v1 en-fineweb-edu-train shard folder> sample_1pct=<1% sample shard folder> hash_1pct=<1% hash-dedup run shard folder> f2_v32_en=<streamed part with F2> no_f2_v13_en=<streamed part without F2> f2_v32_en_no_record=<no-record folder>/f2_v32_en_no_record no_f2_v13_en_no_record=<no-record folder>/no_f2_v13_en_no_record no_f2_np11_sci_pes2o_no_record=<no-record folder>/no_f2_np11_sci_pes2o_no_record
+corpus_v1 main run 1: exit 1 | real 4.99 user 4.14 sys 0.67 | 5 shard(s): {'PASS': 190, 'FAIL': 15, 'NOT CHECKED': 11}
+corpus_v1 changed run 1: exit 1 | real 5.05 user 4.16 sys 0.64 | 5 shard(s): {'PASS': 190, 'FAIL': 15, 'NOT CHECKED': 11}
+corpus_v1 main run 2: exit 1 | real 4.99 user 4.19 sys 0.63 | 5 shard(s): {'PASS': 190, 'FAIL': 15, 'NOT CHECKED': 11}
+corpus_v1 changed run 2: exit 1 | real 4.85 user 4.14 sys 0.60 | 5 shard(s): {'PASS': 190, 'FAIL': 15, 'NOT CHECKED': 11}
+corpus_v1: each script gives the same JSON on both runs
+corpus_v1: shards: 5 in main's report, 5 in the changed one; counts {'PASS': 190, 'FAIL': 15, 'NOT CHECKED': 11} -> {'PASS': 190, 'FAIL': 15, 'NOT CHECKED': 11}
+corpus_v1:   no row differs
+sample_1pct main run 1: exit 1 | real 0.55 user 0.35 sys 0.09 | 80 shard(s): {'PASS': 2640, 'FAIL': 320, 'NOT CHECKED': 241}
+sample_1pct changed run 1: exit 1 | real 0.51 user 0.36 sys 0.08 | 80 shard(s): {'PASS': 2640, 'FAIL': 320, 'NOT CHECKED': 241}
+sample_1pct main run 2: exit 1 | real 0.48 user 0.33 sys 0.08 | 80 shard(s): {'PASS': 2640, 'FAIL': 320, 'NOT CHECKED': 241}
+sample_1pct changed run 2: exit 1 | real 0.49 user 0.34 sys 0.09 | 80 shard(s): {'PASS': 2640, 'FAIL': 320, 'NOT CHECKED': 241}
+sample_1pct: each script gives the same JSON on both runs
+sample_1pct: shards: 80 in main's report, 80 in the changed one; counts {'PASS': 2640, 'FAIL': 320, 'NOT CHECKED': 241} -> {'PASS': 2640, 'FAIL': 320, 'NOT CHECKED': 241}
+sample_1pct:   no row differs
+hash_1pct main run 1: exit 1 | real 1.53 user 0.93 sys 0.24 | 48 shard(s): {'PASS': 2721, 'FAIL': 144, 'NOT CHECKED': 97}
+hash_1pct changed run 1: exit 1 | real 1.27 user 0.96 sys 0.21 | 48 shard(s): {'PASS': 2721, 'FAIL': 144, 'NOT CHECKED': 97}
+hash_1pct main run 2: exit 1 | real 1.15 user 0.89 sys 0.19 | 48 shard(s): {'PASS': 2721, 'FAIL': 144, 'NOT CHECKED': 97}
+hash_1pct changed run 2: exit 1 | real 1.20 user 0.95 sys 0.23 | 48 shard(s): {'PASS': 2721, 'FAIL': 144, 'NOT CHECKED': 97}
+hash_1pct: each script gives the same JSON on both runs
+hash_1pct: shards: 48 in main's report, 48 in the changed one; counts {'PASS': 2721, 'FAIL': 144, 'NOT CHECKED': 97} -> {'PASS': 2721, 'FAIL': 144, 'NOT CHECKED': 97}
+hash_1pct:   48 shard(s), 'cleaning_pipeline clean.py is a clean.py in this checkout': expected text (e.g. cadj-commits-train-000000)
+f2_v32_en main run 1: exit 1 | real 0.67 user 0.56 sys 0.09 | 1 shard(s): {'PASS': 63, 'FAIL': 3, 'NOT CHECKED': 1}
+f2_v32_en changed run 1: exit 1 | real 0.68 user 0.56 sys 0.10 | 1 shard(s): {'PASS': 65, 'FAIL': 1, 'NOT CHECKED': 1}
+f2_v32_en main run 2: exit 1 | real 0.69 user 0.57 sys 0.11 | 1 shard(s): {'PASS': 63, 'FAIL': 3, 'NOT CHECKED': 1}
+f2_v32_en changed run 2: exit 1 | real 0.70 user 0.57 sys 0.10 | 1 shard(s): {'PASS': 65, 'FAIL': 1, 'NOT CHECKED': 1}
+f2_v32_en: each script gives the same JSON on both runs
+f2_v32_en: shards: 1 in main's report, 1 in the changed one; counts {'PASS': 63, 'FAIL': 3, 'NOT CHECKED': 1} -> {'PASS': 65, 'FAIL': 1, 'NOT CHECKED': 1}
+f2_v32_en:   1 shard(s), 'cleaning_pipeline clean.py is a clean.py in this checkout': status FAIL -> PASS expected text observed none of them 5136c82d1fd -> teams/01-data-a/spec_v1_ (e.g. en-fineweb-edu-train-000000)
+f2_v32_en:   1 shard(s), 'decontam_set_sha256 is F2 v2': only in main: FAIL (e.g. en-fineweb-edu-train-000000)
+f2_v32_en:   1 shard(s), 'decontam_set_sha256 is F2 v3.2: a streamed run with F2': only in changed: PASS (e.g. en-fineweb-edu-train-000000)
+no_f2_v13_en main run 1: exit 1 | real 0.67 user 0.55 sys 0.10 | 1 shard(s): {'PASS': 62, 'FAIL': 4, 'NOT CHECKED': 1}
+no_f2_v13_en changed run 1: exit 1 | real 0.74 user 0.60 sys 0.11 | 1 shard(s): {'PASS': 65, 'FAIL': 1, 'NOT CHECKED': 1}
+no_f2_v13_en main run 2: exit 1 | real 0.64 user 0.53 sys 0.09 | 1 shard(s): {'PASS': 62, 'FAIL': 4, 'NOT CHECKED': 1}
+no_f2_v13_en changed run 2: exit 1 | real 0.62 user 0.53 sys 0.08 | 1 shard(s): {'PASS': 65, 'FAIL': 1, 'NOT CHECKED': 1}
+no_f2_v13_en: each script gives the same JSON on both runs
+no_f2_v13_en: shards: 1 in main's report, 1 in the changed one; counts {'PASS': 62, 'FAIL': 4, 'NOT CHECKED': 1} -> {'PASS': 65, 'FAIL': 1, 'NOT CHECKED': 1}
+no_f2_v13_en:   1 shard(s), 'cleaning_pipeline clean.py is a clean.py in this checkout': status FAIL -> PASS expected text observed none of them 5136c82d1fd -> teams/01-data-a/spec_v1_ (e.g. en-fineweb-edu-train-000000)
+no_f2_v13_en:   1 shard(s), 'decontam_set_sha256 is F2 v2': only in main: FAIL (e.g. en-fineweb-edu-train-000000)
+no_f2_v13_en:   1 shard(s), 'decontam_set_sha256 is empty: a streamed run without F2 (not run by decision)': only in changed: PASS (e.g. en-fineweb-edu-train-000000)
+no_f2_v13_en:   1 shard(s), 'no empty or placeholder values': status FAIL -> PASS observed ['decontam_set_sha256'] -> none (e.g. en-fineweb-edu-train-000000)
+f2_v32_en_no_record main run 1: exit 1 | real 0.64 user 0.53 sys 0.08 | 1 shard(s): {'PASS': 58, 'FAIL': 3, 'NOT CHECKED': 1}
+f2_v32_en_no_record changed run 1: exit 1 | real 0.64 user 0.54 sys 0.09 | 1 shard(s): {'PASS': 58, 'FAIL': 2, 'NOT CHECKED': 2}
+f2_v32_en_no_record main run 2: exit 1 | real 0.63 user 0.52 sys 0.09 | 1 shard(s): {'PASS': 58, 'FAIL': 3, 'NOT CHECKED': 1}
+f2_v32_en_no_record changed run 2: exit 1 | real 0.83 user 0.60 sys 0.12 | 1 shard(s): {'PASS': 58, 'FAIL': 2, 'NOT CHECKED': 2}
+f2_v32_en_no_record: each script gives the same JSON on both runs
+f2_v32_en_no_record: shards: 1 in main's report, 1 in the changed one; counts {'PASS': 58, 'FAIL': 3, 'NOT CHECKED': 1} -> {'PASS': 58, 'FAIL': 2, 'NOT CHECKED': 2}
+f2_v32_en_no_record:   1 shard(s), 'decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)': only in changed: NOT CHECKED (e.g. en-fineweb-edu-train-000000)
+f2_v32_en_no_record:   1 shard(s), 'decontam_set_sha256 is F2 v2': only in main: FAIL (e.g. en-fineweb-edu-train-000000)
+no_f2_v13_en_no_record main run 1: exit 1 | real 0.65 user 0.54 sys 0.09 | 1 shard(s): {'PASS': 57, 'FAIL': 4, 'NOT CHECKED': 1}
+no_f2_v13_en_no_record changed run 1: exit 1 | real 0.70 user 0.56 sys 0.10 | 1 shard(s): {'PASS': 58, 'FAIL': 2, 'NOT CHECKED': 2}
+no_f2_v13_en_no_record main run 2: exit 1 | real 0.69 user 0.56 sys 0.10 | 1 shard(s): {'PASS': 57, 'FAIL': 4, 'NOT CHECKED': 1}
+no_f2_v13_en_no_record changed run 2: exit 1 | real 0.64 user 0.53 sys 0.09 | 1 shard(s): {'PASS': 58, 'FAIL': 2, 'NOT CHECKED': 2}
+no_f2_v13_en_no_record: each script gives the same JSON on both runs
+no_f2_v13_en_no_record: shards: 1 in main's report, 1 in the changed one; counts {'PASS': 57, 'FAIL': 4, 'NOT CHECKED': 1} -> {'PASS': 58, 'FAIL': 2, 'NOT CHECKED': 2}
+no_f2_v13_en_no_record:   1 shard(s), 'decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)': only in changed: NOT CHECKED (e.g. en-fineweb-edu-train-000000)
+no_f2_v13_en_no_record:   1 shard(s), 'decontam_set_sha256 is F2 v2': only in main: FAIL (e.g. en-fineweb-edu-train-000000)
+no_f2_v13_en_no_record:   1 shard(s), 'no empty or placeholder values': status FAIL -> PASS observed ['decontam_set_sha256'] -> none (e.g. en-fineweb-edu-train-000000)
+no_f2_np11_sci_pes2o_no_record main run 1: exit 1 | real 0.74 user 0.59 sys 0.10 | 1 shard(s): {'PASS': 57, 'FAIL': 4, 'NOT CHECKED': 1}
+no_f2_np11_sci_pes2o_no_record changed run 1: exit 1 | real 0.68 user 0.55 sys 0.09 | 1 shard(s): {'PASS': 58, 'FAIL': 2, 'NOT CHECKED': 2}
+no_f2_np11_sci_pes2o_no_record main run 2: exit 1 | real 0.64 user 0.54 sys 0.09 | 1 shard(s): {'PASS': 57, 'FAIL': 4, 'NOT CHECKED': 1}
+no_f2_np11_sci_pes2o_no_record changed run 2: exit 1 | real 0.63 user 0.52 sys 0.08 | 1 shard(s): {'PASS': 58, 'FAIL': 2, 'NOT CHECKED': 2}
+no_f2_np11_sci_pes2o_no_record: each script gives the same JSON on both runs
+no_f2_np11_sci_pes2o_no_record: shards: 1 in main's report, 1 in the changed one; counts {'PASS': 57, 'FAIL': 4, 'NOT CHECKED': 1} -> {'PASS': 58, 'FAIL': 2, 'NOT CHECKED': 2}
+no_f2_np11_sci_pes2o_no_record:   1 shard(s), 'decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)': only in changed: NOT CHECKED (e.g. sci-pes2o-train-000000)
+no_f2_np11_sci_pes2o_no_record:   1 shard(s), 'decontam_set_sha256 is F2 v2': only in main: FAIL (e.g. sci-pes2o-train-000000)
+no_f2_np11_sci_pes2o_no_record:   1 shard(s), 'no empty or placeholder values': status FAIL -> PASS observed ['decontam_set_sha256'] -> none (e.g. sci-pes2o-train-000000)
