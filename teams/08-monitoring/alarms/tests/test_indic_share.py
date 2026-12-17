@@ -1,4 +1,4 @@
-"""indic_share (alarms.py rule 8): the native Indic share's rolling mean leaves 8% +/- the tolerance."""
+"""indic_share (alarms.py rule 8): the Indic share's rolling mean leaves 8% +/- the tolerance."""
 import json
 from pathlib import Path
 import subprocess
@@ -45,7 +45,26 @@ def test_fires_once_when_the_mean_leaves_the_band_and_rearms():
     low, high = fired
     assert low["value"] < 0.07 and high["value"] > 0.09
     assert low["target"] == 0.08 and low["tolerance"] == 0.01 and low["window"] == 50
-    assert "native Indic share" in low["detail"] and "8% +/- 1 points" in low["detail"]
+    assert "Indic share" in low["detail"] and "8% +/- 1 points" in low["detail"]
+
+
+def test_a_healthy_batch_with_translated_packs_does_not_page():
+    """Composition to alarm: every batch holds 8% Indic, 1.2 points of it the four translated sangraha-s packs (their
+    part of the 8% under Team 02's caps files). indic_share counts them (TSAI, 28 Nov), so 100 such batches never
+    page; the native part alone (6.8%) would be below the band."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("g8_composition", G8 / "metrics_logger" / "composition.py")
+    composition = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(composition)
+    docs = [{"pack": "en-fineweb-edu", "domain": "english", "tokens": 9200},
+            {"pack": "ind-hi-fw2", "domain": "indic", "tokens": 680},
+            {"pack": "ind-hi-sangraha-s", "domain": "indic", "tokens": 120}]
+    row = composition.composition_metrics(composition.batch_composition(docs))
+    mon, fired = AlarmMonitor(), []
+    for step in range(1, 101):
+        fired += [a for a in mon.step(step, **row) if a["rule"] == "indic_share"]
+    assert fired == []
+    assert row["indic_share"] == pytest.approx(0.08) and row["lane_share_tokens"]["indic"] == pytest.approx(0.068)
 
 
 def test_waits_for_a_full_window():

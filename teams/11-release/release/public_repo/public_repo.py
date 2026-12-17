@@ -34,20 +34,21 @@ SECRETS = {
     "access key": re.compile(rb"\b(?:A[KS]IA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{34})\b"),
     "private key": re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     "signed link": re.compile(rb"X-Amz-Sig" rb"nature=[0-9a-fA-F]{16}"),
-    "e-mail address": re.compile(rb"(?<![\w.%+-])[A-Za-z0-9][\w.%+-]*@(?!users\.noreply\.github\.com|example\.)(?:[A-Za-z0-9-]+\.)+(?:com|org|net|edu|in|io|ai)\b"),
+    "e-mail address": re.compile(rb"(?<![\w.%+-])[A-Za-z0-9][\w.%+-]*@(?!users\.noreply\.github\.com|example\.)(?:[A-Za-z0-9-]+\.)+(?:com|org|net|edu|gov|in|io|ai|dev|co|uk|me|info|app|us|de)\b"),
 }
 TO_CLEAR = {
     "home folder": re.compile(rb"(?:/home/|/Users/|[A-Z]:\\\\?Users\\\\?)(?!user\b|you\b|runner\b|<)[A-Za-z][\w.-]+"),
 }
 # The names are in two parts, so that this file does not name a model itself.
 HARDWARE = re.compile("|".join((
-    r"(?<![\w-])(?:[AHBPV][1-9]00[A-Z]?|G[BH]?[23]00|L40" r"S|A10" r"G|A[2-6]000|K" r"80)(?!\w)",
+    # also with a count joined on ("8x" + name) and as a plural (name + "s")
+    r"(?:(?<![\w-])|(?<=\dx)|(?<=\d×))(?:[AHBPV][1-9]00[A-Z]?|G[BH]?[23]00|L40" r"S|A10" r"G|A[2-6]000|K" r"80)(?:'?s)?(?!\w)",
     r"\b[RG]" r"TX[ -]?A?\d{4}", r"\b(?:Tes" r"la|GeFor" r"ce|Quad" r"ro) ?[A-Z]{0,3} ?\d{1,4}",
     r"\bGeFor" r"ce\b", r"\bNVIDIA (?:Tes" r"la|Quad" r"ro|Tit" r"an|TIT" r"AN)\b", r"\b(?:DG" r"X|HG" r"X|Jet" r"son)\b",
     r"\bGrace[ -](?:Hop" r"per|Black" r"well)\b", r"\bAMD (?:Rade" r"on|Inst" r"inct)\b", r"\b(?:Gau" r"di|Train" r"ium|Infer" r"entia) ?\d?\b",
     r"\bTPU[ -]?v\d\b", r"\bCore (?:i[3579]|Ultra)\b", r"\bGrav" r"iton\d?\b", r"\b(?:Mac Stu" r"dio|Mac [Mm]i" r"ni|iM" r"ac|Mac P" r"ro)\b",
     r"\bNVIDIA (?:[A-Z][A-Za-z]+ )?(?!R\d{1,2}\b)[A-Z]{1,2}\d{1,4}", r"\bMI[23]\d\d[AX]?\b",
-    r"(?:\b(?:an?|one|two|the same|same|free|single|each|per|Kaggle|Colab|Modal)|\d ?(?:x|×|\\u00d7)) ?(?:[TLP]4|M[1-9])s?\b",
+    r"(?:\b(?:an?|one|two|the same|same|free|single|each|per|Kaggle|Colab|Modal)|\d ?(?:x|×|\\u00d7)) ?(?:[TLP]4|M[1-9])s?\b", r"\b\d+ (?:[TLP]4|M[1-9])s\b",
     r"\b(?:[TLP]4|M[1-9]) (?:GPUs?|runtime|case|x2|\(\d+(?:\.\d+)? (?:cores|GB))", r", [TLP]4\)",
     r"\b(?:EP" r"YC|Xe" r"on|Ryz" r"en|Threadrip" r"per|MacBo" r"ok)\b", r"\bApple M\d", r"\bM[1-9] (?:Pro|Max|Ultra)\b",
     r"\b(?:p[2-6]|g[4-7])[a-z]{0,2}\.(?:\d+x)?large\b")).encode("utf-8"))

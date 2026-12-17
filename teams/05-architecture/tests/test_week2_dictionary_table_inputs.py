@@ -22,6 +22,7 @@ import numpy as np
 from tokenizers import Tokenizer, models
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
+import check_week2  # noqa: E402
 import train_week2  # noqa: E402
 from week2.artifacts import plain_table_listing, sha256  # noqa: E402
 from test_week2_artifacts_plain_table import PIECES, REPEATS, ROWS, write_duplicate_rows, write_plain_table  # noqa: E402
@@ -154,6 +155,41 @@ class DictionaryFilesReachTheLoaderTests(unittest.TestCase):
                 self.run_trainer(root, len(ROWS) + 1, 32, folder, tsv, tok)
             self.assertIn("table shape", str(refused.exception))   # Artifacts refuses the row count before any step
             self.assertFalse((root / "out" / "manifest.json").exists())
+
+    def check_config(self, root, vocab_size, *table):
+        """check_week2.py, the check before a run, on the same files: its exit code and what it printed."""
+        cfg, _, _ = fixture()
+        cfg["model"].update(vocab_size=vocab_size, ke_max_pos=32)
+        argv = ["check_week2.py", "smoke.yaml", "--tokenizer", str(root / "tokenizer.json"), *map(str, table)]
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(check_week2, "load_runtime", return_value=cfg),
+            patch.dict(check_week2.TOKENIZER_RELEASES, {"v0": sha256(root / "tokenizer.json")}),
+            patch("sys.stdout", new_callable=io.StringIO) as out,
+        ):
+            return check_week2.main(), out.getvalue()
+
+    def test_check_week2_reads_the_table_the_trainer_reads(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder, tsv, _ = self.write_dictionary(root)
+            code, out = self.check_config(root, len(ROWS), "--byte-table", folder, "--duplicate-rows", tsv)
+            self.assertEqual(code, 0, out)
+            self.assertIn(f'"duplicate_rows_sha256": "{sha256(tsv)}"', out)
+            code, out = self.check_config(root, len(ROWS) + 1, "--byte-table", folder, "--duplicate-rows", tsv)
+            self.assertEqual(code, 1)
+            self.assertIn("table shape", out)
+            code, out = self.check_config(root, len(ROWS), "--byte-table", folder)
+            self.assertEqual(code, 1)
+            self.assertIn("duplicate_rows", out)
+
+    def test_check_week2_still_reads_a_npz_table(self):
+        with TemporaryDirectory() as temp, patch.object(check_week2, "Artifacts", side_effect=ValueError("stop")) as loader:
+            root = Path(temp)
+            self.write_dictionary(root)
+            self.assertEqual(self.check_config(root, 10, "--byte-table", root / "raw.npz")[0], 1)
+        kwargs = loader.call_args.kwargs
+        self.assertEqual((kwargs["expected_vocab"], kwargs["duplicate_rows"], kwargs["pos_dim"]), (10, None, None))
 
 
 if __name__ == "__main__":

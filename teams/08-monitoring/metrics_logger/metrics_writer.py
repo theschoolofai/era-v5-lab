@@ -91,6 +91,8 @@ METRICS = frozenset({
     "data_tokens_seen", "data_bytes_seen", "data_words_seen", "data_docs_seen", "data_epoch",
     # Step time and token counts read by cost_panel.py and private/public step-time panels
     "perf/step_ms", "train/input_positions", "train/scored_tokens",
+    # Team 05's held-out evaluation wall time (train_week2.py, #2072): Team 07 sizes --watchdog-s from it
+    "perf/eval_s",
     # Team 05's inputs to training bits per byte (private panels 37 and 44) and its three-group validation BPB
     # (week2/scoring.py group_metrics(); private panel 46)
     "train/ce_loss", "train/utf8_bytes",

@@ -80,6 +80,9 @@ def test_v1_5_differs_from_v1_4_only_in_the_version_the_disabled_block_and_the_r
         ], removed
     added = {k: c15._FAMILY[k] for k in c15._FAMILY if k not in c14._FAMILY}   # packs registered after v1.4 (no rules of their own)
     assert added == {"math-nemotron-cc-math": "math", "en-finepdfs-edu": "english", "code-nemotron-code-v2": "code", "code-nemotron-cc-code": "code",
-                     "fr-fw2": "english", "de-fw2": "english", "es-fw2": "english"}
+                     "fr-fw2": "english", "de-fw2": "english", "es-fw2": "english",
+                     # 16 Dec 2026, the D2/D3 pack batch
+                     "code-ifm-code-reasoning": "code", "en-dolma3-longmino-mix": "english", "en-dolma3-longmino-pool": "english",
+                     "stem-nemotron-spec-v1": "math", "code-nemotron-spec-v1-1": "code", "en-nemotron-spec-v1-2": "english"}
     assert {k: v for k, v in c15._FAMILY.items() if k in c14._FAMILY} == c14._FAMILY and c15.RULES.keys() == c14.RULES.keys()
     assert c15.DISABLED_RULES == {"DA-A4-002", "DA-A6-001", "DA-B4-001", "DA-D3-005", "DA-D6-001", "DB-C5-007"}

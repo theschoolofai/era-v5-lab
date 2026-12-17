@@ -533,6 +533,12 @@ def run_shards(t5, model, art, a, seq_len, amp) -> dict:
     except shard_contract.ShardContractError as e:
         sys.exit(f"shard set refused: {e}")
     a.shard_catalog = {**catalog.identity(), "profile": profile.identity(), "profile_source": profile_source}
+    return score_shards(t5, model, art, a, seq_len, amp, shards, profile)
+
+
+def score_shards(t5, model, art, a, seq_len, amp, shards: dict, profile) -> dict:
+    """The packs, lanes and total of a chosen shard set under a resolved profile. run_shards chooses both from its
+    flags; harness_lab/val_bpb_lab.py (the watcher's scorer, #2057) chooses the profile from the commit it scores."""
     lane_of = lane_table(a)
     packs = []
     for i, pack in enumerate(sorted(shards), 1):
