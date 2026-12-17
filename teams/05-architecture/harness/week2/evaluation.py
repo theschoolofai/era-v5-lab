@@ -101,9 +101,11 @@ def _fixed_batches(model, dataset, batch_size, device, autocast_context):
 
 @torch.no_grad()
 def evaluate(
-    model, dataset, batch_size, device, autocast_context, *, max_batch_tokens=None, head_chunk=None
+    model, dataset, batch_size, device, autocast_context, *, max_batch_tokens=None, head_chunk=None, on_batch=None
 ):
     """head_chunk: positions per head call (the trainer's run.head_chunk); None keeps EVAL_HEAD_TOKENS."""
+    # on_batch: called with no arguments after each scored batch. The trainer re-arms its step watchdog there (#2051),
+    # so the watchdog times one held-out batch, not the whole evaluation; None leaves the evaluation as it was.
     if head_chunk is not None and (not isinstance(head_chunk, int) or isinstance(head_chunk, bool) or head_chunk < 1):
         raise ValueError(f"head_chunk must be a positive number of positions, not {head_chunk!r}")
     training = model.training
@@ -135,6 +137,8 @@ def evaluate(
                 totals['nats'].append(nats)
                 totals['bytes'] += size
                 totals['tokens'] += count
+            if on_batch is not None:
+                on_batch()
         if byte_count != getattr(dataset, "encoded_bytes", dataset.raw_bytes):
             raise ValueError("Heldout denominator failed byte conservation")
         total = math.fsum(values)

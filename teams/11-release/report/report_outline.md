@@ -49,7 +49,7 @@ it ends.
 | [Evaluation](evaluation.md) | Evaluation | in progress | Evaluation lead OK | 12 Dec 2026 |
 | [The Training Run](the_training_run.md) | Infrastructure, Data A, Architecture, Monitoring | in progress | Infrastructure pending; Data A lead OK; Architecture lead OK; Monitoring lead OK | 7 days after the main run |
 | What Went Wrong and How We Fixed It | Monitoring, Infrastructure | empty | Monitoring lead OK; Infrastructure pending | 7 days after the main run |
-| Post-training | Post-training | empty | pending | 7 days after the main run |
+| [Post-training](post_training.md) | Post-training | in progress | pending | 7 days after the main run |
 | [Quantization and Serving](quantization_and_serving.md) | Quantization | in progress | Quantization lead OK | 7 days after the main run |
 | Results | Evaluation, Quantization | empty | Evaluation lead OK; Quantization lead OK | 7 days after the main run |
 | [Limitations](limitations.md) | Evaluation, Release | in progress | Evaluation lead OK; Release lead OK | 7 days after the main run |
@@ -182,6 +182,11 @@ of the report. The owner team of the section adds its claims. Release checks eac
 | The live watcher separates surviving steps from abandoned rollback branches using attempt and rollback lineage tags. | Monitoring the Training Run | [Watcher](../../08-monitoring/clickhouse/watch_jsonl.py), [#1480](https://github.com/theschoolofai/era-v5-lab/pull/1480), [#1523](https://github.com/theschoolofai/era-v5-lab/pull/1523), [#1643](https://github.com/theschoolofai/era-v5-lab/pull/1643) | Draft text; report approval pending |
 | Automated tests check that the public dashboard exposes no compute costs, hardware names or private host details. | Monitoring the Training Run | [Public dashboard](../../08-monitoring/grafana/public_v1.json), [decisions](../../08-monitoring/docs/dashboard_content_decisions_w4.md), [#732](https://github.com/theschoolofai/era-v5-lab/pull/732), [#841](https://github.com/theschoolofai/era-v5-lab/pull/841), [#1654](https://github.com/theschoolofai/era-v5-lab/pull/1654) | Draft text; report approval pending |
 | Each row rule and the evaluation-lag alarm fired once in a replay of the second dry run. Some fired only on copies with an injected fault, or with opt-in settings. The clock rules have tests on made-up rows, event lines and part states. | Monitoring the Training Run | [Unified replay](../../08-monitoring/alarms/replay_dryrun2_all_alarms.py), [R1 alarms](../../08-monitoring/alarms/r1_alarms.md), [#839](https://github.com/theschoolofai/era-v5-lab/pull/839), [#990](https://github.com/theschoolofai/era-v5-lab/pull/990), [#1417](https://github.com/theschoolofai/era-v5-lab/pull/1417), [#1497](https://github.com/theschoolofai/era-v5-lab/pull/1497), [#1499](https://github.com/theschoolofai/era-v5-lab/pull/1499) | Draft text; report approval pending |
+| Post-training's tests of its Deletion Tuning code passed on a CPU and on a GPU. | Post-training | [#1287](https://github.com/theschoolofai/era-v5-lab/pull/1287) | Draft text; report approval pending |
+| A conversation stays the same after it is rendered, encoded, decoded and parsed with the frozen p1536 tokenizer. | Post-training | [#1345](https://github.com/theschoolofai/era-v5-lab/pull/1345), [#1365](https://github.com/theschoolofai/era-v5-lab/pull/1365) | Draft text; report approval pending |
+| The post-training data plan keeps supervised fine-tuning, reinforcement learning prompts and small benchmarks in separate sets. Only the evaluator opens the benchmark set. | Post-training | [#1394](https://github.com/theschoolofai/era-v5-lab/pull/1394) | Draft text; report approval pending. The sets are a plan. |
+| Post-training's studies of reinforcement learning on public models make no claim about the lab's model. | Post-training | [#1278](https://github.com/theschoolofai/era-v5-lab/pull/1278), [#1334](https://github.com/theschoolofai/era-v5-lab/pull/1334) | Draft text; report approval pending |
+| Post-training compared fine-tuning methods on the checkpoint of the lab's second dry run. | Post-training | [#1250](https://github.com/theschoolofai/era-v5-lab/pull/1250) | Draft text; report approval pending |
 | Monitoring confirmed a seven-day IST watch rota with primary and backup roles for the main run. | Monitoring the Training Run | [Lab 5 evidence](../../08-monitoring/EVIDENCE_W5.md), [#1316](https://github.com/theschoolofai/era-v5-lab/pull/1316) | Draft text; report approval pending |
 | The Quantization team scored each file format against the bf16 file of the same model, on the same questions. It gives a format to a model only after that. | Quantization and Serving | [Bit-width proposal](../../12-quantization/docs/bitwidth_proposal.md), [wide results](../../12-quantization/eval_wide/results/RESULTS.md) | Draft text; report approval pending |
 | On every public model scored, Q8_0 passed every task and Q4_K_M failed MMLU. | Quantization and Serving | [Bit-width proposal](../../12-quantization/docs/bitwidth_proposal.md), [wide results](../../12-quantization/eval_wide/results/RESULTS.md), [#1081](https://github.com/theschoolofai/era-v5-lab/pull/1081) | Evidence on public models. TSAI decides the format that ships. |
@@ -208,6 +213,8 @@ paper, with an owner and a date for each section, once TSAI names the result.
 - 11 Dec 2026: Monitoring wrote the first draft of its section (`monitoring_the_training_run.md`) and added its claim rows.
 - 11 Dec 2026: Post-training confirmed Background and Related Work and Licence and Attribution. Licence and Attribution now states TSAI's licence rule of 28 Nov 2026.
 - 12 Dec 2026: Data B applied Release's review of its section. It reworded three claim rows, on the licence rule and on the packs that no Data B rule reaches.
+- 14 Dec 2026: Release linked the first draft of the Post-training section, from Post-training's text in #1914, and
+  added its claim rows.
 
 ## Rules for every section
 

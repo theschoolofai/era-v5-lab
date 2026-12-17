@@ -176,8 +176,8 @@ def heldout_text_refusal(vocab):
         return None
     return (f"--heldout-data: the vocabulary has {vocab:,} ids, above p1536's {HELDOUT_TEXT_MAX_VOCAB:,}. "
             "The held-out text would be encoded with --tokenizer, not with the dictionary's encoder that wrote the "
-            "training shards, so val/bpb would score other ids (#2047). Score the held-out set as shards written by "
-            "that encoder instead; the trainer does not read them yet (#2047, part 2).")
+            "training shards, so val/bpb would score other ids (#2047). Pass --heldout-shards: the held-out set as "
+            "shards written by that encoder.")
 
 
 # G7 exit-note detail is capped at 500 characters. Keep the complete G5 error
@@ -416,6 +416,13 @@ def main():
     )
     p.add_argument(
         "--heldout-sources", type=Path, help="PR191 per-document source/slice sidecar"
+    )
+    p.add_argument(
+        "--heldout-shards",
+        type=Path,
+        help="With --mixture-config: a folder of shard-v1 validation shards holding the --heldout-data documents, "
+        "written by the training shards' encoder and dictionary. The held-out ids are read from them instead of "
+        "encoded from the text with --tokenizer (#2047); the text still gives the bytes, slices and checks",
     )
     p.add_argument(
         "--heldout-sha256", type=Path, help="Official results/heldout_v1.sha256 file"
@@ -790,8 +797,10 @@ def main():
         p.error("Model/tokenizer vocabulary mismatch")
     if artifacts.pos_dim != cfg["model"]["ke_max_pos"]:
         p.error("Byte-table P differs from model config")
+    if args.heldout_shards is not None and args.mixture_config is None:
+        p.error("--heldout-shards needs --mixture-config: the held-out shards are pinned to the loader's shards")
     refusal = heldout_text_refusal(len(artifacts.lengths))
-    if refusal:
+    if refusal and args.heldout_shards is None:
         p.error(refusal)
     mixture = None
     leak_record = None
@@ -891,14 +900,33 @@ def main():
     # Artifacts.bos_id (`<|begin_of_text|>`): the training rows never put that id in a model input, so a held-out loss
     # started with it would be conditioned on an untrained row. None keeps the trainer's default.
     val_start = mixture.bos_id() if mixture is not None else None
-    val = DocumentWindows(
-        args.heldout_data,
-        artifacts,
-        cfg["model"]["block_size"],
-        require_ids=not args.smoke,
-        sources_path=args.heldout_sources,
-        start_id=val_start,
-    )
+    if args.heldout_shards is not None:
+        # #2047: the held-out ids come from shards written by the training shards' encoder, pinned to the loader's.
+        pins = mixture.shard_pins()
+        if pins is None:
+            p.error("--heldout-shards: the loader does not name its tokenizer, dictionary, encoder and EOS")
+        from week2.heldout_shards import HeldoutShardWindows
+        try:
+            val = HeldoutShardWindows(
+                args.heldout_shards,
+                args.heldout_data,
+                artifacts,
+                cfg["model"]["block_size"],
+                sources_path=args.heldout_sources,
+                start_id=val_start,
+                **pins,
+            )
+        except (ValueError, FileNotFoundError) as error:
+            p.error(str(error))
+    else:
+        val = DocumentWindows(
+            args.heldout_data,
+            artifacts,
+            cfg["model"]["block_size"],
+            require_ids=not args.smoke,
+            sources_path=args.heldout_sources,
+            start_id=val_start,
+        )
     if data_load_started is not None:
         data_load_seconds = time.perf_counter() - data_load_started
     if train is not None and train.document_hashes & val.document_hashes:
@@ -1006,6 +1034,9 @@ def main():
     if leak_record is not None:
         # Only loader runs carry it, so a JSONL run's identity (and its checkpoints) stay as before.
         identity["leak_check_sha256"] = leak_record["sha256"]
+    if args.heldout_shards is not None:
+        # Only --heldout-shards runs carry it (#2047): a resume must score the same held-out ids.
+        identity["heldout_shards"] = val.shards
     if artifacts.normalize_input:
         identity["bpb_policy"] = (
             f"original UTF-8 bytes, with {args.tokenizer_release} tokenizer normalization"
@@ -1466,6 +1497,22 @@ def main():
         stop_signal = signal.Signals(signum).name
 
     watchdog = StepWatchdog(args.watchdog_s) if args.watchdog_s else None
+    def eval_keepalive():
+        """After each held-out batch (#2051): the evaluation runs between two steps, inside the watchdog's window, and at
+        the final dictionary's vocabulary it can take longer than --watchdog-s. Re-arming here makes the watchdog time
+        one batch, so a stalled batch still trips it. Team 7's outside heartbeat beats with every arm, as everywhere in
+        this trainer (test_week2_heartbeat.py): one file touch per held-out batch."""
+        if watchdog is not None:
+            watchdog.arm(completed)
+        heartbeat()
+
+    def timed_evaluation():
+        """The held-out evaluation with the keep-alive, and its wall time as perf/eval_s, so Team 7 can size
+        --watchdog-s from a measurement (its rule: the watchdog must exceed one evaluation plus the save stall)."""
+        started_at = time.perf_counter()
+        result = evaluate(model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens,
+                          head_chunk=head_chunk or None, on_batch=eval_keepalive)
+        return {**result, "perf/eval_s": round(time.perf_counter() - started_at, 3)}
     final_watchdog = None
     try:
         if checkpointer is not None:
@@ -1486,12 +1533,7 @@ def main():
         initial_evaluation = not (study is not None and growth_stage['kind'] == 'dense'
                                   and study['payload']['protocol'].get('initial_dense_evaluation') is False)
         if not rows and not args.prepare_only and initial_evaluation:
-            row = dict(
-                step=0,
-                **evaluate(
-                    model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens, head_chunk=head_chunk or None
-                ),
-            )
+            row = dict(step=0, **timed_evaluation())
             row["attempt_id"] = attempt["id"]
             rows.append(row)
             log(row)
@@ -1789,11 +1831,7 @@ def main():
                 step % cfg["run"]["eval_every_steps"] == 0
                 or step == cfg["run"]["steps"]
             ):
-                row.update(
-                    evaluate(
-                        model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens, head_chunk=head_chunk or None
-                    )
-                )
+                row.update(timed_evaluation())
                 if device.type == "cuda":
                     torch.cuda.empty_cache()  # execution-only (TSAI): free the eval cache so training does not thrash
             if cfg["optim"]["name"] == "muon":

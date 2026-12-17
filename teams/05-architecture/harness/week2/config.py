@@ -636,6 +636,17 @@ def validate(c, *, external_route_window=False):
         errors.append("run.head_chunk must be a whole number of positions >= 0 (0 = off) or auto")
     elif budget is not None:
         errors.append("run.head_chunk_budget_mb applies to run.head_chunk: auto only")
+    # #2118: with run.head_chunk unset or 0, the head scores every scored position of a microbatch over all vocab_size
+    # ids in one call (scored_ntp_loss in train_week2.py). At the final dictionary's 1,287,967 ids, one 2,048-position
+    # microbatch then needs about 84 GB for the KAS head alone (#2050's eight copies). So above the p1536 vocabulary a
+    # config must choose a chunk: a number of positions, or auto. An invalid value gets the format error above instead.
+    if (positive(m.get("vocab_size")) and m["vocab_size"] > DENSE_HEAD_MAX_VOCAB
+            and (hc is None or (type(hc) is int and hc == 0))):
+        errors.append(
+            f"run.head_chunk must be set (a number of positions, or auto) above {DENSE_HEAD_MAX_VOCAB:,} ids: "
+            f"{'0' if hc == 0 else 'left out'} at {m['vocab_size']:,} ids, the head scores a whole microbatch "
+            "in one call (#2118)"
+        )
     if hc == "auto" or (type(hc) is int and hc > 0):
         # The chunk limit does not reach these two losses: MTP (at any weight) scores whole rows, and TST scores all the
         # bags of a microbatch in one head call. Refused until each has its own parity test (#1889).

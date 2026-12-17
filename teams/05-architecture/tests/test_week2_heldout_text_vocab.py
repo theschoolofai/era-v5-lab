@@ -47,6 +47,7 @@ class TrainerRefusesHeldoutTextTests(unittest.TestCase):
         cfg["model"]["vocab_size"] = vocab
         cfg["model"]["head_mode"] = "kas_v2"   # a dictionary run names the KAS head (a dense head is refused there)
         cfg["model"]["ke_max_pos"] = 32                 # kas_v2 needs P = 32
+        cfg["run"]["head_chunk"] = 64   # a dictionary run must set it (#2118)
         encoded = []
         artifacts = SimpleNamespace(
             bytes=np.zeros((vocab, 32), dtype=np.uint8), lengths=np.ones(vocab, dtype=np.int16),

@@ -229,6 +229,17 @@ class MixtureStream:
         """The dictionary whose ids the loader's shards hold, or None when the loader does not say."""
         return getattr(self.loader, "dictionary_sha256", None)
 
+    def shard_pins(self):
+        """What made the loader's shard ids: {"tokenizer_sha256", "dictionary_sha256", "encoder_sha256", "eos_id"}, or
+        None when the loader does not say. Held-out shards (--heldout-shards, #2047) must match all four."""
+        tokenizers = {(getattr(s, "manifest", None) or {}).get("tokenizer_sha256") for table in (getattr(self.loader, "tables", None) or {}).values()
+                      for s in table.shards}
+        pins = {"tokenizer_sha256": tokenizers.pop() if len(tokenizers) == 1 else None,
+                "dictionary_sha256": getattr(self.loader, "dictionary_sha256", None),
+                "encoder_sha256": getattr(self.loader, "encoder_sha256", None),
+                "eos_id": getattr(self.loader, "eos", None)}
+        return None if any(v is None for v in pins.values()) else pins
+
     def byte_table(self):
         """The loader's byte table (#1926): {"name", "sha256", "dictionary_sha256", "eos_id", "byte_len"}, or None when
         the loader does not say. `sha256` names the table as the trainer's artifacts do: the .npz file's sha256, or a

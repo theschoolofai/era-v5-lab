@@ -1,6 +1,7 @@
 """roundtrip_shards.open_shard on synthetic shards in Data A's layout (no data): a p1536 shard opens, with the
 tokenizer's sha256 or zeros (before R5) in header slots 3-10; a top-1M dictionary shard, whose manifest keeps p1536's
 tokenizer_sha256 (Data A's shard_writer.py --dictionary), is refused before any document is read.
+The report names the shards folder it read and the manifests' dataset_version.
 Run: python -m pytest -q teams/03-tokenizer/harness/test_roundtrip_shards.py"""
 import hashlib
 import importlib.util
@@ -59,3 +60,19 @@ def test_a_dictionary_shard_is_refused(tmp_path):
 def test_a_header_pinned_to_another_sha256_is_refused(tmp_path):
     s, why = rs.open_shard(write_shard(tmp_path, DOCS, DICTIONARY), P1536, True)
     assert s is None and why.startswith("header slots 3-10 hold 12940ddad79d")
+
+
+def test_the_report_names_the_folder_it_read(tmp_path):
+    """The report's Shards row gives the folder and the manifests' dataset_version, not a fixed bundle name."""
+    from tokenizers import Tokenizer, models
+    tok_path = tmp_path / "tok" / "tokenizer.json"
+    tok_path.parent.mkdir()
+    Tokenizer(models.WordLevel({"a": 0, "[UNK]": 1}, unk_token="[UNK]")).save(str(tok_path))
+    shards = tmp_path / "full-v2-shards"
+    shards.mkdir()
+    write_shard(shards, DOCS, tokenizer_sha256=rs.sha256(tok_path), dataset_version="full-v2")
+    out = tmp_path / "report.md"
+    rs.main([str(shards), "--tokenizer", str(tok_path), "--any-tokenizer", "--per-domain", "2", "--out", str(out)])
+    row = next(line for line in out.read_text(encoding="utf-8").splitlines() if line.startswith("| Shards |"))
+    assert row == f"| Shards | `{shards}`, `dataset_version: full-v2` |"
+    assert json.loads(out.with_suffix(".json").read_text())["dataset_versions"] == ["full-v2"]
